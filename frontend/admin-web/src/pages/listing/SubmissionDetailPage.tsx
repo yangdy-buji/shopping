@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, errorMessage } from "@yuanyuan/api-client";
-import { App, Button, Card, Col, Descriptions, Form, Input, InputNumber, Modal, Result, Row, Select, Space, Table, Typography } from "antd";
+import { App, Button, Card, Col, Descriptions, Form, Input, InputNumber, Modal, Result, Row, Select, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { useParams } from "react-router";
 import { adminApi, type ListingIssue } from "../../api";
@@ -99,7 +99,12 @@ export function SubmissionDetailPage() {
         <Descriptions.Item label="类目">{s?.categoryId}</Descriptions.Item>
         <Descriptions.Item label="来源">{CLIENT[s?.clientType ?? ""] ?? s?.clientType}{d?.clientId ? `（${d.clientId}）` : ""}</Descriptions.Item>
         <Descriptions.Item label="规范版本">{d?.specVersion} · {d?.categorySpecEtag}</Descriptions.Item>
-        <Descriptions.Item label="审核时限">{d?.reviewDeadlineAt ? new Date(d.reviewDeadlineAt).toLocaleString("zh-CN") : "-"}</Descriptions.Item>
+        <Descriptions.Item label="审核时限">
+          {d?.reviewDeadlineAt ? new Date(d.reviewDeadlineAt).toLocaleString("zh-CN") : "-"}
+          {d?.submission?.status === "IN_REVIEW" && d.reviewDeadlineAt && new Date(d.reviewDeadlineAt) <= new Date() ? (
+            <Tag color="red" style={{ marginLeft: 8 }}>已超时</Tag>
+          ) : null}
+        </Descriptions.Item>
         <Descriptions.Item label="自动上架意愿">{s?.publishIntent ? "是" : "否"}</Descriptions.Item>
         <Descriptions.Item label="产品提交">{d?.productSubmissionId ?? "-"}</Descriptions.Item>
         <Descriptions.Item label="提交时间">{s?.createdAt ? new Date(s.createdAt).toLocaleString("zh-CN") : ""}</Descriptions.Item>

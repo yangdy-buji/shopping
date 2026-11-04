@@ -747,5 +747,30 @@ class ListingValidatorTest {
                             "deliveryModes: [PLATFORM]\n  warrantyTermsId: 31\n  returnPolicy: { returnable: true, returnDays: 30, buyerPaysReturnShipping: false }\nserviceOptions:\n  - { serviceOfferId: 88, mode: OPTIONAL }");
             assertThat(validate(ok).issues()).isEmpty();
         }
+
+        @Test
+        void serviceOptionsMustBeOwnServiceOffersOnPlatformDeliveredGoods() {
+            java.util.function.Function<String, String> with =
+                    options -> doc().replaceFirst("(?m)^publish:", options + "\npublish:");
+            ListingValidator.Validated unknown =
+                    validate(with.apply("serviceOptions:\n  - { serviceOfferId: 77, mode: OPTIONAL }"));
+            assertThat(issue(unknown, "ENUM_NOT_ALLOWED").location().path())
+                    .isEqualTo("serviceOptions[0].serviceOfferId");
+            ListingValidator.Validated repeated = validate(
+                    with.apply(
+                            "serviceOptions:\n  - { serviceOfferId: 88, mode: OPTIONAL }\n  - { serviceOfferId: 88, mode: INCLUDED }"));
+            assertThat(issue(repeated, "FIELD_TYPE").location().path()).isEqualTo("serviceOptions[1].serviceOfferId");
+            String sellerDelivered = with.apply("serviceOptions:\n  - { serviceOfferId: 88, mode: OPTIONAL }")
+                    .replace("deliveryModes: [PLATFORM]", "deliveryModes: [SELLER]\n  handlingDays: 2");
+            assertThat(validate(sellerDelivered).issues().stream()
+                            .filter(i -> "serviceOptions".equals(i.location().path()))
+                            .map(i -> i.code()))
+                    .contains("ENUM_NOT_ALLOWED");
+            // 规范化文档保留“没写”与“空列表”的区别
+            assertThat(validate(doc()).doc().serviceOptionsDeclared()).isFalse();
+            ListingValidator.Validated empty = validate(with.apply("serviceOptions: []"));
+            assertThat(empty.doc().serviceOptionsDeclared()).isTrue();
+            assertThat(empty.doc().serviceOptions()).isEmpty();
+        }
     }
 }

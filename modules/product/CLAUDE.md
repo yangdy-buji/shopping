@@ -156,3 +156,10 @@ category、attribute、attribute_value、category_attribute、brand、frontend_c
 - 邀评退出状态并入通知模块的统一偏好（REVIEW_INVITATION_EMAIL）：`CustomerReviewApi` 去掉 optOutInvitations、optOutInvitationsByToken、invitationsOptedOut，改为 `invitationOptOutUser(token)` 只校验令牌；ReviewInvitationDue 对退出的买家照发，由通知发送关口拦截。review_invite_optout 保留、不再写入
 ## 迭代 6 切片 6A（搭配服务，变更 iteration-5 #121）
 - 表 offer_service（V202612224402）；`OfferSellerApi.saveOfferServices` / `listOfferServices`；`OfferServiceView`、`ServiceSpec` 追加字段；服务 offer 不要求履约配置（OfferShelfPolicy）；ServiceType 移到 common.model
+
+## 波次 3 切片 U4（发品运营，变更 iteration-5 #270–#279）
+- 技能包发布：`api/ListingSkillReleaseAdminApi`（stage / approve / reject / deprecate / list / files / archive / overview）、`application/listing/ListingSkillReleaseService`、`SkillReleaseCatalog`（快照读取、sha256 校验、别名缓存 30 秒）、`domain/listing/SkillReleaseRules`（版本比较、别名解析、双人复核、CHANGELOG 段落）；表 listing_skill_release（V202612224801）；快照对象 `listing-skill/{version}/{sha256}.zip`（私有）
+- `ListingSkillPackService`：有发布记录后由快照下发，否则运行时生成；升版本后要到后台暂存并复核才上线；`verifyExamples` 发布前自检；技能包 1.5.0
+- `ReviewDeadlineJob`（worker，product.listing-review-deadline，每 15 分钟）+ `ListingReviewEscalation`：发 `ListingReviewOverdue`；待办 LISTING_REVIEW_OVERDUE 读时判定、SKILL_RELEASE_PENDING_REVIEW；`AdminSubmissionQuery.overdue`
+- 发品协议 serviceOptions 落库：`CatalogListingConverter.applyServiceOptions`；`ListingDocument.serviceOptionsDeclared` 区分没写与空列表；校验 `OfferChecks.serviceOptions` + `ValidationLookups.serviceOfferUsable`
+- 测试：`SkillReleaseRulesTest`、`ListingSkillPackServiceTest#publishedSnapshotIsServedInsteadOfLiveBuild`、`ListingValidatorTest#serviceOptionsMustBeOwnServiceOffersOnPlatformDeliveredGoods`；app `ListingCatalogIntegrationTest`（U4 段：全链路含 MinIO）

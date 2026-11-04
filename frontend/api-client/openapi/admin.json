@@ -5891,6 +5891,171 @@
         }
       }
     },
+    "/api/admin/v1/listing/skill-releases": {
+      "get": {
+        "tags": [
+          "admin-skill-release"
+        ],
+        "summary": "发布记录（版本从高到低）",
+        "operationId": "adminSkillReleasesList",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SkillReleaseItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin-skill-release"
+        ],
+        "summary": "暂存当前代码版本并发起发布（操作人即发布人）",
+        "operationId": "adminSkillReleasesStage",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkillReleaseStageRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillReleaseItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/listing/skill-releases/{version}/reject": {
+      "post": {
+        "tags": [
+          "admin-skill-release"
+        ],
+        "summary": "复核驳回",
+        "operationId": "adminSkillReleasesReject",
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkillReleaseRejectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillReleaseItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/listing/skill-releases/{version}/deprecate": {
+      "post": {
+        "tags": [
+          "admin-skill-release"
+        ],
+        "summary": "废弃：别名与发现文件不再推荐，固定版本目录仍可下载",
+        "operationId": "adminSkillReleasesDeprecate",
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillReleaseItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/listing/skill-releases/{version}/approve": {
+      "post": {
+        "tags": [
+          "admin-skill-release"
+        ],
+        "summary": "复核通过并发布（复核人须不同于发布人）",
+        "operationId": "adminSkillReleasesApprove",
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkillReleaseApproveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillReleaseItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/inventory/warehouses": {
       "get": {
         "tags": [
@@ -11443,6 +11608,15 @@
             }
           },
           {
+            "name": "overdue",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "required": false,
@@ -11502,6 +11676,93 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ListingSubmissionDetailView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/listing/skill-releases/{version}/files": {
+      "get": {
+        "tags": [
+          "admin-skill-release"
+        ],
+        "summary": "快照内的文件清单（复核用）",
+        "operationId": "adminSkillReleasesFiles",
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SkillReleaseFileItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/listing/skill-releases/{version}/archive": {
+      "get": {
+        "tags": [
+          "admin-skill-release"
+        ],
+        "summary": "下载快照 zip（含未发布的，复核用）",
+        "operationId": "adminSkillReleasesArchive",
+        "parameters": [
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/listing/skill-releases/overview": {
+      "get": {
+        "tags": [
+          "admin-skill-release"
+        ],
+        "summary": "技能包总览：代码版本、线上版本、各来源首次提交通过率（近 30 天）",
+        "operationId": "adminSkillReleasesOverview",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillReleaseOverview"
                 }
               }
             }
@@ -17141,6 +17402,88 @@
           }
         }
       },
+      "SkillReleaseStageRequest": {
+        "type": "object",
+        "properties": {
+          "baseUrl": {
+            "type": "string"
+          }
+        }
+      },
+      "SkillReleaseItem": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "major": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "specVersion": {
+            "type": "string"
+          },
+          "archiveSha256": {
+            "type": "string"
+          },
+          "baseUrl": {
+            "type": "string"
+          },
+          "changelog": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "publishedBy": {
+            "type": "string"
+          },
+          "approvedBy": {
+            "type": "string"
+          },
+          "rejectedBy": {
+            "type": "string"
+          },
+          "rejectNote": {
+            "type": "string"
+          },
+          "deprecatedBy": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deprecatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "downloadCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SkillReleaseRejectRequest": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "SkillReleaseApproveRequest": {
+        "type": "object",
+        "properties": {
+          "archiveSha256": {
+            "type": "string"
+          }
+        }
+      },
       "WarehouseCreated": {
         "type": "object",
         "properties": {
@@ -19197,6 +19540,9 @@
           },
           "createdBy": {
             "type": "string"
+          },
+          "idle": {
+            "type": "boolean"
           }
         }
       },
@@ -22810,6 +23156,61 @@
           "reviewDeadlineAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "SkillReleaseFileItem": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        }
+      },
+      "SkillReleaseOverview": {
+        "type": "object",
+        "properties": {
+          "buildVersion": {
+            "type": "string"
+          },
+          "servedVersion": {
+            "type": "string"
+          },
+          "configuredBaseUrl": {
+            "type": "string"
+          },
+          "passRateDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "passRates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkillReleasePassRate"
+            }
+          }
+        }
+      },
+      "SkillReleasePassRate": {
+        "type": "object",
+        "properties": {
+          "clientType": {
+            "type": "string"
+          },
+          "firstSubmissions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "passed": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

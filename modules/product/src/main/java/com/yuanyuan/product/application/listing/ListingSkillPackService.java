@@ -2,10 +2,17 @@ package com.yuanyuan.product.application.listing;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.product.api.ListingError;
+import com.yuanyuan.product.api.ListingProtocolApi.IssueSeverity;
 import com.yuanyuan.product.api.ListingSkillPackApi;
 import com.yuanyuan.product.domain.listing.IssueCode;
 import com.yuanyuan.product.domain.listing.ListingCatalog;
+import com.yuanyuan.product.domain.listing.ListingDocument;
+import com.yuanyuan.product.domain.listing.ListingMarkdownParser;
 import com.yuanyuan.product.domain.listing.ListingSpecGenerator;
+import com.yuanyuan.product.domain.listing.ListingValidator;
+import com.yuanyuan.product.domain.listing.SkillReleaseRules;
+import com.yuanyuan.product.domain.listing.ValidationLookups;
+import com.yuanyuan.product.infrastructure.listing.ListingSkillReleaseRow;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -14,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,14 +39,17 @@ import org.springframework.stereotype.Service;
  * （templates/、examples/，按 shop.listing.skill.template-category-ids）以及 templates/README.md 在运行时由同一套规范生成，
  * 与校验器保持一致（示例必须能通过校验器，见 ListingSkillPackServiceTest）；整包按固定时间戳打包，内容不变时 sha256 不变。按公网根地址缓存 10 分钟。
  *
- * <p>一期 dev 由应用直接托管；上线后由 CI 生成同样的目录发布到对象存储 + CDN（发布记录表 listing_skill_release 随运营后台“技能包发布”上线）。
+ * <p>发布（切片 U4，变更 iteration-5 #271）：运营在后台暂存时按当前代码与线上规范生成快照存对象存储，双人复核后 v1 / latest / 固定版本目录都由快照下发
+ * （{@link SkillReleaseCatalog}），代码升版本不影响线上，直到新版本发布。还没有任何发布记录时退回运行时生成。CDN 托管随 AWS 就绪。
  */
 @Service
 class ListingSkillPackService implements ListingSkillPackApi {
 
-    static final String VERSION = "1.4.0";
+    static final String VERSION = "1.5.0";
     static final String MAJOR_ALIAS = "v1";
     static final String ZIP = "listing-skill.zip";
+    static final String ZIP_ROOT = "listing-skill/";
+    static final String ENTRY = "SKILL.md";
     private static final String ROOT = "listing/skill/";
     private static final List<String> STATIC_FILES =
             List.of("SKILL.md", "CHANGELOG.md", "reference/compliance.md", "scripts/check_listing.py");
@@ -48,6 +59,7 @@ class ListingSkillPackService implements ListingSkillPackApi {
     private static final long ZIP_TIME = Instant.parse("2026-11-01T00:00:00Z").toEpochMilli();
 
     private final ListingCatalogSource catalog;
+    private final SkillReleaseCatalog releases;
     private final List<Long> templateCategoryIds;
     private final ListingSpecGenerator specs = new ListingSpecGenerator();
     private final Map<String, Pack> cache = new ConcurrentHashMap<>();
@@ -56,8 +68,10 @@ class ListingSkillPackService implements ListingSkillPackApi {
 
     ListingSkillPackService(
             ListingCatalogSource catalog,
-            @Value("${shop.listing.skill.template-category-ids:}") String templateCategoryIds) {
+            @Value("${shop.listing.skill.template-category-ids:}") String templateCategoryIds,
+            SkillReleaseCatalog releases) {
         this.catalog = catalog;
+        this.releases = releases;
         this.templateCategoryIds = java.util.Arrays.stream(templateCategoryIds.split(","))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
@@ -67,12 +81,46 @@ class ListingSkillPackService implements ListingSkillPackApi {
 
     @Override
     public String currentVersion() {
-        return VERSION;
+        return latestRelease().map(r -> r.version).orElse(VERSION);
+    }
+
+    private java.util.Optional<ListingSkillReleaseRow> latestRelease() {
+        return releases.hasReleases() ? releases.resolve("latest") : java.util.Optional.empty();
+    }
+
+    /** 已发布版本的文件：固定版本目录不可变，别名短缓存；zip 与入口文件计下载量。 */
+    private SkillFile released(String version, String path) {
+        ListingSkillReleaseRow r = releases.resolve(version)
+                .orElseThrow(() -> new BizException(ListingError.LISTING_SKILL_FILE_NOT_FOUND));
+        SkillReleaseCatalog.Snapshot s = releases.snapshot(r);
+        boolean fixed = SkillReleaseRules.isFixedVersion(version);
+        if (path.equals(ZIP)) {
+            releases.countDownload(r);
+            return new SkillFile(ZIP, "application/zip", s.zip(), r.archiveSha256, fixed);
+        }
+        if (path.equals(ZIP + ".sha256")) {
+            byte[] b = (r.archiveSha256 + "  " + ZIP + "\n").getBytes(StandardCharsets.UTF_8);
+            return new SkillFile(path, "text/plain; charset=utf-8", b, sha256(b), fixed);
+        }
+        byte[] b = s.files().get(path);
+        if (b == null) {
+            throw new BizException(ListingError.LISTING_SKILL_FILE_NOT_FOUND);
+        }
+        if (path.equals(ENTRY)) {
+            releases.countDownload(r);
+        }
+        return new SkillFile(path, contentType(path), b, sha256(b), fixed);
     }
 
     @Override
     public SkillFile file(String version, String path, String baseUrl) {
-        if (!VERSIONS.contains(version) || path == null || path.contains("..")) {
+        if (path == null || path.contains("..")) {
+            throw new BizException(ListingError.LISTING_SKILL_FILE_NOT_FOUND);
+        }
+        if (releases.hasReleases()) {
+            return released(version, path);
+        }
+        if (!VERSIONS.contains(version)) {
             throw new BizException(ListingError.LISTING_SKILL_FILE_NOT_FOUND);
         }
         Pack pack = pack(baseUrl);
@@ -92,14 +140,18 @@ class ListingSkillPackService implements ListingSkillPackApi {
 
     @Override
     public String discoveryJson(String baseUrl) {
-        Pack pack = pack(baseUrl);
+        java.util.Optional<ListingSkillReleaseRow> latest = latestRelease();
+        String version = latest.map(r -> r.version).orElse(VERSION);
+        String sha =
+                latest.map(r -> r.archiveSha256).orElseGet(() -> pack(baseUrl).zipSha());
+        String alias = "v" + SkillReleaseRules.major(version);
         return """
                 {
                   "skills": [
                     {
                       "name": "listing-publisher",
                       "version": "%s",
-                      "entry": "%s/skills/listing/v1/SKILL.md",
+                      "entry": "%s/skills/listing/%s/SKILL.md",
                       "archive": "%s/skills/listing/%s/listing-skill.zip",
                       "sha256": "%s"
                     }
@@ -107,7 +159,7 @@ class ListingSkillPackService implements ListingSkillPackApi {
                   "mcp": { "url": "%s/mcp", "transport": "streamable-http", "auth": "api-key", "available": true },
                   "openapi": "%s/v3/api-docs/open"
                 }
-                """.formatted(VERSION, baseUrl, baseUrl, VERSION, pack.zipSha(), baseUrl, baseUrl);
+                """.formatted(version, baseUrl, alias, baseUrl, version, sha, baseUrl, baseUrl);
     }
 
     @Override
@@ -168,11 +220,71 @@ class ListingSkillPackService implements ListingSkillPackApi {
         return new Pack(files, zip, sha256(zip), Instant.now());
     }
 
+    /**
+     * 发布前自检：包内示例必须能通过生产校验器（设计“用生产校验器跑通全部示例”）。示例是虚构的，这里不查商家数据、不抓图。
+     *
+     * @return 不通过的“文件: 问题代码”，全部通过时为空
+     */
+    List<String> verifyExamples(Pack pack) {
+        List<String> failures = new ArrayList<>();
+        ValidationLookups lookups = new ExampleLookups();
+        ListingMarkdownParser parser = new ListingMarkdownParser();
+        ListingValidator validator = new ListingValidator();
+        for (Map.Entry<String, byte[]> e : pack.files().entrySet()) {
+            if (!e.getKey().startsWith("examples/")) {
+                continue;
+            }
+            ListingValidator.Validated v =
+                    validator.validate(parser.parse(new String(e.getValue(), StandardCharsets.UTF_8)), lookups);
+            v.issues().stream()
+                    .filter(i -> i.severity() == IssueSeverity.ERROR)
+                    .forEach(i -> failures.add(e.getKey() + ": " + i.code()));
+        }
+        return failures;
+    }
+
+    private final class ExampleLookups implements ValidationLookups {
+        @Override
+        public java.util.Optional<ListingCatalog.Category> category(long categoryId) {
+            return catalog.findCategory(categoryId);
+        }
+
+        @Override
+        public String currentSpecEtag(ListingCatalog.Category category) {
+            return specs.etag(category);
+        }
+
+        @Override
+        public java.util.Optional<ListingCatalog.GtinMapping> productByGtin(String gtin14) {
+            return java.util.Optional.empty();
+        }
+
+        @Override
+        public java.util.Optional<ListingCatalog.SkuOwner> offerBySellerSku(String sellerSku) {
+            return java.util.Optional.empty();
+        }
+
+        @Override
+        public java.util.Optional<String> externalRefOfSku(String sellerSku) {
+            return java.util.Optional.empty();
+        }
+
+        @Override
+        public boolean warrantyTermsUsable(long warrantyTermsId) {
+            return false;
+        }
+
+        @Override
+        public ImageCheck inspectImage(ListingDocument.Image image) {
+            return ImageCheck.ok(1600, 1600, 1.0);
+        }
+    }
+
     private static byte[] zip(Map<String, byte[]> files) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try (ZipOutputStream z = new ZipOutputStream(out)) {
             for (Map.Entry<String, byte[]> e : files.entrySet()) {
-                ZipEntry entry = new ZipEntry("listing-skill/" + e.getKey());
+                ZipEntry entry = new ZipEntry(ZIP_ROOT + e.getKey());
                 entry.setTime(ZIP_TIME);
                 z.putNextEntry(entry);
                 z.write(e.getValue());

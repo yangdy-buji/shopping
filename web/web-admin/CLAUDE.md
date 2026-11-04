@@ -132,3 +132,7 @@
 - `TaxRecalcAdminController` 复用 `LedgerAdminController.MoneyJson`（两个同名 record 由 app 的 schema 同名测试查出）
 ## 迭代 6 切片 6A（变更 iteration-5 #135、#137）
 - `fulfillment/ServiceAdminController`（`/service/**`，DTO 前缀 Svc；权限 fulfillment:service:provider / dispatch / technician）；`product/OfferServiceAdminController`（`/offers/{id}/services`）；`POST /aftersales/{no}/redo-service`；待办 WORK_ORDER_UNASSIGNED
+
+## 波次 3 切片 U4（变更 iteration-5 #270–#277）
+- `listing/ListingSkillReleaseAdminController`（`/listing/skill-releases`，listing:skill:release，DTO 前缀 SkillRelease）：`overview`、列表、`{version}/files`、`{version}/archive`、`POST`（暂存）、`{version}/approve|reject|deprecate`；审计 listing:skill:*
+- 提交列表参数 overdue；`TodoCatalog` 追加 LISTING_REVIEW_OVERDUE；`ApiKeyItem.idle`

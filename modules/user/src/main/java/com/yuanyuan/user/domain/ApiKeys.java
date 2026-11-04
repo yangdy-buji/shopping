@@ -2,6 +2,8 @@ package com.yuanyuan.user.domain;
 
 import com.yuanyuan.common.crypto.Hashes;
 import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -17,7 +19,15 @@ public final class ApiKeys {
     private static final char[] ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789".toCharArray();
     private static final SecureRandom RANDOM = new SecureRandom();
 
+    public static final int DEFAULT_IDLE_REMINDER_DAYS = 90;
+
     private ApiKeys() {}
+
+    /** 连续未使用达到提醒天数（从未用过的从创建时间算）：提醒任务与后台列表同一判定。 */
+    public static boolean idle(Instant lastUsedAt, Instant createdAt, Instant now, int idleDays) {
+        Instant since = lastUsedAt != null ? lastUsedAt : createdAt;
+        return !since.plus(Duration.ofDays(idleDays)).isAfter(now);
+    }
 
     public record Generated(String prefix, String plaintext) {}
 

@@ -1665,12 +1665,14 @@ class TradeFlowIntegrationTest {
         await().atMost(Duration.ofSeconds(10))
                 .until(() -> events.of(com.yuanyuan.events.trade.OrderAdjustmentRefunded.class).stream()
                         .anyMatch(e -> e.adjustNo().equals(changeNo)));
-        assertThat(jdbc.sql(
-                                "SELECT COALESCE(SUM(amount), 0) FROM order_refund_detail WHERE biz_no = ? AND component = 'TAX'")
-                        .param(changeNo)
-                        .query(BigDecimal.class)
-                        .single())
-                .isEqualByComparingTo(taxPaid);
+        // 测试的事件记录器在发布时（监听器事务提交前）就收到事件，账本要等事务提交才可见
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(jdbc.sql(
+                                        "SELECT COALESCE(SUM(amount), 0) FROM order_refund_detail WHERE biz_no = ? AND component = 'TAX'")
+                                .param(changeNo)
+                                .query(BigDecimal.class)
+                                .single())
+                        .isEqualByComparingTo(taxPaid));
         assertThat(jdbc.sql("SELECT refund_status FROM order_address_change WHERE change_no = ?")
                         .param(changeNo)
                         .query(String.class)

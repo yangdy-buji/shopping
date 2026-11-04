@@ -253,6 +253,11 @@ class ListingProtocolService implements ListingProtocolApi {
             }
 
             @Override
+            public boolean serviceOfferUsable(long serviceOfferId) {
+                return catalog.serviceOfferUsable(sellerId, serviceOfferId);
+            }
+
+            @Override
             public ImageCheck inspectImage(ListingDocument.Image image) {
                 return image.url() != null
                         ? images.inspectUrl(image.url())

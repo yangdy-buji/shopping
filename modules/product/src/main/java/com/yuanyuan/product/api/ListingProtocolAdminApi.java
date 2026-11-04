@@ -11,7 +11,7 @@ import java.time.Instant;
 /** 发品协议的运营侧接口（web-admin“发品 / 提交记录”与“产品库与审核”）。 */
 public interface ListingProtocolAdminApi {
 
-    /** 全部商家的提交（一期只有自营）；sellerId 为空不过滤。 */
+    /** 全部商家的提交（一期只有自营）；sellerId 为空不过滤；overdue 只看审核中且已过审核时限的（口径同待办 LISTING_REVIEW_OVERDUE）。 */
     PageResult<SubmissionView> list(AdminSubmissionQuery query, PageQuery page);
 
     /** 详情：含 Markdown 原文，便于按问题行号高亮。 */
@@ -33,7 +33,22 @@ public interface ListingProtocolAdminApi {
             ClientType clientType,
             Long categoryId,
             Instant from,
-            Instant to) {}
+            Instant to,
+            boolean overdue) {
+
+        /** 不筛超时。 */
+        public AdminSubmissionQuery(
+                Long sellerId,
+                String submissionNo,
+                String externalRef,
+                SubmissionStatus status,
+                ClientType clientType,
+                Long categoryId,
+                Instant from,
+                Instant to) {
+            this(sellerId, submissionNo, externalRef, status, clientType, categoryId, from, to, false);
+        }
+    }
 
     record SubmissionDetail(
             SubmissionView submission,

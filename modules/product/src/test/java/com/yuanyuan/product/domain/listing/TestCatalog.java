@@ -108,6 +108,11 @@ class TestCatalog implements ValidationLookups {
     }
 
     @Override
+    public boolean serviceOfferUsable(long serviceOfferId) {
+        return serviceOfferId == 88L;
+    }
+
+    @Override
     public boolean warrantyTermsUsable(long warrantyTermsId) {
         return warrantyTermsId == 31;
     }

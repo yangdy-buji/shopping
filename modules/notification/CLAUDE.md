@@ -87,3 +87,6 @@
 - 测试：`application/SendPolicyTest`、`PreferenceServiceTest`、`AbandonedCartServiceTest`；app `NotificationPreferenceIntegrationTest`
 ## 迭代 6 切片 6A（变更 iteration-5 #133）
 - `application/ServiceMailListener` + V202612224406：上门服务买家邮件与运营邮件，只带订单号、时段与链接
+
+## 波次 3 切片 U4（变更 iteration-5 #274、#276）
+- `application/ListingMailListener`：ListingReviewOverdue → 运营邮件 LISTING_REVIEW_OVERDUE（映射与模板 4800，V202612224804；requestId 含事件号）；模板 OPEN_API_KEY_UNUSED（4801）由用户模块 sendNow

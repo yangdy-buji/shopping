@@ -61,7 +61,9 @@ class ListingAdminService implements ListingProtocolAdminApi {
                                             : q.clientType().name())
                             .eq(q.categoryId() != null, "category_id", q.categoryId())
                             .ge(q.from() != null, "created_at", ListingSubmissions.utc(q.from()))
-                            .lt(q.to() != null, "created_at", ListingSubmissions.utc(q.to()));
+                            .lt(q.to() != null, "created_at", ListingSubmissions.utc(q.to()))
+                            .eq(q.overdue(), "status", SubmissionStatus.IN_REVIEW.name())
+                            .le(q.overdue(), "review_deadline_at", store.now());
                 },
                 page);
     }

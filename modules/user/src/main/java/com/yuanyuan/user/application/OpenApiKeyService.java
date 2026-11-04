@@ -3,6 +3,7 @@ package com.yuanyuan.user.application;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.crypto.SecurityKeys;
 import com.yuanyuan.user.api.AuditApi;
@@ -38,9 +39,17 @@ class OpenApiKeyService implements OpenApiKeyApi {
     private final SecurityKeys securityKeys;
     private final AuditApi audit;
     private final JsonMapper json;
+    private final SysConfig config;
     private final Clock clock;
 
-    OpenApiKeyService(OpenApiKeyMapper keys, SecurityKeys securityKeys, AuditApi audit, JsonMapper json, Clock clock) {
+    OpenApiKeyService(
+            OpenApiKeyMapper keys,
+            SecurityKeys securityKeys,
+            AuditApi audit,
+            JsonMapper json,
+            SysConfig config,
+            Clock clock) {
+        this.config = config;
         this.keys = keys;
         this.securityKeys = securityKeys;
         this.audit = audit;
@@ -149,6 +158,8 @@ class OpenApiKeyService implements OpenApiKeyApi {
 
     @Override
     public List<ApiKeyView> list(long sellerId) {
+        int idleDays = config.getInt(OpenApiKeyHousekeeping.IDLE_DAYS_KEY, ApiKeys.DEFAULT_IDLE_REMINDER_DAYS);
+        Instant now = clock.instant();
         return keys
                 .selectList(new QueryWrapper<OpenApiKeyRow>()
                         .eq("seller_id", sellerId)
@@ -163,7 +174,9 @@ class OpenApiKeyService implements OpenApiKeyApi {
                         instant(r.lastUsedAt),
                         instant(r.expiresAt),
                         instant(r.createdAt),
-                        r.createdBy))
+                        r.createdBy,
+                        ApiKeyStatus.ACTIVE.is(effectiveStatus(r))
+                                && ApiKeys.idle(instant(r.lastUsedAt), instant(r.createdAt), now, idleDays)))
                 .toList();
     }
 

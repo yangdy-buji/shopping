@@ -23,6 +23,8 @@ export type ListingSubmission = S["ListingSubmissionItem"];
 export type ListingSubmissionDetail = S["ListingSubmissionDetailView"];
 export type ListingValidation = S["ListingValidationView"];
 export type ApiKeyItem = S["ApiKeyItem"];
+export type SkillRelease = S["SkillReleaseItem"];
+export type SkillReleaseOverview = S["SkillReleaseOverview"];
 export type LedgerJournal = S["JournalJson"];
 export type LedgerBalance = S["BalanceJson"];
 export type CreatedApiKey = S["CreatedKeyResponse"];
@@ -97,6 +99,8 @@ export interface SubmissionFilter {
   externalRef?: string;
   status?: string;
   clientType?: string;
+  /** 只看已过审核时限的（待办“发品审核已超时”）。 */
+  overdue?: boolean;
 }
 
 /** 查询串：跳过空值。 */
@@ -174,6 +178,18 @@ export const adminApi = {
   revokeApiKey: (keyId: string) => request<void>(`/api/admin/v1/system/open-api-keys/${keyId}/revoke`, { method: "POST" }),
   rotateApiKey: (keyId: string, overlapHours: number) =>
     request<CreatedApiKey>(`/api/admin/v1/system/open-api-keys/${keyId}/rotate`, { method: "POST", body: { overlapHours } }),
+
+  // 发品技能包发布（listing:skill:release）
+  skillOverview: () => request<SkillReleaseOverview>("/api/admin/v1/listing/skill-releases/overview"),
+  skillReleases: () => request<SkillRelease[]>("/api/admin/v1/listing/skill-releases"),
+  skillReleaseFiles: (version: string) => request<S["SkillReleaseFileItem"][]>(`/api/admin/v1/listing/skill-releases/${version}/files`),
+  stageSkillRelease: (baseUrl?: string) => request<SkillRelease>("/api/admin/v1/listing/skill-releases", { method: "POST", body: { baseUrl } }),
+  approveSkillRelease: (version: string, archiveSha256: string) =>
+    request<SkillRelease>(`/api/admin/v1/listing/skill-releases/${version}/approve`, { method: "POST", body: { archiveSha256 } }),
+  rejectSkillRelease: (version: string, note: string) =>
+    request<SkillRelease>(`/api/admin/v1/listing/skill-releases/${version}/reject`, { method: "POST", body: { note } }),
+  deprecateSkillRelease: (version: string) =>
+    request<SkillRelease>(`/api/admin/v1/listing/skill-releases/${version}/deprecate`, { method: "POST" }),
 
   // 资金与结算 · 账本（settlement:read，只读）
   revenueRecognition: (orderNo: string) =>

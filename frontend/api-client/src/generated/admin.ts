@@ -2299,6 +2299,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/listing/skill-releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 发布记录（版本从高到低） */
+        get: operations["adminSkillReleasesList"];
+        put?: never;
+        /** 暂存当前代码版本并发起发布（操作人即发布人） */
+        post: operations["adminSkillReleasesStage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/listing/skill-releases/{version}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 复核驳回 */
+        post: operations["adminSkillReleasesReject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/listing/skill-releases/{version}/deprecate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 废弃：别名与发现文件不再推荐，固定版本目录仍可下载 */
+        post: operations["adminSkillReleasesDeprecate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/listing/skill-releases/{version}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 复核通过并发布（复核人须不同于发布人） */
+        post: operations["adminSkillReleasesApprove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/inventory/warehouses": {
         parameters: {
             query?: never;
@@ -4554,6 +4623,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/listing/skill-releases/{version}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 快照内的文件清单（复核用） */
+        get: operations["adminSkillReleasesFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/listing/skill-releases/{version}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 下载快照 zip（含未发布的，复核用） */
+        get: operations["adminSkillReleasesArchive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/listing/skill-releases/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 技能包总览：代码版本、线上版本、各来源首次提交通过率（近 30 天） */
+        get: operations["adminSkillReleasesOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/inventory/stocks": {
         parameters: {
             query?: never;
@@ -6484,6 +6604,38 @@ export interface components {
             /** Format: date-time */
             reviewedAt?: string;
         };
+        SkillReleaseStageRequest: {
+            baseUrl?: string;
+        };
+        SkillReleaseItem: {
+            version?: string;
+            /** Format: int32 */
+            major?: number;
+            specVersion?: string;
+            archiveSha256?: string;
+            baseUrl?: string;
+            changelog?: string;
+            status?: string;
+            publishedBy?: string;
+            approvedBy?: string;
+            rejectedBy?: string;
+            rejectNote?: string;
+            deprecatedBy?: string;
+            /** Format: date-time */
+            publishedAt?: string;
+            /** Format: date-time */
+            deprecatedAt?: string;
+            /** Format: int64 */
+            downloadCount?: number;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        SkillReleaseRejectRequest: {
+            note?: string;
+        };
+        SkillReleaseApproveRequest: {
+            archiveSha256?: string;
+        };
         WarehouseCreated: {
             warehouseId?: string;
         };
@@ -7165,6 +7317,7 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
             createdBy?: string;
+            idle?: boolean;
         };
         FlagItem: {
             key?: string;
@@ -8457,6 +8610,27 @@ export interface components {
             productSubmissionId?: string;
             /** Format: date-time */
             reviewDeadlineAt?: string;
+        };
+        SkillReleaseFileItem: {
+            path?: string;
+            /** Format: int64 */
+            size?: number;
+            sha256?: string;
+        };
+        SkillReleaseOverview: {
+            buildVersion?: string;
+            servedVersion?: string;
+            configuredBaseUrl?: string;
+            /** Format: int32 */
+            passRateDays?: number;
+            passRates?: components["schemas"]["SkillReleasePassRate"][];
+        };
+        SkillReleasePassRate: {
+            clientType?: string;
+            /** Format: int64 */
+            firstSubmissions?: number;
+            /** Format: int64 */
+            passed?: number;
         };
         WarehouseItem: {
             warehouseId?: string;
@@ -13183,6 +13357,124 @@ export interface operations {
             };
         };
     };
+    adminSkillReleasesList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SkillReleaseItem"][];
+                };
+            };
+        };
+    };
+    adminSkillReleasesStage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SkillReleaseStageRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SkillReleaseItem"];
+                };
+            };
+        };
+    };
+    adminSkillReleasesReject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkillReleaseRejectRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SkillReleaseItem"];
+                };
+            };
+        };
+    };
+    adminSkillReleasesDeprecate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SkillReleaseItem"];
+                };
+            };
+        };
+    };
+    adminSkillReleasesApprove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkillReleaseApproveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SkillReleaseItem"];
+                };
+            };
+        };
+    };
     warehouses: {
         parameters: {
             query?: never;
@@ -16537,6 +16829,7 @@ export interface operations {
                 categoryId?: string;
                 from?: string;
                 to?: string;
+                overdue?: boolean;
                 page?: number;
                 /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
@@ -16576,6 +16869,70 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ListingSubmissionDetailView"];
+                };
+            };
+        };
+    };
+    adminSkillReleasesFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SkillReleaseFileItem"][];
+                };
+            };
+        };
+    };
+    adminSkillReleasesArchive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+        };
+    };
+    adminSkillReleasesOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SkillReleaseOverview"];
                 };
             };
         };

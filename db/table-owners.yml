@@ -102,6 +102,7 @@ product:
   - product_request_log
   - listing_submission
   - listing_submission_offer
+  - listing_skill_release
   # 评价子域（迭代 5 切片 5B）
   - review_eligibility
   - review

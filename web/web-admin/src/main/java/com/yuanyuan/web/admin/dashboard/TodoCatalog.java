@@ -29,6 +29,18 @@ final class TodoCatalog {
                     "审核中的发品提交",
                     List.of(Permissions.LISTING_SUBMISSION, Permissions.PRODUCT_REVIEW),
                     "/listing/submissions"),
+            new Entry(
+                    "LISTING_REVIEW_OVERDUE",
+                    "OPS",
+                    "发品审核已超时",
+                    List.of(Permissions.LISTING_SUBMISSION, Permissions.PRODUCT_REVIEW),
+                    "/listing/submissions?overdue=1"),
+            new Entry(
+                    "SKILL_RELEASE_PENDING_REVIEW",
+                    "OPS",
+                    "发品技能包待复核",
+                    List.of(Permissions.LISTING_SKILL_RELEASE),
+                    "/system/skill-releases"),
             new Entry("PRICE_APPROVAL_PENDING", "OPS", "改价待审批", List.of(Permissions.PRODUCT_PRICE), "/prices"),
             new Entry(
                     "CUSTOMER_REVIEW_PENDING",

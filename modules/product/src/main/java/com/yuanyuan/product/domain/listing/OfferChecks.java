@@ -11,8 +11,10 @@ import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.fulfillment.api.VirtualConfig;
 import com.yuanyuan.product.domain.listing.ListingDocument.Offer;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** listing-md/v1 offer 与服务选项校验（自 ListingValidator 拆分）。 */
 final class OfferChecks extends ListingCheck {
@@ -114,14 +116,46 @@ final class OfferChecks extends ListingCheck {
                 config);
     }
 
+    /** 与 OfferSellerApi.saveOfferServices 同一口径（切片 U4，变更 iteration-5 #278）：不合法的绑定作为 Issue 打回，不到落库才失败。 */
     void serviceOptions() {
+        Set<Long> seen = new HashSet<>();
         for (int i = 0; i < doc.serviceOptions().size(); i++) {
             var s = doc.serviceOptions().get(i);
             String p = "serviceOptions[" + i + "]";
-            missing(p + ".serviceOfferId", s.serviceOfferId());
+            if (!missing(p + ".serviceOfferId", s.serviceOfferId())) {
+                if (!seen.add(s.serviceOfferId())) {
+                    issues.field(
+                            IssueCode.FIELD_TYPE,
+                            p + ".serviceOfferId",
+                            "Service offer " + s.serviceOfferId() + " is listed more than once.",
+                            "each serviceOfferId once");
+                } else if (!lookups.serviceOfferUsable(s.serviceOfferId())) {
+                    issues.field(
+                            IssueCode.ENUM_NOT_ALLOWED,
+                            p + ".serviceOfferId",
+                            "Service offer " + s.serviceOfferId()
+                                    + " doesn't exist or isn't one of your service offers.",
+                            "a service offer of your store");
+                }
+            }
             if (!missing(p + ".mode", s.mode()) && !SERVICE_MODES.contains(s.mode())) {
                 enumError(p + ".mode", s.mode(), SERVICE_MODES);
             }
+        }
+        if (doc.serviceOptions().isEmpty() || doc.offer() == null) {
+            return;
+        }
+        var o = doc.offer();
+        boolean physical = o.fulfillmentType() == null
+                || FulfillmentType.parse(o.fulfillmentType()).orElse(null) == FulfillmentType.PHYSICAL;
+        boolean sellerDelivery =
+                o.deliveryModes().stream().anyMatch(m -> DeliveryBy.parse(m).orElse(null) == DeliveryBy.SELLER);
+        if (!physical || sellerDelivery) {
+            issues.field(
+                    IssueCode.ENUM_NOT_ALLOWED,
+                    "serviceOptions",
+                    "Services can only be added to physical items delivered by the platform.",
+                    "offer.fulfillmentType PHYSICAL and offer.deliveryModes [PLATFORM]");
         }
     }
 }

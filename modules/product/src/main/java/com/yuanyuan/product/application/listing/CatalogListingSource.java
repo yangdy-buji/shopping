@@ -1,6 +1,7 @@
 package com.yuanyuan.product.application.listing;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.product.api.VariantAttr;
 import com.yuanyuan.product.application.ProductSupport;
 import com.yuanyuan.product.application.catalog.CategoryService;
@@ -247,6 +248,12 @@ class CatalogListingSource implements ListingCatalogSource {
     public boolean warrantyTermsUsable(long sellerId, long warrantyTermsId) {
         WarrantyTermsRow w = warranties.selectById(warrantyTermsId);
         return w != null && w.sellerId == sellerId && "ACTIVE".equals(w.status);
+    }
+
+    @Override
+    public boolean serviceOfferUsable(long sellerId, long serviceOfferId) {
+        OfferRow o = offers.selectById(serviceOfferId);
+        return o != null && o.sellerId == sellerId && o.fulfillmentType == FulfillmentType.SERVICE_APPOINTMENT;
     }
 
     @Override

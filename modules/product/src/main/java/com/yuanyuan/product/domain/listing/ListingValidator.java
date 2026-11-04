@@ -119,7 +119,7 @@ public final class ListingValidator {
                     doc.compliance(),
                     doc.shipRestriction(),
                     offer,
-                    doc.serviceOptions(),
+                    doc.serviceOptionsDeclared() ? doc.serviceOptions() : null,
                     doc.publish(),
                     doc.title(),
                     doc.keyFeatures(),

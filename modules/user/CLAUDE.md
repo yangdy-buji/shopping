@@ -108,3 +108,8 @@
 
 ## 迭代 6 切片 6A（变更 iteration-5 #135）
 - 权限点 fulfillment:service:provider / dispatch / technician；V202612224405 授自营运营（技师端不进预置角色）并登记 data_inventory 3901–3903（RETAINED）
+
+## 波次 3 切片 U4（变更 iteration-5 #273、#276）
+- 权限点 `listing:skill:release`（敏感，V202612224802 授自营运营）
+- `application/OpenApiKeyHousekeeping` + `OpenApiKeyJobs`（worker，user.open-api-key-housekeeping，每日）：到期置 EXPIRED；未使用提醒 OPEN_API_KEY_UNUSED 发给创建人（退到 ops-email），每个闲置期一次（unused_reminded_at）；sys_config open.api-key.idle-reminder-days；`ApiKeys.idle` 与后台列表 `ApiKeyView.idle` 同一判定
+- 测试 `application/OpenApiKeyHousekeepingTest`、`domain/ApiKeysTest`
