@@ -71,3 +71,6 @@
 - `application/CouponMailListener`（邮件）与 `InboxListener.on(CouponIssued)`（站内信）：只处理 `CouponIssued.reason = REFUND_REISSUE` → 模板 COUPON_REFUND_REISSUED（TRANSACTIONAL；变量 amount、validTo（洛杉矶日期）、aftersaleNo、couponsUrl / link）；映射 3101、模板 3101（EMAIL）/ 3102（INBOX），迁移 V202612223801
 - 其他 CouponIssued（领取、批量发放、客服赔付）仍不发通知（原样）
 - 测试 `application/CouponMailListenerTest`
+
+## 迭代 6 切片 6C（变更 iteration-5 #172、#174）
+- `FulfillmentMailListener.delayVariables` 追加 respondUrl（/delay-response?token=，无令牌回落订单页）；consentDeadline 带时刻与 PT；模板 141、142 正文改用 {{respondUrl}}（V202612224102）

@@ -794,11 +794,8 @@ class FulfillmentFlowIntegrationTest {
         assertThat(ok.statusCode()).as(ok.body()).isEqualTo(200);
         assertThat(body(ok).get("response").asString()).isEqualTo("CONSENT");
         assertThat(row(consent.deliveryNo()).get("delay_consent")).isEqualTo("EXPRESS");
-        assertThat(buyer.post(
-                                "/api/buyer/v1/orders/" + consent.orderNo() + "/delay-notices/respond",
-                                "{\"deliveryNo\":\"" + consent.deliveryNo() + "\",\"seq\":1,\"response\":\"CANCEL\"}")
-                        .statusCode())
-                .isEqualTo(409);
+        assertThat(body(ok).get("canCancel").asBoolean()).isTrue(); // 同意后发货前仍可取消（变更 iteration-5 #171）
+        assertThat(row(consent.deliveryNo()).get("delay_notice_status")).isEqualTo("BUYER_AGREED");
         assertThat(buyer.post(
                                 "/api/buyer/v1/orders/" + consent.orderNo() + "/delay-notices/respond",
                                 "{\"deliveryNo\":\"" + consent.deliveryNo() + "\",\"seq\":1,\"response\":\"MAYBE\"}")

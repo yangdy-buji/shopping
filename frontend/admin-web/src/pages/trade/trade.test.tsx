@@ -39,6 +39,28 @@ describe("交易后台", () => {
     vi.unstubAllGlobals();
   });
 
+  it("订单详情展示 FTC 延迟通知的同意状态与来源（变更 iteration-5 #175）", async () => {
+    serve(
+      { path: "/api/admin/v1/orders?", body: page },
+      { path: "/api/admin/v1/orders/S1/logs", body: logs },
+      { path: "/api/admin/v1/orders/S1", body: detail },
+      {
+        path: "/api/admin/v1/fulfillment/orders/S1/delay-notices",
+        body: [
+          { deliveryNo: "DL1", seq: 1, originalShipBy: "2026-12-09", newShipBy: "2026-12-16", consentRequired: false, consentDeadlineAt: "2026-12-12T08:00:00Z", outcome: "CONSENTED", respondedAt: "2026-12-10T08:00:00Z", responseSource: "BUYER_LOGIN" },
+          { deliveryNo: "DL1", seq: 2, originalShipBy: "2026-12-16", newShipBy: "2026-12-23", consentRequired: true, consentDeadlineAt: "2026-12-17T07:59:59Z", outcome: "AUTO_CANCELED", respondedAt: "2026-12-17T08:05:00Z", responseSource: "SYSTEM" },
+        ],
+      },
+    );
+    renderPage(<OrdersPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "S1" }));
+    expect(await screen.findByText("FTC 延迟通知")).toBeTruthy();
+    expect(screen.getByText("买家明确同意")).toBeTruthy();
+    expect(screen.getByText("未同意，系统取消")).toBeTruthy();
+    expect(screen.getByText("登录后回复")).toBeTruthy();
+    expect(screen.getByText("系统")).toBeTruthy();
+  });
+
   it("订单查询：按条件查询，详情含脱敏收货人、金额与状态日志", async () => {
     serve(
       { path: "/api/admin/v1/orders/S1/remarks", body: [] },

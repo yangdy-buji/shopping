@@ -108,7 +108,8 @@ class FulfillmentMailListenerTest {
                 LocalDate.of(2026, 12, 9),
                 null,
                 true,
-                Instant.parse("2026-12-12T08:00:00Z")));
+                Instant.parse("2026-12-12T08:00:00Z"),
+                "tok.en+/"));
         ArgumentCaptor<NotificationSendApi.SendNowCommand> cmd =
                 ArgumentCaptor.forClass(NotificationSendApi.SendNowCommand.class);
         verify(sender, org.mockito.Mockito.times(2)).sendNow(cmd.capture());
@@ -118,7 +119,10 @@ class FulfillmentMailListenerTest {
         assertThat(cmd.getAllValues().get(1).requestId()).isEqualTo("SHIPMENT_DELAY_CONSENT_REQUIRED:DL1:2");
         assertThat(cmd.getAllValues().get(1).variables())
                 .containsEntry("newShipByLine", "We are not able to give a new ship date at this time.")
-                .containsEntry("consentDeadline", "Dec 12, 2026");
+                .containsEntry("consentDeadline", "Dec 12, 2026, 12:00 AM PT")
+                .containsEntry("respondUrl", "https://shop.test/delay-response?token=tok.en%2B%2F");
+        // 更新前登记的事件没有令牌：回落到订单页
+        assertThat(cmd.getAllValues().get(0).variables()).containsEntry("respondUrl", "https://shop.test/orders/O1");
     }
 
     @Test

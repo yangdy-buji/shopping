@@ -254,7 +254,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 回复延迟通知（只能回复最新一次且未过截止；重复同一回复幂等） */
+        /** 回复延迟通知（同意须在截止前且未回复；发货前都可取消；重复同一回复幂等） */
         post: operations["respond"];
         delete?: never;
         options?: never;
@@ -358,6 +358,24 @@ export interface paths {
         put?: never;
         /** 全部已读 */
         post: operations["markAllRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/delay-responses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 邮件链接查看延迟通知（只读，免登录） */
+        get: operations["delayResponseByToken"];
+        put?: never;
+        /** 邮件链接回复延迟通知（免登录；判定同登录态） */
+        post: operations["respondDelayByToken"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2184,6 +2202,8 @@ export interface components {
             /** Format: date-time */
             respondedAt?: string;
             respondable?: boolean;
+            canCancel?: boolean;
+            outcome?: string;
         };
         CancelRequest: {
             reason?: string;
@@ -2238,6 +2258,30 @@ export interface components {
         MarkReadResponse: {
             /** Format: int32 */
             marked?: number;
+        };
+        DelayLinkRespondRequest: {
+            token?: string;
+            response?: string;
+        };
+        DelayLinkLineResponse: {
+            title?: string;
+            quantity?: string;
+        };
+        DelayLinkResponse: {
+            orderNo?: string;
+            /** Format: int32 */
+            seq?: number;
+            /** Format: date */
+            originalShipBy?: string;
+            /** Format: date */
+            newShipBy?: string;
+            consentRequired?: boolean;
+            /** Format: date-time */
+            consentDeadlineAt?: string;
+            respondable?: boolean;
+            canCancel?: boolean;
+            outcome?: string;
+            lines?: components["schemas"]["DelayLinkLineResponse"][];
         };
         CaseReportRequest: {
             requestId?: string;
@@ -4300,6 +4344,52 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["MarkReadResponse"];
+                };
+            };
+        };
+    };
+    delayResponseByToken: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DelayLinkResponse"];
+                };
+            };
+        };
+    };
+    respondDelayByToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DelayLinkRespondRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DelayLinkResponse"];
                 };
             };
         };

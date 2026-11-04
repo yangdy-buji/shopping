@@ -67,7 +67,8 @@ class FulfillmentJobRowsTest {
     @Test
     void delayConsentResolvesLaterNoticesWhenOneFails() {
         DelayNoticeMapper notices = mock(DelayNoticeMapper.class);
-        DelayService delays = new DelayService(f.store, notices, f.tx);
+        DelayService delays =
+                new DelayService(f.store, notices, f.tx, mock(com.yuanyuan.common.crypto.SecurityKeys.class));
         when(notices.selectList(any(Wrapper.class))).thenReturn(List.of(notice(1, "DL-missing"), notice(2, "DL2")));
         DeliveryOrderRow d2 = delivery("DL2");
         d2.status = "PENDING_LABEL";

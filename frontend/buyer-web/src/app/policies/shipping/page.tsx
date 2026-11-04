@@ -74,7 +74,8 @@ export default async function ShippingPolicyPage() {
           We follow the FTC&apos;s Mail, Internet, or Telephone Order Merchandise Rule. If we cannot ship your order by
           the date we promised (or within {F.noPromiseShipDays} days if no date was given), we will email you before
           that date with a new expected ship date and the option to cancel the delayed items for a full refund. You can
-          respond from the link in the email or on your order&apos;s tracking page within {F.delayReplyDays} days.
+          respond from the link in the email (no sign-in needed) or on your order page by the time stated in the email,
+          usually within {F.delayReplyDays} days.
         </p>
         <ul className="list-disc space-y-1 pl-6">
           <li>
@@ -84,7 +85,9 @@ export default async function ShippingPolicyPage() {
           <li>
             <strong>Longer or repeated delays:</strong> if the new date is more than {F.delayDeemedMaxDays} days after
             the original one, if we cannot give a new date, or if the order is delayed again, we need your express
-            agreement. If you do not agree in time, we cancel the delayed items and refund you automatically.
+            agreement. For a repeated delay, we need it by the previous ship date. If you do not agree in time, we cancel
+            the delayed items and refund you automatically. If you agree to wait, you can still cancel any time before
+            the items ship.
           </li>
           <li>Refunds for cancelled items go back to your original payment method promptly.</li>
         </ul>

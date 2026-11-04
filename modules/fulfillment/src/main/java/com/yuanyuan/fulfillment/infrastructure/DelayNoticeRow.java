@@ -24,4 +24,5 @@ public class DelayNoticeRow {
     public String channel;
     public String response;
     public LocalDateTime respondedAt;
+    public String responseSource;
 }

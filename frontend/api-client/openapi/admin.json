@@ -21635,6 +21635,12 @@
           },
           "consent": {
             "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "responseSource": {
+            "type": "string"
           }
         }
       },

@@ -45,6 +45,8 @@ const notice = {
   consentRequired: false,
   consentDeadlineAt: "2026-12-12T08:00:00Z",
   respondable: true,
+  canCancel: true,
+  outcome: "PENDING",
 };
 
 describe("物流与延迟通知", () => {
@@ -73,15 +75,14 @@ describe("物流与延迟通知", () => {
     serve(
       { path: "/orders/S1/tracking", body: [] },
       { path: "/orders/S1/delay-notices", body: [notice, { ...notice, deliveryNo: "DL2", consentRequired: true, newShipBy: undefined }] },
-      { method: "POST", path: "/orders/S1/delay-notices/respond", body: { ...notice, respondable: false, response: "CONSENT" } },
+      { method: "POST", path: "/orders/S1/delay-notices/respond", body: { ...notice, respondable: false, canCancel: true, response: "CONSENT", outcome: "CONSENTED" } },
     );
     render(<ShipmentTracking orderNo="S1" />);
     expect(await screen.findByText(/The new expected ship date is/)).toBeTruthy();
     expect(screen.getByText(/We can't give a new ship date yet/)).toBeTruthy();
-    expect(screen.getByText(/or the order will be canceled and refunded/)).toBeTruthy();
+    expect(screen.getByText(/or the items will be canceled and refunded/)).toBeTruthy();
     fireEvent.click(screen.getAllByRole("button", { name: "Wait for it" })[0]);
-    expect(await screen.findByText(/we'll ship as soon as it's ready/)).toBeTruthy();
-    expect(screen.getByText("You agreed to wait.")).toBeTruthy();
+    expect(await screen.findByText("You agreed to wait.")).toBeTruthy();
     expect(calls.find((c) => c.method === "POST")!.body).toEqual({ deliveryNo: "DL1", seq: 1, response: "CONSENT" });
     cleanup();
 
@@ -92,6 +93,7 @@ describe("物流与延迟通知", () => {
     );
     render(<ShipmentTracking orderNo="S2" />);
     fireEvent.click(await screen.findByRole("button", { name: "Cancel for a full refund" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, cancel and refund" }));
     expect(await screen.findByText("This delay notice can no longer be answered.")).toBeTruthy();
     cleanup();
 
@@ -104,9 +106,9 @@ describe("物流与延迟通知", () => {
   it("已取消的通知显示结果", async () => {
     serve(
       { path: "/orders/S4/tracking", body: [] },
-      { path: "/orders/S4/delay-notices", body: [{ ...notice, respondable: false, response: "CANCEL" }] },
+      { path: "/orders/S4/delay-notices", body: [{ ...notice, respondable: false, canCancel: false, response: "CANCEL", outcome: "DECLINED" }] },
     );
     render(<ShipmentTracking orderNo="S4" />);
-    expect(await screen.findByText("You chose to cancel.")).toBeTruthy();
+    expect(await screen.findByText(/You chose to cancel/)).toBeTruthy();
   });
 });

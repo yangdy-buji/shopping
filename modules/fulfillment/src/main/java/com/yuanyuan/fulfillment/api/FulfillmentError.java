@@ -46,6 +46,8 @@ public enum FulfillmentError implements ErrorCode {
     FUL_DELAY_NOTICE_NOT_FOUND(ErrorCategory.NOT_FOUND, "Delay notice not found."),
     /** 延迟通知已回复、已过截止或不是最新一次。 */
     FUL_DELAY_RESPONSE_CLOSED(ErrorCategory.CONFLICT, "This delay notice can no longer be answered."),
+    /** 延迟通知邮件的签名链接无效或已过期（迭代 6 切片 6C）。 */
+    FUL_DELAY_LINK_INVALID(ErrorCategory.NOT_FOUND, "This link is invalid or has expired. Sign in to see your order."),
     /** 新的预计发货日早于当前期限或已过当前期限。 */
     FUL_SHIP_BY_INVALID(ErrorCategory.INVALID_ARGUMENT, "The new ship-by date is invalid."),
     FUL_HANDOVER_EMPTY(ErrorCategory.BUSINESS_RULE, "There are no packages to hand over."),

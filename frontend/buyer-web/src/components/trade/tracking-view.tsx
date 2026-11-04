@@ -1,8 +1,7 @@
 "use client";
 
-import { errorMessage } from "@yuanyuan/api-client";
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { DelayNoticeCard } from "./delay-notice-card";
 import { trackingApi, TRACK_STATUS_TEXT, type DelayNotice, type PackageTracking } from "@/lib/tracking";
 
 const date = (iso?: string) =>
@@ -16,7 +15,6 @@ const dateTime = (iso?: string) => (iso ? new Date(iso).toLocaleString("en-US") 
 export function ShipmentTracking({ orderNo }: { orderNo: string }) {
   const [packages, setPackages] = useState<PackageTracking[]>([]);
   const [notices, setNotices] = useState<DelayNotice[]>([]);
-  const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
     trackingApi.tracking(orderNo).then(
@@ -30,51 +28,18 @@ export function ShipmentTracking({ orderNo }: { orderNo: string }) {
   }, [orderNo]);
 
   const respond = async (n: DelayNotice, response: "CONSENT" | "CANCEL") => {
-    try {
-      const updated = await trackingApi.respond(orderNo, n.deliveryNo!, n.seq!, response);
-      setNotices((all) => all.map((x) => (x.deliveryNo === n.deliveryNo && x.seq === n.seq ? updated : x)));
-      setMessage(response === "CONSENT" ? "Thanks — we'll ship as soon as it's ready." : "We'll cancel these items and refund you in full.");
-    } catch (e) {
-      setMessage(errorMessage(e, "We couldn't save your response."));
-    }
+    const updated = await trackingApi.respond(orderNo, n.deliveryNo!, n.seq!, response);
+    setNotices((all) => all.map((x) => (x.deliveryNo === n.deliveryNo && x.seq === n.seq ? updated : x)));
   };
 
   if (!packages.length && !notices.length) return null;
   return (
     <section aria-label="Shipments" className="space-y-4">
       {notices
-        .filter((n) => n.respondable || n.response)
+        .filter((n) => n.respondable || n.canCancel || (n.outcome && n.outcome !== "CLOSED"))
         .map((n) => (
-          <div key={`${n.deliveryNo}-${n.seq}`} role="region" aria-label="Shipping delay" className="rounded border border-line p-3 text-sm">
-            <p className="font-medium">Your order is delayed</p>
-            <p>
-              We couldn&apos;t ship by {date(n.originalShipBy)}.{" "}
-              {n.newShipBy ? `The new expected ship date is ${date(n.newShipBy)}.` : "We can't give a new ship date yet."}
-            </p>
-            {n.respondable ? (
-              <>
-                <p className="text-ink-muted">
-                  {n.consentRequired
-                    ? `Please respond by ${dateTime(n.consentDeadlineAt)} or the order will be canceled and refunded.`
-                    : `If we don't hear from you by ${dateTime(n.consentDeadlineAt)}, we'll treat it as your OK to wait.`}
-                </p>
-                <div className="mt-2 flex gap-2">
-                  <Button onClick={() => respond(n, "CONSENT")}>Wait for it</Button>
-                  <Button variant="secondary" onClick={() => respond(n, "CANCEL")}>
-                    Cancel for a full refund
-                  </Button>
-                </div>
-              </>
-            ) : (
-              <p className="text-ink-muted">{n.response === "CANCEL" ? "You chose to cancel." : "You agreed to wait."}</p>
-            )}
-          </div>
+          <DelayNoticeCard key={`${n.deliveryNo}-${n.seq}`} notice={n} onRespond={(r) => respond(n, r)} />
         ))}
-      {message && (
-        <p role="status" className="text-sm">
-          {message}
-        </p>
-      )}
       {packages.map((p, i) => (
         <div key={p.packageNo} className="rounded border border-line p-3 text-sm">
           <div className="flex flex-wrap justify-between gap-2">

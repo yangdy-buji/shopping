@@ -241,6 +241,22 @@ class ShippingDomainTest {
                 .isEqualTo(sent.plus(Duration.ofDays(3)));
         assertThat(DelayPolicy.endOfDay(LocalDate.of(2026, 12, 9)))
                 .isEqualTo(Instant.parse("2026-12-10T07:59:59.999Z"));
+        // 二次延迟：截止 = 旧期限，不按回复窗口顺延（16 CFR 435.2(b)(2)）
+        Instant old = sent.plus(Duration.ofDays(2));
+        assertThat(DelayPolicy.consentDeadline(sent, Duration.ofDays(3), true, LocalDate.of(2026, 12, 30), 2, old))
+                .isEqualTo(old);
+        // 首次不受影响；二次通知迟发（不足 24 小时）按窗口兜底
+        assertThat(DelayPolicy.consentDeadline(sent, Duration.ofDays(3), false, LocalDate.of(2026, 12, 30), 1, old))
+                .isEqualTo(sent.plus(Duration.ofDays(3)));
+        Instant soon = sent.plus(Duration.ofHours(2));
+        assertThat(DelayPolicy.renewedNoticeLate(sent, soon)).isTrue();
+        assertThat(DelayPolicy.consentDeadline(sent, Duration.ofDays(3), true, LocalDate.of(2026, 12, 30), 2, soon))
+                .isEqualTo(sent.plus(Duration.ofDays(3)));
+        // 提前量：配置值，但不超过上次通知到期限的一半
+        assertThat(DelayPolicy.renewedLead(Duration.ofDays(3), sent, sent.plus(Duration.ofDays(10))))
+                .isEqualTo(Duration.ofDays(3));
+        assertThat(DelayPolicy.renewedLead(Duration.ofDays(3), sent, sent.plus(Duration.ofDays(2))))
+                .isEqualTo(Duration.ofDays(1));
     }
 
     @Test

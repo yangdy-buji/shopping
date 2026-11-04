@@ -808,6 +808,189 @@ class FulfillmentReturnChainIntegrationTest {
                 .isNotEqualTo("RTS_CHOICE");
     }
 
+    // ---------------------------------------------------------------- F. FTC 二次延迟（迭代 6 切片 6C，变更 iteration-5 #170–#175）
+
+    /**
+     * 首次延迟登录态同意 → 二次通知（须明确同意、截止 = 旧期限、邮件带免登录链接）→ 打开链接只读、上一次通知的令牌失效、伪造令牌 404 →
+     * 经链接同意后再取消 → 售后系统单拦截 + stripe-mock 全额退款；另一单不回复 → 截止后不能再回复 → 任务自动取消并全额退款；后台看到每一次的状态。
+     */
+    @Test
+    @Order(6)
+    void renewedDelayNeedsExpressConsentThroughSignedLinkOtherwiseAutoCancelsAndRefunds() throws Exception {
+        newBuyer("ftc");
+        String email = "exit3.ftc." + tag + "@example.test";
+        String waits = placeAndPay(Map.of(filter, 1), "ctoken_exit3_ftc1").get(0);
+        String silent = placeAndPay(Map.of(filter, 1), "ctoken_exit3_ftc2").get(0);
+        for (String o : List.of(waits, silent)) {
+            await().atMost(Duration.ofSeconds(20))
+                    .untilAsserted(() -> assertThat(deliveryStatuses(o)).containsExactly("PENDING_LABEL"));
+            shipByIn(o, Duration.ofHours(1));
+        }
+        jobs.shipOverdue();
+        for (String o : List.of(waits, silent)) {
+            JsonNode first = body(buyer.get("/api/buyer/v1/orders/" + o + "/delay-notices"))
+                    .get(0);
+            assertThat(first.get("consentRequired").asBoolean()).isFalse();
+            HttpResponse<String> ok = buyer.post(
+                    "/api/buyer/v1/orders/" + o + "/delay-notices/respond",
+                    "{\"deliveryNo\":\"" + first.get("deliveryNo").asString()
+                            + "\",\"seq\":1,\"response\":\"CONSENT\"}");
+            assertThat(ok.statusCode()).as(ok.body()).isEqualTo(200);
+        }
+
+        // 二次延迟：期限两天后到，已进入提前量（上次通知改到 10 天前，提前量上限不起作用）
+        Map<String, Instant> oldShipBy = new HashMap<>();
+        for (String o : List.of(waits, silent)) {
+            jdbc.sql("UPDATE delivery_delay_notice SET sent_at = ? WHERE order_no = ?")
+                    .params(utc(Instant.now().minus(Duration.ofDays(10))), o)
+                    .update();
+            oldShipBy.put(o, shipByIn(o, Duration.ofDays(2)));
+        }
+        jobs.shipOverdue();
+        String waitsToken = token(waits, 2);
+        String firstToken = token(waits, 1);
+        String silentToken = token(silent, 2);
+
+        // 上一次的同意不算这一次
+        assertThat(column("SELECT delay_consent FROM delivery_order WHERE order_no = ?", waits))
+                .isEqualTo("NONE");
+        // 邮件正文的入口是免登录链接
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(mailBodies(email, "Action needed"))
+                        .anySatisfy(b -> assertThat(b.replace("=\r\n", "")).contains("/delay-response?token=")));
+
+        Browser stranger = new Browser();
+        String path = "/api/buyer/v1/delay-responses";
+        HttpResponse<String> opened =
+                stranger.get(path + "?token=" + URLEncoder.encode(waitsToken, StandardCharsets.UTF_8));
+        assertThat(opened.statusCode()).as(opened.body()).isEqualTo(200);
+        assertThat(opened.headers().firstValue("Cache-Control").orElse("")).contains("no-store");
+        assertThat(opened.body()).doesNotContain(email, "Unit FTC");
+        JsonNode view = body(opened);
+        assertThat(view.get("orderNo").asString()).isEqualTo(waits);
+        assertThat(view.get("consentRequired").asBoolean()).isTrue();
+        assertThat(view.get("outcome").asString()).isEqualTo("PENDING");
+        assertThat(view.get("lines").get(0).get("title").asString()).contains("Exit3 Filter");
+        // 截止 = 旧期限；打开链接不改变任何状态
+        assertThat(Instant.parse(view.get("consentDeadlineAt").asString()))
+                .isCloseTo(
+                        oldShipBy.get(waits),
+                        org.assertj.core.api.Assertions.within(1, java.time.temporal.ChronoUnit.SECONDS));
+        assertThat(column("SELECT response FROM delivery_delay_notice WHERE order_no = ? AND seq = 2", waits))
+                .isNull();
+
+        assertThat(stranger.get(path + "?token=forged.token").statusCode()).isEqualTo(404);
+        String bad = "{\"token\":\"" + waitsToken + "x\",\"response\":\"CANCEL\"}";
+        assertThat(stranger.post(path, bad).statusCode()).isEqualTo(404);
+        // 上一次通知的令牌只读，不能回复
+        JsonNode stale = body(stranger.get(path + "?token=" + URLEncoder.encode(firstToken, StandardCharsets.UTF_8)));
+        assertThat(stale.get("respondable").asBoolean()).isFalse();
+        assertThat(stale.get("canCancel").asBoolean()).isFalse();
+        assertThat(stranger.post(path, "{\"token\":\"" + firstToken + "\",\"response\":\"CANCEL\"}")
+                        .statusCode())
+                .isEqualTo(409);
+
+        // 经链接同意（重复同一回复幂等），同意后发货前仍可取消
+        for (int i = 0; i < 2; i++) {
+            HttpResponse<String> consent =
+                    stranger.post(path, "{\"token\":\"" + waitsToken + "\",\"response\":\"CONSENT\"}");
+            assertThat(consent.statusCode()).as(consent.body()).isEqualTo(200);
+            assertThat(body(consent).get("outcome").asString()).isEqualTo("CONSENTED");
+        }
+        assertThat(column("SELECT response_source FROM delivery_delay_notice WHERE order_no = ? AND seq = 2", waits))
+                .isEqualTo("EMAIL_LINK");
+        assertThat(column("SELECT delay_consent FROM delivery_order WHERE order_no = ?", waits))
+                .isEqualTo("EXPRESS");
+        HttpResponse<String> cancel = stranger.post(path, "{\"token\":\"" + waitsToken + "\",\"response\":\"CANCEL\"}");
+        assertThat(cancel.statusCode()).as(cancel.body()).isEqualTo(200);
+        assertThat(body(cancel).get("outcome").asString()).isEqualTo("DECLINED");
+        assertRefundedInFull(waits);
+
+        // 不回复：过截止不能再回复（读时判定，任务还没跑），任务自动取消并全额退款
+        jdbc.sql("UPDATE delivery_delay_notice SET consent_deadline_at = ? WHERE order_no = ? AND seq = 2")
+                .params(utc(Instant.now().minus(Duration.ofMinutes(1))), silent)
+                .update();
+        assertThat(stranger.post(path, "{\"token\":\"" + silentToken + "\",\"response\":\"CONSENT\"}")
+                        .statusCode())
+                .isEqualTo(409);
+        jobs.delayConsent();
+        assertRefundedInFull(silent);
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(
+                        () -> assertThat(mailBodies(email, "has been canceled")).isNotEmpty());
+
+        // 后台：每一次通知的结果与来源
+        JsonNode adminWaits = adminOk("GET", "/api/admin/v1/fulfillment/orders/" + waits + "/delay-notices", null);
+        assertThat(adminWaits.get(0).get("outcome").asString()).isEqualTo("CONSENTED");
+        assertThat(adminWaits.get(0).get("consent").asString()).isEqualTo("EXPRESS");
+        assertThat(adminWaits.get(0).get("responseSource").asString()).isEqualTo("BUYER_LOGIN");
+        assertThat(adminWaits.get(1).get("outcome").asString()).isEqualTo("DECLINED");
+        assertThat(adminWaits.get(1).get("responseSource").asString()).isEqualTo("EMAIL_LINK");
+        JsonNode adminSilent = adminOk("GET", "/api/admin/v1/fulfillment/orders/" + silent + "/delay-notices", null);
+        assertThat(adminSilent.get(1).get("outcome").asString()).isEqualTo("AUTO_CANCELED");
+        assertThat(adminSilent.get(1).get("responseSource").asString()).isEqualTo("SYSTEM");
+    }
+
+    /** 把子单的当前发货期限改到 from now + d（承诺期限同步，避免落入超 30 天分支）；返回新期限。 */
+    Instant shipByIn(String orderNo, Duration d) {
+        Instant at = Instant.now().plus(d).truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+        jdbc.sql("UPDATE delivery_order SET current_ship_by = ?, promised_ship_by = ? WHERE order_no = ?")
+                .params(utc(at), utc(at), orderNo)
+                .update();
+        return at;
+    }
+
+    /** 库里一律 UTC；JDBC 的 Timestamp 按 JVM 时区写，这里显式给 UTC 墙上时间。 */
+    static java.time.LocalDateTime utc(Instant at) {
+        return java.time.LocalDateTime.ofInstant(at, java.time.ZoneOffset.UTC);
+    }
+
+    String token(String orderNo, int seq) {
+        return events.of(com.yuanyuan.events.fulfillment.DelayNoticeSent.class).stream()
+                .filter(e -> e.orderNo().equals(orderNo) && e.seq() == seq)
+                .findFirst()
+                .orElseThrow()
+                .respondToken();
+    }
+
+    void assertRefundedInFull(String orderNo) {
+        BigDecimal paid = dec("SELECT pay_amount FROM trade_order WHERE order_no = ?", orderNo);
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            Map<String, Object> t =
+                    row("SELECT status, refund_status, refunded_amount FROM trade_order WHERE order_no = ?", orderNo);
+            assertThat(t.get("status")).isEqualTo("CLOSED");
+            assertThat(t.get("refund_status")).isEqualTo("FULL");
+            assertThat((BigDecimal) t.get("refunded_amount")).isEqualByComparingTo(paid);
+        });
+        assertThat(column("SELECT system_trigger FROM aftersale_order WHERE order_no = ?", orderNo))
+                .isEqualTo("SHIPMENT_DELAY");
+        assertThat(deliveryStatuses(orderNo)).containsExactly("INTERCEPTED");
+    }
+
+    /** Mailpit 中发给该地址、主题含 subjectPart 的邮件正文。 */
+    List<String> mailBodies(String email, String subjectPart) throws Exception {
+        String base = "http://" + MAILPIT.getHost() + ":" + MAILPIT.getMappedPort(8025);
+        String q = URLEncoder.encode("to:\"" + email + "\"", StandardCharsets.UTF_8);
+        HttpResponse<String> found = raw.send(
+                HttpRequest.newBuilder(URI.create(base + "/api/v1/search?query=" + q))
+                        .GET()
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        List<String> out = new ArrayList<>();
+        for (JsonNode m : json.readTree(found.body()).get("messages")) {
+            if (m.get("Subject").asString().contains(subjectPart)) {
+                HttpResponse<String> full = raw.send(
+                        HttpRequest.newBuilder(URI.create(
+                                        base + "/api/v1/message/" + m.get("ID").asString()))
+                                .GET()
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString());
+                out.add(json.readTree(full.body()).get("Text").asString());
+            }
+        }
+        return out;
+    }
+
     /** 下单付款 → 自动打单 → 出库 → 揽收 → 按给定参数推进到退回发件人 → 仓库扫到退回件；返回子单号。 */
     String returnedToSender(String confirmationToken, String rtsQuery) throws Exception {
         String orderNo = placeAndPay(Map.of(filter, 1), confirmationToken).get(0);

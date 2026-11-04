@@ -8002,6 +8002,8 @@ export interface components {
             /** Format: date-time */
             respondedAt?: string;
             consent?: string;
+            outcome?: string;
+            responseSource?: string;
         };
         FreightTemplateItem: {
             templateId?: string;
