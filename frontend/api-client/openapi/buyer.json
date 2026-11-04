@@ -162,6 +162,47 @@
         }
       }
     },
+    "/api/buyer/v1/account/notification-preferences/{key}": {
+      "put": {
+        "tags": [
+          "buyer-notification-preferences"
+        ],
+        "summary": "修改一项通知偏好（短信项暂时只能关闭）",
+        "operationId": "updateNotificationPreference",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateNotificationPreferenceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferenceList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/vouchers/{voucherNo}/redeem-token": {
       "post": {
         "tags": [
@@ -751,6 +792,66 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/AddressChangeResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/notifications/unsubscribe": {
+      "get": {
+        "tags": [
+          "buyer-notification-preferences"
+        ],
+        "summary": "退订落地页：令牌对应的退订项（不改变状态）",
+        "operationId": "describeUnsubscribe",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsubscribeStatus"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "buyer-notification-preferences"
+        ],
+        "summary": "一键退订（RFC 8058，签名令牌，免登录，幂等）",
+        "operationId": "unsubscribeOneClick",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsubscribeStatus"
                 }
               }
             }
@@ -4401,6 +4502,27 @@
         }
       }
     },
+    "/api/buyer/v1/account/notification-preferences": {
+      "get": {
+        "tags": [
+          "buyer-notification-preferences"
+        ],
+        "summary": "通知偏好中心：全部偏好项",
+        "operationId": "listNotificationPreferences",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferenceList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/account/closure-check": {
       "get": {
         "tags": [
@@ -4568,6 +4690,46 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "UpdateNotificationPreferenceRequest": {
+        "type": "object",
+        "properties": {
+          "optedIn": {
+            "type": "boolean"
+          }
+        }
+      },
+      "NotificationPreferenceItem": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "optedIn": {
+            "type": "boolean"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "NotificationPreferenceList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationPreferenceItem"
+            }
           }
         }
       },
@@ -4971,6 +5133,14 @@
             "$ref": "#/components/schemas/TradeMoney"
           },
           "refundNo": {
+            "type": "string"
+          }
+        }
+      },
+      "UnsubscribeStatus": {
+        "type": "object",
+        "properties": {
+          "topic": {
             "type": "string"
           }
         }
@@ -7444,6 +7614,27 @@
           }
         }
       },
+      "ExportNotificationPreference": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "optedIn": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "ExportOrder": {
         "type": "object",
         "properties": {
@@ -7651,6 +7842,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ExportReview"
+            }
+          },
+          "notificationPreferences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportNotificationPreference"
             }
           }
         }

@@ -111,7 +111,7 @@ class RoutingMessageDispatcher implements MessageDispatcher {
         if (subject == m.subject() && html == m.htmlBody()) {
             return m;
         }
-        return new OutboundMessage(m.channel(), m.to(), subject, m.textBody(), html);
+        return new OutboundMessage(m.channel(), m.to(), subject, m.textBody(), html, m.headers(), m.promotional());
     }
 
     private void count(MessageChannel channel, String provider, String outcome) {

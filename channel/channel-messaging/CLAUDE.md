@@ -41,3 +41,7 @@
 ## 禁止事项
 - 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join
 - 不写业务表、不含业务规则；密钥只在本模块读取
+
+## 迭代 6 切片 6B（变更 iteration-5 #154）
+- `OutboundMessage` 追加 headers、promotional（5 参构造器保留）；`SmtpEmailProvider` 写附加邮件头（去换行）、营销邮件用 `shop.messaging.email.marketing-from`（MAIL_MARKETING_FROM，空则同 from）；测试 `infrastructure/SmtpEmailProviderTest`
+- 上线前：SES 的 DKIM 须覆盖 List-Unsubscribe 与 List-Unsubscribe-Post（RFC 8058），未在真实 SES 上验证

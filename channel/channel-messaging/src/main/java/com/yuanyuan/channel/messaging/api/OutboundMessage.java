@@ -1,5 +1,6 @@
 package com.yuanyuan.channel.messaging.api;
 
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -10,13 +11,27 @@ import java.util.Objects;
  * @param subject 主题，可为空；供应商不支持主题（{@link ChannelProvider.Capabilities#subject()} 为 false，如短信）时忽略
  * @param textBody 纯文本正文（必填，所有供应商都发送）
  * @param htmlBody HTML 正文，可为空；供应商不支持 HTML 时只发纯文本
+ * @param headers 附加邮件头（如 List-Unsubscribe，RFC 8058）；不支持的渠道忽略
+ * @param promotional 营销类（通知与统计 §3：事务类与营销类分开发送，邮件供应商可用单独的发件人 / 子域）
  */
-public record OutboundMessage(MessageChannel channel, String to, String subject, String textBody, String htmlBody) {
+public record OutboundMessage(
+        MessageChannel channel,
+        String to,
+        String subject,
+        String textBody,
+        String htmlBody,
+        Map<String, String> headers,
+        boolean promotional) {
 
     public OutboundMessage {
         Objects.requireNonNull(channel, "channel");
         Objects.requireNonNull(to, "to");
         Objects.requireNonNull(textBody, "textBody");
+        headers = headers == null ? Map.of() : Map.copyOf(headers);
+    }
+
+    public OutboundMessage(MessageChannel channel, String to, String subject, String textBody, String htmlBody) {
+        this(channel, to, subject, textBody, htmlBody, Map.of(), false);
     }
 
     /** 邮件（纯文本）。 */

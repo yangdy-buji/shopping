@@ -152,3 +152,5 @@ category、attribute、attribute_value、category_attribute、brand、frontend_c
 
 ## 波次 1 遗留修复 W1F（变更 iteration-5 #181）
 - `ProductChanged` 追加 blockSource：`ProductLibraryService.blockForRecall`（RecallService 用）= RECALL，交易按 ProductRecallOpened 处理；`blockProduct` 为空，交易按单纯封禁处理
+## 迭代 6 切片 6B（变更 iteration-5 #157）
+- 邀评退出状态并入通知模块的统一偏好（REVIEW_INVITATION_EMAIL）：`CustomerReviewApi` 去掉 optOutInvitations、optOutInvitationsByToken、invitationsOptedOut，改为 `invitationOptOutUser(token)` 只校验令牌；ReviewInvitationDue 对退出的买家照发，由通知发送关口拦截。review_invite_optout 保留、不再写入

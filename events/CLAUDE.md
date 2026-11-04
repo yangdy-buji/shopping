@@ -20,3 +20,6 @@
 ## 事件追加（切片 D2，变更 iteration-4 #403–#407）
 - `events.inventory.StockValueChanged`：库存价值变动（采购入库、期初、调整 / 盘点、报损、首次定价补记），消费方 settlement
 - `events.promotion.CouponIssued` 追加 reason、refNo（REFUND_REISSUE 时为售后单号），保留旧构造器
+
+## 事件追加（切片 6B，变更 iteration-5 #151）
+- `events.user.ConsentChanged`：同意状态实际变化（含注册），消费方 notification（营销同意副本）

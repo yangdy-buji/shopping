@@ -1,7 +1,9 @@
 package com.yuanyuan.user.application;
 
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.events.user.ConsentChanged;
 import com.yuanyuan.user.api.ConsentApi;
 import com.yuanyuan.user.api.ConsentPurpose;
 import com.yuanyuan.user.api.ConsentSource;
@@ -18,6 +20,7 @@ import java.time.ZoneOffset;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Objects;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,11 +33,14 @@ class ConsentService implements ConsentApi {
 
     private final ConsentRecordMapper records;
     private final ConsentStateMapper states;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
-    ConsentService(ConsentRecordMapper records, ConsentStateMapper states, Clock clock) {
+    ConsentService(
+            ConsentRecordMapper records, ConsentStateMapper states, ApplicationEventPublisher events, Clock clock) {
         this.records = records;
         this.states = states;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -62,7 +68,22 @@ class ConsentService implements ConsentApi {
         r.createdAt = now;
         records.insert(r);
         states.upsert(c.subjectType(), c.subjectId(), r.purpose, r.status, r.textVersion, now);
+        events.publishEvent(new ConsentChanged(
+                DomainEvent.newEventId(),
+                c.subjectType() + ":" + c.subjectId(),
+                clock.instant(),
+                c.subjectType(),
+                c.subjectId(),
+                r.purpose,
+                r.status,
+                r.source,
+                r.textVersion));
         return true;
+    }
+
+    @Override
+    public boolean canSendMarketing(long userId, ConsentPurpose channel) {
+        return current(SUBJECT_USER, String.valueOf(userId)).get(channel) == ConsentStatus.GRANTED;
     }
 
     @Override

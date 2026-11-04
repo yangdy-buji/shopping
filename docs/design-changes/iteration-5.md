@@ -175,3 +175,26 @@
 | --- | --- | --- | --- | --- | --- |
 | 191 | 视为同意型首次截止不晚于中点 | 视为同意型通知的回复截止 = min(发出 + 回复窗口, 发出到新发货日当天结束的中点)；`MIN_RENEWED_REPLY` 由 24 小时降为 6 小时。须明确同意型不变（仍不晚于新发货日当天结束）。**可见变化**：新发货日近时首次回复窗口短于 3 天，如商家配送默认顺延 5 天约 2.75 天；过截止后只是视为同意，买家发货前仍可取消（#171），所以对买家权利无影响 | 待回复（SENT）期间通知任务跳过该发货单。只把截止限制在新发货日当天不够：那一刻旧期限已到，二次通知必然迟发。中点正是 `renewedLead` 的上限，结算不晚于下一次通知的到期点；最晚情形（新发货日为次日、深夜发出）二次通知仍有约 11 小时回复时间，所以阈值同时下调，否则这条路径还会走迟发兜底 | 履约“发货时效承诺与延迟”；16 CFR 435.2(b)(2) | 待回写，请用户确认（约 11 小时的最短回复时间请律师一并看） |
 | 192 | 演示脚本 preflight | 改判错误码 `FUL_DELAY_LINK_INVALID`：路由未部署与伪造令牌都返回 404，原判断两种都放行 | 约 20 分钟后才报错 | — | 待回写 |
+
+## 切片 6B 通知偏好、退订与弃购邮件（#150–#169，分支 feat/i6-preferences）
+
+| 150 | 依赖方向：营销同意写入 | 设计写“通知模块调用用户模块 ConsentApi.record”，但模块依赖只能 user → notification。接口 `MarketingConsentGateway` 放 notification.api，由用户模块实现（同 RecipientResolver）；consent_state 仍是唯一来源 | 通知调用户会成环；依赖倒置是已有做法（C1） | 通知与统计 §4 | 待回写 |
+| 151 | ConsentChanged | 新增事件（`events.user`），`ConsentService.record` 每次实际变化发布；注册不经 ConsentService，`UserAccounts` 同样发布。负载比设计多 textVersion；`ConsentApi.canSendMarketing` 落地 | 副本要记文案版本；注册是最常见的同意来源 | 用户 §同意管理；系统交互 §5 | 待回写 |
+| 152 | 一键退订（RFC 8058） | `List-Unsubscribe: <https://www.{base}/api/buyer/v1/notifications/unsubscribe?token=…>` + `List-Unsubscribe-Post: List-Unsubscribe=One-Click`。令牌 `{userId}.{m\|r}.{HMAC}`，用途隔离、只能退订对应一项、不过期、不含邮箱。GET 只说明退订项（扫描器预取不改状态），POST 执行且幂等；该精确路径免 CSRF（邮箱服务商不带 Cookie）。页脚链接到 `/unsubscribe?token=`，按钮确认后提交。未提供 mailto 退订（一期没有收信处理） | Gmail / Yahoo 批量发件要求；CAN-SPAM 要求退订至少 30 天有效 | 通知与统计 §4；隐私与合规 CAN-SPAM | 待回写 |
+| 153 | 发送前合规关口 | `SendPolicy` 放在 `NotificationSendService` 占位之后（重投时也重新判定）：所有 MARKETING 模板不需各自记得校验。拦截记发送日志 SUPPRESSED + 错误码；实体地址或页脚模板缺失记 FAILED | 防止新增营销模板漏校验（BACK_IN_STOCK、COUPON_NOTICE 邮件后续接入即受保护） | 通知与统计 §4 | 待回写 |
+| 154 | 营销邮件页脚与发件人 | 页脚为模板 MARKETING_EMAIL_FOOTER，由关口统一追加：促销标识、退订链接、偏好链接、公司名（site.legal.entity-name）、实体地址（site.legal.address）。配置项 `shop.messaging.email.marketing-from`（MAIL_MARKETING_FROM，空则同 MAIL_FROM）；OutboundMessage 追加 headers、promotional | CAN-SPAM 实体地址；设计要求事务类与营销类分子域 | 通知与统计 §3、§4 | 待回写 |
+| 155 | 短信同意预留 | notification_preference 的 SMS 行与 consent_source、consent_text_version 字段就绪，ConsentChanged 同步 MARKETING_SMS。Twilio、TCPA 文案与 8:00–21:00 窗口到位前：营销短信一律拦截（NOTIFY_MARKETING_SMS_NOT_ENABLED）、偏好中心不显示短信开关、打开 400。结算页 marketingSmsOptIn 参数仍不落库 | 外部条件；未就绪时不能采集 TCPA 同意 | 通知与统计 §4；隐私与合规 TCPA | 待回写 |
+| 156 | 偏好中心 | 接口 `GET /account/notification-preferences`、`PUT …/{key}`；买家端 `/account/notifications`：营销邮件、邀评邮件、站内营销提醒三个开关，订单与账号邮件说明必发。分类 REVIEW_INVITE 与站内 MARKETING 行由本模块存储，默认打开 | 买家端 #19；§2 邀评“可单独关闭” | 买家端 #19 | 待回写 |
+| 157 | 邀评退出并入统一偏好 | 退出状态迁到 notification_preference（category = REVIEW_INVITE）；迁移一次性复制 review_invite_optout（旧表保留、不再写入，隐私删除仍清理）。商品模块只校验旧令牌（`invitationOptOutUser`），不再判断退出；事件照发，发送关口拦截。旧邮件里的 /reviews/opt-out 链接继续有效；邀评邮件追加一键退订头 | §4 事务类偏好只存于通知模块；不新增 product → notification 依赖 | 通知与统计 §2、§4；评价 | 待回写 |
+| 158 | 弃购：只读接口与时间口径 | `AbandonedCartSource` 放 notification.api，交易实现（通知调交易会经 user 成环；trade → notification :: api 新增，总纲 §3 矩阵待同步）。“最近更新”取 cart_meta.updated_at（含删行），加索引 idx_updated。sys_config：notification.abandoned-cart.enabled（默认 false）/ min-age（PT4H）/ max-age（PT28H）/ frequency（P7D）/ max-per-run（1000） | 设计“调用交易只读接口”；cart_item.updated_at 感知不到删行 | 通知与统计 §2.1 | 待回写 |
+| 159 | 弃购：已下单不发 | “此后无新订单”从购物车更新时间前 1 小时起算：部分结算时下单在前、OrderCreated 删行（更新 cart_meta）在后，严格按“更新之后”会把刚下过单的买家算成弃购 | 避免下单后立刻收到弃购邮件 | 通知与统计 §2.1 | 待回写 |
+| 160 | 弃购：库存与价格口径 | 设计未写。只列仍可购买的行（与购物车页同一判定）；全部失效不发；邮件不写价格，写“Prices and availability can change”，以购物车页为准。不发券、无限时折扣（设计） | 邮件打开时价格可能已变，FTC 对误导性价格敏感；亚马逊等主流提醒邮件也引导回购物车看现价 | 通知与统计 §2.1 | 待回写，请用户确认 |
+| 161 | 弃购：频控与幂等 | 同一买家 7 天内最多 1 封（发送日志 SENT / PENDING / DELIVERED，被拦截不占额度）；幂等键 ABANDONED_CART:{userId}:{更新毫秒}；任务 `notification.abandoned-cart` 每小时第 13 分（worker，ShedLock，待登记到专题“超时与定时任务”） | 设计 §2.1 | 通知与统计 §2.1 | 待回写 |
+| 162 | 隐私 | 删除请求：删除 notification_preference；抑制名单只存哈希并保留（已登记 data_inventory id 22）；同意证据按既有留存。导出：`NotificationPrivacyApi.exportPreferences`，导出文件追加 notificationPreferences。data_inventory 4001。删除后到达的 ConsentChanged 不写回 | §4；CAN-SPAM 退订长期有效 | 通知与统计 §4；隐私与合规 | 待回写 |
+| 163 | 抑制名单联动 | 撤回同意 → UNSUBSCRIBE（范围 MARKETING）；重新同意只清 UNSUBSCRIBE。硬退信、投诉、STOP、人工经 `SuppressionApi.suppress`（范围 ALL，覆盖退订）；MARKETING 发送校验任意范围。注册时未勾选（DENIED）不写名单。SES / Twilio 回调待外部账号，接口就绪但暂无调用方 | 设计 §3、§4；回调需 SES 与 SNS 订阅 | 通知与统计 §3、§4 | 待回写 |
+| 164 | 表结构 | notification_preference 主键用（recipient_type, recipient_id, category, channel），不设 id（同 suppression_list、consent_state）；写入按时间比较，事件乱序不覆盖较新状态。退订先写副本再调用户模块（即时生效），同意先调用户模块再写副本 | 没有其他表引用它；退订必须即时生效 | 通知与统计 §5 | 待回写 |
+| 165 | GPC 与营销同意 | GPC 只作用于 SALE_SHARING / ADVERTISING，不改变营销邮件同意（副本监听只处理 MARKETING_*） | GPC 法定含义是退出出售与共享；是否顺带退订不是法定要求 | 隐私与合规 | 待回写，请用户 / 律师确认 |
+| 166 | 站内营销提醒 | COUPON_NOTICE（INBOX）受 MARKETING_INBOX 约束，默认打开，不要求营销同意 | 站内信不是外发消息；设计“营销类消息遵循通知偏好”未写默认值 | 买家端 #23 | 待回写，请用户确认 |
+| 167 | 邀评邮件归类 | 维持 TRANSACTIONAL（设计：归类待律师确认），但已具备单独退出、一键退订头与地址，按营销邮件口径也合规；唯一差别是不要求事先同意 | 设计 §2 | 通知与统计 §2 | 待回写，请律师确认 |
+| 168 | 后台模板与映射管理页 | 不在本切片：计划把“通知模板与映射管理页”排在 U3。页脚与 ABANDONED_CART 模板目前只能由迁移修改 | 计划分工 | 迭代 5–6 计划 U3 | 待回写 |
+| 169 | 演示脚本 | `scripts/demo/iteration-6/preferences.py`；弃购与一键退订段要等 worker 任务（最长约 1 小时），加 `--with-job --offer <id>` 才跑；集成测试 NotificationPreferenceIntegrationTest 已覆盖。未在 dev 执行 | 计划退出标准；切片不部署 | 迭代 5–6 计划 | 待回写 |

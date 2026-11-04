@@ -21,6 +21,8 @@ import com.yuanyuan.events.fulfillment.FulfillmentSucceeded;
 import com.yuanyuan.events.fulfillment.VoucherRedeemed;
 import com.yuanyuan.events.trade.OrderCompleted;
 import com.yuanyuan.events.trade.OrderLineBrief;
+import com.yuanyuan.notification.api.NotificationPreferenceApi;
+import com.yuanyuan.notification.api.PreferenceKey;
 import com.yuanyuan.product.api.CustomerReviewApi;
 import com.yuanyuan.product.api.CustomerReviewApi.ReviewListQuery;
 import com.yuanyuan.product.api.CustomerReviewApi.ReviewSort;
@@ -176,6 +178,9 @@ class ReviewFlowIntegrationTest {
 
     @Autowired
     CustomerReviewApi reviews;
+
+    @Autowired
+    NotificationPreferenceApi preferences;
 
     @Autowired
     CustomerReviewModerationApi moderation;
@@ -756,6 +761,7 @@ class ReviewFlowIntegrationTest {
         OutboundMessage m = mail.to(email).getFirst();
         assertThat(m.subject()).contains(o);
         assertThat(m.textBody()).contains("Trail Bottle").contains("/reviews/opt-out?token=");
+        assertThat(m.headers().get("List-Unsubscribe")).contains("/api/buyer/v1/notifications/unsubscribe?token=");
         call(service, "inviteDue");
         Thread.sleep(500);
         assertThat(mail.to(email)).as("每单一封").hasSize(1);
@@ -784,7 +790,8 @@ class ReviewFlowIntegrationTest {
         HttpResponse<String> ok =
                 b.post("/api/buyer/v1/reviews/invitations/opt-out-by-token", "{\"token\":\"" + token + "\"}");
         assertThat(ok.statusCode()).as(ok.body()).isEqualTo(200);
-        assertThat(reviews.invitationsOptedOut(u)).isTrue();
+        assertThat(preferences.isOptedIn(u, PreferenceKey.REVIEW_INVITATION_EMAIL))
+                .isFalse();
         String o3 = orderNo();
         complete(u, o3, new Object[] {f.productB(), "GOODS", "10.00"});
         backdate(o3, 4);

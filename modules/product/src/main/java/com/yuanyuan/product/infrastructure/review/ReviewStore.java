@@ -749,21 +749,7 @@ public class ReviewStore {
 
     // ---------------------------------------------------------------- 邀评退出、产品查询、隐私
 
-    public void optOut(long userId, LocalDateTime now) {
-        jdbc.sql("INSERT IGNORE INTO review_invite_optout (user_id, created_at) VALUES (:u, :now)")
-                .param("u", userId)
-                .param("now", now)
-                .update();
-    }
-
-    public boolean optedOut(long userId) {
-        return jdbc.sql("SELECT COUNT(*) FROM review_invite_optout WHERE user_id = :u")
-                        .param("u", userId)
-                        .query(Long.class)
-                        .single()
-                > 0;
-    }
-
+    /** 历史行的隐私删除（退出状态已迁入通知模块，本表不再写入，变更 iteration-5 #157）。 */
     public int deleteOptOut(long userId) {
         return jdbc.sql("DELETE FROM review_invite_optout WHERE user_id = :u")
                 .param("u", userId)

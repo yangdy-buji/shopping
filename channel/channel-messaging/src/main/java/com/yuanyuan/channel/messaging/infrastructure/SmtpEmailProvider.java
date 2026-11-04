@@ -7,6 +7,7 @@ import com.yuanyuan.channel.messaging.api.OutboundMessage;
 import com.yuanyuan.channel.messaging.api.SendReceipt;
 import com.yuanyuan.common.BizException;
 import jakarta.mail.internet.MimeMessage;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailException;
@@ -28,12 +29,15 @@ class SmtpEmailProvider implements ChannelProvider {
 
     private final JavaMailSender mail;
     private final String from;
+    private final String marketingFrom;
 
     SmtpEmailProvider(
             JavaMailSender mail,
-            @Value("${shop.messaging.email.from:Yuanyuan <no-reply@yuanyuan.local>}") String from) {
+            @Value("${shop.messaging.email.from:Yuanyuan <no-reply@yuanyuan.local>}") String from,
+            @Value("${shop.messaging.email.marketing-from:}") String marketingFrom) {
         this.mail = mail;
         this.from = from;
+        this.marketingFrom = marketingFrom;
     }
 
     @Override
@@ -57,7 +61,8 @@ class SmtpEmailProvider implements ChannelProvider {
             MimeMessage mime = mail.createMimeMessage();
             boolean html = message.htmlBody() != null;
             MimeMessageHelper h = new MimeMessageHelper(mime, html, "UTF-8");
-            h.setFrom(from);
+            // 通知与统计 §3：营销邮件走单独的发件人（子域）；未配置时与事务类相同
+            h.setFrom(message.promotional() && !marketingFrom.isBlank() ? marketingFrom : from);
             h.setTo(message.to());
             h.setSubject(message.subject() == null ? "" : message.subject());
             if (html) {
@@ -67,6 +72,9 @@ class SmtpEmailProvider implements ChannelProvider {
             }
             String messageId = "<" + UUID.randomUUID() + "@yuanyuan>";
             mime.setHeader("Message-ID", messageId);
+            for (Map.Entry<String, String> header : message.headers().entrySet()) {
+                mime.setHeader(header.getKey(), singleLine(header.getValue()));
+            }
             mail.send(mime);
             return new SendReceipt(MessageChannel.EMAIL, CODE, messageId);
         } catch (MailException | jakarta.mail.MessagingException e) {
@@ -75,5 +83,10 @@ class SmtpEmailProvider implements ChannelProvider {
                     MessagingError.CHANNEL_EMAIL_UNAVAILABLE.defaultMessage(),
                     e);
         }
+    }
+
+    /** 头值去掉换行，防止注入新的邮件头。 */
+    static String singleLine(String value) {
+        return value.replaceAll("[\\r\\n]+", " ");
     }
 }

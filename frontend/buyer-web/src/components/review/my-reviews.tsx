@@ -185,7 +185,13 @@ export function MyReviews({ order }: { order?: string }) {
           Review request emails
         </h2>
         {optedOut ? (
-          <p data-testid="opted-out">You won&apos;t receive review request emails.</p>
+          <p data-testid="opted-out">
+            You won&apos;t receive review request emails. Change this in{" "}
+            <a href="/account/notifications" className="underline">
+              email preferences
+            </a>
+            .
+          </p>
         ) : (
           <div className="flex items-center gap-4">
             <p>We send one email per completed order asking for a review.</p>

@@ -1,5 +1,6 @@
 package com.yuanyuan.notification.api;
 
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -11,10 +12,16 @@ public interface NotificationPrivacyApi {
     /** 访问 / 导出：该收件人的站内信（最近 1000 条）。 */
     List<InboxApi.InboxMessageView> exportInbox(String recipientType, long recipientId);
 
+    /** 访问 / 导出：该收件人保存过的通知偏好（迭代 6 切片 6B）。 */
+    List<PreferenceExport> exportPreferences(String recipientType, long recipientId);
+
     /**
-     * 删除：删除该收件人的站内信；发送日志只存地址哈希、模板与状态（不含正文与明文地址），按留存期（2 年）保留，不在此删除。
+     * 删除：删除该收件人的站内信与通知偏好；发送日志只存地址哈希、模板与状态（不含正文与明文地址），按留存期（2 年）保留，不在此删除；
+     * 抑制名单只存地址哈希，作为退订、退信记录保留（CAN-SPAM：退订须长期有效）。
      *
-     * @return 删除的站内信条数
+     * @return 删除的条数
      */
     int erase(String recipientType, long recipientId);
+
+    record PreferenceExport(String category, String channel, boolean optedIn, String source, Instant updatedAt) {}
 }

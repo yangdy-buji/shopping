@@ -120,3 +120,6 @@
 
 ## 波次 1 遗留修复 W1F（变更 iteration-5 #185）
 - 隐私导出 `site/PrivacyExportAssembler` 的 `supportRequests[].complaint`：投诉的对象、原因、正文、证据文件名（不放签名地址）、裁决与理由；测试 `site/PrivacyExportAssemblerTest`
+## 迭代 6 切片 6B（变更 iteration-5 #152、#156、#157、#162）
+- `account/NotificationPreferenceController`：`GET /account/notification-preferences`、`PUT /account/notification-preferences/{key}`（@BuyerOnly）；公开 `GET` / `POST /notifications/unsubscribe?token=`（POST 是 List-Unsubscribe-Post 目标，CsrfFilter 精确豁免）
+- `review/ReviewController` 的邀评退出写统一偏好；隐私导出追加 notificationPreferences

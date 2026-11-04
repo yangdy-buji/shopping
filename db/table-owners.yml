@@ -52,6 +52,7 @@ notification:
   - event_template_mapping
   - notification_order_digest
   - inbox_message
+  - notification_preference
 inventory:
   - warehouse
   - warehouse_service_area

@@ -102,3 +102,6 @@
 
 ## 波次 1 遗留修复 W1F（变更 iteration-5 #183）
 - 权限点追加 inventory:opening-balance（期初库存录入，敏感）；V202612224203 授给预置角色财务（id 5）
+## 迭代 6 切片 6B（变更 iteration-5 #150、#151、#162）
+- `ConsentService.record` 与注册（`UserAccounts`）发布 `ConsentChanged`；`ConsentApi.canSendMarketing`；`application/UserMarketingConsentGateway` 实现 notification 的 `MarketingConsentGateway`（退订记 WITHDRAWN，来源 FORM / UNSUBSCRIBE_LINK）
+- data_inventory 4001 notification_preference（V202612224303）；隐私处理的通知任务条数含偏好

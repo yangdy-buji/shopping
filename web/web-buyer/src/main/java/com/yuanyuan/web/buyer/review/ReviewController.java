@@ -6,6 +6,8 @@ import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.BuyerOnly;
+import com.yuanyuan.notification.api.NotificationPreferenceApi;
+import com.yuanyuan.notification.api.PreferenceKey;
 import com.yuanyuan.product.api.CustomerReviewApi;
 import com.yuanyuan.product.api.CustomerReviewApi.ReviewSort;
 import com.yuanyuan.product.api.CustomerReviewError;
@@ -42,8 +44,10 @@ class ReviewController {
 
     private final CustomerReviewApi reviews;
     private final BuyerApi buyers;
+    private final NotificationPreferenceApi preferences;
 
-    ReviewController(CustomerReviewApi reviews, BuyerApi buyers) {
+    ReviewController(CustomerReviewApi reviews, BuyerApi buyers, NotificationPreferenceApi preferences) {
+        this.preferences = preferences;
         this.reviews = reviews;
         this.buyers = buyers;
     }
@@ -162,11 +166,14 @@ class ReviewController {
     @Operation(summary = "邀评邮件的一键退出（签名令牌，免登录）")
     @PostMapping("/reviews/invitations/opt-out-by-token")
     InvitationSetting optOutByToken(@RequestBody TokenOptOutRequest req) {
-        if (req == null || !reviews.optOutInvitationsByToken(req.token())) {
+        Long userId =
+                req == null ? null : reviews.invitationOptOutUser(req.token()).orElse(null);
+        if (userId == null) {
             throw new BizException(
                     CustomerReviewError.REVIEW_INPUT_INVALID,
                     MessageText.variant(CustomerReviewError.REVIEW_INPUT_INVALID, "optOutLink"));
         }
+        preferences.update(userId, PreferenceKey.REVIEW_INVITATION_EMAIL, false, null);
         return new InvitationSetting(true);
     }
 
@@ -285,14 +292,14 @@ class ReviewController {
     @BuyerOnly
     @GetMapping("/reviews/invitations")
     InvitationSetting invitations(HttpServletRequest http) {
-        return new InvitationSetting(reviews.invitationsOptedOut(buyer(http)));
+        return new InvitationSetting(!preferences.isOptedIn(buyer(http), PreferenceKey.REVIEW_INVITATION_EMAIL));
     }
 
     @Operation(summary = "不再邀请评价")
     @BuyerOnly
     @PostMapping("/reviews/invitations/opt-out")
     InvitationSetting optOut(HttpServletRequest http) {
-        reviews.optOutInvitations(buyer(http));
+        preferences.update(buyer(http), PreferenceKey.REVIEW_INVITATION_EMAIL, false, null);
         return new InvitationSetting(true);
     }
 

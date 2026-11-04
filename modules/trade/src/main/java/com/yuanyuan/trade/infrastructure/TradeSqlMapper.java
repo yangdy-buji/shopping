@@ -37,6 +37,23 @@ public interface TradeSqlMapper {
             "UPDATE cart_meta SET version = version + 1, updated_at = #{now} WHERE user_id = #{userId} AND version = #{expected}")
     int casCartVersion(@Param("userId") long userId, @Param("expected") long expected, @Param("now") LocalDateTime now);
 
+    /** 弃购邮件候选：最近更新时间在 [from, to) 的买家，按 user_id 分页（空购物车也可能出现，由发送前复核排除）。 */
+    @Select("""
+            SELECT user_id, updated_at FROM cart_meta
+             WHERE updated_at >= #{from} AND updated_at < #{to} AND user_id > #{after}
+             ORDER BY user_id LIMIT #{limit}""")
+    List<CartMetaTimeRow> cartsUpdatedBetween(
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to,
+            @Param("after") long afterUserId,
+            @Param("limit") int limit);
+
+    @Select("SELECT updated_at FROM cart_meta WHERE user_id = #{userId}")
+    LocalDateTime cartUpdatedAt(@Param("userId") long userId);
+
+    @Select("SELECT COUNT(*) FROM parent_order WHERE user_id = #{userId} AND created_at >= #{since}")
+    int countParentOrdersSince(@Param("userId") long userId, @Param("since") LocalDateTime since);
+
     @Select("SELECT ext_attrs FROM cart_meta WHERE user_id = #{userId}")
     String cartExtAttrs(@Param("userId") long userId);
 

@@ -49,10 +49,12 @@ class NotificationSendServiceTest {
     SendLogMapper logs = mock(SendLogMapper.class);
     SuppressionMapper suppression = mock(SuppressionMapper.class);
     MessageDispatcher email = mock(MessageDispatcher.class);
+    SendPolicy policy = mock(SendPolicy.class);
     NotificationSendService service = new NotificationSendService(
             templates,
             logs,
             suppression,
+            policy,
             List.of(new ExternalChannelDeliverer(email)),
             Clock.fixed(NOW, ZoneOffset.UTC),
             mock(PlatformTransactionManager.class));
@@ -61,6 +63,7 @@ class NotificationSendServiceTest {
 
     @BeforeEach
     void setUp() {
+        when(policy.evaluate(any(), any(), any(), any())).thenReturn(SendPolicy.Verdict.ALLOW);
         NotificationTemplateRow tpl = new NotificationTemplateRow();
         tpl.version = 3;
         tpl.subject = "s";
@@ -237,12 +240,43 @@ class NotificationSendServiceTest {
                 .isEqualTo(NotificationSendService.addressHash(MessageChannel.SMS, "+14155550100"));
     }
 
+    /** 合规关口（变更 iteration-5 #153）：拦截时不调渠道、记终态与错误码。 */
+    @Test
+    void blockedByPolicyDoesNotReachTheChannel() {
+        when(policy.evaluate(any(), any(), any(), any())).thenReturn(SendPolicy.Verdict.suppressed("NOTIFY_X"));
+        assertThat(service.deliver(cmd).status()).isEqualTo("SUPPRESSED");
+        verify(email, never()).dispatch(any());
+    }
+
+    /** 页脚追加到正文、退订头与营销标记传给渠道。 */
+    @Test
+    void policyFooterAndHeadersReachTheChannel() {
+        NotificationTemplateRow marketing = new NotificationTemplateRow();
+        marketing.templateCode = "ABANDONED_CART";
+        marketing.channel = "EMAIL";
+        marketing.category = "MARKETING";
+        marketing.subject = "Cart";
+        marketing.body = "Body";
+        marketing.version = 1;
+        when(templates.selectList(any())).thenReturn(List.of(marketing));
+        when(policy.evaluate(any(), any(), any(), any()))
+                .thenReturn(new SendPolicy.Verdict(null, null, "Footer", Map.of("List-Unsubscribe", "<u>")));
+        when(email.dispatch(any())).thenReturn(new SendReceipt(MessageChannel.EMAIL, "smtp", "<1>"));
+        service.deliver(cmd);
+        ArgumentCaptor<OutboundMessage> sent = ArgumentCaptor.forClass(OutboundMessage.class);
+        verify(email).dispatch(sent.capture());
+        assertThat(sent.getValue().textBody()).isEqualTo("Body\n\nFooter");
+        assertThat(sent.getValue().headers()).containsEntry("List-Unsubscribe", "<u>");
+        assertThat(sent.getValue().promotional()).isTrue();
+    }
+
     @Test
     void overlappingDeliverersAreRejectedAtStartup() {
         assertThatThrownBy(() -> new NotificationSendService(
                         templates,
                         logs,
                         suppression,
+                        policy,
                         List.of(new ExternalChannelDeliverer(email), new ExternalChannelDeliverer(email)),
                         Clock.fixed(NOW, ZoneOffset.UTC),
                         mock(PlatformTransactionManager.class)))

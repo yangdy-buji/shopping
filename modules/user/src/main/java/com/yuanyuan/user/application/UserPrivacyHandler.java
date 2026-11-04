@@ -33,7 +33,9 @@ class UserPrivacyHandler {
 
     static final String USER_RETAINED =
             "Consent and opt-out records, fraud-prevention and security logs are kept as" + " permitted by law";
-    static final String NOTIFICATION_RETAINED = "Email delivery logs keep only hashed addresses for 2 years";
+    /** 进入 privacy_request.completion_note（VARCHAR(500)，超长截断）：保持简短，别把后面模块的保留原因挤掉。 */
+    static final String NOTIFICATION_RETAINED = "Email logs (2 years) and opt-out lists keep only hashed addresses";
+
     static final String LEGAL_HOLD = "Kept under a legal hold";
 
     private static final Logger log = LoggerFactory.getLogger(UserPrivacyHandler.class);
@@ -98,7 +100,10 @@ class UserPrivacyHandler {
                         "notification",
                         action,
                         null,
-                        notifications.exportInbox("BUYER", e.userId()).size());
+                        notifications.exportInbox("BUYER", e.userId()).size()
+                                + notifications
+                                        .exportPreferences("BUYER", e.userId())
+                                        .size());
             case DELETE ->
                 held
                         ? done(e, "notification", action, LEGAL_HOLD, 0)
