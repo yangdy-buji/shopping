@@ -6,6 +6,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.config.SysConfig;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -42,11 +43,16 @@ public class TaxSettings {
     public static final String NONTAXABLE_CODES = "tax.fallback.nontaxable-tax-codes";
     public static final String FALLBACK_ENABLED = "tax.fallback.enabled";
     public static final String FEE_RULES = "tax.regulatory-fee.rules";
+    /** JSON 数组 [{state, effectiveDate}]：已登记征税的州（管理后台 #9，变更 iteration-5 #253）。空 = 未维护，备用税率表全部生效。 */
+    public static final String REGISTERED_STATES = "tax.registered-states";
+
+    private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
 
     private final SysConfig config;
     private final JsonMapper json;
     private final Parsed<Map<String, BigDecimal>> rates = new Parsed<>(Map.of());
     private final Parsed<List<RegulatoryFeeRule>> rules = new Parsed<>(List.of());
+    private final Parsed<Map<String, LocalDate>> registered = new Parsed<>(Map.of());
 
     public TaxSettings(SysConfig config, JsonMapper json) {
         this.config = config;
@@ -54,7 +60,25 @@ public class TaxSettings {
     }
 
     public FallbackRates fallbackRates() {
+        return fallbackRates(LocalDate.now(BUSINESS_ZONE));
+    }
+
+    /**
+     * 已登记州维护后：未登记或未到生效日期的州税率按 0（没有登记不能代收销售税；州仍在表中，不会因“无法估算”拒单）。
+     * 未维护（空数组）时不改变原行为。
+     */
+    FallbackRates fallbackRates(LocalDate today) {
         Map<String, BigDecimal> stateRates = rates.get(config.getString(RATES, "{}"), this::parseRates);
+        Map<String, LocalDate> states =
+                registered.get(config.getString(REGISTERED_STATES, "[]"), this::parseRegistered);
+        if (!states.isEmpty()) {
+            Map<String, BigDecimal> limited = new LinkedHashMap<>();
+            stateRates.forEach((state, pct) -> {
+                LocalDate from = states.get(state);
+                limited.put(state, from != null && !from.isAfter(today) ? pct : BigDecimal.ZERO);
+            });
+            stateRates = limited;
+        }
         return new FallbackRates(
                 stateRates,
                 csv(config.getString(FREIGHT_TAXABLE, ""), true),
@@ -78,6 +102,14 @@ public class TaxSettings {
                 throw new IllegalArgumentException("rate out of range for " + e.getKey());
             }
             m.put(e.getKey().toUpperCase(Locale.ROOT), pct);
+        }
+        return Map.copyOf(m);
+    }
+
+    Map<String, LocalDate> parseRegistered(String raw) {
+        Map<String, LocalDate> m = new LinkedHashMap<>();
+        for (JsonNode n : json.readTree(raw)) {
+            m.put(required(n, "state").toUpperCase(Locale.ROOT), LocalDate.parse(required(n, "effectiveDate")));
         }
         return Map.copyOf(m);
     }

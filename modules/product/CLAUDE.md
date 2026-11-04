@@ -161,3 +161,6 @@ category、attribute、attribute_value、category_attribute、brand、frontend_c
 
 ## 波次 3 切片 U2（变更 iteration-5 #234）
 - `OfferInternalApi.searchFallbackProductIds`：OpenSearch 不可用时搜索的降级候选（ACTIVE、非服务、有在售 offer，标题词前缀，类目按 path 含子类目，id 倒序，上限 200）；只给 id，判定与卡片由搜索按建索引的同一套规则组装
+
+## 切片 U3（变更 iteration-5 #249、#256）
+- `PriceAdminApi.listPendingMsrp`；`ListingProtocolAdminApi.metrics`（`ListingSubmissionMapper.statsByClient` / `topIssues`）

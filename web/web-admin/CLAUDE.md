@@ -135,3 +135,6 @@
 - `fulfillment/ServiceAdminController`（`/service/**`，DTO 前缀 Svc；权限 fulfillment:service:provider / dispatch / technician）；`product/OfferServiceAdminController`（`/offers/{id}/services`）；`POST /aftersales/{no}/redo-service`；待办 WORK_ORDER_UNASSIGNED
 ## 波次 3 切片 U1（变更 iteration-5 #211）
 - 库存列表 `stockAlertSubscribers` 经 `BuyerAssetApi.countWaitingAlerts`
+
+## 切片 U3（变更 iteration-5 #240–#256）
+- `system/JobOpsAdminController`（/system/jobs，system:job；审计 system:job:run）、`system/FlowAdminController`（/system/flows，system:config，只读）、`system/NotificationTemplateAdminController`（/notification，notification:template；审计 notification:template:* / notification:mapping:update，DTO 前缀 Notify）、`cms/CmsPageAdminController`（/cms/pages，cms:page；审计 cms:page:*，不记正文）、`settlement/TaxConfigAdminController` + `TaxSettingsValidator`（/tax，tax:config；审计 tax:config:update）；`GET /prices/msrp/pending`；`GET /listing/metrics`

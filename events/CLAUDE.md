@@ -27,3 +27,6 @@
 - `events.fulfillment` 追加 WorkOrderCreated / Scheduled / Dispatched / Started / Completed / Failed / Cancelled / Reassigned / NoShow / ScheduleOverdue / VisitUpcoming、ProviderLicenseExpiring、ProviderSuspended（bizNo = 工单号或服务方、资质 id；不含地址与电话）
 ## 波次 3 切片 U1（变更 iteration-5 #204）
 - `events.user.StockAlertTriggered`：alertId、cycle、buyerId、offerId、productId、channel、productTitle、productUrl；消费方 notification
+
+## 事件追加（切片 U3，变更 iteration-5 #245）
+- `events.search.CmsPagePublished`：帮助文章发布（slug、versionNo、materialChange 恒 false、effectiveAt），一期无消费方

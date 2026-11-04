@@ -4,6 +4,40 @@
  */
 
 export interface paths {
+    "/api/admin/v1/tax/stripe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Stripe Tax 开关（关闭后一律按备用税率估算并打标） */
+        put: operations["taxUpdateStripe"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tax/settings/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 修改税务参数（按结构校验、带 version、记审计；30 秒内全部实例生效） */
+        put: operations["taxUpdateSetting"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/system/roles/{roleId}": {
         parameters: {
             query?: never;
@@ -370,6 +404,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/notification/templates/{code}/{channel}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 保存草稿（变量只能用当前生效版本已有的） */
+        put: operations["notifySaveDraft"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/notification/mappings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 启停映射、修改渠道（立即生效） */
+        put: operations["notifyUpdateMapping"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/merchant/stores/{id}": {
         parameters: {
             query?: never;
@@ -555,6 +623,40 @@ export interface paths {
         get?: never;
         /** 修改运费模板（version 乐观锁，规则整体替换） */
         put: operations["update_2"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cms/pages/{id}/meta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 修改分组与排序（立即生效） */
+        put: operations["cmsUpdatePageMeta"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cms/pages/{id}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 保存草稿（已发布版本不受影响） */
+        put: operations["cmsSaveDraft"];
         post?: never;
         delete?: never;
         options?: never;
@@ -781,6 +883,23 @@ export interface paths {
         put?: never;
         /** 吊销（立即失效） */
         post: operations["revoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/system/jobs/{job}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 手动执行（白名单内的任务；worker 10 秒内认领，与调度同锁；记审计） */
+        post: operations["systemRunJob"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2421,6 +2540,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/notification/templates/{code}/{channel}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 发布草稿（原生效版本转为已停用，重投的旧消息仍用当时的版本） */
+        post: operations["notifyPublishTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/notification/templates/{code}/{channel}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 预览（按示例变量渲染，不发送） */
+        post: operations["notifyPreviewTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/merchant/stores": {
         parameters: {
             query?: never;
@@ -3312,6 +3465,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/cms/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 帮助文章列表（买家当前版本、草稿、定时） */
+        get: operations["cmsListPages"];
+        put?: never;
+        /** 新建帮助文章（保存首个草稿） */
+        post: operations["cmsCreatePage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cms/pages/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 发布当前草稿（可定时生效） */
+        post: operations["cmsPublishPage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cms/pages/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 下线或恢复 */
+        post: operations["cmsArchivePage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/cms/home/floors": {
         parameters: {
             query?: never;
@@ -3725,6 +3930,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/tax/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 税务参数（已登记州、备用税率、州规定费用、阈值、Stripe Tax 开关） */
+        get: operations["taxGetSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tax/nexus": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 经济关联监控：近 12 个月按州累计销售额与笔数 */
+        get: operations["taxNexusMonitor"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/system/permissions": {
         parameters: {
             query?: never;
@@ -3734,6 +3973,57 @@ export interface paths {
         };
         /** 权限点目录 */
         get: operations["permissions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/system/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 定时任务大盘（超期与失败的排前面） */
+        get: operations["systemListJobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/system/jobs/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 运行记录（手动执行与失败的调度） */
+        get: operations["systemListJobRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/system/flows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 已加载的交易流程与在途子单数（只读） */
+        get: operations["systemListFlows"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4476,6 +4766,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/prices/msrp/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 待核验的 MSRP（最早提交的在前） */
+        get: operations["priceListPendingMsrp"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/prices/approvals": {
         parameters: {
             query?: never;
@@ -4748,6 +5055,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/notification/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 通知模板列表 */
+        get: operations["notifyListTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/notification/templates/{code}/{channel}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 模板详情与版本历史 */
+        get: operations["notifyGetTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/notification/mappings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 事件与模板映射 */
+        get: operations["notifyListMappings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/listing/submissions": {
         parameters: {
             query?: never;
@@ -4774,6 +5132,23 @@ export interface paths {
         };
         /** 提交详情（含 Markdown 原文） */
         get: operations["get_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/listing/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 发品指标与规则命中（商品巡检） */
+        get: operations["listingMetrics"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5156,6 +5531,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/cms/pages/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 帮助文章详情与版本历史 */
+        get: operations["cmsGetPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/cms/home/preview": {
         parameters: {
             query?: never;
@@ -5245,6 +5637,31 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        TaxStripeUpdate: {
+            enabled?: boolean;
+            /** Format: int32 */
+            version?: number;
+            reason?: string;
+        };
+        TaxSettingItem: {
+            key?: string;
+            value?: string;
+            description?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        TaxSettingsResponse: {
+            stripeEnabled?: boolean;
+            /** Format: int32 */
+            stripeVersion?: number;
+            settings?: components["schemas"]["TaxSettingItem"][];
+        };
+        TaxSettingUpdate: {
+            value?: string;
+            /** Format: int32 */
+            version?: number;
+            reason?: string;
+        };
         SaveRoleRequest: {
             name: string;
             permissions?: string[];
@@ -5727,6 +6144,51 @@ export interface components {
             coverage: string;
             enabled?: boolean;
         };
+        NotifyDraftRequest: {
+            subject?: string;
+            body?: string;
+            /** Format: date-time */
+            expectedDraftUpdatedAt?: string;
+        };
+        NotifyTemplateDetail: {
+            templateCode?: string;
+            channel?: string;
+            locale?: string;
+            category?: string;
+            variables?: string[];
+            requiredVariables?: string[];
+            versions?: components["schemas"]["NotifyTemplateVersion"][];
+        };
+        NotifyTemplateVersion: {
+            /** Format: int32 */
+            version?: number;
+            status?: string;
+            subject?: string;
+            body?: string;
+            updatedBy?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        NotifyMappingUpdate: {
+            enabled?: boolean;
+            channels?: string[];
+            /** Format: int32 */
+            version?: number;
+        };
+        NotifyMappingItem: {
+            id?: string;
+            eventType?: string;
+            recipientRole?: string;
+            templateCode?: string;
+            channels?: string[];
+            conditionExpr?: string;
+            enabled?: boolean;
+            /** Format: int32 */
+            version?: number;
+            /** Format: date-time */
+            updatedAt?: string;
+            required?: boolean;
+        };
         StoreSaveRequest: {
             name?: string;
             address?: string;
@@ -5883,6 +6345,59 @@ export interface components {
         FreightTemplateSaved: {
             templateId?: string;
         };
+        CmsMetaRequest: {
+            category?: string;
+            /** Format: int32 */
+            sortOrder?: number;
+            /** Format: int32 */
+            version?: number;
+        };
+        CmsPageDetail: {
+            page?: components["schemas"]["CmsPageItem"];
+            versions?: components["schemas"]["CmsPageVersionItem"][];
+        };
+        CmsPageItem: {
+            id?: string;
+            slug?: string;
+            type?: string;
+            title?: string;
+            category?: string;
+            /** Format: int32 */
+            sortOrder?: number;
+            status?: string;
+            /** Format: int32 */
+            version?: number;
+            /** Format: int32 */
+            liveVersionNo?: number;
+            /** Format: int32 */
+            draftVersionNo?: number;
+            /** Format: date-time */
+            scheduledAt?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        CmsPageVersionItem: {
+            /** Format: int32 */
+            versionNo?: number;
+            title?: string;
+            body?: string;
+            changeSummary?: string;
+            status?: string;
+            /** Format: date-time */
+            effectiveAt?: string;
+            publishedBy?: string;
+            /** Format: date-time */
+            publishedAt?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        CmsDraftRequest: {
+            title?: string;
+            body?: string;
+            changeSummary?: string;
+            /** Format: int32 */
+            version?: number;
+        };
         SaveFloorRequest: {
             page?: string;
             /** @enum {string} */
@@ -6001,6 +6516,12 @@ export interface components {
         RotateKeyRequest: {
             /** Format: int32 */
             overlapHours?: number;
+        };
+        JobRunRequest: {
+            reason?: string;
+        };
+        JobRunAccepted: {
+            runId?: string;
         };
         CreateAccountRequest: {
             loginEmail: string;
@@ -6761,6 +7282,23 @@ export interface components {
             /** Format: date */
             validTo?: string;
         };
+        NotifyPublishRequest: {
+            /** Format: int32 */
+            draftVersion?: number;
+            /** Format: date-time */
+            expectedDraftUpdatedAt?: string;
+        };
+        NotifyPreviewRequest: {
+            subject?: string;
+            body?: string;
+            variables?: {
+                [key: string]: string;
+            };
+        };
+        NotifyPreview: {
+            subject?: string;
+            body?: string;
+        };
         ListingValidateRequest: {
             markdown: string;
         };
@@ -7338,6 +7876,26 @@ export interface components {
         CsAssignRequest: {
             assigneeId?: string;
         };
+        CmsPageCreateRequest: {
+            slug?: string;
+            title?: string;
+            category?: string;
+            /** Format: int32 */
+            sortOrder?: number;
+            body?: string;
+            changeSummary?: string;
+        };
+        CmsPublishRequest: {
+            /** Format: date-time */
+            effectiveAt?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        CmsArchiveRequest: {
+            archived?: boolean;
+            /** Format: int32 */
+            version?: number;
+        };
         VersionRequest: {
             /** Format: int32 */
             version?: number;
@@ -7481,6 +8039,32 @@ export interface components {
             inrCount90d?: number;
             refundRate?: string;
         };
+        TaxMoney: {
+            amount?: string;
+            currency?: string;
+        };
+        TaxNexusItem: {
+            state?: string;
+            sales?: components["schemas"]["TaxMoney"];
+            /** Format: int32 */
+            orders?: number;
+            salesThreshold?: components["schemas"]["TaxMoney"];
+            /** Format: int32 */
+            ordersThreshold?: number;
+            /** Format: double */
+            ratio?: number;
+            status?: string;
+            registered?: boolean;
+            /** Format: date */
+            registeredFrom?: string;
+        };
+        TaxNexusResponse: {
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
+            rows?: components["schemas"]["TaxNexusItem"][];
+        };
         Definition: {
             code?: string;
             name?: string;
@@ -7499,6 +8083,85 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
             createdBy?: string;
+        };
+        JobStatusItem: {
+            job?: string;
+            schedule?: string;
+            /** Format: int64 */
+            periodSeconds?: number;
+            manualAllowed?: boolean;
+            /** Format: date-time */
+            lastStartedAt?: string;
+            /** Format: date-time */
+            lastFinishedAt?: string;
+            /** Format: int64 */
+            lastDurationMs?: number;
+            lastResult?: string;
+            lastError?: string;
+            /** Format: date-time */
+            lastSuccessAt?: string;
+            /** Format: int32 */
+            consecutiveFailures?: number;
+            /** Format: int32 */
+            successToday?: number;
+            /** Format: int32 */
+            failureToday?: number;
+            /** Format: int64 */
+            maxDurationTodayMs?: number;
+            overdue?: boolean;
+        };
+        JobRunItem: {
+            id?: string;
+            job?: string;
+            triggerType?: string;
+            status?: string;
+            requestedBy?: string;
+            reason?: string;
+            /** Format: date-time */
+            requestedAt?: string;
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+            /** Format: int64 */
+            durationMs?: number;
+            error?: string;
+        };
+        PageResultJobRunItem: {
+            items?: components["schemas"]["JobRunItem"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        FlowItem: {
+            orderFlowType?: string;
+            flowCode?: string;
+            /** Format: int32 */
+            flowVersion?: number;
+            name?: string;
+            hasLogistics?: boolean;
+            inFlightOrders?: string;
+            stages?: components["schemas"]["FlowStageItem"][];
+        };
+        FlowStageItem: {
+            code?: string;
+            mainStatus?: string;
+            buyerLabel?: string;
+            opsLabel?: string;
+            actions?: {
+                [key: string]: string[];
+            };
+            nextStages?: string[];
+            timeouts?: components["schemas"]["FlowTimeoutItem"][];
+            orders?: string;
+        };
+        FlowTimeoutItem: {
+            action?: string;
+            configKey?: string;
+            currentValue?: string;
         };
         FlagItem: {
             key?: string;
@@ -8482,6 +9145,25 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
         };
+        PageResultPriceMsrpPendingItem: {
+            items?: components["schemas"]["PriceMsrpPendingItem"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        PriceMsrpPendingItem: {
+            priceId?: string;
+            offerId?: string;
+            productId?: string;
+            amount?: components["schemas"]["PriceMoney"];
+            evidenceRef?: string;
+            createdBy?: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
         PriceGuardrailItem: {
             id?: string;
             /** @enum {string} */
@@ -8799,6 +9481,19 @@ export interface components {
             /** Format: int32 */
             version?: number;
         };
+        NotifyTemplateItem: {
+            templateCode?: string;
+            channel?: string;
+            locale?: string;
+            category?: string;
+            subject?: string;
+            /** Format: int32 */
+            activeVersion?: number;
+            /** Format: int32 */
+            draftVersion?: number;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
         PageResultListingSubmissionItem: {
             items?: components["schemas"]["ListingSubmissionItem"][];
             /** Format: int64 */
@@ -8819,6 +9514,30 @@ export interface components {
             productSubmissionId?: string;
             /** Format: date-time */
             reviewDeadlineAt?: string;
+        };
+        ListingChannelItem: {
+            /** @enum {string} */
+            clientType?: "API" | "MCP" | "AGENT_INTERNAL" | "WORKBENCH";
+            total?: string;
+            validationFailed?: string;
+            inReview?: string;
+            approved?: string;
+            rejected?: string;
+            /** Format: double */
+            passRate?: number;
+            /** Format: int64 */
+            avgReviewMinutes?: number;
+        };
+        ListingIssueItem: {
+            code?: string;
+            severity?: string;
+            hits?: string;
+        };
+        ListingMetricsResponse: {
+            /** Format: int32 */
+            days?: number;
+            channels?: components["schemas"]["ListingChannelItem"][];
+            topIssues?: components["schemas"]["ListingIssueItem"][];
         };
         WarehouseItem: {
             warehouseId?: string;
@@ -9557,6 +10276,56 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    taxUpdateStripe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxStripeUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TaxSettingsResponse"];
+                };
+            };
+        };
+    };
+    taxUpdateSetting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxSettingUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TaxSettingItem"];
+                };
+            };
+        };
+    };
     updateRole: {
         parameters: {
             query?: never;
@@ -10288,6 +11057,61 @@ export interface operations {
             };
         };
     };
+    notifySaveDraft: {
+        parameters: {
+            query?: {
+                locale?: string;
+            };
+            header?: never;
+            path: {
+                code: string;
+                channel: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotifyDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["NotifyTemplateDetail"];
+                };
+            };
+        };
+    };
+    notifyUpdateMapping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotifyMappingUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["NotifyMappingItem"];
+                };
+            };
+        };
+    };
     update_1: {
         parameters: {
             query?: never;
@@ -10646,6 +11470,58 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["FreightTemplateSaved"];
+                };
+            };
+        };
+    };
+    cmsUpdatePageMeta: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CmsMetaRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CmsPageDetail"];
+                };
+            };
+        };
+    };
+    cmsSaveDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CmsDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CmsPageDetail"];
                 };
             };
         };
@@ -11039,6 +11915,32 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    systemRunJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["JobRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["JobRunAccepted"];
+                };
             };
         };
     };
@@ -13767,6 +14669,64 @@ export interface operations {
             };
         };
     };
+    notifyPublishTemplate: {
+        parameters: {
+            query?: {
+                locale?: string;
+            };
+            header?: never;
+            path: {
+                code: string;
+                channel: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotifyPublishRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["NotifyTemplateDetail"];
+                };
+            };
+        };
+    };
+    notifyPreviewTemplate: {
+        parameters: {
+            query?: {
+                locale?: string;
+            };
+            header?: never;
+            path: {
+                code: string;
+                channel: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotifyPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["NotifyPreview"];
+                };
+            };
+        };
+    };
     list_3: {
         parameters: {
             query?: never;
@@ -15160,6 +16120,102 @@ export interface operations {
             };
         };
     };
+    cmsListPages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CmsPageItem"][];
+                };
+            };
+        };
+    };
+    cmsCreatePage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CmsPageCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CmsPageDetail"];
+                };
+            };
+        };
+    };
+    cmsPublishPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CmsPublishRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CmsPageDetail"];
+                };
+            };
+        };
+    };
+    cmsArchivePage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CmsArchiveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CmsPageDetail"];
+                };
+            };
+        };
+    };
     list_5: {
         parameters: {
             query?: {
@@ -15854,6 +16910,46 @@ export interface operations {
             };
         };
     };
+    taxGetSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TaxSettingsResponse"];
+                };
+            };
+        };
+    };
+    taxNexusMonitor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TaxNexusResponse"];
+                };
+            };
+        };
+    };
     permissions: {
         parameters: {
             query?: never;
@@ -15870,6 +16966,71 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["Definition"][];
+                };
+            };
+        };
+    };
+    systemListJobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["JobStatusItem"][];
+                };
+            };
+        };
+    };
+    systemListJobRuns: {
+        parameters: {
+            query?: {
+                job?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultJobRunItem"];
+                };
+            };
+        };
+    };
+    systemListFlows: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FlowItem"][];
                 };
             };
         };
@@ -16887,6 +18048,30 @@ export interface operations {
             };
         };
     };
+    priceListPendingMsrp: {
+        parameters: {
+            query?: {
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultPriceMsrpPendingItem"];
+                };
+            };
+        };
+    };
     approvals: {
         parameters: {
             query?: {
@@ -17274,6 +18459,71 @@ export interface operations {
             };
         };
     };
+    notifyListTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["NotifyTemplateItem"][];
+                };
+            };
+        };
+    };
+    notifyGetTemplate: {
+        parameters: {
+            query?: {
+                locale?: string;
+            };
+            header?: never;
+            path: {
+                code: string;
+                channel: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["NotifyTemplateDetail"];
+                };
+            };
+        };
+    };
+    notifyListMappings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["NotifyMappingItem"][];
+                };
+            };
+        };
+    };
     list_8: {
         parameters: {
             query?: {
@@ -17323,6 +18573,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ListingSubmissionDetailView"];
+                };
+            };
+        };
+    };
+    listingMetrics: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingMetricsResponse"];
                 };
             };
         };
@@ -17843,6 +19115,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["CsCaseDetail"];
+                };
+            };
+        };
+    };
+    cmsGetPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CmsPageDetail"];
                 };
             };
         };

@@ -81,3 +81,6 @@
 
 ## 迭代 6 切片 6A（变更 iteration-5 #134）
 - `ConsistencyRules` 组合 15、16、17（`ServiceFact`，23 参构造器保留）；只读例外 service_work_order；测试 `domain/ServiceConsistencyRulesTest`
+
+## 切片 U3（变更 iteration-5 #254）
+- `api/TaxNexusApi`（经济关联监控）：`application/TaxNexusService` 复用 `CrossModuleQueries.taxDayTotals`，判定 `domain/TaxNexus`；参数 sys_config tax.nexus.thresholds、tax.registered-states

@@ -7,6 +7,7 @@ import net.javacrumbs.shedlock.spring.annotation.EnableSchedulerLock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.Ordered;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
@@ -17,7 +18,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @Configuration(proxyBeanMethods = false)
 @Profile("worker")
 @EnableScheduling
-@EnableSchedulerLock(defaultLockAtMostFor = "PT10M")
+// order：排在运行结果拦截器（LOWEST_PRECEDENCE，JobRunAdvisorConfiguration）之外，没拿到锁的节点不记录运行（变更 iteration-5 #241）
+@EnableSchedulerLock(defaultLockAtMostFor = "PT10M", order = Ordered.LOWEST_PRECEDENCE - 10)
 public class WorkerConfiguration {
 
     @Bean

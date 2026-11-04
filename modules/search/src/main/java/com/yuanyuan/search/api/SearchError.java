@@ -19,7 +19,12 @@ public enum SearchError implements ErrorCode {
     SEARCH_OPS_DUPLICATE(ErrorCategory.CONFLICT, "An active setting for this term already exists."),
     CMS_FLOOR_NOT_FOUND(ErrorCategory.NOT_FOUND, "Floor not found."),
     CMS_FLOOR_CONTENT_INVALID(ErrorCategory.INVALID_ARGUMENT, "The floor content is invalid."),
-    CMS_FLOOR_STATE_INVALID(ErrorCategory.BUSINESS_RULE, "This action is not allowed for the floor's current status.");
+    CMS_FLOOR_STATE_INVALID(ErrorCategory.BUSINESS_RULE, "This action is not allowed for the floor's current status."),
+    CMS_PAGE_NOT_FOUND(ErrorCategory.NOT_FOUND, "This page could not be found."),
+    CMS_PAGE_INVALID(ErrorCategory.INVALID_ARGUMENT, "The page content is invalid."),
+    CMS_PAGE_SLUG_TAKEN(ErrorCategory.CONFLICT, "Another page already uses this URL."),
+    CMS_PAGE_VERSION_CONFLICT(ErrorCategory.CONFLICT, "This page was changed by someone else. Refresh and try again."),
+    CMS_PAGE_NO_DRAFT(ErrorCategory.BUSINESS_RULE, "There is no draft to publish.");
 
     private final ErrorCategory category;
     private final String message;

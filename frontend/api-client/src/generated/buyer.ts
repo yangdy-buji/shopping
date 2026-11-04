@@ -1817,6 +1817,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/help/articles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 帮助中心目录 */
+        get: operations["helpListArticles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/help/articles/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 帮助文章（当前生效版本） */
+        get: operations["helpGetArticle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/cs/compensations": {
         parameters: {
             query?: never;
@@ -3865,6 +3899,23 @@ export interface components {
         UnreadCount: {
             /** Format: int64 */
             unread?: number;
+        };
+        HelpArticleSummary: {
+            slug?: string;
+            title?: string;
+            category?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        HelpArticle: {
+            slug?: string;
+            title?: string;
+            category?: string;
+            body?: string;
+            /** Format: int32 */
+            versionNo?: number;
+            /** Format: date-time */
+            effectiveAt?: string;
         };
         CaseCompensation: {
             compensationNo?: string;
@@ -7057,6 +7108,48 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["UnreadCount"];
+                };
+            };
+        };
+    };
+    helpListArticles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["HelpArticleSummary"][];
+                };
+            };
+        };
+    };
+    helpGetArticle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["HelpArticle"];
                 };
             };
         };

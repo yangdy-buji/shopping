@@ -14,6 +14,8 @@ infra:
 config:
   - sys_config
   - feature_flag
+  - job_status
+  - job_run
 user:
   - user
   - user_identity
@@ -125,6 +127,8 @@ search:
   - search_suggest_term
   - search_query_stat
   - sitemap_entry
+  - cms_page
+  - cms_page_version
 trade:
   - recall_notice_task
   - recall_notice

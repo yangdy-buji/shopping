@@ -1,6 +1,7 @@
 import { Card, Tabs } from "antd";
 import { ApprovalsPanel } from "./ApprovalsPanel";
 import { GuardrailsPanel } from "./GuardrailsPanel";
+import { MsrpPanel } from "./MsrpPanel";
 import { OfferPricePanel } from "./OfferPricePanel";
 
 /**
@@ -14,6 +15,7 @@ export function PricesPage() {
         items={[
           { key: "offer", label: "商品价格", children: <OfferPricePanel /> },
           { key: "approvals", label: "待审批", children: <ApprovalsPanel /> },
+          { key: "msrp", label: "MSRP 核验", children: <MsrpPanel /> },
           { key: "guardrails", label: "护栏设置", children: <GuardrailsPanel /> },
         ]}
       />

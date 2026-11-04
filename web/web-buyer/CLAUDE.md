@@ -129,3 +129,6 @@
 ## 波次 3 切片 U1（变更 iteration-5 #205–#211）
 - `account/BuyerAssetController`（@BuyerOnly）：`/account/favorites`、`/account/recent-views`（含 `/merge`）、`/account/stock-alerts`、`/account/product-asset-state`；`account/ProductCardsController`（公开 `/catalog/product-cards?productIds=`，no-store）；卡片 `account/BuyerAssetCards` 直接读商品、价格、库存
 - 隐私导出追加 favorites、recentlyViewed、stockAlerts
+
+## 切片 U3（变更 iteration-5 #243）
+- `site/HelpController`（@PublicEndpoint，public 60 秒，不下发 XSRF Cookie）：`GET /help/articles`、`/help/articles/{slug}`

@@ -25,3 +25,8 @@
 ## 禁止事项
 - 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join
 - 不得直接访问外部系统，外部调用一律经 channel 模块；不得调用接口模块（web-*）
+
+## 切片 U3（定时任务，变更 iteration-5 #240–#242）
+- `JobOpsApi`（调用方：web-admin、shop-app 的 worker）：大盘 listJobs、运行记录 listRuns、登记手动执行 requestRun（锁任务行，只允许一个排队或执行中）；worker 侧 register、recordFinished（独立事务）、pendingRuns、claimRun、finishRun、expireStaleRuns、purgeRuns
+- 表 job_status、job_run（V202612224701）；错误码 CONFIG_JOB_NOT_FOUND / MANUAL_FORBIDDEN / RUN_CONFLICT
+- 测试：app `AdminContentOpsIntegrationTest`（表上状态流转）、`app/ops/ManualJobRunnerTest`（worker 侧）

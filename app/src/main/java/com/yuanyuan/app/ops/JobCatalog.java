@@ -1,0 +1,154 @@
+package com.yuanyuan.app.ops;
+
+import com.yuanyuan.config.api.JobOpsApi;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.aop.support.AopUtils;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.annotation.Profile;
+import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.MergedAnnotations;
+import org.springframework.core.env.Environment;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.util.ClassUtils;
+import org.springframework.util.ReflectionUtils;
+
+/**
+ * worker 上的定时任务清单（管理后台 #16，变更 iteration-5 #241）：与 {@link JobScheduleMetrics} 同样按 {@code @Scheduled} +
+ * {@code @SchedulerLock} 扫描，启动时登记到 job_status，供 web 角色的大盘读取。
+ */
+@Component
+@Profile("worker")
+class JobCatalog {
+
+    private static final Logger log = LoggerFactory.getLogger(JobCatalog.class);
+
+    /**
+     * 手动执行白名单（代码评审维护，新任务默认不可手动）：都是扫表 + 读时判定、与调度同一入口、可安全重跑的任务。
+     * 不开放：事件发布登记的补投与清理（运维用 runbook）、留存清理与匿名化（不可逆，只按日历执行）、部署引导。
+     */
+    static final Set<String> MANUAL_ALLOWED = Set.of(
+            "product.price-schedule",
+            "product.price-daily",
+            "inventory.stock-velocity",
+            "search.rebuild-index.daily",
+            "payment.pending-txn-query",
+            "payment.pending-refund-query",
+            "payment.event-backfill",
+            "payment.channel-event-retry",
+            "payment.reconcile",
+            "payment.dispute-evidence-reminder",
+            "trade.pay-timeout-close",
+            "trade.auto-complete",
+            "trade.tax-recalc",
+            "trade.recall-notice",
+            "trade.unpaid-quota-reconcile",
+            "trade.limit-count-reconcile",
+            "aftersale.timeout",
+            "aftersale.compensate",
+            "fulfillment.auto-label",
+            "fulfillment.ship-overdue",
+            "fulfillment.delay-consent",
+            "fulfillment.tracking-poll",
+            "fulfillment.package-lost",
+            "fulfillment.pickup-check",
+            "fulfillment.void-retry",
+            "fulfillment.virtual-retry",
+            "fulfillment.voucher-expire",
+            "fulfillment.voucher-expiry-remind",
+            "promotion.coupon-expiry",
+            "promotion.issue-batches",
+            "cs.case-auto-close",
+            "cs.notice-restore-due",
+            "report.consistency-check",
+            "report.amount-check",
+            "report.recon-summary",
+            "report.inventory-recon",
+            "notification.abandoned-cart",
+            "product.review-invite");
+
+    private final ConfigurableListableBeanFactory beans;
+    private final Environment env;
+    private final JobOpsApi jobs;
+    private final Map<String, Entry> entries = new LinkedHashMap<>();
+
+    JobCatalog(ConfigurableListableBeanFactory beans, Environment env, JobOpsApi jobs) {
+        this.beans = beans;
+        this.env = env;
+        this.jobs = jobs;
+    }
+
+    /** @param schedule 展示用（cron + 时区，或固定间隔） */
+    record Entry(String job, Object bean, Method method, String schedule, Duration period, String lockAtMostFor) {
+        /** 经代理调用：运行结果拦截器与方法上的 ShedLock 拦截器都生效（本线程已持同名锁时 ShedLock 放行）。 */
+        void invoke() throws InvocationTargetException, IllegalAccessException {
+            Method target = AopUtils.selectInvocableMethod(method, bean.getClass());
+            ReflectionUtils.makeAccessible(target);
+            target.invoke(bean);
+        }
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    void register() {
+        for (String name : beans.getBeanNamesForType(Object.class, false, false)) {
+            Class<?> type = beans.getType(name, false);
+            if (type == null) {
+                continue;
+            }
+            ReflectionUtils.doWithMethods(ClassUtils.getUserClass(type), m -> {
+                Map.Entry<String, Duration> job = JobScheduleMetrics.job(m, env);
+                if (job != null && m.getParameterCount() == 0) {
+                    entries.computeIfAbsent(
+                            job.getKey(),
+                            k -> new Entry(k, beans.getBean(name), m, schedule(m), job.getValue(), lockAtMost(m)));
+                }
+            });
+        }
+        List<JobOpsApi.JobRegistration> regs = new ArrayList<>();
+        entries.values()
+                .forEach(e -> regs.add(new JobOpsApi.JobRegistration(
+                        e.job(), e.schedule(), e.period().toSeconds(), MANUAL_ALLOWED.contains(e.job()))));
+        try {
+            jobs.register(regs);
+            log.info("job catalog registered: {}", regs.size());
+        } catch (RuntimeException e) {
+            // 登记失败不阻止 worker 启动：大盘落后于代码，任务照跑
+            log.warn("job catalog registration failed: cause={}", e.getClass().getSimpleName());
+        }
+    }
+
+    Entry find(String job) {
+        return entries.get(job);
+    }
+
+    private String schedule(Method m) {
+        return MergedAnnotations.from(m).stream(Scheduled.class)
+                .map(a -> a.synthesize())
+                .map(s -> {
+                    String cron = env.resolvePlaceholders(s.cron());
+                    if (!cron.isEmpty()) {
+                        return s.zone().isEmpty() ? cron : cron + " " + env.resolvePlaceholders(s.zone());
+                    }
+                    Duration d = JobScheduleMetrics.period(s, env);
+                    return d == null ? "" : "every " + d;
+                })
+                .findFirst()
+                .orElse("");
+    }
+
+    private static String lockAtMost(Method m) {
+        SchedulerLock lock = m.getAnnotation(SchedulerLock.class);
+        return lock == null ? "" : lock.lockAtMostFor();
+    }
+}

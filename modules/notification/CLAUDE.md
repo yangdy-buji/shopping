@@ -90,3 +90,6 @@
 ## 波次 3 切片 U1（变更 iteration-5 #200–#202）
 - `application/StockAlertMailListener` 与 `InboxListener.on(StockAlertTriggered)`：BACK_IN_STOCK（MARKETING，映射 4510、模板 4510–4512，V202612224502）；requestId = BACK_IN_STOCK:{alertId}:{cycle}
 - `PreferenceKey.BACK_IN_STOCK_EMAIL`（本模块存储、默认打开）；`SendPolicy` 单独分支：依据是买家的订阅，看这项偏好，不看营销同意与 MARKETING 范围退订；页脚 BACK_IN_STOCK_EMAIL_FOOTER；退订令牌 `{userId}.b.{HMAC}`
+
+## 切片 U3（变更 iteration-5 #246–#250）
+- `api/NotificationTemplateApi`（模板版本、预览、映射；`application/NotificationTemplateService`，`domain/TemplateVariables`）；`EventTemplateMappingMapper.templates` 只返回渠道含 EMAIL 的映射；`application/PriceApprovalMailListener`（PriceApprovalRequested → PRICE_APPROVAL_REQUESTED，运营邮件，模板与映射 4705）

@@ -73,3 +73,5 @@ config（只读）、product（PriceQueryApi、OfferInternalApi、ProductBuyerAp
 - 任务（`SearchOpsJobs`，worker）：search.suggest-sync、search.hot-terms、search.sitemap-generate、search.sitemap-reconcile
 - 对外 api 追加：`SearchApi.suggest` / `hotTerms` / `recordClick` / `sitemapFile`，`SearchOpsAdminApi`（search:ops）；依赖追加 `OfferInternalApi.searchFallbackProductIds`
 - 测试：`app/.../SearchOpsIntegrationTest`（替身数据源）、`SearchChainIntegrationTest.searchOps`（真实商品模块的 sitemap 事件、降级 SQL、后台接口与审计）；OpenSearch 容器跨测试类共用，本类前后清索引
+## 切片 U3 帮助中心（变更 iteration-5 #243–#245）
+- `api/CmsPageApi`、`application/CmsPageService`、表 cms_page、cms_page_version（V202612224703，含 7 篇预置文章）；已发布版本不可改；生效版本读时判定（已生效的版本号最大的一版）；发 `events.search.CmsPagePublished`（一期无消费方）。错误码 CMS_PAGE_*。政策页不在 CMS（#244）
