@@ -6435,6 +6435,40 @@
         }
       }
     },
+    "/api/admin/v1/cs/cases/{caseNo}/ruling": {
+      "post": {
+        "tags": [
+          "admin-cs"
+        ],
+        "summary": "投诉判定（支持 / 驳回，理由双方可见；可组合赔付与下架；requestId 幂等）",
+        "operationId": "rule",
+        "parameters": [
+          {
+            "name": "caseNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CsRuleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/admin/v1/cs/cases/{caseNo}/resolve": {
       "post": {
         "tags": [
@@ -6502,6 +6536,215 @@
         }
       }
     },
+    "/api/admin/v1/cs/cases/{caseNo}/notice/takedown": {
+      "post": {
+        "tags": [
+          "admin-cs"
+        ],
+        "summary": "下架（商品封禁，原因带工单号；offerIds 为空取通知里的商品；只记录本通知实际封禁的商品）",
+        "operationId": "takedown",
+        "parameters": [
+          {
+            "name": "caseNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CsTakedownRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/cs/cases/{caseNo}/notice/rights-holder-action": {
+      "post": {
+        "tags": [
+          "admin-cs"
+        ],
+        "summary": "权利人告知已起诉（之后只能维持下架）",
+        "operationId": "rightsHolderAction",
+        "parameters": [
+          {
+            "name": "caseNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CsReasonRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/cs/cases/{caseNo}/notice/review": {
+      "post": {
+        "tags": [
+          "admin-cs"
+        ],
+        "summary": "举报 / 侵权通知判定（complete = false 时驳回并结案，给站外请求方发补正说明）",
+        "operationId": "review_1",
+        "parameters": [
+          {
+            "name": "caseNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CsNoticeReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/cs/cases/{caseNo}/notice/decision": {
+      "post": {
+        "tags": [
+          "admin-cs"
+        ],
+        "summary": "恢复或维持（版权须等待期届满且权利人未起诉才能恢复：CS_RESTORE_NOT_DUE / CS_RESTORE_BLOCKED；恢复后商品为下架状态，需运营重新上架）",
+        "operationId": "decideCaseNotice",
+        "parameters": [
+          {
+            "name": "caseNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CsNoticeDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/cs/cases/{caseNo}/notice/counter": {
+      "post": {
+        "tags": [
+          "admin-cs"
+        ],
+        "summary": "登记版权反通知（§512(g)(3) 要素齐全；等待期按工作日计算，联系方式加密存证）",
+        "operationId": "counter",
+        "parameters": [
+          {
+            "name": "caseNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CsCounterNoticeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/cs/cases/{caseNo}/notice/counter-contact/reveal": {
+      "post": {
+        "tags": [
+          "admin-cs"
+        ],
+        "summary": "查看反通知方联系方式（法务转交权利人；理由必填，记审计 cs:notice:counter-contact:view）",
+        "operationId": "revealCounter",
+        "parameters": [
+          {
+            "name": "caseNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CsReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CsCounterContact"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/cs/cases/{caseNo}/notes": {
       "post": {
         "tags": [
@@ -6558,6 +6801,40 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/CsLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/cs/cases/{caseNo}/legal-hold/release": {
+      "post": {
+        "tags": [
+          "admin-cs"
+        ],
+        "summary": "解除工单法律保留（侵权通知自动保留；法务确认无未决主张后解除）",
+        "operationId": "releaseHold_1",
+        "parameters": [
+          {
+            "name": "caseNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CsReasonRequest"
               }
             }
           },
@@ -16612,6 +16889,55 @@
           }
         }
       },
+      "CsRuleCompensation": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "bearer": {
+            "type": "string"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/CsMoney"
+          },
+          "baseAmount": {
+            "$ref": "#/components/schemas/CsMoney"
+          },
+          "multiple": {
+            "type": "string"
+          },
+          "payoutMethod": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "CsRuleRequest": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "ruling": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "takedownOfferIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "compensation": {
+            "$ref": "#/components/schemas/CsRuleCompensation"
+          }
+        }
+      },
       "CsResolveRequest": {
         "type": "object",
         "properties": {
@@ -16627,6 +16953,88 @@
         "type": "object",
         "properties": {
           "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "CsTakedownRequest": {
+        "type": "object",
+        "properties": {
+          "offerIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "CsNoticeReviewRequest": {
+        "type": "object",
+        "properties": {
+          "complete": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "CsNoticeDecisionRequest": {
+        "type": "object",
+        "properties": {
+          "restore": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "CsCounterNoticeRequest": {
+        "type": "object",
+        "properties": {
+          "statement": {
+            "type": "string"
+          },
+          "materialLocation": {
+            "type": "string"
+          },
+          "contactName": {
+            "type": "string"
+          },
+          "contactEmail": {
+            "type": "string"
+          },
+          "contactPhone": {
+            "type": "string"
+          },
+          "contactAddress": {
+            "type": "string"
+          },
+          "consentToJurisdiction": {
+            "type": "boolean"
+          },
+          "signature": {
+            "type": "string"
+          }
+        }
+      },
+      "CsCounterContact": {
+        "type": "object",
+        "properties": {
+          "caseNo": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "address": {
             "type": "string"
           }
         }
@@ -16671,6 +17079,12 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "address": {
             "type": "string"
           }
         }
@@ -21756,8 +22170,155 @@
               "type": "string"
             }
           },
+          "offerId": {
+            "type": "string"
+          },
+          "complaint": {
+            "$ref": "#/components/schemas/CsComplaint"
+          },
+          "notice": {
+            "$ref": "#/components/schemas/CsNotice"
+          },
           "sidebar": {
             "$ref": "#/components/schemas/CsSidebar"
+          }
+        }
+      },
+      "CsComplaint": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string"
+          },
+          "offerId": {
+            "type": "string"
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "evidenceUrls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ruling": {
+            "type": "string"
+          },
+          "rulingReason": {
+            "type": "string"
+          },
+          "dispositions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "appealStatus": {
+            "type": "string"
+          },
+          "ruledAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CsCounterNotice": {
+        "type": "object",
+        "properties": {
+          "statement": {
+            "type": "string"
+          },
+          "materialLocation": {
+            "type": "string"
+          },
+          "consentToJurisdiction": {
+            "type": "boolean"
+          },
+          "signature": {
+            "type": "string"
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CsNotice": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "offerIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": {
+            "type": "string"
+          },
+          "workDescription": {
+            "type": "string"
+          },
+          "infringingUrls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "goodFaithStatement": {
+            "type": "boolean"
+          },
+          "accuracyStatement": {
+            "type": "boolean"
+          },
+          "signature": {
+            "type": "string"
+          },
+          "completeness": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "reviewedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewReason": {
+            "type": "string"
+          },
+          "takenDownAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "takenDownOfferIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "counterNotice": {
+            "$ref": "#/components/schemas/CsCounterNotice"
+          },
+          "restoreDueAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "rightsHolderAction": {
+            "type": "boolean"
+          },
+          "decisionReason": {
+            "type": "string"
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

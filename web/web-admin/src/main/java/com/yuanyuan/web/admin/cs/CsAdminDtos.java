@@ -8,6 +8,8 @@ import com.yuanyuan.cs.api.CaseDetailView;
 import com.yuanyuan.cs.api.CaseEventView;
 import com.yuanyuan.cs.api.CaseSummaryView;
 import com.yuanyuan.cs.api.CompensationView;
+import com.yuanyuan.cs.api.ComplaintView;
+import com.yuanyuan.cs.api.NoticeView;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -142,6 +144,9 @@ final class CsAdminDtos {
             List<CsCompensationItem> compensations,
             List<String> externalConversations,
             List<String> actions,
+            String offerId,
+            CsComplaint complaint,
+            CsNotice notice,
             CsSidebar sidebar) {
         static CsCaseDetail of(CaseDetailView d, CsSidebar sidebar) {
             return new CsCaseDetail(
@@ -156,7 +161,102 @@ final class CsAdminDtos {
                     d.compensations().stream().map(CsCompensationItem::of).toList(),
                     d.externalConversations(),
                     d.actions(),
+                    str(d.offerId()),
+                    CsComplaint.of(d.complaint()),
+                    CsNotice.of(d.notice()),
                     sidebar);
+        }
+    }
+
+    /** 投诉明细（迭代 5 切片 5D）：dispositions 形如 COMPENSATION:CP…、TAKEDOWN:offerId。 */
+    record CsComplaint(
+            String target,
+            String offerId,
+            String reasonCode,
+            String description,
+            List<String> evidenceUrls,
+            String ruling,
+            String rulingReason,
+            List<String> dispositions,
+            String appealStatus,
+            Instant ruledAt) {
+        static CsComplaint of(ComplaintView v) {
+            return v == null
+                    ? null
+                    : new CsComplaint(
+                            v.target().name(),
+                            str(v.offerId()),
+                            v.reasonCode(),
+                            v.description(),
+                            v.evidenceUrls(),
+                            v.ruling() == null ? null : v.ruling().name(),
+                            v.rulingReason(),
+                            v.dispositions(),
+                            v.appealStatus(),
+                            v.ruledAt());
+        }
+    }
+
+    record CsCounterNotice(
+            String statement,
+            String materialLocation,
+            boolean consentToJurisdiction,
+            String signature,
+            Instant receivedAt) {}
+
+    /** 举报与侵权通知明细（联系方式不在这里，查看须填理由并记审计）。 */
+    record CsNotice(
+            String kind,
+            List<String> offerIds,
+            String description,
+            String workDescription,
+            List<String> infringingUrls,
+            boolean goodFaithStatement,
+            boolean accuracyStatement,
+            String signature,
+            String completeness,
+            String stage,
+            Instant reviewedAt,
+            String reviewReason,
+            Instant takenDownAt,
+            List<String> takenDownOfferIds,
+            CsCounterNotice counterNotice,
+            Instant restoreDueAt,
+            boolean rightsHolderAction,
+            String decisionReason,
+            Instant decidedAt) {
+        static CsNotice of(NoticeView v) {
+            if (v == null) {
+                return null;
+            }
+            NoticeView.CounterNoticeView c = v.counterNotice();
+            return new CsNotice(
+                    v.kind(),
+                    v.offerIds().stream().map(String::valueOf).toList(),
+                    v.description(),
+                    v.workDescription(),
+                    v.infringingUrls(),
+                    v.goodFaithStatement(),
+                    v.accuracyStatement(),
+                    v.signature(),
+                    v.completeness(),
+                    v.stage().name(),
+                    v.reviewedAt(),
+                    v.reviewReason(),
+                    v.takenDownAt(),
+                    v.takenDownOfferIds().stream().map(String::valueOf).toList(),
+                    c == null
+                            ? null
+                            : new CsCounterNotice(
+                                    c.statement(),
+                                    c.materialLocation(),
+                                    c.consentToJurisdiction(),
+                                    c.signature(),
+                                    c.receivedAt()),
+                    v.restoreDueAt(),
+                    v.rightsHolderAction(),
+                    v.decisionReason(),
+                    v.decidedAt());
         }
     }
 
@@ -255,6 +355,57 @@ final class CsAdminDtos {
             String reason) {}
 
     record CsApproveRequest(Boolean approved, String comment) {}
+
+    /**
+     * 投诉判定（迭代 5 切片 5D）。ruling = SUPPORT_COMPLAINANT / REJECT；compensation 可空（来源 COMPLAINT_RULING，买家与工单号取自工单）。
+     *
+     * @param takedownOfferIds 下架的商品（字符串 id，最多 20 个）
+     */
+    record CsRuleRequest(
+            String requestId,
+            String ruling,
+            String reason,
+            List<String> takedownOfferIds,
+            CsRuleCompensation compensation) {}
+
+    /**
+     * @param type COUNTERFEIT_MULTIPLE / PROMISE_BREACH / GOODWILL / OTHER（默认 OTHER；非安抚一律双人复核）
+     * @param bearer PLATFORM（默认）/ SELLER（自营记自营成本）
+     * @param amount 与 baseAmount × multiple 二选一
+     */
+    record CsRuleCompensation(
+            String type,
+            String bearer,
+            CsMoney amount,
+            CsMoney baseAmount,
+            String multiple,
+            String payoutMethod,
+            String reason) {}
+
+    record CsNoticeReviewRequest(Boolean complete, String reason) {}
+
+    record CsTakedownRequest(List<String> offerIds) {}
+
+    record CsCounterNoticeRequest(
+            String statement,
+            String materialLocation,
+            String contactName,
+            String contactEmail,
+            String contactPhone,
+            String contactAddress,
+            Boolean consentToJurisdiction,
+            String signature) {
+
+        @Override
+        public String toString() {
+            return "CsCounterNoticeRequest[***]";
+        }
+    }
+
+    /** restore = true 恢复，false 维持下架。 */
+    record CsNoticeDecisionRequest(Boolean restore, String reason) {}
+
+    record CsCounterContact(String caseNo, String name, String email, String phone, String address) {}
 
     record CsPayoutRequest(String payoutRef) {}
 

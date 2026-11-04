@@ -27,7 +27,7 @@
 ## 实现（迭代 3 切片 5）
 - `domain`：`CaseTransitions`（§2 迁移表，不放宽；`pathTo` 供撤回 / 外部关闭走合法路径）、`CaseActionPolicy`（详情 actions 与写操作校验共用：坐席 ASSIGN / TRANSFER / NOTE / REPLY / WAIT_* / RESOLVE / CLOSE / REOPEN / COMPENSATE / LINK_ORDER，买家 REPLY / WITHDRAW / RATE，结案后 7 天窗口）、`CompensationOrder`（审批人规则、第 1 级自批、第 3 级双人复核、发券 / 打款 / 改人工打款）、`ApprovalPolicy`（阈值含边界、30 天安抚累计 > $100 升一级）、`BuyerToken`（HMAC 令牌）
 - `application`：`CaseService`（建单 INSERT IGNORE 按 request_id 幂等、时间线、处理时限基础字段、结案 / 重开 / 撤回 / 评价、CaseCreated / CaseReplied / CaseResolved）、`CompensationService`（uk_source 幂等建单、审批、同事务调营销 issueCompensationCoupon、CompensationApproved / CompensationPaid 每单一次）、`BuyerCaseService` / `OpsCaseService` / `CsInternalService`（openSystemCase、createFromArbitration）/ `CsIntegrationService`（onTicketEvent、侧栏上下文，事务提交后 updateTicketFields 回写工单号）、`TicketEventListener`（ChannelTicketEvent，eventId 去重）、`CaseAutoCloseJob`（worker，`cs.case-auto-close`）
-- 投诉判定、举报与侵权通知未实现（迭代 5，抛 CS_FEATURE_UNAVAILABLE）；CaseSlaJob 超时升级与自动分派属削减线 4
+- 投诉判定、举报与侵权通知见下文“迭代 5 切片 5D”；CaseSlaJob 超时升级与自动分派属削减线 4
 
 ## 测试
 - 单测：`domain/CaseStateTest`（迁移表、SLA 暂停、合法路径、动作与窗口）、`domain/CompensationRulesTest`（阈值边界 20.00 / 20.01 / 200.00 / 200.01、30 天升级、审批人规则、改人工打款、买家令牌）、`application/CsApplicationTest`（赔付建单校验、改人工打款拒绝分支、自动关单任务）
@@ -62,3 +62,11 @@
 - 隐私：`application/CsPrivacyHandler` 消费 PrivacyRequestCreated（EXPORT 统计；DELETE 匿名化买家与同邮箱哈希站外工单、删 cs_contact、提交后通知外部工具删会话；法律保留跳过）经 `PrivacyTaskApi.reportTask` 回执
 - 定时任务 `cs.retention-anonymize`（worker，每日：结案 2 年的工单匿名化）
 - 测试：app `PrivacyRightsIntegrationTest`（游客表单、注销匿名化、留存任务）
+
+## 迭代 5 切片 5D 投诉与举报（变更 iteration-5 #80–#99）
+- 表 complaint、report_notice（V202612223701，另补 REPORT / IP_NOTICE 队列与时限）；依赖的模块不变（实际追加调用 product `CatalogAdminApi.banOffers / unbanOffers`）
+- api：`BuyerCaseApi.createComplaint` 实现；`OpsCaseApi.ruleComplaint` / `reviewNotice` / `takedown` / `recordCounterNotice` / `restoreOrUphold` 实现，追加 `markRightsHolderAction`、`revealCounterContact`（`CounterContactView`）、`releaseLegalHold`；新增 `ReportNoticeApi.submit`（公开举报与侵权通知）；`CounterNoticeInput` 追加 §512(g)(3) 要素；`NoticeView` / `ComplaintView` 扩展；`GuestContactApi.ContactView` 追加 phone / address；`CsError` 删除 CS_FEATURE_UNAVAILABLE，追加 CS_RESTORE_NOT_DUE / CS_RESTORE_BLOCKED / CS_TAKEDOWN_FAILED
+- `domain/ComplaintRules`（原因、优先级、RULE 动作、处置组合、结案码）、`domain/NoticeRules`（阶段迁移、通知动作与恢复阻断、§512 要素、工作日等待期）——详情 actions 与写操作共用；`ResolutionCode` 追加 TAKEN_DOWN、RESTORED
+- `application/ComplaintService`（建单查重、证据键前缀 cs/complaint/{买家}/、判定：赔付 → 下架 → 裁决 → ComplaintRuled → 结案）、`NoticeService`（实现 ReportNoticeApi；判定、下架只记本通知封禁成功的 offer、反通知联系方式密文、恢复只解封这些、站外请求方邮件 sendNow）、`NoticeRestoreDueJob`（worker，`cs.notice-restore-due`，每日提醒一次，不自动恢复）
+- `CaseService`：`OpenSpec.offerId`、`legalHold`（IP_NOTICE 自动保留）、`resolveVia`（经合法中间状态结案）；`CompensationService`：COMPLAINT_RULING 须 sourceNo = caseNo；`CsTodoCounts` 追加 COMPLAINT_PENDING_RULING、NOTICE_PENDING_REVIEW、NOTICE_RESTORE_DUE；`CsPrivacyHandler.anonymizeCase` 覆盖 complaint / report_notice
+- 测试：`domain/ComplaintAndNoticeRulesTest`；app `ComplaintReportIntegrationTest`

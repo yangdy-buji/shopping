@@ -40,12 +40,23 @@ class GuestContacts {
 
     /** 已有则不覆盖（INSERT IGNORE）；email / name 可空（只有哈希时存空 JSON）。 */
     void save(String caseNo, String emailHash, String email, String name) {
+        save(caseNo, emailHash, email, name, null, null);
+    }
+
+    /** 权利人（侵权通知）另存电话与地址（§512(c)(3)(A)(iv)）。 */
+    void save(String caseNo, String emailHash, String email, String name, String phone, String address) {
         Map<String, String> m = new LinkedHashMap<>();
         if (email != null && !email.isBlank()) {
             m.put("email", email.trim());
         }
         if (name != null && !name.isBlank()) {
             m.put("name", name.trim());
+        }
+        if (phone != null && !phone.isBlank()) {
+            m.put("phone", phone.trim());
+        }
+        if (address != null && !address.isBlank()) {
+            m.put("address", address.trim());
         }
         contacts.insertIgnore(
                 caseNo,
@@ -69,7 +80,14 @@ class GuestContacts {
         Map<?, ?> m = json.readValue(new String(cipher.decrypt(c), StandardCharsets.UTF_8), Map.class);
         Object email = m.get("email");
         Object name = m.get("name");
-        return new ContactView(caseNo, email == null ? null : email.toString(), name == null ? null : name.toString());
+        Object phone = m.get("phone");
+        Object address = m.get("address");
+        return new ContactView(
+                caseNo,
+                email == null ? null : email.toString(),
+                name == null ? null : name.toString(),
+                phone == null ? null : phone.toString(),
+                address == null ? null : address.toString());
     }
 
     List<String> casesOf(String emailHash) {

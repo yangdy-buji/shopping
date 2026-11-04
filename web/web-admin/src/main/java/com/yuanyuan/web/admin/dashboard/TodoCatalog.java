@@ -103,6 +103,15 @@ final class TodoCatalog {
             // 客服
             new Entry("CASE_UNASSIGNED", "CS", "待分配工单", List.of(Permissions.CS_CASE), "/cs/cases"),
             new Entry("CASE_SLA_BREACHING", "CS", "即将超时 / 已超时工单", List.of(Permissions.CS_CASE), "/cs/cases"),
+            new Entry("COMPLAINT_PENDING_RULING", "CS", "待裁决投诉", List.of(Permissions.CS_COMPLAINT), "/cs/complaints"),
+            new Entry(
+                    "NOTICE_PENDING_REVIEW",
+                    "CS",
+                    "待判定举报与侵权通知",
+                    List.of(Permissions.CS_COMPLAINT, Permissions.CS_IP_NOTICE),
+                    "/cs/complaints"),
+            new Entry(
+                    "NOTICE_RESTORE_DUE", "CS", "反通知等待期届满（恢复或维持）", List.of(Permissions.CS_IP_NOTICE), "/cs/complaints"),
             new Entry("WAIT_SELLER_AUDIT", "CS", "售后待审核", List.of(Permissions.AFTERSALE_HANDLE), "/aftersales"),
             new Entry("WAIT_SELLER_RECEIVE", "CS", "退货在途与待验收", List.of(Permissions.AFTERSALE_HANDLE), "/aftersales"),
             new Entry(

@@ -2556,6 +2556,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/cs/cases/{caseNo}/ruling": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 投诉判定（支持 / 驳回，理由双方可见；可组合赔付与下架；requestId 幂等） */
+        post: operations["rule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/cs/cases/{caseNo}/resolve": {
         parameters: {
             query?: never;
@@ -2590,6 +2607,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/cs/cases/{caseNo}/notice/takedown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 下架（商品封禁，原因带工单号；offerIds 为空取通知里的商品；只记录本通知实际封禁的商品） */
+        post: operations["takedown"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cs/cases/{caseNo}/notice/rights-holder-action": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 权利人告知已起诉（之后只能维持下架） */
+        post: operations["rightsHolderAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cs/cases/{caseNo}/notice/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 举报 / 侵权通知判定（complete = false 时驳回并结案，给站外请求方发补正说明） */
+        post: operations["review_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cs/cases/{caseNo}/notice/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 恢复或维持（版权须等待期届满且权利人未起诉才能恢复：CS_RESTORE_NOT_DUE / CS_RESTORE_BLOCKED；恢复后商品为下架状态，需运营重新上架） */
+        post: operations["decideCaseNotice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cs/cases/{caseNo}/notice/counter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 登记版权反通知（§512(g)(3) 要素齐全；等待期按工作日计算，联系方式加密存证） */
+        post: operations["counter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cs/cases/{caseNo}/notice/counter-contact/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 查看反通知方联系方式（法务转交权利人；理由必填，记审计 cs:notice:counter-contact:view） */
+        post: operations["revealCounter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/cs/cases/{caseNo}/notes": {
         parameters: {
             query?: never;
@@ -2618,6 +2737,23 @@ export interface paths {
         put?: never;
         /** 关联订单 / 售后单（订单须属于工单的买家） */
         post: operations["link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cs/cases/{caseNo}/legal-hold/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 解除工单法律保留（侵权通知自动保留；法务确认无未决主张后解除） */
+        post: operations["releaseHold_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6187,12 +6323,56 @@ export interface components {
         CsStatusRequest: {
             target?: string;
         };
+        CsRuleCompensation: {
+            type?: string;
+            bearer?: string;
+            amount?: components["schemas"]["CsMoney"];
+            baseAmount?: components["schemas"]["CsMoney"];
+            multiple?: string;
+            payoutMethod?: string;
+            reason?: string;
+        };
+        CsRuleRequest: {
+            requestId?: string;
+            ruling?: string;
+            reason?: string;
+            takedownOfferIds?: string[];
+            compensation?: components["schemas"]["CsRuleCompensation"];
+        };
         CsResolveRequest: {
             resolutionCode?: string;
             summary?: string;
         };
         CsReasonRequest: {
             reason?: string;
+        };
+        CsTakedownRequest: {
+            offerIds?: string[];
+        };
+        CsNoticeReviewRequest: {
+            complete?: boolean;
+            reason?: string;
+        };
+        CsNoticeDecisionRequest: {
+            restore?: boolean;
+            reason?: string;
+        };
+        CsCounterNoticeRequest: {
+            statement?: string;
+            materialLocation?: string;
+            contactName?: string;
+            contactEmail?: string;
+            contactPhone?: string;
+            contactAddress?: string;
+            consentToJurisdiction?: boolean;
+            signature?: string;
+        };
+        CsCounterContact: {
+            caseNo?: string;
+            name?: string;
+            email?: string;
+            phone?: string;
+            address?: string;
         };
         CsNoteRequest: {
             content?: string;
@@ -6209,6 +6389,8 @@ export interface components {
             caseNo?: string;
             email?: string;
             name?: string;
+            phone?: string;
+            address?: string;
         };
         CsAssignRequest: {
             assigneeId?: string;
@@ -8020,7 +8202,56 @@ export interface components {
             compensations?: components["schemas"]["CsCompensationItem"][];
             externalConversations?: string[];
             actions?: string[];
+            offerId?: string;
+            complaint?: components["schemas"]["CsComplaint"];
+            notice?: components["schemas"]["CsNotice"];
             sidebar?: components["schemas"]["CsSidebar"];
+        };
+        CsComplaint: {
+            target?: string;
+            offerId?: string;
+            reasonCode?: string;
+            description?: string;
+            evidenceUrls?: string[];
+            ruling?: string;
+            rulingReason?: string;
+            dispositions?: string[];
+            appealStatus?: string;
+            /** Format: date-time */
+            ruledAt?: string;
+        };
+        CsCounterNotice: {
+            statement?: string;
+            materialLocation?: string;
+            consentToJurisdiction?: boolean;
+            signature?: string;
+            /** Format: date-time */
+            receivedAt?: string;
+        };
+        CsNotice: {
+            kind?: string;
+            offerIds?: string[];
+            description?: string;
+            workDescription?: string;
+            infringingUrls?: string[];
+            goodFaithStatement?: boolean;
+            accuracyStatement?: boolean;
+            signature?: string;
+            completeness?: string;
+            stage?: string;
+            /** Format: date-time */
+            reviewedAt?: string;
+            reviewReason?: string;
+            /** Format: date-time */
+            takenDownAt?: string;
+            takenDownOfferIds?: string[];
+            counterNotice?: components["schemas"]["CsCounterNotice"];
+            /** Format: date-time */
+            restoreDueAt?: string;
+            rightsHolderAction?: boolean;
+            decisionReason?: string;
+            /** Format: date-time */
+            decidedAt?: string;
         };
         BannerView: {
             image?: string;
@@ -12625,6 +12856,30 @@ export interface operations {
             };
         };
     };
+    rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CsRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     resolve: {
         parameters: {
             query?: never;
@@ -12673,6 +12928,152 @@ export interface operations {
             };
         };
     };
+    takedown: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CsTakedownRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    rightsHolderAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CsReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    review_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CsNoticeReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    decideCaseNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CsNoticeDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    counter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CsCounterNoticeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    revealCounter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CsReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CsCounterContact"];
+                };
+            };
+        };
+    };
     note: {
         parameters: {
             query?: never;
@@ -12709,6 +13110,30 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CsLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    releaseHold_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CsReasonRequest"];
             };
         };
         responses: {

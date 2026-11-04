@@ -212,6 +212,8 @@ cs:
   - compensation_approval_rule
   - cs_queue
   - sla_policy
+  - complaint
+  - report_notice
 channel-open:
   - open_webhook_inbox
   - support_tool_call_log

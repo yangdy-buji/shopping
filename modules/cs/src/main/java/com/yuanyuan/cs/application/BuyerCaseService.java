@@ -19,7 +19,9 @@ import com.yuanyuan.cs.api.RequesterType;
 import com.yuanyuan.cs.domain.BuyerToken;
 import com.yuanyuan.cs.domain.CaseActionPolicy;
 import com.yuanyuan.cs.domain.CaseVisibility;
+import com.yuanyuan.cs.domain.NoticeRules;
 import com.yuanyuan.cs.infrastructure.CaseRow;
+import com.yuanyuan.cs.infrastructure.NoticeRow;
 import com.yuanyuan.trade.api.OrderDetailView;
 import java.time.Duration;
 import java.time.Instant;
@@ -30,7 +32,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 买家端“我的服务单”（设计 §4 BuyerCaseApi；买家端页面 20、24）。投诉受理随迭代 5（createComplaint 抛 CS_FEATURE_UNAVAILABLE，变更 #121）。
+ * 买家端“我的服务单”（设计 §4 BuyerCaseApi；买家端页面 20、24）。投诉受理与裁决结果见 {@link ComplaintService}（迭代 5 切片 5D）。
  * 时间线只返回 visible_to 含 REQUESTER 的记录；内部备注与处理人不出现在买家视图。
  */
 @Service
@@ -41,6 +43,8 @@ class BuyerCaseService implements BuyerCaseApi {
 
     private final CaseService cases;
     private final CompensationService comps;
+    private final ComplaintService complaints;
+    private final NoticeService notices;
     private final CaseQueries queries;
     private final RequesterCaseService requester;
     private final ObjectProvider<SecurityKeys> keys;
@@ -48,6 +52,8 @@ class BuyerCaseService implements BuyerCaseApi {
     BuyerCaseService(
             CaseService cases,
             CompensationService comps,
+            ComplaintService complaints,
+            NoticeService notices,
             CaseQueries queries,
             RequesterCaseService requester,
             ObjectProvider<SecurityKeys> keys) {
@@ -55,14 +61,15 @@ class BuyerCaseService implements BuyerCaseApi {
         this.requester = requester;
         this.cases = cases;
         this.comps = comps;
+        this.complaints = complaints;
+        this.notices = notices;
         this.keys = keys;
     }
 
     @Override
+    @Transactional
     public CaseSummaryView createComplaint(CreateComplaintCommand cmd) {
-        throw new BizException(
-                CsError.CS_FEATURE_UNAVAILABLE,
-                MessageText.variant(CsError.CS_FEATURE_UNAVAILABLE, "complaintsArriveInALater"));
+        return complaints.create(cmd);
     }
 
     @Override
@@ -146,12 +153,21 @@ class BuyerCaseService implements BuyerCaseApi {
                 r.resolutionSummary,
                 false,
                 cases.timeline(caseNo, true),
-                null,
+                CaseType.COMPLAINT.name().equals(r.type) ? complaints.view(r, complaints.find(caseNo)) : null,
                 null,
                 comps.byUser(buyerId, caseNo),
                 List.of(),
-                CaseActionPolicy.buyerActions(
-                        CaseStatus.valueOf(r.status), CsSupport.instant(r.resolvedAt), r.satisfaction != null, now));
+                NoticeRules.requesterActions(
+                        CaseActionPolicy.buyerActions(
+                                CaseStatus.valueOf(r.status),
+                                CsSupport.instant(r.resolvedAt),
+                                r.satisfaction != null,
+                                now),
+                        NoticeService.facts(noticeOf(r))));
+    }
+
+    private NoticeRow noticeOf(CaseRow r) {
+        return CaseType.REPORT.name().equals(r.type) ? notices.find(r.caseNo) : null;
     }
 
     @Override
@@ -167,6 +183,12 @@ class BuyerCaseService implements BuyerCaseApi {
     @Transactional
     public void withdraw(String requestId, long buyerId, String caseNo) {
         CaseRow r = cases.requireOwned(buyerId, caseNo);
+        if (NoticeRules.blocksGenericClose(NoticeService.facts(noticeOf(r)))) {
+            // 已下架的举报须由平台恢复或维持后结案（与详情 actions 同一判定）
+            throw new BizException(
+                    CsError.CS_CASE_STATE,
+                    MessageText.variant(CsError.CS_CASE_STATE, "actionNotAllowed", "WITHDRAW", r.status));
+        }
         requester.withdraw(r, CsSupport.emptyToNull(requestId), buyerId);
     }
 

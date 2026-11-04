@@ -196,7 +196,15 @@ export default async function TermsPage() {
           the law; a statement, under penalty of perjury, that the information in your notice is accurate and that you
           are the owner or authorized to act for the owner; and your physical or electronic signature. We may remove
           the material and, where appropriate, terminate repeat infringers. For other intellectual property concerns,
-          contact us at the same address.
+          contact us at the same address. You can also use our{" "}
+          <Link className="text-brand-600 underline" href="/report?kind=COPYRIGHT">
+            online notice form
+          </Link>
+          ; see our{" "}
+          <Link className="text-brand-600 underline" href="/policies/intellectual-property">
+            Intellectual Property Policy
+          </Link>{" "}
+          for how notices and counter-notices are handled.
         </p>
       </Section>
 

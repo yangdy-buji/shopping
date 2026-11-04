@@ -28,6 +28,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * <ul>
  *   <li>EXPORT：统计该买家的工单与按邮箱哈希关联的站外联系记录（导出内容由 web-buyer 按 BuyerCaseApi 汇总）；</li>
  *   <li>DELETE：账号或工单处于法律保留（legal_hold 表或工单 legal_hold = 1）时跳过并注明；否则匿名化该买家工单的标题与时间线正文、
+ *       匿名化投诉与举报明细（complaint、report_notice 的请求方文字、证据键、签名与反通知方信息；侵权通知工单默认法律保留而跳过）、
  *       删除同一邮箱哈希的站外联系方式（cs_contact），事务提交后通知外部客服工具删除关联会话（失败只记日志）。
  *       赔付单属财务记录，按 7 年保留。</li>
  * </ul>
@@ -125,6 +126,21 @@ class CsPrivacyHandler {
         n += jdbc.sql(
                         "UPDATE cs_case_event SET content = :r WHERE case_no = :no AND content IS NOT NULL AND content <> :r")
                 .param("r", REDACTED)
+                .param("no", caseNo)
+                .update();
+        // 投诉与举报明细（迭代 5 切片 5D，data_inventory 2901 / 2902）：请求方写的文字、证据键、签名与反通知方信息；裁决结论与阶段保留
+        n += jdbc.sql("UPDATE complaint SET description = :r, evidence = NULL, version = version + 1, updated_at = :now"
+                        + " WHERE case_no = :no AND description <> :r")
+                .param("r", REDACTED)
+                .param("now", now)
+                .param("no", caseNo)
+                .update();
+        n += jdbc.sql(
+                        "UPDATE report_notice SET description = NULL, work_description = :r, infringing_urls = NULL,"
+                                + " signature = NULL, counter_notice = NULL, counter_contact_cipher = NULL, version = version + 1,"
+                                + " updated_at = :now WHERE case_no = :no AND (work_description IS NULL OR work_description <> :r)")
+                .param("r", REDACTED)
+                .param("now", now)
                 .param("no", caseNo)
                 .update();
         return n;

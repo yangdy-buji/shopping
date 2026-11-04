@@ -81,6 +81,7 @@ export const MENU: MenuNode[] = [
       { key: "aftersales", label: "售后处理", path: "/aftersales", permission: "aftersale:handle|aftersale:inspect" },
       { key: "cases", label: "客服队列", path: "/cs/cases", permission: "cs:case" },
       { key: "compensations", label: "赔付单", path: "/cs/compensations", permission: "cs:compensation" },
+      { key: "complaints", label: "投诉与举报", path: "/cs/complaints", permission: "cs:complaint|cs:ip_notice" },
     ],
   },
   {

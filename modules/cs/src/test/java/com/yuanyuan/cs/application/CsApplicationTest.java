@@ -108,7 +108,8 @@ class CsApplicationTest {
         code(() -> comps.create(cmd(CompensationSource.GOODWILL, null, "10000.01", 1)), "COMMON_INVALID_ARGUMENT");
         code(() -> comps.create(cmd(CompensationSource.GOODWILL, null, "5.00", 0)), "COMMON_INVALID_ARGUMENT");
         code(() -> comps.create(cmd(CompensationSource.PROMISE_BREACH, null, "5.00", 1)), "COMMON_INVALID_ARGUMENT");
-        code(() -> comps.create(cmd(CompensationSource.COMPLAINT_RULING, "CS1", "5.00", 1)), "CS_FEATURE_UNAVAILABLE");
+        // 投诉判定赔付只能由判定流程建单：没有工单号（来源单号须等于工单号）时拒绝（迭代 5 切片 5D）
+        code(() -> comps.create(cmd(CompensationSource.COMPLAINT_RULING, "CS1", "5.00", 1)), "COMMON_INVALID_ARGUMENT");
         code(
                 () -> comps.create(new CreateCompensationCommand(
                         "r", null, null, null, null, 1, 0, null, null, null, null, Money.usd("1.00"), null, "x", 5)),

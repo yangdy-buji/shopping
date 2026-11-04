@@ -48,8 +48,8 @@ class CsMessageTextTest {
                         "type", CompensationType.values()[0],
                         "bearer", CompensationBearer.values()[0]));
         BizException later = catchThrowableOfType(BizException.class, () -> comp.create(ruling));
-        assertThat(later).hasMessage("Complaint rulings arrive in a later iteration.");
-        assertThat(later.messageKey()).isEqualTo("CS_FEATURE_UNAVAILABLE.complaintRulingsArriveInA");
+        assertThat(later).hasMessage("Complaint compensation is created from the complaint ruling.");
+        assertThat(later.messageKey()).isEqualTo("COMMON_INVALID_ARGUMENT.cs.complaintRulingNeedsCase");
     }
 
     /** 按组件名填值，其余为类型默认值（null / 0 / false）。 */

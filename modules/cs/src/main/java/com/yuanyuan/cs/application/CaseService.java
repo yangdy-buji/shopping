@@ -94,7 +94,49 @@ class CaseService {
             String queueCode,
             String subject,
             String firstMessage,
-            CaseVisibility firstMessageVisibleTo) {}
+            CaseVisibility firstMessageVisibleTo,
+            long offerId) {
+
+        /** 不涉及具体商品的工单（offer_id = 0）。 */
+        OpenSpec(
+                String requestId,
+                CaseType type,
+                String subType,
+                CaseChannel channel,
+                String sourceType,
+                String sourceNo,
+                RequesterType requesterType,
+                long requesterId,
+                String orderNo,
+                String parentOrderNo,
+                String aftersaleNo,
+                long sellerId,
+                Priority priority,
+                String queueCode,
+                String subject,
+                String firstMessage,
+                CaseVisibility firstMessageVisibleTo) {
+            this(
+                    requestId,
+                    type,
+                    subType,
+                    channel,
+                    sourceType,
+                    sourceNo,
+                    requesterType,
+                    requesterId,
+                    orderNo,
+                    parentOrderNo,
+                    aftersaleNo,
+                    sellerId,
+                    priority,
+                    queueCode,
+                    subject,
+                    firstMessage,
+                    firstMessageVisibleTo,
+                    0L);
+        }
+    }
 
     /** 建单结果：created = false 表示幂等命中已有工单。 */
     record Opened(CaseRow row, boolean created) {}
@@ -130,7 +172,7 @@ class CaseService {
         r.orderNo = blankToEmpty(s.orderNo());
         r.parentOrderNo = blankToEmpty(s.parentOrderNo());
         r.aftersaleNo = blankToEmpty(s.aftersaleNo());
-        r.offerId = 0L;
+        r.offerId = s.offerId();
         r.sellerId = s.sellerId();
         r.priority = (s.priority() == null ? Priority.P3 : s.priority()).name();
         r.queueCode = queue;
@@ -404,6 +446,15 @@ class CaseService {
         publisher.publishEvent(resolvedEvent(r, now));
     }
 
+    /** 业务判定后的结案（投诉裁决、通知处置）：等待中 / 已重开的工单经合法中间状态（ASSIGNED）再结案。 */
+    void resolveVia(CaseRow r, ResolutionCode code, String summary, String actorType, long actorId, Instant now) {
+        List<CaseStatus> path = CaseTransitions.pathTo(CaseStatus.valueOf(r.status), CaseStatus.RESOLVED);
+        for (CaseStatus step : path.isEmpty() ? List.<CaseStatus>of() : path.subList(0, path.size() - 1)) {
+            move(r, step, now);
+        }
+        resolveInternal(r, code, summary, actorType, actorId, now);
+    }
+
     CaseResolved resolvedEvent(CaseRow r, Instant now) {
         Instant created = instant(r.createdAt);
         Instant first = instant(r.firstRespondedAt);
@@ -529,6 +580,27 @@ class CaseService {
             throw new BizException(CommonError.COMMON_CONFLICT);
         }
         r.version = r.version + 1;
+    }
+
+    /** 法律保留（侵权通知自动保留，设计 §6）：置 / 解除 cs_case.legal_hold 并记时间线。 */
+    void legalHold(CaseRow r, boolean hold, String reason, String actorType, long actorId, Instant now) {
+        if (cases.setLegalHold(r.caseNo, hold ? 1 : 0, hold ? reason : null, ldt(now)) == 0) {
+            return;
+        }
+        r.legalHold = hold ? 1 : 0;
+        r.legalHoldReason = hold ? reason : null;
+        timeline(
+                r.caseNo,
+                null,
+                "NOTE",
+                null,
+                null,
+                actorType,
+                actorId,
+                (hold ? "Legal hold: " : "Legal hold released: ") + (reason == null ? "" : reason),
+                null,
+                CaseVisibility.INTERNAL,
+                now);
     }
 
     static CaseRow stamp(CaseRow r, Instant now) {

@@ -41,6 +41,15 @@ public interface CaseMapper extends BaseMapper<CaseRow> {
             + " version = version + 1, updated_at = #{r.updatedAt} WHERE id = #{r.id} AND version = #{r.version}")
     int updateGuarded(@Param("r") CaseRow row);
 
+    /** 法律保留置位 / 解除（不动 version：与状态条件更新互不冲突）；值未变时影响 0 行。 */
+    @Update("UPDATE cs_case SET legal_hold = #{hold}, legal_hold_reason = #{reason}, updated_at = #{now}"
+            + " WHERE case_no = #{no} AND legal_hold <> #{hold}")
+    int setLegalHold(
+            @Param("no") String caseNo,
+            @Param("hold") int hold,
+            @Param("reason") String reason,
+            @Param("now") LocalDateTime now);
+
     /** 自动关单候选：结案（resolved_at）满 7 天的 RESOLVED。 */
     @Select(
             "SELECT * FROM cs_case WHERE status = 'RESOLVED' AND resolved_at <= #{before} ORDER BY resolved_at LIMIT #{limit}")

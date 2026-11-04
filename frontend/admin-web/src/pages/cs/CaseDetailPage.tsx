@@ -6,6 +6,7 @@ import {
   CASE_STATUS,
   CASE_TYPE,
   COMP_STATUS,
+  MANUAL_RESOLUTION_CODES,
   RESOLUTION_CODES,
   csApi,
   errorText,
@@ -16,6 +17,7 @@ import {
   type CompensationItem,
   type Sidebar,
 } from "./csApi";
+import { ComplaintPanel, NoticePanel } from "./ComplaintPanels";
 
 const VISIBILITY: Record<string, string> = { INTERNAL: "内部", REQUESTER: "买家可见", SELLER: "商家可见", ALL: "公开" };
 
@@ -82,7 +84,7 @@ export function CaseDetailPage() {
             </Descriptions.Item>
             <Descriptions.Item label="请求方">
               {d.requesterType} {d.requesterId !== "0" ? d.requesterId : ""}
-              {d.requesterType === "GUEST" && <GuestContact caseNo={s.caseNo ?? ""} />}
+              {(d.requesterType === "GUEST" || d.requesterType === "RIGHTS_HOLDER") && <GuestContact caseNo={s.caseNo ?? ""} />}
             </Descriptions.Item>
             <Descriptions.Item label="处理人">{s.assigneeId ?? "未分派"}</Descriptions.Item>
             <Descriptions.Item label="订单 / 售后">
@@ -100,6 +102,8 @@ export function CaseDetailPage() {
               </Descriptions.Item>
             )}
           </Descriptions>
+          <ComplaintPanel detail={d} onDone={refresh} />
+          <NoticePanel detail={d} onDone={refresh} />
           <h4 style={{ marginTop: 16 }}>时间线</h4>
           <Timeline
             items={(d.timeline ?? []).map((e) => ({
@@ -255,7 +259,7 @@ function ResolveModal({ caseNo, onClose, onDone }: { caseNo: string; onClose: ()
     >
       <Form form={form} layout="vertical" initialValues={{ resolutionCode: "ANSWERED" }}>
         <Form.Item name="resolutionCode" label="结案原因" rules={[{ required: true }]}>
-          <Select aria-label="结案原因" options={Object.entries(RESOLUTION_CODES).map(([value, label]) => ({ value, label }))} />
+          <Select aria-label="结案原因" options={Object.entries(MANUAL_RESOLUTION_CODES).map(([value, label]) => ({ value, label }))} />
         </Form.Item>
         <Form.Item name="summary" label="摘要（买家可见）">
           <Input.TextArea aria-label="摘要" maxLength={500} />
@@ -393,7 +397,7 @@ export function GuestContact({ caseNo }: { caseNo: string }) {
   const { message } = App.useApp();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
-  const [contact, setContact] = useState<{ email?: string; name?: string } | null>(null);
+  const [contact, setContact] = useState<{ email?: string; name?: string; phone?: string; address?: string } | null>(null);
   const reveal = () =>
     csApi.revealContact(caseNo, reason).then(
       (c) => {
@@ -407,6 +411,8 @@ export function GuestContact({ caseNo }: { caseNo: string }) {
       <span style={{ marginLeft: 8 }} data-testid="guest-contact">
         {contact.name ? `${contact.name} · ` : ""}
         {contact.email ?? "（无邮箱）"}
+        {contact.phone ? ` · ${contact.phone}` : ""}
+        {contact.address ? ` · ${contact.address}` : ""}
       </span>
     );
   }

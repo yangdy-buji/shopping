@@ -39,7 +39,7 @@ class GuestContactAdminController {
         this.tx = tx;
     }
 
-    record GuestContactView(String caseNo, String email, String name) {}
+    record GuestContactView(String caseNo, String email, String name, String phone, String address) {}
 
     /** @param reason 查看理由（必填，记入审计） */
     record GuestContactRevealRequest(String reason) {}
@@ -75,7 +75,7 @@ class GuestContactAdminController {
                     Map.of(),
                     reason,
                     http.getRemoteAddr()));
-            return new GuestContactView(v.caseNo(), v.email(), v.name());
+            return new GuestContactView(v.caseNo(), v.email(), v.name(), v.phone(), v.address());
         });
     }
 }

@@ -842,6 +842,47 @@
         }
       }
     },
+    "/api/buyer/v1/cs/reports": {
+      "post": {
+        "tags": [
+          "buyer-cs"
+        ],
+        "summary": "举报违禁 / 仿冒商品或提交版权、商标侵权通知（免登录；按 IP 与邮箱限频，启用人机验证时须带令牌；幂等键 requestId 或 Idempotency-Key）",
+        "operationId": "submitCaseReport",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseReportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseReportResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/buyer/v1/cs/contact": {
       "post": {
         "tags": [
@@ -907,6 +948,78 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/CaseContactToken"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/cs/complaints": {
+      "post": {
+        "tags": [
+          "buyer-cs"
+        ],
+        "summary": "发起投诉（订单须属于本人；同一订单同一原因已有未结投诉时返回已有工单；幂等键 requestId 或 Idempotency-Key）",
+        "operationId": "complain",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComplaintCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/buyer/v1/cs/complaints/evidence-uploads": {
+      "post": {
+        "tags": [
+          "buyer-cs"
+        ],
+        "summary": "投诉证据上传：签发对象存储预签名 PUT（照片或视频，≤ 20MB），发起投诉时提交返回的 fileKey",
+        "operationId": "createComplaintEvidenceUpload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComplaintUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComplaintUpload"
                 }
               }
             }
@@ -4816,6 +4929,73 @@
           }
         }
       },
+      "CaseReportRequest": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "offerIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "infringingUrls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": {
+            "type": "string"
+          },
+          "workDescription": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "goodFaithStatement": {
+            "type": "boolean"
+          },
+          "accuracyStatement": {
+            "type": "boolean"
+          },
+          "signature": {
+            "type": "string"
+          },
+          "challengeToken": {
+            "type": "string"
+          }
+        }
+      },
+      "CaseReportResponse": {
+        "type": "object",
+        "properties": {
+          "caseNo": {
+            "type": "string"
+          },
+          "caseType": {
+            "type": "string"
+          },
+          "created": {
+            "type": "boolean"
+          }
+        }
+      },
       "ContactRequest": {
         "type": "object",
         "properties": {
@@ -4871,31 +5051,32 @@
           }
         }
       },
-      "CaseRequestIdRequest": {
+      "ComplaintCreateRequest": {
         "type": "object",
         "properties": {
           "requestId": {
-            "type": "string"
-          }
-        }
-      },
-      "CaseCreateRequest": {
-        "type": "object",
-        "properties": {
-          "requestId": {
-            "type": "string"
-          },
-          "subType": {
             "type": "string"
           },
           "orderNo": {
             "type": "string"
           },
-          "subject": {
+          "target": {
             "type": "string"
           },
-          "content": {
+          "offerId": {
             "type": "string"
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "evidenceFileKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -4923,6 +5104,61 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "ComplaintUploadRequest": {
+        "type": "object",
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "contentLength": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ComplaintUpload": {
+        "type": "object",
+        "properties": {
+          "fileKey": {
+            "type": "string"
+          },
+          "uploadUrl": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CaseRequestIdRequest": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          }
+        }
+      },
+      "CaseCreateRequest": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "subType": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
           }
         }
       },
@@ -8065,6 +8301,39 @@
           }
         }
       },
+      "CaseComplaint": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string"
+          },
+          "offerId": {
+            "type": "string"
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "evidenceUrls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ruling": {
+            "type": "string"
+          },
+          "rulingReason": {
+            "type": "string"
+          },
+          "ruledAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "CaseDetail": {
         "type": "object",
         "properties": {
@@ -8088,6 +8357,9 @@
             "items": {
               "$ref": "#/components/schemas/CaseCompensation"
             }
+          },
+          "complaint": {
+            "$ref": "#/components/schemas/CaseComplaint"
           },
           "actions": {
             "type": "array",

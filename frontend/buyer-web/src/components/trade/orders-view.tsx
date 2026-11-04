@@ -275,6 +275,9 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
         <Button asChild variant="ghost">
           <a href={`/account/cases/new?orderNo=${encodeURIComponent(order.orderNo ?? orderNo)}`}>Contact customer service</a>
         </Button>
+        <Button asChild variant="ghost">
+          <a href={`/account/cases/complaint?orderNo=${encodeURIComponent(order.orderNo ?? orderNo)}`}>File a complaint</a>
+        </Button>
         {cancelAfterPay?.enabled && (
           <Button variant="secondary" onClick={doCancelAfterPay}>
             {cancelLabel(cancelAfterPay.deadline)}

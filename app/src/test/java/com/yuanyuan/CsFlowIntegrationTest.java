@@ -536,13 +536,10 @@ class CsFlowIntegrationTest {
                 .extracting(CaseSummaryView::caseNo)
                 .contains(no);
         assertThat(ops.listApprovalRules()).isNotEmpty();
-        // 投诉与举报随迭代 5
-        assertThatThrownBy(() -> buyerCases.createComplaint(null))
-                .extracting(e -> ((BizException) e).code())
-                .isEqualTo("CS_FEATURE_UNAVAILABLE");
+        // 咨询工单不能执行举报 / 通知动作（迭代 5 切片 5D）
         assertThatThrownBy(() -> ops.takedown(no, List.of(), AGENT))
                 .extracting(e -> ((BizException) e).code())
-                .isEqualTo("CS_FEATURE_UNAVAILABLE");
+                .isEqualTo("CS_CASE_STATE");
         // 已关闭工单不能发起赔付
         assertThatThrownBy(
                         () -> ops.createCompensation(goodwill("comp-closed", no, "5.00", PayoutMethod.COUPON, AGENT)))

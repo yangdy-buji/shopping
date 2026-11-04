@@ -51,6 +51,8 @@ public final class Permissions {
     public static final String CS_COMPENSATION_PAYOUT = "cs:compensation:payout";
     /** 投诉与举报（判定、下架、反通知）。 */
     public static final String CS_COMPLAINT = "cs:complaint";
+    /** 侵权通知（法务）：完整性判定、下架、反通知、恢复或维持、查看反通知方联系方式、解除法律保留（迭代 5 切片 5D，设计客服 §7 LEGAL）。 */
+    public static final String CS_IP_NOTICE = "cs:ip_notice";
     /** 改地址命中人工复核的发货单审核解除（订单详情）。 */
     public static final String FULFILLMENT_RISK_REVIEW = "fulfillment:risk_review";
     /** 订单运营操作：强制关单（待支付）、客服代取消、代为完成、延后完成、代改收货地址（迭代 3 切片 4，变更 iteration-3 #108）。 */
@@ -116,6 +118,7 @@ public final class Permissions {
             new Definition(CS_COMPENSATION_APPROVE, "赔付审批", true),
             new Definition(CS_COMPENSATION_PAYOUT, "人工打款登记", true),
             new Definition(CS_COMPLAINT, "投诉与举报", false),
+            new Definition(CS_IP_NOTICE, "侵权通知（法务）", true),
             new Definition(FULFILLMENT_RISK_REVIEW, "改地址风控复核", false),
             new Definition(TRADE_ORDER_OPERATE, "订单运营操作", false),
             new Definition(PAYMENT_DISPUTE, "拒付跟进", true),

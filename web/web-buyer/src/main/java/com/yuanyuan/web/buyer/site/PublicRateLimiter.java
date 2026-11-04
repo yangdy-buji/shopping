@@ -35,6 +35,10 @@ public class PublicRateLimiter {
     public static final Scene CONTACT =
             new Scene("contact", Duration.ofHours(1), "web.rate.contact.per-ip", 10, "web.rate.contact.per-subject", 3);
 
+    /** 公开举报与侵权通知表单（POST /cs/reports，迭代 5 切片 5D）：每 IP 每小时、每邮箱 / 账号每小时。 */
+    public static final Scene REPORT =
+            new Scene("report", Duration.ofHours(1), "web.rate.report.per-ip", 10, "web.rate.report.per-subject", 5);
+
     private static final Logger log = LoggerFactory.getLogger(PublicRateLimiter.class);
 
     private final StringRedisTemplate redis;

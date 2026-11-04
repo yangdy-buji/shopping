@@ -8,6 +8,7 @@ import { readBrowserConsent } from "@/lib/consent";
 import { DEFAULT_LEGAL_IDENTITY, getSiteSettings } from "@/lib/site";
 import ContactPage, { metadata as contactMeta } from "./contact/page";
 import AccessibilityPage from "./policies/accessibility/page";
+import IntellectualPropertyPage from "./policies/intellectual-property/page";
 import NoticePage from "./policies/notice-at-collection/page";
 import PrivacyPage, { dynamic } from "./policies/privacy/page";
 import ReturnsPage from "./policies/returns/page";
@@ -58,6 +59,7 @@ const PAGES = [
   ["Returns & Refunds", ReturnsPage],
   ["Shipping Policy", ShippingPage],
   ["Accessibility Statement", AccessibilityPage],
+  ["Intellectual Property Policy", IntellectualPropertyPage],
   ["Contact Us", ContactPage],
 ] as const;
 

@@ -51,6 +51,13 @@ export function ProductDetail({ page, ratingSummary }: { page: ProductPage; rati
           <VariantSelector groups={variantGroups(page)} />
           <BuyBox page={page} offer={offer} />
           {offer?.offerId && <ClaimableCoupons offerId={offer.offerId} compact />}
+          {offer?.offerId && (
+            <p className="text-sm">
+              <a className="text-ink-muted underline" href={`/report?offerId=${encodeURIComponent(offer.offerId)}`}>
+                Report an issue with this item
+              </a>
+            </p>
+          )}
           {(page.bulletPoints ?? []).length > 0 && (
             <section aria-labelledby="about-h" className="space-y-2">
               <h2 id="about-h" className="text-lg font-semibold">

@@ -88,10 +88,12 @@ class CompensationService {
                     "sourceType",
                     MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "cs.compensationFieldsRequired"));
         }
-        if (cmd.sourceType() == CompensationSource.COMPLAINT_RULING) {
-            throw new BizException(
-                    CsError.CS_FEATURE_UNAVAILABLE,
-                    MessageText.variant(CsError.CS_FEATURE_UNAVAILABLE, "complaintRulingsArriveInA"));
+        if (cmd.sourceType() == CompensationSource.COMPLAINT_RULING
+                && (cmd.caseNo() == null || !cmd.caseNo().equals(cmd.sourceNo()))) {
+            // 投诉判定附带赔付（迭代 5 切片 5D）：只能由 ComplaintService 在判定时建单，来源单号即投诉工单号
+            throw CsSupport.invalid(
+                    "sourceNo",
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "cs.complaintRulingNeedsCase"));
         }
         Money amount = cmd.amount();
         if (amount == null || !amount.isPositive()) {

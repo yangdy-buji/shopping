@@ -11,6 +11,10 @@ export type CompensationItem = S["CsCompensationItem"];
 export type CompensationPage = S["CsCompensationPage"];
 export type ApprovalRule = S["CsApprovalRuleItem"];
 export type Money = { amount?: string; currency?: string };
+export type Complaint = S["CsComplaint"];
+export type Notice = S["CsNotice"];
+export type RuleRequest = S["CsRuleRequest"];
+export type CounterNoticeRequest = S["CsCounterNoticeRequest"];
 
 const base = "/api/admin/v1/cs";
 
@@ -39,7 +43,7 @@ export const csApi = {
     request<void>(`${base}/cases/${encodeURIComponent(caseNo)}/transfer`, { method: "POST", body: { targetQueue, reason } }),
   /** 游客工单的联系方式（理由必填，记审计 cs:contact:view；一期收尾 A5） */
   revealContact: (caseNo: string, reason: string) =>
-    request<{ caseNo?: string; email?: string; name?: string }>(`${base}/cases/${encodeURIComponent(caseNo)}/contact/reveal`, {
+    request<{ caseNo?: string; email?: string; name?: string; phone?: string; address?: string }>(`${base}/cases/${encodeURIComponent(caseNo)}/contact/reveal`, {
       method: "POST",
       body: { reason },
     }),
@@ -62,6 +66,55 @@ export const csApi = {
   payout: (no: string, payoutRef: string) =>
     request<void>(`${base}/compensations/${encodeURIComponent(no)}/payout`, { method: "POST", body: { payoutRef } }),
   rules: () => request<ApprovalRule[]>(`${base}/compensation-rules`),
+  // ---- 投诉与举报（迭代 5 切片 5D；投诉 cs:complaint，侵权通知 cs:ip_notice）
+  rule: (caseNo: string, body: RuleRequest) =>
+    request<void>(`${base}/cases/${encodeURIComponent(caseNo)}/ruling`, { method: "POST", body }),
+  reviewNotice: (caseNo: string, complete: boolean, reason?: string) =>
+    request<void>(`${base}/cases/${encodeURIComponent(caseNo)}/notice/review`, { method: "POST", body: { complete, reason } }),
+  takedown: (caseNo: string, offerIds: string[]) =>
+    request<void>(`${base}/cases/${encodeURIComponent(caseNo)}/notice/takedown`, { method: "POST", body: { offerIds } }),
+  counterNotice: (caseNo: string, body: CounterNoticeRequest) =>
+    request<void>(`${base}/cases/${encodeURIComponent(caseNo)}/notice/counter`, { method: "POST", body }),
+  rightsHolderAction: (caseNo: string, reason?: string) =>
+    request<void>(`${base}/cases/${encodeURIComponent(caseNo)}/notice/rights-holder-action`, { method: "POST", body: { reason } }),
+  decideNotice: (caseNo: string, restore: boolean, reason: string) =>
+    request<void>(`${base}/cases/${encodeURIComponent(caseNo)}/notice/decision`, { method: "POST", body: { restore, reason } }),
+  revealCounterContact: (caseNo: string, reason: string) =>
+    request<S["CsCounterContact"]>(`${base}/cases/${encodeURIComponent(caseNo)}/notice/counter-contact/reveal`, {
+      method: "POST",
+      body: { reason },
+    }),
+  releaseLegalHold: (caseNo: string, reason: string) =>
+    request<void>(`${base}/cases/${encodeURIComponent(caseNo)}/legal-hold/release`, { method: "POST", body: { reason } }),
+};
+
+export const COMPLAINT_REASON: Record<string, string> = {
+  QUALITY: "质量问题",
+  COUNTERFEIT: "仿冒",
+  NOT_AS_DESCRIBED: "与描述不符",
+  DELIVERY: "配送",
+  SERVICE_ATTITUDE: "服务态度",
+  SAFETY: "安全隐患",
+  OTHER: "其他",
+};
+
+export const NOTICE_KIND: Record<string, string> = {
+  PROHIBITED_ITEM: "违禁品",
+  COUNTERFEIT: "仿冒",
+  COPYRIGHT: "版权（DMCA）",
+  TRADEMARK: "商标",
+  OTHER: "其他",
+};
+
+export const NOTICE_STAGE: Record<string, { label: string; color: string }> = {
+  RECEIVED: { label: "已受理", color: "blue" },
+  TAKEN_DOWN: { label: "已下架", color: "orange" },
+  SELLER_NOTIFIED: { label: "已下架并通知商家", color: "orange" },
+  COUNTER_RECEIVED: { label: "收到反通知", color: "gold" },
+  WAITING_PERIOD: { label: "反通知等待期", color: "gold" },
+  RESTORED: { label: "已恢复", color: "green" },
+  UPHELD: { label: "维持下架", color: "red" },
+  REJECTED: { label: "已驳回", color: "default" },
 };
 
 export const CASE_STATUS: Record<string, { label: string; color: string }> = {
@@ -99,7 +152,14 @@ export const RESOLUTION_CODES: Record<string, string> = {
   COMPENSATED: "已赔付",
   REJECTED: "不予支持",
   DUPLICATE: "重复工单",
+  TAKEN_DOWN: "已下架",
+  RESTORED: "已恢复",
 };
+
+/** 通用结案可选的结案码（下架 / 恢复只由投诉判定与通知处置产生）。 */
+export const MANUAL_RESOLUTION_CODES = Object.fromEntries(
+  Object.entries(RESOLUTION_CODES).filter(([k]) => k !== "TAKEN_DOWN" && k !== "RESTORED"),
+);
 
 export function money(m?: Money) {
   return m?.amount ? `$${m.amount}` : "—";
