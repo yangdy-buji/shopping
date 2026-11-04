@@ -13,6 +13,7 @@ import {
   compensationText,
   csApi,
   dateText,
+  rulingText,
   type CaseCompensation,
   type CaseDetail,
   type CaseItem,
@@ -178,6 +179,22 @@ export function CaseDetailView({ caseNo }: { caseNo: string }) {
         </p>
         {data.resolutionSummary && <p className="mt-2">Resolution: {data.resolutionSummary}</p>}
       </div>
+      {data.complaint && (
+        <section aria-labelledby="complaint-h" className="space-y-1 rounded-lg border border-line p-4 text-sm">
+          <h2 id="complaint-h" className="font-semibold">
+            Your complaint
+          </h2>
+          <p>{data.complaint.description}</p>
+          {(data.complaint.evidenceUrls ?? []).length > 0 && (
+            <p className="text-ink-muted">{(data.complaint.evidenceUrls ?? []).length} file(s) attached</p>
+          )}
+          {rulingText(data.complaint.ruling) && (
+            <p data-testid="complaint-ruling">
+              <strong>{rulingText(data.complaint.ruling)}.</strong> {data.complaint.rulingReason}
+            </p>
+          )}
+        </section>
+      )}
       <ol className="space-y-3" aria-label="Messages">
         {(data.messages ?? [])
           .filter((m) => m.content)

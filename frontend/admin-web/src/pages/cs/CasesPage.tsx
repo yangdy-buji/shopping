@@ -4,15 +4,22 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { CASE_STATUS, CASE_TYPE, csApi, slaState, time, type CaseFilter, type CaseItem } from "./csApi";
 
+/** 投诉与举报（迭代 5 切片 5D）：同一统一队列，只看投诉、举报与侵权通知。 */
+export function ComplaintsPage() {
+  return <CasesPage title="投诉与举报" types={["COMPLAINT", "REPORT", "IP_NOTICE"]} />;
+}
+
 /**
  * 客服队列（管理后台 #24 统一队列）：按处理时限剩余时间排序（后端排序），按状态、类型、时限、我的工单与关键字（工单号、订单号、售后单号、主题）筛选。
  */
-export function CasesPage() {
+export function CasesPage({ title = "客服队列", types }: { title?: string; types?: string[] } = {}) {
   const [filter, setFilter] = useState<CaseFilter>({});
   const [page, setPage] = useState(1);
-  const cases = useQuery({ queryKey: ["cs-cases", filter, page], queryFn: () => csApi.cases(filter, page) });
+  const effective = { ...filter, types: filter.types ?? types?.join(",") };
+  const cases = useQuery({ queryKey: ["cs-cases", effective, page], queryFn: () => csApi.cases(effective, page) });
+  const typeOptions = Object.entries(CASE_TYPE).filter(([value]) => !types || types.includes(value));
   return (
-    <Card title="客服队列">
+    <Card title={title}>
       <Form
         layout="inline"
         style={{ marginBottom: 16 }}
@@ -34,7 +41,7 @@ export function CasesPage() {
             allowClear
             aria-label="类型"
             style={{ width: 120 }}
-            options={Object.entries(CASE_TYPE).map(([value, label]) => ({ value, label }))}
+            options={typeOptions.map(([value, label]) => ({ value, label }))}
           />
         </Form.Item>
         <Form.Item name="sla" label="时限">

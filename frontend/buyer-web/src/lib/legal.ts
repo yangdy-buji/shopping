@@ -22,6 +22,7 @@ export const LEGAL_LINKS = [
   { href: "/policies/notice-at-collection", label: "Notice at Collection" },
   { href: "/policies/terms", label: "Terms of Use" },
   { href: "/policies/accessibility", label: "Accessibility" },
+  { href: "/policies/intellectual-property", label: "Intellectual Property" },
   { href: "/contact", label: "Contact Us" },
 ] as const;
 

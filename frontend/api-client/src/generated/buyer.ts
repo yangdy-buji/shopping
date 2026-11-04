@@ -380,6 +380,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/cs/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 举报违禁 / 仿冒商品或提交版权、商标侵权通知（免登录；按 IP 与邮箱限频，启用人机验证时须带令牌；幂等键 requestId 或 Idempotency-Key） */
+        post: operations["report_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/cs/contact": {
         parameters: {
             query?: never;
@@ -408,6 +425,40 @@ export interface paths {
         put?: never;
         /** 联系客服令牌（打开外部客服工具时带上；只含买家与订单号，24 小时有效） */
         post: operations["contactToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cs/complaints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 发起投诉（订单须属于本人；同一订单同一原因已有未结投诉时返回已有工单；幂等键 requestId 或 Idempotency-Key） */
+        post: operations["complain"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/cs/complaints/evidence-uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 投诉证据上传：签发对象存储预签名 PUT（照片或视频，≤ 20MB），发起投诉时提交返回的 fileKey */
+        post: operations["upload"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2188,6 +2239,27 @@ export interface components {
             /** Format: int32 */
             marked?: number;
         };
+        ReportRequest: {
+            requestId?: string;
+            kind?: string;
+            offerIds?: string[];
+            infringingUrls?: string[];
+            description?: string;
+            workDescription?: string;
+            name?: string;
+            email?: string;
+            phone?: string;
+            address?: string;
+            goodFaithStatement?: boolean;
+            accuracyStatement?: boolean;
+            signature?: string;
+            challengeToken?: string;
+        };
+        ReportResponse: {
+            caseNo?: string;
+            caseType?: string;
+            created?: boolean;
+        };
         ContactRequest: {
             requestId?: string;
             email?: string;
@@ -2208,15 +2280,14 @@ export interface components {
             /** Format: date-time */
             expiresAt?: string;
         };
-        CaseRequestIdRequest: {
+        ComplaintCreateRequest: {
             requestId?: string;
-        };
-        CaseCreateRequest: {
-            requestId?: string;
-            subType?: string;
             orderNo?: string;
-            subject?: string;
-            content?: string;
+            target?: string;
+            offerId?: string;
+            reasonCode?: string;
+            description?: string;
+            evidenceFileKeys?: string[];
         };
         CaseItem: {
             caseNo?: string;
@@ -2227,6 +2298,27 @@ export interface components {
             orderNo?: string;
             /** Format: date-time */
             createdAt?: string;
+        };
+        ComplaintUploadRequest: {
+            contentType?: string;
+            /** Format: int64 */
+            contentLength?: number;
+        };
+        ComplaintUpload: {
+            fileKey?: string;
+            uploadUrl?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+        };
+        CaseRequestIdRequest: {
+            requestId?: string;
+        };
+        CaseCreateRequest: {
+            requestId?: string;
+            subType?: string;
+            orderNo?: string;
+            subject?: string;
+            content?: string;
         };
         CaseReplyRequest: {
             requestId?: string;
@@ -3329,12 +3421,24 @@ export interface components {
             /** Format: int32 */
             size?: number;
         };
+        CaseComplaint: {
+            target?: string;
+            offerId?: string;
+            reasonCode?: string;
+            description?: string;
+            evidenceUrls?: string[];
+            ruling?: string;
+            rulingReason?: string;
+            /** Format: date-time */
+            ruledAt?: string;
+        };
         CaseDetail: {
             summary?: components["schemas"]["CaseItem"];
             resolutionCode?: string;
             resolutionSummary?: string;
             messages?: components["schemas"]["CaseMessage"][];
             compensations?: components["schemas"]["CaseCompensation"][];
+            complaint?: components["schemas"]["CaseComplaint"];
             actions?: string[];
         };
         CaseMessage: {
@@ -4224,6 +4328,32 @@ export interface operations {
             };
         };
     };
+    report_1: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReportResponse"];
+                };
+            };
+        };
+    };
     contact: {
         parameters: {
             query?: never;
@@ -4268,6 +4398,56 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["CaseContactToken"];
+                };
+            };
+        };
+    };
+    complain: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComplaintCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CaseItem"];
+                };
+            };
+        };
+    };
+    upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComplaintUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ComplaintUpload"];
                 };
             };
         };

@@ -6,6 +6,10 @@ export type CasePage = S["CasePage"];
 export type CaseDetail = S["CaseDetail"];
 export type CaseMessage = S["CaseMessage"];
 export type CaseCompensation = S["CaseCompensation"];
+export type CaseComplaint = S["CaseComplaint"];
+export type ComplaintUpload = S["ComplaintUpload"];
+export type ReportResponse = S["ReportResponse"];
+export type ReportRequest = S["ReportRequest"];
 
 const BUYER = "/api/buyer/v1/cs";
 
@@ -24,7 +28,51 @@ export const csApi = {
   compensations: () => request<CaseCompensation[]>(`${BUYER}/compensations`),
   switchToManual: (no: string, requestId: string = newIdempotencyKey()) =>
     request<void>(`${BUYER}/compensations/${encodeURIComponent(no)}/switch-to-manual`, { method: "POST", body: { requestId } }),
+  /** 发起投诉（迭代 5 切片 5D；同一订单同一原因已有未结投诉时返回已有工单）。 */
+  complain: (
+    body: { orderNo: string; target: string; offerId?: string; reasonCode: string; description: string; evidenceFileKeys?: string[] },
+    requestId: string = newIdempotencyKey(),
+  ) => request<CaseItem>(`${BUYER}/complaints`, { method: "POST", body: { ...body, requestId } }),
+  /** 投诉证据：先取预签名 PUT，再由浏览器直传对象存储。 */
+  evidenceUpload: (contentType: string, contentLength: number) =>
+    request<ComplaintUpload>(`${BUYER}/complaints/evidence-uploads`, { method: "POST", body: { contentType, contentLength } }),
+  /** 公开举报 / 侵权通知（游客可用；限频，启用人机验证时带 challengeToken）。 */
+  report: (body: ReportRequest) => request<ReportResponse>(`${BUYER}/reports`, { method: "POST", body }),
 };
+
+/** 投诉原因（与后端 ComplaintRules.REASONS 一致）。 */
+export const COMPLAINT_REASONS: { value: string; label: string }[] = [
+  { value: "QUALITY", label: "Quality problem" },
+  { value: "NOT_AS_DESCRIBED", label: "Not as described" },
+  { value: "COUNTERFEIT", label: "Counterfeit or fake item" },
+  { value: "SAFETY", label: "Safety hazard" },
+  { value: "DELIVERY", label: "Delivery problem" },
+  { value: "SERVICE_ATTITUDE", label: "How I was treated" },
+  { value: "OTHER", label: "Something else" },
+];
+
+/** 投诉对象（与后端 ComplaintTarget 一致）。 */
+export const COMPLAINT_TARGETS: { value: string; label: string }[] = [
+  { value: "OFFER", label: "An item in this order" },
+  { value: "DELIVERY", label: "The delivery" },
+  { value: "SELLER", label: "The seller" },
+];
+
+/** 举报类型（与后端 ReportNoticeApi 一致）。 */
+export const REPORT_KINDS: { value: string; label: string; ip: boolean }[] = [
+  { value: "PROHIBITED_ITEM", label: "Prohibited or unsafe item", ip: false },
+  { value: "COUNTERFEIT", label: "Counterfeit item", ip: false },
+  { value: "COPYRIGHT", label: "Copyright infringement (DMCA notice)", ip: true },
+  { value: "TRADEMARK", label: "Trademark infringement", ip: true },
+  { value: "OTHER", label: "Something else", ip: false },
+];
+
+/** 投诉裁决 → 买家文案。 */
+export function rulingText(ruling?: string): string | null {
+  if (ruling === "SUPPORT_COMPLAINANT") return "We upheld your complaint";
+  if (ruling === "REJECT") return "We could not support your complaint";
+  return null;
+}
 
 /** 咨询类型（与后端 BuyerCaseApi 子类型一致）。 */
 export const INQUIRY_TYPES: { value: string; label: string }[] = [
