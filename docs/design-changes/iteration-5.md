@@ -335,7 +335,6 @@
 | # | 主题 | 内容 | 理由 | 设计出处 | 状态 |
 | --- | --- | --- | --- | --- | --- |
 | 293 | 帮助页进 sitemap | U2 的 `SitemapService.pageUrls` 追加 `/help` 与生效中的帮助文章 `/help/{slug}`（lastmod 取生效时间，不受 site.legal-pages 控制；发布后最迟 15 分钟随 search.sitemap-generate 进文件）。下线的文章随之移除 | U2 与 U3 各自留了“合并后补”的接线，同模块内调用，接线很小 | 搜索与导购“SEO 与 sitemap”；买家端 #20 | 已回写（2026-11-04） |
-| 293 | 帮助页进 sitemap | U2 的 `SitemapService.pageUrls` 追加 `/help` 与生效中的帮助文章 `/help/{slug}`（lastmod 取生效时间，不受 site.legal-pages 控制；发布后最迟 15 分钟随 search.sitemap-generate 进文件）。下线的文章随之移除 | U2 与 U3 各自留了“合并后补”的接线，同模块内调用，接线很小 | 搜索与导购“SEO 与 sitemap”；买家端 #20 | 待回写 |
 
 ## 部署与容量（2026-11-04）
 
