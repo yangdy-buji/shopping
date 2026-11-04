@@ -60,3 +60,6 @@
 
 ## 迭代 5 切片 5C（2026-11-03，变更 iteration-5 #71）
 - `application/RecallMailListener`：OrderRecallRefundRequired（recallNo 非空）→ PRODUCT_RECALL 邮件 + 站内信（TRANSACTIONAL，营销退订不影响、硬退信仍抑制）；requestId = PRODUCT_RECALL:召回单号:子单号；变量 orderNo、recallNo、recallTitle、remedyText、recallUrl（站内信 link = /recalls/{召回单号}）；映射与模板 3280–3281（V202612222804）；测试 `RecallMailListenerTest`
+
+## 迭代 5 切片 5A（服务券与数字凭证，变更 iteration-5 #1–#29）
+- `application/VirtualMailListener`：FulfillmentSucceeded(VOUCHER / CREDENTIAL) → VOUCHER_ISSUED / CREDENTIAL_ISSUED，VoucherRedeemed → VOUCHER_REDEEMED，VoucherExpiring → VOUCHER_EXPIRY，CredentialPoolLow → 运营 CREDENTIAL_POOL_LOW；只带查看链接，不含券码与凭证；映射与模板 2600–2604（V202612222606）

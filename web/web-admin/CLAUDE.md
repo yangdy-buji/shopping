@@ -105,3 +105,8 @@
 
 ## 迭代 5 切片 5C（2026-11-03，变更 iteration-5 #70、#72）
 - `/api/admin/v1/recalls`（`product/RecallAdminController`，product:review）：`POST`（发起，requestId 或 Idempotency-Key，审计 product:recall:open）、`GET`（列表，status）、`GET {recallNo}`（召回单 + 进度看板：交易 TradeRecallApi.progress 的触达，售后 AftersaleRecallApi.stats 的申请与完成）、`POST {recallNo}/advance`（立即推进触达，审计 product:recall:advance）、`POST {recallNo}/close`（version，审计 product:recall:close）；DTO 以 Recall 前缀命名
+
+## 迭代 5 切片 5A（服务券与数字凭证，变更 iteration-5 #1–#29）
+- `fulfillment/VoucherDeskAdminController`（fulfillment:voucher:redeem）：`/fulfillment/vouchers/stores`、`lookup`、`redeem`、`redemptions/{no}/reverse`、`redemptions`；审计 fulfillment:voucher:redeem / reverse
+- `fulfillment/CredentialPoolAdminController`（fulfillment:credential）：`/fulfillment/credentials`（概况）、`imports`（每行一条，offer 须为本商家 CREDENTIAL）、`{offerId}/items`、`items/{poolId}/void`、`failures`、`failures/{orderNo}/retry`；审计 fulfillment:credential:* / fulfillment:virtual:retry
+- `fulfillment/StoreAdminController`（merchant:store；列表也对核销与商品编辑开放）：`/merchant/stores`（GET / POST）、`PUT /{id}`；审计 merchant:store:save

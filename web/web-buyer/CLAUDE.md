@@ -96,3 +96,8 @@
 
 ## 迭代 5 切片 5C（2026-11-03，变更 iteration-5 #72）
 - `aftersale/RecallController`：`/recalls`（`Notices`，@PublicEndpoint，no-cache：GET 会下发 XSRF Cookie）列表与 `/{recallNo}` 公告（不含发起人）；`/account/recalls`（`Mine`，@BuyerOnly）我的召回行与 `POST /account/recalls/claims`（requestId 或 Idempotency-Key；choice 须等于召回补救方式）
+
+## 迭代 5 切片 5A（服务券与数字凭证，变更 iteration-5 #1–#29）
+- `trade/VirtualGoodsController`：`/vouchers?tab=`、`/vouchers/{no}`、`POST /vouchers/{no}/redeem-token`（no-store）、`/orders/{no}/vouchers`、`/orders/{no}/credentials`、`/credentials`、`POST /credentials/{no}/view`（带 verificationToken，no-store）
+- `auth/StepUpController`：`/auth/step-up/start`、`/auth/step-up/verify`
+- 售后：申请行 `uses`（服务券）、资格响应 `virtual`（`AfsVirtual`）；商品详情 Offer 追加 `virtualTerms`，凭证可售看凭证池（`ProductPageAssembler` 依赖 FulfillmentApi）

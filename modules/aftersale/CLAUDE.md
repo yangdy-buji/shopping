@@ -89,3 +89,10 @@
 - `AftersaleEventListener.on(OrderRecallRefundRequired)`：recallNo 为空时维持原逻辑（单纯封禁：未出库行系统退款）
 - 表 aftersale_recall_line（V202612222803）
 - 测试：app `AftersaleFlowIntegrationTest#productRecallReachesBuyersAndOpensReturnlessRecallRemedies`（未出库自动退款、过质量期仍可领取、补救方式不符与越权被拒、幂等、无退货面单、REPLACE 待审核、REPAIR 转客服、看板统计）
+
+## 迭代 5 切片 5A（服务券与数字凭证，变更 iteration-5 #1–#29）
+- `application/VirtualAftersale`：虚拟子单只开放 REFUND_ONLY_SHIPPED，金额来自履约 quoteRefund（服务券按次，行数量 0；凭证按份），政策内先 freeze 再自动同意，政策外（已查看凭证 CODE_INVALID、不可退券）客服同意时 override 冻结；冻结金额不一致 409
+- `AftersaleApplications.applyVirtual` / `systemVoucherExpired`（VoucherExpired autoRefund → 系统单，SystemTrigger.VOUCHER_EXPIRED）；`AftersaleFlow.approve` 虚拟分支；`RefundFlow.complete` 先 revoke、`releaseAll` unfreeze
+- `ItemApply.uses`（3 参构造器保留）、`LineSpec.uses`、aftersale_item.virtual_uses；`EligibilityView.virtual`（`VirtualRefundView`）；`ReasonCatalog.selectableVirtual`（实物申请不展示虚拟原因）
+- 迁移 V202612222604：virtual_uses 列与原因 UNUSED_VOUCHER / CODE_NOT_NEEDED / CODE_INVALID / VOUCHER_EXPIRED
+- 测试：app `VirtualGoodsChainIntegrationTest`

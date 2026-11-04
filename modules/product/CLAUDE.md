@@ -133,3 +133,9 @@ category、attribute、attribute_value、category_attribute、brand、frontend_c
 - 表 recall_case（V202612222801）；`CatalogAdminApi.openRecall` 不再计划实现（拆为 ProductRecallApi）
 - 发品技能包 1.3.0：SKILL.md MCP 工具表、agent-skills.json `mcp.available = true`、llms.txt 链接 /mcp（`ListingSkillPackService.VERSION`）
 - 测试：app `CatalogFlowIntegrationTest`（召回段：HTTP 发起、幂等重放、产品 BLOCKED 与 offer BANNED、事件、看板、买家公开公告、结束与版本冲突、404）
+
+## 迭代 5 切片 5A（服务券与数字凭证，变更 iteration-5 #1–#29）
+- 上架前置条件：券与凭证的履约配置按履约 `VirtualConfig.validate` 逐项给原因（`OfferShelfPolicy`）
+- 商品详情 `OfferBrief.fulfillmentDisplay` = `VirtualConfig.display`（购买前条款）
+- 发品协议：offer.fulfillmentConfig（`ListingDocument.Offer` 追加，YAML 任意映射转普通 Map，`OfferChecks` 同一套校验，实物忽略），转换器带入 SaveOfferCommand；技能包 1.3.0
+- 测试：`OfferDomainTest`（配置不合法原因）、`ListingValidatorTest#voucherOfferNeedsAValidFulfillmentConfig`

@@ -64,3 +64,8 @@
 - `ReportTodoCounts`：CONSISTENCY_DIFF_OPEN、AMOUNT_DIFF_OPEN、INVENTORY_RECON_DIFF
 - 只读例外新增：stock、stock_log、delivery_item、product、category
 - 测试：`domain/InventoryReconRulesTest`、`domain/DailyAggregatesTest`；app `FulfillmentReturnChainIntegrationTest`（真实链路库存对账零差异、人为差异的确认规则、工作台指标）
+
+## 迭代 5 切片 5A（服务券与数字凭证，变更 iteration-5 #1–#29）
+- `ConsistencyRules` 组合 13（虚拟子单关闭却已交付价值或仍有可用权益；全额退款且无进行中售后仍有可用权益）、14（VIRTUAL_SETTLED 完成而权益未到终态；已交付却无发放记录）；组合 5 跳过虚拟完成方式；`Facts.virtual`（`VirtualFact`，22 参构造器保留）
+- 只读例外追加 voucher、credential_delivery；巡检候选追加券与凭证有更新的子单
+- 测试 `domain/VirtualConsistencyRulesTest`

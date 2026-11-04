@@ -157,3 +157,12 @@
 - sys_config：trade.recall.rescan-delay（PT30M）、trade.recall.scan-batch（500）、trade.recall.scan-max-batches（20）、trade.recall.send-batch（200）
 - 表 recall_notice_task、recall_notice、recall_notice_item（V202612222802）；`OrderRecallRefundRequired` 首次由本模块发布
 - 测试：app `AftersaleFlowIntegrationTest#productRecallReachesBuyersAndOpensReturnlessRecallRemedies`（触达、两轮扫描到 DONE、重投不重复）
+
+## 迭代 5 切片 5A（服务券与数字凭证，变更 iteration-5 #1–#29）
+- 下单快照 `OrderSnapshots.OfferSnapshot.fulfillmentConfig`（虚拟商品；12 参构造器保留），`FulfillCommands` 带入 `FulfillmentLineDto.fulfillmentConfig`；`OrderFulfillmentStarter` 对全部履约类型调 fulfill
+- `application/order/OrderVirtualListener`：FulfillmentSucceeded → SHIPPED（凭证设 auto_complete_at = 发放 + N 天），FulfillmentFailed → 订单日志，VoucherRedeemed / VoucherExpired / CredentialViewed(allViewed) → `OrderCompletionService.completeVirtualIfSettled`
+- `OrderCompletionService`：完成方式 VIRTUAL_SETTLED / ISSUED_PLUS_N（`CompleteType` 追加）；服务券不按时间完成（未到终态清 auto_complete_at）；依赖 FulfillmentApi.virtualState
+- `OrderAftersaleListener`：虚拟子单退款后，未获得价值的全额退款 SHIPPED → CLOSED（`OrderProgressMapper.closeVirtualAllRefunded`），否则判完成
+- `BuiltinFlow.stageActions(status, fulfillmentType)` / `buyerStatusText(status, fulfillmentType)`：虚拟子单 VIEW_CODE、无改地址，文案 Ready to use / Code issued / Completed；`DefaultOrderActionPolicy` VIEW_CODE
+- `LimitCheckStep`：凭证可售量 = 凭证池可用数，不足 OUT_OF_STOCK 阻断；服务券不限量
+- 测试：`domain/TradeDomainTest#virtualFlowsShowCodesInsteadOfLogistics`；app `VirtualGoodsChainIntegrationTest`
