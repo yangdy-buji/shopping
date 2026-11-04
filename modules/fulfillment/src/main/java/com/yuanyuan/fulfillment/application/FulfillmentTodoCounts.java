@@ -23,6 +23,7 @@ import org.springframework.stereotype.Component;
  *   <li>SELLER_SHIP_OVERDUE：商家配送已迟发（overdue_flag）仍未发货
  *   <li>LOGISTICS_EXCEPTION：出库包裹轨迹异常；RETURNED_TO_SENDER：退回发件人途中
  *   <li>CLAIM_DEADLINE_SOON：承运商理赔 7 天内截止未提交（与 fulfillment.claim-deadline 同一口径）
+ *   <li>VIRTUAL_FULFILLMENT_FAILED：发券 / 发凭证失败待处理（凭证池不足等；迭代 5 切片 5A）
  * </ul>
  */
 @Component
@@ -36,7 +37,8 @@ class FulfillmentTodoCounts implements TodoCountApi {
             "SELLER_SHIP_OVERDUE",
             "LOGISTICS_EXCEPTION",
             "RETURNED_TO_SENDER",
-            "CLAIM_DEADLINE_SOON");
+            "CLAIM_DEADLINE_SOON",
+            "VIRTUAL_FULFILLMENT_FAILED");
 
     private final JdbcClient jdbc;
     private final ClaimDeadlineReminder claims;
@@ -96,6 +98,12 @@ class FulfillmentTodoCounts implements TodoCountApi {
                             "SELECT COUNT(*) FROM package WHERE direction = 'OUTBOUND'"
                                     + " AND status = 'OUTBOUND' AND track_status = 'RETURN_TO_SENDER'");
                 case "CLAIM_DEADLINE_SOON" -> claims.countDueSoon();
+                // 发券 / 发凭证失败（凭证池不足等，含自动重试中与已转人工；迭代 5 切片 5A）
+                case "VIRTUAL_FULFILLMENT_FAILED" ->
+                    count(
+                            sellerId,
+                            "SELECT COUNT(*) FROM fulfillment_order WHERE status = 'FAILED'"
+                                    + " AND fulfillment_type IN ('VOUCHER', 'CREDENTIAL')" + seller);
                 default -> 0L;
             };
             out.put(t, n);

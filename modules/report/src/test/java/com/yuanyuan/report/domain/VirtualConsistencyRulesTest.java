@@ -126,4 +126,16 @@ class VirtualConsistencyRulesTest {
                 List.of());
         assertThat(ConsistencyRules.check(notIssued, DUR, NOW)).containsExactly(14);
     }
+
+    @Test
+    void expiredVoucherWhoseAutoRefundNeverStarted() {
+        ConsistencyRules.Facts f = virtual(
+                "SHIPPED",
+                "NONE",
+                BigDecimal.ZERO,
+                null,
+                new ConsistencyRules.VirtualFact(1, 0, false, false, 1),
+                List.of());
+        assertThat(ConsistencyRules.check(f, DUR, NOW)).containsExactly(14);
+    }
 }

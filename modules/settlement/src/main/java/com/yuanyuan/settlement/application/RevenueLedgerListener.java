@@ -5,8 +5,10 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.aftersale.AftersaleRefunded;
 import com.yuanyuan.events.cs.CompensationPaid;
+import com.yuanyuan.events.fulfillment.FulfillmentSucceeded;
 import com.yuanyuan.events.fulfillment.OrderDelivered;
 import com.yuanyuan.events.fulfillment.OrderShipped;
 import com.yuanyuan.events.fulfillment.ShippingLabelCharged;
@@ -98,6 +100,26 @@ class RevenueLedgerListener {
             r.deliveredAt = utc(e.deliveredAt() == null ? e.occurredAt() : e.deliveredAt());
         }
         progress(r, e.eventId(), e.deliveredAt() == null ? e.occurredAt() : e.deliveredAt());
+    }
+
+    /**
+     * 服务券 / 数字凭证发放完成（FulfillmentSucceeded，迭代 5 切片 5A，变更 iteration-5 #3）：发券 / 发放即交付，同时视为“发货”与“签收”，
+     * 无论确认时点配置都在发放时转收入（服务券一期按发券确认，不按核销分期，见变更 #20 请用户确认）。
+     */
+    @ApplicationModuleListener
+    void on(FulfillmentSucceeded e) {
+        if (e.type() == FulfillmentType.PHYSICAL || !guard.firstTime(e.eventId(), "settlement.fulfillmentSucceeded")) {
+            return;
+        }
+        RecognitionRow r = require(e.orderNo());
+        Instant at = e.fulfilledAt() == null ? e.occurredAt() : e.fulfilledAt();
+        if (r.shippedAt == null) {
+            r.shippedAt = utc(at);
+        }
+        if (r.deliveredAt == null) {
+            r.deliveredAt = utc(at);
+        }
+        progress(r, e.eventId(), at);
     }
 
     /** 锁定确认时点（首个相关事件到达时），满足即转收入；保存台账。 */

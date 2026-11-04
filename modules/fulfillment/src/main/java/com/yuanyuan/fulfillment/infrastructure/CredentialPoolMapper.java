@@ -53,11 +53,16 @@ public interface CredentialPoolMapper extends BaseMapper<CredentialPoolRow> {
     @Select("SELECT COUNT(*) FROM credential_pool WHERE offer_id = #{offerId} AND status = 'AVAILABLE'")
     int available(@Param("offerId") long offerId);
 
-    /** 低库存提醒去重：同一 offer 同一业务日只登记一次（返回 1 表示本次应提醒）。 */
-    @Insert("""
-            INSERT INTO credential_pool_alert (offer_id, alerted_on, updated_at) VALUES (#{offerId}, #{day}, #{now})
-            ON DUPLICATE KEY UPDATE updated_at = IF(alerted_on = #{day}, updated_at, VALUES(updated_at)),
-            alerted_on = VALUES(alerted_on)
+    /** 低库存提醒去重：已登记且不是今天 → 改成今天（返回 1 表示本次应提醒）。 */
+    @Update("""
+            UPDATE credential_pool_alert SET alerted_on = #{day}, updated_at = #{now}
+            WHERE offer_id = #{offerId} AND alerted_on <> #{day}
             """)
-    int markAlert(@Param("offerId") long offerId, @Param("day") LocalDate day, @Param("now") LocalDateTime now);
+    int moveAlert(@Param("offerId") long offerId, @Param("day") LocalDate day, @Param("now") LocalDateTime now);
+
+    /** 低库存提醒去重：首次登记（返回 1 表示本次应提醒；已存在返回 0）。 */
+    @Insert("""
+            INSERT IGNORE INTO credential_pool_alert (offer_id, alerted_on, updated_at) VALUES (#{offerId}, #{day}, #{now})
+            """)
+    int insertAlert(@Param("offerId") long offerId, @Param("day") LocalDate day, @Param("now") LocalDateTime now);
 }

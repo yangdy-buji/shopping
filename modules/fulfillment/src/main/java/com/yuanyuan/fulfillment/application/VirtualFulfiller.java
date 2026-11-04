@@ -312,7 +312,9 @@ class VirtualFulfiller {
         if (available > threshold) {
             return;
         }
-        if (v.pool.markAlert(offerId, v.s.today(), FulfillmentStore.ldt(now)) > 0) {
+        // 不用 INSERT … ON DUPLICATE KEY UPDATE：驱动按 found-rows 计数时“未变化”也返回 1，会每次都提醒
+        LocalDateTime at = FulfillmentStore.ldt(now);
+        if (v.pool.moveAlert(offerId, v.s.today(), at) == 1 || v.pool.insertAlert(offerId, v.s.today(), at) == 1) {
             v.s.publish(new CredentialPoolLow(
                     DomainEvent.newEventId(), String.valueOf(offerId), now, sellerId, offerId, available, threshold));
         }

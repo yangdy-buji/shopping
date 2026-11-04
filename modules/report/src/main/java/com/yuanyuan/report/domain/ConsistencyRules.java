@@ -29,7 +29,8 @@ import java.util.Set;
  *   <li>12：发货单已出库，而它使用的地址版本低于子单当前地址版本
  *   <li>13（虚拟子单，迭代 5 切片 5A）：已关闭（全额退款）却已交付价值（券已核销 / 凭证已查看）或仍有可用权益（券有剩余次数、凭证未作废）；
  *       或已全额退款且没有进行中的售后，权益仍未撤销
- *   <li>14（虚拟子单）：按权益终态完成（VIRTUAL_SETTLED），而权益未到终态；或已交付（SHIPPED / COMPLETED）却没有发放记录
+ *   <li>14（虚拟子单）：按权益终态完成（VIRTUAL_SETTLED），而权益未到终态；或已交付（SHIPPED / COMPLETED）却没有发放记录；
+ *       或服务券到期超过 3 天仍有剩余次数未退（过期自动退款没有发起）
  * </ul>
  * 7、8 的清分事实来自结算清分表；一期只有自营即时到账（settle_account = INTERNAL + INSTANT），结算模块尚无清分表，取数方传空列表，
  * 规则保留以便二期接入（变更 iteration-4 #24）。
@@ -86,8 +87,15 @@ public final class ConsistencyRules {
      * @param activeUnits 仍可用的张 / 份（券有可用剩余次数且未到终态；凭证 SENT / VIEWED）
      * @param valueDelivered 有核销或已查看
      * @param settled 全部到终态（与交易完成判定同口径）
+     * @param staleExpired 到期超过 3 天仍有剩余次数未退的券（过期自动退的系统退款没有建成）
      */
-    public record VirtualFact(int units, int activeUnits, boolean valueDelivered, boolean settled) {}
+    public record VirtualFact(int units, int activeUnits, boolean valueDelivered, boolean settled, int staleExpired) {
+
+        /** 不带“到期未退”计数的构造器。 */
+        public VirtualFact(int units, int activeUnits, boolean valueDelivered, boolean settled) {
+            this(units, activeUnits, valueDelivered, settled, 0);
+        }
+    }
 
     /** 结算清分事实（组合 7、8）：status 为 PENDING / HELD / SETTLEABLE / SETTLED。 */
     public record ClearanceFact(String status) {}
@@ -327,6 +335,9 @@ public final class ConsistencyRules {
     static boolean violates14(Facts f) {
         VirtualFact v = f.virtual();
         if ("COMPLETED".equals(f.status()) && "VIRTUAL_SETTLED".equals(f.completeType()) && !v.settled()) {
+            return true;
+        }
+        if (v.staleExpired() > 0) {
             return true;
         }
         return ("SHIPPED".equals(f.status()) || "COMPLETED".equals(f.status())) && v.units() == 0;

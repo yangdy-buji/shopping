@@ -165,6 +165,11 @@ class VirtualGoodsChainIntegrationTest {
             received.add(e);
         }
 
+        @EventListener
+        public void on(com.yuanyuan.events.fulfillment.CredentialPoolLow e) {
+            received.add(e);
+        }
+
         <T> List<T> of(Class<T> type) {
             return received.stream().filter(type::isInstance).map(type::cast).toList();
         }
@@ -281,6 +286,15 @@ class VirtualGoodsChainIntegrationTest {
                 .contains("Ready to use")
                 .contains("VIEW_CODE")
                 .doesNotContain("MODIFY_ADDRESS");
+        // 发券即交付：结算按发券时点由合同负债转收入
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(
+                                jdbc.sql("SELECT recognized_at FROM ledger_revenue_recognition WHERE order_no = ?")
+                                        .param(orderNo)
+                                        .query()
+                                        .singleRow()
+                                        .get("recognized_at"))
+                        .isNotNull());
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(mails(BUYER_EMAIL)).anyMatch(s -> s.contains("vouchers for order")));
 
@@ -556,6 +570,10 @@ class VirtualGoodsChainIntegrationTest {
                 .containsEntry("d", "VOIDED")
                 .containsEntry("p", "VOIDED");
 
+        // 低库存提醒每个商品每天一次（阈值 1：两次分配后只提醒一次）
+        assertThat(events.of(com.yuanyuan.events.fulfillment.CredentialPoolLow.class).stream()
+                        .filter(e -> e.offerId() == Long.parseLong(credentialOffer)))
+                .hasSize(1);
         // 池已空：结算页阻断（OUT_OF_STOCK）；绕过结算直接改池后下单失败的子单进入异常队列，补货后人工重试
         String parentBlocked = tryCheckout(credentialOffer, 1);
         assertThat(parentBlocked).contains("OUT_OF_STOCK");

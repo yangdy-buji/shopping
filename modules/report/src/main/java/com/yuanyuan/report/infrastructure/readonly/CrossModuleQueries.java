@@ -387,14 +387,18 @@ public class CrossModuleQueries {
                             COALESCE(SUM(CASE WHEN used_uses > 0 THEN 1 ELSE 0 END), 0) AS used,
                             COALESCE(SUM(CASE WHEN frozen_uses = 0 AND (status IN ('USED_UP', 'REFUNDED') OR (status = 'EXPIRED'
                               AND total_uses - used_uses - frozen_uses - refunded_uses - expired_uses = 0)) THEN 1 ELSE 0 END), 0)
-                              AS settled
+                              AS settled,
+                            COALESCE(SUM(CASE WHEN status = 'EXPIRED' AND frozen_uses = 0 AND expired_at < ?
+                              AND total_uses - used_uses - frozen_uses - refunded_uses - expired_uses > 0 THEN 1 ELSE 0 END), 0)
+                              AS stale
                             FROM voucher WHERE order_no = ?""")
-                    .param(orderNo)
+                    .params(LocalDateTime.now(java.time.ZoneOffset.UTC).minusDays(3), orderNo)
                     .query((rs, n) -> new ConsistencyRules.VirtualFact(
                             rs.getInt("units"),
                             rs.getInt("active"),
                             rs.getInt("used") > 0,
-                            rs.getInt("units") > 0 && rs.getInt("settled") == rs.getInt("units")))
+                            rs.getInt("units") > 0 && rs.getInt("settled") == rs.getInt("units"),
+                            rs.getInt("stale")))
                     .single();
         }
         return jdbc.sql("""
