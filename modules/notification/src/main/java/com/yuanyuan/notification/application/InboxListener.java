@@ -8,6 +8,7 @@ import com.yuanyuan.events.cs.CaseReplied;
 import com.yuanyuan.events.fulfillment.OrderDelivered;
 import com.yuanyuan.events.fulfillment.PackageShipped;
 import com.yuanyuan.events.promotion.CouponExpiring;
+import com.yuanyuan.events.promotion.CouponIssued;
 import com.yuanyuan.events.trade.OrderClosed;
 import com.yuanyuan.events.trade.OrderPaid;
 import com.yuanyuan.notification.api.NotificationSendApi;
@@ -25,7 +26,7 @@ import org.springframework.transaction.annotation.Propagation;
 
 /**
  * 站内信（通知与统计 §2 映射表的“站内信”列；一期收尾 A3，变更 iteration-4 #312）：订单（确认、关闭、发货、签收）、售后（状态、退款）、
- * 券到期、客服回复。映射以 event_template_mapping 为准（渠道含 INBOX 才发）；经 sendNow(channel = INBOX) 写入，按 requestId 幂等。
+ * 券到期、客服回复、赔付券退款补发（切片 D2）。映射以 event_template_mapping 为准（渠道含 INBOX 才发）；经 sendNow(channel = INBOX) 写入，按 requestId 幂等。
  * 与邮件监听器相互独立（邮件仍由各 *MailListener 发送）。站内信只给买家，不需要收件地址。
  */
 @Component
@@ -118,6 +119,22 @@ class InboxListener {
         send("CouponExpiring", "COUPON_NOTICE", "INBOX:COUPON_NOTICE:" + e.couponId(), e.buyerId(), v);
     }
 
+    /** 赔付券退款补发（切片 D2，变更 iteration-4 #407）：只处理 reason = REFUND_REISSUE，其他发券不发站内信（原有行为不变）。 */
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    void on(CouponIssued e) {
+        if (!CouponIssued.REFUND_REISSUE.equals(e.reason())) {
+            return;
+        }
+        Map<String, String> v = CouponMailListener.variables(e);
+        v.put("link", "/account/coupons");
+        send(
+                "CouponIssued",
+                CouponMailListener.TEMPLATE,
+                "INBOX:" + CouponMailListener.TEMPLATE + ":" + e.couponId(),
+                e.buyerId(),
+                v);
+    }
+
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(CaseReplied e) {
         if (!"BUYER".equals(e.requesterType()) || e.requesterId() <= 0 || "CHAT".equals(e.channel())) {
@@ -164,7 +181,11 @@ class InboxListener {
         };
     }
 
-    private static String money(Money m) {
+    static String date(java.time.Instant at) {
+        return DATE.format(at);
+    }
+
+    static String money(Money m) {
         return m == null
                 ? ""
                 : "$" + m.amount().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();

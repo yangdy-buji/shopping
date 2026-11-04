@@ -27,6 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
  * 取数在一个只读一致性快照里完成；结果写 inventory_recon_diff（同一业务日重跑先删未处置的再写）。LEDGER 差异当日确认，
  * LOCKED / COMMITTED 连续两个业务日出现同一键才确认（排除售后拦截后待退款等在途窗口）。确认的差异记 ALERT 日志（只含 offer / 仓 id），
  * 指标 report.inventory.recon.open，工作台待办 INVENTORY_RECON_DIFF。
+ * 账实核对 VALUATION（切片 D2，变更 iteration-4 #408）：INVENTORY_ASSET 余额 = Σ 自营在库数量 × 移动加权成本，差额超过舍入容差记差异，
+ * 连续两个业务日才确认（结算异步记账的在途）。
  */
 @Service
 public class InventoryReconService {
@@ -58,7 +60,16 @@ public class InventoryReconService {
     @Transactional
     public List<Diff> run(LocalDate businessDay) {
         InventoryReconQueries.Facts f = queries.load();
-        List<Diff> diffs = InventoryReconRules.compare(f.stock(), f.ledger(), f.pendingByOffer(), f.unshipped());
+        List<Diff> diffs = new java.util.ArrayList<>(
+                InventoryReconRules.compare(f.stock(), f.ledger(), f.pendingByOffer(), f.unshipped()));
+        InventoryReconQueries.Valuation v = f.valuation();
+        if (v != null) {
+            InventoryReconRules.valuation(
+                            v.book(),
+                            v.stockValue(),
+                            InventoryReconRules.valuationTolerance(v.costLines(), v.recomputedUnits()))
+                    .ifPresent(diffs::add);
+        }
         Set<String> previous = new HashSet<>(mapper.keysOf(businessDay.minusDays(1)));
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         mapper.deleteOpen(businessDay);

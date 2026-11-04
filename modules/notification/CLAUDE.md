@@ -66,3 +66,8 @@
 
 ## 迭代 5 切片 5B 邀评（变更 iteration-5 #43–#45）
 - `application/ReviewMailListener`：ReviewInvitationDue → REVIEW_INVITATION / REVIEW_INVITATION_UPDATE（alreadyReviewed，TRANSACTIONAL，模板与映射 2700–2701，V202612223303）；requestId = REVIEW_INVITATION:{orderNo}（每单一封）；变量 items、reviewUrl（/account/reviews?order=）、optOutUrl（/reviews/opt-out?token=）、companyAddress（sys_config site.legal.address）
+
+## 用户决定落地 · 切片 D2（2026-11-03，赔付券退款补发通知，变更 iteration-4 #407）
+- `application/CouponMailListener`（邮件）与 `InboxListener.on(CouponIssued)`（站内信）：只处理 `CouponIssued.reason = REFUND_REISSUE` → 模板 COUPON_REFUND_REISSUED（TRANSACTIONAL；变量 amount、validTo（洛杉矶日期）、aftersaleNo、couponsUrl / link）；映射 3101、模板 3101（EMAIL）/ 3102（INBOX），迁移 V202612223101
+- 其他 CouponIssued（领取、批量发放、客服赔付）仍不发通知（原样）
+- 测试 `application/CouponMailListenerTest`

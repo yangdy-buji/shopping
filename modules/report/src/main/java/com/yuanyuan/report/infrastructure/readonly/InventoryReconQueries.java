@@ -12,7 +12,8 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.stereotype.Component;
 
 /**
- * 库存每日对账的跨模块只读取数（变更 iteration-4 #383）：inventory 的 stock / stock_log、trade 的 trade_order / order_item、
+ * 库存每日对账的跨模块只读取数（变更 iteration-4 #383；账实核对切片 D2 #408 追加 inventory 的 offer_cost 与 settlement 的 ledger_posting）：
+ * inventory 的 stock / stock_log、trade 的 trade_order / order_item、
  * fulfillment 的 delivery_order / delivery_item，登记在 db/readonly-exceptions.yml。四组查询在同一个 REPEATABLE READ 只读事务里执行
  * （InnoDB 一致性快照），避免下单、付款、出库在两次查询之间推进造成的假差异。只取数量，不含个人信息。
  */
@@ -24,7 +25,21 @@ public class InventoryReconQueries {
             Map<Key, Quantities> stock,
             Map<Key, Quantities> ledger,
             Map<Long, BigDecimal> pendingByOffer,
-            Map<Key, BigDecimal> unshipped) {}
+            Map<Key, BigDecimal> unshipped,
+            Valuation valuation) {}
+
+    /**
+     * 账实核对的取数（切片 D2，变更 iteration-4 #408）：只算自营（seller_id = 1）。
+     *
+     * @param book INVENTORY_ASSET 余额（借 − 贷）
+     * @param stockValue Σ (available + locked + committed) × offer_cost.avg_unit_cost（没有成本记录的 offer 计 0，残次零账面不计）
+     * @param costLines stock_log.unit_cost 非空的流水条数（每条金额取 2 位的舍入）
+     * @param recomputedUnits Σ_offer 均价重算次数（INBOUND / OPENING 调整与带成本的可售退货）× max(qty_basis, 当前在手)
+     */
+    public record Valuation(BigDecimal book, BigDecimal stockValue, long costLines, BigDecimal recomputedUnits) {}
+
+    /** 自营卖家（一期平台是唯一卖家）。 */
+    static final long SELF_SELLER_ID = 1L;
 
     private final ReadOnlyDb db;
 
@@ -40,7 +55,7 @@ public class InventoryReconQueries {
             c.setAutoCommit(false);
             try {
                 JdbcClient jdbc = JdbcClient.create(new SingleConnectionDataSource(c, true));
-                return new Facts(stock(jdbc), ledger(jdbc), pending(jdbc), unshipped(jdbc));
+                return new Facts(stock(jdbc), ledger(jdbc), pending(jdbc), unshipped(jdbc), valuation(jdbc));
             } finally {
                 c.rollback();
                 c.setAutoCommit(auto);
@@ -81,6 +96,33 @@ public class InventoryReconQueries {
                             rs.getBigDecimal("d")));
         });
         return out;
+    }
+
+    private static Valuation valuation(JdbcClient jdbc) {
+        BigDecimal book = jdbc.sql("""
+                        SELECT COALESCE(SUM(CASE direction WHEN 'D' THEN amount ELSE -amount END), 0)
+                        FROM ledger_posting WHERE account_code = 'INVENTORY_ASSET'""").query(BigDecimal.class).single();
+        BigDecimal stockValue =
+                jdbc.sql("""
+                        SELECT COALESCE(SUM((s.available + s.locked + s.committed) * c.avg_unit_cost), 0)
+                        FROM stock s JOIN offer_cost c ON c.offer_id = s.offer_id
+                        WHERE s.seller_id = ?""").param(SELF_SELLER_ID).query(BigDecimal.class).single();
+        Long costLines = jdbc.sql("SELECT COUNT(*) FROM stock_log WHERE seller_id = ? AND unit_cost IS NOT NULL")
+                .param(SELF_SELLER_ID)
+                .query(Long.class)
+                .single();
+        BigDecimal recomputed =
+                jdbc.sql("""
+                        SELECT COALESCE(SUM(r.n * GREATEST(c.qty_basis, COALESCE(h.on_hand, 0))), 0)
+                        FROM (SELECT offer_id, COUNT(*) AS n FROM stock_log
+                              WHERE seller_id = ? AND unit_cost IS NOT NULL
+                                AND ((biz_type = 'ADJUST' AND (reason LIKE 'INBOUND%' OR reason LIKE 'OPENING%'))
+                                     OR biz_type = 'RESTORE')
+                              GROUP BY offer_id) r
+                        JOIN offer_cost c ON c.offer_id = r.offer_id
+                        LEFT JOIN (SELECT offer_id, SUM(available + locked + committed) AS on_hand FROM stock
+                                   GROUP BY offer_id) h ON h.offer_id = r.offer_id""").param(SELF_SELLER_ID).query(BigDecimal.class).single();
+        return new Valuation(book, stockValue, costLines == null ? 0 : costLines, recomputed);
     }
 
     /** 待支付子单的商品与赠品行（服务行不占库存；只算有库存行的 offer，券码等虚拟商品没有库存行）。 */

@@ -21,6 +21,8 @@ import com.yuanyuan.inventory.api.StockApi.SourceAndLockResult;
 import com.yuanyuan.inventory.api.StockManageApi;
 import com.yuanyuan.inventory.api.StockQueryApi;
 import com.yuanyuan.inventory.api.StockShortageException;
+import com.yuanyuan.report.application.InventoryReconService;
+import com.yuanyuan.report.domain.InventoryReconRules;
 import java.math.BigDecimal;
 import java.net.CookieManager;
 import java.net.CookiePolicy;
@@ -66,7 +68,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 库存切片端到端集成测试（MySQL + Redis 容器）：OfferChanged 建 0 库存行（重复事件幂等）→ 管理后台入库调整确认
  * → StockChanged(inStock=true) → 预占 / 扣减 / 出库 / 回补 / 补发 / 释放全流程与幂等 → 库存不足 → 防悬挂 →
- * 并发预占不超卖。
+ * 并发预占不超卖；永续盘存账实一致（切片 D2：期初、入库、盘点、报损、出库、退货后 INVENTORY_ASSET 账面 = 在库数量 × 均价）。
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -684,6 +686,193 @@ class InventoryFlowIntegrationTest {
                 .containsOnly("RELEASED");
         assertThat(count("SELECT COUNT(*) FROM stock_log WHERE biz_type = 'RESTORE' AND biz_no = 'CB-RU1'"))
                 .isEqualTo(1);
+    }
+
+    /**
+     * 永续盘存（切片 D2，变更 iteration-4 #403–#408）：无成本在库 → 期初（每仓一次，首次定价补记）→ 采购入库 → 盘盈 → 调减 → 报损 → 残次处置
+     * → 出库 → 不同单价再入库 → 可售退货按原出库成本回到均价 → 残次退货。每一步之后：本 offer 的 INVENTORY_ASSET 账面（库存发出的凭证 +
+     * 出库成本，后者由履约的 PackageShipped 记账，这里按 shippedCosts 模拟）= 在库数量 × 移动加权均价，误差在舍入容差内。
+     */
+    @Test
+    @Order(8)
+    void perpetualInventoryKeepsBookValueEqualToOnHandTimesAverageCost() throws Exception {
+        long offer = 9003L;
+        long product = 8003L;
+        publish(offerChanged(offer, product, OfferChangeType.CREATED, "GOODS"));
+        await().atMost(Duration.ofSeconds(20))
+                .until(() -> count("SELECT COUNT(*) FROM stock WHERE offer_id = " + offer) == 1);
+        List<String> bizNos = new ArrayList<>();
+        BigDecimal[] cogs = {BigDecimal.ZERO};
+
+        // 1. 无成本的数量调整：不出凭证（账面与估值同为 0）
+        bizNos.add(adjust("pi-adjust-0", offer, "ADJUST", "3", null));
+        assertValuation(offer, bizNos, cogs[0], "0");
+
+        // 2. 期初：2 件 @4.00 + 已在库 3 件按 4.00 补记 → 借 INVENTORY_ASSET 20 贷 OPENING_BALANCE_EQUITY 20
+        HttpResponse<String> opening = send(
+                "POST",
+                "/api/admin/v1/inventory/opening-balance",
+                "{\"warehouseId\":\"1\",\"lines\":[{\"offerId\":\"" + offer
+                        + "\",\"quantity\":\"2\",\"unitCost\":\"4.00\"}]}",
+                null);
+        assertThat(opening.statusCode()).as(opening.body()).isEqualTo(201);
+        String openingNo = body(opening).get("adjustmentNo").asString();
+        bizNos.add(openingNo);
+        assertThat(journalTotal(openingNo, "OPENING_BALANCE_EQUITY", "C")).isEqualByComparingTo("20.00");
+        assertValuation(offer, bizNos, cogs[0], "20.00");
+        // 每仓只能一次；普通调整单不能用 OPENING
+        HttpResponse<String> again = send(
+                "POST",
+                "/api/admin/v1/inventory/opening-balance",
+                "{\"warehouseId\":\"1\",\"lines\":[{\"offerId\":\"" + offer
+                        + "\",\"quantity\":\"1\",\"unitCost\":\"4.00\"}]}",
+                null);
+        assertThat(again.statusCode()).isEqualTo(409);
+        assertThat(body(again).get("code").asString()).isEqualTo("INV_ADJUSTMENT_STATE");
+        assertThatThrownBy(() -> adjust("pi-open-generic", offer, "OPENING", "1", "1.00"))
+                .isInstanceOf(BizException.class);
+        JsonNode recorded = body(send("GET", "/api/admin/v1/inventory/opening-balance", null, null));
+        assertThat(recorded).hasSize(1);
+        assertThat(recorded.get(0).get("adjustmentNo").asString()).isEqualTo(openingNo);
+        assertThat(body(send("GET", "/api/admin/v1/system/audit-logs?action=inventory:opening-balance", null, null))
+                        .get("total")
+                        .asLong())
+                .isEqualTo(1);
+
+        // 3. 采购入库 5 件 @6.00 → 均价 (5 × 4 + 5 × 6) ÷ 10 = 5.00；借 INVENTORY_ASSET 30 贷 PURCHASE_PAYABLE 30
+        String inbound = adjust("pi-inbound-1", offer, "INBOUND", "5", "6.00");
+        bizNos.add(inbound);
+        assertThat(journalTotal(inbound, "PURCHASE_PAYABLE", "C")).isEqualByComparingTo("30.00");
+        assertValuation(offer, bizNos, cogs[0], "50.00");
+
+        // 4. 盘点实盘 12（盘盈 2 @5）→ 贷 INVENTORY_GAIN_LOSS 10；5. 调减 1 → 借 INVENTORY_GAIN_LOSS 5
+        String count = adjust("pi-count", offer, "STOCKTAKE", "12", null);
+        bizNos.add(count);
+        assertThat(journalTotal(count, "INVENTORY_GAIN_LOSS", "C")).isEqualByComparingTo("10.00");
+        String minus = adjust("pi-minus", offer, "ADJUST", "-1", null);
+        bizNos.add(minus);
+        assertThat(journalTotal(minus, "INVENTORY_GAIN_LOSS", "D")).isEqualByComparingTo("5.00");
+        assertValuation(offer, bizNos, cogs[0], "55.00");
+
+        // 6. 报损 1：残次零账面，借 INVENTORY_GAIN_LOSS 5；7. 残次销毁不出凭证
+        String damage = adjust("pi-damage", offer, "DAMAGE", "1", null);
+        bizNos.add(damage);
+        assertThat(journalTotal(damage, "INVENTORY_GAIN_LOSS", "D")).isEqualByComparingTo("5.00");
+        String scrap = adjust("pi-scrap", offer, "SCRAP", "1", null);
+        assertValuation(offer, bizNos, cogs[0], "50.00");
+        assertThat(count("SELECT COUNT(*) FROM ledger_journal WHERE biz_no = '" + scrap + "'"))
+                .isZero();
+
+        // 8. 出库 2 件（成本按出库时均价 5.00，COGS 凭证由 PackageShipped 记，这里按 shippedCosts 模拟）
+        stockApi.sourceAndLock(new SourceAndLockCommand(
+                "P-PI1",
+                SELLER,
+                new StockApi.ShipToDto("10001", "NY", "US"),
+                List.of(new LockLine(
+                        "O-PI1",
+                        93,
+                        "GOODS",
+                        null,
+                        offer,
+                        product,
+                        Quantity.of(2),
+                        Money.usd("10.00"),
+                        Set.of(),
+                        null))));
+        stockApi.deduct(new StockApi.DeductCommand("O-PI1"));
+        stockApi.ship(
+                new StockApi.ShipCommand("PK-PI1", "O-PI1", List.of(new StockApi.ShipLine(93, WH, Quantity.of(2)))));
+        stockApi.shippedCosts("PK-PI1")
+                .forEach(c -> cogs[0] = cogs[0].add(c.cost().amount()));
+        assertThat(cogs[0]).isEqualByComparingTo("10.00");
+        assertValuation(offer, bizNos, cogs[0], "40.00");
+
+        // 9. 再入库 2 件 @10.00 → 均价 (8 × 5 + 2 × 10) ÷ 10 = 6.00
+        bizNos.add(adjust("pi-inbound-2", offer, "INBOUND", "2", "10.00"));
+        assertValuation(offer, bizNos, cogs[0], "60.00");
+
+        // 10. 可售退货 1 件：按原出库成本 5.00 冲回 COGS（ReturnRestocked），并按 5.00 回到均价 (10 × 6 + 5) ÷ 11 = 5.9091
+        stockApi.restore(new StockApi.RestoreCommand("AS-PI1", "O-PI1", 93, WH, Quantity.of(1), true));
+        bizNos.add("AS-PI1");
+        assertThat(jdbc.sql("SELECT avg_unit_cost FROM offer_cost WHERE offer_id = ?")
+                        .param(offer)
+                        .query(BigDecimal.class)
+                        .single())
+                .isEqualByComparingTo("5.9091");
+        assertValuation(offer, bizNos, cogs[0], "65.00");
+
+        // 11. 残次退货 1 件：成本留在 COGS（不冲回），残次零账面，均价不变
+        stockApi.restore(new StockApi.RestoreCommand("AS-PI2", "O-PI1", 93, WH, Quantity.of(1), false));
+        assertThat(count("SELECT COUNT(*) FROM ledger_journal WHERE biz_no = 'AS-PI2'"))
+                .isZero();
+        assertValuation(offer, bizNos, cogs[0], "65.00");
+
+        // 账实核对任务能跑通：若有 VALUATION 差异，账面取自 INVENTORY_ASSET 余额（本测试类其他 offer 的出库未经履约记 COGS，全局会有差额）
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+            BigDecimal book = jdbc.sql(
+                            "SELECT COALESCE(SUM(CASE direction WHEN 'D' THEN amount ELSE -amount END), 0) FROM ledger_posting"
+                                    + " WHERE account_code = 'INVENTORY_ASSET'")
+                    .query(BigDecimal.class)
+                    .single();
+            List<InventoryReconRules.Diff> diffs = reconService.run(java.time.LocalDate.of(2030, 1, 1));
+            diffs.stream()
+                    .filter(d -> d.type() == InventoryReconRules.CheckType.VALUATION)
+                    .forEach(d -> assertThat(d.expected()).isEqualByComparingTo(book));
+        });
+    }
+
+    @Autowired
+    InventoryReconService reconService;
+
+    String adjust(String requestId, long offerId, String type, String qty, String unitCost) {
+        String no = manageApi.submitAdjustment(new StockManageApi.AdjustmentCommand(
+                requestId,
+                SELLER,
+                WH,
+                type,
+                List.of(new StockManageApi.AdjustmentLine(
+                        offerId, new BigDecimal(qty), unitCost == null ? null : new BigDecimal(unitCost))),
+                null,
+                null,
+                null,
+                null,
+                1));
+        manageApi.confirmAdjustment(SELLER, no, 1);
+        return no;
+    }
+
+    /** 某凭证（按 bizNo）某科目某方向的合计；等结算异步记账。 */
+    BigDecimal journalTotal(String bizNo, String account, String direction) {
+        return await().atMost(Duration.ofSeconds(20))
+                .until(
+                        () -> jdbc.sql("""
+                                        SELECT COALESCE(SUM(p.amount), 0) FROM ledger_posting p
+                                        JOIN ledger_journal j ON j.journal_no = p.journal_no
+                                        WHERE j.biz_no = ? AND p.account_code = ? AND p.direction = ?""")
+                                .params(bizNo, account, direction)
+                                .query(BigDecimal.class)
+                                .single(),
+                        v -> v.signum() > 0);
+    }
+
+    /** 本 offer 的 INVENTORY_ASSET 账面 − 模拟的出库成本 = 在库数量 × 均价（容差 0.01）= expected。 */
+    void assertValuation(long offerId, List<String> bizNos, BigDecimal shippedCost, String expected) {
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+            BigDecimal book = BigDecimal.ZERO;
+            for (String no : bizNos) {
+                book = book.add(jdbc.sql("""
+                                SELECT COALESCE(SUM(CASE p.direction WHEN 'D' THEN p.amount ELSE -p.amount END), 0)
+                                FROM ledger_posting p JOIN ledger_journal j ON j.journal_no = p.journal_no
+                                WHERE j.biz_no = ? AND p.account_code = 'INVENTORY_ASSET'""").param(no).query(BigDecimal.class).single());
+            }
+            book = book.subtract(shippedCost);
+            BigDecimal value =
+                    jdbc.sql("""
+                            SELECT COALESCE(SUM((s.available + s.locked + s.committed) * c.avg_unit_cost), 0)
+                            FROM stock s LEFT JOIN offer_cost c ON c.offer_id = s.offer_id WHERE s.offer_id = ?""").param(offerId).query(BigDecimal.class).single();
+            assertThat(book).isEqualByComparingTo(expected);
+            assertThat(book.subtract(value).abs()).isLessThanOrEqualTo(new BigDecimal("0.01"));
+        });
     }
 
     // ---------------------------------------------------------------- 工具

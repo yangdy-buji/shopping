@@ -78,6 +78,16 @@ class InventoryDomainTest {
         AdjustmentType.STOCKTAKE.validate(d(0), null);
         AdjustmentType.INBOUND.validate(d(3), new BigDecimal("1.50"));
         assertThatThrownBy(() -> AdjustmentType.INBOUND.validate(d(3), null)).isInstanceOf(BizException.class);
+        // 期初库存（变更 iteration-4 #405）：数量可为 0（只定价），单价必填；与 INBOUND 同样按单价收货
+        AdjustmentType.OPENING.validate(d(0), new BigDecimal("2.00"));
+        assertThatThrownBy(() -> AdjustmentType.OPENING.validate(d(1), null)).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> AdjustmentType.OPENING.validate(d(-1), BigDecimal.ONE))
+                .isInstanceOf(BizException.class);
+        assertThat(AdjustmentType.OPENING.delta(s, d(4))).isEqualTo(StockDelta.available(d(4)));
+        assertThat(AdjustmentType.OPENING.bizType()).isEqualTo(StockBizType.ADJUST);
+        assertThat(AdjustmentType.OPENING.isCostReceipt()).isTrue();
+        assertThat(AdjustmentType.INBOUND.isCostReceipt()).isTrue();
+        assertThat(AdjustmentType.STOCKTAKE.isCostReceipt()).isFalse();
         assertThatThrownBy(() -> AdjustmentType.ADJUST.validate(d(0), null)).isInstanceOf(BizException.class);
         assertThatThrownBy(() -> AdjustmentType.DAMAGE.validate(d(-1), null)).isInstanceOf(BizException.class);
         assertThatThrownBy(() -> AdjustmentType.ADJUST.validate(new BigDecimal("1.5"), null))

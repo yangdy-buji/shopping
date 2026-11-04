@@ -16,3 +16,7 @@
 
 ## 不是模块
 本库不属于任何 Modulith 应用模块，没有 `@ApplicationModule`，也不登记表。
+
+## 事件追加（切片 D2，变更 iteration-4 #403–#407）
+- `events.inventory.StockValueChanged`：库存价值变动（采购入库、期初、调整 / 盘点、报损、首次定价补记），消费方 settlement
+- `events.promotion.CouponIssued` 追加 reason、refNo（REFUND_REISSUE 时为售后单号），保留旧构造器

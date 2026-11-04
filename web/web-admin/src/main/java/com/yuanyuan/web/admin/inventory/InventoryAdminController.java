@@ -148,6 +148,10 @@ class InventoryAdminController {
             Instant confirmedAt,
             List<AdjustmentItem> items) {}
 
+    /** 期初库存（切片 D2，变更 iteration-4 #405）：每仓一次，提交即确认；unitCost 必填。 */
+    record OpeningBalanceRequest(
+            @NotBlank String warehouseId, @NotEmpty List<@Valid AdjustmentLineRequest> lines, String remark) {}
+
     record SafetyStockRequest(
             @NotBlank String warehouseId, @NotBlank String safetyStock, String lowStockThreshold) {}
 
@@ -326,28 +330,7 @@ class InventoryAdminController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         return stock.listAdjustments(new StockManageApi.AdjustmentQuery(SELLER, status, new PageQuery(page, size)))
-                .map(a -> new AdjustmentRecord(
-                        a.adjustmentNo(),
-                        String.valueOf(a.warehouseId()),
-                        a.type(),
-                        a.status(),
-                        a.remark(),
-                        a.supplierName(),
-                        a.poRef(),
-                        a.recoveryAmount() == null ? null : a.recoveryAmount().toPlainString(),
-                        String.valueOf(a.operatorId()),
-                        a.createdAt(),
-                        a.confirmedAt(),
-                        a.items().stream()
-                                .map(i -> new AdjustmentItem(
-                                        String.valueOf(i.offerId()),
-                                        qty(i.quantity()),
-                                        i.unitCost() == null
-                                                ? null
-                                                : i.unitCost().toPlainString(),
-                                        qty(i.beforeAvailable()),
-                                        qty(i.afterAvailable())))
-                                .toList()));
+                .map(InventoryAdminController::adjustmentRecord);
     }
 
     @Operation(summary = "确认调整单（写库存与流水）")
@@ -374,6 +357,46 @@ class InventoryAdminController {
             record(http, operator, "inventory:adjustment:cancel", "STOCK_ADJUSTMENT", adjustmentNo, Map.of(), null);
             return null;
         });
+    }
+
+    @Operation(summary = "录入期初库存（每仓一次，提交即确认；数量加到可售、按单价定移动加权成本，结算记 借 INVENTORY_ASSET 贷 OPENING_BALANCE_EQUITY）")
+    @RequirePermission(Permissions.INVENTORY_ADJUST)
+    @PostMapping("/opening-balance")
+    @ResponseStatus(HttpStatus.CREATED)
+    SubmitAdjustmentResponse recordOpeningBalance(
+            @Valid @RequestBody OpeningBalanceRequest req, HttpServletRequest http) {
+        long operator = Auth.admin(http).accountId();
+        long warehouseId = id(req.warehouseId());
+        List<StockManageApi.AdjustmentLine> lines = req.lines().stream()
+                .map(l -> new StockManageApi.AdjustmentLine(
+                        id(l.offerId()), decimal(l.quantity()), optionalDecimal(l.unitCost())))
+                .toList();
+        String no = inTx(() -> {
+            String adjustmentNo = stock.recordOpeningBalance(
+                    new StockManageApi.OpeningBalanceCommand(SELLER, warehouseId, lines, req.remark(), operator));
+            BigDecimal value = lines.stream()
+                    .map(l -> l.unitCost() == null
+                            ? BigDecimal.ZERO
+                            : l.unitCost().multiply(l.quantity()))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            Map<String, Object> detail = new LinkedHashMap<>();
+            detail.put("warehouseId", req.warehouseId());
+            detail.put("lines", lines.size());
+            detail.put(
+                    "value", value.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
+            record(http, operator, "inventory:opening-balance", "STOCK_ADJUSTMENT", adjustmentNo, detail, null);
+            return adjustmentNo;
+        });
+        return new SubmitAdjustmentResponse(no);
+    }
+
+    @Operation(summary = "已录入的期初库存（每仓至多一张 OPENING 调整单）")
+    @RequirePermission(Permissions.INVENTORY_ADJUST)
+    @GetMapping("/opening-balance")
+    List<AdjustmentRecord> openingBalances() {
+        return stock.listOpeningBalances(SELLER).stream()
+                .map(InventoryAdminController::adjustmentRecord)
+                .toList();
     }
 
     @Operation(summary = "设置安全库存与低库存阈值（阈值为空用默认值）")
@@ -434,6 +457,29 @@ class InventoryAdminController {
                         l.reason(),
                         l.operator(),
                         l.createdAt()));
+    }
+
+    static AdjustmentRecord adjustmentRecord(StockManageApi.AdjustmentView a) {
+        return new AdjustmentRecord(
+                a.adjustmentNo(),
+                String.valueOf(a.warehouseId()),
+                a.type(),
+                a.status(),
+                a.remark(),
+                a.supplierName(),
+                a.poRef(),
+                a.recoveryAmount() == null ? null : a.recoveryAmount().toPlainString(),
+                String.valueOf(a.operatorId()),
+                a.createdAt(),
+                a.confirmedAt(),
+                a.items().stream()
+                        .map(i -> new AdjustmentItem(
+                                String.valueOf(i.offerId()),
+                                qty(i.quantity()),
+                                i.unitCost() == null ? null : i.unitCost().toPlainString(),
+                                qty(i.beforeAvailable()),
+                                qty(i.afterAvailable())))
+                        .toList());
     }
 
     private <T> T inTx(Supplier<T> work) {

@@ -121,3 +121,7 @@
 - `cs/CsComplaintAdminController`：`/cs/cases/{no}/ruling`（cs:complaint）、`/notice/review|takedown|decision`（举报 cs:complaint 或 cs:ip_notice，侵权通知须 cs:ip_notice）、`/notice/counter`、`/notice/rights-holder-action`、`/notice/counter-contact/reveal`（理由必填，审计 cs:notice:counter-contact:view）、`/legal-hold/release`（cs:ip_notice）；审计 cs:complaint:rule、cs:notice:*、cs:case:legal-hold:release
 - 工单详情 `CsCaseDetail` 追加 offerId、complaint（`CsComplaint`）、notice（`CsNotice`）；游客 / 权利人联系方式追加 phone、address
 - `TodoCatalog` 追加 COMPLAINT_PENDING_RULING、NOTICE_PENDING_REVIEW、NOTICE_RESTORE_DUE（链接 /cs/complaints）
+
+
+## 用户决定落地 · 切片 D2（2026-11-03，期初库存，变更 iteration-4 #405）
+- `POST /api/admin/v1/inventory/opening-balance`（inventory:adjust）：{warehouseId, lines[{offerId, quantity, unitCost}], remark} → 调用 `StockManageApi.recordOpeningBalance`（每仓一次、当场确认），与审计 `inventory:opening-balance`（detail：仓、行数、合计金额）同一事务；`GET /api/admin/v1/inventory/opening-balance`（已录入列表，AdjustmentRecord）。供 `scripts/ops/init-data.py --opening-inventory` 调用

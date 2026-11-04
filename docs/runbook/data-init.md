@@ -10,6 +10,7 @@
 | --- | --- | --- | --- |
 | `deploy/init/catalog.json` | 属性（8 个）、后台类目树（3 级，13 个类目、8 个叶子，税码与默认退货政策 30 天）、叶子类目属性模板、前台类目与绑定 | 属性 code；类目 / 前台类目 = 同一父节点下的名称 | 管理后台接口 |
 | `deploy/init/fulfillment.json` | 平台配送运费模板 Standard shipping（与迁移种子一致）；首个自营仓（`draft`，待运营提供真实地址） | 模板名称；仓库 code | 管理后台接口 |
+| `deploy/init/opening-inventory.json` | 期初库存（变更 iteration-4 #405）：各仓的 offer（offerId 或 sellerSku）、期初件数、单位成本；模板中的仓为 `draft`，待财务 / 运营按实盘填写 | 仓库（每仓只能录入一次，服务端拒绝第二次） | 管理后台接口 `POST /api/admin/v1/inventory/opening-balance`（需 `--opening-inventory`） |
 | `deploy/init/config.sql` | 生产默认值：`tax.stripe` 关、`site.legal-pages` 关（法律页面，律师审阅后开启）、`web.ga4.measurement-id` 空、`trade.pay-timeout` PT15M、`tax.fallback.enabled` true | 主键（INSERT IGNORE，不覆盖已有值） | MySQL 客户端 |
 
 迁移已带的种子不在包内重复：承运商节假日（至 2027 年底；2028 年的须在 2027 年 Q4 补一个迁移）、运输时效、州基础税率、默认运费模板、通知模板、权限点与预置角色。
@@ -36,6 +37,16 @@ mysql -h <rds-endpoint> -u <admin> shop < deploy/init/config.sql                
 - `--update`：把已存在但与包不一致的类目税码、运费模板规则、前台类目绑定改成包内值（变更运营维护过的数据，执行前先预演确认）。
 - 已有属性模板的类目不覆盖（运营维护过），只报告差异。
 - 每次写入都记审计日志（操作人 = 登录的员工）。
+
+## 期初库存（上线前一次性，变更 iteration-4 #405）
+
+上线前录入各仓期初库存的数量与单位成本，结算记 借 INVENTORY_ASSET 贷 OPENING_BALANCE_EQUITY（期初权益），之后采购入库、出库、退货、盘点、报损都自动记账（永续盘存，#403–#406）。
+
+1. 财务 / 运营按实盘填写 `deploy/init/opening-inventory.json`（复制一份到安全位置填写亦可，用 `--opening-inventory <文件>` 指向它）：每仓一项，去掉 `draft`；每行 `offerId` 或 `sellerSku`（须唯一匹配）、`quantity`（加到可售的件数；已经用采购入库单录过数量的写 `0`，只定价）、`unitCost`（单位成本，含入库运费分摊，最多 4 位小数）。
+2. 预演：`scripts/ops/init-data.py --admin <地址> --opening-inventory <文件>`，核对每仓行数与合计金额（`[PLAN] 期初库存 WH1：N 行，合计 $…`）。
+3. 写入：同一命令加 `--apply`。**每个仓只能录入一次**（requestId = `OPENING:{仓 id}`，再录 409 `INV_ADJUSTMENT_STATE`）；再次运行脚本时已录入的仓只比对（`[OK]` 或 `[DIFF]`），不重复提交。录错的部分用盘点（STOCKTAKE）调整，差额记 INVENTORY_GAIN_LOSS。
+4. 核对：管理后台“库存 / 调整单”出现类型“期初库存”的已确认单；审计日志 `inventory:opening-balance`（含仓、行数、合计）；“报表 / 科目余额”INVENTORY_ASSET 借方 = OPENING_BALANCE_EQUITY 贷方 = 合计；次日库存每日对账（`report.inventory-recon`）的账实核对 VALUATION 无差异。
+5. 财务月结时把 OPENING_BALANCE_EQUITY 转入留存收益或所有者权益（手工凭证，不在系统内）。
 
 ## 执行后核对
 

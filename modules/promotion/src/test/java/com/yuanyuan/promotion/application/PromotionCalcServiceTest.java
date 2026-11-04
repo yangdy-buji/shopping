@@ -569,6 +569,9 @@ class PromotionCalcServiceTest {
         assertThat(spec.getValue().buyerId()).isEqualTo(42L);
         assertThat(spec.getValue().validDays()).isEqualTo(90);
         assertThat(spec.getValue().source()).isEqualTo(CouponSource.COMPENSATION);
+        // 通知据此发退款场景专用模板（变更 iteration-4 #407）
+        assertThat(spec.getValue().reason()).isEqualTo(com.yuanyuan.events.promotion.CouponIssued.REFUND_REISSUE);
+        assertThat(spec.getValue().refNo()).isEqualTo("C1");
         verify(coupons, never()).returnAfterRefund(eq(8L), anyString(), any());
 
         // 已补发过同批次：不重复

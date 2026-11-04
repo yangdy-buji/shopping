@@ -75,4 +75,11 @@ warehouse、warehouse_service_area、warehouse_carrier、warehouse_service_capab
 - `StockApi.shippedCosts(deliveryNo)`（default，`StockOrderService` 覆盖，只读）：按 SHIP 流水返回 (订单行, offer, 仓, 数量, 流水 unit_cost, 成本 Money)；履约出库同一事务读取带进 PackageShipped。成本取流水上记下的出库时均价，不重算
 - `restore` 退货入仓（已出库）分支：RESTORE / RESTORE_DEFECTIVE 流水 unit_cost = 该订单行历次 SHIP 流水数量加权成本（`StockLogMapper.shippedUnitCost`，索引 idx_item_type，V202612222501），并发 `ReturnRestocked`（shop-events `events.inventory`，bizNo = 售后单号，含 resellable 与原出库成本）；未发货仅退款不发。结算据此冲回 COGS
 - 待办 STOCK_COST_MISSING（`InventoryTodoCounts`）：有在库数量但没有 offer_cost 的 offer 数（这些 offer 出库按 0 记 COGS）
-- 退货回可售不重算 offer_cost 均价（#401）
+- 退货回可售不重算 offer_cost 均价（#401；已由切片 D2 #406 取代，见下节）
+
+## 用户决定落地 · 切片 D2（2026-11-03，库存账务补齐，变更 iteration-4 #403–#406）
+- 永续盘存：`application/StockValuation`（不开事务）维护 offer_cost（`receive` 在数量变更前按单价重算移动加权，首次定价返回已在库的无成本数量）并发 `StockValueChanged`（shop-events `events.inventory`；行 = offer、仓、reason、在库数量变化、单价、带符号金额）；纯函数 `domain/MovingAverageCost`
+- `confirmAdjustment`：INBOUND / OPENING 按单价（PURCHASE / OPENING，首次定价另有 COST_ADOPTION）；ADJUST / STOCKTAKE 按可售增量 × 均价（COUNT）；DAMAGE 按 − 数量 × 均价（残次零账面）；残次处置不计价；ADJUST / STOCKTAKE / DAMAGE 流水 unit_cost 改记均价；事件在确认成功后发（随确认幂等）
+- 期初库存：`AdjustmentType.OPENING`（数量可为 0，须单价）只能经 `StockManageApi.recordOpeningBalance`（建单并当场确认，每仓一次，requestId `OPENING:{仓 id}`，重复 `INV_ADJUSTMENT_STATE.openingAlreadyRecorded`）；`listOpeningBalances`；普通 submitAdjustment 拒绝 OPENING（`INV_QUANTITY_INVALID.openingViaDedicatedEntry`）
+- 可售退货：`StockReturns.restore` 在数量变更前按原出库成本参与均价重算（取代 #401④）；原出库无成本时按当前均价补记 COST_ADOPTION（source = RETURN）；残次退货不计价
+- 测试 `domain/MovingAverageCostTest`、`domain/InventoryDomainTest`（OPENING）；app `InventoryFlowIntegrationTest` Order 8

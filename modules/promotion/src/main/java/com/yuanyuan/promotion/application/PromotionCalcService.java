@@ -5,6 +5,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.events.promotion.CouponIssued;
 import com.yuanyuan.events.promotion.CouponReturned;
 import com.yuanyuan.promotion.api.CouponPurpose;
 import com.yuanyuan.promotion.api.CouponSource;
@@ -587,6 +588,7 @@ public class PromotionCalcService implements PromotionCalcApi {
      * 贷回 COMPENSATION_COUPON_LIABILITY（#360）；原券不返还时补发一张等额赔付券，使负债与券一一对应。补发本身不再记账（负债已由退款凭证贷回，
      * 再走 CompensationPaid 会重复）。模板沿用原券模板，有效期沿用原券的天数（取不到按 365 天，同赔付券默认）。
      * 幂等：同一售后单只进入一次（promotion_refund），券批次 REISSUE:{售后单号}:{原券 id} + 买家唯一键兜底。
+     * CouponIssued 带 reason = REFUND_REISSUE 与售后单号，通知据此发退款场景专用的交易类模板（变更 iteration-4 #407）。
      */
     private void reissueCompensation(PromotionUsageRow u, CouponTemplateRow t, BigDecimal amount, String aftersaleNo) {
         String batchNo = "REISSUE:" + aftersaleNo + ":" + u.refId;
@@ -605,7 +607,20 @@ public class PromotionCalcService implements PromotionCalcApi {
             }
         }
         issuer.issue(new CouponIssuer.Spec(
-                t, u.buyerId, CouponSource.COMPENSATION, null, batchNo, null, amount, days, null, null, false, true));
+                t,
+                u.buyerId,
+                CouponSource.COMPENSATION,
+                null,
+                batchNo,
+                null,
+                amount,
+                days,
+                null,
+                null,
+                false,
+                true,
+                CouponIssued.REFUND_REISSUE,
+                aftersaleNo));
     }
 
     /** 有占用的父单（OrderPaid 时才记录订单行，供退款判定）。 */

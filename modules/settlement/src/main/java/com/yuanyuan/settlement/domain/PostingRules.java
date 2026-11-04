@@ -11,6 +11,7 @@ import com.yuanyuan.events.fulfillment.PackageLineBrief;
 import com.yuanyuan.events.fulfillment.PackageShipped;
 import com.yuanyuan.events.fulfillment.ShippingLabelCharged;
 import com.yuanyuan.events.inventory.ReturnRestocked;
+import com.yuanyuan.events.inventory.StockValueChanged;
 import com.yuanyuan.events.payment.PayFlowRecorded;
 import com.yuanyuan.events.trade.AdjustmentSplit;
 import com.yuanyuan.events.trade.OrderAdjustmentRefunded;
@@ -57,6 +58,14 @@ public final class PostingRules {
     public static final String SELF_COGS = "SELF_COGS";
 
     public static final String INVENTORY_ASSET = "INVENTORY_ASSET";
+    /** 应付采购款（切片 D2，变更 iteration-4 #403）：采购入库的贷方；付款分录（借本科目、贷 PLATFORM_BANK）随财务付款登记，一期未做。 */
+    public static final String PURCHASE_PAYABLE = "PURCHASE_PAYABLE";
+    /** 存货盘盈盘亏 / 损失（切片 D2，变更 iteration-4 #404）：盘点与数量调整差异、报损（残次零账面）、首次定价补记。 */
+    public static final String INVENTORY_GAIN_LOSS = "INVENTORY_GAIN_LOSS";
+    /** 期初权益（切片 D2，变更 iteration-4 #405）：期初库存录入的贷方，财务月结时转入留存收益或所有者权益。 */
+    public static final String OPENING_BALANCE_EQUITY = "OPENING_BALANCE_EQUITY";
+    /** 库存价值变动凭证的 bizType（StockValueChanged）。 */
+    public static final String INVENTORY = "INVENTORY";
     /** COGS 凭证的 bizType。 */
     public static final String COGS = "COGS";
     /** 一期自营卖家（平台是唯一卖家）。 */
@@ -470,6 +479,53 @@ public final class PostingRules {
                 e.eventId(),
                 e.occurredAt(),
                 List.of(Posting.debit(INVENTORY_ASSET, e.cost()), Posting.credit(SELF_COGS, e.cost())));
+    }
+
+    /**
+     * 库存价值变动（永续盘存，切片 D2，变更 iteration-4 #403–#406）：StockValueChanged 各行带符号的金额（正 = 库存增加）借 / 贷 INVENTORY_ASSET，
+     * 对方科目按行的 reason：PURCHASE → PURCHASE_PAYABLE；OPENING → OPENING_BALANCE_EQUITY；COUNT、DAMAGE → INVENTORY_GAIN_LOSS；
+     * COST_ADOPTION → 期初录入（source = OPENING）时 OPENING_BALANCE_EQUITY，其他 INVENTORY_GAIN_LOSS。同一对方科目的增加与减少分别汇总。
+     * 只记自营；合计全为 0 返回 null。凭证 bizType = INVENTORY，bizNo = 调整单号或售后单号。
+     */
+    public static Journal forStockValue(StockValueChanged e) {
+        if (e.sellerId() != SELF_SELLER_ID || e.lines() == null || e.lines().isEmpty()) {
+            return null;
+        }
+        java.util.Map<String, Money> increases = new java.util.LinkedHashMap<>();
+        java.util.Map<String, Money> decreases = new java.util.LinkedHashMap<>();
+        for (StockValueChanged.Line l : e.lines()) {
+            if (l.amount() == null || l.amount().isZero()) {
+                continue;
+            }
+            String contra = inventoryContra(e.source(), l.reason());
+            (l.amount().isPositive() ? increases : decreases).merge(contra, l.amount(), Money::plus);
+        }
+        java.util.List<Posting> ps = new java.util.ArrayList<>();
+        increases.forEach((contra, m) -> {
+            ps.add(Posting.debit(INVENTORY_ASSET, m));
+            ps.add(Posting.credit(contra, m));
+        });
+        decreases.forEach((contra, m) -> {
+            ps.add(Posting.debit(contra, m.negate()));
+            ps.add(Posting.credit(INVENTORY_ASSET, m.negate()));
+        });
+        if (ps.isEmpty()) {
+            return null;
+        }
+        return Journal.of(INVENTORY, e.bizNo(), e.eventId(), e.occurredAt(), ps);
+    }
+
+    static String inventoryContra(String source, String reason) {
+        if (reason == null) {
+            return INVENTORY_GAIN_LOSS;
+        }
+        return switch (reason) {
+            case StockValueChanged.PURCHASE -> PURCHASE_PAYABLE;
+            case StockValueChanged.OPENING -> OPENING_BALANCE_EQUITY;
+            case StockValueChanged.COST_ADOPTION ->
+                StockValueChanged.OPENING.equals(source) ? OPENING_BALANCE_EQUITY : INVENTORY_GAIN_LOSS;
+            default -> INVENTORY_GAIN_LOSS;
+        };
     }
 
     private static Money nz(Money m, Money zero) {

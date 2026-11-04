@@ -1,0 +1,14 @@
+{
+  "_comment": "期初库存（变更 iteration-4 #405；docs/runbook/data-init.md）：上线前由财务 / 运营按实盘填写，每仓只能录入一次（之后的差异用盘点）。行用 offerId 或 sellerSku；quantity 为加到可售的件数（已经用入库单录过数量的写 0，只定价），unitCost 为单位成本（含入库运费分摊，最多 4 位小数）。draft = true 的仓跳过。",
+  "warehouses": [
+    {
+      "warehouseCode": "WH1",
+      "draft": true,
+      "_todo": "待财务提供首个自营仓的期初数量与单位成本",
+      "remark": "Opening inventory at launch",
+      "lines": [
+        { "sellerSku": "EXAMPLE-SKU-1", "quantity": "0", "unitCost": "0.00" }
+      ]
+    }
+  ]
+}
