@@ -97,6 +97,40 @@ class SendPolicyTest {
     }
 
     @Test
+    void backInStockFollowsItsOwnPreferenceNotMarketingConsent() {
+        when(prefs.isOptedIn(7L, PreferenceKey.BACK_IN_STOCK_EMAIL)).thenReturn(true);
+        when(prefs.isOptedIn(7L, PreferenceKey.MARKETING_EMAIL)).thenReturn(false);
+        when(suppression.countAnyScope("EMAIL", "h")).thenReturn(1); // MARKETING 范围的退订不拦（之后的明确订阅，#201）
+        SendPolicy.Verdict v =
+                policy.evaluate(cmd("BACK_IN_STOCK", "EMAIL", "BUYER"), MessageChannel.EMAIL, "MARKETING", "h");
+        assertThat(v.blocked()).isFalse();
+        assertThat(v.footer()).contains("/unsubscribe?token=7.b.").contains("VoyageSeek LLC, 30 N Gould St");
+        assertThat(v.headers().get("List-Unsubscribe")).contains("token=7.b.");
+        assertThat(v.headers().get("List-Unsubscribe-Post")).isEqualTo("List-Unsubscribe=One-Click");
+    }
+
+    @Test
+    void backInStockIsBlockedWhenItsPreferenceIsOffOrNoPostalAddress() {
+        when(prefs.isOptedIn(7L, PreferenceKey.BACK_IN_STOCK_EMAIL)).thenReturn(false);
+        assertThat(policy.evaluate(cmd("BACK_IN_STOCK", "EMAIL", "BUYER"), MessageChannel.EMAIL, "MARKETING", "h")
+                        .blockedCode())
+                .isEqualTo(SendPolicy.CODE_PREFERENCE_OFF);
+        when(prefs.isOptedIn(7L, PreferenceKey.BACK_IN_STOCK_EMAIL)).thenReturn(true);
+        when(config.getString("site.legal.address", "")).thenReturn(" ");
+        assertThat(policy.evaluate(cmd("BACK_IN_STOCK", "EMAIL", "BUYER"), MessageChannel.EMAIL, "MARKETING", "h")
+                        .blockedStatus())
+                .isEqualTo("FAILED");
+    }
+
+    @Test
+    void backInStockInboxFollowsTheInboxPreference() {
+        when(prefs.isOptedIn(7L, PreferenceKey.MARKETING_INBOX)).thenReturn(false);
+        assertThat(policy.evaluate(cmd("BACK_IN_STOCK", "INBOX", "BUYER"), MessageChannel.INBOX, "MARKETING", "h")
+                        .blockedCode())
+                .isEqualTo(SendPolicy.CODE_PREFERENCE_OFF);
+    }
+
+    @Test
     void marketingSmsAndNonBuyersAreAlwaysBlocked() {
         assertThat(policy.evaluate(cmd("X", "SMS", "BUYER"), MessageChannel.SMS, "MARKETING", "h")
                         .blockedCode())

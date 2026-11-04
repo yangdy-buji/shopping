@@ -14,6 +14,7 @@ import com.yuanyuan.product.api.CatalogAdminApi;
 import com.yuanyuan.product.api.OfferInternalApi;
 import com.yuanyuan.product.api.OfferSellerApi;
 import com.yuanyuan.user.api.AuditApi;
+import com.yuanyuan.user.api.BuyerAssetApi;
 import com.yuanyuan.user.api.Permissions;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -48,7 +49,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 库存调整（管理后台“库存管理”）：库存列表、调整单（入库 / 调整 / 盘点 / 报损 / 残次处置）提交与确认、安全库存、流水、仓库列表。
  * 员工的商家视角固定 seller_id = 1；id 与数量以字符串返回（API 规范 §2）。写操作与审计在同一事务内。
  * 商品名称与 sellerSku 由本接口从商品模块（OfferInternalApi / OfferSellerApi）补充，库存模块不调用商品；
- * 到货通知订阅人数来自用户模块的到货提醒（随到货通知功能交付，当前为空）。
+ * 到货通知订阅人数来自用户模块的到货提醒（切片 U1）。
  */
 @Tag(name = "admin-inventory")
 @RestController
@@ -64,13 +65,17 @@ class InventoryAdminController {
     private final OfferInternalApi offers;
     private final OfferSellerApi sellerOffers;
 
+    private final BuyerAssetApi buyerAssets;
+
     InventoryAdminController(
             StockManageApi stock,
             WarehouseAdminApi warehouses,
             AuditApi audit,
             TransactionTemplate tx,
             OfferInternalApi offers,
-            OfferSellerApi sellerOffers) {
+            OfferSellerApi sellerOffers,
+            BuyerAssetApi buyerAssets) {
+        this.buyerAssets = buyerAssets;
         this.stock = stock;
         this.warehouses = warehouses;
         this.audit = audit;
@@ -225,6 +230,10 @@ class InventoryAdminController {
                 .map(StockManageApi.StockRowView::offerId)
                 .distinct()
                 .toList());
+        Map<Long, Long> subscribers = buyerAssets.countWaitingAlerts(r.items().stream()
+                .map(StockManageApi.StockRowView::offerId)
+                .distinct()
+                .toList());
         return r.map(v -> {
             OfferInternalApi.OfferSnapshotView o = snapshots.get(v.offerId());
             return new StockItem(
@@ -242,7 +251,7 @@ class InventoryAdminController {
                     qty(v.lowStockThreshold()),
                     v.lowStock(),
                     v.inStock(),
-                    null,
+                    subscribers.getOrDefault(v.offerId(), 0L),
                     v.updatedAt());
         });
     }

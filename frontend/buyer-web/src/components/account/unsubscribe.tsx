@@ -9,6 +9,7 @@ import { notificationPreferenceApi } from "@/lib/notification-preferences";
 const TOPICS: Record<string, string> = {
   MARKETING_EMAIL: "deals and reminder emails",
   REVIEW_INVITATION_EMAIL: "review request emails",
+  BACK_IN_STOCK_EMAIL: "back-in-stock emails",
 };
 
 /**

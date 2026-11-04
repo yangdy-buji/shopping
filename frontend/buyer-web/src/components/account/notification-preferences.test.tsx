@@ -53,7 +53,7 @@ describe("偏好中心", () => {
     const marketing = (await screen.findByRole("checkbox", { name: /Deals and reminders/ })) as HTMLInputElement;
     expect(marketing.checked).toBe(false);
     expect((screen.getByRole("checkbox", { name: /Review requests/ }) as HTMLInputElement).checked).toBe(true);
-    expect(screen.getAllByRole("checkbox")).toHaveLength(3);
+    expect(screen.getAllByRole("checkbox")).toHaveLength(4);
     expect(screen.getByText(/can't be turned off/)).toBeTruthy();
 
     fireEvent.click(marketing);

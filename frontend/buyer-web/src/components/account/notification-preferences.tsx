@@ -11,12 +11,19 @@ const TOGGLES: { key: string; title: string; description: string }[] = [
   {
     key: "MARKETING_EMAIL",
     title: "Deals and reminders",
-    description: "Offers, product news, and reminders about items left in your cart. Unsubscribe anytime.",
+    description:
+      "Offers, product news, and reminders about items left in your cart. Unsubscribe anytime. Unsubscribing also cancels back-in-stock alerts you have set up.",
   },
   {
     key: "REVIEW_INVITATION_EMAIL",
     title: "Review requests",
     description: "One email per completed order asking how your purchase went.",
+  },
+  {
+    key: "BACK_IN_STOCK_EMAIL",
+    title: "Back-in-stock alerts",
+    description:
+      "One email for each item you asked us to watch. While this is off, no alerts are sent. Turning it back on resumes alerts that haven't expired.",
   },
   {
     key: "MARKETING_INBOX",

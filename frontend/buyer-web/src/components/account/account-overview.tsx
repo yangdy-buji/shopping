@@ -38,6 +38,14 @@ export function AccountOverview() {
           Manage saved cards
         </a>
       </section>
+      <section aria-labelledby="saved-h" className="space-y-2">
+        <h2 id="saved-h" className="text-lg font-semibold">
+          Favorites &amp; recently viewed
+        </h2>
+        <Link href="/account/favorites" className="underline">
+          Your favorites, back-in-stock alerts, and browsing history
+        </Link>
+      </section>
       <section aria-labelledby="voucher-h" className="space-y-2">
         <h2 id="voucher-h" className="text-lg font-semibold">
           Vouchers &amp; digital codes

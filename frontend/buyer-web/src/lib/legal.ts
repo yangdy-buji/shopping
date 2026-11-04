@@ -13,7 +13,7 @@ export const LEGAL_DRAFT = false;
  * 页面显示的 “Last updated”（修改任何政策正文时同步更新）。修改 Terms of Use 时同时把 sys_config site.legal.terms-version
  * 改为同一日期（yyyy-MM-dd）：注册与下单由后端按该版本记录买家接受的条款（review 跟进 D #204）。
  */
-export const LEGAL_LAST_UPDATED = "November 2, 2026";
+export const LEGAL_LAST_UPDATED = "November 4, 2026";
 
 export const LEGAL_LINKS = [
   { href: "/policies/returns", label: "Returns & Refunds" },

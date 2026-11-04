@@ -13,7 +13,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
- * 邮件退订令牌（通知与统计 §4；变更 iteration-5 #152）：{@code {userId}.{m|r}.{base64url(HMAC-SHA256(K, "UNSUB|" + userId + "|" + topic))}}，
+ * 邮件退订令牌（通知与统计 §4；变更 iteration-5 #152）：{@code {userId}.{m|r|b}.{base64url(HMAC-SHA256(K, "UNSUB|" + userId + "|" + topic))}}，
  * K = HMAC-SHA256(shop.security.hmac-key, "yuanyuan:unsubscribe:v1")，与其他 HMAC 用途隔离。令牌只能退订对应的一项（不能打开、不能读取账号信息），
  * 不过期（CAN-SPAM 要求退订方式至少 30 天有效，且已发出的邮件可能很久后才被点开）；常量时间比较；不含邮箱。
  */
@@ -24,6 +24,7 @@ class UnsubscribeTokens {
     private static final byte[] LABEL = "yuanyuan:unsubscribe:v1".getBytes(StandardCharsets.UTF_8);
     private static final String MARKETING = "m";
     private static final String REVIEW = "r";
+    private static final String BACK_IN_STOCK = "b";
 
     private final ObjectProvider<SecurityKeys> keys;
 
@@ -47,6 +48,7 @@ class UnsubscribeTokens {
         PreferenceKey topic = switch (parts[1]) {
             case MARKETING -> PreferenceKey.MARKETING_EMAIL;
             case REVIEW -> PreferenceKey.REVIEW_INVITATION_EMAIL;
+            case BACK_IN_STOCK -> PreferenceKey.BACK_IN_STOCK_EMAIL;
             default -> null;
         };
         if (topic == null) {
@@ -67,6 +69,7 @@ class UnsubscribeTokens {
         return switch (topic) {
             case MARKETING_EMAIL -> MARKETING;
             case REVIEW_INVITATION_EMAIL -> REVIEW;
+            case BACK_IN_STOCK_EMAIL -> BACK_IN_STOCK;
             default -> throw new IllegalArgumentException("no unsubscribe token for " + topic);
         };
     }

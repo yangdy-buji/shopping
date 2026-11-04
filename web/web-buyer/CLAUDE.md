@@ -125,3 +125,6 @@
 - `review/ReviewController` 的邀评退出写统一偏好；隐私导出追加 notificationPreferences
 ## 迭代 6 切片 6A（变更 iteration-5 #137）
 - `trade/OfferServicesController`（公开 `/offers/{id}/services?zip=`）、`trade/ServiceOrderController`（`/service-orders/{no}`、`/slots`、`/schedule`）；结算组件 services（`CheckoutPageAssembler.Services`）、购物车行 services、订单行 service；加购与立即购买请求追加 serviceOfferIds
+## 波次 3 切片 U1（变更 iteration-5 #205–#211）
+- `account/BuyerAssetController`（@BuyerOnly）：`/account/favorites`、`/account/recent-views`（含 `/merge`）、`/account/stock-alerts`、`/account/product-asset-state`；`account/ProductCardsController`（公开 `/catalog/product-cards?productIds=`，no-store）；卡片 `account/BuyerAssetCards` 直接读商品、价格、库存
+- 隐私导出追加 favorites、recentlyViewed、stockAlerts

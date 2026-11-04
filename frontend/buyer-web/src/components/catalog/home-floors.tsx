@@ -1,10 +1,11 @@
 import Link from "next/link";
+import { RecentlyViewedFloor } from "@/components/assets/recent-views";
 import { categoryHref, type Floor } from "@/lib/catalog";
 import { ProductGrid } from "./product-card";
 
 /**
  * 首页楼层（CMS 简版）：Banner、类目入口、商品楼层按运营配置的顺序渲染。
- * 最近浏览与优惠券入口依赖买家资产与营销，一期不展示。
+ * 最近浏览（买家端 #1，切片 U1）：按运营配置的位置；没配置楼层时放在最后，因为设计把它列为首页固定内容。优惠券入口依赖营销，一期不展示。
  */
 export function HomeFloors({ floors }: { floors: Floor[] }) {
   return (
@@ -17,10 +18,13 @@ export function HomeFloors({ floors }: { floors: Floor[] }) {
             return <CategoryFloor key={f.id} floor={f} />;
           case "PRODUCT_LIST":
             return <ProductFloor key={f.id} floor={f} />;
+          case "RECENTLY_VIEWED":
+            return <RecentlyViewedFloor key={f.id} title={f.title} />;
           default:
             return null;
         }
       })}
+      {!floors.some((f) => f.type === "RECENTLY_VIEWED") && <RecentlyViewedFloor />}
     </div>
   );
 }

@@ -220,7 +220,7 @@ final class TradeTestCatalog {
         public List<ProductCardView> batchGetCards(List<Long> productIds) {
             return productIds.stream()
                     .map(id -> new ProductCardView(
-                            id, familyOf(id), "card", null, "Acme", "/p", ProductStatus.ACTIVE, true, null))
+                            id, familyOf(id), "card", null, "Acme", "/p", ProductStatus.ACTIVE, true, null, false))
                     .toList();
         }
     }

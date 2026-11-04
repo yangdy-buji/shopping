@@ -53,7 +53,12 @@ public enum UserError implements ErrorCode {
             ErrorCategory.BUSINESS_RULE,
             "You have orders or returns in progress. You can close your account after they are completed."),
     USER_EMAIL_CHANGE_INVALID(ErrorCategory.BUSINESS_RULE, "This email change request is invalid or has expired."),
-    USER_EMAIL_TAKEN(ErrorCategory.CONFLICT, "That email address can't be used. Please choose another one.");
+    USER_EMAIL_TAKEN(ErrorCategory.CONFLICT, "That email address can't be used. Please choose another one."),
+    // ---- 切片 U1 买家资产（变更 iteration-5 #208、#209） ----
+    USER_FAVORITE_LIMIT(ErrorCategory.BUSINESS_RULE, "You can save up to 1,000 items. Remove some to add more."),
+    USER_STOCK_ALERT_LIMIT(ErrorCategory.BUSINESS_RULE, "You can watch up to 200 items. Remove some to add more."),
+    USER_STOCK_ALERT_NOT_AVAILABLE(
+            ErrorCategory.BUSINESS_RULE, "This item is in stock now, or can't be watched. Please refresh the page.");
 
     private final ErrorCategory category;
     private final String message;

@@ -87,3 +87,6 @@
 - 测试：`application/SendPolicyTest`、`PreferenceServiceTest`、`AbandonedCartServiceTest`；app `NotificationPreferenceIntegrationTest`
 ## 迭代 6 切片 6A（变更 iteration-5 #133）
 - `application/ServiceMailListener` + V202612224406：上门服务买家邮件与运营邮件，只带订单号、时段与链接
+## 波次 3 切片 U1（变更 iteration-5 #200–#202）
+- `application/StockAlertMailListener` 与 `InboxListener.on(StockAlertTriggered)`：BACK_IN_STOCK（MARKETING，映射 4510、模板 4510–4512，V202612224502）；requestId = BACK_IN_STOCK:{alertId}:{cycle}
+- `PreferenceKey.BACK_IN_STOCK_EMAIL`（本模块存储、默认打开）；`SendPolicy` 单独分支：依据是买家的订阅，看这项偏好，不看营销同意与 MARKETING 范围退订；页脚 BACK_IN_STOCK_EMAIL_FOOTER；退订令牌 `{userId}.b.{HMAC}`

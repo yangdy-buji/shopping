@@ -1,3 +1,4 @@
+import { RecentlyViewedFloor } from "@/components/assets/recent-views";
 import { HomeFloors } from "@/components/catalog/home-floors";
 import { JsonLd, websiteJsonLd } from "@/components/seo/json-ld";
 import { EmptyState } from "@/components/ui/states";
@@ -22,11 +23,14 @@ export default async function HomePage() {
       {floors.length > 0 ? (
         <HomeFloors floors={floors} />
       ) : (
-        <EmptyState
-          title="New arrivals are on the way"
-          description="Browse our categories or search for what you need."
-          action={{ label: "Browse categories", href: "/c" }}
-        />
+        <>
+          <EmptyState
+            title="New arrivals are on the way"
+            description="Browse our categories or search for what you need."
+            action={{ label: "Browse categories", href: "/c" }}
+          />
+          <RecentlyViewedFloor />
+        </>
       )}
     </section>
   );
