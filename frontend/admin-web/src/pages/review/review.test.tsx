@@ -111,4 +111,59 @@ describe("评价管理", () => {
     );
     expect(screen.queryByRole("button", { name: /^通\s*过$/ })).toBeNull();
   });
+
+  it("全部评价筛选、标注；作者身份、历史版本与举报；操作失败提示", async () => {
+    const row = { ...review, status: "PUBLISHED", incentivized: true, authorRelation: "EMPLOYEE", reply: "Thanks" };
+    const full = {
+      ...detail,
+      review: { ...row, rejectReason: "SPAM" },
+      incentiveSource: "FREE_PRODUCT",
+      images: [{ imageId: "902", status: "APPROVED", url: "https://cdn.example/1.jpg" }],
+      followUp: { ...review, reviewId: "502", status: "PUBLISHED", content: "Later note" },
+      revisions: [{ rating: 3, content: "Old text", itemId: "9", createdAt: "2026-11-01T10:00:00Z" }],
+      moderations: [
+        { stage: "MANUAL", result: "PASS", ruleCodes: [], reasonCode: "SPAM", operatorId: "7", createdAt: "2026-11-03T11:00:00Z" },
+        { stage: "AUTO", result: "PASS", ruleCodes: ["LINK_AD"], createdAt: "2026-11-03T10:00:00Z" },
+      ],
+      reports: [{ reason: "OFFENSIVE", status: "DISMISSED", createdAt: "2026-11-02T10:00:00Z" }],
+    };
+    serve(
+      { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["*"] } },
+      { path: "/api/admin/v1/customer-reviews/queue", body: { items: [], total: 0 } },
+      { method: "POST", path: "/api/admin/v1/customer-reviews/501/author-relation", body: full },
+      { method: "POST", path: "/api/admin/v1/customer-reviews/501/reply", status: 409, body: { code: "REVIEW_STATE_CONFLICT", message: "Conflict here" } },
+      { path: "/api/admin/v1/customer-reviews/501", body: full },
+      { path: "/api/admin/v1/customer-reviews", body: { items: [row], total: 1 } },
+    );
+    renderPage(<CustomerReviewsPage />);
+    await screen.findByRole("tab", { name: "审核队列" });
+    fireEvent.click(screen.getByRole("tab", { name: "全部评价" }));
+    expect(await screen.findByText("激励评价")).toBeTruthy();
+    expect(screen.getByText("已回复")).toBeTruthy();
+    await pick("状态", "已发布");
+    await pick("星级", "1 星");
+    await pick("回复", "已回复");
+    fireEvent.click(screen.getByRole("button", { name: /查\s*询/ }));
+    await waitFor(() =>
+      expect(calls.some((c) => c.path.includes("status=PUBLISHED") && c.path.includes("star=1") && c.path.includes("replied=true"))).toBe(true),
+    );
+
+    fireEvent.click(await screen.findByText("501"));
+    expect(await screen.findByText(/激励评价（FREE_PRODUCT）/)).toBeTruthy();
+    expect(screen.getByText(/未通过原因：垃圾内容/)).toBeTruthy();
+    expect(screen.getByText(/追评（已发布）：Later note/)).toBeTruthy();
+    expect(screen.getByText("链接广告")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: /历史版本/ }));
+    expect(await screen.findByText("Old text")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: /举报/ }));
+    expect(await screen.findByText("OFFENSIVE")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("回复内容"), { target: { value: "New reply" } });
+    fireEvent.click(screen.getByText("修改回复"));
+    expect(await screen.findByText("Conflict here")).toBeTruthy();
+    await pick("作者身份", "关联方");
+    await waitFor(() =>
+      expect(calls.find((c) => c.path.endsWith("/501/author-relation"))?.body).toEqual({ relation: "AFFILIATE" }),
+    );
+  });
 });
