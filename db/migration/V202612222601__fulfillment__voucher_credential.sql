@@ -92,7 +92,7 @@ CREATE TABLE credential_pool (
   created_at          DATETIME(3)     NOT NULL,
   UNIQUE KEY uk_fingerprint (offer_id, secret_fingerprint),
   KEY idx_offer_status (offer_id, status, id)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT '数字凭证库存池（分配用 FOR UPDATE SKIP LOCKED）';
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT '数字凭证库存池（分配时加行锁并跳过已锁行）';
 
 CREATE TABLE credential_import_batch (
   id           BIGINT       NOT NULL PRIMARY KEY,
