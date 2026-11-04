@@ -83,6 +83,7 @@
 - `trade/OfferEstimateController`（`@PublicEndpoint`，no-store）：`GET /offers/{offerId}/price-estimate`（PriceCalcApi.display，游客 60 秒缓存在交易侧；无有效价 204）、`GET /offers/{offerId}/delivery-estimate?zip=&quantity=`（5 位邮编，原因按 Locale）
 - 订单：`POST /orders/{orderNo}/rebuy`、`GET /orders/parents/{parent}/receipt`；创建结算会话支持 `source = REORDER` + `reorderNo`
 - 购物车店铺分组 `promotionHints` 改为 `[{kind, text, shortfall}]`（`CartPageAssembler.hints` 按页面 Locale 解析）
+
 ## 一期收尾切片 U（变更 iteration-4 #300–#317）
 - `/site/settings` 追加 challengeProvider、challengeSiteKey；`/auth/otp/send`、`/auth/otp/verify` 请求体追加 challengeToken
 - `site/PublicRateLimiter`（公开写接口限频，429 + Retry-After）：`/privacy/consents`、`/privacy/requests`、`/cs/contact`
@@ -111,6 +112,7 @@
 - `POST /api/buyer/v1/checkout/sessions/{sid}/paypal-order`（{submitToken}）、`POST /api/buyer/v1/orders/parents/{parent}/paypal-order`：建 PayPal 订单，返回 `PayPalOrderResponse`（orderId、approveUrl、amount）；之后照常 submit / pay，paymentMethod = {methodType: PAYPAL, confirmationRef: 订单号}
 - `GET /api/buyer/v1/payment-methods/options?amount=`：收银台可用支付方式（渠道路由），PayPal 带 clientId 与 environment
 - 售后详情 `AfsDetail.refundTo`（原路退回的支付方式，取订单 paymentMethodBrief）
+
 ## 迭代 5 切片 5D 投诉与举报（变更 iteration-5 #81、#86）
 - `cs/CaseController`：`POST /cs/complaints`（@BuyerOnly，requestId 或 Idempotency-Key）、`POST /cs/complaints/evidence-uploads`（预签名 PUT，键 cs/complaint/{买家}/{uuid}.ext，照片或视频 ≤ 20MB）；服务单详情追加 complaint（裁决与理由，不含处置细节）
 - `cs/ReportController`：`POST /cs/reports`（免登录；登录买家的举报记本人；`PublicRateLimiter.REPORT` 限频 + 人机验证）
@@ -121,11 +123,14 @@
 
 ## 波次 1 遗留修复 W1F（变更 iteration-5 #185）
 - 隐私导出 `site/PrivacyExportAssembler` 的 `supportRequests[].complaint`：投诉的对象、原因、正文、证据文件名（不放签名地址）、裁决与理由；测试 `site/PrivacyExportAssemblerTest`
+
 ## 迭代 6 切片 6B（变更 iteration-5 #152、#156、#157、#162）
 - `account/NotificationPreferenceController`：`GET /account/notification-preferences`、`PUT /account/notification-preferences/{key}`（@BuyerOnly）；公开 `GET` / `POST /notifications/unsubscribe?token=`（POST 是 List-Unsubscribe-Post 目标，CsrfFilter 精确豁免）
 - `review/ReviewController` 的邀评退出写统一偏好；隐私导出追加 notificationPreferences
+
 ## 迭代 6 切片 6A（变更 iteration-5 #137）
 - `trade/OfferServicesController`（公开 `/offers/{id}/services?zip=`）、`trade/ServiceOrderController`（`/service-orders/{no}`、`/slots`、`/schedule`）；结算组件 services（`CheckoutPageAssembler.Services`）、购物车行 services、订单行 service；加购与立即购买请求追加 serviceOfferIds
+
 ## 波次 3 切片 U1（变更 iteration-5 #205–#211）
 - `account/BuyerAssetController`（@BuyerOnly）：`/account/favorites`、`/account/recent-views`（含 `/merge`）、`/account/stock-alerts`、`/account/product-asset-state`；`account/ProductCardsController`（公开 `/catalog/product-cards?productIds=`，no-store）；卡片 `account/BuyerAssetCards` 直接读商品、价格、库存
 - 隐私导出追加 favorites、recentlyViewed、stockAlerts

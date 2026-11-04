@@ -50,6 +50,7 @@
 
 ## 一期收尾切片 O（2026-11-03，变更 iteration-4 #392）
 - `application/AftersaleMailListener`：AftersaleCreated（systemTrigger = RETURN_TO_SENDER）→ AFTERSALE_RETURNED_TO_SENDER（映射 380、模板 380，V202612222105），只带订单号、售后单号与 /returns/{no} 链接；测试 `AftersaleMailListenerTest`
+
 ## 一期收尾切片 U（变更 iteration-4 #304、#306–#308、#311–#313）
 - 站内信：表 inbox_message（message_no 幂等）；`application/InboxDeliverer`（channels = INBOX，link 只收站内路径）取代此前的 INBOX FAILED；INBOX 的 address_hash 按“收件人类型:id”；`ChannelDeliverer.Delivery` 追加 category、link（旧构造器保留）
 - `application/InboxListener`：OrderPaid（子单）、OrderClosed、PackageShipped、OrderDelivered、AftersaleStatusChanged（买家关心的节点）、AftersaleRefunded、CouponExpiring、CaseReplied → INBOX 模板；映射渠道含 INBOX 才发（`EventTemplateMappingMapper.inboxEnabled`）
@@ -77,6 +78,7 @@
 
 ## 波次 1 遗留修复 W1F（变更 iteration-5 #182）
 - `application/CompensationMailListener`（邮件）与 `InboxListener.on(CompensationApproved)`（站内信）：赔付券 → COMPENSATION_COUPON_ISSUED，人工打款 → COMPENSATION_APPROVED（TRANSACTIONAL；变量 amount、compensationNo、couponsUrl / link）；映射 4201–4202、模板 4203–4206（V202612224202）；测试 `application/CompensationMailListenerTest`。上文“客服赔付不发通知”不再成立
+
 ## 迭代 6 切片 6B（通知偏好、退订与弃购邮件，变更 iteration-5 #150–#169）
 - api：`NotificationPreferenceApi`（list、isOptedIn、update、unsubscribeTopic、unsubscribe）、`PreferenceKey`；`SuppressionApi`（渠道回调写抑制名单，SES / Twilio 待外部）；`NotificationPrivacyApi.exportPreferences`；依赖倒置 SPI：`MarketingConsentGateway`（用户模块实现）、`AbandonedCartSource`（交易模块实现）
 - 表 notification_preference（V202612224301）：MARKETING 的 EMAIL / SMS 行是 consent_state 的只读副本（`ConsentCopyListener` 监听 ConsentChanged，按时间写入），没有副本时回读用户模块；其余（REVIEW_INVITE、站内 MARKETING、事务类短信）本模块存储、默认打开
@@ -85,8 +87,10 @@
 - 弃购：`AbandonedCartService` + `AbandonedCartJob`（worker，notification.abandoned-cart，每小时）；模板 ABANDONED_CART（4010）；开关与参数 sys_config notification.abandoned-cart.*（默认关闭）
 - 依赖：trade、user 依赖本模块的 api（实现 SPI），本模块仍不依赖它们
 - 测试：`application/SendPolicyTest`、`PreferenceServiceTest`、`AbandonedCartServiceTest`；app `NotificationPreferenceIntegrationTest`
+
 ## 迭代 6 切片 6A（变更 iteration-5 #133）
 - `application/ServiceMailListener` + V202612224406：上门服务买家邮件与运营邮件，只带订单号、时段与链接
+
 ## 波次 3 切片 U1（变更 iteration-5 #200–#202）
 - `application/StockAlertMailListener` 与 `InboxListener.on(StockAlertTriggered)`：BACK_IN_STOCK（MARKETING，映射 4510、模板 4510–4512，V202612224502）；requestId = BACK_IN_STOCK:{alertId}:{cycle}
 - `PreferenceKey.BACK_IN_STOCK_EMAIL`（本模块存储、默认打开）；`SendPolicy` 单独分支：依据是买家的订阅，看这项偏好，不看营销同意与 MARKETING 范围退订；页脚 BACK_IN_STOCK_EMAIL_FOOTER；退订令牌 `{userId}.b.{HMAC}`

@@ -14,12 +14,14 @@ import static org.mockito.Mockito.when;
 import com.yuanyuan.common.CursorPage;
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.storage.ObjectStorage;
+import com.yuanyuan.search.api.CmsPageApi;
 import com.yuanyuan.search.application.SearchCatalogSource.OfferForIndex;
 import com.yuanyuan.search.application.SearchCatalogSource.ProductForIndex;
 import com.yuanyuan.search.infrastructure.SitemapEntryMapper;
 import com.yuanyuan.search.infrastructure.SitemapEntryRow;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -33,13 +35,14 @@ class SitemapServiceTest {
     final SearchCatalogSource source = mock(SearchCatalogSource.class);
     final FeatureFlags flags = mock(FeatureFlags.class);
     final ObjectStorage storage = mock(ObjectStorage.class);
+    final CmsPageApi cmsPages = mock(CmsPageApi.class);
 
     @SuppressWarnings("unchecked")
     final ObjectProvider<ObjectStorage> provider = mock(ObjectProvider.class);
 
     SitemapService service() {
         when(provider.getIfAvailable()).thenReturn(storage);
-        return new SitemapService(entries, source, flags, provider, Clock.systemUTC(), "https://www.x.com/");
+        return new SitemapService(entries, source, flags, provider, cmsPages, Clock.systemUTC(), "https://www.x.com/");
     }
 
     static OfferForIndex offer(boolean gift, boolean searchable) {
@@ -175,6 +178,20 @@ class SitemapServiceTest {
         assertThat(service().pageUrls())
                 .extracting(com.yuanyuan.search.domain.SitemapXml.Url::loc)
                 .contains("https://www.x.com/policies/terms", "https://www.x.com/contact");
+    }
+
+    @Test
+    void helpPagesAreListedRegardlessOfTheLegalFlag() {
+        Instant updated = Instant.parse("2026-11-01T00:00:00Z");
+        when(flags.isOn(SitemapService.LEGAL_PAGES_FLAG)).thenReturn(false);
+        when(cmsPages.listHelpPages())
+                .thenReturn(List.of(new CmsPageApi.HelpPageSummary("track-your-order", "Track", "Orders", updated)));
+        assertThat(service().pageUrls())
+                .containsExactly(
+                        new com.yuanyuan.search.domain.SitemapXml.Url("https://www.x.com/", null),
+                        new com.yuanyuan.search.domain.SitemapXml.Url("https://www.x.com/help", null),
+                        new com.yuanyuan.search.domain.SitemapXml.Url(
+                                "https://www.x.com/help/track-your-order", updated));
     }
 
     @Test

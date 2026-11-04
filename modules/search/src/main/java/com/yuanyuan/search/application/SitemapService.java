@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.common.CursorPage;
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.storage.ObjectStorage;
+import com.yuanyuan.search.api.CmsPageApi;
 import com.yuanyuan.search.application.SearchCatalogSource.FrontendCategory;
 import com.yuanyuan.search.application.SearchCatalogSource.ProductForIndex;
 import com.yuanyuan.search.domain.SitemapXml;
@@ -48,7 +49,7 @@ public class SitemapService {
     static final String RETIRED = "RETIRED";
     static final Duration RETIRED_KEEP = Duration.ofDays(90);
     static final String LEGAL_PAGES_FLAG = "site.legal-pages";
-    /** 与 buyer-web 的法律页路由一致；帮助中心（cms_page）属切片 U3，上线后在此追加。 */
+    /** 与 buyer-web 的法律页路由一致。 */
     static final List<String> LEGAL_PATHS = List.of(
             "/contact",
             "/policies/privacy",
@@ -70,6 +71,7 @@ public class SitemapService {
     private final SearchCatalogSource source;
     private final FeatureFlags flags;
     private final ObjectProvider<ObjectStorage> storage;
+    private final CmsPageApi cmsPages;
     private final Clock clock;
     private final String baseUrl;
     private final Map<String, Integer> writtenHash = new HashMap<>();
@@ -80,12 +82,14 @@ public class SitemapService {
             SearchCatalogSource source,
             FeatureFlags flags,
             ObjectProvider<ObjectStorage> storage,
+            CmsPageApi cmsPages,
             Clock clock,
             @Value("${shop.buyer.base-url:http://localhost:8000}") String baseUrl) {
         this.entries = entries;
         this.source = source;
         this.flags = flags;
         this.storage = storage;
+        this.cmsPages = cmsPages;
         this.clock = clock;
         this.baseUrl = baseUrl.replaceAll("/+$", "");
     }
@@ -318,10 +322,12 @@ public class SitemapService {
         return urls;
     }
 
-    /** 首页；法律页受开关 site.legal-pages 控制（关闭时这些页面是 404，不列入）。 */
+    /** 首页；帮助中心（目录与生效中的文章，变更 iteration-5 #293）；法律页受开关 site.legal-pages 控制（关闭时这些页面是 404，不列入）。 */
     List<Url> pageUrls() {
         List<Url> urls = new ArrayList<>();
         urls.add(new Url(baseUrl + "/", null));
+        urls.add(new Url(baseUrl + "/help", null));
+        cmsPages.listHelpPages().forEach(p -> urls.add(new Url(baseUrl + "/help/" + p.slug(), p.updatedAt())));
         if (flags.isOn(LEGAL_PAGES_FLAG)) {
             LEGAL_PATHS.forEach(p -> urls.add(new Url(baseUrl + p, null)));
         }

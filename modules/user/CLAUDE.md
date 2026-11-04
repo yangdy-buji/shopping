@@ -71,6 +71,7 @@
 
 ## 一期收尾 · 切片 P（变更 iteration-4 #361、#364）
 - 权限点追加 payment:read（支付与退款查看）、payment:refund:manage（退款重试与线下退款）、payment:reconcile（渠道对账与差异处置）；迁移 V202612222003 授给预置角色财务
+
 ## 一期收尾切片 U（变更 iteration-4 #300–#325）
 - 依赖追加 channel-open（人机验证 `HumanVerificationApi`）；本节以上“依赖的模块”中 config、notification、channel-logistics 不变
 - 人机验证（#300、#301）：`RiskService.verifyChallenge` 启用时经 channel-open 校验令牌并条件回写 challenge_passed；CHALLENGE 在启用时带 challengeProvider = TURNSTILE；`RiskApi.challengeConfig()`；`RiskGate.require(request, challengeToken)`（SEND_OTP、SIGN_UP 带令牌通过即放行）；`AuthApi.SendOtpCommand` / `VerifyOtpCommand` 追加 challengeToken
@@ -97,11 +98,13 @@
 
 ## 迭代 5 切片 5B 评价（变更 iteration-5 #46、#48）
 - 权限点追加 review:moderate（评价审核）、review:reply（评价回复）；`PrivacyStore.HANDLER_MODULES` 追加 product（评价处理器）；data_inventory 补登评价各表（id 270–276）与预置角色授权（V202612223304）
+
 ## 迭代 5 切片 5D（变更 iteration-5 #91、#95）
 - 权限点追加 `cs:ip_notice`（侵权通知，敏感）；V202612223702：cs:complaint 授给客服（4）与客服主管（7），预置角色“法务”（id 29：cs:case、cs:complaint、cs:ip_notice）；data_inventory 2901 complaint、2902 report_notice
 
 ## 波次 1 遗留修复 W1F（变更 iteration-5 #183）
 - 权限点追加 inventory:opening-balance（期初库存录入，敏感）；V202612224203 授给预置角色财务（id 5）
+
 ## 迭代 6 切片 6B（变更 iteration-5 #150、#151、#162）
 - `ConsentService.record` 与注册（`UserAccounts`）发布 `ConsentChanged`；`ConsentApi.canSendMarketing`；`application/UserMarketingConsentGateway` 实现 notification 的 `MarketingConsentGateway`（退订记 WITHDRAWN，来源 FORM / UNSUBSCRIBE_LINK）
 - data_inventory 4001 notification_preference（V202612224303）；隐私处理的通知任务条数含偏好
@@ -118,12 +121,15 @@
 - 表 favorite、browse_history、stock_alert、stock_alert_wave（V202612224501）；sys_config user.stock-alert.batch-size（V202612224503）
 - 错误码 USER_FAVORITE_LIMIT、USER_STOCK_ALERT_LIMIT、USER_STOCK_ALERT_NOT_AVAILABLE
 - 测试 `domain/BuyerAssetRulesTest`；app `BuyerAssetIntegrationTest`
+
 ## 波次 3 切片 U2（变更 iteration-5 #236）
 - 新权限 `search:ops`（搜索运营），迁移 V202612224602 授予预置“自营运营”（角色 id 2）
+
 ## 波次 3 切片 U4（变更 iteration-5 #273、#276）
 - 权限点 `listing:skill:release`（敏感，V202612224802 授自营运营）
 - `application/OpenApiKeyHousekeeping` + `OpenApiKeyJobs`（worker，user.open-api-key-housekeeping，每日）：到期置 EXPIRED；未使用提醒 OPEN_API_KEY_UNUSED 发给创建人（退到 ops-email），每个闲置期一次（unused_reminded_at）；sys_config open.api-key.idle-reminder-days；`ApiKeys.idle` 与后台列表 `ApiKeyView.idle` 同一判定
 - 测试 `application/OpenApiKeyHousekeepingTest`、`domain/ApiKeysTest`
+
 ## 波次 2 遗留修复 W2F（变更 iteration-5 #280、#284、#285）
 - completion_note 加长到 VARCHAR(4000)（V202612224901）；`PrivacyTaskService.summaryOf` 按整条原因汇总，不出现半句
 - `PrivacyStore.HANDLER_MODULES` 追加 fulfillment（完工照片）；data_inventory 3902 改由 fulfillment 处理（V202612224902）；履约的保留原因改由处理器回执
