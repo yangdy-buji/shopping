@@ -69,7 +69,7 @@ class ReviewMailListener {
             log.info("review invitation skipped, no recipient: order={}", e.orderNo());
             return;
         }
-        sender.sendNow(new NotificationSendApi.SendNowCommand(
+        sender.sendForEvent(new NotificationSendApi.SendNowCommand(
                 "REVIEW_INVITATION:" + e.orderNo(),
                 template,
                 "EMAIL",

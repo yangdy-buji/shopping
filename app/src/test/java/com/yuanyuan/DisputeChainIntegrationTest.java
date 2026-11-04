@@ -49,7 +49,6 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
-import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -122,7 +121,9 @@ class DisputeChainIntegrationTest {
         @Bean
         @ServiceConnection(name = "redis")
         GenericContainer<?> redis() {
-            return new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
+            return new GenericContainer<>("redis:7.4-alpine")
+                    .withCommand("redis-server", "--notify-keyspace-events", "Egx")
+                    .withExposedPorts(6379);
         }
 
         /** 记录 reverse 调用（降级估算的订单没有真实税务交易可冲），其余委托真实实现。 */
@@ -159,22 +160,22 @@ class DisputeChainIntegrationTest {
     static class ChainEvents {
         final List<DomainEvent> received = new CopyOnWriteArrayList<>();
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(DisputeOpened e) {
             received.add(e);
         }
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(DisputeClosed e) {
             received.add(e);
         }
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(EarlyFraudWarningReceived e) {
             received.add(e);
         }
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(OrderCancelRequested e) {
             received.add(e);
         }

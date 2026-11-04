@@ -13,6 +13,7 @@ import com.yuanyuan.common.idempotency.IdempotencyStore;
 import com.yuanyuan.common.idempotency.RedisIdempotencyStore;
 import com.yuanyuan.common.job.JobHeartbeat;
 import com.yuanyuan.common.paytoken.PayTokenSigner;
+import com.yuanyuan.common.redis.RedisListenerStartup;
 import com.yuanyuan.common.storage.ObjectStorage;
 import com.yuanyuan.common.storage.S3ObjectStorage;
 import com.yuanyuan.common.storage.StorageProperties;
@@ -23,12 +24,14 @@ import com.yuanyuan.common.web.auth.CsrfFilter;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.DispatcherType;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import org.springframework.aop.support.DefaultPointcutAdvisor;
 import org.springframework.aop.support.annotation.AnnotationMatchingPointcut;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -74,6 +77,21 @@ public class CommonConfiguration {
     @ConditionalOnMissingBean
     IdempotencyStore idempotencyStore(StringRedisTemplate redis) {
         return new RedisIdempotencyStore(redis);
+    }
+
+    /** Redis 订阅容器一律不在启动阶段阻塞或失败（变更 iteration-5 #300）。 */
+    @Bean
+    @ConditionalOnClass(RedisMessageListenerContainer.class)
+    static BeanPostProcessor redisListenerAutoStartupOff() {
+        return RedisListenerStartup.disableAutoStartup();
+    }
+
+    @Bean
+    @ConditionalOnClass(RedisMessageListenerContainer.class)
+    RedisListenerStartup redisListenerStartup(
+            ObjectProvider<RedisMessageListenerContainer> containers,
+            @Value("${shop.redis.listener-retry-interval:PT5S}") Duration retryInterval) {
+        return new RedisListenerStartup(containers, retryInterval);
     }
 
     /** 进程内缓存跨实例失效（Redis pub/sub）的监听容器；只订阅 shop:cache-evict:* 频道。 */

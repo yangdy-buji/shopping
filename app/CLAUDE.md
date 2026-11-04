@@ -110,3 +110,7 @@
 ## 波次 2 遗留修复 W2F（变更 iteration-5 #280–#289）
 - `AppIntegrationTest#committedOpenApiSpecsAreUpToDate` 比对文本（键序、格式、内容任一漂移都失败）；写出模式与 `generate.mjs` 逐字节相同；`springdoc.writer-with-order-by-keys: true`
 - `ServiceAppointmentChainIntegrationTest` 追加 MinIO + easypost-mock，主商品真实签收、改地址、未提货转快递、旧机回收、INCLUDED、换服务方、已完工与部分件数联动、6 个定时任务入口（`createBean(ServiceJobs.class)`）、完工照片上传与隐私、12 个模板内容、弃购
+
+## 验收修复 A（变更 iteration-5 #300–#306）
+- 集成测试里的事件记录器一律用 `RecordedAfterCommit`（提交后记录），不要用普通 `@EventListener`：后者在发布方事务提交前收到事件，立刻读库读到旧值
+- Redis 测试容器统一带 `--notify-keyspace-events Egx`（应用不再 CONFIG SET）。`RedisManagedMode` / `RedisDownAtStartup` / `RedisSlowAtStartup`（`DelayingTcpProxy`）；`SearchWriteBlockedIntegrationTest`；`notification/application/NotificationRetryIntegrationTest`

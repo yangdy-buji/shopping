@@ -81,7 +81,7 @@ class CsMailListener {
             log.info("cs mail skipped, no recipient: template={}", template);
             return;
         }
-        sender.sendNow(new NotificationSendApi.SendNowCommand(
+        sender.sendForEvent(new NotificationSendApi.SendNowCommand(
                 requestId, template, "EMAIL", "BUYER", buyerId, to.get().email(), variables(caseNo, buyerBaseUrl)));
     }
 

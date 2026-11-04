@@ -43,7 +43,7 @@ class CompensationMailListenerTest {
     NotificationSendApi.SendNowCommand sent() {
         ArgumentCaptor<NotificationSendApi.SendNowCommand> c =
                 ArgumentCaptor.forClass(NotificationSendApi.SendNowCommand.class);
-        verify(sender).sendNow(c.capture());
+        verify(sender).sendForEvent(c.capture());
         return c.getValue();
     }
 
@@ -86,14 +86,14 @@ class CompensationMailListenerTest {
         when(recipients.resolve(42L)).thenReturn(Optional.empty());
         listener.on(approved(42L, "COUPON"));
         listener.on(approved(0L, "COUPON"));
-        verify(sender, never()).sendNow(any());
+        verify(sender, never()).sendForEvent(any());
     }
 
     @Test
     void inboxMessageLinksToCouponsForCouponCompensation() {
         when(mappings.inboxEnabled("CompensationApproved", "BUYER", "COMPENSATION_COUPON_ISSUED"))
                 .thenReturn(1);
-        when(sender.sendNow(any())).thenReturn(mock(NotificationSendApi.SendResult.class));
+        when(sender.sendForEvent(any())).thenReturn(mock(NotificationSendApi.SendResult.class));
         inbox.on(approved(42L, "COUPON"));
         NotificationSendApi.SendNowCommand c = sent();
         assertThat(c.channel()).isEqualTo("INBOX");

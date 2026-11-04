@@ -53,7 +53,7 @@ class AftersaleMailListenerTest {
         listener.on(created("RETURN_TO_SENDER", 42));
         ArgumentCaptor<NotificationSendApi.SendNowCommand> c =
                 ArgumentCaptor.forClass(NotificationSendApi.SendNowCommand.class);
-        verify(sender).sendNow(c.capture());
+        verify(sender).sendForEvent(c.capture());
         assertThat(c.getValue().requestId()).isEqualTo("AFTERSALE_RETURNED_TO_SENDER:AS1");
         assertThat(c.getValue().variables())
                 .containsOnlyKeys("orderNo", "aftersaleNo", "returnUrl")
@@ -70,6 +70,6 @@ class AftersaleMailListenerTest {
         listener.on(created("RETURN_TO_SENDER", 43));
         when(mappings.templates("AftersaleCreated", "BUYER")).thenReturn(List.of());
         listener.on(created("RETURN_TO_SENDER", 42));
-        verify(sender, never()).sendNow(any());
+        verify(sender, never()).sendForEvent(any());
     }
 }

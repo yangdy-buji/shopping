@@ -60,7 +60,7 @@ class RecallMailListener {
         if (inbox) {
             Map<String, String> inboxVars = new LinkedHashMap<>(v);
             inboxVars.put("link", "/recalls/" + e.recallNo());
-            sender.sendNow(new NotificationSendApi.SendNowCommand(
+            sender.sendForEvent(new NotificationSendApi.SendNowCommand(
                     "INBOX:" + requestId, TEMPLATE, "INBOX", "BUYER", e.userId(), null, inboxVars));
         }
         if (!email) {
@@ -71,7 +71,7 @@ class RecallMailListener {
             log.info("recall mail skipped, no recipient: recall={} order={}", e.recallNo(), e.bizNo());
             return;
         }
-        sender.sendNow(new NotificationSendApi.SendNowCommand(
+        sender.sendForEvent(new NotificationSendApi.SendNowCommand(
                 requestId, TEMPLATE, "EMAIL", "BUYER", e.userId(), to.get().email(), v));
     }
 

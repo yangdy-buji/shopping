@@ -76,3 +76,7 @@ config（只读）、product（PriceQueryApi、OfferInternalApi、ProductBuyerAp
 
 ## 切片 U3 帮助中心（变更 iteration-5 #243–#245）
 - `api/CmsPageApi`、`application/CmsPageService`、表 cms_page、cms_page_version（V202612224703，含 7 篇预置文章）；已发布版本不可改；生效版本读时判定（已生效的版本号最大的一版）；发 `events.search.CmsPagePublished`（一期无消费方）。错误码 CMS_PAGE_*。政策页不在 CMS（#244）
+
+## 验收修复 A（变更 iteration-5 #304）
+- 指标 `shop_search_index_write_failed_total{op}`（`ProductIndexer`、`IndexRebuildService` 计数，异常照常抛出）；`SearchClusterProbeJob`（`search.cluster-probe`，worker，每分钟）→ `shop_search_disk_used_percent`、`shop_search_write_blocked`；告警 shop-search-index-write-failed、shop-opensearch-disk、shop-opensearch-write-blocked
+- 测试：`SearchClusterProbeJobTest`；app `SearchWriteBlockedIntegrationTest`（真实 OpenSearch 写入块）

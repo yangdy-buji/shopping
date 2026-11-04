@@ -54,7 +54,6 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
-import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -126,7 +125,9 @@ class PayPalFlowIntegrationTest {
         @Bean
         @ServiceConnection(name = "redis")
         GenericContainer<?> redis() {
-            return new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
+            return new GenericContainer<>("redis:7.4-alpine")
+                    .withCommand("redis-server", "--notify-keyspace-events", "Egx")
+                    .withExposedPorts(6379);
         }
 
         @Bean
@@ -146,12 +147,12 @@ class PayPalFlowIntegrationTest {
     static class Events {
         final List<Object> received = new CopyOnWriteArrayList<>();
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(PaySucceeded e) {
             received.add(e);
         }
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(RefundSucceeded e) {
             received.add(e);
         }

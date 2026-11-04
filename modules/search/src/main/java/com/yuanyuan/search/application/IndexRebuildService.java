@@ -35,6 +35,7 @@ public class IndexRebuildService implements SearchIndexAdminApi {
     private final RebuildLock lock;
     private final Clock clock;
     private final double minRatio;
+    private final SearchMetrics metrics;
 
     private volatile String lastIndex;
     private volatile Instant lastAt;
@@ -46,13 +47,15 @@ public class IndexRebuildService implements SearchIndexAdminApi {
             ItemIndexStore store,
             RebuildLock lock,
             Clock clock,
-            @Value("${shop.search.rebuild.min-ratio:0.5}") double minRatio) {
+            @Value("${shop.search.rebuild.min-ratio:0.5}") double minRatio,
+            SearchMetrics metrics) {
         this.source = source;
         this.indexer = indexer;
         this.store = store;
         this.lock = lock;
         this.clock = clock;
         this.minRatio = minRatio;
+        this.metrics = metrics;
     }
 
     @Override
@@ -127,6 +130,7 @@ public class IndexRebuildService implements SearchIndexAdminApi {
                 lastResult = "FAILED: count check (written " + written + ", indexed " + count + ", previous " + previous
                         + ")";
                 log.error("search rebuild {} aborted: {}", index, lastResult);
+                metrics.indexWriteFailed(SearchMetrics.WRITE_REBUILD);
                 return false;
             }
             store.switchAlias(index);
@@ -136,6 +140,7 @@ public class IndexRebuildService implements SearchIndexAdminApi {
         } catch (RuntimeException e) {
             lastResult = "FAILED: " + e.getMessage();
             log.error("search rebuild {} failed", index, e);
+            metrics.indexWriteFailed(SearchMetrics.WRITE_REBUILD);
             try {
                 store.deleteIndex(index);
             } catch (RuntimeException ignored) {

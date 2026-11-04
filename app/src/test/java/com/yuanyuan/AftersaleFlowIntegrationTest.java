@@ -88,7 +88,6 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
-import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -127,7 +126,9 @@ class AftersaleFlowIntegrationTest {
         @Bean
         @ServiceConnection(name = "redis")
         GenericContainer<?> redis() {
-            return new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
+            return new GenericContainer<>("redis:7.4-alpine")
+                    .withCommand("redis-server", "--notify-keyspace-events", "Egx")
+                    .withExposedPorts(6379);
         }
 
         @Bean
@@ -169,32 +170,32 @@ class AftersaleFlowIntegrationTest {
     static class Events {
         final List<DomainEvent> received = new CopyOnWriteArrayList<>();
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(AftersaleCreated e) {
             received.add(e);
         }
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(AftersaleStatusChanged e) {
             received.add(e);
         }
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(AftersaleRefunded e) {
             received.add(e);
         }
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(AftersaleClosed e) {
             received.add(e);
         }
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(AftersaleReshipped e) {
             received.add(e);
         }
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(OrderClosed e) {
             received.add(e);
         }

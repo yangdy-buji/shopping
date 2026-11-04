@@ -30,6 +30,7 @@ public class ProductIndexer {
     private final CategoryCache categories;
     private final ItemIndexStore store;
     private final Clock clock;
+    private final SearchMetrics metrics;
 
     public ProductIndexer(
             SearchCatalogSource source,
@@ -37,13 +38,15 @@ public class ProductIndexer {
             StockQueryApi stocks,
             CategoryCache categories,
             ItemIndexStore store,
-            Clock clock) {
+            Clock clock,
+            SearchMetrics metrics) {
         this.source = source;
         this.prices = prices;
         this.stocks = stocks;
         this.categories = categories;
         this.store = store;
         this.clock = clock;
+        this.metrics = metrics;
     }
 
     /** 重建一个产品的文档（写到全部物理索引）。 */
@@ -53,7 +56,13 @@ public class ProductIndexer {
         Optional<ItemDocument> doc = build(List.of(productId)).stream()
                 .filter(d -> d.productId() == productId)
                 .findFirst();
-        store.put(productId, doc.orElse(null), version);
+        try {
+            store.put(productId, doc.orElse(null), version);
+        } catch (RuntimeException e) {
+            // 磁盘水位时 OpenSearch 回 403：异常照常抛出（事件保持未完成，补投重试），这里只留下可告警的计数
+            metrics.indexWriteFailed(SearchMetrics.WRITE_INCREMENTAL);
+            throw e;
+        }
     }
 
     /** 批量组装可索引的文档（全量重建与单个重建共用）；不可索引的产品不在结果中。 */

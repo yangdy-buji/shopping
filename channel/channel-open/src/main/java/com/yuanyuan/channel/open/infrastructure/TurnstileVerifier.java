@@ -29,6 +29,16 @@ class TurnstileVerifier implements HumanVerificationApi {
     private final RestClient http;
 
     TurnstileVerifier(boolean enabled, String siteKey, String secretKey, String verifyUrl) {
+        this(enabled, siteKey, secretKey, verifyUrl, Duration.ofSeconds(2), Duration.ofSeconds(3));
+    }
+
+    TurnstileVerifier(
+            boolean enabled,
+            String siteKey,
+            String secretKey,
+            String verifyUrl,
+            Duration connectTimeout,
+            Duration readTimeout) {
         this.enabled = enabled && !blank(siteKey) && !blank(secretKey);
         if (enabled && !this.enabled) {
             log.warn("turnstile enabled but site-key or secret-key is missing; human verification stays off");
@@ -36,8 +46,8 @@ class TurnstileVerifier implements HumanVerificationApi {
         this.siteKey = siteKey;
         this.secretKey = secretKey;
         JdkClientHttpRequestFactory rf = new JdkClientHttpRequestFactory(
-                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build());
-        rf.setReadTimeout(Duration.ofSeconds(3));
+                HttpClient.newBuilder().connectTimeout(connectTimeout).build());
+        rf.setReadTimeout(readTimeout);
         this.http = RestClient.builder().baseUrl(verifyUrl).requestFactory(rf).build();
     }
 

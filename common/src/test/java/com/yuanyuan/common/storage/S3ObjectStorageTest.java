@@ -1,7 +1,9 @@
 package com.yuanyuan.common.storage;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.net.ServerSocket;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -14,7 +16,19 @@ class S3ObjectStorageTest {
 
     StorageProperties props(String publicBase) {
         return new StorageProperties(
-                "http://minio:9000", "http://localhost:9100", publicBase, null, "shop-media", "ak", "sk", true, false);
+                "http://minio:9000",
+                "http://localhost:9100",
+                publicBase,
+                null,
+                "shop-media",
+                "ak",
+                "sk",
+                true,
+                false,
+                null,
+                null,
+                null,
+                null);
     }
 
     @Test
@@ -90,7 +104,54 @@ class S3ObjectStorageTest {
     @Test
     void ensureBucketReportsFailureWhenStorageUnreachable() {
         StorageProperties p = new StorageProperties(
-                "http://127.0.0.1:1", "http://localhost:9100", null, "us-east-1", "shop-media", "ak", "sk", true, true);
+                "http://127.0.0.1:1",
+                "http://localhost:9100",
+                null,
+                "us-east-1",
+                "shop-media",
+                "ak",
+                "sk",
+                true,
+                true,
+                null,
+                null,
+                null,
+                null);
         assertThat(new S3ObjectStorage(p, clock).ensureBucket()).isFalse();
+    }
+
+    /** 对端接受连接但不回话：总超时兜住，不会把调用线程挂住（变更 iteration-5 #303）。 */
+    @Test
+    void serverSideCallsAreBoundedByTheConfiguredTimeouts() throws Exception {
+        try (ServerSocket silent = new ServerSocket(0)) {
+            StorageProperties p = new StorageProperties(
+                    "http://127.0.0.1:" + silent.getLocalPort(),
+                    "http://localhost:9100",
+                    null,
+                    "us-east-1",
+                    "shop-media",
+                    "ak",
+                    "sk",
+                    true,
+                    false,
+                    Duration.ofMillis(200),
+                    Duration.ofMillis(200),
+                    Duration.ofMillis(300),
+                    Duration.ofMillis(600));
+            assertThat(p.apiCallTimeout()).isEqualTo(Duration.ofMillis(600));
+            long start = System.nanoTime();
+            S3ObjectStorage s = new S3ObjectStorage(p, clock);
+            assertThatThrownBy(() -> s.exists("k")).isInstanceOf(RuntimeException.class);
+            assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(5));
+        }
+    }
+
+    @Test
+    void timeoutDefaultsApplyWhenNotConfigured() {
+        StorageProperties p = props(null);
+        assertThat(p.connectTimeout()).isEqualTo(Duration.ofSeconds(2));
+        assertThat(p.socketTimeout()).isEqualTo(Duration.ofSeconds(30));
+        assertThat(p.apiCallAttemptTimeout()).isEqualTo(Duration.ofSeconds(30));
+        assertThat(p.apiCallTimeout()).isEqualTo(Duration.ofSeconds(60));
     }
 }

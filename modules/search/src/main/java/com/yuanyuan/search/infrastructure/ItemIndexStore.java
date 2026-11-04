@@ -301,6 +301,40 @@ public class ItemIndexStore {
         });
     }
 
+    /**
+     * 数据节点里最高的磁盘使用率（百分比）。OpenSearch 默认水位：85% 不再分配新分片，90% 迁移分片，95% 索引只读。
+     * 查询失败或拿不到时返回 -1。
+     */
+    public int diskUsedPercent() {
+        try {
+            Response r = client.query(HttpMethod.GET, "/_cat/allocation?format=json&h=node,disk.percent", null);
+            if (!r.ok()) {
+                return -1;
+            }
+            int max = -1;
+            for (JsonNode n : r.body()) {
+                max = Math.max(max, n.path("disk.percent").asInt(-1));
+            }
+            return max;
+        } catch (RuntimeException e) {
+            return -1;
+        }
+    }
+
+    /** 集群或索引上是否有写入块（磁盘水位触发的只读、禁止建索引）：1 有，0 无，查询失败 -1。 */
+    public int writeBlocked() {
+        try {
+            Response r = client.query(HttpMethod.GET, "/_cluster/state/blocks", null);
+            if (!r.ok()) {
+                return -1;
+            }
+            JsonNode blocks = r.body().path("blocks");
+            return blocks.path("global").isEmpty() && blocks.path("indices").isEmpty() ? 0 : 1;
+        } catch (RuntimeException e) {
+            return -1;
+        }
+    }
+
     /** 集群健康：green / yellow 视为可用。 */
     public boolean healthy() {
         try {

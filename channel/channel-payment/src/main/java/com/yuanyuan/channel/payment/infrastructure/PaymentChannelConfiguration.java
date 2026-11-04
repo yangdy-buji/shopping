@@ -26,7 +26,7 @@ class PaymentChannelConfiguration {
             @Value("${shop.channel.stripe.api-key:}") String apiKey,
             @Value("${shop.channel.stripe.base-url:https://api.stripe.com}") String baseUrl,
             @Value("${shop.channel.stripe.webhook-secret:}") String webhookSecret,
-            @Value("${shop.channel.stripe.connect-timeout-ms:3000}") int connectTimeoutMs,
+            @Value("${shop.channel.stripe.connect-timeout-ms:2000}") int connectTimeoutMs,
             @Value("${shop.channel.stripe.read-timeout-ms:10000}") int readTimeoutMs,
             @Value("${shop.channel.stripe.max-network-retries:1}") int maxNetworkRetries,
             @Value("${shop.channel.stripe.webhook-tolerance-seconds:300}") long toleranceSeconds,

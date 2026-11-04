@@ -74,7 +74,6 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
-import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -134,7 +133,9 @@ class PaymentFlowIntegrationTest {
         @Bean
         @ServiceConnection(name = "redis")
         GenericContainer<?> redis() {
-            return new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
+            return new GenericContainer<>("redis:7.4-alpine")
+                    .withCommand("redis-server", "--notify-keyspace-events", "Egx")
+                    .withExposedPorts(6379);
         }
 
         @Bean
@@ -155,22 +156,22 @@ class PaymentFlowIntegrationTest {
     static class PaymentEvents {
         final List<DomainEvent> received = new CopyOnWriteArrayList<>();
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(PaySucceeded e) {
             received.add(e);
         }
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(PayFailed e) {
             received.add(e);
         }
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(PayFlowRecorded e) {
             received.add(e);
         }
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(RefundSucceeded e) {
             received.add(e);
         }

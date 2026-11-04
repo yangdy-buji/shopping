@@ -58,7 +58,6 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.event.EventListener;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
@@ -150,7 +149,9 @@ class TradeChainIntegrationTest {
         @Bean
         @ServiceConnection(name = "redis")
         GenericContainer<?> redis() {
-            return new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
+            return new GenericContainer<>("redis:7.4-alpine")
+                    .withCommand("redis-server", "--notify-keyspace-events", "Egx")
+                    .withExposedPorts(6379);
         }
 
         @Bean
@@ -163,22 +164,22 @@ class TradeChainIntegrationTest {
     static class ChainEvents {
         final List<DomainEvent> received = new CopyOnWriteArrayList<>();
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(OrderCreated e) {
             received.add(e);
         }
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(OrderPaid e) {
             received.add(e);
         }
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(OrderClosed e) {
             received.add(e);
         }
 
-        @EventListener
+        @RecordedAfterCommit
         public void on(PaySucceeded e) {
             received.add(e);
         }

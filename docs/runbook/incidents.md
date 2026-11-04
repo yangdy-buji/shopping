@@ -56,6 +56,34 @@
 3. 恢复后核对：索引写入失败的事件由 worker 补投；数据有缺口时用管理后台“搜索索引 / 重建”或等每日重建（≤ 1 小时）；`suggest_term` 由 `search.suggest-sync` 每 5 分钟补齐（索引被清空时自动重建）。
 4. 降级期间查询统计不计入（零结果不可信），零结果报表在这段时间会偏少。
 
+## OpenSearch 磁盘水位与写入失败
+
+告警：`shop-opensearch-disk`（P2，> 80%）、`shop-opensearch-write-blocked`（P2，有写入块）、`shop-search-index-write-failed`（P2，索引写入失败）。
+
+影响：85% 不再分配新分片，90% 迁移分片，95%（洪水位）索引只读、建索引 403。查询不受影响，但搜索结果里的价格、库存、上下架会变旧；下单以交易侧校验为准，不受影响。这块盘通常也放 MySQL 与镜像，要当全站风险处理。
+
+1. 看磁盘：`docker system df`、主机 `df -h`；管理后台“搜索运营”看 OpenSearch 状态。
+2. 清磁盘：先清旧镜像（`scripts/lib/deploy-common.sh` 的清理逻辑保留最近的版本）、构建缓存（`docker builder prune`）；再看日志与备份目录。不要删 MySQL 数据卷。
+3. 确认解除：降到高水位（90%）以下后 OpenSearch 会自动解除只读块，巡检指标 `shop_search_write_blocked` 回到 0。没有回到 0 时手动解除（生产先确认磁盘已降下来）：
+   `curl -X PUT $OPENSEARCH_URL/item_v*/_settings -H 'Content-Type: application/json' -d '{"index.blocks.read_only_allow_delete": null}'`；建索引块：`curl -X PUT $OPENSEARCH_URL/_cluster/settings -H 'Content-Type: application/json' -d '{"persistent":{"cluster.blocks.create_index":null}}'`
+4. 追平：写失败的事件留在事件发布登记里，worker 每分钟补投，`event_publication_incomplete` 回落即完成。积压过大或已超过一天时，用管理后台“搜索索引 / 重建”触发全量重建，或等每日重建。
+5. 根因：磁盘容量不够就扩容；上云后托管 OpenSearch 看 FreeStorageSpace。
+
+## 通知发送失败
+
+告警：`shop-notification-send-failed`（P2），看 `shop_notification_send_failed_total` 的 reason；渠道持续不可用时先看到的通常是 `shop-event-backlog`。
+
+- 事件驱动的邮件（订单确认、发货、退款等）：渠道临时故障时带退避重投（2、4、8、16、32、60、60 分钟，最多 8 次，实际首次重试受补投阈值影响约 5 分钟，合计约 3 小时）。
+- `retry_exhausted`：3 小时都没发出，发送日志 FAILED / NOTIFY_RETRY_EXHAUSTED。事件已完成，不会再发。按 `notification_send_log` 的 template_code、created_at 圈定受影响范围，由运营决定是否人工补发。
+- `sync_temporary`：同步发送（验证码、新设备提醒、改邮箱通知、隐私回执、游客工单回执）遇到临时故障，只试一次，记 FAILED / CHANNEL_EMAIL_UNAVAILABLE（发送日志不存地址与正文，无法重投）。验证码由买家重新获取，并提示改用 Google / Apple 登录。
+- `stale_pending`：PENDING 超过 6 小时没动（发送途中进程退出），记 FAILED / NOTIFY_STALE_PENDING。
+
+排查：
+1. `shop_messaging_send_total{outcome}` 看 sent / rejected / error 的比例；日志搜 `notification send temporarily failed`，cause 里有 SMTP 返回码（454 限流、421 服务不可用、0 连接问题）。
+2. 鉴权失败（`MailAuthenticationException`）也按临时故障重投：修好凭证后，窗口内的邮件会继续发。
+3. 5xx 与地址错误是终态（CHANNEL_EMAIL_REJECTED），不重投。零星出现是地址问题；SES 账号被暂停（554）、发件人未验证时所有邮件都这样，由 `shop-messaging-rejected-rate` 告警，这段时间的邮件不会自动补发。
+4. 渠道故障期间，每封待重投的邮件每分钟会有一条 `SimpleAsyncUncaughtExceptionHandler` 的 ERROR 日志（内容是 `notification not due for retry yet` 或临时故障），是预期噪声，随恢复消失。
+
 ## 下单与支付链路 5xx
 
 告警：`shop-checkout-5xx`（P1，结算 / 提交 / 支付确认 5 分钟 5xx > 5%）、`shop-api-5xx`（P2，全部接口 > 2%）。
@@ -170,7 +198,7 @@
 告警：`shop-jvm-heap`（P2，堆使用率 > 90% 持续 10 分钟）、`shop-restart-loop`（P2，30 分钟内重启 ≥ 2 次）。
 
 1. `docker inspect -f '{{.State.OOMKilled}} {{.RestartCount}}' {project}-web-1`；ECS 看停止原因 `OutOfMemoryError: Container killed`。
-2. 堆持续高位：可能内存泄漏或大查询（导出、报表）。先扩容止血（容器上限 `WEB_MEM_LIMIT` / `WORKER_MEM_LIMIT`，JVM 堆 ≈ 上限 × MaxRAMPercentage 65%），再取堆转储分析（`jcmd 1 GC.heap_dump`，转储含个人信息，只在受控主机分析，用后删除）。
+2. 堆持续高位：可能内存泄漏或大查询（导出、报表）。先扩容止血（容器上限 `WEB_MEM_LIMIT` / `WORKER_MEM_LIMIT`，JVM 堆 ≈ 上限 × MaxRAMPercentage 55%），再取堆转储分析（`jcmd 1 GC.heap_dump`，转储含个人信息，只在受控主机分析，用后删除）。
 3. 容器 OOM 但堆不高：非堆（元空间、线程栈、直接内存）超限，调低 MaxRAMPercentage 或调高容器上限。
 4. 本机 Docker 部署时注意整台虚拟机内存（dev + staging 共用 12GB），见 docs/runbook/self-hosted-runner.md。
 

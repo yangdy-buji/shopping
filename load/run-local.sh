@@ -67,7 +67,7 @@ docker run -d --name ${P}-mysql --network $NET -e MYSQL_DATABASE=shop -e MYSQL_U
   -e MYSQL_ROOT_PASSWORD="$DB_PWD" -e TZ=UTC --memory 1g mysql:8.4.13 \
   --character-set-server=utf8mb4 --collation-server=utf8mb4_0900_ai_ci --default-time-zone=+00:00 \
   --slow-query-log=ON --long-query-time=0.05 --log-output=TABLE --max-connections=300 >/dev/null
-docker run -d --name ${P}-redis --network $NET --memory 256m redis:7.4.12-alpine >/dev/null
+docker run -d --name ${P}-redis --network $NET --memory 256m redis:7.4.12-alpine redis-server --notify-keyspace-events Egx >/dev/null
 docker run -d --name ${P}-opensearch --network $NET -e discovery.type=single-node -e DISABLE_SECURITY_PLUGIN=true \
   -e DISABLE_INSTALL_DEMO_CONFIG=true -e OPENSEARCH_JAVA_OPTS="-Xms320m -Xmx320m" --memory 768m \
   opensearchproject/opensearch:2.19.7 >/dev/null
@@ -86,7 +86,7 @@ APP_ENV=(-e DB_HOST=${P}-mysql -e DB_USERNAME=shop -e DB_PASSWORD="$DB_PWD" -e R
   -e STRIPE_WEBHOOK_SECRET="whsec_$(openssl rand -hex 16)" -e EASYPOST_BASE_URL=http://127.0.0.1:9 -e EASYPOST_API_KEY=mock
   -e OTEL_SDK_DISABLED=true -e DB_POOL_SIZE="${DB_POOL_SIZE:-20}")
 # 带内存上限时 JVM 堆 ≈ 上限 × 65%（与 compose 一致）
-JAVA_OPTS_APP="-XX:MaxRAMPercentage=65 -Duser.timezone=UTC -Dfile.encoding=UTF-8"
+JAVA_OPTS_APP="-XX:MaxRAMPercentage=55 -XX:MaxMetaspaceSize=320m -XX:ReservedCodeCacheSize=128m -Duser.timezone=UTC -Dfile.encoding=UTF-8"
 
 echo "==> 迁移（${IMAGE}）"
 docker run --rm --network $NET "${APP_ENV[@]}" -e SPRING_PROFILES_ACTIVE=migrate -e JAVA_OPTS="$JAVA_OPTS_APP" --memory 1g "$IMAGE" \

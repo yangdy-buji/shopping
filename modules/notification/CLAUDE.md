@@ -105,3 +105,10 @@
 - 待预约提醒与超期取消文案不再说“已送达”（V202612224903）
 - `SuppressionApi` 仍无调用方：写入来源是 SES 退信 / 投诉（SNS → web-hook），待外部账号；SMTP 阶段不写抑制名单（口径见 iteration-5 #290）
 - 弃购端到端（真实购物车行 → 真实 SMTP）：app `ServiceAppointmentChainIntegrationTest#abandonedCartMailListsRealCartLinesFromTheRealCart`
+
+## 验收修复 A（变更 iteration-5 #302，取代 #291；上文 #190 的“最多 5 次”不再成立）
+- `NotificationSendApi.sendForEvent`：事件监听器一律用它（新监听器也是）。没有结果时抛异常让事件保持未完成，监听器不要捕获；并发发送方在途时先等它的结果（最多 15 秒）。`sendNow` 只给同步调用方：只试一次，临时故障记 FAILED 不抛异常
+- 退避 2、4、8、16、32、60、60 分钟，`MAX_ATTEMPTS` = 8；次数用尽 FAILED / NOTIFY_RETRY_EXHAUSTED
+- `SendLogSweepJob`（`notification.send-log-sweep`，worker，每 15 分钟）：PENDING 超过 6 小时置 FAILED / NOTIFY_STALE_PENDING
+- `NotificationSendMetrics`：`shop_notification_send_failed_total{reason}`，告警 shop-notification-send-failed
+- 测试：`NotificationSendServiceTest`、`SendLogSweepJobTest`；app `notification/application/NotificationRetryIntegrationTest`（脚本化 SMTP `ScriptedSmtpServer`）

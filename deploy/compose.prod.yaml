@@ -53,6 +53,7 @@ services:
 
   redis:
     # 不持久化、不备份（非功能与安全基线 §9：丢失会话与结算会话可接受）
+    # 启动参数继承 compose.yaml（--notify-keyspace-events Egx）；这里若另写 command，必须带上它（变更 iteration-5 #300）
     mem_limit: ${REDIS_MEM_LIMIT:-512m}
     logging: *prod-logging
 

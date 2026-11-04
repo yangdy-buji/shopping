@@ -176,7 +176,7 @@ class InboxListener {
         if (buyerId <= 0 || mappings.inboxEnabled(eventType, "BUYER", template) == 0) {
             return;
         }
-        NotificationSendApi.SendResult r = sender.sendNow(
+        NotificationSendApi.SendResult r = sender.sendForEvent(
                 new NotificationSendApi.SendNowCommand(requestId, template, "INBOX", "BUYER", buyerId, null, v));
         if ("FAILED".equals(r.status())) {
             log.warn("inbox message failed: template={} messageNo={}", template, r.messageNo());

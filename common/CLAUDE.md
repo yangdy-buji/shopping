@@ -49,3 +49,7 @@
 
 ## 一期收尾 · 切片 T（2026-11-03，变更 iteration-4 #333）
 - `common.cache.LocalCacheInvalidation`：进程内缓存跨实例失效广播；`RedisCacheInvalidation`（PUBLISH shop:cache-evict:{topic}，专用 `cacheInvalidationListenerContainer`）/ `InProcessCacheInvalidation`（无 Redis）。缓存所有者本实例先清再 broadcast，订阅回调再清；负载不得含个人信息
+
+## 验收修复 A（变更 iteration-5 #300、#303）
+- `common.redis.RedisListenerStartup`：所有 RedisMessageListenerContainer 不随容器自动启动，同步试一次，失败后台每 5 秒（`shop.redis.listener-retry-interval`）重试，Redis 连不上不让进程退出。测试 `RedisListenerStartupTest`；app `RedisDownAtStartupIntegrationTest`、`RedisSlowAtStartupIntegrationTest`、`RedisManagedModeIntegrationTest`
+- `StorageProperties` 追加 connect / socket / api-call-attempt / api-call 超时（默认 2、30、30、60 秒）

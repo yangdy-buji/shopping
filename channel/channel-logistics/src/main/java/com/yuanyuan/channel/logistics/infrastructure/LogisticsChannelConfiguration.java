@@ -18,7 +18,9 @@ class LogisticsChannelConfiguration {
     AddressVerifier addressVerifier(
             @Value("${shop.channel.logistics.address-verifier:stub}") String mode,
             @Value("${shop.channel.easypost.base-url:https://api.easypost.com}") String baseUrl,
-            @Value("${shop.channel.easypost.api-key:}") String apiKey) {
+            @Value("${shop.channel.easypost.api-key:}") String apiKey,
+            @Value("${shop.channel.easypost.address-connect-timeout:PT2S}") Duration connectTimeout,
+            @Value("${shop.channel.easypost.address-read-timeout:PT3S}") Duration readTimeout) {
         if (!"easypost".equals(mode)) {
             return new StubAddressVerifier();
         }
@@ -26,8 +28,8 @@ class LogisticsChannelConfiguration {
             throw new IllegalStateException("shop.channel.easypost.api-key must be set when address-verifier=easypost");
         }
         JdkClientHttpRequestFactory rf = new JdkClientHttpRequestFactory(
-                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build());
-        rf.setReadTimeout(Duration.ofSeconds(3));
+                HttpClient.newBuilder().connectTimeout(connectTimeout).build());
+        rf.setReadTimeout(readTimeout);
         RestClient http = RestClient.builder()
                 .baseUrl(baseUrl)
                 .requestFactory(rf)
@@ -40,7 +42,7 @@ class LogisticsChannelConfiguration {
     /**
      * EasyPost 物流供应商（取号面单、作废、轨迹、webhook）。dev / staging 指向 easypost-mock；api-key 为空时调用即报渠道不可用，webhook-secret 为空时一律拒绝。
      * label-fetch-base-url：服务端下载面单（合并打印）时把面单地址的 host 换成内部可达地址（compose 中为 http://easypost-mock:12112）。
-     * 超时：连接 3 秒、读取 10 秒（非功能与安全基线 §4，面单购买允许较长）。
+     * 超时：shop.channel.easypost.connect-timeout / read-timeout，默认连接 3 秒、读取 10 秒（非功能与安全基线 §4，面单购买允许较长）。
      */
     @Bean
     EasyPostLogisticsProvider easyPostLogisticsProvider(
@@ -48,10 +50,12 @@ class LogisticsChannelConfiguration {
             @Value("${shop.channel.easypost.api-key:}") String apiKey,
             @Value("${shop.channel.easypost.webhook-secret:}") String webhookSecret,
             @Value("${shop.channel.easypost.label-fetch-base-url:}") String labelFetchBaseUrl,
+            @Value("${shop.channel.easypost.connect-timeout:PT3S}") Duration connectTimeout,
+            @Value("${shop.channel.easypost.read-timeout:PT10S}") Duration readTimeout,
             CarrierMappingMapper mappings) {
         JdkClientHttpRequestFactory rf = new JdkClientHttpRequestFactory(
-                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
-        rf.setReadTimeout(Duration.ofSeconds(10));
+                HttpClient.newBuilder().connectTimeout(connectTimeout).build());
+        rf.setReadTimeout(readTimeout);
         RestClient http = RestClient.builder()
                 .baseUrl(baseUrl)
                 .requestFactory(rf)

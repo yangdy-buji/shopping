@@ -121,7 +121,7 @@ class VirtualMailListener {
         v.put("available", String.valueOf(e.available()));
         v.put("threshold", String.valueOf(e.threshold()));
         v.put("adminUrl", adminBaseUrl + "/fulfillment/credentials?offerId=" + e.offerId());
-        sender.sendNow(new NotificationSendApi.SendNowCommand(
+        sender.sendForEvent(new NotificationSendApi.SendNowCommand(
                 CREDENTIAL_POOL_LOW + ":" + e.eventId(), CREDENTIAL_POOL_LOW, "EMAIL", "ADMIN", 0L, opsEmail, v));
     }
 
@@ -134,7 +134,7 @@ class VirtualMailListener {
             log.info("virtual mail skipped, no recipient: template={}", template);
             return;
         }
-        sender.sendNow(new NotificationSendApi.SendNowCommand(
+        sender.sendForEvent(new NotificationSendApi.SendNowCommand(
                 requestId, template, "EMAIL", "BUYER", buyerId, to.get().email(), vars));
     }
 }

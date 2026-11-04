@@ -62,7 +62,7 @@ class ListingMailListener {
         v.put("oldestDeadline", DUE.format(e.oldestDeadlineAt()));
         v.put("submissionNos", listed);
         v.put("adminUrl", adminBaseUrl + "/listing/submissions?overdue=1");
-        sender.sendNow(new NotificationSendApi.SendNowCommand(
+        sender.sendForEvent(new NotificationSendApi.SendNowCommand(
                 TEMPLATE + ":" + e.eventId(), TEMPLATE, "EMAIL", "ADMIN", 0L, opsEmail, v));
     }
 }

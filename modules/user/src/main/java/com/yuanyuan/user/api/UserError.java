@@ -8,6 +8,8 @@ public enum UserError implements ErrorCode {
     AUTH_OTP_COOLDOWN(ErrorCategory.RATE_LIMITED, "Please wait a moment before requesting another code."),
     AUTH_OTP_INVALID(ErrorCategory.BUSINESS_RULE, "That code isn't right. Please check and try again."),
     AUTH_OTP_EXPIRED(ErrorCategory.BUSINESS_RULE, "That code has expired. Please request a new one."),
+    AUTH_OTP_SEND_FAILED(
+            ErrorCategory.UNAVAILABLE, "We couldn't send your code right now. Please try again in a moment."),
     AUTH_OTP_TOO_MANY_ATTEMPTS(ErrorCategory.BUSINESS_RULE, "Too many incorrect attempts. Please request a new code."),
     AUTH_ACCOUNT_UNAVAILABLE(ErrorCategory.FORBIDDEN, "This account can't be used. Please contact support."),
     AUTH_SOCIAL_BIND_EXPIRED(
