@@ -44,11 +44,17 @@ class VoucherDeskAdminController {
     private final SellerFulfillmentApi seller;
     private final MerchantApi merchants;
     private final AuditApi audit;
+    private final VoucherLookupRateLimiter lookupLimiter;
 
-    VoucherDeskAdminController(SellerFulfillmentApi seller, MerchantApi merchants, AuditApi audit) {
+    VoucherDeskAdminController(
+            SellerFulfillmentApi seller,
+            MerchantApi merchants,
+            AuditApi audit,
+            VoucherLookupRateLimiter lookupLimiter) {
         this.seller = seller;
         this.merchants = merchants;
         this.audit = audit;
+        this.lookupLimiter = lookupLimiter;
     }
 
     record DeskStore(String id, String name, String address, String timezone) {}
@@ -117,10 +123,11 @@ class VoucherDeskAdminController {
                 .toList();
     }
 
-    @Operation(summary = "查券：动态核销码，或 8 位备用码 + 买家手机号后 4 位")
+    @Operation(summary = "查券：动态核销码，或 8 位备用码 + 买家手机号后 4 位（每名员工每分钟限 30 次，超限 429，防枚举券码）")
     @RequirePermission(Permissions.FULFILLMENT_VOUCHER_REDEEM)
     @PostMapping("/lookup")
-    VoucherLookupResponse lookup(@RequestBody VoucherLookupRequest req) {
+    VoucherLookupResponse lookup(@RequestBody VoucherLookupRequest req, HttpServletRequest http) {
+        lookupLimiter.check(Auth.admin(http).accountId());
         return VoucherLookupResponse.of(seller.lookupVoucher(new LookupVoucherQuery(
                 SELLER, id(req.storeId(), "storeId"), req.redeemToken(), req.backupCode(), req.phoneLast4())));
     }

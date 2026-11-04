@@ -70,3 +70,6 @@
 - `application/ComplaintService`（建单查重、证据键前缀 cs/complaint/{买家}/、判定：赔付 → 下架 → 裁决 → ComplaintRuled → 结案）、`NoticeService`（实现 ReportNoticeApi；判定、下架只记本通知封禁成功的 offer、反通知联系方式密文、恢复只解封这些、站外请求方邮件 sendNow）、`NoticeRestoreDueJob`（worker，`cs.notice-restore-due`，每日提醒一次，不自动恢复）
 - `CaseService`：`OpenSpec.offerId`、`legalHold`（IP_NOTICE 自动保留）、`resolveVia`（经合法中间状态结案）；`CompensationService`：COMPLAINT_RULING 须 sourceNo = caseNo；`CsTodoCounts` 追加 COMPLAINT_PENDING_RULING、NOTICE_PENDING_REVIEW、NOTICE_RESTORE_DUE；`CsPrivacyHandler.anonymizeCase` 覆盖 complaint / report_notice
 - 测试：`domain/ComplaintAndNoticeRulesTest`；app `ComplaintReportIntegrationTest`
+
+## 波次 1 遗留修复 W1F（变更 iteration-5 #185）
+- `CsPrivacyHandler.anonymizeCase`（删除请求与 2 年留存共用）事务提交后删除投诉证据对象（ObjectStorage.delete，只删 cs/complaint/ 前缀，失败只记日志）；法律保留的工单不动

@@ -187,6 +187,12 @@ class VirtualGoodsChainIntegrationTest {
     @Autowired
     ApplicationContext ctx;
 
+    @Autowired
+    org.springframework.context.ApplicationEventPublisher publisher;
+
+    @Autowired
+    org.springframework.transaction.support.TransactionTemplate tx;
+
     final JsonMapper json = JsonMapper.builder().build();
     final String tag = UUID.randomUUID().toString().substring(0, 6);
     Browser admin;
@@ -195,6 +201,8 @@ class VirtualGoodsChainIntegrationTest {
     String store;
     String voucherOffer;
     String credentialOffer;
+    String leafId;
+    String brandId;
 
     // ---------------------------------------------------------------- 0. 后台准备
 
@@ -224,9 +232,11 @@ class VirtualGoodsChainIntegrationTest {
                         Map.of("parentId", root, "name", "Car wash " + tag, "taxCode", "txcd_20030000"))
                 .get("id")
                 .asString();
+        leafId = leaf;
         String brand = adminOk("POST", "/api/admin/v1/catalog/brands", Map.of("name", "Washbrand " + tag))
                 .get("id")
                 .asString();
+        brandId = brand;
         Map<String, Object> voucherCfg = new LinkedHashMap<>();
         voucherCfg.put("totalUses", 4);
         voucherCfg.put("validDays", 30);
@@ -532,6 +542,43 @@ class VirtualGoodsChainIntegrationTest {
                         .query(String.class)
                         .single())
                 .isEqualTo("VIEWED");
+        // 客服超时只告警升级，不自动同意（变更 iteration-5 #184）：凭证已查看，自动退等于白送
+        assertOverdueReviewOnlyEscalates(body(notAllowed).get("aftersaleNo").asString());
+        assertThat(jdbc.sql("SELECT status FROM credential_delivery WHERE delivery_no = ?")
+                        .param(deliveryNo)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("VIEWED");
+    }
+
+    /** 政策外待审核单超过时限：状态不变、不进退款、转客服（AFTERSALE_TRANSFER）、截止时间清空，再扫一轮不重复处理。 */
+    void assertOverdueReviewOnlyEscalates(String aftersaleNo) throws Exception {
+        jdbc.sql("UPDATE aftersale_order SET node_deadline_at = ? WHERE aftersale_no = ?")
+                .params(LocalDateTime.now(ZoneOffset.UTC).minusMinutes(1), aftersaleNo)
+                .update();
+        Object service = ctx.getBean("aftersaleTimeoutService");
+        Method scan = service.getClass().getDeclaredMethod("scan", int.class);
+        scan.setAccessible(true);
+        scan.invoke(service, 100);
+        assertThat(aftersaleStatus(aftersaleNo)).isEqualTo("WAIT_SELLER_AUDIT");
+        Map<String, Object> row = jdbc.sql(
+                        "SELECT case_no, node_deadline_at FROM aftersale_order WHERE aftersale_no = ?")
+                .param(aftersaleNo)
+                .query()
+                .singleRow();
+        assertThat(row.get("node_deadline_at")).isNull();
+        assertThat(row.get("case_no")).isNotNull();
+        assertThat(jdbc.sql("SELECT source_type FROM cs_case WHERE case_no = ?")
+                        .param(row.get("case_no"))
+                        .query(String.class)
+                        .single())
+                .isEqualTo("AFTERSALE_TRANSFER");
+        scan.invoke(service, 100);
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM cs_case WHERE source_type = 'AFTERSALE_TRANSFER' AND source_no = ?")
+                        .param(aftersaleNo)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1L);
     }
 
     // ---------------------------------------------------------------- 4. 数字凭证：未查看退款作废；池不足进异常队列
@@ -630,6 +677,90 @@ class VirtualGoodsChainIntegrationTest {
                 .isEqualTo("VOUCHER_EXPIRED");
         await().atMost(Duration.ofSeconds(30))
                 .untilAsserted(() -> assertThat(order(orderNo).get("status")).isEqualTo("CLOSED"));
+    }
+
+    // ---------------------------------------------------------------- 6. 不可退的券：售后转客服，超时只告警
+
+    @Test
+    @Order(6)
+    void nonRefundableVoucherReviewOnlyEscalatesOnTimeout() throws Exception {
+        Map<String, Object> cfg = new LinkedHashMap<>();
+        cfg.put("totalUses", 1);
+        cfg.put("validDays", 30);
+        cfg.put("storeIds", List.of(Long.parseLong(store)));
+        cfg.put("maxUsesPerRedemption", 1);
+        cfg.put("refundPolicy", "NON_REFUNDABLE");
+        String offerId = offer(leafId, brandId, "FINAL", "Final Sale Wash " + tag, "VOUCHER", cfg, "15.00");
+        String orderNo = placeAndPay(offerId, 1, "ctoken_vc_nr");
+        awaitStatus(orderNo, "SHIPPED");
+        HttpResponse<String> applied = buyer.post(
+                "/api/buyer/v1/aftersales",
+                json.writeValueAsString(Map.of(
+                        "requestId",
+                        "afs-nr-" + tag,
+                        "orderNo",
+                        orderNo,
+                        "type",
+                        "REFUND_ONLY_SHIPPED",
+                        "items",
+                        List.of(Map.of("itemId", String.valueOf(itemId(orderNo)))),
+                        "reasonCode",
+                        "UNUSED_VOUCHER")));
+        assertThat(applied.statusCode()).as(applied.body()).isEqualTo(200);
+        assertThat(body(applied).get("status").asString()).isEqualTo("WAIT_SELLER_AUDIT");
+        assertOverdueReviewOnlyEscalates(body(applied).get("aftersaleNo").asString());
+    }
+
+    // ---------------------------------------------------------------- 7. 过期自动退款建不出来：转客服待办
+
+    @Test
+    @Order(7)
+    void expiredVoucherRefundThatCannotBeCreatedGoesToTheCsQueue() {
+        String voucherNo = "VE" + tag;
+        for (int i = 0; i < 2; i++) { // 第二次（新事件 id）：同一张券只有一张工单
+            tx.executeWithoutResult(st -> publisher.publishEvent(new VoucherExpired(
+                    UUID.randomUUID().toString(),
+                    voucherNo,
+                    java.time.Instant.now(),
+                    voucherNo,
+                    "O-MISSING-" + tag,
+                    1L,
+                    42L,
+                    3,
+                    "EXPIRE_AUTO_REFUND",
+                    true)));
+        }
+        // 两个事件都消费完后仍只有一张（幂等键 VOUCHER_EXPIRY_REFUND:券号）
+        await().atMost(Duration.ofSeconds(30))
+                .during(Duration.ofSeconds(2))
+                .untilAsserted(() -> assertThat(jdbc.sql(
+                                        "SELECT COUNT(*) FROM cs_case WHERE source_type = 'VOUCHER_EXPIRY_REFUND' AND source_no = ?")
+                                .param(voucherNo)
+                                .query(Long.class)
+                                .single())
+                        .isEqualTo(1L));
+    }
+
+    // ---------------------------------------------------------------- 8. 查券限频（放在最后：同一员工同一分钟内的查券都计数）
+
+    @Test
+    @Order(99)
+    void voucherLookupIsRateLimitedPerOperator() throws Exception {
+        String payload =
+                json.writeValueAsString(Map.of("storeId", store, "backupCode", "00000000", "phoneLast4", "0000"));
+        HttpResponse<String> last = null;
+        int attempts = 0;
+        // 跨分钟边界时计数清零，最多多打一个窗口的量
+        while (attempts++ < 70) {
+            last = admin.send("POST", "/api/admin/v1/fulfillment/vouchers/lookup", payload, true);
+            if (last.statusCode() == 429) {
+                break;
+            }
+            assertThat(last.body()).contains("FUL_REDEEM_CODE_INVALID");
+        }
+        assertThat(last.statusCode()).as(last.body()).isEqualTo(429);
+        assertThat(last.body()).contains("COMMON_RATE_LIMITED");
+        assertThat(last.headers().firstValue("Retry-After")).isPresent();
     }
 
     // ---------------------------------------------------------------- 工具

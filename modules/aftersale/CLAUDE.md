@@ -96,3 +96,7 @@
 - `ItemApply.uses`（3 参构造器保留）、`LineSpec.uses`、aftersale_item.virtual_uses；`EligibilityView.virtual`（`VirtualRefundView`）；`ReasonCatalog.selectableVirtual`（实物申请不展示虚拟原因）
 - 迁移 V202612223264：virtual_uses 列与原因 UNUSED_VOUCHER / CODE_NOT_NEEDED / CODE_INVALID / VOUCHER_EXPIRED
 - 测试：app `VirtualGoodsChainIntegrationTest`
+
+## 波次 1 遗留修复 W1F（变更 iteration-5 #181、#184）
+- OrderRecallRefundRequired 无 recallNo（单纯封禁）→ `RecallClaims.registerBlocked`：未出库的行建系统仅退款并拦截，已出库的 GOODS 行转客服（来源 PRODUCT_BLOCKED，幂等键 子单号:行号）
+- VoucherExpired 自动退款没建出来（BizException、该行在其他售后单中）→ 转客服（来源 VOUCHER_EXPIRY_REFUND，幂等键券号）

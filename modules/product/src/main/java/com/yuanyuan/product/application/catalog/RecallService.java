@@ -86,7 +86,7 @@ class RecallService implements ProductRecallApi {
         for (Long pid : productIds) {
             ProductRow p = library.product(pid); // PRODUCT_NOT_FOUND
             if (!ProductStatus.BLOCKED.name().equals(p.status)) {
-                library.blockProduct(pid, "RECALL:" + RecallRules.trimToNull(cmd.title()), cmd.operatorId());
+                library.blockForRecall(pid, "RECALL:" + RecallRules.trimToNull(cmd.title()), cmd.operatorId());
             }
         }
         List<Long> toBan = new ArrayList<>();

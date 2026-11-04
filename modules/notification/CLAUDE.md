@@ -74,3 +74,6 @@
 
 ## 迭代 6 切片 6C（变更 iteration-5 #172、#174）
 - `FulfillmentMailListener.delayVariables` 追加 respondUrl（/delay-response?token=，无令牌回落订单页）；consentDeadline 带时刻与 PT；模板 141、142 正文改用 {{respondUrl}}（V202612224102）
+
+## 波次 1 遗留修复 W1F（变更 iteration-5 #182）
+- `application/CompensationMailListener`（邮件）与 `InboxListener.on(CompensationApproved)`（站内信）：赔付券 → COMPENSATION_COUPON_ISSUED，人工打款 → COMPENSATION_APPROVED（TRANSACTIONAL；变量 amount、compensationNo、couponsUrl / link）；映射 4201–4202、模板 4203–4206（V202612224202）；测试 `application/CompensationMailListenerTest`。上文“客服赔付不发通知”不再成立

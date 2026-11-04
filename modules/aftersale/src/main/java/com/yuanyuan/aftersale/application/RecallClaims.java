@@ -48,6 +48,7 @@ class RecallClaims implements AftersaleRecallApi {
     private static final Logger log = LoggerFactory.getLogger(RecallClaims.class);
     static final String REASON = "PRODUCT_RECALL";
     static final String CASE_SOURCE = "RECALL_REPAIR";
+    static final String BLOCK_CASE_SOURCE = "PRODUCT_BLOCKED";
 
     private final AftersaleSupport s;
     private final AftersaleStore store;
@@ -116,6 +117,43 @@ class RecallClaims implements AftersaleRecallApi {
             lines.attachAftersale(e.recallNo(), unshipped, no, now);
         }
         return no;
+    }
+
+    /**
+     * 单纯封禁（OrderRecallRefundRequired 无 recallNo，设计 售后“系统售后”）：未出库的行建系统“仅退款（未发货）”并拦截，
+     * 已出库的 GOODS 行转客服待办（每行一张，幂等键 子单号:行号）；须在事务内调用（变更 iteration-5 #181）。
+     * 行的 shippedAt 取子单全部发货时间：部分发货的子单这里仍算未出库，已离仓的包裹由拦截失败转客服（INTERCEPT_FAILED）。
+     */
+    String registerBlocked(OrderRecallRefundRequired e) {
+        OrderContext ctx = facts.load(e.bizNo(), "", false);
+        List<Long> ids = e.itemIds() == null || e.itemIds().isEmpty()
+                ? List.copyOf(ctx.lines().keySet())
+                : e.itemIds();
+        List<Long> unshipped = new ArrayList<>();
+        for (Long itemId : ids) {
+            ItemForAftersale it = ctx.items().get(itemId);
+            if (it == null || it.itemType() == ItemType.SERVICE) {
+                continue;
+            }
+            if (it.shippedAt() == null) {
+                unshipped.add(itemId);
+            } else if (it.itemType() == ItemType.GOODS
+                    && ctx.line(itemId).remainingQty().isPositive()) {
+                cs.openSystemCase(new OpenSystemCaseCommand(
+                        BLOCK_CASE_SOURCE,
+                        e.bizNo() + ":" + itemId,
+                        e.bizNo(),
+                        null,
+                        ctx.order().userId(),
+                        ctx.order().sellerId(),
+                        "Follow-up on a shipped item that is no longer sold: " + it.title(),
+                        Priority.P2));
+            }
+        }
+        return unshipped.isEmpty()
+                ? null
+                : apps.systemUnshipped(
+                        e.bizNo(), unshipped, SystemTrigger.PRODUCT_RECALL, REASON, Initiator.SYSTEM, Actor.SYSTEM);
     }
 
     @Override

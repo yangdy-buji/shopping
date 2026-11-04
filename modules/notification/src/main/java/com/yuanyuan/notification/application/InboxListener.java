@@ -5,6 +5,7 @@ import com.yuanyuan.common.event.NoLockRetry;
 import com.yuanyuan.events.aftersale.AftersaleRefunded;
 import com.yuanyuan.events.aftersale.AftersaleStatusChanged;
 import com.yuanyuan.events.cs.CaseReplied;
+import com.yuanyuan.events.cs.CompensationApproved;
 import com.yuanyuan.events.fulfillment.OrderDelivered;
 import com.yuanyuan.events.fulfillment.PackageShipped;
 import com.yuanyuan.events.promotion.CouponExpiring;
@@ -26,7 +27,7 @@ import org.springframework.transaction.annotation.Propagation;
 
 /**
  * 站内信（通知与统计 §2 映射表的“站内信”列；一期收尾 A3，变更 iteration-4 #312）：订单（确认、关闭、发货、签收）、售后（状态、退款）、
- * 券到期、客服回复、赔付券退款补发（切片 D2）。映射以 event_template_mapping 为准（渠道含 INBOX 才发）；经 sendNow(channel = INBOX) 写入，按 requestId 幂等。
+ * 券到期、客服回复、赔付券退款补发（切片 D2）、赔付通过（变更 iteration-5 #182）。映射以 event_template_mapping 为准（渠道含 INBOX 才发）；经 sendNow(channel = INBOX) 写入，按 requestId 幂等。
  * 与邮件监听器相互独立（邮件仍由各 *MailListener 发送）。站内信只给买家，不需要收件地址。
  */
 @Component
@@ -133,6 +134,16 @@ class InboxListener {
                 "INBOX:" + CouponMailListener.TEMPLATE + ":" + e.couponId(),
                 e.buyerId(),
                 v);
+    }
+
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    void on(CompensationApproved e) {
+        String template = CompensationMailListener.template(e);
+        Map<String, String> v = CompensationMailListener.variables(e);
+        if (CompensationMailListener.COUPON_TEMPLATE.equals(template)) {
+            v.put("link", "/account/coupons");
+        }
+        send("CompensationApproved", template, "INBOX:" + template + ":" + e.compensationNo(), e.userId(), v);
     }
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)

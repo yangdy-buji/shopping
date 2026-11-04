@@ -92,3 +92,7 @@
 - `VirtualGoodsChainIntegrationTest`（MySQL + Redis + stripe-mock + Mailpit，真实 HTTP，不用替身）：门店与券 / 凭证商品、凭证导入（去重、批次幂等、库里只有密文）→ 服务券发券（文案、邮件）→ 动态核销码（篡改拒绝）→ 核销台查券、核销幂等、单次上限、撤销、备用码 + 手机后 4 位 → 退剩余次数金额与券次数 → 子单 VIRTUAL_SETTLED；未核销全额退款关单；凭证二次验证查看后完成、已查看转客服；未查看退款作废、池售罄结算阻断、发放失败进异常队列后人工重试；服务券到期自动退款（经反射调 worker 的 VirtualLifecycle）
 
 - 迭代 6 切片 6C（变更 iteration-5 #170–#175）：`FulfillmentReturnChainIntegrationTest` Order 6 FTC 二次延迟全链路（真实售后与 stripe-mock）：登录态首次同意 → 二次通知（截止 = 旧期限、Mailpit 邮件带免登录链接）→ 打开链接只读、伪造 404、旧 seq 令牌 409 → 经链接同意后取消 → 全额退款；不回复 → 截止后 409 → 任务自动取消并全额退款；后台结果与来源
+
+## 波次 1 遗留修复 W1F（变更 iteration-5 #180–#189）
+- `AppIntegrationTest#openApiSchemaNamesAreUniqueWithinEachGroup`（`OpenApiSchemaNames` 收集器）：同一分组内同 schema 名的不同 DTO 即失败
+- `ComplaintReportIntegrationTest#adminEndpointsEnforcePermissionsOverRealHttp`、留存任务断言证据对象删除（ObjectStorage 用替身）；`VirtualGoodsChainIntegrationTest` 追加超时只告警、过期退款转客服、查券限频（Order 99，放最后）；`AftersaleFlowIntegrationTest` 追加单纯封禁、REPLACE 同意后到 RESHIPPED；`InventoryFlowIntegrationTest` 追加期初权限

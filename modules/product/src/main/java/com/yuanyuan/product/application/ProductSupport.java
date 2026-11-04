@@ -127,6 +127,19 @@ public class ProductSupport {
                 DomainEvent.newEventId(), String.valueOf(productId), instant(), productId, familyId, type, version));
     }
 
+    /** 产品封禁；blockSource 见 {@link ProductChanged#blockSource()}。 */
+    public void productBlocked(long productId, long familyId, int version, String blockSource) {
+        events.publishEvent(new ProductChanged(
+                DomainEvent.newEventId(),
+                String.valueOf(productId),
+                instant(),
+                productId,
+                familyId,
+                ProductChangeType.BLOCKED,
+                version,
+                blockSource));
+    }
+
     public void offerChanged(
             long offerId,
             Long productId,

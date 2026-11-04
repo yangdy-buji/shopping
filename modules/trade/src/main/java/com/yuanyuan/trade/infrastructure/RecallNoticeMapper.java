@@ -19,6 +19,7 @@ public interface RecallNoticeMapper {
     /** 任务行（public 字段，列名下划线自动映射）。 */
     class TaskRow {
         public String recallNo;
+        public String kind;
         public String productIds;
         public String offerIds;
         public String remedy;
@@ -61,12 +62,13 @@ public interface RecallNoticeMapper {
 
     @Insert("""
             INSERT IGNORE INTO recall_notice_task
-              (recall_no, product_ids, offer_ids, remedy, title, status, scan_round, cursor_item_id, rescan_at,
+              (recall_no, kind, product_ids, offer_ids, remedy, title, status, scan_round, cursor_item_id, rescan_at,
                closed_unpaid, version, created_at, updated_at)
-            VALUES (#{recallNo}, #{productIds}, #{offerIds}, #{remedy}, #{title}, 'SCANNING', 1, 0, #{rescanAt}, 0, 0, #{now}, #{now})
+            VALUES (#{recallNo}, #{kind}, #{productIds}, #{offerIds}, #{remedy}, #{title}, 'SCANNING', 1, 0, #{rescanAt}, 0, 0, #{now}, #{now})
             """)
     int insertTask(
             @Param("recallNo") String recallNo,
+            @Param("kind") String kind,
             @Param("productIds") String productIds,
             @Param("offerIds") String offerIds,
             @Param("remedy") String remedy,

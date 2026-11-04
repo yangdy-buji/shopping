@@ -3086,6 +3086,17 @@ export interface components {
             orderNo?: string;
             /** Format: date-time */
             createdAt?: string;
+            complaint?: components["schemas"]["ExportComplaint"];
+        };
+        ExportComplaint: {
+            target?: string;
+            reason?: string;
+            description?: string;
+            evidenceFiles?: string[];
+            ruling?: string;
+            rulingReason?: string;
+            /** Format: date-time */
+            ruledAt?: string;
         };
         ExportConsent: {
             purpose?: string;

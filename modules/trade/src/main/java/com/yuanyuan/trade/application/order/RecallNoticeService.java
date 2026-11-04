@@ -7,6 +7,7 @@ import com.yuanyuan.trade.api.OperatorType;
 import com.yuanyuan.trade.api.TradeRecallApi;
 import com.yuanyuan.trade.domain.RecallScan;
 import com.yuanyuan.trade.domain.RecallScan.Hit;
+import com.yuanyuan.trade.domain.RecallScan.Kind;
 import com.yuanyuan.trade.domain.RecallScan.Next;
 import com.yuanyuan.trade.domain.RecallScan.Notice;
 import com.yuanyuan.trade.domain.RecallScan.Plan;
@@ -39,6 +40,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       发完后第 1 轮等到补扫时间再扫第 2 轮，第 2 轮发完即 DONE</li>
  * </ol>
  * 每步独立短事务、按 version 条件推进，任务（trade.recall-notice）与运营“立即推进”并发时只有一个生效。
+ *
+ * <p>单纯封禁（ProductChanged(BLOCKED)，设计“交易 / 消费的事件”，变更 iteration-5 #181）复用同一套扫描与两轮推进（{@link #openBlock}，任务键
+ * {@link #blockKey}）：待支付的关单，待发货的子单发 OrderRecallRefundRequired（reason = PRODUCT_BLOCKED、无 recallNo，不发召回通知）。
  */
 @Service
 public class RecallNoticeService implements TradeRecallApi {
@@ -51,6 +55,11 @@ public class RecallNoticeService implements TradeRecallApi {
     private final TransactionTemplate tx;
     private final SysConfig config;
     private final Clock clock;
+
+    /** 单纯封禁的任务键（recall_notice_task.recall_no，VARCHAR(32)）；同一封禁事件重投得到同一个键。 */
+    public static String blockKey(long productId, int version) {
+        return "BLK" + productId + "-" + version;
+    }
 
     RecallNoticeService(
             RecallNoticeMapper mapper,
@@ -69,10 +78,21 @@ public class RecallNoticeService implements TradeRecallApi {
 
     /** 登记召回任务（ProductRecallOpened）；已登记返回 false。 */
     public boolean open(String recallNo, List<Long> productIds, List<Long> offerIds, String remedy, String title) {
+        return insert(recallNo, Kind.RECALL, productIds, offerIds, remedy, title);
+    }
+
+    /** 登记单纯封禁任务（ProductChanged(BLOCKED)）；已登记返回 false。 */
+    public boolean openBlock(String key, long productId) {
+        return insert(key, Kind.BLOCK, List.of(productId), List.of(), "", "");
+    }
+
+    private boolean insert(
+            String recallNo, Kind kind, List<Long> productIds, List<Long> offerIds, String remedy, String title) {
         LocalDateTime now = now();
         Duration delay = config.getDuration("trade.recall.rescan-delay", Duration.ofMinutes(30));
         return mapper.insertTask(
                         recallNo,
+                        kind.name(),
                         TradeJson.write(productIds == null ? List.of() : productIds),
                         TradeJson.write(offerIds == null ? List.of() : offerIds),
                         remedy,
@@ -124,9 +144,12 @@ public class RecallNoticeService implements TradeRecallApi {
         List<Long> productIds = orPlaceholder(TradeJson.readLongs(t.productIds));
         List<Long> offerIds = orPlaceholder(TradeJson.readLongs(t.offerIds));
         List<ScanRow> rows = mapper.scan(productIds, offerIds, t.cursorItemId, batch);
-        Plan plan = RecallScan.plan(rows.stream()
-                .map(r -> new Hit(r.itemId, r.orderNo, r.offerId, r.userId, r.sellerId, r.status, r.parentOrderNo))
-                .toList());
+        Plan plan = RecallScan.plan(
+                rows.stream()
+                        .map(r -> new Hit(
+                                r.itemId, r.orderNo, r.offerId, r.userId, r.sellerId, r.status, r.parentOrderNo))
+                        .toList(),
+                Kind.valueOf(t.kind));
         boolean exhausted = rows.size() < batch;
         long cursor = plan.lastItemId() == null ? t.cursorItemId : plan.lastItemId();
         String status = exhausted ? RecallScan.afterScanExhausted().name() : t.status;
@@ -192,6 +215,7 @@ public class RecallNoticeService implements TradeRecallApi {
         if (mapper.markSent(t.recallNo, n.orderNo, eventId, now()) == 0) {
             return; // 已由并发推进发出
         }
+        boolean recall = Kind.valueOf(t.kind) == Kind.RECALL;
         events.publishEvent(new OrderRecallRefundRequired(
                 eventId,
                 n.orderNo,
@@ -200,10 +224,10 @@ public class RecallNoticeService implements TradeRecallApi {
                 n.sellerId,
                 items.stream().map(i -> i.offerId).distinct().toList(),
                 items.stream().map(i -> i.itemId).toList(),
-                "PRODUCT_RECALL",
-                t.recallNo,
-                t.remedy,
-                t.title));
+                recall ? "PRODUCT_RECALL" : "PRODUCT_BLOCKED",
+                recall ? t.recallNo : null,
+                recall ? t.remedy : null,
+                recall ? t.title : null));
     }
 
     @Override

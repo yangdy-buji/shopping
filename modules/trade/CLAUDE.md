@@ -172,3 +172,7 @@
 - 提交 / 重新支付：`methodOf("PAYPAL")` → PaymentMethodType.PAYPAL（confirmationRef = PayPal 订单号）；`CheckPaymentRiskCommand` 追加 paymentIdentityType（旧构造器 CARD），风控 ATTR_PAYMENT_TYPE 传 PAYPAL
 - 订单支付方式摘要：PayPal 为“PayPal”（`OrderPaymentListener.brief`）
 - 测试 `application/checkout/PayPalMethodTest`、`application/order/PaymentBriefTest`
+
+## 波次 1 遗留修复 W1F（变更 iteration-5 #181）
+- `RecallNoticeListener` 追加 ProductChanged(BLOCKED)（blockSource = RECALL 的跳过）→ `RecallNoticeService.openBlock` + `runOnce`：复用召回扫描与两轮推进，`recall_notice_task.kind = BLOCK`（V202612224201），任务键 `blockKey` = BLK{产品}-{版本}；只登记 WAIT_SHIP 子单（`RecallScan.plan(hits, Kind)`），待支付按 PRODUCT_BLOCKED 关单，发 OrderRecallRefundRequired（reason = PRODUCT_BLOCKED，无 recallNo）
+- 测试 `domain/RecallScanTest`；app `AftersaleFlowIntegrationTest#plainProductBlockClosesUnpaidOrdersAndRefundsUnshippedLines`

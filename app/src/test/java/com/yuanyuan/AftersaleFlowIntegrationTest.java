@@ -2177,6 +2177,131 @@ class AftersaleFlowIntegrationTest {
     @Autowired
     com.yuanyuan.notification.api.NotificationSendApi notifications;
 
+    void publishBlocked(long productId, int version, String source) {
+        publish(new com.yuanyuan.events.product.ProductChanged(
+                DomainEvent.newEventId(),
+                String.valueOf(productId),
+                Instant.now(),
+                productId,
+                productId,
+                com.yuanyuan.events.product.ProductChangeType.BLOCKED,
+                version,
+                source));
+    }
+
+    /**
+     * 单纯封禁（变更 iteration-5 #181；设计 交易“消费的事件”、售后“系统售后”）：待支付的关单（PRODUCT_BLOCKED），待发货的未出库行建系统仅退款并拦截，
+     * 处理时已出库的行转客服待办，已发货子单不动，不发召回通知；重投不重复；召回单发起的封禁（blockSource = RECALL）不按单纯封禁处理。
+     */
+    @Test
+    @Order(47)
+    void plainProductBlockClosesUnpaidOrdersAndRefundsUnshippedLines() {
+        long user = nextUser();
+        long a = nextItem();
+        Seeded unshipped = seed(user, "WAIT_SHIP", null, null, "0", new Line(a, "GOODS", 1, "20.00", "0"));
+        // 扫描时还是待发货、售后处理时已全部出库（trade_order.shipped_at 已写）：转客服待办，不退款
+        long b = nextItem();
+        long c = nextItem();
+        Seeded raced = seed(
+                user,
+                "WAIT_SHIP",
+                null,
+                null,
+                "0",
+                new Line(b, "GOODS", 1, "11.00", "0"),
+                new Line(c, "GOODS", 1, "12.00", "0"));
+        jdbc.sql("UPDATE trade_order SET shipped_at = ? WHERE order_no = ?")
+                .params(LocalDateTime.now(ZoneOffset.UTC).minusHours(2), raced.orderNo())
+                .update();
+        long d = nextItem();
+        Seeded shipped = seed(user, "SHIPPED", daysAgo(3), daysAgo(1), "0", new Line(d, "GOODS", 1, "30.00", "0"));
+        long f = nextItem();
+        Seeded unpaid = seed(user, "WAIT_PAY", null, null, "0", new Line(f, "GOODS", 1, "15.00", "0"));
+        jdbc.sql(
+                        "UPDATE parent_order SET pay_status = 'UNPAID', paid_at = NULL, pay_deadline = ? WHERE parent_order_no = ?")
+                .params(LocalDateTime.now(ZoneOffset.UTC).plusMinutes(10), unpaid.parentOrderNo())
+                .update();
+        // 不相关的产品
+        long other = nextItem();
+        Seeded untouched = seed(user, "WAIT_SHIP", null, null, "0", new Line(other, "GOODS", 1, "5.00", "0"));
+        // 全部指向同一被封禁产品
+        long blockedProduct = a + 500;
+        jdbc.sql("UPDATE order_item SET product_id = ? WHERE item_id IN (?, ?, ?, ?, ?)")
+                .params(blockedProduct, a, b, c, d, f)
+                .update();
+
+        publishBlocked(blockedProduct, 3, null);
+        String key = "BLK" + blockedProduct + "-3";
+
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            assertThat(aftersaleOfOrder(unshipped.orderNo())).isNotNull();
+            assertThat(jdbc.sql(
+                                    "SELECT COUNT(*) FROM cs_case WHERE source_type = 'PRODUCT_BLOCKED' AND source_no IN (?, ?)")
+                            .params(raced.orderNo() + ":" + b, raced.orderNo() + ":" + c)
+                            .query(Long.class)
+                            .single())
+                    .isEqualTo(2L);
+        });
+        assertThat(row(aftersaleOfOrder(unshipped.orderNo())).get("system_trigger"))
+                .isEqualTo("PRODUCT_RECALL");
+        assertThat(row(aftersaleOfOrder(unshipped.orderNo())).get("type")).isEqualTo("REFUND_ONLY_UNSHIPPED");
+        // 已发货子单与不相关的单不动
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM aftersale_order WHERE order_no IN (?, ?)")
+                        .params(shipped.orderNo(), untouched.orderNo())
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM aftersale_order WHERE order_no = ?")
+                        .param(raced.orderNo())
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        // 待支付的关单
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(() -> assertThat(jdbc.sql("SELECT close_reason FROM trade_order WHERE order_no = ?")
+                                .param(unpaid.orderNo())
+                                .query(String.class)
+                                .single())
+                        .isEqualTo("PRODUCT_BLOCKED"));
+        // 单纯封禁不发召回通知、不登记召回售后行
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM inbox_message WHERE recipient_id = ? AND link LIKE '/recalls/%'")
+                        .param(user)
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM aftersale_recall_line WHERE order_no = ?")
+                        .param(unshipped.orderNo())
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertThat(jdbc.sql("SELECT kind FROM recall_notice_task WHERE recall_no = ?")
+                        .param(key)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("BLOCK");
+
+        // 重投同一封禁：任务键相同，不重复建单
+        publishBlocked(blockedProduct, 3, null);
+        await().during(Duration.ofSeconds(2))
+                .atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(jdbc.sql("SELECT COUNT(*) FROM aftersale_order WHERE order_no = ?")
+                                .param(unshipped.orderNo())
+                                .query(Long.class)
+                                .single())
+                        .isEqualTo(1L));
+
+        // 召回单发起的封禁：不建任务（由 ProductRecallOpened 处理）
+        long recallProduct = nextItem() + 500;
+        publishBlocked(recallProduct, 1, com.yuanyuan.events.product.ProductChanged.SOURCE_RECALL);
+        await().during(Duration.ofSeconds(1))
+                .atMost(Duration.ofSeconds(5))
+                .untilAsserted(() -> assertThat(jdbc.sql("SELECT COUNT(*) FROM recall_notice_task WHERE recall_no = ?")
+                                .param("BLK" + recallProduct + "-1")
+                                .query(Long.class)
+                                .single())
+                        .isZero());
+    }
+
     /** 召回通知是事务类消息：营销退订（scope = MARKETING）照常发，硬退信 / 投诉（scope = ALL）抑制（变更 iteration-5 #71）。 */
     @Test
     @Order(46)
@@ -2398,6 +2523,27 @@ class AftersaleFlowIntegrationTest {
         assertThat(row(replaced.aftersaleNo()).get("type")).isEqualTo("RESHIP");
         assertThat(status(replaced.aftersaleNo())).isEqualTo(AftersaleStatus.WAIT_SELLER_AUDIT.name());
         assertThat(aftersaleOfOrder(replace.orderNo())).isEqualTo(replaced.aftersaleNo());
+        // 运营确认换新件后同意：走已有补发流程到 RESHIPPED，看板算完成（变更 iteration-5 #186，处理 #73⑦）
+        AftersaleView approvedReship = seller.approve(new AftersaleSellerApi.ApproveAftersaleCommand(
+                rid(), 1L, 9L, replaced.aftersaleNo(), null, null, null, null, false));
+        assertThat(approvedReship.status()).isEqualTo(AftersaleStatus.RESHIPPING);
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(row(replaced.aftersaleNo()).get("reship_delivery_no"))
+                        .isNotNull());
+        publish(new ReshipDeliveryShipped(
+                DomainEvent.newEventId(),
+                replaced.aftersaleNo(),
+                Instant.now(),
+                replaced.aftersaleNo(),
+                replace.orderNo(),
+                user,
+                "DLRREPLACE",
+                List.of("9400REPLACE")));
+        awaitStatus(replaced.aftersaleNo(), AftersaleStatus.RESHIPPED);
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(
+                        () -> assertThat(recallClaims.stats(replaceRecall).completedLines())
+                                .isEqualTo(1L));
 
         // REPAIR：转客服工单（来源 RECALL_REPAIR），不建售后单；算完成
         long e = nextItem();

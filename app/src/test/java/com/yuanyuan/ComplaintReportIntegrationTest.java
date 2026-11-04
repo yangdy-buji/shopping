@@ -155,6 +155,10 @@ class ComplaintReportIntegrationTest {
     @MockitoBean
     BuyerOrderApi orders;
 
+    /** 没有 MinIO：对象存储用替身，断言证据对象的删除（变更 iteration-5 #185）。 */
+    @MockitoBean
+    com.yuanyuan.common.storage.ObjectStorage storage;
+
     @LocalServerPort
     int port;
 
@@ -187,6 +191,13 @@ class ComplaintReportIntegrationTest {
     void seed() {
         offerInOrder = offer("ON_SHELF");
         offerOther = offer("ON_SHELF");
+    }
+
+    @org.junit.jupiter.api.BeforeEach
+    void stubStorage() {
+        when(storage.presignGet(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(i -> new com.yuanyuan.common.storage.ObjectStorage.PresignedGet(
+                        "https://media.test/" + i.getArgument(0) + "?X-Amz-Signature=x", Instant.now()));
     }
 
     /** 商家商品行（只填非空列；product_id 指向不存在的产品不影响封禁 / 解封）。 */
@@ -530,6 +541,7 @@ class ComplaintReportIntegrationTest {
 
     @Test
     void retentionAnonymizesComplaintTextButNotHeldNotices() throws Exception {
+        String evidenceKey = "cs/complaint/" + (BUYER + 1) + "/" + UUID.randomUUID() + ".jpg";
         String orderNo = "R" + UUID.randomUUID().toString().substring(0, 8);
         OrderDetailView order = stubbed(orderNo);
         when(orders.detail(BUYER + 1, orderNo)).thenReturn(order);
@@ -541,7 +553,7 @@ class ComplaintReportIntegrationTest {
                 null,
                 "DELIVERY",
                 "SECRET-COMPLAINT",
-                List.of()));
+                List.of(evidenceKey)));
         ops.ruleComplaint(new OpsCaseApi.RuleComplaintCommand(
                 "ret-rule",
                 c.caseNo(),
@@ -569,6 +581,117 @@ class ComplaintReportIntegrationTest {
                         .single())
                 .as("裁决结论保留")
                 .isEqualTo("REJECT");
+        // 证据对象随匿名化删除（事务提交后），键已置空，再跑一轮不重复删除（变更 iteration-5 #185）
+        org.mockito.Mockito.verify(storage).delete(evidenceKey);
+        invoke(job, "run");
+        org.mockito.Mockito.verify(storage, org.mockito.Mockito.times(1)).delete(evidenceKey);
+
+        // 法律保留的工单：不匿名化、不删证据
+        String heldKey = "cs/complaint/" + (BUYER + 2) + "/" + UUID.randomUUID() + ".jpg";
+        String heldOrder = "H" + UUID.randomUUID().toString().substring(0, 8);
+        OrderDetailView held = stubbed(heldOrder);
+        when(orders.detail(BUYER + 2, heldOrder)).thenReturn(held);
+        CaseSummaryView h = buyerCases.createComplaint(new BuyerCaseApi.CreateComplaintCommand(
+                "ret-held",
+                BUYER + 2,
+                heldOrder,
+                ComplaintTarget.DELIVERY,
+                null,
+                "DELIVERY",
+                "HELD-COMPLAINT",
+                List.of(heldKey)));
+        ops.ruleComplaint(new OpsCaseApi.RuleComplaintCommand(
+                "ret-held-rule", h.caseNo(), Ruling.REJECT, "Delivered on time.", List.of(), null, null, AGENT));
+        jdbc.sql("UPDATE cs_case SET resolved_at = ?, legal_hold = 1 WHERE case_no = ?")
+                .params(LocalDateTime.now(ZoneOffset.UTC).minusYears(3), h.caseNo())
+                .update();
+        invoke(job, "run");
+        org.mockito.Mockito.verify(storage, org.mockito.Mockito.never()).delete(heldKey);
+    }
+
+    // ---------------------------------------------------------------- 后台接口经真实 HTTP 与 @RequirePermission（变更 iteration-5
+    // #185）
+
+    @Test
+    void adminEndpointsEnforcePermissionsOverRealHttp() throws Exception {
+        var admin = AftersaleFlowIntegrationTest.AdminClient.login(port, "admin@example.test", "Test-Admin-Password-1");
+        var finance = staff(admin, "finance", "5"); // 财务：有赔付权限，没有 cs:complaint
+        var agent = staff(admin, "agent", "4"); // 客服：cs:complaint，没有 cs:ip_notice
+        var legal = staff(admin, "legal", "29"); // 法务：cs:complaint + cs:ip_notice
+
+        String orderNo = "H" + UUID.randomUUID().toString().substring(0, 8);
+        OrderDetailView order = stubbed(orderNo);
+        when(orders.detail(BUYER + 3, orderNo)).thenReturn(order);
+        String caseNo = buyerCases
+                .createComplaint(new BuyerCaseApi.CreateComplaintCommand(
+                        "http-1", BUYER + 3, orderNo, ComplaintTarget.DELIVERY, null, "DELIVERY", "Late", List.of()))
+                .caseNo();
+        String ruling = "/api/admin/v1/cs/cases/" + caseNo + "/ruling";
+        String rule = "{\"requestId\":\"http-rule\",\"ruling\":\"REJECT\",\"reason\":\"Delivered on time.\"}";
+
+        // 未登录 401（先取 XSRF Cookie，确认挡下来的是登录而不是 CSRF）
+        var anonymous = new AftersaleFlowIntegrationTest.AdminClient(port);
+        anonymous.send("GET", "/api/admin/v1/session", null);
+        assertThat(anonymous.send("POST", ruling, rule).statusCode()).isEqualTo(401);
+        // 没有 cs:complaint：403，裁决未写入、无审计
+        HttpResponse<String> denied = finance.send("POST", ruling, rule);
+        assertThat(denied.statusCode()).as(denied.body()).isEqualTo(403);
+        assertThat(jdbc.sql("SELECT ruling FROM complaint WHERE case_no = ?")
+                        .param(caseNo)
+                        .query(String.class)
+                        .optional())
+                .isEmpty();
+        assertThat(auditCount("cs:complaint:rule", caseNo)).isZero();
+        // 有权限：200，裁决与审计同时写入
+        HttpResponse<String> allowed = agent.send("POST", ruling, rule);
+        assertThat(allowed.statusCode()).as(allowed.body()).isEqualTo(200);
+        assertThat(jdbc.sql("SELECT ruling FROM complaint WHERE case_no = ?")
+                        .param(caseNo)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("REJECT");
+        assertThat(auditCount("cs:complaint:rule", caseNo)).isEqualTo(1);
+
+        // 侵权通知：只有 cs:complaint 不够（注解放行后按工单类型判定），法务可以
+        String email = "http." + UUID.randomUUID().toString().substring(0, 8) + "@example.test";
+        Browser b = new Browser("203.0.113.92");
+        HttpResponse<String> notice =
+                b.post("/api/buyer/v1/cs/reports", dmca("n-h" + email, email, offer("ON_SHELF"), true));
+        assertThat(notice.statusCode()).as(notice.body()).isEqualTo(200);
+        String noticeNo = body(notice).get("caseNo").asString();
+        String review = "/api/admin/v1/cs/cases/" + noticeNo + "/notice/review";
+        assertThat(finance.send("POST", review, "{\"complete\":true}").statusCode())
+                .isEqualTo(403);
+        assertThat(agent.send("POST", review, "{\"complete\":true}").statusCode())
+                .isEqualTo(403);
+        HttpResponse<String> reviewed = legal.send("POST", review, "{\"complete\":true}");
+        assertThat(reviewed.statusCode()).as(reviewed.body()).isEqualTo(200);
+        assertThat(auditCount("cs:notice:review", noticeNo)).isEqualTo(1);
+        // 查看反通知方联系方式、解除法律保留只给 cs:ip_notice
+        assertThat(agent.send(
+                                "POST",
+                                "/api/admin/v1/cs/cases/" + noticeNo + "/legal-hold/release",
+                                "{\"reason\":\"test\"}")
+                        .statusCode())
+                .isEqualTo(403);
+    }
+
+    AftersaleFlowIntegrationTest.AdminClient staff(
+            AftersaleFlowIntegrationTest.AdminClient admin, String name, String roleId) throws Exception {
+        String email = name + "." + UUID.randomUUID().toString().substring(0, 8) + "@example.test";
+        JsonNode created = admin.ok(
+                "POST",
+                "/api/admin/v1/system/accounts",
+                "{\"loginEmail\":\"" + email + "\",\"name\":\"" + name + "\",\"roleIds\":[\"" + roleId + "\"]}");
+        return AftersaleFlowIntegrationTest.AdminClient.login(
+                port, email, created.get("initialPassword").asString());
+    }
+
+    long auditCount(String action, String targetId) {
+        return jdbc.sql("SELECT COUNT(*) FROM operation_log WHERE action = ? AND target_id = ?")
+                .params(action, targetId)
+                .query(Long.class)
+                .single();
     }
 
     // ---------------------------------------------------------------- 工具

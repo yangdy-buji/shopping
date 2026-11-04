@@ -85,6 +85,9 @@ public final class Permissions {
     /** 评价的商家回复（自营：运营代商家回复；商家不能删除或隐藏评价）。 */
     public static final String REVIEW_REPLY = "review:reply";
 
+    /** 期初库存录入与查看（一次性、直接记 OPENING_BALANCE_EQUITY，归财务；变更 iteration-5 #183）。 */
+    public static final String INVENTORY_OPENING_BALANCE = "inventory:opening-balance";
+
     public record Definition(String code, String name, boolean sensitive) {}
 
     public static final List<Definition> ALL = List.of(
@@ -93,6 +96,7 @@ public final class Permissions {
             new Definition(PRODUCT_PRICE, "价格管理", false),
             new Definition(PRODUCT_REVIEW, "商品审核", false),
             new Definition(INVENTORY_ADJUST, "库存调整", false),
+            new Definition(INVENTORY_OPENING_BALANCE, "期初库存录入", true),
             new Definition(LISTING_SUBMISSION, "发品提交记录", false),
             new Definition(CMS_HOME, "首页配置", false),
             new Definition(TRADE_ORDER_READ, "订单查看", false),

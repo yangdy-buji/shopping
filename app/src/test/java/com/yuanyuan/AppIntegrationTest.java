@@ -142,6 +142,10 @@ class AppIntegrationTest {
     @LocalServerPort
     int serverPort;
 
+    @Autowired
+    @org.springframework.beans.factory.annotation.Qualifier("requestMappingHandlerMapping")
+    org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping handlerMapping;
+
     /** 模块事件监听的死锁重试拦截器排在事务拦截器之前（每次重试一个新事务，迭代 4 变更 #12）。 */
     @Test
     void moduleListenersRetryLockFailuresOutsideTheTransaction() {
@@ -192,6 +196,60 @@ class AppIntegrationTest {
                             group)
                     .isEqualTo(committed);
         }
+    }
+
+    /**
+     * springdoc 按 schema 名去重：同一分组内两个不同的类同名时后者静默覆盖前者（曾发生两个 ReportRequest 互相覆盖，变更 iteration-5 #188）。
+     * 跨分组同名互不影响（各分组各自一份文档）。修复方式：改类名或 @Schema(name = …)。
+     */
+    @Test
+    void openApiSchemaNamesAreUniqueWithinEachGroup() {
+        for (String prefix : new String[] {"/api/buyer/v1/", "/api/admin/v1/", "/open/"}) {
+            OpenApiSchemaNames names = new OpenApiSchemaNames();
+            handlerMapping.getHandlerMethods().forEach((info, method) -> {
+                if (info.getPatternValues().stream().noneMatch(p -> p.startsWith(prefix))) {
+                    return;
+                }
+                names.add(method.getMethod().getGenericReturnType());
+                for (java.lang.reflect.Parameter p : method.getMethod().getParameters()) {
+                    if (p.isAnnotationPresent(org.springframework.web.bind.annotation.RequestBody.class)) {
+                        names.add(p.getParameterizedType());
+                    }
+                }
+            });
+            assertThat(names.size()).as("%s 下应收集到接口 DTO", prefix).isPositive();
+            assertThat(names.duplicates())
+                    .as("%s 下同名 DTO（springdoc 只保留其一）", prefix)
+                    .isEmpty();
+        }
+    }
+
+    /** 收集器本身：同名的两个嵌套 record 必须被拦下，含 record 组件泛型里的类型；@Schema(name) 改名后放行。 */
+    @Test
+    void schemaNameCollectorDetectsDuplicates() {
+        OpenApiSchemaNames names = new OpenApiSchemaNames();
+        names.add(SchemaProbeA.Wrapper.class);
+        names.add(SchemaProbeB.Payload.class);
+        assertThat(names.duplicates()).containsOnlyKeys("Payload");
+        OpenApiSchemaNames renamed = new OpenApiSchemaNames();
+        renamed.add(SchemaProbeA.Payload.class);
+        renamed.add(SchemaProbeC.Payload.class);
+        assertThat(renamed.duplicates()).isEmpty();
+    }
+
+    static class SchemaProbeA {
+        record Payload(String a) {}
+
+        record Wrapper(List<Payload> items) {}
+    }
+
+    static class SchemaProbeB {
+        record Payload(String b) {}
+    }
+
+    static class SchemaProbeC {
+        @io.swagger.v3.oas.annotations.media.Schema(name = "RenamedPayload")
+        record Payload(String c) {}
     }
 
     /** 事件字段改为枚举（变更 iteration-4 #212）后，event_publication 里按字符串存的旧 JSON 仍能反序列化。 */

@@ -169,6 +169,22 @@ class CatalogFlowIntegrationTest {
     @LocalServerPort
     int port;
 
+    List<com.yuanyuan.events.product.ProductChanged> blockedEvents(String productId) {
+        return recorder.all().stream()
+                .filter(com.yuanyuan.events.product.ProductChanged.class::isInstance)
+                .map(com.yuanyuan.events.product.ProductChanged.class::cast)
+                .filter(e -> e.changeType() == com.yuanyuan.events.product.ProductChangeType.BLOCKED
+                        && e.productId() == Long.parseLong(productId))
+                .toList();
+    }
+
+    long blockTasks(String productId) {
+        return jdbc.sql("SELECT COUNT(*) FROM recall_notice_task WHERE kind = 'BLOCK' AND recall_no LIKE ?")
+                .param("BLK" + productId + "-%")
+                .query(Long.class)
+                .single();
+    }
+
     @Autowired
     JdbcClient jdbc;
 
@@ -806,6 +822,12 @@ class CatalogFlowIntegrationTest {
                 "/api/admin/v1/product-library/products/" + blackProduct + "/block",
                 Map.of("reason", "CPSC recall"));
         assertThat(status(offer1)).isEqualTo("BANNED");
+        // 单纯封禁（真实入口）：没有来源，交易登记 BLOCK 任务（变更 iteration-5 #181）
+        assertThat(blockedEvents(blackProduct))
+                .singleElement()
+                .satisfies(e -> assertThat(e.blockSource()).isNull());
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(blockTasks(blackProduct)).isEqualTo(1L));
         assertThat(ok("POST", "/api/admin/v1/product-reviews/offers/unban", Map.of("offerIds", List.of(offer1)))
                         .get("failed")
                         .get(offer1)
@@ -849,6 +871,21 @@ class CatalogFlowIntegrationTest {
                         && r.recallNo().equals(recallNo)
                         && r.productIds().equals(List.of(Long.parseLong(whiteProduct)))
                         && "REFUND".equals(r.remedy()));
+        // 召回单发起的封禁（RecallService → blockForRecall）：带 RECALL 来源，交易只按召回处理、不产生 BLK 任务，
+        // 否则未出库的行会被两条路径各处理一次（变更 iteration-5 #181）
+        assertThat(blockedEvents(whiteProduct))
+                .singleElement()
+                .satisfies(e -> assertThat(e.blockSource())
+                        .isEqualTo(com.yuanyuan.events.product.ProductChanged.SOURCE_RECALL));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(jdbc.sql("SELECT kind FROM recall_notice_task WHERE recall_no = ?")
+                                .param(recallNo)
+                                .query(String.class)
+                                .optional())
+                        .contains("RECALL"));
+        await().during(Duration.ofSeconds(2))
+                .atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(blockTasks(whiteProduct)).isZero());
         JsonNode recallDetail = get("/api/admin/v1/recalls/" + recallNo);
         assertThat(recallDetail.at("/recall/status").asString()).isEqualTo("OPEN");
         assertThat(recallDetail.at("/recall/products/0/productId").asString()).isEqualTo(whiteProduct);

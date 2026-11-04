@@ -2,7 +2,6 @@ package com.yuanyuan.web.admin.settlement;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
-import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.i18n.MessageText;
@@ -11,6 +10,7 @@ import com.yuanyuan.trade.api.TaxRecalcQueryApi;
 import com.yuanyuan.trade.api.TaxRecalcQueryApi.TaxRecalcQuery;
 import com.yuanyuan.trade.api.TaxRecalcQueryApi.TaxRecalcView;
 import com.yuanyuan.user.api.Permissions;
+import com.yuanyuan.web.admin.settlement.LedgerAdminController.MoneyJson;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.Instant;
@@ -37,14 +37,6 @@ class TaxRecalcAdminController {
 
     TaxRecalcAdminController(TaxRecalcQueryApi recalc) {
         this.recalc = recalc;
-    }
-
-    record MoneyJson(String amount, String currency) {
-        static MoneyJson of(Money m) {
-            return m == null
-                    ? null
-                    : new MoneyJson(m.toPlainString(), m.currency().getCurrencyCode());
-        }
     }
 
     record TaxRecalcRow(

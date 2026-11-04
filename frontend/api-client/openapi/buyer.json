@@ -7369,6 +7369,39 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "complaint": {
+            "$ref": "#/components/schemas/ExportComplaint"
+          }
+        }
+      },
+      "ExportComplaint": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "evidenceFiles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ruling": {
+            "type": "string"
+          },
+          "rulingReason": {
+            "type": "string"
+          },
+          "ruledAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
