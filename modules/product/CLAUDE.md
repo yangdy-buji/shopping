@@ -156,3 +156,5 @@ category、attribute、attribute_value、category_attribute、brand、frontend_c
 - 邀评退出状态并入通知模块的统一偏好（REVIEW_INVITATION_EMAIL）：`CustomerReviewApi` 去掉 optOutInvitations、optOutInvitationsByToken、invitationsOptedOut，改为 `invitationOptOutUser(token)` 只校验令牌；ReviewInvitationDue 对退出的买家照发，由通知发送关口拦截。review_invite_optout 保留、不再写入
 ## 迭代 6 切片 6A（搭配服务，变更 iteration-5 #121）
 - 表 offer_service（V202612224402）；`OfferSellerApi.saveOfferServices` / `listOfferServices`；`OfferServiceView`、`ServiceSpec` 追加字段；服务 offer 不要求履约配置（OfferShelfPolicy）；ServiceType 移到 common.model
+## 波次 3 切片 U1（变更 iteration-5 #204、#211）
+- `application/offer/StockAlertProductAdapter` 实现 user 的 `StockAlertProductSource`（标题、地址、offer 能否购买）；`ProductCardView` 追加 priceHidden

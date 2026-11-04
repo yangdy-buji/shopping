@@ -13,18 +13,23 @@ import com.yuanyuan.cs.api.ComplaintView;
 import com.yuanyuan.notification.api.NotificationPrivacyApi;
 import com.yuanyuan.payment.api.SavedMethodApi;
 import com.yuanyuan.product.api.CustomerReviewApi;
+import com.yuanyuan.product.api.ProductBuyerApi;
 import com.yuanyuan.trade.api.BuyerOrderApi;
 import com.yuanyuan.trade.api.BuyerOrderTab;
+import com.yuanyuan.user.api.BuyerAssetApi;
 import com.yuanyuan.user.api.PrivacyRequestApi;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /**
  * 访问 / 导出请求的数据下载（隐私与合规“权利请求编排”：各模块返回本模块数据；一期收尾 A1，设计变更 iteration-4 #306）：
  * 下载时经各模块只读接口实时汇总——账号、地址、同意、登录设备与隐私请求（用户）、站内信（通知）、客服工单（客服）、订单与售后摘要
- * （交易、售后：按法定保留的记录同样属于本人数据，访问请求一并提供）、已保存的支付方式（支付：品牌、尾号、有效期，一期收尾切片 F #398）、评价（商品：迭代 5 切片 5B）。不在服务端另存导出副本；每次下载先由用户模块校验请求归属与 30 天有效期。
+ * （交易、售后：按法定保留的记录同样属于本人数据，访问请求一并提供）、已保存的支付方式（支付：品牌、尾号、有效期，一期收尾切片 F #398）、评价（商品：迭代 5 切片 5B）、买家资产（用户：切片 U1）。不在服务端另存导出副本；每次下载先由用户模块校验请求归属与 30 天有效期。
  */
 @Component
 class PrivacyExportAssembler {
@@ -39,6 +44,8 @@ class PrivacyExportAssembler {
     private final AftersaleBuyerApi aftersales;
     private final SavedMethodApi savedMethods;
     private final CustomerReviewApi reviews;
+    private final BuyerAssetApi assets;
+    private final ProductBuyerApi products;
 
     PrivacyExportAssembler(
             PrivacyRequestApi requests,
@@ -47,7 +54,11 @@ class PrivacyExportAssembler {
             BuyerOrderApi orders,
             AftersaleBuyerApi aftersales,
             SavedMethodApi savedMethods,
-            CustomerReviewApi reviews) {
+            CustomerReviewApi reviews,
+            BuyerAssetApi assets,
+            ProductBuyerApi products) {
+        this.assets = assets;
+        this.products = products;
         this.savedMethods = savedMethods;
         this.reviews = reviews;
         this.requests = requests;
@@ -106,6 +117,20 @@ class PrivacyExportAssembler {
             Instant createdAt,
             Instant publishedAt) {}
 
+    /** 收藏（切片 U1，变更 iteration-5 #210）；商品标题下载时取，已删除的商品为空。 */
+    record ExportFavorite(String productId, String product, Instant savedAt) {}
+
+    record ExportRecentView(String productId, String product, Instant viewedAt) {}
+
+    record ExportStockAlert(
+            String productId,
+            String offerId,
+            String product,
+            String status,
+            Instant subscribedAt,
+            Instant notifiedAt,
+            Instant expiresAt) {}
+
     /** 下载内容（买家本人的数据；toString 不输出明细）。 */
     record PrivacyDataExport(
             String requestNo,
@@ -117,7 +142,10 @@ class PrivacyExportAssembler {
             List<ExportReturn> returns,
             List<ExportPaymentMethod> savedPaymentMethods,
             List<ExportReview> reviews,
-            List<ExportNotificationPreference> notificationPreferences) {
+            List<ExportNotificationPreference> notificationPreferences,
+            List<ExportFavorite> favorites,
+            List<ExportRecentView> recentlyViewed,
+            List<ExportStockAlert> stockAlerts) {
 
         @Override
         public String toString() {
@@ -219,6 +247,16 @@ class PrivacyExportAssembler {
                         r.createdAt(),
                         r.publishedAt()))
                 .toList();
+        BuyerAssetApi.AssetExport saved = assets.exportAssets(userId);
+        Map<Long, String> titles = new HashMap<>();
+        products.batchGetCards(Stream.of(
+                                saved.favorites().stream().map(BuyerAssetApi.FavoriteView::productId),
+                                saved.views().stream().map(BuyerAssetApi.ViewedProduct::productId),
+                                saved.stockAlerts().stream().map(BuyerAssetApi.StockAlertView::productId))
+                        .flatMap(s -> s)
+                        .distinct()
+                        .toList())
+                .forEach(c -> titles.put(c.productId(), c.title()));
         return new PrivacyDataExport(
                 requestNo,
                 account.generatedAt(),
@@ -232,6 +270,24 @@ class PrivacyExportAssembler {
                 notifications.exportPreferences("BUYER", userId).stream()
                         .map(p -> new ExportNotificationPreference(
                                 p.category(), p.channel(), p.optedIn(), p.source(), p.updatedAt()))
+                        .toList(),
+                saved.favorites().stream()
+                        .map(f -> new ExportFavorite(
+                                String.valueOf(f.productId()), titles.get(f.productId()), f.createdAt()))
+                        .toList(),
+                saved.views().stream()
+                        .map(v -> new ExportRecentView(
+                                String.valueOf(v.productId()), titles.get(v.productId()), v.viewedAt()))
+                        .toList(),
+                saved.stockAlerts().stream()
+                        .map(a -> new ExportStockAlert(
+                                String.valueOf(a.productId()),
+                                String.valueOf(a.offerId()),
+                                titles.get(a.productId()),
+                                a.status().name(),
+                                a.subscribedAt(),
+                                a.notifiedAt(),
+                                a.expiresAt()))
                         .toList());
     }
 

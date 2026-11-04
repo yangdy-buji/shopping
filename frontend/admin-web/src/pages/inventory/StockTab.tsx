@@ -56,6 +56,7 @@ export function StockTab() {
           { title: "已扣减未出库", dataIndex: "committed" },
           { title: "残次", dataIndex: "defective" },
           { title: "安全库存", dataIndex: "safetyStock" },
+          { title: "到货通知订阅", dataIndex: "stockAlertSubscribers", render: (v?: number | string) => v ?? 0 },
           {
             title: "状态",
             render: (_, r) => (

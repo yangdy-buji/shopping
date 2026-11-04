@@ -103,7 +103,10 @@ public interface ProductBuyerApi {
             List<FrontendCategoryNode> children,
             String slug) {}
 
-    /** @param onSale 是否有在售 offer（不含 gift_only）；价格由 web-buyer 从 PriceQueryApi 取 */
+    /**
+     * @param onSale 是否有在售 offer（不含 gift_only）；价格由 web-buyer 从 PriceQueryApi 取
+     * @param priceHidden 默认 offer 的 cap_flags 位 3：买家端不输出价格（切片 U1 收藏与最近浏览）
+     */
     record ProductCardView(
             long productId,
             long familyId,
@@ -113,5 +116,6 @@ public interface ProductBuyerApi {
             String url,
             ProductStatus status,
             boolean onSale,
-            Long defaultOfferId) {}
+            Long defaultOfferId,
+            boolean priceHidden) {}
 }

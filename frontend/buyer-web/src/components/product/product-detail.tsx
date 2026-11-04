@@ -1,3 +1,5 @@
+import { FavoriteButton } from "@/components/assets/product-asset-buttons";
+import { RecentViewTracker } from "@/components/assets/recent-views";
 import { TrackEvent } from "@/components/consent/track-event";
 import { ClaimableCoupons, PromotionTags } from "@/components/promotion/coupons";
 import { BuyBox } from "./buy-box";
@@ -29,6 +31,7 @@ export function ProductDetail({ page, ratingSummary }: { page: ProductPage; rati
   return (
     <article className="space-y-10">
       {offer?.offerId && <TrackEvent event="view_item" params={itemParams(offer.offerId, offer.price?.unitPrice)} />}
+      {page.productId && <RecentViewTracker productId={page.productId} />}
       <script
         type="application/ld+json"
         // 已转义 “<”，商家内容不能闭合 script
@@ -50,6 +53,7 @@ export function ProductDetail({ page, ratingSummary }: { page: ProductPage; rati
           {offer?.offerId && <PromotionTags offerId={offer.offerId} />}
           <VariantSelector groups={variantGroups(page)} />
           <BuyBox page={page} offer={offer} />
+          {page.productId && <FavoriteButton productId={page.productId} returnTo={page.url ?? "/"} />}
           {offer?.offerId && <ClaimableCoupons offerId={offer.offerId} compact />}
           {offer?.offerId && (
             <p className="text-sm">

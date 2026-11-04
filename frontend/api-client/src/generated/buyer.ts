@@ -57,6 +57,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/account/favorites/{productId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 收藏（重复收藏无害；最多 1000 件） */
+        put: operations["addFavorite"];
+        post?: never;
+        /** 取消收藏（幂等） */
+        delete: operations["removeFavorite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/vouchers/{voucherNo}/redeem-token": {
         parameters: {
             query?: never;
@@ -1150,6 +1168,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/account/stock-alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 我的到货通知（等待中与已通知，size ≤ 50） */
+        get: operations["listStockAlerts"];
+        put?: never;
+        /** 订阅到货通知（只接受当前无货的实物商品；重复订阅无害） */
+        post: operations["subscribeStockAlert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/account/recent-views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 最近浏览（最近的在前，limit ≤ 50） */
+        get: operations["listRecentViews"];
+        put?: never;
+        /** 记录一次浏览（拒绝分析类同意时不写，recorded = false） */
+        post: operations["recordRecentView"];
+        /** 清空最近浏览 */
+        delete: operations["clearRecentViews"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/account/recent-views/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 合并游客本地的最近浏览（登录后调用一次） */
+        post: operations["mergeRecentViews"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/account/recalls/claims": {
         parameters: {
             query?: never;
@@ -1884,6 +1956,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/catalog/product-cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 按 id 取商品卡片（最多 50 个，顺序与入参一致，不存在的不返回） */
+        get: operations["listProductCards"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/catalog/home": {
         parameters: {
             query?: never;
@@ -2105,6 +2194,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/account/product-asset-state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 详情页：当前买家是否已收藏、是否在等到货 */
+        get: operations["getProductAssetState"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/account/notification-preferences": {
         parameters: {
             query?: never;
@@ -2114,6 +2220,23 @@ export interface paths {
         };
         /** 通知偏好中心：全部偏好项 */
         get: operations["listNotificationPreferences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/account/favorites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 收藏列表（最近收藏的在前，size ≤ 50；失效商品 available = false） */
+        get: operations["listFavorites"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2185,6 +2308,23 @@ export interface paths {
         post?: never;
         /** 远程登出某个设备 */
         delete: operations["revoke"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/account/stock-alerts/{offerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 取消到货通知（幂等） */
+        delete: operations["cancelStockAlert"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2865,6 +3005,28 @@ export interface components {
             residential?: boolean;
             messages?: string[];
         };
+        SubscribeStockAlertRequest: {
+            productId?: string;
+            offerId?: string;
+        };
+        RecordViewRequest: {
+            productId?: string;
+        };
+        RecordViewResponse: {
+            recorded?: boolean;
+        };
+        MergeViewEntry: {
+            productId?: string;
+            /** Format: date-time */
+            viewedAt?: string;
+        };
+        MergeViewsRequest: {
+            items?: components["schemas"]["MergeViewEntry"][];
+        };
+        MergeViewsResponse: {
+            /** Format: int32 */
+            merged?: number;
+        };
         RecallClaimRequest: {
             requestId?: string;
             recallNo?: string;
@@ -3300,6 +3462,12 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
         };
+        ExportFavorite: {
+            productId?: string;
+            product?: string;
+            /** Format: date-time */
+            savedAt?: string;
+        };
         ExportMessage: {
             title?: string;
             body?: string;
@@ -3346,6 +3514,12 @@ export interface components {
             /** Format: date-time */
             lastLoginAt?: string;
         };
+        ExportRecentView: {
+            productId?: string;
+            product?: string;
+            /** Format: date-time */
+            viewedAt?: string;
+        };
         ExportReturn: {
             aftersaleNo?: string;
             orderNo?: string;
@@ -3378,6 +3552,18 @@ export interface components {
             /** Format: date-time */
             revokedAt?: string;
         };
+        ExportStockAlert: {
+            productId?: string;
+            offerId?: string;
+            product?: string;
+            status?: string;
+            /** Format: date-time */
+            subscribedAt?: string;
+            /** Format: date-time */
+            notifiedAt?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+        };
         PrivacyDataExport: {
             requestNo?: string;
             /** Format: date-time */
@@ -3390,6 +3576,9 @@ export interface components {
             savedPaymentMethods?: components["schemas"]["ExportPaymentMethod"][];
             reviews?: components["schemas"]["ExportReview"][];
             notificationPreferences?: components["schemas"]["ExportNotificationPreference"][];
+            favorites?: components["schemas"]["ExportFavorite"][];
+            recentlyViewed?: components["schemas"]["ExportRecentView"][];
+            stockAlerts?: components["schemas"]["ExportStockAlert"][];
         };
         PrivacyRequestView: {
             requestNo?: string;
@@ -3809,6 +3998,26 @@ export interface components {
             didYouMean?: string;
             redirectUrl?: string;
         };
+        AssetMoney: {
+            amount?: string;
+            currency?: string;
+        };
+        BuyerAssetCard: {
+            productId?: string;
+            title?: string;
+            mainImage?: string;
+            brandName?: string;
+            url?: string;
+            offerId?: string;
+            price?: components["schemas"]["AssetMoney"];
+            strikePrice?: components["schemas"]["AssetMoney"];
+            priceHidden?: boolean;
+            available?: boolean;
+            outOfStock?: boolean;
+        };
+        ProductCardList: {
+            items?: components["schemas"]["BuyerAssetCard"][];
+        };
         Banner: {
             image?: string;
             alt?: string;
@@ -4006,6 +4215,52 @@ export interface components {
             amount?: components["schemas"]["AfsMoney"];
             block?: string;
         };
+        StockAlertItem: {
+            offerId?: string;
+            product?: components["schemas"]["BuyerAssetCard"];
+            status?: string;
+            /** Format: date-time */
+            subscribedAt?: string;
+            /** Format: date-time */
+            notifiedAt?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+        };
+        StockAlertPage: {
+            items?: components["schemas"]["StockAlertItem"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        RecentViewItem: {
+            product?: components["schemas"]["BuyerAssetCard"];
+            /** Format: date-time */
+            viewedAt?: string;
+        };
+        RecentViewList: {
+            items?: components["schemas"]["RecentViewItem"][];
+        };
+        ProductAssetState: {
+            favorited?: boolean;
+            stockAlertWaiting?: boolean;
+        };
+        FavoriteItem: {
+            product?: components["schemas"]["BuyerAssetCard"];
+            /** Format: date-time */
+            savedAt?: string;
+        };
+        FavoritePage: {
+            items?: components["schemas"]["FavoriteItem"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
         ClosureCheckResponse: {
             canClose?: boolean;
             blockers?: string[];
@@ -4137,6 +4392,46 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["NotificationPreferenceList"];
                 };
+            };
+        };
+    };
+    addFavorite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    removeFavorite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -5829,6 +6124,140 @@ export interface operations {
             };
         };
     };
+    listStockAlerts: {
+        parameters: {
+            query?: {
+                page?: number;
+                /** @description Page size, at most 50; larger values are truncated to 50. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["StockAlertPage"];
+                };
+            };
+        };
+    };
+    subscribeStockAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubscribeStockAlertRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listRecentViews: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RecentViewList"];
+                };
+            };
+        };
+    };
+    recordRecentView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordViewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RecordViewResponse"];
+                };
+            };
+        };
+    };
+    clearRecentViews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    mergeRecentViews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeViewsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MergeViewsResponse"];
+                };
+            };
+        };
+    };
     claim_1: {
         parameters: {
             query?: never;
@@ -6822,6 +7251,28 @@ export interface operations {
             };
         };
     };
+    listProductCards: {
+        parameters: {
+            query: {
+                productIds: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ProductCardList"];
+                };
+            };
+        };
+    };
     home: {
         parameters: {
             query?: {
@@ -7097,6 +7548,29 @@ export interface operations {
             };
         };
     };
+    getProductAssetState: {
+        parameters: {
+            query: {
+                productId: number;
+                offerId?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ProductAssetState"];
+                };
+            };
+        };
+    };
     listNotificationPreferences: {
         parameters: {
             query?: never;
@@ -7113,6 +7587,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["NotificationPreferenceList"];
+                };
+            };
+        };
+    };
+    listFavorites: {
+        parameters: {
+            query?: {
+                page?: number;
+                /** @description Page size, at most 50; larger values are truncated to 50. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FavoritePage"];
                 };
             };
         };
@@ -7190,6 +7688,26 @@ export interface operations {
         responses: {
             /** @description No Content */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    cancelStockAlert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offerId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -108,3 +108,13 @@
 
 ## 迭代 6 切片 6A（变更 iteration-5 #135）
 - 权限点 fulfillment:service:provider / dispatch / technician；V202612224405 授自营运营（技师端不进预置角色）并登记 data_inventory 3901–3903（RETAINED）
+
+## 波次 3 切片 U1 买家资产（变更 iteration-5 #200–#213）
+- `BuyerAssetApi`（`application/BuyerAssetService`）：收藏（上限 1000）、最近浏览（`domain/BuyerAssetRules`：90 天、200 条、合并规则；未拒绝分析类同意才记录）、到货通知（等待上限 200、90 天、重新订阅复用行）；同步监听 `ConsentChanged`：拒绝分析 → 清空最近浏览，撤回营销邮件 → 取消等待中的到货通知
+- `application/StockAlertDispatcher`：监听 StockChanged（stock_alert_wave 防乱序），按订阅顺序分批发布 `StockAlertTriggered`；`StockAlertProductSource`（api，商品模块实现）
+- `application/BuyerAssetJobs`（worker）：user.stock-alert-dispatch（每分钟）、user.buyer-asset-retention（每日）
+- 隐私：`UserPrivacyHandler` 计数与删除三张表；data_inventory 4501–4503
+- 依赖方向不变（notification api：`PreferenceKey.BACK_IN_STOCK_EMAIL`）
+- 表 favorite、browse_history、stock_alert、stock_alert_wave（V202612224501）；sys_config user.stock-alert.batch-size（V202612224503）
+- 错误码 USER_FAVORITE_LIMIT、USER_STOCK_ALERT_LIMIT、USER_STOCK_ALERT_NOT_AVAILABLE
+- 测试 `domain/BuyerAssetRulesTest`；app `BuyerAssetIntegrationTest`

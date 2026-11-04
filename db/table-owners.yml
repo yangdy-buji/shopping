@@ -28,6 +28,10 @@ user:
   - legal_hold
   - email_change_request
   - risk_identity_link
+  - favorite
+  - browse_history
+  - stock_alert
+  - stock_alert_wave
   - admin_account
   - permission
   - admin_role

@@ -232,3 +232,25 @@ describe("ProductUnavailable", () => {
     expect(screen.getByRole("link", { name: "Continue shopping" }).getAttribute("href")).toBe("/");
   });
 });
+
+describe("到货通知按钮（切片 U1）", () => {
+  const button = () => screen.queryByRole("button", { name: "Email me when it's back" });
+
+  it("库存无货的实物显示", () => {
+    render(<BuyBox page={pageFixture({ availability: "OUT_OF_STOCK" })} offer={offerFixture({ inStock: false, purchasable: false, fulfillmentType: "PHYSICAL" })} />);
+    expect(button()).toBeTruthy();
+  });
+
+  it("有库存但没有有效价格：不显示（后端也不接受）", () => {
+    render(<BuyBox page={pageFixture({ availability: "OUT_OF_STOCK" })} offer={offerFixture({ inStock: true, purchasable: false, price: undefined, fulfillmentType: "PHYSICAL" })} />);
+    expect(button()).toBeNull();
+  });
+
+  it("停产与虚拟商品不显示", () => {
+    const { unmount } = render(<BuyBox page={pageFixture({ availability: "DISCONTINUED" })} offer={offerFixture({ inStock: false, purchasable: false, fulfillmentType: "PHYSICAL" })} />);
+    expect(button()).toBeNull();
+    unmount();
+    render(<BuyBox page={pageFixture({ availability: "OUT_OF_STOCK" })} offer={offerFixture({ inStock: false, purchasable: false, fulfillmentType: "CREDENTIAL" })} />);
+    expect(button()).toBeNull();
+  });
+});

@@ -44,11 +44,14 @@ const ROWS: Row[] = [
   },
   {
     category: "Internet or other electronic network activity",
-    examples: "Browser and device type, sign-in history; with your consent, pages and products viewed",
+    examples:
+      "Browser and device type, sign-in history; recently viewed items unless you turn off analytics; favorites and back-in-stock alerts; with your consent, pages and products viewed in analytics",
     sources: "Your browser and device",
-    purposes: "Account security and fraud prevention; with consent, analytics to improve the site",
+    purposes:
+      "Account security and fraud prevention; showing your saved and recently viewed items and sending alerts you ask for; with consent, analytics to improve the site",
     disclosedTo: "Cloud hosting; Google Analytics only if you allow analytics cookies",
-    retention: "Security logs 1 year; analytics data up to 14 months",
+    retention:
+      "Security logs 1 year; analytics data up to 14 months; recently viewed items 90 days; back-in-stock alerts 1 year; favorites until removed",
   },
   {
     category: "Approximate geolocation",
