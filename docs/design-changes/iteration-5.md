@@ -335,3 +335,11 @@
 | # | 主题 | 内容 | 理由 | 设计出处 | 状态 |
 | --- | --- | --- | --- | --- | --- |
 | 293 | 帮助页进 sitemap | U2 的 `SitemapService.pageUrls` 追加 `/help` 与生效中的帮助文章 `/help/{slug}`（lastmod 取生效时间，不受 site.legal-pages 控制；发布后最迟 15 分钟随 search.sitemap-generate 进文件）。下线的文章随之移除 | U2 与 U3 各自留了“合并后补”的接线，同模块内调用，接线很小 | 搜索与导购“SEO 与 sitemap”；买家端 #20 | 已回写（2026-11-04） |
+| 293 | 帮助页进 sitemap | U2 的 `SitemapService.pageUrls` 追加 `/help` 与生效中的帮助文章 `/help/{slug}`（lastmod 取生效时间，不受 site.legal-pages 控制；发布后最迟 15 分钟随 search.sitemap-generate 进文件）。下线的文章随之移除 | U2 与 U3 各自留了“合并后补”的接线，同模块内调用，接线很小 | 搜索与导购“SEO 与 sitemap”；买家端 #20 | 待回写 |
+
+## 部署与容量（2026-11-04）
+
+| # | 主题 | 内容 | 理由 | 设计出处 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| 294 | web / worker JVM 内存 | 容器 `MALLOC_ARENA_MAX=2`；堆占比由 `JAVA_HEAP_PERCENT` 控制（缺省 55%，prod 65%） | dev 实测堆约 440MB、非堆约 210MB，容器匿名内存却到 1.17GB，超过 1152MB 上限被 cgroup OOM 杀掉（一期功能全部合入后稳定复现，表现为网关 502）。多出的约 500MB 判断来自 G1 提交到上限不归还与 glibc arena；类生产压测时复核 | 非功能与安全基线 | 已回写（2026-11-04） |
+
