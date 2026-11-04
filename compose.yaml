@@ -285,7 +285,10 @@ services:
       SPRING_PROFILES_ACTIVE: web
       OTEL_SERVICE_NAME: shop-web
       # 给非堆（类元数据、线程栈、OTel 代理）留出空间，避免逼近容器上限被 OOM 杀掉
-      JAVA_OPTS: -XX:MaxRAMPercentage=65 -Duser.timezone=UTC -Dfile.encoding=UTF-8
+      # 堆占比与 glibc arena：2026-11-04 dev 实测堆只用约 440MB、非堆约 210MB，但容器匿名内存到 1.17GB 被 cgroup OOM 杀掉，
+      # 多出的来自 G1 提交到上限后不归还与 glibc 多线程 arena。小容器（1152MB）占比 55%，prod 2GB 上限经 JAVA_HEAP_PERCENT 用 65%
+      MALLOC_ARENA_MAX: 2
+      JAVA_OPTS: -XX:MaxRAMPercentage=${JAVA_HEAP_PERCENT:-55} -Duser.timezone=UTC -Dfile.encoding=UTF-8
     # 镜像以 -XX:MaxRAMPercentage=75 启动：不设容器上限时 JVM 按整台虚拟机内存定堆，dev 与 staging 四个 JVM 会挤爆
     # 8GB 的 Colima（staging 部署时 dev 的 web 曾被系统杀掉重启）。设上限后堆 ≈ 上限 × JAVA_OPTS 中的 MaxRAMPercentage
     mem_limit: ${WEB_MEM_LIMIT:-1152m}
@@ -303,7 +306,10 @@ services:
       SPRING_PROFILES_ACTIVE: worker
       OTEL_SERVICE_NAME: shop-worker
       # 给非堆（类元数据、线程栈、OTel 代理）留出空间，避免逼近容器上限被 OOM 杀掉
-      JAVA_OPTS: -XX:MaxRAMPercentage=65 -Duser.timezone=UTC -Dfile.encoding=UTF-8
+      # 堆占比与 glibc arena：2026-11-04 dev 实测堆只用约 440MB、非堆约 210MB，但容器匿名内存到 1.17GB 被 cgroup OOM 杀掉，
+      # 多出的来自 G1 提交到上限后不归还与 glibc 多线程 arena。小容器（1152MB）占比 55%，prod 2GB 上限经 JAVA_HEAP_PERCENT 用 65%
+      MALLOC_ARENA_MAX: 2
+      JAVA_OPTS: -XX:MaxRAMPercentage=${JAVA_HEAP_PERCENT:-55} -Duser.timezone=UTC -Dfile.encoding=UTF-8
     mem_limit: ${WORKER_MEM_LIMIT:-1152m}
 
   buyer-web:
