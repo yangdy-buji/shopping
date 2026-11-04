@@ -200,6 +200,8 @@ class ProductPageAssembler {
                                 case PHYSICAL -> inStock.getOrDefault(b.offerId(), false);
                                 case CREDENTIAL -> pool.getOrDefault(b.offerId(), 0) > 0;
                                 case VOUCHER -> true;
+                                // 服务 offer 只能挂在主商品下，不能单独购买
+                                case SERVICE_APPOINTMENT -> false;
                             };
                     boolean hasPrice = p != null && p.unitPrice().amount().signum() > 0;
                     return new Offer(

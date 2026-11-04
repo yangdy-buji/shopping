@@ -18,6 +18,7 @@ import com.yuanyuan.trade.api.CouponMode;
 import com.yuanyuan.trade.api.TradeError;
 import com.yuanyuan.trade.application.FieldWhitelist;
 import com.yuanyuan.trade.application.pricing.OfferCheckStep;
+import com.yuanyuan.trade.domain.CheckoutSession;
 import com.yuanyuan.trade.domain.CheckoutSession.Input;
 import com.yuanyuan.trade.domain.CheckoutSession.LineInput;
 import com.yuanyuan.trade.domain.SplitPlanner;
@@ -30,7 +31,7 @@ import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 /**
- * 结算页操作处理器（赠品、服务、时段返回 CHECKOUT_ACTION_UNSUPPORTED，见 {@link CheckoutService}；选券随迭代 3 切片 2）。
+ * 结算页操作处理器（买赠 N 选 M 返回 CHECKOUT_ACTION_UNSUPPORTED，见 {@link CheckoutService}；选券随迭代 3 切片 2）。
  *
  * <p>约定（专题 09 §4.2–§4.4）：处理器是“输入 → 新输入”的纯变换，只校验与改写 {@link Input}，不计价、不写 Redis；
  * 同批操作依次作用在上一个处理器的输出上，任一抛 {@link CheckoutActionHandler.Invalid} 整批作废（CheckoutService 转为
@@ -516,6 +517,104 @@ final class CheckoutActionHandlers {
                 }
             }
             return Outcome.of(in.withAttrs(order, group));
+        }
+    }
+
+    /** TOGGLE_SERVICE（FULL）：校验服务属于该 offer；互斥组内只留一个；旧机回收须搭配上门类服务；INCLUDED 不可去掉。占用释放由 CheckoutServices.normalize 统一处理。 */
+    @Component
+    static class ToggleService implements CheckoutActionHandler<CheckoutAction.ToggleService> {
+
+        private final CheckoutServices services;
+
+        ToggleService(CheckoutServices services) {
+            this.services = services;
+        }
+
+        @Override
+        public Class<CheckoutAction.ToggleService> actionType() {
+            return CheckoutAction.ToggleService.class;
+        }
+
+        @Override
+        public Outcome apply(CheckoutSession.Input in, CheckoutAction.ToggleService a, Context ctx) {
+            CheckoutSession.LineInput line = in.line(a.lineKey())
+                    .orElseThrow(
+                            () -> new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "lineNotFound")));
+            List<com.yuanyuan.product.api.OfferServiceView> bound = services.servicesOf(line.offerId());
+            com.yuanyuan.product.api.OfferServiceView target = bound.stream()
+                    .filter(s -> s.serviceOfferId() == a.serviceOfferId())
+                    .findFirst()
+                    .orElseThrow(() ->
+                            new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "serviceNotBound")));
+            if ("INCLUDED".equals(target.mode())) {
+                throw new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "serviceIncluded"));
+            }
+            List<Long> next = com.yuanyuan.trade.domain.ServiceSelection.toggle(
+                    bound, line.services(), a.serviceOfferId(), a.selected());
+            if (next == null) {
+                throw new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "serviceRequiresOnSite"));
+            }
+            List<CheckoutSession.LineInput> lines = in.mutableLines();
+            lines.replaceAll(l -> l.lineKey().equals(a.lineKey()) ? l.withServices(next) : l);
+            return Outcome.of(in.withLines(lines));
+        }
+
+        @Override
+        public RecalcScope scope(CheckoutAction.ToggleService a) {
+            return RecalcScope.FULL;
+        }
+    }
+
+    /**
+     * HOLD_SLOT：调履约 holdSlot（键 = sid + 服务行键，15 分钟），换时段同键替换。设计范围 NONE，这里按 PRICE 重算：
+     * 选了时段后 SLOT_REQUIRED 警告要消失、submitToken 要刷新（变更 iteration-5 #122）。
+     */
+    @Component
+    static class HoldSlot implements CheckoutActionHandler<CheckoutAction.HoldSlot> {
+
+        private final CheckoutServices services;
+        private final com.yuanyuan.fulfillment.api.ServiceAppointmentApi appointments;
+
+        HoldSlot(CheckoutServices services, com.yuanyuan.fulfillment.api.ServiceAppointmentApi appointments) {
+            this.services = services;
+            this.appointments = appointments;
+        }
+
+        @Override
+        public Class<CheckoutAction.HoldSlot> actionType() {
+            return CheckoutAction.HoldSlot.class;
+        }
+
+        @Override
+        public Outcome apply(CheckoutSession.Input in, CheckoutAction.HoldSlot a, Context ctx) {
+            boolean valid = false;
+            for (CheckoutSession.LineInput l : in.lines()) {
+                for (com.yuanyuan.product.api.OfferServiceView s : services.servicesOf(l.offerId())) {
+                    boolean on = "INCLUDED".equals(s.mode()) || l.services().contains(s.serviceOfferId());
+                    if (on
+                            && s.kind().deliveredByProvider()
+                            && com.yuanyuan.trade.domain.TradeKeys.serviceLineKey(l.lineKey(), s.serviceOfferId())
+                                    .equals(a.serviceLineKey())) {
+                        valid = true;
+                    }
+                }
+            }
+            if (!valid) {
+                throw new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "slotNotApplicable"));
+            }
+            com.yuanyuan.fulfillment.api.ServiceAppointmentApi.SlotHoldView v =
+                    appointments.holdSlot(new com.yuanyuan.fulfillment.api.ServiceAppointmentApi.HoldSlotCommand(
+                            ctx.sid(), a.serviceLineKey(), ctx.userId(), a.slotId(), null, null));
+            java.util.Map<String, CheckoutSession.SlotHold> holds = new java.util.LinkedHashMap<>(in.holds());
+            holds.put(
+                    a.serviceLineKey(),
+                    new CheckoutSession.SlotHold(a.serviceLineKey(), v.slotId(), v.holdNo(), v.expiresAt()));
+            return Outcome.of(in.withSlotHolds(holds));
+        }
+
+        @Override
+        public RecalcScope scope(CheckoutAction.HoldSlot a) {
+            return RecalcScope.PRICE;
         }
     }
 }

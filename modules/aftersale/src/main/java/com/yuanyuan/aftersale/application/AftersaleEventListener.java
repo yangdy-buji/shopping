@@ -35,6 +35,8 @@ import com.yuanyuan.events.fulfillment.ShipmentDelayed;
 import com.yuanyuan.events.fulfillment.ShipmentPickedUp;
 import com.yuanyuan.events.fulfillment.TrackingNotActivated;
 import com.yuanyuan.events.fulfillment.VoucherExpired;
+import com.yuanyuan.events.fulfillment.WorkOrderCancelled;
+import com.yuanyuan.events.fulfillment.WorkOrderFailed;
 import com.yuanyuan.events.payment.DisputeClosed;
 import com.yuanyuan.events.payment.DisputeOpened;
 import com.yuanyuan.events.payment.RefundFailed;
@@ -45,7 +47,9 @@ import com.yuanyuan.payment.api.RefundBizType;
 import com.yuanyuan.trade.api.CancelRequestReason;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.modulith.events.ApplicationModuleListener;
@@ -416,6 +420,54 @@ class AftersaleEventListener {
             store.touchNode(a, choiceNode, d);
         }
         return a.no();
+    }
+
+    // ---------------------------------------------------------------- 上门服务（迭代 6 切片 6A）
+
+    /** 工单 FAILED（买家第二次爽约、现场不具备条件、无产能）：建联动售后单全额退服务费；商品不受影响。 */
+    @ApplicationModuleListener
+    void on(WorkOrderFailed e) {
+        if (!guard.firstTime(e.eventId(), "aftersale.workOrderFailed")) {
+            return;
+        }
+        systemSafe(
+                "WO_FAILED:" + e.bizNo(),
+                () -> apps.systemService(e.orderNo(), e.itemId(), SystemTrigger.WORK_ORDER_FAILED));
+    }
+
+    /** 60 天未预约取消、合并上门的主工单被取消：退服务费。售后自己取消的工单（AFTERSALE_REFUND 等）已在售后单内，不重复。 */
+    @ApplicationModuleListener
+    void on(WorkOrderCancelled e) {
+        if (!guard.firstTime(e.eventId(), "aftersale.workOrderCancelled")) {
+            return;
+        }
+        if ("SCHEDULE_EXPIRED".equals(e.cancelReason()) || "COMBINED_CANCELLED".equals(e.cancelReason())) {
+            systemSafe(
+                    "WO_CANCELLED:" + e.bizNo(),
+                    () -> apps.systemService(
+                            e.orderNo(),
+                            e.itemId(),
+                            "SCHEDULE_EXPIRED".equals(e.cancelReason())
+                                    ? SystemTrigger.SCHEDULE_EXPIRED
+                                    : SystemTrigger.LINKED_SERVICE));
+        }
+    }
+
+    /** 主商品退款成功：为服务子行建联动售后单并取消工单。 */
+    @ApplicationModuleListener
+    void on(com.yuanyuan.events.aftersale.AftersaleRefunded e) {
+        if (!guard.firstTime(e.eventId(), "aftersale.serviceLinked")) {
+            return;
+        }
+        Map<Long, com.yuanyuan.common.Quantity> goods = new HashMap<>();
+        e.items().stream().filter(i -> "GOODS".equals(i.itemType())).forEach(i -> goods.put(i.itemId(), i.quantity()));
+        if (goods.isEmpty()) {
+            return;
+        }
+        systemSafe("WO_LINKED:" + e.bizNo(), () -> {
+            apps.linkedAfterMainRefund(e.bizNo(), e.orderNo(), goods);
+            return null;
+        });
     }
 
     /** @return 建出的售后单号；没有建单（无可退、业务上不成立）为空 */

@@ -82,7 +82,19 @@ public enum FulfillmentError implements ErrorCode {
     /** 凭证导入文件为空、行过长或超过单批上限。 */
     FUL_CREDENTIAL_IMPORT_INVALID(ErrorCategory.INVALID_ARGUMENT, "The code file is invalid."),
     /** 虚拟商品不可退：不可退商品、凭证已查看、无剩余次数、尚未发放等；变体给出原因。 */
-    FUL_REFUND_NOT_ALLOWED(ErrorCategory.BUSINESS_RULE, "This item can't be refunded.");
+    FUL_REFUND_NOT_ALLOWED(ErrorCategory.BUSINESS_RULE, "This item can't be refunded."),
+    // ---- 上门服务（迭代 6 切片 6A）----
+    FUL_SLOT_FULL(ErrorCategory.CONFLICT, "That time slot just filled up. Please pick another."),
+    FUL_SLOT_HOLD_EXPIRED(ErrorCategory.CONFLICT, "Your time slot hold expired. Please pick a slot again."),
+    FUL_SERVICE_NOT_COVERED(ErrorCategory.BUSINESS_RULE, "This service isn't available at your address."),
+    FUL_RESCHEDULE_TOO_LATE(
+            ErrorCategory.BUSINESS_RULE, "Appointments can't be changed within 24 hours. Please contact us."),
+    FUL_WORK_ORDER_NOT_FOUND(ErrorCategory.NOT_FOUND, "Service appointment not found."),
+    FUL_WORK_ORDER_STATE(ErrorCategory.CONFLICT, "This service appointment can't be changed right now."),
+    FUL_PROOF_REQUIRED(ErrorCategory.BUSINESS_RULE, "Proof is required to record this."),
+    FUL_LICENSE_INVALID(ErrorCategory.BUSINESS_RULE, "The provider or technician has no valid license for this job."),
+    FUL_PROVIDER_NOT_FOUND(ErrorCategory.NOT_FOUND, "Service provider not found."),
+    FUL_PROVIDER_INVALID(ErrorCategory.INVALID_ARGUMENT, "The service provider settings are invalid.");
 
     private final ErrorCategory category;
     private final String message;

@@ -100,3 +100,6 @@
 ## 波次 1 遗留修复 W1F（变更 iteration-5 #181、#184）
 - OrderRecallRefundRequired 无 recallNo（单纯封禁）→ `RecallClaims.registerBlocked`：未出库的行建系统仅退款并拦截，已出库的 GOODS 行转客服（来源 PRODUCT_BLOCKED，幂等键 子单号:行号）
 - VoucherExpired 自动退款没建出来（BizException、该行在其他售后单中）→ 转客服（来源 VOUCHER_EXPIRY_REFUND，幂等键券号）
+## 迭代 6 切片 6A（服务行售后，变更 iteration-5 #131、#132）
+- `application/ServiceWorkOrders`（工单同步调用）、`ServiceAftersale`（申请与系统单）；`AftersaleApplications.systemService` / `linkedAfterMainRefund`；`InterceptFlow` 服务行“拦截”即取消工单；`AftersaleEventListener` 订阅 WorkOrderFailed、WorkOrderCancelled、AftersaleRefunded；`domain/ServiceRefundRules`（测试 `ServiceRefundRulesTest`）
+- `AftersaleSellerApi.redoService`、动作 REDO_SERVICE；原因 SERVICE_UNFULFILLED（V202612224404）；sys_config aftersale.service-quality-window（P90D）

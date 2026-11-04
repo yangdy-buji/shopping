@@ -126,7 +126,9 @@ public class OrderPromotionStep implements PriceStep {
     private List<PromotionCalcApi.FreightGroup> freight(TradePriceContext t) {
         Map<String, List<SplitGroup>> byQuery = new LinkedHashMap<>();
         for (SplitGroup g : t.groups()) {
-            if (g.fulfillmentType() == FulfillmentType.PHYSICAL) {
+            // 服务方配送的分组不买面单、不收快递运费，配送费含在服务费内（iteration-5 #123）
+            boolean provider = g.lineKeys().stream().anyMatch(t.facts().providerDelivery::containsKey);
+            if (g.fulfillmentType() == FulfillmentType.PHYSICAL && !provider) {
                 byQuery.computeIfAbsent(
                                 g.sellerId() + ":" + g.deliveryBy() + ":" + g.shippingMethod(), k -> new ArrayList<>())
                         .add(g);

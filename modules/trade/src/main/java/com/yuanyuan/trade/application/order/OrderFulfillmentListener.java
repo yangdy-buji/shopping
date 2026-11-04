@@ -12,6 +12,10 @@ import com.yuanyuan.events.fulfillment.PackageReturnedToSender;
 import com.yuanyuan.events.fulfillment.PackageShipped;
 import com.yuanyuan.events.fulfillment.PackageTrackingRecovered;
 import com.yuanyuan.events.fulfillment.ShipmentPickedUp;
+import com.yuanyuan.events.fulfillment.WorkOrderCancelled;
+import com.yuanyuan.events.fulfillment.WorkOrderCompleted;
+import com.yuanyuan.events.fulfillment.WorkOrderCreated;
+import com.yuanyuan.events.fulfillment.WorkOrderFailed;
 import com.yuanyuan.trade.api.AutoCompleteHoldReason;
 import com.yuanyuan.trade.api.OrderStatus;
 import com.yuanyuan.trade.infrastructure.OrderProgressMapper;
@@ -20,6 +24,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.modulith.events.ApplicationModuleListener;
@@ -178,6 +183,44 @@ class OrderFulfillmentListener {
     void on(PackageRecovered e) {
         if (guard.firstTime(e.eventId(), "trade.packageRecovered")) {
             completion.resume(e.orderNo(), AutoCompleteHoldReason.PACKAGE_LOST, e.packageNo(), "SYSTEM");
+        }
+    }
+
+    // ---------------- 上门服务（迭代 6 切片 6A）：未终结工单暂停自动完成，bizNo = 工单号；全部解除才恢复计时
+
+    @ApplicationModuleListener
+    void on(WorkOrderCreated e) {
+        if (!guard.firstTime(e.eventId(), "trade.workOrderCreated")) {
+            return;
+        }
+        TradeOrderRow o = orders.order(e.orderNo());
+        // 返工单可能发生在子单已完成之后：不重开订单（变更 iteration-5 #130）
+        if (o == null
+                || !List.of(OrderStatus.WAIT_SHIP.name(), OrderStatus.SHIPPED.name())
+                        .contains(o.status)) {
+            return;
+        }
+        completion.pause(e.orderNo(), AutoCompleteHoldReason.SERVICE_PENDING, e.bizNo(), "SYSTEM");
+    }
+
+    @ApplicationModuleListener
+    void on(WorkOrderCompleted e) {
+        if (guard.firstTime(e.eventId(), "trade.workOrderCompleted")) {
+            completion.resume(e.orderNo(), AutoCompleteHoldReason.SERVICE_PENDING, e.bizNo(), "SYSTEM");
+        }
+    }
+
+    @ApplicationModuleListener
+    void on(WorkOrderCancelled e) {
+        if (guard.firstTime(e.eventId(), "trade.workOrderCancelled")) {
+            completion.resume(e.orderNo(), AutoCompleteHoldReason.SERVICE_PENDING, e.bizNo(), "SYSTEM");
+        }
+    }
+
+    @ApplicationModuleListener
+    void on(WorkOrderFailed e) {
+        if (guard.firstTime(e.eventId(), "trade.workOrderFailed")) {
+            completion.resume(e.orderNo(), AutoCompleteHoldReason.SERVICE_PENDING, e.bizNo(), "SYSTEM");
         }
     }
 

@@ -49,9 +49,18 @@ final class TradeRequests {
 
     record ActionsRequest(Long expectVersion, Long requestSeq, List<ActionRequest> actions) {}
 
-    record AddCartItemRequest(String offerId, String quantity, Map<String, String> extAttrs) {}
+    record AddCartItemRequest(
+            String offerId, String quantity, Map<String, String> extAttrs, List<String> serviceOfferIds) {
+        AddCartItemRequest(String offerId, String quantity, Map<String, String> extAttrs) {
+            this(offerId, quantity, extAttrs, null);
+        }
+    }
 
-    record BuyNowLineRequest(String offerId, String quantity) {}
+    record BuyNowLineRequest(String offerId, String quantity, List<String> serviceOfferIds) {
+        BuyNowLineRequest(String offerId, String quantity) {
+            this(offerId, quantity, null);
+        }
+    }
 
     /** @param source FROM_CART / BUY_NOW */
     /** @param reorderNo REORDER 来源的原子单号（再次购买直接结算，iteration-4 #335） */
@@ -142,7 +151,7 @@ final class TradeRequests {
         }
     }
 
-    private static List<Long> ids(List<String> list, String field) {
+    static List<Long> ids(List<String> list, String field) {
         return list == null ? List.of() : list.stream().map(s -> id(s, field)).toList();
     }
 

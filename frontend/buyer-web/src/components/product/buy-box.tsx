@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { AddToCart } from "./add-to-cart";
+import { PurchaseWithServices } from "./add-to-cart";
 import { DeliveryEstimateBox } from "./buy-box-estimates";
 import type { ProductOffer, ProductPage } from "@/lib/product";
 
@@ -23,7 +23,7 @@ export function BuyBox({ page, offer }: { page: ProductPage; offer: ProductOffer
         <p className="text-sm">We don&apos;t know when or if this item will be back in stock.</p>
       )}
       {inStock && offer?.offerId && offer.purchasable !== false ? (
-        <AddToCart offerId={offer.offerId} returnTo={page.url ?? "/"} price={offer.price?.unitPrice} />
+        <PurchaseWithServices offerId={offer.offerId} returnTo={page.url ?? "/"} price={offer.price?.unitPrice} />
       ) : (
         <div className="space-y-1">
           <Button className="w-full" disabled aria-describedby="cart-note">

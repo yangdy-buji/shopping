@@ -200,6 +200,25 @@ class AftersaleAdminController {
                         Boolean.TRUE.equals(r.reshipWithReturn()))));
     }
 
+    @Operation(operationId = "adminAftersaleRedoService", summary = "已完成服务的质量问题：安排免费重新上门，售后单关闭（SERVICE_REDONE）")
+    @PostMapping("/{aftersaleNo}/redo-service")
+    @RequirePermission(Permissions.AFTERSALE_HANDLE)
+    AfsResult redoService(
+            @PathVariable String aftersaleNo,
+            @RequestBody AfsRejectRequest req,
+            @RequestHeader(value = "Idempotency-Key", required = false) String key,
+            HttpServletRequest http) {
+        SessionPrincipal p = Auth.admin(http);
+        return audited(
+                http,
+                p,
+                "aftersale:redo-service",
+                aftersaleNo,
+                Map.of(),
+                () -> seller.redoService(new AftersaleSellerApi.RedoServiceCommand(
+                        requestId(key), SELLER, p.accountId(), aftersaleNo, req.reason())));
+    }
+
     @Operation(summary = "拒绝（须填理由；买家可修改重提或联系客服）")
     @PostMapping("/{aftersaleNo}/reject")
     @RequirePermission(Permissions.AFTERSALE_HANDLE)

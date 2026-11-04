@@ -60,6 +60,8 @@ class RefundFlow {
 
     private static final Logger log = LoggerFactory.getLogger(RefundFlow.class);
 
+    private final ServiceWorkOrders services;
+
     private final AftersaleSupport s;
     private final AftersaleStore store;
     private final OrderFactsService facts;
@@ -75,7 +77,9 @@ class RefundFlow {
             PaymentApi payment,
             StockApi stock,
             TradeInternalApi trade,
-            FulfillmentApi fulfillment) {
+            FulfillmentApi fulfillment,
+            ServiceWorkOrders services) {
+        this.services = services;
         this.s = s;
         this.store = store;
         this.facts = facts;
@@ -595,6 +599,7 @@ class RefundFlow {
         store.lines.unlockItems(o.aftersaleNo);
         store.lines.unlockFreight(o.aftersaleNo);
         trade.resumeAutoComplete(o.orderNo, AutoCompleteHoldReason.AFTERSALE, o.aftersaleNo);
+        services.releaseChildren(a);
         if (AftersaleType.REFUND_ONLY_UNSHIPPED.name().equals(o.type)
                 && !VirtualAftersale.isVirtual(o.fulfillmentType)) {
             fulfillment.releaseDelivery(o.aftersaleNo, o.orderNo);

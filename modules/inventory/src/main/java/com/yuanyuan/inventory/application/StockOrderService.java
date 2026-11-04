@@ -277,7 +277,7 @@ class StockOrderService implements StockApi {
                     p.quantity().value(),
                     null,
                     null,
-                    null));
+                    p.requiredServiceType()));
         }
         return engine.run(new SourcingEngine.Input(sellerId, zip, null, lines, false, rules));
     }

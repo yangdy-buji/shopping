@@ -11,6 +11,7 @@ import com.yuanyuan.product.api.BillingMode;
 import com.yuanyuan.product.api.Compliance;
 import com.yuanyuan.product.api.ItemCondition;
 import com.yuanyuan.product.api.OfferInternalApi;
+import com.yuanyuan.product.api.OfferServiceView;
 import com.yuanyuan.product.api.OfferStatus;
 import com.yuanyuan.product.api.ProductError;
 import com.yuanyuan.product.api.ProductStatus;
@@ -32,6 +33,8 @@ import com.yuanyuan.product.infrastructure.catalog.ProductMapper;
 import com.yuanyuan.product.infrastructure.catalog.ProductRow;
 import com.yuanyuan.product.infrastructure.offer.OfferMapper;
 import com.yuanyuan.product.infrastructure.offer.OfferRow;
+import com.yuanyuan.product.infrastructure.offer.OfferServiceMapper;
+import com.yuanyuan.product.infrastructure.offer.OfferServiceRow;
 import com.yuanyuan.product.infrastructure.offer.WarrantyTermsMapper;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +61,7 @@ public class OfferInternalService implements OfferInternalApi {
     private final CategoryService catalog;
     private final FrontendCategoryService frontendCategories;
     private final ProductSupport support;
+    private final OfferServiceMapper offerServices;
 
     OfferInternalService(
             OfferMapper offers,
@@ -67,7 +71,9 @@ public class OfferInternalService implements OfferInternalApi {
             ProductLibraryService library,
             CategoryService catalog,
             FrontendCategoryService frontendCategories,
-            ProductSupport support) {
+            ProductSupport support,
+            OfferServiceMapper offerServices) {
+        this.offerServices = offerServices;
         this.offers = offers;
         this.products = products;
         this.categories = categories;
@@ -110,6 +116,61 @@ public class OfferInternalService implements OfferInternalApi {
                 .orderByAsc("id"));
     }
 
+    /** 主商品的搭配服务：只给在售的服务 offer（下架的服务不再可选）；一次批量取齐。 */
+    private Map<Long, List<OfferServiceView>> services(List<OfferRow> rows) {
+        List<Long> ids = rows.stream().map(o -> o.id).toList();
+        List<OfferServiceRow> bindings = offerServices.selectList(
+                new QueryWrapper<OfferServiceRow>().in("offer_id", ids).orderByAsc("sort_order", "id"));
+        if (bindings.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, OfferRow> svcOffers =
+                offers
+                        .selectByIds(bindings.stream()
+                                .map(b -> b.serviceOfferId)
+                                .distinct()
+                                .toList())
+                        .stream()
+                        .filter(o -> OfferStatus.ON_SHELF.name().equals(o.status) && o.productId != null)
+                        .collect(Collectors.toMap(o -> o.id, Function.identity()));
+        if (svcOffers.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, ProductRow> svcProducts =
+                products
+                        .selectByIds(svcOffers.values().stream()
+                                .map(o -> o.productId)
+                                .distinct()
+                                .toList())
+                        .stream()
+                        .collect(Collectors.toMap(p -> p.id, Function.identity()));
+        Map<Long, List<OfferServiceView>> out = new java.util.HashMap<>();
+        for (OfferServiceRow b : bindings) {
+            OfferRow so = svcOffers.get(b.serviceOfferId);
+            ProductRow sp = so == null ? null : svcProducts.get(so.productId);
+            ServiceSpec spec = sp == null ? null : support.read(sp.serviceSpec, ServiceSpec.class);
+            if (spec == null || spec.kind() == null) {
+                continue;
+            }
+            boolean included = "INCLUDED".equals(b.binding);
+            out.computeIfAbsent(b.offerId, k -> new java.util.ArrayList<>())
+                    .add(new OfferServiceView(
+                            so.id,
+                            sp.id,
+                            spec.kind(),
+                            b.binding,
+                            included,
+                            sp.title,
+                            b.exclusiveGroup,
+                            Boolean.TRUE.equals(b.requiresOnSite),
+                            spec.requiredLicenses() == null ? java.util.Set.of() : spec.requiredLicenses(),
+                            spec.completedServiceRefund() == null ? "SELLER_FAULT" : spec.completedServiceRefund(),
+                            spec.includes() == null ? List.of() : spec.includes(),
+                            spec.excludes() == null ? List.of() : spec.excludes()));
+        }
+        return out;
+    }
+
     /** 批量组装快照：产品、类目（税码与配送限制的默认值）、保修条款一次取齐。 */
     public List<OfferSnapshotView> snapshots(List<OfferRow> rows) {
         if (rows.isEmpty()) {
@@ -138,17 +199,20 @@ public class OfferInternalService implements OfferInternalApi {
                 ? Map.of()
                 : warranties.selectByIds(warrantyIds).stream()
                         .collect(Collectors.toMap(w -> w.id, OfferService::warrantyView));
+        Map<Long, List<OfferServiceView>> services = services(rows);
         return rows.stream()
                 .filter(o -> ps.containsKey(o.productId))
                 .map(o -> snapshot(
                         o,
                         ps.get(o.productId),
                         cs.get(ps.get(o.productId).categoryId),
-                        o.warrantyTermsId == null ? null : ws.get(o.warrantyTermsId)))
+                        o.warrantyTermsId == null ? null : ws.get(o.warrantyTermsId),
+                        services.getOrDefault(o.id, List.of())))
                 .toList();
     }
 
-    private OfferSnapshotView snapshot(OfferRow o, ProductRow p, CategoryRow c, WarrantyView warranty) {
+    private OfferSnapshotView snapshot(
+            OfferRow o, ProductRow p, CategoryRow c, WarrantyView warranty, List<OfferServiceView> services) {
         SaleMode saleMode = SaleMode.valueOf(o.saleMode);
         ShipRestriction ship = support.read(p.shipRestriction, ShipRestriction.class);
         if (ship == null && c != null) {
@@ -188,7 +252,7 @@ public class OfferInternalService implements OfferInternalApi {
                 warranty,
                 Boolean.TRUE.equals(o.giftOnly),
                 support.read(p.serviceSpec, ServiceSpec.class),
-                List.of(),
+                services,
                 support.read(p.compliance, Compliance.class),
                 ship,
                 Map.of(),

@@ -34,6 +34,9 @@ public final class TradePricingFacts {
      */
     public final Map<String, Long> previewWarehouse = new HashMap<>();
 
+    /** 含送装一体 / 送货升级服务的主商品行键 → 服务类型：服务方到仓提货（SHIP_MODE = PROVIDER_DELIVERY，选仓带 requiredServiceCoverage）。 */
+    public final Map<String, com.yuanyuan.common.model.ServiceType> providerDelivery = new HashMap<>();
+
     /** 选仓预演返回的低库存信号：为真时下单付款时限缩为 trade.pay-timeout-low-stock（默认 5 分钟），并作为风控输入（专题 14 §4）。 */
     public boolean lowStock;
     /** groupKey → 该分组可选配送方式（实物分组恒为 STANDARD / EXPEDITED，虚拟分组为空；一期未按运费模板或承运限制过滤）。 */

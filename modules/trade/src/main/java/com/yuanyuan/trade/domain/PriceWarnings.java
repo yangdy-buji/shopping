@@ -17,6 +17,8 @@ public final class PriceWarnings {
     public static final String LIMIT_EXCEEDED = "LIMIT_EXCEEDED";
     public static final String SHIP_RESTRICTED = "SHIP_RESTRICTED";
     public static final String UNDELIVERABLE = "UNDELIVERABLE";
+    public static final String SERVICE_NOT_AVAILABLE = "SERVICE_NOT_AVAILABLE";
+    public static final String SLOT_REQUIRED = "SLOT_REQUIRED";
     public static final String OUT_OF_STOCK = "OUT_OF_STOCK";
     public static final String GIFT_UNAVAILABLE = "GIFT_UNAVAILABLE";
     public static final String TAX_ESTIMATED = "TAX_ESTIMATED";
@@ -43,8 +45,8 @@ public final class PriceWarnings {
             SHIP_RESTRICTED,
             UNDELIVERABLE,
             ADDRESS_REQUIRED,
-            "SERVICE_NOT_AVAILABLE",
-            "SLOT_REQUIRED",
+            SERVICE_NOT_AVAILABLE,
+            SLOT_REQUIRED,
             "SLOT_TAKEN");
 
     private PriceWarnings() {}

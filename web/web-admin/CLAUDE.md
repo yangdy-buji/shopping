@@ -130,3 +130,5 @@
 - `fulfillment/VoucherLookupRateLimiter`：`/fulfillment/vouchers/lookup` 每名员工每分钟 30 次（sys_config web.rate.voucher-lookup.per-operator），超限 429；Redis 故障放行
 - `/inventory/opening-balance`（GET / POST）权限改为 inventory:opening-balance
 - `TaxRecalcAdminController` 复用 `LedgerAdminController.MoneyJson`（两个同名 record 由 app 的 schema 同名测试查出）
+## 迭代 6 切片 6A（变更 iteration-5 #135、#137）
+- `fulfillment/ServiceAdminController`（`/service/**`，DTO 前缀 Svc；权限 fulfillment:service:provider / dispatch / technician）；`product/OfferServiceAdminController`（`/offers/{id}/services`）；`POST /aftersales/{no}/redo-service`；待办 WORK_ORDER_UNASSIGNED

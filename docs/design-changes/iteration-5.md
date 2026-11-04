@@ -1,6 +1,6 @@
 # 迭代 5–6 设计变更与实现细化
 
-计划见 `docs/plans/iteration-5.md`。编号段：5A #1–#29、5B #30–#59、5C #60–#79、5D #80–#99；波次 2、3 从 #100 起按切片分配。
+计划见 `docs/plans/iteration-5.md`。编号段：5A #1–#29、5B #30–#59、5C #60–#79、5D #80–#99；波次 2、3 从 #100 起按切片分配（6A #120–#149）。
 表格列：| # | 主题 | 内容 | 理由 | 设计出处 | 状态 |（状态写“待回写”，回写后改“已回写（日期）”；需要用户确认的在状态后加“请用户确认”。）
 
 ## 切片 5C 发品 MCP 与召回最小版（#60–#79）
@@ -198,3 +198,28 @@
 | 167 | 邀评邮件归类 | 维持 TRANSACTIONAL（设计：归类待律师确认），但已具备单独退出、一键退订头与地址，按营销邮件口径也合规；唯一差别是不要求事先同意 | 设计 §2 | 通知与统计 §2 | 待回写，请律师确认 |
 | 168 | 后台模板与映射管理页 | 不在本切片：计划把“通知模板与映射管理页”排在 U3。页脚与 ABANDONED_CART 模板目前只能由迁移修改 | 计划分工 | 迭代 5–6 计划 U3 | 待回写 |
 | 169 | 演示脚本 | `scripts/demo/iteration-6/preferences.py`；弃购与一键退订段要等 worker 任务（最长约 1 小时），加 `--with-job --offer <id>` 才跑；集成测试 NotificationPreferenceIntegrationTest 已覆盖。未在 dev 执行 | 计划退出标准；切片不部署 | 迭代 5–6 计划 | 待回写 |
+
+## 切片 6A 送装与安装（#120–#149，分支 feat/i6-install）
+
+| # | 主题 | 内容 | 理由 | 设计出处 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| 120 | 结构决定 | ServiceType 从商品 api 下沉到 `common.model`（商品依赖履约，履约不能反向依赖）；FulfillmentType 追加 SERVICE_APPOINTMENT（服务 offer 与服务履约单，不作拆单维度）；设计子包 fulfillment.api.service 并入 api（Modulith 命名接口不含子包）；覆盖校验 CoverageQuery 按服务类型而不是服务 offer（履约不依赖商品）；服务类型、所需资质、占用号由交易下单快照带给履约（FulfillmentLineDto.service） | 模块边界与依赖矩阵 | 履约“上门服务接口”；商品 api ServiceType | 待回写 |
+| 121 | offer_service 与服务产品 | 建 offer_service（binding、exclusive_group、requires_on_site，V202612224402）；OfferInternalApi.services 返回真实数据，只含在售服务 offer；ServiceSpec 追加 requiredLicenses、completedServiceRefund、includes、excludes；服务 offer 不可单独购买（OfferCheckStep.verdict）、不进搜索、商品页不可买；发品协议 serviceOptions 仍只校验不落库（改由后台配置，技能包不升版本） | 服务一期平台维护；发品协议绑定需要 Agent 知道服务 offer id，价值低 | 专题“增值服务”建模 | 待回写 |
+| 122 | 结算与购物车操作 | CHANGE_SERVICES、TOGGLE_SERVICE、HOLD_SLOT 开放（加购与立即购买可带 serviceOfferIds）；服务行键 = 主行键 + ":" + 服务 offer（设计 06 写 ":svc:"，以 09 与接口注释为准）；服务行由新计价步骤 ServiceLineStep（order 4）展开，数量跟随主行；HOLD_SLOT 重算范围由设计的 NONE 改为 PRICE（否则 SLOT_REQUIRED 警告不消失、token 不刷新）；同批后续操作失败时已占时段不撤销，靠同键替换与 15 分钟到期（设计要求撤销动作）；互斥与依赖规则集中在 domain/ServiceSelection | 展示与执行共用；撤销价值低且有兜底 | 专题 09 §3、§4.2 | 待回写 |
+| 123 | 拆单与运费 | 拆单维度 SHIP_MODE：只有送装一体 / 送货升级的主行分组键追加 `|SM=PROVIDER_DELIVERY`，普通订单分组键不变；服务方配送分组不收快递运费（配送费含在服务费内）、不提供配送方式、不估算承运时效；选仓预演与实际锁仓带同一 requiredServiceCoverage，预演缓存键含服务类型 | 避免每次提交换仓回滚；主流（Home Depot、Best Buy）大件送装按服务收费 | 交易“拆单”；库存“资格过滤” | 待回写，请用户确认 |
+| 124 | PROVIDER_DELIVERY 发货单 | 新增 DeliveryStatus.PENDING_PROVIDER_PICKUP：不进自动打单、打单失败队列、FTC 延迟与超期（FulfillmentStore.UNSHIPPED 不含，INTERCEPTABLE 含）；提货建无运单包裹走 shipPackage（库存 ship、COGS、OrderShipped 同实物）；全部送装工单终结时：已提货 = 视为签收（完工或安装失败商品都留给买家），**未提货且工单取消 / 失败而主商品未退款 → 发货单转回 CARRIER 待打单**（设计未覆盖，商品仍要送到买家） | 设计只写了提货后的情形 | 履约“送装一体的签收” | 待回写，请用户确认 |
+| 125 | 时段占用 | slot_hold 同 sid + 服务行键同时段原地续期（时段满时自己也能续上），换时段先占新的再放旧的；提交时续期到 pay_deadline 并写父单号，与落单同事务；一期单体不做设计的 tombstone（废单即回滚），aborted 字段去掉；付款成功恰好晚于到期：按同一时段直接预订，已满则工单回待预约并开始计提醒；到期释放任务 fulfillment.slot-hold-expire 每分钟 | 防悬挂是二期拆服务才需要 | 履约“上门服务接口”；专题“废单与资源补偿” | 待回写 |
+| 126 | 派单 | 服务方在选时段时确定（同日同窗按优先级、评分取有余量的第一家），排期后自动派给该服务方（DISPATCHED，技师可空），资质失效或售后暂停时留在 SCHEDULED，任务 fulfillment.service-dispatch 每 5 分钟重试，待办 WORK_ORDER_UNASSIGNED。基础资质（一般责任险、劳工险）sys_config 可调；州级执照按服务地州匹配，EPA 608 在指派技师时校验。设计的 DispatchPolicy 接口未抽出，rating 不重算（无数据来源） | 一期产能只到服务方 × 时间窗 | 履约“派单” | 待回写 |
+| 127 | 工单状态推进 | domain/WorkOrderRules（bookable、reschedulable、爽约去向、完工凭证、区域匹配）与 application/WorkOrders（version 条件更新）；bookable / reschedulable 随 WorkOrderView 下发，交易只转述（ServiceActionHint 由 deliveryInstall / goodsDelivered 改为这两个布尔）；技师爽约改派：优先换同日同窗有余量的其他服务方，否则转人工（清服务方、manual = true）；HAUL_AWAY 不占产能，随主工单同步状态，主工单取消时 COMBINED_CANCELLED 并退费 | 展示与执行共用同一判定 | 履约“改约与异常” | 待回写 |
+| 128 | 可计算期限 | 签收后才可预约（OrderDelivered → ServiceDeliveredListener 开放，发第一封“请预约”）；14 天起每 7 天提醒、60 天取消（SCHEDULE_EXPIRED），sys_config 可调；service_work_order 增加 quantity、required_licenses、service_state、window_start / end（UTC）、time_zone、goods_delivered_at、expire_at、visit_reminded_at、hold_no | 截止时间以业务表字段为准 | 专题“超时与定时任务” | 待回写 |
+| 129 | 流程类型 | 有服务行的平台配送实物子单 order_flow_type = PHYSICAL_WITH_INSTALL，ship_mode 按分组；内置流程仍只有一份（stage = 主状态），“待安装”不是单独阶段，靠 SERVICE_PENDING 暂停自动完成与服务行状态展示；订单动作 VIEW_SERVICE / BOOK_SERVICE / RESCHEDULE_SERVICE 挂在服务行（code 后缀行号） | 一期未启用流程定义 XML（iteration-2 #82） | 专题“交易流程定制” | 待回写 |
+| 130 | SERVICE_PENDING | WorkOrderCreated 置暂停（biz_no = 工单号），Completed / Cancelled / Failed 解除；子单已完成后的返工单不重开订单、不加暂停 | 返工可能发生在完成之后 | 交易“消费的事件” | 待回写 |
+| 131 | 售后联动 | 服务行申请 ServiceAftersale：未开工 REFUND_ONLY_UNSHIPPED（SERVICE_NOT_NEEDED，自动同意，“拦截”即取消工单）；已完工 REFUND_ONLY_SHIPPED（INSTALL_QUALITY，不经退货政策引擎，90 天窗口 aftersale.service-quality-window，待审核）。主商品售后建单 holdWorkOrder，终态 releaseWorkOrderHold；主商品退款成功后（监听 AftersaleRefunded，异步、幂等）按退货件数建联动单（system_trigger LINKED_SERVICE、linked_aftersale_no），未开工取消工单，已完工按 completed_service_refund 快照（SELLER_FAULT 默认），开工中不动转人工；只退部分件数不取消工单；单价 0 的 INCLUDED 不建单直接取消。WorkOrderFailed、SCHEDULE_EXPIRED、COMBINED_CANCELLED 建系统单。系统原因 SERVICE_UNFULFILLED（V202612224404，买家不可选）。coversWholeOrder 忽略服务行（运费全退）；服务行不回补库存、不退赠品 | 设计“增值服务”；RefundFlow 不反向依赖 AftersaleFlow，联动走事件 | 售后“增值服务”、事件表 | 待回写 |
+| 132 | redoService | AftersaleSellerApi.redoService + `POST /aftersales/{no}/redo-service`：仅待审核且原因 INSTALL_QUALITY 的服务单有动作 REDO_SERVICE；新工单 PENDING_SCHEDULE（seq + 1、redo_of、不再收费），原单保持 COMPLETED，售后 SERVICE_REDONE 关闭；幂等键 售后单 + 原工单；返工单失败走 WorkOrderFailed 退款。服务方评分不计（二期） | 设计“返工失败再退款” | 售后“增值服务”第 3 条 | 待回写 |
+| 133 | 通知 | ServiceMailListener + V202612224406（映射与模板 3900–3911）：预约确认、改约、上门前一天（新增事件 WorkOrderVisitUpcoming，任务 fulfillment.service-visit-remind）、已派（设计“技师出发”以派单代替，开工时师傅已到场）、改派、完工、待预约提醒、超期取消、爽约重约、失败；运营 PROVIDER_LICENSE_EXPIRING、PROVIDER_SUSPENDED。**只发邮件**：短信等 A2P 与 Twilio 账号（外部条件）；只带订单号、时段与链接，不含地址电话 | 设计映射写短信 + 邮件 | 通知与统计 §2 | 待回写 |
+| 134 | 钱货巡检 | ConsistencyRules 组合 15（子单已完成但原工单未终结）、16（工单 FAILED / 超期取消超过 1 小时、服务行实付 > 0 却无未关闭售后单）、17（服务行已全退工单未终结）；只读例外登记 service_work_order；巡检候选追加工单更新的子单。送装发货单的 current_ship_by 仍按下单时 30 天上限，改约超过 30 天可能误报组合 11 | 只读例外与候选同 5A | 交易状态机与钱货一致性 | 待回写 |
+| 135 | 权限与角色 | fulfillment:service:provider、:dispatch 授自营运营（V202612224405）；:technician 不进预置角色，管理员按人授予。data_inventory 3901–3903 均为 RETAINED（履约模块无隐私处理器，依赖矩阵不含 user） | 设计“按角色菜单” | 管理后台 #19、#36；隐私清单 | 待回写，请用户确认 |
+| 136 | 账本口径 | 一期不改收入确认：服务费随子单一起按 settlement.revenue-recognition-point 转收入（默认发货时），服务费退款按已有台账规则（已转收入冲 SELF_REVENUE，否则冲 DEFERRED_REVENUE）；COGS 只随实物 PackageShipped。服务履约义务单独确认（ASC 606）未做 | 子单级确认已有台账闭环；分开确认要改台账结构 | 资金与结算 §5 | 待回写，请用户确认 |
+| 137 | 接口与页面 | web-buyer：`/offers/{id}/services?zip=`（公开）、`/service-orders/{no}`、`/slots`、`/schedule`；结算页组件 services（serviceOptions）；购物车行 services；订单行 service。web-admin：`/service/**`（DTO 前缀 Svc）、`/offers/{id}/services`。买家端：商品页服务卡片、结算页勾选与时段、购物车缩进行、订单详情入口、`/account/services/{no}`（预约、改约、取消、报问题）。管理后台：服务商管理、服务商品配置（新建服务、商品搭配、仓库提货能力）、服务工单、技师工单 | 管理后台 #19、#36；买家端 #22 | 买家端、管理后台 | 待回写 |
+| 138 | 未做（外部条件） | ① 第三方服务商开放 API（OAuth2、HMAC、provider_api_inbox、callback 推送）：没有签约服务商，第三方先走运营代录（integration_mode 只开放 APP / MANUAL）；② 买家虚拟号：需电话服务商，一期展示掩码号；③ 短信确认码完工：依赖短信通道，技师端用完工照片 + 签名；④ FCRA 背调：平台只存 BACKGROUND_CHECK 资质与有效期 | 外部账号或合同 | 专题“增值服务”合规 | 记录 |
+| 139 | 未做（范围取舍） | ① 服务费按地区差价（一口价，price 模块无按地区价）；② 派单到技师级排班（设计二期）；③ 工单完成 90 天后对服务方隐藏地址（一期无第三方账号看地址）；④ 完工照片删除请求处理器（见 #135）；⑤ 买家拒收的拉回流程（走客服 + 普通退货）；⑥ 技师端与代录的文件键目前手填，缺预签名上传；⑦ 改地址只校验覆盖不校验所需资质 | 一期优先主链路 | — | 记录，请用户确认 |

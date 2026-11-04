@@ -104,6 +104,23 @@ public class CartPageAssembler {
         d.put("selected", l.selected());
         d.put("invalidReason", l.invalidReason());
         d.put("maxPurchasable", qty(l.maxPurchasable()));
+        // 服务选项（迭代 6 切片 6A）：缩进行展示已选服务，改选经 CHANGE_SERVICES
+        d.put(
+                "services",
+                l.services() == null
+                        ? List.of()
+                        : l.services().stream()
+                                .map(s -> {
+                                    Map<String, Object> m = new LinkedHashMap<>();
+                                    m.put("serviceOfferId", String.valueOf(s.serviceOfferId()));
+                                    m.put("name", s.name());
+                                    m.put("mode", s.mode());
+                                    m.put("unitPrice", money(s.unitPrice()));
+                                    m.put("selected", s.selected());
+                                    m.put("requiresSlot", s.requiresSlot());
+                                    return m;
+                                })
+                                .toList());
         return d;
     }
 

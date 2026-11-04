@@ -119,7 +119,7 @@ public final class VirtualConfig {
      */
     public static List<Issue> validate(FulfillmentType type, Map<String, Object> config) {
         List<Issue> out = new ArrayList<>();
-        if (type == null || type == FulfillmentType.PHYSICAL) {
+        if (type == null || type == FulfillmentType.PHYSICAL || type == FulfillmentType.SERVICE_APPOINTMENT) {
             return out;
         }
         if (config == null || config.isEmpty()) {

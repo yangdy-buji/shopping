@@ -2,6 +2,7 @@ package com.yuanyuan.trade.application.order;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.events.trade.OrderClosed;
+import com.yuanyuan.fulfillment.api.ServiceAppointmentApi;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.payment.api.CloseOutcome;
 import com.yuanyuan.payment.api.PaymentApi;
@@ -57,6 +58,7 @@ public class OrderCloseService {
     private final TradeSqlMapper sql;
     private final PaymentApi payment;
     private final StockApi stock;
+    private final ServiceAppointmentApi appointments;
     private final PurchaseLimitService limits;
     private final UnpaidQuota unpaid;
     private final ApplicationEventPublisher events;
@@ -68,6 +70,7 @@ public class OrderCloseService {
             TradeSqlMapper sql,
             PaymentApi payment,
             StockApi stock,
+            ServiceAppointmentApi appointments,
             PurchaseLimitService limits,
             UnpaidQuota unpaid,
             ApplicationEventPublisher events,
@@ -77,6 +80,7 @@ public class OrderCloseService {
         this.sql = sql;
         this.payment = payment;
         this.stock = stock;
+        this.appointments = appointments;
         this.limits = limits;
         this.unpaid = unpaid;
         this.events = events;
@@ -163,6 +167,8 @@ public class OrderCloseService {
                     now);
             limits.release(p.parentOrderNo, o.orderNo);
         }
+        // 释放按预占的相反顺序：时段 → 库存（06-交易“待支付取消 / 超时关单”）
+        appointments.releaseByOrder(p.parentOrderNo);
         stock.unlock(new StockApi.UnlockCommand(p.parentOrderNo, List.of(), reason.name()));
         Map<String, String> identity = TradeJson.read(p.riskIdentity, new TypeReference<Map<String, String>>() {});
         unpaid.release(

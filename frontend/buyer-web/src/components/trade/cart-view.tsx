@@ -12,6 +12,7 @@ import { usePage } from "@/lib/use-page";
 import { Messages, MoneyText, QuantityStepper } from "./parts";
 
 interface LineData {
+  services?: { serviceOfferId: string; name?: string; mode?: string; unitPrice?: MoneyData; selected?: boolean }[];
   lineKey: string;
   cartItemId: string;
   offerId: string;
@@ -207,6 +208,7 @@ function CartLine({ page, line, apply }: { page: NonNullable<ReturnType<typeof u
           </p>
         )}
         <Messages messages={messagesFor(page, line.id ?? "")} />
+        <CartLineServices lineKey={d.lineKey} services={d.services} apply={apply} />
         <div className="flex items-center gap-3">
           {qty && (
             <QuantityStepper
@@ -224,6 +226,51 @@ function CartLine({ page, line, apply }: { page: NonNullable<ReturnType<typeof u
         </div>
       </div>
     </div>
+  );
+}
+
+/** 服务作为主商品下的缩进行：可去掉或更换，数量跟随主商品（CHANGE_SERVICES，迭代 6 切片 6A）。 */
+function CartLineServices({
+  lineKey,
+  services,
+  apply,
+}: {
+  lineKey: string;
+  services?: LineData["services"];
+  apply: (a: Action[]) => unknown;
+}) {
+  if (!services || services.length === 0) return null;
+  const optional = services.filter((s) => s.mode !== "INCLUDED" && s.selected).map((s) => s.serviceOfferId);
+  return (
+    <ul aria-label="Services" className="ml-4 space-y-1 text-sm">
+      {services.map((s) => (
+        <li key={s.serviceOfferId}>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              aria-label={s.name}
+              checked={s.selected}
+              disabled={s.mode === "INCLUDED"}
+              onChange={() =>
+                apply([
+                  {
+                    type: "CHANGE_SERVICES",
+                    lineKey,
+                    serviceOfferIds: s.selected
+                      ? optional.filter((x) => x !== s.serviceOfferId)
+                      : [...optional, s.serviceOfferId],
+                  },
+                ])
+              }
+            />
+            <span>
+              {s.name}
+              {s.mode === "INCLUDED" ? " · Included" : s.unitPrice ? <> · <MoneyText value={s.unitPrice} /></> : null}
+            </span>
+          </label>
+        </li>
+      ))}
+    </ul>
   );
 }
 

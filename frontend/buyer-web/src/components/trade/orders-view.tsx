@@ -1,5 +1,6 @@
 "use client";
 
+import { serviceStatusText } from "@/lib/services";
 import { errorMessage } from "@yuanyuan/api-client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -233,9 +234,24 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
               {l.title}
               {l.saleAttrs && l.saleAttrs.length > 0 ? ` (${l.saleAttrs.join(" · ")})` : ""} × {l.quantity}
               {l.itemType === "GIFT" ? " · Free gift" : ""}
+              {l.service ? (
+                <span className="block text-ink-muted" data-testid="service-line">
+                  {serviceStatusText(l.service.status)}
+                  {l.service.appointmentText ? ` · ${l.service.appointmentText}` : ""}
+                </span>
+              ) : null}
             </span>
             <span className="flex items-center gap-3">
-              {delivered && l.itemType !== "GIFT" && (
+              {l.service?.workOrderNo && (
+                <a className="text-brand-600 underline" href={`/account/services/${encodeURIComponent(l.service.workOrderNo)}`}>
+                  {order.actions?.some((a) => a.code === `BOOK_SERVICE:${l.itemId}`)
+                    ? "Book a time"
+                    : order.actions?.some((a) => a.code === `RESCHEDULE_SERVICE:${l.itemId}`)
+                      ? "Change time"
+                      : "View service"}
+                </a>
+              )}
+              {delivered && l.itemType !== "GIFT" && l.itemType !== "SERVICE" && (
                 <a
                   className="text-brand-600 underline"
                   href={`/orders/${encodeURIComponent(orderNo)}/return?item=${encodeURIComponent(l.itemId ?? "")}`}

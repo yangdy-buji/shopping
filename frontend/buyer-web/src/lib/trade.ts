@@ -37,17 +37,29 @@ export const tradeApi = {
   cart: () => request<PageView>(`${BUYER}/cart`),
   cartCount: () => request<{ count: number }>(`${BUYER}/cart/count`),
   /** 加购会合并数量：带 Idempotency-Key，网络重试不重复加量。 */
-  addToCart: (offerId: string, quantity: string, idempotencyKey: string = newIdempotencyKey()) =>
-    request<PageView>(`${BUYER}/cart/items`, { method: "POST", body: { offerId, quantity }, idempotencyKey }),
+  addToCart: (
+    offerId: string,
+    quantity: string,
+    idempotencyKey: string = newIdempotencyKey(),
+    serviceOfferIds: string[] = [],
+  ) =>
+    request<PageView>(`${BUYER}/cart/items`, {
+      method: "POST",
+      body: serviceOfferIds.length > 0 ? { offerId, quantity, serviceOfferIds } : { offerId, quantity },
+      idempotencyKey,
+    }),
   cartActions: (expectVersion: number, requestSeq: number, actions: Action[]) =>
     request<PageView>(`${BUYER}/cart/actions`, { method: "POST", body: { expectVersion, requestSeq, actions } }),
   specOptions: (lineKey: string) => request<SpecOptions>(`${BUYER}/cart/lines/${encodeURIComponent(lineKey)}/spec-options`),
   createFromCart: (cartItemIds: string[]) =>
     request<PageView>(`${BUYER}/checkout/sessions`, { method: "POST", body: { source: "FROM_CART", cartItemIds } }),
-  buyNow: (offerId: string, quantity: string) =>
+  buyNow: (offerId: string, quantity: string, serviceOfferIds: string[] = []) =>
     request<PageView>(`${BUYER}/checkout/sessions`, {
       method: "POST",
-      body: { source: "BUY_NOW", buyNowLines: [{ offerId, quantity }] },
+      body: {
+        source: "BUY_NOW",
+        buyNowLines: [serviceOfferIds.length > 0 ? { offerId, quantity, serviceOfferIds } : { offerId, quantity }],
+      },
     }),
   session: (sid: string) => request<PageView>(`${BUYER}/checkout/sessions/${encodeURIComponent(sid)}`),
   checkoutActions: (sid: string, expectVersion: number, requestSeq: number, actions: Action[]) =>

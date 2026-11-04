@@ -74,11 +74,23 @@ final class OrderSnapshotFactory {
                                 os.offerVersion(),
                                 os.weightLb(),
                                 hazmatClass(os),
-                                os.fulfillmentType() == FulfillmentType.PHYSICAL ? null : os.fulfillmentConfig()));
+                                os.fulfillmentType() == FulfillmentType.PHYSICAL ? null : os.fulfillmentConfig(),
+                                os.serviceSpec() == null || os.serviceSpec().kind() == null
+                                        ? null
+                                        : os.serviceSpec().kind().name(),
+                                os.serviceSpec() == null
+                                        ? null
+                                        : os.serviceSpec().requiredLicenses()));
     }
 
     /** 售后政策快照：退货天数与是否免费退货（买家承担退货运费 = 否）取下单时的退货政策版本。 */
     static String afterSalePolicy(OfferSnapshotView os) {
+        // 服务行：主商品退货时已完工服务费的规则（下单前已公示，默认 SELLER_FAULT，售后按快照执行）
+        if (os != null && os.serviceSpec() != null) {
+            String rule = os.serviceSpec().completedServiceRefund();
+            return TradeJson.write(
+                    new OrderSnapshots.AfterSalePolicy(0, true, false, null, rule == null ? "SELLER_FAULT" : rule));
+        }
         return TradeJson.write(
                 os == null || os.returnPolicy() == null
                         ? new OrderSnapshots.AfterSalePolicy(0, false, false, null)

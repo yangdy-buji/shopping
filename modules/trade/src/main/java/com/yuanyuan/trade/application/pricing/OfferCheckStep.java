@@ -100,6 +100,10 @@ public class OfferCheckStep implements PriceStep {
         if (o.giftOnly()) {
             return PriceWarnings.GIFT_ONLY;
         }
+        // 服务 offer 只能挂在主商品下，不能单独购买（专题“增值服务”；独立上门服务二期）
+        if (o.fulfillmentType() == FulfillmentType.SERVICE_APPOINTMENT) {
+            return PriceWarnings.OFFER_UNAVAILABLE;
+        }
         if (o.saleMode() != SaleMode.IN_STOCK) {
             return PriceWarnings.SALE_MODE_UNSUPPORTED;
         }

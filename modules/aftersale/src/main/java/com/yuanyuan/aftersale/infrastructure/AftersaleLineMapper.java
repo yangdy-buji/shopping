@@ -107,4 +107,11 @@ public interface AftersaleLineMapper {
             "SELECT COALESCE(SUM(i.quantity), 0) FROM aftersale_item i JOIN aftersale_order o ON o.aftersale_no = i.aftersale_no"
                     + " WHERE i.item_id = #{itemId} AND o.status = 'REFUNDED'")
     BigDecimal refundedQuantity(@Param("itemId") long itemId);
+
+    /** 联动售后单指向主售后单（迭代 6 切片 6A）。 */
+    @org.apache.ibatis.annotations.Update(
+            "UPDATE aftersale_order SET linked_aftersale_no = #{linked} WHERE aftersale_no = #{no}")
+    int setLinked(
+            @org.apache.ibatis.annotations.Param("no") String no,
+            @org.apache.ibatis.annotations.Param("linked") String linked);
 }

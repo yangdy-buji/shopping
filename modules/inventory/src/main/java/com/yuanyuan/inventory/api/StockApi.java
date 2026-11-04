@@ -146,7 +146,12 @@ public interface StockApi {
     record ShortageLine(long itemId, String itemType, long offerId, Quantity requested, BigDecimal allocatable) {}
 
     /** @param parentOfferId 赠品预演时填主商品 offer，按同仓优先 */
-    record PreviewLine(long offerId, Quantity quantity, Long parentOfferId) {}
+    /** @param requiredServiceType 带送装一体等服务的主商品行：仓库须支持该服务类型到仓提货（迭代 6 切片 6A），可空 */
+    record PreviewLine(long offerId, Quantity quantity, Long parentOfferId, String requiredServiceType) {
+        public PreviewLine(long offerId, Quantity quantity, Long parentOfferId) {
+            this(offerId, quantity, parentOfferId, null);
+        }
+    }
 
     record PreviewSourcingQuery(long sellerId, String shipToZip, List<PreviewLine> lines) {}
 

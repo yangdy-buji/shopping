@@ -105,3 +105,6 @@
 ## 迭代 6 切片 6B（变更 iteration-5 #150、#151、#162）
 - `ConsentService.record` 与注册（`UserAccounts`）发布 `ConsentChanged`；`ConsentApi.canSendMarketing`；`application/UserMarketingConsentGateway` 实现 notification 的 `MarketingConsentGateway`（退订记 WITHDRAWN，来源 FORM / UNSUBSCRIBE_LINK）
 - data_inventory 4001 notification_preference（V202612224303）；隐私处理的通知任务条数含偏好
+
+## 迭代 6 切片 6A（变更 iteration-5 #135）
+- 权限点 fulfillment:service:provider / dispatch / technician；V202612224405 授自营运营（技师端不进预置角色）并登记 data_inventory 3901–3903（RETAINED）

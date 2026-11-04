@@ -97,8 +97,12 @@ public class SplitStep implements PriceStep {
         ctx.setGroups(groups);
         for (SplitGroup g : groups) {
             boolean physical = g.fulfillmentType() == FulfillmentType.PHYSICAL;
-            facts.shippingOptions.put(g.groupKey(), physical ? SplitPlanner.PHYSICAL_METHODS : List.of());
-            estimate(fulfillment, ctx, facts, g);
+            // 服务方配送的分组没有配送方式可选、不估算承运时效（日期由买家选的时段决定）
+            boolean provider = g.lineKeys().stream().anyMatch(facts.providerDelivery::containsKey);
+            facts.shippingOptions.put(g.groupKey(), physical && !provider ? SplitPlanner.PHYSICAL_METHODS : List.of());
+            if (!provider) {
+                estimate(fulfillment, ctx, facts, g);
+            }
         }
     }
 
@@ -107,7 +111,9 @@ public class SplitStep implements PriceStep {
         Long parentOffer = l.parentLineKey() == null
                 ? null
                 : ctx.line(l.parentLineKey()).map(PriceLine::offerId).orElse(null);
-        return new StockApi.PreviewLine(l.offerId(), l.quantity(), parentOffer);
+        // 送装一体：预演与实际锁仓带同一覆盖条件，否则每次提交都会因换仓回滚
+        var kind = TradePriceContext.trade(ctx).facts().providerDelivery.get(l.lineKey());
+        return new StockApi.PreviewLine(l.offerId(), l.quantity(), parentOffer, kind == null ? null : kind.name());
     }
 
     /** 预演结果按位置对应请求行，写入 lineKey → 仓（不可配送为空）。 */
@@ -141,7 +147,8 @@ public class SplitStep implements PriceStep {
                     deliveryBy(o),
                     wh,
                     w == null ? null : w.postalCode(),
-                    w == null ? null : w.state()));
+                    w == null ? null : w.state(),
+                    facts.providerDelivery.containsKey(l.lineKey())));
         }
         return splitLines;
     }

@@ -50,9 +50,8 @@ class CheckoutService implements CheckoutApi {
     /** 会话过期后仍保留来源 1 天，供 CHECKOUT_SESSION_EXPIRED 的 details.source（前端按来源跳转）。 */
     private static final Duration SOURCE_TTL = Duration.ofDays(1);
 
-    /** 一期未开放的操作：买赠 N 选 M、可选服务、送装时段（结算页不展示入口；收到直接 CHECKOUT_ACTION_UNSUPPORTED）。 */
-    private static final Set<Class<?>> UNSUPPORTED =
-            Set.of(CheckoutAction.SelectGift.class, CheckoutAction.ToggleService.class, CheckoutAction.HoldSlot.class);
+    /** 一期未开放的操作：买赠 N 选 M（结算页不展示入口；收到直接 CHECKOUT_ACTION_UNSUPPORTED）。 */
+    private static final Set<Class<?>> UNSUPPORTED = Set.of(CheckoutAction.SelectGift.class);
 
     private final CheckoutStore store;
     private final CheckoutCalculator calculator;
@@ -61,6 +60,7 @@ class CheckoutService implements CheckoutApi {
     private final RebuyReceiptService rebuys;
     private final StringRedisTemplate redis;
     private final Clock clock;
+    private final CheckoutServices checkoutServices;
     private final Map<Class<?>, CheckoutActionHandler<?>> handlers = new HashMap<>();
 
     CheckoutService(
@@ -71,7 +71,9 @@ class CheckoutService implements CheckoutApi {
             RebuyReceiptService rebuys,
             StringRedisTemplate redis,
             Clock clock,
-            List<CheckoutActionHandler<?>> handlers) {
+            List<CheckoutActionHandler<?>> handlers,
+            CheckoutServices checkoutServices) {
+        this.checkoutServices = checkoutServices;
         this.store = store;
         this.calculator = calculator;
         this.carts = carts;
@@ -133,11 +135,13 @@ class CheckoutService implements CheckoutApi {
         }
         List<CheckoutSession.LineInput> lines = new ArrayList<>();
         for (RebuyReceiptService.ReorderLine l : rebuys.reorderLines(cmd.userId(), cmd.reorderNo())) {
-            String key = TradeKeys.buyNowLineKey(l.offerId(), null, "", TradeKeys.attrKey(Map.of()));
+            String key = TradeKeys.buyNowLineKey(
+                    l.offerId(), null, TradeKeys.serviceKey(l.optionalServices()), TradeKeys.attrKey(Map.of()));
             if (lines.stream().anyMatch(x -> x.lineKey().equals(key))) {
                 continue;
             }
-            lines.add(new CheckoutSession.LineInput(key, l.offerId(), null, l.quantity(), List.of(), Map.of(), null));
+            lines.add(new CheckoutSession.LineInput(
+                    key, l.offerId(), null, l.quantity(), l.optionalServices(), Map.of(), null));
         }
         if (lines.isEmpty()) {
             throw new BizException(
@@ -147,7 +151,7 @@ class CheckoutService implements CheckoutApi {
         return new SessionSource(lines, new LinkedHashMap<>(), Map.of());
     }
 
-    /** 立即购买：同一 offer + 方案 + 属性的重复行合并为一行；迭代 2 不支持附加服务。 */
+    /** 立即购买：同一 offer + 方案 + 属性的重复行合并为一行；可带可选服务（迭代 6）。 */
     private SessionSource buyNow(CreateSessionCommand cmd) {
         List<CheckoutSession.LineInput> lines = new ArrayList<>();
         if (cmd.buyNowLines() == null || cmd.buyNowLines().isEmpty()) {
@@ -157,18 +161,14 @@ class CheckoutService implements CheckoutApi {
         }
         for (BuyNowLine b : cmd.buyNowLines()) {
             requireQuantity(b.quantity());
-            if (b.optionalServiceOfferIds() != null
-                    && !b.optionalServiceOfferIds().isEmpty()) {
-                throw new BizException(
-                        TradeError.CHECKOUT_ACTION_UNSUPPORTED,
-                        MessageText.variant(TradeError.CHECKOUT_ACTION_UNSUPPORTED, "addOnServices"));
-            }
-            String key = TradeKeys.buyNowLineKey(b.offerId(), b.planId(), "", TradeKeys.attrKey(b.extAttrs()));
+            List<Long> services = b.optionalServiceOfferIds() == null ? List.of() : b.optionalServiceOfferIds();
+            String key = TradeKeys.buyNowLineKey(
+                    b.offerId(), b.planId(), TradeKeys.serviceKey(services), TradeKeys.attrKey(b.extAttrs()));
             if (lines.stream().anyMatch(x -> x.lineKey().equals(key))) {
                 continue;
             }
             lines.add(new CheckoutSession.LineInput(
-                    key, b.offerId(), b.planId(), b.quantity(), List.of(), Map.of(), null));
+                    key, b.offerId(), b.planId(), b.quantity(), services, Map.of(), null));
         }
         return new SessionSource(lines, new LinkedHashMap<>(), Map.of());
     }
@@ -290,7 +290,7 @@ class CheckoutService implements CheckoutApi {
         CheckoutSession.Input input = s.input();
         List<CheckoutApi.PriceChange> notices = new ArrayList<>();
         CheckoutActionHandler.RecalcScope scope = CheckoutActionHandler.RecalcScope.NONE;
-        CheckoutActionHandler.Context ctx = new CheckoutActionHandler.Context(s.userId(), last);
+        CheckoutActionHandler.Context ctx = new CheckoutActionHandler.Context(s.userId(), last, s.sid());
         for (int i = 0; i < cmd.actions().size(); i++) {
             CheckoutAction a = cmd.actions().get(i);
             if (a == null || UNSUPPORTED.contains(a.getClass()) || !handlers.containsKey(a.getClass())) {
@@ -318,6 +318,7 @@ class CheckoutService implements CheckoutApi {
                 throw new BizException(TradeError.CHECKOUT_ACTION_INVALID, e.text(), details);
             }
         }
+        input = checkoutServices.normalize(s.input(), input);
         long next = s.version() + 1;
         if (scope == CheckoutActionHandler.RecalcScope.NONE && last != null) {
             CheckoutResult r = reuseResult(last, next, cmd.requestSeq(), s.currentToken());
@@ -405,7 +406,9 @@ class CheckoutService implements CheckoutApi {
                 r.riskChallenge(),
                 requestSeq,
                 List.of(),
-                r.allowedActions());
+                r.allowedActions(),
+                r.serviceOptions(),
+                r.slotPickers());
     }
 
     static BizException conflict(CheckoutResult latest) {

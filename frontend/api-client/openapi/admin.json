@@ -155,6 +155,137 @@
         }
       }
     },
+    "/api/admin/v1/service/providers/{id}/capacity": {
+      "get": {
+        "tags": [
+          "admin-service"
+        ],
+        "summary": "产能时段",
+        "operationId": "adminServiceCapacityList",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SvcCapacityRow"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin-service"
+        ],
+        "summary": "批量设置产能",
+        "operationId": "adminServiceCapacitySave",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SvcCapacityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SvcCountResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/service/providers/{id}/areas": {
+      "put": {
+        "tags": [
+          "admin-service"
+        ],
+        "summary": "保存服务区域（整体替换）",
+        "operationId": "adminServiceAreasSave",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ServiceAreaCommand"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/admin/v1/risk/configs/{key}": {
       "put": {
         "tags": [
@@ -701,6 +832,77 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/offers/{offerId}/services": {
+      "get": {
+        "tags": [
+          "admin-offer-services"
+        ],
+        "summary": "搭配服务列表",
+        "operationId": "adminOfferServicesList",
+        "parameters": [
+          {
+            "name": "offerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OfferServiceBindingItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "admin-offer-services"
+        ],
+        "summary": "保存搭配服务（整体替换）",
+        "operationId": "adminOfferServicesSave",
+        "parameters": [
+          {
+            "name": "offerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/OfferServiceBindingItem"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
           }
         }
       }
@@ -1870,6 +2072,553 @@
         "responses": {
           "204": {
             "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/service/work-orders/{no}/schedule": {
+      "post": {
+        "tags": [
+          "admin-service"
+        ],
+        "summary": "代约或改约（不受 24 小时限制）",
+        "operationId": "adminServiceWorkOrderSchedule",
+        "parameters": [
+          {
+            "name": "no",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SvcScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SvcWorkOrderRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/service/work-orders/{no}/record": {
+      "post": {
+        "tags": [
+          "admin-service"
+        ],
+        "summary": "代录开工、完工、爽约或失败（requestId 幂等）",
+        "operationId": "adminServiceWorkOrderRecord",
+        "parameters": [
+          {
+            "name": "no",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SvcRecordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SvcWorkOrderRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/service/work-orders/{no}/dispatch": {
+      "post": {
+        "tags": [
+          "admin-service"
+        ],
+        "summary": "手工派单或改派",
+        "operationId": "adminServiceWorkOrderDispatch",
+        "parameters": [
+          {
+            "name": "no",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SvcDispatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SvcWorkOrderRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/service/technician/work-orders/{no}/start": {
+      "post": {
+        "tags": [
+          "admin-service"
+        ],
+        "summary": "开工",
+        "operationId": "adminTechnicianStart",
+        "parameters": [
+          {
+            "name": "no",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/service/technician/work-orders/{no}/proofs": {
+      "post": {
+        "tags": [
+          "admin-service"
+        ],
+        "summary": "登记凭证（照片先直传对象存储）",
+        "operationId": "adminTechnicianProof",
+        "parameters": [
+          {
+            "name": "no",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SvcProofRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/service/technician/work-orders/{no}/exception": {
+      "post": {
+        "tags": [
+          "admin-service"
+        ],
+        "summary": "上报爽约或现场不具备条件",
+        "operationId": "adminTechnicianException",
+        "parameters": [
+          {
+            "name": "no",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SvcExceptionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/service/technician/work-orders/{no}/complete": {
+      "post": {
+        "tags": [
+          "admin-service"
+        ],
+        "summary": "完工（完工照片 + 签名）",
+        "operationId": "adminTechnicianComplete",
+        "parameters": [
+          {
+            "name": "no",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SvcCompleteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/service/slots/{slotId}/open": {
+      "post": {
+        "tags": [
+          "admin-service"
+        ],
+        "summary": "开关时段",
+        "operationId": "adminServiceSlotOpen",
+        "parameters": [
+          {
+            "name": "slotId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SvcOpenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/service/providers": {
+      "get": {
+        "tags": [
+          "admin-service"
+        ],
+        "summary": "服务方列表",
+        "operationId": "adminServiceProviders",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SvcProviderRow"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin-service"
+        ],
+        "summary": "新建服务方（PENDING_REVIEW，基础资质审核后恢复才接单）",
+        "operationId": "adminServiceProviderCreate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SvcCreateProviderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SvcIdResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/service/providers/{id}/technicians": {
+      "post": {
+        "tags": [
+          "admin-service"
+        ],
+        "summary": "添加技师",
+        "operationId": "adminServiceTechnicianAdd",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SvcTechnicianRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SvcIdResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/service/providers/{id}/suspend": {
+      "post": {
+        "tags": [
+          "admin-service"
+        ],
+        "summary": "暂停（已派未开工转人工改派）",
+        "operationId": "adminServiceProviderSuspend",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SvcReasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SvcCountResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/service/providers/{id}/resume": {
+      "post": {
+        "tags": [
+          "admin-service"
+        ],
+        "summary": "启用或恢复（基础资质须有效）",
+        "operationId": "adminServiceProviderResume",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/service/providers/{id}/licenses": {
+      "post": {
+        "tags": [
+          "admin-service"
+        ],
+        "summary": "登记资质",
+        "operationId": "adminServiceLicenseSubmit",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SvcLicenseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SvcIdResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/service/licenses/{licenseId}/review": {
+      "post": {
+        "tags": [
+          "admin-service"
+        ],
+        "summary": "审核资质",
+        "operationId": "adminServiceLicenseReview",
+        "parameters": [
+          {
+            "name": "licenseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SvcApproveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/v1/service/deliveries/{deliveryNo}/pickup": {
+      "post": {
+        "tags": [
+          "admin-service"
+        ],
+        "summary": "代录服务方到仓提货（发货单出库）",
+        "operationId": "adminServiceDeliveryPickup",
+        "parameters": [
+          {
+            "name": "deliveryNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
           }
         }
       }
@@ -7593,6 +8342,55 @@
         }
       }
     },
+    "/api/admin/v1/aftersales/{aftersaleNo}/redo-service": {
+      "post": {
+        "tags": [
+          "admin-aftersale"
+        ],
+        "summary": "已完成服务的质量问题：安排免费重新上门，售后单关闭（SERVICE_REDONE）",
+        "operationId": "adminAftersaleRedoService",
+        "parameters": [
+          {
+            "name": "aftersaleNo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AfsRejectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AfsResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/v1/aftersales/{aftersaleNo}/negotiate": {
       "post": {
         "tags": [
@@ -8361,6 +9159,265 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/StaffSession"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/service/work-orders": {
+      "get": {
+        "tags": [
+          "admin-service"
+        ],
+        "summary": "工单看板（queue：PENDING_DISPATCH / OVERDUE_SCHEDULE / EXCEPTION / TODAY）",
+        "operationId": "adminServiceWorkOrders",
+        "parameters": [
+          {
+            "name": "queue",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "orderNo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "providerId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultSvcWorkOrderRow"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/service/work-orders/{no}": {
+      "get": {
+        "tags": [
+          "admin-service"
+        ],
+        "summary": "工单详情（地址只在派单后展示）",
+        "operationId": "adminServiceWorkOrderDetail",
+        "parameters": [
+          {
+            "name": "no",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SvcWorkOrderDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/service/work-orders/{no}/slots": {
+      "get": {
+        "tags": [
+          "admin-service"
+        ],
+        "summary": "工单可约时段",
+        "operationId": "adminServiceWorkOrderSlots",
+        "parameters": [
+          {
+            "name": "no",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 21
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SvcSlotRow"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/service/technician/work-orders": {
+      "get": {
+        "tags": [
+          "admin-service"
+        ],
+        "summary": "我的工单",
+        "operationId": "adminTechnicianWorkOrders",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SvcWorkOrderRow"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/service/technician/work-orders/{no}": {
+      "get": {
+        "tags": [
+          "admin-service"
+        ],
+        "summary": "工单详情（导航用地址）",
+        "operationId": "adminTechnicianWorkOrderDetail",
+        "parameters": [
+          {
+            "name": "no",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SvcWorkOrderDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/v1/service/providers/{id}": {
+      "get": {
+        "tags": [
+          "admin-service"
+        ],
+        "summary": "服务方详情（资质、技师、区域）",
+        "operationId": "adminServiceProviderDetail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SvcProviderDetail"
                 }
               }
             }
@@ -11770,6 +12827,88 @@
           }
         }
       },
+      "SvcCapacityRequest": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "weekdays": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "MONDAY",
+                "TUESDAY",
+                "WEDNESDAY",
+                "THURSDAY",
+                "FRIDAY",
+                "SATURDAY",
+                "SUNDAY"
+              ]
+            },
+            "uniqueItems": true
+          },
+          "windows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WindowCapacity"
+            }
+          }
+        }
+      },
+      "WindowCapacity": {
+        "type": "object",
+        "properties": {
+          "windowCode": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string",
+            "format": "time-local"
+          },
+          "end": {
+            "type": "string",
+            "format": "time-local"
+          },
+          "capacity": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SvcCountResponse": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ServiceAreaCommand": {
+        "type": "object",
+        "properties": {
+          "zipPrefix": {
+            "type": "string"
+          },
+          "serviceType": {
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "leadDays": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "RiskUpdateConfigRequest": {
         "type": "object",
         "properties": {
@@ -11993,6 +13132,21 @@
           }
         }
       },
+      "AttrRange": {
+        "type": "object",
+        "properties": {
+          "attrId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "min": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          }
+        }
+      },
       "AttrValueDto": {
         "type": "object",
         "properties": {
@@ -12212,6 +13366,9 @@
           },
           "netContent": {
             "$ref": "#/components/schemas/NetContent"
+          },
+          "serviceSpec": {
+            "$ref": "#/components/schemas/ServiceSpec"
           }
         },
         "required": [
@@ -12219,6 +13376,64 @@
           "title",
           "type"
         ]
+      },
+      "ServiceSpec": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "DELIVERY_INSTALL",
+              "INSTALL",
+              "HAUL_AWAY",
+              "ASSEMBLY",
+              "DELIVERY_UPGRADE",
+              "WARRANTY_EXTENSION"
+            ]
+          },
+          "applicableCategoryIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "uniqueItems": true
+          },
+          "attrRanges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttrRange"
+            }
+          },
+          "requiresAppointment": {
+            "type": "boolean"
+          },
+          "sameVisitAsDelivery": {
+            "type": "boolean"
+          },
+          "requiredLicenses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
+          "completedServiceRefund": {
+            "type": "string"
+          },
+          "includes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "excludes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       },
       "ShipRestriction": {
         "type": "object",
@@ -12647,6 +13862,27 @@
           },
           "onShelf": {
             "type": "boolean"
+          }
+        }
+      },
+      "OfferServiceBindingItem": {
+        "type": "object",
+        "properties": {
+          "serviceOfferId": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "exclusiveGroup": {
+            "type": "string"
+          },
+          "requiresOnSite": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -13589,6 +14825,295 @@
           },
           "initialPassword": {
             "type": "string"
+          }
+        }
+      },
+      "SvcScheduleRequest": {
+        "type": "object",
+        "properties": {
+          "slotId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          }
+        }
+      },
+      "SvcWorkOrderRow": {
+        "type": "object",
+        "properties": {
+          "workOrderNo": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "serviceType": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "scheduledDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "windowCode": {
+            "type": "string"
+          },
+          "windowStart": {
+            "type": "string",
+            "format": "time-local"
+          },
+          "windowEnd": {
+            "type": "string",
+            "format": "time-local"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "providerName": {
+            "type": "string"
+          },
+          "technicianName": {
+            "type": "string"
+          },
+          "failReason": {
+            "type": "string"
+          },
+          "cancelReason": {
+            "type": "string"
+          },
+          "onHold": {
+            "type": "boolean"
+          },
+          "redoOf": {
+            "type": "string"
+          },
+          "combinedWith": {
+            "type": "string"
+          },
+          "deliveryNo": {
+            "type": "string"
+          },
+          "completedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "providerId": {
+            "type": "string"
+          },
+          "technicianId": {
+            "type": "string"
+          },
+          "serviceZip": {
+            "type": "string"
+          }
+        }
+      },
+      "SvcRecordRequest": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "technicianId": {
+            "type": "string"
+          },
+          "fileKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "serialNo": {
+            "type": "string"
+          },
+          "remark": {
+            "type": "string"
+          }
+        }
+      },
+      "SvcDispatchRequest": {
+        "type": "object",
+        "properties": {
+          "providerId": {
+            "type": "string"
+          },
+          "technicianId": {
+            "type": "string"
+          }
+        }
+      },
+      "SvcProofRequest": {
+        "type": "object",
+        "properties": {
+          "proofType": {
+            "type": "string"
+          },
+          "fileKey": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          }
+        }
+      },
+      "SvcExceptionRequest": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "fileKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "remark": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          }
+        }
+      },
+      "SvcCompleteRequest": {
+        "type": "object",
+        "properties": {
+          "serialNo": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          }
+        }
+      },
+      "SvcOpenRequest": {
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SvcCreateProviderRequest": {
+        "type": "object",
+        "properties": {
+          "providerCode": {
+            "type": "string"
+          },
+          "providerType": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "contactPhone": {
+            "type": "string"
+          },
+          "contactEmail": {
+            "type": "string"
+          },
+          "integrationMode": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SvcIdResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "SvcTechnicianRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
+          "homeZip": {
+            "type": "string"
+          },
+          "dailyCapacity": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SvcReasonRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "SvcLicenseRequest": {
+        "type": "object",
+        "properties": {
+          "technicianId": {
+            "type": "string"
+          },
+          "licenseType": {
+            "type": "string"
+          },
+          "licenseNo": {
+            "type": "string"
+          },
+          "issuingState": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "fileKey": {
+            "type": "string"
+          },
+          "validFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "validTo": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "SvcApproveRequest": {
+        "type": "object",
+        "properties": {
+          "approved": {
+            "type": "boolean"
           }
         }
       },
@@ -18049,6 +19574,302 @@
           }
         }
       },
+      "PageResultSvcWorkOrderRow": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SvcWorkOrderRow"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SvcLogEntry": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "toStatus": {
+            "type": "string"
+          },
+          "operatorType": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "remark": {
+            "type": "string"
+          }
+        }
+      },
+      "SvcProofEntry": {
+        "type": "object",
+        "properties": {
+          "proofType": {
+            "type": "string"
+          },
+          "fileKey": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SvcWorkOrderDetail": {
+        "type": "object",
+        "properties": {
+          "workOrder": {
+            "$ref": "#/components/schemas/SvcWorkOrderRow"
+          },
+          "addressLine": {
+            "type": "string"
+          },
+          "technicianMaskedPhone": {
+            "type": "string"
+          },
+          "noShowCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rescheduleCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reassignCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "proofs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SvcProofEntry"
+            }
+          },
+          "timeline": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SvcLogEntry"
+            }
+          }
+        }
+      },
+      "SvcSlotRow": {
+        "type": "object",
+        "properties": {
+          "slotId": {
+            "type": "string"
+          },
+          "providerId": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "windowCode": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string",
+            "format": "time-local"
+          },
+          "end": {
+            "type": "string",
+            "format": "time-local"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SvcProviderRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "providerCode": {
+            "type": "string"
+          },
+          "providerType": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "integrationMode": {
+            "type": "string"
+          },
+          "rating": {
+            "type": "number"
+          },
+          "priority": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string"
+          },
+          "suspendReason": {
+            "type": "string"
+          }
+        }
+      },
+      "SvcLicenseRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "technicianId": {
+            "type": "string"
+          },
+          "licenseType": {
+            "type": "string"
+          },
+          "licenseNo": {
+            "type": "string"
+          },
+          "issuingState": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "validFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "validTo": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "SvcProviderDetail": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/SvcProviderRow"
+          },
+          "contactMasked": {
+            "type": "string"
+          },
+          "licenses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SvcLicenseRow"
+            }
+          },
+          "technicians": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SvcTechnicianRow"
+            }
+          },
+          "areas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceAreaCommand"
+            }
+          }
+        }
+      },
+      "SvcTechnicianRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phoneMasked": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
+          "homeZip": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "SvcCapacityRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "windowCode": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string",
+            "format": "time-local"
+          },
+          "end": {
+            "type": "string",
+            "format": "time-local"
+          },
+          "capacity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "held": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "booked": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
       "IndexStatus": {
         "type": "object",
         "properties": {
@@ -19232,7 +21053,8 @@
             "enum": [
               "PHYSICAL",
               "VOUCHER",
-              "CREDENTIAL"
+              "CREDENTIAL",
+              "SERVICE_APPOINTMENT"
             ]
           },
           "banReason": {
@@ -20808,7 +22630,8 @@
             "enum": [
               "PHYSICAL",
               "VOUCHER",
-              "CREDENTIAL"
+              "CREDENTIAL",
+              "SERVICE_APPOINTMENT"
             ]
           },
           "fulfillmentConfig": {

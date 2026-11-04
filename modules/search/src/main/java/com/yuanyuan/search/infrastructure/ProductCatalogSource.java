@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.CursorPage;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.model.ServiceType;
 import com.yuanyuan.product.api.CustomerReviewApi;
 import com.yuanyuan.product.api.OfferInternalApi;
 import com.yuanyuan.product.api.OfferInternalApi.IndexAttrValue;
@@ -13,7 +14,6 @@ import com.yuanyuan.product.api.OfferServiceView;
 import com.yuanyuan.product.api.OfferStatus;
 import com.yuanyuan.product.api.ProductBuyerApi;
 import com.yuanyuan.product.api.ProductBuyerApi.FrontendCategoryNode;
-import com.yuanyuan.product.api.ServiceType;
 import com.yuanyuan.search.application.SearchCatalogSource;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -121,7 +121,8 @@ public class ProductCatalogSource implements SearchCatalogSource {
         return new OfferForIndex(
                 o.offerId(),
                 o.sellerId(),
-                o.giftOnly(),
+                // 服务 offer 不单独售卖，与赠品专用一样不进搜索（迭代 6 切片 6A）
+                o.giftOnly() || o.fulfillmentType() == com.yuanyuan.common.model.FulfillmentType.SERVICE_APPOINTMENT,
                 (o.capFlags() & CAP_NOT_SEARCHABLE) == 0,
                 (o.capFlags() & CAP_HIDE_PRICE) != 0,
                 o.fulfillmentType(),

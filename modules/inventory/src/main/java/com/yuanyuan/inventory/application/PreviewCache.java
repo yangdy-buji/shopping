@@ -98,7 +98,8 @@ class PreviewCache {
         String lines = q.lines().stream()
                 .map(l -> l.offerId() + "x"
                         + l.quantity().value().stripTrailingZeros().toPlainString() + "p"
-                        + (l.parentOfferId() == null ? "" : l.parentOfferId()))
+                        + (l.parentOfferId() == null ? "" : l.parentOfferId())
+                        + (l.requiredServiceType() == null ? "" : ":" + l.requiredServiceType()))
                 .collect(Collectors.joining(","));
         return q.sellerId() + "|" + zip3 + "|" + lines;
     }

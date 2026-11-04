@@ -62,7 +62,10 @@ import org.springframework.transaction.annotation.Transactional;
 class DeliveryControl {
 
     static final Set<String> MODIFIABLE = FulfillmentStore.names(
-            DeliveryStatus.PENDING_LABEL, DeliveryStatus.LABELED, DeliveryStatus.PENDING_SELLER_SHIP);
+            DeliveryStatus.PENDING_LABEL,
+            DeliveryStatus.LABELED,
+            DeliveryStatus.PENDING_SELLER_SHIP,
+            DeliveryStatus.PENDING_PROVIDER_PICKUP);
 
     private final FulfillmentStore s;
     private final VoidService voids;
@@ -72,6 +75,7 @@ class DeliveryControl {
     private final AddressVerifier verifier;
     private final FulfillCreator creator;
     private final ConsumedEventGuard guard;
+    private final WorkOrders workOrders;
 
     DeliveryControl(
             FulfillmentStore s,
@@ -81,7 +85,8 @@ class DeliveryControl {
             ReceiverChangeMapper changes,
             AddressVerifier verifier,
             FulfillCreator creator,
-            ConsumedEventGuard guard) {
+            ConsumedEventGuard guard,
+            WorkOrders workOrders) {
         this.s = s;
         this.voids = voids;
         this.progress = progress;
@@ -90,6 +95,7 @@ class DeliveryControl {
         this.verifier = verifier;
         this.creator = creator;
         this.guard = guard;
+        this.workOrders = workOrders;
     }
 
     // ---------------- 拦截 ----------------
@@ -130,7 +136,7 @@ class DeliveryControl {
                 }
                 found = true;
                 BigDecimal take = FulfillmentStore.remaining(item).min(want.subtract(got));
-                if (!FulfillmentStore.UNSHIPPED.contains(d.status) || take.signum() <= 0) {
+                if (!FulfillmentStore.INTERCEPTABLE.contains(d.status) || take.signum() <= 0) {
                     continue;
                 }
                 s.deliveryItems.update(
@@ -224,7 +230,7 @@ class DeliveryControl {
     @Transactional
     void hold(String aftersaleNo, String orderNo, List<Long> itemIds) {
         for (DeliveryOrderRow d : s.deliveriesOf(orderNo)) {
-            if (!FulfillmentStore.UNSHIPPED.contains(d.status) || d.aftersaleHold != null) {
+            if (!FulfillmentStore.INTERCEPTABLE.contains(d.status) || d.aftersaleHold != null) {
                 continue;
             }
             boolean hit = itemIds == null
@@ -330,6 +336,13 @@ class DeliveryControl {
             if (applyReceiver(d, cmd)) {
                 relabeled.add(d.deliveryNo);
             }
+        }
+        // 上门服务地址随之更新；邮编变化且已约时段的回到待预约（专题“交易状态机与钱货一致性”§8.3）
+        if (!ds.isEmpty()) {
+            workOrders.updateAddress(
+                    cmd.orderNo(),
+                    cmd.shipTo(),
+                    s.decrypt(ds.getFirst().receiverSnapshot).email());
         }
         return new UpdateReceiverResult(true, null, relabeled);
     }
@@ -565,7 +578,7 @@ class DeliveryControl {
             return;
         }
         for (DeliveryOrderRow d : s.deliveriesOf(e.bizNo())) {
-            if (!FulfillmentStore.UNSHIPPED.contains(d.status)) {
+            if (!FulfillmentStore.INTERCEPTABLE.contains(d.status)) {
                 continue;
             }
             DeliveryOrderRow locked = s.deliveryForUpdate(d.deliveryNo);

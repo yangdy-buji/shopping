@@ -58,7 +58,7 @@ public sealed interface CartAction {
         }
     }
 
-    /** CHANGE_SERVICES（服务类商品随迭代 6；迭代 2 返回 TRADE_CART_ACTION_UNSUPPORTED）。 */
+    /** CHANGE_SERVICES：整体替换可选服务；互斥组留后者，不属于该商品或依赖不满足的去掉并记 SERVICE_DROPPED；撞上同服务组合的行合并数量。 */
     record ChangeServices(String lineKey, List<Long> serviceOfferIds) implements CartAction {
         public String type() {
             return "CHANGE_SERVICES";

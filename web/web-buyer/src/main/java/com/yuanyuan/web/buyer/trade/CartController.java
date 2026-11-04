@@ -117,7 +117,7 @@ class CartController {
                 new CartApi.AddCartItemCommand(
                         TradeRequests.id(req.offerId(), "offerId"),
                         null,
-                        List.of(),
+                        TradeRequests.ids(req.serviceOfferIds(), "serviceOfferIds"),
                         req.quantity() == null ? Quantity.ONE : TradeRequests.quantity(req.quantity()),
                         req.extAttrs() == null ? Map.of() : req.extAttrs()));
         return pages.assemble(r, ctx(Optional.of(owner)));

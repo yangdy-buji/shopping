@@ -111,6 +111,9 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
         if (VirtualAftersale.isVirtual(ctx)) {
             return virtualEligibility(ctx, it);
         }
+        if (it.itemType() == ItemType.SERVICE) {
+            return serviceEligibility(ctx, it, line);
+        }
         PolicyConfig cfg = s.policy();
         PolicySnapshot policy = OrderFactsService.policy(it);
         LineTiming timing = ctx.timing(q.itemId());
@@ -195,6 +198,46 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
                 notAllowed == null && !risk.abuseListed(),
                 gifts,
                 List.of());
+    }
+
+    /**
+     * 服务行（迭代 6 切片 6A）：未开工可取消（仅退款（未发货），SERVICE_NOT_NEEDED）；已完工只能报质量问题（仅退款（已发货），INSTALL_QUALITY）；
+     * 开工中、已失败、已取消不可申请（失败与取消由系统退）。判定只看工单状态，与 ServiceAftersale.apply 一致。
+     */
+    private EligibilityView serviceEligibility(OrderContext ctx, ItemForAftersale it, LineFacts line) {
+        var w = flow.services.latest(ctx.order().orderNo(), it.itemId());
+        com.yuanyuan.fulfillment.api.WorkOrderStatus st =
+                w == null ? null : com.yuanyuan.fulfillment.api.WorkOrderStatus.valueOf(w.status());
+        List<AftersaleType> types = new ArrayList<>();
+        String notAllowed = null;
+        if (!line.remainingQty().isPositive()) {
+            notAllowed = "This item has already been refunded.";
+        } else if (store.lines.itemLockOwner(it.itemId()) != null) {
+            notAllowed = "There is already an open request for this item.";
+        } else if (st != null && st.cancellable()) {
+            types.add(AftersaleType.REFUND_ONLY_UNSHIPPED);
+        } else if (st == com.yuanyuan.fulfillment.api.WorkOrderStatus.COMPLETED) {
+            types.add(AftersaleType.REFUND_ONLY_SHIPPED);
+        } else {
+            notAllowed = "This service can't be changed right now.";
+        }
+        EnumSet<AftersaleType> set = types.isEmpty() ? EnumSet.noneOf(AftersaleType.class) : EnumSet.copyOf(types);
+        List<ReasonOption> options = reasons.selectable(set, ItemType.SERVICE.name()).stream()
+                .map(d -> new ReasonOption(d.code(), d.name(), d.responsibility(), d.requireEvidence()))
+                .toList();
+        return new EligibilityView(
+                types,
+                options,
+                line.remainingQty(),
+                line.balance(),
+                null,
+                notAllowed,
+                List.of(),
+                Money.zero(),
+                types.contains(AftersaleType.REFUND_ONLY_UNSHIPPED),
+                List.of(),
+                List.of(),
+                null);
     }
 
     /** 虚拟商品（迭代 5 切片 5A）：只有仅退款，金额与可退次数 / 份数来自履约报价，原因只给虚拟商品原因。 */

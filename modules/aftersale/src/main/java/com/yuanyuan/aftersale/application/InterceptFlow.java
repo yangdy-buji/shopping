@@ -39,6 +39,7 @@ class InterceptFlow {
     private final RefundFlow refund;
     private final FulfillmentApi fulfillment;
     private final AftersaleCloser closer;
+    private final ServiceWorkOrders services;
 
     InterceptFlow(
             AftersaleSupport s,
@@ -46,7 +47,9 @@ class InterceptFlow {
             OrderFactsService facts,
             RefundFlow refund,
             FulfillmentApi fulfillment,
-            AftersaleCloser closer) {
+            AftersaleCloser closer,
+            ServiceWorkOrders services) {
+        this.services = services;
         this.s = s;
         this.store = store;
         this.facts = facts;
@@ -63,6 +66,12 @@ class InterceptFlow {
     /** 暂停自动打单并按行拦截；自营仓同步出结果，3PL 等 InterceptResult 事件。 */
     void intercept(Agg a) {
         OrderRow o = a.o;
+        if (ServiceWorkOrders.allService(a)) {
+            // 服务行的“拦截”即取消工单（售后“增值服务”）：已开工取消失败，售后关闭并提示
+            OrderContext ctx = facts.load(o.orderNo, o.aftersaleNo, false);
+            applyIntercept(a, services.cancelAll(a, id -> ctx.line(id).remainingQty()));
+            return;
+        }
         fulfillment.holdDelivery(o.aftersaleNo, o.orderNo, a.itemIds());
         List<InterceptLine> lines = a.items.stream()
                 .map(i -> new InterceptLine(i.itemId, new Quantity(i.quantity)))
@@ -153,7 +162,7 @@ class InterceptFlow {
             sum = sum.add(it.applyAmount);
         }
         o.applyAmount = sum;
-        if (coversWholeOrder(ctx, a.items)) {
+        if (!ServiceWorkOrders.allService(a) && coversWholeOrder(ctx, a.items)) {
             o.refundFreightAmount = ctx.facts().freightBalance().amount();
         }
         refund.start(a, Actor.SYSTEM, AftersaleAction.INTERCEPT_OK, null);
@@ -167,6 +176,10 @@ class InterceptFlow {
         }
         for (LineFacts l : ctx.lines().values()) {
             ItemForAftersale it = ctx.items().get(l.itemId());
+            // 服务行不影响运费：主商品全部未发货退款时运费全退，服务费由联动售后单另退
+            if (it != null && it.itemType() == ItemType.SERVICE) {
+                continue;
+            }
             if (it != null && it.shippedAt() != null) {
                 return false;
             }

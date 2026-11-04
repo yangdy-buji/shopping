@@ -23,4 +23,6 @@ public class FulfillmentItemRow {
 
     public BigDecimal payAmount;
     public String fulfillmentConfig;
+    /** 迭代 6 切片 6A：仅 SERVICE 行。 */
+    public String serviceType;
 }

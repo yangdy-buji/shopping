@@ -75,7 +75,15 @@ class AftersaleViews {
     }
 
     static List<String> sellerActions(Agg a) {
-        return AftersaleActionPolicy.seller(facts(a));
+        List<String> out = AftersaleActionPolicy.seller(facts(a));
+        // 已完成服务的质量问题：可同意退款，也可安排免费重新上门（售后“增值服务”第 3 条）
+        if (a.status() == AftersaleStatus.WAIT_SELLER_AUDIT
+                && ServiceAftersale.QUALITY.equals(a.o.reasonCode)
+                && ServiceWorkOrders.allService(a)) {
+            out = new java.util.ArrayList<>(out);
+            out.add(AftersaleActionPolicy.REDO_SERVICE);
+        }
+        return out;
     }
 
     AftersaleView buyerView(Agg a) {

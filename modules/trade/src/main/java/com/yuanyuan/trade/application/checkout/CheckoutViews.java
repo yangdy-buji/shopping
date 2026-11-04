@@ -206,9 +206,9 @@ final class CheckoutViews {
                 Map.of(
                         "mode",
                         input.couponMode() == null ? "AUTO" : input.couponMode().name())));
-        for (String unsupported : List.of("SELECT_GIFT", "TOGGLE_SERVICE", "HOLD_SLOT")) {
-            actions.add(new ActionPermission(unsupported, "*", false, "Not available yet.", Map.of()));
-        }
+        actions.add(new ActionPermission("SELECT_GIFT", "*", false, "Not available yet.", Map.of()));
+        actions.add(new ActionPermission("TOGGLE_SERVICE", "*", true, null, Map.of()));
+        actions.add(new ActionPermission("HOLD_SLOT", "*", true, null, Map.of()));
     }
 
     /** 已输入的优惠码及其校验结果（营销 quote 的结果；未出现在结果里视为无效）。 */

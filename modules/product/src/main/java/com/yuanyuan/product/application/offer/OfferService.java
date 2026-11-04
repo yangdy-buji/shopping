@@ -39,6 +39,8 @@ import com.yuanyuan.product.infrastructure.catalog.ProductSubmissionMapper;
 import com.yuanyuan.product.infrastructure.catalog.ProductSubmissionRow;
 import com.yuanyuan.product.infrastructure.offer.OfferMapper;
 import com.yuanyuan.product.infrastructure.offer.OfferRow;
+import com.yuanyuan.product.infrastructure.offer.OfferServiceMapper;
+import com.yuanyuan.product.infrastructure.offer.OfferServiceRow;
 import com.yuanyuan.product.infrastructure.offer.WarrantyTermsMapper;
 import com.yuanyuan.product.infrastructure.offer.WarrantyTermsRow;
 import java.time.LocalDateTime;
@@ -71,6 +73,7 @@ class OfferService implements OfferSellerApi {
     private final BrandAuthorizationService brandAuth;
     private final CategoryService templates;
     private final ProductSupport support;
+    private final OfferServiceMapper offerServices;
 
     OfferService(
             OfferMapper offers,
@@ -81,7 +84,9 @@ class OfferService implements OfferSellerApi {
             OfferShelfService shelf,
             BrandAuthorizationService brandAuth,
             CategoryService templates,
-            ProductSupport support) {
+            ProductSupport support,
+            OfferServiceMapper offerServices) {
+        this.offerServices = offerServices;
         this.offers = offers;
         this.products = products;
         this.categories = categories;
@@ -250,8 +255,10 @@ class OfferService implements OfferSellerApi {
                     MessageText.variant(ProductError.PRODUCT_NOT_SUPPORTED_YET, "fulfillmentType"));
         }
         if (product != null
-                && ProductType.GOODS.name().equals(product.productType)
-                        != (cmd.fulfillmentType() == FulfillmentType.PHYSICAL)) {
+                && (ProductType.GOODS.name().equals(product.productType)
+                                != (cmd.fulfillmentType() == FulfillmentType.PHYSICAL)
+                        || ProductType.SERVICE.name().equals(product.productType)
+                                != (cmd.fulfillmentType() == FulfillmentType.SERVICE_APPOINTMENT))) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
                     MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.fulfillmentTypeMismatch"));
@@ -592,5 +599,72 @@ class OfferService implements OfferSellerApi {
                 o.version,
                 summary,
                 shelf.blockers(o));
+    }
+
+    // ---------------------------------------------------------------- 搭配服务（迭代 6 切片 6A）
+
+    @Override
+    @Transactional
+    public void saveOfferServices(long sellerId, long offerId, List<OfferServiceBinding> bindings) {
+        OfferRow main = offers.selectById(offerId);
+        if (main == null || main.sellerId != sellerId) {
+            throw new BizException(ProductError.PRODUCT_OFFER_NOT_FOUND);
+        }
+        List<OfferServiceBinding> list = bindings == null ? List.of() : bindings;
+        if (!list.isEmpty()) {
+            // 商家配送的商品一期不提供安装服务（专题“增值服务”订单流程归属）
+            ProductSupport.require(
+                    main.fulfillmentType == FulfillmentType.PHYSICAL
+                            && (main.deliveryModes == null || !main.deliveryModes.contains("SELLER")),
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.serviceMainInvalid"));
+        }
+        java.util.Set<Long> seen = new java.util.HashSet<>();
+        for (OfferServiceBinding b : list) {
+            OfferRow so = offers.selectById(b.serviceOfferId());
+            ProductSupport.require(
+                    so != null
+                            && so.sellerId == sellerId
+                            && so.fulfillmentType == FulfillmentType.SERVICE_APPOINTMENT
+                            && seen.add(b.serviceOfferId())
+                            && ("INCLUDED".equals(b.mode()) || "OPTIONAL".equals(b.mode())),
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.serviceBindingInvalid"));
+        }
+        LocalDateTime now = support.now();
+        offerServices.delete(new QueryWrapper<OfferServiceRow>().eq("offer_id", offerId));
+        for (OfferServiceBinding b : list) {
+            OfferServiceRow r = new OfferServiceRow();
+            r.id = support.nextId();
+            r.offerId = offerId;
+            r.serviceOfferId = b.serviceOfferId();
+            r.binding = b.mode();
+            r.exclusiveGroup = b.exclusiveGroup() == null || b.exclusiveGroup().isBlank() ? null : b.exclusiveGroup();
+            r.requiresOnSite = b.requiresOnSite();
+            r.sortOrder = b.sortOrder();
+            r.createdAt = now;
+            r.updatedAt = now;
+            offerServices.insert(r);
+        }
+        shelf.emit(main, OfferChangeType.SERVICES_CHANGED, java.util.Set.of("services"));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<OfferServiceBinding> listOfferServices(long sellerId, long offerId) {
+        OfferRow main = offers.selectById(offerId);
+        if (main == null || main.sellerId != sellerId) {
+            throw new BizException(ProductError.PRODUCT_OFFER_NOT_FOUND);
+        }
+        return offerServices
+                .selectList(new QueryWrapper<OfferServiceRow>()
+                        .eq("offer_id", offerId)
+                        .orderByAsc("sort_order", "id"))
+                .stream()
+                .map(r -> new OfferServiceBinding(
+                        r.serviceOfferId,
+                        r.binding,
+                        r.exclusiveGroup,
+                        Boolean.TRUE.equals(r.requiresOnSite),
+                        r.sortOrder == null ? 0 : r.sortOrder))
+                .toList();
     }
 }

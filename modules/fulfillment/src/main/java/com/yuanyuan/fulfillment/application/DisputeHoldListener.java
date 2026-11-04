@@ -50,7 +50,7 @@ class DisputeHoldListener {
     private int hold(String parentOrderNo, String disputeNo) {
         int held = 0;
         for (DeliveryOrderRow d : deliveries(parentOrderNo)) {
-            if (!FulfillmentStore.UNSHIPPED.contains(d.status) || d.disputeHold != null) {
+            if (!FulfillmentStore.INTERCEPTABLE.contains(d.status) || d.disputeHold != null) {
                 continue;
             }
             held += s.deliveries.update(
@@ -60,7 +60,7 @@ class DisputeHoldListener {
                             .set("updated_at", s.nowLdt())
                             .setSql("version = version + 1")
                             .eq("delivery_no", d.deliveryNo)
-                            .in("status", FulfillmentStore.UNSHIPPED)
+                            .in("status", FulfillmentStore.INTERCEPTABLE)
                             .isNull("dispute_hold"));
         }
         return held;
@@ -75,7 +75,7 @@ class DisputeHoldListener {
             // 败诉 / 接受：未出库的发货单保持（或补上，如支付首次看到即已结案、未发 DisputeOpened）暂停
             hold(e.parentOrderNo(), e.disputeNo());
             long still = deliveries(e.parentOrderNo()).stream()
-                    .filter(d -> FulfillmentStore.UNSHIPPED.contains(d.status) && d.disputeHold != null)
+                    .filter(d -> FulfillmentStore.INTERCEPTABLE.contains(d.status) && d.disputeHold != null)
                     .count();
             if (still > 0) {
                 // 交易会取消整笔扣回的未出库子单（DisputeLossCloser）；它转人工时另有告警

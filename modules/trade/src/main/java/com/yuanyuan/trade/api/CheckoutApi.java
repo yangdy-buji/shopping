@@ -106,7 +106,7 @@ public interface CheckoutApi {
             Map<String, String> extAttrs) {}
 
     /**
-     * 结算会话的一次计算结果（领域结果，不含展示结构）。设计的 slotPickers（上门时段）与 autoRenewDisclosures（订阅披露）分别随服务类商品与二期订阅加入；
+     * 结算会话的一次计算结果（领域结果，不含展示结构）。设计的 autoRenewDisclosures（订阅披露）随二期订阅加入；
      * 设计未给出收货地址与已用优惠码，结算页地址组件与优惠码组件需要，补充 addressId / shipTo / promoCodes（变更 #25）。
      *
      * @param submitToken 本次计算的提交令牌（10 分钟；同一会话只保留最新的）
@@ -132,7 +132,105 @@ public interface CheckoutApi {
             RiskChallenge riskChallenge,
             long requestSeq,
             List<PriceChange> changes,
-            List<ActionPermission> allowedActions) {}
+            List<ActionPermission> allowedActions,
+            List<CheckoutServiceOption> serviceOptions,
+            List<SlotPickerView> slotPickers) {
+
+        /** 无服务的构造（迭代 6 之前；Redis 旧结果反序列化后两个列表为空）。 */
+        public CheckoutResult(
+                String sid,
+                CheckoutSource source,
+                long version,
+                Instant expireAt,
+                String submitToken,
+                Long addressId,
+                ReceiverSnapshot shipTo,
+                List<SplitGroupView> groups,
+                PriceBreakdownView price,
+                List<CouponOptionView> couponOptions,
+                List<PromoCodeView> promoCodes,
+                List<PriceWarning> warnings,
+                RiskChallenge riskChallenge,
+                long requestSeq,
+                List<PriceChange> changes,
+                List<ActionPermission> allowedActions) {
+            this(
+                    sid,
+                    source,
+                    version,
+                    expireAt,
+                    submitToken,
+                    addressId,
+                    shipTo,
+                    groups,
+                    price,
+                    couponOptions,
+                    promoCodes,
+                    warnings,
+                    riskChallenge,
+                    requestSeq,
+                    changes,
+                    allowedActions,
+                    List.of(),
+                    List.of());
+        }
+
+        public CheckoutResult withServices(List<CheckoutServiceOption> options, List<SlotPickerView> pickers) {
+            return new CheckoutResult(
+                    sid,
+                    source,
+                    version,
+                    expireAt,
+                    submitToken,
+                    addressId,
+                    shipTo,
+                    groups,
+                    price,
+                    couponOptions,
+                    promoCodes,
+                    warnings,
+                    riskChallenge,
+                    requestSeq,
+                    changes,
+                    allowedActions,
+                    options,
+                    pickers);
+        }
+    }
+
+    /**
+     * 结算页的服务选项（专题 09 service 组件，迭代 6 切片 6A）。
+     *
+     * @param lineKey 主商品行
+     * @param kind 服务类型
+     * @param mode INCLUDED / OPTIONAL
+     * @param unitPrice 单价（INCLUDED 为 0；未定价为空）
+     * @param covered 当前收货地可提供
+     * @param requiresSlot 送装一体：须选时段
+     * @param completedServiceRefund 主商品退货时已完工服务费的规则（下单前公示）
+     */
+    record CheckoutServiceOption(
+            String lineKey,
+            long serviceOfferId,
+            String kind,
+            String title,
+            String mode,
+            Money unitPrice,
+            boolean selected,
+            boolean covered,
+            boolean requiresSlot,
+            String exclusiveGroup,
+            List<String> includes,
+            List<String> excludes,
+            String completedServiceRefund) {}
+
+    /** 送装一体服务行的可约时段（专题 09 slotPicker），选中即发 HOLD_SLOT。 */
+    record SlotPickerView(
+            String serviceLineKey,
+            String serviceName,
+            List<com.yuanyuan.fulfillment.api.ServiceAppointmentApi.SlotView> slots,
+            Long selectedSlotId,
+            String holdNo) {}
 
     /**
      * 结算页分组 = 预拆单结果。

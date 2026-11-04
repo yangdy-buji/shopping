@@ -5,11 +5,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
-/** 履约类型（拆单维度）：PHYSICAL 实物、VOUCHER 券码、CREDENTIAL 凭证。库与事件 JSON 按 name 存取。 */
+/**
+ * 履约类型：PHYSICAL 实物、VOUCHER 券码、CREDENTIAL 凭证（以上是拆单维度）；SERVICE_APPOINTMENT 上门服务（迭代 6 切片 6A，只用于服务 offer 与服务履约单，
+ * 服务行跟随主商品行，不作为拆单维度）。库与事件 JSON 按 name 存取。
+ */
 public enum FulfillmentType {
     PHYSICAL,
     VOUCHER,
-    CREDENTIAL;
+    CREDENTIAL,
+    SERVICE_APPOINTMENT;
 
     /** 外部输入解析：忽略大小写与首尾空白；空或非法返回 empty，由调用方抛自己的校验错误码。 */
     public static Optional<FulfillmentType> parse(String value) {

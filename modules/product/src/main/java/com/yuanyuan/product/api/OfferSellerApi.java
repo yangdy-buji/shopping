@@ -26,6 +26,20 @@ public interface OfferSellerApi {
     /** 逐个判定上架前置条件（与 getOfferForEdit 展示的原因同一判定），不满足的进 failed（原因码以逗号分隔）。 */
     BatchResult onShelf(long sellerId, List<Long> offerIds);
 
+    /** 整体替换主商品 offer 的搭配服务（迭代 6 切片 6A）。主 offer 须平台配送实物；服务 offer 须同卖家、SERVICE_APPOINTMENT。 */
+    default void saveOfferServices(long sellerId, long offerId, List<OfferServiceBinding> bindings) {
+        throw new UnsupportedOperationException("saveOfferServices");
+    }
+
+    /** 主商品 offer 的搭配服务（含下架的服务，供编辑页）。 */
+    default List<OfferServiceBinding> listOfferServices(long sellerId, long offerId) {
+        return List.of();
+    }
+
+    /** @param mode INCLUDED / OPTIONAL */
+    record OfferServiceBinding(
+            long serviceOfferId, String mode, String exclusiveGroup, boolean requiresOnSite, int sortOrder) {}
+
     BatchResult offShelf(long sellerId, List<Long> offerIds, String reason);
 
     long saveWarrantyTerms(long sellerId, SaveWarrantyTermsCommand cmd);

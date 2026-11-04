@@ -47,7 +47,8 @@ final class FulfillCommands {
                             os == null ? null : os.weightLb(),
                             os == null ? null : os.hazmatClass(),
                             TradeJson.readStringMap(i.extAttrs),
-                            os == null ? null : os.fulfillmentConfig());
+                            os == null ? null : os.fulfillmentConfig(),
+                            service(i, os));
                 })
                 .toList();
         Map<String, String> ext = new LinkedHashMap<>(TradeJson.readStringMap(p.extAttrs));
@@ -69,6 +70,18 @@ final class FulfillCommands {
                 o.promisedShipBy == null ? null : o.promisedShipBy.toInstant(ZoneOffset.UTC),
                 endOfDay(o.promisedDeliveryTo),
                 ext);
+    }
+
+    /** 服务行的下单快照：服务类型、所需资质与占用号（履约不回查商品与订单）。 */
+    private static FulfillmentApi.ServiceLineDto service(OrderItemRow i, OrderSnapshots.OfferSnapshot os) {
+        if (!"SERVICE".equals(i.itemType) || os == null || os.serviceType() == null) {
+            return null;
+        }
+        OrderSnapshots.ServiceAppointment a = i.serviceAppointment == null
+                ? null
+                : TradeJson.read(i.serviceAppointment, OrderSnapshots.ServiceAppointment.class);
+        return new FulfillmentApi.ServiceLineDto(
+                os.serviceType(), os.requiredLicenses(), a == null ? null : a.holdNo());
     }
 
     static FulfillmentApi.PostalAddressDto address(ReceiverSnapshot r) {

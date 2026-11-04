@@ -32,6 +32,14 @@ public final class BuiltinFlow {
         return fulfillmentType == null ? "PHYSICAL_PLATFORM" : fulfillmentType.name();
     }
 
+    /** 含安装类服务行的平台配送实物：PHYSICAL_WITH_INSTALL（专题“交易流程定制”，商家配送一期不提供安装）。 */
+    public static String orderFlowType(FulfillmentType fulfillmentType, DeliveryBy deliveryBy, boolean hasInstall) {
+        if (hasInstall && fulfillmentType == FulfillmentType.PHYSICAL && deliveryBy != DeliveryBy.SELLER) {
+            return "PHYSICAL_WITH_INSTALL";
+        }
+        return orderFlowType(fulfillmentType, deliveryBy);
+    }
+
     public static String stageOf(OrderStatus status) {
         return status.name();
     }

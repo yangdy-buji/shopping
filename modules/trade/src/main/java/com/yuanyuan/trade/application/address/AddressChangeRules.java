@@ -42,6 +42,8 @@ final class AddressChangeRules {
                         TradeError.TRADE_ADDRESS_FEE_INCREASED.defaultMessage(),
                         plan.details());
             case "UNDELIVERABLE" -> new BizException(TradeError.TRADE_ADDRESS_UNDELIVERABLE);
+            case "SERVICE_NOT_COVERED" ->
+                new BizException(com.yuanyuan.fulfillment.api.FulfillmentError.FUL_SERVICE_NOT_COVERED);
             case "OUTBOUND" -> new BizException(TradeError.TRADE_ADDRESS_LOCKED);
             case "DISPUTE_HOLD" -> new BizException(TradeError.TRADE_DISPUTE_HOLD);
             default ->

@@ -43,7 +43,12 @@ public class CartViews {
 
     /** 购物车行视图：当前有效价低于加购价时标记降价；失效原因不为空的行不可勾选。 */
     private static CartApi.CartLineView lineView(
-            CartModel.Line l, OfferSnapshotView o, Money current, String reason, Quantity max) {
+            CartModel.Line l,
+            OfferSnapshotView o,
+            Money current,
+            String reason,
+            Quantity max,
+            Map<Long, Money> servicePrices) {
         return new CartApi.CartLineView(
                 l.lineKey,
                 l.cartItemId,
@@ -63,7 +68,19 @@ public class CartViews {
                 reason,
                 max,
                 l.extAttrs,
-                List.of(),
+                o == null || o.services() == null
+                        ? List.of()
+                        : o.services().stream()
+                                .map(s -> new CartApi.ServiceLineView(
+                                        s.serviceOfferId(),
+                                        s.title(),
+                                        s.mode(),
+                                        "INCLUDED".equals(s.mode())
+                                                ? Money.zero()
+                                                : servicePrices.get(s.serviceOfferId()),
+                                        "INCLUDED".equals(s.mode()) || l.serviceOfferIds.contains(s.serviceOfferId()),
+                                        s.kind().deliveredByProvider()))
+                                .toList(),
                 List.of());
     }
 
@@ -89,6 +106,8 @@ public class CartViews {
         List<CartApi.CartLineView> invalid = new ArrayList<>();
         List<ActionPermission> actions = new ArrayList<>();
         List<PriceLine> selected = new ArrayList<>();
+        Map<String, List<Long>> servicesByLine = new LinkedHashMap<>();
+        Map<Long, Money> servicePrices = catalog.servicePrices(facts);
         Money saved = Money.zero();
         for (CartModel.Line l : m.lines) {
             // 注意：这里的 max 未扣除同 offer 其他行已占的限购额度（CartService.cap 会扣），展示上限可能略宽，提交时以完整校验为准
@@ -101,7 +120,7 @@ public class CartViews {
                 reason = PriceWarnings.LIMIT_EXCEEDED;
             }
             Money current = p == null ? null : p.unitPrice();
-            CartApi.CartLineView view = lineView(l, o, current, reason, max);
+            CartApi.CartLineView view = lineView(l, o, current, reason, max, servicePrices);
             if (reason != null) {
                 invalid.add(view);
                 actions.add(new ActionPermission("REMOVE", l.lineKey, true, null, Map.of()));
@@ -111,6 +130,7 @@ public class CartViews {
             lineActions(l, max, actions);
             if (l.selected) {
                 selected.add(PricingService.line(l.lineKey, l.offerId, l.planId == 0 ? null : l.planId, l.quantity));
+                servicesByLine.put(l.lineKey, l.serviceOfferIds);
                 // 限时价相对标准价的差额计入“已省”（限时价是基础价，不产生优惠明细）
                 if (p.regularPrice() != null && p.regularPrice().greaterThan(p.unitPrice())) {
                     saved = saved.plus(p.regularPrice().minus(p.unitPrice()).times(l.quantity.value()));
@@ -120,7 +140,7 @@ public class CartViews {
         // 已勾选行按 CART 模式计价一次：合计与凑单提示（营销 nudges，按卖家）同源
         PricingService.Priced priced = selected.isEmpty()
                 ? null
-                : pricing.price(PricingMode.CART, userId, selected, TradePricingInput.empty());
+                : pricing.price(PricingMode.CART, userId, selected, TradePricingInput.cart(servicesByLine));
         Map<Long, List<CartApi.PromoHint>> hintsBySeller = PromoNudges.bySeller(priced);
         List<CartApi.CartShopGroup> groups = new ArrayList<>();
         for (Map.Entry<Long, List<CartApi.CartLineView>> e : bySeller.entrySet()) {

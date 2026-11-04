@@ -57,8 +57,11 @@ public class CheckoutCalculator {
     private final BuyerApi buyers;
     private final RiskApi risk;
     private final Clock clock;
+    private final CheckoutServices checkoutServices;
 
-    CheckoutCalculator(PricingService pricing, BuyerApi buyers, RiskApi risk, Clock clock) {
+    CheckoutCalculator(
+            PricingService pricing, BuyerApi buyers, RiskApi risk, Clock clock, CheckoutServices checkoutServices) {
+        this.checkoutServices = checkoutServices;
         this.pricing = pricing;
         this.buyers = buyers;
         this.risk = risk;
@@ -154,6 +157,8 @@ public class CheckoutCalculator {
                         ? RiskApi.RiskVerdict.ALLOW.name()
                         : verdict.verdict().name(),
                 now);
+        CheckoutServices.Views services = checkoutServices.views(input, receiver);
+        result = result.withServices(services.options(), services.pickers());
         return new Calculation(input, result, priced, snapshot, token, receiver);
     }
 
@@ -178,8 +183,16 @@ public class CheckoutCalculator {
                 reuse,
                 input.couponMode(),
                 input.itemCouponId(),
-                input.shippingCouponId());
+                input.shippingCouponId(),
+                servicesByLine(input),
+                input.holds().keySet());
         return pricing.price(mode, s.userId(), lines, in);
+    }
+
+    private static Map<String, List<Long>> servicesByLine(CheckoutSession.Input input) {
+        Map<String, List<Long>> out = new LinkedHashMap<>();
+        input.lines().forEach(l -> out.put(l.lineKey(), l.services()));
+        return out;
     }
 
     /**

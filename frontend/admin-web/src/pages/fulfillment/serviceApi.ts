@@ -1,0 +1,135 @@
+import { newIdempotencyKey, request, type AdminComponents } from "@yuanyuan/api-client";
+
+type S = AdminComponents["schemas"];
+export type SvcProvider = S["SvcProviderRow"];
+export type SvcProviderDetail = S["SvcProviderDetail"];
+export type SvcWorkOrder = S["SvcWorkOrderRow"];
+export type SvcWorkOrderDetail = S["SvcWorkOrderDetail"];
+export type SvcSlot = S["SvcSlotRow"];
+export type SvcCapacity = S["SvcCapacityRow"];
+export type WorkOrderPage = S["PageResultSvcWorkOrderRow"];
+
+const base = "/api/admin/v1/service";
+
+/** 服务商、产能与工单（管理后台页面 19、36；迭代 6 切片 6A）。 */
+export const serviceAdminApi = {
+  providers: () => request<SvcProvider[]>(`${base}/providers`),
+  provider: (id: string) => request<SvcProviderDetail>(`${base}/providers/${id}`),
+  createProvider: (body: Record<string, unknown>) =>
+    request<{ id?: string }>(`${base}/providers`, { method: "POST", body }),
+  addLicense: (id: string, body: Record<string, unknown>) =>
+    request<{ id?: string }>(`${base}/providers/${id}/licenses`, { method: "POST", body }),
+  reviewLicense: (licenseId: string, approved: boolean) =>
+    request<void>(`${base}/licenses/${licenseId}/review`, { method: "POST", body: { approved } }),
+  addTechnician: (id: string, body: Record<string, unknown>) =>
+    request<{ id?: string }>(`${base}/providers/${id}/technicians`, { method: "POST", body }),
+  saveAreas: (id: string, body: Record<string, unknown>[]) =>
+    request<void>(`${base}/providers/${id}/areas`, { method: "PUT", body }),
+  saveCapacity: (id: string, body: Record<string, unknown>) =>
+    request<{ count?: number }>(`${base}/providers/${id}/capacity`, { method: "PUT", body }),
+  capacity: (id: string, from?: string, to?: string) => {
+    const q = new URLSearchParams();
+    if (from) q.set("from", from);
+    if (to) q.set("to", to);
+    return request<SvcCapacity[]>(`${base}/providers/${id}/capacity?${q.toString()}`);
+  },
+  setSlotOpen: (slotId: string, open: boolean) =>
+    request<void>(`${base}/slots/${slotId}/open`, { method: "POST", body: { open } }),
+  suspend: (id: string, reason: string) =>
+    request<{ count?: number }>(`${base}/providers/${id}/suspend`, { method: "POST", body: { reason } }),
+  resume: (id: string) => request<void>(`${base}/providers/${id}/resume`, { method: "POST" }),
+
+  workOrders: (params: { queue?: string; status?: string; orderNo?: string; page?: number }) => {
+    const q = new URLSearchParams();
+    if (params.queue) q.set("queue", params.queue);
+    if (params.status) q.set("status", params.status);
+    if (params.orderNo) q.set("orderNo", params.orderNo);
+    q.set("page", String(params.page ?? 1));
+    q.set("size", "20");
+    return request<WorkOrderPage>(`${base}/work-orders?${q.toString()}`);
+  },
+  workOrder: (no: string) => request<SvcWorkOrderDetail>(`${base}/work-orders/${encodeURIComponent(no)}`),
+  slots: (no: string) => request<SvcSlot[]>(`${base}/work-orders/${encodeURIComponent(no)}/slots`),
+  dispatch: (no: string, providerId: string, technicianId?: string) =>
+    request<SvcWorkOrder>(`${base}/work-orders/${encodeURIComponent(no)}/dispatch`, {
+      method: "POST",
+      body: { providerId, technicianId },
+    }),
+  schedule: (no: string, slotId: string) =>
+    request<SvcWorkOrder>(`${base}/work-orders/${encodeURIComponent(no)}/schedule`, {
+      method: "POST",
+      body: { slotId, requestId: newIdempotencyKey() },
+    }),
+  record: (no: string, body: { status: string; fileKeys?: string[]; serialNo?: string; remark?: string }) =>
+    request<SvcWorkOrder>(`${base}/work-orders/${encodeURIComponent(no)}/record`, {
+      method: "POST",
+      body: { ...body, requestId: newIdempotencyKey() },
+    }),
+  pickup: (deliveryNo: string) =>
+    request<void>(`${base}/deliveries/${encodeURIComponent(deliveryNo)}/pickup`, { method: "POST" }),
+
+  myWorkOrders: (date?: string) =>
+    request<SvcWorkOrder[]>(`${base}/technician/work-orders${date ? `?date=${date}` : ""}`),
+  myWorkOrder: (no: string) => request<SvcWorkOrderDetail>(`${base}/technician/work-orders/${encodeURIComponent(no)}`),
+  techStart: (no: string) =>
+    request<void>(`${base}/technician/work-orders/${encodeURIComponent(no)}/start`, { method: "POST" }),
+  techProof: (no: string, proofType: string, fileKey?: string, content?: string) =>
+    request<void>(`${base}/technician/work-orders/${encodeURIComponent(no)}/proofs`, {
+      method: "POST",
+      body: { proofType, fileKey, content },
+    }),
+  techComplete: (no: string, serialNo?: string) =>
+    request<void>(`${base}/technician/work-orders/${encodeURIComponent(no)}/complete`, {
+      method: "POST",
+      body: { serialNo, requestId: newIdempotencyKey() },
+    }),
+  techException: (no: string, type: string, fileKeys: string[], remark?: string) =>
+    request<void>(`${base}/technician/work-orders/${encodeURIComponent(no)}/exception`, {
+      method: "POST",
+      body: { type, fileKeys, remark, requestId: newIdempotencyKey() },
+    }),
+};
+
+export const SERVICE_TYPES = [
+  { value: "DELIVERY_INSTALL", label: "送装一体" },
+  { value: "INSTALL", label: "安装" },
+  { value: "ASSEMBLY", label: "组装" },
+  { value: "HAUL_AWAY", label: "旧机回收" },
+  { value: "DELIVERY_UPGRADE", label: "送到指定房间" },
+];
+
+export const WORK_ORDER_STATUS: Record<string, string> = {
+  PENDING_SCHEDULE: "待预约",
+  SCHEDULED: "待派单",
+  DISPATCHED: "已派单",
+  IN_PROGRESS: "服务中",
+  COMPLETED: "已完工",
+  FAILED: "失败",
+  CANCELLED: "已取消",
+};
+
+export const LICENSE_TYPES = ["GENERAL_LIABILITY", "WORKERS_COMP", "STATE_CONTRACTOR", "EPA_608", "STATE_TRADE", "BACKGROUND_CHECK"];
+
+/** 代录能走的下一步（展示；后端状态机为准）。 */
+export function recordOptions(status?: string): { value: string; label: string }[] {
+  if (status === "DISPATCHED") {
+    return [
+      { value: "STARTED", label: "开工" },
+      { value: "BUYER_NO_SHOW", label: "买家爽约" },
+      { value: "TECHNICIAN_NO_SHOW", label: "技师爽约（改派）" },
+      { value: "SITE_NOT_READY", label: "现场不具备条件" },
+    ];
+  }
+  if (status === "IN_PROGRESS") {
+    return [
+      { value: "COMPLETED", label: "完工" },
+      { value: "BUYER_NO_SHOW", label: "买家爽约" },
+      { value: "SITE_NOT_READY", label: "现场不具备条件" },
+      { value: "PRODUCT_DAMAGED", label: "商品损坏" },
+    ];
+  }
+  if (status === "SCHEDULED") {
+    return [{ value: "TECHNICIAN_NO_SHOW", label: "改派" }];
+  }
+  return [];
+}

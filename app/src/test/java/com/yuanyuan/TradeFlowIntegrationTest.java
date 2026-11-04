@@ -384,7 +384,7 @@ class TradeFlowIntegrationTest {
                                 "{\"expectVersion\":0,\"actions\":[{\"type\":\"CHANGE_SERVICES\",\"lineKey\":\"" + lineA
                                         + "\",\"serviceOfferIds\":[\"1\"]}]}")
                         .statusCode())
-                .isEqualTo(400);
+                .isEqualTo(200);
         // 换回 A，供后续结算
         body(buyer.post(
                 "/api/buyer/v1/cart/actions",

@@ -64,7 +64,8 @@ public class RebuyReceiptService {
     }
 
     /** 再次购买的一行：offer、原数量与标题。 */
-    public record ReorderLine(long offerId, Quantity quantity, String title) {}
+    /** @param optionalServices 当时勾选的可选服务（06-交易“再次购买”；INCLUDED 与赠品不单独加回） */
+    public record ReorderLine(long offerId, Quantity quantity, String title, List<Long> optionalServices) {}
 
     /**
      * 可再次购买的行（结算 REORDER 来源与“加入购物车”共用）：订单须属于买家（否则 TRADE_ORDER_NOT_FOUND），且 OrderActionPolicy 允许 REBUY；
@@ -78,14 +79,21 @@ public class RebuyReceiptService {
         ParentOrderRow p = orders.parent(o.parentOrderNo);
         policy.check(OrderActionCodes.REBUY, views.context(o, p, false), Viewer.BUYER, clock.instant());
         List<ReorderLine> out = new ArrayList<>();
-        for (OrderItemRow i : orders.itemsOf(o.orderNo)) {
+        List<OrderItemRow> rows = orders.itemsOf(o.orderNo);
+        for (OrderItemRow i : rows) {
             if (!ItemType.GOODS.name().equals(i.itemType) || i.offerId == null) {
                 continue;
             }
             Quantity qty = i.quantity == null || i.quantity.signum() <= 0
                     ? Quantity.ONE
                     : Quantity.of(Math.max(1, i.quantity.intValue()));
-            out.add(new ReorderLine(i.offerId, qty, i.title));
+            List<Long> services = rows.stream()
+                    .filter(x -> ItemType.SERVICE.name().equals(x.itemType)
+                            && i.itemId.equals(x.parentItemId)
+                            && "OPTIONAL".equals(x.serviceMode))
+                    .map(x -> x.offerId)
+                    .toList();
+            out.add(new ReorderLine(i.offerId, qty, i.title, services));
         }
         return out;
     }
@@ -96,7 +104,9 @@ public class RebuyReceiptService {
         CartApi.CartOwner owner = new CartApi.CartOwner(userId, null);
         for (ReorderLine l : reorderLines(userId, o.orderNo)) {
             try {
-                cart.add(owner, new CartApi.AddCartItemCommand(l.offerId(), null, List.of(), l.quantity(), null));
+                cart.add(
+                        owner,
+                        new CartApi.AddCartItemCommand(l.offerId(), null, l.optionalServices(), l.quantity(), null));
                 added++;
             } catch (BizException e) {
                 // 不可加购（下架、无货、限购已满、购物车已满等）：跳过该行并提示；其余行照常加入

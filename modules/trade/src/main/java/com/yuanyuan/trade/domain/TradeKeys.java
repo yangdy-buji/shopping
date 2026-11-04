@@ -54,4 +54,9 @@ public final class TradeKeys {
         long g = Math.floorMod(userId, 100L);
         return g < 10 ? "0" + g : String.valueOf(g);
     }
+
+    /** 服务行键 = 主行键 + ":" + 服务 offer（专题 09 §3；06 写 ":svc:"，以 09 与接口注释为准，变更 iteration-5 #122）。 */
+    public static String serviceLineKey(String mainLineKey, long serviceOfferId) {
+        return mainLineKey + ":" + serviceOfferId;
+    }
 }

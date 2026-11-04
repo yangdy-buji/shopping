@@ -36,6 +36,8 @@ public final class AftersaleActionPolicy {
     public static final String NEGOTIATE = "NEGOTIATE";
     public static final String INSPECT = "INSPECT";
     public static final String RETRY_REFUND = "RETRY_REFUND";
+    /** 已完成服务的质量问题安排免费重新上门（迭代 6 切片 6A）。 */
+    public static final String REDO_SERVICE = "REDO_SERVICE";
 
     private AftersaleActionPolicy() {}
 

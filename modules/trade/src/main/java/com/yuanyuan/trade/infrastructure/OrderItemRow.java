@@ -18,6 +18,9 @@ public class OrderItemRow {
     public String itemType;
     public Long parentItemId;
     public String serviceMode;
+    /** 仅送装一体：下单时占用的时段 JSON（order_item.service_appointment）。 */
+    public String serviceAppointment;
+
     public Long giftPromotionId;
     public String giftLineKey;
     public Long planId;

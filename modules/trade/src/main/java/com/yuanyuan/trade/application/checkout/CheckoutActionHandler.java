@@ -33,7 +33,11 @@ public interface CheckoutActionHandler<A extends CheckoutAction> {
     }
 
     /** @param last 最近一次计算结果（会话旁缓存），可空 */
-    record Context(long userId, CheckoutApi.CheckoutResult last) {}
+    record Context(long userId, CheckoutApi.CheckoutResult last, String sid) {
+        public Context(long userId, CheckoutApi.CheckoutResult last) {
+            this(userId, last, null);
+        }
+    }
 
     /**
      * 操作校验失败（CHECKOUT_ACTION_INVALID）。原因只给文案 key（提示文案 I18N 第二阶段 · 交易，iteration-4 #290）：

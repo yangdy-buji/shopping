@@ -178,3 +178,9 @@
 - 测试 `domain/RecallScanTest`；app `AftersaleFlowIntegrationTest#plainProductBlockClosesUnpaidOrdersAndRefundsUnshippedLines`
 ## 迭代 6 切片 6B（变更 iteration-5 #158–#160）
 - `application/cart/AbandonedCartProvider` 实现 notification 的 `AbandonedCartSource`（依赖追加 notification :: api）：候选按 cart_meta.updated_at（V202612224304 索引），复核购物车未再更新、更新前 1 小时起无新父单、有可购买行（CartApi.list 的有效行）
+## 迭代 6 切片 6A（送装与安装，变更 iteration-5 #122、#123、#129、#130）
+- `application/pricing/ServiceLineStep`（order 4）：按 offer_service 展开服务子行，SERVICE_NOT_AVAILABLE / SLOT_REQUIRED；`TradePricingFacts.providerDelivery`；`SplitPlanner` SHIP_MODE 维度；服务方配送分组不收运费
+- 结算：`CheckoutServices`（服务选项、时段、连带失效）、处理器 ToggleService / HoldSlot；`CheckoutSession.Input.slotHolds`；`OrderPlacementService.renewSlots` 续期到 pay_deadline（同事务）；`OrderCloseService` 关单释放
+- 购物车：`domain/ServiceSelection`（互斥、依赖）、`CartService.changeServices`；再次购买带回可选服务
+- 流程：`BuiltinFlow.orderFlowType(…, hasInstall)`；`OrderFulfillmentListener` 工单事件维护 SERVICE_PENDING；`OrderViews.serviceHints`、`LineView.service`；改地址校验覆盖 SERVICE_NOT_COVERED
+- 依赖：fulfillment `ServiceAppointmentApi`；测试 `domain/ServiceSelectionTest`

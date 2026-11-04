@@ -97,6 +97,15 @@ public final class ConsistencyRules {
         }
     }
 
+    /**
+     * 含上门服务子单的工单事实（组合 15–17；来自履约 service_work_order，迭代 6 切片 6A，变更 iteration-5 #134）。
+     *
+     * @param openOriginal 未终结的原工单数（返工单不算：返工可以发生在子单完成之后）
+     * @param failedUnrefunded 已 FAILED 或超期取消超过 1 小时、服务行实付大于 0，却没有任何未关闭的售后单
+     * @param refundedStillOpen 服务行已全额退款，工单却未终结（师傅仍可能上门）
+     */
+    public record ServiceFact(int openOriginal, int failedUnrefunded, int refundedStillOpen) {}
+
     /** 结算清分事实（组合 7、8）：status 为 PENDING / HELD / SETTLEABLE / SETTLED。 */
     public record ClearanceFact(String status) {}
 
@@ -150,7 +159,60 @@ public final class ConsistencyRules {
             List<DeliveryFact> deliveries,
             CrossFacts cross,
             BigDecimal disputeLost,
-            VirtualFact virtual) {
+            VirtualFact virtual,
+            ServiceFact service) {
+
+        /** 迭代 6 之前的构造（无工单事实）。 */
+        public Facts(
+                String status,
+                String payStatus,
+                DeliveryBy deliveryBy,
+                BigDecimal payAmount,
+                BigDecimal refundedAmount,
+                String refundStatus,
+                BigDecimal ledgerRefunded,
+                Instant outboundAt,
+                Instant shippedAt,
+                Instant deliveredAt,
+                Instant completedAt,
+                String completeType,
+                Instant promisedShipBy,
+                Instant promisedDeliveryLatest,
+                int addressVersion,
+                boolean cancelRequested,
+                int holdCount,
+                boolean componentOverRefunded,
+                boolean forwardPickedUp,
+                List<DeliveryFact> deliveries,
+                CrossFacts cross,
+                BigDecimal disputeLost,
+                VirtualFact virtual) {
+            this(
+                    status,
+                    payStatus,
+                    deliveryBy,
+                    payAmount,
+                    refundedAmount,
+                    refundStatus,
+                    ledgerRefunded,
+                    outboundAt,
+                    shippedAt,
+                    deliveredAt,
+                    completedAt,
+                    completeType,
+                    promisedShipBy,
+                    promisedDeliveryLatest,
+                    addressVersion,
+                    cancelRequested,
+                    holdCount,
+                    componentOverRefunded,
+                    forwardPickedUp,
+                    deliveries,
+                    cross,
+                    disputeLost,
+                    virtual,
+                    null);
+        }
 
         /** 迭代 5 之前的构造（无虚拟权益事实：实物子单）。 */
         public Facts(
@@ -312,6 +374,18 @@ public final class ConsistencyRules {
             }
             if (violates14(f)) {
                 hits.add(14);
+            }
+        }
+        if (f.service() != null) {
+            // 15 子单已完成但原工单未终结；16 工单失败 / 超期取消却没有联动退款；17 服务费已全退工单仍在途
+            if ("COMPLETED".equals(f.status()) && f.service().openOriginal() > 0) {
+                hits.add(15);
+            }
+            if (f.service().failedUnrefunded() > 0) {
+                hits.add(16);
+            }
+            if (f.service().refundedStillOpen() > 0) {
+                hits.add(17);
             }
         }
         return hits;

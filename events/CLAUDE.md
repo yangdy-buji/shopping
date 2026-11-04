@@ -23,3 +23,5 @@
 
 ## 事件追加（切片 6B，变更 iteration-5 #151）
 - `events.user.ConsentChanged`：同意状态实际变化（含注册），消费方 notification（营销同意副本）
+## 迭代 6 切片 6A（变更 iteration-5 #120、#133）
+- `events.fulfillment` 追加 WorkOrderCreated / Scheduled / Dispatched / Started / Completed / Failed / Cancelled / Reassigned / NoShow / ScheduleOverdue / VisitUpcoming、ProviderLicenseExpiring、ProviderSuspended（bizNo = 工单号或服务方、资质 id；不含地址与电话）

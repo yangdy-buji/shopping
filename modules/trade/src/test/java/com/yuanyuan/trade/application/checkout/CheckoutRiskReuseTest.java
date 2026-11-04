@@ -33,8 +33,12 @@ class CheckoutRiskReuseTest {
 
     final PricingService pricing = mock(PricingService.class);
     final RiskApi risk = mock(RiskApi.class);
-    final CheckoutCalculator calculator =
-            new CheckoutCalculator(pricing, mock(BuyerApi.class), risk, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+    final CheckoutCalculator calculator = new CheckoutCalculator(
+            pricing,
+            mock(BuyerApi.class),
+            risk,
+            Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
+            CheckoutServicesStub.noServices());
 
     final CheckoutSession.Input input =
             new CheckoutSession.Input(List.of(), null, Map.of(), CouponMode.AUTO, List.of(), Map.of(), Map.of());

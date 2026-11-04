@@ -7,8 +7,10 @@ import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.common.model.ServiceType;
 import com.yuanyuan.events.trade.OrderCreated;
 import com.yuanyuan.events.trade.OrderLineBrief;
+import com.yuanyuan.fulfillment.api.ServiceAppointmentApi;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.inventory.api.StockShortageException;
 import com.yuanyuan.pricing.core.AmountComponent;
@@ -29,6 +31,7 @@ import com.yuanyuan.trade.application.limit.PurchaseLimitService;
 import com.yuanyuan.trade.application.limit.UnpaidQuota;
 import com.yuanyuan.trade.application.order.OrderLines;
 import com.yuanyuan.trade.domain.CheckoutSession;
+import com.yuanyuan.trade.domain.OrderSnapshots;
 import com.yuanyuan.trade.domain.TradeKeys;
 import com.yuanyuan.trade.domain.TradePriceContext;
 import com.yuanyuan.trade.infrastructure.AmountDetailMapper;
@@ -37,6 +40,7 @@ import com.yuanyuan.trade.infrastructure.OrderItemMapper;
 import com.yuanyuan.trade.infrastructure.OrderItemRow;
 import com.yuanyuan.trade.infrastructure.ParentOrderMapper;
 import com.yuanyuan.trade.infrastructure.ParentOrderRow;
+import com.yuanyuan.trade.infrastructure.TradeJson;
 import com.yuanyuan.trade.infrastructure.TradeOrderMapper;
 import com.yuanyuan.trade.infrastructure.TradeOrderRow;
 import com.yuanyuan.trade.infrastructure.TradeSqlMapper;
@@ -59,7 +63,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 落单（交易“提交订单 submit”第 2–6 步；订单资源 SPI 的一期形态）：在同一本地事务内按顺序预占资源——10 限购计数、20 待付款配额、30 营销 lock、
- * 40 库存 sourceAndLock——再写父单、子单、订单行、金额明细、订单日志并发布 OrderCreated。任一步失败整体回滚，Redis 计数在回滚回调中扣回。
+ * 40 库存 sourceAndLock、50 上门时段续期——再写父单、子单、订单行、金额明细、订单日志并发布 OrderCreated。任一步失败整体回滚，Redis 计数在回滚回调中扣回。
  * sourceAndLock 的实际发货仓与预拆单不一致时回滚并按价格变化处理（{@link WarehouseChanged}）。
  * 一期不抽出 OrderResourceHandler SPI 与 submit_resource 台账（二期拆分服务时启用，变更 #86）。
  *
@@ -81,6 +85,7 @@ public class OrderPlacementService {
     private final UnpaidQuota unpaid;
     private final PromotionCalcApi promotion;
     private final StockApi stock;
+    private final ServiceAppointmentApi appointments;
     private final ProductBuyerApi products;
     private final ParentOrderMapper parents;
     private final TradeOrderMapper orders;
@@ -98,6 +103,7 @@ public class OrderPlacementService {
             UnpaidQuota unpaid,
             PromotionCalcApi promotion,
             StockApi stock,
+            ServiceAppointmentApi appointments,
             ProductBuyerApi products,
             ParentOrderMapper parents,
             TradeOrderMapper orders,
@@ -113,6 +119,7 @@ public class OrderPlacementService {
         this.unpaid = unpaid;
         this.promotion = promotion;
         this.stock = stock;
+        this.appointments = appointments;
         this.products = products;
         this.parents = parents;
         this.orders = orders;
@@ -223,6 +230,8 @@ public class OrderPlacementService {
                 ? config.getDuration("trade.pay-timeout-low-stock", Duration.ofMinutes(5))
                 : config.getDuration("trade.pay-timeout", Duration.ofMinutes(15));
         Instant payDeadline = now.plus(timeout);
+        attempt.resources.add("SERVICE_SLOT");
+        Map<String, String> appointmentByLine = renewSlots(s, parentOrderNo, payDeadline);
         ParentOrderRow p = OrderRows.parent(
                 ids.nextId(), s, r, parentOrderNo, submitToken, addressHash, deviceHash, payDeadline, nowDb);
         // 下单即接受当时有效的条款：服务端按当前版本记录（隐私与合规“下单时记录所接受的条款版本”，review 跟进 D #204）
@@ -230,7 +239,16 @@ public class OrderPlacementService {
         parents.insert(p);
 
         Written written = writeOrders(
-                s, ctx, r, parentOrderNo, receiver, keys, stockOutcome.droppedGiftKeys(), emptyGroups, nowDb);
+                s,
+                ctx,
+                r,
+                parentOrderNo,
+                receiver,
+                keys,
+                stockOutcome.droppedGiftKeys(),
+                emptyGroups,
+                appointmentByLine,
+                nowDb);
         List<OrderCreated.AppliedDiscount> discounts =
                 writeDetails(r, parentOrderNo, keys, stockOutcome.droppedGiftKeys(), emptyGroups, nowDb);
         sql.insertSaga(parentOrderNo, submitToken, userId, "", "DONE", nowDb);
@@ -297,6 +315,7 @@ public class OrderPlacementService {
             Keys keys,
             Set<String> droppedGiftKeys,
             Set<String> emptyGroups,
+            Map<String, String> appointmentByLine,
             LocalDateTime nowDb) {
         Map<Long, String> brands = brands(ctx);
         Map<String, PriceResult.GroupResult> groupResults = new HashMap<>();
@@ -341,6 +360,7 @@ public class OrderPlacementService {
                         orderNo,
                         brands,
                         nowDb);
+                it.serviceAppointment = appointmentByLine.get(key);
                 items.insert(it);
                 briefs.add(new OrderLineBrief(
                         orderNo,
@@ -464,7 +484,7 @@ public class OrderPlacementService {
                             // 行金额（ITEM_PRICE）供库存拆仓时按“覆盖金额最多”选主仓
                             lr == null ? Money.zero() : lr.itemAmount(),
                             Set.of(),
-                            null));
+                            coverage(ctx, l, receiver)));
         }
         boolean lowStock = ctx.facts().lowStock;
         Set<String> droppedGiftKeys = new HashSet<>();
@@ -515,6 +535,36 @@ public class OrderPlacementService {
             }
         }
         return new StockOutcome(lowStock, droppedGiftKeys);
+    }
+
+    /** 送装一体的主商品行：只选有该服务方到仓提货能力的仓（04-库存“资格过滤”）；预演（SplitStep）带同一条件。 */
+    private static StockApi.ServiceCoverageDto coverage(TradePriceContext ctx, PriceLine l, ReceiverSnapshot receiver) {
+        ServiceType kind = ctx.facts().providerDelivery.get(l.lineKey());
+        return kind == null || receiver == null ? null : new StockApi.ServiceCoverageDto(receiver.zip(), kind.name());
+    }
+
+    /**
+     * 50 上门时段：把结算页的占用续期到 pay_deadline 并写入父单号（时段占用与付款时限同时到期）；同键同时段原地续期。
+     * 与落单同一事务，时段已满抛 FUL_SLOT_FULL 整单回滚。返回服务行键 → 写入 order_item.service_appointment 的 JSON。
+     */
+    private Map<String, String> renewSlots(CheckoutSession s, String parentOrderNo, Instant payDeadline) {
+        Map<String, String> out = new HashMap<>();
+        for (CheckoutSession.SlotHold h : s.input().holds().values()) {
+            ServiceAppointmentApi.SlotHoldView v = appointments.holdSlot(new ServiceAppointmentApi.HoldSlotCommand(
+                    s.sid(), h.serviceLineKey(), s.userId(), h.slotId(), payDeadline, parentOrderNo));
+            out.put(
+                    h.serviceLineKey(),
+                    TradeJson.write(new OrderSnapshots.ServiceAppointment(
+                            v.holdNo(),
+                            v.slotId(),
+                            v.providerId(),
+                            v.date(),
+                            v.windowCode(),
+                            v.start(),
+                            v.end(),
+                            v.timeZone())));
+        }
+        return out;
     }
 
     /**

@@ -59,3 +59,6 @@ config（只读）、product（PriceQueryApi、OfferInternalApi、ProductBuyerAp
 
 ## 迭代 5 切片 5B 评分（变更 iteration-5 #56）
 - `SearchCatalogSource.ratings` / `productIdsOfFamily`（`ProductCatalogSource` 经 product 的 CustomerReviewApi）；`ItemDocumentFactory.build` 带款级评分写 rating_avg / review_count；`SearchIndexListener` 收到 ReviewPublished / ReviewRemoved 按款重建全部产品
+
+## 迭代 6 切片 6A（变更 iteration-5 #121）
+- 服务 offer（SERVICE_APPOINTMENT）与赠品专用 offer 一样不进搜索（`ProductCatalogSource.toOffer`）；ServiceType 改引 common.model
