@@ -44,6 +44,7 @@ user:
 merchant:
   - seller
   - shop
+  - store
 notification:
   - notification_template
   - notification_send_log
@@ -146,6 +147,13 @@ fulfillment:
   - delivery_intercept
   - delivery_receiver_change
   - label_print_batch
+  - voucher
+  - voucher_redemption
+  - credential_pool
+  - credential_import_batch
+  - credential_delivery
+  - virtual_refund_freeze
+  - credential_pool_alert
 payment:
   - pay_order
   - pay_transaction

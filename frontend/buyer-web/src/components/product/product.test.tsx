@@ -77,6 +77,22 @@ describe("BuyBox", () => {
     expect(screen.getByText("Yuanyuan warehouse")).toBeTruthy();
   });
 
+  it("服务券不可退与凭证查看后不退在购买前展示", () => {
+    const { rerender } = render(
+      <BuyBox
+        page={pageFixture({})}
+        offer={offerFixture({
+          fulfillmentType: "VOUCHER",
+          virtualTerms: { totalUses: 12, validDays: 365, allStores: true, refundPolicy: "NON_REFUNDABLE" },
+        })}
+      />,
+    );
+    expect(screen.getByText("12 uses · Valid for 365 days after purchase · All our stores")).toBeTruthy();
+    expect(screen.getByText("Non-refundable")).toBeTruthy();
+    rerender(<BuyBox page={pageFixture({})} offer={offerFixture({ fulfillmentType: "CREDENTIAL", virtualTerms: { delivery: "LINK" } })} />);
+    expect(screen.getByText(/Refundable until you view the code/)).toBeTruthy();
+  });
+
   it("缺货、停产、不可退与买家付退货运费", () => {
     const { rerender } = render(
       <BuyBox
@@ -91,7 +107,9 @@ describe("BuyBox", () => {
     );
     expect(screen.getByTestId("availability").textContent).toBe("Currently unavailable");
     expect(screen.getByRole("button", { name: "Out of stock" })).toBeTruthy();
-    expect(screen.getByText("14-day returns (buyer pays return shipping)")).toBeTruthy();
+    // 服务券不展示实物退货政策，改为购买前条款（迭代 5 切片 5A）
+    expect(screen.queryByText("14-day returns (buyer pays return shipping)")).toBeNull();
+    expect(screen.getByText("Unused uses refundable any time; refunded automatically when it expires")).toBeTruthy();
     expect(screen.queryByText("Ships from")).toBeNull();
 
     rerender(

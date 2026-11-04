@@ -186,6 +186,30 @@ describe("订单详情的售后入口", () => {
 });
 
 describe("ReturnRequestView", () => {
+  it("服务券：按次退款，提交 uses 与虚拟商品原因（迭代 5 切片 5A）", async () => {
+    serve(
+      {
+        path: "/api/buyer/v1/aftersales/eligibility",
+        body: eligibility({
+          allowedTypes: ["REFUND_ONLY_SHIPPED"],
+          reasons: [{ code: "UNUSED_VOUCHER", name: "I no longer need the remaining uses", responsibility: "BUYER", requireEvidence: false }],
+          returnMethods: [],
+          giftsToReturn: [],
+          virtual: { type: "VOUCHER", refundable: true, maxUses: 3, maxQuantity: "0", amount: { amount: "30.00", currency: "USD" } },
+        }),
+      },
+      { method: "POST", path: "/api/buyer/v1/aftersales", body: { aftersaleNo: "AS7", status: "REFUNDING" } },
+    );
+    render(<ReturnRequestView orderNo="S1" itemId="9" />);
+    expect(await screen.findByText("Request a refund")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Uses to refund"), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "UNUSED_VOUCHER" } });
+    fireEvent.click(screen.getByRole("button", { name: "Submit request" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/returns/AS7"));
+    const sent = calls.find((c) => c.method === "POST" && c.path === "/api/buyer/v1/aftersales")!;
+    expect(sent.body).toMatchObject({ type: "REFUND_ONLY_SHIPPED", items: [{ itemId: "9", uses: 2 }], reasonCode: "UNUSED_VOUCHER" });
+  });
+
   it("选类型、件数、原因与赠品处理，显示估算与面单费，提交后进入售后详情", async () => {
     serve(
       { path: "/api/buyer/v1/aftersales/eligibility", body: eligibility() },

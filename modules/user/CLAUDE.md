@@ -90,3 +90,7 @@
 ## 一期收尾切片 F（2026-11-03，变更 iteration-4 #397–#399）
 - 隐私派发：`PrivacyStore.HANDLER_MODULES` 追加 payment（访问 / 导出与删除各一条 PENDING 任务，不再登记 NOT_APPLICABLE；回执由支付处理器经 PrivacyTaskApi）；data_inventory 补登 47 saved_payment_method、48 pay_customer（V202612222402）
 - 预置角色 id 8 “运维”：system:config + system:audit（V202612222403）
+
+## 迭代 5 切片 5A（服务券与数字凭证，变更 iteration-5 #1–#29）
+- `StepUpApi`（`application/StepUpService`）：查看数字凭证前邮箱验证码（purpose VIEW_CREDENTIAL）→ 10 分钟验证令牌（common-core `SignedTokens`，用途 step-up:VIEW_CREDENTIAL）
+- 权限点 fulfillment:voucher:redeem、fulfillment:credential（敏感）、merchant:store；V202612223263 授给自营运营（核销台另授客服）

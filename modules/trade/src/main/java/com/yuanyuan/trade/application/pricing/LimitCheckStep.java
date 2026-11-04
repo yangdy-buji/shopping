@@ -2,6 +2,8 @@ package com.yuanyuan.trade.application.pricing;
 
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.fulfillment.api.FulfillmentApi;
 import com.yuanyuan.inventory.api.StockQueryApi;
 import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.pricing.core.PriceContext;
@@ -20,8 +22,10 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /**
@@ -41,10 +45,12 @@ public class LimitCheckStep implements PriceStep {
 
     private final PurchaseLimitService limits;
     private final StockQueryApi stock;
+    private final FulfillmentApi fulfillment;
 
-    LimitCheckStep(PurchaseLimitService limits, StockQueryApi stock) {
+    LimitCheckStep(PurchaseLimitService limits, StockQueryApi stock, FulfillmentApi fulfillment) {
         this.limits = limits;
         this.stock = stock;
+        this.fulfillment = fulfillment;
     }
 
     @Override
@@ -74,6 +80,21 @@ public class LimitCheckStep implements PriceStep {
         // 只读校验：读 Redis 计数与 purchase_record，不加计数；计数在 OrderPlacementService 落单事务内原子完成
         Map<String, LineVerdict> verdicts = limits.check(identity(t), lines, ctx.at());
         Map<Long, BigDecimal> sellable = sellable(lines);
+        // 数字凭证（迭代 5 切片 5A，变更 iteration-5 #21）：可售量 = 凭证池可用数，不足时 SUBMIT 阻断（付款后没有凭证可发）
+        Set<Long> credentialOffers = new HashSet<>();
+        for (LimitLine l : lines) {
+            OfferSnapshotView o = t.facts().offers.get(l.offerId());
+            if (o != null && o.fulfillmentType() == FulfillmentType.CREDENTIAL) {
+                credentialOffers.add(l.offerId());
+            } else if (o != null && o.fulfillmentType() == FulfillmentType.VOUCHER) {
+                sellable.remove(l.offerId()); // 服务券不限库存（专题“虚拟商品与租赁”：可配置为不限库存，一期不限）
+            }
+        }
+        if (!credentialOffers.isEmpty()) {
+            fulfillment
+                    .credentialAvailability(List.copyOf(credentialOffers))
+                    .forEach((offerId, n) -> sellable.put(offerId, BigDecimal.valueOf(n)));
+        }
         for (LimitLine l : lines) {
             LineVerdict v = verdicts.get(l.lineKey());
             Quantity max = v == null ? null : v.maxPurchasable();
@@ -82,7 +103,14 @@ public class LimitCheckStep implements PriceStep {
                 // 一期只允许整数数量（数量字段为 DECIMAL(18,3) 为非标品预留），可买上限向下取整
                 Quantity byStock = new Quantity(avail.max(BigDecimal.ZERO).setScale(0, RoundingMode.DOWN));
                 max = max == null || byStock.compareTo(max) < 0 ? byStock : max;
-                if (byStock.compareTo(l.quantity()) < 0) {
+                if (byStock.compareTo(l.quantity()) < 0 && credentialOffers.contains(l.offerId())) {
+                    ctx.warn(PriceWarnings.keyed(
+                            PriceWarnings.OUT_OF_STOCK,
+                            l.lineKey(),
+                            byStock.isZero() ? null : PriceWarnings.V_LIMITED,
+                            true,
+                            byStock));
+                } else if (byStock.compareTo(l.quantity()) < 0) {
                     ctx.warn(
                             byStock.isZero()
                                     ? PriceWarnings.of(PriceWarnings.OUT_OF_STOCK, l.lineKey())

@@ -70,12 +70,14 @@ class AftersaleController {
         }
     }
 
-    record AfsItemInput(String itemId, String quantity, AfsMoneyInput amount) {
+    /** @param uses 服务券退几次（虚拟商品，为空 = 全部剩余；迭代 5 切片 5A） */
+    record AfsItemInput(String itemId, String quantity, AfsMoneyInput amount, Integer uses) {
         ItemApply toApply() {
             return new ItemApply(
                     Long.parseLong(itemId),
                     quantity == null || quantity.isBlank() ? null : Quantity.of(quantity),
-                    amount == null ? null : amount.toMoney());
+                    amount == null ? null : amount.toMoney(),
+                    uses);
         }
     }
 

@@ -47,8 +47,19 @@ class ReasonCatalog {
     List<ReasonDef> selectable(Set<AftersaleType> types, String itemType) {
         return all().values().stream()
                 .filter(ReasonDef::buyerSelectable)
+                // 虚拟商品原因只在服务券 / 凭证申请时展示（迭代 5 切片 5A）
+                .filter(d -> !VirtualAftersale.VIRTUAL_REASONS.contains(d.code()))
                 .filter(d -> d.itemTypes().contains(itemType))
                 .filter(d -> d.types().stream().anyMatch(types::contains))
+                .toList();
+    }
+
+    /** 虚拟商品可选原因（按履约类型）。 */
+    List<ReasonDef> selectableVirtual(com.yuanyuan.common.model.FulfillmentType type) {
+        Set<String> codes = VirtualAftersale.reasonsFor(type);
+        return all().values().stream()
+                .filter(ReasonDef::buyerSelectable)
+                .filter(d -> codes.contains(d.code()))
                 .toList();
     }
 

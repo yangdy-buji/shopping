@@ -48,6 +48,10 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
     );
   }
 
+  if (el.virtual) {
+    return <VirtualRefundRequest orderNo={orderNo} itemId={itemId} el={el} />;
+  }
+
   const maxQty = Math.max(1, Math.floor(Number(el.maxQuantity ?? "1")));
   const reasons = (el.reasons ?? []).filter((r) => r.code);
   const chosen = reasons.find((r) => r.code === reason);
@@ -263,6 +267,105 @@ export function NotReceivedView({ orderNo }: { orderNo: string }) {
       )}
       <Button loading={busy} onClick={submit}>
         Report not received
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * 服务券 / 数字凭证仅退款（迭代 5 切片 5A）：服务券选退几次（默认全部剩余），凭证选退几份（只有未查看的可直接退）；
+ * 金额由后端按履约报价计算（服务券按次折算），已查看的凭证只能以“凭证无效”申请、由客服核实。
+ */
+function VirtualRefundRequest({ orderNo, itemId, el }: { orderNo: string; itemId: string; el: AfsEligibility }) {
+  const v = el.virtual!;
+  const voucher = v.type === "VOUCHER";
+  const max = voucher ? Math.max(1, v.maxUses ?? 1) : Math.max(1, Math.floor(Number(v.maxQuantity ?? "1")));
+  const [count, setCount] = useState(max);
+  const [reason, setReason] = useState("");
+  const [description, setDescription] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const router = useRouter();
+  const reasons = (el.reasons ?? []).filter((r) => r.code);
+  const review = v.block === "CREDENTIAL_VIEWED" || v.block === "NON_REFUNDABLE";
+
+  const submit = async () => {
+    if (!reason) {
+      setNotice("Please choose a reason.");
+      return;
+    }
+    setBusy(true);
+    setNotice(null);
+    try {
+      const r = await aftersaleApi.apply({
+        orderNo,
+        type: "REFUND_ONLY_SHIPPED",
+        items: [voucher ? { itemId, uses: count } : { itemId, quantity: String(count) }],
+        reasonCode: reason,
+        description: description || undefined,
+        evidenceFileKeys: [],
+      });
+      router.push(`/returns/${encodeURIComponent(r.aftersaleNo ?? "")}`);
+    } catch (e) {
+      setNotice(errorMessage(e, "We couldn't submit your request."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="max-w-xl space-y-5">
+      <h1 className="text-2xl font-semibold">Request a refund</h1>
+      {review && (
+        <p role="note" className="text-sm">
+          {v.block === "CREDENTIAL_VIEWED"
+            ? "This code has already been viewed. If it doesn't work, tell us and we'll check it before refunding."
+            : "This voucher is non-refundable. Our team will review your request."}
+        </p>
+      )}
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="font-medium">{voucher ? "Uses to refund" : "Codes to refund"}</span>
+        <select
+          aria-label={voucher ? "Uses to refund" : "Codes to refund"}
+          value={count}
+          onChange={(e) => setCount(Number(e.target.value))}
+          className="rounded border border-line p-2"
+        >
+          {Array.from({ length: max }, (_, i) => i + 1).map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="font-medium">Reason</span>
+        <select aria-label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} className="rounded border border-line p-2">
+          <option value="">Choose a reason</option>
+          {reasons.map((r) => (
+            <option key={r.code} value={r.code}>
+              {r.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="font-medium">Details (optional)</span>
+        <textarea
+          aria-label="Details"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          className="rounded border border-line p-2"
+          maxLength={1000}
+        />
+      </label>
+      <p className="text-sm">
+        {count === max ? "Refund" : "Refund for all remaining"}: <MoneyText value={v.amount} />
+        {voucher && count !== max ? " (a partial refund is prorated by uses)" : ""}
+      </p>
+      {notice && <p role="alert" className="text-sm text-danger">{notice}</p>}
+      <Button loading={busy} onClick={submit}>
+        Submit request
       </Button>
     </div>
   );

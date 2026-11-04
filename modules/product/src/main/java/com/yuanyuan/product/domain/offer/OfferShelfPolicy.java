@@ -2,6 +2,7 @@ package com.yuanyuan.product.domain.offer;
 
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.fulfillment.api.VirtualConfig;
 import com.yuanyuan.product.api.ContentReviewStatus;
 import com.yuanyuan.product.api.ItemCondition;
 import com.yuanyuan.product.api.OfferStatus;
@@ -167,6 +168,14 @@ public final class OfferShelfPolicy {
         } else if (PHASE1_FULFILLMENT.contains(f.fulfillmentType())
                 && (f.fulfillmentConfig() == null || f.fulfillmentConfig().isEmpty())) {
             out.add(missing("fulfillmentConfig"));
+        } else if (PHASE1_FULFILLMENT.contains(f.fulfillmentType())) {
+            // 服务券 / 凭证的履约配置按履约同一套校验（总次数、有效期、门店、退款策略；凭证来源与发放方式；迭代 5 切片 5A）
+            for (VirtualConfig.Issue i : VirtualConfig.validate(f.fulfillmentType(), f.fulfillmentConfig())) {
+                out.add(new ShelfBlocker(
+                        "CONFIG_INCOMPLETE",
+                        i.field(),
+                        com.yuanyuan.common.i18n.DefaultMessages.find(i.text()).orElse("Invalid " + i.field() + ".")));
+            }
         }
     }
 

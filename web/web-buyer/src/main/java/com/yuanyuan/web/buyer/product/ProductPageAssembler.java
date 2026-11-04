@@ -3,6 +3,7 @@ package com.yuanyuan.web.buyer.product;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.fulfillment.api.FulfillmentApi;
 import com.yuanyuan.inventory.api.StockQueryApi;
 import com.yuanyuan.inventory.api.StockQueryApi.OfferStockView;
 import com.yuanyuan.merchant.api.MerchantApi;
@@ -54,6 +55,7 @@ class ProductPageAssembler {
     private final MerchantApi merchants;
     private final SearchApi search;
     private final Clock clock;
+    private final FulfillmentApi fulfillment;
 
     static final int SIMILAR_LIMIT = 4;
 
@@ -63,7 +65,9 @@ class ProductPageAssembler {
             StockQueryApi stocks,
             MerchantApi merchants,
             SearchApi search,
-            Clock clock) {
+            Clock clock,
+            FulfillmentApi fulfillment) {
+        this.fulfillment = fulfillment;
         this.products = products;
         this.prices = prices;
         this.stocks = stocks;
@@ -181,12 +185,22 @@ class ProductPageAssembler {
                 ? Map.of()
                 : stocks.batchGetStock(physical).stream()
                         .collect(Collectors.toMap(OfferStockView::offerId, OfferStockView::inStock, (a, b) -> a));
+        // 数字凭证：可售 = 凭证池有可用（迭代 5 切片 5A）；服务券不限量
+        List<Long> credentials = briefs.stream()
+                .filter(b -> b.fulfillmentType() == FulfillmentType.CREDENTIAL)
+                .map(OfferBrief::offerId)
+                .toList();
+        Map<Long, Integer> pool = credentials.isEmpty() ? Map.of() : fulfillment.credentialAvailability(credentials);
         Map<Long, String> shopNames = new HashMap<>();
         return briefs.stream()
                 .map(b -> {
                     EffectivePriceView p = priceByOffer.get(b.offerId());
                     boolean hasStock =
-                            b.fulfillmentType() != FulfillmentType.PHYSICAL || inStock.getOrDefault(b.offerId(), false);
+                            switch (b.fulfillmentType() == null ? FulfillmentType.PHYSICAL : b.fulfillmentType()) {
+                                case PHYSICAL -> inStock.getOrDefault(b.offerId(), false);
+                                case CREDENTIAL -> pool.getOrDefault(b.offerId(), 0) > 0;
+                                case VOUCHER -> true;
+                            };
                     boolean hasPrice = p != null && p.unitPrice().amount().signum() > 0;
                     return new Offer(
                             String.valueOf(b.offerId()),
@@ -202,7 +216,11 @@ class ProductPageAssembler {
                             b.priceHidden(),
                             b.priceHidden() || p == null ? null : price(p),
                             hasStock,
-                            hasPrice && hasStock && !b.addToCartDenied());
+                            hasPrice && hasStock && !b.addToCartDenied(),
+                            b.fulfillmentDisplay() == null
+                                            || b.fulfillmentDisplay().isEmpty()
+                                    ? null
+                                    : b.fulfillmentDisplay());
                 })
                 .toList();
     }

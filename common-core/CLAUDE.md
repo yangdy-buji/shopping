@@ -34,3 +34,6 @@
 
 ## 一期收尾 · 切片 T（2026-11-03，变更 iteration-4 #336）
 - `common.csv.Csv`：RFC 4180 CSV 生成与防公式注入（与 report.domain.Csv 同一实现，供接口层导出复用）；测试 `csv/CsvTest`
+
+## 迭代 5 切片 5A（服务券与数字凭证，变更 iteration-5 #1–#29）
+- `common.crypto.SignedTokens`：短时签名令牌（主题 + 过期秒，HMAC-SHA256 截 16 字节，用途参与签名）；服务券动态核销码与查看凭证的二次验证令牌共用；测试 `crypto/SignedTokensTest`

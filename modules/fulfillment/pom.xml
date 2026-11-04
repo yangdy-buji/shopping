@@ -31,6 +31,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>inventory</artifactId>
     </dependency>
+    <!-- 迭代 5 切片 5A：服务券适用门店（MerchantApi.canRedeemAt / getStores） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>merchant</artifactId>
+    </dependency>
     <!-- 合并打印面单（变更 iteration-3 #45） -->
     <dependency>
       <groupId>org.apache.pdfbox</groupId>

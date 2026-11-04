@@ -22,3 +22,9 @@
 ## 禁止事项
 - 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join
 - 不得直接访问外部系统，外部调用一律经 channel 模块；不得调用接口模块（web-*）
+
+## 迭代 5 切片 5A（服务券与数字凭证，变更 iteration-5 #1–#29）
+- `MerchantApi` 追加门店：`listStores`、`getStores`、`canRedeemAt`（属于该卖家且 ACTIVE）、`saveStore`（新建 / 按 version 修改；字段与时区校验，文案 key COMMON_INVALID_ARGUMENT.merchant.store*）；`StoreView.displayAddress`
+- 表 store（V202612223262，预置自营默认门店 id 1，占位地址）；`StoreRow` / `StoreMapper`
+- 一期不建员工门店绑定（staff_store）与 StoreChanged 事件（#9）
+- 测试 `application/MerchantServiceTest`（门店校验、canRedeemAt）

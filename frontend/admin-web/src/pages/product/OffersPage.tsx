@@ -22,6 +22,7 @@ import {
 } from "antd";
 import { useState } from "react";
 import { Link } from "react-router";
+import { VirtualConfigFields, fromFulfillmentConfig, toFulfillmentConfig, type VirtualConfigValues } from "./VirtualConfigFields";
 import {
   catalogApi,
   libraryApi,
@@ -145,7 +146,7 @@ function OffersTab() {
   );
 }
 
-type OfferFormValues = {
+type OfferFormValues = VirtualConfigValues & {
   sellerSku: string;
   fulfillmentType: string;
   deliveryModes?: string[];
@@ -172,6 +173,7 @@ function toOfferRequest(v: OfferFormValues, extra: Partial<SaveOfferRequest>): S
     titleSuffix: v.titleSuffix,
     publishIntent: !!v.publishIntent,
     publishNow: !!v.publishNow,
+    fulfillmentConfig: toFulfillmentConfig(v.fulfillmentType, v),
     ...extra,
   };
 }
@@ -186,6 +188,7 @@ function OfferFields({ bound, warranties }: { bound: boolean; warranties: Warran
       <Form.Item label="履约类型" name="fulfillmentType" rules={[{ required: true }]}>
         <Select aria-label="履约类型" options={[{ value: "PHYSICAL", label: "实物配送" }, { value: "VOUCHER", label: "服务券" }, { value: "CREDENTIAL", label: "数字凭证" }]} />
       </Form.Item>
+      <VirtualConfigFields />
       <Form.Item label="配送方（为空按平台配送）" name="deliveryModes">
         <Checkbox.Group options={[{ value: "PLATFORM", label: "平台配送" }, { value: "SELLER", label: "商家配送" }]} />
       </Form.Item>
@@ -281,6 +284,7 @@ function OfferDrawer({ offerId, onClose, onSaved }: { offerId: string; onClose: 
               giftOnly: o.giftOnly,
               titleSuffix: o.titleSuffix,
               publishIntent: o.publishIntent,
+              ...fromFulfillmentConfig(o.fulfillmentConfig as Record<string, unknown> | undefined),
             }}
             onFinish={async (v) => {
               try {
@@ -375,7 +379,13 @@ function NewOfferDrawer({ onClose, onSaved }: { onClose: () => void; onSaved: ()
           <Form<OfferFormValues>
           name="offers-3"
             layout="vertical"
-            initialValues={{ fulfillmentType: "PHYSICAL", returnable: true, returnDays: 30, publishIntent: !target.productId }}
+            initialValues={{
+              fulfillmentType: "PHYSICAL",
+              returnable: true,
+              returnDays: 30,
+              publishIntent: !target.productId,
+              ...fromFulfillmentConfig(undefined),
+            }}
             onFinish={async (v) => {
               try {
                 const r = await offerApi.create(

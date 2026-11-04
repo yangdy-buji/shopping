@@ -1,6 +1,5 @@
 package com.yuanyuan.trade.application.order;
 
-import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.trade.OrderPaid;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
 import com.yuanyuan.trade.api.OrderStatus;
@@ -33,9 +32,7 @@ class OrderFulfillmentStarter {
 
     @ApplicationModuleListener
     void on(OrderPaid e) {
-        if (e.fulfillmentType() != FulfillmentType.PHYSICAL) {
-            return;
-        }
+        // 迭代 5 切片 5A：服务券、数字凭证子单同一入口建履约单（发券 / 发凭证），结果由 FulfillmentSucceeded / FulfillmentFailed 回推
         TradeOrderRow o = orders.order(e.bizNo());
         if (o == null || OrderStatus.CLOSED.name().equals(o.status)) {
             // 付款后已全额取消关单（如冷静期一键取消先于本监听执行）：不再建履约单

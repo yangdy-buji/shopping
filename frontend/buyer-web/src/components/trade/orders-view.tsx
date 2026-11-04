@@ -4,6 +4,7 @@ import { errorMessage } from "@yuanyuan/api-client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { OrderVirtualSection } from "@/components/vouchers/vouchers";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
 import { cancelLabel } from "@/lib/aftersale";
@@ -146,6 +147,8 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
   const receipt = action("DOWNLOAD_RECEIPT");
   const p = order.price;
   const delivered = order.status === "SHIPPED" || order.status === "COMPLETED";
+  // 服务券 / 数字凭证（迭代 5 切片 5A）：没有物流，展示券与凭证；退款按次 / 按份
+  const viewCode = action("VIEW_CODE");
 
   const doCancel = async (paid: boolean) => {
     try {
@@ -219,7 +222,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
           </p>
         </section>
       )}
-      <ShipmentTracking orderNo={orderNo} />
+      {viewCode ? <OrderVirtualSection orderNo={orderNo} /> : <ShipmentTracking orderNo={orderNo} />}
       <section aria-label="Items" className="space-y-2">
         {(order.lines ?? []).map((l) => (
           <div key={l.itemId} className="flex justify-between border-t border-line pt-2 text-sm">
@@ -234,7 +237,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
                   className="text-brand-600 underline"
                   href={`/orders/${encodeURIComponent(orderNo)}/return?item=${encodeURIComponent(l.itemId ?? "")}`}
                 >
-                  Return or refund
+                  {viewCode ? "Request a refund" : "Return or refund"}
                 </a>
               )}
               <MoneyText value={l.payAmount} />
@@ -292,7 +295,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
         {cancelAfterPay && !cancelAfterPay.enabled && cancelAfterPay.reason && (
           <p className="text-sm text-ink-muted">{cancelAfterPay.reason}</p>
         )}
-        {delivered && (
+        {delivered && !viewCode && (
           <a className="self-center text-sm text-brand-600 underline" href={`/orders/${encodeURIComponent(orderNo)}/not-received`}>
             Didn&apos;t get your package?
           </a>

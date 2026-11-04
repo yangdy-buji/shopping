@@ -40,6 +40,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/vouchers/{voucherNo}/redeem-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 动态核销码（二维码内容，约 90 秒有效，页面每 60 秒刷新）与 8 位备用码 */
+        post: operations["redeemToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/privacy/requests": {
         parameters: {
             query?: never;
@@ -347,6 +364,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/credentials/{deliveryNo}/view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 查看凭证内容（须带二次验证令牌；首次查看后不再支持无理由退款） */
+        post: operations["viewCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/coupons/redeem": {
         parameters: {
             query?: never;
@@ -460,6 +494,40 @@ export interface paths {
         put?: never;
         /** 购物车操作列表（勾选、改数量、换规格、删除、清理失效、留言等，同批原子；版本不一致按最新数据执行） */
         post: operations["actions_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/step-up/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 校验验证码，返回 10 分钟有效的验证令牌 */
+        post: operations["verify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/auth/step-up/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 开始二次验证（查看凭证）：向账号邮箱发验证码 */
+        post: operations["start"];
         delete?: never;
         options?: never;
         head?: never;
@@ -595,7 +663,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** 开始更换邮箱：向当前邮箱发验证码（要求 15 分钟内登录过，否则 401 AUTH_REAUTH_REQUIRED） */
-        post: operations["start"];
+        post: operations["start_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -801,7 +869,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** 校验地址并返回标准化建议；渠道不可用时 skipped = true */
-        post: operations["verify"];
+        post: operations["verify_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -836,6 +904,40 @@ export interface paths {
         put?: never;
         /** 注销账户：提交已验证的删除请求并登出（15 分钟内登录过；有未完结订单或售后 422 USER_CLOSURE_BLOCKED）；幂等键 requestId */
         post: operations["close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/vouchers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 我的服务券：ACTIVE（待使用）/ USED（已用完）/ CLOSED（已过期或已退款）/ ALL */
+        get: operations["vouchers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/vouchers/{voucherNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 服务券详情：适用门店与核销记录 */
+        get: operations["voucher"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1029,6 +1131,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/orders/{orderNo}/vouchers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 子单的服务券（订单详情） */
+        get: operations["orderVouchers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/orders/{orderNo}/tracking": {
         parameters: {
             query?: never;
@@ -1055,6 +1174,23 @@ export interface paths {
         };
         /** 发货延迟通知（FTC），含是否可回复 */
         get: operations["delayNotices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/orders/{orderNo}/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 子单的数字凭证（不含凭证内容） */
+        get: operations["orderCredentials"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1208,6 +1344,23 @@ export interface paths {
         };
         /** 服务单详情（只含对买家可见的记录） */
         get: operations["detail_3"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 我的数字凭证（全部订单，不含凭证内容） */
+        get: operations["credentials"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1607,6 +1760,15 @@ export interface components {
             /** Format: int32 */
             version?: number;
         };
+        RedeemTokenResponse: {
+            voucherNo?: string;
+            token?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            backupCode?: string;
+            /** Format: int32 */
+            refreshAfterSeconds?: number;
+        };
         PrivacyRequestBody: {
             requestId?: string;
             type?: string;
@@ -1756,6 +1918,18 @@ export interface components {
             /** Format: int32 */
             score?: number;
             comment?: string;
+        };
+        CredentialViewRequest: {
+            verificationToken?: string;
+        };
+        CredentialSecretResponse: {
+            deliveryNo?: string;
+            title?: string;
+            secret?: string;
+            /** Format: date-time */
+            firstViewedAt?: string;
+            /** Format: int32 */
+            viewCount?: number;
         };
         CouponRedeemRequest: {
             code?: string;
@@ -1908,6 +2082,21 @@ export interface components {
                 [key: string]: string;
             };
         };
+        StepUpVerifyRequest: {
+            challengeId?: string;
+            code?: string;
+        };
+        StepUpVerifyResponse: {
+            verificationToken?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+        };
+        StepUpStartResponse: {
+            challengeId?: string;
+            maskedEmail?: string;
+            /** Format: int32 */
+            cooldownSeconds?: number;
+        };
         BindRequest: {
             challengeId: string;
             code: string;
@@ -1987,6 +2176,8 @@ export interface components {
             itemId?: string;
             quantity?: string;
             amount?: components["schemas"]["AfsMoneyInput"];
+            /** Format: int32 */
+            uses?: number;
         };
         AfsMoneyInput: {
             amount?: string;
@@ -2089,6 +2280,65 @@ export interface components {
             /** Format: date-time */
             dueAt?: string;
         };
+        PageResultVoucherResponse: {
+            items?: components["schemas"]["VoucherResponse"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        VoucherResponse: {
+            voucherNo?: string;
+            orderNo?: string;
+            itemId?: string;
+            title?: string;
+            /** Format: int32 */
+            totalUses?: number;
+            /** Format: int32 */
+            usedUses?: number;
+            /** Format: int32 */
+            remainingUses?: number;
+            /** Format: int32 */
+            frozenUses?: number;
+            /** Format: int32 */
+            refundedUses?: number;
+            /** Format: int32 */
+            expiredUses?: number;
+            status?: string;
+            refunding?: boolean;
+            redeemable?: boolean;
+            /** Format: date-time */
+            validFrom?: string;
+            /** Format: date-time */
+            validTo?: string;
+            allStores?: boolean;
+            refundPolicy?: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        RedemptionResponse: {
+            redemptionNo?: string;
+            storeName?: string;
+            /** Format: int32 */
+            uses?: number;
+            /** Format: date-time */
+            redeemedAt?: string;
+            /** Format: date-time */
+            reversedAt?: string;
+        };
+        StoreResponse: {
+            id?: string;
+            name?: string;
+            address?: string;
+            timezone?: string;
+        };
+        VoucherDetailResponse: {
+            voucher?: components["schemas"]["VoucherResponse"];
+            stores?: components["schemas"]["StoreResponse"][];
+            redemptions?: components["schemas"]["RedemptionResponse"][];
+        };
         SiteSettingsResponse: {
             legalPages?: boolean;
             ga4MeasurementId?: string;
@@ -2168,6 +2418,9 @@ export interface components {
             price?: components["schemas"]["Price"];
             inStock?: boolean;
             purchasable?: boolean;
+            virtualTerms?: {
+                [key: string]: unknown;
+            };
         };
         Price: {
             unitPrice?: components["schemas"]["MoneyView"];
@@ -2512,6 +2765,18 @@ export interface components {
             description?: string;
             location?: string;
         };
+        CredentialResponse: {
+            deliveryNo?: string;
+            orderNo?: string;
+            itemId?: string;
+            title?: string;
+            status?: string;
+            viewable?: boolean;
+            /** Format: date-time */
+            sentAt?: string;
+            /** Format: date-time */
+            firstViewedAt?: string;
+        };
         ReceiptOrderResponse: {
             orderNo?: string;
             status?: string;
@@ -2647,6 +2912,15 @@ export interface components {
             content?: string;
             /** Format: date-time */
             at?: string;
+        };
+        PageResultCredentialResponse: {
+            items?: components["schemas"]["CredentialResponse"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
         };
         PageResultBuyerCouponItem: {
             items?: components["schemas"]["BuyerCouponItem"][];
@@ -2895,6 +3169,7 @@ export interface components {
             estimatedLabelFee?: components["schemas"]["AfsMoney"];
             policyIn?: boolean;
             giftsToReturn?: components["schemas"]["AfsGiftToReturn"][];
+            virtual?: components["schemas"]["AfsVirtual"];
         };
         AfsGiftToReturn: {
             giftItemId?: string;
@@ -2907,6 +3182,15 @@ export interface components {
             name?: string;
             responsibility?: string;
             requireEvidence?: boolean;
+        };
+        AfsVirtual: {
+            type?: string;
+            refundable?: boolean;
+            /** Format: int32 */
+            maxUses?: number;
+            maxQuantity?: string;
+            amount?: components["schemas"]["AfsMoney"];
+            block?: string;
         };
         ClosureCheckResponse: {
             canClose?: boolean;
@@ -3013,6 +3297,28 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    redeemToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                voucherNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RedeemTokenResponse"];
+                };
             };
         };
     };
@@ -3505,6 +3811,32 @@ export interface operations {
             };
         };
     };
+    viewCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deliveryNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CredentialViewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CredentialSecretResponse"];
+                };
+            };
+        };
+    };
     redeem: {
         parameters: {
             query?: never;
@@ -3683,6 +4015,50 @@ export interface operations {
             };
         };
     };
+    verify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StepUpVerifyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["StepUpVerifyResponse"];
+                };
+            };
+        };
+    };
+    start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["StepUpStartResponse"];
+                };
+            };
+        };
+    };
     bind: {
         parameters: {
             query?: never;
@@ -3839,7 +4215,7 @@ export interface operations {
             };
         };
     };
-    start: {
+    start_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -4187,7 +4563,7 @@ export interface operations {
             };
         };
     };
-    verify: {
+    verify_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -4259,6 +4635,53 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["CloseAccountResponse"];
+                };
+            };
+        };
+    };
+    vouchers: {
+        parameters: {
+            query?: {
+                tab?: string;
+                page?: number;
+                /** @description Page size, at most 50; larger values are truncated to 50. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultVoucherResponse"];
+                };
+            };
+        };
+    };
+    voucher: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                voucherNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["VoucherDetailResponse"];
                 };
             };
         };
@@ -4510,6 +4933,28 @@ export interface operations {
             };
         };
     };
+    orderVouchers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["VoucherResponse"][];
+                };
+            };
+        };
+    };
     tracking: {
         parameters: {
             query?: never;
@@ -4550,6 +4995,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["DelayNoticeResponse"][];
+                };
+            };
+        };
+    };
+    orderCredentials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CredentialResponse"][];
                 };
             };
         };
@@ -4752,6 +5219,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["CaseDetail"];
+                };
+            };
+        };
+    };
+    credentials: {
+        parameters: {
+            query?: {
+                page?: number;
+                /** @description Page size, at most 50; larger values are truncated to 50. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultCredentialResponse"];
                 };
             };
         };

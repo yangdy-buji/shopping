@@ -81,3 +81,6 @@
 - `AftersaleFlowIntegrationTest#productRecallReachesBuyersAndOpensReturnlessRecallRemedies`：ProductRecallOpened → 交易触达（两轮扫描）→ 售后召回行（未出库自动退款、已出库可领取）→ 站内信 PRODUCT_RECALL → 领取 REFUND / REPLACE / REPAIR → 看板统计
 - `CatalogFlowIntegrationTest` 召回段：管理后台发起与结束召回、买家公开公告
 - 新定时任务 trade.recall-notice（worker）已由 JobScheduleMetrics 自动登记心跳；演示脚本 `scripts/demo/iteration-5/recall.py`
+
+## 迭代 5 切片 5A（服务券与数字凭证，变更 iteration-5 #1–#29）
+- `VirtualGoodsChainIntegrationTest`（MySQL + Redis + stripe-mock + Mailpit，真实 HTTP，不用替身）：门店与券 / 凭证商品、凭证导入（去重、批次幂等、库里只有密文）→ 服务券发券（文案、邮件）→ 动态核销码（篡改拒绝）→ 核销台查券、核销幂等、单次上限、撤销、备用码 + 手机后 4 位 → 退剩余次数金额与券次数 → 子单 VIRTUAL_SETTLED；未核销全额退款关单；凭证二次验证查看后完成、已查看转客服；未查看退款作废、池售罄结算阻断、发放失败进异常队列后人工重试；服务券到期自动退款（经反射调 worker 的 VirtualLifecycle）

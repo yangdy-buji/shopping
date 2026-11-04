@@ -56,11 +56,14 @@ class FulfillCreator {
     private final FulfillmentStore s;
     private final FulfillmentItemMapper fulfillmentItems;
     private final StockApi stock;
+    private final VirtualFulfiller virtual;
 
-    FulfillCreator(FulfillmentStore s, FulfillmentItemMapper fulfillmentItems, StockApi stock) {
+    FulfillCreator(
+            FulfillmentStore s, FulfillmentItemMapper fulfillmentItems, StockApi stock, VirtualFulfiller virtual) {
         this.s = s;
         this.fulfillmentItems = fulfillmentItems;
         this.stock = stock;
+        this.virtual = virtual;
     }
 
     @Transactional
@@ -75,11 +78,10 @@ class FulfillCreator {
             return view(existing);
         }
         if (type != FulfillmentType.PHYSICAL) {
-            throw new BizException(
-                    CommonError.COMMON_INVALID_ARGUMENT,
-                    MessageText.variant(
-                            CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.onlyPHYSICALFulfillmentIsSupported"));
+            // 服务券、数字凭证（迭代 5 切片 5A）：没有发货单与物流
+            return virtual.fulfill(cmd, type);
         }
+        requireShipTo(cmd);
         List<FulfillmentLineDto> goods = cmd.lines().stream()
                 .filter(l -> !"SERVICE".equals(l.itemType()))
                 .toList();
@@ -290,9 +292,7 @@ class FulfillCreator {
                 || cmd.orderNo() == null
                 || cmd.parentOrderNo() == null
                 || cmd.lines() == null
-                || cmd.lines().isEmpty()
-                || cmd.shipTo() == null
-                || cmd.shipTo().zip() == null) {
+                || cmd.lines().isEmpty()) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
                     MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.orderNoLinesAndShipToAre"));
@@ -303,6 +303,15 @@ class FulfillCreator {
                         CommonError.COMMON_INVALID_ARGUMENT,
                         MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.quantityMustBePositive"));
             }
+        }
+    }
+
+    /** 实物须有收件地址（虚拟子单没有收货地址）。 */
+    private static void requireShipTo(FulfillCommand cmd) {
+        if (cmd.shipTo() == null || cmd.shipTo().zip() == null) {
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "fulfillment.orderNoLinesAndShipToAre"));
         }
     }
 

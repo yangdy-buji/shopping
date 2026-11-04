@@ -88,6 +88,12 @@ final class TodoCatalog {
                     "退回发件人途中",
                     List.of(Permissions.FULFILLMENT_SHIP, Permissions.CS_CASE),
                     "/fulfillment/shipping"),
+            new Entry(
+                    "VIRTUAL_FULFILLMENT_FAILED",
+                    "WAREHOUSE",
+                    "数字凭证 / 服务券发放失败",
+                    List.of(Permissions.FULFILLMENT_CREDENTIAL),
+                    "/fulfillment/credentials"),
             // 客服
             new Entry("CASE_UNASSIGNED", "CS", "待分配工单", List.of(Permissions.CS_CASE), "/cs/cases"),
             new Entry("CASE_SLA_BREACHING", "CS", "即将超时 / 已超时工单", List.of(Permissions.CS_CASE), "/cs/cases"),

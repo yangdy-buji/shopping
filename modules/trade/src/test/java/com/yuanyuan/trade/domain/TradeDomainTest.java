@@ -241,6 +241,31 @@ class TradeDomainTest {
     }
 
     @Test
+    void virtualFlowsShowCodesInsteadOfLogistics() {
+        assertThat(BuiltinFlow.buyerStatusText(OrderStatus.SHIPPED, FulfillmentType.VOUCHER))
+                .isEqualTo("Ready to use");
+        assertThat(BuiltinFlow.buyerStatusText(OrderStatus.SHIPPED, FulfillmentType.CREDENTIAL))
+                .isEqualTo("Code issued");
+        assertThat(BuiltinFlow.buyerStatusText(OrderStatus.COMPLETED, FulfillmentType.VOUCHER))
+                .isEqualTo("Completed");
+        assertThat(BuiltinFlow.buyerStatusText(OrderStatus.SHIPPED, FulfillmentType.PHYSICAL))
+                .isEqualTo("Shipped");
+        var shipped = BuiltinFlow.stageActions(OrderStatus.SHIPPED, FulfillmentType.VOUCHER);
+        assertThat(shipped.get(Viewer.BUYER))
+                .contains(OrderActionCodes.VIEW_CODE)
+                .doesNotContain(OrderActionCodes.VIEW_LOGISTICS);
+        assertThat(BuiltinFlow.stageActions(OrderStatus.WAIT_SHIP, FulfillmentType.CREDENTIAL)
+                        .get(Viewer.BUYER))
+                .doesNotContain(OrderActionCodes.MODIFY_ADDRESS)
+                .contains(OrderActionCodes.CANCEL_AFTER_PAY);
+        assertThat(BuiltinFlow.stageActions(OrderStatus.COMPLETED, FulfillmentType.VOUCHER)
+                        .get(Viewer.BUYER))
+                .contains(OrderActionCodes.VIEW_CODE);
+        assertThat(BuiltinFlow.stageActions(OrderStatus.SHIPPED, FulfillmentType.PHYSICAL))
+                .isEqualTo(BuiltinFlow.stageActions(OrderStatus.SHIPPED));
+    }
+
+    @Test
     void warningsBlockingTable() {
         assertThat(PriceWarnings.isBlocking(PriceWarnings.LIMIT_EXCEEDED)).isTrue();
         assertThat(PriceWarnings.isBlocking(PriceWarnings.GIFT_UNAVAILABLE)).isFalse();

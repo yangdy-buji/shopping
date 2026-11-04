@@ -127,7 +127,8 @@ class ProductBuyerService implements ProductBuyerApi {
                         s.condition(),
                         s.saleMode(),
                         s.fulfillmentType(),
-                        Map.of(),
+                        // 服务券 / 凭证的购买前条款（迭代 5 切片 5A：不可退、查看后不退须购买前醒目展示）
+                        com.yuanyuan.fulfillment.api.VirtualConfig.display(s.fulfillmentType(), s.fulfillmentConfig()),
                         s.handlingDays(),
                         s.returnPolicy(),
                         s.warranty(),

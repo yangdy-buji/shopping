@@ -56,7 +56,31 @@ public enum FulfillmentError implements ErrorCode {
     /** 物流渠道不可用（熔断）：自动打单转人工队列。 */
     FUL_CHANNEL_UNAVAILABLE(ErrorCategory.UNAVAILABLE, "The shipping service is temporarily unavailable."),
     /** 发货数量不合法：包裹行数量须为正且不超过该行未发数量（2026-11-02 review 跟进 D，原误用 FUL_AFTERSALE_HOLD）。 */
-    FUL_SHIP_QUANTITY_INVALID(ErrorCategory.BUSINESS_RULE, "The quantity exceeds what is left to ship for this item.");
+    FUL_SHIP_QUANTITY_INVALID(ErrorCategory.BUSINESS_RULE, "The quantity exceeds what is left to ship for this item."),
+    // ---- 迭代 5 切片 5A：服务券与数字凭证（变更 iteration-5 #1–#29） ----
+    /** 虚拟商品履约配置（offer.fulfillment_config）不合法；变体见 {@link VirtualConfig.Issue}。 */
+    FUL_CONFIG_INVALID(ErrorCategory.INVALID_ARGUMENT, "The fulfillment settings for this item are invalid."),
+    FUL_VOUCHER_NOT_FOUND(ErrorCategory.NOT_FOUND, "Voucher not found."),
+    /** 券状态、有效期、门店范围或单次上限不允许核销；变体给出原因。 */
+    FUL_VOUCHER_NOT_REDEEMABLE(ErrorCategory.BUSINESS_RULE, "This voucher can't be redeemed."),
+    /** 扫码令牌验签失败或已过期、备用码或手机后 4 位不匹配。 */
+    FUL_REDEEM_CODE_INVALID(
+            ErrorCategory.INVALID_ARGUMENT,
+            "The voucher code is invalid or has expired. Ask the customer to refresh it."),
+    /** 核销已撤销或超过撤销时限。 */
+    FUL_REDEMPTION_REVERSE_DENIED(ErrorCategory.BUSINESS_RULE, "This redemption can no longer be reversed."),
+    FUL_REDEMPTION_NOT_FOUND(ErrorCategory.NOT_FOUND, "Redemption not found."),
+    FUL_CREDENTIAL_NOT_FOUND(ErrorCategory.NOT_FOUND, "Code not found."),
+    /** 查看凭证前须完成二次验证（验证令牌缺失或过期）。 */
+    FUL_CREDENTIAL_VERIFY_REQUIRED(ErrorCategory.FORBIDDEN, "Please verify your identity to view this code."),
+    /** 凭证已作废（已退款或商家作废）。 */
+    FUL_CREDENTIAL_VOIDED(ErrorCategory.CONFLICT, "This code is no longer valid."),
+    /** 凭证池可用数不足。 */
+    FUL_CREDENTIAL_POOL_EMPTY(ErrorCategory.BUSINESS_RULE, "This item is temporarily out of stock."),
+    /** 凭证导入文件为空、行过长或超过单批上限。 */
+    FUL_CREDENTIAL_IMPORT_INVALID(ErrorCategory.INVALID_ARGUMENT, "The code file is invalid."),
+    /** 虚拟商品不可退：不可退商品、凭证已查看、无剩余次数、尚未发放等；变体给出原因。 */
+    FUL_REFUND_NOT_ALLOWED(ErrorCategory.BUSINESS_RULE, "This item can't be refunded.");
 
     private final ErrorCategory category;
     private final String message;

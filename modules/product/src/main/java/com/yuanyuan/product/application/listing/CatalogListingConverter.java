@@ -309,7 +309,7 @@ class CatalogListingConverter implements ListingConverter {
                 o == null || o.itemCondition() == null ? ItemCondition.NEW : ItemCondition.valueOf(o.itemCondition()),
                 null,
                 o == null ? null : FulfillmentType.parse(o.fulfillmentType()).orElse(null),
-                null,
+                o == null ? null : o.fulfillmentConfig(),
                 o == null
                         ? null
                         : o.deliveryModes().stream()

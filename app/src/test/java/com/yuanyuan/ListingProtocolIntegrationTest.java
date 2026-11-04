@@ -515,7 +515,7 @@ class ListingProtocolIntegrationTest {
                 .contains("http://localhost:" + port + "/open/listing/v1/spec");
         assertThat(skill.body()).doesNotContain("<platform-domain>");
         HttpResponse<byte[]> zip = anon.send(
-                HttpRequest.newBuilder(uri("/skills/listing/1.3.0/listing-skill.zip"))
+                HttpRequest.newBuilder(uri("/skills/listing/1.4.0/listing-skill.zip"))
                         .build(),
                 HttpResponse.BodyHandlers.ofByteArray());
         assertThat(zip.statusCode()).isEqualTo(200);
@@ -615,7 +615,7 @@ class ListingProtocolIntegrationTest {
         JsonNode initResult = body(initialized).get("result");
         assertThat(initResult.get("protocolVersion").asString()).isEqualTo("2025-06-18");
         assertThat(initResult.at("/capabilities/tools").isObject()).isTrue();
-        assertThat(initResult.at("/serverInfo/version").asString()).isEqualTo("1.3.0");
+        assertThat(initResult.at("/serverInfo/version").asString()).isEqualTo("1.4.0");
         assertThat(body(mcp(key, init.replace("2025-06-18", "1999-01-01"), Map.of()))
                         .at("/result/protocolVersion")
                         .asString())

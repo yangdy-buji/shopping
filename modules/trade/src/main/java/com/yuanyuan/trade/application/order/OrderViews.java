@@ -175,7 +175,7 @@ public class OrderViews {
         if (status == OrderStatus.SHIPPED && o.deliveredAt != null) {
             return "Delivered";
         }
-        return BuiltinFlow.buyerStatusText(status);
+        return BuiltinFlow.buyerStatusText(status, o.fulfillmentType);
     }
 
     static String subText(TradeOrderRow o, ParentOrderRow p) {

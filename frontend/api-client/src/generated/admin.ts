@@ -249,6 +249,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/merchant/stores/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 修改门店（version 乐观锁；status ACTIVE / DISABLED） */
+        put: operations["update_1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/inventory/warehouses/{warehouseId}": {
         parameters: {
             query?: never;
@@ -416,7 +433,7 @@ export interface paths {
         };
         get?: never;
         /** 修改运费模板（version 乐观锁，规则整体替换） */
-        put: operations["update_1"];
+        put: operations["update_2"];
         post?: never;
         delete?: never;
         options?: never;
@@ -433,7 +450,7 @@ export interface paths {
         };
         get?: never;
         /** 编辑楼层（version 乐观锁；已发布楼层修改后立即生效） */
-        put: operations["update_2"];
+        put: operations["update_3"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1904,6 +1921,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/merchant/stores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 门店列表（含停用） */
+        get: operations["list_3"];
+        put?: never;
+        /** 新建门店 */
+        post: operations["create_3"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/listing/validate": {
         parameters: {
             query?: never;
@@ -2076,6 +2111,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/fulfillment/vouchers/redemptions/{redemptionNo}/reverse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 撤销误核销（撤销时限内，默认 10 分钟；超时由客服处理） */
+        post: operations["reverse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/vouchers/redeem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 核销（requestId 幂等；条件更新扣次数，影响 0 行即拒绝） */
+        post: operations["redeem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/vouchers/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 查券：动态核销码，或 8 位备用码 + 买家手机号后 4 位 */
+        post: operations["lookup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/fulfillment/tracking-imports": {
         parameters: {
             query?: never;
@@ -2187,10 +2273,10 @@ export interface paths {
             cookie?: never;
         };
         /** 运费模板列表（含已停用） */
-        get: operations["list_3"];
+        get: operations["list_4"];
         put?: never;
         /** 新建运费模板 */
-        post: operations["create_3"];
+        post: operations["create_4"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2259,6 +2345,57 @@ export interface paths {
         put?: never;
         /** 改地址风控复核通过，解除暂停 */
         post: operations["releaseRisk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/credentials/items/{poolId}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 作废未分配的凭证 */
+        post: operations["voidItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/credentials/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 导入凭证（每行一条；batchNo 幂等；offer 须为本商家的数字凭证商品） */
+        post: operations["importCodes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/credentials/failures/{orderNo}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 人工重试发放（补充凭证后） */
+        post: operations["retry_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2478,10 +2615,10 @@ export interface paths {
             cookie?: never;
         };
         /** 楼层列表（全部状态，按排序） */
-        get: operations["list_4"];
+        get: operations["list_5"];
         put?: never;
         /** 新建楼层（草稿，排在最后） */
-        post: operations["create_4"];
+        post: operations["create_5"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2942,7 +3079,7 @@ export interface paths {
             cookie?: never;
         };
         /** 补算记录（status：PENDING 等 Stripe Tax 可用 / QUOTED 已重算待提交 / COMMITTED 已提交；orderNo 可为子单或父单号） */
-        get: operations["list_5"];
+        get: operations["list_6"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3350,7 +3487,7 @@ export interface paths {
             cookie?: never;
         };
         /** 隐私请求列表（status、type、dueWithinDays 只看 N 天内到期的进行中请求、requestNo） */
-        get: operations["list_6"];
+        get: operations["list_7"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3741,7 +3878,7 @@ export interface paths {
             cookie?: never;
         };
         /** 发品提交记录列表 */
-        get: operations["list_7"];
+        get: operations["list_8"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3818,6 +3955,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/fulfillment/vouchers/stores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 可核销门店（启用的门店） */
+        get: operations["stores"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/vouchers/redemptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 核销记录（按核销时间倒序） */
+        get: operations["redemptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/fulfillment/orders/{orderNo}/packages": {
         parameters: {
             query?: never;
@@ -3878,6 +4049,57 @@ export interface paths {
         };
         /** 发货单列表（tab：PENDING_LABEL / LABEL_FAILED / LABELED / TO_HANDOVER / SHIPPED / TO_SHIP / OVERDUE / SHIPPED_NO_PICKUP / SELLER_SHIPPED / RISK_HOLD / DISPUTE_HOLD / RESHIP / ALL） */
         get: operations["deliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 凭证池概况（按商品） */
+        get: operations["pools"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/credentials/{offerId}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 凭证明细（不含内容，只显示指纹前 8 位） */
+        get: operations["items"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/fulfillment/credentials/failures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 发券 / 发凭证异常队列（凭证不足等待人工处理） */
+        get: operations["failures"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4013,7 +4235,7 @@ export interface paths {
             cookie?: never;
         };
         /** 售后队列与列表（queue：POLICY_REVIEW / NOT_RECEIVED_REVIEW / WAIT_INSPECT / RESHIP / INTERCEPT_FAILED / REFUND_FAILED / ALL） */
-        get: operations["list_8"];
+        get: operations["list_9"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4400,6 +4622,29 @@ export interface components {
             durationDays?: number;
             coverage: string;
             enabled?: boolean;
+        };
+        StoreSaveRequest: {
+            name?: string;
+            address?: string;
+            city?: string;
+            state?: string;
+            zip?: string;
+            timezone?: string;
+            status?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        StoreItem: {
+            id?: string;
+            name?: string;
+            address?: string;
+            city?: string;
+            state?: string;
+            zip?: string;
+            timezone?: string;
+            status?: string;
+            /** Format: int32 */
+            version?: number;
         };
         WarehouseSaveRequest: {
             code?: string;
@@ -5433,6 +5678,50 @@ export interface components {
         SubmitAdjustmentResponse: {
             adjustmentNo?: string;
         };
+        VoucherRedeemRequest: {
+            requestId?: string;
+            voucherNo?: string;
+            storeId?: string;
+            /** Format: int32 */
+            uses?: number;
+            deviceId?: string;
+        };
+        VoucherRedemptionResponse: {
+            redemptionNo?: string;
+            voucherNo?: string;
+            storeId?: string;
+            /** Format: int32 */
+            uses?: number;
+            /** Format: date-time */
+            redeemedAt?: string;
+            /** Format: date-time */
+            reversedAt?: string;
+        };
+        VoucherLookupRequest: {
+            storeId?: string;
+            redeemToken?: string;
+            backupCode?: string;
+            phoneLast4?: string;
+        };
+        VoucherLookupResponse: {
+            voucherNo?: string;
+            orderNo?: string;
+            title?: string;
+            buyerMasked?: string;
+            /** Format: int32 */
+            totalUses?: number;
+            /** Format: int32 */
+            usedUses?: number;
+            /** Format: int32 */
+            remainingUses?: number;
+            /** Format: int32 */
+            maxUsesPerRedemption?: number;
+            /** Format: date-time */
+            validTo?: string;
+            storeEligible?: boolean;
+            redeemable?: boolean;
+            reason?: string;
+        };
         ShipImportRequest: {
             csv: string;
         };
@@ -5527,6 +5816,22 @@ export interface components {
             /** Format: date */
             newShipBy?: string;
             reason?: string;
+        };
+        CredentialImportRequest: {
+            offerId?: string;
+            batchNo?: string;
+            codes?: string;
+        };
+        CredentialImportResponse: {
+            batchNo?: string;
+            /** Format: int32 */
+            imported?: number;
+            /** Format: int32 */
+            duplicates?: number;
+            /** Format: int32 */
+            rejected?: number;
+            /** Format: int32 */
+            availableAfter?: number;
         };
         CsCaseItem: {
             caseNo?: string;
@@ -7196,6 +7501,37 @@ export interface components {
             /** Format: int32 */
             size?: number;
         };
+        DeskStore: {
+            id?: string;
+            name?: string;
+            address?: string;
+            timezone?: string;
+        };
+        PageResultVoucherRedemptionRow: {
+            items?: components["schemas"]["VoucherRedemptionRow"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        VoucherRedemptionRow: {
+            redemptionNo?: string;
+            voucherNo?: string;
+            orderNo?: string;
+            title?: string;
+            storeId?: string;
+            storeName?: string;
+            /** Format: int32 */
+            uses?: number;
+            operatorId?: string;
+            /** Format: date-time */
+            redeemedAt?: string;
+            /** Format: date-time */
+            reversedAt?: string;
+            reversible?: boolean;
+        };
         ShipPackageRow: {
             packageNo?: string;
             direction?: string;
@@ -7275,6 +7611,49 @@ export interface components {
             promisedShipBy?: string;
             /** Format: date-time */
             currentShipBy?: string;
+        };
+        CredentialPoolRow: {
+            offerId?: string;
+            title?: string;
+            sellerSku?: string;
+            /** Format: int32 */
+            available?: number;
+            /** Format: int32 */
+            allocated?: number;
+            /** Format: int32 */
+            voided?: number;
+            low?: boolean;
+        };
+        CredentialPoolItem: {
+            id?: string;
+            batchNo?: string;
+            fingerprint?: string;
+            status?: string;
+            /** Format: date-time */
+            allocatedAt?: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        PageResultCredentialPoolItem: {
+            items?: components["schemas"]["CredentialPoolItem"][];
+            /** Format: int64 */
+            total?: number;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+        };
+        VirtualFailureRow: {
+            fulfillmentNo?: string;
+            orderNo?: string;
+            type?: string;
+            lastError?: string;
+            /** Format: int32 */
+            retryCount?: number;
+            /** Format: date-time */
+            nextRetryAt?: string;
+            /** Format: date-time */
+            createdAt?: string;
         };
         ShipCarrier: {
             carrierCode?: string;
@@ -8102,6 +8481,32 @@ export interface operations {
             };
         };
     };
+    update_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoreSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["StoreItem"];
+                };
+            };
+        };
+    };
     warehouse: {
         parameters: {
             query?: never;
@@ -8412,7 +8817,7 @@ export interface operations {
             };
         };
     };
-    update_1: {
+    update_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -8438,7 +8843,7 @@ export interface operations {
             };
         };
     };
-    update_2: {
+    update_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -10941,6 +11346,50 @@ export interface operations {
             };
         };
     };
+    list_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["StoreItem"][];
+                };
+            };
+        };
+    };
+    create_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoreSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["StoreItem"];
+                };
+            };
+        };
+    };
     validate: {
         parameters: {
             query?: never;
@@ -11222,6 +11671,74 @@ export interface operations {
             };
         };
     };
+    reverse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                redemptionNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    redeem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoucherRedeemRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["VoucherRedemptionResponse"];
+                };
+            };
+        };
+    };
+    lookup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VoucherLookupRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["VoucherLookupResponse"];
+                };
+            };
+        };
+    };
     importTracking: {
         parameters: {
             query?: never;
@@ -11385,7 +11902,7 @@ export interface operations {
             };
         };
     };
-    list_3: {
+    list_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -11405,7 +11922,7 @@ export interface operations {
             };
         };
     };
-    create_3: {
+    create_4: {
         parameters: {
             query?: never;
             header?: never;
@@ -11505,6 +12022,70 @@ export interface operations {
             header?: never;
             path: {
                 deliveryNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    voidItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                poolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    importCodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CredentialImportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CredentialImportResponse"];
+                };
+            };
+        };
+    };
+    retry_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
             };
             cookie?: never;
         };
@@ -11842,7 +12423,7 @@ export interface operations {
             };
         };
     };
-    list_4: {
+    list_5: {
         parameters: {
             query?: {
                 page?: string;
@@ -11864,7 +12445,7 @@ export interface operations {
             };
         };
     };
-    create_4: {
+    create_5: {
         parameters: {
             query?: never;
             header?: never;
@@ -12595,7 +13176,7 @@ export interface operations {
             };
         };
     };
-    list_5: {
+    list_6: {
         parameters: {
             query?: {
                 status?: string;
@@ -13164,7 +13745,7 @@ export interface operations {
             };
         };
     };
-    list_6: {
+    list_7: {
         parameters: {
             query?: {
                 status?: string;
@@ -13717,7 +14298,7 @@ export interface operations {
             };
         };
     };
-    list_7: {
+    list_8: {
         parameters: {
             query?: {
                 submissionNo?: string;
@@ -13853,6 +14434,52 @@ export interface operations {
             };
         };
     };
+    stores: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DeskStore"][];
+                };
+            };
+        };
+    };
+    redemptions: {
+        parameters: {
+            query?: {
+                storeId?: string;
+                voucherNo?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultVoucherRedemptionRow"];
+                };
+            };
+        };
+    };
     packages: {
         parameters: {
             query?: never;
@@ -13943,6 +14570,73 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ShipDeliveryPage"];
+                };
+            };
+        };
+    };
+    pools: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CredentialPoolRow"][];
+                };
+            };
+        };
+    };
+    items: {
+        parameters: {
+            query?: {
+                status?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path: {
+                offerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultCredentialPoolItem"];
+                };
+            };
+        };
+    };
+    failures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["VirtualFailureRow"][];
                 };
             };
         };
@@ -14105,7 +14799,7 @@ export interface operations {
             };
         };
     };
-    list_8: {
+    list_9: {
         parameters: {
             query?: {
                 queue?: string;

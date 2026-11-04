@@ -1,5 +1,6 @@
 package com.yuanyuan.trade.application.checkout;
 
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.pricing.core.PriceLine;
 import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
 import com.yuanyuan.trade.domain.OfferDisplay;
@@ -72,7 +73,8 @@ final class OrderSnapshotFactory {
                                 os.giftOnly(),
                                 os.offerVersion(),
                                 os.weightLb(),
-                                hazmatClass(os)));
+                                hazmatClass(os),
+                                os.fulfillmentType() == FulfillmentType.PHYSICAL ? null : os.fulfillmentConfig()));
     }
 
     /** 售后政策快照：退货天数与是否免费退货（买家承担退货运费 = 否）取下单时的退货政策版本。 */

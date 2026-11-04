@@ -1,0 +1,25 @@
+package com.yuanyuan.merchant.infrastructure;
+
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import java.time.LocalDateTime;
+
+/** store 行（迭代 5 切片 5A）。 */
+@TableName("store")
+public class StoreRow {
+    @TableId(type = IdType.INPUT)
+    public Long id;
+
+    public Long sellerId;
+    public String name;
+    public String address;
+    public String city;
+    public String state;
+    public String zip;
+    public String timezone;
+    public String status;
+    public Integer version;
+    public LocalDateTime createdAt;
+    public LocalDateTime updatedAt;
+}

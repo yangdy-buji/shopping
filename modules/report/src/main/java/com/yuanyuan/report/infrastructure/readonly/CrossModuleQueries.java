@@ -302,8 +302,12 @@ public class CrossModuleQueries {
                         UNION SELECT o.order_no FROM refund_order r JOIN pay_order po ON po.pay_no = r.pay_no
                         JOIN trade_order o ON o.parent_order_no = po.parent_order_no
                         WHERE r.updated_at >= ? AND r.updated_at < ? AND o.order_no > ?
+                        UNION SELECT v.order_no FROM voucher v
+                        WHERE v.updated_at >= ? AND v.updated_at < ? AND v.order_no > ?
+                        UNION SELECT c.order_no FROM credential_delivery c
+                        WHERE c.updated_at >= ? AND c.updated_at < ? AND c.order_no > ?
                         ORDER BY 1 LIMIT ?""")
-                .params(f, t, a, f, t, a, f, t, a, f, t, a, limit)
+                .params(f, t, a, f, t, a, f, t, a, f, t, a, f, t, a, f, t, a, limit)
                 .query(String.class)
                 .list();
     }
@@ -312,7 +316,7 @@ public class CrossModuleQueries {
     public Optional<ConsistencyRules.Facts> consistencyFacts(String orderNo) {
         Optional<OrderRow> row =
                 jdbc.sql("""
-                        SELECT o.status, o.delivery_by, o.pay_amount, o.refunded_amount, o.refund_status,
+                        SELECT o.status, o.fulfillment_type, o.delivery_by, o.pay_amount, o.refunded_amount, o.refund_status,
                         o.outbound_at, o.shipped_at, o.delivered_at, o.completed_at, o.complete_type, o.promised_ship_by,
                         o.promised_delivery_to, o.address_version, o.cancel_request_no, p.pay_status,
                         (SELECT COALESCE(SUM(r.amount), 0) FROM order_refund_detail r WHERE r.order_no = o.order_no)
@@ -364,7 +368,52 @@ public class CrossModuleQueries {
                 pickedUp,
                 deliveries,
                 new ConsistencyRules.CrossFacts(lines(orderNo), aftersales(orderNo), List.of(), payment(orderNo)),
-                r.disputeLost));
+                r.disputeLost,
+                "VOUCHER".equals(r.fulfillmentType) || "CREDENTIAL".equals(r.fulfillmentType)
+                        ? virtual(orderNo, r.fulfillmentType)
+                        : null));
+    }
+
+    /**
+     * 虚拟子单的权益事实（组合 13、14；履约 voucher / credential_delivery，迭代 5 切片 5A）。口径与履约 virtualState 一致：
+     * 券可用 = 未到终态且有剩余（总 − 已用 − 冻结 − 已退 − 作废）；终态 = 无冻结且（用完 / 已退 / 到期且无剩余）；凭证可用 = SENT / VIEWED。
+     */
+    private ConsistencyRules.VirtualFact virtual(String orderNo, String type) {
+        if ("VOUCHER".equals(type)) {
+            return jdbc.sql("""
+                            SELECT COUNT(*) AS units,
+                            COALESCE(SUM(CASE WHEN status IN ('UNUSED', 'PARTIALLY_USED')
+                              AND total_uses - used_uses - frozen_uses - refunded_uses - expired_uses > 0 THEN 1 ELSE 0 END), 0) AS active,
+                            COALESCE(SUM(CASE WHEN used_uses > 0 THEN 1 ELSE 0 END), 0) AS used,
+                            COALESCE(SUM(CASE WHEN frozen_uses = 0 AND (status IN ('USED_UP', 'REFUNDED') OR (status = 'EXPIRED'
+                              AND total_uses - used_uses - frozen_uses - refunded_uses - expired_uses = 0)) THEN 1 ELSE 0 END), 0)
+                              AS settled,
+                            COALESCE(SUM(CASE WHEN status = 'EXPIRED' AND frozen_uses = 0 AND expired_at < ?
+                              AND total_uses - used_uses - frozen_uses - refunded_uses - expired_uses > 0 THEN 1 ELSE 0 END), 0)
+                              AS stale
+                            FROM voucher WHERE order_no = ?""")
+                    .params(LocalDateTime.now(java.time.ZoneOffset.UTC).minusDays(3), orderNo)
+                    .query((rs, n) -> new ConsistencyRules.VirtualFact(
+                            rs.getInt("units"),
+                            rs.getInt("active"),
+                            rs.getInt("used") > 0,
+                            rs.getInt("units") > 0 && rs.getInt("settled") == rs.getInt("units"),
+                            rs.getInt("stale")))
+                    .single();
+        }
+        return jdbc.sql("""
+                        SELECT COUNT(*) AS units,
+                        COALESCE(SUM(CASE WHEN status IN ('SENT', 'VIEWED') THEN 1 ELSE 0 END), 0) AS active,
+                        COALESCE(SUM(CASE WHEN first_viewed_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS viewed,
+                        COALESCE(SUM(CASE WHEN status IN ('VIEWED', 'VOIDED') THEN 1 ELSE 0 END), 0) AS settled
+                        FROM credential_delivery WHERE order_no = ?""")
+                .param(orderNo)
+                .query((rs, n) -> new ConsistencyRules.VirtualFact(
+                        rs.getInt("units"),
+                        rs.getInt("active"),
+                        rs.getInt("viewed") > 0,
+                        rs.getInt("units") > 0 && rs.getInt("settled") == rs.getInt("units")))
+                .single();
     }
 
     /** 退款账本某组件累计已退超过原值（带符号比较；组合 9 交易部分）。 */
@@ -540,6 +589,7 @@ public class CrossModuleQueries {
 
     private record OrderRow(
             String status,
+            String fulfillmentType,
             DeliveryBy deliveryBy,
             BigDecimal payAmount,
             BigDecimal refundedAmount,
@@ -563,6 +613,7 @@ public class CrossModuleQueries {
         int version = rs.getInt("address_version");
         return new OrderRow(
                 rs.getString("status"),
+                rs.getString("fulfillment_type"),
                 DeliveryBy.parse(rs.getString("delivery_by")).orElse(null),
                 rs.getBigDecimal("pay_amount"),
                 rs.getBigDecimal("refunded_amount"),

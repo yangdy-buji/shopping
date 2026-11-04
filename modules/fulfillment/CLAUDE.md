@@ -103,3 +103,18 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 
 ## 用户决定落地 · 切片 D（2026-11-03，自营 COGS，变更 iteration-4 #400）
 - `ShipmentProgress.shipPackage`：`stock.ship` 后同一事务调 `StockApi.shippedCosts(包裹号)`，按订单行合并（多仓数量相加、成本加总、单位成本按数量加权，`mergeCost`）写进 `PackageLineBrief.unitCost / cost`（只追加字段，无成本为空）；结算据此记 COGS
+
+## 迭代 5 切片 5A（服务券与数字凭证，变更 iteration-5 #1–#29）
+- 依赖追加 merchant（门店：`MerchantApi.canRedeemAt / getStores / listStores`；package-info 与 pom）
+- api：`VirtualConfig`（offer.fulfillment_config 唯一的解析与校验：服务券 / 凭证，`validate` 返回 `Issue(field, variant)`，`display` 给商品页购买前条款）；
+  `FulfillmentApi` 追加 `quoteRefund` / `freezeForRefund`（返回冻结结果，幂等键 aftersaleNo + itemId）/ `revoke` / `unfreeze` / `virtualState` / `credentialAvailability`（`RefundAsk`、`RefundQuoteView`、`RefundBlock`、`FreezeCommand`、`RevokeCommand`、`VirtualOrderState`）；`FulfillmentLineDto.fulfillmentConfig`（11 参构造器保留）；
+  `BuyerFulfillmentApi` 追加 `myVouchers` / `orderVouchers` / `voucherDetail` / `issueRedeemToken` / `orderCredentials` / `myCredentials` / `viewCredential`；
+  `SellerFulfillmentApi` 追加核销台 `lookupVoucher` / `redeem` / `reverseRedemption` / `listRedemptions` 与凭证池 `importCredentials` / `listCredentialPools` / `listCredentialPoolItems` / `voidCredential` / `listVirtualFailures` / `retryVirtualFulfillment`；
+  错误码 FUL_CONFIG_INVALID、FUL_VOUCHER_NOT_FOUND、FUL_VOUCHER_NOT_REDEEMABLE、FUL_REDEEM_CODE_INVALID、FUL_REDEMPTION_REVERSE_DENIED、FUL_REDEMPTION_NOT_FOUND、FUL_CREDENTIAL_NOT_FOUND / VERIFY_REQUIRED / VOIDED / POOL_EMPTY / IMPORT_INVALID、FUL_REFUND_NOT_ALLOWED
+- 事件（shop-events）：FulfillmentSucceeded、FulfillmentFailed、VoucherRedeemed、VoucherRedemptionReversed、VoucherExpired、VoucherExpiring、CredentialViewed、CredentialPoolLow
+- `domain`：`VoucherState`（次数守恒 used + frozen + refunded + expired ≤ total、核销 / 撤销 / 冻结 / 退款 / 解冻 / 到期、可核销原因）、`VirtualRefundMath`（按份拆分、按次累计口径、凭证按份）；`FulfillmentOrderStatus` 追加 PARTIALLY_REVOKED / REVOKED
+- `application`：`VirtualFulfiller`（fulfill 分支：建履约单与行快照，服务券每份一张（券号、8 位备用码 HMAC + 密文、有效期、门店范围、分摊实付），凭证 FOR UPDATE SKIP LOCKED 分配；池不足 FAILED + 退避重试，低库存 CredentialPoolLow 每天一次）、`VoucherService`（买家券包、动态核销码 SignedTokens、核销台查券 / 核销（requestId 幂等）/ 撤销 / 记录）、`CredentialService`（导入（HMAC 指纹去重、批次幂等）/ 概况 / 明细 / 作废，买家查看须 step-up 令牌、首次查看发 CredentialViewed）、`VirtualRefunds`（报价、冻结、撤销、解冻、交付事实、可售量、未发放前取消）、`VirtualLifecycle` + `VirtualJobs`（worker：fulfillment.voucher-expire 洛杉矶 00:20、fulfillment.voucher-expiry-remind 09:10、fulfillment.virtual-retry 每 10 分钟）、`VirtualStore`（表访问、HMAC、加解密、分页）
+- `FulfillCreator.fulfill`：非实物交给 `VirtualFulfiller`，收件地址只对实物必填；`FulfillmentService.interceptDelivery` 对虚拟子单走 `VirtualRefunds.intercept`
+- 表（V202612223261）：voucher、voucher_redemption、credential_pool、credential_import_batch、credential_delivery、virtual_refund_freeze、credential_pool_alert；fulfillment_order 追加 retry_count / next_retry_at / last_error，fulfillment_item 追加 title / pay_amount / fulfillment_config
+- sys_config（V202612223265）：fulfillment.voucher.token-ttl（PT90S）、reverse-window（PT10M）、expiry-remind（P7D）、fulfillment.virtual.max-retries（12）、retry-backoff（PT30M）
+- 测试：`domain/VirtualDomainTest`、`api/VirtualConfigTest`；app `VirtualGoodsChainIntegrationTest`

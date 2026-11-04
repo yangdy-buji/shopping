@@ -2,12 +2,14 @@ package com.yuanyuan.trade.application.order;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.event.ConsumedEventGuard;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.aftersale.AftersaleRefunded;
 import com.yuanyuan.events.aftersale.AftersaleReshipped;
 import com.yuanyuan.events.aftersale.AftersaleStatusChanged;
 import com.yuanyuan.events.aftersale.RefundSplitBrief;
 import com.yuanyuan.events.aftersale.RefundedItem;
 import com.yuanyuan.events.trade.OrderClosed;
+import com.yuanyuan.fulfillment.api.FulfillmentApi;
 import com.yuanyuan.trade.api.AftersaleSummary;
 import com.yuanyuan.trade.api.AutoCompleteHoldReason;
 import com.yuanyuan.trade.api.OperatorType;
@@ -54,6 +56,7 @@ class OrderAftersaleListener {
     private final OrderCompletionService completion;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final FulfillmentApi fulfillment;
 
     OrderAftersaleListener(
             ConsumedEventGuard guard,
@@ -62,7 +65,8 @@ class OrderAftersaleListener {
             RefundLedger ledger,
             OrderCompletionService completion,
             ApplicationEventPublisher events,
-            Clock clock) {
+            Clock clock,
+            FulfillmentApi fulfillment) {
         this.guard = guard;
         this.orders = orders;
         this.progress = progress;
@@ -70,6 +74,7 @@ class OrderAftersaleListener {
         this.completion = completion;
         this.events = events;
         this.clock = clock;
+        this.fulfillment = fulfillment;
     }
 
     @ApplicationModuleListener
@@ -157,6 +162,10 @@ class OrderAftersaleListener {
             }
         }
         syncOrderSummary(o.orderNo, now);
+        if (o.fulfillmentType != null && o.fulfillmentType != FulfillmentType.PHYSICAL) {
+            // 虚拟子单（迭代 5 切片 5A）：交付后、买家获得价值前（券未核销、凭证未查看）全额退款 → CLOSED；否则权益到终态即完成
+            settleVirtual(o, e.aftersaleNo(), now);
+        }
         if (progress.closeAllRefunded(o.orderNo, now) == 1) {
             orders.log(
                     o.orderNo,
@@ -179,6 +188,37 @@ class OrderAftersaleListener {
                     OrderEvents.lines(orders.itemsOf(o.orderNo))));
         }
         releaseLossHolds(o.orderNo);
+    }
+
+    private void settleVirtual(TradeOrderRow o, String aftersaleNo, LocalDateTime now) {
+        TradeOrderRow cur = orders.requireOrder(o.orderNo);
+        if (!OrderStatus.SHIPPED.name().equals(cur.status)) {
+            return;
+        }
+        FulfillmentApi.VirtualOrderState st = fulfillment.virtualState(o.orderNo);
+        if (st != null && !st.valueDelivered() && progress.closeVirtualAllRefunded(o.orderNo, now) == 1) {
+            orders.log(
+                    o.orderNo,
+                    OrderStatus.SHIPPED.name(),
+                    OrderStatus.CLOSED.name(),
+                    OrderTrigger.ALL_REFUNDED.name(),
+                    OperatorType.SYSTEM.name(),
+                    null,
+                    aftersaleNo,
+                    now);
+            events.publishEvent(new OrderClosed(
+                    UUID.randomUUID().toString(),
+                    o.orderNo,
+                    clock.instant(),
+                    o.parentOrderNo,
+                    o.userId,
+                    o.sellerId,
+                    "ALL_REFUNDED",
+                    true,
+                    OrderEvents.lines(orders.itemsOf(o.orderNo))));
+            return;
+        }
+        completion.completeVirtualIfSettled(o.orderNo);
     }
 
     @ApplicationModuleListener

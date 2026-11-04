@@ -1,5 +1,7 @@
 package com.yuanyuan.fulfillment.api;
 
+import com.yuanyuan.common.PageQuery;
+import com.yuanyuan.common.PageResult;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -61,4 +63,125 @@ public interface BuyerFulfillmentApi {
             boolean respondable) {}
 
     record RespondDelayCommand(long buyerId, String deliveryNo, int seq, DelayResponse response) {}
+
+    // ---------------- 迭代 5 切片 5A：我的服务券与数字凭证（变更 iteration-5 #1–#29） ----------------
+
+    private static UnsupportedOperationException notYet() {
+        return new UnsupportedOperationException("virtual fulfillment not implemented");
+    }
+
+    /**
+     * 我的服务券（分页，按购买时间倒序）。
+     *
+     * @param tab ACTIVE（待使用 / 部分使用，含退款中）/ USED（已用完）/ CLOSED（已过期 / 已退款），为空返回全部
+     */
+    default PageResult<VoucherView> myVouchers(long buyerId, String tab, PageQuery page) {
+        throw notYet();
+    }
+
+    /** 子单的服务券（订单详情“查看券”）；不属于该买家返回空。 */
+    default List<VoucherView> orderVouchers(long buyerId, String orderNo) {
+        throw notYet();
+    }
+
+    /** 券详情：适用门店与核销记录；不属于该买家抛 FUL_VOUCHER_NOT_FOUND。 */
+    default VoucherDetailView voucherDetail(long buyerId, String voucherNo) {
+        throw notYet();
+    }
+
+    /**
+     * 动态核销码：券号 + 过期时间 + 服务端签名的短时令牌（有效 {@code fulfillment.voucher.token-ttl}，默认 90 秒；页面每 60 秒刷新），
+     * 不是券号明文，截图转发很快失效。附 8 位备用码（门店无法扫码时手输，须同时核对手机号后 4 位，买家没有手机号时只核对备用码）。
+     * 只对可核销的券签发，否则 FUL_VOUCHER_NOT_REDEEMABLE。
+     */
+    default RedeemToken issueRedeemToken(long buyerId, String voucherNo) {
+        throw notYet();
+    }
+
+    /** 子单的数字凭证发放记录（不含凭证内容）。 */
+    default List<CredentialBrief> orderCredentials(long buyerId, String orderNo) {
+        throw notYet();
+    }
+
+    /** 我的数字凭证（全部订单，分页）。 */
+    default PageResult<CredentialBrief> myCredentials(long buyerId, PageQuery page) {
+        throw notYet();
+    }
+
+    /**
+     * 查看凭证：须带用户模块签发的二次验证令牌（用途 VIEW_CREDENTIAL，10 分钟）；首次查看记 first_viewed_at 并发 CredentialViewed
+     * （查看后不再支持无理由退款）。已作废或退款中抛 FUL_CREDENTIAL_VOIDED。每次查看记 view_count。
+     */
+    default CredentialView viewCredential(long buyerId, String deliveryNo, String verificationToken) {
+        throw notYet();
+    }
+
+    /**
+     * @param status UNUSED / PARTIALLY_USED / USED_UP / REFUNDED / EXPIRED
+     * @param refunding 有冻结次数（退款处理中）
+     * @param redeemable 当前可出示核销（状态、有效期内、剩余次数 &gt; 0）
+     * @param refundPolicy ANYTIME / EXPIRE_AUTO_REFUND / NON_REFUNDABLE
+     */
+    record VoucherView(
+            String voucherNo,
+            String orderNo,
+            long itemId,
+            long offerId,
+            String title,
+            int totalUses,
+            int usedUses,
+            int remainingUses,
+            int frozenUses,
+            int refundedUses,
+            int expiredUses,
+            String status,
+            boolean refunding,
+            boolean redeemable,
+            Instant validFrom,
+            Instant validTo,
+            boolean allStores,
+            String refundPolicy,
+            Instant createdAt) {}
+
+    /** 适用门店（来自商家模块）。 */
+    record StoreView(long id, String name, String address, String timezone) {}
+
+    record RedemptionView(
+            String redemptionNo,
+            String voucherNo,
+            long storeId,
+            String storeName,
+            int uses,
+            Instant redeemedAt,
+            Instant reversedAt) {}
+
+    record VoucherDetailView(VoucherView voucher, List<StoreView> stores, List<RedemptionView> redemptions) {}
+
+    /**
+     * @param token 动态核销码（展示为二维码）
+     * @param backupCode 8 位备用码（只给券的持有人）
+     * @param refreshAfterSeconds 页面刷新间隔
+     */
+    record RedeemToken(String voucherNo, String token, Instant expiresAt, String backupCode, int refreshAfterSeconds) {}
+
+    /**
+     * @param status SENT / VIEWED / REFUNDING / VOIDED
+     * @param viewable 可查看（未作废、不在退款中）
+     */
+    record CredentialBrief(
+            String deliveryNo,
+            String orderNo,
+            long itemId,
+            String title,
+            String status,
+            boolean viewable,
+            Instant sentAt,
+            Instant firstViewedAt) {}
+
+    record CredentialView(String deliveryNo, String title, String secret, Instant firstViewedAt, int viewCount) {
+        @Override
+        public String toString() {
+            return "CredentialView[deliveryNo=" + deliveryNo + ", secret=***]";
+        }
+    }
 }

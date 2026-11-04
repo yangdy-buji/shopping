@@ -49,7 +49,8 @@ class OrderAftersaleLockOrderTest {
             ledger,
             mock(OrderCompletionService.class),
             mock(ApplicationEventPublisher.class),
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            mock(com.yuanyuan.fulfillment.api.FulfillmentApi.class));
 
     @BeforeEach
     void setUp() {
