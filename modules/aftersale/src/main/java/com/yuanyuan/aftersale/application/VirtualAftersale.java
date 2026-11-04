@@ -20,7 +20,6 @@ import com.yuanyuan.fulfillment.api.FulfillmentApi.QuoteRefundQuery;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.RefundAsk;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.RefundBlock;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.RefundQuoteView;
-import com.yuanyuan.fulfillment.api.FulfillmentApi.RevokeCommand;
 import com.yuanyuan.pricing.core.ItemType;
 import java.util.ArrayList;
 import java.util.List;
@@ -146,21 +145,19 @@ class VirtualAftersale {
         return it.virtualUses;
     }
 
-    void revoke(Agg a) {
-        for (ItemRow it : a.items) {
-            fulfillment.revoke(new RevokeCommand(a.o.aftersaleNo, a.o.orderNo, it.itemId, "REFUNDED"));
-        }
-    }
-
-    void unfreeze(String aftersaleNo) {
-        fulfillment.unfreeze(aftersaleNo);
-    }
-
     static BizException notAllowed(RefundBlock block) {
+        // 变体写全名：资源守护测试按字面量检查 key 是否存在
+        String variant = block == null
+                ? "virtual.NOTHING_LEFT"
+                : switch (block) {
+                    case NOT_VIRTUAL -> "virtual.NOT_VIRTUAL";
+                    case NOT_ISSUED -> "virtual.NOT_ISSUED";
+                    case NON_REFUNDABLE -> "virtual.NON_REFUNDABLE";
+                    case CREDENTIAL_VIEWED -> "virtual.CREDENTIAL_VIEWED";
+                    case NOTHING_LEFT -> "virtual.NOTHING_LEFT";
+                };
         return new BizException(
                 AftersaleError.AFTERSALE_NOT_ELIGIBLE,
-                MessageText.variant(
-                        AftersaleError.AFTERSALE_NOT_ELIGIBLE,
-                        "virtual." + (block == null ? RefundBlock.NOTHING_LEFT : block).name()));
+                MessageText.variant(AftersaleError.AFTERSALE_NOT_ELIGIBLE, variant));
     }
 }
