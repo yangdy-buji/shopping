@@ -889,7 +889,9 @@ class FulfillmentReturnChainIntegrationTest {
                 .update();
         try {
             var diffs = inventoryRecon.run(today.minusDays(1));
-            assertThat(diffs).extracting(d -> d.type().name()).containsExactlyInAnyOrder("LEDGER", "COMMITTED", "VALUATION");
+            assertThat(diffs)
+                    .extracting(d -> d.type().name())
+                    .containsExactlyInAnyOrder("LEDGER", "COMMITTED", "VALUATION");
             assertThat(count(
                             "SELECT COUNT(*) FROM inventory_recon_diff WHERE business_day = ? AND confirmed = 1",
                             today.minusDays(1)))

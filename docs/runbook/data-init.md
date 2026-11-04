@@ -44,7 +44,7 @@ mysql -h <rds-endpoint> -u <admin> shop < deploy/init/config.sql                
 
 1. 财务 / 运营按实盘填写 `deploy/init/opening-inventory.json`（复制一份到安全位置填写亦可，用 `--opening-inventory <文件>` 指向它）：每仓一项，去掉 `draft`；每行 `offerId` 或 `sellerSku`（须唯一匹配）、`quantity`（加到可售的件数；已经在库的写 `0`）、`unitCost`（单位成本，含入库运费分摊，最多 4 位小数）。offer 第一次出现在期初里时，它**已在库的全部数量**一并计入期初：已有成本（此前用采购入库单录过）的按现有移动加权均价，没有成本的按本行单价。
    - 上线时已有的库存一律走期初，**不要用采购入库单补录**（会贷到应付采购款）。
-   - 期初必须在切片 D2 上线后的第一笔采购入库之前完成；否则那笔入库会把旧在库量按新单价补记到存货盘盈盘亏。
+   - 期初必须在切片 D2 上线后的第一笔采购入库之前完成；否则那笔入库会把旧在库量按新单价补记到存货盘盈盘亏；已经按新规则入过账的 offer 再进期初，其在库数量会被重复计入（系统无法区分切片 D2 前后的入库），账实核对 VALUATION 会报差异，需财务手工调账。
 2. 预演：`scripts/ops/init-data.py --admin <地址> --opening-inventory <文件>`，核对每仓行数与合计金额（`[PLAN] 期初库存 WH1：N 行，合计 $…`）。
 3. 写入：同一命令加 `--apply`。**每个仓只能录入一次**（requestId = `OPENING:{仓 id}`，再录 409 `INV_ADJUSTMENT_STATE`）；再次运行脚本时已录入的仓只比对（`[OK]` 或 `[DIFF]`），不重复提交。录错的部分用盘点（STOCKTAKE）调整，差额记 INVENTORY_GAIN_LOSS。
 4. 核对：管理后台“库存 / 调整单”出现类型“期初库存”的已确认单；审计日志 `inventory:opening-balance`（含仓、行数、合计）；“报表 / 科目余额”INVENTORY_ASSET 借方 = OPENING_BALANCE_EQUITY 贷方 = 合计；次日库存每日对账（`report.inventory-recon`）的账实核对 VALUATION 无差异。
