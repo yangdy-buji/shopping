@@ -8,6 +8,8 @@ import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.cs.api.BuyerCaseApi;
 import com.yuanyuan.cs.api.CaseSummaryView;
+import com.yuanyuan.cs.api.CaseType;
+import com.yuanyuan.cs.api.ComplaintView;
 import com.yuanyuan.notification.api.NotificationPrivacyApi;
 import com.yuanyuan.payment.api.SavedMethodApi;
 import com.yuanyuan.product.api.CustomerReviewApi;
@@ -66,7 +68,24 @@ class PrivacyExportAssembler {
     record ExportReturn(
             String aftersaleNo, String orderNo, String type, String status, String refundTotal, Instant createdAt) {}
 
-    record ExportCase(String caseNo, String type, String subject, String status, String orderNo, Instant createdAt) {}
+    record ExportCase(
+            String caseNo,
+            String type,
+            String subject,
+            String status,
+            String orderNo,
+            Instant createdAt,
+            ExportComplaint complaint) {}
+
+    /** 本人投诉的内容与裁决（变更 iteration-5 #185）；证据只列文件名，不放签名地址（签名地址是凭证，不进长期文件）。 */
+    record ExportComplaint(
+            String target,
+            String reason,
+            String description,
+            List<String> evidenceFiles,
+            String ruling,
+            String rulingReason,
+            Instant ruledAt) {}
 
     record ExportMessage(String title, String body, Instant createdAt, boolean read) {}
 
@@ -101,6 +120,36 @@ class PrivacyExportAssembler {
         }
     }
 
+    static ExportCase exportCase(BuyerCaseApi cases, long userId, CaseSummaryView c) {
+        ExportComplaint complaint = null;
+        if (c.type() == CaseType.COMPLAINT) {
+            ComplaintView v = cases.caseDetail(userId, c.caseNo()).complaint();
+            if (v != null) {
+                complaint = new ExportComplaint(
+                        v.target() == null ? null : v.target().name(),
+                        v.reasonCode(),
+                        v.description(),
+                        v.evidenceUrls() == null
+                                ? List.of()
+                                : v.evidenceUrls().stream()
+                                        .map(PrivacyExportAssembler::fileName)
+                                        .toList(),
+                        v.ruling() == null ? null : v.ruling().name(),
+                        v.rulingReason(),
+                        v.ruledAt());
+            }
+        }
+        return new ExportCase(
+                c.caseNo(), c.type().name(), c.subject(), c.status().name(), c.orderNo(), c.createdAt(), complaint);
+    }
+
+    /** 对象键或签名地址的文件名（去掉查询串与路径）。 */
+    static String fileName(String urlOrKey) {
+        int q = urlOrKey.indexOf('?');
+        String path = q < 0 ? urlOrKey : urlOrKey.substring(0, q);
+        return path.substring(path.lastIndexOf('/') + 1);
+    }
+
     PrivacyDataExport assemble(long userId, String requestNo) {
         PrivacyRequestApi.UserDataExport account = requests.exportData(userId, requestNo);
         List<ExportMessage> messages = notifications.exportInbox("BUYER", userId).stream()
@@ -110,9 +159,7 @@ class PrivacyExportAssembler {
         for (int p = 1; p <= MAX_PAGES; p++) {
             PageResult<CaseSummaryView> page =
                     cases.listMyCases(userId, new BuyerCaseApi.CaseListQuery(null, null, new PageQuery(p, PAGE_SIZE)));
-            page.items()
-                    .forEach(c -> caseItems.add(new ExportCase(
-                            c.caseNo(), c.type().name(), c.subject(), c.status().name(), c.orderNo(), c.createdAt())));
+            page.items().forEach(c -> caseItems.add(exportCase(cases, userId, c)));
             if ((long) p * PAGE_SIZE >= page.total()) {
                 break;
             }

@@ -18,6 +18,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.cs.api.CsCaseInternalApi;
 import com.yuanyuan.cs.api.Priority;
 import com.yuanyuan.events.fulfillment.InterceptResult;
 import com.yuanyuan.events.fulfillment.LineQuantity;
@@ -59,6 +60,7 @@ import org.springframework.stereotype.Component;
 class AftersaleEventListener {
 
     private static final Logger log = LoggerFactory.getLogger(AftersaleEventListener.class);
+    static final String VOUCHER_EXPIRY_CASE_SOURCE = "VOUCHER_EXPIRY_REFUND";
 
     private final ConsumedEventGuard guard;
     private final AftersaleSupport s;
@@ -68,6 +70,7 @@ class AftersaleEventListener {
     private final OrderFactsService facts;
     private final ReasonCatalog reasons;
     private final RecallClaims recalls;
+    private final CsCaseInternalApi cs;
 
     AftersaleEventListener(
             ConsumedEventGuard guard,
@@ -77,7 +80,8 @@ class AftersaleEventListener {
             AftersaleApplications apps,
             OrderFactsService facts,
             ReasonCatalog reasons,
-            RecallClaims recalls) {
+            RecallClaims recalls,
+            CsCaseInternalApi cs) {
         this.guard = guard;
         this.s = s;
         this.store = store;
@@ -86,6 +90,7 @@ class AftersaleEventListener {
         this.facts = facts;
         this.reasons = reasons;
         this.recalls = recalls;
+        this.cs = cs;
     }
 
     // ---------------------------------------------------------------- 支付
@@ -157,15 +162,8 @@ class AftersaleEventListener {
             return;
         }
         if (e.recallNo() == null && guard.firstTime(e.eventId(), "aftersale.recallRefund")) {
-            systemSafe(
-                    "RECALL:" + e.bizNo() + ":" + e.eventId(),
-                    () -> apps.systemUnshipped(
-                            e.bizNo(),
-                            e.itemIds(),
-                            SystemTrigger.PRODUCT_RECALL,
-                            "PRODUCT_RECALL",
-                            Initiator.SYSTEM,
-                            Actor.SYSTEM));
+            // 单纯封禁：未出库的退款，已出库的转客服待办（变更 iteration-5 #181）
+            systemSafe("RECALL:" + e.bizNo() + ":" + e.eventId(), () -> recalls.registerBlocked(e));
         }
     }
 
@@ -193,8 +191,28 @@ class AftersaleEventListener {
     @ApplicationModuleListener
     void on(VoucherExpired e) {
         if (e.autoRefund() && e.unusedUses() > 0 && guard.firstTime(e.eventId(), "aftersale.voucherExpired")) {
-            systemSafe("VOUCHER_EXPIRED:" + e.voucherNo(), () -> apps.systemVoucherExpired(e.orderNo(), e.itemId()));
+            String no = systemSafe(
+                    "VOUCHER_EXPIRED:" + e.voucherNo(), () -> apps.systemVoucherExpired(e.orderNo(), e.itemId()));
+            if (no == null) {
+                voucherExpiryToCase(e);
+            }
         }
+    }
+
+    /**
+     * 过期自动退款没建出来（业务上不成立，或该行正在其他售后单中）：事件已消费不会重投，券的剩余次数没有人退，转客服待办人工处理
+     * （幂等键券号；变更 iteration-5 #184）。非业务异常不走这里：监听器回滚后由事件发布登记重投。
+     */
+    private void voucherExpiryToCase(VoucherExpired e) {
+        s.txNew(st -> cs.openSystemCase(new CsCaseInternalApi.OpenSystemCaseCommand(
+                VOUCHER_EXPIRY_CASE_SOURCE,
+                e.voucherNo(),
+                e.orderNo(),
+                null,
+                e.buyerId(),
+                0L, // 事件不带卖家；工单带订单号，坐席由侧栏定位
+                "Refund review for expired voucher " + e.voucherNo(),
+                Priority.P2)));
     }
 
     @ApplicationModuleListener
@@ -400,15 +418,18 @@ class AftersaleEventListener {
         return a.no();
     }
 
-    private void systemSafe(String key, java.util.function.Supplier<String> action) {
+    /** @return 建出的售后单号；没有建单（无可退、业务上不成立）为空 */
+    private String systemSafe(String key, java.util.function.Supplier<String> action) {
         try {
             // 独立事务：业务上不成立时只回滚建单，事件消费记录照常提交（不无限重试）
-            s.txNew(st -> apps.idempotent(key, () -> {
-                String no = action.get();
-                return no == null ? "-" : no;
+            String no = s.txNew(st -> apps.idempotent(key, () -> {
+                String created = action.get();
+                return created == null ? "-" : created;
             }));
+            return "-".equals(no) ? null : no;
         } catch (BizException e) {
             log.error("system aftersale {} not created: {} {}", key, e.code(), e.getMessage());
+            return null;
         }
     }
 }

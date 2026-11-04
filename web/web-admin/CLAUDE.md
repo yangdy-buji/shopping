@@ -125,3 +125,8 @@
 
 ## 用户决定落地 · 切片 D2（2026-11-03，期初库存，变更 iteration-4 #405）
 - `POST /api/admin/v1/inventory/opening-balance`（inventory:adjust）：{warehouseId, lines[{offerId, quantity, unitCost}], remark} → 调用 `StockManageApi.recordOpeningBalance`（每仓一次、当场确认），与审计 `inventory:opening-balance`（detail：仓、行数、合计金额）同一事务；`GET /api/admin/v1/inventory/opening-balance`（已录入列表，AdjustmentRecord）。供 `scripts/ops/init-data.py --opening-inventory` 调用
+
+## 波次 1 遗留修复 W1F（变更 iteration-5 #180、#183、#188）
+- `fulfillment/VoucherLookupRateLimiter`：`/fulfillment/vouchers/lookup` 每名员工每分钟 30 次（sys_config web.rate.voucher-lookup.per-operator），超限 429；Redis 故障放行
+- `/inventory/opening-balance`（GET / POST）权限改为 inventory:opening-balance
+- `TaxRecalcAdminController` 复用 `LedgerAdminController.MoneyJson`（两个同名 record 由 app 的 schema 同名测试查出）

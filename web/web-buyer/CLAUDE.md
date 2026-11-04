@@ -117,3 +117,6 @@
 ## 迭代 6 切片 6C（变更 iteration-5 #172）
 - `trade/DelayResponseController`（@PublicEndpoint，no-store）：`GET /delay-responses?token=`（只读）、`POST /delay-responses`（{token, response}）；`PublicRateLimiter.DELAY_LINK` 限频。响应无个人信息
 - `/orders/{no}/delay-notices` 响应追加 canCancel、outcome
+
+## 波次 1 遗留修复 W1F（变更 iteration-5 #185）
+- 隐私导出 `site/PrivacyExportAssembler` 的 `supportRequests[].complaint`：投诉的对象、原因、正文、证据文件名（不放签名地址）、裁决与理由；测试 `site/PrivacyExportAssemblerTest`

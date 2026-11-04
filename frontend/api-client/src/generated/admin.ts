@@ -2172,7 +2172,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 查券：动态核销码，或 8 位备用码 + 买家手机号后 4 位 */
+        /** 查券：动态核销码，或 8 位备用码 + 买家手机号后 4 位（每名员工每分钟限 30 次，超限 429，防枚举券码） */
         post: operations["lookup"];
         delete?: never;
         options?: never;

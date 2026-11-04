@@ -83,3 +83,6 @@ warehouse、warehouse_service_area、warehouse_carrier、warehouse_service_capab
 - 期初库存：`AdjustmentType.OPENING`（数量可为 0，须单价）只能经 `StockManageApi.recordOpeningBalance`（建单并当场确认，每仓一次，requestId `OPENING:{仓 id}`，重复 `INV_ADJUSTMENT_STATE.openingAlreadyRecorded`）；`listOpeningBalances`；普通 submitAdjustment 拒绝 OPENING（`INV_QUANTITY_INVALID.openingViaDedicatedEntry`）
 - 可售退货：`StockReturns.restore` 在数量变更前按原出库成本参与均价重算（取代 #401④）；原出库无成本时按当前均价补记 COST_ADOPTION（source = RETURN）；残次退货不计价
 - 测试 `domain/MovingAverageCostTest`、`domain/InventoryDomainTest`（OPENING）；app `InventoryFlowIntegrationTest` Order 8
+
+## 波次 1 遗留修复 W1F（变更 iteration-5 #183）
+- 期初库存接口权限由 inventory:adjust 改为独立敏感权限 inventory:opening-balance（授给财务，web-admin 判定），模块内逻辑不变

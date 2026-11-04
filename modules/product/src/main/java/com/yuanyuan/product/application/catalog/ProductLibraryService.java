@@ -8,6 +8,7 @@ import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.events.product.ProductChangeType;
+import com.yuanyuan.events.product.ProductChanged;
 import com.yuanyuan.product.api.AttrValue;
 import com.yuanyuan.product.api.AttributeType;
 import com.yuanyuan.product.api.CatalogAdminApi.FamilyQuery;
@@ -450,6 +451,16 @@ public class ProductLibraryService {
 
     @Transactional
     public void blockProduct(long productId, String reason, long operatorId) {
+        block(productId, reason, operatorId, null);
+    }
+
+    /** 召回单封禁：交易按 ProductRecallOpened 处理在途订单，不再按单纯封禁处理（变更 iteration-5 #181）。 */
+    @Transactional
+    public void blockForRecall(long productId, String reason, long operatorId) {
+        block(productId, reason, operatorId, ProductChanged.SOURCE_RECALL);
+    }
+
+    private void block(long productId, String reason, long operatorId, String source) {
         ProductSupport.require(
                 !ProductSupport.blank(reason),
                 MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "product.reasonRequired"));
@@ -457,7 +468,7 @@ public class ProductLibraryService {
         ProductStatus to = CatalogRules.block(ProductStatus.valueOf(p.status));
         changeStatus(p, to, reason, operatorId);
         shelf.banAllOfProduct(productId, "PRODUCT_BLOCKED:" + reason, operatorId);
-        support.productChanged(p.id, p.familyId, ProductChangeType.BLOCKED, p.version);
+        support.productBlocked(p.id, p.familyId, p.version, source);
     }
 
     private void changeStatus(ProductRow p, ProductStatus to, String reason, long operatorId) {

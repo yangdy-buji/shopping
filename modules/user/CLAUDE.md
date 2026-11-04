@@ -99,3 +99,6 @@
 - 权限点追加 review:moderate（评价审核）、review:reply（评价回复）；`PrivacyStore.HANDLER_MODULES` 追加 product（评价处理器）；data_inventory 补登评价各表（id 270–276）与预置角色授权（V202612223304）
 ## 迭代 5 切片 5D（变更 iteration-5 #91、#95）
 - 权限点追加 `cs:ip_notice`（侵权通知，敏感）；V202612223702：cs:complaint 授给客服（4）与客服主管（7），预置角色“法务”（id 29：cs:case、cs:complaint、cs:ip_notice）；data_inventory 2901 complaint、2902 report_notice
+
+## 波次 1 遗留修复 W1F（变更 iteration-5 #183）
+- 权限点追加 inventory:opening-balance（期初库存录入，敏感）；V202612224203 授给预置角色财务（id 5）

@@ -36,4 +36,19 @@ class RecallScanTest {
         assertThat(RecallScan.afterSendDrained(2, false)).isEqualTo(new RecallScan.Next(Status.DONE, 2));
         assertThat(RecallScan.afterSendDrained(2, true)).isEqualTo(new RecallScan.Next(Status.DONE, 2));
     }
+
+    @org.junit.jupiter.api.Test
+    void plainBlockOnlyRegistersOrdersWaitingToShip() {
+        Plan p = RecallScan.plan(
+                List.of(
+                        new RecallScan.Hit(1, "W", 10, 1, 1, "WAIT_SHIP", "PW"),
+                        new RecallScan.Hit(2, "S", 10, 1, 1, "SHIPPED", "PS"),
+                        new RecallScan.Hit(3, "C", 10, 1, 1, "COMPLETED", "PC"),
+                        new RecallScan.Hit(4, "U", 10, 1, 1, "WAIT_PAY", "PU"),
+                        new RecallScan.Hit(5, "X", 10, 1, 1, "CLOSED", "PX")),
+                RecallScan.Kind.BLOCK);
+        assertThat(p.notices()).extracting(RecallScan.Notice::orderNo).containsExactly("W");
+        assertThat(p.unpaidParents()).containsExactly("PU");
+        assertThat(p.lastItemId()).isEqualTo(5L);
+    }
 }

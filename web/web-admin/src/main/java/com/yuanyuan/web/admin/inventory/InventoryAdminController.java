@@ -360,7 +360,7 @@ class InventoryAdminController {
     }
 
     @Operation(summary = "录入期初库存（每仓一次，提交即确认；数量加到可售、按单价定移动加权成本，结算记 借 INVENTORY_ASSET 贷 OPENING_BALANCE_EQUITY）")
-    @RequirePermission(Permissions.INVENTORY_ADJUST)
+    @RequirePermission(Permissions.INVENTORY_OPENING_BALANCE)
     @PostMapping("/opening-balance")
     @ResponseStatus(HttpStatus.CREATED)
     SubmitAdjustmentResponse recordOpeningBalance(
@@ -391,7 +391,7 @@ class InventoryAdminController {
     }
 
     @Operation(summary = "已录入的期初库存（每仓至多一张 OPENING 调整单）")
-    @RequirePermission(Permissions.INVENTORY_ADJUST)
+    @RequirePermission(Permissions.INVENTORY_OPENING_BALANCE)
     @GetMapping("/opening-balance")
     List<AdjustmentRecord> openingBalances() {
         return stock.listOpeningBalances(SELLER).stream()

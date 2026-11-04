@@ -42,6 +42,7 @@ mysql -h <rds-endpoint> -u <admin> shop < deploy/init/config.sql                
 
 上线前录入各仓期初库存的数量与单位成本，结算记 借 INVENTORY_ASSET 贷 OPENING_BALANCE_EQUITY（期初权益），之后采购入库、出库、退货、盘点、报损都自动记账（永续盘存，#403–#406）。
 
+0. 权限：录入与查看都需要独立敏感权限 `inventory:opening-balance`（变更 iteration-5 #183，取代此前的 inventory:adjust）。迁移只授给预置角色财务；管理员（`*`）也可以。脚本 `--admin` 用的账号须持有该权限，只有 inventory:adjust 的库存运营会 403。
 1. 财务 / 运营按实盘填写 `deploy/init/opening-inventory.json`（复制一份到安全位置填写亦可，用 `--opening-inventory <文件>` 指向它）：每仓一项，去掉 `draft`；每行 `offerId` 或 `sellerSku`（须唯一匹配）、`quantity`（加到可售的件数；已经在库的写 `0`）、`unitCost`（单位成本，含入库运费分摊，最多 4 位小数）。offer 第一次出现在期初里时，它**已在库的全部数量**一并计入期初：已有成本（此前用采购入库单录过）的按现有移动加权均价，没有成本的按本行单价。
    - 上线时已有的库存一律走期初，**不要用采购入库单补录**（会贷到应付采购款）。
    - 期初必须在切片 D2 上线后的第一笔采购入库之前完成；否则那笔入库会把旧在库量按新单价补记到存货盘盈盘亏；已经按新规则入过账的 offer 再进期初，其在库数量会被重复计入（系统无法区分切片 D2 前后的入库），账实核对 VALUATION 会报差异，需财务手工调账。

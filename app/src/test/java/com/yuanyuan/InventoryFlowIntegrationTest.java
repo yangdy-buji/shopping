@@ -719,6 +719,44 @@ class InventoryFlowIntegrationTest {
                 .param(legacy)
                 .update();
 
+        // 期初是独立敏感权限（变更 iteration-5 #183）：只有 inventory:adjust 的员工 403；预置财务角色持有
+        Long adjustOnlyRole = jdbc.sql(
+                        "SELECT id FROM admin_role WHERE JSON_CONTAINS(permissions, '\"inventory:adjust\"')"
+                                + " AND NOT JSON_CONTAINS(permissions, '\"*\"') ORDER BY id LIMIT 1")
+                .query(Long.class)
+                .single();
+        assertThat(jdbc.sql(
+                                "SELECT JSON_CONTAINS(permissions, '\"inventory:opening-balance\"') FROM admin_role WHERE id = ?")
+                        .param(adjustOnlyRole)
+                        .query(Integer.class)
+                        .single())
+                .isZero();
+        assertThat(jdbc.sql(
+                                "SELECT JSON_CONTAINS(permissions, '\"inventory:opening-balance\"') FROM admin_role WHERE id = 5")
+                        .query(Integer.class)
+                        .single())
+                .isEqualTo(1);
+        String stockEmail = "stock." + UUID.randomUUID().toString().substring(0, 8) + "@example.test";
+        JsonNode stockAccount = body(send(
+                "POST",
+                "/api/admin/v1/system/accounts",
+                "{\"loginEmail\":\"" + stockEmail + "\",\"name\":\"Stock\",\"roleIds\":[\"" + adjustOnlyRole + "\"]}",
+                null));
+        var stockClerk = AftersaleFlowIntegrationTest.AdminClient.login(
+                port, stockEmail, stockAccount.get("initialPassword").asString());
+        assertThat(stockClerk
+                        .send(
+                                "POST",
+                                "/api/admin/v1/inventory/opening-balance",
+                                "{\"warehouseId\":\"1\",\"lines\":[{\"offerId\":\"" + offer
+                                        + "\",\"quantity\":\"1\",\"unitCost\":\"1.00\"}]}")
+                        .statusCode())
+                .isEqualTo(403);
+        assertThat(stockClerk
+                        .send("GET", "/api/admin/v1/inventory/opening-balance", null)
+                        .statusCode())
+                .isEqualTo(403);
+
         // 2. 期初：offer 2 件 @4.00 + 已在库 3 件按 4.00 补记（20）；legacy 数量 0，已在库 4 件按现有均价 3.00 计入（12）
         //    → 借 INVENTORY_ASSET 32 贷 OPENING_BALANCE_EQUITY 32；legacy 均价不变
         HttpResponse<String> opening = send(

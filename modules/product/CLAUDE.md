@@ -149,3 +149,6 @@ category、attribute、attribute_value、category_attribute、brand、frontend_c
 - 表：review_eligibility、review、review_revision、review_media、review_reply、review_moderation、review_report、review_stat、review_helpful_vote、review_invite_optout（V202612223301）；参数 sys_config review.*（V202612223302）
 - 依赖追加 `user :: api`（隐私处理器回执与法律保留，#47 待用户确认）
 - 测试：`domain/review/ReviewDomainTest`；app `ReviewFlowIntegrationTest`（MySQL + Redis + MinIO）
+
+## 波次 1 遗留修复 W1F（变更 iteration-5 #181）
+- `ProductChanged` 追加 blockSource：`ProductLibraryService.blockForRecall`（RecallService 用）= RECALL，交易按 ProductRecallOpened 处理；`blockProduct` 为空，交易按单纯封禁处理
