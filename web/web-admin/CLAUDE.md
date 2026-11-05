@@ -152,3 +152,6 @@
 - `listing/ComplianceRulesAdminController`（/listing/rule-sets、/listing/inspection-cases；listing:rules、listing:inspection）；审计 listing:rules:*、listing:inspection:*
 - `cs/CsSettingsAdminController`（/cs/settings，cs:settings）；审计 cs:settings:*；`cases?sla=ESCALATED`
 - `PromoScope` 追加 tagCodes、excludeTagCodes；`TodoCatalog` 追加 INSPECTION_CASE_OPEN、RULESET_PENDING_REVIEW、CASE_ESCALATED
+
+## 功能收尾 E（变更 iteration-5 #411、#413）
+- `CsSettingsAdminController`：非法优先级、非数字员工 id 返回 400；接口层测试 app `AdminGovernanceHttpIntegrationTest`（连同规则库、巡检、标签退役与批量）

@@ -9,7 +9,7 @@ import { createStaff, disableStaff, type Staff } from "./support/staff";
 
 /**
  * 管理后台写操作走查（功能收尾 E，变更 iteration-5 #414）：真实后端，真实点页面，断言写入结果（接口或买家端），不只看页面能打开。
- * 只跑 desktop，一次一个 worker（`--workers=1`，用例共用一份种子）；数据带随机后缀，全局配置（参数、开关、物流、队列、规则库）结束时恢复。
+ * 只跑 desktop，组内按顺序在一个 worker 里跑（用例共用一份种子与买家；fullyParallel 由 describe.configure 关掉）；数据带随机后缀，全局配置（参数、开关、物流、队列、规则库）结束时恢复。
  * 技能包只暂存，不发布（发布不可逆）。
  *
  * 环境：同 aftersale.spec（E2E_BACKEND_URL、E2E_ADMIN_PASSWORD、E2E_BASE_URL、E2E_MAILPIT_URL、E2E_STRIPE_WEBHOOK_SECRET、
@@ -33,6 +33,7 @@ test.describe("管理后台写操作", () => {
     "需要真实后端与本地模拟渠道：E2E_BACKEND_URL、E2E_ADMIN_PASSWORD、E2E_BASE_URL、E2E_MAILPIT_URL、E2E_STRIPE_WEBHOOK_SECRET、E2E_EASYPOST_MOCK_URL、E2E_COMPOSE_PROJECT",
   );
   test.skip(({ isMobile }) => isMobile, "管理后台只走桌面");
+  test.describe.configure({ mode: "default" });
   test.use({ baseURL: ADMIN_URL, viewport: { width: 1440, height: 900 }, storageState: ADMIN_STATE });
 
   let api: APIRequestContext;
@@ -264,6 +265,10 @@ test.describe("管理后台写操作", () => {
     await expect
       .poll(async () => JSON.stringify(await buyerGet(b.page, "/api/buyer/v1/coupons?tab=AVAILABLE&page=1")), { timeout: 60_000 })
       .toContain(name);
+    // 收尾：没有圈品范围的测试券不留在线
+    await row.getByRole("button", { name: button("结束") }).click();
+    await confirmOk(page);
+    await expect(row.getByRole("button", { name: button("暂停") })).toHaveCount(0);
   });
 
   // ---------------------------------------------------------------- 订单与售后
@@ -680,6 +685,10 @@ test.describe("管理后台写操作", () => {
     // 立即生效：触发重建索引（几分钟，这里只看受理；同义词的搜索效果在 SearchOpsIntegrationTest）
     await page.getByRole("button", { name: "立即生效（重建索引）" }).click();
     await toast(page, /已开始重建索引/);
+    // 收尾：停用测试同义词
+    const synonyms = (await call(api, "GET", "/api/admin/v1/search/ops/synonyms")) as Array<{ id: string; terms: string; version: number }>;
+    const mine = synonyms.find((x) => x.terms.includes(`e2eedit${tag}`))!;
+    await call(api, "PUT", `/api/admin/v1/search/ops/synonyms/${mine.id}`, { terms: mine.terms, status: "DISABLED", version: mine.version });
   });
 
   test("帮助文章：新建、发布买家可见、下线买家 404", async ({ page }) => {

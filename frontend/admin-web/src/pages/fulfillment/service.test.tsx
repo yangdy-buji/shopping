@@ -100,6 +100,43 @@ describe("服务商管理", () => {
   });
 });
 
+describe("服务商资质登记", () => {
+  async function fillLicense() {
+    renderPage(<ServiceProvidersPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /管\s?理/ }));
+    fireEvent.mouseDown(await screen.findByRole("combobox", { name: "" }));
+    fireEvent.click(await screen.findByTitle("WORKERS_COMP"));
+    fireEvent.change(screen.getByPlaceholderText("编号"), { target: { value: "WC-9" } });
+    for (const [ph, day] of [["生效", "2026-11-01"], ["到期", "2027-11-01"]] as const) {
+      const input = screen.getByPlaceholderText(ph);
+      fireEvent.mouseDown(input);
+      fireEvent.change(input, { target: { value: day } });
+      fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+    }
+  }
+  const detail = [
+    { path: "/api/admin/v1/service/providers/5/capacity", body: [] },
+    { path: "/api/admin/v1/service/providers/5", body: providerDetail },
+    { path: "/api/admin/v1/service/providers", body: [provider] },
+  ];
+
+  it("登记成功后清空表单（变更 iteration-5 #413）；失败时保留", async () => {
+    serve({ method: "POST", path: "/api/admin/v1/service/providers/5/licenses", status: 500, body: { code: "COMMON_INTERNAL", message: "boom" } }, ...detail);
+    await fillLicense();
+    fireEvent.click(screen.getByRole("button", { name: /登\s?记/ }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/providers/5/licenses"))).toBe(true));
+    await waitFor(() => expect((screen.getByPlaceholderText("编号") as HTMLInputElement).value).toBe("WC-9"));
+  });
+
+  it("登记成功后清空", async () => {
+    serve({ method: "POST", path: "/api/admin/v1/service/providers/5/licenses", body: { id: "72" } }, ...detail);
+    await fillLicense();
+    fireEvent.click(screen.getByRole("button", { name: /登\s?记/ }));
+    await waitFor(() => expect((screen.getByPlaceholderText("编号") as HTMLInputElement).value).toBe(""));
+    expect(calls.find((c) => c.path.endsWith("/providers/5/licenses"))?.body).toMatchObject({ licenseType: "WORKERS_COMP", licenseNo: "WC-9", validFrom: "2026-11-01", validTo: "2027-11-01" });
+  });
+});
+
 describe("服务工单", () => {
   it("看板按队列查询，打开工单可提货", async () => {
     serve(

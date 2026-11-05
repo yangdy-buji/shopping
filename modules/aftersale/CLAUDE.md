@@ -106,3 +106,6 @@
 
 ## 功能收尾 C（变更 iteration-5 #359）
 - `OrderFactsService.policy`：订单行带 plat.final_sale（下单快照，propagate 含 AFTERSALE）时无理由窗口为 0；测试 `application/FinalSalePolicyTest`
+
+## 功能收尾 E（变更 iteration-5 #413）
+- `BuyerAftersaleService` 资格：不可无理由退货（`PolicySnapshot.nonReturnable`，含 plat.final_sale）的截止日取质量问题 90 天，`policyIn` 为 false；测试 app `AftersaleChainIntegrationTest` Order 3
