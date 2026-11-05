@@ -85,6 +85,15 @@ test.describe("管理后台写操作", () => {
     return buyerShared;
   }
 
+  /** 新买家（种子商品每人限购 3 件；隐私请求按账号每小时限频），用完关掉。 */
+  async function freshBuyer(browser: Browser, prefix: string) {
+    const ctx = await browser.newContext({ baseURL: BUYER_URL, storageState: { cookies: [], origins: [] } });
+    const page = await ctx.newPage();
+    await buyerLogin(page, `e2e.${prefix}.${randomUUID().slice(0, 8)}@example.test`);
+    await addAddress(page);
+    return { ctx, page };
+  }
+
   async function checkoutSession(buyer: Page, offerId: string, serviceOfferIds: string[] = []) {
     await buyerPost(buyer, "/api/buyer/v1/cart/items", { offerId, quantity: "1", ...(serviceOfferIds.length ? { serviceOfferIds } : {}) });
     const cart = await buyerGet(buyer, "/api/buyer/v1/cart");
@@ -511,7 +520,7 @@ test.describe("管理后台写操作", () => {
   test("服务工单：改约、改派、代录完工", async ({ page, browser }) => {
     test.setTimeout(240_000);
     const s = await shop();
-    const b = await buyerSession(browser);
+    const b = await freshBuyer(browser, "workorder");
     let session = await checkoutSession(b.page, s.offerId, [s.serviceOfferId]);
     const picker = session.components.services.data.slotPickers[0];
     const slot = picker.slots.filter((x: { available?: boolean }) => x.available !== false).at(-1);
@@ -553,6 +562,7 @@ test.describe("管理后台写操作", () => {
     await expect(drawer.getByRole("button", { name: /已上传/ })).toBeVisible({ timeout: 20_000 });
     await drawer.getByRole("button", { name: button("提交") }).click();
     await expect(drawer.locator(".ant-descriptions").getByText(/完工/).first()).toBeVisible({ timeout: 15_000 });
+    await b.ctx.close();
   });
 
   test("物流设置：保存冷静期后恢复", async ({ page }) => {
@@ -574,10 +584,10 @@ test.describe("管理后台写操作", () => {
 
   // ---------------------------------------------------------------- 隐私与系统
 
-  test("隐私请求：买家发起 → 延期 → 驳回，买家能看到结果", async ({ page, browser }) => {
+  test("隐私请求：买家发起 → 延期 → 驳回 / 完成，买家能看到结果", async ({ page, browser }) => {
     test.setTimeout(120_000);
-    const b = await buyerSession(browser);
-    const req = await buyerPost(b.page, "/api/buyer/v1/privacy/requests", { requestId: randomUUID(), type: "CORRECTION" });
+    const b = await freshBuyer(browser, "privacy");
+    const req = await buyerPost(b.page, "/api/buyer/v1/privacy/requests", { requestId: randomUUID(), type: "CORRECT" });
     const no = req.requestNo as string;
     await page.goto(`/privacy/requests/${no}`);
     await page.getByRole("button", { name: button("延期") }).click();
@@ -590,8 +600,32 @@ test.describe("管理后台写操作", () => {
     await page.getByRole("dialog").getByLabel(/原因/).fill("Could not verify the request");
     await page.getByRole("button", { name: /确\s?定/ }).click();
     await toast(page, "已驳回并通知买家");
-    const mine = await buyerGet(b.page, "/api/buyer/v1/privacy/requests");
-    expect(JSON.stringify(mine)).toContain("REJECTED");
+    const mine = (await buyerGet(b.page, "/api/buyer/v1/privacy/requests")) as Array<{ requestNo: string; status: string }>;
+    expect(mine.find((r) => r.requestNo === no)?.status).toBe("REJECTED");
+
+    // 另一条：人工完成
+    const second = (await buyerPost(b.page, "/api/buyer/v1/privacy/requests", { requestId: randomUUID(), type: "CORRECT" })).requestNo as string;
+    await page.goto(`/privacy/requests/${second}`);
+    // 更正要人工处理：逐个标记模块任务，全部处理后才能完成
+    await expect(page.getByRole("button", { name: "标记结果" }).first()).toBeVisible();
+    while (await page.getByRole("button", { name: "标记结果" }).count()) {
+      const remaining = await page.getByRole("button", { name: "标记结果" }).count();
+      await page.getByRole("button", { name: "标记结果" }).first().click();
+      await pick(page, "结果", "已完成");
+      await page.getByRole("dialog").getByLabel("说明").fill("Name corrected");
+      await page.getByRole("dialog").getByRole("button", { name: /确\s?定/ }).click();
+      await expect(page.getByRole("button", { name: "标记结果" })).toHaveCount(remaining - 1);
+    }
+    const finish = page.getByRole("button", { name: button("完成") });
+    if (await finish.isVisible()) {
+      await finish.click();
+      await page.getByRole("dialog").getByLabel(/完成说明/).fill("Name corrected");
+      await page.getByRole("dialog").getByRole("button", { name: /确\s?定/ }).click();
+      await toast(page, "已完成");
+    }
+    const after = (await buyerGet(b.page, "/api/buyer/v1/privacy/requests")) as Array<{ requestNo: string; status: string }>;
+    expect(after.find((r) => r.requestNo === second)?.status).toBe("COMPLETED");
+    await b.ctx.close();
   });
 
   test("参数与开关：修改后生效，结束恢复", async ({ page }) => {
@@ -733,7 +767,10 @@ test.describe("管理后台写操作", () => {
     await pick(page, "实体类型", "OFFER");
     await page.getByLabel("实体 ID").fill(s.offerId);
     await page.getByRole("button", { name: button("查询") }).click();
-    await pick(page, "标签", code);
+    const tagSelect = page.getByRole("combobox", { name: "标签", exact: true });
+    await tagSelect.click();
+    await tagSelect.fill(code);
+    await page.locator(".ant-select-dropdown:visible .ant-select-item-option").filter({ hasText: code }).click();
     await page.getByRole("button", { name: /打\s?标|保\s?存/ }).first().click();
     await expect.poll(async () => JSON.stringify(await call(api, "GET", `/api/admin/v1/tags/entities/OFFER/${s.offerId}`))).toContain(code);
 
