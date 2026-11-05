@@ -49,6 +49,13 @@ afterEach(() => {
 });
 
 describe("LoginForm", () => {
+  it("已登录买家打开登录页直接回 next（功能验证 #399）", async () => {
+    search = new URLSearchParams("next=/cart");
+    serve({ path: "/api/buyer/v1/auth/session", body: { userId: "1", displayName: "ann" } }, { path: "/api/buyer/v1/auth/providers", body: { providers: [] } });
+    render(<LoginForm />);
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/cart"));
+  });
+
   it("发送验证码后输入验证码登录，并回到 next 页面", async () => {
     search = new URLSearchParams("next=/cart");
     serve(

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { errorMessage } from "@yuanyuan/api-client";
-import { App, Button, Card, DatePicker, Descriptions, Drawer, Form, Input, InputNumber, Modal, Select, Space, Table, Tabs, Tag } from "antd";
+import { ApiError, errorMessage } from "@yuanyuan/api-client";
+import { Alert, App, Button, Card, DatePicker, Descriptions, Drawer, Form, Input, InputNumber, Modal, Select, Space, Table, Tabs, Tag } from "antd";
 import dayjs from "dayjs";
 import { useRef, useState } from "react";
 import {
@@ -633,7 +633,16 @@ export function TechnicianPage() {
 
   return (
     <Space direction="vertical" style={{ width: "100%" }}>
-      {(list.data ?? []).length === 0 && <Card>今天没有工单</Card>}
+      {/* 取数失败不能显示成“今天没有工单”：账号没绑定技师时后端是 404，其余错误原样提示（功能验证 #397） */}
+      {list.error ? (
+        <Alert
+          type="warning"
+          showIcon
+          message={list.error instanceof ApiError && list.error.status === 404 ? "当前账号没有绑定服务技师" : errorMessage(list.error, "工单加载失败")}
+        />
+      ) : (
+        (list.data ?? []).length === 0 && <Card>今天没有工单</Card>
+      )}
       {(list.data ?? []).map((w) => (
         <TechnicianCard key={w.workOrderNo} w={w} run={run} />
       ))}

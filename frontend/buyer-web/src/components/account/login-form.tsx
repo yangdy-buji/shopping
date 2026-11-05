@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/text-field";
 import { accountApi, safeNext } from "@/lib/account";
 import { GENERIC_ERROR } from "@/lib/copy";
+import { useSession } from "@/lib/session";
 
 type Step = { kind: "email" } | { kind: "code"; challengeId: string; email: string } | { kind: "bind"; challengeId: string; maskedEmail: string };
 
@@ -35,6 +36,12 @@ export function LoginForm() {
   const [providers, setProviders] = useState<string[]>([]);
   // 风控要求人机验证时（一次性邮箱、频率过高）先完成挑战再重试（设计变更 iteration-4 #300）
   const challenge = useChallenge();
+
+  // 已登录的买家打开登录页（书签、后退）直接回目标页，不显示“请登录”（功能验证 #399）
+  const session = useSession();
+  useEffect(() => {
+    if (session.status === "authenticated" && step.kind === "email") router.replace(next);
+  }, [session.status, step.kind, next, router]);
 
   useEffect(() => {
     accountApi.providers().then((r) => setProviders(r.providers ?? [])).catch(() => setProviders([]));

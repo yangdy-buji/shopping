@@ -47,8 +47,8 @@ const order = {
 
 describe("helpers", () => {
   it("formats slots and statuses", () => {
-    expect(slotText({ date: "2026-11-08", start: "08:00", end: "12:00" })).toBe("2026-11-08 · 8:00 AM – 12:00 PM");
-    expect(slotText({ date: "2026-11-08", start: "16:00", end: "20:00" })).toBe("2026-11-08 · 4:00 PM – 8:00 PM");
+    expect(slotText({ date: "2026-11-08", start: "08:00", end: "12:00" })).toBe("Sun, Nov 8 · 8:00 AM – 12:00 PM");
+    expect(slotText({ date: "2026-11-08", start: "16:00", end: "20:00" })).toBe("Sun, Nov 8 · 4:00 PM – 8:00 PM");
     expect(serviceStatusText("DISPATCHED")).toBe("Provider assigned");
     expect(completedRefundText("NEVER")).toContain("isn't refunded");
   });
@@ -105,9 +105,9 @@ describe("CheckoutServices", () => {
         }}
       />,
     );
-    fireEvent.click(screen.getByLabelText("2026-11-08 · 8:00 AM – 12:00 PM"));
+    fireEvent.click(screen.getByLabelText("Sun, Nov 8 · 8:00 AM – 12:00 PM"));
     expect(apply).toHaveBeenCalledWith([{ type: "HOLD_SLOT", serviceLineKey: "L:10", slotId: "7" }]);
-    expect((screen.getByLabelText("2026-11-08 · 4:00 PM – 8:00 PM") as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText("Sun, Nov 8 · 4:00 PM – 8:00 PM") as HTMLInputElement).disabled).toBe(true);
     fireEvent.click(screen.getByLabelText("Delivery and install"));
     expect(apply).toHaveBeenCalledWith([{ type: "TOGGLE_SERVICE", lineKey: "L", serviceOfferId: "10", selected: false }]);
   });

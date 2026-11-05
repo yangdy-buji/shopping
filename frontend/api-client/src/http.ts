@@ -65,5 +65,7 @@ async function send<T>(path: string, options: RequestOptions): Promise<T> {
   }
   if (!res.ok) throw await toApiError(res);
   if (res.status === 204) return undefined as T;
-  return (await res.json()) as T;
+  // Spring 的 void 接口是 200 + 空响应体（不是 204）：操作已成功，不能按 JSON 解析报错（功能验证 #393）
+  const text = await res.text();
+  return (text ? JSON.parse(text) : undefined) as T;
 }
