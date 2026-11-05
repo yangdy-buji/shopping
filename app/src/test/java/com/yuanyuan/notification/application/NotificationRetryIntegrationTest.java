@@ -454,7 +454,8 @@ class NotificationRetryIntegrationTest {
         sender.sendNow(privacyReceipt(receipt));
         makePayloadDue(normal);
         makePayloadDue(receipt);
-        assertThat(payloads.due(50).stream().map(SyncRetryPayloads.Stored::eventId)
+        assertThat(payloads.due(50).stream()
+                        .map(SyncRetryPayloads.Stored::eventId)
                         .filter(id -> id.equals(normal) || id.equals(receipt)))
                 .containsExactly(receipt, normal);
         // 普通邮件 8 次就放弃的次数，隐私回执还在继续
@@ -473,7 +474,9 @@ class NotificationRetryIntegrationTest {
         assertThat(row(receipt).get("status")).isEqualTo("FAILED");
         assertThat(payloadCount(receipt)).isZero();
         // 清理本用例留下的普通载荷
-        jdbc.sql("DELETE FROM notification_retry_payload WHERE event_id = ?").param(normal).update();
+        jdbc.sql("DELETE FROM notification_retry_payload WHERE event_id = ?")
+                .param(normal)
+                .update();
     }
 
     @Test
@@ -547,6 +550,13 @@ class NotificationRetryIntegrationTest {
                         .status())
                 .isEqualTo("FAILED");
         assertThat(payloadCount(otp)).as("验证码不存载荷").isZero();
+
+        // 模板不存在：报错给调用方，不留载荷
+        String unknown = "unknown-" + UUID.randomUUID();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> sender.sendNow(new NotificationSendApi.SendNowCommand(
+                        unknown, "NO_SUCH_TEMPLATE", "EMAIL", "BUYER", 7L, ADDRESS, Map.of())))
+                .isInstanceOf(com.yuanyuan.common.BizException.class);
+        assertThat(payloadCount(unknown)).isZero();
     }
 
     @Test
@@ -556,7 +566,13 @@ class NotificationRetryIntegrationTest {
         String normal = "new-device-" + UUID.randomUUID();
         String receipt = "privacy-" + UUID.randomUUID();
         sender.sendNow(new NotificationSendApi.SendNowCommand(
-                normal, "AUTH_NEW_DEVICE", "EMAIL", "BUYER", recipient, ADDRESS, Map.of("device", "d", "revokeUrl", "u")));
+                normal,
+                "AUTH_NEW_DEVICE",
+                "EMAIL",
+                "BUYER",
+                recipient,
+                ADDRESS,
+                Map.of("device", "d", "revokeUrl", "u")));
         sender.sendNow(new NotificationSendApi.SendNowCommand(
                 receipt,
                 "PRIVACY_REQUEST_RECEIVED",
@@ -569,7 +585,9 @@ class NotificationRetryIntegrationTest {
         assertThat(payloadCount(normal)).isZero();
         assertThat(row(normal).get("error_code")).isEqualTo("NOTIFY_RECIPIENT_ERASED");
         assertThat(payloadCount(receipt)).isEqualTo(1);
-        jdbc.sql("DELETE FROM notification_retry_payload WHERE event_id = ?").param(receipt).update();
+        jdbc.sql("DELETE FROM notification_retry_payload WHERE event_id = ?")
+                .param(receipt)
+                .update();
     }
 
     @Test

@@ -321,11 +321,7 @@ public class StripeTaxClient {
 
     private static StripeApiException inconsistent(TaxGroup group, String id, String reason) {
         return new StripeApiException(
-                0,
-                INCONSISTENT,
-                null,
-                reason + " (group=" + group.groupKey() + ", calculation=" + id + ")",
-                null);
+                0, INCONSISTENT, null, reason + " (group=" + group.groupKey() + ", calculation=" + id + ")", null);
     }
 
     private static void address(MultiValueMap<String, String> form, String prefix, TaxAddress a) {

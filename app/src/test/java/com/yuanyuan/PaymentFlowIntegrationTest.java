@@ -1630,6 +1630,35 @@ class PaymentFlowIntegrationTest {
         });
     }
 
+    /** 熔断打开（变更 iteration-5 #451）：发起与确认都快速失败，尝试不进入处理中；恢复后同一尝试直接重试，不会卡在 PAY_IN_PROGRESS。 */
+    @Test
+    @Order(17)
+    void openBreakerFailsFastAndLeavesTheAttemptRetryable() throws Exception {
+        resetFailureCounters();
+        channel.reset();
+        try {
+            channel.breakerOpen = true;
+            assertThatThrownBy(() -> start(parent(), "21.00"))
+                    .extracting(e -> ((BizException) e).code())
+                    .isEqualTo("PAY_CHANNEL_UNAVAILABLE");
+            channel.breakerOpen = false;
+
+            PaymentStartView s = start(parent(), "22.00");
+            PaymentMethodPreviewView pv = prepare(s, "ctoken_123");
+            channel.breakerOpen = true;
+            assertThatThrownBy(() -> confirm(s, pv.paymentIdentity(), "ALLOW", "ctoken_123"))
+                    .extracting(e -> ((BizException) e).code())
+                    .isEqualTo("PAY_CHANNEL_UNAVAILABLE");
+            assertThat(txnStatus(s.txnNo())).isEqualTo("CREATED");
+
+            channel.breakerOpen = false;
+            assertThat(confirm(s, pv.paymentIdentity(), "ALLOW", "ctoken_123").status())
+                    .isIn(TxnStatus.FAILED, TxnStatus.PROCESSING, TxnStatus.SUCCEEDED);
+        } finally {
+            channel.reset();
+        }
+    }
+
     static List<String> texts(JsonNode array) {
         List<String> out = new java.util.ArrayList<>();
         array.forEach(n -> out.add(n.asString()));

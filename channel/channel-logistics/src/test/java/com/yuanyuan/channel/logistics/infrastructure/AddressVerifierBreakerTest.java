@@ -114,10 +114,12 @@ class AddressVerifierBreakerTest {
 
     @Test
     void onlyAddressVerifyErrorsCount() {
-        assertThat(EasyPostAddressVerifier.isOutage(new IllegalStateException())).isFalse();
+        assertThat(EasyPostAddressVerifier.isOutage(new IllegalStateException()))
+                .isFalse();
         assertThat(EasyPostAddressVerifier.isOutage(new BizException(LogisticsError.CHANNEL_LOGISTICS_UNAVAILABLE)))
                 .isFalse();
-        assertThat(EasyPostAddressVerifier.isOutage(new BizException(LogisticsError.CHANNEL_ADDRESS_VERIFY_UNAVAILABLE)))
+        assertThat(EasyPostAddressVerifier.isOutage(
+                        new BizException(LogisticsError.CHANNEL_ADDRESS_VERIFY_UNAVAILABLE)))
                 .isTrue();
     }
 }

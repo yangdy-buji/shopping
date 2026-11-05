@@ -204,7 +204,8 @@ class PayPalPaymentProviderTest {
         var p = guarded(java.time.Duration.ofMinutes(5));
         routes.put(
                 "POST /v2/checkout/orders/ABC/capture",
-                ex -> new Reply(422, "{\"name\":\"UNPROCESSABLE_ENTITY\",\"details\":[{\"issue\":\"INSTRUMENT_DECLINED\"}]}"));
+                ex -> new Reply(
+                        422, "{\"name\":\"UNPROCESSABLE_ENTITY\",\"details\":[{\"issue\":\"INSTRUMENT_DECLINED\"}]}"));
         for (int i = 0; i < 8; i++) {
             assertThat(p.confirm(capture()).status()).isEqualTo(ChannelStatus.FAILED);
         }

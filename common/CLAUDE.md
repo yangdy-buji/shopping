@@ -56,3 +56,7 @@
 
 ## 验收修复 B（变更 iteration-5 #320–#349）
 - `common.job.JobRound` + `JobItemsFailedException`：扫表任务逐条计数（`item()` / `itemFailed()`），由 app 的运行结果拦截器开关；`JobHeartbeat.success` 汇总：有失败累加 `job_items_failed_total{job}`，全部失败抛异常（心跳不更新、job_status FAILED）；没开本轮（web、单测）空操作。测试 `job/JobRoundTest`
+
+## 非功能收尾 N（变更 iteration-5 #450、#454）
+- `resilience.ChannelCircuitBreaker`：外部渠道熔断（resilience4j 核心包）。设定读 `shop.channel.breaker.{channel}.*` → `shop.channel.breaker.*` → 基线默认；打开抛调用方给的异常，`CallNotPermittedException` 不外泄；指标 `shop_channel_breaker_state{channel}`、`shop_channel_breaker_rejected_total{channel}`。测试 `resilience/ChannelCircuitBreakerTest`
+- `event.ListenerConcurrencyLimit`：TaskDecorator，任务在自己的虚拟线程里等信号量，提交方不阻塞；指标 `shop_event_listener_active`、`_waiting`。测试 `event/ListenerConcurrencyLimitTest`

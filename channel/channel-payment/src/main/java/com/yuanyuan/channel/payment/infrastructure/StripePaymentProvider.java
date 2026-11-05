@@ -465,14 +465,11 @@ class StripePaymentProvider implements PaymentProvider {
      * CHANNEL_PAYMENT_UNAVAILABLE，由幂等键与补偿查询收尾（变更 iteration-5 #452）。只包 SDK 调用，不吞本地逻辑的空指针；日志不带响应内容。
      */
     private BizException malformedResponse(RuntimeException e) {
-        log.warn("stripe returned an empty or malformed response: {}", e.getClass().getSimpleName());
+        log.warn(
+                "stripe returned an empty or malformed response: {}",
+                e.getClass().getSimpleName());
         if (meters != null) {
-            meters.counter(
-                            "shop_payment_channel_errors",
-                            "provider",
-                            StripeJson.PROVIDER,
-                            "kind",
-                            "unavailable")
+            meters.counter("shop_payment_channel_errors", "provider", StripeJson.PROVIDER, "kind", "unavailable")
                     .increment();
         }
         return new BizException(ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE);

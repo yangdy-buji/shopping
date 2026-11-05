@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { adminContext, ADMIN_STATE, BACKEND, call, priceChange } from "./support/admin";
 import { addAddress, buyerGet, buyerLogin, buyerPost, MAILPIT } from "./support/buyer";
-import { advanceTracking, CHANNELS_READY, paySucceeded } from "./support/channels";
+import { advanceTracking, CHANNELS_READY, clearPayRiskCounters, paySucceeded } from "./support/channels";
 import { seedServiceProvider, seedShop, type SeededShop } from "./support/seed";
 import { createStaff, disableStaff, type Staff } from "./support/staff";
 
@@ -15,7 +15,7 @@ import { createStaff, disableStaff, type Staff } from "./support/staff";
  * 环境：同 aftersale.spec（E2E_BACKEND_URL、E2E_ADMIN_PASSWORD、E2E_BASE_URL、E2E_MAILPIT_URL、E2E_STRIPE_WEBHOOK_SECRET、
  * E2E_EASYPOST_MOCK_URL、E2E_COMPOSE_PROJECT），另加 E2E_PAYPAL_MOCK_URL（线下退款用，dev http://localhost:12113）。
  * 第二名员工走接口建号（support/staff.ts），本文件不在页面输入任何密码；trace 关闭。
- * stripe-mock 下每次卡支付都记一次付款失败，连续多跑前按 scripts/demo/iteration-3.py 的做法清理 pay:fail / pay:block 计数，否则 PayPal 单被风控拒绝。
+ * stripe-mock 下每次卡支付都记一次付款失败，全量连跑时累积到 PayPal 单被风控拒绝：global-setup 清一次，线下退款用例提交前再清一次（同一轮内也会累积，变更 iteration-5 #455）。
  */
 const ADMIN_URL = process.env.E2E_ADMIN_URL ?? BACKEND;
 const BUYER_URL = process.env.E2E_BASE_URL;
@@ -329,6 +329,8 @@ test.describe("管理后台写操作", () => {
     test.setTimeout(180_000);
     const s = await shop();
     const b = await buyerSession(browser);
+    // 同一轮前面的卡支付已累积失败计数；只清 pay:fail / pay:block，不影响别的用例的业务数据
+    clearPayRiskCounters();
     const session = await checkoutSession(b.page, s.offerId);
     const token = session.components.submitBar.data.submitToken;
     const pay = session.components.summary.data.payAmount;

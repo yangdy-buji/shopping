@@ -40,8 +40,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** EasyPost 打单熔断：打开时不再买面单、半开恢复、结果未知后重试先查已购，绝不重复买。经 ChannelLogisticsService 走完整的先登记后购买。 */
 class LogisticsCircuitBreakerTest {
 
-    static final CreateShipmentResult BOUGHT = new CreateShipmentResult(
-            "shp_1", "USPS", "Ground", "TRK1", "http://label", "PDF", null, Money.usd("5.00"));
+    static final CreateShipmentResult BOUGHT =
+            new CreateShipmentResult("shp_1", "USPS", "Ground", "TRK1", "http://label", "PDF", null, Money.usd("5.00"));
 
     /** 可控的供应商桩：记录购买次数；timeoutAfterBuying 模拟“渠道已买到、回复丢了”。 */
     static class StubProvider implements LogisticsProvider, PurchaseLookup {
@@ -155,7 +155,8 @@ class LogisticsCircuitBreakerTest {
                 .finish(any(), any(), any(), any(), any(), any(), any(), any());
         PlatformTransactionManager tm = mock(PlatformTransactionManager.class);
         when(tm.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        return new ChannelLogisticsService(List.of(p), mapper, () -> 1L, new TransactionTemplate(tm), Clock.systemUTC());
+        return new ChannelLogisticsService(
+                List.of(p), mapper, () -> 1L, new TransactionTemplate(tm), Clock.systemUTC());
     }
 
     static CreateShipmentCommand cmd(String key) {

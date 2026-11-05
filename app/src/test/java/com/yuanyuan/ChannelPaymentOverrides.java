@@ -49,6 +49,7 @@ public class ChannelPaymentOverrides implements ChannelPaymentApi {
         refundCalls.clear();
         canceled.clear();
         settlement = null;
+        breakerOpen = false;
     }
 
     @Override
@@ -135,6 +136,14 @@ public class ChannelPaymentOverrides implements ChannelPaymentApi {
     @Override
     public boolean isReady(String provider) {
         return real.isReady(provider);
+    }
+
+    /** 模拟熔断打开：isAccepting 返回 false。 */
+    public volatile boolean breakerOpen;
+
+    @Override
+    public boolean isAccepting(String provider) {
+        return !breakerOpen && real.isAccepting(provider);
     }
 
     @Override

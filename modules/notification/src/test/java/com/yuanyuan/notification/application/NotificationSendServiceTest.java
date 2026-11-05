@@ -357,7 +357,8 @@ class NotificationSendServiceTest {
     @Test
     void blockedByPolicyDoesNotReachTheChannel() {
         when(policy.evaluate(any(), any(), any(), any())).thenReturn(SendPolicy.Verdict.suppressed("NOTIFY_X"));
-        assertThat(service.deliver(cmd, NotificationSendService.Mode.ONCE).status()).isEqualTo("SUPPRESSED");
+        assertThat(service.deliver(cmd, NotificationSendService.Mode.ONCE).status())
+                .isEqualTo("SUPPRESSED");
         verify(email, never()).dispatch(any());
     }
 

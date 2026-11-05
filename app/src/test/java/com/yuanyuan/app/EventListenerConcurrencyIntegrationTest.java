@@ -177,7 +177,10 @@ class EventListenerConcurrencyIntegrationTest {
                 });
             }
             assertThat(finished.await(120, TimeUnit.SECONDS)).isTrue();
-            return new Outcome(ok.get(), timedOut.get(), Duration.ofNanos(System.nanoTime() - start).toMillis());
+            return new Outcome(
+                    ok.get(),
+                    timedOut.get(),
+                    Duration.ofNanos(System.nanoTime() - start).toMillis());
         }
     }
 
@@ -196,6 +199,23 @@ class EventListenerConcurrencyIntegrationTest {
         assertThat(unbounded.timedOut()).as("无上限时确实复现连接等待超时").isGreaterThan(0);
         assertThat(bounded.timedOut()).isZero();
         assertThat(bounded.ok()).isEqualTo(100);
+    }
+
+    /** 装配：Stripe、PayPal、EasyPost 的 Bean 都套了熔断，指标启动时注册。 */
+    @Test
+    void channelBreakersAreWiredAndExposeMetrics() {
+        for (String channel : java.util.List.of("stripe", "paypal", "easypost")) {
+            assertThat(meters.get("shop.channel.breaker.state")
+                            .tag("channel", channel)
+                            .gauge()
+                            .value())
+                    .isZero();
+            assertThat(meters.get("shop.channel.breaker.rejected")
+                            .tag("channel", channel)
+                            .counter()
+                            .count())
+                    .isZero();
+        }
     }
 
     @Test

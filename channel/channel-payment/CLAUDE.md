@@ -66,3 +66,10 @@
 
 ## 验收修复 B（变更 iteration-5 #320–#349）
 - `application/WebhookInboxRetentionJob`（worker，channel-payment.webhook-inbox-retention）：payment_webhook_inbox 满 90 天删除；依赖追加 shedlock-spring
+
+## 非功能收尾 N（变更 iteration-5 #450、#452）
+- `infrastructure.ChannelCircuitBreakingPaymentProvider`：Stripe、PayPal 各一个熔断（common `ChannelCircuitBreaker`，配置 `shop.channel.breaker.*`）。经过：createPayment、inspect、confirm、refund、createWalletOrder、queryWalletOrder、ensureCustomer；不经过：查询与补拉类补偿、对账、拒付操作、cancel、detach、webhook（含 PayPal 验签）。打开抛 CHANNEL_PAYMENT_UNAVAILABLE（`.circuitOpen`），不要新增错误码：RefundEngine 按 TRANSIENT 集合判定可重发
+- 计入失败：UNAVAILABLE、RATE_LIMITED、AUTH_FAILED；没配密钥（`ready()` 为假）不经过熔断
+- `ChannelPaymentApi.isAccepting`：只读熔断状态，`ChannelRouter.route` 与 `CheckoutPaymentService.confirm` 写本地状态前看；不要并入 `isReady`（收银台会让支付方式忽隐忽现）
+- Stripe 2xx 空响应：SDK 反序列化得到 null 后 NPE，`call` 与 `confirm` 捕获翻译为 UNAVAILABLE（结果未知，走补偿）
+- 测试 `StripeChannelStubTest`（JDK HttpServer）、`PayPalPaymentProviderTest` 熔断用例

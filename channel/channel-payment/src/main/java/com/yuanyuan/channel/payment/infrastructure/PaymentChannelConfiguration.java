@@ -69,8 +69,7 @@ class PaymentChannelConfiguration {
                         returnUrl),
                 meters.getIfAvailable());
         return new ChannelCircuitBreakingPaymentProvider(
-                stripe,
-                breaker("stripe", ChannelCircuitBreaker.Settings.from(env, "stripe"), meters.getIfAvailable()));
+                stripe, breaker("stripe", ChannelCircuitBreaker.Settings.from(env, "stripe"), meters.getIfAvailable()));
     }
 
     /**

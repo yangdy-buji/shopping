@@ -70,9 +70,10 @@ class ListenerConcurrencyLimitTest {
     void failedTaskReleasesItsPermit() throws Exception {
         ListenerConcurrencyLimit limit = new ListenerConcurrencyLimit(1, null);
         assertThatThrownBy(() -> limit.decorate(() -> {
-                    throw new IllegalStateException("listener failed");
-                })
-                .run()).isInstanceOf(IllegalStateException.class);
+                            throw new IllegalStateException("listener failed");
+                        })
+                        .run())
+                .isInstanceOf(IllegalStateException.class);
         AtomicInteger ran = new AtomicInteger();
         limit.decorate(ran::incrementAndGet).run();
         assertThat(ran).hasValue(1);

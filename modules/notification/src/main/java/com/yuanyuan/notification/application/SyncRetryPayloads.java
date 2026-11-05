@@ -110,14 +110,29 @@ class SyncRetryPayloads {
 
     /** 下次到期时间（渠道临时失败后按退避）。失败不影响：到期时间只是提前或推后一轮，发送日志的条件更新保证不重复。 */
     void delay(SendNowCommand cmd, Duration wait) {
-        where(jdbc.sql("UPDATE notification_retry_payload SET next_attempt_at = :next WHERE " + IDENTITY), cmd)
-                .param("next", now().plus(wait))
-                .update();
+        try {
+            where(jdbc.sql("UPDATE notification_retry_payload SET next_attempt_at = :next WHERE " + IDENTITY), cmd)
+                    .param("next", now().plus(wait))
+                    .update();
+        } catch (RuntimeException e) {
+            log.warn(
+                    "retry payload not delayed: template={} cause={}",
+                    cmd.templateCode(),
+                    e.getClass().getSimpleName());
+        }
     }
 
+    /** 删载荷。失败不影响调用方：邮件已有结果，任务下一轮读到发送日志的终态会再删。 */
     void clear(SendNowCommand cmd) {
-        where(jdbc.sql("DELETE FROM notification_retry_payload WHERE " + IDENTITY), cmd)
-                .update();
+        try {
+            where(jdbc.sql("DELETE FROM notification_retry_payload WHERE " + IDENTITY), cmd)
+                    .update();
+        } catch (RuntimeException e) {
+            log.warn(
+                    "retry payload not cleared: template={} cause={}",
+                    cmd.templateCode(),
+                    e.getClass().getSimpleName());
+        }
     }
 
     void clear(Stored s) {

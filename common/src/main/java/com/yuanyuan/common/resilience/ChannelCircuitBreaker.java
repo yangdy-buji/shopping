@@ -54,10 +54,16 @@ public final class ChannelCircuitBreaker {
             Settings d = defaults();
             return new Settings(
                     read(env, channel, "enabled", Boolean.class, d.enabled()),
-                    Duration.parse(read(env, channel, "window", String.class, d.window().toString())),
+                    Duration.parse(read(
+                            env, channel, "window", String.class, d.window().toString())),
                     read(env, channel, "failure-rate", Float.class, d.failureRatePercent()),
                     read(env, channel, "minimum-calls", Integer.class, d.minimumCalls()),
-                    Duration.parse(read(env, channel, "open-wait", String.class, d.openWait().toString())),
+                    Duration.parse(read(
+                            env,
+                            channel,
+                            "open-wait",
+                            String.class,
+                            d.openWait().toString())),
                     read(env, channel, "half-open-calls", Integer.class, d.halfOpenCalls()));
         }
 

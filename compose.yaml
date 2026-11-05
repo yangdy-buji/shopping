@@ -93,6 +93,9 @@ x-backend: &backend
     # 支付渠道：Stripe 测试 key 到位前指向 stripe-mock（设计变更 iteration-2 决定 #1）；到位后设 STRIPE_BASE_URL=https://api.stripe.com
     # 与 STRIPE_API_KEY / STRIPE_WEBHOOK_SECRET（存在仓库外的 secrets 文件）
     STRIPE_BASE_URL: ${STRIPE_BASE_URL:-http://stripe-mock:12111}
+    # 渠道熔断紧急开关与事件监听并发上限（0 = 连接池的一半），变更 iteration-5 #450、#454
+    CHANNEL_BREAKER_ENABLED: ${CHANNEL_BREAKER_ENABLED:-true}
+    EVENT_LISTENER_CONCURRENCY: ${EVENT_LISTENER_CONCURRENCY:-0}
     STRIPE_API_KEY: ${STRIPE_API_KEY:-sk_test_123}
     # webhook 签名密钥：stripe-mock 阶段由部署脚本首次生成（演示脚本用它自签 webhook）；真实测试环境用 stripe listen / Dashboard 给出的 whsec_…
     STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}

@@ -107,7 +107,7 @@
 - 弃购端到端（真实购物车行 → 真实 SMTP）：app `ServiceAppointmentChainIntegrationTest#abandonedCartMailListsRealCartLinesFromTheRealCart`
 
 ## 验收修复 A（变更 iteration-5 #302，取代 #291；上文 #190 的“最多 5 次”不再成立）
-- `NotificationSendApi.sendForEvent`：事件监听器一律用它（新监听器也是）。没有结果时抛异常让事件保持未完成，监听器不要捕获；并发发送方在途时先等它的结果（最多 15 秒）。`sendNow` 只给同步调用方：只试一次，临时故障记 FAILED 不抛异常
+- `NotificationSendApi.sendForEvent`：事件监听器一律用它（新监听器也是）。没有结果时抛异常让事件保持未完成，监听器不要捕获；并发发送方在途时先等它的结果（最多 15 秒）。`sendNow` 只给同步调用方，不抛临时故障（重投见“非功能收尾 N”）
 - 退避 2、4、8、16、32、60、60 分钟，`MAX_ATTEMPTS` = 8；次数用尽 FAILED / NOTIFY_RETRY_EXHAUSTED
 - `SendLogSweepJob`（`notification.send-log-sweep`，worker，每 15 分钟）：PENDING 超过 6 小时置 FAILED / NOTIFY_STALE_PENDING
 - `NotificationSendMetrics`：`shop_notification_send_failed_total{reason}`，告警 shop-notification-send-failed
@@ -118,3 +118,10 @@
 
 ## 功能收尾 C（变更 iteration-5 #364）
 - `application/CaseSlaMailListener`：CaseSlaEscalated → 运营邮件 CASE_SLA_ESCALATED（映射与模板 5200，V202612225207）
+
+## 非功能收尾 N（变更 iteration-5 #453，上文“sendNow 只试一次”只对验证码与弃购成立）
+- 表 notification_retry_payload（V202612225601；地址与变量 AES-GCM 密文，明文列只有幂等键）；`application/SyncRetryPayloads`；`application/SyncSendRetryJob`（worker，notification.sync-send-retry，每分钟）
+- `sendNow` 对 EMAIL：写载荷（在调用方事务中时随事务提交）→ 发送 → 终态删载荷；临时故障返回 PENDING，由任务重发，退避与幂等复用发送日志。不重投：`AUTH_OTP`、`ABANDONED_CART`（`SyncRetryPayloads.NOT_RETRIED`）。**新增一次性内容模板（验证码、短时效链接）要加进这个集合**
+- 隐私回执（`PRIVACY_*`、`ACCOUNT_CLOSED`）优先：先重投，28 次（约 23 小时），载荷 26 小时；其余 8 次（约 3 小时），载荷 6 小时。过期 → FAILED / NOTIFY_RETRY_EXPIRED 计 retry_exhausted
+- `NotificationPrivacyApi.erase` 同时删该收件人待重投的载荷（隐私回执除外），发送日志记 NOTIFY_RECIPIENT_ERASED
+- 测试 `NotificationSendServiceTest`；app `NotificationRetryIntegrationTest`（重投恰好 1 封、耗尽、过期、优先级、事务提交与回滚、提交后无日志、密文与日志无明文、擦除）

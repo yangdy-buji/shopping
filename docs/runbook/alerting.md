@@ -104,7 +104,7 @@ staging 验证记录（2026-11-02，协调人）：`OBS=1 DEPLOY_ENV=staging scr
 | shop-search-index-write-failed | P2 | 10 分钟内有索引写入失败，持续 5 分钟 | [磁盘水位](incidents.md#opensearch-磁盘水位与写入失败) |
 | shop-opensearch-disk | P2 | OpenSearch 磁盘使用率 > 80%，持续 10 分钟（早于 85% 低水位） | 同上 |
 | shop-opensearch-write-blocked | P2 | 集群或索引有写入块，持续 2 分钟 | 同上 |
-| shop-notification-send-failed | P2 | 15 分钟内有通知最终没发出（重试用尽、同步发送临时故障、PENDING 卡住） | [通知发送失败](incidents.md#通知发送失败) |
+| shop-notification-send-failed | P2 | 15 分钟内有通知最终没发出（重试用尽或载荷过期、验证码临时故障、PENDING 卡住） | [通知发送失败](incidents.md#通知发送失败) |
 | shop-messaging-rejected-rate | P2 | 15 分钟内邮件被渠道拒绝 > 5 封且占比 > 20%，持续 5 分钟 | [通知发送失败](incidents.md#通知发送失败) |
 | shop-jvm-heap | P2 | 堆使用率 > 90%，持续 10 分钟 | [OOM](incidents.md#内存与-oom) |
 | shop-restart-loop | P2 | 30 分钟内重启 ≥ 2 次（疑似 OOM） | 同上 |
@@ -125,6 +125,8 @@ staging 验证记录（2026-11-02，协调人）：`OBS=1 DEPLOY_ENV=staging scr
 | `shop_search_index_write_failed_total{op=incremental\|rebuild}` | `SearchMetrics` | 索引写入失败次数，预注册为 0 |
 | `shop_search_disk_used_percent`、`shop_search_write_blocked` | `SearchMetrics`（worker 的 `search.cluster-probe` 每分钟更新） | 数据节点最高磁盘使用率；是否有写入块（1 / 0）；未巡检或查询失败 -1 |
 | `shop_notification_send_failed_total{reason=retry_exhausted\|sync_temporary\|stale_pending}` | `NotificationSendMetrics` | 最终没发出的通知数，预注册为 0；不含模板与收件人 |
+| `shop_channel_breaker_state{channel}`、`shop_channel_breaker_rejected_total{channel}` | common `ChannelCircuitBreaker` | channel = stripe / paypal / stripe-tax / easypost / easypost-address；0 关闭、1 半开、2 打开。stripe-tax 没配密钥时不注册（客户端不创建），easypost-address 在 address-verifier = stub 时不注册 |
+| `shop_event_listener_active`、`shop_event_listener_waiting` | common `ListenerConcurrencyLimit` | 事件监听器正在运行与排队的数量，上限 `shop.events.listener-concurrency`。waiting 长期不为 0 且 `event_publication_oldest_incomplete_age_seconds` 增长时调大上限或连接池 |
 | `shop_orders_created_total`、`shop_orders_created_amount_total{currency}`、`shop_orders_closed_total` | `BusinessEventMetrics`（领域事件，提交后计数） | 金额仅用于看板 |
 | `shop_payments_total{outcome,reason,class}` | 同上 | class = ok / business（卡拒绝、风控）/ technical |
 | `shop_refunds_total{outcome,permanent}` | 同上 | |
@@ -132,6 +134,10 @@ staging 验证记录（2026-11-02，协调人）：`OBS=1 DEPLOY_ENV=staging scr
 | `shop_label_attempts_total{outcome,reason,mode}` | 履约 `LabelService` | outcome = success / failed / superseded |
 | `shop_tax_fallback_total{stripe_enabled}` | `channel-tax` `TaxProviderService` | stripe_enabled = false 表示开关关闭的预期降级，不告警 |
 | `report_amount_check_open`、`report_recon_total_diffs`、`report_recon_zero_diff_streak` | 报表模块（切片 1） | 金额巡检未处理差异、每日对账差异合计、连续零差异天数 |
+
+## 规则静态校验（变更 iteration-5 #456）
+
+`python3 scripts/check-alert-rules.py`（进 script-tests 门禁，`scripts/test_check_alert_rules.py`）：规则结构、runbook 小节存在、每条 PromQL 过 promtool（docker 跑 `prom/prometheus:v2.55.1`）、规则与看板引用的指标确实由代码注册（`noDataState: OK` 的规则引用不存在的指标时永远不触发、也不报错）。框架指标用脚本里的 `FRAMEWORK_METRICS` 白名单，新规则用到新的框架指标时在那里加全名。只证明能加载、指标存在，实际触发要在 staging 做。
 
 ## 本地验证记录（2026-11-02，临时 compose 项目 i4drill）
 

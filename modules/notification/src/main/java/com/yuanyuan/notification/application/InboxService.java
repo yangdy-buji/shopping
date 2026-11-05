@@ -23,8 +23,7 @@ class InboxService implements InboxApi, NotificationPrivacyApi {
     private final Clock clock;
     private final SyncRetryPayloads retryPayloads;
 
-    InboxService(
-            InboxMapper inbox, PreferenceMapper preferences, Clock clock, SyncRetryPayloads retryPayloads) {
+    InboxService(InboxMapper inbox, PreferenceMapper preferences, Clock clock, SyncRetryPayloads retryPayloads) {
         this.inbox = inbox;
         this.preferences = preferences;
         this.clock = clock;

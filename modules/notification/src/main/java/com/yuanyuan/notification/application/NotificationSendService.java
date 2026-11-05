@@ -162,7 +162,14 @@ class NotificationSendService implements NotificationSendApi {
 
     /** 带重发载荷的发送：到终态删除载荷，否则留给 {@link SyncSendRetryJob}。 */
     SendResult deliverDurable(SendNowCommand cmd) {
-        SendResult r = deliver(cmd, Mode.DURABLE);
+        SendResult r;
+        try {
+            r = deliver(cmd, Mode.DURABLE);
+        } catch (BizException e) {
+            // 模板不存在之类，重发也不会好；数据库等其他异常留着载荷，由任务再试
+            payloads.clear(cmd);
+            throw e;
+        }
         if (!PENDING.equals(r.status())) {
             payloads.clear(cmd);
         }

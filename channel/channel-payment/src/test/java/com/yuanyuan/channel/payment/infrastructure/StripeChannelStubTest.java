@@ -34,8 +34,8 @@ class StripeChannelStubTest {
 
     static final String PI_SUCCEEDED = "{\"id\":\"pi_1\",\"object\":\"payment_intent\",\"status\":\"succeeded\","
             + "\"amount\":100,\"currency\":\"usd\",\"client_secret\":\"pi_1_secret\"}";
-    static final String REFUND = "{\"id\":\"re_1\",\"object\":\"refund\",\"status\":\"succeeded\",\"amount\":100,"
-            + "\"currency\":\"usd\"}";
+    static final String REFUND =
+            "{\"id\":\"re_1\",\"object\":\"refund\",\"status\":\"succeeded\",\"amount\":100," + "\"currency\":\"usd\"}";
 
     /** 桩的应答：status < 0 表示不应答（挂起到读超时）。 */
     record Reply(int status, String body) {}
@@ -81,14 +81,7 @@ class StripeChannelStubTest {
         });
         server.start();
         stripe = new StripePaymentProvider(new StripeProperties(
-                "sk_test_stub",
-                "http://127.0.0.1:" + server.getAddress().getPort(),
-                "whsec",
-                500,
-                300,
-                0,
-                300,
-                null));
+                "sk_test_stub", "http://127.0.0.1:" + server.getAddress().getPort(), "whsec", 500, 300, 0, 300, null));
     }
 
     @AfterEach
@@ -244,8 +237,8 @@ class StripeChannelStubTest {
     /** 未配置密钥不算渠道故障（否则没配 Stripe 的环境调几次就打开，且指标误导）。 */
     @Test
     void missingKeyIsNotAnOutage() {
-        StripePaymentProvider noKey = new StripePaymentProvider(
-                new StripeProperties("", "http://127.0.0.1:1", "", 100, 100, 0, 300, null));
+        StripePaymentProvider noKey =
+                new StripePaymentProvider(new StripeProperties("", "http://127.0.0.1:1", "", 100, 100, 0, 300, null));
         ChannelCircuitBreaker b = PaymentChannelConfiguration.breaker(
                 "stripe",
                 new ChannelCircuitBreaker.Settings(true, Duration.ofMinutes(1), 50f, 4, Duration.ofMinutes(5), 2),
