@@ -4,14 +4,16 @@
 
 ## 一、最后验证结果
 
-> 由协调人在最后一轮 dev 验证后填写。
+> 功能验证基线为 `af196d3`（PR #133）。之后只合入文档与门禁脚本。
 
 | 项目 | 结果 |
 | --- | --- |
-| 验证基线（main 提交） | （待填） |
-| 本地门禁 14 道 | （待填） |
-| dev 部署与 `dev.releases` 版本 | （待填） |
-| 退出演示与走查 | （待填） |
+| 验证基线（main 提交） | `af196d3`（PR #133） |
+| 本地门禁 14 道（含镜像构建） | 全过（`c44573a9`）。同一提交第一次跑失败 1 次（401 个测试 20 失败 4 错误），成因未查明，代码没动重跑全过 |
+| dev 部署与版本 | `af196d3`，部署后 web、worker 重启 0 次，OOM kill 0 次；web 内存峰值约 1.06GiB / 上限 1.125GiB，余量小 |
+| 演示（`18c1298` 上全量；#133 只修了 3 个缺陷） | 全链路 70、服务券 17、评价 47、召回 36、投诉 34、PayPal 22（仅对本地模拟服务）、送装 33、买家资产 22、搜索运营 20、后台页面 17、发品 B/C/D 5、标签规则 SLA 41、邮件模板 97、FTC 40、偏好与退订 5 步，全部通过 |
+| Playwright（dev 真实后端） | `af196d3`：必选属性全链路 6/6（桌面 + 手机），手机全量 47 过 0 败（47 跳过：43 项规定只跑桌面，4 项已登录 a11y 不在真实环境跑），后台写操作 22/22。桌面全量上一次在 `18c1298`：只有线下退款失败，因 stripe-mock 下付款失败计数累积被风控拒绝；清计数后单独跑通过。**连跑仍会失败，要先清 `pay:fail` / `pay:block`** |
+| 仍未真实验证 | #430 时段占满的页面效果（只有接口层测试）；邮件模板 PAYMENT_ACTION_REQUIRED、TRACKING_NOT_ACTIVATED、PACKAGE_LOST_CHOICE 只走集成测试；WebKit 与真机；真实 Stripe、PayPal、SES |
 | staging 合成流量与连续零差异天数 | （待填） |
 
 ## 二、一期状态
@@ -73,12 +75,10 @@
 | **PAYMENT_ACTION_REQUIRED 真实复跑** | stripe-mock 走不到，只经集成测试（#396） | 拿到 Stripe key 后 |
 | **真实 SES 的 DKIM 与一键退订** | 只对 Mailpit 验证过 | SES 就绪后 |
 | **WebKit 与真机** | 手机视口只用 Chromium 模拟（#395） | UAT 时 |
-| **核销台查券限频** | 未加，推荐按员工每分钟 30 次（5-#28） | 上线前 |
-| **门禁脚本入库** | 在临时目录，见下节 | 下一次改代码时 |
 
 ## 五、约定
 
-- **门禁跑法**：`mkdir -p target && /private/tmp/claude-501/-Users-admin-works-shopping/17afe2a8-9dc8-40a9-84d4-b09182bdd18c/scratchpad/local-ci.sh <worktree 绝对路径> github/main > target/local-ci.log 2>&1`。与 `.github/workflows/ci.yml` 同口径，共 14 道（含 images）。全量 verify 段用 `/tmp/shop-full-verify.lock` 排队，别人在跑会等，属正常。**脚本在会话临时目录，不在仓库，会丢**；建议下次改代码时入库到 `scripts/ops/`。
+- **门禁跑法**：`bash scripts/ci/local-ci.sh <worktree 绝对路径> github/main`，合并前 `bash scripts/ci/merge-check.sh <worktree>`；磁盘（Docker 40GB）超过 85% 或机器紧张时先腾资源（见下），否则 OpenSearch 水位与 OOM 会造成假失败。与 `.github/workflows/ci.yml` 同口径，共 14 道（含 images）。全量 verify 段用 `/tmp/shop-full-verify.lock` 排队，别人在跑会等，属正常。**脚本在会话临时目录，不在仓库，会丢**；建议下次改代码时入库到 `scripts/ops/`。
 - **合并前读 summary**：以 `target/local-ci/summary.md` 14 道全“通过”为准，不看后台任务退出码。
 - **部署后核对版本**：`tail -n 2 ~/.config/yuanyuan/{env}.releases` 与要发布的提交一致才算部署成功。dev 只经 `scripts/deploy-dev-local.sh`，不手动 compose up。
 - **Redis 容器**：#300 改了启动参数，下次部署会重建，现有会话失效，属预期。
@@ -156,7 +156,6 @@
 | 5-#8 | 备用码核对 | 纯虚拟订单只核对备用码 |
 | 5-#9 | 门店 | 不绑员工；履约 → 商家依赖保留 |
 | 5-#13 | 虚拟履约权限 | 自营运营；核销台另授客服 |
-| 5-#28 | 查券限频 | 未加，推荐上线前加（见四节） |
 | 5-#34 | 评价资格时点 | 子单完成时生成，不是签收即可评 |
 | 5-#47 | 商品 → 用户依赖 | 保留，隐私回执 |
 | 5-#65 | 按 offer 召回 | 只封禁指定 offer |

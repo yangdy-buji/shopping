@@ -64,3 +64,4 @@
   - 表归属校验：`python3 scripts/check-table-owners.py`
   - 本地后端：`java -jar app/target/shop-app.jar --spring.profiles.active=web,local`
   - 前端：`cd frontend && npm ci && npm run dev -w buyer-web`（或 admin-web）；接口变更后 `npm run api:generate`
+- 2026-11-05 功能验证（PR #130、#131、#133）：dev `af196d3` 上全部演示与 E2E 通过（明细与未验证项见 `docs/handoff.md`）。门禁脚本入库 `scripts/ci/local-ci.sh`（14 道，含镜像构建），合并前跑 `scripts/ci/merge-check.sh`。
