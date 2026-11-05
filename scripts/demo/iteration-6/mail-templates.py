@@ -7,7 +7,7 @@
 营销类（notification_template.category = MARKETING）有 List-Unsubscribe 与 List-Unsubscribe-Post 头和实体地址，交易类不带退订头。
 
 覆盖：ORDER_ADDRESS_CHANGED、ORDER_CANCELED、LOGISTICS_ISSUE、RETURN_APPROVED、REFUND_ISSUED、PROMOTION_ALERT、
-COMPENSATION_COUPON_ISSUED、COMPENSATION_APPROVED、COUPON_REFUND_REISSUED、BACK_IN_STOCK；PAYMENT_ACTION_REQUIRED 先试自签 webhook。
+COMPENSATION_COUPON_ISSUED、COMPENSATION_APPROVED、COUPON_REFUND_REISSUED、BACK_IN_STOCK；PAYMENT_ACTION_REQUIRED 在接真实 Stripe 测试环境时走自签 webhook，stripe-mock 下跳过。
 
 dev 上不能真实触发（要快进 120 小时或承诺送达时间，dev 数据库只读）的由集成测试走“事件 → 真实 SMTP → Mailpit”：
 app 的 NotificationMailpitIntegrationTest（TRACKING_NOT_ACTIVATED、PACKAGE_LOST_CHOICE、PAYMENT_ACTION_REQUIRED）。
@@ -269,6 +269,10 @@ class MailDemo(it3.Demo):
             f"WHERE o.parent_order_no = '{self.q(parent)}' ORDER BY t.attempt_no DESC LIMIT 1"
         )
         print(f"  支付尝试状态：{status}")
+        if status == "FAILED":
+            # stripe-mock 的同步确认固定样例已把尝试记为失败（原因不是 AUTH_REQUIRED），已失败的尝试不接受后到的失败事件：dev 上触发不了
+            print("  跳过：stripe-mock 下触发不了，由 NotificationMailpitIntegrationTest 覆盖")
+            return
         secret = os.environ.get("STRIPE_WEBHOOK_SECRET") or self.secrets.get("STRIPE_WEBHOOK_SECRET")
         cents = int(float(amount) * 100)
         payload = json.dumps(
@@ -284,9 +288,7 @@ class MailDemo(it3.Demo):
                                      headers={"Content-Type": "application/json", "Stripe-Signature": f"t={ts},v1={sig}", "User-Agent": it3.UA})
         with urllib.request.urlopen(req, timeout=30) as r:
             print(f"  webhook：{r.status}")
-        msg = self.verify("PAYMENT_ACTION_REQUIRED", email, parent, ["/pay?parent=" + parent], timeout=30)
-        if msg is None:
-            print("  stripe-mock 的同步确认已把尝试记为失败（非 AUTH_REQUIRED），webhook 乱序被忽略时不发；模板链路另由 NotificationMailpitIntegrationTest 覆盖")
+        self.verify("PAYMENT_ACTION_REQUIRED", email, parent, ["/pay?parent=" + parent], timeout=30)
 
     def scenario_stock(self):
         self.step("到货通知 → BACK_IN_STOCK（营销类）")
