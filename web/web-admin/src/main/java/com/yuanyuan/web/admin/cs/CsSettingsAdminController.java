@@ -72,7 +72,10 @@ class CsSettingsAdminController {
             boolean businessHoursOnly,
             List<Map<String, Object>> escalation) {}
 
-    record CsQueueMemberItem(String staffId, String name, Instant lastAssignedAt, long openCases) {}
+    record CsQueueMemberItem(
+            String staffId, String name, Instant lastAssignedAt, long openCases, List<String> skills, boolean online) {}
+
+    record SaveCsMemberSkillsRequest(List<String> skills) {}
 
     record CsStaffOption(String staffId, String name) {}
 
@@ -175,8 +178,25 @@ class CsSettingsAdminController {
                         String.valueOf(m.staffId()),
                         names.get(String.valueOf(m.staffId())),
                         m.lastAssignedAt(),
-                        m.openCases()))
+                        m.openCases(),
+                        m.skills(),
+                        m.online()))
                 .toList();
+    }
+
+    @Operation(operationId = "saveCsMemberSkills", summary = "成员能处理的工单类型（空表示全部）")
+    @PutMapping("/queues/{code}/members/{staffId}/skills")
+    void saveMemberSkills(
+            @PathVariable String code,
+            @PathVariable String staffId,
+            @RequestBody SaveCsMemberSkillsRequest r,
+            HttpServletRequest http) {
+        audited(
+                http,
+                "cs:settings:skills",
+                code + ":" + staffId,
+                Map.of("skills", r.skills() == null ? List.of() : r.skills()),
+                () -> settings.saveMemberSkills(code, staffId(staffId), r.skills()));
     }
 
     @Operation(operationId = "saveCsQueueMembers", summary = "整体替换队列成员（员工须存在）")

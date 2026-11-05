@@ -179,9 +179,10 @@ class CaseService {
         r.subject = s.subject().length() > 255 ? s.subject().substring(0, 255) : s.subject();
         SlaPolicyRow sla = caseSla.policy(queue, r.priority, r.channel);
         if (sla != null) {
-            r.slaFirstResponseAt = ldt(caseSla.deadline(sla, queue, r.channel, now, sla.firstResponseMinutes));
+            r.slaFirstResponseAt = ldt(
+                    caseSla.deadline(sla, queue, r.channel, now, caseSla.peakAdjusted(sla.firstResponseMinutes, now)));
             // 解决时限按自然时间（设计 §6：只有首次响应目标标注了“服务时间内”）
-            r.slaResolveAt = ldt(now.plus(Duration.ofMinutes(sla.resolveMinutes)));
+            r.slaResolveAt = ldt(now.plus(Duration.ofMinutes(caseSla.peakAdjusted(sla.resolveMinutes, now))));
         }
         r.createdAt = ldt(now);
         r.updatedAt = r.createdAt;

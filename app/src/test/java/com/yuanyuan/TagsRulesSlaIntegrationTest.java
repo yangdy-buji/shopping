@@ -661,6 +661,21 @@ class TagsRulesSlaIntegrationTest {
         settings.saveMembers("GENERAL", List.of(staff, 999999L), ALICE);
         ops.saveQueue(
                 new OpsCaseApi.QueueDto("GENERAL", "咨询", List.of("INQUIRY"), "ROUND_ROBIN", Map.of(), true), ALICE);
+        // 变更 iteration-5 #492：没人在线不分派，留在队列
+        String waiting = inquiry("nobody-online");
+        Thread.sleep(500);
+        assertThat(jdbc.sql("SELECT assignee_id FROM cs_case WHERE case_no = ?")
+                        .param(waiting)
+                        .query(Long.class)
+                        .optional())
+                .isEmpty();
+        assertThat(settings.heartbeat(staff)).isEqualTo("ONLINE");
+        assertThat(settings.listMembers("GENERAL").stream()
+                        .filter(x -> x.staffId() == staff)
+                        .findFirst()
+                        .orElseThrow()
+                        .online())
+                .isTrue();
         // 建单后事件监听异步分派；不存在的员工被跳过
         String auto = inquiry("auto");
         await().atMost(Duration.ofSeconds(20))
@@ -690,6 +705,165 @@ class TagsRulesSlaIntegrationTest {
                         .query(Long.class)
                         .single())
                 .isEqualTo(staff);
+        assertThat(jdbc.sql("SELECT assignee_id FROM cs_case WHERE case_no = ?")
+                        .param(waiting)
+                        .query(Long.class)
+                        .single())
+                .as("有人上线后由任务接手")
+                .isEqualTo(staff);
+    }
+
+    /** 变更 iteration-5 #491、#492：离开、心跳过期不分派；手动切回才分派；技能优先；心跳不改回手动状态；保存成员保留技能。 */
+    @Test
+    @Order(23)
+    void autoAssignHonoursPresenceAndSkills() throws Exception {
+        long staff = jdbc.sql("SELECT id FROM admin_account ORDER BY id LIMIT 1")
+                .query(Long.class)
+                .single();
+        settings.setPresence(staff, "AWAY");
+        assertThat(settings.heartbeat(staff)).as("心跳不改回离开").isEqualTo("AWAY");
+        String away = inquiry("away");
+        Thread.sleep(500);
+        assertThat(assignee(away)).isEmpty();
+
+        settings.setPresence(staff, "ONLINE");
+        jdbc.sql("UPDATE cs_agent_presence SET last_heartbeat_at = DATE_SUB(UTC_TIMESTAMP(3), INTERVAL 10 MINUTE)"
+                        + " WHERE staff_id = ?")
+                .param(staff)
+                .update();
+        String stale = inquiry("stale");
+        Thread.sleep(500);
+        assertThat(assignee(stale)).as("心跳过期算离线").isEmpty();
+
+        settings.heartbeat(staff);
+        settings.saveMemberSkills("GENERAL", staff, List.of("INQUIRY", "INQUIRY"));
+        settings.saveMembers("GENERAL", List.of(staff), ALICE);
+        assertThat(settings.listMembers("GENERAL").getFirst().skills())
+                .as("保存成员保留技能并去重")
+                .containsExactly("INQUIRY");
+        String skilled = inquiry("skilled");
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(assignee(skilled)).contains(staff));
+
+        assertThatThrownBy(() -> settings.saveMemberSkills("GENERAL", staff, List.of("NOT_A_TYPE")))
+                .isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> settings.setPresence(staff, "SLEEPING")).isInstanceOf(BizException.class);
+        settings.saveMemberSkills("GENERAL", staff, List.of());
+        assertThat(settings.listMembers("GENERAL").getFirst().skills()).isEmpty();
+    }
+
+    private void publish(Object event) {
+        ctx.getBean(org.springframework.transaction.support.TransactionTemplate.class)
+                .executeWithoutResult(st -> ctx.publishEvent(event));
+    }
+
+    private com.yuanyuan.events.product.ProductChanged productEvent(
+            com.yuanyuan.events.product.ProductChangeType type) {
+        return new com.yuanyuan.events.product.ProductChanged(
+                java.util.UUID.randomUUID().toString(),
+                String.valueOf(PRODUCT),
+                java.time.Instant.now(),
+                PRODUCT,
+                0L,
+                type,
+                1);
+    }
+
+    /** 变更 iteration-5 #489：商品事件增量打标与撤标，判定与全量一致；停产、封禁不触发；手工标不覆盖。 */
+    @Test
+    @Order(24)
+    void productEventsApplyTagRulesIncrementally() throws Exception {
+        seedCatalog();
+        tags.listTags("PRODUCT", PRODUCT)
+                .forEach(t -> tags.untag(new EntityTagApi.UntagCommand("PRODUCT", PRODUCT, t.code(), ALICE)));
+        var cond = new EntityTagApi.TagRuleCondition(List.of(5501L), List.of(), List.of());
+        long id = tags.saveRule(
+                new EntityTagApi.SaveTagRuleCommand(null, "plat.lithium_battery", "", cond, true, null, ALICE));
+        publish(productEvent(com.yuanyuan.events.product.ProductChangeType.RETIRED));
+        Thread.sleep(500);
+        assertThat(tags.listTags("PRODUCT", PRODUCT)).as("停产不触发").isEmpty();
+
+        publish(productEvent(com.yuanyuan.events.product.ProductChangeType.EDITED));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(tags.listTags("PRODUCT", PRODUCT))
+                        .extracting(EntityTagApi.TagView::source)
+                        .containsExactly("RULE"));
+
+        tags.saveRule(new EntityTagApi.SaveTagRuleCommand(id, "plat.lithium_battery", "", cond, false, 0, ALICE));
+        publish(productEvent(com.yuanyuan.events.product.ProductChangeType.EDITED));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(
+                        () -> assertThat(tags.listTags("PRODUCT", PRODUCT)).isEmpty());
+
+        // 手工打的同 code：规则命中也不覆盖，不再命中也不撤
+        tags.tag(new EntityTagApi.TagCommand("PRODUCT", PRODUCT, "plat.lithium_battery", "", "OPS", "", null, ALICE));
+        tags.saveRule(new EntityTagApi.SaveTagRuleCommand(id, "plat.lithium_battery", "", cond, true, 1, ALICE));
+        publish(productEvent(com.yuanyuan.events.product.ProductChangeType.ACTIVATED));
+        Thread.sleep(500);
+        assertThat(tags.listTags("PRODUCT", PRODUCT))
+                .extracting(EntityTagApi.TagView::source)
+                .containsExactly("OPS");
+        tags.saveRule(new EntityTagApi.SaveTagRuleCommand(id, "plat.lithium_battery", "", cond, false, 2, ALICE));
+        tags.untag(new EntityTagApi.UntagCommand("PRODUCT", PRODUCT, "plat.lithium_battery", ALICE));
+    }
+
+    /** 变更 iteration-5 #490：上架、编辑产品触发增量巡检；只改标签不触发；已下架的不巡检。 */
+    @Test
+    @Order(25)
+    void offerAndProductEventsInspectIncrementally() throws Exception {
+        seedCatalog();
+        jdbc.sql("UPDATE compliance_inspection_case SET status = 'CLEARED'").update();
+        jdbc.sql("DELETE FROM compliance_whitelist").update();
+        publish(new com.yuanyuan.events.product.OfferChanged(
+                java.util.UUID.randomUUID().toString(),
+                String.valueOf(OFFER),
+                java.time.Instant.now(),
+                OFFER,
+                PRODUCT,
+                1L,
+                com.yuanyuan.events.product.OfferChangeType.EDITED,
+                "GOODS",
+                com.yuanyuan.common.model.FulfillmentType.PHYSICAL,
+                false,
+                java.util.Set.of("tags", "capFlags"),
+                1));
+        Thread.sleep(500);
+        assertThat(rules.listCases("OPEN", new PageQuery(1, 20)).items())
+                .as("打标不触发")
+                .isEmpty();
+
+        publish(new com.yuanyuan.events.product.OfferChanged(
+                java.util.UUID.randomUUID().toString(),
+                String.valueOf(OFFER),
+                java.time.Instant.now(),
+                OFFER,
+                PRODUCT,
+                1L,
+                com.yuanyuan.events.product.OfferChangeType.ON_SHELF,
+                "GOODS",
+                com.yuanyuan.common.model.FulfillmentType.PHYSICAL,
+                false,
+                java.util.Set.of(),
+                1));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(
+                                rules.listCases("OPEN", new PageQuery(1, 20)).items())
+                        .hasSize(1));
+
+        jdbc.sql("UPDATE compliance_inspection_case SET status = 'CLEARED'").update();
+        publish(productEvent(com.yuanyuan.events.product.ProductChangeType.EDITED));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(
+                                rules.listCases("OPEN", new PageQuery(1, 20)).items())
+                        .hasSize(1));
+        jdbc.sql("UPDATE compliance_inspection_case SET status = 'CLEARED'").update();
+    }
+
+    private java.util.Optional<Long> assignee(String caseNo) {
+        return jdbc.sql("SELECT assignee_id FROM cs_case WHERE case_no = ?")
+                .param(caseNo)
+                .query(Long.class)
+                .optional();
     }
 
     @Test

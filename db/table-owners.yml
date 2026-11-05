@@ -240,6 +240,7 @@ channel-tax:
   - tax_reversal
 cs:
   - cs_queue_member
+  - cs_agent_presence
   - cs_case
   - cs_external_binding
   - cs_contact

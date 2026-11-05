@@ -1251,6 +1251,90 @@ class TradeChainIntegrationTest {
         assertNoStuckEventListeners();
     }
 
+    /** 变更 iteration-5 #488：定义废弃后买家选的参数被丢弃要告诉买家；确认后才废弃的，提交退回确认页带提示，再提交成功，订单行没有这个参数。 */
+    @Test
+    @Order(9)
+    void retiredAttrIsDroppedWithAChangesNotice() throws Exception {
+        String code = "plat.f2_note";
+        JsonNode def = adminOk(
+                "POST",
+                "/api/admin/v1/tags/definitions",
+                Map.of(
+                        "code",
+                        code,
+                        "kind",
+                        "ATTRIBUTE",
+                        "valueType",
+                        "ENUM",
+                        "enumValues",
+                        List.of(Map.of("value", "X", "label", "X")),
+                        "targets",
+                        List.of("CART_ITEM"),
+                        "writableBy",
+                        List.of("OPS", "BUYER"),
+                        "buyerVisible",
+                        true,
+                        "propagate",
+                        List.of("CART_ITEM", "ORDER_ITEM")));
+        JsonNode active = adminOk(
+                "POST",
+                "/api/admin/v1/tags/definitions/" + code + "/activate",
+                Map.of("expectedVersion", def.get("version").asInt()));
+        Map<String, Object> options = Map.of("options", List.of(Map.of("code", code, "values", List.of("X"))));
+        adminOk("PUT", "/api/admin/v1/tags/offers/" + offerA + "/attr-options", options);
+        adminOk("PUT", "/api/admin/v1/tags/offers/" + offerB + "/attr-options", options);
+        String attr = "\"extAttrs\":{\"" + code + "\":\"X\"}";
+        assertThat(buyer.post(
+                                "/api/buyer/v1/cart/items",
+                                "{\"offerId\":\"" + offerA + "\",\"quantity\":\"1\"," + attr + "}")
+                        .statusCode())
+                .isEqualTo(200);
+        assertThat(buyer.post(
+                                "/api/buyer/v1/cart/items",
+                                "{\"offerId\":\"" + offerB + "\",\"quantity\":\"1\"," + attr + "}")
+                        .statusCode())
+                .isEqualTo(200);
+        JsonNode cart = body(buyer.get("/api/buyer/v1/cart"));
+        String lineA = lampLineKey(cart, offerA);
+        String lineB = lampLineKey(cart, offerB);
+
+        // 确认时参数还有效：没有提示
+        JsonNode page = fromCart(lineA);
+        assertThat(page.toString()).doesNotContain("EXT_ATTR_DROPPED");
+
+        adminOk(
+                "POST",
+                "/api/admin/v1/tags/definitions/" + code + "/deprecate",
+                Map.of("expectedVersion", active.get("version").asInt()));
+
+        // 确认后才废弃：提交不落单，退回带提示与新 token
+        HttpResponse<String> rejected = submit(page);
+        assertThat(rejected.statusCode()).as(rejected.body()).isEqualTo(409);
+        assertThat(rejected.body()).contains("TRADE_PRICE_CHANGED").contains("EXT_ATTR_DROPPED");
+        // 重新进入确认页：会话里已没有这个参数，不再提示，提交成功
+        JsonNode again = body(
+                buyer.get("/api/buyer/v1/checkout/sessions/" + page.get("sid").asString()));
+        assertThat(again.toString()).contains("no longer available");
+        HttpResponse<String> ok = submit(again);
+        assertThat(ok.statusCode()).as(ok.body()).isEqualTo(200);
+        assertThat(jdbc.sql(
+                                "SELECT COUNT(*) FROM order_item WHERE offer_id = ? AND JSON_CONTAINS_PATH(ext_attrs, 'one', ?)")
+                        .params(Long.parseLong(offerA), "$.\"" + code + "\"")
+                        .query(Integer.class)
+                        .single())
+                .isZero();
+
+        // 建会话时已废弃：第一次计算就提示，直接提交成功
+        JsonNode created = fromCart(lineB);
+        assertThat(created.toString()).contains("EXT_ATTR_DROPPED").contains("no longer available");
+        HttpResponse<String> okB = submit(created);
+        assertThat(okB.statusCode()).as(okB.body()).isEqualTo(200);
+
+        adminOk("PUT", "/api/admin/v1/tags/offers/" + offerA + "/attr-options", Map.of("options", List.of()));
+        adminOk("PUT", "/api/admin/v1/tags/offers/" + offerB + "/attr-options", Map.of("options", List.of()));
+        assertNoStuckEventListeners();
+    }
+
     JsonNode cartAction(String action) throws Exception {
         JsonNode cart = body(buyer.get("/api/buyer/v1/cart"));
         return body(buyer.post(

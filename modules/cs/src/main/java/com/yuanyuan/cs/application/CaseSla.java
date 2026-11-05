@@ -30,6 +30,7 @@ import tools.jackson.databind.json.JsonMapper;
 class CaseSla {
 
     static final String HOLIDAYS = "cs.sla.holidays";
+    static final String PEAK = "cs.sla.peak";
     private static final Logger log = LoggerFactory.getLogger(CaseSla.class);
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final TypeReference<Map<String, Map<String, String>>> HOURS = new TypeReference<>() {};
@@ -59,6 +60,31 @@ class CaseSla {
         return calendar(policy, queue, channel)
                 .map(c -> c.add(start, minutes))
                 .orElseGet(() -> start.plus(Duration.ofMinutes(minutes)));
+    }
+
+    /** 高峰档（客服 §6，变更 iteration-5 #493）：建单日（洛杉矶）落在 cs.sla.peak 的窗口内时放宽时限；写错时不放宽并记日志，不影响建单。 */
+    int peakAdjusted(int minutes, Instant at) {
+        Optional<String> raw = config.get(PEAK);
+        if (raw.isEmpty() || raw.get().isBlank()) {
+            return minutes;
+        }
+        try {
+            tools.jackson.databind.JsonNode peak = JSON.readTree(raw.get());
+            LocalDate day = at.atZone(ZoneId.of("America/Los_Angeles")).toLocalDate();
+            for (tools.jackson.databind.JsonNode w : peak.path("windows")) {
+                if (!day.isBefore(LocalDate.parse(w.path("from").asString()))
+                        && !day.isAfter(LocalDate.parse(w.path("to").asString()))) {
+                    return SlaRules.peakMinutes(
+                            minutes,
+                            new java.math.BigDecimal(peak.path("multiplier").asString("1")));
+                }
+            }
+        } catch (RuntimeException e) {
+            log.warn(
+                    "cs.sla.peak is invalid, ignoring peak windows: {}",
+                    e.getClass().getSimpleName());
+        }
+        return minutes;
     }
 
     List<SlaRules.Step> steps(SlaPolicyRow policy) {

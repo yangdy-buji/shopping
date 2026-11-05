@@ -51,6 +51,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class CheckoutCalculator {
 
+    public static final String EXT_ATTR_DROPPED = "EXT_ATTR_DROPPED";
+
     private static final Logger log = LoggerFactory.getLogger(CheckoutCalculator.class);
 
     private final PricingService pricing;
@@ -136,6 +138,10 @@ public class CheckoutCalculator {
                 priced.context().groups(),
                 previous);
         List<PriceChange> changes = new ArrayList<>(notices == null ? List.of() : notices);
+        // 定义已废弃的买家属性（变更 iteration-5 #488）：只告诉买家一次并从会话移除，不影响金额
+        CheckoutSession.Input stripped =
+                dropRetiredAttrs(input, priced.context().facts().offers, changes);
+        input = stripped;
         // 分组键由“卖家 + 履约类型 + 配送方 + 仓”决定，换地址、改数量都可能让预演仓变化、分组键变化；
         // 继承后的配送方式与计价时用的不同，必须按继承结果重算运费与税，所以这里会第二次计价
         if (!inherited.equals(input.shippingByGroup())) {
@@ -168,6 +174,37 @@ public class CheckoutCalculator {
         CheckoutServices.Views services = checkoutServices.views(input, receiver);
         result = result.withServices(services.options(), services.pickers());
         return new Calculation(input, result, priced, snapshot, token, receiver);
+    }
+
+    /** 行上定义已不可写的买家属性：从输入移除，每行一条 EXT_ATTR_DROPPED。必选缺失、取值非法由 OrderSubmitCheckExt 阻断，不在这里。 */
+    private CheckoutSession.Input dropRetiredAttrs(
+            CheckoutSession.Input input,
+            Map<Long, com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView> offers,
+            List<PriceChange> changes) {
+        var defs = extDefinitions.all();
+        List<CheckoutSession.LineInput> lines = new ArrayList<>();
+        boolean any = false;
+        for (CheckoutSession.LineInput l : input.lines()) {
+            var o = offers.get(l.offerId());
+            List<String> dropped = o == null || l.extAttrs() == null
+                    ? List.of()
+                    : com.yuanyuan.trade.domain.LineAttrs.check(defs, o, l.extAttrs())
+                            .dropped();
+            if (dropped.isEmpty()) {
+                lines.add(l);
+                continue;
+            }
+            any = true;
+            Map<String, String> kept = new java.util.TreeMap<>(l.extAttrs());
+            dropped.forEach(kept::remove);
+            lines.add(l.withExtAttrs(kept));
+            changes.add(PriceChange.keyed(
+                    EXT_ATTR_DROPPED,
+                    l.lineKey(),
+                    com.yuanyuan.common.i18n.MessageText.of("price.change.EXT_ATTR_DROPPED"),
+                    null));
+        }
+        return any ? input.withLines(lines) : input;
     }
 
     /** 会话输入 → 计价输入：每行只给行键、offer、方案与数量，其余由流水线补全；优惠码一次只用最后添加的一个。 */

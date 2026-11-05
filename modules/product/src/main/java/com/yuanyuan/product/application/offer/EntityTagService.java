@@ -357,25 +357,60 @@ public class EntityTagService implements EntityTagApi {
                     .map(t -> t.entityId)
                     .collect(Collectors.toSet());
             for (Long id : matched) {
-                if (current.contains(id)) {
-                    continue;
-                }
-                Boolean did = newTx.execute(s -> {
-                    if (find(PRODUCT, id, rule.tagCode) != null) {
-                        return false;
-                    }
-                    return write(new TagCommand(PRODUCT, id, rule.tagCode, rule.value, "RULE", ref, null, 0L));
-                });
-                changed += Boolean.TRUE.equals(did) ? 1 : 0;
+                changed += applyRule(rule, ref, id, true, current.contains(id)) ? 1 : 0;
             }
             for (Long id : current) {
                 if (!matched.contains(id)) {
-                    Boolean did = newTx.execute(s -> remove(PRODUCT, id, rule.tagCode, "UNTAG"));
-                    changed += Boolean.TRUE.equals(did) ? 1 : 0;
+                    changed += applyRule(rule, ref, id, false, true) ? 1 : 0;
                 }
             }
         }
         return changed;
+    }
+
+    /**
+     * 一个产品的增量打标（商品事件，变更 iteration-5 #489）：判定与全量相同，全量任务保留做兜底。返回变更的实例数。
+     * 只看产品自身的类目、品牌、合规属性；打标写的是 OfferChanged，不会再触发这里。
+     */
+    int applyRulesFor(long productId) {
+        ProductRow p = products.selectById(productId);
+        if (p == null) {
+            return 0;
+        }
+        CategoryRow category = categories.selectById(p.categoryId);
+        String path = category == null ? null : category.path;
+        Compliance compliance = support.read(p.compliance, Compliance.class);
+        int changed = 0;
+        for (TagRuleRow rule : rules.selectList(null)) {
+            String ref = String.valueOf(rule.id);
+            boolean matched = Boolean.TRUE.equals(rule.enabled)
+                    && TagMaterializer.matches(
+                            support.read(rule.conditionJson, TagRuleCondition.class), path, p.brandId, compliance);
+            boolean current = tags.selectCount(new QueryWrapper<EntityTagRow>()
+                            .eq("entity_type", PRODUCT)
+                            .eq("entity_id", productId)
+                            .eq("tag_code", rule.tagCode)
+                            .eq("source", "RULE")
+                            .eq("source_ref", ref))
+                    > 0;
+            changed += applyRule(rule, ref, productId, matched, current) ? 1 : 0;
+        }
+        return changed;
+    }
+
+    /** (规则, 产品) 的判定落地：命中且没有就打（运营手工打的同 code 不覆盖）；不再命中且是这条规则打的就撤。全量与增量共用。 */
+    private boolean applyRule(TagRuleRow rule, String ref, long productId, boolean matched, boolean current) {
+        if (matched == current) {
+            return false;
+        }
+        Boolean did = newTx.execute(s -> {
+            if (matched) {
+                return find(PRODUCT, productId, rule.tagCode) == null
+                        && write(new TagCommand(PRODUCT, productId, rule.tagCode, rule.value, "RULE", ref, null, 0L));
+            }
+            return remove(PRODUCT, productId, rule.tagCode, "UNTAG");
+        });
+        return Boolean.TRUE.equals(did);
     }
 
     private Set<Long> matchedProducts(TagRuleCondition c) {
