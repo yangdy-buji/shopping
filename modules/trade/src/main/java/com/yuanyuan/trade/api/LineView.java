@@ -11,7 +11,7 @@ import java.util.Map;
  *
  * @param itemType GOODS / GIFT / SERVICE（复用 shop-pricing-core 的 ItemType，变更 #10）
  * @param parentItemId GIFT、SERVICE 行指向主商品行
- * @param extAttrs 下单快照，仅 buyer_visible（一期扩展参数未启用，为空）
+ * @param extAttrs 下单快照，仅 buyer_visible（如 plat.packing_slip，变更 iteration-5 #432）
  * @param service 仅 SERVICE 行（服务类商品随迭代 6），否则为空
  */
 public record LineView(

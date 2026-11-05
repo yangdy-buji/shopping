@@ -8244,6 +8244,12 @@
           "discount": {
             "$ref": "#/components/schemas/TradeMoney"
           },
+          "extAttrs": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
           "image": {
             "type": "string"
           },

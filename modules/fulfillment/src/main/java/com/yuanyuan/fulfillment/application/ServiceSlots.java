@@ -165,7 +165,7 @@ class ServiceSlots {
         return new CoverageView(out);
     }
 
-    /** 合并各服务方的时段：同一日期 × 时间窗按优先级取第一个还有余量的服务方；都满时展示为不可选。 */
+    /** 合并各服务方的时段：同一日期 × 时间窗按优先级取第一个还有余量的服务方；都满时展示为不可选；调用方已占用的时段优先且可选（变更 iteration-5 #430）。 */
     List<SlotView> list(ListSlotsQuery q) {
         List<Candidate> cands = candidates(q.zip(), q.state(), q.serviceType(), q.requiredLicenses());
         if (cands.isEmpty()) {
@@ -184,10 +184,11 @@ class ServiceSlots {
                     .lt("service_date", from.plusDays(days))
                     .orderByAsc("service_date", "window_start"));
             for (ServiceCapacitySlotRow r : rows) {
-                boolean free = r.held + r.booked < r.capacity;
+                boolean mine = r.id.equals(q.heldSlotId());
+                boolean free = mine || r.held + r.booked < r.capacity;
                 String key = r.serviceDate + "|" + r.windowCode;
                 SlotView cur = merged.get(key);
-                if (cur == null || (!cur.available() && free)) {
+                if (cur == null || mine || (!cur.available() && free)) {
                     merged.put(
                             key,
                             new SlotView(
