@@ -1312,7 +1312,7 @@ class TradeChainIntegrationTest {
         assertThat(rejected.statusCode()).as(rejected.body()).isEqualTo(409);
         assertThat(rejected.body())
                 .contains("TRADE_PRICE_CHANGED")
-                .contains("EXT_ATTR_DROPPED")
+                .contains("\"reasons\":[\"EXT_ATTR_DROPPED\"]")
                 .contains("no longer available");
         // 重新计算：会话里已没有这个参数，不再提示（只提示一次），提交成功
         JsonNode again = body(

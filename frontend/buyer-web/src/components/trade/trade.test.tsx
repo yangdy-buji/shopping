@@ -302,6 +302,34 @@ describe("CheckoutView", () => {
     expect(screen.getByText("Review the new total, then pay again.")).toBeTruthy();
   });
 
+  it("参数被丢弃退回：说明原因、行上显示提示，不说价格变了（变更 iteration-5 #488）", async () => {
+    const base = checkoutPage({ version: 2 });
+    const lineId = Object.values(base.components ?? {}).find((c) => c.type === "line")?.id ?? "";
+    const latest = {
+      ...base,
+      messages: [
+        { level: "INFO", code: "EXT_ATTR_DROPPED", text: "An option you chose for this item is no longer available and was removed.", componentId: lineId },
+      ],
+    };
+    serve(
+      session,
+      addresses,
+      { path: "/api/buyer/v1/checkout/sessions/sid-1", body: checkoutPage() },
+      {
+        method: "POST",
+        path: "/api/buyer/v1/checkout/sessions/sid-1/submit",
+        status: 409,
+        body: { code: "TRADE_PRICE_CHANGED", message: "changed", details: { latest, reasons: ["EXT_ATTR_DROPPED"] } },
+      },
+    );
+    render(<CheckoutView sid="sid-1" />);
+    await screen.findByText(/Shipment 1 of 2/);
+    fireEvent.click(screen.getByRole("button", { name: "Pay" }));
+    expect(await screen.findByText("An option on your order is no longer available. Please review your order before paying.")).toBeTruthy();
+    expect(screen.getByText("An option you chose for this item is no longer available and was removed.")).toBeTruthy();
+    expect(screen.queryByText("Review the new total, then pay again.")).toBeNull();
+  });
+
   it("阻断：不能提交并说明原因；未配置 Stripe 时显示“支付未配置”", async () => {
     vi.stubEnv("NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY", "");
     serve(session, addresses, { path: "/api/buyer/v1/checkout/sessions/sid-1", body: checkoutPage({}, false) });

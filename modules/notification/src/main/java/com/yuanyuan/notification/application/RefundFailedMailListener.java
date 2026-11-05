@@ -55,7 +55,7 @@ class RefundFailedMailListener {
         v.put("amount", InboxListener.money(e.amount()));
         v.put("failCode", e.failCode() == null ? "" : e.failCode());
         v.put("nextStep", e.permanent() ? "the card or account is closed, refund offline" : "retry the refund");
-        v.put("adminUrl", adminBaseUrl + "/finance/refunds");
+        v.put("adminUrl", adminBaseUrl + "/payment/refund-exceptions");
         sender.sendForEvent(new NotificationSendApi.SendNowCommand(
                 TEMPLATE + ":" + e.eventId(), TEMPLATE, "EMAIL", "ADMIN", 0L, opsEmail, v));
     }

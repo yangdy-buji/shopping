@@ -261,7 +261,8 @@ class NotificationMailpitIntegrationTest {
         assertThat(m.path("To").get(0).path("Address").asText()).isEqualTo("ops-alerts@example.test");
         String blob = m.path("Subject").asText() + m.path("Text").asText();
         assertThat(blob)
-                .contains(refundNo, "P" + buyerId, "12.50", "card_closed", "refund offline", "/finance/refunds")
+                .contains(
+                        refundNo, "P" + buyerId, "12.50", "card_closed", "refund offline", "/payment/refund-exceptions")
                 .doesNotContain("{{");
     }
 

@@ -4,7 +4,7 @@
 
 复用迭代 3 演示（scripts/demo/iteration-3.py）的客户端、管理员登录与守卫：只操作 compose 项目 shop（dev）、密钥不打印。逐项 check，结尾输出项数，0 项算失败。
 
-流程（数据带随机后缀，可重复执行；只用标准库）：
+流程（商品与类目都是本次新建，数据带随机后缀，可重复执行，不碰 dev 现有商品；只用标准库）：
   1. 搜索按标签筛选：给在售产品打 plat.final_sale → 买家按标签搜到、分面出现；内部标签传了等于没传；后台商品列表按标签筛；撤标后搜不到
   2. WELCOME：新买家注册后收到一封欢迎邮件，没有促销内容
   3. 通知补齐：COUPON_NOTICE 邮件模板归 MARKETING、REFUND_FAILED 与 SUBMISSION_REVIEWED 模板存在。真实发送靠事件，dev 上不能安全触发，
@@ -75,13 +75,6 @@ class SmallFunctionsDemo(it3.Demo):
             except Exception as e:  # 清理失败不掩盖演示结果
                 print(f"清理失败：{e}", file=sys.stderr)
 
-    def on_shelf(self) -> dict:
-        items = self.admin.get(f"{OFFERS}?status=ON_SHELF&size=50").get("items") or []
-        for o in items:
-            if o.get("productId") and o.get("fulfillmentType", "PHYSICAL") == "PHYSICAL":
-                return o
-        raise DemoError("dev 没有在售实物商品，先跑 iteration-3 演示")
-
     def search(self, query: str) -> dict:
         probe = self.buyer_probe()
         return probe.get(f"{SEARCH}?{query}")
@@ -90,10 +83,10 @@ class SmallFunctionsDemo(it3.Demo):
 
     def run_search_tags(self):
         self.step("1 搜索按标签筛选")
-        o = self.on_shelf()
+        o = self.admin.get(f"{OFFERS}/{self.kettle}")
         product = o["productId"]
         code = "plat.final_sale"
-        words = urllib.parse.quote((o.get("title") or "").split(" ")[0])
+        words = urllib.parse.quote(f"Demo Kettle {self.tag}")
         path = f"{TAGS}/entities/PRODUCT/{product}"
         self.admin.post(path, {"code": code})
         self.undo.append(lambda: self.admin.request("DELETE", f"{path}/{code}", check=False))
@@ -108,7 +101,7 @@ class SmallFunctionsDemo(it3.Demo):
         internal = self.search(f"q={words}&tag=plat.oversize&size=48")
         self.must("内部标签传了等于没传", internal.get("total") == r.get("total"))
         listed = self.admin.get(f"{OFFERS}?tag={code}&size=50").get("items") or []
-        self.must("后台商品列表按标签筛到", any(x["offerId"] == o["offerId"] for x in listed))
+        self.must("后台商品列表按标签筛到", any(x["offerId"] == self.kettle for x in listed))
         self.admin.request("DELETE", f"{path}/{code}")
         self.until("撤标后按标签搜不到", lambda: not hit())
 
@@ -178,14 +171,12 @@ class SmallFunctionsDemo(it3.Demo):
 
     def run_incremental_rules(self):
         self.step("5 规则打标增量")
-        o = self.on_shelf()
+        # 自建商品的类目：只影响本次演示建的两个商品
+        o = self.admin.get(f"{OFFERS}/{self.kettle}")
         product = o["productId"]
         p = self.admin.get(f"/api/admin/v1/product-library/products/{product}")
         category = p.get("categoryId")
         code = "plat.lithium_battery"
-        existing = [t for t in self.admin.get(f"{TAGS}/entities/PRODUCT/{product}") if t.get("code") == code]
-        if existing:
-            self.must("演示产品已有 lithium 标，跳过增量核对（数据不干净）", False)
         before = {r.get("ruleId") for r in self.admin.get(f"{TAGS}/rules")}
         rules = self.admin.post(
             f"{TAGS}/rules",
@@ -208,6 +199,7 @@ class SmallFunctionsDemo(it3.Demo):
                     "expectedVersion": current.get("version"),
                 },
             )
+            self.admin.post(f"{TAGS}/rules/apply")
 
         self.undo.append(disable)
         self.admin.put(f"/api/admin/v1/product-library/products/{product}", self.product_edit(p))
@@ -223,7 +215,7 @@ class SmallFunctionsDemo(it3.Demo):
         """原样保存：只为触发 ProductChanged(EDITED)，内容不变。"""
         keep = (
             "version", "familyId", "type", "gtin", "brandId", "modelNumber", "title", "variantAttrs", "attrs",
-            "mainImage", "media", "detailHtml", "taxCode", "weightLb", "compliance", "shipRestriction",
+            "mainImage", "detailHtml", "taxCode", "weightLb", "compliance", "shipRestriction",
             "bulletPoints", "inTheBox", "netContent",
         )
         return {k: p[k] for k in keep if k in p}
@@ -232,8 +224,7 @@ class SmallFunctionsDemo(it3.Demo):
 
     def run_checkout_changes(self):
         self.step("6 定义废弃后结算 changes 提示")
-        o = self.on_shelf()
-        offer = o["offerId"]
+        offer = self.filter
         d = self.admin.post(
             f"{TAGS}/definitions",
             {
@@ -248,10 +239,7 @@ class SmallFunctionsDemo(it3.Demo):
             },
         )
         d = self.admin.post(f"{TAGS}/definitions/{self.demo_attr}/activate", {"expectedVersion": d["version"]})
-        options = self.admin.get(f"{OFFERS}/{offer}").get("extAttrOptions") or []
-        path = f"{TAGS}/offers/{offer}/attr-options"
-        self.undo.append(lambda: self.admin.put(path, {"options": options}))
-        self.admin.put(path, {"options": [*options, {"code": self.demo_attr, "values": ["X"]}]})
+        self.admin.put(f"{TAGS}/offers/{offer}/attr-options", {"options": [{"code": self.demo_attr, "values": ["X"]}]})
         self.new_buyer("f2-attr")
         client = self.buyer
         addresses = client.get("/api/buyer/v1/addresses")
@@ -287,6 +275,7 @@ def main() -> int:
     try:
         demo.step("管理员登录")
         demo.admin_login()
+        demo.setup_catalog()
         demo.run_search_tags()
         demo.run_welcome()
         demo.run_templates()

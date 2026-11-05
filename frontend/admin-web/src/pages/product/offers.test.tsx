@@ -114,6 +114,22 @@ describe("商品管理", () => {
     });
   });
 
+  it("按标签筛选：请求带 tag；取不到定义时不显示筛选（变更 iteration-5 #483）", async () => {
+    serve(
+      { path: "/api/admin/v1/tags/definitions", body: [{ code: "plat.final_sale" }, { code: "plat.oversize" }] },
+      { path: "/api/admin/v1/offers?", body: offers },
+    );
+    renderPage(<OffersPage />);
+    await screen.findByLabelText("标签筛选");
+    await pick("标签筛选", "plat.oversize");
+    await waitFor(() => expect(calls.some((c) => c.path.includes("tag=plat.oversize"))).toBe(true));
+    cleanup();
+    serve({ path: "/api/admin/v1/offers?", body: offers });
+    renderPage(<OffersPage />);
+    await screen.findByText("Breeze Black");
+    expect(screen.queryByLabelText("标签筛选")).toBeNull();
+  });
+
   it("能力设置：没有权限不显示", async () => {
     serve(
       { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["product:offer"] } },
