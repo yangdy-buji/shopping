@@ -214,7 +214,7 @@ class TagsRulesSlaDemo(it3.Demo):
         self.must("再升级间隔在参数里", configs["cs.sla.re-escalate-minutes"]["value"].isdigit())
         self.must("已升级筛选可用", "items" in self.admin.get("/api/admin/v1/cs/cases?sla=ESCALATED"))
         dash = self.admin.get("/api/admin/v1/dashboard")
-        self.must("工作台有升级工单与巡检待办卡片", {"CASE_ESCALATED", "INSPECTION_CASE_OPEN"} <= {t["type"] for g in dash["groups"] for t in g["items"]})
+        self.must("工作台有升级工单与巡检待办卡片", {"CASE_ESCALATED", "INSPECTION_CASE_OPEN"} <= {t["type"] for t in dash["todos"]})
 
 
 def main():

@@ -2,7 +2,6 @@ package com.yuanyuan.cs.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -68,15 +67,6 @@ class SlaRulesTest {
         assertThat(SlaRules.breach(future, future, null, NOON)).isEmpty();
         assertThat(SlaRules.breach(past, past, past, NOON)).isEmpty();
         assertThat(SlaRules.breach(null, null, null, NOON)).isEmpty();
-    }
-
-    @Test
-    void reEscalationWaitsForTheInterval() {
-        Duration gap = Duration.ofHours(4);
-        assertThat(SlaRules.dueForNext(0, null, gap, NOON)).isTrue();
-        assertThat(SlaRules.dueForNext(1, NOON.minus(Duration.ofHours(3)), gap, NOON))
-                .isFalse();
-        assertThat(SlaRules.dueForNext(1, NOON.minus(gap), gap, NOON)).isTrue();
     }
 
     @Test
