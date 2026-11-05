@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { adminContext, ADMIN_STATE, BACKEND, call, priceChange } from "./support/admin";
 import { addAddress, buyerGet, buyerLogin, buyerPost, MAILPIT } from "./support/buyer";
 import { advanceTracking, CHANNELS_READY, paySucceeded } from "./support/channels";
-import { seedShop, type SeededShop } from "./support/seed";
+import { seedServiceProvider, seedShop, type SeededShop } from "./support/seed";
 import { createStaff, disableStaff, type Staff } from "./support/staff";
 
 /**
@@ -14,6 +15,7 @@ import { createStaff, disableStaff, type Staff } from "./support/staff";
  * 环境：同 aftersale.spec（E2E_BACKEND_URL、E2E_ADMIN_PASSWORD、E2E_BASE_URL、E2E_MAILPIT_URL、E2E_STRIPE_WEBHOOK_SECRET、
  * E2E_EASYPOST_MOCK_URL、E2E_COMPOSE_PROJECT），另加 E2E_PAYPAL_MOCK_URL（线下退款用，dev http://localhost:12113）。
  * 第二名员工走接口建号（support/staff.ts），本文件不在页面输入任何密码；trace 关闭。
+ * stripe-mock 下每次卡支付都记一次付款失败，连续多跑前按 scripts/demo/iteration-3.py 的做法清理 pay:fail / pay:block 计数，否则 PayPal 单被风控拒绝。
  */
 const ADMIN_URL = process.env.E2E_ADMIN_URL ?? BACKEND;
 const BUYER_URL = process.env.E2E_BASE_URL;
@@ -23,7 +25,7 @@ const PNG = Buffer.from(
   "base64",
 );
 
-test.use({ trace: "off" });
+test.use({ trace: "off", actionTimeout: 15_000, screenshot: "only-on-failure" });
 
 test.describe("管理后台写操作", () => {
   test.skip(
@@ -43,6 +45,7 @@ test.describe("管理后台写操作", () => {
 
   test.afterAll(async () => {
     if (staff) await disableStaff(api, staff);
+    await buyerShared?.ctx.close();
     await api?.dispose();
   });
 
@@ -54,26 +57,39 @@ test.describe("管理后台写操作", () => {
   const toast = (page: Page, text: string | RegExp) => expect(page.locator(".ant-message").getByText(text).first()).toBeVisible({ timeout: 15_000 });
   /** 下拉选项是虚拟列表：有搜索框的先输入，再点 .ant-select-item-option。 */
   async function pick(page: Page, label: string, option: string | RegExp) {
-    await page.getByRole("combobox", { name: label }).click();
+    await page.getByRole("combobox", { name: label, exact: true }).click();
     await page.locator(".ant-select-dropdown:visible .ant-select-item-option").filter({ hasText: option }).first().click();
   }
   const confirmOk = (page: Page) => page.locator(".ant-modal-confirm-btns .ant-btn-primary").click();
   const button = (text: string) => new RegExp(`^${text.split("").join("\\s?")}$`);
 
-  async function buyerSession(browser: Browser, prefix: string): Promise<{ ctx: BrowserContext; page: Page; email: string }> {
-    const ctx = await browser.newContext({ baseURL: BUYER_URL, storageState: { cookies: [], origins: [] } });
-    const page = await ctx.newPage();
-    const email = `e2e.${prefix}.${randomUUID().slice(0, 8)}@example.test`;
-    await buyerLogin(page, email);
-    await addAddress(page);
-    return { ctx, page, email };
+  /**
+   * 共用一个买家：发验证码按 IP 每小时限频（20 次），用例失败时 worker 会重启，所以会话存到 .e2e-auth 复用，反复运行不消耗验证码。
+   */
+  const BUYER_STATE = ".e2e-auth/write-buyer.json";
+  let buyerShared: { ctx: BrowserContext; page: Page } | undefined;
+  async function buyerSession(browser: Browser) {
+    if (buyerShared) return buyerShared;
+    const saved = existsSync(BUYER_STATE) ? BUYER_STATE : { cookies: [], origins: [] };
+    let ctx = await browser.newContext({ baseURL: BUYER_URL, storageState: saved });
+    let page = await ctx.newPage();
+    if (!(await page.request.get("/api/buyer/v1/auth/session")).ok()) {
+      await ctx.close();
+      ctx = await browser.newContext({ baseURL: BUYER_URL, storageState: { cookies: [], origins: [] } });
+      page = await ctx.newPage();
+      await buyerLogin(page, `e2e.write.${randomUUID().slice(0, 8)}@example.test`);
+      await addAddress(page);
+      await ctx.storageState({ path: BUYER_STATE });
+    }
+    buyerShared = { ctx, page };
+    return buyerShared;
   }
 
   async function checkoutSession(buyer: Page, offerId: string, serviceOfferIds: string[] = []) {
     await buyerPost(buyer, "/api/buyer/v1/cart/items", { offerId, quantity: "1", ...(serviceOfferIds.length ? { serviceOfferIds } : {}) });
     const cart = await buyerGet(buyer, "/api/buyer/v1/cart");
-    const ids = Object.values(cart.components as Record<string, { type: string; data: { cartItemId: string } }>)
-      .filter((c) => c.type === "line")
+    const ids = Object.values(cart.components as Record<string, { type: string; data: { cartItemId: string; offerId: string } }>)
+      .filter((c) => c.type === "line" && c.data.offerId === offerId)
       .map((c) => c.data.cartItemId);
     return buyerPost(buyer, "/api/buyer/v1/checkout/sessions", { source: "FROM_CART", cartItemIds: ids });
   }
@@ -177,9 +193,8 @@ test.describe("管理后台写操作", () => {
     await page.getByRole("button", { name: button("改价") }).click();
     await toast(page, /已生效|已提交/);
     await expect(page.getByText("$189.00").first()).toBeVisible();
-    await expect
-      .poll(async () => (await (await fetch(`${BUYER_URL}/api/buyer/v1/product-families/${s.familyId}`)).json()).buyBox?.price?.amount ?? JSON.stringify(await call(api, "GET", `/api/admin/v1/prices/offers/${s.offerId}`)), { timeout: 15_000 })
-      .toContain("189.00");
+    // 买家接口同步看到新价（详情 no-cache）
+    await expect.poll(async () => JSON.stringify(await (await fetch(`${BUYER_URL}/api/buyer/v1/product-families/${s.familyId}`)).json()), { timeout: 15_000 }).toContain("189.00");
     await call(api, "POST", "/api/admin/v1/prices/changes", priceChange(s.offerId, "199.00"));
   });
 
@@ -210,7 +225,7 @@ test.describe("管理后台写操作", () => {
 
   test("券模板：页面创建并上线；CSV 发券后买家收到", async ({ page, browser }) => {
     test.setTimeout(120_000);
-    const b = await buyerSession(browser, "coupon");
+    const b = await buyerSession(browser);
     const buyerId = (await buyerGet(b.page, "/api/buyer/v1/auth/session")).userId as string;
     const tag = randomUUID().slice(0, 8);
     const name = `Write Coupon ${tag}`;
@@ -240,7 +255,6 @@ test.describe("管理后台写操作", () => {
     await expect
       .poll(async () => JSON.stringify(await buyerGet(b.page, "/api/buyer/v1/coupons?tab=AVAILABLE&page=1")), { timeout: 60_000 })
       .toContain(name);
-    await b.ctx.close();
   });
 
   // ---------------------------------------------------------------- 订单与售后
@@ -248,7 +262,7 @@ test.describe("管理后台写操作", () => {
   test("订单：备注写入，导出 CSV 含该单", async ({ page, browser }) => {
     test.setTimeout(120_000);
     const s = await shop();
-    const b = await buyerSession(browser, "note");
+    const b = await buyerSession(browser);
     const orderNo = await submitCard(b.page, await checkoutSession(b.page, s.offerId));
     await page.goto("/orders");
     await page.getByLabel("子单号").fill(orderNo);
@@ -256,7 +270,7 @@ test.describe("管理后台写操作", () => {
     await page.getByRole("button", { name: orderNo }).click();
     const note = `check with warehouse ${randomUUID().slice(0, 6)}`;
     await page.getByLabel("新备注").fill(note);
-    await page.getByRole("button", { name: /添加|保存|提交/ }).click();
+    await page.getByRole("button", { name: button("添加") }).click();
     await expect(page.getByText(note)).toBeVisible();
     await page.reload();
     await page.getByLabel("子单号").fill(orderNo);
@@ -266,13 +280,12 @@ test.describe("管理后台写操作", () => {
     const chunks: Buffer[] = [];
     for await (const c of stream) chunks.push(c as Buffer);
     expect(Buffer.concat(chunks).toString("utf8")).toContain(orderNo);
-    await b.ctx.close();
   });
 
   test("售后：代客建单 → 页面同意 → 退款到账", async ({ page, browser }) => {
     test.setTimeout(180_000);
     const s = await shop();
-    const b = await buyerSession(browser, "afs");
+    const b = await buyerSession(browser);
     const orderNo = await submitCard(b.page, await checkoutSession(b.page, s.offerId));
     await shipAndDeliver(b.page, orderNo);
     const detail = await buyerGet(b.page, `/api/buyer/v1/orders/${orderNo}`);
@@ -291,18 +304,17 @@ test.describe("管理后台写操作", () => {
     await page.getByLabel("售后单号或订单号").press("Enter");
     await page.getByRole("button", { name: no }).click();
     await page.getByRole("button", { name: button("同意") }).click();
-    await page.getByRole("button", { name: /试算/ }).click();
+    await page.getByRole("button", { name: button("试算") }).click();
     await expect(page.getByText("退款总额").last()).toBeVisible();
-    await page.getByRole("button", { name: /确认同意|确\s?定|提交/ }).click();
-    await expect.poll(async () => (await call(api, "GET", `/api/admin/v1/aftersales/${no}`)).status, { timeout: 60_000 }).toBe("REFUNDED");
-    await b.ctx.close();
+    await page.getByRole("button", { name: "确认同意" }).click();
+    await expect.poll(async () => (await call(api, "GET", `/api/admin/v1/aftersales/${no}`)).summary.status, { timeout: 60_000 }).toBe("REFUNDED");
   });
 
   test("线下退款：渠道失败 → 登记 → 登记人不能复核 → 另一人复核通过", async ({ page, browser }) => {
     test.skip(!PAYPAL_MOCK, "需要 E2E_PAYPAL_MOCK_URL（paypal-mock 才能让退款失败）");
     test.setTimeout(180_000);
     const s = await shop();
-    const b = await buyerSession(browser, "offline");
+    const b = await buyerSession(browser);
     const session = await checkoutSession(b.page, s.offerId);
     const token = session.components.submitBar.data.submitToken;
     const pay = session.components.summary.data.payAmount;
@@ -314,8 +326,9 @@ test.describe("管理后台写操作", () => {
       expectedPayAmount: pay,
       paymentMethod: { methodType: "PAYPAL", confirmationRef: pp.orderId },
     });
+    expect(submitted.paymentStatus, JSON.stringify(submitted)).toBe("SUCCEEDED");
     const orderNo = submitted.orderNos[0] as string;
-    await expect.poll(async () => (await buyerGet(b.page, `/api/buyer/v1/orders/${orderNo}`)).status, { timeout: 30_000 }).toBe("WAIT_SHIP");
+    await expect.poll(async () => (await buyerGet(b.page, `/api/buyer/v1/orders/${orderNo}`)).status, { timeout: 60_000 }).toBe("WAIT_SHIP");
     const detail = await buyerGet(b.page, `/api/buyer/v1/orders/${orderNo}`);
     const itemId = (detail.items ?? detail.lines)[0].itemId as string;
     expect((await fetch(`${PAYPAL_MOCK}/_mock/refunds/next?status=FAILED`, { method: "POST" })).ok).toBeTruthy();
@@ -359,7 +372,6 @@ test.describe("管理后台写操作", () => {
     await toast(p2, "已复核通过");
     await expect.poll(async () => (await call(api, "GET", `/api/admin/v1/payment/refunds/${refundNo}`)).refund.status, { timeout: 15_000 }).toBe("OFFLINE_DONE");
     await ctx2.close();
-    await b.ctx.close();
   });
 
   // ---------------------------------------------------------------- 履约
@@ -397,7 +409,7 @@ test.describe("管理后台写操作", () => {
     await call(api, "POST", `/api/admin/v1/product-reviews/offers/${v.offerId}/content-review`, { approve: true });
     await call(api, "POST", "/api/admin/v1/prices/changes", priceChange(v.offerId, "40.00"));
     await expect.poll(async () => (await call(api, "GET", `/api/admin/v1/offers/${v.offerId}`)).status, { timeout: 20_000 }).toBe("ON_SHELF");
-    const b = await buyerSession(browser, "voucher");
+    const b = await buyerSession(browser);
     const session = await checkoutSession(b.page, v.offerId);
     const pay = session.components.summary.data.payAmount;
     const submitted = await buyerPost(b.page, `/api/buyer/v1/checkout/sessions/${session.sid}/submit`, {
@@ -438,7 +450,6 @@ test.describe("管理后台写操作", () => {
     if (await confirm.first().isVisible().catch(() => false)) await confirm.first().click();
     await toast(page, "已撤销");
     await expect.poll(async () => (await buyerGet(b.page, `/api/buyer/v1/vouchers/${voucherNo}`)).voucher.remainingUses, { timeout: 20_000 }).toBe(2);
-    await b.ctx.close();
   });
 
   test("凭证池：导入，同批次重复提交不重复", async ({ page }) => {
@@ -456,16 +467,15 @@ test.describe("管理后台写操作", () => {
       await modal.getByRole("button", { name: button("导入") }).click();
       await expect(modal).toHaveCount(0, { timeout: 15_000 });
     }
-    const rows = (await call(api, "GET", `/api/admin/v1/fulfillment/credentials/pools?offerId=${v.offerId}`)) as { items?: Array<{ offerId: string; total?: number; available?: number }> } | Array<{ offerId: string; total?: number; available?: number }>;
-    const list = Array.isArray(rows) ? rows : (rows.items ?? []);
-    const row = list.find((r) => r.offerId === v.offerId)!;
-    expect(row.available ?? row.total).toBe(3);
+    const rows = (await call(api, "GET", "/api/admin/v1/fulfillment/credentials")) as Array<{ offerId: string } & Record<string, number>>;
+    const row = rows.find((r) => r.offerId === v.offerId)!;
+    expect(row.available ?? row.availableCount).toBe(3);
   });
 
   test("服务方：页面新建、登记并审核资质、启用", async ({ page }) => {
     const tag = randomUUID().slice(0, 8).toUpperCase();
     const name = `Write Provider ${tag}`;
-    await page.goto("/fulfillment/providers");
+    await page.goto("/fulfillment/service-providers");
     await page.getByRole("button", { name: /新建服务方/ }).click();
     const form = page.getByRole("dialog");
     await form.getByLabel("编码").fill(`W${tag}`);
@@ -478,16 +488,20 @@ test.describe("管理后台写操作", () => {
     await row.getByRole("button", { name: button("管理") }).click();
     const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
     for (const t of ["GENERAL_LIABILITY", "WORKERS_COMP"]) {
-      await page.getByPlaceholder("类型").fill(t);
+      await page.locator(".ant-drawer form .ant-select").first().click();
+      await page.locator(".ant-select-dropdown:visible .ant-select-item-option").filter({ hasText: t }).click();
       await page.getByPlaceholder("编号").fill(`${t}-${tag}`);
       await page.getByPlaceholder("生效").fill(day(-1));
+      await page.getByPlaceholder("生效").press("Tab"); // 回车会连带提交（表单保留上一次的值）
       await page.getByPlaceholder("到期").fill(day(365));
-      await page.getByRole("button", { name: button("登记") }).click();
+      await page.getByPlaceholder("到期").press("Enter"); // 选定日期并提交表单
       const lic = page.getByRole("row").filter({ hasText: `${t}-${tag}` });
-      await lic.getByRole("button", { name: /通过/ }).click();
-      await expect(lic.getByRole("button", { name: /通过/ })).toHaveCount(0);
+      await expect(lic).toBeVisible();
+      await expect(page.getByPlaceholder("编号"), "登记成功后表单清空").toHaveValue("");
+      await lic.getByRole("button", { name: button("通过") }).click();
+      await expect(lic.getByRole("button", { name: button("通过") })).toHaveCount(0);
     }
-    await page.getByRole("button", { name: /启用/ }).click();
+    await page.getByRole("button", { name: "启用 / 恢复" }).click();
     await toast(page, "已启用");
     const providers = (await call(api, "GET", "/api/admin/v1/service/providers")) as Array<{ name: string; status: string }> | { items: Array<{ name: string; status: string }> };
     const list = Array.isArray(providers) ? providers : providers.items;
@@ -497,7 +511,7 @@ test.describe("管理后台写操作", () => {
   test("服务工单：改约、改派、代录完工", async ({ page, browser }) => {
     test.setTimeout(240_000);
     const s = await shop();
-    const b = await buyerSession(browser, "workorder");
+    const b = await buyerSession(browser);
     let session = await checkoutSession(b.page, s.offerId, [s.serviceOfferId]);
     const picker = session.components.services.data.slotPickers[0];
     const slot = picker.slots.filter((x: { available?: boolean }) => x.available !== false).at(-1);
@@ -507,7 +521,8 @@ test.describe("管理后台写操作", () => {
       actions: [{ type: "HOLD_SLOT", serviceLineKey: picker.serviceLineKey, slotId: slot.slotId }],
     });
     const orderNo = await submitCard(b.page, session);
-    await shipAndDeliver(b.page, orderNo);
+    // 第二个服务方（同区域）：改派的目标
+    const other = await seedServiceProvider(api, `W${randomUUID().slice(0, 6).toUpperCase()}`, "802");
 
     await page.goto("/fulfillment/work-orders");
     await page.getByLabel("订单号").fill(orderNo);
@@ -515,23 +530,29 @@ test.describe("管理后台写操作", () => {
     await page.getByRole("tab", { name: "全部" }).click();
     await page.getByRole("button", { name: button("处理") }).first().click();
     const drawer = page.locator(".ant-drawer");
+    // 改约：换成另一个时段（下单时选的是最后一个）
     await pick(page, "时段", /AM/);
     await drawer.getByRole("button", { name: "确认时段" }).click();
     await toast(page, "已处理");
-    await pick(page, "服务方", new RegExp(s.tag));
+    await expect(drawer.getByText(/^0 \/ 1 \/ /)).toBeVisible();
+    // 改派
+    const providerSelect = page.getByRole("combobox", { name: "服务方" });
+    await providerSelect.click();
+    await providerSelect.fill(other.name);
+    await page.locator(".ant-select-dropdown:visible .ant-select-item-option").filter({ hasText: other.name }).click();
     await drawer.getByRole("button", { name: button("派单") }).click();
-    await toast(page, "已处理");
-    await expect(drawer.getByText(new RegExp(`Walk Install Team ${s.tag}`)).first()).toBeVisible();
-
+    await expect(drawer.getByText(other.name).first()).toBeVisible({ timeout: 15_000 });
+    await drawer.getByRole("button", { name: "代录到仓提货" }).click();
+    await expect.poll(async () => (await buyerGet(b.page, `/api/buyer/v1/orders/${orderNo}`)).status, { timeout: 60_000 }).toBe("SHIPPED");
+    // 代录开工、完工（完工要凭证照片，真实直传 MinIO）
     await pick(page, "结果", /开工/);
     await drawer.getByRole("button", { name: button("提交") }).click();
-    await toast(page, "已处理");
+    await expect(drawer.getByText("开工").first()).toBeVisible({ timeout: 15_000 });
     await pick(page, "结果", /完工/);
     await drawer.getByLabel("凭证照片（完工、现场不具备条件必填）").setInputFiles({ name: "done.png", mimeType: "image/png", buffer: PNG });
     await expect(drawer.getByRole("button", { name: /已上传/ })).toBeVisible({ timeout: 20_000 });
     await drawer.getByRole("button", { name: button("提交") }).click();
-    await expect(drawer.getByText("已完工").first()).toBeVisible({ timeout: 15_000 });
-    await b.ctx.close();
+    await expect(drawer.locator(".ant-descriptions").getByText(/完工/).first()).toBeVisible({ timeout: 15_000 });
   });
 
   test("物流设置：保存冷静期后恢复", async ({ page }) => {
@@ -545,7 +566,8 @@ test.describe("管理后台写操作", () => {
       await toast(page, "已保存");
       expect(String((await call(api, "GET", path)).coolingMinutes)).toBe(next);
     } finally {
-      await call(api, "PUT", path, before);
+      const { version } = await call(api, "GET", path);
+      await call(api, "PUT", path, { ...before, version });
     }
     expect((await call(api, "GET", path)).coolingMinutes).toBe(before.coolingMinutes);
   });
@@ -554,8 +576,8 @@ test.describe("管理后台写操作", () => {
 
   test("隐私请求：买家发起 → 延期 → 驳回，买家能看到结果", async ({ page, browser }) => {
     test.setTimeout(120_000);
-    const b = await buyerSession(browser, "privacy");
-    const req = await buyerPost(b.page, "/api/buyer/v1/privacy/requests", { type: "CORRECTION", detail: "Please fix my name" });
+    const b = await buyerSession(browser);
+    const req = await buyerPost(b.page, "/api/buyer/v1/privacy/requests", { requestId: randomUUID(), type: "CORRECTION" });
     const no = req.requestNo as string;
     await page.goto(`/privacy/requests/${no}`);
     await page.getByRole("button", { name: button("延期") }).click();
@@ -570,15 +592,14 @@ test.describe("管理后台写操作", () => {
     await toast(page, "已驳回并通知买家");
     const mine = await buyerGet(b.page, "/api/buyer/v1/privacy/requests");
     expect(JSON.stringify(mine)).toContain("REJECTED");
-    await b.ctx.close();
   });
 
   test("参数与开关：修改后生效，结束恢复", async ({ page }) => {
     const key = "cs.sla.re-escalate-minutes";
     const list = async () => (await call(api, "GET", "/api/admin/v1/system/configs")) as Array<{ key: string; value: string; version: number }>;
     const before = (await list()).find((c) => c.key === key)!;
-    const flagKey = process.env.E2E_FLAG_KEY ?? "support.chat-widget";
-    const flags = async () => (await call(api, "GET", "/api/admin/v1/system/flags")) as Array<{ key: string; enabled: boolean; rules?: string; version: number }>;
+    const flagKey = "payment.reconcile.paypal";
+    const flags = async () => (await call(api, "GET", "/api/admin/v1/system/feature-flags")) as Array<{ key: string; enabled: boolean; rules?: string; version: number }>;
     const flagBefore = (await flags()).find((f) => f.key === flagKey);
     try {
       await page.goto("/system/config");
@@ -603,7 +624,7 @@ test.describe("管理后台写操作", () => {
       if (now.value !== before.value) await call(api, "PUT", `/api/admin/v1/system/configs/${key}`, { value: before.value, version: now.version, reason: "e2e restore" });
       if (flagBefore) {
         const f = (await flags()).find((x) => x.key === flagKey)!;
-        if (f.enabled !== flagBefore.enabled) await call(api, "PUT", `/api/admin/v1/system/flags/${flagKey}`, { enabled: flagBefore.enabled, rules: flagBefore.rules, version: f.version, reason: "e2e restore" });
+        if (f.enabled !== flagBefore.enabled) await call(api, "PUT", `/api/admin/v1/system/feature-flags/${flagKey}`, { enabled: flagBefore.enabled, rules: flagBefore.rules, version: f.version, reason: "e2e restore" });
       }
     }
     expect((await list()).find((c) => c.key === key)!.value).toBe(before.value);
@@ -622,6 +643,9 @@ test.describe("管理后台写操作", () => {
     await page.getByLabel("等价词").fill(`e2e${tag}, e2eedit${tag}`);
     await page.locator(".ant-drawer").getByRole("button", { name: /保\s?存/ }).click();
     await expect(page.getByRole("row").filter({ hasText: `e2eedit${tag}` })).toBeVisible();
+    // 立即生效：触发重建索引（几分钟，这里只看受理；同义词的搜索效果在 SearchOpsIntegrationTest）
+    await page.getByRole("button", { name: "立即生效（重建索引）" }).click();
+    await toast(page, /已开始重建索引/);
   });
 
   test("帮助文章：新建、发布买家可见、下线买家 404", async ({ page }) => {
@@ -634,11 +658,9 @@ test.describe("管理后台写操作", () => {
     await drawer.getByLabel(/标题/).fill(`E2E article ${slug}`);
     await drawer.getByLabel(/分组/).fill("E2E");
     await drawer.getByLabel(/正文/).fill("Version one");
-    await drawer.getByRole("button", { name: /保\s?存|创\s?建/ }).click();
-    const row = page.getByRole("row").filter({ hasText: slug });
-    await expect(row).toBeVisible();
-    await row.getByRole("button").first().click();
-    const editor = page.locator(".ant-drawer:visible").last();
+    await drawer.getByRole("button", { name: "保存为草稿" }).click();
+    await expect(page.getByRole("row").filter({ hasText: slug })).toBeVisible();
+    const editor = page.locator(".ant-drawer:visible").last(); // 保存后自动打开编辑抽屉
     await editor.getByRole("button", { name: "发布草稿" }).click();
     await page.locator(".ant-modal:visible, .ant-drawer:visible").last().getByRole("button", { name: /发\s?布/ }).last().click();
     await toast(page, /已发布/);
@@ -650,19 +672,24 @@ test.describe("管理后台写操作", () => {
 
   test("通知模板：内容不变地存草稿并发布，版本递增", async ({ page }) => {
     const code = "CASE_SLA_ESCALATED";
+    const active = async () =>
+      ((await call(api, "GET", "/api/admin/v1/notification/templates")) as Array<{ templateCode: string; channel: string; activeVersion: number }>).find((t) => t.templateCode === code && t.channel === "EMAIL")!.activeVersion;
+    const before = await active();
     await page.goto("/notification/templates");
     await page.getByLabel("按模板编码搜索").fill(code);
+    await page.getByLabel("按模板编码搜索").press("Enter");
     await page.getByRole("button", { name: `编辑 ${code} EMAIL` }).click();
     const drawer = page.locator(".ant-drawer:visible");
     await drawer.getByRole("button", { name: "保存草稿" }).click();
     await toast(page, "草稿已保存，发布后才会生效");
-    await drawer.getByRole("button", { name: "预览" }).click();
+    await drawer.getByRole("button", { name: button("预览") }).click();
     await expect(page.getByText(/预览/).first()).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(drawer.getByRole("button", { name: "发布草稿" })).toBeEnabled();
     await drawer.getByRole("button", { name: "发布草稿" }).click();
     await confirmOk(page);
     await toast(page, "已发布");
+    await expect.poll(active).toBeGreaterThan(before);
   });
 
   test("定时任务：手动执行并在运行记录看到成功", async ({ page }) => {
@@ -695,16 +722,14 @@ test.describe("管理后台写操作", () => {
     await drawer.getByLabel("编码").fill(code);
     await pick(page, "类别", /TAG|标签/);
     await pick(page, "值类型", /BOOL|布尔/);
-    await pick(page, "适用实体", "OFFER");
-    await page.keyboard.press("Escape");
-    await pick(page, "写入方", "OPS");
-    await page.keyboard.press("Escape");
+    await pick(page, "适用实体", /^OFFER$/);
+    await drawer.getByLabel("编码").click();
     await drawer.getByRole("button", { name: /保\s?存|创\s?建/ }).click();
     const row = page.getByRole("row").filter({ hasText: code });
     await row.getByRole("button", { name: button("启用") }).click();
     await expect.poll(async () => (await call(api, "GET", "/api/admin/v1/tags/definitions")).find((d: { code: string }) => d.code === code).status).toBe("ACTIVE");
 
-    await page.getByRole("tab", { name: "打标" }).click();
+    await page.getByRole("tab", { name: "打标", exact: true }).click();
     await pick(page, "实体类型", "OFFER");
     await page.getByLabel("实体 ID").fill(s.offerId);
     await page.getByRole("button", { name: button("查询") }).click();
@@ -720,7 +745,7 @@ test.describe("管理后台写操作", () => {
     await expect(page.locator(".ant-message")).toContainText(/.+/);
     expect((await call(api, "GET", "/api/admin/v1/tags/definitions")).find((d: { code: string }) => d.code === code).status).toBe("DEPRECATED");
 
-    await page.getByRole("tab", { name: "打标" }).click();
+    await page.getByRole("tab", { name: "打标", exact: true }).click();
     await pick(page, "实体类型", "OFFER");
     await page.getByLabel("实体 ID").fill(s.offerId);
     await page.getByRole("button", { name: button("查询") }).click();
@@ -786,12 +811,13 @@ test.describe("管理后台写操作", () => {
       await toast(page, "已保存");
       await expect.poll(async () => (await call(api, "GET", base)).queues.find((x: { code: string }) => x.code === q.code).assignMode).not.toBe(q.assignMode);
 
-      await page.getByRole("row").filter({ hasText: String(p.resolveMinutes) }).first().getByRole("button", { name: button("修改") }).click();
+      await page.getByRole("row").filter({ hasText: p.queueCode }).filter({ hasText: p.priority }).getByRole("button", { name: button("修改") }).click();
       const editor = page.locator(".ant-modal:visible, .ant-drawer:visible").last();
       await editor.getByLabel("首次响应分钟").fill(String(p.firstResponseMinutes + 1));
       await editor.getByRole("button", { name: /保\s?存/ }).click();
-      await toast(page, /已保存/);
-      expect((await call(api, "GET", base)).policies.some((x: { queueCode: string; priority: string; firstResponseMinutes: number }) => x.queueCode === p.queueCode && x.priority === p.priority && x.firstResponseMinutes === p.firstResponseMinutes + 1)).toBeTruthy();
+      await expect
+        .poll(async () => (await call(api, "GET", base)).policies.some((x: { queueCode: string; priority: string; firstResponseMinutes: number }) => x.queueCode === p.queueCode && x.priority === p.priority && x.firstResponseMinutes === p.firstResponseMinutes + 1))
+        .toBeTruthy();
     } finally {
       await call(api, "PUT", `${base}/queues/${q.code}`, { name: q.name, caseTypes: q.caseTypes, assignMode: q.assignMode, businessHours: q.businessHours, enabled: q.enabled });
       await call(api, "PUT", `${base}/queues/${q.code}/members`, { staffIds: members.map((m: { staffId: string }) => m.staffId) });
@@ -802,19 +828,20 @@ test.describe("管理后台写操作", () => {
     expect(after.policies).toEqual(expect.arrayContaining([expect.objectContaining({ queueCode: p.queueCode, priority: p.priority, firstResponseMinutes: p.firstResponseMinutes })]));
   });
 
-  test("技能包：暂存待复核（不发布）", async ({ page }) => {
+  test("技能包：暂存待复核（不发布；同内容重复暂存不新增）", async ({ page }) => {
     const base = "/api/admin/v1/listing/skill-releases";
-    const before = await call(api, "GET", base);
+    const before = (await call(api, "GET", base)) as Array<{ status: string }>;
     await page.goto("/system/skill-releases");
     await page.getByRole("button", { name: "暂存当前版本" }).click();
     const modal = page.getByRole("dialog", { name: "暂存当前版本" });
+    await expect(modal).toBeVisible();
+    // 公网地址未配置时必填；用规划的开放平台域名（发布前协调人可按实际地址重新暂存）
     const url = modal.getByLabel("公网地址");
-    if (await url.count()) await url.fill("https://open.example.test");
+    if (await url.isVisible()) await url.fill("https://open.voyageseekllc.com");
     await modal.getByRole("button", { name: button("暂存") }).click();
-    await expect(page.locator("table").getByText("待复核").first()).toBeVisible({ timeout: 20_000 });
-    const after = await call(api, "GET", base);
-    expect(JSON.stringify(after)).not.toEqual(JSON.stringify(before));
-    // 只暂存：线上稳定版本不变
-    expect(after.stableVersion ?? null).toEqual(before.stableVersion ?? null);
+    await expect(modal).toHaveCount(0, { timeout: 20_000 });
+    await expect(page.getByRole("row").filter({ hasText: "待复核" }).first()).toBeVisible({ timeout: 20_000 });
+    const after = (await call(api, "GET", base)) as Array<{ status: string }>;
+    expect(after.filter((r) => r.status === "PUBLISHED").length).toBe(before.filter((r) => r.status === "PUBLISHED").length);
   });
 });

@@ -22,7 +22,8 @@ export async function createStaff(admin: APIRequestContext, roleId = "1"): Promi
     name: `E2E reviewer ${tag}`,
     roleIds: [roleId],
   });
-  const api = await request.newContext({ baseURL: BACKEND });
+  // 显式清空：request.newContext 会继承 test.use 的 storageState，带上管理员 Cookie 登录会把管理员的会话 id 轮换掉
+  const api = await request.newContext({ baseURL: BACKEND, storageState: { cookies: [], origins: [] } });
   await api.get("/api/admin/v1/session");
   const first = await call(api, "POST", "/api/admin/v1/auth/login", {
     email: `e2e.reviewer.${tag}@example.test`,

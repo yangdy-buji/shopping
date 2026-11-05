@@ -117,3 +117,12 @@
 
 ## 验收修复 B（变更 iteration-5 #320–#349）
 - `app/ops/JobCatalog.MANUAL_DENIED`：不开放手动执行的任务与理由；`app/ops/ScheduledJobGuardTest`（每个 @Scheduled 有唯一锁、上报心跳、有手动决定）、`app/ops/SysConfigSeedGuardTest`（种子 = 代码默认、代码读的键有种子或声明不开放）；`PrivacyRightsIntegrationTest#dataInventoryFieldsAreRealColumns`；`VirtualGoodsChainIntegrationTest` Order 8、9（撤销核销）
+
+## 功能验证 D（变更 iteration-5 #396）
+- `notification/application/NotificationMailpitIntegrationTest`（真实 SMTP + Mailpit）：dev 上不能真实触发的通知（TRACKING_NOT_ACTIVATED、PACKAGE_LOST_CHOICE、PAYMENT_ACTION_REQUIRED），模板、占位符、收件人、无敏感信息
+
+## 功能收尾 E（变更 iteration-5 #410–#416）
+- `NotificationMailpitIntegrationTest` 追加 CASE_SLA_ESCALATED 发运营邮箱（shop.notification.ops-email）
+- `AdminGovernanceHttpIntegrationTest`（MySQL + Redis，真实 HTTP）：队列与时限、规则库、巡检处置、标签退役与批量：权限 403 / 401、参数 400、版本 409、审计
+- `TradeChainIntegrationTest` Order 8：换规格保留属性；改必选后购物车提示、CONFIRM 阻断、结算页与购物车补选、值被撤下、整个属性被撤下
+- `AftersaleChainIntegrationTest` Order 3：plat.final_sale 的买家资格与申请；`TagsRulesSlaIntegrationTest` Order 13：配送默认值进快照、规则库损坏回退；`ListingCatalogIntegrationTest`：类目必备警示进 spec 与校验器；`FulfillmentFlowIntegrationTest`：作业指引在拆分、改仓、补发时带上；`ServiceAppointmentChainIntegrationTest`：去掉全部服务写库

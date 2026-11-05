@@ -413,6 +413,7 @@
 | 363 | 服务时间与节假日 | `BusinessCalendar`（按队列渠道的时区 + 钟面时间，节假日整天不计）；business_hours_only 的策略只有首次响应按服务分钟算；解决时限与暂停顺延按自然时间（设计 §6 只有首次响应标注“服务时间内”，解决 72 小时是自然时间）。节假日表 sys_config cs.sla.holidays（美国联邦假日 2026–2027），在“参数”页改，不建表。CHAT P3 改为服务时间计时（设计 10 分钟“服务时间内”），其余仍自然时间（设计写邮件表单按自然小时）。高峰档与多档时区未做 | 上线前够用 | 客服 §6 | 待回写 |
 | 364 | 升级通知 | 事件 CaseSlaEscalated → 运营邮箱模板 CASE_SLA_ESCALATED，正文写角色。没有按角色找员工邮箱（user 模块没有接口），角色靠工作台待办 CASE_ESCALATED（按 cs:case 权限）。邮箱为空只记日志 | 现有运营告警都走 ops-email | 客服 §6 | 待回写，请用户确认 |
 | 365 | 自动分派 | 表 cs_queue_member；队列 assign_mode ROUND_ROBIN（最久没分派）/ LEAST_LOAD（未结最少）；CaseCreated 提交后分派，任务兜底没成员时留下的；跳过停用员工。不看坐席在线状态与技能。`CsSettingsApi`、后台“队列与时限”页、权限 cs:settings（客服主管） | 规格；在线状态一期没有 | 客服 §6 | 待回写 |
+| 366–367 | （未用） | 这两个编号没有分配给任何变更 | 记录缺号，避免以为漏了回写 | — | 记录 |
 | 368 | 规则库 | 表 compliance_rule_set：内容整体 JSON（词表规则、大写豁免、类目必备警示、配送默认值），DRAFT → PENDING_REVIEW → PUBLISHED，复核人须不同于提交人和最后编辑人，同时只有一个已发布。`RuleBook` 编译与判定，读不到或内容坏了退回上一份（首次为内置） | 规格 | 管理后台 #5 | 待回写 |
 | 369 | 发品校验不退化 | 只外置数据，引擎结构不变；内置 5 条正文逐字迁入第 1 版（V202612225208）；TagsRulesSla 比对库内容与 builtinContent，RuleBookTest 比对判定逐条一致；HTML 与链接是结构规则，留在代码。全大写判定仍大小写敏感。正则灾难回溯只靠双人复核把关，没有运行超时 | 用户要求行为不退化 | Agent 发品 | 待回写 |
 | 370 | 类目警示与配送默认值 | 规则库的必备警示与类目 compliance_flags 取并集（只增不减），进 spec 与校验；配送默认值优先级：产品 > 规则库（路径最深）> 类目 | 不放宽已有要求 | 管理后台 #5 | 待回写 |
@@ -438,3 +439,17 @@
 | 397 | 技师工单页错误态 | 取数失败不再显示“今天没有工单”：404 提示账号没绑定技师，其余显示错误 | 错误被吞 | 管理后台 | 记录 |
 | 398 | 上门时段日期 | 显示 `Sun, Nov 8 · 8:00 AM – 12:00 PM` | 原来是 2026-11-08，不是美国买家习惯 | 买家端结算、预约 | 记录 |
 | 399 | 已登录打开登录页 | 直接回 next（社交绑定步骤除外） | 主流电商做法；原来头部显示已登录、正文要求登录 | 买家端 | 记录 |
+
+## 功能收尾 E（#410–#429，分支 fix/functional-closeout-e）
+
+依据：切片 C 没走到的分支、管理后台写操作真实点击。#430 之前未用的编号留空。dev 不部署本分支：后端修复由集成测试证明，后台前端修复用 worktree 的 admin-web（Vite 代理到 dev 后端，`ADMIN_API_PROXY`）验证。
+
+| # | 主题 | 决定 | 原因 | 影响设计 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| 410 | 必选属性补选 | 购物车行与结算行带 `attrOptions`、`unresolvedAttrs`（缺必选或已选值失效，`LineAttrs.Check.unresolved()`，与提交复核同一判定）与 `CHANGE_LINE_ATTRS` 动作；CONFIRM 对这些行给阻断警告 ATTR_REQUIRED（提交条不可提交，文案 price.warning.ATTR_REQUIRED），提交错误码不变（TRADE_EXT_ATTR_REQUIRED / INVALID）；买家端共用 `LineAttrEditor`：待处理时展开并显示“Please select options”，否则收起成“Edit options”。结算页只改会话、不回写购物车（沿用）。购物车的“去结算”不拦（结算页有阻断与编辑器）。运营把整个属性撤下时编辑器没有下拉，仍可保存清掉失效值 | 运营改必选后已在购物车的行到提交才被拦，页面没有入口，买家卡死；亚马逊、Shopify 都在购物车标出并可就地选 | 专题“模型扩展与打标”§7；买家端购物车、结算 | 待回写 |
+| 411 | 后台接口测试 | `AdminGovernanceHttpIntegrationTest`：队列与时限、规则库、巡检处置、标签退役与批量走真实 HTTP + @RequirePermission + 审计（403 / 401 / 400 / 409） | 切片 C 的测试直接调 api，控制器覆盖只有 5–9% | 工程与交付规范 | 记录 |
+| 412 | 分支补测 | 换规格保留属性、配送默认值进快照（产品 > 规则库 > 类目）、规则库损坏回退（结构错、正则错）、类目必备警示进 spec 与校验器、作业指引在拆分 / 原地改仓 / 补发时带上、plat.final_sale 经买家接口、CaseSlaMailListener 真实 SMTP → Mailpit。调度外壳由 ScheduledJobGuardTest（#328）覆盖，已确认 cs.case-sla、product.compliance-inspection、product.tag-rule-apply 在 JobCatalog 登记 | 切片 C 报告的未验证项 | — | 记录 |
+| 413 | 走出的缺陷 | ① **购物车清空不落库**：`CartItemRow` 用 updateById，默认策略跳过 null，换规格丢属性、改属性为空、去掉全部服务后库里仍是旧值（attr_key 却变了），刷新后回来。`ext_attrs`、`service_offer_ids` 改 `FieldStrategy.ALWAYS`；全仓扫描调用 updateById 且置 null 的赋值，没有同类（服务方恢复用 UpdateWrapper）。② 队列设置非法优先级、非数字员工 id 从 500 改为 400。③ plat.final_sale 的售后资格：截止日显示默认 30 天（节日延长到 1 月 31 日），改为质量问题 90 天；`policyIn` 改为 false（质量问题退货转人工，不能提示政策内自动通过）。④ 改派的服务方下拉不可搜索，服务方多时虚拟列表选不到。⑤ 服务方资质表单提交后不清空，再按回车多出一条重复资质 | 集成测试与写操作 E2E 实测 | 交易购物车；售后资格 | 记录 |
+| 414 | 写操作 E2E | `e2e/walk-admin-write.spec.ts`（`support/staff.ts` 建第二名员工，全程接口，不在页面输入密码，trace 关闭）：22 条写操作真实点击并断言结果，全局配置结束恢复；技能包只暂存。`--workers=1`。买家会话存 `.e2e-auth/write-buyer.json` 复用（发验证码按 IP 每小时 20 次）；线下退款用 paypal-mock 的 `/_mock/refunds/next?status=FAILED` 造渠道失败；stripe-mock 累积的付款失败计数按 iteration-3 演示的做法清理 | 之前走查只看页面能打开 | 工程与交付规范 | 记录 |
+| 415 | Playwright 注意 | `request.newContext()` 会继承 `test.use` 的 storageState，第二名员工的上下文要显式清空 Cookie，否则带着管理员 Cookie 登录会把管理员的会话 id 轮换掉（看起来像“会话被踢”）；AntD 两个汉字的按钮名中间有空格，用 `button()` 工具匹配 | 走查脚本踩坑，不是产品缺陷 | — | 记录 |
+| 416 | `cart-attrs.spec.ts` | 接口用 page.route 给固定组件树，桌面与手机视口各跑：提示、补选、保存，不横向溢出 | dev 没有本分支后端；真实链路在 TradeChain Order 8 | — | 记录 |
