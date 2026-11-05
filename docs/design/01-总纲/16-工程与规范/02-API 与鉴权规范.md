@@ -158,3 +158,11 @@ BizException 到 HTTP 状态码的映射（由 web 模块的全局异常处理�
 - **限频（#180）**：web-admin `VoucherLookupRateLimiter`（`PublicRateLimiter` 在 web-buyer，不能依赖）。
 - **闲置 Key（#276）**：`ApiKeyItem.idle`，只提醒不吊销，见“用户”。
 - **DTO 前缀**：`Svc`（#137）、`SearchOps`（#236）、`SkillRelease`（U4）。
+
+### 验收与功能收尾（2026-11-05）
+
+明细见代码库 `docs/design-changes/iteration-5.md`。
+
+- **void 接口（#393）**：Spring void 接口（约 50 个）是 200 空响应体，api-client 把它当成功；此前按 JSON 解析报错，操作已成功、页面却提示失败。
+- **错误码清理（#345）**：删 4 个死文案 key、10 个未抛错误码，守护测试通过。
+- **非法入参（#413）**：队列设置的非法优先级、非数字员工 id 从 500 改为 400。

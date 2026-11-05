@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# 本地 CI（GitHub Actions 计费停摆期间，与 .github/workflows/ci.yml 同口径的门禁）。
+# 用法：local-ci.sh <worktree 目录> <基线分支，默认 main>；结果摘要写到 <worktree>/target/local-ci/summary.md
+set -uo pipefail
+WT=${1:?worktree}; BASE=${2:-main}
+cd "$WT" || exit 2
+export JAVA_HOME=/opt/homebrew/opt/openjdk@25 TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
+# commitlint 依赖放在仓库外，首次自动安装
+CL=${COMMITLINT_DIR:-$HOME/.cache/shop-ci/commitlint}
+[ -x "$CL/node_modules/.bin/commitlint" ] || { mkdir -p "$CL" && (cd "$CL" && npm init -y >/dev/null && npm i --silent @commitlint/cli @commitlint/config-conventional >/dev/null); }
+OUT="$WT/target/local-ci"; mkdir -p "$OUT"; SUM="$OUT/summary.md"
+echo "| 门禁 | 结果 |" > "$SUM"; echo "| --- | --- |" >> "$SUM"
+FAILED=0
+run() { # 名称 命令...
+  local name=$1; shift
+  if "$@" > "$OUT/$name.log" 2>&1; then echo "| $name | 通过 |" >> "$SUM"; else echo "| $name | **失败**（$OUT/$name.log） |" >> "$SUM"; FAILED=1; fi
+}
+run commitlint bash -c "cp $WT/commitlint.config.mjs $CL/ && $CL/node_modules/.bin/commitlint --config $CL/commitlint.config.mjs --cwd $WT --from \$(git merge-base $BASE HEAD) --to HEAD"
+run spotless ./mvnw -B -q spotless:check
+run table-owners python3 scripts/check-table-owners.py
+run migrations python3 scripts/ops/check-migrations.py "$BASE"
+run script-tests python3 -m unittest discover -s scripts -p 'test_*.py'
+run mocks node --test deploy/docker/easypost-mock/test.mjs deploy/docker/paypal-mock/test.mjs
+run gitleaks bash -c "git diff $BASE...HEAD > $OUT/patch.diff; docker run --rm -v $OUT:/scan -v $WT/.gitleaks.toml:/cfg.toml:ro ghcr.io/gitleaks/gitleaks:v8.28.0 dir /scan/patch.diff --config /cfg.toml --no-banner --redact"
+run trivy-fs scripts/security/trivy-scan.sh fs
+run semgrep bash -c "docker run --rm -v $WT:/src -w /src semgrep/semgrep:1.181.0 sh -c 'if [ -d .semgrep ]; then for r in .semgrep/*.yml; do semgrep --test --metrics=off --config \"\$r\" \"\${r%.yml}.java\" | grep -q \"All tests passed\" || exit 1; done; fi && semgrep scan --metrics=off --config p/java --config p/typescript --config p/react --config p/owasp-top-ten --config p/secrets $( [ -d .semgrep ] && echo --config .semgrep ) --exclude docs --exclude .semgrep --exclude \"**/node_modules\" --exclude \"**/target\" --exclude \"**/.next\" --exclude \"**/dist\" --severity ERROR --error --quiet'"
+# 全量 verify（与他人互斥）
+# 锁目录内记录持有者 pid；持有者已退出则视为陈旧锁
+L=/tmp/shop-full-verify.lock
+until mkdir "$L" 2>/dev/null; do
+  owner=$(cat "$L/pid" 2>/dev/null)
+  if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then rm -rf "$L"; continue; fi
+  if [ -z "$owner" ] && [ -n "$(find "$L" -maxdepth 0 -mmin +150 2>/dev/null)" ]; then rm -rf "$L"; continue; fi
+  sleep 30
+done
+echo $$ > "$L/pid"
+trap 'rm -rf "$L"' EXIT INT TERM
+run backend-verify ./mvnw -B verify
+# 镜像构建：门禁此前不构建镜像，#122 因 Dockerfile COPY 空目录导致部署失败才发现；放在互斥段内避免并发构建挤爆内存
+run images bash -c "docker build -q -t ci-buyer-web:local -f frontend/buyer-web/Dockerfile frontend && docker build -q -t ci-admin-web:local -f frontend/admin-web/Dockerfile frontend && docker build -q -t ci-app:local -f app/Dockerfile . ; rc=\$?; docker rmi ci-buyer-web:local ci-admin-web:local ci-app:local >/dev/null 2>&1; docker image prune -f >/dev/null 2>&1; exit \$rc"
+rm -rf "$L"; trap - EXIT INT TERM
+run diff-coverage-backend scripts/diff-coverage.sh backend "$BASE"
+run frontend bash -c "cd frontend && npm ci --silent && npm run -s lint && npm run -s typecheck && npm run -s test:coverage && npm run -s build"
+run diff-coverage-frontend scripts/diff-coverage.sh frontend "$BASE"
+echo "" >> "$SUM"; echo "本地 CI 于 $(date -u +%FT%TZ) 在 $(git rev-parse --short HEAD) 上运行（基线 ${BASE}）" >> "$SUM"
+cat "$SUM"; exit $FAILED
