@@ -49,6 +49,7 @@ public interface SearchApi {
      * @param deliveryBy PLATFORM / SELLER
      * @param sort 为空按 RELEVANCE
      * @param page 从 1 开始
+     * @param tags 标签筛选（多个为“且”）：只接受定义 buyer_visible 的 code，其他忽略（内部标签不能被探测，变更 iteration-5 #481）
      */
     record SearchQuery(
             String keyword,
@@ -62,7 +63,55 @@ public interface SearchApi {
             String deliveryBy,
             SortType sort,
             int page,
-            int size) {}
+            int size,
+            List<String> tags) {
+
+        public SearchQuery(
+                String keyword,
+                Long frontendCategoryId,
+                List<Long> brandIds,
+                BigDecimal minPrice,
+                BigDecimal maxPrice,
+                Map<Long, List<Long>> attrFilters,
+                boolean inStockOnly,
+                String fulfillmentType,
+                String deliveryBy,
+                SortType sort,
+                int page,
+                int size) {
+            this(
+                    keyword,
+                    frontendCategoryId,
+                    brandIds,
+                    minPrice,
+                    maxPrice,
+                    attrFilters,
+                    inStockOnly,
+                    fulfillmentType,
+                    deliveryBy,
+                    sort,
+                    page,
+                    size,
+                    List.of());
+        }
+
+        public SearchQuery withTags(List<String> codes) {
+            return new SearchQuery(
+                    keyword,
+                    frontendCategoryId,
+                    brandIds,
+                    minPrice,
+                    maxPrice,
+                    attrFilters,
+                    inStockOnly,
+                    fulfillmentType,
+                    deliveryBy,
+                    sort,
+                    page,
+                    size,
+                    codes);
+        }
+    }
 
     /**
      * @param total 款数（family_id 去重计数）
@@ -105,7 +154,7 @@ public interface SearchApi {
             boolean hasInstallService,
             List<String> tags) {}
 
-    /** @param key brand / category / attr:{attrId} */
+    /** @param key brand / category / attr:{attrId} / tag */
     record Facet(String name, String key, List<FacetBucket> buckets) {}
 
     record FacetBucket(String value, String label, long count) {}

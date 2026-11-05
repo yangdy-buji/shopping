@@ -220,12 +220,13 @@ class OfferAdminController {
             @RequestParam(required = false) String productId,
             @RequestParam(required = false) String categoryId,
             @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String tag,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         return offers.listOffers(
                         SELLER,
                         new CatalogAdminApi.OfferQuery(
-                                status, contentReviewStatus, optId(productId), optId(categoryId), keyword, SELLER),
+                                status, contentReviewStatus, optId(productId), optId(categoryId), keyword, SELLER, tag),
                         new PageQuery(page, size))
                 .map(OfferItem::of);
     }

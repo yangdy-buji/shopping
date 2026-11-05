@@ -100,6 +100,9 @@ public class DegradedSearch {
                 && d.deliveryModes().stream().map(DeliveryBy::name).noneMatch(q.deliveryBy()::equals)) {
             return false;
         }
+        if (q.tags() != null && !d.extTags().containsAll(q.tags())) {
+            return false;
+        }
         if (q.attrFilters() != null) {
             for (Map.Entry<Long, List<Long>> e : q.attrFilters().entrySet()) {
                 if (e.getValue() == null || e.getValue().isEmpty()) {

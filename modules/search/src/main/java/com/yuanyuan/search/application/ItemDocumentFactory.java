@@ -140,13 +140,22 @@ public final class ItemDocumentFactory {
                 reviewCount,
                 ratingSort(ratingAvg, reviewCount),
                 List.of(),
-                List.of(),
+                extTags(offers),
                 representative.priceHidden(),
                 p.slug(),
                 p.bulletPoints() == null ? List.of() : List.copyOf(p.bulletPoints()),
                 p.mainImage(),
                 firstOnShelf,
                 suggest));
+    }
+
+    /** 可索引 offer 的标签并集（快照已含产品标，排序保证文档确定）。按标签筛选时再按定义决定买家能用哪些。 */
+    private static List<String> extTags(List<OfferForIndex> offers) {
+        return offers.stream()
+                .flatMap(o -> o.tags() == null ? java.util.stream.Stream.<String>empty() : o.tags().stream())
+                .distinct()
+                .sorted()
+                .toList();
     }
 
     static BigDecimal ratingSort(BigDecimal ratingAvg, int reviewCount) {
