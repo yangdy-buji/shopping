@@ -50,6 +50,8 @@ export interface Criteria {
   q?: string;
   brand: string[];
   attr: string[];
+  /** 标签筛选（变更 iteration-5 #481），后端只接受买家可见的标签。 */
+  tag: string[];
   minPrice?: string;
   maxPrice?: string;
   inStock: boolean;
@@ -65,6 +67,7 @@ export function parseCriteria(sp: PageSearchParams): Criteria {
     q: one(sp.q)?.trim().slice(0, 128) || undefined,
     brand: all(sp.brand).filter((b) => /^\d+$/.test(b)),
     attr: all(sp.attr).filter((a) => /^\d+:\d+$/.test(a)),
+    tag: all(sp.tag).filter((t) => /^[a-z0-9_.]{1,96}$/.test(t)),
     minPrice: price(one(sp.minPrice)),
     maxPrice: price(one(sp.maxPrice)),
     inStock: one(sp.inStock) === "true",
@@ -75,7 +78,7 @@ export function parseCriteria(sp: PageSearchParams): Criteria {
 
 /** 有任何筛选或排序（类目页据此 noindex）。 */
 export function hasRefinements(c: Criteria): boolean {
-  return !!(c.q || c.brand.length || c.attr.length || c.minPrice || c.maxPrice || c.inStock || c.sort);
+  return !!(c.q || c.brand.length || c.attr.length || c.tag.length || c.minPrice || c.maxPrice || c.inStock || c.sort);
 }
 
 /** 页面 URL 的查询串（不含类目；page 为 1 时省略）。 */
@@ -85,6 +88,7 @@ export function toQuery(c: Criteria, overrides: Partial<Criteria> = {}): URLSear
   if (m.q) p.set("q", m.q);
   m.brand.forEach((b) => p.append("brand", b));
   m.attr.forEach((a) => p.append("attr", a));
+  m.tag.forEach((t) => p.append("tag", t));
   if (m.minPrice) p.set("minPrice", m.minPrice);
   if (m.maxPrice) p.set("maxPrice", m.maxPrice);
   if (m.inStock) p.set("inStock", "true");

@@ -101,6 +101,26 @@ describe("我的服务单", () => {
     expect(await screen.findByText(/pay this out manually/)).toBeTruthy();
   });
 
+  it("等待首次回复时显示预计回复时间，已过时不显示（变更 iteration-5 #493）", async () => {
+    const future = new Date(Date.now() + 86_400_000).toISOString();
+    serve({
+      path: "/api/buyer/v1/cs/cases",
+      body: {
+        items: [
+          { ...caseItem, caseNo: "CS2", expectedReplyBy: future },
+          { ...caseItem, caseNo: "CS3", expectedReplyBy: "2020-01-01T00:00:00Z" },
+        ],
+        total: 2,
+        page: 1,
+        size: 20,
+      },
+    });
+    render(<MyCases />);
+    const hints = await screen.findAllByText(/We aim to reply by/);
+    expect(hints).toHaveLength(1);
+    expect(hints[0].textContent).toContain(dateText(future));
+  });
+
   it("没有服务单；改打款被拒", async () => {
     serve(
       { path: "/api/buyer/v1/cs/cases", body: { items: [], total: 0, page: 1, size: 20 } },

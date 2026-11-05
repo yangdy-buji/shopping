@@ -34,7 +34,10 @@ class ExtensionCatalogGuardTest {
     private static List<JavaClass> implementations() {
         List<JavaClass> out = new ArrayList<>();
         for (JavaClass c : PRODUCTION) {
-            if (!c.isInterface() && c.isAssignableTo(ExtensionPoint.class)) {
+            // common 的测试 jar 在 classpath 上，里面是执行器自身的测试实现
+            if (!c.isInterface()
+                    && c.isAssignableTo(ExtensionPoint.class)
+                    && !c.getPackageName().startsWith("com.yuanyuan.common")) {
                 out.add(c);
             }
         }
@@ -93,7 +96,9 @@ class ExtensionCatalogGuardTest {
     void standardPointsAreWired() {
         Set<String> points = new HashSet<>();
         for (JavaClass c : PRODUCTION) {
-            if (c.isInterface() && c.isAssignableTo(ExtensionPoint.class) && !c.isEquivalentTo(ExtensionPoint.class)) {
+            if (c.isInterface()
+                    && c.isAssignableTo(ExtensionPoint.class)
+                    && !c.getPackageName().startsWith("com.yuanyuan.common")) {
                 points.add(c.getSimpleName());
             }
         }

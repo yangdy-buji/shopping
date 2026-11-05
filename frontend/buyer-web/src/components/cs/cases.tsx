@@ -127,6 +127,7 @@ export function MyCases() {
                   {c.caseNo} · {dateText(c.createdAt)}
                   {c.orderNo ? ` · Order ${c.orderNo}` : ""}
                 </p>
+                <ExpectedReply at={c.expectedReplyBy} />
               </div>
               <span className="text-sm">{caseStatusText(c.status)}</span>
             </li>
@@ -139,6 +140,12 @@ export function MyCases() {
 }
 
 /** 服务单详情：对买家可见的消息、补充说明、撤回、结案后评价；赔付记录与赔付券改人工打款。 */
+/** 预计回复时间（高峰期时限放宽，买家要知道；已过时不显示，不做做不到的承诺）。 */
+function ExpectedReply({ at }: { at?: string }) {
+  if (!at || new Date(at).getTime() <= Date.now()) return null;
+  return <p className="text-sm text-ink-muted">We aim to reply by {dateText(at)}</p>;
+}
+
 export function CaseDetailView({ caseNo }: { caseNo: string }) {
   const [data, setData] = useState<CaseDetail | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -177,6 +184,7 @@ export function CaseDetailView({ caseNo }: { caseNo: string }) {
           {s.caseNo} · {caseStatusText(s.status)}
           {s.orderNo ? ` · Order ${s.orderNo}` : ""}
         </p>
+        <ExpectedReply at={s.expectedReplyBy} />
         {data.resolutionSummary && <p className="mt-2">Resolution: {data.resolutionSummary}</p>}
       </div>
       {data.complaint && (

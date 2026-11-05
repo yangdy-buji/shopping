@@ -144,7 +144,7 @@ class SmallFunctionMailListenerTest {
         when(mappings.templates("ProductSubmissionReviewed", "OPS")).thenReturn(List.of("SUBMISSION_REVIEWED"));
         listing("ops@example.test").on(reviewed(false, 3L));
         NotificationSendApi.SendNowCommand c = sent();
-        assertThat(c.requestId()).isEqualTo("SUBMISSION_REVIEWED:5:e1");
+        assertThat(c.requestId()).isEqualTo("SUBMISSION_REVIEWED:5");
         assertThat(c.variables()).containsEntry("result", "rejected").containsEntry("listingTaskId", "3");
     }
 

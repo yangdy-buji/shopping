@@ -109,3 +109,6 @@
 
 ## 功能收尾 E（变更 iteration-5 #413）
 - `BuyerAftersaleService` 资格：不可无理由退货（`PolicySnapshot.nonReturnable`，含 plat.final_sale）的截止日取质量问题 90 天，`policyIn` 为 false；测试 app `AftersaleChainIntegrationTest` Order 3
+
+## 小功能收尾 F2（变更 iteration-5 #501）
+- 扩展点 `domain/ext/AftersalePolicyExt`（`FinalSaleAftersalePolicy`）；`OrderFactsService.policyOf`，静态 `policy` 只给单测用标准实现集

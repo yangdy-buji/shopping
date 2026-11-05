@@ -23,6 +23,7 @@ import {
 } from "antd";
 import { useState } from "react";
 import { Link } from "react-router";
+import { type AdminComponents, request } from "@yuanyuan/api-client";
 import { VirtualConfigFields, fromFulfillmentConfig, toFulfillmentConfig, type VirtualConfigValues } from "./VirtualConfigFields";
 import {
   catalogApi,
@@ -79,10 +80,16 @@ function OffersTab() {
   const qc = useQueryClient();
   const [status, setStatus] = useState<string>();
   const [keyword, setKeyword] = useState<string>();
+  const [tag, setTag] = useState<string>();
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<string>();
   const [creating, setCreating] = useState(false);
-  const offers = useQuery({ queryKey: ["offers", status, keyword, page], queryFn: () => offerApi.list({ status, keyword, page }) });
+  const offers = useQuery({ queryKey: ["offers", status, keyword, tag, page], queryFn: () => offerApi.list({ status, keyword, tag, page }) });
+  // 按标签筛选（变更 iteration-5 #483）。没有标签权限时取不到定义，不显示这个筛选
+  const tagCodes = useQuery({
+    queryKey: ["tag-definitions"],
+    queryFn: () => request<AdminComponents["schemas"]["TagDefinitionItem"][]>("/api/admin/v1/tags/definitions"),
+  });
   const refresh = () => qc.invalidateQueries({ queryKey: ["offers"] });
 
   async function shelf(o: OfferItem, on: boolean) {
@@ -111,6 +118,20 @@ function OffersTab() {
             setPage(1);
           }}
         />
+        {(tagCodes.data ?? []).length > 0 && (
+          <Select
+            allowClear
+            showSearch
+            placeholder="标签"
+            aria-label="标签筛选"
+            style={{ width: 180 }}
+            options={(tagCodes.data ?? []).map((d) => ({ value: d.code!, label: d.code! }))}
+            onChange={(v?: string) => {
+              setTag(v);
+              setPage(1);
+            }}
+          />
+        )}
         <Input.Search placeholder="SKU 或标题" aria-label="搜索商品" allowClear onSearch={(v) => setKeyword(v || undefined)} />
         <Button type="primary" onClick={() => setCreating(true)}>新建商品</Button>
       </Space>

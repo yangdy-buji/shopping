@@ -2765,6 +2765,58 @@
         ]
       }
     },
+    "/api/admin/v1/cs/presence": {
+      "put": {
+        "operationId": "setCsPresence",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCsPresenceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CsPresenceStatus"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "切换在线状态（ONLINE / AWAY / OFFLINE）",
+        "tags": [
+          "admin-cs-presence"
+        ]
+      }
+    },
+    "/api/admin/v1/cs/presence/heartbeat": {
+      "post": {
+        "operationId": "csPresenceHeartbeat",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CsPresenceStatus"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "坐席工作台心跳，返回当前状态",
+        "tags": [
+          "admin-cs-presence"
+        ]
+      }
+    },
     "/api/admin/v1/cs/settings": {
       "get": {
         "operationId": "csSettingsOverview",
@@ -2915,6 +2967,48 @@
           }
         },
         "summary": "整体替换队列成员（员工须存在）",
+        "tags": [
+          "admin-cs-settings"
+        ]
+      }
+    },
+    "/api/admin/v1/cs/settings/queues/{code}/members/{staffId}/skills": {
+      "put": {
+        "operationId": "saveCsMemberSkills",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "staffId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCsMemberSkillsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "成员能处理的工单类型（空表示全部）",
         "tags": [
           "admin-cs-settings"
         ]
@@ -6637,6 +6731,14 @@
           {
             "in": "query",
             "name": "keyword",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tag",
             "required": false,
             "schema": {
               "type": "string"
@@ -18509,6 +18611,14 @@
           }
         }
       },
+      "CsPresenceStatus": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          }
+        }
+      },
       "CsQueueItem": {
         "type": "object",
         "properties": {
@@ -18546,9 +18656,18 @@
           "name": {
             "type": "string"
           },
+          "online": {
+            "type": "boolean"
+          },
           "openCases": {
             "type": "integer",
             "format": "int64"
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "staffId": {
             "type": "string"
@@ -25995,6 +26114,17 @@
           "name"
         ]
       },
+      "SaveCsMemberSkillsRequest": {
+        "type": "object",
+        "properties": {
+          "skills": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "SaveCsMembersRequest": {
         "type": "object",
         "properties": {
@@ -26890,6 +27020,18 @@
             "type": "boolean"
           }
         }
+      },
+      "SetCsPresenceRequest": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "status"
+        ]
       },
       "ShelfBlocker": {
         "type": "object",

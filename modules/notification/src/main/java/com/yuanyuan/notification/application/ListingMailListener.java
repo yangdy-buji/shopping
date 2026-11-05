@@ -88,6 +88,6 @@ class ListingMailListener {
         v.put("listingTaskId", String.valueOf(e.listingTaskId()));
         v.put("adminUrl", adminBaseUrl + "/listing/submissions");
         sender.sendForEvent(new NotificationSendApi.SendNowCommand(
-                REVIEWED + ":" + e.submissionId() + ":" + e.eventId(), REVIEWED, "EMAIL", "ADMIN", 0L, opsEmail, v));
+                REVIEWED + ":" + e.submissionId(), REVIEWED, "EMAIL", "ADMIN", 0L, opsEmail, v));
     }
 }

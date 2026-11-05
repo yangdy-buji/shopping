@@ -6,6 +6,7 @@ import { useMemo } from "react";
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { MENU, filterMenu, type MenuNode } from "../menu";
 import { adminApi } from "../api";
+import { PresenceControl } from "../pages/cs/PresenceControl";
 import { useStaffSession } from "../session";
 
 function toItems(nodes: MenuNode[]): MenuProps["items"] {
@@ -26,6 +27,9 @@ export function AdminLayout() {
     () => toItems(filterMenu(MENU, new Set(session.data?.permissions ?? []))),
     [session.data?.permissions],
   );
+
+  const permissions = session.data?.permissions ?? [];
+  const canHandleCases = permissions.includes("cs:case") || permissions.includes("*");
 
   if (session.isPending) {
     return <Spin size="large" fullscreen tip="加载中" />;
@@ -59,6 +63,7 @@ export function AdminLayout() {
       <Layout>
         <Layout.Header style={{ background: "#fff", paddingInline: 24 }}>
           <Space style={{ float: "right" }}>
+            {canHandleCases && <PresenceControl />}
             <span>{session.data?.displayName}</span>
             <Button size="small" onClick={() => navigate("/account/password")}>
               修改密码

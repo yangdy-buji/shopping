@@ -183,3 +183,9 @@ category、attribute、attribute_value、category_attribute、brand、frontend_c
 - 规则库：`api/ComplianceRulesApi`、`application/listing/ComplianceRuleBook`（30 秒快照）、`ComplianceRulesService`、`ComplianceInspectionJob`；`domain/listing/RuleBook`（判定）、`ContentRules`（结构规则与种子）、`ComplianceInspection`；`ValidationLookups.contentRules()` 默认内置；表 compliance_rule_set、compliance_inspection_case、compliance_whitelist
 - 技能包 1.6.0
 - 测试：`domain/offer/TagMaterializerTest`、`domain/listing/RuleBookTest`；app `TagsRulesSlaIntegrationTest`
+
+## 小功能收尾 F2（变更 iteration-5 #483、#489、#490、#501）
+- `application/offer/TagRuleIncrementalListener` → `EntityTagService.applyRulesFor`；`application/listing/ComplianceInspectionListener` → `ComplianceRulesService.scanOffer` / `scanProduct`；全量任务保留兜底
+- `OfferQuery.tagCode`（查 entity_tag）
+- 扩展点 `domain/offer/ext`：OfferPublishCheckExt、ProductDisplayExt
+- 测试：app `TagsRulesSlaIntegrationTest` Order 24、25

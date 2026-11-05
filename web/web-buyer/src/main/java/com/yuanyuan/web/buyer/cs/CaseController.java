@@ -74,8 +74,12 @@ class CaseController {
             String subject,
             String status,
             String orderNo,
-            Instant createdAt) {
+            Instant createdAt,
+            Instant expectedReplyBy) {
+        /** expectedReplyBy：还没有坐席回复时的预计回复时间（首次响应截止，高峰档已放宽；客服 §6，变更 iteration-5 #493）。 */
         static CaseItem of(CaseSummaryView v) {
+            boolean waitingFirstReply = "NEW".equals(v.status().name())
+                    || "ASSIGNED".equals(v.status().name());
             return new CaseItem(
                     v.caseNo(),
                     v.type().name(),
@@ -83,7 +87,8 @@ class CaseController {
                     v.subject(),
                     v.status().name(),
                     v.orderNo(),
-                    v.createdAt());
+                    v.createdAt(),
+                    waitingFirstReply ? v.slaFirstResponseAt() : null);
         }
     }
 

@@ -125,3 +125,8 @@
 - 隐私回执（`PRIVACY_*`、`ACCOUNT_CLOSED`）优先：先重投，28 次（约 23 小时），载荷 26 小时；其余 8 次（约 3 小时），载荷 6 小时。过期 → FAILED / NOTIFY_RETRY_EXPIRED 计 retry_exhausted
 - `NotificationPrivacyApi.erase` 同时删该收件人待重投的载荷（隐私回执除外），发送日志记 NOTIFY_RECIPIENT_ERASED
 - 测试 `NotificationSendServiceTest`；app `NotificationRetryIntegrationTest`（重投恰好 1 封、耗尽、过期、优先级、事务提交与回滚、提交后无日志、密文与日志无明文、擦除）
+
+## 小功能收尾 F2（变更 iteration-5 #484–#487、#502）
+- `application/WelcomeMailListener`（WELCOME）、`RefundFailedMailListener`（运营）、`CouponMailListener.on(CouponExpiring)`（COUPON_NOTICE 邮件，MARKETING，SendPolicy 判同意）、`ListingMailListener.on(ProductSubmissionReviewed)`（只发 listingTaskId 非空）；映射与模板 5700–5703，映射 3016 加 EMAIL（V202612225701）
+- `domain/ext/TemplateSelectExt`：调用点 `TradeMailListener` 的 ORDER_CONFIRMED；一期没有生产实现。`TradeMailListener.Line.tags` 旧摘要读出为空
+- 测试 `application/SmallFunctionMailListenerTest`、`TemplateSelectExtTest`；app `NotificationMailpitIntegrationTest`（真实 SMTP）

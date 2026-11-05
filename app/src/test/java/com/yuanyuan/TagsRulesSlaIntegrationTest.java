@@ -814,6 +814,9 @@ class TagsRulesSlaIntegrationTest {
         seedCatalog();
         jdbc.sql("UPDATE compliance_inspection_case SET status = 'CLEARED'").update();
         jdbc.sql("DELETE FROM compliance_whitelist").update();
+        jdbc.sql("UPDATE offer SET status = 'ON_SHELF' WHERE id = ?")
+                .param(OFFER)
+                .update();
         publish(new com.yuanyuan.events.product.OfferChanged(
                 java.util.UUID.randomUUID().toString(),
                 String.valueOf(OFFER),

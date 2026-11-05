@@ -3,6 +3,7 @@ import { type AdminComponents, errorMessage, request } from "@yuanyuan/api-clien
 import { Alert, App, Button, Card, Form, Input, Modal, Select, Space, Switch, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { Link } from "react-router";
+import { CASE_TYPE } from "./csApi";
 
 type S = AdminComponents["schemas"];
 type Overview = S["CsSettingsOverview"];
@@ -72,6 +73,36 @@ function QueueModal({ queue, staff, onClose }: { queue: Queue; staff: Overview["
             options={(staff ?? []).map((a) => ({ value: a.staffId, label: a.name ?? a.staffId }))}
           />
         </Form.Item>
+        {(members.data ?? []).length > 0 && (
+          <Form.Item label="成员技能（能处理的工单类型，空表示全部；在线且会处理的优先，没人在线时工单留在队列）">
+            <Space direction="vertical" style={{ width: "100%" }}>
+              {(members.data ?? []).map((m) => (
+                <Space key={m.staffId} wrap>
+                  <Tag color={m.online ? "green" : "default"}>
+                    {`${m.name ?? m.staffId}：${m.online ? "在线" : "离线"}`}
+                  </Tag>
+                  <Select
+                    aria-label={`${m.name ?? m.staffId} 的技能`}
+                    mode="multiple"
+                    style={{ minWidth: 220 }}
+                    defaultValue={m.skills ?? []}
+                    options={Object.entries(CASE_TYPE).map(([value, label]) => ({ value, label }))}
+                    onChange={async (skills: string[]) => {
+                      try {
+                        await request(`${base}/queues/${queue.code}/members/${m.staffId}/skills`, {
+                          method: "PUT",
+                          body: { skills },
+                        });
+                      } catch (e) {
+                        message.error(errorMessage(e, "操作失败"));
+                      }
+                    }}
+                  />
+                </Space>
+              ))}
+            </Space>
+          </Form.Item>
+        )}
         <Form.Item name="hours" label={'服务时间（按渠道，如 {"CHAT":{"zone":"America/New_York","open":"08:00","close":"20:00"}}）'}>
           <Input.TextArea aria-label="服务时间" rows={4} style={{ fontFamily: "monospace" }} />
         </Form.Item>

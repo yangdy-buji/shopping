@@ -1,6 +1,6 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { parseCriteria, type ItemCard, type SearchResponse } from "@/lib/catalog";
+import { hasRefinements, parseCriteria, toApiQuery, type ItemCard, type SearchResponse } from "@/lib/catalog";
 import { HomeFloors } from "./home-floors";
 import { ProductCard } from "./product-card";
 import { SearchBox } from "./search-box";
@@ -61,6 +61,7 @@ describe("搜索结果", () => {
       { name: "Category", key: "category", buckets: [{ value: "11", label: "Drinkware", count: 5 }] },
       { name: "Brand", key: "brand", buckets: [{ value: "7", label: "Acme", count: 5 }] },
       { name: "Color", key: "attr:501", buckets: [{ value: "2", label: "Blue", count: 2 }] },
+      { name: "Highlights", key: "tag", buckets: [{ value: "plat.final_sale", label: "Final sale", count: 1 }] },
       { name: "Odd", key: "other", buckets: [] },
     ],
     relaxedQuery: true,
@@ -95,6 +96,18 @@ describe("搜索结果", () => {
     expect(screen.getByText("No results found")).toBeTruthy();
     expect(screen.queryByRole("navigation", { name: "Pagination" })).toBeNull();
     expect(screen.getByRole("link", { name: "Clear filters" }).getAttribute("href")).toBe("/c/kitchen-1");
+  });
+
+  it("标签筛选：分面渲染成勾选框，已选的保持勾选，非法值丢弃（变更 iteration-5 #481）", () => {
+    const criteria = parseCriteria({ tag: ["plat.final_sale", "<x>"] });
+    expect(criteria.tag).toEqual(["plat.final_sale"]);
+    render(<SearchResults result={result} criteria={criteria} basePath="/search" categoryLink={(id) => id} />);
+    const box = screen.getByLabelText(/Final sale/) as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    expect(box.name).toBe("tag");
+    expect(box.value).toBe("plat.final_sale");
+    expect(toApiQuery(criteria).getAll("tag")).toEqual(["plat.final_sale"]);
+    expect(hasRefinements(criteria)).toBe(true);
   });
 
   it("单条结果的文案", () => {

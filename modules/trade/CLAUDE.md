@@ -198,3 +198,8 @@
 ## 功能收尾 E（变更 iteration-5 #410、#413）
 - `LineAttrs.Check.unresolved()`：缺必选或已选值失效；`CartViews` / `CheckoutViews` 据此给行上的 `attrOptions`、`unresolvedAttrs`、`CHANGE_LINE_ATTRS` 与阻断警告 `PriceWarnings.ATTR_REQUIRED`，提交复核（requireLineAttrs）错误码不变
 - `CartItemRow.extAttrs`、`serviceOfferIds` 为 `FieldStrategy.ALWAYS`：清空要写 NULL。新增可清空字段时同样处理，updateById 默认跳过 null
+
+## 小功能收尾 F2（变更 iteration-5 #488、#500–#503）
+- 扩展点 `domain/ext`：CartAddCheckExt、OrderSubmitCheckExt、SplitRule、OrderCreatedExt（调用点 `application/order/OrderCreatedExtListener`，一期没有生产实现）。新增判定优先写成实现类，不要再在流程里按 code 判断
+- `CheckoutCalculator.dropRetiredAttrs` → changes EXT_ATTR_DROPPED；`verifySubmit` 对确认后才废弃的走 TRADE_PRICE_CHANGED
+- `OrderEvents.lines` 带 tags 与 extAttrs；测试 `application/order/OrderEventsTest`、`OrderCreatedExtListenerTest`；app `TradeChainIntegrationTest` Order 9

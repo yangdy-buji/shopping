@@ -1269,13 +1269,13 @@ class TradeChainIntegrationTest {
                         "enumValues",
                         List.of(Map.of("value", "X", "label", "X")),
                         "targets",
-                        List.of("CART_ITEM"),
+                        List.of("OFFER", "CART_ITEM", "ORDER_ITEM"),
                         "writableBy",
                         List.of("OPS", "BUYER"),
                         "buyerVisible",
                         true,
                         "propagate",
-                        List.of("CART_ITEM", "ORDER_ITEM")));
+                        List.of("OFFER", "CART_ITEM", "ORDER_ITEM")));
         JsonNode active = adminOk(
                 "POST",
                 "/api/admin/v1/tags/definitions/" + code + "/activate",

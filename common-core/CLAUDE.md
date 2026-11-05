@@ -46,3 +46,6 @@
 
 ## 功能收尾 C（变更 iteration-5 #350）
 - `common.ext.Capability`（能力枚举与位号，offer.cap_flags、ext_capability_bit 同一份）；资源文件追加切片 C 段
+
+## 小功能收尾 F2（变更 iteration-5 #500）
+- `common.ext`：`ExtensionPoint`、`Extension`、`ExtensionPointSpec`、`ExecutionPolicy`、`FailureMode`、`TagContext`、`ExtensionMatch`（语法见类注释）；`Capability.deniedBy`

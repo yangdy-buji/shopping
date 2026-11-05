@@ -75,3 +75,11 @@
 | 买家“联系客服”签名令牌 | `POST /api/buyer/v1/cs/contact-token`：外部客服工具接入时前端才调用（iteration-3 #127），接入清单见 channel-open CLAUDE.md | 买家会话 |
 
 搜索索引重建已有页面：管理后台“搜索运营”的状态区（需要 system:config）。
+
+## 8. 搜索 extTags 回填（小功能收尾 F2，变更 iteration-5 #480）
+
+映射不用改（`ext_tags` 一直在 `item-index.json`），老文档里是空值，部署后要回填一次才能按标签筛到存量商品：
+
+1. 什么都不做：worker 每日 04:20（洛杉矶）全量重建，第二天生效。
+2. 要立刻生效：后台“搜索运营”状态区点“重建索引”（权限 system:config）。新建 `item_v*` → 导入 → 数量校验 → 原子切别名 → 删旧，重建期间搜索不中断。
+3. 核对：`GET /api/buyer/v1/catalog/search?tag=plat.final_sale` 有结果；重建结果看状态区的“上次结果”。失败时别名不变，买家还在旧索引上。

@@ -150,3 +150,6 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 
 ## 最后一轮全量验证（变更 iteration-5 #430）
 - `ListSlotsQuery.heldSlotId`：结算页本人占用的时段在合并时优先展示且可选（不被其他服务方同窗口的时段替换）；测试 app 的 `ServiceAppointmentChainIntegrationTest#heldSlotStaysSelectedWhenItFillsUpAndAnotherProviderHasTheSameWindow`
+
+## 小功能收尾 F2（变更 iteration-5 #501、#502）
+- 扩展点：`domain/ext/PickInstructionExt`（4 个实现，`WorkInstructions.of(executor, …)`）；`application/FulfillmentHandler`（`VirtualFulfillmentHandler`；`FulfillCreator` 是默认实物处理器，幂等判定在选择之前）。按标签的变体一期没有

@@ -60,3 +60,6 @@
 ## 非功能收尾 N（变更 iteration-5 #450、#454）
 - `resilience.ChannelCircuitBreaker`：外部渠道熔断（resilience4j 核心包）。设定读 `shop.channel.breaker.{channel}.*` → `shop.channel.breaker.*` → 基线默认；打开抛调用方给的异常，`CallNotPermittedException` 不外泄；指标 `shop_channel_breaker_state{channel}`、`shop_channel_breaker_rejected_total{channel}`。测试 `resilience/ChannelCircuitBreakerTest`
 - `event.ListenerConcurrencyLimit`：TaskDecorator，任务在自己的虚拟线程里等信号量，提交方不阻塞；指标 `shop_event_listener_active`、`_waiting`。测试 `event/ListenerConcurrencyLimitTest`
+
+## 小功能收尾 F2（变更 iteration-5 #500）
+- `common.ext.ExtensionExecutor`：扩展点执行器（`first` / `all` / `reduce`，策略看扩展点的 `@ExtensionPointSpec`）。单例就绪后收集实现并校验，校验失败即启动失败；单测 `ExtensionExecutor.of(...)`。测试 `ext/ExtensionExecutorTest`；全仓守护 app `ExtensionCatalogGuardTest`、`ArchitectureRules`

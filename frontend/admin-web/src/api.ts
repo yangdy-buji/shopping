@@ -337,7 +337,7 @@ export const libraryApi = {
 };
 
 export const offerApi = {
-  list: (params: { status?: string; keyword?: string; page?: number }) =>
+  list: (params: { status?: string; keyword?: string; tag?: string; page?: number }) =>
     request<S["PageResultOfferItem"]>(`${O}?${qs({ page: 1, size: 20, ...params })}`),
   get: (id: string) => request<OfferDetail>(`${O}/${id}`),
   create: (body: SaveOfferRequest) => request<S["SaveOfferResponse"]>(O, { method: "POST", body }),

@@ -210,21 +210,19 @@ class NotificationMailpitIntegrationTest {
         expiring(coupon, "No consent");
         await().atMost(Duration.ofSeconds(30))
                 .pollInterval(Duration.ofMillis(500))
-                .untilAsserted(
-                        () -> assertThat(jdbc.sql("SELECT status FROM notification_send_log WHERE request_id = ?")
-                                        .param("COUPON_NOTICE:" + coupon)
-                                        .query(String.class)
-                                        .list())
-                                .containsExactly("SUPPRESSED"));
+                .untilAsserted(() -> assertThat(jdbc.sql("SELECT status FROM notification_send_log WHERE event_id = ?")
+                                .param("COUPON_NOTICE:" + coupon)
+                                .query(String.class)
+                                .list())
+                        .containsExactly("SUPPRESSED"));
         assertThat(search(email).path("messages")).isEmpty();
         await().atMost(Duration.ofSeconds(30))
                 .pollInterval(Duration.ofMillis(500))
-                .untilAsserted(
-                        () -> assertThat(jdbc.sql("SELECT status FROM notification_send_log WHERE request_id = ?")
-                                        .param("INBOX:COUPON_NOTICE:" + coupon)
-                                        .query(String.class)
-                                        .list())
-                                .containsExactly("SENT"));
+                .untilAsserted(() -> assertThat(jdbc.sql("SELECT status FROM notification_send_log WHERE event_id = ?")
+                                .param("INBOX:COUPON_NOTICE:" + coupon)
+                                .query(String.class)
+                                .list())
+                        .containsExactly("SENT"));
     }
 
     private JsonNode awaitOpsMail(String subjectPart) {
