@@ -7,6 +7,11 @@ public interface ValidationLookups {
 
     Optional<ListingCatalog.Category> category(long categoryId);
 
+    /** 内容规则（规则库已发布版本）；默认内置规则。 */
+    default RuleBook contentRules() {
+        return ContentRules.BUILTIN;
+    }
+
     /** 当前类目规范的 ETag（由规范生成器按类目内容计算）。 */
     String currentSpecEtag(ListingCatalog.Category category);
 

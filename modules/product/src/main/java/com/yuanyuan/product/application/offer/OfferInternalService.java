@@ -61,6 +61,7 @@ public class OfferInternalService implements OfferInternalApi {
     private static final TypeReference<List<AttrOptionInput>> ATTR_OPTIONS = new TypeReference<>() {};
 
     private final ExtDefinitionQueryApi extDefinitions;
+    private final com.yuanyuan.product.application.listing.ComplianceRuleBook ruleBook;
     private final OfferMapper offers;
     private final ProductMapper products;
     private final CategoryMapper categories;
@@ -84,7 +85,9 @@ public class OfferInternalService implements OfferInternalApi {
             ProductSupport support,
             OfferServiceMapper offerServices,
             com.yuanyuan.product.infrastructure.price.OfferDailySalesMapper dailySales,
-            ExtDefinitionQueryApi extDefinitions) {
+            ExtDefinitionQueryApi extDefinitions,
+            com.yuanyuan.product.application.listing.ComplianceRuleBook ruleBook) {
+        this.ruleBook = ruleBook;
         this.extDefinitions = extDefinitions;
         this.dailySales = dailySales;
         this.offerServices = offerServices;
@@ -284,7 +287,10 @@ public class OfferInternalService implements OfferInternalApi {
         SaleMode saleMode = SaleMode.valueOf(o.saleMode);
         ShipRestriction ship = support.read(p.shipRestriction, ShipRestriction.class);
         if (ship == null && c != null) {
-            ship = support.read(c.shipRestriction, ShipRestriction.class);
+            // 规则库的类目配送限制默认值优先于类目自身的默认（iteration-5 #370）
+            ship = ruleBook.current()
+                    .shipDefault(c.path)
+                    .orElseGet(() -> support.read(c.shipRestriction, ShipRestriction.class));
         }
         List<DeliveryBy> deliveryModes =
                 o.deliveryModes == null ? List.of() : support.readDeliveryModes(o.deliveryModes);

@@ -274,6 +274,21 @@ public class OfferShelfService {
         return new BatchResult(ok, failed);
     }
 
+    /** 巡检驳回：内容审核置 REJECTED（改完重新过审才能上架），在售的同时下架（变更 iteration-5 #371）。 */
+    public void rejectForCompliance(OfferRow o, String note) {
+        update(
+                o,
+                w -> w.set("content_review_status", ContentReviewStatus.REJECTED.name())
+                        .set("content_review_note", note)
+                        .set("publish_intent", false));
+        o.contentReviewStatus = ContentReviewStatus.REJECTED.name();
+        o.publishIntent = false;
+        emit(o, OfferChangeType.EDITED, Set.of("contentReviewStatus"));
+        if (OfferStatus.ON_SHELF.name().equals(o.status)) {
+            takeOff(o);
+        }
+    }
+
     private void takeOff(OfferRow o) {
         OfferRules.requireCanOffShelf(OfferStatus.valueOf(o.status));
         update(o, w -> w.set("status", OfferStatus.OFF_SHELF.name()).set("publish_intent", false));

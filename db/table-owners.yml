@@ -81,6 +81,9 @@ inventory:
   - stock_velocity
   - zip3_region
 product:
+  - compliance_rule_set
+  - compliance_inspection_case
+  - compliance_whitelist
   - entity_tag
   - tag_rule
   - recall_case

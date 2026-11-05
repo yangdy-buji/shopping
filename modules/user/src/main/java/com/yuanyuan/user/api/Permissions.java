@@ -11,6 +11,16 @@ public final class Permissions {
     public static final String PRODUCT_CATEGORY = "product:category";
     public static final String PRODUCT_OFFER = "product:offer";
     public static final String PRODUCT_OFFER_CAPABILITY = "product:offer:capability";
+    /** 标签与扩展属性定义、规则打标（管理后台 #22）；能力变更双人复核。 */
+    public static final String EXT_DEFINITION = "ext:definition";
+    /** 给商品与订单打标、批量打标（管理后台 #22）。 */
+    public static final String EXT_TAG = "ext:tag";
+    /** 合规规则库：草稿、提交、复核发布（管理后台 #5）。 */
+    public static final String LISTING_RULES = "listing:rules";
+    /** 已上架商品巡检：下架、驳回、白名单（管理后台 #5）。 */
+    public static final String LISTING_INSPECTION = "listing:inspection";
+    /** 客服队列、处理时限与成员（客服 §6）。 */
+    public static final String CS_SETTINGS = "cs:settings";
     public static final String PRODUCT_PRICE = "product:price";
     public static final String PRODUCT_REVIEW = "product:review";
     public static final String INVENTORY_ADJUST = "inventory:adjust";
@@ -112,6 +122,11 @@ public final class Permissions {
             new Definition(PRODUCT_CATEGORY, "类目与属性", false),
             new Definition(PRODUCT_OFFER, "商品管理", false),
             new Definition(PRODUCT_OFFER_CAPABILITY, "商品能力设置（不可搜索、隐藏价格）", true),
+            new Definition(EXT_DEFINITION, "标签与扩展属性定义", true),
+            new Definition(EXT_TAG, "商品与订单打标", false),
+            new Definition(LISTING_RULES, "合规规则库", true),
+            new Definition(LISTING_INSPECTION, "商品巡检处理", true),
+            new Definition(CS_SETTINGS, "客服队列与处理时限设置", true),
             new Definition(PRODUCT_PRICE, "价格管理", false),
             new Definition(PRODUCT_REVIEW, "商品审核", false),
             new Definition(INVENTORY_ADJUST, "库存调整", false),

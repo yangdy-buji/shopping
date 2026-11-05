@@ -79,7 +79,7 @@ final class BodyChecks extends ListingCheck {
             }
             content(section, i + 1, l);
             if (checkCaps) {
-                for (ContentRules.Hit h : ContentRules.allCaps(l, doc.brand())) {
+                for (ContentRules.Hit h : lookups.contentRules().allCaps(l, doc.brand())) {
                     issues.section(
                             h.code(),
                             IssueSeverity.WARNING,
@@ -98,16 +98,16 @@ final class BodyChecks extends ListingCheck {
             markup = ContentRules.link(text);
         }
         report(section, line, markup, "plain Markdown without HTML or links");
-        report(section, line, ContentRules.priceOrPromo(text), "no price, money amount, discount or promotion");
+        report(section, line, lookups.contentRules().priceOrPromo(text), "no price, money amount, discount or promotion");
         report(
                 section,
                 line,
-                ContentRules.healthClaim(text),
+                lookups.contentRules().healthClaim(text),
                 "no disease or medical claims, no unverified certifications");
         report(
                 section,
                 line,
-                ContentRules.prohibited(text),
+                lookups.contentRules().prohibited(text),
                 "factual wording without superlatives, rankings or guarantees");
     }
 

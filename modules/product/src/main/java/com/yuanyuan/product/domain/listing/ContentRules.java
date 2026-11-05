@@ -1,21 +1,24 @@
 package com.yuanyuan.product.domain.listing;
 
+import com.yuanyuan.product.api.ComplianceRulesApi.RuleSetContent;
+import com.yuanyuan.product.api.ComplianceRulesApi.WordRule;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * 正文内容规则（违禁词、功效宣称与未经证实的认证、价格促销与金额、原始 HTML 与外链、全大写单词）。每个规则返回全部命中（每处一条
- * Issue），不只第一处。一期内置词表；运营维护的合规规则库（compliance_rule，站内发品助手一并上线）就绪后改为从规则库加载。
+ * Issue），不只第一处。HTML 与链接是结构规则，留在这里；词表规则的判定在 {@link RuleBook}（规则库已发布版本），这里的常量是种子。
  */
 public final class ContentRules {
 
     private ContentRules() {}
 
     public record Hit(IssueCode code, String matched) {}
+
 
     private static final Pattern HTML = Pattern.compile(
             "<\\s*/?\\s*[a-zA-Z][a-zA-Z0-9-]*(\\s[^<>]*)?/?\\s*>|<!--|javascript\\s*:|on[a-z]+\\s*=\\s*[\"']",
@@ -61,15 +64,16 @@ public final class ContentRules {
                     + "|\\bhottest\\b|\\bmiracle\\b)",
             Pattern.CASE_INSENSITIVE);
 
-    /** 全大写单词：4 个字母以上（大小写敏感），常见缩写、单位、接口与认证名除外，品牌名中的大写词也除外。 */
-    private static final Pattern ALL_CAPS_WORD = Pattern.compile("\\b[A-Z]{4,}\\b");
-
+    /** 全大写单词的豁免：常见缩写、单位、接口与认证名（4 个字母以上才查，判定在 RuleBook）。 */
     private static final Set<String> CAPS_ALLOWED = Set.of(
             "HDMI", "QLED", "OLED", "AMOLED", "NVME", "SATA", "PCIE", "DDR4", "DDR5", "HEPA", "MIDI", "IPX4", "IPX7",
             "WIFI", "ANSI", "CPSIA", "NIOSH", "ASTM", "NEMA", "IEEE", "QWERTY", "AZERTY", "QWERTZ", "WLAN", "DSLR",
             "SDXC", "SDHC", "AAAA", "DLSS", "UHD", "PFAS", "PFOA", "ENERGY", "STAR", "LIPO", "USPS", "NOAA", "NASA",
             "JPEG", "MPEG", "ISBN", "GTIN", "ASIN", "EPEAT", "RoHS", "NSF", "FSC", "CSA", "SAE", "AWG", "VESA", "NTSC",
             "HDCP", "ATSC", "AMD", "UEFI", "BIOS", "LPDDR", "GDDR", "ISO", "CMYK", "DPI");
+
+    /** 内置规则（不依赖规则库的路径与读不到规则库时用）。必须放在所有 Pattern 常量之后。 */
+    public static final RuleBook BUILTIN = RuleBook.of(builtinContent());
 
     public static List<Hit> html(String text) {
         return findAll(HTML, text, IssueCode.CONTENT_HTML);
@@ -80,43 +84,40 @@ public final class ContentRules {
     }
 
     public static List<Hit> priceOrPromo(String text) {
-        return findAll(PRICE, text, IssueCode.CONTENT_PRICE_OR_PROMO);
+        return BUILTIN.priceOrPromo(text);
     }
 
     public static List<Hit> prohibited(String text) {
-        return findAll(PROHIBITED, text, IssueCode.CONTENT_PROHIBITED_WORD);
+        return BUILTIN.prohibited(text);
     }
 
     public static List<Hit> healthClaim(String text) {
-        List<Hit> out = new ArrayList<>(findAll(HEALTH_PHRASE, text, IssueCode.CONTENT_HEALTH_CLAIM));
-        if (text == null) {
-            return out;
-        }
-        for (String sentence : text.split("[.!?\\n;]")) {
-            Matcher v = HEALTH_VERB.matcher(sentence);
-            Matcher d = DISEASE.matcher(sentence);
-            if (v.find() && d.find()) {
-                out.add(new Hit(IssueCode.CONTENT_HEALTH_CLAIM, v.group() + " … " + d.group()));
-            }
-        }
-        return out;
+        return BUILTIN.healthClaim(text);
     }
 
     /** 全大写单词（WARNING）；exempt 中出现的单词（如品牌名 ASUS）不算。 */
     public static List<Hit> allCaps(String text, String exempt) {
-        List<Hit> out = new ArrayList<>();
-        if (text == null) {
-            return out;
-        }
-        String brandWords = exempt == null ? "" : " " + exempt.toUpperCase(Locale.ROOT) + " ";
-        Matcher m = ALL_CAPS_WORD.matcher(text);
-        while (m.find()) {
-            String w = m.group();
-            if (!CAPS_ALLOWED.contains(w) && !brandWords.matches("(?s).*\\b" + Pattern.quote(w) + "\\b.*")) {
-                out.add(new Hit(IssueCode.CONTENT_PROHIBITED_WORD, w));
-            }
-        }
-        return out;
+        return BUILTIN.allCaps(text, exempt);
+    }
+
+    /**
+     * 内置规则内容：规则库的种子（迁移 V202612225208 写入第 1 版，app 集成测试比对库里内容与这里逐项一致）。规则库读不到时也退回它。
+     */
+    public static RuleSetContent builtinContent() {
+        return new RuleSetContent(
+                List.of(
+                        regex("builtin.price", RuleBook.PRICE, PRICE),
+                        regex("builtin.health-phrase", RuleBook.HEALTH_PHRASE, HEALTH_PHRASE),
+                        regex("builtin.health-verb", RuleBook.HEALTH_VERB, HEALTH_VERB),
+                        regex("builtin.disease", RuleBook.DISEASE, DISEASE),
+                        regex("builtin.prohibited", RuleBook.PROHIBITED, PROHIBITED)),
+                new TreeSet<>(CAPS_ALLOWED).stream().toList(),
+                List.of(),
+                List.of());
+    }
+
+    private static WordRule regex(String code, String kind, Pattern p) {
+        return new WordRule(code, kind, "REGEX", p.pattern());
     }
 
     private static List<Hit> findAll(Pattern p, String text, IssueCode code) {
