@@ -910,9 +910,57 @@ class TradeChainIntegrationTest {
                         .query(String.class)
                         .single())
                 .hasSize(16);
+        // 购物车改参数：attr_key 跟着变；改回去
+        String beforeKey = lampAttrKey();
+        JsonNode cartPage = body(buyer.get("/api/buyer/v1/cart"));
+        String lampLine = lampLineKey(cartPage, lamp);
+        JsonNode changedCart = body(buyer.post(
+                "/api/buyer/v1/cart/actions",
+                "{\"expectVersion\":" + cartPage.get("version").asLong() + ",\"requestSeq\":1,\"actions\":["
+                        + "{\"type\":\"CHANGE_LINE_ATTRS\",\"lineKey\":\"" + lampLine
+                        + "\",\"extAttrs\":{\"plat.packing_slip\":\"STANDARD\"}}]}"));
+        assertThat(lampAttrKey()).isNotEqualTo(beforeKey);
+        // 再加一行同商品选 GIFT，把 STANDARD 行改成 GIFT：撞行合并为一行两件
+        assertThat(buyer.post(
+                                "/api/buyer/v1/cart/items",
+                                "{\"offerId\":\"" + lamp
+                                        + "\",\"quantity\":\"1\",\"extAttrs\":{\"plat.packing_slip\":\"GIFT\"}}")
+                        .statusCode())
+                .isEqualTo(200);
+        JsonNode twoLines = body(buyer.get("/api/buyer/v1/cart"));
+        String standardLine = lampLineKeyWith(twoLines, lamp, "STANDARD");
+        body(buyer.post(
+                "/api/buyer/v1/cart/actions",
+                "{\"expectVersion\":" + twoLines.get("version").asLong() + ",\"requestSeq\":2,\"actions\":["
+                        + "{\"type\":\"CHANGE_LINE_ATTRS\",\"lineKey\":\"" + standardLine
+                        + "\",\"extAttrs\":{\"plat.packing_slip\":\"GIFT\"}}]}"));
+        assertThat(jdbc.sql("SELECT quantity FROM cart_item WHERE user_id = ? AND offer_id = ?")
+                        .param(Long.parseLong(buyerId))
+                        .param(Long.parseLong(lamp))
+                        .query(java.math.BigDecimal.class)
+                        .single())
+                .isEqualByComparingTo("2");
+        JsonNode finalCart = body(buyer.get("/api/buyer/v1/cart"));
+        body(buyer.post(
+                "/api/buyer/v1/cart/actions",
+                "{\"expectVersion\":" + finalCart.get("version").asLong() + ",\"requestSeq\":3,\"actions\":["
+                        + "{\"type\":\"CHANGE_QTY\",\"lineKey\":\"" + lampLineKey(finalCart, lamp)
+                        + "\",\"quantity\":\"1\"}]}"));
+        assertThat(changedCart.get("version").asLong()).isPositive();
         add(sofa, 1);
 
-        JsonNode page = checkoutFromCart();
+        JsonNode created = checkoutFromCart();
+        // 结算页改参数只改会话：改成 STANDARD 再改回 GIFT，非法值被拒
+        String checkoutLine = jdbc.sql("SELECT id FROM cart_item WHERE user_id = ? AND offer_id = ?")
+                .param(Long.parseLong(buyerId))
+                .param(Long.parseLong(lamp))
+                .query(String.class)
+                .single();
+        JsonNode page = checkoutAttr(created, checkoutLine, "STANDARD", 200);
+        page = checkoutAttr(page, checkoutLine, "GIFT", 200);
+        checkoutAttr(page, checkoutLine, "NOPE", 400);
+        page = body(
+                buyer.get("/api/buyer/v1/checkout/sessions/" + page.get("sid").asString()));
         // 同仓，但大件单独成组：两张子单
         assertThat(component(page, "submitBar").get("data").get("orderCount").asInt())
                 .isEqualTo(2);
@@ -963,6 +1011,64 @@ class TradeChainIntegrationTest {
         var forAftersale = tradeInternal.getOrderForAftersale(sofaOrder, null);
         assertThat(forAftersale.items().getFirst().extAttrs()).containsKey("plat.final_sale");
 
+        // 订单标：物化到子单、不动订单版本；不适用的层级被拒；撤销留记录
+        Integer orderVersion = jdbc.sql("SELECT version FROM trade_order WHERE order_no = ?")
+                .param(sofaOrder)
+                .query(Integer.class)
+                .single();
+        JsonNode orderTags =
+                adminOk("POST", "/api/admin/v1/tags/entities/ORDER/" + sofaOrder, Map.of("code", "plat.expedited"));
+        assertThat(orderTags.get(0).get("status").asString()).isEqualTo("ACTIVE");
+        assertThat(column("SELECT tags FROM trade_order WHERE order_no = ?", sofaOrder))
+                .contains("plat.expedited");
+        assertThat(jdbc.sql("SELECT version FROM trade_order WHERE order_no = ?")
+                        .param(sofaOrder)
+                        .query(Integer.class)
+                        .single())
+                .isEqualTo(orderVersion);
+        HttpResponse<String> wrongLevel = admin.send(
+                "POST", "/api/admin/v1/tags/entities/PARENT_ORDER/" + parent, "{\"code\":\"plat.expedited\"}", true);
+        assertThat(wrongLevel.body()).contains("TRADE_ORDER_TAG_NOT_ALLOWED");
+        JsonNode revoked =
+                adminOk("DELETE", "/api/admin/v1/tags/entities/ORDER/" + sofaOrder + "/plat.expedited", null);
+        assertThat(revoked.get(0).get("status").asString()).isEqualTo("REVOKED");
+        assertThat(jdbc.sql("SELECT tags FROM trade_order WHERE order_no = ?")
+                        .param(sofaOrder)
+                        .query(String.class)
+                        .optional())
+                .isEmpty();
+
+        // 必选属性：加购没选被拒；立即购买建会话不校验，提交时阻断
+        adminOk(
+                "PUT",
+                "/api/admin/v1/tags/offers/" + lamp + "/attr-options",
+                Map.of(
+                        "options",
+                        List.of(Map.of("code", "plat.packing_slip", "values", List.of("GIFT"), "required", true))));
+        HttpResponse<String> missing =
+                buyer.post("/api/buyer/v1/cart/items", "{\"offerId\":\"" + lamp + "\",\"quantity\":\"1\"}");
+        assertThat(missing.body()).contains("TRADE_EXT_ATTR_REQUIRED");
+        JsonNode buyNow = body(buyer.post(
+                "/api/buyer/v1/checkout/sessions",
+                "{\"source\":\"BUY_NOW\",\"addressId\":\"" + addressId + "\",\"buyNowLines\":[{\"offerId\":\"" + lamp
+                        + "\",\"quantity\":\"1\"}]}"));
+        HttpResponse<String> blocked = buyer.post(
+                "/api/buyer/v1/checkout/sessions/" + buyNow.get("sid").asString() + "/submit",
+                "{\"expectVersion\":" + buyNow.get("version").asLong() + ",\"submitToken\":\""
+                        + component(buyNow, "submitBar")
+                                .get("data")
+                                .get("submitToken")
+                                .asString()
+                        + "\",\"expectedPayAmount\":{\"amount\":\""
+                        + component(buyNow, "summary")
+                                .get("data")
+                                .get("payAmount")
+                                .get("amount")
+                                .asString()
+                        + "\",\"currency\":\"USD\"},\"paymentMethod\":{\"methodType\":\"CARD\",\"confirmationRef\":\"ctoken_tags_req\"}}");
+        assertThat(blocked.body()).contains("TRADE_EXT_ATTR_REQUIRED");
+        adminOk("PUT", "/api/admin/v1/tags/offers/" + lamp + "/attr-options", Map.of("options", List.of()));
+
         // 不可加购：规则打标不走，直接运营打标后被拒
         adminOk("POST", "/api/admin/v1/tags/entities/OFFER/" + lamp, Map.of("code", "plat.no_cart"));
         HttpResponse<String> denied =
@@ -984,6 +1090,51 @@ class TradeChainIntegrationTest {
                         .single())
                 .isZero();
         assertNoStuckEventListeners();
+    }
+
+    String lampAttrKey() {
+        return jdbc.sql("SELECT attr_key FROM cart_item WHERE user_id = ? ORDER BY id DESC LIMIT 1")
+                .param(Long.parseLong(buyerId))
+                .query(String.class)
+                .single();
+    }
+
+    static String lampLineKey(JsonNode cart, String offerId) {
+        for (JsonNode c : cart.get("components")) {
+            if ("line".equals(c.get("type").asString())
+                    && offerId.equals(c.get("data").get("offerId").asString())) {
+                return c.get("data").get("lineKey").asString();
+            }
+        }
+        throw new AssertionError("no line for " + offerId);
+    }
+
+    static String lampLineKeyWith(JsonNode cart, String offerId, String slip) {
+        for (JsonNode c : cart.get("components")) {
+            if ("line".equals(c.get("type").asString())
+                    && offerId.equals(c.get("data").get("offerId").asString())
+                    && slip.equals(c.get("data")
+                            .get("extAttrs")
+                            .get("plat.packing_slip")
+                            .asString())) {
+                return c.get("data").get("lineKey").asString();
+            }
+        }
+        throw new AssertionError("no line for " + offerId + " " + slip);
+    }
+
+    JsonNode checkoutAttr(JsonNode page, String lineKey, String slip, int expected) throws Exception {
+        HttpResponse<String> r = buyer.post(
+                "/api/buyer/v1/checkout/sessions/" + page.get("sid").asString() + "/actions",
+                "{\"expectVersion\":" + page.get("version").asLong() + ",\"requestSeq\":"
+                        + ((page.get("requestSeq") == null
+                                        ? 0
+                                        : page.get("requestSeq").asLong())
+                                + 1)
+                        + ",\"actions\":[{\"type\":\"CHANGE_LINE_ATTRS\",\"lineKey\":\"" + lineKey
+                        + "\",\"extAttrs\":{\"plat.packing_slip\":\"" + slip + "\"}}]}");
+        assertThat(r.statusCode()).as(r.body()).isEqualTo(expected);
+        return expected == 200 ? body(r) : page;
     }
 
     void assertNoStuckEventListeners() {

@@ -40,7 +40,11 @@ public final class LineAttrs {
         if (attrs != null) {
             attrs.forEach((code, value) -> {
                 ExtDefinitionView d = defs.get(code);
-                if (d == null || !d.effective() || (!d.writable() && !d.requiredOnPurchase())) {
+                if (d == null) {
+                    invalid.add(code); // 禁止自由文本：未登记的 code 不合法（专题 §4）
+                    return;
+                }
+                if (!d.effective() || (!d.writable() && !d.requiredOnPurchase())) {
                     dropped.add(code);
                     return;
                 }

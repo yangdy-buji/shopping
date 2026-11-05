@@ -23,7 +23,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 处理时限计算（客服 §6）：business_hours_only 的策略按队列该渠道的服务时间 + 节假日表计时，否则或没配服务时间时按自然时间。
+ * 处理时限计算（客服 §6）：business_hours_only 的策略，首次响应按队列该渠道的服务时间 + 节假日表计时；否则、没配服务时间时、以及解决时限都按自然时间。
  * 节假日表在 sys_config cs.sla.holidays（JSON 数组，yyyy-MM-dd，后台“参数”可改），写错时当作没有节假日并记日志，不影响建单。
  */
 @Component
@@ -59,16 +59,6 @@ class CaseSla {
         return calendar(policy, queue, channel)
                 .map(c -> c.add(start, minutes))
                 .orElseGet(() -> start.plus(Duration.ofMinutes(minutes)));
-    }
-
-    /** 暂停恢复后的解决截止：把暂停时剩余的时长（服务分钟或自然时长）从现在起算。 */
-    Instant resumedDeadline(
-            SlaPolicyRow policy, String queue, String channel, Instant deadline, Instant pausedAt, Instant now) {
-        Optional<BusinessCalendar> c = calendar(policy, queue, channel);
-        if (c.isPresent()) {
-            return c.get().add(now, c.get().minutesBetween(pausedAt, deadline));
-        }
-        return deadline.plus(Duration.between(pausedAt, now));
     }
 
     List<SlaRules.Step> steps(SlaPolicyRow policy) {

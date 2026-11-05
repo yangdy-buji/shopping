@@ -108,6 +108,12 @@ class LineAttrsTest {
     }
 
     @Test
+    void unregisteredCodeIsInvalidNotDropped() {
+        OfferSnapshotView o = offer(List.of(), Map.of(), Map.of());
+        assertThat(LineAttrs.check(DEFS, o, Map.of("free.text", "x")).invalid()).containsExactly("free.text");
+    }
+
+    @Test
     void changeSkuKeepsOnlySupported() {
         assertThat(LineAttrs.retainSupported(
                         DEFS, offer(List.of(), Map.of(), Map.of()), Map.of("plat.packing_slip", "GIFT")))

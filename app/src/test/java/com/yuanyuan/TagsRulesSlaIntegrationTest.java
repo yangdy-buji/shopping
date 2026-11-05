@@ -256,6 +256,37 @@ class TagsRulesSlaIntegrationTest {
         assertThat(capFlags()).isZero();
     }
 
+    /** V202612225202 的存量回填：测试库建库时 offer 是空的，这里对真实行再执行一遍那两条语句。 */
+    @Test
+    @Order(4)
+    void migrationBackfillTurnsExistingBitsIntoTags() throws Exception {
+        java.nio.file.Path file =
+                java.nio.file.Path.of("..", "db", "migration", "V202612225202__product__entity_tag.sql");
+        String sql = java.nio.file.Files.readString(file);
+        String backfill = sql.substring(sql.indexOf("INSERT INTO entity_tag"));
+        String[] statements = backfill.split(";\\s*\\n");
+        assertThat(statements).hasSize(2);
+        jdbc.sql("UPDATE offer SET cap_flags = 9, tags = NULL WHERE id = ?")
+                .param(OFFER)
+                .update();
+        jdbc.sql(statements[0]).update();
+        jdbc.sql(statements[1]).update();
+        assertThat(tags.listTags("OFFER", OFFER))
+                .extracting(EntityTagApi.TagView::code)
+                .containsExactlyInAnyOrder("plat.no_search", "plat.hide_price");
+        assertThat(jdbc.sql("SELECT tags FROM offer WHERE id = ?")
+                        .param(OFFER)
+                        .query(String.class)
+                        .single())
+                .contains("plat.no_search")
+                .contains("plat.hide_price");
+        // 回填后第一次撤标按标签重算，不丢另一位
+        tags.untag(new EntityTagApi.UntagCommand("OFFER", OFFER, "plat.no_search", ALICE));
+        assertThat(capFlags()).isEqualTo(8L);
+        tags.untag(new EntityTagApi.UntagCommand("OFFER", OFFER, "plat.hide_price", ALICE));
+        assertThat(capFlags()).isZero();
+    }
+
     @Test
     @Order(5)
     void expiredTagsAreRemovedByTheSweep() throws Exception {
@@ -341,6 +372,16 @@ class TagsRulesSlaIntegrationTest {
                         .orElseThrow()
                         .status())
                 .isEqualTo("SUPERSEDED");
+        // 甲编辑、乙提交，甲也不能复核
+        long edited = rules.createDraft(null, null, BOB);
+        rules.updateDraft(edited, content, "edit", rules.getRuleSet(edited).version(), ALICE);
+        int ev = rules.getRuleSet(edited).version();
+        rules.submit(edited, ev, BOB);
+        assertThatThrownBy(() -> rules.approve(edited, ev + 1, ALICE))
+                .isInstanceOfSatisfying(
+                        BizException.class,
+                        e -> assertThat(e.errorCode()).isEqualTo(ProductError.PRODUCT_RULESET_SAME_REVIEWER));
+        rules.reject(edited, ev + 1, "no", 903L);
         // 再提交一个版本并驳回
         long rejected = rules.createDraft(null, null, ALICE);
         int rv = rules.getRuleSet(rejected).version();
@@ -517,6 +558,12 @@ class TagsRulesSlaIntegrationTest {
                 .single();
         // 每天只有 1 分钟服务时间，5 分钟要跨 4 天以上（自然时间只要 5 分钟）
         assertThat(first).isAfter(LocalDateTime.now(ZoneOffset.UTC).plusDays(3));
+        // 解决时限仍按自然时间（设计 §6：只有首次响应标注“服务时间内”）
+        var resolve = jdbc.sql("SELECT sla_resolve_at FROM cs_case WHERE case_no = ?")
+                .param(no)
+                .query(LocalDateTime.class)
+                .single();
+        assertThat(resolve).isBefore(LocalDateTime.now(ZoneOffset.UTC).plusMinutes(601));
         settings.listQueues().stream()
                 .filter(q -> q.code().equals("GENERAL"))
                 .findFirst()

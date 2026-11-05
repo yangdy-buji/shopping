@@ -49,16 +49,6 @@ class SlaRulesTest {
     }
 
     @Test
-    void remainingMinutesAcrossNights() {
-        Instant from = Instant.parse("2026-11-05T00:00:00Z"); // 11-04 19:00 美东
-        Instant to = Instant.parse("2026-11-05T14:00:00Z"); // 11-05 09:00 美东
-        assertThat(chat.minutesBetween(from, to)).isEqualTo(120);
-        assertThat(chat.minutesBetween(to, from)).isZero();
-        // 计算与 add 互逆：暂停恢复后把剩余服务分钟加回去
-        assertThat(chat.add(from, chat.minutesBetween(from, to))).isEqualTo(to);
-    }
-
-    @Test
     void breachSkipsPausedAndPrefersFirstResponse() {
         Instant past = NOON.minusSeconds(60);
         Instant future = NOON.plusSeconds(60);

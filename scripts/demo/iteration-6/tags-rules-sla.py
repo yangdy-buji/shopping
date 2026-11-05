@@ -132,6 +132,8 @@ class TagsRulesSlaDemo(it3.Demo):
         self.must("驳回后没有待复核", not d.get("pendingCapabilities"))
         d = self.admin.post(f"{path}/deprecate", {"expectedVersion": d["version"]})
         self.must("演示定义已废弃", d["status"] == "DEPRECATED")
+        d = self.admin.post(f"{path}/retire", {"expectedVersion": d["version"]})
+        self.must("没有存量的演示定义可退役", d["status"] == "RETIRED")
 
     # ------------------------------------------------ 2
 

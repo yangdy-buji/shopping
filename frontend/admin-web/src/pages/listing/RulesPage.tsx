@@ -94,8 +94,8 @@ export function RulesPage() {
                       <Button
                         size="small"
                         type="primary"
-                        disabled={r.submittedBy === me}
-                        title="提交人不能复核自己的版本"
+                        disabled={r.submittedBy === me || r.createdBy === me}
+                        title="编辑人与提交人不能复核"
                         onClick={() => action(r, "approve")}
                       >
                         复核发布

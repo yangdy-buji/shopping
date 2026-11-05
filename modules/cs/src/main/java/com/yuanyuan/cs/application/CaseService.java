@@ -180,7 +180,8 @@ class CaseService {
         SlaPolicyRow sla = caseSla.policy(queue, r.priority, r.channel);
         if (sla != null) {
             r.slaFirstResponseAt = ldt(caseSla.deadline(sla, queue, r.channel, now, sla.firstResponseMinutes));
-            r.slaResolveAt = ldt(caseSla.deadline(sla, queue, r.channel, now, sla.resolveMinutes));
+            // 解决时限按自然时间（设计 §6：只有首次响应目标标注了“服务时间内”）
+            r.slaResolveAt = ldt(now.plus(Duration.ofMinutes(sla.resolveMinutes)));
         }
         r.createdAt = ldt(now);
         r.updatedAt = r.createdAt;
@@ -554,15 +555,9 @@ class CaseService {
         CaseStatus from = CaseStatus.valueOf(r.status);
         CaseTransitions.require(from, to);
         if (CaseTransitions.pausesSla(from) && !CaseTransitions.pausesSla(to) && r.slaPausedAt != null) {
-            Instant pausedAt = instant(r.slaPausedAt);
-            if (r.slaResolveAt != null && !pausedAt.isAfter(now)) {
-                r.slaResolveAt = ldt(caseSla.resumedDeadline(
-                        caseSla.policy(r.queueCode, r.priority, r.channel),
-                        r.queueCode,
-                        r.channel,
-                        instant(r.slaResolveAt),
-                        pausedAt,
-                        now));
+            Duration paused = Duration.between(instant(r.slaPausedAt), now);
+            if (r.slaResolveAt != null && !paused.isNegative()) {
+                r.slaResolveAt = ldt(instant(r.slaResolveAt).plus(paused));
             }
             r.slaPausedAt = null;
         }

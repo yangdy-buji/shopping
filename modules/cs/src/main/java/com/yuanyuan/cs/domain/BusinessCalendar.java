@@ -54,29 +54,4 @@ public final class BusinessCalendar {
         }
         return start.plus(Duration.ofMinutes(minutes));
     }
-
-    /** from 到 to 之间的服务分钟数（暂停恢复时算剩余时长）；to 不晚于 from 时为 0。 */
-    public long minutesBetween(Instant from, Instant to) {
-        if (!to.isAfter(from)) {
-            return 0;
-        }
-        long total = 0;
-        ZonedDateTime cursor = from.atZone(zone);
-        ZonedDateTime end = to.atZone(zone);
-        for (int i = 0; i < MAX_DAYS && cursor.isBefore(end); i++) {
-            LocalDate day = cursor.toLocalDate();
-            if (!holidays.contains(day)) {
-                ZonedDateTime a = cursor.isAfter(day.atTime(open).atZone(zone))
-                        ? cursor
-                        : day.atTime(open).atZone(zone);
-                ZonedDateTime dayClose = day.atTime(close).atZone(zone);
-                ZonedDateTime b = end.isBefore(dayClose) ? end : dayClose;
-                if (a.isBefore(b)) {
-                    total += Duration.between(a, b).toMinutes();
-                }
-            }
-            cursor = day.plusDays(1).atStartOfDay(zone);
-        }
-        return total;
-    }
 }

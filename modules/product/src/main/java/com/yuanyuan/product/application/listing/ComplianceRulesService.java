@@ -176,7 +176,8 @@ class ComplianceRulesService implements ComplianceRulesApi {
     @Transactional
     public void approve(long id, int expectedVersion, long operatorId) {
         RuleSetView r = requireSet(id);
-        if (Objects.equals(r.submittedBy(), operatorId)) {
+        // 编辑过内容的人和提交的人都不能复核（否则甲改、乙提交、甲通过就绕过了双人复核）
+        if (Objects.equals(r.submittedBy(), operatorId) || r.createdBy() == operatorId) {
             throw new BizException(ProductError.PRODUCT_RULESET_SAME_REVIEWER);
         }
         LocalDateTime now = support.now();
