@@ -1,5 +1,12 @@
 package com.yuanyuan.fulfillment.domain;
 
+import com.yuanyuan.common.ext.ExtensionExecutor;
+import com.yuanyuan.common.ext.TagContext;
+import com.yuanyuan.fulfillment.domain.ext.GiftOrderInstruction;
+import com.yuanyuan.fulfillment.domain.ext.GiftSlipInstruction;
+import com.yuanyuan.fulfillment.domain.ext.LithiumBatteryInstruction;
+import com.yuanyuan.fulfillment.domain.ext.OversizeInstruction;
+import com.yuanyuan.fulfillment.domain.ext.PickInstructionExt;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -27,23 +34,28 @@ public final class WorkInstructions {
 
     public record Line(String title, Map<String, String> attrs) {}
 
+    /** 标准实现集（纯函数入口，单测用）。 */
+    private static final ExtensionExecutor STANDARD = ExtensionExecutor.of(
+            new GiftOrderInstruction(),
+            new GiftSlipInstruction(),
+            new OversizeInstruction(),
+            new LithiumBatteryInstruction());
+
     public static List<String> of(List<Line> lines, Map<String, String> orderAttrs) {
-        List<String> out = new ArrayList<>();
-        boolean giftOrder = orderAttrs != null && "true".equals(orderAttrs.get("plat.gift_order"));
-        if (giftOrder) {
-            out.add("GIFT ORDER: gift packing slip, no prices");
-        }
+        return of(STANDARD, lines, orderAttrs);
+    }
+
+    /** 订单级一轮，再逐行一轮（行内按优先级），保持“礼物订单在前、指引按行聚在一起”的打印顺序。 */
+    public static List<String> of(ExtensionExecutor executor, List<Line> lines, Map<String, String> orderAttrs) {
+        Map<String, String> entity = orderAttrs == null ? Map.of() : orderAttrs;
+        boolean giftOrder = "true".equals(entity.get("plat.gift_order"));
+        List<String> out = new ArrayList<>(executor.all(
+                PickInstructionExt.class, TagContext.ofEntity(entity, 0L, null), p -> p.instruction(null, giftOrder)));
         for (Line l : lines) {
             Map<String, String> a = l.attrs() == null ? Map.of() : l.attrs();
-            if (!giftOrder && "GIFT".equals(a.get("plat.packing_slip"))) {
-                out.add("GIFT SLIP, no prices: " + l.title());
-            }
-            if (a.containsKey("plat.oversize")) {
-                out.add("OVERSIZE, two-person handling: " + l.title());
-            }
-            if (a.containsKey("plat.lithium_battery")) {
-                out.add("LITHIUM BATTERY label required: " + l.title());
-            }
+            // 下游快照里标签与属性合在一张表（LineAttrs.forStage），两边都按它匹配
+            TagContext line = TagContext.forLine(a, a, 0L, 0L, null);
+            out.addAll(executor.all(PickInstructionExt.class, line, p -> p.instruction(l.title(), giftOrder)));
         }
         return out;
     }

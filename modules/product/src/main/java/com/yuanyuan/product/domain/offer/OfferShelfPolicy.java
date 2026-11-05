@@ -1,5 +1,7 @@
 package com.yuanyuan.product.domain.offer;
 
+import com.yuanyuan.common.ext.ExtensionExecutor;
+import com.yuanyuan.common.ext.TagContext;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.fulfillment.api.VirtualConfig;
@@ -10,6 +12,8 @@ import com.yuanyuan.product.api.ProductStatus;
 import com.yuanyuan.product.api.ReturnPolicy;
 import com.yuanyuan.product.api.SaleMode;
 import com.yuanyuan.product.api.ShelfBlocker;
+import com.yuanyuan.product.domain.offer.ext.NotSellablePublishCheck;
+import com.yuanyuan.product.domain.offer.ext.OfferPublishCheckExt;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -26,6 +30,8 @@ public final class OfferShelfPolicy {
 
     /** 一期支持的履约类型；ON_SITE_SERVICE（独立上门服务）二期，SERVICE_APPOINTMENT 只能作为附属服务挂在主商品下（迭代 6）。 */
     public static final Set<FulfillmentType> PHASE1_FULFILLMENT = EnumSet.allOf(FulfillmentType.class);
+
+    private static final ExtensionExecutor STANDARD_EXTENSIONS = ExtensionExecutor.of(new NotSellablePublishCheck());
 
     private OfferShelfPolicy() {}
 
@@ -91,7 +97,12 @@ public final class OfferShelfPolicy {
         }
     }
 
+    /** 标准实现集（纯函数入口，单测用）。 */
     public static List<ShelfBlocker> evaluate(Facts f) {
+        return evaluate(STANDARD_EXTENSIONS, f);
+    }
+
+    public static List<ShelfBlocker> evaluate(ExtensionExecutor extensions, Facts f) {
         List<ShelfBlocker> out = new ArrayList<>();
         if (f.status() == OfferStatus.BANNED) {
             out.add(new ShelfBlocker("BANNED", null, "The offer is suspended by the platform."));
@@ -124,9 +135,15 @@ public final class OfferShelfPolicy {
             out.add(new ShelfBlocker("OUT_OF_STOCK", "stock", "No sellable stock."));
         }
         incompleteConfig(f, physical, out);
-        if (CapFlags.has(f.capFlags(), CapFlags.NOT_SELLABLE)) {
-            out.add(new ShelfBlocker("CAPABILITY_DENIED", "capFlags", "The offer is marked as not sellable."));
-        }
+        out.addAll(extensions.all(
+                OfferPublishCheckExt.class,
+                TagContext.forLine(
+                        Map.of(),
+                        Map.of(),
+                        f.capFlags(),
+                        0L,
+                        f.fulfillmentType() == null ? null : f.fulfillmentType().name()),
+                OfferPublishCheckExt::check));
         return out;
     }
 

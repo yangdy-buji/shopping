@@ -96,6 +96,7 @@ public class CheckoutApplicationService {
     private final Clock clock;
 
     private final com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions;
+    private final com.yuanyuan.common.ext.ExtensionExecutor extensions;
 
     CheckoutApplicationService(
             CheckoutStore store,
@@ -112,8 +113,10 @@ public class CheckoutApplicationService {
             ApplicationEventPublisher events,
             TransactionTemplate tx,
             Clock clock,
-            com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions) {
+            com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions,
+            com.yuanyuan.common.ext.ExtensionExecutor extensions) {
         this.extDefinitions = extDefinitions;
+        this.extensions = extensions;
         this.store = store;
         this.calculator = calculator;
         this.placement = placement;
@@ -197,13 +200,13 @@ public class CheckoutApplicationService {
             if (o == null) {
                 continue;
             }
-            var c = com.yuanyuan.trade.domain.LineAttrs.check(defs, o, l.extAttrs());
-            if (!c.invalid().isEmpty() || !c.missing().isEmpty()) {
+            var rejected = extensions.all(
+                    com.yuanyuan.trade.domain.ext.OrderSubmitCheckExt.class,
+                    com.yuanyuan.trade.domain.LineAttrs.context(o, l.extAttrs()),
+                    x -> x.check(defs, o, l.extAttrs()));
+            if (!rejected.isEmpty()) {
                 abort(parentOrderNo, s, cmd.submitToken(), "VALIDATION", attempt);
-                throw new BizException(
-                        c.invalid().isEmpty()
-                                ? com.yuanyuan.trade.api.TradeError.TRADE_EXT_ATTR_REQUIRED
-                                : com.yuanyuan.trade.api.TradeError.TRADE_EXT_ATTR_INVALID);
+                throw new BizException(rejected.getFirst());
             }
         }
     }

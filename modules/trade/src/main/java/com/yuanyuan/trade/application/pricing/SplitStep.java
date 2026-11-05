@@ -41,8 +41,14 @@ public class SplitStep implements PriceStep {
     private final StockApi stock;
     private final FulfillmentApi fulfillment;
     private final SysConfig config;
+    private final com.yuanyuan.common.ext.ExtensionExecutor extensions;
 
-    SplitStep(StockApi stock, FulfillmentApi fulfillment, SysConfig config) {
+    SplitStep(
+            StockApi stock,
+            FulfillmentApi fulfillment,
+            SysConfig config,
+            com.yuanyuan.common.ext.ExtensionExecutor extensions) {
+        this.extensions = extensions;
         this.stock = stock;
         this.fulfillment = fulfillment;
         this.config = config;
@@ -93,7 +99,9 @@ public class SplitStep implements PriceStep {
         }
         // 全部行（含服务行、虚拟行）参与拆单：服务行没有仓，由 SplitPlanner 归到主商品分组
         List<SplitGroup> groups = SplitPlanner.split(
-                splitLines(ctx, facts), t.input().shippingByGroup(), config.getInt("trade.split.max-groups", 10));
+                splitLines(ctx, facts, extensions),
+                t.input().shippingByGroup(),
+                config.getInt("trade.split.max-groups", 10));
         ctx.setGroups(groups);
         for (SplitGroup g : groups) {
             boolean physical = g.fulfillmentType() == FulfillmentType.PHYSICAL;
@@ -130,6 +138,12 @@ public class SplitStep implements PriceStep {
      * 不为它单独建一个无仓分组。
      */
     static List<SplitLine> splitLines(PriceContext ctx, TradePricingFacts facts) {
+        return splitLines(ctx, facts, null);
+    }
+
+    /** @param extensions 拆单规则（SplitRule）；为空用标准实现集 */
+    static List<SplitLine> splitLines(
+            PriceContext ctx, TradePricingFacts facts, com.yuanyuan.common.ext.ExtensionExecutor extensions) {
         List<SplitLine> splitLines = new ArrayList<>();
         for (PriceLine l : ctx.lines()) {
             OfferSnapshotView o = facts.offers.get(l.offerId());
@@ -149,7 +163,11 @@ public class SplitStep implements PriceStep {
                     w == null ? null : w.postalCode(),
                     w == null ? null : w.state(),
                     facts.providerDelivery.containsKey(l.lineKey()),
-                    l.itemType() == ItemType.GOODS ? com.yuanyuan.trade.domain.LineAttrs.splitTag(o) : null));
+                    l.itemType() != ItemType.GOODS
+                            ? null
+                            : extensions == null
+                                    ? com.yuanyuan.trade.domain.LineAttrs.splitTag(o)
+                                    : com.yuanyuan.trade.domain.LineAttrs.splitTag(extensions, o)));
         }
         return splitLines;
     }

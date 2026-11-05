@@ -63,8 +63,6 @@ class CartService implements CartApi {
     static final int GUEST_MAX_LINES = 50;
     /** 购物车写回冲突时的最多尝试次数（登录与游客相同）。 */
     static final int MAX_ATTEMPTS = 5;
-    /** capFlags 位 1：不可加购（商品侧能力位）。 */
-    static final long CAP_NO_CART = 1L << 1;
 
     private static final Duration ADDED_EVENT_WINDOW = Duration.ofMinutes(5);
 
@@ -80,6 +78,7 @@ class CartService implements CartApi {
     private final Clock clock;
 
     private final com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions;
+    private final com.yuanyuan.common.ext.ExtensionExecutor extensions;
 
     CartService(
             CartStores stores,
@@ -92,8 +91,10 @@ class CartService implements CartApi {
             StringRedisTemplate redis,
             TransactionTemplate tx,
             Clock clock,
-            com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions) {
+            com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions,
+            com.yuanyuan.common.ext.ExtensionExecutor extensions) {
         this.extDefinitions = extDefinitions;
+        this.extensions = extensions;
         this.stores = stores;
         this.catalog = catalog;
         this.views = views;
@@ -190,12 +191,17 @@ class CartService implements CartApi {
      * 加购判定：不存在、下架、不可售、gift_only、预售、能力位不可加购、无有效价、缺货 → 不可加购（返回面向买家的原因的 key，
      * TRADE_CART_NOT_ALLOWED 的变体，提示文案 I18N 第二阶段 · 交易 iteration-4 #290）。
      */
-    static MessageText addVerdict(OfferSnapshotView o, CartCatalog.Facts facts, long offerId) {
+    MessageText addVerdict(OfferSnapshotView o, CartCatalog.Facts facts, long offerId) {
         if (o == null) {
             return MessageText.variant(TradeError.TRADE_CART_NOT_ALLOWED, "unavailable");
         }
-        if ((o.capFlags() & CAP_NO_CART) != 0) {
-            return MessageText.of(TradeError.TRADE_CART_NOT_ALLOWED);
+        // CartAddCheckExt：能力位等扩展校验先于状态判定（专题“模型扩展与打标”§9.3）
+        List<MessageText> rejected = extensions.all(
+                com.yuanyuan.trade.domain.ext.CartAddCheckExt.class,
+                com.yuanyuan.trade.domain.LineAttrs.context(o, Map.of()),
+                c -> c.check(o));
+        if (!rejected.isEmpty()) {
+            return rejected.getFirst();
         }
         String reason = facts.invalidReason(offerId);
         if (reason == null) {

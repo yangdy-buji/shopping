@@ -379,7 +379,8 @@ public class OrderPlacementService {
                         pl.quantity(),
                         lr.unitPrice(),
                         lr.payAmount(),
-                        TradeJson.readStringMap(it.extAttrs)));
+                        TradeJson.readStringMap(it.extAttrs),
+                        it.tags == null ? Map.of() : TradeJson.readStringMap(it.tags)));
             }
         }
         return new Written(briefs, orderExtAttrs);

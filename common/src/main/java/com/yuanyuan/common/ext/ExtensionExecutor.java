@@ -241,7 +241,12 @@ public final class ExtensionExecutor implements SmartInitializingSingleton {
             return;
         }
         String[] tags = {
-            "point", point.getSimpleName(), "impl", e.implClass().getSimpleName(), "match", e.match().toString()
+            "point",
+            point.getSimpleName(),
+            "impl",
+            e.implClass().getSimpleName(),
+            "match",
+            e.match().toString()
         };
         meters.counter(CALLS, withOutcome(tags, outcome)).increment();
         if (slow) {

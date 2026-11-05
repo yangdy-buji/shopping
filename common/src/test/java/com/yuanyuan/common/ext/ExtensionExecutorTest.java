@@ -196,7 +196,8 @@ class ExtensionExecutorTest {
     @Test
     void samePriorityPutsPlatformBeforeSellerScopedRegardlessOfClassName() {
         ExtensionExecutor x = ExtensionExecutor.of(new AaaSellerPick(), new OversizePick());
-        TagContext ctx = new TagContext(Map.of(), Map.of("l", Map.of("plat.oversize", "true")), Map.of(), Map.of(), 7L, null);
+        TagContext ctx =
+                new TagContext(Map.of(), Map.of("l", Map.of("plat.oversize", "true")), Map.of(), Map.of(), 7L, null);
         assertThat(x.first(Pick.class, ctx, Pick::pick)).contains("oversize");
     }
 
@@ -294,19 +295,24 @@ class ExtensionExecutorTest {
         assertThat(ExtensionMatch.parse("tag:plat.oversize").matches(ctx)).isTrue();
         assertThat(ExtensionMatch.parse("tag:plat.gift_order").matches(ctx)).isTrue();
         assertThat(ExtensionMatch.parse("tag:plat.none").matches(ctx)).isFalse();
-        assertThat(ExtensionMatch.parse("attr:plat.packing_slip=GIFT").matches(ctx)).isTrue();
-        assertThat(ExtensionMatch.parse("attr:plat.packing_slip=STANDARD").matches(ctx)).isFalse();
+        assertThat(ExtensionMatch.parse("attr:plat.packing_slip=GIFT").matches(ctx))
+                .isTrue();
+        assertThat(ExtensionMatch.parse("attr:plat.packing_slip=STANDARD").matches(ctx))
+                .isFalse();
         assertThat(ExtensionMatch.parse("attr:plat.packing_slip").matches(ctx)).isTrue();
-        assertThat(ExtensionMatch.parse("attr:plat.gift_order=true").matches(ctx)).isTrue();
+        assertThat(ExtensionMatch.parse("attr:plat.gift_order=true").matches(ctx))
+                .isTrue();
         assertThat(ExtensionMatch.parse("seller:1024").matches(ctx)).isTrue();
         assertThat(ExtensionMatch.parse("seller:1").matches(ctx)).isFalse();
-        assertThat(ExtensionMatch.parse("fulfillment:VOUCHER,CREDENTIAL").matches(ctx)).isTrue();
+        assertThat(ExtensionMatch.parse("fulfillment:VOUCHER,CREDENTIAL").matches(ctx))
+                .isTrue();
         assertThat(ExtensionMatch.parse("fulfillment:PHYSICAL").matches(ctx)).isFalse();
         assertThat(ExtensionMatch.parse("denied:CARTABLE").matches(ctx)).isTrue();
         assertThat(ExtensionMatch.parse("denied:BUYABLE").matches(ctx)).isFalse();
         assertThat(ExtensionMatch.parse("tag:plat.oversize && seller:1024").matches(ctx))
                 .isTrue();
-        assertThat(ExtensionMatch.parse("tag:plat.oversize&&seller:1").matches(ctx)).isFalse();
+        assertThat(ExtensionMatch.parse("tag:plat.oversize&&seller:1").matches(ctx))
+                .isFalse();
     }
 
     @Test
