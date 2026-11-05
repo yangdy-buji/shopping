@@ -94,6 +94,14 @@ public class CommonConfiguration {
         return new RedisListenerStartup(containers, retryInterval);
     }
 
+    /** 扩展点执行器（专题“模型扩展与打标”§9，变更 iteration-5 #500）：实现是普通 Bean，单例就绪后收集并校验，校验失败即启动失败。 */
+    @Bean
+    com.yuanyuan.common.ext.ExtensionExecutor extensionExecutor(
+            ObjectProvider<com.yuanyuan.common.ext.ExtensionPoint> impls, ObjectProvider<MeterRegistry> meters) {
+        return com.yuanyuan.common.ext.ExtensionExecutor.deferred(
+                () -> impls.stream().toList(), meters.getIfAvailable());
+    }
+
     /** 进程内缓存跨实例失效（Redis pub/sub）的监听容器；只订阅 shop:cache-evict:* 频道。 */
     @Bean
     @ConditionalOnClass(StringRedisTemplate.class)

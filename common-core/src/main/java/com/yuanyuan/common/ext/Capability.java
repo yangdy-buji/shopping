@@ -21,6 +21,17 @@ public enum Capability {
         return 1L << bit;
     }
 
+    /** cap_flags 位图 → 被拒绝的能力。 */
+    public static java.util.Set<Capability> deniedBy(long flags) {
+        java.util.Set<Capability> out = java.util.EnumSet.noneOf(Capability.class);
+        for (Capability c : values()) {
+            if ((flags & c.mask()) != 0) {
+                out.add(c);
+            }
+        }
+        return out;
+    }
+
     /** 定义的 capabilities（如 {"SEARCHABLE": false}）转位图：值为 false 的能力被拒绝，未知能力忽略。 */
     public static long denyMask(Map<String, Boolean> capabilities) {
         long out = 0;

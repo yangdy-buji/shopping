@@ -40,7 +40,10 @@ class ArchitectureRulesTest {
                 .anyMatch(d -> d.startsWith("事件契约库只依赖"))
                 .anyMatch(d -> d.startsWith("Stripe SDK 只在 channel-payment"))
                 .anyMatch(d -> d.startsWith("只有报表模块的只读包能创建数据源"))
-                .anyMatch(d -> d.startsWith("报表只读数据源与跨模块只读查询只被 report 模块使用"));
+                .anyMatch(d -> d.startsWith("报表只读数据源与跨模块只读查询只被 report 模块使用"))
+                .anyMatch(d -> d.startsWith("扩展点接口必须用 @ExtensionPointSpec"))
+                .anyMatch(d -> d.startsWith("扩展实现必须用 @Extension"))
+                .anyMatch(d -> d.startsWith("扩展实现只能放在扩展点所属的模块"));
     }
 
     @Test
