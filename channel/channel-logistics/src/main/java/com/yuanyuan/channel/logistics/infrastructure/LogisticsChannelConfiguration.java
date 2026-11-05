@@ -1,11 +1,16 @@
 package com.yuanyuan.channel.logistics.infrastructure;
 
 import com.yuanyuan.channel.logistics.api.AddressVerifier;
+import com.yuanyuan.channel.logistics.api.LogisticsProvider;
+import com.yuanyuan.common.resilience.ChannelCircuitBreaker;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
@@ -20,7 +25,9 @@ class LogisticsChannelConfiguration {
             @Value("${shop.channel.easypost.base-url:https://api.easypost.com}") String baseUrl,
             @Value("${shop.channel.easypost.api-key:}") String apiKey,
             @Value("${shop.channel.easypost.address-connect-timeout:PT2S}") Duration connectTimeout,
-            @Value("${shop.channel.easypost.address-read-timeout:PT3S}") Duration readTimeout) {
+            @Value("${shop.channel.easypost.address-read-timeout:PT3S}") Duration readTimeout,
+            Environment env,
+            ObjectProvider<MeterRegistry> meters) {
         if (!"easypost".equals(mode)) {
             return new StubAddressVerifier();
         }
@@ -36,7 +43,10 @@ class LogisticsChannelConfiguration {
                 .defaultHeaders(h -> h.setBasicAuth(apiKey, ""))
                 .defaultHeader(HttpHeaders.ACCEPT, "application/json")
                 .build();
-        return new EasyPostAddressVerifier(http);
+        return new EasyPostAddressVerifier(
+                http,
+                EasyPostAddressVerifier.breaker(
+                        ChannelCircuitBreaker.Settings.from(env, "easypost-address"), meters.getIfAvailable()));
     }
 
     /**
@@ -45,14 +55,16 @@ class LogisticsChannelConfiguration {
      * 超时：shop.channel.easypost.connect-timeout / read-timeout，默认连接 3 秒、读取 10 秒（非功能与安全基线 §4，面单购买允许较长）。
      */
     @Bean
-    EasyPostLogisticsProvider easyPostLogisticsProvider(
+    LogisticsProvider easyPostLogisticsProvider(
             @Value("${shop.channel.easypost.base-url:https://api.easypost.com}") String baseUrl,
             @Value("${shop.channel.easypost.api-key:}") String apiKey,
             @Value("${shop.channel.easypost.webhook-secret:}") String webhookSecret,
             @Value("${shop.channel.easypost.label-fetch-base-url:}") String labelFetchBaseUrl,
             @Value("${shop.channel.easypost.connect-timeout:PT3S}") Duration connectTimeout,
             @Value("${shop.channel.easypost.read-timeout:PT10S}") Duration readTimeout,
-            CarrierMappingMapper mappings) {
+            CarrierMappingMapper mappings,
+            Environment env,
+            ObjectProvider<MeterRegistry> meters) {
         JdkClientHttpRequestFactory rf = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(connectTimeout).build());
         rf.setReadTimeout(readTimeout);
@@ -62,6 +74,9 @@ class LogisticsChannelConfiguration {
                 .defaultHeaders(h -> h.setBasicAuth(apiKey.isBlank() ? "missing" : apiKey, ""))
                 .defaultHeader(HttpHeaders.ACCEPT, "application/json")
                 .build();
-        return new EasyPostLogisticsProvider(http, webhookSecret, labelFetchBaseUrl, mappings);
+        return new ChannelCircuitBreakingLogisticsProvider(
+                new EasyPostLogisticsProvider(http, webhookSecret, labelFetchBaseUrl, mappings),
+                ChannelCircuitBreakingLogisticsProvider.breaker(
+                        ChannelCircuitBreaker.Settings.from(env, "easypost"), meters.getIfAvailable()));
     }
 }

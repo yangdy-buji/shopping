@@ -41,7 +41,12 @@
 - 不写业务表、不含业务规则；密钥只在本模块读取
 
 ## 验收修复 A（变更 iteration-5 #303）
-- 超时配置化 `shop.channel.easypost.{connect-timeout, read-timeout, address-connect-timeout, address-read-timeout}`（默认 3、10、2、3 秒）。无熔断（基线 §4 要求，待后续）
+- 超时配置化 `shop.channel.easypost.{connect-timeout, read-timeout, address-connect-timeout, address-read-timeout}`（默认 3、10、2、3 秒）
 
 ## 验收修复 B（变更 iteration-5 #320–#349）
 - `application/LogisticsInboxRetentionJob`（worker，channel-logistics.webhook-inbox-retention）：logistics_webhook_inbox 满 90 天删除；依赖追加 shedlock-spring
+
+## 非功能收尾 N（变更 iteration-5 #450）
+- `infrastructure.ChannelCircuitBreakingLogisticsProvider`（渠道 easypost）：quote、createShipment 经过熔断，打开抛 CHANNEL_LOGISTICS_UNAVAILABLE（履约记 PROVIDER_ERROR，进重试与待办）。findPurchased 不经过（防重复买面单的唯一出路），downloadLabel、void、轨迹、交接、webhook 不经过。包装类仍实现 PurchaseLookup，新增方法时两边都要转发
+- `EasyPostAddressVerifier`（渠道 easypost-address）：单独实例，打开抛 CHANNEL_ADDRESS_VERIFY_UNAVAILABLE，调用方跳过校验；400、404、422 不算故障
+- 测试 `application/LogisticsCircuitBreakerTest`、`infrastructure/AddressVerifierBreakerTest`

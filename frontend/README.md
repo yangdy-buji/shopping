@@ -47,7 +47,7 @@ npm workspaces：`buyer-web`（Next.js App Router）、`admin-web`（React + Vit
 
 ### 走查与手机视口（需要真实后端，变更 iteration-5 #394、#395）
 
-`e2e/walk-buyer.spec.ts`（买家关键页面，只跑 desktop）、`e2e/walk-admin.spec.ts`（管理后台最小集，只跑 desktop，地址 `E2E_ADMIN_URL`）、`e2e/mobile-viewport.spec.ts`（iPhone 14 视口、Chromium，只跑 mobile，`E2E_SHOT_DIR` 保存截图）。环境变量同 `aftersale.spec`。多次运行前清理 dev Redis 的测试计数（`pay:fail:*`、`pay:block:*`、`risk:v:SEND_OTP|SIGN_UP:IP|DEVICE:*`），否则会碰到 429。通知模板核对见 `scripts/demo/iteration-6/mail-templates.py`。
+`e2e/walk-buyer.spec.ts`（买家关键页面，只跑 desktop）、`e2e/walk-admin.spec.ts`（管理后台最小集，只跑 desktop，地址 `E2E_ADMIN_URL`）、`e2e/mobile-viewport.spec.ts`（iPhone 14 视口、Chromium，只跑 mobile，`E2E_SHOT_DIR` 保存截图）。环境变量同 `aftersale.spec`。配了 `E2E_COMPOSE_PROJECT` 时 global-setup 每轮清理付款风控计数（`pay:fail:*`、`pay:block:*`），线下退款用例提交前再清一次（`support/channels.ts`，变更 iteration-5 #455）。`risk:v:SEND_OTP|SIGN_UP:IP|DEVICE:*` 不在清理范围，同一小时跑很多轮仍可能 429，这时手工清。通知模板核对见 `scripts/demo/iteration-6/mail-templates.py`。
 
 ### 详情页 E2E（需要真实后端）
 

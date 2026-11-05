@@ -6,6 +6,8 @@ import com.yuanyuan.channel.tax.api.TaxProvider.TaxGroup;
 import com.yuanyuan.channel.tax.api.TaxProvider.TaxLine;
 import com.yuanyuan.channel.tax.api.TaxProvider.TaxRequest;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.resilience.ChannelCircuitBreaker;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -24,6 +26,7 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -36,15 +39,40 @@ public class StripeTaxClient {
 
     private static final Logger log = LoggerFactory.getLogger(StripeTaxClient.class);
     static final String RETAIL_DELIVERY_FEE = "retail_delivery_fee";
+    private static final String INCONSISTENT = "inconsistent_response";
 
     private final RestClient http;
     private final JsonMapper json;
     private final int retries;
+    private final ChannelCircuitBreaker breaker;
 
     public StripeTaxClient(RestClient http, JsonMapper json, int retries) {
+        this(http, json, retries, null);
+    }
+
+    /** @param breaker 熔断，可为空（单测不验证熔断时）。 */
+    public StripeTaxClient(RestClient http, JsonMapper json, int retries, ChannelCircuitBreaker breaker) {
         this.http = http;
         this.json = json;
         this.retries = retries;
+        this.breaker = breaker;
+    }
+
+    /**
+     * Stripe Tax 熔断（非功能与安全基线 §4，变更 iteration-5 #450）。打开时抛 status = 0 的 StripeApiException，调用方现有分支不变：
+     * 计价走备用税率（estimated），提交与冲回抛 CHANNEL_TAX_UNAVAILABLE 由事件发布登记重试。引擎响应不一致不算渠道不可用（请求是通的，打开也救不了）。
+     */
+    public static ChannelCircuitBreaker breaker(ChannelCircuitBreaker.Settings settings, MeterRegistry meters) {
+        return new ChannelCircuitBreaker(
+                "stripe-tax",
+                settings,
+                e -> e instanceof StripeApiException s && s.unavailable() && !INCONSISTENT.equals(s.type()),
+                () -> new StripeApiException(0, "circuit_open", null, "circuit open", null),
+                meters);
+    }
+
+    private <T> T guarded(Supplier<T> request) {
+        return breaker == null ? request.get() : breaker.call(request);
     }
 
     /** 一次已提交的税务交易：冲回时按 reference 找 original_line_item。 */
@@ -61,6 +89,10 @@ public class StripeTaxClient {
      * （抛 status = 0 的 StripeApiException，由调用方降级）。零售配送费以规则表为准（变更 #54），这里只用于对账。
      */
     public GroupTax calculate(TaxRequest request, TaxGroup group) {
+        return guarded(() -> doCalculate(request, group));
+    }
+
+    private GroupTax doCalculate(TaxRequest request, TaxGroup group) {
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
         form.add("currency", request.currency().toLowerCase(Locale.ROOT));
         for (int i = 0; i < group.lines().size(); i++) {
@@ -134,6 +166,10 @@ public class StripeTaxClient {
 
     /** 把计算提交为税务交易；幂等键 commit-{calculationId}。 */
     public Transaction createTransaction(String calculationId, String reference) {
+        return guarded(() -> doCreateTransaction(calculationId, reference));
+    }
+
+    private Transaction doCreateTransaction(String calculationId, String reference) {
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
         form.add("calculation", calculationId);
         form.add("reference", reference);
@@ -162,6 +198,17 @@ public class StripeTaxClient {
      * @return 冲回交易 ID
      */
     public String createReversal(
+            String originalTransaction,
+            String reference,
+            boolean full,
+            List<ReversalLine> lines,
+            Money shippingAmount,
+            Money shippingTax) {
+        return guarded(
+                () -> doCreateReversal(originalTransaction, reference, full, lines, shippingAmount, shippingTax));
+    }
+
+    private String doCreateReversal(
             String originalTransaction,
             String reference,
             boolean full,
@@ -227,11 +274,13 @@ public class StripeTaxClient {
         StripeApiException last = null;
         for (int attempt = 0; attempt <= retries; attempt++) {
             try {
-                return json.readTree(request.get());
+                return parse(request.get());
             } catch (RestClientResponseException e) {
                 last = toException(e);
             } catch (ResourceAccessException e) {
                 last = new StripeApiException(0, "network", null, e.getClass().getSimpleName(), e);
+            } catch (StripeApiException e) {
+                last = e;
             }
             if (!last.unavailable() || last.status() == 401 || last.status() == 403) {
                 throw last;
@@ -239,6 +288,20 @@ public class StripeTaxClient {
             log.warn("stripe tax call failed, attempt {}: {}", attempt + 1, last.getMessage());
         }
         throw last;
+    }
+
+    /** 2xx 但响应体为空或不是 JSON（网关异常）：结果未知，按网络错误处理（重试带同一幂等键，计价走降级；变更 iteration-5 #452）。 */
+    private JsonNode parse(String body) {
+        JsonNode node = null;
+        try {
+            node = body == null || body.isBlank() ? null : json.readTree(body);
+        } catch (JacksonException e) {
+            log.debug("stripe tax response is not json: {}", e.getClass().getSimpleName());
+        }
+        if (node == null || !node.isObject()) {
+            throw new StripeApiException(0, "malformed_response", null, "empty or malformed response", null);
+        }
+        return node;
     }
 
     private StripeApiException toException(RestClientResponseException e) {
@@ -258,11 +321,7 @@ public class StripeTaxClient {
 
     private static StripeApiException inconsistent(TaxGroup group, String id, String reason) {
         return new StripeApiException(
-                0,
-                "inconsistent_response",
-                null,
-                reason + " (group=" + group.groupKey() + ", calculation=" + id + ")",
-                null);
+                0, INCONSISTENT, null, reason + " (group=" + group.groupKey() + ", calculation=" + id + ")", null);
     }
 
     private static void address(MultiValueMap<String, String> form, String prefix, TaxAddress a) {

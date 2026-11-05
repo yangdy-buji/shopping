@@ -107,6 +107,12 @@ class ChannelPaymentService implements ChannelPaymentApi {
     }
 
     @Override
+    public boolean isAccepting(String provider) {
+        PaymentProvider p = provider == null ? null : providers.get(provider);
+        return p == null || p.accepting();
+    }
+
+    @Override
     public Map<String, String> clientConfig(String provider) {
         return provider(provider).clientConfig();
     }

@@ -1630,6 +1630,70 @@ class PaymentFlowIntegrationTest {
         });
     }
 
+    /** 熔断打开（变更 iteration-5 #451）：发起与确认都快速失败，尝试不进入处理中；恢复后同一尝试直接重试，不会卡在 PAY_IN_PROGRESS。 */
+    @Test
+    @Order(17)
+    void openBreakerFailsFastAndLeavesTheAttemptRetryable() throws Exception {
+        resetFailureCounters();
+        channel.reset();
+        try {
+            channel.breakerOpen = true;
+            assertThatThrownBy(() -> start(parent(), "21.00"))
+                    .extracting(e -> ((BizException) e).code())
+                    .isEqualTo("PAY_CHANNEL_UNAVAILABLE");
+            channel.breakerOpen = false;
+
+            PaymentStartView s = start(parent(), "22.00");
+            PaymentMethodPreviewView pv = prepare(s, "ctoken_123");
+            channel.breakerOpen = true;
+            assertThatThrownBy(() -> confirm(s, pv.paymentIdentity(), "ALLOW", "ctoken_123"))
+                    .extracting(e -> ((BizException) e).code())
+                    .isEqualTo("PAY_CHANNEL_UNAVAILABLE");
+            assertThat(txnStatus(s.txnNo())).isEqualTo("CREATED");
+
+            channel.breakerOpen = false;
+            assertThat(confirm(s, pv.paymentIdentity(), "ALLOW", "ctoken_123").status())
+                    .isIn(TxnStatus.FAILED, TxnStatus.PROCESSING, TxnStatus.SUCCEEDED);
+        } finally {
+            channel.reset();
+        }
+    }
+
+    /** 半开名额已满时确认被挡下（变更 iteration-5 #451）：撤回提交，同一令牌重试真的走到渠道；结果未知的超时不撤回。 */
+    @Test
+    @Order(18)
+    void confirmRejectedByHalfOpenBreakerIsRevertedButUnknownResultStaysProcessing() throws Exception {
+        resetFailureCounters();
+        channel.reset();
+        try {
+            PaymentStartView s = start(parent(), "23.00");
+            PaymentMethodPreviewView pv = prepare(s, "ctoken_123");
+            channel.confirmRejectedByBreaker = true;
+            assertThatThrownBy(() -> confirm(s, pv.paymentIdentity(), "ALLOW", "ctoken_123"))
+                    .extracting(e -> ((BizException) e).code())
+                    .isEqualTo("PAY_CHANNEL_UNAVAILABLE");
+            assertThat(txnStatus(s.txnNo())).isEqualTo("CREATED");
+            channel.confirmRejectedByBreaker = false;
+            confirm(s, pv.paymentIdentity(), "ALLOW", "ctoken_123");
+            assertThat(channel.confirmCalls).as("重试真的走到渠道").hasValue(2);
+
+            // 超时：可能已扣款，保持处理中，同一令牌重试不再发请求（等兜底查询）
+            channel.confirmCalls.set(0);
+            PaymentStartView u = start(parent(), "24.00");
+            PaymentMethodPreviewView up = prepare(u, "ctoken_123");
+            channel.confirmUnknownResult = true;
+            assertThatThrownBy(() -> confirm(u, up.paymentIdentity(), "ALLOW", "ctoken_123"))
+                    .extracting(e -> ((BizException) e).code())
+                    .isEqualTo("PAY_CHANNEL_UNAVAILABLE");
+            assertThat(txnStatus(u.txnNo())).isEqualTo("PROCESSING");
+            confirm(u, up.paymentIdentity(), "ALLOW", "ctoken_123");
+            assertThat(channel.confirmCalls).hasValue(1);
+            assertThat(txnStatus(u.txnNo())).isEqualTo("PROCESSING");
+        } finally {
+            channel.reset();
+        }
+    }
+
     static List<String> texts(JsonNode array) {
         List<String> out = new java.util.ArrayList<>();
         array.forEach(n -> out.add(n.asString()));

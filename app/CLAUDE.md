@@ -126,3 +126,7 @@
 - `AdminGovernanceHttpIntegrationTest`（MySQL + Redis，真实 HTTP）：队列与时限、规则库、巡检处置、标签退役与批量：权限 403 / 401、参数 400、版本 409、审计
 - `TradeChainIntegrationTest` Order 8：换规格保留属性；改必选后购物车提示、CONFIRM 阻断、结算页与购物车补选、值被撤下、整个属性被撤下
 - `AftersaleChainIntegrationTest` Order 3：plat.final_sale 的买家资格与申请；`TagsRulesSlaIntegrationTest` Order 13：配送默认值进快照、规则库损坏回退；`ListingCatalogIntegrationTest`：类目必备警示进 spec 与校验器；`FulfillmentFlowIntegrationTest`：作业指引在拆分、改仓、补发时带上；`ServiceAppointmentChainIntegrationTest`：去掉全部服务写库
+
+## 非功能收尾 N（变更 iteration-5 #454）
+- `EventListenerExecutionConfiguration`（AsyncConfigurer）：@ApplicationModuleListener 的执行器，SimpleAsyncTaskExecutor 虚拟线程 + `ListenerConcurrencyLimit`，上限 `shop.events.listener-concurrency`（0 = 连接池的一半）
+- `EventListenerConcurrencyIntegrationTest`：连接池 4、等连接 250 毫秒，真实监听器峰值不超上限、全部完成；同参数有无上限的超时数对比

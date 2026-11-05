@@ -49,3 +49,8 @@
 
 ## 切片 U3（变更 iteration-5 #253）
 - `TaxSettings.fallbackRates`：sys_config tax.registered-states 维护后，未登记或未到生效日期的州备用税率按 0；空数组不改变行为。Stripe Tax 不受此参数影响
+
+## 非功能收尾 N（变更 iteration-5 #450、#452）
+- `StripeTaxClient.breaker`：calculate、createTransaction、createReversal 经过熔断（渠道 stripe-tax）。打开抛 status = 0 的 StripeApiException（circuit_open），调用方分支不变：计价走备用税率，提交与冲回抛 CHANNEL_TAX_UNAVAILABLE 由事件发布登记重试。响应不一致（inconsistent_response）与 4xx 不算故障
+- 2xx 空响应或非 JSON：按网络错误（malformed_response，重试带同一幂等键，计价降级）
+- 测试 `application/TaxCircuitBreakerTest`

@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { request } from "@playwright/test";
 import { ADMIN_STATE, BACKEND, totp } from "./support/admin";
+import { clearPayRiskCounters } from "./support/channels";
 
 /** 本地运行时保存绑定后的 TOTP 密钥（.e2e-auth 不入库），之后的运行用它登录；也可用 E2E_ADMIN_TOTP_SECRET 指定。 */
 const TOTP_FILE = ".e2e-auth/admin-totp";
@@ -9,6 +10,8 @@ const TOTP_FILE = ".e2e-auth/admin-totp";
 /** 有真实后端时：员工登录（首次绑定 TOTP）一次，保存会话供各 worker 复用。没有后端时什么都不做。 */
 export default async function globalSetup() {
   if (!BACKEND) return;
+  // 上一轮留下的付款风控计数（1 小时窗口）不带到这一轮（变更 iteration-5 #455）
+  clearPayRiskCounters();
   const email = process.env.E2E_ADMIN_EMAIL ?? "admin@example.test";
   const password = process.env.E2E_ADMIN_PASSWORD;
   if (!password) throw new Error("E2E_BACKEND_URL is set but E2E_ADMIN_PASSWORD is missing");

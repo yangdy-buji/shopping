@@ -26,6 +26,33 @@ function scalar(sql: string): string {
   ).trim();
 }
 
+/** 付款风控计数键的确切形状（同 scripts/demo/iteration-3.py）：pay:fail | pay:block : 维度 : 32 位十六进制值哈希。别的键一律不碰。 */
+const PAY_RISK_KEY = /^pay:(fail|block):[A-Za-z_]+:[0-9a-f]{32}$/;
+
+/**
+ * 清掉 stripe-mock 阶段累积的付款风控计数（变更 iteration-5 #455）：stripe-mock 的同步确认每单都记一次付款失败、卡指纹固定，全量连跑中后面的 PayPal 单被 PAY_RISK_REJECTED。
+ * 只删 pay:fail:* 与 pay:block:*，不 FLUSH（会话也在这个 Redis 里），清理范围同 iteration-3 演示（变更 iteration-3 #141）。
+ * 只对白名单里的 compose 项目执行，没配 E2E_COMPOSE_PROJECT 时什么都不做。失败计数是防盗卡测试的设计行为，不为测试放宽阈值。
+ *
+ * @returns 删除的键数
+ */
+export function clearPayRiskCounters(): number {
+  if (!COMPOSE_PROJECT) return 0;
+  if (!/^(shop|shop-staging|shop-e2e|i3reh)$/.test(COMPOSE_PROJECT)) throw new Error(`unexpected compose project: ${COMPOSE_PROJECT}`);
+  const container = `${COMPOSE_PROJECT}-redis-1`;
+  let removed = 0;
+  for (const pattern of ["pay:fail:*", "pay:block:*"]) {
+    const keys = execFileSync("docker", ["exec", container, "redis-cli", "--scan", "--pattern", pattern], { encoding: "utf8" })
+      .split("\n")
+      .filter((k) => PAY_RISK_KEY.test(k));
+    for (let i = 0; i < keys.length; i += 100) {
+      execFileSync("docker", ["exec", container, "redis-cli", "DEL", ...keys.slice(i, i + 100)], { stdio: "ignore" });
+    }
+    removed += keys.length;
+  }
+  return removed;
+}
+
 export function paymentIntentOf(parentOrderNo: string): string {
   if (!/^P\d+$/.test(parentOrderNo)) throw new Error("unexpected parent order no");
   return scalar(

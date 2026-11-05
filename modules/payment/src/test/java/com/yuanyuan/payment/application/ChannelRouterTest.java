@@ -51,6 +51,22 @@ class ChannelRouterTest {
         router = new ChannelRouter(routes, channels, s);
         when(channels.isReady("stripe")).thenReturn(true);
         when(channels.isReady("paypal")).thenReturn(true);
+        when(channels.isAccepting("stripe")).thenReturn(true);
+        when(channels.isAccepting("paypal")).thenReturn(true);
+    }
+
+    /** 熔断打开（变更 iteration-5 #451）：新付款报渠道不可用，收银台仍展示这种支付方式。 */
+    @Test
+    void openBreakerRejectsNewPaymentsButKeepsTheCashierOption() {
+        when(routes.enabled()).thenReturn(List.of());
+        when(channels.isAccepting("stripe")).thenReturn(false);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> router.route(PaymentMethodType.CARD, com.yuanyuan.common.Money.usd("10.00"), 1L))
+                .extracting(e -> ((com.yuanyuan.common.BizException) e).code())
+                .isEqualTo("PAY_CHANNEL_UNAVAILABLE");
+        assertThat(router.options(com.yuanyuan.common.Money.usd("10.00"), 1L))
+                .extracting(o -> o.provider())
+                .contains("stripe");
     }
 
     @Test

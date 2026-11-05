@@ -66,6 +66,11 @@ public interface PaymentProvider {
         return true;
     }
 
+    /** 当前是否接受新请求（熔断未打开，变更 iteration-5 #450）。只读，调用方在建立本地处理中状态前先看。 */
+    default boolean accepting() {
+        return true;
+    }
+
     /** 前端组件的公开参数（迭代 5 切片 5E）。 */
     default Map<String, String> clientConfig() {
         return Map.of();

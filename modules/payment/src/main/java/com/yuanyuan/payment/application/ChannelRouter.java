@@ -71,10 +71,15 @@ class ChannelRouter {
     /**
      * 选 provider。没有任何规则命中（支付方式 / 金额不在范围）抛 PAY_CAPABILITY_UNSUPPORTED；有规则命中但渠道都未就绪（密钥未配置）
      * 抛 PAY_CHANNEL_UNAVAILABLE（与迭代 2 未配置 Stripe key 时的语义一致：渠道暂不可用，不是不支持）。
+     * 选中的渠道熔断打开时同样抛 PAY_CHANNEL_UNAVAILABLE（变更 iteration-5 #450）：还没建本地支付单就告诉买家稍后再试。
+     * 收银台展示（{@link #options}）不看熔断：打开只持续几十秒，支付方式不该忽隐忽现。
      */
     String route(PaymentMethodType method, Money amount, long payerId) {
         Optional<String> p = find(method, amount, payerId);
         if (p.isPresent()) {
+            if (!channels.isAccepting(p.get())) {
+                throw new BizException(PaymentError.PAY_CHANNEL_UNAVAILABLE);
+            }
             return p.get();
         }
         boolean matched = rules().stream().anyMatch(r -> r.matches(method, amount, payerId));

@@ -3,6 +3,9 @@ package com.yuanyuan.channel.logistics.infrastructure;
 import com.yuanyuan.channel.logistics.api.AddressVerifier;
 import com.yuanyuan.channel.logistics.api.LogisticsError;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.resilience.ChannelCircuitBreaker;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -10,6 +13,7 @@ import java.util.Map;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -19,13 +23,46 @@ import tools.jackson.databind.JsonNode;
 final class EasyPostAddressVerifier implements AddressVerifier {
 
     private final RestClient http;
+    private final ChannelCircuitBreaker breaker;
 
-    EasyPostAddressVerifier(RestClient http) {
+    EasyPostAddressVerifier(RestClient http, ChannelCircuitBreaker breaker) {
         this.http = http;
+        this.breaker = breaker;
+    }
+
+    /**
+     * 地址校验熔断（基线 §4，变更 iteration-5 #450）：与打单分开一个实例（超时、影响都不同）。打开时抛 CHANNEL_ADDRESS_VERIFY_UNAVAILABLE，
+     * 调用方现有降级不变（跳过校验、提示买家核对）。请求本身有问题的 4xx 不算渠道故障；401、403、429 算。
+     */
+    static ChannelCircuitBreaker breaker(ChannelCircuitBreaker.Settings settings, MeterRegistry meters) {
+        return new ChannelCircuitBreaker(
+                "easypost-address",
+                settings,
+                EasyPostAddressVerifier::isOutage,
+                () -> new BizException(
+                        LogisticsError.CHANNEL_ADDRESS_VERIFY_UNAVAILABLE,
+                        MessageText.variant(LogisticsError.CHANNEL_ADDRESS_VERIFY_UNAVAILABLE, "circuitOpen")),
+                meters);
+    }
+
+    static boolean isOutage(Throwable e) {
+        if (!(e instanceof BizException b)
+                || !LogisticsError.CHANNEL_ADDRESS_VERIFY_UNAVAILABLE.code().equals(b.code())) {
+            return false;
+        }
+        if (e.getCause() instanceof RestClientResponseException r) {
+            int status = r.getStatusCode().value();
+            return status >= 500 || status == 401 || status == 403 || status == 429;
+        }
+        return true;
     }
 
     @Override
     public Verification verify(AddressInput a) {
+        return breaker.call(() -> doVerify(a));
+    }
+
+    private Verification doVerify(AddressInput a) {
         Map<String, Object> address = new LinkedHashMap<>();
         address.put("street1", a.line1());
         address.put("street2", a.line2());
@@ -48,6 +85,9 @@ final class EasyPostAddressVerifier implements AddressVerifier {
                     LogisticsError.CHANNEL_ADDRESS_VERIFY_UNAVAILABLE,
                     LogisticsError.CHANNEL_ADDRESS_VERIFY_UNAVAILABLE.defaultMessage(),
                     e);
+        }
+        if (body == null) {
+            throw new BizException(LogisticsError.CHANNEL_ADDRESS_VERIFY_UNAVAILABLE);
         }
         return parse(a, body);
     }

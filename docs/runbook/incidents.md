@@ -74,8 +74,9 @@
 告警：`shop-notification-send-failed`（P2），看 `shop_notification_send_failed_total` 的 reason；渠道持续不可用时先看到的通常是 `shop-event-backlog`。
 
 - 事件驱动的邮件（订单确认、发货、退款等）：渠道临时故障时带退避重投（2、4、8、16、32、60、60 分钟，最多 8 次，实际首次重试受补投阈值影响约 5 分钟，合计约 3 小时）。
-- `retry_exhausted`：3 小时都没发出，发送日志 FAILED / NOTIFY_RETRY_EXHAUSTED。事件已完成，不会再发。按 `notification_send_log` 的 template_code、created_at 圈定受影响范围，由运营决定是否人工补发。
-- `sync_temporary`：同步发送（验证码、新设备提醒、改邮箱通知、隐私回执、游客工单回执）遇到临时故障，只试一次，记 FAILED / CHANNEL_EMAIL_UNAVAILABLE（发送日志不存地址与正文，无法重投）。验证码由买家重新获取，并提示改用 Google / Apple 登录。
+- 同步发送（新设备提醒、改邮箱通知、隐私回执、游客工单回执等）：地址与变量加密存 `notification_retry_payload`，任务 `notification.sync-send-retry` 每分钟按同一退避重发，到终态即删。普通邮件最多 8 次（约 3 小时），载荷存 6 小时；隐私回执（`PRIVACY_*`、`ACCOUNT_CLOSED`）优先，最多 28 次（约 23 小时），载荷存 26 小时。
+- `retry_exhausted`：重试用尽或载荷过期都没发出，发送日志 FAILED / NOTIFY_RETRY_EXHAUSTED（载荷过期为 NOTIFY_RETRY_EXPIRED）。不会再发。按 `notification_send_log` 的 template_code、created_at 圈定受影响范围，由运营决定是否人工补发；隐私回执要优先处理（法定时限）。
+- `sync_temporary`：只试一次的内容遇到临时故障：验证码（AUTH_OTP，过期就没有意义，买家重新获取，并提示改用 Google / Apple 登录）、弃购提醒（有自己的扫表任务）；以及数据密钥不可用、载荷存不进去时的兜底（日志 `retry payload not stored`），记 FAILED / CHANNEL_EMAIL_UNAVAILABLE。
 - `stale_pending`：PENDING 超过 6 小时没动（发送途中进程退出），记 FAILED / NOTIFY_STALE_PENDING。
 
 排查：
@@ -92,6 +93,28 @@
 2. 刚发布 → 回滚。依赖故障 → 转对应小节（支付渠道、税务、数据库）。
 3. 提交订单失败但未扣款：买家重试即可（提交幂等，submitToken）；**不要**手工补单。
 4. 恢复后核对：`trade_order` 中 5xx 期间的待付款单由超时关单任务按 `pay_deadline` 正常关闭；钱货巡检次日会报告异常组合。
+
+## 渠道熔断打开
+
+告警 shop-channel-breaker-payment（P1）、shop-channel-breaker-degraded（P2），指标 `shop_channel_breaker_state{channel}`（0 关闭、1 半开、2 打开）、`shop_channel_breaker_rejected_total{channel}`（被挡下的请求）。状态在进程内，web 与 worker 各自判断，按实例看。默认 1 分钟失败率 50%（至少 10 次）打开，30 秒后半开试探 3 次，配置 `shop.channel.breaker.*`。
+
+打开时发生什么：
+
+| 渠道 | 被挡下的调用 | 用户或系统看到什么 | 不受影响 |
+| --- | --- | --- | --- |
+| stripe / paypal | 建单、取支付方式、确认、退款、建钱包订单 | 买家：PAY_CHANNEL_UNAVAILABLE（“支付暂不可用”），尝试不进入处理中，可直接重试；退款：进退避重发（同一 attemptNo） | webhook 入站、查询类补偿任务、对账、拒付操作 |
+| stripe-tax | 计算、提交、冲回 | 计价走备用税率（estimated，平台承担差额，之后补算）；提交与冲回事件保持未完成，自动补投 | — |
+| easypost | 询价、买面单 | 打单记 PROVIDER_ERROR，进重试与“打单失败”待办；结算运费不受影响（运费模板） | webhook 入站、查已购、轨迹、作废、交接 |
+| easypost-address | 地址校验 | 跳过校验并提示买家核对，打单时承运商再校验 | — |
+
+处置：
+
+1. 先看是渠道还是我们：渠道状态页（status.stripe.com、paypal-status.com、easypost 状态页）；`shop_payment_channel_errors_total{kind}` 区分 auth（查密钥，见“支付渠道故障”）、rate_limited、unavailable。
+2. 渠道恢复后熔断自动半开、关闭，一般不用操作。确认 `shop_channel_breaker_state` 回到 0，`/admin` 待办里打单失败与退款异常在消退。
+3. **确实要绕过**（误判、只有一个实例卡住）：设 `CHANNEL_BREAKER_ENABLED=false` 重新部署（全部渠道），或 `JAVA_EXTRA_OPTS=-Dshop.channel.breaker.stripe.enabled=false`（单个渠道，名字见上表）。超时仍然存在，不会造成重复扣款（幂等键不变）。
+4. 故障超过 5 小时：退款超过自动重发上限转退款异常，按“退款异常”处理；告警 shop-refund-exception 会触发。
+
+结果未知的付款与退款不因熔断改变：超时只累计失败，幂等键与兜底查询照旧，不会当作失败释放库存或额度。
 
 ## 支付渠道故障
 

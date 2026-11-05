@@ -49,6 +49,10 @@ public class ChannelPaymentOverrides implements ChannelPaymentApi {
         refundCalls.clear();
         canceled.clear();
         settlement = null;
+        breakerOpen = false;
+        confirmRejectedByBreaker = false;
+        confirmUnknownResult = false;
+        confirmCalls.set(0);
     }
 
     @Override
@@ -63,6 +67,19 @@ public class ChannelPaymentOverrides implements ChannelPaymentApi {
 
     @Override
     public ChannelPaymentResult confirmPayment(ChannelConfirmCommand cmd) {
+        confirmCalls.incrementAndGet();
+        if (confirmRejectedByBreaker) {
+            throw new com.yuanyuan.common.BizException(
+                    com.yuanyuan.channel.payment.api.ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE,
+                    com.yuanyuan.common.i18n.MessageText.variant(
+                            com.yuanyuan.channel.payment.api.ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE,
+                            "circuitOpen"),
+                    Map.of(com.yuanyuan.channel.payment.api.ChannelPaymentError.NOT_SENT_DETAIL, true));
+        }
+        if (confirmUnknownResult) {
+            throw new com.yuanyuan.common.BizException(
+                    com.yuanyuan.channel.payment.api.ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE);
+        }
         return real.confirmPayment(cmd);
     }
 
@@ -135,6 +152,23 @@ public class ChannelPaymentOverrides implements ChannelPaymentApi {
     @Override
     public boolean isReady(String provider) {
         return real.isReady(provider);
+    }
+
+    /** 确认被熔断挡下（半开名额已满时的形态：isAccepting 为真，调用被拒）。 */
+    public volatile boolean confirmRejectedByBreaker;
+
+    /** 确认结果未知（超时）。 */
+    public volatile boolean confirmUnknownResult;
+
+    public final java.util.concurrent.atomic.AtomicInteger confirmCalls =
+            new java.util.concurrent.atomic.AtomicInteger();
+
+    /** 模拟熔断打开：isAccepting 返回 false。 */
+    public volatile boolean breakerOpen;
+
+    @Override
+    public boolean isAccepting(String provider) {
+        return !breakerOpen && real.isAccepting(provider);
     }
 
     @Override

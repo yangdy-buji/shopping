@@ -100,6 +100,7 @@ class JobCatalog {
             Map.entry("events.purge-completed", "事件发布登记清理，不可逆，只按日历执行"),
             Map.entry("system.job-run-purge", "运行记录清理，不可逆"),
             Map.entry("notification.send-log-sweep", "把卡住的发送记录收尾，每轮自动跑，没有手动补做的需要"),
+            Map.entry("notification.sync-send-retry", "同步邮件重投，每分钟自动跑，手动触发不会更快（按退避到期才发）"),
             Map.entry("search.cluster-probe", "只探测集群健康，手动跑没有意义"),
             Map.entry("events.resubmit-incomplete", "补投，运维按 runbook 处理，手动触发可能放大故障"),
             Map.entry("search.index-bootstrap", "部署引导，只在首次运行有意义"),

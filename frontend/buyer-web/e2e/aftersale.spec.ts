@@ -12,8 +12,7 @@ import { advanceTracking, CHANNELS_READY, paySucceeded } from "./support/channel
  *
  * 需要：同 checkout.spec（E2E_BACKEND_URL、E2E_ADMIN_PASSWORD、E2E_BASE_URL 经网关的买家站、E2E_MAILPIT_URL），另加
  * support/channels.ts 的 E2E_STRIPE_WEBHOOK_SECRET、E2E_EASYPOST_MOCK_URL、E2E_COMPOSE_PROJECT。任一缺失时跳过。
- * stripe-mock 下每次提交的同步确认都记一次付款失败（迭代 2 #104）：本文件每个项目 2 单，多次连续运行前按 scripts/demo/iteration-3.py
- * 的做法清理 pay:fail / pay:block 计数。
+ * stripe-mock 下每次提交的同步确认都记一次付款失败（迭代 2 #104）：本文件每个项目 2 单，计数由 global-setup 每轮清理（support/channels.ts，变更 iteration-5 #455）。
  */
 test.describe("取消订单与退货", () => {
   test.skip(
