@@ -148,7 +148,8 @@ public class SplitStep implements PriceStep {
                     wh,
                     w == null ? null : w.postalCode(),
                     w == null ? null : w.state(),
-                    facts.providerDelivery.containsKey(l.lineKey())));
+                    facts.providerDelivery.containsKey(l.lineKey()),
+                    l.itemType() == ItemType.GOODS ? com.yuanyuan.trade.domain.LineAttrs.splitTag(o) : null));
         }
         return splitLines;
     }

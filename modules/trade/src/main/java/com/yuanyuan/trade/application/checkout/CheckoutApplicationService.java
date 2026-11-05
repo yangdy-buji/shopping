@@ -95,6 +95,8 @@ public class CheckoutApplicationService {
     private final TransactionTemplate tx;
     private final Clock clock;
 
+    private final com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions;
+
     CheckoutApplicationService(
             CheckoutStore store,
             CheckoutCalculator calculator,
@@ -109,7 +111,9 @@ public class CheckoutApplicationService {
             IdGenerator ids,
             ApplicationEventPublisher events,
             TransactionTemplate tx,
-            Clock clock) {
+            Clock clock,
+            com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions) {
+        this.extDefinitions = extDefinitions;
         this.store = store;
         this.calculator = calculator;
         this.placement = placement;
@@ -177,6 +181,32 @@ public class CheckoutApplicationService {
         return pay(placed, s.userId(), cmd, captchaVerified);
     }
 
+    private void requireLineAttrs(
+            CheckoutSession s,
+            SubmitOrderCommand cmd,
+            CheckoutCalculator.Calculation calc,
+            String parentOrderNo,
+            OrderPlacementService.Attempt attempt) {
+        var defs = extDefinitions.all();
+        var facts = com.yuanyuan.trade.domain.TradePriceContext.trade(calc.priced().context())
+                .facts()
+                .offers;
+        for (CheckoutSession.LineInput l : calc.input().lines()) {
+            var o = facts.get(l.offerId());
+            if (o == null) {
+                continue;
+            }
+            var c = com.yuanyuan.trade.domain.LineAttrs.check(defs, o, l.extAttrs());
+            if (!c.invalid().isEmpty() || !c.missing().isEmpty()) {
+                abort(parentOrderNo, s, cmd.submitToken(), "VALIDATION", attempt);
+                throw new BizException(
+                        c.invalid().isEmpty()
+                                ? com.yuanyuan.trade.api.TradeError.TRADE_EXT_ATTR_REQUIRED
+                                : com.yuanyuan.trade.api.TradeError.TRADE_EXT_ATTR_INVALID);
+            }
+        }
+    }
+
     /**
      * SUBMIT 重算并校验（不通过时记废单并抛出）：计价阻断、风控 BLOCK / CHALLENGE、应付与快照或客户端预期不一致（TRADE_PRICE_CHANGED 带最新结果并换新 token）、
      * 阻断类警告。返回本次 SUBMIT 计算，供落单使用。
@@ -202,6 +232,8 @@ public class CheckoutApplicationService {
             abort(parentOrderNo, s, cmd.submitToken(), "VALIDATION", attempt);
             throw e;
         }
+        // 扩展属性复核（OrderSubmitCheckExt，专题“模型扩展与打标”§7）：必选缺失或非法阻断；定义已废弃的非必选参数落单时丢弃
+        requireLineAttrs(s, cmd, calc, parentOrderNo, attempt);
         // 风控（每次提交重新判定）：迭代 2 CHALLENGE 按“稍后再试”拒绝，BLOCK 拒绝（变更 iteration-2 #72）
         String verdict = calc.snapshot().riskVerdict();
         if (RiskApi.RiskVerdict.BLOCK.name().equals(verdict)) {

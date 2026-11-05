@@ -217,7 +217,8 @@ public class OrderPromotionStep implements PriceStep {
                     "SALE".equals(l.priceSource()),
                     l.quantity(),
                     l.unitPrice().times(l.quantity().value()),
-                    Set.of()));
+                    // 圈品按行级生效标签（ScopeRule.tagCodes / excludeTagCodes，专题“模型扩展与打标”§6）
+                    o == null || o.tags() == null ? Set.of() : Set.copyOf(o.tags().keySet())));
         }
         PromotionCalcApi.ShipTo shipTo = t.shipTo() == null
                 ? null

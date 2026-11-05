@@ -135,6 +135,7 @@ search:
   - cms_page
   - cms_page_version
 trade:
+  - order_tag
   - recall_notice_task
   - recall_notice
   - recall_notice_item

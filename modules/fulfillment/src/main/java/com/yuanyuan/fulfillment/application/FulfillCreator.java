@@ -123,6 +123,7 @@ class FulfillCreator {
                     remark,
                     first,
                     now);
+            d.workInstructions = workInstructions(e.getValue(), lineById, cmd.orderExtAttrs());
             if (providerDelivery) {
                 d.shipMode = WorkOrders.PROVIDER_DELIVERY;
                 d.status = DeliveryStatus.PENDING_PROVIDER_PICKUP.name();
@@ -345,5 +346,20 @@ class FulfillCreator {
                 .map(d -> d.deliveryNo)
                 .toList();
         return new FulfillmentView(fo.fulfillmentNo, fo.orderNo, fo.periodNo, fo.fulfillmentType, fo.status, nos);
+    }
+
+    /** 本发货单涉及的行生成作业指引，存 JSON；无指引为空。 */
+    private String workInstructions(
+            List<AllocationView> allocations, Map<Long, FulfillmentLineDto> lineById, Map<String, String> orderExtAttrs) {
+        List<com.yuanyuan.fulfillment.domain.WorkInstructions.Line> lines = new ArrayList<>();
+        java.util.Set<Long> seen = new java.util.HashSet<>();
+        for (AllocationView a : allocations) {
+            FulfillmentLineDto l = lineById.get(a.itemId());
+            if (l != null && seen.add(l.itemId())) {
+                lines.add(new com.yuanyuan.fulfillment.domain.WorkInstructions.Line(l.title(), l.extAttrs()));
+            }
+        }
+        List<String> out = com.yuanyuan.fulfillment.domain.WorkInstructions.of(lines, orderExtAttrs);
+        return out.isEmpty() ? null : com.yuanyuan.fulfillment.domain.WorkInstructions.toJson(out);
     }
 }

@@ -40,8 +40,12 @@ class TradeInternalService implements TradeInternalApi {
     private final OrderCompletionService completion;
     private final OrderViews views;
 
+    private final com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions;
+
     TradeInternalService(
-            OrderLines orders, RefundDetailMapper refunds, OrderCompletionService completion, OrderViews views) {
+            OrderLines orders, RefundDetailMapper refunds, OrderCompletionService completion, OrderViews views,
+            com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions) {
+        this.extDefinitions = extDefinitions;
         this.views = views;
         this.orders = orders;
         this.refunds = refunds;
@@ -91,7 +95,12 @@ class TradeInternalService implements TradeInternalApi {
                     i.afterSalePolicy,
                     shippedAt,
                     instant(i.signedAt),
-                    TradeJson.readStringMap(i.extAttrs)));
+                    // 传到售后环节的标签与属性（propagate 含 AFTERSALE），售后按它判定（如 plat.final_sale）
+                    com.yuanyuan.trade.domain.LineAttrs.forStage(
+                            extDefinitions.all(),
+                            TradeJson.readStringMap(i.tags),
+                            TradeJson.readStringMap(i.extAttrs),
+                            com.yuanyuan.trade.domain.LineAttrs.AFTERSALE)));
         }
         Map<String, String> ext = new LinkedHashMap<>(TradeJson.readStringMap(p == null ? null : p.extAttrs));
         ext.putAll(TradeJson.readStringMap(o.extAttrs));

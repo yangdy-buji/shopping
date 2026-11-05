@@ -47,6 +47,7 @@ public class OrderItemRow {
     public String currency;
     public String afterSalePolicy;
     public String aftersaleStatus;
+    public String tags;
     public String extAttrs;
     public LocalDateTime createdAt;
     public LocalDateTime updatedAt;

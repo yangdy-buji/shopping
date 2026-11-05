@@ -98,6 +98,8 @@ public class OrderPlacementService {
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
+    private final com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions;
+
     OrderPlacementService(
             PurchaseLimitService limits,
             UnpaidQuota unpaid,
@@ -114,7 +116,9 @@ public class OrderPlacementService {
             IdGenerator ids,
             SysConfig config,
             ApplicationEventPublisher events,
-            Clock clock) {
+            Clock clock,
+            com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions) {
+        this.extDefinitions = extDefinitions;
         this.limits = limits;
         this.unpaid = unpaid;
         this.promotion = promotion;
@@ -359,6 +363,7 @@ public class OrderPlacementService {
                         key,
                         orderNo,
                         brands,
+                        extDefinitions.all(),
                         nowDb);
                 it.serviceAppointment = appointmentByLine.get(key);
                 items.insert(it);
@@ -374,7 +379,7 @@ public class OrderPlacementService {
                         pl.quantity(),
                         lr.unitPrice(),
                         lr.payAmount(),
-                        Map.of()));
+                        TradeJson.readStringMap(it.extAttrs)));
             }
         }
         return new Written(briefs, orderExtAttrs);

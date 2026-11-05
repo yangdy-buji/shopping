@@ -22,6 +22,12 @@ public enum TradeError implements ErrorCode {
     TRADE_ADDRESS_LOCKED(ErrorCategory.BUSINESS_RULE, "The shipping address for this order can no longer be changed."),
     /** gift_only、预售、能力位不可加购的 offer。 */
     TRADE_CART_NOT_ALLOWED(ErrorCategory.BUSINESS_RULE, "This item can't be added to the cart."),
+    /** 买家选择的扩展属性不合法（设计 EXT_ATTR_INVALID）。 */
+    TRADE_EXT_ATTR_INVALID(ErrorCategory.INVALID_ARGUMENT, "That option isn't available for this item."),
+    /** 必选的扩展属性没有选（设计 EXT_ATTR_REQUIRED）。 */
+    TRADE_EXT_ATTR_REQUIRED(ErrorCategory.INVALID_ARGUMENT, "Choose the required options for this item."),
+    /** 定义不允许这次打标（变体见 TRADE_ORDER_TAG_NOT_ALLOWED.*）。 */
+    TRADE_ORDER_TAG_NOT_ALLOWED(ErrorCategory.BUSINESS_RULE, "This tag can't be applied to this order."),
     /** 购物车行数超过上限（游客 50 行）。 */
     TRADE_CART_FULL(ErrorCategory.BUSINESS_RULE, "Your cart is full. Please remove some items first."),
     TRADE_CART_LINE_NOT_FOUND(ErrorCategory.NOT_FOUND, "This item is no longer in your cart."),

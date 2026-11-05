@@ -47,6 +47,7 @@ public class DeliveryOrderRow {
     public Integer labelAttempts;
     public String labelFailReason;
     public String shipRemark;
+    public String workInstructions;
     public LocalDateTime promisedShipBy;
     public LocalDateTime currentShipBy;
     public LocalDateTime promisedDeliveryLatest;
