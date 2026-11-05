@@ -3485,6 +3485,9 @@ export interface components {
         LineResponse: {
             aftersaleStatus?: string;
             discount?: components["schemas"]["TradeMoney"];
+            extAttrs?: {
+                [key: string]: string;
+            };
             image?: string;
             itemId?: string;
             itemType?: string;

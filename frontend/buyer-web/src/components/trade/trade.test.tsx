@@ -445,6 +445,13 @@ describe("Orders", () => {
     expect(await screen.findByText("No orders yet")).toBeTruthy();
   });
 
+  it("详情：行上显示买家选的属性（变更 iteration-5 #432）", async () => {
+    const detail = orderDetail();
+    serve({ path: "/api/buyer/v1/orders/S1", body: { ...detail, lines: [{ ...detail.lines![0], extAttrs: { "plat.packing_slip": "GIFT" } }] } });
+    render(<OrderDetailView orderNo="S1" />);
+    expect(await screen.findByText("Packing slip: Gift")).toBeTruthy();
+  });
+
   it("详情：价格明细与支付方式；取消与去支付由后端操作决定", async () => {
     serve(
       { path: "/api/buyer/v1/orders/S1", body: orderDetail() },

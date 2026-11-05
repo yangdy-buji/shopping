@@ -66,8 +66,24 @@ public interface ServiceAppointmentApi {
      */
     void updateServiceAddress(UpdateServiceAddressCommand cmd);
 
+    /**
+     * @param heldSlotId 调用方已占用的时段（结算页本人的占用，可空）：同一日期 × 时间窗优先展示它且可选，不被别的服务方替换，
+     *     也不因为本人占满了最后一个名额显示为不可选（变更 iteration-5 #430）
+     */
     record ListSlotsQuery(
-            String zip, String state, String serviceType, Set<String> requiredLicenses, LocalDate from, int days) {}
+            String zip,
+            String state,
+            String serviceType,
+            Set<String> requiredLicenses,
+            LocalDate from,
+            int days,
+            Long heldSlotId) {
+
+        public ListSlotsQuery(
+                String zip, String state, String serviceType, Set<String> requiredLicenses, LocalDate from, int days) {
+            this(zip, state, serviceType, requiredLicenses, from, days, null);
+        }
+    }
 
     /** @param timeZone 服务地时区；start / end 是该时区的本地时间 */
     record SlotView(

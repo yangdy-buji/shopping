@@ -705,7 +705,7 @@ test.describe("管理后台写操作", () => {
     await expect(page.getByRole("row").filter({ hasText: slug })).toBeVisible();
     const editor = page.locator(".ant-drawer:visible").last(); // 保存后自动打开编辑抽屉
     await editor.getByRole("button", { name: "发布草稿" }).click();
-    await page.locator(".ant-modal:visible, .ant-drawer:visible").last().getByRole("button", { name: /发\s?布/ }).last().click();
+    await page.getByRole("dialog", { name: "发布草稿" }).getByRole("button", { name: "确认发布" }).click();
     await toast(page, /已发布/);
     await expect.poll(async () => (await fetch(`${BUYER_URL}/api/buyer/v1/help/articles/${slug}`)).status, { timeout: 90_000, intervals: [3_000] }).toBe(200);
     await page.locator(".ant-drawer:visible").last().getByRole("button", { name: button("下线") }).click();

@@ -9,7 +9,7 @@ import { OrderVirtualSection } from "@/components/vouchers/vouchers";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
 import { cancelLabel } from "@/lib/aftersale";
-import { groupByParent, statusText, tradeApi, type BuyerActionCode, type OrderDetail, type OrderPage } from "@/lib/trade";
+import { groupByParent, lineAttrText, statusText, tradeApi, type BuyerActionCode, type OrderDetail, type OrderPage } from "@/lib/trade";
 import { ShipmentTracking } from "./tracking-view";
 import { AddressChangePanel } from "./address-change";
 import { MoneyText } from "./parts";
@@ -234,6 +234,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
               {l.title}
               {l.saleAttrs && l.saleAttrs.length > 0 ? ` (${l.saleAttrs.join(" · ")})` : ""} × {l.quantity}
               {l.itemType === "GIFT" ? " · Free gift" : ""}
+              {lineAttrText(l.extAttrs) && <span className="block text-ink-muted">{lineAttrText(l.extAttrs)}</span>}
               {l.service ? (
                 <span className="block text-ink-muted" data-testid="service-line">
                   {serviceStatusText(l.service.status)}

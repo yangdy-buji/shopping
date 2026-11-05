@@ -130,7 +130,8 @@ public class CheckoutServices {
                                     s.kind().name(),
                                     s.requiredLicenses(),
                                     null,
-                                    SLOT_DAYS)),
+                                    SLOT_DAYS,
+                                    h == null ? null : h.slotId())),
                             h == null ? null : h.slotId(),
                             h == null ? null : h.holdNo()));
                 }

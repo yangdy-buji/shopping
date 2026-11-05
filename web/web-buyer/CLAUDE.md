@@ -140,3 +140,6 @@
 
 ## 功能收尾 E（变更 iteration-5 #410）
 - `PageSupport.attrOptions`：购物车与结算行的 `attrOptions`（与商品页 attrChoices 同形）、`unresolvedAttrs`、`CHANGE_LINE_ATTRS`；页面组件 `frontend/buyer-web/src/components/trade/line-attr-editor.tsx`
+
+## 最后一轮全量验证（变更 iteration-5 #432）
+- 订单详情行 `LineResponse` 追加 `extAttrs`（买家可见的下单属性）；测试 `trade/OrderResponsesTest`

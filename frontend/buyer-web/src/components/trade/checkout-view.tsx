@@ -427,8 +427,8 @@ function CheckoutLine({ page, line, apply }: { page: PageView; line: PageCompone
     <div className="flex gap-3 border-t border-line pt-3">
       {/* 商品图来自对象存储，尺寸固定，不经 next/image */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {d.image && <img src={d.image} alt="" width={64} height={64} className="h-16 w-16 rounded object-cover" />}
-      <div className="flex-1 space-y-1">
+      {d.image && <img src={d.image} alt="" width={64} height={64} className="h-16 w-16 shrink-0 rounded object-cover" />}
+      <div className="min-w-0 flex-1 space-y-1">
         <p className="font-medium">{d.title}</p>
         {d.saleAttrs && d.saleAttrs.length > 0 && <p className="text-sm text-ink-muted">{d.saleAttrs.join(" · ")}</p>}
         {lineAttrText(d.extAttrs) && <p className="text-sm text-ink-muted">{lineAttrText(d.extAttrs)}</p>}
@@ -462,7 +462,7 @@ function CheckoutLine({ page, line, apply }: { page: PageView; line: PageCompone
           )}
         </div>
       </div>
-      <p className="font-medium"><MoneyText value={d.payAmount} /></p>
+      <p className="shrink-0 font-medium"><MoneyText value={d.payAmount} /></p>
     </div>
   );
 }

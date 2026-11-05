@@ -11,6 +11,7 @@ import com.yuanyuan.trade.api.ReceiverSnapshot;
 import com.yuanyuan.trade.api.SaleAttr;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 
 /** 买家订单接口的响应体：id 与金额以字符串输出（金额 {amount, currency}）。 */
@@ -45,6 +46,7 @@ final class OrderResponses {
             String title,
             String image,
             List<String> saleAttrs,
+            Map<String, String> extAttrs,
             TradeMoney unitPrice,
             String quantity,
             TradeMoney discount,
@@ -61,6 +63,7 @@ final class OrderResponses {
                     l.title(),
                     l.image(),
                     l.saleAttrs().stream().map(SaleAttr::value).toList(),
+                    l.extAttrs(),
                     TradeMoney.of(l.unitPrice()),
                     l.quantity().toString(),
                     TradeMoney.of(l.discount()),
