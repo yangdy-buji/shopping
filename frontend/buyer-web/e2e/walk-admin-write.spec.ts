@@ -685,10 +685,10 @@ test.describe("管理后台写操作", () => {
     // 立即生效：触发重建索引（几分钟，这里只看受理；同义词的搜索效果在 SearchOpsIntegrationTest）
     await page.getByRole("button", { name: "立即生效（重建索引）" }).click();
     await toast(page, /已开始重建索引/);
-    // 收尾：停用测试同义词
+    // 收尾：下线测试同义词
     const synonyms = (await call(api, "GET", "/api/admin/v1/search/ops/synonyms")) as Array<{ id: string; terms: string; version: number }>;
     const mine = synonyms.find((x) => x.terms.includes(`e2eedit${tag}`))!;
-    await call(api, "PUT", `/api/admin/v1/search/ops/synonyms/${mine.id}`, { terms: mine.terms, status: "DISABLED", version: mine.version });
+    await call(api, "PUT", `/api/admin/v1/search/ops/synonyms/${mine.id}`, { terms: mine.terms, status: "OFFLINE", version: mine.version });
   });
 
   test("帮助文章：新建、发布买家可见、下线买家 404", async ({ page }) => {
