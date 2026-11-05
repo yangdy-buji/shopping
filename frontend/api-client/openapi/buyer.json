@@ -6668,6 +6668,10 @@
             "type": "string",
             "format": "date-time"
           },
+          "expectedReplyBy": {
+            "type": "string",
+            "format": "date-time"
+          },
           "orderNo": {
             "type": "string"
           },

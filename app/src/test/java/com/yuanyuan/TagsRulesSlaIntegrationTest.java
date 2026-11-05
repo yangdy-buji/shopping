@@ -814,6 +814,10 @@ class TagsRulesSlaIntegrationTest {
         seedCatalog();
         jdbc.sql("UPDATE compliance_inspection_case SET status = 'CLEARED'").update();
         jdbc.sql("DELETE FROM compliance_whitelist").update();
+        // 前面的用例改过标题；这个标题命中内置违禁词
+        jdbc.sql("UPDATE product SET title = 'The best cable' WHERE id = ?")
+                .param(PRODUCT)
+                .update();
         jdbc.sql("UPDATE offer SET status = 'ON_SHELF' WHERE id = ?")
                 .param(OFFER)
                 .update();

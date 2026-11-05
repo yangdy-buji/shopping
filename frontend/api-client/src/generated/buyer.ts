@@ -2905,6 +2905,8 @@ export interface components {
             caseNo?: string;
             /** Format: date-time */
             createdAt?: string;
+            /** Format: date-time */
+            expectedReplyBy?: string;
             orderNo?: string;
             status?: string;
             subType?: string;

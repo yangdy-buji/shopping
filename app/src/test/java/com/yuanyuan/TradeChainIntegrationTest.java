@@ -1310,11 +1310,14 @@ class TradeChainIntegrationTest {
         // 确认后才废弃：提交不落单，退回带提示与新 token
         HttpResponse<String> rejected = submit(page);
         assertThat(rejected.statusCode()).as(rejected.body()).isEqualTo(409);
-        assertThat(rejected.body()).contains("TRADE_PRICE_CHANGED").contains("EXT_ATTR_DROPPED");
-        // 重新进入确认页：会话里已没有这个参数，不再提示，提交成功
+        assertThat(rejected.body())
+                .contains("TRADE_PRICE_CHANGED")
+                .contains("EXT_ATTR_DROPPED")
+                .contains("no longer available");
+        // 重新计算：会话里已没有这个参数，不再提示（只提示一次），提交成功
         JsonNode again = body(
                 buyer.get("/api/buyer/v1/checkout/sessions/" + page.get("sid").asString()));
-        assertThat(again.toString()).contains("no longer available");
+        assertThat(again.toString()).doesNotContain("EXT_ATTR_DROPPED");
         HttpResponse<String> ok = submit(again);
         assertThat(ok.statusCode()).as(ok.body()).isEqualTo(200);
         assertThat(jdbc.sql(

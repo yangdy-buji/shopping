@@ -101,14 +101,14 @@ describe("我的服务单", () => {
     expect(await screen.findByText(/pay this out manually/)).toBeTruthy();
   });
 
-  it("等待首次回复时显示预计回复时间，已过时不显示（变更 iteration-5 #493）", async () => {
+  it("后端给了预计回复时间才显示（变更 iteration-5 #493）", async () => {
     const future = new Date(Date.now() + 86_400_000).toISOString();
     serve({
       path: "/api/buyer/v1/cs/cases",
       body: {
         items: [
           { ...caseItem, caseNo: "CS2", expectedReplyBy: future },
-          { ...caseItem, caseNo: "CS3", expectedReplyBy: "2020-01-01T00:00:00Z" },
+          { ...caseItem, caseNo: "CS3" },
         ],
         total: 2,
         page: 1,

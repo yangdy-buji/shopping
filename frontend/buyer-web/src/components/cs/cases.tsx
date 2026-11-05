@@ -140,9 +140,9 @@ export function MyCases() {
 }
 
 /** 服务单详情：对买家可见的消息、补充说明、撤回、结案后评价；赔付记录与赔付券改人工打款。 */
-/** 预计回复时间（高峰期时限放宽，买家要知道；已过时不显示，不做做不到的承诺）。 */
+/** 预计回复时间（高峰期时限放宽，买家要知道；已过时后端不给，不做做不到的承诺）。 */
 function ExpectedReply({ at }: { at?: string }) {
-  if (!at || new Date(at).getTime() <= Date.now()) return null;
+  if (!at) return null;
   return <p className="text-sm text-ink-muted">We aim to reply by {dateText(at)}</p>;
 }
 
