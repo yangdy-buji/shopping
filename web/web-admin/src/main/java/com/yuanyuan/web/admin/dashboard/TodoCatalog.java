@@ -35,8 +35,7 @@ final class TodoCatalog {
                     "待处理巡检案件",
                     List.of(Permissions.LISTING_INSPECTION),
                     "/listing/inspection"),
-            new Entry(
-                    "RULESET_PENDING_REVIEW", "OPS", "待复核合规规则", List.of(Permissions.LISTING_RULES), "/listing/rules"),
+            new Entry("RULESET_PENDING_REVIEW", "OPS", "待复核合规规则", List.of(Permissions.LISTING_RULES), "/listing/rules"),
             new Entry(
                     "LISTING_REVIEW_OVERDUE",
                     "OPS",

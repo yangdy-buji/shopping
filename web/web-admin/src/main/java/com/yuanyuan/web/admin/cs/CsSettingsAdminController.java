@@ -73,8 +73,7 @@ class CsSettingsAdminController {
 
     record CsStaffOption(String staffId, String name) {}
 
-    record CsSettingsOverview(
-            List<CsQueueItem> queues, List<CsSlaPolicyItem> policies, List<CsStaffOption> staff) {}
+    record CsSettingsOverview(List<CsQueueItem> queues, List<CsSlaPolicyItem> policies, List<CsStaffOption> staff) {}
 
     record SaveCsQueueRequest(
             @NotBlank String name,
@@ -120,7 +119,8 @@ class CsSettingsAdminController {
         return accounts.listAccounts(new PageQuery(1, 100)).items().stream()
                 .filter(a -> "ACTIVE".equals(a.status()))
                 .filter(a -> a.roles().stream()
-                        .anyMatch(r -> r.permissions().contains(Permissions.CS_CASE) || r.permissions().contains("*")))
+                        .anyMatch(r -> r.permissions().contains(Permissions.CS_CASE)
+                                || r.permissions().contains("*")))
                 .map(a -> new CsStaffOption(String.valueOf(a.accountId()), a.name()))
                 .toList();
     }
@@ -193,7 +193,8 @@ class CsSettingsAdminController {
         return members(code);
     }
 
-    private void audited(HttpServletRequest http, String action, String target, Map<String, Object> detail, Runnable w) {
+    private void audited(
+            HttpServletRequest http, String action, String target, Map<String, Object> detail, Runnable w) {
         long op = Auth.admin(http).accountId();
         tx.executeWithoutResult(st -> {
             w.run();

@@ -14,8 +14,8 @@ import org.junit.jupiter.api.Test;
 class SlaRulesTest {
 
     static final ZoneId NY = ZoneId.of("America/New_York");
-    final BusinessCalendar chat = new BusinessCalendar(
-            NY, LocalTime.of(8, 0), LocalTime.of(20, 0), Set.of(LocalDate.of(2026, 12, 25)));
+    final BusinessCalendar chat =
+            new BusinessCalendar(NY, LocalTime.of(8, 0), LocalTime.of(20, 0), Set.of(LocalDate.of(2026, 12, 25)));
 
     /** 2026-11-04 12:00 美东（UTC-5，已过夏令时）。 */
     static final Instant NOON = Instant.parse("2026-11-04T17:00:00Z");
@@ -28,21 +28,25 @@ class SlaRulesTest {
     @Test
     void outsideHoursWaitsForOpen() {
         // 美东 22:00 建单，次日 08:10 到期
-        assertThat(chat.add(Instant.parse("2026-11-05T03:00:00Z"), 10)).isEqualTo(Instant.parse("2026-11-05T13:10:00Z"));
+        assertThat(chat.add(Instant.parse("2026-11-05T03:00:00Z"), 10))
+                .isEqualTo(Instant.parse("2026-11-05T13:10:00Z"));
         // 19:55 建单，当天剩 5 分钟，次日 08:05 到期
-        assertThat(chat.add(Instant.parse("2026-11-05T00:55:00Z"), 10)).isEqualTo(Instant.parse("2026-11-05T13:05:00Z"));
+        assertThat(chat.add(Instant.parse("2026-11-05T00:55:00Z"), 10))
+                .isEqualTo(Instant.parse("2026-11-05T13:05:00Z"));
     }
 
     @Test
     void holidaySkippedWholeDay() {
         // 12-24 19:55 美东，12-25 节假日，12-26 08:05 到期
-        assertThat(chat.add(Instant.parse("2026-12-25T00:55:00Z"), 10)).isEqualTo(Instant.parse("2026-12-26T13:05:00Z"));
+        assertThat(chat.add(Instant.parse("2026-12-25T00:55:00Z"), 10))
+                .isEqualTo(Instant.parse("2026-12-26T13:05:00Z"));
     }
 
     @Test
     void daylightSavingEndKeepsWallClockHours() {
         // 2026-11-01 美东夏令时结束：当天 08:00 是 UTC-5。10-31 19:55（UTC-4）建单 → 11-01 08:05（UTC-5）
-        assertThat(chat.add(Instant.parse("2026-10-31T23:55:00Z"), 10)).isEqualTo(Instant.parse("2026-11-01T13:05:00Z"));
+        assertThat(chat.add(Instant.parse("2026-10-31T23:55:00Z"), 10))
+                .isEqualTo(Instant.parse("2026-11-01T13:05:00Z"));
     }
 
     @Test
@@ -70,7 +74,8 @@ class SlaRulesTest {
     void reEscalationWaitsForTheInterval() {
         Duration gap = Duration.ofHours(4);
         assertThat(SlaRules.dueForNext(0, null, gap, NOON)).isTrue();
-        assertThat(SlaRules.dueForNext(1, NOON.minus(Duration.ofHours(3)), gap, NOON)).isFalse();
+        assertThat(SlaRules.dueForNext(1, NOON.minus(Duration.ofHours(3)), gap, NOON))
+                .isFalse();
         assertThat(SlaRules.dueForNext(1, NOON.minus(gap), gap, NOON)).isTrue();
     }
 

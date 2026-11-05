@@ -98,7 +98,11 @@ final class BodyChecks extends ListingCheck {
             markup = ContentRules.link(text);
         }
         report(section, line, markup, "plain Markdown without HTML or links");
-        report(section, line, lookups.contentRules().priceOrPromo(text), "no price, money amount, discount or promotion");
+        report(
+                section,
+                line,
+                lookups.contentRules().priceOrPromo(text),
+                "no price, money amount, discount or promotion");
         report(
                 section,
                 line,

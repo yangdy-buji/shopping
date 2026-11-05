@@ -66,7 +66,9 @@ public final class BusinessCalendar {
         for (int i = 0; i < MAX_DAYS && cursor.isBefore(end); i++) {
             LocalDate day = cursor.toLocalDate();
             if (!holidays.contains(day)) {
-                ZonedDateTime a = cursor.isAfter(day.atTime(open).atZone(zone)) ? cursor : day.atTime(open).atZone(zone);
+                ZonedDateTime a = cursor.isAfter(day.atTime(open).atZone(zone))
+                        ? cursor
+                        : day.atTime(open).atZone(zone);
                 ZonedDateTime dayClose = day.atTime(close).atZone(zone);
                 ZonedDateTime b = end.isBefore(dayClose) ? end : dayClose;
                 if (a.isBefore(b)) {

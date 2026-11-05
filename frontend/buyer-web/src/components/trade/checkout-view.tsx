@@ -1,5 +1,6 @@
 "use client";
 
+import { lineAttrText } from "@/lib/trade";
 import { ApiError, errorMessage } from "@yuanyuan/api-client";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -417,7 +418,7 @@ function GroupSection({
 }
 
 function CheckoutLine({ page, line, apply }: { page: PageView; line: PageComponent; apply: (a: Action[]) => Promise<unknown> }) {
-  const d = data<{ lineKey: string; title?: string; image?: string; saleAttrs?: string[]; quantity: string; unitPrice?: MoneyData; payAmount?: MoneyData; maxPurchasable?: string }>(line);
+  const d = data<{ lineKey: string; title?: string; image?: string; saleAttrs?: string[]; extAttrs?: Record<string, string>; quantity: string; unitPrice?: MoneyData; payAmount?: MoneyData; maxPurchasable?: string }>(line);
   const qty = findAction(line, "CHANGE_QTY");
   const remove = findAction(line, "REMOVE_LINE");
   return (
@@ -428,6 +429,7 @@ function CheckoutLine({ page, line, apply }: { page: PageView; line: PageCompone
       <div className="flex-1 space-y-1">
         <p className="font-medium">{d.title}</p>
         {d.saleAttrs && d.saleAttrs.length > 0 && <p className="text-sm text-ink-muted">{d.saleAttrs.join(" · ")}</p>}
+        {lineAttrText(d.extAttrs) && <p className="text-sm text-ink-muted">{lineAttrText(d.extAttrs)}</p>}
         <p className="text-sm">
           <MoneyText value={d.unitPrice} /> each
         </p>

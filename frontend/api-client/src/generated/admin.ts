@@ -1152,6 +1152,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/cs/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 队列、时限策略与可选坐席 */
+        get: operations["csSettingsOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cs/settings/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 保存处理时限策略（队列 + 优先级 + 渠道） */
+        post: operations["saveCsSlaPolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cs/settings/queues/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 保存队列（分派方式 MANUAL / ROUND_ROBIN / LEAST_LOAD、服务时间） */
+        put: operations["saveCsQueue"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cs/settings/queues/{code}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 队列成员 */
+        get: operations["listCsQueueMembers"];
+        /** 整体替换队列成员（员工须存在） */
+        put: operations["saveCsQueueMembers"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/cs/tool-sidebar/{provider}": {
         parameters: {
             query?: never;
@@ -2131,6 +2200,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/listing/inspection-cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 巡检案件 */
+        get: operations["listInspectionCases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/listing/inspection-cases/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 立即巡检一轮（定时任务每天也跑；发布新规则后用） */
+        post: operations["runInspectionScan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/listing/inspection-cases/{id}/delist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 下架 */
+        post: operations["delistInspectionCase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/listing/inspection-cases/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 驳回：内容审核置驳回并下架，改完重新过审才能上架 */
+        post: operations["rejectInspectionCase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/listing/inspection-cases/{id}/whitelist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 加白名单：这些命中以后不再开案 */
+        post: operations["whitelistInspectionCase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/listing/metrics": {
         parameters: {
             query?: never;
@@ -2142,6 +2296,92 @@ export interface paths {
         get: operations["listingMetrics"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/listing/rule-sets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 规则版本（最近 50 个） */
+        get: operations["listRuleSets"];
+        put?: never;
+        /** 新建草稿（不给内容时复制当前已发布版本） */
+        post: operations["createRuleSetDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/listing/rule-sets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 改草稿 */
+        put: operations["updateRuleSetDraft"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/listing/rule-sets/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 复核通过并发布（复核人须不同于提交人） */
+        post: operations["approveRuleSet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/listing/rule-sets/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 复核驳回 */
+        post: operations["rejectRuleSet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/listing/rule-sets/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 提交复核 */
+        post: operations["submitRuleSet"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5736,6 +5976,247 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/tags/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 批量打标（商品侧，单个失败不影响其他，重复执行无副作用） */
+        post: operations["batchTagEntities"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tags/definitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 标签与扩展属性定义 */
+        get: operations["listTagDefinitions"];
+        put?: never;
+        /** 新建或修改草稿（只有 plat.*，先定义后使用） */
+        post: operations["defineTag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tags/definitions/{code}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 启用（带能力影响的定义，启用人须不同于最后修改草稿的人） */
+        post: operations["activateTag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tags/definitions/{code}/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 提交能力变更（待另一人复核） */
+        post: operations["proposeTagCapabilities"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tags/definitions/{code}/capabilities/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 复核通过能力变更（复核人须不同于提交人），持有该标签的商品随后重算 */
+        post: operations["approveTagCapabilities"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tags/definitions/{code}/capabilities/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 驳回能力变更 */
+        post: operations["rejectTagCapabilities"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tags/definitions/{code}/deprecate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 废弃：停止新写入，存量仍生效 */
+        post: operations["deprecateTag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tags/definitions/{code}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 退役：存量清完才能退役 */
+        post: operations["retireTag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tags/entities/{entityType}/{entityId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 某实体的标签（PRODUCT / OFFER / PARENT_ORDER / ORDER / ORDER_ITEM） */
+        get: operations["listEntityTags"];
+        put?: never;
+        /** 打标（后写覆盖前写） */
+        post: operations["applyEntityTag"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tags/entities/{entityType}/{entityId}/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 撤标（订单标保留已撤销记录） */
+        delete: operations["removeEntityTag"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tags/instances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 按标签查商品实例 */
+        get: operations["searchEntityTags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tags/offers/{offerId}/attr-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 设置 offer 上买家可选属性及可选值（如礼品装箱单） */
+        put: operations["saveOfferAttrOptions"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tags/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 打标规则 */
+        get: operations["listTagRules"];
+        put?: never;
+        /** 新建或修改打标规则（按类目、品牌、合规属性，打在产品上） */
+        post: operations["saveTagRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tags/rules/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 立即跑一次规则打标（定时任务每小时也跑） */
+        post: operations["applyTagRules"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/tax/nexus": {
         parameters: {
             query?: never;
@@ -6121,8 +6602,23 @@ export interface components {
             scopes?: string[];
             status?: string;
         };
+        ApplyTagRequest: {
+            code: string;
+            /** Format: date-time */
+            expireAt?: string;
+            value?: string;
+        };
+        ApplyTagRulesResponse: {
+            /** Format: int32 */
+            changed?: number;
+        };
         AssignRolesRequest: {
             roleIds?: string[];
+        };
+        AttrOptionItem: {
+            code: string;
+            required?: boolean;
+            values?: string[];
         };
         AttrRange: {
             /** Format: int64 */
@@ -6181,6 +6677,27 @@ export interface components {
             };
             succeeded?: string[];
         };
+        BatchTagFailure: {
+            code?: string;
+            entityId?: string;
+        };
+        BatchTagRequest: {
+            batchNo: string;
+            code: string;
+            entityIds?: string[];
+            entityType: string;
+            /** Format: date-time */
+            expireAt?: string;
+            value?: string;
+        };
+        BatchTagResponse: {
+            batchNo?: string;
+            /** Format: int32 */
+            failed?: number;
+            failures?: components["schemas"]["BatchTagFailure"][];
+            /** Format: int32 */
+            succeeded?: number;
+        };
         Batteries: {
             packing?: string;
             type?: string;
@@ -6236,6 +6753,11 @@ export interface components {
             sort?: number;
             status?: string;
             taxCode?: string;
+        };
+        CategoryWarning: {
+            /** Format: int64 */
+            categoryId?: number;
+            flags?: string[];
         };
         ChangePasswordRequest: {
             currentPassword: string;
@@ -6560,6 +7082,8 @@ export interface components {
             channel?: string;
             /** Format: date-time */
             createdAt?: string;
+            /** Format: int32 */
+            escalationLevel?: number;
             orderNo?: string;
             priority?: string;
             /** Format: date-time */
@@ -6713,6 +7237,24 @@ export interface components {
         CsPayoutRequest: {
             payoutRef?: string;
         };
+        CsQueueItem: {
+            assignMode?: string;
+            businessHours?: {
+                [key: string]: unknown;
+            };
+            caseTypes?: string[];
+            code?: string;
+            enabled?: boolean;
+            name?: string;
+        };
+        CsQueueMemberItem: {
+            /** Format: date-time */
+            lastAssignedAt?: string;
+            name?: string;
+            /** Format: int64 */
+            openCases?: number;
+            staffId?: string;
+        };
         CsReasonRequest: {
             reason?: string;
         };
@@ -6735,6 +7277,11 @@ export interface components {
             requestId?: string;
             ruling?: string;
             takedownOfferIds?: string[];
+        };
+        CsSettingsOverview: {
+            policies?: components["schemas"]["CsSlaPolicyItem"][];
+            queues?: components["schemas"]["CsQueueItem"][];
+            staff?: components["schemas"]["CsStaffOption"][];
         };
         CsSidebar: {
             aftersaleNo?: string;
@@ -6795,6 +7342,23 @@ export interface components {
             status?: string;
             trackStatus?: string;
             trackingNo?: string;
+        };
+        CsSlaPolicyItem: {
+            businessHoursOnly?: boolean;
+            channel?: string;
+            escalation?: {
+                [key: string]: unknown;
+            }[];
+            /** Format: int32 */
+            firstResponseMinutes?: number;
+            priority?: string;
+            queueCode?: string;
+            /** Format: int32 */
+            resolveMinutes?: number;
+        };
+        CsStaffOption: {
+            name?: string;
+            staffId?: string;
         };
         CsStatusRequest: {
             target?: string;
@@ -6879,6 +7443,23 @@ export interface components {
             retention?: string;
             sensitive?: boolean;
             tableName?: string;
+        };
+        DefineTagRequest: {
+            buyerVisible?: boolean;
+            capabilities?: {
+                [key: string]: boolean;
+            };
+            code: string;
+            enumValues?: components["schemas"]["TagEnumOption"][];
+            kind: string;
+            /** Format: int32 */
+            maxLength?: number;
+            propagate?: string[];
+            requiredOnPurchase?: boolean;
+            sellerVisible?: boolean;
+            targets?: string[];
+            valueType: string;
+            writableBy?: string[];
         };
         Definition: {
             code?: string;
@@ -6966,6 +7547,29 @@ export interface components {
         EnrollRequest: {
             enrollToken: string;
             totp: string;
+        };
+        EntityTagItem: {
+            code?: string;
+            createdBy?: string;
+            entityId?: string;
+            entityType?: string;
+            /** Format: date-time */
+            expireAt?: string;
+            source?: string;
+            sourceRef?: string;
+            status?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            value?: string;
+        };
+        EntityTagPage: {
+            items?: components["schemas"]["EntityTagItem"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
         };
         FamilyItem: {
             brandId?: string;
@@ -7128,6 +7732,43 @@ export interface components {
             lastRebuildAt?: string;
             lastRebuildIndex?: string;
             lastRebuildResult?: string;
+        };
+        InspectionCaseItem: {
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            handledAt?: string;
+            handledBy?: string;
+            hits?: components["schemas"]["InspectionHit"][];
+            id?: string;
+            note?: string;
+            offerId?: string;
+            productId?: string;
+            /** Format: int32 */
+            ruleVersion?: number;
+            status?: string;
+            title?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        InspectionCasePage: {
+            items?: components["schemas"]["InspectionCaseItem"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        InspectionHit: {
+            field?: string;
+            kind?: string;
+            matched?: string;
+            ruleCode?: string;
+        };
+        InspectionScanResponse: {
+            /** Format: int32 */
+            opened?: number;
         };
         Issue: {
             code?: string;
@@ -8513,9 +9154,11 @@ export interface components {
             categoryIds?: string[];
             excludeOfferIds?: string[];
             excludeProductIds?: string[];
+            excludeTagCodes?: string[];
             includeServices?: boolean;
             offerIds?: string[];
             productIds?: string[];
+            tagCodes?: string[];
         };
         PromoStatsItem: {
             budgetUsed?: components["schemas"]["PromoMoney"];
@@ -8645,6 +9288,13 @@ export interface components {
             chemicals?: string[];
             required?: boolean;
             warningType?: string;
+        };
+        ProposeCapabilitiesRequest: {
+            capabilities?: {
+                [key: string]: boolean;
+            };
+            /** Format: int32 */
+            expectedVersion?: number;
         };
         ReallocateRequest: {
             itemId: string;
@@ -9139,10 +9789,47 @@ export interface components {
             /** Format: int32 */
             overlapHours?: number;
         };
+        RuleSetActionRequest: {
+            /** Format: int32 */
+            expectedVersion?: number;
+            note?: string;
+        };
+        RuleSetContent: {
+            capsAllowed?: string[];
+            categoryWarnings?: components["schemas"]["CategoryWarning"][];
+            rules?: components["schemas"]["WordRule"][];
+            shipDefaults?: components["schemas"]["ShipDefault"][];
+        };
+        RuleSetDraftRequest: {
+            content?: components["schemas"]["RuleSetContent"];
+            /** Format: int32 */
+            expectedVersion?: number;
+            note?: string;
+        };
+        RuleSetItem: {
+            content?: components["schemas"]["RuleSetContent"];
+            /** Format: date-time */
+            createdAt?: string;
+            createdBy?: string;
+            id?: string;
+            note?: string;
+            /** Format: date-time */
+            publishedAt?: string;
+            reviewedBy?: string;
+            /** Format: int32 */
+            ruleVersion?: number;
+            status?: string;
+            submittedBy?: string;
+            /** Format: int32 */
+            version?: number;
+        };
         SafetyStockRequest: {
             lowStockThreshold?: string;
             safetyStock: string;
             warehouseId: string;
+        };
+        SaveAttrOptionsRequest: {
+            options?: components["schemas"]["AttrOptionItem"][];
         };
         SaveAttributeRequest: {
             code: string;
@@ -9172,6 +9859,31 @@ export interface components {
             /** Format: int32 */
             sort?: number;
             taxCode?: string;
+        };
+        SaveCsMembersRequest: {
+            staffIds?: string[];
+        };
+        SaveCsQueueRequest: {
+            assignMode: string;
+            businessHours?: {
+                [key: string]: unknown;
+            };
+            caseTypes?: string[];
+            enabled?: boolean;
+            name: string;
+        };
+        SaveCsSlaPolicyRequest: {
+            businessHoursOnly?: boolean;
+            channel?: string;
+            escalation?: {
+                [key: string]: unknown;
+            }[];
+            /** Format: int32 */
+            firstResponseMinutes?: number;
+            priority: string;
+            queueCode: string;
+            /** Format: int32 */
+            resolveMinutes?: number;
         };
         SaveFamilyRequest: {
             brandId?: string;
@@ -9273,6 +9985,15 @@ export interface components {
         SaveRoleRequest: {
             name: string;
             permissions?: string[];
+        };
+        SaveTagRuleRequest: {
+            code: string;
+            condition?: components["schemas"]["TagRuleCondition"];
+            enabled?: boolean;
+            /** Format: int32 */
+            expectedVersion?: number;
+            ruleId?: string;
+            value?: string;
         };
         SaveTemplateRequest: {
             items?: components["schemas"]["TemplateItemRequest"][];
@@ -9456,6 +10177,11 @@ export interface components {
             name?: string;
             requireNameAndUrl?: boolean;
             trackingRegex?: string;
+        };
+        ShipDefault: {
+            /** Format: int64 */
+            categoryId?: number;
+            restriction?: components["schemas"]["ShipRestriction"];
         };
         ShipDelayNotice: {
             consent?: string;
@@ -10153,6 +10879,55 @@ export interface components {
             windowStart?: string;
             workOrderNo?: string;
         };
+        TagDefinitionItem: {
+            buyerVisible?: boolean;
+            capabilities?: {
+                [key: string]: boolean;
+            };
+            code?: string;
+            createdBy?: string;
+            enumValues?: components["schemas"]["TagEnumOption"][];
+            kind?: string;
+            /** Format: int32 */
+            maxLength?: number;
+            pendingBy?: string;
+            pendingCapabilities?: {
+                [key: string]: boolean;
+            };
+            propagate?: string[];
+            requiredOnPurchase?: boolean;
+            sellerVisible?: boolean;
+            status?: string;
+            targets?: string[];
+            /** Format: date-time */
+            updatedAt?: string;
+            valueType?: string;
+            /** Format: int32 */
+            version?: number;
+            writableBy?: string[];
+        };
+        TagEnumOption: {
+            label?: string;
+            value?: string;
+        };
+        TagRuleCondition: {
+            brandIds?: string[];
+            categoryIds?: string[];
+            compliance?: string[];
+        };
+        TagRuleItem: {
+            code?: string;
+            condition?: components["schemas"]["TagRuleCondition"];
+            enabled?: boolean;
+            ruleId?: string;
+            value?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        TagVersionRequest: {
+            /** Format: int32 */
+            expectedVersion?: number;
+        };
         TaskView: {
             action?: string;
             /** Format: int32 */
@@ -10516,6 +11291,12 @@ export interface components {
             /** Format: time-local */
             start?: string;
             windowCode?: string;
+        };
+        WordRule: {
+            code?: string;
+            kind?: string;
+            matchType?: string;
+            pattern?: string;
         };
     };
     responses: never;
@@ -12352,6 +13133,120 @@ export interface operations {
             };
         };
     };
+    csSettingsOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CsSettingsOverview"];
+                };
+            };
+        };
+    };
+    saveCsSlaPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveCsSlaPolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    saveCsQueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveCsQueueRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listCsQueueMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CsQueueMemberItem"][];
+                };
+            };
+        };
+    };
+    saveCsQueueMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveCsMembersRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CsQueueMemberItem"][];
+                };
+            };
+        };
+    };
     sidebar: {
         parameters: {
             query?: never;
@@ -13899,6 +14794,123 @@ export interface operations {
             };
         };
     };
+    listInspectionCases: {
+        parameters: {
+            query?: {
+                status?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InspectionCasePage"];
+                };
+            };
+        };
+    };
+    runInspectionScan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InspectionScanResponse"];
+                };
+            };
+        };
+    };
+    delistInspectionCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleSetActionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    rejectInspectionCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleSetActionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    whitelistInspectionCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleSetActionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listingMetrics: {
         parameters: {
             query?: {
@@ -13917,6 +14929,154 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ListingMetricsResponse"];
+                };
+            };
+        };
+    };
+    listRuleSets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RuleSetItem"][];
+                };
+            };
+        };
+    };
+    createRuleSetDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleSetDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RuleSetItem"];
+                };
+            };
+        };
+    };
+    updateRuleSetDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleSetDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RuleSetItem"];
+                };
+            };
+        };
+    };
+    approveRuleSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleSetActionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RuleSetItem"];
+                };
+            };
+        };
+    };
+    rejectRuleSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleSetActionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RuleSetItem"];
+                };
+            };
+        };
+    };
+    submitRuleSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleSetActionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RuleSetItem"];
                 };
             };
         };
@@ -19677,6 +20837,420 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    batchTagEntities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchTagRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BatchTagResponse"];
+                };
+            };
+        };
+    };
+    listTagDefinitions: {
+        parameters: {
+            query?: {
+                target?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TagDefinitionItem"][];
+                };
+            };
+        };
+    };
+    defineTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DefineTagRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TagDefinitionItem"];
+                };
+            };
+        };
+    };
+    activateTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TagDefinitionItem"];
+                };
+            };
+        };
+    };
+    proposeTagCapabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposeCapabilitiesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TagDefinitionItem"];
+                };
+            };
+        };
+    };
+    approveTagCapabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TagDefinitionItem"];
+                };
+            };
+        };
+    };
+    rejectTagCapabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TagDefinitionItem"];
+                };
+            };
+        };
+    };
+    deprecateTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TagDefinitionItem"];
+                };
+            };
+        };
+    };
+    retireTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TagVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TagDefinitionItem"];
+                };
+            };
+        };
+    };
+    listEntityTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityType: string;
+                entityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EntityTagItem"][];
+                };
+            };
+        };
+    };
+    applyEntityTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityType: string;
+                entityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyTagRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EntityTagItem"][];
+                };
+            };
+        };
+    };
+    removeEntityTag: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entityType: string;
+                entityId: string;
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EntityTagItem"][];
+                };
+            };
+        };
+    };
+    searchEntityTags: {
+        parameters: {
+            query?: {
+                code?: string;
+                entityType?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EntityTagPage"];
+                };
+            };
+        };
+    };
+    saveOfferAttrOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                offerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveAttrOptionsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listTagRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TagRuleItem"][];
+                };
+            };
+        };
+    };
+    saveTagRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveTagRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TagRuleItem"][];
+                };
+            };
+        };
+    };
+    applyTagRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApplyTagRulesResponse"];
+                };
             };
         };
     };

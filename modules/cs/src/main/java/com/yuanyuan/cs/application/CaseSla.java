@@ -93,7 +93,10 @@ class CaseSla {
                 return Optional.empty();
             }
             return Optional.of(new BusinessCalendar(
-                    ZoneId.of(h.get("zone")), LocalTime.parse(h.get("open")), LocalTime.parse(h.get("close")), holidays()));
+                    ZoneId.of(h.get("zone")),
+                    LocalTime.parse(h.get("open")),
+                    LocalTime.parse(h.get("close")),
+                    holidays()));
         } catch (RuntimeException e) {
             log.warn("business hours of queue {} are invalid, falling back to natural time", queue, e);
             return Optional.empty();

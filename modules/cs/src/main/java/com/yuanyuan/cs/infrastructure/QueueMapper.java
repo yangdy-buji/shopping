@@ -18,7 +18,8 @@ public interface QueueMapper {
     @Select("SELECT assign_mode FROM cs_queue WHERE queue_code = #{code} AND status = 'ACTIVE'")
     String assignMode(@Param("code") String queueCode);
 
-    @Select("SELECT queue_code, name, case_types, assign_mode, business_hours, status FROM cs_queue ORDER BY queue_code")
+    @Select(
+            "SELECT queue_code, name, case_types, assign_mode, business_hours, status FROM cs_queue ORDER BY queue_code")
     java.util.List<QueueRow> list();
 
     @Insert("INSERT INTO cs_queue (queue_code, name, case_types, assign_mode, business_hours, status, updated_at)"

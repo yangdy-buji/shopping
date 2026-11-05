@@ -23,8 +23,8 @@ class RuleBookTest {
     /** 规则库读到的内容（JSON 往返）与内置规则判定逐条一致：外置不改变校验结果。 */
     @Test
     void loadedRulesBehaveExactlyLikeBuiltin() {
-        RuleSetContent loaded = JSON.readValue(
-                JSON.writeValueAsString(ContentRules.builtinContent()), RuleSetContent.class);
+        RuleSetContent loaded =
+                JSON.readValue(JSON.writeValueAsString(ContentRules.builtinContent()), RuleSetContent.class);
         assertThat(loaded).isEqualTo(ContentRules.builtinContent());
         RuleBook book = RuleBook.of(loaded);
         List<String> corpus = List.of(
@@ -62,7 +62,9 @@ class RuleBookTest {
         RuleBook book = RuleBook.of(new RuleSetContent(rules, List.of(), List.of(), List.of()));
         assertThat(book.prohibited("Real SNAKE OIL here")).hasSize(1);
         assertThat(book.prohibited("snake oils")).isEmpty();
-        assertThat(book.scan("Real snake oil")).extracting(RuleBook.RuleHit::ruleCode).contains("ops.snake-oil");
+        assertThat(book.scan("Real snake oil"))
+                .extracting(RuleBook.RuleHit::ruleCode)
+                .contains("ops.snake-oil");
         assertThat(book.scan("Relieves arthritis pain"))
                 .extracting(RuleBook.RuleHit::kind)
                 .contains(RuleBook.HEALTH_VERB);
@@ -78,9 +80,11 @@ class RuleBookTest {
                 .isInstanceOf(RuleBook.InvalidRules.class);
         assertThatThrownBy(() -> RuleBook.of(content(new WordRule("a", RuleBook.PRICE, "REGEX", "x*"))))
                 .isInstanceOfSatisfying(
-                        RuleBook.InvalidRules.class, e -> assertThat(e.variant()).isEqualTo("patternMatchesEmpty"));
+                        RuleBook.InvalidRules.class,
+                        e -> assertThat(e.variant()).isEqualTo("patternMatchesEmpty"));
         assertThatThrownBy(() -> RuleBook.of(content(
-                        new WordRule("a", RuleBook.PRICE, "REGEX", "x"), new WordRule("a", RuleBook.PRICE, "REGEX", "y"))))
+                        new WordRule("a", RuleBook.PRICE, "REGEX", "x"),
+                        new WordRule("a", RuleBook.PRICE, "REGEX", "y"))))
                 .isInstanceOf(RuleBook.InvalidRules.class);
         assertThatThrownBy(() -> RuleBook.of(new RuleSetContent(
                         List.of(new WordRule("a", RuleBook.PRICE, "REGEX", "x")),

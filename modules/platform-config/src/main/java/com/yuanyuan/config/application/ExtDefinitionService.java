@@ -178,9 +178,12 @@ class ExtDefinitionService implements ExtDefinitionAdminApi, ExtDefinitionQueryA
         if (Objects.equals(r.pendingBy, operatorId)) {
             throw new BizException(ConfigError.CONFIG_EXT_SAME_REVIEWER);
         }
-        move(r, expectedVersion, w -> w.set("capabilities", r.pendingCapabilities)
-                .set("pending_capabilities", null)
-                .set("pending_by", null));
+        move(
+                r,
+                expectedVersion,
+                w -> w.set("capabilities", r.pendingCapabilities)
+                        .set("pending_capabilities", null)
+                        .set("pending_by", null));
         changed(code, expectedVersion + 1, r.status);
     }
 
@@ -268,14 +271,16 @@ class ExtDefinitionService implements ExtDefinitionAdminApi, ExtDefinitionQueryA
     private static void fill(ExtDefinitionRow r, DefineCommand c) {
         r.kind = c.kind();
         r.valueType = c.valueType();
-        r.enumValues = c.enumValues() == null || c.enumValues().isEmpty() ? null : JSON.writeValueAsString(c.enumValues());
+        r.enumValues =
+                c.enumValues() == null || c.enumValues().isEmpty() ? null : JSON.writeValueAsString(c.enumValues());
         r.targets = JSON.writeValueAsString(c.targets());
         r.writableBy = JSON.writeValueAsString(c.writableBy());
         r.buyerVisible = c.buyerVisible() ? 1 : 0;
         r.sellerVisible = c.sellerVisible() ? 1 : 0;
         r.propagate = c.propagate() == null || c.propagate().isEmpty() ? null : JSON.writeValueAsString(c.propagate());
-        r.capabilities =
-                c.capabilities() == null || c.capabilities().isEmpty() ? null : JSON.writeValueAsString(c.capabilities());
+        r.capabilities = c.capabilities() == null || c.capabilities().isEmpty()
+                ? null
+                : JSON.writeValueAsString(c.capabilities());
         r.requiredOnPurchase = c.requiredOnPurchase() ? 1 : 0;
         r.maxLength = c.maxLength();
     }

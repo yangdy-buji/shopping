@@ -245,16 +245,7 @@ class ComplianceRulesAdminController {
         return tx.execute(st -> {
             T result = work.get();
             audit.record(new AuditApi.AuditRecordCommand(
-                    null,
-                    "ADMIN",
-                    op,
-                    1L,
-                    action,
-                    "COMPLIANCE",
-                    target,
-                    detail,
-                    null,
-                    http.getRemoteAddr()));
+                    null, "ADMIN", op, 1L, action, "COMPLIANCE", target, detail, null, http.getRemoteAddr()));
             return result;
         });
     }

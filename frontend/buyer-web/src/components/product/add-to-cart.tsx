@@ -19,30 +19,85 @@ export function PurchaseWithServices({
   offerId,
   returnTo,
   price,
+  attrChoices = [],
 }: {
   offerId: string;
   returnTo: string;
   price?: { amount?: string; currency?: string };
+  /** 买家可选属性（如礼品装箱单），不收费。 */
+  attrChoices?: AttrChoice[];
 }) {
   const [services, setServices] = useState<string[]>([]);
+  const [attrs, setAttrs] = useState<Record<string, string>>({});
+  const missing = attrChoices.some((c) => c.required && !attrs[c.code ?? ""]);
   return (
     <>
       <ServiceOptionsCard offerId={offerId} selected={services} onChange={setServices} />
-      <AddToCart offerId={offerId} returnTo={returnTo} price={price} serviceOfferIds={services} />
+      {attrChoices.map((c) => (
+        <label key={c.code} className="flex items-center gap-2 text-sm">
+          <span>{c.label}</span>
+          <select
+            className="rounded border border-line px-2 py-1"
+            aria-label={c.label}
+            value={attrs[c.code ?? ""] ?? ""}
+            onChange={(e) => {
+              const code = c.code ?? "";
+              const value = e.target.value;
+              setAttrs((prev) => {
+                const next = { ...prev };
+                if (value) {
+                  next[code] = value;
+                } else {
+                  delete next[code];
+                }
+                return next;
+              });
+            }}
+          >
+            <option value="">{c.required ? "Select" : "No preference"}</option>
+            {(c.values ?? []).map((v) => (
+              <option key={v.value} value={v.value}>
+                {v.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      ))}
+      <AddToCart
+        offerId={offerId}
+        returnTo={returnTo}
+        price={price}
+        serviceOfferIds={services}
+        extAttrs={attrs}
+        blocked={missing}
+      />
     </>
   );
 }
+
+export type AttrChoice = {
+  code?: string;
+  label?: string;
+  required?: boolean;
+  values?: { value?: string; label?: string }[];
+};
 
 export function AddToCart({
   offerId,
   returnTo,
   price,
   serviceOfferIds = [],
+  extAttrs = {},
+  blocked = false,
 }: {
   offerId: string;
   returnTo: string;
   /** 已勾选的可选服务（迭代 6 切片 6A）。 */
   serviceOfferIds?: string[];
+  /** 买家选择的扩展属性。 */
+  extAttrs?: Record<string, string>;
+  /** 必选属性还没选：不能加购。 */
+  blocked?: boolean;
   /** 埋点 add_to_cart 的单价（只用 id、金额、数量）。 */
   price?: { amount?: string; currency?: string };
 }) {
@@ -61,8 +116,8 @@ export function AddToCart({
     setMessage(null);
     try {
       const page =
-        serviceOfferIds.length > 0
-          ? await tradeApi.addToCart(offerId, String(qty), undefined, serviceOfferIds)
+        serviceOfferIds.length > 0 || Object.keys(extAttrs).length > 0
+          ? await tradeApi.addToCart(offerId, String(qty), undefined, serviceOfferIds, extAttrs)
           : await tradeApi.addToCart(offerId, String(qty));
       track("add_to_cart", itemParams(offerId, price, qty));
       const adjusted = (page.messages ?? []).find((m) => m.code !== "MERGED");
@@ -79,8 +134,8 @@ export function AddToCart({
     setMessage(null);
     try {
       const page =
-        serviceOfferIds.length > 0
-          ? await tradeApi.buyNow(offerId, String(qty), serviceOfferIds)
+        serviceOfferIds.length > 0 || Object.keys(extAttrs).length > 0
+          ? await tradeApi.buyNow(offerId, String(qty), serviceOfferIds, extAttrs)
           : await tradeApi.buyNow(offerId, String(qty));
       router.push(`/checkout?sid=${encodeURIComponent(page.sid ?? "")}`);
     } catch (e) {
@@ -120,10 +175,11 @@ export function AddToCart({
         </label>
       )}
       {reached && <p className="text-sm">You&apos;ve reached the purchase limit for this item.</p>}
-      <Button className="w-full" loading={busy === "cart"} disabled={busy !== null || reached} onClick={add}>
+      {blocked && <p className="text-sm">Choose the required options first.</p>}
+      <Button className="w-full" loading={busy === "cart"} disabled={busy !== null || reached || blocked} onClick={add}>
         Add to cart
       </Button>
-      <Button className="w-full" variant="secondary" loading={busy === "buy"} disabled={busy !== null || reached} onClick={buyNow}>
+      <Button className="w-full" variant="secondary" loading={busy === "buy"} disabled={busy !== null || reached || blocked} onClick={buyNow}>
         Buy now
       </Button>
       {message && (

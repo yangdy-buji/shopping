@@ -188,7 +188,8 @@ public class CheckoutApplicationService {
             String parentOrderNo,
             OrderPlacementService.Attempt attempt) {
         var defs = extDefinitions.all();
-        var facts = com.yuanyuan.trade.domain.TradePriceContext.trade(calc.priced().context())
+        var facts = com.yuanyuan.trade.domain.TradePriceContext.trade(
+                        calc.priced().context())
                 .facts()
                 .offers;
         for (CheckoutSession.LineInput l : calc.input().lines()) {

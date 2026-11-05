@@ -7,8 +7,12 @@ import com.yuanyuan.common.CursorPage;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.config.api.ExtDefinitionQueryApi;
+import com.yuanyuan.config.api.ExtDefinitionView;
 import com.yuanyuan.product.api.BillingMode;
 import com.yuanyuan.product.api.Compliance;
+import com.yuanyuan.product.api.EntityTagApi.AttrOptionInput;
+import com.yuanyuan.product.api.ExtAttrOption;
 import com.yuanyuan.product.api.ItemCondition;
 import com.yuanyuan.product.api.OfferInternalApi;
 import com.yuanyuan.product.api.OfferServiceView;
@@ -26,12 +30,8 @@ import com.yuanyuan.product.application.ProductSupport;
 import com.yuanyuan.product.application.catalog.CategoryService;
 import com.yuanyuan.product.application.catalog.FrontendCategoryService;
 import com.yuanyuan.product.application.catalog.ProductLibraryService;
-import com.yuanyuan.product.infrastructure.catalog.CategoryMapper;
-import com.yuanyuan.config.api.ExtDefinitionQueryApi;
-import com.yuanyuan.config.api.ExtDefinitionView;
-import com.yuanyuan.product.api.EntityTagApi.AttrOptionInput;
-import com.yuanyuan.product.api.ExtAttrOption;
 import com.yuanyuan.product.domain.offer.TagMaterializer;
+import com.yuanyuan.product.infrastructure.catalog.CategoryMapper;
 import com.yuanyuan.product.infrastructure.catalog.CategoryRow;
 import com.yuanyuan.product.infrastructure.catalog.ProductFamilyRow;
 import com.yuanyuan.product.infrastructure.catalog.ProductMapper;
@@ -259,7 +259,8 @@ public class OfferInternalService implements OfferInternalApi {
                     ExtDefinitionView d = defs.get(in.code());
                     Map<String, String> labels = new java.util.LinkedHashMap<>();
                     in.values().forEach(v -> labels.put(v, d.label(v)));
-                    return new ExtAttrOption(d.code(), ExtAttrOption.defaultLabel(d.code()), in.values(), in.required(), labels);
+                    return new ExtAttrOption(
+                            d.code(), ExtAttrOption.defaultLabel(d.code()), in.values(), in.required(), labels);
                 })
                 .toList();
     }

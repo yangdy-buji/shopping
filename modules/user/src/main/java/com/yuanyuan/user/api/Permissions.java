@@ -21,6 +21,7 @@ public final class Permissions {
     public static final String LISTING_INSPECTION = "listing:inspection";
     /** 客服队列、处理时限与成员（客服 §6）。 */
     public static final String CS_SETTINGS = "cs:settings";
+
     public static final String PRODUCT_PRICE = "product:price";
     public static final String PRODUCT_REVIEW = "product:review";
     public static final String INVENTORY_ADJUST = "inventory:adjust";

@@ -190,3 +190,7 @@
 
 ## 验收修复 B（变更 iteration-5 #320–#349）
 - `application/cart/TradePrivacyHandler`（处理模块追加 trade：删除请求清购物车）；`OrderVirtualListener.on(VoucherRedemptionReversed)` → `OrderCompletionService.reopenVirtualIfUnsettled`（VIRTUAL_SETTLED 子单退回 SHIPPED，`OrderTrigger.VOUCHER_REVERSED`）；测试 `application/cart/TradePrivacyHandlerTest`、app `VirtualGoodsChainIntegrationTest`
+
+## 功能收尾 C（变更 iteration-5 #355–#359）
+- `domain/LineAttrs`（买家属性判定、订单行快照、按环节取标签与属性、拆单标签）；`CartService` 加购 / 改参数 / 换规格，`CheckoutActionHandlers.ChangeLineAttrs`，`CheckoutApplicationService.requireLineAttrs`（提交复核）；`OrderRows.item` 写 tags、ext_attrs；`SplitPlanner.SplitLine.splitTag`；`OrderPromotionStep` 带 tagCodes；`api/OrderTagApi`、`application/order/OrderTagService`，表 order_tag；依赖追加 platform-config
+- 测试 `domain/LineAttrsTest`；app `TradeChainIntegrationTest` Order 7

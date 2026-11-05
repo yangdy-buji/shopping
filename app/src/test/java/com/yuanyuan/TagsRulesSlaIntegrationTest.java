@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.config.api.ConfigError;
 import com.yuanyuan.config.api.ExtDefinitionAdminApi;
 import com.yuanyuan.config.api.ExtDefinitionQueryApi;
@@ -14,7 +15,6 @@ import com.yuanyuan.cs.api.CaseSummaryView;
 import com.yuanyuan.cs.api.CsSettingsApi;
 import com.yuanyuan.cs.api.OpsCaseApi;
 import com.yuanyuan.cs.api.Priority;
-import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.product.api.ComplianceRulesApi;
 import com.yuanyuan.product.api.ComplianceRulesApi.RuleSetContent;
 import com.yuanyuan.product.api.ComplianceRulesApi.WordRule;
@@ -112,30 +112,41 @@ class TagsRulesSlaIntegrationTest {
     /** 直接建一个在售 offer + 产品（只测标签与巡检，不走上架前置条件）。 */
     void seedCatalog() {
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
-        if (jdbc.sql("SELECT COUNT(*) FROM offer WHERE id = ?").param(OFFER).query(Long.class).single() > 0) {
+        if (jdbc.sql("SELECT COUNT(*) FROM offer WHERE id = ?")
+                        .param(OFFER)
+                        .query(Long.class)
+                        .single()
+                > 0) {
             return;
         }
-        jdbc.sql("INSERT INTO category (id, parent_id, level, path, name, is_leaf, sort, status, deleted, version, created_at, updated_at)"
-                        + " VALUES (5501, 0, 1, '/5501/', 'Tagged', 1, 0, 'ACTIVE', 0, 0, ?, ?)")
+        jdbc.sql(
+                        "INSERT INTO category (id, parent_id, level, path, name, is_leaf, sort, status, deleted, version, created_at, updated_at)"
+                                + " VALUES (5501, 0, 1, '/5501/', 'Tagged', 1, 0, 'ACTIVE', 0, 0, ?, ?)")
                 .params(now, now)
                 .update();
-        jdbc.sql("INSERT INTO product_family (id, category_id, name, slug, variant_attr_ids, status, version, created_at, updated_at)"
-                        + " VALUES (55011, 5501, 'F', 'f-tags', '[]', 'ACTIVE', 0, ?, ?)")
+        jdbc.sql(
+                        "INSERT INTO product_family (id, category_id, name, slug, variant_attr_ids, status, version, created_at, updated_at)"
+                                + " VALUES (55011, 5501, 'F', 'f-tags', '[]', 'ACTIVE', 0, ?, ?)")
                 .params(now, now)
                 .update();
-        jdbc.sql("INSERT INTO product (id, family_id, category_id, product_type, title, variant_key, slug, status, data_source, version, created_at, updated_at)"
-                        + " VALUES (?, 55011, 5501, 'GOODS', 'The best cable', '', 'best-cable-tags', 'ACTIVE', 'PLATFORM', 0, ?, ?)")
+        jdbc.sql(
+                        "INSERT INTO product (id, family_id, category_id, product_type, title, variant_key, slug, status, data_source, version, created_at, updated_at)"
+                                + " VALUES (?, 55011, 5501, 'GOODS', 'The best cable', '', 'best-cable-tags', 'ACTIVE', 'PLATFORM', 0, ?, ?)")
                 .params(PRODUCT, now, now)
                 .update();
-        jdbc.sql("INSERT INTO offer (id, seller_id, shop_id, product_id, family_id, seller_sku, item_condition, sale_mode,"
-                        + " fulfillment_type, return_policy, status, content_review_status, created_via, version, created_at, updated_at)"
-                        + " VALUES (?, 1, 1, ?, 55011, 'TAGS-1', 'NEW', 'IN_STOCK', 'PHYSICAL', '{}', 'ON_SHELF', 'APPROVED', 'FORM', 0, ?, ?)")
+        jdbc.sql(
+                        "INSERT INTO offer (id, seller_id, shop_id, product_id, family_id, seller_sku, item_condition, sale_mode,"
+                                + " fulfillment_type, return_policy, status, content_review_status, created_via, version, created_at, updated_at)"
+                                + " VALUES (?, 1, 1, ?, 55011, 'TAGS-1', 'NEW', 'IN_STOCK', 'PHYSICAL', '{}', 'ON_SHELF', 'APPROVED', 'FORM', 0, ?, ?)")
                 .params(OFFER, PRODUCT, now, now)
                 .update();
     }
 
     long capFlags() {
-        return jdbc.sql("SELECT cap_flags FROM offer WHERE id = ?").param(OFFER).query(Long.class).single();
+        return jdbc.sql("SELECT cap_flags FROM offer WHERE id = ?")
+                .param(OFFER)
+                .query(Long.class)
+                .single();
     }
 
     @Test
@@ -143,25 +154,41 @@ class TagsRulesSlaIntegrationTest {
     void seedDefinitionsAndCapabilityBitsAreThere() {
         assertThat(query.find("plat.no_search").orElseThrow().capabilities()).containsEntry("SEARCHABLE", false);
         assertThat(query.find("plat.packing_slip").orElseThrow().buyerVisible()).isTrue();
-        assertThat(jdbc.sql("SELECT COUNT(*) FROM ext_capability_bit").query(Long.class).single()).isEqualTo(4);
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM ext_capability_bit")
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(4);
     }
 
     @Test
     @Order(2)
     void capabilityDefinitionsNeedASecondPerson() {
         var cmd = new ExtDefinitionAdminApi.DefineCommand(
-                "plat.demo_hide", "TAG", "BOOL", null, Set.of("OFFER"), Set.of("OPS"), false, true, List.of(),
-                Map.of("SHOW_PRICE", false), false, null, ALICE);
+                "plat.demo_hide",
+                "TAG",
+                "BOOL",
+                null,
+                Set.of("OFFER"),
+                Set.of("OPS"),
+                false,
+                true,
+                List.of(),
+                Map.of("SHOW_PRICE", false),
+                false,
+                null,
+                ALICE);
         definitions.define(cmd);
         int v = definitions.get("plat.demo_hide").version();
         assertThatThrownBy(() -> definitions.activate("plat.demo_hide", v, ALICE))
-                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.errorCode())
-                        .isEqualTo(ConfigError.CONFIG_EXT_SAME_REVIEWER));
+                .isInstanceOfSatisfying(
+                        BizException.class,
+                        e -> assertThat(e.errorCode()).isEqualTo(ConfigError.CONFIG_EXT_SAME_REVIEWER));
         definitions.activate("plat.demo_hide", v, BOB);
         // 启用后不能再改草稿
         assertThatThrownBy(() -> definitions.define(cmd)).isInstanceOf(BizException.class);
         // 版本不对冲突
-        assertThatThrownBy(() -> definitions.deprecate("plat.demo_hide", v, BOB)).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> definitions.deprecate("plat.demo_hide", v, BOB))
+                .isInstanceOf(BizException.class);
     }
 
     @Test
@@ -171,9 +198,15 @@ class TagsRulesSlaIntegrationTest {
         tags.tag(new EntityTagApi.TagCommand("OFFER", OFFER, "plat.demo_hide", "", "OPS", "", null, ALICE));
         assertThat(capFlags()).isEqualTo(8L);
         // 重复打标无变化，版本不动
-        int version = jdbc.sql("SELECT version FROM offer WHERE id = ?").param(OFFER).query(Integer.class).single();
+        int version = jdbc.sql("SELECT version FROM offer WHERE id = ?")
+                .param(OFFER)
+                .query(Integer.class)
+                .single();
         tags.tag(new EntityTagApi.TagCommand("OFFER", OFFER, "plat.demo_hide", "", "OPS", "", null, ALICE));
-        assertThat(jdbc.sql("SELECT version FROM offer WHERE id = ?").param(OFFER).query(Integer.class).single())
+        assertThat(jdbc.sql("SELECT version FROM offer WHERE id = ?")
+                        .param(OFFER)
+                        .query(Integer.class)
+                        .single())
                 .isEqualTo(version);
         // 产品标对 offer 生效（拒绝优先）
         tags.tag(new EntityTagApi.TagCommand("PRODUCT", PRODUCT, "plat.no_search", "", "OPS", "", null, ALICE));
@@ -187,14 +220,18 @@ class TagsRulesSlaIntegrationTest {
         assertThatThrownBy(() -> definitions.approveCapabilities("plat.demo_hide", v + 1, ALICE))
                 .isInstanceOf(BizException.class);
         definitions.approveCapabilities("plat.demo_hide", v + 1, BOB);
-        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(capFlags()).isEqualTo(1L));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(capFlags()).isEqualTo(1L));
 
         // 不允许：未定义、不适用的实体、非法值
-        assertThatThrownBy(() -> tags.tag(new EntityTagApi.TagCommand("OFFER", OFFER, "plat.free_text", "", "OPS", "", null, ALICE)))
+        assertThatThrownBy(() -> tags.tag(
+                        new EntityTagApi.TagCommand("OFFER", OFFER, "plat.free_text", "", "OPS", "", null, ALICE)))
                 .isInstanceOf(BizException.class);
-        assertThatThrownBy(() -> tags.tag(new EntityTagApi.TagCommand("PRODUCT", PRODUCT, "plat.packing_slip", "GIFT", "OPS", "", null, ALICE)))
+        assertThatThrownBy(() -> tags.tag(new EntityTagApi.TagCommand(
+                        "PRODUCT", PRODUCT, "plat.packing_slip", "GIFT", "OPS", "", null, ALICE)))
                 .isInstanceOf(BizException.class);
-        assertThatThrownBy(() -> tags.tag(new EntityTagApi.TagCommand("OFFER", OFFER, "plat.packing_slip", "NOPE", "OPS", "", null, ALICE)))
+        assertThatThrownBy(() -> tags.tag(new EntityTagApi.TagCommand(
+                        "OFFER", OFFER, "plat.packing_slip", "NOPE", "OPS", "", null, ALICE)))
                 .isInstanceOf(BizException.class);
         tags.untag(new EntityTagApi.UntagCommand("OFFER", OFFER, "plat.demo_hide", ALICE));
         assertThat(capFlags()).isZero();
@@ -204,11 +241,16 @@ class TagsRulesSlaIntegrationTest {
     @Order(4)
     void capabilitiesEntryWritesTagsNotBits() throws Exception {
         var sellerApi = ctx.getBean(com.yuanyuan.product.api.OfferSellerApi.class);
-        int version = jdbc.sql("SELECT version FROM offer WHERE id = ?").param(OFFER).query(Integer.class).single();
+        int version = jdbc.sql("SELECT version FROM offer WHERE id = ?")
+                .param(OFFER)
+                .query(Integer.class)
+                .single();
         int next = sellerApi.updateCapabilities(
                 1L, new com.yuanyuan.product.api.OfferSellerApi.UpdateCapabilitiesCommand(OFFER, true, true, version));
         assertThat(capFlags()).isEqualTo(9L);
-        assertThat(tags.listTags("OFFER", OFFER)).extracting(EntityTagApi.TagView::code).contains("plat.no_search", "plat.hide_price");
+        assertThat(tags.listTags("OFFER", OFFER))
+                .extracting(EntityTagApi.TagView::code)
+                .contains("plat.no_search", "plat.hide_price");
         sellerApi.updateCapabilities(
                 1L, new com.yuanyuan.product.api.OfferSellerApi.UpdateCapabilitiesCommand(OFFER, false, false, next));
         assertThat(capFlags()).isZero();
@@ -236,13 +278,22 @@ class TagsRulesSlaIntegrationTest {
     @Order(6)
     void rulesTagMatchingProductsAndRemoveWhenTheyStopMatching() {
         var cond = new EntityTagApi.TagRuleCondition(List.of(5501L), List.of(), List.of());
-        long id = tags.saveRule(new EntityTagApi.SaveTagRuleCommand(null, "plat.oversize", "", cond, true, null, ALICE));
+        long id =
+                tags.saveRule(new EntityTagApi.SaveTagRuleCommand(null, "plat.oversize", "", cond, true, null, ALICE));
         assertThat(tags.applyRules()).isEqualTo(1);
-        assertThat(tags.listTags("PRODUCT", PRODUCT)).extracting(EntityTagApi.TagView::source).containsExactly("RULE");
+        assertThat(tags.listTags("PRODUCT", PRODUCT))
+                .extracting(EntityTagApi.TagView::source)
+                .containsExactly("RULE");
         assertThat(tags.applyRules()).isZero();
         // 空规则拒绝
         assertThatThrownBy(() -> tags.saveRule(new EntityTagApi.SaveTagRuleCommand(
-                        null, "plat.oversize", "", new EntityTagApi.TagRuleCondition(null, null, null), true, null, ALICE)))
+                        null,
+                        "plat.oversize",
+                        "",
+                        new EntityTagApi.TagRuleCondition(null, null, null),
+                        true,
+                        null,
+                        ALICE)))
                 .isInstanceOf(BizException.class);
         // 停用后撤掉
         tags.saveRule(new EntityTagApi.SaveTagRuleCommand(id, "plat.oversize", "", cond, false, 0, ALICE));
@@ -253,7 +304,9 @@ class TagsRulesSlaIntegrationTest {
     @Test
     @Order(10)
     void seedRuleSetIsTheBuiltinWordList() throws Exception {
-        String json = jdbc.sql("SELECT content FROM compliance_rule_set WHERE rule_version = 1").query(String.class).single();
+        String json = jdbc.sql("SELECT content FROM compliance_rule_set WHERE rule_version = 1")
+                .query(String.class)
+                .single();
         JsonMapper m = JsonMapper.builder().build();
         assertThat(m.readValue(json, RuleSetContent.class)).isEqualTo(ContentRules.builtinContent());
         assertThat(rules.listRuleSets().getFirst().status()).isEqualTo("PUBLISHED");
@@ -264,20 +317,29 @@ class TagsRulesSlaIntegrationTest {
     void publishingNeedsASecondPersonAndChangesTheRulesInUse() {
         List<WordRule> all = new ArrayList<>(ContentRules.builtinContent().rules());
         all.add(new WordRule("ops.cheap", "PROHIBITED", "WORD", "bargain bin"));
-        RuleSetContent content = new RuleSetContent(all, ContentRules.builtinContent().capsAllowed(), List.of(), List.of());
+        RuleSetContent content =
+                new RuleSetContent(all, ContentRules.builtinContent().capsAllowed(), List.of(), List.of());
         assertThatThrownBy(() -> rules.createDraft(
-                        new RuleSetContent(List.of(new WordRule("x", "PROHIBITED", "REGEX", "(")), null, null, null), null, ALICE))
-                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.errorCode())
-                        .isEqualTo(ProductError.PRODUCT_RULESET_INVALID));
+                        new RuleSetContent(List.of(new WordRule("x", "PROHIBITED", "REGEX", "(")), null, null, null),
+                        null,
+                        ALICE))
+                .isInstanceOfSatisfying(
+                        BizException.class,
+                        e -> assertThat(e.errorCode()).isEqualTo(ProductError.PRODUCT_RULESET_INVALID));
         long id = rules.createDraft(content, "add a word", ALICE);
         int v = rules.getRuleSet(id).version();
         rules.submit(id, v, ALICE);
         assertThatThrownBy(() -> rules.approve(id, v + 1, ALICE))
-                .isInstanceOfSatisfying(BizException.class, e -> assertThat(e.errorCode())
-                        .isEqualTo(ProductError.PRODUCT_RULESET_SAME_REVIEWER));
+                .isInstanceOfSatisfying(
+                        BizException.class,
+                        e -> assertThat(e.errorCode()).isEqualTo(ProductError.PRODUCT_RULESET_SAME_REVIEWER));
         rules.approve(id, v + 1, BOB);
         assertThat(rules.getRuleSet(id).status()).isEqualTo("PUBLISHED");
-        assertThat(rules.listRuleSets().stream().filter(r -> r.ruleVersion() == 1).findFirst().orElseThrow().status())
+        assertThat(rules.listRuleSets().stream()
+                        .filter(r -> r.ruleVersion() == 1)
+                        .findFirst()
+                        .orElseThrow()
+                        .status())
                 .isEqualTo("SUPERSEDED");
         // 再提交一个版本并驳回
         long rejected = rules.createDraft(null, null, ALICE);
@@ -301,18 +363,27 @@ class TagsRulesSlaIntegrationTest {
         assertThat(c.hits()).extracting(ComplianceRulesApi.InspectionHit::kind).contains("PROHIBITED");
 
         // 版本不对被拒
-        assertThatThrownBy(() -> rules.delistCase(c.id(), c.version() + 5, "x", ALICE)).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> rules.delistCase(c.id(), c.version() + 5, "x", ALICE))
+                .isInstanceOf(BizException.class);
         // 下架
         rules.delistCase(c.id(), c.version(), "policy", ALICE);
-        assertThat(jdbc.sql("SELECT status FROM offer WHERE id = ?").param(OFFER).query(String.class).single())
+        assertThat(jdbc.sql("SELECT status FROM offer WHERE id = ?")
+                        .param(OFFER)
+                        .query(String.class)
+                        .single())
                 .isEqualTo("OFF_SHELF");
         // 重新上架且命中不变：重开
-        jdbc.sql("UPDATE offer SET status = 'ON_SHELF' WHERE id = ?").param(OFFER).update();
+        jdbc.sql("UPDATE offer SET status = 'ON_SHELF' WHERE id = ?")
+                .param(OFFER)
+                .update();
         assertThat(rules.scan()).isEqualTo(1);
         var reopened = rules.listCases("OPEN", new PageQuery(1, 20)).items().getFirst();
         // 驳回：内容审核 REJECTED + 下架
         rules.rejectCase(reopened.id(), reopened.version(), "fix it", ALICE);
-        assertThat(jdbc.sql("SELECT content_review_status FROM offer WHERE id = ?").param(OFFER).query(String.class).single())
+        assertThat(jdbc.sql("SELECT content_review_status FROM offer WHERE id = ?")
+                        .param(OFFER)
+                        .query(String.class)
+                        .single())
                 .isEqualTo("REJECTED");
         jdbc.sql("UPDATE offer SET status = 'ON_SHELF', content_review_status = 'APPROVED' WHERE id = ?")
                 .param(OFFER)
@@ -325,9 +396,13 @@ class TagsRulesSlaIntegrationTest {
         assertThat(rules.scan()).isZero();
         assertThat(rules.listCases("OPEN", new PageQuery(1, 20)).items()).isEmpty();
         // 改好后已处置的旧案不影响，新命中才开案
-        jdbc.sql("UPDATE product SET title = 'A plain bargain bin cable' WHERE id = ?").param(PRODUCT).update();
+        jdbc.sql("UPDATE product SET title = 'A plain bargain bin cable' WHERE id = ?")
+                .param(PRODUCT)
+                .update();
         assertThat(rules.scan()).isEqualTo(1);
-        jdbc.sql("UPDATE product SET title = 'A plain cable' WHERE id = ?").param(PRODUCT).update();
+        jdbc.sql("UPDATE product SET title = 'A plain cable' WHERE id = ?")
+                .param(PRODUCT)
+                .update();
         assertThat(rules.scan()).isZero();
         assertThat(rules.listCases("CLEARED", new PageQuery(1, 50)).items()).isNotEmpty();
         assertThat(rules.listCases("OPEN", new PageQuery(1, 20)).items()).isEmpty();
@@ -384,7 +459,8 @@ class TagsRulesSlaIntegrationTest {
 
         // 等待买家期间不升级
         String waiting = inquiry("waiting");
-        jdbc.sql("UPDATE cs_case SET sla_first_response_at = ?, sla_paused_at = ?, status = 'WAIT_REQUESTER' WHERE case_no = ?")
+        jdbc.sql(
+                        "UPDATE cs_case SET sla_first_response_at = ?, sla_paused_at = ?, status = 'WAIT_REQUESTER' WHERE case_no = ?")
                 .params(past, past, waiting)
                 .update();
         assertThat(sweep()).isZero();
@@ -392,7 +468,9 @@ class TagsRulesSlaIntegrationTest {
 
         // 只有一级的策略（GENERAL P3）升完不再升
         String oneLevel = inquiry("one level");
-        jdbc.sql("UPDATE cs_case SET sla_resolve_at = ? WHERE case_no = ?").params(past, oneLevel).update();
+        jdbc.sql("UPDATE cs_case SET sla_resolve_at = ? WHERE case_no = ?")
+                .params(past, oneLevel)
+                .update();
         assertThat(sweep()).isEqualTo(1);
         jdbc.sql("UPDATE cs_case SET sla_escalated_at = ? WHERE case_no = ?")
                 .params(LocalDateTime.now(ZoneOffset.UTC).minusHours(5), oneLevel)
@@ -423,7 +501,14 @@ class TagsRulesSlaIntegrationTest {
                 ALICE);
         ops.saveSlaPolicy(
                 new OpsCaseApi.SlaPolicyDto(
-                        "GENERAL", null, Priority.P3, "WEB", 5, 600, true, List.of(Map.of("level", 1, "notifyRole", "CS_LEAD"))),
+                        "GENERAL",
+                        null,
+                        Priority.P3,
+                        "WEB",
+                        5,
+                        600,
+                        true,
+                        List.of(Map.of("level", 1, "notifyRole", "CS_LEAD"))),
                 ALICE);
         String no = inquiry("hours");
         var first = jdbc.sql("SELECT sla_first_response_at FROM cs_case WHERE case_no = ?")
@@ -441,10 +526,15 @@ class TagsRulesSlaIntegrationTest {
     @Test
     @Order(22)
     void autoAssignPicksAMemberAndSkipsManualQueues() throws Exception {
-        long staff = jdbc.sql("SELECT id FROM admin_account ORDER BY id LIMIT 1").query(Long.class).single();
+        long staff = jdbc.sql("SELECT id FROM admin_account ORDER BY id LIMIT 1")
+                .query(Long.class)
+                .single();
         String manual = inquiry("manual");
         Thread.sleep(200);
-        assertThat(jdbc.sql("SELECT assignee_id FROM cs_case WHERE case_no = ?").param(manual).query(Long.class).optional())
+        assertThat(jdbc.sql("SELECT assignee_id FROM cs_case WHERE case_no = ?")
+                        .param(manual)
+                        .query(Long.class)
+                        .optional())
                 .isEmpty();
 
         settings.saveMembers("GENERAL", List.of(staff, 999999L), ALICE);
@@ -458,16 +548,26 @@ class TagsRulesSlaIntegrationTest {
                                 .query(Long.class)
                                 .single())
                         .isEqualTo(staff));
-        assertThat(jdbc.sql("SELECT status FROM cs_case WHERE case_no = ?").param(auto).query(String.class).single())
+        assertThat(jdbc.sql("SELECT status FROM cs_case WHERE case_no = ?")
+                        .param(auto)
+                        .query(String.class)
+                        .single())
                 .isEqualTo(CaseStatus.ASSIGNED.name());
-        assertThat(settings.listMembers("GENERAL").stream().filter(m -> m.staffId() == staff).findFirst().orElseThrow().lastAssignedAt())
+        assertThat(settings.listMembers("GENERAL").stream()
+                        .filter(m -> m.staffId() == staff)
+                        .findFirst()
+                        .orElseThrow()
+                        .lastAssignedAt())
                 .isNotNull();
         // 任务兜底：之前手工队列留下的 NEW 工单也被分派
         Class<?> type = Class.forName("com.yuanyuan.cs.application.CaseSlaService");
         Method m = type.getDeclaredMethod("assignPending", int.class);
         m.setAccessible(true);
         assertThat((int) m.invoke(ctx.getBean(type), 200)).isGreaterThanOrEqualTo(1);
-        assertThat(jdbc.sql("SELECT assignee_id FROM cs_case WHERE case_no = ?").param(manual).query(Long.class).single())
+        assertThat(jdbc.sql("SELECT assignee_id FROM cs_case WHERE case_no = ?")
+                        .param(manual)
+                        .query(Long.class)
+                        .single())
                 .isEqualTo(staff);
     }
 

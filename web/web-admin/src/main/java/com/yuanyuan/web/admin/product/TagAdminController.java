@@ -111,11 +111,11 @@ class TagAdminController {
             List<TagEnumOption> enumValues,
             Set<String> targets,
             Set<String> writableBy,
-            boolean buyerVisible,
-            boolean sellerVisible,
+            Boolean buyerVisible,
+            Boolean sellerVisible,
             List<String> propagate,
             Map<String, Boolean> capabilities,
-            boolean requiredOnPurchase,
+            Boolean requiredOnPurchase,
             Integer maxLength) {}
 
     record TagVersionRequest(int expectedVersion) {}
@@ -151,11 +151,11 @@ class TagAdminController {
                                         .toList(),
                         r.targets(),
                         r.writableBy(),
-                        r.buyerVisible(),
-                        r.sellerVisible(),
+                        Boolean.TRUE.equals(r.buyerVisible()),
+                        !Boolean.FALSE.equals(r.sellerVisible()),
                         r.propagate(),
                         r.capabilities(),
-                        r.requiredOnPurchase(),
+                        Boolean.TRUE.equals(r.requiredOnPurchase()),
                         r.maxLength(),
                         op)));
         return TagDefinitionItem.of(definitions.get(code));
@@ -174,7 +174,8 @@ class TagAdminController {
     @PostMapping("/definitions/{code}/deprecate")
     TagDefinitionItem deprecate(@PathVariable String code, @RequestBody TagVersionRequest r, HttpServletRequest http) {
         long op = support.operator(http);
-        return write(http, "ext:definition:deprecate", code, () -> definitions.deprecate(code, r.expectedVersion(), op));
+        return write(
+                http, "ext:definition:deprecate", code, () -> definitions.deprecate(code, r.expectedVersion(), op));
     }
 
     @Operation(operationId = "retireTag", summary = "退役：存量清完才能退役")
@@ -303,8 +304,7 @@ class TagAdminController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         PageResult<EntityTagApi.TagView> r = entityTags.search(code, entityType, new PageQuery(page, size));
-        return new EntityTagPage(
-                r.items().stream().map(EntityTagItem::of).toList(), r.total(), r.page(), r.size());
+        return new EntityTagPage(r.items().stream().map(EntityTagItem::of).toList(), r.total(), r.page(), r.size());
     }
 
     @Operation(operationId = "listEntityTags", summary = "某实体的标签（PRODUCT / OFFER / PARENT_ORDER / ORDER / ORDER_ITEM）")
@@ -396,19 +396,19 @@ class TagAdminController {
                         .toList());
     }
 
-    record AttrOptionItem(@NotBlank String code, List<String> values, boolean required) {}
+    record AttrOptionItem(@NotBlank String code, List<String> values, Boolean required) {}
 
     record SaveAttrOptionsRequest(List<AttrOptionItem> options) {}
 
     @Operation(operationId = "saveOfferAttrOptions", summary = "设置 offer 上买家可选属性及可选值（如礼品装箱单）")
     @RequirePermission(Permissions.EXT_TAG)
     @PutMapping("/offers/{offerId}/attr-options")
-    void saveAttrOptions(
-            @PathVariable String offerId, @RequestBody SaveAttrOptionsRequest r, HttpServletRequest http) {
+    void saveAttrOptions(@PathVariable String offerId, @RequestBody SaveAttrOptionsRequest r, HttpServletRequest http) {
         long op = support.operator(http);
         List<EntityTagApi.AttrOptionInput> in = (r.options() == null ? List.<AttrOptionItem>of() : r.options())
                 .stream()
-                        .map(o -> new EntityTagApi.AttrOptionInput(o.code(), o.values(), o.required()))
+                        .map(o -> new EntityTagApi.AttrOptionInput(
+                                o.code(), o.values(), Boolean.TRUE.equals(o.required())))
                         .toList();
         support.audited(http, "ext:tag:attr-options", "OFFER", c -> offerId, Map.of("count", in.size()), () -> {
             entityTags.saveAttrOptions(longId(offerId), in, op);
@@ -428,7 +428,9 @@ class TagAdminController {
         }
 
         private static List<Long> longs(List<String> in) {
-            return in == null ? List.of() : in.stream().map(TagAdminController::longId).toList();
+            return in == null
+                    ? List.of()
+                    : in.stream().map(TagAdminController::longId).toList();
         }
 
         private static List<String> strings(List<Long> in) {
@@ -454,7 +456,7 @@ class TagAdminController {
             @NotBlank String code,
             String value,
             TagRuleCondition condition,
-            boolean enabled,
+            Boolean enabled,
             Integer expectedVersion) {}
 
     record ApplyTagRulesResponse(int changed) {}
@@ -476,13 +478,13 @@ class TagAdminController {
                 "ext:rule:save",
                 "TAG_RULE",
                 id -> id,
-                Map.of("code", r.code(), "enabled", r.enabled()),
+                Map.of("code", r.code(), "enabled", !Boolean.FALSE.equals(r.enabled())),
                 () -> entityTags.saveRule(new EntityTagApi.SaveTagRuleCommand(
                         r.ruleId() == null || r.ruleId().isBlank() ? null : longId(r.ruleId()),
                         r.code(),
                         r.value(),
                         r.condition() == null ? null : r.condition().toApi(),
-                        r.enabled(),
+                        !Boolean.FALSE.equals(r.enabled()),
                         r.expectedVersion(),
                         op)));
         return rules();

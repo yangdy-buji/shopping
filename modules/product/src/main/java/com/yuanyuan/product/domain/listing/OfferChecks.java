@@ -82,7 +82,8 @@ final class OfferChecks extends ListingCheck {
             if (o.titleSuffix().length() > 128) {
                 tooLong("offer.titleSuffix", 128);
             }
-            lookups.contentRules().priceOrPromo(o.titleSuffix())
+            lookups.contentRules()
+                    .priceOrPromo(o.titleSuffix())
                     .forEach(h -> issues.field(
                             h.code(),
                             "offer.titleSuffix",

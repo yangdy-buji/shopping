@@ -171,7 +171,8 @@ class CaseSlaService implements CsSettingsApi {
             });
             return true;
         } catch (BizException e) {
-            log.info("auto assign skipped for case {}: {}", caseNo, e.errorCode().code());
+            log.info(
+                    "auto assign skipped for case {}: {}", caseNo, e.errorCode().code());
             return false;
         }
     }

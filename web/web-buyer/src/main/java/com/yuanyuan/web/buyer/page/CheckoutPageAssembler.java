@@ -262,6 +262,7 @@ public class CheckoutPageAssembler {
                     ld.put(
                             "saleAttrs",
                             l.saleAttrs().stream().map(SaleAttr::value).toList());
+                    ld.put("extAttrs", l.extAttrs() == null ? Map.of() : l.extAttrs());
                     ld.put("unitPrice", money(l.unitPrice()));
                     ld.put("regularPrice", money(l.regularPrice()));
                     ld.put("quantity", qty(l.quantity()));

@@ -19,7 +19,6 @@ public final class ContentRules {
 
     public record Hit(IssueCode code, String matched) {}
 
-
     private static final Pattern HTML = Pattern.compile(
             "<\\s*/?\\s*[a-zA-Z][a-zA-Z0-9-]*(\\s[^<>]*)?/?\\s*>|<!--|javascript\\s*:|on[a-z]+\\s*=\\s*[\"']",
             Pattern.CASE_INSENSITIVE);

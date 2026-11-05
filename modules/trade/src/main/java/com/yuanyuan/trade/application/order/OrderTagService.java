@@ -63,7 +63,13 @@ class OrderTagService implements OrderTagApi {
     @Override
     @Transactional
     public void tag(
-            String entityType, String entityNo, String code, String value, String source, String sourceRef, long operatorId) {
+            String entityType,
+            String entityNo,
+            String code,
+            String value,
+            String source,
+            String sourceRef,
+            long operatorId) {
         requireEntity(entityType, entityNo);
         ExtDefinitionView d = defs.find(code).orElse(null);
         if (d == null || !d.writable()) {
@@ -164,23 +170,26 @@ class OrderTagService implements OrderTagApi {
         if (PARENT_ORDER.equals(entityType)) {
             parents.update(
                     null,
-                    new UpdateWrapper<ParentOrderRow>().eq("parent_order_no", entityNo).set("tags", json));
+                    new UpdateWrapper<ParentOrderRow>()
+                            .eq("parent_order_no", entityNo)
+                            .set("tags", json));
         } else {
-            orders.update(null, new UpdateWrapper<TradeOrderRow>().eq("order_no", entityNo).set("tags", json));
+            orders.update(
+                    null,
+                    new UpdateWrapper<TradeOrderRow>().eq("order_no", entityNo).set("tags", json));
         }
     }
 
     private void requireEntity(String entityType, String entityNo) {
-        boolean exists =
-                switch (entityType) {
-                    case PARENT_ORDER ->
-                        parents.selectCount(new QueryWrapper<ParentOrderRow>().eq("parent_order_no", entityNo)) > 0;
-                    case ORDER -> orders.selectCount(new QueryWrapper<TradeOrderRow>().eq("order_no", entityNo)) > 0;
-                    case ORDER_ITEM ->
-                        entityNo.matches("\\d{1,19}")
-                                && items.selectCount(new QueryWrapper<OrderItemRow>().eq("item_id", entityNo)) > 0;
-                    default -> throw notAllowed("target");
-                };
+        boolean exists = switch (entityType) {
+            case PARENT_ORDER ->
+                parents.selectCount(new QueryWrapper<ParentOrderRow>().eq("parent_order_no", entityNo)) > 0;
+            case ORDER -> orders.selectCount(new QueryWrapper<TradeOrderRow>().eq("order_no", entityNo)) > 0;
+            case ORDER_ITEM ->
+                entityNo.matches("\\d{1,19}")
+                        && items.selectCount(new QueryWrapper<OrderItemRow>().eq("item_id", entityNo)) > 0;
+            default -> throw notAllowed("target");
+        };
         if (!exists) {
             throw new BizException(TradeError.TRADE_ORDER_NOT_FOUND);
         }

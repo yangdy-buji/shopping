@@ -221,6 +221,7 @@ class TradeChainIntegrationTest {
 
     @Autowired
     com.yuanyuan.trade.api.TradeInternalApi tradeInternal;
+
     String addressId;
     long nj;
     long tx;
@@ -848,7 +849,7 @@ class TradeChainIntegrationTest {
     @Order(7)
     void tagsAndBuyerAttributesReachSplitPromotionOrderFulfillmentAndAftersale() throws Exception {
         String[] parts = jdbc.sql("SELECT category_id, brand_id FROM product WHERE id ="
-                                + " (SELECT product_id FROM offer WHERE id = ?)")
+                        + " (SELECT product_id FROM offer WHERE id = ?)")
                 .param(Long.parseLong(offerA))
                 .query((rs, i) -> new String[] {rs.getString(1), rs.getString(2)})
                 .single();
@@ -885,7 +886,8 @@ class TradeChainIntegrationTest {
                                         List.of(Map.of(
                                                 "threshold", Map.of("amount", "100.00", "currency", "USD"),
                                                 "discount", Map.of("amount", "7.00", "currency", "USD"))),
-                                "startAt", java.time.Instant.now().minusSeconds(60).toString(),
+                                "startAt",
+                                        java.time.Instant.now().minusSeconds(60).toString(),
                                 "budget", Map.of("amount", "1000.00", "currency", "USD"),
                                 "scope", Map.of("tagCodes", List.of("plat.oversize"))))
                 .get("id")
@@ -938,12 +940,14 @@ class TradeChainIntegrationTest {
         // 支付成功 → 履约单带作业指引
         String pi = paymentIntentOf(parent);
         long cents = total(parent).movePointRight(2).longValueExact();
-        assertThat(webhook(succeeded("evt_tags_" + tag, pi, cents, "ch_tags_" + tag)).statusCode())
+        assertThat(webhook(succeeded("evt_tags_" + tag, pi, cents, "ch_tags_" + tag))
+                        .statusCode())
                 .isEqualTo(200);
         await().atMost(Duration.ofSeconds(30))
-                .untilAsserted(() -> assertThat(jdbc.sql("SELECT d.work_instructions FROM delivery_order d"
-                                        + " JOIN fulfillment_order f ON f.fulfillment_no = d.fulfillment_no"
-                                        + " WHERE f.order_no IN (SELECT order_no FROM trade_order WHERE parent_order_no = :p)")
+                .untilAsserted(() -> assertThat(jdbc.sql(
+                                        "SELECT d.work_instructions FROM delivery_order d"
+                                                + " JOIN fulfillment_order f ON f.fulfillment_no = d.fulfillment_no"
+                                                + " WHERE f.order_no IN (SELECT order_no FROM trade_order WHERE parent_order_no = :p)")
                                 .param("p", parent)
                                 .query(String.class)
                                 .list()
@@ -961,8 +965,8 @@ class TradeChainIntegrationTest {
 
         // 不可加购：规则打标不走，直接运营打标后被拒
         adminOk("POST", "/api/admin/v1/tags/entities/OFFER/" + lamp, Map.of("code", "plat.no_cart"));
-        HttpResponse<String> denied = buyer.post(
-                "/api/buyer/v1/cart/items", "{\"offerId\":\"" + lamp + "\",\"quantity\":\"1\"}");
+        HttpResponse<String> denied =
+                buyer.post("/api/buyer/v1/cart/items", "{\"offerId\":\"" + lamp + "\",\"quantity\":\"1\"}");
         assertThat(denied.body()).contains("TRADE_CART_NOT_ALLOWED");
         adminOk("DELETE", "/api/admin/v1/tags/entities/OFFER/" + lamp + "/plat.no_cart", null);
 

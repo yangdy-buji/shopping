@@ -115,3 +115,6 @@
 
 ## 验收修复 B（变更 iteration-5 #320–#349）
 - 迁移 V202612225101；`application/AftersaleMailListener` 追加 RETURN_APPROVED、REFUND_ISSUED、ORDER_CANCELED、PACKAGE_LOST_CHOICE；`application/LogisticsMailListener`：LOGISTICS_ISSUE、TRACKING_NOT_ACTIVATED、ORDER_ADDRESS_CHANGED、PAYMENT_ACTION_REQUIRED、PROMOTION_ALERT；`InboxListener` 追加丢件选择、物流异常、未揽收；`VirtualMailListener` 追加 VOUCHER_REDEMPTION_REVERSED；`ServiceMailListener` 按 feePaid 写退费文案；`NotificationSendApi.emailMappingEnabled`（sendNow 不查映射的提醒用）。模板 3906、3907、3909 走版本行，已发布版本不改。测试 `application/LogisticsMailListenerTest`
+
+## 功能收尾 C（变更 iteration-5 #364）
+- `application/CaseSlaMailListener`：CaseSlaEscalated → 运营邮件 CASE_SLA_ESCALATED（映射与模板 5200，V202612225207）

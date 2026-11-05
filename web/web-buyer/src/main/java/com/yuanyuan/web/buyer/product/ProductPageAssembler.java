@@ -239,7 +239,10 @@ class ProductPageAssembler {
                         o.required(),
                         o.values().stream()
                                 .map(v -> new ProductPageView.AttrChoiceValue(
-                                        v, o.valueLabels() == null ? v : o.valueLabels().getOrDefault(v, v)))
+                                        v,
+                                        o.valueLabels() == null
+                                                ? v
+                                                : o.valueLabels().getOrDefault(v, v)))
                                 .toList()))
                 .toList();
     }

@@ -43,7 +43,10 @@ class TradeInternalService implements TradeInternalApi {
     private final com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions;
 
     TradeInternalService(
-            OrderLines orders, RefundDetailMapper refunds, OrderCompletionService completion, OrderViews views,
+            OrderLines orders,
+            RefundDetailMapper refunds,
+            OrderCompletionService completion,
+            OrderViews views,
             com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions) {
         this.extDefinitions = extDefinitions;
         this.views = views;

@@ -50,6 +50,9 @@ import { PrivacyPage, PrivacyRequestPage } from "./pages/privacy/PrivacyPage";
 
 import { HelpPagesPage } from "./pages/cms/HelpPagesPage";
 import { InspectionPage } from "./pages/listing/InspectionPage";
+import { RulesPage } from "./pages/listing/RulesPage";
+import { TagsPage } from "./pages/product/TagsPage";
+import { CsSettingsPage } from "./pages/cs/CsSettingsPage";
 import { TaxConfigPage } from "./pages/settlement/TaxConfigPage";
 import { FlowsPage } from "./pages/system/FlowsPage";
 import { JobsPage } from "./pages/system/JobsPage";
@@ -94,6 +97,9 @@ export const router = createBrowserRouter([
       { path: "notification/templates", element: <NotificationTemplatesPage /> },
       { path: "settlement/tax", element: <TaxConfigPage /> },
       { path: "listing/inspection", element: <InspectionPage /> },
+      { path: "listing/rules", element: <RulesPage /> },
+      { path: "tags", element: <TagsPage /> },
+      { path: "cs/settings", element: <CsSettingsPage /> },
       { path: "system/open-api-keys", element: <ApiKeysPage /> },
       { path: "system/skill-releases", element: <SkillReleasesPage /> },
       { path: "risk", element: <RiskPage /> },

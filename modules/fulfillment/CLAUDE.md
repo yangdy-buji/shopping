@@ -143,3 +143,7 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 
 ## 验收修复 B（变更 iteration-5 #320–#349）
 - `application/AddressRetentionJob`（fulfillment.address-retention，V202612225104）；事件 WorkOrderFailed / Cancelled / ScheduleOverdue 带 feePaid（`WorkOrders.feePaid`）；VoucherRedemptionReversed 带 buyerId、remainingUses、noRedemptionLeft、itemId
+
+## 功能收尾 C（变更 iteration-5 #358）
+- `domain/WorkInstructions`：建发货单时按行与订单级标签、属性生成作业指引，存 delivery_order.work_instructions（V202612225204），打印在拣货单；改派与拆分时跟着走
+- 测试 `domain/WorkInstructionsTest`

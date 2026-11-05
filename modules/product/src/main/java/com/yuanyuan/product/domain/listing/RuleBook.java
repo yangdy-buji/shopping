@@ -64,7 +64,10 @@ public final class RuleBook {
     private final List<ShipDefault> shipDefaults;
 
     private RuleBook(
-            List<Compiled> rules, Set<String> capsAllowed, List<CategoryWarning> warnings, List<ShipDefault> shipDefaults) {
+            List<Compiled> rules,
+            Set<String> capsAllowed,
+            List<CategoryWarning> warnings,
+            List<ShipDefault> shipDefaults) {
         this.rules = rules;
         this.capsAllowed = capsAllowed;
         this.warnings = warnings;
@@ -183,7 +186,8 @@ public final class RuleBook {
             Optional<RuleHit> verb = firstHit(HEALTH_VERB, sentence);
             Optional<String> disease = firstIn(DISEASE, sentence);
             if (verb.isPresent() && disease.isPresent()) {
-                out.add(new RuleHit(verb.get().ruleCode(), HEALTH_VERB, verb.get().matched() + " … " + disease.get()));
+                out.add(new RuleHit(
+                        verb.get().ruleCode(), HEALTH_VERB, verb.get().matched() + " … " + disease.get()));
             }
         }
         return out;

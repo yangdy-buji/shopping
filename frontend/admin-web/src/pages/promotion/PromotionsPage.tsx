@@ -29,6 +29,7 @@ type FormValues = {
   budget?: string;
   bearer: string;
   includeSalePrice?: boolean;
+  tagCodes?: string[];
 };
 
 /** 表单 → 接口请求（金额字符串、时间转 ISO）。 */
@@ -43,6 +44,8 @@ export function toPromotionRequest(v: FormValues): PromotionRequest {
     budget: usd(v.budget),
     bearer: v.bearer,
     includeSalePrice: v.includeSalePrice !== false,
+    // 标签圈品（ScopeRule.tagCodes，专题“模型扩展与打标”§6）；不选不限范围
+    scope: v.tagCodes && v.tagCodes.length > 0 ? { tagCodes: v.tagCodes } : undefined,
   };
 }
 
@@ -249,6 +252,9 @@ function PromotionModal({ initial, onClose, onSaved }: { initial?: PromotionItem
             <Input aria-label="结束时间" type="datetime-local" />
           </Form.Item>
         </Space>
+        <Form.Item name="tagCodes" label="只圈这些标签的商品（空为不限，填写标签编码）">
+          <Select aria-label="圈品标签" mode="tags" tokenSeparators={[","]} placeholder="plat.oversize" />
+        </Form.Item>
         <Space>
           <Form.Item name="bearer" label="出资方">
             <Select

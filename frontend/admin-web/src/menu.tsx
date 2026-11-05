@@ -39,7 +39,9 @@ export const MENU: MenuNode[] = [
       { key: "customer-reviews", label: "评价管理", path: "/customer-reviews", permission: "review:moderate|review:reply" },
       { key: "listing-submissions", label: "发品提交记录", path: "/listing/submissions", permission: "listing:submission" },
       { key: "inventory", label: "库存调整", path: "/inventory", permission: "inventory:adjust" },
-      { key: "listing-inspection", label: "商品巡检", path: "/listing/inspection", permission: "listing:submission|product:review" },
+      { key: "listing-inspection", label: "商品巡检", path: "/listing/inspection", permission: "listing:submission|product:review|listing:inspection" },
+      { key: "listing-rules", label: "合规规则库", path: "/listing/rules", permission: "listing:rules" },
+      { key: "tags", label: "标签与扩展属性", path: "/tags", permission: "ext:definition|ext:tag" },
     ],
   },
   {
@@ -90,6 +92,7 @@ export const MENU: MenuNode[] = [
       { key: "cases", label: "客服队列", path: "/cs/cases", permission: "cs:case" },
       { key: "compensations", label: "赔付单", path: "/cs/compensations", permission: "cs:compensation" },
       { key: "complaints", label: "投诉与举报", path: "/cs/complaints", permission: "cs:complaint|cs:ip_notice" },
+      { key: "cs-settings", label: "队列与时限", path: "/cs/settings", permission: "cs:settings" },
     ],
   },
   {

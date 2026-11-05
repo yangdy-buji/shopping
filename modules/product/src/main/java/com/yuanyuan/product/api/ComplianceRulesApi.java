@@ -95,5 +95,6 @@ public interface ComplianceRulesApi {
             int version,
             Instant createdAt) {}
 
-    record WhitelistView(long offerId, String ruleCode, String matched, String reason, long createdBy, Instant createdAt) {}
+    record WhitelistView(
+            long offerId, String ruleCode, String matched, String reason, long createdBy, Instant createdAt) {}
 }

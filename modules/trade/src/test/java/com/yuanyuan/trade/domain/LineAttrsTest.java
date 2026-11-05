@@ -23,8 +23,26 @@ class LineAttrsTest {
 
     static ExtDefinitionView def(String code, String kind, String status, List<String> propagate, boolean visible) {
         return new ExtDefinitionView(
-                code, "PLATFORM", 0, kind, "ENUM", List.of(), Set.of("OFFER", "CART_ITEM", "ORDER_ITEM"),
-                Set.of("OPS", "BUYER"), visible, true, propagate, Map.of(), false, null, status, 1, null, null, 0, null);
+                code,
+                "PLATFORM",
+                0,
+                kind,
+                "ENUM",
+                List.of(),
+                Set.of("OFFER", "CART_ITEM", "ORDER_ITEM"),
+                Set.of("OPS", "BUYER"),
+                visible,
+                true,
+                propagate,
+                Map.of(),
+                false,
+                null,
+                status,
+                1,
+                null,
+                null,
+                0,
+                null);
     }
 
     static final Map<String, ExtDefinitionView> DEFS = Map.of(
@@ -124,7 +142,17 @@ class LineAttrsTest {
 
     private static SplitPlanner.SplitLine line(String key, String tag) {
         return new SplitPlanner.SplitLine(
-                key, ItemType.GOODS, null, 1L, FulfillmentType.PHYSICAL, DeliveryBy.PLATFORM, 9L, "90001", "CA", false, tag);
+                key,
+                ItemType.GOODS,
+                null,
+                1L,
+                FulfillmentType.PHYSICAL,
+                DeliveryBy.PLATFORM,
+                9L,
+                "90001",
+                "CA",
+                false,
+                tag);
     }
 
     @Test

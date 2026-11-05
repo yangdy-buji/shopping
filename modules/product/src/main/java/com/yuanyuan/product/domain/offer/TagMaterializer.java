@@ -25,7 +25,9 @@ public final class TagMaterializer {
         Map<String, String> out = new TreeMap<>();
         for (Instance i : instances) {
             ExtDefinitionView d = defs.get(i.code());
-            if (d != null && d.effective() && (i.expireAt() == null || i.expireAt().isAfter(now))) {
+            if (d != null
+                    && d.effective()
+                    && (i.expireAt() == null || i.expireAt().isAfter(now))) {
                 out.put(i.code(), i.value() == null ? "" : i.value());
             }
         }

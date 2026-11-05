@@ -2793,6 +2793,16 @@ export interface components {
             unit?: string;
             values?: string[];
         };
+        AttrChoice: {
+            code?: string;
+            label?: string;
+            required?: boolean;
+            values?: components["schemas"]["AttrChoiceValue"][];
+        };
+        AttrChoiceValue: {
+            label?: string;
+            value?: string;
+        };
         Banner: {
             alt?: string;
             image?: string;
@@ -3570,6 +3580,7 @@ export interface components {
             items?: components["schemas"]["NotificationPreferenceItem"][];
         };
         Offer: {
+            attrChoices?: components["schemas"]["AttrChoice"][];
             condition?: string;
             /** @enum {string} */
             fulfillmentType?: "PHYSICAL" | "VOUCHER" | "CREDENTIAL" | "SERVICE_APPOINTMENT";

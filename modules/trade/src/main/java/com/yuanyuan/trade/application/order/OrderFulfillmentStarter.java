@@ -27,7 +27,9 @@ class OrderFulfillmentStarter {
 
     private final com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions;
 
-    OrderFulfillmentStarter(OrderLines orders, FulfillmentApi fulfillment,
+    OrderFulfillmentStarter(
+            OrderLines orders,
+            FulfillmentApi fulfillment,
             com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions) {
         this.extDefinitions = extDefinitions;
         this.orders = orders;

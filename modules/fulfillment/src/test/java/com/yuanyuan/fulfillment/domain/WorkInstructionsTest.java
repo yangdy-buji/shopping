@@ -35,7 +35,8 @@ class WorkInstructionsTest {
 
     @Test
     void jsonRoundTrip() {
-        assertThat(WorkInstructions.fromJson(WorkInstructions.toJson(List.of("a")))).containsExactly("a");
+        assertThat(WorkInstructions.fromJson(WorkInstructions.toJson(List.of("a"))))
+                .containsExactly("a");
         assertThat(WorkInstructions.fromJson(null)).isEmpty();
     }
 }

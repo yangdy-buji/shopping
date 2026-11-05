@@ -26,7 +26,9 @@ public final class ExtDefinitionRules {
     private ExtDefinitionRules() {}
 
     public static void validate(DefineCommand c) {
-        if (c.code() == null || c.code().length() > 96 || !CODE.matcher(c.code()).matches()) {
+        if (c.code() == null
+                || c.code().length() > 96
+                || !CODE.matcher(c.code()).matches()) {
             throw invalid(MessageText.variant(ConfigError.CONFIG_EXT_INVALID, "code"));
         }
         if (!KINDS.contains(c.kind()) || !VALUE_TYPES.contains(c.valueType())) {
@@ -38,7 +40,8 @@ public final class ExtDefinitionRules {
         if (c.writableBy() == null || c.writableBy().isEmpty() || !WRITERS.containsAll(c.writableBy())) {
             throw invalid(MessageText.variant(ConfigError.CONFIG_EXT_INVALID, "writableBy"));
         }
-        if ("ENUM".equals(c.valueType()) && (c.enumValues() == null || c.enumValues().isEmpty())) {
+        if ("ENUM".equals(c.valueType())
+                && (c.enumValues() == null || c.enumValues().isEmpty())) {
             throw invalid(MessageText.variant(ConfigError.CONFIG_EXT_INVALID, "enumValues"));
         }
         if (c.requiredOnPurchase()

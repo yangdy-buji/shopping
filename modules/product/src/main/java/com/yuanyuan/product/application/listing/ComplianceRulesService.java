@@ -4,8 +4,8 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.i18n.MessageText;
-import com.yuanyuan.product.api.ComplianceRulesApi;
 import com.yuanyuan.product.api.Compliance;
+import com.yuanyuan.product.api.ComplianceRulesApi;
 import com.yuanyuan.product.api.OfferStatus;
 import com.yuanyuan.product.api.ProductError;
 import com.yuanyuan.product.application.ProductSupport;
@@ -109,7 +109,8 @@ class ComplianceRulesService implements ComplianceRulesApi {
     public long createDraft(RuleSetContent content, String note, long operatorId) {
         RuleSetContent c = content;
         if (c == null) {
-            c = jdbc.sql("SELECT * FROM compliance_rule_set WHERE status = 'PUBLISHED' ORDER BY rule_version DESC LIMIT 1")
+            c = jdbc.sql(
+                            "SELECT * FROM compliance_rule_set WHERE status = 'PUBLISHED' ORDER BY rule_version DESC LIMIT 1")
                     .query(this::ruleSet)
                     .optional()
                     .map(RuleSetView::content)
@@ -122,8 +123,9 @@ class ComplianceRulesService implements ComplianceRulesApi {
                 .query(Integer.class)
                 .single();
         try {
-            jdbc.sql("INSERT INTO compliance_rule_set (id, rule_version, status, content, note, created_by, version, created_at, updated_at)"
-                            + " VALUES (:id, :rv, 'DRAFT', :content, :note, :by, 0, :now, :now)")
+            jdbc.sql(
+                            "INSERT INTO compliance_rule_set (id, rule_version, status, content, note, created_by, version, created_at, updated_at)"
+                                    + " VALUES (:id, :rv, 'DRAFT', :content, :note, :by, 0, :now, :now)")
                     .param("id", id)
                     .param("rv", next)
                     .param("content", JSON.writeValueAsString(c))
@@ -142,8 +144,9 @@ class ComplianceRulesService implements ComplianceRulesApi {
     public void updateDraft(long id, RuleSetContent content, String note, int expectedVersion, long operatorId) {
         validate(content);
         requireSet(id);
-        int n = jdbc.sql("UPDATE compliance_rule_set SET content = :content, note = :note, created_by = :by,"
-                        + " version = version + 1, updated_at = :now WHERE id = :id AND status = 'DRAFT' AND version = :v")
+        int n = jdbc.sql(
+                        "UPDATE compliance_rule_set SET content = :content, note = :note, created_by = :by,"
+                                + " version = version + 1, updated_at = :now WHERE id = :id AND status = 'DRAFT' AND version = :v")
                 .param("content", JSON.writeValueAsString(content))
                 .param("note", note)
                 .param("by", operatorId)
@@ -158,8 +161,9 @@ class ComplianceRulesService implements ComplianceRulesApi {
     @Transactional
     public void submit(long id, int expectedVersion, long operatorId) {
         requireSet(id);
-        int n = jdbc.sql("UPDATE compliance_rule_set SET status = 'PENDING_REVIEW', submitted_by = :by,"
-                        + " version = version + 1, updated_at = :now WHERE id = :id AND status = 'DRAFT' AND version = :v")
+        int n = jdbc.sql(
+                        "UPDATE compliance_rule_set SET status = 'PENDING_REVIEW', submitted_by = :by,"
+                                + " version = version + 1, updated_at = :now WHERE id = :id AND status = 'DRAFT' AND version = :v")
                 .param("by", operatorId)
                 .param("now", support.now())
                 .param("id", id)
@@ -176,8 +180,9 @@ class ComplianceRulesService implements ComplianceRulesApi {
             throw new BizException(ProductError.PRODUCT_RULESET_SAME_REVIEWER);
         }
         LocalDateTime now = support.now();
-        int n = jdbc.sql("UPDATE compliance_rule_set SET status = 'PUBLISHED', reviewed_by = :by, published_at = :now,"
-                        + " version = version + 1, updated_at = :now WHERE id = :id AND status = 'PENDING_REVIEW' AND version = :v")
+        int n = jdbc.sql(
+                        "UPDATE compliance_rule_set SET status = 'PUBLISHED', reviewed_by = :by, published_at = :now,"
+                                + " version = version + 1, updated_at = :now WHERE id = :id AND status = 'PENDING_REVIEW' AND version = :v")
                 .param("by", operatorId)
                 .param("now", now)
                 .param("id", id)
@@ -203,8 +208,9 @@ class ComplianceRulesService implements ComplianceRulesApi {
     @Transactional
     public void reject(long id, int expectedVersion, String note, long operatorId) {
         requireSet(id);
-        int n = jdbc.sql("UPDATE compliance_rule_set SET status = 'REJECTED', reviewed_by = :by, note = :note,"
-                        + " version = version + 1, updated_at = :now WHERE id = :id AND status = 'PENDING_REVIEW' AND version = :v")
+        int n = jdbc.sql(
+                        "UPDATE compliance_rule_set SET status = 'REJECTED', reviewed_by = :by, note = :note,"
+                                + " version = version + 1, updated_at = :now WHERE id = :id AND status = 'PENDING_REVIEW' AND version = :v")
                 .param("by", operatorId)
                 .param("note", note)
                 .param("now", support.now())
@@ -219,16 +225,15 @@ class ComplianceRulesService implements ComplianceRulesApi {
             RuleBook.of(c);
         } catch (RuleBook.InvalidRules e) {
             String variant = e.variant();
-            MessageText text =
-                    switch (variant) {
-                        case "empty" -> MessageText.of("PRODUCT_RULESET_INVALID.empty");
-                        case "code" -> MessageText.of("PRODUCT_RULESET_INVALID.code");
-                        case "kind" -> MessageText.of("PRODUCT_RULESET_INVALID.kind");
-                        case "patternMatchesEmpty" -> MessageText.of("PRODUCT_RULESET_INVALID.patternMatchesEmpty");
-                        case "warningFlags" -> MessageText.of("PRODUCT_RULESET_INVALID.warningFlags");
-                        case "shipDefault" -> MessageText.of("PRODUCT_RULESET_INVALID.shipDefault");
-                        default -> MessageText.of("PRODUCT_RULESET_INVALID.pattern");
-                    };
+            MessageText text = switch (variant) {
+                case "empty" -> MessageText.of("PRODUCT_RULESET_INVALID.empty");
+                case "code" -> MessageText.of("PRODUCT_RULESET_INVALID.code");
+                case "kind" -> MessageText.of("PRODUCT_RULESET_INVALID.kind");
+                case "patternMatchesEmpty" -> MessageText.of("PRODUCT_RULESET_INVALID.patternMatchesEmpty");
+                case "warningFlags" -> MessageText.of("PRODUCT_RULESET_INVALID.warningFlags");
+                case "shipDefault" -> MessageText.of("PRODUCT_RULESET_INVALID.shipDefault");
+                default -> MessageText.of("PRODUCT_RULESET_INVALID.pattern");
+            };
             throw new BizException(ProductError.PRODUCT_RULESET_INVALID, text);
         }
     }
@@ -275,11 +280,12 @@ class ComplianceRulesService implements ComplianceRulesApi {
         long lastId = 0;
         int opened = 0;
         while (true) {
-            List<OfferRow> page = offers.selectList(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<OfferRow>()
-                    .eq("status", OfferStatus.ON_SHELF.name())
-                    .gt("id", lastId)
-                    .orderByAsc("id")
-                    .last("LIMIT " + SCAN_PAGE));
+            List<OfferRow> page =
+                    offers.selectList(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<OfferRow>()
+                            .eq("status", OfferStatus.ON_SHELF.name())
+                            .gt("id", lastId)
+                            .orderByAsc("id")
+                            .last("LIMIT " + SCAN_PAGE));
             for (OfferRow o : page) {
                 lastId = o.id;
                 if (o.productId != null) {
@@ -314,21 +320,24 @@ class ComplianceRulesService implements ComplianceRulesApi {
                 required.addAll(own);
             }
         }
-        List<InspectionHit> hits = ComplianceInspection.inspect(
-                rules, fields, required, support.read(p.compliance, Compliance.class));
+        List<InspectionHit> hits =
+                ComplianceInspection.inspect(rules, fields, required, support.read(p.compliance, Compliance.class));
         Set<String> white = jdbc.sql("SELECT rule_code, matched FROM compliance_whitelist WHERE offer_id = :id")
                 .param("id", o.id)
                 .query((rs, i) -> rs.getString("rule_code") + "\n" + rs.getString("matched"))
                 .set();
-        return hits.stream().filter(h -> !white.contains(h.ruleCode() + "\n" + h.matched())).toList();
+        return hits.stream()
+                .filter(h -> !white.contains(h.ruleCode() + "\n" + h.matched()))
+                .toList();
     }
 
     /** 写案件：无命中清掉未处理案件；命中变化开新案并清旧案；命中相同且曾被处置（说明又上架了）重开。 */
     private boolean record(OfferRow o, ProductRow p, List<InspectionHit> hits, int ruleVersion) {
         LocalDateTime now = support.now();
         String hash = hits.isEmpty() ? "" : ComplianceInspection.hash(hits);
-        jdbc.sql("UPDATE compliance_inspection_case SET status = 'CLEARED', handled_at = :now, version = version + 1, updated_at = :now"
-                        + " WHERE offer_id = :offer AND status = 'OPEN' AND hit_hash <> :hash")
+        jdbc.sql(
+                        "UPDATE compliance_inspection_case SET status = 'CLEARED', handled_at = :now, version = version + 1, updated_at = :now"
+                                + " WHERE offer_id = :offer AND status = 'OPEN' AND hit_hash <> :hash")
                 .param("now", now)
                 .param("offer", o.id)
                 .param("hash", hash)
@@ -336,7 +345,8 @@ class ComplianceRulesService implements ComplianceRulesApi {
         if (hits.isEmpty()) {
             return false;
         }
-        var existing = jdbc.sql("SELECT status FROM compliance_inspection_case WHERE offer_id = :offer AND hit_hash = :hash")
+        var existing = jdbc.sql(
+                        "SELECT status FROM compliance_inspection_case WHERE offer_id = :offer AND hit_hash = :hash")
                 .param("offer", o.id)
                 .param("hash", hash)
                 .query(String.class)
@@ -345,8 +355,9 @@ class ComplianceRulesService implements ComplianceRulesApi {
             if (OPEN.equals(existing.get()) || "WHITELISTED".equals(existing.get())) {
                 return false;
             }
-            return jdbc.sql("UPDATE compliance_inspection_case SET status = 'OPEN', rule_version = :rv, handled_by = NULL, handled_at = NULL,"
-                                    + " version = version + 1, updated_at = :now WHERE offer_id = :offer AND hit_hash = :hash")
+            return jdbc.sql(
+                                    "UPDATE compliance_inspection_case SET status = 'OPEN', rule_version = :rv, handled_by = NULL, handled_at = NULL,"
+                                            + " version = version + 1, updated_at = :now WHERE offer_id = :offer AND hit_hash = :hash")
                             .param("rv", ruleVersion)
                             .param("now", now)
                             .param("offer", o.id)
@@ -354,8 +365,9 @@ class ComplianceRulesService implements ComplianceRulesApi {
                             .update()
                     > 0;
         }
-        jdbc.sql("INSERT IGNORE INTO compliance_inspection_case (id, offer_id, product_id, title, rule_version, hits, hit_hash, status, version, created_at, updated_at)"
-                        + " VALUES (:id, :offer, :product, :title, :rv, :hits, :hash, 'OPEN', 0, :now, :now)")
+        jdbc.sql(
+                        "INSERT IGNORE INTO compliance_inspection_case (id, offer_id, product_id, title, rule_version, hits, hit_hash, status, version, created_at, updated_at)"
+                                + " VALUES (:id, :offer, :product, :title, :rv, :hits, :hash, 'OPEN', 0, :now, :now)")
                 .param("id", support.nextId())
                 .param("offer", o.id)
                 .param("product", p.id)
@@ -380,7 +392,10 @@ class ComplianceRulesService implements ComplianceRulesApi {
             count = count.param("status", status);
             select = select.param("status", status);
         }
-        return PageResult.of(select.query(this::inspectionCase).list(), count.query(Long.class).single(), page);
+        return PageResult.of(
+                select.query(this::inspectionCase).list(),
+                count.query(Long.class).single(),
+                page);
     }
 
     @Override
@@ -411,12 +426,15 @@ class ComplianceRulesService implements ComplianceRulesApi {
         InspectionCaseView c = requireOpen(caseId, expectedVersion);
         LocalDateTime now = support.now();
         for (InspectionHit h : c.hits()) {
-            jdbc.sql("INSERT IGNORE INTO compliance_whitelist (id, offer_id, rule_code, matched, reason, created_by, created_at)"
-                            + " VALUES (:id, :offer, :rule, :matched, :reason, :by, :now)")
+            jdbc.sql(
+                            "INSERT IGNORE INTO compliance_whitelist (id, offer_id, rule_code, matched, reason, created_by, created_at)"
+                                    + " VALUES (:id, :offer, :rule, :matched, :reason, :by, :now)")
                     .param("id", support.nextId())
                     .param("offer", c.offerId())
                     .param("rule", h.ruleCode())
-                    .param("matched", h.matched().substring(0, Math.min(h.matched().length(), 191)))
+                    .param(
+                            "matched",
+                            h.matched().substring(0, Math.min(h.matched().length(), 191)))
                     .param("reason", note)
                     .param("by", operatorId)
                     .param("now", now)
@@ -454,8 +472,9 @@ class ComplianceRulesService implements ComplianceRulesApi {
 
     private void close(long caseId, int expectedVersion, String status, String note, long operatorId) {
         LocalDateTime now = support.now();
-        int n = jdbc.sql("UPDATE compliance_inspection_case SET status = :status, note = :note, handled_by = :by, handled_at = :now,"
-                        + " version = version + 1, updated_at = :now WHERE id = :id AND status = 'OPEN' AND version = :v")
+        int n = jdbc.sql(
+                        "UPDATE compliance_inspection_case SET status = :status, note = :note, handled_by = :by, handled_at = :now,"
+                                + " version = version + 1, updated_at = :now WHERE id = :id AND status = 'OPEN' AND version = :v")
                 .param("status", status)
                 .param("note", note)
                 .param("by", operatorId)

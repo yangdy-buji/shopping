@@ -17,8 +17,26 @@ class TagMaterializerTest {
 
     static ExtDefinitionView def(String code, Map<String, Boolean> caps, String status) {
         return new ExtDefinitionView(
-                code, "PLATFORM", 0, "TAG", "BOOL", List.of(), Set.of("OFFER"), Set.of("OPS"), false, true, List.of(),
-                caps, false, null, status, 1, null, null, 0, null);
+                code,
+                "PLATFORM",
+                0,
+                "TAG",
+                "BOOL",
+                List.of(),
+                Set.of("OFFER"),
+                Set.of("OPS"),
+                false,
+                true,
+                List.of(),
+                caps,
+                false,
+                null,
+                status,
+                1,
+                null,
+                null,
+                0,
+                null);
     }
 
     final Map<String, ExtDefinitionView> defs = Map.of(
@@ -69,8 +87,7 @@ class TagMaterializerTest {
         assertThat(TagMaterializer.matches(new TagRuleCondition(List.of(15L), null, null), "/1/5/", 2L, null))
                 .isFalse();
         // 不同种类取交集
-        assertThat(TagMaterializer.matches(
-                        new TagRuleCondition(List.of(1L), List.of(3L), null), "/1/", 2L, null))
+        assertThat(TagMaterializer.matches(new TagRuleCondition(List.of(1L), List.of(3L), null), "/1/", 2L, null))
                 .isFalse();
         assertThat(TagMaterializer.matches(
                         new TagRuleCondition(null, List.of(2L), List.of("LITHIUM_BATTERY")), "/1/", 2L, lithium))

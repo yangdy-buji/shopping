@@ -147,8 +147,8 @@ class CartService implements CartApi {
         Mutation result = mutate(owner, (m, adj) -> {
             long plan = cmd.planId() == null ? 0 : cmd.planId();
             // 买家选择的扩展属性（CartAddCheckExt）：校验取值，attr_key 参与行身份
-            Map<String, String> attrs = com.yuanyuan.trade.domain.LineAttrs.requireValid(
-                    extDefinitions.all(), o, cmd.extAttrs());
+            Map<String, String> attrs =
+                    com.yuanyuan.trade.domain.LineAttrs.requireValid(extDefinitions.all(), o, cmd.extAttrs());
             String attrKey = TradeKeys.attrKey(attrs);
             Optional<CartModel.Line> existing = m.find(cmd.offerId(), plan, serviceKey, attrKey);
             CartModel.Line line;
@@ -381,11 +381,15 @@ class CartService implements CartApi {
         CartModel.Line l = line(m, c.lineKey());
         OfferSnapshotView o = facts.offers().get(l.offerId);
         if (o == null) {
-            throw new BizException(TradeError.TRADE_CART_NOT_ALLOWED, MessageText.variant(TradeError.TRADE_CART_NOT_ALLOWED, "unavailable"));
+            throw new BizException(
+                    TradeError.TRADE_CART_NOT_ALLOWED,
+                    MessageText.variant(TradeError.TRADE_CART_NOT_ALLOWED, "unavailable"));
         }
-        Map<String, String> attrs = com.yuanyuan.trade.domain.LineAttrs.requireValid(extDefinitions.all(), o, c.extAttrs());
+        Map<String, String> attrs =
+                com.yuanyuan.trade.domain.LineAttrs.requireValid(extDefinitions.all(), o, c.extAttrs());
         String key = TradeKeys.attrKey(attrs);
-        Optional<CartModel.Line> same = m.find(l.offerId, l.planId, l.serviceKey, key).filter(x -> x != l);
+        Optional<CartModel.Line> same =
+                m.find(l.offerId, l.planId, l.serviceKey, key).filter(x -> x != l);
         if (same.isPresent()) {
             same.get().quantity = same.get().quantity.plus(l.quantity);
             m.lines.remove(l);

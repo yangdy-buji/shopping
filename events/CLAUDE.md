@@ -35,3 +35,6 @@
 
 ## 波次 3 切片 U4（变更 iteration-5 #274）
 - `events.product.ListingReviewOverdue`：一批新超时的发品提交（count、最多 20 个单号、最早截止），消费方 notification
+
+## 功能收尾 C（变更 iteration-5 #350、#351、#364）
+- `events.config.ExtDefinitionChanged`（消费方 product）、`events.product.EntityTagChanged`（一期无消费方）、`events.cs.CaseSlaEscalated`（消费方 notification）

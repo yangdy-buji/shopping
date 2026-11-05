@@ -350,7 +350,9 @@ class FulfillCreator {
 
     /** 本发货单涉及的行生成作业指引，存 JSON；无指引为空。 */
     private String workInstructions(
-            List<AllocationView> allocations, Map<Long, FulfillmentLineDto> lineById, Map<String, String> orderExtAttrs) {
+            List<AllocationView> allocations,
+            Map<Long, FulfillmentLineDto> lineById,
+            Map<String, String> orderExtAttrs) {
         List<com.yuanyuan.fulfillment.domain.WorkInstructions.Line> lines = new ArrayList<>();
         java.util.Set<Long> seen = new java.util.HashSet<>();
         for (AllocationView a : allocations) {

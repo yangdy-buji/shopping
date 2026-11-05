@@ -3,13 +3,14 @@ import { type AdminComponents, request } from "@yuanyuan/api-client";
 import { Alert, Card, Radio, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { Link } from "react-router";
+import { InspectionCases } from "./InspectionCases";
 
 type S = AdminComponents["schemas"];
 type Metrics = S["ListingMetricsResponse"];
 type Channel = S["ListingChannelItem"];
 type Issue = S["ListingIssueItem"];
 
-/** 商品巡检（管理后台 #5 的最小版，变更 iteration-5 #256）：发品指标与内置合规规则命中。规则库外置、巡检队列未做（见 #257）。 */
+/** 商品巡检（管理后台 #5）：已上架商品巡检案件（下架、驳回、白名单）、发品指标与规则命中。规则在“合规规则库”维护。 */
 export function InspectionPage() {
   const [days, setDays] = useState(30);
   const q = useQuery({
@@ -39,11 +40,12 @@ export function InspectionPage() {
           showIcon
           message={
             <>
-              合规规则目前内置在发品校验器中（违禁词、功效宣称、价格促销用语、缺警示等），发品时同步拦截；需要处理的提交在{" "}
+              发品时按<Link to="/listing/rules">合规规则库</Link>同步拦截，已上架商品每天巡检一轮；需要处理的提交在{" "}
               <Link to="/listing/submissions">发品提交记录</Link> 与 <Link to="/product-reviews">商品审核</Link>。
             </>
           }
         />
+        <InspectionCases />
         <div>
           <Typography.Title level={5}>发品指标（按渠道）</Typography.Title>
           <Table<Channel>

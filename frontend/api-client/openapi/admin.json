@@ -2765,6 +2765,161 @@
         ]
       }
     },
+    "/api/admin/v1/cs/settings": {
+      "get": {
+        "operationId": "csSettingsOverview",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CsSettingsOverview"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "队列、时限策略与可选坐席",
+        "tags": [
+          "admin-cs-settings"
+        ]
+      }
+    },
+    "/api/admin/v1/cs/settings/policies": {
+      "post": {
+        "operationId": "saveCsSlaPolicy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCsSlaPolicyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "保存处理时限策略（队列 + 优先级 + 渠道）",
+        "tags": [
+          "admin-cs-settings"
+        ]
+      }
+    },
+    "/api/admin/v1/cs/settings/queues/{code}": {
+      "put": {
+        "operationId": "saveCsQueue",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCsQueueRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "保存队列（分派方式 MANUAL / ROUND_ROBIN / LEAST_LOAD、服务时间）",
+        "tags": [
+          "admin-cs-settings"
+        ]
+      }
+    },
+    "/api/admin/v1/cs/settings/queues/{code}/members": {
+      "get": {
+        "operationId": "listCsQueueMembers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CsQueueMemberItem"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "队列成员",
+        "tags": [
+          "admin-cs-settings"
+        ]
+      },
+      "put": {
+        "operationId": "saveCsQueueMembers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCsMembersRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CsQueueMemberItem"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "整体替换队列成员（员工须存在）",
+        "tags": [
+          "admin-cs-settings"
+        ]
+      }
+    },
     "/api/admin/v1/cs/tool-sidebar/{provider}": {
       "post": {
         "operationId": "sidebar",
@@ -5081,6 +5236,184 @@
         ]
       }
     },
+    "/api/admin/v1/listing/inspection-cases": {
+      "get": {
+        "operationId": "listInspectionCases",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectionCasePage"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "巡检案件",
+        "tags": [
+          "admin-compliance"
+        ]
+      }
+    },
+    "/api/admin/v1/listing/inspection-cases/scan": {
+      "post": {
+        "operationId": "runInspectionScan",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectionScanResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "立即巡检一轮（定时任务每天也跑；发布新规则后用）",
+        "tags": [
+          "admin-compliance"
+        ]
+      }
+    },
+    "/api/admin/v1/listing/inspection-cases/{id}/delist": {
+      "post": {
+        "operationId": "delistInspectionCase",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleSetActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "下架",
+        "tags": [
+          "admin-compliance"
+        ]
+      }
+    },
+    "/api/admin/v1/listing/inspection-cases/{id}/reject": {
+      "post": {
+        "operationId": "rejectInspectionCase",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleSetActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "驳回：内容审核置驳回并下架，改完重新过审才能上架",
+        "tags": [
+          "admin-compliance"
+        ]
+      }
+    },
+    "/api/admin/v1/listing/inspection-cases/{id}/whitelist": {
+      "post": {
+        "operationId": "whitelistInspectionCase",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleSetActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "加白名单：这些命中以后不再开案",
+        "tags": [
+          "admin-compliance"
+        ]
+      }
+    },
     "/api/admin/v1/listing/metrics": {
       "get": {
         "operationId": "listingMetrics",
@@ -5111,6 +5444,227 @@
         "summary": "发品指标与规则命中（商品巡检）",
         "tags": [
           "admin-listing"
+        ]
+      }
+    },
+    "/api/admin/v1/listing/rule-sets": {
+      "get": {
+        "operationId": "listRuleSets",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RuleSetItem"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "规则版本（最近 50 个）",
+        "tags": [
+          "admin-compliance"
+        ]
+      },
+      "post": {
+        "operationId": "createRuleSetDraft",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleSetDraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetItem"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "新建草稿（不给内容时复制当前已发布版本）",
+        "tags": [
+          "admin-compliance"
+        ]
+      }
+    },
+    "/api/admin/v1/listing/rule-sets/{id}": {
+      "put": {
+        "operationId": "updateRuleSetDraft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleSetDraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetItem"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "改草稿",
+        "tags": [
+          "admin-compliance"
+        ]
+      }
+    },
+    "/api/admin/v1/listing/rule-sets/{id}/approve": {
+      "post": {
+        "operationId": "approveRuleSet",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleSetActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetItem"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "复核通过并发布（复核人须不同于提交人）",
+        "tags": [
+          "admin-compliance"
+        ]
+      }
+    },
+    "/api/admin/v1/listing/rule-sets/{id}/reject": {
+      "post": {
+        "operationId": "rejectRuleSet",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleSetActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetItem"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "复核驳回",
+        "tags": [
+          "admin-compliance"
+        ]
+      }
+    },
+    "/api/admin/v1/listing/rule-sets/{id}/submit": {
+      "post": {
+        "operationId": "submitRuleSet",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleSetActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetItem"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "提交复核",
+        "tags": [
+          "admin-compliance"
         ]
       }
     },
@@ -14436,6 +14990,659 @@
         ]
       }
     },
+    "/api/admin/v1/tags/batch": {
+      "post": {
+        "operationId": "batchTagEntities",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchTagRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchTagResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "批量打标（商品侧，单个失败不影响其他，重复执行无副作用）",
+        "tags": [
+          "admin-tags"
+        ]
+      }
+    },
+    "/api/admin/v1/tags/definitions": {
+      "get": {
+        "operationId": "listTagDefinitions",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "target",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TagDefinitionItem"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "标签与扩展属性定义",
+        "tags": [
+          "admin-tags"
+        ]
+      },
+      "post": {
+        "operationId": "defineTag",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefineTagRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagDefinitionItem"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "新建或修改草稿（只有 plat.*，先定义后使用）",
+        "tags": [
+          "admin-tags"
+        ]
+      }
+    },
+    "/api/admin/v1/tags/definitions/{code}/activate": {
+      "post": {
+        "operationId": "activateTag",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagVersionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagDefinitionItem"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "启用（带能力影响的定义，启用人须不同于最后修改草稿的人）",
+        "tags": [
+          "admin-tags"
+        ]
+      }
+    },
+    "/api/admin/v1/tags/definitions/{code}/capabilities": {
+      "post": {
+        "operationId": "proposeTagCapabilities",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposeCapabilitiesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagDefinitionItem"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "提交能力变更（待另一人复核）",
+        "tags": [
+          "admin-tags"
+        ]
+      }
+    },
+    "/api/admin/v1/tags/definitions/{code}/capabilities/approve": {
+      "post": {
+        "operationId": "approveTagCapabilities",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagVersionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagDefinitionItem"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "复核通过能力变更（复核人须不同于提交人），持有该标签的商品随后重算",
+        "tags": [
+          "admin-tags"
+        ]
+      }
+    },
+    "/api/admin/v1/tags/definitions/{code}/capabilities/reject": {
+      "post": {
+        "operationId": "rejectTagCapabilities",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagVersionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagDefinitionItem"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "驳回能力变更",
+        "tags": [
+          "admin-tags"
+        ]
+      }
+    },
+    "/api/admin/v1/tags/definitions/{code}/deprecate": {
+      "post": {
+        "operationId": "deprecateTag",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagVersionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagDefinitionItem"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "废弃：停止新写入，存量仍生效",
+        "tags": [
+          "admin-tags"
+        ]
+      }
+    },
+    "/api/admin/v1/tags/definitions/{code}/retire": {
+      "post": {
+        "operationId": "retireTag",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagVersionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagDefinitionItem"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "退役：存量清完才能退役",
+        "tags": [
+          "admin-tags"
+        ]
+      }
+    },
+    "/api/admin/v1/tags/entities/{entityType}/{entityId}": {
+      "get": {
+        "operationId": "listEntityTags",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entityType",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "entityId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EntityTagItem"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "某实体的标签（PRODUCT / OFFER / PARENT_ORDER / ORDER / ORDER_ITEM）",
+        "tags": [
+          "admin-tags"
+        ]
+      },
+      "post": {
+        "operationId": "applyEntityTag",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entityType",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "entityId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyTagRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EntityTagItem"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "打标（后写覆盖前写）",
+        "tags": [
+          "admin-tags"
+        ]
+      }
+    },
+    "/api/admin/v1/tags/entities/{entityType}/{entityId}/{code}": {
+      "delete": {
+        "operationId": "removeEntityTag",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entityType",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "entityId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EntityTagItem"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "撤标（订单标保留已撤销记录）",
+        "tags": [
+          "admin-tags"
+        ]
+      }
+    },
+    "/api/admin/v1/tags/instances": {
+      "get": {
+        "operationId": "searchEntityTags",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "code",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "entityType",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityTagPage"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "按标签查商品实例",
+        "tags": [
+          "admin-tags"
+        ]
+      }
+    },
+    "/api/admin/v1/tags/offers/{offerId}/attr-options": {
+      "put": {
+        "operationId": "saveOfferAttrOptions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "offerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveAttrOptionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "设置 offer 上买家可选属性及可选值（如礼品装箱单）",
+        "tags": [
+          "admin-tags"
+        ]
+      }
+    },
+    "/api/admin/v1/tags/rules": {
+      "get": {
+        "operationId": "listTagRules",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TagRuleItem"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "打标规则",
+        "tags": [
+          "admin-tags"
+        ]
+      },
+      "post": {
+        "operationId": "saveTagRule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveTagRuleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TagRuleItem"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "新建或修改打标规则（按类目、品牌、合规属性，打在产品上）",
+        "tags": [
+          "admin-tags"
+        ]
+      }
+    },
+    "/api/admin/v1/tags/rules/apply": {
+      "post": {
+        "operationId": "applyTagRules",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplyTagRulesResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "立即跑一次规则打标（定时任务每小时也跑）",
+        "tags": [
+          "admin-tags"
+        ]
+      }
+    },
     "/api/admin/v1/tax/nexus": {
       "get": {
         "operationId": "taxNexusMonitor",
@@ -15476,6 +16683,34 @@
           }
         }
       },
+      "ApplyTagRequest": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expireAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "ApplyTagRulesResponse": {
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "AssignRolesRequest": {
         "type": "object",
         "properties": {
@@ -15487,6 +16722,27 @@
             "uniqueItems": true
           }
         }
+      },
+      "AttrOptionItem": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "code"
+        ]
       },
       "AttrRange": {
         "type": "object",
@@ -15653,6 +16909,74 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "BatchTagFailure": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "entityId": {
+            "type": "string"
+          }
+        }
+      },
+      "BatchTagRequest": {
+        "type": "object",
+        "properties": {
+          "batchNo": {
+            "type": "string",
+            "minLength": 1
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "entityIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "entityType": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expireAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "batchNo",
+          "code",
+          "entityType"
+        ]
+      },
+      "BatchTagResponse": {
+        "type": "object",
+        "properties": {
+          "batchNo": {
+            "type": "string"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BatchTagFailure"
+            }
+          },
+          "succeeded": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -15828,6 +17152,22 @@
           },
           "taxCode": {
             "type": "string"
+          }
+        }
+      },
+      "CategoryWarning": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "flags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
           }
         }
       },
@@ -16736,6 +18076,10 @@
             "type": "string",
             "format": "date-time"
           },
+          "escalationLevel": {
+            "type": "integer",
+            "format": "int32"
+          },
           "orderNo": {
             "type": "string"
           },
@@ -17165,6 +18509,52 @@
           }
         }
       },
+      "CsQueueItem": {
+        "type": "object",
+        "properties": {
+          "assignMode": {
+            "type": "string"
+          },
+          "businessHours": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "caseTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "code": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "CsQueueMemberItem": {
+        "type": "object",
+        "properties": {
+          "lastAssignedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          },
+          "openCases": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "staffId": {
+            "type": "string"
+          }
+        }
+      },
       "CsReasonRequest": {
         "type": "object",
         "properties": {
@@ -17229,6 +18619,29 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          }
+        }
+      },
+      "CsSettingsOverview": {
+        "type": "object",
+        "properties": {
+          "policies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CsSlaPolicyItem"
+            }
+          },
+          "queues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CsQueueItem"
+            }
+          },
+          "staff": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CsStaffOption"
             }
           }
         }
@@ -17414,6 +18827,49 @@
             "type": "string"
           },
           "trackingNo": {
+            "type": "string"
+          }
+        }
+      },
+      "CsSlaPolicyItem": {
+        "type": "object",
+        "properties": {
+          "businessHoursOnly": {
+            "type": "boolean"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "escalation": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {}
+            }
+          },
+          "firstResponseMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "priority": {
+            "type": "string"
+          },
+          "queueCode": {
+            "type": "string"
+          },
+          "resolveMinutes": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CsStaffOption": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "staffId": {
             "type": "string"
           }
         }
@@ -17653,6 +19109,73 @@
             "type": "string"
           }
         }
+      },
+      "DefineTagRequest": {
+        "type": "object",
+        "properties": {
+          "buyerVisible": {
+            "type": "boolean"
+          },
+          "capabilities": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "enumValues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagEnumOption"
+            }
+          },
+          "kind": {
+            "type": "string",
+            "minLength": 1
+          },
+          "maxLength": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "propagate": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requiredOnPurchase": {
+            "type": "boolean"
+          },
+          "sellerVisible": {
+            "type": "boolean"
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
+          "valueType": {
+            "type": "string",
+            "minLength": 1
+          },
+          "writableBy": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "code",
+          "kind",
+          "valueType"
+        ]
       },
       "Definition": {
         "type": "object",
@@ -17900,6 +19423,66 @@
           "enrollToken",
           "totp"
         ]
+      },
+      "EntityTagItem": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "entityId": {
+            "type": "string"
+          },
+          "entityType": {
+            "type": "string"
+          },
+          "expireAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string"
+          },
+          "sourceRef": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "EntityTagPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntityTagItem"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "FamilyItem": {
         "type": "object",
@@ -18385,6 +19968,103 @@
           },
           "lastRebuildResult": {
             "type": "string"
+          }
+        }
+      },
+      "InspectionCaseItem": {
+        "type": "object",
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "handledAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "handledBy": {
+            "type": "string"
+          },
+          "hits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InspectionHit"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "offerId": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "string"
+          },
+          "ruleVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "InspectionCasePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InspectionCaseItem"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "InspectionHit": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "matched": {
+            "type": "string"
+          },
+          "ruleCode": {
+            "type": "string"
+          }
+        }
+      },
+      "InspectionScanResponse": {
+        "type": "object",
+        "properties": {
+          "opened": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -22299,6 +23979,13 @@
               "type": "string"
             }
           },
+          "excludeTagCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
           "includeServices": {
             "type": "boolean"
           },
@@ -22313,6 +24000,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "tagCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
           }
         }
       },
@@ -22666,6 +24360,21 @@
           },
           "warningType": {
             "type": "string"
+          }
+        }
+      },
+      "ProposeCapabilitiesRequest": {
+        "type": "object",
+        "properties": {
+          "capabilities": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -24048,6 +25757,104 @@
           }
         }
       },
+      "RuleSetActionRequest": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "RuleSetContent": {
+        "type": "object",
+        "properties": {
+          "capsAllowed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "categoryWarnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryWarning"
+            }
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WordRule"
+            }
+          },
+          "shipDefaults": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShipDefault"
+            }
+          }
+        }
+      },
+      "RuleSetDraftRequest": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/RuleSetContent"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "RuleSetItem": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/RuleSetContent"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewedBy": {
+            "type": "string"
+          },
+          "ruleVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string"
+          },
+          "submittedBy": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "SafetyStockRequest": {
         "type": "object",
         "properties": {
@@ -24067,6 +25874,17 @@
           "safetyStock",
           "warehouseId"
         ]
+      },
+      "SaveAttrOptionsRequest": {
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttrOptionItem"
+            }
+          }
+        }
       },
       "SaveAttributeRequest": {
         "type": "object",
@@ -24175,6 +25993,85 @@
         },
         "required": [
           "name"
+        ]
+      },
+      "SaveCsMembersRequest": {
+        "type": "object",
+        "properties": {
+          "staffIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SaveCsQueueRequest": {
+        "type": "object",
+        "properties": {
+          "assignMode": {
+            "type": "string",
+            "minLength": 1
+          },
+          "businessHours": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "caseTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "assignMode",
+          "name"
+        ]
+      },
+      "SaveCsSlaPolicyRequest": {
+        "type": "object",
+        "properties": {
+          "businessHoursOnly": {
+            "type": "boolean"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "escalation": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {}
+            }
+          },
+          "firstResponseMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "priority": {
+            "type": "string",
+            "minLength": 1
+          },
+          "queueCode": {
+            "type": "string",
+            "minLength": 1
+          },
+          "resolveMinutes": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "priority",
+          "queueCode"
         ]
       },
       "SaveFamilyRequest": {
@@ -24510,6 +26407,34 @@
         },
         "required": [
           "name"
+        ]
+      },
+      "SaveTagRuleRequest": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "condition": {
+            "$ref": "#/components/schemas/TagRuleCondition"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
         ]
       },
       "SaveTemplateRequest": {
@@ -25027,6 +26952,18 @@
           },
           "trackingRegex": {
             "type": "string"
+          }
+        }
+      },
+      "ShipDefault": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "restriction": {
+            "$ref": "#/components/schemas/ShipRestriction"
           }
         }
       },
@@ -27087,6 +29024,155 @@
           }
         }
       },
+      "TagDefinitionItem": {
+        "type": "object",
+        "properties": {
+          "buyerVisible": {
+            "type": "boolean"
+          },
+          "capabilities": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          },
+          "code": {
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "enumValues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagEnumOption"
+            }
+          },
+          "kind": {
+            "type": "string"
+          },
+          "maxLength": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pendingBy": {
+            "type": "string"
+          },
+          "pendingCapabilities": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          },
+          "propagate": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requiredOnPurchase": {
+            "type": "boolean"
+          },
+          "sellerVisible": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "valueType": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "writableBy": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          }
+        }
+      },
+      "TagEnumOption": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "TagRuleCondition": {
+        "type": "object",
+        "properties": {
+          "brandIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "categoryIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "compliance": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "TagRuleItem": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "condition": {
+            "$ref": "#/components/schemas/TagRuleCondition"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "TagVersionRequest": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "TaskView": {
         "type": "object",
         "properties": {
@@ -28107,6 +30193,23 @@
             "format": "time-local"
           },
           "windowCode": {
+            "type": "string"
+          }
+        }
+      },
+      "WordRule": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "matchType": {
+            "type": "string"
+          },
+          "pattern": {
             "type": "string"
           }
         }

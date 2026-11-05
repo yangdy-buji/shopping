@@ -93,7 +93,8 @@ public class EntityTagService implements EntityTagApi {
         this.events = events;
         this.tx = new TransactionTemplate(txm);
         this.newTx = new TransactionTemplate(txm);
-        this.newTx.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.newTx.setPropagationBehavior(
+                org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     @Override
@@ -178,7 +179,9 @@ public class EntityTagService implements EntityTagApi {
 
     @Override
     public BatchTagResult batchTag(BatchTagCommand cmd) {
-        if (cmd.entityIds() == null || cmd.entityIds().isEmpty() || cmd.entityIds().size() > BATCH_LIMIT) {
+        if (cmd.entityIds() == null
+                || cmd.entityIds().isEmpty()
+                || cmd.entityIds().size() > BATCH_LIMIT) {
             throw notAllowed("batchSize");
         }
         Map<Long, String> failures = new LinkedHashMap<>();
@@ -230,7 +233,8 @@ public class EntityTagService implements EntityTagApi {
         }
         long total = tags.selectCount(w);
         w.orderByDesc("updated_at", "id").last("LIMIT " + page.size() + " OFFSET " + page.offset());
-        return PageResult.of(tags.selectList(w).stream().map(EntityTagService::view).toList(), total, page);
+        return PageResult.of(
+                tags.selectList(w).stream().map(EntityTagService::view).toList(), total, page);
     }
 
     @Override
@@ -260,7 +264,8 @@ public class EntityTagService implements EntityTagApi {
             if (!seen.add(in.code())) {
                 throw notAllowed("duplicate");
             }
-            List<String> values = in.values() == null ? List.of() : List.copyOf(new java.util.LinkedHashSet<>(in.values()));
+            List<String> values =
+                    in.values() == null ? List.of() : List.copyOf(new java.util.LinkedHashSet<>(in.values()));
             if (values.isEmpty()) {
                 throw notAllowed("noValues");
             }
@@ -295,8 +300,7 @@ public class EntityTagService implements EntityTagApi {
         }
         String value = ExtValues.normalize(def, cmd.value());
         TagRuleCondition c = cmd.condition();
-        if (c == null
-                || (isEmpty(c.categoryIds()) && isEmpty(c.brandIds()) && isEmpty(c.compliance()))) {
+        if (c == null || (isEmpty(c.categoryIds()) && isEmpty(c.brandIds()) && isEmpty(c.compliance()))) {
             throw notAllowed("emptyRule");
         }
         LocalDateTime now = support.now();
@@ -458,8 +462,7 @@ public class EntityTagService implements EntityTagApi {
         } else {
             OfferRow o = offers.selectById(entityId);
             if (o != null) {
-                Map<String, String> productTags =
-                        o.productId == null ? Map.of() : effective(PRODUCT, o.productId, all);
+                Map<String, String> productTags = o.productId == null ? Map.of() : effective(PRODUCT, o.productId, all);
                 materializeOffer(o, productTags, all);
             }
         }
@@ -488,8 +491,7 @@ public class EntityTagService implements EntityTagApi {
     }
 
     private Map<String, ExtDefinitionView> definitions() {
-        return defs.list(null).stream()
-                .collect(Collectors.toMap(ExtDefinitionView::code, Function.identity()));
+        return defs.list(null).stream().collect(Collectors.toMap(ExtDefinitionView::code, Function.identity()));
     }
 
     private EntityTagRow find(String entityType, long entityId, String code) {
@@ -557,6 +559,7 @@ public class EntityTagService implements EntityTagApi {
 
     private static BizException notAllowed(String variant) {
         return new BizException(
-                ProductError.PRODUCT_TAG_NOT_ALLOWED, MessageText.variant(ProductError.PRODUCT_TAG_NOT_ALLOWED, variant));
+                ProductError.PRODUCT_TAG_NOT_ALLOWED,
+                MessageText.variant(ProductError.PRODUCT_TAG_NOT_ALLOWED, variant));
     }
 }

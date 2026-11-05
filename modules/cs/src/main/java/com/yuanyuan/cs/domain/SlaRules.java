@@ -39,7 +39,9 @@ public final class SlaRules {
 
     /** 是否到了下一次升级：第 0 级一超时就升；已升过的等够间隔。 */
     public static boolean dueForNext(int level, Instant lastEscalatedAt, Duration reEscalateAfter, Instant now) {
-        return level == 0 || lastEscalatedAt == null || !lastEscalatedAt.plus(reEscalateAfter).isAfter(now);
+        return level == 0
+                || lastEscalatedAt == null
+                || !lastEscalatedAt.plus(reEscalateAfter).isAfter(now);
     }
 
     public static Optional<Step> stepFor(int nextLevel, List<Step> steps) {

@@ -42,10 +42,16 @@ export const tradeApi = {
     quantity: string,
     idempotencyKey: string = newIdempotencyKey(),
     serviceOfferIds: string[] = [],
+    extAttrs: Record<string, string> = {},
   ) =>
     request<PageView>(`${BUYER}/cart/items`, {
       method: "POST",
-      body: serviceOfferIds.length > 0 ? { offerId, quantity, serviceOfferIds } : { offerId, quantity },
+      body: {
+        offerId,
+        quantity,
+        ...(serviceOfferIds.length > 0 ? { serviceOfferIds } : {}),
+        ...(Object.keys(extAttrs).length > 0 ? { extAttrs } : {}),
+      },
       idempotencyKey,
     }),
   cartActions: (expectVersion: number, requestSeq: number, actions: Action[]) =>
@@ -53,12 +59,19 @@ export const tradeApi = {
   specOptions: (lineKey: string) => request<SpecOptions>(`${BUYER}/cart/lines/${encodeURIComponent(lineKey)}/spec-options`),
   createFromCart: (cartItemIds: string[]) =>
     request<PageView>(`${BUYER}/checkout/sessions`, { method: "POST", body: { source: "FROM_CART", cartItemIds } }),
-  buyNow: (offerId: string, quantity: string, serviceOfferIds: string[] = []) =>
+  buyNow: (offerId: string, quantity: string, serviceOfferIds: string[] = [], extAttrs: Record<string, string> = {}) =>
     request<PageView>(`${BUYER}/checkout/sessions`, {
       method: "POST",
       body: {
         source: "BUY_NOW",
-        buyNowLines: [serviceOfferIds.length > 0 ? { offerId, quantity, serviceOfferIds } : { offerId, quantity }],
+        buyNowLines: [
+          {
+            offerId,
+            quantity,
+            ...(serviceOfferIds.length > 0 ? { serviceOfferIds } : {}),
+            ...(Object.keys(extAttrs).length > 0 ? { extAttrs } : {}),
+          },
+        ],
       },
     }),
   session: (sid: string) => request<PageView>(`${BUYER}/checkout/sessions/${encodeURIComponent(sid)}`),
@@ -197,4 +210,15 @@ export function groupByParent(cards: OrderCard[]): { parentOrderNo: string; card
     const status = open.length === 0 ? "CLOSED" : open.sort((a, b) => order.indexOf(a) - order.indexOf(b))[0];
     return { parentOrderNo, cards: list, status };
   });
+}
+
+/** 买家选择的扩展属性的展示：plat.packing_slip = GIFT → “Packing slip: Gift”。 */
+export function lineAttrText(attrs?: Record<string, string>): string {
+  return Object.entries(attrs ?? {})
+    .map(([code, value]) => {
+      const name = (code.split(".").pop() ?? code).replace(/_/g, " ");
+      const pretty = (t: string) => t.charAt(0).toUpperCase() + t.slice(1).toLowerCase();
+      return `${pretty(name)}: ${pretty(value)}`;
+    })
+    .join(" · ");
 }

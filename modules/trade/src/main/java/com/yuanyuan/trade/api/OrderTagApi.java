@@ -15,7 +15,14 @@ public interface OrderTagApi {
     String ORDER_ITEM = "ORDER_ITEM";
 
     /** @param source OPS / SYSTEM */
-    void tag(String entityType, String entityNo, String code, String value, String source, String sourceRef, long operatorId);
+    void tag(
+            String entityType,
+            String entityNo,
+            String code,
+            String value,
+            String source,
+            String sourceRef,
+            long operatorId);
 
     void untag(String entityType, String entityNo, String code, long operatorId);
 

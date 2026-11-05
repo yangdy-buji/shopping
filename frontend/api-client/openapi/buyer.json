@@ -6323,6 +6323,37 @@
           }
         }
       },
+      "AttrChoice": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttrChoiceValue"
+            }
+          }
+        }
+      },
+      "AttrChoiceValue": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
       "Banner": {
         "type": "object",
         "properties": {
@@ -8481,6 +8512,12 @@
       "Offer": {
         "type": "object",
         "properties": {
+          "attrChoices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttrChoice"
+            }
+          },
           "condition": {
             "type": "string"
           },

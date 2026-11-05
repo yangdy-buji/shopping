@@ -197,7 +197,10 @@ class OrderFactsService {
         if (it.extAttrs() != null && it.extAttrs().containsKey("plat.final_sale")) {
             PolicySnapshot base = basePolicy(it);
             return new PolicySnapshot(
-                    0, base.refundOnly(), base.freeReturn(), base.policyVersion() == null ? "final_sale" : base.policyVersion());
+                    0,
+                    base.refundOnly(),
+                    base.freeReturn(),
+                    base.policyVersion() == null ? "final_sale" : base.policyVersion());
         }
         return basePolicy(it);
     }

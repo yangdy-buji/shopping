@@ -103,3 +103,6 @@
 ## 迭代 6 切片 6A（服务行售后，变更 iteration-5 #131、#132）
 - `application/ServiceWorkOrders`（工单同步调用）、`ServiceAftersale`（申请与系统单）；`AftersaleApplications.systemService` / `linkedAfterMainRefund`；`InterceptFlow` 服务行“拦截”即取消工单；`AftersaleEventListener` 订阅 WorkOrderFailed、WorkOrderCancelled、AftersaleRefunded；`domain/ServiceRefundRules`（测试 `ServiceRefundRulesTest`）
 - `AftersaleSellerApi.redoService`、动作 REDO_SERVICE；原因 SERVICE_UNFULFILLED（V202612224404）；sys_config aftersale.service-quality-window（P90D）
+
+## 功能收尾 C（变更 iteration-5 #359）
+- `OrderFactsService.policy`：订单行带 plat.final_sale（下单快照，propagate 含 AFTERSALE）时无理由窗口为 0；测试 `application/FinalSalePolicyTest`

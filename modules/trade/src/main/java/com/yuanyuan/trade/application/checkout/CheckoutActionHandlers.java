@@ -219,8 +219,8 @@ final class CheckoutActionHandlers {
             if (snapshots.isEmpty()) {
                 throw new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "lineGone"));
             }
-            com.yuanyuan.trade.domain.LineAttrs.Check c = com.yuanyuan.trade.domain.LineAttrs.check(
-                    definitions.all(), snapshots.getFirst(), a.extAttrs());
+            com.yuanyuan.trade.domain.LineAttrs.Check c =
+                    com.yuanyuan.trade.domain.LineAttrs.check(definitions.all(), snapshots.getFirst(), a.extAttrs());
             if (!c.invalid().isEmpty() || !c.missing().isEmpty()) {
                 throw new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "lineAttrs"));
             }

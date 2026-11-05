@@ -83,7 +83,8 @@ public interface EntityTagApi {
     /**
      * @param condition 条件：类目（含子类目）、品牌、合规属性（HAZMAT / LITHIUM_BATTERY / PROP65 / CHILDREN），不同种类之间取交集、同种之内取并集
      */
-    record TagRuleView(long ruleId, String code, String value, TagRuleCondition condition, boolean enabled, int version) {}
+    record TagRuleView(
+            long ruleId, String code, String value, TagRuleCondition condition, boolean enabled, int version) {}
 
     record TagRuleCondition(List<Long> categoryIds, List<Long> brandIds, List<String> compliance) {}
 

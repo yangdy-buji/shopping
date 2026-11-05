@@ -391,3 +391,33 @@
 | 348 | 小项（D5）与并发修复 | **全量测试发现的缺陷（#302 引入）**：同一请求号的两个事件并发时（如派单后改派同一服务方），等结果的一方读的是一级缓存里的 PENDING，对方发完了也看不到，15 秒后抛出，事件要等 5 分钟补投；`awaitInFlight` 改为新事务读。aftersales/{no}/modify 保留接口、不加入口：驳回后修改重提有集成测试覆盖，删除没有收益，请用户确认。/cs/contact-token 记入 channel-open 接入清单 | 待决定 | 买家端 | 记录，请用户确认 |
 | 349 | §3 调用矩阵原地更新 | docs/design 去掉“追加替代表”，原表逐条按 package-info 更新（主文档由协调人同步，最终表见 PR）。依赖方向本切片没有新增 | 两张并存容易读错 | 总纲 §3 | 待回写 |
 
+## 功能收尾 C：标签与扩展属性、规则库与巡检、工单时限（#350–#389，分支 feat/functional-closeout）
+
+取代 #257、#258（标签与巡检不再推后）、#347 与 iter-3 #124 中 CaseSlaJob、节假日、自动分派的推后部分；协调 #338。
+
+| # | 主题 | 内容 | 理由 | 设计出处 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| 350 | 定义注册表 | 表 ext_definition、ext_capability_bit（config）；`ExtDefinitionAdminApi`（草稿、启用、废弃、退役、能力变更提交 / 复核 / 驳回）与 `ExtDefinitionQueryApi`；预置 14 个 plat.* 定义，含代码已在用的 plat.gift_order、gift_message、delivery_note。一期只开放 plat.*。缓存用现有 30 秒快照，不引入 Redis 版本号（最迟 30 秒的效果相同）；打标与重算用不带缓存的读取。Maven 依赖追加 product、trade → platform-config（调用矩阵本来允许） | 先定义后使用 | 专题“模型扩展与打标”§4 | 待回写 |
+| 351 | 实例标签与物化 | 表 entity_tag、tag_rule（product）。`EntityTagApi`：tag、untag、batchTag（逐个独立事务，重复执行无副作用，不另存 batchNo）、listTags、search、saveAttrOptions、规则。写入物化到 product.tags、offer.tags、offer.cap_flags；产品标对全部 offer 生效，拒绝优先。发 EntityTagChanged、OfferChanged(EDITED, tags) | 规格 | 专题 §5、§6 | 待回写 |
+| 352 | #338 协调 | `PUT /offers/{id}/capabilities` 仍保留，改为写 plat.no_search / plat.hide_price 标签，不再直接改位；V202612225202 把存量 cap_flags 回填为标签。cap_flags 从此只由标签物化。“不可加购、不可售”现在也有入口（打标）。产品级标签拒绝时 offer 上取消勾选仍显示拒绝（拒绝优先） | 两个入口写同一列会互相覆盖 | #338；专题 §6 | 待回写 |
+| 353 | 到期与规则打标 | 任务 product.tag-expiry（每 5 分钟）删到期实例并重算；product.tag-rule-apply（每小时全量）。规则条件：类目（含子类目）、品牌、合规属性（HAZMAT、LITHIUM_BATTERY、PROP65、CHILDREN），不同种类取交集；只打在产品上（设计的 targetType 只做 PRODUCT，offer 随产品生效）；运营手工打的同 code 不覆盖；不再命中或停用的撤掉。商品事件增量未做：每小时全量 + 后台“立即执行”够用 | 规格；商品量小 | 专题 §8 | 待回写 |
+| 354 | 能力消费 | 搜索（位 0）、加购（位 1）、下单（位 2）、隐藏价格（位 3）原有判定不变，现在由标签驱动；TradeChain Order 7 与 TagsRulesSla 覆盖位 0、位 1 的物化与加购拒绝，隐藏价格、不可售沿用 ProductChain 与计价测试 | 消费方已按位判定 | 专题 §6 | 待回写 |
+| 355 | 买家属性 | `domain/LineAttrs`：加购、改参数、提交同一套判定（定义可写、适用 CART_ITEM、BUYER 可写、值在 offer 可选值内、必选已选）；attr_key 参与行身份；改参数后撞行合并；换规格保留支持的、其余移除并提示 ATTR_DROPPED；立即购买带 extAttrs；再次购买不带（亚马逊 Buy Again 也不带礼品选项）。错误码 TRADE_EXT_ATTR_INVALID / REQUIRED（设计 EXT_ATTR_*，加模块前缀）。详情页选择器、购物车与结算页展示 | 规格 | 专题 §7 | 待回写 |
+| 356 | 订单标 | 表 order_tag（trade）；`OrderTagApi`；物化到 parent_order.tags、trade_order.tags，不动订单版本；ORDER_ITEM 只进 order_tag（行快照不可改）；撤销留记录 | 规格 | 专题 §5 | 待回写 |
+| 357 | 下单快照与下游 | order_item.tags / ext_attrs 下单写入（买家 > offer > product）；OrderLineBrief 带 extAttrs；履约与售后按定义的 propagate 取标签 + 属性（放在现有 extAttrs 字段，不改 record） | 规格 | 专题 §7 | 待回写 |
+| 358 | 拆单与作业指引 | `SplitLine.splitTag`：plat.oversize 单独成组，只有命中才进 groupKey，普通订单的 groupKey 不变（进行中的结算不受影响）。作业指引 `WorkInstructions`：礼品装箱单、礼物订单、大件、锂电池 → delivery_order.work_instructions，打印在拣货单（英文，PDF 只支持 ASCII） | 规格 | 专题 §6、§9.3 | 待回写 |
+| 359 | 圈品与售后 | 营销行带 tagCodes（ScopeMatcher 本来支持），后台活动表单可选标签。售后：设计说一期礼物退货与普通相同，所以不做礼物规则；新增 plat.final_sale（不退不换，亚马逊 non-returnable 做法）：无理由窗口为 0，仍可按质量问题申请 | 设计没有可用的售后标签 | 专题 §6；售后“礼物退货” | 待回写，请用户确认 plat.final_sale |
+| 360 | 扩展点机制不做 | 不做通用 ExtensionExecutor / @Extension 匹配表达式 / TagContext：每个扩展点一期只有一个实现，消费点直接读快照。设计的“启动时校验 code”在空库测试环境会启动失败。TemplateSelectExt、OrderCreatedExt、ProductDisplayExt、OfferPublishCheckExt 没有实现（没有业务规则），结算 CHANGE_LINE_ATTRS 之外的 changes 提示见 #361 | 一个实现没有抽象的收益；二期多实现时再抽 | 专题 §9 | 待回写，请用户确认 |
+| 361 | 接线未做 | ① 搜索 extTags：item-index.json 是 strict，要重建索引，一期没有按标签筛选的消费方；② 定义废弃后提交时丢弃参数的 changes 提示：落单后没有 changes 通道，只丢弃；③ FulfillmentHandler 按标签选变体：一期没有变体；④ OrderCompleted 的行不带 tags：没有消费方；⑤ 购物车级、子单级参数校验仍走 FieldWhitelist（已有，定义里只登记）；⑥ 游客购物车合并时的 attr_key：沿用已有身份比较，无专门测试 | 没有消费方或要重建索引 | 专题 §5、§7 | 待回写 |
+| 362 | 工单超时升级 | CaseSlaJob（cs.case-sla，每 5 分钟）：未结未暂停、过了首次响应或解决截止 → 第 1 级；升级后再过 cs.sla.re-escalate-minutes（默认 240）仍未处理 → 下一级；策略没有下一级就停。按 escalation_level 条件更新（不动 version，与坐席操作不冲突）。时间线 SLA_BREACHED（INTERNAL）。队列 sla=ESCALATED、列表“已升级”标记 | 设计 escalation 只有 level 和角色，没有时间；间隔是实现决定 | 客服 §6 | 待回写，请用户确认间隔 |
+| 363 | 服务时间与节假日 | `BusinessCalendar`（按队列渠道的时区 + 钟面时间，节假日整天不计）；business_hours_only 的策略建单与暂停恢复都按服务分钟算。节假日表 sys_config cs.sla.holidays（美国联邦假日 2026–2027），在“参数”页改，不建表。CHAT P3 改为服务时间计时（设计 10 分钟“服务时间内”），其余仍自然时间（设计写邮件表单按自然小时）。高峰档与多档时区未做 | 上线前够用 | 客服 §6 | 待回写 |
+| 364 | 升级通知 | 事件 CaseSlaEscalated → 运营邮箱模板 CASE_SLA_ESCALATED，正文写角色。没有按角色找员工邮箱（user 模块没有接口），角色靠工作台待办 CASE_ESCALATED（按 cs:case 权限）。邮箱为空只记日志 | 现有运营告警都走 ops-email | 客服 §6 | 待回写，请用户确认 |
+| 365 | 自动分派 | 表 cs_queue_member；队列 assign_mode ROUND_ROBIN（最久没分派）/ LEAST_LOAD（未结最少）；CaseCreated 提交后分派，任务兜底没成员时留下的；跳过停用员工。不看坐席在线状态与技能。`CsSettingsApi`、后台“队列与时限”页、权限 cs:settings（客服主管） | 规格；在线状态一期没有 | 客服 §6 | 待回写 |
+| 368 | 规则库 | 表 compliance_rule_set：内容整体 JSON（词表规则、大写豁免、类目必备警示、配送默认值），DRAFT → PENDING_REVIEW → PUBLISHED，复核人 ≠ 提交人，同时只有一个已发布。`RuleBook` 编译与判定，读不到或内容坏了退回上一份（首次为内置） | 规格 | 管理后台 #5 | 待回写 |
+| 369 | 发品校验不退化 | 只外置数据，引擎结构不变；内置 5 条正文逐字迁入第 1 版（V202612225208）；TagsRulesSla 比对库内容与 builtinContent，RuleBookTest 比对判定逐条一致；HTML 与链接是结构规则，留在代码。全大写判定仍大小写敏感。正则灾难回溯只靠双人复核把关，没有运行超时 | 用户要求行为不退化 | Agent 发品 | 待回写 |
+| 370 | 类目警示与配送默认值 | 规则库的必备警示与类目 compliance_flags 取并集（只增不减），进 spec 与校验；配送默认值优先级：产品 > 规则库（路径最深）> 类目 | 不放宽已有要求 | 管理后台 #5 | 待回写 |
+| 371 | 巡检处置 | 下架（走 offShelf）；驳回（内容审核 REJECTED + 下架，改完重新过审）；白名单（offer + 规则 + 命中文本）。都写原因、审计同一事务，版本条件更新。权限 listing:inspection、listing:rules（自营运营、合规） | 规格 | 管理后台 #5 | 待回写 |
+| 372 | 巡检任务 | product.compliance-inspection（洛杉矶 03:37）+ 后台立即巡检：逐在售 offer 查标题、卖点、图文，缺必备警示。只开案不自动处置。同一组命中不重复开案；命中变了旧案 CLEARED；被处置后又上架且命中不变则重开。OfferChanged 增量与发布后自动跑未做（每日 + 手动够用）。划线价风险不在这里（MSRP 核验队列已有） | 误判代价高，人工处置 | 管理后台 #5 | 待回写 |
+| 373 | 指标与技能包 | 技能包 1.6.0 与 CHANGELOG（规则可更新、类目可能新增必填警示、已上架会被巡检）；Agent 任务成功率、人工修改率没有数据（站内助手未上线），不做 | 用户明确 | Agent 发品 | 待回写 |
+| 374 | 权限与清单 | 新权限 ext:definition、ext:tag（自营运营、合规）、listing:rules、listing:inspection（同）、cs:settings（客服主管）；新表登记 data_inventory（只有员工 id）；待办 INSPECTION_CASE_OPEN、RULESET_PENDING_REVIEW、CASE_ESCALATED | 规格 | 管理后台 | 待回写 |
+| 375 | 能力定义复核口径 | 改草稿的人算创建人（否则甲建、乙加能力、甲启用就绕过复核）；不带能力的定义可本人启用；启用后定义不可改，只能改能力或废弃 | 堵绕过 | 专题 §4 | 待回写 |

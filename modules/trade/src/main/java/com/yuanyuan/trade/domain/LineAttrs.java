@@ -72,7 +72,8 @@ public final class LineAttrs {
             Map<String, ExtDefinitionView> defs, OfferSnapshotView o, Map<String, String> attrs) {
         Check c = check(defs, o, attrs);
         if (!c.invalid().isEmpty()) {
-            throw new BizException(TradeError.TRADE_EXT_ATTR_INVALID, MessageText.of(TradeError.TRADE_EXT_ATTR_INVALID));
+            throw new BizException(
+                    TradeError.TRADE_EXT_ATTR_INVALID, MessageText.of(TradeError.TRADE_EXT_ATTR_INVALID));
         }
         if (!c.missing().isEmpty()) {
             throw new BizException(
@@ -152,6 +153,10 @@ public final class LineAttrs {
         if (o == null || o.tags() == null) {
             return null;
         }
-        return SPLIT_TAGS.stream().filter(o.tags()::containsKey).sorted().findFirst().orElse(null);
+        return SPLIT_TAGS.stream()
+                .filter(o.tags()::containsKey)
+                .sorted()
+                .findFirst()
+                .orElse(null);
     }
 }
