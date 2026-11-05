@@ -173,6 +173,16 @@ shop:
       email: ${MAIL_PROVIDER:smtp}
       sms: ${SMS_PROVIDER:}
   channel:
+    # 外部渠道熔断（非功能与安全基线 §4，变更 iteration-5 #450）：1 分钟失败率 50% 打开，至少 10 次才计算，打开 30 秒后半开试探 3 次。
+    # 按渠道覆盖：shop.channel.breaker.{stripe|paypal|stripe-tax|easypost|easypost-address}.*；紧急关闭 CHANNEL_BREAKER_ENABLED=false。
+    # 进程内状态，改配置要重启。语义与覆盖哪些调用见 docs/runbook/incidents.md“渠道熔断打开”
+    breaker:
+      enabled: ${CHANNEL_BREAKER_ENABLED:true}
+      window: PT1M
+      failure-rate: 50
+      minimum-calls: 10
+      open-wait: PT30S
+      half-open-calls: 3
     logistics:
       # stub（默认，EasyPost 测试 key 到位前）| easypost
       address-verifier: ${ADDRESS_VERIFIER:stub}

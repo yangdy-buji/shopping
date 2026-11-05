@@ -1,16 +1,22 @@
 package com.yuanyuan.channel.payment.infrastructure;
 
+import com.yuanyuan.channel.payment.api.ChannelPaymentError;
 import com.yuanyuan.channel.payment.domain.PaymentProvider;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.resilience.ChannelCircuitBreaker;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.net.http.HttpClient;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
@@ -20,6 +26,24 @@ import org.springframework.web.client.RestClient;
  */
 @Configuration(proxyBeanMethods = false)
 class PaymentChannelConfiguration {
+
+    /** 计入失败率的错误：渠道不可用类（超时、5xx、空响应、限流、鉴权失败）。卡被拒、状态不符、令牌无效是业务结果。 */
+    private static final Set<String> OUTAGE = Set.of(
+            ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE.code(),
+            ChannelPaymentError.CHANNEL_PAYMENT_RATE_LIMITED.code(),
+            ChannelPaymentError.CHANNEL_PAYMENT_AUTH_FAILED.code());
+
+    static ChannelCircuitBreaker breaker(
+            String channel, ChannelCircuitBreaker.Settings settings, MeterRegistry meters) {
+        return new ChannelCircuitBreaker(
+                channel,
+                settings,
+                e -> e instanceof BizException b && OUTAGE.contains(b.code()),
+                () -> new BizException(
+                        ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE,
+                        MessageText.variant(ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE, "circuitOpen")),
+                meters);
+    }
 
     @Bean
     PaymentProvider stripePaymentProvider(
@@ -31,8 +55,9 @@ class PaymentChannelConfiguration {
             @Value("${shop.channel.stripe.max-network-retries:1}") int maxNetworkRetries,
             @Value("${shop.channel.stripe.webhook-tolerance-seconds:300}") long toleranceSeconds,
             @Value("${shop.channel.stripe.return-url:}") String returnUrl,
-            ObjectProvider<MeterRegistry> meters) {
-        return new StripePaymentProvider(
+            ObjectProvider<MeterRegistry> meters,
+            Environment env) {
+        StripePaymentProvider stripe = new StripePaymentProvider(
                 new StripeProperties(
                         apiKey,
                         baseUrl,
@@ -43,6 +68,9 @@ class PaymentChannelConfiguration {
                         toleranceSeconds,
                         returnUrl),
                 meters.getIfAvailable());
+        return new ChannelCircuitBreakingPaymentProvider(
+                stripe,
+                breaker("stripe", ChannelCircuitBreaker.Settings.from(env, "stripe"), meters.getIfAvailable()));
     }
 
     /**
@@ -64,7 +92,8 @@ class PaymentChannelConfiguration {
             @Value("${shop.channel.paypal.connect-timeout-ms:3000}") int connectTimeoutMs,
             @Value("${shop.channel.paypal.read-timeout-ms:15000}") int readTimeoutMs,
             ObjectProvider<MeterRegistry> meters,
-            ObjectProvider<Clock> clock) {
+            ObjectProvider<Clock> clock,
+            Environment env) {
         List<String> hosts = certHosts == null || certHosts.isBlank()
                 ? PayPalProperties.DEFAULT_CERT_HOSTS
                 : Arrays.stream(certHosts.split(","))
@@ -92,7 +121,9 @@ class PaymentChannelConfiguration {
         RestClient certHttp = RestClient.builder().requestFactory(rf).build();
         PayPalWebhookVerifier verifier = new PayPalWebhookVerifier(
                 hosts, certTrustPem, uri -> certHttp.get().uri(uri).retrieve().body(byte[].class), "paypal.com");
-        return new PayPalPaymentProvider(
-                props, http, verifier, meters.getIfAvailable(), clock.getIfAvailable(Clock::systemUTC));
+        return new ChannelCircuitBreakingPaymentProvider(
+                new PayPalPaymentProvider(
+                        props, http, verifier, meters.getIfAvailable(), clock.getIfAvailable(Clock::systemUTC)),
+                breaker("paypal", ChannelCircuitBreaker.Settings.from(env, "paypal"), meters.getIfAvailable()));
     }
 }

@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 指标 | 应用 `/actuator/prometheus`（管理端口 8081） | Micrometer：HTTP（按 SLO 阈值分桶）、JVM、Hikari、任务心跳、事件积压、依赖健康、业务计数。OTel 代理只导出链路（`OTEL_METRICS_EXPORTER=none`） |
 | 采集 | `deploy/docker/alloy/config.alloy` | alloy 发现本 compose 项目（`SHOP_COMPOSE_PROJECT`）的 web / worker 容器，每 15 秒抓取，remote write 到 lgtm 内的 Prometheus；`job` = web / worker |
-| 告警规则 | `deploy/docker/grafana/provisioning/alerting/shop-alert-rules.yaml` | Grafana 统一告警，33 条，PromQL；随 otel-lgtm 启动加载（文件夹 `shop`，界面上不可编辑，改规则走合并请求） |
+| 告警规则 | `deploy/docker/grafana/provisioning/alerting/shop-alert-rules.yaml` | Grafana 统一告警，36 条，PromQL；随 otel-lgtm 启动加载（文件夹 `shop`，界面上不可编辑，改规则走合并请求） |
 | 联系点与通知策略 | `deploy/docker/grafana/provisioning/alerting/shop-contact-points.yaml` | `shop-email`（邮件，默认）、`shop-email-webhook`（邮件 + webhook，配置了 webhook 时）、`shop-webhook`（只 webhook）；按 severity 分路由与重复间隔；旧联系点 `shop-mailpit` 由 provisioning 删除 |
 | 看板 | `deploy/docker/grafana/dashboards/*.json` | `shop / 交易健康`（业务漏斗、下单与支付、错误率、p95、事件与任务心跳）、`shop / 应用资源`（依赖健康、JVM、CPU、连接池、重启） |
 
@@ -86,11 +86,13 @@ staging 验证记录（2026-11-02，协调人）：`OBS=1 DEPLOY_ENV=staging scr
 | shop-event-backlog | P2 | 最早未完成事件等待 > 15 分钟，持续 5 分钟 | [事件积压](incidents.md#事件积压) |
 | shop-job-heartbeat | P2 | 任务距上次成功（无则开始跟踪时间）> 3 个周期；本轮有候选且全部失败不算成功 | [心跳](incidents.md#定时任务心跳缺失) |
 | shop-job-items-failed | P2 | 任务最近 1 小时有逐条失败（`job_items_failed_total`），持续 15 分钟 | [逐条失败](incidents.md#定时任务逐条失败) |
-| shop-consistency-diff | P2 | 钱货巡检有未处理差异（`trade_consistency_open`，迁到报表模块后为 `report_consistency_open`） | [对账与巡检](incidents.md#对账与巡检差异) |
+| shop-consistency-diff | P2 | 钱货巡检有未处理差异（`report_consistency_open`） | [对账与巡检](incidents.md#对账与巡检差异) |
 | shop-reconcile-diff | P2 | 金额一致性巡检（`report_amount_check_open`）或每日对账汇总（`report_recon_total_diffs`）有未处理差异（报表模块，切片 1） | 同上 |
 | shop-refund-failed | P2 | 30 分钟内有退款失败 | [退款失败](incidents.md#退款失败) |
 | shop-refund-exception | P2 | 1 小时内新增退款异常待办（`shop_payment_refund_exceptions_total{type}`：成功后又失败 / 自动重发超限 / 渠道已全额退款；首次登记才计数） | [退款异常](incidents.md#退款异常成功后又失败--重发超限--渠道已退) |
 | shop-payment-channel-auth | P1 | 10 分钟内出现支付渠道鉴权 / 权限失败（`shop_payment_channel_errors_total{kind="auth"}`） | [支付渠道故障](incidents.md#支付渠道故障) |
+| shop-channel-breaker-payment | P1 | stripe / paypal 熔断 5 分钟内打开过（`shop_channel_breaker_state`） | [渠道熔断打开](incidents.md#渠道熔断打开) |
+| shop-channel-breaker-degraded | P2 | stripe-tax / easypost / easypost-address 熔断 5 分钟内打开过 | [渠道熔断打开](incidents.md#渠道熔断打开) |
 | shop-payment-backfill-truncated | P2 | 渠道事件补拉超过 50 页被截断（`shop_payment_event_backfill_truncated_total`） | 同上 |
 | shop-dispute-surge | P2 | 24 小时拒付率（正式拒付开立数 / 支付成功数）> 0.75%（Stripe 预警线）且开立 ≥ 3 笔；或 24 小时开立 ≥ 10 笔（不论比率） | [拒付激增](incidents.md#拒付激增) |
 | shop-dispute-rate-critical | P1 | 24 小时拒付率 > 0.9%（Visa VDMP 预警线）且开立 ≥ 5 笔 | 同上 |
@@ -129,7 +131,6 @@ staging 验证记录（2026-11-02，协调人）：`OBS=1 DEPLOY_ENV=staging scr
 | `shop_disputes_opened_total{reason}`、`shop_disputes_closed_total{outcome}`、`shop_early_fraud_warnings_total` | 同上（DisputeOpened / DisputeClosed / EarlyFraudWarningReceived） | 只计正式拒付（发卡行问询不发事件不计）；reason 为 Stripe 拒付原因（未知记 other）；outcome = WON / LOST / ACCEPTED，败诉 = LOST + ACCEPTED |
 | `shop_label_attempts_total{outcome,reason,mode}` | 履约 `LabelService` | outcome = success / failed / superseded |
 | `shop_tax_fallback_total{stripe_enabled}` | `channel-tax` `TaxProviderService` | stripe_enabled = false 表示开关关闭的预期降级，不告警 |
-| `trade_consistency_open{check}`、`trade_consistency_violations_total{check}` | 交易钱货巡检 | 切片 1 合并后迁为 `report_consistency_open{check}` |
 | `report_amount_check_open`、`report_recon_total_diffs`、`report_recon_zero_diff_streak` | 报表模块（切片 1） | 金额巡检未处理差异、每日对账差异合计、连续零差异天数 |
 
 ## 本地验证记录（2026-11-02，临时 compose 项目 i4drill）

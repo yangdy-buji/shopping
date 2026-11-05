@@ -52,6 +52,11 @@
       <groupId>io.micrometer</groupId>
       <artifactId>micrometer-core</artifactId>
     </dependency>
+    <!-- 外部渠道熔断 ChannelCircuitBreaker（非功能与安全基线 §4；只用核心包，不用 spring-boot starter） -->
+    <dependency>
+      <groupId>io.github.resilience4j</groupId>
+      <artifactId>resilience4j-circuitbreaker</artifactId>
+    </dependency>
     <!-- 只用 API 读取当前 traceId；实际采集由 OpenTelemetry Java Agent 完成（agent 会桥接此 API） -->
     <dependency>
       <groupId>io.opentelemetry</groupId>

@@ -201,6 +201,8 @@ class StripePaymentProvider implements PaymentProvider {
                             : StripeJson.failReason(code));
         } catch (StripeException e) {
             throw fail(e);
+        } catch (NullPointerException e) {
+            throw malformedResponse(e);
         }
     }
 
@@ -453,7 +455,27 @@ class StripePaymentProvider implements PaymentProvider {
             return c.get();
         } catch (StripeException e) {
             throw fail(e);
+        } catch (NullPointerException e) {
+            throw malformedResponse(e);
         }
+    }
+
+    /**
+     * 渠道返回 2xx 但响应体为空或不是 JSON（网关异常）：SDK 反序列化得到空对象后抛 NPE。请求可能已被执行，结果未知，与超时同样处理：
+     * CHANNEL_PAYMENT_UNAVAILABLE，由幂等键与补偿查询收尾（变更 iteration-5 #452）。只包 SDK 调用，不吞本地逻辑的空指针；日志不带响应内容。
+     */
+    private BizException malformedResponse(RuntimeException e) {
+        log.warn("stripe returned an empty or malformed response: {}", e.getClass().getSimpleName());
+        if (meters != null) {
+            meters.counter(
+                            "shop_payment_channel_errors",
+                            "provider",
+                            StripeJson.PROVIDER,
+                            "kind",
+                            "unavailable")
+                    .increment();
+        }
+        return new BizException(ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE);
     }
 
     /**

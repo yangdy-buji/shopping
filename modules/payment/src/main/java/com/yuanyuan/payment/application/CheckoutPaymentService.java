@@ -508,6 +508,10 @@ class CheckoutPaymentService {
             }
             default -> throw new BizException(PaymentError.PAY_CAPTCHA_REQUIRED);
         }
+        // 熔断打开时确定发不出去：不写“已提交”，尝试保持原状，买家稍后可以直接重试（否则要等兜底查询把它推进，变更 iteration-5 #450）
+        if (!channels.isAccepting(t.provider)) {
+            throw new BizException(PaymentError.PAY_CHANNEL_UNAVAILABLE);
+        }
         int n = s.tx(st -> txns.markConfirmSubmitted(t.txnNo, tokenHash, cmd.clientIp(), cmd.sessionId(), s.nowUtc()));
         if (n == 0) {
             throw new BizException(PaymentError.PAY_IN_PROGRESS);

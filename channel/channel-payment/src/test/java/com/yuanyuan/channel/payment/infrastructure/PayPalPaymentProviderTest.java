@@ -120,6 +120,100 @@ class PayPalPaymentProviderTest {
         }
     }
 
+    // ---------- 熔断（变更 iteration-5 #450） ----------
+
+    com.yuanyuan.channel.payment.domain.PaymentProvider guarded(java.time.Duration openWait) {
+        return new ChannelCircuitBreakingPaymentProvider(
+                provider,
+                PaymentChannelConfiguration.breaker(
+                        "paypal",
+                        new com.yuanyuan.common.resilience.ChannelCircuitBreaker.Settings(
+                                true, java.time.Duration.ofMinutes(1), 50f, 4, openWait, 2),
+                        null));
+    }
+
+    static ChannelConfirmCommand capture() {
+        return new ChannelConfirmCommand("paypal", "TXN1", "ABC", "ABC");
+    }
+
+    long captureCalls() {
+        synchronized (requests) {
+            return requests.stream()
+                    .filter(r -> r.path().equals("/v2/checkout/orders/ABC/capture"))
+                    .count();
+        }
+    }
+
+    @Test
+    void breakerOpensStopsNewRequestsAndKeepsCompensationAndWebhookVerification() {
+        var p = guarded(java.time.Duration.ofMinutes(5));
+        routes.put("POST /v2/checkout/orders/ABC/capture", ex -> new Reply(503, "{\"name\":\"INTERNAL\"}"));
+        for (int i = 0; i < 4; i++) {
+            assertThatThrownBy(() -> p.confirm(capture()))
+                    .extracting(e -> ((BizException) e).code())
+                    .isEqualTo(ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE.code());
+        }
+        assertThat(p.accepting()).isFalse();
+        long before = captureCalls();
+        assertThatThrownBy(() -> p.confirm(capture()))
+                .extracting(e -> ((BizException) e).code())
+                .isEqualTo(ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE.code());
+        assertThat(captureCalls()).isEqualTo(before);
+        // 补偿查询不被挡
+        routes.put("GET /v2/checkout/orders/ABC", ex -> new Reply(200, PayPalJsonTest.COMPLETED));
+        assertThat(p.queryPayment("ABC").status()).isEqualTo(ChannelStatus.SUCCEEDED);
+        // webhook 入站（api 模式会调 PayPal 验签）不被挡
+        routes.put(
+                "POST /v1/notifications/verify-webhook-signature",
+                ex -> new Reply(200, "{\"verification_status\":\"SUCCESS\"}"));
+        var parsed = p.parseWebhook(
+                Map.of(
+                        "paypal-transmission-id", "t",
+                        "paypal-transmission-time", "2026-01-01T00:00:00Z",
+                        "paypal-transmission-sig", "s",
+                        "paypal-cert-url", "https://api.paypal.com/c",
+                        "paypal-auth-algo", "SHA256withRSA"),
+                "{\"id\":\"WH1\",\"event_type\":\"OTHER\"}".getBytes(StandardCharsets.UTF_8));
+        assertThat(parsed.channelEventId()).isEqualTo("WH1");
+    }
+
+    @Test
+    void breakerRecoversThroughHalfOpenAndUnknownCaptureUsesOneRequestId() throws Exception {
+        var p = guarded(java.time.Duration.ofMillis(100));
+        routes.put("POST /v2/checkout/orders/ABC/capture", ex -> new Reply(503, "{}"));
+        for (int i = 0; i < 4; i++) {
+            assertThatThrownBy(() -> p.confirm(capture())).isInstanceOf(BizException.class);
+        }
+        routes.put("POST /v2/checkout/orders/ABC/capture", ex -> new Reply(201, PayPalJsonTest.COMPLETED));
+        Thread.sleep(300);
+        assertThat(p.confirm(capture()).status()).isEqualTo(ChannelStatus.SUCCEEDED);
+        assertThat(p.confirm(capture()).status()).isEqualTo(ChannelStatus.SUCCEEDED);
+        assertThat(p.accepting()).isTrue();
+        // 结果未知后的每次重试都带同一个 PayPal-Request-Id：渠道按它去重，不会扣两次
+        synchronized (requests) {
+            assertThat(requests.stream()
+                            .filter(r -> r.path().equals("/v2/checkout/orders/ABC/capture"))
+                            .map(r -> r.headers().get("paypal-request-id"))
+                            .distinct())
+                    .containsExactly("TXN1");
+        }
+    }
+
+    @Test
+    void declinedCaptureDoesNotOpenBreakerAndEmptyCaptureBodyStaysPending() {
+        var p = guarded(java.time.Duration.ofMinutes(5));
+        routes.put(
+                "POST /v2/checkout/orders/ABC/capture",
+                ex -> new Reply(422, "{\"name\":\"UNPROCESSABLE_ENTITY\",\"details\":[{\"issue\":\"INSTRUMENT_DECLINED\"}]}"));
+        for (int i = 0; i < 8; i++) {
+            assertThat(p.confirm(capture()).status()).isEqualTo(ChannelStatus.FAILED);
+        }
+        assertThat(p.accepting()).isTrue();
+        // 空响应：结果未知，按处理中（不是失败），由查询推进
+        routes.put("POST /v2/checkout/orders/ABC/capture", ex -> new Reply(200, ""));
+        assertThat(p.confirm(capture()).status()).isEqualTo(ChannelStatus.PROCESSING);
+    }
+
     @Test
     void createsWalletOrderWithIdempotencyKeyAmountStringAndBinding() {
         routes.put("POST /v2/checkout/orders", ex -> new Reply(201, PayPalJsonTest.CREATED));

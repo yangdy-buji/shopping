@@ -426,7 +426,7 @@ groups:
             model:
               refId: A
               instant: true
-              expr: 'max by (check) (trade_consistency_open or report_consistency_open)'
+              expr: 'max by (check) (report_consistency_open)'
           - refId: B
             datasourceUid: __expr__
             model:
@@ -549,6 +549,60 @@ groups:
         annotations:
           summary: '10 分钟内 {{ $$values.A.Value }} 次支付渠道鉴权 / 权限失败：检查 Stripe API Key'
           runbook_url: docs/runbook/incidents.md#支付渠道故障
+      # 渠道熔断（变更 iteration-5 #450）：用 max_over_time 看 5 分钟内打开过，反复开合时 for 不会被重置。
+      - uid: shop-channel-breaker-payment
+        title: 支付渠道熔断打开
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (channel) (max_over_time(shop_channel_breaker_state{channel=~"stripe|paypal"}[5m]))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [1] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P1
+        annotations:
+          summary: '{{ $$labels.channel }} 熔断在 5 分钟内打开过：新的付款与退款请求被快速拒绝（退款进退避重试）'
+          runbook_url: docs/runbook/incidents.md#渠道熔断打开
+      # 渠道熔断（变更 iteration-5 #450）：用 max_over_time 看 5 分钟内打开过，反复开合时 for 不会被重置。
+      - uid: shop-channel-breaker-degraded
+        title: 税务或物流渠道熔断打开
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (channel) (max_over_time(shop_channel_breaker_state{channel=~"stripe-tax|easypost|easypost-address"}[5m]))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [1] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: '{{ $$labels.channel }} 熔断在 5 分钟内打开过：税按备用税率估算 / 打单进重试与待办 / 地址校验跳过'
+          runbook_url: docs/runbook/incidents.md#渠道熔断打开
       # 渠道事件补拉截断（超过 50 页）：窗口内最早的一批事件没有补拉到。
       - uid: shop-payment-backfill-truncated
         title: 渠道事件补拉截断

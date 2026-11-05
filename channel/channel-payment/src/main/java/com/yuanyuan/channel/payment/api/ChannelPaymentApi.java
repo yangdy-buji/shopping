@@ -94,6 +94,14 @@ public interface ChannelPaymentApi {
     }
 
     /**
+     * 渠道当前是否接受新请求（熔断未打开，变更 iteration-5 #450）。只读，不占半开名额。与 {@link #isReady} 分开：就绪决定收银台展示哪些方式，
+     * 熔断是几十秒的瞬时状态，不该让支付方式忽隐忽现；付款入口与提交确认前看它，打开时报“支付暂不可用”，不留下处理中的尝试。
+     */
+    default boolean isAccepting(String provider) {
+        return true;
+    }
+
+    /**
      * 前端加载渠道组件所需的公开参数（不含密钥）：PayPal 为 clientId 与 environment（live / sandbox / mock）。
      */
     default Map<String, String> clientConfig(String provider) {

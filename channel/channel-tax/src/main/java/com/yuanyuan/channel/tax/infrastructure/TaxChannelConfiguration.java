@@ -1,11 +1,15 @@
 package com.yuanyuan.channel.tax.infrastructure;
 
+import com.yuanyuan.common.resilience.ChannelCircuitBreaker;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
@@ -25,7 +29,9 @@ class TaxChannelConfiguration {
             @Value("${shop.channel.tax.stripe.base-url:https://api.stripe.com}") String baseUrl,
             @Value("${shop.channel.tax.stripe.timeout:PT3S}") Duration timeout,
             @Value("${shop.channel.tax.stripe.retries:1}") int retries,
-            JsonMapper json) {
+            JsonMapper json,
+            Environment env,
+            ObjectProvider<MeterRegistry> meters) {
         JdkClientHttpRequestFactory rf = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(timeout).build());
         rf.setReadTimeout(timeout);
@@ -35,6 +41,11 @@ class TaxChannelConfiguration {
                 .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
                 .defaultHeader(HttpHeaders.ACCEPT, "application/json")
                 .build();
-        return new StripeTaxClient(http, json, retries);
+        return new StripeTaxClient(
+                http,
+                json,
+                retries,
+                StripeTaxClient.breaker(
+                        ChannelCircuitBreaker.Settings.from(env, "stripe-tax"), meters.getIfAvailable()));
     }
 }
