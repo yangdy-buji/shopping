@@ -50,6 +50,38 @@ public interface CaseMapper extends BaseMapper<CaseRow> {
             @Param("reason") String reason,
             @Param("now") LocalDateTime now);
 
+    /**
+     * 超时升级候选（idx_sla_first / idx_sla_resolve）：未结且未暂停的工单，首次响应或解决截止已过，未到最高级，且从没升级过或上次距今已够间隔。
+     */
+    @Select("SELECT * FROM cs_case WHERE status IN ('NEW', 'ASSIGNED', 'WAIT_SELLER', 'WAIT_INTERNAL', 'REOPENED')"
+            + " AND sla_paused_at IS NULL AND (sla_first_response_at <= #{now} OR sla_resolve_at <= #{now})"
+            + " AND escalation_level < #{maxLevel} AND (sla_escalated_at IS NULL OR sla_escalated_at <= #{before})"
+            + " ORDER BY id LIMIT #{limit}")
+    List<CaseRow> slaDue(
+            @Param("now") LocalDateTime now,
+            @Param("before") LocalDateTime before,
+            @Param("maxLevel") int maxLevel,
+            @Param("limit") int limit);
+
+    /** 升级一级（不动 version：与坐席的状态条件更新互不冲突）；级别已变返回 0，防重复升级。 */
+    @Update("UPDATE cs_case SET escalation_level = #{next}, sla_escalated_at = #{at}, updated_at = #{at}"
+            + " WHERE case_no = #{no} AND escalation_level = #{expect}")
+    int escalate(
+            @Param("no") String caseNo,
+            @Param("expect") int expectLevel,
+            @Param("next") int nextLevel,
+            @Param("at") LocalDateTime at);
+
+    /** 策略没有下一级：记时间，间隔内不再扫到。 */
+    @Update("UPDATE cs_case SET sla_escalated_at = #{at} WHERE case_no = #{no} AND escalation_level = #{expect}")
+    int deferEscalation(@Param("no") String caseNo, @Param("expect") int expectLevel, @Param("at") LocalDateTime at);
+
+    /** 自动分派兜底：非 MANUAL 启用队列里没有处理人的 NEW 工单。 */
+    @Select("SELECT c.case_no FROM cs_case c JOIN cs_queue q ON q.queue_code = c.queue_code"
+            + " WHERE c.status = 'NEW' AND c.assignee_id IS NULL AND q.status = 'ACTIVE' AND q.assign_mode <> 'MANUAL'"
+            + " ORDER BY c.id LIMIT #{limit}")
+    List<String> unassignedInAutoQueues(@Param("limit") int limit);
+
     /** 自动关单候选：结案（resolved_at）满 7 天的 RESOLVED。 */
     @Select(
             "SELECT * FROM cs_case WHERE status = 'RESOLVED' AND resolved_at <= #{before} ORDER BY resolved_at LIMIT #{limit}")

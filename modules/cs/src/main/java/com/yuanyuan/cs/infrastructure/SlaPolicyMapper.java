@@ -17,6 +17,9 @@ public interface SlaPolicyMapper extends BaseMapper<SlaPolicyRow> {
     List<SlaPolicyRow> match(
             @Param("queue") String queueCode, @Param("priority") String priority, @Param("channel") String channel);
 
+    @Select("SELECT * FROM sla_policy WHERE status = 'ACTIVE' ORDER BY queue_code, priority, channel")
+    List<SlaPolicyRow> listActive();
+
     @Insert("INSERT INTO sla_policy (id, queue_code, priority, channel, first_response_minutes, resolve_minutes,"
             + " business_hours_only, escalation, status, updated_at) VALUES (#{r.id}, #{r.queueCode}, #{r.priority}, #{r.channel},"
             + " #{r.firstResponseMinutes}, #{r.resolveMinutes}, #{r.businessHoursOnly}, #{r.escalation}, 'ACTIVE', #{r.updatedAt})"

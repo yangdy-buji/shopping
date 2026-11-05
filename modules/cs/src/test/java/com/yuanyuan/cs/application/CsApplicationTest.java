@@ -65,7 +65,7 @@ class CsApplicationTest {
     CaseService cases = new CaseService(
             caseMapper,
             eventMapper,
-            mock(SlaPolicyMapper.class),
+            mock(CaseSla.class),
             mock(QueueMapper.class),
             mock(BuyerOrderApi.class),
             publisher,

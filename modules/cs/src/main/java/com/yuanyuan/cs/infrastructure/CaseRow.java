@@ -46,6 +46,7 @@ public class CaseRow {
     public LocalDateTime satisfactionAt;
     public Integer reopenCount;
     public Integer escalationLevel;
+    public LocalDateTime slaEscalatedAt;
     public Integer legalHold;
     public String legalHoldReason;
     public Integer version;

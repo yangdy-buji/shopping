@@ -19,7 +19,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 工单自动关闭（设计 §6 的两项扫描；专题“超时与定时任务”）：每小时扫 RESOLVED 满 7 天未重开的工单置 CLOSED、WAIT_REQUESTER 7 天无回复置 CLOSED（NO_RESPONSE）。
- * 截止以 resolved_at（结案时间）与 sla_paused_at（进入等待买家的时间）为准，逐单条件更新；首次响应 / 解决超时升级（CaseSlaJob）属削减线 4，未做。
+ * 截止以 resolved_at（结案时间）与 sla_paused_at（进入等待买家的时间）为准，逐单条件更新；超时升级见 CaseSlaJob。
  */
 @Component
 @Profile("worker")

@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 客服待办计数（通知与统计 §8 客服行；管理后台 #1 客服角色；变更 iteration-4 #386）。只读本模块的表：
- * CASE_UNASSIGNED 待分配工单、CASE_SLA_BREACHING 2 小时内到首次响应或解决时限（含已超时）的未结工单、
+ * CASE_UNASSIGNED 待分配工单、CASE_SLA_BREACHING 2 小时内到首次响应或解决时限（含已超时）的未结工单、CASE_ESCALATED 已超时升级未结工单、
  * COMPENSATION_PENDING_APPROVAL 待审批赔付单；迭代 5 切片 5D：COMPLAINT_PENDING_RULING 未裁决的未结投诉、NOTICE_PENDING_REVIEW 待判定的举报与侵权通知、
  * NOTICE_RESTORE_DUE 反通知等待期已届满待法务恢复或维持（读时判定）。
  */
@@ -24,6 +24,7 @@ class CsTodoCounts implements TodoCountApi {
     static final Set<String> TYPES = Set.of(
             "CASE_UNASSIGNED",
             "CASE_SLA_BREACHING",
+            "CASE_ESCALATED",
             "COMPENSATION_PENDING_APPROVAL",
             "COMPLAINT_PENDING_RULING",
             "NOTICE_PENDING_REVIEW",
@@ -65,6 +66,12 @@ class CsTodoCounts implements TodoCountApi {
                                                     + " AND ((sla_first_response_at IS NOT NULL AND sla_first_response_at <= :soon)"
                                                     + " OR (sla_resolve_at IS NOT NULL AND sla_paused_at IS NULL AND sla_resolve_at <= :soon))")
                                     .param("soon", soon)
+                                    .query(Long.class)
+                                    .single());
+                case "CASE_ESCALATED" ->
+                    out.put(
+                            t,
+                            jdbc.sql("SELECT COUNT(*) FROM cs_case WHERE " + OPEN + " AND escalation_level > 0")
                                     .query(Long.class)
                                     .single());
                 case "COMPENSATION_PENDING_APPROVAL" ->

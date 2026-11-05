@@ -25,7 +25,6 @@ import com.yuanyuan.cs.infrastructure.CaseEventRow;
 import com.yuanyuan.cs.infrastructure.CaseMapper;
 import com.yuanyuan.cs.infrastructure.CaseRow;
 import com.yuanyuan.cs.infrastructure.QueueMapper;
-import com.yuanyuan.cs.infrastructure.SlaPolicyMapper;
 import com.yuanyuan.cs.infrastructure.SlaPolicyRow;
 import com.yuanyuan.events.cs.CaseCreated;
 import com.yuanyuan.events.cs.CaseReplied;
@@ -50,7 +49,7 @@ class CaseService {
 
     private final CaseMapper cases;
     private final CaseEventMapper events;
-    private final SlaPolicyMapper slas;
+    private final CaseSla caseSla;
     private final QueueMapper queues;
     private final BuyerOrderApi orders;
     private final ApplicationEventPublisher publisher;
@@ -60,7 +59,7 @@ class CaseService {
     CaseService(
             CaseMapper cases,
             CaseEventMapper events,
-            SlaPolicyMapper slas,
+            CaseSla caseSla,
             QueueMapper queues,
             BuyerOrderApi orders,
             ApplicationEventPublisher publisher,
@@ -68,7 +67,7 @@ class CaseService {
             Clock clock) {
         this.cases = cases;
         this.events = events;
-        this.slas = slas;
+        this.caseSla = caseSla;
         this.queues = queues;
         this.orders = orders;
         this.publisher = publisher;
@@ -178,10 +177,10 @@ class CaseService {
         r.queueCode = queue;
         r.status = CaseStatus.NEW.name();
         r.subject = s.subject().length() > 255 ? s.subject().substring(0, 255) : s.subject();
-        SlaPolicyRow sla = sla(queue, r.priority, r.channel);
+        SlaPolicyRow sla = caseSla.policy(queue, r.priority, r.channel);
         if (sla != null) {
-            r.slaFirstResponseAt = ldt(now.plus(Duration.ofMinutes(sla.firstResponseMinutes)));
-            r.slaResolveAt = ldt(now.plus(Duration.ofMinutes(sla.resolveMinutes)));
+            r.slaFirstResponseAt = ldt(caseSla.deadline(sla, queue, r.channel, now, sla.firstResponseMinutes));
+            r.slaResolveAt = ldt(caseSla.deadline(sla, queue, r.channel, now, sla.resolveMinutes));
         }
         r.createdAt = ldt(now);
         r.updatedAt = r.createdAt;
@@ -233,14 +232,6 @@ class CaseService {
                 r.sellerId,
                 r.priority));
         return new Opened(r, true);
-    }
-
-    private SlaPolicyRow sla(String queue, String priority, String channel) {
-        List<SlaPolicyRow> m = slas.match(queue, priority, channel);
-        if (m.isEmpty() && !"P3".equals(priority)) {
-            m = slas.match(queue, "P3", channel);
-        }
-        return m.isEmpty() ? null : m.getFirst();
     }
 
     /** 校验订单属于买家（交易只读），返回订单详情（sellerId、父单号）。不属于时 CS_ORDER_NOT_OWNED。 */
@@ -563,9 +554,15 @@ class CaseService {
         CaseStatus from = CaseStatus.valueOf(r.status);
         CaseTransitions.require(from, to);
         if (CaseTransitions.pausesSla(from) && !CaseTransitions.pausesSla(to) && r.slaPausedAt != null) {
-            Duration paused = Duration.between(instant(r.slaPausedAt), now);
-            if (r.slaResolveAt != null && !paused.isNegative()) {
-                r.slaResolveAt = ldt(instant(r.slaResolveAt).plus(paused));
+            Instant pausedAt = instant(r.slaPausedAt);
+            if (r.slaResolveAt != null && !pausedAt.isAfter(now)) {
+                r.slaResolveAt = ldt(caseSla.resumedDeadline(
+                        caseSla.policy(r.queueCode, r.priority, r.channel),
+                        r.queueCode,
+                        r.channel,
+                        instant(r.slaResolveAt),
+                        pausedAt,
+                        now));
             }
             r.slaPausedAt = null;
         }
