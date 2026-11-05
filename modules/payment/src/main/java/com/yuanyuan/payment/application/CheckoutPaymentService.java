@@ -528,6 +528,11 @@ class CheckoutPaymentService {
             if (ChannelPaymentError.CHANNEL_PAYMENT_TOKEN_INVALID.code().equals(e.code())) {
                 results.fail(t.txnNo, FailReason.UNKNOWN, e.code());
             }
+            // 熔断挡下（半开名额已满、或检查之后才打开）：确定没发出，撤回提交，买家可以直接重试（变更 iteration-5 #451）
+            if (ChannelPaymentError.notSent(e)) {
+                s.tx(st -> txns.revertConfirmSubmitted(t.txnNo, tokenHash, s.nowUtc()));
+                throw channelError(e);
+            }
             // 渠道不可用：请求可能已到达渠道，尝试保持处理中，由兜底查询（PendingTxnQueryJob）推进
             throw channelError(e);
         }

@@ -160,6 +160,23 @@ class StripeChannelStubTest {
         assertThat(hits).as("打开时不发请求").hasSize(before);
     }
 
+    /** 挡下的异常带“没发出”标记，超时的不带：提交确认靠它决定撤回还是保持处理中。 */
+    @Test
+    void rejectionIsMarkedNotSentButTimeoutIsNot() {
+        PaymentProvider p = guarded(Duration.ofMinutes(5));
+        reply.set(new Reply(503, "{}"));
+        for (int i = 0; i < 3; i++) {
+            assertUnavailable(() -> p.createPayment(create()));
+        }
+        BizException unknown =
+                org.junit.jupiter.api.Assertions.assertThrows(BizException.class, () -> p.confirm(confirm()));
+        assertThat(ChannelPaymentError.notSent(unknown)).isFalse();
+        BizException rejected =
+                org.junit.jupiter.api.Assertions.assertThrows(BizException.class, () -> p.confirm(confirm()));
+        assertThat(rejected.code()).isEqualTo(ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE.code());
+        assertThat(ChannelPaymentError.notSent(rejected)).isTrue();
+    }
+
     @Test
     void compensationQueriesAndWebhooksPassWhileOpen() {
         PaymentProvider p = guarded(Duration.ofMinutes(5));
@@ -202,7 +219,7 @@ class StripeChannelStubTest {
     /** 结果未知不重复扣款：超时计入失败、照常抛可重试错误；打开期间不再发；恢复后重试用同一幂等键，渠道侧只有一笔。 */
     @Test
     void unknownResultNeverChargesTwice() throws Exception {
-        PaymentProvider p = guarded(Duration.ofMillis(200));
+        PaymentProvider p = guarded(Duration.ofSeconds(1));
         reply.set(new Reply(-1, ""));
         for (int i = 0; i < 4; i++) {
             assertUnavailable(() -> p.confirm(confirm()));
@@ -212,7 +229,7 @@ class StripeChannelStubTest {
         assertUnavailable(() -> p.confirm(confirm()));
         assertThat(hits).hasSize(sent);
         reply.set(new Reply(200, PI_SUCCEEDED));
-        Thread.sleep(400);
+        Thread.sleep(1500);
         assertThat(p.confirm(confirm()).status()).isEqualTo(ChannelStatus.SUCCEEDED);
         assertThat(hits.stream().map(Hit::idempotencyKey).distinct()).hasSize(1);
         assertThat(charged).as("所有尝试同一幂等键，渠道侧只算一笔").hasSize(1);

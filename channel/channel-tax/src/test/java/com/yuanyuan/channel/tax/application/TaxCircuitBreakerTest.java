@@ -123,7 +123,7 @@ class TaxCircuitBreakerTest {
     /** 提交结果未知：事件重试时打开就抛 CHANNEL_TAX_UNAVAILABLE（事件保持未完成），恢复后带同一幂等键，Stripe 只有一笔。 */
     @Test
     void unknownCommitKeepsIdempotencyKeyAndOpenBreakerDefersRetry() throws Exception {
-        StripeTaxClient client = client(Duration.ofMillis(200));
+        StripeTaxClient client = client(Duration.ofSeconds(1));
         TaxProviderService service = service(client);
         TaxTransactionRow pending = new TaxTransactionRow();
         pending.id = 7L;
@@ -138,7 +138,9 @@ class TaxCircuitBreakerTest {
                 .andRespond(withServerError());
         server.expect(requestTo(COMMIT))
                 .andExpect(header("Idempotency-Key", "commit-calc_1"))
-                .andRespond(withSuccess(resource("transaction.json"), MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess(
+                        "{\"id\":\"tax_1\",\"line_items\":{\"data\":[],\"has_more\":false},\"shipping_cost\":{\"amount\":0,\"amount_tax\":0}}",
+                        MediaType.APPLICATION_JSON));
         for (int i = 0; i < 4; i++) {
             assertThatThrownBy(() -> service.commit("calc_1", "O1"))
                     .extracting(e -> ((BizException) e).code())
@@ -147,7 +149,7 @@ class TaxCircuitBreakerTest {
         assertThatThrownBy(() -> service.commit("calc_1", "O1"))
                 .extracting(e -> ((BizException) e).code())
                 .isEqualTo(TaxError.CHANNEL_TAX_UNAVAILABLE.code());
-        Thread.sleep(500);
+        Thread.sleep(1500);
         service.commit("calc_1", "O1");
         server.verify();
     }

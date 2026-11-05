@@ -80,7 +80,7 @@ class ChannelCircuitBreakerTest {
 
     @Test
     void movesToHalfOpenWithoutTrafficThenClosesOnSuccess() throws Exception {
-        ChannelCircuitBreaker b = breaker(true, Duration.ofMillis(50));
+        ChannelCircuitBreaker b = breaker(true, Duration.ofSeconds(1));
         for (int i = 0; i < 4; i++) {
             fail(b);
         }

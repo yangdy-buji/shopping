@@ -75,6 +75,13 @@ public interface PayTransactionMapper extends BaseMapper<PayTransactionRow> {
             @Param("sessionId") String sessionId,
             @Param("now") LocalDateTime now);
 
+    /** 撤回提交确认：请求确定没发给渠道（熔断挡下）。只撤回本次提交（同一令牌哈希且仍在处理中），回到可直接重试的 CREATED，不计付款失败。 */
+    @Update("UPDATE pay_transaction SET status = 'CREATED', confirm_submitted_at = NULL, updated_at = #{now},"
+            + " version = version + 1 WHERE txn_no = #{txnNo} AND status = 'PROCESSING'"
+            + " AND confirm_token_hash = #{tokenHash}")
+    int revertConfirmSubmitted(
+            @Param("txnNo") String txnNo, @Param("tokenHash") String tokenHash, @Param("now") LocalDateTime now);
+
     @Update("UPDATE pay_transaction SET status = 'PROCESSING', updated_at = #{now}, version = version + 1"
             + " WHERE id = #{id} AND version = #{version} AND status = 'CREATED'")
     int markProcessing(@Param("id") long id, @Param("version") int version, @Param("now") LocalDateTime now);

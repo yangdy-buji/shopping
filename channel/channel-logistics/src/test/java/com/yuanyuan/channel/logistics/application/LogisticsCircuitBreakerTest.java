@@ -246,7 +246,7 @@ class LogisticsCircuitBreakerTest {
     /** 打开时被挡下的购买：登记记 FAILED，抛可重试错误（履约记 PROVIDER_ERROR 进重试），恢复后重新买到恰好 1 张。 */
     @Test
     void rejectedWhileOpenRetriesToExactlyOneLabel() throws Exception {
-        ChannelCircuitBreakingLogisticsProvider p = guarded(Duration.ofMillis(150));
+        ChannelCircuitBreakingLogisticsProvider p = guarded(Duration.ofSeconds(1));
         ChannelLogisticsService service = service(p);
         stub.down = true;
         for (int i = 0; i < 4; i++) {
@@ -256,7 +256,7 @@ class LogisticsCircuitBreakerTest {
         assertUnavailable(() -> service.createShipment("easypost", cmd("PKG2-K")));
         assertThat(stub.buys).hasValue(buys);
         stub.down = false;
-        Thread.sleep(400);
+        Thread.sleep(1500);
         assertThat(service.createShipment("easypost", cmd("PKG2-K"))).isEqualTo(BOUGHT);
         assertThat(stub.buys).hasValue(buys + 1);
     }

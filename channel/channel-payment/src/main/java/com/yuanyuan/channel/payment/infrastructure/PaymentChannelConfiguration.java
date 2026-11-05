@@ -11,6 +11,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -41,7 +42,8 @@ class PaymentChannelConfiguration {
                 e -> e instanceof BizException b && OUTAGE.contains(b.code()),
                 () -> new BizException(
                         ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE,
-                        MessageText.variant(ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE, "circuitOpen")),
+                        MessageText.variant(ChannelPaymentError.CHANNEL_PAYMENT_UNAVAILABLE, "circuitOpen"),
+                        Map.of(ChannelPaymentError.NOT_SENT_DETAIL, true)),
                 meters);
     }
 

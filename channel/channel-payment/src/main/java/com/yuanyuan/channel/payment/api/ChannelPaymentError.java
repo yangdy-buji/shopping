@@ -35,6 +35,16 @@ public enum ChannelPaymentError implements ErrorCode {
      */
     CHANNEL_PAYMENT_ALREADY_REFUNDED(ErrorCategory.CONFLICT, "This payment has already been refunded.");
 
+    /**
+     * 异常 details 的键：值为 true 表示请求确定没有发给渠道（熔断挡下，变更 iteration-5 #451）。错误码仍是 UNAVAILABLE，调用方的重试判定不变；
+     * 需要区分“没发出”与“结果未知”的调用方（提交确认）用 {@link #notSent} 判断。
+     */
+    public static final String NOT_SENT_DETAIL = "notSent";
+
+    public static boolean notSent(com.yuanyuan.common.BizException e) {
+        return e.details() != null && Boolean.TRUE.equals(e.details().get(NOT_SENT_DETAIL));
+    }
+
     private final ErrorCategory category;
     private final String message;
 

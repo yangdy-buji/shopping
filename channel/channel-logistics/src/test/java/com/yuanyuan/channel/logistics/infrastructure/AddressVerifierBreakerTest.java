@@ -75,7 +75,7 @@ class AddressVerifierBreakerTest {
 
     @Test
     void opensOnOutageAndRecoversThroughHalfOpen() throws Exception {
-        EasyPostAddressVerifier v = verifier(Duration.ofMillis(150));
+        EasyPostAddressVerifier v = verifier(Duration.ofSeconds(1));
         reply.set(new Reply(503, "{}"));
         for (int i = 0; i < 4; i++) {
             assertUnavailable(v);
@@ -84,7 +84,7 @@ class AddressVerifierBreakerTest {
         assertUnavailable(v);
         assertThat(hits).hasValue(sent);
         reply.set(new Reply(200, OK));
-        Thread.sleep(400);
+        Thread.sleep(1500);
         assertThat(v.verify(INPUT).deliverable()).isTrue();
         assertThat(v.verify(INPUT).deliverable()).isTrue();
     }
