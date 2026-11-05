@@ -29,7 +29,7 @@ class OfferInternalBatchLimitTest {
             mock(FrontendCategoryService.class),
             mock(ProductSupport.class),
             mock(com.yuanyuan.product.infrastructure.offer.OfferServiceMapper.class),
-            mock(com.yuanyuan.product.infrastructure.price.OfferDailySalesMapper.class));
+            mock(com.yuanyuan.product.infrastructure.price.OfferDailySalesMapper.class), mock(com.yuanyuan.config.api.ExtDefinitionQueryApi.class));
 
     private static final List<Long> TOO_MANY =
             LongStream.rangeClosed(1, 201).boxed().toList();

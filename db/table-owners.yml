@@ -12,6 +12,8 @@ infra:
   - shedlock
   - id_worker_lease
 config:
+  - ext_definition
+  - ext_capability_bit
   - sys_config
   - feature_flag
   - job_status
@@ -79,6 +81,8 @@ inventory:
   - stock_velocity
   - zip3_region
 product:
+  - entity_tag
+  - tag_rule
   - recall_case
   - offer_daily_sales
   - offer_price

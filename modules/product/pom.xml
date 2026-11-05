@@ -22,6 +22,10 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-events</artifactId>
     </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>platform-config</artifactId>
+    </dependency>
     <!-- 上架前置条件读库存可售（StockQueryApi） -->
     <dependency>
       <groupId>com.yuanyuan</groupId>

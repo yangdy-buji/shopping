@@ -274,23 +274,6 @@ public class OfferShelfService {
         return new BatchResult(ok, failed);
     }
 
-    /** 只动位 0、位 3；其他位保持（变更 iteration-5 #338）。 */
-    int updateCapabilities(long sellerId, com.yuanyuan.product.api.OfferSellerApi.UpdateCapabilitiesCommand cmd) {
-        OfferRow o = mine(sellerId, List.of(cmd.offerId())).get(cmd.offerId());
-        if (o == null) {
-            throw new BizException(ProductError.PRODUCT_OFFER_NOT_FOUND);
-        }
-        if (o.version != cmd.expectedVersion()) {
-            throw new BizException(ProductError.PRODUCT_VERSION_CONFLICT);
-        }
-        long flags = com.yuanyuan.product.domain.offer.CapFlags.withCapabilities(
-                o.capFlags == null ? 0L : o.capFlags, cmd.notSearchable(), cmd.priceHidden());
-        update(o, w -> w.set("cap_flags", flags));
-        o.capFlags = flags;
-        emit(o, OfferChangeType.EDITED, Set.of("capFlags"));
-        return o.version;
-    }
-
     private void takeOff(OfferRow o) {
         OfferRules.requireCanOffShelf(OfferStatus.valueOf(o.status));
         update(o, w -> w.set("status", OfferStatus.OFF_SHELF.name()).set("publish_intent", false));

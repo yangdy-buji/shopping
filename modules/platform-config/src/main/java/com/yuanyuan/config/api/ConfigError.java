@@ -16,7 +16,17 @@ public enum ConfigError implements ErrorCode {
     /** 不在手动执行白名单。 */
     CONFIG_JOB_MANUAL_FORBIDDEN(ErrorCategory.INVALID_ARGUMENT, "This job can't be run manually."),
     /** 同一任务已有排队或执行中的手动执行。 */
-    CONFIG_JOB_RUN_CONFLICT(ErrorCategory.CONFLICT, "This job is already queued or running.");
+    CONFIG_JOB_RUN_CONFLICT(ErrorCategory.CONFLICT, "This job is already queued or running."),
+    /** 扩展定义不存在（功能收尾 C，变更 iteration-5 #350）。 */
+    CONFIG_EXT_NOT_FOUND(ErrorCategory.NOT_FOUND, "This tag definition does not exist."),
+    /** 定义内容不合法（变体见 CONFIG_EXT_INVALID.*）。 */
+    CONFIG_EXT_INVALID(ErrorCategory.INVALID_ARGUMENT, "This tag definition is not valid."),
+    /** 当前状态不允许此操作。 */
+    CONFIG_EXT_ILLEGAL_STATE(ErrorCategory.CONFLICT, "This tag definition can't do that in its current status."),
+    /** 双人复核：提交人不能自己复核。 */
+    CONFIG_EXT_SAME_REVIEWER(ErrorCategory.CONFLICT, "Someone else must review a capability change."),
+    /** 实例值不合法（变体见 CONFIG_EXT_VALUE_INVALID.*）。 */
+    CONFIG_EXT_VALUE_INVALID(ErrorCategory.INVALID_ARGUMENT, "This value is not valid for the tag.");
 
     private final ErrorCategory category;
     private final String message;

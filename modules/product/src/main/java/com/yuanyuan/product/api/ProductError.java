@@ -38,7 +38,11 @@ public enum ProductError implements ErrorCode {
     PRODUCT_WARRANTY_NOT_FOUND(ErrorCategory.NOT_FOUND, "Warranty terms not found."),
     PRODUCT_BRAND_AUTH_NOT_FOUND(ErrorCategory.NOT_FOUND, "Brand authorization not found."),
     PRODUCT_MEDIA_INVALID(ErrorCategory.INVALID_ARGUMENT, "Only JPEG, PNG or WebP images up to 10 MB are supported."),
-    PRODUCT_RECALL_NOT_FOUND(ErrorCategory.NOT_FOUND, "Recall not found.");
+    PRODUCT_RECALL_NOT_FOUND(ErrorCategory.NOT_FOUND, "Recall not found."),
+    /** 定义不允许这次打标（变体见 PRODUCT_TAG_NOT_ALLOWED.*；变更 iteration-5 #351）。 */
+    PRODUCT_TAG_NOT_ALLOWED(ErrorCategory.BUSINESS_RULE, "This tag can't be applied here."),
+    /** 每个实体标签与属性合计不超过 32 个。 */
+    PRODUCT_TAG_LIMIT(ErrorCategory.BUSINESS_RULE, "This item already has the maximum number of tags.");
 
     private final ErrorCategory category;
     private final String message;

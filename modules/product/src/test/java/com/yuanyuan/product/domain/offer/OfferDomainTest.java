@@ -50,16 +50,6 @@ class OfferDomainTest {
 
     /** 实物须有可用运费模板（iteration-4 #337）：false 阻断，null（非实物或未取到）不阻断。 */
     @Test
-    void capabilityEditOnlyTouchesNotSearchableAndHidePrice() {
-        long other = CapFlags.NOT_ADDABLE | CapFlags.NOT_SELLABLE;
-        long on = CapFlags.withCapabilities(other, true, true);
-        assertThat(CapFlags.has(on, CapFlags.NOT_SEARCHABLE)).isTrue();
-        assertThat(CapFlags.priceHidden(on)).isTrue();
-        assertThat(on & other).isEqualTo(other);
-        assertThat(CapFlags.withCapabilities(on, false, false)).isEqualTo(other);
-    }
-
-    @Test
     void physicalOfferNeedsAnAvailableFreightTemplate() {
         OfferShelfPolicy.Facts r = ready();
         OfferShelfPolicy.Facts noTemplate = new OfferShelfPolicy.Facts(

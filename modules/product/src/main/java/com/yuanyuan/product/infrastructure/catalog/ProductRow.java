@@ -26,6 +26,8 @@ public class ProductRow {
     public String packageDims;
     public String serviceSpec;
     public String compliance;
+    public String tags;
+    public String extAttrs;
     public String slug;
     public String bulletPoints;
     public String inTheBox;

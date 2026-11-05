@@ -37,6 +37,8 @@ public class OfferRow {
     public String contentReviewStatus;
     public String contentReviewNote;
     public Long capFlags;
+    public String tags;
+    public String extAttrs;
     public String createdVia;
     public LocalDateTime onShelfAt;
     public LocalDateTime firstOnShelfAt;
