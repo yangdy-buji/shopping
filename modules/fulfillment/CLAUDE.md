@@ -147,3 +147,6 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 ## 功能收尾 C（变更 iteration-5 #358）
 - `domain/WorkInstructions`：建发货单时按行与订单级标签、属性生成作业指引，存 delivery_order.work_instructions（V202612225204），打印在拣货单；改派与拆分时跟着走
 - 测试 `domain/WorkInstructionsTest`
+
+## 最后一轮全量验证（变更 iteration-5 #430）
+- `ListSlotsQuery.heldSlotId`：结算页本人占用的时段在合并时优先展示且可选（不被其他服务方同窗口的时段替换）；测试 app 的 `ServiceAppointmentChainIntegrationTest#heldSlotStaysSelectedWhenItFillsUpAndAnotherProviderHasTheSameWindow`

@@ -1507,6 +1507,81 @@ class ServiceAppointmentChainIntegrationTest {
         adminOk("POST", "/api/admin/v1/service/providers/" + backup + "/suspend", Map.of("reason", "TEST_DONE"));
     }
 
+    /** 结算页选中的时段：本人占满最后一个名额后仍是选中且可选，不被其他服务方同窗口的时段替换（变更 iteration-5 #430）。 */
+    @Test
+    @Order(20)
+    void heldSlotStaysSelectedWhenItFillsUpAndAnotherProviderHasTheSameWindow() throws Exception {
+        String backup = createProvider("HB");
+        adminPut("/api/admin/v1/service/providers/" + backup + "/areas", List.of(area("DELIVERY_INSTALL")));
+        LocalDate date = LocalDate.now().plusDays(15);
+        adminPut(
+                "/api/admin/v1/service/providers/" + provider + "/capacity",
+                Map.of(
+                        "from",
+                        date.toString(),
+                        "to",
+                        date.toString(),
+                        "windows",
+                        List.of(Map.of("windowCode", "AM", "start", "08:00", "end", "12:00", "capacity", 1))));
+        capacityOfBackup(backup, date, 1);
+
+        // 第一位买家会话：占第一家的最后一个名额，第二家同窗口还有余量
+        JsonNode page = session(deliveryInstall);
+        JsonNode shown = amSlot(page, date);
+        String first = shown.get("slotId").asString();
+        page = hold(page, key(page), first);
+        assertThat(slot(first, "held")).isEqualTo(1);
+        JsonNode afterHold = page.get("components")
+                .get("services")
+                .get("data")
+                .get("slotPickers")
+                .get(0);
+        assertThat(afterHold.get("selectedSlotId").asString()).isEqualTo(first);
+        assertThat(amSlot(page, date).get("slotId").asString()).isEqualTo(first);
+        assertThat(amSlot(page, date).get("available").asBoolean()).isTrue();
+
+        // 另一个会话看到的是第二家的时段；占满后本人同样选中且可选
+        JsonNode other = session(deliveryInstall);
+        JsonNode otherShown = amSlot(other, date);
+        String second = otherShown.get("slotId").asString();
+        assertThat(second).isNotEqualTo(first);
+        assertThat(otherShown.get("available").asBoolean()).isTrue();
+        other = hold(other, key(other), second);
+        assertThat(amSlot(other, date).get("slotId").asString()).isEqualTo(second);
+        assertThat(amSlot(other, date).get("available").asBoolean()).isTrue();
+
+        // 第三个会话没有占用：都满，不可选
+        assertThat(amSlot(session(deliveryInstall), date).get("available").asBoolean())
+                .isFalse();
+
+        adminOk("POST", "/api/admin/v1/service/providers/" + backup + "/suspend", Map.of("reason", "TEST_DONE"));
+    }
+
+    static String key(JsonNode page) {
+        return page.get("components")
+                .get("services")
+                .get("data")
+                .get("slotPickers")
+                .get(0)
+                .get("serviceLineKey")
+                .asString();
+    }
+
+    static JsonNode amSlot(JsonNode page, LocalDate date) {
+        for (JsonNode s : page.get("components")
+                .get("services")
+                .get("data")
+                .get("slotPickers")
+                .get(0)
+                .get("slots")) {
+            if (date.toString().equals(s.get("date").asString())
+                    && "AM".equals(s.get("windowCode").asString())) {
+                return s;
+            }
+        }
+        throw new AssertionError("no AM slot on " + date + " in " + page);
+    }
+
     // ---------------------------------------------------------------- 已完工服务费联动、部分件数联动
 
     @Test

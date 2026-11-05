@@ -114,9 +114,9 @@ class SearchOpsDemo(it3.Demo):
         self.step("搜索词干预：置顶")
         term = self.args.query
         if not term:
-            first = self.buyer_probe().get(f"{CATALOG}/search?q=a&size=1").get("items") or []
+            first = self.buyer_probe().get(f"{CATALOG}/search?size=1").get("items") or []
             if not first:
-                print("  dev 没有可搜索的商品，跳过置顶")
+                print("  dev 没有在售商品，跳过置顶")
                 return
             term = first[0]["title"].split()[0]
         result = self.search(term, "&size=24")
