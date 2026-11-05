@@ -61,7 +61,7 @@ test.describe("结算", () => {
     const summary = page.getByRole("complementary", { name: "Order summary" });
     await expect(summary.getByTestId("pay-amount")).toHaveText(/^\$\d+\.\d{2}$/);
     await expect(summary.getByText("Sales tax")).toBeVisible();
-    await expect(summary.getByText("Shipping")).toBeVisible();
+    await expect(summary.getByText("Shipping", { exact: true })).toBeVisible();
     await expect(page.getByTestId("ship-to")).toContainText("Denver");
     // stripe-mock 阶段税为州基础税率估算，结算页提示
     await expect(page.getByText(/Sales tax is estimated/)).toBeVisible();

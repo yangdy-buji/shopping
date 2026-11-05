@@ -421,3 +421,20 @@
 | 373 | 指标与技能包 | 技能包 1.6.0 与 CHANGELOG（规则可更新、类目可能新增必填警示、已上架会被巡检）；Agent 任务成功率、人工修改率没有数据（站内助手未上线），不做 | 用户明确 | Agent 发品 | 待回写 |
 | 374 | 权限与清单 | 新权限 ext:definition、ext:tag（自营运营、合规）、listing:rules、listing:inspection（同）、cs:settings（客服主管）；新表登记 data_inventory（只有员工 id）；待办 INSPECTION_CASE_OPEN、RULESET_PENDING_REVIEW、CASE_ESCALATED | 规格 | 管理后台 | 待回写 |
 | 375 | 能力定义复核口径 | 改草稿的人算创建人（否则甲建、乙加能力、甲启用就绕过复核）；不带能力的定义可本人启用；启用后定义不可改，只能改能力或废弃 | 堵绕过 | 专题 §4 | 待回写 |
+
+## 功能验证 D（#390–#399，分支 fix/functional-verify）
+
+依据：Playwright 对 dev 全栈实跑、手机视口真实截图、通知模板真实链路。修复验证方式：dev 不部署，前端修复用 worktree 构建的前端指向 dev 后端重跑。
+
+| # | 主题 | 决定 | 原因 | 影响设计 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| 390 | 购物车去结算登录竞态 | 会话查询中按钮禁用；只有明确是游客才跳登录，查询失败交后端 401 判定 | 已登录买家在会话返回前点结算被带去登录页 | 买家端 购物车 | 记录 |
+| 391 | 门店 id 精度 | 商品编辑页 storeIds 按字符串提交（后端 `VirtualConfig.longsOf` 已支持）；核销台门店下拉可搜索 | 雪花号转 Number 丢精度，后台建的服务券在所有门店“不适用” | 管理后台 #2 | 记录 |
+| 392 | 元数据进 head | `htmlLimitedBots: /.*/`：关闭流式元数据，canonical、robots、title 对所有 UA 阻塞输出到 head | 默认写在 body，Google 不认 body 里的 canonical；代价是首字节要等元数据取数（详情页本来就要取同一批数据） | 买家端前端架构 SEO | 待回写 |
+| 393 | void 接口响应 | api-client 把 200 空响应体当成功 | Spring void 接口（约 50 个，收藏、到货通知、促销状态、客服操作等）是 200 空体，原来按 JSON 解析报错：操作已成功、页面却提示失败 | API 与鉴权规范 | 记录 |
+| 394 | 走查脚本入库 | `e2e/walk-buyer.spec.ts`、`walk-admin.spec.ts`（管理后台不另装 Playwright，放在 buyer-web/e2e、只跑 desktop）、`support/walk.ts`（报错、4xx/5xx、空白页、占位符、枚举原文）、`support/seed.ts`。global-setup 复用有效会话（登录限频 15 分钟）；白名单加 shop-e2e（nightly 的 E2E_COMPOSE_PROJECT 原本必抛错）；登录用例关 trace、失败不留页面快照（否则产物里有明文密码），取码前等下一个 TOTP 窗口（防重放） | 走查可重复 | 工程与交付规范 | 记录 |
+| 395 | 手机视口 | `mobile-viewport.spec.ts`（iPhone 14 视口、Chromium 引擎，几何断言 + 截图）；结算、购物车网格改 `grid-cols-1` / `minmax(0,1fr)` | 结算页横向溢出 8px | 买家端全局规范；取代 #334“未实测” | 待回写 |
+| 396 | 模板核对 | `scripts/demo/iteration-6/mail-templates.py` 真实触发逐项核对；到不了的走 `NotificationMailpitIntegrationTest`（真实 SMTP + Mailpit）：TRACKING_NOT_ACTIVATED、PACKAGE_LOST_CHOICE、PAYMENT_ACTION_REQUIRED | dev 数据库只读，不能快进 120 小时与承诺送达；stripe-mock 同步确认已记失败，后到的 authentication_required 被忽略 | 通知 §2 | 记录 |
+| 397 | 技师工单页错误态 | 取数失败不再显示“今天没有工单”：404 提示账号没绑定技师，其余显示错误 | 错误被吞 | 管理后台 | 记录 |
+| 398 | 上门时段日期 | 显示 `Sun, Nov 8 · 8:00 AM – 12:00 PM` | 原来是 2026-11-08，不是美国买家习惯 | 买家端结算、预约 | 记录 |
+| 399 | 已登录打开登录页 | 直接回 next（社交绑定步骤除外） | 主流电商做法；原来头部显示已登录、正文要求登录 | 买家端 | 记录 |

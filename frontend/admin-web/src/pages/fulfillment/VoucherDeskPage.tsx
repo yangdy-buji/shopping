@@ -98,6 +98,7 @@ export function VoucherDeskPage() {
             <Select
               aria-label="门店"
               style={{ maxWidth: 480 }}
+              showSearch={{ optionFilterProp: "label" }}
               options={storeOptions}
               value={currentStore}
               onChange={(v) => setStoreId(v)}

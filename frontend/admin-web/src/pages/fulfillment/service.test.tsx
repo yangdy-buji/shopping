@@ -119,6 +119,13 @@ describe("服务工单", () => {
 });
 
 describe("技师工单", () => {
+  it("账号没绑定技师（404）不显示成“今天没有工单”（功能验证 #397）", async () => {
+    serve({ path: "/api/admin/v1/service/technician/work-orders", status: 404, body: { code: "FUL_WORK_ORDER_NOT_FOUND", message: "x" } });
+    renderPage(<TechnicianPage />);
+    expect(await screen.findByText("当前账号没有绑定服务技师")).toBeTruthy();
+    expect(screen.queryByText("今天没有工单")).toBeNull();
+  });
+
   it("开工", async () => {
     serve(
       { path: "/api/admin/v1/service/technician/work-orders", body: [order] },

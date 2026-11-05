@@ -24,6 +24,11 @@ describe("request", () => {
     expect(calls[1][1].credentials).toBe("omit");
   });
 
+  it("treats 200 with an empty body as success (Spring void endpoints)", async () => {
+    mockFetch(200, "");
+    await expect(request("/favorites/1", { method: "PUT" })).resolves.toBeUndefined();
+  });
+
   it("retries once when the first unsafe request had no XSRF cookie yet", async () => {
     let calls = 0;
     const cookie = { value: "" };

@@ -259,7 +259,9 @@ class BuyerAssetIntegrationTest {
         afterMerge.forEach(n -> ids.add(n.get("product").get("productId").asString()));
         assertThat(ids).startsWith(c.productId, a.productId).doesNotContain(d.productId);
         assertThat(jdbc.sql(
-                                "SELECT viewed_at <= UTC_TIMESTAMP(3) FROM browse_history WHERE buyer_id = ? AND product_id = ?")
+                                // 传入的是 3 天后；留 1 分钟余量：viewed_at 用应用时钟，比较用容器时钟，两者可有偏差
+                                "SELECT viewed_at <= UTC_TIMESTAMP(3) + INTERVAL 1 MINUTE FROM browse_history"
+                                        + " WHERE buyer_id = ? AND product_id = ?")
                         .params(buyer.id, Long.parseLong(c.productId))
                         .query(Integer.class)
                         .single())

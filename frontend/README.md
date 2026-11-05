@@ -45,6 +45,10 @@ npm workspaces：`buyer-web`（Next.js App Router）、`admin-web`（React + Vit
 - 页面服务端动态渲染，每次请求取当前有效价与可售（不缓存，改价下一次刷新即生效，设计变更 #90）；变体切换是普通的 `?v=` 链接（可分享、可抓取、软导航）。
 - 价格展示与 JSON-LD 的规则在 `lib/product.ts`：划线价标注 Was / MSRP，限时价截止按洛杉矶时区，隐藏价格不输出金额；JSON-LD 转义 `<`。
 
+### 走查与手机视口（需要真实后端，变更 iteration-5 #394、#395）
+
+`e2e/walk-buyer.spec.ts`（买家关键页面，只跑 desktop）、`e2e/walk-admin.spec.ts`（管理后台最小集，只跑 desktop，地址 `E2E_ADMIN_URL`）、`e2e/mobile-viewport.spec.ts`（iPhone 14 视口、Chromium，只跑 mobile，`E2E_SHOT_DIR` 保存截图）。环境变量同 `aftersale.spec`。多次运行前清理 dev Redis 的测试计数（`pay:fail:*`、`pay:block:*`、`risk:v:SEND_OTP|SIGN_UP:IP|DEVICE:*`），否则会碰到 429。通知模板核对见 `scripts/demo/iteration-6/mail-templates.py`。
+
 ### 详情页 E2E（需要真实后端）
 
 `e2e/product.spec.ts` 经管理后台接口建品、改价、下架、封禁，未设置 `E2E_BACKEND_URL` 时跳过（CI 前端作业没有后端）。本地运行：

@@ -48,7 +48,11 @@ export function slotText(s: { date?: string; start?: string; end?: string }): st
     const hour = h % 12 === 0 ? 12 : h % 12;
     return `${hour}:${String(m ?? 0).padStart(2, "0")} ${suffix}`;
   };
-  return `${s.date ?? ""} · ${t(s.start)} – ${t(s.end)}`;
+  // 业务日期（yyyy-MM-dd）按 UTC 解析避免时区偏移；买家看到美式日期（功能验证 #398）
+  const d = s.date
+    ? new Date(`${s.date}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })
+    : "";
+  return `${d} · ${t(s.start)} – ${t(s.end)}`;
 }
 
 /** 退货时已完工服务费的规则（购买前公示）。 */

@@ -55,8 +55,11 @@ test.describe("服务券与评价", () => {
       const adminBrowser = await browser.newContext({ baseURL: ADMIN_URL, storageState: ADMIN_STATE });
       const desk = await adminBrowser.newPage();
       await desk.goto("/fulfillment/vouchers");
-      await desk.getByRole("combobox", { name: "门店" }).click();
-      await desk.getByRole("option", { name: new RegExp(seeded.storeName) }).click();
+      // 下拉是虚拟列表（role=option 只有无障碍占位的两行），门店多时靠搜索定位
+      const store = desk.getByRole("combobox", { name: "门店" });
+      await store.click();
+      await store.fill(seeded.storeName);
+      await desk.locator(".ant-select-item-option", { hasText: seeded.storeName }).click();
       await desk.getByLabel("动态核销码").fill(token);
       await desk.getByRole("button", { name: /查\s?券/ }).click();
       await expect(desk.getByText(voucherNo)).toBeVisible();
@@ -64,7 +67,7 @@ test.describe("服务券与评价", () => {
       await expect(desk.getByText(/已核销 1 次/)).toBeVisible();
       await adminBrowser.close();
       await expect
-        .poll(async () => (await buyerGet(page, `/api/buyer/v1/vouchers/${voucherNo}`)).remainingUses, { timeout: 20_000 })
+        .poll(async () => (await buyerGet(page, `/api/buyer/v1/vouchers/${voucherNo}`)).voucher.remainingUses, { timeout: 20_000 })
         .toBe(1);
     });
 
@@ -74,6 +77,9 @@ test.describe("服务券与评价", () => {
         .poll(
           async () => {
             await page.goto("/account/reviews");
+            // 列表是客户端取数：先等标题区渲染出来，否则 count 总是 0
+            await page.getByRole("heading", { name: "Review your purchases" }).waitFor();
+            await page.getByTestId("pending-item").first().waitFor({ timeout: 3_000 }).catch(() => undefined);
             return page.getByRole("button", { name: "Write a review" }).count();
           },
           { timeout: 30_000, intervals: [2_000] },
@@ -93,12 +99,14 @@ test.describe("服务券与评价", () => {
         .poll(
           async () => {
             await page.goto(family.canonicalUrl);
-            return page.getByTestId("review").filter({ hasText: content }).count();
+            const review = page.locator("#main").getByTestId("review").filter({ hasText: content });
+            await review.first().waitFor({ timeout: 3_000 }).catch(() => undefined);
+            return review.count();
           },
           { timeout: 30_000, intervals: [2_000] },
         )
         .toBe(1);
-      await expect(page.getByTestId("rating-summary")).toBeVisible();
+      await expect(page.locator("#main").getByTestId("rating-summary")).toBeVisible();
     });
   });
 
@@ -154,7 +162,7 @@ test.describe("服务券与评价", () => {
         fulfillmentConfig: {
           totalUses: 2,
           validDays: 30,
-          storeIds: [Number(store)],
+          storeIds: [store],
           maxUsesPerRedemption: 1,
           refundPolicy: "EXPIRE_AUTO_REFUND",
         },

@@ -121,6 +121,40 @@ describe("CartView", () => {
     expect(calls.find((c) => c.path.endsWith("/checkout/sessions"))?.body).toEqual({ source: "FROM_CART", cartItemIds: ["101"] });
   });
 
+  it("会话还在查询时不能去结算，不把已登录买家带去登录页（功能验证 #390）", async () => {
+    let finish: (r: Response) => void = () => undefined;
+    const pending = new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+    serve({ path: "/api/buyer/v1/cart", body: cartPage() }, { method: "POST", path: "/api/buyer/v1/checkout/sessions", body: { sid: "sid-1" } });
+    const base = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) =>
+      String(url).includes("auth/session") ? pending : base(url, init),
+    );
+    render(<CartView />);
+    await screen.findByText("Air Purifier");
+    const button = screen.getByRole("button", { name: "Check out" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(router.push).not.toHaveBeenCalled();
+    await act(async () => {
+      finish(new Response(JSON.stringify(session.body), { status: 200, headers: { "content-type": "application/json" } }));
+    });
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/checkout?sid=sid-1"));
+  });
+
+  it("未登录点去结算跳登录页", async () => {
+    serve({ path: "/api/buyer/v1/auth/session", status: 401, body: { code: "COMMON_UNAUTHENTICATED", message: "x" } }, { path: "/api/buyer/v1/cart", body: cartPage() });
+    render(<CartView />);
+    await screen.findByText("Air Purifier");
+    const button = screen.getByRole("button", { name: "Check out" }) as HTMLButtonElement;
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    expect(router.push).toHaveBeenCalledWith("/login?next=%2Fcart");
+  });
+
   it("空购物车与加载失败", async () => {
     serve({ path: "/api/buyer/v1/cart", body: { ...cartPage(), components: {}, hierarchy: { root: "page", children: { page: [] } } } });
     render(<CartView />);

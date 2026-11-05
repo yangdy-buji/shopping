@@ -58,7 +58,8 @@ export function CartView() {
   const empty = shops.length === 0 && !invalid;
 
   const checkout = async () => {
-    if (session.status !== "authenticated") {
+    // 会话还在查询（loading）时按钮禁用；查询失败（error）时不当作未登录，由后端 401 决定
+    if (session.status === "anonymous") {
       router.push(`/login?next=${encodeURIComponent("/cart")}`);
       return;
     }
@@ -89,7 +90,7 @@ export function CartView() {
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
       <section aria-label="Cart items" className="space-y-6">
         <Messages messages={messagesFor(page, null)} />
         {error instanceof ApiError && <p role="alert" className="text-sm text-danger-600">{error.message}</p>}
@@ -142,7 +143,7 @@ export function CartView() {
           )}
         </dl>
         <p className="text-xs text-ink-muted">Shipping and tax are calculated at checkout.</p>
-        <Button className="w-full" disabled={!s.checkoutEnabled} loading={busy} onClick={checkout}>
+        <Button className="w-full" disabled={!s.checkoutEnabled || session.status === "loading"} loading={busy} onClick={checkout}>
           Check out
         </Button>
       </aside>

@@ -130,10 +130,15 @@ describe("凭证池与门店（迭代 5 切片 5A）", () => {
 });
 
 describe("商品履约配置表单（迭代 5 切片 5A）", () => {
+  it("雪花门店号不丢精度（功能验证 #391：转 Number 后核销台显示“本门店不适用”）", () => {
+    const cfg = toFulfillmentConfig("VOUCHER", { vcTotalUses: 2, vcValidDays: 30, vcStoreIds: ["2117850444646391810"] });
+    expect(cfg?.storeIds).toEqual(["2117850444646391810"]);
+  });
+
   it("服务券与凭证配置的表单值往返", () => {
     const v = { vcTotalUses: 4, vcValidityMode: "DAYS" as const, vcValidDays: 30, vcAllStores: false, vcStoreIds: ["1", "2"], vcMaxPer: 2, vcRefundPolicy: "ANYTIME" };
     const cfg = toFulfillmentConfig("VOUCHER", v);
-    expect(cfg).toEqual({ totalUses: 4, maxUsesPerRedemption: 2, refundPolicy: "ANYTIME", validDays: 30, storeIds: [1, 2] });
+    expect(cfg).toEqual({ totalUses: 4, maxUsesPerRedemption: 2, refundPolicy: "ANYTIME", validDays: 30, storeIds: ["1", "2"] });
     expect(fromFulfillmentConfig(cfg)).toMatchObject({ vcTotalUses: 4, vcValidDays: 30, vcStoreIds: ["1", "2"], vcAllStores: false });
     expect(toFulfillmentConfig("VOUCHER", { ...v, vcValidityMode: "DATE", vcValidTo: "2027-01-31", vcAllStores: true })).toMatchObject({
       validTo: "2027-01-31",

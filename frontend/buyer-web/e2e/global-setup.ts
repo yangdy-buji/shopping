@@ -12,6 +12,13 @@ export default async function globalSetup() {
   const email = process.env.E2E_ADMIN_EMAIL ?? "admin@example.test";
   const password = process.env.E2E_ADMIN_PASSWORD;
   if (!password) throw new Error("E2E_BACKEND_URL is set but E2E_ADMIN_PASSWORD is missing");
+  // 登录限频窗口 15 分钟：上一轮保存的会话仍有效就复用，反复跑 E2E 不消耗登录次数
+  if (existsSync(ADMIN_STATE)) {
+    const reuse = await request.newContext({ baseURL: BACKEND, storageState: ADMIN_STATE });
+    const alive = (await reuse.get("/api/admin/v1/session")).ok();
+    await reuse.dispose();
+    if (alive) return;
+  }
   const api = await request.newContext({ baseURL: BACKEND });
   // 先取 XSRF Cookie（非 GET 请求要求双提交）
   await api.get("/api/admin/v1/session");

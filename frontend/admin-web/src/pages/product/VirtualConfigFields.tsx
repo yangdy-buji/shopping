@@ -27,7 +27,8 @@ export function toFulfillmentConfig(type: string, v: VirtualConfigValues): Recor
     if ((v.vcValidityMode ?? "DAYS") === "DAYS") cfg.validDays = v.vcValidDays;
     else cfg.validTo = v.vcValidTo;
     if (v.vcAllStores) cfg.allStores = true;
-    else cfg.storeIds = (v.vcStoreIds ?? []).map((id) => Number(id));
+    // 门店 id 是雪花号（超过 2^53），不能转 Number：后端按字符串解析（VirtualConfig.longsOf）
+    else cfg.storeIds = v.vcStoreIds ?? [];
     return cfg;
   }
   if (type === "CREDENTIAL") {
