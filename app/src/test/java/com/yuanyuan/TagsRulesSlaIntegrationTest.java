@@ -752,6 +752,41 @@ class TagsRulesSlaIntegrationTest {
         assertThat(settings.listMembers("GENERAL").getFirst().skills()).isEmpty();
     }
 
+    /** 变更 iteration-5 #493：建单落在高峰窗口内，首次响应与解决时限按倍数放宽（真实建单路径）。 */
+    @Test
+    @Order(26)
+    void peakWindowRelaxesDeadlinesOfNewCases() {
+        String normal = inquiry("before-peak");
+        String today = java.time.LocalDate.now(java.time.ZoneId.of("America/Los_Angeles"))
+                .toString();
+        String original = jdbc.sql("SELECT config_value FROM sys_config WHERE config_key = 'cs.sla.peak'")
+                .query(String.class)
+                .single();
+        setPeak("{\"multiplier\":3,\"windows\":[{\"from\":\"" + today + "\",\"to\":\"" + today + "\"}]}");
+        try {
+            String peak = inquiry("in-peak");
+            java.util.function.Function<String, Long> resolveMinutes = no -> jdbc.sql(
+                            "SELECT TIMESTAMPDIFF(MINUTE, created_at, sla_resolve_at) FROM cs_case WHERE case_no = ?")
+                    .param(no)
+                    .query(Long.class)
+                    .single();
+            long base = resolveMinutes.apply(normal);
+            assertThat(base).isPositive();
+            assertThat(resolveMinutes.apply(peak)).isBetween(base * 3 - 1, base * 3 + 1);
+        } finally {
+            setPeak(original);
+        }
+    }
+
+    private void setPeak(String value) {
+        int version = jdbc.sql("SELECT version FROM sys_config WHERE config_key = 'cs.sla.peak'")
+                .query(Integer.class)
+                .single();
+        ctx.getBean(com.yuanyuan.config.api.ConfigAdminApi.class)
+                .updateConfig(new com.yuanyuan.config.api.ConfigAdminApi.UpdateConfigCommand(
+                        "cs.sla.peak", value, version, ALICE));
+    }
+
     private void publish(Object event) {
         ctx.getBean(org.springframework.transaction.support.TransactionTemplate.class)
                 .executeWithoutResult(st -> ctx.publishEvent(event));
