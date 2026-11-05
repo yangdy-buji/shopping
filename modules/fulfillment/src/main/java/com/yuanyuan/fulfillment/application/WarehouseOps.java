@@ -242,6 +242,10 @@ class WarehouseOps {
         return labelBatches.delete(new QueryWrapper<LabelBatchRow>().lt("expires_at", s.nowLdt()));
     }
 
+    private List<String> instructions(String json) {
+        return com.yuanyuan.fulfillment.domain.WorkInstructions.fromJson(json);
+    }
+
     /** 拣货单（4×6）：包裹号、运单号、商品与数量、配送备注（ASCII，非 ASCII 字符以 ? 代替）。 */
     private void pickSheet(PDDocument doc, PackageRow p, List<PackageItemRow> pis) throws IOException {
         PDPage page = new PDPage(new PDRectangle(288, 432));
@@ -266,10 +270,16 @@ class WarehouseOps {
             String gift = i != null && "GIFT".equals(i.itemType) ? " [GIFT]" : "";
             lines.add(pi.quantity.stripTrailingZeros().toPlainString() + " x " + ascii(title, 38) + gift);
         }
-        String remark = s.delivery(p.bizNo).shipRemark;
+        var delivery = s.delivery(p.bizNo);
+        String remark = delivery.shipRemark;
         if (remark != null) {
             lines.add("");
             lines.add("Note: " + ascii(remark, 40));
+        }
+        List<String> instructions = instructions(delivery.workInstructions);
+        if (!instructions.isEmpty()) {
+            lines.add("");
+            instructions.forEach(t -> lines.add("!! " + ascii(t, 50)));
         }
         PDType1Font font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
         try (PDPageContentStream cs = new PDPageContentStream(doc, page)) {

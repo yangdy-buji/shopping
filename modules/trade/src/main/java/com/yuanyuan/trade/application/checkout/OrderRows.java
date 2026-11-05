@@ -267,6 +267,7 @@ final class OrderRows {
             String key,
             String orderNo,
             Map<Long, String> brands,
+            Map<String, com.yuanyuan.config.api.ExtDefinitionView> defs,
             LocalDateTime nowDb) {
         OfferSnapshotView os = ctx.facts().offers.get(pl.offerId());
         OrderItemRow it = new OrderItemRow();
@@ -290,6 +291,14 @@ final class OrderRows {
         it.productSnapshot = OrderSnapshotFactory.productSnapshot(os, pl, brands);
         it.offerSnapshot = OrderSnapshotFactory.offerSnapshot(os, pl);
         it.afterSalePolicy = OrderSnapshotFactory.afterSalePolicy(os);
+        // 下单快照，不可改：商品标签 + 商品属性 + 买家选择（买家优先；专题“模型扩展与打标”§7）
+        Map<String, String> tagSnapshot = com.yuanyuan.trade.domain.LineAttrs.tagSnapshot(defs, os);
+        Map<String, String> attrSnapshot = com.yuanyuan.trade.domain.LineAttrs.attrSnapshot(
+                defs,
+                os,
+                s.input().line(key).map(CheckoutSession.LineInput::extAttrs).orElse(Map.of()));
+        it.tags = tagSnapshot.isEmpty() ? null : TradeJson.write(tagSnapshot);
+        it.extAttrs = attrSnapshot.isEmpty() ? null : TradeJson.write(attrSnapshot);
         it.taxCode = pl.taxCode();
         it.unitPrice = lr.unitPrice().amount();
         it.regularPrice = lr.regularPrice().amount();

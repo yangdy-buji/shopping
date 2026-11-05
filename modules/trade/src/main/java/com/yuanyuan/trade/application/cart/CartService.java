@@ -79,6 +79,8 @@ class CartService implements CartApi {
     private final TransactionTemplate tx;
     private final Clock clock;
 
+    private final com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions;
+
     CartService(
             CartStores stores,
             CartCatalog catalog,
@@ -89,7 +91,9 @@ class CartService implements CartApi {
             ApplicationEventPublisher events,
             StringRedisTemplate redis,
             TransactionTemplate tx,
-            Clock clock) {
+            Clock clock,
+            com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions) {
+        this.extDefinitions = extDefinitions;
         this.stores = stores;
         this.catalog = catalog;
         this.views = views;
@@ -142,10 +146,10 @@ class CartService implements CartApi {
         List<CartAdjustment> adjustments = new ArrayList<>();
         Mutation result = mutate(owner, (m, adj) -> {
             long plan = cmd.planId() == null ? 0 : cmd.planId();
-            String attrKey = "";
-            if (cmd.extAttrs() != null && !cmd.extAttrs().isEmpty()) {
-                adj.add(CartAdjustment.keyed(null, "ATTR_DROPPED", MessageText.of("cart.adjustment.ATTR_DROPPED")));
-            }
+            // 买家选择的扩展属性（CartAddCheckExt）：校验取值，attr_key 参与行身份
+            Map<String, String> attrs =
+                    com.yuanyuan.trade.domain.LineAttrs.requireValid(extDefinitions.all(), o, cmd.extAttrs());
+            String attrKey = TradeKeys.attrKey(attrs);
             Optional<CartModel.Line> existing = m.find(cmd.offerId(), plan, serviceKey, attrKey);
             CartModel.Line line;
             if (existing.isPresent()) {
@@ -165,6 +169,8 @@ class CartService implements CartApi {
                 line.selected = true;
                 line.serviceOfferIds = services;
                 line.serviceKey = serviceKey;
+                line.extAttrs = attrs;
+                line.attrKey = attrKey;
                 line.addPrice = facts.prices().get(o.offerId()).unitPrice();
                 line.createdAt = clock.instant();
                 line.lineKey = owner.userId() == null ? CartModel.guestKey(line) : "new:" + UUID.randomUUID();
@@ -296,11 +302,7 @@ class CartService implements CartApi {
             case CartAction.ChangeSku c -> changeSku(owner, m, c, facts, adj);
             case CartAction.ChangeServices c -> changeServices(owner, m, c, facts, adj);
             case CartAction.ChangeLineAttrs c -> {
-                line(m, c.lineKey());
-                if (c.extAttrs() != null && !c.extAttrs().isEmpty()) {
-                    adj.add(CartAdjustment.keyed(
-                            c.lineKey(), "ATTR_DROPPED", MessageText.of("cart.adjustment.ATTR_DROPPED")));
-                }
+                changeLineAttrs(owner, m, c, facts, adj);
             }
             case CartAction.Remove r -> {
                 for (CartModel.Line l : keys(m, r.lineKeys())) {
@@ -343,6 +345,14 @@ class CartService implements CartApi {
         if (notAllowed != null) {
             throw new BizException(TradeError.TRADE_CART_NOT_ALLOWED, notAllowed);
         }
+        // 保留新规格同样支持的买家属性，不支持的移除并提示（专题“模型扩展与打标”§7）
+        Map<String, String> kept =
+                com.yuanyuan.trade.domain.LineAttrs.retainSupported(extDefinitions.all(), to, l.extAttrs);
+        if (kept.size() != l.extAttrs.size()) {
+            adj.add(CartAdjustment.keyed(l.lineKey, "ATTR_DROPPED", MessageText.of("cart.adjustment.ATTR_DROPPED")));
+        }
+        l.extAttrs = kept;
+        l.attrKey = TradeKeys.attrKey(kept);
         Optional<CartModel.Line> target = m.find(to.offerId(), l.planId, l.serviceKey, l.attrKey);
         if (target.isPresent()) {
             CartModel.Line t = target.get();
@@ -359,6 +369,39 @@ class CartService implements CartApi {
             l.lineKey = CartModel.guestKey(l);
         }
         cap(owner, m, l, facts, adj);
+    }
+
+    /** ChangeLineAttrs：修改后与已有行的 attr_key 相同则合并。 */
+    private void changeLineAttrs(
+            CartOwner owner,
+            CartModel m,
+            CartAction.ChangeLineAttrs c,
+            CartCatalog.Facts facts,
+            List<CartAdjustment> adj) {
+        CartModel.Line l = line(m, c.lineKey());
+        OfferSnapshotView o = facts.offers().get(l.offerId);
+        if (o == null) {
+            throw new BizException(
+                    TradeError.TRADE_CART_NOT_ALLOWED,
+                    MessageText.variant(TradeError.TRADE_CART_NOT_ALLOWED, "unavailable"));
+        }
+        Map<String, String> attrs =
+                com.yuanyuan.trade.domain.LineAttrs.requireValid(extDefinitions.all(), o, c.extAttrs());
+        String key = TradeKeys.attrKey(attrs);
+        Optional<CartModel.Line> same =
+                m.find(l.offerId, l.planId, l.serviceKey, key).filter(x -> x != l);
+        if (same.isPresent()) {
+            same.get().quantity = same.get().quantity.plus(l.quantity);
+            m.lines.remove(l);
+            adj.add(CartAdjustment.keyed(same.get().lineKey, "MERGED", MessageText.of("cart.adjustment.MERGED")));
+            cap(owner, m, same.get(), facts, adj);
+            return;
+        }
+        l.extAttrs = attrs;
+        l.attrKey = key;
+        if (owner.userId() == null) {
+            l.lineKey = CartModel.guestKey(l);
+        }
     }
 
     /**

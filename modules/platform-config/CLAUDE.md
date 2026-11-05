@@ -30,3 +30,7 @@
 - `JobOpsApi`（调用方：web-admin、shop-app 的 worker）：大盘 listJobs、运行记录 listRuns、登记手动执行 requestRun（锁任务行，只允许一个排队或执行中）；worker 侧 register、recordFinished（独立事务）、pendingRuns、claimRun、finishRun、expireStaleRuns、purgeRuns
 - 表 job_status、job_run（V202612224701）；错误码 CONFIG_JOB_NOT_FOUND / MANUAL_FORBIDDEN / RUN_CONFLICT
 - 测试：app `AdminContentOpsIntegrationTest`（表上状态流转）、`app/ops/ManualJobRunnerTest`（worker 侧）
+
+## 功能收尾 C（变更 iteration-5 #350、#375）
+- `ExtDefinitionAdminApi`、`ExtDefinitionQueryApi`（30 秒快照）、`ExtDefinitionView`、`ExtValues`（值校验）；`domain/ExtDefinitionRules`；表 ext_definition、ext_capability_bit；事件 ExtDefinitionChanged
+- 测试 `domain/ExtDefinitionRulesTest`；app `TagsRulesSlaIntegrationTest`

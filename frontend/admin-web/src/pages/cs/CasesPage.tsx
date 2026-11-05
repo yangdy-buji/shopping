@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Button, Card, Checkbox, Form, Input, Select, Table, Tag } from "antd";
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { CASE_STATUS, CASE_TYPE, csApi, slaState, time, type CaseFilter, type CaseItem } from "./csApi";
 
 /** 投诉与举报（迭代 5 切片 5D）：同一统一队列，只看投诉、举报与侵权通知。 */
@@ -13,7 +13,10 @@ export function ComplaintsPage() {
  * 客服队列（管理后台 #24 统一队列）：按处理时限剩余时间排序（后端排序），按状态、类型、时限、我的工单与关键字（工单号、订单号、售后单号、主题）筛选。
  */
 export function CasesPage({ title = "客服队列", types }: { title?: string; types?: string[] } = {}) {
-  const [filter, setFilter] = useState<CaseFilter>({});
+  // 工作台待办跳转带 ?sla=ESCALATED
+  const [params] = useSearchParams();
+  const initialSla = params.get("sla") ?? undefined;
+  const [filter, setFilter] = useState<CaseFilter>(initialSla ? { sla: initialSla } : {});
   const [page, setPage] = useState(1);
   const effective = { ...filter, types: filter.types ?? types?.join(",") };
   const cases = useQuery({ queryKey: ["cs-cases", effective, page], queryFn: () => csApi.cases(effective, page) });
@@ -23,6 +26,7 @@ export function CasesPage({ title = "客服队列", types }: { title?: string; t
       <Form
         layout="inline"
         style={{ marginBottom: 16 }}
+        initialValues={initialSla ? { sla: initialSla } : undefined}
         onFinish={(v: CaseFilter) => {
           setPage(1);
           setFilter({ ...v });
@@ -52,6 +56,7 @@ export function CasesPage({ title = "客服队列", types }: { title?: string; t
             options={[
               { value: "BREACHING", label: "即将超时" },
               { value: "BREACHED", label: "已超时" },
+              { value: "ESCALATED", label: "已升级" },
             ]}
           />
         </Form.Item>
@@ -86,7 +91,12 @@ export function CasesPage({ title = "客服队列", types }: { title?: string; t
             key: "sla",
             render: (_: unknown, r: CaseItem) => {
               const s = slaState(r);
-              return <Tag color={s.color}>{s.label}</Tag>;
+              return (
+                <>
+                  <Tag color={s.color}>{s.label}</Tag>
+                  {(r.escalationLevel ?? 0) > 0 && <Tag color="red">已升级 L{r.escalationLevel}</Tag>}
+                </>
+              );
             },
           },
           { title: "订单", dataIndex: "orderNo" },

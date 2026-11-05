@@ -70,6 +70,7 @@ class OfferService implements OfferSellerApi {
     private final ProductSubmissionMapper submissions;
     private final WarrantyTermsMapper warranties;
     private final OfferShelfService shelf;
+    private final EntityTagService entityTags;
     private final BrandAuthorizationService brandAuth;
     private final CategoryService templates;
     private final ProductSupport support;
@@ -82,6 +83,7 @@ class OfferService implements OfferSellerApi {
             ProductSubmissionMapper submissions,
             WarrantyTermsMapper warranties,
             OfferShelfService shelf,
+            EntityTagService entityTags,
             BrandAuthorizationService brandAuth,
             CategoryService templates,
             ProductSupport support,
@@ -93,6 +95,7 @@ class OfferService implements OfferSellerApi {
         this.submissions = submissions;
         this.warranties = warranties;
         this.shelf = shelf;
+        this.entityTags = entityTags;
         this.brandAuth = brandAuth;
         this.templates = templates;
         this.support = support;
@@ -374,7 +377,7 @@ class OfferService implements OfferSellerApi {
     @Override
     @org.springframework.transaction.annotation.Transactional
     public int updateCapabilities(long sellerId, UpdateCapabilitiesCommand cmd) {
-        return shelf.updateCapabilities(sellerId, cmd);
+        return entityTags.updateCapabilities(sellerId, cmd);
     }
 
     // ---------- 保修条款 ----------

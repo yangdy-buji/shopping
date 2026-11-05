@@ -57,6 +57,7 @@ class ListingProtocolService implements ListingProtocolApi {
 
     private final ListingCatalogSource catalog;
     private final ListingConverter converter;
+    private final ComplianceRuleBook ruleBook;
     private final ListingImageInspector images;
     private final ListingImageStore imageStore;
     private final ListingUploads uploads;
@@ -77,7 +78,9 @@ class ListingProtocolService implements ListingProtocolApi {
             ListingSubmissions store,
             IdGenerator ids,
             TransactionTemplate tx,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events,
+            ComplianceRuleBook ruleBook) {
+        this.ruleBook = ruleBook;
         this.catalog = catalog;
         this.converter = converter;
         this.images = images;
@@ -222,6 +225,11 @@ class ListingProtocolService implements ListingProtocolApi {
     ValidationLookups lookups(ListingCaller caller, ListingDocument doc) {
         long sellerId = caller.sellerId();
         return new ValidationLookups() {
+            @Override
+            public com.yuanyuan.product.domain.listing.RuleBook contentRules() {
+                return ruleBook.current();
+            }
+
             @Override
             public Optional<ListingCatalog.Category> category(long categoryId) {
                 return catalog.findCategory(categoryId);

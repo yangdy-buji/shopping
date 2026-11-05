@@ -529,6 +529,7 @@ class DeliveryControl {
         d.autoLabelAt = base.deliveryBy == DeliveryBy.SELLER ? null : relabelAt(base);
         d.labelAttempts = 0;
         d.shipRemark = base.shipRemark;
+        d.workInstructions = base.workInstructions;
         d.promisedShipBy = FulfillmentStore.ldt(now.plus(Duration.ofDays(3)));
         d.currentShipBy = d.promisedShipBy;
         d.delayNoticeStatus = DelayNoticeStatus.NONE.name();

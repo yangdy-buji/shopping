@@ -73,3 +73,7 @@
 
 ## 波次 1 遗留修复 W1F（变更 iteration-5 #185）
 - `CsPrivacyHandler.anonymizeCase`（删除请求与 2 年留存共用）事务提交后删除投诉证据对象（ObjectStorage.delete，只删 cs/complaint/ 前缀，失败只记日志）；法律保留的工单不动
+
+## 功能收尾 C（变更 iteration-5 #362–#365）
+- `domain/BusinessCalendar`、`domain/SlaRules`；`application/CaseSla`（策略、截止、暂停恢复）、`CaseSlaService`（升级、分派，实现 `api/CsSettingsApi`）、`CaseSlaJob`（cs.case-sla）、`CaseAutoAssignListener`；事件 CaseSlaEscalated；表 cs_queue_member，cs_case.sla_escalated_at；待办 CASE_ESCALATED；sys_config cs.sla.holidays、cs.sla.re-escalate-minutes。上文“CaseSlaJob 属削减线 4”不再成立
+- 测试 `domain/SlaRulesTest`；app `TagsRulesSlaIntegrationTest`

@@ -57,6 +57,9 @@ class CaseQueries {
         String deadline = "COALESCE(sla_first_response_at, sla_resolve_at)";
         if ("BREACHED".equals(q.sla())) {
             w.apply(deadline + " < {0}", now);
+        } else if ("ESCALATED".equals(q.sla())) {
+            w.gt("escalation_level", 0);
+            w.notIn("status", List.of(CaseStatus.RESOLVED.name(), CaseStatus.CLOSED.name()));
         } else if ("BREACHING".equals(q.sla())) {
             w.apply(deadline + " >= {0} AND " + deadline + " < {1}", now, now.plusHours(2));
         }

@@ -22,6 +22,10 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-events</artifactId>
     </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>platform-config</artifactId>
+    </dependency>
     <!-- api 复用 AmountComponent、ItemType、PriceWarning；计价流水线与分摊（迭代 2） -->
     <dependency>
       <groupId>com.yuanyuan</groupId>

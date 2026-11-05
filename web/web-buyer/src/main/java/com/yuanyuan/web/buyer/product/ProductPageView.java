@@ -113,7 +113,13 @@ public record ProductPageView(
             Price price,
             boolean inStock,
             boolean purchasable,
-            Map<String, Object> virtualTerms) {}
+            Map<String, Object> virtualTerms,
+            List<AttrChoice> attrChoices) {}
+
+    /** 买家可选属性（如礼品装箱单，专题“模型扩展与打标”）：加购时带上选中值，不收费。 */
+    public record AttrChoice(String code, String label, boolean required, List<AttrChoiceValue> values) {}
+
+    public record AttrChoiceValue(String value, String label) {}
 
     public record Returns(boolean returnable, int returnDays, boolean buyerPaysReturnShipping) {
         static Returns of(ReturnPolicy r) {

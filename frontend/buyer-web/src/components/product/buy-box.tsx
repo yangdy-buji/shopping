@@ -24,7 +24,12 @@ export function BuyBox({ page, offer }: { page: ProductPage; offer: ProductOffer
         <p className="text-sm">We don&apos;t know when or if this item will be back in stock.</p>
       )}
       {inStock && offer?.offerId && offer.purchasable !== false ? (
-        <PurchaseWithServices offerId={offer.offerId} returnTo={page.url ?? "/"} price={offer.price?.unitPrice} />
+        <PurchaseWithServices
+          offerId={offer.offerId}
+          returnTo={page.url ?? "/"}
+          price={offer.price?.unitPrice}
+          attrChoices={offer.attrChoices}
+        />
       ) : (
         <div className="space-y-1">
           <Button className="w-full" disabled aria-describedby="cart-note">

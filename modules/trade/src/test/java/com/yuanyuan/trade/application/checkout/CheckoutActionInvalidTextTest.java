@@ -57,10 +57,12 @@ class CheckoutActionInvalidTextTest {
                 "lastLine",
                 "At least one item is required.");
         invalid(
-                () -> new CheckoutActionHandlers.ChangeLineAttrs()
+                () -> new CheckoutActionHandlers.ChangeLineAttrs(
+                                mock(com.yuanyuan.product.api.OfferInternalApi.class),
+                                mock(com.yuanyuan.config.api.ExtDefinitionQueryApi.class))
                         .apply(input("L1"), new CheckoutAction.ChangeLineAttrs("L1", Map.of("a", "b")), CTX),
-                "lineAttrsUnavailable",
-                "Item options aren't available yet.");
+                "lineGone",
+                "This item is no longer in your order.");
         var address = new CheckoutActionHandlers.SetAddress(mock(BuyerApi.class));
         invalid(
                 () -> address.apply(input("L1"), new CheckoutAction.SetAddress(null, null), CTX),

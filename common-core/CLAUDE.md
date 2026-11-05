@@ -43,3 +43,6 @@
 
 ## 迭代 6 切片 6A（变更 iteration-5 #120）
 - `model/ServiceType` 从商品 api 下沉（deliveredByProvider、combinedVisit、onSite）；`FulfillmentType` 追加 SERVICE_APPOINTMENT（只用于服务 offer 与服务履约单，不作拆单维度）；资源文件追加切片 6A 段
+
+## 功能收尾 C（变更 iteration-5 #350）
+- `common.ext.Capability`（能力枚举与位号，offer.cap_flags、ext_capability_bit 同一份）；资源文件追加切片 C 段

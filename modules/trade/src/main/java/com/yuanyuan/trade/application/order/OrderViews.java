@@ -48,6 +48,7 @@ public class OrderViews {
     private final SysConfig config;
     private final com.yuanyuan.trade.infrastructure.OrderDisputeMapper disputes;
     private final ServiceAppointmentApi appointments;
+    private final com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions;
 
     OrderViews(
             OrderLines orders,
@@ -55,7 +56,9 @@ public class OrderViews {
             Clock clock,
             SysConfig config,
             com.yuanyuan.trade.infrastructure.OrderDisputeMapper disputes,
-            ServiceAppointmentApi appointments) {
+            ServiceAppointmentApi appointments,
+            com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions) {
+        this.extDefinitions = extDefinitions;
         this.appointments = appointments;
         this.disputes = disputes;
         this.orders = orders;
@@ -244,7 +247,8 @@ public class OrderViews {
                     Money.usd(i.discountAmount),
                     Money.usd(i.payAmount),
                     AftersaleSummary.valueOf(i.aftersaleStatus),
-                    TradeJson.readStringMap(i.extAttrs),
+                    com.yuanyuan.trade.domain.LineAttrs.buyerVisible(
+                            extDefinitions.all(), TradeJson.readStringMap(i.extAttrs)),
                     serviceStatus(workOrders.get(i.itemId))));
         }
         return out;

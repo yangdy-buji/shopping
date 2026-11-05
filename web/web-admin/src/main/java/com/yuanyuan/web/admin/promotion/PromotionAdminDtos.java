@@ -40,7 +40,30 @@ final class PromotionAdminDtos {
             List<String> offerIds,
             List<String> excludeProductIds,
             List<String> excludeOfferIds,
-            Boolean includeServices) {
+            Boolean includeServices,
+            java.util.Set<String> tagCodes,
+            java.util.Set<String> excludeTagCodes) {
+
+        /** 追加标签圈品前的构造器。 */
+        PromoScope(
+                List<String> categoryIds,
+                List<String> brandIds,
+                List<String> productIds,
+                List<String> offerIds,
+                List<String> excludeProductIds,
+                List<String> excludeOfferIds,
+                Boolean includeServices) {
+            this(
+                    categoryIds,
+                    brandIds,
+                    productIds,
+                    offerIds,
+                    excludeProductIds,
+                    excludeOfferIds,
+                    includeServices,
+                    null,
+                    null);
+        }
 
         static PromoScope of(ScopeRule s) {
             if (s == null) {
@@ -53,7 +76,9 @@ final class PromotionAdminDtos {
                     strings(s.offerIds()),
                     strings(s.excludeProductIds()),
                     strings(s.excludeOfferIds()),
-                    s.includeServices());
+                    s.includeServices(),
+                    s.tagCodes(),
+                    s.excludeTagCodes());
         }
 
         ScopeRule toRule() {
@@ -65,8 +90,8 @@ final class PromotionAdminDtos {
                     ids(offerIds),
                     ids(excludeProductIds),
                     ids(excludeOfferIds),
-                    null,
-                    null,
+                    tagCodes,
+                    excludeTagCodes,
                     Boolean.TRUE.equals(includeServices),
                     true);
         }

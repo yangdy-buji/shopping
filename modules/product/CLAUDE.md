@@ -177,3 +177,9 @@ category、attribute、attribute_value、category_attribute、brand、frontend_c
 
 ## 验收修复 B（变更 iteration-5 #320–#349）
 - `OfferSellerApi.updateCapabilities`（只改位 0、位 3）、`OfferEditView.notSearchable / priceHidden`；`OfferInternalApi.recentUnitsSold`（搜索排序）；`ReviewEligibilityListener.on(VoucherRedemptionReversed)` 收回未评价的资格
+
+## 功能收尾 C（变更 iteration-5 #351–#354、#368–#373）
+- 标签：`api/EntityTagApi`、`application/offer/EntityTagService`（cap_flags 只由这里物化，`updateCapabilities` 写标签）、`EntityTagJobs`（product.tag-expiry、product.tag-rule-apply）、`ExtDefinitionListener`、`domain/offer/TagMaterializer`；表 entity_tag、tag_rule；快照 `OfferSnapshotView.tags / extAttrOptions / propagatedAttrs` 有值；依赖追加 platform-config
+- 规则库：`api/ComplianceRulesApi`、`application/listing/ComplianceRuleBook`（30 秒快照）、`ComplianceRulesService`、`ComplianceInspectionJob`；`domain/listing/RuleBook`（判定）、`ContentRules`（结构规则与种子）、`ComplianceInspection`；`ValidationLookups.contentRules()` 默认内置；表 compliance_rule_set、compliance_inspection_case、compliance_whitelist
+- 技能包 1.6.0
+- 测试：`domain/offer/TagMaterializerTest`、`domain/listing/RuleBookTest`；app `TagsRulesSlaIntegrationTest`

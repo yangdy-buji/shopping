@@ -53,6 +53,7 @@ class CatalogListingSource implements ListingCatalogSource {
     private static final Set<String> COMPLIANCE = Set.of("PROP65", "HAZMAT", "CHILDREN", "BATTERIES");
     private static final TypeReference<List<String>> STRINGS = new TypeReference<>() {};
 
+    private final ComplianceRuleBook ruleBook;
     private final CategoryMapper categories;
     private final CategoryAttributeMapper templates;
     private final AttributeValueMapper values;
@@ -72,7 +73,9 @@ class CatalogListingSource implements ListingCatalogSource {
             OfferMapper offers,
             WarrantyTermsMapper warranties,
             CategoryService catalog,
-            ProductSupport support) {
+            ProductSupport support,
+            ComplianceRuleBook ruleBook) {
+        this.ruleBook = ruleBook;
         this.categories = categories;
         this.templates = templates;
         this.values = values;
@@ -101,6 +104,8 @@ class CatalogListingSource implements ListingCatalogSource {
                 flags.add(f.trim().toUpperCase(Locale.ROOT));
             }
         }
+        // 规则库的类目必备警示与类目自身的标记取并集（只增不减，已有类目的要求不会被放宽）
+        flags.addAll(ruleBook.current().requiredFlags(c.path));
         boolean netContent = flags.contains(NET_CONTENT_FLAG);
         flags.retainAll(COMPLIANCE);
         return new ListingCatalog.Category(

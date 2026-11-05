@@ -194,6 +194,16 @@ final class CheckoutActionHandlers {
     /** CHANGE_LINE_ATTRS（FULL）：一期扩展参数未启用，非空参数拒绝。 */
     @Component
     static class ChangeLineAttrs implements CheckoutActionHandler<CheckoutAction.ChangeLineAttrs> {
+        private final com.yuanyuan.product.api.OfferInternalApi offers;
+        private final com.yuanyuan.config.api.ExtDefinitionQueryApi definitions;
+
+        ChangeLineAttrs(
+                com.yuanyuan.product.api.OfferInternalApi offers,
+                com.yuanyuan.config.api.ExtDefinitionQueryApi definitions) {
+            this.offers = offers;
+            this.definitions = definitions;
+        }
+
         public Class<CheckoutAction.ChangeLineAttrs> actionType() {
             return CheckoutAction.ChangeLineAttrs.class;
         }
@@ -202,12 +212,21 @@ final class CheckoutActionHandlers {
             return RecalcScope.FULL;
         }
 
+        /** 只改会话、不回写购物车；校验与加购同一套（LineAttrs）。 */
         public Outcome apply(Input in, CheckoutAction.ChangeLineAttrs a, Context ctx) {
-            line(in, a.lineKey());
-            if (a.extAttrs() != null && !a.extAttrs().isEmpty()) {
-                throw new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "lineAttrsUnavailable"));
+            LineInput target = line(in, a.lineKey());
+            var snapshots = offers.batchGetOfferSnapshot(List.of(target.offerId()));
+            if (snapshots.isEmpty()) {
+                throw new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "lineGone"));
             }
-            return Outcome.of(in);
+            com.yuanyuan.trade.domain.LineAttrs.Check c =
+                    com.yuanyuan.trade.domain.LineAttrs.check(definitions.all(), snapshots.getFirst(), a.extAttrs());
+            if (!c.invalid().isEmpty() || !c.missing().isEmpty()) {
+                throw new Invalid(MessageText.variant(TradeError.CHECKOUT_ACTION_INVALID, "lineAttrs"));
+            }
+            return Outcome.of(in.withLines(in.lines().stream()
+                    .map(l -> l.lineKey().equals(a.lineKey()) ? l.withExtAttrs(c.kept()) : l)
+                    .toList()));
         }
     }
 

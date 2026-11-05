@@ -1,5 +1,6 @@
 "use client";
 
+import { lineAttrText } from "@/lib/trade";
 import { ApiError } from "@yuanyuan/api-client";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -19,6 +20,7 @@ interface LineData {
   title?: string;
   image?: string;
   saleAttrs?: string[];
+  extAttrs?: Record<string, string>;
   quantity: string;
   currentPrice?: MoneyData;
   addPrice?: MoneyData;
@@ -199,6 +201,7 @@ function CartLine({ page, line, apply }: { page: NonNullable<ReturnType<typeof u
       <div className="flex-1 space-y-1">
         <p className="font-medium">{d.title}</p>
         {d.saleAttrs && d.saleAttrs.length > 0 && <p className="text-sm text-ink-muted">{d.saleAttrs.join(" · ")}</p>}
+        {lineAttrText(d.extAttrs) && <p className="text-sm text-ink-muted">{lineAttrText(d.extAttrs)}</p>}
         {d.invalidReason ? (
           <p className="text-sm text-danger-600">{reasonText(d.invalidReason)}</p>
         ) : (

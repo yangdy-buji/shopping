@@ -168,7 +168,13 @@ class CheckoutService implements CheckoutApi {
                 continue;
             }
             lines.add(new CheckoutSession.LineInput(
-                    key, b.offerId(), b.planId(), b.quantity(), services, Map.of(), null));
+                    key,
+                    b.offerId(),
+                    b.planId(),
+                    b.quantity(),
+                    services,
+                    b.extAttrs() == null ? Map.of() : b.extAttrs(),
+                    null));
         }
         return new SessionSource(lines, new LinkedHashMap<>(), Map.of());
     }

@@ -222,8 +222,28 @@ class ProductPageAssembler {
                             b.fulfillmentDisplay() == null
                                             || b.fulfillmentDisplay().isEmpty()
                                     ? null
-                                    : b.fulfillmentDisplay());
+                                    : b.fulfillmentDisplay(),
+                            attrChoices(b.extAttrOptions()));
                 })
+                .toList();
+    }
+
+    static List<ProductPageView.AttrChoice> attrChoices(List<com.yuanyuan.product.api.ExtAttrOption> options) {
+        if (options == null) {
+            return List.of();
+        }
+        return options.stream()
+                .map(o -> new ProductPageView.AttrChoice(
+                        o.code(),
+                        o.label(),
+                        o.required(),
+                        o.values().stream()
+                                .map(v -> new ProductPageView.AttrChoiceValue(
+                                        v,
+                                        o.valueLabels() == null
+                                                ? v
+                                                : o.valueLabels().getOrDefault(v, v)))
+                                .toList()))
                 .toList();
     }
 

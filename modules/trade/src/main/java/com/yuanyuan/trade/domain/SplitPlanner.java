@@ -49,7 +49,34 @@ public final class SplitPlanner {
             Long warehouseId,
             String shipFromZip,
             String shipFromState,
-            boolean providerDelivery) {
+            boolean providerDelivery,
+            String splitTag) {
+
+        /** 不含按标签分组的构造。 */
+        public SplitLine(
+                String lineKey,
+                ItemType itemType,
+                String parentLineKey,
+                long sellerId,
+                FulfillmentType fulfillmentType,
+                DeliveryBy deliveryBy,
+                Long warehouseId,
+                String shipFromZip,
+                String shipFromState,
+                boolean providerDelivery) {
+            this(
+                    lineKey,
+                    itemType,
+                    parentLineKey,
+                    sellerId,
+                    fulfillmentType,
+                    deliveryBy,
+                    warehouseId,
+                    shipFromZip,
+                    shipFromState,
+                    providerDelivery,
+                    null);
+        }
 
         /** 不含服务方配送的构造。 */
         public SplitLine(
@@ -165,7 +192,9 @@ public final class SplitPlanner {
         String dims = "SELLER=" + l.sellerId() + "|FT=" + l.fulfillmentType()
                 + (l.physical() ? "|DB=" + l.deliveryBy() + "|WH=" + l.warehouseId() : "")
                 // 拆单维度 SHIP_MODE（iteration-5 #123）：只有服务方配送才追加，普通订单的 groupKey 不变
-                + (l.providerDelivery() ? "|SM=PROVIDER_DELIVERY" : "");
+                + (l.providerDelivery() ? "|SM=PROVIDER_DELIVERY" : "")
+                // 按标签分组（大件单独成组，专题“模型扩展与打标”§6）：只有命中才追加，普通订单的 groupKey 不变
+                + (l.physical() && l.splitTag() != null ? "|TAG=" + l.splitTag() : "");
         return "G" + Hashes.sha256Hex(dims).substring(0, 12);
     }
 

@@ -8,6 +8,7 @@ import { ProductGallery } from "./product-gallery";
 import { ProductUnavailable } from "./product-unavailable";
 import { VariantSelector } from "./variant-selector";
 import { variantGroups } from "@/lib/product";
+import { lineAttrText } from "@/lib/trade";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 
@@ -66,6 +67,51 @@ describe("VariantSelector", () => {
 });
 
 describe("BuyBox", () => {
+  it("买家可选属性：必选没选不能加购，选了随请求带上", async () => {
+    const fetchMock = vi.fn(async (url: string) =>
+      new Response(JSON.stringify(String(url).endsWith("/cart/items") ? { messages: [] } : []), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const offer = {
+      ...offerFixture(),
+      attrChoices: [
+        {
+          code: "plat.packing_slip",
+          label: "Packing slip",
+          required: true,
+          values: [
+            { value: "STANDARD", label: "Standard" },
+            { value: "GIFT", label: "Gift (no prices)" },
+          ],
+        },
+      ],
+    };
+    render(<BuyBox page={pageFixture({ offers: [offer] })} offer={offer} />);
+    const add = (await screen.findByRole("button", { name: "Add to cart" })) as HTMLButtonElement;
+    expect(add.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Packing slip"), { target: { value: "GIFT" } });
+    expect(add.disabled).toBe(false);
+    fireEvent.click(add);
+    await vi.waitFor(() => {
+      const call = fetchMock.mock.calls.map((c) => c as unknown[]).find((c) => String(c[0]).endsWith("/cart/items"));
+      expect(JSON.parse(String((call?.[1] as RequestInit).body)).extAttrs).toEqual({ "plat.packing_slip": "GIFT" });
+    });
+    await screen.findByText("Added to your cart.");
+    fireEvent.click(screen.getByRole("button", { name: "Buy now" }));
+    await vi.waitFor(() => {
+      const call = fetchMock.mock.calls.map((c) => c as unknown[]).find((c) => String(c[0]).endsWith("/checkout/sessions"));
+      expect(JSON.parse(String((call?.[1] as RequestInit).body)).buyNowLines[0].extAttrs).toEqual({ "plat.packing_slip": "GIFT" });
+    });
+    fireEvent.change(screen.getByLabelText("Packing slip"), { target: { value: "" } });
+    expect(add.disabled).toBe(true);
+    expect(lineAttrText({ "plat.packing_slip": "GIFT" })).toBe("Packing slip: Gift");
+    expect(lineAttrText(undefined)).toBe("");
+    vi.unstubAllGlobals();
+  });
+
   it("有货：可加入购物车与立即购买；退货与保修", () => {
     render(<BuyBox page={pageFixture()} offer={offerFixture()} />);
     expect(screen.getByTestId("availability").textContent).toBe("In stock");

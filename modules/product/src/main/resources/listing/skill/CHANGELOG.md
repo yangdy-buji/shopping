@@ -1,5 +1,10 @@
 # Changelog — listing-publisher
 
+## 1.6.0 — 2026-11-04
+- Content rules (prohibited words, price and promotion wording, health claims, words allowed in all caps) now live in a versioned rule library the platform can update. The first version is identical to the previous built-in rules, so results don't change today. The local `check_listing.py` is a fast first pass; `validate_listing` is always the authority.
+- A rule update can add required compliance warnings to a category. They show up as required fields in that category's spec and as COMPLIANCE_REQUIRED from the validator, so fetch the spec again when its ETag changes.
+- Items already on sale are inspected against the current rules. A hit can lead to the offer being taken down; update the listing and submit a new revision to fix it.
+
 ## 1.5.0 — 2026-11-04
 - `serviceOptions` now takes effect: when the list is present it replaces the services attached to every offer in the document (`[]` removes them); when it is omitted, existing services stay as they are. Validation reports a `serviceOfferId` that is not one of your service offers (ENUM_NOT_ALLOWED), a repeated id (FIELD_TYPE), and services on anything other than a physical item delivered by the platform (ENUM_NOT_ALLOWED on `serviceOptions`). Changes apply immediately, like other offer settings.
 - Each published version is now an immutable directory: `/skills/listing/<version>/` never changes, `v1` and `latest` move only when a new version is released.

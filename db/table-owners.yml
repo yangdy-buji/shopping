@@ -12,6 +12,8 @@ infra:
   - shedlock
   - id_worker_lease
 config:
+  - ext_definition
+  - ext_capability_bit
   - sys_config
   - feature_flag
   - job_status
@@ -79,6 +81,11 @@ inventory:
   - stock_velocity
   - zip3_region
 product:
+  - compliance_rule_set
+  - compliance_inspection_case
+  - compliance_whitelist
+  - entity_tag
+  - tag_rule
   - recall_case
   - offer_daily_sales
   - offer_price
@@ -131,6 +138,7 @@ search:
   - cms_page
   - cms_page_version
 trade:
+  - order_tag
   - recall_notice_task
   - recall_notice
   - recall_notice_item
@@ -230,6 +238,7 @@ channel-tax:
   - tax_transaction
   - tax_reversal
 cs:
+  - cs_queue_member
   - cs_case
   - cs_external_binding
   - cs_contact

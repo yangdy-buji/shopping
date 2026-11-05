@@ -30,6 +30,13 @@ final class TodoCatalog {
                     List.of(Permissions.LISTING_SUBMISSION, Permissions.PRODUCT_REVIEW),
                     "/listing/submissions"),
             new Entry(
+                    "INSPECTION_CASE_OPEN",
+                    "OPS",
+                    "待处理巡检案件",
+                    List.of(Permissions.LISTING_INSPECTION),
+                    "/listing/inspection"),
+            new Entry("RULESET_PENDING_REVIEW", "OPS", "待复核合规规则", List.of(Permissions.LISTING_RULES), "/listing/rules"),
+            new Entry(
                     "LISTING_REVIEW_OVERDUE",
                     "OPS",
                     "发品审核已超时",
@@ -121,6 +128,7 @@ final class TodoCatalog {
             // 客服
             new Entry("CASE_UNASSIGNED", "CS", "待分配工单", List.of(Permissions.CS_CASE), "/cs/cases"),
             new Entry("CASE_SLA_BREACHING", "CS", "即将超时 / 已超时工单", List.of(Permissions.CS_CASE), "/cs/cases"),
+            new Entry("CASE_ESCALATED", "CS", "已超时升级工单", List.of(Permissions.CS_CASE), "/cs/cases?sla=ESCALATED"),
             new Entry("COMPLAINT_PENDING_RULING", "CS", "待裁决投诉", List.of(Permissions.CS_COMPLAINT), "/cs/complaints"),
             new Entry(
                     "NOTICE_PENDING_REVIEW",

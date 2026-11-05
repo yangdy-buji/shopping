@@ -258,6 +258,10 @@ public record CheckoutSession(
             Map<String, String> extAttrs,
             Long cartItemId) {
 
+        public LineInput withExtAttrs(Map<String, String> attrs) {
+            return new LineInput(lineKey, offerId, planId, quantity, optionalServiceOfferIds, attrs, cartItemId);
+        }
+
         public LineInput withQuantity(Quantity q) {
             return new LineInput(lineKey, offerId, planId, q, optionalServiceOfferIds, extAttrs, cartItemId);
         }

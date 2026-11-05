@@ -7,8 +7,12 @@ import com.yuanyuan.common.CursorPage;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.config.api.ExtDefinitionQueryApi;
+import com.yuanyuan.config.api.ExtDefinitionView;
 import com.yuanyuan.product.api.BillingMode;
 import com.yuanyuan.product.api.Compliance;
+import com.yuanyuan.product.api.EntityTagApi.AttrOptionInput;
+import com.yuanyuan.product.api.ExtAttrOption;
 import com.yuanyuan.product.api.ItemCondition;
 import com.yuanyuan.product.api.OfferInternalApi;
 import com.yuanyuan.product.api.OfferServiceView;
@@ -26,6 +30,7 @@ import com.yuanyuan.product.application.ProductSupport;
 import com.yuanyuan.product.application.catalog.CategoryService;
 import com.yuanyuan.product.application.catalog.FrontendCategoryService;
 import com.yuanyuan.product.application.catalog.ProductLibraryService;
+import com.yuanyuan.product.domain.offer.TagMaterializer;
 import com.yuanyuan.product.infrastructure.catalog.CategoryMapper;
 import com.yuanyuan.product.infrastructure.catalog.CategoryRow;
 import com.yuanyuan.product.infrastructure.catalog.ProductFamilyRow;
@@ -52,7 +57,11 @@ public class OfferInternalService implements OfferInternalApi {
     private static final TypeReference<List<VariantAttr>> VARIANTS = new TypeReference<>() {};
     private static final TypeReference<List<String>> STRINGS = new TypeReference<>() {};
     private static final TypeReference<Map<String, Object>> MAP = new TypeReference<>() {};
+    private static final TypeReference<Map<String, String>> STRING_MAP = new TypeReference<>() {};
+    private static final TypeReference<List<AttrOptionInput>> ATTR_OPTIONS = new TypeReference<>() {};
 
+    private final ExtDefinitionQueryApi extDefinitions;
+    private final com.yuanyuan.product.application.listing.ComplianceRuleBook ruleBook;
     private final OfferMapper offers;
     private final ProductMapper products;
     private final CategoryMapper categories;
@@ -75,7 +84,11 @@ public class OfferInternalService implements OfferInternalApi {
             FrontendCategoryService frontendCategories,
             ProductSupport support,
             OfferServiceMapper offerServices,
-            com.yuanyuan.product.infrastructure.price.OfferDailySalesMapper dailySales) {
+            com.yuanyuan.product.infrastructure.price.OfferDailySalesMapper dailySales,
+            ExtDefinitionQueryApi extDefinitions,
+            com.yuanyuan.product.application.listing.ComplianceRuleBook ruleBook) {
+        this.ruleBook = ruleBook;
+        this.extDefinitions = extDefinitions;
         this.dailySales = dailySales;
         this.offerServices = offerServices;
         this.offers = offers;
@@ -229,12 +242,56 @@ public class OfferInternalService implements OfferInternalApi {
                 .toList();
     }
 
+    private Map<String, String> stringMap(String json) {
+        return json == null || json.isBlank() ? Map.of() : support.read(json, STRING_MAP);
+    }
+
+    /** 买家可选属性：offer 级优先，否则 product 级；定义已不可写的不再给买家选。 */
+    private List<ExtAttrOption> attrOptions(OfferRow o, ProductRow p) {
+        String json = o.extAttrs != null && !o.extAttrs.isBlank() ? o.extAttrs : p.extAttrs;
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        Map<String, ExtDefinitionView> defs = extDefinitions.all();
+        return support.readList(json, ATTR_OPTIONS).stream()
+                .filter(in -> defs.containsKey(in.code()) && defs.get(in.code()).writable())
+                .map(in -> {
+                    ExtDefinitionView d = defs.get(in.code());
+                    Map<String, String> labels = new java.util.LinkedHashMap<>();
+                    in.values().forEach(v -> labels.put(v, d.label(v)));
+                    return new ExtAttrOption(
+                            d.code(), ExtAttrOption.defaultLabel(d.code()), in.values(), in.required(), labels);
+                })
+                .toList();
+    }
+
+    /** 生效标签中传到购物车或订单行的属性（ATTRIBUTE）。 */
+    private Map<String, String> propagatedAttrs(Map<String, Object> tags) {
+        if (tags.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, ExtDefinitionView> defs = extDefinitions.all();
+        Map<String, String> out = new java.util.LinkedHashMap<>();
+        tags.forEach((code, value) -> {
+            ExtDefinitionView d = defs.get(code);
+            if (d != null
+                    && "ATTRIBUTE".equals(d.kind())
+                    && (d.propagatesTo("CART_ITEM") || d.propagatesTo("ORDER_ITEM"))) {
+                out.put(code, String.valueOf(value));
+            }
+        });
+        return out;
+    }
+
     private OfferSnapshotView snapshot(
             OfferRow o, ProductRow p, CategoryRow c, WarrantyView warranty, List<OfferServiceView> services) {
         SaleMode saleMode = SaleMode.valueOf(o.saleMode);
         ShipRestriction ship = support.read(p.shipRestriction, ShipRestriction.class);
         if (ship == null && c != null) {
-            ship = support.read(c.shipRestriction, ShipRestriction.class);
+            // 规则库的类目配送限制默认值优先于类目自身的默认（iteration-5 #370）
+            ship = ruleBook.current()
+                    .shipDefault(c.path)
+                    .orElseGet(() -> support.read(c.shipRestriction, ShipRestriction.class));
         }
         List<DeliveryBy> deliveryModes =
                 o.deliveryModes == null ? List.of() : support.readDeliveryModes(o.deliveryModes);
@@ -242,6 +299,7 @@ public class OfferInternalService implements OfferInternalApi {
             // 为空按商家默认：自营为平台配送
             deliveryModes = List.of(DeliveryBy.PLATFORM);
         }
+        Map<String, Object> tags = TagMaterializer.merge(stringMap(p.tags), stringMap(o.tags));
         return new OfferSnapshotView(
                 o.id,
                 p.id,
@@ -273,10 +331,10 @@ public class OfferInternalService implements OfferInternalApi {
                 services,
                 support.read(p.compliance, Compliance.class),
                 ship,
-                Map.of(),
-                List.of(),
+                tags,
+                attrOptions(o, p),
                 o.capFlags == null ? 0 : o.capFlags,
-                Map.of(),
+                propagatedAttrs(tags),
                 OfferStatus.valueOf(o.status),
                 ProductStatus.valueOf(p.status),
                 o.version,

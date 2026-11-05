@@ -29,7 +29,11 @@ final class FulfillCommands {
     private FulfillCommands() {}
 
     static FulfillmentApi.FulfillCommand of(
-            ParentOrderRow p, TradeOrderRow o, List<OrderItemRow> items, Instant paidAt) {
+            ParentOrderRow p,
+            TradeOrderRow o,
+            List<OrderItemRow> items,
+            Instant paidAt,
+            Map<String, com.yuanyuan.config.api.ExtDefinitionView> defs) {
         ReceiverSnapshot r = TradeJson.read(o.receiverSnapshot, ReceiverSnapshot.class);
         List<FulfillmentApi.FulfillmentLineDto> lines = items.stream()
                 .map(i -> {
@@ -46,7 +50,12 @@ final class FulfillCommands {
                             Money.usd(i.payAmount),
                             os == null ? null : os.weightLb(),
                             os == null ? null : os.hazmatClass(),
-                            TradeJson.readStringMap(i.extAttrs),
+                            // 传到履约环节的标签与属性（propagate 含 FULFILLMENT），生成作业指引
+                            com.yuanyuan.trade.domain.LineAttrs.forStage(
+                                    defs,
+                                    TradeJson.readStringMap(i.tags),
+                                    TradeJson.readStringMap(i.extAttrs),
+                                    com.yuanyuan.trade.domain.LineAttrs.FULFILLMENT),
                             os == null ? null : os.fulfillmentConfig(),
                             service(i, os));
                 })

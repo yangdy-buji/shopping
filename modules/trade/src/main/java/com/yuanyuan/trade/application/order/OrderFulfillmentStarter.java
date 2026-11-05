@@ -25,7 +25,13 @@ class OrderFulfillmentStarter {
     private final OrderLines orders;
     private final FulfillmentApi fulfillment;
 
-    OrderFulfillmentStarter(OrderLines orders, FulfillmentApi fulfillment) {
+    private final com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions;
+
+    OrderFulfillmentStarter(
+            OrderLines orders,
+            FulfillmentApi fulfillment,
+            com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions) {
+        this.extDefinitions = extDefinitions;
         this.orders = orders;
         this.fulfillment = fulfillment;
     }
@@ -40,6 +46,6 @@ class OrderFulfillmentStarter {
             return;
         }
         ParentOrderRow p = orders.parent(e.parentOrderNo());
-        fulfillment.fulfill(FulfillCommands.of(p, o, orders.itemsOf(o.orderNo), e.paidAt()));
+        fulfillment.fulfill(FulfillCommands.of(p, o, orders.itemsOf(o.orderNo), e.paidAt(), extDefinitions.all()));
     }
 }

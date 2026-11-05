@@ -193,6 +193,19 @@ class OrderFactsService {
 
     /** 售后政策快照（交易 order_item.after_sale_policy：returnDays、refundOnly、freeReturn、policyVersion）。 */
     static PolicySnapshot policy(ItemForAftersale it) {
+        // AftersalePolicyExt：不退不换商品（plat.final_sale，下单快照）无理由退货窗口为 0，仍可按质量问题申请（iteration-5 #359）
+        if (it.extAttrs() != null && it.extAttrs().containsKey("plat.final_sale")) {
+            PolicySnapshot base = basePolicy(it);
+            return new PolicySnapshot(
+                    0,
+                    base.refundOnly(),
+                    base.freeReturn(),
+                    base.policyVersion() == null ? "final_sale" : base.policyVersion());
+        }
+        return basePolicy(it);
+    }
+
+    private static PolicySnapshot basePolicy(ItemForAftersale it) {
         String json = it.afterSalePolicyJson();
         if (json == null || json.isBlank()) {
             return PolicySnapshot.DEFAULT;

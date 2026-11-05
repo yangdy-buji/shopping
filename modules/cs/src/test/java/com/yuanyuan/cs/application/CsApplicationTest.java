@@ -30,7 +30,6 @@ import com.yuanyuan.cs.infrastructure.CaseRow;
 import com.yuanyuan.cs.infrastructure.CompensationMapper;
 import com.yuanyuan.cs.infrastructure.CompensationRow;
 import com.yuanyuan.cs.infrastructure.QueueMapper;
-import com.yuanyuan.cs.infrastructure.SlaPolicyMapper;
 import com.yuanyuan.events.cs.CaseResolved;
 import com.yuanyuan.promotion.api.BuyerCouponApi;
 import com.yuanyuan.promotion.api.CouponStatus;
@@ -65,7 +64,7 @@ class CsApplicationTest {
     CaseService cases = new CaseService(
             caseMapper,
             eventMapper,
-            mock(SlaPolicyMapper.class),
+            mock(CaseSla.class),
             mock(QueueMapper.class),
             mock(BuyerOrderApi.class),
             publisher,

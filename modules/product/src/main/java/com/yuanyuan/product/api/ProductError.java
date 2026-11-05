@@ -38,7 +38,19 @@ public enum ProductError implements ErrorCode {
     PRODUCT_WARRANTY_NOT_FOUND(ErrorCategory.NOT_FOUND, "Warranty terms not found."),
     PRODUCT_BRAND_AUTH_NOT_FOUND(ErrorCategory.NOT_FOUND, "Brand authorization not found."),
     PRODUCT_MEDIA_INVALID(ErrorCategory.INVALID_ARGUMENT, "Only JPEG, PNG or WebP images up to 10 MB are supported."),
-    PRODUCT_RECALL_NOT_FOUND(ErrorCategory.NOT_FOUND, "Recall not found.");
+    PRODUCT_RECALL_NOT_FOUND(ErrorCategory.NOT_FOUND, "Recall not found."),
+    /** 定义不允许这次打标（变体见 PRODUCT_TAG_NOT_ALLOWED.*；变更 iteration-5 #351）。 */
+    PRODUCT_TAG_NOT_ALLOWED(ErrorCategory.BUSINESS_RULE, "This tag can't be applied here."),
+    PRODUCT_RULESET_NOT_FOUND(ErrorCategory.NOT_FOUND, "This rule version does not exist."),
+    /** 规则内容不合法（变体见 PRODUCT_RULESET_INVALID.*）。 */
+    PRODUCT_RULESET_INVALID(ErrorCategory.INVALID_ARGUMENT, "These rules are not valid."),
+    PRODUCT_RULESET_ILLEGAL_STATE(ErrorCategory.CONFLICT, "This rule version can't do that in its current status."),
+    /** 发布人不能复核自己提交的版本。 */
+    PRODUCT_RULESET_SAME_REVIEWER(ErrorCategory.CONFLICT, "Someone else must review these rules."),
+    PRODUCT_INSPECTION_NOT_FOUND(ErrorCategory.NOT_FOUND, "This inspection case does not exist."),
+    PRODUCT_INSPECTION_ILLEGAL_STATE(ErrorCategory.CONFLICT, "This inspection case has already been handled."),
+    /** 每个实体标签与属性合计不超过 32 个。 */
+    PRODUCT_TAG_LIMIT(ErrorCategory.BUSINESS_RULE, "This item already has the maximum number of tags.");
 
     private final ErrorCategory category;
     private final String message;

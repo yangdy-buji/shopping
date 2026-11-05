@@ -292,6 +292,7 @@ class ReallocationListener {
         d.autoLabelAt = base.deliveryBy == DeliveryBy.SELLER ? null : control.relabelAt(base);
         d.labelAttempts = 0;
         d.shipRemark = base.shipRemark;
+        d.workInstructions = base.workInstructions;
         d.promisedShipBy = base.promisedShipBy;
         d.currentShipBy = base.currentShipBy;
         d.promisedDeliveryLatest = base.promisedDeliveryLatest;

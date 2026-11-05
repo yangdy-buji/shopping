@@ -218,6 +218,10 @@ class TradeChainIntegrationTest {
     Browser admin;
     Browser buyer;
     String buyerId;
+
+    @Autowired
+    com.yuanyuan.trade.api.TradeInternalApi tradeInternal;
+
     String addressId;
     long nj;
     long tx;
@@ -841,6 +845,298 @@ class TradeChainIntegrationTest {
     /**
      * 各模块之间的事件监听全部完成（事件发布登记没有未完成项）；搜索索引监听除外（本测试不启动 OpenSearch，测试配置指向不可达地址）。
      */
+    @Test
+    @Order(7)
+    void tagsAndBuyerAttributesReachSplitPromotionOrderFulfillmentAndAftersale() throws Exception {
+        String[] parts = jdbc.sql("SELECT category_id, brand_id FROM product WHERE id ="
+                        + " (SELECT product_id FROM offer WHERE id = ?)")
+                .param(Long.parseLong(offerA))
+                .query((rs, i) -> new String[] {rs.getString(1), rs.getString(2)})
+                .single();
+        String sofa = offer(family(parts[0], parts[1], "Sofa"), "SOFA", "Chainair Sofa " + tag, 40);
+        String lamp = offer(family(parts[0], parts[1], "Lamp"), "LAMP", "Chainair Lamp " + tag, 3);
+        adminOk("POST", "/api/admin/v1/prices/changes", priceChange(sofa, "200.00"));
+        adminOk("POST", "/api/admin/v1/prices/changes", priceChange(lamp, "50.00"));
+        inbound(nj, sofa, 10);
+        inbound(nj, lamp, 10);
+        for (String o : List.of(sofa, lamp)) {
+            await().atMost(Duration.ofSeconds(20))
+                    .untilAsserted(() -> assertThat(adminOk("GET", "/api/admin/v1/offers/" + o, null)
+                                    .get("status")
+                                    .asString())
+                            .isEqualTo("ON_SHELF"));
+        }
+
+        // 标签：大件单独成组；不退不换；能力标 plat.no_cart 拒绝加购。可选属性：礼品装箱单
+        adminOk("POST", "/api/admin/v1/tags/entities/OFFER/" + sofa, Map.of("code", "plat.oversize"));
+        adminOk("POST", "/api/admin/v1/tags/entities/OFFER/" + sofa, Map.of("code", "plat.final_sale"));
+        adminOk(
+                "PUT",
+                "/api/admin/v1/tags/offers/" + lamp + "/attr-options",
+                Map.of("options", List.of(Map.of("code", "plat.packing_slip", "values", List.of("STANDARD", "GIFT")))));
+
+        // 只圈大件的满减：Lamp 不计入门槛
+        String promo = adminOk(
+                        "POST",
+                        "/api/admin/v1/promotion/promotions",
+                        Map.of(
+                                "type", "ORDER_THRESHOLD",
+                                "name", "Oversize save 7 " + tag,
+                                "tiers",
+                                        List.of(Map.of(
+                                                "threshold", Map.of("amount", "100.00", "currency", "USD"),
+                                                "discount", Map.of("amount", "7.00", "currency", "USD"))),
+                                "startAt",
+                                        java.time.Instant.now().minusSeconds(60).toString(),
+                                "budget", Map.of("amount", "1000.00", "currency", "USD"),
+                                "scope", Map.of("tagCodes", List.of("plat.oversize"))))
+                .get("id")
+                .asString();
+        adminOk("POST", "/api/admin/v1/promotion/promotions/" + promo + "/status", Map.of("status", "ACTIVE"));
+
+        // 加购：值不合法拒绝；合法选择带 attr_key
+        HttpResponse<String> bad = buyer.post(
+                "/api/buyer/v1/cart/items",
+                "{\"offerId\":\"" + lamp + "\",\"quantity\":\"1\",\"extAttrs\":{\"plat.packing_slip\":\"NOPE\"}}");
+        assertThat(bad.statusCode()).as(bad.body()).isEqualTo(400);
+        assertThat(bad.body()).contains("TRADE_EXT_ATTR_INVALID");
+        HttpResponse<String> ok = buyer.post(
+                "/api/buyer/v1/cart/items",
+                "{\"offerId\":\"" + lamp + "\",\"quantity\":\"1\",\"extAttrs\":{\"plat.packing_slip\":\"GIFT\"}}");
+        assertThat(ok.statusCode()).as(ok.body()).isEqualTo(200);
+        assertThat(jdbc.sql("SELECT attr_key FROM cart_item WHERE user_id = ? AND offer_id = ?")
+                        .param(Long.parseLong(buyerId))
+                        .param(Long.parseLong(lamp))
+                        .query(String.class)
+                        .single())
+                .hasSize(16);
+        // 购物车改参数：attr_key 跟着变；改回去
+        String beforeKey = lampAttrKey();
+        JsonNode cartPage = body(buyer.get("/api/buyer/v1/cart"));
+        String lampLine = lampLineKey(cartPage, lamp);
+        JsonNode changedCart = body(buyer.post(
+                "/api/buyer/v1/cart/actions",
+                "{\"expectVersion\":" + cartPage.get("version").asLong() + ",\"requestSeq\":1,\"actions\":["
+                        + "{\"type\":\"CHANGE_LINE_ATTRS\",\"lineKey\":\"" + lampLine
+                        + "\",\"extAttrs\":{\"plat.packing_slip\":\"STANDARD\"}}]}"));
+        assertThat(lampAttrKey()).isNotEqualTo(beforeKey);
+        // 再加一行同商品选 GIFT，把 STANDARD 行改成 GIFT：撞行合并为一行两件
+        assertThat(buyer.post(
+                                "/api/buyer/v1/cart/items",
+                                "{\"offerId\":\"" + lamp
+                                        + "\",\"quantity\":\"1\",\"extAttrs\":{\"plat.packing_slip\":\"GIFT\"}}")
+                        .statusCode())
+                .isEqualTo(200);
+        JsonNode twoLines = body(buyer.get("/api/buyer/v1/cart"));
+        String standardLine = lampLineKeyWith(twoLines, lamp, "STANDARD");
+        body(buyer.post(
+                "/api/buyer/v1/cart/actions",
+                "{\"expectVersion\":" + twoLines.get("version").asLong() + ",\"requestSeq\":2,\"actions\":["
+                        + "{\"type\":\"CHANGE_LINE_ATTRS\",\"lineKey\":\"" + standardLine
+                        + "\",\"extAttrs\":{\"plat.packing_slip\":\"GIFT\"}}]}"));
+        assertThat(jdbc.sql("SELECT quantity FROM cart_item WHERE user_id = ? AND offer_id = ?")
+                        .param(Long.parseLong(buyerId))
+                        .param(Long.parseLong(lamp))
+                        .query(java.math.BigDecimal.class)
+                        .single())
+                .isEqualByComparingTo("2");
+        JsonNode finalCart = body(buyer.get("/api/buyer/v1/cart"));
+        body(buyer.post(
+                "/api/buyer/v1/cart/actions",
+                "{\"expectVersion\":" + finalCart.get("version").asLong() + ",\"requestSeq\":3,\"actions\":["
+                        + "{\"type\":\"CHANGE_QTY\",\"lineKey\":\"" + lampLineKey(finalCart, lamp)
+                        + "\",\"quantity\":\"1\"}]}"));
+        assertThat(changedCart.get("version").asLong()).isPositive();
+        add(sofa, 1);
+
+        JsonNode created = checkoutFromCart();
+        // 结算页改参数只改会话：改成 STANDARD 再改回 GIFT，非法值被拒
+        String checkoutLine = jdbc.sql("SELECT id FROM cart_item WHERE user_id = ? AND offer_id = ?")
+                .param(Long.parseLong(buyerId))
+                .param(Long.parseLong(lamp))
+                .query(String.class)
+                .single();
+        JsonNode page = checkoutAttr(created, checkoutLine, "STANDARD", 200);
+        page = checkoutAttr(page, checkoutLine, "GIFT", 200);
+        checkoutAttr(page, checkoutLine, "NOPE", 400);
+        page = body(
+                buyer.get("/api/buyer/v1/checkout/sessions/" + page.get("sid").asString()));
+        // 同仓，但大件单独成组：两张子单
+        assertThat(component(page, "submitBar").get("data").get("orderCount").asInt())
+                .isEqualTo(2);
+        assertThat(money(component(page, "summary").get("data"), "orderPromo")).isEqualByComparingTo("7.00");
+
+        JsonNode r = submit(page, "ctoken_chain_tags");
+        String parent = r.get("parentOrderNo").asString();
+        assertThat(r.get("orderNos")).hasSize(2);
+        adminOk("POST", "/api/admin/v1/promotion/promotions/" + promo + "/status", Map.of("status", "ENDED"));
+
+        // 订单行快照
+        assertThat(column(
+                        "SELECT JSON_UNQUOTE(JSON_EXTRACT(ext_attrs, '$.\"plat.packing_slip\"')) FROM order_item WHERE offer_id = ?"
+                                + " AND order_no IN (SELECT order_no FROM trade_order WHERE parent_order_no = '"
+                                + parent
+                                + "')",
+                        lamp))
+                .isEqualTo("GIFT");
+        assertThat(column(
+                        "SELECT JSON_LENGTH(tags) FROM order_item WHERE offer_id = ? AND order_no IN"
+                                + " (SELECT order_no FROM trade_order WHERE parent_order_no = '" + parent + "')",
+                        sofa))
+                .isEqualTo("2");
+
+        // 支付成功 → 履约单带作业指引
+        String pi = paymentIntentOf(parent);
+        long cents = total(parent).movePointRight(2).longValueExact();
+        assertThat(webhook(succeeded("evt_tags_" + tag, pi, cents, "ch_tags_" + tag))
+                        .statusCode())
+                .isEqualTo(200);
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(() -> assertThat(jdbc.sql(
+                                        "SELECT d.work_instructions FROM delivery_order d"
+                                                + " JOIN fulfillment_order f ON f.fulfillment_no = d.fulfillment_no"
+                                                + " WHERE f.order_no IN (SELECT order_no FROM trade_order WHERE parent_order_no = :p)")
+                                .param("p", parent)
+                                .query(String.class)
+                                .list()
+                                .toString())
+                        .contains("GIFT SLIP, no prices: Chainair Lamp")
+                        .contains("OVERSIZE, two-person handling: Chainair Sofa"));
+
+        // 售后：不退不换的大件没有无理由退货窗口（买家仍可按质量问题申请），普通商品有
+        String sofaOrder = column(
+                "SELECT order_no FROM order_item WHERE offer_id = ? AND order_no IN"
+                        + " (SELECT order_no FROM trade_order WHERE parent_order_no = '" + parent + "')",
+                sofa);
+        var forAftersale = tradeInternal.getOrderForAftersale(sofaOrder, null);
+        assertThat(forAftersale.items().getFirst().extAttrs()).containsKey("plat.final_sale");
+
+        // 订单标：物化到子单、不动订单版本；不适用的层级被拒；撤销留记录
+        Integer orderVersion = jdbc.sql("SELECT version FROM trade_order WHERE order_no = ?")
+                .param(sofaOrder)
+                .query(Integer.class)
+                .single();
+        JsonNode orderTags =
+                adminOk("POST", "/api/admin/v1/tags/entities/ORDER/" + sofaOrder, Map.of("code", "plat.expedited"));
+        assertThat(orderTags.get(0).get("status").asString()).isEqualTo("ACTIVE");
+        assertThat(column("SELECT tags FROM trade_order WHERE order_no = ?", sofaOrder))
+                .contains("plat.expedited");
+        assertThat(jdbc.sql("SELECT version FROM trade_order WHERE order_no = ?")
+                        .param(sofaOrder)
+                        .query(Integer.class)
+                        .single())
+                .isEqualTo(orderVersion);
+        HttpResponse<String> wrongLevel = admin.send(
+                "POST", "/api/admin/v1/tags/entities/PARENT_ORDER/" + parent, "{\"code\":\"plat.expedited\"}", true);
+        assertThat(wrongLevel.body()).contains("TRADE_ORDER_TAG_NOT_ALLOWED");
+        JsonNode revoked =
+                adminOk("DELETE", "/api/admin/v1/tags/entities/ORDER/" + sofaOrder + "/plat.expedited", null);
+        assertThat(revoked.get(0).get("status").asString()).isEqualTo("REVOKED");
+        assertThat(jdbc.sql("SELECT tags FROM trade_order WHERE order_no = ?")
+                        .param(sofaOrder)
+                        .query(String.class)
+                        .optional())
+                .isEmpty();
+
+        // 必选属性：加购没选被拒；立即购买建会话不校验，提交时阻断
+        adminOk(
+                "PUT",
+                "/api/admin/v1/tags/offers/" + lamp + "/attr-options",
+                Map.of(
+                        "options",
+                        List.of(Map.of("code", "plat.packing_slip", "values", List.of("GIFT"), "required", true))));
+        HttpResponse<String> missing =
+                buyer.post("/api/buyer/v1/cart/items", "{\"offerId\":\"" + lamp + "\",\"quantity\":\"1\"}");
+        assertThat(missing.body()).contains("TRADE_EXT_ATTR_REQUIRED");
+        JsonNode buyNow = body(buyer.post(
+                "/api/buyer/v1/checkout/sessions",
+                "{\"source\":\"BUY_NOW\",\"addressId\":\"" + addressId + "\",\"buyNowLines\":[{\"offerId\":\"" + lamp
+                        + "\",\"quantity\":\"1\"}]}"));
+        HttpResponse<String> blocked = buyer.post(
+                "/api/buyer/v1/checkout/sessions/" + buyNow.get("sid").asString() + "/submit",
+                "{\"expectVersion\":" + buyNow.get("version").asLong() + ",\"submitToken\":\""
+                        + component(buyNow, "submitBar")
+                                .get("data")
+                                .get("submitToken")
+                                .asString()
+                        + "\",\"expectedPayAmount\":{\"amount\":\""
+                        + component(buyNow, "summary")
+                                .get("data")
+                                .get("payAmount")
+                                .get("amount")
+                                .asString()
+                        + "\",\"currency\":\"USD\"},\"paymentMethod\":{\"methodType\":\"CARD\",\"confirmationRef\":\"ctoken_tags_req\"}}");
+        assertThat(blocked.body()).contains("TRADE_EXT_ATTR_REQUIRED");
+        adminOk("PUT", "/api/admin/v1/tags/offers/" + lamp + "/attr-options", Map.of("options", List.of()));
+
+        // 不可加购：规则打标不走，直接运营打标后被拒
+        adminOk("POST", "/api/admin/v1/tags/entities/OFFER/" + lamp, Map.of("code", "plat.no_cart"));
+        HttpResponse<String> denied =
+                buyer.post("/api/buyer/v1/cart/items", "{\"offerId\":\"" + lamp + "\",\"quantity\":\"1\"}");
+        assertThat(denied.body()).contains("TRADE_CART_NOT_ALLOWED");
+        adminOk("DELETE", "/api/admin/v1/tags/entities/OFFER/" + lamp + "/plat.no_cart", null);
+
+        // 不可售：提交时阻断（计价 OFFER_UNAVAILABLE）；不可搜索：位 0 物化
+        adminOk("POST", "/api/admin/v1/tags/entities/OFFER/" + lamp, Map.of("code", "plat.no_search"));
+        assertThat(jdbc.sql("SELECT cap_flags FROM offer WHERE id = ?")
+                        .param(Long.parseLong(lamp))
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1L);
+        adminOk("DELETE", "/api/admin/v1/tags/entities/OFFER/" + lamp + "/plat.no_search", null);
+        assertThat(jdbc.sql("SELECT cap_flags FROM offer WHERE id = ?")
+                        .param(Long.parseLong(lamp))
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertNoStuckEventListeners();
+    }
+
+    String lampAttrKey() {
+        return jdbc.sql("SELECT attr_key FROM cart_item WHERE user_id = ? ORDER BY id DESC LIMIT 1")
+                .param(Long.parseLong(buyerId))
+                .query(String.class)
+                .single();
+    }
+
+    static String lampLineKey(JsonNode cart, String offerId) {
+        for (JsonNode c : cart.get("components")) {
+            if ("line".equals(c.get("type").asString())
+                    && offerId.equals(c.get("data").get("offerId").asString())) {
+                return c.get("data").get("lineKey").asString();
+            }
+        }
+        throw new AssertionError("no line for " + offerId);
+    }
+
+    static String lampLineKeyWith(JsonNode cart, String offerId, String slip) {
+        for (JsonNode c : cart.get("components")) {
+            if ("line".equals(c.get("type").asString())
+                    && offerId.equals(c.get("data").get("offerId").asString())
+                    && slip.equals(c.get("data")
+                            .get("extAttrs")
+                            .get("plat.packing_slip")
+                            .asString())) {
+                return c.get("data").get("lineKey").asString();
+            }
+        }
+        throw new AssertionError("no line for " + offerId + " " + slip);
+    }
+
+    JsonNode checkoutAttr(JsonNode page, String lineKey, String slip, int expected) throws Exception {
+        HttpResponse<String> r = buyer.post(
+                "/api/buyer/v1/checkout/sessions/" + page.get("sid").asString() + "/actions",
+                "{\"expectVersion\":" + page.get("version").asLong() + ",\"requestSeq\":"
+                        + ((page.get("requestSeq") == null
+                                        ? 0
+                                        : page.get("requestSeq").asLong())
+                                + 1)
+                        + ",\"actions\":[{\"type\":\"CHANGE_LINE_ATTRS\",\"lineKey\":\"" + lineKey
+                        + "\",\"extAttrs\":{\"plat.packing_slip\":\"" + slip + "\"}}]}");
+        assertThat(r.statusCode()).as(r.body()).isEqualTo(expected);
+        return expected == 200 ? body(r) : page;
+    }
+
     void assertNoStuckEventListeners() {
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(

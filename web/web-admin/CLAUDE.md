@@ -146,3 +146,9 @@
 ## 波次 3 切片 U4（变更 iteration-5 #270–#277）
 - `listing/ListingSkillReleaseAdminController`（`/listing/skill-releases`，listing:skill:release，DTO 前缀 SkillRelease）：`overview`、列表、`{version}/files`、`{version}/archive`、`POST`（暂存）、`{version}/approve|reject|deprecate`；审计 listing:skill:*
 - 提交列表参数 overdue；`TodoCatalog` 追加 LISTING_REVIEW_OVERDUE；`ApiKeyItem.idle`
+
+## 功能收尾 C（变更 iteration-5 #350–#374）
+- `product/TagAdminController`（/tags，ext:definition、ext:tag）：定义与能力复核、实例打标（商品走 EntityTagApi、订单走 OrderTagApi）、批量、规则、offer 可选属性；审计 ext:*
+- `listing/ComplianceRulesAdminController`（/listing/rule-sets、/listing/inspection-cases；listing:rules、listing:inspection）；审计 listing:rules:*、listing:inspection:*
+- `cs/CsSettingsAdminController`（/cs/settings，cs:settings）；审计 cs:settings:*；`cases?sla=ESCALATED`
+- `PromoScope` 追加 tagCodes、excludeTagCodes；`TodoCatalog` 追加 INSPECTION_CASE_OPEN、RULESET_PENDING_REVIEW、CASE_ESCALATED

@@ -26,7 +26,9 @@ class ProductTodoCounts implements TodoCountApi {
             "LISTING_IN_REVIEW",
             "LISTING_REVIEW_OVERDUE",
             "SKILL_RELEASE_PENDING_REVIEW",
-            "CUSTOMER_REVIEW_PENDING");
+            "CUSTOMER_REVIEW_PENDING",
+            "INSPECTION_CASE_OPEN",
+            "RULESET_PENDING_REVIEW");
 
     private static final String SELLER = " AND (:seller IS NULL OR seller_id = :seller)";
 
@@ -62,6 +64,18 @@ class ProductTodoCounts implements TodoCountApi {
             };
             if ("CUSTOMER_REVIEW_PENDING".equals(t)) {
                 out.put(t, reviews.countQueue(sellerId));
+            } else if ("INSPECTION_CASE_OPEN".equals(t)) {
+                out.put(
+                        t,
+                        jdbc.sql("SELECT COUNT(*) FROM compliance_inspection_case WHERE status = 'OPEN'")
+                                .query(Long.class)
+                                .single());
+            } else if ("RULESET_PENDING_REVIEW".equals(t)) {
+                out.put(
+                        t,
+                        jdbc.sql("SELECT COUNT(*) FROM compliance_rule_set WHERE status = 'PENDING_REVIEW'")
+                                .query(Long.class)
+                                .single());
             } else if ("SKILL_RELEASE_PENDING_REVIEW".equals(t)) {
                 out.put(
                         t,
