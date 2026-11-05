@@ -14,7 +14,8 @@
 | 演示（`18c1298` 上全量；#133 只修了 3 个缺陷） | 全链路 70、服务券 17、评价 47、召回 36、投诉 34、PayPal 22（仅对本地模拟服务）、送装 33、买家资产 22、搜索运营 20、后台页面 17、发品 B/C/D 5、标签规则 SLA 41、邮件模板 97、FTC 40、偏好与退订 5 步，全部通过 |
 | Playwright（dev 真实后端） | `af196d3`：必选属性全链路 6/6（桌面 + 手机），手机全量 47 过 0 败（47 跳过：43 项规定只跑桌面，4 项已登录 a11y 不在真实环境跑），后台写操作 22/22。桌面全量上一次在 `18c1298`：只有线下退款失败，因 stripe-mock 下付款失败计数累积被风控拒绝；清计数后单独跑通过。**连跑仍会失败，要先清 `pay:fail` / `pay:block`** |
 | 仍未真实验证 | #430 时段占满的页面效果（只有接口层测试）；邮件模板 PAYMENT_ACTION_REQUIRED、TRACKING_NOT_ACTIVATED、PACKAGE_LOST_CHOICE 只走集成测试；WebKit 与真机；真实 Stripe、PayPal、SES |
-| staging 合成流量与连续零差异天数 | （待填） |
+| staging | `03cd004`，部署成功，合成流量 18 项全部完成，重启 0 次。连续零差异已记录 11-02、11-03 两天（四项口径：钱货巡检、金额巡检、税务补算、事件未完成；**不含库存对账**），最早 11-07 才可能满 5 天 |
+| 技能包发布 | dev 上走通发布与双人复核（场景 A，13 项通过）。此后 dev 由快照下发，以后升版本要暂存并由第二人复核才生效 |
 
 ## 二、一期状态
 
@@ -44,7 +45,7 @@
 | 优先级 | 事项 | 怎么做 / 解锁什么 |
 | --- | --- | --- |
 | P0 | **GitHub 账单恢复** | 在 main 重跑 CI，首跑 e2e-nightly 与 Lighthouse，合并 Actions 升级 PR（#2 #5 #8 #9 #11）。停摆期间一直用本地门禁替代 |
-| P0 | **轮换 dev 管理员密码** | 切片 D 时密码泄露到了会话。改完更新本机 secrets |
+| P0 | **轮换 dev 管理员密码** | 切片 D 时密码泄露到了会话。协调人脚本尝试过一次，登录 401，未改动（原因未查实）。在后台改密码后更新 `~/.config/yuanyuan/dev.secrets` 的 `BOOTSTRAP_ADMIN_PASSWORD` |
 | P0 | **Stripe 测试 key** | 真实复演、日对账、3DS 回归、Stripe Tax 核对。步骤 `docs/runbook/stripe-test-mode.md` |
 | P0 | **生产目标与 live 密钥**（Stripe、EasyPost、SES） | 压测、数据初始化、生产冒烟都依赖它。建议首发单台 Docker 主机 + 托管 MySQL / Redis。`docs/runbook/prod-docker.md`、`data-init.md` |
 | P0 | **律师审阅**（含 DMCA 指定代理人登记） | 清单 `docs/legal/review-checklist.md`，事项见附录 A。代理人须在美国版权局登记后才有避风港保护，登记后替换政策页信息 |
