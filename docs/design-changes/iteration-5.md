@@ -432,7 +432,7 @@
 | 391 | 门店 id 精度 | 商品编辑页 storeIds 按字符串提交（后端 `VirtualConfig.longsOf` 已支持）；核销台门店下拉可搜索 | 雪花号转 Number 丢精度，后台建的服务券在所有门店“不适用” | 管理后台 #2 | 记录 |
 | 392 | 元数据进 head | `htmlLimitedBots: /.*/`：关闭流式元数据，canonical、robots、title 对所有 UA 阻塞输出到 head | 默认写在 body，Google 不认 body 里的 canonical；代价是首字节要等元数据取数（详情页本来就要取同一批数据） | 买家端前端架构 SEO | 待回写 |
 | 393 | void 接口响应 | api-client 把 200 空响应体当成功 | Spring void 接口（约 50 个，收藏、到货通知、促销状态、客服操作等）是 200 空体，原来按 JSON 解析报错：操作已成功、页面却提示失败 | API 与鉴权规范 | 记录 |
-| 394 | 走查脚本入库 | `e2e/walk-buyer.spec.ts`、`walk-admin.spec.ts`（管理后台不另装 Playwright，放在 buyer-web/e2e、只跑 desktop）、`support/walk.ts`（报错、4xx/5xx、空白页、占位符、枚举原文）、`support/seed.ts`。global-setup 复用有效会话（登录限频 15 分钟）；白名单加 shop-e2e（nightly 的 E2E_COMPOSE_PROJECT 原本必抛错） | 走查可重复 | 工程与交付规范 | 记录 |
+| 394 | 走查脚本入库 | `e2e/walk-buyer.spec.ts`、`walk-admin.spec.ts`（管理后台不另装 Playwright，放在 buyer-web/e2e、只跑 desktop）、`support/walk.ts`（报错、4xx/5xx、空白页、占位符、枚举原文）、`support/seed.ts`。global-setup 复用有效会话（登录限频 15 分钟）；白名单加 shop-e2e（nightly 的 E2E_COMPOSE_PROJECT 原本必抛错）；登录用例关 trace、失败不留页面快照（否则产物里有明文密码），取码前等下一个 TOTP 窗口（防重放） | 走查可重复 | 工程与交付规范 | 记录 |
 | 395 | 手机视口 | `mobile-viewport.spec.ts`（iPhone 14 视口、Chromium 引擎，几何断言 + 截图）；结算、购物车网格改 `grid-cols-1` / `minmax(0,1fr)` | 结算页横向溢出 8px | 买家端全局规范；取代 #334“未实测” | 待回写 |
 | 396 | 模板核对 | `scripts/demo/iteration-6/mail-templates.py` 真实触发逐项核对；到不了的走 `NotificationMailpitIntegrationTest`（真实 SMTP + Mailpit）：TRACKING_NOT_ACTIVATED、PACKAGE_LOST_CHOICE、PAYMENT_ACTION_REQUIRED | dev 数据库只读，不能快进 120 小时与承诺送达；stripe-mock 同步确认已记失败，后到的 authentication_required 被忽略 | 通知 §2 | 记录 |
 | 397 | 技师工单页错误态 | 取数失败不再显示“今天没有工单”：404 提示账号没绑定技师，其余显示错误 | 错误被吞 | 管理后台 | 记录 |

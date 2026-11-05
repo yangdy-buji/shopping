@@ -10,23 +10,35 @@ import { expectHealthy, watch } from "./support/walk";
 const ADMIN_URL = process.env.E2E_ADMIN_URL ?? BACKEND;
 const NEEDS = "需要真实后端：E2E_BACKEND_URL、E2E_ADMIN_PASSWORD";
 
+// 失败产物不能带密码：trace 与 error-context 的页面快照都会记录输入框的值（只能写在文件顶层）
+test.use({ trace: "off" });
+
 test.describe("管理后台", () => {
   test.skip(!BACKEND, NEEDS);
   test.skip(({ isMobile }) => isMobile, "管理后台只走桌面");
   test.use({ baseURL: ADMIN_URL, viewport: { width: 1440, height: 900 } });
 
-  test("登录：邮箱 + 密码 + TOTP 进入工作台", async ({ browser }) => {
-    const secret = process.env.E2E_ADMIN_TOTP_SECRET;
-    test.skip(!secret, "需要 E2E_ADMIN_TOTP_SECRET");
-    const ctx = await browser.newContext({ baseURL: ADMIN_URL });
-    const page = await ctx.newPage();
-    await page.goto("/login");
-    await page.getByLabel("邮箱").fill(process.env.E2E_ADMIN_EMAIL ?? "admin@example.test");
-    await page.getByLabel("密码").fill(process.env.E2E_ADMIN_PASSWORD!);
-    await page.getByLabel("动态验证码（TOTP）").fill(totp(secret!));
-    await page.getByRole("button", { name: /登\s?录/ }).click();
-    await expect(page.getByRole("heading", { name: "工作台" })).toBeVisible();
-    await ctx.close();
+  test.describe("登录", () => {
+    test("邮箱 + 密码 + TOTP 进入工作台", async ({ browser }) => {
+      const secret = process.env.E2E_ADMIN_TOTP_SECRET;
+      test.skip(!secret, "需要 E2E_ADMIN_TOTP_SECRET");
+      test.setTimeout(60_000);
+      // 同一个 TOTP 码不能用两次（防重放）：global-setup 可能刚用过，等到下一个 30 秒窗口再取码
+      await new Promise((r) => setTimeout(r, 30_000 - (Date.now() % 30_000) + 500));
+      const ctx = await browser.newContext({ baseURL: ADMIN_URL });
+      const page = await ctx.newPage();
+      await page.goto("/login");
+      await page.getByLabel("邮箱").fill(process.env.E2E_ADMIN_EMAIL ?? "admin@example.test");
+      await page.getByLabel("密码").fill(process.env.E2E_ADMIN_PASSWORD!);
+      await page.getByLabel("动态验证码（TOTP）").fill(totp(secret!));
+      await page.getByRole("button", { name: /登\s?录/ }).click();
+      try {
+        await expect(page.getByRole("heading", { name: "工作台" })).toBeVisible();
+      } finally {
+        // 自建的上下文关掉后不留页面快照
+        await ctx.close();
+      }
+    });
   });
 
   test.describe("已登录", () => {
@@ -98,6 +110,10 @@ test.describe("管理后台", () => {
       ["/payment/disputes", "拒付"],
       ["/cs/complaints", "投诉"],
       ["/customer-reviews", "评价"],
+      ["/listing/rules", "合规规则库"],
+      ["/listing/inspection", "巡检"],
+      ["/tags", "标签与扩展属性"],
+      ["/cs/settings", "队列与时限"],
     ];
     for (const [path, text, opts] of PAGES) {
       test(`页面：${path}`, async ({ page }) => {
