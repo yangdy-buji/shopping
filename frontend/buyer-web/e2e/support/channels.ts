@@ -17,7 +17,7 @@ export const CHANNELS_READY = Boolean(STRIPE_WEBHOOK_SECRET && EASYPOST_MOCK && 
 
 /** 只读查询一个值（只允许 SELECT 与订单号形式的参数）。 */
 function scalar(sql: string): string {
-  if (!/^(shop|shop-staging|i3reh)$/.test(COMPOSE_PROJECT ?? "")) throw new Error(`unexpected compose project: ${COMPOSE_PROJECT}`);
+  if (!/^(shop|shop-staging|shop-e2e|i3reh)$/.test(COMPOSE_PROJECT ?? "")) throw new Error(`unexpected compose project: ${COMPOSE_PROJECT}`);
   if (!/^\s*SELECT\s/i.test(sql) || sql.includes(";")) throw new Error("only a single SELECT is allowed");
   return execFileSync(
     "docker",

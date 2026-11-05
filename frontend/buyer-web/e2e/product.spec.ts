@@ -27,16 +27,17 @@ test.describe("商品详情", () => {
     const res = await page.goto(p.canonicalPath);
     expect(res?.status()).toBe(200);
     await expect(page.getByRole("heading", { level: 1, name: p.title })).toBeVisible();
-    await expect(page.getByTestId("unit-price")).toHaveText("Price: $199.00");
-    await expect(page.getByTestId("availability")).toHaveText("In stock");
+    // 限定 #main：Suspense 流式替换的瞬间，未清理的隐藏节点 S:1 里还有一份，严格模式会立即报错
+    await expect(page.locator("#main").getByTestId("unit-price")).toHaveText("Price: $199.00");
+    await expect(page.locator("#main").getByTestId("availability")).toHaveText("In stock");
     await expect(page.getByRole("button", { name: "Add to cart" })).toBeEnabled();
     // 图文已净化
-    await expect(page.getByTestId("detail-html")).toContainText("Whisper-quiet tower fan");
-    expect(await page.getByTestId("detail-html").innerHTML()).not.toContain("script");
+    await expect(page.locator("#main").getByTestId("detail-html")).toContainText("Whisper-quiet tower fan");
+    expect(await page.locator("#main").getByTestId("detail-html").innerHTML()).not.toContain("script");
 
     const canonical = await page.locator('link[rel="canonical"]').getAttribute("href");
     expect(canonical).toMatch(new RegExp(`${p.canonicalPath}$`));
-    const ld = JSON.parse((await page.locator('script[type="application/ld+json"]').textContent()) ?? "{}");
+    const ld = JSON.parse((await page.locator('#main script[type="application/ld+json"]').textContent()) ?? "{}");
     expect(ld).toMatchObject({
       "@type": "Product",
       name: p.title,
@@ -55,8 +56,10 @@ test.describe("商品详情", () => {
     await page.getByRole("link", { name: "White (unavailable)" }).click();
     await expect(page).toHaveURL(new RegExp(`\\?v=${p.whiteId}$`));
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Breezy Tower Fan White");
-    await expect(page.getByTestId("availability")).toHaveText("Currently unavailable");
+    await expect(page.locator("#main").getByTestId("availability")).toHaveText("Currently unavailable");
     expect(await page.evaluate(() => (window as unknown as { __marker?: number }).__marker)).toBe(1);
+    // 客户端导航时元数据替换的瞬间新旧两个标签并存，等到只剩一个再读
+    await expect(page.locator('link[rel="canonical"]')).toHaveCount(1);
     expect(await page.locator('link[rel="canonical"]').getAttribute("href")).toMatch(new RegExp(`${p.canonicalPath}$`));
 
     // 分享出去的地址直接打开同样是该变体
@@ -64,6 +67,13 @@ test.describe("商品详情", () => {
     expect((await shared.goto(`${p.canonicalPath}?v=${p.whiteId}`))?.status()).toBe(200);
     await expect(shared.getByRole("heading", { level: 1 })).toContainText("White");
     await shared.close();
+  });
+
+  test("元数据在 <head>（Google 不认 body 里的 canonical；功能验证 #392）", async ({ request }) => {
+    const html = await (await request.get(p.canonicalPath, { headers: { "User-Agent": "Mozilla/5.0 Chrome/130 Safari/537" } })).text();
+    const head = html.slice(0, html.indexOf("</head>"));
+    expect(head).toContain('rel="canonical"');
+    expect(head).toContain("<title>");
   });
 
   test("规范地址：slug 不一致 301、v 不属于该款 301 到款页、不存在 404", async ({ request }) => {
@@ -97,16 +107,16 @@ test.describe("商品详情", () => {
     await page.getByRole("link", { name: new RegExp(p.title) }).first().click();
     await expect(page).toHaveURL(new RegExp(`${p.canonicalPath}\\?v=${p.blackId}$`));
     await expect(page.getByRole("heading", { level: 1, name: p.title })).toBeVisible();
-    await expect(page.getByTestId("unit-price")).toHaveText("Price: $199.00");
+    await expect(page.locator("#main").getByTestId("unit-price")).toHaveText("Price: $199.00");
   });
 
   test("运营改价后刷新即见新价", async ({ page }) => {
     await page.goto(p.canonicalPath);
-    await expect(page.getByTestId("unit-price")).toHaveText("Price: $199.00");
+    await expect(page.locator("#main").getByTestId("unit-price")).toHaveText("Price: $199.00");
     await call(api, "POST", "/api/admin/v1/prices/changes", priceChange(p.offerId, "189.00"));
     await page.reload();
-    await expect(page.getByTestId("unit-price")).toHaveText("Price: $189.00");
-    const ld = JSON.parse((await page.locator('script[type="application/ld+json"]').textContent()) ?? "{}");
+    await expect(page.locator("#main").getByTestId("unit-price")).toHaveText("Price: $189.00");
+    const ld = JSON.parse((await page.locator('#main script[type="application/ld+json"]').textContent()) ?? "{}");
     expect(ld.offers.price).toBe("189.00");
   });
 
@@ -114,8 +124,8 @@ test.describe("商品详情", () => {
     await call(api, "POST", "/api/admin/v1/offers/off-shelf", { offerIds: [p.offerId], reason: "e2e" });
     const off = await page.goto(`${p.canonicalPath}?v=${p.blackId}`);
     expect(off?.status()).toBe(200);
-    await expect(page.getByTestId("availability")).toHaveText("Currently unavailable");
-    const ld = JSON.parse((await page.locator('script[type="application/ld+json"]').textContent()) ?? "{}");
+    await expect(page.locator("#main").getByTestId("availability")).toHaveText("Currently unavailable");
+    const ld = JSON.parse((await page.locator('#main script[type="application/ld+json"]').textContent()) ?? "{}");
     expect(ld.offers.availability).toBe("https://schema.org/OutOfStock");
 
     await call(api, "POST", `/api/admin/v1/product-library/products/${p.blackId}/block`, { reason: "e2e recall" });
