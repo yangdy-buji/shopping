@@ -263,6 +263,8 @@ public class CheckoutPageAssembler {
                             "saleAttrs",
                             l.saleAttrs().stream().map(SaleAttr::value).toList());
                     ld.put("extAttrs", l.extAttrs() == null ? Map.of() : l.extAttrs());
+                    ld.put("attrOptions", PageSupport.attrOptions(l.attrOptions()));
+                    ld.put("unresolvedAttrs", l.unresolvedAttrs());
                     ld.put("unitPrice", money(l.unitPrice()));
                     ld.put("regularPrice", money(l.regularPrice()));
                     ld.put("quantity", qty(l.quantity()));
@@ -280,6 +282,7 @@ public class CheckoutPageAssembler {
                                     "lineKey",
                                     "CHANGE_QTY",
                                     "CHANGE_SKU",
+                                    "CHANGE_LINE_ATTRS",
                                     "REMOVE_LINE")));
                 }
                 if (g.needsShipping()) {

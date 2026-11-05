@@ -674,6 +674,26 @@ class ServiceAppointmentChainIntegrationTest {
                         + deliveryInstall + "\",\"123\"]}]}");
         assertThat(changed.statusCode()).as(changed.body()).isEqualTo(200);
         assertThat(changed.body()).contains("SERVICE_DROPPED");
+        // 去掉全部服务：清空要真正写库（回归：updateById 跳过 null，刷新后服务又回来了，变更 iteration-5 #413）；再选回来
+        assertThat(buyer.post(
+                                "/api/buyer/v1/cart/actions",
+                                "{\"expectVersion\":0,\"requestSeq\":2,\"actions\":[{\"type\":\"CHANGE_SERVICES\",\"lineKey\":\""
+                                        + line.get("lineKey").asString() + "\",\"serviceOfferIds\":[]}]}")
+                        .statusCode())
+                .isEqualTo(200);
+        assertThat(jdbc.sql("SELECT service_offer_ids FROM cart_item WHERE id = ?")
+                        .param(Long.parseLong(line.get("cartItemId").asString()))
+                        .query((rs, i) -> java.util.Optional.ofNullable(rs.getString(1)))
+                        .single())
+                .isEmpty();
+        assertThat(buyer.post(
+                                "/api/buyer/v1/cart/actions",
+                                "{\"expectVersion\":0,\"requestSeq\":3,\"actions\":[{\"type\":\"CHANGE_SERVICES\",\"lineKey\":\""
+                                        + line.get("lineKey").asString() + "\",\"serviceOfferIds\":[\""
+                                        + deliveryInstall
+                                        + "\"]}]}")
+                        .statusCode())
+                .isEqualTo(200);
         // 购物车带服务进结算；TOGGLE_SERVICE 换成安装后，送装时段选择消失
         JsonNode session = body(buyer.post(
                 "/api/buyer/v1/checkout/sessions",

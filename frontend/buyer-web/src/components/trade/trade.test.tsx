@@ -92,6 +92,22 @@ describe("CartView", () => {
     expect(types).toEqual(["UNSELECT", "CLEAR_INVALID", "REMOVE", "SELECT_ALL", "SELECT_SHOP", "SET_FIELD"]);
   });
 
+  it("缺必选属性的行：提示并可在行内补选（变更 iteration-5 #410）", async () => {
+    const page = cartPage();
+    const line = page.components!["line:101"]!;
+    line.data = { ...line.data, unresolvedAttrs: ["plat.packing_slip"], attrOptions: [{ code: "plat.packing_slip", label: "Packing slip", required: true, values: [{ value: "GIFT", label: "Gift" }] }] };
+    line.actions = [...(line.actions ?? []), { type: "CHANGE_LINE_ATTRS", fixedParams: { lineKey: "101" }, inputParams: {}, enabled: true }];
+    serve(session, { path: "/api/buyer/v1/cart", body: page }, { method: "POST", path: "/api/buyer/v1/cart/actions", body: cartPage({ version: 4 }) });
+    render(<CartView />);
+    expect(await screen.findByText("Please select options")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Air Purifier Packing slip"), { target: { value: "GIFT" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save options" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+    expect(calls.find((c) => c.method === "POST")!.body).toMatchObject({ actions: [{ type: "CHANGE_LINE_ATTRS", lineKey: "101", extAttrs: { "plat.packing_slip": "GIFT" } }] });
+    // 补选后的响应没有待处理：提示消失
+    await waitFor(() => expect(screen.queryByText("Please select options")).toBeNull());
+  });
+
   it("数量连点只发最后一次（防抖 300 毫秒）", async () => {
     serve(session, { path: "/api/buyer/v1/cart", body: cartPage() }, { method: "POST", path: "/api/buyer/v1/cart/actions", body: cartPage({ version: 4 }) });
     render(<CartView />);
@@ -209,6 +225,23 @@ describe("CheckoutView", () => {
     expect(types[1]).toMatchObject({ type: "SET_ADDRESS", addressId: "12" });
     expect(types[2]).toMatchObject({ type: "APPLY_PROMO_CODE", code: "save5" });
     expect(types[3]).toMatchObject({ type: "SET_FIELD", path: "orderAttrs.plat.gift_order", value: "true" });
+  });
+
+  it("缺必选属性：阻断提示、不能付款；行内补选后可提交（变更 iteration-5 #410）", async () => {
+    const blocked = checkoutPage({ messages: [{ level: "BLOCK", code: "ATTR_REQUIRED", text: "Please select the required options for this item." }] }, false);
+    const lineId = Object.keys(blocked.components ?? {}).find((k) => blocked.components![k]!.type === "line")!;
+    const line = blocked.components![lineId]!;
+    const key = (line.data as { lineKey: string }).lineKey;
+    line.data = { ...line.data, title: "Picky Mug", unresolvedAttrs: ["plat.packing_slip"], attrOptions: [{ code: "plat.packing_slip", label: "Packing slip", required: true, values: [{ value: "GIFT", label: "Gift" }] }] };
+    line.actions = [...(line.actions ?? []), { type: "CHANGE_LINE_ATTRS", fixedParams: { lineKey: key }, inputParams: {}, enabled: true }];
+    serve(session, addresses, { path: "/api/buyer/v1/checkout/sessions/sid-1", body: blocked }, { method: "POST", path: "/api/buyer/v1/checkout/sessions/sid-1/actions", body: checkoutPage({ version: 3 }) });
+    render(<CheckoutView sid="sid-1" />);
+    expect(await screen.findByText("Please select options")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Picky Mug Packing slip"), { target: { value: "GIFT" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save options" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+    expect(calls.find((c) => c.method === "POST")!.body).toMatchObject({ actions: [{ type: "CHANGE_LINE_ATTRS", lineKey: key, extAttrs: { "plat.packing_slip": "GIFT" } }] });
+    await waitFor(() => expect(screen.queryByText("Please select options")).toBeNull());
   });
 
   it("版本冲突：用返回的最新组件树重渲染并提示", async () => {

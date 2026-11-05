@@ -1092,6 +1092,207 @@ class TradeChainIntegrationTest {
         assertNoStuckEventListeners();
     }
 
+    /** 功能收尾 E（变更 iteration-5 #410、#412）：换规格保留属性；运营改必选后，已在购物车的行能看到提示、在购物车或结算页补选。 */
+    @Test
+    @Order(8)
+    void requiredAttrsCanBeFixedInTheCartAndAtCheckoutAndChangeSkuKeepsWhatIsSupported() throws Exception {
+        String[] parts = jdbc.sql("SELECT category_id, brand_id FROM product WHERE id ="
+                        + " (SELECT product_id FROM offer WHERE id = ?)")
+                .param(Long.parseLong(offerA))
+                .query((rs, i) -> new String[] {rs.getString(1), rs.getString(2)})
+                .single();
+        String color = adminOk(
+                        "POST",
+                        "/api/admin/v1/catalog/attributes",
+                        Map.of(
+                                "code",
+                                "chain_color_" + tag,
+                                "name",
+                                "Color",
+                                "type",
+                                "VARIANT",
+                                "inputType",
+                                "SINGLE",
+                                "values",
+                                List.of("Black", "White", "Red")))
+                .get("id")
+                .asString();
+        List<String> values = new java.util.ArrayList<>();
+        for (JsonNode a : adminOk("GET", "/api/admin/v1/catalog/attributes", null)) {
+            if (("chain_color_" + tag).equals(a.get("code").asString())) {
+                a.get("values").forEach(v -> values.add(v.get("valueId").asString()));
+            }
+        }
+        String fam = adminOk(
+                        "POST",
+                        "/api/admin/v1/product-library/families",
+                        Map.of(
+                                "categoryId",
+                                parts[0],
+                                "brandId",
+                                parts[1],
+                                "name",
+                                "Mug " + tag,
+                                "variantAttrIds",
+                                List.of(color)))
+                .get("id")
+                .asString();
+        String black =
+                offer(fam, "MUGB", "Chainair Mug Black " + tag, 1, Map.of("attrId", color, "valueId", values.get(0)));
+        String white =
+                offer(fam, "MUGW", "Chainair Mug White " + tag, 1, Map.of("attrId", color, "valueId", values.get(1)));
+        String red =
+                offer(fam, "MUGR", "Chainair Mug Red " + tag, 1, Map.of("attrId", color, "valueId", values.get(2)));
+        for (String o : List.of(black, white, red)) {
+            adminOk("POST", "/api/admin/v1/prices/changes", priceChange(o, "20.00"));
+            inbound(nj, o, 10);
+            await().atMost(Duration.ofSeconds(20))
+                    .untilAsserted(() -> assertThat(adminOk("GET", "/api/admin/v1/offers/" + o, null)
+                                    .get("status")
+                                    .asString())
+                            .isEqualTo("ON_SHELF"));
+        }
+        String slip = "plat.packing_slip";
+        Map<String, Object> optional =
+                Map.of("options", List.of(Map.of("code", slip, "values", List.of("STANDARD", "GIFT"))));
+        adminOk("PUT", "/api/admin/v1/tags/offers/" + black + "/attr-options", optional);
+        adminOk("PUT", "/api/admin/v1/tags/offers/" + white + "/attr-options", optional);
+
+        // 换规格：新规格同样支持的属性保留；不支持的移除并提示
+        assertThat(buyer.post(
+                                "/api/buyer/v1/cart/items",
+                                "{\"offerId\":\"" + black + "\",\"quantity\":\"1\",\"extAttrs\":{\"" + slip
+                                        + "\":\"GIFT\"}}")
+                        .statusCode())
+                .isEqualTo(200);
+        String line = lampLineKey(body(buyer.get("/api/buyer/v1/cart")), black);
+        JsonNode toWhite =
+                cartAction("{\"type\":\"CHANGE_SKU\",\"lineKey\":\"" + line + "\",\"newOfferId\":\"" + white + "\"}");
+        JsonNode whiteLine = lineOf(toWhite, white);
+        assertThat(whiteLine.get("extAttrs").get(slip).asString()).isEqualTo("GIFT");
+        assertThat(toWhite.get("messages").toString()).doesNotContain("ATTR_DROPPED");
+        JsonNode toRed =
+                cartAction("{\"type\":\"CHANGE_SKU\",\"lineKey\":\"" + line + "\",\"newOfferId\":\"" + red + "\"}");
+        assertThat(lineOf(toRed, red).get("extAttrs")).isEmpty();
+        assertThat(toRed.get("messages").toString()).contains("ATTR_DROPPED");
+        // 没有可选属性的规格：没有编辑入口
+        assertThat(component(toRed, "line:" + line).get("actions").toString()).doesNotContain("CHANGE_LINE_ATTRS");
+
+        // 运营把属性改成必选：换到这个规格后行上要提示，不是到提交才拦
+        adminOk(
+                "PUT",
+                "/api/admin/v1/tags/offers/" + white + "/attr-options",
+                Map.of(
+                        "options",
+                        List.of(Map.of("code", slip, "values", List.of("STANDARD", "GIFT"), "required", true))));
+        JsonNode back =
+                cartAction("{\"type\":\"CHANGE_SKU\",\"lineKey\":\"" + line + "\",\"newOfferId\":\"" + white + "\"}");
+        JsonNode needs = lineOf(back, white);
+        assertThat(needs.get("unresolvedAttrs").toString()).as(needs.toString()).contains(slip);
+        assertThat(needs.get("attrOptions").get(0).get("label").asString()).isEqualTo("Packing slip");
+        assertThat(needs.get("attrOptions").get(0).get("required").asBoolean()).isTrue();
+        assertThat(needs.get("attrOptions").get(0).get("values").toString())
+                .contains("STANDARD")
+                .contains("GIFT");
+        assertThat(component(back, "line:" + line).get("actions").toString()).contains("CHANGE_LINE_ATTRS");
+
+        // CONFIRM：阻断警告落在行上，提交条不可提交；提交仍是原错误码
+        JsonNode session = fromCart(line);
+        assertThat(session.get("messages").toString()).contains("ATTR_REQUIRED").contains("BLOCK");
+        JsonNode bar = component(session, "submitBar").get("data");
+        assertThat(bar.get("submittable").asBoolean()).isFalse();
+        assertThat(bar.get("blockReason").asString()).contains("required options");
+        JsonNode checkoutLine = component(session, "line:" + line);
+        assertThat(checkoutLine.get("data").get("unresolvedAttrs").toString()).contains(slip);
+        assertThat(checkoutLine.get("actions").toString()).contains("CHANGE_LINE_ATTRS");
+        assertThat(submit(fromCart(line)).body()).contains("TRADE_EXT_ATTR_REQUIRED");
+
+        // 结算页补选：只改会话，马上可提交
+        JsonNode fixed = checkoutAttr(session, line, "GIFT", 200);
+        assertThat(fixed.get("messages").toString()).doesNotContain("ATTR_REQUIRED");
+        assertThat(component(fixed, "submitBar").get("data").get("submittable").asBoolean())
+                .isTrue();
+        assertThat(component(fixed, "line:" + line).get("data").get("unresolvedAttrs"))
+                .isEmpty();
+        assertThat(lineOf(body(buyer.get("/api/buyer/v1/cart")), white)
+                        .get("unresolvedAttrs")
+                        .toString())
+                .contains(slip);
+
+        // 购物车补选：行恢复正常
+        JsonNode cartFixed = cartAction("{\"type\":\"CHANGE_LINE_ATTRS\",\"lineKey\":\"" + line + "\",\"extAttrs\":{\""
+                + slip + "\":\"GIFT\"}}");
+        assertThat(lineOf(cartFixed, white).get("unresolvedAttrs")).isEmpty();
+
+        // 已选的值被运营撤下：同样提示，提交是 INVALID，可以改选
+        adminOk(
+                "PUT",
+                "/api/admin/v1/tags/offers/" + white + "/attr-options",
+                Map.of("options", List.of(Map.of("code", slip, "values", List.of("STANDARD"), "required", true))));
+        JsonNode stale = body(buyer.get("/api/buyer/v1/cart"));
+        assertThat(lineOf(stale, white).get("unresolvedAttrs").toString()).contains(slip);
+        JsonNode staleSession = fromCart(line);
+        assertThat(staleSession.get("messages").toString()).contains("ATTR_REQUIRED");
+        assertThat(submit(fromCart(line)).body()).contains("TRADE_EXT_ATTR_INVALID");
+        JsonNode reChosen = cartAction("{\"type\":\"CHANGE_LINE_ATTRS\",\"lineKey\":\"" + line + "\",\"extAttrs\":{\""
+                + slip + "\":\"STANDARD\"}}");
+        assertThat(lineOf(reChosen, white).get("unresolvedAttrs")).isEmpty();
+
+        // 整个属性撤下：编辑入口还在（否则买家清不掉），提交空选择后恢复
+        adminOk("PUT", "/api/admin/v1/tags/offers/" + white + "/attr-options", Map.of("options", List.of()));
+        JsonNode gone = body(buyer.get("/api/buyer/v1/cart"));
+        assertThat(lineOf(gone, white).get("attrOptions")).isEmpty();
+        assertThat(lineOf(gone, white).get("unresolvedAttrs").toString()).contains(slip);
+        assertThat(component(gone, "line:" + line).get("actions").toString()).contains("CHANGE_LINE_ATTRS");
+        JsonNode cleared = cartAction("{\"type\":\"CHANGE_LINE_ATTRS\",\"lineKey\":\"" + line + "\",\"extAttrs\":{}}");
+        assertThat(lineOf(cleared, white).get("unresolvedAttrs")).isEmpty();
+        assertThat(lineOf(cleared, white).get("extAttrs")).isEmpty();
+        cartAction("{\"type\":\"REMOVE\",\"lineKeys\":[\"" + line + "\"]}");
+        assertNoStuckEventListeners();
+    }
+
+    JsonNode cartAction(String action) throws Exception {
+        JsonNode cart = body(buyer.get("/api/buyer/v1/cart"));
+        return body(buyer.post(
+                "/api/buyer/v1/cart/actions",
+                "{\"expectVersion\":" + cart.get("version").asLong() + ",\"requestSeq\":"
+                        + (cart.get("version").asLong() + 1) + ",\"actions\":[" + action + "]}"));
+    }
+
+    static JsonNode lineOf(JsonNode page, String offerId) {
+        for (JsonNode c : page.get("components")) {
+            if ("line".equals(c.get("type").asString())
+                    && offerId.equals(c.get("data").get("offerId").asString())) {
+                return c.get("data");
+            }
+        }
+        throw new AssertionError("no line for " + offerId + " in " + page);
+    }
+
+    JsonNode fromCart(String lineKey) throws Exception {
+        return body(buyer.post(
+                "/api/buyer/v1/checkout/sessions",
+                "{\"source\":\"FROM_CART\",\"cartItemIds\":[\"" + lineKey + "\"],\"addressId\":\"" + addressId
+                        + "\"}"));
+    }
+
+    HttpResponse<String> submit(JsonNode page) throws Exception {
+        return buyer.post(
+                "/api/buyer/v1/checkout/sessions/" + page.get("sid").asString() + "/submit",
+                "{\"expectVersion\":" + page.get("version").asLong() + ",\"submitToken\":\""
+                        + component(page, "submitBar")
+                                .get("data")
+                                .get("submitToken")
+                                .asString()
+                        + "\",\"expectedPayAmount\":{\"amount\":\""
+                        + component(page, "summary")
+                                .get("data")
+                                .get("payAmount")
+                                .get("amount")
+                                .asString()
+                        + "\",\"currency\":\"USD\"},\"paymentMethod\":{\"methodType\":\"CARD\",\"confirmationRef\":\"ctoken_attrs\"}}");
+    }
+
     String lampAttrKey() {
         return jdbc.sql("SELECT attr_key FROM cart_item WHERE user_id = ? ORDER BY id DESC LIMIT 1")
                 .param(Long.parseLong(buyerId))
@@ -1167,13 +1368,17 @@ class TradeChainIntegrationTest {
     }
 
     String offer(String family, String sku, String title, int weightLb) throws Exception {
+        return offer(family, sku, title, weightLb, null);
+    }
+
+    String offer(String family, String sku, String title, int weightLb, Map<String, Object> variant) throws Exception {
         Map<String, Object> product = new HashMap<>();
         product.put("requestId", "chain-" + tag + "-" + sku);
         product.put("familyId", family);
         product.put("type", "GOODS");
         product.put("modelNumber", "CHN-" + tag + "-" + sku);
         product.put("title", title);
-        product.put("variantAttrs", List.of());
+        product.put("variantAttrs", variant == null ? List.of() : List.of(variant));
         product.put("attrs", List.of());
         product.put("weightLb", weightLb);
         product.put("mainImage", "http://localhost:9100/shop-media/product/" + sku + ".jpg");

@@ -2,6 +2,8 @@ package com.yuanyuan.trade.application.cart;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.config.api.ExtDefinitionQueryApi;
+import com.yuanyuan.config.api.ExtDefinitionView;
 import com.yuanyuan.pricing.core.PriceLine;
 import com.yuanyuan.pricing.core.PriceResult;
 import com.yuanyuan.pricing.core.PricingMode;
@@ -12,6 +14,7 @@ import com.yuanyuan.trade.api.CartApi;
 import com.yuanyuan.trade.application.limit.PurchaseLimitService;
 import com.yuanyuan.trade.application.pricing.PricingService;
 import com.yuanyuan.trade.application.pricing.PromoNudges;
+import com.yuanyuan.trade.domain.LineAttrs;
 import com.yuanyuan.trade.domain.OfferDisplay;
 import com.yuanyuan.trade.domain.PriceWarnings;
 import com.yuanyuan.trade.domain.TradePricingInput;
@@ -35,10 +38,12 @@ public class CartViews {
 
     private final CartCatalog catalog;
     private final PricingService pricing;
+    private final ExtDefinitionQueryApi extDefinitions;
 
-    CartViews(CartCatalog catalog, PricingService pricing) {
+    CartViews(CartCatalog catalog, PricingService pricing, ExtDefinitionQueryApi extDefinitions) {
         this.catalog = catalog;
         this.pricing = pricing;
+        this.extDefinitions = extDefinitions;
     }
 
     /** 购物车行视图：当前有效价低于加购价时标记降价；失效原因不为空的行不可勾选。 */
@@ -48,7 +53,8 @@ public class CartViews {
             Money current,
             String reason,
             Quantity max,
-            Map<Long, Money> servicePrices) {
+            Map<Long, Money> servicePrices,
+            Map<String, ExtDefinitionView> defs) {
         return new CartApi.CartLineView(
                 l.lineKey,
                 l.cartItemId,
@@ -81,11 +87,14 @@ public class CartViews {
                                         "INCLUDED".equals(s.mode()) || l.serviceOfferIds.contains(s.serviceOfferId()),
                                         s.kind().deliveredByProvider()))
                                 .toList(),
-                List.of());
+                List.of(),
+                o == null ? List.of() : o.extAttrOptions(),
+                o == null ? List.of() : LineAttrs.check(defs, o, l.extAttrs).unresolved());
     }
 
-    /** 有效行的操作：改数量（1 ~ 可购上限）、换规格、勾选 / 取消勾选、删除。 */
-    private static void lineActions(CartModel.Line l, Quantity max, List<ActionPermission> actions) {
+    /** 有效行的操作：改数量（1 ~ 可购上限）、换规格、勾选 / 取消勾选、删除；有可选属性或有待处理属性时可改属性。 */
+    private static void lineActions(
+            CartModel.Line l, Quantity max, CartApi.CartLineView view, List<ActionPermission> actions) {
         Map<String, Object> qtyConstraints = new LinkedHashMap<>();
         qtyConstraints.put("min", 1);
         if (max != null) {
@@ -95,6 +104,9 @@ public class CartViews {
         actions.add(new ActionPermission("CHANGE_SKU", l.lineKey, true, null, Map.of()));
         actions.add(new ActionPermission(l.selected ? "UNSELECT" : "SELECT", l.lineKey, true, null, Map.of()));
         actions.add(new ActionPermission("REMOVE", l.lineKey, true, null, Map.of()));
+        if (!view.attrOptions().isEmpty() || !view.unresolvedAttrs().isEmpty()) {
+            actions.add(new ActionPermission("CHANGE_LINE_ATTRS", l.lineKey, true, null, Map.of()));
+        }
     }
 
     public CartApi.CartResult build(
@@ -108,6 +120,7 @@ public class CartViews {
         List<PriceLine> selected = new ArrayList<>();
         Map<String, List<Long>> servicesByLine = new LinkedHashMap<>();
         Map<Long, Money> servicePrices = catalog.servicePrices(facts);
+        Map<String, ExtDefinitionView> defs = extDefinitions.all();
         Money saved = Money.zero();
         for (CartModel.Line l : m.lines) {
             // 注意：这里的 max 未扣除同 offer 其他行已占的限购额度（CartService.cap 会扣），展示上限可能略宽，提交时以完整校验为准
@@ -120,14 +133,14 @@ public class CartViews {
                 reason = PriceWarnings.LIMIT_EXCEEDED;
             }
             Money current = p == null ? null : p.unitPrice();
-            CartApi.CartLineView view = lineView(l, o, current, reason, max, servicePrices);
+            CartApi.CartLineView view = lineView(l, o, current, reason, max, servicePrices, defs);
             if (reason != null) {
                 invalid.add(view);
                 actions.add(new ActionPermission("REMOVE", l.lineKey, true, null, Map.of()));
                 continue;
             }
             bySeller.computeIfAbsent(l.sellerId, k -> new ArrayList<>()).add(view);
-            lineActions(l, max, actions);
+            lineActions(l, max, view, actions);
             if (l.selected) {
                 selected.add(PricingService.line(l.lineKey, l.offerId, l.planId == 0 ? null : l.planId, l.quantity));
                 servicesByLine.put(l.lineKey, l.serviceOfferIds);

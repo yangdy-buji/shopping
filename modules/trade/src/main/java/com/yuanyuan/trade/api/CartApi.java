@@ -4,6 +4,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.DefaultMessages;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.product.api.ExtAttrOption;
 import java.util.List;
 import java.util.Map;
 
@@ -45,7 +46,7 @@ public interface CartApi {
     /**
      * @param planId 方案（订阅二期）；一期为空
      * @param optionalServiceOfferIds 可选服务（迭代 6），一期为空
-     * @param extAttrs 买家选择的扩展属性（一期未启用）
+     * @param extAttrs 买家选择的扩展属性
      */
     record AddCartItemCommand(
             long offerId,
@@ -142,6 +143,8 @@ public interface CartApi {
      * @param condition 成色（一期 NEW）
      * @param addPrice 加购时的单价，priceDropped 据此判断降价提示
      * @param invalidReason 失效原因（OFFER_UNAVAILABLE / OUT_OF_STOCK / ...），有效行为空
+     * @param attrOptions 该 offer 当前可选的买家属性（行内编辑器用）
+     * @param unresolvedAttrs 还需买家处理的属性 code（必选没选，或已选的值不再可选）：运营改了必选后，已在购物车的行也能补选，不会到提交才被拦
      */
     record CartLineView(
             String lineKey,
@@ -163,7 +166,61 @@ public interface CartApi {
             Quantity maxPurchasable,
             Map<String, String> extAttrs,
             List<ServiceLineView> services,
-            List<GiftHint> giftHints) {}
+            List<GiftHint> giftHints,
+            List<ExtAttrOption> attrOptions,
+            List<String> unresolvedAttrs) {
+        public CartLineView {
+            attrOptions = attrOptions == null ? List.of() : List.copyOf(attrOptions);
+            unresolvedAttrs = unresolvedAttrs == null ? List.of() : List.copyOf(unresolvedAttrs);
+        }
+
+        /** 旧签名：没有可选属性。 */
+        public CartLineView(
+                String lineKey,
+                long cartItemId,
+                long offerId,
+                long productId,
+                long sellerId,
+                String sellerSku,
+                String condition,
+                String title,
+                String image,
+                List<SaleAttr> saleAttrs,
+                Quantity quantity,
+                Money currentPrice,
+                Money addPrice,
+                boolean priceDropped,
+                boolean selected,
+                String invalidReason,
+                Quantity maxPurchasable,
+                Map<String, String> extAttrs,
+                List<ServiceLineView> services,
+                List<GiftHint> giftHints) {
+            this(
+                    lineKey,
+                    cartItemId,
+                    offerId,
+                    productId,
+                    sellerId,
+                    sellerSku,
+                    condition,
+                    title,
+                    image,
+                    saleAttrs,
+                    quantity,
+                    currentPrice,
+                    addPrice,
+                    priceDropped,
+                    selected,
+                    invalidReason,
+                    maxPurchasable,
+                    extAttrs,
+                    services,
+                    giftHints,
+                    List.of(),
+                    List.of());
+        }
+    }
 
     /** @param mode INCLUDED / OPTIONAL；requiresSlot 送装一体 */
     record ServiceLineView(

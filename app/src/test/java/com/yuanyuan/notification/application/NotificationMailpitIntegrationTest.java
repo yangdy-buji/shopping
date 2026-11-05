@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.events.aftersale.AftersaleChoiceRequired;
+import com.yuanyuan.events.cs.CaseSlaEscalated;
 import com.yuanyuan.events.fulfillment.TrackingNotActivated;
 import com.yuanyuan.events.payment.PaymentActionRequired;
 import java.net.URI;
@@ -39,7 +40,12 @@ import org.testcontainers.mysql.MySQLContainer;
  * dev 上不能真实触发的通知（要快进 120 小时或承诺送达时间）走“事件 → 真实 SMTP → Mailpit”（功能验证 D，变更 iteration-5 #396）：
  * 模板、占位符、收件人、无敏感信息与 scripts/demo/iteration-6/mail-templates.py 同一套核对。
  */
-@SpringBootTest(properties = {"spring.flyway.enabled=true", "management.server.port=0"})
+@SpringBootTest(
+        properties = {
+            "spring.flyway.enabled=true",
+            "management.server.port=0",
+            "shop.notification.ops-email=ops-alerts@example.test"
+        })
 @ActiveProfiles({"web", "test"})
 @Import(NotificationMailpitIntegrationTest.Infra.class)
 class NotificationMailpitIntegrationTest {
@@ -115,6 +121,41 @@ class NotificationMailpitIntegrationTest {
                 Instant.now())));
         JsonNode m = awaitMail("no carrier updates");
         assertRendered(m, order, "/orders/" + order + "/not-received");
+    }
+
+    /** 功能收尾 E（变更 iteration-5 #412）：工单超时升级 → 运营邮箱，正文只有工单号、级别、角色与后台链接。 */
+    @Test
+    void caseSlaEscalatedMailGoesToOps() throws Exception {
+        String caseNo = "C" + buyerId;
+        tx.executeWithoutResult(st -> publisher.publishEvent(new CaseSlaEscalated(
+                DomainEvent.newEventId(),
+                caseNo,
+                Instant.now(),
+                caseNo,
+                2,
+                "CS_MANAGER",
+                "FIRST_RESPONSE",
+                "GENERAL",
+                "P1")));
+        JsonNode m = await().atMost(Duration.ofSeconds(30))
+                .pollInterval(Duration.ofMillis(500))
+                .until(
+                        () -> {
+                            for (JsonNode hit :
+                                    search("ops-alerts@example.test").path("messages")) {
+                                if (hit.path("Subject").asText().contains(caseNo)) {
+                                    return get(
+                                            "/api/v1/message/" + hit.path("ID").asText());
+                                }
+                            }
+                            return null;
+                        },
+                        x -> x != null);
+        assertThat(m.path("To").get(0).path("Address").asText()).isEqualTo("ops-alerts@example.test");
+        String blob = m.path("Subject").asText() + m.path("Text").asText();
+        assertThat(blob)
+                .contains(caseNo, "CS_MANAGER", "first response", "/cs/cases/" + caseNo)
+                .doesNotContain("{{");
     }
 
     @Test

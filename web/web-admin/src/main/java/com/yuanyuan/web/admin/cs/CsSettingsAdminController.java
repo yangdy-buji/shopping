@@ -1,6 +1,9 @@
 package com.yuanyuan.web.admin.cs;
 
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.cs.api.CsSettingsApi;
@@ -153,7 +156,7 @@ class CsSettingsAdminController {
                         new OpsCaseApi.SlaPolicyDto(
                                 r.queueCode(),
                                 null,
-                                Priority.valueOf(r.priority()),
+                                priority(r.priority()),
                                 r.channel(),
                                 r.firstResponseMinutes(),
                                 r.resolveMinutes(),
@@ -182,7 +185,7 @@ class CsSettingsAdminController {
             @PathVariable String code, @RequestBody SaveCsMembersRequest r, HttpServletRequest http) {
         long op = Auth.admin(http).accountId();
         List<Long> ids = (r.staffIds() == null ? List.<String>of() : r.staffIds())
-                .stream().map(Long::valueOf).toList();
+                .stream().map(CsSettingsAdminController::staffId).toList();
         ids.forEach(accounts::getAccount);
         audited(
                 http,
@@ -191,6 +194,27 @@ class CsSettingsAdminController {
                 Map.of("count", ids.size()),
                 () -> settings.saveMembers(code, ids, op));
         return members(code);
+    }
+
+    /** 请求参数不合法是 400，不是 500（功能收尾 E，变更 iteration-5 #413）。 */
+    private static Priority priority(String value) {
+        try {
+            return Priority.valueOf(value);
+        } catch (IllegalArgumentException e) {
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "cs.slaPolicyRequired"));
+        }
+    }
+
+    private static Long staffId(String value) {
+        try {
+            return Long.valueOf(value);
+        } catch (NumberFormatException e) {
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "cs.staffIdInvalid"));
+        }
     }
 
     private void audited(

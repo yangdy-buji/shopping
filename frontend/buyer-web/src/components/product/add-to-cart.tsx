@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { itemParams, track } from "@/lib/analytics";
 import { tradeApi } from "@/lib/trade";
+import { AttrSelects, type AttrChoice } from "@/components/trade/line-attr-editor";
 import { GENERIC_ERROR } from "@/lib/copy";
 import { ServiceOptionsCard } from "@/components/services/services";
 import { limitText, maxQuantity, usePurchaseLimit } from "./buy-box-estimates";
@@ -33,36 +34,7 @@ export function PurchaseWithServices({
   return (
     <>
       <ServiceOptionsCard offerId={offerId} selected={services} onChange={setServices} />
-      {attrChoices.map((c) => (
-        <label key={c.code} className="flex items-center gap-2 text-sm">
-          <span>{c.label}</span>
-          <select
-            className="rounded border border-line px-2 py-1"
-            aria-label={c.label}
-            value={attrs[c.code ?? ""] ?? ""}
-            onChange={(e) => {
-              const code = c.code ?? "";
-              const value = e.target.value;
-              setAttrs((prev) => {
-                const next = { ...prev };
-                if (value) {
-                  next[code] = value;
-                } else {
-                  delete next[code];
-                }
-                return next;
-              });
-            }}
-          >
-            <option value="">{c.required ? "Select" : "No preference"}</option>
-            {(c.values ?? []).map((v) => (
-              <option key={v.value} value={v.value}>
-                {v.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      ))}
+      <AttrSelects choices={attrChoices} values={attrs} onChange={setAttrs} />
       <AddToCart
         offerId={offerId}
         returnTo={returnTo}
@@ -74,13 +46,6 @@ export function PurchaseWithServices({
     </>
   );
 }
-
-export type AttrChoice = {
-  code?: string;
-  label?: string;
-  required?: boolean;
-  values?: { value?: string; label?: string }[];
-};
 
 export function AddToCart({
   offerId,

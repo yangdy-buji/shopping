@@ -14,6 +14,7 @@ import { usePage } from "@/lib/use-page";
 import { NoteField } from "./cart-view";
 import { CheckoutServices } from "@/components/services/services";
 import { CouponSection } from "./coupon-section";
+import { LineAttrEditor, type AttrChoice } from "./line-attr-editor";
 import { Messages, MoneyText, QuantityStepper } from "./parts";
 import { publishableKey } from "@/lib/stripe";
 import { PaymentForm, type PaymentHandle } from "./payment-form";
@@ -418,9 +419,10 @@ function GroupSection({
 }
 
 function CheckoutLine({ page, line, apply }: { page: PageView; line: PageComponent; apply: (a: Action[]) => Promise<unknown> }) {
-  const d = data<{ lineKey: string; title?: string; image?: string; saleAttrs?: string[]; extAttrs?: Record<string, string>; quantity: string; unitPrice?: MoneyData; payAmount?: MoneyData; maxPurchasable?: string }>(line);
+  const d = data<{ lineKey: string; title?: string; image?: string; saleAttrs?: string[]; extAttrs?: Record<string, string>; attrOptions?: AttrChoice[]; unresolvedAttrs?: string[]; quantity: string; unitPrice?: MoneyData; payAmount?: MoneyData; maxPurchasable?: string }>(line);
   const qty = findAction(line, "CHANGE_QTY");
   const remove = findAction(line, "REMOVE_LINE");
+  const attrs = findAction(line, "CHANGE_LINE_ATTRS");
   return (
     <div className="flex gap-3 border-t border-line pt-3">
       {/* 商品图来自对象存储，尺寸固定，不经 next/image */}
@@ -433,6 +435,16 @@ function CheckoutLine({ page, line, apply }: { page: PageView; line: PageCompone
         <p className="text-sm">
           <MoneyText value={d.unitPrice} /> each
         </p>
+        {attrs && (
+          <LineAttrEditor
+            key={JSON.stringify(d.extAttrs ?? {})}
+            title={d.title}
+            options={d.attrOptions}
+            values={d.extAttrs}
+            unresolved={d.unresolvedAttrs}
+            onSave={(extAttrs) => apply([toAction(attrs, { extAttrs })])}
+          />
+        )}
         <Messages messages={messagesFor(page, line.id ?? "")} />
         <div className="flex items-center gap-3">
           {qty && (

@@ -182,7 +182,7 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
             }
         }
         Instant deadline = timing.shipped()
-                ? (returnDeadline != null && !now.isAfter(returnDeadline)
+                ? (returnDeadline != null && !policy.nonReturnable() && !now.isAfter(returnDeadline)
                         ? returnDeadline
                         : ReturnPolicyEngine.qualityDeadline(timing, cfg))
                 : null;
@@ -195,7 +195,8 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
                 notAllowed,
                 methods,
                 policy.freeReturn() ? Money.zero() : cfg.labelFeeEstimate(),
-                notAllowed == null && !risk.abuseListed(),
+                // 不可无理由退货的商品（plat.final_sale 等）质量问题退货转人工，不算政策内（变更 iteration-5 #413）
+                notAllowed == null && !risk.abuseListed() && !policy.nonReturnable(),
                 gifts,
                 List.of());
     }

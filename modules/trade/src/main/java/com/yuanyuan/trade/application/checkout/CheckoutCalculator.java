@@ -59,8 +59,16 @@ public class CheckoutCalculator {
     private final Clock clock;
     private final CheckoutServices checkoutServices;
 
+    private final com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions;
+
     CheckoutCalculator(
-            PricingService pricing, BuyerApi buyers, RiskApi risk, Clock clock, CheckoutServices checkoutServices) {
+            PricingService pricing,
+            BuyerApi buyers,
+            RiskApi risk,
+            Clock clock,
+            CheckoutServices checkoutServices,
+            com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions) {
+        this.extDefinitions = extDefinitions;
         this.checkoutServices = checkoutServices;
         this.pricing = pricing;
         this.buyers = buyers;
@@ -335,9 +343,10 @@ public class CheckoutCalculator {
         PriceResult r = priced.result();
         TradePriceContext ctx = priced.context();
         TradePricingFacts facts = ctx.facts();
-        List<PriceWarning> warnings = CheckoutViews.warnings(r, ctx, receiver, verdict);
+        var defs = extDefinitions.all();
+        List<PriceWarning> warnings = CheckoutViews.warnings(r, ctx, receiver, verdict, input, defs);
         List<ActionPermission> actions = new ArrayList<>();
-        List<SplitGroupView> groups = CheckoutViews.groups(input, r, ctx, actions);
+        List<SplitGroupView> groups = CheckoutViews.groups(input, r, ctx, actions, defs);
         List<CouponOptionView> couponOptions = CheckoutViews.couponOptions(facts.quoteResult);
         CheckoutViews.sessionActions(input, couponOptions, actions);
         PriceBreakdownView price = CheckoutViews.breakdown(r, ctx);

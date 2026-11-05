@@ -104,6 +104,12 @@ class TagsRulesSlaIntegrationTest {
     CsSettingsApi settings;
 
     @Autowired
+    com.yuanyuan.product.api.OfferInternalApi offers;
+
+    @Autowired
+    com.yuanyuan.product.application.listing.ComplianceRuleBook ruleBook;
+
+    @Autowired
     JdbcClient jdbc;
 
     @Autowired
@@ -463,6 +469,74 @@ class TagsRulesSlaIntegrationTest {
         Method m = type.getDeclaredMethod("sweep", int.class);
         m.setAccessible(true);
         return (int) m.invoke(ctx.getBean(type), 200);
+    }
+
+    /** 功能收尾 E（变更 iteration-5 #412）：规则库的配送默认值进商品快照，优先级 产品 > 规则库 > 类目；内容损坏退回上一份，发品校验不停摆。 */
+    @Test
+    @Order(13)
+    void shipDefaultsReachTheOfferSnapshotAndCorruptRulesFallBack() {
+        seedCatalog();
+        // 种子 offer 的退货政策是 {}（只测标签与巡检时用不到）；商品快照要读
+        jdbc.sql("UPDATE offer SET return_policy = ? WHERE id = ?")
+                .params(
+                        "{\"returnable\":true,\"returnDays\":30,\"buyerPaysReturnShipping\":false,\"policyVersion\":\"v1\"}",
+                        OFFER)
+                .update();
+        ComplianceRulesApi.ShipDefault ship = new ComplianceRulesApi.ShipDefault(
+                5501L, new com.yuanyuan.product.api.ShipRestriction(Set.of("CA"), true, false, null));
+        long id = rules.createDraft(
+                new RuleSetContent(
+                        ContentRules.builtinContent().rules(),
+                        ContentRules.builtinContent().capsAllowed(),
+                        List.of(),
+                        List.of(ship)),
+                "ship default",
+                ALICE);
+        int v = rules.getRuleSet(id).version();
+        rules.submit(id, v, ALICE);
+        rules.approve(id, v + 1, BOB);
+        var snapshot = offers.batchGetOfferSnapshot(List.of(OFFER)).getFirst();
+        assertThat(snapshot.shipRestriction().blockedStates()).containsExactly("CA");
+        assertThat(snapshot.shipRestriction().noPoBox()).isTrue();
+
+        // 产品自己的限制优先
+        jdbc.sql("UPDATE product SET ship_restriction = ? WHERE id = ?")
+                .params("{\"blockedStates\":[\"TX\"],\"noPoBox\":false,\"noApoFpo\":false}", PRODUCT)
+                .update();
+        assertThat(offers.batchGetOfferSnapshot(List.of(OFFER))
+                        .getFirst()
+                        .shipRestriction()
+                        .blockedStates())
+                .containsExactly("TX");
+        jdbc.sql("UPDATE product SET ship_restriction = NULL WHERE id = ?")
+                .param(PRODUCT)
+                .update();
+
+        // 已发布内容被改坏：读取不报错，继续用上一份
+        int published = ruleBook.currentVersion();
+        assertThat(published).isGreaterThan(0);
+        String good = jdbc.sql("SELECT content FROM compliance_rule_set WHERE status = 'PUBLISHED'")
+                .query(String.class)
+                .single();
+        for (String corrupt : List.of(
+                "{\"rules\":\"oops\"}", // 结构不对
+                "{\"rules\":[{\"code\":\"x\",\"kind\":\"PROHIBITED\",\"matchType\":\"REGEX\",\"pattern\":\"(\"}]}")) { // 正则编译失败
+            jdbc.sql("UPDATE compliance_rule_set SET content = ? WHERE status = 'PUBLISHED'")
+                    .param(corrupt)
+                    .update();
+            ruleBook.invalidate();
+            assertThat(ruleBook.current()).isNotNull();
+            assertThat(ruleBook.currentVersion()).isEqualTo(published);
+            assertThat(offers.batchGetOfferSnapshot(List.of(OFFER))
+                            .getFirst()
+                            .shipRestriction()
+                            .blockedStates())
+                    .containsExactly("CA");
+        }
+        jdbc.sql("UPDATE compliance_rule_set SET content = ? WHERE status = 'PUBLISHED'")
+                .param(good)
+                .update();
+        ruleBook.invalidate();
     }
 
     @Test

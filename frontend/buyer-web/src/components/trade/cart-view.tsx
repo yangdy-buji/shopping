@@ -10,6 +10,7 @@ import { amount, track } from "@/lib/analytics";
 import { useSession } from "@/lib/session";
 import { children, data, findAction, messagesFor, toAction, tradeApi, type Action, type MoneyData, type PageComponent } from "@/lib/trade";
 import { usePage } from "@/lib/use-page";
+import { LineAttrEditor, type AttrChoice } from "./line-attr-editor";
 import { Messages, MoneyText, QuantityStepper } from "./parts";
 
 interface LineData {
@@ -21,6 +22,8 @@ interface LineData {
   image?: string;
   saleAttrs?: string[];
   extAttrs?: Record<string, string>;
+  attrOptions?: AttrChoice[];
+  unresolvedAttrs?: string[];
   quantity: string;
   currentPrice?: MoneyData;
   addPrice?: MoneyData;
@@ -190,6 +193,7 @@ function CartLine({ page, line, apply }: { page: NonNullable<ReturnType<typeof u
   const toggle = findAction(line, d.selected ? "UNSELECT" : "SELECT");
   const qty = findAction(line, "CHANGE_QTY");
   const remove = findAction(line, "REMOVE");
+  const attrs = findAction(line, "CHANGE_LINE_ATTRS");
   const max = d.maxPurchasable ? Number.parseInt(d.maxPurchasable, 10) : undefined;
   return (
     <div className="flex gap-3 border-t border-line pt-3" data-testid={`line-${d.lineKey}`}>
@@ -210,6 +214,16 @@ function CartLine({ page, line, apply }: { page: NonNullable<ReturnType<typeof u
             <MoneyText value={d.currentPrice} />
             {d.priceDropped && <span className="ml-2 text-success-700">Price dropped</span>}
           </p>
+        )}
+        {attrs && (
+          <LineAttrEditor
+            key={JSON.stringify(d.extAttrs ?? {})}
+            title={d.title}
+            options={d.attrOptions}
+            values={d.extAttrs}
+            unresolved={d.unresolvedAttrs}
+            onSave={(extAttrs) => apply([toAction(attrs, { extAttrs })])}
+          />
         )}
         <Messages messages={messagesFor(page, line.id ?? "")} />
         <CartLineServices lineKey={d.lineKey} services={d.services} apply={apply} />
