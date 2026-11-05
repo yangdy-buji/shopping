@@ -44,7 +44,8 @@ final class CsAdminDtos {
             String assigneeId,
             Instant slaFirstResponseAt,
             Instant slaResolveAt,
-            Instant createdAt) {
+            Instant createdAt,
+            int escalationLevel) {
         static CsCaseItem of(CaseSummaryView v) {
             return new CsCaseItem(
                     v.caseNo(),
@@ -59,7 +60,8 @@ final class CsAdminDtos {
                     v.assigneeId() == null ? null : String.valueOf(v.assigneeId()),
                     v.slaFirstResponseAt(),
                     v.slaResolveAt(),
-                    v.createdAt());
+                    v.createdAt(),
+                    v.escalationLevel());
         }
     }
 

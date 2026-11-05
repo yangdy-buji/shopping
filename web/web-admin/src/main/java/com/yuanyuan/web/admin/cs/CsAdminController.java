@@ -415,7 +415,8 @@ class CsAdminController {
     /** 工单队列的处理时限筛选：BREACHING 即将超时、BREACHED 已超时（cs 查询参数为字符串，这里先按枚举校验）。 */
     enum SlaFilter {
         BREACHING,
-        BREACHED
+        BREACHED,
+        ESCALATED
     }
 
     static String slaFilter(String sla) {

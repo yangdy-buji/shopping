@@ -418,7 +418,7 @@ public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
                             false,
                             Quantity.ONE,
                             Money.zero(),
-                            Set.of()));
+                            o.tags() == null ? Set.of() : Set.copyOf(o.tags().keySet())));
         }
         return out;
     }

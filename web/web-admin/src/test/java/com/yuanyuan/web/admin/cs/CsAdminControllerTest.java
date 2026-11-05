@@ -16,6 +16,6 @@ class CsAdminControllerTest {
         assertThat(CsAdminController.slaFilter("BREACHED")).isEqualTo("BREACHED");
         assertThatThrownBy(() -> CsAdminController.slaFilter("SOON"))
                 .isInstanceOf(BizException.class)
-                .hasMessage("sla must be BREACHING or BREACHED.");
+                .hasMessage("sla must be BREACHING, BREACHED or ESCALATED.");
     }
 }
