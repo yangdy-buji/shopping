@@ -47,7 +47,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       占位保持 PENDING，事件保持未完成；事件发布登记补投时，到期的 PENDING（{@link #backoff}：2、4、8、16、32、60、60 分钟）以条件更新
  *       重新占用再发，最多 {@link #MAX_ATTEMPTS} 次（约 3 小时），之后置 FAILED 并计指标。没到期时同样抛出：
  *       正常返回会让事件被标记完成，重试链就断了（变更 iteration-5 #302）。另一方可能正在发时先等它的结果。</li>
- *   <li>同步调用（{@link #sendNow}）只尝试一次：临时故障记 FAILED 并计指标，调用方（验证码、账户安全提醒）拿到结果自行处理。</li>
+ *   <li>同步调用（{@link #sendNow}）：验证码等一次性内容只尝试一次，临时故障记 FAILED 并计指标，调用方拿到结果自行处理；其余（新设备提醒、改邮箱通知、隐私回执、
+ *       游客工单回执等）先把地址与变量加密存到 {@link SyncRetryPayloads}，临时故障保持 PENDING，由 {@link SyncSendRetryJob} 按同一套退避重发，到终态即删除（变更 iteration-5 #453）。</li>
  * </ul>
  * 进程在发送途中退出留下的 PENDING 由 {@link SendLogSweepJob} 收尾。
  * 仍可能重复的窗口：渠道已受理、回写 SENT 之前进程退出或回复丢失（邮件渠道没有幂等键，一期接受）。
@@ -75,6 +76,17 @@ class NotificationSendService implements NotificationSendApi {
     static final String FAILED = "FAILED";
     static final String SUPPRESSED = "SUPPRESSED";
     static final String RETRY_EXHAUSTED = "NOTIFY_RETRY_EXHAUSTED";
+    static final String RETRY_EXPIRED = "NOTIFY_RETRY_EXPIRED";
+
+    /** 发送路径。 */
+    enum Mode {
+        /** 只试一次，临时故障记 FAILED（验证码等）。 */
+        ONCE,
+        /** 有重发载荷：临时故障保持 PENDING，由任务重发。 */
+        DURABLE,
+        /** 事件监听器：没有结果时抛出，事件保持未完成。 */
+        EVENT
+    }
 
     private final NotificationTemplateMapper templates;
     private final SendLogMapper sendLogs;
@@ -85,6 +97,7 @@ class NotificationSendService implements NotificationSendApi {
     private final Clock clock;
     private final TransactionTemplate txNew;
     private final NotificationSendMetrics metrics;
+    private final SyncRetryPayloads payloads;
     /** 一次渠道调用的上限（SMTP 连接 3 秒 + 读写各 5 秒，留余量）；测试可调小。 */
     Duration inFlightWait = Duration.ofSeconds(15);
 
@@ -97,7 +110,9 @@ class NotificationSendService implements NotificationSendApi {
             List<ChannelDeliverer> deliverers,
             Clock clock,
             PlatformTransactionManager tm,
-            NotificationSendMetrics metrics) {
+            NotificationSendMetrics metrics,
+            SyncRetryPayloads payloads) {
+        this.payloads = payloads;
         this.templates = templates;
         this.sendLogs = sendLogs;
         this.suppression = suppression;
@@ -130,10 +145,48 @@ class NotificationSendService implements NotificationSendApi {
             if (existing != null && !PENDING.equals(existing.status)) {
                 return new SendResult(existing.messageNo, existing.status);
             }
-            deferUntilCommitted(cmd);
+            // 载荷随调用方事务提交：回滚则没有；提交后进程退出，任务还能发出去
+            boolean durable = payloads.eligible(cmd) && payloads.save(cmd);
+            deferUntilCommitted(cmd, durable);
             return new SendResult(existing == null ? null : existing.messageNo, PENDING);
         }
-        return deliver(cmd, false);
+        if (!payloads.eligible(cmd)) {
+            return deliver(cmd, Mode.ONCE);
+        }
+        SendLogRow existing = findExisting(cmd);
+        if (existing != null && !PENDING.equals(existing.status)) {
+            return new SendResult(existing.messageNo, existing.status);
+        }
+        return payloads.save(cmd) ? deliverDurable(cmd) : deliver(cmd, Mode.ONCE);
+    }
+
+    /** 带重发载荷的发送：到终态删除载荷，否则留给 {@link SyncSendRetryJob}。 */
+    SendResult deliverDurable(SendNowCommand cmd) {
+        SendResult r = deliver(cmd, Mode.DURABLE);
+        if (!PENDING.equals(r.status())) {
+            payloads.clear(cmd);
+        }
+        return r;
+    }
+
+    /** 载荷过期仍未发出：发送日志收尾并计指标（告警 shop-notification-send-failed）。 */
+    void giveUpExpired(SyncRetryPayloads.Stored s) {
+        LocalDateTime now = now();
+        Integer n = txNew.execute(st -> sendLogs.update(
+                null,
+                new UpdateWrapper<SendLogRow>()
+                        .set("status", FAILED)
+                        .set("error_code", RETRY_EXPIRED)
+                        .set("updated_at", now)
+                        .eq("event_id", s.eventId())
+                        .eq("template_code", s.templateCode())
+                        .eq("channel", s.channel())
+                        .eq("recipient_type", s.recipientType())
+                        .eq("recipient_id", s.recipientId())
+                        .eq("status", PENDING)));
+        if (n != null && n > 0) {
+            metrics.failed(NotificationSendMetrics.RETRY_EXHAUSTED);
+        }
     }
 
     @Override
@@ -144,14 +197,14 @@ class NotificationSendService implements NotificationSendApi {
             // 事件监听器都不开事务（NOT_SUPPORTED）；万一在事务里，提交后才能发，这次的结果带不回事件发布登记
             return sendNow(cmd);
         }
-        return deliver(cmd, true);
+        return deliver(cmd, Mode.EVENT);
     }
 
     /**
      * 登记到调用方事务提交后发送。afterCommit 阶段之内再登记的同步回调收不到 afterCommit（Spring 只遍历快照），
      * 但仍会收到 afterCompletion，所以两处都接、只执行一次。回调里发送失败只记日志（调用方事务已提交，不能再回滚）。
      */
-    private void deferUntilCommitted(SendNowCommand cmd) {
+    private void deferUntilCommitted(SendNowCommand cmd, boolean durable) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             private boolean done;
 
@@ -173,7 +226,11 @@ class NotificationSendService implements NotificationSendApi {
                 }
                 done = true;
                 try {
-                    deliver(cmd, false);
+                    if (durable) {
+                        deliverDurable(cmd);
+                    } else {
+                        deliver(cmd, Mode.ONCE);
+                    }
                 } catch (RuntimeException e) {
                     log.warn(
                             "deferred notification send failed: template={}, cause={}",
@@ -187,17 +244,18 @@ class NotificationSendService implements NotificationSendApi {
     /**
      * 不在调用方事务内执行：占位 → 渠道 → 回写，占位与回写各一个短事务。
      *
-     * @param forEvent 事件监听器调用：这次没有结果时抛异常，让事件保持未完成
+     * @param mode 临时故障时怎么办，见 {@link Mode}
      */
-    SendResult deliver(SendNowCommand cmd, boolean forEvent) {
+    SendResult deliver(SendNowCommand cmd, Mode mode) {
         SendLogRow row = findExisting(cmd);
         if (row != null) {
             if (!PENDING.equals(row.status)) {
                 return new SendResult(row.messageNo, row.status);
             }
-            if (!reclaim(row)) {
+            int maxAttempts = mode == Mode.DURABLE ? payloads.maxAttempts(cmd.templateCode()) : MAX_ATTEMPTS;
+            if (!reclaim(row, maxAttempts)) {
                 // 还没到下一次尝试时间、另一方正在发送；或次数已用尽（此时 row 已是 FAILED）
-                if (forEvent && PENDING.equals(row.status)) {
+                if (mode == Mode.EVENT && PENDING.equals(row.status)) {
                     return awaitInFlight(cmd, row);
                 }
                 return new SendResult(row.messageNo, row.status);
@@ -262,11 +320,16 @@ class NotificationSendService implements NotificationSendApi {
                     channel,
                     (row.retryCount == null ? 0 : row.retryCount) + 1,
                     e.getMessage());
-            if (forEvent) {
+            if (mode == Mode.EVENT) {
                 // 占位保持 PENDING，事件保持未完成，到期后由补投重新占用
                 throw e;
             }
-            // 同步调用没有重投的来源（发送日志不存地址与正文）：记终态，调用方按结果处理
+            if (mode == Mode.DURABLE) {
+                // 占位保持 PENDING，到期后由任务按载荷重发
+                payloads.delay(cmd, backoff(row.retryCount == null ? 0 : row.retryCount));
+                return new SendResult(row.messageNo, row.status);
+            }
+            // 一次性内容（验证码）不重投：记终态，调用方按结果处理
             finish(row, FAILED, "", "", e.code());
             metrics.failed(NotificationSendMetrics.SYNC_TEMPORARY);
         }
@@ -351,13 +414,13 @@ class NotificationSendService implements NotificationSendApi {
      * 重新占用到期的 PENDING（上次发送中途异常或进程退出）：以读到的 retry_count 与 updated_at 为条件更新，
      * 并发的重投只有一方成功。次数用尽置 FAILED。
      */
-    private boolean reclaim(SendLogRow row) {
+    private boolean reclaim(SendLogRow row, int maxAttempts) {
         LocalDateTime now = now();
         int attempts = row.retryCount == null ? 0 : row.retryCount;
         if (row.updatedAt != null && row.updatedAt.isAfter(now.minus(backoff(attempts)))) {
             return false;
         }
-        if (attempts + 1 >= MAX_ATTEMPTS) {
+        if (attempts + 1 >= maxAttempts) {
             log.error(
                     "notification send gave up after {} attempts: messageNo={}, template={}",
                     attempts + 1,

@@ -21,11 +21,14 @@ class InboxService implements InboxApi, NotificationPrivacyApi {
     private final InboxMapper inbox;
     private final PreferenceMapper preferences;
     private final Clock clock;
+    private final SyncRetryPayloads retryPayloads;
 
-    InboxService(InboxMapper inbox, PreferenceMapper preferences, Clock clock) {
+    InboxService(
+            InboxMapper inbox, PreferenceMapper preferences, Clock clock, SyncRetryPayloads retryPayloads) {
         this.inbox = inbox;
         this.preferences = preferences;
         this.clock = clock;
+        this.retryPayloads = retryPayloads;
     }
 
     @Override
@@ -84,7 +87,9 @@ class InboxService implements InboxApi, NotificationPrivacyApi {
     @Override
     @Transactional
     public int erase(String recipientType, long recipientId) {
-        return inbox.deleteAll(recipientType, recipientId) + preferences.deleteAll(recipientType, recipientId);
+        return inbox.deleteAll(recipientType, recipientId)
+                + preferences.deleteAll(recipientType, recipientId)
+                + retryPayloads.eraseRecipient(recipientType, recipientId);
     }
 
     static InboxMessageView view(InboxMessageRow r) {

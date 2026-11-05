@@ -53,6 +53,7 @@ class NotificationSendServiceTest {
     MessageDispatcher email = mock(MessageDispatcher.class);
     SendPolicy policy = mock(SendPolicy.class);
     final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+    final SyncRetryPayloads payloads = mock(SyncRetryPayloads.class);
 
     NotificationSendService service = new NotificationSendService(
             templates,
@@ -63,7 +64,8 @@ class NotificationSendServiceTest {
             List.of(new ExternalChannelDeliverer(email)),
             Clock.fixed(NOW, ZoneOffset.UTC),
             mock(PlatformTransactionManager.class),
-            new NotificationSendMetrics(meters));
+            new NotificationSendMetrics(meters),
+            payloads);
 
     SendNowCommand cmd = new SendNowCommand("R1", "AUTH_OTP", "EMAIL", "BUYER", 7L, "a@example.com", Map.of());
 
@@ -355,7 +357,7 @@ class NotificationSendServiceTest {
     @Test
     void blockedByPolicyDoesNotReachTheChannel() {
         when(policy.evaluate(any(), any(), any(), any())).thenReturn(SendPolicy.Verdict.suppressed("NOTIFY_X"));
-        assertThat(service.deliver(cmd, false).status()).isEqualTo("SUPPRESSED");
+        assertThat(service.deliver(cmd, NotificationSendService.Mode.ONCE).status()).isEqualTo("SUPPRESSED");
         verify(email, never()).dispatch(any());
     }
 
@@ -373,7 +375,7 @@ class NotificationSendServiceTest {
         when(policy.evaluate(any(), any(), any(), any()))
                 .thenReturn(new SendPolicy.Verdict(null, null, "Footer", Map.of("List-Unsubscribe", "<u>")));
         when(email.dispatch(any())).thenReturn(new SendReceipt(MessageChannel.EMAIL, "smtp", "<1>"));
-        service.deliver(cmd, false);
+        service.deliver(cmd, NotificationSendService.Mode.ONCE);
         ArgumentCaptor<OutboundMessage> sent = ArgumentCaptor.forClass(OutboundMessage.class);
         verify(email).dispatch(sent.capture());
         assertThat(sent.getValue().textBody()).isEqualTo("Body\n\nFooter");
@@ -392,7 +394,8 @@ class NotificationSendServiceTest {
                         List.of(new ExternalChannelDeliverer(email), new ExternalChannelDeliverer(email)),
                         Clock.fixed(NOW, ZoneOffset.UTC),
                         mock(PlatformTransactionManager.class),
-                        NotificationSendMetrics.noop()))
+                        NotificationSendMetrics.noop(),
+                        payloads))
                 .isInstanceOf(IllegalStateException.class);
     }
 

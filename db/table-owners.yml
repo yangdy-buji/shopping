@@ -61,6 +61,7 @@ notification:
   - notification_order_digest
   - inbox_message
   - notification_preference
+  - notification_retry_payload
 inventory:
   - warehouse
   - warehouse_service_area

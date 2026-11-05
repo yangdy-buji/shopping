@@ -17,9 +17,9 @@ import org.springframework.stereotype.Component;
 class NotificationSendMetrics {
 
     enum Reason {
-        /** 事件路径重试次数用尽。 */
+        /** 重试次数用尽或载荷过期（事件路径与同步路径）。 */
         RETRY_EXHAUSTED("retry_exhausted"),
-        /** 同步发送遇到渠道临时故障（只尝试一次）。 */
+        /** 一次性内容（验证码）遇到渠道临时故障。 */
         SYNC_TEMPORARY("sync_temporary"),
         /** 卡在 PENDING 超过重试窗口，由任务收尾。 */
         STALE_PENDING("stale_pending");

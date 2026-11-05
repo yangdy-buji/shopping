@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
 /**
  * 卡住的发送日志收尾（变更 iteration-5 #302）：PENDING 只应存在于重试窗口内。同步发送途中进程退出、或事件已不再补投时，没有任何路径会再碰这一行，
  * 超过 {@link #STALE_AFTER}（远长于最大退避 1 小时；updated_at 每次尝试都会刷新）仍未动的置 FAILED 并计指标，保证每一行都能到终态、能告警。
- * 发送日志不存地址与正文，这里无法重发。
+ * 这里不重发（重发见 {@link SyncSendRetryJob}）；被收尾的行如果还有载荷，任务下一轮读到终态就删除载荷。
  */
 @Component
 @Profile("worker")

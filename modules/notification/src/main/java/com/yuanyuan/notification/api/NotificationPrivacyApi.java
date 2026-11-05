@@ -16,7 +16,7 @@ public interface NotificationPrivacyApi {
     List<PreferenceExport> exportPreferences(String recipientType, long recipientId);
 
     /**
-     * 删除：删除该收件人的站内信与通知偏好；发送日志只存地址哈希、模板与状态（不含正文与明文地址），按留存期（2 年）保留，不在此删除；
+     * 删除：删除该收件人的站内信、通知偏好与待重投的载荷（隐私回执、注销确认的载荷除外，到期自动删除，变更 iteration-5 #453）；发送日志只存地址哈希、模板与状态（不含正文与明文地址），按留存期（2 年）保留，不在此删除；
      * 抑制名单只存地址哈希，作为退订、退信记录保留（CAN-SPAM：退订须长期有效）。
      *
      * @return 删除的条数

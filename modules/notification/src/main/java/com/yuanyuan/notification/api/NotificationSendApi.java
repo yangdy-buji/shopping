@@ -7,9 +7,10 @@ import java.util.Map;
  * 幂等键 requestId：同一请求号 + 模板 + 渠道 + 收件人只发送一次，重复调用返回首次结果。
  * 调渠道不在数据库事务内：调用方处在事务中时登记到提交后发送，回滚则不发。
  *
- * <p>重投（变更 iteration-5 #302）：发送日志不存地址与正文，只有事件发布登记能带着原始事件再来一次。
+ * <p>重投（变更 iteration-5 #302、#453）：发送日志不存地址与正文。
  * <ul>
- *   <li>{@link #sendNow}：同步调用方用。只尝试一次，渠道临时故障记 FAILED（CHANNEL_EMAIL_UNAVAILABLE），不抛异常，不重投；
+ *   <li>{@link #sendNow}：同步调用方用，不抛渠道临时故障。邮件先把地址与变量加密存为重发载荷，临时故障返回 PENDING，由任务按退避重发，到终态删除载荷；
+ *       验证码（AUTH_OTP，过期就没有意义）与弃购提醒只试一次，临时故障记 FAILED（CHANNEL_EMAIL_UNAVAILABLE），调用方按结果处理；
  *   <li>{@link #sendForEvent}：事件监听器用。临时故障抛出，事件保持未完成，由补投带退避重试。
  * </ul>
  */
@@ -48,7 +49,7 @@ public interface NotificationSendApi {
             Map<String, String> variables) {}
 
     /**
-     * @param status SENT / SUPPRESSED / FAILED；PENDING 表示正在发送，或调用方处在事务中、登记到提交后发送（此时 messageNo 可能为空）
+     * @param status SENT / SUPPRESSED / FAILED；PENDING 表示正在发送、等待重投，或调用方处在事务中、登记到提交后发送（此时 messageNo 可能为空）
      */
     record SendResult(String messageNo, String status) {}
 }
