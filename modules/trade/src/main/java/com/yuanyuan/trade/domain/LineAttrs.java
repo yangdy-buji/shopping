@@ -30,7 +30,15 @@ public final class LineAttrs {
     private LineAttrs() {}
 
     /** @param kept 仍有效的买家选择；dropped 定义已不可写而丢弃的 code；missing 必选但没选的 code；invalid 值不在可选范围的 code */
-    public record Check(Map<String, String> kept, List<String> dropped, List<String> missing, List<String> invalid) {}
+    public record Check(Map<String, String> kept, List<String> dropped, List<String> missing, List<String> invalid) {
+
+        /** 买家还得处理的属性（缺必选或已选值失效）：提交会被拦下，购物车与结算页据此提示并给编辑器（展示与执行同一判定）。 */
+        public List<String> unresolved() {
+            List<String> out = new ArrayList<>(missing);
+            out.addAll(invalid);
+            return out;
+        }
+    }
 
     public static Check check(Map<String, ExtDefinitionView> defs, OfferSnapshotView o, Map<String, String> attrs) {
         Map<String, String> kept = new TreeMap<>();

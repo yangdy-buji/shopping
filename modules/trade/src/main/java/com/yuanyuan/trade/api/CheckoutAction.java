@@ -37,7 +37,7 @@ public sealed interface CheckoutAction {
         }
     }
 
-    /** CHANGE_LINE_ATTRS（FULL）：按 ext_definition 校验（一期扩展参数未启用）。 */
+    /** CHANGE_LINE_ATTRS（FULL）：按 ext_definition 校验（LineAttrs），只改会话、不回写购物车。 */
     record ChangeLineAttrs(String lineKey, Map<String, String> extAttrs) implements CheckoutAction {
         public String type() {
             return "CHANGE_LINE_ATTRS";

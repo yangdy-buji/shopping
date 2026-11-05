@@ -4,6 +4,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.config.api.ExtDefinitionView;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.pricing.core.AmountComponent;
 import com.yuanyuan.pricing.core.AmountDetail;
@@ -24,6 +25,7 @@ import com.yuanyuan.trade.api.CheckoutApi.SplitGroupView;
 import com.yuanyuan.trade.api.PriceBreakdownView;
 import com.yuanyuan.trade.api.ReceiverSnapshot;
 import com.yuanyuan.trade.domain.CheckoutSession;
+import com.yuanyuan.trade.domain.LineAttrs;
 import com.yuanyuan.trade.domain.OfferDisplay;
 import com.yuanyuan.trade.domain.PriceWarnings;
 import com.yuanyuan.trade.domain.TradePriceContext;
@@ -48,8 +50,21 @@ final class CheckoutViews {
 
     /** 计价警告 + 结算页补充的阻断警告（缺地址、风控 BLOCK / 无人机验证的 CHALLENGE）；阻断类警告在 SUBMIT 时拒绝提交。 */
     static List<PriceWarning> warnings(
-            PriceResult r, TradePriceContext ctx, ReceiverSnapshot receiver, RiskApi.RiskAssessment verdict) {
+            PriceResult r,
+            TradePriceContext ctx,
+            ReceiverSnapshot receiver,
+            RiskApi.RiskAssessment verdict,
+            CheckoutSession.Input input,
+            Map<String, ExtDefinitionView> defs) {
         List<PriceWarning> warnings = new ArrayList<>(r.warnings());
+        // 买家属性：与提交复核（requireLineAttrs）同一判定，CONFIRM 就说清楚，并由结算页行内编辑器补选（变更 iteration-5 #410）
+        for (CheckoutSession.LineInput l : input.lines()) {
+            OfferSnapshotView o = ctx.facts().offers.get(l.offerId());
+            if (o != null
+                    && !LineAttrs.check(defs, o, l.extAttrs()).unresolved().isEmpty()) {
+                warnings.add(PriceWarnings.of(PriceWarnings.ATTR_REQUIRED, l.lineKey()));
+            }
+        }
         // 有实物行但未选地址：无法选仓、算运费与税，作为阻断警告，提交时映射为 TRADE_ADDRESS_REQUIRED
         boolean physical = ctx.lines().stream().anyMatch(l -> l.fulfillmentType() == FulfillmentType.PHYSICAL);
         if (physical && receiver == null) {
@@ -71,7 +86,11 @@ final class CheckoutViews {
      * 拆单分组视图与行级 / 分组级可执行操作（改数量、换规格、删除行至少留一行、选配送方式、配送备注）。未拆单（如缺地址）时所有行放进一个 G-ALL 分组展示。
      */
     static List<SplitGroupView> groups(
-            CheckoutSession.Input input, PriceResult r, TradePriceContext ctx, List<ActionPermission> actions) {
+            CheckoutSession.Input input,
+            PriceResult r,
+            TradePriceContext ctx,
+            List<ActionPermission> actions,
+            Map<String, ExtDefinitionView> defs) {
         TradePricingFacts facts = ctx.facts();
         Money zero = Money.zero();
         Map<String, PriceResult.LineResult> lineResults = new LinkedHashMap<>();
@@ -104,10 +123,14 @@ final class CheckoutViews {
                     continue;
                 }
                 Quantity max = facts.maxPurchasable.get(key);
-                lines.add(lineView(pl, lr, facts.offers.get(pl.offerId()), inputs.get(key), max));
+                lines.add(lineView(pl, lr, facts.offers.get(pl.offerId()), inputs.get(key), max, defs));
                 // 赠品、服务行不可单独改数量 / 换规格 / 删除（随主商品与活动规则变化）
                 if (pl.itemType() == ItemType.GOODS) {
                     lineActions(key, max, goodsLines, actions);
+                    if (!lines.getLast().attrOptions().isEmpty()
+                            || !lines.getLast().unresolvedAttrs().isEmpty()) {
+                        actions.add(new ActionPermission("CHANGE_LINE_ATTRS", key, true, null, Map.of()));
+                    }
                 }
             }
             PriceResult.GroupResult gr = groupResults.get(g.groupKey());
@@ -142,7 +165,12 @@ final class CheckoutViews {
     }
 
     private static CheckoutLineView lineView(
-            PriceLine pl, PriceResult.LineResult lr, OfferSnapshotView o, CheckoutSession.LineInput in, Quantity max) {
+            PriceLine pl,
+            PriceResult.LineResult lr,
+            OfferSnapshotView o,
+            CheckoutSession.LineInput in,
+            Quantity max,
+            Map<String, ExtDefinitionView> defs) {
         return new CheckoutLineView(
                 pl.lineKey(),
                 pl.itemType(),
@@ -160,7 +188,11 @@ final class CheckoutViews {
                 lr.taxAmount(),
                 lr.payAmount(),
                 max,
-                in == null || in.extAttrs() == null ? Map.of() : in.extAttrs());
+                in == null || in.extAttrs() == null ? Map.of() : in.extAttrs(),
+                in == null || o == null ? List.of() : o.extAttrOptions(),
+                in == null || o == null
+                        ? List.of()
+                        : LineAttrs.check(defs, o, in.extAttrs()).unresolved());
     }
 
     /** 主商品行的操作：改数量（1 ~ 可购上限）、换规格、删除（至少保留一个主商品行）。 */

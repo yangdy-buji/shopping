@@ -119,8 +119,10 @@ function ProviderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
       await fn();
       message.success(ok);
       await refresh();
+      return true;
     } catch (e) {
       message.error(errorMessage(e, "操作失败"));
+      return false;
     }
   };
   const d = detail.data;
@@ -176,15 +178,17 @@ function ProviderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                   form={licenseForm}
                   layout="inline"
                   style={{ marginTop: 12 }}
-                  onFinish={(v) =>
-                    run(() =>
+                  onFinish={async (v) => {
+                    // 成功后清空：表单留着上一条的值时，再按一次回车或“登记”会多出一条重复资质
+                    const ok = await run(() =>
                       serviceAdminApi.addLicense(id, {
                         ...v,
                         validFrom: v.validFrom.format("YYYY-MM-DD"),
                         validTo: v.validTo.format("YYYY-MM-DD"),
                       }),
-                    )
-                  }
+                    );
+                    if (ok) licenseForm.resetFields();
+                  }}
                 >
                   <Form.Item name="licenseType" rules={[{ required: true }]}>
                     <Select style={{ width: 180 }} placeholder="类型" options={LICENSE_TYPES.map((value) => ({ value, label: value }))} />
@@ -471,6 +475,8 @@ function WorkOrderDrawer({ no, row, onClose }: { no: string; row?: SvcWorkOrder;
           <Select
             aria-label="服务方"
             style={{ width: 240 }}
+            showSearch
+            optionFilterProp="label"
             value={providerId}
             onChange={setProviderId}
             options={(providers.data ?? []).map((p) => ({ value: p.id, label: p.name }))}

@@ -522,6 +522,70 @@ class AftersaleChainIntegrationTest {
         assertThat(risk.get("abuseListed").asBoolean()).isFalse();
     }
 
+    /**
+     * 功能收尾 E（变更 iteration-5 #412）：plat.final_sale 下单快照走 ReturnPolicyEngine：买家责任原因不可选也不可提交（无理由窗口 0），质量问题可退、转人工审核。
+     */
+    @Test
+    @Order(3)
+    void finalSaleHasNoReturnWindowButQualityIssuesCanStillBeReturned() throws Exception {
+        adminOk("POST", "/api/admin/v1/tags/entities/OFFER/" + offer, Map.of("code", "plat.final_sale"));
+        String orderNo = placeAndPay(1, "ctoken_af_final");
+        long itemId = jdbc.sql("SELECT item_id FROM order_item WHERE order_no = ?")
+                .param(orderNo)
+                .query(Long.class)
+                .single();
+        assertThat(jdbc.sql("SELECT ext_attrs FROM order_item WHERE item_id = ?")
+                                .param(itemId)
+                                .query(String.class)
+                                .optional()
+                                .orElse("")
+                        + jdbc.sql("SELECT tags FROM order_item WHERE item_id = ?")
+                                .param(itemId)
+                                .query(String.class)
+                                .optional()
+                                .orElse(""))
+                .contains("plat.final_sale");
+        stockApi.ship(new StockApi.ShipCommand(
+                "DLF" + tag,
+                orderNo,
+                List.of(new StockApi.ShipLine(itemId, warehouse, com.yuanyuan.common.Quantity.of(1)))));
+        LocalDateTime shipped = LocalDateTime.now(ZoneOffset.UTC).minusDays(4);
+        jdbc.sql("UPDATE trade_order SET status = 'SHIPPED', stage = 'SHIPPED', shipped_at = ? WHERE order_no = ?")
+                .params(shipped, orderNo)
+                .update();
+        jdbc.sql("UPDATE order_item SET signed_at = ? WHERE order_no = ?")
+                .params(shipped.plusDays(2), orderNo)
+                .update();
+
+        JsonNode el = body(buyer.get("/api/buyer/v1/aftersales/eligibility?orderNo=" + orderNo + "&itemId=" + itemId));
+        assertThat(el.get("allowedTypes").toString()).contains("RETURN_REFUND");
+        String reasons = el.get("reasons").toString();
+        assertThat(reasons).contains("DEFECTIVE").contains("ARRIVED_LATE").doesNotContain("NO_LONGER_NEEDED");
+        // 没有无理由退货：截止日是质量问题 90 天（不是默认 30 天或节日延长），也不提示“政策内自动通过”
+        assertThat(Instant.parse(el.get("deadline").asString())
+                        .atZone(java.time.ZoneId.of("America/Los_Angeles"))
+                        .toLocalDate())
+                .isEqualTo(shipped.plusDays(2)
+                        .toInstant(ZoneOffset.UTC)
+                        .atZone(java.time.ZoneId.of("America/Los_Angeles"))
+                        .toLocalDate()
+                        .plusDays(90));
+        assertThat(el.get("policyIn").asBoolean()).isFalse();
+
+        HttpResponse<String> remorse = buyer.post(
+                "/api/buyer/v1/aftersales",
+                "{\"orderNo\":\"" + orderNo + "\",\"type\":\"RETURN_REFUND\",\"items\":[{\"itemId\":\"" + itemId
+                        + "\",\"quantity\":\"1\"}],\"reasonCode\":\"NO_LONGER_NEEDED\",\"returnMethod\":\"PREPAID_LABEL\"}");
+        assertThat(remorse.body()).contains("AFTERSALE_NOT_ELIGIBLE");
+        HttpResponse<String> quality = buyer.post(
+                "/api/buyer/v1/aftersales",
+                "{\"orderNo\":\"" + orderNo + "\",\"type\":\"RETURN_REFUND\",\"items\":[{\"itemId\":\"" + itemId
+                        + "\",\"quantity\":\"1\"}],\"reasonCode\":\"ARRIVED_LATE\",\"returnMethod\":\"PREPAID_LABEL\"}");
+        assertThat(quality.statusCode()).as(quality.body()).isEqualTo(200);
+        assertThat(body(quality).get("status").asString()).isEqualTo("WAIT_SELLER_AUDIT");
+        adminOk("DELETE", "/api/admin/v1/tags/entities/OFFER/" + offer + "/plat.final_sale", null);
+    }
+
     // ---------------------------------------------------------------- 工具
 
     String placeAndPay(int qty, String confirmationToken) throws Exception {

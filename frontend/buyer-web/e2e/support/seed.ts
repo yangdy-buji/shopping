@@ -147,13 +147,15 @@ async function inbound(api: APIRequestContext, warehouseId: string, offerId: str
   await call(api, "POST", `/api/admin/v1/inventory/adjustments/${no}/confirm`);
 }
 
-async function seedInstallService(api: APIRequestContext, tag: string, warehouseId: string, leaf: string, brand: string, mainOffer: string) {
+/** 启用状态的服务方：两份资质过审、服务区域、未来 8 天产能（可单独用，如改派目标）。 */
+export async function seedServiceProvider(api: APIRequestContext, tag: string, zipPrefix: string) {
   const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  const name = `Walk Install Team ${tag}`;
   const provider = (
     await call(api, "POST", "/api/admin/v1/service/providers", {
       providerCode: `WALK-${tag}`,
       providerType: "SELF",
-      name: `Walk Install Team ${tag}`,
+      name,
       contactPhone: "+12015550100",
       contactEmail: "team@example.test",
       integrationMode: "MANUAL",
@@ -172,13 +174,18 @@ async function seedInstallService(api: APIRequestContext, tag: string, warehouse
   }
   await call(api, "POST", `/api/admin/v1/service/providers/${provider}/resume`, {});
   await call(api, "PUT", `/api/admin/v1/service/providers/${provider}/areas`, [
-    { zipPrefix: "802", serviceType: "DELIVERY_INSTALL", timeZone: "America/Denver", leadDays: 0 },
+    { zipPrefix, serviceType: "DELIVERY_INSTALL", timeZone: "America/Denver", leadDays: 0 },
   ]);
   await call(api, "PUT", `/api/admin/v1/service/providers/${provider}/capacity`, {
     from: day(3),
     to: day(10),
     windows: [{ windowCode: "AM", start: "08:00", end: "12:00", capacity: 5 }],
   });
+  return { id: provider, name };
+}
+
+async function seedInstallService(api: APIRequestContext, tag: string, warehouseId: string, leaf: string, brand: string, mainOffer: string) {
+  const provider = (await seedServiceProvider(api, tag, "802")).id;
   await call(api, "PUT", `/api/admin/v1/inventory/warehouses/${warehouseId}/service-capabilities`, {
     capabilities: [{ serviceType: "DELIVERY_INSTALL", providerId: provider, zipPrefixes: ["802"], enabled: true }],
   });

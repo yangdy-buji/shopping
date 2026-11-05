@@ -98,6 +98,8 @@ public class CartPageAssembler {
         d.put("image", l.image());
         d.put("saleAttrs", l.saleAttrs().stream().map(SaleAttr::value).toList());
         d.put("extAttrs", l.extAttrs() == null ? Map.of() : l.extAttrs());
+        d.put("attrOptions", PageSupport.attrOptions(l.attrOptions()));
+        d.put("unresolvedAttrs", l.unresolvedAttrs());
         d.put("quantity", qty(l.quantity()));
         d.put("currentPrice", money(l.currentPrice()));
         d.put("addPrice", money(l.addPrice()));
@@ -219,6 +221,7 @@ public class CartPageAssembler {
                                     "UNSELECT",
                                     "CHANGE_QTY",
                                     "CHANGE_SKU",
+                                    "CHANGE_LINE_ATTRS",
                                     "REMOVE")));
                 }
             }

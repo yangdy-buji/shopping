@@ -162,6 +162,9 @@ class ListingCatalogIntegrationTest {
     ObjectStorage storage;
 
     @Autowired
+    com.yuanyuan.product.api.ComplianceRulesApi rules;
+
+    @Autowired
     org.springframework.context.ApplicationContext appContext;
 
     @Autowired
@@ -454,6 +457,7 @@ class ListingCatalogIntegrationTest {
         assertThat(contentReview(slowOffer)).isEqualTo("APPROVED");
 
         uploadedImagesAreCheckedAndRehosted(c, key, etag);
+        ruleBookWarningsReachSpecAndValidator(c, key);
         couponIssueListUploadIsPrivateAndReadBack();
         serviceOptionsAreStoredAndOnlyChangedWhenDeclared(c, key, etag);
         overdueReviewsAreEscalatedOnceAndStayOnTheWorkbench(c, key, etag);
@@ -787,6 +791,45 @@ class ListingCatalogIntegrationTest {
                                 Map.of("batchNo", "FILE-1", "templateId", "999999", "fileKey", fileKey))
                         .statusCode())
                 .isEqualTo(404);
+    }
+
+    /** 功能收尾 E（变更 iteration-5 #412）：规则库的类目必备警示进 spec（etag 变化）与校验器（缺了报 COMPLIANCE_REQUIRED）。 */
+    void ruleBookWarningsReachSpecAndValidator(Catalog c, String key) throws Exception {
+        JsonNode before = body(open("GET", "/open/listing/v1/spec?categoryId=" + c.leaf, null, null));
+        assertThat(before.get("specMarkdown").asString()).doesNotContain("CHILDREN");
+        var builtin = com.yuanyuan.product.domain.listing.ContentRules.builtinContent();
+        long id = rules.createDraft(
+                new com.yuanyuan.product.api.ComplianceRulesApi.RuleSetContent(
+                        builtin.rules(),
+                        builtin.capsAllowed(),
+                        List.of(new com.yuanyuan.product.api.ComplianceRulesApi.CategoryWarning(
+                                Long.parseLong(c.leaf), java.util.Set.of("CHILDREN"))),
+                        List.of()),
+                "children warning",
+                901L);
+        int v = rules.getRuleSet(id).version();
+        rules.submit(id, v, 901L);
+        rules.approve(id, v + 1, 902L);
+        JsonNode after = body(open("GET", "/open/listing/v1/spec?categoryId=" + c.leaf, null, null));
+        assertThat(after.get("etag").asString()).isNotEqualTo(before.get("etag").asString());
+        assertThat(after.get("specMarkdown").asString())
+                .contains("Compliance required")
+                .contains("CHILDREN");
+
+        String doc = single(
+                c.leaf,
+                after.get("etag").asString(),
+                "ACME-W1",
+                1,
+                "Acme",
+                "W1",
+                "ACME-W1-BLU",
+                gtin("0081234567901"),
+                "/z1/blue.png",
+                false);
+        JsonNode invalid =
+                body(open("POST", "/open/listing/v1/validate", key, doc.replaceAll("(?m)^\\s*children:.*\\n", "")));
+        assertThat(invalid.toString()).contains("COMPLIANCE_REQUIRED").contains("compliance.children");
     }
 
     /**

@@ -3,6 +3,7 @@ package com.yuanyuan.web.buyer.page;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.product.api.ExtAttrOption;
 import com.yuanyuan.trade.api.ActionPermission;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -46,6 +47,33 @@ public final class PageSupport {
 
     public static String noteId(String groupKey) {
         return NOTE + groupKey;
+    }
+
+    /** 行内属性编辑器的选项，与商品页 attrChoices 同形（code、label、required、values[value、label]）。 */
+    public static List<Map<String, Object>> attrOptions(List<ExtAttrOption> options) {
+        if (options == null) {
+            return List.of();
+        }
+        return options.stream()
+                .map(o -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("code", o.code());
+                    m.put("label", o.label());
+                    m.put("required", o.required());
+                    m.put(
+                            "values",
+                            o.values().stream()
+                                    .map(v -> Map.of(
+                                            "value",
+                                            v,
+                                            "label",
+                                            o.valueLabels() == null
+                                                    ? v
+                                                    : o.valueLabels().getOrDefault(v, v)))
+                                    .toList());
+                    return m;
+                })
+                .toList();
     }
 
     public static Map<String, Object> money(Money m) {

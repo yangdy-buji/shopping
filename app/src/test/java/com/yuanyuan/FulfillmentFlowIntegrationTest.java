@@ -586,6 +586,9 @@ class FulfillmentFlowIntegrationTest {
         assertThat(late.lines().get(0).reason()).isEqualTo("OUTBOUND");
         assertThat(late.lines().get(1).reason()).isEqualTo("NOT_FOUND");
 
+        jdbc.sql("UPDATE delivery_order SET work_instructions = ? WHERE delivery_no = ?")
+                .params("[\"GIFT SLIP, no prices: C1\"]", p.deliveryNo())
+                .update();
         // 补发：库存按 RESHIP_DEDUCT 扣减后建 RESHIP 发货单，立即自动打单
         var alloc = stock.deductForReship(new StockApi.ReshipDeductCommand(
                 "AS-C1R",
@@ -611,6 +614,8 @@ class FulfillmentFlowIntegrationTest {
                 .isEqualTo(reship.deliveryNos());
         jobs.autoLabel();
         String reshipNo = reship.deliveryNos().getFirst();
+        // 补发单沿用原单的作业指引（变更 iteration-5 #412）
+        assertThat(row(reshipNo).get("work_instructions").toString()).contains("GIFT SLIP");
         assertThat(status(reshipNo)).isEqualTo("LABELED");
         String reshipTracking =
                 (String) jdbc.sql("SELECT tracking_no FROM package WHERE biz_no = ? AND status = 'LABELED'")
@@ -1218,6 +1223,10 @@ class FulfillmentFlowIntegrationTest {
 
         // 部分改派：原单扣 1 件，目标仓拆出单；剩余 1 件再改派 → 原单原地改仓，seq 避开拆出单
         Paid part = paid("R3", "94110", "0.5", "10.00", DeliveryBy.PLATFORM, Instant.now(), null);
+        String instructions = "[\"LITHIUM BATTERY label required: R3\"]";
+        jdbc.sql("UPDATE delivery_order SET work_instructions = ? WHERE delivery_no = ?")
+                .params(instructions, part.deliveryNo())
+                .update();
         publishInTx(reallocated(part, target, 1, Instant.now()));
         await().atMost(Duration.ofSeconds(60))
                 .until(() ->
@@ -1228,6 +1237,9 @@ class FulfillmentFlowIntegrationTest {
                 .singleRow();
         assertThat(splitRow.get("split_by_reallocation")).isIn(true, 1, (byte) 1);
         assertThat(splitRow.get("source_biz_no")).isEqualTo(part.deliveryNo());
+        // 作业指引跟着拆出单走（变更 iteration-5 #412），原单不丢
+        assertThat(splitRow.get("work_instructions").toString()).contains("LITHIUM BATTERY");
+        assertThat(row(part.deliveryNo()).get("work_instructions").toString()).contains("LITHIUM BATTERY");
         assertThat(((Number) splitRow.get("warehouse_id")).longValue()).isEqualTo(target);
         assertThat(itemQty(part.deliveryNo())).isEqualByComparingTo("1");
         assertThat(itemQty((String) splitRow.get("delivery_no"))).isEqualByComparingTo("1");
@@ -1238,6 +1250,8 @@ class FulfillmentFlowIntegrationTest {
                 .until(() -> ((Number) row(part.deliveryNo()).get("warehouse_id")).longValue() == target);
         assertThat(((Number) row(part.deliveryNo()).get("seq")).intValue())
                 .isNotEqualTo(((Number) splitRow.get("seq")).intValue());
+        // 原地改仓同样保留
+        assertThat(row(part.deliveryNo()).get("work_instructions").toString()).contains("LITHIUM BATTERY");
 
         // 发货单晚于改派建立（建单时已按新分配拆仓）：不动
         Paid late = paid("R4", "94110", "0.5", "10.00", DeliveryBy.PLATFORM, Instant.now(), null);

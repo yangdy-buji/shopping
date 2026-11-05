@@ -23,6 +23,8 @@ public final class PriceWarnings {
     public static final String GIFT_UNAVAILABLE = "GIFT_UNAVAILABLE";
     public static final String TAX_ESTIMATED = "TAX_ESTIMATED";
     public static final String ADDRESS_REQUIRED = "ADDRESS_REQUIRED";
+    /** 结算页补充：行上的买家属性缺必选或已失效（提交时 TRADE_EXT_ATTR_REQUIRED / INVALID，变更 iteration-5 #410）。 */
+    public static final String ATTR_REQUIRED = "ATTR_REQUIRED";
     /** 结算页补充：风控 BLOCK / 无人机验证的 CHALLENGE（阻断，但不在下面的计价阻断表里）。 */
     public static final String RISK_BLOCKED = "RISK_BLOCKED";
 
@@ -45,6 +47,7 @@ public final class PriceWarnings {
             SHIP_RESTRICTED,
             UNDELIVERABLE,
             ADDRESS_REQUIRED,
+            ATTR_REQUIRED,
             SERVICE_NOT_AVAILABLE,
             SLOT_REQUIRED,
             "SLOT_TAKEN");

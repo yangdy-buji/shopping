@@ -38,7 +38,8 @@ class CheckoutRiskReuseTest {
             mock(BuyerApi.class),
             risk,
             Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
-            CheckoutServicesStub.noServices());
+            CheckoutServicesStub.noServices(),
+            mock(com.yuanyuan.config.api.ExtDefinitionQueryApi.class));
 
     final CheckoutSession.Input input =
             new CheckoutSession.Input(List.of(), null, Map.of(), CouponMode.AUTO, List.of(), Map.of(), Map.of());

@@ -137,3 +137,6 @@
 
 ## 切片 U3（变更 iteration-5 #243）
 - `site/HelpController`（@PublicEndpoint，public 60 秒，不下发 XSRF Cookie）：`GET /help/articles`、`/help/articles/{slug}`
+
+## 功能收尾 E（变更 iteration-5 #410）
+- `PageSupport.attrOptions`：购物车与结算行的 `attrOptions`（与商品页 attrChoices 同形）、`unresolvedAttrs`、`CHANGE_LINE_ATTRS`；页面组件 `frontend/buyer-web/src/components/trade/line-attr-editor.tsx`

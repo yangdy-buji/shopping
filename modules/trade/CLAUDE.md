@@ -194,3 +194,7 @@
 ## 功能收尾 C（变更 iteration-5 #355–#359）
 - `domain/LineAttrs`（买家属性判定、订单行快照、按环节取标签与属性、拆单标签）；`CartService` 加购 / 改参数 / 换规格，`CheckoutActionHandlers.ChangeLineAttrs`，`CheckoutApplicationService.requireLineAttrs`（提交复核）；`OrderRows.item` 写 tags、ext_attrs；`SplitPlanner.SplitLine.splitTag`；`OrderPromotionStep` 带 tagCodes；`api/OrderTagApi`、`application/order/OrderTagService`，表 order_tag；依赖追加 platform-config
 - 测试 `domain/LineAttrsTest`；app `TradeChainIntegrationTest` Order 7
+
+## 功能收尾 E（变更 iteration-5 #410、#413）
+- `LineAttrs.Check.unresolved()`：缺必选或已选值失效；`CartViews` / `CheckoutViews` 据此给行上的 `attrOptions`、`unresolvedAttrs`、`CHANGE_LINE_ATTRS` 与阻断警告 `PriceWarnings.ATTR_REQUIRED`，提交复核（requireLineAttrs）错误码不变
+- `CartItemRow.extAttrs`、`serviceOfferIds` 为 `FieldStrategy.ALWAYS`：清空要写 NULL。新增可清空字段时同样处理，updateById 默认跳过 null

@@ -191,7 +191,7 @@ final class CheckoutActionHandlers {
         }
     }
 
-    /** CHANGE_LINE_ATTRS（FULL）：一期扩展参数未启用，非空参数拒绝。 */
+    /** CHANGE_LINE_ATTRS（FULL）：结算页补选或修改行属性。 */
     @Component
     static class ChangeLineAttrs implements CheckoutActionHandler<CheckoutAction.ChangeLineAttrs> {
         private final com.yuanyuan.product.api.OfferInternalApi offers;

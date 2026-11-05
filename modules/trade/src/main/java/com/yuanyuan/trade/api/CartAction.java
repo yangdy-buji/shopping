@@ -65,7 +65,7 @@ public sealed interface CartAction {
         }
     }
 
-    /** CHANGE_LINE_ATTRS：改行参数并重算 attr_key，撞键合并数量（一期扩展参数未启用）。 */
+    /** CHANGE_LINE_ATTRS：改行参数并重算 attr_key，撞键合并数量；校验同加购（LineAttrs）。 */
     record ChangeLineAttrs(String lineKey, Map<String, String> extAttrs) implements CartAction {
         public String type() {
             return "CHANGE_LINE_ATTRS";

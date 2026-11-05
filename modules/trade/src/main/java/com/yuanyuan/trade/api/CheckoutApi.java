@@ -10,6 +10,7 @@ import com.yuanyuan.common.paytoken.PayableToken;
 import com.yuanyuan.common.paytoken.RiskTicket;
 import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.pricing.core.PriceWarning;
+import com.yuanyuan.product.api.ExtAttrOption;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -259,6 +260,8 @@ public interface CheckoutApi {
      * @param lineKey 购物车行键或立即购买键（bn-…）；服务行 = 主行键 + ":" + serviceOfferId；赠品行 = "gift:" + promotionId + ":" + offerId
      * @param discount 正数的优惠合计
      * @param maxPurchasable 可售量与限购剩余取小
+     * @param attrOptions 该 offer 当前可选的买家属性（行内编辑器用）
+     * @param unresolvedAttrs 还需买家处理的属性 code（必选没选，或已选的值不再可选），同时给阻断警告 ATTR_REQUIRED
      */
     record CheckoutLineView(
             String lineKey,
@@ -277,7 +280,55 @@ public interface CheckoutApi {
             Money tax,
             Money payAmount,
             Quantity maxPurchasable,
-            Map<String, String> extAttrs) {}
+            Map<String, String> extAttrs,
+            List<ExtAttrOption> attrOptions,
+            List<String> unresolvedAttrs) {
+        public CheckoutLineView {
+            attrOptions = attrOptions == null ? List.of() : List.copyOf(attrOptions);
+            unresolvedAttrs = unresolvedAttrs == null ? List.of() : List.copyOf(unresolvedAttrs);
+        }
+
+        /** 旧签名：没有可选属性。 */
+        public CheckoutLineView(
+                String lineKey,
+                ItemType itemType,
+                String parentLineKey,
+                long offerId,
+                long productId,
+                String title,
+                String image,
+                List<SaleAttr> saleAttrs,
+                Money unitPrice,
+                Money regularPrice,
+                Quantity quantity,
+                Money itemAmount,
+                Money discount,
+                Money tax,
+                Money payAmount,
+                Quantity maxPurchasable,
+                Map<String, String> extAttrs) {
+            this(
+                    lineKey,
+                    itemType,
+                    parentLineKey,
+                    offerId,
+                    productId,
+                    title,
+                    image,
+                    saleAttrs,
+                    unitPrice,
+                    regularPrice,
+                    quantity,
+                    itemAmount,
+                    discount,
+                    tax,
+                    payAmount,
+                    maxPurchasable,
+                    extAttrs,
+                    List.of(),
+                    List.of());
+        }
+    }
 
     /** 来自履约 estimateDelivery。 */
     record DeliveryEstimateView(LocalDate earliest, LocalDate latest, boolean beforeCutoff) {}
