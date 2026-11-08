@@ -72,7 +72,7 @@
     <!-- 商品图文 HTML 白名单净化 -->
     <jsoup.version>1.23.2</jsoup.version>
     <!-- 发品协议：Description（Markdown）渲染为 HTML 后再经 jsoup 白名单净化 -->
-    <commonmark.version>0.31.0</commonmark.version>
+    <commonmark.version>0.32.0</commonmark.version>
     <!-- 发品协议抓图：ImageIO 的 WebP 解码插件 -->
     <imageio-webp.version>3.15.3</imageio-webp.version>
     <!-- 支付渠道：Stripe 官方 SDK（只在 channel-payment 使用；固定版本，发布满 2 周；开发与测试对接同期的 stripe-mock v0.206.0） -->
