@@ -57,3 +57,6 @@
 
 ## 一期剩余功能 G（变更 iteration-5 #538）
 - tax.fallback.zip-rates：`FallbackRates.rate(state, zip)` 最长邮编前缀 > 州 > 无法估算；未登记州的前缀同样不生效；测试 `application/ZipFallbackRatesTest`
+
+## 验证修复（变更 iteration-5 #591）
+- JDK HttpClient 指定 `HTTP_1_1`：dev / 测试指向明文模拟服务，默认 HTTP_2 会发 h2c 升级（模拟服务目前忽略升级头，Next.js 这类服务会断连，见 web-buyer #590）

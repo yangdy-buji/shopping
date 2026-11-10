@@ -876,9 +876,16 @@ test.describe("管理后台写操作", () => {
     expect(after.policies).toEqual(expect.arrayContaining([expect.objectContaining({ queueCode: p.queueCode, priority: p.priority, firstResponseMinutes: p.firstResponseMinutes })]));
   });
 
-  test("技能包：暂存待复核（不发布；同内容重复暂存不新增）", async ({ page }) => {
+  test("技能包：暂存待复核（不发布；当前版本已发布时暂存被拒）", async ({ page }) => {
     const base = "/api/admin/v1/listing/skill-releases";
-    const before = (await call(api, "GET", base)) as Array<{ status: string }>;
+    type Release = { version: string; status: string };
+    const before = (await call(api, "GET", base)) as Release[];
+    // 环境里当前代码版本可能已发布（dev 上 1.6.0 已于 11-05 发布）：已发布 / 已废弃的版本不能再暂存（LISTING_SKILL_VERSION_PUBLISHED），
+    // 用例按环境状态分两条路径断言，不改生产行为（验证修复 iteration-5 #596）
+    const { buildVersion } = (await call(api, "GET", `${base}/overview`)) as { buildVersion: string };
+    const current = before.find((r) => r.version === buildVersion);
+    const alreadyPublished = current?.status === "PUBLISHED" || current?.status === "DEPRECATED";
+    const stagingRows = before.filter((r) => r.status === "STAGED").length;
     await page.goto("/system/skill-releases");
     await page.getByRole("button", { name: "暂存当前版本" }).click();
     const modal = page.getByRole("dialog", { name: "暂存当前版本" });
@@ -886,10 +893,27 @@ test.describe("管理后台写操作", () => {
     // 公网地址未配置时必填；用规划的开放平台域名（发布前协调人可按实际地址重新暂存）
     const url = modal.getByLabel("公网地址");
     if (await url.isVisible()) await url.fill("https://open.voyageseekllc.com");
+    const staged = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === base);
     await modal.getByRole("button", { name: button("暂存") }).click();
-    await expect(modal).toHaveCount(0, { timeout: 20_000 });
-    await expect(page.getByRole("row").filter({ hasText: "待复核" }).first()).toBeVisible({ timeout: 20_000 });
-    const after = (await call(api, "GET", base)) as Array<{ status: string }>;
+    const res = await staged;
+    if (alreadyPublished) {
+      // 已发布：后端 409 + 错误码，页面原样提示后端文案，弹窗留着可取消，不新增待复核行
+      expect(res.status()).toBe(409);
+      const body = (await res.json()) as { code: string; message: string };
+      expect(body.code).toBe("LISTING_SKILL_VERSION_PUBLISHED");
+      await toast(page, body.message);
+      await expect(modal).toBeVisible();
+      await modal.getByRole("button", { name: button("取消") }).click();
+      await expect(modal).toHaveCount(0);
+      const rejected = (await call(api, "GET", base)) as Release[];
+      expect(rejected.filter((r) => r.status === "STAGED").length).toBe(stagingRows);
+      expect(rejected.find((r) => r.version === buildVersion)?.status).toBe(current?.status);
+    } else {
+      expect(res.ok(), `stage → ${res.status()}`).toBeTruthy();
+      await expect(modal).toHaveCount(0, { timeout: 20_000 });
+      await expect(page.getByRole("row").filter({ hasText: "待复核" }).first()).toBeVisible({ timeout: 20_000 });
+    }
+    const after = (await call(api, "GET", base)) as Release[];
     expect(after.filter((r) => r.status === "PUBLISHED").length).toBe(before.filter((r) => r.status === "PUBLISHED").length);
   });
 });

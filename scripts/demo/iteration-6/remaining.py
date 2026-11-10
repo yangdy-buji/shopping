@@ -30,6 +30,7 @@ import json
 import re
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -103,19 +104,30 @@ class RemainingDemo(it3.Demo):
         buyer = self.buyer_probe()
         slug = f"demo-g-{self.tag.lower()}"
         page = self.admin.post(PAGES, {"slug": slug, "title": "Demo G", "category": "Demo", "body": "Version one"})["page"]
-        d = self.admin.post(f"{PAGES}/{page['id']}/publish", {"version": page["version"]})["page"]
-        self.must("接口立即可见", buyer.get(f"/api/buyer/v1/help/articles/{slug}")["body"] == "Version one")
-        self.buyer_page(f"/help/{slug}")  # 先让买家站缓存第 1 版
-        d = self.admin.put(f"{PAGES}/{page['id']}/draft", {"title": "Demo G", "body": "Version two", "version": d["version"]})["page"]
-        d = self.admin.post(f"{PAGES}/{page['id']}/publish", {"version": d["version"]})["page"]
-        seen = False
-        for _ in range(10):  # 失效是异步事件，给 5 秒；没有失效要等 60 秒
-            if "Version two" in self.buyer_page(f"/help/{slug}"):
-                seen = True
-                break
-            time.sleep(0.5)
-        self.must("买家站 5 秒内看到第 2 版（发布即失效）", seen)
-        self.admin.post(f"{PAGES}/{page['id']}/archive", {"archived": True, "version": d["version"]})
+        try:
+            d = self.admin.post(f"{PAGES}/{page['id']}/publish", {"version": page["version"]})["page"]
+            self.must("接口立即可见", buyer.get(f"/api/buyer/v1/help/articles/{slug}")["body"] == "Version one")
+            self.buyer_page(f"/help/{slug}")  # 先让买家站缓存第 1 版
+            d = self.admin.put(f"{PAGES}/{page['id']}/draft", {"title": "Demo G", "body": "Version two", "version": d["version"]})["page"]
+            d = self.admin.post(f"{PAGES}/{page['id']}/publish", {"version": d["version"]})["page"]
+            seen = False
+            for _ in range(10):  # 失效是异步事件，给 5 秒；没有失效要等 60 秒
+                if "Version two" in self.buyer_page(f"/help/{slug}"):
+                    seen = True
+                    break
+                time.sleep(0.5)
+            self.must("买家站 5 秒内看到第 2 版（发布即失效）", seen)
+        finally:
+            # 无论成败都下线测试文章，不留在帮助中心（验证修复 iteration-5 #599）；按最新版本号下线，失败只提示不掩盖结果
+            try:
+                current = self.admin.get(f"{PAGES}/{page['id']}")["page"]
+                status, r = self.admin.request(
+                    "POST", f"{PAGES}/{page['id']}/archive", {"archived": True, "version": current["version"]}, check=False
+                )
+                if not 200 <= status < 300:
+                    print(f"  测试文章 {slug} 下线失败：{status} {(r or {}).get('code')}", file=sys.stderr)
+            except (DemoError, urllib.error.URLError, KeyError) as e:
+                print(f"  测试文章 {slug} 下线失败：{e}", file=sys.stderr)
 
     def run_notification(self):
         self.step("4 通知后台")

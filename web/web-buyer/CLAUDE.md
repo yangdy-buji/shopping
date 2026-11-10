@@ -148,3 +148,6 @@
 - `site/HelpController`：`GET /policies/{slug}`（PolicyPageResponse，public 60 秒，不下发 XSRF）
 - `site/BuyerCacheRevalidator`：CmsPagePublished（已生效的）→ buyer-web `/api/internal/revalidate`（shop.buyer-web.internal-url / revalidate-secret，任一为空不调用；失败只计 shop_buyer_revalidate_total）
 - `/site/settings` 追加 consentBannerEnabled、consentTitle、consentBody、consentTextVersion；结算页 shopGroup.promotionHints
+
+## 验证修复（变更 iteration-5 #590）
+- `site/BuyerCacheRevalidator` 的 JDK HttpClient 必须 `HTTP_1_1`：默认 HTTP_2 对明文 http 发 h2c 升级，buyer-web（Next.js）直接断连，失效从未成功。测试 `BuyerCacheRevalidatorTest#revalidateSucceedsAgainstServerThatDropsH2cUpgrade`（原始 socket 桩，带 Upgrade 即断连）。调明文内部服务的 JDK 客户端一律指定 HTTP_1_1；com.sun HttpServer 桩会忽略 Upgrade 头，测不出这个问题

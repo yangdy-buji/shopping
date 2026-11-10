@@ -30,6 +30,7 @@ import urllib.request
 import uuid
 from decimal import Decimal
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -46,6 +47,9 @@ def _load_iteration3():
 
 I3 = _load_iteration3()
 DemoError = I3.DemoError
+
+# 改约截止 24 小时（WorkOrderRules.RESCHEDULE_CUTOFF）+ 留给前置步骤的余量
+MIN_LEAD = dt.timedelta(hours=26)
 
 
 class InstallDemo(I3.Demo):
@@ -261,9 +265,36 @@ class InstallDemo(I3.Demo):
             f"WHERE i.item_id = {int(item)} ORDER BY a.id DESC LIMIT 1"
         )
 
+    def own_slots(self, slots: list[dict], n: int, what: str, min_lead: dt.timedelta | None = MIN_LEAD) -> list[str]:
+        """从可约时段里挑本次演示自建服务方的、可约的、开始时间距现在超过 min_lead 的前 n 个（验证修复 iteration-5 #594）。
+
+        dev 上历次演示 / E2E 留下的服务方也覆盖同一邮编，时段按日期合并后 slots[0] 可能是别家今天的时段：
+        预约能成功，但距开始不足 24 小时，改约会被 FUL_RESCHEDULE_TOO_LATE 拒绝。服务方从响应里看不出，按时段 id 只读查库。
+        """
+        own = {
+            r[0]
+            for r in self.sql(f"SELECT id FROM service_capacity_slot WHERE provider_id = {int(self.provider)} AND status = 'OPEN'")
+        }
+        now = dt.datetime.now(dt.timezone.utc)
+        picked = []
+        for slot in slots:
+            if str(slot["slotId"]) not in own or not slot.get("available", True):
+                continue
+            if min_lead is not None:
+                start = dt.datetime.combine(
+                    dt.date.fromisoformat(slot["date"]), dt.time.fromisoformat(slot["start"]), ZoneInfo(slot["timeZone"])
+                )
+                if start - now <= min_lead:
+                    continue
+            picked.append(str(slot["slotId"]))
+        if len(picked) < n:
+            raise DemoError(f"{what}：本次服务方距现在超过 {min_lead} 的可约时段只有 {len(picked)} 个，需要 {n} 个（检查产能设置）")
+        return picked[:n]
+
     def booked_and_done(self, wo):
         slots = self.buyer.get(f"/api/buyer/v1/service-orders/{wo}/slots")
-        self.buyer.post(f"/api/buyer/v1/service-orders/{wo}/schedule", {"slotId": slots[0]["slotId"]})
+        (slot,) = self.own_slots(slots, 1, "预约")
+        self.buyer.post(f"/api/buyer/v1/service-orders/{wo}/schedule", {"slotId": slot})
         self.record(wo, "STARTED")
         self.record(wo, "COMPLETED", [f"service/{wo}/after.jpg"])
 
@@ -302,7 +333,8 @@ class InstallDemo(I3.Demo):
         blocks = [m["code"] for m in page.get("messages", []) if m.get("level") == "BLOCK"]
         self.check("未选时段阻断", True, "SLOT_REQUIRED" in blocks)
         picker = page["components"]["services"]["data"]["slotPickers"][0]
-        slot = picker["slots"][0]["slotId"]
+        # 送装一体在结算页选时段：不改约，只要求是本次服务方的（别家时段的 booked 会被其他演示改动）
+        (slot,) = self.own_slots(picker["slots"], 1, "结算选时段", min_lead=None)
         page = self.buyer.post(
             f"/api/buyer/v1/checkout/sessions/{page['sid']}/actions",
             {
@@ -341,13 +373,14 @@ class InstallDemo(I3.Demo):
     def scenario_b(self):
         self.step("B. 签收后安装：预约、改约、两次爽约退服务费")
         order, wo = self.installed_order("B")
-        slots = self.buyer.get(f"/api/buyer/v1/service-orders/{wo}/slots")
-        self.buyer.post(f"/api/buyer/v1/service-orders/{wo}/schedule", {"slotId": slots[0]["slotId"]})
+        # 预约后要立刻改约：两个时段都须是本次服务方的、距现在超过 24 小时（改约截止）
+        first, second = self.own_slots(self.buyer.get(f"/api/buyer/v1/service-orders/{wo}/slots"), 2, "预约与改约")
+        self.buyer.post(f"/api/buyer/v1/service-orders/{wo}/schedule", {"slotId": first})
         self.check("预约后自动派单", "DISPATCHED", self.wo_status(wo))
-        self.buyer.post(f"/api/buyer/v1/service-orders/{wo}/schedule", {"slotId": slots[1]["slotId"]})
+        self.buyer.post(f"/api/buyer/v1/service-orders/{wo}/schedule", {"slotId": second})
         self.record(wo, "BUYER_NO_SHOW")
         self.check("第一次爽约回待预约", "PENDING_SCHEDULE", self.wo_status(wo))
-        self.buyer.post(f"/api/buyer/v1/service-orders/{wo}/schedule", {"slotId": slots[0]["slotId"]})
+        self.buyer.post(f"/api/buyer/v1/service-orders/{wo}/schedule", {"slotId": first})
         self.record(wo, "BUYER_NO_SHOW")
         self.check("第二次爽约失败", "FAILED", self.wo_status(wo))
         item = self.service_item(order)

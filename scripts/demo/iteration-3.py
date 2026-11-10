@@ -88,6 +88,8 @@ class Client:
         self.bootstrap = bootstrap
         self.jar = http.cookiejar.CookieJar()
         self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
+        # 会话过期（401 COMMON_UNAUTHENTICATED）时的重新登录回调；只有管理员客户端设置（验证修复 iteration-5 #593）
+        self.relogin = None
 
     def xsrf(self) -> str:
         for c in self.jar:
@@ -99,7 +101,10 @@ class Client:
                 return c.value
         return ""
 
-    def request(self, method: str, path: str, body=None, check: bool = True):
+    # 登录与会话探测本身靠 401 判断会话是否有效，不触发重新登录
+    NO_RELOGIN = ("/api/admin/v1/auth/", "/api/admin/v1/session")
+
+    def request(self, method: str, path: str, body=None, check: bool = True, _retried: bool = False):
         data = None if body is None else json.dumps(body).encode()
         h = {"Content-Type": "application/json", "User-Agent": UA}
         if method != "GET":
@@ -110,6 +115,17 @@ class Client:
                 status, text = r.status, r.read().decode()
         except urllib.error.HTTPError as e:
             status, text = e.code, e.read().decode()
+        if (
+            status == 401
+            and self.relogin is not None
+            and not _retried
+            and not path.startswith(self.NO_RELOGIN)
+            and '"COMMON_UNAUTHENTICATED"' in text
+        ):
+            # 长时间等待（如 FTC 截止任务每小时一次）后管理员会话空闲过期：重新登录一次再重试（XSRF 随新会话重新取）
+            print(f"  管理员会话已过期（{method} {path} → 401），重新登录后重试", flush=True)
+            self.relogin()
+            return self.request(method, path, body, check, _retried=True)
         if check and not 200 <= status < 300:
             raise DemoError(f"{method} {path} → {status} {text[:300]}")
         try:
@@ -164,6 +180,7 @@ class Demo:
         self.mailpit = (args.rehearsal_mailpit or DEV["mailpit"]).rstrip("/")
         self.easypost = (args.rehearsal_easypost or DEV["easypost"]).rstrip("/")
         self.admin = Client(args.rehearsal_backend or DEV["admin"], "/api/admin/v1/session")
+        self.admin.relogin = self._relogin_admin
         self.buyer: Client | None = None
         self.tag = uuid.uuid4().hex[:6].upper()
         self.checks: list[tuple[str, str, str, str, bool]] = []
@@ -280,8 +297,13 @@ class Demo:
             if secret:
                 body["totp"] = totp(secret)
 
-    def admin_login(self):
-        if self._reuse_admin_session():
+    def _relogin_admin(self):
+        """会话过期后的重新登录：不复用会话文件（里面就是过期的会话），清空 Cookie 后走完整登录（含 429 等待、TOTP 换窗口），成功后覆盖会话文件。"""
+        self.admin.jar.clear()
+        self.admin_login(reuse=False)
+
+    def admin_login(self, reuse: bool = True):
+        if reuse and self._reuse_admin_session():
             return
         password = os.environ.get("DEMO_ADMIN_PASSWORD") or self.secrets.get("BOOTSTRAP_ADMIN_PASSWORD")
         if not password:
@@ -290,7 +312,9 @@ class Demo:
         secret = os.environ.get("DEMO_ADMIN_TOTP_SECRET") or os.environ.get("E2E_ADMIN_TOTP_SECRET")
         if not secret and totp_file.exists():
             secret = totp_file.read_text().strip()
-        body = {"email": self.args.admin_email, "password": password}
+        # 个别演示的参数里没有 --admin-email（如 small-functions.py），按同一缺省兜底
+        email = getattr(self.args, "admin_email", None) or os.environ.get("DEMO_ADMIN_EMAIL", "admin@example.test")
+        body = {"email": email, "password": password}
         if secret:
             body["totp"] = totp(secret)
         status, r = self._login_with_wait(body)

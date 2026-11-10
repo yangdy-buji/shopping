@@ -73,3 +73,6 @@
 - `ChannelPaymentApi.isAccepting`：只读熔断状态，`ChannelRouter.route` 与 `CheckoutPaymentService.confirm` 写本地状态前看；不要并入 `isReady`（收银台会让支付方式忽隐忽现）。半开名额已满时仍可能被挡：挡下的异常带 details `notSent`（`ChannelPaymentError.notSent`），确认路径据此撤回提交
 - Stripe 2xx 空响应：SDK 反序列化得到 null 后 NPE，`call` 与 `confirm` 捕获翻译为 UNAVAILABLE（结果未知，走补偿）
 - 测试 `StripeChannelStubTest`（JDK HttpServer）、`PayPalPaymentProviderTest` 熔断用例
+
+## 验证修复（变更 iteration-5 #591）
+- JDK HttpClient 指定 `HTTP_1_1`：dev / 测试指向明文模拟服务，默认 HTTP_2 会发 h2c 升级（模拟服务目前忽略升级头，Next.js 这类服务会断连，见 web-buyer #590）
