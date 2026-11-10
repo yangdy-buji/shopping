@@ -166,3 +166,11 @@ BizException 到 HTTP 状态码的映射（由 web 模块的全局异常处理�
 - **void 接口（#393）**：Spring void 接口（约 50 个）是 200 空响应体，api-client 把它当成功；此前按 JSON 解析报错，操作已成功、页面却提示失败。
 - **错误码清理（#345）**：删 4 个死文案 key、10 个未抛错误码，守护测试通过。
 - **非法入参（#413）**：队列设置的非法优先级、非数字员工 id 从 500 改为 400。
+
+### 一期收尾（2026-11-10）
+
+明细见代码库 `docs/design-changes/iteration-5.md`（切片 N #450–#457、F2 #480–#504、G #520–#559、H #560–#588、验证修复 #590–#599）。与上文冲突时以本节为准。
+
+- **§3 语言协商（#561）**：前端 `negotiate.ts` 与后端 AcceptHeaderLocaleResolver 同规则：按 q 值，语言 + 地区精确匹配即返回，其次第一个“同语言且不带地区”的支持项，都没有用缺省（en-GB 不匹配 en-US）。api-client `request` 默认带 `Accept-Language` = `<html lang>`；SSR `serverFetchPublic` 带解析出的界面语言，不透传浏览器请求头。买家端发 en-US、后台发 zh-CN；后端暂无 `messages_zh_CN.properties`，后台拿到的错误文案仍是英文（#578）。
+- **新接口**：买家 `GET /catalog/search?tag=`（#481）；后台 `GET /offers?tag=`（#483）、`POST /system/jobs/{job}/replay`（#533）、`POST /cs/cases/{no}/guest-reply`（#551）、发送日志查询（#530）、`/tax/code-mappings`（#539）。新错误码 CMS_PAGE_POLICY_NOT_ARCHIVABLE（#523），沿用模块前缀。
+- **内部接口（#526）**：buyer-web `POST /api/internal/revalidate`，共享密钥头，网关屏蔽 `/api/internal/`，不对外。
