@@ -113,7 +113,9 @@ class PaymentChannelConfiguration {
                 brandName,
                 connectTimeoutMs,
                 readTimeoutMs);
+        // HTTP/1.1：dev / 测试指向明文 paypal-mock，JDK 默认 HTTP_2 会发 h2c 升级（验证修复 iteration-5 #591）
         JdkClientHttpRequestFactory rf = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofMillis(connectTimeoutMs))
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .build());

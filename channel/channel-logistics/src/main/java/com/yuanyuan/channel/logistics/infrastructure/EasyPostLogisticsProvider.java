@@ -16,6 +16,7 @@ import com.yuanyuan.channel.logistics.domain.PurchaseLookup;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.i18n.MessageText;
 import java.net.URI;
+import java.net.http.HttpClient;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
@@ -29,6 +30,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
@@ -57,6 +59,14 @@ final class EasyPostLogisticsProvider implements LogisticsProvider, PurchaseLook
     private static final Duration MAPPING_TTL = Duration.ofMinutes(5);
 
     private final RestClient http;
+    /**
+     * 面单下载单独一个客户端：面单地址在第三方主机上，不能带 EasyPost 的 Basic 认证（所以不复用 http）。
+     * 原来的 RestClient.create() 按类路径挑到 Apache HttpClient 5（AWS SDK 带进来的，本来就是 HTTP/1.1），但没有超时，且实际用哪个客户端取决于类路径。
+     * 改为显式 JDK 客户端：HTTP/1.1（dev 为明文 easypost-mock，JDK 默认 HTTP_2 会发 h2c 升级）、连接 3 秒、读取 10 秒、跟随重定向（同 HttpClient 5 的缺省）
+     * （验证修复 iteration-5 #591）。
+     */
+    private static final RestClient LABEL_HTTP = labelClient();
+
     private final String webhookSecret;
     private final String labelFetchBaseUrl;
     private final CarrierMappingMapper mappings;
@@ -150,6 +160,16 @@ final class EasyPostLogisticsProvider implements LogisticsProvider, PurchaseLook
         }
     }
 
+    private static RestClient labelClient() {
+        JdkClientHttpRequestFactory rf = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(Duration.ofSeconds(3))
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .build());
+        rf.setReadTimeout(Duration.ofSeconds(10));
+        return RestClient.builder().requestFactory(rf).build();
+    }
+
     @Override
     public byte[] downloadLabel(String labelUrl) {
         String url = labelUrl;
@@ -158,7 +178,7 @@ final class EasyPostLogisticsProvider implements LogisticsProvider, PurchaseLook
             url = labelFetchBaseUrl.replaceAll("/+$", "") + u.getRawPath();
         }
         try {
-            byte[] b = RestClient.create().get().uri(URI.create(url)).retrieve().body(byte[].class);
+            byte[] b = LABEL_HTTP.get().uri(URI.create(url)).retrieve().body(byte[].class);
             return b == null ? new byte[0] : b;
         } catch (RestClientException e) {
             throw unavailable("label", e);

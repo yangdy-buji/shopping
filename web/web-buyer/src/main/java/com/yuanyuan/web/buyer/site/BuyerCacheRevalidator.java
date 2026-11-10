@@ -43,7 +43,12 @@ class BuyerCacheRevalidator {
                 baseUrl == null || baseUrl.isBlank() ? "" : baseUrl.replaceAll("/+$", "") + "/api/internal/revalidate";
         this.secret = secret == null ? "" : secret;
         this.meters = meters;
-        HttpClient http = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
+        // 必须 HTTP/1.1：JDK HttpClient 默认 HTTP_2，对明文 http 会发 h2c 升级（Upgrade: h2c），buyer-web（Next.js）收到即断连，
+        // 失效从未成功（验证修复 iteration-5 #590）。同 search 的 OpenSearchClient
+        HttpClient http = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(TIMEOUT)
+                .build();
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(http);
         factory.setReadTimeout(TIMEOUT);
         this.client = RestClient.builder().requestFactory(factory).build();

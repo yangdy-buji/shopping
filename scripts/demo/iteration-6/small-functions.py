@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
 import sys
 import time
 import urllib.parse
@@ -239,6 +240,18 @@ class SmallFunctionsDemo(it3.Demo):
             },
         )
         d = self.admin.post(f"{TAGS}/definitions/{self.demo_attr}/activate", {"expectedVersion": d["version"]})
+
+        def deprecate_if_active():
+            """中途中止时不留下 ACTIVE 的演示属性定义（验证修复 iteration-5 #598）。"""
+            current = next(
+                (x for x in self.admin.get(f"{TAGS}/definitions") if x.get("code") == self.demo_attr), None
+            )
+            if current and current.get("status") == "ACTIVE":
+                self.admin.post(
+                    f"{TAGS}/definitions/{self.demo_attr}/deprecate", {"expectedVersion": current["version"]}
+                )
+
+        self.undo.append(deprecate_if_active)
         self.admin.put(f"{TAGS}/offers/{offer}/attr-options", {"options": [{"code": self.demo_attr, "values": ["X"]}]})
         self.new_buyer("f2-attr")
         client = self.buyer
@@ -246,9 +259,10 @@ class SmallFunctionsDemo(it3.Demo):
         address = (addresses[0].get("addressId") or addresses[0].get("id")) if addresses else None
         client.post("/api/buyer/v1/cart/items", {"offerId": offer, "quantity": "1", "extAttrs": {self.demo_attr: "X"}})
         cart = client.get("/api/buyer/v1/cart")
+        # components 是按组件名为键的对象（同 iteration-3 / mail-templates）：按 values 迭代，结算用 cartItemId
         line = next(
-            c["data"]["lineKey"]
-            for c in cart["components"]
+            c["data"]["cartItemId"]
+            for c in cart["components"].values()
             if c.get("type") == "line" and c["data"].get("offerId") == offer
         )
         self.admin.post(f"{TAGS}/definitions/{self.demo_attr}/deprecate", {"expectedVersion": d["version"]})
@@ -263,6 +277,7 @@ class SmallFunctionsDemo(it3.Demo):
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--admin-email", default=os.environ.get("DEMO_ADMIN_EMAIL", "admin@example.test"))
     p.add_argument("--totp-file", default=str(REPO / "frontend" / "buyer-web" / ".e2e-auth" / "admin-totp"))
     p.add_argument("--fast-label", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--keep-risk-counters", action="store_true", help=argparse.SUPPRESS)

@@ -34,8 +34,11 @@ class LogisticsChannelConfiguration {
         if (apiKey.isBlank()) {
             throw new IllegalStateException("shop.channel.easypost.api-key must be set when address-verifier=easypost");
         }
-        JdkClientHttpRequestFactory rf = new JdkClientHttpRequestFactory(
-                HttpClient.newBuilder().connectTimeout(connectTimeout).build());
+        // HTTP/1.1：dev / 测试指向明文 easypost-mock，JDK 默认 HTTP_2 会发 h2c 升级（验证修复 iteration-5 #591）
+        JdkClientHttpRequestFactory rf = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(connectTimeout)
+                .build());
         rf.setReadTimeout(readTimeout);
         RestClient http = RestClient.builder()
                 .baseUrl(baseUrl)
@@ -65,8 +68,11 @@ class LogisticsChannelConfiguration {
             CarrierMappingMapper mappings,
             Environment env,
             ObjectProvider<MeterRegistry> meters) {
-        JdkClientHttpRequestFactory rf = new JdkClientHttpRequestFactory(
-                HttpClient.newBuilder().connectTimeout(connectTimeout).build());
+        // HTTP/1.1：dev / 测试指向明文 easypost-mock，JDK 默认 HTTP_2 会发 h2c 升级（验证修复 iteration-5 #591）
+        JdkClientHttpRequestFactory rf = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(connectTimeout)
+                .build());
         rf.setReadTimeout(readTimeout);
         RestClient http = RestClient.builder()
                 .baseUrl(baseUrl)

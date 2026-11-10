@@ -50,3 +50,7 @@
 - `infrastructure.ChannelCircuitBreakingLogisticsProvider`（渠道 easypost）：quote、createShipment 经过熔断，打开抛 CHANNEL_LOGISTICS_UNAVAILABLE（履约记 PROVIDER_ERROR，进重试与待办）。findPurchased 不经过（防重复买面单的唯一出路），downloadLabel、void、轨迹、交接、webhook 不经过。包装类仍实现 PurchaseLookup，新增方法时两边都要转发
 - `EasyPostAddressVerifier`（渠道 easypost-address）：单独实例，打开抛 CHANNEL_ADDRESS_VERIFY_UNAVAILABLE，调用方跳过校验；400、404、422 不算故障
 - 测试 `application/LogisticsCircuitBreakerTest`、`infrastructure/AddressVerifierBreakerTest`
+
+## 验证修复（变更 iteration-5 #591）
+- JDK HttpClient 指定 `HTTP_1_1`：dev / 测试指向明文模拟服务，默认 HTTP_2 会发 h2c 升级（模拟服务目前忽略升级头，Next.js 这类服务会断连，见 web-buyer #590）
+- 面单下载 `EasyPostLogisticsProvider.downloadLabel` 用独立的 JDK 客户端（HTTP/1.1、连接 3 秒、读取 10 秒、跟随重定向），不带 EasyPost 认证；原 `RestClient.create()` 无超时
