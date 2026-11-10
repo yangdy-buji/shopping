@@ -60,6 +60,11 @@ public interface SearchCatalogSource {
     /** @param average 保留一位小数 */
     record Rating(BigDecimal average, int count) {}
 
+    /** offer 所属产品（标签变更增量）；offer 不存在或还没绑定产品为空。 */
+    default java.util.Optional<Long> productIdOfOffer(long offerId) {
+        return java.util.Optional.empty();
+    }
+
     /** 前台类目全部启用节点（扁平列表，parentId 为空是一级类目），按 sort 升序。 */
     List<FrontendCategory> frontendCategories();
 
@@ -95,6 +100,7 @@ public interface SearchCatalogSource {
      * @param deliveryModes PLATFORM / SELLER
      * @param hasInstallService 挂了安装或送装服务
      * @param firstOnShelfAt 首次上架时间（新品排序）
+     * @param tags offer 生效标签的 code（含产品标，extTags，变更 iteration-5 #480）
      */
     record OfferForIndex(
             long offerId,
@@ -105,7 +111,32 @@ public interface SearchCatalogSource {
             FulfillmentType fulfillmentType,
             List<DeliveryBy> deliveryModes,
             boolean hasInstallService,
-            Instant firstOnShelfAt) {}
+            Instant firstOnShelfAt,
+            List<String> tags) {
+
+        public OfferForIndex(
+                long offerId,
+                long sellerId,
+                boolean giftOnly,
+                boolean searchable,
+                boolean priceHidden,
+                FulfillmentType fulfillmentType,
+                List<DeliveryBy> deliveryModes,
+                boolean hasInstallService,
+                Instant firstOnShelfAt) {
+            this(
+                    offerId,
+                    sellerId,
+                    giftOnly,
+                    searchable,
+                    priceHidden,
+                    fulfillmentType,
+                    deliveryModes,
+                    hasInstallService,
+                    firstOnShelfAt,
+                    List.of());
+        }
+    }
 
     /**
      * @param attrName 买家可见的属性名（分面标题）

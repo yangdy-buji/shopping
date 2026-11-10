@@ -37,7 +37,14 @@ class TradeMailRetryTest {
     final NotificationSendApi sender = mock(NotificationSendApi.class);
     final RecipientResolver recipients = mock(RecipientResolver.class);
     final TradeMailListener listener = new TradeMailListener(
-            digests, mappings, sender, recipients, mock(IdGenerator.class), Clock.systemUTC(), "https://www.x.test");
+            digests,
+            mappings,
+            sender,
+            recipients,
+            mock(IdGenerator.class),
+            Clock.systemUTC(),
+            "https://www.x.test",
+            com.yuanyuan.common.ext.ExtensionExecutor.of());
 
     TradeMailRetryTest() {
         OrderDigestRow order = new OrderDigestRow();

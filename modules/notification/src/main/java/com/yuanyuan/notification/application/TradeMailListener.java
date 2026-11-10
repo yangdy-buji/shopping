@@ -3,6 +3,8 @@ package com.yuanyuan.notification.application;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.event.NoLockRetry;
+import com.yuanyuan.common.ext.ExtensionExecutor;
+import com.yuanyuan.common.ext.TagContext;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.events.payment.PaySucceeded;
 import com.yuanyuan.events.payment.RefundSucceeded;
@@ -11,6 +13,7 @@ import com.yuanyuan.events.trade.OrderLineBrief;
 import com.yuanyuan.events.trade.OrderPaid;
 import com.yuanyuan.notification.api.NotificationSendApi;
 import com.yuanyuan.notification.api.RecipientResolver;
+import com.yuanyuan.notification.domain.ext.TemplateSelectExt;
 import com.yuanyuan.notification.infrastructure.EventTemplateMappingMapper;
 import com.yuanyuan.notification.infrastructure.OrderDigestMapper;
 import com.yuanyuan.notification.infrastructure.OrderDigestRow;
@@ -60,6 +63,7 @@ class TradeMailListener {
     private final IdGenerator ids;
     private final Clock clock;
     private final String buyerBaseUrl;
+    private final ExtensionExecutor extensions;
 
     TradeMailListener(
             OrderDigestMapper digests,
@@ -68,7 +72,9 @@ class TradeMailListener {
             RecipientResolver recipients,
             IdGenerator ids,
             Clock clock,
-            @Value("${shop.buyer.base-url:http://localhost:8000}") String buyerBaseUrl) {
+            @Value("${shop.buyer.base-url:http://localhost:8000}") String buyerBaseUrl,
+            ExtensionExecutor extensions) {
+        this.extensions = extensions;
         this.digests = digests;
         this.mappings = mappings;
         this.sender = sender;
@@ -91,7 +97,8 @@ class TradeMailListener {
             boolean taxEstimated,
             Instant paidAt) {}
 
-    record Line(String title, String quantity, String payAmount) {}
+    /** @param tags 行标签与属性（模板选择用）；部署前登记的摘要没有，读出为空 */
+    record Line(String title, String quantity, String payAmount, Map<String, String> tags) {}
 
     record PaymentDigest(String brief) {}
 
@@ -99,7 +106,11 @@ class TradeMailListener {
     void on(OrderPaid e) {
         List<Line> lines = new ArrayList<>();
         for (OrderLineBrief l : e.lines()) {
-            lines.add(new Line(l.title(), l.quantity().toString(), l.payAmount().toPlainString()));
+            Map<String, String> tags = new LinkedHashMap<>(l.tagsOrEmpty());
+            if (l.extAttrs() != null) {
+                tags.putAll(l.extAttrs());
+            }
+            lines.add(new Line(l.title(), l.quantity().toString(), l.payAmount().toPlainString(), tags));
         }
         OrderDigest d = new OrderDigest(
                 e.bizNo(),
@@ -181,12 +192,27 @@ class TradeMailListener {
         PaymentDigest pay = JSON.readValue(payment.get().payload, PaymentDigest.class);
         sender.sendForEvent(new NotificationSendApi.SendNowCommand(
                 "ORDER_CONFIRMED:" + parentOrderNo,
-                "ORDER_CONFIRMED",
+                selectTemplate("ORDER_CONFIRMED", subs),
                 "EMAIL",
                 "BUYER",
                 userId,
                 to.get().email(),
                 confirmationVariables(parentOrderNo, subs, pay.brief(), buyerBaseUrl)));
+    }
+
+    /** TemplateSelectExt：按全部子单行的标签与属性选模板，无命中或失败用默认模板。 */
+    private String selectTemplate(String defaultCode, List<OrderDigest> subs) {
+        Map<String, Map<String, String>> lines = new LinkedHashMap<>();
+        int n = 0;
+        for (OrderDigest d : subs) {
+            for (Line l : d.lines()) {
+                lines.put(String.valueOf(n++), l.tags() == null ? Map.of() : l.tags());
+            }
+        }
+        TagContext ctx = new TagContext(Map.of(), lines, lines, Map.of(), 0L, null);
+        return extensions
+                .first(TemplateSelectExt.class, ctx, x -> x.templateCode(defaultCode))
+                .orElse(defaultCode);
     }
 
     static Map<String, String> confirmationVariables(

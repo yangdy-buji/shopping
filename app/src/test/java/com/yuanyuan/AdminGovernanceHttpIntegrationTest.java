@@ -237,6 +237,45 @@ class AdminGovernanceHttpIntegrationTest {
 
     // ---------------------------------------------------------------- 规则库
 
+    /** 变更 iteration-5 #491–#493：在线状态与技能的真实接口、权限、审计；高峰档参数让新工单时限放宽。 */
+    @Test
+    @Order(2)
+    void presenceSkillsAndPeakOverHttp() throws Exception {
+        String base = "/api/admin/v1/cs/presence";
+        assertThat(body(admin.send("POST", base + "/heartbeat", "{}"))
+                        .get("status")
+                        .asString())
+                .isEqualTo("ONLINE");
+        assertThat(body(admin.send("PUT", base, "{\"status\":\"AWAY\"}"))
+                        .get("status")
+                        .asString())
+                .isEqualTo("AWAY");
+        assertThat(body(admin.send("POST", base + "/heartbeat", "{}"))
+                        .get("status")
+                        .asString())
+                .as("心跳不改回手动状态")
+                .isEqualTo("AWAY");
+        assertError(admin.send("PUT", base, "{\"status\":\"SLEEPING\"}"), 400, "COMMON_INVALID_ARGUMENT");
+        assertThat(admin.send("PUT", base, "{}").statusCode()).isEqualTo(400);
+        assertThat(ops.send("POST", base + "/heartbeat", "{}").statusCode())
+                .as("没有 cs:case")
+                .isEqualTo(403);
+        assertOk(admin.send("PUT", base, "{\"status\":\"ONLINE\"}"));
+
+        JsonNode queue = body(admin.get(CS)).get("queues").get(0);
+        String code = queue.get("code").asString();
+        assertOk(admin.send("PUT", CS + "/queues/" + code + "/members", "{\"staffIds\":[\"" + csId + "\"]}"));
+        String skills = CS + "/queues/" + code + "/members/" + csId + "/skills";
+        assertOk(admin.send("PUT", skills, "{\"skills\":[\"COMPLAINT\"]}"));
+        assertThat(audits("cs:settings:skills")).isEqualTo(1);
+        JsonNode member = body(admin.get(CS + "/queues/" + code + "/members")).get(0);
+        assertThat(member.get("skills").toString()).contains("COMPLAINT");
+        assertThat(member.has("online")).isTrue();
+        assertError(admin.send("PUT", skills, "{\"skills\":[\"NOPE\"]}"), 400, "COMMON_INVALID_ARGUMENT");
+        assertThat(ops.send("PUT", skills, "{\"skills\":[]}").statusCode()).isEqualTo(403);
+        assertOk(admin.send("PUT", skills, "{\"skills\":[]}"));
+    }
+
     @Test
     @Order(2)
     void ruleSetLifecycleOverHttpNeedsASecondPerson() throws Exception {

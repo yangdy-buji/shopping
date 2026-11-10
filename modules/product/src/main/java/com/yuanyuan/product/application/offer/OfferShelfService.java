@@ -65,6 +65,7 @@ public class OfferShelfService {
     private final PriceQueryApi prices;
     private final StockQueryApi stock;
     private final ProductSupport support;
+    private final com.yuanyuan.common.ext.ExtensionExecutor extensions;
 
     OfferShelfService(
             OfferMapper offers,
@@ -73,7 +74,9 @@ public class OfferShelfService {
             PriceQueryApi prices,
             StockQueryApi stock,
             SellerFulfillmentApi fulfillment,
-            ProductSupport support) {
+            ProductSupport support,
+            com.yuanyuan.common.ext.ExtensionExecutor extensions) {
+        this.extensions = extensions;
         this.fulfillment = fulfillment;
         this.offers = offers;
         this.products = products;
@@ -113,6 +116,7 @@ public class OfferShelfService {
             out.put(
                     o.id,
                     OfferShelfPolicy.evaluate(
+                            extensions,
                             facts(o, p, Boolean.TRUE.equals(priced.get(o.id)), inStock.get(o.id), freight)));
         }
         return out;

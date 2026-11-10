@@ -2,6 +2,8 @@ package com.yuanyuan.product.application.offer;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.ext.ExtensionExecutor;
+import com.yuanyuan.common.ext.TagContext;
 import com.yuanyuan.product.api.Compliance;
 import com.yuanyuan.product.api.NetContent;
 import com.yuanyuan.product.api.OfferStatus;
@@ -15,7 +17,8 @@ import com.yuanyuan.product.application.ProductSupport;
 import com.yuanyuan.product.application.catalog.CategoryService;
 import com.yuanyuan.product.application.catalog.FrontendCategoryService;
 import com.yuanyuan.product.application.catalog.ProductLibraryService;
-import com.yuanyuan.product.domain.offer.CapFlags;
+import com.yuanyuan.product.domain.offer.ext.ProductDisplayExt;
+import com.yuanyuan.product.domain.offer.ext.ProductDisplayExt.OfferDisplay;
 import com.yuanyuan.product.infrastructure.catalog.AttributeRow;
 import com.yuanyuan.product.infrastructure.catalog.ProductFamilyMapper;
 import com.yuanyuan.product.infrastructure.catalog.ProductFamilyRow;
@@ -50,6 +53,7 @@ class ProductBuyerService implements ProductBuyerApi {
     private final FrontendCategoryService frontendCategories;
     private final OfferInternalService internal;
     private final ProductSupport support;
+    private final ExtensionExecutor extensions;
 
     ProductBuyerService(
             ProductMapper products,
@@ -59,7 +63,9 @@ class ProductBuyerService implements ProductBuyerApi {
             CategoryService catalog,
             FrontendCategoryService frontendCategories,
             OfferInternalService internal,
-            ProductSupport support) {
+            ProductSupport support,
+            ExtensionExecutor extensions) {
+        this.extensions = extensions;
         this.products = products;
         this.families = families;
         this.offers = offers;
@@ -68,6 +74,15 @@ class ProductBuyerService implements ProductBuyerApi {
         this.frontendCategories = frontendCategories;
         this.internal = internal;
         this.support = support;
+    }
+
+    /** ProductDisplayExt：买家端价格与加购的展示开关（详情页、收藏与最近浏览同一判定）。 */
+    private OfferDisplay display(long capFlags) {
+        return extensions.reduce(
+                ProductDisplayExt.class,
+                TagContext.forLine(Map.of(), Map.of(), capFlags, 0L, null),
+                OfferDisplay.NORMAL,
+                ProductDisplayExt::decorate);
     }
 
     @Override
@@ -134,8 +149,8 @@ class ProductBuyerService implements ProductBuyerApi {
                         s.warranty(),
                         s.services(),
                         s.extAttrOptions(),
-                        CapFlags.priceHidden(s.capFlags()),
-                        CapFlags.addToCartDenied(s.capFlags())))
+                        display(s.capFlags()).priceHidden(),
+                        display(s.capFlags()).addToCartDenied()))
                 .toList();
         String brandName = p.brandId == null
                 ? null
@@ -224,7 +239,7 @@ class ProductBuyerService implements ProductBuyerApi {
                         defaultOffer.containsKey(p.id) ? defaultOffer.get(p.id).id : null,
                         defaultOffer.containsKey(p.id)
                                 && defaultOffer.get(p.id).capFlags != null
-                                && CapFlags.priceHidden(defaultOffer.get(p.id).capFlags)))
+                                && display(defaultOffer.get(p.id).capFlags).priceHidden()))
                 .toList();
     }
 

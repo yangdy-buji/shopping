@@ -22,6 +22,39 @@ public final class SlaRules {
     /** 自动分派候选：lastAssignedAt 为空表示从未分派。 */
     public record Candidate(long staffId, Instant lastAssignedAt, long openCases) {}
 
+    /**
+     * @param online 在线（ONLINE 且心跳在窗口内）
+     * @param skills 能处理的工单类型；为空表示全部
+     */
+    public record Agent(Candidate candidate, boolean online, java.util.Set<String> skills) {
+        boolean skilled(String caseType) {
+            return skills == null || skills.isEmpty() || skills.contains(caseType);
+        }
+    }
+
+    /**
+     * 分派候选（变更 iteration-5 #492）：在线且有技能 → 在线的任意坐席（没人会也先接住，比等到超时好）→ 没有。
+     * 不要求在线时再退到全部成员中有技能的 → 全部成员。候选确定后仍按队列的分派方式挑一个。
+     */
+    public static List<Candidate> eligible(List<Agent> agents, String caseType, boolean requireOnline) {
+        List<Agent> online = agents.stream().filter(Agent::online).toList();
+        List<Agent> pool = online.isEmpty() && !requireOnline ? agents : online;
+        List<Agent> skilled = pool.stream().filter(a -> a.skilled(caseType)).toList();
+        return (skilled.isEmpty() ? pool : skilled)
+                .stream().map(Agent::candidate).toList();
+    }
+
+    /** 高峰档：按倍数放宽时限（向上取整）。倍数不大于 1 或时限不是正数时不变。 */
+    public static int peakMinutes(int minutes, java.math.BigDecimal multiplier) {
+        if (minutes <= 0 || multiplier == null || multiplier.compareTo(java.math.BigDecimal.ONE) <= 0) {
+            return minutes;
+        }
+        return multiplier
+                .multiply(java.math.BigDecimal.valueOf(minutes))
+                .setScale(0, java.math.RoundingMode.CEILING)
+                .intValueExact();
+    }
+
     /** 当前超时的是哪一项；未超时为空。首次响应优先。 */
     public static Optional<String> breach(Instant firstDue, Instant resolveDue, Instant pausedAt, Instant now) {
         if (pausedAt != null) {

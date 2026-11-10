@@ -49,6 +49,7 @@ class SearchService implements SearchApi {
     private final SitemapService sitemap;
     private final FeatureFlags flags;
     private final SearchMetrics metrics;
+    private final com.yuanyuan.config.api.ExtDefinitionQueryApi definitions;
 
     SearchService(
             ItemSearcher searcher,
@@ -60,6 +61,22 @@ class SearchService implements SearchApi {
             SitemapService sitemap,
             FeatureFlags flags,
             SearchMetrics metrics) {
+        this(searcher, categories, rules, stats, degraded, suggest, sitemap, flags, metrics, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    SearchService(
+            ItemSearcher searcher,
+            CategoryCache categories,
+            TermRuleCache rules,
+            QueryStatRecorder stats,
+            DegradedSearch degraded,
+            SuggestService suggest,
+            SitemapService sitemap,
+            FeatureFlags flags,
+            SearchMetrics metrics,
+            com.yuanyuan.config.api.ExtDefinitionQueryApi definitions) {
+        this.definitions = definitions;
         this.searcher = searcher;
         this.categories = categories;
         this.rules = rules;
@@ -72,7 +89,8 @@ class SearchService implements SearchApi {
     }
 
     @Override
-    public SearchResultView search(SearchQuery q) {
+    public SearchResultView search(SearchQuery query) {
+        SearchQuery q = visibleTags(query);
         validate(q);
         String keyword = keyword(q);
         String normalized = SearchTerms.normalize(keyword);
@@ -133,6 +151,36 @@ class SearchService implements SearchApi {
         }
     }
 
+    /** 买家能用的标签（code → 展示名）：生效、kind = TAG、buyer_visible。展示名由 code 生成（定义表没有展示名字段，与属性选项同口径）。 */
+    Map<String, String> buyerTags() {
+        if (definitions == null) {
+            return Map.of();
+        }
+        Map<String, String> out = new java.util.TreeMap<>();
+        definitions.all().forEach((code, d) -> {
+            if (d.effective() && "TAG".equals(d.kind()) && d.buyerVisible()) {
+                out.put(code, tagLabel(code));
+            }
+        });
+        return out;
+    }
+
+    /** plat.final_sale → Final sale。 */
+    static String tagLabel(String code) {
+        String tail = code.substring(code.lastIndexOf('.') + 1).replace('_', ' ');
+        return tail.isEmpty() ? code : Character.toUpperCase(tail.charAt(0)) + tail.substring(1);
+    }
+
+    /** 只留买家能用的标签：内部标签不能被探测，传了等于没传。 */
+    private SearchQuery visibleTags(SearchQuery q) {
+        if (q.tags() == null || q.tags().isEmpty()) {
+            return q;
+        }
+        Map<String, String> allowed = buyerTags();
+        return q.withTags(
+                q.tags().stream().filter(allowed::containsKey).distinct().toList());
+    }
+
     private static String keyword(SearchQuery q) {
         String keyword = q.keyword() == null ? null : q.keyword().strip();
         return keyword != null && keyword.length() > KEYWORD_MAX ? keyword.substring(0, KEYWORD_MAX) : keyword;
@@ -150,6 +198,7 @@ class SearchService implements SearchApi {
                 && !q.inStockOnly()
                 && q.fulfillmentType() == null
                 && q.deliveryBy() == null
+                && (q.tags() == null || q.tags().isEmpty())
                 && (q.sort() == null || q.sort() == SortType.RELEVANCE);
     }
 
@@ -185,7 +234,9 @@ class SearchService implements SearchApi {
                 categoryFacet,
                 false,
                 excluded,
-                relevance ? applied.boosts() : List.of());
+                relevance ? applied.boosts() : List.of(),
+                q.tags(),
+                buyerTags());
         Result r = searcher.search(strict);
         boolean relaxed = false;
         String didYouMean = null;
@@ -230,7 +281,9 @@ class SearchService implements SearchApi {
                 null,
                 false,
                 applied.hiddenFamilyIds(),
-                List.of()));
+                List.of(),
+                q.tags(),
+                null));
         List<ItemCardView> out = new ArrayList<>();
         for (Long id : ids) {
             r.items().stream()
@@ -261,7 +314,9 @@ class SearchService implements SearchApi {
                 c.categoryFacet(),
                 true,
                 c.excludedFamilyIds(),
-                c.boosts());
+                c.boosts(),
+                c.tags(),
+                c.tagFacet());
     }
 
     private static SearchResultView empty(SearchQuery q) {

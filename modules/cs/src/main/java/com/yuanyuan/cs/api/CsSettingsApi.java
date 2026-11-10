@@ -16,8 +16,17 @@ public interface CsSettingsApi {
 
     List<QueueMemberView> listMembers(String queueCode);
 
-    /** 整体替换队列成员。员工须存在且未停用（调用方校验）。 */
+    /** 整体替换队列成员，已有成员的技能保留。员工须存在且未停用（调用方校验）。 */
     void saveMembers(String queueCode, List<Long> staffIds, long operatorId);
+
+    /** 成员能处理的工单类型（CaseType 名称）；空表示全部。非法类型拒绝。 */
+    void saveMemberSkills(String queueCode, long staffId, List<String> skills);
+
+    /** 坐席工作台心跳（变更 iteration-5 #491）：返回当前状态。 */
+    String heartbeat(long staffId);
+
+    /** @param status ONLINE / AWAY / OFFLINE */
+    void setPresence(long staffId, String status);
 
     record QueueView(
             String code,
@@ -36,5 +45,11 @@ public interface CsSettingsApi {
             boolean businessHoursOnly,
             List<Map<String, Object>> escalation) {}
 
-    record QueueMemberView(String queueCode, long staffId, Instant lastAssignedAt, long openCases) {}
+    record QueueMemberView(
+            String queueCode,
+            long staffId,
+            Instant lastAssignedAt,
+            long openCases,
+            List<String> skills,
+            boolean online) {}
 }

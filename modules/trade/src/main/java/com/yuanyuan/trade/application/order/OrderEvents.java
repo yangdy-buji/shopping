@@ -6,6 +6,7 @@ import com.yuanyuan.events.trade.OrderLineBrief;
 import com.yuanyuan.events.trade.OrderPaid;
 import com.yuanyuan.trade.infrastructure.AmountDetailRow;
 import com.yuanyuan.trade.infrastructure.OrderItemRow;
+import com.yuanyuan.trade.infrastructure.TradeJson;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -30,7 +31,8 @@ final class OrderEvents {
                     new Quantity(i.quantity),
                     Money.usd(i.unitPrice),
                     Money.usd(i.payAmount),
-                    Map.of()));
+                    i.extAttrs == null ? Map.of() : TradeJson.readStringMap(i.extAttrs),
+                    i.tags == null ? Map.of() : TradeJson.readStringMap(i.tags)));
         }
         return out;
     }

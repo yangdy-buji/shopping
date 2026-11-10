@@ -189,19 +189,21 @@ export function SearchResults({
 
 function FacetGroup({ facet, criteria }: { facet: Facet; criteria: Criteria }) {
   const isBrand = facet.key === "brand";
+  const isTag = facet.key === "tag";
   const attrId = facet.key?.startsWith("attr:") ? facet.key.slice(5) : undefined;
-  if (!isBrand && !attrId) return null;
+  if (!isBrand && !isTag && !attrId) return null;
+  const field = isBrand ? "brand" : isTag ? "tag" : "attr";
   return (
     <fieldset>
       <legend className="mb-1 font-semibold">{facet.name}</legend>
       <ul className="space-y-1">
         {(facet.buckets ?? []).map((b) => {
-          const value = isBrand ? b.value! : `${attrId}:${b.value}`;
-          const checked = isBrand ? criteria.brand.includes(value) : criteria.attr.includes(value);
+          const value = isBrand || isTag ? b.value! : `${attrId}:${b.value}`;
+          const checked = criteria[field].includes(value);
           return (
             <li key={value}>
               <label className="flex items-center gap-2">
-                <input type="checkbox" name={isBrand ? "brand" : "attr"} value={value} defaultChecked={checked} />
+                <input type="checkbox" name={field} value={value} defaultChecked={checked} />
                 {b.label} <span className="text-ink-muted">({b.count})</span>
               </label>
             </li>

@@ -6,10 +6,15 @@ import static org.awaitility.Awaitility.await;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.Money;
 import com.yuanyuan.events.aftersale.AftersaleChoiceRequired;
 import com.yuanyuan.events.cs.CaseSlaEscalated;
 import com.yuanyuan.events.fulfillment.TrackingNotActivated;
 import com.yuanyuan.events.payment.PaymentActionRequired;
+import com.yuanyuan.events.payment.RefundFailed;
+import com.yuanyuan.events.product.ProductSubmissionReviewed;
+import com.yuanyuan.events.promotion.CouponExpiring;
+import com.yuanyuan.events.user.UserRegistered;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -156,6 +161,130 @@ class NotificationMailpitIntegrationTest {
         assertThat(blob)
                 .contains(caseNo, "CS_MANAGER", "first response", "/cs/cases/" + caseNo)
                 .doesNotContain("{{");
+    }
+
+    /** 变更 iteration-5 #484：注册（含社交登录，同一事件）→ 欢迎邮件；重投同一账号只发一封；没有促销内容。 */
+    @Test
+    void welcomeMailOncePerAccountWithoutPromotion() throws Exception {
+        for (int i = 0; i < 2; i++) {
+            tx.executeWithoutResult(st -> publisher.publishEvent(new UserRegistered(
+                    DomainEvent.newEventId(), "U" + buyerId, Instant.now(), buyerId, "GOOGLE", false)));
+        }
+        JsonNode m = awaitMail("Your account is ready");
+        assertRendered(m, "/account", "/help");
+        String text = m.path("Text").asText().toLowerCase(java.util.Locale.ROOT);
+        assertThat(text).doesNotContain("% off", "coupon", "sale", "unsubscribe");
+        Thread.sleep(1_000);
+        assertThat(search(email).path("messages")).hasSize(1);
+    }
+
+    private void expiring(long couponId, String name) {
+        tx.executeWithoutResult(st -> publisher.publishEvent(new CouponExpiring(
+                DomainEvent.newEventId(),
+                "C" + couponId,
+                Instant.now(),
+                couponId,
+                buyerId,
+                name,
+                Instant.parse("2026-11-08T12:00:00Z"))));
+    }
+
+    /** 变更 iteration-5 #485：COUPON_NOTICE 邮件有营销同意才发，带退订页脚与一键退订头。 */
+    @Test
+    void couponNoticeMailNeedsMarketingConsentAndCarriesUnsubscribe() throws Exception {
+        jdbc.sql("INSERT INTO notification_preference (recipient_type, recipient_id, category, channel, opted_in,"
+                        + " updated_at) VALUES ('BUYER', ?, 'MARKETING', 'EMAIL', 1, UTC_TIMESTAMP(3))")
+                .param(buyerId)
+                .update();
+        expiring(buyerId, "Fall deal");
+        JsonNode m = awaitMail("Your coupon expires soon");
+        assertRendered(m, "Fall deal", "Nov 8, 2026", "/account/coupons", "Unsubscribe", "Sheridan");
+        JsonNode headers = get("/api/v1/message/" + m.path("ID").asText() + "/headers");
+        assertThat(headers.path("List-Unsubscribe-Post").get(0).asText()).isEqualTo("List-Unsubscribe=One-Click");
+        assertThat(headers.path("List-Unsubscribe").get(0).asText()).contains("/notifications/unsubscribe?token=");
+    }
+
+    @Test
+    void couponNoticeMailIsSuppressedWithoutConsentButInboxStillArrives() throws Exception {
+        long coupon = buyerId + 1;
+        expiring(coupon, "No consent");
+        await().atMost(Duration.ofSeconds(30))
+                .pollInterval(Duration.ofMillis(500))
+                .untilAsserted(() -> assertThat(jdbc.sql("SELECT status FROM notification_send_log WHERE event_id = ?")
+                                .param("COUPON_NOTICE:" + coupon)
+                                .query(String.class)
+                                .list())
+                        .containsExactly("SUPPRESSED"));
+        assertThat(search(email).path("messages")).isEmpty();
+        await().atMost(Duration.ofSeconds(30))
+                .pollInterval(Duration.ofMillis(500))
+                .untilAsserted(() -> assertThat(jdbc.sql("SELECT status FROM notification_send_log WHERE event_id = ?")
+                                .param("INBOX:COUPON_NOTICE:" + coupon)
+                                .query(String.class)
+                                .list())
+                        .containsExactly("SENT"));
+    }
+
+    private JsonNode awaitOpsMail(String subjectPart) {
+        return await().atMost(Duration.ofSeconds(30))
+                .pollInterval(Duration.ofMillis(500))
+                .until(
+                        () -> {
+                            for (JsonNode hit :
+                                    search("ops-alerts@example.test").path("messages")) {
+                                if (hit.path("Subject").asText().contains(subjectPart)) {
+                                    return get(
+                                            "/api/v1/message/" + hit.path("ID").asText());
+                                }
+                            }
+                            return null;
+                        },
+                        x -> x != null);
+    }
+
+    /** 变更 iteration-5 #486：退款失败发运营邮箱，只有单号、金额与失败码。 */
+    @Test
+    void refundFailedMailGoesToOps() throws Exception {
+        String refundNo = "RF" + buyerId;
+        tx.executeWithoutResult(st -> publisher.publishEvent(new RefundFailed(
+                DomainEvent.newEventId(),
+                "AS" + buyerId,
+                Instant.now(),
+                refundNo,
+                "AFTERSALE",
+                "PAY" + buyerId,
+                "P" + buyerId,
+                Money.usd(new java.math.BigDecimal("12.50")),
+                "card_closed",
+                true)));
+        JsonNode m = awaitOpsMail(refundNo);
+        assertThat(m.path("To").get(0).path("Address").asText()).isEqualTo("ops-alerts@example.test");
+        String blob = m.path("Subject").asText() + m.path("Text").asText();
+        assertThat(blob)
+                .contains(
+                        refundNo, "P" + buyerId, "12.50", "card_closed", "refund offline", "/payment/refund-exceptions")
+                .doesNotContain("{{");
+    }
+
+    /** 变更 iteration-5 #487：发品协议提交的审核结果发运营邮箱；后台自建的提交不发。 */
+    @Test
+    void submissionReviewedMailOnlyForListingProtocolSubmissions() throws Exception {
+        long withTask = buyerId;
+        long console = buyerId + 1;
+        tx.executeWithoutResult(st -> {
+            publisher.publishEvent(new ProductSubmissionReviewed(
+                    DomainEvent.newEventId(), "x", Instant.now(), console, 1L, true, 11L, null));
+            publisher.publishEvent(new ProductSubmissionReviewed(
+                    DomainEvent.newEventId(), "y", Instant.now(), withTask, 1L, false, null, 3L));
+        });
+        JsonNode m = awaitOpsMail("Product submission " + withTask);
+        String blob = m.path("Subject").asText() + m.path("Text").asText();
+        assertThat(blob)
+                .contains("rejected", "Listing task: 3", "/listing/submissions")
+                .doesNotContain("{{");
+        for (JsonNode hit : search("ops-alerts@example.test").path("messages")) {
+            assertThat(hit.path("Subject").asText()).doesNotContain("Product submission " + console);
+        }
     }
 
     @Test

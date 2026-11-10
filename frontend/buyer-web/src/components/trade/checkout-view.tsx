@@ -86,8 +86,17 @@ export function CheckoutView({ sid }: { sid: string }) {
   const adopt = (e: unknown) => {
     if (e instanceof ApiError && (e.code === "CHECKOUT_VERSION_CONFLICT" || e.code === "TRADE_PRICE_CHANGED") && e.details?.latest) {
       setPage(e.details.latest as PageView);
-      setNotice(e.code === "TRADE_PRICE_CHANGED" ? "Prices have changed. Please review your order before paying." : "This page has been updated.");
-      if (e.code === "TRADE_PRICE_CHANGED") setPriceChanged(true);
+      const reasons = e.details?.reasons as string[] | undefined;
+      // 只是买家选的参数被下架（变更 iteration-5 #488）：金额没变，不说价格变了，具体哪一行看行上的提示
+      const optionOnly = reasons?.length === 1 && reasons[0] === "EXT_ATTR_DROPPED";
+      setNotice(
+        optionOnly
+          ? "An option on your order is no longer available. Please review your order before paying."
+          : e.code === "TRADE_PRICE_CHANGED"
+            ? "Prices have changed. Please review your order before paying."
+            : "This page has been updated.",
+      );
+      if (e.code === "TRADE_PRICE_CHANGED" && !optionOnly) setPriceChanged(true);
       return;
     }
     setNotice(errorMessage(e, GENERIC_ERROR));

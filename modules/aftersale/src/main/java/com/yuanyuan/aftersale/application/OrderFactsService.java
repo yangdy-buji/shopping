@@ -6,11 +6,15 @@ import com.yuanyuan.aftersale.domain.RefundMath.LineFacts;
 import com.yuanyuan.aftersale.domain.RefundMath.OrderFacts;
 import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.LineTiming;
 import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.PolicySnapshot;
+import com.yuanyuan.aftersale.domain.ext.AftersalePolicyExt;
+import com.yuanyuan.aftersale.domain.ext.FinalSaleAftersalePolicy;
 import com.yuanyuan.aftersale.infrastructure.AftersaleOrderMapper;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.LocalAmountRow;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
+import com.yuanyuan.common.ext.ExtensionExecutor;
+import com.yuanyuan.common.ext.TagContext;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.payment.api.PaymentApi;
 import com.yuanyuan.pricing.core.AmountComponent;
@@ -39,15 +43,20 @@ class OrderFactsService {
 
     private static final Logger log = LoggerFactory.getLogger(OrderFactsService.class);
     private static final String REFUNDED = "REFUNDED";
+    private static final ExtensionExecutor STANDARD_EXTENSIONS = ExtensionExecutor.of(new FinalSaleAftersalePolicy());
 
     private final TradeInternalApi trade;
     private final PaymentApi payment;
     private final AftersaleOrderMapper orders;
 
-    OrderFactsService(TradeInternalApi trade, PaymentApi payment, AftersaleOrderMapper orders) {
+    private final ExtensionExecutor extensions;
+
+    OrderFactsService(
+            TradeInternalApi trade, PaymentApi payment, AftersaleOrderMapper orders, ExtensionExecutor extensions) {
         this.trade = trade;
         this.payment = payment;
         this.orders = orders;
+        this.extensions = extensions;
     }
 
     /** 一张子单的售后上下文。 */
@@ -192,17 +201,23 @@ class OrderFactsService {
     }
 
     /** 售后政策快照（交易 order_item.after_sale_policy：returnDays、refundOnly、freeReturn、policyVersion）。 */
+    PolicySnapshot policyOf(ItemForAftersale it) {
+        return policy(extensions, it);
+    }
+
+    /** 标准实现集（纯函数入口，单测用）。 */
     static PolicySnapshot policy(ItemForAftersale it) {
-        // AftersalePolicyExt：不退不换商品（plat.final_sale，下单快照）无理由退货窗口为 0，仍可按质量问题申请（iteration-5 #359）
-        if (it.extAttrs() != null && it.extAttrs().containsKey("plat.final_sale")) {
-            PolicySnapshot base = basePolicy(it);
-            return new PolicySnapshot(
-                    0,
-                    base.refundOnly(),
-                    base.freeReturn(),
-                    base.policyVersion() == null ? "final_sale" : base.policyVersion());
-        }
-        return basePolicy(it);
+        return policy(STANDARD_EXTENSIONS, it);
+    }
+
+    private static PolicySnapshot policy(ExtensionExecutor extensions, ItemForAftersale it) {
+        // 下游快照里标签与属性同表（LineAttrs.forStage）
+        Map<String, String> snapshot = it.extAttrs() == null ? Map.of() : it.extAttrs();
+        return extensions.reduce(
+                AftersalePolicyExt.class,
+                TagContext.forLine(snapshot, snapshot, 0L, 0L, null),
+                basePolicy(it),
+                AftersalePolicyExt::apply);
     }
 
     private static PolicySnapshot basePolicy(ItemForAftersale it) {

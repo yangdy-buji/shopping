@@ -87,7 +87,8 @@ final class CsSupport {
                 instant(r.slaFirstResponseAt),
                 instant(r.slaResolveAt),
                 instant(r.createdAt),
-                r.escalationLevel == null ? 0 : r.escalationLevel);
+                r.escalationLevel == null ? 0 : r.escalationLevel,
+                instant(r.firstRespondedAt));
     }
 
     static CaseEventView event(CaseEventRow e) {

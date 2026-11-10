@@ -140,9 +140,11 @@ class BuyerCaseService implements BuyerCaseApi {
                 s.orderNo(),
                 s.aftersaleNo(),
                 null,
+                s.slaFirstResponseAt(),
                 null,
-                null,
-                s.createdAt());
+                s.createdAt(),
+                0,
+                s.firstRespondedAt());
         return new CaseDetailView(
                 buyerSummary,
                 RequesterType.BUYER,

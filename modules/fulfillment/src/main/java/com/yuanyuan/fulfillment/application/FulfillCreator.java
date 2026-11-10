@@ -3,6 +3,8 @@ package com.yuanyuan.fulfillment.application;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.ext.ExtensionExecutor;
+import com.yuanyuan.common.ext.TagContext;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
@@ -48,7 +50,8 @@ import org.springframework.transaction.annotation.Transactional;
  * 幂等键 (orderNo, periodNo, fulfillmentType)：重复调用返回已建结果。
  */
 @Component
-class FulfillCreator {
+@com.yuanyuan.common.ext.Extension(point = FulfillmentHandler.class, match = "*", priority = 1000)
+class FulfillCreator implements FulfillmentHandler {
 
     static final Set<String> INACTIVE_ALLOCATION = Set.of("RELEASED", "REALLOCATED");
     /** 没有承诺发货时间时按 FTC 30 天上限。 */
@@ -57,20 +60,20 @@ class FulfillCreator {
     private final FulfillmentStore s;
     private final FulfillmentItemMapper fulfillmentItems;
     private final StockApi stock;
-    private final VirtualFulfiller virtual;
     private final WorkOrders workOrders;
+    private final ExtensionExecutor extensions;
 
     FulfillCreator(
             FulfillmentStore s,
             FulfillmentItemMapper fulfillmentItems,
             StockApi stock,
-            VirtualFulfiller virtual,
-            WorkOrders workOrders) {
+            WorkOrders workOrders,
+            ExtensionExecutor extensions) {
         this.s = s;
         this.fulfillmentItems = fulfillmentItems;
         this.stock = stock;
-        this.virtual = virtual;
         this.workOrders = workOrders;
+        this.extensions = extensions;
     }
 
     @Transactional
@@ -84,10 +87,29 @@ class FulfillCreator {
         if (existing != null) {
             return view(existing);
         }
-        if (type != FulfillmentType.PHYSICAL) {
-            // 服务券、数字凭证（迭代 5 切片 5A）：没有发货单与物流
-            return virtual.fulfill(cmd, type);
+        return extensions
+                .first(FulfillmentHandler.class, context(cmd, type), h -> h.handle(cmd, type))
+                .orElseThrow();
+    }
+
+    /** 选择处理器用的上下文：行快照（标签与属性同表）+ 订单参数 + 履约类型。 */
+    private static TagContext context(FulfillCommand cmd, FulfillmentType type) {
+        Map<String, Map<String, String>> lines = new LinkedHashMap<>();
+        for (FulfillmentLineDto l : cmd.lines()) {
+            lines.put(String.valueOf(l.itemId()), l.extAttrs() == null ? Map.of() : l.extAttrs());
         }
+        return new TagContext(
+                cmd.orderExtAttrs() == null ? Map.of() : cmd.orderExtAttrs(),
+                lines,
+                lines,
+                Map.of(),
+                cmd.sellerId(),
+                type.name());
+    }
+
+    /** 默认处理器：实物履约（发货单、库存分配、作业指引）。 */
+    @Override
+    public FulfillmentView handle(FulfillCommand cmd, FulfillmentType type) {
         requireShipTo(cmd);
         List<FulfillmentLineDto> goods = cmd.lines().stream()
                 .filter(l -> !"SERVICE".equals(l.itemType()))
@@ -361,7 +383,7 @@ class FulfillCreator {
                 lines.add(new com.yuanyuan.fulfillment.domain.WorkInstructions.Line(l.title(), l.extAttrs()));
             }
         }
-        List<String> out = com.yuanyuan.fulfillment.domain.WorkInstructions.of(lines, orderExtAttrs);
+        List<String> out = com.yuanyuan.fulfillment.domain.WorkInstructions.of(extensions, lines, orderExtAttrs);
         return out.isEmpty() ? null : com.yuanyuan.fulfillment.domain.WorkInstructions.toJson(out);
     }
 }

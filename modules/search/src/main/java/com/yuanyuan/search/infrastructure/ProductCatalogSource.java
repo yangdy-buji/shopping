@@ -96,6 +96,13 @@ public class ProductCatalogSource implements SearchCatalogSource {
     }
 
     @Override
+    public java.util.Optional<Long> productIdOfOffer(long offerId) {
+        return offers.batchGetOfferSnapshot(List.of(offerId)).stream()
+                .findFirst()
+                .map(OfferSnapshotView::productId);
+    }
+
+    @Override
     public List<ProductForIndex> getProductsForIndex(Collection<Long> productIds) {
         if (productIds == null || productIds.isEmpty()) {
             return List.of();
@@ -150,7 +157,10 @@ public class ProductCatalogSource implements SearchCatalogSource {
                 o.fulfillmentType(),
                 o.deliveryModes() == null ? List.of() : List.copyOf(o.deliveryModes()),
                 hasInstallService(o.services()),
-                o.firstOnShelfAt());
+                o.firstOnShelfAt(),
+                o.tags() == null
+                        ? List.of()
+                        : o.tags().keySet().stream().sorted().toList());
     }
 
     /** 挂了安装或送装服务（迭代 6 送装上线前商品返回空列表，恒为 false）。 */

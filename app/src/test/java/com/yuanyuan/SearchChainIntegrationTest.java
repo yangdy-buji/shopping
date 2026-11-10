@@ -279,6 +279,41 @@ class SearchChainIntegrationTest {
                 .untilAsserted(() ->
                         assertThat(productIds(search("q=polarix"))).containsExactlyInAnyOrder(acProduct, fanProduct));
 
+        // ---------- 标签筛选（变更 iteration-5 #480–#483）：打标 → EntityTagChanged 增量写 ext_tags → 买家筛选与分面；内部标签不能筛；撤标移除
+        // ----------
+        ok("POST", "/api/admin/v1/tags/entities/PRODUCT/" + acProduct, Map.of("code", "plat.final_sale"));
+        await().atMost(WAIT)
+                .untilAsserted(() -> assertThat(productIds(search("q=polarix&tag=plat.final_sale")))
+                        .containsExactly(acProduct));
+        JsonNode tagged = search("q=polarix");
+        assertThat(tagged.toString()).contains("\"key\":\"tag\"").contains("Final sale");
+        ok("POST", "/api/admin/v1/tags/entities/PRODUCT/" + fanProduct, Map.of("code", "plat.oversize"));
+        await().atMost(WAIT)
+                .untilAsserted(() -> assertThat(jdbc.queryForObject(
+                                "SELECT COUNT(*) FROM entity_tag WHERE entity_id = ? AND tag_code = 'plat.oversize'",
+                                Integer.class,
+                                fanProduct))
+                        .isEqualTo(1));
+        // 内部标签（非 buyer_visible）传了等于没传，也不出现在分面
+        assertThat(productIds(search("q=polarix&tag=plat.oversize"))).containsExactlyInAnyOrder(acProduct, fanProduct);
+        assertThat(search("q=polarix").toString()).doesNotContain("plat.oversize");
+        // 后台商品列表按标签筛选（查实例表，不走索引）
+        JsonNode byTag = ok("GET", "/api/admin/v1/offers?tag=plat.final_sale", null);
+        assertThat(byTag.get("total").asLong()).isEqualTo(1);
+        assertThat(ok("GET", "/api/admin/v1/offers?tag=plat.none", null)
+                        .get("total")
+                        .asLong())
+                .isZero();
+        assertThat(send("DELETE", "/api/admin/v1/tags/entities/PRODUCT/" + acProduct + "/plat.final_sale", null)
+                        .statusCode())
+                .isLessThan(300);
+        await().atMost(WAIT)
+                .untilAsserted(() -> assertThat(productIds(search("q=polarix&tag=plat.final_sale")))
+                        .isEmpty());
+        assertThat(send("DELETE", "/api/admin/v1/tags/entities/PRODUCT/" + fanProduct + "/plat.oversize", null)
+                        .statusCode())
+                .isLessThan(300);
+
         // ---------- 切片 U2：真实商品模块的 sitemap 增量、降级候选 SQL、后台接口（权限与审计） ----------
         searchOps(acProduct, fanProduct, brand, cooling);
 

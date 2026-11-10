@@ -77,3 +77,9 @@
 ## 功能收尾 C（变更 iteration-5 #362–#365）
 - `domain/BusinessCalendar`、`domain/SlaRules`；`application/CaseSla`（策略、截止、暂停恢复）、`CaseSlaService`（升级、分派，实现 `api/CsSettingsApi`）、`CaseSlaJob`（cs.case-sla）、`CaseAutoAssignListener`；事件 CaseSlaEscalated；表 cs_queue_member，cs_case.sla_escalated_at；待办 CASE_ESCALATED；sys_config cs.sla.holidays、cs.sla.re-escalate-minutes。上文“CaseSlaJob 属削减线 4”不再成立
 - 测试 `domain/SlaRulesTest`；app `TagsRulesSlaIntegrationTest`
+
+## 小功能收尾 F2（变更 iteration-5 #491–#493）
+- 表 cs_agent_presence、cs_queue_member.skills（V202612225702）；sys_config cs.assign.require-online、cs.assign.online-window-minutes、cs.sla.peak（V202612225703）
+- `SlaRules.eligible`（在线且有技能 → 在线任意 → 没有）、`SlaRules.peakMinutes`；`CaseSla.peakAdjusted`；`CsSettingsApi.heartbeat` / `setPresence` / `saveMemberSkills`
+- **没人在线不分派**：工单留在队列，`cs.case-sla` 任务的 assignPending 在有人上线后接手
+- 测试 `domain/SlaAssignRulesTest`、`application/CaseSlaPeakTest`；app `TagsRulesSlaIntegrationTest` Order 22、23

@@ -21,6 +21,10 @@ import java.util.stream.Stream;
  */
 final class ArchitectureRules {
 
+    private static final String EXTENSION_POINT = "com.yuanyuan.common.ext.ExtensionPoint";
+    private static final String EXTENSION_POINT_SPEC = "com.yuanyuan.common.ext.ExtensionPointSpec";
+    private static final String EXTENSION = "com.yuanyuan.common.ext.Extension";
+
     private ArchitectureRules() {}
 
     static List<ArchRule> forRoot(String root) {
@@ -142,7 +146,71 @@ final class ArchitectureRules {
                         .should()
                         .resideInAPackage("..infrastructure..")
                         .allowEmptyShould(true)
-                        .as("持久化（MyBatis Mapper）只放在模块的 infrastructure 包"));
+                        .as("持久化（MyBatis Mapper）只放在模块的 infrastructure 包"),
+                classes()
+                        .that()
+                        .resideInAPackage(root + "..")
+                        .and()
+                        .areInterfaces()
+                        .and()
+                        .resideOutsideOfPackage(root + ".common..")
+                        .and()
+                        .areAssignableTo(EXTENSION_POINT)
+                        .and()
+                        .doNotHaveFullyQualifiedName(EXTENSION_POINT)
+                        .should()
+                        .beAnnotatedWith(EXTENSION_POINT_SPEC)
+                        .allowEmptyShould(true)
+                        .as("扩展点接口必须用 @ExtensionPointSpec 声明策略与降级"),
+                classes()
+                        .that()
+                        .resideInAPackage(root + "..")
+                        .and()
+                        .areNotInterfaces()
+                        .and()
+                        .resideOutsideOfPackage(root + ".common..")
+                        .and()
+                        .areAssignableTo(EXTENSION_POINT)
+                        .should()
+                        .beAnnotatedWith(EXTENSION)
+                        .allowEmptyShould(true)
+                        .as("扩展实现必须用 @Extension 声明匹配条件"),
+                classes()
+                        .that()
+                        .resideInAPackage(root + "..")
+                        .and()
+                        .areNotInterfaces()
+                        .and()
+                        .resideOutsideOfPackage(root + ".common..")
+                        .and()
+                        .areAssignableTo(EXTENSION_POINT)
+                        .should(implementOnlyPointsOfOwnModule(root))
+                        .allowEmptyShould(true)
+                        .as("扩展实现只能放在扩展点所属的模块"));
+    }
+
+    /** 扩展点属于模块内部（§9.5 只允许平台代码实现），实现与扩展点同模块。 */
+    private static ArchCondition<JavaClass> implementOnlyPointsOfOwnModule(String root) {
+        return new ArchCondition<>("implement only extension points of the owning module") {
+            @Override
+            public void check(JavaClass item, ConditionEvents events) {
+                for (JavaClass i : item.getAllRawInterfaces()) {
+                    if (!i.isAssignableTo(EXTENSION_POINT) || i.getName().equals(EXTENSION_POINT)) {
+                        continue;
+                    }
+                    if (!moduleOf(root, i.getPackageName()).equals(moduleOf(root, item.getPackageName()))) {
+                        events.add(SimpleConditionEvent.violated(
+                                item, item.getName() + " implements " + i.getName() + " of another module"));
+                    }
+                }
+            }
+        };
+    }
+
+    private static String moduleOf(String root, String packageName) {
+        String rest = packageName.startsWith(root + ".") ? packageName.substring(root.length() + 1) : packageName;
+        int dot = rest.indexOf('.');
+        return dot < 0 ? rest : rest.substring(0, dot);
     }
 
     /**

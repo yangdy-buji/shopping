@@ -96,6 +96,7 @@ public class CheckoutApplicationService {
     private final Clock clock;
 
     private final com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions;
+    private final com.yuanyuan.common.ext.ExtensionExecutor extensions;
 
     CheckoutApplicationService(
             CheckoutStore store,
@@ -112,8 +113,10 @@ public class CheckoutApplicationService {
             ApplicationEventPublisher events,
             TransactionTemplate tx,
             Clock clock,
-            com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions) {
+            com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions,
+            com.yuanyuan.common.ext.ExtensionExecutor extensions) {
         this.extDefinitions = extDefinitions;
+        this.extensions = extensions;
         this.store = store;
         this.calculator = calculator;
         this.placement = placement;
@@ -197,13 +200,13 @@ public class CheckoutApplicationService {
             if (o == null) {
                 continue;
             }
-            var c = com.yuanyuan.trade.domain.LineAttrs.check(defs, o, l.extAttrs());
-            if (!c.invalid().isEmpty() || !c.missing().isEmpty()) {
+            var rejected = extensions.all(
+                    com.yuanyuan.trade.domain.ext.OrderSubmitCheckExt.class,
+                    com.yuanyuan.trade.domain.LineAttrs.context(o, l.extAttrs()),
+                    x -> x.check(defs, o, l.extAttrs()));
+            if (!rejected.isEmpty()) {
                 abort(parentOrderNo, s, cmd.submitToken(), "VALIDATION", attempt);
-                throw new BizException(
-                        c.invalid().isEmpty()
-                                ? com.yuanyuan.trade.api.TradeError.TRADE_EXT_ATTR_REQUIRED
-                                : com.yuanyuan.trade.api.TradeError.TRADE_EXT_ATTR_INVALID);
+                throw new BizException(rejected.getFirst());
             }
         }
     }
@@ -235,6 +238,12 @@ public class CheckoutApplicationService {
         }
         // 扩展属性复核（OrderSubmitCheckExt，专题“模型扩展与打标”§7）：必选缺失或非法阻断；定义已废弃的非必选参数落单时丢弃
         requireLineAttrs(s, cmd, calc, parentOrderNo, attempt);
+        // 确认后、提交前定义才被废弃：参数在这次被丢弃，买家还不知道。退回确认页带 changes 提示，新结果已移除该参数，再提交不会再拦（变更 iteration-5 #488）
+        if (calc.result().changes().stream().anyMatch(c -> CheckoutCalculator.EXT_ATTR_DROPPED.equals(c.code()))) {
+            persistLatest(s, calc);
+            abort(parentOrderNo, s, cmd.submitToken(), "PRICE_CHANGED", attempt);
+            throw priceChanged(calc.result(), List.of(CheckoutCalculator.EXT_ATTR_DROPPED));
+        }
         // 风控（每次提交重新判定）：迭代 2 CHALLENGE 按“稍后再试”拒绝，BLOCK 拒绝（变更 iteration-2 #72）
         String verdict = calc.snapshot().riskVerdict();
         if (RiskApi.RiskVerdict.BLOCK.name().equals(verdict)) {

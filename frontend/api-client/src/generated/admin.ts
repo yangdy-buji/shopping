@@ -1152,6 +1152,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/cs/presence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 切换在线状态（ONLINE / AWAY / OFFLINE） */
+        put: operations["setCsPresence"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cs/presence/heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 坐席工作台心跳，返回当前状态 */
+        post: operations["csPresenceHeartbeat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/cs/settings": {
         parameters: {
             query?: never;
@@ -1214,6 +1248,23 @@ export interface paths {
         get: operations["listCsQueueMembers"];
         /** 整体替换队列成员（员工须存在） */
         put: operations["saveCsQueueMembers"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cs/settings/queues/{code}/members/{staffId}/skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 成员能处理的工单类型（空表示全部） */
+        put: operations["saveCsMemberSkills"];
         post?: never;
         delete?: never;
         options?: never;
@@ -7237,6 +7288,9 @@ export interface components {
         CsPayoutRequest: {
             payoutRef?: string;
         };
+        CsPresenceStatus: {
+            status?: string;
+        };
         CsQueueItem: {
             assignMode?: string;
             businessHours?: {
@@ -7251,8 +7305,10 @@ export interface components {
             /** Format: date-time */
             lastAssignedAt?: string;
             name?: string;
+            online?: boolean;
             /** Format: int64 */
             openCases?: number;
+            skills?: string[];
             staffId?: string;
         };
         CsReasonRequest: {
@@ -9860,6 +9916,9 @@ export interface components {
             sort?: number;
             taxCode?: string;
         };
+        SaveCsMemberSkillsRequest: {
+            skills?: string[];
+        };
         SaveCsMembersRequest: {
             staffIds?: string[];
         };
@@ -10157,6 +10216,9 @@ export interface components {
             requiredLicenses?: string[];
             requiresAppointment?: boolean;
             sameVisitAsDelivery?: boolean;
+        };
+        SetCsPresenceRequest: {
+            status: string;
         };
         ShelfBlocker: {
             code?: string;
@@ -13133,6 +13195,50 @@ export interface operations {
             };
         };
     };
+    setCsPresence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCsPresenceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CsPresenceStatus"];
+                };
+            };
+        };
+    };
+    csPresenceHeartbeat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CsPresenceStatus"];
+                };
+            };
+        };
+    };
     csSettingsOverview: {
         parameters: {
             query?: never;
@@ -13244,6 +13350,31 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["CsQueueMemberItem"][];
                 };
+            };
+        };
+    };
+    saveCsMemberSkills: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+                staffId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveCsMemberSkillsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -15645,6 +15776,7 @@ export interface operations {
                 productId?: string;
                 categoryId?: string;
                 keyword?: string;
+                tag?: string;
                 page?: number;
                 /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;

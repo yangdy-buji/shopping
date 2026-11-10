@@ -2,6 +2,7 @@ package com.yuanyuan.search.application;
 
 import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.events.inventory.StockChanged;
+import com.yuanyuan.events.product.EntityTagChanged;
 import com.yuanyuan.events.product.OfferChanged;
 import com.yuanyuan.events.product.PriceChanged;
 import com.yuanyuan.events.product.ProductChanged;
@@ -18,6 +19,8 @@ import org.springframework.stereotype.Component;
 class SearchIndexListener {
 
     static final String CONSUMER = "search.reindex-product";
+    private static final String PRODUCT = "PRODUCT";
+    private static final String OFFER = "OFFER";
 
     private final ConsumedEventGuard guard;
     private final ProductIndexer indexer;
@@ -71,6 +74,21 @@ class SearchIndexListener {
     @ApplicationModuleListener
     void on(StockChanged event) {
         reindex(event.eventId(), event.productId());
+    }
+
+    /**
+     * 标签增量（专题“模型扩展与打标”§5，变更 iteration-5 #482）：TAG / UNTAG / EXPIRE 都按产品重建 ext_tags。订单侧标签与搜索无关。
+     * OfferChanged(EDITED, tags) 本来也会重建，这里保证产品标等没有 offer 变更时同样生效。
+     */
+    @ApplicationModuleListener
+    void on(EntityTagChanged event) {
+        if (PRODUCT.equals(event.entityType())) {
+            reindex(event.eventId(), Long.parseLong(event.entityId()));
+        } else if (OFFER.equals(event.entityType())) {
+            if (guard.firstTime(event.eventId(), CONSUMER)) {
+                source.productIdOfOffer(Long.parseLong(event.entityId())).ifPresent(indexer::reindex);
+            }
+        }
     }
 
     private void reindex(String eventId, long productId) {

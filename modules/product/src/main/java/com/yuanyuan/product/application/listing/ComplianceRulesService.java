@@ -289,19 +289,56 @@ class ComplianceRulesService implements ComplianceRulesApi {
                             .last("LIMIT " + SCAN_PAGE));
             for (OfferRow o : page) {
                 lastId = o.id;
-                if (o.productId != null) {
-                    ProductRow p = products.selectById(o.productId);
-                    if (p != null) {
-                        List<InspectionHit> hits = hitsOf(o, p, rules, paths, categoryById);
-                        Boolean did = tx.execute(st -> record(o, p, hits, ruleVersion));
-                        opened += Boolean.TRUE.equals(did) ? 1 : 0;
-                    }
-                }
+                opened += inspect(o, rules, ruleVersion, paths, categoryById) ? 1 : 0;
             }
             if (page.size() < SCAN_PAGE) {
                 return opened;
             }
         }
+    }
+
+    private boolean inspect(
+            OfferRow o, RuleBook rules, int ruleVersion, Map<Long, String> paths, Map<Long, CategoryRow> categoryById) {
+        if (o.productId == null) {
+            return false;
+        }
+        ProductRow p = products.selectById(o.productId);
+        if (p == null) {
+            return false;
+        }
+        List<InspectionHit> hits = hitsOf(o, p, rules, paths, categoryById);
+        return Boolean.TRUE.equals(tx.execute(st -> record(o, p, hits, ruleVersion)));
+    }
+
+    /**
+     * 事件增量（变更 iteration-5 #490，取代 #372 的“只有每日全量”）：只巡检这些仍在售的 offer，判定与全量相同，返回新开或重开的案件数。
+     * 每日全量保留：规则库发布后已上架的商品靠它（或后台“立即巡检”）。
+     */
+    int scanOffers(List<OfferRow> rows) {
+        RuleBook rules = book.current();
+        int ruleVersion = book.currentVersion();
+        Map<Long, CategoryRow> categoryById =
+                categories.selectList(null).stream().collect(Collectors.toMap(c -> c.id, Function.identity()));
+        Map<Long, String> paths =
+                categoryById.values().stream().collect(Collectors.toMap(c -> c.id, c -> c.path == null ? "" : c.path));
+        int opened = 0;
+        for (OfferRow o : rows) {
+            if (OfferStatus.ON_SHELF.name().equals(o.status)) {
+                opened += inspect(o, rules, ruleVersion, paths, categoryById) ? 1 : 0;
+            }
+        }
+        return opened;
+    }
+
+    int scanOffer(long offerId) {
+        OfferRow o = offers.selectById(offerId);
+        return o == null ? 0 : scanOffers(List.of(o));
+    }
+
+    int scanProduct(long productId) {
+        return scanOffers(offers.selectList(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<OfferRow>()
+                .eq("product_id", productId)
+                .eq("status", OfferStatus.ON_SHELF.name())));
     }
 
     private List<InspectionHit> hitsOf(

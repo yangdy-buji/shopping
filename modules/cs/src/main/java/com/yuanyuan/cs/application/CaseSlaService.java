@@ -1,8 +1,10 @@
 package com.yuanyuan.cs.application;
 
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.cs.api.CaseStatus;
 import com.yuanyuan.cs.api.CsSettingsApi;
 import com.yuanyuan.cs.api.Priority;
@@ -25,6 +27,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -48,12 +51,20 @@ class CaseSlaService implements CsSettingsApi {
     private static final Logger log = LoggerFactory.getLogger(CaseSlaService.class);
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
+    static final String REQUIRE_ONLINE = "cs.assign.require-online";
+    static final String ONLINE_WINDOW = "cs.assign.online-window-minutes";
+    private static final int DEFAULT_ONLINE_WINDOW = 5;
+    private static final Set<String> PRESENCE = Set.of("ONLINE", "AWAY", "OFFLINE");
+    private static final tools.jackson.core.type.TypeReference<List<String>> SKILLS =
+            new tools.jackson.core.type.TypeReference<>() {};
+
     private final CaseMapper cases;
     private final CaseService service;
     private final CaseSla sla;
     private final SlaPolicyMapper policies;
     private final QueueMapper queues;
     private final QueueMemberMapper members;
+    private final com.yuanyuan.cs.infrastructure.AgentPresenceMapper presence;
     private final AdminAccountApi accounts;
     private final SysConfig config;
     private final ApplicationEventPublisher publisher;
@@ -67,6 +78,7 @@ class CaseSlaService implements CsSettingsApi {
             SlaPolicyMapper policies,
             QueueMapper queues,
             QueueMemberMapper members,
+            com.yuanyuan.cs.infrastructure.AgentPresenceMapper presence,
             AdminAccountApi accounts,
             SysConfig config,
             ApplicationEventPublisher publisher,
@@ -78,6 +90,7 @@ class CaseSlaService implements CsSettingsApi {
         this.policies = policies;
         this.queues = queues;
         this.members = members;
+        this.presence = presence;
         this.accounts = accounts;
         this.config = config;
         this.publisher = publisher;
@@ -153,14 +166,19 @@ class CaseSlaService implements CsSettingsApi {
             return false;
         }
         String mode = queues.assignMode(r.queueCode);
-        List<SlaRules.Candidate> candidates = new ArrayList<>();
+        Set<Long> online = onlineStaff();
+        List<SlaRules.Agent> agents = new ArrayList<>();
         for (QueueMemberMapper.MemberRow m : members.list(r.queueCode)) {
             if (usable(m.staffId)) {
-                candidates.add(new SlaRules.Candidate(
-                        m.staffId, CsSupport.instant(m.lastAssignedAt), m.openCases == null ? 0 : m.openCases));
+                agents.add(new SlaRules.Agent(
+                        new SlaRules.Candidate(
+                                m.staffId, CsSupport.instant(m.lastAssignedAt), m.openCases == null ? 0 : m.openCases),
+                        online.contains(m.staffId),
+                        Set.copyOf(skills(m.skills))));
             }
         }
-        Optional<Long> picked = SlaRules.pick(mode, candidates);
+        Optional<Long> picked =
+                SlaRules.pick(mode, SlaRules.eligible(agents, r.type, config.getBoolean(REQUIRE_ONLINE, true)));
         if (picked.isEmpty()) {
             return false;
         }
@@ -177,7 +195,16 @@ class CaseSlaService implements CsSettingsApi {
         }
     }
 
-    /** 任务兜底：非 MANUAL 队列里还没人的 NEW 工单。 */
+    private Set<Long> onlineStaff() {
+        int window = config.getInt(ONLINE_WINDOW, DEFAULT_ONLINE_WINDOW);
+        return Set.copyOf(presence.onlineSince(CsSupport.ldt(clock.instant().minus(Duration.ofMinutes(window)))));
+    }
+
+    private static List<String> skills(String json) {
+        return json == null || json.isBlank() ? List.of() : JSON.readValue(json, SKILLS);
+    }
+
+    /** 任务兜底：非 MANUAL 队列里还没人的 NEW 工单（包括之前没人在线留下的）。 */
     int assignPending(int batch) {
         int n = 0;
         for (String no : cases.unassignedInAutoQueues(batch)) {
@@ -232,24 +259,68 @@ class CaseSlaService implements CsSettingsApi {
     @Override
     @Transactional(readOnly = true)
     public List<QueueMemberView> listMembers(String queueCode) {
+        Set<Long> online = onlineStaff();
         return members.list(queueCode).stream()
                 .map(m -> new QueueMemberView(
                         m.queueCode,
                         m.staffId,
                         CsSupport.instant(m.lastAssignedAt),
-                        m.openCases == null ? 0 : m.openCases))
+                        m.openCases == null ? 0 : m.openCases,
+                        skills(m.skills),
+                        online.contains(m.staffId)))
                 .toList();
     }
 
     @Override
     @Transactional
+    public void saveMemberSkills(String queueCode, long staffId, List<String> skills) {
+        List<String> clean =
+                skills == null ? List.of() : skills.stream().distinct().sorted().toList();
+        for (String s : clean) {
+            if (java.util.Arrays.stream(com.yuanyuan.cs.api.CaseType.values())
+                    .noneMatch(t -> t.name().equals(s))) {
+                throw new BizException(
+                        CommonError.COMMON_INVALID_ARGUMENT,
+                        MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "cs.skillInvalid"));
+            }
+        }
+        members.setSkills(queueCode, staffId, clean.isEmpty() ? null : JSON.writeValueAsString(clean));
+    }
+
+    @Override
+    @Transactional
+    public String heartbeat(long staffId) {
+        presence.heartbeat(staffId, CsSupport.ldt(clock.instant()));
+        return presence.status(staffId);
+    }
+
+    @Override
+    @Transactional
+    public void setPresence(long staffId, String status) {
+        if (!PRESENCE.contains(status)) {
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "cs.presenceInvalid"));
+        }
+        presence.setStatus(staffId, status, CsSupport.ldt(clock.instant()));
+    }
+
+    @Override
+    @Transactional
     public void saveMembers(String queueCode, List<Long> staffIds, long operatorId) {
-        Map<Long, LocalDateTime> previous = new java.util.HashMap<>();
-        members.list(queueCode).forEach(m -> previous.put(m.staffId, m.lastAssignedAt));
+        Map<Long, QueueMemberMapper.MemberRow> previous = new java.util.HashMap<>();
+        members.list(queueCode).forEach(m -> previous.put(m.staffId, m));
         members.clear(queueCode);
         LocalDateTime now = CsSupport.ldt(clock.instant());
         for (Long id : new java.util.LinkedHashSet<>(staffIds == null ? List.<Long>of() : staffIds)) {
-            members.add(queueCode, id, previous.get(id), operatorId, now);
+            QueueMemberMapper.MemberRow was = previous.get(id);
+            members.add(
+                    queueCode,
+                    id,
+                    was == null ? null : was.lastAssignedAt,
+                    was == null ? null : was.skills,
+                    operatorId,
+                    now);
         }
     }
 }

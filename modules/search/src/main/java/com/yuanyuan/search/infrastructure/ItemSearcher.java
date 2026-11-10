@@ -46,6 +46,8 @@ public class ItemSearcher {
      * @param withSuggest 附带拼写建议
      * @param excludedFamilyIds 排除的款（搜索词干预隐藏的商品、已置顶的商品）
      * @param boosts 搜索词干预的提权与降权（只在综合排序生效）
+     * @param tags 标签筛选（ext_tags，多个为“且”）
+     * @param tagFacet 标签分面只统计这些 code（code → 展示名），为空不出标签分面
      */
     public record Criteria(
             String keyword,
@@ -65,7 +67,51 @@ public class ItemSearcher {
             Map<Long, String> categoryFacet,
             boolean withSuggest,
             List<Long> excludedFamilyIds,
-            List<TermRuleSet.Boost> boosts) {
+            List<TermRuleSet.Boost> boosts,
+            List<String> tags,
+            Map<String, String> tagFacet) {
+
+        public Criteria(
+                String keyword,
+                boolean relaxed,
+                Collection<Long> backendCategoryIds,
+                List<Long> brandIds,
+                BigDecimal minPrice,
+                BigDecimal maxPrice,
+                Map<Long, List<Long>> attrFilters,
+                boolean inStockOnly,
+                String fulfillmentType,
+                String deliveryBy,
+                List<Long> productIds,
+                SortType sort,
+                int from,
+                int size,
+                Map<Long, String> categoryFacet,
+                boolean withSuggest,
+                List<Long> excludedFamilyIds,
+                List<TermRuleSet.Boost> boosts) {
+            this(
+                    keyword,
+                    relaxed,
+                    backendCategoryIds,
+                    brandIds,
+                    minPrice,
+                    maxPrice,
+                    attrFilters,
+                    inStockOnly,
+                    fulfillmentType,
+                    deliveryBy,
+                    productIds,
+                    sort,
+                    from,
+                    size,
+                    categoryFacet,
+                    withSuggest,
+                    excludedFamilyIds,
+                    boosts,
+                    List.of(),
+                    null);
+        }
 
         public Criteria(
                 String keyword,
@@ -145,7 +191,7 @@ public class ItemSearcher {
             return req;
         }
         collapseByFamily(req);
-        aggregations(req, c.categoryFacet());
+        aggregations(req, c.categoryFacet(), c.tagFacet());
 
         if (c.withSuggest() && !keyword.isEmpty()) {
             ObjectNode s = req.putObject("suggest").putObject("dym");
@@ -226,6 +272,9 @@ public class ItemSearcher {
         if (c.deliveryBy() != null && !c.deliveryBy().isBlank()) {
             filter.addObject().putObject("term").put("delivery_modes", c.deliveryBy());
         }
+        if (c.tags() != null) {
+            c.tags().forEach(code -> filter.addObject().putObject("term").put("ext_tags", code));
+        }
     }
 
     /** 排序：综合排序叠加 log1p(销量)；其余按字段排序后以相关度、product_id 兜底保证稳定分页。 */
@@ -302,7 +351,7 @@ public class ItemSearcher {
     }
 
     /** 款数（cardinality）、品牌、前台类目与属性分面。 */
-    private static void aggregations(ObjectNode req, Map<Long, String> categoryFacet) {
+    private static void aggregations(ObjectNode req, Map<Long, String> categoryFacet, Map<String, String> tagFacet) {
         ObjectNode aggs = req.putObject("aggs");
         aggs.putObject("families")
                 .putObject("cardinality")
@@ -320,6 +369,12 @@ public class ItemSearcher {
             t.put("field", "frontend_category_ids").put("size", categoryFacet.size());
             ArrayNode include = t.putArray("include");
             categoryFacet.keySet().forEach(id -> include.add(String.valueOf(id)));
+        }
+        if (tagFacet != null && !tagFacet.isEmpty()) {
+            ObjectNode t = aggs.putObject("ext_tags").putObject("terms");
+            t.put("field", "ext_tags").put("size", tagFacet.size());
+            ArrayNode include = t.putArray("include");
+            tagFacet.keySet().forEach(include::add);
         }
         ObjectNode attrs = aggs.putObject("attrs");
         attrs.putObject("nested").put("path", "attrs");
@@ -383,6 +438,20 @@ public class ItemSearcher {
                 }
                 if (!catBuckets.isEmpty()) {
                     facets.add(new Facet("Category", "category", catBuckets));
+                }
+            }
+            if (c.tagFacet() != null) {
+                List<FacetBucket> tagBuckets = new ArrayList<>();
+                for (JsonNode bk : aggs.path("ext_tags").path("buckets")) {
+                    String code = bk.path("key").asString();
+                    String label = c.tagFacet().get(code);
+                    tagBuckets.add(new FacetBucket(
+                            code,
+                            label == null ? code : label,
+                            bk.path("doc_count").asLong()));
+                }
+                if (!tagBuckets.isEmpty()) {
+                    facets.add(new Facet("Highlights", "tag", tagBuckets));
                 }
             }
             for (JsonNode attr : aggs.path("attrs").path("by_attr").path("buckets")) {

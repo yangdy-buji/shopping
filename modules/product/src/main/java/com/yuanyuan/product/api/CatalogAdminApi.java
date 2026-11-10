@@ -185,7 +185,19 @@ public interface CatalogAdminApi {
             Long productId,
             Long categoryId,
             String keyword,
-            Long sellerId) {}
+            Long sellerId,
+            String tagCode) {
+
+        public OfferQuery(
+                OfferStatus status,
+                ContentReviewStatus contentReviewStatus,
+                Long productId,
+                Long categoryId,
+                String keyword,
+                Long sellerId) {
+            this(status, contentReviewStatus, productId, categoryId, keyword, sellerId, null);
+        }
+    }
 
     record OfferListItemView(
             long offerId,

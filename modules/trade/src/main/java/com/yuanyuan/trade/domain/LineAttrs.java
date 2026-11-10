@@ -1,16 +1,19 @@
 package com.yuanyuan.trade.domain;
 
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.ext.ExtensionExecutor;
+import com.yuanyuan.common.ext.TagContext;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.config.api.ExtDefinitionView;
 import com.yuanyuan.product.api.ExtAttrOption;
 import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
 import com.yuanyuan.trade.api.TradeError;
+import com.yuanyuan.trade.domain.ext.OversizeSplitRule;
+import com.yuanyuan.trade.domain.ext.SplitRule;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -19,8 +22,7 @@ import java.util.TreeMap;
  */
 public final class LineAttrs {
 
-    /** 大件单独成组（拆单 SplitRule，专题 §6）。 */
-    public static final Set<String> SPLIT_TAGS = Set.of("plat.oversize");
+    private static final ExtensionExecutor STANDARD_SPLIT = ExtensionExecutor.of(new OversizeSplitRule());
 
     public static final String CART_ITEM = "CART_ITEM";
     public static final String ORDER_ITEM = "ORDER_ITEM";
@@ -160,15 +162,32 @@ public final class LineAttrs {
         return out;
     }
 
-    /** 拆单维度：行上命中的分组标签（多个时取字典序第一个，保证 groupKey 确定）。 */
+    /** 拆单维度（标准实现集，纯函数入口，单测用）。 */
     public static String splitTag(OfferSnapshotView o) {
+        return splitTag(STANDARD_SPLIT, o);
+    }
+
+    /** 拆单维度：行上命中的分组规则（SplitRule，多个时按优先级，保证 groupKey 确定）。 */
+    public static String splitTag(ExtensionExecutor extensions, OfferSnapshotView o) {
         if (o == null || o.tags() == null) {
             return null;
         }
-        return SPLIT_TAGS.stream()
-                .filter(o.tags()::containsKey)
-                .sorted()
-                .findFirst()
+        return extensions
+                .first(SplitRule.class, context(o, Map.of()), SplitRule::dimension)
                 .orElse(null);
+    }
+
+    /** 这一行的扩展点上下文：offer 生效标签、买家属性、能力位。 */
+    public static TagContext context(OfferSnapshotView o, Map<String, String> attrs) {
+        Map<String, String> tags = new TreeMap<>();
+        if (o.tags() != null) {
+            o.tags().forEach((code, value) -> tags.put(code, String.valueOf(value)));
+        }
+        return TagContext.forLine(
+                tags,
+                attrs,
+                o.capFlags(),
+                o.sellerId(),
+                o.fulfillmentType() == null ? null : o.fulfillmentType().name());
     }
 }

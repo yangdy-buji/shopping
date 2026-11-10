@@ -1,6 +1,7 @@
 package com.yuanyuan.notification.application;
 
 import com.yuanyuan.common.event.NoLockRetry;
+import com.yuanyuan.events.promotion.CouponExpiring;
 import com.yuanyuan.events.promotion.CouponIssued;
 import com.yuanyuan.notification.api.NotificationSendApi;
 import com.yuanyuan.notification.api.RecipientResolver;
@@ -27,6 +28,7 @@ class CouponMailListener {
 
     private static final Logger log = LoggerFactory.getLogger(CouponMailListener.class);
     static final String TEMPLATE = "COUPON_REFUND_REISSUED";
+    static final String NOTICE = "COUPON_NOTICE";
 
     private final EventTemplateMappingMapper mappings;
     private final NotificationSendApi sender;
@@ -62,6 +64,34 @@ class CouponMailListener {
         sender.sendForEvent(new NotificationSendApi.SendNowCommand(
                 TEMPLATE + ":" + e.couponId(),
                 TEMPLATE,
+                "EMAIL",
+                "BUYER",
+                e.buyerId(),
+                to.get().email(),
+                v));
+    }
+
+    /**
+     * 到期提醒邮件（变更 iteration-5 #485，取代 #347 的推后）：COUPON_NOTICE 归 MARKETING，要营销同意、不在抑制名单、有实体地址，带页脚与一键退订——
+     * 这些都由 SendPolicy 统一判定，被拦时发送日志记 SUPPRESSED，不抛异常。站内信不受影响（InboxListener，偏好 MARKETING_INBOX）。
+     */
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    void on(CouponExpiring e) {
+        if (e.buyerId() <= 0 || !mappings.templates("CouponExpiring", "BUYER").contains(NOTICE)) {
+            return;
+        }
+        Optional<RecipientResolver.Recipient> to = recipients.resolve(e.buyerId());
+        if (to.isEmpty() || to.get().email() == null) {
+            log.info("coupon notice mail skipped, no recipient: coupon={}", e.couponId());
+            return;
+        }
+        Map<String, String> v = new LinkedHashMap<>();
+        v.put("couponName", e.name() == null || e.name().isBlank() ? "Your coupon" : e.name());
+        v.put("validTo", e.validTo() == null ? "" : InboxListener.date(e.validTo()));
+        v.put("couponsUrl", buyerBaseUrl + "/account/coupons");
+        sender.sendForEvent(new NotificationSendApi.SendNowCommand(
+                NOTICE + ":" + e.couponId(),
+                NOTICE,
                 "EMAIL",
                 "BUYER",
                 e.buyerId(),

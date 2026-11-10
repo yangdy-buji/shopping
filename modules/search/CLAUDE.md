@@ -80,3 +80,9 @@ config（只读）、product（PriceQueryApi、OfferInternalApi、ProductBuyerAp
 ## 验收修复 A（变更 iteration-5 #304）
 - 指标 `shop_search_index_write_failed_total{op}`（`ProductIndexer`、`IndexRebuildService` 计数，异常照常抛出）；`SearchClusterProbeJob`（`search.cluster-probe`，worker，每分钟）→ `shop_search_disk_used_percent`、`shop_search_write_blocked`；告警 shop-search-index-write-failed、shop-opensearch-disk、shop-opensearch-write-blocked
 - 测试：`SearchClusterProbeJobTest`；app `SearchWriteBlockedIntegrationTest`（真实 OpenSearch 写入块）
+
+## 小功能收尾 F2（变更 iteration-5 #480–#483）
+- extTags：`OfferForIndex.tags` → `ItemDocumentFactory` 取可索引 offer 并集 → `ext_tags`（映射一直在，回填见 docs/runbook/oncall.md §8）
+- 买家 `SearchQuery.tags`：`SearchService.visibleTags` 只留 buyer_visible 的 TAG；`ItemSearcher` 筛选与分面 key = tag（`Criteria.tagFacet` 为空不出聚合，快照不变）；`DegradedSearch` 同样过滤
+- `SearchIndexListener` 消费 EntityTagChanged；`SearchCatalogSource.productIdOfOffer`
+- 测试 `application/ExtTagsTest`；app `SearchChainIntegrationTest`（打标 → 筛选、内部标签、后台筛选、撤标）

@@ -49,8 +49,20 @@ public class GiftStep implements PriceStep {
     private final StockApi stock;
     private final FulfillmentApi fulfillment;
     private final SysConfig config;
+    private final com.yuanyuan.common.ext.ExtensionExecutor extensions;
 
     GiftStep(OfferInternalApi offers, StockApi stock, FulfillmentApi fulfillment, SysConfig config) {
+        this(offers, stock, fulfillment, config, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    GiftStep(
+            OfferInternalApi offers,
+            StockApi stock,
+            FulfillmentApi fulfillment,
+            SysConfig config,
+            com.yuanyuan.common.ext.ExtensionExecutor extensions) {
+        this.extensions = extensions;
         this.offers = offers;
         this.stock = stock;
         this.fulfillment = fulfillment;
@@ -176,7 +188,7 @@ public class GiftStep implements PriceStep {
         List<SplitGroup> groups;
         try {
             groups = SplitPlanner.split(
-                    SplitStep.splitLines(t, facts),
+                    SplitStep.splitLines(t, facts, extensions),
                     t.input().shippingByGroup(),
                     config.getInt("trade.split.max-groups", 10));
         } catch (SplitPlanner.SplitInvariantException ex) {

@@ -2,6 +2,7 @@ package com.yuanyuan.notification.application;
 
 import com.yuanyuan.common.event.NoLockRetry;
 import com.yuanyuan.events.product.ListingReviewOverdue;
+import com.yuanyuan.events.product.ProductSubmissionReviewed;
 import com.yuanyuan.notification.api.NotificationSendApi;
 import com.yuanyuan.notification.infrastructure.EventTemplateMappingMapper;
 import java.time.ZoneOffset;
@@ -25,6 +26,7 @@ class ListingMailListener {
 
     private static final Logger log = LoggerFactory.getLogger(ListingMailListener.class);
     private static final String TEMPLATE = "LISTING_REVIEW_OVERDUE";
+    private static final String REVIEWED = "SUBMISSION_REVIEWED";
     private static final DateTimeFormatter DUE =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneOffset.UTC);
 
@@ -64,5 +66,28 @@ class ListingMailListener {
         v.put("adminUrl", adminBaseUrl + "/listing/submissions?overdue=1");
         sender.sendForEvent(new NotificationSendApi.SendNowCommand(
                 TEMPLATE + ":" + e.eventId(), TEMPLATE, "EMAIL", "ADMIN", 0L, opsEmail, v));
+    }
+
+    /**
+     * 发品协议的产品提交审核结果（通知 §2，变更 iteration-5 #487，取代 #347 的推后）：只发给 listingTaskId 非空的提交，提交方是外部工具，看不到后台；
+     * 后台自己建的提交由同一批运营审核，不发。一期自营，收件人是运营邮箱，二期按商家发。
+     */
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
+    void on(ProductSubmissionReviewed e) {
+        if (e.listingTaskId() == null
+                || !mappings.templates("ProductSubmissionReviewed", "OPS").contains(REVIEWED)) {
+            return;
+        }
+        if (opsEmail == null || opsEmail.isBlank()) {
+            log.warn("ops mail skipped, shop.notification.ops-email not configured: template={}", REVIEWED);
+            return;
+        }
+        Map<String, String> v = new LinkedHashMap<>();
+        v.put("submissionId", String.valueOf(e.submissionId()));
+        v.put("result", e.approved() ? "approved" : "rejected");
+        v.put("listingTaskId", String.valueOf(e.listingTaskId()));
+        v.put("adminUrl", adminBaseUrl + "/listing/submissions");
+        sender.sendForEvent(new NotificationSendApi.SendNowCommand(
+                REVIEWED + ":" + e.submissionId(), REVIEWED, "EMAIL", "ADMIN", 0L, opsEmail, v));
     }
 }

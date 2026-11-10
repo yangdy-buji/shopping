@@ -451,7 +451,8 @@ class OfferService implements OfferSellerApi {
                 query.productId(),
                 query.categoryId(),
                 query.keyword(),
-                sellerId);
+                sellerId,
+                query.tagCode());
         return search(q, page);
     }
 
@@ -474,6 +475,13 @@ class OfferService implements OfferSellerApi {
                     "product_id",
                     "SELECT id FROM product WHERE category_id = "
                             + q.categoryId().longValue());
+        }
+        if (!ProductSupport.blank(q.tagCode())) {
+            // 按标签筛选（变更 iteration-5 #483）：offer 标或产品标命中；被 no_search 的商品不进索引，所以查实例表不走搜索
+            w.apply(
+                    "(id IN (SELECT entity_id FROM entity_tag WHERE entity_type = 'OFFER' AND tag_code = {0})"
+                            + " OR product_id IN (SELECT entity_id FROM entity_tag WHERE entity_type = 'PRODUCT' AND tag_code = {0}))",
+                    q.tagCode().trim());
         }
         if (!ProductSupport.blank(q.keyword())) {
             String k = q.keyword().trim();
