@@ -103,8 +103,10 @@ class RedisDownAtStartupIntegrationTest {
         REDIS.start();
         PROXY.open(REDIS.getHost(), REDIS.getMappedPort(6379));
 
-        // 进程内缓存跨实例失效的订阅接上（没有主题的容器不会进入监听状态，所以看 Redis 这边的频道）
-        await().atMost(Duration.ofSeconds(60))
+        // 进程内缓存跨实例失效的订阅接上（没有主题的容器不会进入监听状态，所以看 Redis 这边的频道）。
+        // 等 120 秒（变更 iteration-5 #606）：全量门禁中曾 60 秒内未接上，单独跑约 21 秒通过；按前序测试顺序复现不出依赖，
+        // 订阅恢复走 Lettuce 重连退避 + 监听容器的恢复间隔，机器满载时会拉长，放宽等待而不改恢复行为。
+        await().atMost(Duration.ofSeconds(120))
                 .untilAsserted(() -> assertThat(REDIS.execInContainer("redis-cli", "PUBSUB", "CHANNELS")
                                 .getStdout())
                         .contains("shop:cache-evict:"));
