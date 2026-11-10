@@ -83,6 +83,7 @@ class Rule:
     ref_ids: list[str] = field(default_factory=list)
     threshold_refs: list[str] = field(default_factory=list)
     exprs: list[tuple[int, str]] = field(default_factory=list)
+    annotations: list[tuple[int, str]] = field(default_factory=list)
 
 
 def _unquote(raw: str, lineno: int) -> str:
@@ -126,6 +127,9 @@ def parse_rules(text: str) -> list[Rule]:
             current.for_ = _unquote(stripped[len("for:"):], no)
         elif stripped.startswith("runbook_url:"):
             current.runbook = _unquote(stripped[len("runbook_url:"):], no)
+        elif stripped.startswith(("summary:", "description:")):
+            key = stripped.split(":", 1)[0]
+            current.annotations.append((no, _unquote(stripped[len(key) + 1:], no)))
     extracted = sum(len(r.exprs) for r in rules)
     if extracted != prometheus_lines:
         raise ValueError(
@@ -160,6 +164,18 @@ def check_structure(rules: list[Rule], root: pathlib.Path) -> list[str]:
         if not r.exprs:
             errors.append(f"{r.uid}: 没有 PromQL 表达式")
         errors.extend(_check_runbook(r, root))
+        errors.extend(_check_annotations(r))
+    return errors
+
+
+def _check_annotations(r: Rule) -> list[str]:
+    """注解模板：不用 $ 变量（Grafana 13 provisioning 不还原 $$，$$labels 会展开失败），花括号成对。"""
+    errors: list[str] = []
+    for no, text in r.annotations:
+        if "$" in text:
+            errors.append(f"{r.uid}: 第 {no} 行注解含 $（写 .Labels.x / .Values.A.Value，不要写 $labels / $$labels）")
+        if text.count("{{") != text.count("}}"):
+            errors.append(f"{r.uid}: 第 {no} 行注解的 {{{{ 与 }}}} 不成对")
     return errors
 
 

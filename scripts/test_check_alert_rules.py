@@ -95,6 +95,17 @@ class StructureTest(unittest.TestCase):
         self.assertTrue(any("小节不存在" in e for e in self.errors(runbook="rb.md#nope")))
         self.assertTrue(any("文件不存在" in e for e in self.errors(runbook="missing.md#one")))
 
+    def test_annotation_dollar_variables_are_rejected(self):
+        text = rule_yaml().replace("runbook_url:", "summary: '任务 {{ $$labels.job }} 失败'\n                  runbook_url:")
+        rules = car.parse_rules(text)
+        self.assertEqual(1, len(rules[0].annotations))
+        errors = car._check_annotations(rules[0])
+        self.assertTrue(any("含 $" in e for e in errors), errors)
+
+    def test_annotation_dot_variables_pass(self):
+        text = rule_yaml().replace("runbook_url:", "summary: '任务 {{ .Labels.job }} 有 {{ .Values.A.Value }} 条'\n                  runbook_url:")
+        self.assertEqual([], car._check_annotations(car.parse_rules(text)[0]))
+
     def test_duplicate_uid(self):
         text = rule_yaml() + "\n".join(rule_yaml().splitlines()[3:]) + "\n"
         errors = car.check_structure(car.parse_rules(text), self.root)
