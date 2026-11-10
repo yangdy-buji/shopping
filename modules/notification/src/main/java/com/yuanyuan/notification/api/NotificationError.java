@@ -12,7 +12,8 @@ public enum NotificationError implements ErrorCode {
     NOTIFY_TEMPLATE_UNKNOWN(ErrorCategory.NOT_FOUND, "This template does not exist."),
     NOTIFY_MAPPING_NOT_FOUND(ErrorCategory.NOT_FOUND, "This event mapping does not exist."),
     NOTIFY_TEMPLATE_INVALID(ErrorCategory.INVALID_ARGUMENT, "The template content is invalid."),
-    NOTIFY_TEMPLATE_CONFLICT(ErrorCategory.CONFLICT, "This was changed by someone else. Refresh and try again.");
+    NOTIFY_TEMPLATE_CONFLICT(ErrorCategory.CONFLICT, "This was changed by someone else. Refresh and try again."),
+    NOTIFY_LOG_QUERY_INVALID(ErrorCategory.INVALID_ARGUMENT, "The search criteria are invalid.");
 
     private final ErrorCategory category;
     private final String message;

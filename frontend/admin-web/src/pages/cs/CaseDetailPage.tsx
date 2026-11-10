@@ -1,3 +1,4 @@
+import { newIdempotencyKey } from "@yuanyuan/api-client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Card, Col, Descriptions, Empty, Form, Input, Modal, Radio, Row, Select, Space, Table, Tag, Timeline } from "antd";
 import { useState } from "react";
@@ -85,6 +86,7 @@ export function CaseDetailPage() {
             <Descriptions.Item label="请求方">
               {d.requesterType} {d.requesterId !== "0" ? d.requesterId : ""}
               {(d.requesterType === "GUEST" || d.requesterType === "RIGHTS_HOLDER") && <GuestContact caseNo={s.caseNo ?? ""} />}
+              {d.requesterType === "GUEST" && <GuestReply caseNo={s.caseNo ?? ""} />}
             </Descriptions.Item>
             <Descriptions.Item label="处理人">{s.assigneeId ?? "未分派"}</Descriptions.Item>
             <Descriptions.Item label="订单 / 售后">
@@ -392,7 +394,47 @@ export function CompensateModal({ detail, onClose, onDone }: { detail: CaseDetai
   );
 }
 
-/** 游客工单的联系方式：默认不显示，填写理由后查看（记审计）；坐席用此邮箱在系统外回复（一期收尾 A5，设计变更 iteration-4 #304）。 */
+const DELIVERY: Record<string, string> = {
+  SENT: "已发送",
+  PENDING: "渠道暂时不可用，系统会自动重试",
+  FAILED: "发送失败（地址被拒），请改用其他方式联系",
+  SUPPRESSED: "对方地址在退信名单中，未发送",
+};
+
+/** 系统内回复游客（变更 iteration-5 #551）：邮件发到工单的联系邮箱，坐席不需要也看不到地址；回复进时间线（对请求方可见）。 */
+export function GuestReply({ caseNo }: { caseNo: string }) {
+  const { message } = App.useApp();
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [content, setContent] = useState("");
+  // 同一次编辑用同一个请求号：双击或网络重试不会重复发信
+  const [requestId, setRequestId] = useState(() => newIdempotencyKey());
+  const send = () =>
+    csApi.replyGuest(caseNo, requestId, content.trim()).then(
+      (r) => {
+        const s = r.deliveryStatus ?? "";
+        if (s === "SENT" || s === "PENDING") message.success(DELIVERY[s]);
+        else message.warning(DELIVERY[s] ?? s);
+        setOpen(false);
+        setContent("");
+        setRequestId(newIdempotencyKey());
+        qc.invalidateQueries();
+      },
+      (e) => message.error(errorText(e, "发送失败")),
+    );
+  return (
+    <>
+      <Button size="small" style={{ marginLeft: 8 }} onClick={() => setOpen(true)}>
+        回复游客
+      </Button>
+      <Modal title="回复游客（邮件）" open={open} onCancel={() => setOpen(false)} okText="发送" onOk={send} okButtonProps={{ disabled: !content.trim() }}>
+        <Input.TextArea aria-label="回复内容" rows={6} maxLength={2000} value={content} onChange={(e) => setContent(e.target.value)} />
+      </Modal>
+    </>
+  );
+}
+
+/** 游客工单的联系方式：默认不显示，填写理由后查看（记审计）；回复请用“回复游客”（一期收尾 A5，设计变更 iteration-4 #304、iteration-5 #551）。 */
 export function GuestContact({ caseNo }: { caseNo: string }) {
   const { message } = App.useApp();
   const [open, setOpen] = useState(false);

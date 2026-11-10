@@ -68,7 +68,11 @@ class SiteSettingsController {
             String legalContactEmail,
             String legalAddress,
             String challengeProvider,
-            String challengeSiteKey) {}
+            String challengeSiteKey,
+            boolean consentBannerEnabled,
+            String consentTitle,
+            String consentBody,
+            String consentTextVersion) {}
 
     @Operation(summary = "买家站运行时设置：法律页面开关、GA4 衡量 ID 与法律页面主体信息（公开，CDN 60 秒）")
     @GetMapping("/settings")
@@ -82,7 +86,11 @@ class SiteSettingsController {
                 email(),
                 text(LEGAL_ADDRESS_CONFIG),
                 challenge.provider(),
-                challenge.siteKey());
+                challenge.siteKey(),
+                config.getBoolean("site.consent.banner-enabled", true),
+                blankToNull(config.getString("site.consent.title", "")),
+                blankToNull(config.getString("site.consent.body", "")),
+                blankToNull(config.getString("site.consent.text-version", "cookie-v1")));
         return ResponseEntity.ok().cacheControl(PUBLIC_60S).body(body);
     }
 
@@ -90,6 +98,10 @@ class SiteSettingsController {
     private String text(String key) {
         String v = config.getString(key, "").trim();
         return v.isEmpty() || v.length() > MAX_TEXT ? null : v;
+    }
+
+    private static String blankToNull(String v) {
+        return v == null || v.isBlank() ? null : v.strip();
     }
 
     private String email() {

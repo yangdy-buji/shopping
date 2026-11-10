@@ -153,3 +153,6 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 
 ## 小功能收尾 F2（变更 iteration-5 #501、#502）
 - 扩展点：`domain/ext/PickInstructionExt`（4 个实现，`WorkInstructions.of(executor, …)`）；`application/FulfillmentHandler`（`VirtualFulfillmentHandler`；`FulfillCreator` 是默认实物处理器，幂等判定在选择之前）。按标签的变体一期没有
+
+## 一期剩余功能 G（变更 iteration-5 #532、#533）
+- `application/FulfillmentJobDeadlines`：fulfillment.ship-overdue、fulfillment.delay-consent 的 `JobDeadlineSupport`；`DelayService.replayNotice` / `replayConsent`（与任务同一 sendNotice / resolve）

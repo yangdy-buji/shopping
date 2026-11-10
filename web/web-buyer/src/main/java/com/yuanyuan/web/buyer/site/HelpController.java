@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 /** 帮助中心（买家端 #20，变更 iteration-5 #243）：公开、缓存 60 秒（发布后最迟 60 秒对买家可见）。 */
 @Tag(name = "buyer-help")
 @RestController
-@RequestMapping("/api/buyer/v1/help")
+@RequestMapping("/api/buyer/v1")
 @PublicEndpoint
 class HelpController {
 
@@ -36,8 +36,21 @@ class HelpController {
 
     record HelpArticle(String slug, String title, String category, String body, int versionNo, Instant effectiveAt) {}
 
+    /** @param body 受限模板，事实值与站点配置由 buyer-web 渲染时插值 */
+    record PolicyPageResponse(String slug, String title, String body, int versionNo, Instant effectiveAt) {}
+
+    @Operation(operationId = "policyGetPage", summary = "政策页当前生效版本（取不到时 buyer-web 回退静态内容）")
+    @GetMapping("/policies/{slug}")
+    ResponseEntity<PolicyPageResponse> policy(@PathVariable String slug) {
+        CmsPageApi.PolicyPageView v =
+                cms.findPolicyPage(slug).orElseThrow(() -> new BizException(SearchError.CMS_PAGE_NOT_FOUND));
+        return ResponseEntity.ok()
+                .cacheControl(PUBLIC_60S)
+                .body(new PolicyPageResponse(v.slug(), v.title(), v.body(), v.versionNo(), v.effectiveAt()));
+    }
+
     @Operation(operationId = "helpListArticles", summary = "帮助中心目录")
-    @GetMapping("/articles")
+    @GetMapping("/help/articles")
     ResponseEntity<List<HelpArticleSummary>> list() {
         return ResponseEntity.ok()
                 .cacheControl(PUBLIC_60S)
@@ -47,7 +60,7 @@ class HelpController {
     }
 
     @Operation(operationId = "helpGetArticle", summary = "帮助文章（当前生效版本）")
-    @GetMapping("/articles/{slug}")
+    @GetMapping("/help/articles/{slug}")
     ResponseEntity<HelpArticle> get(@PathVariable String slug) {
         CmsPageApi.HelpPageView v =
                 cms.findHelpPage(slug).orElseThrow(() -> new BizException(SearchError.CMS_PAGE_NOT_FOUND));

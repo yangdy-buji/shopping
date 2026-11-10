@@ -130,3 +130,12 @@
 - `application/WelcomeMailListener`（WELCOME）、`RefundFailedMailListener`（运营）、`CouponMailListener.on(CouponExpiring)`（COUPON_NOTICE 邮件，MARKETING，SendPolicy 判同意）、`ListingMailListener.on(ProductSubmissionReviewed)`（只发 listingTaskId 非空）；映射与模板 5700–5703，映射 3016 加 EMAIL（V202612225701）
 - `domain/ext/TemplateSelectExt`：调用点 `TradeMailListener` 的 ORDER_CONFIRMED；一期没有生产实现。`TradeMailListener.Line.tags` 旧摘要读出为空
 - 测试 `application/SmallFunctionMailListenerTest`、`TemplateSelectExtTest`；app `NotificationMailpitIntegrationTest`（真实 SMTP）
+
+## 一期剩余功能 G（变更 iteration-5 #525、#528–#530、#552、#553）
+- 映射过滤：event_template_mapping.filter_expr（V202612225803）在 `sendForEvent` 前由 `domain/ConditionExpr` 解释（手写解析，不执行代码）；condition_expr 是代码判定的只读说明，**不要**拿它做运行时过滤。不满足记 SUPPRESSED / NOTIFY_CONDITION_NOT_MET
+- 语言：模板有非 en-US 的 ACTIVE 时才按 `RecipientResolver.locale` 选语言，回退 en-US；发送日志 template_locale，重投用同语言同版本。`NotificationTemplateApi.createLocale`
+- api：`NotificationLogApi`（searchLog，至少一个条件，邮箱按哈希）、`NotificationBroadcastApi`、SPI `BuyerDirectory`（用户模块实现）
+- POLICY_UPDATE：`PolicyUpdateListener`（登记批次）+ `PolicyUpdateJob`（notification.policy-update-dispatch，worker，每分钟）+ `PolicyUpdateService`；表 notification_broadcast；sys_config notification.policy-update.batch-per-minute
+- `CouponMailListener`：source = COMPENSATION 的券到期用 COUPON_NOTICE_SERVICE（交易类）；`RefundOfflineMailListener`：退款永久失败 → REFUND_OFFLINE_REQUIRED 邮件 + 站内信（V202612225807）
+- 模板 CS_GUEST_REPLY（游客回复，可重投）
+- 测试 `domain/ConditionExprTest`；app `notification/application/RemainingFeaturesIntegrationTest`（真实 SMTP → Mailpit）

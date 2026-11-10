@@ -15,7 +15,8 @@ import org.springframework.stereotype.Component;
 @Component
 class ReportTodoCounts implements TodoCountApi {
 
-    static final Set<String> TYPES = Set.of("CONSISTENCY_DIFF_OPEN", "AMOUNT_DIFF_OPEN", "INVENTORY_RECON_DIFF");
+    static final Set<String> TYPES =
+            Set.of("TAX_NEXUS_ATTENTION", "CONSISTENCY_DIFF_OPEN", "AMOUNT_DIFF_OPEN", "INVENTORY_RECON_DIFF");
 
     private final JdbcClient jdbc;
 

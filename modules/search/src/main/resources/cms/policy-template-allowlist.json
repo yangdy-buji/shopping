@@ -1,0 +1,6 @@
+{
+  "tags": ["a", "caption", "contact-email", "div", "h2", "h3", "li", "mailing-address", "ol", "p", "section", "strong", "table", "tbody", "td", "th", "thead", "tr", "ul"],
+  "attributes": ["aria-label", "aria-labelledby", "class", "href", "id", "role", "scope", "subject", "tabindex"],
+  "legal": ["address", "contactEmail", "entityName"],
+  "facts": ["addressChangesPerOrder", "coolingOffMinutes", "delayDeemedMaxDays", "delayReplyDays", "holidayOrderMonths", "holidayReturnBy", "inspectionBusinessDays", "noPromiseShipDays", "notReceivedWaitHours", "privacyResponseDays", "qualityWindowDays", "returnWindowDays", "shipBackDays"]
+}

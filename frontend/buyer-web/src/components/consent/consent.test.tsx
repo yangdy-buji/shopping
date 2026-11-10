@@ -28,9 +28,11 @@ function Probe() {
   return <p data-testid="probe">{`${c.ready}|${c.analytics}|${c.advertising}|${c.gpc}`}</p>;
 }
 
-function renderLayer(opts: { legalPages?: boolean; id?: string; children?: React.ReactNode } = {}) {
+function renderLayer(
+  opts: { legalPages?: boolean; id?: string; children?: React.ReactNode; config?: { bannerEnabled: boolean; title?: string; body?: string; textVersion?: string } } = {},
+) {
   return render(
-    <ConsentProvider legalPages={opts.legalPages ?? false}>
+    <ConsentProvider legalPages={opts.legalPages ?? false} config={opts.config}>
       <Probe />
       <CookieSettingsButton />
       {opts.children}
@@ -57,6 +59,39 @@ afterEach(() => {
   clearCookies();
   setAnalyticsAllowed(false);
   vi.unstubAllGlobals();
+});
+
+describe("同意层配置（后台“同意层”，变更 iteration-5 #531）", () => {
+  it("后台文案替换内置文案；默认配置与上线时一致", async () => {
+    renderLayer({ config: { bannerEnabled: true, title: "Cookies here", body: "Plain text body." } });
+    const banner = await screen.findByRole("region", { name: "Cookie consent" });
+    expect(banner.textContent).toContain("Cookies here");
+    expect(banner.textContent).toContain("Plain text body.");
+    cleanup();
+    renderLayer({ config: { bannerEnabled: true } });
+    expect((await screen.findByRole("region", { name: "Cookie consent" })).textContent).toContain("Your cookie choices");
+  });
+
+  it("关闭横幅：不询问，也不算同意", async () => {
+    renderLayer({ config: { bannerEnabled: false } });
+    await waitFor(() => expect(screen.getByTestId("probe").textContent).toBe("true|false|false|false"));
+    expect(screen.queryByRole("region", { name: "Cookie consent" })).toBeNull();
+  });
+
+  it("文案版本变了：旧选择作废、重新询问，新选择带新版本留证", async () => {
+    renderLayer();
+    fireEvent.click(await screen.findByRole("button", { name: "Accept all" }));
+    await waitFor(() => expect(readBrowserConsent()?.version).toBe(CONSENT_TEXT_VERSION));
+    cleanup();
+    fetchMock.mockClear();
+    renderLayer({ config: { bannerEnabled: true, textVersion: "cookie-v2" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Reject non-essential" }));
+    await waitFor(() => expect(readBrowserConsent()?.version).toBe("cookie-v2"));
+    expect(String((fetchMock.mock.calls[0][1] as RequestInit | undefined)?.body)).toContain("cookie-v2");
+    cleanup();
+    // 回到默认，后续用例不受影响
+    renderLayer({ config: { bannerEnabled: true } });
+  });
 });
 
 describe("同意层", () => {

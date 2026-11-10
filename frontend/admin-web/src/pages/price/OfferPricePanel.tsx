@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Descriptions, Form, Input, Modal, Popconfirm, Space, Table, Tag } from "antd";
+import { MsrpEvidenceUpload } from "./MsrpPanel";
 import { useState } from "react";
 import {
   HIT_LABEL,
@@ -171,9 +172,10 @@ export function OfferPricePanel() {
             <Form.Item label="MSRP" name="amount" rules={[{ required: true }]}>
               <Input prefix="$" style={{ width: 120 }} />
             </Form.Item>
-            <Form.Item label="依据" name="evidenceRef" rules={[{ required: true }]} tooltip="厂商价目表、包装印刷与主流零售商在售链接">
-              <Input style={{ width: 280 }} placeholder="凭证地址或链接" />
+            <Form.Item label="依据" name="evidenceRef" rules={[{ required: true }]} tooltip="厂商价目表、包装印刷与主流零售商在售链接；也可上传 PDF 或图片">
+              <Input style={{ width: 280 }} placeholder="说明、链接或上传的文件" />
             </Form.Item>
+            <MsrpEvidenceUpload offerId={offerId!} />
             <Button htmlType="submit">提交 MSRP</Button>
           </Form>
 

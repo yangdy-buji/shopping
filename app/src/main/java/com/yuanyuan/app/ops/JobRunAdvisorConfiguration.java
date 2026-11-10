@@ -46,12 +46,21 @@ class JobRunAdvisorConfiguration {
                     JobRound.open();
                     try {
                         Object result = invocation.proceed();
+                        JobRound.Reported round = JobRound.reported();
                         record(
                                 jobs,
                                 new JobOpsApi.JobFinished(
-                                        job, started, c.instant(), true, null, ManualJobRunner.isManual()));
+                                        job,
+                                        started,
+                                        c.instant(),
+                                        true,
+                                        null,
+                                        ManualJobRunner.isManual(),
+                                        round.processed(),
+                                        round.failed()));
                         return result;
                     } catch (Throwable t) {
+                        JobRound.Reported round = JobRound.reported();
                         record(
                                 jobs,
                                 new JobOpsApi.JobFinished(
@@ -60,7 +69,9 @@ class JobRunAdvisorConfiguration {
                                         c.instant(),
                                         false,
                                         t.getClass().getName(),
-                                        ManualJobRunner.isManual()));
+                                        ManualJobRunner.isManual(),
+                                        round.processed(),
+                                        round.failed()));
                         throw t;
                     } finally {
                         JobRound.close();

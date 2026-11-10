@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type AdminComponents, errorMessage, request } from "@yuanyuan/api-client";
-import { Alert, App, Button, Card, Input, Space, Switch, Table, Tabs, Tag, Typography } from "antd";
+import { Alert, App, Button, Card, Collapse, Input, Space, Switch, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
-import { Link } from "react-router";
+import { feeRules, JsonTableEditor, stateRates, TaxCodeMappings, zipRates } from "./TaxTables";
 
 type S = AdminComponents["schemas"];
 type TaxSettingsResponse = S["TaxSettingsResponse"];
@@ -106,6 +106,24 @@ export function TaxConfigPage() {
   const rates = useSetting(settings, "tax.fallback.state-rates");
   const freight = useSetting(settings, "tax.fallback.freight-taxable-states");
   const fees = useSetting(settings, "tax.regulatory-fee.rules");
+  const zips = useSetting(settings, "tax.fallback.zip-rates");
+  const saveTable = (item: TaxSettingItem, value: string) =>
+    modal.confirm({
+      title: `修改 ${item.key}？`,
+      content: "保存后 30 秒内全部实例生效，操作记审计。",
+      onOk: async () => {
+        try {
+          await taxApi.update(item.key!, value, item.version!);
+          message.success("已保存");
+        } catch (e) {
+          message.error(errorMessage(e, "保存失败"));
+        }
+        qc.invalidateQueries({ queryKey: ["tax-settings"] });
+      },
+    });
+  const raw = (item: TaxSettingItem | undefined, hint: string) => (
+    <Collapse size="small" items={[{ key: "raw", label: "JSON 原文", children: <SettingEditor item={item} hint={hint} /> }]} />
+  );
   const thresholds = useSetting(settings, "tax.nexus.thresholds");
 
   const toggleStripe = (enabled: boolean) =>
@@ -152,7 +170,29 @@ export function TaxConfigPage() {
             label: "备用税率",
             children: (
               <Space direction="vertical" style={{ width: "100%" }} size="large">
-                <SettingEditor item={rates} hint='州基础税率百分数 {"CA":"7.25"}。计税引擎不可用时按它估算并打标，事后补算（差异见财务报表）。无销售税的州写 0；不在表中的州无法估算。' />
+                <JsonTableEditor
+                  item={rates}
+                  columns={[
+                    { field: "state", title: "州", width: 80, placeholder: "CA" },
+                    { field: "rate", title: "税率 %", width: 120, placeholder: "7.25" },
+                  ]}
+                  {...stateRates}
+                  onSave={saveTable}
+                  hint="州基础税率百分数。计税引擎不可用时按它估算并打标，事后补算（差异见财务报表）。无销售税的州写 0；不在表中的州无法估算。"
+                />
+                {raw(rates, '州基础税率百分数 {"CA":"7.25"}')}
+                <JsonTableEditor
+                  item={zips}
+                  columns={[
+                    { field: "state", title: "州", width: 80, placeholder: "CA" },
+                    { field: "prefix", title: "邮编前缀（1–5 位）", width: 160, placeholder: "900" },
+                    { field: "rate", title: "税率 %", width: 120, placeholder: "9.50" },
+                  ]}
+                  {...zipRates}
+                  onSave={saveTable}
+                  hint="按邮编前缀的备用税率（含地方税的估算）：同州最长前缀优先，没有命中用州税率；州不在州税率表中仍无法估算。已登记州的限制同样适用。"
+                />
+                {raw(zips, '{"CA":{"900":"9.50"}}')}
                 <SettingEditor item={freight} hint="运费随商品计税的州（逗号分隔，估算时用）。" />
               </Space>
             ),
@@ -160,18 +200,29 @@ export function TaxConfigPage() {
           {
             key: "fees",
             label: "州规定费用",
-            children: <SettingEditor item={fees} hint='如科罗拉多零售配送费：[{"code":"CO_RDF","state":"CO","amount":"0.28","scope":"ORDER","minTaxableAmount":"0","effectiveFrom":"2024-07-01"}]。' />,
-          },
-          { key: "thresholds", label: "阈值", children: <SettingEditor item={thresholds} hint="经济关联阈值：默认销售额、笔数、提醒比例、按州覆盖（待财务核实）。" /> },
-          {
-            key: "codes",
-            label: "税码映射",
             children: (
-              <Typography.Paragraph>
-                商品税码在 <Link to="/categories">类目与属性</Link> 维护（类目默认税码）。补算差异见 <Link to="/settlement/reports">财务报表</Link>。
-              </Typography.Paragraph>
+              <Space direction="vertical" style={{ width: "100%" }} size="large">
+                <JsonTableEditor
+                  item={fees}
+                  columns={[
+                    { field: "code", title: "费用代码", width: 120, placeholder: "CO_RDF" },
+                    { field: "state", title: "州", width: 70, placeholder: "CO" },
+                    { field: "amount", title: "金额 $", width: 90, placeholder: "0.28" },
+                    { field: "scope", title: "范围", width: 120, options: ["ORDER", "SHIPMENT"] },
+                    { field: "minTaxableAmount", title: "起征应税额 $", width: 110 },
+                    { field: "effectiveFrom", title: "生效（yyyy-MM-dd）", width: 130 },
+                    { field: "effectiveTo", title: "失效", width: 130 },
+                  ]}
+                  {...feeRules}
+                  onSave={saveTable}
+                  hint="如科罗拉多零售配送费、明尼苏达零售配送费。ORDER = 每单一次，SHIPMENT = 每个发货分组一次。"
+                />
+                {raw(fees, '如科罗拉多零售配送费：[{"code":"CO_RDF","state":"CO","amount":"0.28","scope":"ORDER","minTaxableAmount":"0","effectiveFrom":"2024-07-01"}]。')}
+              </Space>
             ),
           },
+          { key: "thresholds", label: "阈值", children: <SettingEditor item={thresholds} hint="经济关联阈值：默认销售额、笔数、提醒比例、按州覆盖（待财务核实）。" /> },
+          { key: "codes", label: "税码映射", children: <TaxCodeMappings /> },
         ]}
       />
     </Card>

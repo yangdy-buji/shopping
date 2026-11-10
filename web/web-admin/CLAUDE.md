@@ -155,3 +155,12 @@
 
 ## 功能收尾 E（变更 iteration-5 #411、#413）
 - `CsSettingsAdminController`：非法优先级、非数字员工 id 返回 400；接口层测试 app `AdminGovernanceHttpIntegrationTest`（连同规则库、巡检、标签退役与批量）
+
+## 一期剩余功能 G（变更 iteration-5 #520–#553）
+- `system/JobOpsAdminController`：大盘追加 processedToday、lastProcessed、itemsFailedToday、maxOverdueSeconds、replayable；`POST /system/jobs/{job}/replay`（审计 system:job:replay）
+- `system/NotificationLogAdminController`（notification:log）：`/notification/send-log`（审计 notification:log:search）、`/notification/broadcasts`；`NotificationTemplateAdminController` 追加 `/templates/{code}/{channel}/locales`、映射 filterExpr
+- `system/ConsentConfigAdminController`（/privacy/consent-config，privacy:handle）：文案变更自动升 site.consent.text-version
+- `settlement/TaxConfigAdminController`：tax.fallback.zip-rates、`/tax/code-mappings`（审计 tax:code-mapping:update）
+- `price/MsrpEvidenceFiles`：`/prices/msrp/evidence-uploads`、`/prices/msrp/{id}/evidence-url`
+- `cs/GuestContactAdminController`：`/cs/cases/{no}/guest-reply`（审计 cs:guest:reply）
+- `cms/CmsPageAdminController`：发布带 materialChange；`TodoCatalog` 追加 TAX_NEXUS_ATTENTION、JOB_FAILING

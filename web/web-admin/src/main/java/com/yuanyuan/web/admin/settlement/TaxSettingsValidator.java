@@ -21,6 +21,7 @@ final class TaxSettingsValidator {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Pattern STATE = Pattern.compile("^[A-Z]{2}$");
+    private static final Pattern ZIP_PREFIX = Pattern.compile("^\\d{1,5}$");
     private static final BigDecimal MAX_RATE = BigDecimal.valueOf(25);
     private static final Set<String> FEE_SCOPES = Set.of("ORDER", "SHIPMENT");
 
@@ -31,6 +32,7 @@ final class TaxSettingsValidator {
             switch (key) {
                 case "tax.registered-states" -> registered(value);
                 case "tax.fallback.state-rates" -> rates(value);
+                case "tax.fallback.zip-rates" -> zipRates(value);
                 case "tax.regulatory-fee.rules" -> fees(value);
                 case "tax.nexus.thresholds" -> thresholds(value);
                 case "tax.fallback.freight-taxable-states" -> states(value);
@@ -61,6 +63,19 @@ final class TaxSettingsValidator {
             require(STATE.matcher(e.getKey()).matches());
             BigDecimal pct = new BigDecimal(e.getValue().asString());
             require(pct.signum() >= 0 && pct.compareTo(MAX_RATE) <= 0);
+        }
+    }
+
+    private static void zipRates(String value) {
+        JsonNode map = JSON.readTree(value);
+        require(map.isObject());
+        for (Map.Entry<String, JsonNode> state : map.properties()) {
+            require(STATE.matcher(state.getKey()).matches() && state.getValue().isObject());
+            for (Map.Entry<String, JsonNode> e : state.getValue().properties()) {
+                require(ZIP_PREFIX.matcher(e.getKey()).matches());
+                BigDecimal pct = new BigDecimal(e.getValue().asString());
+                require(pct.signum() >= 0 && pct.compareTo(MAX_RATE) <= 0);
+            }
         }
     }
 

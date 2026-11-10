@@ -22,7 +22,9 @@ class NotificationSendMetrics {
         /** 一次性内容（验证码）遇到渠道临时故障。 */
         SYNC_TEMPORARY("sync_temporary"),
         /** 卡在 PENDING 超过重试窗口，由任务收尾。 */
-        STALE_PENDING("stale_pending");
+        STALE_PENDING("stale_pending"),
+        /** 映射条件解析失败（按通过发送）：只可能是手改库，要被看到。 */
+        INVALID_CONDITION("invalid_condition");
 
         final String tag;
 
@@ -34,6 +36,7 @@ class NotificationSendMetrics {
     static final Reason RETRY_EXHAUSTED = Reason.RETRY_EXHAUSTED;
     static final Reason SYNC_TEMPORARY = Reason.SYNC_TEMPORARY;
     static final Reason STALE_PENDING = Reason.STALE_PENDING;
+    static final Reason INVALID_CONDITION = Reason.INVALID_CONDITION;
 
     private final Map<Reason, Counter> counters = new EnumMap<>(Reason.class);
 

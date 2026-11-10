@@ -33,6 +33,10 @@ public interface JobStatusMapper extends BaseMapper<JobStatusRow> {
             + " success_today = IF(stat_day &lt;=&gt; #{day}, success_today, 0) + #{okInc},"
             + " failure_today = IF(stat_day &lt;=&gt; #{day}, failure_today, 0) + #{failInc},"
             + " max_duration_today_ms = GREATEST(IF(stat_day &lt;=&gt; #{day}, max_duration_today_ms, 0), #{duration}),"
+            + " <if test='processed != null'>processed_today = IF(stat_day &lt;=&gt; #{day}, IFNULL(processed_today, 0), 0) + #{processed},"
+            + " last_processed = #{processed},</if>"
+            + " <if test='processed == null'>processed_today = IF(stat_day &lt;=&gt; #{day}, processed_today, IF(processed_today IS NULL, NULL, 0)),</if>"
+            + " items_failed_today = IF(stat_day &lt;=&gt; #{day}, items_failed_today, 0) + #{itemsFailed},"
             + " stat_day = #{day}, updated_at = #{finished}"
             + " WHERE job = #{job}</script>")
     int recordFinished(
@@ -45,7 +49,9 @@ public interface JobStatusMapper extends BaseMapper<JobStatusRow> {
             @Param("ok") boolean ok,
             @Param("okInc") int okInc,
             @Param("failInc") int failInc,
-            @Param("day") LocalDate businessDay);
+            @Param("day") LocalDate businessDay,
+            @Param("processed") Long processed,
+            @Param("itemsFailed") long itemsFailed);
 
     /** 锁住任务行，串行化“同一任务只能有一个排队或执行中的手动执行”的判定。 */
     @Select("SELECT * FROM job_status WHERE job = #{job} FOR UPDATE")

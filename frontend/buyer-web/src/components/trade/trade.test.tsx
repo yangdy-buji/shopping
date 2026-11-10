@@ -227,6 +227,18 @@ describe("CheckoutView", () => {
     expect(types[3]).toMatchObject({ type: "SET_FIELD", path: "orderAttrs.plat.gift_order", value: "true" });
   });
 
+  it("包邮凑单提示显示在店铺分组里（CONFIRM 的运费优惠差额，变更 iteration-5 #544）", async () => {
+    const page = checkoutPage();
+    const groupId = Object.keys(page.components ?? {}).find((k) => page.components![k]!.type === "shopGroup")!;
+    const group = page.components![groupId]!;
+    group.data = { ...group.data, promotionHints: [{ kind: "SHIPPING_PROMO", text: "Add $12.50 more to get free shipping.", shortfall: { amount: "12.50", currency: "USD" } }] };
+    serve(session, addresses, { path: "/api/buyer/v1/checkout/sessions/sid-1", body: page });
+    render(<CheckoutView sid="sid-1" />);
+    const hint = await screen.findByTestId("shipping-hint");
+    expect(hint.textContent).toContain("Add $12.50 more to get free shipping.");
+    expect(hint.querySelector("a")?.getAttribute("href")).toBe("/cart");
+  });
+
   it("缺必选属性：阻断提示、不能付款；行内补选后可提交（变更 iteration-5 #410）", async () => {
     const blocked = checkoutPage({ messages: [{ level: "BLOCK", code: "ATTR_REQUIRED", text: "Please select the required options for this item." }] }, false);
     const lineId = Object.keys(blocked.components ?? {}).find((k) => blocked.components![k]!.type === "line")!;

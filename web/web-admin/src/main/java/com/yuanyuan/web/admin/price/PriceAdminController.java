@@ -11,6 +11,7 @@ import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.storage.ObjectStorage;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.merchant.api.MerchantApi;
@@ -30,6 +31,10 @@ import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceGuardrailRequest;
 import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceIdResponse;
 import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceLogItem;
 import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceMsrpEvidenceItem;
+import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceMsrpEvidenceTicket;
+import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceMsrpEvidenceUploadRequest;
+import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceMsrpEvidenceUrl;
+import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceMsrpEvidenceUrlRequest;
 import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceMsrpPendingItem;
 import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceMsrpRequest;
 import com.yuanyuan.web.admin.price.PriceAdminDtos.PriceOfferOverview;
@@ -73,9 +78,16 @@ class PriceAdminController {
     private final PriceQueryApi query;
     private final AuditApi audit;
     private final TransactionTemplate tx;
+    private final ObjectStorage storage;
 
     PriceAdminController(
-            PriceSellerApi seller, PriceAdminApi admin, PriceQueryApi query, AuditApi audit, TransactionTemplate tx) {
+            PriceSellerApi seller,
+            PriceAdminApi admin,
+            PriceQueryApi query,
+            AuditApi audit,
+            TransactionTemplate tx,
+            ObjectStorage storage) {
+        this.storage = storage;
         this.seller = seller;
         this.admin = admin;
         this.query = query;
@@ -231,12 +243,38 @@ class PriceAdminController {
         });
     }
 
+    @Operation(operationId = "priceMsrpEvidenceUpload", summary = "MSRP 依据文件上传（预签名 PUT，私有；pdf / 图片 ≤ 10 MB）")
+    @RequirePermission(Permissions.PRODUCT_PRICE)
+    @PostMapping("/msrp/evidence-uploads")
+    PriceMsrpEvidenceTicket msrpEvidenceUpload(@RequestBody PriceMsrpEvidenceUploadRequest req) {
+        return MsrpEvidenceFiles.presignUpload(storage, parse(req.offerId()), req.contentType(), req.contentLength());
+    }
+
+    @Operation(operationId = "priceMsrpEvidenceUrl", summary = "查看 MSRP 依据文件（10 分钟签名地址；记审计）")
+    @RequirePermission(Permissions.PRODUCT_PRICE)
+    @PostMapping("/msrp/{priceId}/evidence-url")
+    PriceMsrpEvidenceUrl msrpEvidenceUrl(
+            @PathVariable String priceId, @RequestBody PriceMsrpEvidenceUrlRequest req, HttpServletRequest http) {
+        long op = Auth.admin(http).accountId();
+        String url = MsrpEvidenceFiles.presignGet(storage, req.fileKey());
+        audit(
+                op,
+                "product:price:msrp:evidence-view",
+                "OFFER_PRICE",
+                priceId,
+                detail("fileKey", req.fileKey()),
+                null,
+                http);
+        return new PriceMsrpEvidenceUrl(url);
+    }
+
     @Operation(summary = "提交 MSRP（须附依据），待核验")
     @RequirePermission(Permissions.PRODUCT_PRICE)
     @PostMapping("/msrp")
     @ResponseStatus(HttpStatus.CREATED)
     PriceIdResponse submitMsrp(@RequestBody PriceMsrpRequest req, HttpServletRequest http) {
         long op = Auth.admin(http).accountId();
+        MsrpEvidenceFiles.checkRef(parse(req.offerId()), req.evidenceRef());
         return inTx(() -> {
             long id = seller.submitMsrp(
                     SELLER, parse(req.offerId()), PriceMoney.required(req.amount()), req.evidenceRef(), op);

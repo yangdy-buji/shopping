@@ -9,6 +9,8 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.notification.api.NotificationError;
 import com.yuanyuan.notification.api.NotificationSendApi;
+import com.yuanyuan.notification.api.RecipientResolver;
+import com.yuanyuan.notification.domain.ConditionExpr;
 import com.yuanyuan.notification.domain.TemplateRenderer;
 import com.yuanyuan.notification.infrastructure.EventTemplateMappingMapper;
 import com.yuanyuan.notification.infrastructure.NotificationTemplateMapper;
@@ -24,8 +26,13 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -77,6 +84,8 @@ class NotificationSendService implements NotificationSendApi {
     static final String SUPPRESSED = "SUPPRESSED";
     static final String RETRY_EXHAUSTED = "NOTIFY_RETRY_EXHAUSTED";
     static final String RETRY_EXPIRED = "NOTIFY_RETRY_EXPIRED";
+    static final String CONDITION_NOT_MET = "NOTIFY_CONDITION_NOT_MET";
+    static final String DEFAULT_LOCALE = "en-US";
 
     /** 发送路径。 */
     enum Mode {
@@ -98,6 +107,7 @@ class NotificationSendService implements NotificationSendApi {
     private final TransactionTemplate txNew;
     private final NotificationSendMetrics metrics;
     private final SyncRetryPayloads payloads;
+    private ObjectProvider<RecipientResolver> recipients;
     /** 一次渠道调用的上限（SMTP 连接 3 秒 + 读写各 5 秒，留余量）；测试可调小。 */
     Duration inFlightWait = Duration.ofSeconds(15);
 
@@ -129,6 +139,12 @@ class NotificationSendService implements NotificationSendApi {
         this.txNew = new TransactionTemplate(tm);
         this.txNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.metrics = metrics;
+    }
+
+    /** 按收件人语言选模板时用（用户模块实现，运行时取，避免启动期循环依赖；单元测试可不设）。 */
+    @Autowired(required = false)
+    void setRecipients(ObjectProvider<RecipientResolver> recipients) {
+        this.recipients = recipients;
     }
 
     @Override
@@ -204,7 +220,54 @@ class NotificationSendService implements NotificationSendApi {
             // 事件监听器都不开事务（NOT_SUPPORTED）；万一在事务里，提交后才能发，这次的结果带不回事件发布登记
             return sendNow(cmd);
         }
+        if (!conditionAllows(cmd)) {
+            return suppressByCondition(cmd);
+        }
         return deliver(cmd, Mode.EVENT);
+    }
+
+    /**
+     * 映射条件（变更 iteration-5 #528）：模板有多条启用映射时任一通过即发；没有映射（代码直接发的）不过滤。
+     * 只看发送变量，不执行任何代码。库里的表达式解析失败（保存时已校验，只可能是手改库）按通过处理：多发一封好过漏发，告警提醒。
+     */
+    private boolean conditionAllows(SendNowCommand cmd) {
+        List<String> conditions = eventMappings.conditions(cmd.templateCode());
+        if (conditions == null || conditions.isEmpty()) {
+            return true;
+        }
+        for (String expr : conditions) {
+            if (ConditionExpr.isBlank(expr)) {
+                return true;
+            }
+            try {
+                if (ConditionExpr.parse(expr).test(cmd.variables())) {
+                    return true;
+                }
+            } catch (ConditionExpr.InvalidConditionException e) {
+                log.error("invalid notification condition, sending anyway: template={}", cmd.templateCode());
+                metrics.failed(NotificationSendMetrics.INVALID_CONDITION);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 条件不满足：留一行 SUPPRESSED，客诉时查得到“为什么没收到”；幂等键相同，重投不再判定。 */
+    private SendResult suppressByCondition(SendNowCommand cmd) {
+        SendLogRow existing = findExisting(cmd);
+        if (existing != null) {
+            return new SendResult(existing.messageNo, existing.status);
+        }
+        SendLogRow row = newRow(cmd);
+        row.status = SUPPRESSED;
+        row.errorCode = CONDITION_NOT_MET;
+        if (!insertClaim(row)) {
+            SendLogRow first = findExisting(cmd);
+            return first == null
+                    ? new SendResult(row.messageNo, SUPPRESSED)
+                    : new SendResult(first.messageNo, first.status);
+        }
+        return new SendResult(row.messageNo, SUPPRESSED);
     }
 
     /**
@@ -280,7 +343,8 @@ class NotificationSendService implements NotificationSendApi {
                 return new SendResult(row.messageNo, row.status);
             }
         }
-        NotificationTemplateRow tpl = template(cmd.templateCode(), cmd.channel(), row.templateVersion);
+        NotificationTemplateRow tpl =
+                template(cmd.templateCode(), cmd.channel(), row.templateLocale, row.templateVersion);
         MessageChannel channel = channelOf(cmd.channel());
         // 合规关口（变更 iteration-5 #153）：占位之后判定，重投时也重新判定——买家在两次尝试之间退订，不再发
         SendPolicy.Verdict verdict = policy.evaluate(cmd, channel, tpl.category, row.addressHash);
@@ -371,7 +435,8 @@ class NotificationSendService implements NotificationSendApi {
     }
 
     private SendLogRow newRow(SendNowCommand cmd) {
-        NotificationTemplateRow tpl = template(cmd.templateCode(), cmd.channel(), null);
+        String locale = localeFor(cmd);
+        NotificationTemplateRow tpl = template(cmd.templateCode(), cmd.channel(), locale, null);
         MessageChannel ch = channelOf(cmd.channel());
         // 站内信没有地址：按收件人身份（类型:id）取哈希（变更 iteration-4 #311）
         String addressHash = addressHash(
@@ -386,6 +451,7 @@ class NotificationSendService implements NotificationSendApi {
         row.eventId = cmd.requestId();
         row.templateCode = cmd.templateCode();
         row.templateVersion = tpl.version;
+        row.templateLocale = locale;
         row.channel = cmd.channel();
         row.recipientType = cmd.recipientType();
         row.recipientId = cmd.recipientId();
@@ -474,11 +540,37 @@ class NotificationSendService implements NotificationSendApi {
         row.updatedAt = now;
     }
 
-    /** 模板：version 为空取最新 ACTIVE 版本，否则取占位时记录的版本（重发与首发内容一致）。 */
-    private NotificationTemplateRow template(String code, String channel, Integer version) {
+    /**
+     * 选语言（变更 iteration-5 #529）：只有这个模板发布过其他语言才查收件人，收件人语言没有 ACTIVE 版本时回退 en-US。
+     * 一期账号语言固定 en-US（UserRecipientResolver），其他语言版本要等账号有语言偏好才会被选中。
+     */
+    private String localeFor(SendNowCommand cmd) {
+        List<NotificationTemplateRow> active = templates.selectList(new QueryWrapper<NotificationTemplateRow>()
+                .select("locale")
+                .eq("template_code", cmd.templateCode())
+                .eq("channel", cmd.channel())
+                .eq("status", "ACTIVE"));
+        Set<String> locales = active == null
+                ? Set.of()
+                : active.stream().map(r -> r.locale).filter(Objects::nonNull).collect(Collectors.toSet());
+        if (locales.isEmpty() || locales.equals(Set.of(DEFAULT_LOCALE)) || recipients == null) {
+            return DEFAULT_LOCALE;
+        }
+        RecipientResolver resolver = recipients.getIfAvailable();
+        String wanted = resolver == null
+                ? null
+                : resolver.resolve(cmd.recipientId())
+                        .map(RecipientResolver.Recipient::locale)
+                        .orElse(null);
+        return wanted != null && locales.contains(wanted) ? wanted : DEFAULT_LOCALE;
+    }
+
+    /** 模板：version 为空取该语言最新 ACTIVE 版本，否则取占位时记录的版本（重发与首发内容一致）。 */
+    private NotificationTemplateRow template(String code, String channel, String locale, Integer version) {
         QueryWrapper<NotificationTemplateRow> q = new QueryWrapper<NotificationTemplateRow>()
                 .eq("template_code", code)
-                .eq("channel", channel);
+                .eq("channel", channel)
+                .eq("locale", locale == null ? DEFAULT_LOCALE : locale);
         if (version == null) {
             q.eq("status", "ACTIVE");
         } else {

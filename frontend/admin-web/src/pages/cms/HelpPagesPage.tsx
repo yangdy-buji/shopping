@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type AdminComponents, errorMessage, request } from "@yuanyuan/api-client";
-import { App, Button, Card, DatePicker, Drawer, Form, Input, InputNumber, Modal, Space, Table, Tag, Typography } from "antd";
+import { Alert, App, Button, Card, Checkbox, DatePicker, Drawer, Form, Input, InputNumber, Modal, Space, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
 
 type S = AdminComponents["schemas"];
@@ -18,8 +18,8 @@ const cmsApi = {
     request<CmsPageDetail>(`${base}/${id}/draft`, { method: "PUT", body }),
   meta: (id: string, body: { category?: string; sortOrder?: number; version: number }) =>
     request<CmsPageDetail>(`${base}/${id}/meta`, { method: "PUT", body }),
-  publish: (id: string, effectiveAt: string | undefined, version: number) =>
-    request<CmsPageDetail>(`${base}/${id}/publish`, { method: "POST", body: { effectiveAt, version } }),
+  publish: (id: string, effectiveAt: string | undefined, version: number, materialChange = false) =>
+    request<CmsPageDetail>(`${base}/${id}/publish`, { method: "POST", body: { effectiveAt, version, ...(materialChange ? { materialChange } : {}) } }),
   archive: (id: string, archived: boolean, version: number) =>
     request<CmsPageDetail>(`${base}/${id}/archive`, { method: "POST", body: { archived, version } }),
 };
@@ -61,11 +61,12 @@ function EditDrawer({ pageId, onClose }: { pageId: string; onClose: () => void }
       fail(e);
     }
   };
-  const publish = async (v: { effectiveAt?: { toISOString(): string } }) => {
+  const policy = page?.type === "POLICY";
+  const publish = async (v: { effectiveAt?: { toISOString(): string }; materialChange?: boolean }) => {
     try {
-      await cmsApi.publish(pageId, v.effectiveAt?.toISOString(), page!.version!);
+      await cmsApi.publish(pageId, v.effectiveAt?.toISOString(), page!.version!, policy && !!v.materialChange);
       setPublishing(false);
-      done("已发布；买家最迟 60 秒后看到");
+      done(v.materialChange ? "已发布；买家站立即更新，重大变更邮件按每分钟额度分批发出" : "已发布；买家站立即更新（失效失败时最迟 60 秒）");
     } catch (e) {
       fail(e);
     }
@@ -81,7 +82,7 @@ function EditDrawer({ pageId, onClose }: { pageId: string; onClose: () => void }
   };
 
   return (
-    <Drawer open width={760} onClose={onClose} title={page ? `/help/${page.slug}` : ""} destroyOnHidden>
+    <Drawer open width={760} onClose={onClose} title={page ? `${policy ? "/policies" : "/help"}/${page.slug}` : ""} destroyOnHidden>
       {page && (
         <Space direction="vertical" size="middle" style={{ width: "100%" }}>
           <Typography.Text>
@@ -102,9 +103,13 @@ function EditDrawer({ pageId, onClose }: { pageId: string; onClose: () => void }
               label="正文"
               name="body"
               rules={[{ required: true }]}
-              extra="支持 ## 标题、- 列表、1. 列表、**粗体**、[文字](/orders) 链接；链接只允许站内路径或 https；不支持 HTML。"
+              extra={
+                policy
+                  ? "受限 HTML：只允许 p、h2、h3、ul、ol、li、strong、a、section、div、table 等标签与 class、id、href 等属性；占位符 {{F.returnWindowDays}}（政策事实）、{{legal.entityName}} / {{legal.contactEmail}} / {{legal.address}}（站点配置）；<contact-email subject=\"…\"></contact-email>、<mailing-address subject=\"…\"></mailing-address>。不合法的内容保存时被拒绝。"
+                  : "支持 ## 标题、- 列表、1. 列表、**粗体**、[文字](/orders) 链接；链接只允许站内路径或 https；不支持 HTML。"
+              }
             >
-              <Input.TextArea rows={14} />
+              <Input.TextArea rows={policy ? 20 : 14} style={policy ? { fontFamily: "monospace", fontSize: 12 } : undefined} />
             </Form.Item>
             <Form.Item label="变更说明" name="changeSummary" rules={[{ max: 512 }]}>
               <Input />
@@ -115,9 +120,11 @@ function EditDrawer({ pageId, onClose }: { pageId: string; onClose: () => void }
             <Button type="primary" disabled={!draft} onClick={() => setPublishing(true)}>
               发布草稿
             </Button>
-            <Button danger={page.status !== "ARCHIVED"} onClick={toggleArchive}>
-              {page.status === "ARCHIVED" ? "恢复" : "下线"}
-            </Button>
+            {!policy && (
+              <Button danger={page.status !== "ARCHIVED"} onClick={toggleArchive}>
+                {page.status === "ARCHIVED" ? "恢复" : "下线"}
+              </Button>
+            )}
           </Space>
           <Table<CmsPageVersionItem>
             rowKey="versionNo"
@@ -128,6 +135,7 @@ function EditDrawer({ pageId, onClose }: { pageId: string; onClose: () => void }
               { title: "版本", dataIndex: "versionNo" },
               { title: "状态", dataIndex: "status", render: (s: string) => (s === "PUBLISHED" ? "已发布" : "草稿") },
               { title: "生效时间", dataIndex: "effectiveAt", render: time },
+              { title: "重大变更", dataIndex: "materialChange", render: (m?: boolean) => (m ? <Tag color="orange">已告知买家</Tag> : "—") },
               { title: "发布人", dataIndex: "publishedBy" },
               { title: "说明", dataIndex: "changeSummary" },
               {
@@ -147,6 +155,19 @@ function EditDrawer({ pageId, onClose }: { pageId: string; onClose: () => void }
           <Form.Item label="生效时间（留空立即生效）" name="effectiveAt">
             <DatePicker showTime style={{ width: "100%" }} />
           </Form.Item>
+          {policy && (
+            <>
+              <Alert
+                type="warning"
+                showIcon
+                style={{ marginBottom: 12 }}
+                message="政策正文须经律师审阅（docs/legal/review-checklist.md）。Last updated 显示生效日；Terms 生效时自动更新条款版本。"
+              />
+              <Form.Item name="materialChange" valuePropName="checked" extra="勾选后发布时给所有有账号的买家分批发邮件（写明生效日）。主流做法：重大变更提前 30 天告知。">
+                <Checkbox>重大变更（邮件告知买家）</Checkbox>
+              </Form.Item>
+            </>
+          )}
           <Button type="primary" htmlType="submit">
             确认发布
           </Button>
@@ -156,8 +177,9 @@ function EditDrawer({ pageId, onClose }: { pageId: string; onClose: () => void }
   );
 }
 
-/** 内容与通知 / 帮助中心（管理后台 #15，变更 iteration-5 #243–#245）：版本化发布，已发布版本不可改。政策页仍在代码中（见变更 #244）。 */
+/** 内容与通知 / 帮助中心与政策页（管理后台 #15，变更 iteration-5 #243–#245、#520–#523）：版本化发布，已发布版本不可改；政策页不能下线、可标重大变更。 */
 export function HelpPagesPage() {
+  const [tab, setTab] = useState("HELP");
   const { message } = App.useApp();
   const qc = useQueryClient();
   const [creating, setCreating] = useState(false);
@@ -177,23 +199,33 @@ export function HelpPagesPage() {
 
   return (
     <Card
-      title="帮助中心"
+      title="帮助中心与政策页"
       extra={
-        <Button type="primary" onClick={() => setCreating(true)}>
-          新建文章
-        </Button>
+        tab === "HELP" && (
+          <Button type="primary" onClick={() => setCreating(true)}>
+            新建文章
+          </Button>
+        )
       }
     >
+      <Tabs
+        activeKey={tab}
+        onChange={setTab}
+        items={[
+          { key: "HELP", label: "帮助文章" },
+          { key: "POLICY", label: "政策页" },
+        ]}
+      />
       <Table<CmsPageItem>
         rowKey="id"
         size="small"
         loading={list.isPending}
-        dataSource={list.data}
+        dataSource={list.data?.filter((p) => (p.type ?? "HELP") === tab)}
         pagination={false}
         columns={[
           { title: "分组", dataIndex: "category" },
           { title: "标题", dataIndex: "title" },
-          { title: "地址", dataIndex: "slug", render: (s: string) => <code>/help/{s}</code> },
+          { title: "地址", dataIndex: "slug", render: (s: string, r) => <code>{r.type === "POLICY" ? "/policies" : "/help"}/{s}</code> },
           { title: "状态", dataIndex: "status", render: (s: string) => <Tag color={STATUS[s]?.color}>{STATUS[s]?.label ?? s}</Tag> },
           { title: "当前版本", dataIndex: "liveVersionNo" },
           { title: "草稿", dataIndex: "draftVersionNo", render: (v?: number) => (v ? <Tag color="blue">版本 {v}</Tag> : "—") },

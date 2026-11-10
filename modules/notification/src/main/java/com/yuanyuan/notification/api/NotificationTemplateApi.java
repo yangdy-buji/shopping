@@ -32,6 +32,13 @@ public interface NotificationTemplateApi {
     /** 按传入的主题与正文渲染预览；未给值的变量显示为 [name]。不发送、不留痕。 */
     TemplatePreviewView preview(TemplateKey key, String subject, String body, Map<String, String> variables);
 
+    /**
+     * 新建语言版本（变更 iteration-5 #529）：复制 sourceLocale 的 ACTIVE 为新语言的草稿，翻译后发布；变量与必含项以来源语言为准。
+     *
+     * @throws com.yuanyuan.common.BizException NOTIFY_TEMPLATE_UNKNOWN、NOTIFY_TEMPLATE_INVALID（locale 格式）、NOTIFY_TEMPLATE_CONFLICT（已存在）
+     */
+    TemplateDetailView createLocale(TemplateKey source, String locale, long operatorId);
+
     List<EventMappingView> listMappings();
 
     /** 启停、改渠道；条件更新（NOTIFY_TEMPLATE_CONFLICT）。 */
@@ -73,7 +80,11 @@ public interface NotificationTemplateApi {
 
     record PublishTemplateCommand(TemplateKey key, int draftVersion, Instant expectedDraftUpdatedAt, long operatorId) {}
 
-    /** @param required 合规必发：不可停用、不可去掉已有渠道 */
+    /**
+     * @param required 合规必发：不可停用、不可去掉已有渠道、不可加过滤
+     * @param conditionExpr 监听器代码里已实现的判定（说明，只读）
+     * @param filterExpr 运营设置的发送前过滤（变更 iteration-5 #528）
+     */
     record EventMappingView(
             long id,
             String eventType,
@@ -81,11 +92,18 @@ public interface NotificationTemplateApi {
             String templateCode,
             List<String> channels,
             String conditionExpr,
+            String filterExpr,
             boolean enabled,
             int version,
             Instant updatedAt,
             boolean required) {}
 
+    /** @param filterExpr 为空串 = 清除过滤；null = 不改（语法见 domain.ConditionExpr，只能引用该模板的变量或 tag:） */
     record UpdateEventMappingCommand(
-            long id, boolean enabled, List<String> channels, int expectedVersion, long operatorId) {}
+            long id, boolean enabled, List<String> channels, String filterExpr, int expectedVersion, long operatorId) {
+        public UpdateEventMappingCommand(
+                long id, boolean enabled, List<String> channels, int expectedVersion, long operatorId) {
+            this(id, enabled, channels, null, expectedVersion, operatorId);
+        }
+    }
 }

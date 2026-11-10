@@ -2,7 +2,6 @@ package com.yuanyuan.fulfillment.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.PageResult;
@@ -809,12 +808,13 @@ class ServiceAppointmentService
         }
         int size = q.size() <= 0 ? 20 : Math.min(q.size(), 100);
         int page = Math.max(1, q.page());
-        qw.orderByDesc("id");
-        Page<ServiceWorkOrderRow> pg = w.orders.selectPage(new Page<>(page, size), qw);
-        List<WorkOrderRowView> rows = pg.getRecords().stream()
+        // 项目没有装 MyBatis-Plus 分页插件：selectPage 不加 LIMIT、total 恒为 0（变更 iteration-5 #558），计数与取页分两条
+        long total = w.orders.selectCount(qw);
+        qw.orderByDesc("id").last("LIMIT " + size + " OFFSET " + ((long) (page - 1) * size));
+        List<WorkOrderRowView> rows = w.orders.selectList(qw).stream()
                 .map(r -> new WorkOrderRowView(w.view(r), r.providerId, r.technicianId, r.serviceZip))
                 .toList();
-        return new PageResult<>(rows, pg.getTotal(), page, size);
+        return new PageResult<>(rows, total, page, size);
     }
 
     @Override

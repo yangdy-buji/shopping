@@ -193,16 +193,26 @@ describe("切片 U3 后台页面", () => {
     expect(screen.getByText("PROHIBITED_WORD")).toBeTruthy();
   });
 
-  it("定时任务：运行记录按任务筛选，按单号重放调售后接口", async () => {
+  it("定时任务：运行记录按任务筛选；按单号重放走大盘接口（选任务、单号、原因）", async () => {
     serve(
-      { method: "POST", path: "/api/admin/v1/aftersales/AS1/replay-timeout", body: {} },
+      { method: "POST", path: "/api/admin/v1/system/jobs/aftersale.timeout/replay", body: { outcome: "NOT_DUE" } },
       {
         path: "/api/admin/v1/system/jobs/runs",
         body: { total: 1, items: [{ id: "1", job: "demo.safe", triggerType: "MANUAL", status: "SKIPPED", requestedBy: "7", reason: "r", durationMs: 12, error: "LOCK_HELD" }] },
       },
-      { path: "/api/admin/v1/system/jobs", body: [] },
+      {
+        path: "/api/admin/v1/system/jobs",
+        body: [
+          { job: "aftersale.timeout", schedule: "x", periodSeconds: 60, manualAllowed: true, replayable: true, processedToday: 5, lastProcessed: 2, itemsFailedToday: 1, maxOverdueSeconds: 7200 },
+          { job: "report.amount-check", schedule: "x", periodSeconds: 86400, manualAllowed: true, replayable: false, processedToday: null, maxOverdueSeconds: null },
+        ],
+      },
     );
     renderPage(<JobsPage />);
+    // 大盘：处理量、未上报、最大超期
+    expect(await screen.findByText("未上报")).toBeTruthy();
+    expect(screen.getByText("失败 1")).toBeTruthy();
+    expect(screen.getByText("2.0 小时")).toBeTruthy();
     fireEvent.click(await screen.findByRole("tab", { name: "运行记录" }));
     expect(await screen.findByText("跳过（任务正在运行）")).toBeTruthy();
     expect(screen.getByText("LOCK_HELD")).toBeTruthy();
@@ -211,9 +221,17 @@ describe("切片 U3 后台页面", () => {
     await waitFor(() => expect(calls.some((c) => c.path.includes("job=demo.safe"))).toBe(true));
 
     fireEvent.click(screen.getByRole("tab", { name: "按单号重放" }));
+    fireEvent.mouseDown(await screen.findByRole("combobox", { name: "重放任务" }));
+    fireEvent.click(await screen.findByText("aftersale.timeout（售后单号）"));
     fireEvent.change(await screen.findByLabelText("售后单号"), { target: { value: " AS1 " } });
+    fireEvent.change(screen.getByLabelText("原因"), { target: { value: "客诉" } });
     fireEvent.click(screen.getByRole("button", { name: "重放超时处理" }));
-    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/api/admin/v1/aftersales/AS1/replay-timeout")).toBe(true));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "POST" && c.path === "/api/admin/v1/system/jobs/aftersale.timeout/replay")?.body).toEqual({
+        bizNo: "AS1",
+        reason: "客诉",
+      }),
+    );
   });
 
   it("通知模板：保存草稿、预览；映射停用须确认，改渠道带版本", async () => {

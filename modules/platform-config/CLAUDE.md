@@ -34,3 +34,8 @@
 ## 功能收尾 C（变更 iteration-5 #350、#375）
 - `ExtDefinitionAdminApi`、`ExtDefinitionQueryApi`（30 秒快照）、`ExtDefinitionView`、`ExtValues`（值校验）；`domain/ExtDefinitionRules`；表 ext_definition、ext_capability_bit；事件 ExtDefinitionChanged
 - 测试 `domain/ExtDefinitionRulesTest`；app `TagsRulesSlaIntegrationTest`
+
+## 一期剩余功能 G（变更 iteration-5 #524、#532、#545）
+- `application/TermsVersionListener`：CmsPagePublished(terms) 生效时把 site.legal.terms-version 改为生效日（只前进）
+- job_status 追加 processed_today、last_processed、items_failed_today（V202612225805）；`JobOpsApi.JobFinished` 追加处理量（6 参构造器保留）；`JobStatusView` 追加三项
+- 待办 `application/JobTodoCounts`：JOB_FAILING；错误码 CONFIG_JOB_REPLAY_UNSUPPORTED

@@ -212,9 +212,11 @@ public class CheckoutPageAssembler {
     @Component
     static class Groups implements ComponentProvider<CheckoutApi.CheckoutResult> {
         private final MerchantApi merchants;
+        private final ShopMessages i18n;
 
-        Groups(MerchantApi merchants) {
+        Groups(MerchantApi merchants, ShopMessages i18n) {
             this.merchants = merchants;
+            this.i18n = i18n;
         }
 
         public String pageCode() {
@@ -251,6 +253,8 @@ public class CheckoutPageAssembler {
                 d.put("deliveryBy", g.deliveryBy());
                 d.put("warehouseDisplayName", g.warehouseDisplayName());
                 d.put("needsShipping", g.needsShipping());
+                // 包邮凑单提示（变更 iteration-5 #544），与购物车同形、同一套 Locale 解析
+                d.put("promotionHints", CartPageAssembler.hints(g.hints(), ctx, i18n));
                 out.add(component(groupId(g.groupKey()), "shopGroup", d, List.of()));
                 for (CheckoutApi.CheckoutLineView l : g.lines()) {
                     Map<String, Object> ld = new LinkedHashMap<>();

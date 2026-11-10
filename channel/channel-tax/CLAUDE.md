@@ -54,3 +54,6 @@
 - `StripeTaxClient.breaker`：calculate、createTransaction、createReversal 经过熔断（渠道 stripe-tax）。打开抛 status = 0 的 StripeApiException（circuit_open），调用方分支不变：计价走备用税率，提交与冲回抛 CHANNEL_TAX_UNAVAILABLE 由事件发布登记重试。响应不一致（inconsistent_response）与 4xx 不算故障
 - 2xx 空响应或非 JSON：按网络错误（malformed_response，重试带同一幂等键，计价降级）
 - 测试 `application/TaxCircuitBreakerTest`
+
+## 一期剩余功能 G（变更 iteration-5 #538）
+- tax.fallback.zip-rates：`FallbackRates.rate(state, zip)` 最长邮编前缀 > 州 > 无法估算；未登记州的前缀同样不生效；测试 `application/ZipFallbackRatesTest`

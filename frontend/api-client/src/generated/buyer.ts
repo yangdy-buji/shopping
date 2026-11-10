@@ -1981,6 +1981,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/policies/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 政策页当前生效版本（取不到时 buyer-web 回退静态内容） */
+        get: operations["policyGetPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/privacy/consents": {
         parameters: {
             query?: never;
@@ -3777,6 +3794,15 @@ export interface components {
             title?: string;
             variantText?: string;
         };
+        PolicyPageResponse: {
+            body?: string;
+            /** Format: date-time */
+            effectiveAt?: string;
+            slug?: string;
+            title?: string;
+            /** Format: int32 */
+            versionNo?: number;
+        };
         Price: {
             priceVersion?: string;
             regularPrice?: components["schemas"]["MoneyView"];
@@ -4235,6 +4261,10 @@ export interface components {
         SiteSettingsResponse: {
             challengeProvider?: string;
             challengeSiteKey?: string;
+            consentBannerEnabled?: boolean;
+            consentBody?: string;
+            consentTextVersion?: string;
+            consentTitle?: string;
             ga4MeasurementId?: string;
             legalAddress?: string;
             legalContactEmail?: string;
@@ -7392,6 +7422,28 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    policyGetPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PolicyPageResponse"];
+                };
             };
         };
     };

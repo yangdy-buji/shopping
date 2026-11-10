@@ -52,6 +52,9 @@ public interface JobOpsApi {
      * @param lastResult SUCCEEDED / FAILED，从未运行为空
      * @param lastError 异常类名
      * @param overdue 距最近成功（从未成功则从开始跟踪）超过 3 个周期
+     * @param processedToday 今日处理条数；任务没有上报过为空（不是 0，变更 iteration-5 #531）
+     * @param lastProcessed 最近一轮处理条数
+     * @param itemsFailedToday 今日逐条失败数
      */
     record JobStatusView(
             String job,
@@ -68,7 +71,10 @@ public interface JobOpsApi {
             int successToday,
             int failureToday,
             long maxDurationTodayMs,
-            boolean overdue) {}
+            boolean overdue,
+            Long processedToday,
+            Long lastProcessed,
+            long itemsFailedToday) {}
 
     record JobRunView(
             long id,
@@ -87,7 +93,19 @@ public interface JobOpsApi {
 
     /** @param manual 手动执行（不另记失败的调度） */
     record JobFinished(
-            String job, Instant startedAt, Instant finishedAt, boolean succeeded, String error, boolean manual) {}
+            String job,
+            Instant startedAt,
+            Instant finishedAt,
+            boolean succeeded,
+            String error,
+            boolean manual,
+            Long processed,
+            long itemsFailed) {
+        public JobFinished(
+                String job, Instant startedAt, Instant finishedAt, boolean succeeded, String error, boolean manual) {
+            this(job, startedAt, finishedAt, succeeded, error, manual, null, 0);
+        }
+    }
 
     record PendingJobRun(long id, String job) {}
 }

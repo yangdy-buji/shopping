@@ -136,3 +136,8 @@
 
 ## 验收修复 B（变更 iteration-5 #320–#349）
 - `AuthApi.listSocialIdentities` / `unbindSocial`（模板 AUTH_SOCIAL_UNBOUND）；权限点 product:offer:capability（敏感，授自营运营）；`PrivacyStore.HANDLER_MODULES` 追加 trade；data_inventory 改正与补登（V202612225103）；`OpenApiKeyHousekeeping` 发信前查映射（OpenApiKeyIdle）
+
+## 一期剩余功能 G（变更 iteration-5 #525、#530、#547）
+- 实现 notification 的 `BuyerDirectory`（`application/UserBuyerDirectory`：未注销、有邮箱，按 id 翻页）
+- 权限点 notification:log（V202612225804 授合规、客服主管、运维）
+- 审计日志留存：`domain/AuditRetentionPolicy`（1 年 / 7 年 / 未分类按 7 年；`AuditRetentionPolicyTest` 扫源码守护每个 action 已分类）+ `application/AuditRetentionJob`（user.audit-retention，worker，洛杉矶 04:53，法律保留跳过，不可手动）；app `user/application/AuditRetentionIntegrationTest`

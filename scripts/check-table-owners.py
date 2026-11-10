@@ -50,8 +50,8 @@ STOPWORDS = {"the", "a", "an", "dual", "select", "where", "set", "values", "if",
 
 
 def strip_sql_comments(sql: str) -> str:
-    sql = re.sub(r"/\*.*?\*/", " ", sql, flags=re.S)
-    return re.sub(r"--[^\n]*", " ", sql)
+    """去掉注释与字符串字面量（一次扫描，互不误伤）：政策页正文这类种子文本里的 “update this statement” 不是 SQL。"""
+    return re.sub(r"'(?:[^']|'')*'|--[^\n]*|/\*.*?\*/", " ", sql, flags=re.S)
 
 
 def load_owners(path: pathlib.Path = OWNERS_FILE) -> tuple[dict[str, str], list[str]]:

@@ -15,6 +15,7 @@ import com.yuanyuan.pricing.core.PriceWarning;
 import com.yuanyuan.pricing.core.SplitGroup;
 import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
 import com.yuanyuan.trade.api.ActionPermission;
+import com.yuanyuan.trade.api.CartApi;
 import com.yuanyuan.trade.api.CheckoutApi.CheckoutLineView;
 import com.yuanyuan.trade.api.CheckoutApi.CheckoutResult;
 import com.yuanyuan.trade.api.CheckoutApi.CouponOptionView;
@@ -24,6 +25,7 @@ import com.yuanyuan.trade.api.CheckoutApi.PromoCodeView;
 import com.yuanyuan.trade.api.CheckoutApi.SplitGroupView;
 import com.yuanyuan.trade.api.PriceBreakdownView;
 import com.yuanyuan.trade.api.ReceiverSnapshot;
+import com.yuanyuan.trade.application.pricing.PromoNudges;
 import com.yuanyuan.trade.domain.CheckoutSession;
 import com.yuanyuan.trade.domain.LineAttrs;
 import com.yuanyuan.trade.domain.OfferDisplay;
@@ -116,6 +118,7 @@ final class CheckoutViews {
                 : ctx.groups();
         for (SplitGroup g : splitGroups) {
             List<CheckoutLineView> lines = new ArrayList<>();
+            java.util.Set<Long> hintedSellers = new java.util.HashSet<>();
             for (String key : g.lineKeys()) {
                 PriceLine pl = ctx.line(key).orElse(null);
                 PriceResult.LineResult lr = lineResults.get(key);
@@ -150,7 +153,8 @@ final class CheckoutViews {
                     g.shippingMethod(),
                     gr == null ? zero : gr.freight(),
                     est == null ? null : new DeliveryEstimateView(est.earliest(), est.latest(), est.beforeCutoff()),
-                    lines));
+                    lines,
+                    hintsFor(g.sellerId(), facts, hintedSellers)));
             if (needsShipping && !options.isEmpty()) {
                 actions.add(new ActionPermission("SET_SHIPPING", g.groupKey(), true, null, Map.of("options", options)));
             }
@@ -410,5 +414,18 @@ final class CheckoutViews {
                     price.tax().minus(previous.price().tax())));
         }
         return out;
+    }
+
+    /**
+     * 包邮凑单提示（变更 iteration-5 #544，iteration-4 #331 的后续）：只有 CONFIRM 算运费优惠才有差额；只给 SHIPPING_PROMO（满减差额在购物车已提示），
+     * 同一卖家多个分组只放在第一个分组。
+     */
+    static List<CartApi.PromoHint> hintsFor(long sellerId, TradePricingFacts facts, java.util.Set<Long> hinted) {
+        if (facts == null || facts.quoteResult == null || !hinted.add(sellerId)) {
+            return List.of();
+        }
+        return PromoNudges.bySeller(facts.quoteResult).getOrDefault(sellerId, List.of()).stream()
+                .filter(h -> "SHIPPING_PROMO".equals(h.kind()))
+                .toList();
     }
 }

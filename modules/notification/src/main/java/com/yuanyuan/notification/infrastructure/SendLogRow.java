@@ -14,6 +14,7 @@ public class SendLogRow {
     public String eventId;
     public String templateCode;
     public Integer templateVersion;
+    public String templateLocale;
     public String channel;
     public String recipientType;
     public Long recipientId;

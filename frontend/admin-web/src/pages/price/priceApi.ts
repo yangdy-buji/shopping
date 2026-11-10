@@ -30,6 +30,19 @@ export const priceApi = {
   cancelSale: (priceId: string) => request<void>(`${base}/sales/${priceId}/cancel`, { method: "POST" }),
   submitMsrp: (offerId: string, amount: string, evidenceRef: string) =>
     request<S["PriceIdResponse"]>(`${base}/msrp`, { method: "POST", body: { offerId, amount: usd(amount), evidenceRef } }),
+  /** MSRP 依据文件：预签名 PUT 上传到私有前缀，返回填进 evidenceRef 的文件键（变更 iteration-5 #542）。 */
+  uploadMsrpEvidence: async (offerId: string, file: File): Promise<string> => {
+    const t = await request<S["PriceMsrpEvidenceTicket"]>(`${base}/msrp/evidence-uploads`, {
+      method: "POST",
+      body: { offerId, contentType: file.type, contentLength: file.size },
+    });
+    const res = await fetch(t.uploadUrl ?? "", { method: "PUT", body: file, headers: { "Content-Type": file.type } });
+    if (!res.ok) throw new Error(`upload failed: ${res.status}`);
+    return t.fileKey!;
+  },
+  /** 查看依据文件（10 分钟签名地址，记审计）。 */
+  msrpEvidenceUrl: (priceId: string, fileKey: string) =>
+    request<S["PriceMsrpEvidenceUrl"]>(`${base}/msrp/${priceId}/evidence-url`, { method: "POST", body: { fileKey } }),
   verifyMsrp: (priceId: string, approve: boolean, reason?: string) =>
     request<void>(`${base}/msrp/${priceId}/verify`, { method: "POST", body: { approve, reason } }),
   strikeEvidence: (offerId: string) => request<PriceStrikeEvidence>(`${base}/offers/${encodeURIComponent(offerId)}/strike-evidence`),

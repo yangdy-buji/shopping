@@ -26,6 +26,9 @@ public class JobStatusRow {
     public Integer successToday;
     public Integer failureToday;
     public Long maxDurationTodayMs;
+    public Long processedToday;
+    public Long lastProcessed;
+    public Long itemsFailedToday;
     public LocalDateTime registeredAt;
     public LocalDateTime updatedAt;
 }

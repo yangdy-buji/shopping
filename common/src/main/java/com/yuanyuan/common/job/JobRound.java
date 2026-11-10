@@ -13,6 +13,8 @@ package com.yuanyuan.common.job;
 public final class JobRound {
 
     private static final ThreadLocal<Counts> CURRENT = new ThreadLocal<>();
+    /** 本轮累计（不随 take 清零），运行结果拦截器在任务结束后读，写进大盘的处理量（变更 iteration-5 #530）。 */
+    private static final ThreadLocal<Totals> TOTALS = new ThreadLocal<>();
 
     private JobRound() {}
 
@@ -35,18 +37,32 @@ public final class JobRound {
         }
     }
 
+    /** @param processed 本轮处理条数；任务没有上报（既没调 item 也没调 add）时为空，大盘显示“未上报”，不当成 0 */
+    public record Reported(Long processed, long failed) {}
+
+    private static final class Totals {
+        boolean reported;
+        long processed;
+        long failed;
+    }
+
     public static void open() {
         CURRENT.set(new Counts());
+        TOTALS.set(new Totals());
     }
 
     public static void close() {
         CURRENT.remove();
+        TOTALS.remove();
     }
 
     public static void item() {
         Counts c = CURRENT.get();
         if (c != null) {
             c.items++;
+            Totals t = TOTALS.get();
+            t.reported = true;
+            t.processed++;
         }
     }
 
@@ -54,7 +70,26 @@ public final class JobRound {
         Counts c = CURRENT.get();
         if (c != null) {
             c.failed++;
+            TOTALS.get().failed++;
         }
+    }
+
+    /** 批量任务（一条 SQL 处理多行、或服务返回条数）上报本轮处理量，只进大盘，不参与“全部失败”判定。 */
+    public static void add(long processed) {
+        Totals t = TOTALS.get();
+        if (t != null) {
+            t.reported = true;
+            t.processed += Math.max(processed, 0);
+        }
+    }
+
+    /** 本轮累计；没有开启本轮时为空结果。 */
+    public static Reported reported() {
+        Totals t = TOTALS.get();
+        if (t == null) {
+            return new Reported(null, 0);
+        }
+        return new Reported(t.reported ? t.processed : null, t.failed);
     }
 
     /** 取走当前计数并清零（同一轮多次上报心跳不重复累加）；没有开启本轮时返回空。 */

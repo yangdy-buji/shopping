@@ -24,7 +24,9 @@ public enum SearchError implements ErrorCode {
     CMS_PAGE_INVALID(ErrorCategory.INVALID_ARGUMENT, "The page content is invalid."),
     CMS_PAGE_SLUG_TAKEN(ErrorCategory.CONFLICT, "Another page already uses this URL."),
     CMS_PAGE_VERSION_CONFLICT(ErrorCategory.CONFLICT, "This page was changed by someone else. Refresh and try again."),
-    CMS_PAGE_NO_DRAFT(ErrorCategory.BUSINESS_RULE, "There is no draft to publish.");
+    CMS_PAGE_NO_DRAFT(ErrorCategory.BUSINESS_RULE, "There is no draft to publish."),
+    CMS_PAGE_POLICY_NOT_ARCHIVABLE(
+            ErrorCategory.BUSINESS_RULE, "Policy pages cannot be taken offline. Publish a new version instead.");
 
     private final ErrorCategory category;
     private final String message;

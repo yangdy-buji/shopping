@@ -112,3 +112,6 @@
 
 ## 小功能收尾 F2（变更 iteration-5 #501）
 - 扩展点 `domain/ext/AftersalePolicyExt`（`FinalSaleAftersalePolicy`）；`OrderFactsService.policyOf`，静态 `policy` 只给单测用标准实现集
+
+## 一期剩余功能 G（变更 iteration-5 #532、#533）
+- `application/AftersaleJobDeadlines`：aftersale.timeout 的 `JobDeadlineSupport`；大盘重放用 handle(no, false)（未到期不动），售后页的强制重放不变

@@ -131,22 +131,27 @@ public class CartPageAssembler {
      * 店铺分组的凑单提示（iteration-4 #331）：有结构化提示时按页面 Locale 解析文案 key，否则用旧的英文字符串。
      * 输出为 [{kind, text, shortfall}]，前端只展示 text。
      */
+    /** 结构化提示按页面 Locale 解析（购物车与结算页共用）。 */
     static List<Map<String, Object>> hints(
-            CartApi.CartShopGroup g, ComponentProvider.PageContext ctx, ShopMessages i18n) {
+            List<CartApi.PromoHint> hints, ComponentProvider.PageContext ctx, ShopMessages i18n) {
         Locale locale = ctx.locale() == null ? Locale.US : Locale.forLanguageTag(ctx.locale());
         List<Map<String, Object>> out = new ArrayList<>();
-        if (!g.hints().isEmpty()) {
-            for (CartApi.PromoHint h : g.hints()) {
-                Map<String, Object> d = new LinkedHashMap<>();
-                d.put("kind", h.kind());
-                d.put(
-                        "text",
-                        h.messageKey() == null
-                                ? h.message()
-                                : i18n.text(h.messageKey(), h.args(), h.message(), locale));
-                d.put("shortfall", money(h.shortfall()));
-                out.add(d);
-            }
+        for (CartApi.PromoHint h : hints) {
+            Map<String, Object> d = new LinkedHashMap<>();
+            d.put("kind", h.kind());
+            d.put(
+                    "text",
+                    h.messageKey() == null ? h.message() : i18n.text(h.messageKey(), h.args(), h.message(), locale));
+            d.put("shortfall", money(h.shortfall()));
+            out.add(d);
+        }
+        return out;
+    }
+
+    static List<Map<String, Object>> hints(
+            CartApi.CartShopGroup g, ComponentProvider.PageContext ctx, ShopMessages i18n) {
+        List<Map<String, Object>> out = hints(g.hints(), ctx, i18n);
+        if (!out.isEmpty()) {
             return out;
         }
         for (String text : g.promotionHints()) {

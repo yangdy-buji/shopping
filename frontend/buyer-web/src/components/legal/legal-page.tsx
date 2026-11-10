@@ -16,15 +16,24 @@ export function LegalPage({
   children: ReactNode;
 }) {
   return (
+    <LegalShell title={title} lastUpdated={LEGAL_LAST_UPDATED}>
+      {intro && <div className="space-y-3">{intro}</div>}
+      <div className="legal-body space-y-6">{children}</div>
+    </LegalShell>
+  );
+}
+
+/** 页面外壳（标题与 Last updated）：静态页与 CMS 版本共用，保证 HTML 结构相同（变更 iteration-5 #520）。 */
+export function LegalShell({ title, lastUpdated, children }: { title: string; lastUpdated: string; children: ReactNode }) {
+  return (
     <article className="mx-auto max-w-3xl space-y-6 leading-relaxed" aria-labelledby="legal-title">
       <header className="space-y-1">
         <h1 id="legal-title" className="text-2xl font-semibold">
           {title}
         </h1>
-        <p className="text-sm text-ink-muted">Last updated: {LEGAL_LAST_UPDATED}</p>
+        <p className="text-sm text-ink-muted">Last updated: {lastUpdated}</p>
       </header>
-      {intro && <div className="space-y-3">{intro}</div>}
-      <div className="legal-body space-y-6">{children}</div>
+      {children}
     </article>
   );
 }

@@ -6,6 +6,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.notification.api.NotificationError;
 import com.yuanyuan.notification.api.NotificationTemplateApi;
+import com.yuanyuan.notification.domain.ConditionExpr;
 import com.yuanyuan.notification.domain.TemplateRenderer;
 import com.yuanyuan.notification.domain.TemplateVariables;
 import com.yuanyuan.notification.infrastructure.EventTemplateMappingMapper;
@@ -39,6 +40,7 @@ class NotificationTemplateService implements NotificationTemplateApi {
     private static final int BODY_MAX = 20_000;
     private static final int SUBJECT_MAX = 255;
     private static final Pattern CHANNEL_NAME = Pattern.compile("\"([A-Z]+)\"");
+    private static final Pattern LOCALE = Pattern.compile("^[a-z]{2}-[A-Z]{2}$");
     /** 营销页脚的法定要素（CAN-SPAM：退订方式与实体地址），缺了发出去就违规。 */
     private static final Map<String, Set<String>> REQUIRED =
             Map.of(SendPolicy.FOOTER_TEMPLATE, Set.of("unsubscribeUrl", "companyName", "companyAddress"));
@@ -198,7 +200,7 @@ class NotificationTemplateService implements NotificationTemplateApi {
     public TemplatePreviewView preview(TemplateKey key, String subject, String body, Map<String, String> variables) {
         List<NotificationTemplateRow> rows = versions(key);
         Map<String, String> values = new HashMap<>();
-        allowedVariables(rows).forEach(v -> values.put(v, "[" + v + "]"));
+        allowedVariables(key, rows).forEach(v -> values.put(v, "[" + v + "]"));
         TemplateVariables.of(subject, body).forEach(v -> values.putIfAbsent(v, "[" + v + "]"));
         if (variables != null) {
             values.putAll(variables);
@@ -243,10 +245,14 @@ class NotificationTemplateService implements NotificationTemplateApi {
                     MessageText.variant(
                             NotificationError.NOTIFY_TEMPLATE_INVALID, "requiredMapping", row.templateCode));
         }
+        String condition = validatedCondition(row, cmd.filterExpr());
         String json = "[\"" + String.join("\",\"", channels) + "\"]";
         if (mappings.updateIfVersion(cmd.id(), cmd.enabled(), json, cmd.expectedVersion(), cmd.operatorId(), now())
                 != 1) {
             throw new BizException(NotificationError.NOTIFY_TEMPLATE_CONFLICT);
+        }
+        if (!condition.equals(row.filterExpr == null ? "" : row.filterExpr)) {
+            mappings.updateCondition(cmd.id(), condition);
         }
         return view(mappings.find(cmd.id()));
     }
@@ -265,7 +271,7 @@ class NotificationTemplateService implements NotificationTemplateApi {
             throw invalid("subject");
         }
         Set<String> used = TemplateVariables.of(subject, body);
-        Set<String> allowed = allowedVariables(rows);
+        Set<String> allowed = allowedVariables(key, rows);
         for (String v : used) {
             if (!allowed.contains(v)) {
                 throw new BizException(
@@ -282,10 +288,94 @@ class NotificationTemplateService implements NotificationTemplateApi {
         }
     }
 
-    private static Set<String> allowedVariables(List<NotificationTemplateRow> rows) {
-        return firstOf(rows, ACTIVE)
-                .map(r -> TemplateVariables.of(r.subject, r.body))
-                .orElseGet(TreeSet::new);
+    /** 当前语言的 ACTIVE；新语言还没发布过时以默认语言为准（事件负载是同一份）。 */
+    private Set<String> allowedVariables(TemplateKey key, List<NotificationTemplateRow> rows) {
+        Optional<NotificationTemplateRow> active = firstOf(rows, ACTIVE);
+        if (active.isEmpty() && !NotificationSendService.DEFAULT_LOCALE.equals(key.locale())) {
+            active = templates
+                    .selectList(new QueryWrapper<NotificationTemplateRow>()
+                            .eq("template_code", key.templateCode())
+                            .eq("channel", key.channel())
+                            .eq("locale", NotificationSendService.DEFAULT_LOCALE)
+                            .eq("status", ACTIVE))
+                    .stream()
+                    .findFirst();
+        }
+        return active.map(r -> TemplateVariables.of(r.subject, r.body)).orElseGet(TreeSet::new);
+    }
+
+    @Override
+    @Transactional
+    public TemplateDetailView createLocale(TemplateKey source, String locale, long operatorId) {
+        if (locale == null || !LOCALE.matcher(locale).matches()) {
+            throw invalid("locale");
+        }
+        NotificationTemplateRow from = firstOf(versions(source), ACTIVE)
+                .orElseThrow(() -> new BizException(NotificationError.NOTIFY_TEMPLATE_UNKNOWN));
+        TemplateKey target = new TemplateKey(source.templateCode(), source.channel(), locale);
+        Long existing = templates.selectCount(new QueryWrapper<NotificationTemplateRow>()
+                .eq("template_code", target.templateCode())
+                .eq("channel", target.channel())
+                .eq("locale", locale));
+        if (existing != null && existing > 0) {
+            throw new BizException(NotificationError.NOTIFY_TEMPLATE_CONFLICT);
+        }
+        LocalDateTime now = now();
+        NotificationTemplateRow row = new NotificationTemplateRow();
+        row.templateCode = from.templateCode;
+        row.channel = from.channel;
+        row.locale = locale;
+        row.category = from.category;
+        row.subject = from.subject;
+        row.body = from.body;
+        row.version = 1;
+        row.status = DRAFT;
+        row.updatedBy = operatorId;
+        row.createdAt = now;
+        row.updatedAt = now;
+        try {
+            templates.insert(row);
+        } catch (org.springframework.dao.DuplicateKeyException e) {
+            throw new BizException(NotificationError.NOTIFY_TEMPLATE_CONFLICT);
+        }
+        return detail(target, versions(target));
+    }
+
+    /** 条件校验：语法、合规必发不能带条件、变量必须是模板已有的（写错名字会让条件永远不成立）。 */
+    private String validatedCondition(EventTemplateMappingMapper.MappingRow row, String expr) {
+        if (expr == null) {
+            return row.filterExpr == null ? "" : row.filterExpr;
+        }
+        String e = expr.strip();
+        if (e.isEmpty()) {
+            return "";
+        }
+        if (REQUIRED_MAPPINGS.contains(row.templateCode)) {
+            throw new BizException(
+                    NotificationError.NOTIFY_TEMPLATE_INVALID,
+                    MessageText.variant(
+                            NotificationError.NOTIFY_TEMPLATE_INVALID, "requiredMappingCondition", row.templateCode));
+        }
+        ConditionExpr parsed;
+        try {
+            parsed = ConditionExpr.parse(e);
+        } catch (ConditionExpr.InvalidConditionException ex) {
+            throw invalid("condition");
+        }
+        Set<String> known = new TreeSet<>();
+        for (String channel : view(row).channels()) {
+            TemplateKey key = new TemplateKey(row.templateCode, channel, NotificationSendService.DEFAULT_LOCALE);
+            known.addAll(allowedVariables(key, versions(key)));
+        }
+        known.add(ConditionExpr.TAGS_VARIABLE);
+        for (String field : parsed.fields()) {
+            if (!known.contains(field)) {
+                throw new BizException(
+                        NotificationError.NOTIFY_TEMPLATE_INVALID,
+                        MessageText.variant(NotificationError.NOTIFY_TEMPLATE_INVALID, "conditionField", field));
+            }
+        }
+        return e;
     }
 
     private List<NotificationTemplateRow> versions(TemplateKey key) {
@@ -306,7 +396,7 @@ class NotificationTemplateService implements NotificationTemplateApi {
                 key.channel(),
                 key.locale(),
                 rows.get(0).category,
-                List.copyOf(allowedVariables(rows)),
+                List.copyOf(allowedVariables(key, rows)),
                 REQUIRED.getOrDefault(key.templateCode(), Set.of()).stream()
                         .sorted()
                         .toList(),
@@ -333,6 +423,7 @@ class NotificationTemplateService implements NotificationTemplateApi {
                 r.templateCode,
                 channels,
                 r.conditionExpr,
+                r.filterExpr == null ? "" : r.filterExpr,
                 Boolean.TRUE.equals(r.enabled),
                 r.version,
                 instant(r.updatedAt),

@@ -8,6 +8,7 @@ import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.crypto.SecurityKeys;
 import com.yuanyuan.common.crypto.SignedTokens;
+import com.yuanyuan.common.job.JobDeadlineSupport;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.events.fulfillment.DelayNoticeResponded;
 import com.yuanyuan.events.fulfillment.DelayNoticeSent;
@@ -32,9 +33,11 @@ import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -236,6 +239,43 @@ class DelayService {
     }
 
     /** ShipDelayConsentJob：到截止仍未回复的通知——可视为同意的记 DEEMED，须明确同意的自动取消。 */
+    static String unshippedSql() {
+        return FulfillmentStore.UNSHIPPED.stream().map(x -> "'" + x + "'").collect(Collectors.joining(", "));
+    }
+
+    /** 大盘按单重放（变更 iteration-5 #533）：与 scanOverdue 同一个 sendNotice，未到提前量不发，已通知不重发。 */
+    JobDeadlineSupport.ReplayOutcome replayNotice(String deliveryNo) {
+        DeliveryOrderRow d = s.deliveries.selectOne(new QueryWrapper<DeliveryOrderRow>().eq("delivery_no", deliveryNo));
+        if (d == null) {
+            return JobDeadlineSupport.ReplayOutcome.NOT_FOUND;
+        }
+        if (!FulfillmentStore.UNSHIPPED.contains(d.status)) {
+            return JobDeadlineSupport.ReplayOutcome.ALREADY_DONE;
+        }
+        return Boolean.TRUE.equals(tx.execute(t -> sendNotice(deliveryNo)))
+                ? JobDeadlineSupport.ReplayOutcome.EXECUTED
+                : JobDeadlineSupport.ReplayOutcome.NOT_DUE;
+    }
+
+    /** 大盘按单重放（变更 iteration-5 #533）：与 resolveExpired 同一个 resolve；只处理这张发货单已过回复截止的通知。 */
+    JobDeadlineSupport.ReplayOutcome replayConsent(String deliveryNo) {
+        List<DelayNoticeRow> all = notices.selectList(new QueryWrapper<DelayNoticeRow>().eq("delivery_no", deliveryNo));
+        if (all.isEmpty()) {
+            return JobDeadlineSupport.ReplayOutcome.NOT_FOUND;
+        }
+        LocalDateTime now = s.nowLdt();
+        List<DelayNoticeRow> due = all.stream()
+                .filter(n -> n.response == null && n.consentDeadlineAt != null && !n.consentDeadlineAt.isAfter(now))
+                .toList();
+        if (due.isEmpty()) {
+            return all.stream().allMatch(n -> n.response != null)
+                    ? JobDeadlineSupport.ReplayOutcome.ALREADY_DONE
+                    : JobDeadlineSupport.ReplayOutcome.NOT_DUE;
+        }
+        due.forEach(n -> tx.executeWithoutResult(t -> resolve(n)));
+        return JobDeadlineSupport.ReplayOutcome.EXECUTED;
+    }
+
     int resolveExpired(int limit) {
         List<DelayNoticeRow> due = notices.selectList(new QueryWrapper<DelayNoticeRow>()
                 .isNull("response")

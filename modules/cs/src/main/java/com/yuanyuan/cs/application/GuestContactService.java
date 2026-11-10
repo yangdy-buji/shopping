@@ -15,8 +15,10 @@ import java.util.Map;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 游客联系表单（一期收尾 A5，变更 iteration-4 #304）：GUEST 工单 + cs_contact 密文 + 不含正文的受理回执。
@@ -27,6 +29,11 @@ class GuestContactService implements GuestContactApi {
 
     /** 受理回执模板（只含工单号与回复时效，不含正文）。 */
     static final String RECEIPT_TEMPLATE = "CS_GUEST_CASE_RECEIVED";
+    /**
+     * 系统内回复模板。走 sendNow 的重发载荷（不进 NOT_RETRIED，变更 iteration-5 #551）：回复不是一次性内容，渠道抖动时丢了买家就等不到；
+     * 载荷加密、最多存 6 小时（与受理回执相同）。游客没有账号，隐私删除按收件人 id 删不到这份载荷，靠 TTL 自然过期。
+     */
+    static final String REPLY_TEMPLATE = "CS_GUEST_REPLY";
 
     private static final Logger log = LoggerFactory.getLogger(GuestContactService.class);
     private static final Pattern EMAIL =
@@ -35,8 +42,17 @@ class GuestContactService implements GuestContactApi {
     private final CaseService cases;
     private final GuestContacts contacts;
     private final NotificationSendApi notifications;
+    private final TransactionTemplate tx;
+    private final JdbcClient jdbc;
 
-    GuestContactService(CaseService cases, GuestContacts contacts, NotificationSendApi notifications) {
+    GuestContactService(
+            CaseService cases,
+            GuestContacts contacts,
+            NotificationSendApi notifications,
+            TransactionTemplate tx,
+            JdbcClient jdbc) {
+        this.tx = tx;
+        this.jdbc = jdbc;
         this.cases = cases;
         this.contacts = contacts;
         this.notifications = notifications;
@@ -96,6 +112,40 @@ class GuestContactService implements GuestContactApi {
     @Override
     public ContactView revealContact(String caseNo) {
         return contacts.reveal(caseNo);
+    }
+
+    @Override
+    public GuestReplyResult reply(GuestReplyCommand cmd) {
+        ContactView contact = contacts.reveal(cmd.caseNo());
+        if (contact == null || contact.email() == null || contact.email().isBlank()) {
+            return null;
+        }
+        String requestId = cmd.requestId() == null ? "" : cmd.requestId().strip();
+        if (requestId.isEmpty() || requestId.length() > 64) {
+            throw CsSupport.invalid(
+                    "requestId", MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "cs.requestIdRequired"));
+        }
+        // 时间线与幂等登记同一事务；已登记的重复请求只再取一次发送结果（发送日志去重）
+        tx.executeWithoutResult(s -> {
+            int first = jdbc.sql("INSERT IGNORE INTO cs_guest_reply (case_no, request_id, operator_id, created_at)"
+                            + " VALUES (:no, :rid, :op, UTC_TIMESTAMP(3))")
+                    .param("no", cmd.caseNo())
+                    .param("rid", requestId)
+                    .param("op", cmd.operatorId())
+                    .update();
+            if (first == 1) {
+                cases.addNote(cmd.caseNo(), cmd.content(), CaseVisibility.REQUESTER.name(), cmd.operatorId());
+            }
+        });
+        NotificationSendApi.SendResult r = notifications.sendNow(new NotificationSendApi.SendNowCommand(
+                "guest-reply-" + cmd.caseNo() + "-" + requestId,
+                REPLY_TEMPLATE,
+                "EMAIL",
+                "GUEST",
+                0,
+                contact.email(),
+                Map.of("caseNo", cmd.caseNo(), "message", cmd.content())));
+        return new GuestReplyResult(cmd.caseNo(), r.status());
     }
 
     /** 回执在提交后发送（sendNow 在事务中登记到提交后）；失败只记工单号，不影响受理。 */

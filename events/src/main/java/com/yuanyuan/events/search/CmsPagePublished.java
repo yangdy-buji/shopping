@@ -4,8 +4,9 @@ import com.yuanyuan.common.DomainEvent;
 import java.time.Instant;
 
 /**
- * 内容页发布（cms-events，系统交互 §5；变更 iteration-5 #245）。bizNo = slug。一期只发布 HELP 页（materialChange 恒为 false，
- * 没有 POLICY_UPDATE 群发）；买家端页面缓存按 60 秒过期，不消费本事件。
+ * 内容页发布（cms-events，系统交互 §5；变更 iteration-5 #245）。bizNo = slug。HELP 与 POLICY 都发。消费方：通知（materialChange = true → POLICY_UPDATE 分批告知）、
+ * web-buyer（失效买家站缓存）、配置（Terms 生效时更新 site.legal.terms-version）。定时生效的版本到点再发一次（materialChange = false），
+ * 所以 effectiveAt 晚于 occurredAt 表示还没生效（变更 iteration-5 #520–#526）。
  */
 public record CmsPagePublished(
         String eventId,

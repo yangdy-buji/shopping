@@ -18,6 +18,7 @@ public class CmsPageVersionRow {
     public Boolean materialChange;
     public LocalDateTime effectiveAt;
     public String status;
+    public LocalDateTime effectiveAnnouncedAt;
     public Long publishedBy;
     public LocalDateTime publishedAt;
     public Long createdBy;

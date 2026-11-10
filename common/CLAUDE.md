@@ -63,3 +63,8 @@
 
 ## 小功能收尾 F2（变更 iteration-5 #500）
 - `common.ext.ExtensionExecutor`：扩展点执行器（`first` / `all` / `reduce`，策略看扩展点的 `@ExtensionPointSpec`）。单例就绪后收集实现并校验，校验失败即启动失败；单测 `ExtensionExecutor.of(...)`。测试 `ext/ExtensionExecutorTest`；全仓守护 app `ExtensionCatalogGuardTest`、`ArchitectureRules`
+
+## 一期剩余功能 G（变更 iteration-5 #531–#533）
+- `job.JobRound.add(n)` / `reported()`：本轮累计处理量（不随心跳清零），大盘用；没上报为空
+- `job.JobDeadlineSupport`：有截止字段的任务给大盘的最早截止与按单重放（领域模块实现，web-admin 收集）
+- `CsrfFilter.PUBLIC_POLICY_PREFIX`（/api/buyer/v1/policies/ 不下发 XSRF Cookie）
