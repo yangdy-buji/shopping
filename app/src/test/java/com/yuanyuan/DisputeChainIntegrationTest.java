@@ -631,6 +631,7 @@ class DisputeChainIntegrationTest {
                 webhook(disputeEvent("charge.dispute.created", dp, c, "warning_needs_response", List.of()));
         assertThat(inquiry.statusCode()).isEqualTo(200);
         await().atMost(Duration.ofSeconds(20))
+                .ignoreExceptions()
                 .untilAsserted(() -> assertThat(jdbc.sql("SELECT inquiry FROM pay_dispute WHERE channel_dispute_id = ?")
                                 .param(dp)
                                 .query(Integer.class)
@@ -646,10 +647,12 @@ class DisputeChainIntegrationTest {
         webhook(disputeEvent(
                 "charge.dispute.updated", dp, c, "needs_response", List.of(bt("txn_" + tag + "c1", -c.cents(), 1500))));
         await().atMost(Duration.ofSeconds(30))
+                .ignoreExceptions()
                 .untilAsserted(() -> assertThat(events.of(DisputeOpened.class))
                         .anySatisfy(e -> assertThat(e.parentOrderNo()).isEqualTo(c.parent())));
         String disputeNo = disputeNo(dp);
         await().atMost(Duration.ofSeconds(20))
+                .ignoreExceptions()
                 .untilAsserted(
                         () -> assertThat(jdbc.sql("SELECT dispute_hold FROM delivery_order WHERE delivery_no = ?")
                                         .param(deliveryNo)
@@ -662,6 +665,7 @@ class DisputeChainIntegrationTest {
         HttpResponse<String> efw = webhook(efwEvent(warning, c));
         assertThat(efw.statusCode()).as(efw.body()).isEqualTo(200);
         await().atMost(Duration.ofSeconds(30))
+                .ignoreExceptions()
                 .untilAsserted(() -> assertThat(jdbc.sql(
                                         "SELECT COUNT(*) FROM order_log WHERE order_no = ? AND event = 'EFW_MANUAL_REVIEW'")
                                 .param(c.orderNo())
@@ -680,14 +684,17 @@ class DisputeChainIntegrationTest {
                 "won",
                 List.of(bt("txn_" + tag + "c1", -c.cents(), 1500), bt("txn_" + tag + "c2", c.cents(), 0))));
         await().atMost(Duration.ofSeconds(30))
+                .ignoreExceptions()
                 .untilAsserted(() -> assertThat(events.of(DisputeClosed.class)).anySatisfy(e -> {
                     assertThat(e.disputeNo()).isEqualTo(disputeNo);
                     assertThat(e.outcome()).isEqualTo("WON");
                 }));
         await().atMost(Duration.ofSeconds(20))
+                .ignoreExceptions()
                 .untilAsserted(
                         () -> assertThat(flows(c.parent())).containsEntry("DISPUTE_REVERSAL:1", money(c.cents())));
         await().atMost(Duration.ofSeconds(20))
+                .ignoreExceptions()
                 .untilAsserted(
                         () -> assertThat(jdbc.sql("SELECT dispute_hold FROM delivery_order WHERE delivery_no = ?")
                                         .param(deliveryNo)
