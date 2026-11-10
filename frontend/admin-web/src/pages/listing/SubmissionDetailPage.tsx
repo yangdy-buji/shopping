@@ -40,7 +40,7 @@ export function SubmissionDetailPage() {
   const s = d?.submission;
   const issues = s?.issues ?? [];
   const refresh = () => qc.invalidateQueries({ queryKey: ["listing-submission", submissionNo] });
-  const fail = (e: unknown) => message.error(errorMessage(e, t("操作失败")));
+  const fail = (e: unknown) => void message.error(errorMessage(e, t("操作失败")));
 
   const select = (line?: number) => {
     setSelected(line);

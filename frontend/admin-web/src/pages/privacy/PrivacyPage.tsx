@@ -22,7 +22,7 @@ const open = (s?: string) => s === "RECEIVED" || s === "IN_PROGRESS";
 
 function useFail() {
   const { message } = App.useApp();
-  return (e: unknown) => message.error(errorMessage(e, tr("操作失败")));
+  return (e: unknown) => void message.error(errorMessage(e, tr("操作失败")));
 }
 
 /**

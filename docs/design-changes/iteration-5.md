@@ -597,3 +597,5 @@ dev main 81ef18d 全量功能验证发现的 1 个功能缺陷（D1）与 4 个�
 | 602 | 告警规则校验加注解检查 | `scripts/check-alert-rules.py` 解析 summary / description：含 `$` 或 `{{` `}}` 不成对即失败；对旧文件报 28 处，现文件 0 处；自测 2 条 | 守护 | 工程与交付 |
 | 603 | 演示：preferences.py 第 3 步等待 | 触发弃购任务前等待由 2 秒改为 35 秒：worker 侧 sys_config 最多缓存 30 秒，新开关与 min-age 未传播时任务不发信 | 脚本问题 | 通知 |
 | 604 | 仓库迁移 | GitHub 远端由 yangdy-buji/shopping 迁到 voyageseekllc/shopping（原账号写入因邮箱验证受限）；自托管 runner 重新注册（launchd `actions.runner.voyageseekllc-shopping.shopping-dev-mac`），仓库变量 STAGING_SYNTHETIC_ENABLED 已复制；CLAUDE.md、runner runbook、ci.yml 注释同步 | 运维 | 工程与交付 |
+| 605 | 后台：mutation 回调返回 antd message 的 thenable | `const fail = (e) => message.error(...)` 之类箭头函数直接返回 `message.xxx()`；antd 返回的是“提示关闭时才 resolve”的 thenable，TanStack Query 会 await onError / onSuccess 的返回值，mutation 一直 pending：按钮转圈、弹窗取消不了，直到提示消失（dev 技能包“暂存当前版本”对已发布版本 409 后复现，组件测试复现）。22 处统一改为 `=> void message.xxx(...)`；`src/callbacks.test.ts` 扫描源码拦截；技能包页补 409 组件测试；E2E 已发布分支断言改为 `toBeHidden()`（antd 关闭后保留 DOM） | 缺陷 | 管理后台 |
+

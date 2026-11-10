@@ -419,7 +419,7 @@ export function GuestReply({ caseNo }: { caseNo: string }) {
         setRequestId(newIdempotencyKey());
         qc.invalidateQueries();
       },
-      (e) => message.error(errorText(e, t("发送失败"))),
+      (e) => void message.error(errorText(e, t("发送失败"))),
     );
   return (
     <>
@@ -444,7 +444,7 @@ export function GuestContact({ caseNo }: { caseNo: string }) {
         setContact(c);
         setOpen(false);
       },
-      (e) => message.error(errorText(e, t("查看失败"))),
+      (e) => void message.error(errorText(e, t("查看失败"))),
     );
   if (contact) {
     return (

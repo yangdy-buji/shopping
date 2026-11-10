@@ -32,7 +32,7 @@ function TemplateDrawer({ item, onClose }: { item: NotifyTemplateItem; onClose: 
     qc.invalidateQueries({ queryKey: ["notify-template", code, channel, locale] });
     qc.invalidateQueries({ queryKey: ["notify-templates"] });
   };
-  const fail = (e: unknown) => message.error(errorMessage(e, tr("操作失败")));
+  const fail = (e: unknown) => void message.error(errorMessage(e, tr("操作失败")));
 
   const save = async () => {
     const v = await form.validateFields();

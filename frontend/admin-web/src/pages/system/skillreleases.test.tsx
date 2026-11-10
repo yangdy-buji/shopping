@@ -55,6 +55,21 @@ describe("发品技能包发布", () => {
     await waitFor(() => expect(calls.find((c) => c.method === "POST")?.body).toEqual({ baseUrl: "https://open.example.test" }));
   });
 
+  it("暂存被拒（版本已发布 409）后按钮立即结束转圈（回调不返回 message 的 thenable）", async () => {
+    serve(
+      session,
+      { ...overview, body: { ...overview.body, configuredBaseUrl: "https://open.example.test" } },
+      { method: "POST", path: base, status: 409, body: { code: "LISTING_SKILL_VERSION_PUBLISHED", message: "This version is already published" } },
+      { path: base, body: [] },
+    );
+    renderPage(<SkillReleasesPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "暂存当前版本" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: /暂\s*存/ }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: /暂\s*存/ }).className).not.toContain("ant-btn-loading"));
+  });
+
   it("另一名员工复核：带校验和发布", async () => {
     serve(
       session,

@@ -32,7 +32,7 @@ export function LibraryTab() {
   const categories = useQuery({ queryKey: ["catalog-categories"], queryFn: catalogApi.categories });
   const brands = useQuery({ queryKey: ["catalog-brands"], queryFn: catalogApi.brands });
   const attributes = useQuery({ queryKey: ["catalog-attributes"], queryFn: catalogApi.attributes });
-  const fail = (e: unknown) => message.error(errorMessage(e, t("操作失败")));
+  const fail = (e: unknown) => void message.error(errorMessage(e, t("操作失败")));
   const refreshProducts = () => qc.invalidateQueries({ queryKey: ["library-products"] });
 
   const statusAction = (p: ProductItem, kind: "retire" | "block") =>
@@ -154,7 +154,7 @@ export function LibraryTab() {
                 requestId: crypto.randomUUID(),
               });
               setCreatingProduct(false);
-              r.issues?.forEach((i) => message.warning(i.message));
+              r.issues?.forEach((i) => void message.warning(i.message));
               message.success(t("已建品"));
               void refreshProducts();
               void qc.invalidateQueries({ queryKey: ["library-families"] });

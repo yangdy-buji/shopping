@@ -461,7 +461,7 @@ function CounterContactModal({ caseNo, onClose }: { caseNo: string; onClose: () 
       okText={t("查看")}
       okButtonProps={{ disabled: !reason.trim() }}
       onOk={() =>
-        csApi.revealCounterContact(caseNo, reason.trim()).then(setContact, (e) => message.error(errorText(e, t("查看失败"))))
+        csApi.revealCounterContact(caseNo, reason.trim()).then(setContact, (e) => void message.error(errorText(e, t("查看失败"))))
       }
     >
       {contact ? (

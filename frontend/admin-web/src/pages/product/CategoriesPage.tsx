@@ -48,7 +48,7 @@ function find(nodes: CategoryItem[] = [], id?: string): CategoryItem | undefined
 
 function useFail() {
   const { message } = App.useApp();
-  return (e: unknown) => message.error(errorMessage(e, t("操作失败")));
+  return (e: unknown) => void message.error(errorMessage(e, t("操作失败")));
 }
 
 /** 类目与属性（管理后台 #2、#3）：后台类目树与属性模板、属性、品牌、前台类目映射。 */
