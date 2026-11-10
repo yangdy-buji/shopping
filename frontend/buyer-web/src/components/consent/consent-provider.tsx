@@ -11,11 +11,13 @@ import {
   effectiveConsent,
   pendingVisitorId,
   readBrowserConsent,
+  setConsentTextVersion,
   syncConsent,
   syncGpc,
   writeBrowserConsent,
   type ConsentState,
 } from "@/lib/consent";
+import type { ConsentBannerConfig } from "@/lib/site";
 
 /**
  * Cookie 同意层（厂商中立，用户决定 #5）：首次访问横幅 + 偏好中心，GPC 自动视为退出出售 / 共享并显示已识别，
@@ -49,7 +51,17 @@ export function useConsent(): ConsentContextValue {
   return useContext(ConsentContext) ?? NO_CONSENT;
 }
 
-export function ConsentProvider({ children, legalPages }: { children: ReactNode; legalPages: boolean }) {
+export function ConsentProvider({
+  children,
+  legalPages,
+  config,
+}: {
+  children: ReactNode;
+  legalPages: boolean;
+  config?: ConsentBannerConfig;
+}) {
+  // 先定版本再读 Cookie：版本不同的旧选择视为没做过选择（重新询问）
+  setConsentTextVersion(config?.textVersion);
   const [ready, setReady] = useState(false);
   const [state, setState] = useState<ConsentState | null>(null);
   const [gpc, setGpc] = useState(false);
@@ -102,8 +114,8 @@ export function ConsentProvider({ children, legalPages }: { children: ReactNode;
   return (
     <ConsentContext.Provider value={value}>
       {children}
-      {ready && !state && !prefsOpen && (
-        <ConsentBanner gpc={gpc} legalPages={legalPages} onSave={save} onManage={openPreferences} />
+      {ready && !state && !prefsOpen && config?.bannerEnabled !== false && (
+        <ConsentBanner gpc={gpc} legalPages={legalPages} title={config?.title} body={config?.body} onSave={save} onManage={openPreferences} />
       )}
       {prefsOpen && (
         <PreferenceCenter
@@ -133,11 +145,16 @@ function GpcNotice() {
 function ConsentBanner({
   gpc,
   legalPages,
+  title,
+  body,
   onSave,
   onManage,
 }: {
   gpc: boolean;
   legalPages: boolean;
+  /** 后台配置的文案（纯文本），为空用内置文案 */
+  title?: string;
+  body?: string;
   onSave: (c: { analytics: boolean; advertising: boolean }) => void;
   onManage: () => void;
 }) {
@@ -147,10 +164,10 @@ function ConsentBanner({
       className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface shadow-[0_-2px_8px_rgba(0,0,0,0.08)]"
     >
       <div className="mx-auto max-w-6xl space-y-3 px-4 py-4">
-        <h2 className="text-base font-semibold">Your cookie choices</h2>
+        <h2 className="text-base font-semibold">{title ?? "Your cookie choices"}</h2>
         <p className="text-sm">
-          We use essential cookies to run this site. With your permission we would also use analytics cookies to
-          understand how the site is used. We do not load analytics or advertising tools unless you allow them.
+          {body ??
+            "We use essential cookies to run this site. With your permission we would also use analytics cookies to understand how the site is used. We do not load analytics or advertising tools unless you allow them."}
           {legalPages && (
             <>
               {" "}

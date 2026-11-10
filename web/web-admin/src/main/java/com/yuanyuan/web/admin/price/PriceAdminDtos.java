@@ -35,6 +35,15 @@ final class PriceAdminDtos {
 
     record PriceMsrpRequest(String offerId, PriceMoney amount, String evidenceRef) {}
 
+    record PriceMsrpEvidenceUploadRequest(String offerId, String contentType, Long contentLength) {}
+
+    /** PUT uploadUrl 时必须带 headers；fileKey 填进 evidenceRef。 */
+    record PriceMsrpEvidenceTicket(String fileKey, String uploadUrl, java.util.Map<String, String> headers) {}
+
+    record PriceMsrpEvidenceUrlRequest(String fileKey) {}
+
+    record PriceMsrpEvidenceUrl(String url) {}
+
     record PriceIdResponse(String priceId) {}
 
     record PriceDecisionRequest(Boolean approve, String reason) {}

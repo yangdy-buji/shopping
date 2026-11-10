@@ -13,6 +13,7 @@ public enum ConfigError implements ErrorCode {
     CONFIG_VERSION_CONFLICT(ErrorCategory.CONFLICT, "This setting was changed by someone else. Refresh and try again."),
     /** 定时任务未登记（变更 iteration-5 #240）。 */
     CONFIG_JOB_NOT_FOUND(ErrorCategory.NOT_FOUND, "This job does not exist."),
+    CONFIG_JOB_REPLAY_UNSUPPORTED(ErrorCategory.INVALID_ARGUMENT, "This job does not support replay by order number."),
     /** 不在手动执行白名单。 */
     CONFIG_JOB_MANUAL_FORBIDDEN(ErrorCategory.INVALID_ARGUMENT, "This job can't be run manually."),
     /** 同一任务已有排队或执行中的手动执行。 */

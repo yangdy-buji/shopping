@@ -18,6 +18,9 @@ public interface CmsPageApi {
 
     Optional<HelpPageView> findHelpPage(String slug);
 
+    /** 政策页当前生效版本（变更 iteration-5 #520）；帮助中心的目录与详情不含政策页。 */
+    Optional<PolicyPageView> findPolicyPage(String slug);
+
     // ---------------------------------------------------------------- 管理后台
 
     List<CmsPageAdminView> listPages();
@@ -35,18 +38,30 @@ public interface CmsPageApi {
     CmsPageDetailView updateMeta(UpdateCmsMetaCommand cmd);
 
     /**
-     * 发布当前草稿。effectiveAt 为空或已过 = 立即生效，将来时间 = 定时生效（到点前买家仍看上一版）。发 CmsPagePublished。
+     * 发布当前草稿。effectiveAt 为空或已过 = 立即生效，将来时间 = 定时生效（到点前买家仍看上一版）。发 CmsPagePublished；
+     * 定时版本到点时由 search.cms-effective-sweep 再发一次（materialChange = false，买家端据此失效缓存）。
+     * materialChange 只允许 POLICY（触发 POLICY_UPDATE 分批告知，发布即告知、邮件写明生效日）。
      *
-     * @throws com.yuanyuan.common.BizException CMS_PAGE_NO_DRAFT
+     * @throws com.yuanyuan.common.BizException CMS_PAGE_NO_DRAFT、CMS_PAGE_INVALID（HELP 不能标重大变更；政策页模板不合法）
      */
     CmsPageDetailView publish(PublishCmsPageCommand cmd);
 
-    /** 下线（买家端 404，版本保留）或恢复（有已发布版本回到 PUBLISHED，否则 DRAFT）。 */
+    /**
+     * 下线（买家端 404，版本保留）或恢复（有已发布版本回到 PUBLISHED，否则 DRAFT）。
+     *
+     * @throws com.yuanyuan.common.BizException CMS_PAGE_POLICY_NOT_ARCHIVABLE 政策页是法定披露，不能下线，只能发新版
+     */
     CmsPageDetailView setArchived(long pageId, boolean archived, int expectedVersion, long operatorId);
+
+    /** 把到点的定时版本再通告一次（幂等，条件更新）；由 worker 每分钟调用。 @return 通告条数 */
+    int announceDueVersions();
 
     record HelpPageSummary(String slug, String title, String category, Instant updatedAt) {}
 
     record HelpPageView(String slug, String title, String category, String body, int versionNo, Instant effectiveAt) {}
+
+    /** @param body 受限模板（见 PolicyTemplateValidator），事实值与站点配置由买家端渲染时插值 */
+    record PolicyPageView(String slug, String title, String body, int versionNo, Instant effectiveAt) {}
 
     /**
      * @param liveVersionNo 买家当前看到的版本（无则为空）
@@ -72,6 +87,7 @@ public interface CmsPageApi {
             String title,
             String body,
             String changeSummary,
+            boolean materialChange,
             String status,
             Instant effectiveAt,
             Long publishedBy,
@@ -95,5 +111,10 @@ public interface CmsPageApi {
     record UpdateCmsMetaCommand(
             long pageId, String category, Integer sortOrder, int expectedVersion, long operatorId) {}
 
-    record PublishCmsPageCommand(long pageId, Instant effectiveAt, int expectedVersion, long operatorId) {}
+    record PublishCmsPageCommand(
+            long pageId, Instant effectiveAt, boolean materialChange, int expectedVersion, long operatorId) {
+        public PublishCmsPageCommand(long pageId, Instant effectiveAt, int expectedVersion, long operatorId) {
+            this(pageId, effectiveAt, false, expectedVersion, operatorId);
+        }
+    }
 }

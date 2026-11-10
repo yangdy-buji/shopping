@@ -49,6 +49,8 @@ import { ShippingSettingsPage } from "./pages/fulfillment/ShippingSettingsPage";
 import { PrivacyPage, PrivacyRequestPage } from "./pages/privacy/PrivacyPage";
 
 import { HelpPagesPage } from "./pages/cms/HelpPagesPage";
+import { ConsentConfigPage } from "./pages/system/ConsentConfigPage";
+import { SendLogPage } from "./pages/system/SendLogPage";
 import { InspectionPage } from "./pages/listing/InspectionPage";
 import { RulesPage } from "./pages/listing/RulesPage";
 import { TagsPage } from "./pages/product/TagsPage";
@@ -95,6 +97,8 @@ export const router = createBrowserRouter([
       { path: "system/flows", element: <FlowsPage /> },
       { path: "cms/help", element: <HelpPagesPage /> },
       { path: "notification/templates", element: <NotificationTemplatesPage /> },
+      { path: "notification/send-log", element: <SendLogPage /> },
+      { path: "privacy/consent-config", element: <ConsentConfigPage /> },
       { path: "settlement/tax", element: <TaxConfigPage /> },
       { path: "listing/inspection", element: <InspectionPage /> },
       { path: "listing/rules", element: <RulesPage /> },

@@ -62,6 +62,7 @@ notification:
   - inbox_message
   - notification_preference
   - notification_retry_payload
+  - notification_broadcast
 inventory:
   - warehouse
   - warehouse_service_area
@@ -244,6 +245,7 @@ cs:
   - cs_case
   - cs_external_binding
   - cs_contact
+  - cs_guest_reply
   - cs_case_event
   - compensation_order
   - compensation_approval_rule

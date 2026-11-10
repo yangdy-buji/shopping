@@ -147,6 +147,10 @@ shop:
     # 默认回环与 Docker 内网（dev / staging 网关）；生产改为负载均衡所在子网（迭代 4 #120）
     trusted-proxies: ${TRUSTED_PROXIES:127.0.0.0/8,::1/128,172.16.0.0/12,192.168.0.0/16}
   # 浏览器可达的公网地址：域名方式由部署公共函数推导（www / admin / open.{base}，docs/runbook/domains.md），本机为 localhost 端口
+  buyer-web:
+    # 内容发布即失效买家站缓存（变更 iteration-5 #526）；任一为空则不调用，买家站靠 60 秒过期
+    internal-url: ${BUYER_WEB_INTERNAL_URL:}
+    revalidate-secret: ${BUYER_REVALIDATE_SECRET:}
   buyer:
     # 邮件链接、OIDC 回调（{base-url}/api/buyer/v1/auth/{provider}/callback）、拒付证据里的政策链接
     base-url: ${BUYER_BASE_URL:http://localhost:8000}

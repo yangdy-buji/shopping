@@ -22,7 +22,7 @@ public final class PromoNudges {
         return bySeller(quote(priced));
     }
 
-    static Map<Long, List<PromoHint>> bySeller(QuoteResult q) {
+    public static Map<Long, List<PromoHint>> bySeller(QuoteResult q) {
         Map<Long, List<PromoHint>> out = new LinkedHashMap<>();
         for (Nudge n : nudges(q)) {
             out.computeIfAbsent(n.sellerId(), k -> new ArrayList<>()).add(hint(n));

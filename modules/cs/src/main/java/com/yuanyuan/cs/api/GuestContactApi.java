@@ -22,6 +22,24 @@ public interface GuestContactApi {
      */
     ContactView revealContact(String caseNo);
 
+    /**
+     * 系统内回复游客（变更 iteration-5 #551，取代 #304 的“系统外邮件回复”）：回复进工单时间线（对请求方可见），邮件发到 cs_contact 解密出的地址，明文只用于这次发送，
+     * 不写日志、事件、审计。requestId 幂等：同一键不重复写时间线、不重复发信。在事务外调用（要拿到发送结果）。
+     *
+     * @return 工单不存在或不是站外请求方（已匿名化也算）返回 null
+     */
+    GuestReplyResult reply(GuestReplyCommand cmd);
+
+    record GuestReplyCommand(String caseNo, String requestId, String content, long operatorId) {
+        @Override
+        public String toString() {
+            return "GuestReplyCommand[caseNo=" + caseNo + ", requestId=" + requestId + "]";
+        }
+    }
+
+    /** @param deliveryStatus SENT / PENDING（等待重投）/ FAILED / SUPPRESSED */
+    record GuestReplyResult(String caseNo, String deliveryStatus) {}
+
     /** 明文联系方式，toString 掩码。phone / address 只有侵权通知的权利人填写（迭代 5 切片 5D），其他为空。 */
     record ContactView(String caseNo, String email, String name, String phone, String address) {
 

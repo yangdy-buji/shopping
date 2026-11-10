@@ -143,3 +143,8 @@
 
 ## 最后一轮全量验证（变更 iteration-5 #432）
 - 订单详情行 `LineResponse` 追加 `extAttrs`（买家可见的下单属性）；测试 `trade/OrderResponsesTest`
+
+## 一期剩余功能 G（变更 iteration-5 #520、#526、#531、#544）
+- `site/HelpController`：`GET /policies/{slug}`（PolicyPageResponse，public 60 秒，不下发 XSRF）
+- `site/BuyerCacheRevalidator`：CmsPagePublished（已生效的）→ buyer-web `/api/internal/revalidate`（shop.buyer-web.internal-url / revalidate-secret，任一为空不调用；失败只计 shop_buyer_revalidate_total）
+- `/site/settings` 追加 consentBannerEnabled、consentTitle、consentBody、consentTextVersion；结算页 shopGroup.promotionHints

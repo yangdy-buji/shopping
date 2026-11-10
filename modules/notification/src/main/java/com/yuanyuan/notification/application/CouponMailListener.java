@@ -29,6 +29,8 @@ class CouponMailListener {
     private static final Logger log = LoggerFactory.getLogger(CouponMailListener.class);
     static final String TEMPLATE = "COUPON_REFUND_REISSUED";
     static final String NOTICE = "COUPON_NOTICE";
+    /** 赔付与退款补发的券：买家应得的钱，到期提醒是交易类（变更 iteration-5 #552，修正 #485）。 */
+    static final String NOTICE_SERVICE = "COUPON_NOTICE_SERVICE";
 
     private final EventTemplateMappingMapper mappings;
     private final NotificationSendApi sender;
@@ -77,7 +79,9 @@ class CouponMailListener {
      */
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(CouponExpiring e) {
-        if (e.buyerId() <= 0 || !mappings.templates("CouponExpiring", "BUYER").contains(NOTICE)) {
+        // 赔付券（含退款补发）按交易类发，不经营销同意；营销券仍走 SendPolicy 的同意闸门
+        String template = "COMPENSATION".equals(e.source()) ? NOTICE_SERVICE : NOTICE;
+        if (e.buyerId() <= 0 || !mappings.templates("CouponExpiring", "BUYER").contains(template)) {
             return;
         }
         Optional<RecipientResolver.Recipient> to = recipients.resolve(e.buyerId());
@@ -90,8 +94,8 @@ class CouponMailListener {
         v.put("validTo", e.validTo() == null ? "" : InboxListener.date(e.validTo()));
         v.put("couponsUrl", buyerBaseUrl + "/account/coupons");
         sender.sendForEvent(new NotificationSendApi.SendNowCommand(
-                NOTICE + ":" + e.couponId(),
-                NOTICE,
+                template + ":" + e.couponId(),
+                template,
                 "EMAIL",
                 "BUYER",
                 e.buyerId(),

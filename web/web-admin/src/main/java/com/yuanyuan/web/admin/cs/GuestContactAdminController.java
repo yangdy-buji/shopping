@@ -41,6 +41,36 @@ class GuestContactAdminController {
 
     record GuestContactView(String caseNo, String email, String name, String phone, String address) {}
 
+    record GuestReplyRequest(String requestId, String content) {}
+
+    /** @param deliveryStatus SENT / PENDING（等待重投）/ FAILED / SUPPRESSED */
+    record GuestReplyResponse(String caseNo, String deliveryStatus) {}
+
+    @Operation(operationId = "csReplyGuest", summary = "回复游客（发邮件到工单的联系邮箱，坐席看不到地址；requestId 幂等，记审计，不记正文）")
+    @RequirePermission(Permissions.CS_CASE)
+    @PostMapping("/cases/{caseNo}/guest-reply")
+    GuestReplyResponse replyGuest(
+            @PathVariable String caseNo, @RequestBody GuestReplyRequest req, HttpServletRequest http) {
+        long operator = Auth.admin(http).accountId();
+        GuestContactApi.GuestReplyResult r = contacts.reply(new GuestContactApi.GuestReplyCommand(
+                caseNo, req == null ? null : req.requestId(), req == null ? null : req.content(), operator));
+        if (r == null) {
+            throw new BizException(CommonError.COMMON_NOT_FOUND);
+        }
+        audit.record(new AuditApi.AuditRecordCommand(
+                null,
+                "ADMIN",
+                operator,
+                MerchantApi.SELF_SELLER_ID,
+                "cs:guest:reply",
+                "CASE",
+                caseNo,
+                Map.of("deliveryStatus", String.valueOf(r.deliveryStatus())),
+                null,
+                http.getRemoteAddr()));
+        return new GuestReplyResponse(r.caseNo(), r.deliveryStatus());
+    }
+
     /** @param reason 查看理由（必填，记入审计） */
     record GuestContactRevealRequest(String reason) {}
 

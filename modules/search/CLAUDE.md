@@ -86,3 +86,8 @@ config（只读）、product（PriceQueryApi、OfferInternalApi、ProductBuyerAp
 - 买家 `SearchQuery.tags`：`SearchService.visibleTags` 只留 buyer_visible 的 TAG；`ItemSearcher` 筛选与分面 key = tag（`Criteria.tagFacet` 为空不出聚合，快照不变）；`DegradedSearch` 同样过滤
 - `SearchIndexListener` 消费 EntityTagChanged；`SearchCatalogSource.productIdOfOffer`
 - 测试 `application/ExtTagsTest`；app `SearchChainIntegrationTest`（打标 → 筛选、内部标签、后台筛选、撤标）
+
+## 一期剩余功能 G（变更 iteration-5 #520–#527）
+- 政策页进 CMS：cms_page.type = POLICY（V202612225801，7 页，由 buyer-web 生成器从静态页生成，逐字一致）；`CmsPageApi.findPolicyPage`；`domain/PolicyTemplateValidator`（白名单 `resources/cms/policy-template-allowlist.json`，与 buyer-web 同源）；政策页不能下线（CMS_PAGE_POLICY_NOT_ARCHIVABLE）、只有 POLICY 能标 materialChange
+- CmsPagePublished 现有消费方：通知（重大变更 → POLICY_UPDATE）、web-buyer（失效买家站缓存）、config（Terms 生效更新条款版本）；定时版本到点由 `CmsEffectiveSweepJob`（search.cms-effective-sweep，worker，每分钟）再发一次（cms_page_version.effective_announced_at，V202612225802）
+- 测试 `domain/PolicyTemplateValidatorTest`；app `notification/application/RemainingFeaturesIntegrationTest`

@@ -664,7 +664,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 帮助文章列表（买家当前版本、草稿、定时） */
+        /** 帮助文章与政策页列表（买家当前版本、草稿、定时） */
         get: operations["cmsListPages"];
         put?: never;
         /** 新建帮助文章（保存首个草稿） */
@@ -682,7 +682,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 帮助文章详情与版本历史 */
+        /** 帮助文章或政策页详情与版本历史 */
         get: operations["cmsGetPage"];
         put?: never;
         post?: never;
@@ -822,6 +822,23 @@ export interface paths {
         put?: never;
         /** 查看游客工单的联系方式（理由必填，解密，记审计 cs:contact:view）；不是站外请求方的工单 404 */
         post: operations["reveal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/cs/cases/{caseNo}/guest-reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 回复游客（发邮件到工单的联系邮箱，坐席看不到地址；requestId 幂等，记审计，不记正文） */
+        post: operations["csReplyGuest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2679,6 +2696,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/notification/broadcasts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 分批告知进度（政策重大变更） */
+        get: operations["notifyListBroadcasts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/notification/mappings": {
         parameters: {
             query?: never;
@@ -2706,6 +2740,23 @@ export interface paths {
         get?: never;
         /** 启停映射、修改渠道（立即生效） */
         put: operations["notifyUpdateMapping"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/notification/send-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 发送日志查询（至少一个条件；查询记审计） */
+        get: operations["notifySearchLog"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -2758,6 +2809,23 @@ export interface paths {
         /** 保存草稿（变量只能用当前生效版本已有的） */
         put: operations["notifySaveDraft"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/notification/templates/{code}/{channel}/locales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 新建语言版本（复制来源语言的生效版本为草稿） */
+        post: operations["notifyCreateLocale"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3672,6 +3740,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/prices/msrp/evidence-uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** MSRP 依据文件上传（预签名 PUT，私有；pdf / 图片 ≤ 10 MB） */
+        post: operations["priceMsrpEvidenceUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/prices/msrp/pending": {
         parameters: {
             query?: never;
@@ -3683,6 +3768,23 @@ export interface paths {
         get: operations["priceListPendingMsrp"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/prices/msrp/{priceId}/evidence-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 查看 MSRP 依据文件（10 分钟签名地址；记审计） */
+        post: operations["priceMsrpEvidenceUrl"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3785,6 +3887,24 @@ export interface paths {
         put?: never;
         /** 取消限时价 */
         post: operations["cancelSale"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/privacy/consent-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 同意层配置 */
+        get: operations["consentGetConfig"];
+        /** 修改同意层（文案变化自动升文案版本，已决定的访客会被重新询问；记审计） */
+        put: operations["consentUpdateConfig"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5906,6 +6026,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/system/jobs/{job}/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 按单号重放超时处理（与任务同一逐单方法，读时判定，幂等；理由必填，记审计） */
+        post: operations["systemReplayJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/system/jobs/{job}/run": {
         parameters: {
             query?: never;
@@ -6262,6 +6399,40 @@ export interface paths {
         put?: never;
         /** 立即跑一次规则打标（定时任务每小时也跑） */
         post: operations["applyTagRules"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tax/code-mappings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 商品税码映射：按后台类目（树拍平） */
+        get: operations["taxListCodeMappings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/tax/code-mappings/{categoryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 修改类目默认税码（格式 txcd_ + 8 位数字；记审计） */
+        put: operations["taxUpdateCodeMapping"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6877,6 +7048,7 @@ export interface components {
             changeSummary?: string;
             /** Format: date-time */
             effectiveAt?: string;
+            materialChange?: boolean;
             /** Format: date-time */
             publishedAt?: string;
             publishedBy?: string;
@@ -6890,6 +7062,7 @@ export interface components {
         CmsPublishRequest: {
             /** Format: date-time */
             effectiveAt?: string;
+            materialChange?: boolean;
             /** Format: int32 */
             version?: number;
         };
@@ -6917,6 +7090,22 @@ export interface components {
             updatedBy?: string;
             value?: string;
             valueType?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        ConsentConfigUpdate: {
+            bannerEnabled?: boolean;
+            body?: string;
+            reason?: string;
+            title?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        ConsentConfigView: {
+            bannerEnabled?: boolean;
+            body?: string;
+            textVersion?: string;
+            title?: string;
             /** Format: int32 */
             version?: number;
         };
@@ -7770,6 +7959,14 @@ export interface components {
             name?: string;
             phone?: string;
         };
+        GuestReplyRequest: {
+            content?: string;
+            requestId?: string;
+        };
+        GuestReplyResponse: {
+            caseNo?: string;
+            deliveryStatus?: string;
+        };
         Hazmat: {
             hazmat?: boolean;
             hazmatClass?: string;
@@ -7856,6 +8053,13 @@ export interface components {
             path?: string;
             section?: string;
         };
+        JobReplayRequest: {
+            bizNo?: string;
+            reason?: string;
+        };
+        JobReplayResult: {
+            outcome?: string;
+        };
         JobRunAccepted: {
             runId?: string;
         };
@@ -7884,12 +8088,16 @@ export interface components {
             consecutiveFailures?: number;
             /** Format: int32 */
             failureToday?: number;
+            /** Format: int64 */
+            itemsFailedToday?: number;
             job?: string;
             /** Format: int64 */
             lastDurationMs?: number;
             lastError?: string;
             /** Format: date-time */
             lastFinishedAt?: string;
+            /** Format: int64 */
+            lastProcessed?: number;
             lastResult?: string;
             /** Format: date-time */
             lastStartedAt?: string;
@@ -7898,9 +8106,14 @@ export interface components {
             manualAllowed?: boolean;
             /** Format: int64 */
             maxDurationTodayMs?: number;
+            /** Format: int64 */
+            maxOverdueSeconds?: number;
             overdue?: boolean;
             /** Format: int64 */
             periodSeconds?: number;
+            /** Format: int64 */
+            processedToday?: number;
+            replayable?: boolean;
             schedule?: string;
             /** Format: int32 */
             successToday?: number;
@@ -8092,6 +8305,28 @@ export interface components {
             unitCount?: number;
             value?: number;
         };
+        NotifyBroadcastItem: {
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            effectiveAt?: string;
+            /** Format: int32 */
+            failedCount?: number;
+            id?: string;
+            /** Format: int32 */
+            sentCount?: number;
+            slug?: string;
+            status?: string;
+            templateCode?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: int32 */
+            versionNo?: number;
+        };
+        NotifyCreateLocaleRequest: {
+            locale?: string;
+            sourceLocale?: string;
+        };
         NotifyDraftRequest: {
             body?: string;
             /** Format: date-time */
@@ -8103,6 +8338,7 @@ export interface components {
             conditionExpr?: string;
             enabled?: boolean;
             eventType?: string;
+            filterExpr?: string;
             id?: string;
             recipientRole?: string;
             required?: boolean;
@@ -8115,6 +8351,7 @@ export interface components {
         NotifyMappingUpdate: {
             channels?: string[];
             enabled?: boolean;
+            filterExpr?: string;
             /** Format: int32 */
             version?: number;
         };
@@ -8134,6 +8371,27 @@ export interface components {
             draftVersion?: number;
             /** Format: date-time */
             expectedDraftUpdatedAt?: string;
+        };
+        NotifySendLogItem: {
+            addressHashPrefix?: string;
+            channel?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            errorCode?: string;
+            eventId?: string;
+            messageNo?: string;
+            provider?: string;
+            recipientId?: string;
+            recipientType?: string;
+            /** Format: int32 */
+            retryCount?: number;
+            status?: string;
+            templateCode?: string;
+            templateLocale?: string;
+            /** Format: int32 */
+            templateVersion?: number;
+            /** Format: date-time */
+            updatedAt?: string;
         };
         NotifyTemplateDetail: {
             category?: string;
@@ -8462,6 +8720,15 @@ export interface components {
         };
         PageResultListingSubmissionItem: {
             items?: components["schemas"]["ListingSubmissionItem"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        PageResultNotifySendLogItem: {
+            items?: components["schemas"]["NotifySendLogItem"][];
             /** Format: int32 */
             page?: number;
             /** Format: int32 */
@@ -8975,6 +9242,25 @@ export interface components {
             verifiedAt?: string;
             verifiedBy?: string;
             verifyStatus?: string;
+        };
+        PriceMsrpEvidenceTicket: {
+            fileKey?: string;
+            headers?: {
+                [key: string]: string;
+            };
+            uploadUrl?: string;
+        };
+        PriceMsrpEvidenceUploadRequest: {
+            /** Format: int64 */
+            contentLength?: number;
+            contentType?: string;
+            offerId?: string;
+        };
+        PriceMsrpEvidenceUrl: {
+            url?: string;
+        };
+        PriceMsrpEvidenceUrlRequest: {
+            fileKey?: string;
         };
         PriceMsrpPendingItem: {
             amount?: components["schemas"]["PriceMoney"];
@@ -11003,6 +11289,18 @@ export interface components {
             /** Format: date-time */
             updatedAt?: string;
         };
+        TaxCodeMapping: {
+            categoryId?: string;
+            leaf?: boolean;
+            name?: string;
+            path?: string;
+            status?: string;
+            taxCode?: string;
+        };
+        TaxCodeUpdate: {
+            reason?: string;
+            taxCode?: string;
+        };
         TaxMoney: {
             amount?: string;
             currency?: string;
@@ -12708,6 +13006,32 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["GuestContactView"];
+                };
+            };
+        };
+    };
+    csReplyGuest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuestReplyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GuestReplyResponse"];
                 };
             };
         };
@@ -15590,6 +15914,26 @@ export interface operations {
             };
         };
     };
+    notifyListBroadcasts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["NotifyBroadcastItem"][];
+                };
+            };
+        };
+    };
     notifyListMappings: {
         parameters: {
             query?: never;
@@ -15632,6 +15976,39 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["NotifyMappingItem"];
+                };
+            };
+        };
+    };
+    notifySearchLog: {
+        parameters: {
+            query?: {
+                email?: string;
+                recipientType?: string;
+                recipientId?: number;
+                messageNo?: string;
+                eventId?: string;
+                templateCode?: string;
+                status?: string;
+                from?: string;
+                to?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultNotifySendLogItem"];
                 };
             };
         };
@@ -15696,6 +16073,33 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["NotifyDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["NotifyTemplateDetail"];
+                };
+            };
+        };
+    };
+    notifyCreateLocale: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+                channel: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotifyCreateLocaleRequest"];
             };
         };
         responses: {
@@ -17177,6 +17581,30 @@ export interface operations {
             };
         };
     };
+    priceMsrpEvidenceUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceMsrpEvidenceUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PriceMsrpEvidenceTicket"];
+                };
+            };
+        };
+    };
     priceListPendingMsrp: {
         parameters: {
             query?: {
@@ -17197,6 +17625,32 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PageResultPriceMsrpPendingItem"];
+                };
+            };
+        };
+    };
+    priceMsrpEvidenceUrl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                priceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceMsrpEvidenceUrlRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PriceMsrpEvidenceUrl"];
                 };
             };
         };
@@ -17339,6 +17793,50 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    consentGetConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConsentConfigView"];
+                };
+            };
+        };
+    };
+    consentUpdateConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsentConfigUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConsentConfigView"];
+                };
             };
         };
     };
@@ -20768,6 +21266,32 @@ export interface operations {
             };
         };
     };
+    systemReplayJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobReplayRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["JobReplayResult"];
+                };
+            };
+        };
+    };
     systemRunJob: {
         parameters: {
             query?: never;
@@ -21382,6 +21906,52 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ApplyTagRulesResponse"];
+                };
+            };
+        };
+    };
+    taxListCodeMappings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TaxCodeMapping"][];
+                };
+            };
+        };
+    };
+    taxUpdateCodeMapping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxCodeUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TaxCodeMapping"];
                 };
             };
         };

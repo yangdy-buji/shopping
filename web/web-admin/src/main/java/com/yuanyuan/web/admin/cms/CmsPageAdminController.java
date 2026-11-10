@@ -84,6 +84,7 @@ class CmsPageAdminController {
             String title,
             String body,
             String changeSummary,
+            boolean materialChange,
             String status,
             Instant effectiveAt,
             String publishedBy,
@@ -95,6 +96,7 @@ class CmsPageAdminController {
                     v.title(),
                     v.body(),
                     v.changeSummary(),
+                    v.materialChange(),
                     v.status(),
                     v.effectiveAt(),
                     v.publishedBy() == null ? null : String.valueOf(v.publishedBy()),
@@ -118,18 +120,21 @@ class CmsPageAdminController {
 
     record CmsMetaRequest(String category, Integer sortOrder, Integer version) {}
 
-    /** @param effectiveAt 为空 = 立即生效；将来时间 = 定时生效 */
-    record CmsPublishRequest(Instant effectiveAt, Integer version) {}
+    /**
+     * @param effectiveAt 为空 = 立即生效；将来时间 = 定时生效
+     * @param materialChange 重大变更（只有政策页可选）：发布后分批邮件告知买家
+     */
+    record CmsPublishRequest(Instant effectiveAt, Boolean materialChange, Integer version) {}
 
     record CmsArchiveRequest(Boolean archived, Integer version) {}
 
-    @Operation(operationId = "cmsListPages", summary = "帮助文章列表（买家当前版本、草稿、定时）")
+    @Operation(operationId = "cmsListPages", summary = "帮助文章与政策页列表（买家当前版本、草稿、定时）")
     @GetMapping
     List<CmsPageItem> list() {
         return cms.listPages().stream().map(CmsPageItem::of).toList();
     }
 
-    @Operation(operationId = "cmsGetPage", summary = "帮助文章详情与版本历史")
+    @Operation(operationId = "cmsGetPage", summary = "帮助文章或政策页详情与版本历史")
     @GetMapping("/{id}")
     CmsPageDetail get(@PathVariable long id) {
         return CmsPageDetail.of(cms.getPage(id));
@@ -179,7 +184,8 @@ class CmsPageAdminController {
                 http,
                 op,
                 "cms:page:publish",
-                () -> cms.publish(new CmsPageApi.PublishCmsPageCommand(id, r.effectiveAt(), version(r.version()), op)));
+                () -> cms.publish(new CmsPageApi.PublishCmsPageCommand(
+                        id, r.effectiveAt(), Boolean.TRUE.equals(r.materialChange()), version(r.version()), op)));
     }
 
     @Operation(operationId = "cmsArchivePage", summary = "下线或恢复")

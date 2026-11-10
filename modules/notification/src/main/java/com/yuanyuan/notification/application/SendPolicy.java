@@ -127,6 +127,7 @@ class SendPolicy {
         NotificationTemplateRow footer = templates
                 .selectList(new QueryWrapper<NotificationTemplateRow>()
                         .eq("template_code", footerTemplate)
+                        .eq("locale", NotificationSendService.DEFAULT_LOCALE)
                         .eq("channel", MessageChannel.EMAIL.name())
                         .eq("status", "ACTIVE")
                         .orderByDesc("version")

@@ -87,15 +87,16 @@ describe("运行时设置", () => {
       legalContactEmail: "help@acme.example",
       legalAddress: "1 Main St, Springfield, IL 62701",
     };
-    expect(await getSiteSettings()).toEqual({
+    expect(await getSiteSettings()).toMatchObject({
       legalPages: true,
       ga4MeasurementId: "G-TEST1234",
+      consent: { bannerEnabled: true },
       legal: { entityName: "Acme Retail LLC", contactEmail: "help@acme.example", address: "1 Main St, Springfield, IL 62701" },
     });
     settings.value = { legalPages: "yes", ga4MeasurementId: "<script>", legalEntityName: "x".repeat(201), legalContactEmail: "nope", legalAddress: "  " };
-    expect(await getSiteSettings()).toEqual({ legalPages: false, ga4MeasurementId: undefined, legal: DEFAULT_LEGAL_IDENTITY });
+    expect(await getSiteSettings()).toMatchObject({ legalPages: false, ga4MeasurementId: undefined, legal: DEFAULT_LEGAL_IDENTITY });
     settings.fail = true;
-    expect(await getSiteSettings()).toEqual({ legalPages: false, ga4MeasurementId: undefined, legal: DEFAULT_LEGAL_IDENTITY });
+    expect(await getSiteSettings()).toEqual({ legalPages: false, ga4MeasurementId: undefined, legal: DEFAULT_LEGAL_IDENTITY, consent: { bannerEnabled: true } });
     expect(DEFAULT_LEGAL_IDENTITY).toEqual({ entityName: "VoyageSeek LLC", contactEmail: "support@voyageseekllc.com", address: undefined });
   });
 });

@@ -13,6 +13,20 @@ import { request, type BuyerComponents } from "@yuanyuan/api-client";
 export const CONSENT_COOKIE = "yy_consent";
 /** 横幅与偏好中心文案版本：改文案时递增，旧版本的决定视为未决定、重新询问。 */
 export const CONSENT_TEXT_VERSION = "cookie-v1";
+
+/**
+ * 当前同意文案版本（变更 iteration-5 #531）：后台“同意层”改文案时服务端升版本，经 /site/settings 下发；与浏览器里的版本不同 = 重新询问。
+ * 默认值与上线时的常量相同。
+ */
+let textVersion = CONSENT_TEXT_VERSION;
+
+export function setConsentTextVersion(v: string | undefined): void {
+  textVersion = v && /^[A-Za-z0-9._-]{1,32}$/.test(v) ? v : CONSENT_TEXT_VERSION;
+}
+
+export function consentTextVersion(): string {
+  return textVersion;
+}
 const MAX_AGE_SECONDS = 365 * 24 * 60 * 60;
 
 export interface ConsentState {
@@ -46,7 +60,7 @@ export function parseConsent(cookieHeader: string): ConsentState | null {
   }
   const visitorId = p.get("id") ?? "";
   const version = p.get("v") ?? "";
-  if (!/^[A-Za-z0-9-]{8,64}$/.test(visitorId) || version !== CONSENT_TEXT_VERSION) return null;
+  if (!/^[A-Za-z0-9-]{8,64}$/.test(visitorId) || version !== textVersion) return null;
   return {
     visitorId,
     version,
@@ -101,7 +115,7 @@ export function decide(
 ): ConsentState {
   return {
     visitorId: prev?.visitorId ?? fallbackVisitorId ?? newVisitorId(),
-    version: CONSENT_TEXT_VERSION,
+    version: textVersion,
     analytics: choice.analytics,
     advertising: choice.advertising && !gpc,
     decidedAt: nowSeconds,
@@ -175,7 +189,7 @@ export async function syncGpc(existing: ConsentState | null): Promise<string | n
   try {
     await request<ConsentResponse>("/api/buyer/v1/privacy/consents", {
       method: "POST",
-      body: { visitorId, advertising: false, textVersion: CONSENT_TEXT_VERSION, source: "BANNER" },
+      body: { visitorId, advertising: false, textVersion, source: "BANNER" },
     });
   } catch {
     // 尽力而为：GPC 在本浏览器已生效（广告类恒关）

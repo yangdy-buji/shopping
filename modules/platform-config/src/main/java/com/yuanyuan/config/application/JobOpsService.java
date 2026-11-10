@@ -140,7 +140,9 @@ class JobOpsService implements JobOpsApi {
                     f.succeeded(),
                     f.succeeded() ? 1 : 0,
                     f.succeeded() ? 0 : 1,
-                    day);
+                    day,
+                    f.processed(),
+                    f.itemsFailed());
             if (!f.succeeded() && !f.manual()) {
                 JobRunRow run = new JobRunRow();
                 run.job = f.job();
@@ -207,7 +209,10 @@ class JobOpsService implements JobOpsApi {
                 today ? r.successToday : 0,
                 today ? r.failureToday : 0,
                 today ? r.maxDurationTodayMs : 0,
-                overdue(r, now));
+                overdue(r, now),
+                today ? r.processedToday : (r.processedToday == null ? null : Long.valueOf(0L)),
+                r.lastProcessed,
+                today && r.itemsFailedToday != null ? r.itemsFailedToday : 0L);
     }
 
     /** 与心跳告警同口径：距最近成功（从未成功则从开始跟踪）超过 3 个周期；周期未知（0）不判定。 */

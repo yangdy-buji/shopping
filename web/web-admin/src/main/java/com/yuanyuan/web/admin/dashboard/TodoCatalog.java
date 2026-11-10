@@ -189,7 +189,14 @@ final class TodoCatalog {
                     "金额对账差异",
                     List.of(Permissions.SETTLEMENT_READ),
                     "/settlement/reconciliation"),
+            new Entry(
+                    "TAX_NEXUS_ATTENTION",
+                    "FINANCE",
+                    "经济关联接近或达到阈值（未登记的州）",
+                    List.of(Permissions.TAX_CONFIG),
+                    "/settlement/tax"),
             // 管理员
+            new Entry("JOB_FAILING", "ADMIN", "定时任务失败或超期", List.of(Permissions.SYSTEM_JOB), "/system/jobs"),
             new Entry(
                     "CONSISTENCY_DIFF_OPEN",
                     "ADMIN",

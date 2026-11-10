@@ -503,3 +503,40 @@
 | 502 | 新扩展点没有生产实现 | TemplateSelectExt（调用点 ORDER_CONFIRMED）、OrderCreatedExt（OrderCreated 提交后监听，写 OrderTagApi，来源 SYSTEM）、FulfillmentHandler 按标签的变体：调用点、降级都接好并用测试实现证明（命中、无命中、失败、旧数据），**生产上一条规则都没有**，因为业务没有定，不编 | 规则要业务决定 | 专题 §9.3 | 待回写，请用户决定要不要规则 |
 | 503 | OrderLineBrief 带 tags：取代 #361 ④ | 追加 tags，保留 12 参构造器。OrderEvents.lines（OrderPaid、OrderClosed、OrderCompleted）与下单 OrderCreated 都带标签与属性快照。部署前落库未投递完的事件没有 tags：Jackson 读出为 null，消费方用 tagsOrEmpty()，`OrderEventsTest` 覆盖旧 JSON | 专题 §9.4 | 系统交互 §5 | 待回写 |
 | 504 | #361 其余项 | ③ FulfillmentHandler 机制已接（#501、#502）。⑤ 购物车级、子单级参数仍走 FieldWhitelist、⑥ 游客合并的 attr_key 无专门测试：不在本切片范围，保持原样 | — | 专题 §5、§7 | 记录 |
+
+## 一期剩余功能 G（#520–#559，分支 feat/remaining-features）
+
+依据：#242、#244、#245、#248、#251、#255、#331、#308、#304 的未做项与协调人追加的两项（#485 修正、#486 补充）。未用编号留空。
+
+| # | 主题 | 决定 | 原因 | 影响设计 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| 520 | 政策页进 CMS：取代 #244 | 7 个 `/policies/*` 迁到 cms_page（type POLICY，V202612225801，id 5801xx）。正文格式是**受限 HTML + 占位符**：`{{F.x}}`（POLICY_FACTS）、`{{legal.entityName / contactEmail / address}}`（站点配置）、`<contact-email subject>` 与 `<mailing-address subject>`（有无地址两种文案仍在组件里）。buyer-web 解析成 React 元素（`lib/policy-template.tsx`），不用 dangerouslySetInnerHTML。静态页正文原样搬到 `components/legal/static/*`，页面只剩取数与回退 | 逐字不变要保住 className、id、aria、表格与 Section 的结构，Markdown 子集表达不了；受限 HTML 的白名单解析与 Markdown 同样不执行脚本 | 管理后台 #15；买家端前端架构 | 待回写 |
+| 521 | 模板白名单 | 标签、属性、占位符一份 JSON（`modules/search/src/main/resources/cms/policy-template-allowlist.json`），后端 `PolicyTemplateValidator` 保存与发布时校验，前端渲染时同规则；`policy-cms.test.tsx` 断言两边一致。链接只放行站内、锚点、https、mailto；tabindex 只能 0；不认识的实体、占位符、注释、单引号属性一律拒绝 | 前后端各写一套会漂移 | — | 待回写 |
+| 522 | 回退静态内容 | 取不到（后端失败、没有生效版本、响应缺字段）或模板 / 生效时间不合法时显示静态页并记错误日志（reason=unavailable / invalid-template）。静态内容是迁移时的文本：CMS 发过新版后回退会显示旧条款，由日志告警发现 | 设计未写回退规则，法律页不能因后端抖动打不开 | — | 待回写，请用户确认 |
+| 523 | 政策页规则 | 不能下线（CMS_PAGE_POLICY_NOT_ARCHIVABLE，法定披露）；只有 POLICY 能标重大变更；Last updated = 当前版本生效日（洛杉矶），种子 effective_at = 2026-11-04 12:00 UTC（静态页的日期，不是迁移日）；帮助中心目录与详情不含政策页 | — | — | 待回写 |
+| 524 | Terms 条款版本 | `config.TermsVersionListener`：Terms 新版**生效时**把 site.legal.terms-version 改为生效日（只前进）；定时版本到点才改。原来要运营手改 | 发布驱动，避免漏改 | 隐私与合规 | 待回写 |
+| 525 | POLICY_UPDATE 分批限速 | 依赖倒置 SPI `notification.api.BuyerDirectory`（user 实现，按 id 翻页，未注销、有邮箱）；进度表 notification_broadcast（事件号唯一、游标、计数）；任务 notification.policy-update-dispatch 每分钟一批（sys_config notification.policy-update.batch-per-minute，默认 200，上限 2000）。**发布即告知**、邮件写生效日；到点的第二次事件不群发。走 sendNow（重发载荷），一批里连续 5 封无结果视为渠道故障，停在游标下一分钟继续。幂等 requestId = POLICY_UPDATE:{slug}:{version} | 主流做法：重大变更提前告知；通知模块不依赖用户 | 通知 §2 | 待回写 |
+| 526 | 发布即失效：取代 #245 的 60 秒 | web-buyer `BuyerCacheRevalidator` 监听 CmsPagePublished → buyer-web `POST /api/internal/revalidate`（共享密钥常量时间比较，只收 cms:help / cms:help:{slug} / cms:policy:{slug}，`revalidateTag(tag, {expire: 0})`）；fetch 带标签，60 秒仍是兜底。定时版本由 search.cms-effective-sweep（每分钟）到点再发一次事件（effective_announced_at，V202612225802）。失败只记指标 shop_buyer_revalidate_total{outcome}。网关 legacy 配置屏蔽 /api/internal/；密钥 BUYER_REVALIDATE_SECRET 由部署脚本生成 | — | 买家端前端架构 | 待回写 |
+| 527 | 逐字一致的证据 | ① 生成器 `policy-seed.generate.test.tsx` 从静态页渲染写迁移（哨兵值换占位符）；② `policy-cms.test.tsx` 7 页 × 3 组站点配置（默认无地址、有地址、换主体含 & < " 转义）renderToStaticMarkup 逐字节相等，含 Last updated；③ app 集成测试读回迁移、经库与接口原样返回；④ `next build` + 后端桩实测缓存与失效 | — | — | 记录 |
+| 528 | 映射过滤条件 | condition_expr 里的种子是**监听器代码已实现的判定说明**（引用事件字段，如 consentRequired == true、aggregate:…），按模板变量解释会全部不成立、合规必发的 SHIPMENT_DELAYED 会停发——保留只读。新增列 filter_expr（V202612225803）才在 sendForEvent 前解释：手写递归下降（==、!=、in、tag:、&&、\|\|、!、括号，长度 255、词元 64、嵌套 8），不用 SpEL / 脚本，只比较字符串。保存时校验语法、变量须是该模板的（或 tags），合规必发不能加。不满足记 SUPPRESSED / NOTIFY_CONDITION_NOT_MET；库里被手改坏的按通过发并计 shop_notification_send_failed_total{reason=invalid_condition} | 多发好过漏发 | 通知 §5 | 待回写 |
+| 529 | 多语言 | 新建语言 = 复制来源语言 ACTIVE 为草稿（locale 格式 xx-XX），变量以来源语言为准。发送时只有该模板有非 en-US 的 ACTIVE 才查收件人语言，无则回退 en-US；发送日志记 template_locale，重投取同语言同版本。**修复**：原先 template(code, channel, version) 不带语言，一旦有第二种语言就可能取到别的语言的同号版本。一期账号语言固定 en-US，新语言要等账号有语言偏好才会被选中 | — | 通知 §5 | 待回写 |
+| 530 | 发送日志查询 searchLog | `NotificationLogApi.search`：至少一个条件（邮箱、收件人、消息号、事件号、模板）；邮箱按发送时的规则取哈希比对；结果只给地址哈希前 8 位；索引 idx_address_created、idx_template_created。web-admin `/notification/send-log`（权限 notification:log，授合规、客服主管、运维），每次查询记审计 notification:log:search（只有邮箱哈希前缀）。另 `/notification/broadcasts` 看分批进度。项目没装 MyBatis-Plus 分页插件，计数与取页分两条 | — | 管理后台 #15 | 待回写 |
+| 531 | CMP 配置 | sys_config site.consent.banner-enabled / title / body / text-version（空文案 = 内置，默认版本 cookie-v1 与原常量同）。后台“同意层”（privacy:handle）改文案时同一事务升文案版本（cookie-vN+1），买家站版本不同即重新询问、新选择带新版本留证；关闭横幅不等于同意。只收纯文本 | 同意证据的 text_version 必须对应文案 | 隐私与合规 | 待回写，请律师确认文案流程 |
+| 532 | 任务大盘处理量与最大超期：取代 #242 | 处理量：`JobRound` 累计（item / add，不随心跳清零），运行结果拦截器写 job_status.processed_today / last_processed / items_failed_today（V202612225805）；**没上报的任务显示“未上报”而不是 0**。最大超期：common `JobDeadlineSupport`，各领域按截止字段查最早未处理项（trade.pay-timeout-close、trade.auto-complete、aftersale.timeout、fulfillment.ship-overdue、fulfillment.delay-consent），其余任务没有截止字段为空 | 统一口径：处理量由任务上报，超期由领域截止字段 | 管理后台 #16；超时与定时任务 | 待回写 |
+| 533 | 按单重放 | `POST /system/jobs/{job}/replay`（system:job，理由必填，审计 system:job:replay 含结果，失败也记）调用与任务相同的逐单方法：关单 OrderCloseService.close、完成 completeIfDue、售后 handle(no, false)、FTC 通知 sendNotice、回复截止 resolve；结果 EXECUTED / NOT_DUE / ALREADY_DONE / NOT_FOUND，幂等。售后详情的强制重放入口保留 | — | 管理后台 #16 | 待回写 |
+| 537 | 税务表格化编辑 | 备用税率、邮编前缀税率、州规定费用改为表格编辑（仍存 JSON，保存时服务端按结构校验）；JSON 原文折叠保留 | — | 管理后台 #9 | 待回写 |
+| 538 | 邮编前缀备用税率 | tax.fallback.zip-rates `{州: {前缀: 税率%}}`：同州最长前缀 > 州税率 > 无法估算；前缀不能让州表外的州变成可估算；已登记州门控对前缀同样生效；格式错沿用旧值 | 设计“按州与邮编前缀维护” | 管理后台 #9 | 待回写，请财务提供前缀表 |
+| 539 | 商品税码映射页 | `/tax/code-mappings`（tax:config）：后台类目树拍平、改类目默认税码（txcd_ + 8 位，空 = 继承），审计 tax:code-mapping:update | 财务不必有类目权限 | 管理后台 #9 | 待回写 |
+| 541 | nexus 待办 | TAX_NEXUS_ATTENTION（财务，tax:config）：接近或达到阈值且未登记的州数 | — | 管理后台 #1 | 待回写 |
+| 542 | MSRP 依据文件：取代 #251 | 预签名上传到私有前缀 price/msrp/{offer}/{uuid}.{pdf\|png\|jpg\|webp}（≤ 10 MB），键填进 evidence_ref；提交时只认本 offer 的键；查看 10 分钟签名地址并审计 product:price:msrp:evidence-view | — | 管理后台 #21 | 待回写 |
+| 544 | 结算页包邮凑单提示：取代 #331 的后续 | CheckoutApi.SplitGroupView.hints（CONFIRM 的 SHIPPING_PROMO，同一卖家只放第一个分组），结算页组件 shopGroup.promotionHints，与购物车同一套 Locale 解析；页面带“Add items”回购物车 | 满减差额购物车已提示 | 买家端 #5 | 待回写 |
+| 545 | 工作台任务失败待办 | JOB_FAILING（管理员，system:job）：连续失败或超期（与大盘、心跳同口径） | 设计“定时任务失败” | 管理后台 #1 | 待回写 |
+| 547 | 审计日志分类留存：取代 #308 的“未清理” | `AuditRetentionPolicy`：明确列为一般操作的 1 年，资金、税务、库存计价、裁决、隐私、风控与**未分类**一律 7 年（少删无代价）；守护测试扫源码，每个审计 action 都要分类。任务 user.audit-retention（洛杉矶 04:53，每 action 每轮 ≤ 20 × 1000 行），操作人（USER）或工单（CASE）在法律保留中的跳过；不开放手动 | — | 隐私与合规“留存期限” | 待回写，请律师与会计确认分类 |
+| 551 | 游客工单系统内回复：取代 #304 的系统外回复 | `POST /cs/cases/{no}/guest-reply`（cs:case）：回复进时间线（对请求方可见），邮件 CS_GUEST_REPLY 发到 cs_contact 解密的地址，坐席看不到地址，审计不记正文与地址；requestId 幂等（cs_guest_reply，V202612225806），双击不重复写时间线与发信。**不进 NOT_RETRIED**：回复不是一次性内容，渠道抖动时重投；载荷加密最多 6 小时，游客无账号、隐私删除按收件人删不到，靠 TTL 过期。返回发送状态给坐席 | 主流客服工具在系统内回复 | 客服 §3.1 | 待回写 |
+| 552 | 赔付券到期提醒按来源：修正 #485 | CouponExpiring 带 source；COMPENSATION（客服赔付、退款补发）→ COUPON_NOTICE_SERVICE（交易类，不要营销同意）；其余仍是 COUPON_NOTICE（营销，同意闸门） | 赔付券是买家应得的，提醒是交易信息 | 通知 §2 | 待回写 |
+| 553 | 退款转线下告知买家：补 #486 | RefundFailed 且 permanent → REFUND_OFFLINE_REQUIRED 邮件 + 站内信（交易类；买家取自 OrderCreated 登记；requestId 按退款单号，财务重试再失败不再打扰）；可重试的失败不通知买家 | 主流做法：原路退不回时主动说明 | 通知 §2 | 待回写 |
+| 555 | 新任务与白名单 | search.cms-effective-sweep、notification.policy-update-dispatch 可手动；user.audit-retention 不可手动 | — | 超时与定时任务 | 待回写 |
+| 556 | 隐私清单 | notification_broadcast、cs_guest_reply 登记 data_inventory（5801、5802，只有键） | — | — | 记录 |
+| 557 | 未做 | Stripe Tax 日对账（依赖真实账号，#255 原样）；buyer-web 多实例时只有被选中的实例失效（其余 60 秒兜底），上 CDN / 多实例时改为广播 | 外部条件 | — | 记录 |
+| 558 | 既有缺陷：分页插件未装 | 项目没有注册 MyBatis-Plus 分页插件，`selectPage` 不加 LIMIT、total 恒为 0。全仓只有服务工单列表（`ServiceAppointmentService.listWorkOrders`）在用：改为计数 + LIMIT 两条（后台工单列表原来一次取回全部、总数显示 0）。发送日志查询同样写法 | 走查发现 | — | 记录 |
+| 559 | 已知不稳定测试 | `DisputeChainIntegrationTest` Order 2 的 `untilAsserted` 里用 `.single()` 查拒付行，行还没写入时抛 EmptyResultDataAccess（不是 AssertionError，awaitility 不重试）：门禁满载时偶发，单独跑通过。本切片未改该测试（不属本切片范围），建议改 `.optional()` 或 `ignoreExceptions()` | 门禁第一轮失败的原因 | — | 记录 |

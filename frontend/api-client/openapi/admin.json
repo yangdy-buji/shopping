@@ -1584,7 +1584,7 @@
             "description": "OK"
           }
         },
-        "summary": "帮助文章列表（买家当前版本、草稿、定时）",
+        "summary": "帮助文章与政策页列表（买家当前版本、草稿、定时）",
         "tags": [
           "admin-cms-pages"
         ]
@@ -1645,7 +1645,7 @@
             "description": "OK"
           }
         },
-        "summary": "帮助文章详情与版本历史",
+        "summary": "帮助文章或政策页详情与版本历史",
         "tags": [
           "admin-cms-pages"
         ]
@@ -2026,6 +2026,47 @@
           }
         },
         "summary": "查看游客工单的联系方式（理由必填，解密，记审计 cs:contact:view）；不是站外请求方的工单 404",
+        "tags": [
+          "admin-cs"
+        ]
+      }
+    },
+    "/api/admin/v1/cs/cases/{caseNo}/guest-reply": {
+      "post": {
+        "operationId": "csReplyGuest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "caseNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestReplyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestReplyResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "回复游客（发邮件到工单的联系邮箱，坐席看不到地址；requestId 幂等，记审计，不记正文）",
         "tags": [
           "admin-cs"
         ]
@@ -6369,6 +6410,30 @@
         ]
       }
     },
+    "/api/admin/v1/notification/broadcasts": {
+      "get": {
+        "operationId": "notifyListBroadcasts",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NotifyBroadcastItem"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "分批告知进度（政策重大变更）",
+        "tags": [
+          "admin-notification-log"
+        ]
+      }
+    },
     "/api/admin/v1/notification/mappings": {
       "get": {
         "operationId": "notifyListMappings",
@@ -6432,6 +6497,125 @@
         "summary": "启停映射、修改渠道（立即生效）",
         "tags": [
           "admin-notification-templates"
+        ]
+      }
+    },
+    "/api/admin/v1/notification/send-log": {
+      "get": {
+        "operationId": "notifySearchLog",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "email",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "recipientType",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "recipientId",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "in": "query",
+            "name": "messageNo",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "eventId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "templateCode",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultNotifySendLogItem"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "发送日志查询（至少一个条件；查询记审计）",
+        "tags": [
+          "admin-notification-log"
         ]
       }
     },
@@ -6560,6 +6744,55 @@
           }
         },
         "summary": "保存草稿（变量只能用当前生效版本已有的）",
+        "tags": [
+          "admin-notification-templates"
+        ]
+      }
+    },
+    "/api/admin/v1/notification/templates/{code}/{channel}/locales": {
+      "post": {
+        "operationId": "notifyCreateLocale",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "channel",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotifyCreateLocaleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotifyTemplateDetail"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "新建语言版本（复制来源语言的生效版本为草稿）",
         "tags": [
           "admin-notification-templates"
         ]
@@ -8995,6 +9228,37 @@
         ]
       }
     },
+    "/api/admin/v1/prices/msrp/evidence-uploads": {
+      "post": {
+        "operationId": "priceMsrpEvidenceUpload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceMsrpEvidenceUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceMsrpEvidenceTicket"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "MSRP 依据文件上传（预签名 PUT，私有；pdf / 图片 ≤ 10 MB）",
+        "tags": [
+          "admin-price"
+        ]
+      }
+    },
     "/api/admin/v1/prices/msrp/pending": {
       "get": {
         "operationId": "priceListPendingMsrp",
@@ -9034,6 +9298,47 @@
           }
         },
         "summary": "待核验的 MSRP（最早提交的在前）",
+        "tags": [
+          "admin-price"
+        ]
+      }
+    },
+    "/api/admin/v1/prices/msrp/{priceId}/evidence-url": {
+      "post": {
+        "operationId": "priceMsrpEvidenceUrl",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "priceId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceMsrpEvidenceUrlRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceMsrpEvidenceUrl"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "查看 MSRP 依据文件（10 分钟签名地址；记审计）",
         "tags": [
           "admin-price"
         ]
@@ -9257,6 +9562,56 @@
         "summary": "取消限时价",
         "tags": [
           "admin-price"
+        ]
+      }
+    },
+    "/api/admin/v1/privacy/consent-config": {
+      "get": {
+        "operationId": "consentGetConfig",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentConfigView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "同意层配置",
+        "tags": [
+          "admin-consent-config"
+        ]
+      },
+      "put": {
+        "operationId": "consentUpdateConfig",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentConfigUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentConfigView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "修改同意层（文案变化自动升文案版本，已决定的访客会被重新询问；记审计）",
+        "tags": [
+          "admin-consent-config"
         ]
       }
     },
@@ -14824,6 +15179,47 @@
         ]
       }
     },
+    "/api/admin/v1/system/jobs/{job}/replay": {
+      "post": {
+        "operationId": "systemReplayJob",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobReplayRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobReplayResult"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "按单号重放超时处理（与任务同一逐单方法，读时判定，幂等；理由必填，记审计）",
+        "tags": [
+          "admin-system-jobs"
+        ]
+      }
+    },
     "/api/admin/v1/system/jobs/{job}/run": {
       "post": {
         "operationId": "systemRunJob",
@@ -15742,6 +16138,72 @@
         "summary": "立即跑一次规则打标（定时任务每小时也跑）",
         "tags": [
           "admin-tags"
+        ]
+      }
+    },
+    "/api/admin/v1/tax/code-mappings": {
+      "get": {
+        "operationId": "taxListCodeMappings",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TaxCodeMapping"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "商品税码映射：按后台类目（树拍平）",
+        "tags": [
+          "admin-tax-config"
+        ]
+      }
+    },
+    "/api/admin/v1/tax/code-mappings/{categoryId}": {
+      "put": {
+        "operationId": "taxUpdateCodeMapping",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "categoryId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaxCodeUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxCodeMapping"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "修改类目默认税码（格式 txcd_ + 8 位数字；记审计）",
+        "tags": [
+          "admin-tax-config"
         ]
       }
     },
@@ -17449,6 +17911,9 @@
             "type": "string",
             "format": "date-time"
           },
+          "materialChange": {
+            "type": "boolean"
+          },
           "publishedAt": {
             "type": "string",
             "format": "date-time"
@@ -17478,6 +17943,9 @@
           "effectiveAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "materialChange": {
+            "type": "boolean"
           },
           "version": {
             "type": "integer",
@@ -17549,6 +18017,48 @@
             "type": "string"
           },
           "valueType": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ConsentConfigUpdate": {
+        "type": "object",
+        "properties": {
+          "bannerEnabled": {
+            "type": "boolean"
+          },
+          "body": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ConsentConfigView": {
+        "type": "object",
+        "properties": {
+          "bannerEnabled": {
+            "type": "boolean"
+          },
+          "body": {
+            "type": "string"
+          },
+          "textVersion": {
+            "type": "string"
+          },
+          "title": {
             "type": "string"
           },
           "version": {
@@ -20037,6 +20547,28 @@
           }
         }
       },
+      "GuestReplyRequest": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          }
+        }
+      },
+      "GuestReplyResponse": {
+        "type": "object",
+        "properties": {
+          "caseNo": {
+            "type": "string"
+          },
+          "deliveryStatus": {
+            "type": "string"
+          }
+        }
+      },
       "Hazmat": {
         "type": "object",
         "properties": {
@@ -20266,6 +20798,25 @@
           }
         }
       },
+      "JobReplayRequest": {
+        "type": "object",
+        "properties": {
+          "bizNo": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "JobReplayResult": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string"
+          }
+        }
+      },
       "JobRunAccepted": {
         "type": "object",
         "properties": {
@@ -20335,6 +20886,10 @@
             "type": "integer",
             "format": "int32"
           },
+          "itemsFailedToday": {
+            "type": "integer",
+            "format": "int64"
+          },
           "job": {
             "type": "string"
           },
@@ -20348,6 +20903,10 @@
           "lastFinishedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "lastProcessed": {
+            "type": "integer",
+            "format": "int64"
           },
           "lastResult": {
             "type": "string"
@@ -20367,12 +20926,23 @@
             "type": "integer",
             "format": "int64"
           },
+          "maxOverdueSeconds": {
+            "type": "integer",
+            "format": "int64"
+          },
           "overdue": {
             "type": "boolean"
           },
           "periodSeconds": {
             "type": "integer",
             "format": "int64"
+          },
+          "processedToday": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "replayable": {
+            "type": "boolean"
           },
           "schedule": {
             "type": "string"
@@ -20940,6 +21510,58 @@
           }
         }
       },
+      "NotifyBroadcastItem": {
+        "type": "object",
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "effectiveAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "failedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "id": {
+            "type": "string"
+          },
+          "sentCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "templateCode": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "versionNo": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "NotifyCreateLocaleRequest": {
+        "type": "object",
+        "properties": {
+          "locale": {
+            "type": "string"
+          },
+          "sourceLocale": {
+            "type": "string"
+          }
+        }
+      },
       "NotifyDraftRequest": {
         "type": "object",
         "properties": {
@@ -20971,6 +21593,9 @@
             "type": "boolean"
           },
           "eventType": {
+            "type": "string"
+          },
+          "filterExpr": {
             "type": "string"
           },
           "id": {
@@ -21006,6 +21631,9 @@
           },
           "enabled": {
             "type": "boolean"
+          },
+          "filterExpr": {
+            "type": "string"
           },
           "version": {
             "type": "integer",
@@ -21049,6 +21677,60 @@
             "format": "int32"
           },
           "expectedDraftUpdatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "NotifySendLogItem": {
+        "type": "object",
+        "properties": {
+          "addressHashPrefix": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "errorCode": {
+            "type": "string"
+          },
+          "eventId": {
+            "type": "string"
+          },
+          "messageNo": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "recipientId": {
+            "type": "string"
+          },
+          "recipientType": {
+            "type": "string"
+          },
+          "retryCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string"
+          },
+          "templateCode": {
+            "type": "string"
+          },
+          "templateLocale": {
+            "type": "string"
+          },
+          "templateVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updatedAt": {
             "type": "string",
             "format": "date-time"
           }
@@ -21989,6 +22671,29 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ListingSubmissionItem"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PageResultNotifySendLogItem": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotifySendLogItem"
             }
           },
           "page": {
@@ -23401,6 +24106,54 @@
             "type": "string"
           },
           "verifyStatus": {
+            "type": "string"
+          }
+        }
+      },
+      "PriceMsrpEvidenceTicket": {
+        "type": "object",
+        "properties": {
+          "fileKey": {
+            "type": "string"
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "uploadUrl": {
+            "type": "string"
+          }
+        }
+      },
+      "PriceMsrpEvidenceUploadRequest": {
+        "type": "object",
+        "properties": {
+          "contentLength": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "contentType": {
+            "type": "string"
+          },
+          "offerId": {
+            "type": "string"
+          }
+        }
+      },
+      "PriceMsrpEvidenceUrl": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "PriceMsrpEvidenceUrlRequest": {
+        "type": "object",
+        "properties": {
+          "fileKey": {
             "type": "string"
           }
         }
@@ -29344,6 +30097,40 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "TaxCodeMapping": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string"
+          },
+          "leaf": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "taxCode": {
+            "type": "string"
+          }
+        }
+      },
+      "TaxCodeUpdate": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "taxCode": {
+            "type": "string"
           }
         }
       },

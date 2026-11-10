@@ -28,7 +28,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en">
       <body className="flex min-h-screen flex-col antialiased">
-        <ConsentProvider legalPages={settings.legalPages}>
+        <ConsentProvider legalPages={settings.legalPages} config={settings.consent}>
           <ChallengeProvider siteKey={settings.challengeSiteKey}>
           <SkipLink />
           <header className="border-b border-line">

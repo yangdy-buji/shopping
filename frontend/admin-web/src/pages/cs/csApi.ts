@@ -47,6 +47,12 @@ export const csApi = {
       method: "POST",
       body: { reason },
     }),
+  /** 回复游客：发到工单联系邮箱（坐席看不到地址），requestId 幂等（变更 iteration-5 #551）。 */
+  replyGuest: (caseNo: string, requestId: string, content: string) =>
+    request<{ caseNo?: string; deliveryStatus?: string }>(`${base}/cases/${encodeURIComponent(caseNo)}/guest-reply`, {
+      method: "POST",
+      body: { requestId, content },
+    }),
   note: (caseNo: string, content: string, visibleTo: string) =>
     request<void>(`${base}/cases/${encodeURIComponent(caseNo)}/notes`, { method: "POST", body: { content, visibleTo } }),
   status: (caseNo: string, target: string) =>

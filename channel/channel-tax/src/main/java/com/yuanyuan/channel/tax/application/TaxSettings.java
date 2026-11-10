@@ -39,6 +39,9 @@ public class TaxSettings {
     private static final Logger log = LoggerFactory.getLogger(TaxSettings.class);
 
     public static final String RATES = "tax.fallback.state-rates";
+    /** JSON 对象 {州: {邮编前缀: 税率百分数}}（变更 iteration-5 #538）。 */
+    public static final String ZIP_RATES = "tax.fallback.zip-rates";
+
     public static final String FREIGHT_TAXABLE = "tax.fallback.freight-taxable-states";
     public static final String NONTAXABLE_CODES = "tax.fallback.nontaxable-tax-codes";
     public static final String FALLBACK_ENABLED = "tax.fallback.enabled";
@@ -51,6 +54,7 @@ public class TaxSettings {
     private final SysConfig config;
     private final JsonMapper json;
     private final Parsed<Map<String, BigDecimal>> rates = new Parsed<>(Map.of());
+    private final Parsed<Map<String, Map<String, BigDecimal>>> zipRates = new Parsed<>(Map.of());
     private final Parsed<List<RegulatoryFeeRule>> rules = new Parsed<>(List.of());
     private final Parsed<Map<String, LocalDate>> registered = new Parsed<>(Map.of());
 
@@ -71,7 +75,18 @@ public class TaxSettings {
         Map<String, BigDecimal> stateRates = rates.get(config.getString(RATES, "{}"), this::parseRates);
         Map<String, LocalDate> states =
                 registered.get(config.getString(REGISTERED_STATES, "[]"), this::parseRegistered);
+        Map<String, Map<String, BigDecimal>> zips =
+                zipRates.get(config.getString(ZIP_RATES, "{}"), this::parseZipRates);
         if (!states.isEmpty()) {
+            // 未登记州不能代收：邮编前缀同样不生效，否则前缀会绕过州税率的 0
+            Map<String, Map<String, BigDecimal>> limitedZips = new LinkedHashMap<>();
+            zips.forEach((state, prefixes) -> {
+                LocalDate from = states.get(state);
+                if (from != null && !from.isAfter(today)) {
+                    limitedZips.put(state, prefixes);
+                }
+            });
+            zips = limitedZips;
             Map<String, BigDecimal> limited = new LinkedHashMap<>();
             stateRates.forEach((state, pct) -> {
                 LocalDate from = states.get(state);
@@ -82,7 +97,8 @@ public class TaxSettings {
         return new FallbackRates(
                 stateRates,
                 csv(config.getString(FREIGHT_TAXABLE, ""), true),
-                csv(config.getString(NONTAXABLE_CODES, "txcd_00000000"), false));
+                csv(config.getString(NONTAXABLE_CODES, "txcd_00000000"), false),
+                zips);
     }
 
     public boolean fallbackEnabled() {
@@ -102,6 +118,22 @@ public class TaxSettings {
                 throw new IllegalArgumentException("rate out of range for " + e.getKey());
             }
             m.put(e.getKey().toUpperCase(Locale.ROOT), pct);
+        }
+        return Map.copyOf(m);
+    }
+
+    Map<String, Map<String, BigDecimal>> parseZipRates(String raw) {
+        Map<String, Map<String, BigDecimal>> m = new LinkedHashMap<>();
+        for (Map.Entry<String, JsonNode> state : json.readTree(raw).properties()) {
+            Map<String, BigDecimal> prefixes = new LinkedHashMap<>();
+            for (Map.Entry<String, JsonNode> e : state.getValue().properties()) {
+                BigDecimal pct = new BigDecimal(e.getValue().asString());
+                if (!e.getKey().matches("\\d{1,5}") || pct.signum() < 0 || pct.compareTo(BigDecimal.valueOf(25)) > 0) {
+                    throw new IllegalArgumentException("zip rate out of range for " + state.getKey());
+                }
+                prefixes.put(e.getKey(), pct);
+            }
+            m.put(state.getKey().toUpperCase(Locale.ROOT), Map.copyOf(prefixes));
         }
         return Map.copyOf(m);
     }

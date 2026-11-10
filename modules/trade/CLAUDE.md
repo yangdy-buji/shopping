@@ -203,3 +203,7 @@
 - 扩展点 `domain/ext`：CartAddCheckExt、OrderSubmitCheckExt、SplitRule、OrderCreatedExt（调用点 `application/order/OrderCreatedExtListener`，一期没有生产实现）。新增判定优先写成实现类，不要再在流程里按 code 判断
 - `CheckoutCalculator.dropRetiredAttrs` → changes EXT_ATTR_DROPPED；`verifySubmit` 对确认后才废弃的走 TRADE_PRICE_CHANGED
 - `OrderEvents.lines` 带 tags 与 extAttrs；测试 `application/order/OrderEventsTest`、`OrderCreatedExtListenerTest`；app `TradeChainIntegrationTest` Order 9
+
+## 一期剩余功能 G（变更 iteration-5 #532、#533、#544）
+- `application/order/TradeJobDeadlines`：trade.pay-timeout-close、trade.auto-complete 的 `JobDeadlineSupport`（最早截止、按单重放与任务同一方法）
+- `CheckoutApi.SplitGroupView.hints`（12 参构造器保留）：CONFIRM 的 SHIPPING_PROMO 包邮差额，同一卖家只放第一个分组；`PromoNudges.bySeller(QuoteResult)` 公开

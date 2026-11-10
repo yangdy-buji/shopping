@@ -4345,6 +4345,37 @@
         ]
       }
     },
+    "/api/buyer/v1/policies/{slug}": {
+      "get": {
+        "operationId": "policyGetPage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyPageResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "政策页当前生效版本（取不到时 buyer-web 回退静态内容）",
+        "tags": [
+          "buyer-help"
+        ]
+      }
+    },
     "/api/buyer/v1/privacy/consents": {
       "post": {
         "operationId": "saveConsent",
@@ -9079,6 +9110,28 @@
           }
         }
       },
+      "PolicyPageResponse": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "effectiveAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "versionNo": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "Price": {
         "type": "object",
         "properties": {
@@ -10432,6 +10485,18 @@
             "type": "string"
           },
           "challengeSiteKey": {
+            "type": "string"
+          },
+          "consentBannerEnabled": {
+            "type": "boolean"
+          },
+          "consentBody": {
+            "type": "string"
+          },
+          "consentTextVersion": {
+            "type": "string"
+          },
+          "consentTitle": {
             "type": "string"
           },
           "ga4MeasurementId": {

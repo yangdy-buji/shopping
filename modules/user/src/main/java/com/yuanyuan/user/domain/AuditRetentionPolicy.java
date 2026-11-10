@@ -1,0 +1,95 @@
+package com.yuanyuan.user.domain;
+
+import java.util.List;
+
+/**
+ * 审计日志留存分类（隐私与合规“留存期限”，变更 iteration-4 #308 遗留，iteration-5 #547）：一般操作 1 年，资金类 7 年。
+ * 只有明确列在 {@link #ONE_YEAR} 的才 1 年；其余（包括没分类的新 action）一律 7 年：少删一条没有代价，多删一条资金审计是事故。
+ * 代码里的每个审计 action 都要在两张表之一，AuditRetentionPolicyTest 扫源码守护。
+ */
+public final class AuditRetentionPolicy {
+
+    /** 与钱无关的配置与运营操作。 */
+    private static final List<String> ONE_YEAR = List.of(
+            "cms:",
+            "notification:",
+            "search:",
+            "ext:",
+            "listing:",
+            "merchant:",
+            "open:key:",
+            "cs:case:",
+            "cs:settings:",
+            "cs:sidebar:",
+            "cs:contact:",
+            "cs:guest:",
+            "review:",
+            "service:",
+            "fulfillment:",
+            "inventory:safety-stock",
+            "inventory:warehouse:",
+            "inventory:sourcing",
+            "product:attribute:",
+            "product:brand",
+            "product:category:",
+            "product:family:",
+            "product:frontend-category:",
+            "product:offer:",
+            "product:product:",
+            "product:submission:",
+            "product:warranty:",
+            "system:job:",
+            "system:");
+
+    /** 资金、税务、库存计价、裁决与法定记录。比 ONE_YEAR 先判定（前缀可能重叠）。 */
+    private static final List<String> SEVEN_YEARS = List.of(
+            "payment:",
+            "settlement:",
+            "report:",
+            "tax:",
+            "aftersale:",
+            "cs:compensation",
+            "cs:complaint:",
+            "cs:notice:",
+            "inventory:opening-balance",
+            "inventory:adjustment:",
+            "inventory:allocation",
+            "product:price:",
+            "product:recall:",
+            "promotion:",
+            "privacy:",
+            "risk:",
+            "trade:",
+            "user:",
+            "admin:",
+            // 面单购买与作废是承运商支出；核销影响收入确认；系统参数能改退款阈值等资金规则
+            "fulfillment:label:",
+            "fulfillment:voucher:",
+            "system:config:");
+
+    private AuditRetentionPolicy() {}
+
+    public enum RetentionClass {
+        ONE_YEAR,
+        SEVEN_YEARS,
+        /** 没有分类：按 7 年，由守护测试拦住。 */
+        UNCLASSIFIED
+    }
+
+    public static RetentionClass classify(String action) {
+        if (action == null) {
+            return RetentionClass.UNCLASSIFIED;
+        }
+        if (SEVEN_YEARS.stream().anyMatch(action::startsWith)) {
+            return RetentionClass.SEVEN_YEARS;
+        }
+        if (ONE_YEAR.stream().anyMatch(action::startsWith)) {
+            return RetentionClass.ONE_YEAR;
+        }
+        return RetentionClass.UNCLASSIFIED;
+    }
+
+    public static boolean oneYear(String action) {
+        return classify(action) == RetentionClass.ONE_YEAR;
+    }
+}

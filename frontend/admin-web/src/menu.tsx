@@ -61,8 +61,10 @@ export const MENU: MenuNode[] = [
       { key: "cms-home", label: "首页配置", path: "/cms/home", permission: "cms:home" },
       { key: "search-ops", label: "搜索运营", path: "/search-ops", permission: "search:ops" },
       { key: "promotions", label: "营销活动与券", path: "/promotion", permission: "promotion:manage" },
-      { key: "help-pages", label: "帮助中心", path: "/cms/help", permission: "cms:page" },
+      { key: "help-pages", label: "帮助中心与政策页", path: "/cms/help", permission: "cms:page" },
       { key: "notify-templates", label: "通知模板", path: "/notification/templates", permission: "notification:template" },
+      { key: "notify-send-log", label: "发送日志", path: "/notification/send-log", permission: "notification:log" },
+      { key: "consent-config", label: "同意层", path: "/privacy/consent-config", permission: "privacy:handle" },
     ],
   },
   {

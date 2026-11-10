@@ -7,8 +7,52 @@ import { money, priceApi, time } from "./priceApi";
 type Item = AdminComponents["schemas"]["PriceMsrpPendingItem"];
 type PageData = { items?: Item[]; total?: number };
 
-/** 依据是外部链接时才可点（只放行 http / https）。 */
-function Evidence({ value }: { value?: string }) {
+/** 上传依据文件（PDF / 图片 ≤ 10 MB，私有），成功后把文件键填进同一表单的 evidenceRef。 */
+export function MsrpEvidenceUpload({ offerId }: { offerId: string }) {
+  const { message } = App.useApp();
+  const form = Form.useFormInstance();
+  const [busy, setBusy] = useState(false);
+  const pick = async (file?: File) => {
+    if (!file) return;
+    setBusy(true);
+    try {
+      form.setFieldValue("evidenceRef", await priceApi.uploadMsrpEvidence(offerId, file));
+      message.success("已上传");
+    } catch (e) {
+      message.error(errorMessage(e, "上传失败"));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <label style={{ marginRight: 8 }}>
+      <input
+        type="file"
+        aria-label="上传 MSRP 依据"
+        accept="application/pdf,image/png,image/jpeg,image/webp"
+        disabled={busy}
+        style={{ maxWidth: 200 }}
+        onChange={(e) => pick(e.target.files?.[0])}
+      />
+    </label>
+  );
+}
+
+/** 依据：上传的文件给签名查看按钮；外部链接只放行 http / https；其余按文字显示。 */
+function Evidence({ value, priceId }: { value?: string; priceId?: string }) {
+  const { message } = App.useApp();
+  if (value?.startsWith("price/msrp/") && priceId) {
+    const open = () =>
+      priceApi.msrpEvidenceUrl(priceId, value).then(
+        (r) => window.open(r.url, "_blank", "noopener"),
+        (e) => message.error(errorMessage(e, "打开失败")),
+      );
+    return (
+      <Button size="small" type="link" onClick={open}>
+        查看文件
+      </Button>
+    );
+  }
   if (value && /^https?:\/\//i.test(value)) {
     return (
       <a href={value} target="_blank" rel="noreferrer noopener">
@@ -51,7 +95,7 @@ export function MsrpPanel() {
           { title: "提交时间", dataIndex: "createdAt", render: time },
           { title: "offer", dataIndex: "offerId" },
           { title: "MSRP", dataIndex: "amount", render: money },
-          { title: "依据", dataIndex: "evidenceRef", render: (v?: string) => <Evidence value={v} /> },
+          { title: "依据", dataIndex: "evidenceRef", render: (v: string | undefined, r) => <Evidence value={v} priceId={r.priceId} /> },
           { title: "提交人", dataIndex: "createdBy" },
           {
             title: "操作",

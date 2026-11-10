@@ -8,6 +8,7 @@ import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.config.api.ConfigAdminApi;
 import com.yuanyuan.config.api.ConfigAdminApi.ConfigChange;
 import com.yuanyuan.merchant.api.MerchantApi;
+import com.yuanyuan.product.api.CatalogAdminApi;
 import com.yuanyuan.report.api.TaxNexusApi;
 import com.yuanyuan.user.api.AuditApi;
 import com.yuanyuan.user.api.Permissions;
@@ -42,17 +43,28 @@ class TaxConfigAdminController {
             "tax.registered-states",
             "tax.fallback.enabled",
             "tax.fallback.state-rates",
+            "tax.fallback.zip-rates",
             "tax.fallback.freight-taxable-states",
             "tax.fallback.nontaxable-tax-codes",
             "tax.regulatory-fee.rules",
             "tax.nexus.thresholds");
+
+    private static final java.util.regex.Pattern TAX_CODE = java.util.regex.Pattern.compile("^txcd_\\d{8}$");
 
     private final ConfigAdminApi configs;
     private final TaxNexusApi nexus;
     private final AuditApi audit;
     private final TransactionTemplate tx;
 
-    TaxConfigAdminController(ConfigAdminApi configs, TaxNexusApi nexus, AuditApi audit, TransactionTemplate tx) {
+    private final CatalogAdminApi catalog;
+
+    TaxConfigAdminController(
+            ConfigAdminApi configs,
+            TaxNexusApi nexus,
+            AuditApi audit,
+            TransactionTemplate tx,
+            CatalogAdminApi catalog) {
+        this.catalog = catalog;
         this.configs = configs;
         this.nexus = nexus;
         this.audit = audit;
@@ -148,6 +160,93 @@ class TaxConfigAdminController {
                                 x.registered(),
                                 x.registeredFrom()))
                         .toList());
+    }
+
+    /** @param taxCode 类目默认税码（商品未单独设置时用）；空 = 继承上级或走 Stripe 默认 */
+    record TaxCodeMapping(String categoryId, String path, String name, boolean leaf, String status, String taxCode) {}
+
+    record TaxCodeUpdate(String taxCode, String reason) {}
+
+    @Operation(operationId = "taxListCodeMappings", summary = "商品税码映射：按后台类目（树拍平）")
+    @GetMapping("/code-mappings")
+    List<TaxCodeMapping> codeMappings() {
+        List<TaxCodeMapping> out = new java.util.ArrayList<>();
+        flatten(catalog.getCategoryTree(), "", out);
+        return out;
+    }
+
+    private static void flatten(List<CatalogAdminApi.CategoryNode> nodes, String prefix, List<TaxCodeMapping> out) {
+        for (CatalogAdminApi.CategoryNode n : nodes) {
+            String path = prefix.isEmpty() ? n.name() : prefix + " / " + n.name();
+            out.add(new TaxCodeMapping(
+                    String.valueOf(n.categoryId()), path, n.name(), n.leaf(), n.status(), n.taxCode()));
+            flatten(n.children(), path, out);
+        }
+    }
+
+    @Operation(operationId = "taxUpdateCodeMapping", summary = "修改类目默认税码（格式 txcd_ + 8 位数字；记审计）")
+    @PutMapping("/code-mappings/{categoryId}")
+    TaxCodeMapping updateCodeMapping(
+            @PathVariable long categoryId, @RequestBody TaxCodeUpdate r, HttpServletRequest http) {
+        long op = Auth.admin(http).accountId();
+        String code = r.taxCode() == null ? "" : r.taxCode().strip();
+        if (!code.isEmpty() && !TAX_CODE.matcher(code).matches()) {
+            throw new BizException(
+                    com.yuanyuan.config.api.ConfigError.CONFIG_VALUE_INVALID,
+                    MessageText.variant(com.yuanyuan.config.api.ConfigError.CONFIG_VALUE_INVALID, "taxCode"));
+        }
+        List<TaxCodeMapping> all = new java.util.ArrayList<>();
+        CatalogAdminApi.CategoryNode node = find(catalog.getCategoryTree(), categoryId);
+        if (node == null) {
+            throw new BizException(CommonError.COMMON_NOT_FOUND);
+        }
+        tx.executeWithoutResult(s -> {
+            catalog.saveCategory(new CatalogAdminApi.SaveCategoryCommand(
+                    node.categoryId(),
+                    node.parentId(),
+                    node.name(),
+                    node.sort(),
+                    code.isEmpty() ? null : code,
+                    node.defaultReturnPolicy(),
+                    node.defaultHandlingDays(),
+                    node.complianceFlags(),
+                    node.shipRestriction(),
+                    node.restrictedType()));
+            Map<String, Object> detail = new LinkedHashMap<>();
+            detail.put("oldValue", node.taxCode());
+            detail.put("newValue", code);
+            audit.record(new AuditApi.AuditRecordCommand(
+                    null,
+                    "ADMIN",
+                    op,
+                    MerchantApi.SELF_SELLER_ID,
+                    "tax:code-mapping:update",
+                    "CATEGORY",
+                    String.valueOf(categoryId),
+                    detail,
+                    r.reason() == null || r.reason().isBlank()
+                            ? null
+                            : r.reason().strip(),
+                    http.getRemoteAddr()));
+        });
+        flatten(catalog.getCategoryTree(), "", all);
+        return all.stream()
+                .filter(m -> m.categoryId().equals(String.valueOf(categoryId)))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private static CatalogAdminApi.CategoryNode find(List<CatalogAdminApi.CategoryNode> nodes, long id) {
+        for (CatalogAdminApi.CategoryNode n : nodes) {
+            if (n.categoryId() == id) {
+                return n;
+            }
+            CatalogAdminApi.CategoryNode hit = find(n.children(), id);
+            if (hit != null) {
+                return hit;
+            }
+        }
+        return null;
     }
 
     private static int version(Integer v) {

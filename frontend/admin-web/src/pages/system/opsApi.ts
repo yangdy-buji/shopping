@@ -10,6 +10,10 @@ export type NotifyTemplateDetail = S["NotifyTemplateDetail"];
 export type NotifyTemplateVersion = S["NotifyTemplateVersion"];
 export type NotifyMappingItem = S["NotifyMappingItem"];
 export type NotifyPreview = S["NotifyPreview"];
+export type JobReplayResult = S["JobReplayResult"];
+export type NotifySendLogItem = S["NotifySendLogItem"];
+export type NotifyBroadcastItem = S["NotifyBroadcastItem"];
+export type ConsentConfigView = S["ConsentConfigView"];
 
 type RunPage = { items?: JobRunItem[]; total?: number };
 
@@ -25,8 +29,9 @@ export const jobApi = {
     request<RunPage>(`${jobs}/runs?${new URLSearchParams({ ...(job ? { job } : {}), page: String(page), size: "20" })}`),
   run: (job: string, reason?: string) =>
     request<{ runId?: string }>(`${jobs}/${encodeURIComponent(job)}/run`, { method: "POST", body: { reason } }),
-  replayAftersaleTimeout: (no: string) =>
-    request<unknown>(`/api/admin/v1/aftersales/${encodeURIComponent(no)}/replay-timeout`, { method: "POST" }),
+  /** 按单号重放（与任务同一逐单方法，读时判定；变更 iteration-5 #533）。 */
+  replay: (job: string, bizNo: string, reason: string) =>
+    request<JobReplayResult>(`${jobs}/${encodeURIComponent(job)}/replay`, { method: "POST", body: { bizNo, reason } }),
 };
 
 /** 交易流程查看（管理后台 #23，权限 system:config，变更 iteration-5 #252）。 */
@@ -37,14 +42,29 @@ export const flowApi = {
 /** 通知模板与映射（管理后台 #15，权限 notification:template，变更 iteration-5 #246–#248）。 */
 export const notifyApi = {
   templates: () => request<NotifyTemplateItem[]>(`${notify}/templates`),
-  template: (code: string, channel: string) => request<NotifyTemplateDetail>(tpl(code, channel)),
-  saveDraft: (code: string, channel: string, body: { subject?: string; body: string; expectedDraftUpdatedAt?: string }) =>
-    request<NotifyTemplateDetail>(tpl(code, channel, "/draft"), { method: "PUT", body }),
-  publish: (code: string, channel: string, draftVersion: number, expectedDraftUpdatedAt?: string) =>
-    request<NotifyTemplateDetail>(tpl(code, channel, "/publish"), { method: "POST", body: { draftVersion, expectedDraftUpdatedAt } }),
-  preview: (code: string, channel: string, subject: string | undefined, body: string) =>
-    request<NotifyPreview>(tpl(code, channel, "/preview"), { method: "POST", body: { subject, body } }),
+  template: (code: string, channel: string, locale = "en-US") => request<NotifyTemplateDetail>(tpl(code, channel, `?locale=${locale}`)),
+  saveDraft: (code: string, channel: string, body: { subject?: string; body: string; expectedDraftUpdatedAt?: string }, locale = "en-US") =>
+    request<NotifyTemplateDetail>(tpl(code, channel, `/draft?locale=${locale}`), { method: "PUT", body }),
+  publish: (code: string, channel: string, draftVersion: number, expectedDraftUpdatedAt?: string, locale = "en-US") =>
+    request<NotifyTemplateDetail>(tpl(code, channel, `/publish?locale=${locale}`), { method: "POST", body: { draftVersion, expectedDraftUpdatedAt } }),
+  preview: (code: string, channel: string, subject: string | undefined, body: string, locale = "en-US") =>
+    request<NotifyPreview>(tpl(code, channel, `/preview?locale=${locale}`), { method: "POST", body: { subject, body } }),
+  /** 新建语言版本：复制来源语言的生效版本为草稿（变更 iteration-5 #529）。 */
+  createLocale: (code: string, channel: string, locale: string, sourceLocale = "en-US") =>
+    request<NotifyTemplateDetail>(tpl(code, channel, "/locales"), { method: "POST", body: { locale, sourceLocale } }),
   mappings: () => request<NotifyMappingItem[]>(`${notify}/mappings`),
-  updateMapping: (id: string, enabled: boolean, channels: string[], version: number) =>
-    request<NotifyMappingItem>(`${notify}/mappings/${id}`, { method: "PUT", body: { enabled, channels, version } }),
+  /** filterExpr 不传 = 不改，空串 = 清除（变更 iteration-5 #528）。 */
+  updateMapping: (id: string, enabled: boolean, channels: string[], version: number, filterExpr?: string) =>
+    request<NotifyMappingItem>(`${notify}/mappings/${id}`, { method: "PUT", body: { enabled, channels, version, filterExpr } }),
+  /** 发送日志（权限 notification:log，查询记审计；变更 iteration-5 #530）。 */
+  searchLog: (q: Record<string, string>, page: number) =>
+    request<{ items?: NotifySendLogItem[]; total?: number }>(`${notify}/send-log?${new URLSearchParams({ ...q, page: String(page), size: "20" })}`),
+  broadcasts: () => request<NotifyBroadcastItem[]>(`${notify}/broadcasts`),
+};
+
+/** 同意层（CMP，权限 privacy:handle；变更 iteration-5 #531）。 */
+export const consentApi = {
+  get: () => request<ConsentConfigView>("/api/admin/v1/privacy/consent-config"),
+  update: (body: { bannerEnabled: boolean; title: string; body: string; version: number; reason?: string }) =>
+    request<ConsentConfigView>("/api/admin/v1/privacy/consent-config", { method: "PUT", body }),
 };

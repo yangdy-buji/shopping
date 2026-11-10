@@ -60,6 +60,7 @@ ensure_secret STRIPE_WEBHOOK_SECRET "whsec_$(openssl rand -hex 24)" "${DEPLOY_EN
 ensure_secret EASYPOST_WEBHOOK_SECRET "$(openssl rand -hex 32)" "${DEPLOY_ENV} 的 EasyPost webhook 签名密钥"
 # 外部客服工具通用桩的共享密钥（webhook 与侧栏请求 HMAC 验签）；选定 Gorgias / Zendesk 后改为对应工具的密钥（迭代 3 决定 #3）
 ensure_secret SUPPORT_TOOL_STUB_SECRET "$(openssl rand -hex 32)" "${DEPLOY_ENV} 的客服工具桩共享密钥"
+ensure_secret BUYER_REVALIDATE_SECRET "$(openssl rand -hex 32)" "${DEPLOY_ENV} 的买家站缓存失效共享密钥"
 # 报表只读账号（staging 与 prod 一致，#389）：env 文件设置了 REPORT_DB_USERNAME 的环境才需要密码；dev 不设，复用主数据源
 if [ -n "${REPORT_DB_USERNAME:-}" ]; then
   ensure_secret REPORT_DB_PASSWORD "$(rand_alnum 32)" "${DEPLOY_ENV} 的报表只读账号 ${REPORT_DB_USERNAME} 密码"

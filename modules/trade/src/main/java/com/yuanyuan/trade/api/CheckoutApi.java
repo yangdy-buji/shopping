@@ -252,7 +252,37 @@ public interface CheckoutApi {
             String shippingMethod,
             Money freight,
             DeliveryEstimateView deliveryEstimate,
-            List<CheckoutLineView> lines) {}
+            List<CheckoutLineView> lines,
+            List<CartApi.PromoHint> hints) {
+        public SplitGroupView(
+                String groupKey,
+                long sellerId,
+                String shopName,
+                FulfillmentType fulfillmentType,
+                DeliveryBy deliveryBy,
+                String warehouseDisplayName,
+                boolean needsShipping,
+                List<String> shippingMethodOptions,
+                String shippingMethod,
+                Money freight,
+                DeliveryEstimateView deliveryEstimate,
+                List<CheckoutLineView> lines) {
+            this(
+                    groupKey,
+                    sellerId,
+                    shopName,
+                    fulfillmentType,
+                    deliveryBy,
+                    warehouseDisplayName,
+                    needsShipping,
+                    shippingMethodOptions,
+                    shippingMethod,
+                    freight,
+                    deliveryEstimate,
+                    lines,
+                    List.of());
+        }
+    }
 
     /**
      * 结算行（设计 SplitGroupView.lines 复用订单 LineView，但结算阶段没有 itemId，只有 lineKey，单独定义，变更 #25）。

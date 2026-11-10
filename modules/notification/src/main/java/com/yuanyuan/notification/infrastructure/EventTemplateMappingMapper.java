@@ -18,6 +18,7 @@ public interface EventTemplateMappingMapper {
         public String templateCode;
         public String channels;
         public String conditionExpr;
+        public String filterExpr;
         public Boolean enabled;
         public Integer version;
         public LocalDateTime updatedAt;
@@ -34,13 +35,22 @@ public interface EventTemplateMappingMapper {
     int inboxEnabled(
             @Param("event") String eventType, @Param("role") String recipientRole, @Param("template") String template);
 
+    /** 模板的启用映射上的条件（发送前过滤，变更 iteration-5 #528）。 */
+    @Select("SELECT filter_expr FROM event_template_mapping WHERE template_code = #{template} AND enabled = 1")
+    List<String> conditions(@Param("template") String templateCode);
+
+    /** 改条件（只有不是合规必发的映射可以有条件）。 */
+    @Update("UPDATE event_template_mapping SET filter_expr = #{expr} WHERE id = #{id}")
+    int updateCondition(@Param("id") long id, @Param("expr") String expr);
+
     @Select(
-            "SELECT id, event_type, recipient_role, template_code, CAST(channels AS CHAR) AS channels, condition_expr,"
+            "SELECT id, event_type, recipient_role, template_code, CAST(channels AS CHAR) AS channels, condition_expr, filter_expr,"
                     + " enabled, version, updated_at FROM event_template_mapping ORDER BY event_type, recipient_role, template_code")
     List<MappingRow> listAll();
 
-    @Select("SELECT id, event_type, recipient_role, template_code, CAST(channels AS CHAR) AS channels, condition_expr,"
-            + " enabled, version, updated_at FROM event_template_mapping WHERE id = #{id}")
+    @Select(
+            "SELECT id, event_type, recipient_role, template_code, CAST(channels AS CHAR) AS channels, condition_expr, filter_expr,"
+                    + " enabled, version, updated_at FROM event_template_mapping WHERE id = #{id}")
     MappingRow find(@Param("id") long id);
 
     @Update("UPDATE event_template_mapping SET enabled = #{enabled}, channels = CAST(#{channels} AS JSON),"

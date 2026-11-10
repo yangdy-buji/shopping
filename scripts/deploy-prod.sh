@@ -67,7 +67,7 @@ RELEASES_FILE=$SECRETS_DIR/${SHOP_ENV:-prod}.releases
 # 1. 内部随机密钥（只有平台自己使用的密钥才自动生成；第三方密钥一律由人填写，见 docs/runbook/prod-docker.md“密钥清单”）
 # ---------------------------------------------------------------------------------------------------------------------
 INTERNAL_KEYS=(SHOP_DATA_KEY SHOP_HMAC_KEY DB_PASSWORD DB_ROOT_PASSWORD REPORT_DB_PASSWORD MINIO_ROOT_USER MINIO_ROOT_PASSWORD
-  SUPPORT_TOOL_STUB_SECRET BOOTSTRAP_ADMIN_PASSWORD)
+  SUPPORT_TOOL_STUB_SECRET BUYER_REVALIDATE_SECRET BOOTSTRAP_ADMIN_PASSWORD)
 mysql_volume_exists() { docker volume inspect "${PROJECT}_mysql-data" >/dev/null 2>&1; }
 
 generate_internal_secrets() {
@@ -90,6 +90,7 @@ generate_internal_secrets() {
   ensure_secret MINIO_ROOT_USER "shop-prod-$(rand_alnum 6 | tr '[:upper:]' '[:lower:]')" "对象存储（MinIO）用户"
   ensure_secret MINIO_ROOT_PASSWORD "$(rand_alnum 40)" "对象存储（MinIO）密码"
   ensure_secret SUPPORT_TOOL_STUB_SECRET "$(openssl rand -hex 32)" "客服工具桩共享密钥"
+  ensure_secret BUYER_REVALIDATE_SECRET "$(openssl rand -hex 32)" "买家站缓存失效共享密钥"
   ensure_secret BOOTSTRAP_ADMIN_PASSWORD "$(rand_alnum 24)" "初始管理员密码（首次登录后绑定 TOTP 并修改）"
 }
 

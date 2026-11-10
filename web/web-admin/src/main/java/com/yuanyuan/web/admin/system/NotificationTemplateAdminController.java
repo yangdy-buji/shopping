@@ -105,6 +105,7 @@ class NotificationTemplateAdminController {
             String templateCode,
             List<String> channels,
             String conditionExpr,
+            String filterExpr,
             boolean enabled,
             int version,
             Instant updatedAt,
@@ -117,6 +118,7 @@ class NotificationTemplateAdminController {
                     v.templateCode(),
                     v.channels(),
                     v.conditionExpr(),
+                    v.filterExpr(),
                     v.enabled(),
                     v.version(),
                     v.updatedAt(),
@@ -124,7 +126,8 @@ class NotificationTemplateAdminController {
         }
     }
 
-    record NotifyMappingUpdate(Boolean enabled, List<String> channels, Integer version) {}
+    /** @param filterExpr 空串 = 清除过滤，不传 = 不改 */
+    record NotifyMappingUpdate(Boolean enabled, List<String> channels, String filterExpr, Integer version) {}
 
     @Operation(operationId = "notifyListTemplates", summary = "通知模板列表")
     @GetMapping("/templates")
@@ -208,6 +211,30 @@ class NotificationTemplateAdminController {
         return new NotifyPreview(v.subject(), v.body());
     }
 
+    record NotifyCreateLocaleRequest(String sourceLocale, String locale) {}
+
+    @Operation(operationId = "notifyCreateLocale", summary = "新建语言版本（复制来源语言的生效版本为草稿）")
+    @PostMapping("/templates/{code}/{channel}/locales")
+    NotifyTemplateDetail createLocale(
+            @PathVariable String code,
+            @PathVariable String channel,
+            @RequestBody NotifyCreateLocaleRequest r,
+            HttpServletRequest http) {
+        long op = Auth.admin(http).accountId();
+        String source = r.sourceLocale() == null ? "en-US" : r.sourceLocale();
+        return tx.execute(s -> {
+            TemplateDetailView v = api.createLocale(new TemplateKey(code, channel, source), r.locale(), op);
+            record(
+                    http,
+                    op,
+                    "notification:template:locale",
+                    "NOTIFICATION_TEMPLATE",
+                    code + ":" + channel,
+                    Map.of("locale", String.valueOf(r.locale())));
+            return NotifyTemplateDetail.of(v);
+        });
+    }
+
     @Operation(operationId = "notifyListMappings", summary = "事件与模板映射")
     @GetMapping("/mappings")
     List<NotifyMappingItem> mappings() {
@@ -224,12 +251,13 @@ class NotificationTemplateAdminController {
         }
         return tx.execute(s -> {
             EventMappingView v = api.updateMapping(new NotificationTemplateApi.UpdateEventMappingCommand(
-                    id, r.enabled(), r.channels(), r.version(), op));
+                    id, r.enabled(), r.channels(), r.filterExpr(), r.version(), op));
             Map<String, Object> detail = new LinkedHashMap<>();
             detail.put("eventType", v.eventType());
             detail.put("templateCode", v.templateCode());
             detail.put("enabled", v.enabled());
             detail.put("channels", v.channels());
+            detail.put("filterExpr", v.filterExpr());
             record(http, op, "notification:mapping:update", "EVENT_TEMPLATE_MAPPING", String.valueOf(id), detail);
             return NotifyMappingItem.of(v);
         });

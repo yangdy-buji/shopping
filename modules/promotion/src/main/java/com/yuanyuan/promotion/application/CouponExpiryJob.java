@@ -94,7 +94,8 @@ class CouponExpiryJob {
                             c.id,
                             c.buyerId,
                             template == null ? "Coupon" : template.name,
-                            PromoSupport.instant(c.validTo)));
+                            PromoSupport.instant(c.validTo),
+                            c.source));
                     return 1;
                 });
                 reminded += done == null ? 0 : done;

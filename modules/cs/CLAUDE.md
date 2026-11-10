@@ -83,3 +83,6 @@
 - `SlaRules.eligible`（在线且有技能 → 在线任意 → 没有）、`SlaRules.peakMinutes`；`CaseSla.peakAdjusted`；`CsSettingsApi.heartbeat` / `setPresence` / `saveMemberSkills`
 - **没人在线不分派**：工单留在队列，`cs.case-sla` 任务的 assignPending 在有人上线后接手
 - 测试 `domain/SlaAssignRulesTest`、`application/CaseSlaPeakTest`；app `TagsRulesSlaIntegrationTest` Order 22、23
+
+## 一期剩余功能 G（变更 iteration-5 #551）
+- `GuestContactApi.reply`：游客工单系统内回复（时间线 REQUESTER 可见 + CS_GUEST_REPLY 发到 cs_contact 地址；requestId 幂等，表 cs_guest_reply，V202612225806）；在事务外调用以拿到发送结果

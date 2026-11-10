@@ -17,7 +17,18 @@ export interface SiteSettings {
   legal: LegalIdentity;
   /** 人机验证（Cloudflare Turnstile）公开站点 key；未启用为 undefined（设计变更 iteration-4 #300）。 */
   challengeSiteKey?: string;
+  /** 同意层（后台“同意层”配置，变更 iteration-5 #531）：文案为空用内置文案。 */
+  consent: ConsentBannerConfig;
 }
+
+export interface ConsentBannerConfig {
+  bannerEnabled: boolean;
+  title?: string;
+  body?: string;
+  textVersion?: string;
+}
+
+export const DEFAULT_CONSENT_CONFIG: ConsentBannerConfig = { bannerEnabled: true };
 
 /**
  * 内置默认值与迁移 V202612217201 一致（后端未配置或不可用时兜底）。
@@ -34,6 +45,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   legalPages: false,
   ga4MeasurementId: undefined,
   legal: DEFAULT_LEGAL_IDENTITY,
+  consent: DEFAULT_CONSENT_CONFIG,
 };
 
 const EMAIL = /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
@@ -64,6 +76,12 @@ export async function getSiteSettings(): Promise<SiteSettings> {
         s?.challengeProvider === "TURNSTILE" && typeof s?.challengeSiteKey === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(s.challengeSiteKey)
           ? s.challengeSiteKey
           : undefined,
+      consent: {
+        bannerEnabled: s?.consentBannerEnabled !== false,
+        title: text(s?.consentTitle),
+        body: typeof s?.consentBody === "string" && s.consentBody.trim() && s.consentBody.length <= 1500 ? s.consentBody.trim() : undefined,
+        textVersion: typeof s?.consentTextVersion === "string" ? s.consentTextVersion : undefined,
+      },
     };
   } catch {
     return DEFAULT_SITE_SETTINGS;

@@ -37,7 +37,7 @@ public final class FallbackTaxCalculator {
      * @throws BizException CHANNEL_TAX_UNAVAILABLE 收货州不在备用税率表中
      */
     public static GroupTax quote(TaxAddress shipTo, TaxGroup group, FallbackRates rates) {
-        BigDecimal rate = rates.rate(shipTo.state())
+        BigDecimal rate = rates.rate(shipTo.state(), shipTo.zip())
                 .orElseThrow(() -> new BizException(
                         TaxError.CHANNEL_TAX_UNAVAILABLE, TaxError.CHANNEL_TAX_UNAVAILABLE.defaultMessage()));
         List<BigDecimal> bases = new ArrayList<>(group.lines().size());

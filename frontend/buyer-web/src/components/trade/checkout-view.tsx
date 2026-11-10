@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { lineAttrText } from "@/lib/trade";
 import { ApiError, errorMessage } from "@yuanyuan/api-client";
 import { useRouter } from "next/navigation";
@@ -400,7 +401,15 @@ function GroupSection({
   total: number;
   apply: (a: Action[]) => Promise<unknown>;
 }) {
-  const d = data<{ shopName?: string; warehouseDisplayName?: string; deliveryBy?: string; groupKey: string }>(group);
+  const d = data<{
+    shopName?: string;
+    warehouseDisplayName?: string;
+    deliveryBy?: string;
+    groupKey: string;
+    promotionHints?: { kind?: string; text?: string }[];
+  }>(group);
+  // 包邮凑单提示（CONFIRM 才算运费优惠，文案已按页面语言解析，变更 iteration-5 #544）
+  const hints = (d.promotionHints ?? []).filter((h) => h.text);
   const items = children(page, group.id ?? "");
   const lines = items.filter((c) => c.type === "line");
   const shipping = items.find((c) => c.type === "shipping");
@@ -416,6 +425,14 @@ function GroupSection({
           {d.warehouseDisplayName ? ` · ${d.warehouseDisplayName}` : ""}
         </span>
       </div>
+      {hints.map((h) => (
+        <p key={h.text} className="rounded bg-surface-muted px-3 py-2 text-sm" data-testid="shipping-hint">
+          {h.text}{" "}
+          <Link className="text-brand-600 underline" href="/cart">
+            Add items
+          </Link>
+        </p>
+      ))}
       {lines.map((l) => (
         <CheckoutLine key={l.id} page={page} line={l} apply={apply} />
       ))}

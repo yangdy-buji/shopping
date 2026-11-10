@@ -7,6 +7,7 @@ import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.events.search.CmsPagePublished;
 import com.yuanyuan.search.api.CmsPageApi;
 import com.yuanyuan.search.api.SearchError;
+import com.yuanyuan.search.domain.PolicyTemplateValidator;
 import com.yuanyuan.search.infrastructure.CmsPageMapper;
 import com.yuanyuan.search.infrastructure.CmsPageRow;
 import com.yuanyuan.search.infrastructure.CmsPageVersionMapper;
@@ -34,6 +35,7 @@ class CmsPageService implements CmsPageApi {
     static final String PUBLISHED = "PUBLISHED";
     static final String ARCHIVED = "ARCHIVED";
     private static final String HELP = "HELP";
+    static final String POLICY = "POLICY";
     private static final Pattern SLUG = Pattern.compile("^[a-z0-9]+(-[a-z0-9]+)*$");
     private static final int SLUG_MAX = 128;
     private static final int TITLE_MAX = 255;
@@ -82,6 +84,29 @@ class CmsPageService implements CmsPageApi {
         return Optional.ofNullable(live)
                 .map(v -> new HelpPageView(
                         page.slug, v.title, page.category, v.body, v.versionNo, instant(v.effectiveAt)));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<PolicyPageView> findPolicyPage(String slug) {
+        if (slug == null || !SLUG.matcher(slug).matches()) {
+            return Optional.empty();
+        }
+        CmsPageRow page = pages.selectOne(new QueryWrapper<CmsPageRow>()
+                .eq("slug", slug)
+                .eq("type", POLICY)
+                .eq("status", PUBLISHED));
+        if (page == null) {
+            return Optional.empty();
+        }
+        CmsPageVersionRow live = versions.selectOne(new QueryWrapper<CmsPageVersionRow>()
+                .eq("page_id", page.id)
+                .eq("status", PUBLISHED)
+                .le("effective_at", now())
+                .orderByDesc("version_no")
+                .last("LIMIT 1"));
+        return Optional.ofNullable(live)
+                .map(v -> new PolicyPageView(page.slug, v.title, v.body, v.versionNo, instant(v.effectiveAt)));
     }
 
     @Override
@@ -142,6 +167,7 @@ class CmsPageService implements CmsPageApi {
         CmsPageRow page = require(cmd.pageId());
         String title = title(cmd.title());
         String body = body(cmd.body());
+        policyTemplate(page, body);
         String summary = summary(cmd.changeSummary());
         LocalDateTime now = now();
         bump(page, title, page.category, page.sortOrder, page.status, cmd.expectedVersion(), now);
@@ -185,6 +211,10 @@ class CmsPageService implements CmsPageApi {
                 .filter(v -> DRAFT.equals(v.status))
                 .findFirst()
                 .orElseThrow(() -> new BizException(SearchError.CMS_PAGE_NO_DRAFT));
+        if (cmd.materialChange() && !POLICY.equals(page.type)) {
+            throw invalid("materialChange");
+        }
+        policyTemplate(page, draft.body);
         Instant nowInstant = clock.instant();
         Instant effective =
                 cmd.effectiveAt() == null || cmd.effectiveAt().isBefore(nowInstant) ? nowInstant : cmd.effectiveAt();
@@ -197,16 +227,57 @@ class CmsPageService implements CmsPageApi {
         draft.publishedBy = cmd.operatorId();
         draft.publishedAt = now;
         draft.updatedAt = now;
+        draft.materialChange = cmd.materialChange();
+        // 定时版本留空，到点由 announceDueVersions 再通告一次
+        draft.effectiveAnnouncedAt = effective.isAfter(nowInstant) ? null : now;
         versions.updateById(draft);
         events.publishEvent(new CmsPagePublished(
-                DomainEvent.newEventId(), page.slug, nowInstant, page.slug, draft.versionNo, false, effective));
+                DomainEvent.newEventId(),
+                page.slug,
+                nowInstant,
+                page.slug,
+                draft.versionNo,
+                cmd.materialChange(),
+                effective));
         return detail(require(page.id));
+    }
+
+    @Override
+    @Transactional
+    public int announceDueVersions() {
+        Instant nowInstant = clock.instant();
+        LocalDateTime now = utc(nowInstant);
+        int announced = 0;
+        for (CmsPageVersionRow v : versions.selectList(new QueryWrapper<CmsPageVersionRow>()
+                .eq("status", PUBLISHED)
+                .isNull("effective_announced_at")
+                .le("effective_at", now)
+                .orderByAsc("effective_at")
+                .last("LIMIT 100"))) {
+            if (versions.markAnnounced(v.id, now) != 1) {
+                continue; // 另一实例已通告
+            }
+            CmsPageRow page = pages.selectById(v.pageId);
+            events.publishEvent(new CmsPagePublished(
+                    DomainEvent.newEventId(),
+                    page.slug,
+                    nowInstant,
+                    page.slug,
+                    v.versionNo,
+                    false, // 重大变更在发布时已告知，到点不再群发
+                    instant(v.effectiveAt)));
+            announced++;
+        }
+        return announced;
     }
 
     @Override
     @Transactional
     public CmsPageDetailView setArchived(long pageId, boolean archived, int expectedVersion, long operatorId) {
         CmsPageRow page = require(pageId);
+        if (archived && POLICY.equals(page.type)) {
+            throw new BizException(SearchError.CMS_PAGE_POLICY_NOT_ARCHIVABLE);
+        }
         String status;
         if (archived) {
             status = ARCHIVED;
@@ -270,6 +341,7 @@ class CmsPageService implements CmsPageApi {
                                 v.title,
                                 v.body,
                                 v.changeSummary,
+                                Boolean.TRUE.equals(v.materialChange),
                                 v.status,
                                 instant(v.effectiveAt),
                                 v.publishedBy,
@@ -326,6 +398,12 @@ class CmsPageService implements CmsPageApi {
             throw invalid("body");
         }
         return body;
+    }
+
+    private static void policyTemplate(CmsPageRow page, String body) {
+        if (POLICY.equals(page.type) && !PolicyTemplateValidator.isValid(body)) {
+            throw invalid("policyTemplate");
+        }
     }
 
     private static String category(String category) {

@@ -18,16 +18,17 @@ function TemplateDrawer({ item, onClose }: { item: NotifyTemplateItem; onClose: 
   const qc = useQueryClient();
   const code = item.templateCode!;
   const channel = item.channel!;
+  const locale = item.locale ?? "en-US";
   const [form] = Form.useForm<{ subject?: string; body: string }>();
   const [preview, setPreview] = useState<NotifyPreview>();
-  const detail = useQuery({ queryKey: ["notify-template", code, channel], queryFn: () => notifyApi.template(code, channel) });
+  const detail = useQuery({ queryKey: ["notify-template", code, channel, locale], queryFn: () => notifyApi.template(code, channel, locale) });
   const versions = detail.data?.versions ?? [];
   const draft = versions.find((v) => v.status === "DRAFT");
   const active = versions.find((v) => v.status === "ACTIVE");
   const base = draft ?? active;
 
   const refresh = () => {
-    qc.invalidateQueries({ queryKey: ["notify-template", code, channel] });
+    qc.invalidateQueries({ queryKey: ["notify-template", code, channel, locale] });
     qc.invalidateQueries({ queryKey: ["notify-templates"] });
   };
   const fail = (e: unknown) => message.error(errorMessage(e, "操作失败"));
@@ -35,7 +36,7 @@ function TemplateDrawer({ item, onClose }: { item: NotifyTemplateItem; onClose: 
   const save = async () => {
     const v = await form.validateFields();
     try {
-      await notifyApi.saveDraft(code, channel, { subject: v.subject, body: v.body, expectedDraftUpdatedAt: draft?.updatedAt });
+      await notifyApi.saveDraft(code, channel, { subject: v.subject, body: v.body, expectedDraftUpdatedAt: draft?.updatedAt }, locale);
       message.success("草稿已保存，发布后才会生效");
       refresh();
     } catch (e) {
@@ -45,7 +46,7 @@ function TemplateDrawer({ item, onClose }: { item: NotifyTemplateItem; onClose: 
   const showPreview = async () => {
     const v = await form.validateFields();
     try {
-      setPreview(await notifyApi.preview(code, channel, v.subject, v.body));
+      setPreview(await notifyApi.preview(code, channel, v.subject, v.body, locale));
     } catch (e) {
       fail(e);
     }
@@ -56,7 +57,7 @@ function TemplateDrawer({ item, onClose }: { item: NotifyTemplateItem; onClose: 
       content: "发布后新发出的消息立即使用此版本；发送中重投的消息仍用原版本。操作记审计。",
       onOk: async () => {
         try {
-          await notifyApi.publish(code, channel, draft!.version!, draft!.updatedAt);
+          await notifyApi.publish(code, channel, draft!.version!, draft!.updatedAt, locale);
           message.success("已发布");
           refresh();
         } catch (e) {
@@ -66,7 +67,7 @@ function TemplateDrawer({ item, onClose }: { item: NotifyTemplateItem; onClose: 
     });
 
   return (
-    <Drawer open width={720} onClose={onClose} title={`${code} · ${channel}`} destroyOnHidden>
+    <Drawer open width={720} onClose={onClose} title={`${code} · ${channel} · ${locale}`} destroyOnHidden>
       {detail.data && base && (
         <Space direction="vertical" size="middle" style={{ width: "100%" }}>
           <Typography.Text>
@@ -127,9 +128,44 @@ function TemplateDrawer({ item, onClose }: { item: NotifyTemplateItem; onClose: 
   );
 }
 
+/** 新建语言版本（变更 iteration-5 #529）：复制英文生效版本为草稿；账号有语言偏好后按收件人语言选模板，没有该语言回退 en-US。 */
+function LocaleModal({ item, onClose, onCreated }: { item: NotifyTemplateItem; onClose: () => void; onCreated: (t: NotifyTemplateItem) => void }) {
+  const { message } = App.useApp();
+  const qc = useQueryClient();
+  const create = async (v: { locale: string }) => {
+    try {
+      const d = await notifyApi.createLocale(item.templateCode!, item.channel!, v.locale.trim(), item.locale ?? "en-US");
+      message.success("已复制为草稿，翻译后发布");
+      qc.invalidateQueries({ queryKey: ["notify-templates"] });
+      onCreated({ ...item, locale: d.locale, activeVersion: undefined, draftVersion: 1 });
+    } catch (e) {
+      message.error(errorMessage(e, "新建失败"));
+    }
+  };
+  return (
+    <Modal title={`新建语言版本：${item.templateCode} · ${item.channel}`} open onCancel={onClose} footer={null} destroyOnHidden>
+      <Alert
+        type="info"
+        showIcon
+        style={{ marginBottom: 12 }}
+        message="一期账号语言固定 en-US，新语言发布后要等账号支持语言偏好才会被选中。"
+      />
+      <Form layout="vertical" onFinish={create}>
+        <Form.Item label="语言（如 es-US）" name="locale" rules={[{ required: true, pattern: /^[a-z]{2}-[A-Z]{2}$/, message: "格式如 es-US" }]}>
+          <Input />
+        </Form.Item>
+        <Button type="primary" htmlType="submit">
+          复制为草稿
+        </Button>
+      </Form>
+    </Modal>
+  );
+}
+
 function TemplatesTab() {
   const [keyword, setKeyword] = useState("");
   const [open, setOpen] = useState<NotifyTemplateItem>();
+  const [localeOf, setLocaleOf] = useState<NotifyTemplateItem>();
   const list = useQuery({ queryKey: ["notify-templates"], queryFn: notifyApi.templates });
   const rows = (list.data ?? []).filter((t) => !keyword || t.templateCode?.toLowerCase().includes(keyword.toLowerCase()));
   return (
@@ -151,14 +187,31 @@ function TemplatesTab() {
           {
             title: "操作",
             render: (_, r) => (
-              <Button size="small" onClick={() => setOpen(r)} aria-label={`编辑 ${r.templateCode} ${r.channel}`}>
-                编辑
-              </Button>
+              <Space>
+                <Button size="small" onClick={() => setOpen(r)} aria-label={`编辑 ${r.templateCode} ${r.channel}${r.locale && r.locale !== "en-US" ? ` ${r.locale}` : ""}`}>
+                  编辑
+                </Button>
+                {r.locale === "en-US" && (
+                  <Button size="small" type="link" onClick={() => setLocaleOf(r)} aria-label={`新建语言 ${r.templateCode} ${r.channel}`}>
+                    新建语言
+                  </Button>
+                )}
+              </Space>
             ),
           },
         ]}
       />
-      {open && <TemplateDrawer item={open} onClose={() => setOpen(undefined)} />}
+      {open && <TemplateDrawer key={`${open.templateCode}:${open.channel}:${open.locale}`} item={open} onClose={() => setOpen(undefined)} />}
+      {localeOf && (
+        <LocaleModal
+          item={localeOf}
+          onClose={() => setLocaleOf(undefined)}
+          onCreated={(t) => {
+            setLocaleOf(undefined);
+            setOpen(t);
+          }}
+        />
+      )}
     </>
   );
 }
@@ -167,9 +220,11 @@ function MappingsTab() {
   const { message, modal } = App.useApp();
   const qc = useQueryClient();
   const list = useQuery({ queryKey: ["notify-mappings"], queryFn: notifyApi.mappings });
-  const update = async (m: NotifyMappingItem, enabled: boolean, channels: string[]) => {
+  const [editing, setEditing] = useState<NotifyMappingItem>();
+  const update = async (m: NotifyMappingItem, enabled: boolean, channels: string[], filterExpr?: string) => {
     try {
-      await notifyApi.updateMapping(m.id!, enabled, channels, m.version!);
+      await notifyApi.updateMapping(m.id!, enabled, channels, m.version!, filterExpr);
+      setEditing(undefined);
       message.success("已修改，立即生效");
     } catch (e) {
       message.error(errorMessage(e, "修改失败"));
@@ -184,7 +239,9 @@ function MappingsTab() {
     });
   return (
     <>
-      <Typography.Paragraph type="secondary">事件由代码监听，这里只能启停与调整渠道；渠道须有该模板的生效版本。</Typography.Paragraph>
+      <Typography.Paragraph type="secondary">
+        事件由代码监听，这里只能启停、调整渠道与加发送前过滤；渠道须有该模板的生效版本。“代码判定”是监听器里已实现的条件（只读说明）。
+      </Typography.Paragraph>
       <Table<NotifyMappingItem>
         rowKey="id"
         size="small"
@@ -208,6 +265,25 @@ function MappingsTab() {
             ),
           },
           {
+            title: "代码判定",
+            dataIndex: "conditionExpr",
+            render: (c?: string) => (c ? <Typography.Text type="secondary" code>{c}</Typography.Text> : "—"),
+          },
+          {
+            title: "过滤条件",
+            dataIndex: "filterExpr",
+            render: (f: string | undefined, m) => (
+              <Space>
+                {f ? <code>{f}</code> : <Typography.Text type="secondary">不过滤</Typography.Text>}
+                {!m.required && (
+                  <Button size="small" type="link" onClick={() => setEditing(m)} aria-label={`过滤条件 ${m.templateCode}`}>
+                    编辑
+                  </Button>
+                )}
+              </Space>
+            ),
+          },
+          {
             title: "启用",
             dataIndex: "enabled",
             render: (v: boolean, m) => (
@@ -219,6 +295,21 @@ function MappingsTab() {
           },
         ]}
       />
+      <Modal title={`过滤条件：${editing?.eventType} → ${editing?.templateCode}`} open={!!editing} onCancel={() => setEditing(undefined)} footer={null} destroyOnHidden>
+        <Form layout="vertical" initialValues={{ filterExpr: editing?.filterExpr ?? "" }} onFinish={(v: { filterExpr: string }) => update(editing!, editing!.enabled!, editing!.channels ?? [], v.filterExpr ?? "")}>
+          <Form.Item
+            label="条件（留空 = 不过滤）"
+            name="filterExpr"
+            rules={[{ max: 255 }]}
+            extra="只能引用该模板的变量或 tag:，例：failReason == AUTH_REQUIRED、tag:plat.oversize、level in (2, 3) && queue != VIP。不满足的发送记“已拦截 / NOTIFY_CONDITION_NOT_MET”，发送日志可查。"
+          >
+            <Input />
+          </Form.Item>
+          <Button type="primary" htmlType="submit">
+            保存
+          </Button>
+        </Form>
+      </Modal>
     </>
   );
 }

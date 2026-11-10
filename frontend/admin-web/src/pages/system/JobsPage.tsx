@@ -1,11 +1,18 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Card, Form, Input, Modal, Space, Table, Tabs, Tag, Typography } from "antd";
+import { Alert, App, Button, Card, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
 import { jobApi, type JobRunItem, type JobStatusItem } from "./opsApi";
 
 const time = (v?: string | null) => (v ? new Date(v).toLocaleString("zh-CN") : "—");
 const duration = (ms?: number | null) => (ms == null ? "—" : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
+
+function overdueText(s: number) {
+  if (s < 60) return `${s} 秒`;
+  if (s < 3600) return `${Math.floor(s / 60)} 分钟`;
+  if (s < 86400) return `${(s / 3600).toFixed(1)} 小时`;
+  return `${(s / 86400).toFixed(1)} 天`;
+}
 
 const RUN_STATUS: Record<string, { label: string; color: string }> = {
   PENDING: { label: "排队中", color: "default" },
@@ -65,6 +72,24 @@ function JobsTab() {
           { title: "最近成功", dataIndex: "lastSuccessAt", render: time },
           { title: "今日成功 / 失败", render: (_, r) => `${r.successToday ?? 0} / ${r.failureToday ?? 0}` },
           { title: "今日最长", dataIndex: "maxDurationTodayMs", render: duration },
+          {
+            title: "今日处理",
+            render: (_, r) =>
+              r.processedToday == null ? (
+                <Typography.Text type="secondary" title="任务没有上报处理条数">未上报</Typography.Text>
+              ) : (
+                <span title={`最近一轮 ${r.lastProcessed ?? 0}`}>
+                  {r.processedToday}
+                  {(r.itemsFailedToday ?? 0) > 0 && <Tag color="orange" style={{ marginLeft: 4 }}>失败 {r.itemsFailedToday}</Tag>}
+                </span>
+              ),
+          },
+          {
+            title: "最大超期",
+            dataIndex: "maxOverdueSeconds",
+            render: (s?: number | null) =>
+              s == null ? <Typography.Text type="secondary" title="没有截止字段">—</Typography.Text> : s === 0 ? "无积压" : <Tag color={s > 3600 ? "red" : "orange"}>{overdueText(s)}</Tag>,
+          },
           {
             title: "操作",
             render: (_, r) =>
@@ -141,27 +166,56 @@ function RunsTab() {
   );
 }
 
-/** 按单号重放超时处理（一期只有售后单超时支持重放；订单与发货超时由任务扫表，手动执行对应任务即可）。 */
+const REPLAY_NO: Record<string, string> = {
+  "trade.pay-timeout-close": "父单号",
+  "trade.auto-complete": "子单号",
+  "aftersale.timeout": "售后单号",
+  "fulfillment.ship-overdue": "发货单号",
+  "fulfillment.delay-consent": "发货单号",
+};
+const OUTCOME: Record<string, string> = {
+  EXECUTED: "已执行",
+  NOT_DUE: "未到期或暂停中，没有动作",
+  ALREADY_DONE: "已处理过",
+  NOT_FOUND: "单号不存在",
+};
+
+/** 按单号重放超时处理（变更 iteration-5 #533）：与任务同一逐单方法、读时判定，未到期不会提前执行；理由必填，记审计。 */
 function ReplayTab() {
   const { message } = App.useApp();
-  const replay = async (v: { aftersaleNo: string }) => {
+  const [form] = Form.useForm<{ job: string; bizNo: string; reason: string }>();
+  const list = useQuery({ queryKey: ["system-jobs"], queryFn: jobApi.list });
+  const replayable = (list.data ?? []).filter((j) => j.replayable);
+  const job = Form.useWatch("job", form);
+  const replay = async (v: { job: string; bizNo: string; reason: string }) => {
     try {
-      await jobApi.replayAftersaleTimeout(v.aftersaleNo.trim());
-      message.success("已重放");
+      const r = await jobApi.replay(v.job, v.bizNo.trim(), v.reason.trim());
+      const outcome = r.outcome ?? "";
+      if (outcome === "EXECUTED") message.success(OUTCOME[outcome]);
+      else message.info(OUTCOME[outcome] ?? outcome);
     } catch (e) {
       message.error(errorMessage(e, "重放失败"));
     }
   };
   return (
-    <Form layout="inline" onFinish={replay}>
-      <Form.Item label="售后单号" name="aftersaleNo" rules={[{ required: true }]}>
-        <Input style={{ width: 280 }} />
+    <Form form={form} layout="vertical" onFinish={replay} style={{ maxWidth: 520 }}>
+      <Form.Item label="任务" name="job" rules={[{ required: true, message: "请选择任务" }]}>
+        <Select
+          aria-label="重放任务"
+          options={replayable.map((j) => ({ value: j.job!, label: `${j.job}（${REPLAY_NO[j.job!] ?? "单号"}）` }))}
+        />
+      </Form.Item>
+      <Form.Item label={REPLAY_NO[job] ?? "单号"} name="bizNo" rules={[{ required: true, message: "请填写单号" }]}>
+        <Input maxLength={64} />
+      </Form.Item>
+      <Form.Item label="原因" name="reason" rules={[{ required: true, message: "请填写原因" }]}>
+        <Input.TextArea rows={2} maxLength={255} />
       </Form.Item>
       <Button type="primary" htmlType="submit">
         重放超时处理
       </Button>
-      <Typography.Paragraph type="secondary" style={{ width: "100%", marginTop: 12 }}>
-        需要售后处理权限，操作记审计。只对已到节点截止时间的单生效（读时判定）。
+      <Typography.Paragraph type="secondary" style={{ marginTop: 12 }}>
+        幂等：重复提交不会重复执行。售后单详情页的“重放超时”是强制重放，这里不是。
       </Typography.Paragraph>
     </Form>
   );

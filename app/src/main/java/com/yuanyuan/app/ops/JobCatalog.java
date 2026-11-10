@@ -82,6 +82,9 @@ class JobCatalog {
             "notification.abandoned-cart",
             "product.review-invite",
             // 验收修复 B（变更 iteration-5 #329）：都是扫表 + 按状态推进，重跑不重复发信
+            // 切片 G（变更 iteration-5 #526、#525）
+            "search.cms-effective-sweep", // 到点通告，条件更新防重复
+            "notification.policy-update-dispatch", // 想立刻推进一批；发送日志去重，额度不变
             "search.sitemap-generate", // 商品或帮助页发布后想立刻进 sitemap，不等 15 分钟
             "search.sitemap-reconcile", // 校对，只修正差异
             "search.suggest-sync", // 同步联想词，幂等
@@ -122,7 +125,8 @@ class JobCatalog {
             Map.entry("fulfillment.provider-license", "提醒按到期日发送，没有手动补做的需要"),
             Map.entry("product.listing-review-deadline", "超时告警每次带新事件号，手动重跑会重复发信"),
             Map.entry("user.open-api-key-housekeeping", "提醒与到期清扫，日频足够，没有手动补做的需要"),
-            Map.entry("user.privacy-due-reminder", "法定时限提醒，重跑会重复发信"));
+            Map.entry("user.privacy-due-reminder", "法定时限提醒，重跑会重复发信"),
+            Map.entry("user.audit-retention", "审计日志到期删除，不可逆"));
 
     private final ConfigurableListableBeanFactory beans;
     private final Environment env;

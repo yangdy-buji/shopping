@@ -84,3 +84,6 @@
 
 ## 切片 U3（变更 iteration-5 #254）
 - `api/TaxNexusApi`（经济关联监控）：`application/TaxNexusService` 复用 `CrossModuleQueries.taxDayTotals`，判定 `domain/TaxNexus`；参数 sys_config tax.nexus.thresholds、tax.registered-states
+
+## 一期剩余功能 G（变更 iteration-5 #541）
+- `ReportTodoCounts` 追加 TAX_NEXUS_ATTENTION（接近或达到阈值且未登记的州数，经 TaxNexusApi.monitor）
