@@ -57,7 +57,7 @@
 - 2026-11-04 迭代 5–6 内部部分与未排期能力已合并（PR #112–#122）：FTC 二次延迟、送装与安装、通知偏好与退订、弃购邮件（默认关闭）、买家资产、搜索运营、帮助中心与后台配置页、发品运营、两轮遗留修复；设计变更 #120–#293 已回写主文档与 `docs/design/`。未做：#22 标签与扩展属性（#258）、#5 规则库与巡检队列（#257）、政策页进 CMS（#244）；PayPal 只对 mock 验证；#291、#292 待用户决定；演示结果由协调人验证后补。
 - 2026-11-05 验收修复与功能收尾（PR #123–#131）：标签与扩展属性、规则库与巡检、工单时限与自动分派、SMTP 重投、Redis 启动不再强依赖；设计变更 iteration-5 #300–#416 已回写主文档与 `docs/design/`。本地门禁 14 道（新增 images），以 `target/local-ci/summary.md` 全“通过”为准。用户待办、非功能待办、“请用户确认”汇总见 `docs/handoff.md`；最后一轮验证结果由协调人写入该文件。
 - 提示文案：用户可见的错误与提示一律写资源 key（`common-core/src/main/resources/i18n/messages.properties`，规范见 `docs/design-changes/i18n-plan.md`），不要在 `new BizException(…)` 里写字面量（semgrep `biz-message-literal` 拦截）；履约类型、配送方用 `com.yuanyuan.common.model.FulfillmentType` / `DeliveryBy`，不要用字符串比较；对外消息经 channel-messaging 的 `ChannelProvider` SPI 接入。
-- 远端：`origin` 为内部 Gogs，`github` 为 GitHub（voyageseekllc/shopping，私有；2026-11-10 从 yangdy-buji/shopping 迁来，SSH 别名 github-voyageseek，提交邮箱 founder@voyageseekllc.com），CI 跑在 GitHub Actions。
+- 远端：`origin` 为内部 Gogs，`github` 为 GitHub（voyageseekllc/shopping，私有；2026-11-10 从 yangdy-buji/shopping 迁来，旧仓库为 `github-old`，只读；SSH 别名 github-voyageseek），CI 跑在 GitHub Actions。提交邮箱 founder@voyageseekllc.com。
 - 常用命令（详见 README.md）：
   - 依赖：`docker compose up -d`；全套部署：`docker compose --profile app up -d --build`
   - 构建与全部测试：`./mvnw verify`（Colima 需 `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`）；格式化：`./mvnw spotless:apply`
@@ -65,3 +65,4 @@
   - 本地后端：`java -jar app/target/shop-app.jar --spring.profiles.active=web,local`
   - 前端：`cd frontend && npm ci && npm run dev -w buyer-web`（或 admin-web）；接口变更后 `npm run api:generate`
 - 2026-11-05 功能验证（PR #130、#131、#133）：dev `af196d3` 上全部演示与 E2E 通过（明细与未验证项见 `docs/handoff.md`）。门禁脚本入库 `scripts/ci/local-ci.sh`（14 道，含镜像构建），合并前跑 `scripts/ci/merge-check.sh`。
+- 2026-11-10 一期收尾：仓库迁到 voyageseekllc/shopping；切片 N 非功能收尾（旧 #135）、F2 小功能与扩展点框架（旧 #141）、G 剩余功能（旧 #142）、H 前端多语言（新 #1）、验证修复 D1（新 #2）已合并，dev 与 staging 部署 `572f3ea`；dev `81ef18d` 全量验证只发现 D1（已修），设计变更 iteration-5 #450–#599 已回写主文档与 `docs/design/`。验证结果、待办与“请用户确认”汇总见 `docs/handoff.md`。
