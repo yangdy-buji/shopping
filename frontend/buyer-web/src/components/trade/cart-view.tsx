@@ -12,6 +12,8 @@ import { children, data, findAction, messagesFor, toAction, tradeApi, type Actio
 import { usePage } from "@/lib/use-page";
 import { LineAttrEditor, type AttrChoice } from "./line-attr-editor";
 import { Messages, MoneyText, QuantityStepper } from "./parts";
+import { useTranslations } from "next-intl";
+import { codeText, type Translator } from "@/i18n/types";
 
 interface LineData {
   services?: { serviceOfferId: string; name?: string; mode?: string; unitPrice?: MoneyData; selected?: boolean }[];
@@ -38,6 +40,7 @@ interface LineData {
  * 每个操作一次请求，返回完整组件树，丢弃过期响应。未登录也可加购（游客购物车），去结算需要登录。
  */
 export function CartView() {
+  const t = useTranslations("trade.cartView");
   const { page, setPage, run } = usePage();
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -89,12 +92,12 @@ export function CartView() {
   };
 
   if (empty) {
-    return <EmptyState title="Your cart is empty" description="Items you add will appear here." action={{ label: "Continue shopping", href: "/" }} />;
+    return <EmptyState title={t("yourCartIsEmpty")} description={t("itemsYouAddWillAppear")} action={{ label: t("continueShopping"), href: "/" }} />;
   }
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <section aria-label="Cart items" className="space-y-6">
+      <section aria-label={t("cartItems")} className="space-y-6">
         <Messages messages={messagesFor(page, null)} />
         {error instanceof ApiError && <p role="alert" className="text-sm text-danger-600">{error.message}</p>}
         {shops.map((shop) => (
@@ -103,11 +106,9 @@ export function CartView() {
         {invalid && (
           <div className="space-y-3 rounded-lg border border-line p-4">
             <div className="flex items-center justify-between">
-              <h2 className="font-semibold">Unavailable items</h2>
+              <h2 className="font-semibold">{t("unavailableItems")}</h2>
               {findAction(invalid, "CLEAR_INVALID") && (
-                <Button variant="ghost" onClick={() => apply([toAction(findAction(invalid, "CLEAR_INVALID")!)])}>
-                  Remove all
-                </Button>
+                <Button variant="ghost" onClick={() => apply([toAction(findAction(invalid, "CLEAR_INVALID")!)])}>{t("removeAll")}</Button>
               )}
             </div>
             {children(page, "invalid").map((l) => (
@@ -117,44 +118,41 @@ export function CartView() {
         )}
         <GiftMessage component={page.components?.["field:giftMessage"]} apply={apply} />
       </section>
-      <aside aria-label="Order summary" className="h-fit space-y-3 rounded-lg border border-line p-4">
-        <h2 className="text-lg font-semibold">Summary</h2>
+      <aside aria-label={t("orderSummary")} className="h-fit space-y-3 rounded-lg border border-line p-4">
+        <h2 className="text-lg font-semibold">{t("summary")}</h2>
         {findAction(summary, "SELECT_ALL") && (
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"
               checked={findAction(summary, "SELECT_ALL")?.fixedParams?.selected === false}
               onChange={() => apply([toAction(findAction(summary, "SELECT_ALL")!)])}
-            />
-            Select all
-          </label>
+            />{t("selectAll")}</label>
         )}
         <dl className="space-y-1 text-sm">
           <div className="flex justify-between">
-            <dt>Items ({s.selectedCount ?? 0})</dt>
+            <dt>{t("items", { value: String(s.selectedCount ?? 0) })}</dt>
             <dd><MoneyText value={s.itemAmount} /></dd>
           </div>
           <div className="flex justify-between font-semibold">
-            <dt>Estimated subtotal</dt>
+            <dt>{t("estimatedSubtotal")}</dt>
             <dd data-testid="cart-subtotal"><MoneyText value={s.estimatedSubtotal} /></dd>
           </div>
           {s.saved && s.saved.amount !== "0.00" && (
             <div className="flex justify-between text-success-700">
-              <dt>You save</dt>
+              <dt>{t("youSave")}</dt>
               <dd><MoneyText value={s.saved} /></dd>
             </div>
           )}
         </dl>
-        <p className="text-xs text-ink-muted">Shipping and tax are calculated at checkout.</p>
-        <Button className="w-full" disabled={!s.checkoutEnabled || session.status === "loading"} loading={busy} onClick={checkout}>
-          Check out
-        </Button>
+        <p className="text-xs text-ink-muted">{t("shippingAndTaxAreCalculated")}</p>
+        <Button className="w-full" disabled={!s.checkoutEnabled || session.status === "loading"} loading={busy} onClick={checkout}>{t("checkOut")}</Button>
       </aside>
     </div>
   );
 }
 
 function ShopGroup({ page, shop, apply }: { page: NonNullable<ReturnType<typeof usePage>["page"]>; shop: PageComponent; apply: (a: Action[]) => void }) {
+  const t = useTranslations("trade.cartView");
   const d = data<{ shopName?: string; deliveryNote?: string; promotionHints?: { kind?: string; text?: string }[] }>(shop);
   // 凑单提示（营销满减差额，文案已按页面语言解析，iteration-4 #331）
   const hints = (d.promotionHints ?? []).filter((h) => h.text);
@@ -166,15 +164,15 @@ function ShopGroup({ page, shop, apply }: { page: NonNullable<ReturnType<typeof 
         {select && (
           <input
             type="checkbox"
-            aria-label={`Select all items from ${d.shopName ?? "this shop"}`}
+            aria-label={t("selectAllFrom", { shop: d.shopName ?? t("thisShop") })}
             checked={select.fixedParams?.selected === false}
             onChange={() => apply([toAction(select)])}
           />
         )}
-        <h2 className="font-semibold">{d.shopName ?? "Yuanyuan"}</h2>
+        <h2 className="font-semibold">{d.shopName ?? t("yuanyuan")}</h2>
       </div>
       {hints.length > 0 && (
-        <ul className="space-y-1 text-sm text-success-700" aria-label="Promotions">
+        <ul className="space-y-1 text-sm text-success-700" aria-label={t("promotions")}>
           {hints.map((h) => (
             <li key={h.text}>{h.text}</li>
           ))}
@@ -183,12 +181,13 @@ function ShopGroup({ page, shop, apply }: { page: NonNullable<ReturnType<typeof 
       {children(page, shop.id ?? "").map((l) => (
         <CartLine key={l.id} page={page} line={l} apply={apply} />
       ))}
-      {note && <NoteField label="Delivery note" initial={d.deliveryNote ?? ""} onSave={(value) => apply([toAction(note, { value })])} />}
+      {note && <NoteField label={t("deliveryNote")} initial={d.deliveryNote ?? ""} onSave={(value) => apply([toAction(note, { value })])} />}
     </div>
   );
 }
 
 function CartLine({ page, line, apply }: { page: NonNullable<ReturnType<typeof usePage>["page"]>; line: PageComponent; apply: (a: Action[]) => void }) {
+  const t = useTranslations("trade.cartView");
   const d = data<LineData>(line);
   const toggle = findAction(line, d.selected ? "UNSELECT" : "SELECT");
   const qty = findAction(line, "CHANGE_QTY");
@@ -198,7 +197,7 @@ function CartLine({ page, line, apply }: { page: NonNullable<ReturnType<typeof u
   return (
     <div className="flex gap-3 border-t border-line pt-3" data-testid={`line-${d.lineKey}`}>
       {toggle && (
-        <input type="checkbox" aria-label={`Select ${d.title}`} checked={!!d.selected} onChange={() => apply([toAction(toggle, { lineKeys: [d.lineKey] })])} />
+        <input type="checkbox" aria-label={t("selectLine", { title: d.title ?? "" })} checked={!!d.selected} onChange={() => apply([toAction(toggle, { lineKeys: [d.lineKey] })])} />
       )}
       {/* 商品图来自对象存储，尺寸固定，不经 next/image */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -208,11 +207,11 @@ function CartLine({ page, line, apply }: { page: NonNullable<ReturnType<typeof u
         {d.saleAttrs && d.saleAttrs.length > 0 && <p className="text-sm text-ink-muted">{d.saleAttrs.join(" · ")}</p>}
         {lineAttrText(d.extAttrs) && <p className="text-sm text-ink-muted">{lineAttrText(d.extAttrs)}</p>}
         {d.invalidReason ? (
-          <p className="text-sm text-danger-600">{reasonText(d.invalidReason)}</p>
+          <p className="text-sm text-danger-600">{reasonText(d.invalidReason, t)}</p>
         ) : (
           <p className="text-sm">
             <MoneyText value={d.currentPrice} />
-            {d.priceDropped && <span className="ml-2 text-success-700">Price dropped</span>}
+            {d.priceDropped && <span className="ml-2 text-success-700">{t("priceDropped")}</span>}
           </p>
         )}
         {attrs && (
@@ -230,16 +229,14 @@ function CartLine({ page, line, apply }: { page: NonNullable<ReturnType<typeof u
         <div className="flex items-center gap-3">
           {qty && (
             <QuantityStepper
-              label={`Quantity for ${d.title}`}
+              label={t("quantityFor", { title: d.title ?? "" })}
               value={Number.parseInt(d.quantity, 10)}
               max={max}
               onChange={(n) => apply([toAction(qty, { quantity: String(n) })])}
             />
           )}
           {remove && (
-            <Button variant="ghost" onClick={() => apply([toAction(remove, { lineKeys: [d.lineKey] })])}>
-              Remove
-            </Button>
+            <Button variant="ghost" onClick={() => apply([toAction(remove, { lineKeys: [d.lineKey] })])}>{t("remove")}</Button>
           )}
         </div>
       </div>
@@ -257,10 +254,11 @@ function CartLineServices({
   services?: LineData["services"];
   apply: (a: Action[]) => unknown;
 }) {
+  const t = useTranslations("trade.cartView");
   if (!services || services.length === 0) return null;
   const optional = services.filter((s) => s.mode !== "INCLUDED" && s.selected).map((s) => s.serviceOfferId);
   return (
-    <ul aria-label="Services" className="ml-4 space-y-1 text-sm">
+    <ul aria-label={t("services")} className="ml-4 space-y-1 text-sm">
       {services.map((s) => (
         <li key={s.serviceOfferId}>
           <label className="flex items-center gap-2">
@@ -283,7 +281,7 @@ function CartLineServices({
             />
             <span>
               {s.name}
-              {s.mode === "INCLUDED" ? " · Included" : s.unitPrice ? <> · <MoneyText value={s.unitPrice} /></> : null}
+              {s.mode === "INCLUDED" ? t("included") : s.unitPrice ? <> · <MoneyText value={s.unitPrice} /></> : null}
             </span>
           </label>
         </li>
@@ -293,10 +291,11 @@ function CartLineServices({
 }
 
 function GiftMessage({ component, apply }: { component: PageComponent | undefined; apply: (a: Action[]) => void }) {
+  const t = useTranslations("trade.cartView");
   const action = findAction(component, "SET_FIELD");
   if (!component || !action) return null;
   const d = data<{ value?: string }>(component);
-  return <NoteField label="Gift message" initial={d.value ?? ""} onSave={(value) => apply([toAction(action, { value })])} />;
+  return <NoteField label={t("giftMessage")} initial={d.value ?? ""} onSave={(value) => apply([toAction(action, { value })])} />;
 }
 
 export function NoteField({ label, initial, onSave }: { label: string; initial: string; onSave: (value: string) => void }) {
@@ -320,17 +319,7 @@ export function NoteField({ label, initial, onSave }: { label: string; initial: 
   );
 }
 
-export function reasonText(code: string): string {
-  switch (code) {
-    case "OUT_OF_STOCK":
-      return "Out of stock";
-    case "LIMIT_EXCEEDED":
-      return "Purchase limit reached";
-    case "GIFT_ONLY":
-      return "Available only as a gift";
-    case "SALE_MODE_UNSUPPORTED":
-      return "Pre-orders aren't supported yet";
-    default:
-      return "No longer available";
-  }
+/** 购物车失效短标签（后端 invalidReason 码 → trade.cartView.invalidReason.{码}；#299 展示标签由前端映射）。 */
+export function reasonText(code: string, t: Translator<"trade.cartView">): string {
+  return codeText(t, "invalidReason", code, t("invalidReason.DEFAULT"));
 }

@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui/button";
 import { data, findAction, toAction, type Action, type MoneyData, type PageComponent } from "@/lib/trade";
 import { MoneyText } from "./parts";
+import { useTranslations } from "next-intl";
 
 interface CouponOption {
   couponId: string;
@@ -18,6 +19,7 @@ interface CouponOption {
  * 或不用券（SET_COUPON_MODE NONE）；不可用的券显示原因。叠加规则与金额由营销计算，这里只展示与发操作。
  */
 export function CouponSection({ component, apply }: { component: PageComponent | undefined; apply: (a: Action[]) => Promise<unknown> }) {
+  const t = useTranslations("trade.couponSection");
   if (!component) return null;
   const d = data<{ mode?: string; options?: CouponOption[] }>(component);
   const options = d.options ?? [];
@@ -27,26 +29,20 @@ export function CouponSection({ component, apply }: { component: PageComponent |
   return (
     <section aria-labelledby="coupon-heading" className="space-y-3 rounded-lg border border-line p-4">
       <div className="flex items-center justify-between">
-        <h2 id="coupon-heading" className="font-semibold">
-          Coupons
-        </h2>
+        <h2 id="coupon-heading" className="font-semibold">{t("coupons")}</h2>
         {modeAction && (
           <div className="flex gap-2 text-sm">
             {d.mode !== "AUTO" && (
-              <Button variant="ghost" onClick={() => apply([toAction(modeAction, { mode: "AUTO" })])}>
-                Use best coupon
-              </Button>
+              <Button variant="ghost" onClick={() => apply([toAction(modeAction, { mode: "AUTO" })])}>{t("useBestCoupon")}</Button>
             )}
             {d.mode !== "NONE" && options.some((o) => o.selected) && (
-              <Button variant="ghost" onClick={() => apply([toAction(modeAction, { mode: "NONE" })])}>
-                Don&apos;t use coupons
-              </Button>
+              <Button variant="ghost" onClick={() => apply([toAction(modeAction, { mode: "NONE" })])}>{t("dontUseCoupons")}</Button>
             )}
           </div>
         )}
       </div>
       {options.length === 0 ? (
-        <p className="text-sm text-ink-muted">You have no coupons for this order.</p>
+        <p className="text-sm text-ink-muted">{t("youHaveNoCouponsFor")}</p>
       ) : (
         <ul className="space-y-2">
           {options.map((o) => {

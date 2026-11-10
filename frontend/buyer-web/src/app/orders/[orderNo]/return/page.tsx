@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
 import { RequireBuyer } from "@/components/account/require-buyer";
 import { ReturnRequestView } from "@/components/aftersale/request-views";
+import { getTranslations } from "next-intl/server";
 
-export const metadata: Metadata = { title: "Return or refund", robots: { index: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("page.orders.orderNo.return");
+  return { title: t("metaTitle"), robots: { index: false } };
+}
 export const dynamic = "force-dynamic";
 
 export default async function ReturnRequestPage({
@@ -12,13 +16,12 @@ export default async function ReturnRequestPage({
   params: Promise<{ orderNo: string }>;
   searchParams: Promise<{ item?: string }>;
 }) {
+  const t = await getTranslations("page.orders.orderNo.return");
   const { orderNo } = await params;
   const { item } = await searchParams;
   if (!item) {
     return (
-      <p>
-        Choose an item from <a href={`/orders/${encodeURIComponent(orderNo)}`}>your order</a>.
-      </p>
+      <p>{t.rich("chooseAnItemFromYour", { link: (chunks) => <a href={`/orders/${encodeURIComponent(orderNo)}`}>{chunks}</a> })}</p>
     );
   }
   return (

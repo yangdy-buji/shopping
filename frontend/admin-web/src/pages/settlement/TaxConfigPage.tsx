@@ -3,6 +3,7 @@ import { type AdminComponents, errorMessage, request } from "@yuanyuan/api-clien
 import { Alert, App, Button, Card, Collapse, Input, Space, Switch, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
 import { feeRules, JsonTableEditor, stateRates, TaxCodeMappings, zipRates } from "./TaxTables";
+import { t } from "../../i18n";
 
 type S = AdminComponents["schemas"];
 type TaxSettingsResponse = S["TaxSettingsResponse"];
@@ -20,9 +21,9 @@ const taxApi = {
 };
 
 const NEXUS: Record<string, { label: string; color: string }> = {
-  OK: { label: "未达到", color: "default" },
-  NEAR: { label: "接近阈值", color: "orange" },
-  EXCEEDED: { label: "已达到", color: "red" },
+  OK: { label: t("未达到"), color: "default" },
+  NEAR: { label: t("接近阈值"), color: "orange" },
+  EXCEEDED: { label: t("已达到"), color: "red" },
 };
 
 function useSetting(settings: TaxSettingItem[] | undefined, key: string) {
@@ -38,15 +39,15 @@ function SettingEditor({ item, hint }: { item?: TaxSettingItem; hint: string }) 
   const text = value ?? item.value ?? "";
   const save = () =>
     modal.confirm({
-      title: `修改 ${item.key}？`,
-      content: "保存后 30 秒内全部实例生效，操作记审计。",
+      title: t("修改 {{key}}？", { key: item.key }),
+      content: t("保存后 30 秒内全部实例生效，操作记审计。"),
       onOk: async () => {
         try {
           await taxApi.update(item.key!, text, item.version!);
-          message.success("已保存");
+          message.success(t("已保存"));
           setValue(undefined);
         } catch (e) {
-          message.error(errorMessage(e, "保存失败"));
+          message.error(errorMessage(e, t("保存失败")));
         }
         qc.invalidateQueries({ queryKey: ["tax-settings"] });
       },
@@ -56,8 +57,7 @@ function SettingEditor({ item, hint }: { item?: TaxSettingItem; hint: string }) 
       <Typography.Text type="secondary">{hint}</Typography.Text>
       <Input.TextArea aria-label={item.key} rows={6} value={text} onChange={(e) => setValue(e.target.value)} style={{ fontFamily: "monospace" }} />
       <Button type="primary" disabled={value === undefined || value === item.value} onClick={save}>
-        保存
-      </Button>
+        {t("保存")}</Button>
     </Space>
   );
 }
@@ -69,8 +69,8 @@ function NexusTab() {
       <Alert
         type="warning"
         showIcon
-        message="阈值为常见口径（待财务或税务顾问核实）；销售额为付款子单税前金额，不扣退款，各州实际口径不同。"
-        description={q.data ? `统计窗口：${q.data.from} 至 ${q.data.to}` : undefined}
+        message={t("阈值为常见口径（待财务或税务顾问核实）；销售额为付款子单税前金额，不扣退款，各州实际口径不同。")}
+        description={q.data ? t("统计窗口：{{from}} 至 {{to}}", { from: q.data.from, to: q.data.to }) : undefined}
       />
       <Table<TaxNexusItem>
         rowKey="state"
@@ -79,16 +79,16 @@ function NexusTab() {
         dataSource={q.data?.rows}
         pagination={false}
         columns={[
-          { title: "州", dataIndex: "state" },
-          { title: "累计销售额", render: (_, r) => `$${r.sales?.amount}` },
-          { title: "销售额阈值", render: (_, r) => `$${r.salesThreshold?.amount}` },
-          { title: "子单数", dataIndex: "orders" },
-          { title: "笔数阈值", dataIndex: "ordersThreshold", render: (v?: number) => v ?? "无" },
-          { title: "比例", dataIndex: "ratio", render: (v: number) => `${Math.round(v * 100)}%` },
-          { title: "状态", dataIndex: "status", render: (s: string) => <Tag color={NEXUS[s]?.color}>{NEXUS[s]?.label ?? s}</Tag> },
+          { title: t("州"), dataIndex: "state" },
+          { title: t("累计销售额"), render: (_, r) => `$${r.sales?.amount}` },
+          { title: t("销售额阈值"), render: (_, r) => `$${r.salesThreshold?.amount}` },
+          { title: t("子单数"), dataIndex: "orders" },
+          { title: t("笔数阈值"), dataIndex: "ordersThreshold", render: (v?: number) => v ?? t("无") },
+          { title: t("比例"), dataIndex: "ratio", render: (v: number) => `${Math.round(v * 100)}%` },
+          { title: t("状态"), dataIndex: "status", render: (s: string) => <Tag color={NEXUS[s]?.color}>{NEXUS[s]?.label ?? s}</Tag> },
           {
-            title: "已登记",
-            render: (_, r) => (r.registered ? <Tag color="green">自 {r.registeredFrom}</Tag> : r.registeredFrom ? `将于 ${r.registeredFrom}` : "未登记"),
+            title: t("已登记"),
+            render: (_, r) => (r.registered ? <Tag color="green">{t("自")}{" "}{r.registeredFrom}</Tag> : r.registeredFrom ? t("将于 {{registeredFrom}}", { registeredFrom: r.registeredFrom }) : t("未登记")),
           },
         ]}
       />
@@ -109,33 +109,33 @@ export function TaxConfigPage() {
   const zips = useSetting(settings, "tax.fallback.zip-rates");
   const saveTable = (item: TaxSettingItem, value: string) =>
     modal.confirm({
-      title: `修改 ${item.key}？`,
-      content: "保存后 30 秒内全部实例生效，操作记审计。",
+      title: t("修改 {{key}}？", { key: item.key }),
+      content: t("保存后 30 秒内全部实例生效，操作记审计。"),
       onOk: async () => {
         try {
           await taxApi.update(item.key!, value, item.version!);
-          message.success("已保存");
+          message.success(t("已保存"));
         } catch (e) {
-          message.error(errorMessage(e, "保存失败"));
+          message.error(errorMessage(e, t("保存失败")));
         }
         qc.invalidateQueries({ queryKey: ["tax-settings"] });
       },
     });
   const raw = (item: TaxSettingItem | undefined, hint: string) => (
-    <Collapse size="small" items={[{ key: "raw", label: "JSON 原文", children: <SettingEditor item={item} hint={hint} /> }]} />
+    <Collapse size="small" items={[{ key: "raw", label: t("JSON 原文"), children: <SettingEditor item={item} hint={hint} /> }]} />
   );
   const thresholds = useSetting(settings, "tax.nexus.thresholds");
 
   const toggleStripe = (enabled: boolean) =>
     modal.confirm({
-      title: `${enabled ? "打开" : "关闭"} Stripe Tax？`,
-      content: enabled ? "打开后按 Stripe Tax 计税（须已配置密钥并在 Stripe 后台维护 registrations）。" : "关闭后一律按备用税率估算并打标，事后补算。",
+      title: `${enabled ? t("打开") : t("关闭")} Stripe Tax？`,
+      content: enabled ? t("打开后按 Stripe Tax 计税（须已配置密钥并在 Stripe 后台维护 registrations）。") : t("关闭后一律按备用税率估算并打标，事后补算。"),
       onOk: async () => {
         try {
           await taxApi.stripe(enabled, q.data!.stripeVersion!);
-          message.success("已修改，30 秒内全部实例生效");
+          message.success(t("已修改，30 秒内全部实例生效"));
         } catch (e) {
-          message.error(errorMessage(e, "修改失败"));
+          message.error(errorMessage(e, t("修改失败")));
         }
         qc.invalidateQueries({ queryKey: ["tax-settings"] });
       },
@@ -143,12 +143,12 @@ export function TaxConfigPage() {
 
   return (
     <Card
-      title="税务配置"
+      title={t("税务配置")}
       loading={q.isPending}
       extra={
         <Space>
           <span>Stripe Tax</span>
-          <Switch aria-label="Stripe Tax 开关" checked={q.data?.stripeEnabled} disabled={!q.data} onChange={toggleStripe} />
+          <Switch aria-label={t("Stripe Tax 开关")} checked={q.data?.stripeEnabled} disabled={!q.data} onChange={toggleStripe} />
         </Space>
       }
     >
@@ -156,73 +156,73 @@ export function TaxConfigPage() {
         items={[
           {
             key: "registered",
-            label: "已登记州",
+            label: t("已登记州"),
             children: (
               <SettingEditor
                 item={registered}
-                hint='格式 [{"state":"NJ","effectiveDate":"2027-01-04"}]。留空数组 = 未维护（备用税率对税率表内所有州生效）；维护后备用税率只对已生效的州计税，其余按 0。Stripe Tax 只在其 registrations 内计税，须在 Stripe 后台同步维护。'
+                hint={t("格式 [{\"state\":\"NJ\",\"effectiveDate\":\"2027-01-04\"}]。留空数组 = 未维护（备用税率对税率表内所有州生效）；维护后备用税率只对已生效的州计税，其余按 0。Stripe Tax 只在其 registrations 内计税，须在 Stripe 后台同步维护。")}
               />
             ),
           },
-          { key: "nexus", label: "经济关联监控", children: <NexusTab /> },
+          { key: "nexus", label: t("经济关联监控"), children: <NexusTab /> },
           {
             key: "rates",
-            label: "备用税率",
+            label: t("备用税率"),
             children: (
               <Space direction="vertical" style={{ width: "100%" }} size="large">
                 <JsonTableEditor
                   item={rates}
                   columns={[
-                    { field: "state", title: "州", width: 80, placeholder: "CA" },
-                    { field: "rate", title: "税率 %", width: 120, placeholder: "7.25" },
+                    { field: "state", title: t("州"), width: 80, placeholder: "CA" },
+                    { field: "rate", title: t("税率 %"), width: 120, placeholder: "7.25" },
                   ]}
                   {...stateRates}
                   onSave={saveTable}
-                  hint="州基础税率百分数。计税引擎不可用时按它估算并打标，事后补算（差异见财务报表）。无销售税的州写 0；不在表中的州无法估算。"
+                  hint={t("州基础税率百分数。计税引擎不可用时按它估算并打标，事后补算（差异见财务报表）。无销售税的州写 0；不在表中的州无法估算。")}
                 />
-                {raw(rates, '州基础税率百分数 {"CA":"7.25"}')}
+                {raw(rates, t("州基础税率百分数 {\"CA\":\"7.25\"}"))}
                 <JsonTableEditor
                   item={zips}
                   columns={[
-                    { field: "state", title: "州", width: 80, placeholder: "CA" },
-                    { field: "prefix", title: "邮编前缀（1–5 位）", width: 160, placeholder: "900" },
-                    { field: "rate", title: "税率 %", width: 120, placeholder: "9.50" },
+                    { field: "state", title: t("州"), width: 80, placeholder: "CA" },
+                    { field: "prefix", title: t("邮编前缀（1–5 位）"), width: 160, placeholder: "900" },
+                    { field: "rate", title: t("税率 %"), width: 120, placeholder: "9.50" },
                   ]}
                   {...zipRates}
                   onSave={saveTable}
-                  hint="按邮编前缀的备用税率（含地方税的估算）：同州最长前缀优先，没有命中用州税率；州不在州税率表中仍无法估算。已登记州的限制同样适用。"
+                  hint={t("按邮编前缀的备用税率（含地方税的估算）：同州最长前缀优先，没有命中用州税率；州不在州税率表中仍无法估算。已登记州的限制同样适用。")}
                 />
                 {raw(zips, '{"CA":{"900":"9.50"}}')}
-                <SettingEditor item={freight} hint="运费随商品计税的州（逗号分隔，估算时用）。" />
+                <SettingEditor item={freight} hint={t("运费随商品计税的州（逗号分隔，估算时用）。")} />
               </Space>
             ),
           },
           {
             key: "fees",
-            label: "州规定费用",
+            label: t("州规定费用"),
             children: (
               <Space direction="vertical" style={{ width: "100%" }} size="large">
                 <JsonTableEditor
                   item={fees}
                   columns={[
-                    { field: "code", title: "费用代码", width: 120, placeholder: "CO_RDF" },
-                    { field: "state", title: "州", width: 70, placeholder: "CO" },
-                    { field: "amount", title: "金额 $", width: 90, placeholder: "0.28" },
-                    { field: "scope", title: "范围", width: 120, options: ["ORDER", "SHIPMENT"] },
-                    { field: "minTaxableAmount", title: "起征应税额 $", width: 110 },
-                    { field: "effectiveFrom", title: "生效（yyyy-MM-dd）", width: 130 },
-                    { field: "effectiveTo", title: "失效", width: 130 },
+                    { field: "code", title: t("费用代码"), width: 120, placeholder: "CO_RDF" },
+                    { field: "state", title: t("州"), width: 70, placeholder: "CO" },
+                    { field: "amount", title: t("金额 $"), width: 90, placeholder: "0.28" },
+                    { field: "scope", title: t("范围"), width: 120, options: ["ORDER", "SHIPMENT"] },
+                    { field: "minTaxableAmount", title: t("起征应税额 $"), width: 110 },
+                    { field: "effectiveFrom", title: t("生效（yyyy-MM-dd）"), width: 130 },
+                    { field: "effectiveTo", title: t("失效"), width: 130 },
                   ]}
                   {...feeRules}
                   onSave={saveTable}
-                  hint="如科罗拉多零售配送费、明尼苏达零售配送费。ORDER = 每单一次，SHIPMENT = 每个发货分组一次。"
+                  hint={t("如科罗拉多零售配送费、明尼苏达零售配送费。ORDER = 每单一次，SHIPMENT = 每个发货分组一次。")}
                 />
-                {raw(fees, '如科罗拉多零售配送费：[{"code":"CO_RDF","state":"CO","amount":"0.28","scope":"ORDER","minTaxableAmount":"0","effectiveFrom":"2024-07-01"}]。')}
+                {raw(fees, t("如科罗拉多零售配送费：[{\"code\":\"CO_RDF\",\"state\":\"CO\",\"amount\":\"0.28\",\"scope\":\"ORDER\",\"minTaxableAmount\":\"0\",\"effectiveFrom\":\"2024-07-01\"}]。"))}
               </Space>
             ),
           },
-          { key: "thresholds", label: "阈值", children: <SettingEditor item={thresholds} hint="经济关联阈值：默认销售额、笔数、提醒比例、按州覆盖（待财务核实）。" /> },
-          { key: "codes", label: "税码映射", children: <TaxCodeMappings /> },
+          { key: "thresholds", label: t("阈值"), children: <SettingEditor item={thresholds} hint={t("经济关联阈值：默认销售额、笔数、提醒比例、按州覆盖（待财务核实）。")} /> },
+          { key: "codes", label: t("税码映射"), children: <TaxCodeMappings /> },
         ]}
       />
     </Card>

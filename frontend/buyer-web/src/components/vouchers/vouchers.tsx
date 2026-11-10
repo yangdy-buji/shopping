@@ -7,7 +7,6 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
 import { TextField } from "@/components/ui/text-field";
-import { GENERIC_ERROR } from "@/lib/copy";
 import {
   credentialStatusText,
   refundPolicyText,
@@ -22,26 +21,26 @@ import {
   type VoucherPage,
   type VoucherTab,
 } from "@/lib/vouchers";
+import { useLocale, useTranslations } from "next-intl";
 
-const TABS: { key: VoucherTab; label: string }[] = [
-  { key: "ACTIVE", label: "Ready to use" },
-  { key: "USED", label: "Used" },
-  { key: "CLOSED", label: "Expired or refunded" },
-];
+const TABS: readonly VoucherTab[] = ["ACTIVE", "USED", "CLOSED"];
 
 function VoucherCard({ v }: { v: Voucher }) {
+  const tr = useTranslations("vouchers.vouchers");
+  const tv = useTranslations("lib.vouchers");
+  const locale = useLocale();
   return (
     <li className={clsx("rounded-lg border border-line p-4", !v.redeemable && "opacity-70")}>
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1">
           <p className="font-semibold">{v.title}</p>
-          <p className="text-sm">{voucherStatusText(v)}</p>
+          <p className="text-sm">{voucherStatusText(v, tv)}</p>
           <p className="text-xs text-ink-muted">
-            {v.usedUses} used · {v.remainingUses} left of {v.totalUses} · {validToText(v.validTo)}
+            {tr("usedLeftOf", { usedUses: String(v.usedUses ?? ""), remainingUses: String(v.remainingUses ?? ""), totalUses: String(v.totalUses ?? ""), validTo: validToText(v.validTo, tv, locale) })}
           </p>
         </div>
         <a className="text-sm text-brand-600 underline" href={`/account/vouchers/${encodeURIComponent(v.voucherNo ?? "")}`}>
-          {v.redeemable ? "Use voucher" : "Details"}
+          {v.redeemable ? tr("useVoucher") : tr("details")}
         </a>
       </div>
     </li>
@@ -50,6 +49,7 @@ function VoucherCard({ v }: { v: Voucher }) {
 
 /** 我的服务券（买家端“我的服务券”）：待使用 / 已用完 / 已过期或已退款三个页签。 */
 export function MyVouchers() {
+  const tr = useTranslations("vouchers.vouchers");
   const [tab, setTab] = useState<VoucherTab>("ACTIVE");
   const [data, setData] = useState<VoucherPage | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -67,20 +67,20 @@ export function MyVouchers() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Your vouchers</h1>
-      <div role="tablist" aria-label="Voucher status" className="flex gap-2">
+      <h1 className="text-2xl font-semibold">{tr("yourVouchers")}</h1>
+      <div role="tablist" aria-label={tr("voucherStatus")} className="flex gap-2">
         {TABS.map((t) => (
           <button
-            key={t.key}
+            key={t}
             role="tab"
-            aria-selected={tab === t.key}
+            aria-selected={tab === t}
             className={clsx(
               "rounded-full border px-3 py-1 text-sm",
-              tab === t.key ? "border-brand-600 bg-brand-600 text-white" : "border-line",
+              tab === t ? "border-brand-600 bg-brand-600 text-white" : "border-line",
             )}
-            onClick={() => choose(t.key)}
+            onClick={() => choose(t)}
           >
-            {t.label}
+            {tr(`tabs.${t}`)}
           </button>
         ))}
       </div>
@@ -89,7 +89,7 @@ export function MyVouchers() {
       ) : !data ? (
         <PageSkeleton />
       ) : (data.items ?? []).length === 0 ? (
-        <EmptyState title="No vouchers here" description="Vouchers you buy will show up here." />
+        <EmptyState title={tr("noVouchersHere")} description={tr("vouchersYouBuyWillShow")} />
       ) : (
         <ul className="space-y-2">
           {(data.items ?? []).map((v) => (
@@ -98,9 +98,7 @@ export function MyVouchers() {
         </ul>
       )}
       <p className="text-sm">
-        <a className="underline" href="/account/codes">
-          Your digital codes
-        </a>
+        <a className="underline" href="/account/codes">{tr("yourDigitalCodes")}</a>
       </p>
     </div>
   );
@@ -108,6 +106,8 @@ export function MyVouchers() {
 
 /** 动态二维码：每 60 秒换新令牌；离开页面或不可核销时停止。备用码给无法扫码的门店手输。 */
 function RedeemCode({ voucherNo, onExpired }: { voucherNo: string; onExpired?: () => void }) {
+  const tg = useTranslations("common");
+  const tr = useTranslations("vouchers.vouchers");
   const [token, setToken] = useState<RedeemToken | null>(null);
   const [svg, setSvg] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
@@ -129,7 +129,7 @@ function RedeemCode({ voucherNo, onExpired }: { voucherNo: string; onExpired?: (
         (e) => {
           if (cancelled) return;
           stopped.current = true;
-          setError(errorMessage(e, GENERIC_ERROR));
+          setError(errorMessage(e, tg("genericError")));
           onExpired?.();
         },
       );
@@ -141,35 +141,26 @@ function RedeemCode({ voucherNo, onExpired }: { voucherNo: string; onExpired?: (
       cancelled = true;
       window.clearInterval(id);
     };
-  }, [voucherNo, onExpired]);
+  }, [voucherNo, onExpired, tg]);
 
   if (error) return <p role="alert" className="text-sm text-danger">{error}</p>;
   if (!token) return <PageSkeleton />;
   return (
-    <section aria-label="Voucher code" className="space-y-2">
+    <section aria-label={tr("voucherCode")} className="space-y-2">
       <div
         role="img"
-        aria-label="QR code to show at the store"
+        aria-label={tr("qRCodeToShowAt")}
         className="mx-auto w-56 rounded border border-line bg-white p-2"
         // 二维码 SVG 由 qrcode 库从服务端令牌生成，不含用户输入
         dangerouslySetInnerHTML={{ __html: svg }}
       />
-      <p className="text-center text-xs text-ink-muted">
-        Show this code at the store. It refreshes every minute — screenshots won&apos;t work.
-      </p>
+      <p className="text-center text-xs text-ink-muted">{tr("showThisCodeAtThe")}</p>
       <div className="text-center">
         {showBackup ? (
-          <p className="text-sm">
-            Backup code: <span className="font-mono text-lg tracking-widest">{token.backupCode}</span>
-            <br />
-            <span className="text-xs text-ink-muted">
-              The store may ask for the last 4 digits of the phone number on your order.
-            </span>
+          <p className="text-sm">{tr.rich("backupCodeTheStoreMay", { span: () => <span className="font-mono text-lg tracking-widest">{token.backupCode}</span>, br: () => <br />, span2: (chunks) => <span className="text-xs text-ink-muted">{chunks}</span> })}
           </p>
         ) : (
-          <Button variant="ghost" onClick={() => setShowBackup(true)}>
-            Can&apos;t scan? Show backup code
-          </Button>
+          <Button variant="ghost" onClick={() => setShowBackup(true)}>{tr("cantScanShowBackupCode")}</Button>
         )}
       </div>
     </section>
@@ -178,6 +169,9 @@ function RedeemCode({ voucherNo, onExpired }: { voucherNo: string; onExpired?: (
 
 /** 券详情：动态核销码、剩余次数、适用门店、核销记录与退款入口。 */
 export function VoucherDetailView({ voucherNo }: { voucherNo: string }) {
+  const tr = useTranslations("vouchers.vouchers");
+  const tv = useTranslations("lib.vouchers");
+  const locale = useLocale();
   const [detail, setDetail] = useState<VoucherDetail | null>(null);
   const [error, setError] = useState<unknown>(null);
   const load = useCallback(() => voucherApi.detail(voucherNo).then(setDetail, setError), [voucherNo]);
@@ -193,16 +187,16 @@ export function VoucherDetailView({ voucherNo }: { voucherNo: string }) {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">{v.title}</h1>
-        <p className="text-sm">{voucherStatusText(v)}</p>
+        <p className="text-sm">{voucherStatusText(v, tv)}</p>
         <p className="text-xs text-ink-muted">
-          {v.remainingUses} of {v.totalUses} uses left · {validToText(v.validTo)} · Order {v.orderNo}
+          {tr("ofUsesLeftOrder", { remainingUses: String(v.remainingUses ?? ""), totalUses: String(v.totalUses ?? ""), validTo: validToText(v.validTo, tv, locale), orderNo: v.orderNo ?? "" })}
         </p>
-        <p className="text-xs text-ink-muted">{refundPolicyText(v.refundPolicy)}</p>
+        <p className="text-xs text-ink-muted">{refundPolicyText(v.refundPolicy, tv)}</p>
       </div>
       {v.redeemable && <RedeemCode voucherNo={voucherNo} onExpired={() => void load()} />}
       <section aria-labelledby="stores-h" className="space-y-1 text-sm">
         <h2 id="stores-h" className="font-semibold">
-          {v.allStores ? "Valid at all our stores" : "Valid at"}
+          {v.allStores ? tr("validAtAllOurStores") : tr("validAt")}
         </h2>
         <ul>
           {(detail.stores ?? []).map((s) => (
@@ -213,18 +207,15 @@ export function VoucherDetailView({ voucherNo }: { voucherNo: string }) {
         </ul>
       </section>
       <section aria-labelledby="history-h" className="space-y-1 text-sm">
-        <h2 id="history-h" className="font-semibold">
-          History
-        </h2>
+        <h2 id="history-h" className="font-semibold">{tr("history")}</h2>
         {(detail.redemptions ?? []).length === 0 ? (
-          <p className="text-ink-muted">Not used yet.</p>
+          <p className="text-ink-muted">{tr("notUsedYet")}</p>
         ) : (
           <ul>
             {(detail.redemptions ?? []).map((r) => (
               <li key={r.redemptionNo}>
-                <time dateTime={r.redeemedAt}>{r.redeemedAt ? new Date(r.redeemedAt).toLocaleString("en-US") : ""}</time>{" "}
-                · {r.uses} use{r.uses === 1 ? "" : "s"} at {r.storeName ?? "store"}
-                {r.reversedAt ? " (reversed)" : ""}
+                <time dateTime={r.redeemedAt}>{r.redeemedAt ? new Date(r.redeemedAt).toLocaleString("en-US") : ""}</time>{tr("use", { uses: String(r.uses ?? "") })}{r.uses === 1 ? "" : "s"}{tr("at")}{r.storeName ?? "store"}
+                {r.reversedAt ? tr("reversed") : ""}
               </li>
             ))}
           </ul>
@@ -234,9 +225,7 @@ export function VoucherDetailView({ voucherNo }: { voucherNo: string }) {
         <a
           className="text-sm text-brand-600 underline"
           href={`/orders/${encodeURIComponent(v.orderNo ?? "")}/return?item=${encodeURIComponent(v.itemId ?? "")}`}
-        >
-          Refund unused uses
-        </a>
+        >{tr("refundUnusedUses")}</a>
       )}
     </div>
   );
@@ -244,6 +233,8 @@ export function VoucherDetailView({ voucherNo }: { voucherNo: string }) {
 
 /** 查看凭证前的二次验证：发邮箱验证码 → 输入 → 得到 10 分钟有效的令牌。 */
 function StepUp({ onVerified }: { onVerified: (token: string) => void }) {
+  const tg = useTranslations("common");
+  const tr = useTranslations("vouchers.vouchers");
   const [challenge, setChallenge] = useState<{ id: string; masked: string } | null>(null);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -256,7 +247,7 @@ function StepUp({ onVerified }: { onVerified: (token: string) => void }) {
       const r = await voucherApi.startStepUp();
       setChallenge({ id: r.challengeId ?? "", masked: r.maskedEmail ?? "" });
     } catch (e) {
-      setError(errorMessage(e, GENERIC_ERROR));
+      setError(errorMessage(e, tg("genericError")));
     } finally {
       setBusy(false);
     }
@@ -271,7 +262,7 @@ function StepUp({ onVerified }: { onVerified: (token: string) => void }) {
       const r = await voucherApi.verifyStepUp(challenge.id, code.trim());
       onVerified(r.verificationToken ?? "");
     } catch (err) {
-      setError(errorMessage(err, GENERIC_ERROR));
+      setError(errorMessage(err, tg("genericError")));
     } finally {
       setBusy(false);
     }
@@ -280,34 +271,33 @@ function StepUp({ onVerified }: { onVerified: (token: string) => void }) {
   if (!challenge) {
     return (
       <div className="space-y-2">
-        <p className="text-sm">For your security, we&apos;ll email you a code before showing your digital codes.</p>
-        <Button loading={busy} onClick={start}>
-          Send verification code
-        </Button>
+        <p className="text-sm">{tr("forYourSecurityWellEmail")}</p>
+        <Button loading={busy} onClick={start}>{tr("sendVerificationCode")}</Button>
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       </div>
     );
   }
   return (
     <form onSubmit={verify} className="max-w-sm space-y-2">
-      <p className="text-sm">We sent a 6-digit code to {challenge.masked}.</p>
+      <p className="text-sm">{tr("weSentA6Digit", { masked: challenge.masked })}</p>
       <TextField
-        label="Verification code"
+        label={tr("verificationCode")}
         inputMode="numeric"
         autoComplete="one-time-code"
         value={code}
         onChange={(e) => setCode(e.target.value)}
       />
-      <Button type="submit" loading={busy}>
-        Verify
-      </Button>
+      <Button type="submit" loading={busy}>{tr("verify")}</Button>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     </form>
   );
 }
 
 /** 凭证列表与查看：查看后不再支持无理由退款（页面醒目提示）。 */
-export function CodeList({ items, title = "Your digital codes" }: { items: Credential[]; title?: string }) {
+export function CodeList({ items, title }: { items: Credential[]; title?: string }) {
+  const tg = useTranslations("common");
+  const tr = useTranslations("vouchers.vouchers");
+  const tv = useTranslations("lib.vouchers");
   const [token, setToken] = useState<string | null>(null);
   const [shown, setShown] = useState<Record<string, CredentialSecret>>({});
   const [error, setError] = useState<string | null>(null);
@@ -322,16 +312,14 @@ export function CodeList({ items, title = "Your digital codes" }: { items: Crede
       setConfirming(null);
     } catch (e) {
       if (e instanceof ApiError && e.code === "FUL_CREDENTIAL_VERIFY_REQUIRED") setToken(null);
-      setError(errorMessage(e, GENERIC_ERROR));
+      setError(errorMessage(e, tg("genericError")));
     }
   };
 
   return (
-    <section aria-label={title} className="space-y-3">
-      <h2 className="text-lg font-semibold">{title}</h2>
-      <p className="text-sm text-ink-muted">
-        Once you view a code it can only be refunded if it doesn&apos;t work. Unviewed codes can be refunded.
-      </p>
+    <section aria-label={title ?? tr("codesTitle")} className="space-y-3">
+      <h2 className="text-lg font-semibold">{title ?? tr("codesTitle")}</h2>
+      <p className="text-sm text-ink-muted">{tr("onceYouViewACode")}</p>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       {!token && items.some((c) => c.viewable) && <StepUp onVerified={setToken} />}
       <ul className="space-y-2">
@@ -342,30 +330,26 @@ export function CodeList({ items, title = "Your digital codes" }: { items: Crede
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <p className="font-medium">{c.title}</p>
-                  <p className="text-xs text-ink-muted">{credentialStatusText(c)}</p>
+                  <p className="text-xs text-ink-muted">{credentialStatusText(c, tv)}</p>
                 </div>
                 {token && c.viewable && !s && confirming !== c.deliveryNo && (
                   <Button
                     variant="secondary"
                     onClick={() => (c.status === "SENT" ? setConfirming(c.deliveryNo ?? "") : view(c.deliveryNo ?? ""))}
-                  >
-                    View code
-                  </Button>
+                  >{tr("viewCode")}</Button>
                 )}
               </div>
               {confirming === c.deliveryNo && (
                 <div className="mt-2 space-y-2">
-                  <p>After you view this code it can no longer be returned for a refund unless it doesn&apos;t work.</p>
+                  <p>{tr("afterYouViewThisCode")}</p>
                   <div className="flex gap-2">
-                    <Button onClick={() => view(c.deliveryNo ?? "")}>Show code</Button>
-                    <Button variant="ghost" onClick={() => setConfirming(null)}>
-                      Cancel
-                    </Button>
+                    <Button onClick={() => view(c.deliveryNo ?? "")}>{tr("showCode")}</Button>
+                    <Button variant="ghost" onClick={() => setConfirming(null)}>{tr("cancel")}</Button>
                   </div>
                 </div>
               )}
               {s && (
-                <p className="mt-2 break-all rounded bg-surface-muted p-2 font-mono" aria-label="Code">
+                <p className="mt-2 break-all rounded bg-surface-muted p-2 font-mono" aria-label={tr("code")}>
                   {s.secret}
                 </p>
               )}
@@ -379,6 +363,7 @@ export function CodeList({ items, title = "Your digital codes" }: { items: Crede
 
 /** 我的数字凭证（全部订单）；?order= 只看某个订单。 */
 export function MyCodes({ orderNo }: { orderNo?: string }) {
+  const tr = useTranslations("vouchers.vouchers");
   const [items, setItems] = useState<Credential[] | null>(null);
   const [error, setError] = useState<unknown>(null);
   useEffect(() => {
@@ -389,12 +374,13 @@ export function MyCodes({ orderNo }: { orderNo?: string }) {
   }, [orderNo]);
   if (error) return <ErrorState error={error} />;
   if (!items) return <PageSkeleton />;
-  if (items.length === 0) return <EmptyState title="No digital codes yet" description="Codes you buy will show up here." />;
+  if (items.length === 0) return <EmptyState title={tr("noDigitalCodesYet")} description={tr("codesYouBuyWillShow")} />;
   return <CodeList items={items} />;
 }
 
 /** 订单详情里的券 / 凭证区块（虚拟子单，VIEW_CODE 可用时展示）。 */
 export function OrderVirtualSection({ orderNo }: { orderNo: string }) {
+  const tr = useTranslations("vouchers.vouchers");
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
   const [codes, setCodes] = useState<Credential[]>([]);
   useEffect(() => {
@@ -405,8 +391,8 @@ export function OrderVirtualSection({ orderNo }: { orderNo: string }) {
   return (
     <div className="space-y-4">
       {vouchers.length > 0 && (
-        <section aria-label="Vouchers" className="space-y-2">
-          <h2 className="text-lg font-semibold">Vouchers</h2>
+        <section aria-label={tr("vouchers")} className="space-y-2">
+          <h2 className="text-lg font-semibold">{tr("vouchers")}</h2>
           <ul className="space-y-2">
             {vouchers.map((v) => (
               <VoucherCard key={v.voucherNo} v={v} />
@@ -414,7 +400,7 @@ export function OrderVirtualSection({ orderNo }: { orderNo: string }) {
           </ul>
         </section>
       )}
-      {codes.length > 0 && <CodeList items={codes} title="Digital codes" />}
+      {codes.length > 0 && <CodeList items={codes} title={tr("digitalCodes")} />}
     </div>
   );
 }

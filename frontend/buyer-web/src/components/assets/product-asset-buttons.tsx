@@ -5,8 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { buyerAssetApi } from "@/lib/buyer-assets";
-import { GENERIC_ERROR } from "@/lib/copy";
 import { useSession } from "@/lib/session";
+import { useTranslations } from "next-intl";
 
 function useSignIn(returnTo: string) {
   const router = useRouter();
@@ -15,6 +15,8 @@ function useSignIn(returnTo: string) {
 
 /** 详情页“收藏”（买家端 #4）：详情页是 ISR，状态由浏览器在登录后取；未登录点击去登录。 */
 export function FavoriteButton({ productId, returnTo }: { productId: string; returnTo: string }) {
+  const tg = useTranslations("common");
+  const t = useTranslations("assets.productAssetButtons");
   const session = useSession();
   const signIn = useSignIn(returnTo);
   const [saved, setSaved] = useState(false);
@@ -47,7 +49,7 @@ export function FavoriteButton({ productId, returnTo }: { productId: string; ret
       setSaved(!saved);
     } catch (e) {
       if (e instanceof ApiError && e.isUnauthenticated) signIn();
-      else setMessage(errorMessage(e, GENERIC_ERROR));
+      else setMessage(errorMessage(e, tg("genericError")));
     } finally {
       setBusy(false);
     }
@@ -56,7 +58,7 @@ export function FavoriteButton({ productId, returnTo }: { productId: string; ret
   return (
     <div className="space-y-1">
       <Button variant="secondary" aria-pressed={saved} loading={busy} onClick={toggle} data-testid="favorite-button">
-        {saved ? "Saved to favorites" : "Save to favorites"}
+        {saved ? t("savedToFavorites") : t("saveToFavorites")}
       </Button>
       {message && (
         <p role="alert" className="text-sm text-danger-600">
@@ -77,6 +79,8 @@ export function StockAlertButton({
   offerId: string;
   returnTo: string;
 }) {
+  const tg = useTranslations("common");
+  const t = useTranslations("assets.productAssetButtons");
   const session = useSession();
   const signIn = useSignIn(returnTo);
   const [waiting, setWaiting] = useState(false);
@@ -108,7 +112,7 @@ export function StockAlertButton({
       setWaiting(next);
     } catch (e) {
       if (e instanceof ApiError && e.isUnauthenticated) signIn();
-      else setMessage(errorMessage(e, GENERIC_ERROR));
+      else setMessage(errorMessage(e, tg("genericError")));
     } finally {
       setBusy(false);
     }
@@ -118,14 +122,12 @@ export function StockAlertButton({
     <div className="space-y-1" data-testid="stock-alert">
       {waiting ? (
         <>
-          <p className="text-sm font-medium">We&apos;ll email you when this item is back in stock.</p>
+          <p className="text-sm font-medium">{t("wellEmailYouWhenThis")}</p>
           <Button
             variant="ghost"
             loading={busy}
             onClick={() => run(() => buyerAssetApi.cancelStockAlert(offerId), false)}
-          >
-            Cancel alert
-          </Button>
+          >{t("cancelAlert")}</Button>
         </>
       ) : (
         <>
@@ -134,12 +136,8 @@ export function StockAlertButton({
             className="w-full"
             loading={busy}
             onClick={() => run(() => buyerAssetApi.subscribeStockAlert(productId, offerId), true)}
-          >
-            Email me when it&apos;s back
-          </Button>
-          <p className="text-xs text-ink-muted">
-            We&apos;ll send one email if this item comes back within 90 days. It doesn&apos;t reserve an item for you.
-          </p>
+          >{t("emailMeWhenItsBack")}</Button>
+          <p className="text-xs text-ink-muted">{t("wellSendOneEmailIf")}</p>
         </>
       )}
       {message && (

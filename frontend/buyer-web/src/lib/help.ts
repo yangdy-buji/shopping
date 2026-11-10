@@ -22,10 +22,10 @@ export const helpApi = {
 };
 
 /** 目录按分组（保持后端顺序）。 */
-export function groupArticles(items: HelpArticleSummary[]): { category: string; items: HelpArticleSummary[] }[] {
+export function groupArticles(items: HelpArticleSummary[], general: string): { category: string; items: HelpArticleSummary[] }[] {
   const groups = new Map<string, HelpArticleSummary[]>();
   for (const item of items) {
-    const key = item.category ?? "General";
+    const key = item.category ?? general;
     groups.set(key, [...(groups.get(key) ?? []), item]);
   }
   return [...groups].map(([category, list]) => ({ category, items: list }));

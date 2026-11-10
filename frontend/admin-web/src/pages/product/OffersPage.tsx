@@ -40,34 +40,35 @@ import { LibraryTab } from "./LibraryTab";
 import { ImageInput } from "./ImageInput";
 import { ProductFields, toProductPayload, type ProductFormValues } from "./ProductForm";
 import { PurchaseLimitPanel } from "../trade/PurchaseLimitPanel";
+import { t } from "../../i18n";
 
 export const OFFER_STATUS: Record<string, { color?: string; label: string }> = {
-  DRAFT: { label: "草稿" },
-  ON_SHELF: { color: "green", label: "在售" },
-  OFF_SHELF: { color: "default", label: "已下架" },
-  BANNED: { color: "red", label: "已封禁" },
+  DRAFT: { label: t("草稿") },
+  ON_SHELF: { color: "green", label: t("在售") },
+  OFF_SHELF: { color: "default", label: t("已下架") },
+  BANNED: { color: "red", label: t("已封禁") },
 };
 
 export const REVIEW_STATUS: Record<string, { color?: string; label: string }> = {
-  PENDING: { color: "orange", label: "待审核" },
-  APPROVED: { color: "green", label: "已通过" },
-  REJECTED: { color: "red", label: "已驳回" },
+  PENDING: { color: "orange", label: t("待审核") },
+  APPROVED: { color: "green", label: t("已通过") },
+  REJECTED: { color: "red", label: t("已驳回") },
 };
 
 function useFail() {
   const { message } = App.useApp();
-  return (e: unknown) => message.error(errorMessage(e, "操作失败"));
+  return (e: unknown) => message.error(errorMessage(e, t("操作失败")));
 }
 
 /** 商品管理（管理后台 #28 商品列表、#29 商品编辑、#18 产品库）：价格在“价格管理”页编辑。 */
 export function OffersPage() {
   return (
-    <Card title="商品管理">
+    <Card title={t("商品管理")}>
       <Tabs
         items={[
-          { key: "offers", label: "商品", children: <OffersTab /> },
-          { key: "library", label: "产品库", children: <LibraryTab /> },
-          { key: "terms", label: "保修与品牌授权", children: <TermsTab /> },
+          { key: "offers", label: t("商品"), children: <OffersTab /> },
+          { key: "library", label: t("产品库"), children: <LibraryTab /> },
+          { key: "terms", label: t("保修与品牌授权"), children: <TermsTab /> },
         ]}
       />
     </Card>
@@ -96,8 +97,8 @@ function OffersTab() {
     try {
       const r = on ? await offerApi.onShelf([o.offerId!]) : await offerApi.offShelf([o.offerId!]);
       const reason = r.failed?.[o.offerId!];
-      if (reason) message.warning(`未能${on ? "上架" : "下架"}：${reason}`);
-      else message.success(on ? "已上架" : "已下架");
+      if (reason) message.warning(t("未能{{value}}：{{reason}}", { value: on ? t("上架") : t("下架"), reason }));
+      else message.success(on ? t("已上架") : t("已下架"));
       void refresh();
     } catch (e) {
       fail(e);
@@ -109,8 +110,8 @@ function OffersTab() {
       <Space style={{ marginBottom: 12 }} wrap>
         <Select
           allowClear
-          placeholder="状态"
-          aria-label="状态筛选"
+          placeholder={t("状态")}
+          aria-label={t("状态筛选")}
           style={{ width: 140 }}
           options={Object.entries(OFFER_STATUS).map(([value, s]) => ({ value, label: s.label }))}
           onChange={(v?: string) => {
@@ -122,8 +123,8 @@ function OffersTab() {
           <Select
             allowClear
             showSearch
-            placeholder="标签"
-            aria-label="标签筛选"
+            placeholder={t("标签")}
+            aria-label={t("标签筛选")}
             style={{ width: 180 }}
             options={(tagCodes.data ?? []).map((d) => ({ value: d.code!, label: d.code! }))}
             onChange={(v?: string) => {
@@ -132,8 +133,8 @@ function OffersTab() {
             }}
           />
         )}
-        <Input.Search placeholder="SKU 或标题" aria-label="搜索商品" allowClear onSearch={(v) => setKeyword(v || undefined)} />
-        <Button type="primary" onClick={() => setCreating(true)}>新建商品</Button>
+        <Input.Search placeholder={t("SKU 或标题")} aria-label={t("搜索商品")} allowClear onSearch={(v) => setKeyword(v || undefined)} />
+        <Button type="primary" onClick={() => setCreating(true)}>{t("新建商品")}</Button>
       </Space>
       <Table<OfferItem>
         rowKey="offerId"
@@ -142,21 +143,21 @@ function OffersTab() {
         pagination={{ current: page, pageSize: 20, total: offers.data?.total, onChange: setPage }}
         columns={[
           { title: "SKU", dataIndex: "sellerSku" },
-          { title: "标题", dataIndex: "title" },
-          { title: "状态", render: (_, o) => <Tag color={OFFER_STATUS[o.status!]?.color}>{OFFER_STATUS[o.status!]?.label}</Tag> },
-          { title: "内容审核", render: (_, o) => <Tag color={REVIEW_STATUS[o.contentReviewStatus!]?.color}>{REVIEW_STATUS[o.contentReviewStatus!]?.label}</Tag> },
-          { title: "自动上架", render: (_, o) => (o.publishIntent ? "是" : "") },
+          { title: t("标题"), dataIndex: "title" },
+          { title: t("状态"), render: (_, o) => <Tag color={OFFER_STATUS[o.status!]?.color}>{OFFER_STATUS[o.status!]?.label}</Tag> },
+          { title: t("内容审核"), render: (_, o) => <Tag color={REVIEW_STATUS[o.contentReviewStatus!]?.color}>{REVIEW_STATUS[o.contentReviewStatus!]?.label}</Tag> },
+          { title: t("自动上架"), render: (_, o) => (o.publishIntent ? t("是") : "") },
           {
-            title: "操作",
+            title: t("操作"),
             render: (_, o) => (
               <Space>
-                <Button size="small" onClick={() => setEditing(o.offerId)}>编辑</Button>
+                <Button size="small" onClick={() => setEditing(o.offerId)}>{t("编辑")}</Button>
                 {o.status === "ON_SHELF" ? (
-                  <Button size="small" onClick={() => shelf(o, false)}>下架</Button>
+                  <Button size="small" onClick={() => shelf(o, false)}>{t("下架")}</Button>
                 ) : (
-                  <Button size="small" type="primary" disabled={o.status === "BANNED"} onClick={() => shelf(o, true)}>上架</Button>
+                  <Button size="small" type="primary" disabled={o.status === "BANNED"} onClick={() => shelf(o, true)}>{t("上架")}</Button>
                 )}
-                {o.productId && <Link to={`/prices?offerId=${o.offerId}`}>价格</Link>}
+                {o.productId && <Link to={`/prices?offerId=${o.offerId}`}>{t("价格")}</Link>}
               </Space>
             ),
           },
@@ -204,45 +205,45 @@ function toOfferRequest(v: OfferFormValues, extra: Partial<SaveOfferRequest>): S
 function OfferFields({ bound, warranties }: { bound: boolean; warranties: WarrantyItem[] }) {
   return (
     <>
-      <Form.Item label="商家 SKU" name="sellerSku" rules={[{ required: true }]}>
+      <Form.Item label={t("商家 SKU")} name="sellerSku" rules={[{ required: true }]}>
         <Input />
       </Form.Item>
-      <Form.Item label="履约类型" name="fulfillmentType" rules={[{ required: true }]}>
-        <Select aria-label="履约类型" options={[{ value: "PHYSICAL", label: "实物配送" }, { value: "VOUCHER", label: "服务券" }, { value: "CREDENTIAL", label: "数字凭证" }]} />
+      <Form.Item label={t("履约类型")} name="fulfillmentType" rules={[{ required: true }]}>
+        <Select aria-label={t("履约类型")} options={[{ value: "PHYSICAL", label: t("实物配送") }, { value: "VOUCHER", label: t("服务券") }, { value: "CREDENTIAL", label: t("数字凭证") }]} />
       </Form.Item>
       <VirtualConfigFields />
-      <Form.Item label="配送方（为空按平台配送）" name="deliveryModes">
-        <Checkbox.Group options={[{ value: "PLATFORM", label: "平台配送" }, { value: "SELLER", label: "商家配送" }]} />
+      <Form.Item label={t("配送方（为空按平台配送）")} name="deliveryModes">
+        <Checkbox.Group options={[{ value: "PLATFORM", label: t("平台配送") }, { value: "SELLER", label: t("商家配送") }]} />
       </Form.Item>
-      <Form.Item label="备货天数（商家配送必填）" name="handlingDays">
+      <Form.Item label={t("备货天数（商家配送必填）")} name="handlingDays">
         <InputNumber min={0} max={30} />
       </Form.Item>
-      <Form.Item label="保修条款" name="warrantyTermsId">
-        <Select allowClear aria-label="保修条款" options={warranties.map((w) => ({ value: w.termsId!, label: `${w.name}（${w.durationDays} 天）` }))} />
+      <Form.Item label={t("保修条款")} name="warrantyTermsId">
+        <Select allowClear aria-label={t("保修条款")} options={warranties.map((w) => ({ value: w.termsId!, label: t("{{name}}（{{durationDays}} 天）", { name: w.name, durationDays: w.durationDays }) }))} />
       </Form.Item>
       <Space>
         <Form.Item name="returnable" valuePropName="checked">
-          <Checkbox>可退货</Checkbox>
+          <Checkbox>{t("可退货")}</Checkbox>
         </Form.Item>
-        <Form.Item label="退货天数" name="returnDays">
+        <Form.Item label={t("退货天数")} name="returnDays">
           <InputNumber min={0} max={365} />
         </Form.Item>
         <Form.Item name="buyerPaysReturnShipping" valuePropName="checked">
-          <Checkbox>买家承担退货运费</Checkbox>
+          <Checkbox>{t("买家承担退货运费")}</Checkbox>
         </Form.Item>
       </Space>
-      <Form.Item label="附加说明" name="titleSuffix">
+      <Form.Item label={t("附加说明")} name="titleSuffix">
         <Input />
       </Form.Item>
       <Form.Item name="giftOnly" valuePropName="checked">
-        <Checkbox>仅作赠品（不单独售卖、不进搜索）</Checkbox>
+        <Checkbox>{t("仅作赠品（不单独售卖、不进搜索）")}</Checkbox>
       </Form.Item>
       <Form.Item name="publishIntent" valuePropName="checked">
-        <Checkbox>条件满足后自动上架（审核通过、设价、入库后）</Checkbox>
+        <Checkbox>{t("条件满足后自动上架（审核通过、设价、入库后）")}</Checkbox>
       </Form.Item>
       {bound && (
         <Form.Item name="publishNow" valuePropName="checked">
-          <Checkbox>保存后立即上架</Checkbox>
+          <Checkbox>{t("保存后立即上架")}</Checkbox>
         </Form.Item>
       )}
     </>
@@ -251,13 +252,13 @@ function OfferFields({ bound, warranties }: { bound: boolean; warranties: Warran
 
 function Blockers({ offer }: { offer: OfferDetail }) {
   if (!offer.blockers?.length) {
-    return offer.status === "ON_SHELF" ? <Alert type="success" showIcon message="在售中" /> : <Alert type="success" showIcon message="上架前置条件已满足，可以上架" />;
+    return offer.status === "ON_SHELF" ? <Alert type="success" showIcon message={t("在售中")} /> : <Alert type="success" showIcon message={t("上架前置条件已满足，可以上架")} />;
   }
   return (
     <Alert
       type="warning"
       showIcon
-      message="暂不能上架"
+      message={t("暂不能上架")}
       description={
         <ul style={{ margin: 0, paddingLeft: 16 }}>
           {offer.blockers.map((b) => (
@@ -285,21 +286,19 @@ function Capabilities({ offer, onSaved }: { offer: OfferDetail; onSaved: () => v
   const save = async (notSearchable: boolean, priceHidden: boolean) => {
     try {
       await offerApi.updateCapabilities(offer.offerId!, { notSearchable, priceHidden, expectedVersion: offer.version! });
-      message.success("已保存");
+      message.success(t("已保存"));
       void qc.invalidateQueries({ queryKey: ["offer", offer.offerId] });
       onSaved();
     } catch (e) {
-      message.error(errorMessage(e, "保存失败"));
+      message.error(errorMessage(e, t("保存失败")));
     }
   };
   return (
     <Space wrap>
       <Checkbox checked={!!offer.notSearchable} onChange={(e) => void save(e.target.checked, !!offer.priceHidden)}>
-        不可搜索
-      </Checkbox>
+        {t("不可搜索")}</Checkbox>
       <Checkbox checked={!!offer.priceHidden} onChange={(e) => void save(!!offer.notSearchable, e.target.checked)}>
-        隐藏价格
-      </Checkbox>
+        {t("隐藏价格")}</Checkbox>
     </Space>
   );
 }
@@ -312,15 +311,15 @@ function OfferDrawer({ offerId, onClose, onSaved }: { offerId: string; onClose: 
   const o = offer.data;
 
   return (
-    <Drawer title={o ? `编辑商品：${o.sellerSku}` : "编辑商品"} open onClose={onClose} size="large" destroyOnHidden>
+    <Drawer title={o ? t("编辑商品：{{sellerSku}}", { sellerSku: o.sellerSku }) : t("编辑商品")} open onClose={onClose} size="large" destroyOnHidden>
       {o && (
         <>
           <Space direction="vertical" style={{ width: "100%", marginBottom: 16 }}>
             <Typography.Text>
-              {o.product ? o.product.title : "新产品审核中"} <Tag color={OFFER_STATUS[o.status!]?.color}>{OFFER_STATUS[o.status!]?.label}</Tag>
-              <Tag color={REVIEW_STATUS[o.contentReviewStatus!]?.color}>内容{REVIEW_STATUS[o.contentReviewStatus!]?.label}</Tag>
+              {o.product ? o.product.title : t("新产品审核中")} <Tag color={OFFER_STATUS[o.status!]?.color}>{OFFER_STATUS[o.status!]?.label}</Tag>
+              <Tag color={REVIEW_STATUS[o.contentReviewStatus!]?.color}>{t("内容")}{REVIEW_STATUS[o.contentReviewStatus!]?.label}</Tag>
             </Typography.Text>
-            {o.banReason && <Alert type="error" message={`封禁原因：${o.banReason}`} />}
+            {o.banReason && <Alert type="error" message={t("封禁原因：{{banReason}}", { banReason: o.banReason })} />}
             <Blockers offer={o} />
             <Capabilities offer={o} onSaved={onSaved} />
           </Space>
@@ -345,7 +344,7 @@ function OfferDrawer({ offerId, onClose, onSaved }: { offerId: string; onClose: 
               try {
                 const r = await offerApi.update(offerId, toOfferRequest(v, { version: o.version }));
                 r.issues?.forEach((i) => message.warning(i.message));
-                message.success(r.onShelf ? "已保存并上架" : "已保存");
+                message.success(r.onShelf ? t("已保存并上架") : t("已保存"));
                 onSaved();
                 void offer.refetch();
               } catch (e) {
@@ -354,7 +353,7 @@ function OfferDrawer({ offerId, onClose, onSaved }: { offerId: string; onClose: 
             }}
           >
             <OfferFields bound={!!o.productId} warranties={warranties.data ?? []} />
-            <Button type="primary" htmlType="submit">保存</Button>
+            <Button type="primary" htmlType="submit">{t("保存")}</Button>
           </Form>
           <PurchaseLimitPanel offerId={offerId} />
         </>
@@ -373,7 +372,7 @@ function NewOfferDrawer({ onClose, onSaved }: { onClose: () => void; onSaved: ()
   const warranties = useQuery({ queryKey: ["warranties"], queryFn: offerApi.warranties });
 
   return (
-    <Drawer title="新建商品" open onClose={onClose} size="large" destroyOnHidden>
+    <Drawer title={t("新建商品")} open onClose={onClose} size="large" destroyOnHidden>
       {!target && !submitting && (
         <>
           <Form
@@ -392,32 +391,31 @@ function NewOfferDrawer({ onClose, onSaved }: { onClose: () => void; onSaved: ()
               <Input placeholder="GTIN / UPC" aria-label="GTIN" />
             </Form.Item>
             <Form.Item name="keyword">
-              <Input placeholder="型号或关键词" aria-label="关键词" />
+              <Input placeholder={t("型号或关键词")} aria-label={t("关键词")} />
             </Form.Item>
-            <Button htmlType="submit">匹配产品库</Button>
+            <Button htmlType="submit">{t("匹配产品库")}</Button>
           </Form>
           {matches && (
             <List
               bordered
               dataSource={matches}
-              locale={{ emptyText: "产品库中没有匹配的产品" }}
+              locale={{ emptyText: t("产品库中没有匹配的产品") }}
               renderItem={(m) => (
                 <List.Item
                   actions={[
                     <Button key="pick" size="small" disabled={m.alreadyHasMyOffer || m.status !== "ACTIVE"} onClick={() => setTarget({ productId: m.productId, title: m.title! })}>
-                      {m.alreadyHasMyOffer ? "已有商品" : "选择"}
+                      {m.alreadyHasMyOffer ? t("已有商品") : t("选择")}
                     </Button>,
                   ]}
                 >
                   {m.title} <Tag>{m.matchedBy}</Tag>
-                  <Typography.Text type="secondary">匹配度 {m.score}</Typography.Text>
+                  <Typography.Text type="secondary">{t("匹配度")}{" "}{m.score}</Typography.Text>
                 </List.Item>
               )}
             />
           )}
           <Button style={{ marginTop: 16 }} onClick={() => setSubmitting(true)}>
-            未命中：提交新产品
-          </Button>
+            {t("未命中：提交新产品")}</Button>
         </>
       )}
       {submitting && !target && (
@@ -430,7 +428,7 @@ function NewOfferDrawer({ onClose, onSaved }: { onClose: () => void; onSaved: ()
       )}
       {target && (
         <>
-          <Alert style={{ marginBottom: 16 }} type="info" message={target.productId ? `产品：${target.title}` : `新产品待审核：${target.title}（审核通过后才能设价与入库）`} />
+          <Alert style={{ marginBottom: 16 }} type="info" message={target.productId ? t("产品：{{title}}", { title: target.title }) : t("新产品待审核：{{title}}（审核通过后才能设价与入库）", { title: target.title })} />
           <Form<OfferFormValues>
           name="offers-3"
             layout="vertical"
@@ -447,7 +445,7 @@ function NewOfferDrawer({ onClose, onSaved }: { onClose: () => void; onSaved: ()
                   toOfferRequest(v, { productId: target.productId, submissionId: target.submissionId, requestId: crypto.randomUUID() }),
                 );
                 r.issues?.forEach((i) => message.warning(i.message));
-                message.success("已创建");
+                message.success(t("已创建"));
                 onSaved();
                 onClose();
               } catch (e) {
@@ -456,7 +454,7 @@ function NewOfferDrawer({ onClose, onSaved }: { onClose: () => void; onSaved: ()
             }}
           >
             <OfferFields bound={!!target.productId} warranties={warranties.data ?? []} />
-            <Button type="primary" htmlType="submit">创建</Button>
+            <Button type="primary" htmlType="submit">{t("创建")}</Button>
           </Form>
         </>
       )}
@@ -493,20 +491,20 @@ function SubmitProductForm({ onSubmitted }: { onSubmitted: (submissionId: string
         }
       }}
     >
-      <Form.Item label="类目" name="categoryId" rules={[{ required: true }]}>
-        <TreeSelect treeDefaultExpandAll treeData={leafTreeData(categories.data)} aria-label="类目" />
+      <Form.Item label={t("类目")} name="categoryId" rules={[{ required: true }]}>
+        <TreeSelect treeDefaultExpandAll treeData={leafTreeData(categories.data)} aria-label={t("类目")} />
       </Form.Item>
-      <Form.Item label="品牌" name="brandId">
-        <Select allowClear aria-label="品牌" options={(brands.data ?? []).map((b) => ({ value: b.brandId!, label: b.name }))} />
+      <Form.Item label={t("品牌")} name="brandId">
+        <Select allowClear aria-label={t("品牌")} options={(brands.data ?? []).map((b) => ({ value: b.brandId!, label: b.name }))} />
       </Form.Item>
-      <Form.Item label="款名" name="familyName" rules={[{ required: true }]}>
+      <Form.Item label={t("款名")} name="familyName" rules={[{ required: true }]}>
         <Input />
       </Form.Item>
       <ProductFields categoryId={categoryId} />
-      <Form.Item label="依据（品牌官网或包装照片链接）" name="evidence">
+      <Form.Item label={t("依据（品牌官网或包装照片链接）")} name="evidence">
         <Input />
       </Form.Item>
-      <Button type="primary" htmlType="submit">提交审核</Button>
+      <Button type="primary" htmlType="submit">{t("提交审核")}</Button>
     </Form>
   );
 }
@@ -520,16 +518,16 @@ function TermsTab() {
 
   return (
     <Space direction="vertical" style={{ width: "100%" }} size="large">
-      <Card size="small" title="店铺保修条款（购买前公示）">
+      <Card size="small" title={t("店铺保修条款（购买前公示）")}>
         <Table<WarrantyItem>
           rowKey="termsId"
           size="small"
           pagination={false}
           dataSource={warranties.data}
           columns={[
-            { title: "名称", dataIndex: "name" },
-            { title: "天数", dataIndex: "durationDays" },
-            { title: "版本", dataIndex: "version" },
+            { title: t("名称"), dataIndex: "name" },
+            { title: t("天数"), dataIndex: "durationDays" },
+            { title: t("版本"), dataIndex: "version" },
           ]}
         />
         <Form
@@ -539,7 +537,7 @@ function TermsTab() {
           onFinish={async (v: { name: string; durationDays: number; coverage: string }) => {
             try {
               await offerApi.createWarranty({ ...v, enabled: true });
-              message.success("已保存");
+              message.success(t("已保存"));
               void qc.invalidateQueries({ queryKey: ["warranties"] });
             } catch (e) {
               fail(e);
@@ -547,46 +545,46 @@ function TermsTab() {
           }}
         >
           <Form.Item name="name" rules={[{ required: true }]}>
-            <Input placeholder="名称" aria-label="保修名称" />
+            <Input placeholder={t("名称")} aria-label={t("保修名称")} />
           </Form.Item>
           <Form.Item name="durationDays" rules={[{ required: true }]}>
-            <InputNumber min={1} placeholder="天数" aria-label="保修天数" />
+            <InputNumber min={1} placeholder={t("天数")} aria-label={t("保修天数")} />
           </Form.Item>
           <Form.Item name="coverage" rules={[{ required: true }]}>
-            <Input placeholder="保修范围与排除项" aria-label="保修范围" />
+            <Input placeholder={t("保修范围与排除项")} aria-label={t("保修范围")} />
           </Form.Item>
-          <Button htmlType="submit">新增条款</Button>
+          <Button htmlType="submit">{t("新增条款")}</Button>
         </Form>
       </Card>
-      <Card size="small" title="提交品牌授权（审核通过后，命中产品库的该品牌商品走快速通道）">
+      <Card size="small" title={t("提交品牌授权（审核通过后，命中产品库的该品牌商品走快速通道）")}>
         <Form
           name="offers-6"
           layout="vertical"
           onFinish={async (v: { brandId: string; authType: string; evidence: string; validTo?: { format: (f: string) => string } }) => {
             try {
               await offerApi.submitBrandAuth({ brandId: v.brandId, authType: v.authType, evidence: [v.evidence], validTo: v.validTo?.format("YYYY-MM-DD") });
-              message.success("已提交，等待审核");
+              message.success(t("已提交，等待审核"));
             } catch (e) {
               fail(e);
             }
           }}
         >
-          <Form.Item label="品牌" name="brandId" rules={[{ required: true }]}>
-            <Select aria-label="授权品牌" options={(brands.data ?? []).map((b) => ({ value: b.brandId!, label: b.name }))} />
+          <Form.Item label={t("品牌")} name="brandId" rules={[{ required: true }]}>
+            <Select aria-label={t("授权品牌")} options={(brands.data ?? []).map((b) => ({ value: b.brandId!, label: b.name }))} />
           </Form.Item>
-          <Form.Item label="授权类型" name="authType" rules={[{ required: true }]}>
+          <Form.Item label={t("授权类型")} name="authType" rules={[{ required: true }]}>
             <Select
-              aria-label="授权类型"
-              options={[{ value: "BRAND_OWNER", label: "品牌方" }, { value: "AUTHORIZED_DEALER", label: "授权经销商" }, { value: "INVOICE", label: "进货凭证" }]}
+              aria-label={t("授权类型")}
+              options={[{ value: "BRAND_OWNER", label: t("品牌方") }, { value: "AUTHORIZED_DEALER", label: t("授权经销商") }, { value: "INVOICE", label: t("进货凭证") }]}
             />
           </Form.Item>
-          <Form.Item label="授权文件" name="evidence" rules={[{ required: true }]}>
+          <Form.Item label={t("授权文件")} name="evidence" rules={[{ required: true }]}>
             <ImageInput />
           </Form.Item>
-          <Form.Item label="有效期至" name="validTo">
+          <Form.Item label={t("有效期至")} name="validTo">
             <DatePicker />
           </Form.Item>
-          <Button type="primary" htmlType="submit">提交</Button>
+          <Button type="primary" htmlType="submit">{t("提交")}</Button>
         </Form>
       </Card>
     </Space>

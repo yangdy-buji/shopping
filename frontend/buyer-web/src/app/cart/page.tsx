@@ -1,14 +1,20 @@
 import type { Metadata } from "next";
 import { CartView } from "@/components/trade/cart-view";
+import { useTranslations } from "next-intl";
+import { getTranslations } from "next-intl/server";
 
 /** 购物车（买家端 #5）：游客也可访问（游客购物车），不缓存。 */
-export const metadata: Metadata = { title: "Cart", robots: { index: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("page.cart");
+  return { title: t("metaTitle"), robots: { index: false } };
+}
 export const dynamic = "force-dynamic";
 
 export default function CartPage() {
+  const t = useTranslations("page.cart");
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Cart</h1>
+      <h1 className="text-2xl font-semibold">{t("cart")}</h1>
       <CartView />
     </div>
   );

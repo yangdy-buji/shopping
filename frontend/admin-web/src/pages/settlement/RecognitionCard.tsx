@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Descriptions } from "antd";
 import { adminApi } from "../../api";
 import { useStaffSession } from "../../session";
+import { t } from "../../i18n";
 
 function money(m?: { amount?: string; currency?: string }) {
   return m?.amount ? `$${m.amount}` : "—";
@@ -20,14 +21,14 @@ export function RecognitionCard({ orderNo }: { orderNo: string }) {
   if (!allowed || !rec.data) return null;
   const r = rec.data;
   return (
-    <Descriptions column={3} size="small" title="收入确认" aria-label="收入确认">
-      <Descriptions.Item label="合同负债入账">{money(r.deferredBooked)}</Descriptions.Item>
-      <Descriptions.Item label="已转收入">{money(r.recognized)}</Descriptions.Item>
-      <Descriptions.Item label="剩余合同负债">{money(r.deferredBalance)}</Descriptions.Item>
-      <Descriptions.Item label="确认前退款">{money(r.refundedBeforeRecognition)}</Descriptions.Item>
-      <Descriptions.Item label="确认后退款">{money(r.refundedAfterRecognition)}</Descriptions.Item>
-      <Descriptions.Item label="确认时点">
-        {r.point === "DELIVERED" ? "签收" : r.point === "SHIPPED" ? "发货" : "未确认"}
+    <Descriptions column={3} size="small" title={t("收入确认")} aria-label={t("收入确认")}>
+      <Descriptions.Item label={t("合同负债入账")}>{money(r.deferredBooked)}</Descriptions.Item>
+      <Descriptions.Item label={t("已转收入")}>{money(r.recognized)}</Descriptions.Item>
+      <Descriptions.Item label={t("剩余合同负债")}>{money(r.deferredBalance)}</Descriptions.Item>
+      <Descriptions.Item label={t("确认前退款")}>{money(r.refundedBeforeRecognition)}</Descriptions.Item>
+      <Descriptions.Item label={t("确认后退款")}>{money(r.refundedAfterRecognition)}</Descriptions.Item>
+      <Descriptions.Item label={t("确认时点")}>
+        {r.point === "DELIVERED" ? t("签收") : r.point === "SHIPPED" ? t("发货") : t("未确认")}
         {r.recognizedAt ? ` · ${new Date(r.recognizedAt).toLocaleString("zh-CN")}` : ""}
       </Descriptions.Item>
     </Descriptions>

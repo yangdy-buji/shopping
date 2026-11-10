@@ -2,6 +2,7 @@ import { errorMessage, request } from "@yuanyuan/api-client";
 import { Alert, Badge, Card, Col, Empty, Row, Skeleton, Space, Statistic, Table, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
+import { t as tr } from "../i18n";
 
 type DashMoney = { amount?: string; currency?: string };
 export type DashTodo = { type?: string; group?: string; title?: string; count?: number | null; link?: string };
@@ -30,11 +31,11 @@ export type DashboardView = {
 
 /** 待办分组（管理后台 #1 按角色）。 */
 export const TODO_GROUPS: [string, string][] = [
-  ["OPS", "自营运营"],
-  ["WAREHOUSE", "仓库"],
-  ["CS", "客服"],
-  ["FINANCE", "财务"],
-  ["ADMIN", "管理员"],
+  ["OPS", tr("自营运营")],
+  ["WAREHOUSE", tr("仓库")],
+  ["CS", tr("客服")],
+  ["FINANCE", tr("财务")],
+  ["ADMIN", tr("管理员")],
 ];
 
 export const money = (m?: DashMoney) =>
@@ -66,9 +67,8 @@ export function DashboardPage() {
   return (
     <Space direction="vertical" size="large" style={{ width: "100%" }}>
       <Typography.Title level={4} style={{ margin: 0 }}>
-        工作台
-      </Typography.Title>
-      {error ? <Alert type="error" showIcon message={errorMessage(error, "工作台加载失败")} /> : null}
+        {tr("工作台")}</Typography.Title>
+      {error ? <Alert type="error" showIcon message={errorMessage(error, tr("工作台加载失败"))} /> : null}
       {!data && !error ? <Skeleton active /> : null}
       {data ? <TodoBoard todos={data.todos ?? []} /> : null}
       {data?.metrics ? <Metrics metrics={data.metrics} /> : null}
@@ -79,8 +79,8 @@ export function DashboardPage() {
 function TodoBoard({ todos }: { todos: DashTodo[] }) {
   if (todos.length === 0) {
     return (
-      <Card title="待办">
-        <Empty description="暂无与你的角色相关的待办" />
+      <Card title={tr("待办")}>
+        <Empty description={tr("暂无与你的角色相关的待办")} />
       </Card>
     );
   }
@@ -91,14 +91,14 @@ function TodoBoard({ todos }: { todos: DashTodo[] }) {
         if (items.length === 0) return null;
         return (
           <Col key={group} xs={24} md={12} xl={8}>
-            <Card title={`待办 · ${label}`} size="small">
+            <Card title={tr("待办 · {{label}}", { label })} size="small">
               <Space direction="vertical" style={{ width: "100%" }}>
                 {items.map((t) => (
                   <Link key={t.type} to={t.link ?? "/"} aria-label={t.title}>
                     <Space style={{ width: "100%", justifyContent: "space-between" }}>
                       <span>{t.title}</span>
                       {t.count === null || t.count === undefined ? (
-                        <Typography.Text type="secondary" title="暂时无法统计">
+                        <Typography.Text type="secondary" title={tr("暂时无法统计")}>
                           —
                         </Typography.Text>
                       ) : (
@@ -124,17 +124,17 @@ function PeriodCard({ title, p }: { title: string; p?: DashPeriod }) {
           <Statistic title="GMV" value={money(p?.gmv)} />
         </Col>
         <Col span={6}>
-          <Statistic title="订单数" value={p?.paidOrders ?? 0} />
+          <Statistic title={tr("订单数")} value={p?.paidOrders ?? 0} />
         </Col>
         <Col span={6}>
-          <Statistic title="支付成功率" value={percent(p?.paySuccessRate)} />
+          <Statistic title={tr("支付成功率")} value={percent(p?.paySuccessRate)} />
         </Col>
         <Col span={6}>
-          <Statistic title="退款率" value={percent(p?.refundRate)} />
+          <Statistic title={tr("退款率")} value={percent(p?.refundRate)} />
         </Col>
       </Row>
       <Typography.Text type="secondary">
-        实付（不含税）{money(p?.paidAmount)} · 买家 {p?.buyers ?? 0} · 退款 {money(p?.refundAmount)}
+        {tr("实付（不含税）")}{money(p?.paidAmount)} {" "}{tr("· 买家")}{" "}{p?.buyers ?? 0} {" "}{tr("· 退款")}{" "}{money(p?.refundAmount)}
       </Typography.Text>
     </Card>
   );
@@ -145,48 +145,48 @@ function Metrics({ metrics }: { metrics: NonNullable<DashboardView["metrics"]> }
     <Space direction="vertical" size="middle" style={{ width: "100%" }}>
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={12}>
-          <PeriodCard title={`今日（${metrics.businessDay ?? ""}，洛杉矶业务日）`} p={metrics.today} />
+          <PeriodCard title={tr("今日（{{value}}，洛杉矶业务日）", { value: metrics.businessDay ?? "" })} p={metrics.today} />
         </Col>
         <Col xs={24} xl={12}>
-          <PeriodCard title="近 7 日" p={metrics.last7Days} />
+          <PeriodCard title={tr("近 7 日")} p={metrics.last7Days} />
         </Col>
       </Row>
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={12}>
-          <Card title="逐日" size="small">
+          <Card title={tr("逐日")} size="small">
             <Table
               size="small"
               rowKey="businessDay"
               pagination={false}
               dataSource={metrics.daily ?? []}
               columns={[
-                { title: "业务日", dataIndex: "businessDay" },
+                { title: tr("业务日"), dataIndex: "businessDay" },
                 { title: "GMV", render: (_, r: DashDay) => money(r.gmv) },
-                { title: "订单数", dataIndex: "paidOrders" },
-                { title: "退款", render: (_, r: DashDay) => money(r.refundAmount) },
+                { title: tr("订单数"), dataIndex: "paidOrders" },
+                { title: tr("退款"), render: (_, r: DashDay) => money(r.refundAmount) },
               ]}
             />
           </Card>
         </Col>
         <Col xs={24} xl={12}>
-          <Card title="近 7 日类目下钻" size="small">
+          <Card title={tr("近 7 日类目下钻")} size="small">
             <Table
               size="small"
               rowKey="categoryId"
               pagination={false}
               dataSource={metrics.topCategories ?? []}
-              locale={{ emptyText: "暂无成交" }}
+              locale={{ emptyText: tr("暂无成交") }}
               columns={[
-                { title: "类目", render: (_, r: DashCategory) => r.categoryName ?? `未知类目（${r.categoryId}）` },
+                { title: tr("类目"), render: (_, r: DashCategory) => r.categoryName ?? tr("未知类目（{{categoryId}}）", { categoryId: r.categoryId }) },
                 { title: "GMV", render: (_, r: DashCategory) => money(r.gmv) },
-                { title: "订单数", dataIndex: "paidOrders" },
-                { title: "退款", render: (_, r: DashCategory) => money(r.refundAmount) },
+                { title: tr("订单数"), dataIndex: "paidOrders" },
+                { title: tr("退款"), render: (_, r: DashCategory) => money(r.refundAmount) },
               ]}
             />
           </Card>
         </Col>
       </Row>
-      <Typography.Text type="secondary">经营指标为运营参考，金额口径以账本与财务报表为准。</Typography.Text>
+      <Typography.Text type="secondary">{tr("经营指标为运营参考，金额口径以账本与财务报表为准。")}</Typography.Text>
     </Space>
   );
 }

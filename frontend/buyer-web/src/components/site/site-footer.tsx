@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CookieSettingsButton } from "@/components/consent/consent-provider";
 import { LEGAL_LINKS } from "@/lib/legal";
+import { useTranslations } from "next-intl";
 
 /** 加州隐私选择图标（“Your Privacy Choices” 切换图标的简化版，装饰性，文字链接承载含义）。 */
 export function PrivacyChoicesIcon() {
@@ -19,45 +20,41 @@ export function PrivacyChoicesIcon() {
  * “Cookie settings” 始终显示（撤回同意必须随时可用）。
  */
 export function SiteFooter({ legalPages }: { legalPages: boolean }) {
+  const tl = useTranslations("lib.legal");
+  const t = useTranslations("site.siteFooter");
   return (
     <footer className="mt-12 border-t border-line">
       <div className="mx-auto max-w-6xl space-y-3 px-4 py-6 text-sm">
-        <nav aria-label="Footer">
+        <nav aria-label={t("footer")}>
           <ul className="flex flex-wrap gap-x-5 gap-y-2">
             <li>
               {/* 帮助中心始终可见（买家端页脚；变更 iteration-5 #243） */}
-              <Link href="/help" className="text-ink underline hover:text-brand-700">
-                Help Center
-              </Link>
+              <Link href="/help" className="text-ink underline hover:text-brand-700">{t("helpCenter")}</Link>
             </li>
             {legalPages &&
               LEGAL_LINKS.map((l) => (
                 <li key={l.href}>
                   <Link href={l.href} className="text-ink underline hover:text-brand-700">
-                    {l.label}
+                    {tl(`links.${l.key}`)}
                   </Link>
                 </li>
               ))}
             {legalPages && (
               <li>
                 <Link href="/privacy-choices" className="inline-flex items-center gap-1 text-ink underline hover:text-brand-700">
-                  <PrivacyChoicesIcon />
-                  Your Privacy Choices
-                </Link>
+                  {t.rich("yourPrivacyChoices", { privacyChoicesIcon: () => <PrivacyChoicesIcon /> })}</Link>
               </li>
             )}
             <li>
               {/* 召回公告始终可见（安全信息，不受法律页面开关影响；变更 iteration-5 #72） */}
-              <Link href="/recalls" className="text-ink underline hover:text-brand-700">
-                Product Recalls
-              </Link>
+              <Link href="/recalls" className="text-ink underline hover:text-brand-700">{t("productRecalls")}</Link>
             </li>
             <li>
               <CookieSettingsButton />
             </li>
           </ul>
         </nav>
-        <p className="text-ink-muted">© {new Date().getUTCFullYear()} Yuanyuan</p>
+        <p className="text-ink-muted">{t("yuanyuan", { getUTCFullYear: String(new Date().getUTCFullYear()) })}</p>
       </div>
     </footer>
   );

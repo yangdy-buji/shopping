@@ -1,4 +1,5 @@
 import { newIdempotencyKey, request, type AdminComponents, type Money } from "@yuanyuan/api-client";
+import { t } from "../../i18n";
 
 type S = AdminComponents["schemas"];
 export type PriceOfferOverview = S["PriceOfferOverview"];
@@ -53,18 +54,18 @@ export const priceApi = {
   saveGuardrail: (body: PriceGuardrailRequest) => request<void>(`${base}/guardrails`, { method: "PUT", body }),
 };
 
-export const PRICE_TYPE_LABEL: Record<string, string> = { REGULAR: "标准售价", SALE: "限时价", MSRP: "MSRP", COST: "成本价" };
+export const PRICE_TYPE_LABEL: Record<string, string> = { REGULAR: t("标准售价"), SALE: t("限时价"), MSRP: "MSRP", COST: t("成本价") };
 
 export const HIT_LABEL: Record<string, string> = {
-  BELOW_MIN: "低于最低价",
-  ABOVE_MAX: "高于最高价",
-  DROP_OVER_LIMIT: "降幅超限",
-  RISE_OVER_LIMIT: "涨幅超限",
-  BELOW_COST: "低于成本",
-  MARGIN_TOO_LOW: "毛利过低",
+  BELOW_MIN: t("低于最低价"),
+  ABOVE_MAX: t("高于最高价"),
+  DROP_OVER_LIMIT: t("降幅超限"),
+  RISE_OVER_LIMIT: t("涨幅超限"),
+  BELOW_COST: t("低于成本"),
+  MARGIN_TOO_LOW: t("毛利过低"),
 };
 
-export const STRIKE_LABEL: Record<string, string> = { WAS_PRICE: "Was（前期价）", MSRP: "MSRP", NONE: "不展示" };
+export const STRIKE_LABEL: Record<string, string> = { WAS_PRICE: t("Was（前期价）"), MSRP: "MSRP", NONE: t("不展示") };
 
 export function money(m?: { amount?: string } | null): string {
   return m?.amount ? `$${m.amount}` : "—";

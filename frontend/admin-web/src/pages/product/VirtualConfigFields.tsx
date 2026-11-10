@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Alert, Checkbox, Form, Input, InputNumber, Radio, Select } from "antd";
 import { storeApi } from "../fulfillment/virtualApi";
+import { t } from "../../i18n";
 
 /** 服务券 / 数字凭证的履约配置表单值（offer.fulfillment_config；迭代 5 切片 5A，与履约 VirtualConfig 同一字段）。 */
 export type VirtualConfigValues = {
@@ -73,48 +74,48 @@ function VoucherFields({ mode, all }: { mode: string; all: boolean }) {
   const stores = useQuery({ queryKey: ["stores"], queryFn: storeApi.list });
   return (
     <>
-      <Form.Item label="总次数" name="vcTotalUses" rules={[{ required: true }]}>
-        <InputNumber aria-label="总次数" min={1} max={1000} />
+      <Form.Item label={t("总次数")} name="vcTotalUses" rules={[{ required: true }]}>
+        <InputNumber aria-label={t("总次数")} min={1} max={1000} />
       </Form.Item>
-      <Form.Item label="有效期" name="vcValidityMode">
+      <Form.Item label={t("有效期")} name="vcValidityMode">
         <Radio.Group
           options={[
-            { value: "DAYS", label: "购买后 N 天" },
-            { value: "DATE", label: "固定截止日" },
+            { value: "DAYS", label: t("购买后 N 天") },
+            { value: "DATE", label: t("固定截止日") },
           ]}
         />
       </Form.Item>
       {mode === "DAYS" ? (
-        <Form.Item label="有效天数" name="vcValidDays" rules={[{ required: true }]}>
-          <InputNumber aria-label="有效天数" min={1} max={1825} />
+        <Form.Item label={t("有效天数")} name="vcValidDays" rules={[{ required: true }]}>
+          <InputNumber aria-label={t("有效天数")} min={1} max={1825} />
         </Form.Item>
       ) : (
-        <Form.Item label="截止日（洛杉矶日末）" name="vcValidTo" rules={[{ required: true, pattern: /^\d{4}-\d{2}-\d{2}$/ }]}>
-          <Input aria-label="截止日" placeholder="2027-12-31" />
+        <Form.Item label={t("截止日（洛杉矶日末）")} name="vcValidTo" rules={[{ required: true, pattern: /^\d{4}-\d{2}-\d{2}$/ }]}>
+          <Input aria-label={t("截止日")} placeholder="2027-12-31" />
         </Form.Item>
       )}
       <Form.Item name="vcAllStores" valuePropName="checked">
-        <Checkbox>全部门店适用</Checkbox>
+        <Checkbox>{t("全部门店适用")}</Checkbox>
       </Form.Item>
       {!all && (
-        <Form.Item label="适用门店" name="vcStoreIds" rules={[{ required: true }]}>
+        <Form.Item label={t("适用门店")} name="vcStoreIds" rules={[{ required: true }]}>
           <Select
-            aria-label="适用门店"
+            aria-label={t("适用门店")}
             mode="multiple"
             options={(stores.data ?? []).filter((s) => s.status === "ACTIVE").map((s) => ({ value: s.id ?? "", label: s.name }))}
           />
         </Form.Item>
       )}
-      <Form.Item label="单次最多核销次数" name="vcMaxPer">
-        <InputNumber aria-label="单次最多核销次数" min={1} />
+      <Form.Item label={t("单次最多核销次数")} name="vcMaxPer">
+        <InputNumber aria-label={t("单次最多核销次数")} min={1} />
       </Form.Item>
-      <Form.Item label="退款策略" name="vcRefundPolicy">
+      <Form.Item label={t("退款策略")} name="vcRefundPolicy">
         <Select
-          aria-label="退款策略"
+          aria-label={t("退款策略")}
           options={[
-            { value: "EXPIRE_AUTO_REFUND", label: "随时可退，过期自动退（推荐）" },
-            { value: "ANYTIME", label: "随时可退，过期作废" },
-            { value: "NON_REFUNDABLE", label: "不可退（须律师确认）" },
+            { value: "EXPIRE_AUTO_REFUND", label: t("随时可退，过期自动退（推荐）") },
+            { value: "ANYTIME", label: t("随时可退，过期作废") },
+            { value: "NON_REFUNDABLE", label: t("不可退（须律师确认）") },
           ]}
         />
       </Form.Item>
@@ -129,13 +130,13 @@ function CredentialFields() {
         style={{ marginBottom: 16 }}
         type="info"
         showIcon
-        message="凭证来源：凭证池（在“交易 / 凭证池”导入）；买家经二次验证后在网页查看，邮件只发查看链接。"
+        message={t("凭证来源：凭证池（在“交易 / 凭证池”导入）；买家经二次验证后在网页查看，邮件只发查看链接。")}
       />
-      <Form.Item label="低库存提醒阈值" name="cdLowStock">
-        <InputNumber aria-label="低库存提醒阈值" min={0} />
+      <Form.Item label={t("低库存提醒阈值")} name="cdLowStock">
+        <InputNumber aria-label={t("低库存提醒阈值")} min={0} />
       </Form.Item>
-      <Form.Item label="发放后自动完成天数" name="cdAutoDays">
-        <InputNumber aria-label="发放后自动完成天数" min={1} max={30} />
+      <Form.Item label={t("发放后自动完成天数")} name="cdAutoDays">
+        <InputNumber aria-label={t("发放后自动完成天数")} min={1} max={30} />
       </Form.Item>
     </>
   );

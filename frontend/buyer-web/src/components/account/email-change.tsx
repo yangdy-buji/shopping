@@ -6,7 +6,7 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/text-field";
 import { accountApi, reauthUrl } from "@/lib/account";
-import { GENERIC_ERROR } from "@/lib/copy";
+import { useTranslations } from "next-intl";
 
 type Step =
   | { kind: "start" }
@@ -19,6 +19,8 @@ type Step =
  * 完成后其他设备登出、原邮箱收到可在 7 天内撤销的通知。要求 15 分钟内登录过（否则去登录页再回来）。
  */
 export function EmailChange() {
+  const tg = useTranslations("common");
+  const t = useTranslations("account.emailChange");
   const router = useRouter();
   const [step, setStep] = useState<Step>({ kind: "start" });
   const [code, setCode] = useState("");
@@ -36,7 +38,7 @@ export function EmailChange() {
         router.push(reauthUrl("/account/email"));
         return;
       }
-      setError(errorMessage(e, GENERIC_ERROR));
+      setError(errorMessage(e, tg("genericError")));
     } finally {
       setBusy(false);
     }
@@ -46,7 +48,7 @@ export function EmailChange() {
     run(async () => {
       const r = await accountApi.emailChangeStart();
       setCode("");
-      setStep({ kind: "current", changeNo: r.changeNo!, challengeId: r.challengeId!, masked: r.maskedEmail ?? "your email" });
+      setStep({ kind: "current", changeNo: r.changeNo!, challengeId: r.challengeId!, masked: r.maskedEmail ?? t("yourEmailFallback") });
     });
 
   const confirmCurrent = (e: FormEvent) => {
@@ -76,7 +78,7 @@ export function EmailChange() {
 
   return (
     <div className="mx-auto max-w-md space-y-6">
-      <h1 className="text-2xl font-semibold">Change your email</h1>
+      <h1 className="text-2xl font-semibold">{t("changeYourEmail")}</h1>
       {error && (
         <p role="alert" className="rounded border border-danger-600 p-3 text-sm text-danger-600">
           {error}
@@ -84,57 +86,41 @@ export function EmailChange() {
       )}
       {step.kind === "start" && (
         <div className="space-y-4">
-          <p>
-            To keep your account safe, we&apos;ll send a code to your current email first, then to your new email. After
-            the change, other devices are signed out and your current email gets a notice with a link to undo it within 7
-            days.
-          </p>
-          <Button onClick={start} loading={busy}>
-            Send a code to my current email
-          </Button>
+          <p>{t("toKeepYourAccountSafe")}</p>
+          <Button onClick={start} loading={busy}>{t("sendACodeToMy")}</Button>
         </div>
       )}
       {step.kind === "current" && (
         <form onSubmit={confirmCurrent} className="space-y-4" noValidate>
-          <p className="text-sm">
-            We sent a 6-digit code to <strong>{step.masked}</strong>.
-          </p>
+          <p className="text-sm">{t.rich("weSentA6Digit", { strong: () => <strong>{step.masked}</strong> })}</p>
           <TextField
-            label="Code from your current email"
+            label={t("codeFromYourCurrentEmail")}
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={6}
             value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
           />
-          <TextField label="New email" type="email" autoComplete="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} />
-          <Button type="submit" loading={busy} disabled={code.length !== 6 || !newEmail}>
-            Continue
-          </Button>
+          <TextField label={t("newEmail")} type="email" autoComplete="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} />
+          <Button type="submit" loading={busy} disabled={code.length !== 6 || !newEmail}>{t("continue")}</Button>
         </form>
       )}
       {step.kind === "new" && (
         <form onSubmit={confirmNew} className="space-y-4" noValidate>
-          <p className="text-sm">
-            We sent a 6-digit code to your new email <strong>{step.masked}</strong>.
-          </p>
+          <p className="text-sm">{t.rich("weSentA6Digit2", { strong: () => <strong>{step.masked}</strong> })}</p>
           <TextField
-            label="Code from your new email"
+            label={t("codeFromYourNewEmail")}
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={6}
             value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
           />
-          <Button type="submit" loading={busy} disabled={code.length !== 6}>
-            Change email
-          </Button>
+          <Button type="submit" loading={busy} disabled={code.length !== 6}>{t("changeEmail")}</Button>
         </form>
       )}
       {step.kind === "done" && (
-        <p role="status" className="rounded border border-success-700 p-3 text-success-700">
-          Your email has been changed. Use your new email the next time you sign in. Other devices have been signed out.
-        </p>
+        <p role="status" className="rounded border border-success-700 p-3 text-success-700">{t("yourEmailHasBeenChanged")}</p>
       )}
     </div>
   );
@@ -142,6 +128,7 @@ export function EmailChange() {
 
 /** 撤销邮箱更换（原邮箱邮件中的链接，免登录）。 */
 export function EmailUndo({ token }: { token: string | null }) {
+  const t = useTranslations("account.emailChange");
   const [state, setState] = useState<"idle" | "busy" | "done" | "failed">("idle");
   const undo = async () => {
     if (!token) return;
@@ -155,21 +142,15 @@ export function EmailUndo({ token }: { token: string | null }) {
   };
   return (
     <div className="mx-auto max-w-md space-y-4">
-      <h1 className="text-2xl font-semibold">Undo email change</h1>
+      <h1 className="text-2xl font-semibold">{t("undoEmailChange")}</h1>
       {state === "done" ? (
-        <p role="status" className="rounded border border-success-700 p-3 text-success-700">
-          We restored your previous email and signed out every device. Sign in again with your previous email.
-        </p>
+        <p role="status" className="rounded border border-success-700 p-3 text-success-700">{t("weRestoredYourPreviousEmail")}</p>
       ) : state === "failed" || !token ? (
-        <p role="alert" className="rounded border border-danger-600 p-3 text-sm text-danger-600">
-          This link is invalid or has expired. If you need help, please contact us.
-        </p>
+        <p role="alert" className="rounded border border-danger-600 p-3 text-sm text-danger-600">{t("thisLinkIsInvalidOr")}</p>
       ) : (
         <>
-          <p>If you didn&apos;t change the email on your account, undo it now. This signs out every device.</p>
-          <Button onClick={undo} loading={state === "busy"}>
-            Undo the change
-          </Button>
+          <p>{t("ifYouDidntChangeThe")}</p>
+          <Button onClick={undo} loading={state === "busy"}>{t("undoTheChange")}</Button>
         </>
       )}
     </div>

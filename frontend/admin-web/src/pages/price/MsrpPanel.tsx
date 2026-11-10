@@ -3,6 +3,7 @@ import { type AdminComponents, errorMessage, request } from "@yuanyuan/api-clien
 import { App, Button, Form, Input, Modal, Space, Table } from "antd";
 import { useState } from "react";
 import { money, priceApi, time } from "./priceApi";
+import { t } from "../../i18n";
 
 type Item = AdminComponents["schemas"]["PriceMsrpPendingItem"];
 type PageData = { items?: Item[]; total?: number };
@@ -17,9 +18,9 @@ export function MsrpEvidenceUpload({ offerId }: { offerId: string }) {
     setBusy(true);
     try {
       form.setFieldValue("evidenceRef", await priceApi.uploadMsrpEvidence(offerId, file));
-      message.success("已上传");
+      message.success(t("已上传"));
     } catch (e) {
-      message.error(errorMessage(e, "上传失败"));
+      message.error(errorMessage(e, t("上传失败")));
     } finally {
       setBusy(false);
     }
@@ -28,7 +29,7 @@ export function MsrpEvidenceUpload({ offerId }: { offerId: string }) {
     <label style={{ marginRight: 8 }}>
       <input
         type="file"
-        aria-label="上传 MSRP 依据"
+        aria-label={t("上传 MSRP 依据")}
         accept="application/pdf,image/png,image/jpeg,image/webp"
         disabled={busy}
         style={{ maxWidth: 200 }}
@@ -45,12 +46,11 @@ function Evidence({ value, priceId }: { value?: string; priceId?: string }) {
     const open = () =>
       priceApi.msrpEvidenceUrl(priceId, value).then(
         (r) => window.open(r.url, "_blank", "noopener"),
-        (e) => message.error(errorMessage(e, "打开失败")),
+        (e) => message.error(errorMessage(e, t("打开失败"))),
       );
     return (
       <Button size="small" type="link" onClick={open}>
-        查看文件
-      </Button>
+        {t("查看文件")}</Button>
     );
   }
   if (value && /^https?:\/\//i.test(value)) {
@@ -76,11 +76,11 @@ export function MsrpPanel() {
   const decide = async (r: Item, approve: boolean, reason?: string) => {
     try {
       await priceApi.verifyMsrp(r.priceId!, approve, reason);
-      message.success(approve ? "已核验，90 天内可作划线价" : "已驳回");
+      message.success(approve ? t("已核验，90 天内可作划线价") : t("已驳回"));
       setRejecting(undefined);
       qc.invalidateQueries({ queryKey: ["price-msrp-pending"] });
     } catch (e) {
-      message.error(errorMessage(e, "操作失败"));
+      message.error(errorMessage(e, t("操作失败")));
     }
   };
   return (
@@ -92,34 +92,31 @@ export function MsrpPanel() {
         dataSource={list.data?.items}
         pagination={{ current: page, pageSize: 20, total: list.data?.total, onChange: setPage }}
         columns={[
-          { title: "提交时间", dataIndex: "createdAt", render: time },
+          { title: t("提交时间"), dataIndex: "createdAt", render: time },
           { title: "offer", dataIndex: "offerId" },
           { title: "MSRP", dataIndex: "amount", render: money },
-          { title: "依据", dataIndex: "evidenceRef", render: (v: string | undefined, r) => <Evidence value={v} priceId={r.priceId} /> },
-          { title: "提交人", dataIndex: "createdBy" },
+          { title: t("依据"), dataIndex: "evidenceRef", render: (v: string | undefined, r) => <Evidence value={v} priceId={r.priceId} /> },
+          { title: t("提交人"), dataIndex: "createdBy" },
           {
-            title: "操作",
+            title: t("操作"),
             render: (_, r) => (
               <Space>
                 <Button size="small" type="primary" onClick={() => decide(r, true)}>
-                  核验通过
-                </Button>
+                  {t("核验通过")}</Button>
                 <Button size="small" danger onClick={() => setRejecting(r)}>
-                  驳回
-                </Button>
+                  {t("驳回")}</Button>
               </Space>
             ),
           },
         ]}
       />
-      <Modal title="驳回 MSRP" open={!!rejecting} onCancel={() => setRejecting(undefined)} footer={null} destroyOnHidden>
+      <Modal title={t("驳回 MSRP")} open={!!rejecting} onCancel={() => setRejecting(undefined)} footer={null} destroyOnHidden>
         <Form layout="vertical" onFinish={(v: { reason: string }) => decide(rejecting!, false, v.reason)}>
-          <Form.Item label="驳回原因" name="reason" rules={[{ required: true }]}>
+          <Form.Item label={t("驳回原因")} name="reason" rules={[{ required: true }]}>
             <Input.TextArea rows={2} />
           </Form.Item>
           <Button type="primary" htmlType="submit">
-            确认驳回
-          </Button>
+            {t("确认驳回")}</Button>
         </Form>
       </Modal>
     </>

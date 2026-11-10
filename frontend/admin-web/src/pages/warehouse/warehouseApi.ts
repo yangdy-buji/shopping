@@ -1,5 +1,6 @@
 import { request, type AdminComponents } from "@yuanyuan/api-client";
 import { qs } from "../../api";
+import { t as tr } from "../../i18n";
 
 type S = AdminComponents["schemas"];
 export type WarehouseItem = S["WarehouseItem"];
@@ -34,11 +35,11 @@ export const warehouseApi = {
 
 /** 规则码的中文名（设计“选仓规则”）。 */
 export const RULE_LABELS: Record<string, string> = {
-  WHOLE_ORDER: "整单优先",
-  NEAREST_ZONE: "就近（运费分区）",
-  CUTOFF: "赶得上截单",
-  COVERAGE_DAYS: "库存覆盖天数",
-  WAREHOUSE_PRIORITY: "仓库优先级",
+  WHOLE_ORDER: tr("整单优先"),
+  NEAREST_ZONE: tr("就近（运费分区）"),
+  CUTOFF: tr("赶得上截单"),
+  COVERAGE_DAYS: tr("库存覆盖天数"),
+  WAREHOUSE_PRIORITY: tr("仓库优先级"),
 };
 
 /** "WA, OR, ZIP3:941, !AK" ⇄ 配送区域：! 前缀为排除；纯两位字母为州，3 位数字为 ZIP3，5 位数字为 ZIP5。 */

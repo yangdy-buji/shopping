@@ -4,16 +4,17 @@ import { App, Button, Card, Input, Modal, Select, Space, Table, Tabs, Tag, Typog
 import { useState } from "react";
 import { reviewApi, type BrandAuthItem, type OfferItem, type SubmissionItem } from "../../api";
 import { OFFER_STATUS } from "./OffersPage";
+import { t } from "../../i18n";
 
 function useAct() {
   const { message } = App.useApp();
-  return async (f: () => Promise<unknown>, done: () => void, ok = "已处理") => {
+  return async (f: () => Promise<unknown>, done: () => void, ok = t("已处理")) => {
     try {
       await f();
       message.success(ok);
       done();
     } catch (e) {
-      message.error(errorMessage(e, "操作失败"));
+      message.error(errorMessage(e, t("操作失败")));
     }
   };
 }
@@ -25,7 +26,7 @@ function useReject() {
     let note = "";
     modal.confirm({
       title,
-      content: <Input.TextArea aria-label="驳回原因" onChange={(e) => (note = e.target.value)} />,
+      content: <Input.TextArea aria-label={t("驳回原因")} onChange={(e) => (note = e.target.value)} />,
       onOk: () => onOk(note),
     });
   };
@@ -34,13 +35,13 @@ function useReject() {
 /** 商品审核（管理后台 #18）：新产品与修改建议、商品内容审核、品牌授权审核、封禁与解封。 */
 export function ReviewPage() {
   return (
-    <Card title="商品审核">
+    <Card title={t("商品审核")}>
       <Tabs
         items={[
-          { key: "submissions", label: "产品提交", children: <SubmissionsTab /> },
-          { key: "content", label: "商品内容", children: <ContentTab /> },
-          { key: "brand", label: "品牌授权", children: <BrandAuthTab /> },
-          { key: "ban", label: "封禁管理", children: <BanTab /> },
+          { key: "submissions", label: t("产品提交"), children: <SubmissionsTab /> },
+          { key: "content", label: t("商品内容"), children: <ContentTab /> },
+          { key: "brand", label: t("品牌授权"), children: <BrandAuthTab /> },
+          { key: "ban", label: t("封禁管理"), children: <BanTab /> },
         ]}
       />
     </Card>
@@ -69,11 +70,11 @@ function SubmissionsTab() {
   return (
     <>
       <Select
-        aria-label="提交状态"
+        aria-label={t("提交状态")}
         value={status}
         style={{ width: 160, marginBottom: 12 }}
         onChange={setStatus}
-        options={[{ value: "PENDING", label: "待审核" }, { value: "APPROVED", label: "已通过" }, { value: "REJECTED", label: "已驳回" }, { value: "WITHDRAWN", label: "已撤回" }]}
+        options={[{ value: "PENDING", label: t("待审核") }, { value: "APPROVED", label: t("已通过") }, { value: "REJECTED", label: t("已驳回") }, { value: "WITHDRAWN", label: t("已撤回") }]}
       />
       <Table<SubmissionItem>
         rowKey="submissionId"
@@ -81,24 +82,23 @@ function SubmissionsTab() {
         dataSource={list.data?.items}
         pagination={false}
         columns={[
-          { title: "类型", render: (_, s) => <Tag>{s.type === "NEW_PRODUCT" ? "新产品" : "修改建议"}</Tag> },
-          { title: "内容", render: (_, s) => payloadSummary(s) },
-          { title: "依据", render: (_, s) => s.evidenceUrls?.map((u) => <div key={u}><Typography.Link href={u} target="_blank">{u}</Typography.Link></div>) },
-          { title: "关联商品", render: (_, s) => s.offerIds?.length ?? 0 },
-          { title: "提交时间", render: (_, s) => s.createdAt?.slice(0, 16).replace("T", " ") },
+          { title: t("类型"), render: (_, s) => <Tag>{s.type === "NEW_PRODUCT" ? t("新产品") : t("修改建议")}</Tag> },
+          { title: t("内容"), render: (_, s) => payloadSummary(s) },
+          { title: t("依据"), render: (_, s) => s.evidenceUrls?.map((u) => <div key={u}><Typography.Link href={u} target="_blank">{u}</Typography.Link></div>) },
+          { title: t("关联商品"), render: (_, s) => s.offerIds?.length ?? 0 },
+          { title: t("提交时间"), render: (_, s) => s.createdAt?.slice(0, 16).replace("T", " ") },
           {
-            title: "操作",
+            title: t("操作"),
             render: (_, s) =>
               s.status === "PENDING" ? (
                 <Space>
-                  <Button size="small" type="primary" onClick={() => act(() => reviewApi.reviewSubmission(s.submissionId!, true), refresh, "已通过")}>通过</Button>
+                  <Button size="small" type="primary" onClick={() => act(() => reviewApi.reviewSubmission(s.submissionId!, true), refresh, t("已通过"))}>{t("通过")}</Button>
                   <Button
                     size="small"
                     danger
-                    onClick={() => reject("驳回该提交", (note) => act(() => reviewApi.reviewSubmission(s.submissionId!, false, note), refresh, "已驳回"))}
+                    onClick={() => reject(t("驳回该提交"), (note) => act(() => reviewApi.reviewSubmission(s.submissionId!, false, note), refresh, t("已驳回")))}
                   >
-                    驳回
-                  </Button>
+                    {t("驳回")}</Button>
                 </Space>
               ) : (
                 s.reviewNote
@@ -125,16 +125,15 @@ function ContentTab() {
       pagination={false}
       columns={[
         { title: "SKU", dataIndex: "sellerSku" },
-        { title: "标题", dataIndex: "title" },
-        { title: "状态", render: (_, o) => OFFER_STATUS[o.status!]?.label },
+        { title: t("标题"), dataIndex: "title" },
+        { title: t("状态"), render: (_, o) => OFFER_STATUS[o.status!]?.label },
         {
-          title: "操作",
+          title: t("操作"),
           render: (_, o) => (
             <Space>
-              <Button size="small" type="primary" onClick={() => act(() => reviewApi.reviewContent(o.offerId!, true), refresh, "已通过")}>通过</Button>
-              <Button size="small" danger onClick={() => reject("驳回商品内容", (note) => act(() => reviewApi.reviewContent(o.offerId!, false, note), refresh, "已驳回"))}>
-                驳回
-              </Button>
+              <Button size="small" type="primary" onClick={() => act(() => reviewApi.reviewContent(o.offerId!, true), refresh, t("已通过"))}>{t("通过")}</Button>
+              <Button size="small" danger onClick={() => reject(t("驳回商品内容"), (note) => act(() => reviewApi.reviewContent(o.offerId!, false, note), refresh, t("已驳回")))}>
+                {t("驳回")}</Button>
             </Space>
           ),
         },
@@ -154,7 +153,7 @@ function BrandAuthTab() {
   return (
     <>
       <Select
-        aria-label="授权状态"
+        aria-label={t("授权状态")}
         allowClear
         value={status}
         style={{ width: 160, marginBottom: 12 }}
@@ -167,20 +166,19 @@ function BrandAuthTab() {
         dataSource={list.data?.items}
         pagination={false}
         columns={[
-          { title: "品牌", dataIndex: "brandName" },
-          { title: "类型", dataIndex: "authType" },
-          { title: "有效期至", render: (_, a) => a.validTo ?? "长期" },
-          { title: "材料", render: (_, a) => a.evidence?.map((u) => <div key={u}><Typography.Link href={u} target="_blank">查看</Typography.Link></div>) },
-          { title: "状态", render: (_, a) => <Tag color={a.status === "ACTIVE" ? "green" : a.status === "PENDING" ? "orange" : undefined}>{a.status}</Tag> },
+          { title: t("品牌"), dataIndex: "brandName" },
+          { title: t("类型"), dataIndex: "authType" },
+          { title: t("有效期至"), render: (_, a) => a.validTo ?? t("长期") },
+          { title: t("材料"), render: (_, a) => a.evidence?.map((u) => <div key={u}><Typography.Link href={u} target="_blank">{t("查看")}</Typography.Link></div>) },
+          { title: t("状态"), render: (_, a) => <Tag color={a.status === "ACTIVE" ? "green" : a.status === "PENDING" ? "orange" : undefined}>{a.status}</Tag> },
           {
-            title: "操作",
+            title: t("操作"),
             render: (_, a) =>
               a.status === "PENDING" ? (
                 <Space>
-                  <Button size="small" type="primary" onClick={() => act(() => reviewApi.reviewBrandAuth(a.authId!, true), refresh, "已通过")}>通过</Button>
-                  <Button size="small" danger onClick={() => reject("驳回品牌授权", (note) => act(() => reviewApi.reviewBrandAuth(a.authId!, false, note), refresh, "已驳回"))}>
-                    驳回
-                  </Button>
+                  <Button size="small" type="primary" onClick={() => act(() => reviewApi.reviewBrandAuth(a.authId!, true), refresh, t("已通过"))}>{t("通过")}</Button>
+                  <Button size="small" danger onClick={() => reject(t("驳回品牌授权"), (note) => act(() => reviewApi.reviewBrandAuth(a.authId!, false, note), refresh, t("已驳回")))}>
+                    {t("驳回")}</Button>
                 </Space>
               ) : null,
           },
@@ -202,7 +200,7 @@ function BanTab() {
   return (
     <>
       <Select
-        aria-label="商品状态"
+        aria-label={t("商品状态")}
         value={status}
         style={{ width: 160, marginBottom: 12 }}
         onChange={setStatus}
@@ -215,10 +213,10 @@ function BanTab() {
         pagination={false}
         columns={[
           { title: "SKU", dataIndex: "sellerSku" },
-          { title: "标题", dataIndex: "title" },
-          { title: "封禁原因", dataIndex: "banReason" },
+          { title: t("标题"), dataIndex: "title" },
+          { title: t("封禁原因"), dataIndex: "banReason" },
           {
-            title: "操作",
+            title: t("操作"),
             render: (_, o) =>
               o.status === "BANNED" ? (
                 <Button
@@ -230,20 +228,19 @@ function BanTab() {
                         if (r.failed?.[o.offerId!]) throw new Error(r.failed[o.offerId!]);
                       },
                       refresh,
-                      "已解封",
+                      t("已解封"),
                     )
                   }
                 >
-                  解封
-                </Button>
+                  {t("解封")}</Button>
               ) : (
-                <Button size="small" danger onClick={() => setBanning(o)}>封禁</Button>
+                <Button size="small" danger onClick={() => setBanning(o)}>{t("封禁")}</Button>
               ),
           },
         ]}
       />
       <Modal
-        title={`封禁：${banning?.sellerSku ?? ""}`}
+        title={t("封禁：{{value}}", { value: banning?.sellerSku ?? "" })}
         open={!!banning}
         onCancel={() => setBanning(undefined)}
         okButtonProps={{ disabled: !reason.trim() }}
@@ -252,11 +249,11 @@ function BanTab() {
             setBanning(undefined);
             setReason("");
             refresh();
-          }, "已封禁")
+          }, t("已封禁"))
         }
         destroyOnHidden
       >
-        <Input.TextArea aria-label="封禁原因" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="如 IP_NOTICE:CS2611030001 或违规说明" />
+        <Input.TextArea aria-label={t("封禁原因")} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t("如 IP_NOTICE:CS2611030001 或违规说明")} />
       </Modal>
     </>
   );

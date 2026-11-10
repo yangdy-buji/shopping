@@ -3,6 +3,7 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Input, Modal, Segmented, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { AFS_TYPE, FORCE_REVIEW_STATUS, aftersaleAdminApi, fmt, type AfsForceRefundReview } from "./aftersaleApi";
+import { t } from "../../i18n";
 
 /**
  * 强制退款双人复核（迭代 4 #123；管理后台 #11“支持买家时强制退款，超过 $500 双人复核”、#16“复核人不得为发起人”）：
@@ -27,20 +28,20 @@ export function ForceRefundReviews() {
     if (!acting) return;
     try {
       const r = await aftersaleAdminApi.reviewForceRefund(acting.review.reviewNo ?? "", acting.approved, remark || undefined);
-      message.success(acting.approved ? `已通过，售后单 ${r.aftersaleNo ?? ""}` : "已驳回");
+      message.success(acting.approved ? t("已通过，售后单 {{value}}", { value: r.aftersaleNo ?? "" }) : t("已驳回"));
       setActing(undefined);
       setRemark("");
       await qc.invalidateQueries({ queryKey: ["force-refund-reviews"] });
       await qc.invalidateQueries({ queryKey: ["aftersales"] });
     } catch (e) {
-      message.error(errorMessage(e, "复核失败"));
+      message.error(errorMessage(e, t("复核失败")));
     }
   };
 
   return (
     <Space direction="vertical" style={{ width: "100%" }}>
       <Segmented
-        aria-label="复核状态"
+        aria-label={t("复核状态")}
         value={status}
         onChange={(v) => setStatus(String(v))}
         options={Object.entries(FORCE_REVIEW_STATUS).map(([value, s]) => ({
@@ -54,73 +55,71 @@ export function ForceRefundReviews() {
         dataSource={list.data}
         pagination={false}
         columns={[
-          { title: "复核单号", dataIndex: "reviewNo" },
-          { title: "子单号", dataIndex: "orderNo" },
+          { title: t("复核单号"), dataIndex: "reviewNo" },
+          { title: t("子单号"), dataIndex: "orderNo" },
           {
-            title: "类型",
+            title: t("类型"),
             dataIndex: "type",
             render: (v: string) => AFS_TYPE[v] ?? v,
           },
-          { title: "本次金额", dataIndex: "amount", render: fmt },
+          { title: t("本次金额"), dataIndex: "amount", render: fmt },
           {
-            title: "订单已强制退款",
+            title: t("订单已强制退款"),
             dataIndex: "orderForcedTotal",
-            render: (v: AfsForceRefundReview["orderForcedTotal"], r) => `${fmt(v)}（阈值 ${fmt(r.threshold)}）`,
+            render: (v: AfsForceRefundReview["orderForcedTotal"], r) => t("{{fmt}}（阈值 {{fmt2}}）", { fmt: fmt(v), fmt2: fmt(r.threshold) }),
           },
           {
-            title: "原因",
+            title: t("原因"),
             dataIndex: "reasonCode",
             render: (v: string, r) => [v, r.description, r.caseNo].filter(Boolean).join(" · "),
           },
-          { title: "发起人", dataIndex: "requestedBy" },
+          { title: t("发起人"), dataIndex: "requestedBy" },
           {
-            title: "发起时间",
+            title: t("发起时间"),
             dataIndex: "requestedAt",
             render: (v: string) => (v ? new Date(v).toLocaleString("zh-CN") : "—"),
           },
           {
-            title: "状态",
+            title: t("状态"),
             dataIndex: "status",
             render: (v: string, r) => (
               <Space size={4} wrap>
                 <Tag color={FORCE_REVIEW_STATUS[v]?.color}>{FORCE_REVIEW_STATUS[v]?.label ?? v}</Tag>
-                {r.reviewedBy ? <Typography.Text type="secondary">复核人 {r.reviewedBy}</Typography.Text> : null}
+                {r.reviewedBy ? <Typography.Text type="secondary">{t("复核人")}{" "}{r.reviewedBy}</Typography.Text> : null}
                 {r.aftersaleNo ? <Typography.Text>{r.aftersaleNo}</Typography.Text> : null}
               </Space>
             ),
           },
           {
-            title: "操作",
+            title: t("操作"),
             key: "ops",
             render: (_: unknown, r) =>
               r.status !== "PENDING" ? null : r.reviewable ? (
                 <Space>
                   <Button type="primary" danger size="small" onClick={() => setActing({ review: r, approved: true })}>
-                    通过并退款
-                  </Button>
+                    {t("通过并退款")}</Button>
                   <Button size="small" onClick={() => setActing({ review: r, approved: false })}>
-                    驳回
-                  </Button>
+                    {t("驳回")}</Button>
                 </Space>
               ) : (
-                <Typography.Text type="secondary">本人发起，须他人复核</Typography.Text>
+                <Typography.Text type="secondary">{t("本人发起，须他人复核")}</Typography.Text>
               ),
           },
         ]}
       />
       <Modal
         open={!!acting}
-        title={acting?.approved ? `通过强制退款 ${acting.review.reviewNo}` : `驳回强制退款 ${acting?.review.reviewNo ?? ""}`}
-        okText={acting?.approved ? "确认通过" : "确认驳回"}
+        title={acting?.approved ? t("通过强制退款 {{reviewNo}}", { reviewNo: acting.review.reviewNo }) : t("驳回强制退款 {{value}}", { value: acting?.review.reviewNo ?? "" })}
+        okText={acting?.approved ? t("确认通过") : t("确认驳回")}
         onOk={submit}
         onCancel={() => setActing(undefined)}
       >
         <p>
           {acting?.approved
-            ? `通过后立即按发起人的申请退款 ${fmt(acting.review.amount)}（未发货的行仍先拦截）。`
-            : "驳回后不执行退款，结论记入审计。"}
+            ? t("通过后立即按发起人的申请退款 {{fmt}}（未发货的行仍先拦截）。", { fmt: fmt(acting.review.amount) })
+            : t("驳回后不执行退款，结论记入审计。")}
         </p>
-        <Input.TextArea aria-label="复核意见" value={remark} onChange={(e) => setRemark(e.target.value)} />
+        <Input.TextArea aria-label={t("复核意见")} value={remark} onChange={(e) => setRemark(e.target.value)} />
       </Modal>
     </Space>
   );

@@ -1,7 +1,10 @@
 import clsx from "clsx";
+import { useTranslations } from "next-intl";
 
 /** 加载指示。label 为空字符串时只做装饰（由外层 aria-busy 播报）。 */
-export function Spinner({ size = "md", label = "Loading" }: { size?: "sm" | "md"; label?: string }) {
+export function Spinner({ size = "md", label: labelProp }: { size?: "sm" | "md"; label?: string }) {
+  const t = useTranslations("ui.spinner");
+  const label = labelProp ?? t("loading");
   return (
     <span role={label ? "status" : undefined} className="inline-flex items-center">
       <span

@@ -1,5 +1,6 @@
 import { type AdminComponents, request } from "@yuanyuan/api-client";
 import { qs } from "../../api";
+import { t } from "../../i18n";
 
 type S = AdminComponents["schemas"];
 export type PrivacyRequestRow = S["PrivacyRequestRow"];
@@ -43,30 +44,30 @@ export const privacyApi = {
 };
 
 export const TYPE_LABEL: Record<string, string> = {
-  ACCESS: "访问",
-  EXPORT: "导出",
-  CORRECT: "更正",
-  DELETE: "删除 / 注销",
-  OPT_OUT_SALE: "退出出售 / 共享",
+  ACCESS: t("访问"),
+  EXPORT: t("导出"),
+  CORRECT: t("更正"),
+  DELETE: t("删除 / 注销"),
+  OPT_OUT_SALE: t("退出出售 / 共享"),
 };
 
 export const STATUS_LABEL: Record<string, { label: string; color: string }> = {
-  RECEIVED: { label: "已收到", color: "default" },
-  IN_PROGRESS: { label: "处理中", color: "processing" },
-  COMPLETED: { label: "已完成", color: "green" },
-  REJECTED: { label: "已驳回", color: "red" },
+  RECEIVED: { label: t("已收到"), color: "default" },
+  IN_PROGRESS: { label: t("处理中"), color: "processing" },
+  COMPLETED: { label: t("已完成"), color: "green" },
+  REJECTED: { label: t("已驳回"), color: "red" },
 };
 
 export const TASK_STATUS: Record<string, { label: string; color: string }> = {
-  PENDING: { label: "待处理", color: "default" },
-  DONE: { label: "已完成", color: "green" },
-  FAILED: { label: "失败", color: "red" },
-  NOT_APPLICABLE: { label: "不适用 / 保留", color: "blue" },
+  PENDING: { label: t("待处理"), color: "default" },
+  DONE: { label: t("已完成"), color: "green" },
+  FAILED: { label: t("失败"), color: "red" },
+  NOT_APPLICABLE: { label: t("不适用 / 保留"), color: "blue" },
 };
 
 /** 剩余天数的展示：≤ 7 天橙色、超期红色。 */
 export function dueTag(daysLeft: number | undefined, open: boolean): { text: string; color: string } {
   if (!open || daysLeft === undefined) return { text: "-", color: "default" };
-  if (daysLeft < 0) return { text: `超期 ${-daysLeft} 天`, color: "red" };
-  return { text: `剩 ${daysLeft} 天`, color: daysLeft <= 7 ? "orange" : "default" };
+  if (daysLeft < 0) return { text: t("超期 {{value}} 天", { value: -daysLeft }), color: "red" };
+  return { text: t("剩 {{daysLeft}} 天", { daysLeft }), color: daysLeft <= 7 ? "orange" : "default" };
 }

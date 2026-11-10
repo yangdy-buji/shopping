@@ -9,19 +9,20 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
 import { refundParams } from "@/lib/analytics";
 import {
-  AFS_STATUS,
-  AFS_TYPE,
   PROGRESS,
-  RETURN_METHOD,
   aftersaleApi,
   progressIndex,
   type AfsDetail,
   type AfsPage,
 } from "@/lib/aftersale";
-import { GENERIC_ERROR } from "@/lib/copy";
+import { useTranslations, useLocale } from "next-intl";
+import { formatDate, formatDateTime } from "@/lib/format";
+import { codeText } from "@/i18n/types";
 
 /** 我的退货与退款（买家端订单列表“Returns & refunds”页签的明细）。 */
 export function ReturnsView() {
+  const ta = useTranslations("lib.aftersale");
+  const t = useTranslations("aftersale.returnsViews");
   const [page, setPage] = useState<AfsPage | null>(null);
   const [error, setError] = useState<unknown>(null);
   useEffect(() => {
@@ -31,25 +32,23 @@ export function ReturnsView() {
   if (!page) return <PageSkeleton />;
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Returns &amp; refunds</h1>
+      <h1 className="text-2xl font-semibold">{t("returnsRefunds")}</h1>
       {(page.items ?? []).length === 0 ? (
-        <EmptyState title="No returns or refunds" action={{ label: "Your orders", href: "/orders" }} />
+        <EmptyState title={t("noReturnsOrRefunds")} action={{ label: t("yourOrders"), href: "/orders" }} />
       ) : (
         <ul className="space-y-3">
           {(page.items ?? []).map((s) => (
             <li key={s.aftersaleNo} className="rounded-lg border border-line p-4 text-sm">
               <div className="flex flex-wrap justify-between gap-2">
-                <span className="font-semibold">{AFS_STATUS[s.status ?? ""] ?? s.status}</span>
+                <span className="font-semibold">{codeText(ta, "status", s.status)}</span>
                 <span className="text-ink-muted">
-                  {AFS_TYPE[s.type ?? ""] ?? s.type} · {s.aftersaleNo}
+                  {codeText(ta, "type", s.type)} · {s.aftersaleNo}
                 </span>
               </div>
               <p>{s.firstItemTitle}</p>
               <div className="mt-1 flex justify-between">
                 <MoneyText value={s.refundTotal ?? s.applyAmount} />
-                <a className="text-brand-600 underline" href={`/returns/${encodeURIComponent(s.aftersaleNo ?? "")}`}>
-                  View details
-                </a>
+                <a className="text-brand-600 underline" href={`/returns/${encodeURIComponent(s.aftersaleNo ?? "")}`}>{t("viewDetails")}</a>
               </div>
             </li>
           ))}
@@ -64,6 +63,10 @@ export function ReturnsView() {
  * 验收结果；可执行动作（撤销、填写自寄运单、联系客服、丢件后选择退款或补发）原样来自后端 AftersaleActionPolicy。
  */
 export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
+  const locale = useLocale();
+  const ta = useTranslations("lib.aftersale");
+  const tg = useTranslations("common");
+  const t = useTranslations("aftersale.returnsViews");
   const [d, setD] = useState<AfsDetail | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -93,7 +96,7 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
       setNotice(ok);
       await load();
     } catch (e) {
-      setNotice(errorMessage(e, GENERIC_ERROR));
+      setNotice(errorMessage(e, tg("genericError")));
     } finally {
       setBusy(false);
     }
@@ -102,7 +105,7 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
   const openLabel = async () => {
     const label = await aftersaleApi.label(aftersaleNo);
     if (label?.labelUrl) window.open(label.labelUrl, "_blank", "noopener");
-    else setNotice("Your label is being created. Please try again in a moment.");
+    else setNotice(t("labelPending"));
   };
 
   return (
@@ -111,62 +114,59 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
         <TrackEvent event="refund" params={refundParams(d)} dedupeId={s.aftersaleNo} />
       )}
       <div>
-        <h1 className="text-2xl font-semibold">{AFS_STATUS[s?.status ?? ""] ?? s?.status}</h1>
+        <h1 className="text-2xl font-semibold">{codeText(ta, "status", s?.status)}</h1>
         <p className="text-sm text-ink-muted">
-          {AFS_TYPE[s?.type ?? ""] ?? s?.type} · {s?.aftersaleNo} · Order {s?.orderNo}
+          {t("order", { value: codeText(ta, "type", s?.type), aftersaleNo: s?.aftersaleNo ?? "", orderNo: s?.orderNo ?? "" })}
         </p>
       </div>
       {notice && <p role="status" className="text-sm">{notice}</p>}
       {isReturn && s?.status !== "CLOSED" && (
-        <ol className="flex flex-wrap gap-3 text-sm" aria-label="Return progress">
+        <ol className="flex flex-wrap gap-3 text-sm" aria-label={t("returnProgress")}>
           {PROGRESS.map((p, i) => (
             <li key={p} className={i <= step ? "font-semibold text-brand-600" : "text-ink-muted"} aria-current={i === step ? "step" : undefined}>
-              {p}
+              {ta(`progress.${p}`)}
             </li>
           ))}
         </ol>
       )}
-      <section aria-label="Items" className="space-y-1 text-sm">
+      <section aria-label={t("items")} className="space-y-1 text-sm">
         {(d.items ?? []).map((i) => (
           <div key={i.itemId} className="flex justify-between border-t border-line pt-2">
             <span>
               {i.title} × {i.quantity}
-              {i.itemType === "GIFT" ? " · Free gift" : ""}
+              {i.itemType === "GIFT" ? t("freeGift") : ""}
             </span>
             <MoneyText value={i.inspectedAmount ?? i.approvedAmount ?? i.applyAmount} />
           </div>
         ))}
       </section>
-      <dl className="max-w-sm space-y-1 text-sm" aria-label="Refund details">
+      <dl className="max-w-sm space-y-1 text-sm" aria-label={t("refundDetails")}>
         {d.refundFreight && d.refundFreight.amount !== "0.00" && (
-          <div className="flex justify-between"><dt>Shipping refund</dt><dd><MoneyText value={d.refundFreight} /></dd></div>
+          <div className="flex justify-between"><dt>{t("shippingRefund")}</dt><dd><MoneyText value={d.refundFreight} /></dd></div>
         )}
         {d.returnLabelFee && d.returnLabelFee.amount !== "0.00" && (
-          <div className="flex justify-between"><dt>Return label fee</dt><dd><MoneyText value={d.returnLabelFee} negative /></dd></div>
+          <div className="flex justify-between"><dt>{t("returnLabelFee")}</dt><dd><MoneyText value={d.returnLabelFee} negative /></dd></div>
         )}
         {d.giftDeduction && d.giftDeduction.amount !== "0.00" && (
-          <div className="flex justify-between"><dt>Gift not returned</dt><dd><MoneyText value={d.giftDeduction} negative /></dd></div>
+          <div className="flex justify-between"><dt>{t("giftNotReturned")}</dt><dd><MoneyText value={d.giftDeduction} negative /></dd></div>
         )}
         <div className="flex justify-between font-semibold">
-          <dt>Refund</dt>
+          <dt>{t("refund")}</dt>
           <dd><MoneyText value={s?.refundTotal ?? s?.applyAmount} /></dd>
         </div>
         {/* 原路退回的支付方式（迭代 5 切片 5E）：如 PayPal、Visa •••• 4242 */}
         {d.refundTo && (
           <div className="flex justify-between text-ink-muted" data-testid="refund-to">
-            <dt>Refund to</dt>
+            <dt>{t("refundTo")}</dt>
             <dd>{d.refundTo}</dd>
           </div>
         )}
       </dl>
       {ship && (
-        <section aria-label="Return shipment" className="space-y-1 text-sm">
-          <h2 className="font-semibold">{RETURN_METHOD[ship.method ?? ""] ?? ship.method}</h2>
+        <section aria-label={t("returnShipment")} className="space-y-1 text-sm">
+          <h2 className="font-semibold">{codeText(ta, "returnMethod", ship.method)}</h2>
           {ship.shipBy && s?.status === "WAIT_BUYER_RETURN" && (
-            <p>
-              Ship by <time dateTime={ship.shipBy}>{new Date(ship.shipBy).toLocaleDateString("en-US")}</time>. Refunds for trusted
-              customers and lower-value items are issued at the first carrier scan; others within 1–3 business days after it arrives.
-            </p>
+            <p>{t.rich("shipByDate", { date: formatDate(ship.shipBy, locale), time: (chunks) => <time dateTime={ship.shipBy}>{chunks}</time> })}</p>
           )}
           {ship.trackingNo && (
             <p>
@@ -174,29 +174,25 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
             </p>
           )}
           {ship.qrCodeUrl && s?.status === "WAIT_BUYER_RETURN" && (
-            <a className="text-brand-600 underline" href={ship.qrCodeUrl} target="_blank" rel="noopener noreferrer">
-              Show QR code at the carrier
-            </a>
+            <a className="text-brand-600 underline" href={ship.qrCodeUrl} target="_blank" rel="noopener noreferrer">{t("showQRCodeAtThe")}</a>
           )}
           {ship.inspectResult && (
-            <p>
-              Inspection: {ship.inspectResult}
-              {ship.inspectRemark ? ` — ${ship.inspectRemark}` : ""}
+            <p>{t("inspection", { inspectResult: ship.inspectResult })}
+              {ship.inspectRemark ? t("remarkSuffix", { remark: ship.inspectRemark }) : ""}
             </p>
           )}
         </section>
       )}
-      <section aria-label="Timeline" className="text-sm">
-        <h2 className="font-semibold">History</h2>
+      <section aria-label={t("timeline")} className="text-sm">
+        <h2 className="font-semibold">{t("history")}</h2>
         <ol className="space-y-1">
           {(d.timeline ?? []).map((l, i) => (
             <li key={`${l.at}-${i}`}>
-              <time dateTime={l.at}>{l.at ? new Date(l.at).toLocaleString("en-US") : ""}</time> · {l.action}
-              {l.content ? ` — ${l.content}` : ""}
+              <time dateTime={l.at}>{formatDateTime(l.at, locale)}</time> · {l.action}
+              {l.content ? t("remarkSuffix", { remark: l.content }) : ""}
               {/* 凭证：私有对象的短时签名链接（10 分钟内有效，迭代 4 #121），过期后刷新页面重新签发 */}
               {(l.evidenceUrls ?? []).map((u, k) => (
-                <a key={u} href={u} target="_blank" rel="noopener noreferrer" className="ml-2 underline">
-                  Photo {k + 1}
+                <a key={u} href={u} target="_blank" rel="noopener noreferrer" className="ml-2 underline">{t("photo", { value: String(k + 1) })}
                 </a>
               ))}
             </li>
@@ -204,22 +200,16 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
         </ol>
       </section>
       {actions.has("SUBMIT_RETURN") && ship?.method === "BUYER_SELF" && (
-        <section aria-label="Ship it yourself" className="flex flex-wrap items-end gap-2 text-sm">
-          <label className="flex flex-col gap-1">
-            Carrier
-            <select aria-label="Carrier" value={carrier} onChange={(e) => setCarrier(e.target.value)} className="rounded border border-line p-2">
+        <section aria-label={t("shipItYourself")} className="flex flex-wrap items-end gap-2 text-sm">
+          <label className="flex flex-col gap-1">{t("carrier")}<select aria-label={t("carrier")} value={carrier} onChange={(e) => setCarrier(e.target.value)} className="rounded border border-line p-2">
               {["USPS", "UPS", "FedEx"].map((c) => (
                 <option key={c}>{c}</option>
               ))}
             </select>
           </label>
-          <label className="flex flex-col gap-1">
-            Tracking number
-            <input aria-label="Tracking number" value={tracking} onChange={(e) => setTracking(e.target.value)} className="rounded border border-line p-2" />
+          <label className="flex flex-col gap-1">{t("trackingNumber")}<input aria-label={t("trackingNumber")} value={tracking} onChange={(e) => setTracking(e.target.value)} className="rounded border border-line p-2" />
           </label>
-          <Button loading={busy} onClick={() => run(() => aftersaleApi.submitTracking(aftersaleNo, carrier, tracking), "Thanks! We'll track your return.")}>
-            Submit tracking
-          </Button>
+          <Button loading={busy} onClick={() => run(() => aftersaleApi.submitTracking(aftersaleNo, carrier, tracking), t("trackingSubmitted"))}>{t("submitTracking")}</Button>
         </section>
       )}
       {actions.has("CHOOSE_REDELIVERY") && (
@@ -235,25 +225,23 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
       {actions.has("CHOOSE_RESOLUTION") && (
         <div className="flex gap-3">
           <Button asChild>
-            <a href={`/orders/${encodeURIComponent(s?.orderNo ?? "")}/not-received`}>Choose refund or replacement</a>
+            <a href={`/orders/${encodeURIComponent(s?.orderNo ?? "")}/not-received`}>{t("chooseRefundOrReplacement")}</a>
           </Button>
         </div>
       )}
       <div className="flex flex-wrap gap-3">
-        {actions.has("DOWNLOAD_LABEL") && <Button onClick={openLabel}>Print return label</Button>}
+        {actions.has("DOWNLOAD_LABEL") && <Button onClick={openLabel}>{t("printReturnLabel")}</Button>}
         {actions.has("CANCEL") && (
-          <Button variant="secondary" loading={busy} onClick={() => run(() => aftersaleApi.cancel(aftersaleNo), "Your request was canceled.")}>
-            Cancel request
-          </Button>
+          <Button variant="secondary" loading={busy} onClick={() => run(() => aftersaleApi.cancel(aftersaleNo), t("requestCanceled"))}>{t("cancelRequest")}</Button>
         )}
         {actions.has("ESCALATE") && (
           <Button
             variant="ghost"
             loading={busy}
-            onClick={() => run(() => aftersaleApi.escalate(aftersaleNo, "Customer asked for help"), "Our support team will contact you.")}
-          >
-            Contact support
-          </Button>
+            onClick={() => run(() => // 升级原因写给客服看（固定英文，不随界面语言变化）
+              // eslint-disable-next-line i18next/no-literal-string
+              aftersaleApi.escalate(aftersaleNo, "Customer asked for help"), t("supportWillContact"))}
+          >{t("contactSupport")}</Button>
         )}
       </div>
     </div>

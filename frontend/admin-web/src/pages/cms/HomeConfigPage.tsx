@@ -3,6 +3,7 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, Drawer, Form, Input, InputNumber, List, Modal, Radio, Select, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { adminApi, type FloorItem, type FloorType, type SaveFloorRequest } from "../../api";
+import { t as tr } from "../../i18n";
 
 /**
  * 前台导购 / 首页配置（管理后台 #3）：楼层新建与编辑（草稿）、发布、下线、上下移动、定时上下线（开始 / 结束时间）与按时刻预览。
@@ -10,22 +11,22 @@ import { adminApi, type FloorItem, type FloorType, type SaveFloorRequest } from 
  */
 const TYPE_LABELS: Record<FloorType, string> = {
   BANNER: "Banner",
-  CATEGORY_ENTRY: "类目入口",
-  PRODUCT_LIST: "商品楼层",
-  RECENTLY_VIEWED: "最近浏览",
-  COUPON_ENTRY: "优惠券入口",
+  CATEGORY_ENTRY: tr("类目入口"),
+  PRODUCT_LIST: tr("商品楼层"),
+  RECENTLY_VIEWED: tr("最近浏览"),
+  COUPON_ENTRY: tr("优惠券入口"),
 };
 const STATUS: Record<string, { label: string; color: string }> = {
-  DRAFT: { label: "草稿", color: "default" },
-  PUBLISHED: { label: "已发布", color: "green" },
-  OFFLINE: { label: "已下线", color: "red" },
+  DRAFT: { label: tr("草稿"), color: "default" },
+  PUBLISHED: { label: tr("已发布"), color: "green" },
+  OFFLINE: { label: tr("已下线"), color: "red" },
 };
 const SORTS = [
-  { value: "RELEVANCE", label: "综合" },
-  { value: "SALES", label: "销量" },
-  { value: "PRICE_ASC", label: "价格从低到高" },
-  { value: "PRICE_DESC", label: "价格从高到低" },
-  { value: "NEWEST", label: "新品" },
+  { value: "RELEVANCE", label: tr("综合") },
+  { value: "SALES", label: tr("销量") },
+  { value: "PRICE_ASC", label: tr("价格从低到高") },
+  { value: "PRICE_DESC", label: tr("价格从高到低") },
+  { value: "NEWEST", label: tr("新品") },
 ];
 
 export interface FloorFormValues {
@@ -95,9 +96,9 @@ export function toRequest(v: FloorFormValues, version?: number): SaveFloorReques
 }
 
 function schedule(f: FloorItem) {
-  if (!f.startAt && !f.endAt) return "长期";
+  if (!f.startAt && !f.endAt) return tr("长期");
   const fmt = (s?: string) => (s ? new Date(s).toLocaleString("zh-CN") : "—");
-  return `${fmt(f.startAt)} 至 ${fmt(f.endAt)}`;
+  return tr("{{fmt}} 至 {{fmt2}}", { fmt: fmt(f.startAt), fmt2: fmt(f.endAt) });
 }
 
 export function HomeConfigPage() {
@@ -122,7 +123,7 @@ export function HomeConfigPage() {
       qc.invalidateQueries({ queryKey: ["cms-floors"] });
       qc.invalidateQueries({ queryKey: ["cms-preview"] });
     } catch (e) {
-      message.error(errorMessage(e, "操作失败"));
+      message.error(errorMessage(e, tr("操作失败")));
     }
   };
 
@@ -130,18 +131,17 @@ export function HomeConfigPage() {
     const ids = list.map((f) => f.id!);
     const [id] = ids.splice(index, 1);
     ids.splice(index + delta, 0, id);
-    return run(() => adminApi.reorderFloors("HOME", ids), "已调整顺序");
+    return run(() => adminApi.reorderFloors("HOME", ids), tr("已调整顺序"));
   };
 
   return (
     <Card
-      title="首页配置"
+      title={tr("首页配置")}
       extra={
         <Space>
-          <Button onClick={() => setPreviewOpen(true)}>预览</Button>
+          <Button onClick={() => setPreviewOpen(true)}>{tr("预览")}</Button>
           <Button type="primary" onClick={() => setEditing("new")}>
-            新建楼层
-          </Button>
+            {tr("新建楼层")}</Button>
         </Space>
       }
     >
@@ -151,40 +151,35 @@ export function HomeConfigPage() {
         dataSource={list}
         pagination={false}
         columns={[
-          { title: "类型", dataIndex: "type", render: (t: FloorType) => TYPE_LABELS[t] ?? t },
-          { title: "标题", dataIndex: "title" },
-          { title: "状态", dataIndex: "status", render: (s: string) => <Tag color={STATUS[s]?.color}>{STATUS[s]?.label ?? s}</Tag> },
-          { title: "上下线时间", render: (_, f) => schedule(f) },
+          { title: tr("类型"), dataIndex: "type", render: (t: FloorType) => TYPE_LABELS[t] ?? t },
+          { title: tr("标题"), dataIndex: "title" },
+          { title: tr("状态"), dataIndex: "status", render: (s: string) => <Tag color={STATUS[s]?.color}>{STATUS[s]?.label ?? s}</Tag> },
+          { title: tr("上下线时间"), render: (_, f) => schedule(f) },
           {
-            title: "操作",
+            title: tr("操作"),
             render: (_, f, i) => (
               <Space wrap>
                 <Button size="small" onClick={() => setEditing(f)}>
-                  编辑
-                </Button>
+                  {tr("编辑")}</Button>
                 {f.status !== "PUBLISHED" && (
-                  <Button size="small" type="primary" onClick={() => run(() => adminApi.publishFloor(f.id!, f.version ?? 0), "已发布")}>
-                    发布
-                  </Button>
+                  <Button size="small" type="primary" onClick={() => run(() => adminApi.publishFloor(f.id!, f.version ?? 0), tr("已发布"))}>
+                    {tr("发布")}</Button>
                 )}
                 {f.status !== "OFFLINE" && (
-                  <Button size="small" danger onClick={() => run(() => adminApi.offlineFloor(f.id!, f.version ?? 0), "已下线")}>
-                    下线
-                  </Button>
+                  <Button size="small" danger onClick={() => run(() => adminApi.offlineFloor(f.id!, f.version ?? 0), tr("已下线"))}>
+                    {tr("下线")}</Button>
                 )}
-                <Button size="small" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`上移 ${f.title ?? TYPE_LABELS[f.type!]}`}>
-                  上移
-                </Button>
-                <Button size="small" disabled={i === list.length - 1} onClick={() => move(i, 1)} aria-label={`下移 ${f.title ?? TYPE_LABELS[f.type!]}`}>
-                  下移
-                </Button>
+                <Button size="small" disabled={i === 0} onClick={() => move(i, -1)} aria-label={tr("上移 {{value}}", { value: f.title ?? TYPE_LABELS[f.type!] })}>
+                  {tr("上移")}</Button>
+                <Button size="small" disabled={i === list.length - 1} onClick={() => move(i, 1)} aria-label={tr("下移 {{value}}", { value: f.title ?? TYPE_LABELS[f.type!] })}>
+                  {tr("下移")}</Button>
               </Space>
             ),
           },
         ]}
       />
       <Modal
-        title={current ? "编辑楼层" : "新建楼层"}
+        title={current ? tr("编辑楼层") : tr("新建楼层")}
         open={!!editing}
         onCancel={() => setEditing(undefined)}
         footer={null}
@@ -198,24 +193,23 @@ export function HomeConfigPage() {
               if (current) await adminApi.updateFloor(current.id!, toRequest(v, current.version));
               else await adminApi.createFloor(toRequest(v));
               setEditing(undefined);
-              message.success("已保存");
+              message.success(tr("已保存"));
               qc.invalidateQueries({ queryKey: ["cms-floors"] });
             } catch (e) {
-              message.error(errorMessage(e, "保存失败"));
+              message.error(errorMessage(e, tr("保存失败")));
             }
           }}
         />
       </Modal>
-      <Drawer title="首页预览（含草稿）" open={previewOpen} onClose={() => setPreviewOpen(false)} size={520}>
+      <Drawer title={tr("首页预览（含草稿）")} open={previewOpen} onClose={() => setPreviewOpen(false)} size={520}>
         <Space direction="vertical" style={{ width: "100%" }}>
           <label>
-            预览时刻：
-            <Input type="datetime-local" aria-label="预览时刻" value={previewAt ?? ""} onChange={(e) => setPreviewAt(e.target.value || undefined)} />
+            {tr("预览时刻：")}<Input type="datetime-local" aria-label={tr("预览时刻")} value={previewAt ?? ""} onChange={(e) => setPreviewAt(e.target.value || undefined)} />
           </label>
           <List
             loading={preview.isPending && previewOpen}
             dataSource={preview.data?.floors ?? []}
-            locale={{ emptyText: "该时刻没有可展示的楼层" }}
+            locale={{ emptyText: tr("该时刻没有可展示的楼层") }}
             renderItem={(f) => (
               <List.Item>
                 <List.Item.Meta
@@ -243,17 +237,17 @@ function FloorForm({ initial, onSubmit }: { initial: FloorFormValues; onSubmit: 
   const mode = Form.useWatch("productMode", form) ?? initial.productMode;
   return (
     <Form form={form} layout="vertical" initialValues={initial} onFinish={onSubmit}>
-      <Form.Item label="楼层类型" name="type" rules={[{ required: true }]}>
+      <Form.Item label={tr("楼层类型")} name="type" rules={[{ required: true }]}>
         <Select options={Object.entries(TYPE_LABELS).map(([value, label]) => ({ value, label }))} />
       </Form.Item>
-      <Form.Item label="标题" name="title">
+      <Form.Item label={tr("标题")} name="title">
         <Input maxLength={128} />
       </Form.Item>
       <Space>
-        <Form.Item label="开始时间" name="startAt">
+        <Form.Item label={tr("开始时间")} name="startAt">
           <Input type="datetime-local" />
         </Form.Item>
-        <Form.Item label="结束时间" name="endAt">
+        <Form.Item label={tr("结束时间")} name="endAt">
           <Input type="datetime-local" />
         </Form.Item>
       </Space>
@@ -263,66 +257,65 @@ function FloorForm({ initial, onSubmit }: { initial: FloorFormValues; onSubmit: 
             <>
               {fields.map((field, i) => (
                 <Space key={field.key} align="baseline" wrap>
-                  <Form.Item label={`图片 ${i + 1}`} name={[field.name, "image"]} rules={[{ required: true, message: "请填写图片地址" }]}>
+                  <Form.Item label={tr("图片 {{value}}", { value: i + 1 })} name={[field.name, "image"]} rules={[{ required: true, message: tr("请填写图片地址") }]}>
                     <Input placeholder="https://…" />
                   </Form.Item>
-                  <Form.Item label={`替代文字 ${i + 1}`} name={[field.name, "alt"]} rules={[{ required: true, message: "请填写替代文字" }]}>
+                  <Form.Item label={tr("替代文字 {{value}}", { value: i + 1 })} name={[field.name, "alt"]} rules={[{ required: true, message: tr("请填写替代文字") }]}>
                     <Input />
                   </Form.Item>
-                  <Form.Item label={`链接 ${i + 1}`} name={[field.name, "link"]}>
-                    <Input placeholder="/c/kitchen-1 或 https://…" />
+                  <Form.Item label={tr("链接 {{value}}", { value: i + 1 })} name={[field.name, "link"]}>
+                    <Input placeholder={tr("/c/kitchen-1 或 https://…")} />
                   </Form.Item>
-                  {fields.length > 1 && <Button onClick={() => remove(field.name)}>删除</Button>}
+                  {fields.length > 1 && <Button onClick={() => remove(field.name)}>{tr("删除")}</Button>}
                 </Space>
               ))}
-              <Button onClick={() => add({})}>添加 Banner</Button>
+              <Button onClick={() => add({})}>{tr("添加 Banner")}</Button>
             </>
           )}
         </Form.List>
       )}
       {type === "CATEGORY_ENTRY" && (
-        <Form.Item label="前台类目 ID" name="categoryIds" rules={[{ required: true, message: "至少一个类目" }]}>
-          <Select mode="tags" tokenSeparators={[",", " "]} placeholder="输入类目 ID 后回车" />
+        <Form.Item label={tr("前台类目 ID")} name="categoryIds" rules={[{ required: true, message: tr("至少一个类目") }]}>
+          <Select mode="tags" tokenSeparators={[",", " "]} placeholder={tr("输入类目 ID 后回车")} />
         </Form.Item>
       )}
       {type === "PRODUCT_LIST" && (
         <>
-          <Form.Item label="选品方式" name="productMode">
+          <Form.Item label={tr("选品方式")} name="productMode">
             <Radio.Group
               options={[
-                { value: "ids", label: "指定商品" },
-                { value: "query", label: "按条件" },
+                { value: "ids", label: tr("指定商品") },
+                { value: "query", label: tr("按条件") },
               ]}
             />
           </Form.Item>
           {mode === "query" ? (
             <Space wrap>
-              <Form.Item label="关键词" name="keyword">
+              <Form.Item label={tr("关键词")} name="keyword">
                 <Input />
               </Form.Item>
-              <Form.Item label="前台类目 ID" name="categoryId">
+              <Form.Item label={tr("前台类目 ID")} name="categoryId">
                 <Input />
               </Form.Item>
-              <Form.Item label="排序" name="sort">
+              <Form.Item label={tr("排序")} name="sort">
                 <Select options={SORTS} style={{ width: 140 }} />
               </Form.Item>
-              <Form.Item label="数量" name="limit">
+              <Form.Item label={tr("数量")} name="limit">
                 <InputNumber min={1} max={48} />
               </Form.Item>
             </Space>
           ) : (
-            <Form.Item label="产品 ID" name="productIds" rules={[{ required: true, message: "至少一个商品" }]}>
-              <Select mode="tags" tokenSeparators={[",", " "]} placeholder="输入产品 ID 后回车" />
+            <Form.Item label={tr("产品 ID")} name="productIds" rules={[{ required: true, message: tr("至少一个商品") }]}>
+              <Select mode="tags" tokenSeparators={[",", " "]} placeholder={tr("输入产品 ID 后回车")} />
             </Form.Item>
           )}
         </>
       )}
       {(type === "RECENTLY_VIEWED" || type === "COUPON_ENTRY") && (
-        <Typography.Paragraph type="secondary">该楼层由买家端按客户端数据渲染，无需配置内容（一期买家端暂不展示）。</Typography.Paragraph>
+        <Typography.Paragraph type="secondary">{tr("该楼层由买家端按客户端数据渲染，无需配置内容（一期买家端暂不展示）。")}</Typography.Paragraph>
       )}
       <Button type="primary" htmlType="submit">
-        保存
-      </Button>
+        {tr("保存")}</Button>
     </Form>
   );
 }

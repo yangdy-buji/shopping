@@ -3,12 +3,13 @@ import { App, Button, Card, Form, Input, Modal, Select, Space, Table, Tag } from
 import { useState } from "react";
 import { useStaffSession } from "../../session";
 import { COMP_STATUS, csApi, errorText, money, time, type CompensationFilter, type CompensationItem } from "./csApi";
+import { t } from "../../i18n";
 
 const SOURCE: Record<string, string> = {
-  GOODWILL: "安抚",
-  AFTERSALE_ARBITRATION: "售后裁决",
-  COMPLAINT_RULING: "投诉判定",
-  PROMISE_BREACH: "服务承诺",
+  GOODWILL: t("安抚"),
+  AFTERSALE_ARBITRATION: t("售后裁决"),
+  COMPLAINT_RULING: t("投诉判定"),
+  PROMISE_BREACH: t("服务承诺"),
 };
 
 /**
@@ -31,14 +32,14 @@ export function CompensationsPage() {
   const approve = async (no: string, approved: boolean) => {
     try {
       await csApi.approve(no, approved);
-      message.success(approved ? "已审批" : "已驳回");
+      message.success(approved ? t("已审批") : t("已驳回"));
       await refresh();
     } catch (e) {
-      message.error(errorText(e, "操作失败"));
+      message.error(errorText(e, t("操作失败")));
     }
   };
   return (
-    <Card title="赔付单">
+    <Card title={t("赔付单")}>
       <Form
         layout="inline"
         style={{ marginBottom: 16 }}
@@ -48,28 +49,27 @@ export function CompensationsPage() {
           setFilter({ ...v });
         }}
       >
-        <Form.Item name="status" label="状态">
+        <Form.Item name="status" label={t("状态")}>
           <Select
             allowClear
-            aria-label="状态"
+            aria-label={t("状态")}
             style={{ width: 140 }}
             options={Object.entries(COMP_STATUS).map(([value, s]) => ({ value, label: s.label }))}
           />
         </Form.Item>
-        <Form.Item name="sourceType" label="来源">
+        <Form.Item name="sourceType" label={t("来源")}>
           <Select
             allowClear
-            aria-label="来源"
+            aria-label={t("来源")}
             style={{ width: 120 }}
             options={Object.entries(SOURCE).map(([value, label]) => ({ value, label }))}
           />
         </Form.Item>
-        <Form.Item name="orderNo" label="订单号">
-          <Input allowClear aria-label="订单号" />
+        <Form.Item name="orderNo" label={t("订单号")}>
+          <Input allowClear aria-label={t("订单号")} />
         </Form.Item>
         <Button type="primary" htmlType="submit">
-          查询
-        </Button>
+          {t("查询")}</Button>
       </Form>
       <Table<CompensationItem>
         rowKey="compensationNo"
@@ -77,57 +77,54 @@ export function CompensationsPage() {
         dataSource={list.data?.items}
         pagination={{ current: page, pageSize: 20, total: list.data?.total, onChange: setPage }}
         columns={[
-          { title: "赔付单", dataIndex: "compensationNo" },
-          { title: "来源", dataIndex: "sourceType", render: (v: string) => SOURCE[v] ?? v },
-          { title: "工单", dataIndex: "caseNo" },
-          { title: "买家", dataIndex: "userId" },
-          { title: "金额", dataIndex: "amount", render: money },
-          { title: "方式", dataIndex: "payoutMethod", render: (v: string) => (v === "COUPON" ? "赔付券" : "人工打款") },
-          { title: "级别", dataIndex: "approvalLevel" },
+          { title: t("赔付单"), dataIndex: "compensationNo" },
+          { title: t("来源"), dataIndex: "sourceType", render: (v: string) => SOURCE[v] ?? v },
+          { title: t("工单"), dataIndex: "caseNo" },
+          { title: t("买家"), dataIndex: "userId" },
+          { title: t("金额"), dataIndex: "amount", render: money },
+          { title: t("方式"), dataIndex: "payoutMethod", render: (v: string) => (v === "COUPON" ? t("赔付券") : t("人工打款")) },
+          { title: t("级别"), dataIndex: "approvalLevel" },
           {
-            title: "审批",
+            title: t("审批"),
             key: "approvers",
             render: (_: unknown, r: CompensationItem) =>
-              [r.createdBy && `发起 ${r.createdBy}`, r.approvedBy && `审批 ${r.approvedBy}`, r.secondApprovedBy && `复核 ${r.secondApprovedBy}`]
+              [r.createdBy && t("发起 {{createdBy}}", { createdBy: r.createdBy }), r.approvedBy && t("审批 {{approvedBy}}", { approvedBy: r.approvedBy }), r.secondApprovedBy && t("复核 {{secondApprovedBy}}", { secondApprovedBy: r.secondApprovedBy })]
                 .filter(Boolean)
                 .join(" / "),
           },
           {
-            title: "状态",
+            title: t("状态"),
             dataIndex: "status",
             render: (v: string) => <Tag color={COMP_STATUS[v]?.color}>{COMP_STATUS[v]?.label ?? v}</Tag>,
           },
-          { title: "创建时间", dataIndex: "createdAt", render: time },
+          { title: t("创建时间"), dataIndex: "createdAt", render: time },
           {
-            title: "操作",
+            title: t("操作"),
             key: "ops",
             render: (_: unknown, r: CompensationItem) => (
               <Space>
                 {r.status === "PENDING_APPROVAL" && canApprove && (
                   <>
                     <Button size="small" type="primary" onClick={() => approve(r.compensationNo ?? "", true)}>
-                      通过
-                    </Button>
+                      {t("通过")}</Button>
                     <Button size="small" danger onClick={() => approve(r.compensationNo ?? "", false)}>
-                      驳回
-                    </Button>
+                      {t("驳回")}</Button>
                   </>
                 )}
                 {canPayout && (r.status === "PENDING_PAYOUT" || (r.status === "APPROVED" && r.payoutMethod === "MANUAL_PAYOUT")) && (
                   <Button size="small" onClick={() => setPayout(r)}>
-                    登记打款
-                  </Button>
+                    {t("登记打款")}</Button>
                 )}
               </Space>
             ),
           },
         ]}
       />
-      <h4>审批阈值</h4>
+      <h4>{t("审批阈值")}</h4>
       <ul>
         {(rules.data ?? []).map((r) => (
           <li key={`${r.type}-${r.level}`}>
-            {SOURCE[r.type ?? ""] ?? r.type} 第 {r.level} 级：≤ {money(r.maxAmount)}（{r.approverRole}）
+            {SOURCE[r.type ?? ""] ?? r.type} {" "}{t("第")}{" "}{r.level} {" "}{t("级：≤")}{" "}{money(r.maxAmount)}（{r.approverRole}）
           </li>
         ))}
       </ul>
@@ -142,23 +139,23 @@ function PayoutModal({ item, onClose, onDone }: { item: CompensationItem; onClos
   return (
     <Modal
       open
-      title={`登记打款：${item.compensationNo}`}
+      title={t("登记打款：{{compensationNo}}", { compensationNo: item.compensationNo })}
       onCancel={onClose}
       onOk={async () => {
         const v = await form.validateFields();
         try {
           await csApi.payout(item.compensationNo ?? "", v.payoutRef);
-          message.success("已登记");
+          message.success(t("已登记"));
           onDone();
           onClose();
         } catch (e) {
-          message.error(errorText(e, "登记失败"));
+          message.error(errorText(e, t("登记失败")));
         }
       }}
     >
       <Form form={form} layout="vertical">
-        <Form.Item name="payoutRef" label="打款凭证号" rules={[{ required: true, message: "请输入凭证号" }]}>
-          <Input aria-label="打款凭证号" />
+        <Form.Item name="payoutRef" label={t("打款凭证号")} rules={[{ required: true, message: t("请输入凭证号") }]}>
+          <Input aria-label={t("打款凭证号")} />
         </Form.Item>
       </Form>
     </Modal>

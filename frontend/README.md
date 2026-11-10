@@ -8,7 +8,7 @@ npm workspaces：`buyer-web`（Next.js App Router）、`admin-web`（React + Vit
 - 一律经 `@yuanyuan/api-client` 的 `request()`；接口类型由 `npm run api:generate` 从后端 OpenAPI 生成，不手写接口定义。
 - 同域调用，浏览器自动携带 HttpOnly 会话 Cookie；非 GET 请求自动带 `X-XSRF-TOKEN`；有副作用的 POST 传 `idempotencyKey: newIdempotencyKey()`。
 - 失败统一抛 `ApiError`：按 `code` 分支处理；`message` 是后端给出的、可直接展示的英文文案；`fieldErrors` 用于表单字段错误；`traceId` 展示给用户，便于客服排查。
-- 展示错误文案用 `errorMessage(e, 兜底)`（ApiError 取 message，其他异常用兜底，不展示内部信息）；买家端通用兜底为 `lib/copy` 的 `GENERIC_ERROR`。
+- 展示错误文案用 `errorMessage(e, 兜底)`（ApiError 取 message，其他异常用兜底，不展示内部信息）；买家端通用兜底为文案 `common.genericError`（`useTranslations("common")`）。
 - 金额是 `{ amount: string, currency }`，只用 `formatMoney` 展示，前端不做金额运算。
 - 买家端数据边界：公开数据由 Next 服务端用 `serverFetchPublic` 经内网获取（不带会话、可缓存）；个性化与写操作在浏览器直接调用 `/api/buyer`。不在 localStorage 存令牌或个人信息。
 
@@ -80,3 +80,9 @@ E2E_BASE_URL=http://localhost:8000 E2E_BACKEND_URL=http://localhost:8001 E2E_BUY
 E2E_BASE_URL=http://localhost:8000 E2E_BACKEND_URL=http://localhost:8001 E2E_BUYER_API_URL=http://localhost:8000 \
   E2E_MAILPIT_URL=http://localhost:8025 E2E_ADMIN_PASSWORD=<dev.secrets 中的初始密码> npx playwright test e2e/checkout.spec.ts
 ```
+
+## 多语言
+
+- 买家端（next-intl）：文案在 `buyer-web/messages/en-US.json`，组件里 `useTranslations("命名空间")` / 服务端 `await getTranslations(...)`；新增客户端组件的命名空间登记在 `buyer-web/src/i18n/scopes.ts`；日期与金额用 `src/lib/format.ts`、`formatMoney(m, locale)`。
+- 管理后台（react-i18next）：`t("中文原文")`（从 `src/i18n` 导入），原文登记在 `admin-web/src/locales/zh-CN.json`。
+- 两端的 ESLint 都开着 `i18next/no-literal-string`（error），另有补充扫描测试；加一种语言的步骤见 `docs/design-changes/i18n-plan.md` §5。

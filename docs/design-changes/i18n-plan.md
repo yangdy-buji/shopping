@@ -1,6 +1,7 @@
 # 提示文案 I18N 规划（用 code 代替写死的文案）
 
 > 2026-11-02 起草。第一阶段（机制 + 计价警告）已实现，设计变更见 `iteration-4.md` “提示文案 I18N（#230–#239）”。
+> 2026-11-09 前端多语言（切片 H）已实现：buyer-web next-intl、admin-web react-i18next，见 §6 与 `iteration-5.md` “前端多语言 H（#560–#589）”。
 > 设计依据：总纲“多语言（一期仅英文、USD）”；API 与鉴权规范 §3（错误体 `{code, message, details}`，前端按 code 分支，message 是可直接展示的英文）。
 
 ## 1. 目标与原则
@@ -109,37 +110,69 @@ PriceWarnings.of(code, lineKey) / variant(code, lineKey, V_*, args)   CheckoutPa
 - `.semgrep/biz-message-literal.yml`（ERROR）：已迁移的路径（common-core、common、pricing-core、trade 计价步骤、`PriceWarnings`、`CheckoutViews`）禁止 `new BizException(…, "字面量")`、`new PriceWarning(…, "字面量", …)`、`PriceWarnings.literal(…, "字面量")`。
 - 枚举默认文案的取舍：**枚举里的英文保留作兜底**（不改 22 个枚举文件，避开并行的枚举化切片），资源文件由脚本从枚举一次生成，由守护测试锁住一致；新增错误码时枚举与 properties 两处同时加（漏加 CI 失败并打印要补的行）。
 
-## 5. 加一种语言的步骤（以简体中文为例）
+## 5. 加一种语言的步骤（以西班牙语 es-US 为例）
 
-1. 新建 `common-core/src/main/resources/i18n/messages_zh_CN.properties`（UTF-8），翻译需要的 key；缺的 key 自动回退英文。
-2. 配置 `shop.i18n.supported-locales=en-US,zh-CN`（环境变量 `SHOP_I18N_SUPPORTED_LOCALES`）。
-3. 前端在请求里带 `Accept-Language`（浏览器默认就带；buyer-web 的 SSR 请求需透传）。
-4. 守护测试自动检查新文件的 key 与占位符。
+只加资源文件与登记，不改业务代码；缺的 key 一律回退缺省语言。
 
-测试资源 `common/src/test/resources/i18n/messages_fr.properties` 已证明这一步只需加文件 + 配置（`ShopMessagesTest`）。
+| 端 | 加的文件 | 登记的地方 | 守护 |
+| --- | --- | --- | --- |
+| 后端（错误 / 提示文案） | `common-core/src/main/resources/i18n/messages_es_US.properties`（UTF-8，MessageFormat，撇号 `''`） | `shop.i18n.supported-locales=en-US,es-US`（环境变量 `SHOP_I18N_SUPPORTED_LOCALES`） | app `MessageResourceGuardTest`：key 在基础文件里、占位个数一致 |
+| buyer-web | `frontend/buyer-web/messages/es-US.json`（结构同 en-US.json，ICU，撇号 `''`；只放已翻译的 key） | `src/i18n/config.ts` 的 `SUPPORTED_LOCALES` 追加 `"es-US"` | `src/i18n/i18n.test.tsx`：key 都在 en-US.json、占位与标签一致；typecheck 校验代码引用的 key |
+| admin-web | `frontend/admin-web/src/locales/es-US.json`（key 为中文原文，值为译文，i18next `{{name}}` 插值） | `src/i18n/index.ts` 的 `SUPPORTED_LOCALES` 与 `resources`；`src/i18n/antd.ts` 的 `ANTD_LOCALES` 加 Ant Design 语言包 | `src/i18n/i18n.test.ts`：key 都在 zh-CN.json、插值一致 |
+| 通知模板 | 后台“通知模板”为每个 (模板, 渠道) 新建 locale = es-US 的版本并发布 | 买家 `preferred_locale` 尚未建（§6.3），先只能发缺省语言 | — |
 
-## 6. 前端与通知模板（只规划，不实现）
+注意：
+- buyer-web 只有一种语言时不读请求头（保持首页、类目、详情页的 ISR）。加第二种语言后 `src/i18n/request.ts` 会读 Cookie `SHOP_LOCALE` 与 `Accept-Language`，这些页面变为按请求渲染；要保留 CDN 缓存，需按语言区分缓存键（`Vary: Accept-Language` 或改为 URL 前缀），属上线前要决定的事（iteration-5 #586）。
+- 服务端渲染调后端时 `serverFetchPublic` 默认带缺省语言；多语言后调用方传 `locale: await getLocale()`。
+- 政策页正文是 CMS 内容（iteration-5 #520）：加语言时在后台为每种语言发布各自的版本（是否按 locale 区分版本随第二种语言确认）；静态回退为英文原文。Prop 65 警示语在资源里。两者译文须经律师审阅后再上线。
+- 测试资源 `common/src/test/resources/i18n/messages_fr.properties` 已证明后端只需加文件 + 配置（`ShopMessagesTest`）。
 
-### 6.1 buyer-web（Next.js）
+## 6. 前端与通知模板（2026-11-09 已实现前端；通知模板选语言未做）
 
-- 采用 `next-intl`（App Router 原生支持服务端组件；ICU MessageFormat 与后端格式一致，撇号同样写 `''`）。
-- 文案文件 `frontend/buyer-web/messages/en-US.json`，按页面命名空间分组（`checkout.*`、`cart.*`、`account.*`）；后端错误仍按 code 分支，展示用后端已本地化的 message，前端不重复维护错误文案。
-- Locale 来源：一期不做 URL 前缀（避免 SEO 与重定向变化）；以 `Accept-Language` + 用户设置（Cookie `SHOP_LOCALE`）决定，SSR 调后端时透传 `Accept-Language`。
-- 金额、日期用 `Intl.NumberFormat` / `Intl.DateTimeFormat`（已有 `api-client/src/money.ts`，加 locale 参数）；业务日仍按 America/Los_Angeles。
-- 守护：ESLint `no-literal-string`（`eslint-plugin-i18next`）先以 warn 打开，迁移完成后改 error。
+### 6.1 buyer-web（next-intl 4.14.9）——已实现
 
-### 6.2 admin-web（React + Vite + Ant Design）
+| 项 | 做法 |
+| --- | --- |
+| 接入 | `next.config.ts` 用 `createNextIntlPlugin("./src/i18n/request.ts")`；不加 URL 前缀 |
+| 语言 | `src/i18n/config.ts`（支持列表，第一个为缺省 en-US）；`negotiate.ts`：Cookie `SHOP_LOCALE` → `Accept-Language`（精确匹配 → 同语言无地区的条目 → 缺省，与后端 AcceptHeaderLocaleResolver 同规则）；只有一种语言时 `request.ts` 不读请求头 |
+| 资源 | `messages/en-US.json`，1,351 条；命名空间：组件按路径（`trade.checkoutView`、`account.loginForm`）、页面 `page.*`、法律页标题与外壳 `legal.*`（政策正文是 CMS 内容，按语言在 CMS 出版本）、lib 展示函数 `lib.*`、通用 `common`（如 `common.genericError`）；ICU MessageFormat，撇号写 `''` |
+| 取文案 | 客户端组件 `useTranslations(ns)`，异步服务端组件 `await getTranslations(ns)`；lib 的展示函数（状态文案、券面、限购说明等）接收调用方传入的 translator（`Translator<"lib.xxx">`），不在 lib 写死英文；后端码 → 文案用 `codeText(t, group, code, fallback)`（未登记的码回退后端英文或码本身） |
+| key 校验 | `src/i18n/global.d.ts` 把 en-US.json 声明为 next-intl 的 `Messages`，引用不存在的 key 时 typecheck 失败 |
+| 下发 | 根布局只下发全站客户端组件的命名空间（`src/i18n/scopes.ts` GLOBAL），各路由由 `app/{目录}/layout.tsx` 的 `ScopedMessages` 追加本路由需要的命名空间（首页在 page.tsx）；服务端组件直接读全部文案 |
+| SEO | `<html lang>` 取当前语言；页面 `metadata` 改为 `generateMetadata` + `getTranslations`（标题、描述、法律页、兜底标题） |
+| 格式化 | 日期 `src/lib/format.ts`（`formatDate` / `formatDateTime` / `formatBusinessDate`，保留各处原有的时区与选项，只把 "en-US" 换成当前语言）；金额 `formatMoney(m, locale)`（仍以后端 Money 为准，不在前端算）；服务时段的 12 小时制保留手写（Intl en-US 在 AM / PM 前用窄空格，会改变既有文案） |
+| 请求语言 | api-client `request` 默认带 `Accept-Language` = `<html lang>`；SSR `serverFetchPublic` 带解析出的界面语言（不透传浏览器请求头，结果可缓存） |
+| 守护 | ① ESLint `i18next/no-literal-string`（mode all，error，`i18n-guard.mjs` 的排除表与例外清单）；② `src/i18n/literals.test.ts` 补扫 ESLint 看不到的位置（大写常量、默认参数、原生元素事件属性），白名单写明原因；③ `i18n.test.tsx`：ICU 语法、其他语言文件 key 与占位、每个路由客户端组件用到的命名空间都已登记 |
+| 测试 | `src/test/i18n-setup.ts` 把 next-intl 换成同一份 en-US.json 上的 createTranslator（组件测试断言的仍是真实英文） |
 
-- 运营后台一期只有中文使用者，**优先级最低**；如需英文界面：`react-i18next` + Ant Design `ConfigProvider locale`，文案 `src/locales/zh-CN.json` / `en-US.json`。
-- 后端管理接口的错误 message 与买家端同一机制（运营可通过 `Accept-Language: zh-CN` 拿到中文错误，前提是有 zh_CN 资源文件）。
+### 6.2 admin-web（react-i18next 17 + i18next 26 + Ant Design locale）——已实现
 
-### 6.3 通知模板
+| 项 | 做法 |
+| --- | --- |
+| 缺省语言 | zh-CN：现有文案全部是中文，运营一期只有中文使用者；en-US 资源只有菜单与框架 96 条，未加入支持列表（补齐后登记即可） |
+| 资源 | `src/locales/zh-CN.json`（2,661 条）、`en-US.json`；key 即中文原文（keySeparator / nsSeparator 关闭），代码里 `t("订单号")` 可读；插值 `{{name}}` |
+| 取文案 | `src/i18n/index.ts` 同步初始化（resources 内联），导出 `t`：组件与模块级常量（状态表、列定义）都能用；切换语言写 localStorage `admin.locale` 后整页刷新 |
+| Ant Design | `ConfigProvider locale={antdLocale(i18n.language)}`（`src/i18n/antd.ts`，zh_CN / en_US） |
+| 范围 | 全部 110 个源文件（框架、菜单、表格列头、表单校验提示、全局错误提示与各页面），不是分批；剩余清单为空 |
+| 守护 | ESLint `i18next/no-literal-string`：含中文的字面量必须经 `t(…)`（新增页面同样适用）；`src/i18n/locales.test.ts`：去掉注释与 `t(…)` 后源码里没有中文、每个 key 都登记在 zh-CN.json、zh-CN.json 没有没人用的 key |
+| 后端错误 | 请求带 `Accept-Language: zh-CN`；后端还没有 `messages_zh_CN.properties`，错误 message 仍是英文（与改动前一致：浏览器原本也发中文 Accept-Language） |
 
-- 模板表已按 `(template_code, channel, locale, version)` 区分，机制上已支持多语言；需要补的是“选哪个 locale”：
-  - 买家账号追加 `preferred_locale`（注册时取请求 Locale，用户可改）；事件里不带文案，只带 locale 或由通知模块按 userId 查；
+### 6.3 通知模板——未做（记录）
+
+- 模板表已按 `(template_code, channel, locale, version)` 区分；买家账号还没有 `preferred_locale` 字段，`UserRecipientResolver` 固定给 `en-US`。本切片按任务说明不加字段，待第二种语言确定时一起做：
+  - 买家账号追加 `preferred_locale`（注册时取请求 Locale，用户可改）；事件里不带文案，由通知模块按 userId 查；
   - 模板查找回退链：`(code, channel, locale)` → `(code, channel, en-US)`；
   - 模板变量中的金额、日期在渲染时按 locale 格式化。
 - 短信（Twilio）需注意各语言的字符集与分段计费（UCS-2 70 字符 / 段）。
+
+### 6.4 剩余（前端）
+
+| 项 | 原因 / 建议 |
+| --- | --- |
+| 后端给的展示标签：订单详情 `statusText` / `subText`、时间线 `label`、券不可用原因 `unusableReason`、可执行操作不可用原因 `ActionPermission.reason`、组件树 `PageMessage` | 后端只给英文、没有码（#299）；前端按码映射会复制后端判定（如“已签收显示 Delivered”）。建议交易视图追加 `statusCode`、`subTextKey` + `subTextArgs`、时间线 `code`，前端映射（iteration-5 #585，需确认） |
+| 管理后台 en-US 只有菜单与框架 | 运营一期只有中文使用者；需要英文界面时补齐 en-US.json 再登记 |
+| 政策正文（CMS）、Prop 65 译文 | CMS 版本按语言区分待确认；译文须律师审阅 |
+| 多语言后的缓存键 | 见 §5 注意 |
 
 ## 7. 第二阶段：逐模块迁移顺序
 

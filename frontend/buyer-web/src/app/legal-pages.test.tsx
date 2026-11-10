@@ -1,12 +1,13 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { testT } from "@/test/i18n";
 import { ConsentProvider } from "@/components/consent/consent-provider";
 import { PrivacyChoicesPanel } from "@/components/legal/privacy-choices";
 import { SiteFooter } from "@/components/site/site-footer";
-import { LEGAL_DRAFT, LEGAL_LAST_UPDATED, LEGAL_LINKS, legalMetadata, POLICY_FACTS } from "@/lib/legal";
+import { LEGAL_DRAFT, LEGAL_LINKS, legalMetadata, POLICY_FACTS } from "@/lib/legal";
 import { readBrowserConsent } from "@/lib/consent";
 import { DEFAULT_LEGAL_IDENTITY, getSiteSettings } from "@/lib/site";
-import ContactPage, { metadata as contactMeta } from "./contact/page";
+import ContactPage, { generateMetadata as contactMeta } from "./contact/page";
 import AccessibilityPage from "./policies/accessibility/page";
 import IntellectualPropertyPage from "./policies/intellectual-property/page";
 import NoticePage from "./policies/notice-at-collection/page";
@@ -112,7 +113,7 @@ describe("法律与政策页面（已上线，2026-11-02 用户决定）", () =>
     settings.value = { legalPages: true, ga4MeasurementId: null };
     expect(LEGAL_DRAFT).toBe(false);
     expect(dynamic).toBe("force-dynamic");
-    expect(contactMeta.robots).toBeUndefined();
+    expect((await contactMeta()).robots).toBeUndefined();
     expect(legalMetadata("X", "Y")).toEqual({ title: "X", description: "Y" });
     for (const [title, Page] of PAGES) {
       const { container, unmount } = render(await Page());
@@ -122,7 +123,7 @@ describe("法律与政策页面（已上线，2026-11-02 用户决定）", () =>
       expect(container.querySelectorAll("[data-legal-review]").length).toBe(0);
       expect(text).not.toContain("[LEGAL REVIEW]");
       expect(text).not.toMatch(/draft|pending legal review/i);
-      expect(text).toContain(`Last updated: ${LEGAL_LAST_UPDATED}`);
+      expect(text).toContain("Last updated: November 4, 2026");
       if (title !== "Shipping Policy" && title !== "Returns & Refunds" && title !== "Accessibility Statement") {
         expect(text, title).toContain("VoyageSeek LLC");
       }
@@ -252,7 +253,7 @@ describe("页脚", () => {
       </ConsentProvider>,
     );
     const footer = within(screen.getByRole("contentinfo"));
-    for (const l of LEGAL_LINKS) expect(footer.getByRole("link", { name: l.label }).getAttribute("href")).toBe(l.href);
+    for (const l of LEGAL_LINKS) expect(footer.getByRole("link", { name: (testT("lib.legal") as (k: string) => string)(`links.${l.key}`) }).getAttribute("href")).toBe(l.href);
     const choices = footer.getByRole("link", { name: "Your Privacy Choices" });
     expect(choices.getAttribute("href")).toBe("/privacy-choices");
     expect(choices.querySelector("svg[aria-hidden='true']")).not.toBeNull();

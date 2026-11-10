@@ -4,6 +4,7 @@ import { EmptyState } from "@/components/ui/states";
 import { itemListParams } from "@/lib/analytics";
 import { MAX_PAGE, PAGE_SIZE, SORTS, toQuery, type Criteria, type Facet, type SearchResponse } from "@/lib/catalog";
 import { ProductGrid } from "./product-card";
+import { useTranslations } from "next-intl";
 
 /**
  * 搜索结果与类目列表的共用主体（服务端渲染，不依赖客户端脚本）：左侧筛选栏是 GET 表单，
@@ -26,6 +27,8 @@ export function SearchResults({
   /** 埋点 view_item_list 的列表标识（GA4 item_list_id / item_list_name；类目页带类目名）。 */
   list?: { id: string; name: string; category?: string };
 }) {
+  const tcat = useTranslations("lib.catalog");
+  const t = useTranslations("catalog.searchResults");
   const total = result.total ?? 0;
   const items = result.items ?? [];
   const pages = Math.min(Math.max(1, Math.ceil(total / PAGE_SIZE)), MAX_PAGE);
@@ -42,14 +45,12 @@ export function SearchResults({
   return (
     <div className="grid gap-6 lg:grid-cols-[16rem_1fr]">
       {result.degraded && (
-        <p role="status" className="rounded-control border border-line bg-surface-muted px-3 py-2 text-sm lg:col-span-2">
-          Search is running in a limited mode. Results may be incomplete and some filters are unavailable.
-        </p>
+        <p role="status" className="rounded-control border border-line bg-surface-muted px-3 py-2 text-sm lg:col-span-2">{t("searchIsRunningInA")}</p>
       )}
-      <aside aria-label="Filters" className="space-y-4">
+      <aside aria-label={t("filters")} className="space-y-4">
         {categoryFacet && (
-          <nav aria-label="Categories">
-            <h2 className="mb-2 font-semibold">Category</h2>
+          <nav aria-label={t("categories")}>
+            <h2 className="mb-2 font-semibold">{t("category")}</h2>
             <ul className="space-y-1">
               {(categoryFacet.buckets ?? []).map((b) => (
                 <li key={b.value}>
@@ -67,9 +68,7 @@ export function SearchResults({
           ))}
           {criteria.q && <input type="hidden" name="q" value={criteria.q} />}
           <div>
-            <label htmlFor="sort" className="mb-1 block font-semibold">
-              Sort by
-            </label>
+            <label htmlFor="sort" className="mb-1 block font-semibold">{t("sortBy")}</label>
             <select
               id="sort"
               name="sort"
@@ -78,41 +77,35 @@ export function SearchResults({
             >
               {SORTS.map((s) => (
                 <option key={s.value} value={s.value}>
-                  {s.label}
+                  {tcat(`sorts.${s.value}`)}
                 </option>
               ))}
             </select>
           </div>
           <fieldset>
-            <legend className="mb-1 font-semibold">Availability</legend>
+            <legend className="mb-1 font-semibold">{t("availability")}</legend>
             <label className="flex items-center gap-2">
-              <input type="checkbox" name="inStock" value="true" defaultChecked={criteria.inStock} />
-              In stock only
-            </label>
+              <input type="checkbox" name="inStock" value="true" defaultChecked={criteria.inStock} />{t("inStockOnly")}</label>
           </fieldset>
           <fieldset>
-            <legend className="mb-1 font-semibold">Price</legend>
+            <legend className="mb-1 font-semibold">{t("price")}</legend>
             <div className="flex items-center gap-2">
-              <label className="sr-only" htmlFor="minPrice">
-                Minimum price
-              </label>
+              <label className="sr-only" htmlFor="minPrice">{t("minimumPrice")}</label>
               <input
                 id="minPrice"
                 name="minPrice"
                 inputMode="decimal"
-                placeholder="Min"
+                placeholder={t("min")}
                 defaultValue={criteria.minPrice}
                 className="w-20 rounded-control border border-line px-2 py-1"
               />
               <span aria-hidden="true">–</span>
-              <label className="sr-only" htmlFor="maxPrice">
-                Maximum price
-              </label>
+              <label className="sr-only" htmlFor="maxPrice">{t("maximumPrice")}</label>
               <input
                 id="maxPrice"
                 name="maxPrice"
                 inputMode="decimal"
-                placeholder="Max"
+                placeholder={t("max")}
                 defaultValue={criteria.maxPrice}
                 className="w-20 rounded-control border border-line px-2 py-1"
               />
@@ -122,61 +115,48 @@ export function SearchResults({
             <FacetGroup key={f.key} facet={f} criteria={criteria} />
           ))}
           <div className="flex items-center gap-3">
-            <button type="submit" className="rounded-control bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700">
-              Apply
-            </button>
-            <Link href={href({ brand: [], attr: [], minPrice: undefined, maxPrice: undefined, inStock: false, sort: undefined, page: 1 })} className="text-brand-600 hover:underline">
-              Clear filters
-            </Link>
+            <button type="submit" className="rounded-control bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700">{t("apply")}</button>
+            <Link href={href({ brand: [], attr: [], minPrice: undefined, maxPrice: undefined, inStock: false, sort: undefined, page: 1 })} className="text-brand-600 hover:underline">{t("clearFilters")}</Link>
           </div>
         </form>
       </aside>
 
       <section aria-labelledby="results-heading" className="space-y-4">
         <h2 id="results-heading" className="text-ink-muted" aria-live="polite">
-          {total === 1 ? "1 result" : `${total} results`}
-          {criteria.q && <> for &ldquo;{criteria.q}&rdquo;</>}
+          {total === 1 ? t("n1Result") : `${total} results`}
+          {criteria.q && <>{t("for", { q: criteria.q })}</>}
         </h2>
         {result.relaxedQuery && (
-          <p role="note">No exact matches for &ldquo;{criteria.q}&rdquo;. Showing results that match some of your words.</p>
+          <p role="note">{t("noExactMatchesForShowing", { q: criteria.q ?? "" })}</p>
         )}
         {result.didYouMean && (
-          <p>
-            Did you mean{" "}
-            <Link href={`/search?q=${encodeURIComponent(result.didYouMean)}`} className="font-medium text-brand-600 underline">
+          <p>{t.rich("didYouMean", { link: () => <Link href={`/search?q=${encodeURIComponent(result.didYouMean!)}`} className="font-medium text-brand-600 underline">
               {result.didYouMean}
-            </Link>
-            ?
-          </p>
+            </Link> })}</p>
         )}
         {items.length === 0 ? (
           <EmptyState
-            title="No results found"
-            description="Try different keywords or remove some filters."
-            action={{ label: "Browse categories", href: "/c" }}
+            title={t("noResultsFound")}
+            description={t("tryDifferentKeywordsOrRemove")}
+            action={{ label: t("browseCategories"), href: "/c" }}
           />
         ) : (
           <>
             {list && <TrackEvent event="view_item_list" params={itemListParams(list.id, list.name, items, list.category)} />}
-            <ProductGrid items={items} label="Products" />
+            <ProductGrid items={items} label={t("products")} />
           </>
         )}
         {pages > 1 && (
-          <nav aria-label="Pagination" className="flex items-center justify-between">
+          <nav aria-label={t("pagination")} className="flex items-center justify-between">
             {criteria.page > 1 ? (
-              <Link href={href({ page: criteria.page - 1 })} rel="prev" className="text-brand-600 hover:underline">
-                Previous
-              </Link>
+              <Link href={href({ page: criteria.page - 1 })} rel="prev" className="text-brand-600 hover:underline">{t("previous")}</Link>
             ) : (
               <span />
             )}
-            <span className="text-ink-muted">
-              Page {criteria.page} of {pages}
+            <span className="text-ink-muted">{t("pageOf", { page: String(criteria.page), pages: String(pages) })}
             </span>
             {criteria.page < pages ? (
-              <Link href={href({ page: criteria.page + 1 })} rel="next" className="text-brand-600 hover:underline">
-                Next
-              </Link>
+              <Link href={href({ page: criteria.page + 1 })} rel="next" className="text-brand-600 hover:underline">{t("next")}</Link>
             ) : (
               <span />
             )}

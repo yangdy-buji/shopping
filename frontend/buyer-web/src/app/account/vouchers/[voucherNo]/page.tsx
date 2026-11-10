@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
 import { RequireBuyer } from "@/components/account/require-buyer";
 import { VoucherDetailView } from "@/components/vouchers/vouchers";
+import { getTranslations } from "next-intl/server";
 
-export const metadata: Metadata = { title: "Voucher", robots: { index: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("page.account.vouchers.voucherNo");
+  return { title: t("metaTitle"), robots: { index: false } };
+}
 export const dynamic = "force-dynamic";
 
 export default async function VoucherPage({ params }: { params: Promise<{ voucherNo: string }> }) {

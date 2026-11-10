@@ -1,5 +1,6 @@
 import { request, type AdminComponents } from "@yuanyuan/api-client";
 import { qs } from "../../api";
+import { t } from "../../i18n";
 
 type S = AdminComponents["schemas"];
 export type PayOrderRow = S["PayOrderRow"];
@@ -10,38 +11,38 @@ export type ReconcileBatch = S["ReconcileBatch"];
 export type ReconcileDiff = S["ReconcileDiff"];
 
 export const PAY_STATUS: Record<string, { label: string; color: string }> = {
-  WAIT_PAY: { label: "待支付", color: "default" },
-  PAID: { label: "已支付", color: "green" },
-  CLOSED: { label: "已关闭", color: "default" },
+  WAIT_PAY: { label: t("待支付"), color: "default" },
+  PAID: { label: t("已支付"), color: "green" },
+  CLOSED: { label: t("已关闭"), color: "default" },
 };
 
 export const REFUND_STATUS: Record<string, { label: string; color: string }> = {
-  PROCESSING: { label: "处理中", color: "blue" },
-  SUCCEEDED: { label: "已退款", color: "green" },
-  FAILED: { label: "退款失败", color: "red" },
-  OFFLINE_PENDING: { label: "线下退款待复核", color: "orange" },
-  OFFLINE_DONE: { label: "线下已退款", color: "green" },
+  PROCESSING: { label: t("处理中"), color: "blue" },
+  SUCCEEDED: { label: t("已退款"), color: "green" },
+  FAILED: { label: t("退款失败"), color: "red" },
+  OFFLINE_PENDING: { label: t("线下退款待复核"), color: "orange" },
+  OFFLINE_DONE: { label: t("线下已退款"), color: "green" },
 };
 
 export const DIFF_STATUS: Record<string, { label: string; color: string }> = {
-  PENDING_NEXT_DAY: { label: "待次日复核", color: "default" },
-  OPEN: { label: "待处理", color: "red" },
-  AUTO_FIXED: { label: "已自动补单", color: "blue" },
-  RESOLVING: { label: "待复核", color: "orange" },
-  RESOLVED: { label: "已处理", color: "green" },
-  IGNORED: { label: "已忽略", color: "default" },
+  PENDING_NEXT_DAY: { label: t("待次日复核"), color: "default" },
+  OPEN: { label: t("待处理"), color: "red" },
+  AUTO_FIXED: { label: t("已自动补单"), color: "blue" },
+  RESOLVING: { label: t("待复核"), color: "orange" },
+  RESOLVED: { label: t("已处理"), color: "green" },
+  IGNORED: { label: t("已忽略"), color: "default" },
 };
 
 export const DIFF_TYPE: Record<string, string> = {
-  CHANNEL_ONLY: "渠道有、我方无",
-  LOCAL_ONLY: "我方有、渠道无",
-  AMOUNT_MISMATCH: "金额不一致",
-  FEE_MISMATCH: "手续费不一致",
+  CHANNEL_ONLY: t("渠道有、我方无"),
+  LOCAL_ONLY: t("我方有、渠道无"),
+  AMOUNT_MISMATCH: t("金额不一致"),
+  FEE_MISMATCH: t("手续费不一致"),
 };
 
 export const OFFLINE_CHANNELS = [
-  { value: "CHECK", label: "支票" },
-  { value: "BANK_TRANSFER", label: "银行转账" },
+  { value: "CHECK", label: t("支票") },
+  { value: "BANK_TRANSFER", label: t("银行转账") },
 ];
 
 export const money = (m?: { amount?: string } | null) => (m?.amount ? `$${m.amount}` : "—");

@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage, request } from "@yuanyuan/api-client";
 import { App, Select } from "antd";
+import { t } from "../../i18n";
 
 const path = "/api/admin/v1/cs/presence";
-export const PRESENCE: Record<string, string> = { ONLINE: "在线", AWAY: "离开", OFFLINE: "离线" };
+export const PRESENCE: Record<string, string> = { ONLINE: t("在线"), AWAY: t("离开"), OFFLINE: t("离线") };
 const HEARTBEAT_MS = 60_000;
 
 /**
@@ -25,7 +26,7 @@ export function PresenceControl() {
   return (
     <Select
       size="small"
-      aria-label="在线状态"
+      aria-label={t("在线状态")}
       style={{ width: 90 }}
       value={presence.data.status}
       options={Object.entries(PRESENCE).map(([value, label]) => ({ value, label }))}
@@ -34,7 +35,7 @@ export function PresenceControl() {
           await request(path, { method: "PUT", body: { status } });
           qc.setQueryData(["cs-presence"], { status });
         } catch (e) {
-          message.error(errorMessage(e, "操作失败"));
+          message.error(errorMessage(e, t("操作失败")));
         }
       }}
     />

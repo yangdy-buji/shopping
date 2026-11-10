@@ -2,7 +2,7 @@
 
 import { ApiError } from "@yuanyuan/api-client";
 import { Button } from "./button";
-import { GENERIC_ERROR } from "@/lib/copy";
+import { useTranslations } from "next-intl";
 
 /**
  * 错误与加载状态规范（frontend/README.md）：
@@ -11,8 +11,9 @@ import { GENERIC_ERROR } from "@/lib/copy";
  * - 错误：ErrorState，展示后端 message（已是面向用户的英文文案）与 traceId；可重试的给重试按钮
  */
 export function PageSkeleton() {
+  const t = useTranslations("ui.states");
   return (
-    <div role="status" aria-label="Loading" className="animate-pulse space-y-4">
+    <div role="status" aria-label={t("loading")} className="animate-pulse space-y-4">
       <div className="h-8 w-1/3 rounded bg-surface-muted" />
       <div className="h-4 w-2/3 rounded bg-surface-muted" />
       <div className="h-4 w-1/2 rounded bg-surface-muted" />
@@ -43,17 +44,17 @@ export function EmptyState({
 }
 
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  const tg = useTranslations("common");
+  const t = useTranslations("ui.states");
   const apiError = error instanceof ApiError ? error : undefined;
-  const message = apiError?.message ?? GENERIC_ERROR;
+  const message = apiError?.message ?? tg("genericError");
   return (
     <div role="alert" className="rounded-lg border border-danger-600 p-6">
-      <h2 className="text-lg font-semibold text-danger-600">We couldn&apos;t load this page</h2>
+      <h2 className="text-lg font-semibold text-danger-600">{t("weCouldntLoadThisPage")}</h2>
       <p className="mt-2">{message}</p>
-      {apiError?.traceId && <p className="mt-2 text-sm text-ink-muted">Reference: {apiError.traceId}</p>}
+      {apiError?.traceId && <p className="mt-2 text-sm text-ink-muted">{t("reference", { traceId: apiError.traceId })}</p>}
       {onRetry && (
-        <Button variant="secondary" className="mt-4" onClick={onRetry}>
-          Try again
-        </Button>
+        <Button variant="secondary" className="mt-4" onClick={onRetry}>{t("tryAgain")}</Button>
       )}
     </div>
   );

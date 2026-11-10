@@ -2,12 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, Checkbox, Form, InputNumber, Select, Space, Table, Tag } from "antd";
 import { tradeAdminApi, type LimitItem } from "../../api";
+import { t } from "../../i18n";
 
 const WINDOWS = [
-  { value: "DAY", label: "每天" },
-  { value: "WEEK", label: "每周" },
-  { value: "MONTH", label: "每月" },
-  { value: "LIFETIME", label: "终身" },
+  { value: "DAY", label: t("每天") },
+  { value: "WEEK", label: t("每周") },
+  { value: "MONTH", label: t("每月") },
+  { value: "LIFETIME", label: t("终身") },
 ];
 
 interface LimitForm {
@@ -26,19 +27,19 @@ export function PurchaseLimitPanel({ offerId }: { offerId: string }) {
   const limits = useQuery({ queryKey: ["purchase-limits", offerId], queryFn: () => tradeAdminApi.limits("OFFER", offerId) });
   const current = limits.data?.[0];
   return (
-    <Card size="small" title="限购" style={{ marginTop: 16 }}>
+    <Card size="small" title={t("限购")} style={{ marginTop: 16 }}>
       <Table<LimitItem>
         rowKey="id"
         size="small"
         pagination={false}
         loading={limits.isPending}
         dataSource={limits.data}
-        locale={{ emptyText: "未设置（按全站默认单笔 10 件）" }}
+        locale={{ emptyText: t("未设置（按全站默认单笔 10 件）") }}
         columns={[
-          { title: "单笔上限", dataIndex: "perOrderMax", render: (v?: string) => v ?? "—" },
-          { title: "每人上限", dataIndex: "perBuyerMax", render: (v?: string) => v ?? "—" },
-          { title: "周期", dataIndex: "window", render: (v?: string) => WINDOWS.find((w) => w.value === v)?.label ?? "—" },
-          { title: "热门", dataIndex: "hot", render: (v: boolean) => (v ? <Tag color="red">热门</Tag> : "—") },
+          { title: t("单笔上限"), dataIndex: "perOrderMax", render: (v?: string) => v ?? "—" },
+          { title: t("每人上限"), dataIndex: "perBuyerMax", render: (v?: string) => v ?? "—" },
+          { title: t("周期"), dataIndex: "window", render: (v?: string) => WINDOWS.find((w) => w.value === v)?.label ?? "—" },
+          { title: t("热门"), dataIndex: "hot", render: (v: boolean) => (v ? <Tag color="red">{t("热门")}</Tag> : "—") },
         ]}
       />
       <Form<LimitForm>
@@ -63,27 +64,27 @@ export function PurchaseLimitPanel({ offerId }: { offerId: string }) {
               dimensions: ["ACCOUNT", "ADDRESS", "CARD", "DEVICE"],
               hot: !!v.hot,
             });
-            message.success("限购已保存");
+            message.success(t("限购已保存"));
             void limits.refetch();
           } catch (e) {
-            message.error(errorMessage(e, "保存失败"));
+            message.error(errorMessage(e, t("保存失败")));
           }
         }}
       >
         <Space wrap>
-          <Form.Item name="perOrderMax" label="单笔上限">
-            <InputNumber min={1} precision={0} aria-label="单笔上限" />
+          <Form.Item name="perOrderMax" label={t("单笔上限")}>
+            <InputNumber min={1} precision={0} aria-label={t("单笔上限")} />
           </Form.Item>
-          <Form.Item name="perBuyerMax" label="每人上限">
-            <InputNumber min={1} precision={0} aria-label="每人上限" />
+          <Form.Item name="perBuyerMax" label={t("每人上限")}>
+            <InputNumber min={1} precision={0} aria-label={t("每人上限")} />
           </Form.Item>
-          <Form.Item name="window" label="周期">
-            <Select style={{ width: 100 }} options={WINDOWS} aria-label="周期" />
+          <Form.Item name="window" label={t("周期")}>
+            <Select style={{ width: 100 }} options={WINDOWS} aria-label={t("周期")} />
           </Form.Item>
           <Form.Item name="hot" valuePropName="checked">
-            <Checkbox>热门</Checkbox>
+            <Checkbox>{t("热门")}</Checkbox>
           </Form.Item>
-          <Button htmlType="submit">保存限购</Button>
+          <Button htmlType="submit">{t("保存限购")}</Button>
         </Space>
       </Form>
     </Card>

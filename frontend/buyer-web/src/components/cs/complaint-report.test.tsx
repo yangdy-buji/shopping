@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { testT } from "@/test/i18n";
 import ReportPage from "@/app/report/page";
 import { rulingText } from "@/lib/cs";
 import { CaseDetailView } from "./cases";
@@ -89,9 +90,9 @@ describe("投诉", () => {
   });
 
   it("服务单显示裁决结果与理由", async () => {
-    expect(rulingText("SUPPORT_COMPLAINANT")).toBe("We upheld your complaint");
-    expect(rulingText("REJECT")).toBe("We could not support your complaint");
-    expect(rulingText(undefined)).toBeNull();
+    expect(rulingText("SUPPORT_COMPLAINANT", testT("lib.cs"))).toBe("We upheld your complaint");
+    expect(rulingText("REJECT", testT("lib.cs"))).toBe("We could not support your complaint");
+    expect(rulingText(undefined, testT("lib.cs"))).toBeNull();
     serve({
       path: "/api/buyer/v1/cs/cases/CS9",
       body: {

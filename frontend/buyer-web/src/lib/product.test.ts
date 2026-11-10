@@ -1,5 +1,6 @@
 import { ApiError } from "@yuanyuan/api-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { testT } from "@/test/i18n";
 import {
   fetchProductPage,
   fetchProductRoute,
@@ -53,10 +54,10 @@ describe("后端调用", () => {
 
 describe("价格展示辅助", () => {
   it("划线价标注依据", () => {
-    expect(strikeLabel("WAS_PRICE")).toBe("Was");
-    expect(strikeLabel("MSRP")).toBe("MSRP");
-    expect(strikeLabel("NONE")).toBeNull();
-    expect(strikeLabel(undefined)).toBeNull();
+    expect(strikeLabel("WAS_PRICE", testT("lib.product"))).toBe("Was");
+    expect(strikeLabel("MSRP", testT("lib.product"))).toBe("MSRP");
+    expect(strikeLabel("NONE", testT("lib.product"))).toBeNull();
+    expect(strikeLabel(undefined, testT("lib.product"))).toBeNull();
   });
 
   it("限时价截止按洛杉矶时区", () => {

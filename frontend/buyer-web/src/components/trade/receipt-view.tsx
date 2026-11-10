@@ -5,12 +5,16 @@ import { Button } from "@/components/ui/button";
 import { ErrorState, PageSkeleton } from "@/components/ui/states";
 import { tradeApi, type Receipt } from "@/lib/trade";
 import { MoneyText } from "./parts";
+import { useTranslations, useLocale } from "next-intl";
+import { formatDate } from "@/lib/format";
 
 /**
  * 收据（买家端 #11 “下载收据”；iteration-4 #335）：付款后按订单快照即时生成，可打印（浏览器“另存为 PDF”）。
  * 父单维度列出各子单商品、单价、数量、金额，合计（商品、优惠、运费、销售税、州规定费用、实付）与已退款。
  */
 export function ReceiptView({ parentOrderNo }: { parentOrderNo: string }) {
+  const locale = useLocale();
+  const tr = useTranslations("trade.receiptView");
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [error, setError] = useState<unknown>(null);
 
@@ -26,28 +30,25 @@ export function ReceiptView({ parentOrderNo }: { parentOrderNo: string }) {
   const refunded = receipt.refunded?.amount && receipt.refunded.amount !== "0.00" ? receipt.refunded : null;
 
   return (
-    <article className="mx-auto max-w-2xl space-y-6 print:max-w-none" aria-label="Receipt">
+    <article className="mx-auto max-w-2xl space-y-6 print:max-w-none" aria-label={tr("receipt")}>
       <header className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold">Receipt</h1>
-          <p className="text-sm text-ink-muted">
-            Order {receipt.parentOrderNo} · Receipt {receipt.receiptNo}
-            {(receipt.revision ?? 1) > 1 ? ` (revised ${receipt.revision})` : ""}
+          <h1 className="text-2xl font-semibold">{tr("receipt")}</h1>
+          <p className="text-sm text-ink-muted">{tr("orderReceipt", { parentOrderNo: receipt.parentOrderNo ?? "", receiptNo: receipt.receiptNo ?? "" })}
+            {(receipt.revision ?? 1) > 1 ? tr("revised", { revision: String(receipt.revision) }) : ""}
           </p>
         </div>
-        <Button variant="secondary" className="print:hidden" onClick={() => window.print()}>
-          Print or save as PDF
-        </Button>
+        <Button variant="secondary" className="print:hidden" onClick={() => window.print()}>{tr("printOrSaveAsPDF")}</Button>
       </header>
       <dl className="grid grid-cols-2 gap-2 text-sm">
-        <div><dt className="text-ink-muted">Order placed</dt><dd>{date(receipt.orderedAt)}</dd></div>
-        <div><dt className="text-ink-muted">Paid</dt><dd>{date(receipt.paidAt)}</dd></div>
+        <div><dt className="text-ink-muted">{tr("orderPlaced")}</dt><dd>{date(receipt.orderedAt, locale)}</dd></div>
+        <div><dt className="text-ink-muted">{tr("paid")}</dt><dd>{date(receipt.paidAt, locale)}</dd></div>
         {receipt.paymentMethodBrief && (
-          <div><dt className="text-ink-muted">Payment method</dt><dd>{receipt.paymentMethodBrief}</dd></div>
+          <div><dt className="text-ink-muted">{tr("paymentMethod")}</dt><dd>{receipt.paymentMethodBrief}</dd></div>
         )}
         {receipt.shipTo && (
           <div>
-            <dt className="text-ink-muted">Ship to</dt>
+            <dt className="text-ink-muted">{tr("shipTo")}</dt>
             <dd>
               {receipt.shipTo.name}, {receipt.shipTo.city}, {receipt.shipTo.state} {receipt.shipTo.zip}
             </dd>
@@ -57,10 +58,10 @@ export function ReceiptView({ parentOrderNo }: { parentOrderNo: string }) {
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-line text-left">
-            <th className="py-1">Item</th>
-            <th className="py-1 text-right">Qty</th>
-            <th className="py-1 text-right">Price</th>
-            <th className="py-1 text-right">Amount</th>
+            <th className="py-1">{tr("item")}</th>
+            <th className="py-1 text-right">{tr("qty")}</th>
+            <th className="py-1 text-right">{tr("price")}</th>
+            <th className="py-1 text-right">{tr("amount")}</th>
           </tr>
         </thead>
         <tbody>
@@ -69,7 +70,7 @@ export function ReceiptView({ parentOrderNo }: { parentOrderNo: string }) {
               <tr key={`${o.orderNo}-${l.itemId}`} className="border-b border-line">
                 <td className="py-1">
                   {l.title}
-                  {l.itemType === "GIFT" ? " (free gift)" : ""}
+                  {l.itemType === "GIFT" ? tr("freeGift") : ""}
                 </td>
                 <td className="py-1 text-right">{l.quantity}</td>
                 <td className="py-1 text-right"><MoneyText value={l.unitPrice} /></td>
@@ -80,19 +81,19 @@ export function ReceiptView({ parentOrderNo }: { parentOrderNo: string }) {
         </tbody>
       </table>
       {t && (
-        <dl className="ml-auto max-w-xs space-y-1 text-sm" aria-label="Receipt totals">
-          <div className="flex justify-between"><dt>Items</dt><dd><MoneyText value={t.itemAmount} /></dd></div>
+        <dl className="ml-auto max-w-xs space-y-1 text-sm" aria-label={tr("receiptTotals")}>
+          <div className="flex justify-between"><dt>{tr("items")}</dt><dd><MoneyText value={t.itemAmount} /></dd></div>
           {discount !== "0.00" && (
-            <div className="flex justify-between"><dt>Savings</dt><dd><MoneyText value={{ amount: discount }} negative /></dd></div>
+            <div className="flex justify-between"><dt>{tr("savings")}</dt><dd><MoneyText value={{ amount: discount }} negative /></dd></div>
           )}
-          <div className="flex justify-between"><dt>Shipping</dt><dd><MoneyText value={t.freight} /></dd></div>
-          <div className="flex justify-between"><dt>Sales tax</dt><dd><MoneyText value={t.tax} /></dd></div>
+          <div className="flex justify-between"><dt>{tr("shipping")}</dt><dd><MoneyText value={t.freight} /></dd></div>
+          <div className="flex justify-between"><dt>{tr("salesTax")}</dt><dd><MoneyText value={t.tax} /></dd></div>
           {t.regulatoryFee && t.regulatoryFee.amount !== "0.00" && (
-            <div className="flex justify-between"><dt>State fees</dt><dd><MoneyText value={t.regulatoryFee} /></dd></div>
+            <div className="flex justify-between"><dt>{tr("stateFees")}</dt><dd><MoneyText value={t.regulatoryFee} /></dd></div>
           )}
-          <div className="flex justify-between font-semibold"><dt>Total paid</dt><dd><MoneyText value={t.payAmount} /></dd></div>
+          <div className="flex justify-between font-semibold"><dt>{tr("totalPaid")}</dt><dd><MoneyText value={t.payAmount} /></dd></div>
           {refunded && (
-            <div className="flex justify-between"><dt>Refunded</dt><dd><MoneyText value={refunded} negative /></dd></div>
+            <div className="flex justify-between"><dt>{tr("refunded")}</dt><dd><MoneyText value={refunded} negative /></dd></div>
           )}
         </dl>
       )}
@@ -100,8 +101,8 @@ export function ReceiptView({ parentOrderNo }: { parentOrderNo: string }) {
   );
 }
 
-function date(iso: string | undefined): string {
-  return iso ? new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }) : "—";
+function date(iso: string | undefined, locale: string): string {
+  return iso ? formatDate(iso, locale, { year: "numeric", month: "short", day: "numeric" }) : "—";
 }
 
 /** 金额字符串相加（分为单位，避免浮点误差）。 */

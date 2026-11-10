@@ -1,5 +1,6 @@
 import { type AdminComponents, newIdempotencyKey, request } from "@yuanyuan/api-client";
 import { qs } from "../../api";
+import { t } from "../../i18n";
 
 type S = AdminComponents["schemas"];
 export type RecallItem = S["RecallItem"];
@@ -31,19 +32,19 @@ export const recallApi = {
 };
 
 export const REMEDY: Record<string, string> = {
-  REFUND: "退款（免退货）",
-  REPLACE: "换新",
-  REPAIR: "维修",
+  REFUND: t("退款（免退货）"),
+  REPLACE: t("换新"),
+  REPAIR: t("维修"),
 };
 export const RECALL_STATUS: Record<string, { label: string; color: string }> = {
-  OPEN: { label: "进行中", color: "red" },
-  CLOSED: { label: "已结束", color: "default" },
+  OPEN: { label: t("进行中"), color: "red" },
+  CLOSED: { label: t("已结束"), color: "default" },
 };
 export const NOTICE_STATUS: Record<string, string> = {
-  PENDING: "等待交易接收",
-  SCANNING: "扫描已购订单",
-  NOTIFYING: "触达中",
-  DONE: "已完成（含补扫）",
+  PENDING: t("等待交易接收"),
+  SCANNING: t("扫描已购订单"),
+  NOTIFYING: t("触达中"),
+  DONE: t("已完成（含补扫）"),
 };
 
 /** 逗号、空格或换行分隔的 id 列表（只收数字 id，非法片段由 invalidIds 报出，表单据此阻止提交）。 */

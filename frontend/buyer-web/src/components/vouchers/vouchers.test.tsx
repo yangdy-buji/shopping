@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { testT } from "@/test/i18n";
 import { credentialStatusText, refundPolicyText, validToText, voucherStatusText } from "@/lib/vouchers";
 import { CodeList, MyVouchers, OrderVirtualSection, VoucherDetailView } from "./vouchers";
 
@@ -60,13 +61,13 @@ const voucher = {
 
 describe("文案", () => {
   it("券状态、退款政策、凭证状态与到期日", () => {
-    expect(voucherStatusText(voucher)).toBe("3 of 4 uses left");
-    expect(voucherStatusText({ ...voucher, refunding: true })).toBe("Refund in progress");
-    expect(voucherStatusText({ ...voucher, status: "EXPIRED" })).toBe("Expired");
-    expect(refundPolicyText("NON_REFUNDABLE")).toBe("Non-refundable.");
-    expect(refundPolicyText(undefined)).toContain("refunded automatically");
-    expect(credentialStatusText({ status: "SENT" })).toBe("Not viewed yet");
-    expect(validToText("2026-12-01T07:59:59Z")).toBe("Valid until Nov 30, 2026");
+    expect(voucherStatusText(voucher, testT("lib.vouchers"))).toBe("3 of 4 uses left");
+    expect(voucherStatusText({ ...voucher, refunding: true }, testT("lib.vouchers"))).toBe("Refund in progress");
+    expect(voucherStatusText({ ...voucher, status: "EXPIRED" }, testT("lib.vouchers"))).toBe("Expired");
+    expect(refundPolicyText("NON_REFUNDABLE", testT("lib.vouchers"))).toBe("Non-refundable.");
+    expect(refundPolicyText(undefined, testT("lib.vouchers"))).toContain("refunded automatically");
+    expect(credentialStatusText({ status: "SENT" }, testT("lib.vouchers"))).toBe("Not viewed yet");
+    expect(validToText("2026-12-01T07:59:59Z", testT("lib.vouchers"))).toBe("Valid until Nov 30, 2026");
   });
 });
 

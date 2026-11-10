@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { testT } from "@/test/i18n";
 import { orderDetail } from "@/lib/trade.fixture";
-import { aftersaleApi, cancelLabel, estimateRefund, progressIndex } from "@/lib/aftersale";
+import { UploadError, aftersaleApi, cancelLabel, estimateRefund, progressIndex } from "@/lib/aftersale";
 import { OrderDetailView } from "@/components/trade/orders-view";
 import ReturnsPage from "@/app/returns/page";
 import ReturnDetailPage from "@/app/returns/[aftersaleNo]/page";
@@ -114,9 +115,9 @@ describe("lib/aftersale", () => {
     expect(progressIndex("REFUNDING")).toBe(3);
     expect(progressIndex("REFUNDED")).toBe(4);
     expect(progressIndex("WAIT_SELLER_AUDIT")).toBe(0);
-    expect(cancelLabel(new Date(Date.now() + 60_000).toISOString())).toBe("Cancel order");
-    expect(cancelLabel("2020-01-01T00:00:00Z")).toBe("Request cancellation");
-    expect(cancelLabel(null)).toBe("Cancel order");
+    expect(cancelLabel(new Date(Date.now() + 60_000).toISOString(), testT("lib.aftersale"))).toBe("Cancel order");
+    expect(cancelLabel("2020-01-01T00:00:00Z", testT("lib.aftersale"))).toBe("Request cancellation");
+    expect(cancelLabel(null, testT("lib.aftersale"))).toBe("Cancel order");
   });
 
   it("凭证上传：预签名后直传", async () => {
@@ -127,7 +128,7 @@ describe("lib/aftersale", () => {
     const key = await aftersaleApi.upload(new File(["x"], "a.jpg", { type: "image/jpeg" }));
     expect(key).toBe("aftersale/k.jpg");
     serve({ method: "POST", path: "/api/buyer/v1/aftersales/evidence-uploads", body: { fileKey: "k", uploadUrl: "https://s3/bad" } });
-    await expect(aftersaleApi.upload(new File(["x"], "a.jpg", { type: "image/jpeg" }))).rejects.toThrow("Upload failed");
+    await expect(aftersaleApi.upload(new File(["x"], "a.jpg", { type: "image/jpeg" }))).rejects.toThrow(UploadError);
   });
 });
 

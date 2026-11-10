@@ -10,13 +10,14 @@ import {
   exportUrl,
   newRequestId,
   privacyApi,
-  REQUEST_STATUS_TEXT,
-  REQUEST_TYPE_TEXT,
   US_STATES,
   type PrivacyRequestItem,
   type PrivacyRequestType,
 } from "@/lib/privacy";
 import { useSession } from "@/lib/session";
+import { useTranslations, useLocale } from "next-intl";
+import { formatDate } from "@/lib/format";
+import { codeText } from "@/i18n/types";
 
 /**
  * Your Privacy Choices（隐私与合规“隐私选择”；买家端 #19、#20）：
@@ -26,6 +27,7 @@ import { useSession } from "@/lib/session";
  * - 删除：即注销账号，统一走账号页的注销流程（二次确认、15 分钟内登录过、没有未完结订单；设计变更 iteration-4 #316、#317）。
  */
 export function PrivacyChoicesPanel() {
+  const tr = useTranslations("legal.privacyChoices");
   const consent = useConsent();
   const session = useSession();
   const [optOutState, setOptOutState] = useState<{ status: "idle" | "busy" | "done" | "error"; message?: string }>({
@@ -39,11 +41,11 @@ export function PrivacyChoicesPanel() {
     const visitorId = readBrowserConsent()?.visitorId;
     try {
       const r = await privacyApi.submit({ requestId: newRequestId(), type: "OPT_OUT_SALE", visitorId });
-      setOptOutState({ status: "done", message: `Your opt-out is in effect (request ${r.requestNo}).` });
+      setOptOutState({ status: "done", message: tr("optOutInEffect", { requestNo: r.requestNo ?? "" }) });
     } catch (e) {
       setOptOutState({
         status: "error",
-        message: errorMessage(e, "We couldn't record your request. Please try again."),
+        message: errorMessage(e, tr("recordFailed")),
       });
     }
   };
@@ -53,24 +55,16 @@ export function PrivacyChoicesPanel() {
   return (
     <div className="space-y-8">
       <section aria-labelledby="optout-h" className="space-y-3">
-        <h2 id="optout-h" className="text-xl font-semibold">
-          Do Not Sell or Share My Personal Information
-        </h2>
-        <p>
-          We do not sell your personal information. You can still opt out of any sale or sharing, including targeted
-          advertising. No account is needed; the opt-out applies to this browser and, if you are signed in, to your
-          account.
-        </p>
+        <h2 id="optout-h" className="text-xl font-semibold">{tr("doNotSellOrShare")}</h2>
+        <p>{tr("weDoNotSellYour")}</p>
         {consent.gpc && (
-          <p role="status" className="rounded border border-success-700 px-3 py-2 text-success-700" data-testid="gpc-honored">
-            Opt-out request honored: your browser sent a Global Privacy Control signal.
-          </p>
+          <p role="status" className="rounded border border-success-700 px-3 py-2 text-success-700" data-testid="gpc-honored">{tr("optOutRequestHonoredYour")}</p>
         )}
         <div className="flex flex-wrap items-center gap-3">
           <Button onClick={optOut} loading={optOutState.status === "busy"} disabled={!consent.ready}>
-            {optedOut ? "Confirm opt-out" : "Opt out of sale and sharing"}
+            {optedOut ? tr("confirmOptOut") : tr("optOutOfSaleAnd")}
           </Button>
-          <span className="text-sm text-ink-muted">Current status: {optedOut ? "Opted out" : "Not opted out"}</span>
+          <span className="text-sm text-ink-muted">{tr("currentStatus")}{optedOut ? tr("optedOut") : tr("notOptedOut")}</span>
         </div>
         {optOutState.message && (
           <p role={optOutState.status === "error" ? "alert" : "status"} className={optOutState.status === "error" ? "text-danger-600" : "text-success-700"}>
@@ -80,42 +74,21 @@ export function PrivacyChoicesPanel() {
       </section>
 
       <section aria-labelledby="sensitive-h" className="space-y-3">
-        <h2 id="sensitive-h" className="text-xl font-semibold">
-          Limit the Use of My Sensitive Personal Information
-        </h2>
-        <p>
-          We do not use or disclose sensitive personal information for purposes that would require offering this
-          choice, so there is nothing to limit. If that changes, this page will let you limit it.
-        </p>
+        <h2 id="sensitive-h" className="text-xl font-semibold">{tr("limitTheUseOfMy")}</h2>
+        <p>{tr("weDoNotUseOr")}</p>
       </section>
 
       <section aria-labelledby="cookies-h" className="space-y-3">
-        <h2 id="cookies-h" className="text-xl font-semibold">
-          Cookies
-        </h2>
-        <p>Choose which optional cookies we may use. Analytics and advertising tools load only after you allow them.</p>
-        <Button variant="secondary" onClick={consent.openPreferences}>
-          Open cookie settings
-        </Button>
+        <h2 id="cookies-h" className="text-xl font-semibold">{tr("cookies")}</h2>
+        <p>{tr("chooseWhichOptionalCookiesWe")}</p>
+        <Button variant="secondary" onClick={consent.openPreferences}>{tr("openCookieSettings")}</Button>
       </section>
 
       <section aria-labelledby="rights-h" className="space-y-3">
-        <h2 id="rights-h" className="text-xl font-semibold">
-          Access, copy, correct or delete your information
-        </h2>
-        {session.status === "loading" && <p className="text-sm text-ink-muted">Checking your sign-in…</p>}
+        <h2 id="rights-h" className="text-xl font-semibold">{tr("accessCopyCorrectOrDelete")}</h2>
+        {session.status === "loading" && <p className="text-sm text-ink-muted">{tr("checkingYourSignIn")}</p>}
         {(session.status === "anonymous" || session.status === "error") && (
-          <p>
-            To protect your information we need to verify your identity.{" "}
-            <Link className="text-brand-600 underline" href="/login?next=%2Fprivacy-choices">
-              Sign in with a one-time email code
-            </Link>{" "}
-            to submit a request. You can also contact us by email (see{" "}
-            <Link className="text-brand-600 underline" href="/contact">
-              Contact Us
-            </Link>
-            ).
-          </p>
+          <p>{tr.rich("toProtectYourInformationWe", { link: (chunks) => <Link className="text-brand-600 underline" href="/login?next=%2Fprivacy-choices">{chunks}</Link>, link2: (chunks) => <Link className="text-brand-600 underline" href="/contact">{chunks}</Link> })}</p>
         )}
         {session.status === "authenticated" && <RightsRequestForm />}
       </section>
@@ -124,6 +97,9 @@ export function PrivacyChoicesPanel() {
 }
 
 function RightsRequestForm() {
+  const locale = useLocale();
+  const tp = useTranslations("lib.privacy");
+  const tr = useTranslations("legal.privacyChoices");
   const [type, setType] = useState<PrivacyRequestType>("ACCESS");
   const [state, setState] = useState("");
   const [busy, setBusy] = useState(false);
@@ -141,12 +117,12 @@ function RightsRequestForm() {
     setResult(null);
     try {
       const r = await privacyApi.submit({ requestId, type, jurisdiction: state || undefined });
-      const due = r.dueAt ? new Date(r.dueAt).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "America/Los_Angeles" }) : "";
-      setResult({ ok: true, text: `Request ${r.requestNo} received. We will respond by ${due} and email you a confirmation.` });
+      const due = formatDate(r.dueAt, locale, { dateStyle: "long", timeZone: "America/Los_Angeles" });
+      setResult({ ok: true, text: tr("requestReceived", { requestNo: r.requestNo ?? "", due }) });
       setRequestId(newRequestId());
       privacyApi.mine().then(setItems, () => undefined);
     } catch (err) {
-      setResult({ ok: false, text: errorMessage(err, "We couldn't submit your request. Please try again.") });
+      setResult({ ok: false, text: errorMessage(err, tr("submitFailed")) });
     } finally {
       setBusy(false);
     }
@@ -156,7 +132,7 @@ function RightsRequestForm() {
     <div className="space-y-4">
       <form onSubmit={submit} className="space-y-3" aria-describedby="rights-note">
         <fieldset className="space-y-2">
-          <legend className="font-medium">What would you like to do?</legend>
+          <legend className="font-medium">{tr("whatWouldYouLikeTo")}</legend>
           {(["ACCESS", "EXPORT", "CORRECT", "DELETE"] as const).map((t) => (
             <div key={t} className="flex items-center gap-2">
               <input
@@ -167,21 +143,19 @@ function RightsRequestForm() {
                 checked={type === t}
                 onChange={() => setType(t)}
               />
-              <label htmlFor={`rt-${t}`}>{REQUEST_TYPE_TEXT[t]}</label>
+              <label htmlFor={`rt-${t}`}>{tp(`requestType.${t}`)}</label>
             </div>
           ))}
         </fieldset>
         <div className="space-y-1">
-          <label htmlFor="rt-state" className="block font-medium">
-            State of residence (optional)
-          </label>
+          <label htmlFor="rt-state" className="block font-medium">{tr("stateOfResidenceOptional")}</label>
           <select
             id="rt-state"
             className="min-h-11 rounded-[var(--radius-control)] border border-line px-3"
             value={state}
             onChange={(e) => setState(e.target.value)}
           >
-            <option value="">Prefer not to say</option>
+            <option value="">{tr("preferNotToSay")}</option>
             {US_STATES.map((s) => (
               <option key={s} value={s}>
                 {s}
@@ -190,21 +164,10 @@ function RightsRequestForm() {
           </select>
         </div>
         {type === "DELETE" && (
-          <p role="note" className="rounded border border-line p-3 text-sm" data-testid="delete-goes-to-close">
-            Deleting your personal information closes your account. You can review what happens and confirm on the{" "}
-            <Link className="text-brand-600 underline" href="/account/close">
-              Close your account
-            </Link>{" "}
-            page.
-          </p>
+          <p role="note" className="rounded border border-line p-3 text-sm" data-testid="delete-goes-to-close">{tr.rich("deletingYourPersonalInformationCloses", { link: (chunks) => <Link className="text-brand-600 underline" href="/account/close">{chunks}</Link> })}</p>
         )}
-        <p id="rights-note" className="text-sm text-ink-muted">
-          We may keep records we are required to keep by law (for example, order and tax records). To correct your
-          name, addresses or email you can also edit them in your account.
-        </p>
-        <Button type="submit" loading={busy} disabled={type === "DELETE"}>
-          Submit request
-        </Button>
+        <p id="rights-note" className="text-sm text-ink-muted">{tr("weMayKeepRecordsWe")}</p>
+        <Button type="submit" loading={busy} disabled={type === "DELETE"}>{tr("submitRequest")}</Button>
       </form>
       {result && (
         <p role={result.ok ? "status" : "alert"} className={result.ok ? "text-success-700" : "text-danger-600"}>
@@ -213,19 +176,17 @@ function RightsRequestForm() {
       )}
       {items && items.length > 0 && (
         <div className="space-y-2">
-          <h3 className="font-semibold">Your requests</h3>
+          <h3 className="font-semibold">{tr("yourRequests")}</h3>
           <ul className="divide-y divide-line rounded border border-line">
             {items.map((i) => (
               <li key={i.requestNo} className="flex flex-wrap justify-between gap-2 px-3 py-2 text-sm">
                 <span>
-                  {i.requestNo} · {REQUEST_TYPE_TEXT[i.type as PrivacyRequestType] ?? i.type}
+                  {i.requestNo} · {codeText(tp, "requestType", i.type)}
                 </span>
                 <span className="flex items-center gap-3">
-                  {REQUEST_STATUS_TEXT[i.status ?? ""] ?? i.status}
+                  {codeText(tp, "requestStatus", i.status)}
                   {i.downloadable && i.requestNo && (
-                    <a className="text-brand-600 underline" href={exportUrl(i.requestNo)} download>
-                      Download your data
-                    </a>
+                    <a className="text-brand-600 underline" href={exportUrl(i.requestNo)} download>{tr("downloadYourData")}</a>
                   )}
                 </span>
               </li>

@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { testT } from "@/test/i18n";
 import { aggregateRatingLd, disclosures, reviewsQuery, starPercent, type RatingSummary } from "@/lib/reviews";
 import { productJsonLd } from "@/lib/product";
 import { pageFixture } from "@/lib/product.fixture";
@@ -62,11 +63,11 @@ describe("JSON-LD aggregateRating", () => {
     expect(reviewsQuery({ star: 1, withMedia: true, productId: "7", sort: "MOST_HELPFUL", page: 2 })).toBe(
       "star=1&withMedia=true&productId=7&sort=MOST_HELPFUL&page=2&size=10",
     );
-    expect(disclosures({ incentivized: true, authorRelation: "EMPLOYEE" })).toEqual([
+    expect(disclosures({ incentivized: true, authorRelation: "EMPLOYEE" }, testT("lib.reviews"))).toEqual([
       "Employee review",
       "Incentivized review: the reviewer received this product for free",
     ]);
-    expect(disclosures({ incentivized: false, authorRelation: "BUYER" })).toEqual([]);
+    expect(disclosures({ incentivized: false, authorRelation: "BUYER" }, testT("lib.reviews"))).toEqual([]);
   });
 });
 

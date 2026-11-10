@@ -1,5 +1,6 @@
 import { type AdminComponents, errorMessage, newIdempotencyKey, request } from "@yuanyuan/api-client";
 import { qs } from "../../api";
+import { t as tr } from "../../i18n";
 
 type S = AdminComponents["schemas"];
 export type PromotionItem = S["PromotionItem"];
@@ -41,7 +42,7 @@ export const promotionApi = {
       body: { contentLength: file.size },
     });
     const res = await fetch(t.uploadUrl ?? "", { method: "PUT", body: file, headers: { "Content-Type": "text/csv" } });
-    if (!res.ok) throw new Error("上传失败，请重试");
+    if (!res.ok) throw new Error(tr("上传失败，请重试"));
     return t.fileKey ?? "";
   },
   generateCodes: (body: S["PromoGenerateCodesRequest"]) => request<CodeBatch>(`${base}/codes`, { method: "POST", body }),
@@ -53,22 +54,22 @@ export const promotionApi = {
   stats: (refType: string, refId: string) => request<Stats>(`${base}/stats?${qs({ refType, refId })}`),
 };
 
-export const PROMOTION_TYPE: Record<string, string> = { ORDER_THRESHOLD: "满减", FREE_SHIPPING: "满额包邮", GIFT: "买赠" };
+export const PROMOTION_TYPE: Record<string, string> = { ORDER_THRESHOLD: tr("满减"), FREE_SHIPPING: tr("满额包邮"), GIFT: tr("买赠") };
 export const PROMOTION_STATUS: Record<string, { text: string; color?: string }> = {
-  DRAFT: { text: "草稿" },
-  SCHEDULED: { text: "未开始", color: "blue" },
-  ACTIVE: { text: "进行中", color: "green" },
-  PAUSED: { text: "已暂停", color: "orange" },
-  ENDED: { text: "已结束" },
+  DRAFT: { text: tr("草稿") },
+  SCHEDULED: { text: tr("未开始"), color: "blue" },
+  ACTIVE: { text: tr("进行中"), color: "green" },
+  PAUSED: { text: tr("已暂停"), color: "orange" },
+  ENDED: { text: tr("已结束") },
 };
-export const COUPON_TYPE: Record<string, string> = { AMOUNT_OFF: "满额减", PERCENT_OFF: "百分比", SHIPPING_OFF: "运费券" };
-export const DISTRIBUTION: Record<string, string> = { CLAIM: "领取", ISSUE: "系统发放", CODE: "优惠码" };
+export const COUPON_TYPE: Record<string, string> = { AMOUNT_OFF: tr("满额减"), PERCENT_OFF: tr("百分比"), SHIPPING_OFF: tr("运费券") };
+export const DISTRIBUTION: Record<string, string> = { CLAIM: tr("领取"), ISSUE: tr("系统发放"), CODE: tr("优惠码") };
 export const COUPON_STATUS: Record<string, string> = {
-  AVAILABLE: "可用",
-  LOCKED: "锁定中",
-  USED: "已使用",
-  EXPIRED: "已过期",
-  VOIDED: "已作废",
+  AVAILABLE: tr("可用"),
+  LOCKED: tr("锁定中"),
+  USED: tr("已使用"),
+  EXPIRED: tr("已过期"),
+  VOIDED: tr("已作废"),
 };
 
 export function usd(amount?: string | null): Money | undefined {
@@ -81,16 +82,16 @@ export function money(m?: Money | null): string {
 
 /** 满减阶梯 / 包邮门槛的一句话描述。 */
 export function describePromotion(p: PromotionItem): string {
-  if (p.type === "FREE_SHIPPING") return `满 ${money(p.freeShippingThreshold)} 包邮`;
-  return (p.tiers ?? []).map((t) => `满 ${money(t.threshold)} 减 ${money(t.discount)}`).join("；");
+  if (p.type === "FREE_SHIPPING") return tr("满 {{money}} 包邮", { money: money(p.freeShippingThreshold) });
+  return (p.tiers ?? []).map((t) => tr("满 {{money}} 减 {{money2}}", { money: money(t.threshold), money2: money(t.discount) })).join("；");
 }
 
 /** 券面描述。 */
 export function describeTemplate(t: TemplateItem): string {
-  const threshold = t.threshold?.amount && t.threshold.amount !== "0.00" ? `满 ${money(t.threshold)} ` : "无门槛 ";
-  if (t.type === "PERCENT_OFF") return `${threshold}${t.percentOff}% off${t.maxDiscount ? `（封顶 ${money(t.maxDiscount)}）` : ""}`;
-  if (t.type === "SHIPPING_OFF") return `${threshold}${t.faceValue ? `运费减 ${money(t.faceValue)}` : "免运费"}`;
-  return `${threshold}减 ${money(t.faceValue)}`;
+  const threshold = t.threshold?.amount && t.threshold.amount !== "0.00" ? tr("满 {{money}} ", { money: money(t.threshold) }) : tr("无门槛 ");
+  if (t.type === "PERCENT_OFF") return `${threshold}${t.percentOff}% off${t.maxDiscount ? tr("（封顶 {{money}}）", { money: money(t.maxDiscount) }) : ""}`;
+  if (t.type === "SHIPPING_OFF") return `${threshold}${t.faceValue ? tr("运费减 {{money}}", { money: money(t.faceValue) }) : tr("免运费")}`;
+  return tr("{{threshold}}减 {{money}}", { threshold, money: money(t.faceValue) });
 }
 
 /** datetime-local 输入（员工本地时区）↔ ISO。 */

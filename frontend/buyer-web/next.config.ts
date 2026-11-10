@@ -1,4 +1,8 @@
 import type { NextConfig } from "next";
+import createNextIntlPlugin from "next-intl/plugin";
+
+// 多语言（i18n-plan §6.1）：请求配置在 src/i18n/request.ts（不加 URL 前缀）
+const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
 const nextConfig: NextConfig = {
   // 以 standalone 模式打镜像，部署到 ECS / Docker（买家端前端架构 §1）
@@ -16,4 +20,4 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default withNextIntl(nextConfig);

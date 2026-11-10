@@ -36,7 +36,7 @@ describe("帮助文章渲染", () => {
       { slug: "a", title: "A", category: "Orders" },
       { slug: "b", title: "B", category: "Shipping" },
       { slug: "c", title: "C", category: "Orders" },
-    ]);
+    ], "General");
     expect(groups.map((g) => g.category)).toEqual(["Orders", "Shipping"]);
     expect(groups[0].items.map((i) => i.slug)).toEqual(["a", "c"]);
   });

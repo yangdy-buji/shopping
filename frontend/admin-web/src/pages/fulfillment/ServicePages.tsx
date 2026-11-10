@@ -12,6 +12,7 @@ import {
   type SvcProvider,
   type SvcWorkOrder,
 } from "./serviceApi";
+import { t as tr } from "../../i18n";
 
 /** 服务商管理（页面 19；迭代 6 切片 6A）：服务方、资质审核、技师、服务区域、产能，暂停与恢复。 */
 export function ServiceProvidersPage() {
@@ -26,22 +27,21 @@ export function ServiceProvidersPage() {
     const v = await form.validateFields();
     try {
       await serviceAdminApi.createProvider(v);
-      message.success("已创建，登记并审核基础资质后启用");
+      message.success(tr("已创建，登记并审核基础资质后启用"));
       setCreating(false);
       form.resetFields();
       await qc.invalidateQueries({ queryKey: ["svc-providers"] });
     } catch (e) {
-      message.error(errorMessage(e, "创建失败"));
+      message.error(errorMessage(e, tr("创建失败")));
     }
   };
 
   return (
     <Card
-      title="服务商管理"
+      title={tr("服务商管理")}
       extra={
         <Button type="primary" onClick={() => setCreating(true)}>
-          新建服务方
-        </Button>
+          {tr("新建服务方")}</Button>
       }
     >
       <Table<SvcProvider>
@@ -50,13 +50,13 @@ export function ServiceProvidersPage() {
         dataSource={list.data ?? []}
         pagination={false}
         columns={[
-          { title: "编码", dataIndex: "providerCode" },
-          { title: "名称", dataIndex: "name" },
-          { title: "类型", dataIndex: "providerType", render: (t) => (t === "SELF" ? "自营" : "第三方") },
-          { title: "对接", dataIndex: "integrationMode", render: (t) => (t === "APP" ? "技师端" : "运营代录") },
-          { title: "优先级", dataIndex: "priority" },
+          { title: tr("编码"), dataIndex: "providerCode" },
+          { title: tr("名称"), dataIndex: "name" },
+          { title: tr("类型"), dataIndex: "providerType", render: (t) => (t === "SELF" ? tr("自营") : tr("第三方")) },
+          { title: tr("对接"), dataIndex: "integrationMode", render: (t) => (t === "APP" ? tr("技师端") : tr("运营代录")) },
+          { title: tr("优先级"), dataIndex: "priority" },
           {
-            title: "状态",
+            title: tr("状态"),
             dataIndex: "status",
             render: (s, r) => (
               <Tag color={s === "ACTIVE" ? "green" : s === "SUSPENDED" ? "red" : "default"}>
@@ -66,32 +66,32 @@ export function ServiceProvidersPage() {
             ),
           },
           {
-            title: "操作",
-            render: (_, r) => <Button onClick={() => setCurrent(r.id ?? null)}>管理</Button>,
+            title: tr("操作"),
+            render: (_, r) => <Button onClick={() => setCurrent(r.id ?? null)}>{tr("管理")}</Button>,
           },
         ]}
       />
-      <Modal title="新建服务方" open={creating} onOk={create} onCancel={() => setCreating(false)}>
+      <Modal title={tr("新建服务方")} open={creating} onOk={create} onCancel={() => setCreating(false)}>
         <Form form={form} layout="vertical" initialValues={{ providerType: "SELF", integrationMode: "MANUAL" }}>
-          <Form.Item name="providerCode" label="编码" rules={[{ required: true }]}>
+          <Form.Item name="providerCode" label={tr("编码")} rules={[{ required: true }]}>
             <Input />
           </Form.Item>
-          <Form.Item name="name" label="名称" rules={[{ required: true }]}>
+          <Form.Item name="name" label={tr("名称")} rules={[{ required: true }]}>
             <Input />
           </Form.Item>
-          <Form.Item name="providerType" label="类型">
-            <Select options={[{ value: "SELF", label: "自营" }, { value: "THIRD_PARTY", label: "第三方" }]} />
+          <Form.Item name="providerType" label={tr("类型")}>
+            <Select options={[{ value: "SELF", label: tr("自营") }, { value: "THIRD_PARTY", label: tr("第三方") }]} />
           </Form.Item>
-          <Form.Item name="integrationMode" label="对接方式">
-            <Select options={[{ value: "APP", label: "技师端" }, { value: "MANUAL", label: "运营代录" }]} />
+          <Form.Item name="integrationMode" label={tr("对接方式")}>
+            <Select options={[{ value: "APP", label: tr("技师端") }, { value: "MANUAL", label: tr("运营代录") }]} />
           </Form.Item>
-          <Form.Item name="contactPhone" label="联系电话">
+          <Form.Item name="contactPhone" label={tr("联系电话")}>
             <Input />
           </Form.Item>
-          <Form.Item name="contactEmail" label="联系邮箱">
+          <Form.Item name="contactEmail" label={tr("联系邮箱")}>
             <Input />
           </Form.Item>
-          <Form.Item name="priority" label="优先级（越小越优先）">
+          <Form.Item name="priority" label={tr("优先级（越小越优先）")}>
             <InputNumber min={0} />
           </Form.Item>
         </Form>
@@ -114,14 +114,14 @@ function ProviderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
     await qc.invalidateQueries({ queryKey: ["svc-capacity", id] });
     await qc.invalidateQueries({ queryKey: ["svc-providers"] });
   };
-  const run = async (fn: () => Promise<unknown>, ok = "已保存") => {
+  const run = async (fn: () => Promise<unknown>, ok = tr("已保存")) => {
     try {
       await fn();
       message.success(ok);
       await refresh();
       return true;
     } catch (e) {
-      message.error(errorMessage(e, "操作失败"));
+      message.error(errorMessage(e, tr("操作失败")));
       return false;
     }
   };
@@ -132,19 +132,18 @@ function ProviderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const [capForm] = Form.useForm();
 
   return (
-    <Drawer open width={860} title={d?.provider?.name ?? "服务方"} onClose={onClose}>
+    <Drawer open width={860} title={d?.provider?.name ?? tr("服务方")} onClose={onClose}>
       <Space style={{ marginBottom: 12 }}>
-        <Button onClick={() => run(() => serviceAdminApi.resume(id), "已启用")}>启用 / 恢复</Button>
-        <Button danger onClick={() => run(() => serviceAdminApi.suspend(id, "MANUAL"), "已暂停，已派未开工的工单转人工改派")}>
-          暂停
-        </Button>
+        <Button onClick={() => run(() => serviceAdminApi.resume(id), tr("已启用"))}>{tr("启用 / 恢复")}</Button>
+        <Button danger onClick={() => run(() => serviceAdminApi.suspend(id, "MANUAL"), tr("已暂停，已派未开工的工单转人工改派"))}>
+          {tr("暂停")}</Button>
         <span>{d?.contactMasked}</span>
       </Space>
       <Tabs
         items={[
           {
             key: "licenses",
-            label: "资质",
+            label: tr("资质"),
             children: (
               <>
                 <Table
@@ -153,22 +152,20 @@ function ProviderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                   pagination={false}
                   dataSource={d?.licenses ?? []}
                   columns={[
-                    { title: "类型", dataIndex: "licenseType" },
-                    { title: "编号", dataIndex: "licenseNo" },
-                    { title: "州", dataIndex: "issuingState" },
-                    { title: "到期", dataIndex: "validTo" },
-                    { title: "状态", dataIndex: "status" },
+                    { title: tr("类型"), dataIndex: "licenseType" },
+                    { title: tr("编号"), dataIndex: "licenseNo" },
+                    { title: tr("州"), dataIndex: "issuingState" },
+                    { title: tr("到期"), dataIndex: "validTo" },
+                    { title: tr("状态"), dataIndex: "status" },
                     {
-                      title: "审核",
+                      title: tr("审核"),
                       render: (_, l) =>
                         l.status === "PENDING_REVIEW" ? (
                           <Space>
                             <Button size="small" onClick={() => run(() => serviceAdminApi.reviewLicense(l.id ?? "", true))}>
-                              通过
-                            </Button>
+                              {tr("通过")}</Button>
                             <Button size="small" danger onClick={() => run(() => serviceAdminApi.reviewLicense(l.id ?? "", false))}>
-                              驳回
-                            </Button>
+                              {tr("驳回")}</Button>
                           </Space>
                         ) : null,
                     },
@@ -191,28 +188,28 @@ function ProviderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                   }}
                 >
                   <Form.Item name="licenseType" rules={[{ required: true }]}>
-                    <Select style={{ width: 180 }} placeholder="类型" options={LICENSE_TYPES.map((value) => ({ value, label: value }))} />
+                    <Select style={{ width: 180 }} placeholder={tr("类型")} options={LICENSE_TYPES.map((value) => ({ value, label: value }))} />
                   </Form.Item>
                   <Form.Item name="licenseNo" rules={[{ required: true }]}>
-                    <Input placeholder="编号" />
+                    <Input placeholder={tr("编号")} />
                   </Form.Item>
                   <Form.Item name="issuingState">
-                    <Input placeholder="州" style={{ width: 70 }} />
+                    <Input placeholder={tr("州")} style={{ width: 70 }} />
                   </Form.Item>
                   <Form.Item name="validFrom" rules={[{ required: true }]}>
-                    <DatePicker placeholder="生效" />
+                    <DatePicker placeholder={tr("生效")} />
                   </Form.Item>
                   <Form.Item name="validTo" rules={[{ required: true }]}>
-                    <DatePicker placeholder="到期" />
+                    <DatePicker placeholder={tr("到期")} />
                   </Form.Item>
-                  <Button htmlType="submit">登记</Button>
+                  <Button htmlType="submit">{tr("登记")}</Button>
                 </Form>
               </>
             ),
           },
           {
             key: "technicians",
-            label: "技师",
+            label: tr("技师"),
             children: (
               <>
                 <Table
@@ -221,11 +218,11 @@ function ProviderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                   pagination={false}
                   dataSource={d?.technicians ?? []}
                   columns={[
-                    { title: "姓名", dataIndex: "name" },
-                    { title: "电话", dataIndex: "phoneMasked" },
-                    { title: "账号 id", dataIndex: "userId" },
-                    { title: "技能", dataIndex: "skills", render: (s?: string[]) => (s ?? []).join(", ") },
-                    { title: "状态", dataIndex: "status" },
+                    { title: tr("姓名"), dataIndex: "name" },
+                    { title: tr("电话"), dataIndex: "phoneMasked" },
+                    { title: tr("账号 id"), dataIndex: "userId" },
+                    { title: tr("技能"), dataIndex: "skills", render: (s?: string[]) => (s ?? []).join(", ") },
+                    { title: tr("状态"), dataIndex: "status" },
                   ]}
                 />
                 <Form
@@ -235,28 +232,28 @@ function ProviderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                   onFinish={(v) => run(() => serviceAdminApi.addTechnician(id, v))}
                 >
                   <Form.Item name="name" rules={[{ required: true }]}>
-                    <Input placeholder="姓名" />
+                    <Input placeholder={tr("姓名")} />
                   </Form.Item>
                   <Form.Item name="phone" rules={[{ required: true }]}>
-                    <Input placeholder="电话" />
+                    <Input placeholder={tr("电话")} />
                   </Form.Item>
                   <Form.Item name="userId">
-                    <Input placeholder="后台账号 id（技师端）" />
+                    <Input placeholder={tr("后台账号 id（技师端）")} />
                   </Form.Item>
                   <Form.Item name="skills" rules={[{ required: true }]}>
-                    <Select mode="multiple" style={{ width: 200 }} placeholder="技能" options={SERVICE_TYPES} />
+                    <Select mode="multiple" style={{ width: 200 }} placeholder={tr("技能")} options={SERVICE_TYPES} />
                   </Form.Item>
                   <Form.Item name="homeZip" rules={[{ required: true }]}>
-                    <Input placeholder="常驻邮编" style={{ width: 100 }} />
+                    <Input placeholder={tr("常驻邮编")} style={{ width: 100 }} />
                   </Form.Item>
-                  <Button htmlType="submit">添加</Button>
+                  <Button htmlType="submit">{tr("添加")}</Button>
                 </Form>
               </>
             ),
           },
           {
             key: "areas",
-            label: "服务区域",
+            label: tr("服务区域"),
             children: (
               <>
                 <Table
@@ -265,10 +262,10 @@ function ProviderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                   pagination={false}
                   dataSource={d?.areas ?? []}
                   columns={[
-                    { title: "邮编前缀", dataIndex: "zipPrefix" },
-                    { title: "服务类型", dataIndex: "serviceType" },
-                    { title: "时区", dataIndex: "timeZone" },
-                    { title: "最早可约（天）", dataIndex: "leadDays" },
+                    { title: tr("邮编前缀"), dataIndex: "zipPrefix" },
+                    { title: tr("服务类型"), dataIndex: "serviceType" },
+                    { title: tr("时区"), dataIndex: "timeZone" },
+                    { title: tr("最早可约（天）"), dataIndex: "leadDays" },
                   ]}
                 />
                 <Form
@@ -278,11 +275,11 @@ function ProviderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                   initialValues={{ timeZone: "America/Los_Angeles", leadDays: 2 }}
                   onFinish={(v) => run(() => serviceAdminApi.saveAreas(id, [...(d?.areas ?? []), v] as Record<string, unknown>[]))}
                 >
-                  <Form.Item name="zipPrefix" rules={[{ required: true, pattern: /^(\d{3}|\d{5})$/, message: "3 或 5 位" }]}>
-                    <Input placeholder="邮编前缀" style={{ width: 100 }} />
+                  <Form.Item name="zipPrefix" rules={[{ required: true, pattern: /^(\d{3}|\d{5})$/, message: tr("3 或 5 位") }]}>
+                    <Input placeholder={tr("邮编前缀")} style={{ width: 100 }} />
                   </Form.Item>
                   <Form.Item name="serviceType" rules={[{ required: true }]}>
-                    <Select style={{ width: 150 }} placeholder="服务类型" options={SERVICE_TYPES} />
+                    <Select style={{ width: 150 }} placeholder={tr("服务类型")} options={SERVICE_TYPES} />
                   </Form.Item>
                   <Form.Item name="timeZone" rules={[{ required: true }]}>
                     <Input style={{ width: 180 }} />
@@ -290,14 +287,14 @@ function ProviderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                   <Form.Item name="leadDays">
                     <InputNumber min={0} />
                   </Form.Item>
-                  <Button htmlType="submit">添加</Button>
+                  <Button htmlType="submit">{tr("添加")}</Button>
                 </Form>
               </>
             ),
           },
           {
             key: "capacity",
-            label: "时段与产能",
+            label: tr("时段与产能"),
             children: (
               <>
                 <Form
@@ -320,35 +317,35 @@ function ProviderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                   }
                 >
                   <Form.Item name="from" rules={[{ required: true }]}>
-                    <DatePicker placeholder="开始" />
+                    <DatePicker placeholder={tr("开始")} />
                   </Form.Item>
                   <Form.Item name="to" rules={[{ required: true }]}>
-                    <DatePicker placeholder="结束" />
+                    <DatePicker placeholder={tr("结束")} />
                   </Form.Item>
-                  <Form.Item name="capacity" label="每窗容量">
+                  <Form.Item name="capacity" label={tr("每窗容量")}>
                     <InputNumber min={0} />
                   </Form.Item>
-                  <Button htmlType="submit">批量设置</Button>
+                  <Button htmlType="submit">{tr("批量设置")}</Button>
                 </Form>
                 <Table
                   rowKey="id"
                   size="small"
                   dataSource={capacity.data ?? []}
                   columns={[
-                    { title: "日期", dataIndex: "date" },
-                    { title: "时间窗", dataIndex: "windowCode" },
-                    { title: "容量", dataIndex: "capacity" },
-                    { title: "占用中", dataIndex: "held" },
-                    { title: "已预订", dataIndex: "booked" },
-                    { title: "状态", dataIndex: "status" },
+                    { title: tr("日期"), dataIndex: "date" },
+                    { title: tr("时间窗"), dataIndex: "windowCode" },
+                    { title: tr("容量"), dataIndex: "capacity" },
+                    { title: tr("占用中"), dataIndex: "held" },
+                    { title: tr("已预订"), dataIndex: "booked" },
+                    { title: tr("状态"), dataIndex: "status" },
                     {
-                      title: "操作",
+                      title: tr("操作"),
                       render: (_, s) => (
                         <Button
                           size="small"
                           onClick={() => run(() => serviceAdminApi.setSlotOpen(s.id ?? "", s.status !== "OPEN"))}
                         >
-                          {s.status === "OPEN" ? "关闭" : "开放"}
+                          {s.status === "OPEN" ? tr("关闭") : tr("开放")}
                         </Button>
                       ),
                     },
@@ -375,8 +372,8 @@ export function WorkOrdersPage() {
   });
   return (
     <Card
-      title="服务工单"
-      extra={<Input.Search aria-label="订单号" placeholder="订单号" allowClear onSearch={(v) => { setOrderNo(v); setPage(1); }} />}
+      title={tr("服务工单")}
+      extra={<Input.Search aria-label={tr("订单号")} placeholder={tr("订单号")} allowClear onSearch={(v) => { setOrderNo(v); setPage(1); }} />}
     >
       <Tabs
         activeKey={queue}
@@ -385,11 +382,11 @@ export function WorkOrdersPage() {
           setPage(1);
         }}
         items={[
-          { key: "PENDING_DISPATCH", label: "待派" },
-          { key: "OVERDUE_SCHEDULE", label: "超时未预约" },
-          { key: "EXCEPTION", label: "异常" },
-          { key: "TODAY", label: "今日" },
-          { key: "ALL", label: "全部" },
+          { key: "PENDING_DISPATCH", label: tr("待派") },
+          { key: "OVERDUE_SCHEDULE", label: tr("超时未预约") },
+          { key: "EXCEPTION", label: tr("异常") },
+          { key: "TODAY", label: tr("今日") },
+          { key: "ALL", label: tr("全部") },
         ]}
       />
       <Table<SvcWorkOrder>
@@ -398,15 +395,15 @@ export function WorkOrdersPage() {
         dataSource={list.data?.items ?? []}
         pagination={{ current: page, total: Number(list.data?.total ?? 0), onChange: setPage, pageSize: 20 }}
         columns={[
-          { title: "工单号", dataIndex: "workOrderNo" },
-          { title: "订单号", dataIndex: "orderNo" },
-          { title: "服务", dataIndex: "serviceType", render: (t) => SERVICE_TYPES.find((x) => x.value === t)?.label ?? t },
-          { title: "状态", dataIndex: "status", render: (s) => <Tag>{WORK_ORDER_STATUS[s ?? ""] ?? s}</Tag> },
-          { title: "预约", render: (_, r) => (r.scheduledDate ? `${r.scheduledDate} ${r.windowCode ?? ""}` : "—") },
-          { title: "服务方", dataIndex: "providerName" },
-          { title: "邮编", dataIndex: "serviceZip" },
-          { title: "暂停", dataIndex: "onHold", render: (v) => (v ? <Tag color="orange">售后暂停</Tag> : null) },
-          { title: "操作", render: (_, r) => <Button onClick={() => setCurrent(r.workOrderNo ?? null)}>处理</Button> },
+          { title: tr("工单号"), dataIndex: "workOrderNo" },
+          { title: tr("订单号"), dataIndex: "orderNo" },
+          { title: tr("服务"), dataIndex: "serviceType", render: (t) => SERVICE_TYPES.find((x) => x.value === t)?.label ?? t },
+          { title: tr("状态"), dataIndex: "status", render: (s) => <Tag>{WORK_ORDER_STATUS[s ?? ""] ?? s}</Tag> },
+          { title: tr("预约"), render: (_, r) => (r.scheduledDate ? `${r.scheduledDate} ${r.windowCode ?? ""}` : "—") },
+          { title: tr("服务方"), dataIndex: "providerName" },
+          { title: tr("邮编"), dataIndex: "serviceZip" },
+          { title: tr("暂停"), dataIndex: "onHold", render: (v) => (v ? <Tag color="orange">{tr("售后暂停")}</Tag> : null) },
+          { title: tr("操作"), render: (_, r) => <Button onClick={() => setCurrent(r.workOrderNo ?? null)}>{tr("处理")}</Button> },
         ]}
       />
       {current && <WorkOrderDrawer no={current} row={list.data?.items?.find((x) => x.workOrderNo === current)} onClose={() => setCurrent(null)} />}
@@ -430,32 +427,32 @@ function WorkOrderDrawer({ no, row, onClose }: { no: string; row?: SvcWorkOrder;
   const run = async (fn: () => Promise<unknown>) => {
     try {
       await fn();
-      message.success("已处理");
+      message.success(tr("已处理"));
       await qc.invalidateQueries({ queryKey: ["work-order", no] });
       await qc.invalidateQueries({ queryKey: ["work-orders"] });
     } catch (e) {
-      message.error(errorMessage(e, "操作失败"));
+      message.error(errorMessage(e, tr("操作失败")));
     }
   };
 
   return (
-    <Drawer open width={720} title={`工单 ${no}`} onClose={onClose}>
+    <Drawer open width={720} title={tr("工单 {{no}}", { no })} onClose={onClose}>
       <Descriptions column={2} size="small" bordered>
-        <Descriptions.Item label="状态">{WORK_ORDER_STATUS[w?.status ?? ""] ?? w?.status}</Descriptions.Item>
-        <Descriptions.Item label="订单">{w?.orderNo}</Descriptions.Item>
-        <Descriptions.Item label="服务方">{w?.providerName ?? "—"}</Descriptions.Item>
-        <Descriptions.Item label="技师">{w?.technicianName ?? "—"}</Descriptions.Item>
-        <Descriptions.Item label="预约">{w?.scheduledDate ? `${w.scheduledDate} ${w.windowCode}` : "—"}</Descriptions.Item>
-        <Descriptions.Item label="地址（派单后可见）">{detail.data?.addressLine ?? "—"}</Descriptions.Item>
-        <Descriptions.Item label="爽约 / 改约 / 改派">
+        <Descriptions.Item label={tr("状态")}>{WORK_ORDER_STATUS[w?.status ?? ""] ?? w?.status}</Descriptions.Item>
+        <Descriptions.Item label={tr("订单")}>{w?.orderNo}</Descriptions.Item>
+        <Descriptions.Item label={tr("服务方")}>{w?.providerName ?? "—"}</Descriptions.Item>
+        <Descriptions.Item label={tr("技师")}>{w?.technicianName ?? "—"}</Descriptions.Item>
+        <Descriptions.Item label={tr("预约")}>{w?.scheduledDate ? `${w.scheduledDate} ${w.windowCode}` : "—"}</Descriptions.Item>
+        <Descriptions.Item label={tr("地址（派单后可见）")}>{detail.data?.addressLine ?? "—"}</Descriptions.Item>
+        <Descriptions.Item label={tr("爽约 / 改约 / 改派")}>
           {detail.data?.noShowCount ?? 0} / {detail.data?.rescheduleCount ?? 0} / {detail.data?.reassignCount ?? 0}
         </Descriptions.Item>
-        <Descriptions.Item label="失败 / 取消原因">{w?.failReason ?? w?.cancelReason ?? "—"}</Descriptions.Item>
+        <Descriptions.Item label={tr("失败 / 取消原因")}>{w?.failReason ?? w?.cancelReason ?? "—"}</Descriptions.Item>
       </Descriptions>
-      <Card size="small" title="预约 / 改约（不受 24 小时限制）" style={{ marginTop: 12 }}>
+      <Card size="small" title={tr("预约 / 改约（不受 24 小时限制）")} style={{ marginTop: 12 }}>
         <Space>
           <Select
-            aria-label="时段"
+            aria-label={tr("时段")}
             style={{ width: 320 }}
             value={slotId}
             onChange={setSlotId}
@@ -466,14 +463,13 @@ function WorkOrderDrawer({ no, row, onClose }: { no: string; row?: SvcWorkOrder;
             }))}
           />
           <Button disabled={!slotId} onClick={() => run(() => serviceAdminApi.schedule(no, slotId ?? ""))}>
-            确认时段
-          </Button>
+            {tr("确认时段")}</Button>
         </Space>
       </Card>
-      <Card size="small" title="派单 / 改派" style={{ marginTop: 12 }}>
+      <Card size="small" title={tr("派单 / 改派")} style={{ marginTop: 12 }}>
         <Space>
           <Select
-            aria-label="服务方"
+            aria-label={tr("服务方")}
             style={{ width: 240 }}
             showSearch
             optionFilterProp="label"
@@ -482,24 +478,23 @@ function WorkOrderDrawer({ no, row, onClose }: { no: string; row?: SvcWorkOrder;
             options={(providers.data ?? []).map((p) => ({ value: p.id, label: p.name }))}
           />
           <Button disabled={!providerId} onClick={() => run(() => serviceAdminApi.dispatch(no, providerId ?? ""))}>
-            派单
-          </Button>
+            {tr("派单")}</Button>
           {row?.deliveryNo && (
-            <Button onClick={() => run(() => serviceAdminApi.pickup(row.deliveryNo ?? ""))}>代录到仓提货</Button>
+            <Button onClick={() => run(() => serviceAdminApi.pickup(row.deliveryNo ?? ""))}>{tr("代录到仓提货")}</Button>
           )}
         </Space>
       </Card>
-      <Card size="small" title="代录（开工、完工、爽约、失败）" style={{ marginTop: 12 }}>
+      <Card size="small" title={tr("代录（开工、完工、爽约、失败）")} style={{ marginTop: 12 }}>
         <Space direction="vertical" style={{ width: "100%" }}>
           <Select
-            aria-label="结果"
+            aria-label={tr("结果")}
             style={{ width: 240 }}
             value={status}
             onChange={setStatus}
             options={recordOptions(w?.status)}
           />
-          <ProofUpload label="凭证照片（完工、现场不具备条件必填）" value={fileKey} upload={(f) => serviceAdminApi.uploadProof(no, f)} onChange={setFileKey} />
-          <Input aria-label="备注" placeholder="备注" value={remark} onChange={(e) => setRemark(e.target.value)} />
+          <ProofUpload label={tr("凭证照片（完工、现场不具备条件必填）")} value={fileKey} upload={(f) => serviceAdminApi.uploadProof(no, f)} onChange={setFileKey} />
+          <Input aria-label={tr("备注")} placeholder={tr("备注")} value={remark} onChange={(e) => setRemark(e.target.value)} />
           <Button
             type="primary"
             disabled={!status}
@@ -513,8 +508,7 @@ function WorkOrderDrawer({ no, row, onClose }: { no: string; row?: SvcWorkOrder;
               )
             }
           >
-            提交
-          </Button>
+            {tr("提交")}</Button>
         </Space>
       </Card>
       <Table
@@ -524,11 +518,11 @@ function WorkOrderDrawer({ no, row, onClose }: { no: string; row?: SvcWorkOrder;
         pagination={false}
         dataSource={detail.data?.timeline ?? []}
         columns={[
-          { title: "动作", dataIndex: "action" },
-          { title: "状态", dataIndex: "toStatus" },
-          { title: "操作人", dataIndex: "operatorType" },
-          { title: "时间", dataIndex: "at" },
-          { title: "备注", dataIndex: "remark" },
+          { title: tr("动作"), dataIndex: "action" },
+          { title: tr("状态"), dataIndex: "toStatus" },
+          { title: tr("操作人"), dataIndex: "operatorType" },
+          { title: tr("时间"), dataIndex: "at" },
+          { title: tr("备注"), dataIndex: "remark" },
         ]}
       />
     </Drawer>
@@ -546,7 +540,7 @@ function ProofUpload({ label, value, upload, onChange }: { label: string; value:
     try {
       onChange(await upload(file));
     } catch (e) {
-      message.error(errorMessage(e, "上传失败"));
+      message.error(errorMessage(e, tr("上传失败")));
     } finally {
       setBusy(false);
     }
@@ -555,7 +549,7 @@ function ProofUpload({ label, value, upload, onChange }: { label: string; value:
   return (
     <Space>
       <Button loading={busy} onClick={() => ref.current?.click()}>
-        {value ? `${label}：已上传，重新选择` : `上传${label}`}
+        {value ? tr("{{label}}：已上传，重新选择", { label }) : tr("上传{{label}}", { label })}
       </Button>
       <input
         ref={ref}
@@ -584,15 +578,14 @@ function TechnicianCard({ w, run }: { w: SvcWorkOrder; run: (fn: () => Promise<u
       <Space direction="vertical" style={{ width: "100%" }}>
         {w.status === "DISPATCHED" && (
           <Button type="primary" onClick={() => run(() => serviceAdminApi.techStart(no))}>
-            开工
-          </Button>
+            {tr("开工")}</Button>
         )}
         {(w.status === "DISPATCHED" || w.status === "IN_PROGRESS") && (
-          <ProofUpload label="现场照片或完工照片" value={fileKey} upload={(f) => serviceAdminApi.techUploadProof(no, f)} onChange={setFileKey} />
+          <ProofUpload label={tr("现场照片或完工照片")} value={fileKey} upload={(f) => serviceAdminApi.techUploadProof(no, f)} onChange={setFileKey} />
         )}
         {w.status === "IN_PROGRESS" && (
           <>
-            <ProofUpload label="买家签字照片" value={signature} upload={(f) => serviceAdminApi.techUploadProof(no, f)} onChange={setSignature} />
+            <ProofUpload label={tr("买家签字照片")} value={signature} upload={(f) => serviceAdminApi.techUploadProof(no, f)} onChange={setSignature} />
             <Button
               type="primary"
               disabled={!fileKey || !signature}
@@ -604,16 +597,14 @@ function TechnicianCard({ w, run }: { w: SvcWorkOrder; run: (fn: () => Promise<u
                 })
               }
             >
-              完工
-            </Button>
+              {tr("完工")}</Button>
           </>
         )}
         {(w.status === "DISPATCHED" || w.status === "IN_PROGRESS") && (
           <Space>
-            <Button onClick={() => run(() => serviceAdminApi.techException(no, "BUYER_NO_SHOW", []))}>客户不在</Button>
+            <Button onClick={() => run(() => serviceAdminApi.techException(no, "BUYER_NO_SHOW", []))}>{tr("客户不在")}</Button>
             <Button danger disabled={!fileKey} onClick={() => run(() => serviceAdminApi.techException(no, "SITE_NOT_READY", [fileKey]))}>
-              不具备安装条件
-            </Button>
+              {tr("不具备安装条件")}</Button>
           </Space>
         )}
       </Space>
@@ -630,10 +621,10 @@ export function TechnicianPage() {
   const run = async (fn: () => Promise<unknown>) => {
     try {
       await fn();
-      message.success("已提交");
+      message.success(tr("已提交"));
       await qc.invalidateQueries({ queryKey: ["my-work-orders"] });
     } catch (e) {
-      message.error(errorMessage(e, "操作失败"));
+      message.error(errorMessage(e, tr("操作失败")));
     }
   };
 
@@ -644,10 +635,10 @@ export function TechnicianPage() {
         <Alert
           type="warning"
           showIcon
-          message={list.error instanceof ApiError && list.error.status === 404 ? "当前账号没有绑定服务技师" : errorMessage(list.error, "工单加载失败")}
+          message={list.error instanceof ApiError && list.error.status === 404 ? tr("当前账号没有绑定服务技师") : errorMessage(list.error, tr("工单加载失败"))}
         />
       ) : (
-        (list.data ?? []).length === 0 && <Card>今天没有工单</Card>
+        (list.data ?? []).length === 0 && <Card>{tr("今天没有工单")}</Card>
       )}
       {(list.data ?? []).map((w) => (
         <TechnicianCard key={w.workOrderNo} w={w} run={run} />

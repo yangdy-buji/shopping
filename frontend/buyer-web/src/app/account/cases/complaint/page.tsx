@@ -2,8 +2,12 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { RequireBuyer } from "@/components/account/require-buyer";
 import { ComplaintForm } from "@/components/cs/complaint-form";
+import { getTranslations } from "next-intl/server";
 
-export const metadata: Metadata = { title: "File a complaint", robots: { index: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("page.account.cases.complaint");
+  return { title: t("metaTitle"), robots: { index: false } };
+}
 export const dynamic = "force-dynamic";
 
 /** 发起投诉（迭代 5 切片 5D）：从订单详情进入，必须带订单号。 */

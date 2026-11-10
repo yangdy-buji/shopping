@@ -22,6 +22,7 @@ import {
   type RefundExceptionAction,
   type RefundExceptionRow,
 } from "./refundExceptionApi";
+import { t } from "../../i18n";
 
 const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "—");
 
@@ -42,26 +43,26 @@ export function RefundExceptionsPage() {
       refundExceptionApi.list(status === "ALL" ? undefined : status, page),
   });
   return (
-    <Card title="退款异常">
+    <Card title={t("退款异常")}>
       <Space direction="vertical" style={{ width: "100%" }}>
         <Segmented
-          aria-label="状态"
+          aria-label={t("状态")}
           value={status}
           onChange={(v) => {
             setPage(1);
             setStatus(String(v));
           }}
           options={[
-            { value: "OPEN", label: "待处理" },
-            { value: "RESOLVED", label: "已处理" },
-            { value: "ALL", label: "全部" },
+            { value: "OPEN", label: t("待处理") },
+            { value: "RESOLVED", label: t("已处理") },
+            { value: "ALL", label: t("全部") },
           ]}
         />
         {list.isError && (
           <Alert
             type="error"
             showIcon
-            message={errorMessage(list.error, "加载失败")}
+            message={errorMessage(list.error, t("加载失败"))}
           />
         )}
         <Table<RefundExceptionRow>
@@ -83,7 +84,7 @@ export function RefundExceptionsPage() {
           }}
           columns={[
             {
-              title: "类型",
+              title: t("类型"),
               dataIndex: "type",
               render: (v: string) => (
                 <Tag color={REFUND_EXCEPTION_TYPES[v]?.color}>
@@ -91,26 +92,26 @@ export function RefundExceptionsPage() {
                 </Tag>
               ),
             },
-            { title: "退款单号", dataIndex: "refundNo" },
+            { title: t("退款单号"), dataIndex: "refundNo" },
             {
-              title: "业务",
+              title: t("业务"),
               render: (_, r) => `${r.bizType ?? "—"} ${r.bizNo ?? ""}`,
             },
             {
-              title: "金额",
+              title: t("金额"),
               dataIndex: "amount",
               render: (m?: { amount?: string }) =>
                 m?.amount ? `$${m.amount}` : "—",
             },
             {
-              title: "渠道代码",
+              title: t("渠道代码"),
               dataIndex: "failCode",
               render: (v?: string) => v ?? "—",
             },
-            { title: "退款单状态", dataIndex: "refundStatus" },
-            { title: "登记时间", dataIndex: "createdAt", render: time },
+            { title: t("退款单状态"), dataIndex: "refundStatus" },
+            { title: t("登记时间"), dataIndex: "createdAt", render: time },
             {
-              title: "处理",
+              title: t("处理"),
               render: (_, r) =>
                 r.status === "OPEN" ? (
                   <Space size={4} wrap>
@@ -129,7 +130,7 @@ export function RefundExceptionsPage() {
                 ) : (
                   <span>
                     {r.resolution === "AUTO"
-                      ? "渠道结果到达自动关闭"
+                      ? t("渠道结果到达自动关闭")
                       : (REFUND_EXCEPTION_ACTION_LABELS[
                           r.resolution as RefundExceptionAction
                         ] ?? r.resolution)}
@@ -170,11 +171,11 @@ function ResolveModal({
     setSaving(true);
     try {
       await refundExceptionApi.resolve(row.id ?? "", action, remark.trim());
-      message.success("已处理");
+      message.success(t("已处理"));
       await qc.invalidateQueries({ queryKey: ["refund-exceptions"] });
       onClose();
     } catch (e) {
-      message.error(errorMessage(e, "操作失败"));
+      message.error(errorMessage(e, t("操作失败")));
     } finally {
       setSaving(false);
     }
@@ -183,7 +184,7 @@ function ResolveModal({
     <Modal
       open
       title={`${REFUND_EXCEPTION_ACTION_LABELS[action]}：${row.refundNo}`}
-      okText="确认"
+      okText={t("确认")}
       confirmLoading={saving}
       onOk={submit}
       onCancel={onClose}
@@ -194,11 +195,11 @@ function ResolveModal({
       <Form form={form} layout="vertical">
         <Form.Item
           name="remark"
-          label="备注（核对结果）"
-          rules={[{ required: true, whitespace: true, message: "请填写备注" }]}
+          label={t("备注（核对结果）")}
+          rules={[{ required: true, whitespace: true, message: t("请填写备注") }]}
         >
           <Input.TextArea
-            aria-label="备注"
+            aria-label={t("备注")}
             maxLength={500}
             autoSize={{ minRows: 2, maxRows: 6 }}
           />

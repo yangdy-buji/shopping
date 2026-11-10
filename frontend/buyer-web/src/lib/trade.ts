@@ -1,4 +1,5 @@
 import { request, newIdempotencyKey, type BuyerComponents } from "@yuanyuan/api-client";
+import { codeText, type Translator } from "@/i18n/types";
 
 type S = BuyerComponents["schemas"];
 export type PageView = S["PageView"];
@@ -172,18 +173,11 @@ export function messagesFor(page: PageView, componentId: string | null): PageMes
 export const ORDER_STATUSES = ["WAIT_PAY", "WAIT_SHIP", "SHIPPED", "COMPLETED", "CLOSED"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
-/** 买家可见的状态标签（买家端全局规范）。 */
-export const STATUS_TEXT: Record<OrderStatus, string> = {
-  WAIT_PAY: "Payment pending",
-  WAIT_SHIP: "Ordered",
-  SHIPPED: "Shipped",
-  COMPLETED: "Delivered",
-  CLOSED: "Canceled",
-};
+/** 买家可见的状态标签在 lib.trade.status.{码}（买家端全局规范）。 */
 
 /** 状态标签；后端新增的未知状态原样显示。 */
-export function statusText(status: string): string {
-  return (STATUS_TEXT as Record<string, string>)[status] ?? status;
+export function statusText(status: string, t: Translator<"lib.trade">): string {
+  return codeText(t, "status", status);
 }
 
 /** 买家订单详情用到的可执行操作码（判定在后端 OrderActionPolicy，前端只按 enabled 展示）。 */

@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { testT } from "@/test/i18n";
 import { completedRefundText, serviceStatusText, slotText } from "@/lib/services";
 import { CheckoutServices, ServiceOptionsCard, ServiceOrderView } from "./services";
 
@@ -47,10 +48,10 @@ const order = {
 
 describe("helpers", () => {
   it("formats slots and statuses", () => {
-    expect(slotText({ date: "2026-11-08", start: "08:00", end: "12:00" })).toBe("Sun, Nov 8 · 8:00 AM – 12:00 PM");
-    expect(slotText({ date: "2026-11-08", start: "16:00", end: "20:00" })).toBe("Sun, Nov 8 · 4:00 PM – 8:00 PM");
-    expect(serviceStatusText("DISPATCHED")).toBe("Provider assigned");
-    expect(completedRefundText("NEVER")).toContain("isn't refunded");
+    expect(slotText({ date: "2026-11-08", start: "08:00", end: "12:00" }, testT("lib.services"))).toBe("Sun, Nov 8 · 8:00 AM – 12:00 PM");
+    expect(slotText({ date: "2026-11-08", start: "16:00", end: "20:00" }, testT("lib.services"))).toBe("Sun, Nov 8 · 4:00 PM – 8:00 PM");
+    expect(serviceStatusText("DISPATCHED", testT("lib.services"))).toBe("Provider assigned");
+    expect(completedRefundText("NEVER", testT("lib.services"))).toContain("isn't refunded");
   });
 });
 

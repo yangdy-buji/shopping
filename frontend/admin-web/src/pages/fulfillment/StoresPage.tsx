@@ -3,6 +3,7 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, Form, Input, Modal, Select, Table, Tag } from "antd";
 import { useState } from "react";
 import { storeApi, type StoreItem, type StoreSaveRequest } from "./virtualApi";
+import { t } from "../../i18n";
 
 /** 门店管理（服务券适用门店；迭代 5 切片 5A）：新建、修改（version 乐观锁）、启用 / 停用。 */
 export function StoresPage() {
@@ -29,21 +30,20 @@ export function StoresPage() {
       } else if (editing) {
         await storeApi.update(editing.id ?? "", { ...v, version: editing.version });
       }
-      message.success("已保存");
+      message.success(t("已保存"));
       setEditing(null);
       await qc.invalidateQueries({ queryKey: ["stores"] });
     } catch (e) {
-      message.error(errorMessage(e, "保存失败"));
+      message.error(errorMessage(e, t("保存失败")));
     }
   };
 
   return (
     <Card
-      title="门店管理"
+      title={t("门店管理")}
       extra={
         <Button type="primary" onClick={() => open("new")}>
-          新建门店
-        </Button>
+          {t("新建门店")}</Button>
       }
     >
       <Table<StoreItem>
@@ -54,50 +54,49 @@ export function StoresPage() {
         pagination={false}
         columns={[
           { title: "ID", dataIndex: "id" },
-          { title: "名称", dataIndex: "name" },
-          { title: "地址", render: (_, s) => `${s.address}, ${s.city}, ${s.state} ${s.zip}` },
-          { title: "时区", dataIndex: "timezone" },
+          { title: t("名称"), dataIndex: "name" },
+          { title: t("地址"), render: (_, s) => `${s.address}, ${s.city}, ${s.state} ${s.zip}` },
+          { title: t("时区"), dataIndex: "timezone" },
           {
-            title: "状态",
+            title: t("状态"),
             dataIndex: "status",
-            render: (v: string) => (v === "ACTIVE" ? <Tag color="green">启用</Tag> : <Tag>停用</Tag>),
+            render: (v: string) => (v === "ACTIVE" ? <Tag color="green">{t("启用")}</Tag> : <Tag>{t("停用")}</Tag>),
           },
           {
-            title: "操作",
+            title: t("操作"),
             render: (_, s) => (
               <Button size="small" onClick={() => open(s)}>
-                编辑
-              </Button>
+                {t("编辑")}</Button>
             ),
           },
         ]}
       />
-      <Modal open={editing !== null} title={editing === "new" ? "新建门店" : "编辑门店"} onOk={save} onCancel={() => setEditing(null)}>
+      <Modal open={editing !== null} title={editing === "new" ? t("新建门店") : t("编辑门店")} onOk={save} onCancel={() => setEditing(null)}>
         <Form form={form} layout="vertical">
-          <Form.Item name="name" label="名称" rules={[{ required: true, max: 128 }]}>
-            <Input aria-label="名称" />
+          <Form.Item name="name" label={t("名称")} rules={[{ required: true, max: 128 }]}>
+            <Input aria-label={t("名称")} />
           </Form.Item>
-          <Form.Item name="address" label="街道地址" rules={[{ required: true, max: 255 }]}>
-            <Input aria-label="街道地址" />
+          <Form.Item name="address" label={t("街道地址")} rules={[{ required: true, max: 255 }]}>
+            <Input aria-label={t("街道地址")} />
           </Form.Item>
-          <Form.Item name="city" label="城市" rules={[{ required: true }]}>
-            <Input aria-label="城市" />
+          <Form.Item name="city" label={t("城市")} rules={[{ required: true }]}>
+            <Input aria-label={t("城市")} />
           </Form.Item>
-          <Form.Item name="state" label="州（两位字母）" rules={[{ required: true, pattern: /^[A-Za-z]{2}$/ }]}>
-            <Input aria-label="州" maxLength={2} />
+          <Form.Item name="state" label={t("州（两位字母）")} rules={[{ required: true, pattern: /^[A-Za-z]{2}$/ }]}>
+            <Input aria-label={t("州")} maxLength={2} />
           </Form.Item>
-          <Form.Item name="zip" label="邮编" rules={[{ required: true }]}>
-            <Input aria-label="邮编" />
+          <Form.Item name="zip" label={t("邮编")} rules={[{ required: true }]}>
+            <Input aria-label={t("邮编")} />
           </Form.Item>
-          <Form.Item name="timezone" label="时区">
-            <Input aria-label="时区" />
+          <Form.Item name="timezone" label={t("时区")}>
+            <Input aria-label={t("时区")} />
           </Form.Item>
-          <Form.Item name="status" label="状态">
+          <Form.Item name="status" label={t("状态")}>
             <Select
-              aria-label="状态"
+              aria-label={t("状态")}
               options={[
-                { value: "ACTIVE", label: "启用" },
-                { value: "DISABLED", label: "停用" },
+                { value: "ACTIVE", label: t("启用") },
+                { value: "DISABLED", label: t("停用") },
               ]}
             />
           </Form.Item>

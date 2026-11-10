@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
 import { TextField } from "@/components/ui/text-field";
 import { accountApi, US_STATES, type AddressDto, type AddressResponse, type VerifyResponse } from "@/lib/account";
-import { GENERIC_ERROR } from "@/lib/copy";
+import { useTranslations } from "next-intl";
 
 const EMPTY: AddressDto = { receiverName: "", phone: "", country: "US", region: "", city: "", line1: "", line2: "", postalCode: "" };
 
@@ -19,6 +19,8 @@ function oneLine(a?: AddressDto) {
 
 /** 地址簿：保存前先校验；有标准化建议时让买家选择采用建议或保留原输入；校验不可用时提示自行核对。 */
 export function AddressBook() {
+  const tg = useTranslations("common");
+  const t = useTranslations("account.addressBook");
   const [items, setItems] = useState<AddressResponse[] | null>(null);
   const [loadError, setLoadError] = useState<unknown>();
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -47,9 +49,9 @@ export function AddressBook() {
     if (e instanceof ApiError) {
       const fields = (e.details as { fields?: Record<string, string> } | undefined)?.fields;
       setFieldErrors(fields ?? {});
-      setError(fields ? "Please fix the highlighted fields." : e.message);
+      setError(fields ? t("fixHighlightedFields") : e.message);
     } else {
-      setError(GENERIC_ERROR);
+      setError(tg("genericError"));
     }
   }
 
@@ -99,9 +101,9 @@ export function AddressBook() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Your addresses</h1>
+        <h1 className="text-2xl font-semibold">{t("yourAddresses")}</h1>
         {!editing && items.length < 20 && (
-          <Button onClick={() => setEditing({ isDefault: items.length === 0, address: { ...EMPTY } })}>Add address</Button>
+          <Button onClick={() => setEditing({ isDefault: items.length === 0, address: { ...EMPTY } })}>{t("addAddress")}</Button>
         )}
       </div>
       {error && !editing && (
@@ -111,20 +113,19 @@ export function AddressBook() {
       )}
 
       {editing && (
-        <form onSubmit={submit} className="space-y-4 rounded-lg border border-line p-6" noValidate aria-label={editing.id ? "Edit address" : "New address"}>
+        <form onSubmit={submit} className="space-y-4 rounded-lg border border-line p-6" noValidate aria-label={editing.id ? t("editAddress") : t("newAddress")}>
           {error && (
             <p role="alert" className="text-sm text-danger-600">
               {error}
             </p>
           )}
-          <TextField label="Full name" autoComplete="name" required value={editing.address.receiverName ?? ""} error={fieldErrors.receiverName} onChange={(e) => set("receiverName", e.target.value)} />
-          <TextField label="Phone number" type="tel" autoComplete="tel" required value={editing.address.phone ?? ""} error={fieldErrors.phone} onChange={(e) => set("phone", e.target.value)} />
-          <TextField label="Street address" autoComplete="address-line1" required value={editing.address.line1 ?? ""} error={fieldErrors.line1} onChange={(e) => set("line1", e.target.value)} />
-          <TextField label="Apt, suite, unit (optional)" autoComplete="address-line2" value={editing.address.line2 ?? ""} onChange={(e) => set("line2", e.target.value)} />
-          <TextField label="City" autoComplete="address-level2" required value={editing.address.city ?? ""} error={fieldErrors.city} onChange={(e) => set("city", e.target.value)} />
+          <TextField label={t("fullName")} autoComplete="name" required value={editing.address.receiverName ?? ""} error={fieldErrors.receiverName} onChange={(e) => set("receiverName", e.target.value)} />
+          <TextField label={t("phoneNumber")} type="tel" autoComplete="tel" required value={editing.address.phone ?? ""} error={fieldErrors.phone} onChange={(e) => set("phone", e.target.value)} />
+          <TextField label={t("streetAddress")} autoComplete="address-line1" required value={editing.address.line1 ?? ""} error={fieldErrors.line1} onChange={(e) => set("line1", e.target.value)} />
+          <TextField label={t("aptSuiteUnitOptional")} autoComplete="address-line2" value={editing.address.line2 ?? ""} onChange={(e) => set("line2", e.target.value)} />
+          <TextField label={t("city")} autoComplete="address-level2" required value={editing.address.city ?? ""} error={fieldErrors.city} onChange={(e) => set("city", e.target.value)} />
           <div className="flex flex-col gap-1">
-            <label htmlFor="region" className="text-sm font-medium">
-              State <span aria-hidden="true">*</span>
+            <label htmlFor="region" className="text-sm font-medium">{t.rich("state", { span: () => <span aria-hidden="true">*</span> })}
             </label>
             <select
               id="region"
@@ -136,7 +137,7 @@ export function AddressBook() {
               value={editing.address.region ?? ""}
               onChange={(e) => set("region", e.target.value)}
             >
-              <option value="">Select a state</option>
+              <option value="">{t("selectAState")}</option>
               {US_STATES.map(([code, name]) => (
                 <option key={code} value={code}>
                   {name}
@@ -149,66 +150,53 @@ export function AddressBook() {
               </p>
             )}
           </div>
-          <TextField label="ZIP code" inputMode="numeric" autoComplete="postal-code" required value={editing.address.postalCode ?? ""} error={fieldErrors.postalCode} onChange={(e) => set("postalCode", e.target.value)} />
+          <TextField label={t("zIPCode")} inputMode="numeric" autoComplete="postal-code" required value={editing.address.postalCode ?? ""} error={fieldErrors.postalCode} onChange={(e) => set("postalCode", e.target.value)} />
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={editing.isDefault} onChange={(e) => setEditing({ ...editing, isDefault: e.target.checked })} />
-            Make this my default address
-          </label>
+            <input type="checkbox" checked={editing.isDefault} onChange={(e) => setEditing({ ...editing, isDefault: e.target.checked })} />{t("makeThisMyDefaultAddress")}</label>
 
           {verify && (
             <div role="status" className="space-y-3 rounded border border-line p-4 text-sm">
               {verify.skipped ? (
-                <p>We couldn&apos;t verify this address right now. Please double-check it before saving.</p>
+                <p>{t("weCouldntVerifyThisAddress")}</p>
               ) : verify.deliverable && verify.suggested ? (
-                <p>We found a standardized version of your address.</p>
+                <p>{t("weFoundAStandardizedVersion")}</p>
               ) : (
-                <p>{verify.messages?.[0] ?? "We couldn't confirm this address. Please check it."}</p>
+                <p>{verify.messages?.[0] ?? t("weCouldntConfirmThisAddress")}</p>
               )}
-              {verify.military && <p>We don&apos;t ship to APO/FPO/DPO addresses yet.</p>}
-              {verify.poBox && <p>Some items can&apos;t be delivered to a PO Box.</p>}
+              {verify.military && <p>{t("weDontShipToAPO")}</p>}
+              {verify.poBox && <p>{t("someItemsCantBeDelivered")}</p>}
               <div className="flex flex-wrap gap-2">
                 {verify.deliverable && verify.suggested && (
-                  <Button type="button" loading={busy} onClick={() => save(verify.suggested!, true)}>
-                    Use {oneLine(verify.suggested)}
+                  <Button type="button" loading={busy} onClick={() => save(verify.suggested!, true)}>{t("use", { suggested: oneLine(verify.suggested) })}
                   </Button>
                 )}
-                <Button type="button" variant="secondary" loading={busy} onClick={() => save(editing.address, false)}>
-                  Keep as entered
-                </Button>
+                <Button type="button" variant="secondary" loading={busy} onClick={() => save(editing.address, false)}>{t("keepAsEntered")}</Button>
               </div>
             </div>
           )}
 
           {!verify && (
             <div className="flex gap-2">
-              <Button type="submit" loading={busy}>
-                Save address
-              </Button>
-              <Button type="button" variant="ghost" onClick={() => { setEditing(null); setVerify(null); setError(undefined); }}>
-                Cancel
-              </Button>
+              <Button type="submit" loading={busy}>{t("saveAddress")}</Button>
+              <Button type="button" variant="ghost" onClick={() => { setEditing(null); setVerify(null); setError(undefined); }}>{t("cancel")}</Button>
             </div>
           )}
         </form>
       )}
 
       {items.length === 0 && !editing ? (
-        <EmptyState title="No saved addresses" description="Add an address to check out faster." />
+        <EmptyState title={t("noSavedAddresses")} description={t("addAnAddressToCheck")} />
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2">
           {items.map((a) => (
             <li key={a.id} className="rounded-lg border border-line p-4">
               <p className="font-medium">
-                {a.address?.receiverName} {a.isDefault && <span className="ml-2 rounded bg-surface-muted px-2 py-0.5 text-xs">Default</span>}
+                {a.address?.receiverName} {a.isDefault && <span className="ml-2 rounded bg-surface-muted px-2 py-0.5 text-xs">{t("default")}</span>}
               </p>
               <p className="text-sm text-ink-muted">{oneLine(a.address)}</p>
               <div className="mt-3 flex gap-3 text-sm">
-                <button className="underline" onClick={() => setEditing({ id: a.id, version: a.version, isDefault: a.isDefault ?? false, address: { ...EMPTY, ...a.address } })}>
-                  Edit
-                </button>
-                <button className="underline" onClick={() => remove(a.id!)}>
-                  Delete
-                </button>
+                <button className="underline" onClick={() => setEditing({ id: a.id, version: a.version, isDefault: a.isDefault ?? false, address: { ...EMPTY, ...a.address } })}>{t("edit")}</button>
+                <button className="underline" onClick={() => remove(a.id!)}>{t("delete")}</button>
               </div>
             </li>
           ))}

@@ -1,11 +1,13 @@
 import { EmptyState } from "@/components/ui/states";
+import { useTranslations } from "next-intl";
 
 export default function NotFound() {
+  const t = useTranslations("page.notFound");
   return (
     <EmptyState
-      title="Page not found"
-      description="The page you're looking for doesn't exist or has moved."
-      action={{ label: "Go to homepage", href: "/" }}
+      title={t("pageNotFound")}
+      description={t("thePageYoureLookingFor")}
+      action={{ label: t("goToHomepage"), href: "/" }}
     />
   );
 }

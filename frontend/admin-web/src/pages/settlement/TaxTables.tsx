@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type AdminComponents, errorMessage, request } from "@yuanyuan/api-client";
 import { App, Button, Input, Select, Space, Table, Typography } from "antd";
 import { useState } from "react";
+import { t } from "../../i18n";
 
 type S = AdminComponents["schemas"];
 type TaxSettingItem = S["TaxSettingItem"];
@@ -48,7 +49,7 @@ export function JsonTableEditor({
   return (
     <Space direction="vertical" style={{ width: "100%" }}>
       <Typography.Text type="secondary">{hint}</Typography.Text>
-      {broken && <Typography.Text type="danger">当前值不是表格能识别的结构，请用“JSON 原文”修改。</Typography.Text>}
+      {broken && <Typography.Text type="danger">{t("当前值不是表格能识别的结构，请用“JSON 原文”修改。")}</Typography.Text>}
       <Table<Row>
         rowKey="key"
         size="small"
@@ -77,14 +78,13 @@ export function JsonTableEditor({
             width: 60,
             render: (_: unknown, r: Row) => (
               <Button size="small" type="link" danger onClick={() => setRows(data.filter((x) => x.key !== r.key))}>
-                删除
-              </Button>
+                {t("删除")}</Button>
             ),
           },
         ]}
       />
       <Space>
-        <Button onClick={() => setRows([...data, { ...empty, key: key() }])}>添加一行</Button>
+        <Button onClick={() => setRows([...data, { ...empty, key: key() }])}>{t("添加一行")}</Button>
         <Button
           type="primary"
           disabled={rows === undefined}
@@ -93,8 +93,7 @@ export function JsonTableEditor({
             setRows(undefined);
           }}
         >
-          保存
-        </Button>
+          {t("保存")}</Button>
       </Space>
     </Space>
   );
@@ -149,10 +148,10 @@ export function TaxCodeMappings() {
   const save = async (r: TaxCodeMapping) => {
     try {
       await request<TaxCodeMapping>(`${base}/code-mappings/${r.categoryId}`, { method: "PUT", body: { taxCode: edits[r.categoryId!] ?? "" } });
-      message.success("已保存");
+      message.success(t("已保存"));
       setEdits((all) => Object.fromEntries(Object.entries(all).filter(([k]) => k !== r.categoryId)));
     } catch (e) {
-      message.error(errorMessage(e, "保存失败"));
+      message.error(errorMessage(e, t("保存失败")));
     }
     qc.invalidateQueries({ queryKey: ["tax-code-mappings"] });
   };
@@ -160,9 +159,8 @@ export function TaxCodeMappings() {
   return (
     <Space direction="vertical" style={{ width: "100%" }}>
       <Typography.Text type="secondary">
-        Stripe 税码格式 txcd_ + 8 位数字（如 txcd_99999999 一般有形商品、txcd_00000000 免税）。留空 = 继承上级 / Stripe 默认。修改记审计。
-      </Typography.Text>
-      <Input.Search placeholder="按类目路径筛选" allowClear aria-label="按类目路径筛选" style={{ width: 320 }} onSearch={setFilter} />
+        {t("Stripe 税码格式 txcd_ + 8 位数字（如 txcd_99999999 一般有形商品、txcd_00000000 免税）。留空 = 继承上级 / Stripe 默认。修改记审计。")}</Typography.Text>
+      <Input.Search placeholder={t("按类目路径筛选")} allowClear aria-label={t("按类目路径筛选")} style={{ width: 320 }} onSearch={setFilter} />
       <Table<TaxCodeMapping>
         rowKey="categoryId"
         size="small"
@@ -170,13 +168,13 @@ export function TaxCodeMappings() {
         dataSource={rows}
         pagination={{ pageSize: 50 }}
         columns={[
-          { title: "类目", dataIndex: "path" },
-          { title: "末级", dataIndex: "leaf", render: (v: boolean) => (v ? "是" : "") },
+          { title: t("类目"), dataIndex: "path" },
+          { title: t("末级"), dataIndex: "leaf", render: (v: boolean) => (v ? t("是") : "") },
           {
-            title: "税码",
+            title: t("税码"),
             render: (_, r) => (
               <Input
-                aria-label={`税码 ${r.path}`}
+                aria-label={t("税码 {{path}}", { path: r.path })}
                 style={{ width: 180 }}
                 value={edits[r.categoryId!] ?? r.taxCode ?? ""}
                 onChange={(e) => setEdits({ ...edits, [r.categoryId!]: e.target.value })}
@@ -187,8 +185,7 @@ export function TaxCodeMappings() {
             title: "",
             render: (_, r) => (
               <Button size="small" disabled={edits[r.categoryId!] === undefined} onClick={() => save(r)}>
-                保存
-              </Button>
+                {t("保存")}</Button>
             ),
           },
         ]}

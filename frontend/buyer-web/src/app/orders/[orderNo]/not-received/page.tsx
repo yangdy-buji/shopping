@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
 import { RequireBuyer } from "@/components/account/require-buyer";
 import { NotReceivedView } from "@/components/aftersale/request-views";
+import { getTranslations } from "next-intl/server";
 
-export const metadata: Metadata = { title: "Package not received", robots: { index: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("page.orders.orderNo.notReceived");
+  return { title: t("metaTitle"), robots: { index: false } };
+}
 export const dynamic = "force-dynamic";
 
 export default async function NotReceivedPage({ params }: { params: Promise<{ orderNo: string }> }) {

@@ -5,12 +5,13 @@ import { useState } from "react";
 import { catalogApi, libraryApi, type FamilyItem, type ProductItem } from "../../api";
 import { leafTreeData } from "./CategoriesPage";
 import { ProductFields, toProductPayload, type ProductFormValues } from "./ProductForm";
+import { t } from "../../i18n";
 
 const STATUS: Record<string, { color?: string; label: string }> = {
-  ACTIVE: { color: "green", label: "在库" },
-  DRAFT: { label: "草稿" },
-  RETIRED: { label: "停产" },
-  BLOCKED: { color: "red", label: "封禁" },
+  ACTIVE: { color: "green", label: t("在库") },
+  DRAFT: { label: t("草稿") },
+  RETIRED: { label: t("停产") },
+  BLOCKED: { color: "red", label: t("封禁") },
 };
 
 /** 产品库（管理后台 #18）：款与变体维护，运营直接建品（创建即 ACTIVE），停产与封禁。 */
@@ -31,12 +32,12 @@ export function LibraryTab() {
   const categories = useQuery({ queryKey: ["catalog-categories"], queryFn: catalogApi.categories });
   const brands = useQuery({ queryKey: ["catalog-brands"], queryFn: catalogApi.brands });
   const attributes = useQuery({ queryKey: ["catalog-attributes"], queryFn: catalogApi.attributes });
-  const fail = (e: unknown) => message.error(errorMessage(e, "操作失败"));
+  const fail = (e: unknown) => message.error(errorMessage(e, t("操作失败")));
   const refreshProducts = () => qc.invalidateQueries({ queryKey: ["library-products"] });
 
   const statusAction = (p: ProductItem, kind: "retire" | "block") =>
     modal.confirm({
-      title: kind === "retire" ? `停产 ${p.title}？在售商品将自动下架` : `封禁 ${p.title}？全部商品将被强制下架并锁定`,
+      title: kind === "retire" ? t("停产 {{title}}？在售商品将自动下架", { title: p.title }) : t("封禁 {{title}}？全部商品将被强制下架并锁定", { title: p.title }),
       onOk: async () => {
         try {
           await (kind === "retire" ? libraryApi.retire(p.productId!, "discontinued") : libraryApi.block(p.productId!, "compliance"));
@@ -50,8 +51,8 @@ export function LibraryTab() {
   return (
     <>
       <Space style={{ marginBottom: 12 }}>
-        <Input.Search placeholder="搜索款名" aria-label="搜索款名" allowClear onSearch={(v) => setKeyword(v || undefined)} />
-        <Button type="primary" onClick={() => setCreatingFamily(true)}>新建款</Button>
+        <Input.Search placeholder={t("搜索款名")} aria-label={t("搜索款名")} allowClear onSearch={(v) => setKeyword(v || undefined)} />
+        <Button type="primary" onClick={() => setCreatingFamily(true)}>{t("新建款")}</Button>
       </Space>
       {suggesting && <SuggestEditModal product={suggesting} onClose={() => setSuggesting(undefined)} />}
       <Table<FamilyItem>
@@ -63,17 +64,17 @@ export function LibraryTab() {
         rowClassName={(f) => (f.familyId === family?.familyId ? "ant-table-row-selected" : "")}
         onRow={(f) => ({ onClick: () => setFamily(f) })}
         columns={[
-          { title: "款", dataIndex: "name" },
-          { title: "品牌", dataIndex: "brandName" },
-          { title: "变体数", dataIndex: "productCount" },
-          { title: "状态", dataIndex: "status" },
+          { title: t("款"), dataIndex: "name" },
+          { title: t("品牌"), dataIndex: "brandName" },
+          { title: t("变体数"), dataIndex: "productCount" },
+          { title: t("状态"), dataIndex: "status" },
         ]}
       />
       {family && (
         <>
           <Space style={{ margin: "16px 0 12px" }}>
-            <strong>{family.name} 的变体</strong>
-            <Button onClick={() => setCreatingProduct(true)}>新建产品</Button>
+            <strong>{family.name} {" "}{t("的变体")}</strong>
+            <Button onClick={() => setCreatingProduct(true)}>{t("新建产品")}</Button>
           </Space>
           <Table<ProductItem>
             rowKey="productId"
@@ -82,18 +83,18 @@ export function LibraryTab() {
             dataSource={products.data?.items}
             pagination={false}
             columns={[
-              { title: "标题", dataIndex: "title" },
+              { title: t("标题"), dataIndex: "title" },
               { title: "GTIN", dataIndex: "gtin" },
-              { title: "变体", render: (_, p) => p.variantAttrs?.map((v) => <Tag key={v.attrId}>{v.value}</Tag>) },
-              { title: "状态", render: (_, p) => <Tag color={STATUS[p.status ?? ""]?.color}>{STATUS[p.status ?? ""]?.label ?? p.status}</Tag> },
+              { title: t("变体"), render: (_, p) => p.variantAttrs?.map((v) => <Tag key={v.attrId}>{v.value}</Tag>) },
+              { title: t("状态"), render: (_, p) => <Tag color={STATUS[p.status ?? ""]?.color}>{STATUS[p.status ?? ""]?.label ?? p.status}</Tag> },
               {
-                title: "操作",
+                title: t("操作"),
                 render: (_, p) =>
                   p.status === "ACTIVE" ? (
                     <Space>
-                      <Button size="small" onClick={() => statusAction(p, "retire")}>停产</Button>
-                      <Button size="small" danger onClick={() => statusAction(p, "block")}>封禁</Button>
-                      <Button size="small" onClick={() => setSuggesting(p)}>提修改建议</Button>
+                      <Button size="small" onClick={() => statusAction(p, "retire")}>{t("停产")}</Button>
+                      <Button size="small" danger onClick={() => statusAction(p, "block")}>{t("封禁")}</Button>
+                      <Button size="small" onClick={() => setSuggesting(p)}>{t("提修改建议")}</Button>
                     </Space>
                   ) : null,
               },
@@ -101,7 +102,7 @@ export function LibraryTab() {
           />
         </>
       )}
-      <Modal title="新建款" open={creatingFamily} onCancel={() => setCreatingFamily(false)} footer={null} destroyOnHidden>
+      <Modal title={t("新建款")} open={creatingFamily} onCancel={() => setCreatingFamily(false)} footer={null} destroyOnHidden>
         <Form
           name="library-1"
           layout="vertical"
@@ -109,36 +110,36 @@ export function LibraryTab() {
             try {
               await libraryApi.createFamily(v);
               setCreatingFamily(false);
-              message.success("已创建");
+              message.success(t("已创建"));
               void qc.invalidateQueries({ queryKey: ["library-families"] });
             } catch (e) {
               fail(e);
             }
           }}
         >
-          <Form.Item label="类目" name="categoryId" rules={[{ required: true }]}>
-            <TreeSelect treeDefaultExpandAll treeData={leafTreeData(categories.data)} aria-label="类目" />
+          <Form.Item label={t("类目")} name="categoryId" rules={[{ required: true }]}>
+            <TreeSelect treeDefaultExpandAll treeData={leafTreeData(categories.data)} aria-label={t("类目")} />
           </Form.Item>
-          <Form.Item label="品牌" name="brandId">
-            <Select allowClear aria-label="品牌" options={(brands.data ?? []).map((b) => ({ value: b.brandId!, label: b.name }))} />
+          <Form.Item label={t("品牌")} name="brandId">
+            <Select allowClear aria-label={t("品牌")} options={(brands.data ?? []).map((b) => ({ value: b.brandId!, label: b.name }))} />
           </Form.Item>
-          <Form.Item label="款名" name="name" rules={[{ required: true }]}>
+          <Form.Item label={t("款名")} name="name" rules={[{ required: true }]}>
             <Input />
           </Form.Item>
-          <Form.Item label="系列" name="modelSeries">
+          <Form.Item label={t("系列")} name="modelSeries">
             <Input />
           </Form.Item>
-          <Form.Item label="变体维度" name="variantAttrIds">
+          <Form.Item label={t("变体维度")} name="variantAttrIds">
             <Select
               mode="multiple"
-              aria-label="变体维度"
+              aria-label={t("变体维度")}
               options={(attributes.data ?? []).filter((a) => a.type === "VARIANT").map((a) => ({ value: a.attributeId!, label: a.name }))}
             />
           </Form.Item>
-          <Button type="primary" htmlType="submit">保存</Button>
+          <Button type="primary" htmlType="submit">{t("保存")}</Button>
         </Form>
       </Modal>
-      <Modal title={`新建产品：${family?.name ?? ""}`} open={creatingProduct} onCancel={() => setCreatingProduct(false)} footer={null} destroyOnHidden width={640}>
+      <Modal title={t("新建产品：{{value}}", { value: family?.name ?? "" })} open={creatingProduct} onCancel={() => setCreatingProduct(false)} footer={null} destroyOnHidden width={640}>
         <Form
           name="library-2"
           layout="vertical"
@@ -154,7 +155,7 @@ export function LibraryTab() {
               });
               setCreatingProduct(false);
               r.issues?.forEach((i) => message.warning(i.message));
-              message.success("已建品");
+              message.success(t("已建品"));
               void refreshProducts();
               void qc.invalidateQueries({ queryKey: ["library-families"] });
             } catch (e) {
@@ -163,7 +164,7 @@ export function LibraryTab() {
           }}
         >
           <ProductFields categoryId={family?.categoryId} variantAttrIds={family?.variantAttrIds} />
-          <Button type="primary" htmlType="submit">保存</Button>
+          <Button type="primary" htmlType="submit">{t("保存")}</Button>
         </Form>
       </Modal>
     </>
@@ -178,8 +179,8 @@ export function SuggestEditModal({ product, onClose }: { product: ProductItem; o
   return (
     <Modal
       open
-      title="提修改建议"
-      okText="提交审核"
+      title={t("提修改建议")}
+      okText={t("提交审核")}
       okButtonProps={{ disabled: !title.trim() || title === product.title, loading: busy }}
       onCancel={onClose}
       onOk={async () => {
@@ -190,16 +191,16 @@ export function SuggestEditModal({ product, onClose }: { product: ProductItem; o
             productId: product.productId!,
             fields: { title: title.trim() },
           });
-          message.success("已提交，审核通过后生效");
+          message.success(t("已提交，审核通过后生效"));
           onClose();
         } catch (e) {
-          message.error(errorMessage(e, "提交失败"));
+          message.error(errorMessage(e, t("提交失败")));
         } finally {
           setBusy(false);
         }
       }}
     >
-      <Input aria-label="标题" value={title} maxLength={255} onChange={(e) => setTitle(e.target.value)} />
+      <Input aria-label={t("标题")} value={title} maxLength={255} onChange={(e) => setTitle(e.target.value)} />
     </Modal>
   );
 }

@@ -1,6 +1,7 @@
 import { formatMoney as format, type Money } from "@yuanyuan/api-client";
 import Link from "next/link";
 import { productHref, type ItemCard, type MoneyDto } from "@/lib/catalog";
+import { useTranslations } from "next-intl";
 
 function formatMoney(m: MoneyDto): string {
   return format({ amount: m.amount ?? "0", currency: m.currency ?? "USD" } satisfies Money);
@@ -11,6 +12,7 @@ function formatMoney(m: MoneyDto): string {
  * 同款多规格显示“N options”；多商家时显示“N sellers, from $X”（一期自营只显示价格）。
  */
 export function ProductCard({ item, priority = false }: { item: ItemCard; priority?: boolean }) {
+  const tr = useTranslations("catalog.productCard");
   const price = item.minPrice;
   const strike = item.minStrikePrice;
   return (
@@ -37,23 +39,23 @@ export function ProductCard({ item, priority = false }: { item: ItemCard; priori
       </Link>
       <div className="mt-2 space-y-1 text-sm">
         {item.priceHidden || !price ? (
-          <p className="font-medium">Add to cart to see price</p>
+          <p className="font-medium">{tr("addToCartToSee")}</p>
         ) : (
           <p>
-            {(item.offerCount ?? 1) > 1 && <span className="text-ink-muted">{item.offerCount} sellers, from </span>}
+            {(item.offerCount ?? 1) > 1 && <span className="text-ink-muted">{tr("sellersFrom", { offerCount: String(item.offerCount ?? "") })}</span>}
             <span className="text-lg font-semibold">{formatMoney(price)}</span>
             {strike && strike.amount !== price.amount && (
               <span className="ml-2 text-ink-muted">
-                <span className="sr-only">List price: </span>
+                <span className="sr-only">{tr("listPrice")}</span>
                 <s>{formatMoney(strike)}</s>
               </span>
             )}
           </p>
         )}
-        {(item.variantCount ?? 1) > 1 && <p className="text-ink-muted">{item.variantCount} options</p>}
-        {!item.inStock && <p className="text-warning-700">Currently unavailable</p>}
+        {(item.variantCount ?? 1) > 1 && <p className="text-ink-muted">{tr("options", { variantCount: String(item.variantCount ?? "") })}</p>}
+        {!item.inStock && <p className="text-warning-700">{tr("currentlyUnavailable")}</p>}
         {item.tags && item.tags.length > 0 && (
-          <ul className="flex flex-wrap gap-1" aria-label="Promotions">
+          <ul className="flex flex-wrap gap-1" aria-label={tr("promotions")}>
             {item.tags.map((t) => (
               <li key={t} className="rounded bg-surface-muted px-2 py-0.5 text-xs">
                 {t}

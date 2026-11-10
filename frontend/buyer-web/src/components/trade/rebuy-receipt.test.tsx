@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { testT } from "@/test/i18n";
 import { AddToCart } from "@/components/product/add-to-cart";
 import {
   DeliveryEstimateBox,
@@ -183,7 +184,7 @@ describe("详情页预估到手价、预计送达与限购（iteration-4 #332、
     expect(await screen.findByText("You've reached the purchase limit for this item.")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Add to cart" }) as HTMLButtonElement).disabled).toBe(true);
     expect(maxQuantity(null)).toBe(10);
-    expect(limitText({ perOrderMax: "4" })).toBe("Limit 4 per order");
-    expect(limitText(null)).toBeNull();
+    expect(limitText({ perOrderMax: "4" }, testT("product.buyBoxEstimates"))).toBe("Limit 4 per order");
+    expect(limitText(null, testT("product.buyBoxEstimates"))).toBeNull();
   });
 });

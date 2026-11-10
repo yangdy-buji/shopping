@@ -7,9 +7,9 @@ import { Button } from "@/components/ui/button";
 import { itemParams, track } from "@/lib/analytics";
 import { tradeApi } from "@/lib/trade";
 import { AttrSelects, type AttrChoice } from "@/components/trade/line-attr-editor";
-import { GENERIC_ERROR } from "@/lib/copy";
 import { ServiceOptionsCard } from "@/components/services/services";
 import { limitText, maxQuantity, usePurchaseLimit } from "./buy-box-estimates";
+import { useTranslations } from "next-intl";
 
 /**
  * 加入购物车与立即购买（买家端 #4）：未登录也可加购（游客购物车）；立即购买需要登录，未登录跳登录页并带回当前商品页。
@@ -66,6 +66,9 @@ export function AddToCart({
   /** 埋点 add_to_cart 的单价（只用 id、金额、数量）。 */
   price?: { amount?: string; currency?: string };
 }) {
+  const tbe = useTranslations("product.buyBoxEstimates");
+  const tg = useTranslations("common");
+  const t = useTranslations("product.addToCart");
   const [busy, setBusy] = useState<"cart" | "buy" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(1);
@@ -74,7 +77,7 @@ export function AddToCart({
   const limit = usePurchaseLimit(offerId);
   const max = maxQuantity(limit);
   const qty = Math.min(quantity, Math.max(max, 1));
-  const limitNote = limitText(limit);
+  const limitNote = limitText(limit, tbe);
 
   const add = async () => {
     setBusy("cart");
@@ -86,9 +89,9 @@ export function AddToCart({
           : await tradeApi.addToCart(offerId, String(qty));
       track("add_to_cart", itemParams(offerId, price, qty));
       const adjusted = (page.messages ?? []).find((m) => m.code !== "MERGED");
-      setMessage(adjusted?.text ?? "Added to your cart.");
+      setMessage(adjusted?.text ?? t("addedToCart"));
     } catch (e) {
-      setMessage(errorMessage(e, "We couldn't add this item. Please try again."));
+      setMessage(errorMessage(e, t("addFailed")));
     } finally {
       setBusy(null);
     }
@@ -108,7 +111,7 @@ export function AddToCart({
         router.push(`/login?next=${encodeURIComponent(returnTo)}`);
         return;
       }
-      setMessage(errorMessage(e, GENERIC_ERROR));
+      setMessage(errorMessage(e, tg("genericError")));
     } finally {
       setBusy(null);
     }
@@ -124,12 +127,12 @@ export function AddToCart({
       )}
       {!reached && max > 1 && (
         <label className="flex items-center gap-2 text-sm">
-          <span>Qty</span>
+          <span>{t("qty")}</span>
           <select
             className="rounded border border-line px-2 py-1"
             value={qty}
             onChange={(e) => setQuantity(Number(e.target.value))}
-            aria-label="Quantity"
+            aria-label={t("quantity")}
           >
             {Array.from({ length: max }, (_, i) => i + 1).map((n) => (
               <option key={n} value={n}>
@@ -139,17 +142,13 @@ export function AddToCart({
           </select>
         </label>
       )}
-      {reached && <p className="text-sm">You&apos;ve reached the purchase limit for this item.</p>}
-      {blocked && <p className="text-sm">Choose the required options first.</p>}
-      <Button className="w-full" loading={busy === "cart"} disabled={busy !== null || reached || blocked} onClick={add}>
-        Add to cart
-      </Button>
-      <Button className="w-full" variant="secondary" loading={busy === "buy"} disabled={busy !== null || reached || blocked} onClick={buyNow}>
-        Buy now
-      </Button>
+      {reached && <p className="text-sm">{t("youveReachedThePurchaseLimit")}</p>}
+      {blocked && <p className="text-sm">{t("chooseTheRequiredOptionsFirst")}</p>}
+      <Button className="w-full" loading={busy === "cart"} disabled={busy !== null || reached || blocked} onClick={add}>{t("addToCart")}</Button>
+      <Button className="w-full" variant="secondary" loading={busy === "buy"} disabled={busy !== null || reached || blocked} onClick={buyNow}>{t("buyNow")}</Button>
       {message && (
         <p role="status" className="text-sm">
-          {message} <a className="text-brand-600 underline" href="/cart">View cart</a>
+          {message} <a className="text-brand-600 underline" href="/cart">{t("viewCart")}</a>
         </p>
       )}
     </div>

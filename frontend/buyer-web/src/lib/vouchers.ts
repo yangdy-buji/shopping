@@ -1,4 +1,9 @@
 import { request, type BuyerComponents } from "@yuanyuan/api-client";
+import { DEFAULT_LOCALE } from "@/i18n/config";
+import type { Translator } from "@/i18n/types";
+import { formatDate } from "@/lib/format";
+
+type T = Translator<"lib.vouchers">;
 
 type S = BuyerComponents["schemas"];
 export type Voucher = S["VoucherResponse"];
@@ -34,58 +39,55 @@ export const voucherApi = {
 };
 
 /** 券状态文案（买家视角）。 */
-export function voucherStatusText(v: Pick<Voucher, "status" | "refunding" | "remainingUses" | "totalUses">): string {
-  if (v.refunding) return "Refund in progress";
+export function voucherStatusText(v: Pick<Voucher, "status" | "refunding" | "remainingUses" | "totalUses">, t: T): string {
+  if (v.refunding) return t("refundInProgress");
   switch (v.status) {
     case "UNUSED":
-      return "Ready to use";
+      return t("readyToUse");
     case "PARTIALLY_USED":
-      return `${v.remainingUses} of ${v.totalUses} uses left`;
+      return t("usesLeft", { remaining: String(v.remainingUses), total: String(v.totalUses) });
     case "USED_UP":
-      return "Used up";
+      return t("usedUp");
     case "REFUNDED":
-      return "Refunded";
+      return t("refunded");
     case "EXPIRED":
-      return "Expired";
+      return t("expired");
     default:
       return v.status ?? "";
   }
 }
 
 /** 退款政策说明（购买前与券面都要可见）。 */
-export function refundPolicyText(policy: string | undefined): string {
+export function refundPolicyText(policy: string | undefined, t: T): string {
   switch (policy) {
     case "NON_REFUNDABLE":
-      return "Non-refundable.";
+      return t("nonRefundable");
     case "ANYTIME":
-      return "Unused uses can be refunded any time before the voucher expires.";
+      return t("refundAnytime");
     default:
-      return "Unused uses can be refunded any time, and are refunded automatically when the voucher expires.";
+      return t("refundAuto");
   }
 }
 
-export function credentialStatusText(c: Pick<Credential, "status">): string {
+export function credentialStatusText(c: Pick<Credential, "status">, t: T): string {
   switch (c.status) {
     case "SENT":
-      return "Not viewed yet";
+      return t("notViewedYet");
     case "VIEWED":
-      return "Viewed";
+      return t("viewed");
     case "REFUNDING":
-      return "Refund in progress";
+      return t("refundInProgress");
     case "VOIDED":
-      return "No longer valid";
+      return t("noLongerValid");
     default:
       return c.status ?? "";
   }
 }
 
 /** 到期日（洛杉矶业务日）。 */
-export function validToText(validTo: string | undefined): string {
+export function validToText(validTo: string | undefined, t: T, locale: string = DEFAULT_LOCALE): string {
   if (!validTo) return "";
-  return `Valid until ${new Date(validTo).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "America/Los_Angeles",
-  })}`;
+  return t("validUntil", {
+    date: formatDate(validTo, locale, { month: "short", day: "numeric", year: "numeric", timeZone: "America/Los_Angeles" }),
+  });
 }

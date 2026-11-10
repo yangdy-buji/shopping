@@ -2,8 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { Alert, Card, Space, Steps, Table, Tabs, Tag, Typography } from "antd";
 import { Link } from "react-router";
 import { flowApi, type FlowItem, type FlowStageItem } from "./opsApi";
+import { t as tr } from "../../i18n";
 
-const ROLE: Record<string, string> = { BUYER: "买家", SELLER: "商家", OPS: "运营" };
+const ROLE: Record<string, string> = { BUYER: tr("买家"), SELLER: tr("商家"), OPS: tr("运营") };
 
 function Flow({ flow }: { flow: FlowItem }) {
   const stages = flow.stages ?? [];
@@ -11,11 +12,11 @@ function Flow({ flow }: { flow: FlowItem }) {
   return (
     <Space direction="vertical" style={{ width: "100%" }} size="middle">
       <Typography.Text type="secondary">
-        流程定义 <code>{flow.flowCode}</code> 版本 {flow.flowVersion}；在途子单 {flow.inFlightOrders}；{flow.hasLogistics ? "有物流" : "无物流"}
+        {tr("流程定义")}{" "}<code>{flow.flowCode}</code> {" "}{tr("版本")}{" "}{flow.flowVersion}{tr("；在途子单")}{" "}{flow.inFlightOrders}；{flow.hasLogistics ? tr("有物流") : tr("无物流")}
       </Typography.Text>
       <Steps
         size="small"
-        items={happy.map((s) => ({ title: s.opsLabel, description: `在途 ${s.orders}` }))}
+        items={happy.map((s) => ({ title: s.opsLabel, description: tr("在途 {{orders}}", { orders: s.orders }) }))}
       />
       <Table<FlowStageItem>
         rowKey="code"
@@ -23,13 +24,13 @@ function Flow({ flow }: { flow: FlowItem }) {
         pagination={false}
         dataSource={stages}
         columns={[
-          { title: "阶段", dataIndex: "code", render: (c: string) => <code>{c}</code> },
-          { title: "主状态", dataIndex: "mainStatus" },
-          { title: "买家文案", dataIndex: "buyerLabel" },
-          { title: "运营文案", dataIndex: "opsLabel" },
-          { title: "可转到", dataIndex: "nextStages", render: (n: string[] = []) => n.join("、") || "终态" },
+          { title: tr("阶段"), dataIndex: "code", render: (c: string) => <code>{c}</code> },
+          { title: tr("主状态"), dataIndex: "mainStatus" },
+          { title: tr("买家文案"), dataIndex: "buyerLabel" },
+          { title: tr("运营文案"), dataIndex: "opsLabel" },
+          { title: tr("可转到"), dataIndex: "nextStages", render: (n: string[] = []) => n.join("、") || tr("终态") },
           {
-            title: "各角色动作",
+            title: tr("各角色动作"),
             dataIndex: "actions",
             render: (a: Record<string, string[]> = {}) =>
               Object.entries(a).map(([role, list]) => (
@@ -39,7 +40,7 @@ function Flow({ flow }: { flow: FlowItem }) {
               )),
           },
           {
-            title: "超时与当前参数",
+            title: tr("超时与当前参数"),
             dataIndex: "timeouts",
             render: (t: FlowStageItem["timeouts"] = []) =>
               t.map((x) => (
@@ -48,7 +49,7 @@ function Flow({ flow }: { flow: FlowItem }) {
                 </div>
               )),
           },
-          { title: "在途", dataIndex: "orders" },
+          { title: tr("在途"), dataIndex: "orders" },
         ]}
       />
     </Space>
@@ -59,15 +60,14 @@ function Flow({ flow }: { flow: FlowItem }) {
 export function FlowsPage() {
   const q = useQuery({ queryKey: ["system-flows"], queryFn: flowApi.list });
   return (
-    <Card title="交易流程查看" loading={q.isPending}>
+    <Card title={tr("交易流程查看")} loading={q.isPending}>
       <Alert
         type="info"
         showIcon
         style={{ marginBottom: 16 }}
         message={
           <>
-            只读。参数在 <Link to="/system/config">参数与功能开关</Link> 调整；流程本身随代码发布。
-          </>
+            {tr("只读。参数在")}{" "}<Link to="/system/config">{tr("参数与功能开关")}</Link> {" "}{tr("调整；流程本身随代码发布。")}</>
         }
       />
       <Tabs

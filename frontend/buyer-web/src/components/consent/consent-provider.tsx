@@ -18,6 +18,7 @@ import {
   type ConsentState,
 } from "@/lib/consent";
 import type { ConsentBannerConfig } from "@/lib/site";
+import { useTranslations } from "next-intl";
 
 /**
  * Cookie 同意层（厂商中立，用户决定 #5）：首次访问横幅 + 偏好中心，GPC 自动视为退出出售 / 共享并显示已识别，
@@ -134,11 +135,9 @@ export function ConsentProvider({
 }
 
 function GpcNotice() {
+  const t = useTranslations("consent.consentProvider");
   return (
-    <p role="status" className="rounded border border-success-700 px-3 py-2 text-sm text-success-700" data-testid="gpc-notice">
-      Global Privacy Control signal detected. We have honored it as a request to opt out of the sale and sharing of
-      your personal information, and advertising cookies stay off.
-    </p>
+    <p role="status" className="rounded border border-success-700 px-3 py-2 text-sm text-success-700" data-testid="gpc-notice">{t("globalPrivacyControlSignalDetected")}</p>
   );
 }
 
@@ -158,25 +157,17 @@ function ConsentBanner({
   onSave: (c: { analytics: boolean; advertising: boolean }) => void;
   onManage: () => void;
 }) {
+  const t = useTranslations("consent.consentProvider");
   return (
     <section
-      aria-label="Cookie consent"
+      aria-label={t("cookieConsent")}
       className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface shadow-[0_-2px_8px_rgba(0,0,0,0.08)]"
     >
       <div className="mx-auto max-w-6xl space-y-3 px-4 py-4">
-        <h2 className="text-base font-semibold">{title ?? "Your cookie choices"}</h2>
-        <p className="text-sm">
-          {body ??
-            "We use essential cookies to run this site. With your permission we would also use analytics cookies to understand how the site is used. We do not load analytics or advertising tools unless you allow them."}
-          {legalPages && (
+        <h2 className="text-base font-semibold">{title ?? t("yourCookieChoices")}</h2>
+        <p className="text-sm">{body ?? t("weUseEssentialCookiesTo")}{legalPages && (
             <>
-              {" "}
-              See our{" "}
-              <Link className="text-brand-600 underline" href="/policies/notice-at-collection">
-                Notice at Collection
-              </Link>
-              .
-            </>
+              {t.rich("seeOurNoticeAtCollection", { link: (chunks) => <Link className="text-brand-600 underline" href="/policies/notice-at-collection">{chunks}</Link> })}</>
           )}
         </p>
         {gpc && <GpcNotice />}
@@ -185,23 +176,17 @@ function ConsentBanner({
             type="button"
             className="min-h-11 rounded-[var(--radius-control)] bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700"
             onClick={() => onSave({ analytics: true, advertising: !gpc })}
-          >
-            Accept all
-          </button>
+          >{t("acceptAll")}</button>
           <button
             type="button"
             className="min-h-11 rounded-[var(--radius-control)] border border-line px-4 text-sm font-medium text-ink hover:bg-surface-muted"
             onClick={() => onSave({ analytics: false, advertising: false })}
-          >
-            Reject non-essential
-          </button>
+          >{t("rejectNonEssential")}</button>
           <button
             type="button"
             className="min-h-11 rounded-[var(--radius-control)] px-4 text-sm font-medium text-brand-600 underline hover:bg-surface-muted"
             onClick={onManage}
-          >
-            Manage preferences
-          </button>
+          >{t("managePreferences")}</button>
         </div>
       </div>
     </section>
@@ -221,6 +206,7 @@ function PreferenceCenter({
   onSave: (c: { analytics: boolean; advertising: boolean }) => void;
   onClose: () => void;
 }) {
+  const t = useTranslations("consent.consentProvider");
   const [analytics, setAnalytics] = useState(initial.analytics);
   const [advertising, setAdvertising] = useState(initial.advertising);
   const dialog = useRef<HTMLDivElement>(null);
@@ -262,33 +248,31 @@ function PreferenceCenter({
         className="max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-lg bg-surface p-5"
         onKeyDown={onKeyDown}
       >
-        <h2 id="cookie-prefs-title" className="text-lg font-semibold">
-          Cookie preferences
-        </h2>
+        <h2 id="cookie-prefs-title" className="text-lg font-semibold">{t("cookiePreferences")}</h2>
         {gpc && <GpcNotice />}
         <fieldset className="space-y-3">
-          <legend className="sr-only">Cookie categories</legend>
+          <legend className="sr-only">{t("cookieCategories")}</legend>
           <Category
             id="cookie-necessary"
-            label="Strictly necessary"
-            description="Sign-in, cart, checkout security and remembering these choices. Always on."
+            label={t("strictlyNecessary")}
+            description={t("signInCartCheckoutSecurity")}
             checked
             disabled
           />
           <Category
             id="cookie-analytics"
-            label="Analytics"
-            description="Helps us understand which pages and products are used (Google Analytics 4 when enabled). No names, emails or addresses are sent."
+            label={t("analytics")}
+            description={t("helpsUsUnderstandWhichPages")}
             checked={analytics}
             onChange={setAnalytics}
           />
           <Category
             id="cookie-advertising"
-            label="Advertising"
+            label={t("advertising")}
             description={
               gpc
-                ? "Off because your browser sent a Global Privacy Control signal."
-                : "Used to measure and personalize ads. Turning this off opts you out of the sale and sharing of your personal information through cookies."
+                ? t("offBecauseYourBrowserSent")
+                : t("usedToMeasureAndPersonalize")
             }
             checked={advertising && !gpc}
             disabled={gpc}
@@ -296,33 +280,19 @@ function PreferenceCenter({
           />
         </fieldset>
         {legalPages && (
-          <p className="text-sm">
-            Learn more in our{" "}
-            <Link className="text-brand-600 underline" href="/policies/privacy">
-              Privacy Policy
-            </Link>{" "}
-            or visit{" "}
-            <Link className="text-brand-600 underline" href="/privacy-choices">
-              Your Privacy Choices
-            </Link>
-            .
-          </p>
+          <p className="text-sm">{t.rich("learnMoreInOurPrivacy", { link: (chunks) => <Link className="text-brand-600 underline" href="/policies/privacy">{chunks}</Link>, link2: (chunks) => <Link className="text-brand-600 underline" href="/privacy-choices">{chunks}</Link> })}</p>
         )}
         <div className="flex flex-wrap justify-end gap-2">
           <button
             type="button"
             className="min-h-11 rounded-[var(--radius-control)] border border-line px-4 text-sm font-medium text-ink hover:bg-surface-muted"
             onClick={onClose}
-          >
-            Cancel
-          </button>
+          >{t("cancel")}</button>
           <button
             type="button"
             className="min-h-11 rounded-[var(--radius-control)] bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700"
             onClick={() => onSave({ analytics, advertising: advertising && !gpc })}
-          >
-            Save choices
-          </button>
+          >{t("saveChoices")}</button>
         </div>
       </div>
     </div>
@@ -369,10 +339,9 @@ function Category({
 
 /** 页脚 “Cookie settings”：不受法律页面开关控制，撤回同意必须随时可用。 */
 export function CookieSettingsButton() {
+  const t = useTranslations("consent.consentProvider");
   const { openPreferences } = useConsent();
   return (
-    <button type="button" className="text-ink underline hover:text-brand-700" onClick={openPreferences}>
-      Cookie settings
-    </button>
+    <button type="button" className="text-ink underline hover:text-brand-700" onClick={openPreferences}>{t("cookieSettings")}</button>
   );
 }

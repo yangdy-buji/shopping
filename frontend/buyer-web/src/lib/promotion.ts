@@ -1,4 +1,9 @@
 import { request, newIdempotencyKey, formatMoney, type BuyerComponents } from "@yuanyuan/api-client";
+import { DEFAULT_LOCALE } from "@/i18n/config";
+import { codeText, type Translator } from "@/i18n/types";
+import { formatDate } from "@/lib/format";
+
+type T = Translator<"lib.promotion">;
 
 type S = BuyerComponents["schemas"];
 export type ClaimableCoupon = S["ClaimableCouponItem"];
@@ -35,45 +40,32 @@ function money(m?: { amount?: string; currency?: string }): string | null {
 }
 
 /** 券面（面向美国买家）：“$5 off”“10% off (up to $20)”“Free shipping”“Up to $8 off shipping”。 */
-export function couponHeadline(c: Face): string {
+export function couponHeadline(c: Face, t: T): string {
   if (c.type === "PERCENT_OFF") {
     const cap = money(c.maxDiscount);
-    return `${c.percentOff ?? ""}% off${cap ? ` (up to ${cap})` : ""}`;
+    const percent = String(c.percentOff ?? "");
+    return cap ? t("percentOffCapped", { percent, cap }) : t("percentOff", { percent });
   }
   if (c.type === "SHIPPING_OFF") {
     const cap = money(c.faceValue);
-    return cap ? `Up to ${cap} off shipping` : "Free shipping";
+    return cap ? t("shippingOffCapped", { cap }) : t("freeShipping");
   }
-  return `${money(c.faceValue) ?? ""} off`;
+  return t("amountOff", { amount: money(c.faceValue) ?? "" });
 }
 
 /** 门槛：“On orders of $50+” / “No minimum”。 */
-export function couponCondition(c: Face): string {
-  const t = c.threshold?.amount;
-  return t && t !== "0.00" && t !== "0" ? `On orders of ${money(c.threshold)}+` : "No minimum";
+export function couponCondition(c: Face, t: T): string {
+  const th = c.threshold?.amount;
+  return th && th !== "0.00" && th !== "0" ? t("minimum", { amount: money(c.threshold) ?? "" }) : t("noMinimum");
 }
 
 /** 到期日按业务时区（洛杉矶）展示。 */
-export function expiryText(iso?: string): string {
+export function expiryText(iso: string | undefined, t: T, locale: string = DEFAULT_LOCALE): string {
   if (!iso) return "";
-  const d = new Date(iso);
-  return `Expires ${d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/Los_Angeles" })}`;
+  return t("expires", { date: formatDate(iso, locale, { month: "short", day: "numeric", year: "numeric", timeZone: "America/Los_Angeles" }) });
 }
 
 /** 后端错误码 → 面向买家的文案（未知码用后端 message）。 */
-export function couponErrorText(code: string | undefined, fallback: string): string {
-  switch (code) {
-    case "PROMO_CLAIM_LIMIT":
-      return "You've already claimed this coupon.";
-    case "PROMO_TEMPLATE_EXHAUSTED":
-      return "This coupon has been fully claimed.";
-    case "PROMO_NOT_CLAIMABLE":
-      return "This coupon isn't available to you.";
-    case "PROMO_CODE_CHALLENGE_REQUIRED":
-      return "Too many attempts. Please try again later.";
-    case "COMMON_UNAUTHENTICATED":
-      return "Please sign in to claim coupons.";
-    default:
-      return fallback;
-  }
+export function couponErrorText(code: string | undefined, fallback: string, t: T): string {
+  return codeText(t, "error", code, fallback);
 }

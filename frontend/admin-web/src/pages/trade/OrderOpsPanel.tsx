@@ -4,24 +4,25 @@ import { Alert, App, Button, Descriptions, Form, Input, InputNumber, Modal, Spac
 import { useRef, useState } from "react";
 import { tradeAdminApi, type AddressChangePreview, type OrderDetail, type ReceiverInput } from "../../api";
 import { useStaffSession } from "../../session";
+import { t } from "../../i18n";
 
 /** 运营动作 → 按钮文案（判定来自后端 OrderActionPolicy，接口层不另写一套）。 */
 export const OPS_ACTIONS: Record<string, string> = {
-  FORCE_CLOSE: "强制关单",
-  CANCEL_BY_OPS: "代取消",
-  MODIFY_ADDRESS: "代改地址",
-  COMPLETE_BY_OPS: "代为完成",
-  POSTPONE_COMPLETION: "延后完成",
+  FORCE_CLOSE: t("强制关单"),
+  CANCEL_BY_OPS: t("代取消"),
+  MODIFY_ADDRESS: t("代改地址"),
+  COMPLETE_BY_OPS: t("代为完成"),
+  POSTPONE_COMPLETION: t("延后完成"),
 };
 
 /** 改地址不可改原因（后台文案）。 */
 export const ADDRESS_REASONS: Record<string, string> = {
-  OUTBOUND: "已有包裹出库，平台不可改，引导承运商改派",
-  LIMIT_REACHED: "已达本单改地址次数上限（上限见系统配置 trade.address-change.max）",
-  FEE_INCREASED: "改地址会使费用增加，一期不补款，可免费取消后重新下单",
-  UNDELIVERABLE: "新地址不可达（配送限制、PO Box、APO/FPO 等）",
-  AFTERSALE_IN_PROGRESS: "已有取消请求或进行中的售后",
-  NOT_MODIFIABLE: "当前状态不可改地址",
+  OUTBOUND: t("已有包裹出库，平台不可改，引导承运商改派"),
+  LIMIT_REACHED: t("已达本单改地址次数上限（上限见系统配置 trade.address-change.max）"),
+  FEE_INCREASED: t("改地址会使费用增加，一期不补款，可免费取消后重新下单"),
+  UNDELIVERABLE: t("新地址不可达（配送限制、PO Box、APO/FPO 等）"),
+  AFTERSALE_IN_PROGRESS: t("已有取消请求或进行中的售后"),
+  NOT_MODIFIABLE: t("当前状态不可改地址"),
 };
 
 type Pending = { code: string } | null;
@@ -47,7 +48,7 @@ export function OrderOpsPanel({ detail }: { detail: OrderDetail }) {
     await qc.invalidateQueries({ queryKey: ["admin-order-logs", orderNo] });
   };
   return (
-    <Space wrap aria-label="运营操作">
+    <Space wrap aria-label={t("运营操作")}>
       {actions.map((a) => (
         <Tooltip key={a.code} title={a.enabled ? undefined : a.reason}>
           <Button disabled={!a.enabled} onClick={() => setPending({ code: a.code ?? "" })}>
@@ -65,9 +66,9 @@ export function OrderOpsPanel({ detail }: { detail: OrderDetail }) {
               if (pending.code === "CANCEL_BY_OPS") await tradeAdminApi.cancelByOps(orderNo, reason);
               if (pending.code === "COMPLETE_BY_OPS") await tradeAdminApi.complete(orderNo, reason);
               if (pending.code === "POSTPONE_COMPLETION") await tradeAdminApi.postpone(orderNo, days ?? 3, reason);
-              await done(`${OPS_ACTIONS[pending.code]}成功`);
+              await done(t("{{value}}成功", { value: OPS_ACTIONS[pending.code] }));
             } catch (e) {
-              message.error(errorMessage(e, "操作失败"));
+              message.error(errorMessage(e, t("操作失败")));
             }
           }}
         />
@@ -76,7 +77,7 @@ export function OrderOpsPanel({ detail }: { detail: OrderDetail }) {
         <AddressModal
           parentOrderNo={detail.parentOrderNo ?? ""}
           onCancel={() => setPending(null)}
-          onDone={(refund) => done(refund && refund !== "0.00" ? `地址已修改，差额 $${refund} 原路退回` : "地址已修改")}
+          onDone={(refund) => done(refund && refund !== "0.00" ? t("地址已修改，差额 ${{refund}} 原路退回", { refund }) : t("地址已修改"))}
         />
       )}
     </Space>
@@ -98,8 +99,8 @@ function ReasonModal({
     <Modal
       open
       title={OPS_ACTIONS[code]}
-      okText="确认"
-      cancelText="取消"
+      okText={t("确认")}
+      cancelText={t("取消")}
       confirmLoading={busy}
       onCancel={onCancel}
       onOk={async () => {
@@ -119,12 +120,12 @@ function ReasonModal({
     >
       <Form form={form} layout="vertical" initialValues={{ days: 3 }}>
         {code === "POSTPONE_COMPLETION" && (
-          <Form.Item name="days" label="延后天数" rules={[{ required: true }]}>
-            <InputNumber min={1} max={30} aria-label="延后天数" />
+          <Form.Item name="days" label={t("延后天数")} rules={[{ required: true }]}>
+            <InputNumber min={1} max={30} aria-label={t("延后天数")} />
           </Form.Item>
         )}
-        <Form.Item name="reason" label="原因" rules={[{ required: true, message: "请填写原因" }]}>
-          <Input.TextArea aria-label="原因" rows={3} maxLength={200} />
+        <Form.Item name="reason" label={t("原因")} rules={[{ required: true, message: t("请填写原因") }]}>
+          <Input.TextArea aria-label={t("原因")} rows={3} maxLength={200} />
         </Form.Item>
       </Form>
     </Modal>
@@ -158,7 +159,7 @@ function AddressModal({
     try {
       setPreview(await tradeAdminApi.previewAddressChange(parentOrderNo, receiver()));
     } catch (e) {
-      message.error(errorMessage(e, "试算失败"));
+      message.error(errorMessage(e, t("试算失败")));
     }
   };
   const submit = async () => {
@@ -175,7 +176,7 @@ function AddressModal({
       await onDone(r.refundAmount?.amount);
     } catch (e) {
       key.current = newIdempotencyKey();
-      message.error(errorMessage(e, "修改失败"));
+      message.error(errorMessage(e, t("修改失败")));
     } finally {
       setBusy(false);
     }
@@ -183,9 +184,9 @@ function AddressModal({
   return (
     <Modal
       open
-      title="代改地址"
-      okText="确认修改"
-      cancelText="取消"
+      title={t("代改地址")}
+      okText={t("确认修改")}
+      cancelText={t("取消")}
       okButtonProps={{ disabled: !preview?.modifiable }}
       confirmLoading={busy}
       onCancel={onCancel}
@@ -199,42 +200,42 @@ function AddressModal({
           if (Object.keys(changed).some((k) => k !== "reason")) setPreview(undefined);
         }}
       >
-        <Form.Item name="name" label="收件人" rules={[{ required: true }]}>
-          <Input aria-label="收件人" />
+        <Form.Item name="name" label={t("收件人")} rules={[{ required: true }]}>
+          <Input aria-label={t("收件人")} />
         </Form.Item>
-        <Form.Item name="phone" label="电话">
-          <Input aria-label="电话" />
+        <Form.Item name="phone" label={t("电话")}>
+          <Input aria-label={t("电话")} />
         </Form.Item>
-        <Form.Item name="line1" label="地址行 1" rules={[{ required: true }]}>
-          <Input aria-label="地址行 1" />
+        <Form.Item name="line1" label={t("地址行 1")} rules={[{ required: true }]}>
+          <Input aria-label={t("地址行 1")} />
         </Form.Item>
-        <Form.Item name="line2" label="地址行 2">
-          <Input aria-label="地址行 2" />
+        <Form.Item name="line2" label={t("地址行 2")}>
+          <Input aria-label={t("地址行 2")} />
         </Form.Item>
         <Space>
-          <Form.Item name="city" label="城市" rules={[{ required: true }]}>
-            <Input aria-label="城市" />
+          <Form.Item name="city" label={t("城市")} rules={[{ required: true }]}>
+            <Input aria-label={t("城市")} />
           </Form.Item>
-          <Form.Item name="state" label="州" rules={[{ required: true, len: 2 }]}>
-            <Input aria-label="州" maxLength={2} />
+          <Form.Item name="state" label={t("州")} rules={[{ required: true, len: 2 }]}>
+            <Input aria-label={t("州")} maxLength={2} />
           </Form.Item>
-          <Form.Item name="zip" label="邮编" rules={[{ required: true }]}>
-            <Input aria-label="邮编" maxLength={10} />
+          <Form.Item name="zip" label={t("邮编")} rules={[{ required: true }]}>
+            <Input aria-label={t("邮编")} maxLength={10} />
           </Form.Item>
         </Space>
-        <Form.Item name="reason" label="原因" rules={[{ required: true, message: "请填写原因" }]}>
-          <Input.TextArea aria-label="原因" rows={2} maxLength={200} />
+        <Form.Item name="reason" label={t("原因")} rules={[{ required: true, message: t("请填写原因") }]}>
+          <Input.TextArea aria-label={t("原因")} rows={2} maxLength={200} />
         </Form.Item>
-        <Button onClick={check}>试算</Button>
+        <Button onClick={check}>{t("试算")}</Button>
       </Form>
       {preview && !preview.modifiable && (
         <Alert type="warning" style={{ marginTop: 12 }} message={ADDRESS_REASONS[preview.reasonCode ?? ""] ?? preview.reasonCode} />
       )}
       {preview?.modifiable && (
-        <Descriptions size="small" column={1} style={{ marginTop: 12 }} aria-label="试算结果">
-          <Descriptions.Item label="应退差额">${preview.refundAmount?.amount ?? "0.00"}</Descriptions.Item>
-          <Descriptions.Item label="新的预计送达">{preview.newLatestDelivery ?? "不变"}</Descriptions.Item>
-          <Descriptions.Item label="剩余可改次数">{preview.remainingChanges}</Descriptions.Item>
+        <Descriptions size="small" column={1} style={{ marginTop: 12 }} aria-label={t("试算结果")}>
+          <Descriptions.Item label={t("应退差额")}>${preview.refundAmount?.amount ?? "0.00"}</Descriptions.Item>
+          <Descriptions.Item label={t("新的预计送达")}>{preview.newLatestDelivery ?? t("不变")}</Descriptions.Item>
+          <Descriptions.Item label={t("剩余可改次数")}>{preview.remainingChanges}</Descriptions.Item>
         </Descriptions>
       )}
     </Modal>

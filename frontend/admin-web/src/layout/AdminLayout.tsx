@@ -8,6 +8,7 @@ import { MENU, filterMenu, type MenuNode } from "../menu";
 import { adminApi } from "../api";
 import { PresenceControl } from "../pages/cs/PresenceControl";
 import { useStaffSession } from "../session";
+import { t } from "../i18n";
 
 function toItems(nodes: MenuNode[]): MenuProps["items"] {
   return nodes.map((n) => ({
@@ -32,14 +33,14 @@ export function AdminLayout() {
   const canHandleCases = permissions.includes("cs:case") || permissions.includes("*");
 
   if (session.isPending) {
-    return <Spin size="large" fullscreen tip="加载中" />;
+    return <Spin size="large" fullscreen tip={t("加载中")} />;
   }
   if (session.error instanceof ApiError && session.error.isUnauthenticated) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
   if (session.isError) {
     const err = session.error as ApiError;
-    return <Result status="error" title="加载失败" subTitle={`${err.message}${err.traceId ? `（追踪号 ${err.traceId}）` : ""}`} />;
+    return <Result status="error" title={t("加载失败")} subTitle={`${err.message}${err.traceId ? t("（追踪号 {{traceId}}）", { traceId: err.traceId }) : ""}`} />;
   }
 
   if (session.data?.mustChangePassword && location.pathname !== "/account/password") {
@@ -56,8 +57,7 @@ export function AdminLayout() {
     <Layout style={{ minHeight: "100vh" }}>
       <Layout.Sider breakpoint="lg" collapsible theme="light">
         <Typography.Title level={5} style={{ padding: 16, margin: 0 }}>
-          管理后台
-        </Typography.Title>
+          {t("管理后台")}</Typography.Title>
         <Menu mode="inline" items={items} selectedKeys={[location.pathname]} onClick={({ key }) => navigate(key)} />
       </Layout.Sider>
       <Layout>
@@ -66,11 +66,9 @@ export function AdminLayout() {
             {canHandleCases && <PresenceControl />}
             <span>{session.data?.displayName}</span>
             <Button size="small" onClick={() => navigate("/account/password")}>
-              修改密码
-            </Button>
+              {t("修改密码")}</Button>
             <Button size="small" onClick={logout}>
-              退出
-            </Button>
+              {t("退出")}</Button>
           </Space>
         </Layout.Header>
         <Layout.Content style={{ margin: 24 }}>

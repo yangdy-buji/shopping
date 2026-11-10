@@ -4,12 +4,14 @@ import { request } from "@yuanyuan/api-client";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useTranslations } from "next-intl";
 
 /**
  * 新设备提醒邮件里的“不是我”确认页：点击按钮才登出那台设备（邮件网关预取链接不会触发登出）。
  * 不要求登录：令牌本身就是一次性凭证。
  */
 export function RevokeDevice() {
+  const t = useTranslations("account.revokeDevice");
   const token = useSearchParams().get("token");
   const [state, setState] = useState<"idle" | "busy" | "done" | "invalid" | "error">(token ? "idle" : "invalid");
 
@@ -25,24 +27,18 @@ export function RevokeDevice() {
 
   return (
     <div className="mx-auto max-w-md space-y-4">
-      <h1 className="text-2xl font-semibold">Wasn&apos;t you?</h1>
+      <h1 className="text-2xl font-semibold">{t("wasntYou")}</h1>
       {state === "done" ? (
-        <p role="status">
-          That device has been signed out. We recommend <a href="/login" className="underline">signing in</a> and reviewing your signed-in devices.
-        </p>
+        <p role="status">{t.rich("thatDeviceHasBeenSigned", { link: (chunks) => <a href="/login" className="underline">{chunks}</a> })}</p>
       ) : state === "invalid" ? (
-        <p role="status">This link has already been used or has expired.</p>
+        <p role="status">{t("thisLinkHasAlreadyBeen")}</p>
       ) : (
         <>
-          <p>If you didn&apos;t just sign in, sign that device out now. Your other devices stay signed in.</p>
+          <p>{t("ifYouDidntJustSign")}</p>
           {state === "error" && (
-            <p role="alert" className="text-danger-600">
-              Something went wrong. Please try again.
-            </p>
+            <p role="alert" className="text-danger-600">{t("somethingWentWrongPleaseTry")}</p>
           )}
-          <Button variant="danger" loading={state === "busy"} onClick={revoke}>
-            Sign out that device
-          </Button>
+          <Button variant="danger" loading={state === "busy"} onClick={revoke}>{t("signOutThatDevice")}</Button>
         </>
       )}
     </div>

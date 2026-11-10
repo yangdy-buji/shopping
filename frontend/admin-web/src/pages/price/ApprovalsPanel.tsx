@@ -3,6 +3,7 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Form, Input, Modal, Space, Table, Tag } from "antd";
 import { useState } from "react";
 import { HIT_LABEL, PRICE_TYPE_LABEL, money, priceApi, time, type PriceApprovalItem } from "./priceApi";
+import { t as tr } from "../../i18n";
 
 /** 待审批改价（触发护栏且需主管审批）：通过即生效；驳回须填原因；不能审批自己发起的改价（后端校验）。 */
 export function ApprovalsPanel() {
@@ -15,11 +16,11 @@ export function ApprovalsPanel() {
   const decide = async (r: PriceApprovalItem, approve: boolean, reason?: string) => {
     try {
       await priceApi.decide(r.id!, approve, reason);
-      message.success(approve ? "已通过，价格已生效" : "已驳回");
+      message.success(approve ? tr("已通过，价格已生效") : tr("已驳回"));
       setRejecting(undefined);
       qc.invalidateQueries({ queryKey: ["price-approvals"] });
     } catch (e) {
-      message.error(errorMessage(e, "操作失败"));
+      message.error(errorMessage(e, tr("操作失败")));
     }
   };
 
@@ -32,37 +33,34 @@ export function ApprovalsPanel() {
         dataSource={list.data?.items}
         pagination={{ current: page, pageSize: 20, total: list.data?.total, onChange: setPage }}
         columns={[
-          { title: "提交时间", dataIndex: "createdAt", render: time },
+          { title: tr("提交时间"), dataIndex: "createdAt", render: time },
           { title: "offer", dataIndex: "offerId" },
-          { title: "类型", dataIndex: "priceType", render: (t: string) => PRICE_TYPE_LABEL[t] ?? t },
-          { title: "当前价", dataIndex: "currentAmount", render: money },
-          { title: "新价", dataIndex: "newAmount", render: money },
-          { title: "命中护栏", dataIndex: "hits", render: (hits: string[] = []) => hits.map((h) => <Tag key={h} color="orange">{HIT_LABEL[h] ?? h}</Tag>) },
-          { title: "发起人", dataIndex: "operatorId" },
-          { title: "原因", dataIndex: "reason" },
+          { title: tr("类型"), dataIndex: "priceType", render: (t: string) => PRICE_TYPE_LABEL[t] ?? t },
+          { title: tr("当前价"), dataIndex: "currentAmount", render: money },
+          { title: tr("新价"), dataIndex: "newAmount", render: money },
+          { title: tr("命中护栏"), dataIndex: "hits", render: (hits: string[] = []) => hits.map((h) => <Tag key={h} color="orange">{HIT_LABEL[h] ?? h}</Tag>) },
+          { title: tr("发起人"), dataIndex: "operatorId" },
+          { title: tr("原因"), dataIndex: "reason" },
           {
-            title: "操作",
+            title: tr("操作"),
             render: (_, r) => (
               <Space>
                 <Button size="small" type="primary" onClick={() => decide(r, true)}>
-                  通过
-                </Button>
+                  {tr("通过")}</Button>
                 <Button size="small" danger onClick={() => setRejecting(r)}>
-                  驳回
-                </Button>
+                  {tr("驳回")}</Button>
               </Space>
             ),
           },
         ]}
       />
-      <Modal title="驳回改价" open={!!rejecting} onCancel={() => setRejecting(undefined)} footer={null} destroyOnHidden>
+      <Modal title={tr("驳回改价")} open={!!rejecting} onCancel={() => setRejecting(undefined)} footer={null} destroyOnHidden>
         <Form layout="vertical" onFinish={(v: { reason: string }) => decide(rejecting!, false, v.reason)}>
-          <Form.Item label="驳回原因" name="reason" rules={[{ required: true }]}>
+          <Form.Item label={tr("驳回原因")} name="reason" rules={[{ required: true }]}>
             <Input />
           </Form.Item>
           <Button type="primary" danger htmlType="submit">
-            确认驳回
-          </Button>
+            {tr("确认驳回")}</Button>
         </Form>
       </Modal>
     </>

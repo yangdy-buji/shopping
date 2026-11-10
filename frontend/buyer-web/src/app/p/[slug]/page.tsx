@@ -1,5 +1,6 @@
 import { ApiError } from "@yuanyuan/api-client";
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { ProductDetail } from "@/components/product/product-detail";
@@ -38,7 +39,10 @@ async function load({ params, searchParams }: Props): Promise<Loaded> {
 
 export async function generateMetadata(props: Props): Promise<Metadata> {
   const loaded = await load(props);
-  if (loaded.kind === "gone") return { title: "No longer available", robots: { index: false } };
+  if (loaded.kind === "gone") {
+    const tm = await getTranslations("page.p.slug");
+    return { title: tm("metaGoneTitle"), robots: { index: false } };
+  }
   const { page } = loaded;
   const description = page.bulletPoints?.length ? page.bulletPoints.join(" ").slice(0, 300) : undefined;
   return {

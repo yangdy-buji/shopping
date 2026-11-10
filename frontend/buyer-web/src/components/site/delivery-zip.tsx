@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
+import { useTranslations } from "next-intl";
 
 const ZIP_KEY = "shop.deliveryZip";
 
@@ -19,6 +20,7 @@ const subscribeNever = () => () => undefined;
  * 手机顶栏不显示（商品页有输入框）。
  */
 export function DeliveryZip() {
+  const t = useTranslations("site.deliveryZip");
   // 服务端渲染为空，水合后读本地存储（不在 effect 里 setState）
   const stored = useSyncExternalStore(subscribeNever, readZip, () => "");
   const [saved, setSaved] = useState<string>();
@@ -41,7 +43,7 @@ export function DeliveryZip() {
     return (
       <span className="hidden items-center gap-1 md:flex">
         <input
-          aria-label="Delivery ZIP code"
+          aria-label={t("deliveryZIPCode")}
           inputMode="numeric"
           maxLength={5}
           value={draft}
@@ -49,9 +51,7 @@ export function DeliveryZip() {
           onKeyDown={(e) => e.key === "Enter" && save()}
           className="w-20 rounded border border-line px-2 py-1 text-sm"
         />
-        <button type="button" onClick={save} className="text-sm text-ink underline">
-          Save
-        </button>
+        <button type="button" onClick={save} className="text-sm text-ink underline">{t("save")}</button>
       </span>
     );
   }
@@ -64,7 +64,7 @@ export function DeliveryZip() {
       }}
       className="hidden text-sm text-ink hover:underline md:inline"
     >
-      {zip ? `Deliver to ${zip}` : "Set delivery ZIP"}
+      {zip ? t("deliverTo", { zip }) : t("setDeliveryZIP")}
     </button>
   );
 }
