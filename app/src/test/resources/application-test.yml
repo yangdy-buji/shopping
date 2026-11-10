@@ -1,3 +1,12 @@
+# 测试的 Tomcat（含管理端口）只绑回环 IPv4（变更 iteration-5 #606）。默认绑通配 [::]（双栈），而 Colima 为容器发布端口时
+# 由 ssh 在宿主机监听 IPv4 *:<端口>；随机端口恰好与某个容器的映射端口相同时两者都能绑上，测试访问 http://localhost:<端口>
+# 解析到 127.0.0.1，更具体的 IPv4 监听胜出，请求落到容器上（ListingProtocolIntegrationTest 404 / 403、拿不到 XSRF Cookie，
+# 应用一次请求都没收到）。绑 127.0.0.1 后本进程是 127.0.0.1 上最具体的监听。
+server:
+  address: 127.0.0.1
+management:
+  server:
+    address: 127.0.0.1
 # 测试专用的固定密钥（不是秘密）
 shop:
   security:

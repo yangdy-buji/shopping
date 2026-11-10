@@ -21,7 +21,7 @@ export function RecallDetailPage() {
       refresh(d);
       message.success(t("已推进一轮"));
     },
-    onError: (e) => message.error(errorMessage(e, t("推进失败"))),
+    onError: (e) => void message.error(errorMessage(e, t("推进失败"))),
   });
   const close = useMutation({
     mutationFn: () => recallApi.close(recallNo, detail.data?.recall?.version ?? 0),
@@ -29,7 +29,7 @@ export function RecallDetailPage() {
       message.success(t("召回已结束"));
       qc.invalidateQueries({ queryKey: ["recall", recallNo] });
     },
-    onError: (e) => message.error(errorMessage(e, t("结束召回失败"))),
+    onError: (e) => void message.error(errorMessage(e, t("结束召回失败"))),
   });
   const r = detail.data?.recall;
   const p = detail.data?.progress;

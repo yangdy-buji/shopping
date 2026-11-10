@@ -1,5 +1,5 @@
 # CI 门禁（工程与交付规范 §5；一期实施计划 §8）。按改动路径决定执行哪些作业。
-# 运行在 GitHub Actions（yangdy-buji/shopping）；内部 Gogs 远端无 CI。
+# 运行在 GitHub Actions（voyageseekllc/shopping）；内部 Gogs 远端无 CI。
 name: ci
 
 on:

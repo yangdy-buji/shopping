@@ -904,7 +904,8 @@ test.describe("管理后台写操作", () => {
       await toast(page, body.message);
       await expect(modal).toBeVisible();
       await modal.getByRole("button", { name: button("取消") }).click();
-      await expect(modal).toHaveCount(0);
+      // AntD Modal 关闭后默认保留 DOM（只隐藏），断言不可见而不是不存在
+      await expect(modal).toBeHidden();
       const rejected = (await call(api, "GET", base)) as Release[];
       expect(rejected.filter((r) => r.status === "STAGED").length).toBe(stagingRows);
       expect(rejected.find((r) => r.version === buildVersion)?.status).toBe(current?.status);

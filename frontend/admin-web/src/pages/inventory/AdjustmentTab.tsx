@@ -39,7 +39,7 @@ export function AdjustmentTab() {
     qc.invalidateQueries({ queryKey: ["inv-stocks"] });
     qc.invalidateQueries({ queryKey: ["inv-logs"] });
   };
-  const fail = (e: unknown) => message.error(errorMessage(e, tr("操作失败")));
+  const fail = (e: unknown) => void message.error(errorMessage(e, tr("操作失败")));
   const [form] = Form.useForm<FormValues>();
   const type = Form.useWatch("type", form);
 

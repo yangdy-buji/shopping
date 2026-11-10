@@ -19,7 +19,7 @@ export function WarehousesPage() {
   const [areasOf, setAreasOf] = useState<WarehouseItem>();
   const list = useQuery({ queryKey: ["wh-list"], queryFn: warehouseApi.list });
   const refresh = () => qc.invalidateQueries({ queryKey: ["wh-list"] });
-  const fail = (e: unknown) => message.error(errorMessage(e, t("操作失败")));
+  const fail = (e: unknown) => void message.error(errorMessage(e, t("操作失败")));
 
   const toggle = (w: WarehouseItem) => {
     const next = w.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE";

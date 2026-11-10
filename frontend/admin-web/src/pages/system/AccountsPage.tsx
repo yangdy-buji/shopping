@@ -17,7 +17,7 @@ export function AccountsPage() {
   const roles = useQuery({ queryKey: ["admin-roles"], queryFn: adminApi.roles });
   const roleOptions = (roles.data ?? []).map((r) => ({ value: r.roleId!, label: r.name }));
   const refresh = () => qc.invalidateQueries({ queryKey: ["admin-accounts"] });
-  const fail = (e: unknown) => message.error(errorMessage(e, t("操作失败")));
+  const fail = (e: unknown) => void message.error(errorMessage(e, t("操作失败")));
 
   const act = useMutation({ mutationFn: (f: () => Promise<unknown>) => f(), onSuccess: refresh, onError: fail });
 

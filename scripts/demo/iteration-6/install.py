@@ -76,6 +76,9 @@ class InstallDemo(I3.Demo):
             {
                 "providerCode": f"DEMO-{self.tag}",
                 "providerType": "SELF",
+                # 同一天同一窗口有多家服务方时，买家时段按优先级（小者先）只取一家（ServiceSlots 合并）；
+                # dev 上历次演示留下的服务方都是缺省 10，本次用 1 才不会被它们遮住（验证修复 iteration-5 #600）
+                "priority": 1,
                 "name": f"Demo Install Team {self.tag}",
                 "contactPhone": "+12015550100",
                 "contactEmail": "team@example.test",
@@ -265,6 +268,16 @@ class InstallDemo(I3.Demo):
             f"WHERE i.item_id = {int(item)} ORDER BY a.id DESC LIMIT 1"
         )
 
+    def retire_provider(self):
+        """演示结束后停用本次服务方，免得它（优先级 1）遮住下一次演示的服务方。失败只提示，不影响结论。"""
+        if not getattr(self, "provider", None):
+            return
+        try:
+            self.admin.post(f"/api/admin/v1/service/providers/{self.provider}/suspend", {"reason": f"demo {self.tag} 结束"})
+            print(f"  已停用本次服务方 {self.provider}")
+        except Exception as e:  # noqa: BLE001 —— 收尾动作
+            print(f"  停用本次服务方失败（不影响结论）：{e}")
+
     def own_slots(self, slots: list[dict], n: int, what: str, min_lead: dt.timedelta | None = MIN_LEAD) -> list[str]:
         """从可约时段里挑本次演示自建服务方的、可约的、开始时间距现在超过 min_lead 的前 n 个（验证修复 iteration-5 #594）。
 
@@ -447,6 +460,7 @@ def main():
                         fn()
             finally:
                 demo.restore_cooling()
+        demo.retire_provider()
     except (DemoError, urllib.error.URLError, KeyError, TypeError, ValueError, IndexError) as e:
         print(f"\n演示中止：{type(e).__name__}: {e}", file=sys.stderr)
         return demo.report(aborted=True)

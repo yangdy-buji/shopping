@@ -587,3 +587,16 @@ dev main 81ef18d 全量功能验证发现的 1 个功能缺陷（D1）与 4 个�
 | 597 | 未验证项 | ① D1 没有对真实 buyer-web（Next.js）验证，部署后以 #592 的指标为准；② #591：单测只经过 `LogisticsChannelConfiguration`（`LogisticsTimeoutTest`），PayPal 与 Stripe Tax 的 Bean 配置单测不经过，靠门禁集成测试（`PayPalFlowIntegrationTest`、`TaxPromotionIntegrationTest`）；面单下载由 `EasyPostMockAdapterTest`（Testcontainers）覆盖；③ #593 的重新登录分支、#594 的筛选、#596 的已发布分支只做了语法 / 类型检查与 lint，需在 dev 重跑 ftc-delay.py、install.py、small-functions.py、walk-admin-write 验证；#598、#599 的修改同样只做了语法检查（small-functions 第 6 步的解析写法与协调人包装运行 sf_wrap2.py 相同，那次 23 项全过），需重跑 small-functions.py、remaining.py |
 | 598 | 演示：small-functions.py 第 6 步 | 购物车 `components` 是按组件名为键的对象：改为 `.values()` 迭代、取 `data.cartItemId`（原来直接迭代 dict 拿到键字符串并取不存在的 lineKey → AttributeError）；激活演示属性定义后登记清理：中止时若仍 ACTIVE 则按最新版本 deprecate（原来中止会留下 ACTIVE 定义，如 dev 上的 plat.f2_067337） | 脚本问题 | — | 记录 |
 | 599 | 演示：remaining.py 第 3 步 | 测试文章建好后 try/finally：无论成败都按最新版本号下线（原来“5 秒内可见”失败中止时文章留在帮助中心，如 demo-g-d10c00）；“买家站 5 秒内看到第 2 版”仍是断言，D1（#590）修复后应通过，dev 验证记录里此前实测 61.3 秒（只靠 TTL） | 脚本问题；断言用来验证 D1 | 买家端前端架构（发布即失效） | 记录 | 如实记录 | — | 记录 |
+
+## 验证修复二（#600–#609，分支 fix/alert-templates）
+
+| # | 事项 | 处理 | 性质 | 设计分页 |
+|---|---|---|---|---|
+| 600 | 演示：install.py 场景 B 时段被遮住 | 买家时段按“日期 + 窗口”合并、同键按服务方优先级只取一家（ServiceSlots）；dev 上历次演示留下 138 个服务方都是缺省优先级 10，本次服务方的时段被遮住，#594 的筛选因此找不到可约时段。改为建服务方时传 `priority: 1`，演示结束后 suspend 本次服务方，免得遮住下一次 | 脚本问题 | 履约（送装） |
+| 601 | 告警注解模板展开失败 | 9 条规则（28 处）的 summary 写 `$$labels.x` / `$$values.A.Value`，依据是“provisioning 做环境变量替换，$ 写成 $$”。Grafana 13.3（otel-lgtm 0.39）的告警 provisioning 不还原 `$$`，模板展开报 `Error in expanding template`，告警照发但摘要是错误文本（2026-11-10 staging 演练从 grafana.log 发现，shop-job-items-failed）。改为 `.Labels.x` / `.Values.A.Value`（不含 $，替换与否都正确） | 缺陷 | 可观测性 / 告警 |
+| 602 | 告警规则校验加注解检查 | `scripts/check-alert-rules.py` 解析 summary / description：含 `$` 或 `{{` `}}` 不成对即失败；对旧文件报 28 处，现文件 0 处；自测 2 条 | 守护 | 工程与交付 |
+| 603 | 演示：preferences.py 第 3 步等待 | 触发弃购任务前等待由 2 秒改为 35 秒：worker 侧 sys_config 最多缓存 30 秒，新开关与 min-age 未传播时任务不发信 | 脚本问题 | 通知 |
+| 604 | 仓库迁移 | GitHub 远端由 yangdy-buji/shopping 迁到 voyageseekllc/shopping（原账号写入因邮箱验证受限）；自托管 runner 重新注册（launchd `actions.runner.voyageseekllc-shopping.shopping-dev-mac`），仓库变量 STAGING_SYNTHETIC_ENABLED 已复制；CLAUDE.md、runner runbook、ci.yml 注释同步 | 运维 | 工程与交付 |
+| 605 | 后台：mutation 回调返回 antd message 的 thenable | `const fail = (e) => message.error(...)` 之类箭头函数直接返回 `message.xxx()`；antd 返回的是“提示关闭时才 resolve”的 thenable，TanStack Query 会 await onError / onSuccess 的返回值，mutation 一直 pending：按钮转圈、弹窗取消不了，直到提示消失（dev 技能包“暂存当前版本”对已发布版本 409 后复现，组件测试复现）。22 处统一改为 `=> void message.xxx(...)`；`src/callbacks.test.ts` 扫描源码拦截；技能包页补 409 组件测试；E2E 已发布分支断言改为 `toBeHidden()`（antd 关闭后保留 DOM） | 缺陷 | 管理后台 |
+
+| 606 | 测试：随机端口被 Colima 端口转发遮蔽 | 门禁偶发 `ListingProtocolIntegrationTest` 3 个用例毫秒级失败（loginAdmin 拿不到 XSRF Cookie、技能包 404、MCP 期望 401 得到 403）。不是测试顺序依赖：同样“VirtualGoods → ListingProtocol”顺序单独跑通过；失败那轮该上下文从未初始化 DispatcherServlet，应用一个请求都没收到。根因：Tomcat 默认绑通配 `[::]`（双栈），Colima 发布容器端口时 ssh 在宿主机监听 IPv4 `*:<端口>`，随机端口撞上时两者都能绑上，`http://localhost:<端口>` 解析到 127.0.0.1 由 IPv4 监听接走（以 mailpit 容器 + Java HttpServer 复现：通配绑定 → 容器 404，绑 127.0.0.1 → 本进程 200）。修复只在测试：`application-test.yml` 设 `server.address` / `management.server.address` = 127.0.0.1；`RedisDownAtStartupIntegrationTest` 订阅恢复等待 60 → 120 秒（顺序复现不出依赖，满载时重连退避拉长）。生产行为不变 | 测试 | 工程与交付 |

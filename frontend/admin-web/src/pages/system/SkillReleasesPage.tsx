@@ -40,7 +40,7 @@ export function SkillReleasesPage() {
     qc.invalidateQueries({ queryKey: ["skill-overview"] });
     qc.invalidateQueries({ queryKey: ["skill-releases"] });
   };
-  const fail = (e: unknown) => message.error(errorMessage(e, t("操作失败")));
+  const fail = (e: unknown) => void message.error(errorMessage(e, t("操作失败")));
   const stage = useMutation({
     mutationFn: adminApi.stageSkillRelease,
     onSuccess: () => {

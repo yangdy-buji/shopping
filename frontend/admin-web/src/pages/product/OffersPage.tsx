@@ -57,7 +57,7 @@ export const REVIEW_STATUS: Record<string, { color?: string; label: string }> = 
 
 function useFail() {
   const { message } = App.useApp();
-  return (e: unknown) => message.error(errorMessage(e, t("操作失败")));
+  return (e: unknown) => void message.error(errorMessage(e, t("操作失败")));
 }
 
 /** 商品管理（管理后台 #28 商品列表、#29 商品编辑、#18 产品库）：价格在“价格管理”页编辑。 */
@@ -343,7 +343,7 @@ function OfferDrawer({ offerId, onClose, onSaved }: { offerId: string; onClose: 
             onFinish={async (v) => {
               try {
                 const r = await offerApi.update(offerId, toOfferRequest(v, { version: o.version }));
-                r.issues?.forEach((i) => message.warning(i.message));
+                r.issues?.forEach((i) => void message.warning(i.message));
                 message.success(r.onShelf ? t("已保存并上架") : t("已保存"));
                 onSaved();
                 void offer.refetch();
@@ -444,7 +444,7 @@ function NewOfferDrawer({ onClose, onSaved }: { onClose: () => void; onSaved: ()
                 const r = await offerApi.create(
                   toOfferRequest(v, { productId: target.productId, submissionId: target.submissionId, requestId: crypto.randomUUID() }),
                 );
-                r.issues?.forEach((i) => message.warning(i.message));
+                r.issues?.forEach((i) => void message.warning(i.message));
                 message.success(t("已创建"));
                 onSaved();
                 onClose();

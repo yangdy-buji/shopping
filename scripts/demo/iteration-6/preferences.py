@@ -143,7 +143,7 @@ class PreferenceDemo(it3.Demo):
         self.set_config("notification.abandoned-cart.min-age", "PT1S")
         offer = self.args.offer or self.pick_offer()
         self.buyer_in.post("/api/buyer/v1/cart/items", {"offerId": offer, "quantity": "1"})
-        time.sleep(2)  # min-age PT1S
+        time.sleep(35)  # sys_config 在 worker 侧最多缓存 30 秒：等新的开关与 min-age 传播到 worker 再触发任务
         self.admin.post("/api/admin/v1/system/jobs/notification.abandoned-cart/run", {"reason": f"demo {self.tag}"})
         mail_id = self.wait(lambda: self.mail_with_subject(self.email_in, "left items in your cart"), 300, "弃购邮件")
         detail, headers = self.mail_detail(mail_id)

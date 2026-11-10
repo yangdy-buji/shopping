@@ -27,7 +27,7 @@ export function ApiKeysPage() {
   const [issued, setIssued] = useState<CreatedApiKey>();
   const keys = useQuery({ queryKey: ["open-api-keys"], queryFn: adminApi.apiKeys });
   const refresh = () => qc.invalidateQueries({ queryKey: ["open-api-keys"] });
-  const fail = (e: unknown) => message.error(errorMessage(e, t("操作失败")));
+  const fail = (e: unknown) => void message.error(errorMessage(e, t("操作失败")));
   const revoke = useMutation({ mutationFn: adminApi.revokeApiKey, onSuccess: refresh, onError: fail });
 
   return (

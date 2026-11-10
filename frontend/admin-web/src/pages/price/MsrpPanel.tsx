@@ -46,7 +46,7 @@ function Evidence({ value, priceId }: { value?: string; priceId?: string }) {
     const open = () =>
       priceApi.msrpEvidenceUrl(priceId, value).then(
         (r) => window.open(r.url, "_blank", "noopener"),
-        (e) => message.error(errorMessage(e, t("打开失败"))),
+        (e) => void message.error(errorMessage(e, t("打开失败"))),
       );
     return (
       <Button size="small" type="link" onClick={open}>

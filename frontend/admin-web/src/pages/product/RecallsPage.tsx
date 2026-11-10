@@ -55,7 +55,7 @@ export function RecallsPage() {
       qc.invalidateQueries({ queryKey: ["recalls"] });
       if (r.recallNo) navigate(`/recalls/${r.recallNo}`);
     },
-    onError: (e) => message.error(errorMessage(e, t("发起召回失败"))),
+    onError: (e) => void message.error(errorMessage(e, t("发起召回失败"))),
   });
 
   return (
