@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
 import { RequireBuyer } from "@/components/account/require-buyer";
 import { MyCoupons } from "@/components/promotion/coupons";
+import { getTranslations } from "next-intl/server";
 
-export const metadata: Metadata = { title: "Your coupons", robots: { index: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("page.account.coupons");
+  return { title: t("metaTitle"), robots: { index: false } };
+}
 
 export default function MyCouponsPage() {
   return (

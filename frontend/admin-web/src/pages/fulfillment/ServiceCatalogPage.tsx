@@ -2,6 +2,7 @@ import { errorMessage, newIdempotencyKey, request } from "@yuanyuan/api-client";
 import { App, Button, Card, Form, Input, Select, Space, Switch, Table, Tabs } from "antd";
 import { useState } from "react";
 import { SERVICE_TYPES } from "./serviceApi";
+import { t as tr } from "../../i18n";
 
 type Binding = {
   serviceOfferId: string;
@@ -100,7 +101,7 @@ export function ServiceCatalogPage() {
     try {
       await fn();
     } catch (e) {
-      message.error(errorMessage(e, "操作失败"));
+      message.error(errorMessage(e, tr("操作失败")));
     }
   };
 
@@ -111,17 +112,17 @@ export function ServiceCatalogPage() {
   const save = () =>
     run(async () => {
       await request(`/api/admin/v1/offers/${offerId}/services`, { method: "PUT", body: bindings });
-      message.success("已保存");
+      message.success(tr("已保存"));
     });
   const patch = (i: number, p: Partial<Binding>) => setBindings(bindings.map((b, x) => (x === i ? { ...b, ...p } : b)));
 
   return (
-    <Card title="服务商品配置">
+    <Card title={tr("服务商品配置")}>
       <Tabs
         items={[
           {
             key: "create",
-            label: "新建服务",
+            label: tr("新建服务"),
             children: (
               <Form
                 form={form}
@@ -131,60 +132,58 @@ export function ServiceCatalogPage() {
                 onFinish={(v) =>
                   run(async () => {
                     setCreated(await createServiceOffer(v));
-                    message.success("已创建");
+                    message.success(tr("已创建"));
                   })
                 }
               >
-                <Form.Item name="title" label="服务名称" rules={[{ required: true }]}>
+                <Form.Item name="title" label={tr("服务名称")} rules={[{ required: true }]}>
                   <Input />
                 </Form.Item>
-                <Form.Item name="kind" label="服务类型">
+                <Form.Item name="kind" label={tr("服务类型")}>
                   <Select options={SERVICE_TYPES} />
                 </Form.Item>
-                <Form.Item name="categoryId" label="类目 id" rules={[{ required: true }]}>
+                <Form.Item name="categoryId" label={tr("类目 id")} rules={[{ required: true }]}>
                   <Input />
                 </Form.Item>
-                <Form.Item name="brandId" label="品牌 id" rules={[{ required: true }]}>
+                <Form.Item name="brandId" label={tr("品牌 id")} rules={[{ required: true }]}>
                   <Input />
                 </Form.Item>
-                <Form.Item name="price" label="价格（USD）" rules={[{ required: true, pattern: /^\d+(\.\d{1,2})?$/ }]}>
+                <Form.Item name="price" label={tr("价格（USD）")} rules={[{ required: true, pattern: /^\d+(\.\d{1,2})?$/ }]}>
                   <Input />
                 </Form.Item>
-                <Form.Item name="requiredLicenses" label="所需资质（逗号分隔，如 STATE_CONTRACTOR,EPA_608）">
+                <Form.Item name="requiredLicenses" label={tr("所需资质（逗号分隔，如 STATE_CONTRACTOR,EPA_608）")}>
                   <Input />
                 </Form.Item>
-                <Form.Item name="includes" label="包含内容（逗号分隔）">
+                <Form.Item name="includes" label={tr("包含内容（逗号分隔）")}>
                   <Input />
                 </Form.Item>
-                <Form.Item name="excludes" label="不包含内容（逗号分隔）">
+                <Form.Item name="excludes" label={tr("不包含内容（逗号分隔）")}>
                   <Input />
                 </Form.Item>
-                <Form.Item name="completedServiceRefund" label="退货时已完工服务费">
+                <Form.Item name="completedServiceRefund" label={tr("退货时已完工服务费")}>
                   <Select
                     options={[
-                      { value: "SELLER_FAULT", label: "商家责任才退（默认）" },
-                      { value: "ALWAYS", label: "总是退" },
-                      { value: "NEVER", label: "不退" },
+                      { value: "SELLER_FAULT", label: tr("商家责任才退（默认）") },
+                      { value: "ALWAYS", label: tr("总是退") },
+                      { value: "NEVER", label: tr("不退") },
                     ]}
                   />
                 </Form.Item>
                 <Button type="primary" htmlType="submit">
-                  创建
-                </Button>
-                {created && <span style={{ marginLeft: 12 }}>服务 offer：{created}</span>}
+                  {tr("创建")}</Button>
+                {created && <span style={{ marginLeft: 12 }}>{tr("服务 offer：")}{created}</span>}
               </Form>
             ),
           },
           {
             key: "bind",
-            label: "商品搭配",
+            label: tr("商品搭配"),
             children: (
               <Space direction="vertical" style={{ width: "100%" }}>
                 <Space>
-                  <Input aria-label="主商品 offer id" placeholder="主商品 offer id" value={offerId} onChange={(e) => setOfferId(e.target.value)} />
+                  <Input aria-label={tr("主商品 offer id")} placeholder={tr("主商品 offer id")} value={offerId} onChange={(e) => setOfferId(e.target.value)} />
                   <Button disabled={!offerId} onClick={load}>
-                    读取
-                  </Button>
+                    {tr("读取")}</Button>
                 </Space>
                 <Table<Binding>
                   rowKey="serviceOfferId"
@@ -192,36 +191,36 @@ export function ServiceCatalogPage() {
                   pagination={false}
                   dataSource={bindings}
                   columns={[
-                    { title: "服务 offer", dataIndex: "serviceOfferId" },
+                    { title: tr("服务 offer"), dataIndex: "serviceOfferId" },
                     {
-                      title: "方式",
+                      title: tr("方式"),
                       render: (_, b, i) => (
                         <Select
-                          aria-label="方式"
+                          aria-label={tr("方式")}
                           value={b.mode}
                           onChange={(mode) => patch(i, { mode })}
                           options={[
-                            { value: "OPTIONAL", label: "可选加购" },
-                            { value: "INCLUDED", label: "含在售价" },
+                            { value: "OPTIONAL", label: tr("可选加购") },
+                            { value: "INCLUDED", label: tr("含在售价") },
                           ]}
                         />
                       ),
                     },
                     {
-                      title: "互斥组",
+                      title: tr("互斥组"),
                       render: (_, b, i) => (
-                        <Input aria-label="互斥组" value={b.exclusiveGroup ?? ""} onChange={(e) => patch(i, { exclusiveGroup: e.target.value })} />
+                        <Input aria-label={tr("互斥组")} value={b.exclusiveGroup ?? ""} onChange={(e) => patch(i, { exclusiveGroup: e.target.value })} />
                       ),
                     },
                     {
-                      title: "须搭配上门服务",
-                      render: (_, b, i) => <Switch aria-label="须搭配上门服务" checked={b.requiresOnSite} onChange={(requiresOnSite) => patch(i, { requiresOnSite })} />,
+                      title: tr("须搭配上门服务"),
+                      render: (_, b, i) => <Switch aria-label={tr("须搭配上门服务")} checked={b.requiresOnSite} onChange={(requiresOnSite) => patch(i, { requiresOnSite })} />,
                     },
-                    { title: "", render: (_, b) => <Button onClick={() => setBindings(bindings.filter((x) => x !== b))}>移除</Button> },
+                    { title: "", render: (_, b) => <Button onClick={() => setBindings(bindings.filter((x) => x !== b))}>{tr("移除")}</Button> },
                   ]}
                 />
                 <Space>
-                  <Input aria-label="服务 offer id" placeholder="服务 offer id" value={newId} onChange={(e) => setNewId(e.target.value)} />
+                  <Input aria-label={tr("服务 offer id")} placeholder={tr("服务 offer id")} value={newId} onChange={(e) => setNewId(e.target.value)} />
                   <Button
                     disabled={!newId}
                     onClick={() => {
@@ -229,30 +228,28 @@ export function ServiceCatalogPage() {
                       setNewId("");
                     }}
                   >
-                    添加
-                  </Button>
+                    {tr("添加")}</Button>
                   <Button type="primary" disabled={!offerId} onClick={save}>
-                    保存
-                  </Button>
+                    {tr("保存")}</Button>
                 </Space>
               </Space>
             ),
           },
           {
             key: "capability",
-            label: "仓库提货能力",
+            label: tr("仓库提货能力"),
             children: (
               <Space direction="vertical">
-                <Input aria-label="仓库 id" placeholder="仓库 id" value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} />
+                <Input aria-label={tr("仓库 id")} placeholder={tr("仓库 id")} value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} />
                 <Select
-                  aria-label="服务类型"
+                  aria-label={tr("服务类型")}
                   style={{ width: 200 }}
                   value={capability.serviceType}
                   onChange={(serviceType) => setCapability({ ...capability, serviceType })}
                   options={SERVICE_TYPES.filter((t) => t.value === "DELIVERY_INSTALL" || t.value === "DELIVERY_UPGRADE")}
                 />
-                <Input aria-label="服务方 id" placeholder="服务方 id" value={capability.providerId} onChange={(e) => setCapability({ ...capability, providerId: e.target.value })} />
-                <Input aria-label="邮编前缀" placeholder="邮编前缀（逗号分隔）" value={capability.zipPrefixes} onChange={(e) => setCapability({ ...capability, zipPrefixes: e.target.value })} />
+                <Input aria-label={tr("服务方 id")} placeholder={tr("服务方 id")} value={capability.providerId} onChange={(e) => setCapability({ ...capability, providerId: e.target.value })} />
+                <Input aria-label={tr("邮编前缀")} placeholder={tr("邮编前缀（逗号分隔）")} value={capability.zipPrefixes} onChange={(e) => setCapability({ ...capability, zipPrefixes: e.target.value })} />
                 <Button
                   type="primary"
                   disabled={!warehouseId || !capability.zipPrefixes}
@@ -271,12 +268,11 @@ export function ServiceCatalogPage() {
                           ],
                         },
                       });
-                      message.success("已保存（整体替换该仓能力）");
+                      message.success(tr("已保存（整体替换该仓能力）"));
                     })
                   }
                 >
-                  保存
-                </Button>
+                  {tr("保存")}</Button>
               </Space>
             ),
           },

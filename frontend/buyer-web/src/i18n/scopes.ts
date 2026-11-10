@@ -1,0 +1,29 @@
+/**
+ * 文案按路由下发（买家端前端架构 §9 性能：每页只把客户端组件用得到的命名空间放进 HTML）。
+ * GLOBAL：根布局的页头、页脚、同意层等；ROUTE_NAMESPACES：各路由目录（app/{目录}）的客户端组件另外需要的命名空间，
+ * 由该目录的 layout.tsx（首页由 page.tsx）经 ScopedMessages 下发。服务端组件不受限制（直接读全部文案）。
+ * 新增客户端组件或在客户端组件里用新的命名空间时须登记在这里；i18n.test.ts 按 import 关系校验，漏登记会失败。
+ */
+export const GLOBAL_NAMESPACES = ["account.accountNav", "account.inboxBadge", "catalog.searchBox", "challenge.challenge", "common", "consent.consentProvider", "site.deliveryZip", "site.mobileTabBar", "ui.spinner", "ui.states"] as const;
+
+export const ROUTE_NAMESPACES = {
+  home: ["assets.assetCard", "assets.recentViews"],
+  account: ["account.accountOverview", "account.addressBook", "account.closeAccount", "account.emailChange", "account.messageCenter", "account.notificationPreferences", "account.paymentMethods", "account.revokeDevice", "account.socialIdentities", "assets.assetCard", "assets.savedItems", "cs.cases", "cs.complaintForm", "lib.cs", "lib.paymentMethods", "lib.promotion", "lib.recall", "lib.reviews", "lib.services", "lib.vouchers", "promotion.coupons", "recall.recallViews", "review.myReviews", "review.productReviews", "services.services", "trade.parts", "vouchers.vouchers"],
+  cart: ["trade.cartView", "trade.lineAttrEditor", "trade.parts"],
+  checkout: ["lib.paymentMethods", "lib.services", "services.services", "trade.cartView", "trade.checkoutView", "trade.couponSection", "trade.lineAttrEditor", "trade.methodTabs", "trade.parts", "trade.paymentForm", "trade.paymentResultView", "trade.paypalButton", "trade.savedPaymentMethods"],
+  contact: ["cs.guestContactForm"],
+  coupons: ["lib.promotion", "promotion.coupons"],
+  "delay-response": ["trade.delayNoticeCard", "trade.delayResponse"],
+  login: ["account.loginForm"],
+  orders: ["aftersale.requestViews", "lib.aftersale", "lib.paymentMethods", "lib.services", "lib.tracking", "lib.trade", "lib.vouchers", "trade.addressChange", "trade.delayNoticeCard", "trade.methodTabs", "trade.ordersView", "trade.parts", "trade.paymentForm", "trade.paypalButton", "trade.receiptView", "trade.savedPaymentMethods", "trade.trackingView", "vouchers.vouchers"],
+  p: ["assets.assetCard", "assets.productAssetButtons", "assets.recentViews", "lib.promotion", "lib.reviews", "lib.services", "product.addToCart", "product.buyBoxEstimates", "product.productGallery", "promotion.coupons", "review.productReviews", "services.services", "trade.lineAttrEditor", "trade.parts"],
+  pay: ["lib.aftersale", "lib.paymentMethods", "lib.services", "lib.tracking", "lib.trade", "lib.vouchers", "trade.addressChange", "trade.delayNoticeCard", "trade.methodTabs", "trade.ordersView", "trade.parts", "trade.paymentForm", "trade.paypalButton", "trade.savedPaymentMethods", "trade.trackingView", "vouchers.vouchers"],
+  "privacy-choices": ["legal.privacyChoices", "lib.privacy"],
+  recalls: ["lib.recall", "recall.recallViews"],
+  report: ["cs.reportForm", "lib.cs"],
+  returns: ["aftersale.redeliveryChoice", "aftersale.returnsViews", "lib.aftersale", "trade.parts"],
+  reviews: ["review.optOut"],
+  unsubscribe: ["account.unsubscribe"],
+} as const satisfies Record<string, readonly string[]>;
+
+export type ScopedRoute = keyof typeof ROUTE_NAMESPACES;

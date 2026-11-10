@@ -8,39 +8,31 @@ import { useEffect, useRef, useState } from "react";
 import { OrderVirtualSection } from "@/components/vouchers/vouchers";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
-import { cancelLabel } from "@/lib/aftersale";
+import { cancelLabel, isInstantCancel } from "@/lib/aftersale";
 import { groupByParent, lineAttrText, statusText, tradeApi, type BuyerActionCode, type OrderDetail, type OrderPage } from "@/lib/trade";
 import { ShipmentTracking } from "./tracking-view";
 import { AddressChangePanel } from "./address-change";
 import { MoneyText } from "./parts";
-import { GENERIC_ERROR } from "@/lib/copy";
 import { PaymentForm, type PaymentHandle } from "./payment-form";
 import { NEW_CARD, paymentMethodBody, SavedPaymentPicker, type PaymentChoice } from "./saved-payment-methods";
 import { paypalApi, paypalConfig, paypalMethodBody, type PayPalConfig } from "@/lib/paypal";
 import { PayPalButton } from "./paypal-button";
 import { MethodTabs, type PayWith } from "./method-tabs";
+import { useTranslations } from "next-intl";
 
 /** 订单列表页签（交易 BuyerOrderTab）。 */
-const TABS = [
-  ["ALL", "All"],
-  ["WAIT_PAY", "Payment pending"],
-  ["WAIT_SHIP", "Ordered"],
-  ["SHIPPED", "Shipped"],
-  ["COMPLETED", "Delivered"],
-  ["AFTERSALE", "Returns & refunds"],
-] as const satisfies readonly (readonly [string, string])[];
-type OrderTab = (typeof TABS)[number][0];
-
-/** 付款后取消的提示（冷静期外为“申请取消”，结果以是否已发货为准）与取消失败兜底文案，详情页两处取消共用。 */
-const CANCEL_REQUESTED_TEXT =
-  "We've received your cancellation request. If the order hasn't shipped, you'll get a full refund.";
-const CANCEL_FAILED_TEXT = "We couldn't cancel this order.";
+const TABS = ["ALL", "WAIT_PAY", "WAIT_SHIP", "SHIPPED", "COMPLETED", "AFTERSALE"] as const;
+type OrderTab = (typeof TABS)[number];
+/* 页签文案在 trade.ordersView.tabs.{码}；付款后取消的提示（冷静期外为“申请取消”，结果以是否已发货为准）与取消失败兜底文案
+ * 在 cancelRequested / cancelFailed，详情页两处取消共用。 */
 
 /**
  * 订单列表（买家端 #10）：一次付款（父单）展示为一张订单卡片，卡片内按子单列出商品与各自状态；卡片状态取进度最靠前的子单；
  * 可执行操作原样来自后端（OrderActionPolicy）。
  */
 export function OrdersView() {
+  const tt = useTranslations("lib.trade");
+  const tr = useTranslations("trade.ordersView");
   const [tab, setTab] = useState<OrderTab>("ALL");
   const [page, setPage] = useState<OrderPage | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -59,9 +51,9 @@ export function OrdersView() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Your orders</h1>
+      <h1 className="text-2xl font-semibold">{tr("yourOrders")}</h1>
       <div role="tablist" className="flex flex-wrap gap-2">
-        {TABS.map(([code, label]) => (
+        {TABS.map((code) => (
           <button
             key={code}
             role="tab"
@@ -75,7 +67,7 @@ export function OrdersView() {
               setTab(code);
             }}
           >
-            {label}
+            {tr(`tabs.${code}`)}
           </button>
         ))}
       </div>
@@ -85,14 +77,14 @@ export function OrdersView() {
         ) : !page ? (
           <PageSkeleton />
         ) : (page.items ?? []).length === 0 ? (
-          <EmptyState title="No orders yet" action={{ label: "Start shopping", href: "/" }} />
+          <EmptyState title={tr("noOrdersYet")} action={{ label: tr("startShopping"), href: "/" }} />
         ) : (
           <ul className="space-y-4">
             {groupByParent(page.items ?? []).map((g) => (
               <li key={g.parentOrderNo} className="rounded-lg border border-line p-4" data-testid={`order-${g.parentOrderNo}`}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <p className="font-semibold">{statusText(g.status)}</p>
-                  <p className="text-sm text-ink-muted">Order {g.parentOrderNo}</p>
+                  <p className="font-semibold">{statusText(g.status, tt)}</p>
+                  <p className="text-sm text-ink-muted">{tr("order", { parentOrderNo: g.parentOrderNo })}</p>
                 </div>
                 {g.cards.map((c) => (
                   <div key={c.orderNo} className="mt-3 border-t border-line pt-3">
@@ -106,15 +98,13 @@ export function OrdersView() {
                     </ul>
                     <div className="mt-2 flex items-center justify-between">
                       <MoneyText value={c.payAmount} />
-                      <a className="text-sm text-brand-600 underline" href={`/orders/${encodeURIComponent(c.orderNo ?? "")}`}>
-                        View details
-                      </a>
+                      <a className="text-sm text-brand-600 underline" href={`/orders/${encodeURIComponent(c.orderNo ?? "")}`}>{tr("viewDetails")}</a>
                     </div>
                   </div>
                 ))}
                 {g.status === "WAIT_PAY" && (
                   <Button asChild className="mt-3">
-                    <a href={`/pay?parent=${encodeURIComponent(g.parentOrderNo)}`}>Pay now</a>
+                    <a href={`/pay?parent=${encodeURIComponent(g.parentOrderNo)}`}>{tr("payNow")}</a>
                   </Button>
                 )}
               </li>
@@ -128,6 +118,10 @@ export function OrdersView() {
 
 /** 订单详情（买家端 #11）：状态时间线、收货地址、商品、价格明细、支付方式；去支付、取消（只在后端给出可执行时显示）。 */
 export function OrderDetailView({ orderNo }: { orderNo: string }) {
+  const ta = useTranslations("lib.aftersale");
+  const tsv = useTranslations("lib.services");
+  const tg = useTranslations("common");
+  const tr = useTranslations("trade.ordersView");
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -160,11 +154,11 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
       await load();
       setNotice(
         paid
-          ? CANCEL_REQUESTED_TEXT
-          : "Your order was canceled.",
+          ? tr("cancelRequested")
+          : tr("orderCanceled"),
       );
     } catch (e) {
-      setNotice(errorMessage(e, CANCEL_FAILED_TEXT));
+      setNotice(errorMessage(e, tr("cancelFailed")));
     }
   };
 
@@ -175,13 +169,12 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
       const skipped = r.unavailableTitles ?? [];
       setNotice(
         (r.added ?? 0) > 0
-          ? `Added ${r.added} item${r.added === 1 ? "" : "s"} to your cart.` +
-              (skipped.length > 0 ? ` Not available: ${skipped.join(", ")}.` : "")
-          : "These items aren't available right now.",
+          ? tr("rebuyAdded", { count: r.added ?? 0 }) + (skipped.length > 0 ? tr("rebuySkipped", { titles: skipped.join(", ") }) : "")
+          : tr("rebuyNone"),
       );
       if ((r.added ?? 0) > 0) router.push("/cart");
     } catch (e) {
-      setNotice(errorMessage(e, GENERIC_ERROR));
+      setNotice(errorMessage(e, tg("genericError")));
     }
   };
 
@@ -192,13 +185,13 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
       await load();
       setNotice(
         !deadline
-          ? CANCEL_REQUESTED_TEXT
-          : cancelLabel(deadline) === "Cancel order"
-            ? "Your order is being canceled. Your refund will go back to your original payment method."
-            : "We're trying to stop your shipment. If it has already left our warehouse, you can return it after delivery.",
+          ? tr("cancelRequested")
+          : isInstantCancel(deadline)
+            ? tr("cancelingWithRefund")
+            : tr("stoppingShipment"),
       );
     } catch (e) {
-      setNotice(errorMessage(e, CANCEL_FAILED_TEXT));
+      setNotice(errorMessage(e, tr("cancelFailed")));
     }
   };
 
@@ -206,11 +199,11 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">{order.statusText}</h1>
-        <p className="text-sm text-ink-muted">Order {order.parentOrderNo}</p>
+        <p className="text-sm text-ink-muted">{tr("order", { parentOrderNo: order.parentOrderNo ?? "" })}</p>
         {order.subText && <p className="text-sm">{order.subText}</p>}
       </div>
       {notice && <p role="status" className="text-sm">{notice}</p>}
-      <ol className="flex flex-wrap gap-4 text-sm" aria-label="Order timeline">
+      <ol className="flex flex-wrap gap-4 text-sm" aria-label={tr("orderTimeline")}>
         {(order.timeline ?? []).map((t) => (
           <li key={t.label}>
             <span className="font-medium">{t.label}</span>{" "}
@@ -219,25 +212,25 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
         ))}
       </ol>
       {order.receiver && (
-        <section aria-label="Shipping address" className="text-sm">
-          <h2 className="font-semibold">Ship to</h2>
+        <section aria-label={tr("shippingAddress")} className="text-sm">
+          <h2 className="font-semibold">{tr("shipTo")}</h2>
           <p>
             {order.receiver.name}, {order.receiver.line1}, {order.receiver.city}, {order.receiver.state} {order.receiver.zip}
           </p>
         </section>
       )}
       {viewCode ? <OrderVirtualSection orderNo={orderNo} /> : <ShipmentTracking orderNo={orderNo} />}
-      <section aria-label="Items" className="space-y-2">
+      <section aria-label={tr("items")} className="space-y-2">
         {(order.lines ?? []).map((l) => (
           <div key={l.itemId} className="flex justify-between border-t border-line pt-2 text-sm">
             <span>
               {l.title}
               {l.saleAttrs && l.saleAttrs.length > 0 ? ` (${l.saleAttrs.join(" · ")})` : ""} × {l.quantity}
-              {l.itemType === "GIFT" ? " · Free gift" : ""}
+              {l.itemType === "GIFT" ? tr("freeGift") : ""}
               {lineAttrText(l.extAttrs) && <span className="block text-ink-muted">{lineAttrText(l.extAttrs)}</span>}
               {l.service ? (
                 <span className="block text-ink-muted" data-testid="service-line">
-                  {serviceStatusText(l.service.status)}
+                  {serviceStatusText(l.service.status, tsv)}
                   {l.service.appointmentText ? ` · ${l.service.appointmentText}` : ""}
                 </span>
               ) : null}
@@ -246,10 +239,10 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
               {l.service?.workOrderNo && (
                 <a className="text-brand-600 underline" href={`/account/services/${encodeURIComponent(l.service.workOrderNo)}`}>
                   {order.actions?.some((a) => a.code === `BOOK_SERVICE:${l.itemId}`)
-                    ? "Book a time"
+                    ? tr("bookATime")
                     : order.actions?.some((a) => a.code === `RESCHEDULE_SERVICE:${l.itemId}`)
-                      ? "Change time"
-                      : "View service"}
+                      ? tr("changeTime")
+                      : tr("viewService")}
                 </a>
               )}
               {delivered && l.itemType !== "GIFT" && l.itemType !== "SERVICE" && (
@@ -257,7 +250,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
                   className="text-brand-600 underline"
                   href={`/orders/${encodeURIComponent(orderNo)}/return?item=${encodeURIComponent(l.itemId ?? "")}`}
                 >
-                  {viewCode ? "Request a refund" : "Return or refund"}
+                  {viewCode ? tr("requestARefund") : tr("returnOrRefund")}
                 </a>
               )}
               <MoneyText value={l.payAmount} />
@@ -266,66 +259,56 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
         ))}
       </section>
       {p && (
-        <dl className="max-w-sm space-y-1 text-sm" aria-label="Price details">
-          <div className="flex justify-between"><dt>Items</dt><dd><MoneyText value={p.itemAmount} /></dd></div>
-          <div className="flex justify-between"><dt>Shipping</dt><dd><MoneyText value={p.freight} /></dd></div>
-          <div className="flex justify-between"><dt>Sales tax</dt><dd><MoneyText value={p.tax} /></dd></div>
+        <dl className="max-w-sm space-y-1 text-sm" aria-label={tr("priceDetails")}>
+          <div className="flex justify-between"><dt>{tr("items")}</dt><dd><MoneyText value={p.itemAmount} /></dd></div>
+          <div className="flex justify-between"><dt>{tr("shipping")}</dt><dd><MoneyText value={p.freight} /></dd></div>
+          <div className="flex justify-between"><dt>{tr("salesTax")}</dt><dd><MoneyText value={p.tax} /></dd></div>
           {p.regulatoryFee && p.regulatoryFee.amount !== "0.00" && (
-            <div className="flex justify-between"><dt>State fees</dt><dd><MoneyText value={p.regulatoryFee} /></dd></div>
+            <div className="flex justify-between"><dt>{tr("stateFees")}</dt><dd><MoneyText value={p.regulatoryFee} /></dd></div>
           )}
-          <div className="flex justify-between font-semibold"><dt>Total</dt><dd><MoneyText value={p.payAmount} /></dd></div>
+          <div className="flex justify-between font-semibold"><dt>{tr("total")}</dt><dd><MoneyText value={p.payAmount} /></dd></div>
           {/* dl 里只能有 dt / dd（或包住它们的 div），付款方式也写成一组（axe definition-list） */}
           {order.paymentMethodBrief && (
-            <div className="flex justify-between text-ink-muted"><dt>Paid with</dt><dd>{order.paymentMethodBrief}</dd></div>
+            <div className="flex justify-between text-ink-muted"><dt>{tr("paidWith")}</dt><dd>{order.paymentMethodBrief}</dd></div>
           )}
         </dl>
       )}
       <div className="flex gap-3">
         {pay?.enabled && (
-          <Button onClick={() => router.push(`/pay?parent=${encodeURIComponent(order.parentOrderNo ?? "")}`)}>Pay now</Button>
+          <Button onClick={() => router.push(`/pay?parent=${encodeURIComponent(order.parentOrderNo ?? "")}`)}>{tr("payNow")}</Button>
         )}
         {cancel?.enabled && (
-          <Button variant="secondary" onClick={() => doCancel(false)}>
-            Cancel order
-          </Button>
+          <Button variant="secondary" onClick={() => doCancel(false)}>{tr("cancelOrder")}</Button>
         )}
         <Button asChild variant="ghost">
-          <a href={`/account/cases/new?orderNo=${encodeURIComponent(order.orderNo ?? orderNo)}`}>Contact customer service</a>
+          <a href={`/account/cases/new?orderNo=${encodeURIComponent(order.orderNo ?? orderNo)}`}>{tr("contactCustomerService")}</a>
         </Button>
         <Button asChild variant="ghost">
-          <a href={`/account/cases/complaint?orderNo=${encodeURIComponent(order.orderNo ?? orderNo)}`}>File a complaint</a>
+          <a href={`/account/cases/complaint?orderNo=${encodeURIComponent(order.orderNo ?? orderNo)}`}>{tr("fileAComplaint")}</a>
         </Button>
         {cancelAfterPay?.enabled && (
           <Button variant="secondary" onClick={doCancelAfterPay}>
-            {cancelLabel(cancelAfterPay.deadline)}
+            {cancelLabel(cancelAfterPay.deadline, ta)}
           </Button>
         )}
         {rebuy?.enabled && (
-          <Button variant="secondary" onClick={doRebuy}>
-            Buy it again
-          </Button>
+          <Button variant="secondary" onClick={doRebuy}>{tr("buyItAgain")}</Button>
         )}
         {receipt?.enabled && order.parentOrderNo && (
           <Button asChild variant="ghost">
-            <a href={`/orders/receipt/${encodeURIComponent(order.parentOrderNo)}`}>View receipt</a>
+            <a href={`/orders/receipt/${encodeURIComponent(order.parentOrderNo)}`}>{tr("viewReceipt")}</a>
           </Button>
         )}
         {modifyAddress?.enabled && !changingAddress && (
-          <Button variant="secondary" onClick={() => setChangingAddress(true)}>
-            Change address
-          </Button>
+          <Button variant="secondary" onClick={() => setChangingAddress(true)}>{tr("changeAddress")}</Button>
         )}
         {cancelAfterPay && !cancelAfterPay.enabled && cancelAfterPay.reason && (
           <p className="text-sm text-ink-muted">{cancelAfterPay.reason}</p>
         )}
         {delivered && !viewCode && (
-          <a className="self-center text-sm text-brand-600 underline" href={`/orders/${encodeURIComponent(orderNo)}/not-received`}>
-            Didn&apos;t get your package?
-          </a>
+          <a className="self-center text-sm text-brand-600 underline" href={`/orders/${encodeURIComponent(orderNo)}/not-received`}>{tr("didntGetYourPackage")}</a>
         )}
-        <Link className="self-center text-sm text-brand-600 underline" href="/returns">
-          Returns &amp; refunds
-        </Link>
+        <Link className="self-center text-sm text-brand-600 underline" href="/returns">{tr("returnsRefunds")}</Link>
       </div>
       {modifyAddress && !modifyAddress.enabled && modifyAddress.reason && (
         <p className="text-sm text-ink-muted">{modifyAddress.reason}</p>
@@ -348,6 +331,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
 
 /** 重新支付（待付款订单“去支付”）：不延长付款时限；支付方式先收集再确认。 */
 export function RepayView({ parent }: { parent: string }) {
+  const tr = useTranslations("trade.ordersView");
   const [amount, setAmount] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -391,7 +375,7 @@ export function RepayView({ parent }: { parent: string }) {
     try {
       const token = choice.savedMethodId ? { token: undefined } : await payment.current.createConfirmationToken();
       if (!choice.savedMethodId && !token.token) {
-        setNotice(("error" in token && token.error) || "Please check your payment details.");
+        setNotice(("error" in token && token.error) || tr("checkPaymentDetails"));
         return;
       }
       const r = await tradeApi.pay(parent, paymentMethodBody(choice, token.token));
@@ -400,7 +384,7 @@ export function RepayView({ parent }: { parent: string }) {
       }
       router.push(`/checkout/result?parent=${encodeURIComponent(parent)}`);
     } catch (e) {
-      setNotice(errorMessage(e, "Payment failed. Please try again."));
+      setNotice(errorMessage(e, tr("paymentFailed")));
     } finally {
       setBusy(false);
     }
@@ -408,9 +392,8 @@ export function RepayView({ parent }: { parent: string }) {
 
   return (
     <div className="max-w-xl space-y-4">
-      <h1 className="text-2xl font-semibold">Complete your payment</h1>
-      <p>
-        Order {parent} · <MoneyText value={{ amount, currency: "USD" }} />
+      <h1 className="text-2xl font-semibold">{tr("completeYourPayment")}</h1>
+      <p>{tr.rich("order2", { parent, moneyText: () => <MoneyText value={{ amount, currency: "USD" }} /> })}
       </p>
       {notice && <p role="alert" className="text-sm text-danger-600">{notice}</p>}
       {paypal && <MethodTabs value={payWith} onChange={setPayWith} />}
@@ -426,7 +409,7 @@ export function RepayView({ parent }: { parent: string }) {
               await tradeApi.pay(parent, paypalMethodBody(orderId));
               router.push(`/checkout/result?parent=${encodeURIComponent(parent)}`);
             } catch (e) {
-              setNotice(errorMessage(e, "Payment failed. Please try again."));
+              setNotice(errorMessage(e, tr("paymentFailed")));
             } finally {
               setBusy(false);
             }
@@ -439,9 +422,7 @@ export function RepayView({ parent }: { parent: string }) {
           <div hidden={!!choice.savedMethodId}>
             <PaymentForm ref={payment} amount={amount} saveCard={choice.saveCard} />
           </div>
-          <Button loading={busy} onClick={pay}>
-            Pay
-          </Button>
+          <Button loading={busy} onClick={pay}>{tr("pay")}</Button>
         </>
       )}
     </div>

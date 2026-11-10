@@ -4,11 +4,11 @@ import { cartPage, checkoutPage } from "@/lib/trade.fixture";
 import { children, data, findAction, groupByParent, messagesFor, toAction } from "@/lib/trade";
 import { publishableKey, stripePromise, toMinorUnits } from "@/lib/stripe";
 import { usePage } from "@/lib/use-page";
-import CartPage, { metadata as cartMeta } from "./cart/page";
+import CartPage, { generateMetadata as cartMeta } from "./cart/page";
 import CheckoutPage from "./checkout/page";
 import PaymentResultPage from "./checkout/result/page";
 import OrderDetailPage from "./orders/[orderNo]/page";
-import OrdersPage, { metadata as ordersMeta } from "./orders/page";
+import OrdersPage, { generateMetadata as ordersMeta } from "./orders/page";
 import PayPage from "./pay/page";
 
 vi.mock("next/navigation", () => ({
@@ -26,8 +26,8 @@ afterEach(() => {
 describe("交易路由页面", () => {
   it("不被收录；需要登录的页面先显示骨架屏", async () => {
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
-    expect(cartMeta.robots).toEqual({ index: false });
-    expect(ordersMeta.robots).toEqual({ index: false });
+    expect((await cartMeta()).robots).toEqual({ index: false });
+    expect((await ordersMeta()).robots).toEqual({ index: false });
     render(<CartPage />);
     expect(screen.getByRole("heading", { name: "Cart" })).toBeTruthy();
     render(await CheckoutPage({ searchParams: Promise.resolve({ sid: "s1" }) }));

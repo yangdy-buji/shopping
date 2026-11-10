@@ -3,9 +3,10 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Select, Space, Table, Tag } from "antd";
 import { useState } from "react";
 import { formatAreas, parseAreas, warehouseApi, type WarehouseItem, type WarehouseSaveRequest } from "./warehouseApi";
+import { t } from "../../i18n";
 
 const STATUS_COLOR: Record<string, string> = { ACTIVE: "green", SUSPENDED: "orange", CLOSED: "default" };
-const STATUS_LABEL: Record<string, string> = { ACTIVE: "启用", SUSPENDED: "暂停", CLOSED: "关闭" };
+const STATUS_LABEL: Record<string, string> = { ACTIVE: t("启用"), SUSPENDED: t("暂停"), CLOSED: t("关闭") };
 const CAPABILITIES = ["FOOD", "HAZMAT", "OVERSIZE", "TEMPERATURE_CONTROLLED"];
 
 type Editing = { mode: "create" } | { mode: "edit"; id: string };
@@ -18,17 +19,17 @@ export function WarehousesPage() {
   const [areasOf, setAreasOf] = useState<WarehouseItem>();
   const list = useQuery({ queryKey: ["wh-list"], queryFn: warehouseApi.list });
   const refresh = () => qc.invalidateQueries({ queryKey: ["wh-list"] });
-  const fail = (e: unknown) => message.error(errorMessage(e, "操作失败"));
+  const fail = (e: unknown) => message.error(errorMessage(e, t("操作失败")));
 
   const toggle = (w: WarehouseItem) => {
     const next = w.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE";
     modal.confirm({
-      title: `${next === "ACTIVE" ? "启用" : "暂停"}仓库 ${w.code}？`,
-      content: next === "ACTIVE" ? undefined : "暂停后该仓不参与选仓，已有分配不受影响。",
+      title: t("{{value}}仓库 {{code}}？", { value: next === "ACTIVE" ? t("启用") : t("暂停"), code: w.code }),
+      content: next === "ACTIVE" ? undefined : t("暂停后该仓不参与选仓，已有分配不受影响。"),
       onOk: async () => {
         try {
           await warehouseApi.changeStatus(w.warehouseId!, next);
-          message.success("已更新");
+          message.success(t("已更新"));
           refresh();
         } catch (e) {
           fail(e);
@@ -38,36 +39,36 @@ export function WarehousesPage() {
   };
 
   return (
-    <Card title="仓库管理" extra={<Button type="primary" onClick={() => setEditing({ mode: "create" })}>新建仓库</Button>}>
+    <Card title={t("仓库管理")} extra={<Button type="primary" onClick={() => setEditing({ mode: "create" })}>{t("新建仓库")}</Button>}>
       <Table<WarehouseItem>
         rowKey="warehouseId"
         loading={list.isPending}
         dataSource={list.data}
         pagination={false}
         columns={[
-          { title: "编码", dataIndex: "code" },
-          { title: "名称", dataIndex: "name" },
-          { title: "运营方", dataIndex: "operatorType", render: (v: string) => (v === "SELLER" ? "商家自管" : "平台") },
-          { title: "地址", render: (_, w) => `${w.city}, ${w.state} ${w.postalCode}` },
-          { title: "截单 / 备货", render: (_, w) => `${w.cutoffTime ?? ""}（${w.timezone}）/ ${w.handlingDays} 天` },
-          { title: "优先级", dataIndex: "priority" },
+          { title: t("编码"), dataIndex: "code" },
+          { title: t("名称"), dataIndex: "name" },
+          { title: t("运营方"), dataIndex: "operatorType", render: (v: string) => (v === "SELLER" ? t("商家自管") : t("平台")) },
+          { title: t("地址"), render: (_, w) => `${w.city}, ${w.state} ${w.postalCode}` },
+          { title: t("截单 / 备货"), render: (_, w) => t("{{value}}（{{timezone}}）/ {{handlingDays}} 天", { value: w.cutoffTime ?? "", timezone: w.timezone, handlingDays: w.handlingDays }) },
+          { title: t("优先级"), dataIndex: "priority" },
           {
-            title: "状态",
+            title: t("状态"),
             render: (_, w) => (
               <Space size={4}>
                 <Tag color={STATUS_COLOR[w.status ?? ""]}>{STATUS_LABEL[w.status ?? ""] ?? w.status}</Tag>
-                {w.isDefault && <Tag color="blue">默认仓</Tag>}
+                {w.isDefault && <Tag color="blue">{t("默认仓")}</Tag>}
               </Space>
             ),
           },
           {
-            title: "操作",
+            title: t("操作"),
             render: (_, w) => (
               <Space>
-                <Button size="small" onClick={() => setEditing({ mode: "edit", id: w.warehouseId! })}>编辑</Button>
-                <Button size="small" onClick={() => setAreasOf(w)}>配送区域</Button>
+                <Button size="small" onClick={() => setEditing({ mode: "edit", id: w.warehouseId! })}>{t("编辑")}</Button>
+                <Button size="small" onClick={() => setAreasOf(w)}>{t("配送区域")}</Button>
                 <Button size="small" disabled={w.isDefault} onClick={() => toggle(w)}>
-                  {w.status === "ACTIVE" ? "暂停" : "启用"}
+                  {w.status === "ACTIVE" ? t("暂停") : t("启用")}
                 </Button>
               </Space>
             ),
@@ -124,7 +125,7 @@ function WarehouseForm({ editing, onClose, onSaved }: { editing: Editing; onClos
     : { type: "SELF_OPERATED", operatorType: "PLATFORM", timezone: "America/Los_Angeles", cutoffTime: "14:00", handlingDays: 1, priority: 100 };
 
   return (
-    <Modal title={editing.mode === "create" ? "新建仓库" : `编辑仓库 ${d?.code}`} open onCancel={onClose} footer={null} destroyOnHidden width={640}>
+    <Modal title={editing.mode === "create" ? t("新建仓库") : t("编辑仓库 {{code}}", { code: d?.code })} open onCancel={onClose} footer={null} destroyOnHidden width={640}>
       <Form<FormValues>
         layout="vertical"
         initialValues={initial}
@@ -133,79 +134,79 @@ function WarehouseForm({ editing, onClose, onSaved }: { editing: Editing; onClos
           try {
             if (editing.mode === "create") await warehouseApi.create(body);
             else await warehouseApi.update(editing.id, body);
-            message.success("已保存");
+            message.success(t("已保存"));
             onSaved();
           } catch (e) {
-            message.error(errorMessage(e, "保存失败"));
+            message.error(errorMessage(e, t("保存失败")));
           }
         }}
       >
         <Space wrap>
-          <Form.Item label="编码" name="code" rules={[{ required: true, message: "请输入编码" }]}>
+          <Form.Item label={t("编码")} name="code" rules={[{ required: true, message: t("请输入编码") }]}>
             <Input disabled={editing.mode === "edit"} />
           </Form.Item>
-          <Form.Item label="名称" name="name" rules={[{ required: true, message: "请输入名称" }]}>
+          <Form.Item label={t("名称")} name="name" rules={[{ required: true, message: t("请输入名称") }]}>
             <Input />
           </Form.Item>
         </Space>
         <Space wrap>
-          <Form.Item label="类型" name="type">
+          <Form.Item label={t("类型")} name="type">
             <Select
-              aria-label="类型"
+              aria-label={t("类型")}
               style={{ width: 160 }}
               options={[
-                { value: "SELF_OPERATED", label: "自营仓" },
-                { value: "THIRD_PARTY", label: "第三方仓" },
-                { value: "SELLER_SITE", label: "商家自有 / 直发点" },
+                { value: "SELF_OPERATED", label: t("自营仓") },
+                { value: "THIRD_PARTY", label: t("第三方仓") },
+                { value: "SELLER_SITE", label: t("商家自有 / 直发点") },
               ]}
             />
           </Form.Item>
-          <Form.Item label="运营方" name="operatorType">
+          <Form.Item label={t("运营方")} name="operatorType">
             <Select
-              aria-label="运营方"
+              aria-label={t("运营方")}
               style={{ width: 160 }}
               options={[
-                { value: "PLATFORM", label: "平台配送" },
-                { value: "SELLER", label: "商家配送" },
+                { value: "PLATFORM", label: t("平台配送") },
+                { value: "SELLER", label: t("商家配送") },
               ]}
             />
           </Form.Item>
         </Space>
-        <Form.Item label="地址" name="line1" rules={[{ required: true, message: "请输入地址" }]}>
+        <Form.Item label={t("地址")} name="line1" rules={[{ required: true, message: t("请输入地址") }]}>
           <Input />
         </Form.Item>
         <Space wrap>
-          <Form.Item label="城市" name="city" rules={[{ required: true, message: "请输入城市" }]}>
+          <Form.Item label={t("城市")} name="city" rules={[{ required: true, message: t("请输入城市") }]}>
             <Input />
           </Form.Item>
-          <Form.Item label="州" name="state" rules={[{ required: true, pattern: /^[A-Za-z]{2}$/, message: "两位州代码" }]}>
+          <Form.Item label={t("州")} name="state" rules={[{ required: true, pattern: /^[A-Za-z]{2}$/, message: t("两位州代码") }]}>
             <Input style={{ width: 80 }} />
           </Form.Item>
-          <Form.Item label="邮编" name="postalCode" rules={[{ required: true, pattern: /^\d{5}$/, message: "5 位邮编" }]}>
+          <Form.Item label={t("邮编")} name="postalCode" rules={[{ required: true, pattern: /^\d{5}$/, message: t("5 位邮编") }]}>
             <Input style={{ width: 100 }} />
           </Form.Item>
         </Space>
         <Space wrap>
-          <Form.Item label="时区" name="timezone" rules={[{ required: true, message: "请输入时区" }]}>
+          <Form.Item label={t("时区")} name="timezone" rules={[{ required: true, message: t("请输入时区") }]}>
             <Input style={{ width: 200 }} />
           </Form.Item>
-          <Form.Item label="截单时间" name="cutoffTime" rules={[{ required: true, pattern: /^\d{2}:\d{2}$/, message: "HH:mm" }]}>
+          <Form.Item label={t("截单时间")} name="cutoffTime" rules={[{ required: true, pattern: /^\d{2}:\d{2}$/, message: "HH:mm" }]}>
             <Input style={{ width: 90 }} />
           </Form.Item>
-          <Form.Item label="备货天数" name="handlingDays">
-            <InputNumber aria-label="备货天数" min={0} max={30} />
+          <Form.Item label={t("备货天数")} name="handlingDays">
+            <InputNumber aria-label={t("备货天数")} min={0} max={30} />
           </Form.Item>
-          <Form.Item label="优先级" name="priority" extra="越小越优先">
-            <InputNumber aria-label="优先级" min={0} />
+          <Form.Item label={t("优先级")} name="priority" extra={t("越小越优先")}>
+            <InputNumber aria-label={t("优先级")} min={0} />
           </Form.Item>
         </Space>
-        <Form.Item label="能力" name="capabilities">
+        <Form.Item label={t("能力")} name="capabilities">
           <Checkbox.Group options={CAPABILITIES} />
         </Form.Item>
         <Form.Item name="isDefault" valuePropName="checked">
-          <Checkbox>设为该运营方的默认仓</Checkbox>
+          <Checkbox>{t("设为该运营方的默认仓")}</Checkbox>
         </Form.Item>
-        <Button type="primary" htmlType="submit">保存</Button>
+        <Button type="primary" htmlType="submit">{t("保存")}</Button>
       </Form>
     </Modal>
   );
@@ -216,28 +217,28 @@ function AreasForm({ warehouse, onClose }: { warehouse: WarehouseItem; onClose: 
   const detail = useQuery({ queryKey: ["wh-detail", warehouse.warehouseId], queryFn: () => warehouseApi.detail(warehouse.warehouseId!) });
   if (!detail.data) return null;
   return (
-    <Modal title={`配送区域：${warehouse.code}`} open onCancel={onClose} footer={null} destroyOnHidden>
+    <Modal title={t("配送区域：{{code}}", { code: warehouse.code })} open onCancel={onClose} footer={null} destroyOnHidden>
       <Form<{ areas: string }>
         layout="vertical"
         initialValues={{ areas: formatAreas(detail.data.serviceAreas) }}
         onFinish={async (v) => {
           try {
             await warehouseApi.replaceAreas(warehouse.warehouseId!, parseAreas(v.areas ?? ""));
-            message.success("已保存");
+            message.success(t("已保存"));
             onClose();
           } catch (e) {
-            message.error(errorMessage(e, "保存失败"));
+            message.error(errorMessage(e, t("保存失败")));
           }
         }}
       >
         <Form.Item
-          label="区域"
+          label={t("区域")}
           name="areas"
-          extra="逗号分隔：州代码（CA）、邮编前 3 位（941）或 5 位邮编；前加 ! 表示排除。留空表示全国配送。"
+          extra={t("逗号分隔：州代码（CA）、邮编前 3 位（941）或 5 位邮编；前加 ! 表示排除。留空表示全国配送。")}
         >
           <Input.TextArea rows={3} />
         </Form.Item>
-        <Button type="primary" htmlType="submit">保存</Button>
+        <Button type="primary" htmlType="submit">{t("保存")}</Button>
       </Form>
     </Modal>
   );

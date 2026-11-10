@@ -4,6 +4,7 @@ import { Alert, Button, Card, Form, Input, QRCode, Typography } from "antd";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { adminApi, type LoginResponse } from "../api";
+import { t } from "../i18n";
 
 type Enroll = { enrollToken: string; otpauthUri: string; totpSecret: string };
 
@@ -35,7 +36,7 @@ export function LoginPage() {
     try {
       await action();
     } catch (e) {
-      setError(errorMessage(e, "登录失败，请稍后重试"));
+      setError(errorMessage(e, t("登录失败，请稍后重试")));
     } finally {
       setBusy(false);
     }
@@ -43,41 +44,39 @@ export function LoginPage() {
 
   return (
     <div style={{ display: "grid", placeItems: "center", minHeight: "100vh", background: "#f5f5f5" }}>
-      <Card title={enroll ? "绑定动态验证码" : "员工登录"} style={{ width: 400 }}>
+      <Card title={enroll ? t("绑定动态验证码") : t("员工登录")} style={{ width: 400 }}>
         {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
         {!enroll ? (
           <Form
             layout="vertical"
             onFinish={(v: { email: string; password: string; totp?: string }) => run(async () => done(await adminApi.login(v.email, v.password, v.totp)))}
           >
-            <Form.Item label="邮箱" name="email" rules={[{ required: true, type: "email", message: "请输入邮箱" }]}>
+            <Form.Item label={t("邮箱")} name="email" rules={[{ required: true, type: "email", message: t("请输入邮箱") }]}>
               <Input autoComplete="username" />
             </Form.Item>
-            <Form.Item label="密码" name="password" rules={[{ required: true, message: "请输入密码" }]}>
+            <Form.Item label={t("密码")} name="password" rules={[{ required: true, message: t("请输入密码") }]}>
               <Input.Password autoComplete="current-password" />
             </Form.Item>
-            <Form.Item label="动态验证码（TOTP）" name="totp" extra="首次登录可留空，下一步绑定验证器">
+            <Form.Item label={t("动态验证码（TOTP）")} name="totp" extra={t("首次登录可留空，下一步绑定验证器")}>
               <Input inputMode="numeric" autoComplete="one-time-code" maxLength={6} />
             </Form.Item>
             <Button type="primary" htmlType="submit" block loading={busy}>
-              登录
-            </Button>
+              {t("登录")}</Button>
           </Form>
         ) : (
           <Form layout="vertical" onFinish={(v: { totp: string }) => run(async () => done(await adminApi.enroll(enroll.enrollToken, v.totp)))}>
-            <Typography.Paragraph>用验证器 App（如 Google Authenticator、1Password）扫描二维码，再输入显示的 6 位验证码。</Typography.Paragraph>
+            <Typography.Paragraph>{t("用验证器 App（如 Google Authenticator、1Password）扫描二维码，再输入显示的 6 位验证码。")}</Typography.Paragraph>
             <div style={{ display: "flex", justifyContent: "center", marginBottom: 12 }}>
-              <QRCode value={enroll.otpauthUri} aria-label="TOTP 绑定二维码" />
+              <QRCode value={enroll.otpauthUri} aria-label={t("TOTP 绑定二维码")} />
             </div>
             <Typography.Paragraph>
-              无法扫码时手动输入密钥：<Typography.Text code copyable>{enroll.totpSecret}</Typography.Text>
+              {t("无法扫码时手动输入密钥：")}<Typography.Text code copyable>{enroll.totpSecret}</Typography.Text>
             </Typography.Paragraph>
-            <Form.Item label="6 位验证码" name="totp" rules={[{ required: true, len: 6, message: "请输入 6 位验证码" }]}>
+            <Form.Item label={t("6 位验证码")} name="totp" rules={[{ required: true, len: 6, message: t("请输入 6 位验证码") }]}>
               <Input inputMode="numeric" autoComplete="one-time-code" maxLength={6} />
             </Form.Item>
             <Button type="primary" htmlType="submit" block loading={busy}>
-              绑定并登录
-            </Button>
+              {t("绑定并登录")}</Button>
           </Form>
         )}
       </Card>

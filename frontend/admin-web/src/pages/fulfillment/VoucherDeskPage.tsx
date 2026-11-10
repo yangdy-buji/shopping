@@ -9,6 +9,7 @@ import {
   type VoucherLookup,
   type VoucherRedemptionRow,
 } from "./virtualApi";
+import { t } from "../../i18n";
 
 /**
  * 核销台（专题“虚拟商品与租赁”“核销流程”；迭代 5 切片 5A）：选门店 → 扫码（扫码枪输入动态核销码）或备用码 + 手机后 4 位查券 →
@@ -47,7 +48,7 @@ export function VoucherDeskPage() {
       setUses(1);
       setRequestId(newRequestId());
     } catch (e) {
-      message.error(errorMessage(e, "查券失败"));
+      message.error(errorMessage(e, t("查券失败")));
     } finally {
       setBusy(false);
       setToken("");
@@ -64,12 +65,12 @@ export function VoucherDeskPage() {
         storeId: currentStore,
         uses,
       });
-      message.success(`已核销 ${r.uses} 次（${r.redemptionNo}）`);
+      message.success(t("已核销 {{uses}} 次（{{redemptionNo}}）", { uses: r.uses, redemptionNo: r.redemptionNo }));
       setFound(null);
       setRequestId(newRequestId());
       await qc.invalidateQueries({ queryKey: ["voucher-desk", "redemptions"] });
     } catch (e) {
-      message.error(errorMessage(e, "核销失败"));
+      message.error(errorMessage(e, t("核销失败")));
     } finally {
       setBusy(false);
     }
@@ -78,10 +79,10 @@ export function VoucherDeskPage() {
   const reverse = async (row: VoucherRedemptionRow) => {
     try {
       await voucherDeskApi.reverse(row.redemptionNo ?? "");
-      message.success("已撤销");
+      message.success(t("已撤销"));
       await qc.invalidateQueries({ queryKey: ["voucher-desk", "redemptions"] });
     } catch (e) {
-      message.error(errorMessage(e, "撤销失败"));
+      message.error(errorMessage(e, t("撤销失败")));
     }
   };
 
@@ -92,17 +93,17 @@ export function VoucherDeskPage() {
 
   return (
     <Space direction="vertical" size="large" style={{ width: "100%" }}>
-      <Card title="核销台">
+      <Card title={t("核销台")}>
         <Form layout="vertical">
-          <Form.Item label="门店">
+          <Form.Item label={t("门店")}>
             <Select
-              aria-label="门店"
+              aria-label={t("门店")}
               style={{ maxWidth: 480 }}
               showSearch={{ optionFilterProp: "label" }}
               options={storeOptions}
               value={currentStore}
               onChange={(v) => setStoreId(v)}
-              placeholder="选择门店"
+              placeholder={t("选择门店")}
             />
           </Form.Item>
           <Tabs
@@ -111,45 +112,43 @@ export function VoucherDeskPage() {
             items={[
               {
                 key: "scan",
-                label: "扫码",
+                label: t("扫码"),
                 children: (
                   <Space.Compact style={{ maxWidth: 480, width: "100%" }}>
                     <Input
-                      aria-label="动态核销码"
+                      aria-label={t("动态核销码")}
                       autoFocus
-                      placeholder="用扫码枪扫买家手机上的二维码"
+                      placeholder={t("用扫码枪扫买家手机上的二维码")}
                       value={token}
                       onChange={(e) => setToken(e.target.value)}
                       onPressEnter={lookup}
                     />
                     <Button type="primary" loading={busy} onClick={lookup} disabled={!token.trim()}>
-                      查券
-                    </Button>
+                      {t("查券")}</Button>
                   </Space.Compact>
                 ),
               },
               {
                 key: "backup",
-                label: "备用码",
+                label: t("备用码"),
                 children: (
                   <Space wrap>
                     <Input
-                      aria-label="8 位备用码"
-                      placeholder="8 位备用码"
+                      aria-label={t("8 位备用码")}
+                      placeholder={t("8 位备用码")}
                       maxLength={8}
                       value={backup.code}
                       onChange={(e) => setBackup((b) => ({ ...b, code: e.target.value }))}
                     />
                     <Input
-                      aria-label="手机后 4 位"
-                      placeholder="买家手机号后 4 位"
+                      aria-label={t("手机后 4 位")}
+                      placeholder={t("买家手机号后 4 位")}
                       maxLength={4}
                       value={backup.phone}
                       onChange={(e) => setBackup((b) => ({ ...b, phone: e.target.value }))}
                     />
                     <Button type="primary" loading={busy} onClick={lookup} disabled={backup.code.trim().length !== 8}>
-                      查券
-                    </Button>
+                      {t("查券")}</Button>
                   </Space>
                 ),
               },
@@ -160,39 +159,38 @@ export function VoucherDeskPage() {
       {found && (
         <Card title={found.title}>
           <Descriptions column={2} size="small">
-            <Descriptions.Item label="券号">{found.voucherNo}</Descriptions.Item>
-            <Descriptions.Item label="订单">{found.orderNo}</Descriptions.Item>
-            <Descriptions.Item label="买家">{found.buyerMasked}</Descriptions.Item>
-            <Descriptions.Item label="有效期至">
+            <Descriptions.Item label={t("券号")}>{found.voucherNo}</Descriptions.Item>
+            <Descriptions.Item label={t("订单")}>{found.orderNo}</Descriptions.Item>
+            <Descriptions.Item label={t("买家")}>{found.buyerMasked}</Descriptions.Item>
+            <Descriptions.Item label={t("有效期至")}>
               {found.validTo ? new Date(found.validTo).toLocaleString("zh-CN") : ""}
             </Descriptions.Item>
-            <Descriptions.Item label="次数">
-              已用 {found.usedUses} / 共 {found.totalUses}，剩余 <b>{found.remainingUses}</b>
+            <Descriptions.Item label={t("次数")}>
+              {t("已用")}{" "}{found.usedUses} {" "}{t("/ 共")}{" "}{found.totalUses}{t("，剩余")}{" "}<b>{found.remainingUses}</b>
             </Descriptions.Item>
-            <Descriptions.Item label="本门店">
-              {found.storeEligible ? <Tag color="green">适用</Tag> : <Tag color="red">不适用</Tag>}
+            <Descriptions.Item label={t("本门店")}>
+              {found.storeEligible ? <Tag color="green">{t("适用")}</Tag> : <Tag color="red">{t("不适用")}</Tag>}
             </Descriptions.Item>
           </Descriptions>
           {found.redeemable ? (
             <Space>
-              <span>核销次数</span>
+              <span>{t("核销次数")}</span>
               <InputNumber
-                aria-label="核销次数"
+                aria-label={t("核销次数")}
                 min={1}
                 max={Math.max(1, found.maxUsesPerRedemption ?? 1)}
                 value={uses}
                 onChange={(v) => setUses(Number(v ?? 1))}
               />
               <Button type="primary" loading={busy} onClick={redeem}>
-                确认核销
-              </Button>
+                {t("确认核销")}</Button>
             </Space>
           ) : (
-            <Alert type="warning" showIcon message={`不可核销：${REDEEM_BLOCK_LABELS[found.reason ?? ""] ?? found.reason}`} />
+            <Alert type="warning" showIcon message={t("不可核销：{{value}}", { value: REDEEM_BLOCK_LABELS[found.reason ?? ""] ?? found.reason })} />
           )}
         </Card>
       )}
-      <Card title="核销记录">
+      <Card title={t("核销记录")}>
         <Table<VoucherRedemptionRow>
           rowKey="redemptionNo"
           size="small"
@@ -200,27 +198,26 @@ export function VoucherDeskPage() {
           dataSource={redemptions.data?.items ?? []}
           pagination={false}
           columns={[
-            { title: "核销号", dataIndex: "redemptionNo" },
-            { title: "券号", dataIndex: "voucherNo" },
-            { title: "商品", dataIndex: "title" },
-            { title: "门店", dataIndex: "storeName" },
-            { title: "次数", dataIndex: "uses" },
+            { title: t("核销号"), dataIndex: "redemptionNo" },
+            { title: t("券号"), dataIndex: "voucherNo" },
+            { title: t("商品"), dataIndex: "title" },
+            { title: t("门店"), dataIndex: "storeName" },
+            { title: t("次数"), dataIndex: "uses" },
             {
-              title: "时间",
+              title: t("时间"),
               dataIndex: "redeemedAt",
               render: (v: string) => (v ? new Date(v).toLocaleString("zh-CN") : ""),
             },
             {
-              title: "状态",
+              title: t("状态"),
               render: (_, r) =>
                 r.reversedAt ? (
-                  <Tag>已撤销</Tag>
+                  <Tag>{t("已撤销")}</Tag>
                 ) : r.reversible ? (
                   <Button size="small" danger onClick={() => reverse(r)}>
-                    撤销
-                  </Button>
+                    {t("撤销")}</Button>
                 ) : (
-                  <Tag color="green">已核销</Tag>
+                  <Tag color="green">{t("已核销")}</Tag>
                 ),
             },
           ]}

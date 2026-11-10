@@ -11,6 +11,7 @@ import {
   type FreightTemplateItem,
   type FreightTemplateRequest,
 } from "./freightApi";
+import { t as tr } from "../../i18n";
 
 type RuleRow = {
   serviceLevel: string;
@@ -58,10 +59,10 @@ function toRows(rules: FreightRuleItem[] | undefined): RuleRow[] {
 }
 
 function describeRule(r: FreightRuleItem): string {
-  const region = r.regionType === "ALL" ? "其他地区" : (r.regionCodes ?? []).join("/");
-  if (r.undeliverable) return `${SERVICE_LEVEL_LABELS[r.serviceLevel!] ?? r.serviceLevel} · ${region}：不配送`;
-  const extra = Number(r.additionalFee?.amount ?? 0) > 0 ? `，每续 ${r.additionalUnit} 加 $${r.additionalFee?.amount}` : "";
-  return `${SERVICE_LEVEL_LABELS[r.serviceLevel!] ?? r.serviceLevel} · ${region}：首 ${r.firstUnit} $${r.firstFee?.amount}${extra}`;
+  const region = r.regionType === "ALL" ? tr("其他地区") : (r.regionCodes ?? []).join("/");
+  if (r.undeliverable) return tr("{{value}} · {{region}}：不配送", { value: SERVICE_LEVEL_LABELS[r.serviceLevel!] ?? r.serviceLevel, region });
+  const extra = Number(r.additionalFee?.amount ?? 0) > 0 ? tr("，每续 {{additionalUnit}} 加 ${{amount}}", { additionalUnit: r.additionalUnit, amount: r.additionalFee?.amount }) : "";
+  return tr("{{value}} · {{region}}：首 {{firstUnit}} ${{amount}}{{extra}}", { value: SERVICE_LEVEL_LABELS[r.serviceLevel!] ?? r.serviceLevel, region, firstUnit: r.firstUnit, amount: r.firstFee?.amount, extra });
 }
 
 /** 运费模板（管理后台 #8 物流与发货设置）：只算基础运费，满额包邮在营销；每个服务级别需要一条“其他地区”兜底规则。 */
@@ -74,32 +75,32 @@ export function FreightTemplatesPage() {
 
   const disable = (t: FreightTemplateItem) =>
     modal.confirm({
-      title: `停用运费模板「${t.name}」？`,
-      content: "引用该模板的商品将改用默认模板计算运费。",
+      title: tr("停用运费模板「{{name}}」？", { name: t.name }),
+      content: tr("引用该模板的商品将改用默认模板计算运费。"),
       onOk: async () => {
         try {
           await freightApi.disable(t.templateId!);
-          message.success("已停用");
+          message.success(tr("已停用"));
           refresh();
         } catch (e) {
-          message.error(errorMessage(e, "停用失败"));
+          message.error(errorMessage(e, tr("停用失败")));
         }
       },
     });
 
   return (
-    <Card title="运费模板" extra={<Button type="primary" onClick={() => setEditing("new")}>新建模板</Button>}>
+    <Card title={tr("运费模板")} extra={<Button type="primary" onClick={() => setEditing("new")}>{tr("新建模板")}</Button>}>
       <Table<FreightTemplateItem>
         rowKey="templateId"
         loading={list.isPending}
         dataSource={list.data}
         pagination={false}
         columns={[
-          { title: "名称", dataIndex: "name" },
-          { title: "配送方", dataIndex: "deliveryBy", render: (v: string) => DELIVERY_BY_LABELS[v] ?? v },
-          { title: "计费方式", dataIndex: "chargeMode", render: (v: string) => CHARGE_MODE_LABELS[v] ?? v },
+          { title: tr("名称"), dataIndex: "name" },
+          { title: tr("配送方"), dataIndex: "deliveryBy", render: (v: string) => DELIVERY_BY_LABELS[v] ?? v },
+          { title: tr("计费方式"), dataIndex: "chargeMode", render: (v: string) => CHARGE_MODE_LABELS[v] ?? v },
           {
-            title: "规则",
+            title: tr("规则"),
             render: (_, t) => (
               <ul style={{ margin: 0, paddingLeft: 16 }}>
                 {[...(t.rules ?? [])]
@@ -111,21 +112,21 @@ export function FreightTemplatesPage() {
             ),
           },
           {
-            title: "状态",
+            title: tr("状态"),
             render: (_, t) => (
               <Space size={4}>
-                {t.status === "ACTIVE" ? <Tag color="green">启用</Tag> : <Tag>停用</Tag>}
-                {t.isDefault && <Tag color="blue">默认</Tag>}
+                {t.status === "ACTIVE" ? <Tag color="green">{tr("启用")}</Tag> : <Tag>{tr("停用")}</Tag>}
+                {t.isDefault && <Tag color="blue">{tr("默认")}</Tag>}
               </Space>
             ),
           },
           {
-            title: "操作",
+            title: tr("操作"),
             render: (_, t) =>
               t.status === "ACTIVE" ? (
                 <Space>
-                  <Button size="small" onClick={() => setEditing(t)}>编辑</Button>
-                  <Button size="small" disabled={t.isDefault} onClick={() => disable(t)}>停用</Button>
+                  <Button size="small" onClick={() => setEditing(t)}>{tr("编辑")}</Button>
+                  <Button size="small" disabled={t.isDefault} onClick={() => disable(t)}>{tr("停用")}</Button>
                 </Space>
               ) : null,
           },
@@ -157,7 +158,7 @@ function TemplateForm({ template, onClose, onSaved }: { template?: FreightTempla
         rules: [{ serviceLevel: "STANDARD", regionType: "ALL", firstUnit: "16", firstFee: "5.99", additionalUnit: "16", additionalFee: "1.00" }],
       };
   return (
-    <Modal title={template ? `编辑运费模板 ${template.name}` : "新建运费模板"} open onCancel={onClose} footer={null} destroyOnHidden width={900}>
+    <Modal title={template ? tr("编辑运费模板 {{name}}", { name: template.name }) : tr("新建运费模板")} open onCancel={onClose} footer={null} destroyOnHidden width={900}>
       <Form<FormValues>
         layout="vertical"
         initialValues={initial}
@@ -173,25 +174,25 @@ function TemplateForm({ template, onClose, onSaved }: { template?: FreightTempla
           try {
             if (template) await freightApi.update(template.templateId!, body);
             else await freightApi.create(body);
-            message.success("已保存");
+            message.success(tr("已保存"));
             onSaved();
           } catch (e) {
-            message.error(errorMessage(e, "保存失败"));
+            message.error(errorMessage(e, tr("保存失败")));
           }
         }}
       >
         <Space wrap>
-          <Form.Item label="名称" name="name" rules={[{ required: true, message: "请输入名称" }]}>
+          <Form.Item label={tr("名称")} name="name" rules={[{ required: true, message: tr("请输入名称") }]}>
             <Input style={{ width: 240 }} />
           </Form.Item>
-          <Form.Item label="配送方" name="deliveryBy">
-            <Select aria-label="配送方" style={{ width: 140 }} options={Object.entries(DELIVERY_BY_LABELS).map(([value, label]) => ({ value, label }))} />
+          <Form.Item label={tr("配送方")} name="deliveryBy">
+            <Select aria-label={tr("配送方")} style={{ width: 140 }} options={Object.entries(DELIVERY_BY_LABELS).map(([value, label]) => ({ value, label }))} />
           </Form.Item>
-          <Form.Item label="计费方式" name="chargeMode">
-            <Select aria-label="计费方式" style={{ width: 160 }} options={Object.entries(CHARGE_MODE_LABELS).map(([value, label]) => ({ value, label }))} />
+          <Form.Item label={tr("计费方式")} name="chargeMode">
+            <Select aria-label={tr("计费方式")} style={{ width: 160 }} options={Object.entries(CHARGE_MODE_LABELS).map(([value, label]) => ({ value, label }))} />
           </Form.Item>
           <Form.Item label=" " name="isDefault" valuePropName="checked">
-            <Checkbox>设为默认模板</Checkbox>
+            <Checkbox>{tr("设为默认模板")}</Checkbox>
           </Form.Item>
         </Space>
         <Form.List name="rules">
@@ -199,49 +200,49 @@ function TemplateForm({ template, onClose, onSaved }: { template?: FreightTempla
             <>
               {fields.map((f) => (
                 <Space key={f.key} wrap align="end">
-                  <Form.Item label="服务级别" name={[f.name, "serviceLevel"]}>
-                    <Select aria-label="服务级别" style={{ width: 100 }} options={Object.entries(SERVICE_LEVEL_LABELS).map(([value, label]) => ({ value, label }))} />
+                  <Form.Item label={tr("服务级别")} name={[f.name, "serviceLevel"]}>
+                    <Select aria-label={tr("服务级别")} style={{ width: 100 }} options={Object.entries(SERVICE_LEVEL_LABELS).map(([value, label]) => ({ value, label }))} />
                   </Form.Item>
-                  <Form.Item label="区域" name={[f.name, "regionType"]}>
+                  <Form.Item label={tr("区域")} name={[f.name, "regionType"]}>
                     <Select
-                      aria-label="区域"
+                      aria-label={tr("区域")}
                       style={{ width: 110 }}
                       options={[
-                        { value: "ALL", label: "其他地区" },
-                        { value: "STATE", label: "指定州" },
+                        { value: "ALL", label: tr("其他地区") },
+                        { value: "STATE", label: tr("指定州") },
                       ]}
                     />
                   </Form.Item>
-                  <Form.Item label="州" name={[f.name, "regionCodes"]}>
-                    <Input aria-label="州" placeholder="AK, HI" style={{ width: 110 }} />
+                  <Form.Item label={tr("州")} name={[f.name, "regionCodes"]}>
+                    <Input aria-label={tr("州")} placeholder="AK, HI" style={{ width: 110 }} />
                   </Form.Item>
-                  <Form.Item label="首重/首件" name={[f.name, "firstUnit"]} rules={[{ required: true, message: "必填" }]}>
-                    <Input aria-label="首重/首件" style={{ width: 80 }} />
+                  <Form.Item label={tr("首重/首件")} name={[f.name, "firstUnit"]} rules={[{ required: true, message: tr("必填") }]}>
+                    <Input aria-label={tr("首重/首件")} style={{ width: 80 }} />
                   </Form.Item>
-                  <Form.Item label="首费 $" name={[f.name, "firstFee"]}>
-                    <Input aria-label="首费" style={{ width: 80 }} />
+                  <Form.Item label={tr("首费 $")} name={[f.name, "firstFee"]}>
+                    <Input aria-label={tr("首费")} style={{ width: 80 }} />
                   </Form.Item>
-                  <Form.Item label="续重/续件" name={[f.name, "additionalUnit"]}>
-                    <InputNumber aria-label="续重/续件" min={0} stringMode style={{ width: 80 }} />
+                  <Form.Item label={tr("续重/续件")} name={[f.name, "additionalUnit"]}>
+                    <InputNumber aria-label={tr("续重/续件")} min={0} stringMode style={{ width: 80 }} />
                   </Form.Item>
-                  <Form.Item label="续费 $" name={[f.name, "additionalFee"]}>
-                    <Input aria-label="续费" style={{ width: 80 }} />
+                  <Form.Item label={tr("续费 $")} name={[f.name, "additionalFee"]}>
+                    <Input aria-label={tr("续费")} style={{ width: 80 }} />
                   </Form.Item>
                   <Form.Item name={[f.name, "undeliverable"]} valuePropName="checked">
-                    <Checkbox>不配送</Checkbox>
+                    <Checkbox>{tr("不配送")}</Checkbox>
                   </Form.Item>
                   <Form.Item>
-                    <Button onClick={() => remove(f.name)}>删除</Button>
+                    <Button onClick={() => remove(f.name)}>{tr("删除")}</Button>
                   </Form.Item>
                 </Space>
               ))}
               <div>
-                <Button onClick={() => add({ serviceLevel: "STANDARD", regionType: "STATE", firstUnit: "16" })}>添加规则</Button>
+                <Button onClick={() => add({ serviceLevel: "STANDARD", regionType: "STATE", firstUnit: "16" })}>{tr("添加规则")}</Button>
               </div>
             </>
           )}
         </Form.List>
-        <Button type="primary" htmlType="submit" style={{ marginTop: 16 }}>保存</Button>
+        <Button type="primary" htmlType="submit" style={{ marginTop: 16 }}>{tr("保存")}</Button>
       </Form>
     </Modal>
   );

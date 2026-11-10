@@ -2,13 +2,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { EmptyState } from "@/components/ui/states";
 import { catalogApi, categoryHref, type CategoryNode } from "@/lib/catalog";
+import { getTranslations } from "next-intl/server";
 
 /** 全部类目（前台类目树，买家端页面 #2）：服务端渲染，CDN 60 秒。 */
 export const revalidate = 60;
 
-export const metadata: Metadata = { title: "All categories", alternates: { canonical: "/c" } };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("page.c");
+  return { title: t("metaTitle"), alternates: { canonical: "/c" } };
+}
 
 export default async function CategoriesPage() {
+  const t = await getTranslations("page.c");
   let tree: CategoryNode[] | undefined;
   try {
     tree = await catalogApi.categories();
@@ -17,13 +22,11 @@ export default async function CategoriesPage() {
   }
   return (
     <section aria-labelledby="categories-title" className="space-y-6">
-      <h1 id="categories-title" className="text-2xl font-semibold">
-        All categories
-      </h1>
+      <h1 id="categories-title" className="text-2xl font-semibold">{t("allCategories")}</h1>
       {!tree ? (
-        <EmptyState title="Categories are temporarily unavailable" description="Please try again in a moment." />
+        <EmptyState title={t("categoriesAreTemporarilyUnavailable")} description={t("pleaseTryAgainInA")} />
       ) : tree.length === 0 ? (
-        <EmptyState title="No categories yet" description="Check back soon for our full catalog." />
+        <EmptyState title={t("noCategoriesYet")} description={t("checkBackSoonForOur")} />
       ) : (
         <ul className="grid gap-6 md:grid-cols-3">
           {tree.map((root) => (

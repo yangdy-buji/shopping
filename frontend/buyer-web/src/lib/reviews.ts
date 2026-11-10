@@ -1,5 +1,10 @@
 import { request, type BuyerComponents } from "@yuanyuan/api-client";
+import { DEFAULT_LOCALE } from "@/i18n/config";
+import { codeText, type Translator } from "@/i18n/types";
+import { UploadError } from "./aftersale";
 import { serverFetchPublic } from "./api";
+
+type T = Translator<"lib.reviews">;
 
 type S = BuyerComponents["schemas"];
 export type ReviewItem = S["ReviewItem"];
@@ -19,14 +24,8 @@ export interface ReviewFilter {
   page?: number;
 }
 
-export const REPORT_REASONS: { value: string; label: string }[] = [
-  { value: "OFFENSIVE", label: "Offensive or abusive" },
-  { value: "PERSONAL_INFO", label: "Contains personal information" },
-  { value: "NOT_ABOUT_PRODUCT", label: "Not about this product" },
-  { value: "FAKE", label: "Fake or paid review" },
-  { value: "SPAM", label: "Spam or advertising" },
-  { value: "OTHER", label: "Something else" },
-];
+/** 举报原因；文案在 lib.reviews.reportReasons.{码}。 */
+export const REPORT_REASONS = ["OFFENSIVE", "PERSONAL_INFO", "NOT_ABOUT_PRODUCT", "FAKE", "SPAM", "OTHER"] as const;
 
 const BUYER = "/api/buyer/v1";
 
@@ -70,7 +69,7 @@ export const reviewApi = {
       body: { contentType: file.type, contentLength: file.size },
     });
     const res = await fetch(t.uploadUrl ?? "", { method: "PUT", body: file, headers: { "Content-Type": file.type } });
-    if (!res.ok) throw new Error("Upload failed. Please try again.");
+    if (!res.ok) throw new UploadError();
     return t.key ?? "";
   },
 };
@@ -114,45 +113,26 @@ export function starPercent(summary: RatingSummary | null | undefined, star: num
 }
 
 /** 披露标注（FTC 16 CFR 465 / 背书指南）：激励评价、员工、关联方。 */
-export function disclosures(r: Pick<ReviewItem, "incentivized" | "authorRelation">): string[] {
+export function disclosures(r: Pick<ReviewItem, "incentivized" | "authorRelation">, t: T): string[] {
   const out: string[] = [];
-  if (r.authorRelation === "EMPLOYEE") out.push("Employee review");
-  if (r.authorRelation === "AFFILIATE") out.push("Written by an affiliate of the seller");
-  if (r.incentivized) out.push("Incentivized review: the reviewer received this product for free");
+  if (r.authorRelation === "EMPLOYEE") out.push(t("disclosure.employee"));
+  if (r.authorRelation === "AFFILIATE") out.push(t("disclosure.affiliate"));
+  if (r.incentivized) out.push(t("disclosure.incentivized"));
   return out;
 }
 
-export function reviewStatusText(status?: string): string {
-  switch (status) {
-    case "PUBLISHED":
-      return "Published";
-    case "PENDING":
-      return "Under review";
-    case "REJECTED":
-      return "Not published";
-    default:
-      return status ?? "";
-  }
+export function reviewStatusText(status: string | undefined, t: T): string {
+  return codeText(t, "status", status);
 }
 
-const REJECT_TEXT: Record<string, string> = {
-  PERSONAL_INFO: "It contains personal information such as a phone number, email or address.",
-  PROFANITY: "It contains profanity or abusive language.",
-  LINK_OR_AD: "It contains links or advertising.",
-  NOT_ABOUT_PRODUCT: "It isn't about the product.",
-  FAKE_OR_PAID: "It appears to be fake or paid for.",
-  ILLEGAL: "It contains illegal content.",
-  SPAM: "It looks like spam.",
-  OTHER: "It doesn't follow our review guidelines.",
-};
 
-export function rejectReasonText(code?: string | null): string {
-  return code ? (REJECT_TEXT[code] ?? REJECT_TEXT.OTHER) : "";
+export function rejectReasonText(code: string | null | undefined, t: T): string {
+  return code ? codeText(t, "rejectReason", code, t("rejectReason.OTHER")) : "";
 }
 
-export function reviewDate(iso?: string): string {
+export function reviewDate(iso?: string, locale: string = DEFAULT_LOCALE): string {
   if (!iso) return "";
-  return new Intl.DateTimeFormat("en-US", {
+  return new Intl.DateTimeFormat(locale, {
     timeZone: "America/Los_Angeles",
     month: "short",
     day: "numeric",

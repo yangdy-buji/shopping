@@ -15,13 +15,14 @@ import {
   type PrivacyRequestRow,
   type PrivacyTask,
 } from "./privacyApi";
+import { t as tr } from "../../i18n";
 
 const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "-");
 const open = (s?: string) => s === "RECEIVED" || s === "IN_PROGRESS";
 
 function useFail() {
   const { message } = App.useApp();
-  return (e: unknown) => message.error(errorMessage(e, "操作失败"));
+  return (e: unknown) => message.error(errorMessage(e, tr("操作失败")));
 }
 
 /**
@@ -30,13 +31,13 @@ function useFail() {
  */
 export function PrivacyPage() {
   return (
-    <Card title="隐私与同意">
+    <Card title={tr("隐私与同意")}>
       <Tabs
         items={[
-          { key: "requests", label: "权利请求", children: <RequestsTab /> },
-          { key: "holds", label: "法律保留", children: <HoldsTab /> },
-          { key: "consents", label: "同意记录", children: <ConsentsTab /> },
-          { key: "inventory", label: "个人数据清单", children: <InventoryTab /> },
+          { key: "requests", label: tr("权利请求"), children: <RequestsTab /> },
+          { key: "holds", label: tr("法律保留"), children: <HoldsTab /> },
+          { key: "consents", label: tr("同意记录"), children: <ConsentsTab /> },
+          { key: "inventory", label: tr("个人数据清单"), children: <InventoryTab /> },
         ]}
       />
     </Card>
@@ -51,10 +52,10 @@ export function RequestsTab() {
     <Space direction="vertical" style={{ width: "100%" }}>
       <Space wrap>
         <Select
-          aria-label="状态"
+          aria-label={tr("状态")}
           style={{ width: 140 }}
           allowClear
-          placeholder="全部状态"
+          placeholder={tr("全部状态")}
           value={filter.status}
           options={Object.entries(STATUS_LABEL).map(([value, v]) => ({ value, label: v.label }))}
           onChange={(status) => {
@@ -63,10 +64,10 @@ export function RequestsTab() {
           }}
         />
         <Select
-          aria-label="类型"
+          aria-label={tr("类型")}
           style={{ width: 160 }}
           allowClear
-          placeholder="全部类型"
+          placeholder={tr("全部类型")}
           value={filter.type}
           options={Object.entries(TYPE_LABEL).map(([value, label]) => ({ value, label }))}
           onChange={(type) => {
@@ -75,14 +76,14 @@ export function RequestsTab() {
           }}
         />
         <Select
-          aria-label="到期"
+          aria-label={tr("到期")}
           style={{ width: 160 }}
           allowClear
-          placeholder="不限到期"
+          placeholder={tr("不限到期")}
           value={filter.dueWithinDays}
           options={[
-            { value: 7, label: "7 天内到期" },
-            { value: 0, label: "已超期" },
+            { value: 7, label: tr("7 天内到期") },
+            { value: 0, label: tr("已超期") },
           ]}
           onChange={(dueWithinDays) => {
             setPage(1);
@@ -90,8 +91,8 @@ export function RequestsTab() {
           }}
         />
         <Input.Search
-          aria-label="请求号"
-          placeholder="请求号 PR-…"
+          aria-label={tr("请求号")}
+          placeholder={tr("请求号 PR-…")}
           allowClear
           onSearch={(requestNo) => {
             setPage(1);
@@ -105,24 +106,24 @@ export function RequestsTab() {
         dataSource={list.data?.items ?? []}
         pagination={{ current: page, pageSize: 20, total: Number(list.data?.total ?? 0), onChange: setPage }}
         columns={[
-          { title: "请求号", dataIndex: "requestNo", render: (no: string) => <Link to={`/privacy/requests/${no}`}>{no}</Link> },
-          { title: "类型", dataIndex: "type", render: (t: string) => TYPE_LABEL[t] ?? t },
-          { title: "渠道", dataIndex: "channel" },
-          { title: "州", dataIndex: "jurisdiction", render: (v?: string) => v ?? "-" },
+          { title: tr("请求号"), dataIndex: "requestNo", render: (no: string) => <Link to={`/privacy/requests/${no}`}>{no}</Link> },
+          { title: tr("类型"), dataIndex: "type", render: (t: string) => TYPE_LABEL[t] ?? t },
+          { title: tr("渠道"), dataIndex: "channel" },
+          { title: tr("州"), dataIndex: "jurisdiction", render: (v?: string) => v ?? "-" },
           {
-            title: "状态",
+            title: tr("状态"),
             dataIndex: "status",
             render: (s: string) => <Tag color={STATUS_LABEL[s]?.color}>{STATUS_LABEL[s]?.label ?? s}</Tag>,
           },
-          { title: "收到", dataIndex: "receivedAt", render: time },
+          { title: tr("收到"), dataIndex: "receivedAt", render: time },
           {
-            title: "期限",
+            title: tr("期限"),
             render: (_: unknown, r) => {
               const d = dueTag(r.daysLeft === undefined ? undefined : Number(r.daysLeft), open(r.status));
               return (
                 <Space size={4}>
                   <Tag color={d.color}>{d.text}</Tag>
-                  {r.extendedDueAt && <Tag>已延期</Tag>}
+                  {r.extendedDueAt && <Tag>{tr("已延期")}</Tag>}
                 </Space>
               );
             },
@@ -152,24 +153,24 @@ export function PrivacyRequestPage() {
   };
   const extend = useMutation({
     mutationFn: (v: { days: number; reason: string }) => privacyApi.extend(requestNo, v.days, v.reason),
-    onSuccess: done("已延期并通知买家"),
+    onSuccess: done(tr("已延期并通知买家")),
     onError: fail,
   });
   const reject = useMutation({
     mutationFn: (v: { reason: string }) => privacyApi.reject(requestNo, v.reason),
-    onSuccess: done("已驳回并通知买家"),
+    onSuccess: done(tr("已驳回并通知买家")),
     onError: fail,
   });
   const complete = useMutation({
     mutationFn: (v: { note?: string }) => privacyApi.complete(requestNo, v.note),
-    onSuccess: done("已完成"),
+    onSuccess: done(tr("已完成")),
     onError: fail,
   });
-  const retry = useMutation({ mutationFn: () => privacyApi.retry(requestNo), onSuccess: done("已重新派发"), onError: fail });
+  const retry = useMutation({ mutationFn: () => privacyApi.retry(requestNo), onSuccess: done(tr("已重新派发")), onError: fail });
   const mark = useMutation({
     mutationFn: (v: { status: string; note?: string }) =>
       privacyApi.markTask(requestNo, { module: marking!.module!, action: marking!.action!, status: v.status, note: v.note }),
-    onSuccess: done("已标记"),
+    onSuccess: done(tr("已标记")),
     onError: fail,
   });
 
@@ -179,87 +180,81 @@ export function PrivacyRequestPage() {
   const pending = (d?.tasks ?? []).some((t) => t.status === "PENDING" || t.status === "FAILED");
   return (
     <Card
-      title={`隐私请求 ${requestNo}`}
+      title={tr("隐私请求 {{requestNo}}", { requestNo })}
       loading={detail.isLoading}
       extra={
         isOpen && (
           <Space>
             <Button onClick={() => setDialog("extend")} disabled={!!s?.extendedDueAt}>
-              延期
-            </Button>
+              {tr("延期")}</Button>
             <Button onClick={() => retry.mutate()} loading={retry.isPending} disabled={!pending}>
-              重新派发
-            </Button>
+              {tr("重新派发")}</Button>
             <Button type="primary" onClick={() => setDialog("complete")} disabled={pending}>
-              完成
-            </Button>
+              {tr("完成")}</Button>
             <Button danger onClick={() => setDialog("reject")}>
-              驳回
-            </Button>
+              {tr("驳回")}</Button>
           </Space>
         )
       }
     >
       {s && (
         <Descriptions column={2} size="small" bordered>
-          <Descriptions.Item label="类型">{TYPE_LABEL[s.type ?? ""] ?? s.type}</Descriptions.Item>
-          <Descriptions.Item label="状态">
+          <Descriptions.Item label={tr("类型")}>{TYPE_LABEL[s.type ?? ""] ?? s.type}</Descriptions.Item>
+          <Descriptions.Item label={tr("状态")}>
             <Tag color={STATUS_LABEL[s.status ?? ""]?.color}>{STATUS_LABEL[s.status ?? ""]?.label ?? s.status}</Tag>
           </Descriptions.Item>
-          <Descriptions.Item label="买家 id">{s.userId ?? "-（游客）"}</Descriptions.Item>
-          <Descriptions.Item label="身份验证">{s.verificationStatus}</Descriptions.Item>
-          <Descriptions.Item label="收到">{time(s.receivedAt)}</Descriptions.Item>
-          <Descriptions.Item label="期限">
-            {time(s.extendedDueAt ?? s.dueAt)} {s.extendedDueAt && <Tag>已延期：{d?.extensionReason}</Tag>}
+          <Descriptions.Item label={tr("买家 id")}>{s.userId ?? tr("-（游客）")}</Descriptions.Item>
+          <Descriptions.Item label={tr("身份验证")}>{s.verificationStatus}</Descriptions.Item>
+          <Descriptions.Item label={tr("收到")}>{time(s.receivedAt)}</Descriptions.Item>
+          <Descriptions.Item label={tr("期限")}>
+            {time(s.extendedDueAt ?? s.dueAt)} {s.extendedDueAt && <Tag>{tr("已延期：")}{d?.extensionReason}</Tag>}
           </Descriptions.Item>
-          <Descriptions.Item label="法律保留">{d?.legalHold ? <Tag color="red">生效中</Tag> : "无"}</Descriptions.Item>
-          <Descriptions.Item label="完成">{time(s.completedAt)}</Descriptions.Item>
+          <Descriptions.Item label={tr("法律保留")}>{d?.legalHold ? <Tag color="red">{tr("生效中")}</Tag> : tr("无")}</Descriptions.Item>
+          <Descriptions.Item label={tr("完成")}>{time(s.completedAt)}</Descriptions.Item>
           {d?.completionNote && (
-            <Descriptions.Item label="完成说明" span={2}>
+            <Descriptions.Item label={tr("完成说明")} span={2}>
               {d.completionNote}
             </Descriptions.Item>
           )}
           {d?.rejectReason && (
-            <Descriptions.Item label="驳回原因" span={2}>
+            <Descriptions.Item label={tr("驳回原因")} span={2}>
               {d.rejectReason}
             </Descriptions.Item>
           )}
         </Descriptions>
       )}
       <Typography.Title level={5} style={{ marginTop: 16 }}>
-        各模块执行进度
-      </Typography.Title>
+        {tr("各模块执行进度")}</Typography.Title>
       <Table<PrivacyTask>
         rowKey={(t) => `${t.module}:${t.action}`}
         pagination={false}
         dataSource={d?.tasks ?? []}
         columns={[
-          { title: "模块", dataIndex: "module" },
-          { title: "动作", dataIndex: "action" },
+          { title: tr("模块"), dataIndex: "module" },
+          { title: tr("动作"), dataIndex: "action" },
           {
-            title: "状态",
+            title: tr("状态"),
             dataIndex: "status",
             render: (st: string) => <Tag color={TASK_STATUS[st]?.color}>{TASK_STATUS[st]?.label ?? st}</Tag>,
           },
-          { title: "处理条数", dataIndex: "affectedRows", render: (v?: number) => v ?? "-" },
-          { title: "保留说明", dataIndex: "retainedReason", render: (v?: string) => v ?? "-" },
-          { title: "错误", dataIndex: "lastError", render: (v?: string) => v ?? "-" },
+          { title: tr("处理条数"), dataIndex: "affectedRows", render: (v?: number) => v ?? "-" },
+          { title: tr("保留说明"), dataIndex: "retainedReason", render: (v?: string) => v ?? "-" },
+          { title: tr("错误"), dataIndex: "lastError", render: (v?: string) => v ?? "-" },
           {
-            title: "操作",
+            title: tr("操作"),
             render: (_: unknown, t) =>
               isOpen && (t.status === "PENDING" || t.status === "FAILED") ? (
                 <Button size="small" onClick={() => setMarking(t)}>
-                  标记结果
-                </Button>
+                  {tr("标记结果")}</Button>
               ) : null,
           },
         ]}
       />
       <Modal
-        title={dialog === "extend" ? "延期（只能一次）" : dialog === "reject" ? "驳回请求" : "完成请求"}
+        title={dialog === "extend" ? tr("延期（只能一次）") : dialog === "reject" ? tr("驳回请求") : tr("完成请求")}
         open={dialog !== null}
         onCancel={() => setDialog(null)}
-        okText="确定"
+        okText={tr("确定")}
         confirmLoading={extend.isPending || reject.isPending || complete.isPending}
         onOk={() =>
           form.validateFields().then((v) => {
@@ -272,42 +267,42 @@ export function PrivacyRequestPage() {
       >
         <Form form={form} layout="vertical" preserve={false}>
           {dialog === "extend" && (
-            <Form.Item name="days" label="延期天数" initialValue={45} rules={[{ required: true }]}>
+            <Form.Item name="days" label={tr("延期天数")} initialValue={45} rules={[{ required: true }]}>
               <InputNumber min={1} max={45} />
             </Form.Item>
           )}
           {dialog !== "complete" ? (
-            <Form.Item name="reason" label="原因（会写进给买家的邮件）" rules={[{ required: true, whitespace: true }]}>
+            <Form.Item name="reason" label={tr("原因（会写进给买家的邮件）")} rules={[{ required: true, whitespace: true }]}>
               <Input.TextArea rows={3} maxLength={255} />
             </Form.Item>
           ) : (
-            <Form.Item name="note" label="完成说明（可选，会写进完成通知）">
+            <Form.Item name="note" label={tr("完成说明（可选，会写进完成通知）")}>
               <Input.TextArea rows={3} maxLength={500} />
             </Form.Item>
           )}
         </Form>
       </Modal>
       <Modal
-        title={`标记任务：${marking?.module ?? ""} ${marking?.action ?? ""}`}
+        title={tr("标记任务：{{value}} {{value2}}", { value: marking?.module ?? "", value2: marking?.action ?? "" })}
         open={marking !== null}
         onCancel={() => setMarking(null)}
-        okText="确定"
+        okText={tr("确定")}
         confirmLoading={mark.isPending}
         onOk={() => form.validateFields().then((v) => mark.mutate(v))}
         destroyOnHidden
       >
         <Form form={form} layout="vertical" preserve={false}>
-          <Form.Item name="status" label="结果" initialValue="DONE" rules={[{ required: true }]}>
+          <Form.Item name="status" label={tr("结果")} initialValue="DONE" rules={[{ required: true }]}>
             <Select
-              aria-label="结果"
+              aria-label={tr("结果")}
               options={[
-                { value: "DONE", label: "已完成" },
-                { value: "NOT_APPLICABLE", label: "不适用" },
-                { value: "FAILED", label: "失败" },
+                { value: "DONE", label: tr("已完成") },
+                { value: "NOT_APPLICABLE", label: tr("不适用") },
+                { value: "FAILED", label: tr("失败") },
               ]}
             />
           </Form.Item>
-          <Form.Item name="note" label="说明">
+          <Form.Item name="note" label={tr("说明")}>
             <Input.TextArea rows={2} maxLength={255} />
           </Form.Item>
         </Form>
@@ -328,7 +323,7 @@ export function HoldsTab() {
   const create = useMutation({
     mutationFn: (v: { scopeType: string; scopeId: string; reason: string }) => privacyApi.createHold(v.scopeType, v.scopeId, v.reason),
     onSuccess: () => {
-      message.success("已建立法律保留");
+      message.success(tr("已建立法律保留"));
       setAdding(false);
       form.resetFields();
       refresh();
@@ -338,12 +333,12 @@ export function HoldsTab() {
   const release = (h: LegalHold) => {
     let reason = "";
     modal.confirm({
-      title: `解除法律保留 ${h.holdNo}`,
-      content: <Input.TextArea aria-label="解除原因" rows={2} onChange={(e) => (reason = e.target.value)} />,
-      okText: "解除",
+      title: tr("解除法律保留 {{holdNo}}", { holdNo: h.holdNo }),
+      content: <Input.TextArea aria-label={tr("解除原因")} rows={2} onChange={(e) => (reason = e.target.value)} />,
+      okText: tr("解除"),
       onOk: () =>
         privacyApi.releaseHold(h.holdNo!, reason).then(() => {
-          message.success("已解除");
+          message.success(tr("已解除"));
           refresh();
         }, fail),
     });
@@ -352,59 +347,56 @@ export function HoldsTab() {
     <Space direction="vertical" style={{ width: "100%" }}>
       <Space>
         <Button type="primary" onClick={() => setAdding(true)}>
-          建立法律保留
-        </Button>
-        <Switch checked={activeOnly} onChange={setActiveOnly} aria-label="只看生效中" /> 只看生效中
-      </Space>
+          {tr("建立法律保留")}</Button>
+        <Switch checked={activeOnly} onChange={setActiveOnly} aria-label={tr("只看生效中")} /> {" "}{tr("只看生效中")}</Space>
       <Table<LegalHold>
         rowKey="holdNo"
         loading={holds.isLoading}
         dataSource={holds.data ?? []}
         pagination={false}
         columns={[
-          { title: "编号", dataIndex: "holdNo" },
-          { title: "范围", render: (_: unknown, h) => `${h.scopeType}：${h.scopeId}` },
-          { title: "原因", dataIndex: "reason" },
-          { title: "建立", dataIndex: "createdAt", render: time },
+          { title: tr("编号"), dataIndex: "holdNo" },
+          { title: tr("范围"), render: (_: unknown, h) => `${h.scopeType}：${h.scopeId}` },
+          { title: tr("原因"), dataIndex: "reason" },
+          { title: tr("建立"), dataIndex: "createdAt", render: time },
           {
-            title: "状态",
-            render: (_: unknown, h) => (h.releasedAt ? <Tag>已解除 {time(h.releasedAt)}</Tag> : <Tag color="red">生效中</Tag>),
+            title: tr("状态"),
+            render: (_: unknown, h) => (h.releasedAt ? <Tag>{tr("已解除")}{" "}{time(h.releasedAt)}</Tag> : <Tag color="red">{tr("生效中")}</Tag>),
           },
           {
-            title: "操作",
+            title: tr("操作"),
             render: (_: unknown, h) =>
               !h.releasedAt && (
                 <Button size="small" onClick={() => release(h)}>
-                  解除
-                </Button>
+                  {tr("解除")}</Button>
               ),
           },
         ]}
       />
       <Modal
-        title="建立法律保留"
+        title={tr("建立法律保留")}
         open={adding}
         onCancel={() => setAdding(false)}
-        okText="建立"
+        okText={tr("建立")}
         confirmLoading={create.isPending}
         onOk={() => form.validateFields().then((v) => create.mutate(v))}
         destroyOnHidden
       >
         <Form form={form} layout="vertical" preserve={false}>
-          <Form.Item name="scopeType" label="范围" initialValue="USER" rules={[{ required: true }]}>
+          <Form.Item name="scopeType" label={tr("范围")} initialValue="USER" rules={[{ required: true }]}>
             <Select
-              aria-label="范围"
+              aria-label={tr("范围")}
               options={[
-                { value: "USER", label: "买家（买家 id）" },
-                { value: "ORDER", label: "订单（订单号）" },
-                { value: "CASE", label: "客服工单（工单号）" },
+                { value: "USER", label: tr("买家（买家 id）") },
+                { value: "ORDER", label: tr("订单（订单号）") },
+                { value: "CASE", label: tr("客服工单（工单号）") },
               ]}
             />
           </Form.Item>
-          <Form.Item name="scopeId" label="编号" rules={[{ required: true, whitespace: true }]}>
+          <Form.Item name="scopeId" label={tr("编号")} rules={[{ required: true, whitespace: true }]}>
             <Input maxLength={64} />
           </Form.Item>
-          <Form.Item name="reason" label="原因" rules={[{ required: true, whitespace: true }]}>
+          <Form.Item name="reason" label={tr("原因")} rules={[{ required: true, whitespace: true }]}>
             <Input.TextArea rows={2} maxLength={255} />
           </Form.Item>
         </Form>
@@ -425,44 +417,44 @@ export function ConsentsTab() {
     <Space direction="vertical" style={{ width: "100%" }}>
       <Space>
         <Select
-          aria-label="主体类型"
+          aria-label={tr("主体类型")}
           style={{ width: 140 }}
           value={subjectType}
           onChange={setSubjectType}
           options={[
-            { value: "USER", label: "买家 id" },
-            { value: "VISITOR", label: "访客 id" },
+            { value: "USER", label: tr("买家 id") },
+            { value: "VISITOR", label: tr("访客 id") },
           ]}
         />
-        <Input.Search aria-label="主体编号" placeholder="输入后查询（记审计）" onSearch={lookup} style={{ width: 280 }} />
+        <Input.Search aria-label={tr("主体编号")} placeholder={tr("输入后查询（记审计）")} onSearch={lookup} style={{ width: 280 }} />
       </Space>
       {result && (
         <>
-          <Typography.Title level={5}>当前状态</Typography.Title>
+          <Typography.Title level={5}>{tr("当前状态")}</Typography.Title>
           <Table
             rowKey="purpose"
             size="small"
             pagination={false}
             dataSource={result.current ?? []}
             columns={[
-              { title: "用途", dataIndex: "purpose" },
-              { title: "状态", dataIndex: "status" },
-              { title: "文案版本", dataIndex: "textVersion" },
-              { title: "更新", dataIndex: "updatedAt", render: time },
+              { title: tr("用途"), dataIndex: "purpose" },
+              { title: tr("状态"), dataIndex: "status" },
+              { title: tr("文案版本"), dataIndex: "textVersion" },
+              { title: tr("更新"), dataIndex: "updatedAt", render: time },
             ]}
           />
-          <Typography.Title level={5}>证据记录（最近 100 条）</Typography.Title>
+          <Typography.Title level={5}>{tr("证据记录（最近 100 条）")}</Typography.Title>
           <Table
             rowKey={(r) => `${r.purpose}-${r.createdAt}-${r.status}`}
             size="small"
             pagination={false}
             dataSource={result.records ?? []}
             columns={[
-              { title: "时间", dataIndex: "createdAt", render: time },
-              { title: "用途", dataIndex: "purpose" },
-              { title: "状态", dataIndex: "status" },
-              { title: "来源", dataIndex: "source" },
-              { title: "文案版本", dataIndex: "textVersion" },
+              { title: tr("时间"), dataIndex: "createdAt", render: time },
+              { title: tr("用途"), dataIndex: "purpose" },
+              { title: tr("状态"), dataIndex: "status" },
+              { title: tr("来源"), dataIndex: "source" },
+              { title: tr("文案版本"), dataIndex: "textVersion" },
               { title: "IP", dataIndex: "ipMasked" },
             ]}
           />
@@ -482,18 +474,18 @@ export function InventoryTab() {
       dataSource={inv.data ?? []}
       pagination={false}
       columns={[
-        { title: "模块", dataIndex: "module" },
-        { title: "表", dataIndex: "tableName" },
-        { title: "字段", dataIndex: "fieldName" },
-        { title: "类别", dataIndex: "category" },
-        { title: "敏感", dataIndex: "sensitive", render: (v: boolean) => (v ? "是" : "") },
-        { title: "留存", dataIndex: "retention" },
-        { title: "删除方式", dataIndex: "deletionMethod" },
+        { title: tr("模块"), dataIndex: "module" },
+        { title: tr("表"), dataIndex: "tableName" },
+        { title: tr("字段"), dataIndex: "fieldName" },
+        { title: tr("类别"), dataIndex: "category" },
+        { title: tr("敏感"), dataIndex: "sensitive", render: (v: boolean) => (v ? tr("是") : "") },
+        { title: tr("留存"), dataIndex: "retention" },
+        { title: tr("删除方式"), dataIndex: "deletionMethod" },
         {
-          title: "处理",
-          render: (_: unknown, r) => (r.handler === "RETAINED" ? <Tag color="blue">法定 / 安全保留</Tag> : r.handler),
+          title: tr("处理"),
+          render: (_: unknown, r) => (r.handler === "RETAINED" ? <Tag color="blue">{tr("法定 / 安全保留")}</Tag> : r.handler),
         },
-        { title: "保留原因", dataIndex: "retainedReason", render: (v?: string) => v ?? "" },
+        { title: tr("保留原因"), dataIndex: "retainedReason", render: (v?: string) => v ?? "" },
       ]}
     />
   );

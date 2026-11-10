@@ -4,15 +4,16 @@ import { Alert, App, Button, Card, Descriptions, Form, Input, Modal, Space, Tabl
 import { useState } from "react";
 import { adminApi, type SkillRelease } from "../../api";
 import { useStaffSession } from "../../session";
+import { t } from "../../i18n";
 
 const STATUS: Record<string, { label: string; color: string }> = {
-  STAGED: { label: "待复核", color: "gold" },
-  PUBLISHED: { label: "已发布", color: "green" },
-  REJECTED: { label: "已驳回", color: "red" },
-  DEPRECATED: { label: "已废弃", color: "default" },
+  STAGED: { label: t("待复核"), color: "gold" },
+  PUBLISHED: { label: t("已发布"), color: "green" },
+  REJECTED: { label: t("已驳回"), color: "red" },
+  DEPRECATED: { label: t("已废弃"), color: "default" },
 };
 
-const CLIENT: Record<string, string> = { API: "开放接口", MCP: "MCP", AGENT_INTERNAL: "站内助手", WORKBENCH: "工作台导入" };
+const CLIENT: Record<string, string> = { API: t("开放接口"), MCP: "MCP", AGENT_INTERNAL: t("站内助手"), WORKBENCH: t("工作台导入") };
 
 const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "-");
 
@@ -39,7 +40,7 @@ export function SkillReleasesPage() {
     qc.invalidateQueries({ queryKey: ["skill-overview"] });
     qc.invalidateQueries({ queryKey: ["skill-releases"] });
   };
-  const fail = (e: unknown) => message.error(errorMessage(e, "操作失败"));
+  const fail = (e: unknown) => message.error(errorMessage(e, t("操作失败")));
   const stage = useMutation({
     mutationFn: adminApi.stageSkillRelease,
     onSuccess: () => {
@@ -71,19 +72,19 @@ export function SkillReleasesPage() {
   const o = overview.data;
 
   return (
-    <Card title="发品技能包" extra={<Button type="primary" onClick={() => setStaging(true)}>暂存当前版本</Button>}>
+    <Card title={t("发品技能包")} extra={<Button type="primary" onClick={() => setStaging(true)}>{t("暂存当前版本")}</Button>}>
       <Descriptions size="small" column={3} style={{ marginBottom: 16 }}>
-        <Descriptions.Item label="代码版本">{o?.buildVersion ?? "-"}</Descriptions.Item>
-        <Descriptions.Item label="线上稳定版本">{o?.servedVersion ?? "-"}</Descriptions.Item>
-        <Descriptions.Item label="公网地址">{o?.configuredBaseUrl || "未配置，暂存时填写"}</Descriptions.Item>
+        <Descriptions.Item label={t("代码版本")}>{o?.buildVersion ?? "-"}</Descriptions.Item>
+        <Descriptions.Item label={t("线上稳定版本")}>{o?.servedVersion ?? "-"}</Descriptions.Item>
+        <Descriptions.Item label={t("公网地址")}>{o?.configuredBaseUrl || t("未配置，暂存时填写")}</Descriptions.Item>
       </Descriptions>
       {releases.data?.some((r) => r.status === "PUBLISHED") ? null : (
         <Alert
           type="warning"
           showIcon
           style={{ marginBottom: 16 }}
-          message="还没有发布过版本"
-          description="目前技能包按代码与线上规范实时生成，内容会随类目变化。上线前请发布首个版本。"
+          message={t("还没有发布过版本")}
+          description={t("目前技能包按代码与线上规范实时生成，内容会随类目变化。上线前请发布首个版本。")}
         />
       )}
       <Table<SkillRelease>
@@ -92,19 +93,19 @@ export function SkillReleasesPage() {
         dataSource={releases.data}
         pagination={false}
         columns={[
-          { title: "版本", dataIndex: "version" },
-          { title: "状态", dataIndex: "status", render: (s: string) => <Tag color={STATUS[s]?.color}>{STATUS[s]?.label ?? s}</Tag> },
-          { title: "校验和", dataIndex: "archiveSha256", render: (s: string) => <code>{s?.slice(0, 12)}</code> },
-          { title: "发布人", dataIndex: "publishedBy" },
-          { title: "复核人", dataIndex: "approvedBy", render: (v?: string) => v ?? "-" },
-          { title: "发布时间", dataIndex: "publishedAt", render: time },
-          { title: "下载量", dataIndex: "downloadCount" },
+          { title: t("版本"), dataIndex: "version" },
+          { title: t("状态"), dataIndex: "status", render: (s: string) => <Tag color={STATUS[s]?.color}>{STATUS[s]?.label ?? s}</Tag> },
+          { title: t("校验和"), dataIndex: "archiveSha256", render: (s: string) => <code>{s?.slice(0, 12)}</code> },
+          { title: t("发布人"), dataIndex: "publishedBy" },
+          { title: t("复核人"), dataIndex: "approvedBy", render: (v?: string) => v ?? "-" },
+          { title: t("发布时间"), dataIndex: "publishedAt", render: time },
+          { title: t("下载量"), dataIndex: "downloadCount" },
           {
-            title: "操作",
+            title: t("操作"),
             render: (_, r) => (
               <Space>
                 {r.status === "STAGED" ? (
-                  <Button size="small" type="primary" onClick={() => setReviewing(r)}>复核</Button>
+                  <Button size="small" type="primary" onClick={() => setReviewing(r)}>{t("复核")}</Button>
                 ) : null}
                 {r.status === "PUBLISHED" ? (
                   <Button
@@ -112,14 +113,13 @@ export function SkillReleasesPage() {
                     danger
                     onClick={() =>
                       modal.confirm({
-                        title: `废弃 ${r.version}？`,
-                        content: "v1 与 latest 不再指向它，固定版本目录仍可下载。",
+                        title: t("废弃 {{version}}？", { version: r.version }),
+                        content: t("v1 与 latest 不再指向它，固定版本目录仍可下载。"),
                         onOk: () => deprecate.mutateAsync(r.version!),
                       })
                     }
                   >
-                    废弃
-                  </Button>
+                    {t("废弃")}</Button>
                 ) : null}
                 {r.status === "REJECTED" ? <Typography.Text type="danger">{r.rejectNote}</Typography.Text> : null}
               </Space>
@@ -128,19 +128,18 @@ export function SkillReleasesPage() {
         ]}
       />
       <Typography.Title level={5} style={{ marginTop: 24 }}>
-        首次提交校验通过率（近 {o?.passRateDays ?? 30} 天，第一版提交；dryRun 校验不计）
-      </Typography.Title>
+        {t("首次提交校验通过率（近")}{" "}{o?.passRateDays ?? 30} {" "}{t("天，第一版提交；dryRun 校验不计）")}</Typography.Title>
       <Table
         rowKey="clientType"
         size="small"
         pagination={false}
         dataSource={o?.passRates}
         columns={[
-          { title: "来源", dataIndex: "clientType", render: (c: string) => CLIENT[c] ?? c },
-          { title: "第一版提交", dataIndex: "firstSubmissions" },
-          { title: "通过", dataIndex: "passed" },
+          { title: t("来源"), dataIndex: "clientType", render: (c: string) => CLIENT[c] ?? c },
+          { title: t("第一版提交"), dataIndex: "firstSubmissions" },
+          { title: t("通过"), dataIndex: "passed" },
           {
-            title: "通过率",
+            title: t("通过率"),
             render: (_, r) => (r.firstSubmissions ? `${Math.round(((r.passed ?? 0) * 100) / r.firstSubmissions)}%` : "-"),
           },
         ]}
@@ -148,8 +147,8 @@ export function SkillReleasesPage() {
 
       <Modal
         open={staging}
-        title="暂存当前版本"
-        okText="暂存"
+        title={t("暂存当前版本")}
+        okText={t("暂存")}
         destroyOnHidden
         confirmLoading={stage.isPending}
         onCancel={() => setStaging(false)}
@@ -161,10 +160,9 @@ export function SkillReleasesPage() {
         okButtonProps={{ htmlType: "submit" }}
       >
         <Typography.Paragraph>
-          按代码版本 {o?.buildVersion} 与线上规范生成快照，包内示例须通过校验。你将成为发布人，需由另一名员工复核后才会发布。
-        </Typography.Paragraph>
+          {t("按代码版本")}{" "}{o?.buildVersion} {" "}{t("与线上规范生成快照，包内示例须通过校验。你将成为发布人，需由另一名员工复核后才会发布。")}</Typography.Paragraph>
         {o?.configuredBaseUrl ? null : (
-          <Form.Item name="baseUrl" label="公网地址" rules={[{ required: true, message: "请填写开放平台公网地址" }]}>
+          <Form.Item name="baseUrl" label={t("公网地址")} rules={[{ required: true, message: t("请填写开放平台公网地址") }]}>
             <Input placeholder="https://open.example.com" />
           </Form.Item>
         )}
@@ -173,28 +171,28 @@ export function SkillReleasesPage() {
       <Modal
         open={!!reviewing}
         width={760}
-        title={`复核 ${reviewing?.version}`}
+        title={t("复核 {{version}}", { version: reviewing?.version })}
         onCancel={() => setReviewing(undefined)}
         footer={
           reviewing?.publishedBy === me ? (
-            <Typography.Text type="secondary">这是你暂存的版本，需由另一名员工复核。</Typography.Text>
+            <Typography.Text type="secondary">{t("这是你暂存的版本，需由另一名员工复核。")}</Typography.Text>
           ) : (
             <Space>
-              <Button danger onClick={() => { setRejecting(reviewing); setReviewing(undefined); }}>驳回</Button>
-              <Button type="primary" loading={approve.isPending} onClick={() => approve.mutate(reviewing!)}>通过并发布</Button>
+              <Button danger onClick={() => { setRejecting(reviewing); setReviewing(undefined); }}>{t("驳回")}</Button>
+              <Button type="primary" loading={approve.isPending} onClick={() => approve.mutate(reviewing!)}>{t("通过并发布")}</Button>
             </Space>
           )
         }
       >
         <Descriptions size="small" column={1}>
-          <Descriptions.Item label="校验和"><code>{reviewing?.archiveSha256}</code></Descriptions.Item>
-          <Descriptions.Item label="公网地址">{reviewing?.baseUrl}</Descriptions.Item>
-          <Descriptions.Item label="发布人">{reviewing?.publishedBy}</Descriptions.Item>
+          <Descriptions.Item label={t("校验和")}><code>{reviewing?.archiveSha256}</code></Descriptions.Item>
+          <Descriptions.Item label={t("公网地址")}>{reviewing?.baseUrl}</Descriptions.Item>
+          <Descriptions.Item label={t("发布人")}>{reviewing?.publishedBy}</Descriptions.Item>
         </Descriptions>
-        <Typography.Title level={5}>变更记录</Typography.Title>
+        <Typography.Title level={5}>{t("变更记录")}</Typography.Title>
         <pre style={{ whiteSpace: "pre-wrap" }}>{reviewing?.changelog}</pre>
         <Typography.Title level={5}>
-          文件 · <a href={`/api/admin/v1/listing/skill-releases/${reviewing?.version}/archive`}>下载整包</a>
+          {t("文件 ·")}{" "}<a href={`/api/admin/v1/listing/skill-releases/${reviewing?.version}/archive`}>{t("下载整包")}</a>
         </Typography.Title>
         <Table
           rowKey="path"
@@ -203,16 +201,16 @@ export function SkillReleasesPage() {
           loading={files.isPending}
           dataSource={files.data}
           columns={[
-            { title: "路径", dataIndex: "path" },
-            { title: "字节", dataIndex: "size" },
+            { title: t("路径"), dataIndex: "path" },
+            { title: t("字节"), dataIndex: "size" },
           ]}
         />
       </Modal>
 
       <Modal
         open={!!rejecting}
-        title={`驳回 ${rejecting?.version}`}
-        okText="驳回"
+        title={t("驳回 {{version}}", { version: rejecting?.version })}
+        okText={t("驳回")}
         destroyOnHidden
         onCancel={() => setRejecting(undefined)}
         modalRender={(node) => (
@@ -222,7 +220,7 @@ export function SkillReleasesPage() {
         )}
         okButtonProps={{ htmlType: "submit", danger: true, loading: reject.isPending }}
       >
-        <Form.Item name="note" label="驳回原因" rules={[{ required: true, message: "请填写驳回原因" }, { max: 512 }]}>
+        <Form.Item name="note" label={t("驳回原因")} rules={[{ required: true, message: t("请填写驳回原因") }, { max: 512 }]}>
           <Input.TextArea rows={3} />
         </Form.Item>
       </Modal>

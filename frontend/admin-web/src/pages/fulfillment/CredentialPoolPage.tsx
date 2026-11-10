@@ -9,6 +9,7 @@ import {
   type CredentialPoolRow,
   type VirtualFailureRow,
 } from "./virtualApi";
+import { t } from "../../i18n";
 
 type ImportValues = { offerId: string; batchNo: string; codes: string };
 
@@ -41,43 +42,42 @@ export function CredentialPoolPage() {
     const v = await form.validateFields();
     try {
       const r = await credentialApi.importCodes(v);
-      message.success(`导入 ${r.imported} 条，重复 ${r.duplicates} 条，无效 ${r.rejected} 条；当前可用 ${r.availableAfter}`);
+      message.success(t("导入 {{imported}} 条，重复 {{duplicates}} 条，无效 {{rejected}} 条；当前可用 {{availableAfter}}", { imported: r.imported, duplicates: r.duplicates, rejected: r.rejected, availableAfter: r.availableAfter }));
       setImporting(null);
       form.resetFields();
       await refresh();
     } catch (e) {
-      message.error(errorMessage(e, "导入失败"));
+      message.error(errorMessage(e, t("导入失败")));
     }
   };
 
   const retry = async (row: VirtualFailureRow) => {
     try {
       await credentialApi.retry(row.orderNo ?? "");
-      message.success("已重新发放");
+      message.success(t("已重新发放"));
       await refresh();
     } catch (e) {
-      message.error(errorMessage(e, "重试失败"));
+      message.error(errorMessage(e, t("重试失败")));
     }
   };
 
   const voidItem = async (row: CredentialPoolItem) => {
     try {
       await credentialApi.voidItem(row.id ?? "");
-      message.success("已作废");
+      message.success(t("已作废"));
       await refresh();
     } catch (e) {
-      message.error(errorMessage(e, "作废失败"));
+      message.error(errorMessage(e, t("作废失败")));
     }
   };
 
   return (
     <Space direction="vertical" size="large" style={{ width: "100%" }}>
       <Card
-        title="凭证池"
+        title={t("凭证池")}
         extra={
           <Button type="primary" onClick={() => setImporting("")}>
-            导入凭证
-          </Button>
+            {t("导入凭证")}</Button>
         }
       >
         <Table<CredentialPoolRow>
@@ -87,54 +87,51 @@ export function CredentialPoolPage() {
           dataSource={pools.data ?? []}
           pagination={false}
           columns={[
-            { title: "商品", render: (_, r) => r.title ?? r.offerId },
+            { title: t("商品"), render: (_, r) => r.title ?? r.offerId },
             { title: "SKU", dataIndex: "sellerSku" },
             {
-              title: "可用",
+              title: t("可用"),
               render: (_, r) => (r.low ? <Tag color="red">{r.available}</Tag> : r.available),
             },
-            { title: "已分配", dataIndex: "allocated" },
-            { title: "已作废", dataIndex: "voided" },
+            { title: t("已分配"), dataIndex: "allocated" },
+            { title: t("已作废"), dataIndex: "voided" },
             {
-              title: "操作",
+              title: t("操作"),
               render: (_, r) => (
                 <Space>
                   <Button size="small" onClick={() => setImporting(r.offerId ?? "")}>
-                    补货
-                  </Button>
+                    {t("补货")}</Button>
                   <Button size="small" onClick={() => setItemsOf(r)}>
-                    明细
-                  </Button>
+                    {t("明细")}</Button>
                 </Space>
               ),
             },
           ]}
         />
       </Card>
-      <Card title="发放异常（待处理）">
+      <Card title={t("发放异常（待处理）")}>
         <Table<VirtualFailureRow>
           rowKey="fulfillmentNo"
           size="small"
           loading={failures.isLoading}
           dataSource={failures.data ?? []}
           pagination={false}
-          locale={{ emptyText: "没有待处理的发放异常" }}
+          locale={{ emptyText: t("没有待处理的发放异常") }}
           columns={[
-            { title: "子单", dataIndex: "orderNo" },
-            { title: "类型", dataIndex: "type" },
-            { title: "原因", dataIndex: "lastError" },
-            { title: "已重试", dataIndex: "retryCount" },
+            { title: t("子单"), dataIndex: "orderNo" },
+            { title: t("类型"), dataIndex: "type" },
+            { title: t("原因"), dataIndex: "lastError" },
+            { title: t("已重试"), dataIndex: "retryCount" },
             {
-              title: "下次自动重试",
+              title: t("下次自动重试"),
               dataIndex: "nextRetryAt",
-              render: (v: string) => (v ? new Date(v).toLocaleString("zh-CN") : "已转人工"),
+              render: (v: string) => (v ? new Date(v).toLocaleString("zh-CN") : t("已转人工")),
             },
             {
-              title: "操作",
+              title: t("操作"),
               render: (_, r) => (
                 <Button size="small" onClick={() => retry(r)}>
-                  立即重试
-                </Button>
+                  {t("立即重试")}</Button>
               ),
             },
           ]}
@@ -142,26 +139,26 @@ export function CredentialPoolPage() {
       </Card>
       <Modal
         open={importing !== null}
-        title="导入凭证"
-        okText="导入"
+        title={t("导入凭证")}
+        okText={t("导入")}
         onOk={submitImport}
         onCancel={() => setImporting(null)}
         destroyOnHidden
       >
         <Form form={form} layout="vertical" initialValues={{ offerId: importing ?? "", batchNo: "", codes: "" }}>
-          <Form.Item name="offerId" label="商品 ID（offerId）" rules={[{ required: true }]}>
-            <Input aria-label="商品 ID" />
+          <Form.Item name="offerId" label={t("商品 ID（offerId）")} rules={[{ required: true }]}>
+            <Input aria-label={t("商品 ID")} />
           </Form.Item>
-          <Form.Item name="batchNo" label="批次号" rules={[{ required: true, max: 64 }]}>
-            <Input aria-label="批次号" placeholder="同一批次号重复提交不会重复导入" />
+          <Form.Item name="batchNo" label={t("批次号")} rules={[{ required: true, max: 64 }]}>
+            <Input aria-label={t("批次号")} placeholder={t("同一批次号重复提交不会重复导入")} />
           </Form.Item>
-          <Form.Item name="codes" label="凭证（每行一条）" rules={[{ required: true }]}>
-            <Input.TextArea aria-label="凭证" rows={8} placeholder={"ABCD-EFGH-1234\nABCD-EFGH-5678"} />
+          <Form.Item name="codes" label={t("凭证（每行一条）")} rules={[{ required: true }]}>
+            <Input.TextArea aria-label={t("凭证")} rows={8} placeholder={"ABCD-EFGH-1234\nABCD-EFGH-5678"} />
           </Form.Item>
-          <p>凭证导入后加密保存，后台不可查看内容；买家查看需二次验证。</p>
+          <p>{t("凭证导入后加密保存，后台不可查看内容；买家查看需二次验证。")}</p>
         </Form>
       </Modal>
-      <Drawer open={!!itemsOf} title={`凭证明细 · ${itemsOf?.title ?? ""}`} width={720} onClose={() => setItemsOf(null)}>
+      <Drawer open={!!itemsOf} title={t("凭证明细 · {{value}}", { value: itemsOf?.title ?? "" })} width={720} onClose={() => setItemsOf(null)}>
         <Table<CredentialPoolItem>
           rowKey="id"
           size="small"
@@ -169,16 +166,15 @@ export function CredentialPoolPage() {
           dataSource={items.data?.items ?? []}
           pagination={false}
           columns={[
-            { title: "批次", dataIndex: "batchNo" },
-            { title: "指纹", dataIndex: "fingerprint" },
-            { title: "状态", dataIndex: "status", render: (v: string) => POOL_STATUS_LABELS[v] ?? v },
+            { title: t("批次"), dataIndex: "batchNo" },
+            { title: t("指纹"), dataIndex: "fingerprint" },
+            { title: t("状态"), dataIndex: "status", render: (v: string) => POOL_STATUS_LABELS[v] ?? v },
             {
-              title: "操作",
+              title: t("操作"),
               render: (_, r) =>
                 r.status === "AVAILABLE" ? (
                   <Button size="small" danger onClick={() => voidItem(r)}>
-                    作废
-                  </Button>
+                    {t("作废")}</Button>
                 ) : null,
             },
           ]}

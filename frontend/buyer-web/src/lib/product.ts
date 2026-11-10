@@ -1,5 +1,7 @@
 import { formatMoney, type BuyerComponents } from "@yuanyuan/api-client";
 import { serverFetchPublic } from "./api";
+import { DEFAULT_LOCALE } from "@/i18n/config";
+import type { Translator } from "@/i18n/types";
 
 /** 商品详情（GET /api/buyer/v1/product-families/{familyId}?v=）。id 一律字符串，不转 Number（雪花 id 超出安全整数）。 */
 export type ProductPage = BuyerComponents["schemas"]["ProductPageView"];
@@ -47,15 +49,15 @@ export function fetchProductRoute(familyId: string, v?: string | null) {
 }
 
 /** 划线价标注（价格模型“划线价规则”）：前期价标注 Was，核验的厂商建议价标注 MSRP。 */
-export function strikeLabel(strikeType?: string): string | null {
-  if (strikeType === "WAS_PRICE") return "Was";
-  if (strikeType === "MSRP") return "MSRP";
+export function strikeLabel(strikeType: string | undefined, t: Translator<"lib.product">): string | null {
+  if (strikeType === "WAS_PRICE") return t("strike.WAS_PRICE");
+  if (strikeType === "MSRP") return t("strike.MSRP");
   return null;
 }
 
 /** 限时价截止时间：按洛杉矶时区展示（业务日口径），服务端与浏览器输出一致，避免水合不一致。 */
-export function formatSaleEnds(iso: string): string {
-  return new Intl.DateTimeFormat("en-US", {
+export function formatSaleEnds(iso: string, locale: string = DEFAULT_LOCALE): string {
+  return new Intl.DateTimeFormat(locale, {
     timeZone: "America/Los_Angeles",
     month: "short",
     day: "numeric",
@@ -65,8 +67,8 @@ export function formatSaleEnds(iso: string): string {
   }).format(new Date(iso));
 }
 
-export function money(m?: { amount?: string; currency?: string }): string {
-  return m?.amount ? formatMoney({ amount: m.amount, currency: m.currency ?? "USD" }) : "";
+export function money(m?: { amount?: string; currency?: string }, locale: string = DEFAULT_LOCALE): string {
+  return m?.amount ? formatMoney({ amount: m.amount, currency: m.currency ?? "USD" }, locale) : "";
 }
 
 /** 页面展示用的主 offer：一期只有自营一个；优先可购买的。 */

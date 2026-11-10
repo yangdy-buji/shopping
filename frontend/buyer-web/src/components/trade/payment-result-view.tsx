@@ -7,6 +7,7 @@ import { ErrorState, PageSkeleton } from "@/components/ui/states";
 import { orderParams } from "@/lib/analytics";
 import { tradeApi, type PaymentResult } from "@/lib/trade";
 import { MoneyText } from "./parts";
+import { useTranslations } from "next-intl";
 
 const POLL_MS = 2000;
 const MAX_POLLS = 15;
@@ -16,6 +17,7 @@ const MAX_POLLS = 15;
  * 处理中每 2 秒查一次、最多 30 秒，之后提示稍后在订单列表查看。一次付款拆成多个子单时仍按一张订单展示各发货组。
  */
 export function PaymentResultView({ parent }: { parent: string }) {
+  const tr = useTranslations("trade.paymentResultView");
   const [result, setResult] = useState<PaymentResult | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [polls, setPolls] = useState(0);
@@ -48,39 +50,39 @@ export function PaymentResultView({ parent }: { parent: string }) {
         (result.orders ?? []).map((o) => <TrackEvent key={o.orderNo} event="purchase" params={orderParams(o)} />)}
       {result.status === "SUCCEEDED" && (
         <div role="status" className="space-y-1">
-          <h1 className="text-2xl font-semibold">Thank you, your order is placed</h1>
-          <p>Order {result.parentOrderNo} · <MoneyText value={result.payAmount} /></p>
-          <p className="text-sm text-ink-muted">We&apos;ve emailed your order confirmation and receipt.</p>
+          <h1 className="text-2xl font-semibold">{tr("thankYouYourOrderIs")}</h1>
+          <p>{tr.rich("order", { parentOrderNo: result.parentOrderNo ?? "", moneyText: () => <MoneyText value={result.payAmount} /> })}</p>
+          <p className="text-sm text-ink-muted">{tr("weveEmailedYourOrderConfirmation")}</p>
         </div>
       )}
       {result.status === "PROCESSING" && (
         <div role="status">
-          <h1 className="text-2xl font-semibold">We&apos;re confirming your payment</h1>
+          <h1 className="text-2xl font-semibold">{tr("wereConfirmingYourPayment")}</h1>
           <p className="text-sm text-ink-muted">
-            {polls >= MAX_POLLS ? "This is taking longer than usual. Check your orders in a few minutes." : "This usually takes a few seconds."}
+            {polls >= MAX_POLLS ? tr("thisIsTakingLongerThan") : tr("thisUsuallyTakesAFew")}
           </p>
         </div>
       )}
       {result.status === "FAILED" && (
         <div role="alert" className="space-y-2">
-          <h1 className="text-2xl font-semibold">Payment didn&apos;t go through</h1>
-          <p>Your order is saved. Try another card before the payment window closes.</p>
+          <h1 className="text-2xl font-semibold">{tr("paymentDidntGoThrough")}</h1>
+          <p>{tr("yourOrderIsSavedTry")}</p>
           <Button asChild>
-            <a href={`/pay?parent=${encodeURIComponent(parent)}`}>Try again</a>
+            <a href={`/pay?parent=${encodeURIComponent(parent)}`}>{tr("tryAgain")}</a>
           </Button>
         </div>
       )}
       {result.status === "CLOSED" && (
         <div role="alert">
-          <h1 className="text-2xl font-semibold">This order was canceled</h1>
-          <p>The payment window closed before payment was completed.</p>
+          <h1 className="text-2xl font-semibold">{tr("thisOrderWasCanceled")}</h1>
+          <p>{tr("thePaymentWindowClosedBefore")}</p>
         </div>
       )}
-      <section aria-label="Shipments" className="space-y-3">
+      <section aria-label={tr("shipments")} className="space-y-3">
         {(result.orders ?? []).map((o, i) => (
           <div key={o.orderNo} className="rounded-lg border border-line p-4">
             <h2 className="font-medium">
-              {(result.orders?.length ?? 0) > 1 ? `Shipment ${i + 1} of ${result.orders?.length}` : "Your items"}
+              {(result.orders?.length ?? 0) > 1 ? tr("shipmentOf", { index: String(i + 1), total: String(result.orders?.length) }) : tr("yourItems")}
               {o.subText ? ` · ${o.subText}` : ""}
             </h2>
             <ul className="mt-2 space-y-1 text-sm">
@@ -95,7 +97,7 @@ export function PaymentResultView({ parent }: { parent: string }) {
       </section>
       {firstOrder && (
         <Button asChild variant="secondary">
-          <a href={`/orders/${encodeURIComponent(firstOrder)}`}>View order</a>
+          <a href={`/orders/${encodeURIComponent(firstOrder)}`}>{tr("viewOrder")}</a>
         </Button>
       )}
     </div>

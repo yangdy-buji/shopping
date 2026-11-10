@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { LEGAL_LAST_UPDATED } from "@/lib/legal";
 import type { LegalIdentity } from "@/lib/site";
+import { useTranslations } from "next-intl";
 
 /**
  * 法律与政策页面外壳（设计变更 iteration-4 #140：已上线，不再显示草稿横幅）。
@@ -25,13 +26,14 @@ export function LegalPage({
 
 /** 页面外壳（标题与 Last updated）：静态页与 CMS 版本共用，保证 HTML 结构相同（变更 iteration-5 #520）。 */
 export function LegalShell({ title, lastUpdated, children }: { title: string; lastUpdated: string; children: ReactNode }) {
+  const t = useTranslations("legal.legalPage");
   return (
     <article className="mx-auto max-w-3xl space-y-6 leading-relaxed" aria-labelledby="legal-title">
       <header className="space-y-1">
         <h1 id="legal-title" className="text-2xl font-semibold">
           {title}
         </h1>
-        <p className="text-sm text-ink-muted">Last updated: {lastUpdated}</p>
+        <p className="text-sm text-ink-muted">{t("lastUpdated", { LEGAL_LAST_UPDATED: lastUpdated })}</p>
       </header>
       {children}
     </article>
@@ -65,17 +67,15 @@ export function ContactEmail({ legal, subject }: { legal: LegalIdentity; subject
  * 用于需要书面通知的场合（仲裁争议通知、DMCA 通知、隐私请求）。
  */
 export function MailingAddress({ legal, subject }: { legal: LegalIdentity; subject?: string }) {
+  const t = useTranslations("legal.legalPage");
   if (legal.address) {
     return (
-      <>
-        by mail to {legal.entityName}, {legal.address}, or by email to <ContactEmail legal={legal} subject={subject} />
+      <>{t.rich("byMailToOrBy", { entityName: legal.entityName, address: legal.address, contactEmail: () => <ContactEmail legal={legal} subject={subject} /> })}
       </>
     );
   }
   return (
-    <>
-      by email to <ContactEmail legal={legal} subject={subject} /> (we will provide a postal mailing address on request)
-    </>
+    <>{t.rich("byEmailToWeWill", { contactEmail: () => <ContactEmail legal={legal} subject={subject} /> })}</>
   );
 }
 

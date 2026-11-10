@@ -3,6 +3,7 @@ import { type AdminComponents, errorMessage, request } from "@yuanyuan/api-clien
 import { App, Button, Form, Input, Modal, Select, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { useStaffSession } from "../../session";
+import { t } from "../../i18n";
 
 type S = AdminComponents["schemas"];
 type Case = S["InspectionCaseItem"];
@@ -11,13 +12,13 @@ type Page = S["InspectionCasePage"];
 const base = "/api/admin/v1/listing/inspection-cases";
 
 const STATUS: Record<string, { label: string; color: string }> = {
-  OPEN: { label: "待处理", color: "red" },
-  DELISTED: { label: "已下架", color: "orange" },
-  REJECTED: { label: "已驳回", color: "orange" },
-  WHITELISTED: { label: "白名单", color: "blue" },
-  CLEARED: { label: "已消除", color: "green" },
+  OPEN: { label: t("待处理"), color: "red" },
+  DELISTED: { label: t("已下架"), color: "orange" },
+  REJECTED: { label: t("已驳回"), color: "orange" },
+  WHITELISTED: { label: t("白名单"), color: "blue" },
+  CLEARED: { label: t("已消除"), color: "green" },
 };
-const ACTIONS: Record<string, string> = { delist: "下架", reject: "驳回", whitelist: "加白名单" };
+const ACTIONS: Record<string, string> = { delist: t("下架"), reject: t("驳回"), whitelist: t("加白名单") };
 
 /** 已上架商品巡检案件（管理后台 #5）：命中 → 下架 / 驳回 / 白名单，都要写原因并记审计。 */
 export function InspectionCases() {
@@ -39,10 +40,9 @@ export function InspectionCases() {
     <div>
       <Space style={{ marginBottom: 8 }}>
         <Typography.Title level={5} style={{ margin: 0 }}>
-          已上架商品巡检
-        </Typography.Title>
+          {t("已上架商品巡检")}</Typography.Title>
         <Select
-          aria-label="案件状态"
+          aria-label={t("案件状态")}
           allowClear
           style={{ width: 140 }}
           value={status}
@@ -57,15 +57,14 @@ export function InspectionCases() {
             onClick={async () => {
               try {
                 const r = await request<S["InspectionScanResponse"]>(`${base}/scan`, { method: "POST", body: {} });
-                message.success(`新开 ${r.opened} 个案件`);
+                message.success(t("新开 {{opened}} 个案件", { opened: r.opened }));
                 refresh();
               } catch (e) {
-                message.error(errorMessage(e, "操作失败"));
+                message.error(errorMessage(e, t("操作失败")));
               }
             }}
           >
-            立即巡检
-          </Button>
+            {t("立即巡检")}</Button>
         )}
       </Space>
       <Table<Case>
@@ -76,10 +75,10 @@ export function InspectionCases() {
         pagination={{ current: page, total: list.data?.total ?? 0, pageSize: 20, onChange: setPage }}
         columns={[
           { title: "offer", dataIndex: "offerId" },
-          { title: "商品", dataIndex: "title" },
-          { title: "规则版本", dataIndex: "ruleVersion" },
+          { title: t("商品"), dataIndex: "title" },
+          { title: t("规则版本"), dataIndex: "ruleVersion" },
           {
-            title: "命中",
+            title: t("命中"),
             render: (_, r) =>
               (r.hits ?? []).map((h) => (
                 <div key={`${h.ruleCode}:${h.field}:${h.matched}`}>
@@ -89,13 +88,13 @@ export function InspectionCases() {
               )),
           },
           {
-            title: "状态",
+            title: t("状态"),
             dataIndex: "status",
             render: (s: string) => <Tag color={STATUS[s]?.color}>{STATUS[s]?.label ?? s}</Tag>,
           },
-          { title: "处理原因", dataIndex: "note", render: (v?: string) => v || "—" },
+          { title: t("处理原因"), dataIndex: "note", render: (v?: string) => v || "—" },
           {
-            title: "操作",
+            title: t("操作"),
             render: (_, r) =>
               canAct && r.status === "OPEN" ? (
                 <Space>
@@ -124,20 +123,19 @@ export function InspectionCases() {
                 method: "POST",
                 body: { expectedVersion: acting!.row.version, note: v.note },
               });
-              message.success("已处理");
+              message.success(t("已处理"));
               setActing(undefined);
               refresh();
             } catch (e) {
-              message.error(errorMessage(e, "操作失败"));
+              message.error(errorMessage(e, t("操作失败")));
             }
           }}
         >
-          <Form.Item name="note" label="原因" rules={[{ required: true, message: "请填写原因" }]}>
-            <Input.TextArea aria-label="处理原因" rows={3} />
+          <Form.Item name="note" label={t("原因")} rules={[{ required: true, message: t("请填写原因") }]}>
+            <Input.TextArea aria-label={t("处理原因")} rows={3} />
           </Form.Item>
           <Button type="primary" htmlType="submit">
-            确认
-          </Button>
+            {t("确认")}</Button>
         </Form>
       </Modal>
     </div>

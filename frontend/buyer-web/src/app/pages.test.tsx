@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import CheckoutPage, { dynamic, metadata } from "./checkout/page";
+import CheckoutPage, { dynamic, generateMetadata } from "./checkout/page";
 import RouteError from "./error";
 import Loading from "./loading";
 import NotFound from "./not-found";
@@ -37,7 +37,7 @@ describe("路由页面", () => {
   it("结算页动态渲染且不被搜索引擎收录；没有 sid 时提示回购物车", async () => {
     render(await CheckoutPage({ searchParams: Promise.resolve({}) }));
     expect(dynamic).toBe("force-dynamic");
-    expect(metadata.robots).toEqual({ index: false });
+    expect((await generateMetadata()).robots).toEqual({ index: false });
     expect(screen.getByRole("heading", { level: 1, name: "Checkout" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Back to cart" }).getAttribute("href")).toBe("/cart");
   });

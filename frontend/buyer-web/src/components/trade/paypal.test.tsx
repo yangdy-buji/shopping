@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { testT } from "@/test/i18n";
 import { cardLabel } from "@/lib/payment-methods";
 import { approveInPopup, paypalConfig, paypalMethodBody, sdkUrl, type PaymentOption } from "@/lib/paypal";
 import { checkoutPage } from "@/lib/trade.fixture";
@@ -74,7 +75,7 @@ describe("PayPal 工具", () => {
     expect(paypalConfig(null)).toBeNull();
     expect(paypalMethodBody("5O190127TN364715T")).toEqual({ methodType: "PAYPAL", confirmationRef: "5O190127TN364715T" });
     expect(sdkUrl("cid")).toBe("https://www.paypal.com/sdk/js?client-id=cid&currency=USD&intent=capture&components=buttons");
-    expect(cardLabel({ brand: "paypal", last4: undefined, method: "CARD" })).toBe("PayPal");
+    expect(cardLabel({ brand: "paypal", last4: undefined, method: "CARD" }, testT("lib.paymentMethods"))).toBe("PayPal");
   });
 
   it("批准消息：只接受批准页同源、订单号一致的消息；关闭弹窗视为取消", async () => {

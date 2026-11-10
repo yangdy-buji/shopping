@@ -22,12 +22,4 @@ export const trackingApi = {
     request<DelayLink>(`${BUYER}/delay-responses`, { method: "POST", body: { token, response } }),
 };
 
-export const TRACK_STATUS_TEXT: Record<string, string> = {
-  PRE_TRANSIT: "Label created",
-  PICKED_UP: "Picked up",
-  IN_TRANSIT: "In transit",
-  OUT_FOR_DELIVERY: "Out for delivery",
-  DELIVERED: "Delivered",
-  EXCEPTION: "Delivery issue",
-  RETURN_TO_SENDER: "Returning to sender",
-};
+/** 包裹状态的买家文案在 lib.tracking.status.{码}。 */

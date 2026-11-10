@@ -19,20 +19,8 @@ export function exportUrl(requestNo: string): string {
   return `${BASE}/requests/${encodeURIComponent(requestNo)}/export`;
 }
 
-export const REQUEST_TYPE_TEXT: Record<PrivacyRequestType, string> = {
-  ACCESS: "Know what personal information you have about me",
-  EXPORT: "Get a copy of my personal information",
-  CORRECT: "Correct my personal information",
-  DELETE: "Delete my personal information",
-  OPT_OUT_SALE: "Opt out of sale and sharing",
-};
+/** 请求类型与状态的买家文案在 lib.privacy.{requestType|requestStatus}.{码}。 */
 
-export const REQUEST_STATUS_TEXT: Record<string, string> = {
-  RECEIVED: "Received",
-  IN_PROGRESS: "In progress",
-  COMPLETED: "Completed",
-  REJECTED: "Closed",
-};
 
 export function newRequestId(): string {
   return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"

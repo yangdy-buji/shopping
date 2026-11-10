@@ -3,11 +3,14 @@
 import { formatMoney } from "@yuanyuan/api-client";
 import { useEffect, useRef, useState } from "react";
 import type { MoneyData, PageMessage } from "@/lib/trade";
+import { useTranslations, useLocale } from "next-intl";
 
 export function MoneyText({ value, negative = false }: { value: { amount?: string; currency?: string } | null | undefined; negative?: boolean }) {
+  const locale = useLocale();
+  const t = useTranslations("trade.parts");
   if (!value?.amount) return <span>—</span>;
-  const text = formatMoney({ amount: value.amount, currency: value.currency ?? "USD" });
-  return <span>{negative && value.amount !== "0.00" ? `−${text}` : text}</span>;
+  const text = formatMoney({ amount: value.amount, currency: value.currency ?? "USD" }, locale);
+  return <span>{negative && value.amount !== "0.00" ? t("negativeAmount", { amount: text }) : text}</span>;
 }
 
 /**
@@ -26,6 +29,7 @@ export function QuantityStepper({
   label: string;
   onChange: (next: number) => void;
 }) {
+  const t = useTranslations("trade.parts");
   const [local, setLocal] = useState(value);
   const [synced, setSynced] = useState(value);
   if (synced !== value) {
@@ -45,7 +49,7 @@ export function QuantityStepper({
   };
   return (
     <div className="inline-flex items-center rounded border border-line" role="group" aria-label={label}>
-      <button type="button" className="min-h-9 px-3" aria-label="Decrease quantity" disabled={disabled || local <= 1} onClick={() => change(local - 1)}>
+      <button type="button" className="min-h-9 px-3" aria-label={t("decreaseQuantity")} disabled={disabled || local <= 1} onClick={() => change(local - 1)}>
         −
       </button>
       <span className="min-w-8 text-center" aria-live="polite" data-testid="qty">
@@ -54,7 +58,7 @@ export function QuantityStepper({
       <button
         type="button"
         className="min-h-9 px-3"
-        aria-label="Increase quantity"
+        aria-label={t("increaseQuantity")}
         disabled={disabled || (max !== undefined && local >= max)}
         onClick={() => change(local + 1)}
       >

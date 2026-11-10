@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import Image from "next/image";
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 
 export interface GalleryImage {
   url: string;
@@ -14,12 +15,11 @@ export interface GalleryImage {
  * （unoptimized，设计变更 #95）。
  */
 export function ProductGallery({ images, title }: { images: GalleryImage[]; title: string }) {
+  const t = useTranslations("product.productGallery");
   const [index, setIndex] = useState(0);
   if (images.length === 0) {
     return (
-      <div className="flex aspect-square items-center justify-center rounded-lg bg-surface-muted text-ink-muted">
-        No image available
-      </div>
+      <div className="flex aspect-square items-center justify-center rounded-lg bg-surface-muted text-ink-muted">{t("noImageAvailable")}</div>
     );
   }
   const current = images[Math.min(index, images.length - 1)];
@@ -40,13 +40,13 @@ export function ProductGallery({ images, title }: { images: GalleryImage[]; titl
         />
       </div>
       {images.length > 1 && (
-        <ul className="flex flex-wrap gap-2" aria-label="Product images">
+        <ul className="flex flex-wrap gap-2" aria-label={t("productImages")}>
           {images.map((img, i) => (
             <li key={img.url}>
               <button
                 type="button"
                 onClick={() => setIndex(i)}
-                aria-label={`Show image ${i + 1} of ${images.length}`}
+                aria-label={t("showImage", { index: String(i + 1), total: String(images.length) })}
                 aria-pressed={i === index}
                 className={clsx(
                   "relative block h-16 w-16 overflow-hidden rounded border",

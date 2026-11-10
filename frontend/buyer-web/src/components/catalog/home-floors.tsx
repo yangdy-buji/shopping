@@ -2,6 +2,7 @@ import Link from "next/link";
 import { RecentlyViewedFloor } from "@/components/assets/recent-views";
 import { categoryHref, type Floor } from "@/lib/catalog";
 import { ProductGrid } from "./product-card";
+import { useTranslations } from "next-intl";
 
 /**
  * 首页楼层（CMS 简版）：Banner、类目入口、商品楼层按运营配置的顺序渲染。
@@ -38,10 +39,11 @@ function FloorTitle({ id, title }: { id: string; title?: string }) {
 }
 
 function BannerFloor({ floor, first }: { floor: Floor; first: boolean }) {
+  const t = useTranslations("catalog.homeFloors");
   const banners = floor.banners ?? [];
   if (banners.length === 0) return null;
   return (
-    <section aria-label={floor.title ?? "Featured"}>
+    <section aria-label={floor.title ?? t("featured")}>
       <ul className="grid gap-4 md:grid-cols-2">
         {banners.map((b, i) => {
           // eslint-disable-next-line @next/next/no-img-element
@@ -54,9 +56,10 @@ function BannerFloor({ floor, first }: { floor: Floor; first: boolean }) {
 }
 
 function CategoryFloor({ floor }: { floor: Floor }) {
+  const t = useTranslations("catalog.homeFloors");
   const titleId = `floor-${floor.id}`;
   return (
-    <section aria-labelledby={floor.title ? titleId : undefined} aria-label={floor.title ? undefined : "Categories"}>
+    <section aria-labelledby={floor.title ? titleId : undefined} aria-label={floor.title ? undefined : t("categories")}>
       <FloorTitle id={titleId} title={floor.title} />
       <ul className="grid grid-cols-3 gap-4 md:grid-cols-6">
         {(floor.categories ?? []).map((c) => (
@@ -76,11 +79,12 @@ function CategoryFloor({ floor }: { floor: Floor }) {
 }
 
 function ProductFloor({ floor }: { floor: Floor }) {
+  const t = useTranslations("catalog.homeFloors");
   const titleId = `floor-${floor.id}`;
   return (
-    <section aria-labelledby={floor.title ? titleId : undefined} aria-label={floor.title ? undefined : "Products"}>
+    <section aria-labelledby={floor.title ? titleId : undefined} aria-label={floor.title ? undefined : t("products")}>
       <FloorTitle id={titleId} title={floor.title} />
-      <ProductGrid items={floor.items ?? []} label={floor.title ?? "Products"} />
+      <ProductGrid items={floor.items ?? []} label={floor.title ?? t("products")} />
     </section>
   );
 }

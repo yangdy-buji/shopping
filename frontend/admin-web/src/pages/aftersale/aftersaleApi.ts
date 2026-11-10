@@ -1,4 +1,5 @@
 import { newIdempotencyKey, request, type AdminComponents } from "@yuanyuan/api-client";
+import { t } from "../../i18n";
 
 type S = AdminComponents["schemas"];
 export type AfsSummary = S["AfsSummary"];
@@ -97,48 +98,48 @@ export const aftersaleAdminApi = {
 };
 
 export const QUEUES: [string, string][] = [
-  ["POLICY_REVIEW", "政策外待审核"],
-  ["NOT_RECEIVED_REVIEW", "未收到货"],
-  ["WAIT_INSPECT", "待验收"],
-  ["RESHIP", "补发"],
-  ["INTERCEPT_FAILED", "拦截失败"],
-  ["REFUND_FAILED", "退款失败"],
-  ["ALL", "全部"],
+  ["POLICY_REVIEW", t("政策外待审核")],
+  ["NOT_RECEIVED_REVIEW", t("未收到货")],
+  ["WAIT_INSPECT", t("待验收")],
+  ["RESHIP", t("补发")],
+  ["INTERCEPT_FAILED", t("拦截失败")],
+  ["REFUND_FAILED", t("退款失败")],
+  ["ALL", t("全部")],
 ];
 
 export const AFS_STATUS: Record<string, { label: string; color: string }> = {
-  INTERCEPTING: { label: "拦截中", color: "orange" },
-  WAIT_SELLER_AUDIT: { label: "待审核", color: "gold" },
-  WAIT_BUYER_RETURN: { label: "待买家退货", color: "blue" },
-  WAIT_SELLER_RECEIVE: { label: "待验收", color: "cyan" },
-  REJECTED: { label: "已拒绝", color: "red" },
-  REFUNDING: { label: "退款中", color: "purple" },
-  REFUNDED: { label: "退款成功", color: "green" },
-  RESHIPPING: { label: "补发中", color: "geekblue" },
-  RESHIPPED: { label: "已补发", color: "green" },
-  CLOSED: { label: "已关闭", color: "default" },
+  INTERCEPTING: { label: t("拦截中"), color: "orange" },
+  WAIT_SELLER_AUDIT: { label: t("待审核"), color: "gold" },
+  WAIT_BUYER_RETURN: { label: t("待买家退货"), color: "blue" },
+  WAIT_SELLER_RECEIVE: { label: t("待验收"), color: "cyan" },
+  REJECTED: { label: t("已拒绝"), color: "red" },
+  REFUNDING: { label: t("退款中"), color: "purple" },
+  REFUNDED: { label: t("退款成功"), color: "green" },
+  RESHIPPING: { label: t("补发中"), color: "geekblue" },
+  RESHIPPED: { label: t("已补发"), color: "green" },
+  CLOSED: { label: t("已关闭"), color: "default" },
 };
 
 export const AFS_TYPE: Record<string, string> = {
-  REFUND_ONLY_UNSHIPPED: "仅退款（未发货）",
-  REFUND_ONLY_SHIPPED: "仅退款（已发货）",
-  RETURN_REFUND: "退货退款",
-  RESHIP: "补发",
+  REFUND_ONLY_UNSHIPPED: t("仅退款（未发货）"),
+  REFUND_ONLY_SHIPPED: t("仅退款（已发货）"),
+  RETURN_REFUND: t("退货退款"),
+  RESHIP: t("补发"),
 };
 
 export const INSPECT_RESULTS: [string, string][] = [
-  ["RESELLABLE", "全新可二次销售"],
-  ["OPEN_BOX", "已拆封完好"],
-  ["DEFECTIVE", "有缺陷"],
-  ["UNSALEABLE", "不可销售"],
-  ["MISMATCH", "非原物或空包"],
+  ["RESELLABLE", t("全新可二次销售")],
+  ["OPEN_BOX", t("已拆封完好")],
+  ["DEFECTIVE", t("有缺陷")],
+  ["UNSALEABLE", t("不可销售")],
+  ["MISMATCH", t("非原物或空包")],
 ];
 
 export const FORCE_REVIEW_STATUS: Record<string, { label: string; color: string }> = {
-  PENDING: { label: "待复核", color: "gold" },
-  APPROVED: { label: "已通过", color: "green" },
-  REJECTED: { label: "已驳回", color: "red" },
-  AUTO_APPROVED: { label: "未超阈值自动执行", color: "default" },
+  PENDING: { label: t("待复核"), color: "gold" },
+  APPROVED: { label: t("已通过"), color: "green" },
+  REJECTED: { label: t("已驳回"), color: "red" },
+  AUTO_APPROVED: { label: t("未超阈值自动执行"), color: "default" },
 };
 
 export function fmt(m?: { amount?: string } | null) {

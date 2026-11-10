@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { badgeText, inboxApi } from "@/lib/inbox";
 import { useSession } from "@/lib/session";
+import { useTranslations } from "next-intl";
 
 /** 结算与支付页不显示标签栏：不把买家带离付款流程，也不挡住付款按钮。 */
 export function hiddenOn(pathname: string | null): boolean {
@@ -16,6 +17,7 @@ export function hiddenOn(pathname: string | null): boolean {
  * 桌面不显示（顶栏已有同样的入口）。登录后才取未读数。
  */
 export function MobileTabBar() {
+  const tr = useTranslations("site.mobileTabBar");
   const pathname = usePathname();
   const session = useSession();
   const signedIn = session.status === "authenticated";
@@ -36,14 +38,14 @@ export function MobileTabBar() {
   if (hiddenOn(pathname)) return null;
   const text = signedIn ? badgeText(unread) : undefined;
   const tabs = [
-    { href: "/", label: "Home", active: pathname === "/" },
-    { href: "/c", label: "Categories", active: pathname === "/c" || !!pathname?.startsWith("/c/") },
-    { href: "/cart", label: "Cart", active: !!pathname?.startsWith("/cart") },
-    { href: "/account", label: "Account", active: !!pathname?.startsWith("/account") },
+    { href: "/", label: tr("home"), active: pathname === "/" },
+    { href: "/c", label: tr("categories"), active: pathname === "/c" || !!pathname?.startsWith("/c/") },
+    { href: "/cart", label: tr("cart"), active: !!pathname?.startsWith("/cart") },
+    { href: "/account", label: tr("account"), active: !!pathname?.startsWith("/account") },
   ];
   return (
     <nav
-      aria-label="Main"
+      aria-label={tr("main")}
       className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-white md:hidden"
     >
       {tabs.map((t) => (

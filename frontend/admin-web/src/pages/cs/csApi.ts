@@ -1,5 +1,6 @@
 import { type AdminComponents, errorMessage, request } from "@yuanyuan/api-client";
 import { qs } from "../../api";
+import { t } from "../../i18n";
 
 type S = AdminComponents["schemas"];
 export type CaseItem = S["CsCaseItem"];
@@ -95,71 +96,71 @@ export const csApi = {
 };
 
 export const COMPLAINT_REASON: Record<string, string> = {
-  QUALITY: "质量问题",
-  COUNTERFEIT: "仿冒",
-  NOT_AS_DESCRIBED: "与描述不符",
-  DELIVERY: "配送",
-  SERVICE_ATTITUDE: "服务态度",
-  SAFETY: "安全隐患",
-  OTHER: "其他",
+  QUALITY: t("质量问题"),
+  COUNTERFEIT: t("仿冒"),
+  NOT_AS_DESCRIBED: t("与描述不符"),
+  DELIVERY: t("配送"),
+  SERVICE_ATTITUDE: t("服务态度"),
+  SAFETY: t("安全隐患"),
+  OTHER: t("其他"),
 };
 
 export const NOTICE_KIND: Record<string, string> = {
-  PROHIBITED_ITEM: "违禁品",
-  COUNTERFEIT: "仿冒",
-  COPYRIGHT: "版权（DMCA）",
-  TRADEMARK: "商标",
-  OTHER: "其他",
+  PROHIBITED_ITEM: t("违禁品"),
+  COUNTERFEIT: t("仿冒"),
+  COPYRIGHT: t("版权（DMCA）"),
+  TRADEMARK: t("商标"),
+  OTHER: t("其他"),
 };
 
 export const NOTICE_STAGE: Record<string, { label: string; color: string }> = {
-  RECEIVED: { label: "已受理", color: "blue" },
-  TAKEN_DOWN: { label: "已下架", color: "orange" },
-  SELLER_NOTIFIED: { label: "已下架并通知商家", color: "orange" },
-  COUNTER_RECEIVED: { label: "收到反通知", color: "gold" },
-  WAITING_PERIOD: { label: "反通知等待期", color: "gold" },
-  RESTORED: { label: "已恢复", color: "green" },
-  UPHELD: { label: "维持下架", color: "red" },
-  REJECTED: { label: "已驳回", color: "default" },
+  RECEIVED: { label: t("已受理"), color: "blue" },
+  TAKEN_DOWN: { label: t("已下架"), color: "orange" },
+  SELLER_NOTIFIED: { label: t("已下架并通知商家"), color: "orange" },
+  COUNTER_RECEIVED: { label: t("收到反通知"), color: "gold" },
+  WAITING_PERIOD: { label: t("反通知等待期"), color: "gold" },
+  RESTORED: { label: t("已恢复"), color: "green" },
+  UPHELD: { label: t("维持下架"), color: "red" },
+  REJECTED: { label: t("已驳回"), color: "default" },
 };
 
 export const CASE_STATUS: Record<string, { label: string; color: string }> = {
-  NEW: { label: "新建", color: "blue" },
-  ASSIGNED: { label: "处理中", color: "processing" },
-  WAIT_REQUESTER: { label: "等待买家", color: "orange" },
-  WAIT_SELLER: { label: "等待商家", color: "orange" },
-  WAIT_INTERNAL: { label: "等待内部", color: "gold" },
-  RESOLVED: { label: "已解决", color: "green" },
-  CLOSED: { label: "已关闭", color: "default" },
-  REOPENED: { label: "已重开", color: "magenta" },
+  NEW: { label: t("新建"), color: "blue" },
+  ASSIGNED: { label: t("处理中"), color: "processing" },
+  WAIT_REQUESTER: { label: t("等待买家"), color: "orange" },
+  WAIT_SELLER: { label: t("等待商家"), color: "orange" },
+  WAIT_INTERNAL: { label: t("等待内部"), color: "gold" },
+  RESOLVED: { label: t("已解决"), color: "green" },
+  CLOSED: { label: t("已关闭"), color: "default" },
+  REOPENED: { label: t("已重开"), color: "magenta" },
 };
 
 export const CASE_TYPE: Record<string, string> = {
-  INQUIRY: "咨询",
-  COMPLAINT: "投诉",
-  REPORT: "举报",
-  IP_NOTICE: "侵权通知",
-  DISPUTE_LINK: "售后升级",
+  INQUIRY: t("咨询"),
+  COMPLAINT: t("投诉"),
+  REPORT: t("举报"),
+  IP_NOTICE: t("侵权通知"),
+  DISPUTE_LINK: t("售后升级"),
 };
 
 export const COMP_STATUS: Record<string, { label: string; color: string }> = {
-  PENDING_APPROVAL: { label: "待审批", color: "orange" },
-  APPROVED: { label: "已通过", color: "blue" },
-  PAID: { label: "已发放", color: "green" },
-  PENDING_PAYOUT: { label: "待登记打款", color: "gold" },
-  REJECTED: { label: "已驳回", color: "red" },
-  CANCELLED: { label: "已取消", color: "default" },
+  PENDING_APPROVAL: { label: t("待审批"), color: "orange" },
+  APPROVED: { label: t("已通过"), color: "blue" },
+  PAID: { label: t("已发放"), color: "green" },
+  PENDING_PAYOUT: { label: t("待登记打款"), color: "gold" },
+  REJECTED: { label: t("已驳回"), color: "red" },
+  CANCELLED: { label: t("已取消"), color: "default" },
 };
 
 export const RESOLUTION_CODES: Record<string, string> = {
-  ANSWERED: "已解答",
-  ORDER_CHANGED: "已改单",
-  VIA_AFTERSALE: "经售后处理",
-  COMPENSATED: "已赔付",
-  REJECTED: "不予支持",
-  DUPLICATE: "重复工单",
-  TAKEN_DOWN: "已下架",
-  RESTORED: "已恢复",
+  ANSWERED: t("已解答"),
+  ORDER_CHANGED: t("已改单"),
+  VIA_AFTERSALE: t("经售后处理"),
+  COMPENSATED: t("已赔付"),
+  REJECTED: t("不予支持"),
+  DUPLICATE: t("重复工单"),
+  TAKEN_DOWN: t("已下架"),
+  RESTORED: t("已恢复"),
 };
 
 /** 通用结案可选的结案码（下架 / 恢复只由投诉判定与通知处置产生）。 */
@@ -183,7 +184,7 @@ export function slaState(item: Pick<CaseItem, "slaFirstResponseAt" | "slaResolve
   const deadline = item.slaFirstResponseAt ?? item.slaResolveAt;
   if (!deadline) return { label: "—", color: "default" };
   const left = new Date(deadline).getTime() - now;
-  if (left < 0) return { label: "已超时", color: "red" };
-  if (left < 2 * 3600 * 1000) return { label: "即将超时", color: "orange" };
-  return { label: `${Math.floor(left / 3600000)} 小时`, color: "green" };
+  if (left < 0) return { label: t("已超时"), color: "red" };
+  if (left < 2 * 3600 * 1000) return { label: t("即将超时"), color: "orange" };
+  return { label: t("{{value}} 小时", { value: Math.floor(left / 3600000) }), color: "green" };
 }

@@ -115,6 +115,8 @@ export function renderPolicyTemplate(body: string, ctx: PolicyTemplateContext): 
     }
     TOKEN.lastIndex = at;
     const m = TOKEN.exec(body);
+    // 技术错误（只进日志，页面回退静态内容）
+    // eslint-disable-next-line i18next/no-literal-string
     if (!m) throw new PolicyTemplateError(`tag at ${at}`);
     at = TOKEN.lastIndex;
     if (m[1]) {

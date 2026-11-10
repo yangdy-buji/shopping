@@ -19,13 +19,16 @@ import {
   type CaseItem,
   type CasePage,
 } from "@/lib/cs";
-import { GENERIC_ERROR } from "@/lib/copy";
+import { useLocale, useTranslations } from "next-intl";
 
 /**
  * 联系客服（站内表单）：从订单详情进入时带上订单号。在线对话由外部客服工具提供（工具选定后接入，届时带签名买家令牌打开）。
  * 页面写明响应时间（设计：邮件与表单 24 小时内首次回复）。
  */
 export function ContactSupportForm({ orderNo }: { orderNo?: string }) {
+  const tr = useTranslations("cs.cases");
+  const tc = useTranslations("lib.cs");
+  const locale = useLocale();
   const router = useRouter();
   const [subType, setSubType] = useState(orderNo ? "ORDER_STATUS" : "OTHER");
   const [subject, setSubject] = useState("");
@@ -37,7 +40,7 @@ export function ContactSupportForm({ orderNo }: { orderNo?: string }) {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!subject.trim() || !content.trim()) {
-      setError("Please add a subject and describe your question.");
+      setError(tr("subjectRequired"));
       return;
     }
     setBusy(true);
@@ -46,7 +49,7 @@ export function ContactSupportForm({ orderNo }: { orderNo?: string }) {
       const c = await csApi.create({ subType, orderNo, subject: subject.trim(), content: content.trim() }, requestId);
       router.push(`/account/cases/${encodeURIComponent(c.caseNo ?? "")}`);
     } catch (err) {
-      setError(errorMessage(err, "We couldn't send your request. Please try again."));
+      setError(errorMessage(err, tr("sendFailed")));
     } finally {
       setBusy(false);
     }
@@ -54,26 +57,22 @@ export function ContactSupportForm({ orderNo }: { orderNo?: string }) {
 
   return (
     <form onSubmit={submit} className="space-y-4" noValidate>
-      <h1 className="text-2xl font-semibold">Contact customer service</h1>
-      <p className="text-sm text-ink-muted">We usually reply within 24 hours. You will get an email when we respond.</p>
-      {orderNo && <p className="text-sm">Order: {orderNo}</p>}
+      <h1 className="text-2xl font-semibold">{tr("contactCustomerService")}</h1>
+      <p className="text-sm text-ink-muted">{tr("weUsuallyReplyWithin24")}</p>
+      {orderNo && <p className="text-sm">{tr("order", { orderNo })}</p>}
       <div className="flex flex-col gap-1">
-        <label htmlFor="cs-type" className="text-sm font-medium">
-          What do you need help with?
-        </label>
+        <label htmlFor="cs-type" className="text-sm font-medium">{tr("whatDoYouNeedHelp")}</label>
         <select id="cs-type" className="rounded border border-line p-2" value={subType} onChange={(e) => setSubType(e.target.value)}>
-          {INQUIRY_TYPES.map((t) => (
-            <option key={t.value} value={t.value}>
-              {t.label}
+          {INQUIRY_TYPES.map((type) => (
+            <option key={type} value={type}>
+              {tc(`inquiryTypes.${type}`)}
             </option>
           ))}
         </select>
       </div>
-      <TextField label="Subject" required maxLength={255} value={subject} onChange={(e) => setSubject(e.target.value)} />
+      <TextField label={tr("subject")} required maxLength={255} value={subject} onChange={(e) => setSubject(e.target.value)} />
       <div className="flex flex-col gap-1">
-        <label htmlFor="cs-content" className="text-sm font-medium">
-          Message *
-        </label>
+        <label htmlFor="cs-content" className="text-sm font-medium">{tr("message")}</label>
         <textarea
           id="cs-content"
           className="rounded border border-line p-2"
@@ -88,15 +87,16 @@ export function ContactSupportForm({ orderNo }: { orderNo?: string }) {
           {error}
         </p>
       )}
-      <Button type="submit" loading={busy}>
-        Send
-      </Button>
+      <Button type="submit" loading={busy}>{tr("send")}</Button>
     </form>
   );
 }
 
 /** 我的服务单列表。 */
 export function MyCases() {
+  const tr = useTranslations("cs.cases");
+  const tc = useTranslations("lib.cs");
+  const locale = useLocale();
   const [data, setData] = useState<CasePage | null>(null);
   const [error, setError] = useState<unknown>(null);
   const load = () => csApi.list().then(setData, setError);
@@ -108,13 +108,11 @@ export function MyCases() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Your support requests</h1>
-        <Link className="underline" href="/account/cases/new">
-          Contact us
-        </Link>
+        <h1 className="text-2xl font-semibold">{tr("yourSupportRequests")}</h1>
+        <Link className="underline" href="/account/cases/new">{tr("contactUs")}</Link>
       </div>
       {(data.items ?? []).length === 0 ? (
-        <EmptyState title="No support requests" description="Questions about an order? We're here to help." action={{ label: "Contact us", href: "/account/cases/new" }} />
+        <EmptyState title={tr("noSupportRequests")} description={tr("questionsAboutAnOrderWere")} action={{ label: tr("contactUs"), href: "/account/cases/new" }} />
       ) : (
         <ul className="divide-y divide-line rounded-lg border border-line">
           {(data.items ?? []).map((c) => (
@@ -124,12 +122,12 @@ export function MyCases() {
                   {c.subject}
                 </a>
                 <p className="text-sm text-ink-muted">
-                  {c.caseNo} · {dateText(c.createdAt)}
-                  {c.orderNo ? ` · Order ${c.orderNo}` : ""}
+                  {c.caseNo} · {dateText(c.createdAt, locale)}
+                  {c.orderNo ? tr("orderSuffix", { orderNo: c.orderNo }) : ""}
                 </p>
                 <ExpectedReply at={c.expectedReplyBy} />
               </div>
-              <span className="text-sm">{caseStatusText(c.status)}</span>
+              <span className="text-sm">{caseStatusText(c.status, tc)}</span>
             </li>
           ))}
         </ul>
@@ -142,11 +140,18 @@ export function MyCases() {
 /** 服务单详情：对买家可见的消息、补充说明、撤回、结案后评价；赔付记录与赔付券改人工打款。 */
 /** 预计回复时间（高峰期时限放宽，买家要知道；已过时后端不给，不做做不到的承诺）。 */
 function ExpectedReply({ at }: { at?: string }) {
+  const tr = useTranslations("cs.cases");
+  const tc = useTranslations("lib.cs");
+  const locale = useLocale();
   if (!at) return null;
-  return <p className="text-sm text-ink-muted">We aim to reply by {dateText(at)}</p>;
+  return <p className="text-sm text-ink-muted">{tr("weAimToReplyBy", { at: dateText(at, locale) })}</p>;
 }
 
 export function CaseDetailView({ caseNo }: { caseNo: string }) {
+  const tg = useTranslations("common");
+  const tr = useTranslations("cs.cases");
+  const tc = useTranslations("lib.cs");
+  const locale = useLocale();
   const [data, setData] = useState<CaseDetail | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [reply, setReply] = useState("");
@@ -166,7 +171,7 @@ export function CaseDetailView({ caseNo }: { caseNo: string }) {
       setNotice(ok);
       await load();
     } catch (e) {
-      setNotice(errorMessage(e, GENERIC_ERROR));
+      setNotice(errorMessage(e, tg("genericError")));
     } finally {
       setBusy(false);
     }
@@ -181,35 +186,33 @@ export function CaseDetailView({ caseNo }: { caseNo: string }) {
       <div>
         <h1 className="text-2xl font-semibold">{s.subject}</h1>
         <p className="text-sm text-ink-muted">
-          {s.caseNo} · {caseStatusText(s.status)}
-          {s.orderNo ? ` · Order ${s.orderNo}` : ""}
+          {s.caseNo} · {caseStatusText(s.status, tc)}
+          {s.orderNo ? tr("orderSuffix", { orderNo: s.orderNo }) : ""}
         </p>
         <ExpectedReply at={s.expectedReplyBy} />
-        {data.resolutionSummary && <p className="mt-2">Resolution: {data.resolutionSummary}</p>}
+        {data.resolutionSummary && <p className="mt-2">{tr("resolution", { resolutionSummary: data.resolutionSummary })}</p>}
       </div>
       {data.complaint && (
         <section aria-labelledby="complaint-h" className="space-y-1 rounded-lg border border-line p-4 text-sm">
-          <h2 id="complaint-h" className="font-semibold">
-            Your complaint
-          </h2>
+          <h2 id="complaint-h" className="font-semibold">{tr("yourComplaint")}</h2>
           <p>{data.complaint.description}</p>
           {(data.complaint.evidenceUrls ?? []).length > 0 && (
-            <p className="text-ink-muted">{(data.complaint.evidenceUrls ?? []).length} file(s) attached</p>
+            <p className="text-ink-muted">{tr("fileSAttached", { length: String((data.complaint.evidenceUrls ?? []).length) })}</p>
           )}
-          {rulingText(data.complaint.ruling) && (
+          {rulingText(data.complaint.ruling, tc) && (
             <p data-testid="complaint-ruling">
-              <strong>{rulingText(data.complaint.ruling)}.</strong> {data.complaint.rulingReason}
+              <strong>{rulingText(data.complaint.ruling, tc)}.</strong> {data.complaint.rulingReason}
             </p>
           )}
         </section>
       )}
-      <ol className="space-y-3" aria-label="Messages">
+      <ol className="space-y-3" aria-label={tr("messages")}>
         {(data.messages ?? [])
           .filter((m) => m.content)
           .map((m, i) => (
             <li key={i} className={m.fromSupport ? "rounded-lg bg-surface-muted p-3" : "rounded-lg border border-line p-3"}>
               <p className="text-xs text-ink-muted">
-                {m.fromSupport ? "Customer service" : "You"} · {dateText(m.at)}
+                {m.fromSupport ? tr("customerService") : tr("you")} · {dateText(m.at, locale)}
               </p>
               <p className="whitespace-pre-wrap">{m.content}</p>
             </li>
@@ -222,9 +225,7 @@ export function CaseDetailView({ caseNo }: { caseNo: string }) {
       )}
       {can("REPLY") && (
         <div className="space-y-2">
-          <label htmlFor="cs-reply" className="text-sm font-medium">
-            Add a reply
-          </label>
+          <label htmlFor="cs-reply" className="text-sm font-medium">{tr("addAReply")}</label>
           <textarea id="cs-reply" className="w-full rounded border border-line p-2" rows={3} maxLength={2000} value={reply} onChange={(e) => setReply(e.target.value)} />
           <Button
             loading={busy}
@@ -233,34 +234,26 @@ export function CaseDetailView({ caseNo }: { caseNo: string }) {
               act(async () => {
                 await csApi.reply(caseNo, reply.trim());
                 setReply("");
-              }, "Your reply was sent.")
+              }, tr("replySent"))
             }
-          >
-            Send reply
-          </Button>
+          >{tr("sendReply")}</Button>
         </div>
       )}
       {can("RATE") && (
         <div className="space-y-2">
-          <label htmlFor="cs-score" className="text-sm font-medium">
-            How did we do?
-          </label>
+          <label htmlFor="cs-score" className="text-sm font-medium">{tr("howDidWeDo")}</label>
           <select id="cs-score" className="rounded border border-line p-2" value={score} onChange={(e) => setScore(Number(e.target.value))}>
             {[5, 4, 3, 2, 1].map((n) => (
               <option key={n} value={n}>
-                {n} star{n > 1 ? "s" : ""}
+                {tr("star", { n: String(n) })}{n > 1 ? "s" : ""}
               </option>
             ))}
           </select>
-          <Button variant="secondary" loading={busy} onClick={() => act(() => csApi.rate(caseNo, score), "Thanks for your feedback.")}>
-            Submit rating
-          </Button>
+          <Button variant="secondary" loading={busy} onClick={() => act(() => csApi.rate(caseNo, score), tr("thanksForFeedback"))}>{tr("submitRating")}</Button>
         </div>
       )}
       {can("WITHDRAW") && (
-        <Button variant="ghost" loading={busy} onClick={() => act(() => csApi.withdraw(caseNo), "Your request was withdrawn.")}>
-          Withdraw request
-        </Button>
+        <Button variant="ghost" loading={busy} onClick={() => act(() => csApi.withdraw(caseNo), tr("requestWithdrawn"))}>{tr("withdrawRequest")}</Button>
       )}
       {(data.compensations ?? []).length > 0 && <CompensationList items={data.compensations ?? []} onChanged={load} />}
     </div>
@@ -279,6 +272,9 @@ export function MyCompensations() {
 }
 
 function CompensationList({ items, onChanged }: { items: CaseCompensation[]; onChanged: () => void }) {
+  const tr = useTranslations("cs.cases");
+  const tc = useTranslations("lib.cs");
+  const locale = useLocale();
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const switchToManual = async (no: string) => {
@@ -286,19 +282,17 @@ function CompensationList({ items, onChanged }: { items: CaseCompensation[]; onC
     setNotice(null);
     try {
       await csApi.switchToManual(no);
-      setNotice("We'll pay this out manually instead. The coupon has been canceled.");
+      setNotice(tr("switchedToPayout"));
       onChanged();
     } catch (e) {
-      setNotice(errorMessage(e, "This coupon can no longer be switched to a payout."));
+      setNotice(errorMessage(e, tr("switchFailed")));
     } finally {
       setBusy(null);
     }
   };
   return (
     <section aria-labelledby="comp-h" className="space-y-2">
-      <h2 id="comp-h" className="text-lg font-semibold">
-        Your compensation
-      </h2>
+      <h2 id="comp-h" className="text-lg font-semibold">{tr("yourCompensation")}</h2>
       {notice && (
         <p role="status" className="text-sm">
           {notice}
@@ -307,11 +301,9 @@ function CompensationList({ items, onChanged }: { items: CaseCompensation[]; onC
       <ul className="divide-y divide-line rounded-lg border border-line">
         {items.map((c) => (
           <li key={c.compensationNo} className="flex items-center justify-between p-4">
-            <span>{compensationText(c)}</span>
+            <span>{compensationText(c, tc, locale)}</span>
             {c.switchable && (
-              <Button variant="secondary" loading={busy === c.compensationNo} onClick={() => switchToManual(c.compensationNo ?? "")}>
-                Get a payout instead
-              </Button>
+              <Button variant="secondary" loading={busy === c.compensationNo} onClick={() => switchToManual(c.compensationNo ?? "")}>{tr("getAPayoutInstead")}</Button>
             )}
           </li>
         ))}

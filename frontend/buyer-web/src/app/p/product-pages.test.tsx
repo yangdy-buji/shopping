@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { pageFixture } from "@/lib/product.fixture";
-import UnavailablePage, { metadata as unavailableMetadata } from "../product-unavailable/page";
+import UnavailablePage, { generateMetadata as unavailableMetadata } from "../product-unavailable/page";
 import ProductPageRoute, { generateMetadata } from "./[slug]/page";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
@@ -66,9 +66,9 @@ describe("商品详情页 /p/[slug]", () => {
     await expect(ProductPageRoute(props("coolio-breeze-7"))).rejects.toThrow("Something went wrong.");
   });
 
-  it("下线落地页不收录", () => {
+  it("下线落地页不收录", async () => {
     render(<UnavailablePage />);
-    expect(unavailableMetadata.robots).toEqual({ index: false });
+    expect((await unavailableMetadata()).robots).toEqual({ index: false });
     expect(screen.getByRole("link", { name: "Continue shopping" })).toBeTruthy();
   });
 });

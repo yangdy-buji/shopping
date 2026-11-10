@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { testT } from "@/test/i18n";
 import { PaymentMethods } from "@/components/account/payment-methods";
 import { cardLabel, expiryLabel } from "@/lib/payment-methods";
 import { checkoutPage } from "@/lib/trade.fixture";
@@ -76,11 +77,11 @@ afterEach(() => {
 
 describe("已保存的支付方式", () => {
   it("卡面文案与提交体", () => {
-    expect(cardLabel({ brand: "visa", last4: "4242", method: "CARD" })).toBe("Visa ending in 4242");
-    expect(cardLabel({ brand: "amex", last4: "0005", method: "APPLE_PAY" })).toBe("American Express ending in 0005 (Apple Pay)");
-    expect(cardLabel({ brand: undefined, last4: undefined, method: "GOOGLE_PAY" })).toBe("Card ending in •••• (Google Pay)");
-    expect(expiryLabel({ expMonth: 3, expYear: 2031 })).toBe("Expires 03/2031");
-    expect(expiryLabel({ expMonth: undefined, expYear: 2031 })).toBe("");
+    expect(cardLabel({ brand: "visa", last4: "4242", method: "CARD" }, testT("lib.paymentMethods"))).toBe("Visa ending in 4242");
+    expect(cardLabel({ brand: "amex", last4: "0005", method: "APPLE_PAY" }, testT("lib.paymentMethods"))).toBe("American Express ending in 0005 (Apple Pay)");
+    expect(cardLabel({ brand: undefined, last4: undefined, method: "GOOGLE_PAY" }, testT("lib.paymentMethods"))).toBe("Card ending in •••• (Google Pay)");
+    expect(expiryLabel({ expMonth: 3, expYear: 2031 }, testT("lib.paymentMethods"))).toBe("Expires 03/2031");
+    expect(expiryLabel({ expMonth: undefined, expYear: 2031 }, testT("lib.paymentMethods"))).toBe("");
     expect(paymentMethodBody({ savedMethodId: "77", saveCard: false })).toEqual({ methodType: "CARD", savedMethodId: "77" });
     expect(paymentMethodBody({ savedMethodId: null, saveCard: true }, "ct")).toEqual({
       methodType: "CARD",

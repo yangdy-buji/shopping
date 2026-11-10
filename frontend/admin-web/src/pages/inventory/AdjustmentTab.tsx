@@ -4,11 +4,12 @@ import { App, Button, Form, Input, Modal, Select, Space, Table, Tag } from "antd
 import { useState } from "react";
 import { adminApi, type AdjustmentRecord } from "../../api";
 import { ADJUSTMENT_TYPES, typeLabel } from "./adjustmentTypes";
+import { t as tr } from "../../i18n";
 
 const STATUS: Record<string, { label: string; color?: string }> = {
-  DRAFT: { label: "待确认", color: "blue" },
-  CONFIRMED: { label: "已确认", color: "green" },
-  CANCELLED: { label: "已取消" },
+  DRAFT: { label: tr("待确认"), color: "blue" },
+  CONFIRMED: { label: tr("已确认"), color: "green" },
+  CANCELLED: { label: tr("已取消") },
 };
 
 interface FormValues {
@@ -38,7 +39,7 @@ export function AdjustmentTab() {
     qc.invalidateQueries({ queryKey: ["inv-stocks"] });
     qc.invalidateQueries({ queryKey: ["inv-logs"] });
   };
-  const fail = (e: unknown) => message.error(errorMessage(e, "操作失败"));
+  const fail = (e: unknown) => message.error(errorMessage(e, tr("操作失败")));
   const [form] = Form.useForm<FormValues>();
   const type = Form.useWatch("type", form);
 
@@ -59,15 +60,15 @@ export function AdjustmentTab() {
     <>
       <Space style={{ marginBottom: 16 }}>
         <Select
-          aria-label="状态"
-          placeholder="全部状态"
+          aria-label={tr("状态")}
+          placeholder={tr("全部状态")}
           allowClear
           style={{ width: 160 }}
           value={status}
           onChange={(v) => { setPage(1); setStatus(v); }}
           options={Object.entries(STATUS).map(([value, s]) => ({ value, label: s.label }))}
         />
-        <Button type="primary" onClick={() => setCreating(newIdempotencyKey())}>新建调整单</Button>
+        <Button type="primary" onClick={() => setCreating(newIdempotencyKey())}>{tr("新建调整单")}</Button>
       </Space>
       <Table<AdjustmentRecord>
         rowKey="adjustmentNo"
@@ -75,39 +76,37 @@ export function AdjustmentTab() {
         dataSource={adjustments.data?.items}
         pagination={{ current: page, pageSize: 20, total: adjustments.data?.total, onChange: setPage }}
         columns={[
-          { title: "调整单号", dataIndex: "adjustmentNo" },
-          { title: "类型", dataIndex: "type", render: (v: string) => typeLabel(v) },
-          { title: "状态", dataIndex: "status", render: (v: string) => <Tag color={STATUS[v]?.color}>{STATUS[v]?.label ?? v}</Tag> },
+          { title: tr("调整单号"), dataIndex: "adjustmentNo" },
+          { title: tr("类型"), dataIndex: "type", render: (v: string) => typeLabel(v) },
+          { title: tr("状态"), dataIndex: "status", render: (v: string) => <Tag color={STATUS[v]?.color}>{STATUS[v]?.label ?? v}</Tag> },
           {
-            title: "明细",
+            title: tr("明细"),
             render: (_, r) =>
               r.items?.map((i) => (
                 <div key={i.offerId}>
                   offer {i.offerId}：{i.quantity}
                   {i.unitCost ? ` @ ${i.unitCost}` : ""}
-                  {i.afterAvailable !== undefined && i.afterAvailable !== null ? `（可售 ${i.beforeAvailable} → ${i.afterAvailable}）` : ""}
+                  {i.afterAvailable !== undefined && i.afterAvailable !== null ? tr("（可售 {{beforeAvailable}} → {{afterAvailable}}）", { beforeAvailable: i.beforeAvailable, afterAvailable: i.afterAvailable }) : ""}
                 </div>
               )),
           },
-          { title: "备注", dataIndex: "remark" },
-          { title: "创建时间", dataIndex: "createdAt", render: (v: string) => (v ? new Date(v).toLocaleString("zh-CN") : "") },
+          { title: tr("备注"), dataIndex: "remark" },
+          { title: tr("创建时间"), dataIndex: "createdAt", render: (v: string) => (v ? new Date(v).toLocaleString("zh-CN") : "") },
           {
-            title: "操作",
+            title: tr("操作"),
             render: (_, r) =>
               r.status === "DRAFT" && (
                 <Space>
-                  <Button size="small" type="primary" onClick={() => act(`确认调整单 ${r.adjustmentNo}？确认后立即变更库存。`, () => adminApi.confirmAdjustment(r.adjustmentNo!))}>
-                    确认
-                  </Button>
-                  <Button size="small" onClick={() => act(`取消调整单 ${r.adjustmentNo}？`, () => adminApi.cancelAdjustment(r.adjustmentNo!))}>
-                    取消
-                  </Button>
+                  <Button size="small" type="primary" onClick={() => act(tr("确认调整单 {{adjustmentNo}}？确认后立即变更库存。", { adjustmentNo: r.adjustmentNo }), () => adminApi.confirmAdjustment(r.adjustmentNo!))}>
+                    {tr("确认")}</Button>
+                  <Button size="small" onClick={() => act(tr("取消调整单 {{adjustmentNo}}？", { adjustmentNo: r.adjustmentNo }), () => adminApi.cancelAdjustment(r.adjustmentNo!))}>
+                    {tr("取消")}</Button>
                 </Space>
               ),
           },
         ]}
       />
-      <Modal title="新建调整单" open={!!creating} onCancel={() => setCreating(undefined)} footer={null} destroyOnHidden width={640}>
+      <Modal title={tr("新建调整单")} open={!!creating} onCancel={() => setCreating(undefined)} footer={null} destroyOnHidden width={640}>
         <Form<FormValues>
           form={form}
           layout="vertical"
@@ -126,7 +125,7 @@ export function AdjustmentTab() {
                 },
                 creating!,
               );
-              message.success(`已提交 ${r.adjustmentNo}，确认后生效`);
+              message.success(tr("已提交 {{adjustmentNo}}，确认后生效", { adjustmentNo: r.adjustmentNo }));
               setCreating(undefined);
               refresh();
             } catch (e) {
@@ -135,11 +134,11 @@ export function AdjustmentTab() {
           }}
         >
           <Space wrap>
-            <Form.Item label="仓库" name="warehouseId" rules={[{ required: true, message: "请选择仓库" }]}>
-              <Select aria-label="调整仓库" style={{ width: 220 }} options={(warehouses.data ?? []).map((w) => ({ value: w.warehouseId!, label: `${w.code} ${w.name}` }))} />
+            <Form.Item label={tr("仓库")} name="warehouseId" rules={[{ required: true, message: tr("请选择仓库") }]}>
+              <Select aria-label={tr("调整仓库")} style={{ width: 220 }} options={(warehouses.data ?? []).map((w) => ({ value: w.warehouseId!, label: `${w.code} ${w.name}` }))} />
             </Form.Item>
-            <Form.Item label="类型" name="type" rules={[{ required: true }]} extra={ADJUSTMENT_TYPES.find((t) => t.value === type)?.hint}>
-              <Select aria-label="调整类型" style={{ width: 200 }} options={ADJUSTMENT_TYPES.map((t) => ({ value: t.value, label: t.label }))} />
+            <Form.Item label={tr("类型")} name="type" rules={[{ required: true }]} extra={ADJUSTMENT_TYPES.find((t) => t.value === type)?.hint}>
+              <Select aria-label={tr("调整类型")} style={{ width: 200 }} options={ADJUSTMENT_TYPES.map((t) => ({ value: t.value, label: t.label }))} />
             </Form.Item>
           </Space>
           <Form.List name="lines">
@@ -150,36 +149,36 @@ export function AdjustmentTab() {
                     <Form.Item name={[f.name, "offerId"]} rules={[{ required: true, pattern: /^\d+$/, message: "offerId" }]}>
                       <Input aria-label={`offerId ${idx + 1}`} placeholder="offerId" />
                     </Form.Item>
-                    <Form.Item name={[f.name, "quantity"]} rules={[{ required: true, pattern: /^-?\d+$/, message: "整数" }]}>
-                      <Input aria-label={`数量 ${idx + 1}`} placeholder="数量" style={{ width: 110 }} />
+                    <Form.Item name={[f.name, "quantity"]} rules={[{ required: true, pattern: /^-?\d+$/, message: tr("整数") }]}>
+                      <Input aria-label={tr("数量 {{value}}", { value: idx + 1 })} placeholder={tr("数量")} style={{ width: 110 }} />
                     </Form.Item>
                     {type === "INBOUND" && (
-                      <Form.Item name={[f.name, "unitCost"]} rules={[{ required: true, pattern: /^\d+(\.\d{1,4})?$/, message: "单价" }]}>
-                        <Input aria-label={`采购单价 ${idx + 1}`} placeholder="采购单价" style={{ width: 120 }} />
+                      <Form.Item name={[f.name, "unitCost"]} rules={[{ required: true, pattern: /^\d+(\.\d{1,4})?$/, message: tr("单价") }]}>
+                        <Input aria-label={tr("采购单价 {{value}}", { value: idx + 1 })} placeholder={tr("采购单价")} style={{ width: 120 }} />
                       </Form.Item>
                     )}
-                    {fields.length > 1 && <Button type="link" onClick={() => remove(f.name)}>删除</Button>}
+                    {fields.length > 1 && <Button type="link" onClick={() => remove(f.name)}>{tr("删除")}</Button>}
                   </Space>
                 ))}
                 <Form.Item>
-                  <Button onClick={() => add({ offerId: "", quantity: "" })}>添加一行</Button>
+                  <Button onClick={() => add({ offerId: "", quantity: "" })}>{tr("添加一行")}</Button>
                 </Form.Item>
               </>
             )}
           </Form.List>
           {type === "INBOUND" && (
             <Space wrap>
-              <Form.Item label="供应商" name="supplierName"><Input /></Form.Item>
-              <Form.Item label="采购单号" name="poRef"><Input /></Form.Item>
+              <Form.Item label={tr("供应商")} name="supplierName"><Input /></Form.Item>
+              <Form.Item label={tr("采购单号")} name="poRef"><Input /></Form.Item>
             </Space>
           )}
           {(type === "RTV" || type === "LIQUIDATE") && (
-            <Form.Item label={type === "RTV" ? "索赔金额" : "回收金额"} name="recoveryAmount" rules={[{ pattern: /^\d+(\.\d{1,2})?$/, message: "金额" }]}>
+            <Form.Item label={type === "RTV" ? tr("索赔金额") : tr("回收金额")} name="recoveryAmount" rules={[{ pattern: /^\d+(\.\d{1,2})?$/, message: tr("金额") }]}>
               <Input />
             </Form.Item>
           )}
-          <Form.Item label="备注" name="remark"><Input maxLength={255} /></Form.Item>
-          <Button type="primary" htmlType="submit">提交</Button>
+          <Form.Item label={tr("备注")} name="remark"><Input maxLength={255} /></Form.Item>
+          <Button type="primary" htmlType="submit">{tr("提交")}</Button>
         </Form>
       </Modal>
     </>

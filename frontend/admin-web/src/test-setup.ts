@@ -1,3 +1,4 @@
+import "./i18n";
 import { vi } from "vitest";
 
 // antd 的 Tabs / Tree / Table 等依赖 ResizeObserver，jsdom 未实现

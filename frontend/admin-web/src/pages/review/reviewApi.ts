@@ -1,5 +1,6 @@
 import { type AdminComponents, request } from "@yuanyuan/api-client";
 import { qs } from "../../api";
+import { t } from "../../i18n";
 
 type S = AdminComponents["schemas"];
 export type ReviewTask = S["CrTask"];
@@ -32,31 +33,31 @@ export const reviewApi = {
 };
 
 export const REVIEW_STATUS: Record<string, { label: string; color: string }> = {
-  PENDING: { label: "待审核", color: "orange" },
-  PUBLISHED: { label: "已发布", color: "green" },
-  REJECTED: { label: "未通过", color: "red" },
-  DELETED: { label: "已删除", color: "default" },
+  PENDING: { label: t("待审核"), color: "orange" },
+  PUBLISHED: { label: t("已发布"), color: "green" },
+  REJECTED: { label: t("未通过"), color: "red" },
+  DELETED: { label: t("已删除"), color: "default" },
 };
 
 export const REJECT_REASON: Record<string, string> = {
-  PERSONAL_INFO: "含个人信息",
-  PROFANITY: "脏话或辱骂",
-  LINK_OR_AD: "链接或广告",
-  NOT_ABOUT_PRODUCT: "与商品无关",
-  FAKE_OR_PAID: "虚假或付费评价",
-  ILLEGAL: "违法内容",
-  SPAM: "垃圾内容",
-  OTHER: "其他（违反评价规则）",
+  PERSONAL_INFO: t("含个人信息"),
+  PROFANITY: t("脏话或辱骂"),
+  LINK_OR_AD: t("链接或广告"),
+  NOT_ABOUT_PRODUCT: t("与商品无关"),
+  FAKE_OR_PAID: t("虚假或付费评价"),
+  ILLEGAL: t("违法内容"),
+  SPAM: t("垃圾内容"),
+  OTHER: t("其他（违反评价规则）"),
 };
 
 export const RULE_CODE: Record<string, string> = {
-  PII: "个人信息",
-  LINK_AD: "链接广告",
-  PROFANITY: "敏感词",
-  OFF_TOPIC: "无关内容",
+  PII: t("个人信息"),
+  LINK_AD: t("链接广告"),
+  PROFANITY: t("敏感词"),
+  OFF_TOPIC: t("无关内容"),
 };
 
-export const RELATION: Record<string, string> = { BUYER: "买家", EMPLOYEE: "员工", AFFILIATE: "关联方" };
+export const RELATION: Record<string, string> = { BUYER: t("买家"), EMPLOYEE: t("员工"), AFFILIATE: t("关联方") };
 
 export function time(v?: string) {
   return v ? new Date(v).toLocaleString("zh-CN") : "—";

@@ -16,6 +16,7 @@ import {
   type PageSearchParams,
   type SearchResponse,
 } from "@/lib/catalog";
+import { getTranslations } from "next-intl/server";
 
 /**
  * 类目列表页 /c/{slug}-{categoryId}（买家端页面 #2）：服务端渲染；canonical 只保留类目与页码，
@@ -38,7 +39,10 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const path = await loadPath(slug);
   const criteria = parseCriteria(sp);
   const node = path?.at(-1);
-  if (!node) return { title: "Category", robots: { index: false } };
+  if (!node) {
+    const tm = await getTranslations("page.c.slug");
+    return { title: tm("metaFallbackTitle"), robots: { index: false } };
+  }
   const canonical = categoryHref(node) + (criteria.page > 1 ? `?page=${criteria.page}` : "");
   return {
     title: node.name,
@@ -48,6 +52,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 }
 
 export default async function CategoryPage({ params, searchParams }: Props) {
+  const t = await getTranslations("page.c.slug");
   const [{ slug }, sp] = await Promise.all([params, searchParams]);
   const path = await loadPath(slug);
   if (path === null) notFound();
@@ -65,16 +70,14 @@ export default async function CategoryPage({ params, searchParams }: Props) {
     <section aria-labelledby="category-title" className="space-y-6">
       {path && (
         <JsonLd
-          data={breadcrumbJsonLd([{ name: "All categories", path: "/c" }, ...path.map((c) => ({ name: c.name, path: categoryHref(c) }))])}
+          data={breadcrumbJsonLd([{ name: t("allCategories"), path: "/c" }, ...path.map((c) => ({ name: c.name, path: categoryHref(c) }))])}
         />
       )}
       {path && path.length > 1 && (
-        <nav aria-label="Breadcrumb">
+        <nav aria-label={t("breadcrumb")}>
           <ol className="flex flex-wrap gap-2 text-sm text-ink-muted">
             <li>
-              <Link href="/c" className="hover:underline">
-                All categories
-              </Link>
+              <Link href="/c" className="hover:underline">{t("allCategories")}</Link>
             </li>
             {path.slice(0, -1).map((c) => (
               <li key={c.id}>
@@ -88,7 +91,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         </nav>
       )}
       <h1 id="category-title" className="text-2xl font-semibold">
-        {node?.name ?? "Category"}
+        {node?.name ?? t("category")}
       </h1>
       {node && result ? (
         <SearchResults
@@ -102,7 +105,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
           }}
         />
       ) : (
-        <EmptyState title="This category is temporarily unavailable" description="Please try again in a moment." />
+        <EmptyState title={t("thisCategoryIsTemporarilyUnavailable")} description={t("pleaseTryAgainInA")} />
       )}
     </section>
   );

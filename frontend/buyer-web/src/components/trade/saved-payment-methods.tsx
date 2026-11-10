@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { cardLabel, expiryLabel, paymentMethodApi, type SavedPaymentMethod } from "@/lib/payment-methods";
+import { useTranslations } from "next-intl";
 
 /** 结算页的支付方式选择：savedMethodId 为空 = 新卡（saveCard 表示勾选“保存此卡”）。 */
 export interface PaymentChoice {
@@ -23,6 +24,8 @@ export function paymentMethodBody(choice: PaymentChoice, confirmationRef?: strin
  * 新卡时提供“Save this card for future purchases”（勾选后支付以 setup_future_usage = on_session 创建）。列表加载失败按没有已保存的卡处理。
  */
 export function SavedPaymentPicker({ value, onChange }: { value: PaymentChoice; onChange: (c: PaymentChoice) => void }) {
+  const tpm = useTranslations("lib.paymentMethods");
+  const t = useTranslations("trade.savedPaymentMethods");
   const [methods, setMethods] = useState<SavedPaymentMethod[] | null>(null);
 
   useEffect(() => {
@@ -48,7 +51,7 @@ export function SavedPaymentPicker({ value, onChange }: { value: PaymentChoice; 
     <div className="space-y-2" data-testid="saved-payment-picker">
       {methods.length > 0 && (
         <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">Saved cards</legend>
+          <legend className="text-sm font-medium">{t("savedCards")}</legend>
           {methods.map((m) => (
             <label key={m.id} className="flex items-center gap-2 text-sm">
               <input
@@ -57,8 +60,8 @@ export function SavedPaymentPicker({ value, onChange }: { value: PaymentChoice; 
                 checked={value.savedMethodId === m.id}
                 onChange={() => onChange({ savedMethodId: m.id ?? null, saveCard: false })}
               />
-              <span>{cardLabel(m)}</span>
-              <span className="text-ink-muted">{expiryLabel(m)}</span>
+              <span>{cardLabel(m, tpm)}</span>
+              <span className="text-ink-muted">{expiryLabel(m, tpm)}</span>
             </label>
           ))}
           <label className="flex items-center gap-2 text-sm">
@@ -68,7 +71,7 @@ export function SavedPaymentPicker({ value, onChange }: { value: PaymentChoice; 
               checked={value.savedMethodId === null}
               onChange={() => onChange({ savedMethodId: null, saveCard: false })}
             />
-            <span>Use a new card</span>
+            <span>{t("useANewCard")}</span>
           </label>
         </fieldset>
       )}
@@ -79,7 +82,7 @@ export function SavedPaymentPicker({ value, onChange }: { value: PaymentChoice; 
             checked={value.saveCard}
             onChange={(e) => onChange({ savedMethodId: null, saveCard: e.target.checked })}
           />
-          <span>Save this card for future purchases</span>
+          <span>{t("saveThisCardForFuture")}</span>
         </label>
       )}
     </div>

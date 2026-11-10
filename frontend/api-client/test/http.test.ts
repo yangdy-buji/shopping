@@ -24,6 +24,18 @@ describe("request", () => {
     expect(calls[1][1].credentials).toBe("omit");
   });
 
+  it("sends the page language as Accept-Language unless the caller set one", async () => {
+    const fn = mockFetch(200, {});
+    await request("/no-document");
+    vi.stubGlobal("document", { cookie: "", documentElement: { lang: "zh-CN" } });
+    await request("/page-lang");
+    await request("/explicit", { headers: { "Accept-Language": "en-US" } });
+    vi.stubGlobal("document", { cookie: "", documentElement: { lang: "" } });
+    await request("/no-lang");
+    const headers = (fn.mock.calls as unknown as [string, RequestInit][]).map(([, init]) => new Headers(init.headers).get("Accept-Language"));
+    expect(headers).toEqual([null, "zh-CN", "en-US", null]);
+  });
+
   it("treats 200 with an empty body as success (Spring void endpoints)", async () => {
     mockFetch(200, "");
     await expect(request("/favorites/1", { method: "PUT" })).resolves.toBeUndefined();

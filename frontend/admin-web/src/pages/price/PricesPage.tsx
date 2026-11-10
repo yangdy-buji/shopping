@@ -3,6 +3,7 @@ import { ApprovalsPanel } from "./ApprovalsPanel";
 import { GuardrailsPanel } from "./GuardrailsPanel";
 import { MsrpPanel } from "./MsrpPanel";
 import { OfferPricePanel } from "./OfferPricePanel";
+import { t } from "../../i18n";
 
 /**
  * 价格管理（管理后台 30“价格管理”与 21“价格治理”）：按 offer 查看与修改价格、待审批改价、价格护栏。
@@ -10,13 +11,13 @@ import { OfferPricePanel } from "./OfferPricePanel";
  */
 export function PricesPage() {
   return (
-    <Card title="价格管理">
+    <Card title={t("价格管理")}>
       <Tabs
         items={[
-          { key: "offer", label: "商品价格", children: <OfferPricePanel /> },
-          { key: "approvals", label: "待审批", children: <ApprovalsPanel /> },
-          { key: "msrp", label: "MSRP 核验", children: <MsrpPanel /> },
-          { key: "guardrails", label: "护栏设置", children: <GuardrailsPanel /> },
+          { key: "offer", label: t("商品价格"), children: <OfferPricePanel /> },
+          { key: "approvals", label: t("待审批"), children: <ApprovalsPanel /> },
+          { key: "msrp", label: t("MSRP 核验"), children: <MsrpPanel /> },
+          { key: "guardrails", label: t("护栏设置"), children: <GuardrailsPanel /> },
         ]}
       />
     </Card>

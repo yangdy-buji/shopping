@@ -3,6 +3,7 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, Checkbox, Form, Input, Modal, Table, Tag } from "antd";
 import { useState } from "react";
 import { adminApi, type RoleItem } from "../../api";
+import { t } from "../../i18n";
 
 /** 角色与权限：权限点目录随代码发布；管理员角色固定为全部权限；修改后持有该角色的员工须重新登录。 */
 export function RolesPage() {
@@ -15,30 +16,29 @@ export function RolesPage() {
   const current = editing === "new" ? undefined : editing;
 
   return (
-    <Card title="角色与权限" extra={<Button type="primary" onClick={() => setEditing("new")}>新建角色</Button>}>
+    <Card title={t("角色与权限")} extra={<Button type="primary" onClick={() => setEditing("new")}>{t("新建角色")}</Button>}>
       <Table<RoleItem>
         rowKey="roleId"
         loading={roles.isPending}
         dataSource={roles.data}
         pagination={false}
         columns={[
-          { title: "角色", dataIndex: "name" },
+          { title: t("角色"), dataIndex: "name" },
           {
-            title: "权限点",
+            title: t("权限点"),
             render: (_, r) =>
-              r.permissions?.includes("*") ? <Tag color="gold">全部权限</Tag> : r.permissions?.map((p) => <Tag key={p}>{names.get(p) ?? p}</Tag>),
+              r.permissions?.includes("*") ? <Tag color="gold">{t("全部权限")}</Tag> : r.permissions?.map((p) => <Tag key={p}>{names.get(p) ?? p}</Tag>),
           },
           {
-            title: "操作",
+            title: t("操作"),
             render: (_, r) => (
               <Button size="small" disabled={r.permissions?.includes("*")} onClick={() => setEditing(r)}>
-                编辑
-              </Button>
+                {t("编辑")}</Button>
             ),
           },
         ]}
       />
-      <Modal title={current ? `编辑角色：${current.name}` : "新建角色"} open={!!editing} onCancel={() => setEditing(undefined)} footer={null} destroyOnHidden>
+      <Modal title={current ? t("编辑角色：{{name}}", { name: current.name }) : t("新建角色")} open={!!editing} onCancel={() => setEditing(undefined)} footer={null} destroyOnHidden>
         <Form
           layout="vertical"
           initialValues={{ name: current?.name, permissions: current?.permissions }}
@@ -47,20 +47,20 @@ export function RolesPage() {
               if (current) await adminApi.updateRole(current.roleId!, v.name, v.permissions ?? []);
               else await adminApi.createRole(v.name, v.permissions ?? []);
               setEditing(undefined);
-              message.success("已保存");
+              message.success(t("已保存"));
               qc.invalidateQueries({ queryKey: ["admin-roles"] });
             } catch (e) {
-              message.error(errorMessage(e, "保存失败"));
+              message.error(errorMessage(e, t("保存失败")));
             }
           }}
         >
-          <Form.Item label="角色名称" name="name" rules={[{ required: true }]}>
+          <Form.Item label={t("角色名称")} name="name" rules={[{ required: true }]}>
             <Input />
           </Form.Item>
-          <Form.Item label="权限点" name="permissions">
-            <Checkbox.Group options={(perms.data ?? []).map((p) => ({ value: p.code!, label: `${p.name}${p.sensitive ? "（敏感）" : ""}` }))} />
+          <Form.Item label={t("权限点")} name="permissions">
+            <Checkbox.Group options={(perms.data ?? []).map((p) => ({ value: p.code!, label: `${p.name}${p.sensitive ? t("（敏感）") : ""}` }))} />
           </Form.Item>
-          <Button type="primary" htmlType="submit">保存</Button>
+          <Button type="primary" htmlType="submit">{t("保存")}</Button>
         </Form>
       </Modal>
     </Card>

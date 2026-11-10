@@ -4,6 +4,7 @@ import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-
 import type { Stripe } from "@stripe/stripe-js";
 import { forwardRef, useImperativeHandle } from "react";
 import { stripePromise, toMinorUnits } from "@/lib/stripe";
+import { useTranslations } from "next-intl";
 
 /** 父组件拿到的支付能力：生成确认令牌（卡号只到 Stripe）、处理 3DS 等下一步。 */
 export interface PaymentHandle {
@@ -19,12 +20,11 @@ export const PaymentForm = forwardRef<PaymentHandle, { amount: string; currency?
   { amount, currency = "usd", saveCard = false },
   ref,
 ) {
+  const t = useTranslations("trade.paymentForm");
   const promise = stripePromise();
   if (!promise) {
     return (
-      <div role="status" className="rounded border border-line p-4 text-sm" data-testid="payment-unconfigured">
-        Payment isn&apos;t configured in this environment. You can review your order, but you can&apos;t pay yet.
-      </div>
+      <div role="status" className="rounded border border-line p-4 text-sm" data-testid="payment-unconfigured">{t("paymentIsntConfiguredInThis")}</div>
     );
   }
   const cents = Math.max(toMinorUnits(amount || "0"), 50);
@@ -46,11 +46,12 @@ export const PaymentForm = forwardRef<PaymentHandle, { amount: string; currency?
 });
 
 const Inner = forwardRef<PaymentHandle>(function Inner(_props, ref) {
+  const t = useTranslations("trade.paymentForm");
   const stripe = useStripe();
   const elements = useElements();
   useImperativeHandle(ref, () => ({
     async createConfirmationToken() {
-      if (!stripe || !elements) return { error: "Payment form is still loading." };
+      if (!stripe || !elements) return { error: t("stillLoading") };
       const submitted = await elements.submit();
       if (submitted.error) return { error: submitted.error.message };
       const r = await (stripe as Stripe).createConfirmationToken({ elements });
@@ -58,7 +59,7 @@ const Inner = forwardRef<PaymentHandle>(function Inner(_props, ref) {
       return { token: r.confirmationToken?.id };
     },
     async handleNextAction(clientSecret: string) {
-      if (!stripe) return { error: "Payment form is still loading." };
+      if (!stripe) return { error: t("stillLoading") };
       const r = await stripe.handleNextAction({ clientSecret });
       return r.error ? { error: r.error.message } : {};
     },

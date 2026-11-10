@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { testT } from "@/test/i18n";
 import AccountRecallsPage from "@/app/account/recalls/page";
 import RecallNoticePage from "@/app/recalls/[recallNo]/page";
 import RecallsPage from "@/app/recalls/page";
@@ -169,10 +170,10 @@ describe("召回公告", () => {
         status: "CLAIMED",
         claimable: false,
         caseNo: "CS9",
-      }),
+      }, testT("lib.recall")),
     ).toContain("CS9");
-    expect(lineStatusText({ ...eligible, status: "SKIPPED", claimable: false })).toContain("already refunded");
-    expect(lineStatusText(eligible as never)).toContain("request your remedy");
+    expect(lineStatusText({ ...eligible, status: "SKIPPED", claimable: false }, testT("lib.recall"))).toContain("already refunded");
+    expect(lineStatusText(eligible as never, testT("lib.recall"))).toContain("request your remedy");
   });
 
   it("路由页面：列表、公告（读取路由参数）与我的召回商品", async () => {

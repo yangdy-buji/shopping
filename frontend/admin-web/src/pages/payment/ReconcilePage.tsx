@@ -4,6 +4,7 @@ import { Alert, App, Button, Card, Form, Input, Modal, Radio, Segmented, Space, 
 import { useState } from "react";
 import { useStaffSession } from "../../session";
 import { DIFF_STATUS, DIFF_TYPE, money, paymentOpsApi, time, type ReconcileBatch, type ReconcileDiff } from "./paymentOpsApi";
+import { t } from "../../i18n";
 
 /** 昨天（UTC 日，渠道报表按 UTC 日切）。 */
 export function utcYesterday(now = new Date()): string {
@@ -42,10 +43,10 @@ export function ReconcilePage() {
     setRunning(true);
     try {
       const b = await paymentOpsApi.run(day, provider);
-      message.success(`对账完成：${b.lineCount} 笔，新差异 ${b.diffCount}，自动补单 ${b.autoCount}`);
+      message.success(t("对账完成：{{lineCount}} 笔，新差异 {{diffCount}}，自动补单 {{autoCount}}", { lineCount: b.lineCount, diffCount: b.diffCount, autoCount: b.autoCount }));
       await refresh();
     } catch (e) {
-      message.error(errorMessage(e, "对账失败"));
+      message.error(errorMessage(e, t("对账失败")));
     } finally {
       setRunning(false);
     }
@@ -53,23 +54,23 @@ export function ReconcilePage() {
   const review = async (d: ReconcileDiff, approved: boolean) => {
     try {
       await paymentOpsApi.reviewDiff(d.id ?? "", approved);
-      message.success(approved ? "已复核通过" : "已驳回");
+      message.success(approved ? t("已复核通过") : t("已驳回"));
       await refresh();
     } catch (e) {
-      message.error(errorMessage(e, "操作失败"));
+      message.error(errorMessage(e, t("操作失败")));
     }
   };
   return (
     <Space direction="vertical" size="large" style={{ width: "100%" }}>
-      <Card title="渠道对账">
+      <Card title={t("渠道对账")}>
         <Space size="large" wrap>
-          <Statistic title="待处理" value={counts.data?.open ?? 0} />
-          <Statistic title="待复核" value={counts.data?.resolving ?? 0} />
-          <Statistic title="待次日复核" value={counts.data?.pendingNextDay ?? 0} />
+          <Statistic title={t("待处理")} value={counts.data?.open ?? 0} />
+          <Statistic title={t("待复核")} value={counts.data?.resolving ?? 0} />
+          <Statistic title={t("待次日复核")} value={counts.data?.pendingNextDay ?? 0} />
           {canManage && (
             <Space>
               <Segmented
-                aria-label="对账渠道"
+                aria-label={t("对账渠道")}
                 value={provider}
                 onChange={(v) => setProvider(v as "stripe" | "paypal")}
                 options={[
@@ -77,10 +78,9 @@ export function ReconcilePage() {
                   { label: "PayPal", value: "paypal" },
                 ]}
               />
-              <Input type="date" aria-label="对账日（UTC）" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
+              <Input type="date" aria-label={t("对账日（UTC）")} value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
               <Button loading={running} onClick={run}>
-                手动对账
-              </Button>
+                {t("手动对账")}</Button>
             </Space>
           )}
         </Space>
@@ -92,75 +92,72 @@ export function ReconcilePage() {
           dataSource={batches.data?.items}
           pagination={false}
           columns={[
-            { title: "对账日（UTC）", dataIndex: "day" },
-            { title: "渠道", dataIndex: "provider" },
-            { title: "状态", dataIndex: "status" },
-            { title: "明细", dataIndex: "lineCount" },
-            { title: "新差异", dataIndex: "diffCount" },
-            { title: "自动补单", dataIndex: "autoCount" },
-            { title: "完成时间", dataIndex: "reconciledAt", render: time },
+            { title: t("对账日（UTC）"), dataIndex: "day" },
+            { title: t("渠道"), dataIndex: "provider" },
+            { title: t("状态"), dataIndex: "status" },
+            { title: t("明细"), dataIndex: "lineCount" },
+            { title: t("新差异"), dataIndex: "diffCount" },
+            { title: t("自动补单"), dataIndex: "autoCount" },
+            { title: t("完成时间"), dataIndex: "reconciledAt", render: time },
           ]}
         />
       </Card>
-      <Card title="差异">
+      <Card title={t("差异")}>
         <Space direction="vertical" style={{ width: "100%" }}>
           <Segmented
-            aria-label="差异状态"
+            aria-label={t("差异状态")}
             value={status}
             onChange={(v) => {
               setPage(1);
               setStatus(String(v));
             }}
             options={[
-              { value: "OPEN", label: "待处理" },
-              { value: "RESOLVING", label: "待复核" },
-              { value: "PENDING_NEXT_DAY", label: "待次日复核" },
-              { value: "ALL", label: "全部" },
+              { value: "OPEN", label: t("待处理") },
+              { value: "RESOLVING", label: t("待复核") },
+              { value: "PENDING_NEXT_DAY", label: t("待次日复核") },
+              { value: "ALL", label: t("全部") },
             ]}
           />
-          {diffs.isError && <Alert type="error" showIcon message={errorMessage(diffs.error, "加载失败")} />}
+          {diffs.isError && <Alert type="error" showIcon message={errorMessage(diffs.error, t("加载失败"))} />}
           <Table<ReconcileDiff>
             rowKey="id"
             loading={diffs.isPending}
             dataSource={diffs.data?.items}
             pagination={{ current: page, pageSize: 20, total: diffs.data?.total, onChange: setPage }}
             columns={[
-              { title: "对账日", dataIndex: "day" },
-              { title: "差异", dataIndex: "diffType", render: (v: string) => DIFF_TYPE[v] ?? v },
-              { title: "流水类型", dataIndex: "flowType" },
-              { title: "渠道单号", dataIndex: "channelRef" },
-              { title: "渠道金额", dataIndex: "channelAmount", render: money },
-              { title: "我方金额", dataIndex: "localAmount", render: money },
+              { title: t("对账日"), dataIndex: "day" },
+              { title: t("差异"), dataIndex: "diffType", render: (v: string) => DIFF_TYPE[v] ?? v },
+              { title: t("流水类型"), dataIndex: "flowType" },
+              { title: t("渠道单号"), dataIndex: "channelRef" },
+              { title: t("渠道金额"), dataIndex: "channelAmount", render: money },
+              { title: t("我方金额"), dataIndex: "localAmount", render: money },
               {
-                title: "状态",
+                title: t("状态"),
                 dataIndex: "status",
                 render: (v: string) => <Tag color={DIFF_STATUS[v]?.color}>{DIFF_STATUS[v]?.label ?? v}</Tag>,
               },
-              { title: "处理时限", dataIndex: "dueAt", render: time },
+              { title: t("处理时限"), dataIndex: "dueAt", render: time },
               {
-                title: "处置",
+                title: t("处置"),
                 render: (_, d) => {
                   if (!canManage) return d.resolution ?? "";
                   if (d.status === "OPEN") {
                     return (
                       <Button size="small" onClick={() => setResolving(d)}>
-                        处置
-                      </Button>
+                        {t("处置")}</Button>
                     );
                   }
                   if (d.status === "RESOLVING") {
                     return (
                       <Space size={4} direction="vertical">
                         <Typography.Text type="secondary">
-                          {d.proposedStatus === "IGNORED" ? "提议忽略" : "提议已处理"}：{d.resolution}
+                          {d.proposedStatus === "IGNORED" ? t("提议忽略") : t("提议已处理")}：{d.resolution}
                         </Typography.Text>
                         <Space size={4}>
                           <Button size="small" type="primary" onClick={() => review(d, true)}>
-                            复核通过
-                          </Button>
+                            {t("复核通过")}</Button>
                           <Button size="small" danger onClick={() => review(d, false)}>
-                            驳回
-                          </Button>
+                            {t("驳回")}</Button>
                         </Space>
                       </Space>
                     );
@@ -200,27 +197,27 @@ function ResolveDiffModal({ diff, onClose, onDone }: { diff: ReconcileDiff; onCl
     setSaving(true);
     try {
       await paymentOpsApi.resolveDiff(diff.id ?? "", v.ignore, v.resolution.trim());
-      message.success("已提交，等待另一人复核");
+      message.success(t("已提交，等待另一人复核"));
       await onDone();
     } catch (e) {
-      message.error(errorMessage(e, "提交失败"));
+      message.error(errorMessage(e, t("提交失败")));
     } finally {
       setSaving(false);
     }
   };
   return (
-    <Modal open title={`处置差异：${diff.channelRef ?? diff.flowNo ?? diff.id}`} okText="提交复核" confirmLoading={saving} onOk={submit} onCancel={onClose}>
+    <Modal open title={t("处置差异：{{value}}", { value: diff.channelRef ?? diff.flowNo ?? diff.id })} okText={t("提交复核")} confirmLoading={saving} onOk={submit} onCancel={onClose}>
       <Form form={form} layout="vertical" initialValues={{ ignore: false }}>
-        <Form.Item name="ignore" label="结论">
+        <Form.Item name="ignore" label={t("结论")}>
           <Radio.Group
             options={[
-              { value: false, label: "已处理（已在渠道后台或线下核实并处理）" },
-              { value: true, label: "忽略（如渠道侧调整、测试数据）" },
+              { value: false, label: t("已处理（已在渠道后台或线下核实并处理）") },
+              { value: true, label: t("忽略（如渠道侧调整、测试数据）") },
             ]}
           />
         </Form.Item>
-        <Form.Item name="resolution" label="处置说明" rules={[{ required: true, whitespace: true, message: "请填写处置说明" }]}>
-          <Input.TextArea aria-label="处置说明" maxLength={1000} rows={3} />
+        <Form.Item name="resolution" label={t("处置说明")} rules={[{ required: true, whitespace: true, message: t("请填写处置说明") }]}>
+          <Input.TextArea aria-label={t("处置说明")} maxLength={1000} rows={3} />
         </Form.Item>
       </Form>
     </Modal>

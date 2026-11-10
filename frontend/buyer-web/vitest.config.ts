@@ -11,10 +11,12 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}"],
+    // next-intl 换成基于 messages/en-US.json 的同步实现（组件测试不包 Provider）
+    setupFiles: ["src/test/i18n-setup.ts"],
     coverage: {
       provider: "v8",
       include: ["src/**/*.{ts,tsx}"],
-      exclude: ["src/**/*.test.{ts,tsx}", "src/app/**/layout.tsx"],
+      exclude: ["src/**/*.test.{ts,tsx}", "src/app/**/layout.tsx", "src/test/**"],
       reporter: ["lcov", "text-summary"],
     },
   },

@@ -12,9 +12,10 @@ import {
   type ShipDeliveryRow,
   type ShipScanResult,
 } from "./shippingApi";
+import { t } from "../../i18n";
 
 function errorText(e: unknown): string {
-  return errorMessage(e, "操作失败");
+  return errorMessage(e, t("操作失败"));
 }
 
 /**
@@ -58,7 +59,7 @@ export function ShippingCenterPage() {
         res.map((o) => ({
           deliveryNo: o.deliveryNo!,
           ok: !!o.success,
-          text: o.success ? `已打单 ${o.trackingNo ?? ""}` : FAIL_REASON_LABELS[o.failReason ?? ""] ?? "未打单（状态已变化）",
+          text: o.success ? t("已打单 {{value}}", { value: o.trackingNo ?? "" }) : FAIL_REASON_LABELS[o.failReason ?? ""] ?? t("未打单（状态已变化）"),
         })),
       );
       setSelected([]);
@@ -75,7 +76,7 @@ export function ShippingCenterPage() {
         .flat()
         .filter((p) => p.status === "LABELED" && p.direction === "OUTBOUND" && selected.includes(p.bizNo!));
       if (!pkgs.length) {
-        message.warning("所选发货单没有待打印的面单");
+        message.warning(t("所选发货单没有待打印的面单"));
         return;
       }
       const r = await shippingApi.merge(pkgs.map((p) => p.packageNo!));
@@ -92,7 +93,7 @@ export function ShippingCenterPage() {
         .flat()
         .filter((p) => p.status === "LABELED" && selected.includes(p.bizNo!));
       for (const p of pkgs) await shippingApi.voidLabel(p.packageNo!);
-      message.success(`已作废 ${pkgs.length} 张面单`);
+      message.success(t("已作废 {{length}} 张面单", { length: pkgs.length }));
       refresh();
     } catch (e) {
       message.error(errorText(e));
@@ -117,7 +118,7 @@ export function ShippingCenterPage() {
   async function handover() {
     try {
       const h = await shippingApi.createHandover("1", carrier);
-      message.success(`交接单 ${h.batchNo}：${h.packageCount} 件`);
+      message.success(t("交接单 {{batchNo}}：{{packageCount}} 件", { batchNo: h.batchNo, packageCount: h.packageCount }));
       qc.invalidateQueries({ queryKey: ["ship-handovers"] });
       refresh();
     } catch (e) {
@@ -128,7 +129,7 @@ export function ShippingCenterPage() {
   async function releaseRisk(deliveryNo: string) {
     try {
       await shippingApi.releaseRisk(deliveryNo);
-      message.success("已解除暂停");
+      message.success(t("已解除暂停"));
       refresh();
     } catch (e) {
       message.error(errorText(e));
@@ -138,8 +139,8 @@ export function ShippingCenterPage() {
   async function submitImport() {
     try {
       const r = await shippingApi.importTracking(csv);
-      message.info(`导入成功 ${r.succeeded} 行，失败 ${r.failed} 行`);
-      setOutcomes((r.errors ?? []).map((e) => ({ deliveryNo: e.deliveryNo || `第 ${e.rowNo} 行`, ok: false, text: e.code! })));
+      message.info(t("导入成功 {{succeeded}} 行，失败 {{failed}} 行", { succeeded: r.succeeded, failed: r.failed }));
+      setOutcomes((r.errors ?? []).map((e) => ({ deliveryNo: e.deliveryNo || t("第 {{rowNo}} 行", { rowNo: e.rowNo }), ok: false, text: e.code! })));
       setImportOpen(false);
       setCsv("");
       refresh();
@@ -153,11 +154,11 @@ export function ShippingCenterPage() {
 
   return (
     <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-      <Card title="扫码出库" size="small">
+      <Card title={t("扫码出库")} size="small">
         <Input.Search
-          aria-label="扫描运单号"
-          placeholder="扫描或输入运单号后回车"
-          enterButton="出库"
+          aria-label={t("扫描运单号")}
+          placeholder={t("扫描或输入运单号后回车")}
+          enterButton={t("出库")}
           autoFocus
           value={scanValue}
           onChange={(e) => setScanValue(e.target.value)}
@@ -175,7 +176,7 @@ export function ShippingCenterPage() {
             ) : (
               <Tag color="green">
                 {s.tracking} → {s.result?.deliveryNo} {STATUS_LABELS[s.result?.deliveryStatus ?? ""]}
-                {s.result?.allShipped ? "（子单已全部发出）" : ""}
+                {s.result?.allShipped ? t("（子单已全部发出）") : ""}
               </Tag>
             )}
           </div>
@@ -183,12 +184,12 @@ export function ShippingCenterPage() {
       </Card>
 
       <Card
-        title="发货单"
+        title={t("发货单")}
         size="small"
         extra={
           <Space>
             <Select
-              aria-label="交接承运商"
+              aria-label={t("交接承运商")}
               value={carrier}
               onChange={setCarrier}
               options={[
@@ -196,8 +197,8 @@ export function ShippingCenterPage() {
                 { value: "UPS", label: "UPS" },
               ]}
             />
-            <Button onClick={handover}>生成交接单</Button>
-            <Button onClick={() => setImportOpen(true)}>导入运单号</Button>
+            <Button onClick={handover}>{t("生成交接单")}</Button>
+            <Button onClick={() => setImportOpen(true)}>{t("导入运单号")}</Button>
           </Space>
         }
       >
@@ -211,18 +212,15 @@ export function ShippingCenterPage() {
           items={Object.entries(TAB_LABELS).map(([key, label]) => ({ key, label }))}
         />
         <Space style={{ marginBottom: 12 }}>
-          <Input.Search aria-label="订单号" placeholder="订单号 / 发货单号" allowClear onSearch={(v) => setKeyword(v || undefined)} />
+          <Input.Search aria-label={t("订单号")} placeholder={t("订单号 / 发货单号")} allowClear onSearch={(v) => setKeyword(v || undefined)} />
           {platformTab && (
             <>
               <Button type="primary" disabled={!selected.length} onClick={batchLabel}>
-                批量打单
-              </Button>
+                {t("批量打单")}</Button>
               <Button disabled={!selected.length} onClick={printLabels}>
-                打印面单
-              </Button>
+                {t("打印面单")}</Button>
               <Button danger disabled={!selected.length} onClick={voidSelected}>
-                作废面单
-              </Button>
+                {t("作废面单")}</Button>
             </>
           )}
         </Space>
@@ -243,43 +241,40 @@ export function ShippingCenterPage() {
           rowSelection={platformTab ? { selectedRowKeys: selected, onChange: (k) => setSelected(k as string[]) } : undefined}
           pagination={{ current: page, total: list.data?.total ?? 0, pageSize: 20, onChange: setPage }}
           columns={[
-            { title: "发货单", dataIndex: "deliveryNo" },
-            { title: "订单", dataIndex: "orderNo" },
-            { title: "商品", dataIndex: "itemsSummary" },
-            { title: "收货地", dataIndex: "shipToCityState" },
+            { title: t("发货单"), dataIndex: "deliveryNo" },
+            { title: t("订单"), dataIndex: "orderNo" },
+            { title: t("商品"), dataIndex: "itemsSummary" },
+            { title: t("收货地"), dataIndex: "shipToCityState" },
             {
-              title: "状态",
+              title: t("状态"),
               render: (_, r) => (
                 <Space size={4} wrap>
                   <Tag>{STATUS_LABELS[r.status ?? ""] ?? r.status}</Tag>
                   {r.labelFailReason && <Tag color="red">{FAIL_REASON_LABELS[r.labelFailReason] ?? r.labelFailReason}</Tag>}
-                  {r.signatureRequired && <Tag color="purple">签名件</Tag>}
-                  {r.insured && <Tag color="gold">保价</Tag>}
-                  {r.addressChanged && <Tag color="orange">地址已变更</Tag>}
-                  {r.deliveryType === "RESHIP" && <Tag color="blue">补发</Tag>}
+                  {r.signatureRequired && <Tag color="purple">{t("签名件")}</Tag>}
+                  {r.insured && <Tag color="gold">{t("保价")}</Tag>}
+                  {r.addressChanged && <Tag color="orange">{t("地址已变更")}</Tag>}
+                  {r.deliveryType === "RESHIP" && <Tag color="blue">{t("补发")}</Tag>}
                 </Space>
               ),
             },
-            { title: "运单号", render: (_, r) => (r.trackingNo ? `${r.serviceLevel ?? ""} ${r.trackingNo}` : "—") },
-            { title: "发货期限", render: (_, r) => (r.currentShipBy ? new Date(r.currentShipBy).toLocaleString() : "—") },
+            { title: t("运单号"), render: (_, r) => (r.trackingNo ? `${r.serviceLevel ?? ""} ${r.trackingNo}` : "—") },
+            { title: t("发货期限"), render: (_, r) => (r.currentShipBy ? new Date(r.currentShipBy).toLocaleString() : "—") },
             {
-              title: "操作",
+              title: t("操作"),
               render: (_, r) => (
                 <Space>
                   {sellerTab && (
                     <Button size="small" onClick={() => setShipping(r)}>
-                      发货
-                    </Button>
+                      {t("发货")}</Button>
                   )}
                   {tab === "RISK_HOLD" && canRiskReview && (
                     <Button size="small" onClick={() => releaseRisk(r.deliveryNo!)}>
-                      复核通过
-                    </Button>
+                      {t("复核通过")}</Button>
                   )}
                   {canShip && SHIP_BY_STATUSES.has(r.status ?? "") && (
                     <Button size="small" onClick={() => setShipBy(r)}>
-                      登记预计发货日
-                    </Button>
+                      {t("登记预计发货日")}</Button>
                   )}
                 </Space>
               ),
@@ -288,18 +283,18 @@ export function ShippingCenterPage() {
         />
       </Card>
 
-      <Card title="今日交接单" size="small">
+      <Card title={t("今日交接单")} size="small">
         <Table
           rowKey="batchNo"
           size="small"
           pagination={false}
           dataSource={handovers.data ?? []}
           columns={[
-            { title: "批次", dataIndex: "batchNo" },
-            { title: "承运商", dataIndex: "carrierCode" },
-            { title: "业务日", dataIndex: "date" },
-            { title: "包裹数", dataIndex: "packageCount" },
-            { title: "交接单", render: (_, h) => (h.documentUrl ? <a href={h.documentUrl}>下载</a> : "本地批次") },
+            { title: t("批次"), dataIndex: "batchNo" },
+            { title: t("承运商"), dataIndex: "carrierCode" },
+            { title: t("业务日"), dataIndex: "date" },
+            { title: t("包裹数"), dataIndex: "packageCount" },
+            { title: t("交接单"), render: (_, h) => (h.documentUrl ? <a href={h.documentUrl}>{t("下载")}</a> : t("本地批次")) },
           ]}
         />
       </Card>
@@ -316,9 +311,9 @@ export function ShippingCenterPage() {
       )}
       {shipping && <SellerShipModal row={shipping} onClose={() => setShipping(undefined)} onDone={refresh} />}
 
-      <Modal title="导入运单号（CSV）" open={importOpen} onCancel={() => setImportOpen(false)} onOk={submitImport} okText="导入">
-        <p>列：deliveryNo,carrierCode,trackingNo,itemId,quantity（共 {csvRowCount(csv)} 行）</p>
-        <Input.TextArea aria-label="CSV 内容" rows={8} value={csv} onChange={(e) => setCsv(e.target.value)} />
+      <Modal title={t("导入运单号（CSV）")} open={importOpen} onCancel={() => setImportOpen(false)} onOk={submitImport} okText={t("导入")}>
+        <p>{t("列：deliveryNo,carrierCode,trackingNo,itemId,quantity（共")}{" "}{csvRowCount(csv)} {" "}{t("行）")}</p>
+        <Input.TextArea aria-label={t("CSV 内容")} rows={8} value={csv} onChange={(e) => setCsv(e.target.value)} />
       </Modal>
     </Space>
   );
@@ -341,15 +336,15 @@ function ShipByModal({ row, onClose, onDone }: { row: ShipDeliveryRow; onClose: 
   return (
     <Modal
       open
-      title={`登记预计发货日：${row.deliveryNo}`}
-      okText="登记"
+      title={t("登记预计发货日：{{deliveryNo}}", { deliveryNo: row.deliveryNo })}
+      okText={t("登记")}
       okButtonProps={{ disabled: !date, loading: busy }}
       onCancel={onClose}
       onOk={async () => {
         setBusy(true);
         try {
           await shippingApi.registerShipBy(row.deliveryNo!, date, reason || undefined);
-          message.success("已登记，下一次延迟通知按这个日期");
+          message.success(t("已登记，下一次延迟通知按这个日期"));
           onDone();
         } catch (e) {
           message.error(errorText(e));
@@ -359,8 +354,8 @@ function ShipByModal({ row, onClose, onDone }: { row: ShipDeliveryRow; onClose: 
       }}
     >
       <Space direction="vertical" style={{ width: "100%" }}>
-        <Input aria-label="预计发货日" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        <Input aria-label="原因" placeholder="原因（选填）" maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
+        <Input aria-label={t("预计发货日")} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        <Input aria-label={t("原因")} placeholder={t("原因（选填）")} maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
       </Space>
     </Modal>
   );
@@ -380,7 +375,7 @@ function SellerShipModal({ row, onClose, onDone }: { row: ShipDeliveryRow; onClo
         addressVersion: row.addressVersion ?? 1,
         packages: [{ carrierCode: v.carrierCode, trackingNo: v.trackingNo, carrierNameOther: v.carrierNameOther, trackingUrl: v.trackingUrl, items: [] }],
       });
-      message.success(`已发货：${STATUS_LABELS[r.status ?? ""] ?? r.status}`);
+      message.success(t("已发货：{{value}}", { value: STATUS_LABELS[r.status ?? ""] ?? r.status }));
       onDone();
       onClose();
     } catch (e) {
@@ -389,22 +384,22 @@ function SellerShipModal({ row, onClose, onDone }: { row: ShipDeliveryRow; onClo
   }
 
   return (
-    <Modal title={`发货 ${row.deliveryNo}`} open onCancel={onClose} onOk={submit} okText="确认发货">
-      {row.addressChanged && <Alert type="warning" message="买家改过收货地址，请按最新地址发货" style={{ marginBottom: 12 }} />}
+    <Modal title={t("发货 {{deliveryNo}}", { deliveryNo: row.deliveryNo })} open onCancel={onClose} onOk={submit} okText={t("确认发货")}>
+      {row.addressChanged && <Alert type="warning" message={t("买家改过收货地址，请按最新地址发货")} style={{ marginBottom: 12 }} />}
       <Form form={form} layout="vertical" initialValues={{ carrierCode: "USPS" }}>
-        <Form.Item name="carrierCode" label="承运商" rules={[{ required: true }]}>
-          <Select aria-label="承运商" options={(carriers.data ?? []).map((c) => ({ value: c.carrierCode, label: c.name }))} />
+        <Form.Item name="carrierCode" label={t("承运商")} rules={[{ required: true }]}>
+          <Select aria-label={t("承运商")} options={(carriers.data ?? []).map((c) => ({ value: c.carrierCode, label: c.name }))} />
         </Form.Item>
-        <Form.Item name="trackingNo" label="运单号" rules={[{ required: true, message: "请输入运单号" }]}>
-          <Input aria-label="运单号" />
+        <Form.Item name="trackingNo" label={t("运单号")} rules={[{ required: true, message: t("请输入运单号") }]}>
+          <Input aria-label={t("运单号")} />
         </Form.Item>
         {needsName && (
           <>
-            <Form.Item name="carrierNameOther" label="承运商名称" rules={[{ required: true }]}>
-              <Input aria-label="承运商名称" />
+            <Form.Item name="carrierNameOther" label={t("承运商名称")} rules={[{ required: true }]}>
+              <Input aria-label={t("承运商名称")} />
             </Form.Item>
-            <Form.Item name="trackingUrl" label="查询链接" rules={[{ required: true }]}>
-              <Input aria-label="查询链接" />
+            <Form.Item name="trackingUrl" label={t("查询链接")} rules={[{ required: true }]}>
+              <Input aria-label={t("查询链接")} />
             </Form.Item>
           </>
         )}

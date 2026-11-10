@@ -3,8 +3,9 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Checkbox, Form, Input, Modal, Select, Table, Tag } from "antd";
 import { useState } from "react";
 import { money, priceApi, time, type PriceGuardrailItem } from "./priceApi";
+import { t } from "../../i18n";
 
-const SCOPE_LABEL: Record<string, string> = { GLOBAL: "全局", CATEGORY: "类目", OFFER: "商品（offer）" };
+const SCOPE_LABEL: Record<string, string> = { GLOBAL: t("全局"), CATEGORY: t("类目"), OFFER: t("商品（offer）") };
 
 interface GuardrailForm {
   scope: "GLOBAL" | "CATEGORY" | "OFFER";
@@ -33,7 +34,7 @@ export function GuardrailsPanel() {
 
   const save = (v: GuardrailForm) =>
     modal.confirm({
-      title: "保存后即时生效，确认保存？",
+      title: t("保存后即时生效，确认保存？"),
       onOk: async () => {
         try {
           await priceApi.saveGuardrail({
@@ -46,11 +47,11 @@ export function GuardrailsPanel() {
             minMarginPct: pct(v.minMarginPct),
             requireApproval: !!v.requireApproval,
           });
-          message.success("已保存");
+          message.success(t("已保存"));
           setEditing(undefined);
           qc.invalidateQueries({ queryKey: ["price-guardrails"] });
         } catch (e) {
-          message.error(errorMessage(e, "保存失败"));
+          message.error(errorMessage(e, t("保存失败")));
         }
       },
     });
@@ -58,8 +59,7 @@ export function GuardrailsPanel() {
   return (
     <>
       <Button type="primary" style={{ marginBottom: 16 }} onClick={() => setEditing("new")}>
-        新增护栏
-      </Button>
+        {t("新增护栏")}</Button>
       <Table<PriceGuardrailItem>
         rowKey="id"
         size="small"
@@ -67,18 +67,18 @@ export function GuardrailsPanel() {
         dataSource={list.data}
         pagination={false}
         columns={[
-          { title: "范围", render: (_, r) => `${SCOPE_LABEL[r.scope ?? ""] ?? r.scope}${r.scope === "GLOBAL" ? "" : ` ${r.scopeId}`}` },
-          { title: "最低价", dataIndex: "minPrice", render: money },
-          { title: "最高价", dataIndex: "maxPrice", render: money },
-          { title: "单次最大降幅", dataIndex: "maxDropPct", render: (v?: number) => (v == null ? "—" : `${v}%`) },
-          { title: "单次最大涨幅", dataIndex: "maxRisePct", render: (v?: number) => (v == null ? "—" : `${v}%`) },
-          { title: "最低毛利率", dataIndex: "minMarginPct", render: (v?: number) => (v == null ? "—" : `${v}%`) },
-          { title: "触发时", dataIndex: "requireApproval", render: (v: boolean) => (v ? <Tag color="red">主管审批</Tag> : <Tag>二次确认</Tag>) },
-          { title: "更新时间", dataIndex: "updatedAt", render: time },
-          { title: "操作", render: (_, r) => <Button size="small" onClick={() => setEditing(r)}>编辑</Button> },
+          { title: t("范围"), render: (_, r) => `${SCOPE_LABEL[r.scope ?? ""] ?? r.scope}${r.scope === "GLOBAL" ? "" : ` ${r.scopeId}`}` },
+          { title: t("最低价"), dataIndex: "minPrice", render: money },
+          { title: t("最高价"), dataIndex: "maxPrice", render: money },
+          { title: t("单次最大降幅"), dataIndex: "maxDropPct", render: (v?: number) => (v == null ? "—" : `${v}%`) },
+          { title: t("单次最大涨幅"), dataIndex: "maxRisePct", render: (v?: number) => (v == null ? "—" : `${v}%`) },
+          { title: t("最低毛利率"), dataIndex: "minMarginPct", render: (v?: number) => (v == null ? "—" : `${v}%`) },
+          { title: t("触发时"), dataIndex: "requireApproval", render: (v: boolean) => (v ? <Tag color="red">{t("主管审批")}</Tag> : <Tag>{t("二次确认")}</Tag>) },
+          { title: t("更新时间"), dataIndex: "updatedAt", render: time },
+          { title: t("操作"), render: (_, r) => <Button size="small" onClick={() => setEditing(r)}>{t("编辑")}</Button> },
         ]}
       />
-      <Modal title={current ? "编辑护栏" : "新增护栏"} open={!!editing} onCancel={() => setEditing(undefined)} footer={null} destroyOnHidden>
+      <Modal title={current ? t("编辑护栏") : t("新增护栏")} open={!!editing} onCancel={() => setEditing(undefined)} footer={null} destroyOnHidden>
         <Form<GuardrailForm>
           layout="vertical"
           initialValues={{
@@ -93,39 +93,38 @@ export function GuardrailsPanel() {
           }}
           onFinish={save}
         >
-          <Form.Item label="范围" name="scope" rules={[{ required: true }]}>
-            <Select aria-label="范围" options={Object.entries(SCOPE_LABEL).map(([value, label]) => ({ value, label }))} />
+          <Form.Item label={t("范围")} name="scope" rules={[{ required: true }]}>
+            <Select aria-label={t("范围")} options={Object.entries(SCOPE_LABEL).map(([value, label]) => ({ value, label }))} />
           </Form.Item>
           <Form.Item noStyle shouldUpdate={(a, b) => a.scope !== b.scope}>
             {({ getFieldValue }) =>
               getFieldValue("scope") !== "GLOBAL" && (
-                <Form.Item label="范围 id（offerId 或类目 id）" name="scopeId" rules={[{ required: true }]}>
+                <Form.Item label={t("范围 id（offerId 或类目 id）")} name="scopeId" rules={[{ required: true }]}>
                   <Input />
                 </Form.Item>
               )
             }
           </Form.Item>
-          <Form.Item label="最低价" name="minPrice">
+          <Form.Item label={t("最低价")} name="minPrice">
             <Input prefix="$" />
           </Form.Item>
-          <Form.Item label="最高价" name="maxPrice">
+          <Form.Item label={t("最高价")} name="maxPrice">
             <Input prefix="$" />
           </Form.Item>
-          <Form.Item label="单次最大降幅（%）" name="maxDropPct">
+          <Form.Item label={t("单次最大降幅（%）")} name="maxDropPct">
             <Input />
           </Form.Item>
-          <Form.Item label="单次最大涨幅（%）" name="maxRisePct">
+          <Form.Item label={t("单次最大涨幅（%）")} name="maxRisePct">
             <Input />
           </Form.Item>
-          <Form.Item label="最低毛利率（%）" name="minMarginPct">
+          <Form.Item label={t("最低毛利率（%）")} name="minMarginPct">
             <Input />
           </Form.Item>
           <Form.Item name="requireApproval" valuePropName="checked">
-            <Checkbox>触发时需主管审批（否则仅二次确认）</Checkbox>
+            <Checkbox>{t("触发时需主管审批（否则仅二次确认）")}</Checkbox>
           </Form.Item>
           <Button type="primary" htmlType="submit">
-            保存
-          </Button>
+            {t("保存")}</Button>
         </Form>
       </Modal>
     </>

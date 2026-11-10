@@ -5,6 +5,7 @@ import { AssetCardView } from "./asset-card";
 import { buyerAssetApi, mergeLocalViews, viewsDeclined, type AssetCard } from "@/lib/buyer-assets";
 import { clearLocalViews, readLocalViews, rememberLocalView } from "@/lib/recent-views";
 import { useSession } from "@/lib/session";
+import { useTranslations } from "next-intl";
 
 /** 记录一次商品浏览（详情页是 ISR，只能在浏览器记录）：游客写本地，登录写账号；拒绝分析类同意时都不写。不渲染内容。 */
 export function RecentViewTracker({ productId }: { productId: string }) {
@@ -32,6 +33,7 @@ const FLOOR_SIZE = 12;
 
 /** 首页“最近浏览”楼层（买家端 #1）：游客取本地记录、登录取账号；没有记录时不显示。 */
 export function RecentlyViewedFloor({ title }: { title?: string }) {
+  const t = useTranslations("assets.recentViews");
   const session = useSession();
   const status = session.status;
   const [cards, setCards] = useState<AssetCard[]>([]);
@@ -66,7 +68,7 @@ export function RecentlyViewedFloor({ title }: { title?: string }) {
   return (
     <section aria-labelledby="recently-viewed-h" data-testid="recently-viewed">
       <h2 id="recently-viewed-h" className="mb-4 text-xl font-semibold">
-        {title ?? "Recently viewed"}
+        {title ?? t("recentlyViewed")}
       </h2>
       <ul className="grid grid-cols-2 gap-4 md:grid-cols-4 lg:grid-cols-6">
         {cards.map((c) => (

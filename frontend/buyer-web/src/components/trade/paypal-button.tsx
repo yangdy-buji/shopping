@@ -3,8 +3,8 @@
 import { errorMessage } from "@yuanyuan/api-client";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { GENERIC_ERROR } from "@/lib/copy";
 import { approveInPopup, loadPayPalSdk, type PayPalConfig, type PayPalOrder } from "@/lib/paypal";
+import { useTranslations } from "next-intl";
 
 /**
  * PayPal 支付按钮（迭代 5 切片 5E）。createOrder：后端按当前应付金额建 PayPal 订单；onApproved：买家批准后带订单号提交（结算页 submit / 重新支付 pay）。
@@ -44,12 +44,14 @@ function MockPayPalButton({
   onApproved: (orderId: string) => Promise<void>;
   onError?: (message: string) => void;
 }) {
+  const tg = useTranslations("common");
+  const t = useTranslations("trade.paypalButton");
   const [busy, setBusy] = useState(false);
   const start = async () => {
     // 先在点击的同一事件里打开弹窗（异步之后再开会被浏览器拦截）
     const popup = window.open("", "paypal-approve", "popup,width=480,height=640");
     if (!popup) {
-      onError?.("Please allow pop-ups for this site to pay with PayPal.");
+      onError?.(t("allowPopups"));
       return;
     }
     setBusy(true);
@@ -60,19 +62,15 @@ function MockPayPalButton({
       await onApproved(approved);
     } catch (e) {
       if (!popup.closed) popup.close();
-      if (!(e instanceof Error && e.message === "canceled")) onError?.(errorMessage(e, GENERIC_ERROR));
+      if (!(e instanceof Error && e.message === "canceled")) onError?.(errorMessage(e, tg("genericError")));
     } finally {
       setBusy(false);
     }
   };
   return (
     <div className="space-y-1">
-      <Button className="w-full" disabled={disabled} loading={busy} onClick={start} data-testid="paypal-button">
-        Pay with PayPal
-      </Button>
-      <p className="text-xs text-ink-muted" data-testid="paypal-mock-note">
-        Test mode: PayPal is simulated in this environment.
-      </p>
+      <Button className="w-full" disabled={disabled} loading={busy} onClick={start} data-testid="paypal-button">{t("payWithPayPal")}</Button>
+      <p className="text-xs text-ink-muted" data-testid="paypal-mock-note">{t("testModePayPalIsSimulated")}</p>
     </div>
   );
 }
@@ -90,6 +88,8 @@ function SdkPayPalButton({
   onApproved: (orderId: string) => Promise<void>;
   onError?: (message: string) => void;
 }) {
+  const tg = useTranslations("common");
+  const t = useTranslations("trade.paypalButton");
   const ref = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
   // 最新回调放 ref：SDK 按钮只渲染一次，回调随结算页重算（新 submitToken）变化
@@ -113,7 +113,7 @@ function SdkPayPalButton({
             return o.orderId;
           },
           onApprove: (data) => handlers.current.onApproved(data.orderID),
-          onError: (err) => handlers.current.onError?.(errorMessage(err, GENERIC_ERROR)),
+          onError: (err) => handlers.current.onError?.(errorMessage(err, tg("genericError"))),
         });
         void (instance as { render: (el: HTMLElement) => Promise<void> }).render(ref.current);
       },
@@ -123,13 +123,11 @@ function SdkPayPalButton({
       closed = true;
       instance?.close?.();
     };
-  }, [config.clientId, disabled]);
+  }, [config.clientId, disabled, tg]);
 
   if (failed) {
     return (
-      <p role="status" className="text-sm text-ink-muted">
-        PayPal is temporarily unavailable. Please pay by card or try again later.
-      </p>
+      <p role="status" className="text-sm text-ink-muted">{t("payPalIsTemporarilyUnavailablePlease")}</p>
     );
   }
   return <div ref={ref} data-testid="paypal-sdk-buttons" aria-disabled={disabled} />;

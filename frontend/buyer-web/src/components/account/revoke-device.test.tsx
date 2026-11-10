@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import RevokeDevicePage, { metadata } from "@/app/account/sessions/revoke/page";
+import RevokeDevicePage, { generateMetadata } from "@/app/account/sessions/revoke/page";
 import { RevokeDevice } from "./revoke-device";
 
 let search = new URLSearchParams("token=abc");
@@ -39,7 +39,7 @@ describe("“不是我”确认页", () => {
   it("没有令牌、请求失败", async () => {
     search = new URLSearchParams();
     render(<RevokeDevicePage />);
-    expect(metadata.robots).toEqual({ index: false });
+    expect((await generateMetadata()).robots).toEqual({ index: false });
     expect(screen.getByRole("status").textContent).toContain("expired");
     cleanup();
     search = new URLSearchParams("token=abc");

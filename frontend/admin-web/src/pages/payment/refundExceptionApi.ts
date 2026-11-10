@@ -1,5 +1,6 @@
 import { request, type AdminComponents } from "@yuanyuan/api-client";
 import { qs } from "../../api";
+import { t } from "../../i18n";
 
 type S = AdminComponents["schemas"];
 export type RefundExceptionRow = S["RefundExceptionRow"];
@@ -19,19 +20,19 @@ export const REFUND_EXCEPTION_TYPES: Record<
   { label: string; color: string; hint: string }
 > = {
   FAILED_AFTER_SUCCEEDED: {
-    label: "成功后又失败",
+    label: t("成功后又失败"),
     color: "red",
-    hint: "渠道先报退款成功、后又报失败，款未退到买家。系统不自动冲回账本：请财务联系买家并线下重新退款或冲账后标记已知悉。",
+    hint: t("渠道先报退款成功、后又报失败，款未退到买家。系统不自动冲回账本：请财务联系买家并线下重新退款或冲账后标记已知悉。"),
   },
   RETRY_EXHAUSTED: {
-    label: "重发超限",
+    label: t("重发超限"),
     color: "orange",
-    hint: "渠道持续不可用（5xx、限流或鉴权失败），自动重发已达上限，可退额度仍被占用。先在 Stripe 后台按退款单号核对：未退可重新提交（同一幂等键），已退或已失败按核对结果标记。",
+    hint: t("渠道持续不可用（5xx、限流或鉴权失败），自动重发已达上限，可退额度仍被占用。先在 Stripe 后台按退款单号核对：未退可重新提交（同一幂等键），已退或已失败按核对结果标记。"),
   },
   CHANNEL_ALREADY_REFUNDED: {
-    label: "渠道已全额退款",
+    label: t("渠道已全额退款"),
     color: "gold",
-    hint: "渠道报该笔已全额退款，系统没有释放可退额度。请在 Stripe 后台核对：确属本次退款的标记成功，否则标记失败。",
+    hint: t("渠道报该笔已全额退款，系统没有释放可退额度。请在 Stripe 后台核对：确属本次退款的标记成功，否则标记失败。"),
   },
 };
 
@@ -39,10 +40,10 @@ export const REFUND_EXCEPTION_ACTION_LABELS: Record<
   RefundExceptionAction,
   string
 > = {
-  ACKNOWLEDGE: "已知悉",
-  RESUBMIT: "重新提交",
-  MARK_SUCCEEDED: "标记已退款",
-  MARK_FAILED: "标记退款失败",
+  ACKNOWLEDGE: t("已知悉"),
+  RESUBMIT: t("重新提交"),
+  MARK_SUCCEEDED: t("标记已退款"),
+  MARK_FAILED: t("标记退款失败"),
 };
 
 const base = "/api/admin/v1/payment/refund-exceptions";

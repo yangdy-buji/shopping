@@ -12,13 +12,14 @@ import {
   type SaveCategoryRequest,
 } from "../../api";
 import { ImageInput } from "./ImageInput";
+import { t } from "../../i18n";
 
 type TreeNode = { key: string; title: string; children?: TreeNode[]; isLeaf?: boolean; disabled?: boolean };
 
 function toTree(nodes: CategoryItem[] = []): TreeNode[] {
   return nodes.map((n) => ({
     key: n.categoryId!,
-    title: `${n.name}${n.status === "DISABLED" ? "（停用）" : ""}${n.restrictedType ? `（一期不售：${n.restrictedType}）` : ""}`,
+    title: `${n.name}${n.status === "DISABLED" ? t("（停用）") : ""}${n.restrictedType ? t("（一期不售：{{restrictedType}}）", { restrictedType: n.restrictedType }) : ""}`,
     isLeaf: n.leaf,
     children: n.children?.length ? toTree(n.children) : undefined,
   }));
@@ -47,19 +48,19 @@ function find(nodes: CategoryItem[] = [], id?: string): CategoryItem | undefined
 
 function useFail() {
   const { message } = App.useApp();
-  return (e: unknown) => message.error(errorMessage(e, "操作失败"));
+  return (e: unknown) => message.error(errorMessage(e, t("操作失败")));
 }
 
 /** 类目与属性（管理后台 #2、#3）：后台类目树与属性模板、属性、品牌、前台类目映射。 */
 export function CategoriesPage() {
   return (
-    <Card title="类目与属性">
+    <Card title={t("类目与属性")}>
       <Tabs
         items={[
-          { key: "tree", label: "后台类目", children: <CategoryTreeTab /> },
-          { key: "attributes", label: "属性", children: <AttributesTab /> },
-          { key: "brands", label: "品牌", children: <BrandsTab /> },
-          { key: "frontend", label: "前台类目", children: <FrontendTab /> },
+          { key: "tree", label: t("后台类目"), children: <CategoryTreeTab /> },
+          { key: "attributes", label: t("属性"), children: <AttributesTab /> },
+          { key: "brands", label: t("品牌"), children: <BrandsTab /> },
+          { key: "frontend", label: t("前台类目"), children: <FrontendTab /> },
         ]}
       />
     </Card>
@@ -81,7 +82,7 @@ function CategoryTreeTab() {
       if (editing?.current) await catalogApi.updateCategory(editing.current.categoryId!, { ...v, parentId: editing.current.parentId });
       else await catalogApi.createCategory({ ...v, parentId: editing?.parentId });
       setEditing(undefined);
-      message.success("已保存");
+      message.success(t("已保存"));
       refresh();
     } catch (e) {
       fail(e);
@@ -92,9 +93,9 @@ function CategoryTreeTab() {
     <Row gutter={16}>
       <Col xs={24} md={9}>
         <Space style={{ marginBottom: 12 }} wrap>
-          <Button type="primary" onClick={() => setEditing({})}>新建一级类目</Button>
-          <Button disabled={!current || current.level === 3} onClick={() => setEditing({ parentId: selected })}>新建子类目</Button>
-          <Button disabled={!current} onClick={() => setEditing({ current })}>编辑</Button>
+          <Button type="primary" onClick={() => setEditing({})}>{t("新建一级类目")}</Button>
+          <Button disabled={!current || current.level === 3} onClick={() => setEditing({ parentId: selected })}>{t("新建子类目")}</Button>
+          <Button disabled={!current} onClick={() => setEditing({ current })}>{t("编辑")}</Button>
           <Button
             danger
             disabled={!current || current.status === "DISABLED"}
@@ -107,19 +108,18 @@ function CategoryTreeTab() {
               }
             }}
           >
-            停用
-          </Button>
+            {t("停用")}</Button>
         </Space>
         {tree.data?.length ? (
           <Tree treeData={toTree(tree.data)} defaultExpandAll selectedKeys={selected ? [selected] : []} onSelect={(k) => setSelected(k[0] as string)} />
         ) : (
-          <Empty description="还没有类目" />
+          <Empty description={t("还没有类目")} />
         )}
       </Col>
       <Col xs={24} md={15}>
-        {current?.leaf ? <TemplateEditor categoryId={current.categoryId!} /> : <Empty description="选择一个叶子类目以编辑属性模板" />}
+        {current?.leaf ? <TemplateEditor categoryId={current.categoryId!} /> : <Empty description={t("选择一个叶子类目以编辑属性模板")} />}
       </Col>
-      <Modal title={editing?.current ? "编辑类目" : "新建类目"} open={!!editing} onCancel={() => setEditing(undefined)} footer={null} destroyOnHidden>
+      <Modal title={editing?.current ? t("编辑类目") : t("新建类目")} open={!!editing} onCancel={() => setEditing(undefined)} footer={null} destroyOnHidden>
         <Form
           name="categories-1"
           key={editing?.current?.categoryId ?? `new-${editing?.parentId ?? "root"}`}
@@ -145,25 +145,25 @@ function CategoryTreeTab() {
             })
           }
         >
-          <Form.Item label="名称" name="name" rules={[{ required: true }]}>
+          <Form.Item label={t("名称")} name="name" rules={[{ required: true }]}>
             <Input />
           </Form.Item>
-          <Form.Item label="排序" name="sort">
+          <Form.Item label={t("排序")} name="sort">
             <InputNumber min={0} />
           </Form.Item>
-          <Form.Item label="默认税码" name="taxCode">
+          <Form.Item label={t("默认税码")} name="taxCode">
             <Input placeholder="txcd_…" />
           </Form.Item>
-          <Form.Item label="默认退货天数" name="returnDays">
+          <Form.Item label={t("默认退货天数")} name="returnDays">
             <InputNumber min={0} max={365} />
           </Form.Item>
-          <Form.Item label="默认备货天数" name="defaultHandlingDays">
+          <Form.Item label={t("默认备货天数")} name="defaultHandlingDays">
             <InputNumber min={0} max={30} />
           </Form.Item>
-          <Form.Item label="一期不售品类" name="restrictedType">
+          <Form.Item label={t("一期不售品类")} name="restrictedType">
             <Select allowClear options={["AGE", "FOOD", "PERISHABLE"].map((v) => ({ value: v, label: v }))} />
           </Form.Item>
-          <Button type="primary" htmlType="submit">保存</Button>
+          <Button type="primary" htmlType="submit">{t("保存")}</Button>
         </Form>
       </Modal>
     </Row>
@@ -184,11 +184,11 @@ function TemplateEditor({ categoryId }: { categoryId: string }) {
   const update = (id: string, patch: Partial<TemplateRow>) => setRows(shown.map((r) => (r.attributeId === id ? { ...r, ...patch } : r)));
 
   return (
-    <Card size="small" title={`属性模板：${template.data?.categoryPath ?? ""}`}>
+    <Card size="small" title={t("属性模板：{{value}}", { value: template.data?.categoryPath ?? "" })}>
       <Space style={{ marginBottom: 12 }}>
         <Select
-          aria-label="添加属性"
-          placeholder="添加属性"
+          aria-label={t("添加属性")}
+          placeholder={t("添加属性")}
           style={{ width: 240 }}
           value={null}
           options={(attributes.data ?? [])
@@ -204,7 +204,7 @@ function TemplateEditor({ categoryId }: { categoryId: string }) {
           onClick={async () => {
             try {
               await catalogApi.saveTemplate(categoryId, shown.map((r, i) => ({ attributeId: r.attributeId, required: r.required, searchable: r.searchable, sort: i })));
-              message.success("模板已保存");
+              message.success(t("模板已保存"));
               setRows(undefined);
               void template.refetch();
             } catch (e) {
@@ -212,8 +212,7 @@ function TemplateEditor({ categoryId }: { categoryId: string }) {
             }
           }}
         >
-          保存模板
-        </Button>
+          {t("保存模板")}</Button>
       </Space>
       <Table<TemplateRow>
         rowKey="attributeId"
@@ -221,10 +220,10 @@ function TemplateEditor({ categoryId }: { categoryId: string }) {
         pagination={false}
         dataSource={shown}
         columns={[
-          { title: "属性", render: (_, r) => `${r.name}（${r.code}）` },
-          { title: "必填", render: (_, r) => <Checkbox aria-label={`${r.code} 必填`} checked={r.required} onChange={(e) => update(r.attributeId, { required: e.target.checked })} /> },
-          { title: "可搜索", render: (_, r) => <Checkbox aria-label={`${r.code} 可搜索`} checked={r.searchable} onChange={(e) => update(r.attributeId, { searchable: e.target.checked })} /> },
-          { title: "", render: (_, r) => <Button size="small" onClick={() => setRows(shown.filter((x) => x.attributeId !== r.attributeId))}>移除</Button> },
+          { title: t("属性"), render: (_, r) => `${r.name}（${r.code}）` },
+          { title: t("必填"), render: (_, r) => <Checkbox aria-label={t("{{code}} 必填", { code: r.code })} checked={r.required} onChange={(e) => update(r.attributeId, { required: e.target.checked })} /> },
+          { title: t("可搜索"), render: (_, r) => <Checkbox aria-label={t("{{code}} 可搜索", { code: r.code })} checked={r.searchable} onChange={(e) => update(r.attributeId, { searchable: e.target.checked })} /> },
+          { title: "", render: (_, r) => <Button size="small" onClick={() => setRows(shown.filter((x) => x.attributeId !== r.attributeId))}>{t("移除")}</Button> },
         ]}
       />
     </Card>
@@ -241,23 +240,23 @@ function AttributesTab() {
 
   return (
     <>
-      <Button type="primary" style={{ marginBottom: 12 }} onClick={() => setEditing("new")}>新建属性</Button>
+      <Button type="primary" style={{ marginBottom: 12 }} onClick={() => setEditing("new")}>{t("新建属性")}</Button>
       <Table<AttributeItem>
         rowKey="attributeId"
         loading={attributes.isPending}
         dataSource={attributes.data}
         pagination={false}
         columns={[
-          { title: "编码", dataIndex: "code" },
-          { title: "名称", dataIndex: "name" },
-          { title: "类型", render: (_, a) => <Tag>{a.type}</Tag> },
-          { title: "录入", dataIndex: "inputType" },
-          { title: "单位", dataIndex: "unit" },
-          { title: "可选值", render: (_, a) => a.values?.map((v) => <Tag key={v.valueId}>{v.value}</Tag>) },
-          { title: "操作", render: (_, a) => <Button size="small" onClick={() => setEditing(a)}>编辑</Button> },
+          { title: t("编码"), dataIndex: "code" },
+          { title: t("名称"), dataIndex: "name" },
+          { title: t("类型"), render: (_, a) => <Tag>{a.type}</Tag> },
+          { title: t("录入"), dataIndex: "inputType" },
+          { title: t("单位"), dataIndex: "unit" },
+          { title: t("可选值"), render: (_, a) => a.values?.map((v) => <Tag key={v.valueId}>{v.value}</Tag>) },
+          { title: t("操作"), render: (_, a) => <Button size="small" onClick={() => setEditing(a)}>{t("编辑")}</Button> },
         ]}
       />
-      <Modal title={current ? `编辑属性：${current.code}` : "新建属性"} open={!!editing} onCancel={() => setEditing(undefined)} footer={null} destroyOnHidden>
+      <Modal title={current ? t("编辑属性：{{code}}", { code: current.code }) : t("新建属性")} open={!!editing} onCancel={() => setEditing(undefined)} footer={null} destroyOnHidden>
         <Form<SaveAttributeRequest>
           name="categories-2"
           key={current?.attributeId ?? "new"}
@@ -268,32 +267,32 @@ function AttributesTab() {
               if (current) await catalogApi.updateAttribute(current.attributeId!, v);
               else await catalogApi.createAttribute(v);
               setEditing(undefined);
-              message.success("已保存");
+              message.success(t("已保存"));
               void qc.invalidateQueries({ queryKey: ["catalog-attributes"] });
             } catch (e) {
               fail(e);
             }
           }}
         >
-          <Form.Item label="编码" name="code" rules={[{ required: true, pattern: /^[a-z][a-z0-9_]{1,63}$/, message: "小写字母、数字、下划线" }]}>
+          <Form.Item label={t("编码")} name="code" rules={[{ required: true, pattern: /^[a-z][a-z0-9_]{1,63}$/, message: t("小写字母、数字、下划线") }]}>
             <Input disabled={!!current} />
           </Form.Item>
-          <Form.Item label="名称" name="name" rules={[{ required: true }]}>
+          <Form.Item label={t("名称")} name="name" rules={[{ required: true }]}>
             <Input />
           </Form.Item>
-          <Form.Item label="类型" name="type">
-            <Select options={[{ value: "KEY", label: "关键属性" }, { value: "VARIANT", label: "变体维度" }, { value: "NORMAL", label: "普通" }]} />
+          <Form.Item label={t("类型")} name="type">
+            <Select options={[{ value: "KEY", label: t("关键属性") }, { value: "VARIANT", label: t("变体维度") }, { value: "NORMAL", label: t("普通") }]} />
           </Form.Item>
-          <Form.Item label="录入方式" name="inputType">
+          <Form.Item label={t("录入方式")} name="inputType">
             <Select options={["SINGLE", "MULTI", "TEXT", "NUMBER"].map((v) => ({ value: v, label: v }))} />
           </Form.Item>
-          <Form.Item label="单位" name="unit">
+          <Form.Item label={t("单位")} name="unit">
             <Input />
           </Form.Item>
-          <Form.Item label="可选值" name="values">
-            <Select mode="tags" aria-label="可选值" />
+          <Form.Item label={t("可选值")} name="values">
+            <Select mode="tags" aria-label={t("可选值")} />
           </Form.Item>
-          <Button type="primary" htmlType="submit">保存</Button>
+          <Button type="primary" htmlType="submit">{t("保存")}</Button>
         </Form>
       </Modal>
     </>
@@ -309,19 +308,19 @@ function BrandsTab() {
 
   return (
     <>
-      <Button type="primary" style={{ marginBottom: 12 }} onClick={() => setEditing("new")}>新建品牌</Button>
+      <Button type="primary" style={{ marginBottom: 12 }} onClick={() => setEditing("new")}>{t("新建品牌")}</Button>
       <Table<BrandItem>
         rowKey="brandId"
         loading={brands.isPending}
         dataSource={brands.data}
         pagination={false}
         columns={[
-          { title: "品牌", dataIndex: "name" },
-          { title: "状态", render: (_, b) => (b.status === "ENABLED" ? <Tag color="green">启用</Tag> : <Tag>停用</Tag>) },
-          { title: "操作", render: (_, b) => <Button size="small" onClick={() => setEditing(b)}>编辑</Button> },
+          { title: t("品牌"), dataIndex: "name" },
+          { title: t("状态"), render: (_, b) => (b.status === "ENABLED" ? <Tag color="green">{t("启用")}</Tag> : <Tag>{t("停用")}</Tag>) },
+          { title: t("操作"), render: (_, b) => <Button size="small" onClick={() => setEditing(b)}>{t("编辑")}</Button> },
         ]}
       />
-      <Modal title={current ? "编辑品牌" : "新建品牌"} open={!!editing} onCancel={() => setEditing(undefined)} footer={null} destroyOnHidden>
+      <Modal title={current ? t("编辑品牌") : t("新建品牌")} open={!!editing} onCancel={() => setEditing(undefined)} footer={null} destroyOnHidden>
         <Form
           name="categories-3"
           key={current?.brandId ?? "new"}
@@ -338,16 +337,16 @@ function BrandsTab() {
             }
           }}
         >
-          <Form.Item label="品牌名" name="name" rules={[{ required: true }]}>
+          <Form.Item label={t("品牌名")} name="name" rules={[{ required: true }]}>
             <Input />
           </Form.Item>
           <Form.Item label="Logo" name="logo">
             <ImageInput />
           </Form.Item>
           <Form.Item name="enabled" valuePropName="checked">
-            <Checkbox>启用</Checkbox>
+            <Checkbox>{t("启用")}</Checkbox>
           </Form.Item>
-          <Button type="primary" htmlType="submit">保存</Button>
+          <Button type="primary" htmlType="submit">{t("保存")}</Button>
         </Form>
       </Modal>
     </>
@@ -365,27 +364,27 @@ function FrontendTab() {
 
   return (
     <>
-      <Button type="primary" style={{ marginBottom: 12 }} onClick={() => setCreating({})}>新建前台类目</Button>
+      <Button type="primary" style={{ marginBottom: 12 }} onClick={() => setCreating({})}>{t("新建前台类目")}</Button>
       <Table<FrontendCategoryItem>
         rowKey="frontendCategoryId"
         dataSource={nodes.data}
         pagination={false}
         expandable={{ childrenColumnName: "children", defaultExpandAllRows: true }}
         columns={[
-          { title: "名称", dataIndex: "name" },
-          { title: "绑定后台类目", render: (_, n) => n.categoryIds?.map((id) => <Tag key={id}>{find(categories.data, id)?.name ?? id}</Tag>) },
+          { title: t("名称"), dataIndex: "name" },
+          { title: t("绑定后台类目"), render: (_, n) => n.categoryIds?.map((id) => <Tag key={id}>{find(categories.data, id)?.name ?? id}</Tag>) },
           {
-            title: "操作",
+            title: t("操作"),
             render: (_, n) => (
               <Space>
-                <Button size="small" onClick={() => setCreating({ parentId: n.frontendCategoryId })}>子类目</Button>
-                <Button size="small" onClick={() => setBinding(n)}>绑定</Button>
+                <Button size="small" onClick={() => setCreating({ parentId: n.frontendCategoryId })}>{t("子类目")}</Button>
+                <Button size="small" onClick={() => setBinding(n)}>{t("绑定")}</Button>
               </Space>
             ),
           },
         ]}
       />
-      <Modal title="新建前台类目" open={!!creating} onCancel={() => setCreating(undefined)} footer={null} destroyOnHidden>
+      <Modal title={t("新建前台类目")} open={!!creating} onCancel={() => setCreating(undefined)} footer={null} destroyOnHidden>
         <Form
           name="categories-4"
           layout="vertical"
@@ -399,16 +398,16 @@ function FrontendTab() {
             }
           }}
         >
-          <Form.Item label="名称" name="name" rules={[{ required: true }]}>
+          <Form.Item label={t("名称")} name="name" rules={[{ required: true }]}>
             <Input />
           </Form.Item>
-          <Form.Item label="排序" name="sort">
+          <Form.Item label={t("排序")} name="sort">
             <InputNumber min={0} />
           </Form.Item>
-          <Button type="primary" htmlType="submit">保存</Button>
+          <Button type="primary" htmlType="submit">{t("保存")}</Button>
         </Form>
       </Modal>
-      <Modal title={`绑定后台叶子类目：${binding?.name ?? ""}`} open={!!binding} onCancel={() => setBinding(undefined)} footer={null} destroyOnHidden>
+      <Modal title={t("绑定后台叶子类目：{{value}}", { value: binding?.name ?? "" })} open={!!binding} onCancel={() => setBinding(undefined)} footer={null} destroyOnHidden>
         <Form
           name="categories-5"
           key={binding?.frontendCategoryId ?? "none"}
@@ -424,10 +423,10 @@ function FrontendTab() {
             }
           }}
         >
-          <Form.Item label="后台类目" name="categoryIds">
-            <TreeSelect multiple treeDefaultExpandAll treeData={leafTreeData(categories.data)} aria-label="后台类目" />
+          <Form.Item label={t("后台类目")} name="categoryIds">
+            <TreeSelect multiple treeDefaultExpandAll treeData={leafTreeData(categories.data)} aria-label={t("后台类目")} />
           </Form.Item>
-          <Button type="primary" htmlType="submit">保存</Button>
+          <Button type="primary" htmlType="submit">{t("保存")}</Button>
         </Form>
       </Modal>
     </>

@@ -1,12 +1,14 @@
 "use client";
 
-import { errorMessage, newIdempotencyKey } from "@yuanyuan/api-client";
+import { errorMessage, formatMoney, newIdempotencyKey } from "@yuanyuan/api-client";
 import { useEffect, useRef, useState } from "react";
 import { useChallenge } from "@/components/challenge/challenge";
 import { Button } from "@/components/ui/button";
 import { accountApi, type AddressResponse } from "@/lib/account";
 import { tradeApi, type AddressChangePreview } from "@/lib/trade";
 import { MoneyText } from "./parts";
+import { useTranslations, useLocale } from "next-intl";
+import type { Translator } from "@/i18n/types";
 
 /** 试算不可改原因码（交易 AddressChangePlanner）。 */
 export type AddressReasonCode =
@@ -24,20 +26,20 @@ export type AddressReasonCode =
  * 精确文案由后端给出（订单详情 MODIFY_ADDRESS 的不可用原因、确认时 TRADE_ADDRESS_CHANGE_LIMIT 的 message），
  * 试算命中上限时通知父组件刷新订单以展示后端文案。
  */
-export const ADDRESS_REASON_TEXT: Record<AddressReasonCode, string> = {
-  OUTBOUND: "Your package has already shipped. Contact the carrier to redirect it, or contact customer service.",
-  LIMIT_REACHED: "You've reached the maximum number of address changes for this order.",
-  FEE_INCREASED: "This change would increase your order total. You can cancel for free and place a new order.",
-  UNDELIVERABLE: "We can't ship this order to that address.",
-  AFTERSALE_IN_PROGRESS: "A cancellation or return is already in progress for this order.",
-  DISPUTE_HOLD: "This order is under a payment dispute.",
-  NOT_MODIFIABLE: "The shipping address can't be changed for this order.",
-};
+const REASON_CODES: readonly AddressReasonCode[] = [
+  "OUTBOUND",
+  "LIMIT_REACHED",
+  "FEE_INCREASED",
+  "UNDELIVERABLE",
+  "AFTERSALE_IN_PROGRESS",
+  "DISPUTE_HOLD",
+  "NOT_MODIFIABLE",
+];
 
-function reasonText(code: string | undefined): string {
-  return code && code in ADDRESS_REASON_TEXT
-    ? ADDRESS_REASON_TEXT[code as AddressReasonCode]
-    : ADDRESS_REASON_TEXT.NOT_MODIFIABLE;
+/** 文案在 trade.addressChange.reasons.{码}；未知码按 NOT_MODIFIABLE。 */
+function reasonText(code: string | undefined, t: Translator<"trade.addressChange">): string {
+  const known = REASON_CODES.find((c) => c === code) ?? "NOT_MODIFIABLE";
+  return t(`reasons.${known}`);
 }
 
 function line(a: AddressResponse): string {
@@ -63,6 +65,8 @@ export function AddressChangePanel({
   /** 试算返回 LIMIT_REACHED（页面加载后次数已用完）：父组件刷新订单，展示后端按配置生成的不可用原因 */
   onLimitReached?: () => void;
 }) {
+  const locale = useLocale();
+  const t = useTranslations("trade.addressChange");
   const [addresses, setAddresses] = useState<AddressResponse[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [preview, setPreview] = useState<AddressChangePreview | null>(null);
@@ -90,7 +94,7 @@ export function AddressChangePanel({
       if (p.reasonCode === "LIMIT_REACHED") onLimitReached?.();
     } catch (e) {
       if (seq !== previewSeq.current) return;
-      setError(errorMessage(e, "We couldn't check this address."));
+      setError(errorMessage(e, t("checkFailed")));
     }
   };
 
@@ -103,17 +107,15 @@ export function AddressChangePanel({
       challenge.reset();
       const refund = r.refundAmount?.amount && r.refundAmount.amount !== "0.00" ? r.refundAmount : null;
       onDone(
-        refund
-          ? `Shipping address updated. We're refunding $${refund.amount} to your original payment method.`
-          : "Shipping address updated.",
+        refund ? t("updatedWithRefund", { amount: formatMoney({ amount: refund.amount ?? "0", currency: refund.currency ?? "USD" }, locale) }) : t("updated"),
       );
     } catch (e) {
       key.current = newIdempotencyKey();
       if (challenge.handle(e)) {
-        setError("Please complete the security check, then confirm again.");
+        setError(t("challengeRequired"));
         return;
       }
-      setError(errorMessage(e, "We couldn't change the address."));
+      setError(errorMessage(e, t("changeFailed")));
     } finally {
       setBusy(false);
     }
@@ -121,18 +123,17 @@ export function AddressChangePanel({
 
   const refund = preview?.refundAmount;
   return (
-    <section aria-label="Change shipping address" className="space-y-3 rounded-lg border border-line p-4">
-      <h2 className="font-semibold">Change shipping address</h2>
-      <p className="text-sm text-ink-muted">The new address applies to every package in this order.</p>
-      {addresses === null && !error && <p className="text-sm">Loading addresses…</p>}
+    <section aria-label={t("changeShippingAddress")} className="space-y-3 rounded-lg border border-line p-4">
+      <h2 className="font-semibold">{t("changeShippingAddress")}</h2>
+      <p className="text-sm text-ink-muted">{t("theNewAddressAppliesTo")}</p>
+      {addresses === null && !error && <p className="text-sm">{t("loadingAddresses")}</p>}
       {addresses && addresses.length === 0 && (
-        <p className="text-sm">
-          You have no saved addresses. <a className="text-brand-600 underline" href="/account/addresses">Add an address</a>
+        <p className="text-sm">{t.rich("youHaveNoSavedAddresses", { link: (chunks) => <a className="text-brand-600 underline" href="/account/addresses">{chunks}</a> })}
         </p>
       )}
       {/* 单选组用 fieldset + legend 给读屏一个组名（WCAG 1.3.1） */}
       <fieldset>
-        <legend className="sr-only">New shipping address</legend>
+        <legend className="sr-only">{t("newShippingAddress")}</legend>
         <ul className="space-y-2">
           {(addresses ?? []).map((a) => (
             <li key={a.id}>
@@ -151,35 +152,29 @@ export function AddressChangePanel({
       </fieldset>
       {preview && !preview.modifiable && (
         <p role="alert" className="text-sm text-danger-600">
-          {reasonText(preview.reasonCode)}
+          {reasonText(preview.reasonCode, t)}
         </p>
       )}
       {preview?.modifiable && (
         <div className="space-y-1 text-sm" data-testid="address-preview">
           {refund && refund.amount !== "0.00" ? (
-            <p>
-              Shipping and tax go down. We&apos;ll refund <MoneyText value={refund} />.
-            </p>
+            <p>{t.rich("shippingAndTaxGoDown", { moneyText: () => <MoneyText value={refund} /> })}</p>
           ) : (
-            <p>Your order total won&apos;t change.</p>
+            <p>{t("yourOrderTotalWontChange")}</p>
           )}
-          {preview.newLatestDelivery && <p>Arrives by {preview.newLatestDelivery}</p>}
+          {preview.newLatestDelivery && <p>{t("arrivesBy", { newLatestDelivery: preview.newLatestDelivery })}</p>}
           <p className="text-ink-muted">
             {preview.remainingChanges === 1
-              ? "You can change the address 1 time for this order."
-              : `You can change the address ${preview.remainingChanges ?? 0} times for this order.`}
+              ? t("youCanChangeTheAddress")
+              : t("remainingChanges", { count: String(preview.remainingChanges ?? 0) })}
           </p>
         </div>
       )}
       {error && <p role="alert" className="text-sm text-danger-600">{error}</p>}
       <div className="flex gap-3">
         {challenge.widget}
-        <Button loading={busy} disabled={!preview?.modifiable || (challenge.required && !challenge.token)} onClick={confirm}>
-          Use this address
-        </Button>
-        <Button variant="secondary" onClick={onClose}>
-          Keep current address
-        </Button>
+        <Button loading={busy} disabled={!preview?.modifiable || (challenge.required && !challenge.token)} onClick={confirm}>{t("useThisAddress")}</Button>
+        <Button variant="secondary" onClick={onClose}>{t("keepCurrentAddress")}</Button>
       </div>
     </section>
   );

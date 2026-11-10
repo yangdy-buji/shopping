@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { addSearchHistory, clearSearchHistory, readSearchHistory } from "@/lib/search-history";
+import { useTranslations } from "next-intl";
 
 const API = "/api/buyer/v1/catalog/search";
 const DEBOUNCE_MS = 150;
@@ -28,6 +29,7 @@ function hrefFor(s: Suggestion): string {
  * 输入时联想，聚焦且未输入时显示本地历史与热搜。上下键选择、回车进入、Esc 关闭（WAI-ARIA combobox 模式）。
  */
 export function SearchBox({ defaultValue }: { defaultValue?: string }) {
+  const tr = useTranslations("catalog.searchBox");
   const [value, setValue] = useState(defaultValue ?? "");
   const [open, setOpen] = useState(false);
   const [options, setOptions] = useState<Suggestion[]>([]);
@@ -141,9 +143,7 @@ export function SearchBox({ defaultValue }: { defaultValue?: string }) {
       className="relative flex w-full max-w-xl"
       onSubmit={() => addSearchHistory(value)}
     >
-      <label htmlFor="site-search" className="sr-only">
-        Search products
-      </label>
+      <label htmlFor="site-search" className="sr-only">{tr("searchProducts")}</label>
       <input
         id="site-search"
         name="q"
@@ -155,7 +155,7 @@ export function SearchBox({ defaultValue }: { defaultValue?: string }) {
         }}
         onKeyDown={onKeyDown}
         maxLength={128}
-        placeholder="Search products"
+        placeholder={tr("searchProducts")}
         autoComplete="off"
         role="combobox"
         aria-expanded={open}
@@ -164,11 +164,9 @@ export function SearchBox({ defaultValue }: { defaultValue?: string }) {
         aria-activedescendant={activeId}
         className="w-full rounded-l-control border border-line px-3 py-2"
       />
-      <button type="submit" className="rounded-r-control bg-brand-600 px-4 font-medium text-white hover:bg-brand-700">
-        Search
-      </button>
+      <button type="submit" className="rounded-r-control bg-brand-600 px-4 font-medium text-white hover:bg-brand-700">{tr("search")}</button>
       <div hidden={!open} className="absolute left-0 right-0 top-full z-20 mt-1 rounded-control border border-line bg-white shadow-lg">
-        <ul id={listId} role="listbox" aria-label="Search suggestions" className="max-h-96 overflow-auto py-1">
+        <ul id={listId} role="listbox" aria-label={tr("searchSuggestions")} className="max-h-96 overflow-auto py-1">
           {options.map((s, i) => (
             <li
               key={`${s.kind}-${s.text}-${s.categoryId ?? ""}`}
@@ -184,7 +182,7 @@ export function SearchBox({ defaultValue }: { defaultValue?: string }) {
             >
               <span className="truncate">{s.text}</span>
               <span className="shrink-0 text-sm text-ink-muted">
-                {s.categoryName ? `in ${s.categoryName}` : s.kind === "history" ? "Recent" : s.kind === "hot" ? "Popular" : ""}
+                {s.categoryName ? `in ${s.categoryName}` : s.kind === "history" ? tr("recent") : s.kind === "hot" ? tr("popular") : ""}
               </span>
             </li>
           ))}
@@ -199,9 +197,7 @@ export function SearchBox({ defaultValue }: { defaultValue?: string }) {
                 clearSearchHistory();
                 show(options.filter((s) => s.kind !== "history"));
               }}
-            >
-              Clear recent searches
-            </button>
+            >{tr("clearRecentSearches")}</button>
           </div>
         )}
       </div>

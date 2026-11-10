@@ -3,6 +3,7 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Checkbox, Form, Input, Modal, Select, Space, Table, Tag } from "antd";
 import { useState } from "react";
 import { adminApi, type StockItem } from "../../api";
+import { t } from "../../i18n";
 
 /** 库存列表：按仓查看可售、预占、已扣减未出库、残次与安全库存；低库存筛选；设置安全库存与低库存阈值。 */
 export function StockTab() {
@@ -23,8 +24,8 @@ export function StockTab() {
     <>
       <Space style={{ marginBottom: 16 }} wrap>
         <Select
-          aria-label="仓库"
-          placeholder="全部仓库"
+          aria-label={t("仓库")}
+          placeholder={t("全部仓库")}
           allowClear
           style={{ width: 200 }}
           value={warehouseId}
@@ -32,15 +33,14 @@ export function StockTab() {
           options={(warehouses.data ?? []).map((w) => ({ value: w.warehouseId!, label: `${w.code} ${w.name}` }))}
         />
         <Input.Search
-          aria-label="按 offerId / productId 搜索"
-          placeholder="offerId 或 productId"
+          aria-label={t("按 offerId / productId 搜索")}
+          placeholder={t("offerId 或 productId")}
           allowClear
           style={{ width: 240 }}
           onSearch={(v) => { setPage(1); setKeyword(v || undefined); }}
         />
         <Checkbox checked={lowStockOnly} onChange={(e) => { setPage(1); setLowStockOnly(e.target.checked); }}>
-          只看低库存
-        </Checkbox>
+          {t("只看低库存")}</Checkbox>
       </Space>
       <Table<StockItem>
         rowKey={(r) => `${r.offerId}-${r.warehouseId}`}
@@ -49,27 +49,27 @@ export function StockTab() {
         pagination={{ current: page, pageSize: 20, total: stocks.data?.total, onChange: setPage }}
         columns={[
           { title: "offerId", dataIndex: "offerId" },
-          { title: "商品", render: (_, r) => r.title ?? r.sellerSku ?? `产品 ${r.productId}` },
-          { title: "仓库", dataIndex: "warehouseCode" },
-          { title: "可售", dataIndex: "available" },
-          { title: "预占", dataIndex: "locked" },
-          { title: "已扣减未出库", dataIndex: "committed" },
-          { title: "残次", dataIndex: "defective" },
-          { title: "安全库存", dataIndex: "safetyStock" },
-          { title: "到货通知订阅", dataIndex: "stockAlertSubscribers", render: (v?: number | string) => v ?? 0 },
+          { title: t("商品"), render: (_, r) => r.title ?? r.sellerSku ?? t("产品 {{productId}}", { productId: r.productId }) },
+          { title: t("仓库"), dataIndex: "warehouseCode" },
+          { title: t("可售"), dataIndex: "available" },
+          { title: t("预占"), dataIndex: "locked" },
+          { title: t("已扣减未出库"), dataIndex: "committed" },
+          { title: t("残次"), dataIndex: "defective" },
+          { title: t("安全库存"), dataIndex: "safetyStock" },
+          { title: t("到货通知订阅"), dataIndex: "stockAlertSubscribers", render: (v?: number | string) => v ?? 0 },
           {
-            title: "状态",
+            title: t("状态"),
             render: (_, r) => (
               <Space size={4}>
-                {r.inStock ? <Tag color="green">有货</Tag> : <Tag>无货</Tag>}
-                {r.lowStock && <Tag color="orange">低库存（&lt; {r.lowStockThreshold}）</Tag>}
+                {r.inStock ? <Tag color="green">{t("有货")}</Tag> : <Tag>{t("无货")}</Tag>}
+                {r.lowStock && <Tag color="orange">{t("低库存（<")}{" "}{r.lowStockThreshold}）</Tag>}
               </Space>
             ),
           },
-          { title: "操作", render: (_, r) => <Button size="small" onClick={() => setEditing(r)}>安全库存</Button> },
+          { title: t("操作"), render: (_, r) => <Button size="small" onClick={() => setEditing(r)}>{t("安全库存")}</Button> },
         ]}
       />
-      <Modal title={`安全库存：offer ${editing?.offerId ?? ""}`} open={!!editing} onCancel={() => setEditing(undefined)} footer={null} destroyOnHidden>
+      <Modal title={t("安全库存：offer {{value}}", { value: editing?.offerId ?? "" })} open={!!editing} onCancel={() => setEditing(undefined)} footer={null} destroyOnHidden>
         {editing && (
           <Form
             layout="vertical"
@@ -81,21 +81,21 @@ export function StockTab() {
                   safetyStock: v.safetyStock,
                   lowStockThreshold: v.lowStockThreshold || undefined,
                 });
-                message.success("已保存");
+                message.success(t("已保存"));
                 setEditing(undefined);
                 qc.invalidateQueries({ queryKey: ["inv-stocks"] });
               } catch (e) {
-                message.error(errorMessage(e, "保存失败"));
+                message.error(errorMessage(e, t("保存失败")));
               }
             }}
           >
-            <Form.Item label="安全库存" name="safetyStock" rules={[{ required: true, pattern: /^\d+$/, message: "请输入非负整数" }]}>
+            <Form.Item label={t("安全库存")} name="safetyStock" rules={[{ required: true, pattern: /^\d+$/, message: t("请输入非负整数") }]}>
               <Input />
             </Form.Item>
-            <Form.Item label="低库存阈值" name="lowStockThreshold" extra="留空使用默认阈值" rules={[{ pattern: /^\d+$/, message: "请输入非负整数" }]}>
+            <Form.Item label={t("低库存阈值")} name="lowStockThreshold" extra={t("留空使用默认阈值")} rules={[{ pattern: /^\d+$/, message: t("请输入非负整数") }]}>
               <Input />
             </Form.Item>
-            <Button type="primary" htmlType="submit">保存</Button>
+            <Button type="primary" htmlType="submit">{t("保存")}</Button>
           </Form>
         )}
       </Modal>

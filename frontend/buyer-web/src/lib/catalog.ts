@@ -13,13 +13,8 @@ export type CategoryNode = S["CategoryNode"];
 /** Next 页面的 searchParams（已 await）。 */
 export type PageSearchParams = Record<string, string | string[] | undefined>;
 
-export const SORTS = [
-  { value: "RELEVANCE", label: "Featured" },
-  { value: "PRICE_ASC", label: "Price: low to high" },
-  { value: "PRICE_DESC", label: "Price: high to low" },
-  { value: "NEWEST", label: "Newest arrivals" },
-  { value: "RATING", label: "Avg. customer review" },
-] as const;
+/** 排序选项；文案在 lib.catalog.sorts.{value}。 */
+export const SORTS = [{ value: "RELEVANCE" }, { value: "PRICE_ASC" }, { value: "PRICE_DESC" }, { value: "NEWEST" }, { value: "RATING" }] as const;
 
 export const PAGE_SIZE = 24;
 /** 与后端一致：页码 × 每页条数 ≤ 1000。 */

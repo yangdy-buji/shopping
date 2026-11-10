@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useTranslations } from "next-intl";
 
 export type AttrChoice = {
   code?: string;
@@ -23,6 +24,7 @@ export function AttrSelects({
   /** 一页多行时区分读屏名称。 */
   labelPrefix?: string;
 }) {
+  const t = useTranslations("trade.lineAttrEditor");
   return (
     <>
       {choices.map((c) => (
@@ -43,7 +45,7 @@ export function AttrSelects({
               onChange(next);
             }}
           >
-            <option value="">{c.required ? "Select" : "No preference"}</option>
+            <option value="">{c.required ? t("select") : t("noPreference")}</option>
             {(c.values ?? []).map((v) => (
               <option key={v.value} value={v.value}>
                 {v.label}
@@ -73,6 +75,7 @@ export function LineAttrEditor({
   unresolved?: string[];
   onSave: (extAttrs: Record<string, string>) => unknown;
 }) {
+  const t = useTranslations("trade.lineAttrEditor");
   const needsAttention = unresolved.length > 0;
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Record<string, string>>(() => stillOffered(values, options));
@@ -80,19 +83,15 @@ export function LineAttrEditor({
   if (!needsAttention && !open) {
     if (options.length === 0) return null;
     return (
-      <button type="button" className="text-sm text-brand-600 underline" onClick={() => setOpen(true)}>
-        Edit options
-      </button>
+      <button type="button" className="text-sm text-brand-600 underline" onClick={() => setOpen(true)}>{t("editOptions")}</button>
     );
   }
   return (
-    <div className="space-y-2 rounded border border-line p-2" role="group" aria-label={`Options for ${title ?? "this item"}`}>
+    <div className="space-y-2 rounded border border-line p-2" role="group" aria-label={t("optionsFor", { title: title ?? t("thisItem") })}>
       {needsAttention && (
-        <p role="alert" className="text-sm font-medium text-danger-600">
-          Please select options
-        </p>
+        <p role="alert" className="text-sm font-medium text-danger-600">{t("pleaseSelectOptions")}</p>
       )}
-      <AttrSelects choices={options} values={draft} onChange={setDraft} labelPrefix={`${title ?? "Item"} `} />
+      <AttrSelects choices={options} values={draft} onChange={setDraft} labelPrefix={t("labelPrefix", { title: title ?? t("item") })} />
       <div className="flex items-center gap-2">
         <Button
           variant="secondary"
@@ -101,13 +100,9 @@ export function LineAttrEditor({
             await onSave(draft);
             setOpen(false);
           }}
-        >
-          Save options
-        </Button>
+        >{t("saveOptions")}</Button>
         {!needsAttention && (
-          <Button variant="ghost" onClick={() => setOpen(false)}>
-            Cancel
-          </Button>
+          <Button variant="ghost" onClick={() => setOpen(false)}>{t("cancel")}</Button>
         )}
       </div>
     </div>

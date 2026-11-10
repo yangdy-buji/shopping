@@ -1,4 +1,5 @@
 import { request, type AdminComponents } from "@yuanyuan/api-client";
+import { t } from "../../i18n";
 
 type S = AdminComponents["schemas"];
 export type ShipDeliveryRow = S["ShipDeliveryRow"];
@@ -52,42 +53,42 @@ export const shippingApi = {
 };
 
 export const TAB_LABELS: Record<string, string> = {
-  PENDING_LABEL: "待打单",
-  LABEL_FAILED: "打单异常",
-  LABELED: "已打单待出库",
-  TO_HANDOVER: "待交接",
-  SHIPPED: "已发货",
-  TO_SHIP: "商家配送 · 待发货",
-  OVERDUE: "已迟发",
-  SHIPPED_NO_PICKUP: "发货无揽收",
-  RISK_HOLD: "改地址待复核",
-  DISPUTE_HOLD: "拒付暂停",
-  RESHIP: "补发单",
+  PENDING_LABEL: t("待打单"),
+  LABEL_FAILED: t("打单异常"),
+  LABELED: t("已打单待出库"),
+  TO_HANDOVER: t("待交接"),
+  SHIPPED: t("已发货"),
+  TO_SHIP: t("商家配送 · 待发货"),
+  OVERDUE: t("已迟发"),
+  SHIPPED_NO_PICKUP: t("发货无揽收"),
+  RISK_HOLD: t("改地址待复核"),
+  DISPUTE_HOLD: t("拒付暂停"),
+  RESHIP: t("补发单"),
 };
 
 export const FAIL_REASON_LABELS: Record<string, string> = {
-  ADDRESS_INVALID: "地址无效",
-  MISSING_WEIGHT: "商品缺重量",
-  NO_PACKAGING: "无合适箱规",
-  NO_RATE: "无可用承运服务",
-  INSUFFICIENT_BALANCE: "面单余额不足",
-  CARRIER_REJECTED: "承运商拒收",
-  PROVIDER_ERROR: "物流渠道异常",
-  RESTRICTED: "配送限制",
-  AFTERSALE_HOLD: "售后暂停",
-  RISK_HOLD: "改地址待复核",
-  DISPUTE_HOLD: "拒付暂停",
+  ADDRESS_INVALID: t("地址无效"),
+  MISSING_WEIGHT: t("商品缺重量"),
+  NO_PACKAGING: t("无合适箱规"),
+  NO_RATE: t("无可用承运服务"),
+  INSUFFICIENT_BALANCE: t("面单余额不足"),
+  CARRIER_REJECTED: t("承运商拒收"),
+  PROVIDER_ERROR: t("物流渠道异常"),
+  RESTRICTED: t("配送限制"),
+  AFTERSALE_HOLD: t("售后暂停"),
+  RISK_HOLD: t("改地址待复核"),
+  DISPUTE_HOLD: t("拒付暂停"),
 };
 
 export const STATUS_LABELS: Record<string, string> = {
-  PENDING_LABEL: "待打单",
-  PENDING_SELLER_SHIP: "待商家发货",
-  LABELED: "已打单",
-  PARTIALLY_SHIPPED: "部分发货",
-  SHIPPED: "已发货",
-  DELIVERED: "已签收",
-  INTERCEPTED: "已拦截",
-  CANCELLED: "已取消",
+  PENDING_LABEL: t("待打单"),
+  PENDING_SELLER_SHIP: t("待商家发货"),
+  LABELED: t("已打单"),
+  PARTIALLY_SHIPPED: t("部分发货"),
+  SHIPPED: t("已发货"),
+  DELIVERED: t("已签收"),
+  INTERCEPTED: t("已拦截"),
+  CANCELLED: t("已取消"),
 };
 
 /** CSV 行校验（前端预检，后端仍逐行校验）：deliveryNo,carrierCode,trackingNo,itemId,quantity。 */

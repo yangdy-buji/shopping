@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { testT } from "@/test/i18n";
 import MyCasesPage from "@/app/account/cases/page";
 import CaseDetailPage from "@/app/account/cases/[caseNo]/page";
 import NewCasePage from "@/app/account/cases/new/page";
@@ -48,14 +49,14 @@ const comp = { compensationNo: "CP1", amount: usd("10.00"), payoutMethod: "COUPO
 
 describe("客服文案", () => {
   it("状态、赔付与时间", () => {
-    expect(caseStatusText("WAIT_REQUESTER")).toBe("Waiting for your reply");
-    expect(caseStatusText("RESOLVED")).toBe("Resolved");
-    expect(caseStatusText("CLOSED")).toBe("Closed");
-    expect(caseStatusText("NEW")).toBe("Open");
-    expect(compensationText(comp)).toBe("$10.00 service credit coupon — issued");
-    expect(compensationText({ ...comp, payoutMethod: "MANUAL_PAYOUT", status: "PENDING_PAYOUT" })).toContain("manual payout — being processed");
-    expect(compensationText({ ...comp, status: "REJECTED" })).toContain("declined");
-    expect(compensationText({ status: "PENDING_APPROVAL" })).toContain("under review");
+    expect(caseStatusText("WAIT_REQUESTER", testT("lib.cs"))).toBe("Waiting for your reply");
+    expect(caseStatusText("RESOLVED", testT("lib.cs"))).toBe("Resolved");
+    expect(caseStatusText("CLOSED", testT("lib.cs"))).toBe("Closed");
+    expect(caseStatusText("NEW", testT("lib.cs"))).toBe("Open");
+    expect(compensationText(comp, testT("lib.cs"))).toBe("$10.00 service credit coupon — issued");
+    expect(compensationText({ ...comp, payoutMethod: "MANUAL_PAYOUT", status: "PENDING_PAYOUT" }, testT("lib.cs"))).toContain("manual payout — being processed");
+    expect(compensationText({ ...comp, status: "REJECTED" }, testT("lib.cs"))).toContain("declined");
+    expect(compensationText({ status: "PENDING_APPROVAL" }, testT("lib.cs"))).toContain("under review");
     expect(dateText(undefined)).toBe("");
   });
 });

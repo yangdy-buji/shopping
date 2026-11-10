@@ -2,6 +2,7 @@
 
 import { ApiError } from "@yuanyuan/api-client";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
 
 /**
  * 人机验证（Cloudflare Turnstile；一期收尾 A6，设计变更 iteration-4 #300、#301）：
@@ -66,6 +67,7 @@ function loadTurnstile(): Promise<TurnstileApi> {
  * Turnstile 组件：拿到令牌回调 onToken；过期或出错时回调 onToken(undefined)。
  */
 export function TurnstileWidget({ siteKey, onToken }: { siteKey: string; onToken: (token: string | undefined) => void }) {
+  const tr = useTranslations("challenge.challenge");
   const ref = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
   const callback = useRef(onToken);
@@ -95,12 +97,10 @@ export function TurnstileWidget({ siteKey, onToken }: { siteKey: string; onToken
 
   return (
     <div className="space-y-2" data-testid="challenge">
-      <p className="text-sm">Please confirm you&apos;re not a robot, then try again.</p>
+      <p className="text-sm">{tr("pleaseConfirmYoureNotA")}</p>
       <div ref={ref} />
       {failed && (
-        <p role="alert" className="text-sm text-danger-600">
-          The security check couldn&apos;t load. Please check your connection and reload the page.
-        </p>
+        <p role="alert" className="text-sm text-danger-600">{tr("theSecurityCheckCouldntLoad")}</p>
       )}
     </div>
   );

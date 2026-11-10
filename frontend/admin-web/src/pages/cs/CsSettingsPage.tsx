@@ -4,6 +4,7 @@ import { Alert, App, Button, Card, Form, Input, Modal, Select, Space, Switch, Ta
 import { useState } from "react";
 import { Link } from "react-router";
 import { CASE_TYPE } from "./csApi";
+import { t } from "../../i18n";
 
 type S = AdminComponents["schemas"];
 type Overview = S["CsSettingsOverview"];
@@ -12,7 +13,7 @@ type Policy = S["CsSlaPolicyItem"];
 type Member = S["CsQueueMemberItem"];
 
 const base = "/api/admin/v1/cs/settings";
-const MODE: Record<string, string> = { MANUAL: "手动", ROUND_ROBIN: "轮流", LEAST_LOAD: "最少未结" };
+const MODE: Record<string, string> = { MANUAL: t("手动"), ROUND_ROBIN: t("轮流"), LEAST_LOAD: t("最少未结") };
 
 function QueueModal({ queue, staff, onClose }: { queue: Queue; staff: Overview["staff"]; onClose: () => void }) {
   const { message } = App.useApp();
@@ -25,7 +26,7 @@ function QueueModal({ queue, staff, onClose }: { queue: Queue; staff: Overview["
     return null;
   }
   return (
-    <Modal title={`队列：${queue.name}`} open footer={null} destroyOnHidden onCancel={onClose}>
+    <Modal title={t("队列：{{name}}", { name: queue.name })} open footer={null} destroyOnHidden onCancel={onClose}>
       <Form<{ assignMode: string; staffIds: string[]; hours: string; enabled: boolean }>
         layout="vertical"
         initialValues={{
@@ -39,7 +40,7 @@ function QueueModal({ queue, staff, onClose }: { queue: Queue; staff: Overview["
           try {
             businessHours = JSON.parse(v.hours || "{}");
           } catch {
-            message.error("服务时间不是合法的 JSON");
+            message.error(t("服务时间不是合法的 JSON"));
             return;
           }
           try {
@@ -54,35 +55,35 @@ function QueueModal({ queue, staff, onClose }: { queue: Queue; staff: Overview["
               },
             });
             await request(`${base}/queues/${queue.code}/members`, { method: "PUT", body: { staffIds: v.staffIds ?? [] } });
-            message.success("已保存");
+            message.success(t("已保存"));
             qc.invalidateQueries({ queryKey: ["cs-settings"] });
             qc.invalidateQueries({ queryKey: ["cs-queue-members", queue.code] });
             onClose();
           } catch (e) {
-            message.error(errorMessage(e, "操作失败"));
+            message.error(errorMessage(e, t("操作失败")));
           }
         }}
       >
-        <Form.Item name="assignMode" label="分派方式">
-          <Select aria-label="分派方式" options={Object.entries(MODE).map(([value, label]) => ({ value, label }))} />
+        <Form.Item name="assignMode" label={t("分派方式")}>
+          <Select aria-label={t("分派方式")} options={Object.entries(MODE).map(([value, label]) => ({ value, label }))} />
         </Form.Item>
-        <Form.Item name="staffIds" label="成员（自动分派时的候选坐席）">
+        <Form.Item name="staffIds" label={t("成员（自动分派时的候选坐席）")}>
           <Select
-            aria-label="队列成员"
+            aria-label={t("队列成员")}
             mode="multiple"
             options={(staff ?? []).map((a) => ({ value: a.staffId, label: a.name ?? a.staffId }))}
           />
         </Form.Item>
         {(members.data ?? []).length > 0 && (
-          <Form.Item label="成员技能（能处理的工单类型，空表示全部；在线且会处理的优先，没人在线时工单留在队列）">
+          <Form.Item label={t("成员技能（能处理的工单类型，空表示全部；在线且会处理的优先，没人在线时工单留在队列）")}>
             <Space direction="vertical" style={{ width: "100%" }}>
               {(members.data ?? []).map((m) => (
                 <Space key={m.staffId} wrap>
                   <Tag color={m.online ? "green" : "default"}>
-                    {`${m.name ?? m.staffId}：${m.online ? "在线" : "离线"}`}
+                    {`${m.name ?? m.staffId}：${m.online ? t("在线") : t("离线")}`}
                   </Tag>
                   <Select
-                    aria-label={`${m.name ?? m.staffId} 的技能`}
+                    aria-label={t("{{value}} 的技能", { value: m.name ?? m.staffId })}
                     mode="multiple"
                     style={{ minWidth: 220 }}
                     defaultValue={m.skills ?? []}
@@ -94,7 +95,7 @@ function QueueModal({ queue, staff, onClose }: { queue: Queue; staff: Overview["
                           body: { skills },
                         });
                       } catch (e) {
-                        message.error(errorMessage(e, "操作失败"));
+                        message.error(errorMessage(e, t("操作失败")));
                       }
                     }}
                   />
@@ -103,15 +104,14 @@ function QueueModal({ queue, staff, onClose }: { queue: Queue; staff: Overview["
             </Space>
           </Form.Item>
         )}
-        <Form.Item name="hours" label={'服务时间（按渠道，如 {"CHAT":{"zone":"America/New_York","open":"08:00","close":"20:00"}}）'}>
-          <Input.TextArea aria-label="服务时间" rows={4} style={{ fontFamily: "monospace" }} />
+        <Form.Item name="hours" label={t("服务时间（按渠道，如 {\"CHAT\":{\"zone\":\"America/New_York\",\"open\":\"08:00\",\"close\":\"20:00\"}}）")}>
+          <Input.TextArea aria-label={t("服务时间")} rows={4} style={{ fontFamily: "monospace" }} />
         </Form.Item>
-        <Form.Item name="enabled" label="启用" valuePropName="checked">
-          <Switch aria-label="启用队列" />
+        <Form.Item name="enabled" label={t("启用")} valuePropName="checked">
+          <Switch aria-label={t("启用队列")} />
         </Form.Item>
         <Button type="primary" htmlType="submit">
-          保存
-        </Button>
+          {t("保存")}</Button>
       </Form>
     </Modal>
   );
@@ -122,7 +122,7 @@ function PolicyModal({ policy, onClose }: { policy: Policy; onClose: () => void 
   const qc = useQueryClient();
   return (
     <Modal
-      title={`时限：${policy.queueCode} / ${policy.priority} / ${policy.channel}`}
+      title={t("时限：{{queueCode}} / {{priority}} / {{channel}}", { queueCode: policy.queueCode, priority: policy.priority, channel: policy.channel })}
       open
       footer={null}
       destroyOnHidden
@@ -141,7 +141,7 @@ function PolicyModal({ policy, onClose }: { policy: Policy; onClose: () => void 
           try {
             escalation = JSON.parse(v.escalation || "[]");
           } catch {
-            message.error("升级配置不是合法的 JSON");
+            message.error(t("升级配置不是合法的 JSON"));
             return;
           }
           try {
@@ -157,29 +157,28 @@ function PolicyModal({ policy, onClose }: { policy: Policy; onClose: () => void 
                 escalation,
               },
             });
-            message.success("已保存，对之后新建的工单生效");
+            message.success(t("已保存，对之后新建的工单生效"));
             qc.invalidateQueries({ queryKey: ["cs-settings"] });
             onClose();
           } catch (e) {
-            message.error(errorMessage(e, "操作失败"));
+            message.error(errorMessage(e, t("操作失败")));
           }
         }}
       >
-        <Form.Item name="first" label="首次响应（分钟）" rules={[{ required: true, message: "请输入" }]}>
-          <Input aria-label="首次响应分钟" type="number" />
+        <Form.Item name="first" label={t("首次响应（分钟）")} rules={[{ required: true, message: t("请输入") }]}>
+          <Input aria-label={t("首次响应分钟")} type="number" />
         </Form.Item>
-        <Form.Item name="resolve" label="解决（分钟）" rules={[{ required: true, message: "请输入" }]}>
-          <Input aria-label="解决分钟" type="number" />
+        <Form.Item name="resolve" label={t("解决（分钟）")} rules={[{ required: true, message: t("请输入") }]}>
+          <Input aria-label={t("解决分钟")} type="number" />
         </Form.Item>
-        <Form.Item name="businessHoursOnly" label="只按服务时间计时" valuePropName="checked">
-          <Switch aria-label="只按服务时间计时" />
+        <Form.Item name="businessHoursOnly" label={t("只按服务时间计时")} valuePropName="checked">
+          <Switch aria-label={t("只按服务时间计时")} />
         </Form.Item>
-        <Form.Item name="escalation" label={'升级（如 [{"level":1,"notifyRole":"CS_LEAD"}]）'}>
-          <Input aria-label="升级配置" style={{ fontFamily: "monospace" }} />
+        <Form.Item name="escalation" label={t("升级（如 [{\"level\":1,\"notifyRole\":\"CS_LEAD\"}]）")}>
+          <Input aria-label={t("升级配置")} style={{ fontFamily: "monospace" }} />
         </Form.Item>
         <Button type="primary" htmlType="submit">
-          保存
-        </Button>
+          {t("保存")}</Button>
       </Form>
     </Modal>
   );
@@ -191,20 +190,19 @@ export function CsSettingsPage() {
   const [policy, setPolicy] = useState<Policy>();
   const q = useQuery({ queryKey: ["cs-settings"], queryFn: () => request<Overview>(base) });
   return (
-    <Card title="队列与时限">
+    <Card title={t("队列与时限")}>
       <Space direction="vertical" style={{ width: "100%" }} size="large">
         <Alert
           type="info"
           showIcon
           message={
             <>
-              超时后每 5 分钟扫描升级：过截止升第 1 级，再过 cs.sla.re-escalate-minutes 仍未处理升下一级。节假日表与再升级间隔在
-              <Link to="/system/config">参数与功能开关</Link>（cs.sla.holidays、cs.sla.re-escalate-minutes）。
+              {t("超时后每 5 分钟扫描升级：过截止升第 1 级，再过 cs.sla.re-escalate-minutes 仍未处理升下一级。节假日表与再升级间隔在")}<Link to="/system/config">{t("参数与功能开关")}</Link>（cs.sla.holidays、cs.sla.re-escalate-minutes）。
             </>
           }
         />
         <div>
-          <Typography.Title level={5}>队列</Typography.Title>
+          <Typography.Title level={5}>{t("队列")}</Typography.Title>
           <Table<Queue>
             rowKey="code"
             size="small"
@@ -212,23 +210,22 @@ export function CsSettingsPage() {
             pagination={false}
             dataSource={q.data?.queues}
             columns={[
-              { title: "编码", dataIndex: "code" },
-              { title: "名称", dataIndex: "name" },
-              { title: "分派方式", dataIndex: "assignMode", render: (m: string) => MODE[m] ?? m },
-              { title: "状态", dataIndex: "enabled", render: (v: boolean) => <Tag color={v ? "green" : "default"}>{v ? "启用" : "停用"}</Tag> },
+              { title: t("编码"), dataIndex: "code" },
+              { title: t("名称"), dataIndex: "name" },
+              { title: t("分派方式"), dataIndex: "assignMode", render: (m: string) => MODE[m] ?? m },
+              { title: t("状态"), dataIndex: "enabled", render: (v: boolean) => <Tag color={v ? "green" : "default"}>{v ? t("启用") : t("停用")}</Tag> },
               {
-                title: "操作",
+                title: t("操作"),
                 render: (_, r) => (
                   <Button size="small" onClick={() => setQueue(r)}>
-                    设置
-                  </Button>
+                    {t("设置")}</Button>
                 ),
               },
             ]}
           />
         </div>
         <div>
-          <Typography.Title level={5}>处理时限</Typography.Title>
+          <Typography.Title level={5}>{t("处理时限")}</Typography.Title>
           <Table<Policy>
             rowKey={(r) => `${r.queueCode}:${r.priority}:${r.channel}`}
             size="small"
@@ -236,23 +233,22 @@ export function CsSettingsPage() {
             pagination={false}
             dataSource={q.data?.policies}
             columns={[
-              { title: "队列", dataIndex: "queueCode" },
-              { title: "优先级", dataIndex: "priority" },
-              { title: "渠道", dataIndex: "channel" },
-              { title: "首次响应（分钟）", dataIndex: "firstResponseMinutes" },
-              { title: "解决（分钟）", dataIndex: "resolveMinutes" },
-              { title: "服务时间计时", dataIndex: "businessHoursOnly", render: (v: boolean) => (v ? "是" : "否") },
+              { title: t("队列"), dataIndex: "queueCode" },
+              { title: t("优先级"), dataIndex: "priority" },
+              { title: t("渠道"), dataIndex: "channel" },
+              { title: t("首次响应（分钟）"), dataIndex: "firstResponseMinutes" },
+              { title: t("解决（分钟）"), dataIndex: "resolveMinutes" },
+              { title: t("服务时间计时"), dataIndex: "businessHoursOnly", render: (v: boolean) => (v ? t("是") : t("否")) },
               {
-                title: "升级",
+                title: t("升级"),
                 render: (_, r) =>
                   (r.escalation ?? []).map((e) => `${String(e.level)}:${String(e.notifyRole)}`).join("、") || "—",
               },
               {
-                title: "操作",
+                title: t("操作"),
                 render: (_, r) => (
                   <Button size="small" onClick={() => setPolicy(r)}>
-                    修改
-                  </Button>
+                    {t("修改")}</Button>
                 ),
               },
             ]}

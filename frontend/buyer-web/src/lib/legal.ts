@@ -15,15 +15,16 @@ export const LEGAL_DRAFT = false;
  */
 export const LEGAL_LAST_UPDATED = "November 4, 2026";
 
+/** 页脚法律链接；文案在 lib.legal.links.{key}。 */
 export const LEGAL_LINKS = [
-  { href: "/policies/returns", label: "Returns & Refunds" },
-  { href: "/policies/shipping", label: "Shipping Policy" },
-  { href: "/policies/privacy", label: "Privacy Policy" },
-  { href: "/policies/notice-at-collection", label: "Notice at Collection" },
-  { href: "/policies/terms", label: "Terms of Use" },
-  { href: "/policies/accessibility", label: "Accessibility" },
-  { href: "/policies/intellectual-property", label: "Intellectual Property" },
-  { href: "/contact", label: "Contact Us" },
+  { href: "/policies/returns", key: "returns" },
+  { href: "/policies/shipping", key: "shipping" },
+  { href: "/policies/privacy", key: "privacy" },
+  { href: "/policies/notice-at-collection", key: "noticeAtCollection" },
+  { href: "/policies/terms", key: "terms" },
+  { href: "/policies/accessibility", key: "accessibility" },
+  { href: "/policies/intellectual-property", key: "intellectualProperty" },
+  { href: "/contact", key: "contact" },
 ] as const;
 
 /**

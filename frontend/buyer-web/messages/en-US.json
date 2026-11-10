@@ -1,0 +1,1787 @@
+{
+  "page": {
+    "layout": {
+      "yuanyuan": "Yuanyuan",
+      "categories": "Categories",
+      "account": "Account",
+      "metaTitle": "Yuanyuan",
+      "metaTitleTemplate": "%s | Yuanyuan",
+      "metaDescription": "Shop quality products with fast shipping and easy returns."
+    },
+    "notFound": {
+      "pageNotFound": "Page not found",
+      "thePageYoureLookingFor": "The page you''re looking for doesn''t exist or has moved.",
+      "goToHomepage": "Go to homepage"
+    },
+    "home": {
+      "welcome": "Welcome",
+      "newArrivalsAreOnThe": "New arrivals are on the way",
+      "browseOurCategoriesOrSearch": "Browse our categories or search for what you need.",
+      "browseCategories": "Browse categories"
+    },
+    "account": {
+      "codes": {
+        "yourDigitalCodes": "Your digital codes",
+        "metaTitle": "Your digital codes"
+      },
+      "recalls": {
+        "recalledItems": "Recalled items",
+        "metaTitle": "Your recalled items"
+      },
+      "metaTitle": "Your account",
+      "messages": {
+        "metaTitle": "Messages"
+      },
+      "close": {
+        "metaTitle": "Close your account"
+      },
+      "favorites": {
+        "metaTitle": "Favorites & recently viewed"
+      },
+      "cases": {
+        "metaTitle": "Your support requests",
+        "complaint": {
+          "metaTitle": "File a complaint"
+        },
+        "new": {
+          "metaTitle": "Contact customer service"
+        },
+        "caseNo": {
+          "metaTitle": "Support request"
+        }
+      },
+      "coupons": {
+        "metaTitle": "Your coupons"
+      },
+      "sessions": {
+        "revoke": {
+          "metaTitle": "Sign out a device"
+        }
+      },
+      "addresses": {
+        "metaTitle": "Your addresses"
+      },
+      "vouchers": {
+        "metaTitle": "Your vouchers",
+        "voucherNo": {
+          "metaTitle": "Voucher"
+        }
+      },
+      "paymentMethods": {
+        "metaTitle": "Payment methods"
+      },
+      "notifications": {
+        "metaTitle": "Email preferences"
+      },
+      "email": {
+        "metaTitle": "Change your email",
+        "undo": {
+          "metaTitle": "Undo email change"
+        }
+      },
+      "services": {
+        "workOrderNo": {
+          "metaTitle": "Your service appointment"
+        }
+      },
+      "reviews": {
+        "metaTitle": "Your reviews"
+      }
+    },
+    "c": {
+      "allCategories": "All categories",
+      "categoriesAreTemporarilyUnavailable": "Categories are temporarily unavailable",
+      "pleaseTryAgainInA": "Please try again in a moment.",
+      "noCategoriesYet": "No categories yet",
+      "checkBackSoonForOur": "Check back soon for our full catalog.",
+      "slug": {
+        "breadcrumb": "Breadcrumb",
+        "allCategories": "All categories",
+        "category": "Category",
+        "thisCategoryIsTemporarilyUnavailable": "This category is temporarily unavailable",
+        "pleaseTryAgainInA": "Please try again in a moment.",
+        "metaFallbackTitle": "Category"
+      },
+      "metaTitle": "All categories"
+    },
+    "cart": {
+      "cart": "Cart",
+      "metaTitle": "Cart"
+    },
+    "checkout": {
+      "checkout": "Checkout",
+      "yourCheckoutSessionHasEnded": "Your checkout session has ended",
+      "result": {
+        "orderNotFound": "Order not found",
+        "metaTitle": "Order status",
+        "yourOrders": "Your orders"
+      },
+      "metaTitle": "Checkout",
+      "backToCart": "Back to cart"
+    },
+    "contact": {
+      "contactUs": "Contact Us",
+      "weAreHappyToHelp": "We are happy to help with orders, returns, accessibility or privacy questions.",
+      "sendUsAMessage": "Send us a message",
+      "signedInCustomersCanSend": "Signed-in customers can <link>send a message to support</link> and follow the replies under <link2>My support requests</link2>. For help with a specific order, open it from <link3>your orders</link3> and choose \"Contact support\".",
+      "notSignedInSendUs": "Not signed in? Send us a message here and we''ll reply by email.",
+      "email": "Email",
+      "emailUsAtWeUsually": "Email us at <contactEmail></contactEmail>. We usually reply within 1 business day. Please include your order number if your question is about an order, and never send full card numbers by email.",
+      "hours": "Hours",
+      "ourSupportTeamAnswersMessages": "Our support team answers messages Monday to Friday, 9 a.m. – 6 p.m. Pacific Time, except U.S. federal holidays. You can send a message at any time.",
+      "privacyRequests": "Privacy requests",
+      "toAccessDeleteOrCorrect": "To access, delete or correct your personal information, or to opt out of sale and sharing, visit <link>Your Privacy Choices</link>.",
+      "companyInformation": "Company information",
+      "yuanyuanIsOperatedBy": "Yuanyuan is operated by {entityName}.",
+      "forLegalNoticesAndWritten": "For legal notices and written correspondence, please contact us by email at <contactEmail></contactEmail> and we will reply with a postal address if needed.",
+      "metaTitle": "Contact Us",
+      "metaDescription": "How to reach Yuanyuan customer support.",
+      "legalNoticeSubject": "Legal notice"
+    },
+    "coupons": {
+      "couponCenter": "Coupon center",
+      "metaTitle": "Coupons",
+      "metaDescription": "Claim coupons and save on your next order."
+    },
+    "help": {
+      "helpCenter": "Help Center",
+      "findAnswersOrContactUs": "Find answers, or <link>contact us</link>.",
+      "noArticlesYetPleaseContact": "No articles yet. Please <link>contact us</link>.",
+      "slug": {
+        "breadcrumb": "Breadcrumb",
+        "helpCenter": "Help Center",
+        "stillNeedHelpContactUs": "Still need help? <link>Contact us</link>.",
+        "metaFallbackTitle": "Help Center"
+      },
+      "metaTitle": "Help Center",
+      "metaDescription": "Answers about orders, shipping, returns, payments and your account.",
+      "generalCategory": "General"
+    },
+    "orders": {
+      "orderNo": {
+        "return": {
+          "chooseAnItemFromYour": "Choose an item from <link>your order</link>.",
+          "metaTitle": "Return or refund"
+        },
+        "metaTitle": "Order details",
+        "notReceived": {
+          "metaTitle": "Package not received"
+        }
+      },
+      "metaTitle": "Your orders",
+      "receipt": {
+        "parentOrderNo": {
+          "metaTitle": "Receipt"
+        }
+      }
+    },
+    "pay": {
+      "orderNotFound": "Order not found",
+      "metaTitle": "Complete payment",
+      "yourOrders": "Your orders"
+    },
+    "privacyChoices": {
+      "yourPrivacyChoices": "Your Privacy Choices",
+      "useThisPageToExercise": "Use this page to exercise your privacy rights. We honor these choices for all U.S. customers and respond to verified requests within {privacyResponseDays} days.",
+      "youCanAlsoEmailAn": "You can also email <contactEmail></contactEmail>. An authorized agent can submit a request for you with your signed written permission; we may ask you to verify your identity directly. If we decline your request, you can appeal by replying to our decision with \"Appeal\" in the subject line within 60 days, and we will respond in writing within 60 days.",
+      "metaTitle": "Your Privacy Choices",
+      "metaDescription": "Opt out of the sale and sharing of personal information and request access, correction or deletion.",
+      "privacyRequestSubject": "Privacy request"
+    },
+    "report": {
+      "reportAnItemOrInfringement": "Report an item or infringement",
+      "tellUsAboutAProhibited": "Tell us about a prohibited, unsafe or counterfeit item, or send a copyright or trademark notice. For problems with your own order, please <link>open the order</link> and choose \"File a complaint\". Read our <link2>Intellectual Property Policy</link2> for what a notice must include.",
+      "metaTitle": "Report an item or infringement",
+      "metaDescription": "Report a prohibited, unsafe or counterfeit item, or send a copyright or trademark notice."
+    },
+    "search": {
+      "search": "Search",
+      "resultsFor": "Results for “{q}”",
+      "whatAreYouLookingFor": "What are you looking for?",
+      "enterAProductNameBrand": "Enter a product name, brand or model number above.",
+      "searchIsTemporarilyUnavailable": "Search is temporarily unavailable",
+      "pleaseTryAgainInA": "Please try again in a moment.",
+      "metaTitle": "Search"
+    },
+    "recalls": {
+      "metaTitle": "Product safety recalls",
+      "metaDescription": "Recalls of products sold on our store and how to get your remedy.",
+      "recallNo": {
+        "metaTitle": "Product safety recall"
+      }
+    },
+    "delayResponse": {
+      "metaTitle": "Your delayed order"
+    },
+    "unsubscribe": {
+      "metaTitle": "Unsubscribe"
+    },
+    "returns": {
+      "metaTitle": "Returns & refunds",
+      "aftersaleNo": {
+        "metaTitle": "Return details"
+      }
+    },
+    "login": {
+      "metaTitle": "Sign in"
+    },
+    "productUnavailable": {
+      "metaTitle": "No longer available"
+    },
+    "reviews": {
+      "optOut": {
+        "metaTitle": "Review request emails"
+      }
+    },
+    "p": {
+      "slug": {
+        "metaGoneTitle": "No longer available"
+      }
+    }
+  },
+  "legal": {
+    "accessibility": {
+      "metaTitle": "Accessibility",
+      "metaDescription": "Our commitment to an accessible shopping experience and how to report a barrier."
+    },
+    "intellectualProperty": {
+      "metaTitle": "Intellectual Property Policy",
+      "metaDescription": "How to report copyright or trademark infringement, and how to send a counter-notice."
+    },
+    "noticeAtCollection": {
+      "metaTitle": "Notice at Collection",
+      "metaDescription": "The categories of personal information we collect, why we collect them, who we disclose them to and how long we keep them."
+    },
+    "privacy": {
+      "metaTitle": "Privacy Policy",
+      "metaDescription": "How Yuanyuan collects, uses, discloses and protects personal information, and the choices and rights you have."
+    },
+    "returns": {
+      "metaTitle": "Returns & Refunds",
+      "metaDescription": "How to return an item, when you get your refund, and how to cancel an order."
+    },
+    "shipping": {
+      "metaTitle": "Shipping Policy",
+      "metaDescription": "Where we ship, how long it takes, what it costs and what happens if your order is delayed."
+    },
+    "terms": {
+      "metaTitle": "Terms of Use",
+      "metaDescription": "The terms that apply when you use the Yuanyuan website and buy from us."
+    },
+    "legalPage": {
+      "lastUpdated": "Last updated: {LEGAL_LAST_UPDATED}",
+      "byMailToOrBy": "by mail to {entityName}, {address}, or by email to <contactEmail></contactEmail>",
+      "byEmailToWeWill": "by email to <contactEmail></contactEmail> (we will provide a postal mailing address on request)"
+    },
+    "privacyChoices": {
+      "doNotSellOrShare": "Do Not Sell or Share My Personal Information",
+      "weDoNotSellYour": "We do not sell your personal information. You can still opt out of any sale or sharing, including targeted advertising. No account is needed; the opt-out applies to this browser and, if you are signed in, to your account.",
+      "optOutRequestHonoredYour": "Opt-out request honored: your browser sent a Global Privacy Control signal.",
+      "confirmOptOut": "Confirm opt-out",
+      "optOutOfSaleAnd": "Opt out of sale and sharing",
+      "currentStatus": "Current status: ",
+      "optedOut": "Opted out",
+      "notOptedOut": "Not opted out",
+      "limitTheUseOfMy": "Limit the Use of My Sensitive Personal Information",
+      "weDoNotUseOr": "We do not use or disclose sensitive personal information for purposes that would require offering this choice, so there is nothing to limit. If that changes, this page will let you limit it.",
+      "cookies": "Cookies",
+      "chooseWhichOptionalCookiesWe": "Choose which optional cookies we may use. Analytics and advertising tools load only after you allow them.",
+      "openCookieSettings": "Open cookie settings",
+      "accessCopyCorrectOrDelete": "Access, copy, correct or delete your information",
+      "checkingYourSignIn": "Checking your sign-in…",
+      "toProtectYourInformationWe": "To protect your information we need to verify your identity. <link>Sign in with a one-time email code</link> to submit a request. You can also contact us by email (see <link2>Contact Us</link2>).",
+      "whatWouldYouLikeTo": "What would you like to do?",
+      "stateOfResidenceOptional": "State of residence (optional)",
+      "preferNotToSay": "Prefer not to say",
+      "deletingYourPersonalInformationCloses": "Deleting your personal information closes your account. You can review what happens and confirm on the <link>Close your account</link> page.",
+      "weMayKeepRecordsWe": "We may keep records we are required to keep by law (for example, order and tax records). To correct your name, addresses or email you can also edit them in your account.",
+      "submitRequest": "Submit request",
+      "yourRequests": "Your requests",
+      "downloadYourData": "Download your data",
+      "optOutInEffect": "Your opt-out is in effect (request {requestNo}).",
+      "recordFailed": "We couldn''t record your request. Please try again.",
+      "requestReceived": "Request {requestNo} received. We will respond by {due} and email you a confirmation.",
+      "submitFailed": "We couldn''t submit your request. Please try again."
+    }
+  },
+  "account": {
+    "accountNav": {
+      "signIn": "Sign in",
+      "hi": "Hi, {displayName}",
+      "signOut": "Sign out"
+    },
+    "accountOverview": {
+      "yourAccount": "Your account",
+      "addresses": "Addresses",
+      "manageYourAddresses": "Manage your addresses",
+      "paymentMethods": "Payment methods",
+      "manageSavedCards": "Manage saved cards",
+      "favoritesRecentlyViewed": "Favorites & recently viewed",
+      "yourFavoritesBackInStock": "Your favorites, back-in-stock alerts, and browsing history",
+      "vouchersDigitalCodes": "Vouchers & digital codes",
+      "yourVouchers": "Your vouchers",
+      "yourDigitalCodes": "Your digital codes",
+      "coupons": "Coupons",
+      "viewYourCoupons": "View your coupons",
+      "couponCenter": "Coupon center",
+      "customerService": "Customer service",
+      "yourSupportRequests": "Your support requests",
+      "contactUs": "Contact us",
+      "reviews": "Reviews",
+      "reviewYourPurchases": "Review your purchases",
+      "messages": "Messages",
+      "yourMessages": "Your messages",
+      "recalledItems": "Recalled items",
+      "signInAndPrivacy": "Sign-in and privacy",
+      "changeYourEmail": "Change your email",
+      "emailPreferences": "Email preferences",
+      "yourPrivacyChoices": "Your privacy choices",
+      "closeYourAccount": "Close your account",
+      "signedInDevices": "Signed-in devices",
+      "thisDevice": "(this device)",
+      "signedIn": "Signed in ",
+      "signOut": "Sign out",
+      "signOutOfAllDevices": "Sign out of all devices"
+    },
+    "addressBook": {
+      "yourAddresses": "Your addresses",
+      "addAddress": "Add address",
+      "editAddress": "Edit address",
+      "newAddress": "New address",
+      "fullName": "Full name",
+      "phoneNumber": "Phone number",
+      "streetAddress": "Street address",
+      "aptSuiteUnitOptional": "Apt, suite, unit (optional)",
+      "city": "City",
+      "state": "State <span></span>",
+      "selectAState": "Select a state",
+      "zIPCode": "ZIP code",
+      "makeThisMyDefaultAddress": "Make this my default address",
+      "weCouldntVerifyThisAddress": "We couldn''t verify this address right now. Please double-check it before saving.",
+      "weFoundAStandardizedVersion": "We found a standardized version of your address.",
+      "weCouldntConfirmThisAddress": "We couldn''t confirm this address. Please check it.",
+      "weDontShipToAPO": "We don''t ship to APO/FPO/DPO addresses yet.",
+      "someItemsCantBeDelivered": "Some items can''t be delivered to a PO Box.",
+      "use": "Use {suggested}",
+      "keepAsEntered": "Keep as entered",
+      "saveAddress": "Save address",
+      "cancel": "Cancel",
+      "noSavedAddresses": "No saved addresses",
+      "addAnAddressToCheck": "Add an address to check out faster.",
+      "default": "Default",
+      "edit": "Edit",
+      "delete": "Delete",
+      "fixHighlightedFields": "Please fix the highlighted fields."
+    },
+    "closeAccount": {
+      "yourAccountIsBeingClosed": "Your account is being closed",
+      "weReceivedYourRequestAnd": "We received your request ({closedNo}) and signed you out. We''ll email you a confirmation once your personal information has been deleted.",
+      "backToTheHomePage": "Back to the home page",
+      "closeYourAccount": "Close your account",
+      "closingYourAccountPermanentlyDeletes": "Closing your account permanently deletes or de-identifies your personal information, including:",
+      "yourSignInEmailName": "your sign-in email, name and saved addresses;",
+      "yourMessagesAndTheText": "your messages and the text of your support requests;",
+      "yourCouponsAndPreferences": "your coupons and preferences.",
+      "weKeepOrderPaymentAnd": "We keep order, payment and tax records as required by law, without your contact details. This can''t be undone. You can create a new account later with the same email.",
+      "youCantCloseYourAccount": "You can''t close your account yet:",
+      "seeYourOrders": "See <link>your orders</link>.",
+      "forYourSecurityYoullNeed": "For your security, you''ll need to <link>sign in again</link> before closing your account.",
+      "iUnderstandThatClosingMy": "I understand that closing my account is permanent.",
+      "closeMyAccount": "Close my account",
+      "blockers": {
+        "OPEN_ORDERS": "You have orders that are not finished yet (waiting for payment, shipping or delivery).",
+        "OPEN_RETURNS": "You have returns or refunds in progress."
+      }
+    },
+    "emailChange": {
+      "changeYourEmail": "Change your email",
+      "toKeepYourAccountSafe": "To keep your account safe, we''ll send a code to your current email first, then to your new email. After the change, other devices are signed out and your current email gets a notice with a link to undo it within 7 days.",
+      "sendACodeToMy": "Send a code to my current email",
+      "weSentA6Digit": "We sent a 6-digit code to <strong></strong>.",
+      "codeFromYourCurrentEmail": "Code from your current email",
+      "newEmail": "New email",
+      "continue": "Continue",
+      "weSentA6Digit2": "We sent a 6-digit code to your new email <strong></strong>.",
+      "codeFromYourNewEmail": "Code from your new email",
+      "changeEmail": "Change email",
+      "yourEmailHasBeenChanged": "Your email has been changed. Use your new email the next time you sign in. Other devices have been signed out.",
+      "undoEmailChange": "Undo email change",
+      "weRestoredYourPreviousEmail": "We restored your previous email and signed out every device. Sign in again with your previous email.",
+      "thisLinkIsInvalidOr": "This link is invalid or has expired. If you need help, please contact us.",
+      "ifYouDidntChangeThe": "If you didn''t change the email on your account, undo it now. This signs out every device.",
+      "undoTheChange": "Undo the change",
+      "yourEmailFallback": "your email"
+    },
+    "inboxBadge": {
+      "messages": "Messages",
+      "messagesUnread": "Messages, {text} unread"
+    },
+    "loginForm": {
+      "confirmItsYou": "Confirm it''s you",
+      "signInOrCreateAn": "Sign in or create an account",
+      "forYourSecurityPleaseSign": "For your security, please sign in again to continue.",
+      "thatDeviceHasBeenSigned": "That device has been signed out.",
+      "email": "Email",
+      "continue": "Continue",
+      "byContinuingYouAgreeTo": "By continuing, you agree to our <link>Terms of Use</link> and acknowledge our <link2>Privacy Policy</link2> and <link3>Notice at Collection</link3>.",
+      "weSentA6Digit": "We sent a 6-digit code to ",
+      "itExpiresIn10Minutes": ". It expires in 10 minutes.",
+      "verificationCode": "Verification code",
+      "emailMeDealsAndProduct": "Email me deals and product news. You can unsubscribe anytime.",
+      "confirmAndSignIn": "Confirm and sign in",
+      "signIn": "Sign in",
+      "useADifferentEmail": "Use a different email",
+      "resendCode": "Resend code",
+      "or": "or",
+      "continueWithGoogle": "Continue with Google",
+      "continueWithApple": "Continue with Apple",
+      "yourEmailFallback": "your email",
+      "socialSignInFailed": "We couldn''t sign you in with that account. Please try again or use your email.",
+      "challengeRequired": "Please complete the security check below, then try again.",
+      "resendIn": "Resend in {seconds}s"
+    },
+    "messageCenter": {
+      "messages": "Messages",
+      "unreadOnly": "Unread only",
+      "markAllAsRead": "Mark all as read",
+      "youHaveNoUnreadMessages": "You have no unread messages.",
+      "youHaveNoMessagesYet": "You have no messages yet.",
+      "unread": "Unread: ",
+      "viewDetails": "View details",
+      "markAsRead": "Mark as read",
+      "pagination": "Pagination",
+      "previous": "Previous",
+      "pageOf": "Page {page} of {pages}",
+      "next": "Next"
+    },
+    "notificationPreferences": {
+      "emailPreferences": "Email preferences",
+      "orderAndAccountEmails": "Order and account emails",
+      "weAlwaysSendEmailsAbout": "We always send emails about your orders, refunds, and account security. These can''t be turned off.",
+      "toggles": {
+        "MARKETING_EMAIL": {
+          "title": "Deals and reminders",
+          "description": "Offers, product news, and reminders about items left in your cart. Unsubscribe anytime. Unsubscribing also cancels back-in-stock alerts you have set up."
+        },
+        "REVIEW_INVITATION_EMAIL": {
+          "title": "Review requests",
+          "description": "One email per completed order asking how your purchase went."
+        },
+        "BACK_IN_STOCK_EMAIL": {
+          "title": "Back-in-stock alerts",
+          "description": "One email for each item you asked us to watch. While this is off, no alerts are sent. Turning it back on resumes alerts that haven''t expired."
+        },
+        "MARKETING_INBOX": {
+          "title": "Message center reminders",
+          "description": "Reminders in your message center, such as a coupon about to expire."
+        }
+      },
+      "saved": "Your preferences have been saved."
+    },
+    "paymentMethods": {
+      "paymentMethods": "Payment methods",
+      "noSavedCards": "No saved cards",
+      "checkSaveThisCardWhen": "Check “Save this card” when you pay to use it again next time.",
+      "default": "Default",
+      "makeDefault": "Make default",
+      "remove": "Remove",
+      "defaultUpdated": "Default card updated.",
+      "cardRemoved": "Card removed.",
+      "removeCard": "Remove {card}"
+    },
+    "revokeDevice": {
+      "wasntYou": "Wasn''t you?",
+      "thatDeviceHasBeenSigned": "That device has been signed out. We recommend <link>signing in</link> and reviewing your signed-in devices.",
+      "thisLinkHasAlreadyBeen": "This link has already been used or has expired.",
+      "ifYouDidntJustSign": "If you didn''t just sign in, sign that device out now. Your other devices stay signed in.",
+      "somethingWentWrongPleaseTry": "Something went wrong. Please try again.",
+      "signOutThatDevice": "Sign out that device"
+    },
+    "socialIdentities": {
+      "youCanStillSignIn": "You can still sign in with a code sent to your email after removing these.",
+      "signIn": "{value} sign-in",
+      "remove": "Remove"
+    },
+    "unsubscribe": {
+      "loading": "Loading…",
+      "thisLinkIsntValid": "This link isn''t valid",
+      "signInToChangeYour": "Sign in to change your <link>email preferences</link>.",
+      "youreUnsubscribed": "You''re unsubscribed",
+      "youWontReceiveAnymoreOrder": "You won''t receive {label} anymore. Order and account emails are not affected.",
+      "changedYourMindUpdateYour": "Changed your mind? Update your <link>email preferences</link>.",
+      "unsubscribeFrom": "Unsubscribe from {label}?",
+      "orderAndAccountEmailsAre": "Order and account emails are not affected.",
+      "unsubscribe": "Unsubscribe",
+      "topics": {
+        "MARKETING_EMAIL": "deals and reminder emails",
+        "REVIEW_INVITATION_EMAIL": "review request emails",
+        "BACK_IN_STOCK_EMAIL": "back-in-stock emails",
+        "DEFAULT": "these emails"
+      }
+    }
+  },
+  "aftersale": {
+    "redeliveryChoice": {
+      "packageReturned": "Package returned",
+      "yourPackageCouldntBeDelivered": "Your package couldn''t be delivered",
+      "theCarrierReturnedItBecause": "The carrier returned it because of an address problem. Choose an address and we''ll ship it again for free, or get a refund.",
+      "ifYouDontChooseBy": " If you don''t choose by ",
+      "wellRefundYou": ", we''ll refund you.",
+      "shipTo": "Ship to",
+      "addAnAddressToShip": "<link>Add an address</link> to ship it again.",
+      "shipItAgainForFree": "Ship it again for free",
+      "refundMeInstead": "Refund me instead",
+      "reshipConfirmed": "We''ll ship your order again to the new address at no cost.",
+      "refundOnTheWay": "Your refund is on the way.",
+      "ifYouDontChooseByDate": " If you don''t choose by <time>{date}</time>, we''ll refund you."
+    },
+    "requestViews": {
+      "returnOrRefund": "Return or refund",
+      "backToOrder": "Back to order",
+      "eligibleUntil": "Eligible until ",
+      "whatDoYouNeed": "What do you need?",
+      "quantity": "Quantity",
+      "reason": "Reason",
+      "chooseAReason": "Choose a reason",
+      "howWillYouReturnIt": "How will you return it?",
+      "freeGiftReturnItWith": "Free gift: {title} — return it with your package, or keep it and we''ll deduct <moneyText></moneyText>",
+      "tellUsMoreOptional": "Tell us more (optional)",
+      "photosOrVideo": "Photos or video",
+      "required": " (required)",
+      "fileSAdded": "{length} file(s) added",
+      "refundEstimate": "Refund estimate",
+      "estimatedRefund": "Estimated refund",
+      "returnLabelFee": "Return label fee",
+      "requestsWithinOurReturnPolicy": "Requests within our return policy are approved right away.",
+      "submitRequest": "Submit request",
+      "didntGetYourPackage": "Didn''t get your package?",
+      "checkAroundYourDoorMailbox": "Check around your door, mailbox, or parcel locker.",
+      "askNeighborsOrPeopleIn": "Ask neighbors or people in your household.",
+      "packagesMarkedDeliveredSometimesArrive": "Packages marked delivered sometimes arrive within 48 hours.",
+      "whatWouldYouLike": "What would you like?",
+      "refund": "Refund",
+      "sendAReplacement": "Send a replacement",
+      "anythingElseWeShouldKnow": "Anything else we should know? (optional)",
+      "reportNotReceived": "Report not received",
+      "requestARefund": "Request a refund",
+      "thisCodeHasAlreadyBeen": "This code has already been viewed. If it doesn''t work, tell us and we''ll check it before refunding.",
+      "thisVoucherIsNonRefundable": "This voucher is non-refundable. Our team will review your request.",
+      "usesToRefund": "Uses to refund",
+      "codesToRefund": "Codes to refund",
+      "detailsOptional": "Details (optional)",
+      "details": "Details",
+      "refundForAllRemaining": "Refund for all remaining",
+      "aPartialRefundIsProrated": " (a partial refund is prorated by uses)",
+      "uploadFailedShort": "Upload failed.",
+      "chooseAReasonNotice": "Please choose a reason.",
+      "addPhotosNotice": "Please add photos for this reason.",
+      "submitFailed": "We couldn''t submit your request.",
+      "eligibleUntilDate": "Eligible until <time>{date}</time>",
+      "returnTheGift": "Return the gift",
+      "keepTheGift": "Keep the gift"
+    },
+    "returnsViews": {
+      "returnsRefunds": "Returns & refunds",
+      "noReturnsOrRefunds": "No returns or refunds",
+      "viewDetails": "View details",
+      "order": "{value} · {aftersaleNo} · Order {orderNo}",
+      "returnProgress": "Return progress",
+      "items": "Items",
+      "freeGift": " · Free gift",
+      "refundDetails": "Refund details",
+      "shippingRefund": "Shipping refund",
+      "returnLabelFee": "Return label fee",
+      "giftNotReturned": "Gift not returned",
+      "refund": "Refund",
+      "refundTo": "Refund to",
+      "returnShipment": "Return shipment",
+      "shipBy": "Ship by ",
+      "refundsForTrustedCustomersAnd": ". Refunds for trusted customers and lower-value items are issued at the first carrier scan; others within 1–3 business days after it arrives.",
+      "showQRCodeAtThe": "Show QR code at the carrier",
+      "inspection": "Inspection: {inspectResult}",
+      "timeline": "Timeline",
+      "history": "History",
+      "photo": "Photo {value}",
+      "shipItYourself": "Ship it yourself",
+      "carrier": "Carrier",
+      "trackingNumber": "Tracking number",
+      "submitTracking": "Submit tracking",
+      "chooseRefundOrReplacement": "Choose refund or replacement",
+      "printReturnLabel": "Print return label",
+      "cancelRequest": "Cancel request",
+      "contactSupport": "Contact support",
+      "yourOrders": "Your orders",
+      "labelPending": "Your label is being created. Please try again in a moment.",
+      "shipByDate": "Ship by <time>{date}</time>. Refunds for trusted customers and lower-value items are issued at the first carrier scan; others within 1–3 business days after it arrives.",
+      "remarkSuffix": " — {remark}",
+      "requestCanceled": "Your request was canceled.",
+      "supportWillContact": "Our support team will contact you.",
+      "trackingSubmitted": "Thanks! We''ll track your return."
+    }
+  },
+  "assets": {
+    "assetCard": {
+      "noLongerAvailable": "No longer available",
+      "outOfStock": "Out of stock",
+      "addToCartToSeePrice": "Add to cart to see price"
+    },
+    "productAssetButtons": {
+      "savedToFavorites": "Saved to favorites",
+      "saveToFavorites": "Save to favorites",
+      "wellEmailYouWhenThis": "We''ll email you when this item is back in stock.",
+      "cancelAlert": "Cancel alert",
+      "emailMeWhenItsBack": "Email me when it''s back",
+      "wellSendOneEmailIf": "We''ll send one email if this item comes back within 90 days. It doesn''t reserve an item for you."
+    },
+    "recentViews": {
+      "recentlyViewed": "Recently viewed"
+    },
+    "savedItems": {
+      "favoritesRecentlyViewed": "Favorites & recently viewed",
+      "favorites": "Favorites",
+      "noFavoritesYet": "No favorites yet",
+      "saveItemsYouLikeAnd": "Save items you like and find them here.",
+      "remove": "Remove",
+      "favoritesPages": "Favorites pages",
+      "previous": "Previous",
+      "pageOf": "Page {page} of {totalPages}",
+      "next": "Next",
+      "backInStockAlerts": "Back-in-stock alerts",
+      "onAnOutOfStock": "On an out-of-stock item, choose \"Email me when it''s back\" to get one email when it returns.",
+      "cancelAlert": "Cancel alert",
+      "recentlyViewed": "Recently viewed",
+      "clearHistory": "Clear history",
+      "itemsYouViewShowUp": "Items you view show up here for 90 days.",
+      "weDontKeepThisHistory": "We don''t keep this history if you turn off analytics in Cookie settings.",
+      "alertStatus": {
+        "WAITING": "We''ll email you when it''s back",
+        "NOTIFIED": "We emailed you when it came back",
+        "CANCELLED": "Alert canceled: you unsubscribed from back-in-stock emails"
+      }
+    }
+  },
+  "catalog": {
+    "homeFloors": {
+      "featured": "Featured",
+      "categories": "Categories",
+      "products": "Products"
+    },
+    "productCard": {
+      "addToCartToSee": "Add to cart to see price",
+      "sellersFrom": "{offerCount} sellers, from ",
+      "listPrice": "List price: ",
+      "options": "{variantCount} options",
+      "currentlyUnavailable": "Currently unavailable",
+      "promotions": "Promotions"
+    },
+    "searchBox": {
+      "searchProducts": "Search products",
+      "search": "Search",
+      "searchSuggestions": "Search suggestions",
+      "recent": "Recent",
+      "popular": "Popular",
+      "clearRecentSearches": "Clear recent searches"
+    },
+    "searchResults": {
+      "searchIsRunningInA": "Search is running in a limited mode. Results may be incomplete and some filters are unavailable.",
+      "filters": "Filters",
+      "categories": "Categories",
+      "category": "Category",
+      "sortBy": "Sort by",
+      "availability": "Availability",
+      "inStockOnly": "In stock only",
+      "price": "Price",
+      "minimumPrice": "Minimum price",
+      "min": "Min",
+      "maximumPrice": "Maximum price",
+      "max": "Max",
+      "apply": "Apply",
+      "clearFilters": "Clear filters",
+      "n1Result": "1 result",
+      "for": " for “{q}”",
+      "noExactMatchesForShowing": "No exact matches for “{q}”. Showing results that match some of your words.",
+      "didYouMean": "Did you mean <link></link>?",
+      "noResultsFound": "No results found",
+      "tryDifferentKeywordsOrRemove": "Try different keywords or remove some filters.",
+      "products": "Products",
+      "pagination": "Pagination",
+      "previous": "Previous",
+      "pageOf": "Page {page} of {pages}",
+      "next": "Next",
+      "browseCategories": "Browse categories"
+    }
+  },
+  "challenge": {
+    "challenge": {
+      "pleaseConfirmYoureNotA": "Please confirm you''re not a robot, then try again.",
+      "theSecurityCheckCouldntLoad": "The security check couldn''t load. Please check your connection and reload the page."
+    }
+  },
+  "consent": {
+    "consentProvider": {
+      "globalPrivacyControlSignalDetected": "Global Privacy Control signal detected. We have honored it as a request to opt out of the sale and sharing of your personal information, and advertising cookies stay off.",
+      "cookieConsent": "Cookie consent",
+      "yourCookieChoices": "Your cookie choices",
+      "weUseEssentialCookiesTo": "We use essential cookies to run this site. With your permission we would also use analytics cookies to understand how the site is used. We do not load analytics or advertising tools unless you allow them.",
+      "seeOurNoticeAtCollection": " See our <link>Notice at Collection</link>.",
+      "acceptAll": "Accept all",
+      "rejectNonEssential": "Reject non-essential",
+      "managePreferences": "Manage preferences",
+      "cookiePreferences": "Cookie preferences",
+      "cookieCategories": "Cookie categories",
+      "strictlyNecessary": "Strictly necessary",
+      "signInCartCheckoutSecurity": "Sign-in, cart, checkout security and remembering these choices. Always on.",
+      "analytics": "Analytics",
+      "helpsUsUnderstandWhichPages": "Helps us understand which pages and products are used (Google Analytics 4 when enabled). No names, emails or addresses are sent.",
+      "advertising": "Advertising",
+      "offBecauseYourBrowserSent": "Off because your browser sent a Global Privacy Control signal.",
+      "usedToMeasureAndPersonalize": "Used to measure and personalize ads. Turning this off opts you out of the sale and sharing of your personal information through cookies.",
+      "learnMoreInOurPrivacy": "Learn more in our <link>Privacy Policy</link> or visit <link2>Your Privacy Choices</link2>.",
+      "cancel": "Cancel",
+      "saveChoices": "Save choices",
+      "cookieSettings": "Cookie settings"
+    }
+  },
+  "cs": {
+    "cases": {
+      "contactCustomerService": "Contact customer service",
+      "weUsuallyReplyWithin24": "We usually reply within 24 hours. You will get an email when we respond.",
+      "order": "Order: {orderNo}",
+      "whatDoYouNeedHelp": "What do you need help with?",
+      "subject": "Subject",
+      "message": "Message *",
+      "send": "Send",
+      "yourSupportRequests": "Your support requests",
+      "contactUs": "Contact us",
+      "noSupportRequests": "No support requests",
+      "questionsAboutAnOrderWere": "Questions about an order? We''re here to help.",
+      "weAimToReplyBy": "We aim to reply by {at}",
+      "resolution": "Resolution: {resolutionSummary}",
+      "yourComplaint": "Your complaint",
+      "fileSAttached": "{length} file(s) attached",
+      "messages": "Messages",
+      "customerService": "Customer service",
+      "you": "You",
+      "addAReply": "Add a reply",
+      "sendReply": "Send reply",
+      "howDidWeDo": "How did we do?",
+      "star": "{n} star",
+      "submitRating": "Submit rating",
+      "withdrawRequest": "Withdraw request",
+      "yourCompensation": "Your compensation",
+      "getAPayoutInstead": "Get a payout instead",
+      "orderSuffix": " · Order {orderNo}",
+      "subjectRequired": "Please add a subject and describe your question.",
+      "sendFailed": "We couldn''t send your request. Please try again.",
+      "replySent": "Your reply was sent.",
+      "thanksForFeedback": "Thanks for your feedback.",
+      "requestWithdrawn": "Your request was withdrawn.",
+      "switchedToPayout": "We''ll pay this out manually instead. The coupon has been canceled.",
+      "switchFailed": "This coupon can no longer be switched to a payout."
+    },
+    "complaintForm": {
+      "complaintForm": "Complaint form",
+      "fileAComplaint": "File a complaint",
+      "orderOurTeamReviewsComplaints": "Order {orderNo}. Our team reviews complaints within 24 hours and resolves them within 5 days. For returns and refunds, please start a return from your order instead.",
+      "whatIsYourComplaintAbout": "What is your complaint about?",
+      "item": "Item",
+      "reason": "Reason *",
+      "chooseAReason": "Choose a reason",
+      "whatHappened": "What happened? *",
+      "photosOrVideoOptionalUp": "Photos or video (optional, up to 9)",
+      "fileSAdded": "{length} file(s) added",
+      "submitComplaint": "Submit complaint",
+      "reasonRequired": "Please choose a reason and describe the problem.",
+      "sendFailed": "We couldn''t send your complaint. Please try again."
+    },
+    "guestContactForm": {
+      "thanksWeReceivedYourMessage": "Thanks! We received your message (reference {caseNo}) and sent a confirmation to {email}. We''ll reply by email.",
+      "contactForm": "Contact form",
+      "yourEmail": "Your email",
+      "nameOptional": "Name (optional)",
+      "topic": "Topic",
+      "orderNumberOptional": "Order number (optional)",
+      "subject": "Subject",
+      "message": "Message",
+      "pleaseDontIncludeFullCard": "Please don''t include full card numbers or passwords.",
+      "sendMessage": "Send message",
+      "topics": {
+        "CONTACT": "General question",
+        "ACCESSIBILITY": "Accessibility feedback",
+        "PRIVACY": "Privacy question"
+      },
+      "challengeRequired": "Please complete the security check below, then send again."
+    },
+    "reportForm": {
+      "thankYouWeReceivedYour": "Thank you. We received your report (reference {caseNo}). We review reports within 2 business days and will email you if we take action or need more information.",
+      "reportForm": "Report form",
+      "whatAreYouReporting": "What are you reporting?",
+      "itemID": "Item ID: {offerId}",
+      "linkSToTheInfringing": "Link(s) to the infringing material",
+      "linkToTheItemOptional": "Link to the item (optional)",
+      "linkToTheItem": "Link to the item",
+      "yourCopyrightedWorkOrTrademark": "Your copyrighted work or trademark *",
+      "describeTheWorkOrGive": "Describe the work, or give the trademark and its registration number.",
+      "fullName": "Full name",
+      "email": "Email",
+      "phone": "Phone",
+      "mailingAddress": "Mailing address",
+      "iHaveAGoodFaith": "I have a good-faith belief that use of the material in the manner complained of is not authorized by the owner, its agent or the law.",
+      "theInformationInThisNotice": "The information in this notice is accurate, and under penalty of perjury, I am the owner, or authorized to act on behalf of the owner, of the right that is allegedly infringed.",
+      "electronicSignatureTypeYourFull": "Electronic signature (type your full name)",
+      "knowinglyMisrepresentingThatMaterialIs": "Knowingly misrepresenting that material is infringing may make you liable for damages (17 U.S.C. §512(f)). See our <link>Intellectual Property Policy</link>.",
+      "whatIsWrongWithThis": "What is wrong with this item? *",
+      "yourEmail": "Your email",
+      "submitReport": "Submit report",
+      "challengeRequired": "Please complete the security check below, then send again.",
+      "fieldMissing": "Please add {field}.",
+      "fields": {
+        "workDescription": "a description of the copyrighted work or trademark",
+        "infringingUrls": "the link(s) to the material",
+        "offerIds": "the item you are reporting",
+        "description": "a description of the problem",
+        "name": "your full name",
+        "email": "your email",
+        "phone": "your phone number",
+        "address": "your mailing address",
+        "goodFaithStatement": "the good-faith statement",
+        "accuracyStatement": "the accuracy statement",
+        "signature": "your electronic signature"
+      },
+      "urlsHint": "Full web addresses starting with https://, separated by spaces",
+      "emailHint": "Optional if you are signed in. We only use it to follow up on this report."
+    }
+  },
+  "product": {
+    "addToCart": {
+      "qty": "Qty",
+      "quantity": "Quantity",
+      "youveReachedThePurchaseLimit": "You''ve reached the purchase limit for this item.",
+      "chooseTheRequiredOptionsFirst": "Choose the required options first.",
+      "addToCart": "Add to cart",
+      "buyNow": "Buy now",
+      "viewCart": "View cart",
+      "addedToCart": "Added to your cart.",
+      "addFailed": "We couldn''t add this item. Please try again."
+    },
+    "buyBoxEstimates": {
+      "withCouponAbout": "With coupon, about ",
+      "yourPrice": "Your price: ",
+      "finalPriceShownAtCheckout": "Final price shown at checkout.",
+      "deliverToZIP": "Deliver to ZIP",
+      "zIPCode": "ZIP code",
+      "check": "Check",
+      "thisItemCantBeDelivered": "This item can''t be delivered to this address.",
+      "arrives": "Arrives <strong></strong>",
+      "ifYouOrderToday": " if you order today",
+      "limitPerCustomer": "Limit {max} per customer",
+      "limitPerCustomerLeft": "Limit {max} per customer ({left} left for you)",
+      "limitPerOrder": "Limit {max} per order",
+      "enterZip": "Enter a 5-digit ZIP code.",
+      "checkFailed": "We couldn''t check delivery. Please try again."
+    },
+    "buyBox": {
+      "discontinued": "Discontinued",
+      "inStock": "In stock",
+      "currentlyUnavailable": "Currently unavailable",
+      "thisItemHasBeenDiscontinued": "This item has been discontinued and is no longer sold.",
+      "weDontKnowWhenOr": "We don''t know when or if this item will be back in stock.",
+      "noLongerAvailable": "No longer available",
+      "outOfStock": "Out of stock",
+      "thisItemCantBeAdded": "This item can''t be added to your cart right now.",
+      "soldBy": "Sold by",
+      "shipsFrom": "Ships from",
+      "yuanyuanWarehouse": "Yuanyuan warehouse",
+      "returns": "Returns",
+      "buyerPaysReturnShipping": " (buyer pays return shipping)",
+      "freeReturnShipping": ", free return shipping",
+      "notReturnable": "Not returnable",
+      "warranty": "Warranty",
+      "voucher": "Voucher",
+      "serviceVoucher": "Service voucher",
+      "allOurStores": " · All our stores",
+      "refunds": "Refunds",
+      "nonRefundable": "Non-refundable",
+      "unusedUsesRefundableUntilIt": "Unused uses refundable until it expires",
+      "unusedUsesRefundableAnyTime": "Unused uses refundable any time; refunded automatically when it expires",
+      "delivery": "Delivery",
+      "digitalCodeAvailableInYour": "Digital code, available in your account right after payment",
+      "refundableUntilYouViewThe": "Refundable until you view the code. After that, only if the code doesn''t work.",
+      "validUntil": "Valid until {date}",
+      "validForDays": "Valid for {days} days after purchase",
+      "uses": "{count, plural, one {# use} other {# uses}}",
+      "dotSuffix": " · {text}",
+      "storeCount": " · {count} store(s)"
+    },
+    "priceBlock": {
+      "seePriceInCart": "See price in cart",
+      "priceNotAvailable": "Price not available",
+      "limitedTimeDeal": "Limited-time deal",
+      "price": "Price: ",
+      "dealEnds": "Deal ends {saleEndsAt}",
+      "priceShownBeforeTax": "Price shown before tax."
+    },
+    "productDetail": {
+      "thisProductHasBeenDiscontinued": "This product has been discontinued.",
+      "reportAnIssueWithThis": "Report an issue with this item",
+      "aboutThisItem": "About this item",
+      "californiaProposition65Warning": "California Proposition 65 warning",
+      "thisProductCanExposeYou": "This product can expose you to chemicals",
+      "whichForMoreInformationGo": " which {warningType}. For more information go to www.P65Warnings.ca.gov.",
+      "specifications": "Specifications",
+      "modelNumber": "Model number",
+      "whatsInTheBox": "What''s in the box",
+      "productDescription": "Product description",
+      "prop65Warning": "This product can expose you to chemicals{including} which {effect}. For more information go to www.P65Warnings.ca.gov.",
+      "prop65Including": " including {chemicals},",
+      "prop65Effect": {
+        "REPRO": "is known to the State of California to cause birth defects or other reproductive harm",
+        "BOTH": "are known to the State of California to cause cancer and birth defects or other reproductive harm",
+        "CANCER": "is known to the State of California to cause cancer"
+      }
+    },
+    "productGallery": {
+      "noImageAvailable": "No image available",
+      "productImages": "Product images",
+      "showImage": "Show image {index} of {total}"
+    },
+    "productUnavailable": {
+      "thisItemIsNoLonger": "This item is no longer available",
+      "weveRemovedThisListing": "We''ve removed this listing",
+      "itCantBePurchasedOn": "It can''t be purchased on Yuanyuan anymore.",
+      "continueShopping": "Continue shopping"
+    },
+    "similarItems": {
+      "similarItems": "Similar items",
+      "seePriceInCart": "See price in cart",
+      "uSD": "USD"
+    }
+  },
+  "promotion": {
+    "coupons": {
+      "noCouponsRightNow": "No coupons right now",
+      "checkBackSoonForNew": "Check back soon for new offers.",
+      "coupons": "Coupons",
+      "claimed": "Claimed",
+      "claim": "Claim",
+      "promotions": "Promotions",
+      "yourCoupons": "Your coupons",
+      "promoCode": "Promo code",
+      "enterAPromoCode": "Enter a promo code",
+      "redeem": "Redeem",
+      "couponStatus": "Coupon status",
+      "noCouponsHere": "No coupons here",
+      "claimCouponsFromTheCoupon": "Claim coupons from the coupon center.",
+      "expiringSoon": "Expiring soon",
+      "tabs": {
+        "AVAILABLE": "Available",
+        "USED": "Used",
+        "EXPIRED": "Expired"
+      },
+      "usedOnOrder": "Used on order {orderNo}",
+      "lockedLine": "Applied to an order awaiting payment",
+      "terms": "No cash value. Non-transferable. One coupon per order.",
+      "serviceCredit": "Service credit",
+      "redeemed": "{name} added to your coupons.",
+      "couponAdded": "Coupon added to your account.",
+      "challengeRequired": "Please complete the security check, then redeem again.",
+      "couponClaimed": "{name} claimed",
+      "claimCoupon": "Claim {name}"
+    }
+  },
+  "recall": {
+    "recallViews": {
+      "productSafetyRecalls": "Product safety recalls",
+      "ifYouBoughtARecalled": "If you bought a recalled item from us, we''ll email you and you can request your remedy from the recall page. You don''t need to return recalled items. <link>See your affected items</link>",
+      "thereAreNoProductRecalls": "There are no product recalls right now.",
+      "recalls": "Recalls",
+      "announcedRemedy": "Announced {openedAt} · Remedy: {value}",
+      "closed": "Closed · ",
+      "weCouldntFindThisRecall": "We couldn''t find this recall.",
+      "recallClosed": "Recall closed",
+      "productSafetyRecall": "Product safety recall",
+      "announced": "Announced {openedAt}",
+      "hazard": "Hazard",
+      "remedy": "Remedy: {value}",
+      "readTheOfficialRecallNotice": "Read the official recall notice",
+      "recalledProducts": "Recalled products",
+      "yourItems": "Your items",
+      "signInToSeeWhether": "<link>Sign in</link> to see whether your orders include a recalled item and request your remedy.",
+      "noneOfYourOrdersInclude": "None of your orders include ",
+      "thisRecalledItem": "this recalled item",
+      "aRecalledItem": "a recalled item",
+      "yourRecalledItems": "Your recalled items",
+      "order": "Order <link></link>",
+      "requestRemedy": "Request remedy",
+      "trackYourRequest": "Track your request",
+      "remedyLabel": {
+        "REFUND": "Refund",
+        "REPLACE": "Replacement",
+        "REPAIR": "Repair"
+      },
+      "cpscRef": " · CPSC recall number {ref}",
+      "claimFailed": "We couldn''t submit your request. Try again."
+    }
+  },
+  "review": {
+    "myReviews": {
+      "yourReviews": "Your reviews",
+      "honestReviewsHelpOtherShoppers": "Honest reviews help other shoppers. Positive or negative, all genuine reviews are welcome, and we never pay or reward anyone for a review. Reviews are checked against our review guidelines before they appear; the star rating never affects that check.",
+      "reviewYourPurchases": "Review your purchases",
+      "nothingToReviewRightNow": "Nothing to review right now",
+      "itemsAppearHereAfterYour": "Items appear here after your order is completed.",
+      "orderReviewBy": "Order {orderNo} · review by {expiresAt}",
+      "updateYourReview": "Update your review",
+      "writeAReview": "Write a review",
+      "addAFollowUp": "Add a follow-up",
+      "reviewsYouWrote": "Reviews you wrote",
+      "youHaventWrittenAnyReviews": "You haven''t written any reviews yet.",
+      "followUp": "(follow-up)",
+      "notPublished": "Not published: {rejectReason}",
+      "yourPhoto": "Your photo",
+      "beingChecked": "Being checked",
+      "notPublished2": "Not published",
+      "deleteReview": "Delete review",
+      "reviewRequestEmails": "Review request emails",
+      "youWontReceiveReviewRequest": "You won''t receive review request emails. Change this in <link>email preferences</link>.",
+      "weSendOneEmailPer": "We send one email per completed order asking for a review.",
+      "stopReviewEmails": "Stop review emails",
+      "writeAFollowUp": "Write a follow-up",
+      "overallRating": "Overall rating",
+      "yourFollowUp": "Your follow-up",
+      "yourReview": "Your review",
+      "whatDidYouLikeOr": "What did you like or dislike? Please don''t include personal information.",
+      "addPhotosUpTo": "Add photos (up to {MAX_IMAGES})",
+      "photoSAddedPhotosAppear": "{length} photo(s) added. Photos appear after they are checked.",
+      "submit": "Submit",
+      "cancel": "Cancel",
+      "publishedNotice": "Thanks! Your review is published. Photos appear after they are checked.",
+      "pendingNotice": "Thanks! Your review will appear after it is checked against our review guidelines.",
+      "confirmDelete": "Delete this review? Its follow-up is deleted too.",
+      "deleted": "Your review was deleted.",
+      "photoInvalid": "Photos must be JPEG, PNG or WebP and 10 MB or smaller.",
+      "ratingRequired": "Choose a star rating.",
+      "contentRequired": "Write your review."
+    },
+    "optOut": {
+      "youreUnsubscribed": "You''re unsubscribed",
+      "youWontReceiveReviewRequest": "You won''t receive review request emails anymore. Order and account emails are not affected.",
+      "stopReviewRequestEmails": "Stop review request emails?",
+      "wellStopAskingYouTo": "We''ll stop asking you to review your purchases by email. Order and account emails are not affected.",
+      "stopReviewEmails": "Stop review emails"
+    },
+    "productReviews": {
+      "customerReviews": "Customer reviews",
+      "noReviewsYetReviewsAre": "No reviews yet. Reviews are written by customers who bought this product.",
+      "outOf5": "{summary} out of 5",
+      "global": "{count} global ",
+      "star": "{star} star",
+      "sortBy": "Sort by",
+      "mostRecent": "Most recent",
+      "mostHelpful": "Most helpful",
+      "withPhotos": "With photos",
+      "thisOptionOnly": "This option only",
+      "clearStarFilter": "Clear {star}-star filter",
+      "noReviewsMatchTheseFilters": "No reviews match these filters.",
+      "foundThisHelpful": " found this helpful",
+      "helpful": "Helpful",
+      "showMoreReviews": "Show more reviews",
+      "verifiedPurchase": "Verified Purchase",
+      "edited": "(Edited)",
+      "reviewedOn": "Reviewed on {publishedAt}",
+      "customerPhoto": "Customer photo",
+      "followUp": "Follow-up · {publishedAt}",
+      "responseFromTheSeller": "Response from the seller",
+      "report": "Report",
+      "reportReason": "Report reason",
+      "submitReport": "Submit report",
+      "starsLabel": "{value} out of 5 stars",
+      "signInFirst": "Please sign in first.",
+      "thanksForFeedback": "Thank you for your feedback."
+    }
+  },
+  "services": {
+    "services": {
+      "serviceOptions": "Service options",
+      "addAService": "Add a service",
+      "included": " · Included",
+      "notAvailableAtThisZIP": "Not available at this ZIP code",
+      "includes": "Includes: {join}",
+      "doesntInclude": "Doesn''t include: {join}",
+      "zIPCodeForService": "ZIP code for service",
+      "zIPCode": "ZIP code",
+      "check": "Check",
+      "deliveryInstallationServices": "Delivery & installation services",
+      "notAvailableAtThisAddress": "Not available at this address",
+      "bookATimeOnYour": "Book a time on your order page after your item arrives.",
+      "pickATimeFor": "Pick a time for {serviceName}",
+      "noTimesAreAvailableRight": "No times are available right now.",
+      "wellHoldThisTimeWhile": "We''ll hold this time while you check out.",
+      "yourService": "Your service",
+      "appointment": "Appointment",
+      "address": "Address",
+      "technician": "Technician",
+      "thisAppointmentIsOnHold": "This appointment is on hold while we process your request.",
+      "pickATime": "Pick a time",
+      "bookATime": "Book a time",
+      "changeYourTime": "Change your time",
+      "noTimesAreAvailableRight2": "No times are available right now. Please check back soon.",
+      "changesWithin24HoursOf": "Changes within 24 hours of the visit need our support team.",
+      "cancelThisService": "Cancel this service",
+      "reportAProblemWithThis": "Report a problem with this service",
+      "completionPhotos": "Completion photos",
+      "history": "History",
+      "backToYourOrder": "Back to your order",
+      "booked": "Your appointment is booked.",
+      "completionPhoto": "Completion photo {index}",
+      "serviceCanceledRefund": "Your service was canceled. We''re refunding the fee.",
+      "qualityReported": "Thanks. We''ll review this and contact you about a free fix or a refund."
+    }
+  },
+  "site": {
+    "deliveryZip": {
+      "deliveryZIPCode": "Delivery ZIP code",
+      "save": "Save",
+      "setDeliveryZIP": "Set delivery ZIP",
+      "deliverTo": "Deliver to {zip}"
+    },
+    "mobileTabBar": {
+      "main": "Main",
+      "home": "Home",
+      "categories": "Categories",
+      "cart": "Cart",
+      "account": "Account"
+    },
+    "siteFooter": {
+      "footer": "Footer",
+      "helpCenter": "Help Center",
+      "yourPrivacyChoices": "<privacyChoicesIcon></privacyChoicesIcon>Your Privacy Choices",
+      "productRecalls": "Product Recalls",
+      "yuanyuan": "© {getUTCFullYear} Yuanyuan"
+    }
+  },
+  "trade": {
+    "addressChange": {
+      "changeShippingAddress": "Change shipping address",
+      "theNewAddressAppliesTo": "The new address applies to every package in this order.",
+      "loadingAddresses": "Loading addresses…",
+      "youHaveNoSavedAddresses": "You have no saved addresses. <link>Add an address</link>",
+      "newShippingAddress": "New shipping address",
+      "shippingAndTaxGoDown": "Shipping and tax go down. We''ll refund <moneyText></moneyText>.",
+      "yourOrderTotalWontChange": "Your order total won''t change.",
+      "arrivesBy": "Arrives by {newLatestDelivery}",
+      "youCanChangeTheAddress": "You can change the address 1 time for this order.",
+      "useThisAddress": "Use this address",
+      "keepCurrentAddress": "Keep current address",
+      "reasons": {
+        "OUTBOUND": "Your package has already shipped. Contact the carrier to redirect it, or contact customer service.",
+        "LIMIT_REACHED": "You''ve reached the maximum number of address changes for this order.",
+        "FEE_INCREASED": "This change would increase your order total. You can cancel for free and place a new order.",
+        "UNDELIVERABLE": "We can''t ship this order to that address.",
+        "AFTERSALE_IN_PROGRESS": "A cancellation or return is already in progress for this order.",
+        "DISPUTE_HOLD": "This order is under a payment dispute.",
+        "NOT_MODIFIABLE": "The shipping address can''t be changed for this order."
+      },
+      "checkFailed": "We couldn''t check this address.",
+      "updatedWithRefund": "Shipping address updated. We''re refunding {amount} to your original payment method.",
+      "updated": "Shipping address updated.",
+      "challengeRequired": "Please complete the security check, then confirm again.",
+      "changeFailed": "We couldn''t change the address.",
+      "remainingChanges": "You can change the address {count} times for this order."
+    },
+    "cartView": {
+      "yourCartIsEmpty": "Your cart is empty",
+      "itemsYouAddWillAppear": "Items you add will appear here.",
+      "cartItems": "Cart items",
+      "unavailableItems": "Unavailable items",
+      "removeAll": "Remove all",
+      "orderSummary": "Order summary",
+      "summary": "Summary",
+      "selectAll": "Select all",
+      "items": "Items ({value})",
+      "estimatedSubtotal": "Estimated subtotal",
+      "youSave": "You save",
+      "shippingAndTaxAreCalculated": "Shipping and tax are calculated at checkout.",
+      "checkOut": "Check out",
+      "thisShop": "this shop",
+      "yuanyuan": "Yuanyuan",
+      "promotions": "Promotions",
+      "deliveryNote": "Delivery note",
+      "priceDropped": "Price dropped",
+      "remove": "Remove",
+      "services": "Services",
+      "included": " · Included",
+      "giftMessage": "Gift message",
+      "continueShopping": "Continue shopping",
+      "selectAllFrom": "Select all items from {shop}",
+      "selectLine": "Select {title}",
+      "quantityFor": "Quantity for {title}",
+      "invalidReason": {
+        "OUT_OF_STOCK": "Out of stock",
+        "LIMIT_EXCEEDED": "Purchase limit reached",
+        "GIFT_ONLY": "Available only as a gift",
+        "SALE_MODE_UNSUPPORTED": "Pre-orders aren''t supported yet",
+        "DEFAULT": "No longer available"
+      }
+    },
+    "checkoutView": {
+      "payment": "Payment",
+      "youllApproveThePaymentWith": "You''ll approve the payment with PayPal, then we place your order.",
+      "orderSummary": "Order summary",
+      "items": "Items",
+      "promotions": "Promotions",
+      "coupons": "Coupons",
+      "shipping": "Shipping",
+      "shippingDiscount": "Shipping discount",
+      "salesTax": "Sales tax",
+      "stateFees": "State fees",
+      "orderTotal": "Order total",
+      "shipsInPackagesOnePayment": "Ships in {orderCount} packages, one payment.",
+      "reviewTheNewTotalThen": "Review the new total, then pay again.",
+      "pay": "Pay",
+      "byPlacingYourOrderYou": "By placing your order, you agree to our <link>Terms of Use</link> (including the arbitration agreement), <link2>Returns & Refunds</link2> and <link3>Shipping Policy</link3>, and acknowledge our <link4>Privacy Policy</link4> and <link5>Notice at Collection</link5>.",
+      "shippingAddress": "Shipping address",
+      "pleaseAddAShippingAddress": "Please add a shipping address.",
+      "shipTo": "Ship to",
+      "chooseAnAddress": "Choose an address",
+      "addANewAddress": "Add a new address",
+      "state": "State",
+      "saveAddress": "Save address",
+      "cancel": "Cancel",
+      "yuanyuan": "Yuanyuan",
+      "shippedBySeller": "Shipped by seller",
+      "shippedByYuanyuan": "Shipped by Yuanyuan",
+      "deliveryNote": "Delivery note",
+      "each": "<moneyText></moneyText> each",
+      "remove": "Remove",
+      "shippingMethod": "Shipping method",
+      "expedited": "Expedited",
+      "standard": "Standard",
+      "shipping2": "Shipping: <moneyText></moneyText>",
+      "arrives": "Arrives {earliest} – {latest}",
+      "promoCode": "Promo code",
+      "apply": "Apply",
+      "thisOrderIsAGift": "This order is a gift (prices are hidden on the packing slip)",
+      "giftMessage": "Gift message",
+      "optionDropped": "An option on your order is no longer available. Please review your order before paying.",
+      "pricesChanged": "Prices have changed. Please review your order before paying.",
+      "pageUpdated": "This page has been updated.",
+      "challengeRequired": "Please complete the security check, then place your order again.",
+      "checkPaymentDetails": "Please check your payment details.",
+      "saveAddressFailed": "We couldn''t save this address.",
+      "fields": {
+        "receiverName": "Full name",
+        "phone": "Phone",
+        "line1": "Address line 1",
+        "line2": "Address line 2",
+        "city": "City",
+        "postalCode": "ZIP code"
+      },
+      "shipmentOf": "Shipment {index} of {total}",
+      "quantityFor": "Quantity for {title}"
+    },
+    "couponSection": {
+      "coupons": "Coupons",
+      "useBestCoupon": "Use best coupon",
+      "dontUseCoupons": "Don''t use coupons",
+      "youHaveNoCouponsFor": "You have no coupons for this order."
+    },
+    "delayNoticeCard": {
+      "shippingDelay": "Shipping delay",
+      "actionNeededYourOrderIs": "Action needed: your order is delayed",
+      "yourOrderIsDelayed": "Your order is delayed",
+      "weCouldntShipBy": "We couldn''t ship by {originalShipBy}. ",
+      "weCantGiveANew": "We can''t give a new ship date yet.",
+      "theTimeToRespondHas": "The time to respond has passed. If we can''t ship, the items will be canceled and refunded.",
+      "waitForIt": "Wait for it",
+      "cancelForAFullRefund": "Cancel for a full refund",
+      "cancelTheDelayedItemsAnd": "Cancel the delayed items and refund them to your original payment method? This can''t be undone.",
+      "yesCancelAndRefund": "Yes, cancel and refund",
+      "keepMyOrder": "Keep my order",
+      "pacificTime": "{time} PT",
+      "outcome": {
+        "CONSENTED": "You agreed to wait.",
+        "DEEMED": "We didn''t hear from you, so we''re treating that as your OK to wait.",
+        "DECLINED": "You chose to cancel. We''ll refund the canceled items to your original payment method.",
+        "AUTO_CANCELED": "We didn''t ship in time, so we canceled these items. We''ll refund them to your original payment method.",
+        "CLOSED": "This notice is no longer active."
+      },
+      "saveFailed": "We couldn''t save your response.",
+      "newShipBy": "The new expected ship date is {date}.",
+      "respondBy": "Please respond by {deadline}, or the items will be canceled and refunded in full.",
+      "deemedBy": "If we don''t hear from you by {deadline}, we''ll treat it as your OK to wait."
+    },
+    "delayResponse": {
+      "loading": "Loading…",
+      "weCantOpenThisLink": "We can''t open this link",
+      "thisLinkIsInvalidOr": "This link is invalid or has expired. Sign in to see your order.",
+      "goToYourOrders": "Go to your orders",
+      "order": "Order {orderNo}",
+      "delayedItems": "Delayed items",
+      "item": "Item",
+      "signInToViewYour": "Sign in to view your order"
+    },
+    "lineAttrEditor": {
+      "select": "Select",
+      "noPreference": "No preference",
+      "editOptions": "Edit options",
+      "thisItem": "this item",
+      "pleaseSelectOptions": "Please select options",
+      "saveOptions": "Save options",
+      "cancel": "Cancel",
+      "optionsFor": "Options for {title}",
+      "labelPrefix": "{title} ",
+      "item": "Item"
+    },
+    "methodTabs": {
+      "payWith": "Pay with",
+      "card": "Card"
+    },
+    "ordersView": {
+      "yourOrders": "Your orders",
+      "noOrdersYet": "No orders yet",
+      "order": "Order {parentOrderNo}",
+      "viewDetails": "View details",
+      "payNow": "Pay now",
+      "orderTimeline": "Order timeline",
+      "shippingAddress": "Shipping address",
+      "shipTo": "Ship to",
+      "items": "Items",
+      "freeGift": " · Free gift",
+      "bookATime": "Book a time",
+      "changeTime": "Change time",
+      "viewService": "View service",
+      "requestARefund": "Request a refund",
+      "returnOrRefund": "Return or refund",
+      "priceDetails": "Price details",
+      "shipping": "Shipping",
+      "salesTax": "Sales tax",
+      "stateFees": "State fees",
+      "total": "Total",
+      "paidWith": "Paid with",
+      "cancelOrder": "Cancel order",
+      "contactCustomerService": "Contact customer service",
+      "fileAComplaint": "File a complaint",
+      "buyItAgain": "Buy it again",
+      "viewReceipt": "View receipt",
+      "changeAddress": "Change address",
+      "didntGetYourPackage": "Didn''t get your package?",
+      "returnsRefunds": "Returns & refunds",
+      "completeYourPayment": "Complete your payment",
+      "order2": "Order {parent} · <moneyText></moneyText>",
+      "pay": "Pay",
+      "tabs": {
+        "ALL": "All",
+        "WAIT_PAY": "Payment pending",
+        "WAIT_SHIP": "Ordered",
+        "SHIPPED": "Shipped",
+        "COMPLETED": "Delivered",
+        "AFTERSALE": "Returns & refunds"
+      },
+      "cancelRequested": "We''ve received your cancellation request. If the order hasn''t shipped, you''ll get a full refund.",
+      "cancelFailed": "We couldn''t cancel this order.",
+      "startShopping": "Start shopping",
+      "orderCanceled": "Your order was canceled.",
+      "rebuyAdded": "Added {count, plural, one {# item} other {# items}} to your cart.",
+      "rebuySkipped": " Not available: {titles}.",
+      "rebuyNone": "These items aren''t available right now.",
+      "cancelingWithRefund": "Your order is being canceled. Your refund will go back to your original payment method.",
+      "stoppingShipment": "We''re trying to stop your shipment. If it has already left our warehouse, you can return it after delivery.",
+      "checkPaymentDetails": "Please check your payment details.",
+      "paymentFailed": "Payment failed. Please try again."
+    },
+    "parts": {
+      "decreaseQuantity": "Decrease quantity",
+      "increaseQuantity": "Increase quantity",
+      "negativeAmount": "−{amount}"
+    },
+    "paymentForm": {
+      "paymentIsntConfiguredInThis": "Payment isn''t configured in this environment. You can review your order, but you can''t pay yet.",
+      "stillLoading": "Payment form is still loading."
+    },
+    "paymentResultView": {
+      "thankYouYourOrderIs": "Thank you, your order is placed",
+      "order": "Order {parentOrderNo} · <moneyText></moneyText>",
+      "weveEmailedYourOrderConfirmation": "We''ve emailed your order confirmation and receipt.",
+      "wereConfirmingYourPayment": "We''re confirming your payment",
+      "thisIsTakingLongerThan": "This is taking longer than usual. Check your orders in a few minutes.",
+      "thisUsuallyTakesAFew": "This usually takes a few seconds.",
+      "paymentDidntGoThrough": "Payment didn''t go through",
+      "yourOrderIsSavedTry": "Your order is saved. Try another card before the payment window closes.",
+      "tryAgain": "Try again",
+      "thisOrderWasCanceled": "This order was canceled",
+      "thePaymentWindowClosedBefore": "The payment window closed before payment was completed.",
+      "shipments": "Shipments",
+      "yourItems": "Your items",
+      "viewOrder": "View order",
+      "shipmentOf": "Shipment {index} of {total}"
+    },
+    "paypalButton": {
+      "payWithPayPal": "Pay with PayPal",
+      "testModePayPalIsSimulated": "Test mode: PayPal is simulated in this environment.",
+      "payPalIsTemporarilyUnavailablePlease": "PayPal is temporarily unavailable. Please pay by card or try again later.",
+      "allowPopups": "Please allow pop-ups for this site to pay with PayPal."
+    },
+    "receiptView": {
+      "receipt": "Receipt",
+      "orderReceipt": "Order {parentOrderNo} · Receipt {receiptNo}",
+      "printOrSaveAsPDF": "Print or save as PDF",
+      "orderPlaced": "Order placed",
+      "paid": "Paid",
+      "paymentMethod": "Payment method",
+      "shipTo": "Ship to",
+      "item": "Item",
+      "qty": "Qty",
+      "price": "Price",
+      "amount": "Amount",
+      "freeGift": " (free gift)",
+      "receiptTotals": "Receipt totals",
+      "items": "Items",
+      "savings": "Savings",
+      "shipping": "Shipping",
+      "salesTax": "Sales tax",
+      "stateFees": "State fees",
+      "totalPaid": "Total paid",
+      "refunded": "Refunded",
+      "revised": " (revised {revision})"
+    },
+    "savedPaymentMethods": {
+      "savedCards": "Saved cards",
+      "useANewCard": "Use a new card",
+      "saveThisCardForFuture": "Save this card for future purchases"
+    },
+    "trackingView": {
+      "shipments": "Shipments",
+      "packageOf": "Package {value} of {length} · {value2}",
+      "estimatedDelivery": "Estimated delivery {estimatedDelivery}",
+      "labelCreatedWaitingForPickup": " · Label created, waiting for pickup",
+      "delivered": "Delivered {deliveredAt}",
+      "trackingHistory": "Tracking history"
+    }
+  },
+  "ui": {
+    "skipLink": {
+      "skipToMainContent": "Skip to main content"
+    },
+    "states": {
+      "loading": "Loading",
+      "weCouldntLoadThisPage": "We couldn''t load this page",
+      "reference": "Reference: {traceId}",
+      "tryAgain": "Try again"
+    },
+    "spinner": {
+      "loading": "Loading"
+    }
+  },
+  "vouchers": {
+    "vouchers": {
+      "usedLeftOf": "{usedUses} used · {remainingUses} left of {totalUses} · {validTo}",
+      "useVoucher": "Use voucher",
+      "details": "Details",
+      "yourVouchers": "Your vouchers",
+      "voucherStatus": "Voucher status",
+      "noVouchersHere": "No vouchers here",
+      "vouchersYouBuyWillShow": "Vouchers you buy will show up here.",
+      "yourDigitalCodes": "Your digital codes",
+      "voucherCode": "Voucher code",
+      "qRCodeToShowAt": "QR code to show at the store",
+      "showThisCodeAtThe": "Show this code at the store. It refreshes every minute — screenshots won''t work.",
+      "backupCodeTheStoreMay": "Backup code: <span></span><br></br><span2>The store may ask for the last 4 digits of the phone number on your order.</span2>",
+      "cantScanShowBackupCode": "Can''t scan? Show backup code",
+      "ofUsesLeftOrder": "{remainingUses} of {totalUses} uses left · {validTo} · Order {orderNo}",
+      "validAtAllOurStores": "Valid at all our stores",
+      "validAt": "Valid at",
+      "history": "History",
+      "notUsedYet": "Not used yet.",
+      "use": " · {uses} use",
+      "at": " at ",
+      "reversed": " (reversed)",
+      "refundUnusedUses": "Refund unused uses",
+      "forYourSecurityWellEmail": "For your security, we''ll email you a code before showing your digital codes.",
+      "sendVerificationCode": "Send verification code",
+      "weSentA6Digit": "We sent a 6-digit code to {masked}.",
+      "verificationCode": "Verification code",
+      "verify": "Verify",
+      "onceYouViewACode": "Once you view a code it can only be refunded if it doesn''t work. Unviewed codes can be refunded.",
+      "viewCode": "View code",
+      "afterYouViewThisCode": "After you view this code it can no longer be returned for a refund unless it doesn''t work.",
+      "showCode": "Show code",
+      "cancel": "Cancel",
+      "code": "Code",
+      "noDigitalCodesYet": "No digital codes yet",
+      "codesYouBuyWillShow": "Codes you buy will show up here.",
+      "vouchers": "Vouchers",
+      "digitalCodes": "Digital codes",
+      "tabs": {
+        "ACTIVE": "Ready to use",
+        "USED": "Used",
+        "CLOSED": "Expired or refunded"
+      },
+      "codesTitle": "Your digital codes"
+    }
+  },
+  "lib": {
+    "vouchers": {
+      "refundInProgress": "Refund in progress",
+      "readyToUse": "Ready to use",
+      "usesLeft": "{remaining} of {total} uses left",
+      "usedUp": "Used up",
+      "refunded": "Refunded",
+      "expired": "Expired",
+      "nonRefundable": "Non-refundable.",
+      "refundAnytime": "Unused uses can be refunded any time before the voucher expires.",
+      "refundAuto": "Unused uses can be refunded any time, and are refunded automatically when the voucher expires.",
+      "notViewedYet": "Not viewed yet",
+      "viewed": "Viewed",
+      "noLongerValid": "No longer valid",
+      "validUntil": "Valid until {date}"
+    },
+    "promotion": {
+      "percentOff": "{percent}% off",
+      "percentOffCapped": "{percent}% off (up to {cap})",
+      "shippingOffCapped": "Up to {cap} off shipping",
+      "freeShipping": "Free shipping",
+      "amountOff": "{amount} off",
+      "minimum": "On orders of {amount}+",
+      "noMinimum": "No minimum",
+      "expires": "Expires {date}",
+      "error": {
+        "PROMO_CLAIM_LIMIT": "You''ve already claimed this coupon.",
+        "PROMO_TEMPLATE_EXHAUSTED": "This coupon has been fully claimed.",
+        "PROMO_NOT_CLAIMABLE": "This coupon isn''t available to you.",
+        "PROMO_CODE_CHALLENGE_REQUIRED": "Too many attempts. Please try again later.",
+        "COMMON_UNAUTHENTICATED": "Please sign in to claim coupons."
+      }
+    },
+    "cs": {
+      "reportKinds": {
+        "PROHIBITED_ITEM": "Prohibited or unsafe item",
+        "COUNTERFEIT": "Counterfeit item",
+        "COPYRIGHT": "Copyright infringement (DMCA notice)",
+        "TRADEMARK": "Trademark infringement",
+        "OTHER": "Something else"
+      },
+      "ruling": {
+        "SUPPORT_COMPLAINANT": "We upheld your complaint",
+        "REJECT": "We could not support your complaint"
+      },
+      "inquiryTypes": {
+        "ORDER_STATUS": "Order status or delivery",
+        "AFTERSALE": "Return or refund",
+        "PRE_SALE": "Question about a product",
+        "ACCOUNT": "Account",
+        "OTHER": "Something else"
+      },
+      "caseStatus": {
+        "WAIT_REQUESTER": "Waiting for your reply",
+        "RESOLVED": "Resolved",
+        "CLOSED": "Closed",
+        "OPEN": "Open"
+      },
+      "compensation": "{amount} {method} — {status}",
+      "payoutMethod": {
+        "COUPON": "service credit coupon",
+        "OTHER": "manual payout"
+      },
+      "compensationStatus": {
+        "PAID": "issued",
+        "PROCESSING": "being processed",
+        "REJECTED": "declined",
+        "OTHER": "under review"
+      },
+      "complaintReasons": {
+        "QUALITY": "Quality problem",
+        "NOT_AS_DESCRIBED": "Not as described",
+        "COUNTERFEIT": "Counterfeit or fake item",
+        "SAFETY": "Safety hazard",
+        "DELIVERY": "Delivery problem",
+        "SERVICE_ATTITUDE": "How I was treated",
+        "OTHER": "Something else"
+      },
+      "complaintTargets": {
+        "OFFER": "An item in this order",
+        "DELIVERY": "The delivery",
+        "SELLER": "The seller"
+      }
+    },
+    "aftersale": {
+      "status": {
+        "INTERCEPTING": "Canceling your order",
+        "WAIT_SELLER_AUDIT": "Under review",
+        "WAIT_BUYER_RETURN": "Approved · ship your return",
+        "WAIT_SELLER_RECEIVE": "Return on its way",
+        "REJECTED": "Not approved",
+        "REFUNDING": "Refund in progress",
+        "REFUNDED": "Refunded",
+        "RESHIPPING": "Replacement on the way",
+        "RESHIPPED": "Replacement shipped",
+        "CLOSED": "Closed"
+      },
+      "type": {
+        "REFUND_ONLY_UNSHIPPED": "Cancel item",
+        "REFUND_ONLY_SHIPPED": "Refund only",
+        "RETURN_REFUND": "Return for refund",
+        "RESHIP": "Replacement"
+      },
+      "returnMethod": {
+        "PREPAID_LABEL": "Print a prepaid label",
+        "QR_CODE": "QR code (no printer needed)",
+        "BUYER_SELF": "I''ll ship it myself",
+        "RETURNLESS": "Keep the item, get a refund"
+      },
+      "progress": {
+        "approved": "Approved",
+        "shipBack": "Ship back",
+        "inTransit": "In transit",
+        "received": "Received",
+        "refunded": "Refunded"
+      },
+      "cancelOrder": "Cancel order",
+      "requestCancellation": "Request cancellation"
+    },
+    "tracking": {
+      "status": {
+        "PRE_TRANSIT": "Label created",
+        "PICKED_UP": "Picked up",
+        "IN_TRANSIT": "In transit",
+        "OUT_FOR_DELIVERY": "Out for delivery",
+        "DELIVERED": "Delivered",
+        "EXCEPTION": "Delivery issue",
+        "RETURN_TO_SENDER": "Returning to sender"
+      }
+    },
+    "privacy": {
+      "requestType": {
+        "ACCESS": "Know what personal information you have about me",
+        "EXPORT": "Get a copy of my personal information",
+        "CORRECT": "Correct my personal information",
+        "DELETE": "Delete my personal information",
+        "OPT_OUT_SALE": "Opt out of sale and sharing"
+      },
+      "requestStatus": {
+        "RECEIVED": "Received",
+        "IN_PROGRESS": "In progress",
+        "COMPLETED": "Completed",
+        "REJECTED": "Closed"
+      }
+    },
+    "catalog": {
+      "sorts": {
+        "RELEVANCE": "Featured",
+        "PRICE_ASC": "Price: low to high",
+        "PRICE_DESC": "Price: high to low",
+        "NEWEST": "Newest arrivals",
+        "RATING": "Avg. customer review"
+      }
+    },
+    "reviews": {
+      "reportReasons": {
+        "OFFENSIVE": "Offensive or abusive",
+        "PERSONAL_INFO": "Contains personal information",
+        "NOT_ABOUT_PRODUCT": "Not about this product",
+        "FAKE": "Fake or paid review",
+        "SPAM": "Spam or advertising",
+        "OTHER": "Something else"
+      },
+      "rejectReason": {
+        "PERSONAL_INFO": "It contains personal information such as a phone number, email or address.",
+        "PROFANITY": "It contains profanity or abusive language.",
+        "LINK_OR_AD": "It contains links or advertising.",
+        "NOT_ABOUT_PRODUCT": "It isn''t about the product.",
+        "FAKE_OR_PAID": "It appears to be fake or paid for.",
+        "ILLEGAL": "It contains illegal content.",
+        "SPAM": "It looks like spam.",
+        "OTHER": "It doesn''t follow our review guidelines."
+      },
+      "disclosure": {
+        "employee": "Employee review",
+        "affiliate": "Written by an affiliate of the seller",
+        "incentivized": "Incentivized review: the reviewer received this product for free"
+      },
+      "status": {
+        "PUBLISHED": "Published",
+        "PENDING": "Under review",
+        "REJECTED": "Not published"
+      }
+    },
+    "recall": {
+      "remedy": {
+        "REFUND": {
+          "action": "Get a refund",
+          "description": "We''ll refund what you paid for this item. You don''t need to send it back."
+        },
+        "REPLACE": {
+          "action": "Request a replacement",
+          "description": "We''ll send you a replacement at no cost. You don''t need to send the recalled item back."
+        },
+        "REPAIR": {
+          "action": "Request a free repair",
+          "description": "Our support team will contact you to arrange a free repair kit or repair service."
+        }
+      },
+      "line": {
+        "autoRefund": "This item hadn''t shipped yet. We canceled it and are refunding you automatically.",
+        "repairRequested": "Repair requested. Support request {caseNo} has been opened.",
+        "remedyRequestedNo": "Remedy requested (request {aftersaleNo}).",
+        "remedyRequested": "Remedy requested.",
+        "skipped": "This item was already refunded or is part of another request.",
+        "claimable": "You can request your remedy now."
+      }
+    },
+    "services": {
+      "status": {
+        "PENDING_SCHEDULE": "Waiting for you to book",
+        "SCHEDULED": "Booked",
+        "DISPATCHED": "Provider assigned",
+        "IN_PROGRESS": "In progress",
+        "COMPLETED": "Completed",
+        "FAILED": "Could not be completed",
+        "CANCELLED": "Canceled",
+        "DEFAULT": "Service"
+      },
+      "slot": "{date} · {start} – {end}",
+      "completedRefund": {
+        "ALWAYS": "If you return the item, a completed service is refunded too.",
+        "NEVER": "A completed service isn''t refunded if you return the item.",
+        "DEFAULT": "A completed service is refunded only if the item is returned because of a defect, damage, or our mistake."
+      }
+    },
+    "paymentMethods": {
+      "card": "Card",
+      "endingIn": "{brand} ending in {last4}",
+      "withWallet": "{label} ({wallet})",
+      "expires": "Expires {month}/{year}"
+    },
+    "trade": {
+      "status": {
+        "WAIT_PAY": "Payment pending",
+        "WAIT_SHIP": "Ordered",
+        "SHIPPED": "Shipped",
+        "COMPLETED": "Delivered",
+        "CLOSED": "Canceled"
+      }
+    },
+    "product": {
+      "strike": {
+        "WAS_PRICE": "Was",
+        "MSRP": "MSRP"
+      }
+    },
+    "legal": {
+      "links": {
+        "returns": "Returns & Refunds",
+        "shipping": "Shipping Policy",
+        "privacy": "Privacy Policy",
+        "noticeAtCollection": "Notice at Collection",
+        "terms": "Terms of Use",
+        "accessibility": "Accessibility",
+        "intellectualProperty": "Intellectual Property",
+        "contact": "Contact Us"
+      }
+    }
+  },
+  "common": {
+    "genericError": "Something went wrong. Please try again.",
+    "uploadFailed": "Upload failed. Please try again."
+  }
+}

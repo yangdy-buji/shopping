@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { testT } from "@/test/i18n";
 import { AddToCart } from "@/components/product/add-to-cart";
 import { cartPage, checkoutPage, orderDetail } from "@/lib/trade.fixture";
 import { CartView, reasonText } from "./cart-view";
@@ -182,10 +183,10 @@ describe("CartView", () => {
   });
 
   it("失效原因文案", () => {
-    expect(reasonText("LIMIT_EXCEEDED")).toBe("Purchase limit reached");
-    expect(reasonText("GIFT_ONLY")).toBe("Available only as a gift");
-    expect(reasonText("SALE_MODE_UNSUPPORTED")).toBe("Pre-orders aren't supported yet");
-    expect(reasonText("OFFER_UNAVAILABLE")).toBe("No longer available");
+    expect(reasonText("LIMIT_EXCEEDED", testT("trade.cartView"))).toBe("Purchase limit reached");
+    expect(reasonText("GIFT_ONLY", testT("trade.cartView"))).toBe("Available only as a gift");
+    expect(reasonText("SALE_MODE_UNSUPPORTED", testT("trade.cartView"))).toBe("Pre-orders aren't supported yet");
+    expect(reasonText("OFFER_UNAVAILABLE", testT("trade.cartView"))).toBe("No longer available");
   });
 });
 

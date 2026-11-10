@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Divider, Form, Input, InputNumber, Select } from "antd";
 import { catalogApi, type AttributeItem, type TemplateResponse } from "../../api";
 import { ImageInput } from "./ImageInput";
+import { t as tr } from "../../i18n";
 
 /** 表单值：variant 与 attr 以属性 id 为键，提交时转为接口结构。 */
 export interface ProductFormValues {
@@ -50,34 +51,34 @@ export function ProductFields({ categoryId, variantAttrIds = [] }: { categoryId?
 
   return (
     <>
-      <Form.Item label="标题" name="title" rules={[{ required: true }]}>
+      <Form.Item label={tr("标题")} name="title" rules={[{ required: true }]}>
         <Input />
       </Form.Item>
       <Form.Item label="GTIN / UPC" name="gtin">
         <Input />
       </Form.Item>
-      <Form.Item label="制造商型号" name="modelNumber">
+      <Form.Item label={tr("制造商型号")} name="modelNumber">
         <Input />
       </Form.Item>
-      <Form.Item label="毛重（磅）" name="weightLb">
+      <Form.Item label={tr("毛重（磅）")} name="weightLb">
         <InputNumber min={0} step={0.1} />
       </Form.Item>
-      <Form.Item label="主图" name="mainImage">
+      <Form.Item label={tr("主图")} name="mainImage">
         <ImageInput />
       </Form.Item>
-      <Form.Item label="卖点（3–6 条）" name="bulletPoints">
-        <Select mode="tags" aria-label="卖点" />
+      <Form.Item label={tr("卖点（3–6 条）")} name="bulletPoints">
+        <Select mode="tags" aria-label={tr("卖点")} />
       </Form.Item>
-      <Form.Item label="图文详情" name="detailHtml">
+      <Form.Item label={tr("图文详情")} name="detailHtml">
         <Input.TextArea rows={3} />
       </Form.Item>
-      {variantAttrIds.length > 0 && <Divider plain>变体</Divider>}
+      {variantAttrIds.length > 0 && <Divider plain>{tr("变体")}</Divider>}
       {variantAttrIds.map((id) => (
         <Form.Item key={id} label={byId.get(id)?.name ?? id} name={["variant", id]} rules={[{ required: true }]}>
-          <Select aria-label={`变体 ${byId.get(id)?.code ?? id}`} options={(byId.get(id)?.values ?? []).map((x) => ({ value: x.valueId!, label: x.value }))} />
+          <Select aria-label={tr("变体 {{value}}", { value: byId.get(id)?.code ?? id })} options={(byId.get(id)?.values ?? []).map((x) => ({ value: x.valueId!, label: x.value }))} />
         </Form.Item>
       ))}
-      {(template.data?.attributes ?? []).some((t) => t.type !== "VARIANT") && <Divider plain>规格属性</Divider>}
+      {(template.data?.attributes ?? []).some((t) => t.type !== "VARIANT") && <Divider plain>{tr("规格属性")}</Divider>}
       {(template.data?.attributes ?? [])
         .filter((t) => t.type !== "VARIANT")
         .map((t) => (

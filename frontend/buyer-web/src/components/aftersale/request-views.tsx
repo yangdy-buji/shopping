@@ -6,13 +6,20 @@ import { useEffect, useState } from "react";
 import { MoneyText } from "@/components/trade/parts";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PageSkeleton } from "@/components/ui/states";
-import { AFS_TYPE, RETURN_METHOD, aftersaleApi, estimateRefund, type AfsEligibility } from "@/lib/aftersale";
+import { UploadError, aftersaleApi, estimateRefund, type AfsEligibility } from "@/lib/aftersale";
+import { useTranslations, useLocale } from "next-intl";
+import { formatDate, formatDateTime } from "@/lib/format";
+import { codeText } from "@/i18n/types";
 
 /**
  * 申请售后（买家端 #13）：选类型、件数与原因（原因决定责任方与是否需要凭证）→ 提交前显示可退金额与面单费 → 政策内即时批准，
  * 政策外转人工；须退赠品时选择随包裹退回或保留并扣款。可选类型、原因与上限全部来自后端 checkEligibility。
  */
 export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId: string }) {
+  const locale = useLocale();
+  const tg = useTranslations("common");
+  const ta = useTranslations("lib.aftersale");
+  const tr = useTranslations("aftersale.requestViews");
   const [el, setEl] = useState<AfsEligibility | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [type, setType] = useState("");
@@ -39,11 +46,9 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
   if (el.notAllowedReason) {
     return (
       <div className="max-w-xl space-y-3">
-        <h1 className="text-2xl font-semibold">Return or refund</h1>
+        <h1 className="text-2xl font-semibold">{tr("returnOrRefund")}</h1>
         <p role="alert">{el.notAllowedReason}</p>
-        <a className="text-brand-600 underline" href={`/orders/${encodeURIComponent(orderNo)}`}>
-          Back to order
-        </a>
+        <a className="text-brand-600 underline" href={`/orders/${encodeURIComponent(orderNo)}`}>{tr("backToOrder")}</a>
       </div>
     );
   }
@@ -70,17 +75,17 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
       for (const f of Array.from(list)) keys.push(await aftersaleApi.upload(f));
       setFiles((prev) => [...prev, ...keys]);
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : "Upload failed.");
+      setNotice(e instanceof UploadError ? tg("uploadFailed") : e instanceof Error ? e.message : tr("uploadFailedShort"));
     }
   };
 
   const submit = async () => {
     if (!reason) {
-      setNotice("Please choose a reason.");
+      setNotice(tr("chooseAReasonNotice"));
       return;
     }
     if (chosen?.requireEvidence && files.length === 0) {
-      setNotice("Please add photos for this reason.");
+      setNotice(tr("addPhotosNotice"));
       return;
     }
     setBusy(true);
@@ -98,7 +103,7 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
       });
       router.push(`/returns/${encodeURIComponent(r.aftersaleNo ?? "")}`);
     } catch (e) {
-      setNotice(errorMessage(e, "We couldn't submit your request."));
+      setNotice(errorMessage(e, tr("submitFailed")));
     } finally {
       setBusy(false);
     }
@@ -106,24 +111,23 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
 
   return (
     <div className="max-w-xl space-y-5">
-      <h1 className="text-2xl font-semibold">Return or refund</h1>
+      <h1 className="text-2xl font-semibold">{tr("returnOrRefund")}</h1>
       {el.deadline && (
-        <p className="text-sm text-ink-muted">
-          Eligible until <time dateTime={el.deadline}>{new Date(el.deadline).toLocaleDateString("en-US")}</time>
+        <p className="text-sm text-ink-muted">{tr.rich("eligibleUntilDate", { date: formatDate(el.deadline, locale), time: (chunks) => <time dateTime={el.deadline}>{chunks}</time> })}
         </p>
       )}
       <fieldset className="space-y-2">
-        <legend className="font-medium">What do you need?</legend>
+        <legend className="font-medium">{tr("whatDoYouNeed")}</legend>
         {(el.allowedTypes ?? []).map((t) => (
           <label key={t} className="flex items-center gap-2 text-sm">
             <input type="radio" name="type" value={t} checked={type === t} onChange={() => setType(t)} />
-            {AFS_TYPE[t] ?? t}
+            {codeText(ta, "type", t)}
           </label>
         ))}
       </fieldset>
       <label className="flex flex-col gap-1 text-sm">
-        <span className="font-medium">Quantity</span>
-        <select aria-label="Quantity" value={qty} onChange={(e) => setQty(Number(e.target.value))} className="rounded border border-line p-2">
+        <span className="font-medium">{tr("quantity")}</span>
+        <select aria-label={tr("quantity")} value={qty} onChange={(e) => setQty(Number(e.target.value))} className="rounded border border-line p-2">
           {Array.from({ length: maxQty }, (_, i) => i + 1).map((n) => (
             <option key={n} value={n}>
               {n}
@@ -132,9 +136,9 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
         </select>
       </label>
       <label className="flex flex-col gap-1 text-sm">
-        <span className="font-medium">Reason</span>
-        <select aria-label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} className="rounded border border-line p-2">
-          <option value="">Choose a reason</option>
+        <span className="font-medium">{tr("reason")}</span>
+        <select aria-label={tr("reason")} value={reason} onChange={(e) => setReason(e.target.value)} className="rounded border border-line p-2">
+          <option value="">{tr("chooseAReason")}</option>
           {reasons.map((r) => (
             <option key={r.code} value={r.code}>
               {r.name}
@@ -144,25 +148,25 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
       </label>
       {needsReturn && (el.returnMethods ?? []).length > 0 && (
         <fieldset className="space-y-2">
-          <legend className="font-medium">How will you return it?</legend>
+          <legend className="font-medium">{tr("howWillYouReturnIt")}</legend>
           {(el.returnMethods ?? []).map((m) => (
             <label key={m} className="flex items-center gap-2 text-sm">
               <input type="radio" name="method" value={m} checked={method === m} onChange={() => setMethod(m)} />
-              {RETURN_METHOD[m] ?? m}
+              {codeText(ta, "returnMethod", m)}
             </label>
           ))}
         </fieldset>
       )}
       {(el.giftsToReturn ?? []).map((g) => (
         <fieldset key={g.giftItemId} className="space-y-1 text-sm">
-          <legend className="font-medium">
-            Free gift: {g.title} — return it with your package, or keep it and we&apos;ll deduct{" "}
-            <MoneyText value={g.deductIfNotReturned} />
+          <legend className="font-medium">{tr.rich("freeGiftReturnItWith", { title: g.title ?? "", moneyText: () => <MoneyText value={g.deductIfNotReturned} /> })}
           </legend>
-          {[
-            ["RETURN", "Return the gift"],
-            ["KEEP_DEDUCT", "Keep the gift"],
-          ].map(([v, label]) => (
+          {(
+            [
+              ["RETURN", tr("returnTheGift")],
+              ["KEEP_DEDUCT", tr("keepTheGift")],
+            ] as const
+          ).map(([v, label]) => (
             <label key={v} className="mr-4 inline-flex items-center gap-1">
               <input
                 type="radio"
@@ -176,39 +180,37 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
         </fieldset>
       ))}
       <label className="flex flex-col gap-1 text-sm">
-        <span className="font-medium">Tell us more (optional)</span>
+        <span className="font-medium">{tr("tellUsMoreOptional")}</span>
         <textarea value={description} onChange={(e) => setDescription(e.target.value)} className="rounded border border-line p-2" maxLength={1000} />
       </label>
       <label className="flex flex-col gap-1 text-sm">
-        <span className="font-medium">Photos or video{chosen?.requireEvidence ? " (required)" : ""}</span>
+        <span className="font-medium">{tr("photosOrVideo")}{chosen?.requireEvidence ? tr("required") : ""}</span>
         <input type="file" accept="image/jpeg,image/png,image/webp,video/mp4" multiple onChange={(e) => onFiles(e.target.files)} />
-        {files.length > 0 && <span className="text-ink-muted">{files.length} file(s) added</span>}
+        {files.length > 0 && <span className="text-ink-muted">{tr("fileSAdded", { length: String(files.length) })}</span>}
       </label>
-      <dl className="space-y-1 rounded border border-line p-3 text-sm" aria-label="Refund estimate">
+      <dl className="space-y-1 rounded border border-line p-3 text-sm" aria-label={tr("refundEstimate")}>
         <div className="flex justify-between">
-          <dt>Estimated refund</dt>
+          <dt>{tr("estimatedRefund")}</dt>
           <dd>
             <MoneyText value={{ amount: estimate, currency: "USD" }} />
           </dd>
         </div>
         {labelFee && (
           <div className="flex justify-between">
-            <dt>Return label fee</dt>
+            <dt>{tr("returnLabelFee")}</dt>
             <dd>
               <MoneyText value={{ amount: labelFee, currency: "USD" }} negative />
             </dd>
           </div>
         )}
-        {el.policyIn && <p className="text-ink-muted">Requests within our return policy are approved right away.</p>}
+        {el.policyIn && <p className="text-ink-muted">{tr("requestsWithinOurReturnPolicy")}</p>}
       </dl>
       {notice && (
         <p role="alert" className="text-sm text-danger-600">
           {notice}
         </p>
       )}
-      <Button loading={busy} onClick={submit}>
-        Submit request
-      </Button>
+      <Button loading={busy} onClick={submit}>{tr("submitRequest")}</Button>
     </div>
   );
 }
@@ -218,6 +220,7 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
  * 需要人工判断的由客服联系。是否“太早”由后端判定（AFTERSALE_NOT_RECEIVED_TOO_EARLY）。
  */
 export function NotReceivedView({ orderNo }: { orderNo: string }) {
+  const tr = useTranslations("aftersale.requestViews");
   const [reship, setReship] = useState(false);
   const [description, setDescription] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
@@ -231,7 +234,7 @@ export function NotReceivedView({ orderNo }: { orderNo: string }) {
       const r = await aftersaleApi.notReceived({ orderNo, items: [], preferReship: reship, description: description || undefined });
       router.push(`/returns/${encodeURIComponent(r.aftersaleNo ?? "")}`);
     } catch (e) {
-      setNotice(errorMessage(e, "We couldn't submit your request."));
+      setNotice(errorMessage(e, tr("submitFailed")));
     } finally {
       setBusy(false);
     }
@@ -239,25 +242,21 @@ export function NotReceivedView({ orderNo }: { orderNo: string }) {
 
   return (
     <div className="max-w-xl space-y-4">
-      <h1 className="text-2xl font-semibold">Didn&apos;t get your package?</h1>
+      <h1 className="text-2xl font-semibold">{tr("didntGetYourPackage")}</h1>
       <ul className="list-disc pl-5 text-sm">
-        <li>Check around your door, mailbox, or parcel locker.</li>
-        <li>Ask neighbors or people in your household.</li>
-        <li>Packages marked delivered sometimes arrive within 48 hours.</li>
+        <li>{tr("checkAroundYourDoorMailbox")}</li>
+        <li>{tr("askNeighborsOrPeopleIn")}</li>
+        <li>{tr("packagesMarkedDeliveredSometimesArrive")}</li>
       </ul>
       <fieldset className="space-y-2 text-sm">
-        <legend className="font-medium">What would you like?</legend>
+        <legend className="font-medium">{tr("whatWouldYouLike")}</legend>
         <label className="flex items-center gap-2">
-          <input type="radio" name="resolution" checked={!reship} onChange={() => setReship(false)} />
-          Refund
-        </label>
+          <input type="radio" name="resolution" checked={!reship} onChange={() => setReship(false)} />{tr("refund")}</label>
         <label className="flex items-center gap-2">
-          <input type="radio" name="resolution" checked={reship} onChange={() => setReship(true)} />
-          Send a replacement
-        </label>
+          <input type="radio" name="resolution" checked={reship} onChange={() => setReship(true)} />{tr("sendAReplacement")}</label>
       </fieldset>
       <label className="flex flex-col gap-1 text-sm">
-        <span className="font-medium">Anything else we should know? (optional)</span>
+        <span className="font-medium">{tr("anythingElseWeShouldKnow")}</span>
         <textarea value={description} onChange={(e) => setDescription(e.target.value)} className="rounded border border-line p-2" maxLength={1000} />
       </label>
       {notice && (
@@ -265,9 +264,7 @@ export function NotReceivedView({ orderNo }: { orderNo: string }) {
           {notice}
         </p>
       )}
-      <Button loading={busy} onClick={submit}>
-        Report not received
-      </Button>
+      <Button loading={busy} onClick={submit}>{tr("reportNotReceived")}</Button>
     </div>
   );
 }
@@ -277,6 +274,7 @@ export function NotReceivedView({ orderNo }: { orderNo: string }) {
  * 金额由后端按履约报价计算（服务券按次折算），已查看的凭证只能以“凭证无效”申请、由客服核实。
  */
 function VirtualRefundRequest({ orderNo, itemId, el }: { orderNo: string; itemId: string; el: AfsEligibility }) {
+  const tr = useTranslations("aftersale.requestViews");
   const v = el.virtual!;
   const voucher = v.type === "VOUCHER";
   const max = voucher ? Math.max(1, v.maxUses ?? 1) : Math.max(1, Math.floor(Number(v.maxQuantity ?? "1")));
@@ -291,7 +289,7 @@ function VirtualRefundRequest({ orderNo, itemId, el }: { orderNo: string; itemId
 
   const submit = async () => {
     if (!reason) {
-      setNotice("Please choose a reason.");
+      setNotice(tr("chooseAReasonNotice"));
       return;
     }
     setBusy(true);
@@ -307,7 +305,7 @@ function VirtualRefundRequest({ orderNo, itemId, el }: { orderNo: string; itemId
       });
       router.push(`/returns/${encodeURIComponent(r.aftersaleNo ?? "")}`);
     } catch (e) {
-      setNotice(errorMessage(e, "We couldn't submit your request."));
+      setNotice(errorMessage(e, tr("submitFailed")));
     } finally {
       setBusy(false);
     }
@@ -315,18 +313,18 @@ function VirtualRefundRequest({ orderNo, itemId, el }: { orderNo: string; itemId
 
   return (
     <div className="max-w-xl space-y-5">
-      <h1 className="text-2xl font-semibold">Request a refund</h1>
+      <h1 className="text-2xl font-semibold">{tr("requestARefund")}</h1>
       {review && (
         <p role="note" className="text-sm">
           {v.block === "CREDENTIAL_VIEWED"
-            ? "This code has already been viewed. If it doesn't work, tell us and we'll check it before refunding."
-            : "This voucher is non-refundable. Our team will review your request."}
+            ? tr("thisCodeHasAlreadyBeen")
+            : tr("thisVoucherIsNonRefundable")}
         </p>
       )}
       <label className="flex flex-col gap-1 text-sm">
-        <span className="font-medium">{voucher ? "Uses to refund" : "Codes to refund"}</span>
+        <span className="font-medium">{voucher ? tr("usesToRefund") : tr("codesToRefund")}</span>
         <select
-          aria-label={voucher ? "Uses to refund" : "Codes to refund"}
+          aria-label={voucher ? tr("usesToRefund") : tr("codesToRefund")}
           value={count}
           onChange={(e) => setCount(Number(e.target.value))}
           className="rounded border border-line p-2"
@@ -339,9 +337,9 @@ function VirtualRefundRequest({ orderNo, itemId, el }: { orderNo: string; itemId
         </select>
       </label>
       <label className="flex flex-col gap-1 text-sm">
-        <span className="font-medium">Reason</span>
-        <select aria-label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} className="rounded border border-line p-2">
-          <option value="">Choose a reason</option>
+        <span className="font-medium">{tr("reason")}</span>
+        <select aria-label={tr("reason")} value={reason} onChange={(e) => setReason(e.target.value)} className="rounded border border-line p-2">
+          <option value="">{tr("chooseAReason")}</option>
           {reasons.map((r) => (
             <option key={r.code} value={r.code}>
               {r.name}
@@ -350,9 +348,9 @@ function VirtualRefundRequest({ orderNo, itemId, el }: { orderNo: string; itemId
         </select>
       </label>
       <label className="flex flex-col gap-1 text-sm">
-        <span className="font-medium">Details (optional)</span>
+        <span className="font-medium">{tr("detailsOptional")}</span>
         <textarea
-          aria-label="Details"
+          aria-label={tr("details")}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           className="rounded border border-line p-2"
@@ -360,13 +358,11 @@ function VirtualRefundRequest({ orderNo, itemId, el }: { orderNo: string; itemId
         />
       </label>
       <p className="text-sm">
-        {count === max ? "Refund" : "Refund for all remaining"}: <MoneyText value={v.amount} />
-        {voucher && count !== max ? " (a partial refund is prorated by uses)" : ""}
+        {count === max ? tr("refund") : tr("refundForAllRemaining")}: <MoneyText value={v.amount} />
+        {voucher && count !== max ? tr("aPartialRefundIsProrated") : ""}
       </p>
       {notice && <p role="alert" className="text-sm text-danger">{notice}</p>}
-      <Button loading={busy} onClick={submit}>
-        Submit request
-      </Button>
+      <Button loading={busy} onClick={submit}>{tr("submitRequest")}</Button>
     </div>
   );
 }

@@ -5,12 +5,15 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { money } from "@/lib/product";
 import { tradeApi, type DeliveryEstimate, type PriceEstimate, type PurchaseLimit } from "@/lib/trade";
+import { useTranslations } from "next-intl";
+import type { Translator } from "@/i18n/types";
 
 /**
  * 详情页预估到手价（价格与金额一致性 §6.2，买家端 #4；iteration-4 #332）：与结算同一计价引擎的 DISPLAY 结果。
  * 有优惠时展示“到手价 $X”（只有满减或已领券）或“领券后约 $X”（需先领券），并注明以结算页为准；没有优惠不展示（价格区已显示单价）。
  */
 export function EstimatedPrice({ offerId }: { offerId: string }) {
+  const tr = useTranslations("product.buyBoxEstimates");
   const [estimate, setEstimate] = useState<PriceEstimate | null>(null);
   useEffect(() => {
     let alive = true;
@@ -26,10 +29,10 @@ export function EstimatedPrice({ offerId }: { offerId: string }) {
   return (
     <p className="text-sm" data-testid="estimated-price">
       <span className="font-semibold text-success-700">
-        {estimate.couponClaimRequired ? "With coupon, about " : "Your price: "}
+        {estimate.couponClaimRequired ? tr("withCouponAbout") : tr("yourPrice")}
         {money(estimate.estimatedFinalPrice)}
       </span>{" "}
-      <span className="text-xs text-ink-muted">Final price shown at checkout.</span>
+      <span className="text-xs text-ink-muted">{tr("finalPriceShownAtCheckout")}</span>
     </p>
   );
 }
@@ -65,13 +68,15 @@ export function maxQuantity(limit: PurchaseLimit | null, cap = 10): number {
 }
 
 /** 限购文案：“Limit N per customer”（每人）优先，其次“Limit N per order”。 */
-export function limitText(limit: PurchaseLimit | null): string | null {
+export function limitText(limit: PurchaseLimit | null, t: Translator<"product.buyBoxEstimates">): string | null {
   if (!limit) return null;
   if (limit.perBuyerMax) {
-    const left = limit.remaining !== undefined && limit.remaining !== null ? ` (${Number(limit.remaining)} left for you)` : "";
-    return `Limit ${Number(limit.perBuyerMax)} per customer${left}`;
+    const max = String(Number(limit.perBuyerMax));
+    return limit.remaining !== undefined && limit.remaining !== null
+      ? t("limitPerCustomerLeft", { max, left: String(Number(limit.remaining)) })
+      : t("limitPerCustomer", { max });
   }
-  if (limit.perOrderMax) return `Limit ${Number(limit.perOrderMax)} per order`;
+  if (limit.perOrderMax) return t("limitPerOrder", { max: String(Number(limit.perOrderMax)) });
   return null;
 }
 
@@ -82,6 +87,7 @@ const ZIP_KEY = "shop.deliveryZip";
  * 不可配送时直接给原因。邮编只存在本浏览器（localStorage，失败忽略）。
  */
 export function DeliveryEstimateBox({ offerId, quantity = 1 }: { offerId: string; quantity?: number }) {
+  const tr = useTranslations("product.buyBoxEstimates");
   const [zip, setZip] = useState("");
   const [result, setResult] = useState<DeliveryEstimate | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -89,7 +95,7 @@ export function DeliveryEstimateBox({ offerId, quantity = 1 }: { offerId: string
 
   const check = async (z: string) => {
     if (!/^\d{5}$/.test(z)) {
-      setMessage("Enter a 5-digit ZIP code.");
+      setMessage(tr("enterZip"));
       return;
     }
     setBusy(true);
@@ -103,7 +109,7 @@ export function DeliveryEstimateBox({ offerId, quantity = 1 }: { offerId: string
       }
     } catch (e) {
       setResult(null);
-      setMessage(errorMessage(e, "We couldn't check delivery. Please try again."));
+      setMessage(errorMessage(e, tr("checkFailed")));
     } finally {
       setBusy(false);
     }
@@ -137,19 +143,17 @@ export function DeliveryEstimateBox({ offerId, quantity = 1 }: { offerId: string
         }}
       >
         <label className="flex flex-col gap-1">
-          <span className="text-ink-muted">Deliver to ZIP</span>
+          <span className="text-ink-muted">{tr("deliverToZIP")}</span>
           <input
             className="w-28 rounded border border-line px-2 py-1"
             inputMode="numeric"
             maxLength={5}
             value={zip}
             onChange={(e) => setZip(e.target.value.replace(/\D/g, ""))}
-            aria-label="ZIP code"
+            aria-label={tr("zIPCode")}
           />
         </label>
-        <Button type="submit" variant="secondary" loading={busy} disabled={busy}>
-          Check
-        </Button>
+        <Button type="submit" variant="secondary" loading={busy} disabled={busy}>{tr("check")}</Button>
       </form>
       {message && <p role="alert" className="text-danger-600">{message}</p>}
       {result && <DeliveryLine result={result} />}
@@ -158,19 +162,19 @@ export function DeliveryEstimateBox({ offerId, quantity = 1 }: { offerId: string
 }
 
 export function DeliveryLine({ result }: { result: DeliveryEstimate }) {
+  const tr = useTranslations("product.buyBoxEstimates");
   if (result.shippable === false) return null;
   if (!result.deliverable) {
     return (
       <p role="status" className="text-danger-600">
-        {result.reason ?? "This item can't be delivered to this address."}
+        {result.reason ?? tr("thisItemCantBeDelivered")}
       </p>
     );
   }
   if (!result.earliest || !result.latest) return null;
   return (
-    <p role="status">
-      Arrives <strong>{range(result.earliest, result.latest)}</strong>
-      {result.beforeCutoff ? " if you order today" : ""}
+    <p role="status">{tr.rich("arrives", { strong: () => <strong>{range(result.earliest!, result.latest!)}</strong> })}
+      {result.beforeCutoff ? tr("ifYouOrderToday") : ""}
     </p>
   );
 }

@@ -3,6 +3,9 @@
 import { errorMessage } from "@yuanyuan/api-client";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useTranslations, useLocale } from "next-intl";
+import { codeText, type Translator } from "@/i18n/types";
+import { formatBusinessDate, formatDate, formatDateTime } from "@/lib/format";
 
 /** 订单详情与邮件链接落地页共用的那部分字段。 */
 export type DelayNoticeFacts = {
@@ -16,20 +19,9 @@ export type DelayNoticeFacts = {
   outcome?: string;
 };
 
-const date = (iso?: string) =>
-  iso
-    ? new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })
-    : "";
-const dateTime = (iso?: string) =>
-  iso ? new Date(iso).toLocaleString("en-US", { timeZone: "America/Los_Angeles", dateStyle: "medium", timeStyle: "short" }) + " PT" : "";
-
-const OUTCOME_TEXT: Record<string, string> = {
-  CONSENTED: "You agreed to wait.",
-  DEEMED: "We didn't hear from you, so we're treating that as your OK to wait.",
-  DECLINED: "You chose to cancel. We'll refund the canceled items to your original payment method.",
-  AUTO_CANCELED: "We didn't ship in time, so we canceled these items. We'll refund them to your original payment method.",
-  CLOSED: "This notice is no longer active.",
-};
+const date = (iso: string | undefined, locale: string) => formatBusinessDate(iso, locale, { month: "short", day: "numeric", year: "numeric" });
+const dateTime = (iso: string | undefined, locale: string, tp: Translator<"trade.delayNoticeCard">) =>
+  iso ? tp("pacificTime", { time: formatDateTime(iso, locale, { timeZone: "America/Los_Angeles", dateStyle: "medium", timeStyle: "short" }) }) : "";
 
 /**
  * 一次 FTC 发货延迟通知（买家端订单详情 / 邮件链接共用）。按钮只看后端的 respondable / canCancel，不在前端另写判定；
@@ -42,6 +34,8 @@ export function DelayNoticeCard({
   notice: DelayNoticeFacts;
   onRespond: (response: "CONSENT" | "CANCEL") => Promise<void>;
 }) {
+  const locale = useLocale();
+  const t = useTranslations("trade.delayNoticeCard");
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +47,7 @@ export function DelayNoticeCard({
       await onRespond(response);
       setConfirming(false);
     } catch (e) {
-      setError(errorMessage(e, "We couldn't save your response."));
+      setError(errorMessage(e, t("saveFailed")));
     } finally {
       setBusy(false);
     }
@@ -62,47 +56,38 @@ export function DelayNoticeCard({
   const pending = n.outcome === "PENDING";
   const actionNeeded = !!n.respondable && !!n.consentRequired;
   return (
-    <div role="region" aria-label="Shipping delay" className="rounded border border-line p-3 text-sm">
-      <p className="font-medium">{actionNeeded ? "Action needed: your order is delayed" : "Your order is delayed"}</p>
-      <p>
-        We couldn&apos;t ship by {date(n.originalShipBy)}.{" "}
-        {n.newShipBy ? `The new expected ship date is ${date(n.newShipBy)}.` : "We can't give a new ship date yet."}
+    <div role="region" aria-label={t("shippingDelay")} className="rounded border border-line p-3 text-sm">
+      <p className="font-medium">{actionNeeded ? t("actionNeededYourOrderIs") : t("yourOrderIsDelayed")}</p>
+      <p>{t("weCouldntShipBy", { originalShipBy: date(n.originalShipBy, locale) })}
+        {n.newShipBy ? t("newShipBy", { date: date(n.newShipBy, locale) }) : t("weCantGiveANew")}
       </p>
       {n.respondable && (
         <p className="text-ink-muted">
           {n.consentRequired
-            ? `Please respond by ${dateTime(n.consentDeadlineAt)}, or the items will be canceled and refunded in full.`
-            : `If we don't hear from you by ${dateTime(n.consentDeadlineAt)}, we'll treat it as your OK to wait.`}
+            ? t("respondBy", { deadline: dateTime(n.consentDeadlineAt, locale, t) })
+            : t("deemedBy", { deadline: dateTime(n.consentDeadlineAt, locale, t) })}
         </p>
       )}
-      {!pending && OUTCOME_TEXT[n.outcome ?? ""] && <p className="text-ink-muted">{OUTCOME_TEXT[n.outcome ?? ""]}</p>}
+      {!pending && codeText(t, "outcome", n.outcome, "") && <p className="text-ink-muted">{codeText(t, "outcome", n.outcome, "")}</p>}
       {pending && !n.respondable && !n.canCancel && (
-        <p className="text-ink-muted">The time to respond has passed. If we can&apos;t ship, the items will be canceled and refunded.</p>
+        <p className="text-ink-muted">{t("theTimeToRespondHas")}</p>
       )}
       {(n.respondable || n.canCancel) && !confirming && (
         <div className="mt-2 flex flex-wrap gap-2">
           {n.respondable && (
-            <Button loading={busy} onClick={() => send("CONSENT")}>
-              Wait for it
-            </Button>
+            <Button loading={busy} onClick={() => send("CONSENT")}>{t("waitForIt")}</Button>
           )}
           {n.canCancel && (
-            <Button variant="secondary" disabled={busy} onClick={() => setConfirming(true)}>
-              Cancel for a full refund
-            </Button>
+            <Button variant="secondary" disabled={busy} onClick={() => setConfirming(true)}>{t("cancelForAFullRefund")}</Button>
           )}
         </div>
       )}
       {confirming && (
         <div className="mt-2 space-y-2">
-          <p>Cancel the delayed items and refund them to your original payment method? This can&apos;t be undone.</p>
+          <p>{t("cancelTheDelayedItemsAnd")}</p>
           <div className="flex flex-wrap gap-2">
-            <Button loading={busy} onClick={() => send("CANCEL")}>
-              Yes, cancel and refund
-            </Button>
-            <Button variant="secondary" disabled={busy} onClick={() => setConfirming(false)}>
-              Keep my order
-            </Button>
+            <Button loading={busy} onClick={() => send("CANCEL")}>{t("yesCancelAndRefund")}</Button>
+            <Button variant="secondary" disabled={busy} onClick={() => setConfirming(false)}>{t("keepMyOrder")}</Button>
           </div>
         </div>
       )}

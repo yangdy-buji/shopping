@@ -1,4 +1,5 @@
 import { newIdempotencyKey, request, type BuyerComponents } from "@yuanyuan/api-client";
+import type { Translator } from "@/i18n/types";
 
 type S = BuyerComponents["schemas"];
 export type RecallNotice = S["RecallNoticeView"];
@@ -18,33 +19,19 @@ export const recallApi = {
     }),
 };
 
-/** 补救方式：按钮文字与说明（英文，买家可见）。 */
-export const REMEDY_COPY: Record<string, { action: string; description: string }> = {
-  REFUND: {
-    action: "Get a refund",
-    description: "We'll refund what you paid for this item. You don't need to send it back.",
-  },
-  REPLACE: {
-    action: "Request a replacement",
-    description: "We'll send you a replacement at no cost. You don't need to send the recalled item back.",
-  },
-  REPAIR: {
-    action: "Request a free repair",
-    description: "Our support team will contact you to arrange a free repair kit or repair service.",
-  },
-};
+/** 补救方式的按钮文字与说明在 lib.recall.remedy.{REFUND|REPLACE|REPAIR}.{action|description}。 */
 
 /** 我的召回行的状态说明（只看后端给的 status / claimable，不在前端另做判定）。 */
-export function lineStatusText(line: RecallMyLine): string {
+export function lineStatusText(line: RecallMyLine, t: Translator<"lib.recall">): string {
   switch (line.status) {
     case "AUTO_REFUND":
-      return "This item hadn't shipped yet. We canceled it and are refunding you automatically.";
+      return t("line.autoRefund");
     case "CLAIMED":
-      if (line.caseNo) return `Repair requested. Support request ${line.caseNo} has been opened.`;
-      return line.aftersaleNo ? `Remedy requested (request ${line.aftersaleNo}).` : "Remedy requested.";
+      if (line.caseNo) return t("line.repairRequested", { caseNo: line.caseNo });
+      return line.aftersaleNo ? t("line.remedyRequestedNo", { aftersaleNo: line.aftersaleNo }) : t("line.remedyRequested");
     case "SKIPPED":
-      return "This item was already refunded or is part of another request.";
+      return t("line.skipped");
     default:
-      return line.claimable ? "You can request your remedy now." : "";
+      return line.claimable ? t("line.claimable") : "";
   }
 }

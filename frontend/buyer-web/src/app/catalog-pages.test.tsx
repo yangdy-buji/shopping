@@ -4,7 +4,7 @@ import { serverFetchPublic } from "@/lib/api";
 import CategoryPage, { generateMetadata } from "./c/[slug]/page";
 import CategoriesPage, { revalidate as categoriesRevalidate } from "./c/page";
 import HomePage from "./page";
-import SearchPage, { dynamic, metadata as searchMetadata } from "./search/page";
+import SearchPage, { dynamic, generateMetadata as searchMetadata } from "./search/page";
 
 vi.mock("@/lib/api", () => ({ serverFetchPublic: vi.fn() }));
 const fetchPublic = vi.mocked(serverFetchPublic);
@@ -64,7 +64,7 @@ describe("导购页面", () => {
 
   it("搜索页：不缓存、不收录；有关键词时查询并保留条件", async () => {
     expect(dynamic).toBe("force-dynamic");
-    expect(searchMetadata.robots).toEqual({ index: false, follow: true });
+    expect((await searchMetadata()).robots).toEqual({ index: false, follow: true });
     serve({ "/api/buyer/v1/catalog/search": result });
     render(await SearchPage({ searchParams: Promise.resolve({ q: "mug", category: "1", sort: "PRICE_ASC" }) }));
     expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("mug");

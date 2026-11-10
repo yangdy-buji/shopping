@@ -35,6 +35,7 @@ import {
   type ItemAmountInput,
 } from "./aftersaleApi";
 import { ForceRefundReviews } from "./ForceRefundReviews";
+import { t } from "../../i18n";
 
 /** 强制退款复核页签（迭代 4 #123）：只对有 aftersale:force_refund 的员工显示。 */
 const FORCE_REVIEW_TAB = "FORCE_REFUND_REVIEW";
@@ -59,14 +60,14 @@ export function AftersalePage() {
     queryFn: () => aftersaleAdminApi.list(queue, keyword, page),
     enabled: !reviewing,
   });
-  const tabs: [string, string][] = canForce ? [...QUEUES, [FORCE_REVIEW_TAB, "强制退款复核"]] : QUEUES;
+  const tabs: [string, string][] = canForce ? [...QUEUES, [FORCE_REVIEW_TAB, t("强制退款复核")]] : QUEUES;
   return (
     <Card
-      title="售后处理"
+      title={t("售后处理")}
       extra={
         <Space>
-          <Button onClick={() => setCreate("onBehalf")}>代客创建</Button>
-          <Button onClick={() => setCreate("sellerRefund")}>缺货退款</Button>
+          <Button onClick={() => setCreate("onBehalf")}>{t("代客创建")}</Button>
+          <Button onClick={() => setCreate("sellerRefund")}>{t("缺货退款")}</Button>
         </Space>
       }
     >
@@ -81,8 +82,8 @@ export function AftersalePage() {
       {reviewing ? <ForceRefundReviews /> : null}
       <Input.Search
         hidden={reviewing}
-        aria-label="售后单号或订单号"
-        placeholder="售后单号 / 订单号"
+        aria-label={t("售后单号或订单号")}
+        placeholder={t("售后单号 / 订单号")}
         allowClear
         style={{ maxWidth: 320, marginBottom: 12 }}
         onSearch={(v) => {
@@ -97,24 +98,24 @@ export function AftersalePage() {
         dataSource={list.data?.items}
         pagination={{ current: page, pageSize: 20, total: list.data?.total, onChange: setPage }}
         columns={[
-          { title: "售后单号", dataIndex: "aftersaleNo", render: (v: string) => <Button type="link" onClick={() => setOpen(v)}>{v}</Button> },
-          { title: "订单号", dataIndex: "orderNo" },
-          { title: "类型", dataIndex: "type", render: (v: string) => AFS_TYPE[v] ?? v },
+          { title: t("售后单号"), dataIndex: "aftersaleNo", render: (v: string) => <Button type="link" onClick={() => setOpen(v)}>{v}</Button> },
+          { title: t("订单号"), dataIndex: "orderNo" },
+          { title: t("类型"), dataIndex: "type", render: (v: string) => AFS_TYPE[v] ?? v },
           {
-            title: "状态",
+            title: t("状态"),
             dataIndex: "status",
             render: (v: string, r) => (
               <Space size={4}>
                 <Tag color={AFS_STATUS[v]?.color}>{AFS_STATUS[v]?.label ?? v}</Tag>
-                {r.refundStatus === "FAILED" || r.refundStatus === "OFFLINE_PENDING" ? <Tag color="red">退款失败</Tag> : null}
+                {r.refundStatus === "FAILED" || r.refundStatus === "OFFLINE_PENDING" ? <Tag color="red">{t("退款失败")}</Tag> : null}
                 {r.riskFlag ? <Tag color="volcano">{r.riskFlag}</Tag> : null}
               </Space>
             ),
           },
-          { title: "原因", dataIndex: "reasonCode" },
-          { title: "商品", dataIndex: "firstItemTitle" },
-          { title: "申请金额", dataIndex: "applyAmount", render: fmt },
-          { title: "节点截止", dataIndex: "nodeDeadlineAt", render: (v: string) => (v ? new Date(v).toLocaleString("zh-CN") : "—") },
+          { title: t("原因"), dataIndex: "reasonCode" },
+          { title: t("商品"), dataIndex: "firstItemTitle" },
+          { title: t("申请金额"), dataIndex: "applyAmount", render: fmt },
+          { title: t("节点截止"), dataIndex: "nodeDeadlineAt", render: (v: string) => (v ? new Date(v).toLocaleString("zh-CN") : "—") },
         ]}
       />
       {open && <AftersaleDrawer aftersaleNo={open} onClose={() => setOpen(undefined)} />}
@@ -143,34 +144,34 @@ function AftersaleDrawer({ aftersaleNo, onClose }: { aftersaleNo: string; onClos
       await qc.invalidateQueries({ queryKey: ["aftersale", aftersaleNo] });
       await qc.invalidateQueries({ queryKey: ["aftersales"] });
     } catch (e) {
-      message.error(errorMessage(e, "操作失败"));
+      message.error(errorMessage(e, t("操作失败")));
     }
   };
 
   return (
-    <Drawer title={`售后单 ${aftersaleNo}`} open onClose={onClose} size="large" destroyOnHidden>
+    <Drawer title={t("售后单 {{aftersaleNo}}", { aftersaleNo })} open onClose={onClose} size="large" destroyOnHidden>
       {d && (
         <Space direction="vertical" style={{ width: "100%" }}>
           <Descriptions column={2} size="small" bordered>
-            <Descriptions.Item label="状态">
+            <Descriptions.Item label={t("状态")}>
               <Tag color={AFS_STATUS[d.summary?.status ?? ""]?.color}>{AFS_STATUS[d.summary?.status ?? ""]?.label}</Tag>
             </Descriptions.Item>
-            <Descriptions.Item label="类型">{AFS_TYPE[d.summary?.type ?? ""]}</Descriptions.Item>
-            <Descriptions.Item label="订单号">{d.summary?.orderNo}</Descriptions.Item>
-            <Descriptions.Item label="原因">
-              {d.summary?.reasonCode}（{d.responsibility === "BUYER" ? "买家责任" : "卖家责任"}）
+            <Descriptions.Item label={t("类型")}>{AFS_TYPE[d.summary?.type ?? ""]}</Descriptions.Item>
+            <Descriptions.Item label={t("订单号")}>{d.summary?.orderNo}</Descriptions.Item>
+            <Descriptions.Item label={t("原因")}>
+              {d.summary?.reasonCode}（{d.responsibility === "BUYER" ? t("买家责任") : t("卖家责任")}）
             </Descriptions.Item>
-            <Descriptions.Item label="发起">{d.summary?.initiator}{d.systemTrigger ? ` · ${d.systemTrigger}` : ""}</Descriptions.Item>
-            <Descriptions.Item label="政策内">{d.summary?.policyIn ? "是" : "否"}</Descriptions.Item>
-            <Descriptions.Item label="退款总额">{fmt(d.summary?.refundTotal)}</Descriptions.Item>
-            <Descriptions.Item label="退款状态">{d.summary?.refundStatus ?? "—"}</Descriptions.Item>
-            <Descriptions.Item label="退运费">{fmt(d.refundFreight)}</Descriptions.Item>
-            <Descriptions.Item label="面单费（扣）">{fmt(d.returnLabelFee)}</Descriptions.Item>
-            <Descriptions.Item label="赠品扣减">{fmt(d.giftDeduction)}</Descriptions.Item>
-            <Descriptions.Item label="卖家承担运费">{fmt(d.sellerBorneFreight)}</Descriptions.Item>
-            {d.caseNo && <Descriptions.Item label="客服工单">{d.caseNo}</Descriptions.Item>}
-            {d.summary?.riskFlag && <Descriptions.Item label="风控标记">{d.summary.riskFlag}</Descriptions.Item>}
-            {d.description && <Descriptions.Item label="说明" span={2}>{d.description}</Descriptions.Item>}
+            <Descriptions.Item label={t("发起")}>{d.summary?.initiator}{d.systemTrigger ? ` · ${d.systemTrigger}` : ""}</Descriptions.Item>
+            <Descriptions.Item label={t("政策内")}>{d.summary?.policyIn ? t("是") : t("否")}</Descriptions.Item>
+            <Descriptions.Item label={t("退款总额")}>{fmt(d.summary?.refundTotal)}</Descriptions.Item>
+            <Descriptions.Item label={t("退款状态")}>{d.summary?.refundStatus ?? "—"}</Descriptions.Item>
+            <Descriptions.Item label={t("退运费")}>{fmt(d.refundFreight)}</Descriptions.Item>
+            <Descriptions.Item label={t("面单费（扣）")}>{fmt(d.returnLabelFee)}</Descriptions.Item>
+            <Descriptions.Item label={t("赠品扣减")}>{fmt(d.giftDeduction)}</Descriptions.Item>
+            <Descriptions.Item label={t("卖家承担运费")}>{fmt(d.sellerBorneFreight)}</Descriptions.Item>
+            {d.caseNo && <Descriptions.Item label={t("客服工单")}>{d.caseNo}</Descriptions.Item>}
+            {d.summary?.riskFlag && <Descriptions.Item label={t("风控标记")}>{d.summary.riskFlag}</Descriptions.Item>}
+            {d.description && <Descriptions.Item label={t("说明")} span={2}>{d.description}</Descriptions.Item>}
           </Descriptions>
           <Table
             rowKey="itemId"
@@ -178,13 +179,13 @@ function AftersaleDrawer({ aftersaleNo, onClose }: { aftersaleNo: string; onClos
             pagination={false}
             dataSource={d.items}
             columns={[
-              { title: "商品", dataIndex: "title" },
-              { title: "类型", dataIndex: "itemType" },
-              { title: "件数", dataIndex: "quantity" },
-              { title: "按件上限", dataIndex: "maxRefundable", render: fmt },
-              { title: "申请", dataIndex: "applyAmount", render: fmt },
-              { title: "同意", dataIndex: "approvedAmount", render: fmt },
-              { title: "验收调整", dataIndex: "inspectedAmount", render: fmt },
+              { title: t("商品"), dataIndex: "title" },
+              { title: t("类型"), dataIndex: "itemType" },
+              { title: t("件数"), dataIndex: "quantity" },
+              { title: t("按件上限"), dataIndex: "maxRefundable", render: fmt },
+              { title: t("申请"), dataIndex: "applyAmount", render: fmt },
+              { title: t("同意"), dataIndex: "approvedAmount", render: fmt },
+              { title: t("验收调整"), dataIndex: "inspectedAmount", render: fmt },
             ]}
           />
           {(d.gifts ?? []).length > 0 && (
@@ -194,38 +195,38 @@ function AftersaleDrawer({ aftersaleNo, onClose }: { aftersaleNo: string; onClos
               pagination={false}
               dataSource={d.gifts}
               columns={[
-                { title: "赠品", dataIndex: "title" },
-                { title: "处理", dataIndex: "handling" },
-                { title: "结果", dataIndex: "result" },
-                { title: "不退回扣减", dataIndex: "deductValue", render: fmt },
+                { title: t("赠品"), dataIndex: "title" },
+                { title: t("处理"), dataIndex: "handling" },
+                { title: t("结果"), dataIndex: "result" },
+                { title: t("不退回扣减"), dataIndex: "deductValue", render: fmt },
               ]}
             />
           )}
           {d.returnShipment && (
-            <Descriptions column={2} size="small" title="退货物流与验收">
-              <Descriptions.Item label="方式">{d.returnShipment.method}</Descriptions.Item>
-              <Descriptions.Item label="运单">{`${d.returnShipment.carrierCode ?? ""} ${d.returnShipment.trackingNo ?? ""}`}</Descriptions.Item>
-              <Descriptions.Item label="签收">{d.returnShipment.signedAt ? new Date(d.returnShipment.signedAt).toLocaleString("zh-CN") : "—"}</Descriptions.Item>
-              <Descriptions.Item label="验收">{d.returnShipment.inspectResult ?? "—"}</Descriptions.Item>
+            <Descriptions column={2} size="small" title={t("退货物流与验收")}>
+              <Descriptions.Item label={t("方式")}>{d.returnShipment.method}</Descriptions.Item>
+              <Descriptions.Item label={t("运单")}>{`${d.returnShipment.carrierCode ?? ""} ${d.returnShipment.trackingNo ?? ""}`}</Descriptions.Item>
+              <Descriptions.Item label={t("签收")}>{d.returnShipment.signedAt ? new Date(d.returnShipment.signedAt).toLocaleString("zh-CN") : "—"}</Descriptions.Item>
+              <Descriptions.Item label={t("验收")}>{d.returnShipment.inspectResult ?? "—"}</Descriptions.Item>
             </Descriptions>
           )}
           {canSeeRisk && <BuyerRisk detail={d} />}
           <Space wrap>
-            {actions.has("APPROVE") && <Button type="primary" onClick={() => setPanel("approve")}>同意</Button>}
-            {actions.has("REJECT") && <Button danger onClick={() => setPanel("reject")}>拒绝</Button>}
-            {actions.has("INSPECT") && <Button type="primary" onClick={() => setPanel("inspect")}>验收</Button>}
-            {actions.has("NEGOTIATE") && <Button onClick={() => setPanel("negotiate")}>留言 / 协商</Button>}
-            {actions.has("REDO_SERVICE") && <Button onClick={() => setPanel("redo")}>安排返工</Button>}
+            {actions.has("APPROVE") && <Button type="primary" onClick={() => setPanel("approve")}>{t("同意")}</Button>}
+            {actions.has("REJECT") && <Button danger onClick={() => setPanel("reject")}>{t("拒绝")}</Button>}
+            {actions.has("INSPECT") && <Button type="primary" onClick={() => setPanel("inspect")}>{t("验收")}</Button>}
+            {actions.has("NEGOTIATE") && <Button onClick={() => setPanel("negotiate")}>{t("留言 / 协商")}</Button>}
+            {actions.has("REDO_SERVICE") && <Button onClick={() => setPanel("redo")}>{t("安排返工")}</Button>}
             {actions.has("RETRY_REFUND") && (
-              <Button onClick={() => done(aftersaleAdminApi.retryRefund(aftersaleNo), "已重新发起退款")}>重试退款</Button>
+              <Button onClick={() => done(aftersaleAdminApi.retryRefund(aftersaleNo), t("已重新发起退款"))}>{t("重试退款")}</Button>
             )}
           </Space>
-          {panel === "approve" && <ApprovePanel detail={d} onSubmit={(p) => done(p, "已同意")} />}
-          {panel === "redo" && <ReasonPanel label="返工说明" onSubmit={(v) => done(aftersaleAdminApi.redoService(aftersaleNo, v), "已安排返工")} />}
-          {panel === "reject" && <ReasonPanel label="拒绝理由" onSubmit={(v) => done(aftersaleAdminApi.reject(aftersaleNo, v), "已拒绝")} />}
-          {panel === "negotiate" && <NegotiatePanel onSubmit={(m, internal, amount) => done(aftersaleAdminApi.negotiate(aftersaleNo, m, internal, amount), "已发送")} />}
-          {panel === "inspect" && <InspectPanel detail={d} onSubmit={(p) => done(p, "已验收")} />}
-          <Card size="small" title="时间线">
+          {panel === "approve" && <ApprovePanel detail={d} onSubmit={(p) => done(p, t("已同意"))} />}
+          {panel === "redo" && <ReasonPanel label={t("返工说明")} onSubmit={(v) => done(aftersaleAdminApi.redoService(aftersaleNo, v), t("已安排返工"))} />}
+          {panel === "reject" && <ReasonPanel label={t("拒绝理由")} onSubmit={(v) => done(aftersaleAdminApi.reject(aftersaleNo, v), t("已拒绝"))} />}
+          {panel === "negotiate" && <NegotiatePanel onSubmit={(m, internal, amount) => done(aftersaleAdminApi.negotiate(aftersaleNo, m, internal, amount), t("已发送"))} />}
+          {panel === "inspect" && <InspectPanel detail={d} onSubmit={(p) => done(p, t("已验收"))} />}
+          <Card size="small" title={t("时间线")}>
             <Timeline
               items={(d.timeline ?? []).map((l) => ({
                 children: (
@@ -255,7 +256,7 @@ function EvidenceLinks({ urls }: { urls?: string[] | null }) {
     <Space size={4} wrap style={{ marginLeft: 8 }}>
       {urls.map((u, i) => (
         <a key={u} href={u} target="_blank" rel="noopener noreferrer">
-          凭证 {i + 1}
+          {t("凭证")}{" "}{i + 1}
         </a>
       ))}
     </Space>
@@ -277,14 +278,14 @@ function ApprovePanel({ detail, onSubmit }: { detail: AfsDetail; onSubmit: (p: P
   const isReturn = detail.summary?.type === "RETURN_REFUND";
   const isReship = detail.summary?.type === "RESHIP";
   return (
-    <Card size="small" title="同意">
+    <Card size="small" title={t("同意")}>
       <Space direction="vertical" style={{ width: "100%" }}>
         {!isReship &&
           goods.map((i) => (
             <Space key={i.itemId}>
               <span>{i.title}</span>
               <InputNumber
-                aria-label={`同意金额 ${i.title}`}
+                aria-label={t("同意金额 {{title}}", { title: i.title })}
                 min={0}
                 step={0.01}
                 value={Number(amounts[i.itemId ?? ""])}
@@ -294,42 +295,41 @@ function ApprovePanel({ detail, onSubmit }: { detail: AfsDetail; onSubmit: (p: P
           ))}
         {!isReship && (
           <Space>
-            <span>追加退运费</span>
-            <InputNumber aria-label="追加退运费" min={0} step={0.01} onChange={(v) => setFreight(v ? Number(v).toFixed(2) : undefined)} />
+            <span>{t("追加退运费")}</span>
+            <InputNumber aria-label={t("追加退运费")} min={0} step={0.01} onChange={(v) => setFreight(v ? Number(v).toFixed(2) : undefined)} />
           </Space>
         )}
         {isReturn && (
           <Select
-            aria-label="退货方式"
+            aria-label={t("退货方式")}
             value={returnMethod}
             onChange={setReturnMethod}
             style={{ width: 200 }}
             options={[
-              { value: "PREPAID_LABEL", label: "预付面单" },
-              { value: "QR_CODE", label: "二维码" },
-              { value: "BUYER_SELF", label: "买家自寄" },
-              { value: "RETURNLESS", label: "免退货" },
+              { value: "PREPAID_LABEL", label: t("预付面单") },
+              { value: "QR_CODE", label: t("二维码") },
+              { value: "BUYER_SELF", label: t("买家自寄") },
+              { value: "RETURNLESS", label: t("免退货") },
             ]}
           />
         )}
         {isReship && (
           <Checkbox checked={withReturn} onChange={(e) => setWithReturn(e.target.checked)}>
-            须寄回原件
-          </Checkbox>
+            {t("须寄回原件")}</Checkbox>
         )}
         {preview && (
-          <Descriptions column={2} size="small" bordered title={preview.valid ? "试算通过" : "试算超限"}>
+          <Descriptions column={2} size="small" bordered title={preview.valid ? t("试算通过") : t("试算超限")}>
             {(preview.lines ?? []).map((l) => (
-              <Descriptions.Item key={l.itemId} label={`行 ${l.itemId}`}>
-                上限 {fmt(l.maxByQuantity)} / 余额 {fmt(l.lineBalance)} {l.violation ? `· ${l.violation}` : ""}
+              <Descriptions.Item key={l.itemId} label={t("行 {{itemId}}", { itemId: l.itemId })}>
+                {t("上限")}{" "}{fmt(l.maxByQuantity)} {" "}{t("/ 余额")}{" "}{fmt(l.lineBalance)} {l.violation ? `· ${l.violation}` : ""}
               </Descriptions.Item>
             ))}
-            <Descriptions.Item label="运费余额">{fmt(preview.freightBalance)}</Descriptions.Item>
-            <Descriptions.Item label="退款总额">{fmt(preview.refundTotal)}</Descriptions.Item>
+            <Descriptions.Item label={t("运费余额")}>{fmt(preview.freightBalance)}</Descriptions.Item>
+            <Descriptions.Item label={t("退款总额")}>{fmt(preview.refundTotal)}</Descriptions.Item>
           </Descriptions>
         )}
         <Space>
-          {!isReship && <Button onClick={async () => setPreview(await aftersaleAdminApi.preview(no, items, freight))}>试算</Button>}
+          {!isReship && <Button onClick={async () => setPreview(await aftersaleAdminApi.preview(no, items, freight))}>{t("试算")}</Button>}
           <Button
             type="primary"
             onClick={() =>
@@ -343,8 +343,7 @@ function ApprovePanel({ detail, onSubmit }: { detail: AfsDetail; onSubmit: (p: P
               )
             }
           >
-            确认同意
-          </Button>
+            {t("确认同意")}</Button>
         </Space>
       </Space>
     </Card>
@@ -358,8 +357,7 @@ function ReasonPanel({ label, onSubmit }: { label: string; onSubmit: (v: string)
       <Space.Compact style={{ width: "100%" }}>
         <Input aria-label={label} value={v} onChange={(e) => setV(e.target.value)} />
         <Button type="primary" disabled={!v.trim()} onClick={() => onSubmit(v)}>
-          提交
-        </Button>
+          {t("提交")}</Button>
       </Space.Compact>
     </Card>
   );
@@ -370,17 +368,15 @@ function NegotiatePanel({ onSubmit }: { onSubmit: (m: string, internal: boolean,
   const [internal, setInternal] = useState(false);
   const [amount, setAmount] = useState<string>();
   return (
-    <Card size="small" title="留言 / 协商">
+    <Card size="small" title={t("留言 / 协商")}>
       <Space direction="vertical" style={{ width: "100%" }}>
-        <Input.TextArea aria-label="留言内容" value={m} onChange={(e) => setM(e.target.value)} />
+        <Input.TextArea aria-label={t("留言内容")} value={m} onChange={(e) => setM(e.target.value)} />
         <Space>
-          <span>提议金额</span>
-          <InputNumber aria-label="提议金额" min={0} step={0.01} onChange={(v) => setAmount(v ? Number(v).toFixed(2) : undefined)} />
-          <Switch aria-label="仅内部可见" checked={internal} onChange={setInternal} /> 仅内部可见
-        </Space>
+          <span>{t("提议金额")}</span>
+          <InputNumber aria-label={t("提议金额")} min={0} step={0.01} onChange={(v) => setAmount(v ? Number(v).toFixed(2) : undefined)} />
+          <Switch aria-label={t("仅内部可见")} checked={internal} onChange={setInternal} /> {" "}{t("仅内部可见")}</Space>
         <Button type="primary" disabled={!m.trim()} onClick={() => onSubmit(m, internal, amount)}>
-          发送
-        </Button>
+          {t("发送")}</Button>
       </Space>
     </Card>
   );
@@ -398,19 +394,19 @@ function InspectPanel({ detail, onSubmit }: { detail: AfsDetail; onSubmit: (p: P
     Object.fromEntries((detail.gifts ?? []).map((g) => [g.giftItemId ?? "", g.handling === "RETURN"])),
   );
   return (
-    <Card size="small" title="验收">
+    <Card size="small" title={t("验收")}>
       <Space direction="vertical" style={{ width: "100%" }}>
-        <Select aria-label="验收结果" value={result} onChange={setResult} style={{ width: 220 }} options={INSPECT_RESULTS.map(([value, label]) => ({ value, label }))} />
+        <Select aria-label={t("验收结果")} value={result} onChange={setResult} style={{ width: 220 }} options={INSPECT_RESULTS.map(([value, label]) => ({ value, label }))} />
         <Checkbox.Group
           value={restock}
           onChange={(v) => setRestock(v as string[])}
-          options={goods.map((i) => ({ value: i.itemId ?? "", label: `回补可售：${i.title}` }))}
+          options={goods.map((i) => ({ value: i.itemId ?? "", label: t("回补可售：{{title}}", { title: i.title }) }))}
         />
         {goods.map((i) => (
           <Space key={i.itemId}>
-            <span>调低金额 {i.title}</span>
+            <span>{t("调低金额")}{" "}{i.title}</span>
             <InputNumber
-              aria-label={`调低金额 ${i.title}`}
+              aria-label={t("调低金额 {{title}}", { title: i.title })}
               min={0}
               step={0.01}
               onChange={(v) => setLowered((prev) => ({ ...prev, [i.itemId ?? ""]: v === null ? "" : Number(v).toFixed(2) }))}
@@ -423,10 +419,10 @@ function InspectPanel({ detail, onSubmit }: { detail: AfsDetail; onSubmit: (p: P
             checked={gifts[g.giftItemId ?? ""]}
             onChange={(e) => setGifts((prev) => ({ ...prev, [g.giftItemId ?? ""]: e.target.checked }))}
           >
-            赠品已退回：{g.title}
+            {t("赠品已退回：")}{g.title}
           </Checkbox>
         ))}
-        <Input aria-label="验收说明" placeholder="说明（调低金额须写明原因）" value={remark} onChange={(e) => setRemark(e.target.value)} />
+        <Input aria-label={t("验收说明")} placeholder={t("说明（调低金额须写明原因）")} value={remark} onChange={(e) => setRemark(e.target.value)} />
         <Button
           type="primary"
           onClick={() =>
@@ -443,8 +439,7 @@ function InspectPanel({ detail, onSubmit }: { detail: AfsDetail; onSubmit: (p: P
             )
           }
         >
-          提交验收
-        </Button>
+          {t("提交验收")}</Button>
       </Space>
     </Card>
   );
@@ -460,29 +455,28 @@ function BuyerRisk({ detail }: { detail: AfsDetail }) {
     enabled: buyerId.length > 0,
   });
   return (
-    <Card size="small" title="买家退款风险">
+    <Card size="small" title={t("买家退款风险")}>
       <Space wrap>
-        <Input.Search aria-label="买家 ID" placeholder="买家 ID" style={{ width: 220 }} onSearch={setBuyerId} />
+        <Input.Search aria-label={t("买家 ID")} placeholder={t("买家 ID")} style={{ width: 220 }} onSearch={setBuyerId} />
         {risk.data && (
           <>
-            <Tag color={risk.data.abuseListed ? "red" : "green"}>{risk.data.abuseListed ? "滥用名单" : "正常"}</Tag>
+            <Tag color={risk.data.abuseListed ? "red" : "green"}>{risk.data.abuseListed ? t("滥用名单") : t("正常")}</Tag>
             <span>
-              等级 {risk.data.level} · 90 天未收到货 {risk.data.inrCount90d} 次 · 退款率 {risk.data.refundRate}
+              {t("等级")}{" "}{risk.data.level} {" "}{t("· 90 天未收到货")}{" "}{risk.data.inrCount90d} {" "}{t("次 · 退款率")}{" "}{risk.data.refundRate}
             </span>
             {risk.data.abuseListed && (
               <Button
                 onClick={async () => {
                   try {
                     await aftersaleAdminApi.setRefundAbuse(buyerId, "CLEARED", `cleared on ${detail.summary?.aftersaleNo}`);
-                    message.success("已解除");
+                    message.success(t("已解除"));
                     await risk.refetch();
                   } catch (e) {
-                    message.error(errorMessage(e, "操作失败"));
+                    message.error(errorMessage(e, t("操作失败")));
                   }
                 }}
               >
-                解除名单
-              </Button>
+                {t("解除名单")}</Button>
             )}
           </>
         )}
@@ -514,44 +508,44 @@ function CreateModal({ mode, onClose }: { mode: "onBehalf" | "sellerRefund"; onC
           : await aftersaleAdminApi.sellerRefund({ orderNo: v.orderNo, items, reasonCode: v.reasonCode ?? "OUT_OF_STOCK", description: v.description });
       if (r.reviewStatus === "PENDING") {
         // 同一订单强制退款累计超过复核阈值：只登记待复核，另一名有强制退款权限的员工通过后才执行（迭代 4 #123）
-        message.info(`金额超过复核阈值，已提交复核 ${r.reviewNo ?? ""}，需另一名有强制退款权限的员工复核`);
+        message.info(t("金额超过复核阈值，已提交复核 {{value}}，需另一名有强制退款权限的员工复核", { value: r.reviewNo ?? "" }));
         await qc.invalidateQueries({ queryKey: ["force-refund-reviews"] });
       } else {
-        message.success(`已创建 ${r.aftersaleNo}`);
+        message.success(t("已创建 {{aftersaleNo}}", { aftersaleNo: r.aftersaleNo }));
       }
       await qc.invalidateQueries({ queryKey: ["aftersales"] });
       onClose();
     } catch (e) {
-      message.error(errorMessage(e, "创建失败"));
+      message.error(errorMessage(e, t("创建失败")));
     }
   };
   return (
-    <Modal open title={mode === "onBehalf" ? "代客创建售后" : "缺货退款"} onCancel={onClose} onOk={submit} okText="创建">
+    <Modal open title={mode === "onBehalf" ? t("代客创建售后") : t("缺货退款")} onCancel={onClose} onOk={submit} okText={t("创建")}>
       <Form form={form} layout="vertical" initialValues={{ type: "REFUND_ONLY_SHIPPED", reasonCode: mode === "onBehalf" ? "OTHER" : "OUT_OF_STOCK" }}>
-        <Form.Item name="orderNo" label="子单号" rules={[{ required: true }]}>
-          <Input aria-label="子单号" />
+        <Form.Item name="orderNo" label={t("子单号")} rules={[{ required: true }]}>
+          <Input aria-label={t("子单号")} />
         </Form.Item>
-        <Form.Item name="items" label="订单行（itemId:件数，逗号或换行分隔）" rules={[{ required: true }]}>
-          <Input.TextArea aria-label="订单行" />
+        <Form.Item name="items" label={t("订单行（itemId:件数，逗号或换行分隔）")} rules={[{ required: true }]}>
+          <Input.TextArea aria-label={t("订单行")} />
         </Form.Item>
         {mode === "onBehalf" && (
-          <Form.Item name="type" label="类型">
-            <Select aria-label="类型" options={Object.entries(AFS_TYPE).map(([value, label]) => ({ value, label }))} />
+          <Form.Item name="type" label={t("类型")}>
+            <Select aria-label={t("类型")} options={Object.entries(AFS_TYPE).map(([value, label]) => ({ value, label }))} />
           </Form.Item>
         )}
-        <Form.Item name="reasonCode" label="原因代码">
-          <Input aria-label="原因代码" />
+        <Form.Item name="reasonCode" label={t("原因代码")}>
+          <Input aria-label={t("原因代码")} />
         </Form.Item>
-        <Form.Item name="description" label="说明">
-          <Input aria-label="说明" />
+        <Form.Item name="description" label={t("说明")}>
+          <Input aria-label={t("说明")} />
         </Form.Item>
         {mode === "onBehalf" && (
           <>
-            <Form.Item name="caseNo" label="客服工单号">
-              <Input aria-label="客服工单号" />
+            <Form.Item name="caseNo" label={t("客服工单号")}>
+              <Input aria-label={t("客服工单号")} />
             </Form.Item>
-            <Form.Item name="force" label="强制退款（需 aftersale:force_refund）" valuePropName="checked">
-              <Switch aria-label="强制退款" />
+            <Form.Item name="force" label={t("强制退款（需 aftersale:force_refund）")} valuePropName="checked">
+              <Switch aria-label={t("强制退款")} />
             </Form.Item>
           </>
         )}

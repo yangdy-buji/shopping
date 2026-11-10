@@ -19,5 +19,15 @@ describe("serverFetchPublic", () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(String(url)).toBe("http://web:8080/api/buyer/v1/products/1");
     expect(init.credentials).toBe("omit");
+    expect(new Headers(init.headers).get("Accept-Language")).toBe("en-US");
+  });
+
+  it("可指定界面语言或显式请求头", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await serverFetchPublic("/a", { locale: "es-US" });
+    await serverFetchPublic("/b", { headers: { "Accept-Language": "fr" } });
+    const langs = fetchMock.mock.calls.map(([, init]) => new Headers(init.headers).get("Accept-Language"));
+    expect(langs).toEqual(["es-US", "fr"]);
   });
 });

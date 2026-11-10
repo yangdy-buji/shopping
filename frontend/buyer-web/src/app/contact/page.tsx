@@ -1,7 +1,9 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { GuestContactForm } from "@/components/cs/guest-contact-form";
 import { ContactEmail, LegalPage, Section } from "@/components/legal/legal-page";
 import { legalMetadata, requireLegalPages } from "@/lib/legal";
+import { getTranslations } from "next-intl/server";
 
 /*
  * Contact Us（设计变更 iteration-4 #140、#141）：邮箱、实体名与地址来自 sys_config site.legal.*；地址未配置时不显示占位，改为请通过邮箱联系。
@@ -10,54 +12,32 @@ import { legalMetadata, requireLegalPages } from "@/lib/legal";
  */
 /** 开关在运行时判定：动态渲染（运行时设置缓存 60 秒），避免构建期无后端把 404 固化（设计变更 iteration-4 #87）。 */
 export const dynamic = "force-dynamic";
-export const metadata = legalMetadata("Contact Us", "How to reach Yuanyuan customer support.");
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("page.contact");
+  return legalMetadata(t("metaTitle"), t("metaDescription"));
+}
 
 export default async function ContactPage() {
+  const t = await getTranslations("page.contact");
   const legal = await requireLegalPages();
   return (
-    <LegalPage title="Contact Us" intro={<p>We are happy to help with orders, returns, accessibility or privacy questions.</p>}>
-      <Section id="message" title="Send us a message">
-        <p>
-          Signed-in customers can{" "}
-          <Link className="text-brand-600 underline" href="/account/cases/new">
-            send a message to support
-          </Link>{" "}
-          and follow the replies under{" "}
-          <Link className="text-brand-600 underline" href="/account/cases">
-            My support requests
-          </Link>
-          . For help with a specific order, open it from{" "}
-          <Link className="text-brand-600 underline" href="/orders">
-            your orders
-          </Link>{" "}
-          and choose &quot;Contact support&quot;.
-        </p>
-        <p>Not signed in? Send us a message here and we&apos;ll reply by email.</p>
+    <LegalPage title={t("contactUs")} intro={<p>{t("weAreHappyToHelp")}</p>}>
+      <Section id="message" title={t("sendUsAMessage")}>
+        <p>{t.rich("signedInCustomersCanSend", { link: (chunks) => <Link className="text-brand-600 underline" href="/account/cases/new">{chunks}</Link>, link2: (chunks) => <Link className="text-brand-600 underline" href="/account/cases">{chunks}</Link>, link3: (chunks) => <Link className="text-brand-600 underline" href="/orders">{chunks}</Link> })}</p>
+        <p>{t("notSignedInSendUs")}</p>
         <GuestContactForm />
       </Section>
-      <Section id="email" title="Email">
-        <p>
-          Email us at <ContactEmail legal={legal} />. We usually reply within 1 business day. Please include your order
-          number if your question is about an order, and never send full card numbers by email.
-        </p>
+      <Section id="email" title={t("email")}>
+        <p>{t.rich("emailUsAtWeUsually", { contactEmail: () => <ContactEmail legal={legal} /> })}</p>
       </Section>
-      <Section id="hours" title="Hours">
-        <p>
-          Our support team answers messages Monday to Friday, 9 a.m. – 6 p.m. Pacific Time, except U.S. federal
-          holidays. You can send a message at any time.
-        </p>
+      <Section id="hours" title={t("hours")}>
+        <p>{t("ourSupportTeamAnswersMessages")}</p>
       </Section>
-      <Section id="privacy" title="Privacy requests">
-        <p>
-          To access, delete or correct your personal information, or to opt out of sale and sharing, visit{" "}
-          <Link className="text-brand-600 underline" href="/privacy-choices">
-            Your Privacy Choices
-          </Link>
-          .
-        </p>
+      <Section id="privacy" title={t("privacyRequests")}>
+        <p>{t.rich("toAccessDeleteOrCorrect", { link: (chunks) => <Link className="text-brand-600 underline" href="/privacy-choices">{chunks}</Link> })}</p>
       </Section>
-      <Section id="address" title="Company information">
-        <p>Yuanyuan is operated by {legal.entityName}.</p>
+      <Section id="address" title={t("companyInformation")}>
+        <p>{t("yuanyuanIsOperatedBy", { entityName: legal.entityName })}</p>
         {legal.address ? (
           <address className="not-italic" data-testid="legal-address">
             {legal.entityName}
@@ -65,10 +45,7 @@ export default async function ContactPage() {
             {legal.address}
           </address>
         ) : (
-          <p data-testid="legal-address-email">
-            For legal notices and written correspondence, please contact us by email at{" "}
-            <ContactEmail legal={legal} subject="Legal notice" /> and we will reply with a postal address if needed.
-          </p>
+          <p data-testid="legal-address-email">{t.rich("forLegalNoticesAndWritten", { contactEmail: () => <ContactEmail legal={legal} subject={t("legalNoticeSubject")} /> })}</p>
         )}
       </Section>
     </LegalPage>

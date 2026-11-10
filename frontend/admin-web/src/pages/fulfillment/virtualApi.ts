@@ -1,4 +1,5 @@
 import { request, type AdminComponents } from "@yuanyuan/api-client";
+import { t } from "../../i18n";
 
 type S = AdminComponents["schemas"];
 export type DeskStore = S["DeskStore"];
@@ -60,17 +61,17 @@ export const storeApi = {
 
 /** 不可核销原因（后端变体 → 中文）。 */
 export const REDEEM_BLOCK_LABELS: Record<string, string> = {
-  expired: "已过期",
-  closed: "已退款",
-  usedUp: "次数已用完",
-  notStarted: "尚未生效",
-  storeNotEligible: "本门店不适用",
-  refunding: "剩余次数退款中",
-  perRedemption: "超过单次上限",
-  insufficient: "剩余次数不足",
+  expired: t("已过期"),
+  closed: t("已退款"),
+  usedUp: t("次数已用完"),
+  notStarted: t("尚未生效"),
+  storeNotEligible: t("本门店不适用"),
+  refunding: t("剩余次数退款中"),
+  perRedemption: t("超过单次上限"),
+  insufficient: t("剩余次数不足"),
 };
 
-export const POOL_STATUS_LABELS: Record<string, string> = { AVAILABLE: "可用", ALLOCATED: "已分配", VOIDED: "已作废" };
+export const POOL_STATUS_LABELS: Record<string, string> = { AVAILABLE: t("可用"), ALLOCATED: t("已分配"), VOIDED: t("已作废") };
 
 /** 每次核销生成新的幂等键（重复提交同一键返回上次结果）。 */
 export function newRequestId(): string {

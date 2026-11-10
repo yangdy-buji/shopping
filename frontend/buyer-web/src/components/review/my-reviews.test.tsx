@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { testT } from "@/test/i18n";
 import MyReviewsPage from "@/app/account/reviews/page";
 import ReviewOptOutPage from "@/app/reviews/opt-out/page";
 import {
@@ -331,14 +332,14 @@ describe("路由与工具", () => {
   });
 
   it("文案与格式", async () => {
-    expect(reviewStatusText("PUBLISHED")).toBe("Published");
-    expect(reviewStatusText("PENDING")).toBe("Under review");
-    expect(reviewStatusText("REJECTED")).toBe("Not published");
-    expect(reviewStatusText("OTHER")).toBe("OTHER");
-    expect(reviewStatusText()).toBe("");
-    expect(rejectReasonText("SPAM")).toContain("spam");
-    expect(rejectReasonText("UNKNOWN")).toContain("guidelines");
-    expect(rejectReasonText(null)).toBe("");
+    expect(reviewStatusText("PUBLISHED", testT("lib.reviews"))).toBe("Published");
+    expect(reviewStatusText("PENDING", testT("lib.reviews"))).toBe("Under review");
+    expect(reviewStatusText("REJECTED", testT("lib.reviews"))).toBe("Not published");
+    expect(reviewStatusText("OTHER", testT("lib.reviews"))).toBe("OTHER");
+    expect(reviewStatusText(undefined, testT("lib.reviews"))).toBe("");
+    expect(rejectReasonText("SPAM", testT("lib.reviews"))).toContain("spam");
+    expect(rejectReasonText("UNKNOWN", testT("lib.reviews"))).toContain("guidelines");
+    expect(rejectReasonText(null, testT("lib.reviews"))).toBe("");
     expect(reviewDate("2026-11-02T12:00:00Z")).toBe("Nov 2, 2026");
     expect(reviewDate()).toBe("");
     expect(averageText(null)).toBe("");

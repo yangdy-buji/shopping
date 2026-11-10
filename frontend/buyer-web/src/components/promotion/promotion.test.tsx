@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { testT } from "@/test/i18n";
 import CouponCenterPage from "@/app/coupons/page";
 import MyCouponsPage from "@/app/account/coupons/page";
 import { CouponSection } from "@/components/trade/coupon-section";
@@ -58,20 +59,20 @@ const mine = {
 
 describe("券文案", () => {
   it("券面、门槛、到期与错误码", () => {
-    expect(couponHeadline({ type: "AMOUNT_OFF", faceValue: usd("5.00") })).toBe("$5.00 off");
-    expect(couponHeadline({ type: "PERCENT_OFF", percentOff: "10", maxDiscount: usd("20.00") })).toBe("10% off (up to $20.00)");
-    expect(couponHeadline({ type: "PERCENT_OFF", percentOff: "15" })).toBe("15% off");
-    expect(couponHeadline({ type: "SHIPPING_OFF" })).toBe("Free shipping");
-    expect(couponHeadline({ type: "SHIPPING_OFF", faceValue: usd("8.00") })).toBe("Up to $8.00 off shipping");
-    expect(couponCondition({ threshold: usd("50.00") })).toBe("On orders of $50.00+");
-    expect(couponCondition({ threshold: usd("0.00") })).toBe("No minimum");
-    expect(couponCondition({})).toBe("No minimum");
-    expect(expiryText("2026-12-31T20:00:00Z")).toBe("Expires Dec 31, 2026");
-    expect(expiryText(undefined)).toBe("");
+    expect(couponHeadline({ type: "AMOUNT_OFF", faceValue: usd("5.00") }, testT("lib.promotion"))).toBe("$5.00 off");
+    expect(couponHeadline({ type: "PERCENT_OFF", percentOff: "10", maxDiscount: usd("20.00") }, testT("lib.promotion"))).toBe("10% off (up to $20.00)");
+    expect(couponHeadline({ type: "PERCENT_OFF", percentOff: "15" }, testT("lib.promotion"))).toBe("15% off");
+    expect(couponHeadline({ type: "SHIPPING_OFF" }, testT("lib.promotion"))).toBe("Free shipping");
+    expect(couponHeadline({ type: "SHIPPING_OFF", faceValue: usd("8.00") }, testT("lib.promotion"))).toBe("Up to $8.00 off shipping");
+    expect(couponCondition({ threshold: usd("50.00") }, testT("lib.promotion"))).toBe("On orders of $50.00+");
+    expect(couponCondition({ threshold: usd("0.00") }, testT("lib.promotion"))).toBe("No minimum");
+    expect(couponCondition({}, testT("lib.promotion"))).toBe("No minimum");
+    expect(expiryText("2026-12-31T20:00:00Z", testT("lib.promotion"))).toBe("Expires Dec 31, 2026");
+    expect(expiryText(undefined, testT("lib.promotion"))).toBe("");
     for (const code of ["PROMO_CLAIM_LIMIT", "PROMO_TEMPLATE_EXHAUSTED", "PROMO_NOT_CLAIMABLE", "PROMO_CODE_CHALLENGE_REQUIRED", "COMMON_UNAUTHENTICATED"]) {
-      expect(couponErrorText(code, "x")).not.toBe("x");
+      expect(couponErrorText(code, "x", testT("lib.promotion"))).not.toBe("x");
     }
-    expect(couponErrorText("OTHER", "fallback")).toBe("fallback");
+    expect(couponErrorText("OTHER", "fallback", testT("lib.promotion"))).toBe("fallback");
   });
 });
 

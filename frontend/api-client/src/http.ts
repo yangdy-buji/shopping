@@ -6,6 +6,8 @@ import { ApiError, networkError, toApiError } from "./errors";
  * - 非 GET 请求带 X-XSRF-TOKEN（取自可读 Cookie XSRF-TOKEN；API 与鉴权规范 §7）
  * - 有副作用的 POST 可带 Idempotency-Key（§5）
  * - 失败统一抛 ApiError（code、message、traceId）
+ * - 带 Accept-Language：调用方没给时取页面语言 <html lang>（买家端按 Cookie / 浏览器语言协商出的界面语言，管理后台为 zh-CN），
+ *   后端按它选错误文案的语言（common I18nConfiguration，i18n-plan §4.1），两端同一语言
  */
 export interface RequestOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
@@ -19,6 +21,11 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 export function readCookie(name: string, cookie = typeof document === "undefined" ? "" : document.cookie) {
   const match = cookie.split("; ").find((c) => c.startsWith(name + "="));
   return match ? decodeURIComponent(match.slice(name.length + 1)) : undefined;
+}
+
+/** 页面语言（<html lang>）；服务端渲染时没有 document，由调用方显式传 Accept-Language。 */
+export function pageLanguage(): string | undefined {
+  return typeof document === "undefined" ? undefined : document.documentElement?.lang || undefined;
 }
 
 export function newIdempotencyKey(): string {
@@ -43,6 +50,10 @@ async function send<T>(path: string, options: RequestOptions): Promise<T> {
   const { body, idempotencyKey, baseUrl = "", headers, method = "GET", ...rest } = options;
   const h = new Headers(headers);
   h.set("Accept", "application/json");
+  if (!h.has("Accept-Language")) {
+    const lang = pageLanguage();
+    if (lang) h.set("Accept-Language", lang);
+  }
   if (body !== undefined) h.set("Content-Type", "application/json");
   if (!SAFE_METHODS.has(method.toUpperCase())) {
     const xsrf = readCookie("XSRF-TOKEN");

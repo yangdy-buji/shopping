@@ -1,4 +1,5 @@
 import { newIdempotencyKey, request, type AdminComponents } from "@yuanyuan/api-client";
+import { t } from "../../i18n";
 
 type S = AdminComponents["schemas"];
 export type SvcProvider = S["SvcProviderRow"];
@@ -118,21 +119,21 @@ export const serviceAdminApi = {
 };
 
 export const SERVICE_TYPES = [
-  { value: "DELIVERY_INSTALL", label: "送装一体" },
-  { value: "INSTALL", label: "安装" },
-  { value: "ASSEMBLY", label: "组装" },
-  { value: "HAUL_AWAY", label: "旧机回收" },
-  { value: "DELIVERY_UPGRADE", label: "送到指定房间" },
+  { value: "DELIVERY_INSTALL", label: t("送装一体") },
+  { value: "INSTALL", label: t("安装") },
+  { value: "ASSEMBLY", label: t("组装") },
+  { value: "HAUL_AWAY", label: t("旧机回收") },
+  { value: "DELIVERY_UPGRADE", label: t("送到指定房间") },
 ];
 
 export const WORK_ORDER_STATUS: Record<string, string> = {
-  PENDING_SCHEDULE: "待预约",
-  SCHEDULED: "待派单",
-  DISPATCHED: "已派单",
-  IN_PROGRESS: "服务中",
-  COMPLETED: "已完工",
-  FAILED: "失败",
-  CANCELLED: "已取消",
+  PENDING_SCHEDULE: t("待预约"),
+  SCHEDULED: t("待派单"),
+  DISPATCHED: t("已派单"),
+  IN_PROGRESS: t("服务中"),
+  COMPLETED: t("已完工"),
+  FAILED: t("失败"),
+  CANCELLED: t("已取消"),
 };
 
 export const LICENSE_TYPES = ["GENERAL_LIABILITY", "WORKERS_COMP", "STATE_CONTRACTOR", "EPA_608", "STATE_TRADE", "BACKGROUND_CHECK"];
@@ -141,22 +142,22 @@ export const LICENSE_TYPES = ["GENERAL_LIABILITY", "WORKERS_COMP", "STATE_CONTRA
 export function recordOptions(status?: string): { value: string; label: string }[] {
   if (status === "DISPATCHED") {
     return [
-      { value: "STARTED", label: "开工" },
-      { value: "BUYER_NO_SHOW", label: "买家爽约" },
-      { value: "TECHNICIAN_NO_SHOW", label: "技师爽约（改派）" },
-      { value: "SITE_NOT_READY", label: "现场不具备条件" },
+      { value: "STARTED", label: t("开工") },
+      { value: "BUYER_NO_SHOW", label: t("买家爽约") },
+      { value: "TECHNICIAN_NO_SHOW", label: t("技师爽约（改派）") },
+      { value: "SITE_NOT_READY", label: t("现场不具备条件") },
     ];
   }
   if (status === "IN_PROGRESS") {
     return [
-      { value: "COMPLETED", label: "完工" },
-      { value: "BUYER_NO_SHOW", label: "买家爽约" },
-      { value: "SITE_NOT_READY", label: "现场不具备条件" },
-      { value: "PRODUCT_DAMAGED", label: "商品损坏" },
+      { value: "COMPLETED", label: t("完工") },
+      { value: "BUYER_NO_SHOW", label: t("买家爽约") },
+      { value: "SITE_NOT_READY", label: t("现场不具备条件") },
+      { value: "PRODUCT_DAMAGED", label: t("商品损坏") },
     ];
   }
   if (status === "SCHEDULED") {
-    return [{ value: "TECHNICIAN_NO_SHOW", label: "改派" }];
+    return [{ value: "TECHNICIAN_NO_SHOW", label: t("改派") }];
   }
   return [];
 }

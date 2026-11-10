@@ -1,4 +1,5 @@
 import { request, newIdempotencyKey, type BuyerComponents } from "@yuanyuan/api-client";
+import type { Translator } from "@/i18n/types";
 
 type S = BuyerComponents["schemas"];
 export type AfsEligibility = S["AfsEligibility"];
@@ -11,6 +12,13 @@ export type AfsApplyRequest = S["AfsApplyRequest"];
 export type AfsNotReceivedRequest = S["AfsNotReceivedRequest"];
 
 const BUYER = "/api/buyer/v1/aftersales";
+
+/** 直传对象存储失败（展示文案由组件按 common.uploadFailed 取，不在 lib 写死英文）。 */
+export class UploadError extends Error {
+  constructor() {
+    super("UPLOAD_FAILED");
+  }
+}
 
 /** 售后接口（浏览器直接调用同域 /api/buyer，写操作带 Idempotency-Key）。 */
 export const aftersaleApi = {
@@ -50,41 +58,17 @@ export const aftersaleApi = {
       body: { contentType: file.type, contentLength: file.size },
     });
     const res = await fetch(put.uploadUrl ?? "", { method: "PUT", body: file, headers: { "Content-Type": file.type } });
-    if (!res.ok) throw new Error("Upload failed. Please try again.");
+    if (!res.ok) throw new UploadError();
     return put.fileKey ?? "";
   },
 };
 
-/** 售后状态（买家口径）。 */
-export const AFS_STATUS: Record<string, string> = {
-  INTERCEPTING: "Canceling your order",
-  WAIT_SELLER_AUDIT: "Under review",
-  WAIT_BUYER_RETURN: "Approved · ship your return",
-  WAIT_SELLER_RECEIVE: "Return on its way",
-  REJECTED: "Not approved",
-  REFUNDING: "Refund in progress",
-  REFUNDED: "Refunded",
-  RESHIPPING: "Replacement on the way",
-  RESHIPPED: "Replacement shipped",
-  CLOSED: "Closed",
-};
+/** 售后状态、类型、退回方式与进度的买家文案在 lib.aftersale.{status|type|returnMethod|progress}.{码}。 */
 
-export const AFS_TYPE: Record<string, string> = {
-  REFUND_ONLY_UNSHIPPED: "Cancel item",
-  REFUND_ONLY_SHIPPED: "Refund only",
-  RETURN_REFUND: "Return for refund",
-  RESHIP: "Replacement",
-};
 
-export const RETURN_METHOD: Record<string, string> = {
-  PREPAID_LABEL: "Print a prepaid label",
-  QR_CODE: "QR code (no printer needed)",
-  BUYER_SELF: "I'll ship it myself",
-  RETURNLESS: "Keep the item, get a refund",
-};
 
 /** 进度时间线的步骤（买家端 #14：已批准 → 待寄回 → 运输中 → 已到仓 → 已退款）。 */
-export const PROGRESS = ["Approved", "Ship back", "In transit", "Received", "Refunded"];
+export const PROGRESS = ["approved", "shipBack", "inTransit", "received", "refunded"] as const;
 
 export function progressIndex(status: string | undefined, signedAt?: string | null): number {
   switch (status) {
@@ -111,6 +95,11 @@ export function estimateRefund(maxRefundable: string | undefined, maxQuantity: s
 }
 
 /** 付款后取消：冷静期内一键取消（deadline 在未来，或后端未给截止时间），之后为申请取消。 */
-export function cancelLabel(deadline: string | undefined | null, now = Date.now()): string {
-  return !deadline || new Date(deadline).getTime() > now ? "Cancel order" : "Request cancellation";
+export function cancelLabel(deadline: string | undefined | null, t: Translator<"lib.aftersale">, now = Date.now()): string {
+  return isInstantCancel(deadline, now) ? t("cancelOrder") : t("requestCancellation");
+}
+
+/** 冷静期内（一键取消）：deadline 在未来，或后端未给截止时间。 */
+export function isInstantCancel(deadline: string | undefined | null, now = Date.now()): boolean {
+  return !deadline || new Date(deadline).getTime() > now;
 }

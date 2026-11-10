@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
 import { RequireBuyer } from "@/components/account/require-buyer";
 import { ContactSupportForm } from "@/components/cs/cases";
+import { getTranslations } from "next-intl/server";
 
-export const metadata: Metadata = { title: "Contact customer service", robots: { index: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("page.account.cases.new");
+  return { title: t("metaTitle"), robots: { index: false } };
+}
 export const dynamic = "force-dynamic";
 
 export default async function NewCasePage({ searchParams }: { searchParams: Promise<{ orderNo?: string }> }) {

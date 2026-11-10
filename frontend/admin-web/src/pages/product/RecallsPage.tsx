@@ -4,6 +4,7 @@ import { App, Button, Card, Form, Input, Modal, Select, Table, Tag } from "antd"
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { invalidIds, RECALL_STATUS, REMEDY, recallApi, splitIds, type RecallItem } from "./recallApi";
+import { t } from "../../i18n";
 
 interface OpenForm {
   productIds?: string;
@@ -19,7 +20,7 @@ interface OpenForm {
 /** id 输入框校验：任何非数字片段都报错（召回不能撤销，不静默丢弃）。 */
 function idsValidator(_: unknown, value?: string) {
   const bad = invalidIds(value);
-  return bad.length ? Promise.reject(new Error(`不是有效的 id：${bad.join("、")}`)) : Promise.resolve();
+  return bad.length ? Promise.reject(new Error(t("不是有效的 id：{{value}}", { value: bad.join("、") }))) : Promise.resolve();
 }
 
 /** 召回单列表与发起（管理后台 #18“召回单”；产品召回会封禁产品与全部商家商品）。 */
@@ -48,27 +49,26 @@ export function RecallsPage() {
         noticeText: v.noticeText,
       }),
     onSuccess: (r) => {
-      message.success("召回已发起");
+      message.success(t("召回已发起"));
       setOpen(false);
       form.resetFields();
       qc.invalidateQueries({ queryKey: ["recalls"] });
       if (r.recallNo) navigate(`/recalls/${r.recallNo}`);
     },
-    onError: (e) => message.error(errorMessage(e, "发起召回失败")),
+    onError: (e) => message.error(errorMessage(e, t("发起召回失败"))),
   });
 
   return (
     <Card
-      title="召回单"
+      title={t("召回单")}
       extra={
         <Button type="primary" danger onClick={() => setOpen(true)}>
-          发起召回
-        </Button>
+          {t("发起召回")}</Button>
       }
     >
       <Select
         allowClear
-        placeholder="状态"
+        placeholder={t("状态")}
         style={{ width: 160, marginBottom: 16 }}
         value={status}
         onChange={(v) => {
@@ -92,63 +92,62 @@ export function RecallsPage() {
         }}
         columns={[
           {
-            title: "召回单号",
+            title: t("召回单号"),
             dataIndex: "recallNo",
             render: (no: string) => <Link to={`/recalls/${no}`}>{no}</Link>,
           },
-          { title: "标题", dataIndex: "title" },
+          { title: t("标题"), dataIndex: "title" },
           {
-            title: "补救方式",
+            title: t("补救方式"),
             dataIndex: "remedy",
             render: (r: string) => REMEDY[r] ?? r,
           },
           {
-            title: "CPSC 编号",
+            title: t("CPSC 编号"),
             dataIndex: "cpscRef",
             render: (v?: string) => v || "—",
           },
           {
-            title: "范围",
-            render: (_, r) => `${r.productIds?.length ?? 0} 个产品 / ${r.offerIds?.length ?? 0} 个商品`,
+            title: t("范围"),
+            render: (_, r) => t("{{value}} 个产品 / {{value2}} 个商品", { value: r.productIds?.length ?? 0, value2: r.offerIds?.length ?? 0 }),
           },
           {
-            title: "状态",
+            title: t("状态"),
             dataIndex: "status",
             render: (s: string) => <Tag color={RECALL_STATUS[s]?.color}>{RECALL_STATUS[s]?.label ?? s}</Tag>,
           },
           {
-            title: "发起时间",
+            title: t("发起时间"),
             dataIndex: "createdAt",
             render: (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : ""),
           },
         ]}
       />
       <Modal
-        title="发起召回"
+        title={t("发起召回")}
         open={open}
-        okText="发起召回"
+        okText={t("发起召回")}
         okButtonProps={{ danger: true, loading: create.isPending }}
         onOk={() => form.submit()}
         onCancel={() => setOpen(false)}
         width={640}
       >
         <p style={{ color: "#cf1322" }}>
-          按产品召回会封禁产品并下架全部商家商品；已付款未发货的订单行自动拦截退款，已发货的买家会收到召回通知并可申请补救（免退货）。
-        </p>
+          {t("按产品召回会封禁产品并下架全部商家商品；已付款未发货的订单行自动拦截退款，已发货的买家会收到召回通知并可申请补救（免退货）。")}</p>
         <Form<OpenForm> form={form} layout="vertical" onFinish={(v) => create.mutate(v)} initialValues={{ remedy: "REFUND" }}>
-          <Form.Item name="productIds" label="产品 id（按产品召回，多个用逗号或换行分隔）" rules={[{ validator: idsValidator }]}>
+          <Form.Item name="productIds" label={t("产品 id（按产品召回，多个用逗号或换行分隔）")} rules={[{ validator: idsValidator }]}>
             <Input.TextArea rows={2} />
           </Form.Item>
-          <Form.Item name="offerIds" label="商品 offer id（只召回指定商品）" rules={[{ validator: idsValidator }]}>
+          <Form.Item name="offerIds" label={t("商品 offer id（只召回指定商品）")} rules={[{ validator: idsValidator }]}>
             <Input.TextArea rows={2} />
           </Form.Item>
-          <Form.Item name="title" label="公告标题（英文，买家可见）" rules={[{ required: true, max: 200 }]}>
+          <Form.Item name="title" label={t("公告标题（英文，买家可见）")} rules={[{ required: true, max: 200 }]}>
             <Input />
           </Form.Item>
-          <Form.Item name="hazard" label="危害说明（英文）" rules={[{ required: true, max: 512 }]}>
+          <Form.Item name="hazard" label={t("危害说明（英文）")} rules={[{ required: true, max: 512 }]}>
             <Input.TextArea rows={2} />
           </Form.Item>
-          <Form.Item name="remedy" label="补救方式" rules={[{ required: true }]}>
+          <Form.Item name="remedy" label={t("补救方式")} rules={[{ required: true }]}>
             <Select
               options={Object.entries(REMEDY).map(([value, label]) => ({
                 value,
@@ -156,13 +155,13 @@ export function RecallsPage() {
               }))}
             />
           </Form.Item>
-          <Form.Item name="cpscRef" label="CPSC 编号" rules={[{ max: 64 }]}>
+          <Form.Item name="cpscRef" label={t("CPSC 编号")} rules={[{ max: 64 }]}>
             <Input />
           </Form.Item>
-          <Form.Item name="noticeUrl" label="外部公告链接" rules={[{ type: "url", max: 512 }]}>
+          <Form.Item name="noticeUrl" label={t("外部公告链接")} rules={[{ type: "url", max: 512 }]}>
             <Input placeholder="https://www.cpsc.gov/Recalls/…" />
           </Form.Item>
-          <Form.Item name="noticeText" label="公告正文（英文，买家可见）" rules={[{ required: true, max: 5000 }]}>
+          <Form.Item name="noticeText" label={t("公告正文（英文，买家可见）")} rules={[{ required: true, max: 5000 }]}>
             <Input.TextArea rows={5} />
           </Form.Item>
         </Form>

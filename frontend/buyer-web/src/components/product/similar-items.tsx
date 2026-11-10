@@ -1,6 +1,7 @@
 import { formatMoney } from "@yuanyuan/api-client";
 import Link from "next/link";
 import type { ProductPage } from "@/lib/product";
+import { useTranslations } from "next-intl";
 
 type SimilarItem = NonNullable<ProductPage["similar"]>[number];
 
@@ -9,12 +10,11 @@ type SimilarItem = NonNullable<ProductPage["similar"]>[number];
  * 价格与列表同口径；隐藏价格的款显示“加入购物车查看价格”。搜索不可用时后端返回空，本区块不渲染。
  */
 export function SimilarItems({ items }: { items: SimilarItem[] }) {
+  const t = useTranslations("product.similarItems");
   if (items.length === 0) return null;
   return (
     <section aria-labelledby="similar-h" className="space-y-3">
-      <h2 id="similar-h" className="text-lg font-semibold">
-        Similar items
-      </h2>
+      <h2 id="similar-h" className="text-lg font-semibold">{t("similarItems")}</h2>
       <ul className="grid grid-cols-2 gap-4 md:grid-cols-4">
         {items.map((i) => (
           <li key={i.productId} className="rounded-lg border border-line p-3">
@@ -30,8 +30,8 @@ export function SimilarItems({ items }: { items: SimilarItem[] }) {
               <span className="text-sm font-medium">{i.title}</span>
               <span className="text-sm">
                 {i.priceHidden || !i.minPrice
-                  ? "See price in cart"
-                  : formatMoney({ amount: i.minPrice.amount ?? "0", currency: i.minPrice.currency ?? "USD" })}
+                  ? t("seePriceInCart")
+                  : formatMoney({ amount: i.minPrice.amount ?? "0", currency: i.minPrice.currency ?? t("uSD") })}
               </span>
             </Link>
           </li>

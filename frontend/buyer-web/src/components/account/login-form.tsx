@@ -7,8 +7,8 @@ import { useChallenge } from "@/components/challenge/challenge";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/text-field";
 import { accountApi, safeNext } from "@/lib/account";
-import { GENERIC_ERROR } from "@/lib/copy";
 import { useSession } from "@/lib/session";
+import { useTranslations } from "next-intl";
 
 type Step = { kind: "email" } | { kind: "code"; challengeId: string; email: string } | { kind: "bind"; challengeId: string; maskedEmail: string };
 
@@ -17,19 +17,21 @@ type Step = { kind: "email" } | { kind: "code"; challengeId: string; email: stri
  * 社交账号与已有邮箱账号相同时，回调带 social=bind，在这里输入发到该邮箱的验证码完成绑定。
  */
 export function LoginForm() {
+  const tg = useTranslations("common");
+  const tr = useTranslations("account.loginForm");
   const params = useSearchParams();
   const router = useRouter();
   const next = safeNext(params.get("next"));
   const [step, setStep] = useState<Step>(() =>
     params.get("social") === "bind" && params.get("challengeId")
-      ? { kind: "bind", challengeId: params.get("challengeId")!, maskedEmail: params.get("email") ?? "your email" }
+      ? { kind: "bind", challengeId: params.get("challengeId")!, maskedEmail: params.get("email") ?? tr("yourEmailFallback") }
       : { kind: "email" },
   );
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [marketing, setMarketing] = useState(false);
   const [error, setError] = useState<string | undefined>(() =>
-    params.get("social") === "error" ? "We couldn't sign you in with that account. Please try again or use your email." : undefined,
+    params.get("social") === "error" ? tr("socialSignInFailed") : undefined,
   );
   const [busy, setBusy] = useState(false);
   const [cooldown, setCooldown] = useState(0);
@@ -60,10 +62,10 @@ export function LoginForm() {
       await action();
     } catch (e) {
       if (challenge.handle(e)) {
-        setError("Please complete the security check below, then try again.");
+        setError(tr("challengeRequired"));
         return;
       }
-      setError(errorMessage(e, GENERIC_ERROR));
+      setError(errorMessage(e, tg("genericError")));
       if (e instanceof ApiError && e.code === "AUTH_OTP_COOLDOWN") setCooldown(60);
     } finally {
       setBusy(false);
@@ -102,16 +104,12 @@ export function LoginForm() {
 
   return (
     <div className="mx-auto max-w-sm space-y-6">
-      <h1 className="text-2xl font-semibold">{step.kind === "bind" ? "Confirm it's you" : "Sign in or create an account"}</h1>
+      <h1 className="text-2xl font-semibold">{step.kind === "bind" ? tr("confirmItsYou") : tr("signInOrCreateAn")}</h1>
       {params.get("reauth") === "1" && (
-        <p role="status" className="rounded border border-line p-3 text-sm">
-          For your security, please sign in again to continue.
-        </p>
+        <p role="status" className="rounded border border-line p-3 text-sm">{tr("forYourSecurityPleaseSign")}</p>
       )}
       {params.get("revoked") === "1" && (
-        <p role="status" className="rounded border border-line p-3 text-sm">
-          That device has been signed out.
-        </p>
+        <p role="status" className="rounded border border-line p-3 text-sm">{tr("thatDeviceHasBeenSigned")}</p>
       )}
       {error && (
         <p role="alert" className="rounded border border-danger-600 p-3 text-sm text-danger-600">
@@ -121,26 +119,18 @@ export function LoginForm() {
 
       {step.kind === "email" && (
         <form onSubmit={sendCode} className="space-y-4" noValidate>
-          <TextField label="Email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <TextField label={tr("email")} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
           {challenge.widget}
-          <Button type="submit" loading={busy} className="w-full" disabled={!email || (challenge.required && !challenge.token)}>
-            Continue
-          </Button>
-          <p className="text-xs text-ink-muted">
-            By continuing, you agree to our <a href="/policies/terms" className="underline">Terms of Use</a> and acknowledge our{" "}
-            <a href="/policies/privacy" className="underline">Privacy Policy</a> and{" "}
-            <a href="/policies/notice-at-collection" className="underline">Notice at Collection</a>.
-          </p>
+          <Button type="submit" loading={busy} className="w-full" disabled={!email || (challenge.required && !challenge.token)}>{tr("continue")}</Button>
+          <p className="text-xs text-ink-muted">{tr.rich("byContinuingYouAgreeTo", { link: (chunks) => <a href="/policies/terms" className="underline">{chunks}</a>, link2: (chunks) => <a href="/policies/privacy" className="underline">{chunks}</a>, link3: (chunks) => <a href="/policies/notice-at-collection" className="underline">{chunks}</a> })}</p>
         </form>
       )}
 
       {(step.kind === "code" || step.kind === "bind") && (
         <form onSubmit={verify} className="space-y-4" noValidate>
-          <p className="text-sm">
-            We sent a 6-digit code to <strong>{step.kind === "code" ? step.email : step.maskedEmail}</strong>. It expires in 10 minutes.
-          </p>
+          <p className="text-sm">{tr("weSentA6Digit")}<strong>{step.kind === "code" ? step.email : step.maskedEmail}</strong>{tr("itExpiresIn10Minutes")}</p>
           <TextField
-            label="Verification code"
+            label={tr("verificationCode")}
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={6}
@@ -151,20 +141,18 @@ export function LoginForm() {
           {step.kind === "code" && (
             <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" checked={marketing} onChange={(e) => setMarketing(e.target.checked)} className="mt-1" />
-              <span>Email me deals and product news. You can unsubscribe anytime.</span>
+              <span>{tr("emailMeDealsAndProduct")}</span>
             </label>
           )}
           {challenge.widget}
           <Button type="submit" loading={busy} className="w-full" disabled={code.length !== 6 || (challenge.required && !challenge.token)}>
-            {step.kind === "bind" ? "Confirm and sign in" : "Sign in"}
+            {step.kind === "bind" ? tr("confirmAndSignIn") : tr("signIn")}
           </Button>
           {step.kind === "code" && (
             <div className="flex justify-between text-sm">
-              <button type="button" className="underline" onClick={() => setStep({ kind: "email" })}>
-                Use a different email
-              </button>
+              <button type="button" className="underline" onClick={() => setStep({ kind: "email" })}>{tr("useADifferentEmail")}</button>
               <button type="button" className="underline disabled:no-underline disabled:opacity-60" disabled={cooldown > 0 || busy} onClick={() => sendCode()}>
-                {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend code"}
+                {cooldown > 0 ? tr("resendIn", { seconds: String(cooldown) }) : tr("resendCode")}
               </button>
             </div>
           )}
@@ -173,15 +161,15 @@ export function LoginForm() {
 
       {step.kind === "email" && providers.length > 0 && (
         <div className="space-y-3">
-          <p className="text-center text-sm text-ink-muted">or</p>
+          <p className="text-center text-sm text-ink-muted">{tr("or")}</p>
           {providers.includes("google") && (
             <Button asChild variant="secondary" className="w-full">
-              <a href={`/api/buyer/v1/auth/google/authorize?next=${encodeURIComponent(next)}`}>Continue with Google</a>
+              <a href={`/api/buyer/v1/auth/google/authorize?next=${encodeURIComponent(next)}`}>{tr("continueWithGoogle")}</a>
             </Button>
           )}
           {providers.includes("apple") && (
             <Button asChild variant="secondary" className="w-full">
-              <a href={`/api/buyer/v1/auth/apple/authorize?next=${encodeURIComponent(next)}`}>Continue with Apple</a>
+              <a href={`/api/buyer/v1/auth/apple/authorize?next=${encodeURIComponent(next)}`}>{tr("continueWithApple")}</a>
             </Button>
           )}
         </div>

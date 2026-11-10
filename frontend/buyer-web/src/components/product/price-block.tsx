@@ -1,28 +1,31 @@
 import { formatSaleEnds, money, strikeLabel, type ProductOffer } from "@/lib/product";
+import { useTranslations } from "next-intl";
 
 /**
  * 价格展示（价格模型“划线价规则”、买家端全局规范）：美元、不含税；划线价只在价格模块判定有效时出现，标注依据（Was / MSRP）；
  * 限时价标注截止时间（洛杉矶时区）；隐藏价格的 offer 不展示金额。前端只展示，不做金额运算（不显示自算的折扣）。
  */
 export function PriceBlock({ offer }: { offer: ProductOffer | undefined }) {
+  const tpr = useTranslations("lib.product");
+  const t = useTranslations("product.priceBlock");
   if (!offer) return null;
   if (offer.priceHidden) {
-    return <p className="text-lg font-medium">See price in cart</p>;
+    return <p className="text-lg font-medium">{t("seePriceInCart")}</p>;
   }
   const p = offer.price;
   if (!p?.unitPrice) {
-    return <p className="text-ink-muted">Price not available</p>;
+    return <p className="text-ink-muted">{t("priceNotAvailable")}</p>;
   }
-  const label = strikeLabel(p.strikeType);
+  const label = strikeLabel(p.strikeType, tpr);
   const sale = p.source === "SALE";
   return (
     <div className="space-y-1" data-testid="price-block">
       {sale && (
-        <p className="inline-block rounded bg-danger-600 px-2 py-0.5 text-xs font-semibold text-white">Limited-time deal</p>
+        <p className="inline-block rounded bg-danger-600 px-2 py-0.5 text-xs font-semibold text-white">{t("limitedTimeDeal")}</p>
       )}
       <p className="flex flex-wrap items-baseline gap-x-3">
         <span className="text-3xl font-semibold" data-testid="unit-price">
-          <span className="sr-only">Price: </span>
+          <span className="sr-only">{t("price")}</span>
           {money(p.unitPrice)}
         </span>
         {label && p.strikePrice && (
@@ -32,11 +35,10 @@ export function PriceBlock({ offer }: { offer: ProductOffer | undefined }) {
         )}
       </p>
       {sale && p.saleEndsAt && (
-        <p className="text-sm text-ink-muted" data-testid="sale-ends">
-          Deal ends {formatSaleEnds(p.saleEndsAt)}
+        <p className="text-sm text-ink-muted" data-testid="sale-ends">{t("dealEnds", { saleEndsAt: formatSaleEnds(p.saleEndsAt) })}
         </p>
       )}
-      <p className="text-xs text-ink-muted">Price shown before tax.</p>
+      <p className="text-xs text-ink-muted">{t("priceShownBeforeTax")}</p>
     </div>
   );
 }
