@@ -66,6 +66,8 @@ webhook 负载为 Grafana 标准 webhook JSON（`status`、`alerts[].labels.aler
 
 staging 验证记录（2026-11-02，协调人）：`OBS=1 DEPLOY_ENV=staging scripts/deploy-dev-local.sh` 后 lgtm 读到 SMTP（mail.oqumail.com:587，STARTTLS）；第 2 步联系点 `shop-email` 测试通知经 Grafana SMTP 发往 alert@voyageseekllc.com，API 返回 success（7.2 秒）；第 3 步停 `shop-staging-worker-1`：40 秒 Pending、161 秒 Alerting（P1“worker 实例全部不可用”，发 firing 邮件），221 秒启动 worker，341 秒恢复 Normal（发 resolved 邮件）。用户确认 alert@voyageseekllc.com 收到全部 4 封（连通性测试、TestAlert、worker firing、worker resolved），“告警可达”达成。此前另用 smtplib 从 staging.secrets 发出连通性测试邮件，服务器接受。完成前上线检查表的“告警可达”不记为达成。生产上线后对 prod Grafana 再做第 2 步。
 
+staging 复验（2026-11-10，协调人，main 572f3ea，36 条规则全部加载）：13:04 UTC 停 `shop-staging-opensearch-1`，13:05 Pending，13:08 Firing（P2“OpenSearch 不可用”，`for: 3m`），13:08:23 联系点 `shop-email` 经 SMTP 投递成功（3.3 秒，无错误）；13:08 启动 OpenSearch，13:09 回到 Normal，13:13:23 投递 resolved。用户确认 alert@voyageseekllc.com 收到两封。查投递结果：`curl -u admin:<密码> http://localhost:13001/api/alertmanager/grafana/config/api/v1/receivers` 的 `lastNotifyAttempt` / `lastNotifyAttemptError`。同次在 `/otel-lgtm/grafana/data/log/grafana.log` 发现 9 条规则的注解模板展开失败（`$$labels`，见 iteration-5 #601），已改为 `.Labels` / `.Values` 并由 `scripts/check-alert-rules.py` 拦截。
+
 本地验证（2026-11-02，临时容器 i4prod-lgtm + i4prod-mailpit）：先用旧 provisioning 文件启动（联系点 `shop-mailpit`、`shop-webhook`），再换新文件、同一数据卷重建：联系点变为 `shop-email` / `shop-email-webhook` / `shop-webhook`，`shop-mailpit` 被删除，通知策略 receiver = `shop-email`；全新数据卷启动结果相同（删除不存在的联系点不报错）；对 `shop-email` 发测试通知，Mailpit 收到 `grafana-alerts@example.test -> alert@voyageseekllc.com | [FIRING:1] TestAlert Grafana`（`GF_SMTP_STARTTLS_POLICY=OpportunisticStartTLS`）。
 
 ## 规则表
