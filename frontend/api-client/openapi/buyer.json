@@ -262,6 +262,56 @@
         ]
       }
     },
+    "/api/buyer/v1/account/profile": {
+      "get": {
+        "operationId": "get",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "我的资料",
+        "tags": [
+          "buyer-account"
+        ]
+      },
+      "put": {
+        "operationId": "update_1",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "修改资料（昵称 1–50 字符，去首尾空白；与当前值相同不写库）；不合规 400 USER_PROFILE_INVALID",
+        "tags": [
+          "buyer-account"
+        ]
+      }
+    },
     "/api/buyer/v1/account/recalls": {
       "get": {
         "operationId": "list_8",
@@ -1418,7 +1468,7 @@
             "description": "OK"
           }
         },
-        "summary": "当前买家会话；未登录返回 401",
+        "summary": "当前买家会话；未登录、账号已封禁或注销返回 401（每次复核账号状态，显示名取最新）",
         "tags": [
           "buyer-auth"
         ]
@@ -2302,7 +2352,7 @@
     },
     "/api/buyer/v1/checkout/sessions/{sid}": {
       "get": {
-        "operationId": "get",
+        "operationId": "get_1",
         "parameters": [
           {
             "in": "path",
@@ -9625,6 +9675,28 @@
             "items": {
               "$ref": "#/components/schemas/Dimension"
             }
+          }
+        }
+      },
+      "ProfileResponse": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "nickname": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          }
+        }
+      },
+      "ProfileUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "nickname": {
+            "type": "string"
           }
         }
       },

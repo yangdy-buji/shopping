@@ -357,6 +357,7 @@
     },
     "accountOverview": {
       "yourAccount": "Your account",
+      "profile": "Profile",
       "addresses": "Addresses",
       "manageYourAddresses": "Manage your addresses",
       "paymentMethods": "Payment methods",
@@ -563,6 +564,16 @@
         "BACK_IN_STOCK_EMAIL": "back-in-stock emails",
         "DEFAULT": "these emails"
       }
+    },
+    "profile": {
+      "nameLabel": "Your name",
+      "nameHint": "Shown in the header and on reviews you post. Up to 50 characters.",
+      "save": "Save",
+      "saved": "Your name has been updated.",
+      "nameRequired": "Please enter your name.",
+      "nameTooLong": "Your name can be up to 50 characters.",
+      "email": "Email",
+      "loadError": "We couldn't load your profile. Please refresh the page."
     }
   },
   "aftersale": {

@@ -34,6 +34,12 @@ describe("filterMenu", () => {
     expect(menu[1].children?.map((c) => c.path)).toEqual(["/risk"]);
   });
 
+  it("shows 买家账号 under 资金与风控 with user:read (客服 has it without risk:manage)", () => {
+    const menu = filterMenu(MENU, new Set(["user:read"]));
+    expect(menu.map((m) => m.key)).toEqual(["dashboard", "finance-risk"]);
+    expect(menu[1].children?.map((c) => c.path)).toEqual(["/buyers"]);
+  });
+
   it("shows 账本查询 under 资金与风控 with settlement:read", () => {
     const menu = filterMenu(MENU, new Set(["settlement:read", "risk:manage"]));
     expect(menu[1].children?.map((c) => c.path)).toEqual(["/settlement/ledger", "/settlement/reports", "/settlement/reconciliation", "/risk"]);

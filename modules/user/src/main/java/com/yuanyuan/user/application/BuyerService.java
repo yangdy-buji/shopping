@@ -1,6 +1,7 @@
 package com.yuanyuan.user.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.channel.logistics.api.AddressVerifier;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
@@ -8,6 +9,8 @@ import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.user.api.BuyerApi;
 import com.yuanyuan.user.api.UserError;
 import com.yuanyuan.user.domain.AddressNormalizer;
+import com.yuanyuan.user.domain.BuyerProfileRules;
+import com.yuanyuan.user.domain.BuyerStatus;
 import com.yuanyuan.user.infrastructure.UserAddressMapper;
 import com.yuanyuan.user.infrastructure.UserAddressRow;
 import com.yuanyuan.user.infrastructure.UserMapper;
@@ -52,6 +55,41 @@ class BuyerService implements BuyerApi {
             throw new BizException(CommonError.COMMON_NOT_FOUND);
         }
         return new BuyerView(u.id, u.email, u.nickname, u.status);
+    }
+
+    @Override
+    public BuyerView updateProfile(long userId, UpdateProfileCommand cmd) {
+        if (cmd != null && cmd.avatarUrl() != null && !cmd.avatarUrl().isBlank()) {
+            throw new BizException(
+                    UserError.USER_PROFILE_INVALID,
+                    MessageText.variant(UserError.USER_PROFILE_INVALID, "avatarUnsupported"));
+        }
+        String nickname = BuyerProfileRules.normalizeNickname(cmd == null ? null : cmd.nickname());
+        BuyerProfileRules.check(nickname).ifPresent(p -> {
+            throw new BizException(
+                    UserError.USER_PROFILE_INVALID, MessageText.variant(UserError.USER_PROFILE_INVALID, p.variant()));
+        });
+        UserRow u = users.selectById(userId);
+        if (u == null || BuyerStatus.CLOSED.is(u.status)) {
+            throw new BizException(CommonError.COMMON_NOT_FOUND);
+        }
+        if (nickname.equals(u.nickname)) {
+            return new BuyerView(u.id, u.email, u.nickname, u.status);
+        }
+        // 条件更新：WHERE version = 读到的版本且未注销，影响 0 行即冲突（总纲 §11）
+        int updated = users.update(
+                null,
+                new UpdateWrapper<UserRow>()
+                        .eq("id", userId)
+                        .eq("version", u.version)
+                        .ne("status", BuyerStatus.CLOSED.name())
+                        .set("nickname", nickname)
+                        .set("version", u.version + 1)
+                        .set("updated_at", now()));
+        if (updated == 0) {
+            throw new BizException(CommonError.COMMON_CONFLICT);
+        }
+        return new BuyerView(u.id, u.email, nickname, u.status);
     }
 
     @Override

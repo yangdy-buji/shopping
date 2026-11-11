@@ -43,6 +43,12 @@ public record SessionPrincipal(
         return permissions != null && (permissions.contains("*") || permissions.contains(code));
     }
 
+    /** 显示名变化（买家改昵称、会话复核读到新昵称）后重新写入会话用。 */
+    public SessionPrincipal withDisplayName(String name) {
+        return new SessionPrincipal(
+                accountType, accountId, sellerId, name, permissions, authenticatedAt, absoluteExpiresAt, authSessionId);
+    }
+
     /** Spring Session 按主体名建索引，用于远程登出与员工停用时清除全部会话。 */
     public String principalName() {
         return accountType + ":" + accountId;

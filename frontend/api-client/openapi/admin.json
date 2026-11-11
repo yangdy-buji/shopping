@@ -384,7 +384,7 @@
     },
     "/api/admin/v1/aftersales/{aftersaleNo}": {
       "get": {
-        "operationId": "detail_5",
+        "operationId": "detail_6",
         "parameters": [
           {
             "in": "path",
@@ -856,6 +856,163 @@
         "summary": "修改自己的密码",
         "tags": [
           "admin-auth"
+        ]
+      }
+    },
+    "/api/admin/v1/buyers/search": {
+      "post": {
+        "operationId": "search",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuyerSearchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultBuyerItem"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "买家查询（邮箱精确匹配或买家 id，状态筛选；邮箱掩码）。条件在请求体，邮箱不进 URL",
+        "tags": [
+          "admin-buyer"
+        ]
+      }
+    },
+    "/api/admin/v1/buyers/{userId}": {
+      "get": {
+        "operationId": "detail_5",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuyerDetail"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "买家详情（含账号相关的后台操作记录）",
+        "tags": [
+          "admin-buyer"
+        ]
+      }
+    },
+    "/api/admin/v1/buyers/{userId}/ban": {
+      "post": {
+        "operationId": "ban_1",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuyerStatusRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuyerItem"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "封禁（原因必填；提交后该买家全部会话立即失效；已封禁时幂等）",
+        "tags": [
+          "admin-buyer"
+        ]
+      }
+    },
+    "/api/admin/v1/buyers/{userId}/unban": {
+      "post": {
+        "operationId": "unban_1",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuyerStatusRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuyerItem"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "解封（原因必填；恢复为正常状态，买家需重新登录）",
+        "tags": [
+          "admin-buyer"
         ]
       }
     },
@@ -7410,7 +7567,7 @@
     },
     "/api/admin/v1/orders": {
       "get": {
-        "operationId": "search",
+        "operationId": "search_1",
         "parameters": [
           {
             "in": "query",
@@ -17658,6 +17815,110 @@
           }
         }
       },
+      "BuyerDetail": {
+        "type": "object",
+        "properties": {
+          "buyer": {
+            "$ref": "#/components/schemas/BuyerItem"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BuyerHistoryItem"
+            }
+          }
+        }
+      },
+      "BuyerHistoryItem": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "operatorId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "BuyerItem": {
+        "type": "object",
+        "properties": {
+          "accountStatus": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastLoginAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "maskedEmail": {
+            "type": "string"
+          },
+          "nickname": {
+            "type": "string"
+          },
+          "registerSource": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "BuyerSearchRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          }
+        }
+      },
+      "BuyerStatusRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "CategoryItem": {
         "type": "object",
         "properties": {
@@ -22510,6 +22771,29 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/BrandAuthItem"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PageResultBuyerItem": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BuyerItem"
             }
           },
           "page": {

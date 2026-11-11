@@ -55,6 +55,13 @@ public interface AuthApi {
 
     void revokeAll(String accountType, long accountId);
 
+    /**
+     * 买家会话复核（设计 AuthApi.refresh 的等价物：一期是服务端会话，没有刷新令牌，变更 iteration-5 #701）。
+     * 账号仍可登录（同 ensureCanLogin）时返回当前显示名；已封禁、注销或不存在时吊销该买家全部会话并返回空。
+     * 调用方：web-buyer 的会话复核拦截器（节流）与 GET /auth/session。
+     */
+    java.util.Optional<String> refreshBuyerSession(long userId);
+
     // ---------- 员工 ----------
 
     AdminLoginResult adminLogin(AdminLoginCommand cmd);

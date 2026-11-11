@@ -8,10 +8,11 @@ import { ErrorState, PageSkeleton } from "@/components/ui/states";
 import { accountApi, type SessionItem } from "@/lib/account";
 import { notifySessionChanged } from "@/lib/session";
 import { notifyCartChanged } from "@/lib/trade";
+import { ProfileForm } from "./profile-form";
 import { SocialIdentities } from "./social-identities";
 import { useTranslations } from "next-intl";
 
-/** 账号概览：地址、券、客服、消息、改邮箱 / 隐私选择 / 注销入口、登录设备列表与远程登出、登出全部设备。 */
+/** 账号概览：资料（显示名）、地址、券、客服、消息、改邮箱 / 隐私选择 / 注销入口、登录设备列表与远程登出、登出全部设备。 */
 export function AccountOverview() {
   const t = useTranslations("account.accountOverview");
   const router = useRouter();
@@ -27,6 +28,10 @@ export function AccountOverview() {
   return (
     <div className="space-y-8">
       <h1 className="text-2xl font-semibold">{t("yourAccount")}</h1>
+      <section aria-labelledby="profile-h" className="space-y-2">
+        <h2 id="profile-h" className="text-lg font-semibold">{t("profile")}</h2>
+        <ProfileForm />
+      </section>
       <section aria-labelledby="addr-h" className="space-y-2">
         <h2 id="addr-h" className="text-lg font-semibold">{t("addresses")}</h2>
         <a href="/account/addresses" className="underline">{t("manageYourAddresses")}</a>

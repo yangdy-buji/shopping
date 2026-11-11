@@ -154,3 +154,9 @@
 
 ## VS Mall 改版（变更 iteration-5 #625）
 - `promotion/StoreFreeShippingController`：`GET /site/free-shipping`（@PublicEndpoint，public 60 秒，/site/ 下不下发 XSRF）→ `{active, threshold{amount,currency}, shippingMethods}`，经 promotion `StorePromotionApi`（一期卖家固定 1）；buyer-web 公告条、首页保障条、详情页据此显示包邮文案。测试 `promotion/StoreFreeShippingControllerTest`
+
+## 买家封禁与资料（2026-11-11，变更 iteration-5 #701、#705）
+- `auth/BuyerSessionRecheck`（WebMvcConfigurer + 拦截器，`/api/buyer/**`）：带买家会话的请求按会话节流复核账号状态（`AuthApi.refreshBuyerSession`；会话属性 `shop.buyerStatusCheckedAt`；间隔 `shop.auth.buyer-status-recheck` 默认 PT5M，0 = 每次）。账号不可登录时用户模块已吊销全部会话，这里作废本请求会话：@BuyerOnly 接口 401，游客可用接口按游客继续。显示名变化时重写会话主体（`SessionPrincipal.withDisplayName`）
+- `GET /auth/session` 每次复核（不节流），返回最新显示名；封禁 / 注销 401
+- `account/ProfileController`：`GET / PUT /api/buyer/v1/account/profile`（{nickname}；规则在用户模块；保存后重写当前会话显示名；不收头像与手机号）
+- 测试 `auth/BuyerSessionRecheckTest`、`account/ProfileControllerTest`；buyer-web 组件 `components/account/profile-form.tsx`（账户页 Profile 区块）

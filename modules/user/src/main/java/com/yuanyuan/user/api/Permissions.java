@@ -33,6 +33,9 @@ public final class Permissions {
     public static final String CS_CASE = "cs:case";
     public static final String FULFILLMENT_SHIP = "fulfillment:ship";
     public static final String USER_READ = "user:read";
+    /** 买家封禁与解封（管理后台 #13，敏感：封禁即吊销该买家全部会话；变更 iteration-5 #702）。 */
+    public static final String USER_BAN = "user:ban";
+
     public static final String SETTLEMENT_READ = "settlement:read";
     public static final String PRIVACY_HANDLE = "privacy:handle";
     public static final String SYSTEM_ACCOUNT = "system:account";
@@ -142,6 +145,7 @@ public final class Permissions {
             new Definition(CS_CASE, "客服工单", false),
             new Definition(FULFILLMENT_SHIP, "发货", false),
             new Definition(USER_READ, "用户查询", true),
+            new Definition(USER_BAN, "买家封禁与解封", true),
             new Definition(SETTLEMENT_READ, "资金查看", true),
             new Definition(PRIVACY_HANDLE, "隐私请求处理", true),
             new Definition(SYSTEM_ACCOUNT, "员工账号", true),

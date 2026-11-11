@@ -246,6 +246,17 @@ class AuthService implements AuthApi {
         sessions.revokeAll(accountType, accountId);
     }
 
+    @Override
+    public java.util.Optional<String> refreshBuyerSession(long userId) {
+        UserRow u = accounts.get(userId);
+        if (u == null || !com.yuanyuan.user.domain.BuyerStatus.canSignIn(u.status)) {
+            // 状态被封禁 / 注销（含绕过后台直接改库）后，下一次复核即吊销该买家全部会话（变更 iteration-5 #701）
+            sessions.revokeAll("BUYER", userId);
+            return java.util.Optional.empty();
+        }
+        return java.util.Optional.of(UserAccounts.displayName(u));
+    }
+
     // ---------- 员工 ----------
 
     @Override
