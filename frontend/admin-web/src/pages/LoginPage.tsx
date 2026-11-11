@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { adminApi, type LoginResponse } from "../api";
 import { t } from "../i18n";
+import { BrandMark } from "../layout/BrandMark";
 
 type Enroll = { enrollToken: string; otpauthUri: string; totpSecret: string };
 
@@ -43,7 +44,8 @@ export function LoginPage() {
   }
 
   return (
-    <div style={{ display: "grid", placeItems: "center", minHeight: "100vh", background: "#f5f5f5" }}>
+    <div style={{ display: "grid", placeItems: "center", alignContent: "center", gap: 8, minHeight: "100vh", background: "#F5F6F8" }}>
+      <BrandMark tone="light" />
       <Card title={enroll ? t("绑定动态验证码") : t("员工登录")} style={{ width: 400 }}>
         {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
         {!enroll ? (

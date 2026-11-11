@@ -7,8 +7,9 @@ import { ApiError } from "@yuanyuan/api-client";
 import i18n, { t } from "./i18n";
 import { antdLocale } from "./i18n/antd";
 import { router } from "./router";
+import { adminTheme } from "./theme";
 
-document.title = t("管理后台");
+document.title = `VS Mall · ${t("管理后台")}`;
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -22,7 +23,7 @@ const queryClient = new QueryClient({
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <ConfigProvider locale={antdLocale(i18n.language)} theme={{ token: { colorPrimary: "#1f5fbf" } }}>
+    <ConfigProvider locale={antdLocale(i18n.language)} theme={adminTheme}>
       <AntApp>
         <QueryClientProvider client={queryClient}>
           <RouterProvider router={router} />
