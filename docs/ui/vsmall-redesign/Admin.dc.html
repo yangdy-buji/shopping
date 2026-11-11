@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>VS Mall 管理后台</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F5F6F8}
+a{color:#0B7A73;text-decoration:none}a:hover{color:#08625C;text-decoration:underline}
+</style>
+</helmet>
+<div style="font-family: Inter, 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif; color: #14213D; background: #F5F6F8; width: 100%; display: flex; flex-wrap: wrap; min-height: 1080px">
+
+  <aside style="flex: 1 1 232px; max-width: 232px; background: #14213D; color: #C9D1E0; display: flex; flex-direction: column; gap: 4px; padding: 20px 14px">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 4px 8px 20px">
+      <svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#0B7A73"></rect><circle cx="31" cy="9" r="4" fill="#FF6B57"></circle><text x="20" y="25" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="15" fill="#FFFFFF">VS</text></svg>
+      <span style="display: flex; flex-direction: column"><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; font-size: 17px; color: #FFFFFF">vsmall<span style="color: #FF6B57">.cc</span></span><span style="font-size: 12px; color: #9AA6BD">运营后台</span></span>
+    </div>
+    <sc-for list="{{menu}}" as="m" hint-placeholder-count="9">
+      <a href="#" style="display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 10px; font-size: 14px; font-weight: 500; background: {{m.bg}}; color: {{m.color}}; text-decoration: none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{m.icon}}"></path></svg>{{m.label}}</a>
+    </sc-for>
+  </aside>
+
+  <div style="flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column">
+    <header style="background: #FFFFFF; border-bottom: 1px solid #E8EAEE; padding: 14px 28px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+      <nav aria-label="面包屑" style="font-size: 14px; color: #5B6478">工作台 / <span style="color: #14213D; font-weight: 600">仪表盘</span></nav>
+      <div style="display: flex; align-items: center; gap: 16px">
+        <label for="adm-q" style="position: absolute; left: -9999px">搜索</label>
+        <input id="adm-q" type="search" placeholder="搜索订单号、商品、买家" style="width: 280px; border: 1px solid #D9DDE4; border-radius: 8px; padding: 9px 12px; font-size: 14px; font-family: inherit">
+        <span style="display: flex; align-items: center; gap: 8px; font-size: 14px"><span style="width: 32px; height: 32px; border-radius: 999px; background: #E3F4F1; color: #08625C; font-weight: 700; display: flex; align-items: center; justify-content: center">运</span>运营 · Admin</span>
+      </div>
+    </header>
+
+    <main style="padding: 24px 28px 40px; display: flex; flex-direction: column; gap: 20px">
+      <div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px">
+        <div style="display: flex; flex-direction: column; gap: 4px">
+          <h1 style="margin: 0; font-size: 22px; font-weight: 700">早上好，今天也一起探索吧</h1>
+          <span style="font-size: 13px; color: #5B6478">业务日 2026-11-10（America/Los_Angeles）· 以下为示例数据</span>
+        </div>
+        <div style="display: flex; gap: 10px">
+          <button type="button" style="border: 1px solid #D9DDE4; background: #FFFFFF; border-radius: 8px; padding: 9px 16px; font-size: 14px; font-family: inherit">导出</button>
+          <button type="button" style="border: 0; background: #0B7A73; color: #FFFFFF; border-radius: 8px; padding: 9px 16px; font-size: 14px; font-weight: 600; font-family: inherit">+ 新建商品</button>
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px">
+        <sc-for list="{{kpis}}" as="k" hint-placeholder-count="4">
+          <div style="background: #FFFFFF; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; border-top: 4px solid {{k.accent}}">
+            <span style="font-size: 13px; color: #5B6478">{{k.label}}</span>
+            <span style="font-size: 28px; font-weight: 700; font-family: 'Plus Jakarta Sans', Inter, sans-serif">{{k.value}}</span>
+            <span style="font-size: 13px; color: {{k.trendColor}}; font-weight: 600">{{k.trend}}</span>
+          </div>
+        </sc-for>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 16px">
+        <section aria-labelledby="todo-title" style="flex: 1 1 280px; background: #FFFFFF; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+          <h2 id="todo-title" style="margin: 0; font-size: 16px; font-weight: 700">待处理</h2>
+          <sc-for list="{{todos}}" as="t" hint-placeholder-count="5">
+            <a href="#" style="display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: 10px; background: #F7F8FA; color: #14213D; font-size: 14px; text-decoration: none"><span>{{t.label}}</span><span style="min-width: 28px; text-align: center; background: {{t.bg}}; color: {{t.color}}; font-weight: 700; font-size: 13px; padding: 3px 10px; border-radius: 999px">{{t.count}}</span></a>
+          </sc-for>
+        </section>
+
+        <section aria-labelledby="orders-title" style="flex: 999 1 560px; min-width: 0; background: #FFFFFF; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+          <div style="display: flex; justify-content: space-between; align-items: center"><h2 id="orders-title" style="margin: 0; font-size: 16px; font-weight: 700">最新订单</h2><a href="#" style="font-size: 14px">查看全部</a></div>
+          <div style="overflow-x: auto">
+            <table style="width: 100%; border-collapse: collapse; font-size: 14px; min-width: 560px">
+              <thead><tr style="background: #F7F8FA; color: #5B6478; text-align: left"><th style="padding: 11px 12px; font-weight: 600">订单号</th><th style="padding: 11px 12px; font-weight: 600">商品</th><th style="padding: 11px 12px; font-weight: 600">金额</th><th style="padding: 11px 12px; font-weight: 600">状态</th><th style="padding: 11px 12px; font-weight: 600">下单时间</th></tr></thead>
+              <tbody>
+                <sc-for list="{{orders}}" as="o" hint-placeholder-count="6">
+                  <tr style="border-bottom: 1px solid #EEF0F3"><td style="padding: 12px; font-family: ui-monospace, monospace"><a href="#">{{o.no}}</a></td><td style="padding: 12px">{{o.item}}</td><td style="padding: 12px; font-weight: 600">{{o.amount}}</td><td style="padding: 12px"><span style="background: {{o.bg}}; color: {{o.color}}; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px">{{o.status}}</span></td><td style="padding: 12px; color: #5B6478">{{o.time}}</td></tr>
+                </sc-for>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1080}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const off = { bg: 'transparent', color: '#C9D1E0' };
+    const on = { bg: '#0B7A73', color: '#FFFFFF' };
+    const m = (label, icon, st) => ({ label, icon, ...(st || off) });
+    const tag = {
+      paid: { bg: '#E4EEFF', color: '#1F4FB8' },
+      shipped: { bg: '#E3F4F1', color: '#08625C' },
+      pending: { bg: '#FFF3D1', color: '#8A5300' },
+      refund: { bg: '#FFE7E1', color: '#A3262E' }
+    };
+    return {
+      menu: [
+        m('仪表盘', 'M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z', on),
+        m('商品', 'M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10'),
+        m('订单', 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6'),
+        m('库存与仓库', 'M3 9l9-6 9 6v12H3zM8 21v-7h8v7'),
+        m('履约与物流', 'M3 7h11v9H3zM14 10h4l3 3v3h-7'),
+        m('售后', 'M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4'),
+        m('营销', 'M4 9h16v4H4zM6 13v8h12v-8M12 9v12M12 9c-2-4-6-3-5 0M12 9c2-4 6-3 5 0'),
+        m('客服与工单', 'M4 5h16v11H8l-4 4z'),
+        m('报表与财务', 'M4 20V10M10 20V4M16 20v-7M22 20H2'),
+        m('系统设置', 'M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6M19 12l2-1-1-3-2 .2-1.5-1.5L16.6 4l-3-1-1 2h-1.2l-1-2-3 1 .2 2.2L6 7.2 4 7l-1 3 2 1v1.2')
+      ],
+      kpis: [
+        { label: '今日成交额（GMV）', value: '$12,480', trend: '较昨日 +8.2%', accent: '#0B7A73', trendColor: '#08625C' },
+        { label: '今日订单', value: '186', trend: '较昨日 +12', accent: '#FFD166', trendColor: '#08625C' },
+        { label: '待发货', value: '42', trend: '其中 6 单超 24 小时', accent: '#FF6B57', trendColor: '#A3262E' },
+        { label: '在售商品', value: '615', trend: '本周新上架 38', accent: '#7C5CDB', trendColor: '#5B6478' }
+      ],
+      todos: [
+        { label: '待审核商品', count: '12', bg: '#FFF3D1', color: '#8A5300' },
+        { label: '退款待处理', count: '5', bg: '#FFE7E1', color: '#A3262E' },
+        { label: '工单即将超时', count: '3', bg: '#FFE7E1', color: '#A3262E' },
+        { label: '库存预警', count: '9', bg: '#FFF3D1', color: '#8A5300' },
+        { label: '待回复评价', count: '14', bg: '#E4EEFF', color: '#1F4FB8' }
+      ],
+      orders: [
+        { no: 'VS2611100183', item: 'Electric Kettle, 1.7 L', amount: '$39.99', status: '已支付', time: '09:42', ...tag.paid },
+        { no: 'VS2611100182', item: 'HEPA Air Purifier', amount: '$149.99', status: '已发货', time: '09:37', ...tag.shipped },
+        { no: 'VS2611100181', item: '65W USB-C Charger × 2', amount: '$59.98', status: '待支付', time: '09:31', ...tag.pending },
+        { no: 'VS2611100180', item: 'Tower Fan, 42 in', amount: '$129.00', status: '退款中', time: '09:12', ...tag.refund },
+        { no: 'VS2611100179', item: 'Cookware Set, 10 Piece', amount: '$89.95', status: '已发货', time: '08:58', ...tag.shipped },
+        { no: 'VS2611100178', item: 'Glass Storage Set of 8', amount: '$34.50', status: '已支付', time: '08:44', ...tag.paid }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
