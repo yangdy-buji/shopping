@@ -6,22 +6,27 @@ import { POLICY_FACTS as F } from "@/lib/legal";
 /*
  * Shipping Policy（设计变更 iteration-4 #140、#145；参照主流美国电商配送政策结构，自行措辞）。
  * 必须与履约配置同源（隐私与合规“配送政策”；docs/design-changes/iteration-2.md #45–#47、iteration-3.md #40、#50）：
- * 运费模板（自营默认：标准按重量；AK / HI / PR 单独费率；军邮 AA / AE / AP、关岛、美属维京群岛不配送；加急不配送非本土），
- * 运输时效表（标准 2–8 个工作日、加急 1–4 个工作日，承运商假日不计），备货默认 2 个工作日、截单时间按仓库，支付后 30 分钟冷静期再打单，
+ * 官网口径（iteration-5 #660–#664、#679，CMS 第 2 版 V202612226603）：Standard 全美 $5.95、满 $75 免运费（营销 FREE_SHIPPING 活动）、
+ * Expedited $14.95；AK / HI / PR 单独费率；军邮 AA / AE / AP、关岛、美属维京群岛不配送；加急只配本土；
+ * 1–3 个工作日发出（仓库备货与截单），运输时效 Standard 3–7、Expedited 2–3 个工作日（时效表 V202612226602，承运商假日不计），支付后 30 分钟冷静期再打单，
  * FTC：承诺发货日前未发出时发延迟通知（新日期与取消入口），无承诺按 30 天；回复窗口 fulfillment.ftc.reply-window（3 天）；
  * 新日期不超过原承诺 30 天时未回复视为同意，超过 30 天 / 无法给出日期 / 二次及以后延迟须明确同意，否则自动取消退款（DelayService，iteration-3 #50）。
- * 金额由运营配置，页面不写死（以结算页为准）。
+ * 金额与时效按官网写在正文里：运营改运费模板、包邮门槛或时效表时须同步发布新的政策版本（CMS），结算页金额以实际计算为准。
  */
+/** 配送政策第 2 版的生效日（其余政策页仍用 LEGAL_LAST_UPDATED）。 */
+export const SHIPPING_LAST_UPDATED = "November 10, 2026";
+
 /** 静态正文：政策页的回退内容，也是 CMS 迁移的对比基准（变更 iteration-5 #520）。 */
 export function StaticShipping({ legal }: { legal: LegalIdentity }) {
   return (
     <LegalPage
       title="Shipping Policy"
-      intro={<p>We ship from our own U.S. warehouses. Your estimated delivery date and shipping cost are shown at checkout before you pay.</p>}
+      lastUpdated={SHIPPING_LAST_UPDATED}
+      intro={<p>We ship from our own U.S. warehouses to addresses in the United States. Your estimated delivery date and shipping cost are shown at checkout before you pay.</p>}
     >
       <Section id="where" title="Where we ship">
         <ul className="list-disc space-y-1 pl-6">
-          <li>All 50 states, Washington D.C. and Puerto Rico. Alaska, Hawaii and Puerto Rico have a separate shipping rate.</li>
+          <li>All 50 states, Washington D.C. and Puerto Rico. Orders to Alaska, Hawaii and Puerto Rico have a separate shipping rate, shown at checkout.</li>
           <li>
             We currently do not ship to military addresses (APO/FPO/DPO), Guam, the U.S. Virgin Islands, or outside the
             United States. Checkout tells you if an address cannot be delivered to.
@@ -37,22 +42,30 @@ export function StaticShipping({ legal }: { legal: LegalIdentity }) {
             change the address.
           </li>
           <li>
-            Each product shows its handling time (usually 2 business days). Orders placed after the warehouse&apos;s
-            daily cut-off start processing the next business day.
+            Orders ship within 1–3 business days. Orders placed after the warehouse&apos;s daily cut-off start processing
+            the next business day.
           </li>
           <li>
-            Standard shipping usually takes 2–8 business days in transit and expedited 1–4 business days, depending on
-            distance. Business days exclude weekends and U.S. federal holidays.
+            Once shipped, Standard shipping takes 3–7 business days and Expedited shipping takes 2–3 business days.
+            Business days exclude weekends and U.S. federal holidays.
           </li>
           <li>The delivery estimate at checkout and on your order combines all of these. It is an estimate, not a guarantee.</li>
         </ul>
       </Section>
 
       <Section id="cost" title="Shipping cost">
+        <ul className="list-disc space-y-1 pl-6">
+          <li>
+            <strong>Standard (3–7 business days):</strong> $5.95, free on orders of $75 or more.
+          </li>
+          <li>
+            <strong>Expedited (2–3 business days):</strong> $14.95.
+          </li>
+        </ul>
         <p>
-          Shipping is calculated at checkout from the weight of your items, the shipping speed and the destination,
-          and is shown as a separate line with sales tax before you pay. Free-shipping promotions and shipping coupons
-          are applied automatically when you qualify. We do not add handling or service fees.
+          Alaska, Hawaii and Puerto Rico have a separate rate. Shipping is shown as a separate line with sales tax
+          before you pay. Free shipping and shipping coupons are applied automatically when you qualify. We do not add
+          handling or service fees.
         </p>
       </Section>
 
@@ -95,6 +108,16 @@ export function StaticShipping({ legal }: { legal: LegalIdentity }) {
           You can change the shipping address from the order page after payment and before the order leaves the
           warehouse, up to {F.addressChangesPerOrder} times per order. We show any change in shipping or tax first; if
           the cost would go up, you can cancel for free and order again instead.
+        </p>
+      </Section>
+
+      <Section id="returns" title="Returns">
+        <p>
+          You can return most items within {F.returnWindowDays} days of delivery. See our{" "}
+          <Link className="text-brand-600 underline" href="/policies/returns">
+            Returns &amp; Refunds policy
+          </Link>
+          .
         </p>
       </Section>
 

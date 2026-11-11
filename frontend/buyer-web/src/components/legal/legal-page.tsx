@@ -9,15 +9,18 @@ import { useTranslations } from "next-intl";
  */
 export function LegalPage({
   title,
+  lastUpdated = LEGAL_LAST_UPDATED,
   intro,
   children,
 }: {
   title: string;
+  /** 单页另发新版时的生效日（如配送政策第 2 版）；缺省为全部政策页共用的日期。 */
+  lastUpdated?: string;
   intro?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <LegalShell title={title} lastUpdated={LEGAL_LAST_UPDATED}>
+    <LegalShell title={title} lastUpdated={lastUpdated}>
       {intro && <div className="space-y-3">{intro}</div>}
       <div className="legal-body space-y-6">{children}</div>
     </LegalShell>

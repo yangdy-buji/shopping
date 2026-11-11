@@ -9,6 +9,7 @@ import { formatPolicyDate, POLICY_ATTRS, POLICY_LEGAL_VARS, POLICY_TAGS, renderP
 import { DEFAULT_LEGAL_IDENTITY, type LegalIdentity } from "@/lib/site";
 import { PolicyPage } from "./policy-page";
 import { POLICY_SEED_ORDER, STATIC_POLICIES } from "./policy-seed";
+import { SHIPPING_LAST_UPDATED } from "./static/shipping";
 
 const fetchMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api", () => ({ serverFetchPublic: fetchMock }));
@@ -17,15 +18,24 @@ const REPO = resolve(__dirname, "../../../../..");
 const MIGRATIONS = resolve(REPO, "db/migration");
 const SEED_FILE = readdirSync(MIGRATIONS).find((f) => f.endsWith("__search__policy_pages.sql"))!;
 const SEED_SQL = readFileSync(resolve(MIGRATIONS, SEED_FILE), "utf8");
+/** 政策页的全部迁移：首版种子 + 之后单页新增的版本（如配送政策第 2 版 __search__policy_shipping_v2.sql，变更 iteration-5 #679）。 */
+const POLICY_SQL = readdirSync(MIGRATIONS)
+  .filter((f) => /__search__policy_.*\.sql$/.test(f))
+  .sort()
+  .map((f) => readFileSync(resolve(MIGRATIONS, f), "utf8"))
+  .join("\n");
 
-/** 从迁移脚本读回种子（反转义），比较的是真正进库的内容。 */
+/** 从迁移脚本读回该页最新的版本（反转义），比较的是真正进库、买家当前看到的内容。 */
 function seedOf(slug: string) {
   const page = new RegExp(String.raw`\((\d+), '${slug}', 'POLICY', `).exec(SEED_SQL);
   if (!page) throw new Error(`no seed for ${slug}`);
-  const row = new RegExp(String.raw`\(${page[1]}01, ${page[1]}, 1, '((?:[^']|'')*)',\n   '((?:[^']|'')*)',\n   '[^']*', '([^']*)'`).exec(SEED_SQL);
-  if (!row) throw new Error(`no version for ${slug}`);
+  const rows = [
+    ...POLICY_SQL.matchAll(new RegExp(String.raw`[( ]\d+, ${page[1]}, (\d+), '((?:[^']|'')*)',\n   '((?:[^']|'')*)',\n   '[^']*',(?: \d,)? '([^']*)'`, "g")),
+  ];
+  if (!rows.length) throw new Error(`no version for ${slug}`);
+  const row = rows.reduce((a, b) => (Number(b[1]) > Number(a[1]) ? b : a));
   const un = (s: string) => s.replace(/''/g, "'").replace(/\\\\/g, "\\");
-  return { title: un(row[1]), body: un(row[2]), effectiveAt: `${row[3].replace(" ", "T")}Z` };
+  return { version: Number(row[1]), title: un(row[2]), body: un(row[3]), effectiveAt: `${row[4].replace(" ", "T")}Z` };
 }
 
 const IDENTITIES: [string, LegalIdentity][] = [
@@ -51,12 +61,24 @@ describe("政策页 CMS 种子与静态页逐字一致", () => {
   }
 
   it("Last updated 来自种子版本的生效日，与静态常量相同", () => {
-    for (const slug of POLICY_SEED_ORDER) expect(formatPolicyDate(seedOf(slug).effectiveAt)).toBe(LEGAL_LAST_UPDATED);
+    for (const slug of POLICY_SEED_ORDER) {
+      const want = slug === "shipping" ? SHIPPING_LAST_UPDATED : LEGAL_LAST_UPDATED;
+      expect(formatPolicyDate(seedOf(slug).effectiveAt)).toBe(want);
+    }
+  });
+
+  it("配送政策是第 2 版（官网口径，变更 iteration-5 #679），其余仍是第 1 版", () => {
+    for (const slug of POLICY_SEED_ORDER) expect(seedOf(slug).version).toBe(slug === "shipping" ? 2 : 1);
+    const body = seedOf("shipping").body;
+    for (const s of ["$5.95", "$75", "$14.95", "1–3 business days", "3–7 business days", "2–3 business days", "{{F.returnWindowDays}}"]) {
+      expect(body).toContain(s);
+    }
+    expect(body).not.toContain("from the weight of your items");
   });
 
   it("种子不含运营主体、邮箱等写死的值（都在渲染时插值）", () => {
-    expect(SEED_SQL).not.toContain("VoyageSeek");
-    expect(SEED_SQL).not.toContain("voyageseekllc.com");
+    expect(POLICY_SQL).not.toContain("VoyageSeek");
+    expect(POLICY_SQL).not.toContain("voyageseekllc.com");
     expect(SEED_SQL).toContain("{{legal.entityName}}");
     expect(SEED_SQL).toContain("{{F.returnWindowDays}}");
     expect(SEED_SQL).toContain("<contact-email");

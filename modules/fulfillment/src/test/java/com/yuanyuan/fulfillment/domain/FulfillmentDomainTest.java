@@ -112,6 +112,27 @@ class FulfillmentDomainTest {
     }
 
     @Test
+    void officialPromiseWindowWithDefaultWarehouseAndPublishedTransit() {
+        // 官网口径（iteration-5 #663、#678）：1–3 个工作日发出，Standard 3–7、Expedited 2–3 个工作日；
+        // 默认仓备货 1 天、截单 14:00 + 时效表（V202612226602）→ 发货与送达都落在官网区间内
+        // 2026-12-07（周一）10:00 PT 截单前：周二发（+1），Standard 周五 – 下周四（+4 至 +8 个工作日）
+        Instant before = LocalDate.of(2026, 12, 7).atTime(10, 0).atZone(LA).toInstant();
+        var std = DeliveryCalendar.estimate(before, LA, LocalTime.of(14, 0), 1, 3, 7, Set.of());
+        assertThat(std.shipBy()).isEqualTo(LocalDate.of(2026, 12, 8));
+        assertThat(std.earliest()).isEqualTo(LocalDate.of(2026, 12, 11));
+        assertThat(std.latest()).isEqualTo(LocalDate.of(2026, 12, 17));
+        var exp = DeliveryCalendar.estimate(before, LA, LocalTime.of(14, 0), 1, 2, 3, Set.of());
+        assertThat(exp.earliest()).isEqualTo(LocalDate.of(2026, 12, 10));
+        assertThat(exp.latest()).isEqualTo(LocalDate.of(2026, 12, 11));
+        // 15:00 截单后：周三发（+2），Standard 下周一 – 下周五（+5 至 +9），仍不晚于官网上限 +10
+        Instant after = LocalDate.of(2026, 12, 7).atTime(15, 0).atZone(LA).toInstant();
+        var late = DeliveryCalendar.estimate(after, LA, LocalTime.of(14, 0), 1, 3, 7, Set.of());
+        assertThat(late.shipBy()).isEqualTo(LocalDate.of(2026, 12, 9));
+        assertThat(late.earliest()).isEqualTo(LocalDate.of(2026, 12, 14));
+        assertThat(late.latest()).isEqualTo(LocalDate.of(2026, 12, 18));
+    }
+
+    @Test
     void afterCutoffAndWeekendRollForward() {
         // 周五 15:00 截单后 → 顺延到周六 → 滚到周一起算，备货 0 天当天发
         Instant order = LocalDate.of(2026, 11, 20).atTime(15, 0).atZone(LA).toInstant();

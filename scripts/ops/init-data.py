@@ -7,8 +7,10 @@
     scripts/ops/init-data.py --admin ... --apply --update                       # 另把已存在但与初始化包不一致的类目税码、运费模板规则改成包内值
     scripts/ops/init-data.py --admin ... --apply --config-sql-container shop-staging-mysql-1   # 同时经 docker exec 执行 config.sql
     scripts/ops/init-data.py --admin ... --opening-inventory deploy/init/opening-inventory.json [--apply]  # 期初库存（每仓一次）
+    scripts/ops/init-data.py --admin http://localhost:8001 --only promotions [--apply]   # 只建营销活动（如 dev 上的满 $75 包邮）
 
-幂等键：属性 code；类目 = 同一父类目下的名称；前台类目同理；运费模板 = 名称；仓库 = code（draft = true 的条目跳过）。
+幂等键：属性 code；类目 = 同一父类目下的名称；前台类目同理；运费模板 = 名称；仓库 = code（draft = true 的条目跳过）；
+营销活动（promotion.json，满 $75 包邮）= type + 名称（已存在不覆盖，只报告差异；草稿 / 暂停时按 activate 上线）。
 类目属性模板只在类目还没有模板时写入（已有模板视为运营维护过，只报告差异）。
 config.sql（sys_config / feature_flag 生产默认值，INSERT IGNORE）不经接口：用 --config-sql-container（compose 部署）
 或由 DBA 用 mysql 客户端执行。
@@ -299,6 +301,37 @@ class Init:
             print("  [WARN]   迁移种子的占位仓 OAK1（Oakland）仍在：生产上线前改为真实默认仓或停用（docs/runbook/data-init.md）")
 
 
+    # ------------------------------------------------------------ 营销活动（满额包邮，变更 iteration-5 #662）
+
+    def promotions(self, spec):
+        """营销活动按 type + 名称幂等：缺失则建草稿（requestId 固定）并按 activate 上线；已存在的不覆盖，只报告差异，
+        草稿 / 暂停且 activate 时上线。其他生效中的同类包邮活动打 [WARN]（报价取对买家更优者，可能盖过本活动）。"""
+        print("==> 营销活动")
+        for p in spec:
+            rows = self.a.get(f"/api/admin/v1/promotion/promotions?type={p['type']}&size=100")["items"]
+            have = next((r for r in rows if r["name"] == p["name"]), None)
+            for other in rows:
+                if other["name"] != p["name"] and other.get("status") in ("ACTIVE", "SCHEDULED"):
+                    print(f"  [WARN]   另有生效中的 {p['type']} 活动「{other['name']}」（{other.get('status')}，门槛 "
+                          f"{(other.get('freeShippingThreshold') or {}).get('amount')}）：报价取对买家更优者，可能盖过「{p['name']}」")
+            if have is None:
+                self.plan(f"活动 {p['type']}「{p['name']}」" + ("并上线" if p.get("activate") else "（草稿）"))
+                if self.apply:
+                    pid = self.a.post("/api/admin/v1/promotion/promotions", promotion_body(p))["id"]
+                    self.created += 1
+                    if p.get("activate"):
+                        self.a.post(f"/api/admin/v1/promotion/promotions/{pid}/status", {"status": "ACTIVE"})
+                continue
+            problems = promotion_diff(have, p)
+            if problems:
+                self.diff(f"活动「{p['name']}」与初始化包不一致：{'；'.join(problems)}（不覆盖，请在营销中心核对）")
+            elif p.get("activate") and have.get("status") in ("DRAFT", "PAUSED"):
+                self.plan(f"活动「{p['name']}」{have['status']} → ACTIVE")
+                if self.apply:
+                    self.a.post(f"/api/admin/v1/promotion/promotions/{have['id']}/status", {"status": "ACTIVE"})
+            else:
+                self.same(f"活动「{p['name']}」（{have.get('status')}）")
+
     # ------------------------------------------------------------ 期初库存（变更 iteration-4 #405）
 
     def opening(self, spec):
@@ -350,6 +383,50 @@ class Init:
         return {"offerId": str(offer), "quantity": str(ln.get("quantity", "0")), "unitCost": str(ln["unitCost"])}
 
 
+SECTIONS = ("catalog", "freight", "warehouses", "promotions")
+
+
+def parse_only(value: str) -> set[str]:
+    """--only 的值：逗号分隔的部分名（catalog / freight / warehouses / promotions）；未知名报参数错误。"""
+    parts = {x.strip() for x in value.split(",") if x.strip()}
+    unknown = parts - set(SECTIONS)
+    if not parts or unknown:
+        raise argparse.ArgumentTypeError(f"未知部分 {sorted(unknown) or value!r}，可选 {','.join(SECTIONS)}")
+    return parts
+
+
+def _usd(v) -> dict | None:
+    return None if v in (None, "") else {"amount": str(v), "currency": "USD"}
+
+
+def promotion_body(p: dict) -> dict:
+    """初始化包的一条活动 → 管理后台 PromotionRequest（scope 为空 = 全店）。"""
+    return {"requestId": p["requestId"], "type": p["type"], "name": p["name"], "scope": p.get("scope"),
+            "freeShippingThreshold": _usd(p.get("freeShippingThreshold")), "shippingMethods": p.get("shippingMethods") or [],
+            "includeSalePrice": p.get("includeSalePrice", True), "startAt": p["startAt"], "endAt": p.get("endAt"),
+            "budget": _usd(p.get("budget")), "bearer": p.get("bearer"), "termsVersion": p.get("termsVersion")}
+
+
+def promotion_diff(have: dict, p: dict) -> list[str]:
+    """已存在的活动与初始化包比较门槛、配送方式、是否含促销价、结束时间、出资方与状态（ENDED 视为不一致）。"""
+    out = []
+    want_th = float(p.get("freeShippingThreshold") or 0)
+    got_th = float((have.get("freeShippingThreshold") or {}).get("amount") or 0)
+    if f"{want_th:.2f}" != f"{got_th:.2f}":
+        out.append(f"门槛 {got_th:.2f}，包内 {want_th:.2f}")
+    if sorted(have.get("shippingMethods") or []) != sorted(p.get("shippingMethods") or []):
+        out.append(f"配送方式 {have.get('shippingMethods')}，包内 {p.get('shippingMethods')}")
+    if bool(have.get("includeSalePrice", True)) != bool(p.get("includeSalePrice", True)):
+        out.append("是否含促销价不同")
+    if (have.get("endAt") is None) != (p.get("endAt") is None):
+        out.append(f"结束时间 {have.get('endAt')}，包内 {p.get('endAt')}")
+    if p.get("bearer") and have.get("bearer") != p["bearer"]:
+        out.append(f"出资方 {have.get('bearer')}，包内 {p['bearer']}")
+    if have.get("status") == "ENDED":
+        out.append("已结束")
+    return out
+
+
 def run_config_sql(container: str, apply: bool):
     print("==> 运行参数与功能开关（deploy/init/config.sql）")
     sql = (REPO / "deploy/init/config.sql").read_text()
@@ -374,11 +451,15 @@ def main() -> int:
     p.add_argument("--config-sql-container", help="compose 部署的 MySQL 容器名，经 docker exec 执行 config.sql")
     p.add_argument("--opening-inventory", metavar="FILE",
                    help="期初库存数据文件（如 deploy/init/opening-inventory.json）；每仓只能录入一次，先预演核对")
+    p.add_argument("--only", type=parse_only, default=set(SECTIONS),
+                   help=f"只执行这些部分（逗号分隔：{','.join(SECTIONS)}），如 dev 上只建包邮活动：--only promotions")
     args = p.parse_args()
 
     data = Path(args.data_dir)
     catalog = json.loads((data / "catalog.json").read_text())
     fulfillment = json.loads((data / "fulfillment.json").read_text())
+    promotion_file = data / "promotion.json"
+    promotion = json.loads(promotion_file.read_text()) if promotion_file.exists() else {"promotions": []}
 
     admin = Admin(args.admin)
     password = os.environ.get("INIT_ADMIN_PASSWORD") or getpass.getpass("管理员密码：")
@@ -392,11 +473,16 @@ def main() -> int:
 
     init = Init(args, admin)
     try:
-        attr_ids = init.attributes(catalog["attributes"])
-        paths = init.categories(catalog["categories"], catalog["defaults"], attr_ids)
-        init.frontend(catalog.get("frontendCategories", []), paths)
-        init.freight(fulfillment["freightTemplates"])
-        init.warehouses(fulfillment["warehouses"])
+        if "catalog" in args.only:
+            attr_ids = init.attributes(catalog["attributes"])
+            paths = init.categories(catalog["categories"], catalog["defaults"], attr_ids)
+            init.frontend(catalog.get("frontendCategories", []), paths)
+        if "freight" in args.only:
+            init.freight(fulfillment["freightTemplates"])
+        if "warehouses" in args.only:
+            init.warehouses(fulfillment["warehouses"])
+        if "promotions" in args.only:
+            init.promotions(promotion.get("promotions", []))
         if args.opening_inventory:
             init.opening(json.loads(Path(args.opening_inventory).read_text()))
         if args.config_sql_container:

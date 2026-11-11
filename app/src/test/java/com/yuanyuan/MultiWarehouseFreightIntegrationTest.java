@@ -569,7 +569,7 @@ class MultiWarehouseFreightIntegrationTest {
                 .asString());
 
         List<FreightQuote> quotes = fulfillmentApi.calculateFreight(List.of(
-                // 默认按重量模板：2 × 12 oz = 24 oz → 5.99 + 1.00
+                // 默认模板（官网口径，续重为 0）：2 × 12 oz = 24 oz → 统一 5.95
                 new FreightQuery(
                         "q1",
                         SELLER,
@@ -596,7 +596,7 @@ class MultiWarehouseFreightIntegrationTest {
                         "09001",
                         "STANDARD",
                         List.of(freightLine(A, 1, "10", null))),
-                // 加急：weightLb 2 = 32 oz → 14.99 + 2.00
+                // 加急：weightLb 2 = 32 oz → 统一 14.95
                 new FreightQuery(
                         "q4",
                         SELLER,
@@ -605,7 +605,7 @@ class MultiWarehouseFreightIntegrationTest {
                         NY_ZIP,
                         "EXPEDITED",
                         List.of(new FreightLine(A, Quantity.of(1), null, new BigDecimal("2"), null))),
-                // 同一组两个模板：按件模板 3 件 = 3.00 + 2 × 1.00；默认模板 8 oz = 5.99
+                // 同一组两个模板：按件模板 3 件 = 3.00 + 2 × 1.00；默认模板 8 oz = 5.95
                 new FreightQuery(
                         "q5",
                         SELLER,
@@ -631,12 +631,12 @@ class MultiWarehouseFreightIntegrationTest {
                         "STANDARD",
                         List.of(freightLine(A, 1, "8", null)))));
         assertThat(quotes).extracting(FreightQuote::queryKey).containsExactly("q1", "q2", "q3", "q4", "q5", "q6", "q7");
-        assertThat(quotes.get(0).freight()).isEqualTo(Money.usd("6.99"));
+        assertThat(quotes.get(0).freight()).isEqualTo(Money.usd("5.95"));
         assertThat(quotes.get(1).freight()).isEqualTo(Money.usd("12.99"));
         assertThat(quotes.get(2).deliverable()).isFalse();
         assertThat(quotes.get(2).undeliverableReason()).contains("AE");
-        assertThat(quotes.get(3).freight()).isEqualTo(Money.usd("16.99"));
-        assertThat(quotes.get(4).freight()).isEqualTo(Money.usd("10.99"));
+        assertThat(quotes.get(3).freight()).isEqualTo(Money.usd("14.95"));
+        assertThat(quotes.get(4).freight()).isEqualTo(Money.usd("10.95"));
         assertThat(quotes.get(5).freight()).isEqualTo(Money.usd("4.00"));
         assertThat(quotes.get(6).deliverable()).isFalse();
 
@@ -653,7 +653,7 @@ class MultiWarehouseFreightIntegrationTest {
                         "STANDARD",
                         List.of(freightLine(A, 3, "4", perItemId)))))
                 .get(0);
-        assertThat(fallback.freight()).isEqualTo(Money.usd("5.99"));
+        assertThat(fallback.freight()).isEqualTo(Money.usd("5.95"));
         // 默认模板不能停用
         HttpResponse<String> stopDefault = send(
                 "POST", "/api/admin/v1/fulfillment/freight-templates/" + sellerTemplateId + "/disable", null, null);
@@ -674,7 +674,7 @@ class MultiWarehouseFreightIntegrationTest {
     @Test
     @Order(9)
     void estimateDeliveryTakesLatestWarehouse() {
-        // 2026-11-23（周一）10:00 PT；奥克兰到纽约分区 8（STANDARD 4–6 天），新泽西分区 2（2–3 天）；感恩节 11-26 不计
+        // 2026-11-23（周一）10:00 PT；时效按官网口径（V202612226602）：STANDARD 各分区统一 3–7 个工作日；感恩节 11-26 不计
         Instant order = LocalDate.of(2026, 11, 23)
                 .atTime(10, 0)
                 .atZone(ZoneId.of("America/Los_Angeles"))
@@ -688,19 +688,19 @@ class MultiWarehouseFreightIntegrationTest {
                 order));
         assertThat(both.beforeCutoff()).isTrue();
         assertThat(both.shipBy()).isEqualTo(LocalDate.of(2026, 11, 24));
-        assertThat(both.earliest()).isEqualTo(LocalDate.of(2026, 12, 1));
-        assertThat(both.latest()).isEqualTo(LocalDate.of(2026, 12, 3));
+        assertThat(both.earliest()).isEqualTo(LocalDate.of(2026, 11, 30));
+        assertThat(both.latest()).isEqualTo(LocalDate.of(2026, 12, 4));
 
         FulfillmentApi.DeliveryEstimate nearOnly = fulfillmentApi.estimateDelivery(new EstimateDeliveryQuery(
                 List.of(new EstimateWarehouse(nj, "08817", "America/New_York", LocalTime.of(12, 0), 1)),
                 NY_ZIP,
                 null,
                 order));
-        // 东部 13:00 已过 12:00 截单 → 周二起算，备货 1 天周三发，2–3 个工作日（跳过感恩节）
+        // 东部 13:00 已过 12:00 截单 → 周二起算，备货 1 天周三发，3–7 个工作日（跳过感恩节）
         assertThat(nearOnly.beforeCutoff()).isFalse();
         assertThat(nearOnly.shipBy()).isEqualTo(LocalDate.of(2026, 11, 25));
-        assertThat(nearOnly.earliest()).isEqualTo(LocalDate.of(2026, 11, 30));
-        assertThat(nearOnly.latest()).isEqualTo(LocalDate.of(2026, 12, 1));
+        assertThat(nearOnly.earliest()).isEqualTo(LocalDate.of(2026, 12, 1));
+        assertThat(nearOnly.latest()).isEqualTo(LocalDate.of(2026, 12, 7));
         assertThatThrownBy(() ->
                         fulfillmentApi.estimateDelivery(new EstimateDeliveryQuery(List.of(), NY_ZIP, null, order)))
                 .isInstanceOf(BizException.class);
