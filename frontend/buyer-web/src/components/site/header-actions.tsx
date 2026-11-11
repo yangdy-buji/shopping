@@ -35,7 +35,7 @@ export function HeaderActions({ label }: { label: string }) {
 
   const text = countText(count);
   return (
-    <nav aria-label={label} className="flex items-center gap-1">
+    <nav aria-label={label} className="flex flex-wrap items-center justify-end gap-1">
       <AccountNav />
       <Link
         href="/account/favorites"

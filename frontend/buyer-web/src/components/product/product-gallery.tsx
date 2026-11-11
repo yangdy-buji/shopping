@@ -25,7 +25,7 @@ export function ProductGallery({ images, title }: { images: GalleryImage[]; titl
   const current = images[Math.min(index, images.length - 1)];
   return (
     <div className="space-y-3">
-      <div className="relative aspect-[4/5] overflow-hidden rounded-[var(--radius-panel)] bg-line">
+      <div className="relative aspect-[4/5] overflow-hidden rounded-[var(--radius-panel)] bg-surface">
         <Image
           src={current.url}
           alt={current.alt || title}
@@ -36,7 +36,7 @@ export function ProductGallery({ images, title }: { images: GalleryImage[]; titl
           loading="eager"
           unoptimized
           sizes="(min-width: 768px) 50vw, 100vw"
-          className="object-cover"
+          className="object-contain"
         />
       </div>
       {images.length > 1 && (

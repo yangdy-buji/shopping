@@ -30,10 +30,11 @@ export function AccountNav() {
   }
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-medium">
-      <InboxBadge />
+      {/* 手机上消息入口收起（底部标签栏“我的”已有未读角标），名字只留图标，避免页头横向溢出 */}
+      <span className="hidden md:inline-flex"><InboxBadge /></span>
       <a href="/account" className="flex min-h-11 items-center gap-1.5 text-ink hover:text-brand-700 hover:underline">
         <PersonIcon />
-        {t("hi", { displayName: state.session.displayName })}
+        <span className="sr-only md:not-sr-only">{t("hi", { displayName: state.session.displayName })}</span>
       </a>
       <button className="min-h-11 text-ink-muted hover:text-ink" onClick={() => accountApi.logout().finally(() => { router.push("/"); router.refresh(); })}>{t("signOut")}</button>
     </div>

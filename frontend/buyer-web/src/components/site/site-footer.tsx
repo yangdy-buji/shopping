@@ -35,7 +35,7 @@ export function SiteFooter({ legalPages }: { legalPages: boolean }) {
       <nav aria-label={t("footer")} className="mx-auto flex max-w-[1280px] flex-col gap-10 px-4 pb-8 pt-12 md:px-6 md:pt-14">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
           <div className="flex flex-col gap-3.5">
-            <Wordmark onBrand className="text-[26px]" />
+            <Wordmark onBrand size={26} label="vsmall.cc" />
             <p className="text-[15px] leading-relaxed">
               {t("sloganLine1")}{" "}
               <br />
