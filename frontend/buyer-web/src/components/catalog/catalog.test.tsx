@@ -1,8 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CART_CHANGED_EVENT } from "@/lib/trade";
-import { quickAddMode } from "./card-quick-add";
-import { hasRefinements, parseCriteria, toApiQuery, type ItemCard, type SearchResponse } from "@/lib/catalog";
+import { hasRefinements, parseCriteria, quickAddMode, toApiQuery, type ItemCard, type SearchResponse } from "@/lib/catalog";
 import { HomeFloors } from "./home-floors";
 import { ProductCard } from "./product-card";
 import { SearchBox } from "./search-box";
