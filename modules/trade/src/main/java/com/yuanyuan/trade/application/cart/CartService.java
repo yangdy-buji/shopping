@@ -63,6 +63,10 @@ class CartService implements CartApi {
     static final int GUEST_MAX_LINES = 50;
     /** 购物车写回冲突时的最多尝试次数（登录与游客相同）。 */
     static final int MAX_ATTEMPTS = 5;
+    /** 等待别的请求完成游客购物车合并的上限与轮询间隔。 */
+    static final Duration MERGE_WAIT = Duration.ofSeconds(3);
+
+    static final Duration MERGE_POLL = Duration.ofMillis(50);
 
     private static final Duration ADDED_EVENT_WINDOW = Duration.ofMinutes(5);
 
@@ -544,12 +548,42 @@ class CartService implements CartApi {
      * 登录后合并游客购物车（惰性：首次访问购物车或结算时，变更 iteration-2 #89）。同键行合并数量并截断，其余按加购时间从新到旧并入，
      * 超出登录购物车行数上限的丢弃并提示；购物车级参数以登录购物车为准。合并写回成功后删除游客购物车。
      * 写回与删除不是原子的：两步之间进程中断会在下次访问时再合并一次（数量叠加后仍受截断约束）。
+     *
+     * <p>登录后页面与页头计数会同时带着游客令牌请求，按令牌加合并锁：抢到锁的合并，其余等合并完成后直接读登录购物车，
+     * 否则游客购物车会被并入多次（数量翻倍）或并发写回冲突（变更 iteration-5 #695）。
      */
     @Override
     public CartResult mergeGuest(long userId, String guestCartToken) {
+        CartOwner owner = new CartOwner(userId, null);
         if (guestCartToken == null || guestCartToken.isBlank()) {
-            return list(new CartOwner(userId, null));
+            return list(owner);
         }
+        String lock = stores.tryLockGuestMerge(guestCartToken);
+        if (lock == null) {
+            awaitGuestMerge(guestCartToken);
+            return list(owner);
+        }
+        try {
+            return mergeGuestLocked(userId, guestCartToken);
+        } finally {
+            stores.unlockGuestMerge(guestCartToken, lock);
+        }
+    }
+
+    /** 等别的请求合并完（锁释放）；超时则不合并，直接返回（锁过期后下次访问再合并）。 */
+    private void awaitGuestMerge(String guestCartToken) {
+        long deadline = System.nanoTime() + MERGE_WAIT.toNanos();
+        while (stores.guestMergeLocked(guestCartToken) && System.nanoTime() < deadline) {
+            try {
+                Thread.sleep(MERGE_POLL);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+    }
+
+    private CartResult mergeGuestLocked(long userId, String guestCartToken) {
         CartModel guest = stores.loadGuest(guestCartToken);
         CartOwner owner = new CartOwner(userId, null);
         if (guest.lines.isEmpty()) {

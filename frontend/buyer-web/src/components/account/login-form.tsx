@@ -7,7 +7,8 @@ import { useChallenge } from "@/components/challenge/challenge";
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/text-field";
 import { accountApi, safeNext } from "@/lib/account";
-import { useSession } from "@/lib/session";
+import { notifySessionChanged, useSession } from "@/lib/session";
+import { notifyCartChanged } from "@/lib/trade";
 import { useTranslations } from "next-intl";
 
 type Step = { kind: "email" } | { kind: "code"; challengeId: string; email: string } | { kind: "bind"; challengeId: string; maskedEmail: string };
@@ -97,6 +98,9 @@ export function LoginForm() {
       } else if (step.kind === "bind") {
         await accountApi.confirmSocialBind(step.challengeId, code);
       }
+      // 页头等常驻组件重读会话与购物车件数（游客购物车已在服务端并入）
+      notifySessionChanged();
+      notifyCartChanged();
       router.replace(next);
       router.refresh();
     });

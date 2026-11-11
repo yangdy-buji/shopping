@@ -21,6 +21,11 @@ function money(m?: { amount?: string; currency?: string }) {
   return m?.amount ? `$${m.amount}` : "—";
 }
 
+/** 优惠类金额（接口为正数）：显示为减项。 */
+function minus(m?: { amount?: string; currency?: string }) {
+  return m?.amount ? `-$${m.amount}` : "—";
+}
+
 /**
  * 订单查询（管理后台 #10）：按订单号、父单号、买家 id、状态筛选；详情含收货人（默认脱敏，持有 user:read 显示明文）、
  * 商品与价格明细、支付方式、时间线与状态日志。迭代 3：运营操作（强制关单、代取消、代改地址、代为完成、延后完成，按 OrderActionPolicy 展示），
@@ -126,7 +131,10 @@ function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => voi
               <Descriptions.Item label={tr("运费")}>{money(d.price.freight)}</Descriptions.Item>
               <Descriptions.Item label={tr("税")}>{money(d.price.tax)}</Descriptions.Item>
               <Descriptions.Item label={tr("州规定费用")}>{money(d.price.regulatoryFee)}</Descriptions.Item>
-              <Descriptions.Item label={tr("优惠")}>{money(d.price.orderPromo)}</Descriptions.Item>
+              {/* 优惠逐项列出，否则包邮订单看起来“付了运费”、各项加不出实付（变更 iteration-5 #697） */}
+              <Descriptions.Item label={tr("订单优惠")}>{minus(d.price.orderPromo)}</Descriptions.Item>
+              <Descriptions.Item label={tr("优惠券")}>{minus(d.price.coupon)}</Descriptions.Item>
+              <Descriptions.Item label={tr("运费优惠")}>{minus(d.price.shippingDiscount)}</Descriptions.Item>
               <Descriptions.Item label={tr("实付")}>{money(d.price.payAmount)}</Descriptions.Item>
             </Descriptions>
           )}

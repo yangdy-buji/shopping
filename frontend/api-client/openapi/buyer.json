@@ -8382,6 +8382,9 @@
           "image": {
             "type": "string"
           },
+          "itemAmount": {
+            "$ref": "#/components/schemas/TradeMoney"
+          },
           "itemId": {
             "type": "string"
           },

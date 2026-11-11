@@ -509,6 +509,23 @@ describe("Orders", () => {
     expect(await screen.findByText("Your order was canceled.")).toBeTruthy();
   });
 
+  it("详情：行显示税前金额，包邮等优惠逐项列出，明细能加出合计（变更 iteration-5 #697 #698）", async () => {
+    const usd = (amount: string) => ({ amount, currency: "USD" });
+    serve({
+      path: "/api/buyer/v1/orders/S1",
+      body: orderDetail({
+        price: { itemAmount: usd("129.00"), orderPromo: usd("10.00"), coupon: usd("0.00"), freight: usd("5.95"), shippingDiscount: usd("5.95"), tax: usd("9.35"), payAmount: usd("128.35") },
+      }),
+    });
+    render(<OrderDetailView orderNo="S1" />);
+    const dl = await screen.findByLabelText("Price details");
+    expect(dl.textContent).toContain("Shipping discount−$5.95");
+    expect(dl.textContent).toContain("Promotions−$10.00");
+    expect(dl.textContent).not.toContain("Coupons");
+    expect(screen.queryByText("$138.35")).toBeNull();
+    expect(screen.getAllByText("$129.00").length).toBeGreaterThanOrEqual(2);
+  });
+
   it("取消失败显示原因；订单不存在显示错误", async () => {
     serve(
       { path: "/api/buyer/v1/orders/S1", body: orderDetail() },

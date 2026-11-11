@@ -20,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
@@ -35,6 +36,14 @@ public class CartStores {
 
     static final String GUEST_PREFIX = "cart:guest:";
     static final Duration GUEST_TTL = Duration.ofDays(30);
+    /** 游客购物车合并锁：登录后首批请求（页面、页头计数）并发带着游客令牌，只能有一个去合并。 */
+    static final String MERGE_LOCK_PREFIX = "cart:guest-merge:";
+    /** 持锁进程中断时锁自动过期，下次访问照常合并。 */
+    static final Duration MERGE_LOCK_TTL = Duration.ofSeconds(10);
+
+    private static final DefaultRedisScript<Long> MERGE_UNLOCK = new DefaultRedisScript<>("""
+            if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end
+            return 0""", Long.class);
 
     /** KEYS[1] 购物车键；ARGV[1] 期望 version；ARGV[2] 新值；ARGV[3] TTL 秒。当前 version 不等返回 0。 */
     private static final DefaultRedisScript<Long> GUEST_CAS = new DefaultRedisScript<>("""
@@ -289,6 +298,22 @@ public class CartStores {
 
     public void deleteGuest(String token) {
         redis.delete(GUEST_PREFIX + token);
+    }
+
+    /** 抢游客购物车合并锁（SET NX + 过期）：成功返回锁值，已被别的请求持有返回 null。 */
+    public String tryLockGuestMerge(String token) {
+        String value = UUID.randomUUID().toString();
+        Boolean ok = redis.opsForValue().setIfAbsent(MERGE_LOCK_PREFIX + token, value, MERGE_LOCK_TTL);
+        return Boolean.TRUE.equals(ok) ? value : null;
+    }
+
+    public boolean guestMergeLocked(String token) {
+        return Boolean.TRUE.equals(redis.hasKey(MERGE_LOCK_PREFIX + token));
+    }
+
+    /** 只释放自己持有的锁（锁过期后被别人抢到时不误删）。 */
+    public void unlockGuestMerge(String token, String value) {
+        redis.execute(MERGE_UNLOCK, List.of(MERGE_LOCK_PREFIX + token), value);
     }
 
     private LocalDateTime now() {

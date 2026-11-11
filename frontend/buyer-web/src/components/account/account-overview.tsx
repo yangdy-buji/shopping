@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PageSkeleton } from "@/components/ui/states";
 import { accountApi, type SessionItem } from "@/lib/account";
+import { notifySessionChanged } from "@/lib/session";
+import { notifyCartChanged } from "@/lib/trade";
 import { SocialIdentities } from "./social-identities";
 import { useTranslations } from "next-intl";
 
@@ -92,7 +94,7 @@ export function AccountOverview() {
             </li>
           ))}
         </ul>
-        <Button variant="danger" onClick={() => accountApi.logoutAll().then(() => router.push("/login"))}>{t("signOutOfAllDevices")}</Button>
+        <Button variant="danger" onClick={() => accountApi.logoutAll().then(() => { notifySessionChanged(); notifyCartChanged(); router.push("/login"); })}>{t("signOutOfAllDevices")}</Button>
       </section>
     </div>
   );

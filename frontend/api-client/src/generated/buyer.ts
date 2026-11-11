@@ -3548,6 +3548,7 @@ export interface components {
                 [key: string]: string;
             };
             image?: string;
+            itemAmount?: components["schemas"]["TradeMoney"];
             itemId?: string;
             itemType?: string;
             offerId?: string;

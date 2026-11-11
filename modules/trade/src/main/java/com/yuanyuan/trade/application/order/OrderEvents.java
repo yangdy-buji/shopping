@@ -32,7 +32,8 @@ final class OrderEvents {
                     Money.usd(i.unitPrice),
                     Money.usd(i.payAmount),
                     i.extAttrs == null ? Map.of() : TradeJson.readStringMap(i.extAttrs),
-                    i.tags == null ? Map.of() : TradeJson.readStringMap(i.tags)));
+                    i.tags == null ? Map.of() : TradeJson.readStringMap(i.tags),
+                    i.itemAmount == null ? null : Money.usd(i.itemAmount)));
         }
         return out;
     }

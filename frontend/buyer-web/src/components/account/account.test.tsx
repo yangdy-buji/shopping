@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { safeNext } from "@/lib/account";
+import { notifySessionChanged, SESSION_CHANGED_EVENT } from "@/lib/session";
 import { AccountNav } from "./account-nav";
 import { AccountOverview } from "./account-overview";
 import { AddressBook } from "./address-book";
@@ -63,6 +64,8 @@ describe("LoginForm", () => {
       { method: "POST", path: "/api/buyer/v1/auth/otp/send", body: { challengeId: "9007199254740993", cooldownSeconds: 60 } },
       { method: "POST", path: "/api/buyer/v1/auth/otp/verify", body: { userId: "1", displayName: "ann", newlyRegistered: true } },
     );
+    const sessionChanged = vi.fn();
+    window.addEventListener(SESSION_CHANGED_EVENT, sessionChanged);
     render(<LoginForm />);
     expect(await screen.findByRole("link", { name: "Continue with Google" })).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/Email/), { target: { value: "ann@example.test" } });
@@ -75,6 +78,9 @@ describe("LoginForm", () => {
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/cart"));
     const verify = calls.find((c) => c.path.endsWith("/otp/verify"))!;
     expect(verify.body).toEqual({ challengeId: "9007199254740993", email: "ann@example.test", code: "123456", marketingEmailOptIn: true });
+    // 页头等常驻组件靠广播重读会话（变更 iteration-5 #696）
+    expect(sessionChanged).toHaveBeenCalled();
+    window.removeEventListener(SESSION_CHANGED_EVENT, sessionChanged);
   });
 
   it("展示后端错误文案（如冷却中）", async () => {
@@ -205,6 +211,15 @@ describe("账号页与页头", () => {
     expect(await screen.findByRole("link", { name: "Hi, Ann" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/"));
+  });
+
+  it("页头常驻不重新挂载：登录、登出广播后重读会话（变更 iteration-5 #696）", async () => {
+    serve({ path: "/api/buyer/v1/auth/session", status: 401, body: { code: "COMMON_UNAUTHENTICATED", message: "Sign in" } });
+    render(<AccountNav />);
+    expect(await screen.findByRole("link", { name: "Sign in" })).toBeTruthy();
+    serve({ path: "/api/buyer/v1/auth/session", body: { userId: "1", displayName: "Ann" } });
+    act(() => notifySessionChanged());
+    expect(await screen.findByRole("link", { name: "Hi, Ann" })).toBeTruthy();
   });
 
   it("需要登录的页面：未登录跳登录页，登录后显示内容", async () => {

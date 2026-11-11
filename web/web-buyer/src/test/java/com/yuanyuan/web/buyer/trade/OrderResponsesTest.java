@@ -31,6 +31,7 @@ class OrderResponsesTest {
                 new Quantity(BigDecimal.ONE),
                 usd,
                 usd,
+                usd,
                 AftersaleSummary.NONE,
                 Map.of("plat.packing_slip", "GIFT"),
                 null);
