@@ -600,3 +600,9 @@ dev main 81ef18d 全量功能验证发现的 1 个功能缺陷（D1）与 4 个�
 | 605 | 后台：mutation 回调返回 antd message 的 thenable | `const fail = (e) => message.error(...)` 之类箭头函数直接返回 `message.xxx()`；antd 返回的是“提示关闭时才 resolve”的 thenable，TanStack Query 会 await onError / onSuccess 的返回值，mutation 一直 pending：按钮转圈、弹窗取消不了，直到提示消失（dev 技能包“暂存当前版本”对已发布版本 409 后复现，组件测试复现）。22 处统一改为 `=> void message.xxx(...)`；`src/callbacks.test.ts` 扫描源码拦截；技能包页补 409 组件测试；E2E 已发布分支断言改为 `toBeHidden()`（antd 关闭后保留 DOM） | 缺陷 | 管理后台 |
 
 | 606 | 测试：随机端口被 Colima 端口转发遮蔽 | 门禁偶发 `ListingProtocolIntegrationTest` 3 个用例毫秒级失败（loginAdmin 拿不到 XSRF Cookie、技能包 404、MCP 期望 401 得到 403）。不是测试顺序依赖：同样“VirtualGoods → ListingProtocol”顺序单独跑通过；失败那轮该上下文从未初始化 DispatcherServlet，应用一个请求都没收到。根因：Tomcat 默认绑通配 `[::]`（双栈），Colima 发布容器端口时 ssh 在宿主机监听 IPv4 `*:<端口>`，随机端口撞上时两者都能绑上，`http://localhost:<端口>` 解析到 127.0.0.1 由 IPv4 监听接走（以 mailpit 容器 + Java HttpServer 复现：通配绑定 → 容器 404，绑 127.0.0.1 → 本进程 200）。修复只在测试：`application-test.yml` 设 `server.address` / `management.server.address` = 127.0.0.1；`RedisDownAtStartupIntegrationTest` 订阅恢复等待 60 → 120 秒（顺序复现不出依赖，满载时重连退避拉长）。生产行为不变 | 测试 | 工程与交付 |
+
+## 首页默认楼层（#610，分支 fix/home-default-floor）
+
+| # | 变更 | 说明 | 类型 | 领域 |
+| --- | --- | --- | --- | --- |
+| 610 | 首页无有效楼层时默认展示“新品”商品楼层（请用户复核） | 用户反馈“后台多个商品在售，买家站一个都看不到”（2026-11-10 dev）。排查：商品均已入索引（dev 585 篇），搜索与详情正常；买家站进入商品的两个入口都空——首页只渲染后台配置的楼层，`home_config` 0 行，显示“New arrivals are on the way”空态；前台类目 `frontend_category` 0 行（dev 从未执行 `deploy/init`，且 dev 演示商品挂在演示类目上，不在初始化包的类目树里）。设计只规定楼层由后台维护，未规定“没有楼层时”首页展示什么；按主流电商做法首页总有商品：`HomeService` 在 HOME 页解析后没有任何有效楼层（未配置、全部过期或无效）时追加默认 PRODUCT_LIST 楼层（id 0、不落库、标题空由前端按语言处理），按上架时间取最新 24 个商品，与商品楼层同口径经索引取卡片；搜索不可用时不展示（与 05-搜索与导购“不可用时”一致）。买家读取与后台预览共用同一规则；CATEGORY_LANDING 不兜底。运营配置任一有效楼层后默认楼层自动消失。单测 `HomeServiceDefaultFloorTest` 5 例 | 设计补充 | 搜索与导购 / CMS |
