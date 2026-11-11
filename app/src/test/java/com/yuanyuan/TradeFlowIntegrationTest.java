@@ -628,18 +628,24 @@ class TradeFlowIntegrationTest {
         assertThat(detail.get("status").asString()).isEqualTo("WAIT_SHIP");
         assertThat(detail.get("statusText").asString()).isEqualTo("Ordered");
         assertThat(detail.get("paymentMethodBrief").asString()).isEqualTo("Visa •••• 4242");
-        // 商品行展示税前金额（单价 × 数量）：单行时等于价格明细的 Items，邮件商品行同一金额（变更 iteration-5 #698）
-        String lineItemAmount =
+        // 商品行展示税前金额（单价 × 数量）：各行相加等于价格明细的 Items，邮件商品行同一金额（变更 iteration-5 #698）
+        BigDecimal linesItemAmount = BigDecimal.ZERO;
+        for (JsonNode l : detail.get("lines")) {
+            linesItemAmount = linesItemAmount.add(
+                    new BigDecimal(l.get("itemAmount").get("amount").asString()));
+        }
+        assertThat(linesItemAmount)
+                .isEqualByComparingTo(
+                        detail.get("price").get("itemAmount").get("amount").asString());
+        String firstLineItemAmount =
                 detail.get("lines").get(0).get("itemAmount").get("amount").asString();
-        assertThat(lineItemAmount)
-                .isEqualTo(detail.get("price").get("itemAmount").get("amount").asString());
-        assertThat(lineItemAmount)
+        assertThat(firstLineItemAmount)
                 .isNotEqualTo(detail.get("lines")
                         .get(0)
                         .get("payAmount")
                         .get("amount")
                         .asString());
-        assertThat(mail.last("trade.buyer@example.test").textBody()).contains("  $" + lineItemAmount + "\n");
+        assertThat(mail.last("trade.buyer@example.test").textBody()).contains("  $" + firstLineItemAmount + "\n");
         JsonNode list = body(buyer.get("/api/buyer/v1/orders?tab=WAIT_SHIP"));
         assertThat(list.get("total").asLong()).isEqualTo(1);
         JsonNode result = body(buyer.get("/api/buyer/v1/orders/parents/" + paidParent + "/payment-result"));
