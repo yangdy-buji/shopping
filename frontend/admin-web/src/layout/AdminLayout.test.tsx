@@ -44,6 +44,17 @@ describe("AdminLayout", () => {
     expect(screen.getByText("交易")).toBeTruthy();
   });
 
+  it("侧栏显示 VS Mall 品牌区，收起后只留标志", async () => {
+    respond(200, { staffId: "1", displayName: "Ops Ann", roles: ["ops"], permissions: ["trade:order:read"] });
+    const { container } = renderAt("/");
+    expect(await screen.findByText("Ops Ann")).toBeTruthy();
+    expect(screen.getByText(".cc")).toBeTruthy();
+    expect(screen.getByText("管理后台")).toBeTruthy();
+    fireEvent.click(container.querySelector(".ant-layout-sider-trigger")!);
+    expect(screen.queryByText(".cc")).toBeNull();
+    expect(container.querySelector(".ant-layout-sider svg")).toBeTruthy();
+  });
+
   it("未登录跳转登录页", async () => {
     respond(401, { code: "AUTH_UNAUTHENTICATED", message: "Sign in" });
     renderAt("/");

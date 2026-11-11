@@ -1,14 +1,15 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Button, Layout, Menu, Result, Space, Spin, Typography } from "antd";
+import { Button, Layout, Menu, Result, Space, Spin } from "antd";
 import type { MenuProps } from "antd";
 import { ApiError } from "@yuanyuan/api-client";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { MENU, filterMenu, type MenuNode } from "../menu";
 import { adminApi } from "../api";
 import { PresenceControl } from "../pages/cs/PresenceControl";
 import { useStaffSession } from "../session";
 import { t } from "../i18n";
+import { BrandMark } from "./BrandMark";
 
 function toItems(nodes: MenuNode[]): MenuProps["items"] {
   return nodes.map((n) => ({
@@ -24,6 +25,7 @@ export function AdminLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
+  const [collapsed, setCollapsed] = useState(false);
   const items = useMemo(
     () => toItems(filterMenu(MENU, new Set(session.data?.permissions ?? []))),
     [session.data?.permissions],
@@ -55,10 +57,9 @@ export function AdminLayout() {
 
   return (
     <Layout style={{ minHeight: "100vh" }}>
-      <Layout.Sider breakpoint="lg" collapsible theme="light">
-        <Typography.Title level={5} style={{ padding: 16, margin: 0 }}>
-          {t("管理后台")}</Typography.Title>
-        <Menu mode="inline" items={items} selectedKeys={[location.pathname]} onClick={({ key }) => navigate(key)} />
+      <Layout.Sider breakpoint="lg" collapsible collapsed={collapsed} onCollapse={setCollapsed} theme="dark" width={232}>
+        <BrandMark collapsed={collapsed} />
+        <Menu mode="inline" theme="dark" items={items} selectedKeys={[location.pathname]} onClick={({ key }) => navigate(key)} />
       </Layout.Sider>
       <Layout>
         <Layout.Header style={{ background: "#fff", paddingInline: 24 }}>
