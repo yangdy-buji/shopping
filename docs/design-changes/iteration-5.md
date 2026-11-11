@@ -679,3 +679,4 @@ dev main 81ef18d 全量功能验证发现的 1 个功能缺陷（D1）与 4 个�
 | 683 | 详情页包邮提示去重 | 价格下方的全店包邮提示与促销标签、购买区保障清单重复，去掉价格下方一处 | 视觉 | 买家站 |
 | 684 | 条款页改名按非实质性修改 | #647：条款正文只改站名，不改 Last updated 与 `site.legal.terms-version`、不要求重新同意；用户 2026-11-11 同意 | 决定 | 法务 |
 | 685 | 审计目标超长导致批量操作 500 | 与 #611 同类：批量上下架等把多个 id 用逗号拼成审计目标（`ProductAdminSupport.audited`），`operation_log.target_id` 为 VARCHAR(64)，选 4 个以上 offer 即超长、整批回滚。2026-11-11 下架 dev 旧演示商品前发现。`AuditService` 统一处理：超长时列里存“前缀…(总数)”，完整列表进 `detail.targetIds`；不改表结构。单测 2 例（修复前失败） | 缺陷 | 用户与权限 / 审计 |
+| 686 | 首页与全部类目页不在构建时预渲染 | 用户 2026-11-11 访问 `/c` 看到“Categories are temporarily unavailable”，接口本身正常。根因：两页为 ISR（`revalidate = 60`），`next build` 时连不上后端，预渲染出降级页（`/c` 不可用、首页楼层空态）写进镜像；每次部署 / 重启后第一个访客拿到这份降级页并触发后台重生成，第二次才正常。改为 `dynamic = "force-dynamic"`（每次请求服务端渲染），后端数据仍经 fetch 缓存 60 秒；构建产物已确认不再有 `index.html` / `c.html`。代价：页面 HTML 暂不带 CDN 缓存头，AWS 阶段由 CloudFront 缓存策略补。买家端前端架构 §1 表格同步 | 缺陷 | 买家站 |
