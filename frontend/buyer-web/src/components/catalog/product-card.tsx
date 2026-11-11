@@ -1,51 +1,67 @@
 import { formatMoney as format, type Money } from "@yuanyuan/api-client";
+import clsx from "clsx";
 import Link from "next/link";
 import { productHref, type ItemCard, type MoneyDto } from "@/lib/catalog";
 import { useTranslations } from "next-intl";
+import { CardFavoriteButton } from "./card-favorite-button";
 
 function formatMoney(m: MoneyDto): string {
   return format({ amount: m.amount ?? "0", currency: m.currency ?? "USD" } satisfies Money);
 }
 
 /**
- * 列表商品卡（代表变体）：只展示索引价格与划线价（价格模型判定有效时才有）；隐藏价格的商品显示“加入购物车查看价格”；
- * 同款多规格显示“N options”；多商家时显示“N sellers, from $X”（一期自营只显示价格）。
+ * 列表商品卡（代表变体；VS Mall 改版 #627：4:5 圆角 20 大图、悬停图片放大、收藏按钮，信息少而清楚）。
+ * 只展示索引价格与划线价（价格模型判定有效时才有）；隐藏价格的商品显示“加入购物车查看价格”；同款多规格显示“N options”；
+ * 多商家时显示“N sellers, from $X”（一期自营只显示价格）；活动标签来自索引（营销活动标签）。
+ * 卡片不显示评分、材质、颜色色点与发货时效：索引卡片（ItemCardView）没有这些字段，不做假数据。
  */
 export function ProductCard({ item, priority = false }: { item: ItemCard; priority?: boolean }) {
   const tr = useTranslations("catalog.productCard");
   const price = item.minPrice;
   const strike = item.minStrikePrice;
+  const href = productHref(item);
+  const title = item.title ?? "";
   return (
-    <article className="flex flex-col rounded-lg border border-line p-3">
-      <Link href={productHref(item)} className="group flex flex-1 flex-col gap-2">
-        <div className="aspect-square overflow-hidden rounded bg-surface-muted">
+    <article className="vs-zoom relative flex h-full flex-col gap-2">
+      <Link href={href} className="group flex flex-col gap-2.5 text-ink">
+        <div className="aspect-[4/5] overflow-hidden rounded-[var(--radius-card)] bg-line">
           {item.mainImage && (
             // 图片来自对象存储 / CDN，域名按环境变化，暂不经 next/image 优化
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={item.mainImage}
-              alt={item.title ?? ""}
+              alt={title}
               loading={priority ? "eager" : "lazy"}
               fetchPriority={priority ? "high" : "auto"}
               decoding="async"
               width={600}
-              height={600}
-              className="h-full w-full object-contain"
+              height={750}
+              className="h-full w-full object-cover"
             />
           )}
         </div>
-        {item.brandName && <p className="text-sm text-ink-muted">{item.brandName}</p>}
-        <h3 className="line-clamp-2 font-medium group-hover:underline">{item.title}</h3>
+        <div className="flex flex-col gap-1">
+          {item.brandName && <p className="text-sm text-ink-muted">{item.brandName}</p>}
+          <h3 className="line-clamp-2 text-base font-medium leading-snug group-hover:text-brand-700 group-hover:underline">{title}</h3>
+        </div>
       </Link>
-      <div className="mt-2 space-y-1 text-sm">
+      {/* 收藏按钮叠在图片右下角，但不放进链接里（交互元素不能嵌套）：覆盖层与图片同为 4:5 */}
+      {item.productId && (
+        <div className="pointer-events-none absolute inset-x-0 top-0 flex aspect-[4/5] items-end justify-end p-3.5">
+          <div className="pointer-events-auto">
+            <CardFavoriteButton productId={item.productId} title={title} />
+          </div>
+        </div>
+      )}
+      <div className="space-y-1 text-sm">
         {item.priceHidden || !price ? (
-          <p className="font-medium">{tr("addToCartToSee")}</p>
+          <p className="font-semibold">{tr("addToCartToSee")}</p>
         ) : (
-          <p>
+          <p className="flex flex-wrap items-baseline gap-x-2">
             {(item.offerCount ?? 1) > 1 && <span className="text-ink-muted">{tr("sellersFrom", { offerCount: String(item.offerCount ?? "") })}</span>}
-            <span className="text-lg font-semibold">{formatMoney(price)}</span>
+            <span className="text-lg font-bold text-ink">{formatMoney(price)}</span>
             {strike && strike.amount !== price.amount && (
-              <span className="ml-2 text-ink-muted">
+              <span className="text-ink-muted">
                 <span className="sr-only">{tr("listPrice")}</span>
                 <s>{formatMoney(strike)}</s>
               </span>
@@ -53,11 +69,11 @@ export function ProductCard({ item, priority = false }: { item: ItemCard; priori
           </p>
         )}
         {(item.variantCount ?? 1) > 1 && <p className="text-ink-muted">{tr("options", { variantCount: String(item.variantCount ?? "") })}</p>}
-        {!item.inStock && <p className="text-warning-700">{tr("currentlyUnavailable")}</p>}
+        {!item.inStock && <p className="font-medium text-warning-700">{tr("currentlyUnavailable")}</p>}
         {item.tags && item.tags.length > 0 && (
-          <ul className="flex flex-wrap gap-1" aria-label={tr("promotions")}>
+          <ul className="flex flex-wrap gap-1.5 pt-0.5" aria-label={tr("promotions")}>
             {item.tags.map((t) => (
-              <li key={t} className="rounded bg-surface-muted px-2 py-0.5 text-xs">
+              <li key={t} className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700">
                 {t}
               </li>
             ))}
@@ -68,9 +84,18 @@ export function ProductCard({ item, priority = false }: { item: ItemCard; priori
   );
 }
 
-export function ProductGrid({ items, label }: { items: ItemCard[]; label: string }) {
+/**
+ * 商品网格：手机 2 列；列表页（搜索 / 类目）桌面每行 3 个（VS Mall 改版 #628），首页楼层与推荐每行 4 个。
+ */
+export function ProductGrid({ items, label, columns = 4 }: { items: ItemCard[]; label: string; columns?: 3 | 4 }) {
   return (
-    <ul aria-label={label} className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+    <ul
+      aria-label={label}
+      className={clsx(
+        "grid grid-cols-2 gap-x-4 gap-y-8 md:gap-x-6 md:gap-y-10",
+        columns === 3 ? "lg:grid-cols-3 lg:gap-x-7" : "md:grid-cols-3 lg:grid-cols-4",
+      )}
+    >
       {items.map((item, i) => (
         <li key={item.productId}>
           <ProductCard item={item} priority={i < 4} />

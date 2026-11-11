@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { FavoriteButton } from "@/components/assets/product-asset-buttons";
 import { RecentViewTracker } from "@/components/assets/recent-views";
 import { TrackEvent } from "@/components/consent/track-event";
@@ -11,15 +12,30 @@ import { VariantSelector } from "./variant-selector";
 import { itemParams } from "@/lib/analytics";
 import { primaryOffer, productJsonLd, serializeJsonLd, siteUrl, variantGroups, type ProductPage } from "@/lib/product";
 import { aggregateRatingLd, type RatingSummary } from "@/lib/reviews";
+import { freeShippingText, type StoreFreeShipping } from "@/lib/site";
 import { ProductReviews, RatingBadge } from "@/components/review/product-reviews";
 import { useTranslations } from "next-intl";
 
+const CARD = "space-y-3 rounded-[var(--radius-card)] bg-surface p-6 md:p-7";
+const CARD_TITLE = "font-display text-xl font-extrabold";
+
 /**
- * 商品详情主体（买家端页面清单 #4，桌面端左图右购买区）：图集、品牌与标题、价格、变体、购买区、要点、包装清单、规格、图文、Prop 65 警示，
- * 评价区（按款汇总，迭代 5 切片 5B），以及 schema.org Product 结构化数据（有评价时带 aggregateRating）。图文 detailHtml 已由商品模块用白名单净化（设计变更 #25）。
+ * 商品详情主体（买家端页面清单 #4；VS Mall 改版 #629：左图右白色购买卡片，下方信息卡片）：图集、品牌与标题、价格、变体、购买区、
+ * 要点 / 规格 / 配送与退货三张卡片、包装清单、图文、Prop 65 警示，评价区（按款汇总，迭代 5 切片 5B），
+ * 以及 schema.org Product 结构化数据（有评价时带 aggregateRating）。图文 detailHtml 已由商品模块用白名单净化（设计变更 #25）。
  */
-export function ProductDetail({ page, ratingSummary }: { page: ProductPage; ratingSummary?: RatingSummary | null }) {
+export function ProductDetail({
+  page,
+  ratingSummary,
+  freeShipping = null,
+}: {
+  page: ProductPage;
+  ratingSummary?: RatingSummary | null;
+  /** 全店满额包邮（变更 iteration-5 #625）；没有生效活动时为 null。 */
+  freeShipping?: StoreFreeShipping | null;
+}) {
   const t = useTranslations("product.productDetail");
+  const ts = useTranslations("lib.site");
   const offer = primaryOffer(page);
   const title = page.title ?? "";
   const images: GalleryImage[] = [];
@@ -30,8 +46,12 @@ export function ProductDetail({ page, ratingSummary }: { page: ProductPage; rati
       images.push({ url: m.url, alt: m.altText ?? title });
     }
   }
+  const physical = offer?.fulfillmentType === "PHYSICAL";
+  const returns = offer?.returnPolicy;
+  const hasBullets = (page.bulletPoints ?? []).length > 0;
+  const hasSpecs = (page.attrs ?? []).length > 0;
   return (
-    <article className="space-y-10">
+    <article className="space-y-12 md:space-y-14">
       {offer?.offerId && <TrackEvent event="view_item" params={itemParams(offer.offerId, offer.price?.unitPrice)} />}
       {page.productId && <RecentViewTracker productId={page.productId} />}
       <script
@@ -39,42 +59,95 @@ export function ProductDetail({ page, ratingSummary }: { page: ProductPage; rati
         // 已转义 “<”，商家内容不能闭合 script
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(productJsonLd(page, siteUrl(), aggregateRatingLd(ratingSummary))) }}
       />
-      <div className="grid gap-8 md:grid-cols-2">
-        <ProductGallery images={images} title={title} />
-        <div className="space-y-5">
-          {page.brandName && <p className="text-sm font-medium text-brand-700">{page.brandName}</p>}
-          <h1 className="text-2xl font-semibold">{title}</h1>
-          <RatingBadge summary={ratingSummary} />
-          {page.status === "RETIRED" && (
-            <p role="note" className="rounded border border-warning-700 p-3 text-sm text-warning-700">{t("thisProductHasBeenDiscontinued")}</p>
-          )}
-          <PriceBlock offer={offer} />
-          {offer?.offerId && offer.price?.unitPrice && !offer.priceHidden && <EstimatedPrice offerId={offer.offerId} />}
-          {offer?.offerId && <PromotionTags offerId={offer.offerId} />}
-          <VariantSelector groups={variantGroups(page)} />
-          <BuyBox page={page} offer={offer} />
-          {page.productId && <FavoriteButton productId={page.productId} returnTo={page.url ?? "/"} />}
-          {offer?.offerId && <ClaimableCoupons offerId={offer.offerId} compact />}
-          {offer?.offerId && (
-            <p className="text-sm">
-              <a className="text-ink-muted underline" href={`/report?offerId=${encodeURIComponent(offer.offerId)}`}>{t("reportAnIssueWithThis")}</a>
-            </p>
-          )}
-          {(page.bulletPoints ?? []).length > 0 && (
-            <section aria-labelledby="about-h" className="space-y-2">
-              <h2 id="about-h" className="text-lg font-semibold">{t("aboutThisItem")}</h2>
-              <ul className="list-disc space-y-1 pl-5">
+      <div className="flex flex-wrap items-start gap-8 lg:gap-10">
+        <div className="min-w-0 flex-[1_1_480px]">
+          <ProductGallery images={images} title={title} />
+        </div>
+        <div className="min-w-0 flex-[1_1_380px] lg:sticky lg:top-4">
+          <div className="space-y-5 rounded-[var(--radius-panel)] bg-surface p-6 shadow-[0_8px_32px_rgba(58,42,34,0.08)] md:p-8" data-testid="buy-card">
+            <div className="space-y-2">
+              {page.brandName && <p className="text-[13px] font-bold uppercase tracking-[0.8px] text-brand-700">{page.brandName}</p>}
+              <h1 className="font-display text-[26px] font-extrabold leading-tight tracking-[-0.6px] md:text-[32px]">{title}</h1>
+              <RatingBadge summary={ratingSummary} />
+            </div>
+            {page.status === "RETIRED" && (
+              <p role="note" className="rounded-[var(--radius-control)] border border-warning-700 p-3 text-sm text-warning-700">{t("thisProductHasBeenDiscontinued")}</p>
+            )}
+            <PriceBlock offer={offer} />
+            {physical && freeShipping && (
+              <p className="inline-block rounded-full bg-brand-50 px-2.5 py-1 text-sm font-semibold text-brand-700" data-testid="free-shipping-note">
+                {freeShippingText(freeShipping, ts)}
+              </p>
+            )}
+            {offer?.offerId && offer.price?.unitPrice && !offer.priceHidden && <EstimatedPrice offerId={offer.offerId} />}
+            {offer?.offerId && <PromotionTags offerId={offer.offerId} />}
+            <VariantSelector groups={variantGroups(page)} />
+            <BuyBox page={page} offer={offer} freeShipping={freeShipping} />
+            {page.productId && <FavoriteButton productId={page.productId} returnTo={page.url ?? "/"} />}
+            {offer?.offerId && <ClaimableCoupons offerId={offer.offerId} compact />}
+            {offer?.offerId && (
+              <p className="text-sm">
+                <a className="text-ink-muted underline hover:text-brand-700" href={`/report?offerId=${encodeURIComponent(offer.offerId)}`}>{t("reportAnIssueWithThis")}</a>
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {(hasBullets || hasSpecs || physical) && (
+        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {hasBullets && (
+            <section aria-labelledby="about-h" className={CARD}>
+              <h2 id="about-h" className={CARD_TITLE}>{t("aboutThisItem")}</h2>
+              <ul className="list-disc space-y-1.5 pl-5 text-[15px] leading-relaxed text-ink-muted">
                 {page.bulletPoints!.map((b) => (
                   <li key={b}>{b}</li>
                 ))}
               </ul>
             </section>
           )}
+          {hasSpecs && (
+            <section aria-labelledby="spec-h" className={CARD}>
+              <h2 id="spec-h" className={CARD_TITLE}>{t("specifications")}</h2>
+              <table className="w-full border-collapse text-sm">
+                <tbody>
+                  {page.modelNumber && (
+                    <tr className="border-b border-line">
+                      <th scope="row" className="w-2/5 py-2 pr-4 text-left font-medium text-ink-muted">{t("modelNumber")}</th>
+                      <td className="py-2">{page.modelNumber}</td>
+                    </tr>
+                  )}
+                  {page.attrs!.map((a) => (
+                    <tr key={a.code ?? a.name} className="border-b border-line last:border-0">
+                      <th scope="row" className="w-2/5 py-2 pr-4 text-left font-medium text-ink-muted">
+                        {a.name}
+                      </th>
+                      <td className="py-2">{attrValue(a)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          )}
+          {physical && (
+            <section aria-labelledby="ship-h" className={CARD}>
+              <h2 id="ship-h" className={CARD_TITLE}>{t("shippingAndReturns")}</h2>
+              <p className="text-[15px] leading-relaxed text-ink-muted">
+                {freeShipping ? `${freeShippingText(freeShipping, ts)}. ` : ""}
+                {t("shippingCostAtCheckout")}{" "}
+                {returns?.returnable ? t("returnsWithin", { days: String(returns.returnDays) }) : returns ? t("notReturnableNote") : ""}
+              </p>
+              <p className="text-sm">
+                {/* 帮助中心始终可用（政策页受 site.legal-pages 开关控制，这里不直链） */}
+                <Link href="/help" className="font-semibold text-brand-600 hover:underline">{t("shippingHelp")}</Link>
+              </p>
+            </section>
+          )}
         </div>
-      </div>
+      )}
 
       {page.prop65 && (
-        <section aria-labelledby="p65-h" className="rounded border border-warning-700 p-4 text-sm">
+        <section aria-labelledby="p65-h" className="rounded-[var(--radius-card)] border border-warning-700 bg-surface p-5 text-sm">
           <h2 id="p65-h" className="font-semibold text-warning-700">{t("californiaProposition65Warning")}</h2>
           <p className="mt-1">
             {t("prop65Warning", {
@@ -85,34 +158,10 @@ export function ProductDetail({ page, ratingSummary }: { page: ProductPage; rati
         </section>
       )}
 
-      {(page.attrs ?? []).length > 0 && (
-        <section aria-labelledby="spec-h" className="space-y-3">
-          <h2 id="spec-h" className="text-lg font-semibold">{t("specifications")}</h2>
-          <table className="w-full max-w-2xl border-collapse text-sm">
-            <tbody>
-              {page.modelNumber && (
-                <tr className="border-b border-line">
-                  <th scope="row" className="w-1/3 py-2 pr-4 text-left font-medium text-ink-muted">{t("modelNumber")}</th>
-                  <td className="py-2">{page.modelNumber}</td>
-                </tr>
-              )}
-              {page.attrs!.map((a) => (
-                <tr key={a.code ?? a.name} className="border-b border-line">
-                  <th scope="row" className="w-1/3 py-2 pr-4 text-left font-medium text-ink-muted">
-                    {a.name}
-                  </th>
-                  <td className="py-2">{attrValue(a)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      )}
-
       {(page.inTheBox ?? []).length > 0 && (
-        <section aria-labelledby="box-h" className="space-y-2">
-          <h2 id="box-h" className="text-lg font-semibold">{t("whatsInTheBox")}</h2>
-          <ul className="list-disc pl-5">
+        <section aria-labelledby="box-h" className={CARD}>
+          <h2 id="box-h" className={CARD_TITLE}>{t("whatsInTheBox")}</h2>
+          <ul className="list-disc pl-5 text-[15px] text-ink-muted">
             {page.inTheBox!.map((x) => (
               <li key={x}>{x}</li>
             ))}
@@ -121,10 +170,10 @@ export function ProductDetail({ page, ratingSummary }: { page: ProductPage; rati
       )}
 
       {page.detailHtml && (
-        <section aria-labelledby="desc-h" className="space-y-3">
-          <h2 id="desc-h" className="text-lg font-semibold">{t("productDescription")}</h2>
+        <section aria-labelledby="desc-h" className={CARD}>
+          <h2 id="desc-h" className={CARD_TITLE}>{t("productDescription")}</h2>
           <div
-            className="max-w-none space-y-3 [&_img]:h-auto [&_img]:max-w-full"
+            className="max-w-none space-y-3 text-[15px] leading-relaxed [&_img]:h-auto [&_img]:max-w-full [&_img]:rounded-[var(--radius-control)]"
             data-testid="detail-html"
             dangerouslySetInnerHTML={{ __html: page.detailHtml }}
           />

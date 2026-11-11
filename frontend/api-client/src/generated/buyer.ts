@@ -2424,6 +2424,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/site/free-shipping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 全店满额包邮门槛（公开，CDN 60 秒；没有生效活动时 active = false） */
+        get: operations["freeShipping"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/site/settings": {
         parameters: {
             query?: never;
@@ -3426,6 +3443,11 @@ export interface components {
             content?: string;
             imageKeys?: string[];
             itemId?: string;
+        };
+        FreeShippingResponse: {
+            active?: boolean;
+            shippingMethods?: string[];
+            threshold?: components["schemas"]["CouponMoney"];
         };
         HelpArticle: {
             body?: string;
@@ -8046,6 +8068,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ServiceSlotResponse"][];
+                };
+            };
+        };
+    };
+    freeShipping: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FreeShippingResponse"];
                 };
             };
         };

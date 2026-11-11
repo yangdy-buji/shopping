@@ -56,7 +56,7 @@ const productPage = {
       offerId: "9007199254740997",
       sellerId: "1",
       shopId: "1",
-      shopName: "Yuanyuan Store",
+      shopName: "VS Mall",
       condition: "NEW",
       fulfillmentType: "PHYSICAL",
       handlingDays: 2,
@@ -88,7 +88,7 @@ createServer((req, res) => {
       legalPages: LEGAL,
       ga4MeasurementId: GA4,
       legalEntityName: "VoyageSeek LLC",
-      legalContactEmail: "support@voyageseekllc.com",
+      legalContactEmail: "founder@voyageseekllc.com",
       legalAddress: null,
     });
   if (p === "/api/buyer/v1/catalog/home") return send(res, 200, { floors: [] });

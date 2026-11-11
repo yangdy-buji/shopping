@@ -46,18 +46,18 @@ export function MobileTabBar() {
   return (
     <nav
       aria-label={tr("main")}
-      className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-white md:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-surface md:hidden"
     >
       {tabs.map((t) => (
         <Link
           key={t.href}
           href={t.href}
           aria-current={t.active ? "page" : undefined}
-          className={`flex min-h-12 items-center justify-center gap-1 text-sm ${t.active ? "font-semibold text-ink" : "text-ink"}`}
+          className={`flex min-h-12 items-center justify-center gap-1 text-sm ${t.active ? "font-semibold text-brand-700" : "text-ink"}`}
         >
           {t.label}
           {t.href === "/account" && text && (
-            <span className="rounded-full bg-ink px-1.5 text-xs text-white" aria-label={`${text} unread messages`}>
+            <span className="rounded-full bg-accent px-1.5 text-xs font-bold text-ink" aria-label={`${text} unread messages`}>
               {text}
             </span>
           )}

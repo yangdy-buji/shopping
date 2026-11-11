@@ -30,7 +30,7 @@ function cart(unresolved: string[], extAttrs: Record<string, string>) {
     version: 3,
     requestSeq: 0,
     components: {
-      "shop:1": { id: "shop:1", type: "shopGroup", data: { sellerId: "1", shopName: "Yuanyuan" }, actions: [] },
+      "shop:1": { id: "shop:1", type: "shopGroup", data: { sellerId: "1", shopName: "VS Mall" }, actions: [] },
       "line:101": {
         id: "line:101",
         type: "line",

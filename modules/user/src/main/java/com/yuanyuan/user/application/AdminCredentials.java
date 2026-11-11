@@ -37,7 +37,7 @@ import org.springframework.stereotype.Component;
 @Component
 class AdminCredentials {
 
-    static final String ISSUER = "Yuanyuan Admin";
+    static final String ISSUER = "VS Mall Admin";
     private static final Duration ENROLL_TTL = Duration.ofMinutes(10);
     private static final Duration LOGIN_WINDOW = Duration.ofMinutes(15);
     static final int MIN_PASSWORD_LENGTH = 12;

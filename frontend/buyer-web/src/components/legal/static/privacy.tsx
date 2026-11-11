@@ -31,7 +31,7 @@ export function StaticPrivacy({ legal }: { legal: LegalIdentity }) {
       intro={
         <>
           <p>
-            This Privacy Policy explains how {e} (&quot;we&quot;, &quot;us&quot;), which operates the Yuanyuan store,
+            This Privacy Policy explains how {e} (&quot;we&quot;, &quot;us&quot;), which operates the VS Mall store,
             collects, uses, discloses and protects personal information when you visit our website, create an account,
             place an order or contact us, and the choices and rights you have.
           </p>

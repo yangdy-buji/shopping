@@ -13,22 +13,22 @@ export function SimilarItems({ items }: { items: SimilarItem[] }) {
   const t = useTranslations("product.similarItems");
   if (items.length === 0) return null;
   return (
-    <section aria-labelledby="similar-h" className="space-y-3">
-      <h2 id="similar-h" className="text-lg font-semibold">{t("similarItems")}</h2>
-      <ul className="grid grid-cols-2 gap-4 md:grid-cols-4">
+    <section aria-labelledby="similar-h" className="space-y-6">
+      <h2 id="similar-h" className="font-display text-[22px] font-extrabold tracking-tight md:text-[28px]">{t("similarItems")}</h2>
+      <ul className="grid grid-cols-2 gap-x-4 gap-y-8 md:grid-cols-4 md:gap-x-6">
         {items.map((i) => (
-          <li key={i.productId} className="rounded-lg border border-line p-3">
+          <li key={i.productId} className="vs-zoom">
             <Link href={i.url ?? "#"} prefetch={false} className="flex flex-col gap-2">
-              <div className="aspect-square overflow-hidden rounded bg-surface-muted">
+              <div className="aspect-[4/5] overflow-hidden rounded-[var(--radius-card)] bg-line">
                 {i.mainImage && (
                   // 图片来自对象存储 / CDN，暂不经 next/image 优化（设计变更 #95）
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={i.mainImage} alt={i.title ?? ""} loading="lazy" className="h-full w-full object-contain" />
+                  <img src={i.mainImage} alt={i.title ?? ""} loading="lazy" className="h-full w-full object-cover" />
                 )}
               </div>
               {i.brandName && <span className="text-xs text-ink-muted">{i.brandName}</span>}
-              <span className="text-sm font-medium">{i.title}</span>
-              <span className="text-sm">
+              <span className="text-base font-medium">{i.title}</span>
+              <span className="text-lg font-bold">
                 {i.priceHidden || !i.minPrice
                   ? t("seePriceInCart")
                   : formatMoney({ amount: i.minPrice.amount ?? "0", currency: i.minPrice.currency ?? t("uSD") })}

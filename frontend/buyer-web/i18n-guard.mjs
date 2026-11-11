@@ -15,7 +15,7 @@ export const EXCEPTIONS = [
 ];
 /*
  * 规则看不到、经评审保留英文的字面量（不是界面文案，或是专有名词）：
- * - 品牌 / 专有名词：Yuanyuan（站名，JSON-LD）、PayPal、Visa 等卡组织名（lib/payment-methods BRANDS）、Google / Apple（社交登录）、
+ * - 品牌 / 专有名词：VS Mall、vsmall.cc（站名与字标，JSON-LD、标志）、PayPal、Visa 等卡组织名（lib/payment-methods BRANDS）、Google / Apple（社交登录）、
  *   USPS / UPS / FedEx（承运商）、美国州名（lib/account US_STATES，邮寄地址用英文州名）；
  * - 发给后端或分析平台的固定值：售后升级原因 “Customer asked for help”（给客服看）、GA4 列表名（search_results / category）；
  * - 只进日志或被兜底文案替换的技术错误：PayPal SDK 加载失败、PayPal order not created（展示时用 common.genericError）。

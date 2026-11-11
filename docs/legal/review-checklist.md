@@ -9,7 +9,7 @@
 | 配置键 | 当前默认值 | 说明 |
 | --- | --- | --- |
 | `site.legal.entity-name` | VoyageSeek LLC | 运营主体，出现在条款、隐私政策、收集时告知、联系页 |
-| `site.legal.contact-email` | support@voyageseekllc.com | 客服、隐私请求、仲裁退出、DMCA 通知、无障碍反馈共用 |
+| `site.legal.contact-email` | founder@voyageseekllc.com（2026-11-10 按官网口径由 support@ 改，迁移 V202612226705，变更 iteration-5 #641） | 客服、隐私请求、仲裁退出、DMCA 通知、无障碍反馈共用 |
 | `site.legal.address` | 30 N Gould St Ste N, Sheridan, WY 82801（用户 2026-11-03 提供，迁移 V202612222404） | 邮寄地址（一行）；为空时页面写“请通过邮箱联系，需要时提供邮寄地址”，不显示占位 |
 
 ## 政策页修改与律师审阅流程（变更 iteration-5 #520–#525）

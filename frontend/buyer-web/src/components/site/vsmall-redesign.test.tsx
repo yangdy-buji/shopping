@@ -1,0 +1,198 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CardFavoriteButton } from "@/components/catalog/card-favorite-button";
+import { HomeFloors } from "@/components/catalog/home-floors";
+import { SearchResults } from "@/components/catalog/search-results";
+import { BuyBox } from "@/components/product/buy-box";
+import { ProductDetail } from "@/components/product/product-detail";
+import { parseCriteria, type ItemCard } from "@/lib/catalog";
+import { offerFixture, pageFixture } from "@/lib/product.fixture";
+import { freeShippingAmount, freeShippingText, freeShippingTitle, parseFreeShipping, type StoreFreeShipping } from "@/lib/site";
+import { testT } from "@/test/i18n";
+import { countText, HeaderActions } from "./header-actions";
+import { AnnouncementBar, SiteHeader } from "./site-header";
+
+let pathname = "/";
+vi.mock("next/navigation", () => ({
+  usePathname: () => pathname,
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+}));
+
+type Route = { method?: string; path: string; status?: number; body?: unknown };
+let routes: Route[] = [];
+const calls: { method: string; path: string }[] = [];
+
+beforeEach(() => {
+  pathname = "/";
+  routes = [];
+  calls.length = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit) => {
+      const method = init?.method ?? "GET";
+      const path = String(url);
+      calls.push({ method, path });
+      const hit = routes.find((r) => (r.method ?? "GET") === method && path.startsWith(r.path));
+      const status = hit?.status ?? (hit ? 200 : 404);
+      if (status === 204) return new Response(null, { status });
+      return new Response(JSON.stringify(hit?.body ?? { code: "COMMON_NOT_FOUND", message: "Not found" }), {
+        status,
+        headers: { "content-type": "application/json" },
+      });
+    }),
+  );
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const STANDARD_75: StoreFreeShipping = { threshold: { amount: "75.00", currency: "USD" }, standardOnly: true };
+const ts = testT("lib.site");
+
+describe("全店满额包邮（变更 iteration-5 #625）", () => {
+  it("只认生效且金额合法的返回；只有 STANDARD 时标注标准配送", () => {
+    expect(parseFreeShipping({ active: true, threshold: { amount: "75.00", currency: "USD" }, shippingMethods: ["STANDARD"] })).toEqual(STANDARD_75);
+    expect(parseFreeShipping({ active: true, threshold: { amount: "50", currency: "USD" }, shippingMethods: [] })?.standardOnly).toBe(false);
+    expect(parseFreeShipping({ active: false, shippingMethods: [] })).toBeNull();
+    expect(parseFreeShipping({ active: true, threshold: { amount: "abc", currency: "USD" } })).toBeNull();
+    expect(parseFreeShipping(undefined)).toBeNull();
+  });
+
+  it("文案：整数美元不带分，0 门槛为每单包邮", () => {
+    expect(freeShippingAmount(STANDARD_75)).toBe("$75");
+    expect(freeShippingAmount({ ...STANDARD_75, threshold: { amount: "74.50", currency: "USD" } })).toBe("$74.50");
+    expect(freeShippingText(STANDARD_75, ts)).toBe("Free standard shipping on orders $75+");
+    expect(freeShippingText({ ...STANDARD_75, standardOnly: false }, ts)).toBe("Free shipping on orders $75+");
+    expect(freeShippingText({ ...STANDARD_75, threshold: { amount: "0.00", currency: "USD" } }, ts)).toBe("Free standard shipping on every order");
+    expect(freeShippingTitle(STANDARD_75, ts)).toBe("Free shipping $75+");
+  });
+
+  it("接口路径在 OpenAPI 里", () => {
+    const spec = JSON.parse(readFileSync(resolve(__dirname, "../../../../api-client/openapi/buyer.json"), "utf-8"));
+    expect(spec.paths["/api/buyer/v1/site/free-shipping"]).toBeTruthy();
+  });
+});
+
+describe("公告条与页头（#622、#623）", () => {
+  it("有全店包邮时显示门槛；没有时只显示退货与发货地", () => {
+    const { rerender } = render(<AnnouncementBar freeShipping={STANDARD_75} />);
+    expect(screen.getByTestId("announcement-bar").textContent).toBe("Free standard shipping on orders $75+ · 30-day returns · Ships from the US");
+    rerender(<AnnouncementBar freeShipping={null} />);
+    expect(screen.getByTestId("announcement-bar").textContent).toBe("30-day returns · Ships from the US");
+  });
+
+  it("标志链接、搜索框、顶层类目导航", () => {
+    render(
+      <SiteHeader
+        categories={[
+          { id: "1", name: "Apparel", slug: "apparel" },
+          { id: "2", name: "Home & Living", slug: "home-living" },
+        ]}
+      />,
+    );
+    expect(screen.getByRole("link", { name: "VS Mall home" }).getAttribute("href")).toBe("/");
+    expect(screen.getByRole("search")).toBeTruthy();
+    const nav = within(screen.getByRole("navigation", { name: "Shop categories" }));
+    expect(nav.getByRole("link", { name: "All categories" }).getAttribute("href")).toBe("/c");
+    expect(nav.getByRole("link", { name: "Apparel" }).getAttribute("href")).toBe("/c/apparel-1");
+  });
+
+  it("购物车件数角标；取不到时不显示", async () => {
+    routes = [{ path: "/api/buyer/v1/cart/count", body: { count: 2 } }];
+    render(<HeaderActions label="Account" />);
+    expect(await screen.findByRole("link", { name: "Cart, 2 items" })).toBeTruthy();
+    expect(screen.getByTestId("header-cart-count").textContent).toBe("2");
+    expect(screen.getByRole("link", { name: "Saved items" }).getAttribute("href")).toBe("/account/favorites");
+    cleanup();
+    routes = [];
+    render(<HeaderActions label="Account" />);
+    await waitFor(() => expect(calls.some((c) => c.path.includes("/cart/count"))).toBe(true));
+    expect(screen.getByRole("link", { name: "Cart" })).toBeTruthy();
+    expect(screen.queryByTestId("header-cart-count")).toBeNull();
+    expect(countText(150)).toBe("99+");
+    expect(countText(0)).toBeUndefined();
+  });
+});
+
+describe("商品卡收藏（#627）", () => {
+  it("登录时收藏 / 取消；未登录（401）去登录页", async () => {
+    routes = [
+      { method: "PUT", path: "/api/buyer/v1/account/favorites/91", status: 204 },
+      { method: "DELETE", path: "/api/buyer/v1/account/favorites/91", status: 204 },
+    ];
+    render(<CardFavoriteButton productId="91" title="Steel Mug" />);
+    fireEvent.click(screen.getByRole("button", { name: "Save Steel Mug" }));
+    const saved = await screen.findByRole("button", { name: "Remove Steel Mug from saved items" });
+    expect(saved.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(saved);
+    expect(await screen.findByRole("button", { name: "Save Steel Mug" })).toBeTruthy();
+    expect(calls.filter((c) => c.path.endsWith("/favorites/91")).map((c) => c.method)).toEqual(["PUT", "DELETE"]);
+    cleanup();
+
+    const location = { pathname: "/c/kitchen-1", search: "?page=2", href: "" };
+    vi.stubGlobal("location", location);
+    routes = [{ method: "PUT", path: "/api/buyer/v1/account/favorites/91", status: 401, body: { code: "COMMON_UNAUTHENTICATED", message: "x" } }];
+    render(<CardFavoriteButton productId="91" title="Steel Mug" />);
+    fireEvent.click(screen.getByRole("button", { name: "Save Steel Mug" }));
+    await waitFor(() => expect(location.href).toBe(`/login?next=${encodeURIComponent("/c/kitchen-1?page=2")}`));
+  });
+});
+
+const usd = (amount: string) => ({ amount, currency: "USD" });
+const mug: ItemCard = { productId: "91", familyId: "9", slug: "steel-mug", title: "Steel Mug", minPrice: usd("12.00"), inStock: true };
+
+describe("首页楼层与列表（#626、#628）", () => {
+  it("后端默认新品楼层（id 0、无标题）显示 New arrivals", () => {
+    render(<HomeFloors floors={[{ id: "0", type: "PRODUCT_LIST", items: [mug] }]} />);
+    expect(screen.getByRole("heading", { level: 2, name: "New arrivals" })).toBeTruthy();
+    expect(screen.getByRole("list", { name: "New arrivals" })).toBeTruthy();
+  });
+
+  it("已选条件逐个可移除；列表每行 3 个", () => {
+    const criteria = parseCriteria({ q: "mug", brand: "7", minPrice: "10", maxPrice: "50", inStock: "true", sort: "PRICE_ASC" });
+    render(
+      <SearchResults
+        result={{ total: 1, items: [mug], facets: [{ name: "Brand", key: "brand", buckets: [{ value: "7", label: "Acme", count: 1 }] }] }}
+        criteria={criteria}
+        basePath="/search"
+        categoryLink={(id) => id}
+      />,
+    );
+    const chips = within(screen.getByRole("list", { name: "Active filters" }));
+    expect(chips.getByRole("link", { name: /Acme/ }).getAttribute("href")).toBe("/search?q=mug&minPrice=10&maxPrice=50&inStock=true&sort=PRICE_ASC");
+    expect(chips.getByRole("link", { name: /\$10 – \$50/ }).getAttribute("href")).toBe("/search?q=mug&brand=7&inStock=true&sort=PRICE_ASC");
+    expect(chips.getByRole("link", { name: /In stock only/ }).getAttribute("href")).toBe("/search?q=mug&brand=7&minPrice=10&maxPrice=50&sort=PRICE_ASC");
+    expect(screen.getByTestId("filters-toggle").textContent).toContain("3");
+    expect(screen.getByRole("list", { name: "Products" }).className).toContain("lg:grid-cols-3");
+    // 排序表单保留其他条件
+    const sortForm = screen.getByLabelText("Sort by").closest("form")!;
+    const hidden = [...sortForm.querySelectorAll("input[type=hidden]")].map((i) => `${(i as HTMLInputElement).name}=${(i as HTMLInputElement).value}`);
+    expect(hidden).toEqual(["q=mug", "brand=7", "minPrice=10", "maxPrice=50", "inStock=true"]);
+  });
+});
+
+describe("详情页购买卡片（#629）", () => {
+  it("包邮项只在有全店包邮时显示；保障四项来自商品数据", () => {
+    const { rerender } = render(<BuyBox page={pageFixture()} offer={offerFixture()} freeShipping={STANDARD_75} />);
+    const list = within(screen.getByTestId("assurances"));
+    expect(list.getByText("Free standard shipping on orders $75+")).toBeTruthy();
+    expect(list.getByText("30-day returns, free return shipping")).toBeTruthy();
+    expect(list.getByText("Secure checkout")).toBeTruthy();
+    expect(list.getByText("Sold by")).toBeTruthy();
+    rerender(<BuyBox page={pageFixture()} offer={offerFixture()} />);
+    expect(screen.queryByText("Free standard shipping on orders $75+")).toBeNull();
+  });
+
+  it("价格旁的包邮提示与“配送与退货”卡片", () => {
+    const { rerender } = render(<ProductDetail page={pageFixture()} freeShipping={STANDARD_75} />);
+    expect(screen.getByTestId("free-shipping-note").textContent).toBe("Free standard shipping on orders $75+");
+    const card = screen.getByRole("region", { name: "Shipping & returns" });
+    expect(card.textContent).toContain("Returns accepted within 30 days of delivery.");
+    rerender(<ProductDetail page={pageFixture()} />);
+    expect(screen.queryByTestId("free-shipping-note")).toBeNull();
+  });
+});

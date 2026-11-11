@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>VS Mall 设计规范</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1200px; box-sizing: border-box; padding: 56px; background: #FFF8EF; color: #3A2A22; font-family: Inter, 'PingFang SC', system-ui, sans-serif; display: flex; flex-direction: column; gap: 44px">
+
+  <div style="display: flex; gap: 40px; align-items: center">
+    <div style="display: flex; align-items: center; gap: 18px; flex: none">
+      <svg width="88" height="88" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#0B7A73"></rect><circle cx="31" cy="9" r="4" fill="#FF6B57"></circle><path d="M6 27c5-4 9-4 14 0s9 4 14 0" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" opacity="0.55"></path><text x="20" y="24" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="15" fill="#FFFFFF">VS</text></svg>
+      <span style="font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; font-size: 52px; letter-spacing: -1.5px">vsmall<span style="color: #FF6B57">.cc</span></span>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 8px; font-size: 15px; line-height: 1.6; color: #6B5A4E">
+      <span><strong style="color: #3A2A22">定位：</strong>一家漂亮、轻松、值得信任的生活方式商城，而不是商品数据库。图片先行、留白充足、信息分层，信任信息贯穿始终。</span>
+      <span><strong style="color: #3A2A22">标志：</strong>VS 圆角方块，海浪线 = Voyage，珊瑚色太阳 = Seek；口号 Always exploring. Making your world better.</span>
+    </div>
+  </div>
+
+  <section style="display: flex; flex-direction: column; gap: 16px">
+    <h2 style="margin: 0; font-size: 20px; font-weight: 700">1 · 颜色（买家端 globals.css token）</h2>
+    <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px">
+      <sc-for list="{{colors}}" as="c" hint-placeholder-count="10">
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <div style="height: 72px; border-radius: 16px; background: {{c.hex}}; border: 1px solid #F0DFC8"></div>
+          <span style="font-size: 14px; font-weight: 700">{{c.name}}</span>
+          <span style="font-size: 12px; color: #6B5A4E; font-family: ui-monospace, monospace">{{c.hex}} · {{c.token}}</span>
+          <span style="font-size: 12px; color: #6B5A4E; line-height: 1.5">{{c.use}}</span>
+        </div>
+      </sc-for>
+    </div>
+    <span style="font-size: 13px; color: #6B5A4E">不用黑色；白字只放在青绿上，珊瑚 / 阳光黄 / 奶油上用可可棕字；所有组合 ≥ 4.5:1（WCAG AA）。</span>
+  </section>
+
+  <section style="display: flex; flex-direction: column; gap: 14px">
+    <h2 style="margin: 0; font-size: 20px; font-weight: 700">2 · 字体与字号</h2>
+    <div style="display: grid; grid-template-columns: 180px 1fr 220px; gap: 10px 24px; align-items: baseline; font-size: 13px; color: #6B5A4E">
+      <span>Display / 首屏</span><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; font-size: 48px; letter-spacing: -1.2px; color: #3A2A22; line-height: 1.1">Always exploring.</span><span>Jakarta 800 · 48/1.1 · 手机 36</span>
+      <span>H1 / 页面标题</span><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; font-size: 36px; letter-spacing: -0.8px; color: #3A2A22">Apparel</span><span>Jakarta 800 · 36 · 手机 28</span>
+      <span>H2 / 区块标题</span><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; font-size: 28px; letter-spacing: -0.5px; color: #3A2A22">New arrivals</span><span>Jakarta 800 · 28 · 手机 22</span>
+      <span>H3 / 卡片标题</span><span style="font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; font-size: 20px; color: #3A2A22">Shipping &amp; returns</span><span>Jakarta 800 · 20</span>
+      <span>商品名</span><span style="font-size: 17px; font-weight: 600; color: #3A2A22">Pointelle Knit Cardigan</span><span>Inter 600 · 16–17</span>
+      <span>价格</span><span style="font-size: 21px; font-weight: 700; color: #3A2A22">$62.00</span><span>Inter 700 · 18 卡片 / 34 详情</span>
+      <span>正文</span><span style="font-size: 16px; color: #3A2A22; line-height: 1.6">Soft linen, warm light and everyday pieces.</span><span>Inter 400 · 16/1.6</span>
+      <span>辅助 / 标签</span><span style="font-size: 13px; color: #6B5A4E">Ships in 1–3 business days</span><span>Inter 500–600 · 12–14</span>
+    </div>
+  </section>
+
+  <section style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px">
+    <div style="display: flex; flex-direction: column; gap: 14px">
+      <h2 style="margin: 0; font-size: 20px; font-weight: 700">3 · 间距与圆角</h2>
+      <div style="display: flex; align-items: flex-end; gap: 10px">
+        <sc-for list="{{spaces}}" as="s" hint-placeholder-count="8"><div style="display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; color: #6B5A4E"><span style="display: block; width: {{s.px}}; height: {{s.px}}; background: #0B7A73; border-radius: 4px; opacity: 0.85"></span>{{s.v}}</div></sc-for>
+      </div>
+      <span style="font-size: 13px; color: #6B5A4E; line-height: 1.6">4 的倍数：组件内 8 / 12 / 16，卡片内 20–32，区块之间 56–64；页面最大宽 1280，左右 24（手机 16）。</span>
+      <div style="display: flex; gap: 16px; align-items: flex-end">
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; color: #6B5A4E"><span style="width: 64px; height: 48px; border: 2px solid #0B7A73; border-radius: 12px; display: block"></span>12 尺码 / 输入</div>
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; color: #6B5A4E"><span style="width: 64px; height: 64px; border: 2px solid #0B7A73; border-radius: 20px; display: block"></span>20 卡片 / 图</div>
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; color: #6B5A4E"><span style="width: 88px; height: 64px; border: 2px solid #0B7A73; border-radius: 28px; display: block"></span>28 大区块</div>
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; color: #6B5A4E"><span style="width: 88px; height: 40px; border: 2px solid #0B7A73; border-radius: 999px; display: block"></span>全圆 按钮 / 标签</div>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 14px">
+      <h2 style="margin: 0; font-size: 20px; font-weight: 700">4 · 按钮</h2>
+      <div style="display: grid; grid-template-columns: 110px repeat(3, minmax(0, 1fr)); gap: 12px; align-items: center; font-size: 12px; color: #6B5A4E">
+        <span></span><span>默认</span><span>悬停</span><span>禁用</span>
+        <span>主按钮<br>青绿实心</span>
+        <span style="background: #0B7A73; color: #FFFFFF; font-weight: 700; font-size: 15px; height: 48px; border-radius: 999px; display: flex; align-items: center; justify-content: center">Add to cart</span>
+        <span style="background: #08625C; color: #FFFFFF; font-weight: 700; font-size: 15px; height: 48px; border-radius: 999px; display: flex; align-items: center; justify-content: center">Add to cart</span>
+        <span style="background: #E8DCCB; color: #6B5A4E; font-weight: 700; font-size: 15px; height: 48px; border-radius: 999px; display: flex; align-items: center; justify-content: center">Sold out</span>
+        <span>次按钮<br>白底青绿描边</span>
+        <span style="background: #FFFFFF; border: 1.5px solid #0B7A73; color: #0B7A73; font-weight: 700; font-size: 15px; height: 48px; border-radius: 999px; display: flex; align-items: center; justify-content: center; box-sizing: border-box">Buy now</span>
+        <span style="background: #E3F4F1; border: 1.5px solid #0B7A73; color: #0B7A73; font-weight: 700; font-size: 15px; height: 48px; border-radius: 999px; display: flex; align-items: center; justify-content: center; box-sizing: border-box">Buy now</span>
+        <span style="background: #FFF8EF; border: 1.5px solid #E0CDB3; color: #8C7B6E; font-weight: 700; font-size: 15px; height: 48px; border-radius: 999px; display: flex; align-items: center; justify-content: center; box-sizing: border-box">Buy now</span>
+        <span>筛选 / 标签</span>
+        <span style="background: #FFFFFF; border: 1px solid #F0DFC8; color: #3A2A22; font-weight: 500; font-size: 14px; height: 44px; border-radius: 999px; display: flex; align-items: center; justify-content: center; box-sizing: border-box">Size</span>
+        <span style="background: #E3F4F1; color: #08625C; font-weight: 600; font-size: 14px; height: 44px; border-radius: 999px; display: flex; align-items: center; justify-content: center">Linen ✕（选中）</span>
+        <span style="background: #FFF8EF; color: #3A2A22; font-weight: 700; font-size: 12px; height: 28px; border-radius: 999px; display: flex; align-items: center; justify-content: center">New 角标</span>
+      </div>
+      <span style="font-size: 13px; color: #6B5A4E; line-height: 1.6">高度：大 56（详情购买）、中 48–52、小 44（最小点击区域）。一个区域只放一个主按钮。</span>
+    </div>
+  </section>
+
+  <section style="display: flex; flex-direction: column; gap: 12px">
+    <h2 style="margin: 0; font-size: 20px; font-weight: 700">5 · 卡片、图片与交互</h2>
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; font-size: 14px; line-height: 1.6; color: #6B5A4E">
+      <div style="background: #FFFFFF; border-radius: 20px; padding: 20px"><strong style="color: #3A2A22; display: block; margin-bottom: 6px">商品图</strong>统一 4:5 竖图、圆角 20、浅沙色占位；卡片只放图、名称、价格、一行辅助信息，信息少而清楚。</div>
+      <div style="background: #FFFFFF; border-radius: 20px; padding: 20px"><strong style="color: #3A2A22; display: block; margin-bottom: 6px">悬停与焦点</strong>图片 0.35 秒放大 4%；按钮 0.15 秒变深；键盘焦点统一 3px 青绿描边、间距 2px；尊重“减少动态效果”。</div>
+      <div style="background: #FFFFFF; border-radius: 20px; padding: 20px"><strong style="color: #3A2A22; display: block; margin-bottom: 6px">信任信息</strong>首页顶部条 + 四项保障；列表卡片写发货时效；详情购买区固定展示送达、退货、支付安全、发货方四项。</div>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1200,"height":1640}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      colors: [
+        { name: 'Voyage Teal', hex: '#0B7A73', token: 'brand-600', use: '主按钮、链接、选中与焦点' },
+        { name: 'Deep Teal', hex: '#08625C', token: 'brand-700', use: '悬停、页脚、强调小标题' },
+        { name: 'Mint Tint', hex: '#E3F4F1', token: 'brand-50', use: '选中筛选、保障图标底、次按钮悬停' },
+        { name: 'Sunrise Coral', hex: '#FF6B57', token: 'accent', use: '购物车角标、.cc、少量强调' },
+        { name: 'Sun Yellow', hex: '#FFD166', token: 'highlight', use: '顶部公告条、订阅按钮' },
+        { name: 'Sunlit Cream', hex: '#FFF8EF', token: 'surface-muted', use: '页面底色；卡片用白色浮在上面' },
+        { name: 'Sunny Apricot', hex: '#FFE6BF', token: 'warm-100', use: '分类横幅、故事区、类目圆底' },
+        { name: 'Cocoa', hex: '#3A2A22', token: 'ink', use: '正文与标题' },
+        { name: 'Warm Taupe', hex: '#6B5A4E', token: 'ink-muted', use: '次要文字' },
+        { name: 'Sand Line', hex: '#F0DFC8', token: 'line', use: '分割线、描边、图片占位' }
+      ],
+      spaces: [
+        { v: '4', px: '4px' }, { v: '8', px: '8px' }, { v: '12', px: '12px' }, { v: '16', px: '16px' },
+        { v: '24', px: '24px' }, { v: '32', px: '32px' }, { v: '48', px: '48px' }, { v: '64', px: '64px' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

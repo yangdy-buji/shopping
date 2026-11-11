@@ -273,7 +273,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
           )}
         </dl>
       )}
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
         {pay?.enabled && (
           <Button onClick={() => router.push(`/pay?parent=${encodeURIComponent(order.parentOrderNo ?? "")}`)}>{tr("payNow")}</Button>
         )}

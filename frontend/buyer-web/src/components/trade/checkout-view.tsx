@@ -389,10 +389,10 @@ function GroupSection({
     <section className="space-y-3 rounded-lg border border-line p-4" aria-label={t("shipmentOf", { index: String(index), total: String(total) })}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="font-semibold">
-          {total > 1 ? t("shipmentOf", { index: String(index), total: String(total) }) : t("items")} · {d.shopName ?? t("yuanyuan")}
+          {total > 1 ? t("shipmentOf", { index: String(index), total: String(total) }) : t("items")} · {d.shopName ?? t("storeName")}
         </h2>
         <span className="text-sm text-ink-muted">
-          {d.deliveryBy === "SELLER" ? t("shippedBySeller") : t("shippedByYuanyuan")}
+          {d.deliveryBy === "SELLER" ? t("shippedBySeller") : t("shippedByVsMall")}
           {d.warehouseDisplayName ? ` · ${d.warehouseDisplayName}` : ""}
         </span>
       </div>

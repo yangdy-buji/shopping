@@ -14,7 +14,7 @@ describe("路由页面", () => {
   it("首页 ISR 60 秒，有页面标题", async () => {
     render(await HomePage());
     expect(revalidate).toBe(60);
-    expect(screen.getByRole("heading", { level: 1, name: "Welcome" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Always exploring. Making your world better." })).toBeTruthy();
   });
 
   it("加载态是骨架屏", () => {

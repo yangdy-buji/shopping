@@ -99,7 +99,7 @@ describe("运行时设置", () => {
     expect(await getSiteSettings()).toMatchObject({ legalPages: false, ga4MeasurementId: undefined, legal: DEFAULT_LEGAL_IDENTITY });
     settings.fail = true;
     expect(await getSiteSettings()).toEqual({ legalPages: false, ga4MeasurementId: undefined, legal: DEFAULT_LEGAL_IDENTITY, consent: { bannerEnabled: true } });
-    expect(DEFAULT_LEGAL_IDENTITY).toEqual({ entityName: "VoyageSeek LLC", contactEmail: "support@voyageseekllc.com", address: undefined });
+    expect(DEFAULT_LEGAL_IDENTITY).toEqual({ entityName: "VoyageSeek LLC", contactEmail: "founder@voyageseekllc.com", address: undefined });
   });
 });
 
@@ -129,7 +129,7 @@ describe("法律与政策页面（已上线，2026-11-02 用户决定）", () =>
       if (title !== "Shipping Policy" && title !== "Returns & Refunds" && title !== "Accessibility Statement") {
         expect(text, title).toContain("VoyageSeek LLC");
       }
-      expect(container.querySelector('a[href^="mailto:support@voyageseekllc.com"]'), title).not.toBeNull();
+      expect(container.querySelector('a[href^="mailto:founder@voyageseekllc.com"]'), title).not.toBeNull();
       unmount();
     }
   });
@@ -138,10 +138,10 @@ describe("法律与政策页面（已上线，2026-11-02 用户决定）", () =>
     settings.value = { legalPages: true, ga4MeasurementId: null };
     render(await ContactPage());
     expect(screen.queryByTestId("legal-address")).toBeNull();
-    expect(screen.getByTestId("legal-address-email").textContent).toContain("please contact us by email at support@voyageseekllc.com");
+    expect(screen.getByTestId("legal-address-email").textContent).toContain("please contact us by email at founder@voyageseekllc.com");
     cleanup();
     render(await TermsPage());
-    expect(document.body.textContent).toContain("by email to support@voyageseekllc.com (we will provide a postal mailing address on request)");
+    expect(document.body.textContent).toContain("by email to founder@voyageseekllc.com (we will provide a postal mailing address on request)");
     cleanup();
     settings.value = {
       legalPages: true,
@@ -152,7 +152,7 @@ describe("法律与政策页面（已上线，2026-11-02 用户决定）", () =>
     };
     render(await ContactPage());
     expect(screen.getByTestId("legal-address").textContent).toBe("Acme Retail LLC1 Main St, Springfield, IL 62701");
-    expect(document.body.textContent).toContain("Yuanyuan is operated by Acme Retail LLC.");
+    expect(document.body.textContent).toContain("VS Mall is operated by Acme Retail LLC.");
     cleanup();
     render(await TermsPage());
     const terms = document.body.textContent ?? "";
@@ -277,7 +277,7 @@ describe("Your Privacy Choices", () => {
     expect(text).toContain("authorized agent");
     expect(text).toContain("appeal");
     expect(text).not.toContain("[LEGAL REVIEW]");
-    expect(container.querySelector('a[href^="mailto:support@voyageseekllc.com"]')).not.toBeNull();
+    expect(container.querySelector('a[href^="mailto:founder@voyageseekllc.com"]')).not.toBeNull();
   });
 
   it("游客：退出出售 / 共享无需登录（关闭广告同意并登记请求），访问 / 删除须先登录", async () => {

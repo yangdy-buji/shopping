@@ -73,3 +73,8 @@
 
 ## 用户决定落地 · 切片 D2（2026-11-03，补发券通知，变更 iteration-4 #407）
 - 赔付券退款补发的 `CouponIssued` 带 `reason = REFUND_REISSUE` 与 `refNo = 售后单号`（`CouponIssuer.Spec` 追加 reason、refNo，保留 12 参构造器）；通知据此发退款场景专用模板，其他发券不变
+
+## VS Mall 改版 · 全店满额包邮查询（2026-11-10，变更 iteration-5 #625）
+- api `StorePromotionApi.storeFreeShipping(sellerId)` → `Optional<StoreFreeShippingView>`（promotionId、threshold、shippingMethods、includeSalePrice）；调用方 web-buyer `/site/free-shipping`
+- 实现 `application.StoreFreeShippingService`：`PromotionCatalog.active`（与计价同一生效判定）中 FREE_SHIPPING、范围不限（不圈品、无排除、履约类型不限或含 PHYSICAL）、预算未用完的，取门槛最低（平局优先级高、id 小）；按卖家缓存 60 秒
+- 测试 `application/StoreFreeShippingServiceTest`

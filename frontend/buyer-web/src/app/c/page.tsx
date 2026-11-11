@@ -22,17 +22,17 @@ export default async function CategoriesPage() {
   }
   return (
     <section aria-labelledby="categories-title" className="space-y-6">
-      <h1 id="categories-title" className="text-2xl font-semibold">{t("allCategories")}</h1>
+      <h1 id="categories-title" className="font-display text-[28px] font-extrabold tracking-[-0.8px] md:text-4xl">{t("allCategories")}</h1>
       {!tree ? (
         <EmptyState title={t("categoriesAreTemporarilyUnavailable")} description={t("pleaseTryAgainInA")} />
       ) : tree.length === 0 ? (
         <EmptyState title={t("noCategoriesYet")} description={t("checkBackSoonForOur")} />
       ) : (
-        <ul className="grid gap-6 md:grid-cols-3">
+        <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {tree.map((root) => (
-            <li key={root.id}>
-              <h2 className="mb-2 text-lg font-semibold">
-                <Link href={categoryHref(root)} className="hover:underline">
+            <li key={root.id} className="rounded-[var(--radius-card)] bg-surface p-6">
+              <h2 className="mb-3 font-display text-xl font-extrabold">
+                <Link href={categoryHref(root)} className="text-ink hover:text-brand-700 hover:underline">
                   {root.name}
                 </Link>
               </h2>

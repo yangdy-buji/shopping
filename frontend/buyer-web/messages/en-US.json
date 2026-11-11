@@ -1,12 +1,14 @@
 {
   "page": {
     "layout": {
-      "yuanyuan": "Yuanyuan",
       "categories": "Categories",
       "account": "Account",
-      "metaTitle": "Yuanyuan",
-      "metaTitleTemplate": "%s | Yuanyuan",
-      "metaDescription": "Shop quality products with fast shipping and easy returns."
+      "metaTitle": "VS Mall",
+      "metaTitleTemplate": "%s | VS Mall",
+      "metaDescription": "VS Mall is a lifestyle store for home and everyday wear, with easy returns and secure checkout.",
+      "homeLabel": "VS Mall home",
+      "allCategories": "All categories",
+      "categoriesNav": "Shop categories"
     },
     "notFound": {
       "pageNotFound": "Page not found",
@@ -14,10 +16,52 @@
       "goToHomepage": "Go to homepage"
     },
     "home": {
-      "welcome": "Welcome",
       "newArrivalsAreOnThe": "New arrivals are on the way",
       "browseOurCategoriesOrSearch": "Browse our categories or search for what you need.",
-      "browseCategories": "Browse categories"
+      "browseCategories": "Browse categories",
+      "heroEyebrow": "The slow-living edit",
+      "sloganLine1": "Always exploring.",
+      "sloganLine2": "Making your world better.",
+      "heroBody": "Soft linen, warm light and everyday pieces that make home feel like yours.",
+      "heroImageAlt": "A sunlit living room with a linen sofa, a round wooden table and plants",
+      "shopNow": "Shop new arrivals",
+      "whyShopWithUs": "Why shop with us",
+      "trustShipSub": "Applied automatically at checkout",
+      "trustShipSubStandard": "On standard shipping, applied at checkout",
+      "trustReturnsTitle": "{days}-day returns",
+      "trustReturnsSub": "Changed your mind? Send it back within {days} days",
+      "trustSecureTitle": "Secure checkout",
+      "trustSecureSub": "Payments are encrypted; we never store your card number",
+      "trustHelpTitle": "Real people, real help",
+      "trustHelpSub": "Find answers or contact us in the Help Center",
+      "shopByCategory": "Shop by category",
+      "storyEyebrow": "Apparel",
+      "storyTitleLine1": "Soft layers for",
+      "storyTitleLine2": "every kind of day.",
+      "storyBody": "Breathable cotton tees, easy linen and cozy knits — pieces you will reach for again and again.",
+      "storyImageAlt": "Folded knitwear and linen shirts on a wooden bench in soft sunlight",
+      "storyCta": "Shop apparel",
+      "aboutEyebrow": "About VoyageSeek",
+      "aboutTitleLine1": "Explore the world.",
+      "aboutTitleLine2": "Discover opportunities.",
+      "aboutBody": "VoyageSeek brings together the spirit of a voyage and the joy of seeking — a global shopping mall that travels the world so you can discover more, right from home.",
+      "about": {
+        "vs": {
+          "mark": "VS",
+          "name": "VoyageSeek",
+          "text": "Voyage to explore, seek to discover."
+        },
+        "mall": {
+          "mark": "MALL",
+          "name": "Global mall",
+          "text": "Shopping from around the world, in one place."
+        },
+        "cc": {
+          "mark": "CC",
+          "name": "Cross-border Commerce",
+          "text": "A commerce company that connects the world."
+        }
+      }
     },
     "account": {
       "codes": {
@@ -100,7 +144,8 @@
         "category": "Category",
         "thisCategoryIsTemporarilyUnavailable": "This category is temporarily unavailable",
         "pleaseTryAgainInA": "Please try again in a moment.",
-        "metaFallbackTitle": "Category"
+        "metaFallbackTitle": "Category",
+        "subcategories": "Subcategories"
       },
       "metaTitle": "All categories"
     },
@@ -132,10 +177,10 @@
       "privacyRequests": "Privacy requests",
       "toAccessDeleteOrCorrect": "To access, delete or correct your personal information, or to opt out of sale and sharing, visit <link>Your Privacy Choices</link>.",
       "companyInformation": "Company information",
-      "yuanyuanIsOperatedBy": "Yuanyuan is operated by {entityName}.",
+      "vsMallIsOperatedBy": "VS Mall is operated by {entityName}.",
       "forLegalNoticesAndWritten": "For legal notices and written correspondence, please contact us by email at <contactEmail></contactEmail> and we will reply with a postal address if needed.",
       "metaTitle": "Contact Us",
-      "metaDescription": "How to reach Yuanyuan customer support.",
+      "metaDescription": "How to reach VS Mall customer support.",
       "legalNoticeSubject": "Legal notice"
     },
     "coupons": {
@@ -254,7 +299,7 @@
     },
     "privacy": {
       "metaTitle": "Privacy Policy",
-      "metaDescription": "How Yuanyuan collects, uses, discloses and protects personal information, and the choices and rights you have."
+      "metaDescription": "How VS Mall collects, uses, discloses and protects personal information, and the choices and rights you have."
     },
     "returns": {
       "metaTitle": "Returns & Refunds",
@@ -266,7 +311,7 @@
     },
     "terms": {
       "metaTitle": "Terms of Use",
-      "metaDescription": "The terms that apply when you use the Yuanyuan website and buy from us."
+      "metaDescription": "The terms that apply when you use the VS Mall website and buy from us."
     },
     "legalPage": {
       "lastUpdated": "Last updated: {LEGAL_LAST_UPDATED}",
@@ -664,7 +709,8 @@
     "homeFloors": {
       "featured": "Featured",
       "categories": "Categories",
-      "products": "Products"
+      "products": "Products",
+      "newArrivals": "New arrivals"
     },
     "productCard": {
       "addToCartToSee": "Add to cart to see price",
@@ -708,7 +754,17 @@
       "previous": "Previous",
       "pageOf": "Page {page} of {pages}",
       "next": "Next",
-      "browseCategories": "Browse categories"
+      "browseCategories": "Browse categories",
+      "nResults": "{total} results",
+      "activeFilters": "Active filters",
+      "removeFilter": "Remove filter:",
+      "priceBetween": "${min} – ${max}",
+      "priceFrom": "${min} and up",
+      "priceUpTo": "Up to ${max}"
+    },
+    "cardFavorite": {
+      "save": "Save {title}",
+      "removeFromSaved": "Remove {title} from saved items"
     }
   },
   "challenge": {
@@ -862,7 +918,9 @@
       "buyNow": "Buy now",
       "viewCart": "View cart",
       "addedToCart": "Added to your cart.",
-      "addFailed": "We couldn''t add this item. Please try again."
+      "addFailed": "We couldn''t add this item. Please try again.",
+      "decreaseQuantity": "Decrease quantity",
+      "increaseQuantity": "Increase quantity"
     },
     "buyBoxEstimates": {
       "withCouponAbout": "With coupon, about ",
@@ -891,7 +949,7 @@
       "thisItemCantBeAdded": "This item can''t be added to your cart right now.",
       "soldBy": "Sold by",
       "shipsFrom": "Ships from",
-      "yuanyuanWarehouse": "Yuanyuan warehouse",
+      "ourWarehouse": "VS Mall U.S. warehouse",
       "returns": "Returns",
       "buyerPaysReturnShipping": " (buyer pays return shipping)",
       "freeReturnShipping": ", free return shipping",
@@ -911,7 +969,10 @@
       "validForDays": "Valid for {days} days after purchase",
       "uses": "{count, plural, one {# use} other {# uses}}",
       "dotSuffix": " · {text}",
-      "storeCount": " · {count} store(s)"
+      "storeCount": " · {count} store(s)",
+      "shipping": "Shipping",
+      "secureCheckout": "Secure checkout",
+      "secureCheckoutText": "Payments are encrypted; we never store your card number"
     },
     "priceBlock": {
       "seePriceInCart": "See price in cart",
@@ -938,7 +999,12 @@
         "REPRO": "is known to the State of California to cause birth defects or other reproductive harm",
         "BOTH": "are known to the State of California to cause cancer and birth defects or other reproductive harm",
         "CANCER": "is known to the State of California to cause cancer"
-      }
+      },
+      "shippingAndReturns": "Shipping & returns",
+      "shippingCostAtCheckout": "Ships within the US. Shipping cost and delivery date are shown at checkout before you pay.",
+      "returnsWithin": "Returns accepted within {days} days of delivery.",
+      "notReturnableNote": "This item can''t be returned.",
+      "shippingHelp": "Shipping & returns help"
     },
     "productGallery": {
       "noImageAvailable": "No image available",
@@ -948,7 +1014,7 @@
     "productUnavailable": {
       "thisItemIsNoLonger": "This item is no longer available",
       "weveRemovedThisListing": "We''ve removed this listing",
-      "itCantBePurchasedOn": "It can''t be purchased on Yuanyuan anymore.",
+      "itCantBePurchasedOn": "It can''t be purchased on VS Mall anymore.",
       "continueShopping": "Continue shopping"
     },
     "similarItems": {
@@ -1157,7 +1223,22 @@
       "helpCenter": "Help Center",
       "yourPrivacyChoices": "<privacyChoicesIcon></privacyChoicesIcon>Your Privacy Choices",
       "productRecalls": "Product Recalls",
-      "yuanyuan": "© {getUTCFullYear} Yuanyuan"
+      "copyright": "© {year} VoyageSeek · vsmall.cc",
+      "sloganLine1": "Always exploring.",
+      "sloganLine2": "Making your world better.",
+      "shop": "Shop",
+      "help": "Help",
+      "allCategories": "All categories",
+      "trackAnOrder": "Track an order"
+    },
+    "announcementBar": {
+      "returns": "{days}-day returns",
+      "shipsFromUs": "Ships from the US"
+    },
+    "headerActions": {
+      "savedItems": "Saved items",
+      "cart": "Cart",
+      "cartWithCount": "Cart, {count, plural, one {# item} other {# items}}"
     }
   },
   "trade": {
@@ -1204,7 +1285,7 @@
       "shippingAndTaxAreCalculated": "Shipping and tax are calculated at checkout.",
       "checkOut": "Check out",
       "thisShop": "this shop",
-      "yuanyuan": "Yuanyuan",
+      "storeName": "VS Mall",
       "promotions": "Promotions",
       "deliveryNote": "Delivery note",
       "priceDropped": "Price dropped",
@@ -1248,9 +1329,9 @@
       "state": "State",
       "saveAddress": "Save address",
       "cancel": "Cancel",
-      "yuanyuan": "Yuanyuan",
+      "storeName": "VS Mall",
       "shippedBySeller": "Shipped by seller",
-      "shippedByYuanyuan": "Shipped by Yuanyuan",
+      "shippedByVsMall": "Shipped by VS Mall",
       "deliveryNote": "Delivery note",
       "each": "<moneyText></moneyText> each",
       "remove": "Remove",
@@ -1778,6 +1859,14 @@
         "intellectualProperty": "Intellectual Property",
         "contact": "Contact Us"
       }
+    },
+    "site": {
+      "freeStandardShipping": "Free standard shipping on orders {amount}+",
+      "freeShipping": "Free shipping on orders {amount}+",
+      "freeStandardShippingAll": "Free standard shipping on every order",
+      "freeShippingAll": "Free shipping on every order",
+      "freeShippingShort": "Free shipping {amount}+",
+      "freeShippingShortAll": "Free shipping"
     }
   },
   "common": {

@@ -13,11 +13,16 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   asChild?: boolean;
 }
 
+/**
+ * 按钮三态（VS Mall 设计规范 #620）：主按钮青绿实心、悬停深青绿；次按钮白底青绿描边、悬停薄荷底；禁用沙色底灰褐字。
+ * 全圆角，0.15 秒变色；最小点击区域 44。
+ */
 const variants: Record<Variant, string> = {
-  primary: "bg-brand-600 text-white hover:bg-brand-700",
-  secondary: "border border-line bg-surface text-ink hover:bg-surface-muted",
-  ghost: "text-brand-600 hover:bg-surface-muted",
-  danger: "bg-danger-600 text-white hover:opacity-90",
+  primary: "bg-brand-600 text-white hover:bg-brand-700 disabled:bg-disabled disabled:text-ink-muted",
+  secondary:
+    "border-[1.5px] border-brand-600 bg-surface text-brand-600 hover:bg-brand-50 disabled:border-line-strong disabled:bg-surface-muted disabled:text-ink-muted",
+  ghost: "text-brand-600 hover:bg-brand-50 disabled:opacity-60",
+  danger: "bg-danger-600 text-white hover:opacity-90 disabled:opacity-60",
 };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
@@ -29,8 +34,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     <Comp
       ref={ref}
       className={clsx(
-        "inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius-control)] px-4 text-sm font-medium",
-        "disabled:cursor-not-allowed disabled:opacity-60",
+        "inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold transition-colors duration-150",
+        "disabled:cursor-not-allowed",
         variants[variant],
         className,
       )}

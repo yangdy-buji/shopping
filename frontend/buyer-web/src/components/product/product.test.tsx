@@ -120,7 +120,7 @@ describe("BuyBox", () => {
     expect(screen.getByRole("button", { name: "Buy now" })).toBeTruthy();
     expect(screen.getByText("30-day returns, free return shipping")).toBeTruthy();
     expect(screen.getByText("Yuanyuan Store")).toBeTruthy();
-    expect(screen.getByText("Yuanyuan warehouse")).toBeTruthy();
+    expect(screen.getByText("VS Mall U.S. warehouse")).toBeTruthy();
   });
 
   it("服务券不可退与凭证查看后不退在购买前展示", () => {

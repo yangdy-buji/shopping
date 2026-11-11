@@ -177,7 +177,12 @@ describe("详情页预估到手价、预计送达与限购（iteration-4 #332、
     serve({ path: "/api/buyer/v1/purchase-limits", body: [{ offerId: "7001", perOrderMax: "5", perBuyerMax: "3", remaining: "2" }] });
     render(<AddToCart offerId="7001" returnTo="/p/x-1" />);
     expect(await screen.findByText("Limit 3 per customer (2 left for you)")).toBeTruthy();
-    expect(screen.getAllByRole("option")).toHaveLength(2);
+    // 数量步进（VS Mall 改版 #629）：上限 = 还可买 2，加到 2 后“+”禁用
+    const plus = screen.getByRole("button", { name: "Increase quantity" }) as HTMLButtonElement;
+    expect((screen.getByRole("button", { name: "Decrease quantity" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(plus);
+    expect((screen.getByLabelText("Quantity", { selector: "input" }) as HTMLInputElement).value).toBe("2");
+    expect(plus.disabled).toBe(true);
     cleanup();
     serve({ path: "/api/buyer/v1/purchase-limits", body: [{ offerId: "7001", perBuyerMax: "3", remaining: "0" }] });
     render(<AddToCart offerId="7001" returnTo="/p/x-1" />);

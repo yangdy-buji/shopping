@@ -55,7 +55,7 @@ x-backend: &backend
     MAIL_PASSWORD: ${MAIL_PASSWORD:-}
     MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-false}
     MAIL_STARTTLS: ${MAIL_STARTTLS:-false}
-    MAIL_FROM: ${MAIL_FROM:-Yuanyuan <no-reply@yuanyuan.local>}
+    MAIL_FROM: ${MAIL_FROM:-VS Mall <no-reply@yuanyuan.local>}
     MAIL_MARKETING_FROM: ${MAIL_MARKETING_FROM:-}
     ADDRESS_VERIFIER: ${ADDRESS_VERIFIER:-stub}
     # 对象存储：后端经内部地址访问 MinIO；预签名用浏览器可达的本机端口（签名包含 host）

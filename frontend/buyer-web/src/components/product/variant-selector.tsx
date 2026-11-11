@@ -13,17 +13,21 @@ export function VariantSelector({ groups }: { groups: VariantGroup[] }) {
       {groups.map((g) => {
         const selected = g.choices.find((c) => c.selected);
         return (
-          <fieldset key={g.attrId} className="space-y-2">
-            <legend className="text-sm font-medium">
+          <fieldset key={g.attrId} className="space-y-2.5">
+            <legend className="mb-2.5 text-[15px] font-bold">
               {g.name}
-              {selected && <span className="ml-1 font-normal text-ink-muted">: {selected.value}</span>}
+              {selected && <span className="ml-1 font-medium">: {selected.value}</span>}
             </legend>
             <ul className="flex flex-wrap gap-2">
               {g.choices.map((c) => {
+                // 规格按钮（VS Mall 设计规范）：48 高、圆角 12；选中青绿描边 + 薄荷底；无货虚线框、删除线
                 const cls = clsx(
-                  "inline-flex min-h-11 min-w-11 items-center rounded-[var(--radius-control)] border px-3 text-sm",
-                  c.selected ? "border-brand-600 font-semibold ring-1 ring-brand-600" : "border-line hover:bg-surface-muted",
-                  !c.available && !c.selected && "text-ink-muted line-through",
+                  "inline-flex min-h-12 min-w-14 items-center justify-center rounded-[var(--radius-control)] px-4 text-[15px]",
+                  c.selected
+                    ? "border-2 border-brand-600 bg-brand-50 font-bold text-brand-700"
+                    : c.available
+                      ? "border border-line bg-surface font-semibold text-ink hover:border-brand-600"
+                      : "border border-dashed border-line-strong bg-surface-muted font-medium text-ink-muted line-through",
                 );
                 const text = c.available ? c.value : `${c.value} (unavailable)`;
                 return (

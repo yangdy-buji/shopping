@@ -4,7 +4,7 @@
  * 由该目录的 layout.tsx（首页由 page.tsx）经 ScopedMessages 下发。服务端组件不受限制（直接读全部文案）。
  * 新增客户端组件或在客户端组件里用新的命名空间时须登记在这里；i18n.test.ts 按 import 关系校验，漏登记会失败。
  */
-export const GLOBAL_NAMESPACES = ["account.accountNav", "account.inboxBadge", "catalog.searchBox", "challenge.challenge", "common", "consent.consentProvider", "site.deliveryZip", "site.mobileTabBar", "ui.spinner", "ui.states"] as const;
+export const GLOBAL_NAMESPACES = ["account.accountNav", "account.inboxBadge", "catalog.searchBox", "challenge.challenge", "common", "consent.consentProvider", "site.deliveryZip", "site.headerActions", "site.mobileTabBar", "catalog.cardFavorite", "ui.spinner", "ui.states"] as const;
 
 export const ROUTE_NAMESPACES = {
   home: ["assets.assetCard", "assets.recentViews"],

@@ -140,7 +140,7 @@ export function SearchBox({ defaultValue }: { defaultValue?: string }) {
       role="search"
       method="get"
       action="/search"
-      className="relative flex w-full max-w-xl"
+      className="relative flex w-full items-center gap-2 rounded-full border-[1.5px] border-brand-600 bg-surface py-1 pl-5 pr-1 focus-within:outline focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-brand-600"
       onSubmit={() => addSearchHistory(value)}
     >
       <label htmlFor="site-search" className="sr-only">{tr("searchProducts")}</label>
@@ -162,10 +162,20 @@ export function SearchBox({ defaultValue }: { defaultValue?: string }) {
         aria-controls={listId}
         aria-autocomplete="list"
         aria-activedescendant={activeId}
-        className="w-full rounded-l-control border border-line px-3 py-2"
+        // 外框承担焦点描边（focus-within），输入框自身不再画框
+        className="min-w-0 flex-1 bg-transparent py-2 text-base text-ink placeholder:text-ink-muted focus-visible:outline-none"
       />
-      <button type="submit" className="rounded-r-control bg-brand-600 px-4 font-medium text-white hover:bg-brand-700">{tr("search")}</button>
-      <div hidden={!open} className="absolute left-0 right-0 top-full z-20 mt-1 rounded-control border border-line bg-white shadow-lg">
+      <button
+        type="submit"
+        aria-label={tr("search")}
+        className="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-brand-600 text-white transition-colors duration-150 hover:bg-brand-700"
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path d="M20 20l-4-4" />
+        </svg>
+      </button>
+      <div hidden={!open} className="absolute left-0 right-0 top-full z-20 mt-2 overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface shadow-lg">
         <ul id={listId} role="listbox" aria-label={tr("searchSuggestions")} className="max-h-96 overflow-auto py-1">
           {options.map((s, i) => (
             <li
