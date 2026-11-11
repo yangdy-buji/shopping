@@ -53,7 +53,8 @@ class HomeServiceDefaultFloorTest {
                 1,
                 true,
                 false,
-                List.of());
+                List.of(),
+                List.of("PHYSICAL"));
     }
 
     private static HomeConfigRow row(long id, FloorType type, String content, LocalDateTime endAt) {

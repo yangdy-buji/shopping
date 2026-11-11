@@ -163,7 +163,8 @@ class ProductPageAssemblerTest {
                             1,
                             true,
                             false,
-                            List.of()),
+                            List.of(),
+                            List.of("PHYSICAL")),
                     new ItemCardView(
                             22L,
                             89L,
@@ -179,7 +180,8 @@ class ProductPageAssemblerTest {
                             1,
                             true,
                             false,
-                            List.of()));
+                            List.of(),
+                            List.of("PHYSICAL")));
         }
     };
 

@@ -2334,6 +2334,14 @@ class TradeFlowIntegrationTest {
         catalog.put(new TradeTestCatalog.Item(OFFER_A, 8001L, 9001L, "Air Purifier", "129.00", "White"));
         JsonNode first = body(guest.get("/api/buyer/v1/offers/" + OFFER_A + "/price-estimate"));
         assertThat(first.get("effectivePrice").get("amount").asString()).isEqualTo("129.00");
+        // 购买区小计（变更 iteration-5 #691）：按数量经 CART 计价，前端不做金额运算；数量非法 400
+        JsonNode subtotal = body(guest.get("/api/buyer/v1/offers/" + OFFER_A + "/subtotal-estimate?quantity=3"));
+        assertThat(subtotal.get("quantity").asInt()).isEqualTo(3);
+        assertThat(subtotal.get("itemAmount").get("amount").asString()).isEqualTo("387.00");
+        assertThat(subtotal.get("estimatedSubtotal").get("amount").asString()).isEqualTo("387.00");
+        assertThat(guest.get("/api/buyer/v1/offers/" + OFFER_A + "/subtotal-estimate?quantity=0")
+                        .statusCode())
+                .isEqualTo(400);
         catalog.put(new TradeTestCatalog.Item(OFFER_A, 8001L, 9001L, "Air Purifier", "119.00", "White"));
         // 未发事件前仍是缓存（60 秒）
         assertThat(body(guest.get("/api/buyer/v1/offers/" + OFFER_A + "/price-estimate"))

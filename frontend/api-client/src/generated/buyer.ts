@@ -1658,6 +1658,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/offers/{offerId}/subtotal-estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 购买区小计（CART 计价：商品金额与优惠后小计，不含运费与税；以结算页为准） */
+        get: operations["subtotal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/orders": {
         parameters: {
             query?: never;
@@ -3501,6 +3518,7 @@ export interface components {
         ItemCard: {
             brandName?: string;
             familyId?: string;
+            fulfillmentTypes?: string[];
             hasInstallService?: boolean;
             inStock?: boolean;
             lowestOfferId?: string;
@@ -4397,6 +4415,17 @@ export interface components {
         SubscribeStockAlertRequest: {
             offerId?: string;
             productId?: string;
+        };
+        SubtotalEstimateResponse: {
+            estimatedSubtotal?: {
+                [key: string]: unknown;
+            };
+            itemAmount?: {
+                [key: string]: unknown;
+            };
+            offerId?: string;
+            /** Format: int32 */
+            quantity?: number;
         };
         SuggestEntry: {
             targetCategoryId?: string;
@@ -7008,6 +7037,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["OfferServiceOption"][];
+                };
+            };
+        };
+    };
+    subtotal: {
+        parameters: {
+            query?: {
+                quantity?: string;
+            };
+            header?: never;
+            path: {
+                offerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SubtotalEstimateResponse"];
                 };
             };
         };

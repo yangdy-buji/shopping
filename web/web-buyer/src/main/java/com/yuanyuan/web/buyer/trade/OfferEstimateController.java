@@ -29,8 +29,10 @@ import org.springframework.web.bind.annotation.RestController;
  *   <li>{@code GET /offers/{offerId}/price-estimate}：预估到手价（交易 PriceCalcApi.display，与结算同一计价引擎的 DISPLAY 模式；
  *       游客结果在交易侧缓存 60 秒）。前端展示“到手价 $X”（已领券或只有满减）/“领券后约 $X”（可领未领券），并标注“以结算页为准”
  *   <li>{@code GET /offers/{offerId}/delivery-estimate?zip=&quantity=}：按邮编预计送达（选仓预演 + 履约时效，不锁库存），不可配送时给出原因
+ *   <li>{@code GET /offers/{offerId}/subtotal-estimate?quantity=}：购买区小计（交易 PriceCalcApi.cart，CART 模式，与购物车同一口径：
+ *       商品金额与扣除满减、券预估后的小计，不含运费与税；变更 iteration-5 #691）。前端只展示，不做金额运算
  * </ul>
- * 两者都是 no-store：价格与库存按请求时刻计算；邮编不写日志。
+ * 都是 no-store：价格与库存按请求时刻计算；邮编不写日志。
  */
 @Tag(name = "buyer-product")
 @RestController
@@ -129,6 +131,31 @@ class OfferEstimateController {
                         v.beforeCutoff(),
                         v.reasonCode(),
                         reason));
+    }
+
+    /**
+     * @param itemAmount 商品金额（单价 × 数量）
+     * @param estimatedSubtotal 扣除满减与券预估后的小计；无优惠时等于 itemAmount
+     */
+    record SubtotalEstimateResponse(
+            String offerId, int quantity, Map<String, Object> itemAmount, Map<String, Object> estimatedSubtotal) {}
+
+    @Operation(summary = "购买区小计（CART 计价：商品金额与优惠后小计，不含运费与税；以结算页为准）")
+    @GetMapping("/{offerId}/subtotal-estimate")
+    ResponseEntity<SubtotalEstimateResponse> subtotal(
+            @PathVariable String offerId, @RequestParam(required = false) String quantity, HttpServletRequest http) {
+        long id = TradeRequests.id(offerId, "offerId");
+        Quantity qty = quantity(quantity);
+        PriceCalcApi.CartPriceView v = priceCalc.cart(
+                TradeWeb.buyerId(http),
+                List.of(new PriceCalcApi.CartLineInput("subtotal", id, null, List.of(), qty, true)));
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(new SubtotalEstimateResponse(
+                        String.valueOf(id),
+                        (int) qty.longValueExact(),
+                        PageSupport.money(v.itemAmount()),
+                        PageSupport.money(v.estimatedSubtotal())));
     }
 
     static Quantity quantity(String q) {

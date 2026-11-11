@@ -72,7 +72,9 @@ class CatalogController {
             int variantCount,
             boolean inStock,
             boolean hasInstallService,
-            List<String> tags) {
+            List<String> tags,
+            /** 履约类型；列表只对纯 PHYSICAL 显示“加入购物车”（变更 iteration-5 #690）。 */
+            List<String> fulfillmentTypes) {
 
         static ItemCard of(SearchApi.ItemCardView v) {
             return new ItemCard(
@@ -90,7 +92,8 @@ class CatalogController {
                     v.variantCount(),
                     v.inStock(),
                     v.hasInstallService(),
-                    v.tags());
+                    v.tags(),
+                    v.fulfillmentTypes());
         }
     }
 

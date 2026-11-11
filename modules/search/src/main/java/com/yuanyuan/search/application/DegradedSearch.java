@@ -176,6 +176,11 @@ public class DegradedSearch {
                 variants,
                 d.inStock(),
                 d.hasInstallService(),
-                d.tags() == null ? List.of() : d.tags());
+                d.tags() == null ? List.of() : d.tags(),
+                d.fulfillmentTypes() == null
+                        ? List.of()
+                        : d.fulfillmentTypes().stream()
+                                .map(FulfillmentType::name)
+                                .toList());
     }
 }
