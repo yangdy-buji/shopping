@@ -10,6 +10,18 @@ export type HomeResponse = S["HomeResponse"];
 export type Floor = S["Floor"];
 export type CategoryNode = S["CategoryNode"];
 
+/**
+ * 首页圆形类目入口：顶层类目有带图的子类目时展开为子类目（入口更细、更像逛店，主流电商做法），否则用顶层自身；只取有图的。
+ */
+export function categoryEntries(categories: CategoryNode[]): CategoryNode[] {
+  return categories
+    .flatMap((c) => {
+      const kids = (c.children ?? []).filter((k) => k.image);
+      return kids.length > 0 ? kids : [c];
+    })
+    .filter((c) => c.image);
+}
+
 /** Next 页面的 searchParams（已 await）。 */
 export type PageSearchParams = Record<string, string | string[] | undefined>;
 

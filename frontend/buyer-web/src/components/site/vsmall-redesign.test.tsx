@@ -187,12 +187,28 @@ describe("详情页购买卡片（#629）", () => {
     expect(screen.queryByText("Free standard shipping on orders $75+")).toBeNull();
   });
 
-  it("价格旁的包邮提示与“配送与退货”卡片", () => {
+  it("包邮只在购买区保障清单出现一次（价格旁不再重复），“配送与退货”卡片写明包邮与退货", () => {
     const { rerender } = render(<ProductDetail page={pageFixture()} freeShipping={STANDARD_75} />);
-    expect(screen.getByTestId("free-shipping-note").textContent).toBe("Free standard shipping on orders $75+");
+    expect(screen.queryByTestId("free-shipping-note")).toBeNull();
+    expect(within(screen.getByTestId("assurances")).getByText("Free standard shipping on orders $75+")).toBeTruthy();
     const card = screen.getByRole("region", { name: "Shipping & returns" });
+    expect(card.textContent).toContain("Free standard shipping on orders $75+");
     expect(card.textContent).toContain("Returns accepted within 30 days of delivery.");
     rerender(<ProductDetail page={pageFixture()} />);
-    expect(screen.queryByTestId("free-shipping-note")).toBeNull();
+    expect(screen.queryByText("Free standard shipping on orders $75+")).toBeNull();
+  });
+});
+
+describe("首页圆形类目入口（验收跟进）", () => {
+  it("顶层类目有带图子类目时展开为子类目，否则用顶层自身；只取有图的", async () => {
+    const { categoryEntries } = await import("@/lib/catalog");
+    const node = (id: string, name: string, image?: string, children: unknown[] = []) =>
+      ({ id, name, slug: name.toLowerCase(), image, children }) as never;
+    const entries = categoryEntries([
+      node("1", "Apparel", "a.webp", [node("11", "Knitwear", "k.webp"), node("12", "Bottoms", undefined)]),
+      node("2", "Home", "h.webp", []),
+      node("3", "Gifts", undefined, []),
+    ]);
+    expect(entries.map((c) => c.name)).toEqual(["Knitwear", "Home"]);
   });
 });

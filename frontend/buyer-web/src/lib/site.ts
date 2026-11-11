@@ -37,7 +37,7 @@ export const DEFAULT_CONSENT_CONFIG: ConsentBannerConfig = { bannerEnabled: true
  */
 export const DEFAULT_LEGAL_IDENTITY: LegalIdentity = {
   entityName: "VoyageSeek LLC",
-  contactEmail: "founder@voyageseekllc.com",
+  contactEmail: "support@voyageseekllc.com",
   address: undefined,
 };
 

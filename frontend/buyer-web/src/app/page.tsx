@@ -4,7 +4,7 @@ import { CategoryCircles, HomeFloors } from "@/components/catalog/home-floors";
 import { JsonLd, websiteJsonLd } from "@/components/seo/json-ld";
 import { TRUST_ICONS, TrustIcon } from "@/components/site/trust-icon";
 import { EmptyState } from "@/components/ui/states";
-import { catalogApi, categoryHref, type CategoryNode, type Floor } from "@/lib/catalog";
+import { catalogApi, categoryEntries, categoryHref, type CategoryNode, type Floor } from "@/lib/catalog";
 import { POLICY_FACTS } from "@/lib/legal";
 import { freeShippingTitle, getStoreFreeShipping, type StoreFreeShipping } from "@/lib/site";
 import { useTranslations } from "next-intl";
@@ -87,7 +87,7 @@ export default async function HomePage() {
       .catch(() => [] as CategoryNode[]),
     getStoreFreeShipping(),
   ]);
-  const withImage = categories.filter((c) => c.image);
+  const withImage = categoryEntries(categories);
   const apparel = findApparel(categories);
   return (
     <ScopedMessages route="home">
