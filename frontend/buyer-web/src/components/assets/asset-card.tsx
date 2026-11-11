@@ -17,7 +17,7 @@ export function AssetCardView({ card }: { card: AssetCard }) {
   const t = useTranslations("assets.assetCard");
   const body = (
     <>
-      <div className="aspect-square overflow-hidden rounded bg-surface-muted">
+      <div className="aspect-[4/5] overflow-hidden rounded-[var(--radius-card)] bg-line">
         {card.mainImage && (
           // 图片来自对象存储 / CDN，域名按环境变化，暂不经 next/image 优化
           // eslint-disable-next-line @next/next/no-img-element
@@ -27,8 +27,8 @@ export function AssetCardView({ card }: { card: AssetCard }) {
             loading="lazy"
             decoding="async"
             width={300}
-            height={300}
-            className="h-full w-full object-contain"
+            height={375}
+            className="h-full w-full object-cover"
           />
         )}
       </div>
@@ -38,7 +38,7 @@ export function AssetCardView({ card }: { card: AssetCard }) {
   );
   const shown = price(card, t, locale);
   return (
-    <article className="flex h-full flex-col gap-2 rounded-lg border border-line p-3" data-available={card.available}>
+    <article className="vs-zoom flex h-full flex-col gap-2" data-available={card.available}>
       <div className={clsx("flex flex-col gap-2", !card.available && "opacity-60 grayscale")}>
         {card.url ? (
           <Link href={card.url} className="flex flex-col gap-2 hover:underline">

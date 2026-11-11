@@ -22,7 +22,7 @@ export function websiteJsonLd() {
   return {
     "@context": "https://schema.org",
     "@type": "WebSite",
-    name: "Yuanyuan",
+    name: "VS Mall",
     url: site,
     potentialAction: {
       "@type": "SearchAction",

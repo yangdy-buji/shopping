@@ -125,27 +125,46 @@ export function AddToCart({
           {limitNote}
         </p>
       )}
-      {!reached && max > 1 && (
-        <label className="flex items-center gap-2 text-sm">
-          <span>{t("qty")}</span>
-          <select
-            className="rounded border border-line px-2 py-1"
-            value={qty}
-            onChange={(e) => setQuantity(Number(e.target.value))}
-            aria-label={t("quantity")}
-          >
-            {Array.from({ length: max }, (_, i) => i + 1).map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
       {reached && <p className="text-sm">{t("youveReachedThePurchaseLimit")}</p>}
       {blocked && <p className="text-sm">{t("chooseTheRequiredOptionsFirst")}</p>}
-      <Button className="w-full" loading={busy === "cart"} disabled={busy !== null || reached || blocked} onClick={add}>{t("addToCart")}</Button>
-      <Button className="w-full" variant="secondary" loading={busy === "buy"} disabled={busy !== null || reached || blocked} onClick={buyNow}>{t("buyNow")}</Button>
+      <div className="flex items-stretch gap-3">
+        {/* 数量步进（VS Mall 改版 #629）：上限随限购变化（每单上限 / 还可买，默认 10） */}
+        {!reached && max > 1 && (
+          <div className="flex h-14 flex-none items-center rounded-full border border-line bg-surface" role="group" aria-label={t("quantity")}>
+            <button
+              type="button"
+              aria-label={t("decreaseQuantity")}
+              disabled={qty <= 1}
+              onClick={() => setQuantity(Math.max(1, qty - 1))}
+              className="h-full w-12 rounded-l-full text-xl text-ink hover:bg-brand-50 disabled:text-ink-muted disabled:opacity-60"
+            >
+              <span aria-hidden="true">−</span>
+            </button>
+            <label htmlFor={`qty-${offerId}`} className="sr-only">{t("quantity")}</label>
+            <input
+              id={`qty-${offerId}`}
+              inputMode="numeric"
+              value={qty}
+              onChange={(e) => {
+                const n = Number.parseInt(e.target.value.replace(/\D/g, ""), 10);
+                setQuantity(Number.isFinite(n) ? Math.min(Math.max(n, 1), max) : 1);
+              }}
+              className="w-9 bg-transparent text-center text-base font-semibold text-ink"
+            />
+            <button
+              type="button"
+              aria-label={t("increaseQuantity")}
+              disabled={qty >= max}
+              onClick={() => setQuantity(Math.min(max, qty + 1))}
+              className="h-full w-12 rounded-r-full text-xl text-ink hover:bg-brand-50 disabled:text-ink-muted disabled:opacity-60"
+            >
+              <span aria-hidden="true">+</span>
+            </button>
+          </div>
+        )}
+        <Button className="h-14 flex-1 text-[17px]" loading={busy === "cart"} disabled={busy !== null || reached || blocked} onClick={add}>{t("addToCart")}</Button>
+      </div>
+      <Button className="h-14 w-full text-[17px]" variant="secondary" loading={busy === "buy"} disabled={busy !== null || reached || blocked} onClick={buyNow}>{t("buyNow")}</Button>
       {message && (
         <p role="status" className="text-sm">
           {message} <a className="text-brand-600 underline" href="/cart">{t("viewCart")}</a>

@@ -21,10 +21,10 @@ export function PriceBlock({ offer }: { offer: ProductOffer | undefined }) {
   return (
     <div className="space-y-1" data-testid="price-block">
       {sale && (
-        <p className="inline-block rounded bg-danger-600 px-2 py-0.5 text-xs font-semibold text-white">{t("limitedTimeDeal")}</p>
+        <p className="inline-block rounded-full bg-danger-600 px-2.5 py-1 text-xs font-bold text-white">{t("limitedTimeDeal")}</p>
       )}
       <p className="flex flex-wrap items-baseline gap-x-3">
-        <span className="text-3xl font-semibold" data-testid="unit-price">
+        <span className="text-[34px] font-extrabold leading-tight" data-testid="unit-price">
           <span className="sr-only">{t("price")}</span>
           {money(p.unitPrice)}
         </span>

@@ -1,40 +1,195 @@
+import Link from "next/link";
 import { RecentlyViewedFloor } from "@/components/assets/recent-views";
-import { HomeFloors } from "@/components/catalog/home-floors";
+import { CategoryCircles, HomeFloors } from "@/components/catalog/home-floors";
 import { JsonLd, websiteJsonLd } from "@/components/seo/json-ld";
+import { TRUST_ICONS, TrustIcon } from "@/components/site/trust-icon";
 import { EmptyState } from "@/components/ui/states";
-import { catalogApi, type Floor } from "@/lib/catalog";
+import { catalogApi, categoryHref, type CategoryNode, type Floor } from "@/lib/catalog";
+import { POLICY_FACTS } from "@/lib/legal";
+import { freeShippingTitle, getStoreFreeShipping, type StoreFreeShipping } from "@/lib/site";
+import { useTranslations } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import { ScopedMessages } from "@/i18n/scoped-messages";
 
-/** 首页：CMS 楼层（渲染与缓存：ISR，CDN 60 秒，见买家端前端架构 §2）。接口不可用时降级为空态，不让页面失败。 */
+/**
+ * 首页（VS Mall 改版 #626）：固定品牌首屏、四项保障、圆形类目入口、CMS 楼层、服饰故事区、About VoyageSeek。
+ * 渲染与缓存：ISR，CDN 60 秒（买家端前端架构 §2）。接口不可用时各区降级（楼层空态、类目区隐藏、包邮项不显示），不让页面失败。
+ * 首屏与故事区图片是静态品牌内容（public/brand，取自官网“同类商品示意图”，上线前需确认授权或换实拍）。
+ */
 export const revalidate = 60;
+
+/** 按名称或 slug 找“服饰”顶层类目，给故事区的按钮用；找不到不显示按钮。 */
+function findApparel(categories: CategoryNode[]): CategoryNode | undefined {
+  return categories.find((c) => /apparel|clothing/i.test(`${c.slug ?? ""} ${c.name ?? ""}`));
+}
+
+const ICONS = TRUST_ICONS;
+
+function TrustStrip({ freeShipping }: { freeShipping: StoreFreeShipping | null }) {
+  const t = useTranslations("page.home");
+  const ts = useTranslations("lib.site");
+  const days = String(POLICY_FACTS.returnWindowDays);
+  const items: { key: string; icon: string; title: string; sub: string; href?: string }[] = [
+    ...(freeShipping
+      ? [{ key: "ship", icon: ICONS.truck, title: freeShippingTitle(freeShipping, ts), sub: freeShipping.standardOnly ? t("trustShipSubStandard") : t("trustShipSub") }]
+      : []),
+    { key: "returns", icon: ICONS.returns, title: t("trustReturnsTitle", { days }), sub: t("trustReturnsSub", { days }) },
+    { key: "secure", icon: ICONS.lock, title: t("trustSecureTitle"), sub: t("trustSecureSub") },
+    { key: "help", icon: ICONS.help, title: t("trustHelpTitle"), sub: t("trustHelpSub"), href: "/help" },
+  ];
+  return (
+    <section aria-label={t("whyShopWithUs")} className="relative z-10 -mt-2 md:-mt-8">
+      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="trust-strip">
+        {items.map((i) => {
+          const body = (
+            <>
+              <span className="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-brand-50 text-brand-600">
+                <TrustIcon d={i.icon} />
+              </span>
+              <span className="flex flex-col gap-0.5">
+                <strong className="text-[15px] font-semibold text-ink">{i.title}</strong>
+                <span className="text-[13px] text-ink-muted">{i.sub}</span>
+              </span>
+            </>
+          );
+          return (
+            <li key={i.key} className="rounded-[var(--radius-card)] bg-surface">
+              {i.href ? (
+                <Link href={i.href} className="flex items-center gap-3.5 px-5 py-[18px] hover:[&_strong]:text-brand-700 hover:[&_strong]:underline">
+                  {body}
+                </Link>
+              ) : (
+                <div className="flex items-center gap-3.5 px-5 py-[18px]">{body}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+const PRIMARY = "inline-flex h-[52px] items-center rounded-full bg-brand-600 px-7 text-base font-bold text-white transition-colors duration-150 hover:bg-brand-700";
+const SECONDARY =
+  "inline-flex h-[52px] items-center rounded-full border-[1.5px] border-brand-600 bg-surface px-6 text-base font-bold text-brand-600 transition-colors duration-150 hover:bg-brand-50";
+const EYEBROW = "text-[13px] font-bold uppercase tracking-[0.8px] text-brand-700";
 
 export default async function HomePage() {
   const t = await getTranslations("page.home");
-  let floors: Floor[] = [];
-  try {
-    floors = (await catalogApi.home()).floors ?? [];
-  } catch {
-    floors = [];
-  }
+  const [floors, categories, freeShipping] = await Promise.all([
+    catalogApi
+      .home()
+      .then((h) => (Array.isArray(h?.floors) ? (h.floors as Floor[]) : []))
+      .catch(() => [] as Floor[]),
+    catalogApi
+      .categories()
+      .then((c) => (Array.isArray(c) ? c : []))
+      .catch(() => [] as CategoryNode[]),
+    getStoreFreeShipping(),
+  ]);
+  const withImage = categories.filter((c) => c.image);
+  const apparel = findApparel(categories);
   return (
     <ScopedMessages route="home">
-    <section aria-labelledby="home-title" className="space-y-6">
+    <div className="space-y-14 md:space-y-16">
       <JsonLd data={websiteJsonLd()} />
-      <h1 id="home-title" className="text-2xl font-semibold">{t("welcome")}</h1>
-      {floors.length > 0 ? (
-        <HomeFloors floors={floors} />
-      ) : (
-        <>
-          <EmptyState
-            title={t("newArrivalsAreOnThe")}
-            description={t("browseOurCategoriesOrSearch")}
-            action={{ label: t("browseCategories"), href: "/c" }}
-          />
-          <RecentlyViewedFloor />
-        </>
+
+      <section aria-labelledby="hero-title" className="relative overflow-hidden rounded-[var(--radius-panel)] bg-line md:flex md:min-h-[560px] md:items-center">
+        {/* 首屏 LCP 图：预加载、不懒加载；静态品牌图，不经图片优化（与商品图一致，设计变更 #95） */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/brand/home.webp"
+          alt={t("heroImageAlt")}
+          width={1536}
+          height={1024}
+          fetchPriority="high"
+          loading="eager"
+          decoding="async"
+          className="aspect-[3/2] w-full object-cover md:absolute md:inset-0 md:aspect-auto md:h-full"
+        />
+        <div className="relative flex flex-col gap-[18px] bg-surface-muted p-6 md:m-10 md:max-w-[480px] md:rounded-[var(--radius-panel)] md:p-10 md:shadow-[0_12px_40px_rgba(58,42,34,0.12)]">
+          <span className="self-start rounded-full bg-warm-100 px-3 py-1.5 text-[13px] font-bold uppercase tracking-[0.8px] text-ink">{t("heroEyebrow")}</span>
+          <h1 id="hero-title" className="font-display text-4xl font-extrabold leading-[1.08] tracking-[-1.2px] md:text-5xl">
+            {t("sloganLine1")}{" "}
+            <br />
+            <span className="text-brand-600">{t("sloganLine2")}</span>
+          </h1>
+          <p className="text-[17px] leading-relaxed text-ink-muted">{t("heroBody")}</p>
+          <div className="flex flex-wrap gap-3">
+            <Link href={floors.length > 0 ? "#home-floors" : "/c"} className={PRIMARY}>{t("shopNow")}</Link>
+            <Link href="/c" className={SECONDARY}>{t("browseCategories")}</Link>
+          </div>
+        </div>
+      </section>
+
+      <TrustStrip freeShipping={freeShipping} />
+
+      {withImage.length > 0 && (
+        <section aria-labelledby="cat-title">
+          <h2 id="cat-title" className="mb-6 font-display text-[22px] font-extrabold tracking-tight md:text-[28px]">{t("shopByCategory")}</h2>
+          <CategoryCircles categories={withImage.slice(0, 12)} />
+        </section>
       )}
-    </section>
+
+      <div id="home-floors" className="scroll-mt-4">
+        {floors.length > 0 ? (
+          <HomeFloors floors={floors} />
+        ) : (
+          <div className="space-y-14">
+            <EmptyState
+              title={t("newArrivalsAreOnThe")}
+              description={t("browseOurCategoriesOrSearch")}
+              action={{ label: t("browseCategories"), href: "/c" }}
+            />
+            <RecentlyViewedFloor />
+          </div>
+        )}
+      </div>
+
+      <section aria-labelledby="story-title" className="grid overflow-hidden rounded-[var(--radius-panel)] bg-warm-100 md:grid-cols-2">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/brand/apparel.webp" alt={t("storyImageAlt")} width={1536} height={1024} loading="lazy" decoding="async" className="h-full min-h-[280px] w-full object-cover md:min-h-[420px]" />
+        <div className="flex flex-col justify-center gap-[18px] px-6 py-10 md:px-12 md:py-14">
+          <span className={EYEBROW}>{t("storyEyebrow")}</span>
+          <h2 id="story-title" className="font-display text-[28px] font-extrabold leading-[1.12] tracking-[-0.8px] md:text-4xl">
+            {t("storyTitleLine1")}{" "}
+            <br />
+            {t("storyTitleLine2")}
+          </h2>
+          <p className="max-w-[440px] text-[17px] leading-relaxed text-ink-muted">{t("storyBody")}</p>
+          {apparel && (
+            <Link href={categoryHref(apparel)} className={`${PRIMARY} self-start`}>{t("storyCta")}</Link>
+          )}
+        </div>
+      </section>
+
+      <section aria-labelledby="about-title" className="grid items-center gap-10 border-t border-line pt-14 lg:grid-cols-2">
+        <div className="flex flex-col gap-3.5">
+          <span className={EYEBROW}>{t("aboutEyebrow")}</span>
+          <h2 id="about-title" className="font-display text-[28px] font-extrabold leading-[1.15] tracking-[-0.5px] md:text-[34px]">
+            {t("aboutTitleLine1")}{" "}
+            <br />
+            {t("aboutTitleLine2")}
+          </h2>
+          <p className="text-base leading-[1.7] text-ink-muted">{t("aboutBody")}</p>
+        </div>
+        <ul className="grid gap-4 sm:grid-cols-3">
+          {(
+            [
+              { key: "vs", bg: "bg-brand-50", fg: "text-brand-600" },
+              { key: "mall", bg: "bg-warm-100", fg: "text-warning-700" },
+              { key: "cc", bg: "bg-coral-50", fg: "text-coral-700" },
+            ] as const
+          ).map((c) => (
+            <li key={c.key} className={`flex flex-col gap-2 rounded-[var(--radius-card)] p-[22px] ${c.bg}`}>
+              <span className={`font-display text-[30px] font-extrabold ${c.fg}`}>{t(`about.${c.key}.mark`)}</span>
+              <span className="text-sm font-semibold">{t(`about.${c.key}.name`)}</span>
+              <span className="text-[13px] leading-normal text-ink-muted">{t(`about.${c.key}.text`)}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
     </ScopedMessages>
   );
 }

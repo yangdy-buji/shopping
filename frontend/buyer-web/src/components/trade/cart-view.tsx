@@ -169,7 +169,7 @@ function ShopGroup({ page, shop, apply }: { page: NonNullable<ReturnType<typeof 
             onChange={() => apply([toAction(select)])}
           />
         )}
-        <h2 className="font-semibold">{d.shopName ?? t("yuanyuan")}</h2>
+        <h2 className="font-semibold">{d.shopName ?? t("storeName")}</h2>
       </div>
       {hints.length > 0 && (
         <ul className="space-y-1 text-sm text-success-700" aria-label={t("promotions")}>

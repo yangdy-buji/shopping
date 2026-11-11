@@ -58,6 +58,7 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   if (path === null) notFound();
   const criteria = parseCriteria(sp);
   const node = path?.at(-1);
+  const children = node?.children ?? [];
   let result: SearchResponse | undefined;
   if (node) {
     try {
@@ -90,15 +91,32 @@ export default async function CategoryPage({ params, searchParams }: Props) {
           </ol>
         </nav>
       )}
-      <h1 id="category-title" className="text-2xl font-semibold">
-        {node?.name ?? t("category")}
-      </h1>
+      {/* 类目横幅（VS Mall 改版 #628）：杏色底、类目名与子类目入口 */}
+      <div className="flex flex-wrap items-center justify-between gap-5 rounded-[var(--radius-panel)] bg-warm-100 px-6 py-7 md:px-9 md:py-8">
+        <h1 id="category-title" className="font-display text-[28px] font-extrabold tracking-[-0.8px] md:text-4xl">
+          {node?.name ?? t("category")}
+        </h1>
+        {children.length > 0 && (
+          <nav aria-label={t("subcategories")}>
+            <ul className="flex flex-wrap gap-2.5">
+              {children.map((c) => (
+                <li key={c.id}>
+                  <Link href={categoryHref(c)} className="inline-flex min-h-11 items-center rounded-full bg-surface px-[18px] text-sm font-semibold text-ink hover:text-brand-700 hover:underline">
+                    {c.name}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
+      </div>
       {node && result ? (
         <SearchResults
           result={result}
           criteria={criteria}
           basePath={categoryHref(node)}
           list={{ id: `category_${node.id}`, name: node.name ?? "Category", category: node.name }}
+          showCategoryFacet={children.length === 0}
           categoryLink={(id) => {
             const child = (node.children ?? []).find((c) => c.id === id);
             return child ? categoryHref(child) : `/c/category-${id}`;

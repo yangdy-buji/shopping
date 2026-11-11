@@ -34,7 +34,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   }
   return (
     <section aria-labelledby="search-title" className="space-y-6">
-      <h1 id="search-title" className="text-2xl font-semibold">
+      <h1 id="search-title" className="font-display text-[28px] font-extrabold tracking-[-0.8px] md:text-4xl">
         {criteria.q ? <>{t("resultsFor", { q: criteria.q })}</> : t("search")}
       </h1>
       {!criteria.q && !category ? (

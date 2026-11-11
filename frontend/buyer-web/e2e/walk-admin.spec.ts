@@ -72,8 +72,8 @@ test.describe("管理后台", () => {
       await expect(page.getByText("核销台", { exact: true }).first()).toBeVisible();
       await expect(page.getByRole("button", { name: /查\s?券/ })).toBeDisabled();
       await page.getByRole("combobox", { name: "门店" }).click();
-      await page.getByRole("combobox", { name: "门店" }).fill("Yuanyuan");
-      await expect(page.locator(".ant-select-item-option", { hasText: "Yuanyuan Service Center" })).toBeVisible();
+      await page.getByRole("combobox", { name: "门店" }).fill("VS Mall");
+      await expect(page.locator(".ant-select-item-option", { hasText: "VS Mall Service Center" })).toBeVisible();
       await expectHealthy(page, w, "核销台", { rawCodes: false });
     });
 

@@ -152,7 +152,7 @@ describe("法律与政策页面（已上线，2026-11-02 用户决定）", () =>
     };
     render(await ContactPage());
     expect(screen.getByTestId("legal-address").textContent).toBe("Acme Retail LLC1 Main St, Springfield, IL 62701");
-    expect(document.body.textContent).toContain("Yuanyuan is operated by Acme Retail LLC.");
+    expect(document.body.textContent).toContain("VS Mall is operated by Acme Retail LLC.");
     cleanup();
     render(await TermsPage());
     const terms = document.body.textContent ?? "";

@@ -21,7 +21,7 @@ export function StaticTerms({ legal }: { legal: LegalIdentity }) {
       intro={
         <>
           <p>
-            Welcome to Yuanyuan. The Yuanyuan website and related services (the &quot;Store&quot;) are operated by {e}{" "}
+            Welcome to VS Mall. The VS Mall website and related services (the &quot;Store&quot;) are operated by {e}{" "}
             (&quot;{e}&quot;, &quot;we&quot;, &quot;us&quot; or &quot;our&quot;). These Terms of Use (the
             &quot;Terms&quot;) are a legal agreement between you and {e} and apply whenever you visit the Store, create
             an account or place an order.

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { CookieSettingsButton } from "@/components/consent/consent-provider";
 import { LEGAL_LINKS } from "@/lib/legal";
 import { useTranslations } from "next-intl";
+import { Wordmark } from "./brand-logo";
 
 /** 加州隐私选择图标（“Your Privacy Choices” 切换图标的简化版，装饰性，文字链接承载含义）。 */
 export function PrivacyChoicesIcon() {
@@ -15,47 +16,82 @@ export function PrivacyChoicesIcon() {
   );
 }
 
+/** 页脚分栏：帮助栏放购物相关政策，底栏放隐私与法律条款（各链接只出现一次）。 */
+const HELP_KEYS = new Set(["shipping", "returns", "contact"]);
+
+const LINK = "text-on-brand-muted underline-offset-2 hover:text-white hover:underline";
+
 /**
- * 页脚（买家端“页脚”：每页都有）。法律与政策链接、“Your Privacy Choices” 入口只在开关 site.legal-pages 打开后显示（用户决定 #3）；
- * “Cookie settings” 始终显示（撤回同意必须随时可用）。
+ * 页脚（买家端“页脚”：每页都有；VS Mall 改版 #624：深青绿底、字标与口号、分栏）。法律与政策链接、“Your Privacy Choices” 入口只在开关
+ * site.legal-pages 打开后显示（用户决定 #3）；帮助中心、召回公告（安全信息，#72）、“Cookie settings”（撤回同意必须随时可用）始终显示。
  */
 export function SiteFooter({ legalPages }: { legalPages: boolean }) {
   const tl = useTranslations("lib.legal");
   const t = useTranslations("site.siteFooter");
+  const help = legalPages ? LEGAL_LINKS.filter((l) => HELP_KEYS.has(l.key)) : [];
+  const legal = legalPages ? LEGAL_LINKS.filter((l) => !HELP_KEYS.has(l.key)) : [];
   return (
-    <footer className="mt-12 border-t border-line">
-      <div className="mx-auto max-w-6xl space-y-3 px-4 py-6 text-sm">
-        <nav aria-label={t("footer")}>
-          <ul className="flex flex-wrap gap-x-5 gap-y-2">
-            <li>
-              {/* 帮助中心始终可见（买家端页脚；变更 iteration-5 #243） */}
-              <Link href="/help" className="text-ink underline hover:text-brand-700">{t("helpCenter")}</Link>
-            </li>
-            {legalPages &&
-              LEGAL_LINKS.map((l) => (
+    <footer className="mt-16 bg-brand-700 text-on-brand-muted md:mt-20">
+      <nav aria-label={t("footer")} className="mx-auto flex max-w-[1280px] flex-col gap-10 px-4 pb-8 pt-12 md:px-6 md:pt-14">
+        <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="flex flex-col gap-3.5">
+            <Wordmark onBrand className="text-[26px]" />
+            <p className="text-[15px] leading-relaxed">
+              {t("sloganLine1")}{" "}
+              <br />
+              {t("sloganLine2")}
+            </p>
+          </div>
+          <div className="flex flex-col gap-2.5 text-sm">
+            <h2 className="text-[15px] font-bold text-white">{t("shop")}</h2>
+            <ul className="flex flex-col gap-2.5">
+              <li>
+                <Link href="/c" className={LINK}>{t("allCategories")}</Link>
+              </li>
+              <li>
+                {/* 召回公告始终可见（安全信息，不受法律页面开关影响；变更 iteration-5 #72） */}
+                <Link href="/recalls" className={LINK}>{t("productRecalls")}</Link>
+              </li>
+            </ul>
+          </div>
+          <div className="flex flex-col gap-2.5 text-sm">
+            <h2 className="text-[15px] font-bold text-white">{t("help")}</h2>
+            <ul className="flex flex-col gap-2.5">
+              <li>
+                {/* 帮助中心始终可见（买家端页脚；变更 iteration-5 #243） */}
+                <Link href="/help" className={LINK}>{t("helpCenter")}</Link>
+              </li>
+              <li>
+                <Link href="/orders" className={LINK}>{t("trackAnOrder")}</Link>
+              </li>
+              {help.map((l) => (
                 <li key={l.href}>
-                  <Link href={l.href} className="text-ink underline hover:text-brand-700">
-                    {tl(`links.${l.key}`)}
-                  </Link>
+                  <Link href={l.href} className={LINK}>{tl(`links.${l.key}`)}</Link>
                 </li>
               ))}
+            </ul>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/25 pt-5 text-[13px]">
+          <p>{t("copyright", { year: String(new Date().getUTCFullYear()) })}</p>
+          <ul className="flex flex-wrap items-center gap-x-[18px] gap-y-2">
+            {legal.map((l) => (
+              <li key={l.href}>
+                <Link href={l.href} className={LINK}>{tl(`links.${l.key}`)}</Link>
+              </li>
+            ))}
             {legalPages && (
               <li>
-                <Link href="/privacy-choices" className="inline-flex items-center gap-1 text-ink underline hover:text-brand-700">
+                <Link href="/privacy-choices" className={`inline-flex items-center gap-1 ${LINK}`}>
                   {t.rich("yourPrivacyChoices", { privacyChoicesIcon: () => <PrivacyChoicesIcon /> })}</Link>
               </li>
             )}
             <li>
-              {/* 召回公告始终可见（安全信息，不受法律页面开关影响；变更 iteration-5 #72） */}
-              <Link href="/recalls" className="text-ink underline hover:text-brand-700">{t("productRecalls")}</Link>
-            </li>
-            <li>
-              <CookieSettingsButton />
+              <CookieSettingsButton className={`${LINK} min-h-6`} />
             </li>
           </ul>
-        </nav>
-        <p className="text-ink-muted">{t("yuanyuan", { getUTCFullYear: String(new Date().getUTCFullYear()) })}</p>
-      </div>
+        </div>
+      </nav>
     </footer>
   );
 }

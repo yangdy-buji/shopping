@@ -1,4 +1,5 @@
 import type { BuyerComponents } from "@yuanyuan/api-client";
+import type { Translator } from "@/i18n/types";
 import { serverFetchPublic } from "./api";
 
 type SiteSettingsResponse = BuyerComponents["schemas"]["SiteSettingsResponse"];
@@ -86,4 +87,59 @@ export async function getSiteSettings(): Promise<SiteSettings> {
   } catch {
     return DEFAULT_SITE_SETTINGS;
   }
+}
+
+type FreeShippingResponse = BuyerComponents["schemas"]["FreeShippingResponse"];
+
+/** 全店满额包邮（变更 iteration-5 #625）：只有生效的全店包邮活动才有值。 */
+export interface StoreFreeShipping {
+  threshold: { amount: string; currency: string };
+  /** 只适用于标准配送（活动的 shippingMethods 只有 STANDARD）。 */
+  standardOnly: boolean;
+}
+
+/**
+ * 全店满额包邮门槛（GET /api/buyer/v1/site/free-shipping，服务端经内网读取、缓存 60 秒）：公告条、首页保障条、详情页购买区共用。
+ * 取不到或没有生效活动时返回 null，页面不显示包邮文案（不写死门槛）。是否真的包邮以结算计价为准。
+ */
+export async function getStoreFreeShipping(): Promise<StoreFreeShipping | null> {
+  try {
+    const r = await serverFetchPublic<FreeShippingResponse>("/api/buyer/v1/site/free-shipping", { next: { revalidate: 60 } });
+    return parseFreeShipping(r);
+  } catch {
+    return null;
+  }
+}
+
+/** 门槛金额的展示：整数美元不带分（“$75”），否则两位小数（“$74.50”）。 */
+export function freeShippingAmount(fs: StoreFreeShipping, locale = "en-US"): string {
+  const whole = /^\d+(\.0{1,2})?$/.test(fs.threshold.amount);
+  return new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency: fs.threshold.currency,
+    minimumFractionDigits: whole ? 0 : 2,
+    maximumFractionDigits: whole ? 0 : 2,
+  }).format(fs.threshold.amount as unknown as number);
+}
+
+/** 包邮文案（公告条、首页保障条、详情页共用一处）：“Free standard shipping on orders $75+”；门槛为 0 时 “… on every order”。 */
+export function freeShippingText(fs: StoreFreeShipping, t: Translator<"lib.site">): string {
+  if (Number(fs.threshold.amount) <= 0) return fs.standardOnly ? t("freeStandardShippingAll") : t("freeShippingAll");
+  const amount = freeShippingAmount(fs);
+  return fs.standardOnly ? t("freeStandardShipping", { amount }) : t("freeShipping", { amount });
+}
+
+/** 短标题（首页保障条）：“Free shipping $75+”。 */
+export function freeShippingTitle(fs: StoreFreeShipping, t: Translator<"lib.site">): string {
+  return Number(fs.threshold.amount) <= 0 ? t("freeShippingShortAll") : t("freeShippingShort", { amount: freeShippingAmount(fs) });
+}
+
+export function parseFreeShipping(r: FreeShippingResponse | null | undefined): StoreFreeShipping | null {
+  const amount = r?.threshold?.amount;
+  if (!r?.active || !amount || !/^\d{1,7}(\.\d{1,2})?$/.test(amount)) return null;
+  const methods = r.shippingMethods ?? [];
+  return {
+    threshold: { amount, currency: r.threshold?.currency ?? "USD" },
+    standardOnly: methods.length > 0 && methods.every((m) => m === "STANDARD"),
+  };
 }

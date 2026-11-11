@@ -67,7 +67,7 @@ export function RecentlyViewedFloor({ title }: { title?: string }) {
   if (cards.length === 0) return null;
   return (
     <section aria-labelledby="recently-viewed-h" data-testid="recently-viewed">
-      <h2 id="recently-viewed-h" className="mb-4 text-xl font-semibold">
+      <h2 id="recently-viewed-h" className="mb-6 font-display text-[22px] font-extrabold tracking-tight md:text-[28px]">
         {title ?? t("recentlyViewed")}
       </h2>
       <ul className="grid grid-cols-2 gap-4 md:grid-cols-4 lg:grid-cols-6">

@@ -239,7 +239,7 @@ function PreferenceCenter({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-4 sm:items-center">
       <div
         ref={dialog}
         role="dialog"
@@ -338,10 +338,10 @@ function Category({
 }
 
 /** 页脚 “Cookie settings”：不受法律页面开关控制，撤回同意必须随时可用。 */
-export function CookieSettingsButton() {
+export function CookieSettingsButton({ className = "text-ink underline hover:text-brand-700" }: { className?: string }) {
   const t = useTranslations("consent.consentProvider");
   const { openPreferences } = useConsent();
   return (
-    <button type="button" className="text-ink underline hover:text-brand-700" onClick={openPreferences}>{t("cookieSettings")}</button>
+    <button type="button" className={className} onClick={openPreferences}>{t("cookieSettings")}</button>
   );
 }

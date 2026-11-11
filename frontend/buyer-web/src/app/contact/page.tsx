@@ -37,7 +37,7 @@ export default async function ContactPage() {
         <p>{t.rich("toAccessDeleteOrCorrect", { link: (chunks) => <Link className="text-brand-600 underline" href="/privacy-choices">{chunks}</Link> })}</p>
       </Section>
       <Section id="address" title={t("companyInformation")}>
-        <p>{t("yuanyuanIsOperatedBy", { entityName: legal.entityName })}</p>
+        <p>{t("vsMallIsOperatedBy", { entityName: legal.entityName })}</p>
         {legal.address ? (
           <address className="not-italic" data-testid="legal-address">
             {legal.entityName}

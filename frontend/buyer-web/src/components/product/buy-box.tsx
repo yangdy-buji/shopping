@@ -2,19 +2,32 @@ import { StockAlertButton } from "@/components/assets/product-asset-buttons";
 import { Button } from "@/components/ui/button";
 import { PurchaseWithServices } from "./add-to-cart";
 import { DeliveryEstimateBox } from "./buy-box-estimates";
+import { TRUST_ICONS, TrustIcon } from "@/components/site/trust-icon";
 import type { ProductOffer, ProductPage } from "@/lib/product";
+import { freeShippingText, type StoreFreeShipping } from "@/lib/site";
 import { useTranslations } from "next-intl";
 
 /**
  * 购买区：库存状态、配送与退货、保修、加入购物车与立即购买（迭代 2）。停产、缺货、不可购买时按钮禁用并说明原因。
  * 配送方标识：一期只有自营（平台配送）。
  */
-export function BuyBox({ page, offer }: { page: ProductPage; offer: ProductOffer | undefined }) {
+export function BuyBox({
+  page,
+  offer,
+  freeShipping = null,
+}: {
+  page: ProductPage;
+  offer: ProductOffer | undefined;
+  /** 全店满额包邮（变更 iteration-5 #625）；没有生效活动时为 null，不显示包邮项。 */
+  freeShipping?: StoreFreeShipping | null;
+}) {
   const tr = useTranslations("product.buyBox");
+  const ts = useTranslations("lib.site");
   const discontinued = page.availability === "DISCONTINUED";
   const inStock = page.availability === "IN_STOCK";
+  const freeShippingLine = freeShipping ? freeShippingText(freeShipping, ts) : null;
   return (
-    <div className="space-y-4 rounded-lg border border-line p-4">
+    <div className="space-y-5">
       <p
         className={inStock ? "font-semibold text-success-700" : "font-semibold text-danger-600"}
         data-testid="availability"
@@ -48,38 +61,54 @@ export function BuyBox({ page, offer }: { page: ProductPage; offer: ProductOffer
         <DeliveryEstimateBox offerId={offer.offerId} />
       )}
       {offer && (
-        <dl className="space-y-2 text-sm">
-          {offer.shopName && (
-            <div className="flex gap-2">
-              <dt className="text-ink-muted">{tr("soldBy")}</dt>
-              <dd>{offer.shopName}</dd>
-            </div>
+        // 购买区保障信息（VS Mall 改版 #629：送达、退货、支付安全、发货方），每项的值都来自商品 / 促销数据
+        <dl className="space-y-3.5 rounded-[var(--radius-card)] bg-surface-muted px-5 py-[18px] text-sm leading-normal" data-testid="assurances">
+          {offer.fulfillmentType === "PHYSICAL" && freeShipping && (
+            <Assurance icon={TRUST_ICONS.truck} term={tr("shipping")}>
+              {freeShippingLine}
+            </Assurance>
           )}
-          {offer.fulfillmentType === "PHYSICAL" && (
-            <div className="flex gap-2">
-              <dt className="text-ink-muted">{tr("shipsFrom")}</dt>
-              <dd>{tr("yuanyuanWarehouse")}</dd>
-            </div>
+          {offer.returnPolicy && offer.fulfillmentType === "PHYSICAL" && (
+            <Assurance icon={TRUST_ICONS.returns} term={tr("returns")}>
+              {offer.returnPolicy.returnable
+                ? `${offer.returnPolicy.returnDays}-day returns${offer.returnPolicy.buyerPaysReturnShipping ? tr("buyerPaysReturnShipping") : tr("freeReturnShipping")}`
+                : tr("notReturnable")}
+            </Assurance>
           )}
           {offer.fulfillmentType !== "PHYSICAL" && <VirtualTerms offer={offer} />}
-          {offer.returnPolicy && offer.fulfillmentType === "PHYSICAL" && (
-            <div className="flex gap-2">
-              <dt className="text-ink-muted">{tr("returns")}</dt>
-              <dd>
-                {offer.returnPolicy.returnable
-                  ? `${offer.returnPolicy.returnDays}-day returns${offer.returnPolicy.buyerPaysReturnShipping ? tr("buyerPaysReturnShipping") : tr("freeReturnShipping")}`
-                  : tr("notReturnable")}
-              </dd>
-            </div>
+          <Assurance icon={TRUST_ICONS.lock} term={tr("secureCheckout")}>
+            {tr("secureCheckoutText")}
+          </Assurance>
+          {offer.shopName && (
+            <Assurance icon={TRUST_ICONS.shield} term={tr("soldBy")}>
+              {offer.shopName}
+            </Assurance>
+          )}
+          {offer.fulfillmentType === "PHYSICAL" && (
+            <Assurance term={tr("shipsFrom")}>{tr("ourWarehouse")}</Assurance>
           )}
           {offer.warranty && (
-            <div className="flex gap-2">
-              <dt className="text-ink-muted">{tr("warranty")}</dt>
-              <dd>{offer.warranty.name}</dd>
-            </div>
+            <Assurance term={tr("warranty")}>{offer.warranty.name}</Assurance>
           )}
         </dl>
       )}
+    </div>
+  );
+}
+
+/** 一项保障：图标与名称在 dt，说明在 dd（dl 里的 div 只能包 dt / dd，图标放进 dt）。没有图标的项与上一项对齐。 */
+function Assurance({ icon, term, children }: { icon?: string; term: string; children: React.ReactNode }) {
+  return (
+    <div className="relative min-h-9 pl-12">
+      <dt className="text-[15px] font-semibold text-ink">
+        {icon && (
+          <span className="absolute left-0 top-0 flex h-9 w-9 items-center justify-center rounded-full bg-brand-50 text-brand-600">
+            <TrustIcon d={icon} size={18} />
+          </span>
+        )}
+        {term}
+      </dt>
+      <dd className="text-ink-muted">{children}</dd>
     </div>
   );
 }
@@ -98,17 +127,17 @@ export function VirtualTerms({ offer }: { offer: ProductOffer }) {
         : undefined;
     return (
       <>
-        <div className="flex gap-2">
-          <dt className="text-ink-muted">{tr("voucher")}</dt>
-          <dd>
+        <div className="relative min-h-9 pl-12">
+          <dt className="text-[15px] font-semibold text-ink">{tr("voucher")}</dt>
+          <dd className="text-ink-muted">
             {t.totalUses ? tr("uses", { count: Number(t.totalUses) }) : tr("serviceVoucher")}
             {validity ? tr("dotSuffix", { text: validity }) : ""}
             {t.allStores ? tr("allOurStores") : t.storeCount ? tr("storeCount", { count: String(t.storeCount) }) : ""}
           </dd>
         </div>
-        <div className="flex gap-2">
-          <dt className="text-ink-muted">{tr("refunds")}</dt>
-          <dd className={t.refundPolicy === "NON_REFUNDABLE" ? "font-semibold text-danger" : undefined}>
+        <div className="relative min-h-9 pl-12">
+          <dt className="text-[15px] font-semibold text-ink">{tr("refunds")}</dt>
+          <dd className={t.refundPolicy === "NON_REFUNDABLE" ? "font-semibold text-danger-600" : undefined}>
             {t.refundPolicy === "NON_REFUNDABLE"
               ? tr("nonRefundable")
               : t.refundPolicy === "ANYTIME"
@@ -121,13 +150,13 @@ export function VirtualTerms({ offer }: { offer: ProductOffer }) {
   }
   return (
     <>
-      <div className="flex gap-2">
-        <dt className="text-ink-muted">{tr("delivery")}</dt>
-        <dd>{tr("digitalCodeAvailableInYour")}</dd>
+      <div className="relative min-h-9 pl-12">
+        <dt className="text-[15px] font-semibold text-ink">{tr("delivery")}</dt>
+        <dd className="text-ink-muted">{tr("digitalCodeAvailableInYour")}</dd>
       </div>
-      <div className="flex gap-2">
-        <dt className="text-ink-muted">{tr("refunds")}</dt>
-        <dd className="font-semibold">{tr("refundableUntilYouViewThe")}</dd>
+      <div className="relative min-h-9 pl-12">
+        <dt className="text-[15px] font-semibold text-ink">{tr("refunds")}</dt>
+        <dd className="font-semibold text-ink">{tr("refundableUntilYouViewThe")}</dd>
       </div>
     </>
   );
