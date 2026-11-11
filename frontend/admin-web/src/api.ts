@@ -409,8 +409,8 @@ const BUYERS = "/api/admin/v1/buyers";
 
 /** 买家账号（管理后台 #13；查询 user:read，封禁 / 解封 user:ban；变更 iteration-5 #700–#709）。邮箱只返回掩码，按邮箱精确匹配。 */
 export const buyerAdminApi = {
-  search: (p: { page: number; size: number; email?: string; userId?: string; status?: string }) =>
-    request<S["PageResultBuyerItem"]>(`${BUYERS}?${qs(p)}`),
+  /** 条件放请求体：完整邮箱不进 URL（网关访问日志、链路属性）。 */
+  search: (body: S["BuyerSearchRequest"]) => request<S["PageResultBuyerItem"]>(`${BUYERS}/search`, { method: "POST", body }),
   detail: (userId: string) => request<BuyerDetail>(`${BUYERS}/${encodeURIComponent(userId)}`),
   ban: (userId: string, reason: string, version: number | undefined, idempotencyKey: string) =>
     request<BuyerItem>(`${BUYERS}/${encodeURIComponent(userId)}/ban`, { method: "POST", body: { reason, version }, idempotencyKey }),

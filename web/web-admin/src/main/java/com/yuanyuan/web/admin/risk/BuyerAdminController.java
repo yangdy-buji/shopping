@@ -19,7 +19,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -57,18 +56,22 @@ class BuyerAdminController {
     /** @param version 列表 / 详情里看到的版本，用于防止覆盖他人刚做的修改；可空 */
     record BuyerStatusRequest(String reason, Integer version, String requestId) {}
 
-    @Operation(summary = "买家查询（邮箱精确匹配或买家 id，状态筛选；邮箱掩码）")
+    /**
+     * @param email 完整邮箱（精确匹配，大小写不敏感）；放在请求体而不是查询串，避免明文邮箱进入网关访问日志与链路属性
+     * @param userId 买家 id（字符串）
+     * @param status NORMAL / FROZEN / BANNED / CLOSED
+     */
+    record BuyerSearchRequest(String email, String userId, String status, Integer page, Integer size) {}
+
+    @Operation(summary = "买家查询（邮箱精确匹配或买家 id，状态筛选；邮箱掩码）。条件在请求体，邮箱不进 URL")
     @RequirePermission(Permissions.USER_READ)
-    @GetMapping
-    PageResult<BuyerItem> search(
-            @RequestParam(required = false) String email,
-            @RequestParam(required = false) String userId,
-            @RequestParam(required = false) String status,
-            @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "20") int size) {
+    @PostMapping("/search")
+    PageResult<BuyerItem> search(@RequestBody(required = false) BuyerSearchRequest req) {
+        BuyerSearchRequest r = req == null ? new BuyerSearchRequest(null, null, null, null, null) : req;
         return buyers.search(
-                        new BuyerAdminApi.BuyerSearchQuery(blankToNull(email), optionalId(userId), blankToNull(status)),
-                        new PageQuery(page, size))
+                        new BuyerAdminApi.BuyerSearchQuery(
+                                blankToNull(r.email()), optionalId(r.userId()), blankToNull(r.status())),
+                        new PageQuery(r.page() == null ? 1 : r.page(), r.size() == null ? 20 : r.size()))
                 .map(BuyerAdminController::item);
     }
 

@@ -474,6 +474,19 @@ class RiskIntegrationTest {
                         .single())
                 .contains("RISK_DEGRADED");
         Thread.sleep(1700);
+        // 暂停结束后应用的 Redis 连接可能还在消化排队命令：等到应用侧读写恢复，避免后续用例（如 SEND_OTP 冷却）偶发 500 ms 超时
+        long deadline = System.currentTimeMillis() + 10_000;
+        while (true) {
+            try {
+                redis.opsForValue().get("risk-it:ping");
+                break;
+            } catch (RuntimeException e) {
+                if (System.currentTimeMillis() > deadline) {
+                    throw e;
+                }
+                Thread.sleep(100);
+            }
+        }
         riskAdmin.updateConfig("assess.timeout-ms", Map.of("value", 150), 1L);
     }
 
@@ -778,7 +791,7 @@ class RiskIntegrationTest {
         assertThat(body(badName).get("code").asString()).isEqualTo("USER_PROFILE_INVALID");
 
         // 查询：邮箱精确匹配（大小写不敏感），只返回掩码
-        JsonNode found = body(admin.get("/api/admin/v1/buyers?email=Ban.Target@Example.test"));
+        JsonNode found = body(admin.post("/api/admin/v1/buyers/search", "{\"email\":\"Ban.Target@Example.test\"}"));
         assertThat(found.get("total").asLong()).isEqualTo(1);
         JsonNode item = found.get("items").get(0);
         assertThat(item.get("userId").asString()).isEqualTo(userId);
@@ -786,7 +799,8 @@ class RiskIntegrationTest {
         assertThat(found.toString()).doesNotContain("ban.target@");
         assertThat(item.get("status").asString()).isEqualTo("NORMAL");
         int version = item.get("version").asInt();
-        assertThat(body(admin.get("/api/admin/v1/buyers?userId=" + userId))
+        assertThat(body(admin.post(
+                                "/api/admin/v1/buyers/search", "{\"userId\":\"" + userId + "\",\"status\":\"NORMAL\"}"))
                         .get("total")
                         .asLong())
                 .isEqualTo(1);
@@ -862,7 +876,9 @@ class RiskIntegrationTest {
                         .query(Integer.class)
                         .single())
                 .isZero();
-        assertThat(new Browser("10.9.3.5").get("/api/admin/v1/buyers").statusCode())
+        assertThat(new Browser("10.9.3.5")
+                        .post("/api/admin/v1/buyers/search", "{}")
+                        .statusCode())
                 .isEqualTo(401);
     }
 

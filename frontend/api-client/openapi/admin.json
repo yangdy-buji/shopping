@@ -859,56 +859,18 @@
         ]
       }
     },
-    "/api/admin/v1/buyers": {
-      "get": {
-        "operationId": "search_1",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "email",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "userId",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "status",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "page",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 1
-            }
-          },
-          {
-            "description": "Page size, at most 100; larger values are truncated to 100.",
-            "in": "query",
-            "name": "size",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 20
+    "/api/admin/v1/buyers/search": {
+      "post": {
+        "operationId": "search",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuyerSearchRequest"
+              }
             }
           }
-        ],
+        },
         "responses": {
           "200": {
             "content": {
@@ -921,7 +883,7 @@
             "description": "OK"
           }
         },
-        "summary": "买家查询（邮箱精确匹配或买家 id，状态筛选；邮箱掩码）",
+        "summary": "买家查询（邮箱精确匹配或买家 id，状态筛选；邮箱掩码）。条件在请求体，邮箱不进 URL",
         "tags": [
           "admin-buyer"
         ]
@@ -7605,7 +7567,7 @@
     },
     "/api/admin/v1/orders": {
       "get": {
-        "operationId": "search",
+        "operationId": "search_1",
         "parameters": [
           {
             "in": "query",
@@ -17917,6 +17879,28 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "BuyerSearchRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
           }
         }
       },

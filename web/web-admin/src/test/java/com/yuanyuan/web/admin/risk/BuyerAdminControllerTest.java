@@ -44,7 +44,7 @@ class BuyerAdminControllerTest {
     @Test
     void searchMapsFiltersAndStringifiesIds() {
         when(api.search(any(), any())).thenReturn(PageResult.of(List.of(view("NORMAL")), 1, new PageQuery(1, 20)));
-        var r = controller.search(" Jane@Example.com ", " 12 ", "", 1, 20);
+        var r = controller.search(new BuyerAdminController.BuyerSearchRequest(" Jane@Example.com ", " 12 ", "", 1, 20));
         assertThat(r.items()).singleElement().satisfies(i -> {
             assertThat(i.userId()).isEqualTo("2100000000000000001");
             assertThat(i.maskedEmail()).isEqualTo("j***@example.com");
@@ -53,7 +53,12 @@ class BuyerAdminControllerTest {
                 ArgumentCaptor.forClass(BuyerAdminApi.BuyerSearchQuery.class);
         verify(api).search(q.capture(), any());
         assertThat(q.getValue()).isEqualTo(new BuyerAdminApi.BuyerSearchQuery("Jane@Example.com", 12L, null));
-        assertThatThrownBy(() -> controller.search(null, "abc", null, 1, 20)).isInstanceOf(BizException.class);
+        assertThatThrownBy(() ->
+                        controller.search(new BuyerAdminController.BuyerSearchRequest(null, "abc", null, null, null)))
+                .isInstanceOf(BizException.class);
+        controller.search(null);
+        verify(api, org.mockito.Mockito.times(2)).search(q.capture(), any());
+        assertThat(q.getValue()).isEqualTo(new BuyerAdminApi.BuyerSearchQuery(null, null, null));
     }
 
     @Test

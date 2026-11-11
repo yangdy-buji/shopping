@@ -28,7 +28,7 @@ function routes(permissions: string[]) {
       body: { buyer: banned, history: [{ action: "user:buyer:ban", reason: "chargeback fraud", operatorId: "9", createdAt: "2026-11-10T00:00:00Z" }] },
     },
     { path: `/api/admin/v1/buyers/${normal.userId}`, body: { buyer: normal, history: [] } },
-    { path: "/api/admin/v1/buyers", body: list },
+    { method: "POST", path: "/api/admin/v1/buyers/search", body: list },
   );
 }
 
@@ -51,8 +51,15 @@ describe("买家账号", () => {
     await pick("状态", "已封禁");
     fireEvent.click(screen.getByRole("button", { name: /查\s*询/ }));
     await waitFor(() =>
-      expect(calls.some((c) => c.path === "/api/admin/v1/buyers?page=1&size=20&email=Jane%40Example.com&userId=42&status=BANNED")).toBe(true),
+      expect(calls.filter((c) => c.path === "/api/admin/v1/buyers/search").map((c) => c.body)).toContainEqual({
+        page: 1,
+        size: 20,
+        email: "Jane@Example.com",
+        userId: "42",
+        status: "BANNED",
+      }),
     );
+    expect(calls.every((c) => !c.path.includes("Example.com"))).toBe(true);
   });
 
   it("只有 user:read 时详情不显示封禁按钮", async () => {
@@ -77,7 +84,7 @@ describe("买家账号", () => {
     fireEvent.change(within(modal).getByLabelText("原因"), { target: { value: " chargeback fraud " } });
     fireEvent.click(within(modal).getByRole("button", { name: /封\s*禁/ }));
     await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/ban"))).toBe(true));
-    expect(calls.find((c) => c.method === "POST")!.body).toEqual({ reason: "chargeback fraud", version: 3 });
+    expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/ban"))!.body).toEqual({ reason: "chargeback fraud", version: 3 });
   });
 
   it("已封禁的买家显示操作记录并可解封", async () => {
@@ -91,6 +98,6 @@ describe("买家账号", () => {
     fireEvent.change(within(modal).getByLabelText("原因"), { target: { value: "appeal accepted" } });
     fireEvent.click(within(modal).getByRole("button", { name: /解\s*封/ }));
     await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/unban"))).toBe(true));
-    expect(calls.find((c) => c.method === "POST")!.body).toEqual({ reason: "appeal accepted", version: 5 });
+    expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/unban"))!.body).toEqual({ reason: "appeal accepted", version: 5 });
   });
 });

@@ -166,6 +166,6 @@
 - `cms/CmsPageAdminController`：发布带 materialChange；`TodoCatalog` 追加 TAX_NEXUS_ATTENTION、JOB_FAILING
 
 ## 买家账号（2026-11-11，变更 iteration-5 #700–#704）
-- `/api/admin/v1/buyers`（`risk/BuyerAdminController`，查询 user:read，封禁 / 解封 user:ban）：`GET`（email 完整邮箱精确匹配、userId、status、分页）、`GET {userId}`（详情 + 操作记录）、`POST {userId}/ban`、`POST {userId}/unban`（{reason, version, requestId}，或 Idempotency-Key）；邮箱只返回掩码；审计在用户模块 BuyerAdminApi 内同事务，封禁提交后吊销该买家全部会话。DTO 以 Buyer 前缀命名（BuyerItem、BuyerDetail、BuyerHistoryItem、BuyerStatusRequest）
+- `/api/admin/v1/buyers`（`risk/BuyerAdminController`，查询 user:read，封禁 / 解封 user:ban）：`POST search`（{email, userId, status, page, size}；条件放请求体，完整邮箱不进 URL；email 精确匹配）、`GET {userId}`（详情 + 操作记录）、`POST {userId}/ban`、`POST {userId}/unban`（{reason, version, requestId}，或 Idempotency-Key）；邮箱只返回掩码；审计在用户模块 BuyerAdminApi 内同事务，封禁提交后吊销该买家全部会话。DTO 以 Buyer 前缀命名（BuyerItem、BuyerDetail、BuyerHistoryItem、BuyerStatusRequest）
 - 测试 `risk/BuyerAdminControllerTest`；集成见 app `RiskIntegrationTest#bannedBuyerSessionsDieImmediatelyAndUnbanRestoresSignIn`
 - 前端页面 `frontend/admin-web/src/pages/risk/BuyersPage.tsx`（菜单 资金与风控 → 买家账号，/buyers，user:read）

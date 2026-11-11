@@ -362,17 +362,17 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/admin/v1/buyers": {
+    "/api/admin/v1/buyers/search": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** 买家查询（邮箱精确匹配或买家 id，状态筛选；邮箱掩码） */
-        get: operations["search_1"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** 买家查询（邮箱精确匹配或买家 id，状态筛选；邮箱掩码）。条件在请求体，邮箱不进 URL */
+        post: operations["search"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3099,7 +3099,7 @@ export interface paths {
             cookie?: never;
         };
         /** 订单查询（订单号、父单号、买家 id、状态、创建时间） */
-        get: operations["search"];
+        get: operations["search_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7048,6 +7048,15 @@ export interface components {
             userId?: string;
             /** Format: int32 */
             version?: number;
+        };
+        BuyerSearchRequest: {
+            email?: string;
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            status?: string;
+            userId?: string;
         };
         BuyerStatusRequest: {
             reason?: string;
@@ -12318,21 +12327,18 @@ export interface operations {
             };
         };
     };
-    search_1: {
+    search: {
         parameters: {
-            query?: {
-                email?: string;
-                userId?: string;
-                status?: string;
-                page?: number;
-                /** @description Page size, at most 100; larger values are truncated to 100. */
-                size?: number;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BuyerSearchRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -16699,7 +16705,7 @@ export interface operations {
             };
         };
     };
-    search: {
+    search_1: {
         parameters: {
             query?: {
                 orderNo?: string;
