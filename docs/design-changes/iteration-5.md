@@ -616,7 +616,7 @@ dev main 81ef18d 全量功能验证发现的 1 个功能缺陷（D1）与 4 个�
 
 ## VS Mall 改版 · 运费与演示数据（#660–#679，分支 feat/official-freight-demo-data）
 
-用户 2026-11-10 确认“运费以官网为准”。官网（voyageseekllc.com/shipping-returns）口径：只发美国本土；1–3 个工作日内发出；Standard 3–7 个工作日 $5.95，满 $75 免运费；Expedited 2–3 个工作日 $14.95；签收后 30 天内可退货。已回写 `docs/design/`（履约与物流“预置数据”、营销与优惠“实现”）；**主文档（Claude Docs）待推送**。
+用户 2026-11-10 确认“运费以官网为准”。官网（voyageseekllc.com/shipping-returns）口径：只发美国本土；1–3 个工作日内发出；Standard 3–7 个工作日 $5.95，满 $75 免运费；Expedited 2–3 个工作日 $14.95；签收后 30 天内可退货。已回写 `docs/design/`（履约与物流“预置数据”、营销与优惠“实现”）；主文档（Claude Docs）已于 2026-11-11 回写。
 
 | # | 主题 | 内容 | 理由 | 设计出处 | 状态 |
 | --- | --- | --- | --- | --- | --- |
@@ -625,7 +625,7 @@ dev main 81ef18d 全量功能验证发现的 1 个功能缺陷（D1）与 4 个�
 | 662 | 满 $75 包邮 | 满额包邮是营销 FREE_SHIPPING 活动（运费模板只算基础运费）：新增初始化包 `deploy/init/promotion.json`，`scripts/ops/init-data.py` 新增“营销活动”一步：按 type + 名称幂等（requestId 固定 `init:free-shipping-standard-75`），缺失则经 `POST /api/admin/v1/promotion/promotions` 建草稿并 `status = ACTIVE` 上线；已存在不覆盖、只报告门槛 / 配送方式 / 含促销价 / 结束时间 / 出资方差异，草稿或暂停时上线。活动：名称“Free standard shipping on orders $75+”、全店（scope 空）、门槛 $75（≥ 即免，`ShippingPromoStage` 按 lessThan 判不足）、配送方式只限 STANDARD、含促销价、startAt 2026-11-01T00:00Z、endAt 空（长期）、出资方 SELLER（自营卖家；PLATFORM 带资必须设预算）。同卖家另有生效中的包邮活动时报价取对买家更优者，预演打 `[WARN]`。另加 `--only catalog,freight,warehouses,promotions` 只执行部分（dev 上 `--only promotions`，不顺带建初始化包的类目）。dev 合并部署后由协调人执行 `init-data.py --only promotions --apply` 建 | 与 deploy/init 写入方式一致；走营销中心的校验与审计 | 营销与优惠“满包邮”；运营数据初始化 | 已实现，dev 待执行 |
 | 663 | 时效口径 | 官网：1–3 个工作日发出，Standard 3–7、Expedited 2–3 个工作日；系统：时效表 Standard 2–8、Expedited 1–4（zone 9 属地 5–8 / 2–4），默认备货 1–2 天，政策页按系统写。本切片不改时效表与备货（结算页预计送达按实际仓、分区与假日计算）。推荐：政策页按官网对外写，时效表保持 | 改时效表影响 FTC 发货承诺与延迟通知，须先定口径 | 履约与物流“运输时效” | 用户已决定（2026-11-10）：统一为官网口径，见 #678 |
 | 664 | 配送政策页 | 政策正文已按 CMS 版本管理（#520），静态页只是回退且与 v1 种子逐字对比（`policy-cms.test.tsx`、`RemainingFeaturesIntegrationTest`）；政策页与 `policy-seed.ts` 里本来没有 $ 金额，本切片**不改**静态页、种子与迁移（也避免与买家站改版切片在 buyer-web 冲突）。与官网不一致的句子：“Alaska, Hawaii and Puerto Rico have a separate shipping rate.”、“Standard shipping usually takes 2–8 business days in transit and expedited 1–4 business days”、“Shipping is calculated at checkout from the weight of your items, the shipping speed and the destination”。建议改稿（#661 选 A、#663 按推荐时）：Shipping cost → “Standard shipping (3–7 business days) is $5.95, and free on orders of $75 or more. Expedited shipping (2–3 business days) is $14.95. Orders to Alaska, Hawaii and Puerto Rico have a separate rate shown at checkout. Shipping is shown as a separate line with sales tax before you pay. We do not add handling or service fees.”；Processing → “Most orders leave our warehouse within 1–3 business days.” 由运营在 CMS 发布新版（政策变更走 materialChange 通知），律师审阅清单已加条目 | 政策是内容，改动走 CMS 版本与审阅 | 隐私与合规“配送政策”；iteration-5 #520 | 用户已决定（2026-11-10）：直接更新并发布，正式上线前请律师审阅；见 #679 |
-| 665 | 文档口径同步 | `docs/design/01-总纲/11-履约与物流.md`（与合并版）“预置数据”、`10-营销与优惠.md`（与合并版）实现段、`docs/runbook/data-init.md`、`docs/handoff.md`（4-#68 与新增 D4）、`docs/legal/review-checklist.md`（Shipping Policy）改为官网口径；`docs/design-changes/iteration-2.md` #47 为历史记录不改 | 设计与实现一致 | — | 已回写，主文档待推送 |
+| 665 | 文档口径同步 | `docs/design/01-总纲/11-履约与物流.md`（与合并版）“预置数据”、`10-营销与优惠.md`（与合并版）实现段、`docs/runbook/data-init.md`、`docs/handoff.md`（4-#68 与新增 D4）、`docs/legal/review-checklist.md`（Shipping Policy）改为官网口径；`docs/design-changes/iteration-2.md` #47 为历史记录不改 | 设计与实现一致 | — | 已回写（主文档 2026-11-11） |
 | 670 | 演示数据脚本 | `scripts/ops/seed-demo-catalog.py`（放 scripts/ops：与 init-data 同为经管理后台接口的运维脚本；load/ 下是压测专用临时环境），只用标准库。写入：品牌 VS Mall；后台类目 Apparel（Tops & Tees / Knitwear / Bottoms / Accessories）、Home & Living（Pillows & Throws / Bath / Candles & Scents / Kitchen & Table），叶子税码 txcd_99999999、默认退货 30 天、备货 1 天（与初始化包一致）；color / size 规格属性（缺失新建，缺的可选值只追加，服务端可选值“只增不删”）；12 件官网有图商品（名称、价格、描述逐字取官网，货号作 sellerSku，重量为演示合理值）；前台类目同名两棵树（图标为对应商品图的对象存储地址）与叶子绑定；首页楼层 PRODUCT_LIST “New arrivals”（服饰 8 件）、“The home edit”（家居 4 件）并发布 | 买家站改版需要像样的演示数据 | 运营数据初始化 runbook“演示数据” | 已实现，dev 待执行 |
 | 671 | 演示：多规格 | 只有两件做多规格以展示规格选择器：Pointelle Knit Cardigan 颜色（Green、Oatmeal）× 尺码（Small、Medium、Large）6 个、Cotton Crew Tee 尺码（Small–X-Large）4 个；同款多产品、每个变体一个 offer，货号 = 官网货号 + 颜色前三字母 + 尺码缩写（如 VS-AP-004-GRE-S）；所有变体共用同一张官网图（官网本身单规格）；楼层取默认（第一个）变体 | 演示选择器即可，不虚构更多规格 | 商品“款与变体” | 已实现 |
 | 672 | 演示：图片 | `{slug}-1200.webp` 经 `POST /product-library/media/uploads` 取预签名地址后 PUT 到对象存储（MinIO），产品主图与媒体、前台类目图标都用返回的 publicUrl，不用外链或 example.invalid；每个 slug 只传一次，已存在的商品不重传。图片为官网“同类商品示意图”，上线前须确认授权或换实拍 | 与运营上传同一路径 | 商品“媒体” | 已实现 |
@@ -639,7 +639,7 @@ dev main 81ef18d 全量功能验证发现的 1 个功能缺陷（D1）与 4 个�
 
 ## VS Mall 改版 · 买家站（#620–#649，分支 feat/buyer-redesign）
 
-依据用户 2026-11-10 确认的第二轮效果图（源码与说明入库 `docs/ui/vsmall-redesign/`，在线版见其 README）。`docs/design/` 已同步“买家端前端架构”§6 与“买家端”全局规范；**主文档待推送**。
+依据用户 2026-11-10 确认的第二轮效果图（源码与说明入库 `docs/ui/vsmall-redesign/`，在线版见其 README）。`docs/design/` 已同步“买家端前端架构”§6 与“买家端”全局规范；主文档已于 2026-11-11 回写。
 
 | # | 变更 | 说明 | 类型 | 领域 |
 | --- | --- | --- | --- | --- |
@@ -681,3 +681,14 @@ dev main 81ef18d 全量功能验证发现的 1 个功能缺陷（D1）与 4 个�
 | 685 | 审计目标超长导致批量操作 500 | 与 #611 同类：批量上下架等把多个 id 用逗号拼成审计目标（`ProductAdminSupport.audited`），`operation_log.target_id` 为 VARCHAR(64)，选 4 个以上 offer 即超长、整批回滚。2026-11-11 下架 dev 旧演示商品前发现。`AuditService` 统一处理：超长时列里存“前缀…(总数)”，完整列表进 `detail.targetIds`；不改表结构。单测 2 例（修复前失败） | 缺陷 | 用户与权限 / 审计 |
 | 686 | 首页与全部类目页不在构建时预渲染 | 用户 2026-11-11 访问 `/c` 看到“Categories are temporarily unavailable”，接口本身正常。根因：两页为 ISR（`revalidate = 60`），`next build` 时连不上后端，预渲染出降级页（`/c` 不可用、首页楼层空态）写进镜像；每次部署 / 重启后第一个访客拿到这份降级页并触发后台重生成，第二次才正常。改为 `dynamic = "force-dynamic"`（每次请求服务端渲染），后端数据仍经 fetch 缓存 60 秒；构建产物已确认不再有 `index.html` / `c.html`。代价：页面 HTML 暂不带 CDN 缓存头，AWS 阶段由 CloudFront 缓存策略补。买家端前端架构 §1 表格同步 | 缺陷 | 买家站 |
 | 687 | 顶部公告条可关闭 | 用户 2026-11-11 要求。公告条右侧加关闭按钮（44px 点击区、aria-label “Dismiss announcement”）；关闭后本浏览器 localStorage 记住该公告文本，再访问不显示，公告内容变化（如包邮活动结束）时重新出现；存储不可用时只在本页关闭。服务端照常渲染（无 JS 可见），挂载后再按记录隐藏（已关闭的访客会有一瞬间可见，与主流站点一致）。组件测试 2 例 | 交互 | 买家站 |
+
+## 列表一键加购与购买区小计（#690–#699，分支 feat/quick-add-and-subtotal）
+
+用户 2026-11-11 提出：下单时能看到价格（如在 Buy now 上方）；列表页直接加购物车，交易路径越短越容易成交。
+
+| # | 变更 | 说明 | 类型 | 领域 |
+| --- | --- | --- | --- | --- |
+| 690 | 列表卡片一键加购 | 卡片底部 “Add to cart”（数量 1，游客可加，`aria-label` “Add {商品名} to cart”），加后显示 Added 与 View cart；只对单规格、单卖家、有货、纯实物显示，多规格为 “Choose options” 链到详情页（同 Amazon “See options”）；服务券 / 数字凭证不在列表加购——不可退、查看后不退等条款须在购买前醒目展示（专题“虚拟商品与租赁”），只在详情页购买区有；必选买家属性（如装箱单）未选时后端 `TRADE_EXT_ATTR_REQUIRED` / `INVALID` 拒绝加购，卡片直接去详情页补选。为此 `SearchApi.ItemCardView` 与买家 `ItemCard` 加 `fulfillmentTypes`（取自索引已有的 `fulfillment_types`，不改映射、不需重建；降级搜索同样给出）。加购后派发页内事件 `vs:cart-changed`，页头购物车角标立即刷新（原来只在换页时刷新；详情页加购同样派发）。单测：`ItemSearcherTest#cardsCarryFulfillmentTypes`、`catalog.test.tsx` 3 例（修复前失败已核对） | 功能 | 搜索 / 买家站 |
+| 691 | 购买区小计 | 详情页数量步进与按钮上方显示 “Subtotal (N items) $X”，有满减或券时另给 “$Y after discounts”，注明 “Shipping and tax are calculated at checkout.”；勾选可选服务时提示服务在购物车另计。前端只展示金额（API 规范），新接口 `GET /api/buyer/v1/offers/{offerId}/subtotal-estimate?quantity=`（公开、no-store；交易 `PriceCalcApi.cart` CART 模式，与购物车同一口径，itemAmount 与 estimatedSubtotal；数量 1–999，非法 400），数量变化重新取；隐藏价格（MAP）的商品不显示也不请求。Buy now 上方没有放单独的价格条：价格区在同一张购买卡片顶部，小计放在按钮正上方已能在点击前看到要付的金额。测试：app `TradeFlowIntegrationTest` Order 32 追加（3 件 = 387.00、数量 0 → 400）、`product.test.tsx` 1 例（修复前失败已核对） | 功能 | 交易 / 买家站 |
+| 692 | 设计正文补齐 | 此前只在变更表、未写进 `docs/design/` 正文的：#610 默认楼层（05-搜索与导购 CMS）、#611 / #685 审计列截断（01-用户、商家与权限 AuditApi 注释）、#650 / #651 后台主题（02-管理后台“VS Mall 改版”）、#682 / #683 / #687（01-买家端改版小节）；01-买家端“联系邮箱与客服时间”同步 #680 / #681（原快照仍写 founder@ 与“请用户确认”）。合并版只同步了其中已有对应正文的段落（合并版此前就没有改版小节） | 文档 | — |
+| 693 | 预演部署方案入库 | `docs/plans/preview-deployment.md`（t4g.large + Cloudflare，约 $55–60 / 月；待优化项见文内），用户 2026-11-11 同意先提交 | 文档 | 部署 |
