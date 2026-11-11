@@ -40,7 +40,7 @@ class SmtpEmailProvider implements ChannelProvider {
 
     SmtpEmailProvider(
             JavaMailSender mail,
-            @Value("${shop.messaging.email.from:Yuanyuan <no-reply@yuanyuan.local>}") String from,
+            @Value("${shop.messaging.email.from:VS Mall <no-reply@yuanyuan.local>}") String from,
             @Value("${shop.messaging.email.marketing-from:}") String marketingFrom) {
         this.mail = mail;
         this.from = from;

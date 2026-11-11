@@ -34,8 +34,8 @@ class TotpTest {
     void base32RoundTripAndOtpauthUri() {
         String s = Totp.newSecret();
         assertThat(Totp.base32Decode(s)).hasSize(20);
-        assertThat(Totp.otpauthUri("Yuanyuan Admin", "a@example.test", s))
-                .startsWith("otpauth://totp/Yuanyuan%20Admin:a%40example.test?secret=" + s)
-                .contains("issuer=Yuanyuan%20Admin");
+        assertThat(Totp.otpauthUri("VS Mall Admin", "a@example.test", s))
+                .startsWith("otpauth://totp/VS%20Mall%20Admin:a%40example.test?secret=" + s)
+                .contains("issuer=VS%20Mall%20Admin");
     }
 }
