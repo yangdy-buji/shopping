@@ -324,7 +324,7 @@ class Seeder:
         self.images = Path(args.images).expanduser()
         self.stock = args.stock
         self.planned = 0
-        self.image_urls: dict[str, str] = {}
+        self.image_urls: dict[str, str | None] = {}
         self.product_ids: dict[str, str] = {}  # slug → 默认变体 productId（楼层用）
 
     def plan(self, text):
@@ -344,6 +344,7 @@ class Seeder:
         path = image_file(self.images, slug)
         if self.dry:
             self.plan(f"上传图片 {path.name}（{path.stat().st_size // 1024} KB）")
+            self.image_urls[slug] = None  # 预演：同一张图只计一次
             return None
         data = path.read_bytes()
         t = self.a.post("/api/admin/v1/product-library/media/uploads",

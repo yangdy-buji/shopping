@@ -200,6 +200,15 @@ class FreeShippingInitTest(unittest.TestCase):
         self.assertEqual(len(initdata.promotion_diff(changed, self.spec)), 3)
 
 
+class InitOnlyTest(unittest.TestCase):
+    def test_only_sections(self) -> None:
+        self.assertEqual(initdata.parse_only("promotions"), {"promotions"})
+        self.assertEqual(initdata.parse_only(" freight , promotions "), {"freight", "promotions"})
+        for bad in ("", "promotion", "catalog,nope"):
+            with self.subTest(bad=bad), self.assertRaises(initdata.argparse.ArgumentTypeError):
+                initdata.parse_only(bad)
+
+
 class FreightInitTest(unittest.TestCase):
     def test_fulfillment_init_matches_official_rates(self) -> None:
         data = json.loads((ROOT.parent / "deploy/init/fulfillment.json").read_text())

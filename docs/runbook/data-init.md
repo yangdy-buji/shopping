@@ -36,6 +36,7 @@ mysql -h <rds-endpoint> -u <admin> shop < deploy/init/config.sql                
 
 - 凭据：密码 `INIT_ADMIN_PASSWORD`（缺省交互输入）、TOTP 验证码 `INIT_ADMIN_TOTP`（缺省交互输入）；不写入仓库与日志。
 - `--update`：把已存在但与包不一致的类目税码、运费模板规则、前台类目绑定改成包内值（变更运营维护过的数据，执行前先预演确认）。
+- `--only catalog,freight,warehouses,promotions`：只执行其中几部分（缺省全部）；期初库存与 config.sql 仍按各自参数。
 - 已有属性模板的类目不覆盖（运营维护过），只报告差异。
 - 每次写入都记审计日志（操作人 = 登录的员工）。
 
@@ -83,6 +84,6 @@ scripts/ops/seed-demo-catalog.py --images ~/works/voyageseek/assets/images/produ
 
 - 凭据（不打印、不入库）：密码 `SEED_ADMIN_PASSWORD`，缺省读 `~/.config/yuanyuan/{env}.secrets` 的 `BOOTSTRAP_ADMIN_PASSWORD`（首次登录改过密码的以环境变量为准）；TOTP 密钥 `--totp-file`（缺省 `~/.config/yuanyuan/{env}-admin-totp`）或 `SEED_ADMIN_TOTP_SECRET`，也可直接给一次性码 `SEED_ADMIN_TOTP`；邮箱 `SEED_ADMIN_EMAIL`，缺省 secrets 的 `BOOTSTRAP_ADMIN_EMAIL`。管理员未绑定 TOTP 时失败，不替人绑定。
 - 域名方式访问（自签名证书）时加 `--ca-file`。
-- 满 $75 包邮活动不在本脚本里：用 `scripts/ops/init-data.py --admin <地址> --apply`（`deploy/init/promotion.json`）建。
+- 满 $75 包邮活动不在本脚本里：用 `scripts/ops/init-data.py --admin http://localhost:8001 --only promotions`（预演）→ 加 `--apply` 建并上线（`deploy/init/promotion.json`）。`--only` 让 dev 只建活动，不顺带建初始化包的类目与前台类目（会出现在买家站导航）。凭据 `INIT_ADMIN_PASSWORD`、`INIT_ADMIN_TOTP_SECRET`（dev 密钥在 `~/.config/yuanyuan/dev-admin-totp`）。预演出现 `[WARN] 另有生效中的 FREE_SHIPPING 活动` 时（如此前演示留下的低门槛包邮），报价取对买家更优者，按需在营销中心结束。
 - 图片为官网“同类商品示意图”（Representative photo），上线前须确认授权或换实拍。
 - 自测：`python3 -m unittest discover -s scripts -p test_seed_demo_catalog.py`（守卫、规格展开、幂等判定、数据与官网一致）。

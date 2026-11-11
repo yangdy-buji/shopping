@@ -7,6 +7,7 @@
     scripts/ops/init-data.py --admin ... --apply --update                       # 另把已存在但与初始化包不一致的类目税码、运费模板规则改成包内值
     scripts/ops/init-data.py --admin ... --apply --config-sql-container shop-staging-mysql-1   # 同时经 docker exec 执行 config.sql
     scripts/ops/init-data.py --admin ... --opening-inventory deploy/init/opening-inventory.json [--apply]  # 期初库存（每仓一次）
+    scripts/ops/init-data.py --admin http://localhost:8001 --only promotions [--apply]   # 只建营销活动（如 dev 上的满 $75 包邮）
 
 幂等键：属性 code；类目 = 同一父类目下的名称；前台类目同理；运费模板 = 名称；仓库 = code（draft = true 的条目跳过）；
 营销活动（promotion.json，满 $75 包邮）= type + 名称（已存在不覆盖，只报告差异；草稿 / 暂停时按 activate 上线）。
@@ -382,6 +383,18 @@ class Init:
         return {"offerId": str(offer), "quantity": str(ln.get("quantity", "0")), "unitCost": str(ln["unitCost"])}
 
 
+SECTIONS = ("catalog", "freight", "warehouses", "promotions")
+
+
+def parse_only(value: str) -> set[str]:
+    """--only 的值：逗号分隔的部分名（catalog / freight / warehouses / promotions）；未知名报参数错误。"""
+    parts = {x.strip() for x in value.split(",") if x.strip()}
+    unknown = parts - set(SECTIONS)
+    if not parts or unknown:
+        raise argparse.ArgumentTypeError(f"未知部分 {sorted(unknown) or value!r}，可选 {','.join(SECTIONS)}")
+    return parts
+
+
 def _usd(v) -> dict | None:
     return None if v in (None, "") else {"amount": str(v), "currency": "USD"}
 
@@ -438,6 +451,8 @@ def main() -> int:
     p.add_argument("--config-sql-container", help="compose 部署的 MySQL 容器名，经 docker exec 执行 config.sql")
     p.add_argument("--opening-inventory", metavar="FILE",
                    help="期初库存数据文件（如 deploy/init/opening-inventory.json）；每仓只能录入一次，先预演核对")
+    p.add_argument("--only", type=parse_only, default=set(SECTIONS),
+                   help=f"只执行这些部分（逗号分隔：{','.join(SECTIONS)}），如 dev 上只建包邮活动：--only promotions")
     args = p.parse_args()
 
     data = Path(args.data_dir)
@@ -458,12 +473,16 @@ def main() -> int:
 
     init = Init(args, admin)
     try:
-        attr_ids = init.attributes(catalog["attributes"])
-        paths = init.categories(catalog["categories"], catalog["defaults"], attr_ids)
-        init.frontend(catalog.get("frontendCategories", []), paths)
-        init.freight(fulfillment["freightTemplates"])
-        init.warehouses(fulfillment["warehouses"])
-        init.promotions(promotion.get("promotions", []))
+        if "catalog" in args.only:
+            attr_ids = init.attributes(catalog["attributes"])
+            paths = init.categories(catalog["categories"], catalog["defaults"], attr_ids)
+            init.frontend(catalog.get("frontendCategories", []), paths)
+        if "freight" in args.only:
+            init.freight(fulfillment["freightTemplates"])
+        if "warehouses" in args.only:
+            init.warehouses(fulfillment["warehouses"])
+        if "promotions" in args.only:
+            init.promotions(promotion.get("promotions", []))
         if args.opening_inventory:
             init.opening(json.loads(Path(args.opening_inventory).read_text()))
         if args.config_sql_container:
