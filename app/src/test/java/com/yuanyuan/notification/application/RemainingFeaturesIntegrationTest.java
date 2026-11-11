@@ -172,13 +172,27 @@ class RemainingFeaturesIntegrationTest {
                 "580105", "terms",
                 "580106", "accessibility",
                 "580107", "intellectual-property");
+        // 配送政策另有第 2 版（官网口径，V202612226603，变更 iteration-5 #679）：接口返回最新生效版本
+        String shippingV2;
+        try (var files = Files.list(Path.of("../db/migration"))) {
+            shippingV2 = Files.readString(files.filter(f -> f.toString().endsWith("__search__policy_shipping_v2.sql"))
+                    .findFirst()
+                    .orElseThrow());
+        }
+        var v2 = java.util.regex.Pattern.compile(
+                        "SELECT 58010202, 580102, 2, '([^']*+(?:''[^']*+)*+)',\\n   '([^']*+(?:''[^']*+)*+)',\\n")
+                .matcher(shippingV2);
+        assertThat(v2.find()).isTrue();
         for (var r : rows) {
+            boolean shipping = "580102".equals(r.group(1));
             HttpResponse<String> res =
                     new Browser().send("GET", "/api/buyer/v1/policies/" + slugs.get(r.group(1)), null);
             assertThat(res.statusCode()).isEqualTo(200);
             JsonNode page = json.readTree(res.body());
-            assertThat(page.get("body").asString()).isEqualTo(r.group(3).replace("''", "'"));
-            assertThat(page.get("effectiveAt").asString()).startsWith("2026-11-04T12:00");
+            String expected = shipping ? v2.group(2) : r.group(3);
+            assertThat(page.get("body").asString()).isEqualTo(expected.replace("''", "'"));
+            assertThat(page.get("effectiveAt").asString())
+                    .startsWith(shipping ? "2026-11-10T12:00" : "2026-11-04T12:00");
             assertThat(res.headers().firstValue("Set-Cookie")).isEmpty();
         }
         Browser buyer = new Browser();

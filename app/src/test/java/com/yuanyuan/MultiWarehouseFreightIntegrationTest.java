@@ -674,7 +674,7 @@ class MultiWarehouseFreightIntegrationTest {
     @Test
     @Order(9)
     void estimateDeliveryTakesLatestWarehouse() {
-        // 2026-11-23（周一）10:00 PT；奥克兰到纽约分区 8（STANDARD 4–6 天），新泽西分区 2（2–3 天）；感恩节 11-26 不计
+        // 2026-11-23（周一）10:00 PT；时效按官网口径（V202612226602）：STANDARD 各分区统一 3–7 个工作日；感恩节 11-26 不计
         Instant order = LocalDate.of(2026, 11, 23)
                 .atTime(10, 0)
                 .atZone(ZoneId.of("America/Los_Angeles"))
@@ -688,19 +688,19 @@ class MultiWarehouseFreightIntegrationTest {
                 order));
         assertThat(both.beforeCutoff()).isTrue();
         assertThat(both.shipBy()).isEqualTo(LocalDate.of(2026, 11, 24));
-        assertThat(both.earliest()).isEqualTo(LocalDate.of(2026, 12, 1));
-        assertThat(both.latest()).isEqualTo(LocalDate.of(2026, 12, 3));
+        assertThat(both.earliest()).isEqualTo(LocalDate.of(2026, 11, 30));
+        assertThat(both.latest()).isEqualTo(LocalDate.of(2026, 12, 4));
 
         FulfillmentApi.DeliveryEstimate nearOnly = fulfillmentApi.estimateDelivery(new EstimateDeliveryQuery(
                 List.of(new EstimateWarehouse(nj, "08817", "America/New_York", LocalTime.of(12, 0), 1)),
                 NY_ZIP,
                 null,
                 order));
-        // 东部 13:00 已过 12:00 截单 → 周二起算，备货 1 天周三发，2–3 个工作日（跳过感恩节）
+        // 东部 13:00 已过 12:00 截单 → 周二起算，备货 1 天周三发，3–7 个工作日（跳过感恩节）
         assertThat(nearOnly.beforeCutoff()).isFalse();
         assertThat(nearOnly.shipBy()).isEqualTo(LocalDate.of(2026, 11, 25));
-        assertThat(nearOnly.earliest()).isEqualTo(LocalDate.of(2026, 11, 30));
-        assertThat(nearOnly.latest()).isEqualTo(LocalDate.of(2026, 12, 1));
+        assertThat(nearOnly.earliest()).isEqualTo(LocalDate.of(2026, 12, 1));
+        assertThat(nearOnly.latest()).isEqualTo(LocalDate.of(2026, 12, 7));
         assertThatThrownBy(() ->
                         fulfillmentApi.estimateDelivery(new EstimateDeliveryQuery(List.of(), NY_ZIP, null, order)))
                 .isInstanceOf(BizException.class);
