@@ -21,6 +21,8 @@ import tools.jackson.databind.json.JsonMapper;
 class AuditService implements AuditApi {
 
     private static final TypeReference<Map<String, Object>> MAP = new TypeReference<>() {};
+    /** operation_log.request_id 列宽（VARCHAR(64)）。 */
+    static final int REQUEST_ID_MAX = 64;
 
     private final OperationLogMapper logs;
     private final JsonMapper json;
@@ -35,7 +37,7 @@ class AuditService implements AuditApi {
     @Override
     public void record(AuditRecordCommand cmd) {
         OperationLogRow r = new OperationLogRow();
-        r.requestId = cmd.requestId() == null ? Hashes.randomToken(16) : cmd.requestId();
+        r.requestId = cmd.requestId() == null ? Hashes.randomToken(16) : storedRequestId(cmd.requestId());
         r.accountType = cmd.accountType();
         r.accountId = cmd.accountId();
         r.sellerId = cmd.sellerId();
@@ -51,6 +53,17 @@ class AuditService implements AuditApi {
         } catch (DuplicateKeyException e) {
             // 幂等：同一请求号只记一次
         }
+    }
+
+    /**
+     * 接口层把幂等键拼成“动作:调用方 requestId”，调用方键较长时会超过列宽（曾导致整个事务回滚、返回 500）。
+     * 超长时存 “h:” + SHA-256 十六进制（共 66 位）截到 64 位：同一请求得到同一键，幂等不变；碰撞概率可忽略。
+     */
+    static String storedRequestId(String requestId) {
+        if (requestId.length() <= REQUEST_ID_MAX) {
+            return requestId;
+        }
+        return ("h:" + Hashes.sha256Hex(requestId)).substring(0, REQUEST_ID_MAX);
     }
 
     @Override
