@@ -74,11 +74,7 @@ export function ProductDetail({
               <p role="note" className="rounded-[var(--radius-control)] border border-warning-700 p-3 text-sm text-warning-700">{t("thisProductHasBeenDiscontinued")}</p>
             )}
             <PriceBlock offer={offer} />
-            {physical && freeShipping && (
-              <p className="inline-block rounded-full bg-brand-50 px-2.5 py-1 text-sm font-semibold text-brand-700" data-testid="free-shipping-note">
-                {freeShippingText(freeShipping, ts)}
-              </p>
-            )}
+            {/* 全店包邮不在价格下单独再提示：促销标签与购买区保障清单已有（验收跟进，避免同屏重复） */}
             {offer?.offerId && offer.price?.unitPrice && !offer.priceHidden && <EstimatedPrice offerId={offer.offerId} />}
             {offer?.offerId && <PromotionTags offerId={offer.offerId} />}
             <VariantSelector groups={variantGroups(page)} />

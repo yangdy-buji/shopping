@@ -67,4 +67,28 @@ class AuditServiceRequestIdTest {
         assertThat(row.getValue().requestId).isNotBlank().hasSizeLessThanOrEqualTo(64);
         verify(logs).insert(any(OperationLogRow.class));
     }
+
+    @Test
+    void overlongTargetIdIsShortenedAndFullListKeptInDetail() {
+        String ids = String.join(",", java.util.Collections.nCopies(5, "2120377780134948865"));
+        service.record(new AuditRecordCommand(
+                null, "ADMIN", 1L, 1L, "product:offer:off-shelf", "OFFER", ids, Map.of("reason", "demo"), null, null));
+        ArgumentCaptor<OperationLogRow> row = ArgumentCaptor.forClass(OperationLogRow.class);
+        verify(logs).insert(row.capture());
+        OperationLogRow r = row.getValue();
+        assertThat(r.targetId)
+                .hasSizeLessThanOrEqualTo(64)
+                .startsWith("2120377780134948865")
+                .endsWith("(5)");
+        assertThat(r.detail).contains("\"targetIds\"").contains(ids).contains("\"reason\"");
+    }
+
+    @Test
+    void shortTargetIdUnchanged() {
+        service.record(new AuditRecordCommand(null, "ADMIN", 1L, 1L, "a", "OFFER", "123", null, null, null));
+        ArgumentCaptor<OperationLogRow> row = ArgumentCaptor.forClass(OperationLogRow.class);
+        verify(logs).insert(row.capture());
+        assertThat(row.getValue().targetId).isEqualTo("123");
+        assertThat(row.getValue().detail).isNull();
+    }
 }

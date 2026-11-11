@@ -12,6 +12,7 @@ import { offerFixture, pageFixture } from "@/lib/product.fixture";
 import { freeShippingAmount, freeShippingText, freeShippingTitle, parseFreeShipping, type StoreFreeShipping } from "@/lib/site";
 import { testT } from "@/test/i18n";
 import { countText, HeaderActions } from "./header-actions";
+import { ANNOUNCEMENT_DISMISS_KEY } from "./dismissible-bar";
 import { AnnouncementBar, SiteHeader } from "./site-header";
 
 let pathname = "/";
@@ -83,6 +84,38 @@ describe("公告条与页头（#622、#623）", () => {
     expect(screen.getByTestId("announcement-bar").textContent).toBe("Free standard shipping on orders $75+ · 30-day returns · Ships from the US");
     rerender(<AnnouncementBar freeShipping={null} />);
     expect(screen.getByTestId("announcement-bar").textContent).toBe("30-day returns · Ships from the US");
+  });
+
+  it("公告条可关闭：关闭后本浏览器记住同一内容，内容变了重新出现（#687）", async () => {
+    window.localStorage.clear();
+    const { unmount } = render(<AnnouncementBar freeShipping={STANDARD_75} />);
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss announcement" }));
+    expect(screen.queryByTestId("announcement-bar")).toBeNull();
+    expect(window.localStorage.getItem(ANNOUNCEMENT_DISMISS_KEY)).toBe("Free standard shipping on orders $75+ · 30-day returns · Ships from the US");
+    unmount();
+    // 再次访问：同一内容挂载后隐藏
+    const again = render(<AnnouncementBar freeShipping={STANDARD_75} />);
+    await waitFor(() => expect(screen.queryByTestId("announcement-bar")).toBeNull());
+    again.unmount();
+    // 公告内容变了（如包邮活动结束）：重新显示
+    render(<AnnouncementBar freeShipping={null} />);
+    expect(screen.getByTestId("announcement-bar").textContent).toBe("30-day returns · Ships from the US");
+    window.localStorage.clear();
+  });
+
+  it("存储不可用时公告照常显示、关闭只在本页生效", () => {
+    const spy = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    const set = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    render(<AnnouncementBar freeShipping={null} />);
+    expect(screen.getByTestId("announcement-bar")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss announcement" }));
+    expect(screen.queryByTestId("announcement-bar")).toBeNull();
+    spy.mockRestore();
+    set.mockRestore();
   });
 
   it("标志链接、搜索框、顶层类目导航", () => {
@@ -187,12 +220,28 @@ describe("详情页购买卡片（#629）", () => {
     expect(screen.queryByText("Free standard shipping on orders $75+")).toBeNull();
   });
 
-  it("价格旁的包邮提示与“配送与退货”卡片", () => {
+  it("包邮只在购买区保障清单出现一次（价格旁不再重复），“配送与退货”卡片写明包邮与退货", () => {
     const { rerender } = render(<ProductDetail page={pageFixture()} freeShipping={STANDARD_75} />);
-    expect(screen.getByTestId("free-shipping-note").textContent).toBe("Free standard shipping on orders $75+");
+    expect(screen.queryByTestId("free-shipping-note")).toBeNull();
+    expect(within(screen.getByTestId("assurances")).getByText("Free standard shipping on orders $75+")).toBeTruthy();
     const card = screen.getByRole("region", { name: "Shipping & returns" });
+    expect(card.textContent).toContain("Free standard shipping on orders $75+");
     expect(card.textContent).toContain("Returns accepted within 30 days of delivery.");
     rerender(<ProductDetail page={pageFixture()} />);
-    expect(screen.queryByTestId("free-shipping-note")).toBeNull();
+    expect(screen.queryByText("Free standard shipping on orders $75+")).toBeNull();
+  });
+});
+
+describe("首页圆形类目入口（验收跟进）", () => {
+  it("顶层类目有带图子类目时展开为子类目，否则用顶层自身；只取有图的", async () => {
+    const { categoryEntries } = await import("@/lib/catalog");
+    const node = (id: string, name: string, image?: string, children: unknown[] = []) =>
+      ({ id, name, slug: name.toLowerCase(), image, children }) as never;
+    const entries = categoryEntries([
+      node("1", "Apparel", "a.webp", [node("11", "Knitwear", "k.webp"), node("12", "Bottoms", undefined)]),
+      node("2", "Home", "h.webp", []),
+      node("3", "Gifts", undefined, []),
+    ]);
+    expect(entries.map((c) => c.name)).toEqual(["Knitwear", "Home"]);
   });
 });

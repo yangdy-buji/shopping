@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { serverFetchPublic } from "@/lib/api";
 import CategoryPage, { generateMetadata } from "./c/[slug]/page";
-import CategoriesPage, { revalidate as categoriesRevalidate } from "./c/page";
+import CategoriesPage, { dynamic as categoriesDynamic } from "./c/page";
 import HomePage from "./page";
 import SearchPage, { dynamic, generateMetadata as searchMetadata } from "./search/page";
 
@@ -86,7 +86,7 @@ describe("导购页面", () => {
   });
 
   it("全部类目页：列出一级与二级类目", async () => {
-    expect(categoriesRevalidate).toBe(60);
+    expect(categoriesDynamic).toBe("force-dynamic");
     serve({ "/api/buyer/v1/catalog/categories": tree });
     render(await CategoriesPage());
     expect(screen.getByRole("link", { name: "Kitchen" }).getAttribute("href")).toBe("/c/kitchen-1");

@@ -4,8 +4,11 @@ import { EmptyState } from "@/components/ui/states";
 import { catalogApi, categoryHref, type CategoryNode } from "@/lib/catalog";
 import { getTranslations } from "next-intl/server";
 
-/** 全部类目（前台类目树，买家端页面 #2）：服务端渲染，CDN 60 秒。 */
-export const revalidate = 60;
+/**
+ * 全部类目（前台类目树，买家端页面 #2）：每次请求服务端渲染，类目树经 fetch 缓存 60 秒。不用 ISR：构建时连不上后端，
+ * 预渲染出的“暂时不可用”页会在每次部署 / 重启后先发给第一个访客（验收跟进 #686）。
+ */
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("page.c");

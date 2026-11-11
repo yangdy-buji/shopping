@@ -88,7 +88,7 @@ createServer((req, res) => {
       legalPages: LEGAL,
       ga4MeasurementId: GA4,
       legalEntityName: "VoyageSeek LLC",
-      legalContactEmail: "founder@voyageseekllc.com",
+      legalContactEmail: "support@voyageseekllc.com",
       legalAddress: null,
     });
   if (p === "/api/buyer/v1/catalog/home") return send(res, 200, { floors: [] });

@@ -4,16 +4,16 @@ import CheckoutPage, { dynamic, generateMetadata } from "./checkout/page";
 import RouteError from "./error";
 import Loading from "./loading";
 import NotFound from "./not-found";
-import HomePage, { revalidate } from "./page";
+import HomePage, { dynamic as homeDynamic } from "./page";
 
 vi.mock("@/lib/api", () => ({ serverFetchPublic: vi.fn(async () => ({ floors: [] })) }));
 
 describe("路由页面", () => {
   afterEach(cleanup);
 
-  it("首页 ISR 60 秒，有页面标题", async () => {
+  it("首页按请求渲染（不在构建时预渲染降级页，#686），有页面标题", async () => {
     render(await HomePage());
-    expect(revalidate).toBe(60);
+    expect(homeDynamic).toBe("force-dynamic");
     expect(screen.getByRole("heading", { level: 1, name: "Always exploring. Making your world better." })).toBeTruthy();
   });
 

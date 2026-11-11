@@ -4,7 +4,7 @@ import { CategoryCircles, HomeFloors } from "@/components/catalog/home-floors";
 import { JsonLd, websiteJsonLd } from "@/components/seo/json-ld";
 import { TRUST_ICONS, TrustIcon } from "@/components/site/trust-icon";
 import { EmptyState } from "@/components/ui/states";
-import { catalogApi, categoryHref, type CategoryNode, type Floor } from "@/lib/catalog";
+import { catalogApi, categoryEntries, categoryHref, type CategoryNode, type Floor } from "@/lib/catalog";
 import { POLICY_FACTS } from "@/lib/legal";
 import { freeShippingTitle, getStoreFreeShipping, type StoreFreeShipping } from "@/lib/site";
 import { useTranslations } from "next-intl";
@@ -13,10 +13,11 @@ import { ScopedMessages } from "@/i18n/scoped-messages";
 
 /**
  * 首页（VS Mall 改版 #626）：固定品牌首屏、四项保障、圆形类目入口、CMS 楼层、服饰故事区、About VoyageSeek。
- * 渲染与缓存：ISR，CDN 60 秒（买家端前端架构 §2）。接口不可用时各区降级（楼层空态、类目区隐藏、包邮项不显示），不让页面失败。
+ * 渲染与缓存：每次请求服务端渲染，后端数据经 fetch 缓存 60 秒（lib/catalog）。不用 ISR：构建时连不上后端，预渲染出的
+ * 降级页（楼层空态）会在每次部署 / 重启后先发给第一个访客（验收跟进 #686）。接口不可用时各区降级，不让页面失败。
  * 首屏与故事区图片是静态品牌内容（public/brand，取自官网“同类商品示意图”，上线前需确认授权或换实拍）。
  */
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 
 /** 按名称或 slug 找“服饰”顶层类目，给故事区的按钮用；找不到不显示按钮。 */
 function findApparel(categories: CategoryNode[]): CategoryNode | undefined {
@@ -87,7 +88,7 @@ export default async function HomePage() {
       .catch(() => [] as CategoryNode[]),
     getStoreFreeShipping(),
   ]);
-  const withImage = categories.filter((c) => c.image);
+  const withImage = categoryEntries(categories);
   const apparel = findApparel(categories);
   return (
     <ScopedMessages route="home">

@@ -668,3 +668,16 @@ dev main 81ef18d 全量功能验证发现的 1 个功能缺陷（D1）与 4 个�
 | # | 变更 | 说明 | 类型 | 领域 |
 | --- | --- | --- | --- | --- |
 | 611 | 审计日志请求号超长导致业务 500 | 2026-11-10 在 dev 执行 VS Mall 演示数据脚本时，`POST /api/admin/v1/inventory/adjustments` 返回 500：接口层审计幂等键为 “动作:调用方 requestId”（如 `inventory:adjustment:submit:` 28 字符 + 调用方键），`operation_log.request_id` 为 VARCHAR(64)，调用方键超过 36 字符即 `Data too long`，与业务写入同一事务，整单回滚。后台界面用 36 位 UUID 恰好不超，接口调用方（脚本、发品协议等）会踩到。修复在 `AuditService`（所有审计入口共用）：键超过 64 时改存 `h:` + SHA-256 十六进制截到 64 位，同一请求同一键，幂等语义不变；不改表结构。单测 `AuditServiceRequestIdTest` 3 例（修复前超长用例失败） | 缺陷 | 用户与权限 / 审计 |
+
+## VS Mall 改版 · 验收跟进（#680–#689，分支 fix/redesign-acceptance）
+
+| # | 变更 | 说明 | 类型 | 领域 |
+| --- | --- | --- | --- | --- |
+| 680 | 联系邮箱改回 support@ | 用户 2026-11-11 决定撤回 #641：迁移 `V202612226801` 在 `site.legal.contact-email` 仍为 founder@ 时改回 support@voyageseekllc.com；买家站缺省值 `lib/site.ts`、测试与 E2E 桩同步。法定时限从该邮箱收到时起算，须专人值守（handoff 三节 / D5） | 决定 | 站点 / 法务 |
+| 681 | 客服时间按官网 | 联系页：Monday–Friday 9 a.m.–5 p.m. Eastern Time（除美国联邦假日）、1–2 个工作日回复（原为太平洋时间 9–6、1 个工作日）。用户 2026-11-11 同意（#642） | 决定 | 客服 |
+| 682 | 首页类目入口展开子类目 | `categoryEntries`：顶层类目有带图子类目时展开为子类目，否则用顶层自身，只取有图的（dev 上 2 个顶层 → 8 个入口，与效果图多个圆形入口一致） | 视觉 | 买家站 |
+| 683 | 详情页包邮提示去重 | 价格下方的全店包邮提示与促销标签、购买区保障清单重复，去掉价格下方一处 | 视觉 | 买家站 |
+| 684 | 条款页改名按非实质性修改 | #647：条款正文只改站名，不改 Last updated 与 `site.legal.terms-version`、不要求重新同意；用户 2026-11-11 同意 | 决定 | 法务 |
+| 685 | 审计目标超长导致批量操作 500 | 与 #611 同类：批量上下架等把多个 id 用逗号拼成审计目标（`ProductAdminSupport.audited`），`operation_log.target_id` 为 VARCHAR(64)，选 4 个以上 offer 即超长、整批回滚。2026-11-11 下架 dev 旧演示商品前发现。`AuditService` 统一处理：超长时列里存“前缀…(总数)”，完整列表进 `detail.targetIds`；不改表结构。单测 2 例（修复前失败） | 缺陷 | 用户与权限 / 审计 |
+| 686 | 首页与全部类目页不在构建时预渲染 | 用户 2026-11-11 访问 `/c` 看到“Categories are temporarily unavailable”，接口本身正常。根因：两页为 ISR（`revalidate = 60`），`next build` 时连不上后端，预渲染出降级页（`/c` 不可用、首页楼层空态）写进镜像；每次部署 / 重启后第一个访客拿到这份降级页并触发后台重生成，第二次才正常。改为 `dynamic = "force-dynamic"`（每次请求服务端渲染），后端数据仍经 fetch 缓存 60 秒；构建产物已确认不再有 `index.html` / `c.html`。代价：页面 HTML 暂不带 CDN 缓存头，AWS 阶段由 CloudFront 缓存策略补。买家端前端架构 §1 表格同步 | 缺陷 | 买家站 |
+| 687 | 顶部公告条可关闭 | 用户 2026-11-11 要求。公告条右侧加关闭按钮（44px 点击区、aria-label “Dismiss announcement”）；关闭后本浏览器 localStorage 记住该公告文本，再访问不显示，公告内容变化（如包邮活动结束）时重新出现；存储不可用时只在本页关闭。服务端照常渲染（无 JS 可见），挂载后再按记录隐藏（已关闭的访客会有一瞬间可见，与主流站点一致）。组件测试 2 例 | 交互 | 买家站 |
