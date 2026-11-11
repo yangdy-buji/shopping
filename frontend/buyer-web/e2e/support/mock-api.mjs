@@ -27,6 +27,7 @@ const card = (i) => ({
   variantCount: 1,
   inStock: true,
   hasInstallService: false,
+  fulfillmentTypes: ["PHYSICAL"],
   tags: [],
 });
 

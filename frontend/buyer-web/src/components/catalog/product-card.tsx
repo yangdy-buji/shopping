@@ -4,6 +4,7 @@ import Link from "next/link";
 import { productHref, type ItemCard, type MoneyDto } from "@/lib/catalog";
 import { useTranslations } from "next-intl";
 import { CardFavoriteButton } from "./card-favorite-button";
+import { CardQuickAdd, quickAddMode } from "./card-quick-add";
 
 function formatMoney(m: MoneyDto): string {
   return format({ amount: m.amount ?? "0", currency: m.currency ?? "USD" } satisfies Money);
@@ -14,6 +15,7 @@ function formatMoney(m: MoneyDto): string {
  * 只展示索引价格与划线价（价格模型判定有效时才有）；隐藏价格的商品显示“加入购物车查看价格”；同款多规格显示“N options”；
  * 多商家时显示“N sellers, from $X”（一期自营只显示价格）；活动标签来自索引（营销活动标签）。
  * 卡片不显示评分、材质、颜色色点与发货时效：索引卡片（ItemCardView）没有这些字段，不做假数据。
+ * 底部一键加购（变更 iteration-5 #690）：单规格有货的实物直接“Add to cart”，多规格为“Choose options”去详情页。
  */
 export function ProductCard({ item, priority = false }: { item: ItemCard; priority?: boolean }) {
   const tr = useTranslations("catalog.productCard");
@@ -21,6 +23,8 @@ export function ProductCard({ item, priority = false }: { item: ItemCard; priori
   const strike = item.minStrikePrice;
   const href = productHref(item);
   const title = item.title ?? "";
+  const tq = useTranslations("catalog.cardQuickAdd");
+  const mode = quickAddMode(item);
   return (
     <article className="vs-zoom relative flex h-full flex-col gap-2">
       <Link href={href} className="group flex flex-col gap-2.5 text-ink">
@@ -80,6 +84,21 @@ export function ProductCard({ item, priority = false }: { item: ItemCard; priori
           </ul>
         )}
       </div>
+      {mode === "add" && item.lowestOfferId && (
+        <CardQuickAdd offerId={item.lowestOfferId} href={href} title={title} price={item.priceHidden ? null : price} />
+      )}
+      {mode === "options" && (
+        <div className="pt-1">
+          <Link
+            href={href}
+            aria-label={tq("chooseOptionsLabel", { title })}
+            data-testid="card-choose-options"
+            className="inline-flex h-10 items-center rounded-full border border-line px-4 text-sm font-semibold text-ink hover:border-brand-600 hover:text-brand-700"
+          >
+            {tq("chooseOptions")}
+          </Link>
+        </div>
+      )}
     </article>
   );
 }

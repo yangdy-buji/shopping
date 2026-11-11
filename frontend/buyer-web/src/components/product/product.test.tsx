@@ -112,6 +112,45 @@ describe("BuyBox", () => {
     vi.unstubAllGlobals();
   });
 
+  it("购买区小计：紧挨按钮、随数量重新取后端计价；有优惠给优惠后预估；隐藏价格不显示（#691）", async () => {
+    const subtotal = (q: number) =>
+      q === 1
+        ? { offerId: "1", quantity: 1, itemAmount: { amount: "179.00", currency: "USD" }, estimatedSubtotal: { amount: "179.00", currency: "USD" } }
+        : { offerId: "1", quantity: 2, itemAmount: { amount: "358.00", currency: "USD" }, estimatedSubtotal: { amount: "330.00", currency: "USD" } };
+    const fetchMock = vi.fn(async (url: string) => {
+      const u = String(url);
+      const m = /subtotal-estimate\?quantity=(\d+)/.exec(u);
+      return new Response(JSON.stringify(m ? subtotal(Number(m[1])) : []), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { unmount } = render(<BuyBox page={pageFixture()} offer={offerFixture()} />);
+    const box = await screen.findByTestId("purchase-subtotal");
+    expect(within(box).getByText("Subtotal (1 item)")).toBeTruthy();
+    expect(within(box).getByText("$179.00")).toBeTruthy();
+    expect(within(box).queryByText(/after discounts/)).toBeNull();
+    expect(within(box).getByText("Shipping and tax are calculated at checkout.")).toBeTruthy();
+    // 小计在按钮之前（同一购买区里先看到价格再点按钮）
+    const buy = screen.getByRole("button", { name: "Buy now" });
+    expect(box.compareDocumentPosition(buy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Increase quantity" }));
+    await screen.findByText("Subtotal (2 items)");
+    expect(screen.getByText("$358.00")).toBeTruthy();
+    expect(screen.getByText("$330.00 after discounts")).toBeTruthy();
+    expect(fetchMock.mock.calls.some((c) => String(c[0]).endsWith("/subtotal-estimate?quantity=2"))).toBe(true);
+    unmount();
+
+    fetchMock.mockClear();
+    const hidden = offerFixture({ priceHidden: true });
+    render(<BuyBox page={pageFixture({ offers: [hidden] })} offer={hidden} />);
+    await screen.findByRole("button", { name: "Add to cart" });
+    expect(screen.queryByTestId("purchase-subtotal")).toBeNull();
+    expect(fetchMock.mock.calls.some((c) => String(c[0]).includes("subtotal-estimate"))).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
   it("有货：可加入购物车与立即购买；退货与保修", () => {
     render(<BuyBox page={pageFixture()} offer={offerFixture()} />);
     expect(screen.getByTestId("availability").textContent).toBe("In stock");
