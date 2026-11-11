@@ -19,7 +19,7 @@ const detail = {
   statusText: "待发货",
   receiver: { name: "A***", phone: "***0100", address: "***", state: "TX", zip: "733**" },
   lines: [{ itemId: "9", itemType: "GOODS", title: "Air Purifier", saleAttrs: ["White"], unitPrice: { amount: "129.00", currency: "USD" }, quantity: "1", payAmount: { amount: "138.35", currency: "USD" } }],
-  price: { itemAmount: { amount: "148.99", currency: "USD" }, freight: { amount: "5.99", currency: "USD" }, tax: { amount: "11.23", currency: "USD" }, payAmount: { amount: "166.21", currency: "USD" } },
+  price: { itemAmount: { amount: "148.99", currency: "USD" }, freight: { amount: "5.99", currency: "USD" }, shippingDiscount: { amount: "5.99", currency: "USD" }, tax: { amount: "11.23", currency: "USD" }, payAmount: { amount: "160.22", currency: "USD" } },
   paymentMethodBrief: "Visa •••• 4242",
   payDeadline: "2026-11-01T10:15:00Z",
   closeReason: "PAY_TIMEOUT",
@@ -80,6 +80,9 @@ describe("交易后台", () => {
     expect(screen.getByText(/A\*\*\*/)).toBeTruthy();
     expect(screen.getByText("PAY_TIMEOUT")).toBeTruthy();
     expect(await screen.findByText(/PAY WAIT_PAY → WAIT_SHIP/)).toBeTruthy();
+    // 运费优惠单独列出（变更 iteration-5 #697）
+    expect(screen.getByText("运费优惠")).toBeTruthy();
+    expect(screen.getByText("-$5.99")).toBeTruthy();
   });
 
   it("财务只读：能看备注，没有添加入口（变更 iteration-5 #322）", async () => {

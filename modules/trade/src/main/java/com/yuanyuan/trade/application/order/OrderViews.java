@@ -244,7 +244,7 @@ public class OrderViews {
                     attrs == null ? List.of() : attrs,
                     Money.usd(i.unitPrice),
                     new Quantity(i.quantity),
-                    Money.usd(i.itemAmount),
+                    i.itemAmount == null ? null : Money.usd(i.itemAmount),
                     Money.usd(i.discountAmount),
                     Money.usd(i.payAmount),
                     AftersaleSummary.valueOf(i.aftersaleStatus),
