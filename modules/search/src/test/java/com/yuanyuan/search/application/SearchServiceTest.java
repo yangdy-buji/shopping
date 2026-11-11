@@ -263,7 +263,22 @@ class SearchServiceTest {
 
     static ItemCardView card(long productId, long familyId) {
         return new ItemCardView(
-                productId, familyId, "s", productId, "t", null, "b", null, null, false, 1, 1, true, false, List.of());
+                productId,
+                familyId,
+                "s",
+                productId,
+                "t",
+                null,
+                "b",
+                null,
+                null,
+                false,
+                1,
+                1,
+                true,
+                false,
+                List.of(),
+                List.of("PHYSICAL"));
     }
 
     @Test

@@ -19,6 +19,7 @@ export type AddressChangeResult = S["AddressChangeResponse"];
 export type RebuyResult = S["RebuyResponse"];
 export type Receipt = S["ReceiptResponse"];
 export type PriceEstimate = S["PriceEstimateResponse"];
+export type SubtotalEstimate = S["SubtotalEstimateResponse"];
 export type DeliveryEstimate = S["DeliveryEstimateResponse"];
 export type PurchaseLimit = S["LimitResponse"];
 
@@ -135,6 +136,11 @@ export const tradeApi = {
   /** 详情页预估到手价（无有效价时 204 → null）。 */
   priceEstimate: (offerId: string) =>
     request<PriceEstimate | undefined>(`${BUYER}/offers/${encodeURIComponent(offerId)}/price-estimate`),
+  /** 购买区小计（变更 iteration-5 #691）：后端 CART 计价，前端不做金额运算。 */
+  subtotalEstimate: (offerId: string, quantity: number) =>
+    request<SubtotalEstimate>(
+      `${BUYER}/offers/${encodeURIComponent(offerId)}/subtotal-estimate?quantity=${encodeURIComponent(String(quantity))}`,
+    ),
   /** 详情页按邮编预计送达。 */
   deliveryEstimate: (offerId: string, zip: string, quantity = 1) =>
     request<DeliveryEstimate>(
@@ -215,4 +221,11 @@ export function lineAttrText(attrs?: Record<string, string>): string {
       return `${pretty(name)}: ${pretty(value)}`;
     })
     .join(" · ");
+}
+
+/** 购物车变化的页内通知（变更 iteration-5 #690）：列表一键加购后页头件数角标立即刷新（不换页）。 */
+export const CART_CHANGED_EVENT = "vs:cart-changed";
+
+export function notifyCartChanged(): void {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(CART_CHANGED_EVENT));
 }

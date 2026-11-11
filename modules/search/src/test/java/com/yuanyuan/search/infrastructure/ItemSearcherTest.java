@@ -22,6 +22,27 @@ class ItemSearcherTest {
                 boosts);
     }
 
+    /** 列表卡片带履约类型（买家端列表一键加购只对实物开放，变更 iteration-5 #690）。 */
+    @Test
+    void cardsCarryFulfillmentTypes() {
+        JsonMapper json = JsonMapper.builder().build();
+        var res = json.readTree("""
+                {"hits":{"hits":[
+                  {"_source":{"product_id":"7","family_id":"7","lowest_offer_id":"70","title":"Mug",
+                              "in_stock":true,"fulfillment_types":["PHYSICAL"]}},
+                  {"_source":{"product_id":"8","family_id":"8","lowest_offer_id":"80","title":"Spa voucher",
+                              "in_stock":true,"fulfillment_types":["VOUCHER"]}},
+                  {"_source":{"product_id":"9","family_id":"9","lowest_offer_id":"90","title":"Old doc"}}
+                ]}}
+                """);
+        var items = new ItemSearcher(null, json)
+                .parse(res, ruled(SortType.RELEVANCE, List.of(), List.of()))
+                .items();
+        assertThat(items)
+                .extracting(c -> c.fulfillmentTypes())
+                .containsExactly(List.of("PHYSICAL"), List.of("VOUCHER"), List.of());
+    }
+
     @Test
     void excludedFamiliesBecomeMustNot() {
         ItemSearcher s = new ItemSearcher(null, JsonMapper.builder().build());

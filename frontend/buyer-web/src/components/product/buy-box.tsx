@@ -42,7 +42,7 @@ export function BuyBox({
         <PurchaseWithServices
           offerId={offer.offerId}
           returnTo={page.url ?? "/"}
-          price={offer.price?.unitPrice}
+          price={offer.priceHidden ? undefined : offer.price?.unitPrice}
           attrChoices={offer.attrChoices}
         />
       ) : (

@@ -136,6 +136,7 @@ public interface SearchApi {
      *
      * @param familyId 详情页 URL /p/{slug}-{familyId}?v={productId}
      * @param variantCount 命中筛选的同款规格数（卡片“N 种规格”）
+     * @param fulfillmentTypes 可索引 offer 的履约类型（PHYSICAL / VOUCHER / CREDENTIAL）；买家端列表只对纯实物开放一键加购（变更 iteration-5 #690）
      */
     record ItemCardView(
             long productId,
@@ -152,7 +153,8 @@ public interface SearchApi {
             int variantCount,
             boolean inStock,
             boolean hasInstallService,
-            List<String> tags) {}
+            List<String> tags,
+            List<String> fulfillmentTypes) {}
 
     /** @param key brand / category / attr:{attrId} / tag */
     record Facet(String name, String key, List<FacetBucket> buckets) {}

@@ -3685,6 +3685,45 @@
         ]
       }
     },
+    "/api/buyer/v1/offers/{offerId}/subtotal-estimate": {
+      "get": {
+        "operationId": "subtotal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "offerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quantity",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubtotalEstimateResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "购买区小计（CART 计价：商品金额与优惠后小计，不含运费与税；以结算页为准）",
+        "tags": [
+          "buyer-product"
+        ]
+      }
+    },
     "/api/buyer/v1/orders": {
       "get": {
         "operationId": "list_5",
@@ -8256,6 +8295,12 @@
           "familyId": {
             "type": "string"
           },
+          "fulfillmentTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "hasInstallService": {
             "type": "boolean"
           },
@@ -10840,6 +10885,26 @@
           },
           "productId": {
             "type": "string"
+          }
+        }
+      },
+      "SubtotalEstimateResponse": {
+        "type": "object",
+        "properties": {
+          "estimatedSubtotal": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "itemAmount": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "offerId": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

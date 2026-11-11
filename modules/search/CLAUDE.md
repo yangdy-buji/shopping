@@ -91,3 +91,6 @@ config（只读）、product（PriceQueryApi、OfferInternalApi、ProductBuyerAp
 - 政策页进 CMS：cms_page.type = POLICY（V202612225801，7 页，由 buyer-web 生成器从静态页生成，逐字一致）；`CmsPageApi.findPolicyPage`；`domain/PolicyTemplateValidator`（白名单 `resources/cms/policy-template-allowlist.json`，与 buyer-web 同源）；政策页不能下线（CMS_PAGE_POLICY_NOT_ARCHIVABLE）、只有 POLICY 能标 materialChange
 - CmsPagePublished 现有消费方：通知（重大变更 → POLICY_UPDATE）、web-buyer（失效买家站缓存）、config（Terms 生效更新条款版本）；定时版本到点由 `CmsEffectiveSweepJob`（search.cms-effective-sweep，worker，每分钟）再发一次（cms_page_version.effective_announced_at，V202612225802）
 - 测试 `domain/PolicyTemplateValidatorTest`；app `notification/application/RemainingFeaturesIntegrationTest`
+
+## 列表一键加购（变更 iteration-5 #690）
+- `ItemCardView.fulfillmentTypes`：`ItemSearcher.card` 读索引 `fulfillment_types`，`DegradedSearch` 取 `ItemDocument.fulfillmentTypes`；买家端据此只对纯实物显示一键加购

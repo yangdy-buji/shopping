@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AccountNav } from "@/components/account/account-nav";
-import { tradeApi } from "@/lib/trade";
+import { CART_CHANGED_EVENT, tradeApi } from "@/lib/trade";
 import { useTranslations } from "next-intl";
 
 /** 角标数字：超过 99 显示 99+。 */
@@ -15,7 +15,7 @@ export function countText(n: number): string | undefined {
 
 /**
  * 页头右侧（VS Mall 改版 #622）：账号入口、收藏、购物车（件数角标，珊瑚底可可棕字）。件数读 /cart/count（游客购物车同样有效），
- * 换页时刷新；取不到时不显示角标。
+ * 换页与页内加购（CART_CHANGED_EVENT）时刷新；取不到时不显示角标。
  */
 export function HeaderActions({ label }: { label: string }) {
   const t = useTranslations("site.headerActions");
@@ -24,12 +24,18 @@ export function HeaderActions({ label }: { label: string }) {
 
   useEffect(() => {
     let alive = true;
-    tradeApi
-      .cartCount()
-      .then((r) => alive && setCount(Number(r?.count ?? 0)))
-      .catch(() => undefined);
+    const refresh = () => {
+      tradeApi
+        .cartCount()
+        .then((r) => alive && setCount(Number(r?.count ?? 0)))
+        .catch(() => undefined);
+    };
+    refresh();
+    // 不换页的加购（列表一键加购、详情页加购）也刷新角标（变更 iteration-5 #690）
+    window.addEventListener(CART_CHANGED_EVENT, refresh);
     return () => {
       alive = false;
+      window.removeEventListener(CART_CHANGED_EVENT, refresh);
     };
   }, [pathname]);
 

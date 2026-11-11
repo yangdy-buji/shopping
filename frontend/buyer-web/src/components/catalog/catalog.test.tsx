@@ -1,5 +1,7 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CART_CHANGED_EVENT } from "@/lib/trade";
+import { quickAddMode } from "./card-quick-add";
 import { hasRefinements, parseCriteria, toApiQuery, type ItemCard, type SearchResponse } from "@/lib/catalog";
 import { HomeFloors } from "./home-floors";
 import { ProductCard } from "./product-card";
@@ -46,6 +48,64 @@ describe("商品卡", () => {
     expect(screen.getByText("Currently unavailable")).toBeTruthy();
     expect(screen.getByText(/3 sellers, from/)).toBeTruthy();
     expect(screen.queryByText("1 options")).toBeNull();
+  });
+});
+
+describe("列表一键加购（#690）", () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  const single: ItemCard = { ...mug, variantCount: 1, lowestOfferId: "501", fulfillmentTypes: ["PHYSICAL"] };
+
+  it("只对单规格、单卖家、有货的纯实物显示加购；多规格去详情页选；非实物与无货不显示", () => {
+    expect(quickAddMode(single)).toBe("add");
+    expect(quickAddMode({ ...single, variantCount: 3 })).toBe("options");
+    expect(quickAddMode({ ...single, inStock: false })).toBeNull();
+    expect(quickAddMode({ ...single, offerCount: 2 })).toBeNull();
+    expect(quickAddMode({ ...single, fulfillmentTypes: ["VOUCHER"] })).toBeNull();
+    expect(quickAddMode({ ...single, fulfillmentTypes: ["PHYSICAL", "CREDENTIAL"] })).toBeNull();
+    expect(quickAddMode({ ...single, fulfillmentTypes: undefined })).toBeNull();
+    expect(quickAddMode({ ...single, lowestOfferId: undefined })).toBeNull();
+  });
+
+  it("点“Add to cart”按数量 1 加购，显示已加入与购物车入口，并通知页头刷新件数", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ messages: [] }), { status: 200, headers: { "content-type": "application/json" } }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const changed = vi.fn();
+    window.addEventListener(CART_CHANGED_EVENT, changed);
+    render(<ProductCard item={single} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add Steel Mug to cart" }));
+    await screen.findByRole("link", { name: "View cart" });
+    expect(screen.getByTestId("card-quick-add").textContent).toBe("Added");
+    const call = fetchMock.mock.calls.map((c) => c as unknown[]).find((c) => String(c[0]).endsWith("/cart/items"));
+    expect(JSON.parse(String((call?.[1] as RequestInit).body))).toMatchObject({ offerId: "501", quantity: "1" });
+    expect(changed).toHaveBeenCalledTimes(1);
+    window.removeEventListener(CART_CHANGED_EVENT, changed);
+  });
+
+  it("加购失败给出提示；多规格显示“Choose options”链接到详情页；非实物没有按钮", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ code: "COMMON_INTERNAL", message: "boom" }), {
+          status: 500,
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+    );
+    const { rerender } = render(<ProductCard item={single} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add Steel Mug to cart" }));
+    await screen.findByText("Couldn't add. Try again.");
+    rerender(<ProductCard item={{ ...single, variantCount: 3 }} />);
+    expect(screen.getByRole("link", { name: "Choose options for Steel Mug" }).getAttribute("href")).toBe("/p/steel-mug-9?v=91");
+    expect(screen.queryByTestId("card-quick-add")).toBeNull();
+    rerender(<ProductCard item={{ ...single, fulfillmentTypes: ["VOUCHER"] }} />);
+    expect(screen.queryByTestId("card-quick-add")).toBeNull();
+    expect(screen.queryByTestId("card-choose-options")).toBeNull();
   });
 });
 

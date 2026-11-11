@@ -499,6 +499,8 @@ public class ItemSearcher {
         boolean priceHidden = s.path("price_hidden").asBoolean(false);
         List<String> tags = new ArrayList<>();
         s.path("tags").forEach(t -> tags.add(t.asString()));
+        List<String> fulfillmentTypes = new ArrayList<>();
+        s.path("fulfillment_types").forEach(t -> fulfillmentTypes.add(t.asString()));
         return new ItemCardView(
                 Long.parseLong(s.path("product_id").asString()),
                 Long.parseLong(s.path("family_id").asString()),
@@ -514,7 +516,8 @@ public class ItemSearcher {
                 Math.max(variants, 1),
                 s.path("in_stock").asBoolean(false),
                 s.path("has_install_service").asBoolean(false),
-                tags);
+                tags,
+                fulfillmentTypes);
     }
 
     private static String text(JsonNode n) {

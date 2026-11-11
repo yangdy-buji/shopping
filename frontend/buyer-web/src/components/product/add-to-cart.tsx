@@ -2,10 +2,11 @@
 
 import { ApiError, errorMessage } from "@yuanyuan/api-client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { formatMoney } from "@yuanyuan/api-client";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { itemParams, track } from "@/lib/analytics";
-import { tradeApi } from "@/lib/trade";
+import { notifyCartChanged, tradeApi, type SubtotalEstimate } from "@/lib/trade";
 import { AttrSelects, type AttrChoice } from "@/components/trade/line-attr-editor";
 import { ServiceOptionsCard } from "@/components/services/services";
 import { limitText, maxQuantity, usePurchaseLimit } from "./buy-box-estimates";
@@ -88,6 +89,7 @@ export function AddToCart({
           ? await tradeApi.addToCart(offerId, String(qty), undefined, serviceOfferIds, extAttrs)
           : await tradeApi.addToCart(offerId, String(qty));
       track("add_to_cart", itemParams(offerId, price, qty));
+      notifyCartChanged();
       const adjusted = (page.messages ?? []).find((m) => m.code !== "MERGED");
       setMessage(adjusted?.text ?? t("addedToCart"));
     } catch (e) {
@@ -127,6 +129,8 @@ export function AddToCart({
       )}
       {reached && <p className="text-sm">{t("youveReachedThePurchaseLimit")}</p>}
       {blocked && <p className="text-sm">{t("chooseTheRequiredOptionsFirst")}</p>}
+      {/* 下单价格（变更 iteration-5 #691）：紧挨加购 / 立即购买，随数量变化；隐藏价格（MAP）的商品不传 price、不显示 */}
+      {price?.amount && !reached && <PurchaseSubtotal offerId={offerId} quantity={qty} withServices={serviceOfferIds.length > 0} />}
       <div className="flex items-stretch gap-3">
         {/* 数量步进（VS Mall 改版 #629）：上限随限购变化（每单上限 / 还可买，默认 10） */}
         {!reached && max > 1 && (
@@ -170,6 +174,41 @@ export function AddToCart({
           {message} <a className="text-brand-600 underline" href="/cart">{t("viewCart")}</a>
         </p>
       )}
+    </div>
+  );
+}
+
+/**
+ * 购买区小计（变更 iteration-5 #691）：“Subtotal (N items) $X”，有满减或券时另给优惠后预估；数量变化重新取。
+ * 金额由后端 CART 计价给出（与购物车同一口径），前端不做金额运算；运费与税在结算页计算；取不到时不显示。
+ */
+export function PurchaseSubtotal({ offerId, quantity, withServices }: { offerId: string; quantity: number; withServices: boolean }) {
+  const t = useTranslations("product.addToCart");
+  const [estimate, setEstimate] = useState<SubtotalEstimate | null>(null);
+  useEffect(() => {
+    let alive = true;
+    tradeApi.subtotalEstimate(offerId, quantity).then(
+      (e) => alive && setEstimate(e ?? null),
+      () => alive && setEstimate(null),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [offerId, quantity]);
+  const item = estimate?.itemAmount as { amount?: string; currency?: string } | undefined;
+  const after = estimate?.estimatedSubtotal as { amount?: string; currency?: string } | undefined;
+  if (!item?.amount || estimate?.quantity !== quantity) return null;
+  const fmt = (m: { amount?: string; currency?: string }) => formatMoney({ amount: m.amount ?? "0", currency: m.currency ?? "USD" });
+  const discounted = after?.amount && after.amount !== item.amount;
+  return (
+    <div className="space-y-0.5 border-t border-line pt-3" data-testid="purchase-subtotal">
+      <p className="flex items-baseline justify-between gap-3">
+        <span className="text-[15px] text-ink">{t("subtotal", { count: quantity })}</span>
+        <span className="text-xl font-bold text-ink">{fmt(item)}</span>
+      </p>
+      {discounted && <p className="text-right text-sm font-semibold text-success-700">{t("afterDiscounts", { amount: fmt(after) })}</p>}
+      <p className="text-xs text-ink-muted">{t("subtotalNote")}</p>
+      {withServices && <p className="text-xs text-ink-muted">{t("servicesNotIncluded")}</p>}
     </div>
   );
 }
