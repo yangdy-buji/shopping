@@ -662,3 +662,9 @@ dev main 81ef18d 全量功能验证发现的 1 个功能缺陷（D1）与 4 个�
 | 645 | 字标画成 SVG | `vsmall.cc` 的珊瑚 `.cc` 在奶油底只有 2.7:1，作为 HTML 文字会被 axe / Lighthouse color-contrast（门禁 minScore 1）判违规；标志文字属 WCAG 1.4.3 例外，改为 SVG（textLength 固定字宽），页头在已命名的链接内隐藏，页脚作 `role="img"` 命名 vsmall.cc | 设计细化 | 买家端前端架构 §6 |
 | 646 | 详情主图保留完整显示 | 主图 object-contain + 白底（横向商品如风扇不被 4:5 裁切），缩略图与列表卡片按设计 object-cover | 设计细化 | 买家端 #4 |
 | 647 | 其他需用户处理 | 条款正文只改了站名，Last updated 与 `site.legal.terms-version` 未变（如认为属条款变更请告知）；PayPal 批准页商家名 `PAYPAL_BRAND_NAME`、Stripe 账单描述在各自后台 / 环境变量里改为 VS Mall；全店包邮活动若 `includeSalePrice = false`，“orders $75+” 与计价口径会不一致，R3 建活动时请包含限时价 | 待确认 | 支付 / 营销 |
+
+## 审计请求号超长（#611，分支 fix/audit-request-id-length）
+
+| # | 变更 | 说明 | 类型 | 领域 |
+| --- | --- | --- | --- | --- |
+| 611 | 审计日志请求号超长导致业务 500 | 2026-11-10 在 dev 执行 VS Mall 演示数据脚本时，`POST /api/admin/v1/inventory/adjustments` 返回 500：接口层审计幂等键为 “动作:调用方 requestId”（如 `inventory:adjustment:submit:` 28 字符 + 调用方键），`operation_log.request_id` 为 VARCHAR(64)，调用方键超过 36 字符即 `Data too long`，与业务写入同一事务，整单回滚。后台界面用 36 位 UUID 恰好不超，接口调用方（脚本、发品协议等）会踩到。修复在 `AuditService`（所有审计入口共用）：键超过 64 时改存 `h:` + SHA-256 十六进制截到 64 位，同一请求同一键，幂等语义不变；不改表结构。单测 `AuditServiceRequestIdTest` 3 例（修复前超长用例失败） | 缺陷 | 用户与权限 / 审计 |
