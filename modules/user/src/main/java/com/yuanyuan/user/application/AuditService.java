@@ -23,6 +23,8 @@ class AuditService implements AuditApi {
     private static final TypeReference<Map<String, Object>> MAP = new TypeReference<>() {};
     /** operation_log.request_id 列宽（VARCHAR(64)）。 */
     static final int REQUEST_ID_MAX = 64;
+    /** operation_log.target_id 列宽（VARCHAR(64)）。 */
+    static final int TARGET_ID_MAX = 64;
 
     private final OperationLogMapper logs;
     private final JsonMapper json;
@@ -43,8 +45,20 @@ class AuditService implements AuditApi {
         r.sellerId = cmd.sellerId();
         r.action = cmd.action();
         r.targetType = cmd.targetType();
+        Map<String, Object> detail = cmd.detail();
         r.targetId = cmd.targetId();
-        r.detail = cmd.detail() == null ? null : json.writeValueAsString(cmd.detail());
+        if (r.targetId != null && r.targetId.length() > TARGET_ID_MAX) {
+            // 批量操作把多个 id 用逗号拼成目标（如批量上下架），超过列宽曾导致整批回滚、返回 500：
+            // 列里存截断形式“前缀…(总数)”，完整列表进 detail.targetIds
+            Map<String, Object> d = new java.util.LinkedHashMap<>();
+            if (detail != null) {
+                d.putAll(detail);
+            }
+            d.put("targetIds", r.targetId);
+            detail = d;
+            r.targetId = shortTargetId(r.targetId);
+        }
+        r.detail = detail == null ? null : json.writeValueAsString(detail);
         r.reason = cmd.reason();
         r.ip = cmd.ip();
         r.createdAt = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
@@ -64,6 +78,12 @@ class AuditService implements AuditApi {
             return requestId;
         }
         return ("h:" + Hashes.sha256Hex(requestId)).substring(0, REQUEST_ID_MAX);
+    }
+
+    /** 超长目标的截断形式：保留开头，末尾标出逗号分隔的总数，如 “2120…,2120…,21…(5)”。 */
+    static String shortTargetId(String targetId) {
+        String suffix = "…(" + targetId.split(",", -1).length + ")";
+        return targetId.substring(0, TARGET_ID_MAX - suffix.length()) + suffix;
     }
 
     @Override
