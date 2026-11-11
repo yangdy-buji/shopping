@@ -124,6 +124,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/account/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 我的资料 */
+        get: operations["get"];
+        /** 修改资料（昵称 1–50 字符，去首尾空白；与当前值相同不写库）；不合规 400 USER_PROFILE_INVALID */
+        put: operations["update_1"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/account/recalls": {
         parameters: {
             query?: never;
@@ -630,7 +648,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 当前买家会话；未登录返回 401 */
+        /** 当前买家会话；未登录、账号已封禁或注销返回 401（每次复核账号状态，显示名取最新） */
         get: operations["session"];
         put?: never;
         post?: never;
@@ -1069,7 +1087,7 @@ export interface paths {
             cookie?: never;
         };
         /** 刷新结算页：按会话输入与最新价格、库存重算（过期 CHECKOUT_SESSION_EXPIRED，details.source） */
-        get: operations["get"];
+        get: operations["get_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3971,6 +3989,14 @@ export interface components {
             variantAttrs?: components["schemas"]["VariantValue"][];
             variantDimensions?: components["schemas"]["Dimension"][];
         };
+        ProfileResponse: {
+            email?: string;
+            nickname?: string;
+            userId?: string;
+        };
+        ProfileUpdateRequest: {
+            nickname?: string;
+        };
         PromotionTagItem: {
             promotionId?: string;
             termsVersion?: string;
@@ -4734,6 +4760,50 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ProductAssetState"];
+                };
+            };
+        };
+    };
+    get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ProfileResponse"];
+                };
+            };
+        };
+    };
+    update_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ProfileResponse"];
                 };
             };
         };
@@ -6136,7 +6206,7 @@ export interface operations {
             };
         };
     };
-    get: {
+    get_1: {
         parameters: {
             query?: never;
             header?: never;

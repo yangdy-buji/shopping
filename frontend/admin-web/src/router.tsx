@@ -19,6 +19,7 @@ import { RolesPage } from "./pages/system/RolesPage";
 import { ApiKeysPage } from "./pages/system/ApiKeysPage";
 import { SkillReleasesPage } from "./pages/system/SkillReleasesPage";
 import { ConfigPage } from "./pages/system/ConfigPage";
+import { BuyersPage } from "./pages/risk/BuyersPage";
 import { RiskPage } from "./pages/risk/RiskPage";
 import { OrdersPage } from "./pages/trade/OrdersPage";
 import { AftersalePage } from "./pages/aftersale/AftersalePage";
@@ -107,6 +108,7 @@ export const router = createBrowserRouter([
       { path: "system/open-api-keys", element: <ApiKeysPage /> },
       { path: "system/skill-releases", element: <SkillReleasesPage /> },
       { path: "risk", element: <RiskPage /> },
+      { path: "buyers", element: <BuyersPage /> },
       { path: "privacy", element: <PrivacyPage /> },
       { path: "privacy/requests/:requestNo", element: <PrivacyRequestPage /> },
       { path: "orders", element: <OrdersPage /> },

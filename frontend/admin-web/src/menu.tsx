@@ -110,6 +110,7 @@ export const MENU: MenuNode[] = [
       { key: "payment-reconcile", label: t("渠道对账"), path: "/payment/reconcile", permission: "payment:read" },
       { key: "disputes", label: t("拒付"), path: "/payment/disputes", permission: "payment:dispute" },
       { key: "refund-exceptions", label: t("退款异常"), path: "/payment/refund-exceptions", permission: "payment:refund:exception" },
+      { key: "buyers", label: t("买家账号"), path: "/buyers", permission: "user:read" },
       { key: "risk-control", label: t("用户与风控"), path: "/risk", permission: "risk:manage" },
       { key: "tax-config", label: t("税务配置"), path: "/settlement/tax", permission: "tax:config" },
     ],

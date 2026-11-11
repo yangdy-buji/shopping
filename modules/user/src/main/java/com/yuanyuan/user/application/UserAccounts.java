@@ -56,7 +56,7 @@ class UserAccounts {
     }
 
     void ensureCanLogin(UserRow u) {
-        if (BuyerStatus.BANNED.is(u.status) || BuyerStatus.CLOSED.is(u.status)) {
+        if (!BuyerStatus.canSignIn(u.status)) {
             throw new BizException(UserError.AUTH_ACCOUNT_UNAVAILABLE);
         }
     }

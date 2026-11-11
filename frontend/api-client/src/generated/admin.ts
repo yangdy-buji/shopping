@@ -149,7 +149,7 @@ export interface paths {
             cookie?: never;
         };
         /** 售后详情（含内部备注、风控标记与退款拆分） */
-        get: operations["detail_5"];
+        get: operations["detail_6"];
         put?: never;
         post?: never;
         delete?: never;
@@ -356,6 +356,74 @@ export interface paths {
         put?: never;
         /** 修改自己的密码 */
         post: operations["changePassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/buyers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 买家查询（邮箱精确匹配或买家 id，状态筛选；邮箱掩码） */
+        get: operations["search_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/buyers/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 买家详情（含账号相关的后台操作记录） */
+        get: operations["detail_5"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/buyers/{userId}/ban": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 封禁（原因必填；提交后该买家全部会话立即失效；已封禁时幂等） */
+        post: operations["ban_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/buyers/{userId}/unban": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 解封（原因必填；恢复为正常状态，买家需重新登录） */
+        post: operations["unban_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6956,6 +7024,37 @@ export interface components {
             name?: string;
             status?: string;
         };
+        BuyerDetail: {
+            buyer?: components["schemas"]["BuyerItem"];
+            history?: components["schemas"]["BuyerHistoryItem"][];
+        };
+        BuyerHistoryItem: {
+            action?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            operatorId?: string;
+            reason?: string;
+        };
+        BuyerItem: {
+            accountStatus?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            lastLoginAt?: string;
+            maskedEmail?: string;
+            nickname?: string;
+            registerSource?: string;
+            status?: string;
+            userId?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        BuyerStatusRequest: {
+            reason?: string;
+            requestId?: string;
+            /** Format: int32 */
+            version?: number;
+        };
         CategoryItem: {
             categoryId?: string;
             children?: components["schemas"]["CategoryItem"][];
@@ -8657,6 +8756,15 @@ export interface components {
         };
         PageResultBrandAuthItem: {
             items?: components["schemas"]["BrandAuthItem"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        PageResultBuyerItem: {
+            items?: components["schemas"]["BuyerItem"][];
             /** Format: int32 */
             page?: number;
             /** Format: int32 */
@@ -11890,7 +11998,7 @@ export interface operations {
             };
         };
     };
-    detail_5: {
+    detail_6: {
         parameters: {
             query?: never;
             header?: never;
@@ -12207,6 +12315,111 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    search_1: {
+        parameters: {
+            query?: {
+                email?: string;
+                userId?: string;
+                status?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultBuyerItem"];
+                };
+            };
+        };
+    };
+    detail_5: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BuyerDetail"];
+                };
+            };
+        };
+    };
+    ban_1: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BuyerStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BuyerItem"];
+                };
+            };
+        };
+    };
+    unban_1: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BuyerStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BuyerItem"];
+                };
             };
         };
     };

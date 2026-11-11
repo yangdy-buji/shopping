@@ -53,7 +53,9 @@ import tools.jackson.databind.json.JsonMapper;
             "spring.flyway.enabled=true",
             "management.server.port=0",
             // 邮件路由到本类注册的捕获供应商（消息渠道 SPI，变更 iteration-4 #220）
-            "shop.messaging.routes.email=capture"
+            "shop.messaging.routes.email=capture",
+            // 买家会话每次请求都复核账号状态（缺省 5 分钟一次；变更 iteration-5 #701）
+            "shop.auth.buyer-status-recheck=0s"
         })
 @ActiveProfiles({"web", "test"})
 class RiskIntegrationTest {
@@ -675,18 +677,29 @@ class RiskIntegrationTest {
 
     // ---------- HTTP：管理后台 ----------
 
+    /** 管理员会话在同一测试上下文内复用：TOTP 只能绑定一次，同一时间窗内重放同一验证码会被拒。 */
+    static Browser adminSession;
+
+    Browser admin() throws Exception {
+        if (adminSession == null) {
+            Browser admin = new Browser("10.9.0.1");
+            JsonNode first = body(admin.post(
+                    "/api/admin/v1/auth/login",
+                    "{\"email\":\"admin@example.test\",\"password\":\"Test-Admin-Password-1\"}"));
+            HttpResponse<String> enrolled = admin.post(
+                    "/api/admin/v1/auth/mfa/enroll",
+                    "{\"enrollToken\":\"" + first.get("enrollToken").asString() + "\",\"totp\":\""
+                            + AccountFlowIntegrationTest.totp(
+                                    first.get("totpSecret").asString(), 0) + "\"}");
+            assertThat(enrolled.statusCode()).as(enrolled.body()).isEqualTo(200);
+            adminSession = admin;
+        }
+        return adminSession;
+    }
+
     @Test
     void adminManagesBlocklistConfigsAndDecisions() throws Exception {
-        Browser admin = new Browser("10.9.0.1");
-        JsonNode first = body(admin.post(
-                "/api/admin/v1/auth/login",
-                "{\"email\":\"admin@example.test\",\"password\":\"Test-Admin-Password-1\"}"));
-        HttpResponse<String> enrolled = admin.post(
-                "/api/admin/v1/auth/mfa/enroll",
-                "{\"enrollToken\":\"" + first.get("enrollToken").asString() + "\",\"totp\":\""
-                        + AccountFlowIntegrationTest.totp(
-                                first.get("totpSecret").asString(), 0) + "\"}");
-        assertThat(enrolled.statusCode()).as(enrolled.body()).isEqualTo(200);
+        Browser admin = admin();
 
         HttpResponse<String> added = admin.post(
                 "/api/admin/v1/risk/blocks",
@@ -728,6 +741,143 @@ class RiskIntegrationTest {
         // 没有登录的请求被拒
         assertThat(new Browser("10.9.0.2").get("/api/admin/v1/risk/blocks").statusCode())
                 .isEqualTo(401);
+    }
+
+    /**
+     * 买家封禁与解封（E10，变更 iteration-5 #700–#704）：后台按邮箱精确查到买家（邮箱掩码）→ 封禁（原因必填、版本冲突 409、审计）→
+     * 该买家已有会话立即失效（须登录接口 401）、不能再登录 → 详情有操作记录 → 解封后可重新登录；绕过后台直接改库封禁，
+     * 下一次请求的会话复核即吊销会话。权限：客服只有 user:read，客服主管有 user:ban（迁移 V202612226901）。
+     */
+    @Test
+    void bannedBuyerSessionsDieImmediatelyAndUnbanRestoresSignIn() throws Exception {
+        Browser admin = admin();
+        String email = "ban.target@example.test";
+        Browser phone = new Browser("10.9.3.1");
+        Browser laptop = new Browser("10.9.3.2");
+        String userId = loginBuyer(phone, email);
+        loginBuyer(laptop, email);
+        assertThat(phone.get("/api/buyer/v1/auth/session").statusCode()).isEqualTo(200);
+        assertThat(laptop.get("/api/buyer/v1/addresses").statusCode()).isEqualTo(200);
+
+        // 改昵称（E11）：显示名随之更新
+        HttpResponse<String> renamed =
+                phone.send("PUT", "/api/buyer/v1/account/profile", "{\"nickname\":\"  Ban   Target \"}");
+        assertThat(renamed.statusCode()).as(renamed.body()).isEqualTo(200);
+        assertThat(body(renamed).get("nickname").asString()).isEqualTo("Ban Target");
+        assertThat(body(phone.get("/api/buyer/v1/auth/session"))
+                        .get("displayName")
+                        .asString())
+                .isEqualTo("Ban Target");
+        assertThat(body(laptop.get("/api/buyer/v1/auth/session"))
+                        .get("displayName")
+                        .asString())
+                .isEqualTo("Ban Target");
+        HttpResponse<String> badName =
+                phone.send("PUT", "/api/buyer/v1/account/profile", "{\"nickname\":\"a\\u200Bb\"}");
+        assertThat(badName.statusCode()).isEqualTo(400);
+        assertThat(body(badName).get("code").asString()).isEqualTo("USER_PROFILE_INVALID");
+
+        // 查询：邮箱精确匹配（大小写不敏感），只返回掩码
+        JsonNode found = body(admin.get("/api/admin/v1/buyers?email=Ban.Target@Example.test"));
+        assertThat(found.get("total").asLong()).isEqualTo(1);
+        JsonNode item = found.get("items").get(0);
+        assertThat(item.get("userId").asString()).isEqualTo(userId);
+        assertThat(item.get("maskedEmail").asString()).isEqualTo("b***@example.test");
+        assertThat(found.toString()).doesNotContain("ban.target@");
+        assertThat(item.get("status").asString()).isEqualTo("NORMAL");
+        int version = item.get("version").asInt();
+        assertThat(body(admin.get("/api/admin/v1/buyers?userId=" + userId))
+                        .get("total")
+                        .asLong())
+                .isEqualTo(1);
+
+        // 原因必填、旧版本 409
+        assertThat(admin.post("/api/admin/v1/buyers/" + userId + "/ban", "{\"reason\":\" \"}")
+                        .statusCode())
+                .isEqualTo(400);
+        HttpResponse<String> stale = admin.post(
+                "/api/admin/v1/buyers/" + userId + "/ban", "{\"reason\":\"fraud\",\"version\":" + (version + 5) + "}");
+        assertThat(stale.statusCode()).as(stale.body()).isEqualTo(409);
+        assertThat(body(stale).get("code").asString()).isEqualTo("USER_BUYER_STATUS_CONFLICT");
+
+        HttpResponse<String> banned = admin.post(
+                "/api/admin/v1/buyers/" + userId + "/ban",
+                "{\"reason\":\"chargeback fraud\",\"version\":" + version + "}");
+        assertThat(banned.statusCode()).as(banned.body()).isEqualTo(200);
+        assertThat(body(banned).get("status").asString()).isEqualTo("BANNED");
+        // 两台设备上已有的会话立即失效
+        assertThat(phone.get("/api/buyer/v1/auth/session").statusCode()).isEqualTo(401);
+        assertThat(laptop.get("/api/buyer/v1/addresses").statusCode()).isEqualTo(401);
+        assertThat(laptop.get("/api/buyer/v1/auth/session").statusCode()).isEqualTo(401);
+        // 游客可用的购物车按游客处理，不再是该买家
+        assertThat(phone.get("/api/buyer/v1/cart").statusCode()).isEqualTo(200);
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM auth_session WHERE account_type = 'BUYER' AND account_id = ?"
+                                + " AND revoked_at IS NULL")
+                        .param(Long.parseLong(userId))
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        // 不能再登录
+        assertThat(tryLogin(new Browser("10.9.3.3"), email)).isEqualTo(403);
+        // 重复封禁幂等
+        assertThat(admin.post("/api/admin/v1/buyers/" + userId + "/ban", "{\"reason\":\"again\"}")
+                        .statusCode())
+                .isEqualTo(200);
+
+        JsonNode detail = body(admin.get("/api/admin/v1/buyers/" + userId));
+        assertThat(detail.get("buyer").get("status").asString()).isEqualTo("BANNED");
+        assertThat(detail.get("history").get(0).get("action").asString()).isEqualTo("user:buyer:ban");
+        assertThat(detail.get("history").get(0).get("reason").asString()).isEqualTo("chargeback fraud");
+        assertThat(detail.get("history")).hasSize(1);
+        assertThat(body(admin.get("/api/admin/v1/system/audit-logs?action=user:buyer:ban"))
+                        .get("total")
+                        .asLong())
+                .isGreaterThanOrEqualTo(1);
+
+        // 解封：可重新登录
+        HttpResponse<String> unbanned =
+                admin.post("/api/admin/v1/buyers/" + userId + "/unban", "{\"reason\":\"appeal accepted\"}");
+        assertThat(unbanned.statusCode()).as(unbanned.body()).isEqualTo(200);
+        assertThat(body(unbanned).get("status").asString()).isEqualTo("NORMAL");
+        Browser again = new Browser("10.9.3.4");
+        assertThat(loginBuyer(again, email)).isEqualTo(userId);
+        assertThat(again.get("/api/buyer/v1/addresses").statusCode()).isEqualTo(200);
+
+        // 绕过后台直接改库封禁（E10 的复现方式）：下一次请求复核即吊销会话
+        jdbc.sql("UPDATE `user` SET status = 'BANNED' WHERE id = ?")
+                .param(Long.parseLong(userId))
+                .update();
+        assertThat(again.get("/api/buyer/v1/addresses").statusCode()).isEqualTo(401);
+        assertThat(again.get("/api/buyer/v1/auth/session").statusCode()).isEqualTo(401);
+        jdbc.sql("UPDATE `user` SET status = 'NORMAL' WHERE id = ?")
+                .param(Long.parseLong(userId))
+                .update();
+
+        // 权限点：查看 user:read（客服已有），封禁 user:ban 只授客服主管
+        assertThat(jdbc.sql("SELECT JSON_CONTAINS(permissions, '\"user:ban\"') FROM admin_role WHERE id = 7")
+                        .query(Integer.class)
+                        .single())
+                .isEqualTo(1);
+        assertThat(jdbc.sql("SELECT JSON_CONTAINS(permissions, '\"user:ban\"') FROM admin_role WHERE id = 4")
+                        .query(Integer.class)
+                        .single())
+                .isZero();
+        assertThat(new Browser("10.9.3.5").get("/api/admin/v1/buyers").statusCode())
+                .isEqualTo(401);
+    }
+
+    int tryLogin(Browser b, String email) throws Exception {
+        HttpResponse<String> sent = b.post("/api/buyer/v1/auth/otp/send", "{\"email\":\"" + email + "\"}");
+        if (sent.statusCode() != 200) {
+            return sent.statusCode();
+        }
+        String challengeId = body(sent).get("challengeId").asString();
+        String code = match(mail.last(email).subject(), "(\\d{6})");
+        return b.post(
+                        "/api/buyer/v1/auth/otp/verify",
+                        "{\"challengeId\":\"" + challengeId + "\",\"email\":\"" + email + "\",\"code\":\"" + code
+                                + "\"}")
+                .statusCode();
     }
 
     // ---------- HTTP 工具 ----------

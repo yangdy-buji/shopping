@@ -400,3 +400,20 @@ export const riskApi = {
   decisions: (p: { page: number; size: number; scene?: string; verdict?: string; actorId?: string }) =>
     request<S["PageResultRiskDecisionItem"]>(`${RISK}/decisions?${qs(p)}`),
 };
+
+export type BuyerItem = S["BuyerItem"];
+export type BuyerDetail = S["BuyerDetail"];
+export type BuyerHistoryItem = S["BuyerHistoryItem"];
+
+const BUYERS = "/api/admin/v1/buyers";
+
+/** 买家账号（管理后台 #13；查询 user:read，封禁 / 解封 user:ban；变更 iteration-5 #700–#709）。邮箱只返回掩码，按邮箱精确匹配。 */
+export const buyerAdminApi = {
+  search: (p: { page: number; size: number; email?: string; userId?: string; status?: string }) =>
+    request<S["PageResultBuyerItem"]>(`${BUYERS}?${qs(p)}`),
+  detail: (userId: string) => request<BuyerDetail>(`${BUYERS}/${encodeURIComponent(userId)}`),
+  ban: (userId: string, reason: string, version: number | undefined, idempotencyKey: string) =>
+    request<BuyerItem>(`${BUYERS}/${encodeURIComponent(userId)}/ban`, { method: "POST", body: { reason, version }, idempotencyKey }),
+  unban: (userId: string, reason: string, version: number | undefined, idempotencyKey: string) =>
+    request<BuyerItem>(`${BUYERS}/${encodeURIComponent(userId)}/unban`, { method: "POST", body: { reason, version }, idempotencyKey }),
+};

@@ -52,11 +52,13 @@ class BuyerAuthController {
     private final SysConfig config;
     private final String privacyVersion;
     private final boolean secureCookies;
+    private final BuyerSessionRecheck recheck;
 
     BuyerAuthController(
             AuthApi auth,
             Clock clock,
             SysConfig config,
+            BuyerSessionRecheck recheck,
             @Value("${shop.legal.privacy-version:2026-11-01}") String privacyVersion,
             @Value("${shop.security.secure-cookies:true}") boolean secureCookies) {
         this.auth = auth;
@@ -64,6 +66,7 @@ class BuyerAuthController {
         this.config = config;
         this.privacyVersion = privacyVersion;
         this.secureCookies = secureCookies;
+        this.recheck = recheck;
     }
 
     /** @param challengeToken 返回 RISK_CHALLENGE_REQUIRED（带 challengeProvider）后完成人机验证得到的令牌，可空 */
@@ -111,11 +114,12 @@ class BuyerAuthController {
         return new BuyerSessionResponse(String.valueOf(r.userId()), r.displayName(), r.newlyRegistered());
     }
 
-    @Operation(summary = "当前买家会话；未登录返回 401")
+    @Operation(summary = "当前买家会话；未登录、账号已封禁或注销返回 401（每次复核账号状态，显示名取最新）")
     @BuyerOnly
     @GetMapping("/session")
     BuyerSessionResponse session(HttpServletRequest http) {
-        SessionPrincipal p = Auth.buyer(http);
+        SessionPrincipal p = recheck.refresh(http, Auth.buyer(http))
+                .orElseThrow(() -> new BizException(CommonError.COMMON_UNAUTHENTICATED));
         return new BuyerSessionResponse(String.valueOf(p.accountId()), p.displayName(), false);
     }
 

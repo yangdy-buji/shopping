@@ -7,6 +7,13 @@ public interface BuyerApi {
 
     BuyerView getBuyer(long userId);
 
+    /**
+     * 改资料（设计 BuyerApi.updateProfile；变更 iteration-5 #705）：昵称去首尾空白、合并连续空白，1–50 字符、不含控制 / 格式字符，
+     * 不合规抛 USER_PROFILE_INVALID；与当前值相同不写库（幂等）；条件更新 WHERE version 且未注销。
+     * 一期买家没有通用上传，avatarUrl 必须为空（非空抛 USER_PROFILE_INVALID.avatarUnsupported）。返回更新后的资料。
+     */
+    BuyerView updateProfile(long userId, UpdateProfileCommand cmd);
+
     List<AddressView> listAddresses(long userId);
 
     /** 新建或编辑；同一买家最多 20 个地址。verified 表示采用了 verifyAddress 返回的标准化结果。 */
@@ -31,6 +38,9 @@ public interface BuyerApi {
             String postalCode) {}
 
     record BuyerView(long userId, String email, String nickname, String status) {}
+
+    /** @param avatarUrl 设计字段，一期不支持（须为空） */
+    record UpdateProfileCommand(String nickname, String avatarUrl) {}
 
     record SaveAddressCommand(Long addressId, Address address, boolean verified, boolean asDefault, Integer version) {}
 

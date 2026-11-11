@@ -7,6 +7,7 @@ export type AddressDto = S["AddressDto"];
 export type AddressResponse = S["AddressResponse"];
 export type VerifyResponse = S["VerifyResponse"];
 export type SessionItem = S["SessionItem"];
+export type Profile = S["ProfileResponse"];
 
 /** 账号相关接口（浏览器直接调用同域 /api/buyer，带会话 Cookie 与 XSRF 头）。 */
 export type SocialIdentity = S["SocialIdentityItem"];
@@ -41,6 +42,10 @@ export const accountApi = {
     request<BuyerSession>("/api/buyer/v1/auth/email-change/confirm-new", { method: "POST", body }),
   emailChangeUndo: (token: string) =>
     request<S["EmailChangeUndoResponse"]>("/api/buyer/v1/auth/email-change/undo", { method: "POST", body: { token } }),
+  // 资料：显示名（买家端 #19；变更 iteration-5 #705）
+  profile: () => request<Profile>("/api/buyer/v1/account/profile"),
+  updateProfile: (nickname: string) =>
+    request<Profile>("/api/buyer/v1/account/profile", { method: "PUT", body: { nickname } }),
   // 注销（一期收尾 A2，设计变更 iteration-4 #316、#317）
   closureCheck: () => request<S["ClosureCheckResponse"]>("/api/buyer/v1/account/closure-check"),
   closeAccount: (requestId: string) =>

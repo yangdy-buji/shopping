@@ -1,0 +1,96 @@
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { calls, lastDialog, pick, renderPage, serve } from "../../test-utils";
+import { BuyersPage } from "./BuyersPage";
+
+const normal = {
+  userId: "2100000000000000001",
+  maskedEmail: "j***@example.com",
+  nickname: "Jane",
+  status: "NORMAL",
+  accountStatus: "ACTIVE",
+  registerSource: "OTP",
+  createdAt: "2026-11-01T00:00:00Z",
+  lastLoginAt: "2026-11-10T00:00:00Z",
+  version: 3,
+};
+const banned = { ...normal, userId: "2100000000000000002", maskedEmail: "b***@example.com", nickname: undefined, status: "BANNED", version: 5 };
+
+const list = { items: [normal, banned], total: 2, page: 1, size: 20 };
+
+function routes(permissions: string[]) {
+  serve(
+    { path: "/api/admin/v1/session", body: { staffId: "9", name: "ops", permissions } },
+    { method: "POST", path: `/api/admin/v1/buyers/${normal.userId}/ban`, body: { ...normal, status: "BANNED", version: 4 } },
+    { method: "POST", path: `/api/admin/v1/buyers/${banned.userId}/unban`, body: { ...banned, status: "NORMAL" } },
+    {
+      path: `/api/admin/v1/buyers/${banned.userId}`,
+      body: { buyer: banned, history: [{ action: "user:buyer:ban", reason: "chargeback fraud", operatorId: "9", createdAt: "2026-11-10T00:00:00Z" }] },
+    },
+    { path: `/api/admin/v1/buyers/${normal.userId}`, body: { buyer: normal, history: [] } },
+    { path: "/api/admin/v1/buyers", body: list },
+  );
+}
+
+describe("买家账号", () => {
+  beforeEach(() => {
+    calls.length = 0;
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("列表只显示掩码邮箱，按邮箱、id 与状态查询", async () => {
+    routes(["user:read"]);
+    renderPage(<BuyersPage />);
+    expect(await screen.findByText("j***@example.com")).toBeTruthy();
+    expect(screen.getByText("已封禁")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("邮箱"), { target: { value: " Jane@Example.com " } });
+    fireEvent.change(screen.getByLabelText("买家 ID"), { target: { value: "42" } });
+    await pick("状态", "已封禁");
+    fireEvent.click(screen.getByRole("button", { name: /查\s*询/ }));
+    await waitFor(() =>
+      expect(calls.some((c) => c.path === "/api/admin/v1/buyers?page=1&size=20&email=Jane%40Example.com&userId=42&status=BANNED")).toBe(true),
+    );
+  });
+
+  it("只有 user:read 时详情不显示封禁按钮", async () => {
+    routes(["user:read"]);
+    renderPage(<BuyersPage />);
+    fireEvent.click((await screen.findAllByRole("button", { name: /详\s*情/ }))[0]);
+    const drawer = await lastDialog();
+    expect(await within(drawer).findByText("j***@example.com")).toBeTruthy();
+    expect(within(drawer).queryByRole("button", { name: /封\s*禁/ })).toBeNull();
+    expect(within(drawer).getByText("暂无记录")).toBeTruthy();
+  });
+
+  it("封禁须填写原因，带版本与幂等键提交", async () => {
+    routes(["user:read", "user:ban"]);
+    renderPage(<BuyersPage />);
+    fireEvent.click((await screen.findAllByRole("button", { name: /详\s*情/ }))[0]);
+    const drawer = await lastDialog();
+    fireEvent.click(await within(drawer).findByRole("button", { name: /封\s*禁/ }));
+    const modal = await lastDialog();
+    const ok = within(modal).getByRole("button", { name: /封\s*禁/ });
+    expect(ok.hasAttribute("disabled")).toBe(true);
+    fireEvent.change(within(modal).getByLabelText("原因"), { target: { value: " chargeback fraud " } });
+    fireEvent.click(within(modal).getByRole("button", { name: /封\s*禁/ }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/ban"))).toBe(true));
+    expect(calls.find((c) => c.method === "POST")!.body).toEqual({ reason: "chargeback fraud", version: 3 });
+  });
+
+  it("已封禁的买家显示操作记录并可解封", async () => {
+    routes(["*"]);
+    renderPage(<BuyersPage />);
+    fireEvent.click((await screen.findAllByRole("button", { name: /详\s*情/ }))[1]);
+    const drawer = await lastDialog();
+    expect(await within(drawer).findByText(/chargeback fraud/)).toBeTruthy();
+    fireEvent.click(within(drawer).getByRole("button", { name: /解\s*封/ }));
+    const modal = await lastDialog();
+    fireEvent.change(within(modal).getByLabelText("原因"), { target: { value: "appeal accepted" } });
+    fireEvent.click(within(modal).getByRole("button", { name: /解\s*封/ }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/unban"))).toBe(true));
+    expect(calls.find((c) => c.method === "POST")!.body).toEqual({ reason: "appeal accepted", version: 5 });
+  });
+});
