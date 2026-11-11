@@ -183,6 +183,20 @@ class RemainingFeaturesIntegrationTest {
                         "SELECT 58010202, 580102, 2, '([^']*+(?:''[^']*+)*+)',\\n   '([^']*+(?:''[^']*+)*+)',\\n")
                 .matcher(shippingV2);
         assertThat(v2.find()).isTrue();
+        // 品牌改名迁移（__search__vsmall_policy_rename.sql，变更 iteration-5 #640）在种子之上把正文的 Yuanyuan 换成 VS Mall
+        boolean renamed;
+        try (var files = Files.list(Path.of("../db/migration"))) {
+            renamed = files.filter(f -> f.toString().endsWith("__search__vsmall_policy_rename.sql"))
+                    .findFirst()
+                    .map(f -> {
+                        try {
+                            return Files.readString(f).contains("REPLACE(body, 'Yuanyuan', 'VS Mall')");
+                        } catch (java.io.IOException e) {
+                            throw new java.io.UncheckedIOException(e);
+                        }
+                    })
+                    .orElse(false);
+        }
         for (var r : rows) {
             boolean shipping = "580102".equals(r.group(1));
             HttpResponse<String> res =
@@ -190,7 +204,8 @@ class RemainingFeaturesIntegrationTest {
             assertThat(res.statusCode()).isEqualTo(200);
             JsonNode page = json.readTree(res.body());
             String expected = shipping ? v2.group(2) : r.group(3);
-            assertThat(page.get("body").asString()).isEqualTo(expected.replace("''", "'"));
+            String body = expected.replace("''", "'");
+            assertThat(page.get("body").asString()).isEqualTo(renamed ? body.replace("Yuanyuan", "VS Mall") : body);
             assertThat(page.get("effectiveAt").asString())
                     .startsWith(shipping ? "2026-11-10T12:00" : "2026-11-04T12:00");
             assertThat(res.headers().firstValue("Set-Cookie")).isEmpty();
