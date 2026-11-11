@@ -10,6 +10,7 @@ import com.yuanyuan.search.api.HomeApi;
 import com.yuanyuan.search.api.MerchandisingAdminApi;
 import com.yuanyuan.search.api.SearchApi.ItemCardView;
 import com.yuanyuan.search.api.SearchError;
+import com.yuanyuan.search.api.SortType;
 import com.yuanyuan.search.application.SearchCatalogSource.FrontendCategory;
 import com.yuanyuan.search.domain.FloorContent;
 import com.yuanyuan.search.infrastructure.HomeConfigMapper;
@@ -44,6 +45,10 @@ class HomeService implements HomeApi, MerchandisingAdminApi {
     static final String DRAFT = "DRAFT";
     static final String PUBLISHED = "PUBLISHED";
     static final String OFFLINE = "OFFLINE";
+    /** 首页没有任何有效楼层时的默认“新品”楼层（不落库，id 固定为 0）与其商品数。 */
+    static final long DEFAULT_FLOOR_ID = 0L;
+
+    static final int DEFAULT_FLOOR_SIZE = 24;
     private static final TypeReference<Map<String, Object>> MAP = new TypeReference<>() {};
 
     private final HomeConfigMapper floors;
@@ -103,7 +108,24 @@ class HomeService implements HomeApi, MerchandisingAdminApi {
                 log.warn("skip invalid home floor {}: {}", r.id, e.getMessage());
             }
         }
+        if (out.isEmpty() && "HOME".equals(page)) {
+            FloorView fallback = defaultFloor();
+            if (fallback != null) {
+                out.add(fallback);
+            }
+        }
         return new HomeView(page, out);
+    }
+
+    /**
+     * 首页兜底：运营未配置楼层（或全部过期 / 无效）时按上架时间取最新商品，避免新环境首页空白（主流电商首页总有商品）。
+     * 与商品楼层同口径经索引取卡片；搜索不可用时 cardsByQuery 返回空，楼层不展示。标题留空，由前端按语言显示。
+     */
+    private FloorView defaultFloor() {
+        List<ItemCardView> items = search.cardsByQuery(null, null, SortType.NEWEST, DEFAULT_FLOOR_SIZE);
+        return items.isEmpty()
+                ? null
+                : new FloorView(DEFAULT_FLOOR_ID, FloorType.PRODUCT_LIST, null, null, null, items);
     }
 
     private static boolean activeAt(HomeConfigRow r, Instant at) {
