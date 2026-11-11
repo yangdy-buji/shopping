@@ -1,0 +1,17 @@
+{
+  "_comment": "生产数据初始化：营销活动。由 scripts/ops/init-data.py 经管理后台营销中心接口幂等写入（按 type + 名称匹配，requestId 固定）；新建为草稿后上线（ACTIVE）。官网口径“Standard 满 $75 免运费”（变更 iteration-5 #662）：全店、门槛 $75、只限 STANDARD、长期有效（endAt 为空）；自营卖家出资（bearer SELLER，不设预算；PLATFORM 带资必须设预算）。已存在的活动不覆盖，只报告差异；另有其他生效中的包邮活动时提示（报价时取对买家更优者，可能盖过本活动）。金额为美元字符串。",
+  "promotions": [
+    {
+      "requestId": "init:free-shipping-standard-75",
+      "type": "FREE_SHIPPING",
+      "name": "Free standard shipping on orders $75+",
+      "freeShippingThreshold": "75.00",
+      "shippingMethods": ["STANDARD"],
+      "includeSalePrice": true,
+      "startAt": "2026-11-01T00:00:00Z",
+      "endAt": null,
+      "bearer": "SELLER",
+      "activate": true
+    }
+  ]
+}

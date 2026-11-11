@@ -9,13 +9,14 @@
 | 文件 | 内容 | 幂等键 | 写入方式 |
 | --- | --- | --- | --- |
 | `deploy/init/catalog.json` | 属性（8 个）、后台类目树（3 级，13 个类目、8 个叶子，税码与默认退货政策 30 天）、叶子类目属性模板、前台类目与绑定 | 属性 code；类目 / 前台类目 = 同一父节点下的名称 | 管理后台接口 |
-| `deploy/init/fulfillment.json` | 平台配送运费模板 Standard shipping（与迁移种子一致）；首个自营仓（`draft`，待运营提供真实地址） | 模板名称；仓库 code | 管理后台接口 |
+| `deploy/init/fulfillment.json` | 平台配送运费模板 Standard shipping（官网口径：Standard $5.95、Expedited $14.95 全美统一，与迁移种子 + V202612226601 一致）；首个自营仓（`draft`，待运营提供真实地址） | 模板名称；仓库 code | 管理后台接口 |
+| `deploy/init/promotion.json` | 营销活动：全店满 $75 免 Standard 运费（FREE_SHIPPING，长期有效，出资方 SELLER，变更 iteration-5 #662） | 活动 type + 名称（requestId 固定）；已存在不覆盖，只报告差异；草稿 / 暂停时上线 | 管理后台接口 |
 | `deploy/init/opening-inventory.json` | 期初库存（变更 iteration-4 #405）：各仓的 offer（offerId 或 sellerSku）、期初件数、单位成本；模板中的仓为 `draft`，待财务 / 运营按实盘填写 | 仓库（每仓只能录入一次，服务端拒绝第二次） | 管理后台接口 `POST /api/admin/v1/inventory/opening-balance`（需 `--opening-inventory`） |
 | `deploy/init/config.sql` | 生产默认值：`tax.stripe` 关、`web.ga4.measurement-id` 空、`tax.fallback.enabled` true。`site.legal-pages`（迁移默认开，#140）与 `trade.pay-timeout`（迁移种子 PT15M，#326）不在这里写，脚本末尾打印实际值供核对 | 主键（INSERT IGNORE，不覆盖已有值） | MySQL 客户端 |
 
 迁移已带的种子不在包内重复：业务、合规、风控运行参数（V202612225102，值等于代码默认）、承运商节假日（至 2027 年底；2028 年的须在 2027 年 Q4 补一个迁移）、运输时效、州基础税率、默认运费模板、通知模板、权限点与预置角色。
 
-**待业务确认（外部条件）**：类目树与属性是首批上线的起步结构，运营确认首批商品后替换；税码一律 `txcd_99999999`（General – Tangible Goods），专用税码由财务按 Stripe Tax 税码表与各州登记情况确认；运费价格沿用迁移种子（Standard $5.99 起、Expedited $14.99 起），运营确认；首个自营仓的地址、电话、截单时间由运营提供。迁移种子里的 `OAK1`（Oakland）是开发用占位仓，生产上线前改为真实默认仓或停用。
+**待业务确认（外部条件）**：类目树与属性是首批上线的起步结构，运营确认首批商品后替换；税码一律 `txcd_99999999`（General – Tangible Goods），专用税码由财务按 Stripe Tax 税码表与各州登记情况确认；运费按官网口径（Standard $5.95、满 $75 免运费、Expedited $14.95；用户 2026-11-10 确认），AK / HI / PR 加价与不配送规则官网未提及、保留待用户决定（iteration-5 #661）；首个自营仓的地址、电话、截单时间由运营提供。迁移种子里的 `OAK1`（Oakland）是开发用占位仓，生产上线前改为真实默认仓或停用。
 
 ## 执行
 
@@ -61,3 +62,27 @@ mysql -h <rds-endpoint> -u <admin> shop < deploy/init/config.sql                
 ## 本地验证（2026-11-02，临时 compose 项目 i4drill，空库 + 当前迁移）
 
 预演 40 项 → `--apply` 创建 36 项（含 8 个属性、13 个类目、8 个模板、7 个前台类目；另有 4 项绑定）、config.sql 打印 5 个键 → 再次 `--apply` 创建 0 项、41 项 `[OK]`、差异 0（幂等）。运费模板与迁移种子比对一致；`WH1` 因 draft 跳过并提示 `OAK1` 占位仓。
+
+## 演示数据（VS Mall 官网商品，只用于 dev / staging，变更 iteration-5 #670–#676）
+
+`scripts/ops/seed-demo-catalog.py` 经管理后台接口幂等写入官网 12 件有图商品，给买家站改版与演示用。**不是**初始化包的一部分，生产上拒绝执行（`--env` 只收 dev / staging，管理后台主机只允许回环地址或带 dev / staging 子域标签的域名，其余退出码 2）。
+
+写入内容：品牌 VS Mall；后台类目 Apparel（Tops & Tees / Knitwear / Bottoms / Accessories）、Home & Living（Pillows & Throws / Bath / Candles & Scents / Kitchen & Table），叶子税码 `txcd_99999999`、默认退货 30 天（与初始化包一致）；规格属性 color / size（缺失时新建，缺的可选值只追加）；12 件商品（名称、价格、描述取官网，官网货号作 sellerSku；Pointelle Knit Cardigan 颜色 × 尺码 6 个规格、Cotton Crew Tee 4 个尺码，其余单规格，规格货号如 `VS-AP-004-GRE-S`），图片 `{slug}-1200.webp` 经商品图片上传接口真实传到 MinIO；offer 内容审核通过、设标准价、默认仓 INBOUND 入库（默认每个 50 件，**演示用；生产的首批库存走期初库存**）、上架；前台类目同名两棵树（图标用对应商品图）并绑定；首页楼层 PRODUCT_LIST “New arrivals”（服饰 8 件）、“The home edit”（家居 4 件）并发布。
+
+幂等：按货号 sellerSku 判重，已存在的 offer 按状态只补缺的步骤（审核、定价、可售为 0 时入库、草稿上架）；入库单 requestId 固定（`vsmall-demo:inbound:{offerId}`），服务端去重，重跑不会重复入库；类目、前台类目按同一父节点下的名称，楼层按标题，已存在的跳过；**不下架、不修改**其他商品，已绑定其他类目的前台类目不覆盖，被手动下架或封禁的演示商品不重新上架。
+
+```bash
+# 1. 预演（登录后只读比对，不写入、不上传）
+scripts/ops/seed-demo-catalog.py --dry-run                                   # dev：http://localhost:8001
+scripts/ops/seed-demo-catalog.py --env staging --admin http://localhost:9001 --dry-run
+
+# 2. 写入
+scripts/ops/seed-demo-catalog.py
+scripts/ops/seed-demo-catalog.py --images ~/works/voyageseek/assets/images/products --stock 30
+```
+
+- 凭据（不打印、不入库）：密码 `SEED_ADMIN_PASSWORD`，缺省读 `~/.config/yuanyuan/{env}.secrets` 的 `BOOTSTRAP_ADMIN_PASSWORD`（首次登录改过密码的以环境变量为准）；TOTP 密钥 `--totp-file`（缺省 `~/.config/yuanyuan/{env}-admin-totp`）或 `SEED_ADMIN_TOTP_SECRET`，也可直接给一次性码 `SEED_ADMIN_TOTP`；邮箱 `SEED_ADMIN_EMAIL`，缺省 secrets 的 `BOOTSTRAP_ADMIN_EMAIL`。管理员未绑定 TOTP 时失败，不替人绑定。
+- 域名方式访问（自签名证书）时加 `--ca-file`。
+- 满 $75 包邮活动不在本脚本里：用 `scripts/ops/init-data.py --admin <地址> --apply`（`deploy/init/promotion.json`）建。
+- 图片为官网“同类商品示意图”（Representative photo），上线前须确认授权或换实拍。
+- 自测：`python3 -m unittest discover -s scripts -p test_seed_demo_catalog.py`（守卫、规格展开、幂等判定、数据与官网一致）。
