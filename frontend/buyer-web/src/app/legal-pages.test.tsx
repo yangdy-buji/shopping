@@ -14,6 +14,7 @@ import NoticePage from "./policies/notice-at-collection/page";
 import PrivacyPage, { dynamic } from "./policies/privacy/page";
 import ReturnsPage from "./policies/returns/page";
 import ShippingPage from "./policies/shipping/page";
+import { SHIPPING_LAST_UPDATED } from "@/components/legal/static/shipping";
 import TermsPage from "./policies/terms/page";
 import PrivacyChoicesPage from "./privacy-choices/page";
 
@@ -123,7 +124,8 @@ describe("法律与政策页面（已上线，2026-11-02 用户决定）", () =>
       expect(container.querySelectorAll("[data-legal-review]").length).toBe(0);
       expect(text).not.toContain("[LEGAL REVIEW]");
       expect(text).not.toMatch(/draft|pending legal review/i);
-      expect(text).toContain("Last updated: November 4, 2026");
+      // 配送政策第 2 版按官网口径重写（变更 iteration-5 #679），其余政策页仍为首版日期
+      expect(text).toContain(`Last updated: ${title === "Shipping Policy" ? SHIPPING_LAST_UPDATED : "November 4, 2026"}`);
       if (title !== "Shipping Policy" && title !== "Returns & Refunds" && title !== "Accessibility Statement") {
         expect(text, title).toContain("VoyageSeek LLC");
       }
@@ -203,7 +205,10 @@ describe("法律与政策页面（已上线，2026-11-02 用户决定）", () =>
     expect(shipping).toContain(`within ${POLICY_FACTS.delayReplyDays} days`);
     expect(shipping).toContain(`First delay of up to ${POLICY_FACTS.delayDeemedMaxDays} days`);
     expect(shipping).toContain("Mail, Internet, or Telephone Order Merchandise Rule");
-    expect(shipping).not.toMatch(/\$\d/);
+    // 第 2 版写明官网运费口径（用户 2026-11-10 决定）：Standard $5.95、满 $75 免运费、Expedited $14.95
+    expect(shipping).toContain("$5.95");
+    expect(shipping).toContain("$75");
+    expect(shipping).toContain("$14.95");
     cleanup();
     render(await PrivacyPage());
     const privacy = document.body.textContent ?? "";
