@@ -5297,6 +5297,27 @@
         ]
       }
     },
+    "/api/buyer/v1/site/free-shipping": {
+      "get": {
+        "operationId": "freeShipping",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/FreeShippingResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "全店满额包邮门槛（公开，CDN 60 秒；没有生效活动时 active = false）",
+        "tags": [
+          "buyer-site"
+        ]
+      }
+    },
     "/api/buyer/v1/site/settings": {
       "get": {
         "operationId": "settings",
@@ -8074,6 +8095,23 @@
           },
           "itemId": {
             "type": "string"
+          }
+        }
+      },
+      "FreeShippingResponse": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "shippingMethods": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "threshold": {
+            "$ref": "#/components/schemas/CouponMoney"
           }
         }
       },

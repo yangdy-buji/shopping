@@ -151,3 +151,6 @@
 
 ## 验证修复（变更 iteration-5 #590）
 - `site/BuyerCacheRevalidator` 的 JDK HttpClient 必须 `HTTP_1_1`：默认 HTTP_2 对明文 http 发 h2c 升级，buyer-web（Next.js）直接断连，失效从未成功。测试 `BuyerCacheRevalidatorTest#revalidateSucceedsAgainstServerThatDropsH2cUpgrade`（原始 socket 桩，带 Upgrade 即断连）。调明文内部服务的 JDK 客户端一律指定 HTTP_1_1；com.sun HttpServer 桩会忽略 Upgrade 头，测不出这个问题
+
+## VS Mall 改版（变更 iteration-5 #625）
+- `promotion/StoreFreeShippingController`：`GET /site/free-shipping`（@PublicEndpoint，public 60 秒，/site/ 下不下发 XSRF）→ `{active, threshold{amount,currency}, shippingMethods}`，经 promotion `StorePromotionApi`（一期卖家固定 1）；buyer-web 公告条、首页保障条、详情页据此显示包邮文案。测试 `promotion/StoreFreeShippingControllerTest`
