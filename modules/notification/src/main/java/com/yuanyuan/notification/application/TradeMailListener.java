@@ -97,8 +97,15 @@ class TradeMailListener {
             boolean taxEstimated,
             Instant paidAt) {}
 
-    /** @param tags 行标签与属性（模板选择用）；部署前登记的摘要没有，读出为空 */
-    record Line(String title, String quantity, String payAmount, Map<String, String> tags) {}
+    /**
+     * @param tags 行标签与属性（模板选择用）；部署前登记的摘要没有，读出为空
+     * @param itemAmount 单价 × 数量（优惠与税前），商品行展示它，各行相加等于 Items subtotal（变更 iteration-5 #698）；部署前登记的摘要没有，退回 payAmount
+     */
+    record Line(String title, String quantity, String payAmount, Map<String, String> tags, String itemAmount) {
+        String shown() {
+            return itemAmount == null ? payAmount : itemAmount;
+        }
+    }
 
     record PaymentDigest(String brief) {}
 
@@ -110,7 +117,12 @@ class TradeMailListener {
             if (l.extAttrs() != null) {
                 tags.putAll(l.extAttrs());
             }
-            lines.add(new Line(l.title(), l.quantity().toString(), l.payAmount().toPlainString(), tags));
+            lines.add(new Line(
+                    l.title(),
+                    l.quantity().toString(),
+                    l.payAmount().toPlainString(),
+                    tags,
+                    l.itemAmountOrPay().toPlainString()));
         }
         OrderDigest d = new OrderDigest(
                 e.bizNo(),
@@ -241,7 +253,7 @@ class TradeMailListener {
                         .append(" x ")
                         .append(l.quantity())
                         .append("  ")
-                        .append(usd(new BigDecimal(l.payAmount())))
+                        .append(usd(new BigDecimal(l.shown())))
                         .append('\n');
             }
             item = item.add(new BigDecimal(d.itemAmount()));

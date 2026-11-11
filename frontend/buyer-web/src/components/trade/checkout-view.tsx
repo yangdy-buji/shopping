@@ -417,7 +417,7 @@ function GroupSection({
 
 function CheckoutLine({ page, line, apply }: { page: PageView; line: PageComponent; apply: (a: Action[]) => Promise<unknown> }) {
   const t = useTranslations("trade.checkoutView");
-  const d = data<{ lineKey: string; title?: string; image?: string; saleAttrs?: string[]; extAttrs?: Record<string, string>; attrOptions?: AttrChoice[]; unresolvedAttrs?: string[]; quantity: string; unitPrice?: MoneyData; payAmount?: MoneyData; maxPurchasable?: string }>(line);
+  const d = data<{ lineKey: string; title?: string; image?: string; saleAttrs?: string[]; extAttrs?: Record<string, string>; attrOptions?: AttrChoice[]; unresolvedAttrs?: string[]; quantity: string; unitPrice?: MoneyData; itemAmount?: MoneyData; payAmount?: MoneyData; maxPurchasable?: string }>(line);
   const qty = findAction(line, "CHANGE_QTY");
   const remove = findAction(line, "REMOVE_LINE");
   const attrs = findAction(line, "CHANGE_LINE_ATTRS");
@@ -457,7 +457,8 @@ function CheckoutLine({ page, line, apply }: { page: PageView; line: PageCompone
           )}
         </div>
       </div>
-      <p className="shrink-0 font-medium"><MoneyText value={d.payAmount} /></p>
+      {/* 行展示税前金额（单价 × 数量）；运费、优惠、税在订单摘要（变更 iteration-5 #698） */}
+      <p className="shrink-0 font-medium"><MoneyText value={d.itemAmount ?? d.payAmount} /></p>
     </div>
   );
 }

@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { InboxBadge } from "@/components/account/inbox-badge";
 import { accountApi } from "@/lib/account";
-import { useSession } from "@/lib/session";
+import { notifySessionChanged, useSession } from "@/lib/session";
+import { notifyCartChanged } from "@/lib/trade";
 import { useTranslations } from "next-intl";
 
 function PersonIcon() {
@@ -36,7 +37,7 @@ export function AccountNav() {
         <PersonIcon />
         <span className="sr-only md:not-sr-only">{t("hi", { displayName: state.session.displayName })}</span>
       </a>
-      <button className="min-h-11 text-ink-muted hover:text-ink" onClick={() => accountApi.logout().finally(() => { router.push("/"); router.refresh(); })}>{t("signOut")}</button>
+      <button className="min-h-11 text-ink-muted hover:text-ink" onClick={() => accountApi.logout().finally(() => { notifySessionChanged(); notifyCartChanged(); router.push("/"); router.refresh(); })}>{t("signOut")}</button>
     </div>
   );
 }

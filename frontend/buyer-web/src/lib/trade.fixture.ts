@@ -202,7 +202,7 @@ export function orderDetail(overrides: Partial<OrderDetail> = {}): OrderDetail {
     subText: "Complete payment by the deadline or the order will be canceled.",
     timeline: [{ label: "Ordered", at: "2026-11-01T10:00:00Z" }],
     receiver: { name: "Ann Buyer", line1: "1 Main St", city: "Austin", state: "TX", zip: "73301" },
-    lines: [{ itemId: "9", itemType: "GOODS", title: "Air Purifier", saleAttrs: ["White"], quantity: "1", payAmount: usd("138.35") }],
+    lines: [{ itemId: "9", itemType: "GOODS", title: "Air Purifier", saleAttrs: ["White"], quantity: "1", itemAmount: usd("129.00"), payAmount: usd("138.35") }],
     price: { itemAmount: usd("129.00"), freight: usd("5.99"), tax: usd("9.35"), regulatoryFee: usd("0.27"), payAmount: usd("144.61") },
     paymentMethodBrief: "Visa •••• 4242",
     actions: [

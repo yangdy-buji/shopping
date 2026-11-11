@@ -628,6 +628,18 @@ class TradeFlowIntegrationTest {
         assertThat(detail.get("status").asString()).isEqualTo("WAIT_SHIP");
         assertThat(detail.get("statusText").asString()).isEqualTo("Ordered");
         assertThat(detail.get("paymentMethodBrief").asString()).isEqualTo("Visa •••• 4242");
+        // 商品行展示税前金额（单价 × 数量）：单行时等于价格明细的 Items，邮件商品行同一金额（变更 iteration-5 #698）
+        String lineItemAmount =
+                detail.get("lines").get(0).get("itemAmount").get("amount").asString();
+        assertThat(lineItemAmount)
+                .isEqualTo(detail.get("price").get("itemAmount").get("amount").asString());
+        assertThat(lineItemAmount)
+                .isNotEqualTo(detail.get("lines")
+                        .get(0)
+                        .get("payAmount")
+                        .get("amount")
+                        .asString());
+        assertThat(mail.last("trade.buyer@example.test").textBody()).contains("  $" + lineItemAmount + "\n");
         JsonNode list = body(buyer.get("/api/buyer/v1/orders?tab=WAIT_SHIP"));
         assertThat(list.get("total").asLong()).isEqualTo(1);
         JsonNode result = body(buyer.get("/api/buyer/v1/orders/parents/" + paidParent + "/payment-result"));
@@ -2319,6 +2331,47 @@ class TradeFlowIntegrationTest {
      * 详情页预估到手价与按邮编预计送达（iteration-4 #332–#334），经真实 HTTP：游客结果缓存，PriceChanged（提交后）失效并经 Redis 广播；
      * 预计送达可配送给窗口、受限州给原因、邮编格式 400；有 Redis 时装配的是 Redis pub/sub 实现且广播能回到订阅者。
      */
+    @Test
+    @Order(33)
+    void concurrentFirstRequestsAfterLoginMergeGuestCartOnce() throws Exception {
+        // 登录后页面与页头同时请求购物车，都带着游客令牌：游客购物车只能并入一次（不能数量翻倍，变更 iteration-5 #695）
+        Browser b = new Browser();
+        HttpResponse<String> added =
+                b.post("/api/buyer/v1/cart/items", "{\"offerId\":\"" + OFFER_A + "\",\"quantity\":\"3\"}");
+        assertThat(added.statusCode()).as(added.body()).isEqualTo(200);
+        String guestToken = b.cookie("SHOP_CART");
+        assertThat(guestToken).isNotNull();
+        String userId = login(b, "Merge.Race@Example.test");
+
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        List<java.util.concurrent.CompletableFuture<HttpResponse<String>>> calls = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            String path = i % 2 == 0 ? "/api/buyer/v1/cart" : "/api/buyer/v1/cart/count";
+            calls.add(java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                try {
+                    start.await();
+                    return b.get(path);
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            }));
+        }
+        start.countDown();
+        for (var c : calls) {
+            assertThat(c.get(30, java.util.concurrent.TimeUnit.SECONDS).statusCode())
+                    .isEqualTo(200);
+        }
+
+        assertThat(jdbc.sql("SELECT quantity FROM cart_item WHERE user_id = ? AND offer_id = ?")
+                        .param(Long.parseLong(userId))
+                        .param(OFFER_A)
+                        .query(java.math.BigDecimal.class)
+                        .single())
+                .isEqualByComparingTo("3");
+        JsonNode cart = body(b.get("/api/buyer/v1/cart"));
+        assertThat(line(cart, 0).get("data").get("quantity").asString()).isEqualTo("3");
+    }
+
     @Test
     @Order(32)
     void productPageEstimatesAndCacheInvalidation() throws Exception {

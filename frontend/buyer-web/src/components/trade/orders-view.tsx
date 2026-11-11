@@ -253,7 +253,8 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
                   {viewCode ? tr("requestARefund") : tr("returnOrRefund")}
                 </a>
               )}
-              <MoneyText value={l.payAmount} />
+              {/* 行展示税前金额（单价 × 数量），各行相加等于下方 Items；优惠与税只在价格明细里（变更 iteration-5 #698） */}
+              <MoneyText value={l.itemAmount ?? l.payAmount} />
             </span>
           </div>
         ))}
@@ -261,7 +262,17 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
       {p && (
         <dl className="max-w-sm space-y-1 text-sm" aria-label={tr("priceDetails")}>
           <div className="flex justify-between"><dt>{tr("items")}</dt><dd><MoneyText value={p.itemAmount} /></dd></div>
+          {/* 优惠逐项展示（与结算页一致），否则明细加不出合计（变更 iteration-5 #697） */}
+          {p.orderPromo && p.orderPromo.amount !== "0.00" && (
+            <div className="flex justify-between"><dt>{tr("promotions")}</dt><dd><MoneyText value={p.orderPromo} negative /></dd></div>
+          )}
+          {p.coupon && p.coupon.amount !== "0.00" && (
+            <div className="flex justify-between"><dt>{tr("coupons")}</dt><dd><MoneyText value={p.coupon} negative /></dd></div>
+          )}
           <div className="flex justify-between"><dt>{tr("shipping")}</dt><dd><MoneyText value={p.freight} /></dd></div>
+          {p.shippingDiscount && p.shippingDiscount.amount !== "0.00" && (
+            <div className="flex justify-between"><dt>{tr("shippingDiscount")}</dt><dd><MoneyText value={p.shippingDiscount} negative /></dd></div>
+          )}
           <div className="flex justify-between"><dt>{tr("salesTax")}</dt><dd><MoneyText value={p.tax} /></dd></div>
           {p.regulatoryFee && p.regulatoryFee.amount !== "0.00" && (
             <div className="flex justify-between"><dt>{tr("stateFees")}</dt><dd><MoneyText value={p.regulatoryFee} /></dd></div>

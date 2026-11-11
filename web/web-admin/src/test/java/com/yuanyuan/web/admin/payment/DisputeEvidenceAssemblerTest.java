@@ -87,6 +87,7 @@ class DisputeEvidenceAssemblerTest {
                 List.of(),
                 Money.usd("25.00"),
                 new Quantity(new BigDecimal("2")),
+                Money.usd("50.00"),
                 Money.usd("0"),
                 Money.usd("50.00"),
                 null,

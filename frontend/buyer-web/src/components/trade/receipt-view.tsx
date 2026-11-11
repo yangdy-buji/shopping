@@ -74,7 +74,7 @@ export function ReceiptView({ parentOrderNo }: { parentOrderNo: string }) {
                 </td>
                 <td className="py-1 text-right">{l.quantity}</td>
                 <td className="py-1 text-right"><MoneyText value={l.unitPrice} /></td>
-                <td className="py-1 text-right"><MoneyText value={l.payAmount} /></td>
+                <td className="py-1 text-right"><MoneyText value={l.itemAmount ?? l.payAmount} /></td>
               </tr>
             )),
           )}
