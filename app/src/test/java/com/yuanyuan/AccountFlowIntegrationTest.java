@@ -483,7 +483,7 @@ class AccountFlowIntegrationTest {
         assertThat(body(settings).get("legalPages").asBoolean()).isTrue();
         assertThat(body(settings).get("ga4MeasurementId").isNull()).isTrue();
         assertThat(body(settings).get("legalEntityName").asString()).isEqualTo("VoyageSeek LLC");
-        assertThat(body(settings).get("legalContactEmail").asString()).isEqualTo("founder@voyageseekllc.com");
+        assertThat(body(settings).get("legalContactEmail").asString()).isEqualTo("support@voyageseekllc.com");
         // 迁移 V202612222404 写入了用户提供的邮寄地址（PR #103 未同步本断言）
         assertThat(body(settings).get("legalAddress").asString()).isEqualTo("30 N Gould St Ste N, Sheridan, WY 82801");
         assertThat(settings.headers().firstValue("Cache-Control").orElse("")).contains("public");
@@ -513,7 +513,7 @@ class AccountFlowIntegrationTest {
                 .update();
         setGa4Id("");
         setConfig("site.legal.address", "");
-        setConfig("site.legal.contact-email", "founder@voyageseekllc.com");
+        setConfig("site.legal.contact-email", "support@voyageseekllc.com");
         setConfig("site.legal.entity-name", "VoyageSeek LLC");
         featureFlags.invalidate();
         sysConfig.invalidate();
