@@ -1233,7 +1233,8 @@
     },
     "announcementBar": {
       "returns": "{days}-day returns",
-      "shipsFromUs": "Ships from the US"
+      "shipsFromUs": "Ships from the US",
+      "dismiss": "Dismiss announcement"
     },
     "headerActions": {
       "savedItems": "Saved items",

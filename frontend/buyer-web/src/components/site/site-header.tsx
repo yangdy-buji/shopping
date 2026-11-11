@@ -6,6 +6,7 @@ import { POLICY_FACTS } from "@/lib/legal";
 import { freeShippingText, type StoreFreeShipping } from "@/lib/site";
 import { BrandMark, Wordmark } from "./brand-logo";
 import { DeliveryZip } from "./delivery-zip";
+import { DismissibleBar } from "./dismissible-bar";
 import { HeaderActions } from "./header-actions";
 
 /** 页头顶层类目导航最多展示的前台类目数（其余从 “All categories” 进入）。 */
@@ -23,10 +24,13 @@ export function AnnouncementBar({ freeShipping }: { freeShipping: StoreFreeShipp
     t("returns", { days: String(POLICY_FACTS.returnWindowDays) }),
     t("shipsFromUs"),
   ].filter((x): x is string => !!x);
+  const text = items.join(" · ");
   return (
-    <p className="bg-highlight px-4 py-2.5 text-center text-sm font-medium text-ink" data-testid="announcement-bar">
-      {items.join(" · ")}
-    </p>
+    <DismissibleBar text={text} dismissLabel={t("dismiss")}>
+      <p className="px-14 py-2.5 text-center text-sm font-medium text-ink" data-testid="announcement-bar">
+        {text}
+      </p>
+    </DismissibleBar>
   );
 }
 

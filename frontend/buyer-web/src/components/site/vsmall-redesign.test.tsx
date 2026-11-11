@@ -12,6 +12,7 @@ import { offerFixture, pageFixture } from "@/lib/product.fixture";
 import { freeShippingAmount, freeShippingText, freeShippingTitle, parseFreeShipping, type StoreFreeShipping } from "@/lib/site";
 import { testT } from "@/test/i18n";
 import { countText, HeaderActions } from "./header-actions";
+import { ANNOUNCEMENT_DISMISS_KEY } from "./dismissible-bar";
 import { AnnouncementBar, SiteHeader } from "./site-header";
 
 let pathname = "/";
@@ -83,6 +84,38 @@ describe("公告条与页头（#622、#623）", () => {
     expect(screen.getByTestId("announcement-bar").textContent).toBe("Free standard shipping on orders $75+ · 30-day returns · Ships from the US");
     rerender(<AnnouncementBar freeShipping={null} />);
     expect(screen.getByTestId("announcement-bar").textContent).toBe("30-day returns · Ships from the US");
+  });
+
+  it("公告条可关闭：关闭后本浏览器记住同一内容，内容变了重新出现（#687）", async () => {
+    window.localStorage.clear();
+    const { unmount } = render(<AnnouncementBar freeShipping={STANDARD_75} />);
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss announcement" }));
+    expect(screen.queryByTestId("announcement-bar")).toBeNull();
+    expect(window.localStorage.getItem(ANNOUNCEMENT_DISMISS_KEY)).toBe("Free standard shipping on orders $75+ · 30-day returns · Ships from the US");
+    unmount();
+    // 再次访问：同一内容挂载后隐藏
+    const again = render(<AnnouncementBar freeShipping={STANDARD_75} />);
+    await waitFor(() => expect(screen.queryByTestId("announcement-bar")).toBeNull());
+    again.unmount();
+    // 公告内容变了（如包邮活动结束）：重新显示
+    render(<AnnouncementBar freeShipping={null} />);
+    expect(screen.getByTestId("announcement-bar").textContent).toBe("30-day returns · Ships from the US");
+    window.localStorage.clear();
+  });
+
+  it("存储不可用时公告照常显示、关闭只在本页生效", () => {
+    const spy = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    const set = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    render(<AnnouncementBar freeShipping={null} />);
+    expect(screen.getByTestId("announcement-bar")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss announcement" }));
+    expect(screen.queryByTestId("announcement-bar")).toBeNull();
+    spy.mockRestore();
+    set.mockRestore();
   });
 
   it("标志链接、搜索框、顶层类目导航", () => {
