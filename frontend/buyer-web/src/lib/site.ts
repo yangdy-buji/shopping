@@ -32,7 +32,7 @@ export interface ConsentBannerConfig {
 export const DEFAULT_CONSENT_CONFIG: ConsentBannerConfig = { bannerEnabled: true };
 
 /**
- * 内置默认值与迁移一致（后端未配置或不可用时兜底；联系邮箱按迁移 V202612226205 改为官网口径，变更 iteration-5 #641）。
+ * 内置默认值与迁移一致（后端未配置或不可用时兜底；联系邮箱按迁移 V202612226705 改为官网口径，变更 iteration-5 #641）。
  * 实体名依据告警邮箱域名 voyageseekllc.com 推断，须用户确认（docs/legal/review-checklist.md）。
  */
 export const DEFAULT_LEGAL_IDENTITY: LegalIdentity = {
