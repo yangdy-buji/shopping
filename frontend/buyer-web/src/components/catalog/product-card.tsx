@@ -1,10 +1,10 @@
 import { formatMoney as format, type Money } from "@yuanyuan/api-client";
 import clsx from "clsx";
 import Link from "next/link";
-import { productHref, type ItemCard, type MoneyDto } from "@/lib/catalog";
+import { productHref, quickAddMode, type ItemCard, type MoneyDto } from "@/lib/catalog";
 import { useTranslations } from "next-intl";
 import { CardFavoriteButton } from "./card-favorite-button";
-import { CardQuickAdd, quickAddMode } from "./card-quick-add";
+import { CardQuickAdd } from "./card-quick-add";
 
 function formatMoney(m: MoneyDto): string {
   return format({ amount: m.amount ?? "0", currency: m.currency ?? "USD" } satisfies Money);

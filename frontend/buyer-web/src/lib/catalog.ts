@@ -137,3 +137,23 @@ export function findCategoryPath(tree: CategoryNode[], id: string): CategoryNode
   }
   return undefined;
 }
+
+/**
+ * 列表卡片该显示什么（变更 iteration-5 #690）：一键加购 / 选规格 / 都不显示（无货、多卖家、含非实物、缺 offer）。
+ * 放在普通模块而不是 "use client" 文件里：商品卡是服务端组件，服务端不能调用客户端模块导出的函数（#694）。
+ */
+export function quickAddMode(item: {
+  lowestOfferId?: string;
+  inStock?: boolean;
+  variantCount?: number;
+  offerCount?: number;
+  fulfillmentTypes?: string[];
+}): "add" | "options" | null {
+  if (!item.inStock || !item.lowestOfferId) return null;
+  // 服务券、数字凭证的购买前条款（不可退、查看后不退）须在详情页看到，不在列表直接加购
+  const physicalOnly = (item.fulfillmentTypes ?? []).length > 0 && item.fulfillmentTypes!.every((f) => f === "PHYSICAL");
+  if (!physicalOnly) return null;
+  if ((item.variantCount ?? 1) > 1) return "options";
+  if ((item.offerCount ?? 1) > 1) return null;
+  return "add";
+}
