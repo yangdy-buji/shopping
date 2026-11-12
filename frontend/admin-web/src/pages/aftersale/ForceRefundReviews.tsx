@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Input, Modal, Segmented, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
-import { AFS_TYPE, FORCE_REVIEW_STATUS, aftersaleAdminApi, fmt, type AfsForceRefundReview } from "./aftersaleApi";
+import { AFS_REASON, AFS_TYPE, FORCE_REVIEW_STATUS, aftersaleAdminApi, fmt, label, type AfsForceRefundReview } from "./aftersaleApi";
 import { t } from "../../i18n";
 
 /**
@@ -71,7 +71,7 @@ export function ForceRefundReviews() {
           {
             title: t("原因"),
             dataIndex: "reasonCode",
-            render: (v: string, r) => [v, r.description, r.caseNo].filter(Boolean).join(" · "),
+            render: (v: string, r) => [v ? label(AFS_REASON, v) : "", r.description, r.caseNo].filter(Boolean).join(" · "),
           },
           { title: t("发起人"), dataIndex: "requestedBy" },
           {

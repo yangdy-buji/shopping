@@ -22,9 +22,22 @@ import {
 import { useState } from "react";
 import { useStaffSession } from "../../session";
 import {
+  AFS_ACTION,
+  AFS_ACTOR,
+  AFS_REASON,
+  AFS_REFUND_STATUS,
   AFS_STATUS,
   AFS_TYPE,
+  GIFT_HANDLING,
+  GIFT_RESULT,
   INSPECT_RESULTS,
+  ITEM_TYPE,
+  LABEL_ISSUE,
+  RETURN_METHOD,
+  RISK_FLAG,
+  SYSTEM_TRIGGER,
+  TRACK_EXCEPTION,
+  label,
   QUEUES,
   aftersaleAdminApi,
   fmt,
@@ -35,6 +48,8 @@ import {
   type ItemAmountInput,
 } from "./aftersaleApi";
 import { ForceRefundReviews } from "./ForceRefundReviews";
+
+const INSPECT_LABELS: Record<string, string> = Object.fromEntries(INSPECT_RESULTS);
 import { t } from "../../i18n";
 
 /** 强制退款复核页签（迭代 4 #123）：只对有 aftersale:force_refund 的员工显示。 */
@@ -108,11 +123,11 @@ export function AftersalePage() {
               <Space size={4}>
                 <Tag color={AFS_STATUS[v]?.color}>{AFS_STATUS[v]?.label ?? v}</Tag>
                 {r.refundStatus === "FAILED" || r.refundStatus === "OFFLINE_PENDING" ? <Tag color="red">{t("退款失败")}</Tag> : null}
-                {r.riskFlag ? <Tag color="volcano">{r.riskFlag}</Tag> : null}
+                {r.riskFlag ? <Tag color="volcano">{label(RISK_FLAG, r.riskFlag)}</Tag> : null}
               </Space>
             ),
           },
-          { title: t("原因"), dataIndex: "reasonCode" },
+          { title: t("原因"), dataIndex: "reasonCode", render: (v?: string) => label(AFS_REASON, v) },
           { title: t("商品"), dataIndex: "firstItemTitle" },
           { title: t("申请金额"), dataIndex: "applyAmount", render: fmt },
           { title: t("节点截止"), dataIndex: "nodeDeadlineAt", render: (v: string) => (v ? new Date(v).toLocaleString("zh-CN") : "—") },
@@ -159,18 +174,21 @@ function AftersaleDrawer({ aftersaleNo, onClose }: { aftersaleNo: string; onClos
             <Descriptions.Item label={t("类型")}>{AFS_TYPE[d.summary?.type ?? ""]}</Descriptions.Item>
             <Descriptions.Item label={t("订单号")}>{d.summary?.orderNo}</Descriptions.Item>
             <Descriptions.Item label={t("原因")}>
-              {d.summary?.reasonCode}（{d.responsibility === "BUYER" ? t("买家责任") : t("卖家责任")}）
+              {label(AFS_REASON, d.summary?.reasonCode)}（{d.responsibility === "BUYER" ? t("买家责任") : t("卖家责任")}）
             </Descriptions.Item>
-            <Descriptions.Item label={t("发起")}>{d.summary?.initiator}{d.systemTrigger ? ` · ${d.systemTrigger}` : ""}</Descriptions.Item>
+            <Descriptions.Item label={t("发起")}>
+              {label(AFS_ACTOR, d.summary?.initiator)}
+              {d.systemTrigger ? ` · ${label(SYSTEM_TRIGGER, d.systemTrigger)}` : ""}
+            </Descriptions.Item>
             <Descriptions.Item label={t("政策内")}>{d.summary?.policyIn ? t("是") : t("否")}</Descriptions.Item>
             <Descriptions.Item label={t("退款总额")}>{fmt(d.summary?.refundTotal)}</Descriptions.Item>
-            <Descriptions.Item label={t("退款状态")}>{d.summary?.refundStatus ?? "—"}</Descriptions.Item>
+            <Descriptions.Item label={t("退款状态")}>{label(AFS_REFUND_STATUS, d.summary?.refundStatus)}</Descriptions.Item>
             <Descriptions.Item label={t("退运费")}>{fmt(d.refundFreight)}</Descriptions.Item>
             <Descriptions.Item label={t("面单费（扣）")}>{fmt(d.returnLabelFee)}</Descriptions.Item>
             <Descriptions.Item label={t("赠品扣减")}>{fmt(d.giftDeduction)}</Descriptions.Item>
             <Descriptions.Item label={t("卖家承担运费")}>{fmt(d.sellerBorneFreight)}</Descriptions.Item>
             {d.caseNo && <Descriptions.Item label={t("客服工单")}>{d.caseNo}</Descriptions.Item>}
-            {d.summary?.riskFlag && <Descriptions.Item label={t("风控标记")}>{d.summary.riskFlag}</Descriptions.Item>}
+            {d.summary?.riskFlag && <Descriptions.Item label={t("风控标记")}>{label(RISK_FLAG, d.summary.riskFlag)}</Descriptions.Item>}
             {d.description && <Descriptions.Item label={t("说明")} span={2}>{d.description}</Descriptions.Item>}
           </Descriptions>
           <Table
@@ -180,7 +198,7 @@ function AftersaleDrawer({ aftersaleNo, onClose }: { aftersaleNo: string; onClos
             dataSource={d.items}
             columns={[
               { title: t("商品"), dataIndex: "title" },
-              { title: t("类型"), dataIndex: "itemType" },
+              { title: t("类型"), dataIndex: "itemType", render: (v?: string) => label(ITEM_TYPE, v) },
               { title: t("件数"), dataIndex: "quantity" },
               { title: t("按件上限"), dataIndex: "maxRefundable", render: fmt },
               { title: t("申请"), dataIndex: "applyAmount", render: fmt },
@@ -196,21 +214,21 @@ function AftersaleDrawer({ aftersaleNo, onClose }: { aftersaleNo: string; onClos
               dataSource={d.gifts}
               columns={[
                 { title: t("赠品"), dataIndex: "title" },
-                { title: t("处理"), dataIndex: "handling" },
-                { title: t("结果"), dataIndex: "result" },
+                { title: t("处理"), dataIndex: "handling", render: (v?: string) => label(GIFT_HANDLING, v) },
+                { title: t("结果"), dataIndex: "result", render: (v?: string) => label(GIFT_RESULT, v) },
                 { title: t("不退回扣减"), dataIndex: "deductValue", render: fmt },
               ]}
             />
           )}
           {d.returnShipment && (
             <Descriptions column={2} size="small" title={t("退货物流与验收")}>
-              <Descriptions.Item label={t("方式")}>{d.returnShipment.method}</Descriptions.Item>
+              <Descriptions.Item label={t("方式")}>{label(RETURN_METHOD, d.returnShipment.method)}</Descriptions.Item>
               <Descriptions.Item label={t("运单")}>{`${d.returnShipment.carrierCode ?? ""} ${d.returnShipment.trackingNo ?? ""}`}</Descriptions.Item>
               <Descriptions.Item label={t("签收")}>{d.returnShipment.signedAt ? new Date(d.returnShipment.signedAt).toLocaleString("zh-CN") : "—"}</Descriptions.Item>
-              <Descriptions.Item label={t("验收")}>{d.returnShipment.inspectResult ?? "—"}</Descriptions.Item>
+              <Descriptions.Item label={t("验收")}>{label(INSPECT_LABELS, d.returnShipment.inspectResult)}</Descriptions.Item>
               {/* 面单失败（RETRYING / FAILED）与退货包裹轨迹异常（EXCEPTION / RETURN_TO_SENDER），变更 iteration-5 #711、#713 */}
-              {d.returnShipment.labelIssue && <Descriptions.Item label={t("面单问题")}>{d.returnShipment.labelIssue}</Descriptions.Item>}
-              {d.returnShipment.trackException && <Descriptions.Item label={t("轨迹异常")}>{d.returnShipment.trackException}</Descriptions.Item>}
+              {d.returnShipment.labelIssue && <Descriptions.Item label={t("面单问题")}>{label(LABEL_ISSUE, d.returnShipment.labelIssue)}</Descriptions.Item>}
+              {d.returnShipment.trackException && <Descriptions.Item label={t("轨迹异常")}>{label(TRACK_EXCEPTION, d.returnShipment.trackException)}</Descriptions.Item>}
             </Descriptions>
           )}
           {canSeeRisk && <BuyerRisk detail={d} />}
@@ -234,7 +252,7 @@ function AftersaleDrawer({ aftersaleNo, onClose }: { aftersaleNo: string; onClos
               items={(d.timeline ?? []).map((l) => ({
                 children: (
                   <>
-                    {`${l.at ? new Date(l.at).toLocaleString("zh-CN") : ""} ${l.actorType} ${l.action}${l.content ? ` · ${l.content}` : ""}${
+                    {`${l.at ? new Date(l.at).toLocaleString("zh-CN") : ""} ${label(AFS_ACTOR, l.actorType)} ${label(AFS_ACTION, l.action)}${l.content ? ` · ${l.content}` : ""}${
                       l.proposedAmount ? ` · ${fmt(l.proposedAmount)}` : ""
                     }`}
                     <EvidenceLinks urls={l.evidenceUrls} />
@@ -536,8 +554,13 @@ function CreateModal({ mode, onClose }: { mode: "onBehalf" | "sellerRefund"; onC
             <Select aria-label={t("类型")} options={Object.entries(AFS_TYPE).map(([value, label]) => ({ value, label }))} />
           </Form.Item>
         )}
-        <Form.Item name="reasonCode" label={t("原因代码")}>
-          <Input aria-label={t("原因代码")} />
+        <Form.Item name="reasonCode" label={t("原因")}>
+          <Select
+            aria-label={t("原因")}
+            showSearch
+            optionFilterProp="label"
+            options={Object.entries(AFS_REASON).map(([value, text]) => ({ value, label: text }))}
+          />
         </Form.Item>
         <Form.Item name="description" label={t("说明")}>
           <Input aria-label={t("说明")} />

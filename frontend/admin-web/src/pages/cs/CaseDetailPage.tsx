@@ -4,8 +4,12 @@ import { App, Button, Card, Col, Descriptions, Empty, Form, Input, Modal, Radio,
 import { useState } from "react";
 import { useParams } from "react-router";
 import {
+  CASE_ACTOR,
+  CASE_CHANNEL,
+  CASE_EVENT,
   CASE_STATUS,
   CASE_TYPE,
+  REQUESTER_TYPE,
   COMP_STATUS,
   MANUAL_RESOLUTION_CODES,
   RESOLUTION_CODES,
@@ -81,10 +85,10 @@ export function CaseDetailPage() {
             </Descriptions.Item>
             <Descriptions.Item label={t("主题")}>{s.subject}</Descriptions.Item>
             <Descriptions.Item label={t("渠道 / 优先级")}>
-              {s.channel} / {s.priority}
+              {CASE_CHANNEL[s.channel ?? ""] ?? s.channel} / {s.priority}
             </Descriptions.Item>
             <Descriptions.Item label={t("请求方")}>
-              {d.requesterType} {d.requesterId !== "0" ? d.requesterId : ""}
+              {REQUESTER_TYPE[d.requesterType ?? ""] ?? d.requesterType} {d.requesterId !== "0" ? d.requesterId : ""}
               {(d.requesterType === "GUEST" || d.requesterType === "RIGHTS_HOLDER") && <GuestContact caseNo={s.caseNo ?? ""} />}
               {d.requesterType === "GUEST" && <GuestReply caseNo={s.caseNo ?? ""} />}
             </Descriptions.Item>
@@ -112,7 +116,7 @@ export function CaseDetailPage() {
               color: e.visibleTo === "INTERNAL" ? "gray" : "blue",
               children: (
                 <div>
-                  <b>{e.eventType}</b> · {e.actorType}
+                  <b>{CASE_EVENT[e.eventType ?? ""] ?? e.eventType}</b> · {CASE_ACTOR[e.actorType ?? ""] ?? e.actorType}
                   {e.actorId ? ` ${e.actorId}` : ""} · {VISIBILITY[e.visibleTo ?? ""] ?? e.visibleTo} · {time(e.at)}
                   {e.content && <div style={{ whiteSpace: "pre-wrap" }}>{e.content}</div>}
                 </div>

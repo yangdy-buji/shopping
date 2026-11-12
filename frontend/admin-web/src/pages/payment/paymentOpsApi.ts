@@ -24,6 +24,42 @@ export const REFUND_STATUS: Record<string, { label: string; color: string }> = {
   OFFLINE_DONE: { label: t("线下已退款"), color: "green" },
 };
 
+/** 退款业务类型（RefundBizType）；退款单列表与详情走字典显示（UAT §6.2 第 9 条，变更 iteration-5 #756）。 */
+export const REFUND_BIZ_TYPE: Record<string, string> = {
+  AFTERSALE: t("售后退款"),
+  PAID_AFTER_CLOSED: t("关单后到账退款"),
+  DUPLICATE_PAYMENT: t("重复支付退款"),
+  ADDRESS_CHANGE: t("改地址差额退款"),
+};
+
+/** 渠道尝试状态。 */
+export const ATTEMPT_STATUS: Record<string, string> = {
+  PENDING: t("待发送"),
+  PROCESSING: t("处理中"),
+  SUCCEEDED: t("成功"),
+  FAILED: t("失败"),
+  CANCELED: t("已取消"),
+};
+
+/** 常见退款失败码（Stripe failure_reason、PayPal、人工标记）；显示为“说明（原码）”，原码留着便于到渠道后台核对。 */
+export const REFUND_FAIL_CODE: Record<string, string> = {
+  expired_or_canceled_card: t("卡已过期或注销"),
+  lost_or_stolen_card: t("卡已挂失"),
+  insufficient_funds: t("商户余额不足"),
+  declined: t("渠道拒绝"),
+  charge_for_pending_refund_disputed: t("该笔交易有拒付争议"),
+  merchant_request: t("商户撤回"),
+  unknown: t("渠道未说明原因"),
+  REFUND_TIME_LIMIT_EXCEEDED: t("超过 PayPal 退款期限"),
+  MANUAL_FAILED: t("人工核对后标记失败"),
+};
+
+export const failCodeText = (code?: string | null) => (!code ? "—" : REFUND_FAIL_CODE[code] ? `${REFUND_FAIL_CODE[code]}（${code}）` : code);
+
+/** 退款原因：售后退款为售后原因码，其余为业务类型名。 */
+export const refundReasonText = (reason: string | null | undefined, reasonDict: Record<string, string>) =>
+  !reason ? "—" : (reasonDict[reason] ?? REFUND_BIZ_TYPE[reason] ?? reason);
+
 export const DIFF_STATUS: Record<string, { label: string; color: string }> = {
   PENDING_NEXT_DAY: { label: t("待次日复核"), color: "default" },
   OPEN: { label: t("待处理"), color: "red" },

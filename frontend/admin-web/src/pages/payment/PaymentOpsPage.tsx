@@ -21,12 +21,17 @@ import {
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { useStaffSession } from "../../session";
+import { AFS_REASON } from "../aftersale/aftersaleApi";
 import {
+  ATTEMPT_STATUS,
+  failCodeText,
   money,
   OFFLINE_CHANNELS,
   PAY_STATUS,
   paymentOpsApi,
+  REFUND_BIZ_TYPE,
   REFUND_STATUS,
+  refundReasonText,
   time,
   type PayOrderRow,
   type PayRefundRow,
@@ -115,14 +120,14 @@ function RefundsTab() {
               </Button>
             ),
           },
-          { title: tr("业务"), render: (_, r) => `${r.bizType ?? ""} ${r.bizNo ?? ""}` },
+          { title: tr("业务"), render: (_, r) => `${REFUND_BIZ_TYPE[r.bizType ?? ""] ?? r.bizType ?? ""} ${r.bizNo ?? ""}` },
           { title: tr("金额"), dataIndex: "amount", render: money },
           {
             title: tr("状态"),
             dataIndex: "status",
             render: (v: string) => <Tag color={REFUND_STATUS[v]?.color}>{REFUND_STATUS[v]?.label ?? v}</Tag>,
           },
-          { title: tr("失败码"), dataIndex: "failCode", render: (v?: string) => v ?? "—" },
+          { title: tr("失败原因"), dataIndex: "failCode", render: (v?: string) => failCodeText(v) },
           { title: tr("尝试次数"), dataIndex: "attemptCount" },
           { title: tr("创建时间"), dataIndex: "createdAt", render: time },
         ]}
@@ -170,10 +175,12 @@ function RefundDrawer({ refundNo, onClose }: { refundNo: string; onClose: () => 
             <Descriptions.Item label={tr("金额")}>{money(d.refund?.amount)}</Descriptions.Item>
             <Descriptions.Item label={tr("父单号")}>{d.parentOrderNo ?? "—"}</Descriptions.Item>
             <Descriptions.Item label={tr("支付单号")}>{d.refund?.payNo}</Descriptions.Item>
-            <Descriptions.Item label={tr("业务")}>{`${d.refund?.bizType ?? ""} ${d.refund?.bizNo ?? ""}`}</Descriptions.Item>
+            <Descriptions.Item label={tr("业务")}>
+              {`${REFUND_BIZ_TYPE[d.refund?.bizType ?? ""] ?? d.refund?.bizType ?? ""} ${d.refund?.bizNo ?? ""}`}
+            </Descriptions.Item>
             <Descriptions.Item label={tr("方式")}>{d.refund?.method === "OFFLINE" ? tr("线下") : tr("原路退回")}</Descriptions.Item>
             <Descriptions.Item label={tr("原因")} span={2}>
-              {d.reason ?? "—"}
+              {refundReasonText(d.reason, AFS_REASON)}
             </Descriptions.Item>
           </Descriptions>
           <Typography.Title level={5}>{tr("渠道尝试")}</Typography.Title>
@@ -185,8 +192,8 @@ function RefundDrawer({ refundNo, onClose }: { refundNo: string; onClose: () => 
             columns={[
               { title: tr("序号"), dataIndex: "seq" },
               { title: tr("尝试号"), dataIndex: "attemptNo" },
-              { title: tr("状态"), dataIndex: "status" },
-              { title: tr("失败码"), dataIndex: "failCode", render: (v?: string) => v ?? "—" },
+              { title: tr("状态"), dataIndex: "status", render: (v?: string) => ATTEMPT_STATUS[v ?? ""] ?? v ?? "—" },
+              { title: tr("失败原因"), dataIndex: "failCode", render: (v?: string) => failCodeText(v) },
               { title: tr("永久失败"), dataIndex: "permanentFailure", render: (v: boolean) => (v ? tr("是") : tr("否")) },
               { title: tr("重发次数"), dataIndex: "retryCount" },
               { title: tr("时间"), dataIndex: "createdAt", render: time },

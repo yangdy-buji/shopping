@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { calls, lastDialog, pick, renderPage, serve } from "../../test-utils";
+import { failCodeText, refundReasonText } from "./paymentOpsApi";
 import { PaymentOpsPage } from "./PaymentOpsPage";
 import { ReconcilePage, utcYesterday } from "./ReconcilePage";
 
@@ -42,6 +43,16 @@ describe("支付与退款", () => {
     vi.unstubAllGlobals();
   });
 
+  it("失败码与退款原因的字典：已登记的显示说明，未登记的原样显示", () => {
+    expect(failCodeText("lost_or_stolen_card")).toBe("卡已挂失（lost_or_stolen_card）");
+    expect(failCodeText("brand_new_code")).toBe("brand_new_code");
+    expect(failCodeText(undefined)).toBe("—");
+    expect(refundReasonText("DEFECTIVE", { DEFECTIVE: "质量问题" })).toBe("质量问题");
+    expect(refundReasonText("DUPLICATE_PAYMENT", {})).toBe("重复支付退款");
+    expect(refundReasonText("free text", {})).toBe("free text");
+    expect(refundReasonText(null, {})).toBe("—");
+  });
+
   it("退款失败邮件的链接（UAT E24）：按 URL 的状态与退款单号筛选", async () => {
     serve(
       session(["payment:read"]),
@@ -79,8 +90,12 @@ describe("支付与退款", () => {
     );
     renderPage(<PaymentOpsPage />);
     fireEvent.click(await screen.findByRole("button", { name: "RF1" }));
+    // 业务类型与失败码走字典（UAT §6.2 第 9 条）
+    expect(screen.getByText("售后退款 AS1")).toBeTruthy();
+    expect(screen.getAllByText("卡已过期或注销（expired_or_canceled_card）").length).toBeGreaterThan(0);
     const drawer = await lastDialog();
     expect(await within(drawer).findByText("RA1")).toBeTruthy();
+    expect(within(drawer).getByText("失败")).toBeTruthy();
     expect(within(drawer).getByRole("button", { name: "重试退款" })).toBeTruthy();
     fireEvent.click(within(drawer).getByRole("button", { name: "登记线下退款" }));
     const modal = await lastDialog();

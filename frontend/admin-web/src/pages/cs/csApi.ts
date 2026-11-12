@@ -135,6 +135,51 @@ export const CASE_STATUS: Record<string, { label: string; color: string }> = {
   REOPENED: { label: t("已重开"), color: "magenta" },
 };
 
+/** 工单渠道、请求方、时间线事件与操作方走字典显示（UAT §6.2 第 9 条，变更 iteration-5 #756）；未登记的值原样显示。 */
+export const CASE_CHANNEL: Record<string, string> = {
+  WEB: t("网站"),
+  EMAIL: t("邮件"),
+  CHAT: t("在线聊天"),
+  PHONE: t("电话"),
+  SYSTEM: t("系统"),
+};
+
+export const REQUESTER_TYPE: Record<string, string> = {
+  BUYER: t("买家"),
+  SELLER: t("商家"),
+  RIGHTS_HOLDER: t("权利人"),
+  GUEST: t("游客"),
+};
+
+export const CASE_ACTOR: Record<string, string> = {
+  BUYER: t("买家"),
+  SELLER: t("商家"),
+  AGENT: t("客服"),
+  ADMIN: t("员工"),
+  GUEST: t("游客"),
+  RIGHTS_HOLDER: t("权利人"),
+  SYSTEM: t("系统"),
+};
+
+export const CASE_EVENT: Record<string, string> = {
+  CREATED: t("创建"),
+  ASSIGNED: t("分派"),
+  TRANSFERRED: t("转队列"),
+  STATUS_CHANGED: t("状态变更"),
+  NOTE: t("内部备注"),
+  REPLY: t("回复"),
+  REQUESTER_REPLY: t("请求方回复"),
+  LINKED: t("关联单据"),
+  CONVERSATION_LINKED: t("关联外部会话"),
+  COMPENSATION: t("赔付"),
+  RESOLVED: t("结案"),
+  REOPENED: t("重开"),
+  RATED: t("评价"),
+  RULED: t("投诉判定"),
+  TAKEDOWN: t("下架处置"),
+  SLA_BREACHED: t("超出时限"),
+};
+
 export const CASE_TYPE: Record<string, string> = {
   INQUIRY: t("咨询"),
   COMPLAINT: t("投诉"),
