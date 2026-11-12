@@ -84,3 +84,7 @@
 - `CogsLedgerListener.on(StockValueChanged)`（eventId 幂等）。INVENTORY_ASSET 不再只有贷方；残次零账面（报损时转入损失，处置不记账）
 - 未做：向供应商付款（借 PURCHASE_PAYABLE 贷 PLATFORM_BANK）随财务付款登记；RTV / LIQUIDATE 回收金额不入账
 - 测试 `domain/InventoryPostingRulesTest`
+
+## UAT 对账修复（2026-11-11，变更 iteration-5 #726、#727，请用户确认）
+- 唯一的同步写接口 `api/InventoryOpeningApi.postOpeningValuation`（`application/InventoryOpeningService`）：期初库存估值补记，`PostingRules.forOpeningValuation` 凭证 INVENTORY / OPENING-VALUATION、固定来源键 `settlement:opening-inventory-valuation:v1`（全库一次），借 INVENTORY_ASSET 贷 OPENING_BALANCE_EQUITY（负数反向），凭证日期为记账当时；金额由报表试算、web-admin 调用
+- 测试 `domain/OpeningValuationPostingRulesTest`、`application/InventoryOpeningServiceTest`
