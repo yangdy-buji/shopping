@@ -78,3 +78,6 @@
 - api `StorePromotionApi.storeFreeShipping(sellerId)` → `Optional<StoreFreeShippingView>`（promotionId、threshold、shippingMethods、includeSalePrice）；调用方 web-buyer `/site/free-shipping`
 - 实现 `application.StoreFreeShippingService`：`PromotionCatalog.active`（与计价同一生效判定）中 FREE_SHIPPING、范围不限（不圈品、无排除、履约类型不限或含 PHYSICAL）、预算未用完的，取门槛最低（平局优先级高、id 小）；按卖家缓存 60 秒
 - 测试 `application/StoreFreeShippingServiceTest`
+
+## 结算与浏览体验 C1（变更 iteration-5 #730–#731）
+- 凑单提示：满减（`QuoteEngine.thresholdNudge`）与包邮（`ShippingPromoStage`）在活动没有参与行时不提示；满减文案 key 改为 `promo.nudge.ORDER_PROMO_QUALIFYING`（“Add $X of qualifying items to save $Y”），旧 key 保留给缓存中的旧报价

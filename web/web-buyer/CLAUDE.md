@@ -160,3 +160,7 @@
 - `GET /auth/session` 每次复核（不节流），返回最新显示名；封禁 / 注销 401
 - `account/ProfileController`：`GET / PUT /api/buyer/v1/account/profile`（{nickname}；规则在用户模块；保存后重写当前会话显示名；不收头像与手机号）
 - 测试 `auth/BuyerSessionRecheckTest`、`account/ProfileControllerTest`；buyer-web 组件 `components/account/profile-form.tsx`（账户页 Profile 区块）
+
+## 结算与浏览体验 C1（变更 iteration-5 #738）
+- `product/ProductPageAssembler`：在售兄弟变体调 `CartApi.sellableProducts`，`ProductPageView.Sibling.sellable`（与加购同一判定，不暴露数量）；测试 `product/ProductPageAssemblerTest`
+- buyer-web：`lib/category-route.ts`（proxy 判定不存在的类目 404，#736）、`components/account/address-form.tsx`（地址簿与结算页共用校验表单，#735）

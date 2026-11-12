@@ -94,3 +94,6 @@ config（只读）、product（PriceQueryApi、OfferInternalApi、ProductBuyerAp
 
 ## 列表一键加购（变更 iteration-5 #690）
 - `ItemCardView.fulfillmentTypes`：`ItemSearcher.card` 读索引 `fulfillment_types`，`DegradedSearch` 取 `ItemDocument.fulfillmentTypes`；买家端据此只对纯实物显示一键加购
+
+## 结算与浏览体验 C1（变更 iteration-5 #737）
+- `SearchApi.SearchQuery` 紧凑构造器：minPrice > maxPrice 时自动交换（OpenSearch 与降级查询同口径）；测试 `api/SearchQueryTest`
