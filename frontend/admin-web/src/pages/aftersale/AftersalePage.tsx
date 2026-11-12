@@ -208,6 +208,9 @@ function AftersaleDrawer({ aftersaleNo, onClose }: { aftersaleNo: string; onClos
               <Descriptions.Item label={t("运单")}>{`${d.returnShipment.carrierCode ?? ""} ${d.returnShipment.trackingNo ?? ""}`}</Descriptions.Item>
               <Descriptions.Item label={t("签收")}>{d.returnShipment.signedAt ? new Date(d.returnShipment.signedAt).toLocaleString("zh-CN") : "—"}</Descriptions.Item>
               <Descriptions.Item label={t("验收")}>{d.returnShipment.inspectResult ?? "—"}</Descriptions.Item>
+              {/* 面单失败（RETRYING / FAILED）与退货包裹轨迹异常（EXCEPTION / RETURN_TO_SENDER），变更 iteration-5 #711、#713 */}
+              {d.returnShipment.labelIssue && <Descriptions.Item label={t("面单问题")}>{d.returnShipment.labelIssue}</Descriptions.Item>}
+              {d.returnShipment.trackException && <Descriptions.Item label={t("轨迹异常")}>{d.returnShipment.trackException}</Descriptions.Item>}
             </Descriptions>
           )}
           {canSeeRisk && <BuyerRisk detail={d} />}

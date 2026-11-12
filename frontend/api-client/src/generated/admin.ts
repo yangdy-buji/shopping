@@ -6831,6 +6831,7 @@ export interface components {
             inspectRemark?: string;
             inspectResult?: string;
             labelFee?: components["schemas"]["AfsMoney"];
+            labelIssue?: string;
             labelUrl?: string;
             method?: string;
             /** Format: date-time */
@@ -6839,6 +6840,7 @@ export interface components {
             shippedAt?: string;
             /** Format: date-time */
             signedAt?: string;
+            trackException?: string;
             trackingNo?: string;
         };
         AfsSplit: {
