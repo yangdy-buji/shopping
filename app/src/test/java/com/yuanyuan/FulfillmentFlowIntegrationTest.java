@@ -921,8 +921,9 @@ class FulfillmentFlowIntegrationTest {
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(events.of(PackageReturnedToSender.class))
                         .anySatisfy(e -> assertThat(e.orderNo()).isEqualTo(ex.orderNo())));
-        admin.post("/api/admin/v1/fulfillment/outbound/scan", "{\"trackingNo\":\"" + exTracking + "\"}");
-        admin.post("/api/admin/v1/fulfillment/outbound/scan", "{\"trackingNo\":\"" + exTracking + "\"}");
+        // 退回签收（变更 iteration-5 #747）：重复扫描只发一次 ReturnToSenderReceived
+        admin.post("/api/admin/v1/fulfillment/return-to-sender/receive", "{\"trackingNo\":\"" + exTracking + "\"}");
+        admin.post("/api/admin/v1/fulfillment/return-to-sender/receive", "{\"trackingNo\":\"" + exTracking + "\"}");
         assertThat(events.of(ReturnToSenderReceived.class).stream()
                         .filter(e -> e.orderNo().equals(ex.orderNo())))
                 .hasSize(1)

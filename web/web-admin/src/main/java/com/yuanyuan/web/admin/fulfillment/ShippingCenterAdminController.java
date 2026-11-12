@@ -361,6 +361,31 @@ class ShippingCenterAdminController {
         });
     }
 
+    /** @param alreadyReceived 此前已登记过退回入库（重复扫描，未重复触发售后） */
+    record ShipReturnReceiveResult(String packageNo, String deliveryNo, String orderNo, boolean alreadyReceived) {}
+
+    @Operation(
+            operationId = "fulfillmentReceiveReturnToSender",
+            summary = "退回签收：扫描承运商退回发件人的包裹（运单号），登记已退回入库并触发售后系统单（拒收 / 无人领取退款，地址原因买家可选重发）；"
+                    + "重复扫描返回 alreadyReceived；非退回件 FUL_STATE_INVALID。与扫码出库分开（变更 iteration-5 #747）")
+    @RequirePermission(Permissions.FULFILLMENT_SHIP)
+    @PostMapping("/return-to-sender/receive")
+    ShipReturnReceiveResult receiveReturnToSender(@Valid @RequestBody ShipScanRequest req, HttpServletRequest http) {
+        long operator = Auth.admin(http).accountId();
+        return tx.execute(s -> {
+            SellerFulfillmentApi.ReturnReceiveResult r = seller.receiveReturnToSender(
+                    new ScanOutboundCommand(SELLER, req.trackingNo().trim(), operator));
+            record(
+                    http,
+                    operator,
+                    "fulfillment:return-to-sender:receive",
+                    "PACKAGE",
+                    r.packageNo(),
+                    Map.of("delivery", r.deliveryNo(), "repeat", r.alreadyReceived()));
+            return new ShipReturnReceiveResult(r.packageNo(), r.deliveryNo(), r.orderNo(), r.alreadyReceived());
+        });
+    }
+
     record ShipHandoverRequest(
             @NotBlank String warehouseId, @NotBlank String carrierCode, LocalDate date) {}
 

@@ -200,7 +200,30 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
                 // 不可无理由退货的商品（plat.final_sale 等）质量问题退货转人工，不算政策内（变更 iteration-5 #413）
                 notAllowed == null && !risk.abuseListed() && !policy.nonReturnable(),
                 gifts,
-                List.of());
+                List.of(),
+                null,
+                notAllowed == null ? refundByQuantity(line) : List.of());
+    }
+
+    /** 申请上限：按件预估最多列出的件数（下拉框同此上限）。 */
+    static final int MAX_ESTIMATED_QUANTITY = 99;
+
+    /**
+     * 按件预估可退（变更 iteration-5 #744）：第 i 项为申请 i + 1 件时的上限，与 apply 同一算法（{@link RefundMath#quantityCap}），
+     * 剩余全部件数时取行可退余额。只列整件，最多 {@link #MAX_ESTIMATED_QUANTITY} 件。
+     */
+    static List<Money> refundByQuantity(LineFacts line) {
+        int max = Math.min(
+                line.remainingQty()
+                        .value()
+                        .setScale(0, java.math.RoundingMode.DOWN)
+                        .intValue(),
+                MAX_ESTIMATED_QUANTITY);
+        List<Money> out = new ArrayList<>(Math.max(max, 0));
+        for (int q = 1; q <= max; q++) {
+            out.add(RefundMath.quantityCap(line, new Quantity(java.math.BigDecimal.valueOf(q))));
+        }
+        return out;
     }
 
     /**
@@ -240,7 +263,8 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
                 types.contains(AftersaleType.REFUND_ONLY_UNSHIPPED),
                 List.of(),
                 List.of(),
-                null);
+                null,
+                notAllowed == null ? refundByQuantity(line) : List.of());
     }
 
     /** 虚拟商品（迭代 5 切片 5A）：只有仅退款，金额与可退次数 / 份数来自履约报价，原因只给虚拟商品原因。 */

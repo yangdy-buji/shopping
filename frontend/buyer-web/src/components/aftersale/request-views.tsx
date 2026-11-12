@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { MoneyText } from "@/components/trade/parts";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PageSkeleton } from "@/components/ui/states";
-import { UploadError, aftersaleApi, estimateRefund, type AfsEligibility } from "@/lib/aftersale";
+import { UploadError, aftersaleApi, refundEstimate, type AfsEligibility } from "@/lib/aftersale";
 import { useTranslations, useLocale } from "next-intl";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { codeText } from "@/i18n/types";
@@ -57,11 +57,14 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
     return <VirtualRefundRequest orderNo={orderNo} itemId={itemId} el={el} />;
   }
 
-  const maxQty = Math.max(1, Math.floor(Number(el.maxQuantity ?? "1")));
+  // 件数上限：剩余件数；后端按件预估最多列 99 件，下拉同此上限（变更 iteration-5 #744）
+  const estimates = el.refundByQuantity ?? [];
+  const remaining = Math.max(1, Math.floor(Number(el.maxQuantity ?? "1")));
+  const maxQty = estimates.length > 0 ? Math.min(remaining, estimates.length) : remaining;
   const reasons = (el.reasons ?? []).filter((r) => r.code);
   const chosen = reasons.find((r) => r.code === reason);
   const needsReturn = type === "RETURN_REFUND";
-  const estimate = type === "RESHIP" ? "0.00" : estimateRefund(el.maxRefundable?.amount, el.maxQuantity, qty);
+  const estimate = refundEstimate(el, type, qty);
   const labelFee =
     needsReturn && chosen?.responsibility === "BUYER" && (method === "PREPAID_LABEL" || method === "QR_CODE")
       ? el.estimatedLabelFee?.amount
@@ -120,7 +123,7 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
         <legend className="font-medium">{tr("whatDoYouNeed")}</legend>
         {(el.allowedTypes ?? []).map((t) => (
           <label key={t} className="flex items-center gap-2 text-sm">
-            <input type="radio" name="type" value={t} checked={type === t} onChange={() => setType(t)} />
+            <input type="radio" name="type" value={t} aria-label={codeText(ta, "type", t)} checked={type === t} onChange={() => setType(t)} />
             {codeText(ta, "type", t)}
           </label>
         ))}
@@ -151,7 +154,7 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
           <legend className="font-medium">{tr("howWillYouReturnIt")}</legend>
           {(el.returnMethods ?? []).map((m) => (
             <label key={m} className="flex items-center gap-2 text-sm">
-              <input type="radio" name="method" value={m} checked={method === m} onChange={() => setMethod(m)} />
+              <input type="radio" name="method" value={m} aria-label={codeText(ta, "returnMethod", m)} checked={method === m} onChange={() => setMethod(m)} />
               {codeText(ta, "returnMethod", m)}
             </label>
           ))}
@@ -191,8 +194,8 @@ export function ReturnRequestView({ orderNo, itemId }: { orderNo: string; itemId
       <dl className="space-y-1 rounded border border-line p-3 text-sm" aria-label={tr("refundEstimate")}>
         <div className="flex justify-between">
           <dt>{tr("estimatedRefund")}</dt>
-          <dd>
-            <MoneyText value={{ amount: estimate, currency: "USD" }} />
+          <dd data-testid="refund-estimate">
+            {estimate !== undefined ? <MoneyText value={{ amount: estimate, currency: "USD" }} /> : null}
           </dd>
         </div>
         {labelFee && (

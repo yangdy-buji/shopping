@@ -574,6 +574,44 @@ describe("Orders", () => {
     expect(screen.getAllByText("$129.00").length).toBeGreaterThanOrEqual(2);
   });
 
+  it("详情：已退金额、行上已退件数与退款中，金额与进度都来自后端（变更 iteration-5 #742 #743）", async () => {
+    const usd = (amount: string) => ({ amount, currency: "USD" });
+    const d = orderDetail({ status: "SHIPPED", statusText: "Delivered", subText: "Partially refunded", actions: [] });
+    serve({
+      path: "/api/buyer/v1/orders/S1",
+      body: {
+        ...d,
+        lines: [{ ...d.lines![0], quantity: "2", refundedQuantity: "1" }],
+        refundedAmount: usd("30.87"),
+        progress: "REFUND_IN_PROGRESS",
+        returningToSender: false,
+      },
+    });
+    render(<OrderDetailView orderNo="S1" />);
+    expect(await screen.findByText("Delivered")).toBeTruthy();
+    expect(screen.getByTestId("order-progress").textContent).toBe("Refund in progress");
+    expect(screen.queryByText("Partially refunded")).toBeNull();
+    expect(screen.getByTestId("line-refunded").textContent).toBe("1 refunded");
+    expect(screen.getByTestId("order-refunded").textContent).toBe("Total refunded−$30.87");
+  });
+
+  it("详情：承运商退回途中显示 Returning to sender；取消处理中；无退款时不显示已退行（变更 iteration-5 #743 #746）", async () => {
+    const d = orderDetail({ status: "SHIPPED", statusText: "Shipped", subText: undefined, actions: [] });
+    serve({ path: "/api/buyer/v1/orders/S1", body: { ...d, refundedAmount: { amount: "0.00", currency: "USD" }, returningToSender: true } });
+    render(<OrderDetailView orderNo="S1" />);
+    expect(await screen.findByRole("heading", { name: "Returning to sender" })).toBeTruthy();
+    expect(screen.queryByTestId("order-refunded")).toBeNull();
+    expect(screen.queryByTestId("line-refunded")).toBeNull();
+    cleanup();
+    serve({
+      path: "/api/buyer/v1/orders/S1",
+      body: orderDetail({ status: "WAIT_SHIP", statusText: "Ordered", subText: "Cancellation requested", actions: [], progress: "CANCELLATION_IN_PROGRESS" }),
+    });
+    render(<OrderDetailView orderNo="S1" />);
+    expect(await screen.findByRole("heading", { name: "Ordered" })).toBeTruthy();
+    expect(screen.getByTestId("order-progress").textContent).toBe("Cancellation in progress");
+  });
+
   it("取消失败显示原因；订单不存在显示错误", async () => {
     serve(
       { path: "/api/buyer/v1/orders/S1", body: orderDetail() },

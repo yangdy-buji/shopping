@@ -19,6 +19,7 @@ import com.yuanyuan.fulfillment.api.Direction;
 import com.yuanyuan.fulfillment.api.FulfillmentError;
 import com.yuanyuan.fulfillment.api.PackageStatus;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.OutboundResult;
+import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.ReturnReceiveResult;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.ScanOutboundCommand;
 import com.yuanyuan.fulfillment.api.TrackStatus;
 import com.yuanyuan.fulfillment.domain.FulfillmentOrderStatus;
@@ -74,8 +75,8 @@ class ShipmentProgress {
         this.trackingEvents = trackingEvents;
     }
 
-    @Transactional
-    OutboundResult confirmOutbound(ScanOutboundCommand cmd) {
+    /** 按运单号锁定出库方向的包裹（扫码出库与退回签收共用）。 */
+    private PackageRow lockOutboundPackage(ScanOutboundCommand cmd) {
         String tracking = cmd.trackingNo() == null ? "" : cmd.trackingNo().trim();
         PackageRow p = s.packages.selectOne(new QueryWrapper<PackageRow>()
                 .eq("tracking_no", tracking)
@@ -86,10 +87,35 @@ class ShipmentProgress {
         if (p == null) {
             throw new BizException(FulfillmentError.FUL_TRACKING_NOT_FOUND);
         }
+        return p;
+    }
+
+    /**
+     * 退回签收（变更 iteration-5 #747）：只收承运商已退回发件人的包裹，发 ReturnToSenderReceived（售后建系统单退款或给买家选重发）；
+     * 重复扫描返回 alreadyReceived = true、不重复发事件。其他包裹 FUL_STATE_INVALID（notReturnToSender）。
+     */
+    @Transactional
+    ReturnReceiveResult receiveReturnToSender(ScanOutboundCommand cmd) {
+        PackageRow p = lockOutboundPackage(cmd);
+        if (!TrackStatus.RETURN_TO_SENDER.name().equals(p.trackStatus)) {
+            throw new BizException(
+                    FulfillmentError.FUL_STATE_INVALID,
+                    MessageText.variant(FulfillmentError.FUL_STATE_INVALID, "notReturnToSender"));
+        }
+        DeliveryOrderRow d = s.delivery(p.bizNo);
+        boolean received = returnedToWarehouse(p, d);
+        return new ReturnReceiveResult(p.packageNo, d.deliveryNo, d.orderNo, !received);
+    }
+
+    @Transactional
+    OutboundResult confirmOutbound(ScanOutboundCommand cmd) {
+        PackageRow p = lockOutboundPackage(cmd);
         DeliveryOrderRow d = s.delivery(p.bizNo);
         if (TrackStatus.RETURN_TO_SENDER.name().equals(p.trackStatus)) {
-            returnedToWarehouse(p, d);
-            return result(p, s.delivery(p.bizNo));
+            // 退回件走“退回签收”，不与出库混用（变更 iteration-5 #747）
+            throw new BizException(
+                    FulfillmentError.FUL_STATE_INVALID,
+                    MessageText.variant(FulfillmentError.FUL_STATE_INVALID, "returnToSenderUseReceiving"));
         }
         if (!PackageStatus.LABELED.name().equals(p.status)) {
             if (PackageStatus.VOIDED.name().equals(p.status)) {
@@ -389,7 +415,8 @@ class ShipmentProgress {
         }
     }
 
-    private void returnedToWarehouse(PackageRow p, DeliveryOrderRow d) {
+    /** @return 本次是否新登记（已登记过返回 false，不重复发事件） */
+    private boolean returnedToWarehouse(PackageRow p, DeliveryOrderRow d) {
         int n = s.packages.update(
                 null,
                 new UpdateWrapper<PackageRow>()
@@ -398,7 +425,7 @@ class ShipmentProgress {
                         .eq("package_no", p.packageNo)
                         .and(w -> w.isNull("risk_flag").or().ne("risk_flag", "RTS_RECEIVED")));
         if (n == 0) {
-            return;
+            return false;
         }
         s.publish(new ReturnToSenderReceived(
                 DomainEvent.newEventId(),
@@ -412,6 +439,7 @@ class ShipmentProgress {
                         .map(pi -> new LineQuantity(pi.itemId, new Quantity(pi.quantity)))
                         .toList(),
                 returnReason(p).name()));
+        return true;
     }
 
     /** 退回原因：按该包裹最近的轨迹（从新到旧）判定（#394，见 {@link ReturnToSenderReasons}）。 */

@@ -164,3 +164,7 @@
 ## 结算与浏览体验 C1（变更 iteration-5 #738）
 - `product/ProductPageAssembler`：在售兄弟变体调 `CartApi.sellableProducts`，`ProductPageView.Sibling.sellable`（与加购同一判定，不暴露数量）；测试 `product/ProductPageAssemblerTest`
 - buyer-web：`lib/category-route.ts`（proxy 判定不存在的类目 404，#736）、`components/account/address-form.tsx`（地址簿与结算页共用校验表单，#735）
+
+## 售后与订单详情展示（2026-11-12，变更 iteration-5 #740–#746）
+- 订单详情 `OrderController.detailOf`：先 `BuyerOrderApi.detail`（归属校验），再取售后 `orderProgress`；`OrderDetailResponse` 追加 refundedAmount、progress（CANCELLATION_IN_PROGRESS / REFUND_IN_PROGRESS，`OrderResponses.buyerProgress` 只转述）、returningToSender；行追加 refundedQuantity。支付结果页的子单同样经 detailOf
+- `AfsEligibility.refundByQuantity`：按件预估（后端算，前端只展示）

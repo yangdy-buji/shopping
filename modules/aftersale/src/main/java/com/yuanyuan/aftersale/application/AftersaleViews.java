@@ -231,10 +231,15 @@ class AftersaleViews {
             if (!internal && !Boolean.TRUE.equals(r.visibleToBuyer)) {
                 continue;
             }
+            ActorType actor = ActorType.valueOf(r.actorType);
+            AftersaleAction action = AftersaleAction.valueOf(r.action);
             out.add(new LogView(
-                    ActorType.valueOf(r.actorType),
-                    AftersaleAction.valueOf(r.action),
-                    r.content,
+                    actor,
+                    action,
+                    // 买家视图只保留写给买家的正文（变更 iteration-5 #740）
+                    internal || com.yuanyuan.aftersale.domain.BuyerVisibility.showContent(actor, action)
+                            ? r.content
+                            : null,
                     AftersaleSupport.money(r.proposedAmount),
                     evidence.getOrDefault(r.id, List.of()),
                     AftersaleSupport.instant(r.createdAt)));

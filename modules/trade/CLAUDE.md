@@ -212,3 +212,7 @@
 ## 结算与浏览体验 C1（变更 iteration-5 #738）
 - `CartApi.sellableProducts(productIds)`：各产品在售非赠品 offer 任一通过 `CartService.addVerdict`（与加购同一判定）即可售，只返回布尔；web-buyer 商详 `Sibling.sellable` 用它（规格选择器标 out of stock）
 - 测试 `application/cart/CartSellableProductsTest`
+
+## 订单详情退款与进度事实（2026-11-12，变更 iteration-5 #742、#743、#746，分支 fix/aftersale-order-display）
+- `OrderDetailView` 追加 refundedAmount（trade_order.refunded_amount）、cancelRequested（与 subText “Cancellation requested” 同一判定）、returningToSender（SHIPPED 未签收且 auto_complete_hold 有 RETURN_TO_SENDER）；`LineView` 追加 refundedQuantity。旧构造器保留。statusText / subText 不变（后台与脚本在用）
+- 交易不调售后（售后已依赖交易）：退款中 / 拦截中由 web-buyer 取售后 `AftersaleQueryApi.orderProgress` 合成

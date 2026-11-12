@@ -19,6 +19,7 @@ import { paypalApi, paypalConfig, paypalMethodBody, type PayPalConfig } from "@/
 import { PayPalButton } from "./paypal-button";
 import { MethodTabs, type PayWith } from "./method-tabs";
 import { useTranslations } from "next-intl";
+import { codeText } from "@/i18n/types";
 
 /** 订单列表页签（交易 BuyerOrderTab）。 */
 const TABS = ["ALL", "WAIT_PAY", "WAIT_SHIP", "SHIPPED", "COMPLETED", "AFTERSALE"] as const;
@@ -198,9 +199,15 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold">{order.statusText}</h1>
+        {/* 承运商退回途中不再显示 “Shipped”（变更 iteration-5 #746） */}
+        <h1 className="text-2xl font-semibold">{order.returningToSender ? tr("returningToSender") : order.statusText}</h1>
         <p className="text-sm text-ink-muted">{tr("order", { parentOrderNo: order.parentOrderNo ?? "" })}</p>
-        {order.subText && <p className="text-sm">{order.subText}</p>}
+        {/* 进行中的取消 / 退款（后端判定，变更 iteration-5 #743）优先于副标题 */}
+        {order.progress ? (
+          <p className="text-sm font-medium" data-testid="order-progress">{codeText(tr, "progress", order.progress, order.subText)}</p>
+        ) : (
+          order.subText && <p className="text-sm">{order.subText}</p>
+        )}
       </div>
       {notice && <p role="status" className="text-sm">{notice}</p>}
       <ol className="flex flex-wrap gap-4 text-sm" aria-label={tr("orderTimeline")}>
@@ -228,6 +235,10 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
               {l.saleAttrs && l.saleAttrs.length > 0 ? ` (${l.saleAttrs.join(" · ")})` : ""} × {l.quantity}
               {l.itemType === "GIFT" ? tr("freeGift") : ""}
               {lineAttrText(l.extAttrs) && <span className="block text-ink-muted">{lineAttrText(l.extAttrs)}</span>}
+              {/* 行上已退件数（变更 iteration-5 #742） */}
+              {Number(l.refundedQuantity ?? "0") > 0 && (
+                <span className="block text-ink-muted" data-testid="line-refunded">{tr("refundedQty", { count: l.refundedQuantity ?? "" })}</span>
+              )}
               {l.service ? (
                 <span className="block text-ink-muted" data-testid="service-line">
                   {serviceStatusText(l.service.status, tsv)}
@@ -278,6 +289,10 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
             <div className="flex justify-between"><dt>{tr("stateFees")}</dt><dd><MoneyText value={p.regulatoryFee} /></dd></div>
           )}
           <div className="flex justify-between font-semibold"><dt>{tr("total")}</dt><dd><MoneyText value={p.payAmount} /></dd></div>
+          {/* 已退金额由后端给出（退款账本合计，变更 iteration-5 #742） */}
+          {order.refundedAmount && order.refundedAmount.amount !== "0.00" && (
+            <div className="flex justify-between" data-testid="order-refunded"><dt>{tr("refunded")}</dt><dd><MoneyText value={order.refundedAmount} negative /></dd></div>
+          )}
           {/* dl 里只能有 dt / dd（或包住它们的 div），付款方式也写成一组（axe definition-list） */}
           {order.paymentMethodBrief && (
             <div className="flex justify-between text-ink-muted"><dt>{tr("paidWith")}</dt><dd>{order.paymentMethodBrief}</dd></div>

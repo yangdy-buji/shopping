@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { testT } from "@/test/i18n";
 import { orderDetail } from "@/lib/trade.fixture";
-import { UploadError, aftersaleApi, cancelLabel, estimateRefund, progressIndex } from "@/lib/aftersale";
+import { UploadError, aftersaleApi, cancelLabel, progressDone, progressIndex, refundEstimate } from "@/lib/aftersale";
 import { OrderDetailView } from "@/components/trade/orders-view";
 import ReturnsPage from "@/app/returns/page";
 import ReturnDetailPage from "@/app/returns/[aftersaleNo]/page";
@@ -63,6 +63,7 @@ const eligibility = (over: Record<string, unknown> = {}) => ({
   estimatedLabelFee: usd("7.99"),
   policyIn: true,
   giftsToReturn: [{ giftItemId: "77", title: "Filter", quantity: "1", deductIfNotReturned: usd("12.00") }],
+  refundByQuantity: [usd("53.00"), usd("106.00")],
   ...over,
 });
 
@@ -94,27 +95,37 @@ const detail = (over: Record<string, unknown> = {}) => ({
     {
       actorType: "SYSTEM",
       action: "APPROVE",
-      content: "Approved under return policy",
+      content: null,
       evidenceUrls: ["https://s3.example.test/aftersale/2026/11/7-a.jpg?X-Amz-Signature=s"],
       at: "2026-11-01T10:00:00Z",
     },
+    { actorType: "SELLER", action: "REJECT", content: "Item shows signs of use", evidenceUrls: [], at: "2026-11-02T10:00:00Z" },
+    { actorType: "SYSTEM", action: "SOMETHING_NEW", content: null, evidenceUrls: [], at: "2026-11-03T10:00:00Z" },
   ],
   actions: ["CANCEL", "DOWNLOAD_LABEL", "SUBMIT_RETURN", "ESCALATE"],
   ...over,
 });
 
 describe("lib/aftersale", () => {
-  it("按件估算、进度与取消文案", () => {
-    expect(estimateRefund("106.00", "2", 1)).toBe("53.00");
-    expect(estimateRefund("10.00", "3", 1)).toBe("3.33");
-    expect(estimateRefund("10.00", "3", 3)).toBe("10.00");
-    expect(estimateRefund(undefined, undefined, 1)).toBe("0.00");
+  it("按件预估取后端、进度与取消文案", () => {
+    // 预估只取后端按件给出的金额（变更 iteration-5 #744），补发为 0，后端没给就不显示
+    const el = { refundByQuantity: [usd("3.33"), usd("6.66"), usd("10.00")] };
+    expect(refundEstimate(el, "RETURN_REFUND", 1)).toBe("3.33");
+    expect(refundEstimate(el, "RETURN_REFUND", 3)).toBe("10.00");
+    expect(refundEstimate(el, "RESHIP", 2)).toBe("0.00");
+    expect(refundEstimate({}, "RETURN_REFUND", 1)).toBeUndefined();
     expect(progressIndex("WAIT_BUYER_RETURN")).toBe(1);
     expect(progressIndex("WAIT_SELLER_RECEIVE")).toBe(2);
-    expect(progressIndex("WAIT_SELLER_RECEIVE", "2026-11-01")).toBe(3);
-    expect(progressIndex("REFUNDING")).toBe(3);
+    expect(progressIndex("WAIT_SELLER_RECEIVE", { signedAt: "2026-11-01" })).toBe(3);
+    expect(progressIndex("REFUNDING")).toBe(2);
+    expect(progressIndex("REFUNDING", { signedAt: "2026-11-01" })).toBe(3);
     expect(progressIndex("REFUNDED")).toBe(4);
     expect(progressIndex("WAIT_SELLER_AUDIT")).toBe(0);
+    // 首扫即退（变更 iteration-5 #741）：已退款但仓库未签收，“已到仓”不亮
+    expect(progressDone("REFUNDED", { shippedAt: "2026-11-01" })).toEqual([true, true, true, false, true]);
+    expect(progressDone("REFUNDED", { shippedAt: "2026-11-01", signedAt: "2026-11-03" })).toEqual([true, true, true, true, true]);
+    expect(progressDone("REFUNDING", { shippedAt: "2026-11-01" })).toEqual([true, true, true, false, false]);
+    expect(progressDone("WAIT_BUYER_RETURN", null)).toEqual([true, true, false, false, false]);
     expect(cancelLabel(new Date(Date.now() + 60_000).toISOString(), testT("lib.aftersale"))).toBe("Cancel order");
     expect(cancelLabel("2020-01-01T00:00:00Z", testT("lib.aftersale"))).toBe("Request cancellation");
     expect(cancelLabel(null, testT("lib.aftersale"))).toBe("Cancel order");
@@ -218,6 +229,11 @@ describe("ReturnRequestView", () => {
     );
     render(<ReturnRequestView orderNo="S1" itemId="9" />);
     expect(await screen.findByText("Return for refund")).toBeTruthy();
+    // 单选的无障碍名称是文案而不是枚举（E7）
+    expect(screen.getByRole("radio", { name: "Return for refund" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Print a prepaid label" })).toBeTruthy();
+    // 预估取后端按件金额（E21）
+    expect(screen.getByTestId("refund-estimate").textContent).toBe("$53.00");
     fireEvent.click(screen.getByRole("button", { name: "Submit request" }));
     expect(await screen.findByText("Please choose a reason.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "NO_LONGER_NEEDED" } });
@@ -225,6 +241,7 @@ describe("ReturnRequestView", () => {
     fireEvent.click(screen.getByLabelText("Return the gift"));
     fireEvent.click(screen.getByLabelText("QR code (no printer needed)"));
     fireEvent.change(screen.getByLabelText("Quantity"), { target: { value: "2" } });
+    expect(screen.getByTestId("refund-estimate").textContent).toBe("$106.00");
     fireEvent.click(screen.getByRole("button", { name: "Submit request" }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/returns/AS9"));
     const sent = calls.find((c) => c.method === "POST" && c.path === "/api/buyer/v1/aftersales")!;
@@ -333,6 +350,12 @@ describe("售后列表与详情", () => {
     expect(screen.getByRole("link", { name: "Show QR code at the carrier" })).toBeTruthy();
     // 凭证为短时签名链接（迭代 4 #121）
     expect(screen.getByRole("link", { name: "Photo 1" }).getAttribute("href")).toContain("X-Amz-Signature=");
+    // 时间线动作按文案映射、不露内部码；未知动作通用兜底（E5）
+    const history = screen.getByLabelText("Timeline");
+    expect(history.textContent).toContain("Request approved");
+    expect(history.textContent).toContain("Request not approved — Item shows signs of use");
+    expect(history.textContent).toContain("Request updated");
+    expect(history.textContent).not.toMatch(/APPROVE|REJECT|SOMETHING_NEW/);
     fireEvent.click(screen.getByRole("button", { name: "Print return label" }));
     await waitFor(() => expect(open).toHaveBeenCalledWith("https://labels/AS1.pdf", "_blank", "noopener"));
     fireEvent.click(screen.getByRole("button", { name: "Contact support" }));
@@ -354,7 +377,7 @@ describe("售后列表与详情", () => {
       { method: "POST", path: "/api/buyer/v1/aftersales/AS2/return-shipment", status: 400, body: { code: "AFTERSALE_TRACKING_INVALID", message: "The tracking number is invalid or already used." } },
     );
     render(<ReturnDetailView aftersaleNo="AS2" />);
-    expect(await screen.findByText("Inspection: RESELLABLE — ok")).toBeTruthy();
+    expect(await screen.findByText("Inspection: Passed — ok")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Choose refund or replacement" }).getAttribute("href")).toBe("/orders/S1/not-received");
     fireEvent.change(screen.getByLabelText("Carrier"), { target: { value: "UPS" } });
     fireEvent.change(screen.getByLabelText("Tracking number"), { target: { value: "1Z" } });
@@ -366,6 +389,25 @@ describe("售后列表与详情", () => {
     serve({ path: "/api/buyer/v1/aftersales/AS3", status: 404, body: { code: "AFTERSALE_NOT_FOUND", message: "Return or refund request not found." } });
     render(<ReturnDetailView aftersaleNo="AS3" />);
     expect(await screen.findByText("Return or refund request not found.")).toBeTruthy();
+  });
+
+  it("首扫即退：已退款但仓库未签收时“Received”不高亮（E6）", async () => {
+    serve({
+      path: "/api/buyer/v1/aftersales/AS6",
+      body: detail({
+        summary: { aftersaleNo: "AS6", orderNo: "S1", type: "RETURN_REFUND", status: "REFUNDED", refundTotal: usd("53.00"), firstItemTitle: "Kettle" },
+        returnShipment: { method: "PREPAID_LABEL", shippedAt: "2026-11-02T00:00:00Z", inspectResult: "SOMETHING_NEW" },
+        actions: [],
+      }),
+    });
+    render(<ReturnDetailView aftersaleNo="AS6" />);
+    const steps = await screen.findByLabelText("Return progress");
+    const item = (name: string) => Array.from(steps.querySelectorAll("li")).find((li) => li.textContent === name)!;
+    expect(item("In transit").dataset.done).toBe("true");
+    expect(item("Received").dataset.done).toBeUndefined();
+    expect(item("Refunded").dataset.done).toBe("true");
+    expect(item("Refunded").getAttribute("aria-current")).toBe("step");
+    expect(screen.getByText("Inspection: Inspected")).toBeTruthy();
   });
 
   it("面单生成失败（变更 iteration-5 #711）：提示可改自寄并显示自寄表单；暂时失败提示稍后自动重试", async () => {

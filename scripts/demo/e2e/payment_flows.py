@@ -276,7 +276,9 @@ class PaymentFlows(demo3.Demo):
         self.check("退款单失败（不显示成功）", True, rs not in ("SUCCEEDED",))
         self.check("支付单已退金额未增加", Decimal("0"), Decimal(str(self.pay_row(parent)["refunded"] or 0)))
         detail = self.buyer.get(f"/api/buyer/v1/orders/{order}")
-        print(f"  买家订单：{detail.get('status')} {detail.get('statusText')} refund={detail.get('refundStatus')}")
+        print(f"  买家订单：{detail.get('status')} {detail.get('statusText')} progress={detail.get('progress')} refunded={detail.get('refundedAmount')}")
+        # 退款失败待重试：买家看到“退款处理中”，不是 Ordered（E25）
+        self.check("退款失败时买家看到退款处理中", "REFUND_IN_PROGRESS", detail.get("progress"))
         # 普通渠道失败进“支付与退款 · 运营”失败退款列表（重试 / 线下退款入口）；退款异常队列只收三类特殊异常
         failed = self.admin.get("/api/admin/v1/payment/refunds?status=FAILED&size=100")
         hit = [x for x in (failed.get("items") or []) if x.get("refundNo") == rno]
@@ -342,9 +344,14 @@ class PaymentFlows(demo3.Demo):
         urllib.request.urlopen(req, timeout=30).read()
         self.wait(lambda: self.scalar(f"SELECT IFNULL(MAX(track_status), '') FROM package WHERE order_no = '{self.q(order)}'") == "RETURN_TO_SENDER", 60, "轨迹退回")
         detail = self.buyer.get(f"/api/buyer/v1/orders/{order}")
-        print(f"  退回途中买家订单：{detail.get('statusText')} / {detail.get('subText')}")
-        back = self.admin.post("/api/admin/v1/fulfillment/outbound/scan", {"trackingNo": tracking})
-        print(f"  仓库扫描退回包裹：{back}")
+        print(f"  退回途中买家订单：{detail.get('statusText')} / {detail.get('subText')} returningToSender={detail.get('returningToSender')}")
+        self.check("退回途中买家看到 Returning to sender（E23）", True, detail.get("returningToSender"))
+        # 退回件走“退回签收”，扫码出库拒绝（变更 iteration-5 #747）
+        st, _ = self.admin.request("POST", "/api/admin/v1/fulfillment/outbound/scan", {"trackingNo": tracking}, check=False)
+        self.check("退回件不走扫码出库", 409, st)
+        back = self.admin.post("/api/admin/v1/fulfillment/return-to-sender/receive", {"trackingNo": tracking})
+        print(f"  仓库退回签收：{back}")
+        self.check("退回签收：登记已退回入库", False, back.get("alreadyReceived"))
         no = self.wait(lambda: self.scalar(
             f"SELECT IFNULL(MAX(aftersale_no), '') FROM aftersale_order WHERE order_no = '{self.q(order)}' AND system_trigger = 'RETURN_TO_SENDER'"),
             60, "系统建退回售后单")
@@ -352,7 +359,7 @@ class PaymentFlows(demo3.Demo):
         row = self.sql(f"SELECT status, sub_node, refund_total FROM aftersale_order WHERE aftersale_no = '{self.q(no)}'")[0]
         print(f"  售后单 {no}：{row}")
         detail = self.buyer.get(f"/api/buyer/v1/orders/{order}")
-        print(f"  买家订单：{detail.get('statusText')} / {detail.get('subText')}")
+        print(f"  买家订单：{detail.get('statusText')} / {detail.get('subText')} progress={detail.get('progress')} refunded={detail.get('refundedAmount')}")
         mails = self.mail_subjects(f"demo3.rts.{self.tag.lower()}@example.test")
         print(f"  邮件：{mails}")
         self.check("买家收到退回通知", True, any("return" in m.lower() or "refund" in m.lower() or "deliver" in m.lower() for m in mails))

@@ -483,6 +483,8 @@ class AftersaleFlowIntegrationTest {
                 buyer.checkEligibility(new AftersaleBuyerApi.EligibilityQuery(user, o.orderNo(), a));
         assertThat(ev.allowedTypes()).containsExactly(AftersaleType.REFUND_ONLY_UNSHIPPED);
         assertThat(ev.maxRefundable()).isEqualTo(Money.usd("42.40"));
+        // 按件预估与 apply 同一算法：1 件 = 行实付一半，全部 = 行余额（变更 iteration-5 #744）
+        assertThat(ev.refundByQuantity()).containsExactly(Money.usd("21.20"), Money.usd("42.40"));
         assertThat(ev.reasons())
                 .extracting(AftersaleBuyerApi.ReasonOption::code)
                 .contains("CHANGED_MIND");
@@ -567,6 +569,22 @@ class AftersaleFlowIntegrationTest {
         // 退款成功的单不能再撤销；买家视图不含内部日志
         AftersaleDetailView d = buyer.detail(user, v.aftersaleNo());
         assertThat(d.summary().status()).isEqualTo(AftersaleStatus.REFUNDED);
+        // 买家时间线只留写给买家的正文：自己的说明保留，系统记录（金额、政策命中码）不给（变更 iteration-5 #740）
+        assertThat(d.timeline()).anySatisfy(l -> {
+            assertThat(l.action()).isEqualTo(com.yuanyuan.aftersale.api.AftersaleAction.APPLY);
+            assertThat(l.content()).isEqualTo("oops");
+        });
+        assertThat(d.timeline())
+                .filteredOn(l -> l.actorType() == com.yuanyuan.aftersale.api.ActorType.SYSTEM)
+                .filteredOn(l -> l.action() != com.yuanyuan.aftersale.api.AftersaleAction.RETURN_LABEL_FAILED
+                        && l.action() != com.yuanyuan.aftersale.api.AftersaleAction.RETURN_EXCEPTION)
+                .allSatisfy(l -> assertThat(l.content()).isNull());
+        assertThat(seller.detail(1L, v.aftersaleNo()).timeline()).anySatisfy(l -> {
+            assertThat(l.action()).isEqualTo(com.yuanyuan.aftersale.api.AftersaleAction.REFUND_REQUESTED);
+            assertThat(l.content()).isNotNull();
+        });
+        // 已退完、无进行中的售后（变更 iteration-5 #743）
+        assertThat(query.orderProgress(o.orderNo())).isEmpty();
         assertThat(d.items())
                 .singleElement()
                 .satisfies(i -> assertThat(i.splits()).hasSize(2));
@@ -991,6 +1009,9 @@ class AftersaleFlowIntegrationTest {
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() ->
                         assertThat(row(v2.aftersaleNo()).get("refund_status")).isEqualTo("FAILED"));
+        // 退款失败待重试：买家订单显示“退款处理中”（E25，变更 iteration-5 #743）
+        assertThat(query.orderProgress((String) row(v2.aftersaleNo()).get("order_no")))
+                .contains(com.yuanyuan.aftersale.api.OrderAftersaleProgress.REFUND_IN_PROGRESS);
         assertThat(seller.list(
                                 1L,
                                 new AftersaleListQuery(
@@ -1026,6 +1047,8 @@ class AftersaleFlowIntegrationTest {
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() ->
                         assertThat(row(v2.aftersaleNo()).get("refund_status")).isEqualTo("OFFLINE_PENDING"));
+        assertThat(query.orderProgress((String) row(v2.aftersaleNo()).get("order_no")))
+                .contains(com.yuanyuan.aftersale.api.OrderAftersaleProgress.REFUND_IN_PROGRESS);
         // 支付拒绝重试（变更 iteration-4 #194）：调支付在售后单行锁外，拒绝时恢复重试前的 refund_status 并照旧同步报错；
         // 像管理后台控制器一样包在外层事务里（与审计同事务），占位用独立事务，恢复时不会等外层持有的行锁
         PAYMENT.rejectRetryNext = true;

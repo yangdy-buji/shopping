@@ -1,5 +1,6 @@
 package com.yuanyuan.trade.api;
 
+import com.yuanyuan.common.Money;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +14,9 @@ import java.util.Map;
  * @param paymentMethodBrief 如 "Visa •••• 4242"，取自 PaySucceeded 的品牌与尾号
  * @param actions 由 {@link OrderActionPolicy} 计算
  * @param orderExtAttrs 父单 + 子单参数快照，仅 buyer_visible（一期扩展参数未启用，为空）
+ * @param refundedAmount 子单累计已退（trade_order.refunded_amount，退款账本合计，含改地址差额退款；变更 iteration-5 #742）
+ * @param cancelRequested 付款后取消已发起、子单仍待发货（取消处理中；与 subText “Cancellation requested” 同一判定）
+ * @param returningToSender 承运商正把包裹退回发件人（自动完成暂停原因 RETURN_TO_SENDER 未解除；变更 iteration-5 #746）
  */
 public record OrderDetailView(
         String orderNo,
@@ -32,7 +36,54 @@ public record OrderDetailView(
         Instant paidAt,
         CloseReason closeReason,
         List<ActionView> actions,
-        Map<String, String> orderExtAttrs) {
+        Map<String, String> orderExtAttrs,
+        Money refundedAmount,
+        boolean cancelRequested,
+        boolean returningToSender) {
+
+    /** 追加退款与进度事实前的构造器（已退按 0、无进行中的取消与退回）。 */
+    public OrderDetailView(
+            String orderNo,
+            String parentOrderNo,
+            long sellerId,
+            OrderStatus status,
+            String statusText,
+            String subText,
+            List<TimelineEntry> timeline,
+            ReceiverSnapshot receiver,
+            List<LineView> lines,
+            PriceBreakdownView price,
+            List<PackageBrief> packages,
+            String paymentMethodBrief,
+            Instant payDeadline,
+            Instant createdAt,
+            Instant paidAt,
+            CloseReason closeReason,
+            List<ActionView> actions,
+            Map<String, String> orderExtAttrs) {
+        this(
+                orderNo,
+                parentOrderNo,
+                sellerId,
+                status,
+                statusText,
+                subText,
+                timeline,
+                receiver,
+                lines,
+                price,
+                packages,
+                paymentMethodBrief,
+                payDeadline,
+                createdAt,
+                paidAt,
+                closeReason,
+                actions,
+                orderExtAttrs,
+                Money.zero(),
+                false,
+                false);
+    }
 
     public record TimelineEntry(String label, Instant at) {}
 

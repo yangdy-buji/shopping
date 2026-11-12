@@ -2678,6 +2678,7 @@ export interface components {
             notAllowedReason?: string;
             policyIn?: boolean;
             reasons?: components["schemas"]["AfsReason"][];
+            refundByQuantity?: components["schemas"]["AfsMoney"][];
             returnMethods?: string[];
             virtual?: components["schemas"]["AfsVirtual"];
         };
@@ -3576,6 +3577,7 @@ export interface components {
             payAmount?: components["schemas"]["TradeMoney"];
             productId?: string;
             quantity?: string;
+            refundedQuantity?: string;
             saleAttrs?: string[];
             service?: components["schemas"]["ServiceLineStatus"];
             title?: string;
@@ -3722,7 +3724,10 @@ export interface components {
             payDeadline?: string;
             paymentMethodBrief?: string;
             price?: components["schemas"]["PriceResponse"];
+            progress?: string;
             receiver?: components["schemas"]["ReceiverResponse"];
+            refundedAmount?: components["schemas"]["TradeMoney"];
+            returningToSender?: boolean;
             status?: string;
             statusText?: string;
             subText?: string;

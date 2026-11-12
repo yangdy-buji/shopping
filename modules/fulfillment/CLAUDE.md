@@ -163,3 +163,8 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 
 ## UAT 对账修复（2026-11-11，变更 iteration-5 #722）
 - api `DeliveryStatus.AWAITING_OUTBOUND` / `awaitingOutboundNames()`：未出库（已占 committed）状态集合，含 PENDING_PROVIDER_PICKUP；`FulfillmentStore.INTERCEPTABLE` 引用它；报表库存对账同口径。测试 `application/DeliveryStatusPartitionTest`（每个状态必须归入未出库或 SETTLED）
+
+## 退回签收（2026-11-12，变更 iteration-5 #747，分支 fix/aftersale-order-display）
+- api `SellerFulfillmentApi.receiveReturnToSender(ScanOutboundCommand)` → `ReturnReceiveResult(packageNo, deliveryNo, orderNo, alreadyReceived)`：只收轨迹 RETURN_TO_SENDER 的出库包裹，登记 RTS_RECEIVED 并发 ReturnToSenderReceived（重复扫描不重发）；其他包裹 FUL_STATE_INVALID（notReturnToSender）
+- `confirmOutbound` 遇到退回件改为拒绝（FUL_STATE_INVALID，returnToSenderUseReceiving），不再兼做退回签收；web-admin `POST /fulfillment/return-to-sender/receive`；待办 RETURNED_TO_SENDER 不计已登记入库（risk_flag = RTS_RECEIVED）的包裹
+- 测试 `application/ReturnToSenderReceivingTest`；app `FulfillmentReturnChainIntegrationTest`（出库扫描拒绝、退回签收与重复）、`FulfillmentFlowIntegrationTest` Order 9

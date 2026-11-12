@@ -226,6 +226,11 @@ class SellerFulfillmentService implements SellerFulfillmentApi {
     }
 
     @Override
+    public SellerFulfillmentApi.ReturnReceiveResult receiveReturnToSender(ScanOutboundCommand cmd) {
+        return progress.receiveReturnToSender(cmd);
+    }
+
+    @Override
     public ShipResult shipBySeller(ShipCommand cmd) {
         return sellerShip.ship(cmd);
     }

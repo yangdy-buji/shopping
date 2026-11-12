@@ -73,6 +73,8 @@ public interface AftersaleBuyerApi {
      * @param returnMethods 可选退货方式（政策内为 PREPAID_LABEL / QR_CODE，免退货为 RETURNLESS）
      * @param estimatedLabelFee 买家责任原因时从退款扣除的面单费估算
      * @param policyIn 按当前选择预判是否政策内
+     * @param refundByQuantity 按件预估可退（第 i 项 = 申请 i + 1 件，至剩余件数；与 apply 同一算法 RefundMath.quantityCap，
+     *     买家端申请页只展示，不在前端折算；变更 iteration-5 #744）。不可申请或非实物商品行为空
      */
     record EligibilityView(
             List<AftersaleType> allowedTypes,
@@ -86,7 +88,38 @@ public interface AftersaleBuyerApi {
             boolean policyIn,
             List<GiftToReturnView> giftsToReturn,
             List<LinkedServiceView> linkedServices,
-            VirtualRefundView virtual) {
+            VirtualRefundView virtual,
+            List<Money> refundByQuantity) {
+
+        /** 追加 refundByQuantity 前的构造器（按件预估为空）。 */
+        public EligibilityView(
+                List<AftersaleType> allowedTypes,
+                List<ReasonOption> reasons,
+                Quantity maxQuantity,
+                Money maxRefundable,
+                Instant deadline,
+                String notAllowedReason,
+                List<ReturnMethod> returnMethods,
+                Money estimatedLabelFee,
+                boolean policyIn,
+                List<GiftToReturnView> giftsToReturn,
+                List<LinkedServiceView> linkedServices,
+                VirtualRefundView virtual) {
+            this(
+                    allowedTypes,
+                    reasons,
+                    maxQuantity,
+                    maxRefundable,
+                    deadline,
+                    notAllowedReason,
+                    returnMethods,
+                    estimatedLabelFee,
+                    policyIn,
+                    giftsToReturn,
+                    linkedServices,
+                    virtual,
+                    List.of());
+        }
 
         /** 追加 virtual 前的构造器（实物）。 */
         public EligibilityView(

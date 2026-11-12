@@ -1587,6 +1587,10 @@ class TradeFlowIntegrationTest {
                 .isEqualTo(1);
         JsonNode detail = body(buyer.get("/api/buyer/v1/orders/" + orderNo));
         assertThat(detail.get("subText").asString()).isEqualTo("Cancellation requested");
+        // 买家看到“取消处理中”、尚未退款（变更 iteration-5 #742 #743）
+        assertThat(detail.get("progress").asString()).isEqualTo("CANCELLATION_IN_PROGRESS");
+        assertThat(detail.get("refundedAmount").get("amount").asString()).isEqualTo("0.00");
+        assertThat(detail.get("returningToSender").asBoolean()).isFalse();
 
         // 售后拦截成功后全额退款：交付前 → CLOSED（ALL_REFUNDED），结算冲合同负债
         await().atMost(Duration.ofSeconds(10)).until(() -> ledger.revenueRecognition(orderNo) != null);
@@ -1599,6 +1603,13 @@ class TradeFlowIntegrationTest {
                         .single())
                 .isEqualTo("ALL_REFUNDED");
         assertThat(events.of(OrderClosed.class)).anyMatch(e -> e.bizNo().equals(orderNo) && e.wasPaid());
+        // 退完后：已退金额 = 实付、行上已退件数（变更 iteration-5 #742）
+        JsonNode closed = body(buyer.get("/api/buyer/v1/orders/" + orderNo));
+        assertThat(new BigDecimal(closed.get("refundedAmount").get("amount").asString()))
+                .isEqualByComparingTo(new BigDecimal(
+                        closed.get("price").get("payAmount").get("amount").asString()));
+        assertThat(closed.get("lines").get(0).get("refundedQuantity").asString())
+                .isEqualTo(closed.get("lines").get(0).get("quantity").asString());
         await().atMost(Duration.ofSeconds(10))
                 .until(() ->
                         ledger.revenueRecognition(orderNo).deferredBalance().isZero());

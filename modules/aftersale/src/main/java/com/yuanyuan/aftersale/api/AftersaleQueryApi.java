@@ -13,4 +13,10 @@ public interface AftersaleQueryApi {
     List<AftersaleSummaryView> listByOrder(String orderNo);
 
     Optional<AftersaleSummaryView> find(String aftersaleNo);
+
+    /**
+     * 子单上进行中的售后进度（买家订单详情 “Cancellation in progress / Refund in progress”，变更 iteration-5 #743）：
+     * 任一售后单退款中 → REFUND_IN_PROGRESS，否则拦截中 → CANCELING，都没有为空。调用方须先校验订单归属。
+     */
+    Optional<OrderAftersaleProgress> orderProgress(String orderNo);
 }

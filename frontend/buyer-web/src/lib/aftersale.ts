@@ -63,21 +63,22 @@ export const aftersaleApi = {
   },
 };
 
-/** 售后状态、类型、退回方式与进度的买家文案在 lib.aftersale.{status|type|returnMethod|progress}.{码}。 */
-
-
+/** 售后状态、类型、退回方式、进度、时间线动作与验收结果的买家文案在 lib.aftersale.{status|type|returnMethod|progress|action|inspectResult}.{码}。 */
 
 /** 进度时间线的步骤（买家端 #14：已批准 → 待寄回 → 运输中 → 已到仓 → 已退款）。 */
 export const PROGRESS = ["approved", "shipBack", "inTransit", "received", "refunded"] as const;
 
-export function progressIndex(status: string | undefined, signedAt?: string | null): number {
+/** 进度条用到的退货物流事实（后端 AfsShipment：shippedAt 首扫或自寄填单、signedAt 仓库签收，验收时补记）。 */
+export type ProgressFacts = { shippedAt?: string | null; signedAt?: string | null } | null | undefined;
+
+/** 当前所处步骤（aria-current）：按状态推进，到仓以签收时间为准。 */
+export function progressIndex(status: string | undefined, ship?: ProgressFacts): number {
   switch (status) {
     case "WAIT_BUYER_RETURN":
       return 1;
     case "WAIT_SELLER_RECEIVE":
-      return signedAt ? 3 : 2;
     case "REFUNDING":
-      return 3;
+      return ship?.signedAt ? 3 : 2;
     case "REFUNDED":
       return 4;
     default:
@@ -85,13 +86,27 @@ export function progressIndex(status: string | undefined, signedAt?: string | nu
   }
 }
 
-/** 按件估算可退金额（向下取整到分；剩余全部件数时取行可退余额，与后端 RefundCalculator 同口径，最终以后端为准）。 */
-export function estimateRefund(maxRefundable: string | undefined, maxQuantity: string | undefined, quantity: number): string {
-  const max = Number(maxRefundable ?? "0");
-  const all = Number(maxQuantity ?? "0");
-  if (!all || quantity >= all) return max.toFixed(2);
-  const cents = Math.floor((Math.round(max * 100) * quantity) / all);
-  return (cents / 100).toFixed(2);
+/**
+ * 各步骤是否已完成（变更 iteration-5 #741）：可信买家首扫即退时退款可能早于到仓，进度不再是线性的——
+ * “已到仓”只看仓库签收（signedAt，验收时补记），“已退款”只看状态 REFUNDED，其余按当前步骤之前的都算完成。
+ */
+export function progressDone(status: string | undefined, ship?: ProgressFacts): boolean[] {
+  const current = progressIndex(status, ship);
+  return PROGRESS.map((p, i) => {
+    if (p === "received") return !!ship?.signedAt;
+    if (p === "refunded") return status === "REFUNDED";
+    if (p === "inTransit") return i <= current || !!ship?.shippedAt || !!ship?.signedAt;
+    return i <= current;
+  });
+}
+
+/**
+ * 退款预估（变更 iteration-5 #744）：取后端按件给出的预估（与提交时同一算法），前端不折算金额；
+ * 补发为 0；后端未给出该件数时为空（不显示金额）。
+ */
+export function refundEstimate(el: Pick<AfsEligibility, "refundByQuantity">, type: string, quantity: number): string | undefined {
+  if (type === "RESHIP") return "0.00";
+  return el.refundByQuantity?.[quantity - 1]?.amount;
 }
 
 /** 付款后取消：冷静期内一键取消（deadline 在未来，或后端未给截止时间），之后为申请取消。 */

@@ -8,6 +8,7 @@ export type ShipLabelOutcome = S["ShipLabelOutcome"];
 export type ShipLabelOverride = S["ShipLabelOverride"];
 export type ShipPackageRow = S["ShipPackageRow"];
 export type ShipScanResult = S["ShipScanResult"];
+export type ShipReturnReceiveResult = S["ShipReturnReceiveResult"];
 export type ShipHandover = S["ShipHandover"];
 export type ShipCarrier = S["ShipCarrier"];
 export type ShipManualRequest = S["ShipManualRequest"];
@@ -36,6 +37,9 @@ export const shippingApi = {
   merge: (packageNos: string[]) => request<S["ShipMergeResult"]>(`${base}/labels/merge`, { method: "POST", body: { packageNos } }),
   voidLabel: (packageNo: string) => request<void>(`${base}/packages/${encodeURIComponent(packageNo)}/void`, { method: "POST" }),
   scan: (trackingNo: string) => request<ShipScanResult>(`${base}/outbound/scan`, { method: "POST", body: { trackingNo } }),
+  /** 退回签收（承运商退回发件人的包裹到仓，变更 iteration-5 #747）：与扫码出库分开。 */
+  receiveReturn: (trackingNo: string) =>
+    request<ShipReturnReceiveResult>(`${base}/return-to-sender/receive`, { method: "POST", body: { trackingNo } }),
   handovers: () => request<ShipHandover[]>(`${base}/handovers`),
   createHandover: (warehouseId: string, carrierCode: string) =>
     request<ShipHandover>(`${base}/handovers`, { method: "POST", body: { warehouseId, carrierCode } }),
