@@ -4859,6 +4859,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/reports/consistency-diffs/checks/{checkNo}/recheck": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 按现行规则复核某组合的 OPEN 差异（只支持组合 4）：不再命中的置 RESOLVED，逐条记审计；单次最多 1000 条 */
+        post: operations["reportRecheckConsistencyDiffs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/reports/finance/daily-revenue": {
         parameters: {
             query?: never;
@@ -5832,6 +5849,24 @@ export interface paths {
         get: operations["revenueRecognition"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/settlement/opening-valuation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 期初库存估值补记试算（只读）：D2 上线前无凭证的在库价值、当前账实差额、是否可补记 */
+        get: operations["settlementOpeningValuationPreview"];
+        put?: never;
+        /** 补记期初库存估值（服务端重新试算；只在与当前账实差额一致时记一次：借 INVENTORY_ASSET 贷 OPENING_BALANCE_EQUITY；理由必填，记审计） */
+        post: operations["settlementOpeningValuationPost"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8637,6 +8672,33 @@ export interface components {
             remark?: string;
             warehouseId: string;
         };
+        OpeningComponentItem: {
+            amount?: components["schemas"]["MoneyJson"];
+            kind?: string;
+            quantity?: string;
+            rows?: string;
+        };
+        OpeningValuationPreview: {
+            alreadyPosted?: components["schemas"]["MoneyJson"];
+            applicable?: boolean;
+            components?: components["schemas"]["OpeningComponentItem"][];
+            computed?: components["schemas"]["MoneyJson"];
+            consistent?: boolean;
+            currentGap?: components["schemas"]["MoneyJson"];
+            /** Format: date-time */
+            ledgerStart?: string;
+            remaining?: components["schemas"]["MoneyJson"];
+            tolerance?: components["schemas"]["MoneyJson"];
+        };
+        OpeningValuationRequest: {
+            reason?: string;
+        };
+        OpeningValuationResult: {
+            amount?: components["schemas"]["MoneyJson"];
+            basis?: components["schemas"]["OpeningValuationPreview"];
+            journalNo?: string;
+            outcome?: string;
+        };
         OrderAction: {
             code?: string;
             enabled?: boolean;
@@ -10098,6 +10160,27 @@ export interface components {
             /** Format: date */
             to?: string;
             totals?: components["schemas"]["ReportPaymentMethodRow"][];
+        };
+        ReportRecheckRequest: {
+            reason?: string;
+        };
+        ReportRecheckResult: {
+            /** Format: int32 */
+            checkNo?: number;
+            /** Format: int32 */
+            checked?: number;
+            /** Format: int32 */
+            resolved?: number;
+            resolvedDiffs?: components["schemas"]["ReportRecheckedDiff"][];
+            /** Format: int32 */
+            skipped?: number;
+            /** Format: int32 */
+            stillOpen?: number;
+        };
+        ReportRecheckedDiff: {
+            businessDay?: string;
+            id?: string;
+            orderNo?: string;
         };
         ReportReconciliation: {
             amountDiffs?: components["schemas"]["ReportAmountDiff"][];
@@ -19622,6 +19705,32 @@ export interface operations {
             };
         };
     };
+    reportRecheckConsistencyDiffs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                checkNo: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReportRecheckRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReportRecheckResult"];
+                };
+            };
+        };
+    };
     dailyRevenue: {
         parameters: {
             query: {
@@ -21110,6 +21219,50 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["RevenueRecognitionJson"];
+                };
+            };
+        };
+    };
+    settlementOpeningValuationPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OpeningValuationPreview"];
+                };
+            };
+        };
+    };
+    settlementOpeningValuationPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["OpeningValuationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OpeningValuationResult"];
                 };
             };
         };
