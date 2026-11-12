@@ -38,6 +38,13 @@ class PaymentBriefTest {
         assertThat(OrderPaymentListener.brief(paid("paypal", "PAYPAL", "paypal", null)))
                 .isEqualTo("PayPal");
         assertThat(OrderPaymentListener.brief(paid("stripe", "CARD", null, null)))
-                .isEqualTo("CARD");
+                .isEqualTo("Card");
+        // 显示名统一（UAT E8，变更 iteration-5 #752）
+        assertThat(OrderPaymentListener.brief(paid("stripe", "CARD", "amex", "0005")))
+                .isEqualTo("American Express •••• 0005");
+        assertThat(OrderPaymentListener.brief(paid("stripe", "APPLE_PAY", null, null)))
+                .isEqualTo("Apple Pay");
+        assertThat(OrderPaymentListener.brief(paid("paypal", "WALLET", "paypal", "1234")))
+                .isEqualTo("PayPal");
     }
 }
