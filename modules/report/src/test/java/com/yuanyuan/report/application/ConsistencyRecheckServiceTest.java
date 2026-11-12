@@ -111,6 +111,21 @@ class ConsistencyRecheckServiceTest {
     }
 
     @Test
+    void factLoadingFailureKeepsTheDiffOpenAndContinues() {
+        when(mapper.openConsistency(4, ConsistencyRecheckService.BATCH))
+                .thenReturn(List.of(row(1, "S1"), row(2, "S2")));
+        when(queries.consistencyFacts("S1")).thenThrow(new IllegalStateException("read-only pool exhausted"));
+        when(queries.consistencyFacts("S2")).thenReturn(Optional.of(closedVoucher(false)));
+        when(mapper.resolveConsistency(eq(2L), any())).thenReturn(1);
+
+        RecheckResult r = service.recheck(new RecheckCommand(4, "retry"));
+
+        assertThat(r.skipped()).isEqualTo(1);
+        assertThat(r.resolvedDiffs()).extracting(ResolvedDiff::orderNo).containsExactly("S2");
+        verify(mapper, never()).resolveConsistency(eq(1L), any());
+    }
+
+    @Test
     void timeDependentChecksCannotBeRechecked() {
         assertThatThrownBy(() -> service.recheck(new RecheckCommand(11, "x")))
                 .isInstanceOf(BizException.class)

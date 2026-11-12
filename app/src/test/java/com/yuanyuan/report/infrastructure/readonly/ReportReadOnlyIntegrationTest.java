@@ -3,14 +3,18 @@ package com.yuanyuan.report.infrastructure.readonly;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.yuanyuan.report.api.ConsistencyReviewApi;
 import com.yuanyuan.report.api.FinanceReportApi;
 import com.yuanyuan.report.api.FinanceReportApi.Granularity;
+import com.yuanyuan.report.api.InventoryValuationApi;
 import com.yuanyuan.report.api.ReconciliationApi;
 import com.yuanyuan.report.application.AmountCheckService;
 import com.yuanyuan.report.application.ConsistencyCheckService;
 import com.yuanyuan.report.application.ReconciliationService;
 import com.yuanyuan.report.domain.AmountRules;
 import com.yuanyuan.report.domain.BusinessDay;
+import com.yuanyuan.report.domain.InventoryReconRules;
+import com.yuanyuan.settlement.api.InventoryOpeningApi;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.time.Clock;
@@ -80,6 +84,18 @@ class ReportReadOnlyIntegrationTest {
 
     @Autowired
     Clock clock;
+
+    @Autowired
+    InventoryReconQueries inventoryRecon;
+
+    @Autowired
+    InventoryValuationApi valuation;
+
+    @Autowired
+    InventoryOpeningApi opening;
+
+    @Autowired
+    ConsistencyReviewApi review;
 
     LocalDate today;
     LocalDateTime now;
@@ -176,7 +192,9 @@ class ReportReadOnlyIntegrationTest {
                         .single())
                 .isZero();
         consistency.run(today);
-        assertThat(jdbc.sql("SELECT COUNT(*) FROM consistency_diff")
+        // 只数本业务日的（复核用例另有历史业务日的差异行）
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM consistency_diff WHERE business_day = ?")
+                        .param(today)
                         .query(Long.class)
                         .single())
                 .isEqualTo(2L);
@@ -324,6 +342,257 @@ class ReportReadOnlyIntegrationTest {
         assertThat(month.rows().stream().filter(x -> x.state().equals("WA")).toList())
                 .singleElement()
                 .satisfies(x -> assertThat(x.orders()).isEqualTo(2));
+    }
+
+    // ---------------------------------------------------------------- UAT 对账修复（变更 iteration-5 #720–#726）
+    // 以下用例的数据全部落在 2026-01 至 03 的历史时间、独立的 offer / 仓 id，不进入按“今天”的巡检、金额核对与报表用例
+
+    /** 库存对账“未出库”口径引用履约 api（#722）：送装待服务方提货的发货单计入未发数量，已发货的不计。 */
+    @Test
+    void inventoryReconCountsProviderPickupDeliveriesAsUnshipped() {
+        long offer = 970_001L;
+        long wh = 980_001L;
+        stockRow(offer, wh, "0", "2");
+        deliveryAt("DPP1", "SPP1", wh, "PENDING_PROVIDER_PICKUP");
+        deliveryItem("DPP1", 970_011L, offer, "2", "0");
+        deliveryAt("DSH1", "SSH1", wh, "SHIPPED");
+        deliveryItem("DSH1", 970_012L, offer, "5", "5");
+
+        InventoryReconQueries.Facts f = inventoryRecon.load();
+
+        assertThat(f.unshipped().get(new InventoryReconRules.Key(offer, wh))).isEqualByComparingTo("2");
+        assertThat(InventoryReconRules.compare(f.stock(), f.ledger(), f.pendingByOffer(), f.unshipped()))
+                .noneMatch(d -> d.type() == InventoryReconRules.CheckType.COMMITTED
+                        && d.key().equals(new InventoryReconRules.Key(offer, wh)));
+    }
+
+    /**
+     * 期初库存估值补记（#726）：账本开始记库存凭证之前、没有凭证的带成本流水按单价（入库 +60、出库 −10）+ 无成本回库按均价（+5）= 55，
+     * 与当前差额一致才可补；有别的差异时不一致；补记只记一次，补记后剩余为 0。
+     */
+    @Test
+    void openingValuationIsComputedFromUnpostedMovementsAndPostedOnce() {
+        long offer = 970_101L;
+        long wh = 980_101L;
+        jdbc.sql(
+                        "INSERT INTO offer_cost (offer_id, seller_id, avg_unit_cost, qty_basis, updated_at) VALUES (?, 1, 5, 13, ?)")
+                .params(offer, LocalDateTime.parse("2026-01-01T00:00:00"))
+                .update();
+        stockLog(offer, wh, "ADJUST", "ADJ-OLD-1", "12", "0", "5", "2026-01-01T00:00:00");
+        stockLog(offer, wh, "SHIP", "PK-OLD-1", "0", "-2", "5", "2026-01-02T00:00:00");
+        stockLog(offer, wh, "RESTORE", "AS-OLD-1", "1", "0", null, "2026-01-03T00:00:00");
+        // 账本开始后的第一笔：流水早于凭证几百毫秒（与 dev 一致），有凭证就不计入
+        stockLog(offer, wh, "ADJUST", "ADJ-NEW-1", "2", "0", "5", "2026-02-01T00:00:00.500");
+        journalAt(
+                "JINV1",
+                "INVENTORY",
+                "ADJ-NEW-1",
+                LocalDateTime.parse("2026-02-01T00:00:01"),
+                "INVENTORY_ASSET:D:10.00",
+                "PURCHASE_PAYABLE:C:10.00");
+        stockRow(offer, wh, "13", "0");
+
+        InventoryValuationApi.OpeningValuationView v = valuation.openingBackfill();
+        assertThat(v.ledgerStart()).isEqualTo(java.time.Instant.parse("2026-02-01T00:00:01Z"));
+        assertThat(v.components())
+                .extracting(c -> c.kind() + "=" + c.amount().toPlainString())
+                .containsExactly("ADJUST=60.00", "RESTORE_UNCOSTED=5.00", "SHIP=-10.00");
+        assertThat(v.computed().toPlainString()).isEqualTo("55.00");
+        assertThat(v.currentGap().toPlainString()).isEqualTo("55.00");
+        assertThat(v.applicable()).isTrue();
+
+        // 账本开始后又有一笔没有凭证的入库（在途或真实差异）：与当前差额不一致，不可补
+        stockLog(offer, wh, "ADJUST", "ADJ-X-1", "1", "0", "5", "2026-03-01T00:00:00");
+        jdbc.sql("UPDATE stock SET available = available + 1 WHERE offer_id = ? AND warehouse_id = ?")
+                .params(offer, wh)
+                .update();
+        InventoryValuationApi.OpeningValuationView mismatch = valuation.openingBackfill();
+        assertThat(mismatch.remaining().toPlainString()).isEqualTo("55.00");
+        assertThat(mismatch.currentGap().toPlainString()).isEqualTo("60.00");
+        assertThat(mismatch.consistent()).isFalse();
+        assertThat(mismatch.applicable()).isFalse();
+
+        // 那一笔的凭证到了：恢复一致
+        journalAt(
+                "JINV2",
+                "INVENTORY",
+                "ADJ-X-1",
+                LocalDateTime.parse("2026-03-01T00:00:01"),
+                "INVENTORY_ASSET:D:5.00",
+                "PURCHASE_PAYABLE:C:5.00");
+        InventoryValuationApi.OpeningValuationView ready = valuation.openingBackfill();
+        assertThat(ready.applicable()).isTrue();
+
+        assertThat(opening.postOpeningValuation(ready.remaining()).outcome())
+                .isEqualTo(InventoryOpeningApi.Outcome.POSTED);
+        assertThat(opening.postOpeningValuation(ready.remaining()).outcome())
+                .isEqualTo(InventoryOpeningApi.Outcome.ALREADY_POSTED);
+        assertThat(jdbc.sql(
+                                "SELECT COUNT(*) FROM ledger_journal WHERE biz_type = 'INVENTORY' AND biz_no = 'OPENING-VALUATION'")
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1L);
+
+        InventoryValuationApi.OpeningValuationView after = valuation.openingBackfill();
+        assertThat(after.alreadyPosted().toPlainString()).isEqualTo("55.00");
+        assertThat(after.remaining().toPlainString()).isEqualTo("0.00");
+        assertThat(after.currentGap().toPlainString()).isEqualTo("0.00");
+        assertThat(after.consistent()).isTrue();
+        assertThat(after.applicable()).isFalse();
+        // 补记凭证本身不改变“账本开始”的时点
+        assertThat(after.ledgerStart()).isEqualTo(v.ledgerStart());
+    }
+
+    /**
+     * 存量巡检差异按现行规则复核（#720、#721）：未核销服务券全额退款后关单不再命中组合 4 → RESOLVED；实物出库后关单仍命中、保持 OPEN；
+     * 子单不存在的跳过。
+     */
+    @Test
+    void recheckResolvesUnusedVoucherClosuresOnly() {
+        LocalDateTime at = LocalDateTime.parse("2026-01-05T10:00:00");
+        closedPaidOrder("SVR1", "VOUCHER", at);
+        voucherRefunded("SVR1", 970_201L, at);
+        closedPaidOrder("SPR1", "PHYSICAL", at);
+        long v1 = diffOpen("SVR1");
+        long p1 = diffOpen("SPR1");
+        long m1 = diffOpen("S-MISSING-1");
+
+        ConsistencyReviewApi.RecheckResult r =
+                review.recheck(new ConsistencyReviewApi.RecheckCommand(4, "UAT E17 rule fix"));
+
+        assertThat(r.resolvedDiffs())
+                .extracting(ConsistencyReviewApi.ResolvedDiff::orderNo)
+                .containsExactly("SVR1");
+        assertThat(r.stillOpen()).isEqualTo(1);
+        assertThat(r.skipped()).isEqualTo(1);
+        assertThat(diffStatus(v1)).isEqualTo("RESOLVED");
+        assertThat(diffStatus(p1)).isEqualTo("OPEN");
+        assertThat(diffStatus(m1)).isEqualTo("OPEN");
+        // 再执行一次：已关闭的不再出现
+        assertThat(review.recheck(new ConsistencyReviewApi.RecheckCommand(4, "again"))
+                        .resolvedDiffs())
+                .isEmpty();
+    }
+
+    void stockRow(long offer, long wh, String available, String committed) {
+        LocalDateTime t = LocalDateTime.parse("2026-01-01T00:00:00");
+        jdbc.sql("INSERT INTO stock (id, seller_id, offer_id, product_id, warehouse_id, available, locked, committed,"
+                        + " defective, safety_stock, in_stock, version, created_at, updated_at)"
+                        + " VALUES (?, 1, ?, 1, ?, ?, 0, ?, 0, 0, 1, 0, ?, ?)")
+                .params(id(), offer, wh, available, committed, t, t)
+                .update();
+    }
+
+    void stockLog(
+            long offer,
+            long wh,
+            String bizType,
+            String bizNo,
+            String dAvailable,
+            String dCommitted,
+            String unitCost,
+            String at) {
+        LocalDateTime t = LocalDateTime.parse(at);
+        jdbc.sql(
+                        "INSERT INTO stock_log (id, seller_id, offer_id, item_id, warehouse_id, biz_type, biz_no, delta_available,"
+                                + " delta_locked, delta_committed, delta_defective, after_available, after_locked, after_committed,"
+                                + " after_defective, unit_cost, operator, created_at)"
+                                + " VALUES (?, 1, ?, ?, ?, ?, ?, ?, 0, ?, 0, 0, 0, 0, 0, ?, 'SYSTEM', ?)")
+                .params(id(), offer, offer, wh, bizType, bizNo, dAvailable, dCommitted, unitCost, t)
+                .update();
+    }
+
+    void journalAt(String journalNo, String bizType, String bizNo, LocalDateTime at, String... postings) {
+        journal(journalNo, bizType, bizNo, postings);
+        jdbc.sql("UPDATE ledger_journal SET occurred_at = ?, created_at = ? WHERE journal_no = ?")
+                .params(at, at, journalNo)
+                .update();
+    }
+
+    void deliveryAt(String no, String order, long wh, String status) {
+        LocalDateTime t = LocalDateTime.parse("2026-01-10T00:00:00");
+        jdbc.sql("INSERT INTO delivery_order (id, delivery_no, fulfillment_no, order_no, parent_order_no, seller_id,"
+                        + " buyer_id, warehouse_id, status, receiver_snapshot, receiver_zip, receiver_state, promised_ship_by,"
+                        + " current_ship_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, 7, ?, ?, X'00',"
+                        + " '80202', 'CO', ?, ?, ?, ?)")
+                .params(id(), no, "F-" + no, order, "P-" + order, wh, status, t, t, t, t)
+                .update();
+    }
+
+    void deliveryItem(String delivery, long itemId, long offer, String qty, String shipped) {
+        jdbc.sql("INSERT INTO delivery_item (id, delivery_no, item_id, offer_id, product_id, item_type, quantity,"
+                        + " shipped_quantity) VALUES (?, ?, ?, ?, 1, 'GOODS', ?, ?)")
+                .params(id(), delivery, itemId, offer, qty, shipped)
+                .update();
+    }
+
+    /** 已付款、全额退款（账本 = 实付）、已关闭、出库时间已写的子单（父单同时落库，时间都在历史日）。 */
+    void closedPaidOrder(String no, String fulfillmentType, LocalDateTime at) {
+        String parent = "P" + no;
+        jdbc.sql("INSERT INTO parent_order (id, parent_order_no, user_id, source, total_item_amount, total_pay_amount,"
+                        + " pay_status, pay_deadline, paid_at, submit_token, created_at, updated_at)"
+                        + " VALUES (?, ?, 7, 'CART', 41.16, 41.16, 'PAID', ?, ?, ?, ?, ?)")
+                .params(id(), parent, at, at, "tok-" + parent, at, at)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO trade_order (id, order_no, parent_order_no, user_id, seller_id, shop_id, fulfillment_type,"
+                                + " split_key, delivery_by, status, flow_code, order_flow_type, flow_version, stage, stage_entered_at,"
+                                + " item_amount, pay_amount, refunded_amount, refund_status, receiver_snapshot, paid_at, outbound_at,"
+                                + " created_at, updated_at) VALUES (?, ?, ?, 7, 1, 1, ?, ?, 'PLATFORM', 'CLOSED', ?, ?, 1, 'CLOSED', ?,"
+                                + " 41.16, 41.16, 41.16, 'FULL', JSON_OBJECT('state', 'NY'), ?, ?, ?, ?)")
+                .params(
+                        id(),
+                        no,
+                        parent,
+                        fulfillmentType,
+                        "g-" + no,
+                        fulfillmentType,
+                        fulfillmentType,
+                        at,
+                        at,
+                        at,
+                        at,
+                        at)
+                .update();
+        long item = 970_300L + seq;
+        jdbc.sql("INSERT INTO order_amount_detail (id, parent_order_no, order_no, item_id, type, amount, created_at)"
+                        + " VALUES (?, ?, ?, ?, 'ITEM_PRICE', 41.16, ?)")
+                .params(id(), parent, no, item, at)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO order_refund_detail (id, order_no, item_id, biz_type, biz_no, refund_no, component, amount,"
+                                + " created_at) VALUES (?, ?, ?, 'AFTERSALE', ?, ?, 'ITEM_PRICE', 41.16, ?)")
+                .params(id(), no, item, "AS-" + no, "R-" + no, at)
+                .update();
+    }
+
+    /** 4 次全部退回、未核销的服务券（REFUNDED）。 */
+    void voucherRefunded(String order, long itemId, LocalDateTime at) {
+        jdbc.sql(
+                        "INSERT INTO voucher (id, voucher_no, fulfillment_no, order_no, item_id, unit_seq, buyer_id, seller_id,"
+                                + " offer_id, product_id, title, total_uses, refunded_uses, pay_amount, refunded_amount, status,"
+                                + " refund_policy, valid_from, valid_to, store_scope, backup_code_hash, backup_code_cipher,"
+                                + " created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, 7, 1, 1, 1, 'Car wash', 4, 4, 41.16, 41.16,"
+                                + " 'REFUNDED', 'ANYTIME', ?, ?, JSON_OBJECT('all', true), REPEAT('a', 64), X'00', ?, ?)")
+                .params(id(), "V-" + order, "F-" + order, order, itemId, at, at.plusDays(90), at, at)
+                .update();
+    }
+
+    long diffOpen(String orderNo) {
+        long id = id();
+        LocalDateTime t = LocalDateTime.parse("2026-01-06T11:00:00");
+        jdbc.sql("INSERT INTO consistency_diff (id, business_day, check_no, order_no, snapshot, status, created_at,"
+                        + " updated_at) VALUES (?, '2026-01-05', 4, ?, '{}', 'OPEN', ?, ?)")
+                .params(id, orderNo, t, t)
+                .update();
+        return id;
+    }
+
+    String diffStatus(long id) {
+        return jdbc.sql("SELECT status FROM consistency_diff WHERE id = ?")
+                .param(id)
+                .query(String.class)
+                .single();
     }
 
     /** 付款时间指定、州为 WA 的已付款子单（不落父单，不影响按“今天”的巡检与对账用例）。 */
