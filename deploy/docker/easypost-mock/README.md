@@ -67,7 +67,7 @@ node --test deploy/docker/easypost-mock/test.mjs                 # 接口与签�
 | `to_address.zip = 00422` | `POST /v2/shipments` | 422 `SHIPMENT.INVALID` |
 | `parcel.weight > 2400` oz | `POST /v2/shipments` | 201，`rates` 为空，`messages` 写明原因 |
 | `parcel.weight = 666`（oz） | `POST /v2/shipments/:id/buy` | 422 `SHIPMENT.POSTAGE.FAILURE` |
-| `to_address.zip = 00666` | `POST /v2/shipments/:id/buy` | 422 `SHIPMENT.POSTAGE.FAILURE` |
+| `to_address.zip = 00666` | `POST /v2/shipments/:id/buy` | 422 `SHIPMENT.POSTAGE.FAILURE`（006 前缀属 PR：经买家地址簿保存时州须填 PR，地址簿校验 ZIP 与州一致，iteration-5 #734） |
 | `to_address.zip = 00402` | `POST /v2/shipments/:id/buy` | 402 `PAYMENT_REQUIRED`（钱包余额不足） |
 | rate 不属于该 shipment | `POST /v2/shipments/:id/buy` | 422 `SHIPMENT.MISSING_RATE` |
 | 重复购买 | `POST /v2/shipments/:id/buy` | 422 `SHIPMENT.POSTAGE.EXISTS` |

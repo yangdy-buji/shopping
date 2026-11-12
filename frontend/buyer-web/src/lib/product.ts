@@ -81,7 +81,10 @@ export interface VariantChoice {
   value: string;
   href: string | null;
   selected: boolean;
+  /** 有在售的变体（无在售标 unavailable） */
   available: boolean;
+  /** 在售但加购判定不通过（缺货等），标 “Out of stock”（UAT E26，变更 iteration-5 #738） */
+  outOfStock: boolean;
 }
 
 export interface VariantGroup {
@@ -112,11 +115,15 @@ export function variantGroups(page: ProductPage): VariantGroup[] {
       );
       const target = exact ?? withValue[0];
       const selected = current.get(attrId) === valueId;
+      const available = withValue.some((s) => s.onSale);
+      // 可售看点击后会到的变体（与其他维度当前取值相同的那个）；没有精确匹配时看含该取值的任一变体
+      const sellable = (exact ? [exact] : withValue).some((s) => s.onSale && s.sellable !== false);
       return {
         value,
         href: selected || !target?.url ? null : target.url,
         selected,
-        available: withValue.some((s) => s.onSale),
+        available,
+        outOfStock: available && !sellable,
       };
     });
     return { attrId, name: dim.name ?? "", choices };

@@ -29,9 +29,12 @@ describe("路由页面", () => {
     expect(reset).toHaveBeenCalledOnce();
   });
 
-  it("404 页给出回首页的链接", () => {
+  it("404 页给出回首页的链接与推荐入口（UAT E9）", () => {
     render(<NotFound />);
     expect(screen.getByRole("link", { name: "Go to homepage" }).getAttribute("href")).toBe("/");
+    const nav = screen.getByRole("navigation", { name: "Popular destinations" });
+    expect(nav.querySelectorAll("a")).toHaveLength(3);
+    expect(screen.getByRole("link", { name: "Browse all categories" }).getAttribute("href")).toBe("/c");
   });
 
   it("结算页动态渲染且不被搜索引擎收录；没有 sid 时提示回购物车", async () => {

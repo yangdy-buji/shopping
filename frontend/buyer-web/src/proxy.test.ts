@@ -1,5 +1,6 @@
 import { NextRequest, type NextResponse } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { resetCategoryCache } from "./lib/category-route";
 import { buildPaymentCsp, cspImgSources, proxy } from "./proxy";
 
 function run(path: string) {
@@ -65,6 +66,39 @@ describe("proxy 商品详情状态码", () => {
   });
 });
 
+describe("proxy 类目页状态码（UAT E9）", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    resetCategoryCache();
+  });
+  const tree = [{ id: "1", name: "Kitchen", slug: "kitchen", children: [{ id: "12", name: "Mugs", slug: "mugs" }] }];
+
+  it("存在的类目（含子类目）放行", async () => {
+    const f = backend(200, tree);
+    const res = await runAsync("/c/mugs-12");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+    expect(String(f.mock.calls[0][0])).toContain("/api/buyer/v1/catalog/categories");
+    expect(new Headers(f.mock.calls[0][1].headers).get("cookie")).toBeNull();
+  });
+
+  it("不存在的类目与不合法的段 404（重写到 not-found）", async () => {
+    backend(200, tree);
+    const missing = await runAsync("/c/nothing-999");
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get("x-middleware-rewrite")).toContain("/category-not-found");
+    expect(missing.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect((await runAsync("/c/no-id")).status).toBe(404);
+  });
+
+  it("后端不可用时放行，由页面降级", async () => {
+    backend(503, { code: "COMMON_UNAVAILABLE", message: "down" });
+    const res = await runAsync("/c/kitchen-1");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-middleware-rewrite")).toBeNull();
+  });
+});
+
 describe("proxy 安全响应头", () => {
   it("支付路由使用带 nonce 的严格 CSP，且每次请求 nonce 不同", () => {
     const a = run("/checkout").headers.get("Content-Security-Policy")!;
@@ -100,9 +134,12 @@ describe("proxy 安全响应头", () => {
     expect(run("/products/1").headers.get("Cache-Control")).toBeNull();
   });
 
-  it("搜索结果不缓存，类目页 CDN 缓存 60 秒", () => {
+  it("搜索结果不缓存，类目页 CDN 缓存 60 秒", async () => {
+    resetCategoryCache();
+    backend(200, [{ id: "1", name: "Kitchen", slug: "kitchen" }]);
     expect(run("/search").headers.get("Cache-Control")).toBe("no-store");
-    expect(run("/c/kitchen-1").headers.get("Cache-Control")).toBe("public, max-age=0, s-maxage=60");
+    expect((await runAsync("/c/kitchen-1")).headers.get("Cache-Control")).toBe("public, max-age=0, s-maxage=60");
+    vi.unstubAllGlobals();
     expect(run("/c").headers.get("Cache-Control")).toBe("public, max-age=0, s-maxage=60");
     expect(run("/cart").headers.get("Cache-Control")).toBe("no-store");
   });

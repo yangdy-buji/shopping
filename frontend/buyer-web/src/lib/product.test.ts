@@ -89,12 +89,13 @@ describe("变体选择", () => {
     const [color, size] = variantGroups(pageFixture());
     expect(color.name).toBe("Color");
     expect(color.choices).toEqual([
-      { value: "Black", href: null, selected: true, available: true },
+      { value: "Black", href: null, selected: true, available: true, outOfStock: false },
       {
         value: "White",
         href: "/p/coolio-breeze-9007199254740993?v=9007199254740996",
         selected: false,
         available: false,
+        outOfStock: false,
       },
     ]);
     expect(size.choices[1]).toEqual({
@@ -102,7 +103,16 @@ describe("变体选择", () => {
       href: "/p/coolio-breeze-9007199254740993?v=9007199254740998",
       selected: false,
       available: true,
+      outOfStock: false,
     });
+  });
+
+  it("可售看点击后到达的变体：精确匹配缺货标 outOfStock；缺字段按在售处理（旧数据）", () => {
+    const base = pageFixture();
+    const soldOutSmall = (base.siblings ?? []).map((s) => (s.productId === "9007199254740998" ? { ...s, sellable: false } : s));
+    expect(variantGroups({ ...base, siblings: soldOutSmall })[1].choices[1]).toMatchObject({ value: "Small", available: true, outOfStock: true });
+    const legacy = (base.siblings ?? []).map(({ sellable: _drop, ...s }) => s);
+    expect(variantGroups({ ...base, siblings: legacy })[1].choices[1]).toMatchObject({ outOfStock: false });
   });
 
   it("没有完全匹配时跳到含该取值的第一个变体；无维度时为空", () => {

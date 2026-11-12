@@ -66,6 +66,15 @@ public interface SearchApi {
             int size,
             List<String> tags) {
 
+        /** 价格区间 min > max 时自动交换（主流做法，变更 iteration-5 #737，UAT E13），不静默返回 0 结果。 */
+        public SearchQuery {
+            if (minPrice != null && maxPrice != null && minPrice.compareTo(maxPrice) > 0) {
+                BigDecimal swap = minPrice;
+                minPrice = maxPrice;
+                maxPrice = swap;
+            }
+        }
+
         public SearchQuery(
                 String keyword,
                 Long frontendCategoryId,

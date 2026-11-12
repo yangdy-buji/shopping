@@ -234,10 +234,10 @@ class QuoteEngineTest {
             assertThat(r.nudges()).singleElement().satisfies(n -> {
                 assertThat(n.shortfall()).isEqualTo(Money.usd("6.03"));
                 assertThat(n.reward()).isEqualTo(Money.usd("5.00"));
-                assertThat(n.text()).isEqualTo("Spend $6.03 more to save $5.00");
-                // 卖家与文案 key + 参数（iteration-4 #331）
+                assertThat(n.text()).isEqualTo("Add $6.03 of qualifying items to save $5.00");
+                // 卖家与文案 key + 参数（iteration-4 #331；“qualifying items” 文案 iteration-5 #731）
                 assertThat(n.sellerId()).isEqualTo(1L);
-                assertThat(n.messageKey()).isEqualTo("promo.nudge.ORDER_PROMO");
+                assertThat(n.messageKey()).isEqualTo("promo.nudge.ORDER_PROMO_QUALIFYING");
                 assertThat(n.args()).containsExactly("6.03", "5.00");
             });
         }
@@ -255,6 +255,53 @@ class QuoteEngineTest {
             assertThat(r.nudges())
                     .singleElement()
                     .satisfies(n -> assertThat(n.shortfall()).isEqualTo(Money.usd("40.00")));
+        }
+
+        /** UAT E14（iteration-5 #730）：购物车里没有参与该活动的行时不提示凑单。 */
+        @Test
+        void noNudgeWhenNoLineParticipates() {
+            ScopeRule onlyProduct990 =
+                    new ScopeRule(null, null, null, Set.of(990L), null, null, null, null, null, false, true);
+            QuoteResult r = QuoteEngine.quote(input(
+                    QuoteMode.CART,
+                    List.of(line("A", 1, "43.97", 1), line("B", 2, "20.00", 1)),
+                    List.of(),
+                    List.of(threshold(1, 1L, onlyProduct990, true, 0, null, "150.00", "10.00")),
+                    List.of(),
+                    null));
+            assertThat(r.totalDiscount()).isEqualTo(Money.usd("0.00"));
+            assertThat(r.nudges()).isEmpty();
+        }
+
+        /** 部分行参与：差额只按参与行金额计算（行 B 的 productId 为 20）。 */
+        @Test
+        void partialParticipationCountsOnlyQualifyingLines() {
+            ScopeRule onlyB = new ScopeRule(null, null, null, Set.of(20L), null, null, null, null, null, false, true);
+            QuoteResult r = QuoteEngine.quote(input(
+                    QuoteMode.CART,
+                    List.of(line("A", 1, "100.00", 1), line("B", 2, "30.00", 1)),
+                    List.of(),
+                    List.of(threshold(1, 1L, onlyB, true, 0, null, "50.00", "5.00")),
+                    List.of(),
+                    null));
+            assertThat(r.nudges()).singleElement().satisfies(n -> {
+                assertThat(n.shortfall()).isEqualTo(Money.usd("20.00"));
+                assertThat(n.args()).containsExactly("20.00", "5.00");
+            });
+        }
+
+        /** 已达顶档：不提示。 */
+        @Test
+        void noNudgeWhenTopTierReached() {
+            QuoteResult r = QuoteEngine.quote(input(
+                    QuoteMode.CART,
+                    List.of(line("A", 1, "120.00", 1)),
+                    List.of(),
+                    List.of(threshold(1, "50.00", "5.00", "100.00", "15.00")),
+                    List.of(),
+                    null));
+            assertThat(r.totalDiscount()).isEqualTo(Money.usd("15.00"));
+            assertThat(r.nudges()).isEmpty();
         }
 
         @Test
@@ -803,6 +850,30 @@ class QuoteEngineTest {
                 assertThat(n.messageKey()).isEqualTo("promo.nudge.SHIPPING_PROMO");
                 assertThat(n.text()).isEqualTo("Spend $5.00 more for free shipping");
             });
+        }
+
+        /** 包邮活动范围内没有购物车行：不提示包邮差额（与满减同口径，iteration-5 #730）。 */
+        @Test
+        void noShippingNudgeWithoutQualifyingLines() {
+            ScopeRule onlyProduct990 =
+                    new ScopeRule(null, null, null, Set.of(990L), null, null, null, null, null, false, true);
+            PromotionRule scoped = new PromotionRule(
+                    6,
+                    1L,
+                    PromotionType.FREE_SHIPPING,
+                    "Free shipping",
+                    onlyProduct990,
+                    null,
+                    new FreeShippingRule(Money.usd("100.00"), Set.of()),
+                    true,
+                    Bearer.PLATFORM,
+                    0,
+                    1,
+                    null);
+            QuoteResult r =
+                    QuoteEngine.quote(input(QuoteMode.CONFIRM, EXAMPLE, freights, List.of(scoped), List.of(), null));
+            assertThat(r.freightAllocations()).isEmpty();
+            assertThat(r.nudges()).isEmpty();
         }
 
         @Test

@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { decideCategoryRoute, isCategoryPath } from "@/lib/category-route";
 import { fetchProductRoute } from "@/lib/product";
 import { decideProductRoute, isProductPath } from "@/lib/product-route";
 import { PAYMENT_ROUTES } from "@/lib/routes";
@@ -11,6 +12,7 @@ import { PAYMENT_ROUTES } from "@/lib/routes";
  *   （Cloudflare Turnstile，只在挑战时加载）的脚本与 iframe（PCI DSS 4.0.1）
  * - 带会话的个性化页面与搜索结果 Cache-Control: no-store；类目页 CDN 60 秒（买家端前端架构 §2）
  * - 商品详情 /p/{familySlug}-{familyId}：301（slug 或变体参数不规范）、410（封禁）、404（不存在）在这里决定（见 lib/product-route）
+ * - 类目页 /c/{slug}-{categoryId}：不存在的类目 404 在这里决定（根 loading.tsx 流式输出后页面 notFound() 只能是 200，见 lib/category-route）
  */
 const NO_STORE_ROUTES = ["/checkout", "/pay", "/cart", "/account", "/orders", "/login", "/search", "/delay-response"];
 export const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=(self "https://js.stripe.com")';
@@ -70,7 +72,14 @@ function startsWithAny(path: string, prefixes: string[]) {
 
 export function proxy(request: NextRequest): NextResponse | Promise<NextResponse> {
   if (isProductPath(request.nextUrl.pathname)) return productProxy(request);
+  if (isCategoryPath(request.nextUrl.pathname)) return categoryProxy(request);
   return withSecurityHeaders(request, undefined);
+}
+
+/** 类目页：类目不存在时重写到 not-found 并返回 404（UAT E9）。 */
+async function categoryProxy(request: NextRequest): Promise<NextResponse> {
+  const decision = await decideCategoryRoute(request.nextUrl.pathname);
+  return withSecurityHeaders(request, decision.type === "notFound" ? { rewrite: "/category-not-found", status: 404 } : undefined);
 }
 
 /** 商品详情：先问后端路由判定（不带浏览器 Cookie），再放行、301、410 或 404。 */

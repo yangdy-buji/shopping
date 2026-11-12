@@ -123,17 +123,23 @@ final class ShippingPromoStage {
                 continue;
             }
             Money eligible = Money.zero(in.currency());
+            boolean participating = false;
             for (QuoteLine l : lines) {
                 if (l.sellerId() == seller
                         && (r.includeSalePrice() || !l.salePrice())
                         && ScopeMatcher.matches(r.scope(), l, facts.get(l.lineKey()))) {
                     eligible = eligible.plus(afterDiscount.get(l.lineKey()));
+                    participating = true;
                 }
             }
             Money threshold = r.freeShippingRule().threshold() == null
                     ? Money.zero(in.currency())
                     : r.freeShippingRule().threshold();
             if (eligible.lessThan(threshold)) {
+                if (!participating) {
+                    // 没有参与行不提示包邮差额（与满减凑单提示同口径，变更 iteration-5 #730）
+                    continue;
+                }
                 Money shortfall = threshold.minus(eligible);
                 if (nudge == null || shortfall.lessThan(nudge.shortfall())) {
                     nudge = Nudge.keyed(

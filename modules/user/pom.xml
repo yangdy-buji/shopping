@@ -51,6 +51,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>channel-logistics</artifactId>
     </dependency>
+    <!-- 地址簿 ZIP 与州一致性校验：库存的 ShippingZoneQueryApi.stateOfZip（zip3_region，变更 iteration-5 #732） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>inventory</artifactId>
+    </dependency>
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>channel-open</artifactId>

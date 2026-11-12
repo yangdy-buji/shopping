@@ -375,22 +375,70 @@ describe("CheckoutView", () => {
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/orders"));
   });
 
-  it("新增地址后设为本次收货地址", async () => {
+  it("新增地址：与地址簿同一校验（采用标准化建议）后设为本次收货地址", async () => {
+    const suggested = { receiverName: "Ann", phone: "+17755550100", country: "US", region: "NV", city: "RENO", line1: "3 ELM ST", postalCode: "89501" };
     serve(
       session,
       { path: "/api/buyer/v1/addresses", body: [] },
-      { method: "POST", path: "/api/buyer/v1/addresses", body: { id: "13", address: { receiverName: "Ann", line1: "3 Elm", city: "Reno", region: "NV" } } },
+      { method: "POST", path: "/api/buyer/v1/addresses", body: { id: "13", address: suggested } },
+      { method: "POST", path: "/api/buyer/v1/addresses/verify", body: { deliverable: true, skipped: false, suggested, poBox: false, military: false, messages: [] } },
       { path: "/api/buyer/v1/checkout/sessions/sid-1", body: checkoutPage() },
       { method: "POST", path: "/api/buyer/v1/checkout/sessions/sid-1/actions", body: checkoutPage({ version: 3 }) },
     );
     render(<CheckoutView sid="sid-1" />);
     await screen.findByText(/Shipment 1 of 2/);
     fireEvent.click(screen.getByRole("button", { name: "Add a new address" }));
-    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Ann" } });
-    fireEvent.change(screen.getByLabelText("Address line 1"), { target: { value: "3 Elm" } });
+    fireEvent.change(screen.getByLabelText(/Full name/), { target: { value: "Ann" } });
+    fireEvent.change(screen.getByLabelText(/Street address/), { target: { value: "3 Elm St" } });
+    fireEvent.change(screen.getByLabelText(/State/), { target: { value: "NV" } });
+    fireEvent.change(screen.getByLabelText(/ZIP code/), { target: { value: "89501" } });
     fireEvent.click(screen.getByRole("button", { name: "Save address" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Use 3 ELM ST/ }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/actions"))).toBe(true));
+    expect(calls.find((c) => c.method === "POST" && c.path === "/api/buyer/v1/addresses")?.body).toMatchObject({ address: suggested, verified: true, isDefault: false });
     expect(calls.find((c) => c.path.endsWith("/actions"))?.body).toMatchObject({ actions: [{ type: "SET_ADDRESS", addressId: "13" }] });
+  });
+
+  it("新增地址：ZIP 与州不一致的字段错误显示在 ZIP 下，不保存", async () => {
+    serve(
+      session,
+      { path: "/api/buyer/v1/addresses", body: [] },
+      {
+        method: "POST",
+        path: "/api/buyer/v1/addresses/verify",
+        status: 400,
+        body: { code: "COMMON_INVALID_ARGUMENT", message: "Some fields are invalid.", details: { fields: { postalCode: "This ZIP code isn't in CA. Check the ZIP code and state." } } },
+      },
+      { path: "/api/buyer/v1/checkout/sessions/sid-1", body: checkoutPage() },
+    );
+    render(<CheckoutView sid="sid-1" />);
+    await screen.findByText(/Shipment 1 of 2/);
+    fireEvent.click(screen.getByRole("button", { name: "Add a new address" }));
+    fireEvent.change(screen.getByLabelText(/State/), { target: { value: "CA" } });
+    fireEvent.change(screen.getByLabelText(/ZIP code/), { target: { value: "10001" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save address" }));
+    expect(await screen.findByText("This ZIP code isn't in CA. Check the ZIP code and state.")).toBeTruthy();
+    expect(calls.some((c) => c.method === "POST" && c.path === "/api/buyer/v1/addresses")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Add a new address" })).toBeTruthy();
+  });
+
+  it("新增地址：校验不可用时保留原输入，保存失败可再试", async () => {
+    serve(
+      session,
+      { path: "/api/buyer/v1/addresses", body: [] },
+      { method: "POST", path: "/api/buyer/v1/addresses", status: 409, body: { code: "COMMON_CONFLICT", message: "Please try again." } },
+      { method: "POST", path: "/api/buyer/v1/addresses/verify", body: { deliverable: false, skipped: true, poBox: false, military: false, messages: [] } },
+      { path: "/api/buyer/v1/checkout/sessions/sid-1", body: checkoutPage() },
+    );
+    render(<CheckoutView sid="sid-1" />);
+    await screen.findByText(/Shipment 1 of 2/);
+    fireEvent.click(screen.getByRole("button", { name: "Add a new address" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save address" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Keep as entered" }));
+    expect(await screen.findByText("Please try again.")).toBeTruthy();
+    expect(calls.find((c) => c.method === "POST" && c.path === "/api/buyer/v1/addresses")?.body).toMatchObject({ verified: false });
+    expect(screen.getByRole("button", { name: "Save address" })).toBeTruthy();
   });
 });
 

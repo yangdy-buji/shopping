@@ -4,6 +4,7 @@ import { safeNext } from "@/lib/account";
 import { notifySessionChanged, SESSION_CHANGED_EVENT } from "@/lib/session";
 import { AccountNav } from "./account-nav";
 import { AccountOverview } from "./account-overview";
+import { AddressForm, EMPTY_ADDRESS } from "./address-form";
 import { AddressBook } from "./address-book";
 import { LoginForm } from "./login-form";
 import { RequireBuyer } from "./require-buyer";
@@ -174,6 +175,29 @@ describe("AddressBook", () => {
     render(<AddressBook />);
     fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
     await waitFor(() => expect(calls.some((c) => c.method === "DELETE")).toBe(true));
+  });
+
+  it("删除失败显示接口错误", async () => {
+    serve(
+      { path: "/api/buyer/v1/addresses/7", method: "DELETE", status: 409, body: { code: "COMMON_CONFLICT", message: "This address changed. Refresh and try again." } },
+      { path: "/api/buyer/v1/addresses", body: [{ id: "7", version: 0, isDefault: false, address: suggested }] },
+    );
+    render(<AddressBook />);
+    fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+    expect(await screen.findByText("This address changed. Refresh and try again.")).toBeTruthy();
+  });
+
+  it("AddressForm：保存回调抛出非接口错误时显示通用提示，可取消", async () => {
+    serve({ path: "/api/buyer/v1/addresses/verify", method: "POST", body: { deliverable: false, skipped: true, poBox: false, military: false, messages: [] } });
+    const onSave = vi.fn().mockRejectedValue(new Error("boom"));
+    const onCancel = vi.fn();
+    render(<AddressForm initial={{ ...EMPTY_ADDRESS }} ariaLabel="New address" onSave={onSave} onCancel={onCancel} />);
+    fireEvent.click(screen.getByRole("button", { name: "Save address" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Keep as entered" }));
+    expect(await screen.findByText("Something went wrong. Please try again.")).toBeTruthy();
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ country: "US" }), false, false);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onCancel).toHaveBeenCalled();
   });
 });
 

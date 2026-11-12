@@ -359,9 +359,10 @@ class ReverseFlows(pf.PaymentFlows):
         if self.args.fast_label:
             self.set_cooling(1)
         self.new_buyer("LBL")
-        # easypost-mock：收件 ZIP 00666 购买面单固定 422 SHIPMENT.POSTAGE.FAILURE（重量触发会被包材重量改变）
-        self.buyer.post("/api/buyer/v1/addresses", {"address": {"receiverName": "Label Fail", "phone": "+13035550100", "country": "US", "region": "CO",
-                        "city": "Denver", "line1": "1 Fail St", "postalCode": "00666"}, "verified": False, "isDefault": True})
+        # easypost-mock：收件 ZIP 00666 购买面单固定 422 SHIPMENT.POSTAGE.FAILURE（重量触发会被包材重量改变）。
+        # 006 前缀属 PR：地址簿校验 ZIP 与州一致（变更 iteration-5 #734），州用 PR（标准配送可达，运费 $12.99）
+        self.buyer.post("/api/buyer/v1/addresses", {"address": {"receiverName": "Label Fail", "phone": "+13035550100", "country": "US", "region": "PR",
+                        "city": "San Juan", "line1": "1 Fail St", "postalCode": "00666"}, "verified": False, "isDefault": True})
         parent, order, amount = self.paid_order({self.e: 1}, "LBL")
         limit = 4 * 60 if self.args.fast_label else 35 * 60
 

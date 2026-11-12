@@ -70,13 +70,17 @@ export function parseCriteria(sp: PageSearchParams): Criteria {
   const page = Number.parseInt(one(sp.page) ?? "1", 10);
   const sort = one(sp.sort);
   const price = (v?: string) => (v && /^\d+(\.\d{1,2})?$/.test(v) ? v : undefined);
+  let minPrice = price(one(sp.minPrice));
+  let maxPrice = price(one(sp.maxPrice));
+  // min > max 自动交换并回显到输入框与筛选标签（主流做法；后端 SearchQuery 同样交换，变更 iteration-5 #737，UAT E13）
+  if (minPrice && maxPrice && Number(minPrice) > Number(maxPrice)) [minPrice, maxPrice] = [maxPrice, minPrice];
   return {
     q: one(sp.q)?.trim().slice(0, 128) || undefined,
     brand: all(sp.brand).filter((b) => /^\d+$/.test(b)),
     attr: all(sp.attr).filter((a) => /^\d+:\d+$/.test(a)),
     tag: all(sp.tag).filter((t) => /^[a-z0-9_.]{1,96}$/.test(t)),
-    minPrice: price(one(sp.minPrice)),
-    maxPrice: price(one(sp.maxPrice)),
+    minPrice,
+    maxPrice,
     inStock: one(sp.inStock) === "true",
     sort: SORTS.some((s) => s.value === sort) ? sort : undefined,
     page: Number.isFinite(page) && page >= 1 ? Math.min(page, MAX_PAGE) : 1,

@@ -84,13 +84,19 @@ public record ProductPageView(
     }
 
     /** 同款其他变体（不含封禁）；onSale = 有在售 offer。 */
+    /**
+     * @param onSale 有在售 offer
+     * @param sellable 可加购（与加购同一判定 CartApi.sellableProducts：状态、有效价、可售量等），在售但不可售时规格选择器标 “Out of stock”；
+     *     不暴露库存数量（变更 iteration-5 #738，UAT E26）
+     */
     public record Sibling(
             String productId,
             String title,
             List<VariantValue> variantAttrs,
             String url,
             String status,
-            boolean onSale) {}
+            boolean onSale,
+            boolean sellable) {}
 
     /**
      * @param price 有效价；隐藏价格（cap_flags 位 3）或无有效价时为空

@@ -208,3 +208,7 @@
 - `application/order/TradeJobDeadlines`：trade.pay-timeout-close、trade.auto-complete 的 `JobDeadlineSupport`（最早截止、按单重放与任务同一方法）
 - `CheckoutApi.SplitGroupView.hints`（12 参构造器保留）：CONFIRM 的 SHIPPING_PROMO 包邮差额，同一卖家只放第一个分组；`PromoNudges.bySeller(QuoteResult)` 公开
 - 订单支付摘要 `OrderPaymentListener.brief`（“Visa •••• 4242”、PayPal）显示名统一用 common `PaymentLabels`（UAT E8，变更 iteration-5 #752）
+
+## 结算与浏览体验 C1（变更 iteration-5 #738）
+- `CartApi.sellableProducts(productIds)`：各产品在售非赠品 offer 任一通过 `CartService.addVerdict`（与加购同一判定）即可售，只返回布尔；web-buyer 商详 `Sibling.sellable` 用它（规格选择器标 out of stock）
+- 测试 `application/cart/CartSellableProductsTest`

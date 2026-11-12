@@ -40,7 +40,7 @@
 - 集成：app 的 `AccountFlowIntegrationTest#privacyChoicesConsentGpcAndRightsRequests`（同意留证、GPC、隐私请求）；`RiskIntegrationTest`；生命周期见 `PromotionIntegrationTest#newBuyerCouponFollowsLifecycle`
 
 ## 依赖的模块
-按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、notification（sendNow 发验证码与账户安全提醒；实现 notification 的 `RecipientResolver`）。监听其他模块的事件只依赖 shop-events，不算模块依赖。
+按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、notification（sendNow 发验证码与账户安全提醒；实现 notification 的 `RecipientResolver`）、inventory（只读 `ShippingZoneQueryApi.stateOfZip`，地址簿 ZIP 与州一致性，iteration-5 #732）。监听其他模块的事件只依赖 shop-events，不算模块依赖。
 
 ## 归属的表
 登记在 `db/table-owners.yml`（module: user）。
@@ -150,3 +150,7 @@
 - 权限点 `user:ban`（敏感），迁移 V202612226901 授客服主管（7），查看沿用 `user:read`
 - 测试：`domain/BuyerProfileAndStatusRulesTest`、`application/BuyerAdminServiceTest`；app `RiskIntegrationTest#bannedBuyerSessionsDieImmediatelyAndUnbanRestoresSignIn`
 - 买家封禁 / 解封（UAT E31，变更 iteration-5 #750）：状态不允许 → USER_BUYER_STATUS_CONFLICT；运营提交的版本已旧或条件更新 0 行 → COMMON_CONFLICT（数据已更新，请刷新后重试），后台据此刷新详情
+
+## 结算与浏览体验 C1（变更 iteration-5 #732–#733）
+- `BuyerService.validate`（saveAddress 新建 / 编辑与 verifyAddress 共用）：州与 ZIP 格式通过后按 `ShippingZoneQueryApi.stateOfZip` 推导所属州，不一致 → 400 `fields.postalCode` = `user.address.zipStateMismatch`；未知前缀放行；`addressForOrder` 不校验（存量地址下单不拦）
+- 测试 `application/BuyerAddressZipStateTest`；app `AccountFlowIntegrationTest`（CA + 10001）

@@ -4311,6 +4311,7 @@ export interface components {
         Sibling: {
             onSale?: boolean;
             productId?: string;
+            sellable?: boolean;
             status?: string;
             title?: string;
             url?: string;

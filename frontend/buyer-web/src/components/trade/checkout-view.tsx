@@ -9,7 +9,8 @@ import { useChallenge } from "@/components/challenge/challenge";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PageSkeleton } from "@/components/ui/states";
 import { amount, track } from "@/lib/analytics";
-import { accountApi, US_STATES, type AddressResponse } from "@/lib/account";
+import { AddressForm, EMPTY_ADDRESS } from "@/components/account/address-form";
+import { accountApi, type AddressResponse } from "@/lib/account";
 import { children, data, findAction, messagesFor, toAction, tradeApi, type Action, type MoneyData, type PageComponent, type PageView } from "@/lib/trade";
 import { usePage } from "@/lib/use-page";
 import { NoteField } from "./cart-view";
@@ -310,51 +311,16 @@ function AddressSection({ component, apply }: { component: PageComponent | undef
   );
 }
 
+/** 结算页新增地址：与地址簿同一校验流程（标准化建议 / 保持原样，变更 iteration-5 #735，UAT E12）。 */
 function NewAddress({ onSaved, onCancel }: { onSaved: (a: AddressResponse) => void; onCancel: () => void }) {
   const t = useTranslations("trade.checkoutView");
-  const [form, setForm] = useState({ receiverName: "", phone: "", line1: "", line2: "", city: "", region: "CA", postalCode: "" });
-  const [error, setError] = useState<string | null>(null);
-  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.value });
-  const save = async () => {
-    try {
-      onSaved(await accountApi.createAddress({ ...form, country: "US" }, false, false));
-    } catch (e) {
-      setError(errorMessage(e, t("saveAddressFailed")));
-    }
-  };
   return (
-    <div className="grid gap-2 text-sm sm:grid-cols-2">
-      {(
-        [
-          ["receiverName", t("fields.receiverName")],
-          ["phone", t("fields.phone")],
-          ["line1", t("fields.line1")],
-          ["line2", t("fields.line2")],
-          ["city", t("fields.city")],
-          ["postalCode", t("fields.postalCode")],
-        ] as const
-      ).map(([k, label]) => (
-        <label key={k} className="block">
-          <span className="text-ink-muted">{label}</span>
-          <input className="mt-1 w-full rounded border border-line px-2 py-1" value={form[k]} onChange={set(k)} />
-        </label>
-      ))}
-      <label className="block">
-        <span className="text-ink-muted">{t("state")}</span>
-        <select className="mt-1 w-full rounded border border-line px-2 py-1" value={form.region} onChange={set("region")}>
-          {US_STATES.map(([code, name]) => (
-            <option key={code} value={code}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </label>
-      {error && <p role="alert" className="text-danger-600 sm:col-span-2">{error}</p>}
-      <div className="flex gap-2 sm:col-span-2">
-        <Button onClick={save}>{t("saveAddress")}</Button>
-        <Button variant="secondary" onClick={onCancel}>{t("cancel")}</Button>
-      </div>
-    </div>
+    <AddressForm
+      initial={{ ...EMPTY_ADDRESS }}
+      ariaLabel={t("addANewAddress")}
+      onSave={async (address, verified) => onSaved(await accountApi.createAddress(address, verified, false))}
+      onCancel={onCancel}
+    />
   );
 }
 

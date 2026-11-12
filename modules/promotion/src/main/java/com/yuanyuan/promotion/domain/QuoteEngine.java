@@ -285,6 +285,10 @@ public final class QuoteEngine {
                 && ScopeMatcher.matches(r.scope(), l, facts.get(l.lineKey()));
     }
 
+    /**
+     * 满减凑单提示：只对购物车里已有参与行的活动提示（变更 iteration-5 #730，UAT E14）；差额只按参与行金额计算，
+     * 已命中低档时提示下一档，已到顶档不提示。文案 “Add $X of qualifying items to save $Y”（#731）。
+     */
     private static Nudge thresholdNudge(
             Input in, List<QuoteLine> lines, Map<String, LineFacts> facts, long seller, ThresholdHit hit) {
         Nudge best = null;
@@ -296,10 +300,15 @@ public final class QuoteEngine {
                 continue;
             }
             Money eligible = Money.zero(in.currency());
+            boolean participating = false;
             for (QuoteLine l : lines) {
                 if (promotionLine(r, l, facts, seller)) {
                     eligible = eligible.plus(l.amount());
+                    participating = true;
                 }
+            }
+            if (!participating) {
+                continue;
             }
             for (Tier t : sortedTiers(r)) {
                 if (eligible.lessThan(t.threshold())) {
@@ -312,7 +321,7 @@ public final class QuoteEngine {
                                 shortfall,
                                 t.discount(),
                                 MessageText.of(
-                                        "promo.nudge.ORDER_PROMO",
+                                        "promo.nudge.ORDER_PROMO_QUALIFYING",
                                         shortfall.toPlainString(),
                                         t.discount().toPlainString()));
                     }
