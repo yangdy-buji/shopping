@@ -149,9 +149,12 @@ class GapFlows(rf.ReverseFlows):
             row = self.wait(lambda: (lambda r: r if r["status"] == "REFUNDED" else None)(self.afs_full(no)), 90, "未收到货自动退款")
             print(f"  售后单 {no}：{row}")
             items_paid = d(self.scalar(f"SELECT SUM(pay_amount) FROM order_item WHERE order_no = '{self.q(order)}'"))
-            print(f"  订单实付 {amount}，其中商品行实付 {items_paid}（其余为运费及运费税）")
-            # 设计 07 §运费：除未发货整单退款外默认不退运费（未收到货是否退运费待用户决定，见报告 E27）
-            self.check("8.4 自动退款 = 商品行实付（设计：运费默认不退）", items_paid, row["refundTotal"])
+            order_pay = d(self.scalar(f"SELECT pay_amount FROM trade_order WHERE order_no = '{self.q(order)}'"))
+            print(f"  订单实付 {order_pay}，其中商品行实付 {items_paid}（其余为运费及运费税）")
+            # E27（用户 2026-11-11 拍板，变更 iteration-5 #710）：未收到货退全款含运费与运费税，运费由卖家承担
+            self.check("8.4 自动退款 = 订单实付全额（含运费与运费税）", order_pay, row["refundTotal"])
+            borne = d(self.scalar(f"SELECT seller_borne_freight FROM aftersale_order WHERE aftersale_no = '{self.q(no)}'"))
+            self.check("8.4 退运费由卖家承担（seller_borne_freight = 运费 + 运费税）", order_pay - items_paid, borne)
             tr = self.trade_row(order)
             self.check("8.4 订单已退金额 = 退款金额", row["refundTotal"], tr["refunded"])
             self.check("8.4 支付单已退金额一致", row["refundTotal"], self.pay_row(parent)["refunded"])
@@ -217,7 +220,16 @@ class GapFlows(rf.ReverseFlows):
         self.check("8.6 售后单仍等买家寄回（可继续）", "WAIT_BUYER_RETURN", row["status"])
         pk = self.sql(f"SELECT COUNT(*) FROM package WHERE biz_no = '{self.q(no)}' AND tracking_no IS NOT NULL")[0][0]
         self.check("8.6 没有生成退货包裹 / 运单", "0", pk)
+        # E28（变更 iteration-5 #711）：承运商拒收不可重试 → 转客服 RETURN_LABEL_FAILED（只建一次）、买家详情提示可改自寄
+        case_src = self.scalar(f"SELECT IFNULL(GROUP_CONCAT(source_type), '') FROM cs_case WHERE aftersale_no = '{self.q(no)}'")
+        self.check("8.6 面单失败建客服工单（RETURN_LABEL_FAILED）", "RETURN_LABEL_FAILED", case_src)
+        self.check("8.6 售后单关联工单号", True, bool(self.afs_full(no)["caseNo"]))
         detail = self.buyer.get(f"/api/buyer/v1/aftersales/{no}")
+        self.check("8.6 买家详情：面单生成失败，可改为自寄（labelIssue = FAILED）", "FAILED",
+                   (detail.get("returnShipment") or {}).get("labelIssue"))
+        self.buyer.request("GET", f"/api/buyer/v1/aftersales/{no}/return-label", check=False)
+        self.check("8.6 再取面单不重复建单", "1",
+                   self.scalar(f"SELECT COUNT(*) FROM cs_case WHERE aftersale_no = '{self.q(no)}' AND source_type = 'RETURN_LABEL_FAILED'"))
         acts = detail.get("actions") or detail.get("summary", {}).get("actions")
         print(f"  买家售后详情操作：{acts}")
         adm = self.admin.get(f"/api/admin/v1/aftersales/{no}")
@@ -257,7 +269,9 @@ class GapFlows(rf.ReverseFlows):
         time.sleep(40)
         row = self.afs_full(no)
         print(f"  (a) 在途超时（已退款、货未到仓）+ 超时任务后：{row}")
-        self.check("9.4 (a) 首扫即退后在途超 14 天未到仓：转客服核实（设计 07 §3.3）", True, bool(row["caseNo"]))
+        # E29（变更 iteration-5 #712）：不限售后单状态，按 RETURN_IN_TRANSIT 工单核对（E30 的 RETURN_EXCEPTION 工单不算）
+        in_transit = self.scalar(f"SELECT COUNT(*) FROM cs_case WHERE aftersale_no = '{self.q(no)}' AND source_type = 'RETURN_IN_TRANSIT'")
+        self.check("9.4 (a) 首扫即退后在途超 14 天未到仓：转客服核实（设计 07 §3.3）", "1", in_transit)
         self.check("9.4 (a) 货未到仓：不回补库存", True, self.stock(self.e)["available"] >= 0)
 
         # (b) 高价退货（A $30 × 4 = $120 > 首扫即退阈值）：首扫后在途，超时转客服
@@ -282,10 +296,12 @@ class GapFlows(rf.ReverseFlows):
         self.write_sql(f"UPDATE aftersale_order SET node_deadline_at = UTC_TIMESTAMP(3) - INTERVAL 1 MINUTE WHERE aftersale_no = '{self.q(no)}'")
         self.write_sql(f"UPDATE return_shipment SET in_transit_deadline_at = UTC_TIMESTAMP(3) - INTERVAL 1 MINUTE WHERE aftersale_no = '{self.q(no)}'")
         self.run_job("aftersale.timeout")
-        row = self.wait(lambda: (lambda r: r if r["caseNo"] else None)(self.afs_full(no)), 120, "在途超时转客服")
+        self.wait(lambda: self.scalar(f"SELECT COUNT(*) FROM cs_case WHERE aftersale_no = '{self.q(no)}'"
+                                      f" AND source_type = 'RETURN_IN_TRANSIT'") != "0", 120, "在途超时转客服")
+        row = self.afs_full(no)
         print(f"  (b) 超时后：{row}；日志尾 {self.afs_logs(no)[-1:]}")
-        src = self.scalar(f"SELECT IFNULL(MAX(source_type), '') FROM cs_case WHERE case_no = '{self.q(row['caseNo'])}'")
-        self.check("9.4 (b) 退货在途超时：转客服（RETURN_IN_TRANSIT 工单）", "RETURN_IN_TRANSIT", src)
+        src = self.scalar(f"SELECT COUNT(*) FROM cs_case WHERE aftersale_no = '{self.q(no)}' AND source_type = 'RETURN_IN_TRANSIT'")
+        self.check("9.4 (b) 退货在途超时：转客服（RETURN_IN_TRANSIT 工单，只一张）", "1", src)
         self.check("9.4 (b) 在途超时不自动退款", Decimal("0"), row["refundTotal"])
         self.check("9.4 (b) 订单无退款", Decimal("0.00"), self.trade_row(order)["refunded"])
         self.check("9.4 (b) 货未到仓：不回补库存", before_stock["available"], self.stock(self.a)["available"])
