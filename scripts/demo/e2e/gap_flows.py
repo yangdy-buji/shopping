@@ -336,7 +336,8 @@ class GapFlows(rf.ReverseFlows):
         took = time.time() - t0
         s = page["components"]["summary"]["data"]
         print(f"  冷却期内再次结算：用时 {took:.1f}s；tax {s.get('tax')} estimated {s.get('taxEstimated')}")
-        self.check("5.2 冷却期内再次结算不等渠道超时（< 1.5 秒）", True, took < 1.5)
+        # 冷却失效时至少要等 2 × 1.5 秒；2.5 秒以内即说明没有再调 Stripe（结算本身还有运费、库存、活动的耗时）
+        self.check("5.2 冷却期内再次结算不等渠道超时（< 2.5 秒）", True, took < 2.5)
         status, body, po, amount = self.submit_paypal(page)
         print(f"  降级下单：{status} {json.dumps(body)[:160]}")
         self.check("5.2 降级估算下单成功", True, status == 200)
