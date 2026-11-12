@@ -329,7 +329,14 @@ class GapFlows(rf.ReverseFlows):
         print(f"  Stripe Tax 不可用：结算用时 {took:.1f}s；tax {s.get('tax')} estimated {s.get('taxEstimated')}")
         self.check("5.2 税务渠道不可用：结算页照常出价（降级估算）", True, bool(s.get("payAmount")))
         self.check("5.2 降级估算税额 = 基线估算", (base.get("tax") or {}).get("amount"), (s.get("tax") or {}).get("amount"))
-        self.check("5.2 渠道超时不拖垮结算（< 10 秒）", True, took < 10)
+        self.check("5.2 渠道超时不拖垮结算（< 5 秒：超时 1.5 秒 × 重试 1 次，E32）", True, took < 5)
+        # 冷却期内（tax.stripe.failure-cooldown，默认 60 秒）再出价直接降级，不再等超时（E32，变更 iteration-5 #751）
+        t0 = time.time()
+        page = self.session({})
+        took = time.time() - t0
+        s = page["components"]["summary"]["data"]
+        print(f"  冷却期内再次结算：用时 {took:.1f}s；tax {s.get('tax')} estimated {s.get('taxEstimated')}")
+        self.check("5.2 冷却期内再次结算不等渠道超时（< 1.5 秒）", True, took < 1.5)
         status, body, po, amount = self.submit_paypal(page)
         print(f"  降级下单：{status} {json.dumps(body)[:160]}")
         self.check("5.2 降级估算下单成功", True, status == 200)

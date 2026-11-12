@@ -39,7 +39,7 @@ public class StripeTaxClient {
 
     private static final Logger log = LoggerFactory.getLogger(StripeTaxClient.class);
     static final String RETAIL_DELIVERY_FEE = "retail_delivery_fee";
-    private static final String INCONSISTENT = "inconsistent_response";
+    static final String INCONSISTENT = "inconsistent_response";
 
     private final RestClient http;
     private final JsonMapper json;
@@ -66,7 +66,7 @@ public class StripeTaxClient {
         return new ChannelCircuitBreaker(
                 "stripe-tax",
                 settings,
-                e -> e instanceof StripeApiException s && s.unavailable() && !INCONSISTENT.equals(s.type()),
+                e -> e instanceof StripeApiException s && s.outage(),
                 () -> new StripeApiException(0, "circuit_open", null, "circuit open", null),
                 meters);
     }

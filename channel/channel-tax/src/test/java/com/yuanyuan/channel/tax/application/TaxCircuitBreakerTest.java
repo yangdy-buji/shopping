@@ -62,6 +62,8 @@ class TaxCircuitBreakerTest {
     @BeforeEach
     void config() {
         config.put(TaxSettings.RATES, "{\"CO\":\"2.90\",\"OR\":\"0\"}");
+        // 这里只验证熔断本身：关掉计价冷却（#751，见 TaxProviderServiceTest），否则第一次失败后就不再发请求
+        config.put(TaxSettings.STRIPE_COOLDOWN, "0");
     }
 
     StripeTaxClient client(Duration openWait) {
