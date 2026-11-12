@@ -481,6 +481,13 @@ public class EntityTagService implements EntityTagApi {
         }
     }
 
+    /**
+     * 物化前锁定读 offer：普通读在可重复读下取的是事务快照，若标签增量规则、合规巡检等异步监听在此期间改过 offer
+     * （version 已变），按旧版本条件更新会误报 PRODUCT_VERSION_CONFLICT，让运营的撤标 / 打标失败（门禁偶发）。
+     * 锁定读拿到最新版本并挡住并发写；物化只覆盖 tags 与 cap_flags，以最新行为准即可。
+     */
+    private static final String LOCK_LATEST = "FOR UPDATE";
+
     private void rematerialize(String entityType, long entityId) {
         Map<String, ExtDefinitionView> all = definitions();
         if (PRODUCT.equals(entityType)) {
@@ -491,11 +498,15 @@ public class EntityTagService implements EntityTagApi {
                             .eq("id", entityId)
                             .set("tags", productTags.isEmpty() ? null : support.write(productTags))
                             .set("updated_at", support.now()));
-            for (OfferRow o : offers.selectList(new QueryWrapper<OfferRow>().eq("product_id", entityId))) {
+            for (OfferRow o : offers.selectList(new QueryWrapper<OfferRow>()
+                    .eq("product_id", entityId)
+                    .orderByAsc("id")
+                    .last(LOCK_LATEST))) {
                 materializeOffer(o, productTags, all);
             }
         } else {
-            OfferRow o = offers.selectById(entityId);
+            OfferRow o = offers.selectOne(
+                    new QueryWrapper<OfferRow>().eq("id", entityId).last(LOCK_LATEST));
             if (o != null) {
                 Map<String, String> productTags = o.productId == null ? Map.of() : effective(PRODUCT, o.productId, all);
                 materializeOffer(o, productTags, all);

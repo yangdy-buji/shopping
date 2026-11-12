@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button, Card, Checkbox, Form, Input, Select, Table, Tag } from "antd";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { CASE_STATUS, CASE_TYPE, csApi, slaState, time, type CaseFilter, type CaseItem } from "./csApi";
+import { CASE_CHANNEL, CASE_STATUS, CASE_TYPE, csApi, slaState, time, type CaseFilter, type CaseItem } from "./csApi";
 import { t } from "../../i18n";
 
 /** 投诉与举报（迭代 5 切片 5D）：同一统一队列，只看投诉、举报与侵权通知。 */
@@ -79,7 +79,7 @@ export function CasesPage({ title = t("客服队列"), types }: { title?: string
           { title: t("工单号"), dataIndex: "caseNo", render: (v: string) => <Link to={`/cs/cases/${v}`}>{v}</Link> },
           { title: t("类型"), dataIndex: "type", render: (v: string) => CASE_TYPE[v] ?? v },
           { title: t("主题"), dataIndex: "subject" },
-          { title: t("渠道"), dataIndex: "channel" },
+          { title: t("渠道"), dataIndex: "channel", render: (v?: string) => CASE_CHANNEL[v ?? ""] ?? v ?? "—" },
           { title: t("优先级"), dataIndex: "priority" },
           {
             title: t("状态"),

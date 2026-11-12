@@ -4,6 +4,8 @@ import com.yuanyuan.common.event.NoLockRetry;
 import com.yuanyuan.events.payment.RefundFailed;
 import com.yuanyuan.notification.api.NotificationSendApi;
 import com.yuanyuan.notification.infrastructure.EventTemplateMappingMapper;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -40,6 +42,15 @@ class RefundFailedMailListener {
         this.adminBaseUrl = adminBaseUrl;
     }
 
+    /**
+     * 邮件里的后台链接（UAT E24，变更 iteration-5 #753）：RefundFailed 只在退款单进入失败终态时发出（含退款异常“标记失败”后），
+     * 待办都在“支付与退款 · 运营”的退款单列表（重试或登记线下退款），直接筛到这张退款单；
+     * 退款异常（成功后又失败、重发超限、渠道已退）不发此事件，在“退款异常”页处理。
+     */
+    static String adminPath(RefundFailed e) {
+        return "/payment/ops?status=FAILED&keyword=" + URLEncoder.encode(e.refundNo(), StandardCharsets.UTF_8);
+    }
+
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(RefundFailed e) {
         if (!mappings.templates("RefundFailed", "OPS").contains(TEMPLATE)) {
@@ -55,7 +66,7 @@ class RefundFailedMailListener {
         v.put("amount", InboxListener.money(e.amount()));
         v.put("failCode", e.failCode() == null ? "" : e.failCode());
         v.put("nextStep", e.permanent() ? "the card or account is closed, refund offline" : "retry the refund");
-        v.put("adminUrl", adminBaseUrl + "/payment/refund-exceptions");
+        v.put("adminUrl", adminBaseUrl + adminPath(e));
         sender.sendForEvent(new NotificationSendApi.SendNowCommand(
                 TEMPLATE + ":" + e.eventId(), TEMPLATE, "EMAIL", "ADMIN", 0L, opsEmail, v));
     }

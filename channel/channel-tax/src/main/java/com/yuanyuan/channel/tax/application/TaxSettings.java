@@ -5,6 +5,7 @@ import com.yuanyuan.channel.tax.domain.RegulatoryFeeRule;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.config.SysConfig;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -30,6 +31,7 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>{@value #NONTAXABLE_CODES}：逗号分隔，估算时免税的税码，默认 txcd_00000000</li>
  *   <li>{@value #FALLBACK_ENABLED}：引擎不可用时是否降级估算，默认 true（false 时抛 CHANNEL_TAX_UNAVAILABLE）</li>
  *   <li>{@value #FEE_RULES}：JSON 数组，州规定费用规则（{@link RegulatoryFeeRule}）</li>
+ *   <li>{@value #STRIPE_COOLDOWN}：Stripe Tax 计价不可用后多久内不再调用、直接降级估算，默认 60 秒，0 = 不冷却（UAT E32，变更 iteration-5 #751）</li>
  * </ul>
  * 解析结果按原始字符串缓存；解析失败记错误日志并沿用上一次的有效值（启动时为空表）。
  */
@@ -46,6 +48,7 @@ public class TaxSettings {
     public static final String NONTAXABLE_CODES = "tax.fallback.nontaxable-tax-codes";
     public static final String FALLBACK_ENABLED = "tax.fallback.enabled";
     public static final String FEE_RULES = "tax.regulatory-fee.rules";
+    public static final String STRIPE_COOLDOWN = "tax.stripe.failure-cooldown";
     /** JSON 数组 [{state, effectiveDate}]：已登记征税的州（管理后台 #9，变更 iteration-5 #253）。空 = 未维护，备用税率表全部生效。 */
     public static final String REGISTERED_STATES = "tax.registered-states";
 
@@ -103,6 +106,17 @@ public class TaxSettings {
 
     public boolean fallbackEnabled() {
         return config.getBoolean(FALLBACK_ENABLED, true);
+    }
+
+    /** 计价时 Stripe Tax 不可用后的冷却时长；解析失败按默认 60 秒，负数按 0。 */
+    public Duration stripeCooldown() {
+        try {
+            Duration d = config.getDuration("tax.stripe.failure-cooldown", Duration.ofSeconds(60));
+            return d.isNegative() ? Duration.ZERO : d;
+        } catch (RuntimeException e) {
+            log.error("invalid {}, use default 60s: {}", STRIPE_COOLDOWN, e.getMessage());
+            return Duration.ofSeconds(60);
+        }
     }
 
     public List<RegulatoryFeeRule> feeRules() {

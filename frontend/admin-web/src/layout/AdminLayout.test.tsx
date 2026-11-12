@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { AdminLayout } from "./AdminLayout";
 
 function respond(status: number, body: unknown) {
@@ -13,16 +13,27 @@ function respond(status: number, body: unknown) {
   );
 }
 
+function LoginProbe() {
+  const from = (useLocation().state as { from?: string } | null)?.from;
+  return (
+    <>
+      <p>login page</p>
+      <p>from {from}</p>
+    </>
+  );
+}
+
 function renderAt(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
-          <Route path="/login" element={<p>login page</p>} />
+          <Route path="/login" element={<LoginProbe />} />
           <Route path="/account/password" element={<p>change password</p>} />
           <Route path="/" element={<AdminLayout />}>
             <Route index element={<p>dashboard</p>} />
+            <Route path="payment/ops" element={<p>ops</p>} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -59,6 +70,12 @@ describe("AdminLayout", () => {
     respond(401, { code: "AUTH_UNAUTHENTICATED", message: "Sign in" });
     renderAt("/");
     expect(await screen.findByText("login page")).toBeTruthy();
+  });
+
+  it("未登录打开深链：登录后回到原页面并保留查询串（UAT E24 邮件链接）", async () => {
+    respond(401, { code: "AUTH_UNAUTHENTICATED", message: "Sign in" });
+    renderAt("/payment/ops?status=FAILED&keyword=RF1");
+    expect(await screen.findByText("from /payment/ops?status=FAILED&keyword=RF1")).toBeTruthy();
   });
 
   it("初始密码未修改时强制跳到修改密码；可退出登录", async () => {

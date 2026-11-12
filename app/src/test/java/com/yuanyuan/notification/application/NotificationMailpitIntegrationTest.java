@@ -262,7 +262,12 @@ class NotificationMailpitIntegrationTest {
         String blob = m.path("Subject").asText() + m.path("Text").asText();
         assertThat(blob)
                 .contains(
-                        refundNo, "P" + buyerId, "12.50", "card_closed", "refund offline", "/payment/refund-exceptions")
+                        refundNo,
+                        "P" + buyerId,
+                        "12.50",
+                        "card_closed",
+                        "refund offline",
+                        "/payment/ops?status=FAILED&keyword=" + refundNo)
                 .doesNotContain("{{");
     }
 

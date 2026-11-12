@@ -38,7 +38,8 @@ export function AdminLayout() {
     return <Spin size="large" fullscreen tip={t("加载中")} />;
   }
   if (session.error instanceof ApiError && session.error.isUnauthenticated) {
-    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+    // 带上查询串：邮件里的深链（如 /payment/ops?status=FAILED&keyword=RF…，UAT E24）登录后仍回到筛好的列表
+    return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   }
   if (session.isError) {
     const err = session.error as ApiError;

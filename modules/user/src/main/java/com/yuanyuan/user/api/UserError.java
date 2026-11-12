@@ -64,7 +64,7 @@ public enum UserError implements ErrorCode {
     // ---- 买家资料与封禁（变更 iteration-5 #700–#709） ----
     /** 资料不合规（昵称为空、过长或含不可见字符；variant 见 BuyerProfileRules.NicknameProblem）。 */
     USER_PROFILE_INVALID(ErrorCategory.INVALID_ARGUMENT, "Please enter a valid name."),
-    /** 封禁 / 解封时状态不符（已注销不能封禁、未封禁不能解封）或版本已变。 */
+    /** 封禁 / 解封时状态不符（已注销不能封禁、未封禁不能解封）；版本已变用 COMMON_CONFLICT（变更 iteration-5 #750）。 */
     USER_BUYER_STATUS_CONFLICT(
             ErrorCategory.CONFLICT, "This account can't be changed in its current status. Refresh and try again."),
     /** 封禁 / 解封原因必填，最多 255 个字符。 */

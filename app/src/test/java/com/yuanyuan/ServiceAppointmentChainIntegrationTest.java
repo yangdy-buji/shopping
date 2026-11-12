@@ -76,6 +76,9 @@ import tools.jackson.databind.json.JsonMapper;
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class ServiceAppointmentChainIntegrationTest {
 
+    /** 隐私任务经异步事件派发到各模块再汇总回执，门禁并行、机器负载高时 30 秒不够（曾偶发 ConditionTimeout）。 */
+    private static final Duration PRIVACY_WAIT = Duration.ofSeconds(90);
+
     static final String WEBHOOK_SECRET = "whsec_test_local_only";
     static final String BUYER_EMAIL = "install.buyer@example.test";
     static final String OPS_EMAIL = "ops.team@example.test";
@@ -1958,14 +1961,14 @@ class ServiceAppointmentChainIntegrationTest {
                             "/api/buyer/v1/privacy/requests", "{\"requestId\":\"" + access + "\",\"type\":\"ACCESS\"}"))
                     .get("requestNo")
                     .asString();
-            await().atMost(Duration.ofSeconds(30))
+            await().atMost(PRIVACY_WAIT)
                     .until(() -> "DONE"
                             .equals(jdbc.sql(
                                             "SELECT status FROM privacy_task WHERE request_no = ? AND module = 'fulfillment'")
                                     .param(accessNo)
                                     .query(String.class)
                                     .single()));
-            await().atMost(Duration.ofSeconds(30))
+            await().atMost(PRIVACY_WAIT)
                     .until(() -> "COMPLETED"
                             .equals(jdbc.sql("SELECT status FROM privacy_request WHERE request_no = ?")
                                     .param(accessNo)
@@ -1984,7 +1987,7 @@ class ServiceAppointmentChainIntegrationTest {
                             "{\"requestId\":\"del-" + tag + "\",\"type\":\"DELETE\"}"))
                     .get("requestNo")
                     .asString();
-            await().atMost(Duration.ofSeconds(30))
+            await().atMost(PRIVACY_WAIT)
                     .until(() -> "COMPLETED"
                             .equals(jdbc.sql("SELECT status FROM privacy_request WHERE request_no = ?")
                                     .param(deleteNo)

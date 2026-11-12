@@ -123,9 +123,16 @@ class BuyerAdminService implements BuyerAdminApi {
         return view(after);
     }
 
-    /** 条件更新：WHERE 当前状态 + version（运营传入的版本，未传用读到的版本），影响 0 行即冲突。 */
+    /**
+     * 条件更新：WHERE 当前状态 + version（运营传入的版本，未传用读到的版本），影响 0 行即冲突。
+     * 版本冲突（运营看到的是旧数据，或并发修改）抛 COMMON_CONFLICT“数据已更新，请刷新后重试”，与状态不允许（USER_BUYER_STATUS_CONFLICT）
+     * 分开提示（UAT E31，变更 iteration-5 #750）。
+     */
     private UserRow transition(UserRow u, BuyerStatusCommand cmd, BuyerStatus target) {
-        int expected = cmd.version() != null ? cmd.version() : u.version;
+        if (cmd.version() != null && !cmd.version().equals(u.version)) {
+            throw new BizException(CommonError.COMMON_CONFLICT);
+        }
+        int expected = u.version;
         int updated = users.update(
                 null,
                 new UpdateWrapper<UserRow>()
@@ -136,7 +143,7 @@ class BuyerAdminService implements BuyerAdminApi {
                         .set("version", expected + 1)
                         .set("updated_at", now()));
         if (updated == 0) {
-            throw new BizException(UserError.USER_BUYER_STATUS_CONFLICT);
+            throw new BizException(CommonError.COMMON_CONFLICT);
         }
         u.status = target.name();
         u.version = expected + 1;

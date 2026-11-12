@@ -10,6 +10,7 @@ export interface SeededShop {
   familyId: string;
   warehouseId: string;
   templateId: string;
+  promotionId: string;
   serviceOfferId: string;
   serviceTitle: string;
   outOfStock: { offerId: string; productId: string; familyId: string; title: string };
@@ -128,10 +129,34 @@ export async function seedShop(api: APIRequestContext): Promise<SeededShop> {
     familyId: main.familyId,
     warehouseId,
     templateId,
+    promotionId: String(promo),
     serviceOfferId: service.offerId,
     serviceTitle: service.title,
     outOfStock: out,
   };
+}
+
+/**
+ * 走查收尾（UAT E15 测试卫生，同 scripts/demo/e2e/reverse_flows.py）：结束本次满减活动与券模板、下架本次商品，
+ * 否则 “Walk spend …” 活动一直 ACTIVE，混进 dev 的真实购物车。尽力而为：单项失败只记日志，不让收尾掩盖用例结果。
+ */
+export async function teardownShop(api: APIRequestContext, shop: SeededShop | undefined) {
+  if (!shop) return;
+  const steps: [string, () => Promise<unknown>][] = [
+    ["promotion", () => call(api, "POST", `/api/admin/v1/promotion/promotions/${shop.promotionId}/status`, { status: "ENDED" })],
+    ["template", () => call(api, "POST", `/api/admin/v1/promotion/templates/${shop.templateId}/status`, { status: "ENDED" })],
+    [
+      "offers",
+      () => call(api, "POST", "/api/admin/v1/offers/off-shelf", { offerIds: [shop.offerId, shop.outOfStock.offerId, shop.serviceOfferId] }),
+    ],
+  ];
+  for (const [what, run] of steps) {
+    try {
+      await run();
+    } catch (e) {
+      console.warn(`teardownShop ${shop.tag} ${what}: ${String(e).slice(0, 200)}`);
+    }
+  }
 }
 
 async function inbound(api: APIRequestContext, warehouseId: string, offerId: string, qty: number) {

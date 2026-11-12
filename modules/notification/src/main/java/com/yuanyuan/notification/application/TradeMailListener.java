@@ -6,6 +6,7 @@ import com.yuanyuan.common.event.NoLockRetry;
 import com.yuanyuan.common.ext.ExtensionExecutor;
 import com.yuanyuan.common.ext.TagContext;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.model.PaymentLabels;
 import com.yuanyuan.events.payment.PaySucceeded;
 import com.yuanyuan.events.payment.RefundSucceeded;
 import com.yuanyuan.events.trade.OrderCreated;
@@ -152,9 +153,7 @@ class TradeMailListener {
         if (!"NORMAL".equals(e.bizType())) {
             return;
         }
-        String brief = e.cardLast4() == null || e.cardLast4().isBlank()
-                ? label(e.method())
-                : (e.cardBrand() == null ? "Card" : label(e.cardBrand())) + " ending in " + e.cardLast4();
+        String brief = paymentBrief(e.method(), e.cardBrand(), e.cardLast4());
         digests.insertIgnore(
                 ids.nextId(),
                 e.parentOrderNo(),
@@ -329,20 +328,15 @@ class TradeMailListener {
         return "$" + Money.usd(amount).toPlainString();
     }
 
-    static String label(String code) {
-        if (code == null || code.isBlank()) {
-            return "Card";
+    /** 邮件里的支付方式：“Visa ending in 4242”；PayPal 只写 PayPal。显示名统一用 {@link PaymentLabels}（UAT E8，变更 iteration-5 #752）。 */
+    static String paymentBrief(String method, String brand, String last4) {
+        if (PaymentLabels.isPayPal(method, brand)) {
+            return "PayPal";
         }
-        String s = code.replace('_', ' ').toLowerCase(Locale.ROOT);
-        StringBuilder out = new StringBuilder();
-        for (String w : s.split(" ")) {
-            if (!w.isEmpty()) {
-                out.append(Character.toUpperCase(w.charAt(0)))
-                        .append(w.substring(1))
-                        .append(' ');
-            }
+        if (last4 == null || last4.isBlank()) {
+            return PaymentLabels.method(method);
         }
-        return out.toString().trim();
+        return PaymentLabels.brand(brand) + " ending in " + last4;
     }
 
     private LocalDateTime now() {

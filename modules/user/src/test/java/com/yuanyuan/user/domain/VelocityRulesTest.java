@@ -39,6 +39,18 @@ class VelocityRulesTest {
         assertThat(VelocityRules.bucket(hour, 3_600_000L * 5 + 10)).isEqualTo(5);
     }
 
+    /** UAT E22：固定窗口剩余秒数（向上取整、至少 1）。 */
+    @Test
+    void secondsLeftInWindow() {
+        VelocityRules.Rule hour = new VelocityRules.Rule("IP", "1h", 20, null);
+        VelocityRules.Rule minute = new VelocityRules.Rule("IP", "1m", 5, null);
+        assertThat(VelocityRules.secondsLeft(hour, 3_600_000L * 5)).isEqualTo(3600);
+        assertThat(VelocityRules.secondsLeft(hour, 3_600_000L * 5 + 1_000)).isEqualTo(3599);
+        assertThat(VelocityRules.secondsLeft(hour, 3_600_000L * 5 + 1_500)).isEqualTo(3599);
+        assertThat(VelocityRules.secondsLeft(hour, 3_600_000L * 6 - 1)).isEqualTo(1);
+        assertThat(VelocityRules.secondsLeft(minute, 60_000L * 7 + 59_000)).isEqualTo(1);
+    }
+
     @Test
     void parsesAndRoundTrips() {
         Map<String, Object> raw =

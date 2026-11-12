@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { devices, expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { adminContext, BACKEND } from "./support/admin";
 import { addAddress, buyerGet, buyerLogin, MAILPIT } from "./support/buyer";
-import { seedShop, type SeededShop } from "./support/seed";
+import { seedShop, teardownShop, type SeededShop } from "./support/seed";
 
 /**
  * 手机视口（功能验证 D，变更 iteration-5 #395；iPhone 14 视口，Chromium 引擎，本机与 CI 都没装 WebKit）。
@@ -26,6 +26,7 @@ test.describe("手机视口", () => {
   });
 
   test.afterAll(async () => {
+    if (api) await teardownShop(api, shop);
     await api?.dispose();
   });
 

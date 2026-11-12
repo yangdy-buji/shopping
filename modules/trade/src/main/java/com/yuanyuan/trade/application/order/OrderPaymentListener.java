@@ -3,6 +3,7 @@ package com.yuanyuan.trade.application.order;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.common.model.PaymentLabels;
 import com.yuanyuan.events.payment.PaySucceeded;
 import com.yuanyuan.events.payment.RefundSucceeded;
 import com.yuanyuan.events.trade.OrderPaid;
@@ -188,21 +189,15 @@ class OrderPaymentListener {
         }
     }
 
-    /** 支付方式摘要（品牌与尾号，不是完整卡信息）。 */
+    /** 支付方式摘要（品牌与尾号，不是完整卡信息）。显示名统一用 {@link PaymentLabels}（UAT E8，变更 iteration-5 #752）。 */
     static String brief(PaySucceeded e) {
-        if ("PAYPAL".equals(e.method())) {
+        if (PaymentLabels.isPayPal(e.method(), e.cardBrand())) {
             return "PayPal"; // 迭代 5 切片 5E：PayPal 不展示账户信息（邮箱属于个人信息）
         }
         if (e.cardLast4() == null || e.cardLast4().isBlank()) {
-            return e.method();
+            return PaymentLabels.method(e.method());
         }
-        String brand = e.cardBrand() == null || e.cardBrand().isBlank() ? "Card" : capitalize(e.cardBrand());
-        return brand + " •••• " + e.cardLast4();
-    }
-
-    private static String capitalize(String s) {
-        return s.substring(0, 1).toUpperCase(java.util.Locale.ROOT)
-                + s.substring(1).toLowerCase(java.util.Locale.ROOT);
+        return PaymentLabels.brand(e.cardBrand()) + " •••• " + e.cardLast4();
     }
 
     private record Stats(boolean firstPaid, boolean firstPaidOfAccount, int accountCount) {}

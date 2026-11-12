@@ -34,6 +34,13 @@ public class StripeApiException extends RuntimeException {
         return status == 0 || status == 401 || status == 403 || status == 429 || status >= 500;
     }
 
+    /**
+     * 渠道故障（计入熔断、触发计价冷却）：不可用里去掉“引擎响应不一致”——请求是通的，停调也救不了（变更 iteration-5 #450、#751）。
+     */
+    public boolean outage() {
+        return unavailable() && !StripeTaxClient.INCONSISTENT.equals(type);
+    }
+
     /** 收货地址无法定位税区。 */
     public boolean addressInvalid() {
         return code != null && (code.endsWith("location_invalid") || code.endsWith("address_invalid"));

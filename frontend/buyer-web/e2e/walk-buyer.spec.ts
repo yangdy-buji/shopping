@@ -3,7 +3,7 @@ import { expect, test, type APIRequestContext } from "@playwright/test";
 import { adminContext, BACKEND } from "./support/admin";
 import { addAddress, buyerGet, buyerLogin, buyerPost, MAILPIT } from "./support/buyer";
 import { CHANNELS_READY, paySucceeded } from "./support/channels";
-import { seedShop, type SeededShop } from "./support/seed";
+import { seedShop, teardownShop, type SeededShop } from "./support/seed";
 import { expectHealthy, watch } from "./support/walk";
 
 /**
@@ -27,6 +27,7 @@ test.describe("买家端走查", () => {
   });
 
   test.afterAll(async () => {
+    if (api) await teardownShop(api, shop);
     await api?.dispose();
   });
 

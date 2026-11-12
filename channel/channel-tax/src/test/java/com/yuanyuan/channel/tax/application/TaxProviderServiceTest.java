@@ -106,6 +106,7 @@ class TaxProviderServiceTest {
 
     @Test
     void unavailableOrRejectedGroupFallsBackAndIsMarked() {
+        config.put(TaxSettings.STRIPE_COOLDOWN, "0"); // 只看单次计价的分组降级（冷却见下一组用例）
         when(stripe.calculate(any(), eq(caGroup())))
                 .thenThrow(new StripeApiException(0, "network", null, "timeout", null));
         when(stripe.calculate(any(), eq(njGroup()))).thenReturn(stripeResult("1-NJ", "taxcalc_nj"));
@@ -141,6 +142,109 @@ class TaxProviderServiceTest {
                         .counter()
                         .count())
                 .isEqualTo(1);
+    }
+
+    /** 可前进的时钟（冷却到期）。 */
+    static final class MutableClock extends Clock {
+        Instant now = Instant.parse("2026-11-20T18:00:00Z");
+
+        @Override
+        public java.time.ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(java.time.ZoneId zone) {
+            return Clock.fixed(now, zone);
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+    }
+
+    TaxProviderService service(MutableClock clock) {
+        return new TaxProviderService(
+                Optional.of(stripe),
+                new TaxSettings(sysConfig, json),
+                (k, c) -> stripeFlag.get(),
+                txns,
+                reversals,
+                ids::getAndIncrement,
+                json,
+                clock);
+    }
+
+    /** UAT E32：Stripe Tax 不可用后冷却期内不再调用（同一次计价的后续分组也直接降级），到期后恢复调用。 */
+    @Test
+    void outageStartsCooldownThenStripeIsCalledAgain() {
+        MutableClock clock = new MutableClock();
+        TaxProviderService svc = service(clock);
+        when(stripe.calculate(any(), any())).thenThrow(new StripeApiException(0, "network", null, "timeout", null));
+        TaxQuote first = svc.quote(request(DENVER, caGroup(), njGroup()));
+        assertThat(first.provider()).isEqualTo("FALLBACK");
+        verify(stripe, org.mockito.Mockito.times(1)).calculate(any(), any()); // 第二个分组没有再等超时
+
+        clock.now = clock.now.plusSeconds(59);
+        assertThat(svc.quote(request(DENVER, caGroup())).provider()).isEqualTo("FALLBACK");
+        verify(stripe, org.mockito.Mockito.times(1)).calculate(any(), any());
+
+        org.mockito.Mockito.reset(stripe);
+        when(stripe.calculate(any(), eq(caGroup()))).thenReturn(stripeResult("1-CA", "taxcalc_ca"));
+        clock.now = clock.now.plusSeconds(1);
+        assertThat(svc.quote(request(DENVER, caGroup())).provider()).isEqualTo("STRIPE_TAX");
+    }
+
+    @Test
+    void cooldownIsConfigurableAndFallbackDisabledStillRejects() {
+        MutableClock clock = new MutableClock();
+        TaxProviderService svc = service(clock);
+        config.put(TaxSettings.STRIPE_COOLDOWN, "PT10S");
+        when(stripe.calculate(any(), any())).thenThrow(new StripeApiException(503, "api_error", null, "down", null));
+        svc.quote(request(DENVER, caGroup()));
+        // 冷却中 + 降级关闭：照常拒绝结算（gap_flows TAX 第二段）
+        config.put(TaxSettings.FALLBACK_ENABLED, "false");
+        assertThatThrownBy(() -> svc.quote(request(DENVER, caGroup())))
+                .isInstanceOfSatisfying(
+                        BizException.class,
+                        e -> assertThat(e.code()).isEqualTo(TaxError.CHANNEL_TAX_UNAVAILABLE.code()));
+        verify(stripe, org.mockito.Mockito.times(1)).calculate(any(), any());
+        config.put(TaxSettings.FALLBACK_ENABLED, "true");
+        clock.now = clock.now.plusSeconds(10);
+        svc.quote(request(DENVER, caGroup()));
+        verify(stripe, org.mockito.Mockito.times(2)).calculate(any(), any());
+        // 非法配置按默认 60 秒；负数按不冷却
+        config.put(TaxSettings.STRIPE_COOLDOWN, "soon");
+        assertThat(new TaxSettings(sysConfig, json).stripeCooldown()).isEqualTo(java.time.Duration.ofSeconds(60));
+        config.put(TaxSettings.STRIPE_COOLDOWN, "-PT5S");
+        assertThat(new TaxSettings(sysConfig, json).stripeCooldown()).isEqualTo(java.time.Duration.ZERO);
+    }
+
+    /** 请求被拒（参数）、地址无效、引擎响应不一致不是渠道故障，不触发冷却；提交不受冷却影响。 */
+    @Test
+    void onlyOutagesStartCooldownAndCommitIgnoresIt() {
+        MutableClock clock = new MutableClock();
+        TaxProviderService svc = service(clock);
+        when(stripe.calculate(any(), any()))
+                .thenThrow(new StripeApiException(400, "invalid_request_error", "parameter_invalid", "x", null))
+                .thenThrow(new StripeApiException(
+                        400, "invalid_request_error", "customer_tax_location_invalid", "bad", null))
+                .thenThrow(new StripeApiException(0, "inconsistent_response", null, "mismatch", null))
+                .thenReturn(stripeResult("1-CA", "taxcalc_ca"));
+        svc.quote(request(DENVER, caGroup()));
+        assertThatThrownBy(() -> svc.quote(request(DENVER, caGroup()))).isInstanceOf(BizException.class);
+        svc.quote(request(DENVER, caGroup()));
+        assertThat(svc.quote(request(DENVER, caGroup())).provider()).isEqualTo("STRIPE_TAX");
+
+        org.mockito.Mockito.reset(stripe);
+        when(stripe.calculate(any(), any())).thenThrow(new StripeApiException(0, "network", null, "timeout", null));
+        svc.quote(request(DENVER, caGroup()));
+        when(txns.selectOne(any())).thenReturn(txnRow("PENDING"));
+        when(stripe.createTransaction("taxcalc_1", "S100"))
+                .thenReturn(new StripeTaxClient.Transaction("tax_1", List.of(), Money.usd("0"), Money.usd("0")));
+        svc.commit("taxcalc_1", "S100");
+        verify(stripe).createTransaction("taxcalc_1", "S100");
     }
 
     @Test

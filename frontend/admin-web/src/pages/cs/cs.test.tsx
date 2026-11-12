@@ -105,6 +105,7 @@ describe("客服队列", () => {
     expect(await screen.findByText("Where is my order")).toBeTruthy();
     expect(screen.getByText("处理中")).toBeTruthy();
     expect(screen.getByText("咨询")).toBeTruthy();
+    expect(screen.getByText("网站")).toBeTruthy(); // 渠道走字典（UAT §6.2 第 9 条）
     await pick("时限", "已超时");
     fireEvent.change(screen.getByLabelText("关键字"), { target: { value: "S1" } });
     fireEvent.click(screen.getByText("只看我的"));
@@ -129,7 +130,11 @@ describe("工单详情", () => {
     renderDetail();
     expect(await screen.findByText("工单 CS1")).toBeTruthy();
     expect(screen.getByText("checking")).toBeTruthy();
-    expect(screen.getByText(/j\*\*\*@example.test/)).toBeTruthy();
+    // 时间线事件与操作方、请求方走字典，不显示 CREATED / AGENT 等内部码
+    expect(screen.getByText("创建")).toBeTruthy();
+    expect(screen.getAllByText("内部备注").length).toBeGreaterThan(1); // 时间线事件 + 备注单选
+    expect(screen.getByText(/· 客服 101/)).toBeTruthy();
+    expect(screen.queryByText("CREATED")).toBeNull();
     expect(screen.getByText(/J\*\*\* D\*\*\*/)).toBeTruthy();
     expect(screen.getByText(/暂不可用：PACKAGES/)).toBeTruthy();
     expect(screen.getByText(/包裹 PK1/)).toBeTruthy();

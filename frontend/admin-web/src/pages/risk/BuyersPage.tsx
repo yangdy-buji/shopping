@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { errorMessage, newIdempotencyKey } from "@yuanyuan/api-client";
+import { ApiError, errorMessage, newIdempotencyKey } from "@yuanyuan/api-client";
 import { App, Button, Card, Descriptions, Drawer, Form, Input, List, Modal, Select, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { buyerAdminApi, type BuyerItem } from "../../api";
@@ -126,7 +126,17 @@ export function BuyerDrawer({ userId, onClose }: { userId: string; onClose: () =
       void qc.invalidateQueries({ queryKey: ["admin-buyer", userId] });
       void qc.invalidateQueries({ queryKey: ["admin-buyers"] });
     },
-    onError: (e) => void message.error(errorMessage(e, tr("操作失败"))),
+    onError: (e) => {
+      if (e instanceof ApiError && e.code === "COMMON_CONFLICT") {
+        // 版本冲突（UAT E31）：别人刚改过该买家（如买家改了资料），刷新详情后按新版本重新提交；换新的幂等键，避免重放旧请求的 409
+        void message.warning(tr("数据已更新，请刷新后重试"));
+        setKey(newIdempotencyKey());
+        void qc.invalidateQueries({ queryKey: ["admin-buyer", userId] });
+        void qc.invalidateQueries({ queryKey: ["admin-buyers"] });
+        return;
+      }
+      void message.error(errorMessage(e, tr("操作失败")));
+    },
   });
 
   return (

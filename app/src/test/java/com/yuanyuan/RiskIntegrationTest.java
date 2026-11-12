@@ -603,6 +603,11 @@ class RiskIntegrationTest {
         assertThat(limited.statusCode()).isEqualTo(429);
         assertThat(body(limited).get("code").asString()).isEqualTo("RISK_CHALLENGE_REQUIRED");
         assertThat(limited.headers().firstValue("Retry-After")).isPresent();
+        // 按小时窗口剩余秒数给出真实等待时间（UAT E22，变更 iteration-5 #754）
+        long retryAfter = body(limited).get("details").get("retryAfterSeconds").asLong();
+        assertThat(retryAfter).isBetween(1L, 3600L);
+        assertThat(limited.headers().firstValue("Retry-After")).contains(String.valueOf(retryAfter));
+        assertThat(body(limited).get("message").asString()).startsWith("Too many attempts. Please try again in ");
         // 判定记录：ACTIVE 用户以外为 VISITOR，actor_id 为邮箱哈希而不是邮箱
         assertThat(jdbc.sql("SELECT COUNT(*) FROM risk_decision WHERE scene = 'SEND_OTP' AND decision = 'CHALLENGE'")
                         .query(Long.class)
@@ -812,7 +817,8 @@ class RiskIntegrationTest {
         HttpResponse<String> stale = admin.post(
                 "/api/admin/v1/buyers/" + userId + "/ban", "{\"reason\":\"fraud\",\"version\":" + (version + 5) + "}");
         assertThat(stale.statusCode()).as(stale.body()).isEqualTo(409);
-        assertThat(body(stale).get("code").asString()).isEqualTo("USER_BUYER_STATUS_CONFLICT");
+        // 版本冲突与状态冲突分开（UAT E31，变更 iteration-5 #750）
+        assertThat(body(stale).get("code").asString()).isEqualTo("COMMON_CONFLICT");
 
         HttpResponse<String> banned = admin.post(
                 "/api/admin/v1/buyers/" + userId + "/ban",

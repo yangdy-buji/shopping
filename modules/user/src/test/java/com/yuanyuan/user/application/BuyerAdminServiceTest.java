@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.crypto.Hashes;
@@ -110,9 +111,20 @@ class BuyerAdminServiceTest {
                         BizException.class,
                         e -> assertThat(e.code()).isEqualTo(UserError.USER_BUYER_STATUS_CONFLICT.code()));
 
+        // 版本冲突与状态冲突分开（UAT E31）：运营看到的版本已旧 → COMMON_CONFLICT，不发更新
         when(users.selectById(7L)).thenReturn(user("NORMAL", 5));
-        when(users.update(isNull(), any(Wrapper.class))).thenReturn(0);
         assertThatThrownBy(() -> service.ban(cmd("x", 4)))
+                .isInstanceOfSatisfying(
+                        BizException.class, e -> assertThat(e.code()).isEqualTo(CommonError.COMMON_CONFLICT.code()));
+        verify(users, never()).update(isNull(), any(Wrapper.class));
+        // 读到之后被并发修改（条件更新 0 行）同样是版本冲突
+        when(users.update(isNull(), any(Wrapper.class))).thenReturn(0);
+        assertThatThrownBy(() -> service.ban(cmd("x", 5)))
+                .isInstanceOfSatisfying(
+                        BizException.class, e -> assertThat(e.code()).isEqualTo(CommonError.COMMON_CONFLICT.code()));
+        // 状态不允许优先于版本判断：已注销 + 旧版本仍提示状态冲突
+        when(users.selectById(7L)).thenReturn(user("CLOSED", 5));
+        assertThatThrownBy(() -> service.unban(cmd("x", 4)))
                 .isInstanceOfSatisfying(
                         BizException.class,
                         e -> assertThat(e.code()).isEqualTo(UserError.USER_BUYER_STATUS_CONFLICT.code()));

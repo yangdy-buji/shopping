@@ -27,7 +27,7 @@ class TaxChannelConfiguration {
     StripeTaxClient stripeTaxClient(
             @Value("${shop.channel.tax.stripe.api-key}") String apiKey,
             @Value("${shop.channel.tax.stripe.base-url:https://api.stripe.com}") String baseUrl,
-            @Value("${shop.channel.tax.stripe.timeout:PT3S}") Duration timeout,
+            @Value("${shop.channel.tax.stripe.timeout:PT1.5S}") Duration timeout,
             @Value("${shop.channel.tax.stripe.retries:1}") int retries,
             JsonMapper json,
             Environment env,

@@ -19,7 +19,7 @@
 - 权限点新增 `open:manage`（发品协议 API Key，敏感）；迭代 2 切片 1 新增 `inventory:warehouse`（仓库与选仓规则）、`fulfillment:setting`（物流与发货设置）
 - 权限点新增 `open:manage`（发品协议 API Key，敏感）
 - `RiskApi`（迭代 2 最小风控，设计变更 iteration-2 #28、#70–#74）：`assess`（黑名单命中 → BLOCK；否则按场景规则在 Redis 固定窗口计频，超阈值 → CHALLENGE / BLOCK；requestId 幂等不重复计数；限时 `assess.timeout-ms` 默认 150ms，超时或故障按 ALLOW 降级、原因码 RISK_DEGRADED 并告警；判定以独立事务写 risk_decision）、`identityKeys`（HMAC，与同类黑名单 value_hash 相同）、`isBlocked`、`refundRisk`（迭代 2 恒 LOW）、`verifyChallenge`（迭代 2 恒 false）。attributes 键常量 `ATTR_PAYMENT_TYPE` / `ATTR_PAYMENT_HASH` / `ATTR_LOW_STOCK`
-  - 迭代 2 处置口径（#72）：CHALLENGE 时 challengeProvider 为 null，调用方按“稍后再试”拒绝（RISK_CHALLENGE_REQUIRED，429），不得放行；BLOCK → RISK_BLOCKED（403）。用户模块自身由 `RiskGate` 处理 SEND_OTP（OtpService，替代迭代 1 的 IP 限流）与 SIGN_UP（验证码注册在消费验证码前、社交注册在建号前）
+  - 迭代 2 处置口径（#72）：CHALLENGE 时 challengeProvider 为 null，调用方按“稍后再试”拒绝（RISK_CHALLENGE_REQUIRED，429），不得放行；BLOCK → RISK_BLOCKED（403）。用户模块自身由 `RiskGate` 处理 SEND_OTP（OtpService，替代迭代 1 的 IP 限流）与 SIGN_UP（验证码注册在消费验证码前、社交注册在建号前）。`RiskAssessment.retryAfterSeconds` = 触发的频率窗口剩余秒数（取最长），RiskGate 据此返回 retryAfterSeconds 与“请 N 分钟后再试”文案；重放判定没有该值时沿用 60 秒与“稍后再试”（UAT E22，变更 iteration-5 #754）
 - `RiskAdminApi`（web-admin 调用，权限 `risk:manage`）：黑名单增删查（INSERT IGNORE 先建行，已移除的重新激活）、阈值（risk_config，键 `velocity.{scene}`、`assess.timeout-ms`，本地缓存 30 秒）、判定记录；写操作与审计同事务（risk:block:add / remove、risk:config:update）
 - 定时任务：`RiskDecisionPurgeJob`（worker，risk.purge-decisions，每日删 90 天前的判定记录）
 - 实现 notification 的 `RecipientResolver`（`application/UserRecipientResolver`，迭代 2 切片 4）：买家未注销返回账号邮箱，员工 ACTIVE 返回登录邮箱；phone 为空、locale en-US
@@ -149,3 +149,4 @@
 - `BuyerApi.updateProfile(userId, UpdateProfileCommand(nickname, avatarUrl))`：`domain/BuyerProfileRules`（去首尾空白、合并空白，1–50 码点，拒绝控制 / 格式 / 分隔 / 私用 / 未分配字符；`USER_PROFILE_INVALID` + variant）；相同不写库；条件更新 version 且未注销；avatarUrl 一期须为空（无买家通用上传）
 - 权限点 `user:ban`（敏感），迁移 V202612226901 授客服主管（7），查看沿用 `user:read`
 - 测试：`domain/BuyerProfileAndStatusRulesTest`、`application/BuyerAdminServiceTest`；app `RiskIntegrationTest#bannedBuyerSessionsDieImmediatelyAndUnbanRestoresSignIn`
+- 买家封禁 / 解封（UAT E31，变更 iteration-5 #750）：状态不允许 → USER_BUYER_STATUS_CONFLICT；运营提交的版本已旧或条件更新 0 行 → COMMON_CONFLICT（数据已更新，请刷新后重试），后台据此刷新详情

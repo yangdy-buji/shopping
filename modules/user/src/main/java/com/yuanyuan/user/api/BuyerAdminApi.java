@@ -20,7 +20,8 @@ public interface BuyerAdminApi {
 
     /**
      * 封禁：NORMAL / FROZEN → BANNED（条件更新 WHERE status 与 version），与审计 user:buyer:ban 同一事务；提交后吊销该买家全部会话。
-     * 已是 BANNED 时幂等返回（不重复审计）；已注销或版本已变抛 USER_BUYER_STATUS_CONFLICT；原因必填（≤ 255）。
+     * 已是 BANNED 时幂等返回（不重复审计）；已注销抛 USER_BUYER_STATUS_CONFLICT，版本已变（含并发修改）抛 COMMON_CONFLICT（变更 iteration-5 #750）；
+     * 原因必填（≤ 255）。
      */
     BuyerAdminView ban(BuyerStatusCommand cmd);
 

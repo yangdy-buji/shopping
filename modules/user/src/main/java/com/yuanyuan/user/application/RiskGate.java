@@ -1,6 +1,7 @@
 package com.yuanyuan.user.application;
 
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.user.api.RiskApi;
 import com.yuanyuan.user.api.RiskApi.RiskAssessment;
 import com.yuanyuan.user.api.UserError;
@@ -16,13 +17,25 @@ import org.springframework.stereotype.Component;
 @Component
 class RiskGate {
 
-    /** 挑战未启用时建议的重试间隔（与固定窗口的最短粒度相当）。 */
+    /** 挑战未启用、且判定没有给出窗口剩余秒数（重放已落库的判定、信号类 CHALLENGE）时的重试间隔（与固定窗口的最短粒度相当）。 */
     static final int RETRY_AFTER_SECONDS = 60;
 
     private final RiskApi risk;
 
     RiskGate(RiskApi risk) {
         this.risk = risk;
+    }
+
+    /** “请 N 分钟后再试”：不到 1 分钟按 1 分钟，2 小时及以上按小时（向上取整）。 */
+    static MessageText waitText(int seconds) {
+        int minutes = (seconds + 59) / 60;
+        if (minutes <= 1) {
+            return MessageText.variant(UserError.RISK_CHALLENGE_REQUIRED, "retryInAMinute");
+        }
+        if (minutes < 120) {
+            return MessageText.variant(UserError.RISK_CHALLENGE_REQUIRED, "retryInMinutes", minutes);
+        }
+        return MessageText.variant(UserError.RISK_CHALLENGE_REQUIRED, "retryInHours", (minutes + 59) / 60);
     }
 
     RiskAssessment require(RiskApi.RiskAssessRequest request) {
@@ -35,10 +48,13 @@ class RiskGate {
             case BLOCK -> throw new BizException(UserError.RISK_BLOCKED);
             case CHALLENGE -> {
                 if (a.challengeProvider() == null) {
+                    // 按触发的限频窗口剩余秒数告诉买家真实等待时间（UAT E22，变更 iteration-5 #754）
+                    Integer left = a.retryAfterSeconds();
+                    int retryAfter = left == null || left <= 0 ? RETRY_AFTER_SECONDS : left;
                     throw new BizException(
                             UserError.RISK_CHALLENGE_REQUIRED,
-                            UserError.RISK_CHALLENGE_REQUIRED.defaultMessage(),
-                            Map.of("retryAfterSeconds", RETRY_AFTER_SECONDS));
+                            left == null ? MessageText.of(UserError.RISK_CHALLENGE_REQUIRED) : waitText(retryAfter),
+                            Map.of("retryAfterSeconds", retryAfter));
                 }
                 if (challengeToken != null
                         && !challengeToken.isBlank()

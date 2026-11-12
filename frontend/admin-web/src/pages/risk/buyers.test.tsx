@@ -100,4 +100,30 @@ describe("买家账号", () => {
     await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/unban"))).toBe(true));
     expect(calls.find((c) => c.method === "POST" && c.path.endsWith("/unban"))!.body).toEqual({ reason: "appeal accepted", version: 5 });
   });
+
+  it("版本冲突（UAT E31）：提示数据已更新并刷新详情，重试换新的幂等键", async () => {
+    serve(
+      { path: "/api/admin/v1/session", body: { staffId: "9", name: "ops", permissions: ["*"] } },
+      {
+        method: "POST",
+        path: `/api/admin/v1/buyers/${normal.userId}/ban`,
+        status: 409,
+        body: { code: "COMMON_CONFLICT", message: "The resource was modified. Please refresh and try again." },
+      },
+      { path: `/api/admin/v1/buyers/${normal.userId}`, body: { buyer: normal, history: [] } },
+      { method: "POST", path: "/api/admin/v1/buyers/search", body: list },
+    );
+    renderPage(<BuyersPage />);
+    fireEvent.click((await screen.findAllByRole("button", { name: /详\s*情/ }))[0]);
+    const drawer = await lastDialog();
+    fireEvent.click(await within(drawer).findByRole("button", { name: /封\s*禁/ }));
+    const modal = await lastDialog();
+    fireEvent.change(within(modal).getByLabelText("原因"), { target: { value: "fraud" } });
+    const detailLoads = () => calls.filter((c) => c.method === "GET" && c.path === `/api/admin/v1/buyers/${normal.userId}`).length;
+    const before = detailLoads();
+    fireEvent.click(within(modal).getByRole("button", { name: /封\s*禁/ }));
+    expect(await screen.findByText("数据已更新，请刷新后重试")).toBeTruthy();
+    await waitFor(() => expect(detailLoads()).toBeGreaterThan(before));
+    expect(screen.queryByText("操作失败")).toBeNull();
+  });
 });

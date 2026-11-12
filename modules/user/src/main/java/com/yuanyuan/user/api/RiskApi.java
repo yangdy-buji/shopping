@@ -103,7 +103,21 @@ public interface RiskApi {
             String bizNo,
             Map<String, String> attributes) {}
 
-    record RiskAssessment(RiskVerdict verdict, List<String> reasonCodes, int score, String challengeProvider) {}
+    /**
+     * @param retryAfterSeconds 频率规则触发时，触发规则的固定窗口还剩多少秒（取最长的一个，向上取整）；没有频率规则触发、或重放已落库的判定时为空
+     *     （UAT E22，变更 iteration-5 #754）
+     */
+    record RiskAssessment(
+            RiskVerdict verdict,
+            List<String> reasonCodes,
+            int score,
+            String challengeProvider,
+            Integer retryAfterSeconds) {
+
+        public RiskAssessment(RiskVerdict verdict, List<String> reasonCodes, int score, String challengeProvider) {
+            this(verdict, reasonCodes, score, challengeProvider, null);
+        }
+    }
 
     /** type = CARD / WALLET / PAYPAL；hash 为支付方式指纹的哈希。 */
     record PaymentIdentity(String type, String hash) {}

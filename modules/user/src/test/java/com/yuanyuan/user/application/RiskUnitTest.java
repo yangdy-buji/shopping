@@ -120,6 +120,39 @@ class RiskUnitTest {
         assertThatThrownBy(() -> gate.require(req, "good")).hasFieldOrPropertyWithValue("code", "RISK_BLOCKED");
     }
 
+    /** UAT E22：按窗口剩余秒数给出 retryAfterSeconds 与文案；没有剩余秒数（重放判定、信号类）沿用 60 秒与“稍后再试”。 */
+    @Test
+    void retryAfterUsesWindowRemainder() {
+        RiskApi api = mock(RiskApi.class);
+        RiskGate gate = new RiskGate(api);
+        RiskApi.RiskAssessRequest req = new RiskApi.RiskAssessRequest(
+                "r3", RiskScene.SIGN_UP, "VISITOR", "x", null, null, null, null, null, Map.of());
+        when(api.assess(req))
+                .thenReturn(new RiskAssessment(RiskVerdict.CHALLENGE, List.of("VELOCITY_IP"), 60, null, 2_501));
+        assertThatThrownBy(() -> gate.require(req)).isInstanceOfSatisfying(BizException.class, e -> {
+            assertThat(e.details()).containsEntry("retryAfterSeconds", 2_501);
+            assertThat(e.getMessage()).isEqualTo("Too many attempts. Please try again in 42 minutes.");
+        });
+        when(api.assess(req))
+                .thenReturn(new RiskAssessment(RiskVerdict.CHALLENGE, List.of("VELOCITY_IP"), 60, null, 0));
+        assertThatThrownBy(() -> gate.require(req))
+                .isInstanceOfSatisfying(
+                        BizException.class,
+                        e -> assertThat(e.details()).containsEntry("retryAfterSeconds", RiskGate.RETRY_AFTER_SECONDS));
+        when(api.assess(req))
+                .thenReturn(new RiskAssessment(RiskVerdict.CHALLENGE, List.of("VELOCITY_IP"), 60, null, null));
+        assertThatThrownBy(() -> gate.require(req))
+                .isInstanceOfSatisfying(
+                        BizException.class,
+                        e -> assertThat(e.getMessage()).isEqualTo("Too many attempts. Please try again later."));
+        assertThat(RiskGate.waitText(30).key()).isEqualTo("RISK_CHALLENGE_REQUIRED.retryInAMinute");
+        assertThat(RiskGate.waitText(60).key()).isEqualTo("RISK_CHALLENGE_REQUIRED.retryInAMinute");
+        assertThat(RiskGate.waitText(61).args()).containsExactly("2");
+        assertThat(RiskGate.waitText(119 * 60).args()).containsExactly("119");
+        assertThat(RiskGate.waitText(23 * 3600 + 1).key()).isEqualTo("RISK_CHALLENGE_REQUIRED.retryInHours");
+        assertThat(RiskGate.waitText(23 * 3600 + 1).args()).containsExactly("24");
+    }
+
     @Test
     void challengeWithoutProviderIgnoresTokens() {
         RiskApi api = mock(RiskApi.class);

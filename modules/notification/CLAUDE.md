@@ -139,3 +139,4 @@
 - `CouponMailListener`：source = COMPENSATION 的券到期用 COUPON_NOTICE_SERVICE（交易类）；`RefundOfflineMailListener`：退款永久失败 → REFUND_OFFLINE_REQUIRED 邮件 + 站内信（V202612225807）
 - 模板 CS_GUEST_REPLY（游客回复，可重投）
 - 测试 `domain/ConditionExprTest`；app `notification/application/RemainingFeaturesIntegrationTest`（真实 SMTP → Mailpit）
+- UAT E8 / E24（变更 iteration-5 #752、#753）：订单确认邮件的 Paid with 由 `TradeMailListener.paymentBrief` 用 common `PaymentLabels` 拼（PayPal、American Express…）；退款失败运营邮件链接 `/payment/ops?status=FAILED&keyword=<退款单号>`（`RefundFailedMailListener.adminPath`），退款异常不发此邮件

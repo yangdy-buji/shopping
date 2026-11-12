@@ -44,6 +44,9 @@ import tools.jackson.databind.node.ArrayNode;
  *   <li>选择：配置了 Stripe 密钥且功能开关 {@value #STRIPE_FLAG} 打开时按分组调 Stripe Tax；超时 / 不可用 / 响应异常时该分组降级为
  *       州基础税率估算（estimated = true，无 calculationId）。降级被关闭（运行参数 tax.fallback.enabled = false）时抛
  *       CHANNEL_TAX_UNAVAILABLE；地址无法定位税区抛 CHANNEL_TAX_ADDRESS_INVALID。</li>
+ *   <li>冷却（UAT E32，变更 iteration-5 #751）：计价时 Stripe Tax 不可用（超时、5xx、熔断打开）后，{@link TaxSettings#stripeCooldown()}
+ *       内（默认 60 秒）的计价不再调用、直接按上一条降级（同一次计价的后续分组也直接降级），结算页不再每次等超时。只作用于计价；
+ *       提交与冲回照常调用，失败由事件发布登记重试。状态在进程内，web 与 worker 各自判断。</li>
  *   <li>州规定费用：两条路径都按规则表计算（{@link RegulatoryFees}）。</li>
  *   <li>commit / reverse 不降级：失败抛异常，由交易的事件发布登记重试；外部调用不包在数据库事务内。</li>
  * </ul>
@@ -76,6 +79,8 @@ public class TaxProviderService implements TaxProvider {
     private final JsonMapper json;
     private final Clock clock;
     private MeterRegistry meters;
+    /** 计价冷却截止（epoch 毫秒）：在此之前不调用 Stripe Tax 计价。 */
+    private volatile long stripeCoolingUntil;
 
     public TaxProviderService(
             Optional<StripeTaxClient> stripe,
@@ -155,6 +160,10 @@ public class TaxProviderService implements TaxProvider {
     }
 
     private GroupTax stripeQuote(TaxRequest request, TaxGroup g) {
+        if (clock.millis() < stripeCoolingUntil) {
+            log.info("stripe tax cooling down after a failure, fall back: group={}", g.groupKey());
+            return null;
+        }
         try {
             return stripe.orElseThrow().calculate(request, g);
         } catch (StripeApiException e) {
@@ -163,6 +172,10 @@ public class TaxProviderService implements TaxProvider {
                         TaxError.CHANNEL_TAX_ADDRESS_INVALID, TaxError.CHANNEL_TAX_ADDRESS_INVALID.defaultMessage(), e);
             }
             if (e.unavailable()) {
+                if (e.outage()) {
+                    stripeCoolingUntil =
+                            clock.millis() + settings.stripeCooldown().toMillis();
+                }
                 log.warn("stripe tax unavailable, fall back: group={}, error={}", g.groupKey(), e.getMessage());
             } else {
                 // 请求被拒（参数问题属于程序缺陷）：不拒单，降级并告警

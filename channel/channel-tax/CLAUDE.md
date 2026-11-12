@@ -23,7 +23,7 @@
 - `application.TaxProviderService`（TaxProvider 唯一实现）：配置了 Stripe 密钥且功能开关 `tax.stripe` 打开时按子单调 Stripe Tax；网络 / 超时 / 429 / 5xx / 鉴权失败 / 响应不一致 → 该子单降级为州基础税率估算（estimated、无 calculationId，provider = STRIPE_TAX / MIXED / FALLBACK）；地址无法定位 → CHANNEL_TAX_ADDRESS_INVALID；`tax.fallback.enabled = false` 时不估算 → CHANNEL_TAX_UNAVAILABLE
 - `application.TaxSettings`：运行参数（经 SysConfig 读，30 秒缓存，热调）`tax.fallback.state-rates` / `freight-taxable-states` / `nontaxable-tax-codes` / `enabled`、`tax.regulatory-fee.rules`；解析失败沿用上一次有效值
 - `domain.FallbackTaxCalculator`（子单税只舍入一次再用 Allocator 分到行）、`domain.RegulatoryFees`（州规定费用规则，ORDER / SHIPMENT，两条路径共用）
-- `infrastructure.StripeTaxClient`（REST：calculations、transactions/create_from_calculation、create_reversal、line_items 分页；超时 3 秒重试 1 次；写操作 Idempotency-Key = commit-{calculationId} / reverse-{refundNo}）
+- `infrastructure.StripeTaxClient`（REST：calculations、transactions/create_from_calculation、create_reversal、line_items 分页；超时 1.5 秒重试 1 次（UAT E32 由 3 秒下调，变更 iteration-5 #751）；写操作 Idempotency-Key = commit-{calculationId} / reverse-{refundNo}）
 - commit：INSERT IGNORE PENDING → Stripe → 条件更新 COMMITTED（保存各行 original_line_item）；reverse：按 refund_no 幂等，整笔 / 部分冲回；commit / reverse 失败抛异常（交易的事件发布登记重试），外部调用不包在数据库事务内
 - 配置：`shop.channel.tax.stripe.api-key`（STRIPE_TAX_API_KEY，缺省 STRIPE_SECRET_KEY）、`base-url`、`timeout`、`retries`
 
@@ -53,6 +53,7 @@
 ## 非功能收尾 N（变更 iteration-5 #450、#452）
 - `StripeTaxClient.breaker`：calculate、createTransaction、createReversal 经过熔断（渠道 stripe-tax）。打开抛 status = 0 的 StripeApiException（circuit_open），调用方分支不变：计价走备用税率，提交与冲回抛 CHANNEL_TAX_UNAVAILABLE 由事件发布登记重试。响应不一致（inconsistent_response）与 4xx 不算故障
 - 2xx 空响应或非 JSON：按网络错误（malformed_response，重试带同一幂等键，计价降级）
+- 计价冷却（UAT E32，变更 iteration-5 #751）：计价时渠道故障（`StripeApiException.outage()`：不可用且不是响应不一致）后，`tax.stripe.failure-cooldown`（sys_config，默认 PT60S，0 = 不冷却）内计价不再调 Stripe、直接降级（同一次计价的后续分组也跳过），降级关闭时照常 CHANNEL_TAX_UNAVAILABLE。只作用于 quote，commit / reverse 不受影响；状态在进程内
 - 测试 `application/TaxCircuitBreakerTest`
 
 ## 一期剩余功能 G（变更 iteration-5 #538）

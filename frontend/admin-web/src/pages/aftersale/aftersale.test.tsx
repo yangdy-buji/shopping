@@ -90,7 +90,11 @@ describe("售后处理（异常队列）", () => {
     renderPage(<AftersalePage />);
     expect(await screen.findByText("Kettle")).toBeTruthy();
     expect(screen.getAllByText("退款失败").length).toBeGreaterThan(1);
-    expect(screen.getByText("DEST_MISMATCH")).toBeTruthy();
+    // 原因、风控标记等内部枚举走字典显示（UAT §6.2 第 9 条）
+    expect(screen.getByText("退货目的地不符")).toBeTruthy();
+    expect(screen.getAllByText("质量问题 / 无法使用").length).toBeGreaterThan(0);
+    expect(screen.queryByText("DEST_MISMATCH")).toBeNull();
+    expect(screen.queryByText("DEFECTIVE")).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "待验收" }));
     await waitFor(() => expect(calls.some((c) => c.path.includes("queue=WAIT_INSPECT"))).toBe(true));
     fireEvent.change(screen.getByLabelText("售后单号或订单号"), { target: { value: "AS1" } });
@@ -101,6 +105,8 @@ describe("售后处理（异常队列）", () => {
     const drawer = await lastDialog();
     expect(await within(drawer).findByText("loose part", { selector: "td *, td" })).toBeTruthy();
     expect(within(drawer).getByText("CS1")).toBeTruthy();
+    expect(within(drawer).getByText(/买家 提交申请/)).toBeTruthy();
+    expect(within(drawer).getAllByText("赠品").length).toBeGreaterThan(0);
     // 凭证为短时签名链接（迭代 4 #121），新标签页打开
     const evidence = within(drawer).getByRole("link", { name: "凭证 1" });
     expect(evidence.getAttribute("href")).toContain("X-Amz-Signature=");
@@ -200,7 +206,10 @@ describe("售后处理（异常队列）", () => {
     const drawer = await lastDialog();
     expect(await within(drawer).findByText("面单问题")).toBeTruthy();
     expect(within(drawer).getByText("轨迹异常")).toBeTruthy();
-    expect(within(drawer).getByText("RETURN_TO_SENDER")).toBeTruthy();
+    expect(within(drawer).getByText("退回发件人")).toBeTruthy();
+    expect(within(drawer).getByText("生成失败，已转客服")).toBeTruthy();
+    expect(within(drawer).getByText("预付面单")).toBeTruthy();
+    expect(within(drawer).queryByText("RETURN_TO_SENDER")).toBeNull();
   });
 
   it("补发审核（须寄回）与买家退款风险解除", async () => {

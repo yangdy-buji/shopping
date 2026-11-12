@@ -13,6 +13,7 @@
 - `common.idempotency`：`IdempotencyStore`、`IdempotencyKey` 接口（Redis 实现在 shop-common）
 - `common.paytoken`：`PayableToken`、`RiskTicket`、`PayerType`（交易签发、支付验签；`canonicalPayload()` 是签名规范化顺序，签发与验签共用，`PayTokenCanonicalTest` 守护；签名组件见下条）
 - `common.model`：`FulfillmentType`（PHYSICAL / VOUCHER / CREDENTIAL）、`DeliveryBy`（PLATFORM / SELLER）；`parse` 忽略大小写、非法返回 empty（调用方抛自己的错误码），`orPhysical` / `orPlatform` / `DeliveryBy.fromModes` 收拢空值默认（代码质量 · 枚举化，变更 iteration-4 #210）
+- `common.model.PaymentLabels`：支付方式与卡品牌显示名（PayPal、American Express、Apple Pay…，未登记按首字母大写兜底），服务端拼支付摘要（订单 paymentBrief、确认邮件 Paid with）统一用它；与买家站 `lib/payment-methods.ts` 的 BRANDS 同一张表（UAT E8，变更 iteration-5 #752）
 - `common.paytoken.PayTokenSigner`：签发与验签共用的签名实现（HMAC-SHA256，派生密钥 + 类型前缀，变更 #60），`PayTokenSignerTest` 守护固定算法；shop-common 装配为懒加载 Bean
 
 ## 规则
