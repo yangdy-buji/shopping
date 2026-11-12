@@ -13,7 +13,11 @@
     "notFound": {
       "pageNotFound": "Page not found",
       "thePageYoureLookingFor": "The page you''re looking for doesn''t exist or has moved.",
-      "goToHomepage": "Go to homepage"
+      "goToHomepage": "Go to homepage",
+      "suggestions": "Popular destinations",
+      "browseCategories": "Browse all categories",
+      "coupons": "Coupons",
+      "helpCenter": "Help center"
     },
     "home": {
       "newArrivalsAreOnThe": "New arrivals are on the way",
@@ -1037,6 +1041,10 @@
       "productImages": "Product images",
       "showImage": "Show image {index} of {total}"
     },
+    "variantSelector": {
+      "unavailable": "{value} (unavailable)",
+      "outOfStock": "{value} (out of stock)"
+    },
     "productUnavailable": {
       "thisItemIsNoLonger": "This item is no longer available",
       "weveRemovedThisListing": "We''ve removed this listing",
@@ -1353,9 +1361,6 @@
       "shipTo": "Ship to",
       "chooseAnAddress": "Choose an address",
       "addANewAddress": "Add a new address",
-      "state": "State",
-      "saveAddress": "Save address",
-      "cancel": "Cancel",
       "storeName": "VS Mall",
       "shippedBySeller": "Shipped by seller",
       "shippedByVsMall": "Shipped by VS Mall",
@@ -1376,15 +1381,6 @@
       "pageUpdated": "This page has been updated.",
       "challengeRequired": "Please complete the security check, then place your order again.",
       "checkPaymentDetails": "Please check your payment details.",
-      "saveAddressFailed": "We couldn''t save this address.",
-      "fields": {
-        "receiverName": "Full name",
-        "phone": "Phone",
-        "line1": "Address line 1",
-        "line2": "Address line 2",
-        "city": "City",
-        "postalCode": "ZIP code"
-      },
       "shipmentOf": "Shipment {index} of {total}",
       "quantityFor": "Quantity for {title}"
     },

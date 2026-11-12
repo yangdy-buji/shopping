@@ -1,33 +1,23 @@
 "use client";
 
 import { ApiError } from "@yuanyuan/api-client";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { AddressForm, EMPTY_ADDRESS, oneLine } from "@/components/account/address-form";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
-import { TextField } from "@/components/ui/text-field";
-import { accountApi, US_STATES, type AddressDto, type AddressResponse, type VerifyResponse } from "@/lib/account";
+import { accountApi, type AddressDto, type AddressResponse } from "@/lib/account";
 import { useTranslations } from "next-intl";
-
-const EMPTY: AddressDto = { receiverName: "", phone: "", country: "US", region: "", city: "", line1: "", line2: "", postalCode: "" };
 
 type Editing = { id?: string; version?: number; isDefault: boolean; address: AddressDto };
 
-function oneLine(a?: AddressDto) {
-  if (!a) return "";
-  return [a.line1, a.line2, `${a.city}, ${a.region} ${a.postalCode}`].filter(Boolean).join(", ");
-}
-
-/** 地址簿：保存前先校验；有标准化建议时让买家选择采用建议或保留原输入；校验不可用时提示自行核对。 */
+/** 地址簿：保存前先校验；有标准化建议时让买家选择采用建议或保留原输入；校验不可用时提示自行核对（表单与结算页共用 AddressForm）。 */
 export function AddressBook() {
   const tg = useTranslations("common");
   const t = useTranslations("account.addressBook");
   const [items, setItems] = useState<AddressResponse[] | null>(null);
   const [loadError, setLoadError] = useState<unknown>();
   const [editing, setEditing] = useState<Editing | null>(null);
-  const [verify, setVerify] = useState<VerifyResponse | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
     accountApi
@@ -40,59 +30,20 @@ export function AddressBook() {
   }, []);
   useEffect(load, [load]);
 
-  function set<K extends keyof AddressDto>(k: K, v: string) {
-    setEditing((e) => (e ? { ...e, address: { ...e.address, [k]: v } } : e));
-    setVerify(null);
-  }
-
-  function handle(e: unknown) {
-    if (e instanceof ApiError) {
-      const fields = (e.details as { fields?: Record<string, string> } | undefined)?.fields;
-      setFieldErrors(fields ?? {});
-      setError(fields ? t("fixHighlightedFields") : e.message);
-    } else {
-      setError(tg("genericError"));
-    }
-  }
-
-  async function submit(ev: FormEvent) {
-    ev.preventDefault();
+  async function save(address: AddressDto, verified: boolean, isDefault: boolean) {
     if (!editing) return;
-    setBusy(true);
-    setError(undefined);
-    setFieldErrors({});
-    try {
-      const r = await accountApi.verifyAddress(editing.address);
-      if (r.deliverable && r.suggested && oneLine(r.suggested) === oneLine(editing.address).toUpperCase()) {
-        await save(r.suggested, true);
-      } else {
-        setVerify(r);
-      }
-    } catch (e) {
-      handle(e);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function save(address: AddressDto, verified: boolean) {
-    if (!editing) return;
-    setBusy(true);
-    try {
-      if (editing.id) await accountApi.updateAddress(editing.id, address, verified, editing.isDefault, editing.version ?? 0);
-      else await accountApi.createAddress(address, verified, editing.isDefault);
-      setEditing(null);
-      setVerify(null);
-      load();
-    } catch (e) {
-      handle(e);
-    } finally {
-      setBusy(false);
-    }
+    if (editing.id) await accountApi.updateAddress(editing.id, address, verified, isDefault, editing.version ?? 0);
+    else await accountApi.createAddress(address, verified, isDefault);
+    setEditing(null);
+    load();
   }
 
   async function remove(id: string) {
-    await accountApi.deleteAddress(id).then(load).catch(handle);
+    setError(undefined);
+    await accountApi
+      .deleteAddress(id)
+      .then(load)
+      .catch((e) => setError(e instanceof ApiError ? e.message : tg("genericError")));
   }
 
   if (loadError) return <ErrorState error={loadError} onRetry={load} />;
@@ -103,7 +54,7 @@ export function AddressBook() {
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">{t("yourAddresses")}</h1>
         {!editing && items.length < 20 && (
-          <Button onClick={() => setEditing({ isDefault: items.length === 0, address: { ...EMPTY } })}>{t("addAddress")}</Button>
+          <Button onClick={() => setEditing({ isDefault: items.length === 0, address: { ...EMPTY_ADDRESS } })}>{t("addAddress")}</Button>
         )}
       </div>
       {error && !editing && (
@@ -113,75 +64,14 @@ export function AddressBook() {
       )}
 
       {editing && (
-        <form onSubmit={submit} className="space-y-4 rounded-lg border border-line p-6" noValidate aria-label={editing.id ? t("editAddress") : t("newAddress")}>
-          {error && (
-            <p role="alert" className="text-sm text-danger-600">
-              {error}
-            </p>
-          )}
-          <TextField label={t("fullName")} autoComplete="name" required value={editing.address.receiverName ?? ""} error={fieldErrors.receiverName} onChange={(e) => set("receiverName", e.target.value)} />
-          <TextField label={t("phoneNumber")} type="tel" autoComplete="tel" required value={editing.address.phone ?? ""} error={fieldErrors.phone} onChange={(e) => set("phone", e.target.value)} />
-          <TextField label={t("streetAddress")} autoComplete="address-line1" required value={editing.address.line1 ?? ""} error={fieldErrors.line1} onChange={(e) => set("line1", e.target.value)} />
-          <TextField label={t("aptSuiteUnitOptional")} autoComplete="address-line2" value={editing.address.line2 ?? ""} onChange={(e) => set("line2", e.target.value)} />
-          <TextField label={t("city")} autoComplete="address-level2" required value={editing.address.city ?? ""} error={fieldErrors.city} onChange={(e) => set("city", e.target.value)} />
-          <div className="flex flex-col gap-1">
-            <label htmlFor="region" className="text-sm font-medium">{t.rich("state", { span: () => <span aria-hidden="true">*</span> })}
-            </label>
-            <select
-              id="region"
-              required
-              autoComplete="address-level1"
-              aria-invalid={fieldErrors.region ? true : undefined}
-              aria-describedby={fieldErrors.region ? "region-error" : undefined}
-              className="min-h-11 rounded-[var(--radius-control)] border border-line px-3"
-              value={editing.address.region ?? ""}
-              onChange={(e) => set("region", e.target.value)}
-            >
-              <option value="">{t("selectAState")}</option>
-              {US_STATES.map(([code, name]) => (
-                <option key={code} value={code}>
-                  {name}
-                </option>
-              ))}
-            </select>
-            {fieldErrors.region && (
-              <p id="region-error" className="text-sm text-danger-600">
-                {fieldErrors.region}
-              </p>
-            )}
-          </div>
-          <TextField label={t("zIPCode")} inputMode="numeric" autoComplete="postal-code" required value={editing.address.postalCode ?? ""} error={fieldErrors.postalCode} onChange={(e) => set("postalCode", e.target.value)} />
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={editing.isDefault} onChange={(e) => setEditing({ ...editing, isDefault: e.target.checked })} />{t("makeThisMyDefaultAddress")}</label>
-
-          {verify && (
-            <div role="status" className="space-y-3 rounded border border-line p-4 text-sm">
-              {verify.skipped ? (
-                <p>{t("weCouldntVerifyThisAddress")}</p>
-              ) : verify.deliverable && verify.suggested ? (
-                <p>{t("weFoundAStandardizedVersion")}</p>
-              ) : (
-                <p>{verify.messages?.[0] ?? t("weCouldntConfirmThisAddress")}</p>
-              )}
-              {verify.military && <p>{t("weDontShipToAPO")}</p>}
-              {verify.poBox && <p>{t("someItemsCantBeDelivered")}</p>}
-              <div className="flex flex-wrap gap-2">
-                {verify.deliverable && verify.suggested && (
-                  <Button type="button" loading={busy} onClick={() => save(verify.suggested!, true)}>{t("use", { suggested: oneLine(verify.suggested) })}
-                  </Button>
-                )}
-                <Button type="button" variant="secondary" loading={busy} onClick={() => save(editing.address, false)}>{t("keepAsEntered")}</Button>
-              </div>
-            </div>
-          )}
-
-          {!verify && (
-            <div className="flex gap-2">
-              <Button type="submit" loading={busy}>{t("saveAddress")}</Button>
-              <Button type="button" variant="ghost" onClick={() => { setEditing(null); setVerify(null); setError(undefined); }}>{t("cancel")}</Button>
-            </div>
-          )}
-        </form>
+        <AddressForm
+          key={editing.id ?? "new"}
+          initial={editing.address}
+          ariaLabel={editing.id ? t("editAddress") : t("newAddress")}
+          defaultToggle={{ checked: editing.isDefault }}
+          onSave={save}
+          onCancel={() => setEditing(null)}
+        />
       )}
 
       {items.length === 0 && !editing ? (
@@ -195,7 +85,7 @@ export function AddressBook() {
               </p>
               <p className="text-sm text-ink-muted">{oneLine(a.address)}</p>
               <div className="mt-3 flex gap-3 text-sm">
-                <button className="underline" onClick={() => setEditing({ id: a.id, version: a.version, isDefault: a.isDefault ?? false, address: { ...EMPTY, ...a.address } })}>{t("edit")}</button>
+                <button className="underline" onClick={() => setEditing({ id: a.id, version: a.version, isDefault: a.isDefault ?? false, address: { ...EMPTY_ADDRESS, ...a.address } })}>{t("edit")}</button>
                 <button className="underline" onClick={() => remove(a.id!)}>{t("delete")}</button>
               </div>
             </li>

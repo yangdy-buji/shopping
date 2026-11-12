@@ -27,6 +27,10 @@ test("checkout uses strict CSP and is not cached", async ({ request }) => {
 test("unknown pages return 404", async ({ request }) => {
   const res = await request.get("/definitely-not-here");
   expect(res.status()).toBe(404);
+  // 不存在的类目：真实 HTTP 404（proxy 判定，不是流式输出后的软 404；UAT E9）
+  const category = await request.get("/c/nothing-999");
+  expect(category.status()).toBe(404);
+  expect(await category.text()).toContain("Browse all categories");
 });
 
 test("login page is accessible and not cached", async ({ page, request }) => {

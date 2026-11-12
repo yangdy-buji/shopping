@@ -1,12 +1,15 @@
 import clsx from "clsx";
 import Link from "next/link";
 import type { VariantGroup } from "@/lib/product";
+import { useTranslations } from "next-intl";
 
 /**
  * 变体选择（每个维度一组）：选项是普通链接 ?v={productId}，可分享、可抓取；App Router 软导航，不整页刷新。
- * 当前选中项不是链接（aria-current），无在售的取值标注 “unavailable”。
+ * 当前选中项不是链接（aria-current），无在售的取值标注 “unavailable”；在售但缺货（与加购同一判定）的标注 “Out of stock”，
+ * 仍可点进去看（主流做法，UAT E26，变更 iteration-5 #738）。
  */
 export function VariantSelector({ groups }: { groups: VariantGroup[] }) {
+  const t = useTranslations("product.variantSelector");
   if (groups.length === 0) return null;
   return (
     <div className="space-y-4">
@@ -25,11 +28,11 @@ export function VariantSelector({ groups }: { groups: VariantGroup[] }) {
                   "inline-flex min-h-12 min-w-14 items-center justify-center rounded-[var(--radius-control)] px-4 text-[15px]",
                   c.selected
                     ? "border-2 border-brand-600 bg-brand-50 font-bold text-brand-700"
-                    : c.available
+                    : c.available && !c.outOfStock
                       ? "border border-line bg-surface font-semibold text-ink hover:border-brand-600"
                       : "border border-dashed border-line-strong bg-surface-muted font-medium text-ink-muted line-through",
                 );
-                const text = c.available ? c.value : `${c.value} (unavailable)`;
+                const text = !c.available ? t("unavailable", { value: c.value }) : c.outOfStock ? t("outOfStock", { value: c.value }) : c.value;
                 return (
                   <li key={c.value}>
                     {c.href ? (

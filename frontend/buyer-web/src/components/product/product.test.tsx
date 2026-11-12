@@ -60,6 +60,16 @@ describe("VariantSelector", () => {
     expect(within(size).getByRole("link", { name: "Small" })).toBeTruthy();
   });
 
+  it("在售但缺货（与加购同一判定）的规格标注 out of stock，仍可点击（UAT E26）", () => {
+    const base = pageFixture();
+    const siblings = (base.siblings ?? []).map((s) => (s.productId === "9007199254740998" ? { ...s, sellable: false } : s));
+    render(<VariantSelector groups={variantGroups({ ...base, siblings })} />);
+    const size = screen.getByRole("group", { name: "Size: Large" });
+    const small = within(size).getByRole("link", { name: "Small (out of stock)" });
+    expect(small.className).toContain("line-through");
+    expect(within(size).getByText("Large").className).not.toContain("line-through");
+  });
+
   it("无维度不渲染", () => {
     const { container } = render(<VariantSelector groups={[]} />);
     expect(container.innerHTML).toBe("");

@@ -10,7 +10,7 @@ export const ROUTE_NAMESPACES = {
   home: ["assets.assetCard", "assets.recentViews"],
   account: ["account.accountOverview", "account.addressBook", "account.closeAccount", "account.emailChange", "account.messageCenter", "account.notificationPreferences", "account.paymentMethods", "account.profile", "account.revokeDevice", "account.socialIdentities", "assets.assetCard", "assets.savedItems", "cs.cases", "cs.complaintForm", "lib.cs", "lib.paymentMethods", "lib.promotion", "lib.recall", "lib.reviews", "lib.services", "lib.vouchers", "promotion.coupons", "recall.recallViews", "review.myReviews", "review.productReviews", "services.services", "trade.parts", "vouchers.vouchers"],
   cart: ["trade.cartView", "trade.lineAttrEditor", "trade.parts"],
-  checkout: ["lib.paymentMethods", "lib.services", "services.services", "trade.cartView", "trade.checkoutView", "trade.couponSection", "trade.lineAttrEditor", "trade.methodTabs", "trade.parts", "trade.paymentForm", "trade.paymentResultView", "trade.paypalButton", "trade.savedPaymentMethods"],
+  checkout: ["account.addressBook", "lib.paymentMethods", "lib.services", "services.services", "trade.cartView", "trade.checkoutView", "trade.couponSection", "trade.lineAttrEditor", "trade.methodTabs", "trade.parts", "trade.paymentForm", "trade.paymentResultView", "trade.paypalButton", "trade.savedPaymentMethods"],
   contact: ["cs.guestContactForm"],
   coupons: ["lib.promotion", "promotion.coupons"],
   "delay-response": ["trade.delayNoticeCard", "trade.delayResponse"],

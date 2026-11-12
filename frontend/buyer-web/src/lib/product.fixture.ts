@@ -71,6 +71,7 @@ export function pageFixture(overrides: Partial<ProductPage> = {}): ProductPage {
         url: `${canonical}?v=9007199254740995`,
         status: "ACTIVE",
         onSale: true,
+        sellable: true,
       },
       {
         productId: "9007199254740996",
@@ -79,6 +80,7 @@ export function pageFixture(overrides: Partial<ProductPage> = {}): ProductPage {
         url: `${canonical}?v=9007199254740996`,
         status: "ACTIVE",
         onSale: false,
+        sellable: false,
       },
       {
         productId: "9007199254740998",
@@ -87,6 +89,7 @@ export function pageFixture(overrides: Partial<ProductPage> = {}): ProductPage {
         url: `${canonical}?v=9007199254740998`,
         status: "ACTIVE",
         onSale: true,
+        sellable: true,
       },
     ],
     offers: [offerFixture()],

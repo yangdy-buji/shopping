@@ -41,6 +41,12 @@ describe("导购查询参数", () => {
     expect(parseCriteria({ q: "" }).q).toBeUndefined();
   });
 
+  it("价格 min > max 自动交换（UAT E13）", () => {
+    expect(parseCriteria({ minPrice: "50", maxPrice: "10" })).toMatchObject({ minPrice: "10", maxPrice: "50" });
+    expect(parseCriteria({ minPrice: "9.5", maxPrice: "10" })).toMatchObject({ minPrice: "9.5", maxPrice: "10" });
+    expect(parseCriteria({ minPrice: "50" })).toMatchObject({ minPrice: "50", maxPrice: undefined });
+  });
+
   it("生成页面与后端查询串", () => {
     const c = parseCriteria({ q: "mug", brand: "7", attr: "501:2", inStock: "true", page: "2" });
     expect(toQuery(c).toString()).toBe("q=mug&brand=7&attr=501%3A2&inStock=true&page=2");
