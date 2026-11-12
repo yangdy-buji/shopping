@@ -11,6 +11,7 @@ import { refundParams } from "@/lib/analytics";
 import {
   PROGRESS,
   aftersaleApi,
+  progressDone,
   progressIndex,
   type AfsDetail,
   type AfsPage,
@@ -86,7 +87,8 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
   const actions = new Set(d.actions ?? []);
   const ship = d.returnShipment;
   const isReturn = s?.type === "RETURN_REFUND" || ship;
-  const step = progressIndex(s?.status, ship?.signedAt);
+  const step = progressIndex(s?.status, ship);
+  const done = progressDone(s?.status, ship);
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     setBusy(true);
@@ -123,7 +125,7 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
       {isReturn && s?.status !== "CLOSED" && (
         <ol className="flex flex-wrap gap-3 text-sm" aria-label={t("returnProgress")}>
           {PROGRESS.map((p, i) => (
-            <li key={p} className={i <= step ? "font-semibold text-brand-600" : "text-ink-muted"} aria-current={i === step ? "step" : undefined}>
+            <li key={p} className={done[i] ? "font-semibold text-brand-600" : "text-ink-muted"} aria-current={i === step ? "step" : undefined} data-done={done[i] ? "true" : undefined}>
               {ta(`progress.${p}`)}
             </li>
           ))}
@@ -183,7 +185,7 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
             </p>
           )}
           {ship.inspectResult && (
-            <p>{t("inspection", { inspectResult: ship.inspectResult })}
+            <p>{t("inspection", { inspectResult: codeText(ta, "inspectResult", ship.inspectResult, t("inspectedFallback")) })}
               {ship.inspectRemark ? t("remarkSuffix", { remark: ship.inspectRemark }) : ""}
             </p>
           )}
@@ -194,7 +196,8 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
         <ol className="space-y-1">
           {(d.timeline ?? []).map((l, i) => (
             <li key={`${l.at}-${i}`}>
-              <time dateTime={l.at}>{formatDateTime(l.at, locale)}</time> · {l.action}
+              {/* 动作按文案映射，不露内部码；正文只有后端给买家看的（拒绝理由、协商留言、本人说明，变更 iteration-5 #740） */}
+              <time dateTime={l.at}>{formatDateTime(l.at, locale)}</time> · {codeText(ta, "action", l.action, t("actionFallback"))}
               {l.content ? t("remarkSuffix", { remark: l.content }) : ""}
               {/* 凭证：私有对象的短时签名链接（10 分钟内有效，迭代 4 #121），过期后刷新页面重新签发 */}
               {(l.evidenceUrls ?? []).map((u, k) => (

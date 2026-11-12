@@ -8,23 +8,33 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.yuanyuan.aftersale.api.AftersaleQueryApi;
+import com.yuanyuan.aftersale.api.OrderAftersaleProgress;
+import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.payment.api.PaymentApi;
 import com.yuanyuan.trade.api.BuyerOrderApi;
 import com.yuanyuan.trade.api.BuyerOrderTab;
+import com.yuanyuan.trade.api.OrderDetailView;
+import com.yuanyuan.trade.api.OrderStatus;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 class OrderControllerTest {
 
     final BuyerOrderApi orders = mock(BuyerOrderApi.class);
+    final AftersaleQueryApi aftersales = mock(AftersaleQueryApi.class);
     final OrderController controller = new OrderController(
             orders,
             mock(PaymentApi.class),
-            new com.yuanyuan.common.i18n.ShopMessages(new org.springframework.context.support.StaticMessageSource()));
+            new com.yuanyuan.common.i18n.ShopMessages(new org.springframework.context.support.StaticMessageSource()),
+            aftersales);
 
     static BuyerOrderApi.OrderCardView card(String orderNo, String parent) {
         return new BuyerOrderApi.OrderCardView(orderNo, parent, null, null, List.of(), null, List.of(), null);
@@ -75,5 +85,63 @@ class OrderControllerTest {
                 .thenAnswer(inv -> page(((PageQuery) inv.getArgument(2)).page(), others("A", 50)));
         assertThat(controller.subOrderNos(42L, "P1")).isEmpty();
         verify(orders, times(OrderController.SUB_ORDER_MAX_PAGES)).list(eq(42L), any(), any());
+    }
+
+    static OrderDetailView detail(String no, boolean cancelRequested, boolean returning) {
+        return new OrderDetailView(
+                no,
+                "P" + no,
+                1L,
+                OrderStatus.WAIT_SHIP,
+                "Ordered",
+                null,
+                List.of(),
+                null,
+                List.of(),
+                null,
+                List.of(),
+                null,
+                null,
+                null,
+                null,
+                null,
+                List.of(),
+                Map.of(),
+                Money.usd(new BigDecimal("12.50")),
+                cancelRequested,
+                returning);
+    }
+
+    /** 订单详情（变更 iteration-5 #742 #743 #746）：已退金额、退回途中来自交易，退款中 / 取消处理中由售后判定，web 层只转述。 */
+    @Test
+    void detailCarriesRefundedAmountAndProgress() {
+        when(orders.detail(42L, "S1")).thenReturn(detail("S1", true, false));
+        when(aftersales.orderProgress("S1")).thenReturn(Optional.of(OrderAftersaleProgress.REFUND_IN_PROGRESS));
+        OrderResponses.OrderDetailResponse r = controller.detailOf(42L, "S1");
+        assertThat(r.refundedAmount().amount()).isEqualTo("12.50");
+        assertThat(r.progress()).isEqualTo("REFUND_IN_PROGRESS");
+        assertThat(r.returningToSender()).isFalse();
+
+        when(orders.detail(42L, "S2")).thenReturn(detail("S2", false, true));
+        when(aftersales.orderProgress("S2")).thenReturn(Optional.empty());
+        OrderResponses.OrderDetailResponse r2 = controller.detailOf(42L, "S2");
+        assertThat(r2.progress()).isNull();
+        assertThat(r2.returningToSender()).isTrue();
+    }
+
+    @Test
+    void progressRules() {
+        assertThat(OrderResponses.buyerProgress(detail("A", false, false), Optional.empty()))
+                .isNull();
+        // 交易已记取消请求（售后尚未建单或已拦截完）→ 取消处理中
+        assertThat(OrderResponses.buyerProgress(detail("A", true, false), Optional.empty()))
+                .isEqualTo("CANCELLATION_IN_PROGRESS");
+        assertThat(OrderResponses.buyerProgress(
+                        detail("A", false, false), Optional.of(OrderAftersaleProgress.CANCELING)))
+                .isEqualTo("CANCELLATION_IN_PROGRESS");
+        // 退款失败待重试：取消请求仍在，退款中优先
+        assertThat(OrderResponses.buyerProgress(
+                        detail("A", true, false), Optional.of(OrderAftersaleProgress.REFUND_IN_PROGRESS)))
+                .isEqualTo("REFUND_IN_PROGRESS");
     }
 }

@@ -231,7 +231,9 @@ final class AftersaleResponses {
             AfsMoney estimatedLabelFee,
             boolean policyIn,
             List<AfsGiftToReturn> giftsToReturn,
-            AfsVirtual virtual) {
+            AfsVirtual virtual,
+            List<AfsMoney> refundByQuantity) {
+        /** refundByQuantity：第 i 项 = 申请 i + 1 件时的预估可退（后端按件折算，前端只展示，变更 iteration-5 #744）。 */
         static AfsEligibility of(AftersaleBuyerApi.EligibilityView v) {
             return new AfsEligibility(
                     v.allowedTypes().stream().map(Enum::name).toList(),
@@ -253,7 +255,10 @@ final class AftersaleResponses {
                                     qty(g.quantity()),
                                     AfsMoney.of(g.deductIfNotReturned())))
                             .toList(),
-                    AfsVirtual.of(v.virtual()));
+                    AfsVirtual.of(v.virtual()),
+                    v.refundByQuantity() == null
+                            ? List.of()
+                            : v.refundByQuantity().stream().map(AfsMoney::of).toList());
         }
     }
 

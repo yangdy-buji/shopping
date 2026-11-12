@@ -1903,6 +1903,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/fulfillment/return-to-sender/receive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 退回签收：扫描承运商退回发件人的包裹（运单号），登记已退回入库并触发售后系统单（拒收 / 无人领取退款，地址原因买家可选重发）；重复扫描返回 alreadyReceived；非退回件 FUL_STATE_INVALID。与扫码出库分开（变更 iteration-5 #747） */
+        post: operations["fulfillmentReceiveReturnToSender"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/fulfillment/settings": {
         parameters: {
             query?: never;
@@ -10895,6 +10912,12 @@ export interface components {
             noApoFpo?: boolean;
             noPoBox?: boolean;
         };
+        ShipReturnReceiveResult: {
+            alreadyReceived?: boolean;
+            deliveryNo?: string;
+            orderNo?: string;
+            packageNo?: string;
+        };
         ShipRuleItem: {
             addressTypes?: string[];
             candidateServices?: string[];
@@ -14790,6 +14813,30 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    fulfillmentReceiveReturnToSender: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShipScanRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ShipReturnReceiveResult"];
+                };
             };
         };
     };

@@ -4409,6 +4409,37 @@
         ]
       }
     },
+    "/api/admin/v1/fulfillment/return-to-sender/receive": {
+      "post": {
+        "operationId": "fulfillmentReceiveReturnToSender",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShipScanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShipReturnReceiveResult"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "退回签收：扫描承运商退回发件人的包裹（运单号），登记已退回入库并触发售后系统单（拒收 / 无人领取退款，地址原因买家可选重发）；重复扫描返回 alreadyReceived；非退回件 FUL_STATE_INVALID。与扫码出库分开（变更 iteration-5 #747）",
+        "tags": [
+          "admin-shipping"
+        ]
+      }
+    },
     "/api/admin/v1/fulfillment/settings": {
       "get": {
         "operationId": "setting",
@@ -28844,6 +28875,23 @@
           },
           "noPoBox": {
             "type": "boolean"
+          }
+        }
+      },
+      "ShipReturnReceiveResult": {
+        "type": "object",
+        "properties": {
+          "alreadyReceived": {
+            "type": "boolean"
+          },
+          "deliveryNo": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "packageNo": {
+            "type": "string"
           }
         }
       },

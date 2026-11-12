@@ -123,3 +123,9 @@
 - E30 轨迹异常：订阅 `ReturnShipmentException` → `ReturnFlow.onReturnException`（track_exception、买家可见 RETURN_EXCEPTION 日志；已退款立即转客服 RETURN_EXCEPTION，未退款的退回发件人转客服，其余只记录；`markExceptionCase` 只一次）
 - 迁移 V202612227001（return_shipment 跟进列与 idx_label_retry）；`AftersaleAction` 追加 RETURN_LABEL_FAILED / RETURN_EXCEPTION / RETURN_OVERDUE
 - 测试：`domain/NotReceivedFreightRuleTest`、`domain/ReturnFollowUpRulesTest`；app `AftersaleFlowIntegrationTest` Order 50–53
+
+## 售后与订单详情展示（2026-11-12，变更 iteration-5 #740–#744，分支 fix/aftersale-order-display）
+- `domain/BuyerVisibility`：买家时间线只保留写给买家的正文（卖家 / 平台的 REJECT、NEGOTIATE，买家自己的 APPLY / MODIFY），`AftersaleViews.timeline(internal = false)` 引用；子单进度 `orderProgress`（任一 REFUNDING → REFUND_IN_PROGRESS，否则 INTERCEPTING → CANCELING）
+- api `AftersaleQueryApi.orderProgress(orderNo)` + 枚举 `OrderAftersaleProgress`：web-buyer 订单详情原样转述（调用前须先经交易校验订单归属）
+- `EligibilityView.refundByQuantity`（第 i 项 = 申请 i + 1 件，`RefundMath.quantityCap`，与 apply 同一算法；最多 99 件；12 参构造器保留）：买家申请页只展示，不在前端折算
+- 测试：`domain/BuyerVisibilityTest`、`application/RefundByQuantityTest`；app `AftersaleFlowIntegrationTest`（预估、买家时间线正文、orderProgress）

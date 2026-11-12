@@ -1,5 +1,6 @@
 package com.yuanyuan.web.buyer.trade;
 
+import com.yuanyuan.aftersale.api.AftersaleQueryApi;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
@@ -14,6 +15,7 @@ import com.yuanyuan.trade.api.ActionView;
 import com.yuanyuan.trade.api.BuyerOrderApi;
 import com.yuanyuan.trade.api.BuyerOrderTab;
 import com.yuanyuan.trade.api.CheckoutApi;
+import com.yuanyuan.trade.api.OrderDetailView;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -44,11 +46,19 @@ class OrderController {
     private final BuyerOrderApi orders;
     private final PaymentApi payment;
     private final ShopMessages messages;
+    private final AftersaleQueryApi aftersales;
 
-    OrderController(BuyerOrderApi orders, PaymentApi payment, ShopMessages messages) {
+    OrderController(BuyerOrderApi orders, PaymentApi payment, ShopMessages messages, AftersaleQueryApi aftersales) {
         this.orders = orders;
         this.payment = payment;
         this.messages = messages;
+        this.aftersales = aftersales;
+    }
+
+    /** 子单详情：先经交易按本人取详情（不属于本人 TRADE_ORDER_NOT_FOUND），再取售后的进行中进度（变更 iteration-5 #743）。 */
+    OrderResponses.OrderDetailResponse detailOf(long userId, String orderNo) {
+        OrderDetailView d = orders.detail(userId, orderNo);
+        return OrderResponses.OrderDetailResponse.of(d, this::reason, aftersales.orderProgress(d.orderNo()));
     }
 
     /** 可执行操作的不可用原因按请求 Locale 解析（reasonKey → 自带英文；没有 key 时原样返回，可用的动作 reason 为 null）。 */
@@ -88,8 +98,7 @@ class OrderController {
     @Operation(summary = "订单详情（含可执行操作）")
     @GetMapping("/{orderNo}")
     OrderResponses.OrderDetailResponse detail(@PathVariable String orderNo, HttpServletRequest http) {
-        return OrderResponses.OrderDetailResponse.of(
-                orders.detail(Auth.buyer(http).accountId(), orderNo), this::reason);
+        return detailOf(Auth.buyer(http).accountId(), orderNo);
     }
 
     @Operation(
@@ -341,7 +350,7 @@ class OrderController {
             }
         }
         List<OrderResponses.OrderDetailResponse> subs = subOrderNos(userId, parentOrderNo).stream()
-                .map(no -> OrderResponses.OrderDetailResponse.of(orders.detail(userId, no), this::reason))
+                .map(no -> detailOf(userId, no))
                 .toList();
         return new OrderResponses.PaymentResultResponse(
                 status.name(),

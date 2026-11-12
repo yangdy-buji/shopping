@@ -173,3 +173,6 @@
 ## UAT 对账修复（2026-11-11，变更 iteration-5 #721、#726）
 - `report/ConsistencyRecheckAdminController`：`POST /reports/consistency-diffs/checks/{checkNo}/recheck`（payment:reconcile，理由必填；只支持组合 4），逐条审计 report:consistency:recheck 与复核同事务
 - `settlement/OpeningValuationAdminController`：`GET / POST /settlement/opening-valuation`（inventory:opening-balance）：试算与补记期初库存估值（金额服务端算，不一致 409 REPORT_OPENING_VALUATION_MISMATCH），审计 settlement:opening-inventory:post 与记账同事务
+
+## 退回签收（2026-11-12，变更 iteration-5 #747）
+- `ShippingCenterAdminController` `POST /fulfillment/return-to-sender/receive`（fulfillment:ship，operationId fulfillmentReceiveReturnToSender，审计 fulfillment:return-to-sender:receive）→ `ShipReturnReceiveResult`；扫码出库不再接受退回件

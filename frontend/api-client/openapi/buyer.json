@@ -5949,6 +5949,12 @@
               "$ref": "#/components/schemas/AfsReason"
             }
           },
+          "refundByQuantity": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AfsMoney"
+            }
+          },
           "returnMethods": {
             "type": "array",
             "items": {
@@ -8462,6 +8468,9 @@
           "quantity": {
             "type": "string"
           },
+          "refundedQuantity": {
+            "type": "string"
+          },
           "saleAttrs": {
             "type": "array",
             "items": {
@@ -8889,8 +8898,17 @@
           "price": {
             "$ref": "#/components/schemas/PriceResponse"
           },
+          "progress": {
+            "type": "string"
+          },
           "receiver": {
             "$ref": "#/components/schemas/ReceiverResponse"
+          },
+          "refundedAmount": {
+            "$ref": "#/components/schemas/TradeMoney"
+          },
+          "returningToSender": {
+            "type": "boolean"
           },
           "status": {
             "type": "string"

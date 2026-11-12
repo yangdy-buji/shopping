@@ -124,6 +124,9 @@ public interface OrderProgressMapper {
     @Select("SELECT COUNT(*) FROM auto_complete_hold WHERE order_no = #{no}")
     int countHolds(@Param("no") String orderNo);
 
+    @Select("SELECT COUNT(*) FROM auto_complete_hold WHERE order_no = #{no} AND reason = #{reason}")
+    int countHoldsByReason(@Param("no") String orderNo, @Param("reason") String reason);
+
     @Select("SELECT reason, biz_no AS bizNo FROM auto_complete_hold WHERE order_no = #{no} ORDER BY created_at")
     List<Map<String, Object>> holdsOf(@Param("no") String orderNo);
 

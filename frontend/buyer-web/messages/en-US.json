@@ -678,7 +678,9 @@
       "remarkSuffix": " — {remark}",
       "requestCanceled": "Your request was canceled.",
       "supportWillContact": "Our support team will contact you.",
-      "trackingSubmitted": "Thanks! We''ll track your return."
+      "trackingSubmitted": "Thanks! We''ll track your return.",
+      "actionFallback": "Request updated",
+      "inspectedFallback": "Inspected"
     }
   },
   "assets": {
@@ -1495,7 +1497,14 @@
       "paymentFailed": "Payment failed. Please try again.",
       "promotions": "Promotions",
       "coupons": "Coupons",
-      "shippingDiscount": "Shipping discount"
+      "shippingDiscount": "Shipping discount",
+      "progress": {
+        "CANCELLATION_IN_PROGRESS": "Cancellation in progress",
+        "REFUND_IN_PROGRESS": "Refund in progress"
+      },
+      "returningToSender": "Returning to sender",
+      "refunded": "Total refunded",
+      "refundedQty": "{count} refunded"
     },
     "parts": {
       "decreaseQuantity": "Decrease quantity",
@@ -1744,7 +1753,49 @@
         "refunded": "Refunded"
       },
       "cancelOrder": "Cancel order",
-      "requestCancellation": "Request cancellation"
+      "requestCancellation": "Request cancellation",
+      "action": {
+        "APPLY": "Request submitted",
+        "MODIFY": "Request updated",
+        "CANCEL": "Request canceled",
+        "APPROVE": "Request approved",
+        "REJECT": "Request not approved",
+        "NEGOTIATE": "Message from the seller",
+        "SUBMIT_RETURN": "Return tracking added",
+        "RETURN_SCANNED": "Return package picked up by the carrier",
+        "RETURN_SIGNED": "Return package arrived at our warehouse",
+        "INSPECT": "Returned item inspected",
+        "APPLY_INTERVENE": "Review requested",
+        "ARBITRATE": "Decision made",
+        "INTERCEPT_OK": "Shipment stopped",
+        "INTERCEPT_FAILED": "Some items had already shipped",
+        "REFUND_REQUESTED": "Refund started",
+        "REFUND_SUCCEEDED": "Refund issued",
+        "REFUND_FAILED": "Refund delayed. We''re retrying",
+        "DISPUTE_HOLD": "On hold while a payment dispute is reviewed",
+        "TIMEOUT": "Updated automatically",
+        "CLOSE": "Request closed",
+        "GIFT_DEDUCTED": "Free gift not returned. Its value was deducted",
+        "SERVICE_HOLD": "Related service paused",
+        "SERVICE_RELEASED": "Related service resumed",
+        "SERVICE_CANCELLED": "Related service canceled",
+        "SERVICE_REDO": "Service visit rescheduled",
+        "LINKED_REFUND": "Related service refunded",
+        "RESHIP_APPROVED": "Replacement approved",
+        "RESHIP_SHIPPED": "Replacement shipped",
+        "TRANSFERRED_TO_CS": "Sent to our support team",
+        "OFFLINE_REFUND": "Refund being issued by our support team",
+        "RETURN_LABEL_FAILED": "We couldn''t create a prepaid return label",
+        "RETURN_EXCEPTION": "The carrier reported an issue with your return package",
+        "RETURN_OVERDUE": "Return package hasn''t arrived yet. Our support team is checking"
+      },
+      "inspectResult": {
+        "RESELLABLE": "Passed",
+        "OPEN_BOX": "Opened, accepted",
+        "DEFECTIVE": "Damaged",
+        "UNSALEABLE": "Not resellable",
+        "MISMATCH": "Doesn''t match the item ordered"
+      }
     },
     "tracking": {
       "status": {

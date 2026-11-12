@@ -10,6 +10,7 @@ import {
   csvRowCount,
   shippingApi,
   type ShipDeliveryRow,
+  type ShipReturnReceiveResult,
   type ShipScanResult,
 } from "./shippingApi";
 import { t } from "../../i18n";
@@ -42,6 +43,8 @@ export function ShippingCenterPage() {
   const [carrier, setCarrier] = useState("USPS");
   const [scanValue, setScanValue] = useState("");
   const scanRef = useRef<HTMLInputElement>(null);
+  const [returnLog, setReturnLog] = useState<{ tracking: string; result?: ShipReturnReceiveResult; error?: string }[]>([]);
+  const [returnValue, setReturnValue] = useState("");
 
   const list = useQuery({
     queryKey: ["ship-deliveries", tab, keyword, page],
@@ -115,6 +118,21 @@ export function ShippingCenterPage() {
     }
   }
 
+  /** 退回签收：只收承运商退回发件人的包裹，结果明确提示已退回入库并已交给售后处理（变更 iteration-5 #747）。 */
+  async function receiveReturn(value: string) {
+    const tracking = value.trim();
+    if (!tracking) return;
+    try {
+      const result = await shippingApi.receiveReturn(tracking);
+      setReturnLog((l) => [{ tracking, result }, ...l].slice(0, 20));
+      refresh();
+    } catch (e) {
+      setReturnLog((l) => [{ tracking, error: errorText(e) }, ...l].slice(0, 20));
+    } finally {
+      setReturnValue("");
+    }
+  }
+
   async function handover() {
     try {
       const h = await shippingApi.createHandover("1", carrier);
@@ -182,6 +200,34 @@ export function ShippingCenterPage() {
           </div>
         ))}
       </Card>
+
+      {canShip && (
+        <Card title={t("退回签收")} size="small">
+          <Input.Search
+            aria-label={t("扫描退回包裹运单号")}
+            placeholder={t("扫描承运商退回的包裹运单号后回车")}
+            enterButton={t("签收入库")}
+            value={returnValue}
+            onChange={(e) => setReturnValue(e.target.value)}
+            onSearch={receiveReturn}
+          />
+          {returnLog.map((s, i) => (
+            <div key={i} style={{ marginTop: 4 }} data-testid="return-receive-result">
+              {s.error ? (
+                <Tag color="red">
+                  {s.tracking}：{s.error}
+                </Tag>
+              ) : s.result?.alreadyReceived ? (
+                <Tag color="orange">{t("{{tracking}} 已登记过退回入库，未重复处理", { tracking: s.tracking })}</Tag>
+              ) : (
+                <Tag color="green">
+                  {t("{{tracking}} 已退回入库（子单 {{orderNo}}），已交售后按退回处理退款或重发", { tracking: s.tracking, orderNo: s.result?.orderNo })}
+                </Tag>
+              )}
+            </div>
+          ))}
+        </Card>
+      )}
 
       <Card
         title={t("发货单")}

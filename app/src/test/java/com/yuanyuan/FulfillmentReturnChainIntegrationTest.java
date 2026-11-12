@@ -1010,9 +1010,24 @@ class FulfillmentReturnChainIntegrationTest {
                                         + " WHERE d.order_no = ? AND p.direction = 'OUTBOUND'",
                                 orderNo))
                         .isEqualTo("RETURN_TO_SENDER"));
-        HttpResponse<String> back =
+        // 退回途中买家看到 “Returning to sender”（变更 iteration-5 #746）
+        assertThat(body(buyer.get("/api/buyer/v1/orders/" + orderNo))
+                        .get("returningToSender")
+                        .asBoolean())
+                .isTrue();
+        // 退回件不走扫码出库（变更 iteration-5 #747）：出库扫描拒绝并提示走退回签收
+        HttpResponse<String> wrongDesk =
                 admin.post("/api/admin/v1/fulfillment/outbound/scan", "{\"trackingNo\":\"" + tracking + "\"}");
+        assertThat(wrongDesk.statusCode()).as(wrongDesk.body()).isEqualTo(409);
+        assertThat(body(wrongDesk).get("code").asString()).isEqualTo("FUL_STATE_INVALID");
+        HttpResponse<String> back = admin.post(
+                "/api/admin/v1/fulfillment/return-to-sender/receive", "{\"trackingNo\":\"" + tracking + "\"}");
         assertThat(back.statusCode()).as(back.body()).isEqualTo(200);
+        assertThat(body(back).get("orderNo").asString()).isEqualTo(orderNo);
+        assertThat(body(back).get("alreadyReceived").asBoolean()).isFalse();
+        HttpResponse<String> again = admin.post(
+                "/api/admin/v1/fulfillment/return-to-sender/receive", "{\"trackingNo\":\"" + tracking + "\"}");
+        assertThat(body(again).get("alreadyReceived").asBoolean()).isTrue();
         return orderNo;
     }
 

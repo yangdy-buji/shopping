@@ -114,6 +114,48 @@ describe("发货中心", () => {
     expect(await screen.findByText(/NOPE：No package matches/)).toBeTruthy();
   });
 
+  it("退回签收（变更 iteration-5 #747）：与扫码出库分开，明确提示已退回入库；重复扫描与非退回件给出提示", async () => {
+    serve(
+      { method: "POST", path: `${base}/return-to-sender/receive`, body: { packageNo: "PK1", deliveryNo: "DL1", orderNo: "O1", alreadyReceived: false } },
+      { path: "/api/admin/v1/session", body: { staffId: "9", permissions: ["fulfillment:ship"] } },
+      { path: `${base}/deliveries`, body: page([]) },
+      { path: `${base}/handovers`, body: [] },
+    );
+    renderPage(<ShippingCenterPage />);
+    const input = (await screen.findByLabelText("扫描退回包裹运单号")) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: " 9400111 " } });
+    fireEvent.keyDown(input, { key: "Enter", code: "Enter", keyCode: 13 });
+    fireEvent.keyUp(input, { key: "Enter", code: "Enter", keyCode: 13 });
+    expect(await screen.findByText(/9400111 已退回入库（子单 O1），已交售后/)).toBeTruthy();
+    expect(calls.find((c) => c.path.endsWith("/return-to-sender/receive"))!.body).toEqual({ trackingNo: "9400111" });
+    expect(calls.some((c) => c.path.endsWith("/outbound/scan"))).toBe(false);
+    await waitFor(() => expect(input.value).toBe(""));
+
+    vi.unstubAllGlobals();
+    serve(
+      { method: "POST", path: `${base}/return-to-sender/receive`, body: { packageNo: "PK1", deliveryNo: "DL1", orderNo: "O1", alreadyReceived: true } },
+      { path: "/api/admin/v1/session", body: { staffId: "9", permissions: ["fulfillment:ship"] } },
+      { path: `${base}/deliveries`, body: page([]) },
+      { path: `${base}/handovers`, body: [] },
+    );
+    fireEvent.change(input, { target: { value: "9400111" } });
+    fireEvent.keyDown(input, { key: "Enter", code: "Enter", keyCode: 13 });
+    fireEvent.keyUp(input, { key: "Enter", code: "Enter", keyCode: 13 });
+    expect(await screen.findByText(/9400111 已登记过退回入库，未重复处理/)).toBeTruthy();
+
+    vi.unstubAllGlobals();
+    serve(
+      { method: "POST", path: `${base}/return-to-sender/receive`, status: 409, body: { code: "FUL_STATE_INVALID", message: "This package isn't being returned to sender." } },
+      { path: "/api/admin/v1/session", body: { staffId: "9", permissions: ["fulfillment:ship"] } },
+      { path: `${base}/deliveries`, body: page([]) },
+      { path: `${base}/handovers`, body: [] },
+    );
+    fireEvent.change(input, { target: { value: "9400222" } });
+    fireEvent.keyDown(input, { key: "Enter", code: "Enter", keyCode: 13 });
+    fireEvent.keyUp(input, { key: "Enter", code: "Enter", keyCode: 13 });
+    expect(await screen.findByText(/9400222：This package isn't being returned/)).toBeTruthy();
+  });
+
   it("仓库没有风控复核权限：不显示复核通过；有 fulfillment:ship 时可登记预计发货日（变更 iteration-5 #322、#324）", async () => {
     serve(
       { method: "POST", path: `${base}/deliveries/DL1/ship-by`, status: 204 },

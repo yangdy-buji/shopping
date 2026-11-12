@@ -285,4 +285,12 @@ class AdminAftersaleService implements AftersaleAdminApi, AftersaleQueryApi {
     public Optional<AftersaleSummaryView> find(String aftersaleNo) {
         return Optional.ofNullable(store.orders.find(aftersaleNo)).map(o -> views.summary(o, true));
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<com.yuanyuan.aftersale.api.OrderAftersaleProgress> orderProgress(String orderNo) {
+        return com.yuanyuan.aftersale.domain.BuyerVisibility.orderProgress(store.orders.listByOrder(orderNo).stream()
+                .map(o -> com.yuanyuan.aftersale.api.AftersaleStatus.valueOf(o.status))
+                .toList());
+    }
 }

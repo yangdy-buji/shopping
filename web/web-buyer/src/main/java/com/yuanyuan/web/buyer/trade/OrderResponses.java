@@ -1,5 +1,6 @@
 package com.yuanyuan.web.buyer.trade;
 
+import com.yuanyuan.aftersale.api.OrderAftersaleProgress;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.trade.api.ActionView;
 import com.yuanyuan.trade.api.BuyerOrderApi;
@@ -53,7 +54,9 @@ final class OrderResponses {
             TradeMoney discount,
             TradeMoney payAmount,
             String aftersaleStatus,
-            ServiceLineStatus service) {
+            ServiceLineStatus service,
+            String refundedQuantity) {
+        /** refundedQuantity：该行已退件数（买家端行上 “{n} refunded”，变更 iteration-5 #742）。 */
         static LineResponse of(LineView l) {
             return new LineResponse(
                     String.valueOf(l.itemId()),
@@ -76,7 +79,8 @@ final class OrderResponses {
                             : new ServiceLineStatus(
                                     l.service().workOrderNo(),
                                     l.service().status(),
-                                    l.service().appointmentText()));
+                                    l.service().appointmentText()),
+                    l.refundedQuantity() == null ? "0" : l.refundedQuantity().toString());
         }
     }
 
@@ -164,8 +168,21 @@ final class OrderResponses {
             Instant createdAt,
             Instant paidAt,
             String closeReason,
-            List<ActionResponse> actions) {
+            List<ActionResponse> actions,
+            TradeMoney refundedAmount,
+            String progress,
+            boolean returningToSender) {
         static OrderDetailResponse of(OrderDetailView d, Function<ActionView, String> reasons) {
+            return of(d, reasons, java.util.Optional.empty());
+        }
+
+        /**
+         * @param aftersale 售后给出的进行中进度（{@code AftersaleQueryApi.orderProgress}）
+         */
+        static OrderDetailResponse of(
+                OrderDetailView d,
+                Function<ActionView, String> reasons,
+                java.util.Optional<OrderAftersaleProgress> aftersale) {
             return new OrderDetailResponse(
                     d.orderNo(),
                     d.parentOrderNo(),
@@ -183,8 +200,28 @@ final class OrderResponses {
                     d.createdAt(),
                     d.paidAt(),
                     d.closeReason() == null ? null : d.closeReason().name(),
-                    d.actions().stream().map(a -> ActionResponse.of(a, reasons)).toList());
+                    d.actions().stream().map(a -> ActionResponse.of(a, reasons)).toList(),
+                    TradeMoney.of(d.refundedAmount()),
+                    buyerProgress(d, aftersale),
+                    d.returningToSender());
         }
+    }
+
+    /** 买家订单详情的进行中进度（变更 iteration-5 #743）：退款中优先，其次取消处理中（售后拦截中或交易已记取消请求）。 */
+    enum BuyerOrderProgress {
+        CANCELLATION_IN_PROGRESS,
+        REFUND_IN_PROGRESS
+    }
+
+    /** 判定只转述：售后 orderProgress（退款中 / 拦截中）与交易 cancelRequested，接口层不另起规则。 */
+    static String buyerProgress(OrderDetailView d, java.util.Optional<OrderAftersaleProgress> aftersale) {
+        if (aftersale.isPresent() && aftersale.get() == OrderAftersaleProgress.REFUND_IN_PROGRESS) {
+            return BuyerOrderProgress.REFUND_IN_PROGRESS.name();
+        }
+        if (aftersale.isPresent() || d.cancelRequested()) {
+            return BuyerOrderProgress.CANCELLATION_IN_PROGRESS.name();
+        }
+        return null;
     }
 
     /** 提交 / 重新支付的结果。payableToken 不下发给浏览器（只在服务端编排使用）。 */

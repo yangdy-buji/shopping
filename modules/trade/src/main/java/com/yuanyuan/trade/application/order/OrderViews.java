@@ -49,6 +49,7 @@ public class OrderViews {
     private final com.yuanyuan.trade.infrastructure.OrderDisputeMapper disputes;
     private final ServiceAppointmentApi appointments;
     private final com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions;
+    private final com.yuanyuan.trade.infrastructure.OrderProgressMapper progress;
 
     OrderViews(
             OrderLines orders,
@@ -57,8 +58,10 @@ public class OrderViews {
             SysConfig config,
             com.yuanyuan.trade.infrastructure.OrderDisputeMapper disputes,
             ServiceAppointmentApi appointments,
-            com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions) {
+            com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions,
+            com.yuanyuan.trade.infrastructure.OrderProgressMapper progress) {
         this.extDefinitions = extDefinitions;
+        this.progress = progress;
         this.appointments = appointments;
         this.disputes = disputes;
         this.orders = orders;
@@ -188,7 +191,30 @@ public class OrderViews {
                 instant(o.paidAt),
                 o.closeReason == null ? null : CloseReason.valueOf(o.closeReason),
                 actions(o, p, viewer),
-                ext);
+                ext,
+                Money.usd(o.refundedAmount == null ? java.math.BigDecimal.ZERO : o.refundedAmount),
+                cancelRequested(o),
+                returningToSender(o));
+    }
+
+    /** 付款后取消已发起、子单仍待发货（取消处理中）；与 {@link #subText} 的 “Cancellation requested” 同一判定。 */
+    static boolean cancelRequested(TradeOrderRow o) {
+        return o.cancelRequestNo != null && OrderStatus.WAIT_SHIP.name().equals(o.status);
+    }
+
+    /**
+     * 承运商正在把包裹退回发件人（变更 iteration-5 #746）：已发货未签收且自动完成暂停原因 RETURN_TO_SENDER 未解除
+     * （PackageReturnedToSender 写入，售后退款或重发完成后解除）。
+     */
+    boolean returningToSender(TradeOrderRow o) {
+        if (!OrderStatus.SHIPPED.name().equals(o.status)
+                || o.deliveredAt != null
+                || !Boolean.TRUE.equals(o.autoCompleteHeld)) {
+            return false;
+        }
+        return progress.countHoldsByReason(
+                        o.orderNo, com.yuanyuan.trade.api.AutoCompleteHoldReason.RETURN_TO_SENDER.name())
+                > 0;
     }
 
     /** 买家文案：已发货且全部签收显示 Delivered（买家端全局规范）。 */
@@ -250,7 +276,8 @@ public class OrderViews {
                     AftersaleSummary.valueOf(i.aftersaleStatus),
                     com.yuanyuan.trade.domain.LineAttrs.buyerVisible(
                             extDefinitions.all(), TradeJson.readStringMap(i.extAttrs)),
-                    serviceStatus(workOrders.get(i.itemId))));
+                    serviceStatus(workOrders.get(i.itemId)),
+                    i.refundedQuantity == null ? Quantity.ZERO : new Quantity(i.refundedQuantity)));
         }
         return out;
     }

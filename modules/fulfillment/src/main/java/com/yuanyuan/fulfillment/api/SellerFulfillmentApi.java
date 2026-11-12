@@ -123,6 +123,15 @@ public interface SellerFulfillmentApi {
         throw notYet();
     }
 
+    /**
+     * 退回签收（仓库收到承运商退回发件人的包裹，变更 iteration-5 #747）：只接受轨迹为 RETURN_TO_SENDER 的出库包裹，登记到仓并发
+     * ReturnToSenderReceived（售后据此建系统单：拒收 / 无人领取退款，地址原因给买家 7 天选重发）。幂等键 trackingNo：重复扫描返回
+     * alreadyReceived = true。非退回件 FUL_STATE_INVALID；扫码出库遇到退回件同样拒绝并提示走本入口。
+     */
+    default ReturnReceiveResult receiveReturnToSender(ScanOutboundCommand cmd) {
+        throw notYet();
+    }
+
     /** 商家配送：录入运单号点击发货；校验格式与全局唯一、无售后暂停与拦截、订单未关闭、addressVersion 一致。幂等键 deliveryNo + trackingNo。 */
     default ShipResult shipBySeller(ShipCommand cmd) {
         throw notYet();
@@ -237,6 +246,9 @@ public interface SellerFulfillmentApi {
     record BatchLabelResult(List<LabelOutcome> outcomes) {}
 
     record ScanOutboundCommand(long sellerId, String trackingNo, long operatorId) {}
+
+    /** @param alreadyReceived 此前已登记过退回入库（本次未重复发事件） */
+    record ReturnReceiveResult(String packageNo, String deliveryNo, String orderNo, boolean alreadyReceived) {}
 
     /** @param allShipped 子单全部发货单已终结且至少一张发出（已发 OrderShipped） */
     record OutboundResult(
