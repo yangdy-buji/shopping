@@ -97,7 +97,9 @@ class FulfillmentTodoCounts implements TodoCountApi {
                     count(
                             null,
                             "SELECT COUNT(*) FROM package WHERE direction = 'OUTBOUND'"
-                                    + " AND status = 'OUTBOUND' AND track_status = 'RETURN_TO_SENDER'");
+                                    + " AND status = 'OUTBOUND' AND track_status = 'RETURN_TO_SENDER'"
+                                    // 已在“退回签收”登记入库的不再算待办（变更 iteration-5 #747）
+                                    + " AND (risk_flag IS NULL OR risk_flag <> 'RTS_RECEIVED')");
                 case "CLAIM_DEADLINE_SOON" -> claims.countDueSoon();
                 // 上门服务：待派（自动派单失败或资质失效，留在 SCHEDULED；迭代 6 切片 6A）
                 case "WORK_ORDER_UNASSIGNED" ->

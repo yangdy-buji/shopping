@@ -166,5 +166,5 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 
 ## 退回签收（2026-11-12，变更 iteration-5 #747，分支 fix/aftersale-order-display）
 - api `SellerFulfillmentApi.receiveReturnToSender(ScanOutboundCommand)` → `ReturnReceiveResult(packageNo, deliveryNo, orderNo, alreadyReceived)`：只收轨迹 RETURN_TO_SENDER 的出库包裹，登记 RTS_RECEIVED 并发 ReturnToSenderReceived（重复扫描不重发）；其他包裹 FUL_STATE_INVALID（notReturnToSender）
-- `confirmOutbound` 遇到退回件改为拒绝（FUL_STATE_INVALID，returnToSenderUseReceiving），不再兼做退回签收；web-admin `POST /fulfillment/return-to-sender/receive`
+- `confirmOutbound` 遇到退回件改为拒绝（FUL_STATE_INVALID，returnToSenderUseReceiving），不再兼做退回签收；web-admin `POST /fulfillment/return-to-sender/receive`；待办 RETURNED_TO_SENDER 不计已登记入库（risk_flag = RTS_RECEIVED）的包裹
 - 测试 `application/ReturnToSenderReceivingTest`；app `FulfillmentReturnChainIntegrationTest`（出库扫描拒绝、退回签收与重复）、`FulfillmentFlowIntegrationTest` Order 9

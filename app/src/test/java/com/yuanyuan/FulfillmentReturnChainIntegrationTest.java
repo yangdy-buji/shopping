@@ -992,6 +992,16 @@ class FulfillmentReturnChainIntegrationTest {
         return out;
     }
 
+    /** 工作台“退回发件人途中”待办计数（直接取履约的 TodoCountApi，绕开 web-admin 30 秒缓存）。 */
+    long returnedToSenderTodo() {
+        return ctx.getBeansOfType(com.yuanyuan.common.todo.TodoCountApi.class).values().stream()
+                .filter(c -> c.types().contains("RETURNED_TO_SENDER"))
+                .findFirst()
+                .orElseThrow()
+                .countTodo(com.yuanyuan.common.todo.TodoScope.OPS, null, List.of("RETURNED_TO_SENDER"))
+                .get("RETURNED_TO_SENDER");
+    }
+
     /** 下单付款 → 自动打单 → 出库 → 揽收 → 按给定参数推进到退回发件人 → 仓库扫到退回件；返回子单号。 */
     String returnedToSender(String confirmationToken, String rtsQuery) throws Exception {
         String orderNo = placeAndPay(Map.of(filter, 1), confirmationToken).get(0);
@@ -1020,9 +1030,12 @@ class FulfillmentReturnChainIntegrationTest {
                 admin.post("/api/admin/v1/fulfillment/outbound/scan", "{\"trackingNo\":\"" + tracking + "\"}");
         assertThat(wrongDesk.statusCode()).as(wrongDesk.body()).isEqualTo(409);
         assertThat(body(wrongDesk).get("code").asString()).isEqualTo("FUL_STATE_INVALID");
+        long pendingBefore = returnedToSenderTodo();
         HttpResponse<String> back = admin.post(
                 "/api/admin/v1/fulfillment/return-to-sender/receive", "{\"trackingNo\":\"" + tracking + "\"}");
         assertThat(back.statusCode()).as(back.body()).isEqualTo(200);
+        // 退回签收后工作台“退回发件人途中”待办减一
+        assertThat(returnedToSenderTodo()).isEqualTo(pendingBefore - 1);
         assertThat(body(back).get("orderNo").asString()).isEqualTo(orderNo);
         assertThat(body(back).get("alreadyReceived").asBoolean()).isFalse();
         HttpResponse<String> again = admin.post(
