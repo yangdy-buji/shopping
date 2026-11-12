@@ -134,7 +134,7 @@ BizException 到 HTTP 状态码的映射（由 web 模块的全局异常处理�
 - **operationId 显式命名（#367）**：新增的 web-admin / web-buyer 接口在 `@Operation` 显式写 operationId（如 paymentOps…、paymentReconcile…、savedPaymentMethod…），避免 springdoc 自动编号让已有接口的 operationId 位移造成契约比对噪声。
 - **敏感操作要求近期登录（#314、#316）**：改邮箱与注销要求 15 分钟内登录过，否则 401 AUTH_REAUTH_REQUIRED；改邮箱撤销 `POST /api/buyer/v1/auth/email-change/undo` 免登录、令牌一次性、7 天有效。
 - **公开接口限频（#303、#304）**：web-buyer `PublicRateLimiter`（Redis 固定窗口，维度值哈希入键，超限 COMMON_RATE_LIMITED 429 + Retry-After，阈值 sys_config `web.rate.*`，Redis 不可用放行）：`POST /privacy/consents` 每 IP 每分钟 60、每访客 / 账号每分钟 20；`POST /privacy/requests` 每 IP 每小时 20、每访客 / 账号每小时 5；`POST /cs/contact` 每 IP 每小时 10、每邮箱每小时 3。
-- **人机验证错误（#301）**：要求挑战时返回 RISK_CHALLENGE_REQUIRED（带 `challengeProvider` 与 `riskRequestId`），客户端带 `challengeToken` / `captchaToken` 重试；人机验证未启用时维持“稍后再试”（429 + Retry-After）。
+- **人机验证错误（#301）**：要求挑战时返回 RISK_CHALLENGE_REQUIRED（带 `challengeProvider` 与 `riskRequestId`），客户端带 `challengeToken` / `captchaToken` 重试；人机验证未启用时维持“稍后再试”（429 + Retry-After）；频率规则触发时 Retry-After、`details.retryAfterSeconds` 与文案按窗口剩余时间给出（变更 iteration-5 #754，见“用户、商家与权限”）。
 
 ## 迭代 5 实现细化（2026-11，以代码与迁移脚本为准）
 
