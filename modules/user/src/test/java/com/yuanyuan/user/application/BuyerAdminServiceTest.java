@@ -228,7 +228,7 @@ class BuyerAdminServiceTest {
 
     @Test
     void updateProfileValidatesNormalizesAndUsesAConditionalUpdate() {
-        BuyerService buyers = new BuyerService(users, null, null, clock);
+        BuyerService buyers = new BuyerService(users, null, null, null, clock);
         when(users.selectById(7L)).thenReturn(user("NORMAL", 2));
         when(users.update(isNull(), any(Wrapper.class))).thenReturn(1);
         var v = buyers.updateProfile(7L, new BuyerApi.UpdateProfileCommand("  Jane   D. ", null));
@@ -238,7 +238,7 @@ class BuyerAdminServiceTest {
         assertThat(w.getValue().getSqlSegment()).contains("version").contains("status");
 
         // 与当前值相同：不写库
-        BuyerService again = new BuyerService(users, null, null, clock);
+        BuyerService again = new BuyerService(users, null, null, null, clock);
         assertThat(again.updateProfile(7L, new BuyerApi.UpdateProfileCommand("Jane", null))
                         .nickname())
                 .isEqualTo("Jane");

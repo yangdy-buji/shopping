@@ -266,6 +266,14 @@ class AccountFlowIntegrationTest {
                 "{\"address\":{\"receiverName\":\"\",\"phone\":\"x\",\"region\":\"California\",\"city\":\"SF\",\"line1\":\"1 A St\",\"postalCode\":\"9410\"}}");
         assertThat(invalid.statusCode()).isEqualTo(400);
         assertThat(body(invalid).get("details").get("fields").has("postalCode")).isTrue();
+        // ZIP 与州不一致（CA + 10001，zip3_region 推导为 NY）：字段错误，不保存（变更 iteration-5 #732，UAT E12）
+        HttpResponse<String> mismatch = phone.post(
+                "/api/buyer/v1/addresses",
+                "{\"address\":{\"receiverName\":\"Ann\",\"phone\":\"+14155550101\",\"country\":\"US\",\"region\":\"CA\","
+                        + "\"city\":\"New York\",\"line1\":\"1 Broadway\",\"postalCode\":\"10001\"}}");
+        assertThat(mismatch.statusCode()).as(mismatch.body()).isEqualTo(400);
+        assertThat(body(mismatch).get("details").get("fields").get("postalCode").asString())
+                .contains("isn't in CA");
         assertThat(body(phone.get("/api/buyer/v1/addresses"))).hasSize(1);
 
         // 新设备登录：发提醒邮件；邮件里的“不是我”链接登出该设备

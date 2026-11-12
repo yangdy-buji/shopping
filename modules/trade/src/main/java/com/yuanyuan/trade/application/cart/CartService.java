@@ -488,6 +488,28 @@ class CartService implements CartApi {
                                 MessageText.of("cart.adjustment.QTY_CAPPED_LIMIT", String.valueOf(max))));
     }
 
+    /**
+     * 规格选择器的可售标记：各产品在售非赠品 offer 中任一通过 {@link #addVerdict}（与加购同一判定）即为可售（变更 iteration-5 #738）。
+     */
+    @Override
+    public Map<Long, Boolean> sellableProducts(List<Long> productIds) {
+        Map<Long, List<Long>> offersByProduct = new LinkedHashMap<>();
+        List<Long> offerIds = new ArrayList<>();
+        for (Long productId : productIds.stream().distinct().toList()) {
+            List<Long> ids = offers.listOnShelfOffersByProduct(productId).stream()
+                    .filter(o -> !o.giftOnly())
+                    .map(OfferSnapshotView::offerId)
+                    .toList();
+            offersByProduct.put(productId, ids);
+            offerIds.addAll(ids);
+        }
+        CartCatalog.Facts facts = offerIds.isEmpty() ? null : catalog.load(offerIds);
+        Map<Long, Boolean> out = new LinkedHashMap<>();
+        offersByProduct.forEach((productId, ids) -> out.put(
+                productId, ids.stream().anyMatch(id -> addVerdict(facts.offers().get(id), facts, id) == null)));
+        return out;
+    }
+
     // ---------------------------------------------------------------- 换规格候选
 
     /**

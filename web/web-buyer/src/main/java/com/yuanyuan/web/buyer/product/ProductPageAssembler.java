@@ -17,7 +17,9 @@ import com.yuanyuan.product.api.ProductBuyerApi.OfferBrief;
 import com.yuanyuan.product.api.ProductBuyerApi.ProductDetailView;
 import com.yuanyuan.product.api.ProductError;
 import com.yuanyuan.product.api.ProductStatus;
+import com.yuanyuan.product.api.VariantOption;
 import com.yuanyuan.search.api.SearchApi;
+import com.yuanyuan.trade.api.CartApi;
 import com.yuanyuan.web.buyer.product.ProductPageView.Attr;
 import com.yuanyuan.web.buyer.product.ProductPageView.Dimension;
 import com.yuanyuan.web.buyer.product.ProductPageView.Media;
@@ -56,6 +58,7 @@ class ProductPageAssembler {
     private final SearchApi search;
     private final Clock clock;
     private final FulfillmentApi fulfillment;
+    private final CartApi cart;
 
     static final int SIMILAR_LIMIT = 4;
 
@@ -66,8 +69,10 @@ class ProductPageAssembler {
             MerchantApi merchants,
             SearchApi search,
             Clock clock,
-            FulfillmentApi fulfillment) {
+            FulfillmentApi fulfillment,
+            CartApi cart) {
         this.fulfillment = fulfillment;
+        this.cart = cart;
         this.products = products;
         this.prices = prices;
         this.stocks = stocks;
@@ -97,6 +102,11 @@ class ProductPageAssembler {
             throw new BizException(ProductError.PRODUCT_GONE);
         }
         List<Offer> offers = offers(d.offers());
+        // 规格选择器的可售标记：只问在售的兄弟变体，判定与加购相同（#738）
+        Map<Long, Boolean> sellable = cart.sellableProducts(d.siblings().stream()
+                .filter(VariantOption::onSale)
+                .map(VariantOption::productId)
+                .toList());
         return new ProductPageView(
                 String.valueOf(d.productId()),
                 String.valueOf(d.familyId()),
@@ -131,7 +141,8 @@ class ProductPageAssembler {
                                 s.variantAttrs().stream().map(VariantValue::of).toList(),
                                 d.canonicalUrl() + "?v=" + s.productId(),
                                 s.status().name(),
-                                s.onSale()))
+                                s.onSale(),
+                                s.onSale() && sellable.getOrDefault(s.productId(), false)))
                         .toList(),
                 offers,
                 d.status() == ProductStatus.RETIRED ? similar(d.categoryId(), d.familyId()) : List.of());

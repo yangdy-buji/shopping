@@ -5,7 +5,9 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.channel.logistics.api.AddressVerifier;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.i18n.DefaultMessages;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.inventory.api.ShippingZoneQueryApi;
 import com.yuanyuan.user.api.BuyerApi;
 import com.yuanyuan.user.api.UserError;
 import com.yuanyuan.user.domain.AddressNormalizer;
@@ -39,12 +41,19 @@ class BuyerService implements BuyerApi {
     private final UserMapper users;
     private final UserAddressMapper addresses;
     private final AddressVerifier verifier;
+    private final ShippingZoneQueryApi zones;
     private final Clock clock;
 
-    BuyerService(UserMapper users, UserAddressMapper addresses, AddressVerifier verifier, Clock clock) {
+    BuyerService(
+            UserMapper users,
+            UserAddressMapper addresses,
+            AddressVerifier verifier,
+            ShippingZoneQueryApi zones,
+            Clock clock) {
         this.users = users;
         this.addresses = addresses;
         this.verifier = verifier;
+        this.zones = zones;
         this.clock = clock;
     }
 
@@ -267,12 +276,30 @@ class BuyerService implements BuyerApi {
         if (!"US".equals(a.country())) {
             fields.put("country", "We currently ship within the United States only.");
         }
+        if (!fields.containsKey("region") && !fields.containsKey("postalCode") && zipOutsideState(a)) {
+            fields.put(
+                    "postalCode",
+                    DefaultMessages.find(MessageText.of("user.address.zipStateMismatch", a.region()))
+                            .orElse("This ZIP code isn't in the selected state."));
+        }
         if (!fields.isEmpty()) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
                     MessageText.of(CommonError.COMMON_INVALID_ARGUMENT),
                     Map.of("fields", fields));
         }
+    }
+
+    /**
+     * ZIP 与州一致性（变更 iteration-5 #732，UAT E12）：按 zip3_region（库存 ShippingZoneQueryApi.stateOfZip）推导 ZIP 所属州，
+     * 与所选州不一致则拒绝。只在新建、编辑与校验地址时判定；存量地址结算时不拦（#733）。未知前缀放行（种子表没有覆盖的前缀不误拒）。
+     */
+    private boolean zipOutsideState(Address a) {
+        if (zones == null) {
+            return false;
+        }
+        String expected = zones.stateOfZip(a.postalCode());
+        return expected != null && !expected.equals(a.region());
     }
 
     private static Address clean(Address a) {

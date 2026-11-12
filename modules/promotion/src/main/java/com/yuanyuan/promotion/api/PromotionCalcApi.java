@@ -187,7 +187,7 @@ public interface PromotionCalcApi {
      * {@code text} 是从基础资源文件取的英文兜底（旧调用方与旧数据只有 text）。
      *
      * @param sellerId 活动所属卖家；旧构造器为 null
-     * @param messageKey {@code promo.nudge.ORDER_PROMO}（参数：差额、优惠额）/ {@code promo.nudge.SHIPPING_PROMO}（参数：差额）
+     * @param messageKey {@code promo.nudge.ORDER_PROMO_QUALIFYING}（参数：差额、优惠额；旧数据为 {@code promo.nudge.ORDER_PROMO}）/ {@code promo.nudge.SHIPPING_PROMO}（参数：差额）
      * @param args 金额为不带货币符号的纯数字字符串（文案里自带 $）
      */
     record Nudge(

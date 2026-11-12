@@ -185,6 +185,19 @@ class ProductPageAssemblerTest {
         }
     };
 
+    /** 规格可售标记（#738）：默认在售变体都可售，个别用例改写。 */
+    final com.yuanyuan.trade.api.CartApi cart = org.mockito.Mockito.mock(com.yuanyuan.trade.api.CartApi.class);
+
+    {
+        org.mockito.Mockito.when(cart.sellableProducts(org.mockito.ArgumentMatchers.anyList()))
+                .thenAnswer(inv -> {
+                    Map<Long, Boolean> m = new java.util.LinkedHashMap<>();
+                    List<Long> ids = inv.getArgument(0);
+                    ids.forEach(id -> m.put(id, true));
+                    return m;
+                });
+    }
+
     final ProductPageAssembler assembler = new ProductPageAssembler(
             products,
             prices,
@@ -192,7 +205,8 @@ class ProductPageAssemblerTest {
             merchants,
             search,
             Clock.fixed(NOW, ZoneOffset.UTC),
-            org.mockito.Mockito.mock(com.yuanyuan.fulfillment.api.FulfillmentApi.class));
+            org.mockito.Mockito.mock(com.yuanyuan.fulfillment.api.FulfillmentApi.class),
+            cart);
 
     ProductDetailView detail(long familyId) {
         return new ProductDetailView(
@@ -291,6 +305,11 @@ class ProductPageAssemblerTest {
         assertThat(view.siblings())
                 .extracting(ProductPageView.Sibling::url)
                 .containsExactly("/p/coolio-breeze-77?v=11", "/p/coolio-breeze-77?v=12");
+        // 不在售的变体不问可售判定，直接不可售
+        assertThat(view.siblings())
+                .extracting(ProductPageView.Sibling::sellable)
+                .containsExactly(true, false);
+        org.mockito.Mockito.verify(cart).sellableProducts(List.of(11L));
         ProductPageView.Offer o = view.offers().getFirst();
         assertThat(o.shopName()).isEqualTo("Yuanyuan Store");
         assertThat(o.purchasable()).isTrue();
@@ -301,6 +320,20 @@ class ProductPageAssemblerTest {
         assertThat(o.price().priceVersion()).isEqualTo("4");
         assertThat(o.returnPolicy().returnDays()).isEqualTo(30);
         assertThat(o.warranty().durationDays()).isEqualTo(365);
+    }
+
+    /** UAT E26：在售但加购判定不通过（缺货）的变体标为不可售，只给布尔不给数量。 */
+    @Test
+    void onSaleSiblingFailingAddVerdictIsNotSellable() {
+        org.mockito.Mockito.when(cart.sellableProducts(List.of(11L))).thenReturn(Map.of(11L, false));
+        briefs.add(brief(101L, FulfillmentType.PHYSICAL, false, false));
+        priceRows.put(101L, price(101L, "199.00", "LIST", null, "NONE", null));
+        stockRows.put(101L, false);
+
+        ProductPageView view = assembler.page(77L, 11L);
+
+        assertThat(view.siblings().getFirst().onSale()).isTrue();
+        assertThat(view.siblings().getFirst().sellable()).isFalse();
     }
 
     @Test
