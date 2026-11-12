@@ -207,3 +207,4 @@
 ## 一期剩余功能 G（变更 iteration-5 #532、#533、#544）
 - `application/order/TradeJobDeadlines`：trade.pay-timeout-close、trade.auto-complete 的 `JobDeadlineSupport`（最早截止、按单重放与任务同一方法）
 - `CheckoutApi.SplitGroupView.hints`（12 参构造器保留）：CONFIRM 的 SHIPPING_PROMO 包邮差额，同一卖家只放第一个分组；`PromoNudges.bySeller(QuoteResult)` 公开
+- 订单支付摘要 `OrderPaymentListener.brief`（“Visa •••• 4242”、PayPal）显示名统一用 common `PaymentLabels`（UAT E8，变更 iteration-5 #752）
