@@ -3331,6 +3331,24 @@ class AftersaleFlowIntegrationTest {
         overdueInTransit(signed);
         runJob("timeout");
         assertThat(caseCount(signed, "RETURN_IN_TRANSIT")).isZero();
+
+        // (d) 首扫即退后签收事件一直没来、仓库按实物补验收：已到仓，不转
+        long user4 = nextUser();
+        long e = nextItem();
+        Seeded o4 = seed(user4, "SHIPPED", daysAgo(6), daysAgo(3), "0", new Line(e, "GOODS", 1, "30.00", "0"));
+        String inspected = returnScanned(user4, o4, e, 1);
+        awaitStatus(inspected, AftersaleStatus.REFUNDING);
+        refundSucceeds(inspected);
+        seller.inspect(new AftersaleSellerApi.InspectCommand(
+                rid(), 1L, 7L, inspected, InspectResult.RESELLABLE, "ok", List.of(), List.of(e), Map.of(), Map.of()));
+        // 验收时补记到仓（signed_at 取验收时间），扫描同时排除已验收的
+        assertThat(shipmentRow(inspected).get("inspected_at")).isNotNull();
+        jdbc.sql("UPDATE return_shipment SET signed_at = NULL WHERE aftersale_no = ?")
+                .param(inspected)
+                .update();
+        overdueInTransit(inspected);
+        runJob("timeout");
+        assertThat(caseCount(inspected, "RETURN_IN_TRANSIT")).isZero();
     }
 
     /**

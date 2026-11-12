@@ -56,13 +56,19 @@ public final class ReturnFollowUpRules {
         return bizException ? UNKNOWN_REASON : PROVIDER_ERROR;
     }
 
-    /** E29：退货在途超时是否转客服（读时判定，扫描与逐单锁内复核共用）。 */
+    /** E29：退货在途超时是否转客服（读时判定，扫描与逐单锁内复核共用）；已验收（签收事件没来、仓库按实物验收）的不转。 */
     public static boolean inTransitOverdue(
-            AftersaleStatus status, Instant inTransitDeadline, Instant signedAt, Instant overdueCaseAt, Instant now) {
+            AftersaleStatus status,
+            Instant inTransitDeadline,
+            Instant signedAt,
+            Instant inspectedAt,
+            Instant overdueCaseAt,
+            Instant now) {
         return status != AftersaleStatus.CLOSED
                 && inTransitDeadline != null
                 && !inTransitDeadline.isAfter(now)
                 && signedAt == null
+                && inspectedAt == null
                 && overdueCaseAt == null;
     }
 

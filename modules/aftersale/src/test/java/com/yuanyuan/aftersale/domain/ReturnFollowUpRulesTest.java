@@ -54,27 +54,32 @@ class ReturnFollowUpRulesTest {
     void overdueReturnIsTransferredOnceRegardlessOfRefundState() {
         Instant past = NOW.minusSeconds(60);
         // 首扫即退已退款、货未到仓：转
-        assertThat(ReturnFollowUpRules.inTransitOverdue(AftersaleStatus.REFUNDED, past, null, null, NOW))
+        assertThat(ReturnFollowUpRules.inTransitOverdue(AftersaleStatus.REFUNDED, past, null, null, null, NOW))
                 .isTrue();
         // 未退款（待验收在途）：转
-        assertThat(ReturnFollowUpRules.inTransitOverdue(AftersaleStatus.WAIT_SELLER_RECEIVE, past, null, null, NOW))
+        assertThat(ReturnFollowUpRules.inTransitOverdue(
+                        AftersaleStatus.WAIT_SELLER_RECEIVE, past, null, null, null, NOW))
                 .isTrue();
         // 退款中也转
-        assertThat(ReturnFollowUpRules.inTransitOverdue(AftersaleStatus.REFUNDING, past, null, null, NOW))
+        assertThat(ReturnFollowUpRules.inTransitOverdue(AftersaleStatus.REFUNDING, past, null, null, null, NOW))
                 .isTrue();
         // 已签收：不转
-        assertThat(ReturnFollowUpRules.inTransitOverdue(AftersaleStatus.REFUNDED, past, past, null, NOW))
+        assertThat(ReturnFollowUpRules.inTransitOverdue(AftersaleStatus.REFUNDED, past, past, null, null, NOW))
                 .isFalse();
         // 已转过：不重复
-        assertThat(ReturnFollowUpRules.inTransitOverdue(AftersaleStatus.REFUNDED, past, null, past, NOW))
+        assertThat(ReturnFollowUpRules.inTransitOverdue(AftersaleStatus.REFUNDED, past, null, null, past, NOW))
                 .isFalse();
         // 未到期 / 没有在途截止：不转
-        assertThat(ReturnFollowUpRules.inTransitOverdue(AftersaleStatus.REFUNDED, NOW.plusSeconds(60), null, null, NOW))
+        assertThat(ReturnFollowUpRules.inTransitOverdue(
+                        AftersaleStatus.REFUNDED, NOW.plusSeconds(60), null, null, null, NOW))
                 .isFalse();
-        assertThat(ReturnFollowUpRules.inTransitOverdue(AftersaleStatus.REFUNDED, null, null, null, NOW))
+        assertThat(ReturnFollowUpRules.inTransitOverdue(AftersaleStatus.REFUNDED, null, null, null, null, NOW))
+                .isFalse();
+        // 已验收（签收事件没来，仓库按实物先验收）：不转
+        assertThat(ReturnFollowUpRules.inTransitOverdue(AftersaleStatus.REFUNDED, past, null, past, null, NOW))
                 .isFalse();
         // 已关闭（买家撤销等，没有退款）：不转
-        assertThat(ReturnFollowUpRules.inTransitOverdue(AftersaleStatus.CLOSED, past, null, null, NOW))
+        assertThat(ReturnFollowUpRules.inTransitOverdue(AftersaleStatus.CLOSED, past, null, null, null, NOW))
                 .isFalse();
     }
 

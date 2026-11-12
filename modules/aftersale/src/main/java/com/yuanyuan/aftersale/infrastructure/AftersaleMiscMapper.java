@@ -112,12 +112,14 @@ public interface AftersaleMiscMapper {
     List<String> dueLabelRetries(@Param("now") LocalDateTime now, @Param("limit") int limit);
 
     /**
-     * 退货在途超时候选（E29，idx_in_transit 游标翻页）：截止已过、未签收、未转过客服；不限售后单状态，逐单锁内复核。
+     * 退货在途超时候选（E29，idx_in_transit 游标翻页）：截止已过、未签收、未验收（仓库按实物先验收的不算未到仓）、未转过客服；
+     * 不限售后单状态但排除已关闭（同模块 aftersale_order，避免永不转的行占满每轮名额），逐单锁内复核。
      */
-    @Select("SELECT * FROM return_shipment WHERE in_transit_deadline_at <= #{now} AND signed_at IS NULL"
-            + " AND overdue_case_at IS NULL AND (in_transit_deadline_at > #{afterDeadline}"
-            + " OR (in_transit_deadline_at = #{afterDeadline} AND id > #{afterId}))"
-            + " ORDER BY in_transit_deadline_at, id LIMIT #{limit}")
+    @Select("SELECT r.* FROM return_shipment r JOIN aftersale_order o ON o.aftersale_no = r.aftersale_no"
+            + " WHERE r.in_transit_deadline_at <= #{now} AND r.signed_at IS NULL AND r.inspected_at IS NULL"
+            + " AND r.overdue_case_at IS NULL AND o.status <> 'CLOSED' AND (r.in_transit_deadline_at > #{afterDeadline}"
+            + " OR (r.in_transit_deadline_at = #{afterDeadline} AND r.id > #{afterId}))"
+            + " ORDER BY r.in_transit_deadline_at, r.id LIMIT #{limit}")
     List<ReturnShipmentRow> overdueInTransit(
             @Param("now") LocalDateTime now,
             @Param("afterDeadline") LocalDateTime afterDeadline,

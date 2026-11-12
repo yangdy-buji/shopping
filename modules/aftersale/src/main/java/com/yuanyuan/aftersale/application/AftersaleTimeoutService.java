@@ -145,6 +145,7 @@ class AftersaleTimeoutService {
                         if (r != null
                                 && r.overdueCaseAt == null
                                 && r.signedAt == null
+                                && r.inspectedAt == null
                                 && store.misc.markOverdueCase(r.id, s.nowUtc()) == 1) {
                             return transfer(a, IN_TRANSIT_CASE);
                         }
@@ -240,6 +241,7 @@ class AftersaleTimeoutService {
                         a.status(),
                         AftersaleSupport.instant(r.inTransitDeadlineAt),
                         AftersaleSupport.instant(r.signedAt),
+                        AftersaleSupport.instant(r.inspectedAt),
                         AftersaleSupport.instant(r.overdueCaseAt),
                         s.now())) {
             return false;
