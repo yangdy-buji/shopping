@@ -17,6 +17,7 @@ import com.yuanyuan.events.fulfillment.PackageLost;
 import com.yuanyuan.events.fulfillment.PackageRecovered;
 import com.yuanyuan.events.fulfillment.PackageReturnedToSender;
 import com.yuanyuan.events.fulfillment.PackageTrackingRecovered;
+import com.yuanyuan.events.fulfillment.ReturnShipmentException;
 import com.yuanyuan.events.fulfillment.ReturnShipmentScanned;
 import com.yuanyuan.events.fulfillment.ReturnShipmentSigned;
 import com.yuanyuan.events.fulfillment.ShipmentPickedUp;
@@ -373,7 +374,10 @@ class TrackingService {
         }
     }
 
-    /** 退货包裹：首扫即退（ReturnShipmentScanned）、签收（ReturnShipmentSigned，含冒用同一运单号的售后单）。 */
+    /**
+     * 退货包裹：首扫即退（ReturnShipmentScanned）、签收（ReturnShipmentSigned，含冒用同一运单号的售后单）、
+     * 异常与退回发件人（ReturnShipmentException，变更 iteration-5 #713）。
+     */
     private void onReturn(PackageRow p, Point pt, Step r) {
         Instant at = pt.eventTime();
         if (r.firstScan()) {
@@ -391,6 +395,18 @@ class TrackingService {
                     zip5(pt.zip()),
                     r.riskFlag()));
             signReusedClaims(p, at, pt.zip());
+        }
+        // 退货包裹异常 / 退回发件人（变更 iteration-5 #713）：售后据此记录并按是否已退款转客服；只在状态前进到异常时发一次
+        if (r.advances() && (r.next() == TrackStatus.EXCEPTION || r.next() == TrackStatus.RETURN_TO_SENDER)) {
+            s.publish(new ReturnShipmentException(
+                    DomainEvent.newEventId(),
+                    p.bizNo,
+                    s.now(),
+                    p.bizNo,
+                    p.packageNo,
+                    r.next().name(),
+                    pt.rawCode(),
+                    at));
         }
     }
 

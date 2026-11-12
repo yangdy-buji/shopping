@@ -8,11 +8,12 @@ import com.yuanyuan.aftersale.application.AftersaleStore.Actor;
 import com.yuanyuan.aftersale.application.AftersaleStore.Agg;
 import com.yuanyuan.aftersale.application.ReturnFlow.InspectInput;
 import com.yuanyuan.aftersale.domain.AftersaleTransitions;
+import com.yuanyuan.aftersale.domain.ReturnFollowUpRules;
 import com.yuanyuan.aftersale.domain.TimeoutAction;
 import com.yuanyuan.aftersale.domain.TimeoutRules.Rule;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.GiftRow;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.OrderRow;
-import com.yuanyuan.common.Money;
+import com.yuanyuan.aftersale.infrastructure.AftersaleRows.ReturnShipmentRow;
 import com.yuanyuan.common.job.JobRound;
 import com.yuanyuan.cs.api.Priority;
 import java.time.Instant;
@@ -101,10 +102,11 @@ class AftersaleTimeoutService {
                     if (status != AftersaleStatus.WAIT_SELLER_AUDIT) {
                         return transfer(a, "AFTERSALE_TRANSFER");
                     }
+                    // 退运费为 null：丢件 3 天未选默认退款时按未收到货 / 丢件规则退运费（E27）
                     flow.approve(
                             a,
                             null,
-                            Money.zero(),
+                            null,
                             a.o.returnMethod == null ? null : ReturnMethod.valueOf(a.o.returnMethod),
                             null,
                             false,
@@ -133,9 +135,22 @@ class AftersaleTimeoutService {
                                     Actor.SYSTEM));
                 }
                 case TRANSFER_TO_CS -> {
-                    String source = status == AftersaleStatus.INTERCEPTING
-                            ? "INTERCEPT_FAILED"
-                            : "IN_TRANSIT".equals(a.o.subNode) ? "RETURN_IN_TRANSIT" : "AFTERSALE_TRANSFER";
+                    if (status != AftersaleStatus.INTERCEPTING && "IN_TRANSIT".equals(a.o.subNode)) {
+                        // 退货在途超时：与 return_shipment 在途扫描共用“已转过”标记，只转一次（E29，#712）
+                        if (overdueReturn(a)) {
+                            return TimeoutAction.TRANSFER_TO_CS.name();
+                        }
+                        ReturnShipmentRow r = a.shipment;
+                        // 强制重放（在途截止未到）：照旧转客服并写同一标记；已转过或已签收只清节点
+                        if (r != null
+                                && r.overdueCaseAt == null
+                                && r.signedAt == null
+                                && store.misc.markOverdueCase(r.id, s.nowUtc()) == 1) {
+                            return transfer(a, IN_TRANSIT_CASE);
+                        }
+                        return clearNode(a);
+                    }
+                    String source = status == AftersaleStatus.INTERCEPTING ? "INTERCEPT_FAILED" : "AFTERSALE_TRANSFER";
                     return transfer(a, source);
                 }
                 case ALERT -> { // 告警并升级客服组长，不自动同意
@@ -166,6 +181,91 @@ class AftersaleTimeoutService {
         return TimeoutAction.TRANSFER_TO_CS.name();
     }
 
+    private String clearNode(Agg a) {
+        store.touchNode(a, a.o.subNode, null);
+        return TimeoutAction.TRANSFER_TO_CS.name();
+    }
+
+    static final String IN_TRANSIT_CASE = "RETURN_IN_TRANSIT";
+
+    /**
+     * 退货在途超时扫描（E29，变更 iteration-5 #712；设计 07 §3.3“退货在途超过 14 天无签收转客服核实（可走承运商理赔），不自动退款”）：
+     * 按 return_shipment.idx_in_transit 游标翻页、每轮限量，扫 in_transit_deadline_at 已过、未签收、未转过客服的退货，不限售后单状态——
+     * 首扫即退后售后单已 REFUNDED，节点超时扫不到它，钱已退、货未回只能靠这里跟进。逐单独立事务锁内复核后转客服，售后单不迁移状态。
+     * 随 aftersale.timeout 每分钟执行（不单设任务：与节点超时同锁、同心跳，手动执行同一入口）。
+     *
+     * @return 本轮转客服的单数
+     */
+    int scanOverdueReturns(int maxPerRun) {
+        LocalDateTime now = s.nowUtc();
+        LocalDateTime afterDeadline = LocalDateTime.of(1970, 1, 1, 0, 0);
+        long afterId = 0L;
+        int scanned = 0;
+        int transferred = 0;
+        while (scanned < maxPerRun) {
+            List<ReturnShipmentRow> due =
+                    store.misc.overdueInTransit(now, afterDeadline, afterId, Math.min(100, maxPerRun - scanned));
+            if (due.isEmpty()) {
+                break;
+            }
+            for (ReturnShipmentRow r : due) {
+                JobRound.item();
+                afterDeadline = r.inTransitDeadlineAt;
+                afterId = r.id;
+                scanned++;
+                try {
+                    Boolean done = s.txNew(st -> overdueReturn(store.lock(r.aftersaleNo)));
+                    if (Boolean.TRUE.equals(done)) {
+                        transferred++;
+                    }
+                } catch (RuntimeException e) {
+                    JobRound.itemFailed();
+                    log.error("aftersale {} overdue return transfer failed: {}", r.aftersaleNo, e.toString());
+                }
+            }
+        }
+        return transferred;
+    }
+
+    /**
+     * 锁内复核并转客服 RETURN_IN_TRANSIT（只转一次：overdue_case_at 条件更新）。首扫即退已退款的单在工单标题标明“已退款、货未到仓”。
+     * 处于在途节点的单同时清空节点截止时间。
+     *
+     * @return 本次转了客服
+     */
+    boolean overdueReturn(Agg a) {
+        ReturnShipmentRow r = a.shipment;
+        if (r == null
+                || !ReturnFollowUpRules.inTransitOverdue(
+                        a.status(),
+                        AftersaleSupport.instant(r.inTransitDeadlineAt),
+                        AftersaleSupport.instant(r.signedAt),
+                        AftersaleSupport.instant(r.overdueCaseAt),
+                        s.now())) {
+            return false;
+        }
+        if (store.misc.markOverdueCase(r.id, s.nowUtc()) == 0) {
+            return false;
+        }
+        boolean refunded = ReturnFlow.refundedOrRefunding(a);
+        store.log(
+                a.no(),
+                Actor.SYSTEM,
+                AftersaleAction.RETURN_OVERDUE,
+                null,
+                null,
+                refunded
+                        ? "Return not received at warehouse after refund; transferred to customer service"
+                        : "Return not received at warehouse in time; transferred to customer service",
+                null,
+                false);
+        flow.closer.openCase(a, IN_TRANSIT_CASE, ReturnFollowUpRules.overdueSubject(refunded), Priority.P2);
+        if ("IN_TRANSIT".equals(a.o.subNode) && a.o.nodeDeadlineAt != null) {
+            store.touchNode(a, a.o.subNode, null);
+        }
+        return true;
+    }
+
     /** 补偿：提交后回调中断导致的未发出退款、卡在处理中的人工重试退款与未建出的补发单。 */
     int compensate() {
         LocalDateTime before = s.nowUtc().minusMinutes(2);
@@ -180,6 +280,8 @@ class AftersaleTimeoutService {
                 log.error("aftersale {} refund dispatch failed: {}", no, e.toString());
             }
         }
+        // 退货面单购买失败的退避重试（E28，变更 iteration-5 #711）
+        n += flow.returns.retryDueLabels(50);
         // 人工重试退款卡在处理中（占位后、调支付前进程退出）：按支付侧退款单推进（变更 iteration-4 #241）
         n += flow.refund.reconcileStuckRetries(50);
         for (String no : store.orders.pendingReships(before, 50)) {

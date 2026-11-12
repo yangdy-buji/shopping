@@ -184,6 +184,18 @@ public final class AftersaleRows {
         public String labelClaimToken;
 
         public LocalDateTime labelClaimUntil;
+        /**
+         * 面单失败、在途超时与轨迹异常跟进（变更 iteration-5 #711–#713）：只经 AftersaleMiscMapper 的专用条件更新写，不在 updateShipment 里。
+         */
+        public Integer labelFailCount;
+
+        public String labelFailReason;
+        public LocalDateTime labelRetryAt;
+        public LocalDateTime labelFailedAt;
+        public LocalDateTime overdueCaseAt;
+        public String trackException;
+        public LocalDateTime trackExceptionAt;
+        public LocalDateTime exceptionCaseAt;
         public LocalDateTime createdAt;
         public LocalDateTime updatedAt;
         public Integer version;

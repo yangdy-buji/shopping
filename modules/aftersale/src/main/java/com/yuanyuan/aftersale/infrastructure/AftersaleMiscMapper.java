@@ -79,6 +79,70 @@ public interface AftersaleMiscMapper {
             + " WHERE id = #{id} AND label_claim_token = #{token}")
     int releaseLabelClaim(@Param("id") long id, @Param("token") String token);
 
+    // ---------------------------------------------------------------- 退货跟进（变更 iteration-5 #711–#713）
+
+    /** 记一次面单购买失败（E28）：次数 + 1、原因、下次重试时间；已有面单或已最终失败时不动。 */
+    @Update("UPDATE return_shipment SET label_fail_count = label_fail_count + 1, label_fail_reason = #{reason},"
+            + " label_retry_at = #{retryAt}, updated_at = #{now}"
+            + " WHERE id = #{id} AND label_url IS NULL AND label_failed_at IS NULL")
+    int recordLabelFailure(
+            @Param("id") long id,
+            @Param("reason") String reason,
+            @Param("retryAt") LocalDateTime retryAt,
+            @Param("now") LocalDateTime now);
+
+    /** 标记最终失败（E28）：返回 1 = 本次标记（只建一次客服工单），0 = 已标记过。 */
+    @Update("UPDATE return_shipment SET label_failed_at = #{now}, label_retry_at = NULL, updated_at = #{now}"
+            + " WHERE id = #{id} AND label_failed_at IS NULL")
+    int markLabelFailed(@Param("id") long id, @Param("now") LocalDateTime now);
+
+    /** 面单买到后清空失败记录（保留 label_failed_at 不会出现：最终失败后不再自动购买）。 */
+    @Update("UPDATE return_shipment SET label_fail_count = 0, label_fail_reason = NULL, label_retry_at = NULL"
+            + " WHERE id = #{id} AND (label_fail_count > 0 OR label_retry_at IS NOT NULL)")
+    int clearLabelFailure(@Param("id") long id);
+
+    /** 不再需要重试（已改自寄、已关闭或另一请求正在购买）：清掉重试时间，避免每轮重复扫描。 */
+    @Update("UPDATE return_shipment SET label_retry_at = NULL WHERE id = #{id} AND label_url IS NULL")
+    int clearLabelRetry(@Param("id") long id);
+
+    /** 到期待重试的面单（aftersale.compensate，idx_label_retry）。 */
+    @Select("SELECT aftersale_no FROM return_shipment WHERE label_retry_at <= #{now} AND label_url IS NULL"
+            + " AND label_voided = 0 AND label_failed_at IS NULL AND method <> 'BUYER_SELF'"
+            + " ORDER BY label_retry_at LIMIT #{limit}")
+    List<String> dueLabelRetries(@Param("now") LocalDateTime now, @Param("limit") int limit);
+
+    /**
+     * 退货在途超时候选（E29，idx_in_transit 游标翻页）：截止已过、未签收、未转过客服；不限售后单状态，逐单锁内复核。
+     */
+    @Select("SELECT * FROM return_shipment WHERE in_transit_deadline_at <= #{now} AND signed_at IS NULL"
+            + " AND overdue_case_at IS NULL AND (in_transit_deadline_at > #{afterDeadline}"
+            + " OR (in_transit_deadline_at = #{afterDeadline} AND id > #{afterId}))"
+            + " ORDER BY in_transit_deadline_at, id LIMIT #{limit}")
+    List<ReturnShipmentRow> overdueInTransit(
+            @Param("now") LocalDateTime now,
+            @Param("afterDeadline") LocalDateTime afterDeadline,
+            @Param("afterId") long afterId,
+            @Param("limit") int limit);
+
+    /** 标记已转客服（在途超时，E29；节点超时 TRANSFER_TO_CS 共用）：返回 1 = 本次标记。 */
+    @Update("UPDATE return_shipment SET overdue_case_at = #{now}, updated_at = #{now}"
+            + " WHERE id = #{id} AND overdue_case_at IS NULL")
+    int markOverdueCase(@Param("id") long id, @Param("now") LocalDateTime now);
+
+    /** 记退货包裹轨迹异常（E30）；乱序到达的旧事件不覆盖新的。 */
+    @Update("UPDATE return_shipment SET track_exception = #{status}, track_exception_at = #{at}, updated_at = #{now}"
+            + " WHERE id = #{id} AND (track_exception_at IS NULL OR track_exception_at <= #{at})")
+    int recordTrackException(
+            @Param("id") long id,
+            @Param("status") String status,
+            @Param("at") LocalDateTime at,
+            @Param("now") LocalDateTime now);
+
+    /** 标记轨迹异常已转客服（E30）：返回 1 = 本次标记。 */
+    @Update("UPDATE return_shipment SET exception_case_at = #{now}, updated_at = #{now}"
+            + " WHERE id = #{id} AND exception_case_at IS NULL")
+    int markExceptionCase(@Param("id") long id, @Param("now") LocalDateTime now);
+
     @Select("SELECT * FROM aftersale_reason ORDER BY sort_no, code")
     List<ReasonRow> reasons();
 

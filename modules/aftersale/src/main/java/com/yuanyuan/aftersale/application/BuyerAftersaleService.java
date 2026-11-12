@@ -14,6 +14,7 @@ import com.yuanyuan.aftersale.api.Initiator;
 import com.yuanyuan.aftersale.api.ItemApply;
 import com.yuanyuan.aftersale.api.ReturnLabelView;
 import com.yuanyuan.aftersale.api.ReturnMethod;
+import com.yuanyuan.aftersale.api.ReturnShipmentView;
 import com.yuanyuan.aftersale.application.AftersaleApplications.ApplyInput;
 import com.yuanyuan.aftersale.application.AftersaleApplications.Plan;
 import com.yuanyuan.aftersale.application.AftersaleFlow.CreateSpec;
@@ -33,6 +34,7 @@ import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.PolicySnapshot;
 import com.yuanyuan.aftersale.domain.ReturnPolicyEngine.ReasonDef;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.ItemRow;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.OrderRow;
+import com.yuanyuan.aftersale.infrastructure.AftersaleRows.ReturnShipmentRow;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
@@ -397,7 +399,7 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
             flow.approve(
                     a,
                     null,
-                    Money.zero(),
+                    null, // 退运费按未收到货规则（E27）
                     null,
                     null,
                     false,
@@ -462,7 +464,8 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
             a.o.applyAmount = BigDecimal.ZERO;
             flow.approve(a, zero, Money.zero(), null, null, false, false, actor, "Customer chose a replacement");
         } else {
-            flow.approve(a, null, Money.zero(), null, null, false, false, actor, "Customer chose a refund");
+            // 退运费按未收到货 / 丢件规则（E27）；退回发件人原因不适用
+            flow.approve(a, null, null, null, null, false, false, actor, "Customer chose a refund");
         }
     }
 
@@ -602,7 +605,22 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
             return null;
         }
         if (a.shipment.labelUrl == null && a.status() == AftersaleStatus.WAIT_BUYER_RETURN) {
-            return AftersaleViews.label(flow.returns.ensureLabel(aftersaleNo));
+            // 面单失败（变更 iteration-5 #711）：已转客服的不再重买，提示可改自寄；暂时失败提示稍后自动重试
+            if (ReturnShipmentView.LABEL_FAILED.equals(AftersaleViews.labelIssue(a.shipment))) {
+                throw new BizException(AftersaleError.AFTERSALE_RETURN_LABEL_FAILED);
+            }
+            try {
+                return AftersaleViews.label(flow.returns.ensureLabel(aftersaleNo));
+            } catch (RuntimeException e) {
+                ReturnShipmentRow now = store.misc.shipment(aftersaleNo);
+                if (now != null && now.labelFailedAt != null) {
+                    throw new BizException(AftersaleError.AFTERSALE_RETURN_LABEL_FAILED);
+                }
+                throw new BizException(
+                        AftersaleError.AFTERSALE_RETURN_LABEL_FAILED,
+                        MessageText.variant(AftersaleError.AFTERSALE_RETURN_LABEL_FAILED, "retrying"),
+                        e);
+            }
         }
         return AftersaleViews.label(a.shipment);
     }

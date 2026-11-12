@@ -32,5 +32,11 @@ public enum AftersaleAction {
     RESHIP_SHIPPED,
     RISK_FLAGGED,
     TRANSFERRED_TO_CS,
-    OFFLINE_REFUND
+    OFFLINE_REFUND,
+    /** 预付退货面单生成失败（不可重试或重试用尽，变更 iteration-5 #711）。 */
+    RETURN_LABEL_FAILED,
+    /** 退货包裹轨迹异常：承运商异常或退回发件人（变更 iteration-5 #713）。 */
+    RETURN_EXCEPTION,
+    /** 退货在途超时未到仓（变更 iteration-5 #712）。 */
+    RETURN_OVERDUE
 }

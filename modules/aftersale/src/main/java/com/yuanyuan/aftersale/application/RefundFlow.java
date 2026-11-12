@@ -61,6 +61,7 @@ class RefundFlow {
     private static final Logger log = LoggerFactory.getLogger(RefundFlow.class);
 
     private final ServiceWorkOrders services;
+    private final NotReceivedFreight notReceivedFreight;
 
     private final AftersaleSupport s;
     private final AftersaleStore store;
@@ -78,7 +79,9 @@ class RefundFlow {
             StockApi stock,
             TradeInternalApi trade,
             FulfillmentApi fulfillment,
-            ServiceWorkOrders services) {
+            ServiceWorkOrders services,
+            NotReceivedFreight notReceivedFreight) {
+        this.notReceivedFreight = notReceivedFreight;
         this.services = services;
         this.s = s;
         this.store = store;
@@ -89,11 +92,14 @@ class RefundFlow {
         this.fulfillment = fulfillment;
     }
 
-    /** 试算（只读）：候选同意金额与退运费按四层上限与拆分计算。 */
+    /**
+     * 试算（只读）：候选同意金额与退运费按四层上限与拆分计算。freight 为 null 时取同意时的默认值（与执行同一判定：
+     * 待审核的未收到货 / 丢件仅退款按规则退运费，其余取已写入的退运费，E27）。
+     */
     Preview preview(Agg a, Map<Long, Money> approved, Money freight) {
         OrderContext ctx = facts.load(a.o.orderNo, a.no(), true);
-        return RefundMath.preview(
-                requests(a, ctx, approved), freight, labelFee(a.o), projectedGiftDeduction(a), ctx.facts());
+        Money f = freight != null ? freight : notReceivedFreight.previewDefault(a, ctx);
+        return RefundMath.preview(requests(a, ctx, approved), f, labelFee(a.o), projectedGiftDeduction(a), ctx.facts());
     }
 
     private List<LineRequest> requests(Agg a, OrderContext ctx, Map<Long, Money> approved) {

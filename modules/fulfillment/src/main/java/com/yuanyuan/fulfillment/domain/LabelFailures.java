@@ -27,7 +27,7 @@ public final class LabelFailures {
     }
 
     public static boolean retryable(LabelFailReason r) {
-        return r == LabelFailReason.INSUFFICIENT_BALANCE || r == LabelFailReason.PROVIDER_ERROR;
+        return r != null && r.retryable();
     }
 
     /** 第 attempts 次失败后的退避；超过上限返回 null（转人工队列）。 */

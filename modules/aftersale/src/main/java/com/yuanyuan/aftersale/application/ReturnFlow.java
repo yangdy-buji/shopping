@@ -13,6 +13,8 @@ import com.yuanyuan.aftersale.application.AftersaleStore.Agg;
 import com.yuanyuan.aftersale.application.OrderFactsService.OrderContext;
 import com.yuanyuan.aftersale.domain.AftersaleTransitions;
 import com.yuanyuan.aftersale.domain.RestockCondition;
+import com.yuanyuan.aftersale.domain.ReturnFollowUpRules;
+import com.yuanyuan.aftersale.domain.ReturnFollowUpRules.LabelFailure;
 import com.yuanyuan.aftersale.domain.TimeoutRules;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.GiftRow;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.ItemRow;
@@ -28,6 +30,7 @@ import com.yuanyuan.fulfillment.api.FulfillmentApi.CreateReturnLabelCommand;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.ReturnLabelView;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.ReturnLineDto;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.TrackReturnCommand;
+import com.yuanyuan.fulfillment.api.LabelFailReason;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.inventory.api.StockApi.AllocationView;
 import java.math.BigDecimal;
@@ -165,11 +168,13 @@ class ReturnFlow {
             v = s.outsideTx(st -> fulfillment.createReturnLabel(req.command()));
         } catch (RuntimeException e) {
             releaseClaim(no, shipmentId, token);
+            recordLabelFailure(no, e);
             throw e;
         }
         return s.txNew(st -> {
             ReturnShipmentRow r = writeLabel(store.lock(no), v);
             store.misc.releaseLabelClaim(shipmentId, token);
+            store.misc.clearLabelFailure(shipmentId);
             if (r != null) {
                 r.labelClaimToken = null;
                 r.labelClaimUntil = null;
@@ -200,6 +205,84 @@ class ReturnFlow {
         r.labelClaimToken = token;
         r.labelClaimUntil = now.plus(lease);
         return req;
+    }
+
+    static final String LABEL_FAILED_CASE = "RETURN_LABEL_FAILED";
+
+    /** 钱已退出或在途（首扫即退后、或验收后退款中 / 已退款）。 */
+    static boolean refundedOrRefunding(Agg a) {
+        AftersaleStatus st = a.status();
+        return st == AftersaleStatus.REFUNDED || st == AftersaleStatus.REFUNDING;
+    }
+
+    /**
+     * 面单购买失败（E28，变更 iteration-5 #711）：可重试的（承运商临时错误、渠道不可用、超时）按 5 / 15 分钟退避登记下次重试，
+     * 由 aftersale.compensate 扫描 label_retry_at 重买（履约按“售后单号#1”幂等）；不可重试（承运商拒收、地址无效等）或第 3 次仍失败时
+     * 标记最终失败（条件更新只成功一次）→ 记买家可见日志“可改为自寄” → 转客服 RETURN_LABEL_FAILED。独立短事务，失败只记日志。
+     */
+    void recordLabelFailure(String no, RuntimeException e) {
+        boolean biz = e instanceof BizException;
+        Object detail = biz ? ((BizException) e).details().get("reason") : null;
+        String reason = ReturnFollowUpRules.labelFailReason(biz, detail == null ? null : detail.toString());
+        LabelFailReason parsed = LabelFailReason.parse(reason);
+        boolean retryable = ReturnFollowUpRules.PROVIDER_ERROR.equals(reason) || (parsed != null && parsed.retryable());
+        try {
+            s.txNew(st -> {
+                Agg a = store.lock(no);
+                ReturnShipmentRow r = a.shipment;
+                if (r == null || labelRequest(a).command() == null) {
+                    return null; // 已有面单、已改自寄 / 关闭，或已最终失败
+                }
+                int count = (r.labelFailCount == null ? 0 : r.labelFailCount) + 1;
+                LabelFailure f = ReturnFollowUpRules.afterLabelFailure(count, retryable, s.now());
+                LocalDateTime now = s.nowUtc();
+                store.misc.recordLabelFailure(
+                        r.id, reason, f.retryAt() == null ? null : AftersaleSupport.utc(f.retryAt()), now);
+                log.warn(
+                        "aftersale {} return label failed ({}), attempt {}, retry at {}",
+                        no,
+                        reason,
+                        count,
+                        f.retryAt());
+                if (f.giveUp() && store.misc.markLabelFailed(r.id, now) == 1) {
+                    store.log(
+                            no,
+                            Actor.SYSTEM,
+                            AftersaleAction.RETURN_LABEL_FAILED,
+                            null,
+                            null,
+                            "We couldn't create a prepaid return label. You can ship the item yourself and add the"
+                                    + " tracking number. Our support team has been notified.",
+                            null,
+                            true);
+                    closer.openCase(a, LABEL_FAILED_CASE, "Prepaid return label failed: " + reason, Priority.P2);
+                }
+                return null;
+            });
+        } catch (RuntimeException x) {
+            log.error("aftersale {} record return label failure failed: {}", no, x.toString());
+        }
+    }
+
+    /** 补偿任务：到期的面单重试（E28）。返回重试成功的单数。 */
+    int retryDueLabels(int limit) {
+        int n = 0;
+        for (String no : store.misc.dueLabelRetries(s.nowUtc(), limit)) {
+            com.yuanyuan.common.job.JobRound.item();
+            try {
+                ReturnShipmentRow r = ensureLabel(no);
+                if (r != null && r.labelUrl != null) {
+                    n++;
+                } else if (r != null && r.id != null) {
+                    // 没有买（已改自寄 / 关闭 / 另一请求正在买）：清掉重试时间，另一请求失败时会重新登记
+                    store.misc.clearLabelRetry(r.id);
+                }
+            } catch (RuntimeException e) {
+                // 失败已在 ensureLabel 内登记下次重试或转客服
+                log.info("aftersale {} return label retry failed: {}", no, e.toString());
+            }
+        }
+        return n;
     }
 
     private void releaseClaim(String no, long shipmentId, String token) {
@@ -254,7 +337,8 @@ class ReturnFlow {
     /** 是否需要买面单：已有、已作废、不在待买家退货或不是预付面单 / 二维码方式时 command 为空。 */
     private LabelRequest labelRequest(Agg a) {
         ReturnShipmentRow r = a.shipment;
-        if (r == null || r.labelUrl != null || Boolean.TRUE.equals(r.labelVoided)) {
+        if (r == null || r.labelUrl != null || Boolean.TRUE.equals(r.labelVoided) || r.labelFailedAt != null) {
+            // 已最终失败（变更 iteration-5 #711）：不再自动购买，客服处理或买家改自寄
             return new LabelRequest(r, null);
         }
         ReturnMethod m = ReturnMethod.valueOf(r.method);
@@ -404,6 +488,44 @@ class ReturnFlow {
         }
         if (riskFlag != null) {
             store.log(a.no(), Actor.SYSTEM, AftersaleAction.RISK_FLAGGED, null, null, riskFlag, null, false);
+        }
+    }
+
+    static final String EXCEPTION_CASE = "RETURN_EXCEPTION";
+
+    /**
+     * 退货包裹轨迹异常（E30，变更 iteration-5 #713）：记录到 return_shipment 并写买家可见日志；按 {@link ReturnFollowUpRules#onTrackException}
+     * 首扫即退已退款的单立即转客服 RETURN_EXCEPTION（钱已退、货可能回不来，客服向承运商查询 / 理赔或联系买家），
+     * 未退款的退回发件人转客服联系买家重新寄回，其余只记录、由在途超时（14 天）兜底。转客服只一次（exception_case_at）。
+     */
+    void onReturnException(Agg a, String trackStatus, Instant at) {
+        ReturnShipmentRow r = a.shipment;
+        if (r == null) {
+            return;
+        }
+        store.misc.recordTrackException(r.id, trackStatus, AftersaleSupport.utc(at), s.nowUtc());
+        boolean rts = "RETURN_TO_SENDER".equals(trackStatus);
+        store.log(
+                a.no(),
+                Actor.SYSTEM,
+                AftersaleAction.RETURN_EXCEPTION,
+                null,
+                null,
+                rts
+                        ? "The carrier is sending your return package back to you. We'll contact you about next steps."
+                        : "The carrier reported a delivery issue with your return package. We're keeping an eye on it.",
+                null,
+                a.status() != AftersaleStatus.CLOSED);
+        boolean refunded = refundedOrRefunding(a);
+        if (ReturnFollowUpRules.onTrackException(a.status(), refunded, trackStatus)
+                        == ReturnFollowUpRules.ExceptionReaction.OPEN_CASE
+                && store.misc.markExceptionCase(r.id, s.nowUtc()) == 1) {
+            closer.openCase(
+                    a,
+                    EXCEPTION_CASE,
+                    (refunded ? "Refunded return package " : "Return package ")
+                            + (rts ? "returning to sender" : "has a carrier exception"),
+                    refunded ? Priority.P1 : Priority.P2);
         }
     }
 

@@ -38,6 +38,7 @@ class ReshipFlow {
     private final StockApi stock;
     private final FulfillmentApi fulfillment;
     private final RedeliveryAddresses redelivery;
+    private final NotReceivedFreight notReceivedFreight;
 
     ReshipFlow(
             AftersaleSupport s,
@@ -46,7 +47,9 @@ class ReshipFlow {
             RefundFlow refund,
             StockApi stock,
             FulfillmentApi fulfillment,
-            RedeliveryAddresses redelivery) {
+            RedeliveryAddresses redelivery,
+            NotReceivedFreight notReceivedFreight) {
+        this.notReceivedFreight = notReceivedFreight;
         this.s = s;
         this.store = store;
         this.facts = facts;
@@ -122,6 +125,8 @@ class ReshipFlow {
             store.lines.updateItem(it);
         }
         store.keepAllGifts(a);
+        // 丢件 / 未收到货选了补发、无货转退款：与直接选退款同一口径退运费（E27，#710）
+        notReceivedFreight.apply(a, ctx);
         refund.start(a, Actor.SYSTEM, AftersaleAction.RESHIP_APPROVED, "Out of stock, refunding instead");
     }
 
