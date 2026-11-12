@@ -119,6 +119,9 @@ class SmallFunctionMailListenerTest {
         assertThat(c.requestId()).isEqualTo("REFUND_FAILED:e9");
         assertThat(c.variables().get("nextStep")).contains("offline");
         assertThat(c.variables()).containsEntry("parentOrderNo", "").containsEntry("failCode", "");
+        // UAT E24：失败退款在“支付与退款 · 运营”的退款单列表处理（不是退款异常页），链接直接筛到这张退款单
+        assertThat(c.variables())
+                .containsEntry("adminUrl", "https://admin.x.test/payment/ops?status=FAILED&keyword=RF1");
     }
 
     @Test

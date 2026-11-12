@@ -42,6 +42,33 @@ describe("支付与退款", () => {
     vi.unstubAllGlobals();
   });
 
+  it("退款失败邮件的链接（UAT E24）：按 URL 的状态与退款单号筛选", async () => {
+    serve(
+      session(["payment:read"]),
+      { path: "/api/admin/v1/payment/ops-counts", body: { failedRefunds: 1, offlinePending: 0 } },
+      { path: "/api/admin/v1/payment/refunds", body: { items: [refund()], total: 1, page: 1, size: 20 } },
+    );
+    renderPage(<PaymentOpsPage />, "/payment/ops?status=FAILED&keyword=RF1");
+    expect(await screen.findByRole("button", { name: "RF1" })).toBeTruthy();
+    const listCall = calls.find((c) => c.path.startsWith("/api/admin/v1/payment/refunds?"))!;
+    const q = new URLSearchParams(listCall.path.split("?")[1]);
+    expect(q.get("status")).toBe("FAILED");
+    expect(q.get("keyword")).toBe("RF1");
+    expect((screen.getByLabelText("退款关键字") as HTMLInputElement).value).toBe("RF1");
+  });
+
+  it("URL 里未知的状态忽略", async () => {
+    serve(
+      session(["payment:read"]),
+      { path: "/api/admin/v1/payment/ops-counts", body: { failedRefunds: 0, offlinePending: 0 } },
+      { path: "/api/admin/v1/payment/refunds", body: { items: [], total: 0, page: 1, size: 20 } },
+    );
+    renderPage(<PaymentOpsPage />, "/payment/ops?status=BOGUS");
+    await waitFor(() => expect(calls.some((c) => c.path.startsWith("/api/admin/v1/payment/refunds?"))).toBe(true));
+    const listCall = calls.find((c) => c.path.startsWith("/api/admin/v1/payment/refunds?"))!;
+    expect(new URLSearchParams(listCall.path.split("?")[1]).get("status")).toBeNull();
+  });
+
   it("列出退款单，打开详情看渠道尝试并登记线下退款", async () => {
     serve(
       session(["payment:read", "payment:refund:manage"]),

@@ -19,6 +19,7 @@ import {
   Typography,
 } from "antd";
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 import { useStaffSession } from "../../session";
 import {
   money,
@@ -58,8 +59,13 @@ export function PaymentOpsPage() {
 }
 
 function RefundsTab() {
-  const [status, setStatus] = useState<string>();
-  const [keyword, setKeyword] = useState<string>();
+  // 退款失败运营邮件的链接带 ?status=FAILED&keyword=退款单号，直接筛到这张退款单（UAT E24，变更 iteration-5 #753）
+  const [params] = useSearchParams();
+  const [status, setStatus] = useState<string | undefined>(() => {
+    const s = params.get("status");
+    return s && REFUND_STATUS[s] ? s : undefined;
+  });
+  const [keyword, setKeyword] = useState<string | undefined>(() => params.get("keyword")?.trim() || undefined);
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<string>();
   const list = useQuery({
@@ -84,6 +90,7 @@ function RefundsTab() {
         <Input.Search
           aria-label={tr("退款关键字")}
           placeholder={tr("退款单号 / 支付单号 / 售后单号 / 渠道退款 ID")}
+          defaultValue={keyword}
           allowClear
           style={{ width: 360 }}
           onSearch={(v) => {
