@@ -8,7 +8,7 @@
   RF   退款失败：模拟服务下一笔退款 FAILED → 取消已付订单 → 退款进异常队列（不显示退款成功），后台可见
   L05  多商品部分退款：两件商品一单 → 发货签收 → 只退其中一件 → 按行退款（含税分摊）、订单部分退款、库存回补一件
 
-每个场景后核对订单 / 支付单 / 退款单 / 库存 / 账本，结果写入核对表。
+每个场景后核对订单 / 支付单 / 退款单 / 库存 / 账本，结果写入核对表。结束时下架本次测试商品（E15 测试卫生）。
 凭据与数据库只读规则同 scripts/demo/iteration-3.py（复用其中的客户端、管理员登录、只读 SQL、建商品与发货签收）。
 用法：scripts/demo/e2e/payment_flows.py [--only L02 --only L03 …] [--fast-label]
   --fast-label：L05 需要自动打单，临时把发货冷静期调为 1 分钟（结束后恢复）；不加则 L05 等默认冷静期
@@ -41,6 +41,7 @@ class PaymentFlows(demo3.Demo):
     def __init__(self, args):
         super().__init__(args)
         self.scenario = "-"
+        self.offers: list[str] = []
 
     def new_buyer(self, scenario: str):
         """注册限频（同一 IP 短时间注册过多 → 429 RISK_CHALLENGE_REQUIRED，风控设计行为）：按 retryAfterSeconds 等待后重试。"""
@@ -153,6 +154,14 @@ class PaymentFlows(demo3.Demo):
             self.wait(lambda o=o: a.get(f"/api/admin/v1/offers/{o}")["status"] == "ON_SHELF", 60, f"{o} 上架")
         # iteration-3 的 stock() 按 self.wh 取行；kettle / filter 名称只用于打印
         self.kettle, self.filter = self.a, self.b
+        self.offers = [self.a, self.b]
+
+    def cleanup(self):
+        """收尾：下架本次测试商品（E15 测试卫生，同 reverse_flows.py）；本脚本不建活动。"""
+        self.step("收尾：下架本次测试商品（E15）")
+        if self.offers:
+            st, _ = self.admin.request("POST", "/api/admin/v1/offers/off-shelf", {"offerIds": self.offers}, check=False)
+            print(f"  {len(self.offers)} 个商品下架：{st}")
 
     # ------------------------------------------------ 场景
 
@@ -381,10 +390,11 @@ def main():
         print(f"\n演示中止：{type(e).__name__}: {e}", file=sys.stderr)
         return demo.report(aborted=True)
     finally:
-        try:
-            demo.restore_cooling()
-        except DemoError as e:
-            print(f"  恢复发货设置失败：{e}", file=sys.stderr)
+        for fn in (demo.restore_cooling, demo.cleanup):
+            try:
+                fn()
+            except (DemoError, urllib.error.URLError) as e:
+                print(f"  收尾失败：{e}", file=sys.stderr)
     return demo.report()
 
 

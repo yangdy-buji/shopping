@@ -4,7 +4,7 @@ import { expect, test, type APIRequestContext, type Browser, type BrowserContext
 import { adminContext, ADMIN_STATE, BACKEND, call, priceChange } from "./support/admin";
 import { addAddress, buyerGet, buyerLogin, buyerPost, MAILPIT } from "./support/buyer";
 import { advanceTracking, CHANNELS_READY, clearPayRiskCounters, paySucceeded } from "./support/channels";
-import { seedServiceProvider, seedShop, type SeededShop } from "./support/seed";
+import { seedServiceProvider, seedShop, teardownShop, type SeededShop } from "./support/seed";
 import { createStaff, disableStaff, type Staff } from "./support/staff";
 
 /**
@@ -46,6 +46,7 @@ test.describe("管理后台写操作", () => {
 
   test.afterAll(async () => {
     if (staff) await disableStaff(api, staff);
+    if (api) await teardownShop(api, seeded);
     await buyerShared?.ctx.close();
     await api?.dispose();
   });

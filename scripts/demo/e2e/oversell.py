@@ -2,7 +2,7 @@
 """全场景 E2E · 主链路 07 库存并发（防超卖）。只用于 dev。
 
 场景：新建测试商品（库存 3），6 个买家各买 1 件，先在 PayPal 模拟服务批准付款，再同时提交订单。
-核对：
+核对（结束时下架本次测试商品，E15 测试卫生）：
   - 只有 3 单提交成功，其余 3 单因库存不足失败；
   - 失败的 3 单没有扣款（PayPal 订单未 capture），成功的 3 单已 capture；
   - 库存 available = 0，已售 3 件（locked + committed = 3），不出现负数；
@@ -38,6 +38,15 @@ class OversellDemo(demo3.Demo):
     def __init__(self, args):
         super().__init__(args)
         self.scenario = "07 防超卖"
+        self.item: str | None = None
+
+    def cleanup(self):
+        """收尾：下架本次测试商品（E15 测试卫生，同 reverse_flows.py）；本脚本不建活动。"""
+        if not self.item:
+            return
+        self.step("收尾：下架本次测试商品（E15）")
+        st, _ = self.admin.request("POST", "/api/admin/v1/offers/off-shelf", {"offerIds": [self.item]}, check=False)
+        print(f"  商品 {self.item} 下架：{st}")
 
     def mock(self, method: str, path: str):
         if not path.startswith("/_mock/"):
@@ -159,6 +168,11 @@ def main():
     except (DemoError, urllib.error.URLError, KeyError, TypeError, ValueError, IndexError) as e:
         print(f"\n演示中止：{type(e).__name__}: {e}", file=sys.stderr)
         return demo.report(aborted=True)
+    finally:
+        try:
+            demo.cleanup()
+        except (DemoError, urllib.error.URLError) as e:
+            print(f"  收尾失败：{e}", file=sys.stderr)
     return demo.report()
 
 
