@@ -3,6 +3,9 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createVerify } from 'node:crypto';
+import { mkdtempSync, writeFileSync, readdirSync, existsSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createMockServer, signatureBase, paypalFeeCents } from './server.mjs';
 
 const WEBHOOK_ID = 'WH-TEST-1234567890';
@@ -353,4 +356,75 @@ test('authorize（预留的授权后扣款）与 token 失效', async () => {
 test('手续费公式', () => {
   assert.equal(paypalFeeCents(10000), 398);
   assert.equal(paypalFeeCents(1999), 119); // 69.77 → 70 + 49
+});
+
+// ---------- 状态落盘（UAT E19）：重启后订单、capture、退款、交易明细与幂等仍在 ----------
+
+async function withMock(stateFile, fn) {
+  const m = createMockServer({ clientId: 'mock-client', clientSecret: 'mock-secret', webhookId: WEBHOOK_ID, stateFile, log: () => {} });
+  const port = await listen(m.server);
+  const prev = base;
+  base = `http://127.0.0.1:${port}`;
+  try {
+    return await fn(m);
+  } finally {
+    await m.close();
+    base = prev;
+  }
+}
+
+test('状态落盘：capture 后重启，同一文件起新实例，退款仍可做且订单里的 capture 跟着变；交易明细与 PayPal-Request-Id 幂等保留', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'paypal-mock-state-'));
+  const file = join(dir, 'state.json');
+  try {
+    const first = await withMock(file, async () => {
+      const t = await token();
+      const o = await newOrder(t, '100.00', { requestId: 'persist-create-1' });
+      await call('POST', `/_mock/orders/${o.id}/approve`);
+      const cap = (await call('POST', `/v2/checkout/orders/${o.id}/capture`, { token: t, body: {} })).data.purchase_units[0].payments.captures[0];
+      return { t, orderId: o.id, captureId: cap.id };
+    });
+    assert.ok(existsSync(file), '关闭时落盘');
+    assert.deepEqual(readdirSync(dir).filter((f) => f.includes('.tmp-')), [], '不留临时文件');
+
+    await withMock(file, async () => {
+      // token 也落盘：重启前取到的 token 仍可用
+      const again = await newOrder(first.t, '100.00', { requestId: 'persist-create-1' });
+      assert.equal(again.id, first.orderId, '幂等记录重启后仍命中');
+      const rf = await call('POST', `/v2/payments/captures/${first.captureId}/refund`, { token: first.t, body: {} });
+      assert.equal(rf.status, 201, JSON.stringify(rf.data));
+      const got = await call('GET', `/v2/checkout/orders/${first.orderId}`, { token: first.t });
+      assert.equal(got.data.purchase_units[0].payments.captures[0].status, 'REFUNDED', '订单里的 capture 与 Map 是同一对象');
+      const start = new Date(Date.now() - 3600000).toISOString();
+      const end = new Date(Date.now() + 3600000).toISOString();
+      const r = await call('GET', `/v1/reporting/transactions?start_date=${encodeURIComponent(start)}&end_date=${encodeURIComponent(end)}&page_size=500`, { token: first.t });
+      const ids = r.data.transaction_details.map((x) => `${x.transaction_info.transaction_event_code}:${x.transaction_info.transaction_id}`);
+      assert.ok(ids.includes(`T0006:${first.captureId}`), '重启前的收款明细仍在');
+      assert.ok(r.data.transaction_details.some((x) => x.transaction_info.transaction_event_code === 'T1107'), '重启后的退款明细');
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('状态文件损坏：改名留存并以空状态启动，不崩溃', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'paypal-mock-state-'));
+  const file = join(dir, 'state.json');
+  try {
+    writeFileSync(file, '{"orders": [[');
+    await withMock(file, async (m) => {
+      assert.equal(m.state.orders.size, 0);
+      assert.ok(readdirSync(dir).some((f) => f.startsWith('state.json.corrupt-')), '坏文件改名留存');
+      const h = await call('GET', '/_mock/health');
+      assert.equal(h.status, 200);
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('不配置状态文件时只在内存（flush 不写盘）', () => {
+  const m = createMockServer({ stateFile: '', log: () => {} });
+  assert.equal(m.config.stateFile, '');
+  m.flush();
 });

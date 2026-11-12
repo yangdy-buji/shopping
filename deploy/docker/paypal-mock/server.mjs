@@ -1,5 +1,7 @@
 // PayPal REST 本地模拟服务（开发期没有 PayPal 沙箱账号，仿 easypost-mock 的做法；用户决定 2026-11-03，迭代 5 切片 5E）。
-// 只用 Node 22 标准库，状态存内存（重启即清空）。接口清单、可预测失败、验签方式与环境变量见同目录 README.md。
+// 只用 Node 22 标准库。状态默认在内存；设置 PAYPAL_MOCK_STATE_FILE 时落盘为 JSON（先写临时文件再 rename，原子替换），重启后恢复订单、
+// capture、退款、争议、交易明细与事件（dev / staging 的 compose 挂卷，避免部署后对账出现 LOCAL_ONLY 假差异，UAT E19）。
+// webhook 签名密钥仍只在内存、每次启动重新生成。接口清单、可预测失败、验签方式与环境变量见同目录 README.md。
 //
 // 与官方的对应：OAuth2 client_credentials、Orders v2（create / get / authorize / capture）、Payments v2（captures / refunds）、
 // Webhooks（事件信封、PAYPAL-TRANSMISSION-* 头、verify-webhook-signature、webhooks-events 补拉）、Transaction Search、Disputes。
@@ -17,6 +19,8 @@ import http from 'node:http';
 import { createSign, createVerify, generateKeyPairSync, randomBytes, randomUUID, createHash } from 'node:crypto';
 import { crc32 } from 'node:zlib';
 import { pathToFileURL } from 'node:url';
+import { existsSync, readFileSync, renameSync, writeFileSync, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 
 const ID_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const WEBHOOK_TIMEOUT_MS = 10000;
@@ -92,6 +96,9 @@ export function createMockServer(options = {}) {
     webhookUrl: options.webhookUrl ?? process.env.PAYPAL_MOCK_WEBHOOK_URL ?? '',
     webhookId: options.webhookId ?? process.env.PAYPAL_MOCK_WEBHOOK_ID ?? 'WH-MOCK-0000000000000000',
     publicBaseUrl: options.publicBaseUrl ?? process.env.PAYPAL_MOCK_PUBLIC_BASE_URL ?? '',
+    // 状态文件（为空 = 只在内存）；写入防抖 persistDelayMs 毫秒
+    stateFile: options.stateFile ?? process.env.PAYPAL_MOCK_STATE_FILE ?? '',
+    persistDelayMs: options.persistDelayMs ?? 200,
     log: options.log ?? ((msg) => console.log(msg)),
   };
   // 测试密钥对：每次启动新生成，只在内存（不是密钥材料，不进仓库）
@@ -113,6 +120,82 @@ export function createMockServer(options = {}) {
     nextRefund: null, // 下一笔退款的结果（PENDING / FAILED）
     payerSeq: 0,
   };
+
+  // ---------- 状态落盘（UAT E19） ----------
+
+  /** 落盘的部分：签名用的 transmissions 与投递记录不落（密钥重启即换，旧签名本来就无法再验）。 */
+  const PERSISTED_MAPS = ['tokens', 'orders', 'captures', 'refunds', 'authorizations', 'disputes', 'idempotency'];
+  let persistTimer = null;
+
+  function snapshot() {
+    const out = { version: 1, savedAt: new Date().toISOString() };
+    for (const k of PERSISTED_MAPS) out[k] = [...state[k].entries()];
+    out.events = state.events;
+    out.transactions = state.transactions;
+    out.nextRefund = state.nextRefund;
+    out.payerSeq = state.payerSeq;
+    return out;
+  }
+
+  /** 原子写：先写同目录临时文件再 rename，进程中途被杀也不会留下半个文件。 */
+  function flush() {
+    if (persistTimer) {
+      clearTimeout(persistTimer);
+      persistTimer = null;
+    }
+    if (!cfg.stateFile) return;
+    try {
+      mkdirSync(dirname(cfg.stateFile), { recursive: true });
+      const tmp = `${cfg.stateFile}.tmp-${process.pid}`;
+      writeFileSync(tmp, JSON.stringify(snapshot()));
+      renameSync(tmp, cfg.stateFile);
+    } catch (e) {
+      cfg.log(`state persist failed: ${e?.message || e}`);
+    }
+  }
+
+  function markDirty() {
+    if (!cfg.stateFile || persistTimer) return;
+    persistTimer = setTimeout(flush, cfg.persistDelayMs);
+    persistTimer.unref?.();
+  }
+
+  /** 读回状态；文件损坏时改名留存并以空状态启动（不让容器反复崩溃重启）。 */
+  function restore() {
+    if (!cfg.stateFile || !existsSync(cfg.stateFile)) return;
+    let data;
+    try {
+      data = JSON.parse(readFileSync(cfg.stateFile, 'utf8'));
+    } catch (e) {
+      const kept = `${cfg.stateFile}.corrupt-${Date.now()}`;
+      try {
+        renameSync(cfg.stateFile, kept);
+      } catch {
+        // 改名失败时照样以空状态启动
+      }
+      cfg.log(`state file unreadable, starting empty (kept as ${kept}): ${e?.message || e}`);
+      return;
+    }
+    for (const k of PERSISTED_MAPS) {
+      if (Array.isArray(data[k])) state[k] = new Map(data[k]);
+    }
+    if (Array.isArray(data.events)) state.events = data.events;
+    if (Array.isArray(data.transactions)) state.transactions = data.transactions;
+    state.nextRefund = data.nextRefund ?? null;
+    state.payerSeq = Number(data.payerSeq) || 0;
+    // JSON 往返会把同一对象拆成两份：订单里的 capture / authorization 重新指向 Map 里的那一份，退款后订单查询才跟着变
+    for (const o of state.orders.values()) {
+      const p = o.purchase_units?.[0]?.payments;
+      if (!p) continue;
+      if (Array.isArray(p.captures)) p.captures = p.captures.map((c) => state.captures.get(c.id)?.capture ?? c);
+      if (Array.isArray(p.authorizations)) {
+        p.authorizations = p.authorizations.map((a) => state.authorizations.get(a.id)?.auth ?? a);
+      }
+    }
+    cfg.log(`state restored from ${cfg.stateFile}: ${state.orders.size} orders, ${state.captures.size} captures, ${state.transactions.length} transactions`);
+  }
+
+  restore();
 
   // ---------- 公共 ----------
 
@@ -640,6 +723,7 @@ export function createMockServer(options = {}) {
     const event = makeEvent(req, eventType, resourceType, resource, summary);
     state.events.push({ event, at: Date.now() });
     if (state.events.length > 1000) state.events.shift();
+    markDirty();
     return deliver(req, event);
   }
 
@@ -1011,16 +1095,18 @@ export function createMockServer(options = {}) {
     const headers = { 'Content-Type': type, 'Content-Length': body.length, 'Paypal-Debug-Id': randomBytes(7).toString('hex') };
     res.writeHead(status, headers);
     res.end(body);
+    if (req.method !== 'GET' && req.method !== 'HEAD') markDirty();
     if (url.pathname !== '/_mock/health') cfg.log(`${req.method} ${url.pathname} ${status}`);
   });
 
   const close = () =>
     new Promise((resolve) => {
+      flush();
       server.close(() => resolve());
       server.closeAllConnections?.();
     });
 
-  return { server, state, config: cfg, publicKeyPem, close };
+  return { server, state, config: cfg, publicKeyPem, close, flush };
 }
 
 // 作为入口运行时监听端口（测试里 import 后自行 listen(0)）
@@ -1028,7 +1114,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const port = Number(process.env.PORT || 12113);
   const { server, config, close } = createMockServer();
   server.listen(port, '0.0.0.0', () => {
-    console.log(`paypal-mock listening on :${port} webhook=${config.webhookUrl || '(none)'} webhook_id=${config.webhookId}`);
+    console.log(`paypal-mock listening on :${port} webhook=${config.webhookUrl || '(none)'} webhook_id=${config.webhookId} state=${config.stateFile || '(memory)'}`);
   });
   for (const sig of ['SIGTERM', 'SIGINT']) {
     process.on(sig, () => {
