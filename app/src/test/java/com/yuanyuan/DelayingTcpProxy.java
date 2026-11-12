@@ -15,29 +15,46 @@ final class DelayingTcpProxy implements AutoCloseable {
 
     final int port;
     volatile long delayMillis;
-    private volatile ServerSocket server;
+    private final ServerSocket server;
 
+    private volatile String targetHost;
+    private volatile int targetPort;
+
+    /**
+     * 构造时就绑定端口并一直持有（原来先探测空闲端口、关掉、{@link #open} 时再绑定，中间可能被其他进程占用 → BindException，
+     * 门禁并行时偶发）。{@link #open} 之前接受的连接立即以 RST 关闭，对客户端等同于连不上。
+     */
     DelayingTcpProxy() throws IOException {
-        try (ServerSocket probe = new ServerSocket(0)) {
-            port = probe.getLocalPort();
-        }
-    }
-
-    void open(String targetHost, int targetPort) throws IOException {
-        ServerSocket s = new ServerSocket(port, 64, InetAddress.getLoopbackAddress());
+        ServerSocket s = new ServerSocket();
+        s.setReuseAddress(true);
+        s.bind(new java.net.InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 64);
         server = s;
+        port = s.getLocalPort();
         Thread.ofVirtual().start(() -> {
             while (!s.isClosed()) {
                 try {
                     Socket client = s.accept();
-                    Socket target = new Socket(targetHost, targetPort);
+                    String host = targetHost;
+                    if (host == null) {
+                        client.setSoLinger(true, 0);
+                        client.close();
+                        continue;
+                    }
+                    Socket target = new Socket(host, targetPort);
                     Thread.ofVirtual().start(() -> pump(client, target, 0));
                     Thread.ofVirtual().start(() -> pump(target, client, delayMillis));
                 } catch (IOException e) {
-                    return;
+                    if (s.isClosed()) {
+                        return;
+                    }
                 }
             }
         });
+    }
+
+    void open(String targetHost, int targetPort) {
+        this.targetPort = targetPort;
+        this.targetHost = targetHost;
     }
 
     private static void pump(Socket from, Socket to, long delay) {
@@ -63,8 +80,6 @@ final class DelayingTcpProxy implements AutoCloseable {
 
     @Override
     public void close() throws IOException {
-        if (server != null) {
-            server.close();
-        }
+        server.close();
     }
 }
