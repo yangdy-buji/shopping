@@ -115,3 +115,11 @@
 
 ## 一期剩余功能 G（变更 iteration-5 #532、#533）
 - `application/AftersaleJobDeadlines`：aftersale.timeout 的 `JobDeadlineSupport`；大盘重放用 handle(no, false)（未到期不动），售后页的强制重放不变
+
+## 售后跟进 E27–E30（2026-11-11，变更 iteration-5 #710–#715，分支 fix/aftersale-followup）
+- E27 未收到货 / 丢件退运费：`domain/NotReceivedFreightRule`（原因 NOT_RECEIVED / PACKAGE_LOST；本单退完子单剩余 GOODS 才退运费余额）+ `application/NotReceivedFreight`（持子单运费锁、写 refund_freight_amount 与 seller_borne_freight；锁冲突不退并记内部日志）。`AftersaleFlow.approve` 的 freight 为 null 时按规则（INR 自动、丢件选择 / 超时默认退款、客服同意未填退运费）；`ReshipFlow.reshipToRefund` 同样套用；`RefundFlow.preview` freight 为 null 时取 `previewDefault`（试算与执行同一判定）
+- E28 面单失败：`ReturnFlow.recordLabelFailure`（原因取履约 details.reason，`LabelFailReason.retryable` 共用判定；非业务异常按 PROVIDER_ERROR）→ `domain/ReturnFollowUpRules.afterLabelFailure`（5 / 15 分钟退避，共 3 次）；最终失败 `markLabelFailed` 条件更新只成功一次 → 买家可见日志 RETURN_LABEL_FAILED + 转客服 RETURN_LABEL_FAILED；`aftersale.compensate` 追加 `ReturnFlow.retryDueLabels`；`ReturnShipmentView.labelIssue`（RETRYING / FAILED）；取面单失败返回 `AFTERSALE_RETURN_LABEL_FAILED`（variant retrying）
+- E29 在途超时：`AftersaleTimeoutService.scanOverdueReturns`（随 aftersale.timeout，idx_in_transit 游标翻页，不限售后单状态）→ `overdueReturn`（锁内复核、`markOverdueCase` 只转一次、RETURN_OVERDUE 日志、RETURN_IN_TRANSIT 工单，已退款的标题标明）；节点超时 IN_TRANSIT 共用同一标记
+- E30 轨迹异常：订阅 `ReturnShipmentException` → `ReturnFlow.onReturnException`（track_exception、买家可见 RETURN_EXCEPTION 日志；已退款立即转客服 RETURN_EXCEPTION，未退款的退回发件人转客服，其余只记录；`markExceptionCase` 只一次）
+- 迁移 V202612227001（return_shipment 跟进列与 idx_label_retry）；`AftersaleAction` 追加 RETURN_LABEL_FAILED / RETURN_EXCEPTION / RETURN_OVERDUE
+- 测试：`domain/NotReceivedFreightRuleTest`、`domain/ReturnFollowUpRulesTest`；app `AftersaleFlowIntegrationTest` Order 50–53
