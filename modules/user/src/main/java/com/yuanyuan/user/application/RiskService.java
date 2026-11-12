@@ -180,7 +180,7 @@ class RiskService implements RiskApi, DisposableBean {
         if (a.verdict() != RiskVerdict.CHALLENGE || provider == null || provider.equals(a.challengeProvider())) {
             return a;
         }
-        return new RiskAssessment(a.verdict(), a.reasonCodes(), a.score(), provider);
+        return new RiskAssessment(a.verdict(), a.reasonCodes(), a.score(), provider, a.retryAfterSeconds());
     }
 
     private RiskAssessment findPrevious(String requestId) {
@@ -234,11 +234,15 @@ class RiskService implements RiskApi, DisposableBean {
                 : counters.incrementOnce(REQUEST_CLAIM_PREFIX + req.requestId(), REQUEST_CLAIM_TTL, counterKeys, ttls)
                         .counts();
         RiskVerdict verdict = RiskVerdict.ALLOW;
+        Integer retryAfter = null;
         for (int i = 0; i < rules.size(); i++) {
             RiskVerdict v = VelocityRules.verdict(rules.get(i), counts.get(i));
             if (v != null) {
                 verdict = VelocityRules.max(verdict, v);
                 reasons.add("VELOCITY_" + rules.get(i).dim());
+                // 要等到最晚结束的那个触发窗口过去才不再超限（UAT E22，变更 iteration-5 #754）
+                int left = VelocityRules.secondsLeft(rules.get(i), now);
+                retryAfter = retryAfter == null ? left : Math.max(retryAfter, left);
             }
         }
         int score = score(verdict);
@@ -263,7 +267,7 @@ class RiskService implements RiskApi, DisposableBean {
                 score = Math.max(score(verdict), cb.score());
             }
         }
-        return new RiskAssessment(verdict, List.copyOf(reasons), score, null);
+        return new RiskAssessment(verdict, List.copyOf(reasons), score, null, retryAfter);
     }
 
     record Signals(List<String> reasons, RiskVerdict verdict, int extraScore) {}

@@ -129,6 +129,13 @@ public final class VelocityRules {
         return epochMillis / rule.duration().toMillis();
     }
 
+    /** 固定窗口还剩多少秒（向上取整，至少 1）：频率超限时告诉调用方真实的等待时间（UAT E22，变更 iteration-5 #754）。 */
+    public static int secondsLeft(Rule rule, long epochMillis) {
+        long window = rule.duration().toMillis();
+        long left = (bucket(rule, epochMillis) + 1) * window - epochMillis;
+        return (int) Math.max(1, (left + 999) / 1000);
+    }
+
     /** 多个结论取最严。 */
     public static RiskVerdict max(RiskVerdict a, RiskVerdict b) {
         if (a == null) {

@@ -78,6 +78,23 @@ describe("人机验证", () => {
     expect(needsChallenge(new Error("x"), "k")).toBe(false);
   });
 
+  it("未启用人机验证时的限频：显示服务端给出的真实等待时间（UAT E22）", async () => {
+    serve(
+      { path: "/api/buyer/v1/auth/providers", body: { providers: [] } },
+      {
+        method: "POST",
+        path: "/api/buyer/v1/auth/otp/send",
+        status: 429,
+        body: { code: "RISK_CHALLENGE_REQUIRED", message: "Too many attempts. Please try again in 42 minutes.", details: { retryAfterSeconds: 2501 } },
+      },
+    );
+    render(<LoginForm />);
+    fireEvent.change(screen.getByLabelText(/^Email/), { target: { value: "a@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByText("Too many attempts. Please try again in 42 minutes.")).toBeTruthy();
+    expect(screen.queryByTestId("challenge")).toBeNull();
+  });
+
   it("登录发码被要求挑战：完成后带令牌重试", async () => {
     serve(
       { path: "/api/buyer/v1/auth/providers", body: { providers: [] } },
