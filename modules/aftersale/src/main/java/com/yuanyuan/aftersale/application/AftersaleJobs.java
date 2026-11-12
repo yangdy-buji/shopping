@@ -23,11 +23,12 @@ class AftersaleJobs {
         this.heartbeat = heartbeat;
     }
 
-    /** 每分钟扫描到期节点（AftersaleTimeoutJob）。 */
+    /** 每分钟扫描到期节点（AftersaleTimeoutJob），再扫退货在途超时（不限售后单状态，变更 iteration-5 #712）。 */
     @Scheduled(cron = "10 * * * * *")
     @SchedulerLock(name = TIMEOUT, lockAtMostFor = "PT10M")
     public void timeout() {
         service.scan(MAX_PER_RUN);
+        service.scanOverdueReturns(MAX_PER_RUN);
         heartbeat.success(TIMEOUT);
     }
 

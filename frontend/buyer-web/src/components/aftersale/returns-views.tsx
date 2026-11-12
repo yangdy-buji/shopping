@@ -176,6 +176,12 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
           {ship.qrCodeUrl && s?.status === "WAIT_BUYER_RETURN" && (
             <a className="text-brand-600 underline" href={ship.qrCodeUrl} target="_blank" rel="noopener noreferrer">{t("showQRCodeAtThe")}</a>
           )}
+          {/* 面单生成失败（变更 iteration-5 #711）：FAILED 已转客服、可改自寄；RETRYING 系统稍后自动重试 */}
+          {ship.labelIssue && s?.status === "WAIT_BUYER_RETURN" && (
+            <p role="alert" data-testid="label-issue">
+              {ship.labelIssue === "FAILED" ? t("labelFailedShipYourself") : t("labelRetrying")}
+            </p>
+          )}
           {ship.inspectResult && (
             <p>{t("inspection", { inspectResult: ship.inspectResult })}
               {ship.inspectRemark ? t("remarkSuffix", { remark: ship.inspectRemark }) : ""}
@@ -199,7 +205,7 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
           ))}
         </ol>
       </section>
-      {actions.has("SUBMIT_RETURN") && ship?.method === "BUYER_SELF" && (
+      {actions.has("SUBMIT_RETURN") && (ship?.method === "BUYER_SELF" || !!ship?.labelIssue) && (
         <section aria-label={t("shipItYourself")} className="flex flex-wrap items-end gap-2 text-sm">
           <label className="flex flex-col gap-1">{t("carrier")}<select aria-label={t("carrier")} value={carrier} onChange={(e) => setCarrier(e.target.value)} className="rounded border border-line p-2">
               {["USPS", "UPS", "FedEx"].map((c) => (

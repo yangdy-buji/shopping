@@ -29,6 +29,7 @@ import com.yuanyuan.events.fulfillment.PackageLost;
 import com.yuanyuan.events.fulfillment.PackageRecovered;
 import com.yuanyuan.events.fulfillment.PackageReturnedToSender;
 import com.yuanyuan.events.fulfillment.ReshipDeliveryShipped;
+import com.yuanyuan.events.fulfillment.ReturnShipmentException;
 import com.yuanyuan.events.fulfillment.ReturnShipmentScanned;
 import com.yuanyuan.events.fulfillment.ReturnShipmentSigned;
 import com.yuanyuan.events.fulfillment.ReturnToSenderReceived;
@@ -260,6 +261,16 @@ class AftersaleEventListener {
         }
         Agg a = store.lock(e.aftersaleNo());
         flow.returns.onReturnSigned(a, e.signedAt() == null ? s.now() : e.signedAt(), e.signedZip(), e.riskFlag());
+    }
+
+    /** 退货包裹轨迹异常 / 退回发件人（E30，变更 iteration-5 #713）。 */
+    @ApplicationModuleListener
+    void on(ReturnShipmentException e) {
+        if (store.orders.find(e.aftersaleNo()) == null || !guard.firstTime(e.eventId(), "aftersale.returnException")) {
+            return;
+        }
+        flow.returns.onReturnException(
+                store.lock(e.aftersaleNo()), e.trackStatus(), e.eventTime() == null ? s.now() : e.eventTime());
     }
 
     @ApplicationModuleListener

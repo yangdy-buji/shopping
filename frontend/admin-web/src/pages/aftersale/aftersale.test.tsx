@@ -184,6 +184,25 @@ describe("售后处理（异常队列）", () => {
     });
   });
 
+  it("退货物流：显示面单问题与轨迹异常（变更 iteration-5 #711、#713）", async () => {
+    serve(
+      {
+        path: "/api/admin/v1/aftersales/AS1",
+        body: detail({
+          actions: [],
+          returnShipment: { method: "PREPAID_LABEL", carrierCode: null, trackingNo: null, labelIssue: "FAILED", trackException: "RETURN_TO_SENDER" },
+        }),
+      },
+      { path: "/api/admin/v1/aftersales", body: page },
+    );
+    renderPage(<AftersalePage />);
+    fireEvent.click(await screen.findByRole("button", { name: "AS1" }));
+    const drawer = await lastDialog();
+    expect(await within(drawer).findByText("面单问题")).toBeTruthy();
+    expect(within(drawer).getByText("轨迹异常")).toBeTruthy();
+    expect(within(drawer).getByText("RETURN_TO_SENDER")).toBeTruthy();
+  });
+
   it("补发审核（须寄回）与买家退款风险解除", async () => {
     serve(
       { path: "/api/admin/v1/session", body: { staffId: "1", permissions: ["*"] } },

@@ -40,7 +40,14 @@ public enum AftersaleError implements ErrorCode {
     /** 超过双人复核阈值的强制退款缺少复核。 */
     AFTERSALE_REVIEW_REQUIRED(ErrorCategory.FORBIDDEN, "A second reviewer is required for this refund."),
     /** 双人复核：复核人不能是发起人（迭代 4 #123）。 */
-    AFTERSALE_SELF_REVIEW(ErrorCategory.FORBIDDEN, "You can't review a refund you requested.");
+    AFTERSALE_SELF_REVIEW(ErrorCategory.FORBIDDEN, "You can't review a refund you requested."),
+    /**
+     * 预付退货面单生成失败（变更 iteration-5 #711）：不可重试或重试用尽，已转客服；买家可改为自寄。
+     * variant retrying：承运商临时错误，系统稍后自动重试。
+     */
+    AFTERSALE_RETURN_LABEL_FAILED(
+            ErrorCategory.BUSINESS_RULE,
+            "We couldn't create a prepaid return label. You can ship the item yourself and add the tracking number.");
 
     private final ErrorCategory category;
     private final String message;

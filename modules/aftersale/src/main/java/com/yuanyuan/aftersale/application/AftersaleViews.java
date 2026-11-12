@@ -186,7 +186,22 @@ class AftersaleViews {
                 AftersaleSupport.instant(r.shippedAt),
                 AftersaleSupport.instant(r.signedAt),
                 r.inspectResult == null ? null : InspectResult.valueOf(r.inspectResult),
-                r.inspectRemark);
+                r.inspectRemark,
+                labelIssue(r),
+                r.trackException);
+    }
+
+    /** 面单问题（变更 iteration-5 #711）：已有面单、已作废或已改自寄时为空。 */
+    static String labelIssue(ReturnShipmentRow r) {
+        if (r.labelUrl != null
+                || Boolean.TRUE.equals(r.labelVoided)
+                || ReturnMethod.BUYER_SELF.name().equals(r.method)) {
+            return null;
+        }
+        if (r.labelFailedAt != null) {
+            return ReturnShipmentView.LABEL_FAILED;
+        }
+        return r.labelRetryAt != null ? ReturnShipmentView.LABEL_RETRYING : null;
     }
 
     static ReturnLabelView label(ReturnShipmentRow r) {

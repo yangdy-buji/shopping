@@ -367,6 +367,28 @@ describe("售后列表与详情", () => {
     render(<ReturnDetailView aftersaleNo="AS3" />);
     expect(await screen.findByText("Return or refund request not found.")).toBeTruthy();
   });
+
+  it("面单生成失败（变更 iteration-5 #711）：提示可改自寄并显示自寄表单；暂时失败提示稍后自动重试", async () => {
+    const failed = { method: "PREPAID_LABEL", shipBy: "2026-12-01T00:00:00Z", labelIssue: "FAILED" };
+    serve(
+      { path: "/api/buyer/v1/aftersales/AS4", body: detail({ returnShipment: failed, actions: ["CANCEL", "SUBMIT_RETURN", "ESCALATE"] }) },
+      { method: "POST", path: "/api/buyer/v1/aftersales/AS4/return-shipment", body: { aftersaleNo: "AS4", status: "WAIT_SELLER_RECEIVE" } },
+    );
+    render(<ReturnDetailView aftersaleNo="AS4" />);
+    expect(await screen.findByText(/We couldn't create a prepaid return label/)).toBeTruthy();
+    // 预付面单方式下也能改自寄
+    fireEvent.change(screen.getByLabelText("Tracking number"), { target: { value: "9400111" } });
+    fireEvent.click(screen.getByRole("button", { name: "Submit tracking" }));
+    expect(await screen.findByText("Thanks! We'll track your return.")).toBeTruthy();
+    cleanup();
+    serve({
+      path: "/api/buyer/v1/aftersales/AS5",
+      body: detail({ returnShipment: { method: "PREPAID_LABEL", labelIssue: "RETRYING" }, actions: ["CANCEL", "SUBMIT_RETURN"] }),
+    });
+    render(<ReturnDetailView aftersaleNo="AS5" />);
+    expect(await screen.findByText(/We'll try again shortly/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Submit tracking" })).toBeTruthy();
+  });
 });
 
 describe("售后路由页面", () => {

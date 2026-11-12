@@ -80,6 +80,7 @@ class AftersaleFlow {
     private final TradeInternalApi trade;
     final VirtualAftersale virtual;
     final ServiceWorkOrders services;
+    final NotReceivedFreight notReceivedFreight;
 
     AftersaleFlow(
             AftersaleSupport s,
@@ -94,7 +95,9 @@ class AftersaleFlow {
             PromotionCalcApi promotion,
             TradeInternalApi trade,
             VirtualAftersale virtual,
-            ServiceWorkOrders services) {
+            ServiceWorkOrders services,
+            NotReceivedFreight notReceivedFreight) {
+        this.notReceivedFreight = notReceivedFreight;
         this.services = services;
         this.virtual = virtual;
         this.s = s;
@@ -487,7 +490,8 @@ class AftersaleFlow {
     // ================================================================ 同意与路由
 
     /**
-     * 同意（政策内由系统自动同意，政策外由客服）：可按行改金额（不超过按件上限与行可退余额）、追加退运费（取子单运费锁）；
+     * 同意（政策内由系统自动同意，政策外由客服）：可按行改金额（不超过按件上限与行可退余额）、追加退运费（取子单运费锁；
+     * freight 为 null 时按 {@link NotReceivedFreight} 规则，未收到货 / 丢件退完子单商品时退运费余额）；
      * 退货退款 → 待买家退货（预付面单）或免退货直接退款；仅退款 → 退款中；补发 → 补发中或须寄回时待买家退货。
      */
     void approve(
@@ -516,6 +520,12 @@ class AftersaleFlow {
             it.approvedAmount = amount.amount();
             it.updatedAt = s.nowUtc();
             store.lines.updateItem(it);
+        }
+        // 未显式给退运费（null）：未收到货 / 丢件的仅退款按规则退运费（E27，#710），其余不退
+        if (freight == null) {
+            if (AftersaleType.REFUND_ONLY_SHIPPED.name().equals(o.type)) {
+                notReceivedFreight.apply(a, ctx);
+            }
         }
         Money f = freight == null ? Money.zero() : freight;
         if (f.isNegative()) {

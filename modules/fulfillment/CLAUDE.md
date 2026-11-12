@@ -156,3 +156,7 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 
 ## 一期剩余功能 G（变更 iteration-5 #532、#533）
 - `application/FulfillmentJobDeadlines`：fulfillment.ship-overdue、fulfillment.delay-consent 的 `JobDeadlineSupport`；`DelayService.replayNotice` / `replayConsent`（与任务同一 sendNotice / resolve）
+
+## 售后跟进（2026-11-11，变更 iteration-5 #711、#713）
+- `TrackingService.onReturn`：退货包裹轨迹前进到 EXCEPTION / RETURN_TO_SENDER 时发 `ReturnShipmentException`（events.fulfillment；只带状态码，不带轨迹描述），售后据此记录与转客服
+- `api/LabelFailReason.retryable()` / `parse`：可重试判定移到 api 枚举，`domain/LabelFailures.retryable` 委托它，售后的退货面单补偿重试共用

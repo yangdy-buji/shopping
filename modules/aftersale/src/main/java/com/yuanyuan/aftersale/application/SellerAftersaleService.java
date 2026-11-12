@@ -75,9 +75,8 @@ class SellerAftersaleService implements AftersaleSellerApi {
     public RefundPreviewView previewRefund(RefundPreviewQuery q) {
         Agg a = owned(q.sellerId(), q.aftersaleNo(), false);
         Map<Long, Money> approved = amounts(q.approvedItems());
-        Money freight =
-                q.refundFreight() != null ? q.refundFreight() : AftersaleSupport.moneyOrZero(a.o.refundFreightAmount);
-        Preview p = flow.refund.preview(a, approved, freight);
+        // 未给退运费：与同意时同一默认（未收到货 / 丢件按规则，其余取已写入的，E27）
+        Preview p = flow.refund.preview(a, approved, q.refundFreight());
         List<RefundPreviewLine> lines = p.lines().stream()
                 .map(l -> new RefundPreviewLine(
                         l.itemId(),

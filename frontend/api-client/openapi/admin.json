@@ -17243,6 +17243,9 @@
           "labelFee": {
             "$ref": "#/components/schemas/AfsMoney"
           },
+          "labelIssue": {
+            "type": "string"
+          },
           "labelUrl": {
             "type": "string"
           },
@@ -17260,6 +17263,9 @@
           "signedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "trackException": {
+            "type": "string"
           },
           "trackingNo": {
             "type": "string"

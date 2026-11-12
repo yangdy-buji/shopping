@@ -668,6 +668,8 @@
       "contactSupport": "Contact support",
       "yourOrders": "Your orders",
       "labelPending": "Your label is being created. Please try again in a moment.",
+      "labelFailedShipYourself": "We couldn''t create a prepaid return label. You can ship the item yourself and add the tracking number below. Our support team has been notified.",
+      "labelRetrying": "We couldn''t create your return label yet. We''ll try again shortly, or you can ship the item yourself.",
       "shipByDate": "Ship by <time>{date}</time>. Refunds for trusted customers and lower-value items are issued at the first carrier scan; others within 1–3 business days after it arrives.",
       "remarkSuffix": " — {remark}",
       "requestCanceled": "Your request was canceled.",

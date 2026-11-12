@@ -202,7 +202,9 @@ final class AftersaleAdminDtos {
             Instant shippedAt,
             Instant signedAt,
             String inspectResult,
-            String inspectRemark) {
+            String inspectRemark,
+            String labelIssue,
+            String trackException) {
         static AfsShipment of(ReturnShipmentView v) {
             return v == null
                     ? null
@@ -216,7 +218,9 @@ final class AftersaleAdminDtos {
                             v.shippedAt(),
                             v.signedAt(),
                             v.inspectResult() == null ? null : v.inspectResult().name(),
-                            v.inspectRemark());
+                            v.inspectRemark(),
+                            v.labelIssue(),
+                            v.trackException());
         }
     }
 
