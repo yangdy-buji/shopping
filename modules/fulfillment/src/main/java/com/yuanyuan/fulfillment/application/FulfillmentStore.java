@@ -72,13 +72,11 @@ class FulfillmentStore {
             DeliveryStatus.PENDING_SELLER_SHIP,
             DeliveryStatus.LABELED,
             DeliveryStatus.PARTIALLY_SHIPPED);
-    /** 可拦截、可暂停的未出库状态（UNSHIPPED + 送装一体待提货；FTC 延迟与超期扫描只看 UNSHIPPED，送装一体的日期由买家选定）。 */
-    static final Set<String> INTERCEPTABLE = names(
-            DeliveryStatus.PENDING_LABEL,
-            DeliveryStatus.PENDING_SELLER_SHIP,
-            DeliveryStatus.PENDING_PROVIDER_PICKUP,
-            DeliveryStatus.LABELED,
-            DeliveryStatus.PARTIALLY_SHIPPED);
+    /**
+     * 可拦截、可暂停的未出库状态（UNSHIPPED + 送装一体待提货；FTC 延迟与超期扫描只看 UNSHIPPED，送装一体的日期由买家选定）。
+     * 与对外的 {@link DeliveryStatus#AWAITING_OUTBOUND} 同一来源（变更 iteration-5 #722）。
+     */
+    static final Set<String> INTERCEPTABLE = DeliveryStatus.awaitingOutboundNames();
     /** 已结束出库流程的发货单状态。 */
     static final Set<String> SETTLED = names(
             DeliveryStatus.SHIPPED, DeliveryStatus.DELIVERED, DeliveryStatus.INTERCEPTED, DeliveryStatus.CANCELLED);

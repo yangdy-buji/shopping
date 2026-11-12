@@ -515,6 +515,28 @@ public final class PostingRules {
         return Journal.of(INVENTORY, e.bizNo(), e.eventId(), e.occurredAt(), ps);
     }
 
+    /** 期初库存估值补记的凭证业务号与固定来源键（uk_source_event 保证全库只记一次，变更 iteration-5 #726）。 */
+    public static final String OPENING_VALUATION_BIZ_NO = "OPENING-VALUATION";
+
+    public static final String OPENING_VALUATION_SOURCE = "settlement:opening-inventory-valuation:v1";
+
+    /**
+     * 期初库存估值补记（UAT E20，变更 iteration-5 #726）：切片 D2 上线前的库存变动没有凭证，INVENTORY_ASSET 余额少了上线时点的在库价值。
+     * 金额由报表按数据算出（正 = 库存账面需增加）：正数借 INVENTORY_ASSET、贷 OPENING_BALANCE_EQUITY，负数反向；0 或空不出凭证。
+     * 凭证 INVENTORY / OPENING-VALUATION，来源键固定，凭证日期为记账当时（不倒签，已出过的日报与余额快照不变）。
+     */
+    public static Journal forOpeningValuation(Money amount, Instant at) {
+        if (amount == null || amount.isZero()) {
+            return null;
+        }
+        List<Posting> ps = amount.isPositive()
+                ? List.of(Posting.debit(INVENTORY_ASSET, amount), Posting.credit(OPENING_BALANCE_EQUITY, amount))
+                : List.of(
+                        Posting.debit(OPENING_BALANCE_EQUITY, amount.negate()),
+                        Posting.credit(INVENTORY_ASSET, amount.negate()));
+        return Journal.of(INVENTORY, OPENING_VALUATION_BIZ_NO, OPENING_VALUATION_SOURCE, at, ps);
+    }
+
     static String inventoryContra(String source, String reason) {
         if (reason == null) {
             return INVENTORY_GAIN_LOSS;
