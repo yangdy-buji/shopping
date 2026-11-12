@@ -1,6 +1,7 @@
 package com.yuanyuan.report.domain;
 
 import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
@@ -18,7 +19,7 @@ import java.util.Set;
  *   <li>2：包裹已出库（挂交接批次或有揽收），而同一行的未发货仅退款售后已 REFUNDED（按件：已退件数 + 已出库件数 > 行件数）
  *   <li>3：发货单全部拦截 / 取消，而正向包裹已有揽收轨迹
  *   <li>4：已付款子单关闭但退款账本合计 + 拒付扣回（trade_order_dispute 败诉 / 接受的拆分金额，变更 iteration-4 #130）小于实付；
- *       已出库却关闭；refund_status / refunded_amount 与账本合计不一致（拒付败诉取消的子单 refund_status 应为 CHARGEBACK）
+ *       已出库却关闭（券码 / 凭证子单未核销、未查看时全额退款关单除外，变更 iteration-5 #720）；refund_status / refunded_amount 与账本合计不一致（拒付败诉取消的子单 refund_status 应为 CHARGEBACK）
  *   <li>5：自动完成却不满足条件（签收满 T2；或无签收且已过承诺送达上限 + T1，没有承诺时发货 + 10 天）
  *   <li>6：自动完成的子单仍有暂停原因
  *   <li>7：清分为 SETTLEABLE，而子单有进行中的售后单或支付交易 refund_hold = 1
@@ -160,7 +161,67 @@ public final class ConsistencyRules {
             CrossFacts cross,
             BigDecimal disputeLost,
             VirtualFact virtual,
-            ServiceFact service) {
+            ServiceFact service,
+            FulfillmentType fulfillmentType) {
+
+        /** 履约类型为空（历史调用方）按实物。 */
+        public Facts {
+            fulfillmentType = FulfillmentType.orPhysical(fulfillmentType);
+        }
+
+        /** 不带履约类型的构造（UAT E17 之前，按实物）。 */
+        public Facts(
+                String status,
+                String payStatus,
+                DeliveryBy deliveryBy,
+                BigDecimal payAmount,
+                BigDecimal refundedAmount,
+                String refundStatus,
+                BigDecimal ledgerRefunded,
+                Instant outboundAt,
+                Instant shippedAt,
+                Instant deliveredAt,
+                Instant completedAt,
+                String completeType,
+                Instant promisedShipBy,
+                Instant promisedDeliveryLatest,
+                int addressVersion,
+                boolean cancelRequested,
+                int holdCount,
+                boolean componentOverRefunded,
+                boolean forwardPickedUp,
+                List<DeliveryFact> deliveries,
+                CrossFacts cross,
+                BigDecimal disputeLost,
+                VirtualFact virtual,
+                ServiceFact service) {
+            this(
+                    status,
+                    payStatus,
+                    deliveryBy,
+                    payAmount,
+                    refundedAmount,
+                    refundStatus,
+                    ledgerRefunded,
+                    outboundAt,
+                    shippedAt,
+                    deliveredAt,
+                    completedAt,
+                    completeType,
+                    promisedShipBy,
+                    promisedDeliveryLatest,
+                    addressVersion,
+                    cancelRequested,
+                    holdCount,
+                    componentOverRefunded,
+                    forwardPickedUp,
+                    deliveries,
+                    cross,
+                    disputeLost,
+                    virtual,
+                    service,
+                    FulfillmentType.PHYSICAL);
+        }
 
         /** 迭代 6 之前的构造（无工单事实）。 */
         public Facts(
@@ -438,7 +499,8 @@ public final class ConsistencyRules {
         BigDecimal ledger = nz(f.ledgerRefunded());
         BigDecimal pay = nz(f.payAmount());
         if ("CLOSED".equals(f.status()) && "PAID".equals(f.payStatus())) {
-            if (ledger.add(nz(f.disputeLost())).compareTo(pay) < 0 || f.outboundAt() != null) {
+            if (ledger.add(nz(f.disputeLost())).compareTo(pay) < 0
+                    || (f.outboundAt() != null && !virtualClosableAfterIssue(f))) {
                 return true;
             }
         }
@@ -454,6 +516,19 @@ public final class ConsistencyRules {
             expected = "CHARGEBACK";
         }
         return !expected.equals(f.refundStatus() == null ? "NONE" : f.refundStatus());
+    }
+
+    /** 发放即写 outbound_at 的虚拟履约类型（券码、数字凭证）；上门服务不在内（变更 iteration-5 #720）。 */
+    static final Set<FulfillmentType> ISSUED_ON_OUTBOUND = Set.of(FulfillmentType.VOUCHER, FulfillmentType.CREDENTIAL);
+
+    /**
+     * 组合 4“已出库却关闭”的虚拟例外（UAT E17，变更 iteration-5 #720）：券码 / 凭证发放时也写 outbound_at，未核销、未查看时全额退款关单是设计允许的
+     * （交易 closeVirtualAllRefunded）。没有权益事实时从严按出库处理；已交付价值时仍命中（同时命中 13）。“账本 + 拒付扣回 ≥ 实付”另行判定，不受影响。
+     */
+    static boolean virtualClosableAfterIssue(Facts f) {
+        return ISSUED_ON_OUTBOUND.contains(f.fulfillmentType())
+                && f.virtual() != null
+                && !f.virtual().valueDelivered();
     }
 
     static boolean completionAllowed(Facts f, Durations d) {

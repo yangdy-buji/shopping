@@ -64,11 +64,7 @@ public class ConsistencyCheckService {
     /** 巡检一个业务日；返回各组合命中数（组合编号 → 子单数）。 */
     public Map<Integer, Integer> run(LocalDate businessDay) {
         Instant now = clock.instant();
-        ConsistencyRules.Durations d = new ConsistencyRules.Durations(
-                config.getDuration("trade.auto-complete.after-delivered", Duration.ofDays(7)),
-                config.getDuration("trade.auto-complete.promise-buffer", Duration.ofDays(7)),
-                config.getDuration("trade.auto-complete.no-promise", Duration.ofDays(10)),
-                Duration.ofDays(5));
+        ConsistencyRules.Durations d = durations(config);
         Map<Integer, Integer> hits = new TreeMap<>();
         Instant from = BusinessDay.start(businessDay);
         Instant to = BusinessDay.end(businessDay);
@@ -86,6 +82,15 @@ public class ConsistencyCheckService {
         } while (page.size() == CrossModuleQueries.CANDIDATE_PAGE);
         report(hits);
         return hits;
+    }
+
+    /** 时长参数（与自动完成同一组 sys_config；巡检与复核共用）。 */
+    static ConsistencyRules.Durations durations(SysConfig config) {
+        return new ConsistencyRules.Durations(
+                config.getDuration("trade.auto-complete.after-delivered", Duration.ofDays(7)),
+                config.getDuration("trade.auto-complete.promise-buffer", Duration.ofDays(7)),
+                config.getDuration("trade.auto-complete.no-promise", Duration.ofDays(10)),
+                Duration.ofDays(5));
     }
 
     /** 巡检一张子单；单张取数失败只记日志，不影响其他子单。 */
@@ -127,6 +132,7 @@ public class ConsistencyCheckService {
         Map<String, Object> s = new LinkedHashMap<>();
         s.put("status", f.status());
         s.put("payStatus", f.payStatus());
+        s.put("fulfillmentType", f.fulfillmentType());
         s.put("deliveryBy", f.deliveryBy());
         s.put("refundStatus", f.refundStatus());
         s.put("payAmount", plain(f.payAmount()));

@@ -1,6 +1,7 @@
 package com.yuanyuan.report.infrastructure.readonly;
 
 import com.yuanyuan.common.model.DeliveryBy;
+import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.report.domain.AmountRules.PaymentFacts;
 import com.yuanyuan.report.domain.AmountRules.RefundFacts;
 import com.yuanyuan.report.domain.BusinessDay;
@@ -368,6 +369,8 @@ public class CrossModuleQueries {
             return Optional.empty();
         }
         OrderRow r = row.get();
+        FulfillmentType type = FulfillmentType.orPhysical(
+                FulfillmentType.parse(r.fulfillmentType).orElse(null));
         List<ConsistencyRules.DeliveryFact> deliveries = jdbc.sql("""
                         SELECT status, address_version, current_ship_by, promised_ship_by FROM delivery_order
                         WHERE order_no = ? ORDER BY id""")
@@ -407,10 +410,9 @@ public class CrossModuleQueries {
                 deliveries,
                 new ConsistencyRules.CrossFacts(lines(orderNo), aftersales(orderNo), List.of(), payment(orderNo)),
                 r.disputeLost,
-                "VOUCHER".equals(r.fulfillmentType) || "CREDENTIAL".equals(r.fulfillmentType)
-                        ? virtual(orderNo, r.fulfillmentType)
-                        : null,
-                "PHYSICAL_WITH_INSTALL".equals(r.orderFlowType) ? service(orderNo) : null));
+                type == FulfillmentType.VOUCHER || type == FulfillmentType.CREDENTIAL ? virtual(orderNo, type) : null,
+                "PHYSICAL_WITH_INSTALL".equals(r.orderFlowType) ? service(orderNo) : null,
+                type));
     }
 
     /** 上门服务工单事实（组合 15–17，迭代 6 切片 6A）：FAILED / 超期取消留 1 小时给事件投递。 */
@@ -442,8 +444,8 @@ public class CrossModuleQueries {
      * 虚拟子单的权益事实（组合 13、14；履约 voucher / credential_delivery，迭代 5 切片 5A）。口径与履约 virtualState 一致：
      * 券可用 = 未到终态且有剩余（总 − 已用 − 冻结 − 已退 − 作废）；终态 = 无冻结且（用完 / 已退 / 到期且无剩余）；凭证可用 = SENT / VIEWED。
      */
-    private ConsistencyRules.VirtualFact virtual(String orderNo, String type) {
-        if ("VOUCHER".equals(type)) {
+    private ConsistencyRules.VirtualFact virtual(String orderNo, FulfillmentType type) {
+        if (type == FulfillmentType.VOUCHER) {
             return jdbc.sql("""
                             SELECT COUNT(*) AS units,
                             COALESCE(SUM(CASE WHEN status IN ('UNUSED', 'PARTIALLY_USED')

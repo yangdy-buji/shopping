@@ -9,6 +9,7 @@ import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 /** 报表模块自有表（主数据源）：consistency_diff、amount_check_diff、recon_daily_summary。跨模块只读查询不在这里，见 readonly 包。 */
 @Mapper
@@ -25,6 +26,15 @@ public interface ReportMapper {
             @Param("orderNo") String orderNo,
             @Param("snapshot") String snapshot,
             @Param("now") LocalDateTime now);
+
+    /** 某组合的 OPEN 差异（复核用，按 id 升序，最多 limit 条）。 */
+    @Select("SELECT id, business_day AS businessDay, check_no AS checkNo, order_no AS orderNo FROM consistency_diff"
+            + " WHERE status = 'OPEN' AND check_no = #{checkNo} ORDER BY id LIMIT #{limit}")
+    List<OpenDiffRow> openConsistency(@Param("checkNo") int checkNo, @Param("limit") long limit);
+
+    /** 复核后关闭：只改仍为 OPEN 的行，返回 0 表示已被并发处置。 */
+    @Update("UPDATE consistency_diff SET status = 'RESOLVED', updated_at = #{now} WHERE id = #{id} AND status = 'OPEN'")
+    int resolveConsistency(@Param("id") long id, @Param("now") LocalDateTime now);
 
     @Select("SELECT check_no AS checkNo, COUNT(*) AS n FROM consistency_diff WHERE status = 'OPEN' GROUP BY check_no")
     List<Map<String, Object>> consistencyOpenCounts();
@@ -79,6 +89,13 @@ public interface ReportMapper {
 
     @Select("SELECT * FROM recon_daily_summary WHERE business_day <= #{day} ORDER BY business_day DESC LIMIT #{limit}")
     List<SummaryRow> summariesUpTo(@Param("day") LocalDate day, @Param("limit") int limit);
+
+    class OpenDiffRow {
+        public long id;
+        public LocalDate businessDay;
+        public int checkNo;
+        public String orderNo;
+    }
 
     class ConsistencyDiffRow {
         public Long id;
