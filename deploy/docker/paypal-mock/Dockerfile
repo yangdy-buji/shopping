@@ -2,6 +2,8 @@
 FROM node:22.23.4-alpine
 WORKDIR /app
 COPY server.mjs ./
+# 状态文件目录（compose 挂命名卷到这里；空卷首次挂载时继承这里的属主，node 用户可写）
+RUN mkdir -p /data && chown node:node /data
 ENV PORT=12113 NODE_ENV=production
 EXPOSE 12113
 USER node

@@ -87,3 +87,11 @@
 
 ## 一期剩余功能 G（变更 iteration-5 #541）
 - `ReportTodoCounts` 追加 TAX_NEXUS_ATTENTION（接近或达到阈值且未登记的州数，经 TaxNexusApi.monitor）
+
+## UAT 对账修复（2026-11-11，变更 iteration-5 #720–#728）
+- 组合 4：`Facts.fulfillmentType`（`FulfillmentType`，旧构造器按实物）；VOUCHER / CREDENTIAL 未交付价值时全额退款关单不算“已出库却关闭”（`ConsistencyRules.virtualClosableAfterIssue`）；测试 `domain/VirtualClosureConsistencyRulesTest`
+- `api/ConsistencyReviewApi` + `application/ConsistencyRecheckService`：组合 4 的 OPEN 差异按现行规则复核，不再命中的条件更新 RESOLVED，审计由 web-admin 同事务记录；测试 `application/ConsistencyRecheckServiceTest`
+- 依赖追加 fulfillment :: api（只引用 `DeliveryStatus.AWAITING_OUTBOUND`）：`InventoryReconQueries.unshipped` 绑定参数；测试 `infrastructure/readonly/InventoryReconQueriesTest`
+- `InventoryReconService.resolveStale`：早于本业务日、本次快照不再出现的 OPEN 差异置 RESOLVED；测试 `application/InventoryReconStaleTest`
+- 期初库存估值试算 `api/InventoryValuationApi`（`application/InventoryValuationService`、`domain/OpeningValuation`、`InventoryReconQueries.openingFacts`）；测试 `domain/OpeningValuationTest`
+- 错误码 REPORT_RECHECK_UNSUPPORTED、REPORT_OPENING_VALUATION_MISMATCH

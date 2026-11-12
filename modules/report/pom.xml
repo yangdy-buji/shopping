@@ -22,6 +22,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-events</artifactId>
     </dependency>
+    <!-- 只引用 fulfillment.api 的 DeliveryStatus.AWAITING_OUTBOUND（库存对账“未出库”口径，变更 iteration-5 #722） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>fulfillment</artifactId>
+    </dependency>
     <dependency>
       <groupId>com.baomidou</groupId>
       <artifactId>mybatis-plus-spring-boot4-starter</artifactId>

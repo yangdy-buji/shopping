@@ -1,11 +1,14 @@
 package com.yuanyuan.report.infrastructure.readonly;
 
+import com.yuanyuan.fulfillment.api.DeliveryStatus;
 import com.yuanyuan.report.domain.InventoryReconRules.Key;
 import com.yuanyuan.report.domain.InventoryReconRules.Quantities;
+import com.yuanyuan.report.domain.OpeningValuation;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
@@ -48,6 +51,84 @@ public class InventoryReconQueries {
     }
 
     public Facts load() {
+        return inSnapshot(
+                jdbc -> new Facts(stock(jdbc), ledger(jdbc), pending(jdbc), unshipped(jdbc), valuation(jdbc)));
+    }
+
+    /**
+     * 期初库存估值补记的取数（UAT E20，变更 iteration-5 #726），与账实核对同一快照。
+     *
+     * @param ledgerStart 最早一张 INVENTORY / COGS 凭证的时间（不含补记凭证）；没有凭证为空，此时 lines 为空
+     * @param lines 账本开始之前、没有凭证的带成本流水（按流水单价）与不带成本的在库变动（按当前均价），按 offer × 仓 × 种类汇总
+     * @param alreadyPosted 已补记的 INVENTORY_ASSET 净额（凭证 INVENTORY / OPENING-VALUATION）
+     */
+    public record OpeningFacts(
+            java.time.Instant ledgerStart,
+            List<OpeningValuation.Line> lines,
+            BigDecimal alreadyPosted,
+            Valuation valuation) {}
+
+    /** 补记凭证业务号（与结算 PostingRules.OPENING_VALUATION_BIZ_NO 一致；结算不对报表开放 api，这里按值引用）。 */
+    static final String OPENING_BIZ_NO = "OPENING-VALUATION";
+
+    public OpeningFacts openingFacts() {
+        return inSnapshot(jdbc -> {
+            java.time.LocalDateTime start =
+                    jdbc.sql("""
+                            SELECT MIN(occurred_at) FROM ledger_journal
+                            WHERE biz_type IN ('INVENTORY', 'COGS') AND biz_no <> ?""").param(OPENING_BIZ_NO).query(java.time.LocalDateTime.class).list().stream()
+                            .filter(java.util.Objects::nonNull)
+                            .findFirst()
+                            .orElse(null);
+            List<OpeningValuation.Line> lines = new java.util.ArrayList<>();
+            if (start != null) {
+                jdbc.sql("""
+                                SELECT l.offer_id, l.warehouse_id, l.biz_type, COUNT(*) AS n,
+                                SUM(l.delta_available + l.delta_locked + l.delta_committed) AS q,
+                                SUM((l.delta_available + l.delta_locked + l.delta_committed) * l.unit_cost) AS v
+                                FROM stock_log l
+                                WHERE l.seller_id = ? AND l.unit_cost IS NOT NULL AND l.created_at < ?
+                                  AND l.delta_available + l.delta_locked + l.delta_committed <> 0
+                                  AND NOT EXISTS (SELECT 1 FROM ledger_journal j WHERE j.biz_no = l.biz_no
+                                                  AND j.biz_type IN ('INVENTORY', 'COGS'))
+                                GROUP BY l.offer_id, l.warehouse_id, l.biz_type
+                                ORDER BY l.offer_id, l.warehouse_id, l.biz_type""").params(SELF_SELLER_ID, start).query(rs -> {
+                    lines.add(openingLine(rs, rs.getString("biz_type")));
+                });
+                jdbc.sql("""
+                                SELECT l.offer_id, l.warehouse_id, l.biz_type, COUNT(*) AS n,
+                                SUM(l.delta_available + l.delta_locked + l.delta_committed) AS q,
+                                SUM((l.delta_available + l.delta_locked + l.delta_committed) * c.avg_unit_cost) AS v
+                                FROM stock_log l JOIN offer_cost c ON c.offer_id = l.offer_id
+                                WHERE l.seller_id = ? AND l.unit_cost IS NULL AND l.created_at < ?
+                                  AND l.delta_available + l.delta_locked + l.delta_committed <> 0
+                                GROUP BY l.offer_id, l.warehouse_id, l.biz_type
+                                ORDER BY l.offer_id, l.warehouse_id, l.biz_type""").params(SELF_SELLER_ID, start).query(rs -> {
+                    lines.add(openingLine(rs, rs.getString("biz_type") + "_UNCOSTED"));
+                });
+            }
+            BigDecimal posted =
+                    jdbc.sql("""
+                            SELECT COALESCE(SUM(CASE p.direction WHEN 'D' THEN p.amount ELSE -p.amount END), 0)
+                            FROM ledger_posting p JOIN ledger_journal j ON j.journal_no = p.journal_no
+                            WHERE j.biz_type = 'INVENTORY' AND j.biz_no = ? AND p.account_code = 'INVENTORY_ASSET'""").param(OPENING_BIZ_NO).query(BigDecimal.class).single();
+            return new OpeningFacts(
+                    start == null ? null : start.toInstant(java.time.ZoneOffset.UTC), lines, posted, valuation(jdbc));
+        });
+    }
+
+    private static OpeningValuation.Line openingLine(java.sql.ResultSet rs, String kind) throws SQLException {
+        return new OpeningValuation.Line(
+                rs.getLong("offer_id"),
+                rs.getLong("warehouse_id"),
+                kind,
+                rs.getLong("n"),
+                rs.getBigDecimal("q"),
+                rs.getBigDecimal("v"));
+    }
+
+    /** 在一个 REPEATABLE READ 只读事务（InnoDB 一致性快照）里执行，结束时回滚并恢复连接设置。 */
+    private <T> T inSnapshot(java.util.function.Function<JdbcClient, T> work) {
         try (Connection c = db.dataSource().getConnection()) {
             boolean auto = c.getAutoCommit();
             int isolation = c.getTransactionIsolation();
@@ -55,7 +136,7 @@ public class InventoryReconQueries {
             c.setAutoCommit(false);
             try {
                 JdbcClient jdbc = JdbcClient.create(new SingleConnectionDataSource(c, true));
-                return new Facts(stock(jdbc), ledger(jdbc), pending(jdbc), unshipped(jdbc), valuation(jdbc));
+                return work.apply(jdbc);
             } finally {
                 c.rollback();
                 c.setAutoCommit(auto);
@@ -139,17 +220,26 @@ public class InventoryReconQueries {
         return out;
     }
 
-    /** 未出库发货单（待打单、待商家发货、已打单、部分发货）的未发数量 = 数量 − 已发 − 已拦截。 */
+    /**
+     * 未出库发货单状态：引用履约 api 的 {@link DeliveryStatus#AWAITING_OUTBOUND}（待打单、待商家发货、送装待服务方提货、已打单、部分发货），
+     * 不在本模块另写一份（UAT E18：原列表漏了 PENDING_PROVIDER_PICKUP，变更 iteration-5 #722）。
+     */
+    static final List<String> UNSHIPPED_STATUSES =
+            DeliveryStatus.awaitingOutboundNames().stream().sorted().toList();
+
+    static final String UNSHIPPED_SQL = """
+            SELECT di.offer_id, d.warehouse_id,
+            SUM(di.quantity - di.shipped_quantity - di.intercepted_quantity) AS q
+            FROM delivery_item di JOIN delivery_order d ON d.delivery_no = di.delivery_no
+            WHERE d.status IN (:statuses)
+              AND di.item_type IN ('GOODS', 'GIFT')
+              AND di.offer_id IN (SELECT DISTINCT offer_id FROM stock)
+            GROUP BY di.offer_id, d.warehouse_id""";
+
+    /** 未出库发货单的未发数量 = 数量 − 已发 − 已拦截。 */
     private static Map<Key, BigDecimal> unshipped(JdbcClient jdbc) {
         Map<Key, BigDecimal> out = new LinkedHashMap<>();
-        jdbc.sql("""
-                        SELECT di.offer_id, d.warehouse_id,
-                        SUM(di.quantity - di.shipped_quantity - di.intercepted_quantity) AS q
-                        FROM delivery_item di JOIN delivery_order d ON d.delivery_no = di.delivery_no
-                        WHERE d.status IN ('PENDING_LABEL', 'PENDING_SELLER_SHIP', 'LABELED', 'PARTIALLY_SHIPPED')
-                          AND di.item_type IN ('GOODS', 'GIFT')
-                          AND di.offer_id IN (SELECT DISTINCT offer_id FROM stock)
-                        GROUP BY di.offer_id, d.warehouse_id""").query(rs -> {
+        jdbc.sql(UNSHIPPED_SQL).param("statuses", UNSHIPPED_STATUSES).query(rs -> {
             out.put(new Key(rs.getLong("offer_id"), rs.getLong("warehouse_id")), rs.getBigDecimal("q"));
         });
         return out;

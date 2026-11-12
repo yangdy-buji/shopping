@@ -3,7 +3,7 @@
 开发期还没有 PayPal 沙箱账号，dev 与 staging 先对接这个本地模拟服务，做法和 easypost-mock 一样（用户决定 2026-11-03，迭代 5 切片 5E）。拿到沙箱凭证后按 `docs/runbook/paypal-test-mode.md` 改配置切换。
 
 - 只实现一期 PayPal 渠道用到的接口：OAuth2、Checkout Orders v2、Payments v2（captures / refunds）、webhook（签名投递、验签接口、事件补拉）、Transaction Search、Disputes。字段名、id 形态（订单 / capture / refund 为 17 位大写字母数字，争议为 `PP-D-…`）、金额字符串（`{"currency_code":"USD","value":"10.00"}`）与错误体 `{name, message, debug_id, details:[{issue, description}]}` 与官方一致。
-- 只用 Node 22 标准库，不依赖第三方包。状态存在内存里，重启即清空（含签名密钥，见下文）。
+- 只用 Node 22 标准库，不依赖第三方包。状态默认在内存；设置 `PAYPAL_MOCK_STATE_FILE` 时落盘（见下文“状态落盘”），dev / staging 的 compose 已挂卷，部署重建容器后订单与交易明细仍在。签名密钥始终只在内存、每次启动重新生成（见下文）。
 - 日志只打印方法、路径和状态码，不打印请求体（付款人姓名、邮箱属于个人信息）。模拟的付款人是合成数据（`Mock Buyer`、`sb-…@personal.example.com`）。
 
 ## 运行
@@ -13,7 +13,7 @@ compose 里作为依赖服务启动（与 easypost-mock 一样不挂 profile；�
 ```bash
 node deploy/docker/paypal-mock/server.mjs                     # 监听 :12113
 docker build -t shop-paypal-mock:local deploy/docker/paypal-mock
-node --test deploy/docker/paypal-mock/test.mjs                # 接口与签名测试（CI mocks 作业同样执行）
+node --test deploy/docker/paypal-mock/test.mjs                # 接口、签名与状态落盘测试（CI mocks 作业同样执行）
 ```
 
 | 环境变量 | 说明 |
@@ -22,11 +22,22 @@ node --test deploy/docker/paypal-mock/test.mjs                # 接口与签名�
 | `PAYPAL_MOCK_CLIENT_ID` / `PAYPAL_MOCK_CLIENT_SECRET` | OAuth 校验的 client 凭证。compose 中与后端的 `PAYPAL_CLIENT_ID` / `PAYPAL_CLIENT_SECRET` 同源（模拟阶段为 `deploy/env/*.env` 的固定占位值）；为空时接受任意非空凭证 |
 | `PAYPAL_MOCK_WEBHOOK_ID` | 签名与验签使用的 webhook id。compose 中与后端的 `PAYPAL_WEBHOOK_ID` 同源 |
 | `PAYPAL_MOCK_WEBHOOK_URL` | webhook 投递地址。compose 中为 `http://gateway:8000/webhooks/paypal`。未配置时只记录、不投递 |
+| `PAYPAL_MOCK_STATE_FILE` | 状态文件路径（JSON）。为空时只在内存、重启即清空（测试缺省）。compose 中为 `/data/state.json`，`/data` 挂命名卷 `paypal-mock-data` |
 | `PAYPAL_MOCK_PUBLIC_BASE_URL` | 批准页（`links[rel=approve]`）与证书地址的前缀，须是浏览器能打开的地址。compose 中为 `http://localhost:${PAYPAL_MOCK_HOST_PORT}`；未设置时取请求的 Host |
 
 鉴权与官方相同：`POST /v1/oauth2/token`（HTTP Basic client_id:secret，`grant_type=client_credentials`）换 `access_token`（有效 9 小时），其余 `/v1`、`/v2` 接口带 `Authorization: Bearer <token>`，无效或过期返回 401 `invalid_token`。`/_mock/*` 与批准页不需要鉴权。
 
 写接口支持 `PayPal-Request-Id` 幂等（同一请求号 6 小时内返回首次的成功结果；失败结果不缓存，可用同一请求号重试，与官方一致）。
+
+## 状态落盘
+
+UAT E19：状态只在内存时，每次部署重建容器都会清空，渠道日对账把之前的收款 / 手续费记成 LOCAL_ONLY 假差异。现在：
+
+- 落盘内容：access token、订单、capture、退款、授权、争议、`PayPal-Request-Id` 幂等记录、webhook 事件（补拉用）、Transaction Search 明细、“下一笔退款结果”设定、付款人序号。不落盘：webhook 签名用的 transmission 记录与最近投递记录（签名密钥重启即换，旧事件本来就无法再验签）。
+- 写入时机：每个非 GET 请求处理完、每次生成 webhook 事件后防抖 200 ms 写一次；收到 SIGTERM / SIGINT 关闭时再写一次。写入是原子的：先写同目录的 `state.json.tmp-<pid>`，再 `rename` 覆盖。
+- 读回：启动时读取并把订单里的 capture / authorization 重新指向同一对象（否则退款后 `GET /v2/checkout/orders/:id` 里的 capture 状态不跟着变）。文件损坏时改名为 `state.json.corrupt-<时间戳>` 留存，以空状态启动，不会反复崩溃重启。
+- compose：dev 与 staging 共用 `compose.yaml`，命名卷按项目隔离（`shop_paypal-mock-data`、`shop-staging_paypal-mock-data`）；`scripts/dev-reset.sh`（`down --volumes`）会一并清空。生产不启动本服务。
+- 清空模拟数据：`docker compose stop paypal-mock && docker compose rm -f paypal-mock && docker volume rm shop_paypal-mock-data`，再按部署脚本启动（会让之前的 PayPal 交易在对账里变成 LOCAL_ONLY，属预期）。
 
 ## PayPal 接口（子集）
 

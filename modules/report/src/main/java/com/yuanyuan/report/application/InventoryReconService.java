@@ -100,9 +100,33 @@ public class InventoryReconService {
                         d.detail());
             }
         }
+        int stale = resolveStale(businessDay, diffs, now);
         open.set(mapper.openConfirmed());
-        log.info("inventory reconciliation {}: {} diffs, {} confirmed", businessDay, diffs.size(), confirmed);
+        log.info(
+                "inventory reconciliation {}: {} diffs, {} confirmed, {} earlier diffs resolved",
+                businessDay,
+                diffs.size(),
+                confirmed,
+                stale);
         return diffs;
+    }
+
+    /**
+     * 对账是当前时点的快照：早于本业务日、仍为 OPEN、而本次快照里已不再出现同一键的差异，说明已经消除（数据修正或规则修正，如 UAT E18 / E20），
+     * 条件更新为 RESOLVED（变更 iteration-5 #723）；本次仍出现的保持 OPEN。不删除历史行。
+     */
+    int resolveStale(LocalDate businessDay, List<Diff> current, LocalDateTime now) {
+        Set<String> keys = new HashSet<>();
+        for (Diff d : current) {
+            keys.add(InventoryReconRules.keyOf(d.type().name(), d.key()));
+        }
+        int n = 0;
+        for (InventoryReconMapper.OpenKeyRow r : mapper.openBefore(businessDay)) {
+            if (!keys.contains(r.diffKey) && mapper.resolveIfOpen(r.id, now) == 1) {
+                n++;
+            }
+        }
+        return n;
     }
 
     /** 已确认未处置的差异数（工作台待办）。 */

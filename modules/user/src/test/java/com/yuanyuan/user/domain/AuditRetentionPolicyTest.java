@@ -31,6 +31,8 @@ class AuditRetentionPolicyTest {
                 "tax:config:update",
                 "tax:code-mapping:update",
                 "report:finance:export",
+                "report:consistency:recheck",
+                "settlement:opening-inventory:post",
                 "promotion:coupon:issue",
                 "fulfillment:label:batch",
                 "fulfillment:voucher:redeem",

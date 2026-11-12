@@ -19,7 +19,7 @@ report:
   - pay_transaction       # payment：支付交易已退 / 退款中 / 拒付扣回 / refund_hold（巡检组合 7、9，重复支付核对）
   - refund_order          # payment：退款单（金额巡检、巡检组合 10）
   - pay_flow              # payment：渠道资金流水（金额巡检）
-  - ledger_journal        # settlement：凭证（财务报表、金额巡检）
+  - ledger_journal        # settlement：凭证（财务报表、金额巡检；期初库存估值补记判定流水有无凭证，变更 iteration-5 #726）
   - ledger_posting        # settlement：分录（财务报表、金额巡检）
   - aftersale_order       # aftersale：售后单状态、扣减项（巡检组合 2、7、10，金额巡检）
   - aftersale_item        # aftersale：售后行（巡检组合 2）

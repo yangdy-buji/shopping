@@ -250,7 +250,7 @@ services:
     ports: ["127.0.0.1:${EASYPOST_MOCK_HOST_PORT:-12112}:12112"]
     mem_limit: ${EASYPOST_MOCK_MEM_LIMIT:-96m}
 
-  # PayPal REST 本地模拟服务（deploy/docker/paypal-mock，Node 标准库，状态在内存；迭代 5 切片 5E，用户决定 2026-11-03）：开发期 PayPal
+  # PayPal REST 本地模拟服务（deploy/docker/paypal-mock，Node 标准库；迭代 5 切片 5E，用户决定 2026-11-03）：开发期 PayPal
   # 渠道（OAuth、Orders v2、退款、争议、Transaction Search）对接它，webhook 按 PayPal 规则签名（SHA256withRSA，内存测试密钥）投递到网关
   # /webhooks/paypal，后端调模拟服务的 verify-webhook-signature 验签。与 easypost-mock 一样不挂 profile；买家在模拟批准页
   # （PAYPAL_MOCK_PUBLIC_BASE_URL/checkoutnow，浏览器可达）批准。切换 PayPal 沙箱见 docs/runbook/paypal-test-mode.md
@@ -265,6 +265,11 @@ services:
       PAYPAL_MOCK_WEBHOOK_ID: ${PAYPAL_WEBHOOK_ID:-WH-MOCK-0000000000000000}
       PAYPAL_MOCK_WEBHOOK_URL: http://gateway:8000/webhooks/paypal
       PAYPAL_MOCK_PUBLIC_BASE_URL: http://localhost:${PAYPAL_MOCK_HOST_PORT:-12113}
+      # 状态落盘到命名卷（按 compose 项目隔离：dev = shop_paypal-mock-data，staging = shop-staging_paypal-mock-data）：部署重建容器后
+      # 订单、capture、退款、交易明细仍在，渠道对账不再出现 LOCAL_ONLY 假差异（UAT E19，变更 iteration-5 #725）。dev-reset.sh 的 down --volumes 会一并清空
+      PAYPAL_MOCK_STATE_FILE: /data/state.json
+    volumes:
+      - paypal-mock-data:/data
     ports: ["127.0.0.1:${PAYPAL_MOCK_HOST_PORT:-12113}:12113"]
     mem_limit: ${PAYPAL_MOCK_MEM_LIMIT:-96m}
 
@@ -453,3 +458,4 @@ volumes:
   mysql-data:
   opensearch-data:
   lgtm-data:
+  paypal-mock-data:

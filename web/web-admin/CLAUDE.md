@@ -169,3 +169,7 @@
 - `/api/admin/v1/buyers`（`risk/BuyerAdminController`，查询 user:read，封禁 / 解封 user:ban）：`POST search`（{email, userId, status, page, size}；条件放请求体，完整邮箱不进 URL；email 精确匹配）、`GET {userId}`（详情 + 操作记录）、`POST {userId}/ban`、`POST {userId}/unban`（{reason, version, requestId}，或 Idempotency-Key）；邮箱只返回掩码；审计在用户模块 BuyerAdminApi 内同事务，封禁提交后吊销该买家全部会话。DTO 以 Buyer 前缀命名（BuyerItem、BuyerDetail、BuyerHistoryItem、BuyerStatusRequest）
 - 测试 `risk/BuyerAdminControllerTest`；集成见 app `RiskIntegrationTest#bannedBuyerSessionsDieImmediatelyAndUnbanRestoresSignIn`
 - 前端页面 `frontend/admin-web/src/pages/risk/BuyersPage.tsx`（菜单 资金与风控 → 买家账号，/buyers，user:read）
+
+## UAT 对账修复（2026-11-11，变更 iteration-5 #721、#726）
+- `report/ConsistencyRecheckAdminController`：`POST /reports/consistency-diffs/checks/{checkNo}/recheck`（payment:reconcile，理由必填；只支持组合 4），逐条审计 report:consistency:recheck 与复核同事务
+- `settlement/OpeningValuationAdminController`：`GET / POST /settlement/opening-valuation`（inventory:opening-balance）：试算与补记期初库存估值（金额服务端算，不一致 409 REPORT_OPENING_VALUATION_MISMATCH），审计 settlement:opening-inventory:post 与记账同事务

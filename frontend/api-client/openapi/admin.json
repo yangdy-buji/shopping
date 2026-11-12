@@ -12381,6 +12381,47 @@
         ]
       }
     },
+    "/api/admin/v1/reports/consistency-diffs/checks/{checkNo}/recheck": {
+      "post": {
+        "operationId": "reportRecheckConsistencyDiffs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "checkNo",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportRecheckRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportRecheckResult"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "按现行规则复核某组合的 OPEN 差异（只支持组合 4）：不再命中的置 RESOLVED，逐条记审计；单次最多 1000 条",
+        "tags": [
+          "admin-report"
+        ]
+      }
+    },
     "/api/admin/v1/reports/finance/daily-revenue": {
       "get": {
         "operationId": "dailyRevenue",
@@ -14702,6 +14743,55 @@
         "summary": "子单收入确认核对（合同负债入账、已转收入、确认前后退款冲减、确认时点）；无凭证 404 SETTLE_JOURNAL_NOT_FOUND",
         "tags": [
           "admin-settlement-ledger"
+        ]
+      }
+    },
+    "/api/admin/v1/settlement/opening-valuation": {
+      "get": {
+        "operationId": "settlementOpeningValuationPreview",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpeningValuationPreview"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "期初库存估值补记试算（只读）：D2 上线前无凭证的在库价值、当前账实差额、是否可补记",
+        "tags": [
+          "admin-settlement"
+        ]
+      },
+      "post": {
+        "operationId": "settlementOpeningValuationPost",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningValuationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpeningValuationResult"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "补记期初库存估值（服务端重新试算；只在与当前账实差额一致时记一次：借 INVENTORY_ASSET 贷 OPENING_BALANCE_EQUITY；理由必填，记审计）",
+        "tags": [
+          "admin-settlement"
         ]
       }
     },
@@ -22416,6 +22506,84 @@
           "warehouseId"
         ]
       },
+      "OpeningComponentItem": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "string"
+          }
+        }
+      },
+      "OpeningValuationPreview": {
+        "type": "object",
+        "properties": {
+          "alreadyPosted": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "applicable": {
+            "type": "boolean"
+          },
+          "components": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpeningComponentItem"
+            }
+          },
+          "computed": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "consistent": {
+            "type": "boolean"
+          },
+          "currentGap": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "ledgerStart": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "remaining": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "tolerance": {
+            "$ref": "#/components/schemas/MoneyJson"
+          }
+        }
+      },
+      "OpeningValuationRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "OpeningValuationResult": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/MoneyJson"
+          },
+          "basis": {
+            "$ref": "#/components/schemas/OpeningValuationPreview"
+          },
+          "journalNo": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          }
+        }
+      },
       "OrderAction": {
         "type": "object",
         "properties": {
@@ -26465,6 +26633,59 @@
             "items": {
               "$ref": "#/components/schemas/ReportPaymentMethodRow"
             }
+          }
+        }
+      },
+      "ReportRecheckRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "ReportRecheckResult": {
+        "type": "object",
+        "properties": {
+          "checkNo": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "checked": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "resolved": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "resolvedDiffs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportRecheckedDiff"
+            }
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "stillOpen": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ReportRecheckedDiff": {
+        "type": "object",
+        "properties": {
+          "businessDay": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "orderNo": {
+            "type": "string"
           }
         }
       },

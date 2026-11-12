@@ -10,6 +10,7 @@ import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 /** 报表模块自有表 inventory_recon_diff（库存每日对账差异，变更 iteration-4 #383）。 */
 @Mapper
@@ -33,6 +34,21 @@ public interface InventoryReconMapper {
             @Param("detail") String detail,
             @Param("confirmed") boolean confirmed,
             @Param("now") LocalDateTime now);
+
+    /** 早于某业务日、仍为 OPEN 的差异（id 与差异键），供“当前快照已不再出现”的自动关闭（变更 iteration-5 #723）。 */
+    @Select("SELECT id, CONCAT(check_type, ':', offer_id, ':', warehouse_id) AS diffKey FROM inventory_recon_diff"
+            + " WHERE business_day < #{day} AND status = 'OPEN' ORDER BY id")
+    List<OpenKeyRow> openBefore(@Param("day") LocalDate day);
+
+    /** 只改仍为 OPEN 的行（条件更新）。 */
+    @Update(
+            "UPDATE inventory_recon_diff SET status = 'RESOLVED', updated_at = #{now} WHERE id = #{id} AND status = 'OPEN'")
+    int resolveIfOpen(@Param("id") long id, @Param("now") LocalDateTime now);
+
+    class OpenKeyRow {
+        public long id;
+        public String diffKey;
+    }
 
     /** 某业务日出现过的差异键（check_type:offer:warehouse）。 */
     @Select(
