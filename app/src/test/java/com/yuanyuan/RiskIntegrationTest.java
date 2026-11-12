@@ -812,7 +812,8 @@ class RiskIntegrationTest {
         HttpResponse<String> stale = admin.post(
                 "/api/admin/v1/buyers/" + userId + "/ban", "{\"reason\":\"fraud\",\"version\":" + (version + 5) + "}");
         assertThat(stale.statusCode()).as(stale.body()).isEqualTo(409);
-        assertThat(body(stale).get("code").asString()).isEqualTo("USER_BUYER_STATUS_CONFLICT");
+        // 版本冲突与状态冲突分开（UAT E31，变更 iteration-5 #750）
+        assertThat(body(stale).get("code").asString()).isEqualTo("COMMON_CONFLICT");
 
         HttpResponse<String> banned = admin.post(
                 "/api/admin/v1/buyers/" + userId + "/ban",
