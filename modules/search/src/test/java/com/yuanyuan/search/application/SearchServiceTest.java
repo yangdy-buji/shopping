@@ -105,7 +105,7 @@ class SearchServiceTest {
     void openSearchOutageFallsBackToDegradedSearch() {
         SearchResultView fallback = new SearchResultView(0, 1, 24, List.of(), List.of(), false, null, null, true);
         when(searcher.search(any())).thenThrow(new OpenSearchUnavailableException("down"));
-        when(degraded.search(any(), eq("mug"), any(), any())).thenReturn(fallback);
+        when(degraded.search(any(), eq("mug"), any(), any(), any())).thenReturn(fallback);
         assertThat(service.search(q("mug", 1L, 1, 24)).degraded()).isTrue();
         // 降级结果不进统计（零结果不可信）
         verify(stats, never()).recordSearch(anyString(), anyBoolean());
@@ -118,7 +118,8 @@ class SearchServiceTest {
     @Test
     void degradedFailureIsUnavailable() {
         when(searcher.search(any())).thenThrow(new OpenSearchUnavailableException("down"));
-        when(degraded.search(any(), any(), any(), any())).thenThrow(new BizException(SearchError.SEARCH_UNAVAILABLE));
+        when(degraded.search(any(), any(), any(), any(), any()))
+                .thenThrow(new BizException(SearchError.SEARCH_UNAVAILABLE));
         assertThatThrownBy(() -> service.search(q("mug", 1L, 1, 24)))
                 .isInstanceOfSatisfying(
                         BizException.class, e -> assertThat(e.code()).isEqualTo(SearchError.SEARCH_UNAVAILABLE.code()));
@@ -127,7 +128,7 @@ class SearchServiceTest {
     @Test
     void forcedDegradationSkipsTheIndex() {
         when(flags.isOn(SearchService.FORCE_DEGRADED_FLAG)).thenReturn(true);
-        when(degraded.search(any(), any(), any(), any()))
+        when(degraded.search(any(), any(), any(), any(), any()))
                 .thenReturn(new SearchResultView(0, 1, 24, List.of(), List.of(), false, null, null, true));
         assertThat(service.search(q("mug", null, 1, 24)).degraded()).isTrue();
         verify(searcher, never()).search(any());

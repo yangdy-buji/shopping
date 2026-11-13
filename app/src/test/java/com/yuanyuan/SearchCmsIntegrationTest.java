@@ -229,6 +229,9 @@ class SearchCmsIntegrationTest {
     TransactionTemplate tx;
 
     @Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Autowired
     SearchApi search;
 
     @Autowired
@@ -459,6 +462,76 @@ class SearchCmsIntegrationTest {
         indexAdmin.reindexProduct(92012);
         await().atMost(Duration.ofSeconds(10))
                 .until(() -> query("bamboo", null, null, null).total() == 2);
+    }
+
+    /** 落一条满减活动（只测搜索按活动筛选，活动 CRUD 见 PromotionIntegrationTest）。 */
+    void insertPromotion(long id, String scopeJson, String status, Instant startAt, Instant endAt) {
+        jdbc.update(
+                "INSERT INTO promotion (id, seller_id, type, name, scope, rules, include_sale_price, start_at, end_at,"
+                        + " currency, bearer, status, created_by, created_at, updated_at)"
+                        + " VALUES (?, 1, 'ORDER_THRESHOLD', 'Internal walnut push', ?, ?, 1, ?, ?, 'USD', 'SELLER', ?, 1,"
+                        + " NOW(3), NOW(3))",
+                id,
+                scopeJson,
+                "{\"tiers\":[{\"threshold\":{\"amount\":150,\"currency\":\"USD\"},"
+                        + "\"discount\":{\"amount\":10,\"currency\":\"USD\"}}]}",
+                java.sql.Timestamp.from(startAt),
+                endAt == null ? null : java.sql.Timestamp.from(endAt),
+                status);
+    }
+
+    /** 活动商品（“Shop qualifying items”，变更 iteration-5 #760）：真实 OpenSearch 上按活动范围筛选，活动结束即空结果。 */
+    @Test
+    void promotionFilterReturnsOnlyQualifyingItems() throws Exception {
+        catalog.put(95011, 9501, "Walnut Serving Board", 12, "Brown", 6, "35.00", true, "ACTIVE");
+        catalog.put(95012, 9502, "Walnut Salad Bowl", 12, "Brown", 6, "45.00", true, "ACTIVE");
+        catalog.put(95013, 9503, "Walnut Coaster Set", 12, "Brown", 6, "15.00", true, "ACTIVE");
+        productChanged(95011, 9501);
+        productChanged(95012, 9502);
+        productChanged(95013, 9503);
+        await().atMost(Duration.ofSeconds(20))
+                .until(() -> query("walnut", null, null, null).total() == 3);
+        Instant now = Instant.now();
+        // 圈 95011、95012，排除 95012（排除优先）；95013 不在范围
+        String scope = "{\"productIds\":[95011,95012],\"excludeProductIds\":[95012],"
+                + "\"includeServices\":false,\"subscriptionFirstPeriodOnly\":true}";
+        insertPromotion(9_500_001L, scope, "ACTIVE", now.minusSeconds(3600), now.plusSeconds(86_400));
+        insertPromotion(9_500_002L, scope, "ACTIVE", now.minusSeconds(7200), now.minusSeconds(60));
+        insertPromotion(9_500_003L, scope, "SCHEDULED", now.plusSeconds(3600), null);
+
+        HttpClient http = HttpClient.newHttpClient();
+        HttpResponse<String> active = http.send(
+                HttpRequest.newBuilder(uri("/api/buyer/v1/catalog/search?promotion=9500001"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(active.statusCode()).as(active.body()).isEqualTo(200);
+        JsonNode body = json.readTree(active.body());
+        assertThat(body.get("total").asLong()).isEqualTo(1);
+        assertThat(body.get("items").get(0).get("productId").asString()).isEqualTo("95011");
+        // 标题用活动标签文案，不暴露运营填写的活动名
+        assertThat(body.get("promotion").get("id").asString()).isEqualTo("9500001");
+        assertThat(body.get("promotion").get("label").asString()).isEqualTo("Save $10 on $150+");
+
+        // 与关键词同时用：两者取交集
+        HttpResponse<String> keyword = http.send(
+                HttpRequest.newBuilder(uri("/api/buyer/v1/catalog/search?q=bowl&promotion=9500001"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(json.readTree(keyword.body()).get("total").asLong()).isZero();
+
+        for (String id : List.of("9500002", "9500003", "123456789")) {
+            HttpResponse<String> gone = http.send(
+                    HttpRequest.newBuilder(uri("/api/buyer/v1/catalog/search?promotion=" + id))
+                            .build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertThat(gone.statusCode()).isEqualTo(200);
+            JsonNode g = json.readTree(gone.body());
+            assertThat(g.get("total").asLong()).as(id).isZero();
+            assertThat(g.path("promotion").isMissingNode()
+                            || g.path("promotion").isNull())
+                    .as(id)
+                    .isTrue();
+        }
     }
 
     @Test

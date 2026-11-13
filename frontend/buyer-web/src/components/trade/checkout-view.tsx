@@ -11,7 +11,7 @@ import { ErrorState, PageSkeleton } from "@/components/ui/states";
 import { amount, track } from "@/lib/analytics";
 import { AddressForm, EMPTY_ADDRESS } from "@/components/account/address-form";
 import { accountApi, type AddressResponse } from "@/lib/account";
-import { children, data, findAction, messagesFor, toAction, tradeApi, type Action, type MoneyData, type PageComponent, type PageView } from "@/lib/trade";
+import { children, data, findAction, messagesFor, toAction, tradeApi, type Action, type MoneyData, type PageComponent, type PageView, type PromoHintData, qualifyingItemsHref } from "@/lib/trade";
 import { usePage } from "@/lib/use-page";
 import { NoteField } from "./cart-view";
 import { CheckoutServices } from "@/components/services/services";
@@ -343,7 +343,7 @@ function GroupSection({
     warehouseDisplayName?: string;
     deliveryBy?: string;
     groupKey: string;
-    promotionHints?: { kind?: string; text?: string }[];
+    promotionHints?: PromoHintData[];
   }>(group);
   // 包邮凑单提示（CONFIRM 才算运费优惠，文案已按页面语言解析，变更 iteration-5 #544）
   const hints = (d.promotionHints ?? []).filter((h) => h.text);
@@ -365,8 +365,9 @@ function GroupSection({
       {hints.map((h) => (
         <p key={h.text} className="rounded bg-surface-muted px-3 py-2 text-sm" data-testid="shipping-hint">
           {h.text}{" "}
-          <Link className="text-brand-600 underline" href="/cart">
-            Add items
+          {/* 有活动 id 时直达活动商品（变更 iteration-5 #760），旧报价没有 id 时回购物车 */}
+          <Link className="text-brand-600 underline" href={qualifyingItemsHref(h) ?? "/cart"}>
+            {qualifyingItemsHref(h) ? t("shopQualifyingItems") : t("addItems")}
           </Link>
         </p>
       ))}

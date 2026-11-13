@@ -129,7 +129,8 @@ public class CartPageAssembler {
 
     /**
      * 店铺分组的凑单提示（iteration-4 #331）：有结构化提示时按页面 Locale 解析文案 key，否则用旧的英文字符串。
-     * 输出为 [{kind, text, shortfall}]，前端只展示 text。
+     * 输出为 [{kind, text, shortfall, promotionId}]，前端展示 text，有 promotionId 时附 “Shop qualifying items” 链接；
+     * 旧的英文字符串提示没有活动 id，不带链接。
      */
     /** 结构化提示按页面 Locale 解析（购物车与结算页共用）。 */
     static List<Map<String, Object>> hints(
@@ -143,6 +144,8 @@ public class CartPageAssembler {
                     "text",
                     h.messageKey() == null ? h.message() : i18n.text(h.messageKey(), h.args(), h.message(), locale));
             d.put("shortfall", money(h.shortfall()));
+            // 活动 id（字符串）：买家端据此链接 /search?promotion={id}（“Shop qualifying items”，变更 iteration-5 #760）
+            d.put("promotionId", h.promotionId() == null ? null : String.valueOf(h.promotionId()));
             out.add(d);
         }
         return out;
@@ -159,6 +162,7 @@ public class CartPageAssembler {
             d.put("kind", null);
             d.put("text", text);
             d.put("shortfall", null);
+            d.put("promotionId", null);
             out.add(d);
         }
         return out;

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { SearchClickTracker } from "@/components/catalog/search-click-tracker";
 import { SearchResults } from "@/components/catalog/search-results";
 import { EmptyState } from "@/components/ui/states";
-import { catalogApi, parseCriteria, toApiQuery, type PageSearchParams, type SearchResponse } from "@/lib/catalog";
+import { catalogApi, parseCriteria, promotionParam, toApiQuery, type PageSearchParams, type SearchResponse } from "@/lib/catalog";
 import { getTranslations } from "next-intl/server";
 
 /** 搜索结果页：服务端渲染、不缓存（proxy 加 no-store），不被搜索引擎收录（买家端前端架构 §2、§7）。 */
@@ -19,10 +19,12 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
   const criteria = parseCriteria(sp);
   const category = typeof sp.category === "string" && /^\d+$/.test(sp.category) ? sp.category : undefined;
+  // 活动商品（购物车凑单提示 “Shop qualifying items”，变更 iteration-5 #760）：/search?promotion={id}
+  const promotion = promotionParam(sp);
   let result: SearchResponse | undefined;
-  if (criteria.q || category) {
+  if (criteria.q || category || promotion) {
     try {
-      result = await catalogApi.search(toApiQuery(criteria, category));
+      result = await catalogApi.search(toApiQuery(criteria, category, promotion));
     } catch {
       result = undefined;
     }
@@ -32,13 +34,19 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   if (target && target.startsWith("/") && !target.startsWith("//")) {
     redirect(target);
   }
+  // 活动未生效或不存在：后端返回空结果且不带活动说明
+  const promotionLabel = promotion ? result?.promotion?.label : undefined;
+  const hidden = { ...(category ? { category } : {}), ...(promotion ? { promotion } : {}) };
   return (
     <section aria-labelledby="search-title" className="space-y-6">
       <h1 id="search-title" className="font-display text-[28px] font-extrabold tracking-[-0.8px] md:text-4xl">
-        {criteria.q ? <>{t("resultsFor", { q: criteria.q })}</> : t("search")}
+        {criteria.q ? <>{t("resultsFor", { q: criteria.q })}</> : promotionLabel ? t("itemsInThisPromotion", { label: promotionLabel }) : t("search")}
       </h1>
-      {!criteria.q && !category ? (
+      {criteria.q && promotionLabel && <p className="text-sm text-ink-muted">{t("itemsInThisPromotion", { label: promotionLabel })}</p>}
+      {!criteria.q && !category && !promotion ? (
         <EmptyState title={t("whatAreYouLookingFor")} description={t("enterAProductNameBrand")} />
+      ) : result && promotion && !promotionLabel ? (
+        <EmptyState title={t("promotionUnavailable")} description={t("promotionUnavailableHint")} />
       ) : result ? (
         <SearchClickTracker query={criteria.q ?? ""}>
           <SearchResults
@@ -46,8 +54,8 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
             criteria={criteria}
             basePath="/search"
             list={{ id: "search_results", name: "Search results" }}
-            hidden={category ? { category } : {}}
-            categoryLink={(id) => `/search?${new URLSearchParams({ ...(criteria.q ? { q: criteria.q } : {}), category: id })}`}
+            hidden={hidden}
+            categoryLink={(id) => `/search?${new URLSearchParams({ ...(criteria.q ? { q: criteria.q } : {}), ...(promotion ? { promotion } : {}), category: id })}`}
           />
         </SearchClickTracker>
       ) : (

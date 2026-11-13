@@ -93,6 +93,26 @@ describe("CartView", () => {
     expect(types).toEqual(["UNSELECT", "CLEAR_INVALID", "REMOVE", "SELECT_ALL", "SELECT_SHOP", "SET_FIELD"]);
   });
 
+  it("凑单提示：有活动 id 时附 “Shop qualifying items” 链接，旧报价没有 id 不带链接（变更 iteration-5 #760）", async () => {
+    const page = cartPage();
+    const shop = page.components!["shop:1"]!;
+    shop.data = {
+      ...shop.data,
+      promotionHints: [
+        { kind: "ORDER_PROMO", text: "Add $6.03 of qualifying items to save $5.00", promotionId: "42" },
+        { kind: null, text: "Spend $10 more to save $2", promotionId: null },
+      ],
+    };
+    serve(session, { path: "/api/buyer/v1/cart", body: page });
+    render(<CartView />);
+    const hints = await screen.findAllByTestId("promo-hint");
+    expect(hints).toHaveLength(2);
+    expect(hints[0].textContent).toContain("Add $6.03 of qualifying items to save $5.00");
+    const link = screen.getByRole("link", { name: "Shop qualifying items" });
+    expect(link.getAttribute("href")).toBe("/search?promotion=42");
+    expect(hints[1].querySelector("a")).toBeNull();
+  });
+
   it("缺必选属性的行：提示并可在行内补选（变更 iteration-5 #410）", async () => {
     const page = cartPage();
     const line = page.components!["line:101"]!;
@@ -237,7 +257,21 @@ describe("CheckoutView", () => {
     render(<CheckoutView sid="sid-1" />);
     const hint = await screen.findByTestId("shipping-hint");
     expect(hint.textContent).toContain("Add $12.50 more to get free shipping.");
+    // 没有活动 id（缓存的旧报价）：回购物车
     expect(hint.querySelector("a")?.getAttribute("href")).toBe("/cart");
+    expect(hint.querySelector("a")?.textContent).toBe("Add items");
+  });
+
+  it("包邮凑单提示带活动 id 时直达活动商品（变更 iteration-5 #760）", async () => {
+    const page = checkoutPage();
+    const groupId = Object.keys(page.components ?? {}).find((k) => page.components![k]!.type === "shopGroup")!;
+    const group = page.components![groupId]!;
+    group.data = { ...group.data, promotionHints: [{ kind: "SHIPPING_PROMO", text: "Add $12.50 more to get free shipping.", promotionId: "77" }] };
+    serve(session, addresses, { path: "/api/buyer/v1/checkout/sessions/sid-1", body: page });
+    render(<CheckoutView sid="sid-1" />);
+    const link = (await screen.findByTestId("shipping-hint")).querySelector("a")!;
+    expect(link.getAttribute("href")).toBe("/search?promotion=77");
+    expect(link.textContent).toBe("Shop qualifying items");
   });
 
   it("缺必选属性：阻断提示、不能付款；行内补选后可提交（变更 iteration-5 #410）", async () => {

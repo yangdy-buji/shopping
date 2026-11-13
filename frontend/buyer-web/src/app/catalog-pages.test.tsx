@@ -74,6 +74,30 @@ describe("导购页面", () => {
     expect(screen.getByRole("link", { name: /Steel Mug/ })).toBeTruthy();
   });
 
+  it("搜索页：按活动筛选（Shop qualifying items，变更 iteration-5 #760）显示活动说明并在筛选与类目链接里保留", async () => {
+    serve({ "/api/buyer/v1/catalog/search": { ...result, promotion: { id: "42", label: "Save $10 on $150+" } } });
+    render(await SearchPage({ searchParams: Promise.resolve({ promotion: "42" }) }));
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Items in this promotion: Save $10 on $150+");
+    expect(fetchPublic.mock.calls[0][0]).toContain("promotion=42");
+    expect(screen.getByRole("link", { name: /Drinkware/ }).getAttribute("href")).toBe("/search?promotion=42&category=11");
+    expect(screen.getByRole("link", { name: /Steel Mug/ })).toBeTruthy();
+    cleanup();
+
+    // 活动已结束 / 不存在：后端空结果且不带活动说明 → 明确告知，而不是“你在找什么”
+    fetchPublic.mockReset();
+    serve({ "/api/buyer/v1/catalog/search": { total: 0, page: 1, size: 24, items: [], facets: [] } });
+    render(await SearchPage({ searchParams: Promise.resolve({ promotion: "43" }) }));
+    expect(screen.getByText("This promotion is no longer available")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Search");
+    cleanup();
+
+    // 非数字 id 忽略，不发请求
+    fetchPublic.mockReset();
+    render(await SearchPage({ searchParams: Promise.resolve({ promotion: "abc" }) }));
+    expect(screen.getByText("What are you looking for?")).toBeTruthy();
+    expect(fetchPublic).not.toHaveBeenCalled();
+  });
+
   it("搜索页：没有关键词时提示输入；接口不可用时提示稍后重试", async () => {
     render(await SearchPage({ searchParams: Promise.resolve({}) }));
     expect(screen.getByText("What are you looking for?")).toBeTruthy();

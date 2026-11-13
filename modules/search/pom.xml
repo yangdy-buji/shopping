@@ -36,6 +36,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>inventory</artifactId>
     </dependency>
+    <!-- 活动商品筛选（PromotionQueryApi.qualifyingScope，变更 iteration-5 #760；allowedDependencies 早已声明 promotion :: api） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>promotion</artifactId>
+    </dependency>
     <dependency>
       <groupId>org.springframework.modulith</groupId>
       <artifactId>spring-modulith-events-api</artifactId>

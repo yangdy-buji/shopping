@@ -250,7 +250,10 @@
       "enterAProductNameBrand": "Enter a product name, brand or model number above.",
       "searchIsTemporarilyUnavailable": "Search is temporarily unavailable",
       "pleaseTryAgainInA": "Please try again in a moment.",
-      "metaTitle": "Search"
+      "metaTitle": "Search",
+      "itemsInThisPromotion": "Items in this promotion: {label}",
+      "promotionUnavailable": "This promotion is no longer available",
+      "promotionUnavailableHint": "It may have ended. Search for something else or check your cart for current offers."
     },
     "recalls": {
       "metaTitle": "Product safety recalls",
@@ -1340,7 +1343,8 @@
         "GIFT_ONLY": "Available only as a gift",
         "SALE_MODE_UNSUPPORTED": "Pre-orders aren''t supported yet",
         "DEFAULT": "No longer available"
-      }
+      },
+      "shopQualifyingItems": "Shop qualifying items"
     },
     "checkoutView": {
       "payment": "Payment",
@@ -1384,7 +1388,9 @@
       "challengeRequired": "Please complete the security check, then place your order again.",
       "checkPaymentDetails": "Please check your payment details.",
       "shipmentOf": "Shipment {index} of {total}",
-      "quantityFor": "Quantity for {title}"
+      "quantityFor": "Quantity for {title}",
+      "shopQualifyingItems": "Shop qualifying items",
+      "addItems": "Add items"
     },
     "couponSection": {
       "coupons": "Coupons",

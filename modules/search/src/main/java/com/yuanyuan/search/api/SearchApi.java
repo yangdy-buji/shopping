@@ -50,6 +50,8 @@ public interface SearchApi {
      * @param sort 为空按 RELEVANCE
      * @param page 从 1 开始
      * @param tags 标签筛选（多个为“且”）：只接受定义 buyer_visible 的 code，其他忽略（内部标签不能被探测，变更 iteration-5 #481）
+     * @param promotionId 活动商品筛选（购物车凑单提示 “Shop qualifying items”，变更 iteration-5 #760）：只返回该活动适用范围内的商品；
+     *     活动未生效（未开始、暂停、已结束）或不存在时返回空结果，{@link SearchResultView#promotion()} 为空
      */
     record SearchQuery(
             String keyword,
@@ -64,7 +66,8 @@ public interface SearchApi {
             SortType sort,
             int page,
             int size,
-            List<String> tags) {
+            List<String> tags,
+            Long promotionId) {
 
         /** 价格区间 min > max 时自动交换（主流做法，变更 iteration-5 #737，UAT E13），不静默返回 0 结果。 */
         public SearchQuery {
@@ -73,6 +76,37 @@ public interface SearchApi {
                 minPrice = maxPrice;
                 maxPrice = swap;
             }
+        }
+
+        public SearchQuery(
+                String keyword,
+                Long frontendCategoryId,
+                List<Long> brandIds,
+                BigDecimal minPrice,
+                BigDecimal maxPrice,
+                Map<Long, List<Long>> attrFilters,
+                boolean inStockOnly,
+                String fulfillmentType,
+                String deliveryBy,
+                SortType sort,
+                int page,
+                int size,
+                List<String> tags) {
+            this(
+                    keyword,
+                    frontendCategoryId,
+                    brandIds,
+                    minPrice,
+                    maxPrice,
+                    attrFilters,
+                    inStockOnly,
+                    fulfillmentType,
+                    deliveryBy,
+                    sort,
+                    page,
+                    size,
+                    tags,
+                    null);
         }
 
         public SearchQuery(
@@ -118,7 +152,26 @@ public interface SearchApi {
                     sort,
                     page,
                     size,
-                    codes);
+                    codes,
+                    promotionId);
+        }
+
+        public SearchQuery withPromotion(Long id) {
+            return new SearchQuery(
+                    keyword,
+                    frontendCategoryId,
+                    brandIds,
+                    minPrice,
+                    maxPrice,
+                    attrFilters,
+                    inStockOnly,
+                    fulfillmentType,
+                    deliveryBy,
+                    sort,
+                    page,
+                    size,
+                    tags,
+                    id);
         }
     }
 
@@ -128,6 +181,7 @@ public interface SearchApi {
      * @param didYouMean 零结果时的拼写建议，没有为空
      * @param redirectUrl 搜索词干预的跳转（站内路径），此时没有结果
      * @param degraded OpenSearch 不可用，结果来自 MySQL 降级查询：可能不完整，没有分面
+     * @param promotion 按活动筛选且活动生效时的活动说明（结果页标题），其他情况为空（变更 iteration-5 #760）
      */
     record SearchResultView(
             long total,
@@ -138,7 +192,30 @@ public interface SearchApi {
             boolean relaxedQuery,
             String didYouMean,
             String redirectUrl,
-            boolean degraded) {}
+            boolean degraded,
+            PromotionInfo promotion) {
+
+        public SearchResultView(
+                long total,
+                int page,
+                int size,
+                List<ItemCardView> items,
+                List<Facet> facets,
+                boolean relaxedQuery,
+                String didYouMean,
+                String redirectUrl,
+                boolean degraded) {
+            this(total, page, size, items, facets, relaxedQuery, didYouMean, redirectUrl, degraded, null);
+        }
+
+        public SearchResultView withPromotion(PromotionInfo p) {
+            return new SearchResultView(
+                    total, page, size, items, facets, relaxedQuery, didYouMean, redirectUrl, degraded, p);
+        }
+    }
+
+    /** @param label 买家可见的活动说明，如 “Save $10 on $150+”（与活动标签同一文案） */
+    record PromotionInfo(long id, String label) {}
 
     /**
      * 列表卡片（代表变体）：一期只展示索引价格，不展示到手价；priceHidden 时不返回价格与划线价。

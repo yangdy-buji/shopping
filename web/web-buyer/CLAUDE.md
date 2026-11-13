@@ -168,3 +168,7 @@
 ## 售后与订单详情展示（2026-11-12，变更 iteration-5 #740–#746）
 - 订单详情 `OrderController.detailOf`：先 `BuyerOrderApi.detail`（归属校验），再取售后 `orderProgress`；`OrderDetailResponse` 追加 refundedAmount、progress（CANCELLATION_IN_PROGRESS / REFUND_IN_PROGRESS，`OrderResponses.buyerProgress` 只转述）、returningToSender；行追加 refundedQuantity。支付结果页的子单同样经 detailOf
 - `AfsEligibility.refundByQuantity`：按件预估（后端算，前端只展示）
+
+## 活动商品链接（2026-11-12，变更 iteration-5 #760）
+- `CatalogController.search` 追加 `promotion` 参数，响应 `promotion: {id, label}`（活动生效时）；`CartPageAssembler.hints` 输出追加 `promotionId`（字符串，旧式字符串提示为 null）。测试 `page/CartHintsLocaleTest`
+- buyer-web：`lib/trade.qualifyingItemsHref`（购物车 / 结算页 “Shop qualifying items” → `/search?promotion={id}`）、`lib/catalog.promotionParam`；搜索页按活动筛选时不需要关键词，活动结束提示 `page.search.promotionUnavailable`

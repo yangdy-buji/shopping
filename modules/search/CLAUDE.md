@@ -39,7 +39,7 @@
 - 管理后台（web-admin）：`MerchandisingAdminApi`（cms:home）、`SearchIndexAdminApi`（system:config）
 
 ## 依赖的模块
-config（只读）、product（PriceQueryApi、OfferInternalApi、ProductBuyerApi）、inventory（StockQueryApi）、promotion（活动标签，未接入）。监听事件只依赖 shop-events。
+config（只读）、product（PriceQueryApi、OfferInternalApi、ProductBuyerApi）、inventory（StockQueryApi）、promotion（`PromotionQueryApi.qualifyingScope`：买家搜索按活动筛选，#760；活动标签未接入）。监听事件只依赖 shop-events。
 
 ## 归属的表
 `home_config`（`db/table-owners.yml`）。迁移编号 `V2026111209NN__search__*`。
@@ -97,3 +97,7 @@ config（只读）、product（PriceQueryApi、OfferInternalApi、ProductBuyerAp
 
 ## 结算与浏览体验 C1（变更 iteration-5 #737）
 - `SearchApi.SearchQuery` 紧凑构造器：minPrice > maxPrice 时自动交换（OpenSearch 与降级查询同口径）；测试 `api/SearchQueryTest`
+
+## 活动商品筛选（变更 iteration-5 #760）
+- `SearchQuery.promotionId`：`SearchService` 经营销 `PromotionQueryApi.qualifyingScope` 取生效活动范围，转成 `domain.PromotionScopeFilter`（与营销 ScopeMatcher 同口径：卖家、履约类型、排除优先、包含取并集、不圈品为全店、圈的 offer 全下架时 match_none），`ItemSearcher` 渲染为一个 bool 子句，置顶 / 主查询 / 减词重试都带；`DegradedSearch` 用同一 `matches`。活动未生效或不存在 → 空结果、`SearchResultView.promotion` 为空；不计查询统计。不改索引映射
+- 测试：`application/SearchPromotionFilterTest`、`DegradedSearchTest`、`infrastructure/ItemSearcherTest`；app `SearchCmsIntegrationTest#promotionFilterReturnsOnlyQualifyingItems`
