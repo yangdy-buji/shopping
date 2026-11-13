@@ -245,7 +245,7 @@ describe("队列与时限", () => {
       },
     );
     renderPage(<CsSettingsPage />);
-    expect(await screen.findByText("1:CS_LEAD")).toBeTruthy();
+    expect(await screen.findByText("L1 客服主管")).toBeTruthy();
     expect(screen.getByText("全部渠道")).toBeTruthy(); // 渠道列走字典，* 为全部渠道（变更 iteration-5 #758）
     fireEvent.click(await screen.findByRole("button", { name: /设\s*置/ }));
     fireEvent.click(await screen.findByRole("button", { name: /保\s*存/ }));

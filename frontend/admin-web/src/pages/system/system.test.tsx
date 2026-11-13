@@ -95,6 +95,8 @@ describe("系统设置", () => {
     renderPage(<AuditPage />);
     // 动作显示“说明（原码）”，原码留给筛选（变更 iteration-5 #758）
     expect(await screen.findByText("员工账号：新建（system:account:create）")).toBeTruthy();
+    // 对象类型显示中文名（UAT 复核，变更 iteration-5 #762）
+    expect(screen.getByText("员工账号 11")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("按动作筛选"), { target: { value: "system:role:save" } });
     fireEvent.keyDown(screen.getByLabelText("按动作筛选"), { key: "Enter", code: "Enter" });
     await waitFor(() => expect(calls.some((c) => c.path.includes("action=system%3Arole%3Asave"))).toBe(true));

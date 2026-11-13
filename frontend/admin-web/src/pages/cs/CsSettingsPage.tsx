@@ -4,7 +4,7 @@ import { Alert, App, Button, Card, Form, Input, Modal, Select, Space, Switch, Ta
 import { useState } from "react";
 import { Link } from "react-router";
 import { label } from "../../dict";
-import { CASE_TYPE, POLICY_CHANNEL } from "./csApi";
+import { CASE_TYPE, NOTIFY_ROLE, POLICY_CHANNEL } from "./csApi";
 import { t } from "../../i18n";
 
 type S = AdminComponents["schemas"];
@@ -243,7 +243,7 @@ export function CsSettingsPage() {
               {
                 title: t("升级"),
                 render: (_, r) =>
-                  (r.escalation ?? []).map((e) => `${String(e.level)}:${String(e.notifyRole)}`).join("、") || "—",
+                  (r.escalation ?? []).map((e) => `L${String(e.level)} ${label(NOTIFY_ROLE, String(e.notifyRole))}`).join("、") || "—",
               },
               {
                 title: t("操作"),

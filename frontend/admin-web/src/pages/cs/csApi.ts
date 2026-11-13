@@ -147,6 +147,15 @@ export const CASE_CHANNEL: Record<string, string> = {
 /** 处理时限策略的渠道：* 表示所有渠道（cs_sla_policy.channel，变更 iteration-5 #758）。 */
 export const POLICY_CHANNEL: Record<string, string> = { ...CASE_CHANNEL, "*": t("全部渠道") };
 
+/** 处理时限升级通知的角色（cs_sla_policy.escalation[].notifyRole，UAT 复核，变更 iteration-5 #762）；未登记的原样显示。 */
+export const NOTIFY_ROLE: Record<string, string> = {
+  CS_AGENT: t("客服"),
+  CS_LEAD: t("客服主管"),
+  CS_MANAGER: t("客服经理"),
+  FINANCE: t("财务"),
+  LEGAL: t("法务"),
+};
+
 export const REQUESTER_TYPE: Record<string, string> = {
   BUYER: t("买家"),
   SELLER: t("商家"),

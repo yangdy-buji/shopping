@@ -2,8 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Card, Input, Table } from "antd";
 import { useState } from "react";
 import { adminApi, type AuditItem } from "../../api";
-import { codeText } from "../../dict";
-import { AUDIT_ACTION } from "./auditActions";
+import { codeText, label } from "../../dict";
+import { AUDIT_ACTION, AUDIT_TARGET } from "./auditActions";
 import { t } from "../../i18n";
 
 /** 审计日志：敏感操作只追加记录；可按动作筛选。 */
@@ -25,7 +25,7 @@ export function AuditPage() {
           { title: t("时间"), dataIndex: "createdAt", render: (v: string) => (v ? new Date(v).toLocaleString("zh-CN") : "") },
           { title: t("操作人"), dataIndex: "accountId" },
           { title: t("动作"), dataIndex: "action", render: (v?: string) => codeText(AUDIT_ACTION, v) },
-          { title: t("对象"), render: (_, r) => `${r.targetType} ${r.targetId}` },
+          { title: t("对象"), render: (_, r) => `${label(AUDIT_TARGET, r.targetType)} ${r.targetId ?? ""}`.trim() },
           { title: t("详情"), dataIndex: "detail", render: (d: unknown) => <code>{JSON.stringify(d)}</code> },
         ]}
       />

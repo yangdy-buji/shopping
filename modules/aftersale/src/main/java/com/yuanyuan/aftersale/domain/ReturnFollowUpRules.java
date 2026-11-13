@@ -79,6 +79,53 @@ public final class ReturnFollowUpRules {
                 : "Return overdue: package not received at warehouse within the in-transit limit";
     }
 
+    /**
+     * 退货面单失败转客服的工单主题（变更 iteration-5 #762）：按失败原因给可读说明，不写内部枚举；未登记的原因写 “unknown error”。
+     * 原因码仍记在售后日志与 labelIssue，客服在工单详情可查。
+     */
+    public static String labelFailedSubject(String reason) {
+        String text = switch (reason == null ? "" : reason) {
+            case "ADDRESS_INVALID" -> "the return address is invalid";
+            case "MISSING_WEIGHT" -> "the item has no shipping weight";
+            case "NO_PACKAGING" -> "no packaging fits the item";
+            case "NO_RATE" -> "no carrier rate is available";
+            case "INSUFFICIENT_BALANCE" -> "the postage account balance is too low";
+            case "CARRIER_REJECTED" -> "the carrier rejected the label";
+            case PROVIDER_ERROR -> "the label service was unavailable";
+            case "RESTRICTED" -> "the item can't be shipped with this carrier";
+            case "AFTERSALE_HOLD", "RISK_HOLD", "DISPUTE_HOLD" -> "the order is on hold";
+            default -> "unknown error";
+        };
+        return "Prepaid return label failed: " + text;
+    }
+
+    /** 售后超时转客服的工单主题（变更 iteration-5 #762）：状态与节点给可读说明，未登记的节点不写入。 */
+    public static String transferSubject(AftersaleStatus status, String subNode) {
+        String state = switch (status) {
+            case INTERCEPTING -> "shipment interception not confirmed";
+            case WAIT_SELLER_AUDIT -> "waiting for review";
+            case WAIT_BUYER_RETURN -> "waiting for the buyer to ship the return";
+            case WAIT_SELLER_RECEIVE -> "return on its way to the warehouse";
+            case REJECTED -> "request rejected";
+            case INTERVENING -> "platform review";
+            case REFUNDING -> "refund in progress";
+            case REFUNDED -> "refunded";
+            case RESHIPPING -> "replacement in progress";
+            case RESHIPPED -> "replacement shipped";
+            case CLOSED -> "closed";
+        };
+        String node = switch (subNode == null ? "" : subNode) {
+            case "IN_TRANSIT" -> "in transit";
+            case "RECEIVED" -> "received, not inspected";
+            case "LOST_CHOICE" -> "buyer choice for a lost package";
+            case "RTS_CHOICE" -> "buyer choice for a package returned to sender";
+            case "POLICY_REVIEW" -> "policy review";
+            case "INR_REVIEW" -> "item-not-received review";
+            default -> null;
+        };
+        return "Aftersale needs attention: " + state + (node == null ? "" : " (" + node + ")");
+    }
+
     /** E30 轨迹异常的处理。 */
     public enum ExceptionReaction {
         OPEN_CASE,

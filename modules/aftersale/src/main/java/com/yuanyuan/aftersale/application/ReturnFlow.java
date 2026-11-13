@@ -255,7 +255,7 @@ class ReturnFlow {
                                     + " tracking number. Our support team has been notified.",
                             null,
                             true);
-                    closer.openCase(a, LABEL_FAILED_CASE, "Prepaid return label failed: " + reason, Priority.P2);
+                    closer.openCase(a, LABEL_FAILED_CASE, ReturnFollowUpRules.labelFailedSubject(reason), Priority.P2);
                 }
                 return null;
             });

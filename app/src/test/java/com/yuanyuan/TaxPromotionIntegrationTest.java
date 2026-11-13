@@ -99,6 +99,8 @@ class TaxPromotionIntegrationTest {
 
     static final TaxAddress DENVER = new TaxAddress("1 Main St", null, "Denver", "CO", "80202", "US");
     static final TaxAddress PORTLAND = new TaxAddress("2 Oak Ave", null, "Portland", "OR", "97201", "US");
+    static final TaxAddress SAN_JUAN = new TaxAddress("1 Calle Sol", null, "San Juan", "PR", "00901", "US");
+    static final TaxAddress HAGATNA = new TaxAddress("3 Marine Dr", null, "Hagatna", "GU", "96910", "US");
     static final TaxAddress CA_WH = new TaxAddress("10 Dock Rd", null, "Ontario", "CA", "91761", "US");
     static final TaxAddress NJ_WH = new TaxAddress("20 Pier St", null, "Edison", "NJ", "08817", "US");
 
@@ -163,6 +165,15 @@ class TaxPromotionIntegrationTest {
         assertThat(ca.estimated()).isTrue();
         assertThat(ca.regulatoryFees()).containsExactly(Map.entry("CO_RETAIL_DELIVERY_FEE", Money.usd("0.29")));
         assertThat(nj.regulatoryFees()).isEmpty();
+
+        // 可配送的属地也能降级估算（UAT 复核 #763）：PR 按 IVU 11.5%（102.14 → 11.75、92.85 → 10.68），GU 无销售税
+        TaxQuote pr = tax.quote(twoWarehouses(SAN_JUAN));
+        assertThat(pr.estimated()).isTrue();
+        assertThat(pr.groups().get(0).taxByLine().values().stream().reduce(Money.zero(), Money::plus))
+                .isEqualTo(Money.usd("11.75"));
+        assertThat(pr.groups().get(1).taxByLine()).containsExactly(Map.entry("C", Money.usd("10.68")));
+        assertThat(tax.quote(twoWarehouses(HAGATNA)).groups())
+                .allSatisfy(g -> assertThat(g.taxByLine().values()).allMatch(Money::isZero));
 
         TaxQuote exempt = tax.quote(twoWarehouses(PORTLAND));
         assertThat(exempt.groups()).allSatisfy(g -> {
