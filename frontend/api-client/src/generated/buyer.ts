@@ -974,7 +974,7 @@ export interface paths {
         };
         /**
          * 搜索与类目列表（按款折叠）
-         * @description attr 形如 attrId:valueId，可重复；同一属性多个值为“或”，不同属性为“且”。tag 为标签 code，可重复，多个为“且”，只接受买家可见的标签。page × size ≤ 1000，size ≤ 48。
+         * @description attr 形如 attrId:valueId，可重复；同一属性多个值为“或”，不同属性为“且”。tag 为标签 code，可重复，多个为“且”，只接受买家可见的标签。promotion 为活动 id（购物车凑单提示 “Shop qualifying items”）：只返回该活动适用范围内的商品，活动未生效或不存在时返回空结果且 promotion 为空。page × size ≤ 1000，size ≤ 48。
          */
         get: operations["search"];
         put?: never;
@@ -4004,6 +4004,10 @@ export interface components {
         ProfileUpdateRequest: {
             nickname?: string;
         };
+        PromotionFilter: {
+            id?: string;
+            label?: string;
+        };
         PromotionTagItem: {
             promotionId?: string;
             termsVersion?: string;
@@ -4228,6 +4232,7 @@ export interface components {
             items?: components["schemas"]["ItemCard"][];
             /** Format: int32 */
             page?: number;
+            promotion?: components["schemas"]["PromotionFilter"];
             redirectUrl?: string;
             relaxedQuery?: boolean;
             /** Format: int32 */
@@ -6085,6 +6090,7 @@ export interface operations {
                 page?: number;
                 size?: number;
                 tag?: string[];
+                promotion?: string;
             };
             header?: never;
             path?: never;

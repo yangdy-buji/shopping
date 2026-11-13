@@ -170,6 +170,22 @@ export function data<T = Record<string, unknown>>(c: PageComponent | undefined):
   return (c?.data ?? {}) as T;
 }
 
+/** 凑单提示（营销满减 / 包邮差额，文案已按页面语言解析）；promotionId 为字符串，旧报价没有。 */
+export interface PromoHintData {
+  kind?: string;
+  text?: string;
+  promotionId?: string | null;
+}
+
+/**
+ * 凑单提示的“Shop qualifying items”链接：搜索按活动筛选（亚马逊同款做法，变更 iteration-5 #760）。
+ * 缓存中的旧报价没有活动 id 时返回 undefined（不显示链接）。
+ */
+export function qualifyingItemsHref(hint: PromoHintData): string | undefined {
+  const id = hint.promotionId;
+  return id && /^\d+$/.test(id) ? `/search?${new URLSearchParams({ promotion: id })}` : undefined;
+}
+
 /** 消息按组件分组（componentId 为空的是页面级）。 */
 export function messagesFor(page: PageView, componentId: string | null): PageMessage[] {
   return (page.messages ?? []).filter((m) => (m.componentId ?? null) === componentId);

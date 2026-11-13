@@ -10,6 +10,7 @@ import com.yuanyuan.search.api.SearchApi.SearchResultView;
 import com.yuanyuan.search.api.SearchError;
 import com.yuanyuan.search.api.SortType;
 import com.yuanyuan.search.domain.ItemDocument;
+import com.yuanyuan.search.domain.PromotionScopeFilter;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -48,6 +49,19 @@ public class DegradedSearch {
 
     SearchResultView search(
             SearchQuery q, String keyword, Collection<Long> backendCategoryIds, Collection<Long> hiddenFamilyIds) {
+        return search(q, keyword, backendCategoryIds, hiddenFamilyIds, null);
+    }
+
+    /**
+     * @param promotion 活动商品筛选（变更 iteration-5 #760）：在候选集内用与 OpenSearch 同一判定过滤；候选仍按关键词与类目取（上限 200），
+     *     降级结果本就可能不完整
+     */
+    SearchResultView search(
+            SearchQuery q,
+            String keyword,
+            Collection<Long> backendCategoryIds,
+            Collection<Long> hiddenFamilyIds,
+            PromotionScopeFilter promotion) {
         if (!permits.tryAcquire()) {
             throw new BizException(SearchError.SEARCH_UNAVAILABLE);
         }
@@ -58,6 +72,7 @@ public class DegradedSearch {
             List<Long> ids = source.searchCandidates(keyword, backendCategoryIds, MAX_CANDIDATES);
             List<ItemDocument> docs = indexer.build(ids).stream()
                     .filter(d -> matches(d, q))
+                    .filter(d -> promotion == null || promotion.matches(d))
                     .filter(d -> hiddenFamilyIds == null || !hiddenFamilyIds.contains(d.familyId()))
                     .toList();
             List<ItemCardView> cards = cards(docs, q.sort());

@@ -110,7 +110,17 @@ class CatalogController {
             boolean relaxedQuery,
             String didYouMean,
             String redirectUrl,
-            boolean degraded) {}
+            boolean degraded,
+            PromotionFilter promotion) {}
+
+    /**
+     * 按活动筛选时的活动说明（变更 iteration-5 #760）：活动生效时返回，结果页标题 “Items in this promotion: {label}”；
+     * 带了 promotion 参数但活动未生效或不存在时为空且结果为空。
+     *
+     * @param id 字符串 id（与其余 id 一致）
+     * @param label 买家可见的活动说明，如 “Save $10 on $150+”
+     */
+    record PromotionFilter(String id, String label) {}
 
     /** @param targetCategoryId 可直达的前台类目（字符串 id），没有为空 */
     record SuggestEntry(String text, String targetCategoryId, String targetCategoryName) {}
@@ -181,8 +191,9 @@ class CatalogController {
 
     @Operation(
             summary = "搜索与类目列表（按款折叠）",
-            description =
-                    "attr 形如 attrId:valueId，可重复；同一属性多个值为“或”，不同属性为“且”。tag 为标签 code，可重复，多个为“且”，只接受买家可见的标签。page × size ≤ 1000，size ≤ 48。")
+            description = "attr 形如 attrId:valueId，可重复；同一属性多个值为“或”，不同属性为“且”。tag 为标签 code，可重复，多个为“且”，只接受买家可见的标签。"
+                    + "promotion 为活动 id（购物车凑单提示 “Shop qualifying items”）：只返回该活动适用范围内的商品，"
+                    + "活动未生效或不存在时返回空结果且 promotion 为空。page × size ≤ 1000，size ≤ 48。")
     @GetMapping("/search")
     ResponseEntity<SearchResponse> search(
             @RequestParam(required = false) String q,
@@ -197,7 +208,8 @@ class CatalogController {
             @RequestParam(required = false) String sort,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "24") int size,
-            @RequestParam(required = false) List<String> tag) {
+            @RequestParam(required = false) List<String> tag,
+            @RequestParam(required = false) String promotion) {
         SearchApi.SearchResultView r = search.search(new SearchApi.SearchQuery(
                 q,
                 categoryId == null || categoryId.isBlank() ? null : parseId(categoryId),
@@ -213,7 +225,8 @@ class CatalogController {
                 sort(sort),
                 page,
                 size,
-                tag == null ? List.of() : tag));
+                tag == null ? List.of() : tag,
+                promotion == null || promotion.isBlank() ? null : parseId(promotion)));
         SearchResponse body = new SearchResponse(
                 r.total(),
                 r.page(),
@@ -230,7 +243,12 @@ class CatalogController {
                 r.relaxedQuery(),
                 r.didYouMean(),
                 r.redirectUrl(),
-                r.degraded());
+                r.degraded(),
+                r.promotion() == null
+                        ? null
+                        : new PromotionFilter(
+                                String.valueOf(r.promotion().id()),
+                                r.promotion().label()));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
     }
 

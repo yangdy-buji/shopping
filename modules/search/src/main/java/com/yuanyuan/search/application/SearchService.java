@@ -4,10 +4,14 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.promotion.api.PromotionQueryApi;
+import com.yuanyuan.promotion.api.PromotionQueryApi.QualifyingScopeView;
+import com.yuanyuan.promotion.api.ScopeRule;
 import com.yuanyuan.search.api.SearchApi;
 import com.yuanyuan.search.api.SearchError;
 import com.yuanyuan.search.api.SortType;
 import com.yuanyuan.search.application.SearchCatalogSource.FrontendCategory;
+import com.yuanyuan.search.domain.PromotionScopeFilter;
 import com.yuanyuan.search.domain.SearchTerms;
 import com.yuanyuan.search.domain.TermRuleSet;
 import com.yuanyuan.search.infrastructure.ItemSearcher;
@@ -16,10 +20,12 @@ import com.yuanyuan.search.infrastructure.ItemSearcher.Result;
 import com.yuanyuan.search.infrastructure.OpenSearchClient.OpenSearchUnavailableException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -50,6 +56,7 @@ class SearchService implements SearchApi {
     private final FeatureFlags flags;
     private final SearchMetrics metrics;
     private final com.yuanyuan.config.api.ExtDefinitionQueryApi definitions;
+    private final PromotionQueryApi promotions;
 
     SearchService(
             ItemSearcher searcher,
@@ -64,7 +71,6 @@ class SearchService implements SearchApi {
         this(searcher, categories, rules, stats, degraded, suggest, sitemap, flags, metrics, null);
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
     SearchService(
             ItemSearcher searcher,
             CategoryCache categories,
@@ -76,7 +82,24 @@ class SearchService implements SearchApi {
             FeatureFlags flags,
             SearchMetrics metrics,
             com.yuanyuan.config.api.ExtDefinitionQueryApi definitions) {
+        this(searcher, categories, rules, stats, degraded, suggest, sitemap, flags, metrics, definitions, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    SearchService(
+            ItemSearcher searcher,
+            CategoryCache categories,
+            TermRuleCache rules,
+            QueryStatRecorder stats,
+            DegradedSearch degraded,
+            SuggestService suggest,
+            SitemapService sitemap,
+            FeatureFlags flags,
+            SearchMetrics metrics,
+            com.yuanyuan.config.api.ExtDefinitionQueryApi definitions,
+            PromotionQueryApi promotions) {
         this.definitions = definitions;
+        this.promotions = promotions;
         this.searcher = searcher;
         this.categories = categories;
         this.rules = rules;
@@ -92,6 +115,16 @@ class SearchService implements SearchApi {
     public SearchResultView search(SearchQuery query) {
         SearchQuery q = visibleTags(query);
         validate(q);
+        PromotionScopeFilter promotion = null;
+        if (q.promotionId() != null) {
+            // 活动未生效或不存在：空结果、不带活动说明（买家端显示“活动已结束”），不退化为不过滤（变更 iteration-5 #760）
+            Optional<PromotionScopeFilter> resolved = promotionFilter(q.promotionId());
+            if (resolved.isEmpty()) {
+                return empty(q);
+            }
+            promotion = resolved.get();
+        }
+        PromotionInfo info = promotion == null ? null : new PromotionInfo(promotion.promotionId(), promotion.label());
         String keyword = keyword(q);
         String normalized = SearchTerms.normalize(keyword);
         TermRuleSet.Applied applied = rules.match(normalized);
@@ -124,10 +157,12 @@ class SearchService implements SearchApi {
         }
         if (flags.isOn(FORCE_DEGRADED_FLAG)) {
             metrics.degraded(SearchMetrics.FORCED);
-            return degraded.search(q, keyword, backend, applied.hiddenFamilyIds());
+            return degraded.search(q, keyword, backend, applied.hiddenFamilyIds(), promotion)
+                    .withPromotion(info);
         }
         try {
-            SearchResultView view = indexed(q, keyword, backend, categoryFacet, applied);
+            SearchResultView view = indexed(q, keyword, backend, categoryFacet, applied, promotion)
+                    .withPromotion(info);
             if (counted) {
                 stats.recordSearch(normalized, view.total() == 0);
             }
@@ -136,8 +171,55 @@ class SearchService implements SearchApi {
             // 只记录原因，不写查询词；降级结果不计入统计（零结果不可信）
             log.warn("search degraded: {}", e.getMessage());
             metrics.degraded(SearchMetrics.UNAVAILABLE);
-            return degraded.search(q, keyword, backend, applied.hiddenFamilyIds());
+            return degraded.search(q, keyword, backend, applied.hiddenFamilyIds(), promotion)
+                    .withPromotion(info);
         }
+    }
+
+    /** 营销活动范围 → 搜索条件；没有营销模块（测试装配）时视为活动不存在。 */
+    private Optional<PromotionScopeFilter> promotionFilter(long promotionId) {
+        if (promotions == null) {
+            return Optional.empty();
+        }
+        return promotions.qualifyingScope(promotionId).map(SearchService::scopeFilter);
+    }
+
+    /**
+     * 与营销 ScopeMatcher 同口径：包含条件取并集，offer 级范围用营销换算好的所属产品；履约类型、排除原样带过来。
+     * 服务子行与订阅续费的限制在搜索里没有对应（服务产品不进索引）。
+     */
+    static PromotionScopeFilter scopeFilter(QualifyingScopeView v) {
+        ScopeRule s = v.scope();
+        boolean restricted = s != null
+                && (nonEmpty(s.categoryIds())
+                        || nonEmpty(s.brandIds())
+                        || nonEmpty(s.productIds())
+                        || nonEmpty(s.offerIds())
+                        || nonEmpty(s.tagCodes()));
+        Set<Long> products = new HashSet<>(v.offerProductIds());
+        Set<Long> excluded = new HashSet<>(v.excludedOfferProductIds());
+        if (s != null && s.productIds() != null) {
+            products.addAll(s.productIds());
+        }
+        if (s != null && s.excludeProductIds() != null) {
+            excluded.addAll(s.excludeProductIds());
+        }
+        return new PromotionScopeFilter(
+                v.promotionId(),
+                v.label(),
+                v.sellerId(),
+                s == null ? null : s.fulfillmentTypes(),
+                restricted,
+                s == null ? null : s.categoryIds(),
+                s == null ? null : s.brandIds(),
+                products,
+                s == null ? null : s.tagCodes(),
+                excluded,
+                s == null ? null : s.excludeTagCodes());
+    }
+
+    private static boolean nonEmpty(Collection<?> c) {
+        return c != null && !c.isEmpty();
     }
 
     private static void validate(SearchQuery q) {
@@ -199,6 +281,7 @@ class SearchService implements SearchApi {
                 && q.fulfillmentType() == null
                 && q.deliveryBy() == null
                 && (q.tags() == null || q.tags().isEmpty())
+                && q.promotionId() == null
                 && (q.sort() == null || q.sort() == SortType.RELEVANCE);
     }
 
@@ -207,10 +290,11 @@ class SearchService implements SearchApi {
             String keyword,
             Collection<Long> backend,
             Map<Long, String> categoryFacet,
-            TermRuleSet.Applied applied) {
+            TermRuleSet.Applied applied,
+            PromotionScopeFilter promotion) {
         SortType sort = q.sort() == null ? SortType.RELEVANCE : q.sort();
         boolean relevance = sort == SortType.RELEVANCE;
-        List<ItemCardView> pinned = relevance ? pinnedCards(q, backend, applied) : List.of();
+        List<ItemCardView> pinned = relevance ? pinnedCards(q, backend, applied, promotion) : List.of();
         List<Long> excluded = new ArrayList<>(applied.hiddenFamilyIds());
         pinned.forEach(c -> excluded.add(c.familyId()));
         // 置顶占据最前面的位置：第 1 页少取、后面的页前移，翻页不重复也不漏
@@ -236,7 +320,8 @@ class SearchService implements SearchApi {
                 excluded,
                 relevance ? applied.boosts() : List.of(),
                 q.tags(),
-                buyerTags());
+                buyerTags(),
+                promotion);
         Result r = searcher.search(strict);
         boolean relaxed = false;
         String didYouMean = null;
@@ -258,7 +343,8 @@ class SearchService implements SearchApi {
     }
 
     /** 置顶商品：同样要满足当前筛选，不可索引的自然跳过；按配置顺序，同款只留第一个。翻页也要算（决定排除与偏移）。 */
-    private List<ItemCardView> pinnedCards(SearchQuery q, Collection<Long> backend, TermRuleSet.Applied applied) {
+    private List<ItemCardView> pinnedCards(
+            SearchQuery q, Collection<Long> backend, TermRuleSet.Applied applied, PromotionScopeFilter promotion) {
         if (applied.pinnedProductIds().isEmpty()) {
             return List.of();
         }
@@ -283,7 +369,8 @@ class SearchService implements SearchApi {
                 applied.hiddenFamilyIds(),
                 List.of(),
                 q.tags(),
-                null));
+                null,
+                promotion));
         List<ItemCardView> out = new ArrayList<>();
         for (Long id : ids) {
             r.items().stream()
@@ -316,7 +403,8 @@ class SearchService implements SearchApi {
                 c.excludedFamilyIds(),
                 c.boosts(),
                 c.tags(),
-                c.tagFacet());
+                c.tagFacet(),
+                c.promotion());
     }
 
     private static SearchResultView empty(SearchQuery q) {
@@ -433,7 +521,7 @@ class SearchService implements SearchApi {
                 }
                 backend = tree.backendCategoryIds(frontendCategoryId);
             }
-            return indexed(q, keyword(q), backend, new LinkedHashMap<>(), TermRuleSet.Applied.NONE)
+            return indexed(q, keyword(q), backend, new LinkedHashMap<>(), TermRuleSet.Applied.NONE, null)
                     .items();
         } catch (BizException | OpenSearchUnavailableException e) {
             return List.of();

@@ -2,13 +2,14 @@
 
 import { lineAttrText } from "@/lib/trade";
 import { ApiError } from "@yuanyuan/api-client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
 import { amount, track } from "@/lib/analytics";
 import { useSession } from "@/lib/session";
-import { children, data, findAction, messagesFor, toAction, tradeApi, type Action, type MoneyData, type PageComponent } from "@/lib/trade";
+import { children, data, findAction, messagesFor, qualifyingItemsHref, toAction, tradeApi, type Action, type MoneyData, type PageComponent, type PromoHintData } from "@/lib/trade";
 import { usePage } from "@/lib/use-page";
 import { LineAttrEditor, type AttrChoice } from "./line-attr-editor";
 import { Messages, MoneyText, QuantityStepper } from "./parts";
@@ -153,7 +154,7 @@ export function CartView() {
 
 function ShopGroup({ page, shop, apply }: { page: NonNullable<ReturnType<typeof usePage>["page"]>; shop: PageComponent; apply: (a: Action[]) => void }) {
   const t = useTranslations("trade.cartView");
-  const d = data<{ shopName?: string; deliveryNote?: string; promotionHints?: { kind?: string; text?: string }[] }>(shop);
+  const d = data<{ shopName?: string; deliveryNote?: string; promotionHints?: PromoHintData[] }>(shop);
   // 凑单提示（营销满减差额，文案已按页面语言解析，iteration-4 #331）
   const hints = (d.promotionHints ?? []).filter((h) => h.text);
   const select = findAction(shop, "SELECT_SHOP");
@@ -173,9 +174,23 @@ function ShopGroup({ page, shop, apply }: { page: NonNullable<ReturnType<typeof 
       </div>
       {hints.length > 0 && (
         <ul className="space-y-1 text-sm text-success-700" aria-label={t("promotions")}>
-          {hints.map((h) => (
-            <li key={h.text}>{h.text}</li>
-          ))}
+          {hints.map((h) => {
+            // 有活动 id 时链接到活动商品（搜索按活动筛选，变更 iteration-5 #760）；旧报价没有 id 不带链接
+            const href = qualifyingItemsHref(h);
+            return (
+              <li key={h.text} data-testid="promo-hint">
+                {h.text}
+                {href && (
+                  <>
+                    {" "}
+                    <Link className="font-medium text-brand-600 underline" href={href}>
+                      {t("shopQualifyingItems")}
+                    </Link>
+                  </>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
       {children(page, shop.id ?? "").map((l) => (

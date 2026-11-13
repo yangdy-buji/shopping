@@ -2044,7 +2044,7 @@
     },
     "/api/buyer/v1/catalog/search": {
       "get": {
-        "description": "attr 形如 attrId:valueId，可重复；同一属性多个值为“或”，不同属性为“且”。tag 为标签 code，可重复，多个为“且”，只接受买家可见的标签。page × size ≤ 1000，size ≤ 48。",
+        "description": "attr 形如 attrId:valueId，可重复；同一属性多个值为“或”，不同属性为“且”。tag 为标签 code，可重复，多个为“且”，只接受买家可见的标签。promotion 为活动 id（购物车凑单提示 “Shop qualifying items”）：只返回该活动适用范围内的商品，活动未生效或不存在时返回空结果且 promotion 为空。page × size ≤ 1000，size ≤ 48。",
         "operationId": "search",
         "parameters": [
           {
@@ -2162,6 +2162,14 @@
               "items": {
                 "type": "string"
               }
+            }
+          },
+          {
+            "in": "query",
+            "name": "promotion",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -9724,6 +9732,17 @@
           }
         }
       },
+      "PromotionFilter": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
       "PromotionTagItem": {
         "type": "object",
         "properties": {
@@ -10363,6 +10382,9 @@
           "page": {
             "type": "integer",
             "format": "int32"
+          },
+          "promotion": {
+            "$ref": "#/components/schemas/PromotionFilter"
           },
           "redirectUrl": {
             "type": "string"

@@ -67,6 +67,68 @@ class ItemSearcherTest {
 
     final JsonMapper json = JsonMapper.builder().build();
 
+    private static ItemSearcher.Criteria promoted(com.yuanyuan.search.domain.PromotionScopeFilter p) {
+        return new ItemSearcher.Criteria(
+                null,
+                false,
+                null,
+                null,
+                null,
+                null,
+                null,
+                false,
+                null,
+                null,
+                null,
+                SortType.RELEVANCE,
+                0,
+                24,
+                null,
+                false,
+                List.of(),
+                List.of(),
+                List.of(),
+                null,
+                p);
+    }
+
+    /** 活动商品筛选（变更 iteration-5 #760）：卖家与履约类型为 filter，排除为 must_not，包含条件取并集（至少命中一个）。 */
+    @Test
+    void promotionScopeBecomesOneBoolClause() {
+        var p = new com.yuanyuan.search.domain.PromotionScopeFilter(
+                42L,
+                "Save $10 on $150+",
+                1L,
+                java.util.Set.of("PHYSICAL"),
+                true,
+                java.util.Set.of(10L),
+                java.util.Set.of(20L),
+                java.util.Set.of(30L),
+                java.util.Set.of("plat.kitchen"),
+                java.util.Set.of(31L),
+                java.util.Set.of("plat.final_sale"));
+        String body = new ItemSearcher(null, json).buildRequest(promoted(p)).toString();
+        assertThat(body)
+                .contains("{\"bool\":{\"filter\":[{\"term\":{\"seller_ids\":\"1\"}},"
+                        + "{\"terms\":{\"fulfillment_types\":[\"PHYSICAL\"]}}],"
+                        + "\"must_not\":[{\"terms\":{\"product_id\":[\"31\"]}},{\"terms\":{\"ext_tags\":[\"plat.final_sale\"]}}],"
+                        + "\"should\":[{\"terms\":{\"category_ids\":[\"10\"]}},{\"terms\":{\"brand_id\":[\"20\"]}},"
+                        + "{\"terms\":{\"product_id\":[\"30\"]}},{\"terms\":{\"ext_tags\":[\"plat.kitchen\"]}}],"
+                        + "\"minimum_should_match\":1}}");
+    }
+
+    @Test
+    void storeWidePromotionOnlyPinsTheSeller() {
+        var store = new com.yuanyuan.search.domain.PromotionScopeFilter(
+                7L, "Free shipping", 1L, null, false, null, null, null, null, null, null);
+        assertThat(new ItemSearcher(null, json).buildRequest(promoted(store)).toString())
+                .contains("{\"bool\":{\"filter\":[{\"term\":{\"seller_ids\":\"1\"}}]}}");
+        var gone = new com.yuanyuan.search.domain.PromotionScopeFilter(
+                8L, "Save", 1L, null, true, null, null, null, null, null, null);
+        assertThat(new ItemSearcher(null, json).buildRequest(promoted(gone)).toString())
+                .contains("{\"bool\":{\"filter\":[{\"term\":{\"seller_ids\":\"1\"}},{\"match_none\":{}}]}}");
+    }
+
     @Test
     void didYouMeanReplacesMisspelledWords() {
         assertThat(

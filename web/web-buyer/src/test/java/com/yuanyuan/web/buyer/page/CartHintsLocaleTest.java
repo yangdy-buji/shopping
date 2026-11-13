@@ -36,11 +36,27 @@ class CartHintsLocaleTest {
         assertThat(fr).singleElement().satisfies(d -> {
             assertThat(d.get("text")).isEqualTo("Encore 6.03 $ pour économiser 5.00 $");
             assertThat(d.get("kind")).isEqualTo("ORDER_PROMO");
+            // 活动 id 以字符串带给买家端（“Shop qualifying items” 链接，iteration-5 #760）
+            assertThat(d.get("promotionId")).isEqualTo("9");
         });
 
         CartApi.CartShopGroup legacy = new CartApi.CartShopGroup(1L, null, List.of(), List.of("Old hint"));
         assertThat(CartPageAssembler.hints(legacy, new ComponentProvider.PageContext(1L, null, Map.of()), i18n))
                 .singleElement()
-                .satisfies(d -> assertThat(d.get("text")).isEqualTo("Old hint"));
+                .satisfies(d -> {
+                    assertThat(d.get("text")).isEqualTo("Old hint");
+                    // 旧式字符串提示（缓存的旧报价）没有活动 id：不带链接
+                    assertThat(d.get("promotionId")).isNull();
+                });
+    }
+
+    @Test
+    void structuredHintWithoutPromotionIdHasNoLink() {
+        ShopMessages i18n = new ShopMessages(new StaticMessageSource());
+        CartApi.PromoHint hint = new CartApi.PromoHint(
+                "SHIPPING_PROMO", null, Money.usd("5.00"), Money.usd("6.99"), "Spend $5.00 more", null, List.of());
+        assertThat(CartPageAssembler.hints(List.of(hint), new ComponentProvider.PageContext(1L, null, Map.of()), i18n))
+                .singleElement()
+                .satisfies(d -> assertThat(d.get("promotionId")).isNull());
     }
 }

@@ -22,7 +22,7 @@
 - `PromotionCalcApi` 追加（default）：`checkGiftReturn(GiftReturnQuery)`（售后退赠试算）、`onRefund(RefundNotice)`（整单全额退款返还券，正常由 AftersaleRefunded 驱动）；行级分摊仍是 `LineAllocation`（部分退款按交易明细与 RefundCalculator.split，不另设查询）
 - `BuyerCouponApi`（web-buyer）：`listClaimable`、`claim`、`redeemCode`、`myCoupons`、`promotionTags`
 - `PromotionAdminApi`（web-admin 营销中心；客服调赔付券）：活动 `savePromotion` / `changePromotionStatus` / `getPromotion` / `listPromotions`；券模板（含运费券 SHIPPING_OFF）`saveTemplate` / `changeTemplateStatus` / `getTemplate` / `listTemplates`；`issue` / `getIssueBatch`；`issueCompensationCoupon`；优惠码 `generateCodes` / `disableCode`；`voidCoupon`；`stats`
-- `PromotionQueryApi`（搜索）：`tagsByOffers`
+- `PromotionQueryApi`（搜索）：`tagsByOffers`、`qualifyingScope`（#760）
 - 规则 record：`ScopeRule`、`Tier`、`ThresholdRules`、`FreeShippingRule`、`GiftRule`、`GiftOption`、`CouponValidity`、`AudienceRule`；枚举 `PromotionType`、`PromotionStatus`、`Distribution`、`CouponSource`、`CouponStatus`、`ValidityType`、`GiftTrigger`、`CouponTab`、`TemplateStatus`、`CodeKind`
 - `PromotionError` 追加 10 个码（PROMO_PROMOTION_NOT_FOUND、PROMO_TEMPLATE_EXHAUSTED、PROMO_BUDGET_REQUIRED、PROMO_RULE_INVALID 等）
 - 事件（shop-events `events.promotion`）：`PromotionChanged`、`CouponIssued`、`CouponExpiring`、`BudgetAlert`、`GiftQuotaExhausted`、`CouponReturned`
@@ -81,3 +81,7 @@
 
 ## 结算与浏览体验 C1（变更 iteration-5 #730–#731）
 - 凑单提示：满减（`QuoteEngine.thresholdNudge`）与包邮（`ShippingPromoStage`）在活动没有参与行时不提示；满减文案 key 改为 `promo.nudge.ORDER_PROMO_QUALIFYING`（“Add $X of qualifying items to save $Y”），旧 key 保留给缓存中的旧报价
+
+## 活动商品链接（变更 iteration-5 #760）
+- `PromotionQueryApi.qualifyingScope(promotionId)` → `QualifyingScopeView`（BuyerCouponService）：`PromotionCatalog.activeRow` 与计价同一生效判定（`effective`），未生效为空；label 用 `tagText`（不露运营活动名）；offerIds / excludeOfferIds 经 batchGetOfferSnapshot 换算成产品。调用方：搜索按活动筛选
+- Nudge 的 promotionId 一直都有；买家站据此链接 `/search?promotion={id}`。测试 `application/QualifyingScopeTest`、`domain/QuoteEngineTest`

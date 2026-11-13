@@ -61,6 +61,7 @@ public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
     static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
     static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US);
     static final int MAX_TAG_BATCH = 500;
+    static final int OFFER_BATCH = 200;
 
     private final PromotionCatalog catalog;
     private final CouponIssuer issuer;
@@ -301,6 +302,36 @@ public class BuyerCouponService implements BuyerCouponApi, PromotionQueryApi {
                 }
             }
             out.put(offerId, tags);
+        }
+        return out;
+    }
+
+    @Override
+    public java.util.Optional<QualifyingScopeView> qualifyingScope(long promotionId) {
+        return catalog.activeRow(promotionId, clock.instant()).map(r -> {
+            ScopeRule scope = PromoSupport.scope(r.scope);
+            return new QualifyingScopeView(
+                    r.id,
+                    r.sellerId,
+                    PromotionType.valueOf(r.type),
+                    tagText(r),
+                    Boolean.TRUE.equals(r.includeSalePrice),
+                    scope,
+                    productsOf(scope.offerIds()),
+                    productsOf(scope.excludeOfferIds()));
+        });
+    }
+
+    /** offer → 所属产品（商品模块批量上限 200，分批）。 */
+    private Set<Long> productsOf(Set<Long> offerIds) {
+        if (offerIds == null || offerIds.isEmpty()) {
+            return Set.of();
+        }
+        List<Long> ids = List.copyOf(offerIds);
+        Set<Long> out = new java.util.HashSet<>();
+        for (int i = 0; i < ids.size(); i += OFFER_BATCH) {
+            offers.batchGetOfferSnapshot(ids.subList(i, Math.min(i + OFFER_BATCH, ids.size())))
+                    .forEach(o -> out.add(o.productId()));
         }
         return out;
     }

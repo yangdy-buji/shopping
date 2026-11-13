@@ -195,6 +195,125 @@ class DegradedSearchTest {
                 .isZero();
     }
 
+    /** 换掉圈品相关字段（后台类目路径、卖家、标签、履约类型），其余同 doc。 */
+    static ItemDocument scoped(
+            ItemDocument d, List<Long> categoryPath, List<Long> sellers, List<String> tags, FulfillmentType type) {
+        return new ItemDocument(
+                d.productId(),
+                d.familyId(),
+                d.title(),
+                d.gtin(),
+                d.modelNumber(),
+                d.brandId(),
+                d.brandName(),
+                categoryPath,
+                d.frontendCategoryIds(),
+                d.attrs(),
+                d.minPrice(),
+                d.maxPrice(),
+                d.minStrikePrice(),
+                d.offerCount(),
+                sellers,
+                d.lowestOfferId(),
+                d.inStock(),
+                List.of(type),
+                d.hasInstallService(),
+                d.deliveryModes(),
+                d.sales(),
+                d.ratingAvg(),
+                d.reviewCount(),
+                d.ratingSort(),
+                d.tags(),
+                tags,
+                d.priceHidden(),
+                d.slug(),
+                d.bulletPoints(),
+                d.mainImage(),
+                d.firstOnShelfTime(),
+                d.suggestInputs());
+    }
+
+    /** 活动商品筛选（变更 iteration-5 #760）：降级查询在候选集内用与 OpenSearch 同一判定（PromotionScopeFilter.matches）。 */
+    @Test
+    void promotionScopeFiltersCandidatesLikeScopeMatcher() {
+        ItemDocument inCategoryPath = scoped(
+                doc(1, 1, "5.00", true, false, 7L),
+                List.of(3L, 10L, 11L),
+                List.of(1L),
+                List.of(),
+                FulfillmentType.PHYSICAL);
+        ItemDocument byBrand = scoped(
+                doc(2, 2, "6.00", true, false, 20L), List.of(4L), List.of(1L), List.of(), FulfillmentType.PHYSICAL);
+        ItemDocument byTag = scoped(
+                doc(3, 3, "7.00", true, false, 7L),
+                List.of(4L),
+                List.of(1L),
+                List.of("plat.kitchen"),
+                FulfillmentType.PHYSICAL);
+        ItemDocument outOfScope = scoped(
+                doc(4, 4, "8.00", true, false, 7L), List.of(4L), List.of(1L), List.of(), FulfillmentType.PHYSICAL);
+        ItemDocument excludedProduct = scoped(
+                doc(5, 5, "9.00", true, false, 20L), List.of(4L), List.of(1L), List.of(), FulfillmentType.PHYSICAL);
+        ItemDocument excludedTag = scoped(
+                doc(6, 6, "9.50", true, false, 20L),
+                List.of(4L),
+                List.of(1L),
+                List.of("plat.final_sale"),
+                FulfillmentType.PHYSICAL);
+        ItemDocument otherSeller = scoped(
+                doc(7, 7, "4.00", true, false, 20L), List.of(4L), List.of(2L), List.of(), FulfillmentType.PHYSICAL);
+        ItemDocument voucher = scoped(
+                doc(8, 8, "3.00", true, false, 20L), List.of(4L), List.of(1L), List.of(), FulfillmentType.VOUCHER);
+        ItemDocument byProduct = scoped(
+                doc(9, 9, "2.00", true, false, 7L), List.of(4L), List.of(1L), List.of(), FulfillmentType.PHYSICAL);
+        com.yuanyuan.search.domain.PromotionScopeFilter promo = new com.yuanyuan.search.domain.PromotionScopeFilter(
+                42L,
+                "Save $10 on $150+",
+                1L,
+                java.util.Set.of("PHYSICAL"),
+                true,
+                java.util.Set.of(10L),
+                java.util.Set.of(20L),
+                java.util.Set.of(9L),
+                java.util.Set.of("plat.kitchen"),
+                java.util.Set.of(5L),
+                java.util.Set.of("plat.final_sale"));
+        when(source.searchCandidates(any(), any(), anyInt())).thenReturn(List.of(1L));
+        when(indexer.build(any()))
+                .thenReturn(List.of(
+                        inCategoryPath,
+                        byBrand,
+                        byTag,
+                        outOfScope,
+                        excludedProduct,
+                        excludedTag,
+                        otherSeller,
+                        voucher,
+                        byProduct));
+
+        SearchResultView v = degraded.search(q(SortType.PRICE_ASC, 1, 24), null, null, List.of(), promo);
+
+        assertThat(v.items()).extracting(c -> c.productId()).containsExactly(9L, 1L, 2L, 3L);
+    }
+
+    @Test
+    void unrestrictedPromotionIsTheSellersWholeStore() {
+        com.yuanyuan.search.domain.PromotionScopeFilter store = new com.yuanyuan.search.domain.PromotionScopeFilter(
+                7L, "Free shipping", 1L, null, false, null, null, null, null, null, null);
+        assertThat(store.matches(doc(1, 1, "5.00", true, false, 7L))).isTrue();
+        assertThat(store.matches(scoped(
+                        doc(2, 2, "5.00", true, false, 7L),
+                        List.of(),
+                        List.of(2L),
+                        List.of(),
+                        FulfillmentType.PHYSICAL)))
+                .isFalse();
+        // 有包含条件但换算后为空（圈的 offer 已下架）：不匹配任何商品，而不是退化为全店
+        com.yuanyuan.search.domain.PromotionScopeFilter gone = new com.yuanyuan.search.domain.PromotionScopeFilter(
+                8L, "Save", 1L, null, true, null, null, null, null, null, null);
+        assertThat(gone.matches(doc(1, 1, "5.00", true, false, 7L))).isFalse();
+    }
+
     @Test
     void mysqlFailureIsUnavailable() {
         when(source.searchCandidates(any(), any(), anyInt())).thenThrow(new RuntimeException("db down"));

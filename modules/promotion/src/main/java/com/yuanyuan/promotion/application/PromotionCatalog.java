@@ -49,13 +49,25 @@ class PromotionCatalog {
         if (sellerIds.isEmpty()) {
             return List.of();
         }
+        return promotions.selectList(effective(now).in("seller_id", sellerIds));
+    }
+
+    /**
+     * 单个生效活动（活动商品筛选 PromotionQueryApi.qualifyingScope，变更 iteration-5 #760）：与 {@link #activeRows} 同一生效判定，
+     * 未开始、暂停、已结束、不存在或不是满减 / 包邮的返回空。
+     */
+    java.util.Optional<PromotionRow> activeRow(long promotionId, Instant now) {
+        return java.util.Optional.ofNullable(promotions.selectOne(effective(now).eq("id", promotionId)));
+    }
+
+    /** 生效判定（读时）：ACTIVE 且 start_at ≤ now < end_at 的满减与包邮活动。 */
+    private static QueryWrapper<PromotionRow> effective(Instant now) {
         LocalDateTime t = PromoSupport.ldt(now);
-        return promotions.selectList(new QueryWrapper<PromotionRow>()
+        return new QueryWrapper<PromotionRow>()
                 .eq("status", "ACTIVE")
-                .in("seller_id", sellerIds)
                 .in("`type`", List.of("ORDER_THRESHOLD", "FREE_SHIPPING"))
                 .le("start_at", t)
-                .and(w -> w.isNull("end_at").or().gt("end_at", t)));
+                .and(w -> w.isNull("end_at").or().gt("end_at", t));
     }
 
     List<PromotionRule> active(Instant now, Collection<Long> sellerIds) {

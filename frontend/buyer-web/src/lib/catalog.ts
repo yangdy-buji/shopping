@@ -108,10 +108,17 @@ export function toQuery(c: Criteria, overrides: Partial<Criteria> = {}): URLSear
   return p;
 }
 
+/** 活动商品筛选参数 promotion（变更 iteration-5 #760）：只接受数字 id，其他忽略。 */
+export function promotionParam(sp: PageSearchParams): string | undefined {
+  const v = one(sp.promotion);
+  return v && /^\d{1,19}$/.test(v) ? v : undefined;
+}
+
 /** 后端搜索接口的查询串。 */
-export function toApiQuery(c: Criteria, categoryId?: string): URLSearchParams {
+export function toApiQuery(c: Criteria, categoryId?: string, promotionId?: string): URLSearchParams {
   const p = toQuery(c, { page: 1 });
   if (categoryId) p.set("categoryId", categoryId);
+  if (promotionId) p.set("promotion", promotionId);
   p.set("page", String(c.page));
   p.set("size", String(PAGE_SIZE));
   return p;

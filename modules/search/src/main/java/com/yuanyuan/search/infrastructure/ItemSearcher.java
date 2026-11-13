@@ -5,6 +5,7 @@ import com.yuanyuan.search.api.SearchApi.Facet;
 import com.yuanyuan.search.api.SearchApi.FacetBucket;
 import com.yuanyuan.search.api.SearchApi.ItemCardView;
 import com.yuanyuan.search.api.SortType;
+import com.yuanyuan.search.domain.PromotionScopeFilter;
 import com.yuanyuan.search.domain.TermRuleSet;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -48,6 +49,7 @@ public class ItemSearcher {
      * @param boosts 搜索词干预的提权与降权（只在综合排序生效）
      * @param tags 标签筛选（ext_tags，多个为“且”）
      * @param tagFacet 标签分面只统计这些 code（code → 展示名），为空不出标签分面
+     * @param promotion 活动商品筛选（变更 iteration-5 #760），为空不过滤；没有活动时查询结构不变（快照测试保证）
      */
     public record Criteria(
             String keyword,
@@ -69,7 +71,53 @@ public class ItemSearcher {
             List<Long> excludedFamilyIds,
             List<TermRuleSet.Boost> boosts,
             List<String> tags,
-            Map<String, String> tagFacet) {
+            Map<String, String> tagFacet,
+            PromotionScopeFilter promotion) {
+
+        public Criteria(
+                String keyword,
+                boolean relaxed,
+                Collection<Long> backendCategoryIds,
+                List<Long> brandIds,
+                BigDecimal minPrice,
+                BigDecimal maxPrice,
+                Map<Long, List<Long>> attrFilters,
+                boolean inStockOnly,
+                String fulfillmentType,
+                String deliveryBy,
+                List<Long> productIds,
+                SortType sort,
+                int from,
+                int size,
+                Map<Long, String> categoryFacet,
+                boolean withSuggest,
+                List<Long> excludedFamilyIds,
+                List<TermRuleSet.Boost> boosts,
+                List<String> tags,
+                Map<String, String> tagFacet) {
+            this(
+                    keyword,
+                    relaxed,
+                    backendCategoryIds,
+                    brandIds,
+                    minPrice,
+                    maxPrice,
+                    attrFilters,
+                    inStockOnly,
+                    fulfillmentType,
+                    deliveryBy,
+                    productIds,
+                    sort,
+                    from,
+                    size,
+                    categoryFacet,
+                    withSuggest,
+                    excludedFamilyIds,
+                    boosts,
+                    tags,
+                    tagFacet,
+                    null);
+        }
 
         public Criteria(
                 String keyword,
@@ -274,6 +322,56 @@ public class ItemSearcher {
         }
         if (c.tags() != null) {
             c.tags().forEach(code -> filter.addObject().putObject("term").put("ext_tags", code));
+        }
+        if (c.promotion() != null) {
+            promotionFilter(filter, c.promotion());
+        }
+    }
+
+    /**
+     * 活动商品筛选（变更 iteration-5 #760）：一个 bool 子句——卖家、履约类型为 filter，排除为 must_not，包含条件为 should（至少命中一个）；
+     * 有包含条件但都为空（如圈的 offer 已下架）时 match_none。判定与 {@link PromotionScopeFilter#matches} 一致。
+     */
+    private static void promotionFilter(ArrayNode filter, PromotionScopeFilter p) {
+        ObjectNode b = filter.addObject().putObject("bool");
+        ArrayNode must = b.putArray("filter");
+        must.addObject().putObject("term").put("seller_ids", String.valueOf(p.sellerId()));
+        if (!p.fulfillmentTypes().isEmpty()) {
+            ArrayNode arr = must.addObject().putObject("terms").putArray("fulfillment_types");
+            p.fulfillmentTypes().stream().sorted().forEach(arr::add);
+        }
+        if (!p.excludeProductIds().isEmpty() || !p.excludeTagCodes().isEmpty()) {
+            ArrayNode not = b.putArray("must_not");
+            if (!p.excludeProductIds().isEmpty()) {
+                terms(not, "product_id", p.excludeProductIds().stream().sorted().toList());
+            }
+            if (!p.excludeTagCodes().isEmpty()) {
+                ArrayNode arr = not.addObject().putObject("terms").putArray("ext_tags");
+                p.excludeTagCodes().stream().sorted().forEach(arr::add);
+            }
+        }
+        if (!p.restricted()) {
+            return;
+        }
+        ArrayNode should = b.putArray("should");
+        if (!p.categoryIds().isEmpty()) {
+            terms(should, "category_ids", p.categoryIds().stream().sorted().toList());
+        }
+        if (!p.brandIds().isEmpty()) {
+            terms(should, "brand_id", p.brandIds().stream().sorted().toList());
+        }
+        if (!p.productIds().isEmpty()) {
+            terms(should, "product_id", p.productIds().stream().sorted().toList());
+        }
+        if (!p.tagCodes().isEmpty()) {
+            ArrayNode arr = should.addObject().putObject("terms").putArray("ext_tags");
+            p.tagCodes().stream().sorted().forEach(arr::add);
+        }
+        if (should.isEmpty()) {
+            b.remove("should");
+            must.addObject().putObject("match_none");
+        } else {
+            b.put("minimum_should_match", 1);
         }
     }
 

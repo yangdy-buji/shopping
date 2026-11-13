@@ -239,6 +239,8 @@ class QuoteEngineTest {
                 assertThat(n.sellerId()).isEqualTo(1L);
                 assertThat(n.messageKey()).isEqualTo("promo.nudge.ORDER_PROMO_QUALIFYING");
                 assertThat(n.args()).containsExactly("6.03", "5.00");
+                // 活动 id 随提示带到买家端，链接 /search?promotion={id}（“Shop qualifying items”，iteration-5 #760）
+                assertThat(n.promotionId()).isEqualTo(1L);
             });
         }
 
@@ -849,6 +851,7 @@ class QuoteEngineTest {
                 assertThat(n.sellerId()).isEqualTo(1L);
                 assertThat(n.messageKey()).isEqualTo("promo.nudge.SHIPPING_PROMO");
                 assertThat(n.text()).isEqualTo("Spend $5.00 more for free shipping");
+                assertThat(n.promotionId()).isEqualTo(5L);
             });
         }
 
