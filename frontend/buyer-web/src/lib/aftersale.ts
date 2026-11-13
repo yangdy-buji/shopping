@@ -104,6 +104,24 @@ export function progressDone(status: string | undefined, ship?: ProgressFacts): 
  * 退款预估（变更 iteration-5 #744）：取后端按件给出的预估（与提交时同一算法），前端不折算金额；
  * 补发为 0；后端未给出该件数时为空（不显示金额）。
  */
+export type AfsLog = S["AfsLog"];
+
+/**
+ * 买家看到的售后历史：相邻两条动作相同、都没有正文 / 凭证 / 金额且在同一分钟内的，只显示一条（UAT 复核，变更 iteration-5 #764）。
+ * 后端同一动作可能连记两条（如首扫一条带运单号、首扫即退一条带内部说明），按动作映射文案、不露内部说明后（#740）在买家侧看起来重复。
+ */
+export function collapseRepeats(timeline: AfsLog[] | undefined): AfsLog[] {
+  const out: AfsLog[] = [];
+  const minute = (at?: string) => (at ? Math.floor(new Date(at).getTime() / 60000) : NaN);
+  const bare = (l: AfsLog) => !l.content && !(l.evidenceUrls ?? []).length && !l.proposedAmount;
+  for (const l of timeline ?? []) {
+    const prev = out[out.length - 1];
+    if (prev && bare(prev) && bare(l) && prev.action === l.action && minute(prev.at) === minute(l.at)) continue;
+    out.push(l);
+  }
+  return out;
+}
+
 export function refundEstimate(el: Pick<AfsEligibility, "refundByQuantity">, type: string, quantity: number): string | undefined {
   if (type === "RESHIP") return "0.00";
   return el.refundByQuantity?.[quantity - 1]?.amount;
