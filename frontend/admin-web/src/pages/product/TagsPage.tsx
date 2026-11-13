@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type AdminComponents, errorMessage, request } from "@yuanyuan/api-client";
 import { Alert, App, Button, Card, Checkbox, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
+import { label } from "../../dict";
 import { useStaffSession } from "../../session";
 import { t as tr } from "../../i18n";
 
@@ -19,6 +20,9 @@ const STATUS: Record<string, { label: string; color: string }> = {
   DEPRECATED: { label: tr("已废弃（存量生效）"), color: "orange" },
   RETIRED: { label: tr("已退役"), color: "red" },
 };
+/** 实例标签的来源与状态（entity_tag / order_tag，变更 iteration-5 #758）。 */
+export const TAG_SOURCE: Record<string, string> = { OPS: tr("运营"), SELLER: tr("商家"), SYSTEM: tr("系统"), RULE: tr("规则打标") };
+export const TAG_STATUS: Record<string, string> = { ACTIVE: tr("生效中"), REVOKED: tr("已撤标") };
 const CAPABILITY: Record<string, string> = {
   SEARCHABLE: tr("不可搜索"),
   CARTABLE: tr("不可加购"),
@@ -326,8 +330,8 @@ function InstancesTab() {
             columns={[
               { title: tr("标签"), dataIndex: "code", render: (c: string) => <code>{c}</code> },
               { title: tr("值"), dataIndex: "value", render: (v: string) => v || "—" },
-              { title: tr("来源"), dataIndex: "source" },
-              { title: tr("状态"), dataIndex: "status" },
+              { title: tr("来源"), dataIndex: "source", render: (v?: string) => label(TAG_SOURCE, v) },
+              { title: tr("状态"), dataIndex: "status", render: (v?: string) => label(TAG_STATUS, v) },
               { title: tr("到期"), dataIndex: "expireAt", render: (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "—") },
               {
                 title: tr("操作"),

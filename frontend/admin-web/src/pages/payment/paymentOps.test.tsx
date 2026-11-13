@@ -161,9 +161,12 @@ describe("支付与退款", () => {
         path: "/api/admin/v1/payment/orders/PAY1",
         body: {
           order: { payNo: "PAY1" },
-          transactions: [{ txnNo: "TXN1", status: "SUCCEEDED", cardBrand: "visa", cardLast4: "4242", savedMethod: true }],
+          transactions: [
+            { txnNo: "TXN1", status: "SUCCEEDED", cardBrand: "visa", cardLast4: "4242", savedMethod: true },
+            { txnNo: "TXN0", status: "FAILED", failCode: "CARD_DECLINED" },
+          ],
           flows: [{ flowNo: "FL1", type: "FEE", direction: -1, amount: { amount: "3.48" }, provider: "stripe", reconciled: true }],
-          refunds: [],
+          refunds: [{ refundNo: "RF9", bizType: "DUPLICATE_PAYMENT", bizNo: "TXN2", amount: { amount: "1.00" }, status: "SUCCEEDED" }],
         },
       },
       {
@@ -179,7 +182,13 @@ describe("支付与退款", () => {
     fireEvent.click(await screen.findByRole("button", { name: "PAY1" }));
     const drawer = await lastDialog();
     expect(await within(drawer).findByText("visa ••4242")).toBeTruthy();
-    expect(within(drawer).getByText("FEE")).toBeTruthy();
+    // 尝试状态、失败原因、流水类型、退款业务走字典（变更 iteration-5 #758）
+    expect(within(drawer).getByText("手续费")).toBeTruthy();
+    expect(within(drawer).getByText("失败")).toBeTruthy();
+    expect(within(drawer).getByText("卡被拒（CARD_DECLINED）")).toBeTruthy();
+    expect(within(drawer).getByText("重复支付退款 TXN2")).toBeTruthy();
+    expect(within(drawer).queryByText("FEE")).toBeNull();
+    expect(within(drawer).queryByText("SUCCEEDED")).toBeNull();
   });
 });
 

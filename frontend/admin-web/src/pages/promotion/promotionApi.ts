@@ -72,6 +72,15 @@ export const COUPON_STATUS: Record<string, string> = {
   VOIDED: tr("已作废"),
 };
 
+/** 券来源（CouponSource）与优惠码状态走字典显示（变更 iteration-5 #758）。 */
+export const COUPON_SOURCE: Record<string, string> = {
+  CLAIM: tr("买家领取"),
+  ISSUE: tr("系统发放"),
+  CODE: tr("优惠码兑换"),
+  COMPENSATION: tr("客服赔付"),
+};
+export const CODE_STATUS: Record<string, string> = { ACTIVE: tr("可用"), DISABLED: tr("已停用"), EXHAUSTED: tr("已兑完") };
+
 export function usd(amount?: string | null): Money | undefined {
   return amount && amount.trim() !== "" ? { amount: amount.trim(), currency: "USD" } : undefined;
 }

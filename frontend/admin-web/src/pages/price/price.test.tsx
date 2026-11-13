@@ -32,7 +32,9 @@ const overview = {
 };
 
 const logs = {
-  items: [{ id: "9", priceType: "REGULAR", oldAmount: usd("100.00"), newAmount: usd("120.00"), effectiveAt: "2026-11-10T08:00:00Z", source: "FORM", operatorId: "1", reason: "test", priceVersion: "3" }],
+  items: [{ id: "9", priceType: "REGULAR", oldAmount: usd("100.00"), newAmount: usd("120.00"), effectiveAt: "2026-11-10T08:00:00Z", source: "FORM", operatorId: "1", reason: "test", priceVersion: "3" },
+    { id: "10", priceType: "SALE", oldAmount: usd("90.00"), newAmount: usd("120.00"), effectiveAt: "2026-11-11T08:00:00Z", source: "SCHEDULE", operatorId: "0", reason: "sale ended", priceVersion: "4" },
+  ],
   total: 1,
   page: 1,
   size: 20,
@@ -93,6 +95,12 @@ describe("价格管理", () => {
     expect(screen.getByText("可展示")).toBeTruthy();
     expect(screen.getByText("待核验")).toBeTruthy();
     expect(await screen.findByText("$100.00")).toBeTruthy();
+    // 改价来源与系统原因走字典，运营填写的原因原样显示（变更 iteration-5 #758）
+    expect(screen.getByText("后台表单")).toBeTruthy();
+    expect(screen.getByText("定时生效")).toBeTruthy();
+    expect(screen.getAllByText("限时价结束").length).toBeGreaterThan(0);
+    expect(screen.getByText("test")).toBeTruthy();
+    expect(screen.queryByText("SCHEDULE")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "划线价证据" }));
     expect(await screen.findByText("2026-11-10")).toBeTruthy();
@@ -207,7 +215,7 @@ describe("价格管理", () => {
         path: `${P}/approvals`,
         body: {
           items: [
-            { id: "77", offerId: "101", priceType: "REGULAR", currentAmount: usd("100.00"), newAmount: usd("120.00"), hits: ["RISE_OVER_LIMIT"], operatorId: "1", createdAt: "2026-11-10T08:00:00Z" },
+            { id: "77", offerId: "101", priceType: "REGULAR", currentAmount: usd("100.00"), newAmount: usd("120.00"), hits: ["RISE_OVER_LIMIT"], source: "BATCH", operatorId: "1", reason: "Holiday", createdAt: "2026-11-10T08:00:00Z" },
             { id: "78", offerId: "102", priceType: "SALE", newAmount: usd("10.00"), hits: [], operatorId: "2" },
           ],
           total: 2,
@@ -218,6 +226,8 @@ describe("价格管理", () => {
     );
     renderPage(<ApprovalsPanel />);
     expect(await screen.findByText("涨幅超限")).toBeTruthy();
+    expect(screen.getByText("批量改价")).toBeTruthy();
+    expect(screen.getByText("Holiday")).toBeTruthy();
     const [first, second] = screen.getAllByRole("button", { name: /通\s*过/ });
     fireEvent.click(first);
     expect(await screen.findByText("已通过，价格已生效")).toBeTruthy();

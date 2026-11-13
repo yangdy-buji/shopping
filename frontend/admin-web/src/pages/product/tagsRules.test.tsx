@@ -102,13 +102,21 @@ describe("标签与扩展属性", () => {
       },
       {
         path: "/api/admin/v1/tags/entities/OFFER/77",
-        body: [{ entityType: "OFFER", entityId: "77", code: "plat.no_search", value: "", source: "OPS", status: "ACTIVE" }],
+        body: [
+          { entityType: "OFFER", entityId: "77", code: "plat.no_search", value: "", source: "OPS", status: "ACTIVE" },
+          { entityType: "OFFER", entityId: "77", code: "plat.final_sale", value: "", source: "RULE", status: "REVOKED" },
+        ],
       },
     );
     renderPage(<TagsPage />);
     fireEvent.click(await screen.findByRole("tab", { name: "打标" }));
     fireEvent.change(await screen.findByLabelText("实体 ID"), { target: { value: "77" } });
     fireEvent.click(screen.getByRole("button", { name: /查\s*询/ }));
+    // 来源与状态走字典（变更 iteration-5 #758）
+    expect(await screen.findByText("规则打标")).toBeTruthy();
+    expect(screen.getByText("生效中")).toBeTruthy();
+    expect(screen.getByText("已撤标")).toBeTruthy();
+    expect(screen.queryByText("RULE")).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: /撤\s*标/ }));
     await waitFor(() => expect(calls.some((c) => c.method === "DELETE")).toBe(true));
   });
@@ -238,6 +246,7 @@ describe("队列与时限", () => {
     );
     renderPage(<CsSettingsPage />);
     expect(await screen.findByText("1:CS_LEAD")).toBeTruthy();
+    expect(screen.getByText("全部渠道")).toBeTruthy(); // 渠道列走字典，* 为全部渠道（变更 iteration-5 #758）
     fireEvent.click(await screen.findByRole("button", { name: /设\s*置/ }));
     fireEvent.click(await screen.findByRole("button", { name: /保\s*存/ }));
     await waitFor(() =>

@@ -3,8 +3,11 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Descriptions, Form, Input, Modal, Popconfirm, Space, Table, Tag } from "antd";
 import { MsrpEvidenceUpload } from "./MsrpPanel";
 import { useState } from "react";
+import { label } from "../../dict";
 import {
+  CHANGE_SOURCE_LABEL,
   HIT_LABEL,
+  priceReasonText,
   PRICE_TYPE_LABEL,
   STRIKE_LABEL,
   money,
@@ -241,9 +244,9 @@ export function OfferPricePanel() {
               { title: tr("原价"), dataIndex: "oldAmount", render: money },
               { title: tr("新价"), dataIndex: "newAmount", render: money },
               { title: tr("生效时间"), dataIndex: "effectiveAt", render: time },
-              { title: tr("来源"), dataIndex: "source" },
+              { title: tr("来源"), dataIndex: "source", render: (v?: string) => label(CHANGE_SOURCE_LABEL, v) },
               { title: tr("操作人"), dataIndex: "operatorId" },
-              { title: tr("原因"), dataIndex: "reason" },
+              { title: tr("原因"), dataIndex: "reason", render: (v?: string) => priceReasonText(v) },
             ]}
           />
         </>

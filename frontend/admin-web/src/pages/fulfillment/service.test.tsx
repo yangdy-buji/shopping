@@ -92,11 +92,20 @@ describe("服务商管理", () => {
       { method: "POST", path: "/api/admin/v1/service/providers/5/suspend", body: { count: 0 } },
     );
     renderPage(<ServiceProvidersPage />);
+    expect((await screen.findAllByText("合作中")).length).toBeGreaterThan(0); // 服务方、资质、技师、时段状态走字典（变更 iteration-5 #758）
     fireEvent.click(await screen.findByRole("button", { name: /管\s?理/ }));
+    expect((await screen.findAllByText("待审核")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("PENDING_REVIEW")).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: /通\s?过/ }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/licenses/71/review"))).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: /暂\s?停/ }));
     await waitFor(() => expect(calls.find((c) => c.path.endsWith("/providers/5/suspend"))?.body).toEqual({ reason: "MANUAL" }));
+    fireEvent.click(screen.getByRole("tab", { name: "技师" }));
+    expect(await screen.findByText("在岗")).toBeTruthy();
+    expect(screen.getAllByText("安装").length).toBeGreaterThan(0); // 技能走服务类型显示名
+    expect(screen.queryByText("INSTALL")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "时段与产能" }));
+    expect(await screen.findByText("开放")).toBeTruthy();
   });
 });
 
@@ -141,7 +150,7 @@ describe("服务工单", () => {
   it("看板按队列查询，打开工单可提货", async () => {
     serve(
       { path: "/api/admin/v1/service/work-orders/WO1/slots", body: [{ slotId: "9", date: "2026-11-08", windowCode: "AM", start: "08:00", end: "12:00", available: true }] },
-      { path: "/api/admin/v1/service/work-orders/WO1", body: { workOrder: order, addressLine: "1 Market St", noShowCount: 0, rescheduleCount: 0, reassignCount: 0, timeline: [{ action: "DISPATCH", toStatus: "DISPATCHED", at: "2026-11-04T00:00:00Z" }] } },
+      { path: "/api/admin/v1/service/work-orders/WO1", body: { workOrder: order, addressLine: "1 Market St", noShowCount: 0, rescheduleCount: 0, reassignCount: 0, timeline: [{ action: "DISPATCH", toStatus: "DISPATCHED", operatorType: "OPS", at: "2026-11-04T00:00:00Z" }] } },
       { path: "/api/admin/v1/service/work-orders", body: { items: [order], total: 1, page: 1, size: 20 } },
       { path: "/api/admin/v1/service/providers", body: [provider] },
       { method: "POST", path: "/api/admin/v1/service/deliveries/DL1/pickup", body: {} },
@@ -149,6 +158,10 @@ describe("服务工单", () => {
     renderPage(<WorkOrdersPage />);
     fireEvent.click(await screen.findByRole("button", { name: /处\s?理/ }));
     expect(await screen.findByText("1 Market St")).toBeTruthy();
+    // 时间线动作、状态、操作人走字典（变更 iteration-5 #758）
+    expect(screen.getByText("派单")).toBeTruthy();
+    expect(screen.getByText("运营")).toBeTruthy();
+    expect(screen.queryByText("DISPATCH")).toBeNull();
     expect(calls.some((c) => c.path.includes("queue=PENDING_DISPATCH"))).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "代录到仓提货" }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/deliveries/DL1/pickup"))).toBe(true));

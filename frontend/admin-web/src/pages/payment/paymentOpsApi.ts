@@ -1,5 +1,6 @@
 import { request, type AdminComponents } from "@yuanyuan/api-client";
 import { qs } from "../../api";
+import { codeText } from "../../dict";
 import { t } from "../../i18n";
 
 type S = AdminComponents["schemas"];
@@ -54,7 +55,38 @@ export const REFUND_FAIL_CODE: Record<string, string> = {
   MANUAL_FAILED: t("人工核对后标记失败"),
 };
 
-export const failCodeText = (code?: string | null) => (!code ? "—" : REFUND_FAIL_CODE[code] ? `${REFUND_FAIL_CODE[code]}（${code}）` : code);
+export const failCodeText = (code?: string | null) => codeText(REFUND_FAIL_CODE, code);
+
+/** 支付尝试状态（TxnStatus）；支付单详情走字典显示（变更 iteration-5 #758）。 */
+export const TXN_STATUS: Record<string, string> = {
+  CREATED: t("已创建"),
+  PROCESSING: t("处理中"),
+  SUCCEEDED: t("成功"),
+  FAILED: t("失败"),
+  CANCELED: t("已取消"),
+};
+
+/** 支付失败原因（标准化 FailReason，pay_transaction.fail_code）；显示“说明（原码）”。 */
+export const PAY_FAIL_REASON: Record<string, string> = {
+  CARD_DECLINED: t("卡被拒"),
+  INSUFFICIENT_FUNDS: t("余额不足"),
+  AUTH_FAILED: t("验证未通过"),
+  AUTH_REQUIRED: t("需买家在线验证"),
+  EXPIRED_CARD: t("卡已过期"),
+  RISK_BLOCKED: t("风控拦截"),
+  CHANNEL_ERROR: t("渠道错误"),
+  UNKNOWN: t("未知原因"),
+};
+
+/** 资金流水类型（pay_flow.type）。 */
+export const FLOW_TYPE: Record<string, string> = {
+  COLLECT: t("收款"),
+  REFUND: t("退款"),
+  FEE: t("手续费"),
+  DISPUTE: t("拒付扣款"),
+  DISPUTE_REVERSAL: t("拒付退回"),
+  PAYOUT: t("提现到银行"),
+};
 
 /** 退款原因：售后退款为售后原因码，其余为业务类型名。 */
 export const refundReasonText = (reason: string | null | undefined, reasonDict: Record<string, string>) =>

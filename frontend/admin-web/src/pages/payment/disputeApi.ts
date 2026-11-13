@@ -31,6 +31,40 @@ export const DISPUTE_STATUS: Record<string, { label: string; color?: string }> =
   INQUIRY_CLOSED: { label: t("问询关闭"), color: "default" },
 };
 
+/**
+ * 拒付原因（渠道原值：Stripe dispute.reason 小写、PayPal reason 大写）；显示“说明（原码）”，原码便于到渠道后台核对（变更 iteration-5 #758）。
+ */
+export const DISPUTE_REASON: Record<string, string> = {
+  bank_cannot_process: t("发卡行无法处理"),
+  check_returned: t("支票被退回"),
+  credit_not_processed: t("未收到应退款项"),
+  customer_initiated: t("买家发起"),
+  debit_not_authorized: t("未授权扣款"),
+  duplicate: t("重复扣款"),
+  fraudulent: t("盗刷 / 欺诈"),
+  general: t("一般争议"),
+  incorrect_account_details: t("账户信息有误"),
+  insufficient_funds: t("余额不足"),
+  noncompliant: t("不符合卡组织规则"),
+  product_not_received: t("未收到货"),
+  product_unacceptable: t("商品不满意 / 与描述不符"),
+  subscription_canceled: t("已取消订阅仍扣款"),
+  unrecognized: t("买家不认识这笔交易"),
+  MERCHANDISE_OR_SERVICE_NOT_RECEIVED: t("未收到货或服务"),
+  MERCHANDISE_OR_SERVICE_NOT_AS_DESCRIBED: t("货物或服务与描述不符"),
+  UNAUTHORISED: t("未授权交易"),
+  CREDIT_NOT_PROCESSED: t("未收到应退款项"),
+  DUPLICATE_TRANSACTION: t("重复扣款"),
+  INCORRECT_AMOUNT: t("金额有误"),
+  PAYMENT_BY_OTHER_MEANS: t("已用其他方式付款"),
+  CANCELED_RECURRING_BILLING: t("已取消的定期扣款"),
+  PROBLEM_WITH_REMITTANCE: t("汇款问题"),
+  OTHER: t("其他"),
+};
+
+/** 证据提交结果。 */
+export const SUBMISSION_STATUS: Record<string, string> = { SENT: t("已提交"), FAILED: t("提交失败") };
+
 /** 证据字段（渠道文本字段）的中文说明；未列出的显示字段名。 */
 export const EVIDENCE_LABELS: Record<string, string> = {
   product_description: t("商品描述"),

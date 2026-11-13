@@ -126,6 +126,9 @@ export const SERVICE_TYPES = [
   { value: "DELIVERY_UPGRADE", label: t("送到指定房间") },
 ];
 
+/** 服务类型显示名（技能、服务区域、工单列表共用）；未登记原样显示。 */
+export const serviceTypeText = (v?: string | null) => (!v ? "—" : (SERVICE_TYPES.find((x) => x.value === v)?.label ?? v));
+
 export const WORK_ORDER_STATUS: Record<string, string> = {
   PENDING_SCHEDULE: t("待预约"),
   SCHEDULED: t("待派单"),
@@ -135,6 +138,62 @@ export const WORK_ORDER_STATUS: Record<string, string> = {
   FAILED: t("失败"),
   CANCELLED: t("已取消"),
 };
+
+/** 工单时间线动作（service_work_order_log.action，含 WorkOrders.log 写入的 REDUCE_QUANTITY）与操作人；服务方、资质、技师、时段状态（变更 iteration-5 #758）。 */
+export const WORK_ORDER_ACTION: Record<string, string> = {
+  CREATE: t("创建"),
+  SCHEDULE: t("预约"),
+  RESCHEDULE: t("改约"),
+  DISPATCH: t("派单"),
+  REASSIGN: t("改派"),
+  START: t("开工"),
+  COMPLETE: t("完工"),
+  NO_SHOW: t("爽约"),
+  FAIL: t("服务失败"),
+  CANCEL: t("取消"),
+  REDUCE_QUANTITY: t("减少数量"),
+  HOLD: t("售后暂停"),
+  RELEASE_HOLD: t("解除暂停"),
+  REDO: t("重做"),
+  ADDRESS_CHANGED: t("地址变更"),
+};
+
+export const WORK_ORDER_OPERATOR: Record<string, string> = {
+  BUYER: t("买家"),
+  TECHNICIAN: t("技师"),
+  OPS: t("运营"),
+  SYSTEM: t("系统"),
+};
+
+export const PROVIDER_STATUS: Record<string, string> = {
+  PENDING_REVIEW: t("待审核"),
+  ACTIVE: t("合作中"),
+  SUSPENDED: t("已暂停"),
+  TERMINATED: t("已终止"),
+};
+
+export const SUSPEND_REASON: Record<string, string> = {
+  LICENSE_EXPIRED: t("资质过期"),
+  QUALITY: t("服务质量"),
+  MANUAL: t("人工暂停"),
+};
+
+export const LICENSE_STATUS: Record<string, string> = {
+  PENDING_REVIEW: t("待审核"),
+  VALID: t("有效"),
+  EXPIRING: t("即将到期"),
+  EXPIRED: t("已过期"),
+  REJECTED: t("已驳回"),
+};
+
+export const TECHNICIAN_STATUS: Record<string, string> = {
+  ACTIVE: t("在岗"),
+  ON_LEAVE: t("休假"),
+  SUSPENDED: t("已暂停"),
+  LEFT: t("已离职"),
+};
+
+export const SLOT_STATUS: Record<string, string> = { OPEN: t("开放"), CLOSED: t("已关闭") };
 
 export const LICENSE_TYPES = ["GENERAL_LIABILITY", "WORKERS_COMP", "STATE_CONTRACTOR", "EPA_608", "STATE_TRADE", "BACKGROUND_CHECK"];
 

@@ -3,7 +3,17 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, Descriptions, Form, Input, InputNumber, Modal, Select, Space, Switch, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
+import { label } from "../../dict";
 import {
+  CONSENT_PURPOSE,
+  CONSENT_SOURCE,
+  CONSENT_STATUS,
+  HOLD_SCOPE,
+  REQUEST_CHANNEL,
+  retainedText,
+  TASK_ACTION,
+  TASK_MODULE,
+  VERIFICATION_STATUS,
   dueTag,
   privacyApi,
   STATUS_LABEL,
@@ -108,7 +118,7 @@ export function RequestsTab() {
         columns={[
           { title: tr("请求号"), dataIndex: "requestNo", render: (no: string) => <Link to={`/privacy/requests/${no}`}>{no}</Link> },
           { title: tr("类型"), dataIndex: "type", render: (t: string) => TYPE_LABEL[t] ?? t },
-          { title: tr("渠道"), dataIndex: "channel" },
+          { title: tr("渠道"), dataIndex: "channel", render: (v?: string) => label(REQUEST_CHANNEL, v) },
           { title: tr("州"), dataIndex: "jurisdiction", render: (v?: string) => v ?? "-" },
           {
             title: tr("状态"),
@@ -204,7 +214,7 @@ export function PrivacyRequestPage() {
             <Tag color={STATUS_LABEL[s.status ?? ""]?.color}>{STATUS_LABEL[s.status ?? ""]?.label ?? s.status}</Tag>
           </Descriptions.Item>
           <Descriptions.Item label={tr("买家 id")}>{s.userId ?? tr("-（游客）")}</Descriptions.Item>
-          <Descriptions.Item label={tr("身份验证")}>{s.verificationStatus}</Descriptions.Item>
+          <Descriptions.Item label={tr("身份验证")}>{label(VERIFICATION_STATUS, s.verificationStatus)}</Descriptions.Item>
           <Descriptions.Item label={tr("收到")}>{time(s.receivedAt)}</Descriptions.Item>
           <Descriptions.Item label={tr("期限")}>
             {time(s.extendedDueAt ?? s.dueAt)} {s.extendedDueAt && <Tag>{tr("已延期：")}{d?.extensionReason}</Tag>}
@@ -230,15 +240,15 @@ export function PrivacyRequestPage() {
         pagination={false}
         dataSource={d?.tasks ?? []}
         columns={[
-          { title: tr("模块"), dataIndex: "module" },
-          { title: tr("动作"), dataIndex: "action" },
+          { title: tr("模块"), dataIndex: "module", render: (v?: string) => label(TASK_MODULE, v) },
+          { title: tr("动作"), dataIndex: "action", render: (v?: string) => label(TASK_ACTION, v) },
           {
             title: tr("状态"),
             dataIndex: "status",
             render: (st: string) => <Tag color={TASK_STATUS[st]?.color}>{TASK_STATUS[st]?.label ?? st}</Tag>,
           },
           { title: tr("处理条数"), dataIndex: "affectedRows", render: (v?: number) => v ?? "-" },
-          { title: tr("保留说明"), dataIndex: "retainedReason", render: (v?: string) => v ?? "-" },
+          { title: tr("保留说明"), dataIndex: "retainedReason", render: (v?: string) => retainedText(v) },
           { title: tr("错误"), dataIndex: "lastError", render: (v?: string) => v ?? "-" },
           {
             title: tr("操作"),
@@ -283,7 +293,7 @@ export function PrivacyRequestPage() {
         </Form>
       </Modal>
       <Modal
-        title={tr("标记任务：{{value}} {{value2}}", { value: marking?.module ?? "", value2: marking?.action ?? "" })}
+        title={tr("标记任务：{{value}} {{value2}}", { value: label(TASK_MODULE, marking?.module), value2: label(TASK_ACTION, marking?.action) })}
         open={marking !== null}
         onCancel={() => setMarking(null)}
         okText={tr("确定")}
@@ -356,7 +366,7 @@ export function HoldsTab() {
         pagination={false}
         columns={[
           { title: tr("编号"), dataIndex: "holdNo" },
-          { title: tr("范围"), render: (_: unknown, h) => `${h.scopeType}：${h.scopeId}` },
+          { title: tr("范围"), render: (_: unknown, h) => `${label(HOLD_SCOPE, h.scopeType)}：${h.scopeId}` },
           { title: tr("原因"), dataIndex: "reason" },
           { title: tr("建立"), dataIndex: "createdAt", render: time },
           {
@@ -437,8 +447,8 @@ export function ConsentsTab() {
             pagination={false}
             dataSource={result.current ?? []}
             columns={[
-              { title: tr("用途"), dataIndex: "purpose" },
-              { title: tr("状态"), dataIndex: "status" },
+              { title: tr("用途"), dataIndex: "purpose", render: (v?: string) => label(CONSENT_PURPOSE, v) },
+              { title: tr("状态"), dataIndex: "status", render: (v?: string) => label(CONSENT_STATUS, v) },
               { title: tr("文案版本"), dataIndex: "textVersion" },
               { title: tr("更新"), dataIndex: "updatedAt", render: time },
             ]}
@@ -451,9 +461,9 @@ export function ConsentsTab() {
             dataSource={result.records ?? []}
             columns={[
               { title: tr("时间"), dataIndex: "createdAt", render: time },
-              { title: tr("用途"), dataIndex: "purpose" },
-              { title: tr("状态"), dataIndex: "status" },
-              { title: tr("来源"), dataIndex: "source" },
+              { title: tr("用途"), dataIndex: "purpose", render: (v?: string) => label(CONSENT_PURPOSE, v) },
+              { title: tr("状态"), dataIndex: "status", render: (v?: string) => label(CONSENT_STATUS, v) },
+              { title: tr("来源"), dataIndex: "source", render: (v?: string) => label(CONSENT_SOURCE, v) },
               { title: tr("文案版本"), dataIndex: "textVersion" },
               { title: "IP", dataIndex: "ipMasked" },
             ]}
@@ -474,7 +484,7 @@ export function InventoryTab() {
       dataSource={inv.data ?? []}
       pagination={false}
       columns={[
-        { title: tr("模块"), dataIndex: "module" },
+        { title: tr("模块"), dataIndex: "module", render: (v?: string) => label(TASK_MODULE, v) },
         { title: tr("表"), dataIndex: "tableName" },
         { title: tr("字段"), dataIndex: "fieldName" },
         { title: tr("类别"), dataIndex: "category" },

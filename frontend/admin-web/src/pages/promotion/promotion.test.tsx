@@ -204,6 +204,8 @@ describe("券模板", () => {
     renderPage(<CodesModal template={templates.items[1]} onClose={() => undefined} />);
     expect(await screen.findByText("WELCOME10")).toBeTruthy();
     expect(screen.getByText("3 / 1000")).toBeTruthy();
+    expect(screen.getByText("可用")).toBeTruthy(); // 码状态走字典（变更 iteration-5 #758）
+    expect(screen.queryByText("ACTIVE")).toBeNull();
     fireEvent.change(screen.getByLabelText("码面"), { target: { value: "save10" } });
     fireEvent.change(screen.getByLabelText("码预算"), { target: { value: "50" } });
     fireEvent.click(screen.getByRole("button", { name: /生\s*成/ }));
@@ -231,7 +233,7 @@ describe("券查询", () => {
         body: {
           items: [
             { couponId: "3", templateId: "9", name: "$5 off", type: "AMOUNT_OFF", purpose: "MARKETING", source: "CLAIM", faceValue: m("5.00"), validTo: "2026-12-31T08:00:00Z", status: "AVAILABLE" },
-            { couponId: "4", templateId: "9", name: "$5 off used", type: "AMOUNT_OFF", purpose: "MARKETING", source: "CLAIM", faceValue: m("5.00"), status: "USED", usedOrderNo: "P1" },
+            { couponId: "4", templateId: "9", name: "$5 off used", type: "AMOUNT_OFF", purpose: "MARKETING", source: "COMPENSATION", faceValue: m("5.00"), status: "USED", usedOrderNo: "P1" },
           ],
           total: 2,
           page: 1,
@@ -244,6 +246,10 @@ describe("券查询", () => {
     fireEvent.click(screen.getByRole("button", { name: /查\s*询/ }));
     expect(await screen.findByText("$5 off used")).toBeTruthy();
     expect(calls[0].path).toContain("buyerId=42");
+    // 券来源走字典（变更 iteration-5 #758）
+    expect(screen.getByText("买家领取")).toBeTruthy();
+    expect(screen.getByText("客服赔付")).toBeTruthy();
+    expect(screen.queryByText("CLAIM")).toBeNull();
     expect(screen.getAllByRole("button", { name: /作\s*废/ })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: /作\s*废/ }));
     fireEvent.click(await screen.findByRole("button", { name: /确\s*定|OK/ }));

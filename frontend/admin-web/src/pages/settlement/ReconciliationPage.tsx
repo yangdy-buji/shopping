@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Card, Col, Input, Row, Space, Statistic, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { adminApi, type ReportDaySummary } from "../../api";
+import { codeText, label } from "../../dict";
 import { laToday, shiftDay } from "./FinanceReportsPage";
 import { t as tr } from "../../i18n";
 
@@ -23,6 +24,23 @@ export const CHECK_NAMES: Record<number, string> = {
   11: tr("超期未发货"),
   12: tr("按旧地址发货"),
 };
+
+/** 差异状态、金额核对项（report AmountRules）与税务补算状态（order_tax_recalc）走字典显示（变更 iteration-5 #758）。 */
+export const DIFF_STATUS: Record<string, string> = { OPEN: tr("待处理"), RESOLVED: tr("已处理"), IGNORED: tr("已忽略") };
+export const AMOUNT_CHECK: Record<string, string> = {
+  PAY_ORDER_AMOUNT: tr("支付单应付 = 父单应付"),
+  PAID_AMOUNT: tr("支付实收 = 父单应付"),
+  COLLECT_FLOW: tr("渠道收款流水 = 父单应付"),
+  LEDGER_RECEIPT: tr("子单付款凭证 = 父单应付"),
+  LEDGER_COLLECT: tr("现金侧收款凭证 = 收款流水"),
+  REFUND_LEDGER: tr("交易退款账本 = 退款单金额"),
+  REFUND_FLOW: tr("渠道退款流水 = 退款单金额"),
+  LEDGER_REFUND: tr("现金侧退款凭证 = 退款单金额"),
+  DUPLICATE_REFUND: tr("重复支付退款额 = 被退交易金额"),
+  DUPLICATE_REFUND_PAID_TXN: tr("重复支付不得退货款交易"),
+  LEDGER_SUSPENSE: tr("待匹配科目日终余额 = 0"),
+};
+export const TAX_RECALC_STATUS: Record<string, string> = { PENDING: tr("待引擎恢复"), QUOTED: tr("已重算待提交"), COMMITTED: tr("已提交") };
 
 /**
  * 资金与结算 · 每日对账（settlement:read，只读）：前一业务日的钱货互锁巡检差异、金额一致性差异、税务补算差异与事件发布登记未完成数，
@@ -78,7 +96,7 @@ export function ReconciliationPage() {
           columns={[
             { title: tr("组合"), dataIndex: "checkNo", render: (n: number) => `#${n} ${CHECK_NAMES[n] ?? ""}` },
             { title: tr("子单号"), dataIndex: "orderNo" },
-            { title: tr("状态"), dataIndex: "status" },
+            { title: tr("状态"), dataIndex: "status", render: (v?: string) => label(DIFF_STATUS, v) },
             { title: tr("快照"), dataIndex: "snapshot", render: (t: string) => <Typography.Text code style={{ fontSize: 12 }}>{t}</Typography.Text> },
           ]}
         />
@@ -90,13 +108,13 @@ export function ReconciliationPage() {
           dataSource={v?.amountDiffs}
           pagination={false}
           columns={[
-            { title: tr("核对项"), dataIndex: "checkCode" },
+            { title: tr("核对项"), dataIndex: "checkCode", render: (v?: string) => codeText(AMOUNT_CHECK, v) },
             { title: tr("父单号"), dataIndex: "parentOrderNo" },
             { title: tr("单据"), dataIndex: "refNo" },
             { title: tr("基准"), render: (_, r) => fmt(r.expected) },
             { title: tr("实际"), render: (_, r) => fmt(r.actual) },
             { title: tr("差额"), render: (_, r) => fmt(r.difference) },
-            { title: tr("状态"), dataIndex: "status" },
+            { title: tr("状态"), dataIndex: "status", render: (v?: string) => label(DIFF_STATUS, v) },
           ]}
         />
       </Card>
@@ -109,7 +127,7 @@ export function ReconciliationPage() {
           columns={[
             { title: tr("子单号"), dataIndex: "orderNo" },
             { title: tr("州"), dataIndex: "shipToState" },
-            { title: tr("状态"), dataIndex: "status" },
+            { title: tr("状态"), dataIndex: "status", render: (v?: string) => label(TAX_RECALC_STATUS, v) },
             { title: tr("估算"), render: (_, r) => fmt(r.estimated) },
             { title: tr("重算"), render: (_, r) => fmt(r.recalculated) },
             { title: tr("差异"), render: (_, r) => fmt(r.difference) },

@@ -2,8 +2,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, Drawer, Form, Input, Modal, Space, Table, Tag } from "antd";
 import { useState } from "react";
+import { codeText, label } from "../../dict";
 import {
+  FULFILLMENT_TYPE_LABELS,
   POOL_STATUS_LABELS,
+  VIRTUAL_FAILURE_LABELS,
   credentialApi,
   type CredentialPoolItem,
   type CredentialPoolRow,
@@ -119,8 +122,8 @@ export function CredentialPoolPage() {
           locale={{ emptyText: t("没有待处理的发放异常") }}
           columns={[
             { title: t("子单"), dataIndex: "orderNo" },
-            { title: t("类型"), dataIndex: "type" },
-            { title: t("原因"), dataIndex: "lastError" },
+            { title: t("类型"), dataIndex: "type", render: (v?: string) => label(FULFILLMENT_TYPE_LABELS, v) },
+            { title: t("原因"), dataIndex: "lastError", render: (v?: string) => codeText(VIRTUAL_FAILURE_LABELS, v) },
             { title: t("已重试"), dataIndex: "retryCount" },
             {
               title: t("下次自动重试"),

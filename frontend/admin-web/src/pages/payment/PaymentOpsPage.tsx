@@ -21,10 +21,14 @@ import {
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { useStaffSession } from "../../session";
+import { codeText, label } from "../../dict";
 import { AFS_REASON } from "../aftersale/aftersaleApi";
 import {
   ATTEMPT_STATUS,
   failCodeText,
+  FLOW_TYPE,
+  PAY_FAIL_REASON,
+  TXN_STATUS,
   money,
   OFFLINE_CHANNELS,
   PAY_STATUS,
@@ -387,12 +391,12 @@ function OrderDrawer({ payNo, onClose }: { payNo: string; onClose: () => void })
             dataSource={d.transactions}
             columns={[
               { title: tr("流水号"), dataIndex: "txnNo" },
-              { title: tr("状态"), dataIndex: "status" },
+              { title: tr("状态"), dataIndex: "status", render: (v?: string) => label(TXN_STATUS, v) },
               { title: tr("金额"), dataIndex: "amount", render: money },
               { title: tr("卡"), render: (_, t) => (t.cardLast4 ? `${t.cardBrand ?? ""} ••${t.cardLast4}` : "—") },
               { title: tr("已保存的卡"), dataIndex: "savedMethod", render: (v: boolean) => (v ? tr("是") : "") },
               { title: tr("已退"), dataIndex: "refundedAmount", render: money },
-              { title: tr("失败码"), dataIndex: "failCode", render: (v?: string) => v ?? "—" },
+              { title: tr("失败原因"), dataIndex: "failCode", render: (v?: string) => codeText(PAY_FAIL_REASON, v) },
               { title: tr("时间"), dataIndex: "createdAt", render: time },
             ]}
           />
@@ -403,7 +407,7 @@ function OrderDrawer({ payNo, onClose }: { payNo: string; onClose: () => void })
             pagination={false}
             dataSource={d.flows}
             columns={[
-              { title: tr("类型"), dataIndex: "type" },
+              { title: tr("类型"), dataIndex: "type", render: (v?: string) => label(FLOW_TYPE, v) },
               { title: tr("方向"), dataIndex: "direction", render: (v: number) => (v > 0 ? tr("流入") : tr("流出")) },
               { title: tr("金额"), dataIndex: "amount", render: money },
               { title: tr("渠道"), dataIndex: "provider" },
@@ -420,7 +424,7 @@ function OrderDrawer({ payNo, onClose }: { payNo: string; onClose: () => void })
             dataSource={d.refunds}
             columns={[
               { title: tr("退款单号"), dataIndex: "refundNo" },
-              { title: tr("业务"), render: (_, r) => `${r.bizType ?? ""} ${r.bizNo ?? ""}` },
+              { title: tr("业务"), render: (_, r) => `${REFUND_BIZ_TYPE[r.bizType ?? ""] ?? r.bizType ?? ""} ${r.bizNo ?? ""}` },
               { title: tr("金额"), dataIndex: "amount", render: money },
               {
                 title: tr("状态"),
