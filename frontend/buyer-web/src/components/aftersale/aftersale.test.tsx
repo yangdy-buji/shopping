@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { testT } from "@/test/i18n";
 import { orderDetail } from "@/lib/trade.fixture";
-import { UploadError, aftersaleApi, cancelLabel, progressDone, progressIndex, refundEstimate } from "@/lib/aftersale";
+import { UploadError, aftersaleApi, cancelLabel, collapseRepeats, progressDone, progressIndex, refundEstimate } from "@/lib/aftersale";
 import { OrderDetailView } from "@/components/trade/orders-view";
 import ReturnsPage from "@/app/returns/page";
 import ReturnDetailPage from "@/app/returns/[aftersaleNo]/page";
@@ -443,5 +443,25 @@ describe("售后路由页面", () => {
     expect(screen.getAllByRole("status", { name: "Loading" }).length).toBeGreaterThan(3);
     render(await ReturnRequestPage({ params: Promise.resolve({ orderNo: "S1" }), searchParams: Promise.resolve({}) }));
     expect(screen.getByRole("link", { name: "your order" }).getAttribute("href")).toBe("/orders/S1");
+  });
+});
+
+describe("售后历史去重（UAT 复核，变更 iteration-5 #764）", () => {
+  it("相邻同一动作、无正文且同一分钟只显示一条；有正文、不同分钟、不相邻的保留", () => {
+    const at = "2026-11-13T01:44:23.582Z";
+    const out = collapseRepeats([
+      { action: "RETURN_SCANNED", at },
+      { action: "RETURN_SCANNED", at: "2026-11-13T01:44:23.588Z" },
+      { action: "REFUND_REQUESTED", at },
+      { action: "RETURN_SCANNED", at: "2026-11-13T01:44:30.000Z" },
+      { action: "NEGOTIATE", at, content: "a" },
+      { action: "NEGOTIATE", at, content: "b" },
+      { action: "REFUND_REQUESTED", at: "2026-11-13T01:46:00.000Z" },
+      { action: "REFUND_REQUESTED", at: "2026-11-13T01:47:00.000Z" },
+    ]);
+    expect(out.map((l) => `${l.action}${l.content ?? ""}`)).toEqual([
+      "RETURN_SCANNED", "REFUND_REQUESTED", "RETURN_SCANNED", "NEGOTIATEa", "NEGOTIATEb", "REFUND_REQUESTED", "REFUND_REQUESTED",
+    ]);
+    expect(collapseRepeats(undefined)).toEqual([]);
   });
 });

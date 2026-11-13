@@ -11,6 +11,7 @@ import { refundParams } from "@/lib/analytics";
 import {
   PROGRESS,
   aftersaleApi,
+  collapseRepeats,
   progressDone,
   progressIndex,
   type AfsDetail,
@@ -194,7 +195,7 @@ export function ReturnDetailView({ aftersaleNo }: { aftersaleNo: string }) {
       <section aria-label={t("timeline")} className="text-sm">
         <h2 className="font-semibold">{t("history")}</h2>
         <ol className="space-y-1">
-          {(d.timeline ?? []).map((l, i) => (
+          {collapseRepeats(d.timeline).map((l, i) => (
             <li key={`${l.at}-${i}`}>
               {/* 动作按文案映射，不露内部码；正文只有后端给买家看的（拒绝理由、协商留言、本人说明，变更 iteration-5 #740） */}
               <time dateTime={l.at}>{formatDateTime(l.at, locale)}</time> · {codeText(ta, "action", l.action, t("actionFallback"))}
