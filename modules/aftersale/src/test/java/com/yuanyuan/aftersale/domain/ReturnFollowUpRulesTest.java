@@ -113,4 +113,31 @@ class ReturnFollowUpRulesTest {
         assertThat(ReturnFollowUpRules.onTrackException(AftersaleStatus.CLOSED, false, "RETURN_TO_SENDER"))
                 .isEqualTo(ExceptionReaction.LOG_ONLY);
     }
+
+    @Test
+    void caseSubjectsAreReadableWithoutInternalCodes() {
+        // UAT 复核：系统工单主题不出现内部枚举（变更 iteration-5 #762）
+        assertThat(ReturnFollowUpRules.labelFailedSubject("CARRIER_REJECTED"))
+                .isEqualTo("Prepaid return label failed: the carrier rejected the label");
+        assertThat(ReturnFollowUpRules.labelFailedSubject("PROVIDER_ERROR"))
+                .isEqualTo("Prepaid return label failed: the label service was unavailable");
+        assertThat(ReturnFollowUpRules.labelFailedSubject("SOMETHING_NEW"))
+                .isEqualTo("Prepaid return label failed: unknown error");
+        assertThat(ReturnFollowUpRules.labelFailedSubject(null))
+                .isEqualTo("Prepaid return label failed: unknown error");
+
+        assertThat(ReturnFollowUpRules.transferSubject(AftersaleStatus.WAIT_SELLER_RECEIVE, "IN_TRANSIT"))
+                .isEqualTo("Aftersale needs attention: return on its way to the warehouse (in transit)");
+        assertThat(ReturnFollowUpRules.transferSubject(AftersaleStatus.INTERCEPTING, "*"))
+                .isEqualTo("Aftersale needs attention: shipment interception not confirmed");
+        assertThat(ReturnFollowUpRules.transferSubject(AftersaleStatus.WAIT_SELLER_AUDIT, "UNMAPPED_NODE"))
+                .isEqualTo("Aftersale needs attention: waiting for review");
+        for (AftersaleStatus st : AftersaleStatus.values()) {
+            for (String node : new String[] {
+                "*", null, "IN_TRANSIT", "RECEIVED", "LOST_CHOICE", "RTS_CHOICE", "POLICY_REVIEW", "INR_REVIEW"
+            }) {
+                assertThat(ReturnFollowUpRules.transferSubject(st, node)).doesNotContainPattern("[A-Z]{2,}_[A-Z]");
+            }
+        }
+    }
 }

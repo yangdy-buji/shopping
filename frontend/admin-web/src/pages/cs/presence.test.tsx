@@ -75,4 +75,21 @@ describe("坐席在线状态与技能（变更 iteration-5 #491、#492）", () =
       }),
     );
   });
+
+  it("处理时限的升级列显示级别与角色名，不显示角色码（UAT 复核，变更 iteration-5 #762）", async () => {
+    serve({
+      path: "/api/admin/v1/cs/settings",
+      body: {
+        queues: [{ code: "AFTERSALE_REVIEW", name: "售后升级与核实", caseTypes: [], assignMode: "MANUAL", businessHours: {}, enabled: true }],
+        policies: [
+          { queueCode: "AFTERSALE_REVIEW", priority: "P2", channel: "*", firstResponseMinutes: 720, resolveMinutes: 4320, businessHoursOnly: false,
+            escalation: [{ level: 1, notifyRole: "CS_LEAD" }, { level: 2, notifyRole: "NEW_ROLE" }] },
+        ],
+        staff: [],
+      },
+    });
+    renderPage(<CsSettingsPage />);
+    expect(await screen.findByText("L1 客服主管、L2 NEW_ROLE")).toBeTruthy();
+    expect(screen.queryByText(/1:CS_LEAD/)).toBeNull();
+  });
 });

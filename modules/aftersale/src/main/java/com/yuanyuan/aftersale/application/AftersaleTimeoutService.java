@@ -176,8 +176,7 @@ class AftersaleTimeoutService {
                 "Transferred to customer service",
                 null,
                 false);
-        flow.closer.openCase(
-                a, sourceType, "Aftersale needs attention: " + a.status() + " " + a.o.subNode, Priority.P2);
+        flow.closer.openCase(a, sourceType, ReturnFollowUpRules.transferSubject(a.status(), a.o.subNode), Priority.P2);
         store.touchNode(a, a.o.subNode, null);
         return TimeoutAction.TRANSFER_TO_CS.name();
     }
