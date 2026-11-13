@@ -215,7 +215,7 @@ describe("切片 U3 后台页面", () => {
     expect(screen.getByText("2.0 小时")).toBeTruthy();
     fireEvent.click(await screen.findByRole("tab", { name: "运行记录" }));
     expect(await screen.findByText("跳过（任务正在运行）")).toBeTruthy();
-    expect(screen.getByText("LOCK_HELD")).toBeTruthy();
+    expect(screen.getByText("任务正在别处运行（LOCK_HELD）")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("按任务名筛选"), { target: { value: "demo.safe" } });
     fireEvent.keyDown(screen.getByLabelText("按任务名筛选"), { key: "Enter", code: "Enter", keyCode: 13 });
     await waitFor(() => expect(calls.some((c) => c.path.includes("job=demo.safe"))).toBe(true));

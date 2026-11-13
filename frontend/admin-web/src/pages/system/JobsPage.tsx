@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Card, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
+import { codeText } from "../../dict";
 import { jobApi, type JobRunItem, type JobStatusItem } from "./opsApi";
 import { t as tr } from "../../i18n";
 
@@ -22,6 +23,14 @@ const RUN_STATUS: Record<string, { label: string; color: string }> = {
   FAILED: { label: tr("失败"), color: "red" },
   SKIPPED: { label: tr("跳过（任务正在运行）"), color: "orange" },
   EXPIRED: { label: tr("已过期（无 worker 认领）"), color: "orange" },
+};
+
+/** 运行记录的错误：原因码（ManualJobRunner、JobRunMapper 写入）显示“说明（原码）”，异常类名原样显示（变更 iteration-5 #758）。 */
+export const RUN_ERROR: Record<string, string> = {
+  NOT_CLAIMED: tr("无 worker 认领"),
+  WORKER_LOST: tr("worker 中断"),
+  JOB_NOT_ON_THIS_WORKER: tr("该 worker 上没有这个任务"),
+  LOCK_HELD: tr("任务正在别处运行"),
 };
 
 function JobsTab() {
@@ -157,7 +166,7 @@ function RunsTab() {
           { title: tr("操作人"), dataIndex: "requestedBy" },
           { title: tr("原因"), dataIndex: "reason" },
           { title: tr("耗时"), dataIndex: "durationMs", render: duration },
-          { title: tr("错误"), dataIndex: "error" },
+          { title: tr("错误"), dataIndex: "error", render: (v?: string) => codeText(RUN_ERROR, v) },
         ]}
       />
     </>

@@ -65,6 +65,24 @@ export const HIT_LABEL: Record<string, string> = {
   MARGIN_TOO_LOW: t("毛利过低"),
 };
 
+/** 改价来源（ChangeSource）；改价记录与审批走字典显示（变更 iteration-5 #758）。 */
+export const CHANGE_SOURCE_LABEL: Record<string, string> = {
+  FORM: t("后台表单"),
+  AGENT: t("站内助手"),
+  BATCH: t("批量改价"),
+  SCHEDULE: t("定时生效"),
+};
+
+/** 系统写入改价记录的固定原因（PriceScheduleService、PriceChangeService、PriceAdminService）；运营填写的原因原样显示。 */
+export const SYSTEM_PRICE_REASON: Record<string, string> = {
+  "scheduled price started": t("定时价格生效"),
+  "sale ended": t("限时价结束"),
+  "sale canceled": t("限时价取消"),
+  "MSRP verified": t("MSRP 核实通过"),
+};
+
+export const priceReasonText = (v?: string | null) => (!v ? "—" : (SYSTEM_PRICE_REASON[v] ?? v));
+
 export const STRIKE_LABEL: Record<string, string> = { WAS_PRICE: t("Was（前期价）"), MSRP: "MSRP", NONE: t("不展示") };
 
 export function money(m?: { amount?: string } | null): string {

@@ -48,6 +48,8 @@ describe("拒付", () => {
     renderPage(<DisputesPage />, "/payment/disputes?keyword=P1");
     expect(await screen.findByText("$58.73")).toBeTruthy();
     expect(screen.getByText("待举证")).toBeTruthy();
+    // 拒付原因显示“说明（原码）”（变更 iteration-5 #758）
+    expect(screen.getByText("盗刷 / 欺诈（fraudulent）")).toBeTruthy();
     expect(calls.some((c) => c.path.includes("keyword=P1"))).toBe(true);
 
     await pick("状态", "胜诉");
@@ -58,6 +60,8 @@ describe("拒付", () => {
     const drawer = await lastDialog();
     expect(await within(drawer).findByText("4242")).toBeTruthy();
     expect(within(drawer).getByText("DE1")).toBeTruthy();
+    expect(within(drawer).getByText("已提交")).toBeTruthy();
+    expect(within(drawer).queryByText("SENT")).toBeNull();
     const text = await within(drawer).findByLabelText("商品描述");
     fireEvent.change(text, { target: { value: "Desk lamp" } });
     fireEvent.click(within(drawer).getByRole("button", { name: "保存草稿" }));

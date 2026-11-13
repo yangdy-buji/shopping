@@ -168,7 +168,11 @@ describe("每日对账", () => {
     });
     renderPage(<ReconciliationPage />);
     expect(await screen.findByText("#10 售后已退款但退款单未成功")).toBeTruthy();
-    expect(screen.getByText("COLLECT_FLOW")).toBeTruthy();
+    // 核对项显示“说明（原码）”，差异与补算状态走字典（变更 iteration-5 #758）
+    expect(screen.getByText("渠道收款流水 = 父单应付（COLLECT_FLOW）")).toBeTruthy();
+    expect(screen.getAllByText("待处理").length).toBe(2);
+    expect(screen.getByText("已提交")).toBeTruthy();
+    expect(screen.queryByText("COMMITTED")).toBeNull();
     expect(screen.getByText("-20.00")).toBeTruthy();
     expect(screen.getByText("0.20")).toBeTruthy();
     expect(screen.getByText("3 项差异")).toBeTruthy();

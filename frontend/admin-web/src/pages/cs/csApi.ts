@@ -144,6 +144,9 @@ export const CASE_CHANNEL: Record<string, string> = {
   SYSTEM: t("系统"),
 };
 
+/** 处理时限策略的渠道：* 表示所有渠道（cs_sla_policy.channel，变更 iteration-5 #758）。 */
+export const POLICY_CHANNEL: Record<string, string> = { ...CASE_CHANNEL, "*": t("全部渠道") };
+
 export const REQUESTER_TYPE: Record<string, string> = {
   BUYER: t("买家"),
   SELLER: t("商家"),

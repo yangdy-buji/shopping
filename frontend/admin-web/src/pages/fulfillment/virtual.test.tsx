@@ -98,6 +98,10 @@ describe("凭证池与门店（迭代 5 切片 5A）", () => {
     renderPage(<CredentialPoolPage />);
     expect(await screen.findByText("Game Key")).toBeTruthy();
     expect(screen.getByText("已转人工")).toBeTruthy();
+    // 发放异常的类型与原因码走字典（变更 iteration-5 #758）
+    expect(screen.getByText("数字凭证")).toBeTruthy();
+    expect(screen.getByText("凭证池已空，请补货（FUL_CREDENTIAL_POOL_EMPTY）")).toBeTruthy();
+    expect(screen.queryByText("CREDENTIAL")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /补\s?货/ }));
     const dialog = await lastDialog();
     fireEvent.change(within(dialog).getByLabelText("批次号"), { target: { value: "B1" } });

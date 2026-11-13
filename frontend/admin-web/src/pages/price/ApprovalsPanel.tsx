@@ -2,7 +2,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Form, Input, Modal, Space, Table, Tag } from "antd";
 import { useState } from "react";
-import { HIT_LABEL, PRICE_TYPE_LABEL, money, priceApi, time, type PriceApprovalItem } from "./priceApi";
+import { label } from "../../dict";
+import { CHANGE_SOURCE_LABEL, HIT_LABEL, PRICE_TYPE_LABEL, money, priceApi, priceReasonText, time, type PriceApprovalItem } from "./priceApi";
 import { t as tr } from "../../i18n";
 
 /** 待审批改价（触发护栏且需主管审批）：通过即生效；驳回须填原因；不能审批自己发起的改价（后端校验）。 */
@@ -39,8 +40,9 @@ export function ApprovalsPanel() {
           { title: tr("当前价"), dataIndex: "currentAmount", render: money },
           { title: tr("新价"), dataIndex: "newAmount", render: money },
           { title: tr("命中护栏"), dataIndex: "hits", render: (hits: string[] = []) => hits.map((h) => <Tag key={h} color="orange">{HIT_LABEL[h] ?? h}</Tag>) },
+          { title: tr("来源"), dataIndex: "source", render: (v?: string) => label(CHANGE_SOURCE_LABEL, v) },
           { title: tr("发起人"), dataIndex: "operatorId" },
-          { title: tr("原因"), dataIndex: "reason" },
+          { title: tr("原因"), dataIndex: "reason", render: (v?: string) => priceReasonText(v) },
           {
             title: tr("操作"),
             render: (_, r) => (

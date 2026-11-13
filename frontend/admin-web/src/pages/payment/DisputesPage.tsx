@@ -3,8 +3,11 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, Descriptions, Drawer, Form, Input, Popconfirm, Select, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
+import { codeText, label } from "../../dict";
 import {
+  DISPUTE_REASON,
   DISPUTE_STATUS,
+  SUBMISSION_STATUS,
   EVIDENCE_LABELS,
   UNAVAILABLE_LABELS,
   disputeApi,
@@ -72,7 +75,7 @@ export function DisputesPage() {
           },
           { title: t("父单号"), dataIndex: "parentOrderNo" },
           { title: t("金额"), dataIndex: "amount", render: money },
-          { title: t("原因"), dataIndex: "reason" },
+          { title: t("原因"), dataIndex: "reason", render: (v?: string) => codeText(DISPUTE_REASON, v) },
           {
             title: t("状态"),
             dataIndex: "status",
@@ -140,7 +143,7 @@ function DisputeDrawer({ disputeNo, onClose }: { disputeNo: string; onClose: () 
             </Descriptions.Item>
             <Descriptions.Item label={t("渠道状态")}>{d.channelStatus ?? "—"}</Descriptions.Item>
             <Descriptions.Item label={t("金额")}>{money(d.amount)}</Descriptions.Item>
-            <Descriptions.Item label={t("原因")}>{d.reason ?? "—"}</Descriptions.Item>
+            <Descriptions.Item label={t("原因")}>{codeText(DISPUTE_REASON, d.reason)}</Descriptions.Item>
             <Descriptions.Item label={t("举证截止")}>{time(d.evidenceDueBy)}</Descriptions.Item>
             <Descriptions.Item label={t("证据提交")}>{time(d.evidenceSubmittedAt)}</Descriptions.Item>
             {Object.entries(detail.data?.paymentFacts ?? {}).map(([k, v]) => (
@@ -215,7 +218,7 @@ function DisputeDrawer({ disputeNo, onClose }: { disputeNo: string; onClose: () 
             dataSource={detail.data?.submissions}
             columns={[
               { title: t("提交号"), dataIndex: "submissionNo" },
-              { title: t("结果"), dataIndex: "status", render: (v: string) => <Tag color={v === "SENT" ? "green" : "red"}>{v}</Tag> },
+              { title: t("结果"), dataIndex: "status", render: (v: string) => <Tag color={v === "SENT" ? "green" : "red"}>{label(SUBMISSION_STATUS, v)}</Tag> },
               { title: t("字段"), dataIndex: "fieldNames", render: (v: string[]) => (v ?? []).join(", ") },
               { title: t("操作人"), dataIndex: "operatorId" },
               { title: t("时间"), dataIndex: "createdAt", render: time },

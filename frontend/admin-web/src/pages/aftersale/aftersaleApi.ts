@@ -127,11 +127,8 @@ export const AFS_TYPE: Record<string, string> = {
   RESHIP: t("补发"),
 };
 
-/** 字典取值：未登记的值原样显示（后端新增枚举时不至于空白）；空显示 “—”。后台原因等字段走字典（UAT §6.2 第 9 条，变更 iteration-5 #756）。 */
-export function label(dict: Record<string, string>, v?: string | null): string {
-  if (!v) return "—";
-  return dict[v] ?? v;
-}
+/** 字典取值（共用 src/dict.ts）：未登记的值原样显示；后台原因等字段走字典（UAT §6.2 第 9 条，变更 iteration-5 #756）。 */
+export { label } from "../../dict";
 
 /** 售后原因（aftersale_reason 表的 code；买家端显示英文 name，后台显示中文）。 */
 export const AFS_REASON: Record<string, string> = {

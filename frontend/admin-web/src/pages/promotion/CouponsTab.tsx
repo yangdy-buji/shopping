@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Input, Space, Table } from "antd";
 import { useState } from "react";
-import { COUPON_STATUS, COUPON_TYPE, errorText, money, promotionApi, type CouponItem } from "./promotionApi";
+import { COUPON_SOURCE, COUPON_STATUS, COUPON_TYPE, errorText, money, promotionApi, type CouponItem } from "./promotionApi";
 import { t } from "../../i18n";
 
 /** 券查询（客服补发核对、作废入口）：按买家 id 查，已使用或锁定中的券不能作废。 */
@@ -48,7 +48,7 @@ export function CouponsTab() {
           { title: t("名称"), dataIndex: "name" },
           { title: t("类型"), dataIndex: "type", render: (v: string) => COUPON_TYPE[v] ?? v },
           { title: t("面额"), render: (_, c) => money(c.faceValue) },
-          { title: t("来源"), dataIndex: "source" },
+          { title: t("来源"), dataIndex: "source", render: (v: string) => COUPON_SOURCE[v] ?? v },
           { title: t("到期"), render: (_, c) => (c.validTo ? new Date(c.validTo).toLocaleDateString() : "") },
           { title: t("状态"), dataIndex: "status", render: (v: string) => COUPON_STATUS[v] ?? v },
           { title: t("使用订单"), dataIndex: "usedOrderNo" },

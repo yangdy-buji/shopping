@@ -3,11 +3,20 @@ import { ApiError, errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Card, DatePicker, Descriptions, Drawer, Form, Input, InputNumber, Modal, Select, Space, Table, Tabs, Tag } from "antd";
 import dayjs from "dayjs";
 import { useRef, useState } from "react";
+import { label } from "../../dict";
 import {
+  LICENSE_STATUS,
   LICENSE_TYPES,
+  PROVIDER_STATUS,
   recordOptions,
   SERVICE_TYPES,
   serviceAdminApi,
+  serviceTypeText,
+  SLOT_STATUS,
+  SUSPEND_REASON,
+  TECHNICIAN_STATUS,
+  WORK_ORDER_ACTION,
+  WORK_ORDER_OPERATOR,
   WORK_ORDER_STATUS,
   type SvcProvider,
   type SvcWorkOrder,
@@ -60,8 +69,8 @@ export function ServiceProvidersPage() {
             dataIndex: "status",
             render: (s, r) => (
               <Tag color={s === "ACTIVE" ? "green" : s === "SUSPENDED" ? "red" : "default"}>
-                {s}
-                {r.suspendReason ? ` · ${r.suspendReason}` : ""}
+                {label(PROVIDER_STATUS, s)}
+                {r.suspendReason ? ` · ${label(SUSPEND_REASON, r.suspendReason)}` : ""}
               </Tag>
             ),
           },
@@ -156,7 +165,7 @@ function ProviderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                     { title: tr("编号"), dataIndex: "licenseNo" },
                     { title: tr("州"), dataIndex: "issuingState" },
                     { title: tr("到期"), dataIndex: "validTo" },
-                    { title: tr("状态"), dataIndex: "status" },
+                    { title: tr("状态"), dataIndex: "status", render: (v?: string) => label(LICENSE_STATUS, v) },
                     {
                       title: tr("审核"),
                       render: (_, l) =>
@@ -221,8 +230,8 @@ function ProviderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                     { title: tr("姓名"), dataIndex: "name" },
                     { title: tr("电话"), dataIndex: "phoneMasked" },
                     { title: tr("账号 id"), dataIndex: "userId" },
-                    { title: tr("技能"), dataIndex: "skills", render: (s?: string[]) => (s ?? []).join(", ") },
-                    { title: tr("状态"), dataIndex: "status" },
+                    { title: tr("技能"), dataIndex: "skills", render: (s?: string[]) => (s ?? []).map(serviceTypeText).join(", ") },
+                    { title: tr("状态"), dataIndex: "status", render: (v?: string) => label(TECHNICIAN_STATUS, v) },
                   ]}
                 />
                 <Form
@@ -263,7 +272,7 @@ function ProviderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                   dataSource={d?.areas ?? []}
                   columns={[
                     { title: tr("邮编前缀"), dataIndex: "zipPrefix" },
-                    { title: tr("服务类型"), dataIndex: "serviceType" },
+                    { title: tr("服务类型"), dataIndex: "serviceType", render: (v?: string) => serviceTypeText(v) },
                     { title: tr("时区"), dataIndex: "timeZone" },
                     { title: tr("最早可约（天）"), dataIndex: "leadDays" },
                   ]}
@@ -337,7 +346,7 @@ function ProviderDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                     { title: tr("容量"), dataIndex: "capacity" },
                     { title: tr("占用中"), dataIndex: "held" },
                     { title: tr("已预订"), dataIndex: "booked" },
-                    { title: tr("状态"), dataIndex: "status" },
+                    { title: tr("状态"), dataIndex: "status", render: (v?: string) => label(SLOT_STATUS, v) },
                     {
                       title: tr("操作"),
                       render: (_, s) => (
@@ -397,7 +406,7 @@ export function WorkOrdersPage() {
         columns={[
           { title: tr("工单号"), dataIndex: "workOrderNo" },
           { title: tr("订单号"), dataIndex: "orderNo" },
-          { title: tr("服务"), dataIndex: "serviceType", render: (t) => SERVICE_TYPES.find((x) => x.value === t)?.label ?? t },
+          { title: tr("服务"), dataIndex: "serviceType", render: (t) => serviceTypeText(t) },
           { title: tr("状态"), dataIndex: "status", render: (s) => <Tag>{WORK_ORDER_STATUS[s ?? ""] ?? s}</Tag> },
           { title: tr("预约"), render: (_, r) => (r.scheduledDate ? `${r.scheduledDate} ${r.windowCode ?? ""}` : "—") },
           { title: tr("服务方"), dataIndex: "providerName" },
@@ -518,9 +527,9 @@ function WorkOrderDrawer({ no, row, onClose }: { no: string; row?: SvcWorkOrder;
         pagination={false}
         dataSource={detail.data?.timeline ?? []}
         columns={[
-          { title: tr("动作"), dataIndex: "action" },
-          { title: tr("状态"), dataIndex: "toStatus" },
-          { title: tr("操作人"), dataIndex: "operatorType" },
+          { title: tr("动作"), dataIndex: "action", render: (v?: string) => label(WORK_ORDER_ACTION, v) },
+          { title: tr("状态"), dataIndex: "toStatus", render: (v?: string) => label(WORK_ORDER_STATUS, v) },
+          { title: tr("操作人"), dataIndex: "operatorType", render: (v?: string) => label(WORK_ORDER_OPERATOR, v) },
           { title: tr("时间"), dataIndex: "at" },
           { title: tr("备注"), dataIndex: "remark" },
         ]}

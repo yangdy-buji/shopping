@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Checkbox, Form, Input, InputNumber, Modal, Radio, Select, Space, Table, Tag } from "antd";
 import { useState } from "react";
 import {
+  CODE_STATUS,
   COUPON_TYPE,
   DISTRIBUTION,
   PROMOTION_STATUS,
@@ -486,7 +487,7 @@ export function CodesModal({ template, onClose }: { template: TemplateItem; onCl
           { title: tr("码"), dataIndex: "code" },
           { title: tr("种类"), dataIndex: "kind", render: (v: string) => (v === "PUBLIC" ? tr("通用码") : tr("一次性码")) },
           { title: tr("已兑换 / 上限"), render: (_, c) => `${c.redeemedCount ?? 0} / ${c.maxRedemptions ?? tr("不限")}` },
-          { title: tr("状态"), dataIndex: "status" },
+          { title: tr("状态"), dataIndex: "status", render: (v: string) => CODE_STATUS[v] ?? v },
           {
             title: tr("操作"),
             render: (_, c) =>

@@ -3,7 +3,8 @@ import { type AdminComponents, errorMessage, request } from "@yuanyuan/api-clien
 import { Alert, App, Button, Card, Form, Input, Modal, Select, Space, Switch, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { Link } from "react-router";
-import { CASE_TYPE } from "./csApi";
+import { label } from "../../dict";
+import { CASE_TYPE, POLICY_CHANNEL } from "./csApi";
 import { t } from "../../i18n";
 
 type S = AdminComponents["schemas"];
@@ -122,7 +123,7 @@ function PolicyModal({ policy, onClose }: { policy: Policy; onClose: () => void 
   const qc = useQueryClient();
   return (
     <Modal
-      title={t("时限：{{queueCode}} / {{priority}} / {{channel}}", { queueCode: policy.queueCode, priority: policy.priority, channel: policy.channel })}
+      title={t("时限：{{queueCode}} / {{priority}} / {{channel}}", { queueCode: policy.queueCode, priority: policy.priority, channel: label(POLICY_CHANNEL, policy.channel) })}
       open
       footer={null}
       destroyOnHidden
@@ -235,7 +236,7 @@ export function CsSettingsPage() {
             columns={[
               { title: t("队列"), dataIndex: "queueCode" },
               { title: t("优先级"), dataIndex: "priority" },
-              { title: t("渠道"), dataIndex: "channel" },
+              { title: t("渠道"), dataIndex: "channel", render: (v?: string) => label(POLICY_CHANNEL, v) },
               { title: t("首次响应（分钟）"), dataIndex: "firstResponseMinutes" },
               { title: t("解决（分钟）"), dataIndex: "resolveMinutes" },
               { title: t("服务时间计时"), dataIndex: "businessHoursOnly", render: (v: boolean) => (v ? t("是") : t("否")) },

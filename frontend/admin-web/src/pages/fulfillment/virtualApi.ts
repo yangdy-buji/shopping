@@ -71,6 +71,18 @@ export const REDEEM_BLOCK_LABELS: Record<string, string> = {
   insufficient: t("剩余次数不足"),
 };
 
+/** 发放异常：履约类型（FulfillmentType）与失败原因码（fulfillment_order.last_error，VirtualFulfiller.markFailed 写入；变更 iteration-5 #758）。 */
+export const FULFILLMENT_TYPE_LABELS: Record<string, string> = {
+  PHYSICAL: t("实物"),
+  VOUCHER: t("服务券"),
+  CREDENTIAL: t("数字凭证"),
+  SERVICE_APPOINTMENT: t("预约服务"),
+};
+export const VIRTUAL_FAILURE_LABELS: Record<string, string> = {
+  FUL_CREDENTIAL_POOL_EMPTY: t("凭证池已空，请补货"),
+  FUL_CONFIG_INVALID: t("商品的券 / 凭证设置无效"),
+};
+
 export const POOL_STATUS_LABELS: Record<string, string> = { AVAILABLE: t("可用"), ALLOCATED: t("已分配"), VOIDED: t("已作废") };
 
 /** 每次核销生成新的幂等键（重复提交同一键返回上次结果）。 */
