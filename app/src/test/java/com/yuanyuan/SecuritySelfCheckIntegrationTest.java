@@ -52,7 +52,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <ol>
  *   <li>空密钥：/webhooks/stripe、/webhooks/logistics/easypost、/webhooks/support/stub 用空密钥自签一律 400；工具侧栏 401；不落收件箱
  *   <li>接口响应安全头（S-04）：nosniff、X-Frame-Options、frame-ancestors、Referrer-Policy；HTTPS（X-Forwarded-Proto）时 HSTS
- *   <li>CSRF：豁免只精确匹配工具侧栏路径，其他非安全方法缺 X-XSRF-TOKEN 一律 403
+ *   <li>CSRF：豁免只精确匹配工具侧栏与 CSP 上报路径，其他非安全方法缺 X-XSRF-TOKEN 一律 403
  *   <li>管理员 TOTP：同一验证码不能重放；会话 Cookie 登录时轮换（会话固定）；连续失败后限流 429（正确凭据也拒绝）
  *   <li>越权（IDOR）：买家 B 访问买家 A 的地址、服务单、订单、售后一律 404 / 拒绝，不泄露存在性；买家会话访问后台 401
  *   <li>日志无 PII 抽查：以上过程的应用日志不含测试用的邮箱、电话、街道地址明文
@@ -203,6 +203,25 @@ class SecuritySelfCheckIntegrationTest {
             HttpResponse<String> r = b.send("POST", path, "{}", false);
             assertThat(r.statusCode()).as(path + " → " + r.body()).isIn(400, 403);
         }
+
+        // CSP 违规上报：浏览器按 report-uri 自动 POST，不带 Cookie 与令牌头（UAT 复核：原先被 CSRF 拒绝，指标恒为 0）
+        HttpClient bare = HttpClient.newHttpClient();
+        HttpResponse<String> csp = bare.send(
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/buyer/v1/csp-reports"))
+                        .header("Content-Type", "application/csp-report")
+                        .POST(
+                                HttpRequest.BodyPublishers.ofString(
+                                        "{\"csp-report\":{\"violated-directive\":\"img-src\",\"blocked-uri\":\"https://x.example/a.png\"}}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(csp.statusCode()).as(csp.body()).isEqualTo(204);
+        HttpResponse<String> near = bare.send(
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/buyer/v1/csp-reports/x"))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{}"))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(near.statusCode()).as(near.body()).isEqualTo(403);
     }
 
     // ---------------------------------------------------------------- 4. 管理员 TOTP

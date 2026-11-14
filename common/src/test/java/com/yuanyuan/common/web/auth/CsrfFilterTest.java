@@ -44,6 +44,18 @@ class CsrfFilterTest {
                 .isEqualTo(403);
     }
 
+    /** 浏览器按 CSP report-uri 自动 POST 违规报告，不带令牌头；只豁免这一个精确路径（UAT 复核：原先全部 403，指标恒为 0）。 */
+    @Test
+    void cspReportsAreExemptOnlyOnTheirExactPath() throws Exception {
+        assertThat(run("POST", "/api/buyer/v1/csp-reports", null, null).getStatus())
+                .isEqualTo(200);
+        assertThat(run("POST", "/api/buyer/v1/csp-reports/x", null, null).getStatus())
+                .isEqualTo(403);
+        assertThat(run("POST", "/api/buyer/v1/csp-reports;x=1/../orders", null, null)
+                        .getStatus())
+                .isEqualTo(403);
+    }
+
     @Test
     void publicCatalogReadsDoNotSetCookies() throws Exception {
         MockHttpServletResponse res = run("GET", "/api/buyer/v1/catalog/home", null, null);

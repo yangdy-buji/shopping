@@ -6,6 +6,8 @@ import { defineConfig, devices } from "@playwright/test";
  *   buyer-web 服务端经 API_INTERNAL_URL 指向它；同意层、GPC、GA4 加载门控、法律页面与无障碍检查都在这一模式下真跑。
  * - 设了 E2E_BACKEND_URL 但没有 E2E_BASE_URL（本地对真实后端）：只启动 next start，不起桩。
  * - 交易、售后、商品链路用例需要真实后端（E2E_BACKEND_URL 等，见 e2e/support），未设置时跳过；global-setup 在有后端时完成员工登录。
+ * - E2E_WEBKIT=1 时追加 WebKit 项目 desktop-webkit（Desktop Safari）与 mobile-webkit（iPhone 14），用 --project 选择；
+ *   CI 不装 WebKit，缺省不加（iteration-5 #766）。
  */
 const MOCK_PORT = Number(process.env.MOCK_API_PORT ?? 3999);
 export const USING_MOCK_API = !process.env.E2E_BASE_URL && !process.env.E2E_BACKEND_URL;
@@ -20,6 +22,12 @@ export default defineConfig({
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     { name: "mobile", use: { ...devices["Pixel 7"] } },
+    ...(process.env.E2E_WEBKIT
+      ? [
+          { name: "desktop-webkit", use: { ...devices["Desktop Safari"] } },
+          { name: "mobile-webkit", use: { ...devices["iPhone 14"] } },
+        ]
+      : []),
   ],
   webServer: USING_MOCK_API
     ? [

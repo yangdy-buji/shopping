@@ -11,7 +11,7 @@
 
 禁止在支付路由加载：分析（GA4）、广告、客服聊天、A/B 测试、标签管理器等任何第三方脚本。
 
-CSP 违规上报到 `POST /api/buyer/v1/csp-reports`，计数指标 `csp_violation_total`，告警规则在可观测性配置中维护。
+CSP 违规上报到 `POST /api/buyer/v1/csp-reports`，计数指标 `csp_violation_total`，告警规则在可观测性配置中维护。该路径精确豁免 CSRF（浏览器自动发送，不带令牌头；2026-11-13 前被拒为 403，指标恒为 0，iteration-5 #765）。
 
 ## 同意层与 GA4（迭代 4 切片 4）
 

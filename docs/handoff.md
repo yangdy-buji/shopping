@@ -10,6 +10,10 @@
 
 记录 `docs/uat/full-e2e-4a83d6b.md`。一期 7 条核心闭环的成功与逆向路径全部跑通，发现的 E5–E32 由 PR #14–#25 修复（设计变更 5-#710–#764），复核中另修 #762–#764。最终在 dev `957a338` / `63759a3` 上：`gap_flows.py` 75 / 75、`reverse_flows.py` 46 / 46、`payment_flows.py` 54 / 54、`oversell.py` 8 / 8；买家站售后历史与后台 11 个页面（Playwright）复看通过。dev 上 E18 遗留的 3 笔退款失败测试单已线下退款并双人复核，库存对账 OPEN 差异 0。仍待外部条件：Turnstile（E22）、Stripe 测试 key（信用卡场景）。
 
+### 2026-11-13 dev 补验证
+
+在 dev `10eb3b8` 上补了此前只走集成测试或未测的几项（5-#766）：#430 时段占满的结算页、TRACKING_NOT_ACTIVATED 与 PACKAGE_LOST_CHOICE 真实发送（Mailpit）、WebKit（桌面 Safari 与 iPhone 14）跑买家主路径。顺带发现并修复两处缺陷：CSP 违规上报被 CSRF 拒绝、指标恒为 0（5-#765）；列表卡一键加购的读屏名称不含可见文字（WCAG 2.5.3，5-#767）。
+
 ### 2026-11-10 全量功能验证
 
 > 全量功能验证在 dev `81ef18d`（新 #1 合并后）上做，2026-11-10，记录见 `~/.cache/shop-verify/verify-81ef18d.md`。只发现一个功能缺陷 D1，由新 #2 修复；修复后在 `572f3ea` 上复验。
@@ -28,7 +32,7 @@
 | 新 #4 修复的缺陷 | ① 告警注解模板：9 条规则 28 处 `$$labels` 在 Grafana 13 下展开失败（5-#601），校验拦截（#602）；② 后台 22 处 mutation 回调返回 antd message 的 thenable，提示消失前按钮转圈、弹窗关不掉（#605）；③ 测试端口冲突：Tomcat 绑 0.0.0.0 时随机端口可能与 Colima 转发的容器端口重叠，localhost 请求被转发到容器，导致 ListingProtocol 偶发 404 / 403；测试 profile 绑 127.0.0.1（#606） |
 | 告警可达 | 2026-11-10 staging 演练通过：OpenSearch 停 4 分钟，firing 邮件 13:08、resolved 邮件 13:13，你已确认收到。熔断、通知发送失败、任务逐条失败等规则仍未实际触发 |
 | staging | 已部署 `c7b5fb5`，合成流量（`572f3ea`）通过。连续零差异（四项口径：钱货巡检、金额巡检、税务补算、事件未完成；不含库存对账）：2026-11-02 至 11-09 **连续 8 天**，“连续 5 天零差异”已达成（staging 口径，生产仍需重新计） |
-| 仍未真实验证 | 第二种语言的端到端（只有单测）；PayPal 与 Stripe Tax 客户端改 HTTP/1.1 只经过门禁集成测试（5-#597）；#430 时段占满的页面效果；邮件模板 PAYMENT_ACTION_REQUIRED、TRACKING_NOT_ACTIVATED、PACKAGE_LOST_CHOICE 只走集成测试；WebKit 与真机；真实 Stripe、PayPal、SES |
+| 仍未真实验证 | 第二种语言的端到端（只有单测）；PayPal 与 Stripe Tax 客户端改 HTTP/1.1 只经过门禁集成测试（5-#597）；邮件模板 PAYMENT_ACTION_REQUIRED 只走集成测试（TRACKING_NOT_ACTIVATED、PACKAGE_LOST_CHOICE 与 #430 时段占满已于 2026-11-13 在 dev 补验，5-#766）；真机（WebKit 已在 dev 跑过，5-#766）；真实 Stripe、PayPal、SES |
 | 技能包发布 | dev 上走通发布与双人复核（场景 A，13 项通过）。此后 dev 由快照下发，以后升版本要暂存并由第二人复核才生效 |
 
 ## 二、一期状态
@@ -121,7 +125,7 @@
 | **打开日对账** | `payment.reconcile` 默认关（4-#368） | 拿到 key 后 |
 | **PAYMENT_ACTION_REQUIRED 真实复跑** | stripe-mock 走不到，只经集成测试（#396） | 拿到 Stripe key 后 |
 | **真实 SES 的 DKIM 与一键退订** | 只对 Mailpit 验证过 | SES 就绪后 |
-| **WebKit 与真机** | 手机视口只用 Chromium 模拟（#395） | UAT 时 |
+| **真机** | WebKit 已于 2026-11-13 在 dev 跑过（桌面 Desktop Safari、手机 iPhone 14，5-#766；跑法 `E2E_WEBKIT=1 … --project desktop-webkit`，手机视口 `E2E_MOBILE_BROWSER=webkit … --project mobile`），真机未测 | UAT 时 |
 | **前端性能观察** | 多语言后本机 Lighthouse 结算页 0.97 → 0.94、搜索 0.97 → 0.95（单样本，未确认是否真实退化，5-#573） | nightly Lighthouse 恢复后 |
 
 ## 五、约定
