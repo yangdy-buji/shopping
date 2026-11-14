@@ -169,7 +169,7 @@ class NoticeService implements ReportNoticeApi {
                 0,
                 ip || "PROHIBITED_ITEM".equals(kind) ? Priority.P2 : Priority.P3,
                 ip ? "IP_NOTICE" : "REPORT",
-                subject(kind, offerIds.size() + urls.size()),
+                subject(kind, offerIds.size(), urls.size()),
                 ip ? work : description,
                 CaseVisibility.ALL,
                 offerIds.isEmpty() ? 0L : offerIds.getFirst()));
@@ -201,6 +201,11 @@ class NoticeService implements ReportNoticeApi {
             }
         }
         return new ReportResult(o.row().caseNo, o.row().type, o.created());
+    }
+
+    /** 涉及商品数：链接通常指向同一批商品，取两者较大者，不相加（1 个商品 + 它的链接算 1 个，变更 iteration-5 #770）。 */
+    static String subject(String kind, int offers, int urls) {
+        return subject(kind, Math.max(offers, urls));
     }
 
     private static String subject(String kind, int items) {

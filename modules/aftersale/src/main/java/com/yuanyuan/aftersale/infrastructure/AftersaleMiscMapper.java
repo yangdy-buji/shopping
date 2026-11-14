@@ -24,6 +24,10 @@ public interface AftersaleMiscMapper {
                     + " #{r.createdAt})")
     int insertLog(@Param("r") LogRow row);
 
+    /** 把状态迁移并入已写的日志行（如验收：先写带凭证的验收日志，随后的迁移不再另写一行）。 */
+    @Update("UPDATE aftersale_log SET from_status = #{from}, to_status = #{to} WHERE id = #{id}")
+    int setLogTransition(@Param("id") long logId, @Param("from") String fromStatus, @Param("to") String toStatus);
+
     @Select("SELECT * FROM aftersale_log WHERE aftersale_no = #{no} ORDER BY created_at, id")
     List<LogRow> logs(@Param("no") String aftersaleNo);
 

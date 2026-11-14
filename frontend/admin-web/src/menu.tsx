@@ -38,7 +38,7 @@ export const MENU: MenuNode[] = [
       { key: "product-reviews", label: t("商品审核"), path: "/product-reviews", permission: "product:review" },
       { key: "recalls", label: t("召回单"), path: "/recalls", permission: "product:review" },
       { key: "customer-reviews", label: t("评价管理"), path: "/customer-reviews", permission: "review:moderate|review:reply" },
-      { key: "listing-submissions", label: t("发品提交记录"), path: "/listing/submissions", permission: "listing:submission" },
+      { key: "listing-submissions", label: t("发品提交记录"), path: "/listing/submissions", permission: "listing:submission|product:review" },
       { key: "inventory", label: t("库存调整"), path: "/inventory", permission: "inventory:adjust" },
       { key: "listing-inspection", label: t("商品巡检"), path: "/listing/inspection", permission: "listing:submission|product:review|listing:inspection" },
       { key: "listing-rules", label: t("合规规则库"), path: "/listing/rules", permission: "listing:rules" },
@@ -136,9 +136,32 @@ export const MENU: MenuNode[] = [
 /** 按权限点过滤菜单；子菜单全部不可见时隐藏父菜单。 */
 export function filterMenu(nodes: MenuNode[], permissions: ReadonlySet<string>): MenuNode[] {
   return nodes.flatMap((node) => {
-    if (node.permission && !permissions.has("*") && !node.permission.split("|").some((p) => permissions.has(p))) return [];
+    if (!hasPermission(node.permission, permissions)) return [];
     if (!node.children) return [node];
     const children = filterMenu(node.children, permissions);
     return children.length ? [{ ...node, children }] : [];
   });
 }
+
+/** 持有 permission（"a|b" 持有其一即可；"*" 为全部）。 */
+export function hasPermission(permission: string | undefined, permissions: ReadonlySet<string>): boolean {
+  return !permission || permissions.has("*") || permission.split("|").some((p) => permissions.has(p));
+}
+
+/**
+ * 当前路径需要的权限点：取菜单里与路径相同或为其前缀（按 / 分段）的最长一项，详情页（/recalls/R1、/cs/cases/CS1）随列表页；
+ * 不在菜单里的路径（工作台、修改密码、403）返回 undefined，不拦（变更 iteration-5 #770）。
+ */
+export function requiredPermission(pathname: string): string | undefined {
+  let best: MenuNode | undefined;
+  const walk = (nodes: MenuNode[]) => {
+    for (const n of nodes) {
+      if (n.children) walk(n.children);
+      if (!n.path || n.path === "/") continue;
+      if ((pathname === n.path || pathname.startsWith(n.path + "/")) && (!best || n.path.length > best.path!.length)) best = n;
+    }
+  };
+  walk(MENU);
+  return best?.permission;
+}
+

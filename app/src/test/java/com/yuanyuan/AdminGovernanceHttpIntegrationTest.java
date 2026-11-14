@@ -546,6 +546,25 @@ class AdminGovernanceHttpIntegrationTest {
         throw new AssertionError("no " + field + "=" + value + " in " + seen);
     }
 
+    /** 经营指标只给 report:dashboard（运营有、客服没有）；后台错误提示按 Accept-Language 出中文，买家接口仍是英文（变更 iteration-5 #770、#772）。 */
+    @Test
+    @Order(5)
+    void dashboardMetricsFollowTheirOwnPermissionAndAdminErrorsCanBeChinese() throws Exception {
+        assertThat(body(ops.get("/api/admin/v1/dashboard")).get("metrics").isNull())
+                .isFalse();
+        JsonNode csBoard = body(cs.get("/api/admin/v1/dashboard"));
+        assertThat(csBoard.get("metrics") == null || csBoard.get("metrics").isNull())
+                .isTrue();
+
+        HttpResponse<String> zh = cs.get("/api/admin/v1/system/accounts", "zh-CN,zh;q=0.9");
+        assertThat(zh.statusCode()).isEqualTo(403);
+        assertThat(body(zh).get("message").asString()).isEqualTo("没有权限执行此操作。");
+        HttpResponse<String> en = cs.get("/api/admin/v1/system/accounts");
+        assertThat(body(en).get("message").asString()).isEqualTo("You don't have permission to do this.");
+        HttpResponse<String> buyer = cs.get("/api/buyer/v1/orders", "zh-CN,zh;q=0.9");
+        assertThat(body(buyer).get("message").asString()).doesNotContainPattern("\\p{IsHan}");
+    }
+
     JsonNode body(HttpResponse<String> r) {
         assertThat(r.statusCode()).as(r.body()).isBetween(200, 299);
         return json.readTree(r.body());
@@ -569,6 +588,15 @@ class AdminGovernanceHttpIntegrationTest {
 
         HttpResponse<String> get(String path) throws Exception {
             return http.send(HttpRequest.newBuilder(uri(path)).GET().build(), HttpResponse.BodyHandlers.ofString());
+        }
+
+        HttpResponse<String> get(String path, String acceptLanguage) throws Exception {
+            return http.send(
+                    HttpRequest.newBuilder(uri(path))
+                            .header("Accept-Language", acceptLanguage)
+                            .GET()
+                            .build(),
+                    HttpResponse.BodyHandlers.ofString());
         }
 
         HttpResponse<String> send(String method, String path, String body) throws Exception {

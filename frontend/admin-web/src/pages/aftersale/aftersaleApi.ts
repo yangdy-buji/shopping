@@ -286,15 +286,3 @@ export const FORCE_REVIEW_STATUS: Record<string, { label: string; color: string 
 export function fmt(m?: { amount?: string } | null) {
   return m?.amount ? `$${m.amount}` : "—";
 }
-
-/** "itemId:数量" 逐行解析（代客创建与卖家主动退款的行输入）。 */
-export function parseItems(text: string): { itemId: string; quantity: string }[] {
-  return text
-    .split(/[\n,]/)
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .map((s) => {
-      const [itemId, quantity] = s.split(":").map((p) => p.trim());
-      return { itemId, quantity: quantity || "1" };
-    });
-}

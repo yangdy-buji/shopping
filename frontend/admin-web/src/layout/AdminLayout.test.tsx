@@ -66,6 +66,19 @@ describe("AdminLayout", () => {
     expect(container.querySelector(".ant-layout-sider svg")).toBeTruthy();
   });
 
+  it("直接打开无权页面显示 403，不渲染页面（变更 iteration-5 #770）", async () => {
+    respond(200, { staffId: "1", displayName: "CS Ann", roles: ["cs"], permissions: ["cs:case"] });
+    renderAt("/payment/ops");
+    expect(await screen.findByText("无权限")).toBeTruthy();
+    expect(screen.queryByText("ops")).toBeNull();
+  });
+
+  it("有权限的页面照常渲染", async () => {
+    respond(200, { staffId: "1", displayName: "Fin Ann", roles: ["finance"], permissions: ["payment:read"] });
+    renderAt("/payment/ops");
+    expect(await screen.findByText("ops")).toBeTruthy();
+  });
+
   it("未登录跳转登录页", async () => {
     respond(401, { code: "AUTH_UNAUTHENTICATED", message: "Sign in" });
     renderAt("/");

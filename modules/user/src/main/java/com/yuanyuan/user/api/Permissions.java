@@ -122,6 +122,9 @@ public final class Permissions {
     /** 期初库存录入与查看（一次性、直接记 OPENING_BALANCE_EQUITY，归财务；变更 iteration-5 #183）。 */
     public static final String INVENTORY_OPENING_BALANCE = "inventory:opening-balance";
 
+    /** 工作台经营指标（GMV、订单数、支付成功率、退款率与类目下钻）；只给经营与财务岗位，客服、仓库不看（变更 iteration-5 #770）。 */
+    public static final String REPORT_DASHBOARD = "report:dashboard";
+
     public record Definition(String code, String name, boolean sensitive) {}
 
     public static final List<Definition> ALL = List.of(
@@ -173,6 +176,7 @@ public final class Permissions {
             new Definition(CS_IP_NOTICE, "侵权通知（法务）", true),
             new Definition(FULFILLMENT_RISK_REVIEW, "改地址风控复核", false),
             new Definition(TRADE_ORDER_OPERATE, "订单运营操作", false),
+            new Definition(REPORT_DASHBOARD, "工作台经营指标", true),
             new Definition(PAYMENT_DISPUTE, "拒付跟进", true),
             new Definition(PAYMENT_DISPUTE_ACCEPT, "接受拒付复核", true),
             new Definition(PAYMENT_REFUND_EXCEPTION, "退款异常处理", true),

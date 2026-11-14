@@ -699,6 +699,7 @@ class ReturnFlow {
             reships.scheduleReship(o.aftersaleNo);
             return;
         }
-        refund.start(a, in.actor(), AftersaleAction.INSPECT, in.result().name());
+        // 验收日志已在上面写过（挂凭证）；进入退款中的迁移并入这一行，时间线不再出现两条“验收”（变更 iteration-5 #770）
+        refund.start(a, in.actor(), AftersaleAction.INSPECT, in.result().name(), logId);
     }
 }

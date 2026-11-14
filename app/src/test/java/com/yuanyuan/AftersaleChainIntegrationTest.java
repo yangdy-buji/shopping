@@ -491,6 +491,14 @@ class AftersaleChainIntegrationTest {
         assertThat(buyerView.get("returnShipment").get("inspectResult").asString())
                 .isEqualTo("RESELLABLE");
         assertThat(buyerView.get("timeline").toString()).contains("INSPECT");
+        // 一次验收只留一行时间线：验收日志带上迁移（WAIT_SELLER_RECEIVE → REFUNDING），不再另写一行（变更 iteration-5 #770）
+        assertThat(jdbc.sql(
+                                "SELECT CONCAT(COALESCE(from_status, '-'), '>', COALESCE(to_status, '-')) FROM aftersale_log"
+                                        + " WHERE aftersale_no = ? AND action = 'INSPECT'")
+                        .param(no)
+                        .query(String.class)
+                        .list())
+                .containsExactly("WAIT_SELLER_RECEIVE>REFUNDING");
 
         // 后台：同一行再次申请走代客创建（政策外待审核）→ 拒绝 → 买家联系客服
         JsonNode created = adminOk(

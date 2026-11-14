@@ -11507,6 +11507,7 @@ export interface components {
             affectedRows?: number;
             /** Format: int32 */
             attempts?: number;
+            handlerNote?: string;
             lastError?: string;
             module?: string;
             retainedReason?: string;

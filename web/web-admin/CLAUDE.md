@@ -176,3 +176,8 @@
 
 ## 退回签收（2026-11-12，变更 iteration-5 #747）
 - `ShippingCenterAdminController` `POST /fulfillment/return-to-sender/receive`（fulfillment:ship，operationId fulfillmentReceiveReturnToSender，审计 fulfillment:return-to-sender:receive）→ `ShipReturnReceiveResult`；扫码出库不再接受退回件
+
+## 按预置角色走查跟进（2026-11-14，变更 iteration-5 #770–#775）
+- `dashboard/DashboardController`：经营指标只给 `report:dashboard`；`TodoCatalog` 分组按业务领域，卡片权限点须能打开链接页面（前端按菜单权限拦截无权页面）
+- 错误体 message：`/api/admin/**` 按 Accept-Language 可为中文（common `I18nConfiguration.AdminAwareLocaleResolver`，资源 `messages_zh_CN.properties`）；集成测试 app `AdminGovernanceHttpIntegrationTest` Order 5
+

@@ -135,6 +135,11 @@ class RefundFlow {
      * 退款总额为 0（如赠品扣减抵满）时不经支付直接退款成功。
      */
     void start(Agg a, Actor actor, AftersaleAction action, String content) {
+        start(a, actor, action, content, null);
+    }
+
+    /** @param mergeIntoLogId 引起退款的操作已写的日志行（验收），迁移并入这一行，不重复显示 */
+    void start(Agg a, Actor actor, AftersaleAction action, String content, Long mergeIntoLogId) {
         OrderRow o = a.o;
         if (Boolean.TRUE.equals(o.disputeHold)) {
             throw new BizException(AftersaleError.AFTERSALE_DISPUTE_HOLD);
@@ -184,7 +189,7 @@ class RefundFlow {
         o.giftDeductionAmount = giftDeduction.amount();
         o.refundTotal = p.refundTotal().amount();
         o.refundStatus = null;
-        store.move(a, AftersaleStatus.REFUNDING, null, null, actor, action, content);
+        store.move(a, AftersaleStatus.REFUNDING, null, null, actor, action, content, null, mergeIntoLogId);
         store.log(
                 o.aftersaleNo,
                 actor,

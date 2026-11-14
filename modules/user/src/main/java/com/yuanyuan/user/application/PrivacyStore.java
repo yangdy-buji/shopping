@@ -45,6 +45,7 @@ class PrivacyStore {
             String action,
             String status,
             String retainedReason,
+            String handlerNote,
             String result,
             int attempts,
             String lastError,
@@ -94,9 +95,31 @@ class PrivacyStore {
 
     List<TaskRow> tasks(String requestNo) {
         return jdbc.sql("""
-                        SELECT request_no, module, action, status, retained_reason, CAST(result AS CHAR) AS result, attempts,
+                        SELECT request_no, module, action, status, retained_reason, handler_note, CAST(result AS CHAR) AS result, attempts,
                                last_error, updated_at
                           FROM privacy_task WHERE request_no = :no ORDER BY module, action""").param("no", requestNo).query(TaskRow.class).list();
+    }
+
+    /**
+     * 运营人工标记：只从 PENDING / FAILED 迁出；备注写 handler_note（内部可见），不动 retained_reason（会进入给买家的完成通知），
+     * 失败时备注同时作为错误（变更 iteration-5 #770）。返回影响行数。
+     */
+    int mark(String requestNo, String module, String action, String status, String note) {
+        return jdbc.sql("""
+                        UPDATE privacy_task
+                           SET status = :status, handler_note = :note,
+                               attempts = attempts + CASE WHEN :status = 'FAILED' THEN 1 ELSE 0 END,
+                               last_error = :error, version = version + 1, updated_at = :now
+                         WHERE request_no = :no AND module = :module AND action = :action
+                           AND status IN ('PENDING', 'FAILED')""")
+                .param("status", status)
+                .param("note", truncate(note, 255))
+                .param("error", "FAILED".equals(status) ? truncate(note, 512) : null)
+                .param("now", now())
+                .param("no", requestNo)
+                .param("module", module)
+                .param("action", action)
+                .update();
     }
 
     /** 回执：只从 PENDING / FAILED 迁出；FAILED 累加尝试次数。返回影响行数。 */

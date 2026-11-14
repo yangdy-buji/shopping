@@ -84,7 +84,8 @@ describe("隐私与同意", () => {
     expect(screen.queryByText("CORRECT")).toBeNull();
     fireEvent.click(screen.getAllByRole("button", { name: "标记结果" })[0]);
     const dialog = await lastDialog();
-    fireEvent.change(within(dialog).getByLabelText("说明"), { target: { value: "Name corrected" } });
+    // 标记时的说明是内部备注，不进买家通知（变更 iteration-5 #770）
+    fireEvent.change(within(dialog).getByLabelText("内部备注（只在后台显示，不会发给买家）"), { target: { value: "Name corrected" } });
     fireEvent.click(within(dialog).getByRole("button", { name: /确\s*定/ }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/tasks/mark"))).toBe(true));
     expect(calls.find((c) => c.path.endsWith("/tasks/mark"))!.body).toEqual({

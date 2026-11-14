@@ -110,6 +110,7 @@ class PrivacyAdminService implements PrivacyAdminApi {
                         t.action(),
                         t.status(),
                         t.retainedReason(),
+                        t.handlerNote(),
                         affected(t.result()),
                         t.attempts(),
                         t.lastError(),
@@ -188,14 +189,7 @@ class PrivacyAdminService implements PrivacyAdminApi {
         }
         // 未执行的任务一并关闭，避免之后的回执把已驳回的请求再完成
         for (PrivacyStore.TaskRow t : store.tasks(requestNo)) {
-            store.report(
-                    requestNo,
-                    t.module(),
-                    t.action(),
-                    TaskStatus.NOT_APPLICABLE.name(),
-                    "Request rejected",
-                    null,
-                    null);
+            store.mark(requestNo, t.module(), t.action(), TaskStatus.NOT_APPLICABLE.name(), null);
         }
         audit(operatorId, "privacy:request:reject", requestNo, Map.of(), why);
         r.rejectReason = why;
@@ -227,8 +221,8 @@ class PrivacyAdminService implements PrivacyAdminApi {
         if (st == TaskStatus.PENDING || module == null || action == null) {
             throw invalid("taskStatus");
         }
-        if (store.report(requestNo, module, action, st.name(), note, null, st == TaskStatus.FAILED ? note : null)
-                == 0) {
+        // 人工备注只给内部看：不写 retained_reason，否则会作为“依法保留”说明进入买家的完成通知（变更 iteration-5 #770）
+        if (store.mark(requestNo, module, action, st.name(), note) == 0) {
             throw new BizException(UserError.PRIVACY_REQUEST_STATE);
         }
         audit(

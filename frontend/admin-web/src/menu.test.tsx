@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MENU, filterMenu } from "./menu";
+import { MENU, filterMenu, hasPermission, requiredPermission } from "./menu";
 
 describe("filterMenu", () => {
   it("shows only menus the staff has permission for", () => {
@@ -70,3 +70,30 @@ describe("filterMenu", () => {
     expect(menu.map((m) => m.key)).toEqual(MENU.map((m) => m.key));
   });
 });
+
+describe("requiredPermission（无权页面显示 403，变更 iteration-5 #770）", () => {
+  it("取最长匹配的菜单项，详情页随列表页", () => {
+    expect(requiredPermission("/orders")).toBe("trade:order:read");
+    expect(requiredPermission("/privacy")).toBe("privacy:handle");
+    expect(requiredPermission("/privacy/requests/PR-1")).toBe("privacy:handle");
+    expect(requiredPermission("/privacy/consent-config")).toBe("privacy:handle");
+    expect(requiredPermission("/cs/cases/CS1")).toBe("cs:case");
+    expect(requiredPermission("/recalls/R1")).toBe("product:review");
+    expect(requiredPermission("/listing/submissions/LS1")).toBe("listing:submission|product:review");
+  });
+
+  it("不在菜单里的页面不拦；路径前缀按段匹配", () => {
+    expect(requiredPermission("/")).toBeUndefined();
+    expect(requiredPermission("/account/password")).toBeUndefined();
+    expect(requiredPermission("/403")).toBeUndefined();
+    expect(requiredPermission("/ordersx")).toBeUndefined();
+  });
+
+  it("hasPermission：任一即可，* 为全部", () => {
+    expect(hasPermission(undefined, new Set())).toBe(true);
+    expect(hasPermission("a|b", new Set(["b"]))).toBe(true);
+    expect(hasPermission("a", new Set(["*"]))).toBe(true);
+    expect(hasPermission("a", new Set(["b"]))).toBe(false);
+  });
+});
+

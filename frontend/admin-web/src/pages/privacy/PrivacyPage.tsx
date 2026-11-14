@@ -249,6 +249,7 @@ export function PrivacyRequestPage() {
           },
           { title: tr("处理条数"), dataIndex: "affectedRows", render: (v?: number) => v ?? "-" },
           { title: tr("保留说明"), dataIndex: "retainedReason", render: (v?: string) => retainedText(v) },
+          { title: tr("处理备注"), dataIndex: "handlerNote", render: (v?: string) => v ?? "-" },
           { title: tr("错误"), dataIndex: "lastError", render: (v?: string) => v ?? "-" },
           {
             title: tr("操作"),
@@ -282,11 +283,11 @@ export function PrivacyRequestPage() {
             </Form.Item>
           )}
           {dialog !== "complete" ? (
-            <Form.Item name="reason" label={tr("原因（会写进给买家的邮件）")} rules={[{ required: true, whitespace: true }]}>
+            <Form.Item name="reason" label={tr("原因（英文，会写进给买家的邮件）")} rules={[{ required: true, whitespace: true }]}>
               <Input.TextArea rows={3} maxLength={255} />
             </Form.Item>
           ) : (
-            <Form.Item name="note" label={tr("完成说明（可选，会写进完成通知）")}>
+            <Form.Item name="note" label={tr("完成说明（可选，英文，会写进给买家的完成通知）")}>
               <Input.TextArea rows={3} maxLength={500} />
             </Form.Item>
           )}
@@ -312,7 +313,7 @@ export function PrivacyRequestPage() {
               ]}
             />
           </Form.Item>
-          <Form.Item name="note" label={tr("说明")}>
+          <Form.Item name="note" label={tr("内部备注（只在后台显示，不会发给买家）")}>
             <Input.TextArea rows={2} maxLength={255} />
           </Form.Item>
         </Form>

@@ -120,7 +120,8 @@ class DashboardController {
             }
         }
         DashMetrics m = null;
-        if (me.hasPermission(Permissions.TRADE_ORDER_READ) || me.hasPermission(Permissions.SETTLEMENT_READ)) {
+        // 经营指标单独授权（report:dashboard）：有订单查看权限的客服不再顺带看到 GMV 与退款率（变更 iteration-5 #770）
+        if (me.hasPermission(Permissions.REPORT_DASHBOARD)) {
             try {
                 m = cachedMetrics();
             } catch (RuntimeException ex) {

@@ -349,6 +349,12 @@ class AccountFlowIntegrationTest {
                 .isTrue();
         assertThat(opsLogin.get("session").get("permissions").toString())
                 .contains("product:offer")
+                // 运营管订单与运费模板、看经营指标（变更 iteration-5 #771、#772）
+                .contains(
+                        "\"trade:order:read\"",
+                        "\"trade:order:operate\"",
+                        "\"fulfillment:setting\"",
+                        "\"report:dashboard\"")
                 .doesNotContain("system:account");
         assertThat(ops.get("/api/admin/v1/system/accounts").statusCode()).isEqualTo(403);
         assertThat(ops.get("/api/admin/v1/session").statusCode()).isEqualTo(200);
