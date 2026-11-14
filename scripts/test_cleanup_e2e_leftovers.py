@@ -21,8 +21,10 @@ _spec.loader.exec_module(cl)  # type: ignore[union-attr]
 class FakeAdmin:
     """按路径与 status 参数返回列表；记录写请求。"""
 
-    def __init__(self, promos, templates, offers, session_status=200):
+    def __init__(self, promos, templates, offers, session_status=200, providers=None, open_orders=None):
         self.data = {"promotions": promos, "templates": templates, "offers": offers}
+        self.providers = providers or []
+        self.open_orders = open_orders or {}  # providerId → {status: 张数}
         self.writes: list[tuple[str, str, dict]] = []
         self.session_status = session_status
         self.jar = []
@@ -30,6 +32,10 @@ class FakeAdmin:
     def get(self, path: str):
         base, _, q = path.partition("?")
         params = dict(p.split("=", 1) for p in q.split("&") if p)
+        if base.endswith("/service/providers"):
+            return self.providers  # 列表接口不分页，返回数组
+        if base.endswith("/service/work-orders"):
+            return {"items": [], "total": self.open_orders.get(params["providerId"], {}).get(params["status"], 0)}
         kind = base.rsplit("/", 1)[-1]
         rows = [r for r in self.data[kind] if r.get("status") == params.get("status")]
         page, size = int(params["page"]), int(params["size"])
@@ -103,6 +109,53 @@ class RunTest(unittest.TestCase):
         batches = [b["offerIds"] for _, p, b in self.admin.writes if p == "/api/admin/v1/offers/off-shelf"]
         self.assertEqual([50, 10], [len(b) for b in batches])
         self.assertNotIn("real", sum(batches, []))
+
+
+def snowflake(at: datetime) -> str:
+    return str((int(at.timestamp() * 1000) - cl.SNOWFLAKE_EPOCH_MS) << 22)
+
+
+def provider(at: datetime, name: str, code: str, status: str = "ACTIVE") -> dict:
+    return {"id": snowflake(at), "name": name, "providerCode": code, "status": status}
+
+
+class ProviderTest(unittest.TestCase):
+    """测试服务方（变更 iteration-5 #769）：名称与编码同时匹配、只停用 ACTIVE、跳过最近建的与名下有未完成工单的。"""
+
+    def test_name_and_code_must_both_match(self) -> None:
+        for name, code in (("Walk Install Team 1A2B3C4D", "WALK-1A2B3C4D"), ("Walk Install Team WABC123", "WALK-WABC123"),
+                           ("Write Provider 1A2B3C4D", "W1A2B3C4D"), ("Demo Install Team ABC123", "DEMO-ABC123")):
+            self.assertTrue(cl.test_provider({"name": name, "providerCode": code}), name)
+        for name, code in (("Walk Install Team 1A2B3C4D", "ACME-1"), ("Acme Installers", "WALK-1A2B3C4D"),
+                           ("Demo Install Team abc123", "DEMO-abc123"), ("P430 Team B ABC123", "P430B-ABC123"), ("", "")):
+            self.assertFalse(cl.test_provider({"name": name, "providerCode": code}), name)
+
+    def test_snowflake_time_round_trips(self) -> None:
+        at = datetime(2026, 11, 14, 1, 16, 29, tzinfo=timezone.utc)
+        self.assertEqual(at, cl.snowflake_time(snowflake(at)))
+        self.assertEqual(datetime(2026, 11, 14, 1, 16, 29, 832000, tzinfo=timezone.utc), cl.snowflake_time("2121411917986029569"))
+        self.assertIsNone(cl.snowflake_time("not-an-id"))
+
+    def test_apply_suspends_only_old_idle_active_test_providers(self) -> None:
+        old = datetime.now(timezone.utc) - timedelta(days=2)
+        fresh = datetime.now(timezone.utc) - timedelta(minutes=10)
+        idle = provider(old, "Walk Install Team 1A2B3C4D", "WALK-1A2B3C4D")
+        busy = provider(old - timedelta(seconds=1), "Demo Install Team ABC123", "DEMO-ABC123")
+        rows = [idle, busy,
+                provider(fresh, "Walk Install Team 0F0F0F0F", "WALK-0F0F0F0F"),  # 可能正在跑的 E2E
+                provider(old, "Write Provider 1A2B3C4D", "W1A2B3C4D", status="PENDING_REVIEW"),
+                provider(old, "Acme Installers", "ACME-1")]
+        admin = FakeAdmin([], [], [], providers=rows, open_orders={busy["id"]: {"DISPATCHED": 2}})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(0, cl.run(admin, False, timedelta(hours=2)))
+        self.assertEqual([], admin.writes)
+        self.assertIn("测试服务方（启用中，将停用）：1", out.getvalue())
+        self.assertIn("未完成工单 2", out.getvalue())
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(0, cl.run(admin, True, timedelta(hours=2)))
+        suspended = [p for _, p, _ in admin.writes if p.endswith("/suspend")]
+        self.assertEqual([f"/api/admin/v1/service/providers/{idle['id']}/suspend"], suspended)
 
 
 class SessionTest(unittest.TestCase):

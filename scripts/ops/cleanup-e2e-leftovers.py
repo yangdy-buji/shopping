@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""一次性清理 dev 上 E2E / 演示遗留的测试活动与测试商品（UAT E15，变更 iteration-5 #755）。经管理后台接口执行，写操作记审计（操作人 = 登录的员工）。
+"""一次性清理 dev 上 E2E / 演示遗留的测试活动、测试商品与测试服务方（UAT E15，变更 iteration-5 #755、#769）。经管理后台接口执行，写操作记审计（操作人 = 登录的员工）。
 
     scripts/ops/cleanup-e2e-leftovers.py --admin http://localhost:8001            # 预演：只列出将结束的活动 / 券模板、将下架的商品（只发 GET）
-    scripts/ops/cleanup-e2e-leftovers.py --admin http://localhost:8001 --apply    # 执行：活动与券模板置 ENDED，商品下架
+    scripts/ops/cleanup-e2e-leftovers.py --admin http://localhost:8001 --apply    # 执行：活动与券模板置 ENDED，商品下架，服务方停用
 
 只处理名称 / SKU 严格匹配测试脚本命名（含随机后缀）的数据，不按关键字模糊匹配：
   活动    “Walk spend <8 位>”（buyer-web e2e seed.ts）、“E2E … <6 位>”（scripts/demo/e2e）、“Demo3 spend 100 save 10 <6 位>”（iteration-3 演示）
   券模板  “Walk $5 off <8 位>”、“E2E … <6 位>”、“Demo3 $5 off <6 位>”
   商品    sellerSku “WALK-<8 位>-…”（seed.ts）、“DEMO3-<6 位>-…”（iteration-3 演示与 scripts/demo/e2e 共用的建商品）
+  服务方  名称与编码同时匹配：“Walk Install Team <8 位>” / WALK-<8 位>（seed.ts）、“Walk Install Team W<6 位>” / WALK-W<6 位>
+          （walk-admin-write 改派目标）、“Write Provider <8 位>” / W<8 位>（walk-admin-write 页面新建）、
+          “Demo Install Team <6 位>” / DEMO-<6 位>（scripts/demo/iteration-6/install.py）。只停用 ACTIVE 的；
+          名下还有未完成工单（待预约 / 已预约 / 已派单 / 进行中）的只列出、不停用（停用会把已派工单转人工改派）。
+          列表接口没有创建时间，按雪花 id 还原（MyBatis-Plus：id >> 22 + 1288834974657 毫秒），同样受 --min-age-hours 限制。
 其他进行中的活动只列出、不处理（例如 init-data 建的满 $75 包邮、合成流量 Synthetic …），供人工核对。
 --min-age-hours（默认 2）：跳过最近创建的活动，避免打断正在跑的 E2E；商品按 SKU 后缀匹配，不看时间（下架只停售，不影响已有订单）。
 
@@ -16,7 +21,7 @@
   1. 复用演示客户端的管理员会话（缺省 ~/.config/yuanyuan/admin-session.json，scripts/demo/e2e/payment_flows.py 的 admin_login() 写入；
      dev 的密码登录已失效时用这个）。会话须对 --admin 有效（GET /api/admin/v1/session = 200），否则退回第 2 种。
   2. 与 recon-fixups.py / init-data.py 相同的凭据（不写入仓库、不打印）：--admin-email、INIT_ADMIN_PASSWORD、INIT_ADMIN_TOTP 或 INIT_ADMIN_TOTP_SECRET。
-权限：promotion 管理与商品上下架（预置管理员都有）。
+权限：promotion 管理、商品上下架、服务方管理与工单查看（预置管理员都有）。
 退出码：0 成功；1 接口错误或部分失败；2 参数错误。
 """
 
@@ -53,6 +58,14 @@ OFFER_SKUS = [
     re.compile(r"^WALK-[0-9A-F]{8}-[A-Z0-9]+$"),
     re.compile(r"^DEMO3-[0-9A-F]{6}-[A-Z0-9]+$"),
 ]
+PROVIDERS = [
+    (re.compile(r"^Walk Install Team [0-9A-F]{8}$"), re.compile(r"^WALK-[0-9A-F]{8}$")),
+    (re.compile(r"^Walk Install Team W[0-9A-F]{6}$"), re.compile(r"^WALK-W[0-9A-F]{6}$")),
+    (re.compile(r"^Write Provider [0-9A-F]{8}$"), re.compile(r"^W[0-9A-F]{8}$")),
+    (re.compile(r"^Demo Install Team [0-9A-F]{6}$"), re.compile(r"^DEMO-[0-9A-F]{6}$")),
+]
+OPEN_WORK_ORDER = ("PENDING_SCHEDULE", "SCHEDULED", "DISPATCHED", "IN_PROGRESS")
+SNOWFLAKE_EPOCH_MS = 1288834974657  # MyBatis-Plus Sequence 的纪元（LeasedIdGenerator 继承）
 # 仍在生效、需要结束的状态
 LIVE_PROMOTION = ("ACTIVE", "SCHEDULED", "PAUSED", "DRAFT")
 LIVE_TEMPLATE = ("ACTIVE", "PAUSED", "DRAFT")
@@ -73,6 +86,43 @@ def old_enough(created_at: str | None, min_age: timedelta, now: datetime) -> boo
     except ValueError:
         return True
     return t <= now - min_age
+
+
+def test_provider(p: dict) -> bool:
+    """名称与编码同时匹配同一种测试命名才算测试服务方（单匹配一个不处理）。"""
+    name, code = p.get("name") or "", p.get("providerCode") or ""
+    return any(n.fullmatch(name) and c.fullmatch(code) for n, c in PROVIDERS)
+
+
+def snowflake_time(id_: str | int | None) -> datetime | None:
+    try:
+        return datetime.fromtimestamp(((int(id_) >> 22) + SNOWFLAKE_EPOCH_MS) / 1000, timezone.utc)
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+
+
+def open_work_orders(admin, provider_id: str) -> int:
+    total = 0
+    for status in OPEN_WORK_ORDER:
+        r = admin.get(f"/api/admin/v1/service/work-orders?providerId={quote(str(provider_id))}&status={status}&page=1&size=1")
+        total += int((r or {}).get("total") or 0)
+    return total
+
+
+def collect_providers(admin, min_age: timedelta, now: datetime):
+    """返回（将停用的，名下有未完成工单而保留的）。"""
+    listed = admin.get("/api/admin/v1/service/providers")
+    rows = listed if isinstance(listed, list) else (listed or {}).get("items") or []
+    suspend, busy = [], []
+    for p in rows:
+        if p.get("status") != "ACTIVE" or not test_provider(p):
+            continue
+        created = snowflake_time(p.get("id"))
+        if not old_enough(created.isoformat() if created else None, min_age, now):
+            continue
+        n = open_work_orders(admin, p["id"])
+        (busy if n else suspend).append({**p, "openWorkOrders": n})
+    return suspend, busy
 
 
 def reuse_session(admin, session_file: Path, base: str) -> bool:
@@ -150,6 +200,7 @@ def collect(admin, min_age: timedelta):
 
 def run(admin, apply: bool, min_age: timedelta) -> int:
     promos, templates, offers, others = collect(admin, min_age)
+    providers, busy = collect_providers(admin, min_age, datetime.now(timezone.utc))
     print(f"\n测试活动（将置 ENDED）：{len(promos)}")
     for p in promos:
         print(f"  {p.get('id')}  {p.get('status'):<9} {p.get('name')}")
@@ -162,6 +213,12 @@ def run(admin, apply: bool, min_age: timedelta) -> int:
     print(f"其他进行中 / 待开始的活动（不处理，请人工核对）：{len(others)}")
     for p in others:
         print(f"  {p.get('id')}  {p.get('status'):<9} {p.get('name')}")
+    print(f"测试服务方（启用中，将停用）：{len(providers)}")
+    for p in providers:
+        print(f"  {p.get('id')}  {p.get('providerCode')}  {p.get('name')}")
+    print(f"测试服务方（名下有未完成工单，不处理，请人工核对）：{len(busy)}")
+    for p in busy:
+        print(f"  {p.get('id')}  {p.get('providerCode')}  {p.get('name')}  未完成工单 {p['openWorkOrders']}")
     if not apply:
         print("\n预演（只读）。确认后加 --apply")
         return 0
@@ -183,7 +240,14 @@ def run(admin, apply: bool, min_age: timedelta) -> int:
         if not 200 <= st < 300:
             failed += 1
             print(f"  商品下架失败（第 {i // 50 + 1} 批）：{st} {(body or {}).get('code')}", file=sys.stderr)
-    print(f"\n已处理：活动 {len(promos)}、券模板 {len(templates)}、商品 {len(ids)}；失败 {failed} 项")
+    for p in providers:
+        st, body = admin.request(
+            "POST", f"/api/admin/v1/service/providers/{p['id']}/suspend", {"reason": "e2e leftovers cleanup"}, check=False
+        )
+        if not 200 <= st < 300:
+            failed += 1
+            print(f"  服务方 {p['id']} 停用失败：{st} {(body or {}).get('code')}", file=sys.stderr)
+    print(f"\n已处理：活动 {len(promos)}、券模板 {len(templates)}、商品 {len(ids)}、服务方 {len(providers)}；失败 {failed} 项")
     return 1 if failed else 0
 
 

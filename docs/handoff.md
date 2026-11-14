@@ -1,6 +1,6 @@
 # 交接说明：一期现状与需要你推进的事项（2026-11-13 更新）
 
-**结论：一期范围内能在内部完成的功能都已合并，main 与 dev 为 `63759a3`（staging 为 `967cfb0`，每周四发布）。上线卡在外部条件和你的决定，不卡在开发。** 计划上线日 2027-01-04。
+**结论：一期范围内能在内部完成的功能都已合并，main 与 dev 为最新合并（以 `~/.config/yuanyuan/dev.releases` 为准；staging 为 `967cfb0`，每周四发布）。上线卡在外部条件和你的决定，不卡在开发。** 计划上线日 2027-01-04。
 
 > 仓库已从 yangdy-buji/shopping 迁到 **voyageseekllc/shopping**（remote `github`），PR 编号从 #1 重新开始。下文 PR 号都标明仓库：旧仓库写“旧 #135”，新仓库写“新 #1”。
 
@@ -13,6 +13,10 @@
 ### 2026-11-13 dev 补验证
 
 在 dev `10eb3b8` 上补了此前只走集成测试或未测的几项（5-#766）：#430 时段占满的结算页、TRACKING_NOT_ACTIVATED 与 PACKAGE_LOST_CHOICE 真实发送（Mailpit）、WebKit（桌面 Safari 与 iPhone 14）跑买家主路径。顺带发现并修复两处缺陷：CSP 违规上报被 CSRF 拒绝、指标恒为 0（5-#765）；列表卡一键加购的读屏名称不含可见文字（WCAG 2.5.3，5-#767）。
+
+### 2026-11-13 handoff 内部项收尾
+
+按 handoff 逐项核对后，内部可做的两项已完成（5-#768、#769）：#522 推荐的政策页回退告警（Loki 日志告警，staging 上验证了日志可达与查询，实际触发待下次发布）；dev 遗留的 143 个测试服务方（会遮住新建服务方的时段）停用 135、保留 5 个名下有未完成工单的，并修了 e2e 收尾不停用服务方的根因。其余待办都依赖你的决定或外部条件（见三、四节与附录）。
 
 ### 2026-11-10 全量功能验证
 
@@ -32,7 +36,7 @@
 | 新 #4 修复的缺陷 | ① 告警注解模板：9 条规则 28 处 `$$labels` 在 Grafana 13 下展开失败（5-#601），校验拦截（#602）；② 后台 22 处 mutation 回调返回 antd message 的 thenable，提示消失前按钮转圈、弹窗关不掉（#605）；③ 测试端口冲突：Tomcat 绑 0.0.0.0 时随机端口可能与 Colima 转发的容器端口重叠，localhost 请求被转发到容器，导致 ListingProtocol 偶发 404 / 403；测试 profile 绑 127.0.0.1（#606） |
 | 告警可达 | 2026-11-10 staging 演练通过：OpenSearch 停 4 分钟，firing 邮件 13:08、resolved 邮件 13:13，你已确认收到。熔断、通知发送失败、任务逐条失败等规则仍未实际触发 |
 | staging | 已部署 `c7b5fb5`，合成流量（`572f3ea`）通过。连续零差异（四项口径：钱货巡检、金额巡检、税务补算、事件未完成；不含库存对账）：2026-11-02 至 11-09 **连续 8 天**，“连续 5 天零差异”已达成（staging 口径，生产仍需重新计） |
-| 仍未真实验证 | 第二种语言的端到端（只有单测）；PayPal 与 Stripe Tax 客户端改 HTTP/1.1 只经过门禁集成测试（5-#597）；邮件模板 PAYMENT_ACTION_REQUIRED 只走集成测试（TRACKING_NOT_ACTIVATED、PACKAGE_LOST_CHOICE 与 #430 时段占满已于 2026-11-13 在 dev 补验，5-#766）；真机（WebKit 已在 dev 跑过，5-#766）；真实 Stripe、PayPal、SES |
+| 仍未真实验证 | 第二种语言的端到端（只有单测）；PayPal 与 Stripe Tax 客户端改 HTTP/1.1 只对模拟服务验证（5-#597：PayPal 客户端 11-12 在 dev 对 paypal-mock 跑通 `payment_flows.py` 54 / 54；dev 默认关闭 `tax.stripe`，Stripe Tax 客户端只经门禁集成测试），真实服务端待 key；邮件模板 PAYMENT_ACTION_REQUIRED 只走集成测试（TRACKING_NOT_ACTIVATED、PACKAGE_LOST_CHOICE 与 #430 时段占满已于 2026-11-13 在 dev 补验，5-#766）；真机（WebKit 已在 dev 跑过，5-#766）；真实 Stripe、PayPal、SES |
 | 技能包发布 | dev 上走通发布与双人复核（场景 A，13 项通过）。此后 dev 由快照下发，以后升版本要暂存并由第二人复核才生效 |
 
 ## 二、一期状态
@@ -278,7 +282,7 @@
 | 5-#481 | 买家按标签筛选 | 只开放生效、kind = TAG、buyer_visible 的标签（目前只有 Final sale），内部标签不可探测 |
 | 5-#492 | 工单只分给在线坐席 | 没人在线不分派，有人上线后接手；`cs.assign.require-online = false` 可退回。**上线说明要写明** |
 | 5-#502 | 新扩展点的生产规则 | 调用点与降级都接好，生产上不写规则；业务提出需求再加 |
-| 5-#522 | 静态政策回退 | CMS 取不到时显示迁移时的静态文本，CMS 发过新版后回退可能显示旧条款。推荐给 `reason=unavailable / invalid-template` 的错误日志加 P2 告警 |
+| 5-#522 | 静态政策回退 | CMS 取不到时显示迁移时的静态文本，CMS 发过新版后回退可能显示旧条款。已按推荐加 P2 日志告警 `shop-policy-static-fallback`（5-#768，随下次 staging / 生产发布生效） |
 | 5-#557 | 买家站多实例的缓存失效 | 只有被选中的实例失效，其余靠 60 秒兜底；扩容到多实例或上 CDN 时改为广播 |
 | 5-#585 | 交易展示标签追加码 | 未做：订单详情状态、时间线等仍由后端给英文。推荐上第二种语言前追加 `statusCode`、`subTextKey` 等码，保留英文字段兼容 |
 | 5-#586 | 第二种语言的 URL | 未做：一期只有 en-US，不读 Cookie，ISR 不变。推荐上第二种语言时用 URL 前缀（/es/…，hreflang），不用 Cookie 选语言 |

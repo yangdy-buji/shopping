@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 指标 | 应用 `/actuator/prometheus`（管理端口 8081） | Micrometer：HTTP（按 SLO 阈值分桶）、JVM、Hikari、任务心跳、事件积压、依赖健康、业务计数。OTel 代理只导出链路（`OTEL_METRICS_EXPORTER=none`） |
 | 采集 | `deploy/docker/alloy/config.alloy` | alloy 发现本 compose 项目（`SHOP_COMPOSE_PROJECT`）的 web / worker 容器，每 15 秒抓取，remote write 到 lgtm 内的 Prometheus；`job` = web / worker |
-| 告警规则 | `deploy/docker/grafana/provisioning/alerting/shop-alert-rules.yaml` | Grafana 统一告警，36 条，PromQL；随 otel-lgtm 启动加载（文件夹 `shop`，界面上不可编辑，改规则走合并请求） |
+| 告警规则 | `deploy/docker/grafana/provisioning/alerting/shop-alert-rules.yaml` | Grafana 统一告警，37 条，PromQL（`shop-policy-static-fallback` 一条为 LogQL，买家站日志）；随 otel-lgtm 启动加载（文件夹 `shop`，界面上不可编辑，改规则走合并请求） |
 | 联系点与通知策略 | `deploy/docker/grafana/provisioning/alerting/shop-contact-points.yaml` | `shop-email`（邮件，默认）、`shop-email-webhook`（邮件 + webhook，配置了 webhook 时）、`shop-webhook`（只 webhook）；按 severity 分路由与重复间隔；旧联系点 `shop-mailpit` 由 provisioning 删除 |
 | 看板 | `deploy/docker/grafana/dashboards/*.json` | `shop / 交易健康`（业务漏斗、下单与支付、错误率、p95、事件与任务心跳）、`shop / 应用资源`（依赖健康、JVM、CPU、连接池、重启） |
 
@@ -101,6 +101,7 @@ staging 复验（2026-11-10，协调人，main 572f3ea，36 条规则全部加�
 | shop-webhook-signature | P2 | 某 webhook 10 分钟内 400 / 401 > 10%（且 ≥ 3 次） | [验签失败](incidents.md#webhook-验签失败) |
 | shop-label-failure-rate | P2 | 1 小时打单失败率 > 10%（且失败 ≥ 3） | [EasyPost](incidents.md#easypost-故障) |
 | shop-tax-fallback | P2 | Stripe Tax 开启时 10 分钟内出现备用税率估算 | [税务降级](incidents.md#税务降级) |
+| shop-policy-static-fallback | P2 | 10 分钟内买家站政策页回退静态内容（LogQL，Loki 数据源） | [政策页回退静态内容](incidents.md#政策页回退静态内容) |
 | shop-opensearch-down | P2 | OpenSearch 健康检查失败，持续 3 分钟 | [搜索降级](incidents.md#搜索降级) |
 | shop-search-degraded | P2 | 查询熔断打开，或 5 分钟内有买家搜索走了 MySQL 降级（含强制降级开关），持续 5 分钟 | [搜索降级](incidents.md#搜索降级) |
 | shop-search-index-write-failed | P2 | 10 分钟内有索引写入失败，持续 5 分钟 | [磁盘水位](incidents.md#opensearch-磁盘水位与写入失败) |

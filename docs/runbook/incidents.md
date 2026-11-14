@@ -140,6 +140,14 @@
 3. 恢复后：`trade.tax-recalc`（每小时第 23 分）对估算子单重新计算并提交税务交易；在管理后台“财务 / 税务补算”核对差异合计，月末与财务对账。
 4. 备用税率表（`tax.fallback.state-rates`）的维护责任人：财务；调整后 30 秒生效。
 
+## 政策页回退静态内容
+
+告警：`shop-policy-static-fallback`（P2，10 分钟内买家站政策页取不到 CMS 生效版本、显示迁移时的静态文本；变更 iteration-5 #522、#768）。来源是 buyer-web 的 stderr 日志 `policy page fallback: slug=…, reason=unavailable | invalid-template`（Loki 查询 `{service="buyer-web"} |= "policy page fallback"`）。
+
+1. 影响：页面能打开，但条款是迁移时的版本。CMS 发过新版（如配送政策第 2 版）后，买家看到的可能是旧条款，属法律风险，当天处理。
+2. 按 `reason` 分：`unavailable` = 后端失败、没有生效版本或响应缺字段，查 web 是否健康、`/api/buyer/v1/policies/{slug}` 是否 200、管理后台“内容 / 政策页”该页有没有生效版本；`invalid-template` = 生效版本的模板或生效时间不合法（日志带 version），在后台修正后重新发布。
+3. 恢复后：买家站缓存 60 秒内失效（发布即失效会更快，见 `shop_buyer_revalidate_total`），打开对应政策页核对版本号。
+
 ## EasyPost 故障
 
 告警：`shop-label-failure-rate`（P2，1 小时打单失败率 > 10%）。

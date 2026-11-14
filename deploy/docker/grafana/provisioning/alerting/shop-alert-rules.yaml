@@ -2,6 +2,8 @@
 # 指标来源：alloy 抓取 web / worker 的 /actuator/prometheus（job = web | worker），见 deploy/docker/alloy/config.alloy。
 # 每条规则的处置见 docs/runbook/incidents.md 对应小节（annotations.runbook_url）；修改阈值后同步 docs/runbook/alerting.md 的规则表。
 # 由 PromQL 写成，与运行环境无关：AWS 阶段可原样迁到 Amazon Managed Grafana / Prometheus，或改写为 CloudWatch 告警。
+# 例外：shop-policy-static-fallback 基于日志（LogQL，数据源 loki）：买家站（Next.js）没有指标端点，回退只写 stderr 一行，
+# 由 alloy 采进 lgtm 内的 Loki。迁 AWS 时改为 CloudWatch Logs 指标筛选器（同一行过滤）+ 告警（变更 iteration-5 #768）。
 # 注意：注解模板不要用 $ 变量（$labels / $values）。Grafana 13 的告警 provisioning 不把 $$ 还原成 $，
 # 写 $$labels 会让模板展开失败（2026-11-10 staging 演练发现）；改用 .Labels.job、.Values.A.Value，
 # 这样不论是否做环境变量替换都能正确展开。scripts/check-alert-rules.py 会拦截注解里的 $。
@@ -977,3 +979,35 @@ groups:
         annotations:
           summary: '{{ .Labels.job }} 有请求在等待数据库连接（连接池耗尽或慢查询）'
           runbook_url: docs/runbook/incidents.md#数据库故障
+  - orgId: 1
+    name: shop-content
+    folder: shop
+    interval: 1m
+    rules:
+      - uid: shop-policy-static-fallback
+        title: 政策页回退静态内容
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: loki
+            model:
+              refId: A
+              instant: true
+              queryType: instant
+              expr: 'sum(count_over_time({service="buyer-web"} |= "policy page fallback" [10m]))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: '10 分钟内 {{ .Values.A.Value }} 次政策页取不到 CMS 版本、显示迁移时的静态条款（可能是旧条款）'
+          runbook_url: docs/runbook/incidents.md#政策页回退静态内容
