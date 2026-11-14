@@ -563,9 +563,10 @@ class CatalogFlowIntegrationTest {
         assertThat(blockers(offer1))
                 .containsExactlyInAnyOrder("CONTENT_NOT_APPROVED", "NO_EFFECTIVE_PRICE", "OUT_OF_STOCK");
         JsonNode refused = ok("POST", "/api/admin/v1/offers/on-shelf", Map.of("offerIds", List.of(offer1)));
+        // 失败原因按请求语言转成文案（变更 iteration-5 #779），这里未带 Accept-Language → 英文
         assertThat(refused.get("failed").get(offer1).asString())
-                .contains("CONTENT_NOT_APPROVED")
-                .contains("NO_EFFECTIVE_PRICE");
+                .contains("The content isn't approved.")
+                .contains("Set a price first.");
 
         // 内容审核通过 + 替身有价有货 → 上架
         ok("POST", "/api/admin/v1/product-reviews/offers/" + offer1 + "/content-review", Map.of("approve", true));
@@ -804,7 +805,7 @@ class CatalogFlowIntegrationTest {
                         .get("failed")
                         .get(offer2)
                         .asString())
-                .isEqualTo("BANNED");
+                .isEqualTo("The offer is suspended by the platform.");
         ok("POST", "/api/admin/v1/product-reviews/offers/unban", Map.of("offerIds", List.of(offer2)));
         assertThat(status(offer2)).isEqualTo("OFF_SHELF");
         assertThat(ok("POST", "/api/admin/v1/offers/on-shelf", Map.of("offerIds", List.of(offer2)))
@@ -834,7 +835,7 @@ class CatalogFlowIntegrationTest {
                         .get("failed")
                         .get(offer1)
                         .asString())
-                .isEqualTo("PRODUCT_BLOCKED");
+                .isEqualTo("The product is blocked.");
         assertThat(buyerApi.getProductDetail(Long.parseLong(blackProduct)).status())
                 .isEqualTo(ProductStatus.BLOCKED);
         assertThat(get("/api/admin/v1/product-reviews/offers?status=BANNED")
