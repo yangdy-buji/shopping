@@ -801,6 +801,29 @@ class PrivacyRightsIntegrationTest {
                 .isGreaterThanOrEqualTo(4);
     }
 
+    /** 后台人工标记的备注只给内部看：不进 retained_reason、不进完成说明与买家邮件（变更 iteration-5 #770）。 */
+    @Test
+    void manualTaskNoteStaysInternalAndNeverReachesTheBuyer() throws Exception {
+        Browser b = new Browser();
+        String email = "mark." + UUID.randomUUID().toString().substring(0, 8) + "@example.test";
+        long uid = login(b, email);
+        String no = body(b.post(
+                        "/api/buyer/v1/privacy/requests", "{\"requestId\":\"mark-" + uid + "\",\"type\":\"CORRECT\"}"))
+                .get("requestNo")
+                .asString();
+        PrivacyAdminApi.PrivacyRequestDetail done =
+                privacyAdmin.markTask(no, "user", "CORRECT", "DONE", "内部核对备注 internal-only", 1L);
+        assertThat(done.summary().status().name()).isEqualTo("COMPLETED");
+        assertThat(done.completionNote()).isNull();
+        assertThat(done.tasks()).singleElement().satisfies(t -> {
+            assertThat(t.retainedReason()).isNull();
+            assertThat(t.handlerNote()).isEqualTo("内部核对备注 internal-only");
+        });
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(mail.last(email).subject()).contains("complete"));
+        assertThat(mail.last(email).textBody()).doesNotContain("internal-only").doesNotContain("kept as required");
+    }
+
     @Test
     void changingTheEmailNeedsBothCodesNotifiesTheOldAddressAndCanBeUndone() throws Exception {
         Browser b = new Browser();

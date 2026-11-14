@@ -29,13 +29,13 @@ export type DashboardView = {
   } | null;
 };
 
-/** 待办分组（管理后台 #1 按角色）。 */
+/** 待办分组：按业务领域，不按角色（一个员工可能看到多个领域的卡片，变更 iteration-5 #773）。 */
 export const TODO_GROUPS: [string, string][] = [
-  ["OPS", tr("自营运营")],
-  ["WAREHOUSE", tr("仓库")],
-  ["CS", tr("客服")],
-  ["FINANCE", tr("财务")],
-  ["ADMIN", tr("管理员")],
+  ["OPS", tr("商品与库存")],
+  ["WAREHOUSE", tr("履约与仓储")],
+  ["CS", tr("客服与售后")],
+  ["FINANCE", tr("资金与对账")],
+  ["ADMIN", tr("系统与合规")],
 ];
 
 export const money = (m?: DashMoney) =>
@@ -44,7 +44,7 @@ export const percent = (v?: string | null) => (v === undefined || v === null ? "
 
 /**
  * 工作台（管理后台 #1；变更 iteration-4 #386、#387）：待办按员工权限由后端过滤（30 秒缓存，某来源不可用时显示“—”），
- * 核心指标（GMV、订单数、支付成功率、退款率；今日与近 7 日、逐日与类目下钻）只对有订单查询或财务只读权限的员工返回。
+ * 核心指标（GMV、订单数、支付成功率、退款率；今日与近 7 日、逐日与类目下钻）只对有 report:dashboard 权限的员工返回（变更 iteration-5 #772）。
  */
 export function DashboardPage() {
   const [data, setData] = useState<DashboardView | null>(null);
@@ -80,7 +80,7 @@ function TodoBoard({ todos }: { todos: DashTodo[] }) {
   if (todos.length === 0) {
     return (
       <Card title={tr("待办")}>
-        <Empty description={tr("暂无与你的角色相关的待办")} />
+        <Empty description={tr("暂无与你的权限相关的待办")} />
       </Card>
     );
   }

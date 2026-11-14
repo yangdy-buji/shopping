@@ -21,6 +21,7 @@ import {
 } from "antd";
 import { useState } from "react";
 import { useStaffSession } from "../../session";
+import { tradeAdminApi, type OrderDetail } from "../../api";
 import {
   AFS_ACTION,
   AFS_ACTOR,
@@ -41,7 +42,6 @@ import {
   QUEUES,
   aftersaleAdminApi,
   fmt,
-  parseItems,
   type AfsDetail,
   type AfsPreview,
   type AfsSummary,
@@ -506,19 +506,50 @@ function BuyerRisk({ detail }: { detail: AfsDetail }) {
   );
 }
 
-/** 代客创建（客服按买家诉求；强制退款跳过审核）与卖家主动退款（缺货、无法发货）。 */
+/**
+ * 代客创建（客服按买家诉求；强制退款跳过审核）与卖家主动退款（缺货、无法发货）。
+ * 输入子单号后加载订单商品行，逐行填本次件数（不超过下单件数），不再手填内部 itemId（变更 iteration-5 #770）。
+ */
 function CreateModal({ mode, onClose }: { mode: "onBehalf" | "sellerRefund"; onClose: () => void }) {
   const { message } = App.useApp();
   const qc = useQueryClient();
   const [form] = Form.useForm();
+  const [order, setOrder] = useState<OrderDetail>();
+  const [loading, setLoading] = useState(false);
+  const [qty, setQty] = useState<Record<string, number>>({});
+  const load = async () => {
+    const orderNo = String(form.getFieldValue("orderNo") ?? "").trim();
+    if (!orderNo) return;
+    setLoading(true);
+    try {
+      setOrder(await tradeAdminApi.order(orderNo));
+      setQty({});
+    } catch (e) {
+      setOrder(undefined);
+      message.error(errorMessage(e, t("订单加载失败")));
+    } finally {
+      setLoading(false);
+    }
+  };
   const submit = async () => {
     const v = await form.validateFields();
+    if (!order || order.orderNo !== String(v.orderNo).trim()) {
+      message.error(t("请先加载该子单的商品"));
+      return;
+    }
+    const items = Object.entries(qty)
+      .filter(([, n]) => n > 0)
+      .map(([itemId, n]) => ({ itemId, quantity: String(n) }));
+    if (items.length === 0) {
+      message.error(t("请至少为一个商品填写件数"));
+      return;
+    }
     try {
-      const items = parseItems(v.items ?? "");
+      const orderNo = order.orderNo ?? "";
       const r =
         mode === "onBehalf"
           ? await aftersaleAdminApi.onBehalf({
-              orderNo: v.orderNo,
+              orderNo,
               type: v.type,
               items,
               reasonCode: v.reasonCode,
@@ -526,7 +557,7 @@ function CreateModal({ mode, onClose }: { mode: "onBehalf" | "sellerRefund"; onC
               caseNo: v.caseNo,
               force: !!v.force,
             })
-          : await aftersaleAdminApi.sellerRefund({ orderNo: v.orderNo, items, reasonCode: v.reasonCode ?? "OUT_OF_STOCK", description: v.description });
+          : await aftersaleAdminApi.sellerRefund({ orderNo, items, reasonCode: v.reasonCode ?? "OUT_OF_STOCK", description: v.description });
       if (r.reviewStatus === "PENDING") {
         // 同一订单强制退款累计超过复核阈值：只登记待复核，另一名有强制退款权限的员工通过后才执行（迭代 4 #123）
         message.info(t("金额超过复核阈值，已提交复核 {{value}}，需另一名有强制退款权限的员工复核", { value: r.reviewNo ?? "" }));
@@ -541,14 +572,44 @@ function CreateModal({ mode, onClose }: { mode: "onBehalf" | "sellerRefund"; onC
     }
   };
   return (
-    <Modal open title={mode === "onBehalf" ? t("代客创建售后") : t("缺货退款")} onCancel={onClose} onOk={submit} okText={t("创建")}>
+    <Modal open width={720} title={mode === "onBehalf" ? t("代客创建售后") : t("缺货退款")} onCancel={onClose} onOk={submit} okText={t("创建")}>
       <Form form={form} layout="vertical" initialValues={{ type: "REFUND_ONLY_SHIPPED", reasonCode: mode === "onBehalf" ? "OTHER" : "OUT_OF_STOCK" }}>
-        <Form.Item name="orderNo" label={t("子单号")} rules={[{ required: true }]}>
-          <Input aria-label={t("子单号")} />
+        <Form.Item label={t("子单号")} required>
+          <Space.Compact style={{ width: "100%" }}>
+            <Form.Item name="orderNo" noStyle rules={[{ required: true, whitespace: true }]}>
+              <Input aria-label={t("子单号")} onPressEnter={load} />
+            </Form.Item>
+            <Button onClick={load} loading={loading}>
+              {t("加载商品")}</Button>
+          </Space.Compact>
         </Form.Item>
-        <Form.Item name="items" label={t("订单行（itemId:件数，逗号或换行分隔）")} rules={[{ required: true }]}>
-          <Input.TextArea aria-label={t("订单行")} />
-        </Form.Item>
+        {order && (
+          <Table
+            size="small"
+            rowKey={(l) => l.itemId ?? ""}
+            pagination={false}
+            style={{ marginBottom: 16 }}
+            dataSource={order.lines ?? []}
+            columns={[
+              { title: t("商品"), render: (_: unknown, l) => [l.title, l.saleAttrs].filter(Boolean).join(" · ") },
+              { title: t("下单件数"), dataIndex: "quantity" },
+              { title: t("实付"), render: (_: unknown, l) => fmt(l.payAmount) },
+              {
+                title: t("本次件数"),
+                render: (_: unknown, l) => (
+                  <InputNumber
+                    aria-label={t("本次件数 {{title}}", { title: l.title ?? "" })}
+                    min={0}
+                    max={Number(l.quantity ?? 0)}
+                    precision={0}
+                    value={qty[l.itemId ?? ""] ?? 0}
+                    onChange={(n) => setQty((q) => ({ ...q, [l.itemId ?? ""]: Number(n ?? 0) }))}
+                  />
+                ),
+              },
+            ]}
+          />
+        )}
         {mode === "onBehalf" && (
           <Form.Item name="type" label={t("类型")}>
             <Select aria-label={t("类型")} options={Object.entries(AFS_TYPE).map(([value, label]) => ({ value, label }))} />

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MENU, filterMenu } from "../../menu";
 import { calls, lastDialog, pick, renderPage, serve } from "../../test-utils";
 import { AftersalePage } from "./AftersalePage";
-import { fmt, parseItems } from "./aftersaleApi";
+import { fmt } from "./aftersaleApi";
 
 const usd = (amount: string) => ({ amount, currency: "USD" });
 
@@ -72,10 +72,6 @@ describe("售后处理（异常队列）", () => {
   it("菜单：售后处理与验收权限其一可见；工具函数", () => {
     expect(filterMenu(MENU, new Set(["aftersale:inspect"])).find((m) => m.key === "cs")?.children?.map((c) => c.path)).toEqual(["/aftersales"]);
     expect(filterMenu(MENU, new Set(["aftersale:handle"])).find((m) => m.key === "cs")?.children).toHaveLength(1);
-    expect(parseItems("9:2, 10\n")).toEqual([
-      { itemId: "9", quantity: "2" },
-      { itemId: "10", quantity: "1" },
-    ]);
     expect(fmt(null)).toBe("—");
     expect(fmt(usd("1.00"))).toBe("$1.00");
   });
@@ -237,17 +233,29 @@ describe("售后处理（异常队列）", () => {
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/refund-abuse"))).toBe(true));
   });
 
+  const orderOf = (orderNo: string, itemId: string) => ({
+    orderNo,
+    status: "SHIPPED",
+    lines: [{ itemId, title: `Kettle ${orderNo}`, quantity: "2", payAmount: usd("40.00") }],
+  });
+
   it("代客创建（强制退款）与缺货退款", async () => {
     serve(
       { method: "POST", path: "/api/admin/v1/aftersales/on-behalf", body: { aftersaleNo: "AS7", status: "REFUNDING" } },
       { method: "POST", path: "/api/admin/v1/aftersales/seller-refunds", status: 422, body: { code: "AFTERSALE_NOT_ELIGIBLE", message: "This item isn't eligible for this request." } },
+      { path: "/api/admin/v1/orders/S1", body: orderOf("S1", "9") },
+      { path: "/api/admin/v1/orders/S2", body: orderOf("S2", "11") },
       { path: "/api/admin/v1/aftersales", body: page },
     );
     renderPage(<AftersalePage />);
     fireEvent.click(await screen.findByRole("button", { name: "代客创建" }));
     let dialog = await lastDialog();
+    // 没加载商品不能提交；加载后按商品行填件数，不再手填 itemId（变更 iteration-5 #770）
     fireEvent.change(within(dialog).getByLabelText("子单号"), { target: { value: "S1" } });
-    fireEvent.change(within(dialog).getByLabelText("订单行"), { target: { value: "9:1" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /创\s*建/ }));
+    expect(await screen.findByText("请先加载该子单的商品")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "加载商品" }));
+    fireEvent.change(await within(dialog).findByLabelText("本次件数 Kettle S1"), { target: { value: "1" } });
     fireEvent.click(within(dialog).getByLabelText("强制退款"));
     fireEvent.click(within(dialog).getByRole("button", { name: /创\s*建/ }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/on-behalf"))).toBe(true));
@@ -262,20 +270,23 @@ describe("售后处理（异常队列）", () => {
     fireEvent.click(await screen.findByRole("button", { name: "缺货退款" }));
     dialog = await lastDialog();
     fireEvent.change(within(dialog).getByLabelText("子单号"), { target: { value: "S2" } });
-    fireEvent.change(within(dialog).getByLabelText("订单行"), { target: { value: "11" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "加载商品" }));
+    fireEvent.change(await within(dialog).findByLabelText("本次件数 Kettle S2"), { target: { value: "1" } });
     fireEvent.click(within(dialog).getByRole("button", { name: /创\s*建/ }));
     expect(await screen.findByText("This item isn't eligible for this request.")).toBeTruthy();
   });
   it("强制退款超过复核阈值：提交后提示待复核", async () => {
     serve(
       { method: "POST", path: "/api/admin/v1/aftersales/on-behalf", body: { actions: [], reviewNo: "FR1", reviewStatus: "PENDING" } },
+      { path: "/api/admin/v1/orders/S1", body: orderOf("S1", "9") },
       { path: "/api/admin/v1/aftersales", body: page },
     );
     renderPage(<AftersalePage />);
     fireEvent.click(await screen.findByRole("button", { name: "代客创建" }));
     const dialog = await lastDialog();
     fireEvent.change(within(dialog).getByLabelText("子单号"), { target: { value: "S1" } });
-    fireEvent.change(within(dialog).getByLabelText("订单行"), { target: { value: "9:1" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "加载商品" }));
+    fireEvent.change(await within(dialog).findByLabelText("本次件数 Kettle S1"), { target: { value: "1" } });
     fireEvent.click(within(dialog).getByLabelText("强制退款"));
     fireEvent.click(within(dialog).getByRole("button", { name: /创\s*建/ }));
     expect(await screen.findByText(/已提交复核 FR1/)).toBeTruthy();

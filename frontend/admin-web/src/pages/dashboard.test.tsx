@@ -33,11 +33,11 @@ describe("工作台（变更 iteration-4 #386、#387）", () => {
       },
     });
     renderPage(<DashboardPage />);
-    expect(await screen.findByText("待办 · 仓库")).toBeTruthy();
+    expect(await screen.findByText("待办 · 履约与仓储")).toBeTruthy();
     expect(screen.getByRole("link", { name: "打单异常" }).getAttribute("href")).toBe("/fulfillment/shipping");
     expect(screen.getByTitle("暂时无法统计")).toBeTruthy();
-    expect(screen.getByText("待办 · 客服")).toBeTruthy();
-    expect(screen.queryByText("待办 · 财务")).toBeNull();
+    expect(screen.getByText("待办 · 客服与售后")).toBeTruthy();
+    expect(screen.queryByText("待办 · 资金与对账")).toBeNull();
     expect(screen.getAllByText("$1,234.50").length).toBeGreaterThan(0);
     expect(screen.getByText("87.5%")).toBeTruthy();
     expect(screen.getByText("Keyboards")).toBeTruthy();
@@ -47,7 +47,7 @@ describe("工作台（变更 iteration-4 #386、#387）", () => {
   it("没有待办与指标权限、加载失败", async () => {
     serve({ path: "/api/admin/v1/dashboard", body: { todos: [], metrics: null } });
     renderPage(<DashboardPage />);
-    expect(await screen.findByText("暂无与你的角色相关的待办")).toBeTruthy();
+    expect(await screen.findByText("暂无与你的权限相关的待办")).toBeTruthy();
     expect(screen.queryByText("近 7 日")).toBeNull();
     cleanup();
     serve({ path: "/api/admin/v1/dashboard", status: 500, body: { code: "COMMON_INTERNAL", message: "boom" } });

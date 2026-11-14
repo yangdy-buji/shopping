@@ -4,9 +4,10 @@ import type { MenuProps } from "antd";
 import { ApiError } from "@yuanyuan/api-client";
 import { useMemo, useState } from "react";
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
-import { MENU, filterMenu, type MenuNode } from "../menu";
+import { MENU, filterMenu, hasPermission, requiredPermission, type MenuNode } from "../menu";
 import { adminApi } from "../api";
 import { PresenceControl } from "../pages/cs/PresenceControl";
+import { ForbiddenPage } from "../pages/ResultPages";
 import { useStaffSession } from "../session";
 import { t } from "../i18n";
 import { BrandMark } from "./BrandMark";
@@ -33,6 +34,8 @@ export function AdminLayout() {
 
   const permissions = session.data?.permissions ?? [];
   const canHandleCases = permissions.includes("cs:case") || permissions.includes("*");
+  // 直接输入地址或从书签进入无权页面时显示 403，不渲染页面（否则接口 403 只表现为空表，变更 iteration-5 #770）
+  const allowed = hasPermission(requiredPermission(location.pathname), new Set(permissions));
 
   if (session.isPending) {
     return <Spin size="large" fullscreen tip={t("加载中")} />;
@@ -74,7 +77,7 @@ export function AdminLayout() {
           </Space>
         </Layout.Header>
         <Layout.Content style={{ margin: 24 }}>
-          <Outlet />
+          {allowed ? <Outlet /> : <ForbiddenPage />}
         </Layout.Content>
       </Layout>
     </Layout>

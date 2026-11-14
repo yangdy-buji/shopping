@@ -79,6 +79,7 @@ public interface PrivacyAdminApi {
             String action,
             String status,
             String retainedReason,
+            String handlerNote,
             Integer affectedRows,
             int attempts,
             String lastError,

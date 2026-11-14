@@ -155,6 +155,22 @@ class AftersaleStore {
             AftersaleAction action,
             String content,
             String inspectResult) {
+        move(a, to, subNode, deadline, actor, action, content, inspectResult, null);
+    }
+
+    /**
+     * @param mergeIntoLogId 非空时把迁移写进这条已有日志（同一次操作只留一行时间线，变更 iteration-5 #770），不再另插一行
+     */
+    void move(
+            Agg a,
+            AftersaleStatus to,
+            String subNode,
+            Instant deadline,
+            Actor actor,
+            AftersaleAction action,
+            String content,
+            String inspectResult,
+            Long mergeIntoLogId) {
         AftersaleStatus from = a.status();
         AftersaleTransitions.check(from, to);
         OrderRow o = a.o;
@@ -166,7 +182,11 @@ class AftersaleStore {
             o.finishedAt = s.nowUtc();
         }
         save(o);
-        log(o.aftersaleNo, actor, action, from.name(), to.name(), content, null, true);
+        if (mergeIntoLogId != null) {
+            misc.setLogTransition(mergeIntoLogId, from.name(), to.name());
+        } else {
+            log(o.aftersaleNo, actor, action, from.name(), to.name(), content, null, true);
+        }
         s.publisher.publishEvent(statusChanged(a, from.name(), inspectResult));
     }
 

@@ -1,0 +1,52 @@
+package com.yuanyuan.common.i18n;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.Properties;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.Test;
+
+/**
+ * 中文文案只给管理后台的错误提示用（变更 iteration-5 #770）：只含错误码类 key（大写错误码及其 variant），每个 key 在英文基础文件里存在，
+ * 占位符与英文一致；买家侧的价格提示、购物车等 key 不翻译（一期买家站只有英文）。
+ */
+class ChineseMessagesTest {
+
+    private static final Pattern ERROR_KEY = Pattern.compile("^[A-Z][A-Z0-9_]+(\\..+)?$");
+    private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\d+[^}]*}");
+
+    private static Properties load(String name) throws IOException {
+        Properties p = new Properties();
+        try (var in = ChineseMessagesTest.class.getClassLoader().getResourceAsStream(name)) {
+            assertThat(in).as(name).isNotNull();
+            p.load(new InputStreamReader(in, StandardCharsets.UTF_8));
+        }
+        return p;
+    }
+
+    private static java.util.List<String> placeholders(String text) {
+        Matcher m = PLACEHOLDER.matcher(text);
+        java.util.List<String> out = new java.util.ArrayList<>();
+        while (m.find()) {
+            out.add(m.group());
+        }
+        java.util.Collections.sort(out);
+        return out;
+    }
+
+    @Test
+    void chineseFileHasOnlyErrorKeysThatExistInEnglishWithTheSamePlaceholders() throws IOException {
+        Properties en = load("i18n/messages.properties");
+        Properties zh = load("i18n/messages_zh_CN.properties");
+        assertThat(zh).isNotEmpty();
+        for (String key : zh.stringPropertyNames()) {
+            assertThat(key).as("只翻译错误码").matches(ERROR_KEY);
+            assertThat(en.getProperty(key)).as("英文基础文件缺 " + key).isNotNull();
+            assertThat(placeholders(zh.getProperty(key))).as("占位符 " + key).isEqualTo(placeholders(en.getProperty(key)));
+        }
+    }
+}
