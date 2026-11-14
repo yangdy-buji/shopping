@@ -840,4 +840,4 @@ dev `4a11252` 复核后台页面（Playwright 扫描页面上的 SNAKE_CASE 编�
 | 775 | 预置角色技师、风控（D5） | 技师（id 30）= fulfillment:service:technician；风控（id 31）= risk:manage、user:read、user:ban、trade:order:read、payment:read。员工账号、角色、API Key 仍只给管理员 | 权限 | 用户与权限 |
 | 776 | 低于成本改价的审批（D6，不改代码） | 价格护栏已支持“触发需审批”（price_guardrail.require_approval，护栏设置页可改）：开启时进待审批队列由另一人审批，关闭时本人二次确认；默认全局护栏为二次确认。主流自营零售对低于成本与大幅降价要求主管审批：上线前在护栏设置打开全局“需审批”（handoff 三节）。UAT 运营剧本 2.3 改为按配置描述 | 决定 | 商品（价格） |
 | 777 | 部署后复验的两处小修正 | dev `dbd8f81` 用运营账号在页面完成发品（新建产品提交审核 → 过审 → 建商品 → 设价 → 入库确认 → 自动上架 → 买家站可搜可看）时发现：① 商品列表“价格”链接带 `?offerId=`，价格页不读，进去仍要手输 → 按 URL 直接查询；② 代客创建的商品行在规格为空时显示多余的“·”（saleAttrs 是数组，空数组也被当成有值）→ 规格按 “ / ” 拼接、为空不显示 | 体验 | 管理后台 |
-
+| 778 | 产品审核须另一人（可配置） | 用户 2026-11-14 决定按推荐实现：sys_config `product.review.require-different-reviewer`（BOOL，默认 false，V202612228502）；产品提交新增 `submitted_by`（V202612228501），后台表单提交新产品与修改建议时记员工账号，发品协议（Agent）提交为空。开启后提交人审核通过自己的提交返回 403 `PRODUCT_SELF_REVIEW`（中文“须由另一名员工审核通过，不能审核自己提交的产品。”）；驳回不受限（等同撤回），发品协议提交与存量提交不受限。默认关闭（小团队本人提交本人审核），上线前与价格护栏“需审批”一起打开（handoff 三节）。测试 `SubmissionSelfReviewTest`、app `AdminGovernanceHttpIntegrationTest` Order 6 | 决定 | 商品 |

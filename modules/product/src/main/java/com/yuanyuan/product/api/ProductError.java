@@ -27,6 +27,8 @@ public enum ProductError implements ErrorCode {
     PRODUCT_REQUIRED_ATTRIBUTE_MISSING(ErrorCategory.INVALID_ARGUMENT, "Some required attributes are missing."),
     PRODUCT_SOURCE_PRIORITY(ErrorCategory.FORBIDDEN, "This product is maintained by a higher-priority source."),
     PRODUCT_ILLEGAL_STATE(ErrorCategory.CONFLICT, "This action isn't allowed in the current status."),
+    /** 开启“审核须另一人”（sys_config product.review.require-different-reviewer）时提交人审核自己的提交（变更 iteration-5 #778）。 */
+    PRODUCT_SELF_REVIEW(ErrorCategory.FORBIDDEN, "A different reviewer must approve this submission."),
     PRODUCT_VERSION_CONFLICT(
             ErrorCategory.CONFLICT, "This item was changed by someone else. Please refresh and try again."),
     PRODUCT_SUBMISSION_NOT_FOUND(ErrorCategory.NOT_FOUND, "Submission not found."),
