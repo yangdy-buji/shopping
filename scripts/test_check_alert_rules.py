@@ -70,6 +70,45 @@ class ParseTest(unittest.TestCase):
             car.parse_rules(text)
 
 
+def loki_yaml(expr):
+    return rule_yaml().replace("datasourceUid: prometheus", "datasourceUid: loki").replace(
+        "expr: 'sum(shop_x_total)'", "expr: '" + expr.replace("'", "''") + "'"
+    )
+
+
+class LogqlTest(unittest.TestCase):
+    """日志告警（变更 iteration-5 #768）：LogQL 单独计数，不进 PromQL / 指标检查，但要有服务选择器、行过滤与时间窗聚合。"""
+
+    GOOD = 'sum(count_over_time({service="buyer-web"} |= "policy page fallback" [10m]))'
+
+    def test_loki_expressions_are_parsed_separately_from_promql(self):
+        rule = car.parse_rules(loki_yaml(self.GOOD))[0]
+        self.assertEqual([], rule.exprs)
+        self.assertEqual(self.GOOD, rule.logql[0][1])
+        self.assertEqual([], car._check_logql(rule))
+        self.assertEqual([], car.check_metrics([rule], set(), []))
+
+    def test_unrecognised_loki_expression_form_fails_the_count_check(self):
+        text = loki_yaml(self.GOOD).replace("expr: ", "query: ")
+        with self.assertRaises(ValueError):
+            car.parse_rules(text)
+
+    def test_logql_without_selector_filter_or_aggregation_is_rejected(self):
+        for expr, needle in (
+            ('sum(count_over_time({job="x"} |= "boom" [10m]))', "选择器"),
+            ('sum(count_over_time({service="buyer-web"} [10m]))', "行过滤"),
+            ('{service="buyer-web"} |= "boom"', "聚合"),
+        ):
+            errors = car._check_logql(car.parse_rules(loki_yaml(expr))[0])
+            self.assertTrue(any(needle in e for e in errors), (expr, errors))
+
+    def test_repository_rules_include_the_policy_fallback_log_rule(self):
+        rules = car.parse_rules(car.RULES.read_text(encoding="utf-8"))
+        rule = next(r for r in rules if r.uid == "shop-policy-static-fallback")
+        self.assertEqual([], car._check_logql(rule))
+        self.assertIn('"policy page fallback"', rule.logql[0][1])
+
+
 class StructureTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()

@@ -4,7 +4,7 @@ import { expect, test, type APIRequestContext, type Browser, type BrowserContext
 import { adminContext, ADMIN_STATE, BACKEND, call, priceChange } from "./support/admin";
 import { addAddress, buyerGet, buyerLogin, buyerPost, MAILPIT } from "./support/buyer";
 import { advanceTracking, CHANNELS_READY, clearPayRiskCounters, paySucceeded } from "./support/channels";
-import { seedServiceProvider, seedShop, teardownShop, type SeededShop } from "./support/seed";
+import { retireServiceProvider, seedServiceProvider, seedShop, teardownShop, type SeededShop } from "./support/seed";
 import { createStaff, disableStaff, type Staff } from "./support/staff";
 
 /**
@@ -520,9 +520,13 @@ test.describe("管理后台写操作", () => {
     }
     await page.getByRole("button", { name: "启用 / 恢复" }).click();
     await toast(page, "已启用");
-    const providers = (await call(api, "GET", "/api/admin/v1/service/providers")) as Array<{ name: string; status: string }> | { items: Array<{ name: string; status: string }> };
+    type Row = { id: string; name: string; status: string };
+    const providers = (await call(api, "GET", "/api/admin/v1/service/providers")) as Row[] | { items: Row[] };
     const list = Array.isArray(providers) ? providers : providers.items;
-    expect(list.find((p) => p.name === name)?.status).toBe("ACTIVE");
+    const created = list.find((p) => p.name === name);
+    expect(created?.status).toBe("ACTIVE");
+    // 收尾：停用本次新建的服务方，免得它一直参与 dev 的时段合并（#769）
+    await retireServiceProvider(api, created?.id);
   });
 
   test("服务工单：改约、改派、代录完工", async ({ page, browser }) => {
@@ -571,6 +575,8 @@ test.describe("管理后台写操作", () => {
     await drawer.getByRole("button", { name: button("提交") }).click();
     await expect(drawer.locator(".ant-descriptions").getByText(/完工/).first()).toBeVisible({ timeout: 15_000 });
     await b.ctx.close();
+    // 改派目标是本用例建的服务方，工单已完工，停用（#769）
+    await retireServiceProvider(api, other.id);
   });
 
   test("物流设置：保存冷静期后恢复", async ({ page }) => {

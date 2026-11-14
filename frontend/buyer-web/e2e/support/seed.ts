@@ -13,6 +13,8 @@ export interface SeededShop {
   promotionId: string;
   serviceOfferId: string;
   serviceTitle: string;
+  /** 本次建的服务方：收尾时停用，否则它（ACTIVE）会一直参与 dev 的时段合并（变更 iteration-5 #769）。 */
+  providerId: string;
   outOfStock: { offerId: string; productId: string; familyId: string; title: string };
 }
 
@@ -132,13 +134,15 @@ export async function seedShop(api: APIRequestContext): Promise<SeededShop> {
     promotionId: String(promo),
     serviceOfferId: service.offerId,
     serviceTitle: service.title,
+    providerId: service.providerId,
     outOfStock: out,
   };
 }
 
 /**
  * 走查收尾（UAT E15 测试卫生，同 scripts/demo/e2e/reverse_flows.py）：结束本次满减活动与券模板、下架本次商品，
- * 否则 “Walk spend …” 活动一直 ACTIVE，混进 dev 的真实购物车。尽力而为：单项失败只记日志，不让收尾掩盖用例结果。
+ * 否则 “Walk spend …” 活动一直 ACTIVE，混进 dev 的真实购物车；停用本次服务方（#769，见 {@link retireServiceProvider}）。
+ * 尽力而为：单项失败只记日志，不让收尾掩盖用例结果。
  */
 export async function teardownShop(api: APIRequestContext, shop: SeededShop | undefined) {
   if (!shop) return;
@@ -149,6 +153,7 @@ export async function teardownShop(api: APIRequestContext, shop: SeededShop | un
       "offers",
       () => call(api, "POST", "/api/admin/v1/offers/off-shelf", { offerIds: [shop.offerId, shop.outOfStock.offerId, shop.serviceOfferId] }),
     ],
+    ["provider", () => retireServiceProvider(api, shop.providerId)],
   ];
   for (const [what, run] of steps) {
     try {
@@ -170,6 +175,23 @@ async function inbound(api: APIRequestContext, warehouseId: string, offerId: str
     })
   ).adjustmentNo;
   await call(api, "POST", `/api/admin/v1/inventory/adjustments/${no}/confirm`);
+}
+
+/** 未完成的工单状态：停用会把已预约 / 已派单的转人工改派，所以名下还有这些工单时不停用（与 scripts/ops/cleanup-e2e-leftovers.py 同一规则）。 */
+const OPEN_WORK_ORDER = ["PENDING_SCHEDULE", "SCHEDULED", "DISPATCHED", "IN_PROGRESS"];
+
+/**
+ * 停用测试服务方（变更 iteration-5 #769）：dev 上历次走查留下的 ACTIVE 服务方会按“日期 + 窗口”合并遮住后来的服务方（5-#600）。
+ * 名下还有未完成工单时保留（返回 false），由清理脚本日后人工核对。
+ */
+export async function retireServiceProvider(api: APIRequestContext, providerId: string | undefined): Promise<boolean> {
+  if (!providerId) return false;
+  for (const status of OPEN_WORK_ORDER) {
+    const page = await call(api, "GET", `/api/admin/v1/service/work-orders?providerId=${providerId}&status=${status}&page=1&size=1`);
+    if (Number(page?.total ?? 0) > 0) return false;
+  }
+  await call(api, "POST", `/api/admin/v1/service/providers/${providerId}/suspend`, { reason: "e2e teardown" });
+  return true;
 }
 
 /** 启用状态的服务方：两份资质过审、服务区域、未来 8 天产能（可单独用，如改派目标）。 */
@@ -244,5 +266,5 @@ async function seedInstallService(api: APIRequestContext, tag: string, warehouse
   await call(api, "PUT", `/api/admin/v1/offers/${mainOffer}/services`, [
     { serviceOfferId: offerId, mode: "OPTIONAL", exclusiveGroup: "INSTALL", requiresOnSite: false, sortOrder: 1 },
   ]);
-  return { offerId, title };
+  return { offerId, title, providerId: provider };
 }

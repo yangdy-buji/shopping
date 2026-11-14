@@ -7,9 +7,11 @@
 2. runbook_url 指向的文件与小节存在（基线 §6：每条 P1 / P2 都要有 runbook）；
 3. 每条 PromQL 过 promtool 解析（docker 跑 prom/prometheus 里的 promtool，见 PROMTOOL_IMAGE；--no-promtool 跳过）；
 4. 规则与看板引用的指标确实由代码注册（扫 Java 的 Micrometer 注册，按 Prometheus 命名规则推导名字），框架指标走 FRAMEWORK_METRICS 白名单。
+5. 少数规则基于日志（datasourceUid: loki，LogQL；变更 iteration-5 #768）：不过 promtool、不查指标注册，但必须带 {service="…"} 选择器、
+   行过滤（|= / |~）与聚合（sum / count_over_time 等），防止写成匹配全部日志或永不匹配的查询。
 
 只用标准库：本机与 CI 的 script-tests 步骤都没有装 PyYAML。解析器只认本仓库规则文件的写法，认不出的写法（如块标量）直接报错，不静默跳过：
-提取到的表达式数必须等于 datasourceUid: prometheus 的行数。
+提取到的 PromQL / LogQL 表达式数必须分别等于 datasourceUid: prometheus / loki 的行数。
 
 用法：python3 scripts/check-alert-rules.py [--no-promtool]
 """
@@ -83,6 +85,7 @@ class Rule:
     ref_ids: list[str] = field(default_factory=list)
     threshold_refs: list[str] = field(default_factory=list)
     exprs: list[tuple[int, str]] = field(default_factory=list)
+    logql: list[tuple[int, str]] = field(default_factory=list)
     annotations: list[tuple[int, str]] = field(default_factory=list)
 
 
@@ -101,6 +104,8 @@ def parse_rules(text: str) -> list[Rule]:
     rules: list[Rule] = []
     current: Rule | None = None
     prometheus_lines = 0
+    loki_lines = 0
+    datasource = ""
     for no, line in enumerate(text.splitlines(), 1):
         stripped = line.strip()
         if stripped.startswith("#") or not stripped:
@@ -109,8 +114,12 @@ def parse_rules(text: str) -> list[Rule]:
             current = Rule(uid=_unquote(stripped[len("- uid:"):], no), line=no)
             rules.append(current)
             continue
-        if stripped == "datasourceUid: prometheus":
-            prometheus_lines += 1
+        if stripped.startswith("datasourceUid:"):
+            datasource = _unquote(stripped[len("datasourceUid:"):], no)
+            if datasource == "prometheus":
+                prometheus_lines += 1
+            elif datasource == "loki":
+                loki_lines += 1
         if current is None:
             continue
         if stripped.startswith("condition:"):
@@ -120,7 +129,8 @@ def parse_rules(text: str) -> list[Rule]:
         elif stripped.startswith("expression:"):
             current.threshold_refs.append(_unquote(stripped[len("expression:"):], no))
         elif stripped.startswith("expr:"):
-            current.exprs.append((no, _unquote(stripped[len("expr:"):], no)))
+            target = current.logql if datasource == "loki" else current.exprs
+            target.append((no, _unquote(stripped[len("expr:"):], no)))
         elif stripped.startswith("severity:"):
             current.severity = _unquote(stripped[len("severity:"):], no)
         elif stripped.startswith("for:"):
@@ -135,6 +145,9 @@ def parse_rules(text: str) -> list[Rule]:
         raise ValueError(
             f"提取到 {extracted} 条表达式，但有 {prometheus_lines} 处 datasourceUid: prometheus：解析器漏了写法，不能静默跳过"
         )
+    logs = sum(len(r.logql) for r in rules)
+    if logs != loki_lines:
+        raise ValueError(f"提取到 {logs} 条 LogQL，但有 {loki_lines} 处 datasourceUid: loki：解析器漏了写法，不能静默跳过")
     return rules
 
 
@@ -161,10 +174,29 @@ def check_structure(rules: list[Rule], root: pathlib.Path) -> list[str]:
             errors.append(f"{r.uid}: severity {r.severity!r} 不是 P1 / P2 / P3")
         if not re.fullmatch(r"\d+[smhd]", r.for_ or ""):
             errors.append(f"{r.uid}: for {r.for_!r} 不是合法时长")
-        if not r.exprs:
-            errors.append(f"{r.uid}: 没有 PromQL 表达式")
+        if not r.exprs and not r.logql:
+            errors.append(f"{r.uid}: 没有 PromQL / LogQL 表达式")
+        errors.extend(_check_logql(r))
         errors.extend(_check_runbook(r, root))
         errors.extend(_check_annotations(r))
+    return errors
+
+
+_LOGQL_SELECTOR = re.compile(r'\{[^{}]*\bservice="[a-z0-9-]+"[^{}]*\}')
+_LOGQL_FILTER = re.compile(r'\|[=~]\s*"(?:\\.|[^"\\])+"')
+_LOGQL_AGG = re.compile(r"^\s*(sum|count|max|min|avg)?\s*\(?\s*(count_over_time|rate|bytes_over_time|bytes_rate)\s*\(")
+
+
+def _check_logql(r: Rule) -> list[str]:
+    """LogQL 不过 promtool：至少要有服务选择器、非空行过滤与按时间窗的聚合（否则阈值比较的是日志行本身）。"""
+    errors: list[str] = []
+    for no, expr in r.logql:
+        if not _LOGQL_SELECTOR.search(expr):
+            errors.append(f'{r.uid}: 第 {no} 行 LogQL 缺 {{service="…"}} 选择器')
+        if not _LOGQL_FILTER.search(expr):
+            errors.append(f"{r.uid}: 第 {no} 行 LogQL 缺行过滤（|= \"…\" 或 |~ \"…\"）")
+        if not _LOGQL_AGG.match(expr):
+            errors.append(f"{r.uid}: 第 {no} 行 LogQL 不是按时间窗聚合（sum(count_over_time(…[10m])) 一类）")
     return errors
 
 
