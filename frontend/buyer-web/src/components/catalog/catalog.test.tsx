@@ -77,9 +77,11 @@ describe("列表一键加购（#690）", () => {
     const changed = vi.fn();
     window.addEventListener(CART_CHANGED_EVENT, changed);
     render(<ProductCard item={single} />);
-    fireEvent.click(screen.getByRole("button", { name: "Add Steel Mug to cart" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add to cart: Steel Mug" }));
     await screen.findByRole("link", { name: "View cart" });
     expect(screen.getByTestId("card-quick-add").textContent).toBe("Added");
+    // 读屏名称随可见文字变化，且以可见文字开头（WCAG 2.5.3，#767）
+    expect(screen.getByTestId("card-quick-add").getAttribute("aria-label")).toBe("Added: Steel Mug");
     const call = fetchMock.mock.calls.map((c) => c as unknown[]).find((c) => String(c[0]).endsWith("/cart/items"));
     expect(JSON.parse(String((call?.[1] as RequestInit).body))).toMatchObject({ offerId: "501", quantity: "1" });
     expect(changed).toHaveBeenCalledTimes(1);
@@ -97,7 +99,7 @@ describe("列表一键加购（#690）", () => {
       ),
     );
     const { rerender } = render(<ProductCard item={single} />);
-    fireEvent.click(screen.getByRole("button", { name: "Add Steel Mug to cart" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add to cart: Steel Mug" }));
     await screen.findByText("Couldn't add. Try again.");
     rerender(<ProductCard item={{ ...single, variantCount: 3 }} />);
     expect(screen.getByRole("link", { name: "Choose options for Steel Mug" }).getAttribute("href")).toBe("/p/steel-mug-9?v=91");

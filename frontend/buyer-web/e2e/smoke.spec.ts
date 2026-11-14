@@ -9,9 +9,10 @@ test("home page renders and has no serious accessibility violations", async ({ p
   expect(serious, JSON.stringify(serious, null, 2)).toEqual([]);
 });
 
-test("skip link moves focus to main content", async ({ page }) => {
+test("skip link moves focus to main content", async ({ page, browserName }) => {
   await page.goto("/");
-  await page.keyboard.press("Tab");
+  // Safari / WebKit 默认 Tab 不经过链接（系统设置“按 Tab 键高亮显示每个项目”关闭时），按 Option+Tab（#766）
+  await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
   await expect(page.getByRole("link", { name: "Skip to main content" })).toBeFocused();
 });
 
@@ -68,7 +69,10 @@ test("header search box submits to the search page", async ({ page }) => {
 test("category pages render and are CDN-cacheable", async ({ page, request }) => {
   await page.goto("/c");
   await expect(page.getByRole("heading", { level: 1, name: "All categories" })).toBeVisible();
-  const res = await request.get("/c/kitchen-1");
-  expect(res.status()).toBeLessThan(500);
+  // 取页面上的第一个类目（桩是 /c/kitchen-1；对真实后端时类目 slug 随数据而变，写死会拿到 404，#766）
+  const href = await page.locator('main a[href^="/c/"]').first().getAttribute("href");
+  expect(href).toBeTruthy();
+  const res = await request.get(href!);
+  expect(res.status()).toBe(200);
   expect(res.headers()["cache-control"]).toContain("s-maxage=60");
 });

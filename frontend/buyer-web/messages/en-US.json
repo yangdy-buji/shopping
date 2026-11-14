@@ -790,8 +790,9 @@
     },
     "cardQuickAdd": {
       "add": "Add to cart",
-      "addLabel": "Add {title} to cart",
+      "addLabel": "Add to cart: {title}",
       "added": "Added",
+      "addedLabel": "Added: {title}",
       "viewCart": "View cart",
       "chooseOptions": "Choose options",
       "chooseOptionsLabel": "Choose options for {title}",

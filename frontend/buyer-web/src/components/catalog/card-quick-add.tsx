@@ -14,6 +14,8 @@ const NEEDS_DETAIL = new Set(["TRADE_EXT_ATTR_REQUIRED", "TRADE_EXT_ATTR_INVALID
  * 只对单规格、有货的纯实物商品显示（判定在 `lib/catalog.ts quickAddMode`）；多规格显示“Choose options”去详情页。
  * 加购后按钮短暂显示“Added”并给出“View cart”，页头件数角标经 {@link notifyCartChanged} 立即刷新。
  * 商品有必选的买家属性（如礼品装箱单）时后端拒绝加购，这时直接去详情页补选。
+ * 读屏名称以可见文字开头再带商品名（“Add to cart: {title}”、加购后“Added: {title}”），满足 WCAG 2.5.3 Label in Name
+ *（axe label-content-name-mismatch；iteration-5 #767）。
  */
 export function CardQuickAdd({
   offerId,
@@ -53,7 +55,7 @@ export function CardQuickAdd({
         type="button"
         onClick={add}
         disabled={state === "busy"}
-        aria-label={t("addLabel", { title })}
+        aria-label={state === "added" ? t("addedLabel", { title }) : t("addLabel", { title })}
         data-testid="card-quick-add"
         className="inline-flex h-10 items-center rounded-full border border-brand-600 px-4 text-sm font-semibold text-brand-700 transition-colors duration-150 hover:bg-brand-600 hover:text-white disabled:opacity-60"
       >

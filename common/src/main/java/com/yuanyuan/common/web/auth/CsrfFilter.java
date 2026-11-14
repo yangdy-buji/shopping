@@ -25,6 +25,7 @@ import org.springframework.web.servlet.LocaleResolver;
  * OIDC 回调（/api/buyer/v1/auth/{provider}/callback）不校验：Apple 以跨站 form_post 回调，OAuth 的 state 校验即其 CSRF 防护。
  * 外部客服工具侧栏（/api/admin/v1/cs/tool-sidebar/{provider}）不校验：服务端到服务端的签名请求（共享密钥 HMAC + 时间窗），不带 Cookie 会话，CSRF 不适用。
  * 邮件一键退订（/api/buyer/v1/notifications/unsubscribe）不校验：RFC 8058 由邮箱服务商发 POST，不带 Cookie；凭签名令牌，只能退订，不依赖会话。
+ * CSP 违规上报（/api/buyer/v1/csp-reports）不校验：浏览器按 report-uri 自动 POST，不带令牌头；接口只计数与写掩码日志，不读会话、不改数据。
  * 校验失败时同样下发令牌 Cookie，前端重试一次即可（api-client 自动处理）。
  * 可被 CDN 缓存的公开导购接口（/api/buyer/v1/catalog/ 下的安全方法）与买家站运行时设置（/api/buyer/v1/site/，迭代 4 切片 4）
  * 不下发令牌：缓存的响应不能带 Set-Cookie（买家端前端架构 §2“CDN 缓存键不含 Cookie”）。
@@ -42,6 +43,9 @@ public class CsrfFilter extends OncePerRequestFilter {
 
     /** 邮件一键退订（RFC 8058）。 */
     static final String ONE_CLICK_UNSUBSCRIBE = "/api/buyer/v1/notifications/unsubscribe";
+
+    /** CSP 违规上报（买家端前端架构 §5；与 web-buyer CspReportController 同一路径）。 */
+    static final String CSP_REPORTS = "/api/buyer/v1/csp-reports";
 
     /** 公开、可缓存的导购接口前缀（首页楼层、类目树、搜索）。 */
     public static final String PUBLIC_CACHEABLE_PREFIX = "/api/buyer/v1/catalog/";
@@ -86,6 +90,7 @@ public class CsrfFilter extends OncePerRequestFilter {
         String p = RequestPaths.of(request);
         return !(p.startsWith("/api/buyer/") || p.startsWith("/api/admin/"))
                 || ONE_CLICK_UNSUBSCRIBE.equals(p)
+                || CSP_REPORTS.equals(p)
                 || OIDC_CALLBACK.matcher(p).matches()
                 || SUPPORT_TOOL_SIDEBAR.matcher(p).matches();
     }

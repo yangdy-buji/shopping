@@ -5,12 +5,15 @@ import { addAddress, buyerGet, buyerLogin, MAILPIT } from "./support/buyer";
 import { seedShop, teardownShop, type SeededShop } from "./support/seed";
 
 /**
- * 手机视口（功能验证 D，变更 iteration-5 #395；iPhone 14 视口，Chromium 引擎，本机与 CI 都没装 WebKit）。
+ * 手机视口（功能验证 D，变更 iteration-5 #395；iPhone 14 视口）。缺省 Chromium 引擎（CI 不装 WebKit）；
+ * `E2E_MOBILE_BROWSER=webkit` 改用 WebKit（先 `npx playwright install webkit`，iteration-5 #766）。
  * 遮挡用几何断言，不靠目测：元素滚进视口后，中心点最上层元素必须是它或它的子孙；横向不溢出。截图附在报告里。
  */
 const { defaultBrowserType: _ignored, ...iphone } = devices["iPhone 14"];
 
-test.use({ ...iphone, browserName: "chromium" });
+const ENGINE = process.env.E2E_MOBILE_BROWSER === "webkit" ? "webkit" : "chromium";
+
+test.use({ ...iphone, browserName: ENGINE });
 
 test.describe("手机视口", () => {
   test.skip(!BACKEND || !MAILPIT || !process.env.E2E_BASE_URL, "需要真实后端：E2E_BACKEND_URL、E2E_ADMIN_PASSWORD、E2E_BASE_URL、E2E_MAILPIT_URL");
