@@ -102,22 +102,30 @@ public final class OfferShelfPolicy {
         return evaluate(STANDARD_EXTENSIONS, f);
     }
 
+    /** 上架原因的文案 key 前缀（英文同 message，中文给管理后台，变更 iteration-5 #779）。 */
+    public static final String K = ShelfBlocker.KEY_PREFIX;
+
     public static List<ShelfBlocker> evaluate(ExtensionExecutor extensions, Facts f) {
         List<ShelfBlocker> out = new ArrayList<>();
         if (f.status() == OfferStatus.BANNED) {
-            out.add(new ShelfBlocker("BANNED", null, "The offer is suspended by the platform."));
+            out.add(new ShelfBlocker("BANNED", null, "The offer is suspended by the platform.", K + "BANNED"));
             return out;
         }
         if (f.status() == OfferStatus.ON_SHELF) {
             return out;
         }
         if (f.productStatus() == null) {
-            out.add(new ShelfBlocker("PRODUCT_PENDING_REVIEW", "productId", "The new product is still under review."));
+            out.add(new ShelfBlocker(
+                    "PRODUCT_PENDING_REVIEW",
+                    "productId",
+                    "The new product is still under review.",
+                    K + "PRODUCT_PENDING_REVIEW"));
         } else if (f.productStatus() != ProductStatus.ACTIVE) {
             out.add(new ShelfBlocker(
                     "PRODUCT_NOT_ACTIVE",
                     "productId",
-                    "The product is " + f.productStatus().name().toLowerCase() + "."));
+                    "The product is " + f.productStatus().name().toLowerCase() + ".",
+                    K + "PRODUCT_NOT_ACTIVE." + f.productStatus().name()));
         }
         if (f.contentReviewStatus() != ContentReviewStatus.APPROVED) {
             out.add(new ShelfBlocker(
@@ -125,14 +133,16 @@ public final class OfferShelfPolicy {
                     "contentReviewStatus",
                     f.contentReviewStatus() == ContentReviewStatus.REJECTED
                             ? "The content review was rejected."
-                            : "The content is waiting for review."));
+                            : "The content is waiting for review.",
+                    K + "CONTENT_NOT_APPROVED."
+                            + (f.contentReviewStatus() == ContentReviewStatus.REJECTED ? "rejected" : "pending")));
         }
         if (!f.hasEffectivePrice()) {
-            out.add(new ShelfBlocker("NO_EFFECTIVE_PRICE", "price", "Set a price first."));
+            out.add(new ShelfBlocker("NO_EFFECTIVE_PRICE", "price", "Set a price first.", K + "NO_EFFECTIVE_PRICE"));
         }
         boolean physical = f.fulfillmentType() == FulfillmentType.PHYSICAL;
         if (physical && !Boolean.TRUE.equals(f.inStock())) {
-            out.add(new ShelfBlocker("OUT_OF_STOCK", "stock", "No sellable stock."));
+            out.add(new ShelfBlocker("OUT_OF_STOCK", "stock", "No sellable stock.", K + "OUT_OF_STOCK"));
         }
         incompleteConfig(f, physical, out);
         out.addAll(extensions.all(
@@ -149,14 +159,25 @@ public final class OfferShelfPolicy {
 
     private static void incompleteConfig(Facts f, boolean physical, List<ShelfBlocker> out) {
         if (f.saleMode() != SaleMode.IN_STOCK) {
-            out.add(new ShelfBlocker("NOT_SUPPORTED_YET", "saleMode", "Only in-stock selling is available."));
+            out.add(new ShelfBlocker(
+                    "NOT_SUPPORTED_YET",
+                    "saleMode",
+                    "Only in-stock selling is available.",
+                    K + "NOT_SUPPORTED_YET.saleMode"));
         }
         if (f.condition() != ItemCondition.NEW) {
-            out.add(new ShelfBlocker("NOT_SUPPORTED_YET", "condition", "Only new items are available."));
+            out.add(new ShelfBlocker(
+                    "NOT_SUPPORTED_YET",
+                    "condition",
+                    "Only new items are available.",
+                    K + "NOT_SUPPORTED_YET.condition"));
         }
         if (!PHASE1_FULFILLMENT.contains(f.fulfillmentType())) {
             out.add(new ShelfBlocker(
-                    "NOT_SUPPORTED_YET", "fulfillmentType", "This fulfillment type isn't available yet."));
+                    "NOT_SUPPORTED_YET",
+                    "fulfillmentType",
+                    "This fulfillment type isn't available yet.",
+                    K + "NOT_SUPPORTED_YET.fulfillmentType"));
         }
         ReturnPolicy rp = f.returnPolicy();
         if (rp == null) {
@@ -180,7 +201,10 @@ public final class OfferShelfPolicy {
             if (Boolean.FALSE.equals(f.freightTemplateAvailable())) {
                 // 实物须有可用运费模板：指定模板启用，或卖家该配送方有默认模板兜底（iteration-4 #337）
                 out.add(new ShelfBlocker(
-                        "CONFIG_INCOMPLETE", "freightTemplateId", "Set up a shipping template first."));
+                        "CONFIG_INCOMPLETE",
+                        "freightTemplateId",
+                        "Set up a shipping template first.",
+                        K + "CONFIG_INCOMPLETE.freightTemplateId"));
             }
         } else if (f.fulfillmentType() == FulfillmentType.SERVICE_APPOINTMENT) {
             // 服务 offer 没有履约配置：服务类型与所需资质在服务产品的 service_spec（迭代 6 切片 6A）
@@ -194,12 +218,14 @@ public final class OfferShelfPolicy {
                 out.add(new ShelfBlocker(
                         "CONFIG_INCOMPLETE",
                         i.field(),
-                        com.yuanyuan.common.i18n.DefaultMessages.find(i.text()).orElse("Invalid " + i.field() + ".")));
+                        com.yuanyuan.common.i18n.DefaultMessages.find(i.text()).orElse("Invalid " + i.field() + "."),
+                        i.text().key(),
+                        i.text().args()));
             }
         }
     }
 
     private static ShelfBlocker missing(String field) {
-        return new ShelfBlocker("CONFIG_INCOMPLETE", field, "Missing " + field + ".");
+        return new ShelfBlocker("CONFIG_INCOMPLETE", field, "Missing " + field + ".", K + "CONFIG_INCOMPLETE." + field);
     }
 }

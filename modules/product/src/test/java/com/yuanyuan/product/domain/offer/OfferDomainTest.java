@@ -42,6 +42,80 @@ class OfferDomainTest {
                 0);
     }
 
+    /** 每条上架原因都带文案 key，英文资源与 message 一字不差（管理后台按 key 出中文，变更 iteration-5 #779）。 */
+    @Test
+    void everyShelfBlockerHasAKeyWhoseEnglishMatchesTheMessage() {
+        List<OfferShelfPolicy.Facts> cases = List.of(
+                new OfferShelfPolicy.Facts(
+                        OfferStatus.DRAFT,
+                        ProductStatus.RETIRED,
+                        ContentReviewStatus.REJECTED,
+                        false,
+                        false,
+                        FulfillmentType.PHYSICAL,
+                        SaleMode.PRE_ORDER,
+                        ItemCondition.USED,
+                        new ReturnPolicy(true, 0, false, "v1"),
+                        List.of(DeliveryBy.SELLER),
+                        null,
+                        null,
+                        null,
+                        0,
+                        false),
+                new OfferShelfPolicy.Facts(
+                        OfferStatus.DRAFT,
+                        null,
+                        ContentReviewStatus.PENDING,
+                        true,
+                        true,
+                        FulfillmentType.PHYSICAL,
+                        SaleMode.IN_STOCK,
+                        ItemCondition.NEW,
+                        null,
+                        null,
+                        null,
+                        null,
+                        new BigDecimal("1"),
+                        0,
+                        true),
+                new OfferShelfPolicy.Facts(
+                        OfferStatus.BANNED,
+                        ProductStatus.ACTIVE,
+                        ContentReviewStatus.APPROVED,
+                        true,
+                        true,
+                        FulfillmentType.PHYSICAL,
+                        SaleMode.IN_STOCK,
+                        ItemCondition.NEW,
+                        RETURNS,
+                        null,
+                        null,
+                        null,
+                        new BigDecimal("1"),
+                        0,
+                        true));
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (OfferShelfPolicy.Facts f : cases) {
+            for (ShelfBlocker b : OfferShelfPolicy.evaluate(f)) {
+                assertThat(b.messageKey()).as(b.toString()).isNotNull().startsWith(ShelfBlocker.KEY_PREFIX + b.code());
+                assertThat(com.yuanyuan.common.i18n.DefaultMessages.find(b.messageKey(), b.args()))
+                        .as(b.messageKey())
+                        .contains(b.message());
+                seen.add(b.code());
+            }
+        }
+        assertThat(seen)
+                .contains(
+                        "BANNED",
+                        "PRODUCT_PENDING_REVIEW",
+                        "PRODUCT_NOT_ACTIVE",
+                        "CONTENT_NOT_APPROVED",
+                        "NO_EFFECTIVE_PRICE",
+                        "OUT_OF_STOCK",
+                        "NOT_SUPPORTED_YET",
+                        "CONFIG_INCOMPLETE");
+    }
+
     static List<String> codes(OfferShelfPolicy.Facts f) {
         return OfferShelfPolicy.evaluate(f).stream()
                 .map(b -> b.code() + (b.field() == null ? "" : ":" + b.field()))

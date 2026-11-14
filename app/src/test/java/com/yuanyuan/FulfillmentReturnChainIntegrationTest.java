@@ -1020,11 +1020,12 @@ class FulfillmentReturnChainIntegrationTest {
                                         + " WHERE d.order_no = ? AND p.direction = 'OUTBOUND'",
                                 orderNo))
                         .isEqualTo("RETURN_TO_SENDER"));
-        // 退回途中买家看到 “Returning to sender”（变更 iteration-5 #746）
-        assertThat(body(buyer.get("/api/buyer/v1/orders/" + orderNo))
-                        .get("returningToSender")
-                        .asBoolean())
-                .isTrue();
+        // 退回途中买家看到 “Returning to sender”（变更 iteration-5 #746）；暂停原因由 PackageReturnedToSender 异步写入，等它落库
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(body(buyer.get("/api/buyer/v1/orders/" + orderNo))
+                                .get("returningToSender")
+                                .asBoolean())
+                        .isTrue());
         // 退回件不走扫码出库（变更 iteration-5 #747）：出库扫描拒绝并提示走退回签收
         HttpResponse<String> wrongDesk =
                 admin.post("/api/admin/v1/fulfillment/outbound/scan", "{\"trackingNo\":\"" + tracking + "\"}");

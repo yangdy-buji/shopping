@@ -45,10 +45,12 @@ class ProductReviewController {
 
     private final CatalogAdminApi catalog;
     private final ProductAdminSupport support;
+    private final AdminTexts texts;
 
-    ProductReviewController(CatalogAdminApi catalog, ProductAdminSupport support) {
+    ProductReviewController(CatalogAdminApi catalog, ProductAdminSupport support, AdminTexts texts) {
         this.catalog = catalog;
         this.support = support;
+        this.texts = texts;
     }
 
     record ReviewRequest(boolean approve, String note, String mergeIntoProductId) {}
@@ -135,7 +137,7 @@ class ProductReviewController {
     @PostMapping("/offers/ban")
     BatchResponse ban(@RequestBody OfferIdsRequest req, HttpServletRequest http) {
         long op = support.operator(http);
-        return BatchResponse.of(support.audited(
+        return texts.batch(support.audited(
                 http,
                 "product:offer:ban",
                 "OFFER",
@@ -149,7 +151,7 @@ class ProductReviewController {
     @PostMapping("/offers/unban")
     BatchResponse unban(@RequestBody OfferIdsRequest req, HttpServletRequest http) {
         long op = support.operator(http);
-        return BatchResponse.of(support.audited(
+        return texts.batch(support.audited(
                 http,
                 "product:offer:unban",
                 "OFFER",

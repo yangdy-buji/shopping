@@ -125,7 +125,7 @@ class OfferService implements OfferSellerApi {
         List<ValidationIssue> issues = new ArrayList<>();
         if (!OfferStatus.ON_SHELF.name().equals(o.status) && (cmd.publishNow() || cmd.publishIntent())) {
             for (ShelfBlocker b : shelf.blockers(o)) {
-                issues.add(new ValidationIssue(b.field(), b.code(), b.message()));
+                issues.add(new ValidationIssue(b.field(), b.code(), b.message(), b.messageKey(), b.args()));
             }
         }
         return new SaveOfferResult(

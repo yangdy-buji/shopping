@@ -62,16 +62,19 @@ class ProductLibraryController {
     private final ProductSubmissionApi submissions;
     private final ProductMediaApi media;
     private final ProductAdminSupport support;
+    private final AdminTexts texts;
 
     ProductLibraryController(
             CatalogAdminApi catalog,
             ProductSubmissionApi submissions,
             ProductMediaApi media,
-            ProductAdminSupport support) {
+            ProductAdminSupport support,
+            AdminTexts texts) {
         this.catalog = catalog;
         this.submissions = submissions;
         this.media = media;
         this.support = support;
+        this.texts = texts;
     }
 
     // ---------- 款 ----------
@@ -199,7 +202,7 @@ class ProductLibraryController {
                 CatalogAdminApi.SaveProductResult::productId,
                 Map.of("title", req.title()),
                 () -> catalog.saveProduct(req.toApi(null, op, DataSource.PLATFORM)));
-        return new SaveProductResponse(String.valueOf(r.productId()), r.version(), r.issues());
+        return new SaveProductResponse(String.valueOf(r.productId()), r.version(), texts.issues(r.issues()));
     }
 
     @Operation(summary = "编辑产品（version 乐观锁；停产与封禁的不能编辑）")
@@ -215,7 +218,7 @@ class ProductLibraryController {
                 x -> productId,
                 Map.of("title", req.title()),
                 () -> catalog.saveProduct(req.toApi(id(productId), op, DataSource.PLATFORM)));
-        return new SaveProductResponse(String.valueOf(r.productId()), r.version(), r.issues());
+        return new SaveProductResponse(String.valueOf(r.productId()), r.version(), texts.issues(r.issues()));
     }
 
     @Operation(summary = "停产：在售 offer 自动下架")

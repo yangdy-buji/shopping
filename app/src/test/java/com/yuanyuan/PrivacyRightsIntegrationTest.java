@@ -623,7 +623,9 @@ class PrivacyRightsIntegrationTest {
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(
                         () -> assertThat(status(no)).as(() -> tasksOf(no)).isEqualTo("COMPLETED"));
-        assertThat(mail.last(email).subject()).isEqualTo("Your account has been closed");
+        // 关闭确认邮件在任务完成后异步发出，等它到达
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(mail.last(email).subject()).isEqualTo("Your account has been closed"));
         assertThat(jdbc.sql("SELECT COUNT(*) FROM cart_item WHERE user_id = ?")
                         .param(uid)
                         .query(Integer.class)

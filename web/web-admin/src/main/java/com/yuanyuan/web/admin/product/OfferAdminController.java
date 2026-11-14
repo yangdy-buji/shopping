@@ -63,10 +63,12 @@ class OfferAdminController {
 
     private final OfferSellerApi offers;
     private final ProductAdminSupport support;
+    private final AdminTexts texts;
 
-    OfferAdminController(OfferSellerApi offers, ProductAdminSupport support) {
+    OfferAdminController(OfferSellerApi offers, ProductAdminSupport support, AdminTexts texts) {
         this.offers = offers;
         this.support = support;
+        this.texts = texts;
     }
 
     record OfferItem(
@@ -206,8 +208,9 @@ class OfferAdminController {
     }
 
     record SaveOfferResponse(String offerId, int version, List<ValidationIssue> issues, boolean onShelf) {
-        static SaveOfferResponse of(OfferSellerApi.SaveOfferResult r) {
-            return new SaveOfferResponse(String.valueOf(r.offerId()), r.version(), r.issues(), r.onShelf());
+        static SaveOfferResponse of(AdminTexts texts, OfferSellerApi.SaveOfferResult r) {
+            return new SaveOfferResponse(
+                    String.valueOf(r.offerId()), r.version(), texts.issues(r.issues()), r.onShelf());
         }
     }
 
@@ -262,7 +265,7 @@ class OfferAdminController {
                 o.onShelfAt(),
                 o.version(),
                 o.product() == null ? null : ProductItem.of(o.product()),
-                o.blockers(),
+                texts.blockers(o.blockers()),
                 o.notSearchable(),
                 o.priceHidden());
     }
@@ -272,13 +275,15 @@ class OfferAdminController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     SaveOfferResponse create(@Valid @RequestBody SaveOfferRequest req, HttpServletRequest http) {
-        return SaveOfferResponse.of(support.audited(
-                http,
-                "product:offer:save",
-                "OFFER",
-                OfferSellerApi.SaveOfferResult::offerId,
-                Map.of("sellerSku", req.sellerSku()),
-                () -> offers.saveOffer(SELLER, req.toApi(null))));
+        return SaveOfferResponse.of(
+                texts,
+                support.audited(
+                        http,
+                        "product:offer:save",
+                        "OFFER",
+                        OfferSellerApi.SaveOfferResult::offerId,
+                        Map.of("sellerSku", req.sellerSku()),
+                        () -> offers.saveOffer(SELLER, req.toApi(null))));
     }
 
     @Operation(summary = "编辑 offer（version 乐观锁；交易配置即时生效，只影响之后的订单）")
@@ -286,20 +291,22 @@ class OfferAdminController {
     @PutMapping("/{offerId}")
     SaveOfferResponse update(
             @PathVariable String offerId, @Valid @RequestBody SaveOfferRequest req, HttpServletRequest http) {
-        return SaveOfferResponse.of(support.audited(
-                http,
-                "product:offer:save",
-                "OFFER",
-                r -> offerId,
-                Map.of("sellerSku", req.sellerSku()),
-                () -> offers.saveOffer(SELLER, req.toApi(id(offerId)))));
+        return SaveOfferResponse.of(
+                texts,
+                support.audited(
+                        http,
+                        "product:offer:save",
+                        "OFFER",
+                        r -> offerId,
+                        Map.of("sellerSku", req.sellerSku()),
+                        () -> offers.saveOffer(SELLER, req.toApi(id(offerId)))));
     }
 
     @Operation(summary = "上架（逐个判定前置条件，不满足的进 failed）")
     @RequirePermission(Permissions.PRODUCT_OFFER)
     @PostMapping("/on-shelf")
     BatchResponse onShelf(@RequestBody OfferIdsRequest req, HttpServletRequest http) {
-        return BatchResponse.of(support.audited(
+        return texts.batch(support.audited(
                 http,
                 "product:offer:on-shelf",
                 "OFFER",
@@ -312,7 +319,7 @@ class OfferAdminController {
     @RequirePermission(Permissions.PRODUCT_OFFER)
     @PostMapping("/off-shelf")
     BatchResponse offShelf(@RequestBody OfferIdsRequest req, HttpServletRequest http) {
-        return BatchResponse.of(support.audited(
+        return texts.batch(support.audited(
                 http,
                 "product:offer:off-shelf",
                 "OFFER",
