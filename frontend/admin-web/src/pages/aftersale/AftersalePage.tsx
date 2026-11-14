@@ -591,7 +591,7 @@ function CreateModal({ mode, onClose }: { mode: "onBehalf" | "sellerRefund"; onC
             style={{ marginBottom: 16 }}
             dataSource={order.lines ?? []}
             columns={[
-              { title: t("商品"), render: (_: unknown, l) => [l.title, l.saleAttrs].filter(Boolean).join(" · ") },
+              { title: t("商品"), render: (_: unknown, l) => [l.title, (l.saleAttrs ?? []).join(" / ")].filter(Boolean).join(" · ") },
               { title: t("下单件数"), dataIndex: "quantity" },
               { title: t("实付"), render: (_: unknown, l) => fmt(l.payAmount) },
               {
