@@ -107,6 +107,13 @@ describe("价格管理", () => {
     expect(screen.getByText("$119.50")).toBeTruthy();
   });
 
+  it("从商品列表的“价格”链接进入：按 URL 的 offerId 直接查询（变更 iteration-5 #777）", async () => {
+    serveOffer();
+    renderPage(<OfferPricePanel />, "/prices?offerId=101");
+    expect(await screen.findByText("offer 101（产品 9001）")).toBeTruthy();
+    expect((screen.getByLabelText("offerId") as HTMLInputElement).value).toBe("101");
+  });
+
   it("改价触发护栏：先提示二次确认，确认后生效", async () => {
     serveOffer(
       { method: "POST", path: `${P}/changes/rid-1/confirm`, body: result("APPLIED") },

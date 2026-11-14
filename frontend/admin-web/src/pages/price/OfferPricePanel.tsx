@@ -3,6 +3,7 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Descriptions, Form, Input, Modal, Popconfirm, Space, Table, Tag } from "antd";
 import { MsrpEvidenceUpload } from "./MsrpPanel";
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 import { label } from "../../dict";
 import {
   CHANGE_SOURCE_LABEL,
@@ -30,7 +31,10 @@ const errorText = errorMessage;
 export function OfferPricePanel() {
   const { message } = App.useApp();
   const qc = useQueryClient();
-  const [offerId, setOfferId] = useState<string>();
+  // 从商品列表的“价格”链接进来（/prices?offerId=…）时直接查询该商品（变更 iteration-5 #777）
+  const [params] = useSearchParams();
+  const initialOfferId = params.get("offerId")?.trim() || undefined;
+  const [offerId, setOfferId] = useState<string | undefined>(initialOfferId);
   const [pending, setPending] = useState<PriceChangeResult>();
   const [logPage, setLogPage] = useState(1);
   const [evidenceOpen, setEvidenceOpen] = useState(false);
@@ -91,6 +95,7 @@ export function OfferPricePanel() {
     <Space orientation="vertical" size="large" style={{ width: "100%" }}>
       <Input.Search
         aria-label="offerId"
+        defaultValue={initialOfferId}
         placeholder={tr("输入 offerId 查询")}
         enterButton={tr("查询")}
         style={{ maxWidth: 360 }}
