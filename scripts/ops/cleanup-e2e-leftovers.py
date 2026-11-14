@@ -19,7 +19,7 @@
 
 登录：
   1. 复用演示客户端的管理员会话（缺省 ~/.config/yuanyuan/admin-session.json，scripts/demo/e2e/payment_flows.py 的 admin_login() 写入；
-     dev 的密码登录已失效时用这个）。会话须对 --admin 有效（GET /api/admin/v1/session = 200），否则退回第 2 种。
+     避免每次都消耗密码登录次数；登录限频窗口 15 分钟）。会话须对 --admin 有效（GET /api/admin/v1/session = 200），否则退回第 2 种。
   2. 与 recon-fixups.py / init-data.py 相同的凭据（不写入仓库、不打印）：--admin-email、INIT_ADMIN_PASSWORD、INIT_ADMIN_TOTP 或 INIT_ADMIN_TOTP_SECRET。
 权限：promotion 管理、商品上下架、服务方管理与工单查看（预置管理员都有）。
 退出码：0 成功；1 接口错误或部分失败；2 参数错误。

@@ -72,7 +72,6 @@
 
 | 优先级 | 事项 | 怎么做 / 解锁什么 |
 | --- | --- | --- |
-| P0 | **轮换 dev 管理员密码** | 切片 D 时密码泄露到了会话，仍未轮换。在后台改密码后更新 `~/.config/yuanyuan/dev.secrets` 的 `BOOTSTRAP_ADMIN_PASSWORD`。dev 管理员 TOTP 已重绑（种子 `~/.config/yuanyuan/dev-admin-totp`），演示与 E2E 用 `--totp-file` 指向它 |
 | P0 | **GitHub Actions** | 仓库已迁 voyageseekllc。确认公司账号的托管分钟数（见运维待办）后在 main 重跑 CI，首跑 e2e-nightly 与 Lighthouse。旧仓库的 Actions 升级 PR（旧 #2 #5 #8 #9 #11）要在新仓库重新评估。停摆期间一直用本地门禁替代 |
 | P0 | **Stripe 测试 key** | 真实复演、日对账、3DS 回归、Stripe Tax 核对。步骤 `docs/runbook/stripe-test-mode.md` |
 | P0 | **生产目标与 live 密钥**（Stripe、EasyPost、SES） | 压测、数据初始化、生产冒烟都依赖它。建议首发单台 Docker 主机 + 托管 MySQL / Redis。`docs/runbook/prod-docker.md`、`data-init.md` |
@@ -102,7 +101,13 @@
 | **web / worker 内存余量偏小** | `81ef18d` 验证期间 web 1.046GiB、worker 1012MiB，上限 1.125GiB；没有 OOM | 压测前用 NativeMemoryTracking 复核，必要时 dev / staging 上调到 1.5GiB |
 | **GitHub 迁移** | 已迁到 voyageseekllc/shopping；旧仓库 yangdy-buji/shopping 保留只读 | 归档或删除由你决定（见三节 P2） |
 | **公司账号 Actions 托管分钟数** | 私有仓库按分钟计费，nightly E2E 与 Lighthouse 用量较大 | 确认套餐额度；不够时 nightly 改为每周，或继续用本机自托管 runner |
-| **dev 管理员凭据** | TOTP 已重绑（种子 `~/.config/yuanyuan/dev-admin-totp`）；**密码仍未轮换** | 见三节 P0 |
+| **dev 管理员凭据** | 2026-11-13 已轮换：密码改为随机 32 位，只写在 `~/.config/yuanyuan/dev.secrets` 的 `BOOTSTRAP_ADMIN_PASSWORD`（权限 600），新密码 + TOTP 登录已验证；TOTP 种子 `~/.config/yuanyuan/dev-admin-totp` | 已完成。staging 的管理员密码是另一套（`staging.secrets`），未轮换，需要时同样处理 |
+
+### 已完成（原待办，2026-11-13）
+
+| 事项 | 结果 | 剩余 |
+| --- | --- | --- |
+| 轮换 dev 管理员密码（原 P0） | 2026-11-13 经后台“修改自己的密码”接口轮换（随机 32 位），`dev.secrets` 同步；新密码 + TOTP 全新登录 LOGGED_IN。引导密码只在没有管理员时建号，部署不会覆盖 | 无 |
 
 ### 已完成（原待办，2026-11-10）
 
