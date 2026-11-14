@@ -74,7 +74,10 @@ public enum PaymentError implements ErrorCode {
             "Your PayPal approval is no longer valid. Please choose PayPal and approve again."),
     /** PayPal 订单金额与应付金额不一致（价格在批准后变化）：不扣款，须按新金额重新批准。 */
     PAY_AMOUNT_MISMATCH(
-            ErrorCategory.BUSINESS_RULE, "Your order total changed. Please review it and approve the payment again.");
+            ErrorCategory.BUSINESS_RULE, "Your order total changed. Please review it and approve the payment again."),
+    /** 应付为 0 的订单不走支付渠道（零元单，变更 iteration-5 #781）：收到渠道支付请求时拒绝，由交易改走内部“无需支付”。 */
+    PAY_ZERO_AMOUNT_NO_CHANNEL(
+            ErrorCategory.BUSINESS_RULE, "No payment is needed for this order. Please refresh and place it again.");
 
     private final ErrorCategory category;
     private final String message;

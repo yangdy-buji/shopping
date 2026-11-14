@@ -20,6 +20,7 @@ import com.yuanyuan.payment.api.PaymentApi.PaymentConfirmView;
 import com.yuanyuan.payment.api.PaymentApi.PaymentMethodPreviewView;
 import com.yuanyuan.payment.api.PaymentApi.PaymentStartView;
 import com.yuanyuan.payment.api.PaymentApi.PreparePaymentMethodCommand;
+import com.yuanyuan.payment.api.PaymentApi.SettleZeroCommand;
 import com.yuanyuan.payment.api.PaymentApi.StartPaymentCommand;
 import com.yuanyuan.payment.api.PaymentApi.WalletOrderStartView;
 import com.yuanyuan.payment.api.PaymentError;
@@ -58,6 +59,9 @@ class CheckoutPaymentService {
     private static final Logger log = LoggerFactory.getLogger(CheckoutPaymentService.class);
     static final String STRIPE = "stripe";
     static final String PAYPAL = "paypal";
+    /** 内部“无需支付”（零元单，变更 iteration-5 #781）：没有渠道，不调用 ChannelPaymentApi，不参与路由、对账与退款。 */
+    static final String INTERNAL = "internal";
+
     private static final Duration LOCK_TTL = Duration.ofSeconds(30);
     private static final Duration CONFIRM_GRACE = Duration.ofMinutes(1);
     /** 3DS 停在 requires_action 超过多久（自确认提交起）视为买家放弃，再次发起支付时可取消并换卡重付。 */
@@ -101,6 +105,10 @@ class CheckoutPaymentService {
     PaymentStartView start(StartPaymentCommand cmd) {
         PayableToken token = cmd.payableToken();
         tokens.verifyPayable(token, s.now());
+        // 应付为 0 不走渠道（Stripe 不能建 0 元 PaymentIntent）：交易应改走 settleWithoutCharge（变更 iteration-5 #781）
+        if (token.amount() == null || !token.amount().isPositive()) {
+            throw new BizException(PaymentError.PAY_ZERO_AMOUNT_NO_CHANNEL);
+        }
         PaymentMethodType method = cmd.method() == null ? PaymentMethodType.CARD : cmd.method();
         if (!EnumSet.of(
                         PaymentMethodType.CARD,
@@ -130,6 +138,91 @@ class CheckoutPaymentService {
         } finally {
             redis.unlock(order.payNo, lock);
         }
+    }
+
+    // ---------- 零元单：内部“无需支付”（变更 iteration-5 #781） ----------
+
+    /**
+     * 应付为 0：不调渠道。令牌金额须恰好为 0；已支付返回当前视图（双击、重放幂等）；pay_no 锁内复用未终结的内部尝试或新建一笔
+     * （provider = internal、method = NONE），经 {@link PaymentResultProcessor#succeed} 推进（只发一次 PaySucceeded，零额不写 COLLECT 流水）。
+     */
+    PaymentStartView settleWithoutCharge(SettleZeroCommand cmd) {
+        PayableToken token = cmd.payableToken();
+        tokens.verifyPayable(token, s.now());
+        if (token.amount() == null || !token.amount().isZero()) {
+            throw new BizException(PaymentError.PAY_CAPABILITY_UNSUPPORTED);
+        }
+        PayOrderRow existing = orders.findByParent(token.parentOrderNo());
+        if (existing != null && "PAID".equals(existing.status)) {
+            return paidView(existing);
+        }
+        PayOrderRow order;
+        try {
+            order = ensureOrder(token);
+        } catch (BizException e) {
+            if (PaymentError.PAY_ALREADY_PAID.code().equals(e.code())) {
+                return paidView(orders.findByParent(token.parentOrderNo()));
+            }
+            throw e;
+        }
+        String lock = redis.tryLock(order.payNo, LOCK_TTL);
+        if (lock == null) {
+            throw new BizException(PaymentError.PAY_IN_PROGRESS);
+        }
+        try {
+            PayOrderRow cur = orders.findByPayNo(order.payNo);
+            if ("PAID".equals(cur.status)) {
+                return paidView(cur);
+            }
+            List<PayTransactionRow> all = txns.listByPayNo(order.payNo);
+            // 零元支付单上不应有渠道尝试（金额为 0 时 start 已拒绝）；有处理中的渠道尝试时不越过它
+            if (all.stream()
+                    .anyMatch(t -> !INTERNAL.equals(t.provider)
+                            && !TxnStatus.valueOf(t.status).isFinal())) {
+                throw new BizException(PaymentError.PAY_IN_PROGRESS);
+            }
+            PayTransactionRow t = all.stream()
+                    .filter(x -> INTERNAL.equals(x.provider) && "CREATED".equals(x.status))
+                    .findFirst()
+                    .orElseGet(() -> newTxn(
+                            cur,
+                            PaymentMethodType.NONE,
+                            INTERNAL,
+                            all.size() + 1,
+                            new StartPaymentCommand(
+                                    cmd.requestId(),
+                                    token,
+                                    PaymentMethodType.NONE,
+                                    null,
+                                    false,
+                                    cmd.clientIp(),
+                                    cmd.sessionId()),
+                            SavedMethodService.Setup.NONE));
+            PaymentResultProcessor.Outcome out =
+                    results.succeed(t.txnNo, PaymentMappings.money(BigDecimal.ZERO, cur.currency), null, null);
+            PayOrderRow after = orders.findByPayNo(cur.payNo);
+            if ("PAID".equals(after.status)) {
+                return paidView(after);
+            }
+            log.warn("zero settle not applied: payNo={} txnNo={} outcome={}", cur.payNo, t.txnNo, out);
+            throw new BizException(
+                    "CLOSED".equals(after.status) ? PaymentError.PAY_ORDER_CLOSED : PaymentError.PAY_IN_PROGRESS);
+        } finally {
+            redis.unlock(order.payNo, lock);
+        }
+    }
+
+    private PaymentStartView paidView(PayOrderRow order) {
+        PayTransactionRow t = order.paidTxnNo == null ? null : txns.findByTxnNo(order.paidTxnNo);
+        return new PaymentStartView(
+                order.payNo,
+                order.paidTxnNo,
+                t == null ? INTERNAL : t.provider,
+                PaymentMappings.money(order.amount, order.currency),
+                PaymentMappings.instant(order.expireAt),
+                false,
+                new FrontAction("NONE", null),
+                List.of());
     }
 
     /** 同一父单一张支付单（INSERT IGNORE 幂等）；已关闭 / 已支付拒绝；交易改价重签令牌时更新待支付金额与截止时间。 */

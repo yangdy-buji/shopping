@@ -44,7 +44,11 @@ public final class PaymentMappings {
         }
     }
 
+    /** NONE（内部“无需支付”）没有渠道对应值，永不映射（变更 iteration-5 #781）。 */
     public static com.yuanyuan.channel.payment.api.PaymentMethodType toChannel(PaymentMethodType m) {
+        if (m == null || m == PaymentMethodType.NONE) {
+            throw new IllegalArgumentException("payment method has no channel mapping: " + m);
+        }
         return com.yuanyuan.channel.payment.api.PaymentMethodType.valueOf(m.name());
     }
 

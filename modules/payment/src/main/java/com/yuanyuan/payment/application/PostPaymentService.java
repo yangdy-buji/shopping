@@ -49,7 +49,11 @@ class PostPaymentService {
     /** 收款成功（尝试已 SUCCEEDED 且事务已提交）后调用。 */
     void afterSucceeded(String txnNo) {
         PayTransactionRow t = txns.findByTxnNo(txnNo);
-        if (t == null || !"SUCCEEDED".equals(t.status) || t.channelPaymentId == null) {
+        // 内部“无需支付”（零元单）没有渠道：无手续费、无可保存的卡
+        if (t == null
+                || !"SUCCEEDED".equals(t.status)
+                || t.channelPaymentId == null
+                || CheckoutPaymentService.INTERNAL.equals(t.provider)) {
             return;
         }
         ChannelPaymentQueryResult q;

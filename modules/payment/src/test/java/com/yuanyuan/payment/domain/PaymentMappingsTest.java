@@ -30,9 +30,15 @@ class PaymentMappingsTest {
         }
         assertThat(PaymentMappings.toFailReason(null)).isEqualTo(FailReason.UNKNOWN);
         for (PaymentMethodType m : PaymentMethodType.values()) {
+            if (m == PaymentMethodType.NONE) {
+                continue;
+            }
             assertThat(PaymentMappings.fromChannel(PaymentMappings.toChannel(m)))
                     .isEqualTo(m);
         }
+        // NONE（零元单内部“无需支付”）永不映射到渠道（变更 iteration-5 #781）
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> PaymentMappings.toChannel(PaymentMethodType.NONE))
+                .isInstanceOf(IllegalArgumentException.class);
         assertThat(PaymentMappings.failReason("CARD_DECLINED")).isEqualTo(FailReason.CARD_DECLINED);
         assertThat(PaymentMappings.failReason("whatever")).isEqualTo(FailReason.UNKNOWN);
         assertThat(PaymentMappings.failReason(null)).isNull();
