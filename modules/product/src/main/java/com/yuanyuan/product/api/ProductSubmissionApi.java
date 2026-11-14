@@ -39,11 +39,46 @@ public interface ProductSubmissionApi {
             List<String> evidenceUrls,
             Long listingTaskId,
             String listingSubmissionNo,
-            List<String> variantSellerSkus) {}
+            List<String> variantSellerSkus,
+            Long submittedBy) {
+
+        /** 发品协议等非员工提交：没有提交人（变更 iteration-5 #778）。 */
+        public SubmitProductCommand(
+                String requestId,
+                long categoryId,
+                Long brandId,
+                String familyName,
+                List<Long> variantAttrIds,
+                List<CatalogAdminApi.SaveProductCommand> variants,
+                List<String> evidenceUrls,
+                Long listingTaskId,
+                String listingSubmissionNo,
+                List<String> variantSellerSkus) {
+            this(
+                    requestId,
+                    categoryId,
+                    brandId,
+                    familyName,
+                    variantAttrIds,
+                    variants,
+                    evidenceUrls,
+                    listingTaskId,
+                    listingSubmissionNo,
+                    variantSellerSkus,
+                    null);
+        }
+    }
 
     /** fields 支持 title、modelNumber、mainImage、bulletPoints、inTheBox、detailHtml、weightLb、taxCode。 */
+    /** @param submittedBy 后台员工提交时为员工账号，开启“审核须另一人”时提交人不能审核通过（变更 iteration-5 #778） */
     record SuggestEditCommand(
-            String requestId, long productId, Map<String, Object> fields, List<String> evidenceUrls) {}
+            String requestId, long productId, Map<String, Object> fields, List<String> evidenceUrls, Long submittedBy) {
+
+        public SuggestEditCommand(
+                String requestId, long productId, Map<String, Object> fields, List<String> evidenceUrls) {
+            this(requestId, productId, fields, evidenceUrls, null);
+        }
+    }
 
     record ProductMatchQuery(
             String gtin, Long brandId, String modelNumber, Long categoryId, List<AttrValue> keyAttrs, String keyword) {}

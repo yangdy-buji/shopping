@@ -568,6 +568,76 @@ class AdminGovernanceHttpIntegrationTest {
         assertThat(json.readTree(buyer.body()).get("message").asString()).doesNotContainPattern("\\p{IsHan}");
     }
 
+    /** 开启“审核须另一人”后，运营提交的新产品本人不能通过（403 PRODUCT_SELF_REVIEW），另一人可以；关闭时本人可通过（变更 iteration-5 #778）。 */
+    @Test
+    @Order(6)
+    void productSubmissionNeedsADifferentReviewerWhenTheSwitchIsOn() throws Exception {
+        String key = "product.review.require-different-reviewer";
+        String tag = java.util.UUID.randomUUID().toString().substring(0, 8);
+        String root = body(admin.send(
+                        "POST", "/api/admin/v1/catalog/categories", "{\"name\":\"Review Sep " + tag + "\"}"))
+                .get("id")
+                .asString();
+        String leaf = body(admin.send(
+                        "POST",
+                        "/api/admin/v1/catalog/categories",
+                        "{\"parentId\":\"" + root + "\",\"name\":\"Review Sep Leaf " + tag
+                                + "\",\"taxCode\":\"txcd_99999999\"}"))
+                .get("id")
+                .asString();
+        java.util.function.Function<String, String> submit = sku -> {
+            try {
+                return body(ops.send(
+                                "POST",
+                                "/api/admin/v1/product-library/submissions",
+                                "{\"requestId\":\"rs-" + sku + "\",\"categoryId\":\"" + leaf
+                                        + "\",\"familyName\":\"Sep " + sku
+                                        + "\",\"variants\":[{\"type\":\"GOODS\",\"title\":\"Sep " + sku
+                                        + "\",\"modelNumber\":\"SEP-" + sku + "\",\"weightLb\":2}]}"))
+                        .get("id")
+                        .asString();
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        };
+        String approve = "{\"approve\":true}";
+
+        // 默认关闭：本人提交本人可通过
+        String own = submit.apply(tag + "a");
+        assertOk(ops.send("POST", "/api/admin/v1/product-reviews/submissions/" + own + "/review", approve));
+
+        int version = jdbc.sql("SELECT version FROM sys_config WHERE config_key = ?")
+                .param(key)
+                .query(Integer.class)
+                .single();
+        assertOk(admin.send(
+                "PUT",
+                "/api/admin/v1/system/configs/" + key,
+                "{\"value\":\"true\",\"version\":" + version + ",\"reason\":\"test\"}"));
+        try {
+            String next = submit.apply(tag + "b");
+            HttpResponse<String> self =
+                    ops.send("POST", "/api/admin/v1/product-reviews/submissions/" + next + "/review", approve);
+            assertThat(self.statusCode()).as(self.body()).isEqualTo(403);
+            assertThat(json.readTree(self.body()).get("code").asString()).isEqualTo("PRODUCT_SELF_REVIEW");
+            assertOk(admin.send("POST", "/api/admin/v1/product-reviews/submissions/" + next + "/review", approve));
+            assertThat(jdbc.sql("SELECT status FROM product_submission WHERE id = ?")
+                            .param(Long.parseLong(next))
+                            .query(String.class)
+                            .single())
+                    .isEqualTo("APPROVED");
+        } finally {
+            int now = jdbc.sql("SELECT version FROM sys_config WHERE config_key = ?")
+                    .param(key)
+                    .query(Integer.class)
+                    .single();
+            assertOk(admin.send(
+                    "PUT",
+                    "/api/admin/v1/system/configs/" + key,
+                    "{\"value\":\"false\",\"version\":" + now + ",\"reason\":\"test\"}"));
+        }
+    }
+
     JsonNode body(HttpResponse<String> r) {
         assertThat(r.statusCode()).as(r.body()).isBetween(200, 299);
         return json.readTree(r.body());

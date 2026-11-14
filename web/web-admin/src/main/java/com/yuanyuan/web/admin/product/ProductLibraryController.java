@@ -342,7 +342,8 @@ class ProductLibraryController {
                                 req.evidenceUrls(),
                                 null,
                                 null,
-                                null)));
+                                null,
+                                op)));
         return new IdResponse(String.valueOf(id));
     }
 
@@ -351,6 +352,7 @@ class ProductLibraryController {
     @PostMapping("/edit-suggestions")
     @ResponseStatus(HttpStatus.CREATED)
     IdResponse suggest(@Valid @RequestBody SuggestEditRequest req, HttpServletRequest http) {
+        long op = support.operator(http);
         long id = support.audited(
                 http,
                 "product:submission:suggest",
@@ -363,7 +365,8 @@ class ProductLibraryController {
                                 req.requestId(),
                                 id(req.productId()),
                                 new HashMap<>(req.fields()),
-                                req.evidenceUrls())));
+                                req.evidenceUrls(),
+                                op)));
         return new IdResponse(String.valueOf(id));
     }
 

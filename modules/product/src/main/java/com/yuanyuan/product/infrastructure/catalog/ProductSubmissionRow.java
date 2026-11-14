@@ -19,6 +19,9 @@ public class ProductSubmissionRow {
     public Long listingTaskId;
     public String listingSubmissionNo;
     public String status;
+    /** 后台员工提交时的员工账号；发品协议等为空（变更 iteration-5 #778）。 */
+    public Long submittedBy;
+
     public Long reviewerId;
     public String reviewNote;
     public Long resultProductId;

@@ -6,6 +6,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.product.api.AttrValue;
 import com.yuanyuan.product.api.CatalogAdminApi.ReviewResult;
@@ -43,6 +44,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
@@ -66,6 +68,10 @@ public class SubmissionService implements ProductSubmissionApi {
     private final OfferShelfService shelf;
     private final ProductSupport support;
     private final ListingProductBinding listingBinding;
+    private final ObjectProvider<SysConfig> config;
+
+    /** 开启后后台员工提交的产品不能由提交人本人审核通过（主流做法：发布与审核分离；默认关闭，上线前打开，变更 iteration-5 #778）。 */
+    static final String REQUIRE_DIFFERENT_REVIEWER = "product.review.require-different-reviewer";
 
     SubmissionService(
             ProductSubmissionMapper submissions,
@@ -76,7 +82,8 @@ public class SubmissionService implements ProductSubmissionApi {
             CategoryService catalog,
             OfferShelfService shelf,
             ProductSupport support,
-            ListingProductBinding listingBinding) {
+            ListingProductBinding listingBinding,
+            ObjectProvider<SysConfig> config) {
         this.submissions = submissions;
         this.products = products;
         this.attrValues = attrValues;
@@ -86,6 +93,7 @@ public class SubmissionService implements ProductSubmissionApi {
         this.shelf = shelf;
         this.support = support;
         this.listingBinding = listingBinding;
+        this.config = config;
     }
 
     // ---------- 匹配 ----------
@@ -265,7 +273,8 @@ public class SubmissionService implements ProductSubmissionApi {
                     support.write(cmd),
                     cmd.evidenceUrls(),
                     cmd.listingTaskId(),
-                    cmd.listingSubmissionNo());
+                    cmd.listingSubmissionNo(),
+                    cmd.submittedBy());
         });
     }
 
@@ -286,7 +295,8 @@ public class SubmissionService implements ProductSubmissionApi {
                     support.write(cmd.fields()),
                     cmd.evidenceUrls(),
                     null,
-                    null);
+                    null,
+                    cmd.submittedBy());
         });
     }
 
@@ -297,7 +307,8 @@ public class SubmissionService implements ProductSubmissionApi {
             String payload,
             List<String> evidence,
             Long listingTaskId,
-            String listingSubmissionNo) {
+            String listingSubmissionNo,
+            Long submittedBy) {
         LocalDateTime now = support.now();
         ProductSubmissionRow s = new ProductSubmissionRow();
         s.id = support.nextId();
@@ -308,6 +319,7 @@ public class SubmissionService implements ProductSubmissionApi {
         s.evidence = support.write(evidence);
         s.listingTaskId = listingTaskId;
         s.listingSubmissionNo = listingSubmissionNo;
+        s.submittedBy = submittedBy;
         s.status = SubmissionStatus.PENDING.name();
         s.version = 0;
         s.createdAt = now;
@@ -375,11 +387,24 @@ public class SubmissionService implements ProductSubmissionApi {
 
     // ---------- 审核 ----------
 
+    private boolean requireDifferentReviewer() {
+        SysConfig c = config.getIfAvailable();
+        return c != null && c.getBoolean(REQUIRE_DIFFERENT_REVIEWER, false);
+    }
+
+    /** 开启“审核须另一人”时，员工本人提交的不能本人通过；发品协议提交（无提交人）不受限。驳回不受限（等同撤回）。 */
+    static boolean selfReview(Long submittedBy, long reviewerId, boolean required) {
+        return required && submittedBy != null && submittedBy == reviewerId;
+    }
+
     @Transactional
     public ReviewResult review(ReviewSubmissionCommand cmd) {
         ProductSubmissionRow s = submission(cmd.submissionId());
         if (!SubmissionStatus.PENDING.name().equals(s.status)) {
             throw new BizException(ProductError.PRODUCT_ILLEGAL_STATE);
+        }
+        if (cmd.approve() && selfReview(s.submittedBy, cmd.reviewerId(), requireDifferentReviewer())) {
+            throw new BizException(ProductError.PRODUCT_SELF_REVIEW);
         }
         if (!cmd.approve()) {
             ProductSupport.require(
