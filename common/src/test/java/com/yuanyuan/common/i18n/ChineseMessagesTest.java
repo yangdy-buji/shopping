@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /**
- * 中文文案只给管理后台的错误提示用（变更 iteration-5 #770）：只含错误码类 key（大写错误码及其 variant），每个 key 在英文基础文件里存在，
+ * 中文文案只给管理后台用（错误提示，变更 iteration-5 #770；商品上架原因 SHELF_BLOCKER.* 与产品保存提示 PRODUCT_ISSUE.*，#779）：只含大写前缀的 key，每个 key 在英文基础文件里存在，
  * 占位符与英文一致；买家侧的价格提示、购物车等 key 不翻译（一期买家站只有英文）。
  */
 class ChineseMessagesTest {

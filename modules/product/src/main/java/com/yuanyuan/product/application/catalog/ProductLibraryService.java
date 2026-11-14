@@ -418,14 +418,24 @@ public class ProductLibraryService {
         List<ValidationIssue> out = new ArrayList<>();
         if (cmd.bulletPoints() != null
                 && (cmd.bulletPoints().size() < 3 || cmd.bulletPoints().size() > 6)) {
-            out.add(new ValidationIssue("bulletPoints", "BULLET_POINTS_COUNT", "Use 3 to 6 key features."));
+            out.add(new ValidationIssue(
+                    "bulletPoints",
+                    "BULLET_POINTS_COUNT",
+                    "Use 3 to 6 key features.",
+                    "PRODUCT_ISSUE.BULLET_POINTS_COUNT",
+                    null));
         }
         if (cmd.mainImage() == null && ProductContentWriter.firstImage(cmd.media()) == null) {
-            out.add(new ValidationIssue("mainImage", "MAIN_IMAGE_MISSING", "Add a main image."));
+            out.add(new ValidationIssue(
+                    "mainImage", "MAIN_IMAGE_MISSING", "Add a main image.", "PRODUCT_ISSUE.MAIN_IMAGE_MISSING", null));
         }
         if (cmd.type() == ProductType.GOODS && cmd.weightLb() == null) {
             out.add(new ValidationIssue(
-                    "weightLb", "WEIGHT_MISSING", "Physical offers need the product weight before going on sale."));
+                    "weightLb",
+                    "WEIGHT_MISSING",
+                    "Physical offers need the product weight before going on sale.",
+                    "PRODUCT_ISSUE.WEIGHT_MISSING",
+                    null));
         }
         return out;
     }
