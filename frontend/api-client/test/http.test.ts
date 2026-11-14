@@ -94,6 +94,18 @@ describe("request", () => {
     expect(err.code).toBe("COMMON_NETWORK");
   });
 
+  it("兜底文案按请求语言：管理后台（zh-CN）中文，其他英文", async () => {
+    mockFetch(502, "<html>Bad gateway</html>", "text/html");
+    expect((await request("/x").catch((e) => e)).message).toBe("Something went wrong. Please try again later.");
+    vi.stubGlobal("document", { cookie: "", documentElement: { lang: "zh-CN" } });
+    mockFetch(502, "<html>Bad gateway</html>", "text/html");
+    expect((await request("/x").catch((e) => e)).message).toBe("系统异常，请稍后再试。");
+    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))));
+    expect((await request("/x").catch((e) => e)).message).toBe("网络异常，请检查网络后重试。");
+    const en = await request("/x", { headers: { "Accept-Language": "en-US" } }).catch((e) => e);
+    expect(en.message).toBe("Network error. Please check your connection and try again.");
+  });
+
   it("sends XSRF and Idempotency-Key only on unsafe methods", async () => {
     vi.stubGlobal("document", { cookie: "a=1; XSRF-TOKEN=tok%3D" });
     const fn = mockFetch(200, {});

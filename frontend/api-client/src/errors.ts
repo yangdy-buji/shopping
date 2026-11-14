@@ -40,17 +40,26 @@ export function errorMessage(e: unknown, fallback: string): string {
   return e instanceof ApiError ? e.message : fallback;
 }
 
-const FALLBACK: ErrorBody = {
-  code: "COMMON_INTERNAL",
-  message: "Something went wrong. Please try again later.",
-};
+/**
+ * 兜底文案（后端没给统一错误体时：网关 502 页面、断网）按请求语言出：中文与后端 messages_zh_CN 的 COMMON_INTERNAL 一致，
+ * 其他语言用英文（变更 iteration-5 #780）。
+ */
+const FALLBACK_TEXTS = {
+  en: {
+    internal: "Something went wrong. Please try again later.",
+    network: "Network error. Please check your connection and try again.",
+  },
+  zh: {
+    internal: "系统异常，请稍后再试。",
+    network: "网络异常，请检查网络后重试。",
+  },
+} as const;
 
-const NETWORK: ErrorBody = {
-  code: "COMMON_NETWORK",
-  message: "Network error. Please check your connection and try again.",
-};
+function fallbackTexts(language?: string | null) {
+  return language?.toLowerCase().startsWith("zh") ? FALLBACK_TEXTS.zh : FALLBACK_TEXTS.en;
+}
 
-export async function toApiError(res: Response): Promise<ApiError> {
+export async function toApiError(res: Response, language?: string | null): Promise<ApiError> {
   try {
     const body = (await res.json()) as Partial<ErrorBody>;
     if (body && typeof body.code === "string" && typeof body.message === "string") {
@@ -59,9 +68,13 @@ export async function toApiError(res: Response): Promise<ApiError> {
   } catch {
     // 非 JSON（如网关 502 页面）
   }
-  return new ApiError(res.status, { ...FALLBACK, traceId: res.headers.get("x-trace-id") ?? undefined });
+  return new ApiError(res.status, {
+    code: "COMMON_INTERNAL",
+    message: fallbackTexts(language).internal,
+    traceId: res.headers.get("x-trace-id") ?? undefined,
+  });
 }
 
-export function networkError(): ApiError {
-  return new ApiError(0, NETWORK);
+export function networkError(language?: string | null): ApiError {
+  return new ApiError(0, { code: "COMMON_NETWORK", message: fallbackTexts(language).network });
 }
