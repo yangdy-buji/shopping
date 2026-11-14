@@ -558,11 +558,14 @@ class AdminGovernanceHttpIntegrationTest {
 
         HttpResponse<String> zh = cs.get("/api/admin/v1/system/accounts", "zh-CN,zh;q=0.9");
         assertThat(zh.statusCode()).isEqualTo(403);
-        assertThat(body(zh).get("message").asString()).isEqualTo("没有权限执行此操作。");
+        assertThat(json.readTree(zh.body()).get("message").asString()).isEqualTo("没有权限执行此操作。");
         HttpResponse<String> en = cs.get("/api/admin/v1/system/accounts");
-        assertThat(body(en).get("message").asString()).isEqualTo("You don't have permission to do this.");
+        assertThat(en.statusCode()).isEqualTo(403);
+        assertThat(json.readTree(en.body()).get("message").asString())
+                .isEqualTo("You don't have permission to do this.");
         HttpResponse<String> buyer = cs.get("/api/buyer/v1/orders", "zh-CN,zh;q=0.9");
-        assertThat(body(buyer).get("message").asString()).doesNotContainPattern("\\p{IsHan}");
+        assertThat(buyer.statusCode()).isEqualTo(401);
+        assertThat(json.readTree(buyer.body()).get("message").asString()).doesNotContainPattern("\\p{IsHan}");
     }
 
     JsonNode body(HttpResponse<String> r) {
