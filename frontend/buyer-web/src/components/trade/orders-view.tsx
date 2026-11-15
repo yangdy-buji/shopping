@@ -9,15 +9,15 @@ import { OrderVirtualSection } from "@/components/vouchers/vouchers";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
 import { cancelLabel, isInstantCancel } from "@/lib/aftersale";
-import { groupByParent, isZeroAmount, lineAttrText, statusText, tradeApi, type BuyerActionCode, type OrderDetail, type OrderPage } from "@/lib/trade";
+import { cardUnavailable, groupByParent, isZeroAmount, lineAttrText, statusText, tradeApi, type BuyerActionCode, type OrderDetail, type OrderPage } from "@/lib/trade";
 import { ShipmentTracking } from "./tracking-view";
 import { AddressChangePanel } from "./address-change";
 import { MoneyText } from "./parts";
 import { PaymentForm, type PaymentHandle } from "./payment-form";
 import { NEW_CARD, paymentMethodBody, SavedPaymentPicker, type PaymentChoice } from "./saved-payment-methods";
-import { paypalApi, paypalConfig, paypalMethodBody, type PayPalConfig } from "@/lib/paypal";
+import { paypalApi, paypalConfig, paypalMethodBody, type PaymentOption, type PayPalConfig } from "@/lib/paypal";
 import { PayPalButton } from "./paypal-button";
-import { MethodTabs, type PayWith } from "./method-tabs";
+import { CardMinimumNotice, MethodTabs, type PayWith } from "./method-tabs";
 import { useTranslations } from "next-intl";
 import { codeText } from "@/i18n/types";
 
@@ -368,13 +368,26 @@ export function RepayView({ parent }: { parent: string }) {
   const router = useRouter();
   const [payWith, setPayWith] = useState<PayWith>("CARD");
   const [paypal, setPaypal] = useState<PayPalConfig | null>(null);
+  // 应付 $0.01–$0.49 时据服务端选项判断卡是否可用（变更 iteration-5 #782）
+  const [loadedOptions, setLoadedOptions] = useState<{ amount: string; options: PaymentOption[] | null } | null>(null);
+  const optionsLoaded = !!amount && loadedOptions?.amount === amount;
+  const noCard = cardUnavailable(amount, optionsLoaded ? loadedOptions?.options : null);
+  const method: PayWith = noCard ? "PAYPAL" : payWith;
 
   useEffect(() => {
     if (!amount || isZeroAmount(amount)) return;
     let live = true;
     paypalApi.options(amount).then(
-      (o) => live && setPaypal(paypalConfig(o)),
-      () => live && setPaypal(null),
+      (o) => {
+        if (!live) return;
+        setPaypal(paypalConfig(o));
+        setLoadedOptions({ amount: amount, options: o });
+      },
+      () => {
+        if (!live) return;
+        setPaypal(null);
+        setLoadedOptions({ amount: amount, options: null });
+      },
     );
     return () => {
       live = false;
@@ -443,8 +456,9 @@ export function RepayView({ parent }: { parent: string }) {
         </>
       ) : (
       <>
-      {paypal && <MethodTabs value={payWith} onChange={setPayWith} />}
-      {payWith === "PAYPAL" && paypal ? (
+      {noCard && <CardMinimumNotice paypal={!!paypal} loaded={optionsLoaded} />}
+      {paypal && !noCard && <MethodTabs value={payWith} onChange={setPayWith} />}
+      {method === "PAYPAL" && paypal ? (
         <PayPalButton
           config={paypal}
           disabled={busy}
@@ -463,6 +477,9 @@ export function RepayView({ parent }: { parent: string }) {
           }}
           onError={setNotice}
         />
+      ) : noCard ? (
+        // 卡不可用且 PayPal 未就绪：不能付款，原因见上方说明
+        <Button disabled>{tr("pay")}</Button>
       ) : (
         <>
           <SavedPaymentPicker value={choice} onChange={setChoice} />

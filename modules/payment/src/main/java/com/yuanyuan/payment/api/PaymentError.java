@@ -77,7 +77,14 @@ public enum PaymentError implements ErrorCode {
             ErrorCategory.BUSINESS_RULE, "Your order total changed. Please review it and approve the payment again."),
     /** 应付为 0 的订单不走支付渠道（零元单，变更 iteration-5 #781）：收到渠道支付请求时拒绝，由交易改走内部“无需支付”。 */
     PAY_ZERO_AMOUNT_NO_CHANNEL(
-            ErrorCategory.BUSINESS_RULE, "No payment is needed for this order. Please refresh and place it again.");
+            ErrorCategory.BUSINESS_RULE, "No payment is needed for this order. Please refresh and place it again."),
+    /**
+     * 应付 $0.01–$0.49 选了卡类（卡、Apple Pay、Google Pay）：低于银行卡最低扣款 $0.50（{@code CardMinimum}），不调 Stripe，
+     * 请买家改用 PayPal（变更 iteration-5 #782）。
+     */
+    PAY_AMOUNT_BELOW_CARD_MINIMUM(
+            ErrorCategory.BUSINESS_RULE,
+            "Card payments need an order total of at least $0.50. Please pay with PayPal.");
 
     private final ErrorCategory category;
     private final String message;

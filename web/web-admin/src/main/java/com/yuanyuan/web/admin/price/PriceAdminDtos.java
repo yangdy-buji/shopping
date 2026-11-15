@@ -3,8 +3,10 @@ package com.yuanyuan.web.admin.price;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.common.i18n.ShopMessages;
 import com.yuanyuan.product.api.ChangeSource;
 import com.yuanyuan.product.api.GuardrailScope;
+import com.yuanyuan.product.api.PriceHint;
 import com.yuanyuan.product.api.PriceSellerApi;
 import com.yuanyuan.product.api.PriceType;
 import java.math.BigDecimal;
@@ -24,8 +26,20 @@ final class PriceAdminDtos {
 
     record PriceChangeRequestBody(String requestId, String reason, List<PriceItemRequest> items) {}
 
+    /**
+     * @param hints 不拦截的设价提示（变更 iteration-5 #782）：价格照常按 status 处理，只提醒运营（如低于 $0.50 买家单独购买时无法用卡支付）
+     */
     record PriceItemResultItem(
-            String offerId, PriceType type, String status, List<String> hits, String message, String changeRequestId) {}
+            String offerId,
+            PriceType type,
+            String status,
+            List<String> hits,
+            String message,
+            String changeRequestId,
+            List<PriceHintItem> hints) {}
+
+    /** @param code 如 BELOW_CARD_MINIMUM；message 按请求语言（管理后台中文） */
+    record PriceHintItem(String code, String message) {}
 
     record PriceChangeResultResponse(String requestId, List<PriceItemResultItem> items) {}
 
@@ -205,6 +219,12 @@ final class PriceAdminDtos {
     }
 
     static List<PriceItemResultItem> items(List<PriceSellerApi.PriceItemResult> items) {
+        return items(items, PriceHint::message);
+    }
+
+    /** @param hintText 提示文案（按请求语言解析资源 key；审计记英文） */
+    static List<PriceItemResultItem> items(
+            List<PriceSellerApi.PriceItemResult> items, java.util.function.Function<PriceHint, String> hintText) {
         return items.stream()
                 .map(i -> new PriceItemResultItem(
                         String.valueOf(i.offerId()),
@@ -212,12 +232,23 @@ final class PriceAdminDtos {
                         i.status().name(),
                         i.hits().stream().map(Enum::name).toList(),
                         i.message(),
-                        i.changeRequestId() == 0 ? null : String.valueOf(i.changeRequestId())))
+                        i.changeRequestId() == 0 ? null : String.valueOf(i.changeRequestId()),
+                        i.hints().stream()
+                                .map(h -> new PriceHintItem(h.code(), hintText.apply(h)))
+                                .toList()))
                 .toList();
     }
 
-    static PriceChangeResultResponse result(PriceSellerApi.PriceChangeResult r) {
-        return new PriceChangeResultResponse(r.requestId(), items(r.items()));
+    /** 设价提示按请求语言出文案（管理后台中文，变更 iteration-5 #782）；没有资源 key 时用英文 message。 */
+    static java.util.function.Function<PriceHint, String> hintText(ShopMessages messages) {
+        return h -> h.messageKey() == null
+                ? h.message()
+                : messages.text(h.messageKey(), List.of(), h.message(), ShopMessages.currentLocale());
+    }
+
+    static PriceChangeResultResponse result(
+            PriceSellerApi.PriceChangeResult r, java.util.function.Function<PriceHint, String> hintText) {
+        return new PriceChangeResultResponse(r.requestId(), items(r.items(), hintText));
     }
 
     static PriceLineItem line(PriceSellerApi.PriceLineView l) {

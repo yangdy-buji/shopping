@@ -189,3 +189,9 @@ category、attribute、attribute_value、category_attribute、brand、frontend_c
 - `OfferQuery.tagCode`（查 entity_tag）
 - 扩展点 `domain/offer/ext`：OfferPublishCheckExt、ProductDisplayExt
 - 测试：app `TagsRulesSlaIntegrationTest` Order 24、25
+
+## 设价提示：低于 $0.50（变更 iteration-5 #782）
+- `api/PriceHint`（code、英文 message、key `PRICE_HINT.<code>`）；`PriceSellerApi.PriceItemResult.hints`（保留 6 参构造）
+- `domain/price/PriceHints.of(type, amount)`：REGULAR / SALE 低于 common-core `CardMinimum` 给 BELOW_CARD_MINIMUM；不是护栏命中项，不影响状态；`PriceChangeService` 的结果按金额重算；预览 `previewItem`：低价条目都进 flagged（只有提示的仍 APPLIED）
+- 发品协议不含价格，未加 Issue code（技能包仍 1.6.0）
+- 测试：`domain/price/PriceHintsTest`、`application/price/PricePreviewHintTest`；web-admin `price/PriceHintTextTest`

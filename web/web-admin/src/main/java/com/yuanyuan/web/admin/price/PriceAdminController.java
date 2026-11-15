@@ -1,6 +1,7 @@
 package com.yuanyuan.web.admin.price;
 
 import static com.yuanyuan.web.admin.price.PriceAdminDtos.command;
+import static com.yuanyuan.web.admin.price.PriceAdminDtos.hintText;
 import static com.yuanyuan.web.admin.price.PriceAdminDtos.items;
 import static com.yuanyuan.web.admin.price.PriceAdminDtos.parse;
 import static com.yuanyuan.web.admin.price.PriceAdminDtos.reference;
@@ -11,6 +12,7 @@ import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.i18n.ShopMessages;
 import com.yuanyuan.common.storage.ObjectStorage;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
@@ -79,6 +81,7 @@ class PriceAdminController {
     private final AuditApi audit;
     private final TransactionTemplate tx;
     private final ObjectStorage storage;
+    private final ShopMessages messages;
 
     PriceAdminController(
             PriceSellerApi seller,
@@ -86,8 +89,10 @@ class PriceAdminController {
             PriceQueryApi query,
             AuditApi audit,
             TransactionTemplate tx,
-            ObjectStorage storage) {
+            ObjectStorage storage,
+            ShopMessages messages) {
         this.storage = storage;
+        this.messages = messages;
         this.seller = seller;
         this.admin = admin;
         this.query = query;
@@ -164,7 +169,7 @@ class PriceAdminController {
                     detail("items", items(r.items())),
                     cmd.reason(),
                     http);
-            return result(r);
+            return result(r, hintText(messages));
         });
     }
 
@@ -174,7 +179,8 @@ class PriceAdminController {
     PricePreviewResponse preview(@RequestBody PriceChangeRequestBody req, HttpServletRequest http) {
         PriceSellerApi.BatchPricePreview p =
                 seller.previewBatch(SELLER, command(req, Auth.admin(http).accountId()));
-        return new PricePreviewResponse(p.affectedOffers(), p.avgChangePct().toPlainString(), items(p.flagged()));
+        return new PricePreviewResponse(
+                p.affectedOffers(), p.avgChangePct().toPlainString(), items(p.flagged(), hintText(messages)));
     }
 
     @Operation(summary = "二次确认触发护栏的改价")
@@ -192,7 +198,7 @@ class PriceAdminController {
                     detail("items", items(r.items())),
                     null,
                     http);
-            return result(r);
+            return result(r, hintText(messages));
         });
     }
 

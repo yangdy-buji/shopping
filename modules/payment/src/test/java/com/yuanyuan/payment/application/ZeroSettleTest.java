@@ -60,6 +60,7 @@ class ZeroSettleTest {
     final ChannelEventMapper flows = mock(ChannelEventMapper.class);
     final ChannelPaymentApi channels = mock(ChannelPaymentApi.class);
     final RefundEngine refunds = mock(RefundEngine.class);
+    final ChannelRouter router = mock(ChannelRouter.class);
     final List<Object> published = new ArrayList<>();
     final Map<String, PayOrderRow> orderRows = new LinkedHashMap<>();
     final Map<String, PayTransactionRow> txnRows = new LinkedHashMap<>();
@@ -81,8 +82,7 @@ class ZeroSettleTest {
         SavedMethodService saved = mock(SavedMethodService.class);
         PaymentResultProcessor results =
                 new PaymentResultProcessor(s, orders, txns, refunds, redis, mock(PostPaymentService.class));
-        service = new CheckoutPaymentService(
-                s, orders, txns, channels, results, tokens, redis, saved, mock(ChannelRouter.class));
+        service = new CheckoutPaymentService(s, orders, txns, channels, results, tokens, redis, saved, router);
         fakeTables();
     }
 
@@ -233,6 +233,52 @@ class ZeroSettleTest {
                 .isEqualTo(PaymentError.PAY_ZERO_AMOUNT_NO_CHANNEL.code());
         verifyNoInteractions(channels);
         assertThat(orderRows).isEmpty();
+    }
+
+    /** 银行卡最低扣款（变更 iteration-5 #782）：$0.01–$0.49 的卡类不路由、不建支付单、不调渠道；PayPal 不受影响。 */
+    @Test
+    void cardMethodsBelowFiftyCentsAreRejectedBeforeRouting() {
+        for (PaymentMethodType m :
+                List.of(PaymentMethodType.CARD, PaymentMethodType.APPLE_PAY, PaymentMethodType.GOOGLE_PAY)) {
+            StartPaymentCommand start =
+                    new StartPaymentCommand("req", token("P6", "0.49"), m, null, false, "1.2.3.4", "sess");
+            assertThatThrownBy(() -> service.start(start))
+                    .isInstanceOf(BizException.class)
+                    .extracting(e -> ((BizException) e).code())
+                    .isEqualTo(PaymentError.PAY_AMOUNT_BELOW_CARD_MINIMUM.code());
+        }
+        // 方法为空按卡处理
+        StartPaymentCommand none =
+                new StartPaymentCommand("req", token("P6", "0.01"), null, null, false, "1.2.3.4", "sess");
+        assertThatThrownBy(() -> service.start(none))
+                .extracting(e -> ((BizException) e).code())
+                .isEqualTo(PaymentError.PAY_AMOUNT_BELOW_CARD_MINIMUM.code());
+        verifyNoInteractions(channels, router);
+        assertThat(orderRows).isEmpty();
+    }
+
+    @Test
+    void payPalBelowFiftyCentsStillRoutes() {
+        when(router.route(PaymentMethodType.PAYPAL, Money.usd("0.49"), 7L))
+                .thenThrow(new BizException(PaymentError.PAY_CHANNEL_UNAVAILABLE));
+        StartPaymentCommand start = new StartPaymentCommand(
+                "req", token("P7", "0.49"), PaymentMethodType.PAYPAL, null, false, "1.2.3.4", "sess");
+        // 守卫不拦 PayPal：走到路由（这里路由报渠道不可用）
+        assertThatThrownBy(() -> service.start(start))
+                .extracting(e -> ((BizException) e).code())
+                .isEqualTo(PaymentError.PAY_CHANNEL_UNAVAILABLE.code());
+        verify(router).route(PaymentMethodType.PAYPAL, Money.usd("0.49"), 7L);
+    }
+
+    @Test
+    void cardAtFiftyCentsPassesTheGuard() {
+        when(router.route(PaymentMethodType.CARD, Money.usd("0.50"), 7L))
+                .thenThrow(new BizException(PaymentError.PAY_CHANNEL_UNAVAILABLE));
+        StartPaymentCommand start = new StartPaymentCommand(
+                "req", token("P8", "0.50"), PaymentMethodType.CARD, null, false, "1.2.3.4", "sess");
+        assertThatThrownBy(() -> service.start(start))
+                .extracting(e -> ((BizException) e).code())
+                .isEqualTo(PaymentError.PAY_CHANNEL_UNAVAILABLE.code());
     }
 
     @Test

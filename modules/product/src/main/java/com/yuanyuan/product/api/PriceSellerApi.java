@@ -23,7 +23,10 @@ public interface PriceSellerApi {
     /** 二次确认：把该 requestId 下 NEED_CONFIRM 的条目写入；PENDING_APPROVAL 的条目仍须审批。 */
     PriceChangeResult confirmChanges(long sellerId, String requestId, long operatorId);
 
-    /** 批量改价预览（不落库）：影响 offer 数、平均变动幅度（%）、触发护栏的条目。 */
+    /**
+     * 批量改价预览（不落库）：影响 offer 数、平均变动幅度（%）、需要关注的条目（flagged）：触发护栏的条目，以及带设价提示的条目
+     * （低于 $0.50，变更 iteration-5 #782；只有提示的条目 status 为 APPLIED、hits 为空，不需确认或审批）。
+     */
     BatchPricePreview previewBatch(long sellerId, ChangePriceCommand cmd);
 
     /**
@@ -61,15 +64,35 @@ public interface PriceSellerApi {
 
     record PriceChangeResult(String requestId, List<PriceItemResult> items) {}
 
-    /** @param changeRequestId price_change_request.id（审批用）；预览时为 0 */
+    /**
+     * @param changeRequestId price_change_request.id（审批用）；预览时为 0
+     * @param hints 不拦截的设价提示（如低于银行卡最低扣款，变更 iteration-5 #782）：与状态无关，按金额计算，不影响是否生效
+     */
     record PriceItemResult(
             long offerId,
             PriceType type,
             ChangeRequestStatus status,
             List<GuardrailHit> hits,
             String message,
-            long changeRequestId) {}
+            long changeRequestId,
+            List<PriceHint> hints) {
 
+        public PriceItemResult {
+            hints = hints == null ? List.of() : List.copyOf(hints);
+        }
+
+        public PriceItemResult(
+                long offerId,
+                PriceType type,
+                ChangeRequestStatus status,
+                List<GuardrailHit> hits,
+                String message,
+                long changeRequestId) {
+            this(offerId, type, status, hits, message, changeRequestId, List.of());
+        }
+    }
+
+    /** @param flagged 触发护栏或带设价提示（hints）的条目 */
     record BatchPricePreview(int affectedOffers, BigDecimal avgChangePct, List<PriceItemResult> flagged) {}
 
     record PriceChangeLogView(

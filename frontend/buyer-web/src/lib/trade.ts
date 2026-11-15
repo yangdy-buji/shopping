@@ -257,3 +257,23 @@ export function isZeroAmount(amount: string | undefined): boolean {
   const n = Number(amount);
   return Number.isFinite(n) && n === 0;
 }
+
+/** 银行卡最低扣款（美分；Stripe 美元卡支付下限 $0.50，与服务端 CardMinimum 一致，变更 iteration-5 #782）。 */
+export const CARD_MINIMUM_CENTS = 50;
+
+/** 应付为正且低于银行卡最低扣款（$0.01–$0.49）：卡不可用，只能用 PayPal；未知金额与 0 元不算。 */
+export function belowCardMinimum(amount: string | null | undefined): boolean {
+  if (amount === undefined || amount === null || amount.trim() === "") return false;
+  const n = Number(amount);
+  if (!Number.isFinite(n)) return false;
+  const cents = Math.round(n * 100);
+  return cents > 0 && cents < CARD_MINIMUM_CENTS;
+}
+
+/**
+ * 收银台是否不给卡（变更 iteration-5 #782）：金额在 $0.01–$0.49 且服务端路由没有给出 CARD。以金额区间为前提——未配置 Stripe 时
+ * 选项里本来就没有 CARD，不能只凭选项判断；服务端若调整了路由下限并给出 CARD，则照常展示卡。
+ */
+export function cardUnavailable(amount: string | null | undefined, options: { method?: string }[] | null | undefined): boolean {
+  return belowCardMinimum(amount) && !(options ?? []).some((o) => o?.method === "CARD");
+}

@@ -109,6 +109,53 @@ class ChannelRouterTest {
         assertThat(router.providers()).containsExactly("stripe", "paypal");
     }
 
+    /** 银行卡最低扣款 $0.50（变更 iteration-5 #782）：应付 $0.01–$0.49 收银台只给 PayPal，选卡报明确的错误码（路由表与内置默认一致）。 */
+    @Test
+    void cardMinimumLeavesOnlyPayPalBelowFiftyCents() {
+        when(routes.enabled())
+                .thenReturn(
+                        List.of(
+                                row(
+                                        1,
+                                        "stripe",
+                                        10,
+                                        "{\"methods\":[\"CARD\",\"APPLE_PAY\",\"GOOGLE_PAY\"],\"currencies\":[\"USD\"],\"minAmount\":\"0.50\"}"),
+                                row(
+                                        2,
+                                        "paypal",
+                                        10,
+                                        "{\"methods\":[\"PAYPAL\"],\"currencies\":[\"USD\"],\"minAmount\":\"0.01\",\"maxAmount\":\"10000.00\"}")));
+        assertCardMinimum();
+    }
+
+    @Test
+    void builtInDefaultsCarryTheCardMinimum() {
+        when(routes.enabled()).thenReturn(List.of());
+        assertThat(ChannelRouter.DEFAULTS.getFirst().minAmount()).isEqualByComparingTo("0.50");
+        assertCardMinimum();
+    }
+
+    private void assertCardMinimum() {
+        assertThat(router.options(Money.usd("0.49"), 7))
+                .extracting(ChannelRouter.Option::method)
+                .containsExactly(PaymentMethodType.PAYPAL);
+        assertThat(router.options(Money.usd("0.50"), 7))
+                .extracting(ChannelRouter.Option::method)
+                .containsExactly(
+                        PaymentMethodType.CARD,
+                        PaymentMethodType.APPLE_PAY,
+                        PaymentMethodType.GOOGLE_PAY,
+                        PaymentMethodType.PAYPAL);
+        for (PaymentMethodType m :
+                List.of(PaymentMethodType.CARD, PaymentMethodType.APPLE_PAY, PaymentMethodType.GOOGLE_PAY)) {
+            assertThatThrownBy(() -> router.route(m, Money.usd("0.01"), 7))
+                    .extracting("code")
+                    .isEqualTo("PAY_AMOUNT_BELOW_CARD_MINIMUM");
+        }
+        assertThat(router.route(PaymentMethodType.PAYPAL, Money.usd("0.01"), 7)).isEqualTo("paypal");
+        assertThat(router.route(PaymentMethodType.CARD, Money.usd("0.50"), 7)).isEqualTo("stripe");
+    }
+
     @Test
     void invalidRulesAreSkippedAndEmptyTableFallsBackToDefaults() {
         when(routes.enabled())

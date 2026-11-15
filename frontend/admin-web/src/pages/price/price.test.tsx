@@ -49,8 +49,10 @@ const evidence = {
   daily: [{ bizDate: "2026-11-10", effectivePrice: usd("119.50"), regularPrice: usd("120.00"), onSale: false, onShelf: true, unitsSold: "0" }],
 };
 
-function result(status: string, hits: string[] = []) {
-  return { requestId: "rid-1", items: [{ offerId: "101", type: "REGULAR", status, hits, message: "", changeRequestId: "77" }] };
+const HINT = { code: "BELOW_CARD_MINIMUM", message: "低于 $0.50 的价格，买家单独购买时无法用银行卡支付，建议不低于 $0.50。" };
+
+function result(status: string, hits: string[] = [], hints: { code: string; message: string }[] = []) {
+  return { requestId: "rid-1", items: [{ offerId: "101", type: "REGULAR", status, hits, message: "", changeRequestId: "77", hints }] };
 }
 
 function serveOffer(...extra: Parameters<typeof serve>) {
@@ -135,6 +137,31 @@ describe("价格管理", () => {
     fireEvent.click(screen.getByRole("button", { name: "确认改价" }));
     await waitFor(() => expect(calls.some((c) => c.path === `${P}/changes/rid-1/confirm`)).toBe(true));
     expect(await screen.findByText("已生效")).toBeTruthy();
+  });
+
+  it("低于 $0.50 的设价：照常生效并给不拦截的提示；待确认时在确认条里显示（变更 iteration-5 #782）", async () => {
+    serveOffer(
+      { method: "POST", path: `${P}/changes/rid-1/confirm`, body: result("APPLIED", [], [HINT]) },
+      { method: "POST", path: `${P}/changes`, body: result("APPLIED", [], [HINT]) },
+    );
+    renderPage(<OfferPricePanel />);
+    await search();
+    const form = screen.getByRole("form", { name: "改价" });
+    fireEvent.change(within(form).getByLabelText("标准售价"), { target: { value: "0.30" } });
+    fireEvent.click(within(form).getByRole("button", { name: /改\s*价/ }));
+    expect(await screen.findByText("已生效")).toBeTruthy();
+    expect(await screen.findByText(HINT.message)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "确认改价" })).toBeNull();
+
+    cleanup();
+    serveOffer({ method: "POST", path: `${P}/changes`, body: result("NEED_CONFIRM", ["BELOW_COST"], [HINT]) });
+    renderPage(<OfferPricePanel />);
+    await search();
+    const again = screen.getByRole("form", { name: "改价" });
+    fireEvent.change(within(again).getByLabelText("标准售价"), { target: { value: "0.30" } });
+    fireEvent.click(within(again).getByRole("button", { name: /改\s*价/ }));
+    expect(await screen.findByRole("button", { name: "确认改价" })).toBeTruthy();
+    expect(screen.getByText(HINT.message)).toBeTruthy();
   });
 
   it("限时价排期与待审批、被拦截的提示", async () => {

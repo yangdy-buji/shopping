@@ -11,7 +11,7 @@ import { ErrorState, PageSkeleton } from "@/components/ui/states";
 import { amount, track } from "@/lib/analytics";
 import { AddressForm, EMPTY_ADDRESS } from "@/components/account/address-form";
 import { accountApi, type AddressResponse } from "@/lib/account";
-import { children, data, findAction, isZeroAmount, messagesFor, toAction, tradeApi, type Action, type MoneyData, type PageComponent, type PageView, type PromoHintData, qualifyingItemsHref } from "@/lib/trade";
+import { cardUnavailable, children, data, findAction, isZeroAmount, messagesFor, toAction, tradeApi, type Action, type MoneyData, type PageComponent, type PageView, type PromoHintData, qualifyingItemsHref } from "@/lib/trade";
 import { usePage } from "@/lib/use-page";
 import { NoteField } from "./cart-view";
 import { CheckoutServices } from "@/components/services/services";
@@ -21,9 +21,9 @@ import { Messages, MoneyText, QuantityStepper } from "./parts";
 import { publishableKey } from "@/lib/stripe";
 import { PaymentForm, type PaymentHandle } from "./payment-form";
 import { NEW_CARD, paymentMethodBody, SavedPaymentPicker, type PaymentChoice } from "./saved-payment-methods";
-import { paypalApi, paypalConfig, paypalMethodBody, type PayPalConfig } from "@/lib/paypal";
+import { paypalApi, paypalConfig, paypalMethodBody, type PaymentOption, type PayPalConfig } from "@/lib/paypal";
 import { PayPalButton } from "./paypal-button";
-import { MethodTabs, type PayWith } from "./method-tabs";
+import { CardMinimumNotice, MethodTabs, type PayWith } from "./method-tabs";
 import { useTranslations } from "next-intl";
 
 interface Summary {
@@ -57,17 +57,31 @@ export function CheckoutView({ sid }: { sid: string }) {
   // 支付方式（迭代 5 切片 5E）：卡（Stripe）或 PayPal；PayPal 只在后端路由给出时展示
   const [payWith, setPayWith] = useState<PayWith>("CARD");
   const [paypal, setPaypal] = useState<PayPalConfig | null>(null);
+  // 服务端路由给出的收银台选项（null = 未加载或失败）：应付低于 $0.50 时据此判断卡是否可用（变更 iteration-5 #782）
+  const [loadedOptions, setLoadedOptions] = useState<{ amount: string; options: PaymentOption[] | null } | null>(null);
   const router = useRouter();
   const payAmount = page ? data<Summary>(page.components?.["summary"]).payAmount?.amount : undefined;
   // 零元单（变更 iteration-5 #781）：应付为 0 不收集支付方式，直接下单；服务端以自己的金额为准
   const noPaymentNeeded = isZeroAmount(payAmount);
+  // 应付 $0.01–$0.49：卡不可用（银行卡最低扣款），只给 PayPal 并说明；不改金额
+  const optionsLoaded = !!payAmount && loadedOptions?.amount === payAmount;
+  const noCard = cardUnavailable(payAmount, optionsLoaded ? loadedOptions?.options : null);
+  const method: PayWith = noCard ? "PAYPAL" : payWith;
 
   useEffect(() => {
     if (!payAmount || isZeroAmount(payAmount)) return;
     let live = true;
     paypalApi.options(payAmount).then(
-      (o) => live && setPaypal(paypalConfig(o)),
-      () => live && setPaypal(null),
+      (o) => {
+        if (!live) return;
+        setPaypal(paypalConfig(o));
+        setLoadedOptions({ amount: payAmount, options: o });
+      },
+      () => {
+        if (!live) return;
+        setPaypal(null);
+        setLoadedOptions({ amount: payAmount, options: null });
+      },
     );
     return () => {
       live = false;
@@ -226,14 +240,17 @@ export function CheckoutView({ sid }: { sid: string }) {
             <p className="text-sm" data-testid="no-payment-needed">{t("noPaymentNeeded")}</p>
           ) : (
             <>
-              {paypal && <MethodTabs value={payWith} onChange={setPayWith} />}
-              <div hidden={payWith === "PAYPAL" && !!paypal}>
-                <SavedPaymentPicker value={choice} onChange={setChoice} />
-                <div hidden={!!choice.savedMethodId}>
-                  <PaymentForm ref={payment} amount={summary.payAmount?.amount ?? "0"} saveCard={choice.saveCard} />
+              {noCard && <CardMinimumNotice paypal={!!paypal} loaded={optionsLoaded} />}
+              {paypal && !noCard && <MethodTabs value={payWith} onChange={setPayWith} />}
+              {!noCard && (
+                <div hidden={method === "PAYPAL" && !!paypal}>
+                  <SavedPaymentPicker value={choice} onChange={setChoice} />
+                  <div hidden={!!choice.savedMethodId}>
+                    <PaymentForm ref={payment} amount={summary.payAmount?.amount ?? "0"} saveCard={choice.saveCard} />
+                  </div>
                 </div>
-              </div>
-              {payWith === "PAYPAL" && paypal && (
+              )}
+              {method === "PAYPAL" && paypal && (
                 <p className="text-sm text-ink-muted">{t("youllApproveThePaymentWith")}</p>
               )}
             </>
@@ -267,7 +284,7 @@ export function CheckoutView({ sid }: { sid: string }) {
             loading={paying}
             onClick={placeOrder}
           >{t("placeOrder")}</Button>
-        ) : payWith === "PAYPAL" && paypal ? (
+        ) : method === "PAYPAL" && paypal ? (
           <PayPalButton
             config={paypal}
             disabled={!bar.submittable || paying || (challenge.required && !challenge.token)}
@@ -275,6 +292,9 @@ export function CheckoutView({ sid }: { sid: string }) {
             onApproved={payWithPayPal}
             onError={setNotice}
           />
+        ) : noCard ? (
+          // 卡不可用且 PayPal 未就绪（未配置或加载中）：不能付款，原因见支付区说明
+          <Button className="w-full" disabled>{t("pay")}</Button>
         ) : (
           <Button
             className="w-full"

@@ -9368,6 +9368,10 @@ export interface components {
             scope?: "OFFER" | "CATEGORY" | "GLOBAL";
             scopeId?: string;
         };
+        PriceHintItem: {
+            code?: string;
+            message?: string;
+        };
         PriceIdResponse: {
             priceId?: string;
         };
@@ -9383,6 +9387,7 @@ export interface components {
         };
         PriceItemResultItem: {
             changeRequestId?: string;
+            hints?: components["schemas"]["PriceHintItem"][];
             hits?: string[];
             message?: string;
             offerId?: string;
