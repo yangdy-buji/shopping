@@ -1,6 +1,9 @@
 # 电商平台一期整体设计（自营）
 
 - 导出时间：2026-10-31（美国东部时间）
+- 2026-11-14 补充：新增分页“供应链（货源与供应商对接）”（总纲下），对应主文档同名分页
+- 2026-11-14 补充：新增分页“智能选品”（总纲下，热点发现、AI 分析与上架复盘），对应主文档同名分页
+- 2026-11-14 补充：新增分页“引流与流量分析”（总纲下，社媒发布、来源归因与交易漏斗），对应主文档同名分页
 - 来源：Claude Docs 文档（共 44 个分页），逐页导出为 Markdown
 - 合并版：[全部文档合并.md](%E5%85%A8%E9%83%A8%E6%96%87%E6%A1%A3%E5%90%88%E5%B9%B6.md)
 
@@ -14,6 +17,10 @@
   - 售后（逆向交易）：售后单状态机 — [images/aftersale-state.png](images/aftersale-state.png)（源码 [images/aftersale-state.jsx](images/aftersale-state.jsx)）
   - 履约与物流：自动发货流程 — [images/auto-shipping-flow.png](images/auto-shipping-flow.png)（源码 [images/auto-shipping-flow.jsx](images/auto-shipping-flow.jsx)）
   - 虚拟商品与租赁：订阅状态机 — [images/subscription-state.png](images/subscription-state.png)（源码 [images/subscription-state.jsx](images/subscription-state.jsx)）
+  - 供应链（货源与供应商对接）：模块架构 — [images/supply-architecture.png](images/supply-architecture.png)（源码 [images/supply-architecture.jsx](images/supply-architecture.jsx)）
+  - 供应链（货源与供应商对接）：采购单状态机 — [images/supply-po-state-machine.png](images/supply-po-state-machine.png)（源码 [images/supply-po-state-machine.jsx](images/supply-po-state-machine.jsx)）
+  - 智能选品：每日选品流水线 — [images/selection-pipeline.png](images/selection-pipeline.png)（源码 [images/selection-pipeline.jsx](images/selection-pipeline.jsx)）
+  - 引流与流量分析：整体链路 — [images/growth-architecture.png](images/growth-architecture.png)（源码 [images/growth-architecture.jsx](images/growth-architecture.jsx)）
 
 ## 分页目录
 
@@ -31,6 +38,9 @@
   - [资金与结算](01-%E6%80%BB%E7%BA%B2/09-%E8%B5%84%E9%87%91%E4%B8%8E%E7%BB%93%E7%AE%97.md)
   - [营销与优惠](01-%E6%80%BB%E7%BA%B2/10-%E8%90%A5%E9%94%80%E4%B8%8E%E4%BC%98%E6%83%A0.md)
   - [履约与物流](01-%E6%80%BB%E7%BA%B2/11-%E5%B1%A5%E7%BA%A6%E4%B8%8E%E7%89%A9%E6%B5%81.md)
+  - [供应链（货源与供应商对接）](01-%E6%80%BB%E7%BA%B2/17-%E4%BE%9B%E5%BA%94%E9%93%BE%EF%BC%88%E8%B4%A7%E6%BA%90%E4%B8%8E%E4%BE%9B%E5%BA%94%E5%95%86%E5%AF%B9%E6%8E%A5%EF%BC%89.md)
+  - [智能选品](01-%E6%80%BB%E7%BA%B2/18-%E6%99%BA%E8%83%BD%E9%80%89%E5%93%81.md)
+  - [引流与流量分析](01-%E6%80%BB%E7%BA%B2/19-%E5%BC%95%E6%B5%81%E4%B8%8E%E6%B5%81%E9%87%8F%E5%88%86%E6%9E%90.md)
   - [通知与统计](01-%E6%80%BB%E7%BA%B2/12-%E9%80%9A%E7%9F%A5%E4%B8%8E%E7%BB%9F%E8%AE%A1.md)
   - [客服（咨询、投诉与纠纷）](01-%E6%80%BB%E7%BA%B2/13-%E5%AE%A2%E6%9C%8D%EF%BC%88%E5%92%A8%E8%AF%A2%E3%80%81%E6%8A%95%E8%AF%89%E4%B8%8E%E7%BA%A0%E7%BA%B7%EF%BC%89.md)
   - [评价（一期迭代 1）](01-%E6%80%BB%E7%BA%B2/14-%E8%AF%84%E4%BB%B7%EF%BC%88%E4%B8%80%E6%9C%9F%E8%BF%AD%E4%BB%A3%201%EF%BC%89.md)
