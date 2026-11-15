@@ -153,7 +153,8 @@ public class OrderViews {
         List<OrderItemRow> items = orders.itemsOf(o.orderNo);
         List<OrderDetailView.TimelineEntry> timeline = new ArrayList<>();
         timeline.add(new OrderDetailView.TimelineEntry("Ordered", instant(o.createdAt)));
-        if (o.paidAt != null) {
+        // 零元单没有付款，买家时间线不显示 “Paid”（主流做法：只显示下单时间；后台照常显示；变更 iteration-5 #783）
+        if (o.paidAt != null && !(viewer == Viewer.BUYER && zeroPay(p))) {
             timeline.add(new OrderDetailView.TimelineEntry("Paid", instant(o.paidAt)));
         }
         if (o.shippedAt != null) {
@@ -226,6 +227,13 @@ public class OrderViews {
         return BuiltinFlow.buyerStatusText(status, o.fulfillmentType);
     }
 
+    /**
+     * 零元单（父单应付为 0，没有经过支付渠道收款；变更 iteration-5 #781、#783）。按父单判定：付了钱的父单里赠品单独成组的 0 元子单（#287）不算。
+     */
+    static boolean zeroPay(ParentOrderRow p) {
+        return p != null && p.totalPayAmount != null && p.totalPayAmount.signum() == 0;
+    }
+
     static String subText(TradeOrderRow o, ParentOrderRow p) {
         if (OrderStatus.WAIT_PAY.name().equals(o.status)) {
             return "Complete payment by the deadline or the order will be canceled.";
@@ -234,10 +242,11 @@ public class OrderViews {
             // 拒付败诉 / 接受：钱已由发卡行退回买家，不再发货（变更 iteration-4 #130）
             return "Canceled. The payment was returned through your card issuer.";
         }
-        if ("FULL".equals(o.refundStatus)) {
+        // 零元单取消 / 退货没有退回的钱，不显示 “Refunded”（变更 iteration-5 #783）
+        if ("FULL".equals(o.refundStatus) && !zeroPay(p)) {
             return "Refunded";
         }
-        if ("PARTIAL".equals(o.refundStatus)) {
+        if ("PARTIAL".equals(o.refundStatus) && !zeroPay(p)) {
             return "Partially refunded";
         }
         if (o.cancelRequestNo != null && OrderStatus.WAIT_SHIP.name().equals(o.status)) {
