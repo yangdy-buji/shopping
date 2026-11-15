@@ -1,10 +1,10 @@
 # 域名与证书
 
-依据：用户确认的域名规划（2026-11-02）：基础域名可配置，默认 `voyageseekllc.com`；DNS 在 Cloudflare；本机用 SwitchHosts + 自签证书验证；预发与线上以后再配正式证书。设计：买家端前端架构 §1（同域转发、admin 独立域名）、总纲“开放平台域名 open.<平台域名>”、通知与统计“发信域配置 SPF / DKIM / DMARC”。设计变更 iteration-4 #170–#179。
+依据：用户确认的域名规划（2026-11-02）：基础域名可配置；默认值 2026-11-14 由 `voyageseekllc.com` 改为 `vsmall.cc`（用户决定，平台所有子域随之切换；告警、客服等邮箱地址不变）；DNS 在 Cloudflare；本机用 SwitchHosts + 自签证书验证；预发与线上以后再配正式证书。设计：买家端前端架构 §1（同域转发、admin 独立域名）、总纲“开放平台域名 open.vsmall.cc”、通知与统计“发信域配置 SPF / DKIM / DMARC”。设计变更 iteration-4 #170–#179。
 
 ## 1. 域名表
 
-`{base}` = `SHOP_BASE_DOMAIN`（默认 `voyageseekllc.com`）。staging 加环境子域：`www.staging.{base}` 等（`SHOP_ENV_SUBDOMAIN=staging`）；dev 保持 localhost 端口方式，域名方式可选（`www.dev.{base}` 等）。
+`{base}` = `SHOP_BASE_DOMAIN`（默认 `vsmall.cc`）。staging 加环境子域：`www.staging.{base}` 等（`SHOP_ENV_SUBDOMAIN=staging`）；dev 保持 localhost 端口方式，域名方式可选（`www.dev.{base}` 等）。
 
 | 主机名 | 内容 | 网关转发 | 其余路径 |
 | --- | --- | --- | --- |
@@ -28,7 +28,7 @@
 | 配置项 | 缺省 | 说明 |
 | --- | --- | --- |
 | `SHOP_DOMAIN_MODE` | `0`（prod.env 为 `1`） | `1` 开启域名方式；`0` 时什么都不推导，dev / staging 与之前完全相同 |
-| `SHOP_BASE_DOMAIN` | `voyageseekllc.com` | 基础域名（小写；末尾的点会去掉） |
+| `SHOP_BASE_DOMAIN` | `vsmall.cc` | 基础域名（小写；末尾的点会去掉） |
 | `SHOP_ENV_SUBDOMAIN` | 空（staging.env `staging`、dev.env `dev`） | 环境子域 |
 | `SHOP_HOST_WWW` / `APEX` / `ADMIN` / `OPEN` / `HOOKS` / `STATIC` / `MEDIA` / `OPS` | `www.{后缀}`、`{后缀}`、`admin.{后缀}`… | 逐项覆盖主机名（后缀 = `[环境子域.]{base}`） |
 | `SHOP_PUBLIC_SCHEME` | `https` | 浏览器看到的协议（Cloudflare 或网关 TLS）；本机不配证书试验时 `http` |
@@ -130,19 +130,19 @@ IPv6：**不要加 AAAA 记录**。网关只绑 IPv4（`0.0.0.0:80 / 443`）；�
    ```
 
    证书：本地 CA + 叶证书，SAN `{base}`、`*.{base}`、`staging.{base}`、`*.staging.{base}`、`dev.{base}`、`*.dev.{base}`，EKU serverAuth，825 天（macOS 上限）。脚本最后打印 hosts 行与信任命令。
-2. 信任本地 CA（只需一次）：`sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain ~/.config/yuanyuan/certs/voyageseekllc.com/ca.pem`；Firefox 另在证书管理器导入 `ca.pem`。
+2. 信任本地 CA（只需一次）：`sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain ~/.config/yuanyuan/certs/vsmall.cc/ca.pem`；Firefox 另在证书管理器导入 `ca.pem`。
 3. SwitchHosts：新建“本地方案”，粘贴后启用：
 
    ```text
-   # yuanyuan local (voyageseekllc.com)
-   127.0.0.1 voyageseekllc.com www.voyageseekllc.com admin.voyageseekllc.com open.voyageseekllc.com hooks.voyageseekllc.com static.voyageseekllc.com media.voyageseekllc.com ops.voyageseekllc.com
-   127.0.0.1 staging.voyageseekllc.com www.staging.voyageseekllc.com admin.staging.voyageseekllc.com open.staging.voyageseekllc.com hooks.staging.voyageseekllc.com static.staging.voyageseekllc.com media.staging.voyageseekllc.com ops.staging.voyageseekllc.com
-   127.0.0.1 dev.voyageseekllc.com www.dev.voyageseekllc.com admin.dev.voyageseekllc.com open.dev.voyageseekllc.com hooks.dev.voyageseekllc.com static.dev.voyageseekllc.com media.dev.voyageseekllc.com ops.dev.voyageseekllc.com
+   # yuanyuan local (vsmall.cc)
+   127.0.0.1 vsmall.cc www.vsmall.cc admin.vsmall.cc open.vsmall.cc hooks.vsmall.cc static.vsmall.cc media.vsmall.cc ops.vsmall.cc
+   127.0.0.1 staging.vsmall.cc www.staging.vsmall.cc admin.staging.vsmall.cc open.staging.vsmall.cc hooks.staging.vsmall.cc static.staging.vsmall.cc media.staging.vsmall.cc ops.staging.vsmall.cc
+   127.0.0.1 dev.vsmall.cc www.dev.vsmall.cc admin.dev.vsmall.cc open.dev.vsmall.cc hooks.dev.vsmall.cc static.dev.vsmall.cc media.dev.vsmall.cc ops.dev.vsmall.cc
    ```
 
    **正式 DNS 上线后停用该方案**，否则本机会一直解析到 127.0.0.1、看不到线上站点。
-4. staging 开启域名方式：在 `~/.config/yuanyuan/staging.secrets` 加 `GATEWAY_TLS_DIR=$HOME/.config/yuanyuan/certs/voyageseekllc.com`（写绝对路径），然后 `SHOP_DOMAIN_MODE=1 DEPLOY_ENV=staging scripts/deploy-dev-local.sh`。访问 `https://www.staging.voyageseekllc.com:9443`、`https://admin.staging.voyageseekllc.com:9443`；旧端口 9000 / 9001 照常可用。dev 同理（`www.dev.…:8443`）。本机 dev 与 staging 同机，各自用非标准端口，所以地址带端口；独立主机上用 443 时把 env 里的 `SHOP_PUBLIC_PORT` 去掉、端口改回 80 / 443。
-5. 网关改动后的回归检查（不需要应用镜像与数据库，用回显容器代替上游）：`scripts/ops/gateway-domain-check.sh --certs ~/.config/yuanyuan/certs/voyageseekllc.com`。
+4. staging 开启域名方式：在 `~/.config/yuanyuan/staging.secrets` 加 `GATEWAY_TLS_DIR=$HOME/.config/yuanyuan/certs/vsmall.cc`（写绝对路径），然后 `SHOP_DOMAIN_MODE=1 DEPLOY_ENV=staging scripts/deploy-dev-local.sh`。访问 `https://www.staging.vsmall.cc:9443`、`https://admin.staging.vsmall.cc:9443`；旧端口 9000 / 9001 照常可用。dev 同理（`www.dev.…:8443`）。本机 dev 与 staging 同机，各自用非标准端口，所以地址带端口；独立主机上用 443 时把 env 里的 `SHOP_PUBLIC_PORT` 去掉、端口改回 80 / 443。
+5. 网关改动后的回归检查（不需要应用镜像与数据库，用回显容器代替上游）：`scripts/ops/gateway-domain-check.sh --certs ~/.config/yuanyuan/certs/vsmall.cc`。
 
 ### 本机验证记录（2026-11-02）
 

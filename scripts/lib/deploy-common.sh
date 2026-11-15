@@ -104,7 +104,7 @@ cleanup_images() {
 # ---------------------------------------------------------------------------------------------------------------------
 # 域名（docs/runbook/domains.md；迭代 4 上线前收尾 E）。推导只在这里实现一处：部署、回滚与演练脚本在读取 env 与 secrets 之后调用。
 #   SHOP_DOMAIN_MODE=1   开启域名方式（prod 必须；staging 可选；dev 缺省 0 = 保持 localhost 端口方式，不推导任何值）
-#   SHOP_BASE_DOMAIN     基础域名，缺省 voyageseekllc.com
+#   SHOP_BASE_DOMAIN     基础域名，缺省 vsmall.cc
 #   SHOP_ENV_SUBDOMAIN   环境子域（staging → www.staging.{base} 等）；prod 为空
 #   SHOP_HOST_WWW / APEX / ADMIN / OPEN / HOOKS / STATIC / MEDIA / OPS   逐项覆盖（缺省按上面两项推导）
 #   SHOP_PUBLIC_SCHEME   浏览器看到的协议，缺省 https（Cloudflare 或网关 TLS）；本机不配证书试验时可设 http
@@ -119,7 +119,7 @@ derive_domains() {
     export GATEWAY_DOMAINS=0 GATEWAY_TLS=0
     return 0
   fi
-  local base=${SHOP_BASE_DOMAIN:-voyageseekllc.com} suffix scheme port=""
+  local base=${SHOP_BASE_DOMAIN:-vsmall.cc} suffix scheme port=""
   base=${base%.}
   if ! [[ $base =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]]; then
     echo "SHOP_BASE_DOMAIN 不是合法的小写域名：${base}" >&2

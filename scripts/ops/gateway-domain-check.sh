@@ -3,7 +3,7 @@
 # deploy/compose.domains.yaml 后运行。用回显 nginx 代替 web / buyer-web / admin-web / minio / lgtm，只起网关与回显容器
 # （临时 compose 项目 {前缀}-stg / -prod / -plain，结束删除；不动 shop / shop-staging），不需要数据库与应用镜像。
 #
-#   scripts/ops/gateway-domain-check.sh --certs ~/.config/yuanyuan/certs/voyageseekllc.com [--prefix gwcheck]
+#   scripts/ops/gateway-domain-check.sh --certs ~/.config/yuanyuan/certs/vsmall.cc [--prefix gwcheck]
 #
 # 证书目录用 scripts/ops/gen-local-certs.sh 生成（须在 Docker 能挂载的路径下，Colima 默认只共享 $HOME）。宿主机端口 19400 / 19401
 # （旧端口）、19480 / 19443（域名）须空闲。请求用 curl --resolve 指到 127.0.0.1，不改 /etc/hosts。
@@ -108,12 +108,12 @@ docker compose -p $P -f compose.yaml -f deploy/compose.domains.yaml -f $W/echo-o
   | sed 's/^ */    /' | sort -u > $W/config-A.txt
 up $P
 echo '| 检查 | 结果 | 结论 |' >> "$OUT"; echo '| --- | --- | --- |' >> "$OUT"
-S=www.staging.voyageseekllc.com
+S=www.staging.vsmall.cc
 R=(--cacert "$CERTS/ca.pem")
 rs() { echo "--resolve $1:19443:127.0.0.1 --resolve $1:19480:127.0.0.1"; }
 # shellcheck disable=SC2046
 {
-check "www 首页 → buyer-web（自签证书校验通过）" 200 'svc=buyer-web .*host=www.staging.voyageseekllc.com:19443 .*proto=https' "${R[@]}" $(rs $S) "https://$S:19443/"
+check "www 首页 → buyer-web（自签证书校验通过）" 200 'svc=buyer-web .*host=www.staging.vsmall.cc:19443 .*proto=https' "${R[@]}" $(rs $S) "https://$S:19443/"
 check "www /api/buyer → web" 200 'svc=web port=8080 .*uri=/api/buyer/v1/catalog/home' "${R[@]}" $(rs $S) "https://$S:19443/api/buyer/v1/catalog/home"
 check "www /healthz → web 管理端口 readiness" 200 'svc=web port=8081 .*uri=/actuator/health/readiness' "${R[@]}" $(rs $S) "https://$S:19443/healthz"
 check "www /webhooks/stripe 404" 404 '' "${R[@]}" $(rs $S) -X POST "https://$S:19443/webhooks/stripe"
@@ -122,13 +122,13 @@ check "www /.well-known/agent-skills.json 404" 404 '' "${R[@]}" $(rs $S) "https:
 check "www /llms.txt 404" 404 '' "${R[@]}" $(rs $S) "https://$S:19443/llms.txt"
 check "www /api/admin 404" 404 '' "${R[@]}" $(rs $S) "https://$S:19443/api/admin/v1/orders"
 check "www 伪造 X-Forwarded-For 被覆盖" 200 'xff=192\.168\.|xff=172\.|xff=10\.' "${R[@]}" $(rs $S) -H 'X-Forwarded-For: 6.6.6.6' "https://$S:19443/api/buyer/v1/x"
-check "裸域 staging.{base} 301 → www（保留路径与查询串）" 301 "[Ll]ocation: https://www.staging.voyageseekllc.com:19443/p/a\?x=1" "${R[@]}" $(rs staging.voyageseekllc.com) "https://staging.voyageseekllc.com:19443/p/a?x=1"
-check "http 80 → https 301" 301 "[Ll]ocation: https://www.staging.voyageseekllc.com:19443/cart" $(rs $S) "http://$S:19480/cart"
-check "admin 首页 → admin-web" 200 'svc=admin-web port=8080' "${R[@]}" $(rs admin.staging.voyageseekllc.com) "https://admin.staging.voyageseekllc.com:19443/"
-check "admin /api/admin → web" 200 'svc=web .*uri=/api/admin/v1/orders' "${R[@]}" $(rs admin.staging.voyageseekllc.com) "https://admin.staging.voyageseekllc.com:19443/api/admin/v1/orders"
-check "admin /api/buyer 404" 404 '' "${R[@]}" $(rs admin.staging.voyageseekllc.com) "https://admin.staging.voyageseekllc.com:19443/api/buyer/v1/cart"
-check "admin /webhooks 404" 404 '' "${R[@]}" $(rs admin.staging.voyageseekllc.com) "https://admin.staging.voyageseekllc.com:19443/webhooks/stripe"
-O=open.staging.voyageseekllc.com
+check "裸域 staging.{base} 301 → www（保留路径与查询串）" 301 "[Ll]ocation: https://www.staging.vsmall.cc:19443/p/a\?x=1" "${R[@]}" $(rs staging.vsmall.cc) "https://staging.vsmall.cc:19443/p/a?x=1"
+check "http 80 → https 301" 301 "[Ll]ocation: https://www.staging.vsmall.cc:19443/cart" $(rs $S) "http://$S:19480/cart"
+check "admin 首页 → admin-web" 200 'svc=admin-web port=8080' "${R[@]}" $(rs admin.staging.vsmall.cc) "https://admin.staging.vsmall.cc:19443/"
+check "admin /api/admin → web" 200 'svc=web .*uri=/api/admin/v1/orders' "${R[@]}" $(rs admin.staging.vsmall.cc) "https://admin.staging.vsmall.cc:19443/api/admin/v1/orders"
+check "admin /api/buyer 404" 404 '' "${R[@]}" $(rs admin.staging.vsmall.cc) "https://admin.staging.vsmall.cc:19443/api/buyer/v1/cart"
+check "admin /webhooks 404" 404 '' "${R[@]}" $(rs admin.staging.vsmall.cc) "https://admin.staging.vsmall.cc:19443/webhooks/stripe"
+O=open.staging.vsmall.cc
 check "open /open/listing/v1/spec → web" 200 'svc=web .*uri=/open/listing/v1/spec' "${R[@]}" $(rs $O) "https://$O:19443/open/listing/v1/spec"
 check "open /skills/listing/v1/… → web" 200 'svc=web .*uri=/skills/listing/v1/SKILL.md' "${R[@]}" $(rs $O) "https://$O:19443/skills/listing/v1/SKILL.md"
 check "open /.well-known/agent-skills.json → web" 200 'svc=web' "${R[@]}" $(rs $O) "https://$O:19443/.well-known/agent-skills.json"
@@ -139,26 +139,26 @@ check "open /v3/api-docs/open → web" 200 'svc=web' "${R[@]}" $(rs $O) "https:/
 check "open /v3/api-docs（汇总）404" 404 '' "${R[@]}" $(rs $O) "https://$O:19443/v3/api-docs"
 check "open /api/buyer 404" 404 '' "${R[@]}" $(rs $O) "https://$O:19443/api/buyer/v1/cart"
 check "open / 404" 404 '' "${R[@]}" $(rs $O) "https://$O:19443/"
-H=hooks.staging.voyageseekllc.com
+H=hooks.staging.vsmall.cc
 check "hooks /webhooks/stripe → web" 200 'svc=web .*method=POST uri=/webhooks/stripe' "${R[@]}" $(rs $H) -X POST "https://$H:19443/webhooks/stripe"
 check "hooks /webhooks/logistics/easypost → web" 200 'svc=web' "${R[@]}" $(rs $H) -X POST "https://$H:19443/webhooks/logistics/easypost"
 check "hooks /api/buyer 404" 404 '' "${R[@]}" $(rs $H) "https://$H:19443/api/buyer/v1/catalog/home"
 check "hooks / 404" 404 '' "${R[@]}" $(rs $H) "https://$H:19443/"
-ST=static.staging.voyageseekllc.com
+ST=static.staging.vsmall.cc
 check "static /product/… → minio /shop-media/product/…（不转发 Cookie / Authorization）" 200 'svc=minio port=9000 host=minio:9000 method=GET uri=/shop-media/product/a/b.jpg .*auth= cookie= ' "${R[@]}" $(rs $ST) -H 'Authorization: AWS4 x' -H 'Cookie: SHOP_SID=1' "https://$ST:19443/product/a/b.jpg"
 check "static /aftersale/…（私有前缀）404" 404 '' "${R[@]}" $(rs $ST) "https://$ST:19443/aftersale/x.jpg"
 check "static /shop-media/aftersale/… 404" 404 '' "${R[@]}" $(rs $ST) "https://$ST:19443/shop-media/aftersale/x.jpg?X-Amz-Signature=abc"
 check "static PUT /product/… 403" 403 '' "${R[@]}" $(rs $ST) -X PUT --data x "https://$ST:19443/product/a.jpg"
-M=media.staging.voyageseekllc.com
+M=media.staging.vsmall.cc
 check "media 带签名 PUT → minio（Host 与 URI 原样）" 200 "svc=minio .*host=$M:19443 method=PUT uri=/shop-media/aftersale/k.jpg\?X-Amz-Signature=abc" "${R[@]}" $(rs $M) -X PUT --data x "https://$M:19443/shop-media/aftersale/k.jpg?X-Amz-Signature=abc"
 check "media 无签名 GET 403" 403 '' "${R[@]}" $(rs $M) "https://$M:19443/shop-media/aftersale/k.jpg"
-check "media CORS 预检 OPTIONS → minio" 200 'svc=minio .*method=OPTIONS' "${R[@]}" $(rs $M) -X OPTIONS -H 'Origin: https://admin.staging.voyageseekllc.com' "https://$M:19443/shop-media/product/k.jpg"
+check "media CORS 预检 OPTIONS → minio" 200 'svc=minio .*method=OPTIONS' "${R[@]}" $(rs $M) -X OPTIONS -H 'Origin: https://admin.staging.vsmall.cc' "https://$M:19443/shop-media/product/k.jpg"
 check "media 桶外路径 404" 404 '' "${R[@]}" $(rs $M) "https://$M:19443/other/k?X-Amz-Signature=abc"
-check "ops → lgtm（本机来源在白名单）" 200 'svc=lgtm port=3000 host=ops.staging.voyageseekllc.com:19443' "${R[@]}" $(rs ops.staging.voyageseekllc.com) "https://ops.staging.voyageseekllc.com:19443/"
+check "ops → lgtm（本机来源在白名单）" 200 'svc=lgtm port=3000 host=ops.staging.vsmall.cc:19443' "${R[@]}" $(rs ops.staging.vsmall.cc) "https://ops.staging.vsmall.cc:19443/"
 check "未知 Host（TLS 握手拒绝）" 000 '' -k --resolve unknown.example.com:19443:127.0.0.1 "https://unknown.example.com:19443/"
 check "直接用 IP 访问 https（握手拒绝）" 000 '' -k "https://127.0.0.1:19443/"
 check "未知 Host 访问 80（444 无响应）" 000 '' --resolve unknown.example.com:19480:127.0.0.1 "http://unknown.example.com:19480/"
-check "prod 主机名不在 staging 网关上（握手拒绝）" 000 '' -k --resolve www.voyageseekllc.com:19443:127.0.0.1 "https://www.voyageseekllc.com:19443/"
+check "prod 主机名不在 staging 网关上（握手拒绝）" 000 '' -k --resolve www.vsmall.cc:19443:127.0.0.1 "https://www.vsmall.cc:19443/"
 check "旧端口 8000 /webhooks → web（兼容）" 200 'svc=web .*uri=/webhooks/stripe' -X POST http://127.0.0.1:19400/webhooks/stripe
 check "旧端口 8000 /.well-known → web（兼容）" 200 'svc=web' http://127.0.0.1:19400/.well-known/agent-skills.json
 check "旧端口 8001 /api/admin → web（兼容）" 200 'svc=web .*uri=/api/admin/v1/x' http://127.0.0.1:19401/api/admin/v1/x
@@ -175,14 +175,14 @@ derive_domains
 { echo "## B. prod 形态：无环境子域，旧端口关闭，ops 白名单不含本机来源"; echo; print_domains | sed 's/^/    /'; echo; } >> "$OUT"
 up $P
 echo '| 检查 | 结果 | 结论 |' >> "$OUT"; echo '| --- | --- | --- |' >> "$OUT"
-S=www.voyageseekllc.com
+S=www.vsmall.cc
 # shellcheck disable=SC2046
 {
-check "www 首页 → buyer-web" 200 'svc=buyer-web .*host=www.voyageseekllc.com:19443' "${R[@]}" $(rs $S) "https://$S:19443/"
-check "裸域 301 → www" 301 '[Ll]ocation: https://www.voyageseekllc.com:19443/' "${R[@]}" $(rs voyageseekllc.com) "https://voyageseekllc.com:19443/"
-check "裸域 http 80 → https 裸域（再 301 到 www）" 301 '[Ll]ocation: https://voyageseekllc.com:19443/' $(rs voyageseekllc.com) "http://voyageseekllc.com:19480/"
-check "hooks /api/buyer 404" 404 '' "${R[@]}" $(rs hooks.voyageseekllc.com) "https://hooks.voyageseekllc.com:19443/api/buyer/v1/catalog/home"
-check "ops 来源不在白名单 403" 403 '' "${R[@]}" $(rs ops.voyageseekllc.com) "https://ops.voyageseekllc.com:19443/"
+check "www 首页 → buyer-web" 200 'svc=buyer-web .*host=www.vsmall.cc:19443' "${R[@]}" $(rs $S) "https://$S:19443/"
+check "裸域 301 → www" 301 '[Ll]ocation: https://www.vsmall.cc:19443/' "${R[@]}" $(rs vsmall.cc) "https://vsmall.cc:19443/"
+check "裸域 http 80 → https 裸域（再 301 到 www）" 301 '[Ll]ocation: https://vsmall.cc:19443/' $(rs vsmall.cc) "http://vsmall.cc:19480/"
+check "hooks /api/buyer 404" 404 '' "${R[@]}" $(rs hooks.vsmall.cc) "https://hooks.vsmall.cc:19443/api/buyer/v1/catalog/home"
+check "ops 来源不在白名单 403" 403 '' "${R[@]}" $(rs ops.vsmall.cc) "https://ops.vsmall.cc:19443/"
 check "旧端口已关闭（8000 无监听）" 000 '' http://127.0.0.1:19400/healthz
 check "smoke.sh 用的 --connect-to 方式（healthz）" 200 'svc=web port=8081' -k --connect-to ::127.0.0.1:19443 "https://$S/healthz"
 }
@@ -197,11 +197,11 @@ derive_domains
 { echo "## C. 网关不终止 TLS（GATEWAY_TLS_DIR 为空，上游代理终止）"; echo; print_domains | sed 's/^/    /'; echo; } >> "$OUT"
 up $P
 echo '| 检查 | 结果 | 结论 |' >> "$OUT"; echo '| --- | --- | --- |' >> "$OUT"
-S=www.staging.voyageseekllc.com
+S=www.staging.vsmall.cc
 # shellcheck disable=SC2046
 {
-check "www 经 80 → buyer-web" 200 'svc=buyer-web .*host=www.staging.voyageseekllc.com:19480' $(rs $S) "http://$S:19480/"
-check "裸域 301 用上游给的协议（X-Forwarded-Proto: https）" 301 '[Ll]ocation: https://www.staging.voyageseekllc.com/x' $(rs staging.voyageseekllc.com) -H 'X-Forwarded-Proto: https' "http://staging.voyageseekllc.com:19480/x"
+check "www 经 80 → buyer-web" 200 'svc=buyer-web .*host=www.staging.vsmall.cc:19480' $(rs $S) "http://$S:19480/"
+check "裸域 301 用上游给的协议（X-Forwarded-Proto: https）" 301 '[Ll]ocation: https://www.staging.vsmall.cc/x' $(rs staging.vsmall.cc) -H 'X-Forwarded-Proto: https' "http://staging.vsmall.cc:19480/x"
 check "443 未监听" 000 '' -k $(rs $S) "https://$S:19443/"
 check "未知 Host 444" 000 '' --resolve unknown.example.com:19480:127.0.0.1 "http://unknown.example.com:19480/"
 }
@@ -218,7 +218,7 @@ derive_domains
 { echo "## E. 开放接口限流：GATEWAY_OPEN_RATE=1r/m、GATEWAY_OPEN_BURST=1（第 3 个请求起 429）"; echo; } >> "$OUT"
 up $P
 echo '| 检查 | 结果 | 结论 |' >> "$OUT"; echo '| --- | --- | --- |' >> "$OUT"
-O=open.staging.voyageseekllc.com
+O=open.staging.vsmall.cc
 # shellcheck disable=SC2046
 {
 check "open /llms.txt 第 1 次 → web" 200 'svc=web' $(rs $O) "http://$O:19480/llms.txt"
@@ -227,8 +227,8 @@ check "open /skills/… 第 3 次 429" 429 '' $(rs $O) "http://$O:19480/skills/l
 check "open /.well-known/agent-skills.json 429" 429 '' $(rs $O) "http://$O:19480/.well-known/agent-skills.json"
 check "旧端口 8000 /llms.txt 同一 IP 也 429" 429 '' http://127.0.0.1:19400/llms.txt
 check "旧端口 8000 /open/… 429" 429 '' http://127.0.0.1:19400/open/listing/v1/spec
-check "www /api/buyer 不限流" 200 'svc=web' $(rs www.staging.voyageseekllc.com) "http://www.staging.voyageseekllc.com:19480/api/buyer/v1/catalog/home"
-check "hooks /webhooks 不限流" 200 'svc=web' $(rs hooks.staging.voyageseekllc.com) -X POST "http://hooks.staging.voyageseekllc.com:19480/webhooks/stripe"
+check "www /api/buyer 不限流" 200 'svc=web' $(rs www.staging.vsmall.cc) "http://www.staging.vsmall.cc:19480/api/buyer/v1/catalog/home"
+check "hooks /webhooks 不限流" 200 'svc=web' $(rs hooks.staging.vsmall.cc) -X POST "http://hooks.staging.vsmall.cc:19480/webhooks/stripe"
 }
 echo >> "$OUT"
 down $P

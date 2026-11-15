@@ -149,14 +149,14 @@ describe("proxy 安全响应头", () => {
   });
 
   it("支付页 img-src 追加运行时配置的商品图源，非法值丢弃", () => {
-    expect(cspImgSources("https://static.voyageseekllc.com  http://localhost:9100")).toEqual([
-      "https://static.voyageseekllc.com",
+    expect(cspImgSources("https://static.vsmall.cc  http://localhost:9100")).toEqual([
+      "https://static.vsmall.cc",
       "http://localhost:9100",
     ]);
     expect(cspImgSources("https://a.example.com; script-src *  javascript:alert(1) https://b.example.com/path")).toEqual([]);
     expect(cspImgSources(undefined)).toEqual([]);
-    expect(buildPaymentCsp("n", ["https://static.voyageseekllc.com"])).toContain(
-      "img-src 'self' data: https://*.stripe.com https://static.voyageseekllc.com;",
+    expect(buildPaymentCsp("n", ["https://static.vsmall.cc"])).toContain(
+      "img-src 'self' data: https://*.stripe.com https://static.vsmall.cc;",
     );
     expect(buildPaymentCsp("n", [])).toContain("img-src 'self' data: https://*.stripe.com;");
   });
