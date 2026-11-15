@@ -24389,6 +24389,17 @@
           }
         }
       },
+      "PriceHintItem": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
       "PriceIdResponse": {
         "type": "object",
         "properties": {
@@ -24430,6 +24441,12 @@
         "properties": {
           "changeRequestId": {
             "type": "string"
+          },
+          "hints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceHintItem"
+            }
           },
           "hits": {
             "type": "array",

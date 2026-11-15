@@ -11,6 +11,7 @@ import com.yuanyuan.channel.payment.api.ChannelPaymentError;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.model.CardMinimum;
 import com.yuanyuan.common.paytoken.PayableToken;
 import com.yuanyuan.payment.api.FailReason;
 import com.yuanyuan.payment.api.PaymentApi.ConfirmPaymentCommand;
@@ -122,6 +123,11 @@ class CheckoutPaymentService {
         if (wallet && (cmd.savedMethodId() != null || cmd.savePaymentMethod())) {
             // PayPal Vault 一期不做（二期按 SavedPaymentCapability 接入）
             throw new BizException(PaymentError.PAY_CAPABILITY_UNSUPPORTED);
+        }
+        // 银行卡最低扣款 $0.50（变更 iteration-5 #782）：应付 $0.01–$0.49 的卡类不调 Stripe（会被渠道拒绝），提示改用 PayPal；
+        // 先于路由判定，路由表若未配置下限也不会落到渠道
+        if (method != PaymentMethodType.PAYPAL && CardMinimum.below(token.amount())) {
+            throw new BizException(PaymentError.PAY_AMOUNT_BELOW_CARD_MINIMUM);
         }
         String provider = router.route(method, token.amount(), token.payerId());
         PayOrderRow order = ensureOrder(token);

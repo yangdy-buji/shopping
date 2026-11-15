@@ -20,6 +20,7 @@ import com.yuanyuan.product.application.price.PricedOfferLookup.PricedOffer;
 import com.yuanyuan.product.domain.price.EffectivePriceResolver;
 import com.yuanyuan.product.domain.price.Guardrail;
 import com.yuanyuan.product.domain.price.MsrpVerifyStatus;
+import com.yuanyuan.product.domain.price.PriceHints;
 import com.yuanyuan.product.domain.price.PriceLine;
 import com.yuanyuan.product.domain.price.PricePlanner;
 import com.yuanyuan.product.domain.price.PriceStatus;
@@ -181,7 +182,8 @@ class PriceChangeService implements PriceSellerApi {
                         e.status(),
                         e.hits(),
                         PriceRequests.message(e.status()),
-                        0));
+                        0,
+                        PriceHints.of(e.item().type(), e.item().amount())));
             }
         }
         BigDecimal avg = counted == 0
@@ -440,9 +442,17 @@ class PriceChangeService implements PriceSellerApi {
                                     s,
                                     PriceRequests.hits(r.guardrailHits),
                                     PriceRequests.message(s),
-                                    r.id);
+                                    r.id,
+                                    // 设价提示按金额重算（重放与确认同样带上，变更 iteration-5 #782）
+                                    PriceHints.of(PriceType.valueOf(r.priceType), amount(r)));
                         })
                         .toList());
+    }
+
+    private static Money amount(PriceChangeRequestRow r) {
+        return r.newAmount == null || r.currency == null
+                ? null
+                : Money.of(r.newAmount, java.util.Currency.getInstance(r.currency));
     }
 
     private static void validate(ChangePriceCommand cmd) {

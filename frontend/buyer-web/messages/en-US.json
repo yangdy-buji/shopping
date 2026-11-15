@@ -1450,7 +1450,9 @@
     },
     "methodTabs": {
       "payWith": "Pay with",
-      "card": "Card"
+      "card": "Card",
+      "cardMinimum": "Card payments need an order total of at least $0.50. Please pay with PayPal.",
+      "cardMinimumNoPayPal": "Card payments need an order total of at least $0.50, and PayPal isn''t available right now. Add more items to pay by card."
     },
     "ordersView": {
       "yourOrders": "Your orders",

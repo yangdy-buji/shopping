@@ -110,3 +110,9 @@
 - 渠道收银台（start）令牌金额为 0 → `PAY_ZERO_AMOUNT_NO_CHANNEL`；`PayTokens.verifyPayable` 放宽为金额 ≥ 0
 - NONE 不映射渠道（`PaymentMappings.toChannel` 抛错）、路由规则忽略；`RefundEngine.create` 拒绝内部交易；`PostPaymentService` 跳过内部交易
 - 测试：`application/ZeroSettleTest`；链路 app `AftersaleChainIntegrationTest` Order 3
+
+## 银行卡最低扣款 $0.50（2026-11-14，变更 iteration-5 #782）
+- 常量 common-core `com.yuanyuan.common.model.CardMinimum`（与商品设价提示共用）
+- `CheckoutPaymentService.start`：卡类（CARD / APPLE_PAY / GOOGLE_PAY）金额 0 < x < 0.50 在路由前 → `PAY_AMOUNT_BELOW_CARD_MINIMUM`，不建支付单、不调渠道；PayPal 不受影响
+- `ChannelRouter`：DEFAULTS 的 stripe 规则 minAmount 0.50；卡类只因低于规则 minAmount 未命中 → 同一错误码；provider_route id 1 加 minAmount（V202612228602）
+- 测试：`application/ChannelRouterTest#cardMinimumLeavesOnlyPayPalBelowFiftyCents`、`#builtInDefaultsCarryTheCardMinimum`、`ZeroSettleTest#cardMethodsBelowFiftyCentsAreRejectedBeforeRouting`

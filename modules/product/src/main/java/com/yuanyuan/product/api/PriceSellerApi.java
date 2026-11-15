@@ -61,14 +61,33 @@ public interface PriceSellerApi {
 
     record PriceChangeResult(String requestId, List<PriceItemResult> items) {}
 
-    /** @param changeRequestId price_change_request.id（审批用）；预览时为 0 */
+    /**
+     * @param changeRequestId price_change_request.id（审批用）；预览时为 0
+     * @param hints 不拦截的设价提示（如低于银行卡最低扣款，变更 iteration-5 #782）：与状态无关，按金额计算，不影响是否生效
+     */
     record PriceItemResult(
             long offerId,
             PriceType type,
             ChangeRequestStatus status,
             List<GuardrailHit> hits,
             String message,
-            long changeRequestId) {}
+            long changeRequestId,
+            List<PriceHint> hints) {
+
+        public PriceItemResult {
+            hints = hints == null ? List.of() : List.copyOf(hints);
+        }
+
+        public PriceItemResult(
+                long offerId,
+                PriceType type,
+                ChangeRequestStatus status,
+                List<GuardrailHit> hits,
+                String message,
+                long changeRequestId) {
+            this(offerId, type, status, hits, message, changeRequestId, List.of());
+        }
+    }
 
     record BatchPricePreview(int affectedOffers, BigDecimal avgChangePct, List<PriceItemResult> flagged) {}
 

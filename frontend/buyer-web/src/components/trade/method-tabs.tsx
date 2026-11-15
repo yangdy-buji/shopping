@@ -31,3 +31,16 @@ export function MethodTabs({ value, onChange }: { value: PayWith; onChange: (v: 
     </fieldset>
   );
 }
+
+/**
+ * 应付 $0.01–$0.49 时卡不可用（银行卡最低扣款 $0.50，变更 iteration-5 #782）：支付区显示说明代替卡表单；PayPal 也不可用时说明无法付款。
+ * 选项还在加载时只显示第一句，不提前说 PayPal 不可用。
+ */
+export function CardMinimumNotice({ paypal, loaded }: { paypal: boolean; loaded: boolean }) {
+  const t = useTranslations("trade.methodTabs");
+  return (
+    <p role="status" className="rounded border border-line p-3 text-sm" data-testid="card-minimum">
+      {loaded && !paypal ? t("cardMinimumNoPayPal") : t("cardMinimum")}
+    </p>
+  );
+}

@@ -27,6 +27,10 @@ const MSRP_LABEL: Record<string, string> = { PENDING: tr("待核验"), VERIFIED:
 
 const errorText = errorMessage;
 
+/** 不拦截的设价提示（如低于 $0.50 买家单独购买时无法用卡支付，变更 iteration-5 #782）：文案由后端按请求语言给出。 */
+const hintText = (r?: PriceChangeResult) =>
+  (r?.items?.[0]?.hints ?? []).map((h) => h.message || h.code).filter(Boolean).join(" ");
+
 /** 按 offer 查看当前价、有效价、划线价与价格行；改价、限时价、MSRP 提交与核验、改价日志、划线价证据。 */
 export function OfferPricePanel() {
   const { message } = App.useApp();
@@ -67,6 +71,9 @@ export function OfferPricePanel() {
       default:
         message.error(tr("价格超出允许范围：{{value}}", { value: (item?.hits ?? []).map((h) => HIT_LABEL[h] ?? h).join("、") }));
     }
+    // 设价提示不影响是否生效；待二次确认时在确认条里显示
+    const hint = hintText(r);
+    if (hint && item?.status !== "NEED_CONFIRM" && item?.status !== "REJECTED") message.warning(hint);
     refresh();
   };
 
@@ -128,6 +135,7 @@ export function OfferPricePanel() {
               type="warning"
               showIcon
               message={tr("触发价格护栏：{{value}}，确认后生效", { value: (pending.items?.[0]?.hits ?? []).map((h) => HIT_LABEL[h] ?? h).join("、") })}
+              description={hintText(pending) || undefined}
               action={
                 <Button
                   type="primary"

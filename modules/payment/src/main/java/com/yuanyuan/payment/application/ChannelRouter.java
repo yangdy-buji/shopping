@@ -3,6 +3,7 @@ package com.yuanyuan.payment.application;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.model.CardMinimum;
 import com.yuanyuan.payment.api.PaymentError;
 import com.yuanyuan.payment.api.PaymentMethodType;
 import com.yuanyuan.payment.domain.RouteRule;
@@ -28,6 +29,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 渠道路由（设计 08-支付“注册与路由”；迭代 5 切片 5E，变更 iteration-5 #101）：按 provider_route 的启用规则（priority 升序）选第一条命中
  * 且渠道就绪（密钥已配置）的 provider。规则本地缓存 30 秒（改规则后最多 30 秒生效）。收银台展示的支付方式也来自这里。
  * 规则表为空或读取失败时退回内置默认（卡类 → stripe、PAYPAL → paypal），不让路由表故障阻断收款。
+ * 卡类最低 $0.50（变更 iteration-5 #782）：应付 $0.01–$0.49 时收银台不给卡，选卡路由报 PAY_AMOUNT_BELOW_CARD_MINIMUM。
  */
 @Component
 class ChannelRouter {
@@ -50,7 +52,8 @@ class ChannelRouter {
                     10,
                     EnumSet.of(PaymentMethodType.CARD, PaymentMethodType.APPLE_PAY, PaymentMethodType.GOOGLE_PAY),
                     Set.of("USD"),
-                    null,
+                    // 银行卡最低扣款 $0.50（变更 iteration-5 #782），与 provider_route id 1 一致
+                    CardMinimum.USD.amount(),
                     null,
                     100),
             new RouteRule(-2, "paypal", 10, EnumSet.of(PaymentMethodType.PAYPAL), Set.of("USD"), null, null, 100));
@@ -83,9 +86,28 @@ class ChannelRouter {
             return p.get();
         }
         boolean matched = rules().stream().anyMatch(r -> r.matches(method, amount, payerId));
+        if (!matched && belowRuleMinimum(method, amount, payerId)) {
+            // 卡类低于规则下限（银行卡最低扣款）：明确提示改用 PayPal，而不是“不支持该操作”（变更 iteration-5 #782）
+            throw new BizException(PaymentError.PAY_AMOUNT_BELOW_CARD_MINIMUM);
+        }
         throw new BizException(
                 matched ? PaymentError.PAY_CHANNEL_UNAVAILABLE : PaymentError.PAY_CAPABILITY_UNSUPPORTED);
     }
+
+    /** 卡类支付方式只因金额低于某条适用规则的 minAmount 而没有命中。 */
+    private boolean belowRuleMinimum(PaymentMethodType method, Money amount, long payerId) {
+        if (amount == null || !CARD_METHODS.contains(method)) {
+            return false;
+        }
+        return rules().stream()
+                .anyMatch(r -> r.minAmount() != null
+                        && amount.amount().compareTo(r.minAmount()) < 0
+                        && r.matches(method, null, payerId));
+    }
+
+    /** 卡类（Apple Pay / Google Pay 是卡的形态），受银行卡最低扣款约束。 */
+    static final Set<PaymentMethodType> CARD_METHODS =
+            EnumSet.of(PaymentMethodType.CARD, PaymentMethodType.APPLE_PAY, PaymentMethodType.GOOGLE_PAY);
 
     Optional<String> find(PaymentMethodType method, Money amount, long payerId) {
         for (RouteRule r : rules()) {
