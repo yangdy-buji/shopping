@@ -229,6 +229,8 @@ class TradeChainIntegrationTest {
     String offerB;
     String paidParent;
     List<String> paidOrders;
+    /** Order 7 建的带买家参数（plat.packing_slip）的商品，Order 8 复用。 */
+    String lampOffer;
 
     // ---------------------------------------------------------------- 0. 没有替身
 
@@ -855,6 +857,7 @@ class TradeChainIntegrationTest {
                 .single();
         String sofa = offer(family(parts[0], parts[1], "Sofa"), "SOFA", "Chainair Sofa " + tag, 40);
         String lamp = offer(family(parts[0], parts[1], "Lamp"), "LAMP", "Chainair Lamp " + tag, 3);
+        lampOffer = lamp;
         adminOk("POST", "/api/admin/v1/prices/changes", priceChange(sofa, "200.00"));
         adminOk("POST", "/api/admin/v1/prices/changes", priceChange(lamp, "50.00"));
         inbound(nj, sofa, 10);
@@ -1094,7 +1097,7 @@ class TradeChainIntegrationTest {
 
     /** 功能收尾 E（变更 iteration-5 #410、#412）：换规格保留属性；运营改必选后，已在购物车的行能看到提示、在购物车或结算页补选。 */
     @Test
-    @Order(8)
+    @Order(9)
     void requiredAttrsCanBeFixedInTheCartAndAtCheckoutAndChangeSkuKeepsWhatIsSupported() throws Exception {
         String[] parts = jdbc.sql("SELECT category_id, brand_id FROM product WHERE id ="
                         + " (SELECT product_id FROM offer WHERE id = ?)")
@@ -1253,7 +1256,7 @@ class TradeChainIntegrationTest {
 
     /** 变更 iteration-5 #488：定义废弃后买家选的参数被丢弃要告诉买家；确认后才废弃的，提交退回确认页带提示，再提交成功，订单行没有这个参数。 */
     @Test
-    @Order(9)
+    @Order(10)
     void retiredAttrIsDroppedWithAChangesNotice() throws Exception {
         String code = "plat.f2_note";
         JsonNode def = adminOk(
@@ -1378,6 +1381,73 @@ class TradeChainIntegrationTest {
                                 .get("amount")
                                 .asString()
                         + "\",\"currency\":\"USD\"},\"paymentMethod\":{\"methodType\":\"CARD\",\"confirmationRef\":\"ctoken_attrs\"}}");
+    }
+
+    // ---------------------------------------------------------------- 7b. 游客购物车合并保留买家参数（在 Order 10 停用参数之前）
+
+    /**
+     * 游客合并（变更 iteration-5 #504 ⑥ 补测，#784）：attr_key 参与行身份。游客购物车两行同商品（GIFT、STANDARD）登录后并入已有
+     * GIFT 行的登录购物车：同参数行合并数量，不同参数行另起一行，参数原样保留；合并后游客购物车删除，再访问不重复合并。
+     */
+    @Test
+    @Order(8)
+    void guestCartMergeKeepsBuyerAttrsAsPartOfLineIdentity() throws Exception {
+        assertThat(lampOffer).as("Order 7 建好的商品").isNotNull();
+        // Order 7 收尾清空了选项，这里重新配上（结束时清掉）
+        adminOk(
+                "PUT",
+                "/api/admin/v1/tags/offers/" + lampOffer + "/attr-options",
+                Map.of("options", List.of(Map.of("code", "plat.packing_slip", "values", List.of("STANDARD", "GIFT")))));
+        String email = "merge.attrs." + tag + "@example.test";
+        Browser member = new Browser();
+        String userId = login(member, email);
+        HttpResponse<String> mine = member.post(
+                "/api/buyer/v1/cart/items",
+                "{\"offerId\":\"" + lampOffer + "\",\"quantity\":\"1\",\"extAttrs\":{\"plat.packing_slip\":\"GIFT\"}}");
+        assertThat(mine.statusCode()).as(mine.body()).isEqualTo(200);
+
+        Browser guest = new Browser();
+        for (String slip : List.of("GIFT", "STANDARD")) {
+            HttpResponse<String> r = guest.post(
+                    "/api/buyer/v1/cart/items",
+                    "{\"offerId\":\"" + lampOffer + "\",\"quantity\":\"1\",\"extAttrs\":{\"plat.packing_slip\":\""
+                            + slip + "\"}}");
+            assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
+        }
+        assertThat(guest.cookie("SHOP_CART")).as("游客购物车令牌").isNotNull();
+
+        login(guest, email);
+        JsonNode merged = body(guest.get("/api/buyer/v1/cart"));
+        assertThat(lineQty(merged, lampOffer, "GIFT")).isEqualTo("2");
+        assertThat(lineQty(merged, lampOffer, "STANDARD")).isEqualTo("1");
+        List<String> keys = jdbc.sql(
+                        "SELECT attr_key FROM cart_item WHERE user_id = ? AND offer_id = ? ORDER BY attr_key")
+                .param(Long.parseLong(userId))
+                .param(Long.parseLong(lampOffer))
+                .query(String.class)
+                .list();
+        assertThat(keys)
+                .hasSize(2)
+                .doesNotHaveDuplicates()
+                .allSatisfy(k -> assertThat(k).hasSize(16));
+        // 再访问不重复合并（游客购物车已删除）
+        JsonNode again = body(guest.get("/api/buyer/v1/cart"));
+        assertThat(lineQty(again, lampOffer, "GIFT")).isEqualTo("2");
+        assertThat(lineQty(again, lampOffer, "STANDARD")).isEqualTo("1");
+        adminOk("PUT", "/api/admin/v1/tags/offers/" + lampOffer + "/attr-options", Map.of("options", List.of()));
+    }
+
+    static String lineQty(JsonNode cart, String offerId, String slip) {
+        String key = lampLineKeyWith(cart, offerId, slip);
+        for (JsonNode c : cart.get("components")) {
+            if ("line".equals(c.get("type").asString())
+                    && key.equals(c.get("data").get("lineKey").asString())) {
+                return new java.math.BigDecimal(c.get("data").get("quantity").asString())
+                        .stripTrailingZeros()
+                        .toPlainString();
+            }
+        }
+        throw new AssertionError("no line " + key);
     }
 
     String lampAttrKey() {
