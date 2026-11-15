@@ -77,7 +77,11 @@ public enum TradeError implements ErrorCode {
             ErrorCategory.BUSINESS_RULE,
             "This order can no longer be canceled. You can request a return after delivery."),
     /** 支付拒付中：暂停改地址与取消。 */
-    TRADE_DISPUTE_HOLD(ErrorCategory.CONFLICT, "This order is under a payment dispute.");
+    TRADE_DISPUTE_HOLD(ErrorCategory.CONFLICT, "This order is under a payment dispute."),
+    /** 零元单（应付为 0）超过每账号每业务日上限（sys_config trade.zero-pay.daily-limit，变更 iteration-5 #781）；提交时拦截，不落单。 */
+    TRADE_ZERO_PAY_DAILY_LIMIT(
+            ErrorCategory.BUSINESS_RULE,
+            "You've reached today's limit for orders with no payment due. Please try again tomorrow.");
 
     private final ErrorCategory category;
     private final String message;

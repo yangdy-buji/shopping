@@ -146,7 +146,11 @@ class ChannelRouter {
             JsonNode c = JSON.readTree(row.conditions == null ? "{}" : row.conditions);
             Set<PaymentMethodType> methods = EnumSet.noneOf(PaymentMethodType.class);
             for (JsonNode m : c.path("methods")) {
-                methods.add(PaymentMethodType.valueOf(m.asString()));
+                PaymentMethodType t = PaymentMethodType.valueOf(m.asString());
+                // NONE 是内部“无需支付”，不经渠道路由（变更 iteration-5 #781）
+                if (t != PaymentMethodType.NONE) {
+                    methods.add(t);
+                }
             }
             Set<String> currencies = new HashSet<>();
             for (JsonNode cur : c.path("currencies")) {

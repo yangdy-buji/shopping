@@ -9,7 +9,7 @@ import { OrderVirtualSection } from "@/components/vouchers/vouchers";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PageSkeleton } from "@/components/ui/states";
 import { cancelLabel, isInstantCancel } from "@/lib/aftersale";
-import { groupByParent, lineAttrText, statusText, tradeApi, type BuyerActionCode, type OrderDetail, type OrderPage } from "@/lib/trade";
+import { groupByParent, isZeroAmount, lineAttrText, statusText, tradeApi, type BuyerActionCode, type OrderDetail, type OrderPage } from "@/lib/trade";
 import { ShipmentTracking } from "./tracking-view";
 import { AddressChangePanel } from "./address-change";
 import { MoneyText } from "./parts";
@@ -370,7 +370,7 @@ export function RepayView({ parent }: { parent: string }) {
   const [paypal, setPaypal] = useState<PayPalConfig | null>(null);
 
   useEffect(() => {
-    if (!amount) return;
+    if (!amount || isZeroAmount(amount)) return;
     let live = true;
     paypalApi.options(amount).then(
       (o) => live && setPaypal(paypalConfig(o)),
@@ -393,6 +393,20 @@ export function RepayView({ parent }: { parent: string }) {
 
   if (error) return <ErrorState error={error} />;
   if (amount === null) return <PageSkeleton />;
+
+  /** 零元单（变更 iteration-5 #781）：不收集支付方式，服务端内部记“无需支付”。 */
+  const placeOrder = async () => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      await tradeApi.pay(parent, undefined);
+      router.push(`/checkout/result?parent=${encodeURIComponent(parent)}`);
+    } catch (e) {
+      setNotice(errorMessage(e, tr("paymentFailed")));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const pay = async () => {
     if (!payment.current) return;
@@ -422,6 +436,13 @@ export function RepayView({ parent }: { parent: string }) {
       <p>{tr.rich("order2", { parent, moneyText: () => <MoneyText value={{ amount, currency: "USD" }} /> })}
       </p>
       {notice && <p role="alert" className="text-sm text-danger-600">{notice}</p>}
+      {isZeroAmount(amount) ? (
+        <>
+          <p className="text-sm" data-testid="no-payment-needed">{tr("noPaymentNeeded")}</p>
+          <Button loading={busy} onClick={placeOrder}>{tr("placeOrder")}</Button>
+        </>
+      ) : (
+      <>
       {paypal && <MethodTabs value={payWith} onChange={setPayWith} />}
       {payWith === "PAYPAL" && paypal ? (
         <PayPalButton
@@ -450,6 +471,8 @@ export function RepayView({ parent }: { parent: string }) {
           </div>
           <Button loading={busy} onClick={pay}>{tr("pay")}</Button>
         </>
+      )}
+      </>
       )}
     </div>
   );

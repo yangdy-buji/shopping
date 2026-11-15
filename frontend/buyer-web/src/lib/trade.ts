@@ -88,7 +88,8 @@ export const tradeApi = {
       expectVersion: number;
       submitToken: string;
       expectedPayAmount: MoneyData;
-      paymentMethod: { methodType: string; confirmationRef?: string; savedMethodId?: string; savePaymentMethod?: boolean };
+      /** 零元单（应付为 0，变更 iteration-5 #781）不传：服务端内部记“无需支付” */
+      paymentMethod?: { methodType: string; confirmationRef?: string; savedMethodId?: string; savePaymentMethod?: boolean };
       /** 风控要求人机验证时的 Turnstile 令牌（设计变更 iteration-4 #300） */
       captchaToken?: string;
     },
@@ -98,10 +99,14 @@ export const tradeApi = {
   order: (orderNo: string) => request<OrderDetail>(`${BUYER}/orders/${encodeURIComponent(orderNo)}`),
   cancel: (orderNo: string) => request<void>(`${BUYER}/orders/${encodeURIComponent(orderNo)}/cancel`, { method: "POST", body: {} }),
   /** 待付款父单重新支付：传确认令牌（新卡），或传 paymentMethod 对象（已保存的卡，见 saved-payment-methods.paymentMethodBody）。 */
-  pay: (parentOrderNo: string, method: string | Record<string, unknown>) =>
+  /** 零元单（应付为 0，变更 iteration-5 #781）不传支付方式：服务端内部记“无需支付”。 */
+  pay: (parentOrderNo: string, method: string | Record<string, unknown> | undefined) =>
     request<SubmitResponse>(`${BUYER}/orders/parents/${encodeURIComponent(parentOrderNo)}/pay`, {
       method: "POST",
-      body: { paymentMethod: typeof method === "string" ? { methodType: "CARD", confirmationRef: method } : method },
+      body: {
+        paymentMethod:
+          method === undefined ? undefined : typeof method === "string" ? { methodType: "CARD", confirmationRef: method } : method,
+      },
       idempotencyKey: newIdempotencyKey(),
     }),
   /** 付款后改收货地址试算（父单维度）。 */
@@ -244,4 +249,11 @@ export const CART_CHANGED_EVENT = "vs:cart-changed";
 
 export function notifyCartChanged(): void {
   if (typeof window !== "undefined") window.dispatchEvent(new Event(CART_CHANGED_EVENT));
+}
+
+/** 应付金额是否为 0（"0.00"、"0" 等；零元单不收集支付方式，变更 iteration-5 #781）；未知金额不算。 */
+export function isZeroAmount(amount: string | undefined): boolean {
+  if (amount === undefined || amount === null || amount.trim() === "") return false;
+  const n = Number(amount);
+  return Number.isFinite(n) && n === 0;
 }

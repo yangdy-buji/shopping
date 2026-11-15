@@ -16,5 +16,7 @@ class PaymentBriefMailTest {
         assertThat(TradeMailListener.paymentBrief("CARD", null, "4242")).isEqualTo("Card ending in 4242");
         assertThat(TradeMailListener.paymentBrief("GOOGLE_PAY", null, null)).isEqualTo("Google Pay");
         assertThat(TradeMailListener.paymentBrief(null, null, null)).isEqualTo("Card");
+        // 零元单：没有卡信息，写“无需支付”（变更 iteration-5 #781）
+        assertThat(TradeMailListener.paymentBrief("NONE", null, null)).isEqualTo("No payment needed");
     }
 }

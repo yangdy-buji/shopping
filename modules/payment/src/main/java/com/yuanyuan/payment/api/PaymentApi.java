@@ -78,6 +78,21 @@ public interface PaymentApi {
         return List.of();
     }
 
+    // ---------------------------------------------------------------- 零元单（变更 iteration-5 #781）
+
+    /**
+     * 应付为 0 的订单（如补偿券抵扣全部商品且免运费）不调渠道，内部记“无需支付”：验签 payableToken，令牌金额必须恰好为 0
+     * （否则 PAY_CAPABILITY_UNSUPPORTED）；同一父单一张支付单，pay_no 锁内建 provider = internal、method = NONE 的尝试并按成功推进，
+     * 支付单 PAID 并发一次 PaySucceeded（与卡支付同一下游）；金额为 0 不写 COLLECT 流水、不发 PayFlowRecorded。
+     * 幂等：支付单已支付直接返回当前视图；已关闭抛 PAY_ORDER_CLOSED。
+     */
+    default PaymentStartView settleWithoutCharge(SettleZeroCommand cmd) {
+        throw new UnsupportedOperationException("not implemented");
+    }
+
+    /** @param requestId 幂等键（交易用 父单号:submitToken 或重新支付的请求号） */
+    record SettleZeroCommand(String requestId, PayableToken payableToken, String clientIp, String sessionId) {}
+
     /**
      * @param method 一期只有 PAYPAL
      * @param returnUrl / cancelUrl 跳转式批准的回跳地址（弹窗与 JS SDK 不需要，可空）

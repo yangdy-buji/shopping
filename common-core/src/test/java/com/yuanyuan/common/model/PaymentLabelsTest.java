@@ -18,6 +18,8 @@ class PaymentLabelsTest {
         assertThat(PaymentLabels.method(null)).isEqualTo("Card");
         assertThat(PaymentLabels.method(" ")).isEqualTo("Card");
         assertThat(PaymentLabels.method("CASH_APP_PAY")).isEqualTo("Cash App Pay");
+        // 零元单内部“无需支付”（变更 iteration-5 #781）
+        assertThat(PaymentLabels.method("NONE")).isEqualTo("No payment needed");
     }
 
     @Test

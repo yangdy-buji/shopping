@@ -104,20 +104,29 @@ class PaymentResultProcessor {
                         received.toPlainString());
                 return Outcome.AMOUNT_MISMATCH;
             }
+            boolean zero = amount.isZero();
+            if (zero && (!"WAIT_PAY".equals(order.status) || t.amount.compareTo(order.amount) != 0)) {
+                // 零元单的内部尝试（变更 iteration-5 #781）：支付单已关闭 / 已被支付 / 金额已变时不推进，也没有可退的钱
+                log.warn("zero settle ignored: txn={} payOrderStatus={}", txnNo, order.status);
+                return Outcome.IGNORED;
+            }
             txns.markSucceeded(t.id, t.version, chargeId, balanceTxnId, s.nowUtc());
             String charge = chargeId != null ? chargeId : t.channelChargeId;
-            s.recordFlow(
-                    "COLLECT",
-                    1,
-                    amount,
-                    t.provider,
-                    charge != null ? charge : t.channelPaymentId,
-                    balanceTxnId,
-                    t.payNo,
-                    order.parentOrderNo,
-                    txnNo,
-                    "PAY",
-                    t.payNo);
+            // 金额为 0 不写 COLLECT 流水、不发 PayFlowRecorded：空分录会让账本校验失败反复重试（变更 iteration-4 #287、iteration-5 #781）
+            if (!zero) {
+                s.recordFlow(
+                        "COLLECT",
+                        1,
+                        amount,
+                        t.provider,
+                        charge != null ? charge : t.channelPaymentId,
+                        balanceTxnId,
+                        t.payNo,
+                        order.parentOrderNo,
+                        txnNo,
+                        "PAY",
+                        t.payNo);
+            }
             // 尝试金额须等于支付单当前应付（交易改价重签令牌后，旧尝试取消失败又扣款成功的情况按重复支付退款，支付单保持待支付）
             boolean amountMatches = t.amount.compareTo(order.amount) == 0;
             if (amountMatches

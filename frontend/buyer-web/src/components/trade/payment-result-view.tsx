@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { TrackEvent } from "@/components/consent/track-event";
 import { ErrorState, PageSkeleton } from "@/components/ui/states";
 import { orderParams } from "@/lib/analytics";
-import { tradeApi, type PaymentResult } from "@/lib/trade";
+import { isZeroAmount, tradeApi, type PaymentResult } from "@/lib/trade";
 import { MoneyText } from "./parts";
 import { useTranslations } from "next-intl";
 
@@ -57,7 +57,10 @@ export function PaymentResultView({ parent }: { parent: string }) {
       )}
       {result.status === "PROCESSING" && (
         <div role="status">
-          <h1 className="text-2xl font-semibold">{tr("wereConfirmingYourPayment")}</h1>
+          {/* 零元单（变更 iteration-5 #781）：没有付款，支付已内部记“无需支付”、订单推进中 */}
+          <h1 className="text-2xl font-semibold">
+            {isZeroAmount(result.payAmount?.amount) ? tr("werePlacingYourOrder") : tr("wereConfirmingYourPayment")}
+          </h1>
           <p className="text-sm text-ink-muted">
             {polls >= MAX_POLLS ? tr("thisIsTakingLongerThan") : tr("thisUsuallyTakesAFew")}
           </p>

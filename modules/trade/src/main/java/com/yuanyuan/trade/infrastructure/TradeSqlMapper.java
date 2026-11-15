@@ -54,6 +54,11 @@ public interface TradeSqlMapper {
     @Select("SELECT COUNT(*) FROM parent_order WHERE user_id = #{userId} AND created_at >= #{since}")
     int countParentOrdersSince(@Param("userId") long userId, @Param("since") LocalDateTime since);
 
+    /** 零元单计数（每账号每业务日上限，变更 iteration-5 #781）：应付为 0、未在待支付时关闭的父单；走 idx_user_created。 */
+    @Select("SELECT COUNT(*) FROM parent_order WHERE user_id = #{userId} AND created_at >= #{since}"
+            + " AND total_pay_amount = 0 AND pay_status <> 'CLOSED'")
+    int countZeroPayOrdersSince(@Param("userId") long userId, @Param("since") LocalDateTime since);
+
     @Select("SELECT ext_attrs FROM cart_meta WHERE user_id = #{userId}")
     String cartExtAttrs(@Param("userId") long userId);
 

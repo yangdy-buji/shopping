@@ -106,6 +106,10 @@ class RefundEngine {
         if (t == null || !t.payNo.equals(payNo)) {
             throw new BizException(PaymentError.PAY_ORDER_NOT_FOUND);
         }
+        // 内部“无需支付”（零元单）没有收款，可退为 0：显式拒绝，不进渠道（变更 iteration-5 #781）
+        if (CheckoutPaymentService.INTERNAL.equals(t.provider)) {
+            throw new BizException(PaymentError.PAY_REFUND_EXCEEDED);
+        }
         RefundOrderRow r = new RefundOrderRow();
         r.id = s.ids.nextId();
         r.refundNo = s.no("RF");

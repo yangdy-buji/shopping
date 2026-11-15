@@ -11,7 +11,7 @@ import { ErrorState, PageSkeleton } from "@/components/ui/states";
 import { amount, track } from "@/lib/analytics";
 import { AddressForm, EMPTY_ADDRESS } from "@/components/account/address-form";
 import { accountApi, type AddressResponse } from "@/lib/account";
-import { children, data, findAction, messagesFor, toAction, tradeApi, type Action, type MoneyData, type PageComponent, type PageView, type PromoHintData, qualifyingItemsHref } from "@/lib/trade";
+import { children, data, findAction, isZeroAmount, messagesFor, toAction, tradeApi, type Action, type MoneyData, type PageComponent, type PageView, type PromoHintData, qualifyingItemsHref } from "@/lib/trade";
 import { usePage } from "@/lib/use-page";
 import { NoteField } from "./cart-view";
 import { CheckoutServices } from "@/components/services/services";
@@ -59,9 +59,11 @@ export function CheckoutView({ sid }: { sid: string }) {
   const [paypal, setPaypal] = useState<PayPalConfig | null>(null);
   const router = useRouter();
   const payAmount = page ? data<Summary>(page.components?.["summary"]).payAmount?.amount : undefined;
+  // 零元单（变更 iteration-5 #781）：应付为 0 不收集支付方式，直接下单；服务端以自己的金额为准
+  const noPaymentNeeded = isZeroAmount(payAmount);
 
   useEffect(() => {
-    if (!payAmount) return;
+    if (!payAmount || isZeroAmount(payAmount)) return;
     let live = true;
     paypalApi.options(payAmount).then(
       (o) => live && setPaypal(paypalConfig(o)),
@@ -140,6 +142,31 @@ export function CheckoutView({ sid }: { sid: string }) {
     }
   };
 
+  /** 零元单：不生成确认令牌、不带支付方式，提交后与卡支付进入同一结果页（订单推进是异步的，结果页轮询）。 */
+  const placeOrder = async () => {
+    if (!summary.payAmount) return;
+    setPaying(true);
+    setNotice(null);
+    try {
+      const r = await tradeApi.submit(sid, {
+        expectVersion: page.version ?? 0,
+        submitToken: bar.submitToken ?? "",
+        expectedPayAmount: summary.payAmount,
+        captchaToken: challenge.token,
+      });
+      challenge.reset();
+      router.push(`/checkout/result?parent=${encodeURIComponent(r.parentOrderNo ?? "")}`);
+    } catch (e) {
+      if (challenge.handle(e)) {
+        setNotice(t("challengeRequired"));
+      } else {
+        adopt(e);
+      }
+    } finally {
+      setPaying(false);
+    }
+  };
+
   const pay = async () => {
     if (!payment.current || !summary.payAmount) return;
     setPaying(true);
@@ -195,15 +222,21 @@ export function CheckoutView({ sid }: { sid: string }) {
         <GiftSection component={page.components?.["giftOptions"]} apply={apply} />
         <section aria-labelledby="payment-heading" className="space-y-3 rounded-lg border border-line p-4">
           <h2 id="payment-heading" className="font-semibold">{t("payment")}</h2>
-          {paypal && <MethodTabs value={payWith} onChange={setPayWith} />}
-          <div hidden={payWith === "PAYPAL" && !!paypal}>
-            <SavedPaymentPicker value={choice} onChange={setChoice} />
-            <div hidden={!!choice.savedMethodId}>
-              <PaymentForm ref={payment} amount={summary.payAmount?.amount ?? "0"} saveCard={choice.saveCard} />
-            </div>
-          </div>
-          {payWith === "PAYPAL" && paypal && (
-            <p className="text-sm text-ink-muted">{t("youllApproveThePaymentWith")}</p>
+          {noPaymentNeeded ? (
+            <p className="text-sm" data-testid="no-payment-needed">{t("noPaymentNeeded")}</p>
+          ) : (
+            <>
+              {paypal && <MethodTabs value={payWith} onChange={setPayWith} />}
+              <div hidden={payWith === "PAYPAL" && !!paypal}>
+                <SavedPaymentPicker value={choice} onChange={setChoice} />
+                <div hidden={!!choice.savedMethodId}>
+                  <PaymentForm ref={payment} amount={summary.payAmount?.amount ?? "0"} saveCard={choice.saveCard} />
+                </div>
+              </div>
+              {payWith === "PAYPAL" && paypal && (
+                <p className="text-sm text-ink-muted">{t("youllApproveThePaymentWith")}</p>
+              )}
+            </>
           )}
         </section>
       </div>
@@ -227,7 +260,14 @@ export function CheckoutView({ sid }: { sid: string }) {
         {!bar.submittable && bar.blockReason && <p className="text-sm text-danger-600">{bar.blockReason}</p>}
         {/* 未配置 Stripe 可发布密钥（stripe-mock 阶段）时不能付款：按钮禁用，支付区显示“支付未配置” */}
         {challenge.widget}
-        {payWith === "PAYPAL" && paypal ? (
+        {noPaymentNeeded ? (
+          <Button
+            className="w-full"
+            disabled={!bar.submittable || (challenge.required && !challenge.token)}
+            loading={paying}
+            onClick={placeOrder}
+          >{t("placeOrder")}</Button>
+        ) : payWith === "PAYPAL" && paypal ? (
           <PayPalButton
             config={paypal}
             disabled={!bar.submittable || paying || (challenge.required && !challenge.token)}

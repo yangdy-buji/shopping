@@ -66,6 +66,11 @@ class PaymentApiService implements PaymentApi {
     }
 
     @Override
+    public PaymentStartView settleWithoutCharge(SettleZeroCommand cmd) {
+        return checkout.settleWithoutCharge(cmd);
+    }
+
+    @Override
     public WalletOrderStartView createWalletOrder(CreateWalletOrderCommand cmd) {
         return checkout.createWalletOrder(cmd);
     }

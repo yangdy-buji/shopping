@@ -112,7 +112,12 @@ class AftersaleMailListener {
         Map<String, String> v = base(e.orderNo(), e.aftersaleNo());
         v.put("refundAmount", InboxListener.money(e.refundTotal()));
         v.put("refundNote", refundNote(e));
-        send("AftersaleRefunded", template, template + ":" + e.refundNo(), e.userId(), v);
+        send("AftersaleRefunded", template, template + ":" + refundKey(e), e.userId(), v);
+    }
+
+    /** 去重键：退款单号；退款总额为 0（如零元单取消，变更 iteration-5 #781）没有退款单，用售后单号，避免各单共用 “null”。 */
+    static String refundKey(AftersaleRefunded e) {
+        return e.refundNo() != null ? e.refundNo() : e.aftersaleNo();
     }
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)

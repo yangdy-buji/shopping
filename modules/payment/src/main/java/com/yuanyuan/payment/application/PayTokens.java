@@ -34,13 +34,16 @@ class PayTokens {
         this.ciphers = ciphers;
     }
 
-    /** 验签并做读时判定：payDeadline 已过抛 PAY_DEADLINE_EXCEEDED（即使关单扫描失效也不会对超时订单扣款）。 */
+    /**
+     * 验签并做读时判定：payDeadline 已过抛 PAY_DEADLINE_EXCEEDED（即使关单扫描失效也不会对超时订单扣款）。
+     * 金额为 0 的令牌验签通过（零元单，变更 iteration-5 #781），由调用方区分：渠道支付拒绝、内部“无需支付”只收 0。
+     */
     void verifyPayable(PayableToken t, Instant now) {
         if (t == null
                 || t.parentOrderNo() == null
                 || t.amount() == null
                 || t.payDeadline() == null
-                || !t.amount().isPositive()
+                || t.amount().isNegative()
                 || !signers.getObject().verify(t)) {
             throw new BizException(PaymentError.PAY_TOKEN_INVALID);
         }

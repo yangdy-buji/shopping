@@ -68,7 +68,8 @@ public class RefundLedger {
                 r.itemId = e.itemId();
                 r.bizType = bizType;
                 r.bizNo = bizNo;
-                r.refundNo = refundNo;
+                // 退款总额为 0（如零元单取消，变更 iteration-5 #781）售后不建支付退款单，refundNo 为空：记空串（列 NOT NULL）
+                r.refundNo = refundNo == null ? "" : refundNo;
                 r.component = e.component();
                 r.sourceId = source;
                 r.bearer = e.bearer();
