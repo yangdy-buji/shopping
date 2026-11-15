@@ -70,7 +70,7 @@
     <!-- 对象存储（S3；本地与 dev 为 MinIO）：只用 s3 与轻量的 url-connection-client -->
     <aws-sdk.version>2.57.4</aws-sdk.version>
     <!-- 商品图文 HTML 白名单净化 -->
-    <jsoup.version>1.23.2</jsoup.version>
+    <jsoup.version>1.24.1</jsoup.version>
     <!-- 发品协议：Description（Markdown）渲染为 HTML 后再经 jsoup 白名单净化 -->
     <commonmark.version>0.31.0</commonmark.version>
     <!-- 发品协议抓图：ImageIO 的 WebP 解码插件 -->
