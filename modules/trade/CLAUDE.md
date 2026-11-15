@@ -216,3 +216,9 @@
 ## 订单详情退款与进度事实（2026-11-12，变更 iteration-5 #742、#743、#746，分支 fix/aftersale-order-display）
 - `OrderDetailView` 追加 refundedAmount（trade_order.refunded_amount）、cancelRequested（与 subText “Cancellation requested” 同一判定）、returningToSender（SHIPPED 未签收且 auto_complete_hold 有 RETURN_TO_SENDER）；`LineView` 追加 refundedQuantity。旧构造器保留。statusText / subText 不变（后台与脚本在用）
 - 交易不调售后（售后已依赖交易）：退款中 / 拦截中由 web-buyer 取售后 `AftersaleQueryApi.orderProgress` 合成
+
+## 零元单（2026-11-14，变更 iteration-5 #781）
+- `CheckoutApplicationService.pay`：服务端应付为 0 → `payZero`（忽略支付方式；按账号 `RiskApi.assess(CONFIRM_PAYMENT)`，BLOCK / 未通过的 CHALLENGE 返回 FAILED 不结算；通过后 `PaymentApi.settleWithoutCharge` 并回写 pay_no，返回 SUCCEEDED）；不调 checkCard 与 checkIdentityOnPay；重新支付经 `BuyerOrderService.pay` 走同一分支
+- 每账号每业务日上限：sys_config `trade.zero-pay.daily-limit`（默认 3，≤ 0 不限，V202612228601），`verifySubmit` 最后一步按 `TradeSqlMapper.countZeroPayOrdersSince` 判定，超限废单（VALIDATION）抛 `TRADE_ZERO_PAY_DAILY_LIMIT`
+- 支付摘要 method NONE → “No payment needed”（common-core `PaymentLabels`）
+- 测试：`application/checkout/ZeroPayOrderTest`；链路 app `AftersaleChainIntegrationTest` Order 3

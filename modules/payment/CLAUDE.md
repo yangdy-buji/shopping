@@ -103,3 +103,10 @@
 - 后台支付单搜索按 PayPal 订单号 / capture id 也能命中
 - 错误码追加 PAY_WALLET_ORDER_INVALID、PAY_AMOUNT_MISMATCH
 - 测试：`application/ChannelRouterTest`、`PaymentCompensationTest#backfillVisitsEveryReadyProviderAndToleratesOneFailing`、`ReconcileJobTest#perProviderFlags`；app `PayPalFlowIntegrationTest`（paypal-mock 容器）
+
+## 零元单（2026-11-14，变更 iteration-5 #781）
+- `PaymentApi.settleWithoutCharge(SettleZeroCommand)`（default 方法，实现 `CheckoutPaymentService.settleWithoutCharge`）：令牌金额须为 0；同一父单一张支付单，pay_no 锁内建 provider = `internal`（`CheckoutPaymentService.INTERNAL`）、method = `PaymentMethodType.NONE` 的尝试，经 `PaymentResultProcessor.succeed` 推进，只发一次 PaySucceeded；已支付返回当前视图
+- `succeed` 金额为 0 不写 COLLECT 流水、不发 PayFlowRecorded；零额尝试遇支付单非待支付不推进、不退款
+- 渠道收银台（start）令牌金额为 0 → `PAY_ZERO_AMOUNT_NO_CHANNEL`；`PayTokens.verifyPayable` 放宽为金额 ≥ 0
+- NONE 不映射渠道（`PaymentMappings.toChannel` 抛错）、路由规则忽略；`RefundEngine.create` 拒绝内部交易；`PostPaymentService` 跳过内部交易
+- 测试：`application/ZeroSettleTest`；链路 app `AftersaleChainIntegrationTest` Order 3
