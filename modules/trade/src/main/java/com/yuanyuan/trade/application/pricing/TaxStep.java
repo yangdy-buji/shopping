@@ -60,6 +60,7 @@ public class TaxStep implements PriceStep {
         }
         TaxProvider.TaxAddress to = address(ctx.shipTo());
         List<TaxProvider.TaxGroup> groups = new ArrayList<>();
+        boolean nothingTaxable = true;
         for (SplitGroup g : ctx.groups()) {
             List<TaxProvider.TaxLine> lines = new ArrayList<>();
             for (String key : g.lineKeys()) {
@@ -67,11 +68,14 @@ public class TaxStep implements PriceStep {
                 // 约定：amount 为原价、discount 为分摊优惠，引擎按 amount − discount 计税；赠品原价与 100% 折扣（GIFT_PROMO）同样由明细给出
                 TaxBases.LineBase base = TaxBases.line(ctx, key);
                 lines.add(new TaxProvider.TaxLine(key, l.quantity(), base.gross(), base.discount(), l.taxCode()));
+                nothingTaxable &= !base.net().isPositive();
             }
             TaxProvider.TaxAddress from = g.shipFromZip() == null
                     ? null
                     : new TaxProvider.TaxAddress(null, null, null, g.shipFromState(), g.shipFromZip(), "US");
-            groups.add(new TaxProvider.TaxGroup(g.groupKey(), from, lines, TaxBases.freight(ctx, g.groupKey())));
+            Money freightBase = TaxBases.freight(ctx, g.groupKey());
+            nothingTaxable &= !freightBase.isPositive();
+            groups.add(new TaxProvider.TaxGroup(g.groupKey(), from, lines, freightBase));
         }
         String inputDigest = TaxBases.inputDigest(ctx);
         t.facts().taxInputDigest = inputDigest;
@@ -90,9 +94,16 @@ public class TaxStep implements PriceStep {
         }
         t.facts().taxResultForReuse = result;
         ctx.setTaxResult(result);
-        if (result.estimated()) {
+        // 税基全为 0（如券抵扣全部商品且免运费的零元单）且没有州规定费用时，税额确定为 0、付款后也不会再变，不提示“税为估算”（变更 iteration-5 #783）
+        if (result.estimated() && !(nothingTaxable && noRegulatoryFees(result))) {
             ctx.warn(PriceWarnings.of(PriceWarnings.TAX_ESTIMATED, null));
         }
+    }
+
+    static boolean noRegulatoryFees(TaxResult r) {
+        return r.groups().stream()
+                .allMatch(g -> g.regulatoryFees() == null
+                        || g.regulatoryFees().values().stream().noneMatch(Money::isPositive));
     }
 
     static TaxProvider.TaxAddress address(ShipToAddress a) {

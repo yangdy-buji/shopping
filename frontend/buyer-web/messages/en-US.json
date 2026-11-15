@@ -1517,7 +1517,9 @@
       },
       "returningToSender": "Returning to sender",
       "refunded": "Total refunded",
-      "refundedQty": "{count} refunded"
+      "refundedQty": "{count} refunded",
+      "canceledQty": "{count} canceled",
+      "returnedQty": "{count} returned"
     },
     "parts": {
       "decreaseQuantity": "Decrease quantity",

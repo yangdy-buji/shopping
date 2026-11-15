@@ -146,6 +146,9 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
   const receipt = action("DOWNLOAD_RECEIPT");
   const p = order.price;
   const delivered = order.status === "SHIPPED" || order.status === "COMPLETED";
+  // 零元单（应付为 0）取消 / 退货没有退回的钱：行上写 “canceled / returned”，不写 “refunded”（变更 iteration-5 #783）
+  const zeroPay = p?.payAmount?.amount !== undefined && Number(p.payAmount.amount) === 0;
+  const refundedQtyKey = !zeroPay ? "refundedQty" : order.status === "CLOSED" ? "canceledQty" : "returnedQty";
   // 服务券 / 数字凭证（迭代 5 切片 5A）：没有物流，展示券与凭证；退款按次 / 按份
   const viewCode = action("VIEW_CODE");
 
@@ -237,7 +240,7 @@ export function OrderDetailView({ orderNo }: { orderNo: string }) {
               {lineAttrText(l.extAttrs) && <span className="block text-ink-muted">{lineAttrText(l.extAttrs)}</span>}
               {/* 行上已退件数（变更 iteration-5 #742） */}
               {Number(l.refundedQuantity ?? "0") > 0 && (
-                <span className="block text-ink-muted" data-testid="line-refunded">{tr("refundedQty", { count: l.refundedQuantity ?? "" })}</span>
+                <span className="block text-ink-muted" data-testid="line-refunded">{tr(refundedQtyKey, { count: l.refundedQuantity ?? "" })}</span>
               )}
               {l.service ? (
                 <span className="block text-ink-muted" data-testid="service-line">

@@ -629,6 +629,25 @@ describe("Orders", () => {
     expect(screen.getByTestId("order-refunded").textContent).toBe("Total refunded−$30.87");
   });
 
+  it("详情：零元单取消后行上写 canceled、退货写 returned，不写 refunded（变更 iteration-5 #783）", async () => {
+    const usd = (amount: string) => ({ amount, currency: "USD" });
+    const d = orderDetail({ status: "CLOSED", statusText: "Canceled", subText: undefined, actions: [] });
+    const zero = { ...d, price: { ...d.price, payAmount: usd("0.00") }, refundedAmount: usd("0.00") };
+    serve({ path: "/api/buyer/v1/orders/S1", body: { ...zero, lines: [{ ...d.lines![0], refundedQuantity: "1" }] } });
+    render(<OrderDetailView orderNo="S1" />);
+    expect(await screen.findByRole("heading", { name: "Canceled" })).toBeTruthy();
+    expect(screen.getByTestId("line-refunded").textContent).toBe("1 canceled");
+    expect(screen.queryByText("Refunded")).toBeNull();
+    cleanup();
+    serve({
+      path: "/api/buyer/v1/orders/S1",
+      body: { ...zero, status: "COMPLETED", statusText: "Delivered", lines: [{ ...d.lines![0], refundedQuantity: "1" }] },
+    });
+    render(<OrderDetailView orderNo="S1" />);
+    expect(await screen.findByRole("heading", { name: "Delivered" })).toBeTruthy();
+    expect(screen.getByTestId("line-refunded").textContent).toBe("1 returned");
+  });
+
   it("详情：承运商退回途中显示 Returning to sender；取消处理中；无退款时不显示已退行（变更 iteration-5 #743 #746）", async () => {
     const d = orderDetail({ status: "SHIPPED", statusText: "Shipped", subText: undefined, actions: [] });
     serve({ path: "/api/buyer/v1/orders/S1", body: { ...d, refundedAmount: { amount: "0.00", currency: "USD" }, returningToSender: true } });
