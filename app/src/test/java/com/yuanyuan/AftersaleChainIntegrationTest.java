@@ -748,6 +748,17 @@ class AftersaleChainIntegrationTest {
                                         .query(Long.class)
                                         .single())
                         .isEqualTo(1L));
+        // 整单退完：原券返还（不是补发）
+        assertThat(couponStatusOf(couponId)).isEqualTo("AVAILABLE");
+        // 下游监听（结算账本、营销、通知、税务、履约）都已处理完：本单相关的事件发布登记没有未完成的（空分录、空退款单号不会反复重试）
+        await().atMost(Duration.ofSeconds(60))
+                .untilAsserted(() -> assertThat(
+                                jdbc.sql("SELECT listener_id FROM EVENT_PUBLICATION WHERE completion_date IS NULL"
+                                                + " AND (serialized_event LIKE ? OR serialized_event LIKE ?)")
+                                        .params("%" + parent + "%", "%" + orderNo + "%")
+                                        .query(String.class)
+                                        .list())
+                        .isEmpty());
     }
 
     String couponStatusOf(long couponId) {
