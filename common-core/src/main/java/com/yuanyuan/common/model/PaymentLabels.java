@@ -16,7 +16,9 @@ public final class PaymentLabels {
             "APPLE_PAY", "Apple Pay",
             "GOOGLE_PAY", "Google Pay",
             "US_BANK_ACCOUNT", "Bank account",
-            "LINK", "Link");
+            "LINK", "Link",
+            // 零元单内部“无需支付”（券抵扣全部应付，没有渠道，变更 iteration-5 #781）
+            "NONE", "No payment needed");
 
     /** 卡组织 / 钱包品牌（Stripe card.brand 与 PayPal 的取值，小写）。 */
     private static final Map<String, String> BRANDS = Map.ofEntries(

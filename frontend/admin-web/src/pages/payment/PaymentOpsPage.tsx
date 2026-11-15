@@ -393,7 +393,12 @@ function OrderDrawer({ payNo, onClose }: { payNo: string; onClose: () => void })
               { title: tr("流水号"), dataIndex: "txnNo" },
               { title: tr("状态"), dataIndex: "status", render: (v?: string) => label(TXN_STATUS, v) },
               { title: tr("金额"), dataIndex: "amount", render: money },
-              { title: tr("卡"), render: (_, t) => (t.cardLast4 ? `${t.cardBrand ?? ""} ••${t.cardLast4}` : "—") },
+              {
+                title: tr("卡"),
+                // 零元单内部“无需支付”（method = NONE，provider = internal，变更 iteration-5 #781）
+                render: (_, t) =>
+                  t.method === "NONE" ? tr("无需支付（券抵扣）") : t.cardLast4 ? `${t.cardBrand ?? ""} ••${t.cardLast4}` : "—",
+              },
               { title: tr("已保存的卡"), dataIndex: "savedMethod", render: (v: boolean) => (v ? tr("是") : "") },
               { title: tr("已退"), dataIndex: "refundedAmount", render: money },
               { title: tr("失败原因"), dataIndex: "failCode", render: (v?: string) => codeText(PAY_FAIL_REASON, v) },

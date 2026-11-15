@@ -166,9 +166,11 @@ function LedgerTab({ from, to }: { from: string; to: string }) {
   );
 }
 
-const PROVIDER_LABEL: Record<string, string> = { stripe: "Stripe", paypal: "PayPal", offline: t("线下退款") };
+const PROVIDER_LABEL: Record<string, string> = { stripe: "Stripe", paypal: "PayPal", offline: t("线下退款"), internal: t("内部（无渠道）") };
 const METHOD_LABEL: Record<string, string> = {
   CARD: t("银行卡"),
+  // 零元单内部“无需支付”没有资金流水，正常不会出现在本报表；兜底显示（变更 iteration-5 #781）
+  NONE: t("无需支付（券抵扣）"),
   APPLE_PAY: "Apple Pay",
   GOOGLE_PAY: "Google Pay",
   PAYPAL: "PayPal",

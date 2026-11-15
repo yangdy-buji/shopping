@@ -97,6 +97,12 @@ public class CheckoutApplicationService {
 
     private final com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions;
     private final com.yuanyuan.common.ext.ExtensionExecutor extensions;
+    private final com.yuanyuan.common.config.SysConfig config;
+
+    /** 零元单每账号每业务日上限（sys_config，可热调；≤ 0 表示不限，变更 iteration-5 #781）。 */
+    static final String ZERO_PAY_DAILY_LIMIT = "trade.zero-pay.daily-limit";
+
+    static final int ZERO_PAY_DAILY_LIMIT_DEFAULT = 3;
 
     CheckoutApplicationService(
             CheckoutStore store,
@@ -114,7 +120,9 @@ public class CheckoutApplicationService {
             TransactionTemplate tx,
             Clock clock,
             com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions,
-            com.yuanyuan.common.ext.ExtensionExecutor extensions) {
+            com.yuanyuan.common.ext.ExtensionExecutor extensions,
+            com.yuanyuan.common.config.SysConfig config) {
+        this.config = config;
         this.extDefinitions = extDefinitions;
         this.extensions = extensions;
         this.store = store;
@@ -283,7 +291,31 @@ public class CheckoutApplicationService {
                     TradeError.TRADE_SUBMIT_BLOCKED.defaultMessage(),
                     PriceWarnings.blockedDetails(blocking));
         }
+        // 零元单（应付为 0，如补偿券抵扣全部商品且免运费）每账号每业务日上限：超限不落单（变更 iteration-5 #781）
+        if (pay != null && pay.isZero() && zeroPayLimitReached(s.userId())) {
+            abort(parentOrderNo, s, cmd.submitToken(), "VALIDATION", attempt);
+            throw new BizException(TradeError.TRADE_ZERO_PAY_DAILY_LIMIT);
+        }
         return calc;
+    }
+
+    /**
+     * 本业务日（America/Los_Angeles）该账号已有的零元单（应付为 0 且未在待支付时关闭）是否已达上限。先数后落单不加锁：
+     * 并发提交可能多出一两单，作为软上限接受（与限购的强一致计数不同）。
+     */
+    boolean zeroPayLimitReached(long userId) {
+        int limit = config.getInt(ZERO_PAY_DAILY_LIMIT, ZERO_PAY_DAILY_LIMIT_DEFAULT);
+        if (limit <= 0) {
+            return false;
+        }
+        LocalDateTime since = LocalDateTime.ofInstant(
+                clock.instant()
+                        .atZone(OrderSnapshotFactory.BUSINESS_ZONE)
+                        .toLocalDate()
+                        .atStartOfDay(OrderSnapshotFactory.BUSINESS_ZONE)
+                        .toInstant(),
+                ZoneOffset.UTC);
+        return sql.countZeroPayOrdersSince(userId, since) >= limit;
     }
 
     /** 风控 CHALLENGE 的废单原因（与 BLOCK 的 RISK_BLOCKED 区分；SubmitAborted.reason 取值追加，iteration-4 #285）。 */
@@ -585,6 +617,10 @@ public class CheckoutApplicationService {
      */
     public SubmitOrderView pay(PayRequest req) {
         PayableToken token = issue(req.parentOrderNo(), req.userId(), req.amount(), req.payDeadline());
+        // 零元单：应付以服务端金额为准，为 0 时不走支付渠道（忽略前端带来的支付方式），内部记“无需支付”后直接进入待发货（变更 iteration-5 #781）
+        if (req.amount() != null && req.amount().isZero()) {
+            return payZero(req, token);
+        }
         if (req.paymentMethod() == null || !req.paymentMethod().present()) {
             return new SubmitOrderView(
                     req.parentOrderNo(),
@@ -666,6 +702,101 @@ public class CheckoutApplicationService {
                     null,
                     e.code());
         }
+    }
+
+    /**
+     * 零元单的“付款”（变更 iteration-5 #781）：没有支付方式身份，按账号做付款风控 assess(CONFIRM_PAYMENT)（账号、IP、设备；不带支付方式属性），
+     * BLOCK 不结算（订单停在待支付，到期关单释放券与库存）；CHALLENGE 须本次带的人机验证令牌校验通过。按卡限购与营销 checkIdentityOnPay
+     * 都以支付方式身份为口径，零元单没有，不调用（券的每人限领在领券时已按账号校验，补偿券本就不按支付方式复核）。
+     * 通过后 PaymentApi.settleWithoutCharge：支付单 PAID 并发 PaySucceeded，订单推进与卡支付同一监听器（OrderPaymentListener）。
+     */
+    private SubmitOrderView payZero(PayRequest req, PayableToken token) {
+        String payNo = null;
+        try {
+            String verdict = zeroPayRisk(req);
+            if (!"ALLOW".equals(verdict)) {
+                log.info("zero-pay order held by risk: parent={}, verdict={}", req.parentOrderNo(), verdict);
+                return new SubmitOrderView(
+                        req.parentOrderNo(),
+                        req.orderNos(),
+                        req.amount(),
+                        req.payDeadline(),
+                        token,
+                        null,
+                        "FAILED",
+                        null,
+                        "BLOCK".equals(verdict)
+                                ? UserError.RISK_BLOCKED.name()
+                                : UserError.RISK_CHALLENGE_REQUIRED.name());
+            }
+            PaymentApi.PaymentStartView v = payment.settleWithoutCharge(
+                    new PaymentApi.SettleZeroCommand(req.requestId(), token, req.clientIp(), req.sessionId()));
+            payNo = v.payNo();
+            String no = payNo;
+            tx.executeWithoutResult(st ->
+                    sql.setPayNo(req.parentOrderNo(), no, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)));
+            return new SubmitOrderView(
+                    req.parentOrderNo(),
+                    req.orderNos(),
+                    req.amount(),
+                    req.payDeadline(),
+                    token,
+                    payNo,
+                    "SUCCEEDED",
+                    null,
+                    null);
+        } catch (BizException e) {
+            log.info("zero-pay settle failed: parent={}, code={}", req.parentOrderNo(), e.code());
+            return new SubmitOrderView(
+                    req.parentOrderNo(),
+                    req.orderNos(),
+                    req.amount(),
+                    req.payDeadline(),
+                    token,
+                    payNo,
+                    "FAILED",
+                    null,
+                    e.code());
+        }
+    }
+
+    /** 零元单付款风控：ALLOW / CHALLENGE / BLOCK；CHALLENGE 带了经校验的人机验证令牌按 ALLOW。风控不可用放行（与卡支付一致）。 */
+    private String zeroPayRisk(PayRequest req) {
+        try {
+            RiskApi.RiskAssessment a = risk.assess(new RiskApi.RiskAssessRequest(
+                    UUID.randomUUID().toString(),
+                    RiskApi.RiskScene.CONFIRM_PAYMENT,
+                    "BUYER",
+                    String.valueOf(req.userId()),
+                    null,
+                    null,
+                    req.clientIp(),
+                    req.deviceId(),
+                    req.parentOrderNo(),
+                    Map.of()));
+            if (a == null || a.verdict() == RiskApi.RiskVerdict.ALLOW) {
+                return "ALLOW";
+            }
+            if (a.verdict() == RiskApi.RiskVerdict.CHALLENGE && challengeVerified(req)) {
+                return "ALLOW";
+            }
+            return a.verdict().name();
+        } catch (RuntimeException e) {
+            log.warn("zero-pay risk assess degraded to ALLOW: parent={}", req.parentOrderNo(), e);
+            return "ALLOW";
+        }
+    }
+
+    /** 本次提交已通过人机验证（提交时校验过），或启用人机验证且带来的令牌经 RiskApi.verifyChallenge 通过。 */
+    private boolean challengeVerified(PayRequest req) {
+        if (req.captchaVerified()) {
+            return true;
+        }
+        String token = req.captchaToken();
+        return token != null
+                && !token.isBlank()
+                && risk.challengeConfig().provider() != null
+                && risk.verifyChallenge("PAY:" + req.parentOrderNo(), token, req.clientIp());
     }
 
     /**

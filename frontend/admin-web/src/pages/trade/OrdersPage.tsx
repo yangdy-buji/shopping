@@ -107,7 +107,7 @@ function OrderDrawer({ orderNo, onClose }: { orderNo: string; onClose: () => voi
             <Descriptions.Item label={tr("父单号")}>{d.parentOrderNo}</Descriptions.Item>
             <Descriptions.Item label={tr("收货人")}>{d.receiver ? `${d.receiver.name} ${d.receiver.phone ?? ""}` : "—"}</Descriptions.Item>
             <Descriptions.Item label={tr("地址")}>{d.receiver ? `${d.receiver.address} ${d.receiver.state} ${d.receiver.zip}` : "—"}</Descriptions.Item>
-            <Descriptions.Item label={tr("支付方式")}>{d.paymentMethodBrief ?? "—"}</Descriptions.Item>
+            <Descriptions.Item label={tr("支付方式")}>{paymentBriefText(d.paymentMethodBrief)}</Descriptions.Item>
             <Descriptions.Item label={tr("付款截止")}>{d.payDeadline ? new Date(d.payDeadline).toLocaleString("zh-CN") : "—"}</Descriptions.Item>
             {d.closeReason && <Descriptions.Item label={tr("关闭原因")}>{d.closeReason}</Descriptions.Item>}
           </Descriptions>
@@ -204,4 +204,10 @@ export function RemarksCard({ orderNo }: { orderNo: string }) {
       </Space.Compact>}
     </Card>
   );
+}
+
+/** 支付方式摘要：服务端写的是买家可见的英文（PaymentLabels）；零元单 “No payment needed” 在后台显示中文（变更 iteration-5 #781）。 */
+export function paymentBriefText(brief?: string | null): string {
+  if (!brief) return "—";
+  return brief === "No payment needed" ? tr("无需支付（券抵扣）") : brief;
 }

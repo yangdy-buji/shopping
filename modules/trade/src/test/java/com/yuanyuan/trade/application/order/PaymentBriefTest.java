@@ -46,5 +46,8 @@ class PaymentBriefTest {
                 .isEqualTo("Apple Pay");
         assertThat(OrderPaymentListener.brief(paid("paypal", "WALLET", "paypal", "1234")))
                 .isEqualTo("PayPal");
+        // 零元单内部“无需支付”（变更 iteration-5 #781）
+        assertThat(OrderPaymentListener.brief(paid("internal", "NONE", null, null)))
+                .isEqualTo("No payment needed");
     }
 }
