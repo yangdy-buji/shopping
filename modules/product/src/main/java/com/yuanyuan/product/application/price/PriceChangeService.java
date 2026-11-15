@@ -175,16 +175,7 @@ class PriceChangeService implements PriceSellerApi {
                         .divide(e.current().amount(), 4, RoundingMode.HALF_UP));
                 counted++;
             }
-            if (!e.hits().isEmpty()) {
-                flagged.add(new PriceItemResult(
-                        e.item().offerId(),
-                        e.item().type(),
-                        e.status(),
-                        e.hits(),
-                        PriceRequests.message(e.status()),
-                        0,
-                        PriceHints.of(e.item().type(), e.item().amount())));
-            }
+            previewItem(e.item(), e.hits(), e.status()).ifPresent(flagged::add);
         }
         BigDecimal avg = counted == 0
                 ? BigDecimal.ZERO.setScale(2)
@@ -192,6 +183,20 @@ class PriceChangeService implements PriceSellerApi {
         int affected =
                 (int) cmd.items().stream().map(PriceItem::offerId).distinct().count();
         return new BatchPricePreview(affected, avg, flagged);
+    }
+
+    /**
+     * 预览里要列出的条目：触发护栏的，或带设价提示的（低于 $0.50，变更 iteration-5 #782）。只有提示、没有护栏命中的条目状态照常为 APPLIED
+     * （会直接生效），hits 为空——提示不让它变成 NEED_CONFIRM / PENDING_APPROVAL。
+     */
+    static java.util.Optional<PriceItemResult> previewItem(
+            PriceItem item, List<GuardrailHit> hits, ChangeRequestStatus status) {
+        List<com.yuanyuan.product.api.PriceHint> hints = PriceHints.of(item.type(), item.amount());
+        if (hits.isEmpty() && hints.isEmpty()) {
+            return java.util.Optional.empty();
+        }
+        return java.util.Optional.of(new PriceItemResult(
+                item.offerId(), item.type(), status, hits, PriceRequests.message(status), 0, hints));
     }
 
     @Override
