@@ -594,6 +594,169 @@ class AftersaleChainIntegrationTest {
         adminOk("DELETE", "/api/admin/v1/tags/entities/OFFER/" + offer + "/plat.final_sale", null);
     }
 
+    // ---------------------------------------------------------------- 3. 零元单（变更 iteration-5 #781）
+
+    /**
+     * 补偿券抵扣全部商品、俄勒冈免运费免税：应付 0.00，提交不带支付方式 → 不走 Stripe，支付单内部记“无需支付”（provider internal、
+     * method NONE、无 COLLECT 流水）→ 子单待发货、履约单已建；冷静期内取消 → 售后退款 0 直接完成、子单关闭、券回到可用。
+     */
+    @Test
+    @Order(3)
+    void zeroPayableOrderSkipsTheChannelAndCancelReturnsTheCoupon() throws Exception {
+        // 俄勒冈（无销售税、无州规定费用）运费 0：新的默认运费模板只对 OR 免运费，其他州照旧
+        adminOk(
+                "POST",
+                "/api/admin/v1/fulfillment/freight-templates",
+                json.readTree("{\"name\":\"Zero pay " + tag + "\",\"deliveryBy\":\"PLATFORM\",\"chargeMode\":\"FIXED\","
+                        + "\"isDefault\":true,\"rules\":[{\"serviceLevel\":\"STANDARD\",\"regionType\":\"STATE\","
+                        + "\"regionCodes\":[\"OR\"],\"undeliverable\":false,\"firstUnit\":\"1\","
+                        + "\"firstFee\":{\"amount\":\"0.00\",\"currency\":\"USD\"},\"priority\":1},"
+                        + "{\"serviceLevel\":\"STANDARD\",\"regionType\":\"ALL\",\"undeliverable\":false,\"firstUnit\":\"1\","
+                        + "\"firstFee\":{\"amount\":\"6.99\",\"currency\":\"USD\"},\"priority\":10},"
+                        + "{\"serviceLevel\":\"EXPEDITED\",\"regionType\":\"ALL\",\"undeliverable\":false,\"firstUnit\":\"1\","
+                        + "\"firstFee\":{\"amount\":\"14.99\",\"currency\":\"USD\"},\"priority\":10}]}"));
+        Browser zero = new Browser();
+        long userId = Long.parseLong(login(zero, "zero.buyer." + tag + "@example.test"));
+        HttpResponse<String> addr = zero.post(
+                "/api/buyer/v1/addresses",
+                "{\"address\":{\"receiverName\":\"Zero Buyer\",\"phone\":\"+15035550100\",\"country\":\"US\","
+                        + "\"region\":\"OR\",\"city\":\"Portland\",\"line1\":\"1120 SW 5th Ave\",\"postalCode\":\"97204\"},"
+                        + "\"verified\":false}");
+        assertThat(addr.statusCode()).as(addr.body()).isEqualTo(201);
+        String zeroAddress = body(addr).get("id").asString();
+        long couponId = ctx.getBean(com.yuanyuan.promotion.api.PromotionAdminApi.class)
+                .issueCompensationCoupon(new com.yuanyuan.promotion.api.PromotionAdminApi.CompensationCouponCommand(
+                        "ZP" + tag, userId, com.yuanyuan.common.Money.usd("40.00"), null, 0))
+                .couponId();
+
+        HttpResponse<String> add =
+                zero.post("/api/buyer/v1/cart/items", "{\"offerId\":\"" + offer + "\",\"quantity\":\"1\"}");
+        assertThat(add.statusCode()).as(add.body()).isEqualTo(200);
+        List<String> ids = new ArrayList<>();
+        body(zero.get("/api/buyer/v1/cart")).get("components").forEach(c -> {
+            if ("line".equals(c.get("type").asString())) {
+                ids.add("\"" + c.get("data").get("cartItemId").asString() + "\"");
+            }
+        });
+        HttpResponse<String> created = zero.post(
+                "/api/buyer/v1/checkout/sessions",
+                "{\"source\":\"FROM_CART\",\"cartItemIds\":[" + String.join(",", ids) + "],\"addressId\":\""
+                        + zeroAddress + "\"}");
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(200);
+        JsonNode page = body(created);
+        JsonNode summary = page.get("components").get("summary").get("data");
+        assertThat(summary.get("payAmount").get("amount").asString())
+                .as(summary.toString())
+                .isEqualTo("0.00");
+        String token = page.get("components")
+                .get("submitBar")
+                .get("data")
+                .get("submitToken")
+                .asString();
+
+        // 不带支付方式提交：直接成功，不经 Stripe
+        HttpResponse<String> r = zero.post(
+                "/api/buyer/v1/checkout/sessions/" + page.get("sid").asString() + "/submit",
+                "{\"expectVersion\":" + page.get("version").asLong() + ",\"submitToken\":\"" + token
+                        + "\",\"expectedPayAmount\":{\"amount\":\"0.00\",\"currency\":\"USD\"}}");
+        assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
+        assertThat(body(r).get("paymentStatus").asString()).as(r.body()).isEqualTo("SUCCEEDED");
+        String parent = body(r).get("parentOrderNo").asString();
+        String orderNo = body(r).get("orderNos").get(0).asString();
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(() -> assertThat(jdbc.sql("SELECT status FROM trade_order WHERE order_no = ?")
+                                .param(orderNo)
+                                .query(String.class)
+                                .single())
+                        .isEqualTo("WAIT_SHIP"));
+        Map<String, Object> pay = jdbc.sql(
+                        "SELECT o.pay_no, o.status, o.paid_amount, t.provider, t.method, t.status AS txn_status,"
+                                + " t.channel_payment_id FROM pay_order o JOIN pay_transaction t ON t.pay_no = o.pay_no"
+                                + " WHERE o.parent_order_no = ?")
+                .param(parent)
+                .query()
+                .singleRow();
+        assertThat(pay.get("status")).isEqualTo("PAID");
+        assertThat((BigDecimal) pay.get("paid_amount")).isEqualByComparingTo("0");
+        assertThat(pay.get("provider")).isEqualTo("internal");
+        assertThat(pay.get("method")).isEqualTo("NONE");
+        assertThat(pay.get("txn_status")).isEqualTo("SUCCEEDED");
+        assertThat(pay.get("channel_payment_id")).isNull();
+        // 零额不写 COLLECT 流水（账本不会收到空分录）
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM pay_flow WHERE pay_no = ?")
+                        .param(pay.get("pay_no"))
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertThat(jdbc.sql("SELECT pay_status FROM parent_order WHERE parent_order_no = ?")
+                        .param(parent)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("PAID");
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(() -> assertThat(jdbc.sql("SELECT COUNT(*) FROM fulfillment_order WHERE order_no = ?")
+                                .param(orderNo)
+                                .query(Long.class)
+                                .single())
+                        .isPositive());
+        assertThat(couponStatusOf(couponId)).isEqualTo("USED");
+        // 结果页与订单详情：成功、支付方式“无需支付”
+        assertThat(body(zero.get("/api/buyer/v1/orders/parents/" + parent + "/payment-result"))
+                        .get("status")
+                        .asString())
+                .isEqualTo("SUCCEEDED");
+        JsonNode detail = body(zero.get("/api/buyer/v1/orders/" + orderNo));
+        assertThat(detail.get("paymentMethodBrief").asString()).isEqualTo("No payment needed");
+        // 同一 submitToken 重放（双击）：返回成功，不再结算
+        HttpResponse<String> replay = zero.post(
+                "/api/buyer/v1/checkout/sessions/" + page.get("sid").asString() + "/submit",
+                "{\"expectVersion\":" + page.get("version").asLong() + ",\"submitToken\":\"" + token
+                        + "\",\"expectedPayAmount\":{\"amount\":\"0.00\",\"currency\":\"USD\"}}");
+        assertThat(replay.statusCode()).as(replay.body()).isEqualTo(200);
+        assertThat(body(replay).get("paymentStatus").asString()).isEqualTo("SUCCEEDED");
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM pay_transaction WHERE pay_no = ?")
+                        .param(pay.get("pay_no"))
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1L);
+
+        // 冷静期内取消：售后先拦截，退款总额 0 不调支付直接完成，子单关闭，券回到可用（原券返还或等额补发）
+        HttpResponse<String> cancel =
+                zero.post("/api/buyer/v1/orders/" + orderNo + "/cancel", "{\"reason\":\"changed mind\"}");
+        assertThat(cancel.statusCode()).as(cancel.body()).isEqualTo(204);
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(() -> assertThat(jdbc.sql("SELECT status FROM trade_order WHERE order_no = ?")
+                                .param(orderNo)
+                                .query(String.class)
+                                .single())
+                        .isEqualTo("CLOSED"));
+        assertThat(jdbc.sql("SELECT status FROM aftersale_order WHERE order_no = ?")
+                        .param(orderNo)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("REFUNDED");
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM refund_order WHERE pay_no = ?")
+                        .param(pay.get("pay_no"))
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(() -> assertThat(
+                                jdbc.sql("SELECT COUNT(*) FROM coupon WHERE buyer_id = ? AND status = 'AVAILABLE'"
+                                                + " AND face_value = 40.00")
+                                        .param(userId)
+                                        .query(Long.class)
+                                        .single())
+                        .isEqualTo(1L));
+    }
+
+    String couponStatusOf(long couponId) {
+        return jdbc.sql("SELECT status FROM coupon WHERE id = ?")
+                .param(couponId)
+                .query(String.class)
+                .single();
+    }
+
     // ---------------------------------------------------------------- 工具
 
     String placeAndPay(int qty, String confirmationToken) throws Exception {

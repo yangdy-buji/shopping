@@ -167,7 +167,12 @@ class InboxListener {
         v.put("orderNo", e.orderNo());
         v.put("refundAmount", money(e.refundTotal()));
         v.put("link", "/returns/" + e.aftersaleNo());
-        send("AftersaleRefunded", "REFUND_ISSUED", "INBOX:REFUND_ISSUED:" + e.refundNo(), e.userId(), v);
+        send(
+                "AftersaleRefunded",
+                "REFUND_ISSUED",
+                "INBOX:REFUND_ISSUED:" + AftersaleMailListener.refundKey(e),
+                e.userId(),
+                v);
     }
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
