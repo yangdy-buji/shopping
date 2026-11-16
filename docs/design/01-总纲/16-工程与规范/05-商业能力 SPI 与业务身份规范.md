@@ -1,0 +1,404 @@
+# 商业能力 SPI 与业务身份规范
+
+## 总览
+
+结论：以 `../bmf` 为运行时底座做一次改造，把现有的两套机制（标签匹配的扩展点、各渠道模块自己的 provider 表）和三个新子系统各自定义的 SPI 收敛成一套。平台代码只面向「商业能力 SPI」编程；每个实现打成一个独立的业务包，带自己的依赖，用独立类加载器和独立的超时、限流、熔断运行；业务身份决定一次调用用哪个业务包、哪份配置。
+
+术语：
+
+| 名称 | 含义 | 对应产物 |
+| --- | --- | --- |
+| 平台代码 | shopping 主工程：领域模块、流程编排、数据 | 现有 modules、web-*、app |
+| 商业能力 SPI | 对商业过程和要素的抽象：只有接口、标准模型、能力枚举、异常分类 | `shop-spi-base` 与 `shop-spi-<能力>`（契约 jar） |
+| 业务包 | 一个 SPI 实现的交付单元：一个 jar 加它私有的依赖 | `shop-plugin-<能力>-<code>` |
+| 业务身份 | 对一类业务的抽象，决定用哪些实现与配置，可继承 | 编码如 `dropship.self.vsmall.2c` |
+| SPI 运行时 | 加载业务包、按业务身份路由、做隔离与观测 | `shop-spi-runtime`（基于改造后的 bmf） |
+
+所有 SPI 实现的交付单元统称「包」，打包、类加载隔离、故障隔离的方式完全相同，区别只在「按什么被选中」。分三种：
+
+| 类型 | 按什么选中 | 方向 | 例子 | 模块命名 |
+| --- | --- | --- | --- | --- |
+| 接入包 | 配置里的绑定，或单据上记录的提供方 code | 对接一个外部系统 | Stripe、EasyPost、CJ、Ayrshare、Claude API | `shop-plugin-<能力>-<code>` |
+| 业务包 | 业务身份（沿身份树继承） | 纵向：某个商家或某条业务线的定制 | 某入驻商家的下单校验、自营直发的履约处理 | `shop-biz-<身份>` |
+| 场景包 | 场景（订单或商品的特征） | 横向：多个业务身份复用 | 礼品单、大件、预售、电子凭证的通用规则 | `shop-scene-<场景>` |
+
+「场景包」对应你说的「产品包」。阿里系的中台框架和 bmf 的文档里都把这一层叫「产品」或「解决方案」；这里建议叫场景包，原因有两个：本系统里「产品」已经指产品库里的产品，再用会混淆；它被选中的依据就是场景，bmf 里对应的注解也叫 `@Scenario`。
+
+场景包的规则：
+
+- **一个场景包围绕一个场景**，包含三样东西：场景的识别规则（什么样的订单或商品算这个场景）、这个场景下各扩展点的实现、可调的参数。
+- **由业务身份启用**：业务身份的配置里列出启用哪些场景包，沿身份树继承；子身份可以停用或覆盖参数。没有启用的场景包不参与该身份的任何调用。
+- **优先级**：同一个扩展点上，业务包的实现优先于场景包的实现，场景包优先于平台默认实现。
+- **冲突检查**：两个场景包在同一个「只取一个结果」的扩展点上都有实现、且可能同时命中时，必须在配置里声明先后；没有声明则启动校验失败。「全部执行」和「归并」类扩展点不受影响，按声明顺序依次执行。
+- **现有实现的归属**：现有的大件拆单、礼品单拣货指示、锂电池指示这类按标签匹配的扩展实现，迁移时归入各自的场景包；不属于任何场景的通用规则归入平台默认包。
+
+你提的目标与对应手段：
+
+| 目标 | 手段 |
+| --- | --- |
+| 主从隔离：业务包改动不影响平台主流程 | 平台与业务包只共享契约 jar；构建期校验依赖方向；平台只经统一调用入口调用，不直接注入实现 |
+| 业务包之间依赖隔离 | 每个业务包独立类加载器，默认自己的依赖优先，只有契约与 JDK 走共享 |
+| 一个业务包有 bug 不拖累别的 | 每个业务包独立的超时、并发上限、熔断与开关；加载失败只标记该包失败 |
+| 全链路业务身份统一 | 订单创建时确定业务身份并落库，沿支付、履约、售后、采购、账本、事件、日志传递 |
+| 按业务身份指定实现与配置，可继承 | 配置按身份树合并：先找自己，再逐级找父节点；配置源可换成 Nacos |
+
+## 现状盘点
+
+我读了 shopping 的扩展点与渠道代码，以及 bmf 的核心、打包插件和插件管理模块。现状是四种做法并存：
+
+| 机制 | 位置 | 怎么选实现 | 隔离情况 |
+| --- | --- | --- | --- |
+| 通用扩展点框架 | common-core 的 `@Extension`、`@ExtensionPointSpec`，common 的 `ExtensionExecutor`；8 个扩展点，约 15 个实现 | 匹配表达式：标签、属性、商家、履约类型、能力位 | 实现都在平台模块内；100 毫秒预算只记日志，不会中断慢实现 |
+| 渠道 provider | `PaymentProvider`、`LogisticsProvider`、`TaxProvider`、`ChannelProvider`、`SupportProvider` | 各渠道模块自己维护 `Map<code, provider>` | 契约与实现在同一个模块；`stripe-java` 等 SDK 直接在平台 classpath；熔断是每个渠道手写的包装类 |
+| 三个新子系统的 SPI（设计稿） | `SupplierProvider`、`TrendSourceProvider`、`PublisherProvider` | 各自的注册表，Spring 自动装配加开关 | 设计了凭证、预算、错误分类，但三处各写一份，仍在同一 classpath |
+| bmf | `../bmf` | 先按 bizCode 选业务包，再按场景选实现；可回溯父级 | 可选的插件目录与独立类加载器；无超时、限流、熔断 |
+
+bmf 已经具备的：bizCode 加场景两级路由、父级回溯、五种执行方式、业务包独立 Spring 子上下文、运行时开关、插件打包（`bmf-repackage-maven-plugin`）、插件管理（上传、启用、停用、重载、失败保留旧版本）。
+
+bmf 需要改造的：
+
+| 序号 | 现状 | 问题 | 改造 |
+| --- | --- | --- | --- |
+| 1 | `BizInstance.getParent()` 去掉最右一段（`mall.flash.daily` 的父级是 `mall.flash`） | 与你要的域名式编码方向相反（`seller1.platform.2c` 的父级应是 `platform.2c`） | 继承方向做成可配置，shopping 用域名式 |
+| 2 | 先按 bizCode 精确选中一个业务包，父级回溯只在这个包内进行 | 子身份的业务包没有实现时，找不到父身份业务包里的实现 | 改为沿身份链逐级查找，每一级在所有业务包里找 |
+| 3 | 插件类加载器默认父优先，只有声明的隔离包才自己优先 | 忘了声明就会用到平台的版本，隔离不是默认行为 | 改为默认自己优先，共享包用白名单声明 |
+| 4 | 实现抛异常会被记录，但没有超时、并发上限、熔断 | 慢实现会占住调用线程 | 运行时统一加超时、隔离舱、熔断 |
+| 5 | 只有「按业务身份选实现」一种选法 | 能力提供方还需要「按配置绑定」和「按单据上记录的 code 定向」 | 增加提供方选择器 |
+| 6 | 没有按业务身份的配置 | 收款账号这类参数无处放 | 增加按身份树合并的配置与动态刷新 |
+| 7 | 未声明场景的实现只匹配「无场景」请求 | 请求一带场景，通用实现就失效，容易踩坑 | 改为：先找场景专属实现，没有再用未声明场景的通用实现 |
+| 8 | `BmfInvoker` 全局静态；保留了 Diamond、EagleEye 等历史命名；带 Groovy 脚本执行器 | 不便测试；脚本是代码注入面 | 提供可注入的调用器；脚本执行默认关闭；清理历史命名 |
+| 9 | 每次调用重新过滤排序 | 热路径开销 | 按身份、SPI、场景缓存选择结果，业务包或配置变化时失效 |
+
+另外需要验证 bmf 在 JDK 25 与 Spring 7（Spring Boot 4）下能否正常工作，我没有在这次调研里构建运行它（计划任务 P2）。
+
+## 业务身份规范
+
+### 编码与继承
+
+业务身份用域名式编码：小写字母、数字、连字符，点分段，最具体的在最左，根在最右。父身份是去掉最左一段。
+
+```text
+2c                              面向消费者（根）
+└─ vsmall.2c                    站点 vsmall.cc
+   ├─ self.vsmall.2c            自营（seller_id = 1）
+   │  ├─ dropship.self.vsmall.2c     供应商直发
+   │  ├─ voucher.self.vsmall.2c      服务券
+   │  └─ credential.self.vsmall.2c   电子凭证
+   └─ s1024.vsmall.2c           二期入驻商家（s + 商家 id）
+2b                              面向企业（预留）
+```
+
+各段含义固定为：`[业务形态.]商家.站点.模式`。业务形态一段可省略，省略时表示该商家的普通实物业务。
+
+查找规则：找某个 SPI 的实现或某项配置时，从当前身份开始，找不到就找父身份，直到根。例如 `dropship.self.vsmall.2c` 没有定制支付，就用 `vsmall.2c` 上绑定的 Stripe 与 PayPal。
+
+### 身份树只表达一条继承线，交叉维度用场景
+
+一棵树只能有一条继承线。你举的例子里，「2B / 2C」「哪个商家」「实物 / 电子凭证」是三个相互独立的维度：如果都放进树里，「所有商家的电子凭证订单」这类横切规则就没有一个节点可以挂。建议这样分工：
+
+- **业务身份**：回答「这是谁的哪一类生意」，用于选实现、选配置、算账归属。
+- **场景**：回答「这一单有什么特征」，如履约类型、是否大件、是否礼品单、是否预售。沿用现有扩展点框架的匹配表达式（标签、属性、能力位），一次调用可以同时命中多个场景。
+
+同一个定制两种方式都能表达时，按这个原则选：只对某个商家或某条业务线生效的，挂在业务身份上；对所有业务线的某类订单都生效的，用场景。电子凭证既可以是自营下的一个身份（`credential.self.vsmall.2c`，有自己的履约实现与配置），其通用规则（如不需要收货地址）也可以用场景 `fulfillment:CREDENTIAL` 表达。
+
+选实现的完整顺序：当前身份下场景专属的实现 → 当前身份下的通用实现 → 父身份下场景专属的实现 → 父身份下的通用实现 → …… → 根 → 平台默认实现。
+
+### 识别
+
+| 阶段 | 依据 | 说明 |
+| --- | --- | --- |
+| 浏览、加购 | 域名确定站点与模式；商品的商家确定商家段；商品的履约方式确定业务形态段 | 由平台的 `BizIdentityResolver` 统一计算，页面与接口不各算各的 |
+| 结算、下单 | 购物车按业务身份分组，一个订单只有一个业务身份 | 现有拆单已按商家与履约类型拆，这里把分组键换成业务身份 |
+| 下单后 | 订单上的 `biz_code` | 支付单、履约单、售后单、采购单、账本分录、工单都复制这个字段 |
+| 非订单场景 | 实体所属的商家与站点 | 选品候选、帖子、商品 feed 按 `self.vsmall.2c` 这类身份运行 |
+| 外部回调 | 回调带来的外部单号 → 本地单据 → `biz_code` | 回调本身不带身份，先查单据再定身份 |
+
+### 全链路传递
+
+- **落库**：`trade_order.biz_code`（下单时写入，之后不变）；下游单据各带一列。现有 `order_type`、`fulfillment_type`、`flow_code` 保留，`flow_code` 改为由业务身份加场景解析得出。
+- **事件**：shop-events 的事件统一带 `bizCode` 字段。
+- **调用**：`BizContext`（身份、场景、单据号、链路 id）作为每次 SPI 调用的必传参数，不用线程变量隐式传递。
+- **观测**：日志 MDC、指标标签、链路追踪都带 `bizCode`，报表与告警可以按业务线切分。
+- **治理**：业务身份是数据，后台维护（编码、名称、父身份、状态）；新增身份不需要发版。停用的身份不能再产生新订单，存量订单照常走完。
+
+历史订单回填：按现有的商家与履约类型一次性推算 `biz_code`，写迁移脚本回填。
+
+## SPI 定义规范
+
+### 契约模块
+
+- 每种商业能力一个契约模块 `shop-spi-<能力>`，公共部分在 `shop-spi-base`。契约模块只依赖 JDK 与 `shop-spi-base`，不依赖 Spring、数据库、JSON 库和任何第三方 SDK。
+- 契约里只出现四类东西：接口、标准模型（record）、能力枚举、异常分类。标准模型的字段只用 JDK 类型和 `shop-spi-base` 的值对象（Money、Quantity、Address 等）。
+- 外部系统的专有概念不进契约。供应商专属字段放 `attributes` 映射，原始报文由平台存档。
+- 包名：`shop-spi-base` 用 `com.yuanyuan.spi`，各能力用 `com.yuanyuan.spi.<能力>`（如 `com.yuanyuan.spi.supply`）。运行时的共享白名单按 `com.yuanyuan.spi.` 前缀放行，所以契约类不能放在别的包下。
+
+一期的能力清单：
+
+| 能力 | 契约模块 | 类型 | 现有或已设计的实现 |
+| --- | --- | --- | --- |
+| 支付 | `shop-spi-payment` | 提供方 | Stripe、PayPal |
+| 物流 | `shop-spi-logistics` | 提供方 | EasyPost |
+| 税 | `shop-spi-tax` | 提供方 | Stripe Tax |
+| 消息 | `shop-spi-messaging` | 提供方 | SES、Twilio |
+| 客服工具 | `shop-spi-support` | 提供方 | 通用桩 |
+| 货源 | `shop-spi-supply` | 提供方 | CJ、人工供应商 |
+| 热度来源 | `shop-spi-trend` | 提供方 | 网页搜索、YouTube、站内、人工导入 |
+| 社媒发布 | `shop-spi-publish` | 提供方 | 聚合服务、Pinterest、Google Merchant |
+| AI 模型 | `shop-spi-ai` | 提供方 | Claude API |
+| 交易、履约、售后、商品、通知的规则 | `shop-spi-trade` 等，按领域分 | 业务扩展 | 现有 8 个扩展点 |
+
+### 能力提供方的统一外形
+
+供应链设计里的做法（描述、能力声明、可选端口、调用上下文、错误分类）提升为所有提供方的统一外形，三个新子系统不再各写一份。
+
+```java
+// shop-spi-base
+public interface CapabilityProvider {
+    ProviderDescriptor descriptor();          // code、契约版本、声明的能力
+    HealthStatus health(CallContext ctx);
+}
+
+public record CallContext(
+        BizContext biz,                       // 业务身份、场景、单据号、链路 id
+        ConnectionRef connection,             // 账号 + 环境；一个提供方可以有多个连接
+        CredentialAccessor credentials,       // 凭证由平台从 Secrets Manager 取，业务包不落盘
+        TokenCache tokens,                    // 平台提供的共享缓存，多副本不重复换 token
+        CallBudget budget,                    // 限流与费用预算
+        Map<String, String> settings,         // 按业务身份合并后的配置
+        Deadline deadline,                    // 本次调用的截止时间
+        Clock clock) {}
+
+// shop-spi-supply
+@SpiContract(capability = "supply", version = "1.0")
+public interface SupplierProvider extends CapabilityProvider {
+    default Optional<CatalogPort> catalog() { return Optional.empty(); }
+    default Optional<OrderPort> orders() { return Optional.empty(); }
+    default Optional<ClaimPort> claims() { return Optional.empty(); }
+}
+```
+
+规则：
+
+- **能力声明与端口一致**：声明了某项能力就必须提供对应端口，加载时校验，不一致则该业务包加载失败。平台按能力决定界面与流程（如没有「下单后改地址」能力就不显示改址入口）。
+- **胖接口拆端口**：现有 `PaymentProvider` 有十几个方法，可选功能靠默认方法抛异常表达。迁移时拆成收款、退款、拒付、对账、钱包几个端口。
+- **写操作都带幂等键**，由平台生成；返回值用密封类型表达结果（已受理、进行中、被拒绝、结果未知），不靠异常表达业务结果。
+- **错误统一分类**：`SpiException.Kind` 取自供应链设计的九类（可重试、限流、额度耗尽、鉴权失败、账号冻结、请求非法、业务拒绝、结果未知、不支持），重试、告警、降级由平台按分类处理。
+- **业务包无状态**：不建表、不直接连平台数据库、不持有跨调用的可变静态状态。需要续传的状态通过返回值里的 `adapterState` 交给平台保存，下次调用带回。
+- **不自建线程与定时任务**：调度由平台负责。
+- **Webhook**：统一入口 `/webhooks/<能力>/<提供方 code>/<连接 id>`，平台收原始字节，交给业务包验签与解析，写收件箱后立即应答。
+
+### 业务扩展点的统一外形
+
+沿用现有 `@ExtensionPointSpec` 的做法：执行策略（取第一个、全部执行、归并）和失败策略（拒绝、跳过）声明在扩展点上，调用处不传。新增两项声明：超时时间、是否允许在数据库事务内调用。
+
+```java
+@ExtensionPointSpec(policy = ALL, onFailure = REJECT, timeoutMs = 100, inTransaction = true)
+public interface OrderSubmitCheckExt extends ExtensionPoint {
+    List<Violation> check(BizContext biz, OrderDraft order);
+}
+```
+
+业务扩展只做内存里的判断与计算。需要调外部系统的定制，定义成能力提供方。
+
+### 版本与兼容
+
+- 契约用语义化版本。小版本只允许加：新方法必须带默认实现，新能力加枚举值，新字段有默认值。
+- 破坏性改动升大版本，新旧契约并存一个过渡期。
+- 业务包在清单里声明依赖的契约版本范围，加载时校验，不满足则拒绝加载并告警。
+- 每个契约配一套契约测试（TCK），业务包必须继承并通过才能发布。
+
+## SPI 调用规范
+
+平台代码只通过运行时提供的调用器使用 SPI，不直接注入任何实现类。
+
+```java
+// 能力提供方：按业务身份上的绑定选实现
+var result = spi.provider(PaymentProvider.class, biz).call(p -> p.payments().create(cmd));
+
+// 已有单据：按单据上记录的 code 定向（退款必须回到当初收款的那一家）
+spi.provider(PaymentProvider.class, biz).byCode(payOrder.providerCode())
+   .call(p -> p.refunds().refund(cmd));
+
+// 多个提供方按优先级依次尝试（如货源路由）
+spi.provider(SupplierProvider.class, biz).firstAccepted(p -> p.orders().submit(po));
+
+// 业务扩展
+List<Violation> v = spi.ext(OrderSubmitCheckExt.class, biz).all(e -> e.check(biz, draft));
+```
+
+规则：
+
+- **业务身份必传**。拿不到身份的调用点说明上游漏传，按缺陷处理，不默认成根身份。
+- **外部调用不放在数据库事务里**。写库与发起外部调用之间用现有的事件发布登记衔接：事务内落库并登记事件，事务提交后由监听器调用提供方，结果再开新事务写回。
+- **选中的提供方要落到单据上**（code 与连接 id）。后续的查询、取消、退款、对账一律按单据定向，不重新路由。
+- **降级路径写在平台一侧**：提供方不可用时是排队重试、换下一个提供方、转人工工单还是直接拒绝，由调用点所在的领域模块按能力声明决定。
+- **每次调用都有记录**：业务身份、SPI、业务包与版本、连接、耗时、结果分类。指标沿用现有的 `shop.extension.*` 命名并加上业务身份与业务包两个标签。
+
+## 业务包
+
+### 打包与依赖方向
+
+```text
+平台代码 ──依赖──▶ shop-spi-*（契约） ◀──依赖── 业务包
+   │                                          │
+   └── 不依赖任何业务包          不依赖平台代码、不依赖其他业务包
+```
+
+一个业务包的产物是一个目录（或同结构的 zip），由改造后的 `bmf-repackage-maven-plugin` 生成：
+
+```text
+plugins/
+  payment-stripe-1.4.0/
+    plugin.properties   # code、版本、提供的能力、依赖的契约版本范围、是否关键
+    plugin.jar          # 业务包自己的代码
+    lib/*.jar           # 私有依赖（如 stripe-java），不进平台 classpath
+```
+
+- 业务包的 Maven 模块只允许依赖 `shop-spi-*` 与自己的第三方库。用 Maven Enforcer 与 ArchUnit 在构建期拦截对平台模块和其他业务包的依赖。
+- 平台的 `shop-app` 不再把任何实现加进依赖，只在镜像构建时把选定的业务包目录拷进 `/app/plugins`。
+- 业务包可以放在主仓库的 `plugins/` 目录下，也可以是独立仓库；两种方式产物相同。一期建议都放主仓库，少一套发布流程。
+
+### 第一层：类加载隔离
+
+- 每个业务包一个类加载器，**默认先从自己的 `plugin.jar` 与 `lib/` 加载**，找不到再问平台。
+- **共享白名单**始终从平台加载：JDK、`shop-spi-*`、bmf 的规范包、SLF4J 接口。白名单之外的库（HTTP 客户端、JSON、各家 SDK）每个业务包各带各的，版本互不影响。
+- 跨边界传递的对象只能是契约里的类型与 JDK 类型，所以不会出现「同名类被两个加载器各加载一份」导致的类型转换失败。
+- 调用期间把线程上下文类加载器切到业务包的加载器，调用结束恢复。
+- 业务包需要用 Spring 时，由运行时为它建一个独立的子容器（bmf 已支持），Spring 本身用平台的版本。简单的业务包建议不用 Spring，直接用 `ServiceLoader` 注册。
+
+### 第二层：故障隔离
+
+| 手段 | 做法 | 解决什么 |
+| --- | --- | --- |
+| 超时 | 每个 SPI 方法有超时（契约给默认值，配置可覆盖）；调用跑在业务包自己的执行器上（JDK 25 虚拟线程），超时即中断并按「结果未知」处理 | 慢实现不占住平台的请求线程 |
+| 并发上限 | 每个业务包、每个连接一个信号量，满了立即拒绝 | 一个业务包卡住不会耗尽整个应用的资源 |
+| 熔断 | 按业务包加连接统计失败率，达到阈值后短路，定时试探恢复；替代现有每个渠道手写的熔断包装类 | 外部故障不反复拖慢主流程 |
+| 异常兜底 | 业务包抛出的任何异常（包括类找不到、栈溢出）在运行时边界被捕获并转成 `SpiException` | 平台代码不会收到未知异常 |
+| 加载失败不连坐 | 一个业务包加载或初始化失败，只把它标为失败并告警；只有标记为「关键」的业务包（如唯一的支付提供方）失败才阻止应用就绪 | 一个包的问题不让应用起不来 |
+| 开关 | 按业务包、按 SPI、按业务身份三个粒度可以随时停用，停用后走父身份的实现或平台默认实现 | 试验性业务出问题时一键撒回 |
+| 灰度 | 新版本业务包可以只对某个业务身份或按比例生效 | 允许带着一定风险快速上线验证 |
+
+需要说明的限制：同一个 JVM 里做不到完全隔离。业务包把内存吃光、写了不响应中断的死循环、调用 `System.exit`，仍然会影响整个应用。对应做法：
+
+- 上线前的 TCK 加一组「坏行为」检查（禁用 `System.exit`、禁止自建线程、禁止反射访问平台类），用静态扫描拦截。
+- 调用器设计成位置透明：同一个契约将来可以由另一个进程里的业务包实现（远程代理）。一期不做，等出现不可信或资源消耗大的业务包时再启用，平台调用代码不用改。
+
+### 生命周期
+
+1. **发现**：启动时扫描 `/app/plugins`，读清单，校验契约版本范围。
+2. **加载**：建类加载器，实例化，校验能力声明与端口一致、code 唯一。
+3. **就绪**：健康检查通过后进入可用状态；状态、版本、最近错误在管理后台可见。
+4. **运行**：启用、停用、配置变更都不需要重启。
+5. **升级**：随镜像发布。
+
+**不停机上传与热重载放在二期（已定）。** 一期包随镜像交付、走同一套 CI 门禁，运行时只做启停与配置变更；dev 环境可以开热重载方便调试。二期的规划：
+
+| 项 | 做法 |
+| --- | --- |
+| 入口 | 只在管理后台提供，需要管理员权限加二次验证；bmf 自带的 HTTP 端口不对外开放 |
+| 包的来源 | 只接受 CI 产出并签名的包；上传时校验签名、契约版本范围、TCK 通过记录 |
+| 生效方式 | 先在新类加载器里完整加载并做健康检查，通过后原子切换；旧版本处理完在途调用后卸载；失败保留旧版本（bmf 的插件管理模块已具备） |
+| 灰度 | 先对指定业务身份或按比例生效，观察指标后全量 |
+| 多副本一致 | 包存对象存储，各副本按「包版本清单」拉取；清单变更经配置源下发，保证各副本版本一致 |
+| 回滚 | 清单回退到上一版，各副本自动切回 |
+| 审计 | 谁在什么时候上传、启用、回滚了哪个版本 |
+| 前置条件 | 一期的静态加载稳定运行；包的类加载器卸载经过泄漏测试（反复加载卸载后内存不增长） |
+
+## 配置：业务身份到实现与参数的绑定
+
+每个业务身份可以指定链路上各项能力用哪个业务包、带什么参数。没写的项从父身份继承。
+
+```yaml
+shop:
+  biz:
+    identities:
+      2c:
+        capabilities:
+          tax:       { provider: stripe-tax }
+          messaging: { providers: [ses, twilio] }
+      vsmall.2c:
+        capabilities:
+          payment:
+            providers: [stripe, paypal]
+            settings:
+              stripe: { connection: stripe-vsmall, statementDescriptor: VSMALL }
+          logistics: { provider: easypost, settings: { connection: easypost-main } }
+      self.vsmall.2c:
+        settings:
+          returnAddressId: 1
+      dropship.self.vsmall.2c:
+        capabilities:
+          supply: { providers: [cj, manual], routing: priority }
+        extensions:
+          FulfillmentHandler: dropship
+      s1024.vsmall.2c:                      # 二期：入驻商家用自己的收款账号
+        capabilities:
+          payment:
+            settings:
+              stripe: { connection: stripe-s1024 }
+
+    connections:
+      stripe-vsmall: { provider: stripe, environment: PRODUCTION, credentialRef: secret:prod/stripe/vsmall }
+      stripe-s1024:  { provider: stripe, environment: PRODUCTION, credentialRef: secret:prod/stripe/s1024 }
+```
+
+规则：
+
+- **合并**：从根到当前身份逐层覆盖，按键合并；列表（如 `providers`）整体替换，不做拼接。合并结果在加载时算好并缓存，调用时不再逐层查。
+- **收款账号这类敏感信息只写引用**：配置里是连接名与凭证引用，明文在 Secrets Manager，由平台取出后通过 `CredentialAccessor` 交给业务包。
+- **校验后生效**：每次变更先整体校验（引用的业务包存在且就绪、连接存在、必填参数齐全、每个可下单的身份都能解析出支付与履约），通过后整体替换；校验失败保留旧配置并告警。
+- **留痕**：每次变更记录版本、操作人、前后差异，可回滚到上一版。
+- **配置源可换**：运行时只依赖 `BizConfigSource` 接口。一期用现有的配置方式（配置文件加 `sys_config` 表，后台可改）；以后加一个 Nacos 实现，监听变更后走同一套校验与替换流程。配置源本身也是一个 SPI。
+- **已下单的订单不受配置变更影响**：订单上已记录选中的提供方与连接，后续操作按单据定向。
+
+## 迁移方案与落地计划
+
+### 现有 SPI 怎么迁
+
+| 现有 | 迁移后 | 要点 |
+| --- | --- | --- |
+| common-core 的 `@Extension`、`@ExtensionPointSpec`、`ExtensionMatch`、`TagContext` | 移入 `shop-spi-base`；`TagContext` 并入 `BizContext` 的场景；匹配表达式增加业务身份条件 | 8 个扩展点的语义与现有单测保持不变 |
+| common 的 `ExtensionExecutor` | 由 `shop-spi-runtime` 取代；过渡期保留同名门面，内部转调新运行时 | 调用点分批改，改完删门面 |
+| 现有 15 个左右扩展实现（大件拆单、锂电池指示等） | 属于某个场景的归入场景包，其余归入「平台默认包」，随平台一起构建，挂在根身份 | 它们是平台通用规则 |
+| `PaymentProvider` 与 Stripe、PayPal 实现 | `shop-spi-payment` 加 `shop-plugin-payment-stripe`、`-paypal` | 接口拆端口；`stripe-java` 移出平台 classpath；熔断包装类删除 |
+| `LogisticsProvider` 与 EasyPost | `shop-spi-logistics` 加 `shop-plugin-logistics-easypost` | 已有能力声明，改动最小 |
+| `TaxProvider` 与 Stripe Tax | `shop-spi-tax` 加 `shop-plugin-tax-stripe` | 补 `descriptor()`；备用税率表作为平台默认实现保留 |
+| `ChannelProvider`（SES、Twilio）、`SupportProvider` | `shop-spi-messaging`、`shop-spi-support` 加对应业务包 | — |
+| 供应链、选品、引流设计里的三套 SPI | 直接按本规范实现，不再各自建注册表 | 模块改名见「子系统联通性评审与优化建议」 |
+| 设计里的集成工具包（integration-kit） | 并入 `shop-spi-base`（接口）与 `shop-spi-runtime`（实现） | 凭证、预算、错误分类只有一份 |
+
+### 模块布局
+
+```text
+spi/
+  shop-spi-base              BizIdentity、BizContext、CallContext、SpiException、注解、值对象
+  shop-spi-payment | -logistics | -tax | -messaging | -support | -supply | -trend | -publish | -ai | -trade ...
+  shop-spi-tck               各契约的测试套件
+  shop-spi-runtime           基于 bmf：加载、路由、隔离、配置、观测；只有平台依赖它
+plugins/
+  shop-plugin-payment-stripe | -paypal | shop-plugin-logistics-easypost | shop-plugin-supply-cj | ...
+scenes/
+  shop-scene-oversize | shop-scene-gift | shop-scene-lithium
+```
+
+### 计划
+
+实施顺序、任务卡与验收以 [总控执行计划](../../../plans/platform-spi-master.md) 为准，这里只保留步骤与计划任务的对应关系。
+
+| 步骤 | 内容 | 计划任务 | 说明 |
+| --- | --- | --- | --- |
+| 1 | `shop-spi-base`；业务身份模型与解析器；订单及下游单据加 `biz_code` 并回填；事件与日志带身份 | A1–A7 | 不改变任何行为。越晚做回填越麻烦，最先做 |
+| 2 | bmf 改造（继承方向、跨包查找、类加载、故障隔离、配置、提供方选择器、观测）；`shop-spi-runtime`；JDK 25 与 Spring 7 验证 | P2、B1–B6、R1、R2 | 在 bmf 仓库做，带单测与隔离用例（依赖冲突、超时、加载失败） |
+| 3 | 现有 8 个扩展点迁到新运行时；场景包；门禁 | R3–R6 | 现有单测作为回归 |
+| 4 | 供应链（CJ、人工）、选品来源、发布、AI 模型按新规范直接实现成接入包 | S、X、G、N 各泳道 | 新代码没有迁移成本，也是对运行时最好的验证 |
+| 5 | 消息、客服工具、物流、税迁移 | M1–M4 | 先迁风险低的 |
+| 6 | 支付迁移 | M5 | 放在渠道迁移的最后；2026-11-15 决定在上线前完成：12/11 前合并，在 staging 运行一周，保留切回旧实现的开关 |
+| 7 | Nacos 配置源、不停机上传、进程外的包 | Z1–Z3 | 二期，只出设计 |
+
+### 已确认的事项
+
+- [x] 履约形态按「身份加场景」分工，横向复用的规则做成场景包（2026-11-14）。
+- [x] 生产环境不停机上传放在二期，本页已给规划（2026-11-14）。
+- [x] 实施顺序：先做订单加 `biz_code`（2026-11-14）；改动现有链路的工作（含支付迁移）全部在上线前完成（2026-11-15，取代此前「支付迁移避开上线窗口」的安排）。
+- [x] 业务身份的分段（`[业务形态.]商家.站点.模式`）与初始身份树按本页执行（2026-11-15）。
+- [x] bmf 保持独立仓库，经 Maven 远程仓库版本化发布（2026-11-15）。
