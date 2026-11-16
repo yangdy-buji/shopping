@@ -899,7 +899,7 @@ test.describe("管理后台写操作", () => {
     await expect(modal).toBeVisible();
     // 公网地址未配置时必填；用规划的开放平台域名（发布前协调人可按实际地址重新暂存）
     const url = modal.getByLabel("公网地址");
-    if (await url.isVisible()) await url.fill("https://open.voyageseekllc.com");
+    if (await url.isVisible()) await url.fill("https://open.vsmall.cc");
     const staged = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === base);
     await modal.getByRole("button", { name: button("暂存") }).click();
     const res = await staged;

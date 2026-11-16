@@ -6,12 +6,12 @@
 # 把 GATEWAY_TLS_DIR 指向该目录）。已有 CA 时复用（浏览器只需信任一次），叶证书每次重签。
 # 最后打印 SwitchHosts 需要的 hosts 行与信任 CA 的命令（本脚本不改 /etc/hosts、不改钥匙串）。
 #
-#   scripts/ops/gen-local-certs.sh                         # 基础域名 voyageseekllc.com
+#   scripts/ops/gen-local-certs.sh                         # 基础域名 vsmall.cc
 #   scripts/ops/gen-local-certs.sh --base example.test --out /path/to/dir
 # 依赖：openssl（LibreSSL 3.x / OpenSSL 1.1.1+）。退出码：0 成功；2 参数错误。
 set -euo pipefail
 
-BASE=${SHOP_BASE_DOMAIN:-voyageseekllc.com}
+BASE=${SHOP_BASE_DOMAIN:-vsmall.cc}
 OUT=""
 DAYS=825
 usage() { sed -n '2,12p' "$0"; exit 2; }

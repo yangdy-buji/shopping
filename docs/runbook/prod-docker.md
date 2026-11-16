@@ -12,7 +12,7 @@
 | 版本记录 | `~/.config/yuanyuan/prod.releases`（每次成功部署的短 sha，回滚取 N−1） |
 | 备份 | `scripts/ops/mysql-backup.sh full` 每日、`binlog` 每 5 分钟；恢复演练 `scripts/ops/restore-drill.sh`（第 6 节） |
 | 告警 | Grafana（lgtm）邮件联系点 → `alert@voyageseekllc.com`，SMTP 从 secrets 读取（[alerting.md](alerting.md)） |
-| 域名 | `www` / 裸域 / `admin` / `open` / `hooks` / `static` / `media` / `ops` `.voyageseekllc.com`，按 `SHOP_BASE_DOMAIN` 推导；DNS 在 Cloudflare（[domains.md](domains.md)） |
+| 域名 | `www` / 裸域 / `admin` / `open` / `hooks` / `static` / `media` / `ops` `.vsmall.cc`，按 `SHOP_BASE_DOMAIN` 推导；DNS 在 Cloudflare（[domains.md](domains.md)） |
 
 ## 1. 主机要求
 
@@ -50,7 +50,7 @@ TLS 与域名（[domains.md](domains.md)）：网关只渲染域名虚拟主机�
 
 1. **主机准备**：安装 Docker 与上表工具；`git clone` 仓库到部署用户目录；设置 `vm.max_map_count`；建备份目录 `sudo install -d -o $USER -m 700 /var/backups/shop-prod`。
 2. **自托管 runner**：按 [self-hosted-runner.md](self-hosted-runner.md) 的注册步骤在生产主机安装 runner，名称 `shop-prod-1`，`--labels shop-prod`（不要加 `dev-local`）；仓库 Settings → Environments 新建 `production`，配置 Required reviewers（至少 1 人），Deployment branches 选 `main`。
-3. **DNS 与证书**：按 [domains.md](domains.md) 第 5 节在 Cloudflare 建 `@`、`www`、`admin`、`open`、`hooks`、`static`、`media` 记录（橙云）并设 Full (strict)；源站证书放到 `/etc/shop/tls/`（`GATEWAY_TLS_DIR`）。基础域名不是 `voyageseekllc.com` 时改 `prod.env` 的 `SHOP_BASE_DOMAIN`。
+3. **DNS 与证书**：按 [domains.md](domains.md) 第 5 节在 Cloudflare 建 `@`、`www`、`admin`、`open`、`hooks`、`static`、`media` 记录（橙云）并设 Full (strict)；源站证书放到 `/etc/shop/tls/`（`GATEWAY_TLS_DIR`）。基础域名不是 `vsmall.cc` 时改 `prod.env` 的 `SHOP_BASE_DOMAIN`。
 4. **填写 secrets**：按第 4 节在 `~/.config/yuanyuan/prod.secrets` 写入第三方密钥与主机配置（`chmod 600`）。内部随机密钥不用填，首次部署自动生成。
 5. **预检**：`scripts/deploy-prod.sh --check`。缺项会全部列出并以退出码 3 拒绝；Grafana SMTP 未配置只警告。
 6. **部署**：GitHub Actions → `deploy-prod` → Run workflow，填完整 sha（`git rev-parse origin/main`）与确认词 `shop-prod`，审批人批准后执行。也可在主机上手动：`git switch --detach <sha> && scripts/deploy-prod.sh --sha <sha>`。

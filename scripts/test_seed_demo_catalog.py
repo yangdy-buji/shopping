@@ -35,22 +35,22 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(sd.guard_target("dev", "http://localhost:8001"), "localhost")
         self.assertEqual(sd.guard_target("dev", "http://127.0.0.1:8001"), "127.0.0.1")
         self.assertEqual(sd.guard_target("staging", "http://[::1]:9001"), "::1")
-        self.assertEqual(sd.guard_target("dev", "https://admin.dev.voyageseekllc.com:8443"), "admin.dev.voyageseekllc.com")
-        self.assertEqual(sd.guard_target("staging", "https://admin.staging.voyageseekllc.com"), "admin.staging.voyageseekllc.com")
-        for url in ("https://admin.voyageseekllc.com", "https://admin.example.com", "http://10.0.0.5:8001",
+        self.assertEqual(sd.guard_target("dev", "https://admin.dev.vsmall.cc:8443"), "admin.dev.vsmall.cc")
+        self.assertEqual(sd.guard_target("staging", "https://admin.staging.vsmall.cc"), "admin.staging.vsmall.cc")
+        for url in ("https://admin.vsmall.cc", "https://admin.example.com", "http://10.0.0.5:8001",
                     "http://shop-admin.internal", "ftp://localhost", "localhost:8001", "https://dev.com"):
             with self.subTest(url=url), self.assertRaises(sd.Refused):
                 sd.guard_target("dev", url)
 
     def test_dev_env_must_not_point_at_staging_host(self) -> None:
         with self.assertRaises(sd.Refused):
-            sd.guard_target("dev", "https://admin.staging.voyageseekllc.com")
+            sd.guard_target("dev", "https://admin.staging.vsmall.cc")
 
     def test_main_refuses_prod_before_any_request(self) -> None:
         err = io.StringIO()
         with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(sd.main(["--env", "prod", "--admin", "https://admin.voyageseekllc.com"]), 2)
-            self.assertEqual(sd.main(["--env", "dev", "--admin", "https://admin.voyageseekllc.com"]), 2)
+            self.assertEqual(sd.main(["--env", "prod", "--admin", "https://admin.vsmall.cc"]), 2)
+            self.assertEqual(sd.main(["--env", "dev", "--admin", "https://admin.vsmall.cc"]), 2)
         self.assertIn("拒绝", err.getvalue())
 
 

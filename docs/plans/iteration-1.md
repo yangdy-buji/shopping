@@ -34,6 +34,6 @@
 | Google 登录 | 完整实现，测试用模拟身份提供方 | 用户提供 OAuth 客户端后写入环境变量 |
 | Apple 登录 | 接口与模型预留 | Apple 开发者账号（D-U-N-S） |
 | EasyPost 地址校验 | 适配器 + 录制响应的单测，运行时用本地桩 | 用户提供测试 key（EASYPOST_API_KEY） |
-| 技能包公网地址 open.<平台域名> | dev 上由 web-open 提供同一路径 | 平台正式域名 |
+| 技能包公网地址 open.vsmall.cc | dev 上由 web-open 提供同一路径 | 平台正式域名 |
 
 以上 MinIO、Mailpit 替代 LocalStack 为用户确认的设计变更（2026-11-01），已记入 docs/design-changes/iteration-1.md。

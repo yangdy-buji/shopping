@@ -89,6 +89,7 @@ dev `5eeb39a` 上用 9 个预置角色（10 个一次性账号）在 Chrome 走�
 | P0 | **律师审阅**（含 DMCA 指定代理人登记） | 清单 `docs/legal/review-checklist.md`，事项见附录 A 与 D1。代理人须在美国版权局登记后才有避风港保护，登记后在后台 CMS 改政策页（政策页已进 CMS） |
 | P0 | **VS Mall 改版图片授权**（2026-11-11 新增） | 买家站首屏 `frontend/buyer-web/public/brand/home.webp`、服饰故事区 `apparel.webp`，以及 dev 演示数据的 12 张商品图，均取自官网 voyageseekllc.com，官网自注“Representative photo of a similar item”（同类商品示意图）。**正式上线前确认授权或换成实拍图**（后台商品编辑换图；品牌图替换 `public/brand/` 后重新构建买家站镜像） |
 | P0 | **配送政策第 2 版律师审阅**（2026-11-11 新增） | 已按官网口径发布（迁移 V202612226603：$5.95 / 满 $75 免运费 / 加急 $14.95 / 1–3 个工作日发出 / 30 天退货），未群发政策变更通知。与上面的律师审阅一并进行，确认按非重大变更处理是否可以（附录 D4 #664 / #679） |
+| P0 | **平台域名切换到 vsmall.cc**（2026-11-14 新增，变更 5-#786） | 代码与文档的基础域名已改为 vsmall.cc，**下次部署前**须完成：Cloudflare 建 `@`、`www`、`admin`、`open`、`hooks`、`static`、`media` 记录并放源站证书（`docs/runbook/domains.md` 第 5 节）；SES 验证发件域 vsmall.cc（SPF / DKIM / DMARC），否则 system@vsmall.cc 发不出邮件；本机按新域名重新生成自签证书，更新 `~/.config/yuanyuan/staging.secrets` 的 `GATEWAY_TLS_DIR` 与 /etc/hosts。告警、客服邮箱仍是 @voyageseekllc.com，是否迁到 @vsmall.cc 由你决定 |
 | P1 | **支付后台商家显示名改为 VS Mall**（2026-11-11 新增） | 需你在第三方后台操作：PayPal 的品牌名（部署环境变量 `PAYPAL_BRAND_NAME`，结算弹窗与买家对账单显示）、Stripe Dashboard 的 Public business name 与 Statement descriptor（买家信用卡账单显示）。改名后买家才不会在账单上看到旧名称 |
 | P1 | **财务** | ① 已登记州 `tax.registered-states` **上线前必填**（为空时备用税率对所有州照算）；② 期初库存，须先于第一笔采购入库；③ 应付采购款科目与供应商付款分录；④ COGS 口径；⑤ 邮编前缀备用税率表（5-#538）；⑥ 审计留存分类（5-#547，与律师一起）。事项见附录 B 与 D2 |
 | P1 | **EasyPost 测试 key** | 复演面单与轨迹，核实退回原因的真实取值。`docs/runbook/easypost-test-mode.md` |
