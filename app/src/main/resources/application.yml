@@ -146,6 +146,29 @@ shop:
     # 可信代理网段（CIDR，逗号分隔）：只有来自这些地址的请求才采信 X-Forwarded-*；来源 IP 取 X-Forwarded-For 最右侧的不可信地址。
     # 默认回环与 Docker 内网（dev / staging 网关）；生产改为负载均衡所在子网（迭代 4 #120）
     trusted-proxies: ${TRUSTED_PROXIES:127.0.0.0/8,::1/128,172.16.0.0/12,192.168.0.0/16}
+  auth:
+    # 员工登录方式（变更 5-#785）：LOCAL 本地账号（默认）| PASSPORT 走 Passport OIDC + 强验证（PASSPORT 须配 shop.passport.issuer，否则启动失败）
+    staff-mode: ${STAFF_AUTH_MODE:LOCAL}
+    break-glass:
+      # 本地应急账号：Passport 不可用时的最后手段，默认关闭；每次应急登录写审计并通知 notify（逗号分隔邮箱，为空只记 WARN）。见 docs/runbook/passport-staff-login.md
+      enabled: ${STAFF_BREAK_GLASS_ENABLED:false}
+      notify: ${STAFF_BREAK_GLASS_NOTIFY:}
+  passport:
+    issuer: ${PASSPORT_ISSUER:}
+    client-id: ${PASSPORT_CLIENT_ID:}
+    client-secret: ${PASSPORT_CLIENT_SECRET:}
+    # 回调与退出回跳用 admin.{base} 推导：https://admin.{base}/api/admin/v1/auth/passport/callback
+    redirect-uri: ${PASSPORT_REDIRECT_URI:}
+    post-logout-redirect-uri: ${PASSPORT_POST_LOGOUT_REDIRECT_URI:}
+    console-url: ${PASSPORT_CONSOLE_URL:}
+    # 启动后把权限目录与预设角色登记到 Passport（PASSPORT 模式下总是登记；LOCAL 下开启用于切换前先送目录），失败只记 WARN
+    catalog-sync: ${PASSPORT_CATALOG_SYNC:false}
+    # 本应用在 Passport 的应用键
+    app-key: ${PASSPORT_APP_KEY:shopping}
+  # 构建信息（可选）：Passport 目录版本 = <version>+<commit>.<目录内容摘要>，未配置时只用摘要
+  build:
+    version: ${SHOP_BUILD_VERSION:}
+    commit: ${SHOP_BUILD_COMMIT:}
   # 浏览器可达的公网地址：域名方式由部署公共函数推导（www / admin / open.{base}，docs/runbook/domains.md），本机为 localhost 端口
   buyer-web:
     # 内容发布即失效买家站缓存（变更 iteration-5 #526）；任一为空则不调用，买家站靠 60 秒过期
@@ -350,6 +373,22 @@ spring:
     enabled: true
 shop:
   role: migrate
+
+---
+# staff-import 角色：员工迁移到 Passport 的一次性命令（变更 5-#785，docs/runbook/passport-staff-login.md），执行一个子命令后退出。
+# 不迁移（schema 由 migrate 角色负责），不开 Web 端口；报告写到 shop.staff-import.report-dir（容器内须挂卷）
+spring:
+  config:
+    activate:
+      on-profile: staff-import
+  main:
+    web-application-type: none
+  flyway:
+    enabled: false
+shop:
+  role: staff-import
+  staff-import:
+    report-dir: ${STAFF_IMPORT_REPORT_DIR:target/staff-import}
 
 ---
 # 本地开发：docker compose 起依赖（MySQL、Redis、OpenSearch），启动时自动迁移，日志用可读格式

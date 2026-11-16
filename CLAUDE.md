@@ -22,7 +22,7 @@
 - 事件：一期不用 MQ，用 Spring Modulith 事件发布登记（与业务同事务落库、失败重试）；事件名以设计文档“系统交互”§5 的事件目录为准；事件类放在 shop-events 的 `com.yuanyuan.events.{发布模块}`，只有发布模块能构造。
 - 定时任务：Spring 调度 + ShedLock；截止时间以业务表字段为准，扫表 + 读时判定（见“超时与定时任务”专题）。
 - 配置：Parameter Store + Secrets Manager；可热调参数放 `sys_config` 表，功能开关放 `feature_flag` 表。一期不引入 Nacos、XXL-JOB、RocketMQ、K8s。
-- 接口模块：web-buyer（/api/buyer/v1）、web-admin（/api/admin/v1）、web-open（/open/…，发品协议与 MCP）、web-hook（/webhooks/…）。外部渠道只经 channel-payment（Stripe、PayPal 直连）、channel-logistics（EasyPost）、channel-tax（Stripe Tax）、channel-messaging（SES、Twilio）、channel-open（客服工具）接入。
+- 接口模块：web-buyer（/api/buyer/v1）、web-admin（/api/admin/v1）、web-open（/open/…，发品协议与 MCP）、web-hook（/webhooks/…）。外部渠道只经 channel-payment（Stripe、PayPal 直连）、channel-logistics（EasyPost）、channel-tax（Stripe Tax）、channel-messaging（SES、Twilio）、channel-open（客服工具）接入。例外（变更 5-#785）：员工身份与权限来源 Passport（内部身份提供方，不是外部渠道）由 user 模块 `PassportServiceClient` 直接调用（目录登记、成员对账、迁移导入），web-admin 直接做 OIDC 登录。
 - 前端：`frontend/buyer-web`（Next.js App Router）、`frontend/admin-web`（React + Vite + Ant Design，管理后台按角色菜单）。
 - 部署：AWS ECS Fargate，同一镜像分 web 与 worker 两种角色；基础设施 Terraform（`infra/`）；CI 用 GitHub Actions。
 
@@ -76,3 +76,4 @@
 - 2026-11-14 应付 $0.01–$0.49 时银行卡不可用、只走 PayPal 并提示；设价低于 $0.50 给不拦截提示（Agent 发品协议不含价格，不加校验）（5-#782）。
 - 2026-11-14 零元单页面文案：不提示税为估算、取消后不显示 Refunded / Paid（5-#783）。
 - 2026-11-15 handoff 更新（11-14 进展、上线前配置补零元单上限）；游客合并保留买家参数补测（5-#784）。
+- 2026-11-15 管理后台员工登录与权限接入 Passport（分支 feat/passport-staff-login，变更 5-#785，计划 `docs/plans/passport-sso-rbac.md`）：代码、迁移命令 `staff_import`、应急账号与 runbook（`docs/runbook/passport-staff-login.md`）已完成，默认仍是 `LOCAL` 模式；预发演练与生产切换待用户事项，见 `docs/handoff.md`。

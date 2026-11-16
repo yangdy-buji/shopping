@@ -212,7 +212,7 @@ class BuyerAdminServiceTest {
     @Test
     void refreshBuyerSessionRevokesWhenTheAccountCanNoLongerSignIn() {
         UserAccounts accounts = mock(UserAccounts.class);
-        AuthService auth = new AuthService(null, accounts, null, sessions, null, null, null, null, clock);
+        AuthService auth = new AuthService(null, accounts, null, sessions, null, null, null, null, null, clock);
         UserRow ok = user("NORMAL", 0);
         when(accounts.get(7L)).thenReturn(ok);
         assertThat(auth.refreshBuyerSession(7L)).isEqualTo(Optional.of("Jane"));

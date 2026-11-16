@@ -14,6 +14,10 @@
 - `AuthApi`：邮箱验证码（发送 / 校验即登录或注册）、社交登录（身份已由 web-buyer 按 OIDC 校验）与同邮箱绑定确认、设备登录记录（新设备提醒、会话列表、远程登出、“不是我”链接）、员工登录（Argon2id + 强制 TOTP，首次绑定）与改密
 - `BuyerApi`：买家资料、地址簿（最多 20 个，条件更新）、`addressForOrder`（交易写快照）、`verifyAddress`（经 channel-logistics，渠道不可用时降级为提示核对）
 - `AdminAccountApi`：员工账号、角色、权限点目录（`Permissions`，随代码发布、启动时同步）；停用与改角色立即清除其会话
+- `StaffDirectoryApi`（变更 5-#785）：Passport 主体与本地影子账号的目录——`resolveForLogin(sub, email, name)`、`applyMember`、`findBySubject`；邮箱冲突抛 `USER_STAFF_SUBJECT_CONFLICT`，应急账号永不关联
+- `PassportApi`：调用 Passport 服务接口（client_credentials 令牌缓存；目录登记、成员读取与单成员读取、外部 ID 回写、导入与激活）；失败抛 `PassportCallException`，日志不含令牌与密钥
+- `StaffSessionRevoker`：先写删会话标记再删员工全部会话，供安全事件、对账、停用调用
+- `StaffAuthProperties`（`shop.auth.staff.mode` = `LOCAL` / `PASSPORT`、`shop.auth.break-glass.*`）与 `PassportProperties`（`shop.passport.*`）：均在 api 包，user 与 web-admin 共读。切换步骤见 `docs/runbook/passport-staff-login.md`
 - `AuditApi`：敏感操作审计（operation_log，只追加，按 requestId 幂等）
 - `OpenApiKeyApi`（open-auth 一期：商家 API Key）：`create` / `revoke` / `rotate`（新旧并存 overlap）/ `list` / `authenticate`（web-open 调用）。Key 格式 `yy_live_<8 位>_<43 位>`，库里只存前缀与 HMAC-SHA256（`shop.security.hmac-key`），明文只在创建与轮换时返回一次；过期读时判定并置 EXPIRED，last_used_at 每分钟最多写一次；创建 / 吊销 / 轮换记审计（open:key:*）。放在 `user.api` 而非设计的 `user.api.open`（Modulith 命名接口不覆盖子包）
 - 权限点新增 `open:manage`（发品协议 API Key，敏感）；迭代 2 切片 1 新增 `inventory:warehouse`（仓库与选仓规则）、`fulfillment:setting`（物流与发货设置）
@@ -47,7 +51,7 @@
 
 ## 禁止事项
 - 不访问其他模块的内部包、不读写其他模块的表、不跨模块 join
-- 不得直接访问外部系统，外部调用一律经 channel 模块；不得调用接口模块（web-*）
+- 不得直接访问外部系统，外部调用一律经 channel 模块；不得调用接口模块（web-*）。唯一例外：Passport（内部身份提供方）由 `application/PassportServiceClient` 直接调用（变更 5-#785）
 
 ## 迭代 4 切片 2
 - 权限点追加 `payment:dispute`（拒付跟进，敏感）、`payment:dispute:accept`（接受拒付复核，敏感）；迁移 V202612215004 授给预置财务角色（变更 iteration-4 #42）
@@ -154,3 +158,29 @@
 ## 结算与浏览体验 C1（变更 iteration-5 #732–#733）
 - `BuyerService.validate`（saveAddress 新建 / 编辑与 verifyAddress 共用）：州与 ZIP 格式通过后按 `ShippingZoneQueryApi.stateOfZip` 推导所属州，不一致 → 400 `fields.postalCode` = `user.address.zipStateMismatch`；未知前缀放行；`addressForOrder` 不校验（存量地址下单不拦）
 - 测试 `application/BuyerAddressZipStateTest`；app `AccountFlowIntegrationTest`（CA + 10001）
+
+## 员工登录接入 Passport · Task 2（变更 5-#785）
+- `api/PassportProperties`（`shop.passport.*`，由 web-admin 移入 user api，web-admin 与 user 共读；新增 `app-key` 默认 shopping；toString 不输出 client_secret）；`application/PassportConfiguration` 在本模块注册 `StaffAuthProperties`、`PassportProperties`
+- `domain/PresetRoles`：11 个预设角色（本地 id → Passport 稳定键、名称、权限码），按全部迁移后的 admin_role 预置行整理；app `user/PresetRolesTest` 跑完全部迁移后逐行比对（改授权迁移须同步本类）
+- `PassportApi`（`application/PassportServiceClient`）：client_credentials 取令牌（Basic 认证，scope `rbac.catalog rbac.read`，导入与激活 `rbac.import`），按 scope 缓存到过期前 60 秒（expires_in < 120 秒时只缓存一半，缺失不缓存）、401 或 403 insufficient_scope 时丢弃重取一次；响应解析失败抛 `PassportCallException(invalid_response)`；DTO 的 toString 邮箱一律掩码；HTTP 连接与读取超时 5 秒；失败抛 `PassportCallException(status, error)`；日志与异常不含令牌与 client_secret。**例外**：本模块直接调用外部系统（Passport），由实施计划指定，不经 channel 模块
+- `application/CatalogRegistration`（web 角色，ApplicationReadyEvent 后虚拟线程执行）：PASSPORT 模式或 `shop.passport.catalog-sync=true` 时登记目录，失败只记 WARN；LOCAL 且未开 catalog-sync 不访问 Passport。请求体 `application/PassportCatalog`：PASSPORT 模式不含 system:account、system:role，不发 admin 预设；版本 = `shop.build.version`+`shop.build.commit`.`<内容摘要 12 位>`（未配构建信息时只用摘要；摘要覆盖权限与预设，模式切换时版本随之变化）
+- 测试：`application/PassportCatalogTest`、`application/PassportServiceClientTest`（令牌缓存时长、导入报告与 Passport ImportDtos 的 JSON 往返、邮箱掩码）；app `PassportCatalogIntegrationTest`、`user/PresetRolesTest`
+
+## 员工身份接入 Passport · 影子账号（变更 5-#785，计划 Task 4，规格 §7.3）
+- `StaffDirectoryApi`（`application/StaffDirectoryService`）：`resolveForLogin(sub, email, name)` 按 `idp_subject` 找；找不到时同邮箱且 `idp_subject` 为空的本地账号按条件更新关联；同邮箱已有别的 sub 抛 `USER_STAFF_SUBJECT_CONFLICT`（409）并记 ERROR（掩码邮箱、sub 前 8 位），不覆盖；都没有则建影子账号（`password_hash='!passport'`、ACTIVE、不要求改密、无 TOTP）。唯一键冲突（并发首次登录）后重读（库为 READ COMMITTED）。`applyMember` 同步邮箱、姓名、状态（`accountEnabled && ACTIVE` 为 ACTIVE，否则 DISABLED），状态变化记审计 `system:account:sync`（SYSTEM / 0），不删会话（调用方按 `Change.statusChanged` 处理）；`findBySubject`
+- 外部 ID 回写 `PassportApi.putExternalId`：事务提交后（无事务时立即）在虚拟线程里发起，失败只记 WARN；`resolveForLogin` 每次都回写，`applyMember` 只在 externalId 不一致时回写
+- PASSPORT 模式下 `AdminAccountService` 的 createAccount / assignRoles / saveRole / resetCredentials / disable / enable 抛 `USER_MANAGED_BY_PASSPORT`（409）；`break_glass = 1` 的账号仍可本地重置，重置时经 `BreakGlassPolicy.notifyReset` 给 notify 邮箱发 `BREAK_GLASS_RESET`（每次一个请求号）；`listBreakGlassAccounts` 供后台“员工账号 / 应急账号”一节
+- 应急账号（`break_glass = 1`）永不按邮箱关联到 Passport sub：同邮箱登录或同步按 `USER_STAFF_SUBJECT_CONFLICT` 拒绝（`linkSubject` 也带 `break_glass = 0` 条件）；`applyMember` 自开事务，遇死锁 / 锁等待超时整笔重试一次（调用方已在事务中时不重试）
+- 迁移 V202612228801：`admin_account.break_glass`、唯一索引 `uk_admin_account_idp_subject`
+- 测试：app `StaffDirectoryIntegrationTest`
+
+## 员工身份接入 Passport · 对账（变更 5-#785，计划 Task 6，规格 §7.7）
+- `application/StaffReconcileJob`（worker，`user.staff-reconcile`，每 15 分钟 `0 11/15 * * * *`，ShedLock，可手动执行）：PASSPORT 模式下按 `updatedSince = 上次成功时间 - 5 分钟`（无记录则全量）先拉完全部页（每页 500）再逐个 `applyMember`；映射为 DISABLED 的（不论本轮状态是否变化，删会话幂等）在 applyMember 提交后 `StaffSessionRevoker.revoke`（先写删会话标记再删会话），删会话失败记 ERROR、继续处理但本轮不推进游标（下一轮补删）；翻页上限 200 页，超过记 ERROR 并抛出；LOCAL 模式不访问 Passport，只报心跳
+- 角色变更：`applyMember` 比较影子账号上的“角色键（排序去重）+ 映射后状态”SHA-256 指纹 `passport_access_fp`（迁移 V202612228951），结果在 `Change.accessChanged`；还没有基线时只记基线（登录回调按 ID Token `authz.roles` 调 `baselineAccess`，已有基线不覆盖）。指纹变化时对账、事件、客服坐席列表都删会话，删成功后才 `acknowledgeAccess` 记新指纹（删失败下一轮还能看到）；只是 updatedAt 变化不删。角色内容（某角色的权限）变更不改成员 updatedAt，对账看不到，只靠事件
+- 游标表 `staff_reconcile_state`（迁移 V202612228851）：记本轮开始时间；拉取失败或非业务异常时抛出、不推进；单个成员的 `BizException`（如邮箱冲突）记 ERROR（sub 前 8 位 + 错误码）、计逐条失败，退而 `applyStatus` 只同步状态（停用照删会话、指纹照比较，同事件路径），游标照常推进；删会话失败压住游标时本轮最后抛出（不报心跳成功）
+- 测试：app `StaffReconcileIntegrationTest`
+
+## 员工身份接入 Passport · 应急账号（变更 5-#785，计划 Task 8，规格 §7.8）
+- `application/BreakGlassPolicy`：LOCAL 模式本地登录照常（应急账号无区别）；PASSPORT 模式开关 `shop.auth.break-glass.enabled` 开启时 `AdminCredentials.login / enroll` 只接受 `break_glass = 1`，其余账号在 Argon2 比对之后、绑定 TOTP 之前按 `AUTH_LOGIN_FAILED`（与密码错相同，不暴露谁是应急账号）；开关每次现读
+- `AdminLoginResult.breakGlass` 为 true 时接口层改用 `AuthApi.recordBreakGlassLogin`（`@Transactional`：复核仍是 ACTIVE 应急账号 → auth_session → 审计 `system:break-glass:login` → 给 `shop.auth.break-glass.notify` 每个邮箱 sendNow `BREAK_GLASS_LOGIN`，提交后发送；requestId 按收件人邮箱哈希区分，因 recipientId 为 0）；通知列表为空只记 WARN。会话 2 小时与 `shop.breakGlass` 属性在 web-admin `AdminAuthController`
+- 运维：`docs/runbook/passport-staff-login.md`“应急账号”；测试 app `BreakGlassIntegrationTest`、`application/AdminCredentialsTest`

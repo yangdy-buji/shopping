@@ -68,7 +68,18 @@ public enum UserError implements ErrorCode {
     USER_BUYER_STATUS_CONFLICT(
             ErrorCategory.CONFLICT, "This account can't be changed in its current status. Refresh and try again."),
     /** 封禁 / 解封原因必填，最多 255 个字符。 */
-    USER_BAN_REASON_REQUIRED(ErrorCategory.INVALID_ARGUMENT, "Enter a reason of 255 characters or fewer.");
+    USER_BAN_REASON_REQUIRED(ErrorCategory.INVALID_ARGUMENT, "Enter a reason of 255 characters or fewer."),
+    // ---- 员工身份接入 Passport（变更 5-#785） ----
+    /** PASSPORT 模式下员工账号与角色在 Passport 管理，本地写操作拒绝（应急账号的本地重置除外）。 */
+    USER_MANAGED_BY_PASSPORT(
+            ErrorCategory.CONFLICT, "Staff accounts and roles are managed in Passport. Make this change there."),
+    /** Passport 成员的邮箱属于另一个已关联 Passport 的本地账号：拒绝，不覆盖原账号（规格 §7.3，Review Focus 5）。 */
+    USER_STAFF_SUBJECT_CONFLICT(
+            ErrorCategory.CONFLICT,
+            "This email is already linked to another staff account. Please contact an administrator."),
+    /** Passport 不可用（网络、超时、非 2xx）：依赖实时 Passport 数据的后台接口返回 503。 */
+    USER_PASSPORT_UNAVAILABLE(
+            ErrorCategory.UNAVAILABLE, "Passport is unavailable right now. Please try again in a moment.");
 
     private final ErrorCategory category;
     private final String message;

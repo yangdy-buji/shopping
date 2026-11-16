@@ -23,6 +23,8 @@ import org.springframework.web.servlet.LocaleResolver;
  * 没有该 Cookie 时在响应中下发（SameSite=Lax、非 HttpOnly，前端 api-client 读取后放进请求头）。
  * /open（API Key）与 /webhooks（渠道签名）不走会话，也不校验 CSRF。
  * OIDC 回调（/api/buyer/v1/auth/{provider}/callback）不校验：Apple 以跨站 form_post 回调，OAuth 的 state 校验即其 CSRF 防护。
+ * 员工 Passport 登录回调与安全事件（/api/admin/v1/auth/passport/callback、/events，变更 5-#785）不校验：回调凭 state，事件是 Passport
+ * 服务端推送的签名 SET（验签、aud、jti 去重），都不依赖 Cookie 会话。
  * 外部客服工具侧栏（/api/admin/v1/cs/tool-sidebar/{provider}）不校验：服务端到服务端的签名请求（共享密钥 HMAC + 时间窗），不带 Cookie 会话，CSRF 不适用。
  * 邮件一键退订（/api/buyer/v1/notifications/unsubscribe）不校验：RFC 8058 由邮箱服务商发 POST，不带 Cookie；凭签名令牌，只能退订，不依赖会话。
  * CSP 违规上报（/api/buyer/v1/csp-reports）不校验：浏览器按 report-uri 自动 POST，不带令牌头；接口只计数与写掩码日志，不读会话、不改数据。
@@ -37,6 +39,9 @@ public class CsrfFilter extends OncePerRequestFilter {
     private static final Set<String> SAFE = Set.of("GET", "HEAD", "OPTIONS", "TRACE");
 
     private static final Pattern OIDC_CALLBACK = Pattern.compile("^/api/buyer/v1/auth/[a-z]+/callback$");
+
+    private static final Pattern PASSPORT_CALLBACK_OR_EVENTS =
+            Pattern.compile("^/api/admin/v1/auth/passport/(callback|events)$");
 
     private static final Pattern SUPPORT_TOOL_SIDEBAR =
             Pattern.compile("^/api/admin/v1/cs/tool-sidebar/[A-Za-z0-9_-]+$");
@@ -92,6 +97,7 @@ public class CsrfFilter extends OncePerRequestFilter {
                 || ONE_CLICK_UNSUBSCRIBE.equals(p)
                 || CSP_REPORTS.equals(p)
                 || OIDC_CALLBACK.matcher(p).matches()
+                || PASSPORT_CALLBACK_OR_EVENTS.matcher(p).matches()
                 || SUPPORT_TOOL_SIDEBAR.matcher(p).matches();
     }
 

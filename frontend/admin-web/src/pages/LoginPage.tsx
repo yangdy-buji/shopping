@@ -1,23 +1,105 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, Button, Card, Form, Input, QRCode, Typography } from "antd";
+import { errorMessage, passportStartUrl } from "@yuanyuan/api-client";
+import { Alert, Button, Card, Collapse, Form, Input, QRCode, Spin, Typography } from "antd";
 import { useState } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { adminApi, type LoginResponse } from "../api";
 import { t } from "../i18n";
 import { BrandMark } from "../layout/BrandMark";
+import { isPassportMode, useAuthConfig } from "../session";
 
 type Enroll = { enrollToken: string; otpauthUri: string; totpSecret: string };
+
+/** Passport 登录回调失败时 /login?error= 的错误码（PassportLoginController / PassportOidc）。 */
+function callbackErrorText(code: string): string {
+  switch (code) {
+    case "state_invalid":
+      return t("登录请求已失效（可能已超时或在别的窗口打开），请重新登录。");
+    case "token_invalid":
+      return t("Passport 登录未完成或返回的凭证无效，请重新登录。");
+    case "mfa_required":
+      return t("登录管理后台须在 Passport 完成两步验证，请开启两步验证后重新登录。");
+    case "not_member":
+      return t("你的 Passport 账号没有管理后台的访问权限，请联系管理员。");
+    case "account_disabled":
+      return t("你的员工账号已停用或无法关联，请联系管理员。");
+    case "passport_unavailable":
+      return t("Passport 暂时不可用，请稍后重试。");
+    case "session_revoked":
+      return t("登录期间你的账号或权限发生了变化，请重新登录。");
+    case "rate_limited":
+      return t("登录尝试过于频繁，请稍后再试。");
+    default:
+      return t("登录失败，请重新登录。");
+  }
+}
 
 /**
  * 员工登录（API 与鉴权规范 §8）：邮箱 + 密码 + 强制 TOTP。
  * 首次登录先绑定验证器（扫码或手动输入密钥），绑定成功即登录；管理员创建的初始密码须在登录后修改。
+ *
+ * PASSPORT 模式（变更 5-#785）：只显示“使用 Passport 登录”（跳 start，登录后回到原目标）；开放应急登录时另有折叠的本地表单，
+ * 仅应急账号可用。Passport 回调失败回到 /login?error=<code>，显示对应说明。取不到登录方式时显示错误与重试，不默认显示本地表单。
  */
 export function LoginPage() {
-  const navigate = useNavigate();
+  const config = useAuthConfig();
+  const [params] = useSearchParams();
   const location = useLocation();
-  const queryClient = useQueryClient();
   const from = (location.state as { from?: string } | null)?.from ?? "/";
+  const callbackError = params.get("error");
+  const passport = isPassportMode(config.data);
+
+  return (
+    <div style={{ display: "grid", placeItems: "center", alignContent: "center", gap: 8, minHeight: "100vh", background: "#F5F6F8" }}>
+      <BrandMark tone="light" />
+      {config.isPending ? (
+        <Card style={{ width: 400 }}>
+          <Spin description={t("加载中")}>
+            <div style={{ minHeight: 80 }} />
+          </Spin>
+        </Card>
+      ) : config.isError ? (
+        // 取不到登录方式时不猜（PASSPORT 部署里本地表单只对应急账号有效），给出重试
+        <Card title={t("员工登录")} style={{ width: 400 }}>
+          <Alert type="error" message={t("无法获取登录方式，请检查网络后重试。")} showIcon style={{ marginBottom: 16 }} />
+          <Button block loading={config.isFetching} onClick={() => void config.refetch()}>
+            {t("重试")}</Button>
+        </Card>
+      ) : passport ? (
+        <Card title={t("员工登录")} style={{ width: 400 }}>
+          {callbackError && <Alert type="error" message={callbackErrorText(callbackError)} showIcon style={{ marginBottom: 16 }} />}
+          <Button type="primary" block href={passportStartUrl(from)}>
+            {t("使用 Passport 登录")}</Button>
+          {config.data?.breakGlass && (
+            <Collapse
+              ghost
+              style={{ marginTop: 16 }}
+              items={[
+                {
+                  key: "break-glass",
+                  label: t("应急登录"),
+                  children: (
+                    <>
+                      <Typography.Paragraph type="secondary">{t("仅限 Passport 不可用时使用应急账号登录；每次登录都会记审计并通知管理员。")}</Typography.Paragraph>
+                      <LocalLogin from={from} />
+                    </>
+                  ),
+                },
+              ]}
+            />
+          )}
+        </Card>
+      ) : (
+        <LocalLogin from={from} card />
+      )}
+    </div>
+  );
+}
+
+/** 本地登录表单（LOCAL 模式的员工登录；PASSPORT 模式下的应急登录）。 */
+function LocalLogin({ from, card = false }: { from: string; card?: boolean }) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [enroll, setEnroll] = useState<Enroll>();
@@ -43,10 +125,8 @@ export function LoginPage() {
     }
   }
 
-  return (
-    <div style={{ display: "grid", placeItems: "center", alignContent: "center", gap: 8, minHeight: "100vh", background: "#F5F6F8" }}>
-      <BrandMark tone="light" />
-      <Card title={enroll ? t("绑定动态验证码") : t("员工登录")} style={{ width: 400 }}>
+  const body = (
+    <>
         {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
         {!enroll ? (
           <Form
@@ -81,7 +161,13 @@ export function LoginPage() {
               {t("绑定并登录")}</Button>
           </Form>
         )}
-      </Card>
-    </div>
+    </>
+  );
+  return card ? (
+    <Card title={enroll ? t("绑定动态验证码") : t("员工登录")} style={{ width: 400 }}>
+      {body}
+    </Card>
+  ) : (
+    body
   );
 }

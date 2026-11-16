@@ -16,6 +16,8 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.crypto.SecretCipher;
 import com.yuanyuan.user.api.AuthApi.AdminLoginCommand;
+import com.yuanyuan.user.api.StaffAuthProperties;
+import com.yuanyuan.user.api.StaffAuthProperties.StaffMode;
 import com.yuanyuan.user.domain.Totp;
 import com.yuanyuan.user.infrastructure.AdminAccountMapper;
 import com.yuanyuan.user.infrastructure.AdminAccountRow;
@@ -46,13 +48,13 @@ class AdminCredentialsTest {
     final RedisRateLimiter limiter = mock(RedisRateLimiter.class);
     final AdminPermissions permissions = mock(AdminPermissions.class);
     final List<String> sqlSets = new ArrayList<>();
+    final StaffAuthProperties.BreakGlass breakGlassSwitch = new StaffAuthProperties.BreakGlass();
     AdminCredentials credentials;
     String secret;
 
     @BeforeEach
     void setUp() {
-        credentials = new AdminCredentials(
-                accounts, passwords, cipher, limiter, permissions, Clock.fixed(NOW, ZoneOffset.UTC));
+        credentials = credentials(StaffMode.LOCAL);
         secret = Totp.newSecret();
         when(limiter.withinLimit(anyString(), org.mockito.ArgumentMatchers.anyInt(), any()))
                 .thenReturn(true);
@@ -66,6 +68,13 @@ class AdminCredentialsTest {
             sqlSets.add(w.getSqlSet());
             return 1;
         });
+    }
+
+    private AdminCredentials credentials(StaffMode mode) {
+        Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        BreakGlassPolicy policy =
+                new BreakGlassPolicy(new StaffAuthProperties(mode, breakGlassSwitch), accounts, null, null, clock);
+        return new AdminCredentials(accounts, passwords, cipher, limiter, permissions, policy, clock);
     }
 
     private AdminAccountRow active() {
@@ -130,8 +139,76 @@ class AdminCredentialsTest {
                 .isEqualTo("AUTH_LOGIN_FAILED");
     }
 
+    @Test
+    void localModeTreatsBreakGlassAccountsLikeAnyOther() {
+        AdminAccountRow a = active();
+        a.breakGlass = true;
+        breakGlassSwitch.setEnabled(true);
+        when(accounts.selectOne(any())).thenReturn(a);
+        String code = Totp.code(secret, Totp.stepAt(NOW.getEpochSecond()));
+
+        var result = credentials.login(new AdminLoginCommand("ops@example.com", "pw-1234567890", code, "1.2.3.4"));
+
+        assertThat(result.status()).isEqualTo("LOGGED_IN");
+        assertThat(result.breakGlass()).isFalse();
+    }
+
+    @Test
+    void passportModeRejectsNonBreakGlassAccountsLikeAWrongPassword() {
+        breakGlassSwitch.setEnabled(true);
+        AdminCredentials passport = credentials(StaffMode.PASSPORT);
+        AdminAccountRow unenrolled = active();
+        unenrolled.mfaSecretEnc = null;
+        when(accounts.selectOne(any())).thenReturn(unenrolled);
+
+        // 未绑定 TOTP 的普通账号也不拿到绑定令牌
+        assertThatThrownBy(() -> passport.login(new AdminLoginCommand("ops@example.com", "pw-1234567890", null, null)))
+                .extracting("code")
+                .isEqualTo("AUTH_LOGIN_FAILED");
+        verify(limiter, never()).redis();
+    }
+
+    @Test
+    void passportModeFlagsBreakGlassLoginOnlyWhenSwitchIsOn() {
+        AdminAccountRow a = active();
+        a.breakGlass = true;
+        when(accounts.selectOne(any())).thenReturn(a);
+        AdminCredentials passport = credentials(StaffMode.PASSPORT);
+        String code = Totp.code(secret, Totp.stepAt(NOW.getEpochSecond()));
+
+        assertThatThrownBy(() -> passport.login(new AdminLoginCommand("ops@example.com", "pw-1234567890", code, null)))
+                .extracting("code")
+                .isEqualTo("AUTH_LOGIN_FAILED");
+
+        breakGlassSwitch.setEnabled(true);
+        var result = passport.login(new AdminLoginCommand("ops@example.com", "pw-1234567890", code, null));
+        assertThat(result.status()).isEqualTo("LOGGED_IN");
+        assertThat(result.breakGlass()).isTrue();
+    }
+
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static ArgumentCaptor<UpdateWrapper<AdminAccountRow>> captor() {
         return (ArgumentCaptor) ArgumentCaptor.forClass(UpdateWrapper.class);
+    }
+
+    @Test
+    void enrollIsRejectedForOrdinaryAccountInPassportMode() {
+        AdminCredentials passport = credentials(StaffMode.PASSPORT);
+        org.springframework.data.redis.core.StringRedisTemplate redis =
+                mock(org.springframework.data.redis.core.StringRedisTemplate.class);
+        @SuppressWarnings("unchecked")
+        org.springframework.data.redis.core.ValueOperations<String, String> ops =
+                mock(org.springframework.data.redis.core.ValueOperations.class);
+        when(limiter.redis()).thenReturn(redis);
+        when(redis.opsForValue()).thenReturn(ops);
+        when(ops.getAndDelete(anyString())).thenReturn("7:" + secret);
+        when(accounts.selectById(7L)).thenReturn(active());
+        String code = Totp.code(secret, Totp.stepAt(NOW.getEpochSecond()));
+
+        assertThatThrownBy(() -> passport.enroll("token", code))
+                .isInstanceOf(BizException.class)
+                .extracting("code")
+                .isEqualTo("AUTH_LOGIN_FAILED");
+        verify(accounts, never()).update(isNull(), any());
     }
 }

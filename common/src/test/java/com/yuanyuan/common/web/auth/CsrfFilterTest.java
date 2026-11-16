@@ -92,6 +92,23 @@ class CsrfFilterTest {
     }
 
     @Test
+    void passportCallbackAndEventsAreExemptOnlyOnTheirExactPaths() throws Exception {
+        assertThat(run("POST", "/api/admin/v1/auth/passport/events", null, null).getStatus())
+                .isEqualTo(200);
+        assertThat(run("POST", "/api/admin/v1/auth/passport/callback", null, null)
+                        .getStatus())
+                .isEqualTo(200);
+        // 退出与其他员工写接口仍校验
+        assertThat(run("POST", "/api/admin/v1/auth/passport/logout", null, null).getStatus())
+                .isEqualTo(403);
+        assertThat(run("POST", "/api/admin/v1/auth/passport/events/x", null, null)
+                        .getStatus())
+                .isEqualTo(403);
+        assertThat(run("POST", "/api/admin/v1/auth/login", null, null).getStatus())
+                .isEqualTo(403);
+    }
+
+    @Test
     void supportToolSidebarIsSignedNotCsrf() throws Exception {
         assertThat(run("POST", "/api/admin/v1/cs/tool-sidebar/stub", null, null).getStatus())
                 .isEqualTo(200);

@@ -1,23 +1,105 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, Form, Input, Modal, Select, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { adminApi, type AccountItem, type CreatedAccount } from "../../api";
 import { t } from "../../i18n";
+import { hasPermission } from "../../menu";
+import { PASSPORT_MEMBERS_PATH, isPassportMode, passportConsoleUrl, useAuthConfig, useStaffSession } from "../../session";
+import { PassportManaged, staffAdminErrorMessage } from "./PassportManaged";
 
-/** 员工账号：创建（一次性初始密码）、设置角色、停用 / 启用、重置密码与 TOTP。停用与改角色会立即让其会话失效。 */
+/**
+ * 员工账号：创建（一次性初始密码）、设置角色、停用 / 启用、重置密码与 TOTP。停用与改角色会立即让其会话失效。
+ * PASSPORT 模式（变更 5-#785）下改为说明与 Passport 控制台入口；持 system:account（或 *）的会话另见“应急账号”一节，只能重置应急账号的凭证
+ * （Passport 不可用时的恢复手段，runbook “应急账号”第 2 节）。
+ */
 export function AccountsPage() {
+  const config = useAuthConfig();
+  const session = useStaffSession();
+  if (config.isPending) return <Card title={t("员工账号")} loading />;
+  if (isPassportMode(config.data)) {
+    const canManage = hasPermission("system:account", new Set(session.data?.permissions ?? []));
+    return (
+      <Space direction="vertical" size="middle" style={{ width: "100%" }}>
+        <PassportManaged title={t("员工账号")} heading={t("员工账号已迁到 Passport 管理")} href={passportConsoleUrl(config.data, PASSPORT_MEMBERS_PATH)} />
+        {canManage && <BreakGlassAccounts />}
+      </Space>
+    );
+  }
+  return <LocalAccountsPage />;
+}
+
+/** 重置密码与 TOTP：确认后显示一次性初始密码。 */
+function useResetCredentials(onDone: () => void) {
   const { message, modal } = App.useApp();
+  const [issued, setIssued] = useState<CreatedAccount & { email?: string }>();
+  const fail = (e: unknown) => void message.error(staffAdminErrorMessage(e, t("操作失败")));
+  const confirm = (a: AccountItem) =>
+    modal.confirm({
+      title: t("重置 {{name}} 的密码与 TOTP？", { name: a.name }),
+      content: t("员工须用新的初始密码登录并重新绑定验证器。"),
+      onOk: async () => {
+        try {
+          setIssued({ ...(await adminApi.reset(a.accountId!)), email: a.loginEmail });
+          onDone();
+        } catch (e) {
+          fail(e);
+        }
+      },
+    });
+  return { issued, setIssued, confirm, fail };
+}
+
+function IssuedPasswordModal({ issued, onClose }: { issued?: CreatedAccount & { email?: string }; onClose: () => void }) {
+  return (
+    <Modal title={t("初始密码（只显示一次）")} open={!!issued} onOk={onClose} onCancel={onClose} cancelButtonProps={{ style: { display: "none" } }}>
+      <Typography.Paragraph>
+        {t("请通过安全渠道把初始密码交给")}{" "}{issued?.email}{t("。员工首次登录须绑定验证器并修改密码。")}</Typography.Paragraph>
+      <Typography.Text code copyable>{issued?.initialPassword}</Typography.Text>
+    </Modal>
+  );
+}
+
+/** PASSPORT 模式下的应急账号（break_glass = 1）：只列出并允许重置凭证（重置会清除其全部会话，并通知安全邮箱）。 */
+function BreakGlassAccounts() {
+  const qc = useQueryClient();
+  const list = useQuery({ queryKey: ["admin-break-glass-accounts"], queryFn: adminApi.breakGlassAccounts });
+  const { issued, setIssued, confirm } = useResetCredentials(() => void qc.invalidateQueries({ queryKey: ["admin-break-glass-accounts"] }));
+  return (
+    <Card title={t("应急账号")}>
+      <Typography.Paragraph type="secondary">
+        {t("Passport 不可用时由保管人本地登录的账号。重置后旧会话立即失效，安全邮箱会收到通知；把初始密码当面交给保管人，由其重新绑定验证器。")}
+      </Typography.Paragraph>
+      <Table<AccountItem>
+        rowKey="accountId"
+        loading={list.isPending}
+        dataSource={list.data}
+        pagination={false}
+        columns={[
+          { title: t("姓名"), dataIndex: "name" },
+          { title: t("邮箱"), dataIndex: "loginEmail" },
+          { title: t("角色"), render: (_, a) => a.roles?.map((r) => <Tag key={r.roleId}>{r.name}</Tag>) },
+          { title: t("状态"), render: (_, a) => (a.status === "ACTIVE" ? <Tag color="green">{t("启用")}</Tag> : <Tag>{t("停用")}</Tag>) },
+          { title: "TOTP", render: (_, a) => (a.mfaEnrolled ? t("已绑定") : t("待绑定")) },
+          { title: t("操作"), render: (_, a) => <Button size="small" onClick={() => confirm(a)}>{t("重置")}</Button> },
+        ]}
+      />
+      <IssuedPasswordModal issued={issued} onClose={() => setIssued(undefined)} />
+    </Card>
+  );
+}
+
+function LocalAccountsPage() {
+  const { message } = App.useApp();
   const qc = useQueryClient();
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<AccountItem>();
-  const [issued, setIssued] = useState<CreatedAccount & { email?: string }>();
   const accounts = useQuery({ queryKey: ["admin-accounts", page], queryFn: () => adminApi.accounts(page, 20) });
   const roles = useQuery({ queryKey: ["admin-roles"], queryFn: adminApi.roles });
   const roleOptions = (roles.data ?? []).map((r) => ({ value: r.roleId!, label: r.name }));
   const refresh = () => qc.invalidateQueries({ queryKey: ["admin-accounts"] });
-  const fail = (e: unknown) => void message.error(errorMessage(e, t("操作失败")));
+  const reset = useResetCredentials(() => void refresh());
+  const { issued, setIssued, fail } = reset;
 
   const act = useMutation({ mutationFn: (f: () => Promise<unknown>) => f(), onSuccess: refresh, onError: fail });
 
@@ -44,23 +126,7 @@ export function AccountsPage() {
                 ) : (
                   <Button size="small" onClick={() => act.mutate(() => adminApi.enable(a.accountId!))}>{t("启用")}</Button>
                 )}
-                <Button
-                  size="small"
-                  onClick={() =>
-                    modal.confirm({
-                      title: t("重置 {{name}} 的密码与 TOTP？", { name: a.name }),
-                      content: t("员工须用新的初始密码登录并重新绑定验证器。"),
-                      onOk: async () => {
-                        try {
-                          setIssued({ ...(await adminApi.reset(a.accountId!)), email: a.loginEmail });
-                          refresh();
-                        } catch (e) {
-                          fail(e);
-                        }
-                      },
-                    })
-                  }
-                >
+                <Button size="small" onClick={() => reset.confirm(a)}>
                   {t("重置")}</Button>
               </Space>
             ),
@@ -117,11 +183,7 @@ export function AccountsPage() {
         </Form>
       </Modal>
 
-      <Modal title={t("初始密码（只显示一次）")} open={!!issued} onOk={() => setIssued(undefined)} onCancel={() => setIssued(undefined)} cancelButtonProps={{ style: { display: "none" } }}>
-        <Typography.Paragraph>
-          {t("请通过安全渠道把初始密码交给")}{" "}{issued?.email}{t("。员工首次登录须绑定验证器并修改密码。")}</Typography.Paragraph>
-        <Typography.Text code copyable>{issued?.initialPassword}</Typography.Text>
-      </Modal>
+      <IssuedPasswordModal issued={issued} onClose={() => setIssued(undefined)} />
     </Card>
   );
 }

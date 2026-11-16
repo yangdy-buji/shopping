@@ -10,6 +10,7 @@ import com.yuanyuan.user.api.AuthApi;
 import com.yuanyuan.user.api.RiskApi;
 import com.yuanyuan.user.api.UserError;
 import com.yuanyuan.user.domain.EmailAddresses;
+import com.yuanyuan.user.infrastructure.AdminAccountRow;
 import com.yuanyuan.user.infrastructure.RedisRateLimiter;
 import com.yuanyuan.user.infrastructure.UserIdentityMapper;
 import com.yuanyuan.user.infrastructure.UserIdentityRow;
@@ -19,6 +20,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 class AuthService implements AuthApi {
@@ -32,6 +34,7 @@ class AuthService implements AuthApi {
     private final UserIdentityMapper identities;
     private final LoginSessions sessions;
     private final AdminCredentials admins;
+    private final BreakGlassPolicy breakGlass;
     private final RedisRateLimiter limiter;
     private final NotificationSendApi notifications;
     private final RiskGate risk;
@@ -43,6 +46,7 @@ class AuthService implements AuthApi {
             UserIdentityMapper identities,
             LoginSessions sessions,
             AdminCredentials admins,
+            BreakGlassPolicy breakGlass,
             RedisRateLimiter limiter,
             NotificationSendApi notifications,
             RiskGate risk,
@@ -52,6 +56,7 @@ class AuthService implements AuthApi {
         this.identities = identities;
         this.sessions = sessions;
         this.admins = admins;
+        this.breakGlass = breakGlass;
         this.limiter = limiter;
         this.notifications = notifications;
         this.risk = risk;
@@ -272,6 +277,15 @@ class AuthService implements AuthApi {
     @Override
     public void changeAdminPassword(long accountId, String currentPassword, String newPassword) {
         admins.changePassword(accountId, currentPassword, newPassword);
+    }
+
+    @Override
+    @Transactional
+    public LoginRecord recordBreakGlassLogin(RecordLoginCommand cmd) {
+        AdminAccountRow a = breakGlass.requireBreakGlass(cmd.accountType(), cmd.accountId());
+        LoginRecord rec = sessions.record(cmd);
+        breakGlass.recordLogin(a, rec.authSessionId(), cmd.ip());
+        return rec;
     }
 
     private static String requireEmail(String raw) {

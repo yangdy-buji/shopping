@@ -379,6 +379,27 @@ class AccountFlowIntegrationTest {
 
         // 员工会话 Cookie 与买家互不通用
         assertThat(admin.get("/api/buyer/v1/auth/session").statusCode()).isEqualTo(401);
+
+        // 切回 LOCAL 之后残留的 Passport 会话（I3）：权限来自 Passport 授权，本地模式下不再认，吊销并 401
+        String sid = admin.cookies.getCookieStore().getCookies().stream()
+                .filter(c -> c.getName().equals("SHOP_ADMIN_SID"))
+                .map(c -> new String(
+                        java.util.Base64.getDecoder().decode(c.getValue()), java.nio.charset.StandardCharsets.UTF_8))
+                .findFirst()
+                .orElseThrow();
+        asPassportSession(sessions, sid);
+        assertThat(admin.get("/api/admin/v1/session").statusCode()).isEqualTo(401);
+        assertThat(sessions.findById(sid)).isNull();
+    }
+
+    @Autowired
+    org.springframework.session.SessionRepository<? extends org.springframework.session.Session> sessions;
+
+    static <S extends org.springframework.session.Session> void asPassportSession(
+            org.springframework.session.SessionRepository<S> repo, String sid) {
+        S s = repo.findById(sid);
+        s.setAttribute("shop.authMode", "PASSPORT");
+        repo.save(s);
     }
 
     /**

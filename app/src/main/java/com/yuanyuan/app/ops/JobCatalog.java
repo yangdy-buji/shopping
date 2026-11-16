@@ -93,7 +93,8 @@ class JobCatalog {
             "fulfillment.service-dispatch", // 服务方恢复后立即重试派单，条件更新
             "fulfillment.labeled-not-shipped", // 只读告警类扫描
             "product.review-expire", // 过期资格置 EXPIRED，幂等
-            "user.stock-alert-dispatch"); // 波次按状态推进，发送日志去重
+            "user.stock-alert-dispatch", // 波次按状态推进，发送日志去重
+            "user.staff-reconcile"); // 员工对账（变更 5-#785）：Passport 侧改完想立刻生效；applyMember 幂等
 
     /**
      * 不开放手动执行的任务与理由（变更 iteration-5 #329）。新任务必须进 {@link #MANUAL_ALLOWED} 或这里，

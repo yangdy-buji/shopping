@@ -28,6 +28,82 @@ export function pageLanguage(): string | undefined {
   return typeof document === "undefined" ? undefined : document.documentElement?.lang || undefined;
 }
 
+/**
+ * 员工登录方式（GET /api/admin/v1/auth/config 的 mode；变更 5-#785）。PASSPORT 时管理后台接口 401 直接跳 Passport 登录，
+ * LOCAL 时 401 照旧交给调用方（管理后台跳 /login）。管理后台拿到登录方式后调 setStaffAuthMode；缺省 LOCAL。
+ */
+export type StaffAuthMode = "LOCAL" | "PASSPORT";
+
+let staffAuthMode: StaffAuthMode = "LOCAL";
+/** 本页已发起跳转：同时返回的多个 401 只跳一次。 */
+let redirecting = false;
+
+/** 设置员工登录方式（未知值按 LOCAL）。同时清除本页的“已发起跳转”标记。 */
+export function setStaffAuthMode(mode: string | undefined | null): void {
+  staffAuthMode = mode === "PASSPORT" ? "PASSPORT" : "LOCAL";
+  redirecting = false;
+}
+
+export function currentStaffAuthMode(): StaffAuthMode {
+  return staffAuthMode;
+}
+
+export const PASSPORT_START_PATH = "/api/admin/v1/auth/passport/start";
+
+/** Passport 登录入口；returnTo 为登录后回到的站内路径（含查询串）。 */
+export function passportStartUrl(returnTo: string): string {
+  return `${PASSPORT_START_PATH}?return=${encodeURIComponent(returnTo)}`;
+}
+
+/** 整页跳转（单独成对象，测试里可替换）。 */
+export const browserNavigation = {
+  assign(url: string): void {
+    globalThis.location.assign(url);
+  },
+};
+
+const REDIRECT_GUARD_KEY = "admin.passportRedirectAt";
+const REDIRECT_GUARD_MS = 10_000;
+
+/**
+ * 现在会不会跳 Passport 登录（只读，不跳转；与 redirectToPassportSignIn 的判断一致，供页面决定显示加载中还是去 /login）。
+ * 不跳的情况：在登录页（回调失败落在 /login?error=）；刚跳过一次（10 秒内，跨页面重新加载记在 sessionStorage）——Passport 登录
+ * 回来会话仍无效时（如 Cookie 被拦）不会来回循环。本页已发起跳转时为 true。
+ */
+export function canRedirectToPassportSignIn(): boolean {
+  if (redirecting) return true;
+  const loc = globalThis.location;
+  if (!loc || loc.pathname === "/login") return false;
+  try {
+    const last = Number(globalThis.sessionStorage?.getItem(REDIRECT_GUARD_KEY));
+    const elapsed = Date.now() - last;
+    if (last && elapsed >= 0 && elapsed < REDIRECT_GUARD_MS) return false;
+  } catch {
+    // 存储不可用（隐私模式等）：不做跨页防循环
+  }
+  return true;
+}
+
+/** 跳 Passport 登录，登录后回到 returnTo（缺省为当前路径 + 查询串）；返回是否已跳转（或本页已在跳转）。 */
+export function redirectToPassportSignIn(returnTo?: string): boolean {
+  if (redirecting) return true;
+  if (!canRedirectToPassportSignIn()) return false;
+  try {
+    globalThis.sessionStorage?.setItem(REDIRECT_GUARD_KEY, String(Date.now()));
+  } catch {
+    // 同上
+  }
+  redirecting = true;
+  const loc = globalThis.location;
+  browserNavigation.assign(passportStartUrl(returnTo ?? loc.pathname + loc.search));
+  return true;
+}
+
+/** 管理后台业务接口的 401（登录相关接口除外：/auth/config、应急登录失败等）。 */
+function isStaffSessionExpiry(path: string, status: number): boolean {
+  return status === 401 && path.startsWith("/api/admin/") && !path.startsWith("/api/admin/v1/auth/");
+}
+
 export function newIdempotencyKey(): string {
   return crypto.randomUUID();
 }
@@ -74,7 +150,10 @@ async function send<T>(path: string, options: RequestOptions): Promise<T> {
   } catch {
     throw networkError(h.get("Accept-Language"));
   }
-  if (!res.ok) throw await toApiError(res, h.get("Accept-Language"));
+  if (!res.ok) {
+    if (staffAuthMode === "PASSPORT" && isStaffSessionExpiry(path, res.status)) redirectToPassportSignIn();
+    throw await toApiError(res, h.get("Accept-Language"));
+  }
   if (res.status === 204) return undefined as T;
   // Spring 的 void 接口是 200 + 空响应体（不是 204）：操作已成功，不能按 JSON 解析报错（功能验证 #393）
   const text = await res.text();

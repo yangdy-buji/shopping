@@ -97,6 +97,7 @@ dev `5eeb39a` 上用 9 个预置角色（10 个一次性账号）在 Chrome 走�
 | P1 | **UAT**（运营、客服、财务各一人） | 剧本 `docs/uat/`，在 staging 上约各半天。客服须知道：**工单只分给在线坐席**，没人开着后台就不自动分派（5-#492） |
 | P1 | **上线前后台配置：改价与发品审核分离**（2026-11-14 新增，5-#776、#778） | ① “价格管理 / 护栏设置”打开全局“触发需审批”：低于成本、单次降价超过 30% 等改价进入待审批，由另一名有价格权限的员工通过后生效；② “参数与功能开关”把 `product.review.require-different-reviewer` 改为 true：员工提交的新产品与修改建议须由另一名员工审核通过。两项现默认关闭（本人确认 / 本人审核即可），主流自营零售上线后都要求另一人审批；③ 零元单每账号每业务日上限 `trade.zero-pay.daily-limit` 默认 3（5-#781），按运营需要调整 |
 | P1 | **员工账号按新预置角色分配**（2026-11-14 新增，5-#771、#772、#775） | 自营运营已含订单查询 / 操作与运费模板；经营指标只给运营与财务；新增“技师”（id 30）“风控”（id 31）。建员工时按岗位选角色，员工账号与角色只由管理员维护 |
+| P0 | **员工登录接入 Passport：切换前置**（2026-11-15 新增，5-#785） | 代码默认 `LOCAL`，不影响现有员工。切到 `PASSPORT` 前须由你：① 把 Claude Docs 主文档同步设计变更 5-#785（`docs/design-changes/iteration-5.md`，`docs/design/` 已回写）；② 部署顺序：Passport 的 `feat/app-rbac` 分支（**含单成员接口** `GET /api/service/apps/{appKey}/members/{sub}`）必须先于 shopping 的 `PASSPORT` 模式部署，否则安全事件全部失败，只剩 15 分钟对账兜底；③ 生产 Passport 客户端 `shopping-admin` 登记与密钥 `PASSPORT_CLIENT_SECRET` 存入 `~/.config/yuanyuan/prod.secrets`（只在创建响应出现一次）；④ 确定 1 到 2 个应急账号人选与保管人（`break_glass` 只能运维 SQL 设置，见 runbook“应急账号”）；⑤ 批准 staging 演练（需部署到 staging，runbook 第 9 节清单，记录模板 `docs/uat/passport-staff-login-2026-11-15.md` 待执行）；⑥ 迁移名单决定（`--dry-run` 后的重合账号处理）。步骤全文 `docs/runbook/passport-staff-login.md` |
 | P1 | **压测环境** | 目标 600 次 / 秒、下单 10 单 / 秒持续 30 分钟。与生产主机同规格临时起一套 |
 | P2 | **SES** 生产额度与退信、投诉回调 | 放量前从当前 SMTP 切过去。`docs/runbook/domains.md` 第 8 节 |
 | P2 | **Turnstile** 生产 site key | 已接好、默认关闭。建议上线即开，风控升级为挑战需要它 |

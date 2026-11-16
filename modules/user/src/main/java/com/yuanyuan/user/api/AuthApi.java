@@ -70,6 +70,13 @@ public interface AuthApi {
 
     void changeAdminPassword(long accountId, String currentPassword, String newPassword);
 
+    /**
+     * 应急账号登录的设备登录记录（变更 5-#785，规格 §7.8）：代替 {@link #recordLogin}，在同一事务内写 auth_session 与审计
+     * {@code system:break-glass:login}，并给 {@code shop.auth.break-glass.notify} 的邮箱发通知（提交后发送）。
+     * 自行复核账号仍是应急账号且开关开启，否则按登录失败（{@code AUTH_LOGIN_FAILED}）。
+     */
+    LoginRecord recordBreakGlassLogin(RecordLoginCommand cmd);
+
     // ---------- 命令与结果 ----------
 
     /** @param challengeToken 风控 CHALLENGE 后前端完成人机验证得到的令牌（可空；变更 iteration-4 #300） */
@@ -144,6 +151,8 @@ public interface AuthApi {
     /**
      * @param status LOGGED_IN / MFA_ENROLL_REQUIRED
      * @param otpauthUri 绑定 TOTP 时展示为二维码
+     * @param breakGlass 应急登录（PASSPORT 模式、开关开启、{@code break_glass=1}）：会话绝对 2 小时，须经
+     *     {@link #recordBreakGlassLogin} 记录；LOCAL 模式下恒为 false
      */
     record AdminLoginResult(
             String status,
@@ -153,5 +162,6 @@ public interface AuthApi {
             boolean mustChangePassword,
             String enrollToken,
             String otpauthUri,
-            String totpSecret) {}
+            String totpSecret,
+            boolean breakGlass) {}
 }
