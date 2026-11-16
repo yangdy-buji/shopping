@@ -11,6 +11,8 @@ import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.user.api.AdminAccountApi;
 import com.yuanyuan.user.api.AuditApi;
 import com.yuanyuan.user.api.Permissions;
+import com.yuanyuan.user.api.StaffAuthProperties;
+import com.yuanyuan.user.api.StaffAuthProperties.StaffMode;
 import com.yuanyuan.user.api.UserError;
 import com.yuanyuan.user.domain.AdminStatus;
 import com.yuanyuan.user.domain.EmailAddresses;
@@ -44,6 +46,8 @@ class AdminAccountService implements AdminAccountApi {
     private final PasswordHasher passwords;
     private final LoginSessions sessions;
     private final AuditApi audit;
+    private final StaffAuthProperties auth;
+    private final BreakGlassPolicy breakGlass;
     private final Clock clock;
 
     AdminAccountService(
@@ -54,6 +58,8 @@ class AdminAccountService implements AdminAccountApi {
             PasswordHasher passwords,
             LoginSessions sessions,
             AuditApi audit,
+            StaffAuthProperties auth,
+            BreakGlassPolicy breakGlass,
             Clock clock) {
         this.accounts = accounts;
         this.roles = roles;
@@ -62,12 +68,15 @@ class AdminAccountService implements AdminAccountApi {
         this.passwords = passwords;
         this.sessions = sessions;
         this.audit = audit;
+        this.auth = auth;
+        this.breakGlass = breakGlass;
         this.clock = clock;
     }
 
     @Override
     @Transactional
     public CreatedAccount createAccount(CreateAccountCommand cmd) {
+        requireLocalMode();
         String email = EmailAddresses.normalize(cmd.loginEmail());
         if (!EmailAddresses.isValid(email) || cmd.name() == null || cmd.name().isBlank()) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
@@ -124,6 +133,7 @@ class AdminAccountService implements AdminAccountApi {
     @Override
     @Transactional
     public void disable(long accountId, long operatorId) {
+        requireLocalMode();
         get(accountId);
         updateStatus(accountId, AdminStatus.DISABLED);
         sessions.revokeAll("ADMIN", accountId);
@@ -133,6 +143,7 @@ class AdminAccountService implements AdminAccountApi {
     @Override
     @Transactional
     public void enable(long accountId, long operatorId) {
+        requireLocalMode();
         get(accountId);
         updateStatus(accountId, AdminStatus.ACTIVE);
         audit(operatorId, "system:account:enable", accountId, Map.of());
@@ -141,6 +152,7 @@ class AdminAccountService implements AdminAccountApi {
     @Override
     @Transactional
     public void assignRoles(long accountId, Set<Long> roleIds, long operatorId) {
+        requireLocalMode();
         get(accountId);
         setRoles(accountId, roleIds);
         // 权限在登录时写入会话：变更后立即清除其会话，重新登录取新权限
@@ -150,8 +162,12 @@ class AdminAccountService implements AdminAccountApi {
 
     @Override
     @Transactional
-    public CreatedAccount resetCredentials(long accountId, long operatorId) {
-        get(accountId);
+    public CreatedAccount resetCredentials(long accountId, long operatorId, String ip) {
+        AdminAccountRow target = get(accountId);
+        // 应急账号由本地凭证登录（计划 Task 8），PASSPORT 模式下仍可在本地重置
+        if (!Boolean.TRUE.equals(target.breakGlass)) {
+            requireLocalMode();
+        }
         String initial = Hashes.randomToken(12);
         // 一条语句同时换初始密码、要求改密并清除 TOTP 绑定（null 须显式 set）
         accounts.update(
@@ -165,12 +181,17 @@ class AdminAccountService implements AdminAccountApi {
                         .setSql("version = version + 1"));
         sessions.revokeAll("ADMIN", accountId);
         audit(operatorId, "system:account:reset", accountId, Map.of());
+        if (Boolean.TRUE.equals(target.breakGlass)) {
+            // 重置人拿到初始密码、可自己绑定 TOTP：凭证在 Passport 管控之外，通知安全邮箱（提交后发送）
+            breakGlass.notifyReset(target, operatorId, ip);
+        }
         return new CreatedAccount(accountId, initial);
     }
 
     @Override
     @Transactional
     public long saveRole(SaveRoleCommand cmd) {
+        requireLocalMode();
         if (cmd.name() == null || cmd.name().isBlank()) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
         }
@@ -232,6 +253,17 @@ class AdminAccountService implements AdminAccountApi {
     }
 
     @Override
+    public List<AccountView> listBreakGlassAccounts() {
+        return accounts
+                .selectList(new QueryWrapper<AdminAccountRow>()
+                        .eq("break_glass", true)
+                        .orderByAsc("id"))
+                .stream()
+                .map(this::view)
+                .toList();
+    }
+
+    @Override
     public List<RoleView> listRoles() {
         return roles.selectList(new QueryWrapper<AdminRoleRow>().orderByAsc("id")).stream()
                 .map(this::roleView)
@@ -275,6 +307,13 @@ class AdminAccountService implements AdminAccountApi {
                 throw new BizException(UserError.USER_ROLE_NOT_FOUND);
             }
             rbac.addRole(accountId, roleId);
+        }
+    }
+
+    /** PASSPORT 模式下员工账号与角色在 Passport 管理（变更 5-#785，规格 §7.3）：本地写操作一律 409。 */
+    private void requireLocalMode() {
+        if (auth.staffMode() == StaffMode.PASSPORT) {
+            throw new BizException(UserError.USER_MANAGED_BY_PASSPORT);
         }
     }
 

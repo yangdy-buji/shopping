@@ -29,6 +29,7 @@ import org.springframework.stereotype.Component;
  *   <li>未绑定 TOTP：密码通过后返回 MFA_ENROLL_REQUIRED 与一次性绑定令牌（10 分钟），绑定成功才登录</li>
  *   <li>同一 TOTP 步长的码只能用一次（防重放）</li>
  *   <li>按邮箱 15 分钟 10 次、按 IP 15 分钟 50 次限流；失败统一提示，不区分账号是否存在</li>
+ *   <li>PASSPORT 模式（变更 5-#785）：只接受开关开启时的应急账号，见 {@link BreakGlassPolicy}</li>
  * </ul>
  *
  * <p>写库一律只更新本操作涉及的列（UpdateWrapper），不用 updateById 整行回写：登录要做 Argon2 比对（数百毫秒），
@@ -47,6 +48,7 @@ class AdminCredentials {
     private final SecretCipher cipher;
     private final RedisRateLimiter limiter;
     private final AdminPermissions permissions;
+    private final BreakGlassPolicy breakGlass;
     private final Clock clock;
 
     AdminCredentials(
@@ -55,12 +57,14 @@ class AdminCredentials {
             SecretCipher cipher,
             RedisRateLimiter limiter,
             AdminPermissions permissions,
+            BreakGlassPolicy breakGlass,
             Clock clock) {
         this.accounts = accounts;
         this.passwords = passwords;
         this.cipher = cipher;
         this.limiter = limiter;
         this.permissions = permissions;
+        this.breakGlass = breakGlass;
         this.clock = clock;
     }
 
@@ -79,7 +83,8 @@ class AdminCredentials {
                 email == null ? null : accounts.selectOne(new QueryWrapper<AdminAccountRow>().eq("login_email", email));
         boolean passwordOk =
                 passwords.matches(cmd.password() == null ? "" : cmd.password(), a == null ? null : a.passwordHash);
-        if (a == null || !passwordOk || !AdminStatus.ACTIVE.is(a.status)) {
+        // PASSPORT 模式下只接受应急账号：与密码错误同一失败、同一时机（Argon2 比对之后、绑定 TOTP 之前），不暴露谁是应急账号
+        if (a == null || !passwordOk || !AdminStatus.ACTIVE.is(a.status) || !breakGlass.admits(a)) {
             throw new BizException(UserError.AUTH_LOGIN_FAILED);
         }
         if (a.mfaSecretEnc == null) {
@@ -94,7 +99,8 @@ class AdminCredentials {
                     false,
                     token,
                     Totp.otpauthUri(ISSUER, a.loginEmail, secret),
-                    secret);
+                    secret,
+                    false);
         }
         String secret = new String(cipher.decrypt(a.mfaSecretEnc), StandardCharsets.UTF_8);
         if (!acceptTotp(a.id, secret, cmd.totp())) {
@@ -111,7 +117,11 @@ class AdminCredentials {
         long accountId = Long.parseLong(v.substring(0, v.indexOf(':')));
         String secret = v.substring(v.indexOf(':') + 1);
         AdminAccountRow a = accounts.selectById(accountId);
-        if (a == null || !AdminStatus.ACTIVE.is(a.status) || !acceptTotp(accountId, secret, totp)) {
+        // 令牌签发后账号被取消应急标记或开关被关闭：同样作废
+        if (a == null
+                || !AdminStatus.ACTIVE.is(a.status)
+                || !breakGlass.admits(a)
+                || !acceptTotp(accountId, secret, totp)) {
             // 令牌已作废：绑定失败须重新登录，避免对同一令牌暴力尝试
             throw new BizException(UserError.AUTH_LOGIN_FAILED);
         }
@@ -187,7 +197,8 @@ class AdminCredentials {
                 Boolean.TRUE.equals(a.mustChangePassword),
                 null,
                 null,
-                null);
+                null,
+                breakGlass.isBreakGlassLogin(a));
     }
 
     private static String enrollKey(String token) {

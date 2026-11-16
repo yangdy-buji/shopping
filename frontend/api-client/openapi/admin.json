@@ -759,6 +759,27 @@
         ]
       }
     },
+    "/api/admin/v1/auth/config": {
+      "get": {
+        "operationId": "config",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffAuthConfig"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "员工登录方式（登录页用）",
+        "tags": [
+          "admin-auth"
+        ]
+      }
+    },
     "/api/admin/v1/auth/login": {
       "post": {
         "operationId": "login",
@@ -830,6 +851,114 @@
           }
         },
         "summary": "首次登录绑定 TOTP 并登录",
+        "tags": [
+          "admin-auth"
+        ]
+      }
+    },
+    "/api/admin/v1/auth/passport/callback": {
+      "get": {
+        "operationId": "callback",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "code",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "error",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Passport 登录回调（state + 浏览器绑定 Cookie 即其 CSRF 防护）",
+        "tags": [
+          "admin-auth"
+        ]
+      }
+    },
+    "/api/admin/v1/auth/passport/events": {
+      "post": {
+        "operationId": "receive",
+        "requestBody": {
+          "content": {
+            "application/secevent+jwt": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "接收 Passport 安全事件（SET，签名即其认证与 CSRF 防护）",
+        "tags": [
+          "admin-auth"
+        ]
+      }
+    },
+    "/api/admin/v1/auth/passport/logout": {
+      "post": {
+        "operationId": "passportLogout",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PassportLogoutResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "退出（删本地会话，返回 Passport 结束会话地址，由前端跳转）",
+        "tags": [
+          "admin-auth"
+        ]
+      }
+    },
+    "/api/admin/v1/auth/passport/start": {
+      "get": {
+        "operationId": "start",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "return",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "跳转到 Passport 登录（PASSPORT 模式）",
         "tags": [
           "admin-auth"
         ]
@@ -15046,6 +15175,30 @@
         ]
       }
     },
+    "/api/admin/v1/system/accounts/break-glass": {
+      "get": {
+        "operationId": "listBreakGlassAccounts",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AccountItem"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "应急账号列表（break_glass = 1；PASSPORT 模式下“员工账号”页的“应急账号”一节，可对其重置凭证）",
+        "tags": [
+          "admin-system"
+        ]
+      }
+    },
     "/api/admin/v1/system/accounts/{accountId}/disable": {
       "post": {
         "operationId": "disable",
@@ -23774,6 +23927,14 @@
           }
         }
       },
+      "PassportLogoutResponse": {
+        "type": "object",
+        "properties": {
+          "endSessionUrl": {
+            "type": "string"
+          }
+        }
+      },
       "PayFlowRow": {
         "type": "object",
         "properties": {
@@ -29407,9 +29568,29 @@
           }
         }
       },
+      "StaffAuthConfig": {
+        "type": "object",
+        "properties": {
+          "breakGlass": {
+            "type": "boolean"
+          },
+          "consoleUrl": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          }
+        }
+      },
       "StaffSession": {
         "type": "object",
         "properties": {
+          "authMode": {
+            "type": "string"
+          },
+          "breakGlass": {
+            "type": "boolean"
+          },
           "displayName": {
             "type": "string"
           },

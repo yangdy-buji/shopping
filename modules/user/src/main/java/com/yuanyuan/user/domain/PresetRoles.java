@@ -1,0 +1,155 @@
+package com.yuanyuan.user.domain;
+
+import static com.yuanyuan.user.api.Permissions.*;
+
+import java.util.List;
+import java.util.Set;
+
+/**
+ * 预设角色定义（变更 5-#785）：本地 admin_role 预置行（id 1–8、29–31）在全部迁移执行后的最终状态，配上 Passport 预设角色的稳定键。
+ * Passport 目录登记（{@code CatalogRegistration}）与迁移导入的 presetIds 都以这里为准。
+ *
+ * <p>来源：V202611090902（id 1–6）、V202612217503（7 客服主管 = 当时的客服 + 追加码）、V202612222403（8 运维）、
+ * V202612223702（29 法务）、V202612228402（30 技师、31 风控），以及其后对预置角色追加授权的各迁移。
+ * app 的 {@code PresetRolesTest} 在空库跑完全部迁移后逐行比对，改了授权迁移须同步本类。
+ */
+public final class PresetRoles {
+
+    /**
+     * @param localId 本地 admin_role.id
+     * @param key Passport 预设角色稳定键
+     * @param name 角色名（与 admin_role.name 一致）
+     * @param permissions 权限码；admin 为 {@code *}
+     */
+    public record PresetRole(long localId, String key, String name, Set<String> permissions) {
+        public PresetRole {
+            permissions = Set.copyOf(permissions);
+        }
+    }
+
+    /** Passport 内置的管理员预设键（持有 {@code *}，不由应用登记）。 */
+    public static final String ADMIN_KEY = "admin";
+
+    public static final List<PresetRole> ALL = List.of(
+            new PresetRole(1, ADMIN_KEY, "管理员", Set.of("*")),
+            new PresetRole(
+                    2,
+                    "self_ops",
+                    "自营运营",
+                    Set.of(
+                            AFTERSALE_HANDLE,
+                            AFTERSALE_INSPECT,
+                            CMS_HOME,
+                            CMS_PAGE,
+                            EXT_DEFINITION,
+                            EXT_TAG,
+                            FULFILLMENT_CREDENTIAL,
+                            FULFILLMENT_RISK_REVIEW,
+                            FULFILLMENT_SERVICE_DISPATCH,
+                            FULFILLMENT_SERVICE_PROVIDER,
+                            FULFILLMENT_SETTING,
+                            FULFILLMENT_SHIP,
+                            FULFILLMENT_VOUCHER_REDEEM,
+                            INVENTORY_ADJUST,
+                            INVENTORY_WAREHOUSE,
+                            LISTING_INSPECTION,
+                            LISTING_RULES,
+                            LISTING_SKILL_RELEASE,
+                            LISTING_SUBMISSION,
+                            MERCHANT_STORE,
+                            NOTIFICATION_TEMPLATE,
+                            PRODUCT_CATEGORY,
+                            PRODUCT_OFFER,
+                            PRODUCT_OFFER_CAPABILITY,
+                            PRODUCT_PRICE,
+                            PRODUCT_REVIEW,
+                            PROMOTION_ISSUE,
+                            PROMOTION_MANAGE,
+                            REPORT_DASHBOARD,
+                            REVIEW_MODERATE,
+                            REVIEW_REPLY,
+                            SEARCH_OPS,
+                            TRADE_ORDER_OPERATE,
+                            TRADE_ORDER_READ)),
+            new PresetRole(
+                    3,
+                    "warehouse",
+                    "仓库",
+                    Set.of(
+                            AFTERSALE_INSPECT,
+                            FULFILLMENT_SETTING,
+                            FULFILLMENT_SHIP,
+                            INVENTORY_ADJUST,
+                            INVENTORY_WAREHOUSE)),
+            new PresetRole(
+                    4,
+                    "cs",
+                    "客服",
+                    Set.of(
+                            AFTERSALE_HANDLE,
+                            CS_CASE,
+                            CS_COMPENSATION,
+                            CS_COMPLAINT,
+                            FULFILLMENT_RISK_REVIEW,
+                            FULFILLMENT_VOUCHER_REDEEM,
+                            TRADE_ORDER_OPERATE,
+                            TRADE_ORDER_READ,
+                            USER_READ)),
+            new PresetRole(
+                    5,
+                    "finance",
+                    "财务",
+                    Set.of(
+                            CS_COMPENSATION,
+                            CS_COMPENSATION_APPROVE,
+                            CS_COMPENSATION_PAYOUT,
+                            INVENTORY_OPENING_BALANCE,
+                            PAYMENT_DISPUTE,
+                            PAYMENT_DISPUTE_ACCEPT,
+                            PAYMENT_READ,
+                            PAYMENT_RECONCILE,
+                            PAYMENT_REFUND_EXCEPTION,
+                            PAYMENT_REFUND_MANAGE,
+                            REPORT_DASHBOARD,
+                            SETTLEMENT_READ,
+                            TAX_CONFIG,
+                            TRADE_ORDER_READ)),
+            new PresetRole(
+                    6,
+                    "compliance",
+                    "合规",
+                    Set.of(
+                            EXT_DEFINITION,
+                            EXT_TAG,
+                            LISTING_INSPECTION,
+                            LISTING_RULES,
+                            NOTIFICATION_LOG,
+                            PRIVACY_HANDLE,
+                            PRODUCT_REVIEW,
+                            REVIEW_MODERATE,
+                            SYSTEM_AUDIT)),
+            new PresetRole(
+                    7,
+                    "cs_lead",
+                    "客服主管",
+                    Set.of(
+                            AFTERSALE_FORCE_REFUND,
+                            AFTERSALE_HANDLE,
+                            CS_CASE,
+                            CS_COMPENSATION,
+                            CS_COMPENSATION_APPROVE,
+                            CS_COMPLAINT,
+                            CS_SETTINGS,
+                            FULFILLMENT_RISK_REVIEW,
+                            NOTIFICATION_LOG,
+                            TRADE_ORDER_OPERATE,
+                            TRADE_ORDER_READ,
+                            USER_BAN,
+                            USER_READ)),
+            new PresetRole(8, "ops", "运维", Set.of(NOTIFICATION_LOG, SYSTEM_AUDIT, SYSTEM_CONFIG, SYSTEM_JOB)),
+            new PresetRole(29, "legal", "法务", Set.of(CS_CASE, CS_COMPLAINT, CS_IP_NOTICE)),
+            new PresetRole(30, "technician", "技师", Set.of(FULFILLMENT_SERVICE_TECHNICIAN)),
+            new PresetRole(31, "risk", "风控", Set.of(PAYMENT_READ, RISK_MANAGE, TRADE_ORDER_READ, USER_BAN, USER_READ)));
+
+    private PresetRoles() {}
+}

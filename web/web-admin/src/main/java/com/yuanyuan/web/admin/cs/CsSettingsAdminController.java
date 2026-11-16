@@ -11,15 +11,25 @@ import com.yuanyuan.cs.api.OpsCaseApi;
 import com.yuanyuan.cs.api.Priority;
 import com.yuanyuan.user.api.AdminAccountApi;
 import com.yuanyuan.user.api.AuditApi;
+import com.yuanyuan.user.api.PassportApi;
+import com.yuanyuan.user.api.PassportApi.PassportCallException;
+import com.yuanyuan.user.api.PassportApi.PassportMember;
 import com.yuanyuan.user.api.Permissions;
+import com.yuanyuan.user.api.StaffAuthProperties;
+import com.yuanyuan.user.api.StaffDirectoryApi;
+import com.yuanyuan.user.api.StaffSessionRevoker;
+import com.yuanyuan.user.api.UserError;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -36,23 +46,43 @@ import org.springframework.web.bind.annotation.RestController;
 @RequirePermission(Permissions.CS_SETTINGS)
 class CsSettingsAdminController {
 
+    private static final Logger log = LoggerFactory.getLogger(CsSettingsAdminController.class);
+
+    /** Passport 成员分页大小（Passport 上限 500）。 */
+    private static final int PASSPORT_PAGE_SIZE = 500;
+
+    /** 翻页上限（防御 Passport 返回异常 total 导致死循环）。 */
+    private static final int MAX_PASSPORT_PAGES = 200;
+
     private final CsSettingsApi settings;
     private final OpsCaseApi cases;
     private final AdminAccountApi accounts;
     private final AuditApi audit;
     private final TransactionTemplate tx;
+    private final StaffAuthProperties staffAuth;
+    private final PassportApi passport;
+    private final StaffDirectoryApi staffDirectory;
+    private final StaffSessionRevoker revoker;
 
     CsSettingsAdminController(
             CsSettingsApi settings,
             OpsCaseApi cases,
             AdminAccountApi accounts,
             AuditApi audit,
-            TransactionTemplate tx) {
+            TransactionTemplate tx,
+            StaffAuthProperties staffAuth,
+            PassportApi passport,
+            StaffDirectoryApi staffDirectory,
+            StaffSessionRevoker revoker) {
         this.settings = settings;
         this.cases = cases;
         this.accounts = accounts;
         this.audit = audit;
         this.tx = tx;
+        this.staffAuth = staffAuth;
+        this.passport = passport;
+        this.staffDirectory = staffDirectory;
+        this.revoker = revoker;
     }
 
     record CsQueueItem(
@@ -121,7 +151,10 @@ class CsSettingsAdminController {
     }
 
     /** 可分派的坐席：账号正常且有 cs:case 权限。 */
-    private List<CsStaffOption> agents() {
+    List<CsStaffOption> agents() {
+        if (staffAuth.staffMode() == StaffAuthProperties.StaffMode.PASSPORT) {
+            return passportAgents();
+        }
         return accounts.listAccounts(new PageQuery(1, 100)).items().stream()
                 .filter(a -> "ACTIVE".equals(a.status()))
                 .filter(a -> a.roles().stream()
@@ -129,6 +162,83 @@ class CsSettingsAdminController {
                                 || r.permissions().contains("*")))
                 .map(a -> new CsStaffOption(String.valueOf(a.accountId()), a.name()))
                 .toList();
+    }
+
+    /**
+     * PASSPORT 模式：员工与权限在 Passport，本地只有影子账号。分页取全有 cs:case 的 ACTIVE 成员（Passport 的 permission 过滤已含 * 持有者），
+     * 映射到影子账号（缺失的即时创建），只保留本地 status=ACTIVE 的。单个成员同步冲突时跳过并告警，不让整个列表失败。
+     *
+     * <p>注意：这个 GET 会创建影子账号行、状态变化时写同步审计行（applyMember 的副作用）。
+     */
+    private List<CsStaffOption> passportAgents() {
+        List<CsStaffOption> out = new ArrayList<>();
+        try {
+            int page = 0;
+            long fetched = 0;
+            while (true) {
+                if (page >= MAX_PASSPORT_PAGES) {
+                    log.error("passport members paging stopped at the page cap: pages={}", MAX_PASSPORT_PAGES);
+                    return out;
+                }
+                PassportApi.Page<PassportMember> batch =
+                        passport.members(null, Permissions.CS_CASE, "ACTIVE", page, PASSPORT_PAGE_SIZE);
+                for (PassportMember m : batch.items()) {
+                    try {
+                        StaffDirectoryApi.Change c = staffDirectory.applyMember(m);
+                        revokeIfNeeded(m, c);
+                        if ("ACTIVE".equals(c.newStatus())) {
+                            // 优先用本地影子账号规范化后的姓名，取不到再用 Passport 的
+                            String name = staffDirectory
+                                    .findBySubject(m.sub())
+                                    .map(StaffDirectoryApi.Staff::name)
+                                    .filter(n -> n != null && !n.isBlank())
+                                    .orElse(m.name());
+                            out.add(new CsStaffOption(String.valueOf(c.accountId()), name));
+                        }
+                    } catch (BizException e) {
+                        log.warn(
+                                "cs agent skipped, passport member cannot be mapped: sub={} code={}",
+                                shortSub(m.sub()),
+                                e.errorCode().code());
+                    }
+                }
+                fetched += batch.items().size();
+                page++;
+                if (batch.items().isEmpty() || fetched >= batch.total()) {
+                    return out;
+                }
+            }
+        } catch (PassportCallException e) {
+            log.warn("passport members unavailable for cs agents: status={} error={}", e.status(), e.error());
+            throw new BizException(
+                    UserError.USER_PASSPORT_UNAVAILABLE, UserError.USER_PASSPORT_UNAVAILABLE.defaultMessage(), e);
+        }
+    }
+
+    /**
+     * 与对账、事件一样（M1）：这次同步把影子账号改成 DISABLED、或角色指纹变了时删其会话，删成功后才记下新指纹。删失败只记 WARN，
+     * 不让列表失败：状态已写成 DISABLED 的由对账每轮补删；指纹没记下，对账还会看到变化。
+     */
+    private void revokeIfNeeded(PassportMember m, StaffDirectoryApi.Change c) {
+        boolean disabled = c.statusChanged() && "DISABLED".equals(c.newStatus());
+        if (!disabled && !c.accessChanged()) {
+            return;
+        }
+        try {
+            revoker.revoke(c.accountId());
+            if (c.accessChanged()) {
+                staffDirectory.acknowledgeAccess(m);
+            }
+        } catch (RuntimeException e) {
+            log.warn(
+                    "cs agent sessions not revoked, left to reconcile: accountId={} cause={}",
+                    c.accountId(),
+                    e.getClass().getSimpleName());
+        }
+    }
+
+    private static String shortSub(String sub) {
+        return sub == null ? "null" : sub.length() <= 8 ? sub : sub.substring(0, 8);
     }
 
     @Operation(operationId = "saveCsQueue", summary = "保存队列（分派方式 MANUAL / ROUND_ROBIN / LEAST_LOAD、服务时间）")

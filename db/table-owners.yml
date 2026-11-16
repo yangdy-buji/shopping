@@ -37,6 +37,7 @@ user:
   - stock_alert
   - stock_alert_wave
   - admin_account
+  - staff_reconcile_state
   - permission
   - admin_role
   - admin_account_role

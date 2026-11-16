@@ -68,5 +68,10 @@
       <groupId>net.javacrumbs.shedlock</groupId>
       <artifactId>shedlock-spring</artifactId>
     </dependency>
+    <!-- 服务端调用 Passport（目录登记、成员查询、迁移导入，变更 5-#785） -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-restclient</artifactId>
+    </dependency>
   </dependencies>
 </project>

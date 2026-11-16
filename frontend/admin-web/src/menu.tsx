@@ -10,6 +10,7 @@ import {
 } from "@ant-design/icons";
 import type { ReactNode } from "react";
 import { t } from "./i18n";
+import { PASSPORT_MEMBERS_PATH, PASSPORT_ROLES_PATH } from "./session";
 
 /**
  * 管理后台菜单（按员工权限点过滤；页面清单见 02-角色与交互/02-管理后台（一期））。
@@ -21,6 +22,10 @@ export interface MenuNode {
   label: string;
   icon?: ReactNode;
   path?: string;
+  /** 外链（新标签页打开）：PASSPORT 模式下的员工账号与角色指向 Passport 控制台。 */
+  href?: string;
+  /** 外链项对应的站内页面（直接打开该地址时按本项的 permission 判断能否进页，见 requiredPermission）。 */
+  route?: string;
   permission?: string;
   children?: MenuNode[];
 }
@@ -133,6 +138,24 @@ export const MENU: MenuNode[] = [
   },
 ];
 
+/**
+ * PASSPORT 模式（变更 5-#785）：员工账号与角色在 Passport 管理，两项改为外链到 Passport 控制台的应用成员与角色页，
+ * 权限码随之改为 Passport 侧的 passport:members:manage / passport:roles:manage（来自 Passport 授权，不在本地权限点目录）。
+ */
+export function withPassportConsole(nodes: MenuNode[], consoleUrl: string): MenuNode[] {
+  const base = consoleUrl.replace(/\/+$/, "");
+  const external: Record<string, Pick<MenuNode, "href" | "permission">> = {
+    accounts: { href: base + PASSPORT_MEMBERS_PATH, permission: "passport:members:manage" },
+    roles: { href: base + PASSPORT_ROLES_PATH, permission: "passport:roles:manage" },
+  };
+  return nodes.map((n) => {
+    if (n.children) return { ...n, children: withPassportConsole(n.children, consoleUrl) };
+    const link = external[n.key];
+    // 站内的 /system/accounts、/system/roles 仍可直接打开（书签），显示“已迁到 Passport 管理”，按 Passport 权限码放行
+    return link ? { key: n.key, label: n.label, icon: n.icon, route: n.path, ...link } : n;
+  });
+}
+
 /** 按权限点过滤菜单；子菜单全部不可见时隐藏父菜单。 */
 export function filterMenu(nodes: MenuNode[], permissions: ReadonlySet<string>): MenuNode[] {
   return nodes.flatMap((node) => {
@@ -150,18 +173,19 @@ export function hasPermission(permission: string | undefined, permissions: Reado
 
 /**
  * 当前路径需要的权限点：取菜单里与路径相同或为其前缀（按 / 分段）的最长一项，详情页（/recalls/R1、/cs/cases/CS1）随列表页；
- * 不在菜单里的路径（工作台、修改密码、403）返回 undefined，不拦（变更 iteration-5 #770）。
+ * 不在菜单里的路径（工作台、修改密码、403）返回 undefined，不拦（变更 iteration-5 #770）。menu 缺省为 MENU；PASSPORT 模式传
+ * withPassportConsole 之后的菜单（外链项按其 route 匹配）。
  */
-export function requiredPermission(pathname: string): string | undefined {
-  let best: MenuNode | undefined;
+export function requiredPermission(pathname: string, menu: MenuNode[] = MENU): string | undefined {
+  let best: { path: string; permission?: string } | undefined;
   const walk = (nodes: MenuNode[]) => {
     for (const n of nodes) {
       if (n.children) walk(n.children);
-      if (!n.path || n.path === "/") continue;
-      if ((pathname === n.path || pathname.startsWith(n.path + "/")) && (!best || n.path.length > best.path!.length)) best = n;
+      const path = n.path ?? n.route;
+      if (!path || path === "/") continue;
+      if ((pathname === path || pathname.startsWith(path + "/")) && (!best || path.length > best.path.length)) best = { path, permission: n.permission };
     }
   };
-  walk(MENU);
+  walk(menu);
   return best?.permission;
 }
-

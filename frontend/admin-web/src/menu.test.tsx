@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MENU, filterMenu, hasPermission, requiredPermission } from "./menu";
+import { MENU, filterMenu, hasPermission, requiredPermission, withPassportConsole } from "./menu";
 
 describe("filterMenu", () => {
   it("shows only menus the staff has permission for", () => {
@@ -97,3 +97,24 @@ describe("requiredPermission（无权页面显示 403，变更 iteration-5 #770�
   });
 });
 
+
+describe("withPassportConsole（PASSPORT 模式，变更 5-#785）", () => {
+  it("system menu links to passport console", () => {
+    const menu = withPassportConsole(MENU, "https://passport.example.test/");
+    const system = menu.find((m) => m.key === "system")!;
+    const accounts = system.children!.find((c) => c.key === "accounts")!;
+    const roles = system.children!.find((c) => c.key === "roles")!;
+    expect(accounts).toMatchObject({ href: "https://passport.example.test/apps/shopping/members", permission: "passport:members:manage" });
+    expect(roles).toMatchObject({ href: "https://passport.example.test/apps/shopping/roles", permission: "passport:roles:manage" });
+    expect(accounts.path).toBeUndefined();
+    expect(filterMenu(menu, new Set(["passport:roles:manage"])).find((m) => m.key === "system")!.children!.map((c) => c.key)).toEqual(["roles"]);
+    expect(filterMenu(menu, new Set(["system:account"])).find((m) => m.key === "system")).toBeUndefined();
+    // 直接打开 /system/accounts、/system/roles（书签等）：按 Passport 权限码放行，进页看到“已迁到 Passport 管理”
+    expect(requiredPermission("/system/accounts", menu)).toBe("passport:members:manage");
+    expect(requiredPermission("/system/roles", menu)).toBe("passport:roles:manage");
+    expect(requiredPermission("/system/audit", menu)).toBe("system:audit");
+    expect(requiredPermission("/system/accounts")).toBe("system:account");
+    // 原菜单不变（LOCAL 模式照旧）
+    expect(MENU.find((m) => m.key === "system")!.children!.find((c) => c.key === "accounts")!.path).toBe("/system/accounts");
+  });
+});

@@ -85,6 +85,17 @@ class StaffAdminController {
                 r.items().stream().map(StaffAdminController::item).toList(), r.total(), r.page(), r.size());
     }
 
+    @Operation(
+            operationId = "listBreakGlassAccounts",
+            summary = "应急账号列表（break_glass = 1；PASSPORT 模式下“员工账号”页的“应急账号”一节，可对其重置凭证）")
+    @RequirePermission(Permissions.SYSTEM_ACCOUNT)
+    @GetMapping("/accounts/break-glass")
+    List<AccountItem> listBreakGlassAccounts() {
+        return accounts.listBreakGlassAccounts().stream()
+                .map(StaffAdminController::item)
+                .toList();
+    }
+
     @Operation(summary = "创建员工账号；返回一次性初始密码")
     @RequirePermission(Permissions.SYSTEM_ACCOUNT)
     @PostMapping("/accounts")
@@ -134,7 +145,7 @@ class StaffAdminController {
     @PostMapping("/accounts/{accountId}/reset")
     CreatedAccountResponse reset(@PathVariable String accountId, HttpServletRequest http) {
         AdminAccountApi.CreatedAccount r =
-                accounts.resetCredentials(parse(accountId), Auth.admin(http).accountId());
+                accounts.resetCredentials(parse(accountId), Auth.admin(http).accountId(), http.getRemoteAddr());
         return new CreatedAccountResponse(String.valueOf(r.accountId()), r.initialPassword());
     }
 

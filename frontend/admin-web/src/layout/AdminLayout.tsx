@@ -1,14 +1,14 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Button, Layout, Menu, Result, Space, Spin } from "antd";
+import { Alert, Button, Layout, Menu, Result, Space, Spin } from "antd";
 import type { MenuProps } from "antd";
-import { ApiError } from "@yuanyuan/api-client";
-import { useMemo, useState } from "react";
+import { ApiError, browserNavigation, canRedirectToPassportSignIn, redirectToPassportSignIn, setStaffAuthMode } from "@yuanyuan/api-client";
+import { useEffect, useMemo, useState } from "react";
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
-import { MENU, filterMenu, hasPermission, requiredPermission, type MenuNode } from "../menu";
+import { MENU, filterMenu, hasPermission, requiredPermission, withPassportConsole, type MenuNode } from "../menu";
 import { adminApi } from "../api";
 import { PresenceControl } from "../pages/cs/PresenceControl";
 import { ForbiddenPage } from "../pages/ResultPages";
-import { useStaffSession } from "../session";
+import { isPassportMode, useAuthConfig, useStaffSession } from "../session";
 import { t } from "../i18n";
 import { BrandMark } from "./BrandMark";
 
@@ -16,31 +16,57 @@ function toItems(nodes: MenuNode[]): MenuProps["items"] {
   return nodes.map((n) => ({
     key: n.path ?? n.key,
     icon: n.icon,
-    label: n.label,
+    // 外链（PASSPORT 模式的员工账号、角色与权限）新标签页打开 Passport 控制台
+    label: n.href ? (
+      <a href={n.href} target="_blank" rel="noopener noreferrer">
+        {n.label}
+      </a>
+    ) : (
+      n.label
+    ),
     children: n.children ? toItems(n.children) : undefined,
   }));
 }
 
 export function AdminLayout() {
   const session = useStaffSession();
+  const config = useAuthConfig();
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
   const [collapsed, setCollapsed] = useState(false);
-  const items = useMemo(
-    () => toItems(filterMenu(MENU, new Set(session.data?.permissions ?? []))),
-    [session.data?.permissions],
+  const passport = isPassportMode(config.data);
+  const consoleUrl = config.data?.consoleUrl;
+  // 应急账号会话（Passport 不可用时才用）：会话到期等 401 回本地登录页，不跳 Passport。会话失效后 react-query 仍保留上次的数据
+  const breakGlass = !!session.data?.breakGlass;
+  // 应急会话的权限来自本地角色，Passport 多半不可用：员工账号、角色两项留在站内（员工账号页在 PASSPORT 模式下只有“应急账号”一节可操作）
+  const menu = useMemo(
+    () => (passport && consoleUrl && !breakGlass ? withPassportConsole(MENU, consoleUrl) : MENU),
+    [passport, consoleUrl, breakGlass],
   );
+  const items = useMemo(() => toItems(filterMenu(menu, new Set(session.data?.permissions ?? []))), [menu, session.data?.permissions]);
+  const unauthenticated = session.error instanceof ApiError && session.error.isUnauthenticated;
+  const returnTo = location.pathname + location.search;
+  useEffect(() => {
+    if (breakGlass) setStaffAuthMode("LOCAL");
+  }, [breakGlass, config.data]);
+  // PASSPORT 模式未登录：直接跳 Passport 登录并带上深链；刚跳过一次仍未登录（防循环）时退回登录页
+  const toPassport = unauthenticated && passport && !breakGlass && canRedirectToPassportSignIn();
+  useEffect(() => {
+    if (toPassport) redirectToPassportSignIn(returnTo);
+  }, [toPassport, returnTo]);
 
   const permissions = session.data?.permissions ?? [];
   const canHandleCases = permissions.includes("cs:case") || permissions.includes("*");
   // 直接输入地址或从书签进入无权页面时显示 403，不渲染页面（否则接口 403 只表现为空表，变更 iteration-5 #770）
-  const allowed = hasPermission(requiredPermission(location.pathname), new Set(permissions));
+  const allowed = hasPermission(requiredPermission(location.pathname, menu), new Set(permissions));
 
-  if (session.isPending) {
+  // 登录方式未取到前不判断（PASSPORT 模式的菜单与进页权限不同，避免先闪 403）
+  if (session.isPending || (session.isSuccess && config.isPending)) {
     return <Spin size="large" fullscreen tip={t("加载中")} />;
   }
-  if (session.error instanceof ApiError && session.error.isUnauthenticated) {
+  if (unauthenticated) {
+    if (config.isPending || toPassport) return <Spin size="large" fullscreen tip={t("加载中")} />;
     // 带上查询串：邮件里的深链（如 /payment/ops?status=FAILED&keyword=RF…，UAT E24）登录后仍回到筛好的列表
     return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   }
@@ -54,6 +80,17 @@ export function AdminLayout() {
   }
 
   const logout = async () => {
+    // 经 Passport 登录的会话：删本地会话后跳 Passport 结束会话（退出 Passport 登录态），再回到登录页
+    if (session.data?.authMode === "PASSPORT") {
+      const r = await adminApi.passportLogout().catch(() => undefined);
+      queryClient.removeQueries({ queryKey: ["admin-session"] });
+      if (r?.endSessionUrl) {
+        browserNavigation.assign(r.endSessionUrl);
+        return;
+      }
+      navigate("/login", { replace: true });
+      return;
+    }
     await adminApi.logout().catch(() => undefined);
     queryClient.removeQueries({ queryKey: ["admin-session"] });
     navigate("/login", { replace: true });
@@ -63,7 +100,13 @@ export function AdminLayout() {
     <Layout style={{ minHeight: "100vh" }}>
       <Layout.Sider breakpoint="lg" collapsible collapsed={collapsed} onCollapse={setCollapsed} theme="dark" width={232}>
         <BrandMark collapsed={collapsed} />
-        <Menu mode="inline" theme="dark" items={items} selectedKeys={[location.pathname]} onClick={({ key }) => navigate(key)} />
+        <Menu
+          mode="inline"
+          theme="dark"
+          items={items}
+          selectedKeys={[location.pathname]}
+          onClick={({ key }) => key.startsWith("/") && navigate(key)}
+        />
       </Layout.Sider>
       <Layout>
         <Layout.Header style={{ background: "#fff", paddingInline: 24 }}>
@@ -76,6 +119,14 @@ export function AdminLayout() {
               {t("退出")}</Button>
           </Space>
         </Layout.Header>
+        {session.data?.breakGlass && (
+          <Alert
+            type="error"
+            banner
+            showIcon
+            message={t("当前为应急账号登录：每次操作都会记审计，管理员已收到通知。处理完毕请立即退出。")}
+          />
+        )}
         <Layout.Content style={{ margin: 24 }}>
           {allowed ? <Outlet /> : <ForbiddenPage />}
         </Layout.Content>

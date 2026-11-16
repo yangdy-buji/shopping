@@ -19,7 +19,20 @@ public interface AdminAccountApi {
     void assignRoles(long accountId, Set<Long> roleIds, long operatorId);
 
     /** 重置密码并清除 TOTP 绑定，返回新的一次性密码。 */
-    CreatedAccount resetCredentials(long accountId, long operatorId);
+    default CreatedAccount resetCredentials(long accountId, long operatorId) {
+        return resetCredentials(accountId, operatorId, null);
+    }
+
+    /**
+     * 同 {@link #resetCredentials(long, long)}；PASSPORT 模式下只允许应急账号（其余 409）。目标是应急账号时给
+     * {@code shop.auth.break-glass.notify} 发 {@code BREAK_GLASS_RESET} 通知（变更 5-#785）。
+     *
+     * @param ip 操作人来源 IP（通知用，可为空）
+     */
+    CreatedAccount resetCredentials(long accountId, long operatorId, String ip);
+
+    /** 应急账号（{@code break_glass = 1}）列表，按 ID 排序；PASSPORT 模式下后台“员工账号”页的“应急账号”一节用（变更 5-#785）。 */
+    List<AccountView> listBreakGlassAccounts();
 
     long saveRole(SaveRoleCommand cmd);
 

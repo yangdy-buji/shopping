@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { browserNavigation, currentStaffAuthMode, setStaffAuthMode } from "@yuanyuan/api-client";
 import { AdminLayout } from "./AdminLayout";
 
 function respond(status: number, body: unknown) {
@@ -11,6 +12,20 @@ function respond(status: number, body: unknown) {
       new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }),
     ),
   );
+}
+
+const PASSPORT_CONFIG = { mode: "PASSPORT", breakGlass: true, consoleUrl: "https://passport.example.test" };
+
+/** 按路径返回：/auth/config、/session 与其他接口分开给。 */
+function routes(table: Record<string, [number, unknown]>) {
+  const fn = vi.fn(async (url: string, init?: RequestInit) => {
+    const key = `${init?.method ?? "GET"} ${String(url)}`;
+    const hit = Object.entries(table).find(([k]) => key.startsWith(k));
+    const [status, body] = hit ? hit[1] : [404, { code: "COMMON_NOT_FOUND", message: "Not found" }];
+    return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  });
+  vi.stubGlobal("fetch", fn);
+  return fn;
 }
 
 function LoginProbe() {
@@ -34,6 +49,7 @@ function renderAt(path: string) {
           <Route path="/" element={<AdminLayout />}>
             <Route index element={<p>dashboard</p>} />
             <Route path="payment/ops" element={<p>ops</p>} />
+            <Route path="system/accounts" element={<p>accounts page</p>} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -44,6 +60,10 @@ function renderAt(path: string) {
 describe("AdminLayout", () => {
   afterEach(() => {
     cleanup();
+    setStaffAuthMode("LOCAL");
+    sessionStorage.clear();
+    window.history.replaceState({}, "", "/");
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -115,5 +135,92 @@ describe("AdminLayout", () => {
     respond(500, { code: "COMMON_INTERNAL", message: "内部错误", traceId: "t-9" });
     renderAt("/");
     expect(await screen.findByText(/追踪号 t-9/)).toBeTruthy();
+  });
+
+  it("break-glass banner", async () => {
+    routes({
+      "GET /api/admin/v1/auth/config": [200, PASSPORT_CONFIG],
+      "GET /api/admin/v1/session": [200, { staffId: "1", displayName: "BG Ann", permissions: ["*"], breakGlass: true, authMode: "LOCAL" }],
+    });
+    renderAt("/");
+    expect(await screen.findByText(/当前为应急账号登录/)).toBeTruthy();
+    // 应急会话到期的 401 回本地登录页，不跳 Passport（应急登录本就是 Passport 不可用时用）
+    await waitFor(() => expect(currentStaffAuthMode()).toBe("LOCAL"));
+  });
+
+  it("no banner for regular sessions", async () => {
+    routes({
+      "GET /api/admin/v1/auth/config": [200, PASSPORT_CONFIG],
+      "GET /api/admin/v1/session": [200, { staffId: "1", displayName: "Ann", permissions: ["*"], breakGlass: false, authMode: "PASSPORT" }],
+    });
+    renderAt("/");
+    expect(await screen.findByText("Ann")).toBeTruthy();
+    expect(screen.queryByText(/当前为应急账号登录/)).toBeNull();
+  });
+
+  it("system menu links to passport console", async () => {
+    routes({
+      "GET /api/admin/v1/auth/config": [200, PASSPORT_CONFIG],
+      "GET /api/admin/v1/session": [200, { staffId: "1", displayName: "Ann", permissions: ["passport:members:manage", "passport:roles:manage"], authMode: "PASSPORT" }],
+    });
+    renderAt("/");
+    fireEvent.click(await screen.findByText("系统设置"));
+    const members = await screen.findByRole("link", { name: "员工账号" });
+    expect(members.getAttribute("href")).toBe("https://passport.example.test/apps/shopping/members");
+    expect(members.getAttribute("target")).toBe("_blank");
+    expect(screen.getByRole("link", { name: "角色与权限" }).getAttribute("href")).toBe("https://passport.example.test/apps/shopping/roles");
+  });
+
+  it("passport logout goes to the Passport end-session url", async () => {
+    const assign = vi.spyOn(browserNavigation, "assign").mockImplementation(() => undefined);
+    const fn = routes({
+      "GET /api/admin/v1/auth/config": [200, PASSPORT_CONFIG],
+      "GET /api/admin/v1/session": [200, { staffId: "1", displayName: "Ann", permissions: ["*"], authMode: "PASSPORT" }],
+      "POST /api/admin/v1/auth/passport/logout": [200, { endSessionUrl: "https://passport.example.test/oauth2/logout?x=1" }],
+    });
+    renderAt("/");
+    fireEvent.click(await screen.findByRole("button", { name: /退\s*出/ }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("https://passport.example.test/oauth2/logout?x=1"));
+    expect(fn.mock.calls.some(([u]) => String(u) === "/api/admin/v1/auth/logout")).toBe(false);
+  });
+
+  it("passport mode: unauthenticated visit goes to the Passport start with the deep link", async () => {
+    const assign = vi.spyOn(browserNavigation, "assign").mockImplementation(() => undefined);
+    routes({
+      "GET /api/admin/v1/auth/config": [200, PASSPORT_CONFIG],
+      "GET /api/admin/v1/session": [401, { code: "AUTH_UNAUTHENTICATED", message: "Sign in" }],
+    });
+    // 浏览器里路由地址即页面地址（接口层的 401 跳转取 window.location）
+    window.history.replaceState({}, "", "/payment/ops?status=FAILED");
+    renderAt("/payment/ops?status=FAILED");
+    await waitFor(() =>
+      expect(assign).toHaveBeenCalledWith("/api/admin/v1/auth/passport/start?return=%2Fpayment%2Fops%3Fstatus%3DFAILED"),
+    );
+    expect(assign).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("login page")).toBeNull();
+  });
+
+  it("passport mode: break-glass sessions keep staff accounts in-app (I5)", async () => {
+    routes({
+      "GET /api/admin/v1/auth/config": [200, PASSPORT_CONFIG],
+      "GET /api/admin/v1/session": [200, { staffId: "1", displayName: "BG Ann", permissions: ["system:account"], breakGlass: true, authMode: "LOCAL" }],
+    });
+    renderAt("/system/accounts");
+    expect(await screen.findByText("accounts page")).toBeTruthy();
+    expect(screen.queryByText("无权限")).toBeNull();
+    fireEvent.click(await screen.findByText("系统设置"));
+    // 站内菜单项（不是外链到 Passport 控制台）
+    expect(await screen.findByRole("menuitem", { name: "员工账号" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "员工账号" })).toBeNull();
+  });
+
+  it("passport mode: /system/accounts is reachable with passport:members:manage", async () => {
+    routes({
+      "GET /api/admin/v1/auth/config": [200, PASSPORT_CONFIG],
+      "GET /api/admin/v1/session": [200, { staffId: "1", displayName: "Ann", permissions: ["passport:members:manage"], authMode: "PASSPORT" }],
+    });
+    renderAt("/system/accounts");
+    expect(await screen.findByText("accounts page")).toBeTruthy();
+    expect(screen.queryByText("无权限")).toBeNull();
   });
 });

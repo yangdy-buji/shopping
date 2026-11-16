@@ -1,12 +1,25 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { errorMessage } from "@yuanyuan/api-client";
 import { App, Button, Card, Checkbox, Form, Input, Modal, Table, Tag } from "antd";
 import { useState } from "react";
 import { adminApi, type RoleItem } from "../../api";
 import { t } from "../../i18n";
+import { PASSPORT_ROLES_PATH, isPassportMode, passportConsoleUrl, useAuthConfig } from "../../session";
+import { PassportManaged, staffAdminErrorMessage } from "./PassportManaged";
 
-/** 角色与权限：权限点目录随代码发布；管理员角色固定为全部权限；修改后持有该角色的员工须重新登录。 */
+/**
+ * 角色与权限：权限点目录随代码发布；管理员角色固定为全部权限；修改后持有该角色的员工须重新登录。
+ * PASSPORT 模式（变更 5-#785）下改为说明与 Passport 控制台入口，不再读写本地数据。
+ */
 export function RolesPage() {
+  const config = useAuthConfig();
+  if (config.isPending) return <Card title={t("角色与权限")} loading />;
+  if (isPassportMode(config.data)) {
+    return <PassportManaged title={t("角色与权限")} heading={t("角色与权限已迁到 Passport 管理")} href={passportConsoleUrl(config.data, PASSPORT_ROLES_PATH)} />;
+  }
+  return <LocalRolesPage />;
+}
+
+function LocalRolesPage() {
   const { message } = App.useApp();
   const qc = useQueryClient();
   const [editing, setEditing] = useState<RoleItem | "new">();
@@ -50,7 +63,7 @@ export function RolesPage() {
               message.success(t("已保存"));
               qc.invalidateQueries({ queryKey: ["admin-roles"] });
             } catch (e) {
-              message.error(errorMessage(e, t("保存失败")));
+              message.error(staffAdminErrorMessage(e, t("保存失败")));
             }
           }}
         >

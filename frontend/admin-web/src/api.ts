@@ -3,6 +3,8 @@ import { newIdempotencyKey, request, type AdminComponents } from "@yuanyuan/api-
 type S = AdminComponents["schemas"];
 export type StaffSession = S["StaffSession"];
 export type LoginResponse = S["LoginResponse"];
+export type StaffAuthConfig = S["StaffAuthConfig"];
+export type PassportLogoutResponse = S["PassportLogoutResponse"];
 export type AccountItem = S["AccountItem"];
 export type RoleItem = S["RoleItem"];
 export type AuditItem = S["AuditItem"];
@@ -128,9 +130,15 @@ export const adminApi = {
   enroll: (enrollToken: string, totp: string) =>
     request<LoginResponse>("/api/admin/v1/auth/mfa/enroll", { method: "POST", body: { enrollToken, totp } }),
   logout: () => request<void>("/api/admin/v1/auth/logout", { method: "POST" }),
+  /** 登录方式（公开接口）：LOCAL / PASSPORT、是否开放应急登录、Passport 控制台地址（变更 5-#785）。 */
+  authConfig: () => request<StaffAuthConfig>("/api/admin/v1/auth/config"),
+  /** Passport 会话退出：删本地会话，返回 Passport 结束会话地址，由前端整页跳转。 */
+  passportLogout: () => request<PassportLogoutResponse>("/api/admin/v1/auth/passport/logout", { method: "POST" }),
   changePassword: (currentPassword: string, newPassword: string) =>
     request<void>("/api/admin/v1/auth/password", { method: "POST", body: { currentPassword, newPassword } }),
   accounts: (page: number, size: number) => request<S["PageResultAccountItem"]>(`/api/admin/v1/system/accounts?page=${page}&size=${size}`),
+  /** 应急账号（break_glass = 1）列表：PASSPORT 模式下“员工账号”页的“应急账号”一节（变更 5-#785）。 */
+  breakGlassAccounts: () => request<AccountItem[]>("/api/admin/v1/system/accounts/break-glass"),
   createAccount: (loginEmail: string, name: string, roleIds: string[]) =>
     request<CreatedAccount>("/api/admin/v1/system/accounts", { method: "POST", body: { loginEmail, name, roleIds } }),
   assignRoles: (accountId: string, roleIds: string[]) =>
