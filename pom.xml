@@ -22,6 +22,7 @@
     <module>spi/shop-spi-base</module>
     <module>common</module>
     <module>spi/shop-spi-runtime</module>
+    <module>spi/shop-spi-tck</module>
     <module>plugins</module>
     <module>spi/test-plugins</module>
     <module>events</module>
@@ -217,6 +218,11 @@
         <version>${archunit.version}</version>
       </dependency>
       <dependency>
+        <groupId>com.tngtech.archunit</groupId>
+        <artifactId>archunit</artifactId>
+        <version>${archunit.version}</version>
+      </dependency>
+      <dependency>
         <groupId>net.logstash.logback</groupId>
         <artifactId>logstash-logback-encoder</artifactId>
         <version>${logstash-logback.version}</version>
@@ -241,6 +247,7 @@
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-base</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-common</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-runtime</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-tck</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>bmf</artifactId><version>${bmf.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>bmf-plugin-manager</artifactId><version>${bmf.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-common</artifactId><version>${project.version}</version><type>test-jar</type><scope>test</scope></dependency>

@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.yuanyuan</groupId>
+    <artifactId>yuanyuan-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <relativePath>../../pom.xml</relativePath>
+  </parent>
+  <artifactId>shop-spi-tck</artifactId>
+  <name>shop-spi-tck</name>
+  <description>包的契约测试（TCK，平台 SPI 计划 R5）：基类 PackageTck 校验清单、服务登记、包名、依赖、描述、契约版本范围、能力声明与端口一致；包以 test 范围依赖（plugins/pom.xml 的 profile 自动加入）</description>
+  <!--
+    只给包的测试用：不进平台 classpath，不依赖 shop-spi-runtime 与任何平台模块（plugins/pom.xml 的 Enforcer 只允许包在 test 范围依赖本模块）。
+    JUnit、AssertJ、ArchUnit 用 compile 范围：基类在本模块的主代码里，包的测试继承它。
+  -->
+  <dependencies>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-base</artifactId>
+    </dependency>
+    <!-- BusinessPlugin；包自己以 provided 依赖 bmf。也保证嵌套 Maven（离线）的合规夹具能解析 bmf 1.2.0 -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>bmf</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter-api</artifactId>
+      <scope>compile</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.assertj</groupId>
+      <artifactId>assertj-core</artifactId>
+      <scope>compile</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.tngtech.archunit</groupId>
+      <artifactId>archunit</artifactId>
+    </dependency>
+    <!-- bmf 的 BusinessPlugin 引用 Spring 类型：与包一样以 provided 依赖 spring-context -->
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-context</artifactId>
+      <scope>provided</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <systemPropertyVariables>
+            <!-- 嵌套 Maven 用仓库根的 mvnw；夹具复制到 target/it/enforcer 后运行 -->
+            <shop.tck.repo-root>${project.basedir}/../..</shop.tck.repo-root>
+            <shop.tck.fixtures-dir>${project.basedir}/src/test/enforcer-fixtures</shop.tck.fixtures-dir>
+            <shop.tck.work-dir>${project.build.directory}/it/enforcer</shop.tck.work-dir>
+          </systemPropertyVariables>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

@@ -1,0 +1,28 @@
+# shop-spi-tck — 包的契约测试（TCK）
+
+> 规格：工程与规范“商业能力 SPI 与业务身份规范”（`docs/design/01-总纲/16-工程与规范/05-商业能力 SPI 与业务身份规范.md`）“能力提供方的统一外形”“版本与兼容”“打包与依赖方向”；计划 `docs/plans/platform-spi-master.md` R5；设计变更 `docs/design-changes/platform-spi.md` #230–#238。
+
+## 职责
+每个包（`plugins/`、R4 起的 `scenes/`、`spi/test-plugins/`）必须继承并通过的契约测试，以及包模块依赖方向的 Enforcer 规则的违规证明。只给包的测试用：不进平台 classpath，不依赖 `shop-spi-runtime` 与任何平台模块（包对本模块只能是 test 范围，Enforcer 拦）。
+
+## 对外
+- `PackageTck`（JUnit 5 基类）：包模块写一个以 `TckTest` 结尾的子类。8 项检查：清单（code、版本、类型 connector / biz / scene、契约范围写法、`plugin.jar`）、服务登记（类存在、实现了接口、无参构造能实例化）、恰好一个 `BusinessPlugin` 且名字等于包 code、类都在一个包根 `com.yuanyuan.plugin|scene|testplugin.<名>` 下、类只用 JDK / 第三方库 / 契约（`com.yuanyuan.spi`，`.runtime`、`.tck` 除外）/ `Money` / `Quantity` / `com.yuanyuan.common.model` / bmf / 自己包根（ArchUnit）、描述可取且稳定且同契约下 code 唯一、契约版本（实现的契约必须在 `spiRequires` 声明范围，契约版本与描述的 `contractVersion` 在范围内、主版本相同、不高于编译所用的契约）、能力声明与端口一致。
+  - 覆盖 `contractSpecs()` 交出所实现契约的 `ContractSpec`；`loadPackage()` 可换数据源（缺省按系统属性读产物）。
+- `ContractSpec`：一个契约的能力全集与「能力 → 端口」对应，`ContractSpec.of(契约).port(名, 取值方法, 能力…).capability(不对应端口的能力…).build()`。由契约的 TCK 声明（建议每个契约在本模块 `com.yuanyuan.spi.tck.<能力>` 下放一个 `<契约>Tck extends PackageTck`，覆盖 `contractSpecs()` 并加该契约的行为用例），契约本身不带。
+- `PackageChecks`：各项检查的纯函数（返回违规说明），`PackageUnderTest`：被测包（清单、类、按本模块 `META-INF/services` 实例化的提供方与 `BusinessPlugin`），`VersionRanges`：Maven 写法的契约版本范围（与运行时 `ContractVersions` 同口径，改一处同步另一处）。
+
+## 怎么跑起来
+`plugins/pom.xml` 的 profile `bmf-plugin-package`（以包里有 `META-INF/services/com.yuanyuan.bmf.plugin.BusinessPlugin` 激活）：以 test 范围加入本模块；`default-test` 排除 `*TckTest`；`plugin-tck` 执行（integration-test，package 之后）只跑 `*TckTest`（POM 里显式 `test`，命令行 `-Dtest` 不影响），系统属性 `shop.tck.package-dir=target/plugin/<code>-<版本>`、`shop.tck.classes-dir=target/classes`，`failIfNoTests`：包没有 `*TckTest` 构建失败。报告 `target/surefire-reports-tck/`。
+
+## 依赖
+shop-spi-base、junit-jupiter-api、assertj-core、archunit（compile：基类在主代码里）；bmf、spring-context（provided，`BusinessPlugin` 要用）。
+
+## 测试
+- `PackageChecksTest`：合规夹具（`com.yuanyuan.plugin.tckgood`）全过，故意违规的夹具（`com.yuanyuan.plugin.tckbad.BadProviders`、`fixture.tck.Misplaced`、夹具契约 `com.yuanyuan.spi.tckfixture.FixtureProvider` 与 `FixtureSpecs`）每项都失败。
+- `PackageUnderTestTest`：从产物目录读清单、只认本模块的服务登记、登记错误的三种情形。
+- `VersionRangesTest`。
+- `PackageDependencyRulesTest`：把 `src/test/enforcer-fixtures/<名>/` 复制到 `target/it/enforcer/<名>/`（同深度，relativePath 指向 `plugins/pom.xml`）后用仓库根 `mvnw -o validate` 跑：`allowed` 成功；`platform-common`、`platform-module`、`other-package`、`spi-runtime`、`tck-compile` 失败且日志里有 Enforcer 的提示与被禁坐标。夹具依赖的版本是不存在的 `0.0.0-r5-fixture`（缺 POM 只告警，Enforcer 按坐标判），不受本机仓库里别的分支装的快照影响；每个约 1 秒。
+
+## 规则
+- 新增检查项写进 `PackageChecks`（纯函数）并配违规夹具，再在 `PackageTck` 加一个断言方法；不改已有检查的口径前先评估对已有包的影响。
+- 平台共享白名单（`SpiRuntimeProperties.SHARED_PACKAGES`）变了，同步 `PackageChecks` 的允许清单与 semgrep `spi-package-no-platform-reflection` 的正则。

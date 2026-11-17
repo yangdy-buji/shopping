@@ -67,6 +67,14 @@
           <exists>${basedir}/src/main/resources/META-INF/services/com.yuanyuan.bmf.plugin.BusinessPlugin</exists>
         </file>
       </activation>
+      <!-- 契约测试（R5，变更 platform-spi #232）：包的 *TckTest 继承 shop-spi-tck 的 PackageTck -->
+      <dependencies>
+        <dependency>
+          <groupId>com.yuanyuan</groupId>
+          <artifactId>shop-spi-tck</artifactId>
+          <scope>test</scope>
+        </dependency>
+      </dependencies>
       <build>
         <plugins>
           <plugin>
@@ -83,6 +91,45 @@
                       <regex>^[a-z0-9]([a-z0-9-]*[a-z0-9])?$</regex>
                       <regexMessage>包模块须设置属性 plugin.code（包 code：小写字母、数字、连字符），见 plugins/CLAUDE.md</regexMessage>
                     </requireProperty>
+                  </rules>
+                </configuration>
+              </execution>
+              <!--
+                依赖方向（平台 SPI 计划 R5，变更 platform-spi #230）：包只能依赖契约（shop-spi-*）与第三方库。
+                非 test 范围（含传递）禁止 com.yuanyuan 下除契约、shop-common-core（shop-spi-base 带进来的 Money、Quantity）与 bmf
+                之外的一切：shop-common、modules/*、channel/*、其他包；shop-spi-runtime 只给平台、shop-spi-tck 只在 test 范围。
+                test 范围不限（父 POM 给每个模块注入 spring-boot-starter-test；TCK 以 test 范围加入）。
+                违规夹具：spi/shop-spi-tck/src/test/enforcer-fixtures（PackageDependencyRulesTest 以嵌套 Maven 证明构建失败）。
+              -->
+              <execution>
+                <id>plugin-dependencies</id>
+                <goals><goal>enforce</goal></goals>
+                <configuration>
+                  <rules>
+                    <bannedDependencies>
+                      <excludes>
+                        <exclude>com.yuanyuan:*:*:*:compile</exclude>
+                        <exclude>com.yuanyuan:*:*:*:runtime</exclude>
+                        <exclude>com.yuanyuan:*:*:*:provided</exclude>
+                        <exclude>com.yuanyuan:*:*:*:system</exclude>
+                      </excludes>
+                      <includes>
+                        <include>com.yuanyuan:shop-spi-*</include>
+                        <include>com.yuanyuan:shop-common-core</include>
+                        <include>com.yuanyuan:bmf</include>
+                      </includes>
+                      <message>[R5 plugin-dependencies] 包只能依赖契约 shop-spi-* 与第三方库，不得依赖 shop-common、modules/*、channel/*、其他包（plugins/CLAUDE.md）</message>
+                    </bannedDependencies>
+                    <bannedDependencies>
+                      <excludes>
+                        <exclude>com.yuanyuan:shop-spi-runtime</exclude>
+                        <exclude>com.yuanyuan:shop-spi-tck:*:*:compile</exclude>
+                        <exclude>com.yuanyuan:shop-spi-tck:*:*:runtime</exclude>
+                        <exclude>com.yuanyuan:shop-spi-tck:*:*:provided</exclude>
+                        <exclude>com.yuanyuan:shop-spi-tck:*:*:system</exclude>
+                      </excludes>
+                      <message>[R5 plugin-runtime-tck] 包不得依赖 shop-spi-runtime（只给平台）；shop-spi-tck 只能是 test 范围</message>
+                    </bannedDependencies>
                   </rules>
                 </configuration>
               </execution>
@@ -135,6 +182,41 @@
                       <type>zip</type>
                     </artifact>
                   </artifacts>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+          <!--
+            TCK（R5，变更 platform-spi #232）：普通单测阶段不跑 *TckTest；plugin-tck 执行在 package 之后（integration-test）只跑
+            *TckTest，经系统属性读产物目录 target/plugin/<code>-<版本>/ 的真实清单（spiRequires 等只在 bmf-repackage 的配置里，
+            产物生成前读不到）。包没有 *TckTest 时构建失败（failIfNoTests）。命令行 -Dtest 不影响本执行（POM 里显式写了 test）。
+          -->
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-surefire-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>default-test</id>
+                <configuration>
+                  <excludes>
+                    <exclude>**/*TckTest.java</exclude>
+                  </excludes>
+                </configuration>
+              </execution>
+              <execution>
+                <id>plugin-tck</id>
+                <phase>integration-test</phase>
+                <goals><goal>test</goal></goals>
+                <configuration>
+                  <!-- 显式的 test 优先于命令行 -Dtest：快速验证（verify -Dtest=…）时 TCK 照跑，没有 *TckTest 仍然失败 -->
+                  <test>*TckTest</test>
+                  <failIfNoTests>true</failIfNoTests>
+                  <failIfNoSpecifiedTests>true</failIfNoSpecifiedTests>
+                  <reportsDirectory>${project.build.directory}/surefire-reports-tck</reportsDirectory>
+                  <systemPropertyVariables>
+                    <shop.tck.package-dir>${project.build.directory}/plugin/${plugin.code}-${project.version}</shop.tck.package-dir>
+                    <shop.tck.classes-dir>${project.build.outputDirectory}</shop.tck.classes-dir>
+                  </systemPropertyVariables>
                 </configuration>
               </execution>
             </executions>
