@@ -40,6 +40,7 @@ public final class SpiException extends RuntimeException {
     private final Kind kind;
     private final String reasonCode;
     private final Duration retryAfter;
+    private final boolean notSent;
 
     public SpiException(Kind kind, String message) {
         this(kind, message, null, null, null);
@@ -50,10 +51,16 @@ public final class SpiException extends RuntimeException {
     }
 
     private SpiException(Kind kind, String message, String reasonCode, Duration retryAfter, Throwable cause) {
+        this(kind, message, reasonCode, retryAfter, cause, false);
+    }
+
+    private SpiException(
+            Kind kind, String message, String reasonCode, Duration retryAfter, Throwable cause, boolean notSent) {
         super(message, cause);
         this.kind = Objects.requireNonNull(kind, "kind");
         this.reasonCode = reasonCode;
         this.retryAfter = retryAfter;
+        this.notSent = notSent;
     }
 
     public static SpiException retryable(String message) {
@@ -100,8 +107,26 @@ public final class SpiException extends RuntimeException {
         return new SpiException(Kind.UNSUPPORTED, "unsupported operation: " + operation);
     }
 
+    /**
+     * 运行时在发出请求之前就拒绝了（熔断打开、并发上限已满）：请求肯定没有到达外部系统，分类为 {@link Kind#RETRYABLE}，
+     * 调用方可以放心换提供方、撤回「已提交」状态或稍后重试（平台 SPI 计划 W5-2）。
+     */
+    public static SpiException notSent(String message) {
+        return notSent(message, null);
+    }
+
+    /** 同 {@link #notSent(String)}，带上运行时的原始异常。 */
+    public static SpiException notSent(String message, Throwable cause) {
+        return new SpiException(Kind.RETRYABLE, message, null, null, cause, true);
+    }
+
     public Kind kind() {
         return kind;
+    }
+
+    /** 请求没有发出（见 {@link #notSent(String)}）；其余异常（含超时）都可能已经发出。 */
+    public boolean notSent() {
+        return notSent;
     }
 
     /** {@link Kind#BUSINESS_REJECTED} 的标准原因码。 */

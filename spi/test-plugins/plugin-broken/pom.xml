@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.yuanyuan</groupId>
+    <artifactId>shop-spi-test-plugins</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>shop-test-plugin-broken</artifactId>
+  <name>shop-test-plugin-broken</name>
+  <description>测试包 broken：初始化抛异常的非关键包（验证加载失败不连坐）</description>
+  <dependencies>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-test-contract</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>bmf</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-context</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-api</artifactId>
+      <scope>provided</scope>
+    </dependency>
+  </dependencies>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>com.yuanyuan</groupId>
+        <artifactId>bmf-repackage-maven-plugin</artifactId>
+        <configuration>
+          <installId>test-broken</installId>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

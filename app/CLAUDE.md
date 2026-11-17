@@ -79,6 +79,7 @@
 - 迭代 5 切片 5E：`TradeChainIntegrationTest` Order 6（追加 paypal-mock 容器）：买家真实 HTTP 结算选 PayPal → 收银台选项 → `checkout/sessions/{sid}/paypal-order`（旧 token 409）→ 模拟批准 → submit(PAYPAL) 同步 SUCCEEDED → PAID / WAIT_SHIP、详情“PayPal”→ 付款风控身份写入父单、合并身份按 PAYPAL 规范化登记在 CARD 类；`FulfillmentReturnChainIntegrationTest` 追加按支付方式报表接口与 CSV
 
 ## 规则
+- 平台 SPI 计划 R1（变更 platform-spi #200–#212）：依赖 `shop-spi-runtime`（`SpiInvoker`、包目录 `shop.spi.plugins-dir` = `SHOP_PLUGINS_DIR`，缺省 `/app/plugins`，健康检查 `spiPlugins`）。`spi/SpiRuntimeIsolationIntegrationTest`（MySQL + Redis）：带 `spi/test-plugins` 的四个包启动——两个包各带 java-semver 不同版本各自返回自己的版本、慢包超时为 `UNKNOWN_OUTCOME` 且其他包同时的调用不受影响、非关键包初始化失败不阻止启动且健康检查显示 FAILED、`dropship.self.vsmall.2c` 取到只绑在 `vsmall.2c` 上的提供方、`shop.spi.calls` 带 plugin 与 biz 标签；另覆盖熔断与未发出标记、调用期间的类加载器与 MDC、包里的业务扩展沿身份链选中。测试包以 `type=pom`、排除全部传递依赖的 test 依赖排定构建顺序，不进 app 的 classpath
 - 不在本模块写业务代码；只放装配、角色配置与跨模块的基础设施任务。
 - 新定时任务一律加 `@SchedulerLock` 与 `JobHeartbeat.success(job)`，并登记到专题“超时与定时任务”。
 

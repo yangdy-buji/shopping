@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.yuanyuan</groupId>
+    <artifactId>yuanyuan-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <relativePath>../../pom.xml</relativePath>
+  </parent>
+  <artifactId>shop-spi-test-plugins</artifactId>
+  <packaging>pom</packaging>
+  <name>shop-spi-test-plugins</name>
+  <description>运行时隔离用例的测试包（平台 SPI 计划 R1）：只给 app 的 SpiRuntimeIsolationIntegrationTest 用，不进镜像、不进平台 classpath</description>
+  <!--
+    每个包用 bmf-repackage-maven-plugin 打成 target/plugin/<installId>/（plugin.jar + lib/ + plugin.properties + 清单）。
+    契约（shop-spi-test-contract、shop-spi-base、shop-common-core）、bmf、Spring、SLF4J 由平台提供：一律 provided，不进 lib/。
+    java-semver 只在这里用（两个包各带一个版本），验证业务包之间依赖隔离。
+  -->
+  <modules>
+    <module>test-contract</module>
+    <module>plugin-alpha</module>
+    <module>plugin-beta</module>
+    <module>plugin-slow</module>
+    <module>plugin-broken</module>
+  </modules>
+
+  <properties>
+    <maven.deploy.skip>true</maven.deploy.skip>
+  </properties>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>com.yuanyuan</groupId>
+        <artifactId>shop-spi-test-contract</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
+  <build>
+    <pluginManagement>
+      <plugins>
+        <plugin>
+          <groupId>com.yuanyuan</groupId>
+          <artifactId>bmf-repackage-maven-plugin</artifactId>
+          <version>${bmf.version}</version>
+          <configuration>
+            <pluginType>connector</pluginType>
+            <spiRequires>
+              <spiRequire>shop-spi-test-echo:[1.0,2.0)</spiRequire>
+            </spiRequires>
+          </configuration>
+          <executions>
+            <execution>
+              <goals><goal>repackage</goal></goals>
+            </execution>
+          </executions>
+        </plugin>
+      </plugins>
+    </pluginManagement>
+  </build>
+</project>

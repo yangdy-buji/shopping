@@ -23,6 +23,7 @@
 - **已完成**：P1、P2、P3、P4、A1、A2、A3、C1、C2（PR 号见各任务标题）；bmf B1、B2 已合进 bmf master。
 - **进行中**：bmf #101 依赖外溢修复、B3、B4；A3b（交易侧补接口，A4–A6 的前置）。
 - **下一步**：A3b 合并后 A4、A5、A6 并行；B5 → B6 → R1。
+- **R1 已完成（PR #58，platform-spi #200–#212）**：下一步 R2；接入包形态与给 R3 / M 泳道的约定见 platform-spi #202–#204、#209。
 - **任务卡**：波次 3 见 `docs/plans/platform-spi-wave3.md`，波次 5（M1–M5）见 `docs/plans/platform-spi-wave5.md`，两份文件开头的「总控决定」一节优先于卡内写法。
 
 ## 总览
@@ -319,7 +320,7 @@ B5、B6 结果（2026-11-17）：B5 合并后 bmf `mvn -B clean verify` 266 个�
 
 ## 波次 2：运行时接入 shopping
 
-#### R1 新建 `shop-spi-runtime`
+#### R1 新建 `shop-spi-runtime`（已完成，PR #58）
 
 - **目标**：平台代码有统一的 SPI 调用入口，能从目录加载包。
 - **前置**：A1、A2、B6。

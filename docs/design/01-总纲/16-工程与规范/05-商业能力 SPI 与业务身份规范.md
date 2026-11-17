@@ -135,7 +135,7 @@ bmf 需要改造的：
 - 每种商业能力一个契约模块 `shop-spi-<能力>`，公共部分在 `shop-spi-base`。契约模块只依赖 JDK 与 `shop-spi-base`，不依赖 Spring、数据库、JSON 库和任何第三方 SDK。
 - 契约里只出现四类东西：接口、标准模型（record）、能力枚举、异常分类。标准模型的字段只用 JDK 类型和 `shop-spi-base` 的值对象（Money、Quantity、Address 等）。
 - 外部系统的专有概念不进契约。供应商专属字段放 `attributes` 映射，原始报文由平台存档。
-- 包名：`shop-spi-base` 用 `com.yuanyuan.spi`，各能力用 `com.yuanyuan.spi.<能力>`（如 `com.yuanyuan.spi.supply`）。运行时的共享白名单按 `com.yuanyuan.spi.` 前缀放行，所以契约类不能放在别的包下。契约模型引用的 Money、Quantity 在 shop-common-core 的 `com.yuanyuan.common` 包，运行时共享白名单还须放行 shop-common-core（R 泳道定，变更 platform-spi #3）；`Address` 尚无，由首个需要它的契约补进 `shop-spi-base`。
+- 包名：`shop-spi-base` 用 `com.yuanyuan.spi`，各能力用 `com.yuanyuan.spi.<能力>`（如 `com.yuanyuan.spi.supply`）。运行时的共享白名单按 `com.yuanyuan.spi.` 前缀放行，所以契约类不能放在别的包下。契约模型引用的 Money、Quantity 在 shop-common-core 的 `com.yuanyuan.common` 包，运行时按类共享 `com.yuanyuan.common.Money`、`com.yuanyuan.common.Quantity`（另加 `com.yuanyuan.common.model`），不放行整个 `com.yuanyuan.common`（平台 SPI 计划 R1，变更 platform-spi #3、#208）；`Address` 尚无，由首个需要它的契约补进 `shop-spi-base`。
 
 一期的能力清单：
 
@@ -235,19 +235,26 @@ public interface OrderSubmitCheckExt extends ExtensionPoint {
 平台代码只通过运行时提供的调用器使用 SPI，不直接注入任何实现类。
 
 ```java
-// 能力提供方：按业务身份上的绑定选实现
-var result = spi.provider(PaymentProvider.class, biz).call(p -> p.payments().create(cmd));
+// 能力提供方：按业务身份上的绑定选实现；契约方法以 CallContext 为首参，运行时按选中的提供方与连接组装后交给回调
+var result = spi.provider(PaymentProvider.class, biz).call((p, ctx) -> p.payments().create(ctx, cmd));
+// 要落单时取回选中的提供方与连接
+ProviderResult<PaymentResult> r = spi.provider(PaymentProvider.class, biz).execute((p, ctx) -> p.payments().create(ctx, cmd));
 
-// 已有单据：按单据上记录的 code 定向（退款必须回到当初收款的那一家）
-spi.provider(PaymentProvider.class, biz).byCode(payOrder.providerCode())
-   .call(p -> p.refunds().refund(cmd));
+// 已有单据：按单据上记录的 code 与连接定向（退款必须回到当初收款的那一家、那个账号）
+spi.provider(PaymentProvider.class, biz).byCode(payOrder.providerCode()).connection(payOrder.connectionId())
+   .call((p, ctx) -> p.refunds().refund(ctx, cmd));
 
-// 多个提供方按优先级依次尝试（如货源路由）
-spi.provider(SupplierProvider.class, biz).firstAccepted(p -> p.orders().submit(po));
+// 多个提供方按优先级依次尝试（如货源路由）：结果未知（UNKNOWN_OUTCOME）时不再换下一家
+spi.provider(SupplierProvider.class, biz).firstAccepted((p, ctx) -> p.orders().orElseThrow().submit(ctx, po));
 
-// 业务扩展
-List<Violation> v = spi.ext(OrderSubmitCheckExt.class, biz).all(e -> e.check(biz, draft));
+// 写本地「已提交」状态前看熔断是否放行（只读）
+boolean accepting = spi.isAccepting(PaymentProvider.class, "stripe", connectionId);
+
+// 业务扩展（回调写成调用处直接的 lambda）
+List<List<Violation>> v = spi.ext(OrderSubmitCheckExt.class, biz).all(e -> e.check(biz, draft));
 ```
+
+实现（平台 SPI 计划 R1，变更 platform-spi #200–#205）：回调拿到的 `p` 是运行时的代理，每个契约方法（含端口上的方法）单独经超时、并发上限、熔断（契约方法上的 `@SpiOperation(breaker, breakerGroup, timeoutMs)`）、类加载器切换与指标，回调只执行一次；无参、返回契约里的接口（或其 Optional）的方法是端口取值，直接返回端口的代理。失败一律是 `SpiException`：超时为「结果未知」，熔断打开或并发上限为 `notSent()`（请求没发出，可以安全换家或撤回本地状态）。业务扩展的实现类继承 bmf 的 `BizExt` 并实现扩展点接口（扩展点接口本身只依赖 `shop-spi-base`）。
 
 规则：
 
@@ -288,6 +295,7 @@ plugins/
 - 跨边界传递的对象只能是契约里的类型与 JDK 类型，所以不会出现「同名类被两个加载器各加载一份」导致的类型转换失败。
 - 调用期间把线程上下文类加载器切到业务包的加载器，调用结束恢复。
 - 业务包需要用 Spring 时，由运行时为它建一个独立的子容器（bmf 已支持），Spring 本身用平台的版本。简单的业务包建议不用 Spring，直接用 `ServiceLoader` 注册。
+- 实现（平台 SPI 计划 R1，变更 platform-spi #202、#208）：bmf 插件管理 `self-first`。共享白名单 = bmf 内置（JDK、`com.yuanyuan.bmf`、SLF4J、logback、Spring、`jakarta.annotation` / `inject` / `validation`）加 `com.yuanyuan.spi`、`com.yuanyuan.common.Money`、`com.yuanyuan.common.Quantity`、`com.yuanyuan.common.model`（`shop.spi.shared-packages` 可追加）。包里用 `META-INF/services/com.yuanyuan.spi.CapabilityProvider` 登记提供方；另须有一个 bmf `BusinessPlugin` 服务（插件管理的加载单位，接入包用一个空的子类即可）。
 
 ### 第二层：故障隔离
 
@@ -301,6 +309,14 @@ plugins/
 | 开关 | 按业务包、按 SPI、按业务身份三个粒度可以随时停用，停用后走父身份的实现或平台默认实现 | 试验性业务出问题时一键撒回 |
 | 灰度 | 新版本业务包可以只对某个业务身份或按比例生效 | 允许带着一定风险快速上线验证 |
 
+实现（平台 SPI 计划 R1，变更 platform-spi #204–#207）：
+
+- 超时：提供方操作缺省 `shop.spi.provider-timeout-ms`（30 秒），业务扩展缺省 `shop.spi.extension-timeout-ms`（100 毫秒），契约方法上的 `@SpiOperation(timeoutMs)` 与 `shop.spi.timeout-ms."[接口全名#方法名]"` 覆盖；都必须大于 0（超时同时决定调用在虚拟线程上执行与类加载器切换）。调用方的 MDC 带进调用并加 `bizCode`。
+- 并发上限：提供方按「包 code@连接 id」、业务扩展按业务包，缺省 64。
+- 熔断：只有声明了 `@SpiOperation(breaker = true)` 的操作经过；名字 `<包 code>[-<分组>][@<非默认连接>]`，沿用 `ChannelCircuitBreaker`、`shop.channel.breaker.*` 配置与 `shop_channel_breaker_*` 指标；计入失败率的是超时、未知错误与可重试 / 结果未知 / 限流 / 鉴权失败。
+- 加载失败：只标该包 FAILED（健康检查 `spiPlugins` 可见）；清单 `plugin.critical=true` 的包失败时应用启动失败。
+- 开关：按包停用（`SpiPackages.disable`，R6 接后台）；按 SPI、按业务身份停用与灰度尚未实现。
+
 需要说明的限制：同一个 JVM 里做不到完全隔离。业务包把内存吃光、写了不响应中断的死循环、调用 `System.exit`，仍然会影响整个应用。对应做法：
 
 - 上线前的 TCK 加一组「坏行为」检查（禁用 `System.exit`、禁止自建线程、禁止反射访问平台类），用静态扫描拦截。
@@ -308,8 +324,8 @@ plugins/
 
 ### 生命周期
 
-1. **发现**：启动时扫描 `/app/plugins`，读清单，校验契约版本范围。
-2. **加载**：建类加载器，实例化，校验能力声明与端口一致、code 唯一。
+1. **发现**：启动时扫描 `/app/plugins`（环境变量 `SHOP_PLUGINS_DIR`），读清单，校验契约版本范围（清单 `plugin.spiRequires`，如 `shop-spi-payment:[1.0,2.0)`）。
+2. **加载**：建类加载器，实例化，校验能力声明与端口一致、code 唯一。（R1 已做：包复制到工作目录后加载、ServiceLoader 实例化、契约版本范围与 code 唯一；能力声明与端口一致由 R5 的 TCK 校验。变更 platform-spi #207）
 3. **就绪**：健康检查通过后进入可用状态；状态、版本、最近错误在管理后台可见。
 4. **运行**：启用、停用、配置变更都不需要重启。
 5. **升级**：随镜像发布。
@@ -373,6 +389,13 @@ shop:
 - **留痕**：每次变更记录版本、操作人、前后差异，可回滚到上一版。
 - **配置源可换**：运行时只依赖 `BizConfigSource` 接口。一期用现有的配置方式（配置文件加 `sys_config` 表，后台可改）；以后加一个 Nacos 实现，监听变更后走同一套校验与替换流程。配置源本身也是一个 SPI。
 - **已下单的订单不受配置变更影响**：订单上已记录选中的提供方与连接，后续操作按单据定向。
+
+实现（平台 SPI 计划 R1，变更 platform-spi #209）：
+
+- 配置键是 `shop.biz.identities`；身份编码带点号，YAML 里写 `"[vsmall.2c]":` 或直接嵌套都可以。`provider: x` 与 `providers: [x]` 等价。
+- 连接 `shop.biz.connections.<连接 id>`：`provider`、`environment`（`SANDBOX` / `LIVE`，上面示例的 `PRODUCTION` 在代码里是 `LIVE`）、`credential-ref`、`credentials.<名称>`（多个凭证项时）、`account-ref`、`settings`；提供方的默认连接 `shop.biz.default-connections.<能力>.<code>`。一次调用用的连接：单据定向的 `.connection(id)` → 身份上的 `settings.<code>.connection` → 默认连接 → 隐式连接（id 为提供方 code、沙箱、无凭证）。
+- 凭证引用只接受 `env:<变量>`（`env:A|B` 依次回落）与 `secret:<路径>`（一期 Docker 部署由部署脚本把 Secrets Manager 的值注入成环境变量 `SHOP_SECRET_<路径大写>`）。
+- 一期配置源是配置文件；`sys_config` 配置源、变更留痕与回滚、「每个可下单身份能解析出支付与履约」的整体校验后续补。
 
 ## 迁移方案与落地计划
 

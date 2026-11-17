@@ -1,0 +1,33 @@
+# shop-spi-runtime — 商业能力 SPI 运行时
+
+> 规格：工程与规范“商业能力 SPI 与业务身份规范”（`docs/design/01-总纲/16-工程与规范/05-商业能力 SPI 与业务身份规范.md`）“SPI 调用规范”“第一层 / 第二层”“生命周期”“配置”；计划 `docs/plans/platform-spi-master.md` R1（含总控补充）、`docs/plans/platform-spi-wave5.md` W5-2、W5-3；设计变更 `docs/design-changes/platform-spi.md` #200–#212。
+
+## 职责
+平台代码使用商业能力 SPI 的唯一入口：从包目录加载包、按业务身份与配置路由、超时 / 并发上限 / 熔断 / 异常边界、凭证与令牌、指标与健康检查。基于 bmf 1.2.0（`com.yuanyuan:bmf`、`bmf-plugin-manager`，运行时不带第三方库）。不是 Modulith 应用模块（包 `com.yuanyuan.spi.runtime`，被 `@SpringBootApplication` 扫描到 `SpiRuntimeConfiguration`）。只有平台依赖本模块，业务包不依赖它。
+
+## 对外
+- `SpiInvoker`（Spring bean）
+  - `provider(契约, BizContext)` → `ProviderCall`：`.byCode(code)`、`.connection(id)`、`.call((p, ctx) -> …)` / `.call(p -> …)`、`.execute(…)`（返回 `ProviderResult(providerCode, connectionId, value)`，用于落单）、`.firstAccepted(…)`（按绑定顺序换下一家，`UNKNOWN_OUTCOME` 立即抛出）。回调里的 `p` 是代理：每个契约方法（含端口方法）单独经防护；端口取值（无参、返回 `com.yuanyuan.spi.*` 下的接口或其 Optional）直接返回端口代理。
+  - `ext(扩展点接口, BizContext)` → `ExtCall`：`.first`、`.all`、`.firstNonNull`，回调类型是 bmf 的 `SpiCallback`，**写成调用处直接的 lambda**（方法按回调类与扩展点探测并缓存）。实现类继承 bmf `BizExt` 并实现扩展点接口；平台默认包（未声明身份）须覆盖 `isSupport` 返回 true。
+  - `isAccepting(契约, code, 连接 id[, 熔断分组])`：熔断只读状态；`packages()`：包状态。
+- 失败一律 `SpiException`（`SpiExceptions`）：超时 → `UNKNOWN_OUTCOME`；熔断打开 / 并发上限 → `SpiException.notSent`（`RETRYABLE` + `notSent()`）；包抛的 `SpiException` 原样；提供方的其他异常与 `Error` → `UNKNOWN_OUTCOME`；业务扩展的运行时异常原样（失败策略由 R3 的扩展点声明处理）。没有绑定 / 包不可用 → `UNSUPPORTED`；连接不存在或不属于该提供方 → `INVALID_REQUEST`。
+- 指标：`shop.spi.calls{spi, plugin, biz, outcome}`、`shop.spi.duration{…}`（spi = 契约或扩展点简名，plugin = 包 code，outcome = success / timeout / rejected / 异常分类小写 / failed）；熔断沿用 `shop.channel.breaker.state{channel}`、`shop.channel.breaker.rejected{channel}`，熔断名 `<包 code>[-<分组>][@<非默认连接>]`。
+- 健康检查 `spiPlugins`：每个包的状态、版本、类型、是否关键、提供方、最近错误；关键包不是 ACTIVE 时 DOWN。
+
+## 内部组成
+- `plugin.SpiPackages`：扫描 `shop.spi.plugins-dir`（`SHOP_PLUGINS_DIR`，缺省 `/app/plugins`）下的包目录与 zip，经 bmf `DefaultPluginManager`（自己构造：启用、HTTP 关闭、自己优先、共享白名单 `SpiRuntimeProperties.SHARED_PACKAGES` = `com.yuanyuan.spi`、`com.yuanyuan.common.Money`、`com.yuanyuan.common.Quantity`、`com.yuanyuan.common.model`）安装到工作目录后启用；ServiceLoader 发现 `CapabilityProvider`（只认包自己加载的类），校验 `plugin.spiRequires` 契约版本范围与同契约 code 唯一；任一步失败（含 `Error`）只标该包 FAILED，`plugin.critical=true` 的包失败时整体抛错，应用起不来。`disable(code)` 给 R6。
+- `guard.ShopInvocationGuard extends DefaultInvocationGuard`：熔断（`ChannelCircuitBreaker`，按名字缓存、用到才建，配置 `shop.channel.breaker.<名字>.*`）、调用期间一律切换线程上下文类加载器、把调用方 MDC 带进调用并加 `bizCode`、`spiPlugin`；提供方的并发上限按「包 @ 连接」计。
+- `config.SpringBizConfigSource`（`shop.biz.identities`，带点号的身份编码写 `"[vsmall.2c]"` 或嵌套均可）+ `BizConfigRegistry(source, () -> DOMAIN)`；`config.SpiConnections`（`shop.biz.connections`、`shop.biz.default-connections`）。
+- `credential.CredentialRefs`（`env:A|B`、`secret:<路径>` → 环境变量 `SHOP_SECRET_<路径大写>`）、`RefCredentialAccessor`、`InMemoryTokenCache`（按包与连接隔离、提前刷新、单飞）。
+- bmf 开关：调用器实例参数与防护共用（`SpiRuntimeConfiguration.invokerParameters`），进程级只设 `bizCodeHierarchy=domain`、`pluginLoadIsolation=true`；`scriptEnabled`、`useTransmittableThreadLocal` 不配。
+
+## 依赖
+shop-spi-base、shop-common（`ChannelCircuitBreaker`、Micrometer）、bmf 1.2.0、bmf-plugin-manager 1.2.0、spring-boot-health。
+
+## 测试
+`SpringBizConfigSourceTest`、`SpiConnectionsTest`、`CredentialRefsTest`、`InMemoryTokenCacheTest`、`ShopInvocationGuardTest`、`SpiPackagesTest`（用 `fixture.TestPackages` 现场编译打包）、`SpiInvokerTest`（`ApplicationContextRunner` 装配全套）；app 的 `SpiRuntimeIsolationIntegrationTest` 用 `spi/test-plugins` 打出的四个包覆盖 R1 验收。
+
+## 规则
+- 不在这里放任何业务规则；包与平台之间只传契约类型与 JDK 类型。
+- 新契约用到 `com.yuanyuan.common` 下别的值对象时，按类加进 `SHARED_PACKAGES`，不放行整个 `com.yuanyuan.common`。
+- 不要把 `ShopInvocationGuard`、`BusinessPluginSelector` 的实现注册成 Spring bean（bmf 内部扩展点实现了 InitializingBean）。

@@ -26,18 +26,20 @@
     - **进程级参数**（`bmf.properties` 或启动时 `BmfInvoker.setParameters(...)`；插件管理的键也可用系统属性）：`bizCodeHierarchy=domain`（**两边都要配**：无参 `BizInstance.getParent()` 与单参构造的 `BizConfigRegistry(source)` 读进程级；或者 `BizConfigRegistry` 用 `new BizConfigRegistry(source, () -> BizCodeHierarchy.DOMAIN)` 显式传继承方向，否则 `dropship.self.vsmall.2c` 的配置会按 prefix 合并，R1 验收「只有 `vsmall.2c` 配了提供方」那条会失败）；`pluginLoadIsolation=true`（B3，`BaseBusinessPluginLoader` 读进程级；插件管理按包加载，单包失败本来只标该包 FAILED）；`bmf.plugin.manager.enabled=true`、`bmf.plugin.manager.dir=${SHOP_PLUGINS_DIR}`、`bmf.plugin.manager.http.enabled` 保持 false、`bmf.plugin.manager.classLoading=self-first`、`bmf.plugin.manager.sharedPackages=com.yuanyuan.spi,<契约用到的值对象类全名或子包>`（B2；按 platform-spi #3 精确列出 `com.yuanyuan.common` 下的值对象类，不放行整个 `com.yuanyuan.common`；项可写包名或类全名，末尾带点也可以）。
     - **不配**：`scriptEnabled`（缺省 false，即 R1 卡要求的「脚本关闭」）；`useTransmittableThreadLocal`。
     - **自定义防护**：熔断用的 `InvocationGuard` 若继承 `DefaultInvocationGuard`，要用与 builder 相同的参数自建 `BmfOptions.of(...)` 传给它（builder 在 `build()` 里另建自己的 options）；之后用 `updateParameters` 改超时、并发键不会同步到这个 guard，改这些键时重建调用器。
+- **R1 运行时**（2026-11-17，PR #58，设计变更 platform-spi #200–#212）：新模块 `spi/shop-spi-runtime`，app 依赖它。`SpiInvoker.provider(契约, BizContext)` 按身份绑定（`shop.biz.identities`，沿身份树继承）或 `.byCode` / `.connection(id)` 定向，回调 `(p, ctx)` 里每个契约方法单独经超时、并发上限（包@连接）、`@SpiOperation` 熔断、类加载器切换、MDC 与指标；`execute` 返回选中的提供方与连接供落单；`firstAccepted`、`isAccepting`；`ext(扩展点, BizContext)` 经 bmf 调用器沿身份链与场景回落。包目录 `SHOP_PLUGINS_DIR`（缺省 `/app/plugins`，镜像里还没有包，R2 补）：非关键包失败只标 FAILED、关键包失败启动失败，健康检查 `spiPlugins`；指标 `shop.spi.calls` / `shop.spi.duration{spi, plugin, biz, outcome}`。凭证引用 `env:A|B` / `secret:<路径>`（读 `SHOP_SECRET_<路径大写>`），`TokenCache` 进程内。上面的 bmf 开关清单已按「实例参数 / 进程级」落到 `SpiRuntimeConfiguration`；插件管理四项改为直接构造（#207）。共享白名单按类放 Money、Quantity（关闭 #3）。依赖树：app 新增 `com.yuanyuan:bmf`、`bmf-plugin-manager` 与 shop-spi-runtime，无其他第三方库。
 - **C 下一步**：泳道 C 完成；K1 按 `/go/{code}` 实现短链接口。
 - **暂不处理（2026-11-17 用户决定：现阶段只在本机开发验证，验证通过后再买生产服务器与 IP）**：Cloudflare 的站点 A 记录（含 `go`）、SSL/TLS 设置、`www` 按 IP 限流（拟 120 次 / 10 秒，排除 `/_next/`）、源站证书，买服务器后按 `docs/runbook/domains.md` 第 5 节一次做齐；Bot Fight Mode 保持关闭（会拦截 `hooks` 回调）。Cloudflare 已可由总控经 MCP 操作（vsmall.cc 免费版，目前只有邮件记录）。防洪阈值在类生产压测后再定。本机用域名方式访问时 SwitchHosts 方案补上 `go.*` 主机名（`gen-local-certs.sh` 打印的 hosts 行已包含）。
 
 **下一步**
 
-- 泳道 A：A4、A5 已完成，A6 下游单据带 `biz_code`（迁移 9050 / 9060 在 A5 之后），然后 A7 观测与收尾。泳道 B 已完成（bmf 1.2.0 已发布），R1 的 bmf 前置已满足，下一步 R1（还依赖 A1、A2，均已完成）。泳道 C 已完成，K1 按 `/go/{code}` 实现短链接口。
+- 泳道 A：A4、A5、A6 已完成（A6 见上），然后 A7 观测与收尾。泳道 B 已完成（bmf 1.2.0 已发布）。R1 已完成，下一步 R2（`plugins/` 工程与镜像；接入包模板：一个空的 `BusinessPlugin` 子类 + `META-INF/services/com.yuanyuan.spi.CapabilityProvider`，见 platform-spi #202）。泳道 C 已完成，K1 按 `/go/{code}` 实现短链接口。
 
 **遗留 / 需总控决定**
 
 - 泳道 A：见上方泳道 A 条目（platform-spi #3、#5、#8、#10、#11）。
 - 泳道 B：B2 缺省父优先、白名单比规范页宽（platform-spi #103，请确认；#106 已把 jakarta / javax 收窄）；#101 已处理（`6fc4dcf`，1.2.0 上消费端验证通过）。
 - B3 的差异（platform-spi #104）：超时换线程后 `BmfCache`、MDC、事务等 ThreadLocal 在实现里不可见；并发上限只按业务包、没有按连接；熔断只留扩展口；`InvocationException` 到 `SpiException.Kind` 的映射在 R 泳道做。
+- R1 的差异与给后续任务的提示（platform-spi #200–#212）：①提供方不经 bmf 执行器（契约不能继承 bmf `Spi`），业务扩展经它但实现类须继承 `BizExt`、回调须是调用处直接的 lambda、平台默认包须覆盖 `isSupport` 为真（R3）；②熔断名 `<code>[-分组][@非默认连接]`，第一次用到才注册 Gauge（M3–M5 改旧熔断名前不会撞名）；③`sys_config` 配置源、配置留痕与回滚、「每个可下单身份能解析出支付与履约」的校验、按 SPI / 按身份停用与灰度未做；④`secret:<路径>` 依赖部署脚本把密钥注入成 `SHOP_SECRET_*` 环境变量，R2 或上线前配置落实。
 - B5 的差异（platform-spi #107）：`scriptEnabled` 缺省关闭是泳道 B 唯一改了 1.1 缺省行为的项；选择结果缓存做成开关（R1 打开）；`SpiSwitch`、`BmfCache`、`InternalSpiFactory` 绑定仍是进程级共享；基线文档里「B5 删除 EagleEye / Diamond」未做，留待后续。
 
 **需要用户处理**
