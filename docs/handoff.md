@@ -21,7 +21,7 @@
   - `bizCodeHierarchy=domain`
   - `scenarioFallback=true`
   - `bmf.plugin.manager.classLoading=self-first`
-  - `bmf.plugin.manager.sharedPackages=<shop-spi 契约包前缀>`
+  - `bmf.plugin.manager.sharedPackages=com.yuanyuan.spi`（A1 的契约包；契约若引用 `com.yuanyuan.common` 的值对象，见 platform-spi #3，要一并放进白名单）
 - **下一步**：B3（故障隔离）；B4 可与 B3 并行。
 - **遗留 / 需总控决定**：
   - bmf 经 `jdk21-parent` 带出 compile 依赖（logback-classic、guava、commons-lang3、fastjson2、hutool-all），R1 引入 bmf 前须在 bmf 侧处理（platform-spi #101，建议随 B6）。
