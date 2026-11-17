@@ -82,7 +82,7 @@ BizException 到 HTTP 状态码的映射（由 web 模块的全局异常处理�
 
 ## 8. 管理后台鉴权
 
-- 员工认证（变更 iteration-5 #785，主文档待同步，请用户复核）：`shop.auth.staff-mode=LOCAL`（默认）为邮箱 + 密码（Argon2id）+ 强制 TOTP；`PASSPORT` 为 Passport OIDC（授权码 + PKCE，`max_age=43200`，ID Token 须 `acr=urn:passport:acr:mfa`），不再有 `adminSsoCallback`，也不使用 JWT + 网关，仍是下述 Redis 服务端会话。权限点来自 Passport 令牌声明。本地应急账号（`shop.auth.break-glass.enabled`，默认关）仍可用密码 + TOTP 登录，会话绝对 2 小时并审计、通知。
+- 员工认证（变更 iteration-5 #785，主文档已同步，请用户复核）：`shop.auth.staff-mode=LOCAL`（默认）为邮箱 + 密码（Argon2id）+ 强制 TOTP；`PASSPORT` 为 Passport OIDC（授权码 + PKCE，`max_age=43200`，ID Token 须 `acr=urn:passport:acr:mfa`），不再有 `adminSsoCallback`，也不使用 JWT + 网关，仍是下述 Redis 服务端会话。权限点来自 Passport 令牌声明。本地应急账号（`shop.auth.break-glass.enabled`，默认关）仍可用密码 + TOTP 登录，会话绝对 2 小时并审计、通知。
 - 会话同买家（Redis 服务端会话、HttpOnly Cookie、CSRF），但使用独立的域名与 Cookie；空闲 30 分钟过期，绝对 12 小时。
 - 权限：RBAC，角色与权限点见“用户、商家与权限”分页；接口用注解声明权限点，未声明的接口默认拒绝。
 - 员工停用或权限变更时立即删除其在 Redis 中的会话。
