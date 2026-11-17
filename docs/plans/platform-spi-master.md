@@ -245,7 +245,7 @@
 - **验收**：集成测试：下一笔实物单，`trade_order.biz_code = self.vsmall.2c`，`OrderCreated` 与 `OrderPaid` 的 `bizCode` 相同；下一笔服务券单得到 `voucher.self.vsmall.2c`。迁移后 `SELECT COUNT(*) FROM trade_order WHERE biz_code = ''` 为 0。dev 全链路演示脚本结果与改动前一致。
 - **不做**：不改购物车分组逻辑；不改 `flow_code` 的计算。
 
-#### A3b 交易侧补齐下游取值接口（总控 2026-11-17 新增）
+#### A3b 交易侧补齐下游取值接口（总控 2026-11-17 新增；已完成，PR #52）
 
 - **目标**：A4–A6 需要的交易侧接口一次补齐，让三个并行任务都不必改 `modules/trade`（A4 发起支付处一行传参除外）。
 - **前置**：A3。
