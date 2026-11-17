@@ -16,26 +16,29 @@
 - **泳道 A 业务身份**：A1 `shop-spi-base`（PR #43）、A2 业务身份注册表与解析器（platform-config `BizIdentityApi`，表 biz_identity 预置 6 个身份，后台只读列表 `/api/admin/v1/system/biz-identities`，PR #48）已完成；A3 订单写入 `biz_code`（迁移 V202612229010 加列并回填，落单逐子单 `BizIdentityApi.resolve`，六个交易事件末尾加 `bizCode`、保留旧签名构造器，订单查询视图带 bizCode，PR #49）已完成。下一步 A4–A6 下游单据带 `biz_code`：子单级取值用 `OrderPaid` / `OrderClosed` 等子单事件或 `trade_order.biz_code`，不要用父单级 `OrderCreated` / `OrderAddressChanged` 的 bizCode（取公共祖先，platform-spi #11）。遗留：platform-spi #3——契约值对象 Money、Quantity 在 `com.yuanyuan.common` 包，运行时共享白名单不能只放行 `com.yuanyuan.spi.`（R 泳道定）；#5、#10——库存加供应商仓类型（S1）时取值须叫 `SUPPLIER`，且须把仓类型带进 `WarehouseBrief` / 预演结果，交易落单才能从 null 改为 `ShipNodeType.parse(type)`（否则直发单落成 self.vsmall.2c）；#8——业务身份列表暂用 system:config 权限，R6 编辑界面再定专用权限码；#11 父单级事件取公共祖先，总控已确认。A3b 交易侧下游取值接口（`OrderForAftersaleView.bizCode`、只读 `OrderBizCodeQueryApi.bizCodesByOrderNos` 单次最多 500、父单身份 `OrderBizCodeService.parentBizCode`，platform-spi #14，PR #52）已完成；A4–A6 可并行。**请总控确认 platform-spi #15**：payment、fulfillment 被交易依赖，不能调用交易接口做回填，A4 / A5 的回填与 PayPal 预建单取值需改由交易侧传入或推送。
 - **C1 短链站点 go.{base}**（2026-11-16，PR #42，设计变更 platform-spi #110）：网关新增 `go.{base}`，短码改写到后端 `/go/{短码}`（每 IP 限流、不带 Cookie），`/bio` 到买家站，其余 404；本机临时网关检查全部通过。后端短链接口在 K1，之前访问短码得到应用的 404。dev 未开域名方式，dev 上只有旧端口 `/go/` 可验。
 - **C2 单机防洪**（2026-11-17，PR #47，设计变更 platform-spi #111）：网关把买家站动态请求分成浏览桶与交易桶（全站合计，`www` 与旧端口 8000 共用），浏览打满时页面返回稍后重试页、接口返回 JSON 429（带 `Retry-After`），交易仍放行。缺省 100r/s / 200r/s 是按本机压测拐点推算的保守值，类生产压测后按 `docs/runbook/prod-docker.md`「防洪」重定。
-- **泳道 B（bmf 仓库）**：P2 基线（bmf master `cf84822`）、P4 制品分发（PR #44）、B1 继承与查找（`0b00048`）、B2 类加载与打包（`97b8c15`）、platform-spi #101 传递依赖外溢（`6fc4dcf`）、B3 故障隔离（`cdd92c5`）、B4 提供方与配置（`efa086b`）、共享白名单收窄（#106，`e43fbbe`）已完成；bmf master `e43fbbe` 上 `mvn -B verify` 244 个测试全过（0 失败 0 跳过）。基线 `~/works/bmf/docs/baseline-2026-11.md`。
-  - #101：`bmf`、`bmf-plugin-manager` 运行时不再带第三方库（logback-classic、guava、commons-lang3、fastjson2、hutool-all、jakarta.annotation-api 改 provided；transmittable-thread-local 改 provided，只在 `useTransmittableThreadLocal=true` 时需要宿主自带）。**远程仓库里的 `1.1-SNAPSHOT` 仍是 P4 时的旧版本（不含 B1–B4 与 #101），B6 发布 1.2.0 后 shopping 才拿得到。**
+- **泳道 B（bmf 仓库）已完成**：P2 基线（bmf master `cf84822`）、P4 制品分发（PR #44）、B1 继承与查找（`0b00048`）、B2 类加载与打包（`97b8c15`）、platform-spi #101 传递依赖外溢（`6fc4dcf`）、B3 故障隔离（`cdd92c5`）、B4 提供方与配置（`efa086b`）、共享白名单收窄（#106，`e43fbbe`）、B5 调用器与观测（`14dd037`，platform-spi #107）、B6 发布 1.2.0（`5254028`，tag `v1.2.0`，#108）；bmf master `5254028` 上 `mvn -B clean verify` 267 个测试全过（0 失败 0 跳过）。基线 `~/works/bmf/docs/baseline-2026-11.md`，全部配置项与迁移说明见 bmf `README.md`「配置」「从 1.1 迁移」。
+  - **制品**：`com.yuanyuan:bmf:1.2.0`、`bmf-plugin-manager:1.2.0`、`bmf-repackage-maven-plugin:1.2.0` 在 `repo.yangdy.com/releases`（shopping 根 pom 已声明，匿名可读）；空 settings + 空本地仓库下 shopping 能解析。`bmf`、`bmf-plugin-manager` 运行时依赖不含第三方库（#101）：Spring、SLF4J、jakarta.annotation 由 shopping 提供；transmittable-thread-local 只在 `useTransmittableThreadLocal=true` 时需要（R1 不开）。
   - B4 是新增 API（`com.yuanyuan.bmf.config`、`com.yuanyuan.bmf.provider`），shopping 侧在 R 泳道接配置源（配置文件 + `sys_config`）与业务校验。
-  - **R1 接入 bmf 时 `bmf.properties` 要配的项**（bmf 新行为全部缺省关闭，少一项就是 1.1 的行为）：
+  - B5：`SpiInvoker` 内部建议持有一个 `ExtensionInvoker.builder()` 实例（不用全局 `BmfInvoker`），选择器传 `new ManagedBusinessPluginSelector(pluginManager)`；指标 `shop.spi.calls{spi, plugin, biz, outcome}` / `shop.spi.duration` 用 `InvocationListener`（`event.spi()`、`pluginName()`、`bizCode()`、`outcome()`、`durationNanos()`）。熔断用 `InvocationGuard`（可继承 `DefaultInvocationGuard(BmfOptions)` 覆盖 `beforeInvoke` / `afterInvoke`），经 builder 的 `invocationGuard(...)` 传入。
+  - **R1 接入时要打开的 bmf 开关**（bmf 新行为几乎都缺省关闭，少一项就是 1.1 的行为；用 `ExtensionInvoker` 时作为 builder 参数传入，插件管理的键用系统属性或 `bmf.properties`）：
     - `bizCodeHierarchy=domain`、`scenarioFallback=true`（B1）
-    - `bmf.plugin.manager.classLoading=self-first`、`bmf.plugin.manager.sharedPackages=com.yuanyuan.spi`（B2；契约若引用 `com.yuanyuan.common` 的值对象，见 platform-spi #3，要一并放进白名单）
+    - `bmf.plugin.manager.classLoading=self-first`、`bmf.plugin.manager.sharedPackages=com.yuanyuan.spi,<契约用到的值对象类全名或子包>`（B2；按 platform-spi #3 精确列出 `com.yuanyuan.common` 下的值对象类，不放行整个 `com.yuanyuan.common`；项可写包名或类全名，末尾带点也可以），`bmf.plugin.manager.enabled=true`、`bmf.plugin.manager.dir=${SHOP_PLUGINS_DIR}`，`bmf.plugin.manager.http.enabled` 保持 false
     - `invocationTimeoutMillis=<默认超时>`、`maxConcurrentPerPlugin=<每包上限>`、`wrapInvocationErrors=true`、`pluginLoadIsolation=true`（B3；超时可按 `invocationTimeoutMillis.<扩展点 code>` 覆盖，上限可按 `maxConcurrentPerPlugin.<业务包名>` 覆盖）
+    - `selectionCache=true`（B5；前提是 shopping 的实现与业务包只按业务身份与场景匹配，不覆盖 `Spi#isSupport` / `isEnabled` 看其它字段）
+    - `scriptEnabled` 不配（缺省 false，即「脚本关闭」，正是 R1 卡要求）；`useTransmittableThreadLocal` 不配
 - **C 下一步**：泳道 C 完成；K1 按 `/go/{code}` 实现短链接口。
 - **暂不处理（2026-11-17 用户决定：现阶段只在本机开发验证，验证通过后再买生产服务器与 IP）**：Cloudflare 的站点 A 记录（含 `go`）、SSL/TLS 设置、`www` 按 IP 限流（拟 120 次 / 10 秒，排除 `/_next/`）、源站证书，买服务器后按 `docs/runbook/domains.md` 第 5 节一次做齐；Bot Fight Mode 保持关闭（会拦截 `hooks` 回调）。Cloudflare 已可由总控经 MCP 操作（vsmall.cc 免费版，目前只有邮件记录）。防洪阈值在类生产压测后再定。本机用域名方式访问时 SwitchHosts 方案补上 `go.*` 主机名（`gen-local-certs.sh` 打印的 hosts 行已包含）。
 
 **下一步**
 
-- 泳道 A：A4–A6 下游单据带 `biz_code`。泳道 B：B5 调用器与观测，然后 B6 发布 1.2.0。泳道 C 已完成，K1 按 `/go/{code}` 实现短链接口。
+- 泳道 A：A4–A6 下游单据带 `biz_code`。泳道 B 已完成（bmf 1.2.0 已发布），R1 的 bmf 前置已满足，下一步 R1（还依赖 A1、A2，均已完成）。泳道 C 已完成，K1 按 `/go/{code}` 实现短链接口。
 
 **遗留 / 需总控决定**
 
 - 泳道 A：见上方泳道 A 条目（platform-spi #3、#5、#8、#10、#11）。
-- 泳道 B：B2 缺省父优先、白名单比规范页宽（platform-spi #103，请确认；#106 已把 jakarta / javax 收窄）；#101 行状态由总控更新。
+- 泳道 B：B2 缺省父优先、白名单比规范页宽（platform-spi #103，请确认；#106 已把 jakarta / javax 收窄）；#101 已处理（`6fc4dcf`，1.2.0 上消费端验证通过）。
 - B3 的差异（platform-spi #104）：超时换线程后 `BmfCache`、MDC、事务等 ThreadLocal 在实现里不可见；并发上限只按业务包、没有按连接；熔断只留扩展口；`InvocationException` 到 `SpiException.Kind` 的映射在 R 泳道做。
-- 给 B5：domain 模式下子身份没有实现是常态，`DefaultExtensionLoader` 每次 0 命中都打一条带全部扩展诊断的 WARN，热路径上刷日志且有开销，B5 做选择结果缓存时一并降级；B3 已在执行器里记录每个实现所属业务包（`InvocationTarget`），B5 的调用监听可直接用。
+- B5 的差异（platform-spi #107）：`scriptEnabled` 缺省关闭是泳道 B 唯一改了 1.1 缺省行为的项；选择结果缓存做成开关（R1 打开）；`SpiSwitch`、`BmfCache`、`InternalSpiFactory` 绑定仍是进程级共享；基线文档里「B5 删除 EagleEye / Diamond」未做，留待后续。
 
 **需要用户处理**
 
