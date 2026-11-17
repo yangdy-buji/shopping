@@ -18,11 +18,12 @@
 | 设计变更记录 | [docs/design-changes/platform-spi.md](../design-changes/platform-spi.md) | 每个任务完成后加一行 |
 | 波次 3–5 的展开任务卡 | `docs/plans/platform-spi-wave<序号>.md` | 进入该波次时创建 |
 
-## 当前进度（2026-11-15）
+## 当前进度（2026-11-17）
 
-- **P1 已完成**：三份子系统设计已按评审结论改完；评审页、SPI 规范页、AI 自动化页已同步到 `docs/design/`。
-- **P3 已完成（2026-11-16）**：本地 `main` 与 `github/main` 一致并已设跟踪；根 `CLAUDE.md` 已加计划入口。
-- **可以开工的任务**：P2（bmf 基线验证，bmf 仓库）与 C1、C2（网关）互不依赖，可以同时开始；A1 要等 P3 剩余步骤做完。
+- **已完成**：P1、P2、P3、P4、A1、A2、A3、C1、C2（PR 号见各任务标题）；bmf B1、B2 已合进 bmf master。
+- **进行中**：bmf #101 依赖外溢修复、B3、B4；A3b（交易侧补接口，A4–A6 的前置）。
+- **下一步**：A3b 合并后 A4、A5、A6 并行；B5 → B6 → R1。
+- **任务卡**：波次 3 见 `docs/plans/platform-spi-wave3.md`，波次 5（M1–M5）见 `docs/plans/platform-spi-wave5.md`，两份文件开头的「总控决定」一节优先于卡内写法。
 
 ## 总览
 
@@ -37,6 +38,11 @@
 - 业务身份分段 `[业务形态.]商家.站点.模式` 与 6 个预置身份按本计划执行（2026-11-15 确认）。
 - **改动现有链路的工作全部在上线前完成**（2026-11-15 确认）：上线后再改动、再发现问题会影响真实业务。因此波次 1、2 以及渠道迁移（M1–M5，含支付）都排在 12/18 代码冻结前；这取代了此前「支付迁移放到上线后」的安排。
 - bmf 及其父 POM 经 Maven 远程仓库分发：远程仓库已在本机 Maven 配置里配好（2026-11-15），可以发布与拉取。
+- **2026-11-17 用户决定**（详见波次 3、5 任务卡的「总控决定」）：
+  - 问题都在上线前解决，上线前动作可以大一些；上线后尽量不改动。据此 M1–M4 不保留旧实现，只有 M5 在 staging 那一周保留切回开关，清理任务 MC 提前到 12/18 冻结前；主计划原写的「保留切回开关直到上线后稳定两周」作废。
+  - M5 支付在 R5 合并后立即开工，与 M1–M4 并行，12/8 评估时优先保 M5、M4。
+  - 第一方触点与归因按退出制，第三方分析先同意；加入律师清单，确认前生产开关关闭。
+  - 供应链接入现有链路改为同步调用（可售数写入、取消、改址），不订阅原设计里的三个事件。
 - 本计划由你在本机安排执行（自己做或交给编码智能体，Opus 或 Sonnet 均可）；文中的「总控」指安排派工与检查结果的人或会话。
 
 ### 波次与里程碑
@@ -48,7 +54,7 @@
 | 0 准备 | 文档回写、bmf 基线验证、制品分发、计划入库 | 11/15–11/17 | bmf 在 JDK 25 下构建与单测通过；三份子系统设计已按评审结论改完 |
 | 1 基础 | `shop-spi-base`、业务身份、全链路 `biz_code`；bmf 改造；短链域名网关 | 11/17–11/25 | 新订单及其下游单据都带同一个 `biz_code`，存量已回填；bmf 1.2.0 发布到远程仓库 |
 | 2 运行时 | `shop-spi-runtime`、包的构建与镜像、现有 8 个扩展点迁移、场景包、门禁 | 11/25–12/3 | 现有扩展点全部跑在新运行时上，演示脚本全过；隔离用例（依赖冲突、超时、加载失败）通过 |
-| 5a 渠道迁移 | 消息、客服工具、物流、税、支付迁成接入包（M1–M5） | 12/3–12/11 合并，12/11–12/18 在 staging 运行 | 平台 classpath 上不再有渠道 SDK；支付、履约、逆向演示脚本全过；staging 运行一周无异常 |
+| 5a 渠道迁移 | 消息、客服工具、物流、税、支付迁成接入包（M1–M5）；M5 的旧实现清理（MC） | M5 与 M1–M4 并行开发，12/11 前合并；12/11–12/17 在 staging 运行；MC 在 12/18 冻结前合并 | 冻结前平台 classpath 上不再有渠道 SDK；支付、履约、逆向演示脚本全过；staging 运行一周无异常 |
 | 3 子系统底座 | 流量分析、供应链核心与人工供应商、AI 底座 | 与波次 2、5a 并行，12/18 前 | 归因与漏斗在上线时已采集；人工供应商能走通一张直发订单 |
 | 4 业务子系统 | CJ 接入包、智能选品、引流发布、第一批 AI 动作（L1） | 12/18 前能完成的合并；其余上线后 | 这些是新增功能，不改动现有交易链路；未完成的以功能开关关闭的状态上线，上线后继续 |
 | 5b AI 放权 | 达标动作进影子模式并升 L2（AI2、AI3） | 上线后运行满 30 天起 | 需要真实运行数据，只能在上线后 |
@@ -239,6 +245,18 @@
 - **验收**：集成测试：下一笔实物单，`trade_order.biz_code = self.vsmall.2c`，`OrderCreated` 与 `OrderPaid` 的 `bizCode` 相同；下一笔服务券单得到 `voucher.self.vsmall.2c`。迁移后 `SELECT COUNT(*) FROM trade_order WHERE biz_code = ''` 为 0。dev 全链路演示脚本结果与改动前一致。
 - **不做**：不改购物车分组逻辑；不改 `flow_code` 的计算。
 
+#### A3b 交易侧补齐下游取值接口（总控 2026-11-17 新增）
+
+- **目标**：A4–A6 需要的交易侧接口一次补齐，让三个并行任务都不必改 `modules/trade`（A4 发起支付处一行传参除外）。
+- **前置**：A3。
+- **改动范围**：`modules/trade`（api 包与实现）；不加迁移。
+- **步骤**：
+  1. `OrderForAftersaleView`（`TradeInternalApi.getOrderForAftersale` 的返回）增加 `bizCode`，保留原构造器。
+  2. 新增按订单号批量查询业务身份的只读接口（如 `bizCodesByOrderNos(Collection<String> orderNos) → Map<String,String>`，单次上限 500；子单号返回子单身份，父单号返回各子单身份的最近公共祖先，规则同 platform-spi #11），供 A4–A6 的写入点与一次性回填使用。
+  3. 父单身份（公共祖先）的计算放在 trade 内部一个可复用的方法里，A4 改发起支付处时直接调用。
+- **验收**：单测覆盖批量接口（含混合身份父单取公共祖先、未知订单号不返回）；`OrderForAftersaleView.bizCode` 与订单一致的集成断言；门禁全过。
+- **不做**：不改落单逻辑与事件。
+
 #### A4、A5、A6 下游单据带 `biz_code`（三个任务并行）
 
 | 任务 | 模块与表 | 迁移脚本 | 取值来源 |
@@ -250,6 +268,7 @@
 - **共同步骤**：加列（同 A3 的列定义）；写入点赋值；回填存量（按各表上的订单号关联不了别的模块的表，所以用本表已有的 `seller_id`、履约类型列按同一规则推算；本表没有这些列时，由该模块写一次性回填任务，通过交易模块的 api 按订单号批量查询）；本模块发出的事件加 `bizCode`（做法同 A3 第 4 步）。
 - **验收**：集成测试：一笔订单从下单到签收再到退款，沿途每张单据的 `biz_code` 与订单一致；各表与订单相关的行 `biz_code` 空值数为 0；禁止跨模块 join 的校验通过。
 - **不做**：不加业务逻辑分支，只传递与存储。
+- **总控补充（2026-11-17）**：前置加 A3b。下游取值一律从子单级事件（OrderPaid、OrderClosed、OrderCompleted、OrderCancelRequested）或单据上的 `biz_code` 取，不用父单级 `OrderCreated` / `OrderAddressChanged` 的值（那是公共祖先）。A4 的支付单按父单建，取父单身份（公共祖先）；A4 的改动范围补充 `modules/trade` 中发起支付的调用点（只改传参）。回填用 A3b 的批量接口。
 
 #### A7 观测与收尾
 
@@ -315,6 +334,10 @@ B3、B4 结果（2026-11-17）：先做 platform-spi #101（bmf master `6fc4dcf`
   - 初始化失败的非关键包不阻止应用启动，健康检查显示该包 FAILED。
   - 请求 `dropship.self.vsmall.2c` 而只有 `vsmall.2c` 配置了提供方时，取到该提供方。
   - 指标里能看到带 `plugin`、`biz` 标签的调用计数。
+- **总控补充（2026-11-17，开工前必读）**：
+  - 共享白名单：A1 的 `Money`、`Quantity` 在 `com.yuanyuan.common`（platform-spi #3），白名单要覆盖契约里实际用到的值对象类，按类或子包精确列出，不放行整个 `com.yuanyuan.common.`。
+  - bmf 配置四项缺一不可（platform-spi #103）：`bizCodeHierarchy=domain`、`scenarioFallback=true`、`bmf.plugin.manager.classLoading=self-first`、`bmf.plugin.manager.sharedPackages=…`。
+  - 波次 5 需要（wave5 W5-2、W5-3）：方法级注解（如 `@SpiOperation(breaker, timeoutMs)`）决定是否经熔断；`SpiInvoker` 提供只读熔断状态 `isAccepting(contract, code, connectionId)` 与 `.connection(id)` 定向；运行时拒绝时 `SpiException` 带「未发出」标记；`CredentialAccessor` 支持 `credentialRef` 的 `env:<变量>`（含 `env:A|B` 回落）与 `secret:<路径>`；`TokenCache` 进程内实现（过期与提前刷新）。各加单测。
 - **不做**：不迁移任何现有调用点；不做管理界面。
 
 #### R2 包的构建与镜像
@@ -323,6 +346,7 @@ B3、B4 结果（2026-11-17）：先做 platform-spi #101（bmf master `6fc4dcf`
 - **前置**：R1。
 - **改动范围**：新目录 `plugins/`（聚合 POM，父 POM 配好 `bmf-repackage-maven-plugin`）；`plugins/_template/`；后端 Dockerfile；`compose.yaml`；`scripts/ci/local-ci.sh`。
 - **步骤**：每个包一个 Maven 模块，构建产物在 `target/plugin/<code>-<版本>/`；镜像构建时把所有包产物拷贝到 `/app/plugins`；本地运行时用目录挂载；模板包含一个最小接入包（清单、一个实现类、一个 TCK 测试类）和「如何新建一个包」的说明。
+- **总控补充（2026-11-17，wave5 W5-4）**：app 集成测试以 test 范围、`<type>zip</type>` 依赖各包产物，并排除全部传递依赖（`<exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion>`），在 `process-test-resources` 解压到 `app/target/test-plugins`，测试配置 `SHOP_PLUGINS_DIR` 指向它。
 - **验收**：`./mvnw -B -pl plugins/_template -am verify` 生成符合 SPI 规范页目录结构的产物；构建出的后端镜像里 `ls /app/plugins` 能看到包目录；门禁的 images 一道通过。
 
 #### R3 现有扩展点迁到新运行时
@@ -426,7 +450,7 @@ B3、B4 结果（2026-11-17）：先做 platform-spi #101（bmf master `6fc4dcf`
 | M2 客服工具 | `SupportProvider` | R5 | 同上 |
 | M3 物流 | `LogisticsProvider`（EasyPost）与地址校验 | M2 | 履约与逆向演示脚本结果不变；对 `easypost-mock` 的测试通过 |
 | M4 税 | `TaxProvider`（Stripe Tax）；备用税率表作为平台默认实现 | M3 | 计价与税的测试不改断言通过；税服务不可用时仍按备用税率收单 |
-| M5 支付 | `PaymentProvider` 拆成收款、退款、拒付、对账、钱包五个端口；Stripe、PayPal 两个接入包；收款账号改为按业务身份配置的连接 | M4；12/11 前合并 | 支付演示脚本全过；对 `paypal-mock` 与 Stripe 测试模式各复演一遍；退款回到原收款提供方与连接（测试）；合并后在 staging 运行一周；保留一键切回旧实现的开关，直到上线后稳定运行两周 |
+| M5 支付（R5 合并后立即开工，与 M1–M4 并行） | `PaymentProvider` 拆成收款、退款、拒付、对账、钱包五个端口；Stripe、PayPal 两个接入包；收款账号改为按业务身份配置的连接 | M4；12/11 前合并 | 支付演示脚本全过；对 `paypal-mock` 与 Stripe 测试模式各复演一遍；退款回到原收款提供方与连接（测试）；合并后在 staging 运行一周；staging 期间保留一键切回旧实现的开关，运行无异常后由 MC 删除旧实现与开关，12/18 冻结前合并（2026-11-17 用户决定，见 wave5「总控决定」） |
 | AI2 影子模式与首批 L2 | 对达标动作开影子模式，出对比报告；由你决定升级：跟价、订单状态类回复、商品 Pin、评价自动通过、索赔提交、异常工单重试与换源 | AI1 运行满 30 天 | 每个动作有影子期报告（采纳率、与人工决定的差异）；升级操作有审计；自动降级条件各有一个测试 |
 | AI3 限额内的钱与上新 | 小额补偿、物流异常的补发或退款、测款上架、滞销下架、付费推广 | AI2 稳定运行 | 每个动作的限额有测试（单笔、每日、每个买家）；超限转人工 |
 

@@ -1,9 +1,19 @@
 # 波次 3 任务卡：子系统底座（流量分析、供应链核心与人工供应商、AI 底座）
 
-> 草稿（2026-11-16），由总控审阅后存为 `docs/plans/platform-spi-wave3.md`。展开自主计划 `docs/plans/platform-spi-master.md`「波次 3：子系统底座」表格的 14 行：K1–K4、S1–S4、S6–S8、N1–N3（S5、S9 属波次 4）。
+> 2026-11-16 入库，2026-11-17 补「总控决定」一节（优先于卡内写法）。展开自主计划 `docs/plans/platform-spi-master.md`「波次 3：子系统底座」表格的 14 行：K1–K4、S1–S4、S6–S8、N1–N3（S5、S9 属波次 4）。
 > 格式同主计划波次 1–2：每张卡六项（目标、前置、改动范围、步骤、验收、不做），卡末另列「并行与冲突」，有需要总控拍板的写「待定」。
 > 现有代码核对基线：`github/main` 的 `4f83eecd`（2026-11-16 fetch）。波次 1–2 的任务（A1–A7、R1–R6、C1、C2）在该基线上**都还没有合并**：卡里引用的 `shop-spi-base`、`BizContext`、`CallContext`、`CallBudget`、`SpiException`、`SpiInvoker`、`plugins/`、`spi/shop-spi-tck`、`biz_code` 列、`BizIdentityApi` 都写「由 Ax / Rx 新增」，开工前以对应任务合并后的实际代码为准，名字不一致即停工上报。
 > 规格分页简称同主计划：引流页（`19-引流与流量分析.md`）、供应链页（`17-供应链（货源与供应商对接）.md`）、AI 自动化页（`21-AI 驱动的全链路自动化.md`）、评审页（`20-子系统联通性评审与优化建议.md`）、SPI 规范页（`16-工程与规范/05-商业能力 SPI 与业务身份规范.md`）。
+
+## 总控决定（2026-11-17，优先于下文）
+
+| 待定 | 决定 |
+|---|---|
+| K1-1 同意口径 | 用户确认方案 A：第一方触点与归因按退出制（只有 DENIED / WITHDRAWN / GPC 不记），PostHog 等第三方仍先同意。已加入律师审阅清单；确认前生产开关 `analytics.touchpoint` 关闭，dev / staging 打开验证。 |
+| S1-1、S6-1、S6-2 接入方式 | 用户确认按代码改为同步调用：可售数由供应链调 `StockManageApi.syncSupplierAvailable` 写入；取消接在 `interceptDelivery` 的异步拦截上；改址在 `updateReceiver` 里同步调用供应链。供应链页方向表、评审页 B1 表与主计划 S6 行按此改写（由 S1、S6 执行者在各自 PR 里同步 `docs/design/`）。 |
+| S1-2 仓类型来源 | A3（PR #49，platform-spi #10）落单时 `shipNodeType` 暂传 null：交易的拆单分组与 `WarehouseBrief` 都没有仓类型。**S1 必须把仓类型带进 `WarehouseBrief`（或分仓预演结果），并把交易落单改为 `ShipNodeType.parse(type)`**，否则直发订单会落成 `self.vsmall.2c`；S1 验收的 `dropship.self.vsmall.2c` 断言即覆盖这一点。S1 的改动范围因此含 `modules/trade` 落单处一行。 |
+| 父单级事件的 bizCode | A3 定为各子单身份的最近公共祖先（platform-spi #11），总控接受。下游一律从子单级事件或单据上的 `biz_code` 取值。 |
+| 其余待定 | 按卡内推荐执行，执行者开工时复核。 |
 
 ## 波次 3 总览
 
