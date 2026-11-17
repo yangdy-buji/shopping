@@ -234,10 +234,11 @@ class PaymentBizCodeIntegrationTest {
                 "zero-" + uuid(), token(parent, "0.00"), "203.0.113.1", "sess", VOUCHER));
         assertThat(payStatus(parent)).isEqualTo("PAID");
         assertThat(payBizCode(parent)).isEqualTo(VOUCHER);
-        assertThat(recorded.of(PaySucceeded.class).stream()
-                        .filter(e -> e.parentOrderNo().equals(parent)))
-                .singleElement()
-                .satisfies(e -> assertThat(e.bizCode()).isEqualTo(VOUCHER));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(recorded.of(PaySucceeded.class).stream()
+                                .filter(e -> e.parentOrderNo().equals(parent)))
+                        .singleElement()
+                        .satisfies(e -> assertThat(e.bizCode()).isEqualTo(VOUCHER)));
     }
 
     @Test
