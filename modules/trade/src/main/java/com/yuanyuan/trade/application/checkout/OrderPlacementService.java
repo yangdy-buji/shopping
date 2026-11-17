@@ -25,6 +25,7 @@ import com.yuanyuan.product.api.ProductBuyerApi;
 import com.yuanyuan.promotion.api.PromotionCalcApi;
 import com.yuanyuan.promotion.api.QuoteMode;
 import com.yuanyuan.trade.api.OperatorType;
+import com.yuanyuan.trade.api.OrderAttributionQueryApi;
 import com.yuanyuan.trade.api.OrderStatus;
 import com.yuanyuan.trade.api.ReceiverSnapshot;
 import com.yuanyuan.trade.api.TradeError;
@@ -82,6 +83,9 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class OrderPlacementService {
+
+    /** 匿名访客 id 的格式（买家站 yy_aid：字母数字随机串）；不合格的不保存。 */
+    private static final java.util.regex.Pattern ANON_ID = java.util.regex.Pattern.compile("^[A-Za-z0-9-]{16,40}$");
 
     private final PurchaseLimitService limits;
     private final UnpaidQuota unpaid;
@@ -192,6 +196,7 @@ public class OrderPlacementService {
      * 副作用：Redis 限购计数与待付款配额 + 1（回滚时扣回）、营销锁券与名额、库存预占、写 parent_order / trade_order / order_item /
      * order_amount_detail / order_log / submit_saga(DONE)、发布 OrderCreated（购物车据此删行，营销、通知等订阅）。
      *
+     * @param anonId 匿名访客 id（可空）：写入各子单 ext_attrs 的 {@code plat.anon_id}，供订单归因（平台 SPI K1）
      * @param attempt 出参：已尝试的资源类型，失败时调用方写入 SubmitAborted
      * @throws WarehouseChanged 实际发货仓与预拆单不同（事务回滚）
      * @throws com.yuanyuan.common.BizException 限购、待付款配额、营销锁定、库存不足（TRADE_STOCK_NOT_ENOUGH）等（事务回滚）
@@ -202,6 +207,7 @@ public class OrderPlacementService {
             CheckoutCalculator.Calculation calc,
             String parentOrderNo,
             String submitToken,
+            String anonId,
             Attempt attempt) {
         TradePriceContext ctx = calc.priced().context();
         PriceResult priced = calc.priced().result();
@@ -257,6 +263,7 @@ public class OrderPlacementService {
                 stockOutcome.droppedGiftKeys(),
                 emptyGroups,
                 appointmentByLine,
+                anonId,
                 nowDb);
         List<OrderCreated.AppliedDiscount> discounts =
                 writeDetails(r, parentOrderNo, keys, stockOutcome.droppedGiftKeys(), emptyGroups, nowDb);
@@ -327,6 +334,7 @@ public class OrderPlacementService {
             Set<String> droppedGiftKeys,
             Set<String> emptyGroups,
             Map<String, String> appointmentByLine,
+            String anonId,
             LocalDateTime nowDb) {
         Map<Long, String> brands = brands(ctx);
         Map<String, PriceResult.GroupResult> groupResults = new HashMap<>();
@@ -347,8 +355,15 @@ public class OrderPlacementService {
             o.bizCode =
                     bizIdentities.resolve(o.sellerId, o.fulfillmentType, null).code();
             bizCodes.add(o.bizCode);
+            boolean hasGroupAttrs = o.extAttrs != null;
+            if (anonId != null && ANON_ID.matcher(anonId).matches()) {
+                // 匿名访客 id 随子单保存（平台 SPI K1，评审页 B10）：系统写入的 plat. 键，不经子单参数白名单，也不进 OrderCreated 的子单参数
+                Map<String, String> ext = new LinkedHashMap<>(TradeJson.readStringMap(o.extAttrs));
+                ext.put(OrderAttributionQueryApi.ANON_ID_ATTR, anonId);
+                o.extAttrs = TradeJson.write(ext);
+            }
             orders.insert(o);
-            if (o.extAttrs != null) {
+            if (hasGroupAttrs) {
                 orderExtAttrs.put(orderNo, s.input().groupAttrs().get(g.groupKey()));
             }
             lines.log(

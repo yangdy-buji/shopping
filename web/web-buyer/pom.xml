@@ -75,5 +75,10 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>payment</artifactId>
     </dependency>
+    <!-- 平台 SPI K1：触点、短链跳转 -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>analytics</artifactId>
+    </dependency>
   </dependencies>
 </project>

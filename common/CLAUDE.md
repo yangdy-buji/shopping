@@ -73,3 +73,4 @@
 - `log.BizLogContext`：日志 MDC 键 `biz_code`（业务身份）；`open(code)` 返回恢复原值的作用域（try-with-resources），空编码不写
 - `log.BizCodeMdcInterceptor` + `CommonConfiguration.moduleListenerBizCodeMdcAdvisor`：所有 `@ApplicationModuleListener` 按参数里第一个带非空身份的 `BizCoded` 事件写 MDC（order +50，在锁重试之外）
 - 测试 `log/BizCodeMdcInterceptorTest`；`pii/PiiLogValueMaskerTest#bizCodeInMdcIsWrittenUnmasked`
+- `CsrfFilter.TOUCHPOINTS`（/api/buyer/v1/analytics/touchpoints 不校验 CSRF：买家站服务端转发、不带会话；平台 SPI K1，变更 platform-spi #405）

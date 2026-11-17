@@ -294,6 +294,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/analytics/short-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 最近的短链（按创建倒序，默认 100 条、最多 500），带累计点击 */
+        get: operations["analyticsListShortLinks"];
+        put?: never;
+        /** 新建短链（目标须为本站页面，否则 ANA_TARGET_NOT_ALLOWED；Idempotency-Key 防重试重复建） */
+        post: operations["analyticsCreateShortLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/analytics/short-links/{id}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 停用短链（幂等；停用后跳转到首页、不计点击） */
+        post: operations["analyticsDisableShortLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/auth/config": {
         parameters: {
             query?: never;
@@ -7528,6 +7563,15 @@ export interface components {
             name: string;
             scopes?: string[];
         };
+        CreateShortLinkRequest: {
+            campaignId?: string;
+            targetUrl?: string;
+            utmCampaign?: string;
+            utmContent?: string;
+            utmMedium?: string;
+            utmSource?: string;
+            variantId?: string;
+        };
         CreatedAccountResponse: {
             accountId?: string;
             initialPassword?: string;
@@ -11107,6 +11151,27 @@ export interface components {
             carrierCode: string;
             trackingNo: string;
         };
+        ShortLinkResponse: {
+            /** Format: int64 */
+            botClicks?: number;
+            campaignId?: string;
+            /** Format: int64 */
+            clicks?: number;
+            code?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            createdBy?: string;
+            id?: string;
+            resolvedUrl?: string;
+            shortUrl?: string;
+            status?: string;
+            targetUrl?: string;
+            utmCampaign?: string;
+            utmContent?: string;
+            utmMedium?: string;
+            utmSource?: string;
+            variantId?: string;
+        };
         SkillReleaseApproveRequest: {
             archiveSha256?: string;
         };
@@ -12495,6 +12560,76 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AfsResult"];
+                };
+            };
+        };
+    };
+    analyticsListShortLinks: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ShortLinkResponse"][];
+                };
+            };
+        };
+    };
+    analyticsCreateShortLink: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateShortLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ShortLinkResponse"];
+                };
+            };
+        };
+    };
+    analyticsDisableShortLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ShortLinkResponse"];
                 };
             };
         };

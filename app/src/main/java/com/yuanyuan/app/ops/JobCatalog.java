@@ -118,6 +118,7 @@ class JobCatalog {
             Map.entry("inventory.purge-tombstones", "清理，不可逆"),
             Map.entry("notification.retention-purge", "留存删除，不可逆"),
             Map.entry("risk.purge-decisions", "留存删除，不可逆"),
+            Map.entry("analytics.touchpoint-purge", "留存删除，不可逆"),
             Map.entry("user.buyer-asset-retention", "留存删除，不可逆"),
             Map.entry("user.privacy-retention", "留存删除，不可逆"),
             Map.entry("channel-payment.webhook-inbox-retention", "入站载荷到期清理，不可逆"),

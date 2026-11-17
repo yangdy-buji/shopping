@@ -240,3 +240,8 @@
 ## 平台 SPI 计划 A7（变更 platform-spi #60、#62）
 - api 视图 `OrderForAftersaleView`、`OrderCardView`、`OrderDetailView`、`SellerOrderRowView` 与六个交易事件只保留规范构造器
 - 日志 MDC `biz_code`：`CheckoutApplicationService.pay`（父单身份，INFO `pay order: parent=…`）、`OrderCancelService.requestCancel`（子单）、`OrderCloseService.close`（父单）
+
+## 平台 SPI 计划 K1：订单保存匿名访客 id（变更 platform-spi #403）
+- `CheckoutApi.SubmitOrderCommand` 末尾加 `anonId`（买家站 Cookie yy_aid，可空；保留原 12 参构造器）；`OrderPlacementService.place` 把它写进各子单 `ext_attrs["plat.anon_id"]`（格式不合格不写；不进 OrderCreated 的子单参数）
+- 新只读接口 `api/OrderAttributionQueryApi.anonIdOf(orderNo)`（实现 `application/order/OrderAttributionQueryService`），调用方 analytics；没有放进 `TradeInternalApi`（它只给售后）
+- 测试：app `AnalyticsAttributionIntegrationTest#utmVisitThenPaidOrderWritesThreeModels`

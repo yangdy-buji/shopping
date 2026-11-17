@@ -759,6 +759,112 @@
         ]
       }
     },
+    "/api/admin/v1/analytics/short-links": {
+      "get": {
+        "operationId": "analyticsListShortLinks",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ShortLinkResponse"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "最近的短链（按创建倒序，默认 100 条、最多 500），带累计点击",
+        "tags": [
+          "admin-analytics"
+        ]
+      },
+      "post": {
+        "operationId": "analyticsCreateShortLink",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateShortLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShortLinkResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "新建短链（目标须为本站页面，否则 ANA_TARGET_NOT_ALLOWED；Idempotency-Key 防重试重复建）",
+        "tags": [
+          "admin-analytics"
+        ]
+      }
+    },
+    "/api/admin/v1/analytics/short-links/{id}/disable": {
+      "post": {
+        "operationId": "analyticsDisableShortLink",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShortLinkResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "停用短链（幂等；停用后跳转到首页、不计点击）",
+        "tags": [
+          "admin-analytics"
+        ]
+      }
+    },
     "/api/admin/v1/auth/config": {
       "get": {
         "operationId": "config",
@@ -19054,6 +19160,32 @@
           "name"
         ]
       },
+      "CreateShortLinkRequest": {
+        "type": "object",
+        "properties": {
+          "campaignId": {
+            "type": "string"
+          },
+          "targetUrl": {
+            "type": "string"
+          },
+          "utmCampaign": {
+            "type": "string"
+          },
+          "utmContent": {
+            "type": "string"
+          },
+          "utmMedium": {
+            "type": "string"
+          },
+          "utmSource": {
+            "type": "string"
+          },
+          "variantId": {
+            "type": "string"
+          }
+        }
+      },
       "CreatedAccountResponse": {
         "type": "object",
         "properties": {
@@ -29296,6 +29428,62 @@
           "carrierCode",
           "trackingNo"
         ]
+      },
+      "ShortLinkResponse": {
+        "type": "object",
+        "properties": {
+          "botClicks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "campaignId": {
+            "type": "string"
+          },
+          "clicks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "code": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "resolvedUrl": {
+            "type": "string"
+          },
+          "shortUrl": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "targetUrl": {
+            "type": "string"
+          },
+          "utmCampaign": {
+            "type": "string"
+          },
+          "utmContent": {
+            "type": "string"
+          },
+          "utmMedium": {
+            "type": "string"
+          },
+          "utmSource": {
+            "type": "string"
+          },
+          "variantId": {
+            "type": "string"
+          }
+        }
       },
       "SkillReleaseApproveRequest": {
         "type": "object",

@@ -172,3 +172,9 @@
 ## 活动商品链接（2026-11-12，变更 iteration-5 #760）
 - `CatalogController.search` 追加 `promotion` 参数，响应 `promotion: {id, label}`（活动生效时）；`CartPageAssembler.hints` 输出追加 `promotionId`（字符串，旧式字符串提示为 null）。测试 `page/CartHintsLocaleTest`
 - buyer-web：`lib/trade.qualifyingItemsHref`（购物车 / 结算页 “Shop qualifying items” → `/search?promotion={id}`）、`lib/catalog.promotionParam`；搜索页按活动筛选时不需要关键词，活动结束提示 `page.search.promotionUnavailable`
+
+## 平台 SPI 计划 K1：触点与短链（变更 platform-spi #401、#403–#406、#410）
+- `analytics/TouchpointController`：`POST /api/buyer/v1/analytics/touchpoints`（买家站 proxy 服务端转发，免 CSRF；`PublicRateLimiter.TOUCHPOINT` 每访客每分钟 30 次、每 IP 6000 次；`Sec-GPC: 1` 不记；返回 tracking / recorded）
+- `analytics/ShortLinkController`：`GET|HEAD /go/{code}` 302（不建会话、不写 Cookie，HEAD 不计点击）
+- `analytics/AnonymousVisitor`：读 Cookie yy_aid（格式校验）；`CheckoutController.submit` 传入 `SubmitOrderCommand.anonId`；`BuyerAuthController.establish` 登录后 `TouchpointApi.mergeToUser`（失败只告警）；`PrivacyController.saveConsent` 把 yy_aid 也作为 VISITOR 记一份同意
+- 测试：app `AnalyticsAttributionIntegrationTest`

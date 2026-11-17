@@ -248,6 +248,7 @@ final class ArchitectureRules {
             "settlement",
             "notification",
             "report",
+            "analytics",
             "channel",
             "web");
 

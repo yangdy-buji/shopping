@@ -125,6 +125,9 @@ public final class Permissions {
     /** 工作台经营指标（GMV、订单数、支付成功率、退款率与类目下钻）；只给经营与财务岗位，客服、仓库不看（变更 iteration-5 #770）。 */
     public static final String REPORT_DASHBOARD = "report:dashboard";
 
+    /** 短链管理（创建、停用、查看点击；平台 SPI 计划 K1，菜单与预置角色授权在 K3）。 */
+    public static final String ANALYTICS_LINK = "analytics:link";
+
     public record Definition(String code, String name, boolean sensitive) {}
 
     public static final List<Definition> ALL = List.of(
@@ -177,6 +180,7 @@ public final class Permissions {
             new Definition(FULFILLMENT_RISK_REVIEW, "改地址风控复核", false),
             new Definition(TRADE_ORDER_OPERATE, "订单运营操作", false),
             new Definition(REPORT_DASHBOARD, "工作台经营指标", true),
+            new Definition(ANALYTICS_LINK, "短链管理", false),
             new Definition(PAYMENT_DISPUTE, "拒付跟进", true),
             new Definition(PAYMENT_DISPUTE_ACCEPT, "接受拒付复核", true),
             new Definition(PAYMENT_REFUND_EXCEPTION, "退款异常处理", true),

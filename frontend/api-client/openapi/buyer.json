@@ -1228,6 +1228,47 @@
         ]
       }
     },
+    "/api/buyer/v1/analytics/touchpoints": {
+      "post": {
+        "operationId": "analyticsRecordTouchpoint",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Sec-GPC",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TouchpointRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TouchpointResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "记录落地触点（买家站服务端调用）：tracking = 开关打开且未退出追踪；站内跳转或 30 分钟内同源重复时 recorded = false",
+        "tags": [
+          "buyer-analytics"
+        ]
+      }
+    },
     "/api/buyer/v1/auth/email-change/confirm-current": {
       "post": {
         "operationId": "confirmCurrent",
@@ -11080,6 +11121,50 @@
         "properties": {
           "token": {
             "type": "string"
+          }
+        }
+      },
+      "TouchpointRequest": {
+        "type": "object",
+        "properties": {
+          "anonId": {
+            "type": "string"
+          },
+          "landingType": {
+            "type": "string"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "referrerHost": {
+            "type": "string"
+          },
+          "utmCampaign": {
+            "type": "string"
+          },
+          "utmContent": {
+            "type": "string"
+          },
+          "utmId": {
+            "type": "string"
+          },
+          "utmMedium": {
+            "type": "string"
+          },
+          "utmSource": {
+            "type": "string"
+          }
+        }
+      },
+      "TouchpointResponse": {
+        "type": "object",
+        "properties": {
+          "recorded": {
+            "type": "boolean"
+          },
+          "tracking": {
+            "type": "boolean"
           }
         }
       },

@@ -9,6 +9,7 @@ import com.yuanyuan.common.web.auth.BuyerOnly;
 import com.yuanyuan.trade.api.CheckoutAction;
 import com.yuanyuan.trade.api.CheckoutApi;
 import com.yuanyuan.trade.api.CheckoutSource;
+import com.yuanyuan.web.buyer.analytics.AnonymousVisitor;
 import com.yuanyuan.web.buyer.page.CheckoutPageAssembler;
 import com.yuanyuan.web.buyer.page.ComponentProvider;
 import com.yuanyuan.web.buyer.page.PageView;
@@ -138,7 +139,9 @@ class CheckoutController {
                     http.getRemoteAddr(),
                     http.getSession(false) == null
                             ? null
-                            : http.getSession(false).getId())));
+                            : http.getSession(false).getId(),
+                    // 匿名访客 id 随订单保存，供订单归因（平台 SPI K1，评审页 B10）
+                    AnonymousVisitor.of(http))));
         } catch (BizException e) {
             throw web.withPage(e, userId);
         }

@@ -13,6 +13,7 @@ import com.yuanyuan.user.api.ConsentStatus;
 import com.yuanyuan.user.api.PrivacyRequestApi;
 import com.yuanyuan.user.api.PrivacyRequestType;
 import com.yuanyuan.web.buyer.account.ClosureGuard;
+import com.yuanyuan.web.buyer.analytics.AnonymousVisitor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -111,6 +112,11 @@ class PrivacyController {
         limiter.check(PublicRateLimiter.CONSENT, http.getRemoteAddr(), subject(buyer, visitorId));
         if (visitorId != null) {
             write(ConsentApi.SUBJECT_VISITOR, visitorId, analyticsChoice, advertising, gpc, choiceSource, req, http);
+        }
+        // 归因用的匿名访客 id（yy_aid，HttpOnly，平台 SPI K1 待定 K1-2）另记一份，触点采集按它查退出状态
+        String anonId = AnonymousVisitor.of(http);
+        if (anonId != null && !anonId.equals(visitorId)) {
+            write(ConsentApi.SUBJECT_VISITOR, anonId, analyticsChoice, advertising, gpc, choiceSource, req, http);
         }
         buyer.ifPresent(p -> {
             String uid = String.valueOf(p.accountId());

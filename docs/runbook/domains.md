@@ -53,7 +53,7 @@
 | `PUBLIC_ADMIN_URL` | `https://admin.{base}` | 后端 `ADMIN_BASE_URL`（运营邮件里的后台链接） |
 | `PUBLIC_OPEN_URL` | `https://open.{base}` | 后端 `OPEN_PUBLIC_BASE_URL`（`shop.open.public-base-url`：技能包、`agent-skills.json`、`llms.txt` 里的地址；为空时取请求根地址） |
 | `PUBLIC_HOOKS_URL` | `https://hooks.{base}` | 只用于在 Stripe / EasyPost / 客服工具侧登记回调地址（第 6 节），后端不读取 |
-| `PUBLIC_GO_URL` | `https://go.{base}` | 短链的对外地址（`{url}/{短码}`）。后端暂不读取：短链生成在计划任务 K1，K1 接入时把它传给后端配置 |
+| `PUBLIC_GO_URL` | `https://go.{base}` | 短链的对外地址（`{url}/{短码}`）。compose 以 `ANALYTICS_GO_BASE_URL` 传给后端（`shop.analytics.go-base-url`），后台短链列表据此显示对外链接；为空（端口方式）时显示买家站 `/go/{短码}`（K1，platform-spi #402） |
 | `S3_PUBLIC_BASE_URL` | `https://static.{base}` | 后端对象存储 `public-base-url`：商品图公开地址 = `{static}/product/…` |
 | `S3_PUBLIC_ENDPOINT` | `https://media.{base}` | 后端对象存储 `public-endpoint`：预签名 PUT / GET 的地址 |
 | `GRAFANA_ROOT_URL` | `https://ops.{base}` | Grafana `GF_SERVER_ROOT_URL`（告警邮件里的链接） |
