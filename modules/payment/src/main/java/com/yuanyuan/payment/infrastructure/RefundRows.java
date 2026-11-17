@@ -15,6 +15,9 @@ public final class RefundRows {
         public String txnNo;
         public String bizType;
         public String bizNo;
+        /** 业务身份：取原支付单的 biz_code（平台 SPI A4，platform-spi #17）。 */
+        public String bizCode;
+
         public BigDecimal amount;
         public String currency;
         public String provider;

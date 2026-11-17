@@ -24,6 +24,7 @@ import com.yuanyuan.trade.api.CheckoutApi.SubmitOrderView;
 import com.yuanyuan.trade.api.CheckoutApi.SubmitResultView;
 import com.yuanyuan.trade.api.TradeError;
 import com.yuanyuan.trade.application.limit.PurchaseLimitService;
+import com.yuanyuan.trade.application.order.OrderBizCodeService;
 import com.yuanyuan.trade.application.order.OrderLines;
 import com.yuanyuan.trade.domain.CheckoutSession;
 import com.yuanyuan.trade.domain.CheckoutSnapshot;
@@ -98,6 +99,7 @@ public class CheckoutApplicationService {
     private final com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions;
     private final com.yuanyuan.common.ext.ExtensionExecutor extensions;
     private final com.yuanyuan.common.config.SysConfig config;
+    private final OrderBizCodeService bizCodes;
 
     /** 零元单每账号每业务日上限（sys_config，可热调；≤ 0 表示不限，变更 iteration-5 #781）。 */
     static final String ZERO_PAY_DAILY_LIMIT = "trade.zero-pay.daily-limit";
@@ -121,8 +123,10 @@ public class CheckoutApplicationService {
             Clock clock,
             com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions,
             com.yuanyuan.common.ext.ExtensionExecutor extensions,
-            com.yuanyuan.common.config.SysConfig config) {
+            com.yuanyuan.common.config.SysConfig config,
+            OrderBizCodeService bizCodes) {
         this.config = config;
+        this.bizCodes = bizCodes;
         this.extDefinitions = extDefinitions;
         this.extensions = extensions;
         this.store = store;
@@ -617,9 +621,11 @@ public class CheckoutApplicationService {
      */
     public SubmitOrderView pay(PayRequest req) {
         PayableToken token = issue(req.parentOrderNo(), req.userId(), req.amount(), req.payDeadline());
+        // 支付单按父单建，取父单业务身份（各子单身份的最近公共祖先，平台 SPI A4，platform-spi #16）；只在建支付单时写入
+        String bizCode = bizCodes.parentBizCode(req.parentOrderNo());
         // 零元单：应付以服务端金额为准，为 0 时不走支付渠道（忽略前端带来的支付方式），内部记“无需支付”后直接进入待发货（变更 iteration-5 #781）
         if (req.amount() != null && req.amount().isZero()) {
-            return payZero(req, token);
+            return payZero(req, token, bizCode);
         }
         if (req.paymentMethod() == null || !req.paymentMethod().present()) {
             return new SubmitOrderView(
@@ -643,7 +649,8 @@ public class CheckoutApplicationService {
                     req.paymentMethod().savedMethodId(),
                     req.paymentMethod().savePaymentMethod(),
                     req.clientIp(),
-                    req.sessionId()));
+                    req.sessionId(),
+                    bizCode));
             payNo = start.payNo();
             String no = payNo;
             // 先记支付单号（短事务），便于关单前 tryClose 与订单页查询；即使后续步骤失败也保留
@@ -710,7 +717,7 @@ public class CheckoutApplicationService {
      * 都以支付方式身份为口径，零元单没有，不调用（券的每人限领在领券时已按账号校验，补偿券本就不按支付方式复核）。
      * 通过后 PaymentApi.settleWithoutCharge：支付单 PAID 并发 PaySucceeded，订单推进与卡支付同一监听器（OrderPaymentListener）。
      */
-    private SubmitOrderView payZero(PayRequest req, PayableToken token) {
+    private SubmitOrderView payZero(PayRequest req, PayableToken token, String bizCode) {
         String payNo = null;
         try {
             String verdict = zeroPayRisk(req);
@@ -730,7 +737,7 @@ public class CheckoutApplicationService {
                                 : UserError.RISK_CHALLENGE_REQUIRED.name());
             }
             PaymentApi.PaymentStartView v = payment.settleWithoutCharge(
-                    new PaymentApi.SettleZeroCommand(req.requestId(), token, req.clientIp(), req.sessionId()));
+                    new PaymentApi.SettleZeroCommand(req.requestId(), token, req.clientIp(), req.sessionId(), bizCode));
             payNo = v.payNo();
             String no = payNo;
             tx.executeWithoutResult(st ->

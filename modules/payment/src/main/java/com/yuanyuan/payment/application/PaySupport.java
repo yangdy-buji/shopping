@@ -70,6 +70,8 @@ class PaySupport {
     /**
      * 写资金流水（(provider, channel_ref, type) 唯一，重复写入影响 0 行）并在同一事务内发 PayFlowRecorded（账本现金侧唯一来源）。
      *
+     * @param bizCode 所属支付单的业务身份（平台 SPI A4）；提现等与订单无关的流水传空串
+     *
      * @return 是否新写入
      */
     boolean recordFlow(
@@ -83,7 +85,8 @@ class PaySupport {
             String parentOrderNo,
             String bizNo,
             String refBizType,
-            String refBizNo) {
+            String refBizNo,
+            String bizCode) {
         PayFlowRow f = new PayFlowRow();
         f.id = ids.nextId();
         f.flowNo = no("FL");
@@ -115,7 +118,8 @@ class PaySupport {
                 payNo,
                 parentOrderNo,
                 refBizType,
-                refBizNo));
+                refBizNo,
+                bizCode));
         return true;
     }
 

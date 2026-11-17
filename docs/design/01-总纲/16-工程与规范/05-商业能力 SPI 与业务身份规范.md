@@ -120,6 +120,7 @@ bmf 需要改造的：
 - **落库**：`trade_order.biz_code`（下单时写入，之后不变）；下游单据各带一列。现有 `order_type`、`fulfillment_type`、`flow_code` 保留，`flow_code` 改为由业务身份加场景解析得出。
 - **事件**：shop-events 的事件统一带 `bizCode` 字段（加在末尾；改动前登记的事件反序列化为空串）。覆盖多个子单的父单级事件（如 `OrderCreated`、`OrderAddressChanged`）取各子单身份的最近公共祖先，逐子单的身份从子单级事件或单据取（平台 SPI 计划 A3，变更 platform-spi #11、#12）。下游按订单号取身份用交易 `OrderBizCodeQueryApi.bizCodesByOrderNos`（单次最多 500 个；子单号返回子单身份，父单号返回同一规则的公共祖先，未知号不返回），售后取订单快照 `getOrderForAftersale` 也带 `bizCode`（平台 SPI 计划 A3b，变更 platform-spi #14）。
 - **调用**：`BizContext`（身份、场景、单据号、链路 id）作为每次 SPI 调用的必传参数，不用线程变量隐式传递。
+- **支付单据**（平台 SPI 计划 A4，变更 platform-spi #16–#21）：支付单按父单建，`biz_code` 取父单身份（公共祖先），由交易在发起支付、零元结算与关单时传入；退款单取原支付单；支付事件带的是这个父单级值。支付不能调用交易，存量由交易侧任务推送回填。
 - **观测**：日志 MDC、指标标签、链路追踪都带 `bizCode`，报表与告警可以按业务线切分。
 - **治理**：业务身份是数据，后台维护（编码、名称、父身份、状态）；新增身份不需要发版。停用的身份不能再产生新订单，存量订单照常走完。
 

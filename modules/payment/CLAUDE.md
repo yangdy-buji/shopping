@@ -116,3 +116,11 @@
 - `CheckoutPaymentService.start`：卡类（CARD / APPLE_PAY / GOOGLE_PAY）金额 0 < x < 0.50 在路由前 → `PAY_AMOUNT_BELOW_CARD_MINIMUM`，不建支付单、不调渠道；PayPal 不受影响
 - `ChannelRouter`：DEFAULTS 的 stripe 规则 minAmount 0.50；卡类只因低于规则 minAmount 未命中 → 同一错误码；provider_route id 1 加 minAmount（V202612228602）
 - 测试：`application/ChannelRouterTest#cardMinimumLeavesOnlyPayPalBelowFiftyCents`、`#builtInDefaultsCarryTheCardMinimum`、`ZeroSettleTest#cardMethodsBelowFiftyCentsAreRejectedBeforeRouting`
+
+## 平台 SPI 计划 A4：业务身份（变更 platform-spi #16–#21）
+- `pay_order.biz_code`、`refund_order.biz_code`（V202612229020，默认空串，索引 idx_biz_created）：支付单取父单身份（各子单身份的最近公共祖先），由交易传入——`StartPaymentCommand.bizCode`、`SettleZeroCommand.bizCode`（末尾组件，null → 空串，保留原签名构造器，A7 删除）、`tryClose(parentOrderNo, reason, bizCode)`（default 重载，只用于墓碑行）；`CheckoutPaymentService.ensureOrder` / `PayCloseService.tombstone` 只在 INSERT 时写，之后不变。退款单在 `RefundEngine.create` 取原支付单的值
+- PayPal 预建单（createWalletOrder）不落支付单，PayPal 支付单与卡同一路径（落单后 startPayment）
+- 存量回填 api `PaymentBizCodeApi`（`application/PaymentBizCodeService`）：`parentOrderNosMissingBizCode(after, limit)`、`backfillBizCodes(父单号→身份)`，只写空值行、退款单随支付单、不改 updated_at 与 version；调用方是交易任务 trade.payment-biz-code-backfill（支付不能调交易）
+- 10 个支付事件末尾 `bizCode`（所属支付单的值 = 父单级身份；PAYOUT 等与订单无关的流水为空串）；`PaySupport.recordFlow` 末参 bizCode；`DisputeProcessor.bizCode(o)` 取值（支付单缺失为空串）
+- 只加列与传递，不按业务身份分支
+- 测试：`application/PaymentBizCodeServiceTest`；app `PaymentBizCodeIntegrationTest`

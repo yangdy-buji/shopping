@@ -5,6 +5,7 @@ import com.yuanyuan.events.payment.DisputeEvidenceDue;
 import com.yuanyuan.payment.domain.PaymentMappings;
 import com.yuanyuan.payment.infrastructure.DisputeMapper;
 import com.yuanyuan.payment.infrastructure.DisputeMapper.DisputeRow;
+import com.yuanyuan.payment.infrastructure.PayOrderMapper;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -26,10 +27,12 @@ class DisputeEvidenceReminder {
 
     private final PaySupport s;
     private final DisputeMapper disputes;
+    private final PayOrderMapper orders;
 
-    DisputeEvidenceReminder(PaySupport s, DisputeMapper disputes) {
+    DisputeEvidenceReminder(PaySupport s, DisputeMapper disputes, PayOrderMapper orders) {
         this.s = s;
         this.disputes = disputes;
+        this.orders = orders;
     }
 
     /** @return 本次发出的提醒数 */
@@ -51,7 +54,8 @@ class DisputeEvidenceReminder {
                         PaymentMappings.money(r.amount, r.currency),
                         r.reason,
                         PaymentMappings.instant(r.evidenceDueBy),
-                        draftReady(r.evidenceDraft)));
+                        draftReady(r.evidenceDraft),
+                        DisputeProcessor.bizCode(orders.findByPayNo(r.payNo))));
                 return true;
             });
             if (Boolean.TRUE.equals(done)) {

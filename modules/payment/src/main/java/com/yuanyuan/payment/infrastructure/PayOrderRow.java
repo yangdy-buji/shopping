@@ -14,6 +14,9 @@ public class PayOrderRow {
     public String payNo;
     public String parentOrderNo;
     public String bizType;
+    /** 业务身份（父单身份，平台 SPI A4，platform-spi #16）；旧版本写入的行为空串，由交易侧回填任务补齐。 */
+    public String bizCode;
+
     public String payerType;
     public Long userId;
     public BigDecimal amount;

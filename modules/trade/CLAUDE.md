@@ -230,3 +230,8 @@
 - A3b（变更 platform-spi #14、#15）：`TradeInternalApi.OrderForAftersaleView` 末尾 `bizCode`（子单 biz_code，保留原两个构造器传空串）；只读 api `OrderBizCodeQueryApi.bizCodesByOrderNos(Collection<String>) → Map<String,String>`（单次上限 `MAX_BATCH = 500`，超限 COMMON_INVALID_ARGUMENT 变体 `trade.bizCodeBatchTooLarge`；子单号优先、父单号取 `BizCodes.commonAncestor`、未知号不返回、null / 空白 / 重复忽略），实现 `application/order/OrderBizCodeService`（两次 IN 查询）；同类 public 方法 `parentBizCode(parentOrderNo)` 是父单身份的复用入口（A4 发起支付处调用）。payment、fulfillment 被交易依赖，不能调用这两个接口（#15）
 - 只加列与传递，不按业务身份分支；flow_code、购物车分组不变
 - 测试：`domain/BizCodesTest`；app `TradeBizCodeMigrationIntegrationTest`、`AppIntegrationTest#tradeEventsRegisteredBeforeBizCodeStillDeserialize`、`TradeChainIntegrationTest` Order 2、`VirtualGoodsChainIntegrationTest` Order 1
+
+## 平台 SPI 计划 A4：支付单业务身份（变更 platform-spi #16、#18、#19）
+- `CheckoutApplicationService.pay` 用 `OrderBizCodeService.parentBizCode` 算父单身份，传给 `StartPaymentCommand` / `SettleZeroCommand`；`OrderCloseService.close` 调 `PaymentApi.tryClose(parent, reason, bizCode)`（从未发起支付时的墓碑支付单）。只改传参，不改业务逻辑
+- 回填 `application/order/PaymentBizCodeBackfill`（支付 `PaymentBizCodeApi` 列缺身份的父单号 → `OrderBizCodeQueryApi` 查 → 写回；查不到的跳过、游标前进）与任务 `PaymentBizCodeBackfillJob`（worker，trade.payment-biz-code-backfill，启动后 2 分钟、之后每小时，`shop.trade.payment-biz-code-backfill.initial-delay / interval` 可调；手动执行白名单）
+- 测试：`application/order/PaymentBizCodeBackfillTest`、`OrderCloseServiceBizCodeTest`、`application/checkout/ZeroPayOrderTest#bothPaymentPathsCarryTheParentBizCode`；app `PaymentBizCodeIntegrationTest`

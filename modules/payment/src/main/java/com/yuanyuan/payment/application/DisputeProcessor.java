@@ -108,7 +108,8 @@ class DisputeProcessor {
                     t.txnNo,
                     d.warningId(),
                     d.fraudType(),
-                    buyer(o)));
+                    buyer(o),
+                    bizCode(o)));
             log.warn("early fraud warning: pay={} txn={} type={}", t.payNo, t.txnNo, d.fraudType());
             return Outcome.RECORDED;
         });
@@ -141,7 +142,7 @@ class DisputeProcessor {
         disputes.update(r, now);
         // 4) 结案：累加扣回、解除暂停、发 DisputeClosed
         if (!wasFinal && DisputeRules.isFinal(r.status) && !"INQUIRY_CLOSED".equals(r.status)) {
-            close(t, r, now);
+            close(t, r, o, now);
             return Outcome.CLOSED;
         }
         if (opened) {
@@ -201,7 +202,8 @@ class DisputeProcessor {
                 amount,
                 d.disputeReason() != null ? d.disputeReason() : r.reason,
                 d.evidenceDueBy() != null ? d.evidenceDueBy() : PaymentMappings.instant(r.evidenceDueBy),
-                buyer(o)));
+                buyer(o),
+                bizCode(o)));
         log.warn("dispute opened: dispute={} pay={} txn={}", r.disputeNo, r.payNo, r.txnNo);
         return true;
     }
@@ -231,7 +233,7 @@ class DisputeProcessor {
     }
 
     /** 正式拒付结案：败诉 / 接受累加 dispute_lost_amount；同一交易无其他进行中拒付才解除 refund_hold；发 DisputeClosed。 */
-    private void close(PayTransactionRow t, DisputeRow r, LocalDateTime now) {
+    private void close(PayTransactionRow t, DisputeRow r, PayOrderRow o, LocalDateTime now) {
         Money closedAmount = PaymentMappings.money(r.amount, r.currency);
         if (DisputeRules.isLoss(r.status)) {
             txns.addDisputeLost(t.txnNo, closedAmount.amount(), now);
@@ -248,8 +250,14 @@ class DisputeProcessor {
                 r.parentOrderNo,
                 r.txnNo,
                 r.status,
-                closedAmount));
+                closedAmount,
+                bizCode(o)));
         log.warn("dispute closed: dispute={} outcome={}", r.disputeNo, r.status);
+    }
+
+    /** 支付单的业务身份（平台 SPI A4）；支付单缺失时为空串。 */
+    static String bizCode(PayOrderRow o) {
+        return o == null || o.bizCode == null ? "" : o.bizCode;
     }
 
     /** 买家付款的付款人 id（用户模块记拒付风险）；其他付款方为空。 */
@@ -301,7 +309,8 @@ class DisputeProcessor {
                 o.parentOrderNo,
                 r.disputeNo,
                 "DISPUTE",
-                r.disputeNo);
+                r.disputeNo,
+                bizCode(o));
     }
 
     private static Money abs(Money m) {

@@ -110,6 +110,8 @@ class RefundEngine {
         if (CheckoutPaymentService.INTERNAL.equals(t.provider)) {
             throw new BizException(PaymentError.PAY_REFUND_EXCEEDED);
         }
+        // 退款单取原支付单的业务身份（平台 SPI A4，platform-spi #17）
+        PayOrderRow payOrder = orders.findByPayNo(payNo);
         RefundOrderRow r = new RefundOrderRow();
         r.id = s.ids.nextId();
         r.refundNo = s.no("RF");
@@ -117,6 +119,7 @@ class RefundEngine {
         r.txnNo = txnNo;
         r.bizType = bizType.name();
         r.bizNo = bizNo;
+        r.bizCode = payOrder == null || payOrder.bizCode == null ? "" : payOrder.bizCode;
         r.amount = amount.amount();
         r.currency = amount.currency().getCurrencyCode();
         r.provider = t.provider;
@@ -278,7 +281,8 @@ class RefundEngine {
                             o.parentOrderNo,
                             r.refundNo,
                             "REFUND",
-                            r.refundNo);
+                            r.refundNo,
+                            o.bizCode);
                     s.publisher.publishEvent(new RefundSucceeded(
                             DomainEvent.newEventId(),
                             r.bizNo,
@@ -290,7 +294,8 @@ class RefundEngine {
                             r.txnNo,
                             amount,
                             "ONLINE",
-                            s.now()));
+                            s.now(),
+                            o.bizCode));
                 }
                 case FAILED, CANCELED -> {
                     boolean permanent = failCode != null && PERMANENT.contains(failCode);
@@ -318,7 +323,8 @@ class RefundEngine {
                             o.parentOrderNo,
                             amount,
                             failCode,
-                            permanent));
+                            permanent,
+                            o.bizCode));
                 }
                 case PENDING -> {
                     // 等 webhook 或兜底查询

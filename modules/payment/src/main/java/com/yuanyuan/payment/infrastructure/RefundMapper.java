@@ -15,9 +15,9 @@ import org.apache.ibatis.annotations.Update;
 public interface RefundMapper {
 
     @Insert(
-            "INSERT IGNORE INTO refund_order (id, refund_no, pay_no, txn_no, biz_type, biz_no, amount, currency, provider,"
+            "INSERT IGNORE INTO refund_order (id, refund_no, pay_no, txn_no, biz_type, biz_no, biz_code, amount, currency, provider,"
                     + " refund_method, status, reason, attempt_count, created_at, updated_at, version) VALUES (#{r.id}, #{r.refundNo},"
-                    + " #{r.payNo}, #{r.txnNo}, #{r.bizType}, #{r.bizNo}, #{r.amount}, #{r.currency}, #{r.provider}, 'ONLINE',"
+                    + " #{r.payNo}, #{r.txnNo}, #{r.bizType}, #{r.bizNo}, IFNULL(#{r.bizCode}, ''), #{r.amount}, #{r.currency}, #{r.provider}, 'ONLINE',"
                     + " 'PROCESSING', #{r.reason}, 1, #{r.createdAt}, #{r.createdAt}, 0)")
     int insertIgnoreOrder(@Param("r") RefundOrderRow row);
 

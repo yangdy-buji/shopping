@@ -64,6 +64,7 @@ public class OrderCloseService {
     private final ApplicationEventPublisher events;
     private final TransactionTemplate tx;
     private final Clock clock;
+    private final OrderBizCodeService bizCodes;
 
     OrderCloseService(
             OrderLines orders,
@@ -75,7 +76,9 @@ public class OrderCloseService {
             UnpaidQuota unpaid,
             ApplicationEventPublisher events,
             TransactionTemplate tx,
-            Clock clock) {
+            Clock clock,
+            OrderBizCodeService bizCodes) {
+        this.bizCodes = bizCodes;
         this.orders = orders;
         this.sql = sql;
         this.payment = payment;
@@ -110,7 +113,8 @@ public class OrderCloseService {
                 && p.payDeadline.toInstant(ZoneOffset.UTC).isAfter(now)) {
             return Result.NOT_DUE;
         }
-        CloseOutcome outcome = payment.tryClose(parentOrderNo, reason.name());
+        // 从未发起支付时支付侧落墓碑支付单，带父单业务身份（平台 SPI A4，platform-spi #18）
+        CloseOutcome outcome = payment.tryClose(parentOrderNo, reason.name(), bizCodes.parentBizCode(parentOrderNo));
         if (outcome == CloseOutcome.PAYING) {
             if (reason == CloseReason.BUYER_CANCEL || reason == CloseReason.OPS_CLOSE) {
                 throw new BizException(TradeError.TRADE_PAYMENT_IN_PROGRESS);

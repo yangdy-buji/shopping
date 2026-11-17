@@ -41,6 +41,14 @@ public interface PaymentApi {
     CloseOutcome tryClose(String parentOrderNo, String reason);
 
     /**
+     * 同 {@link #tryClose(String, String)}，带父单业务身份（平台 SPI A4，platform-spi #18）：从未发起支付时落的墓碑支付单写入该身份。
+     * 已有支付单时忽略（建单后不变）。
+     */
+    default CloseOutcome tryClose(String parentOrderNo, String reason, String bizCode) {
+        return tryClose(parentOrderNo, reason);
+    }
+
+    /**
      * 退款：幂等键 (bizType, bizNo)；按所属成功交易校验可退余额（实收 − 已退 − 退款中 − 拒付已扣回）、拒付暂停与渠道能力；
      * 每次渠道请求新建 refund_attempt。结果以 RefundSucceeded / RefundFailed 为准。
      */
@@ -90,8 +98,21 @@ public interface PaymentApi {
         throw new UnsupportedOperationException("not implemented");
     }
 
-    /** @param requestId 幂等键（交易用 父单号:submitToken 或重新支付的请求号） */
-    record SettleZeroCommand(String requestId, PayableToken payableToken, String clientIp, String sessionId) {}
+    /**
+     * @param requestId 幂等键（交易用 父单号:submitToken 或重新支付的请求号）
+     * @param bizCode 父单业务身份（各子单身份的最近公共祖先，平台 SPI A4，platform-spi #16）；建支付单时写入，之后不变；null 归一为空串
+     */
+    record SettleZeroCommand(
+            String requestId, PayableToken payableToken, String clientIp, String sessionId, String bizCode) {
+        public SettleZeroCommand {
+            bizCode = bizCode == null ? "" : bizCode;
+        }
+
+        /** A4 之前的签名（bizCode 空串，A7 删除）。 */
+        public SettleZeroCommand(String requestId, PayableToken payableToken, String clientIp, String sessionId) {
+            this(requestId, payableToken, clientIp, sessionId, "");
+        }
+    }
 
     /**
      * @param method 一期只有 PAYPAL
@@ -118,6 +139,7 @@ public interface PaymentApi {
      * @param requestId 幂等键（交易用父单号 + 提交令牌）
      * @param method CARD / APPLE_PAY / GOOGLE_PAY（Payment Element 收集）；PAYPAL（迭代 5，confirmationRef 为已批准的 PayPal 订单号）
      * @param savedMethodId 使用已保存的卡时填，一期为空
+     * @param bizCode 父单业务身份（各子单身份的最近公共祖先，平台 SPI A4，platform-spi #16）；建支付单时写入，之后不变；null 归一为空串
      */
     record StartPaymentCommand(
             String requestId,
@@ -126,7 +148,24 @@ public interface PaymentApi {
             Long savedMethodId,
             boolean savePaymentMethod,
             String clientIp,
-            String sessionId) {}
+            String sessionId,
+            String bizCode) {
+        public StartPaymentCommand {
+            bizCode = bizCode == null ? "" : bizCode;
+        }
+
+        /** A4 之前的签名（bizCode 空串，A7 删除）。 */
+        public StartPaymentCommand(
+                String requestId,
+                PayableToken payableToken,
+                PaymentMethodType method,
+                Long savedMethodId,
+                boolean savePaymentMethod,
+                String clientIp,
+                String sessionId) {
+            this(requestId, payableToken, method, savedMethodId, savePaymentMethod, clientIp, sessionId, "");
+        }
+    }
 
     record PreparePaymentMethodCommand(
             long userId,

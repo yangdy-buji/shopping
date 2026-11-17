@@ -142,6 +142,11 @@ class PaymentApiService implements PaymentApi {
     }
 
     @Override
+    public CloseOutcome tryClose(String parentOrderNo, String reason, String bizCode) {
+        return close.tryClose(parentOrderNo, reason, bizCode);
+    }
+
+    @Override
     public RefundView refund(RefundRequestCommand cmd) {
         if (cmd.bizType() == null || cmd.bizNo() == null || cmd.bizNo().isBlank()) {
             throw new BizException(PaymentError.PAY_REFUND_NOT_FOUND);
