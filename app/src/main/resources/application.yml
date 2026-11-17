@@ -189,6 +189,18 @@ shop:
   legal:
     # 条款版本改由 sys_config site.legal.terms-version 提供（LegalVersions，review 跟进 D #204），运营与页面日期一起改
     privacy-version: ${PRIVACY_VERSION:2026-11-01}
+  # 商业能力 SPI 运行时（平台 SPI 计划 R1，docs/design/01-总纲/16-工程与规范/05-商业能力 SPI 与业务身份规范.md）：
+  # 启动时加载 SHOP_PLUGINS_DIR 下每个包目录或 zip（不存在时没有包）；关键包（plugin.critical=true）加载失败则启动失败。
+  # 超时：提供方操作缺省 provider-timeout-ms，契约方法 @SpiOperation(timeoutMs) 与 timeout-ms."[接口全名#方法名]" 覆盖；业务扩展缺省 100 毫秒。
+  spi:
+    plugins-dir: ${SHOP_PLUGINS_DIR:/app/plugins}
+    provider-timeout-ms: ${SHOP_SPI_PROVIDER_TIMEOUT_MS:30000}
+    extension-timeout-ms: ${SHOP_SPI_EXTENSION_TIMEOUT_MS:100}
+    max-concurrent-per-plugin: ${SHOP_SPI_MAX_CONCURRENT:64}
+  # 业务身份到实现与参数的绑定（SPI 规范页「配置」），一期还没有接入包，R3 / 波次 5 按身份补：
+  #   biz.identities."[vsmall.2c]".capabilities.<能力>.providers: [<code>...]，.settings.<code>.connection: <连接 id>
+  #   biz.connections.<连接 id>: { provider, environment: SANDBOX | LIVE, credential-ref: env:<变量>[|<变量>] | secret:<路径>, settings }
+  #   biz.default-connections.<能力>.<code>: <连接 id>
   messaging:
     email:
       from: ${MAIL_FROM:VS Mall <no-reply@yuanyuan.local>}
