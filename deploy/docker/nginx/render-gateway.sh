@@ -12,6 +12,7 @@
 #   GATEWAY_S3_BUCKET     对象存储桶（缺省 shop-media）
 #   GATEWAY_OPEN_RATE     开放接口（/open/、/mcp、/skills/、/.well-known/agent-skills.json、/llms.txt）每 IP 速率，如 10r/s、600r/m（缺省 10r/s）
 #   GATEWAY_OPEN_BURST    开放接口每 IP 突发（缺省 20，超出返回 429）
+#   GATEWAY_GO_RATE / GATEWAY_GO_BURST   短链站点 go.{base} 的短码跳转每 IP 速率与突发（缺省 10r/s、20，超出 429；平台 SPI C1）
 #   BUYER_WEB_PORT / ADMIN_WEB_PORT、SHOP_PUBLIC_PORT_SUFFIX
 # 配置不合法时退出非 0（容器启动失败，部署冒烟会暴露），不生成半套配置。
 set -eu
@@ -31,6 +32,8 @@ export GATEWAY_S3_BUCKET=${GATEWAY_S3_BUCKET:-shop-media}
 export SHOP_PUBLIC_PORT_SUFFIX=${SHOP_PUBLIC_PORT_SUFFIX:-}
 GW_OPEN_RATE=${GATEWAY_OPEN_RATE:-10r/s}
 GW_OPEN_BURST=${GATEWAY_OPEN_BURST:-20}
+GW_GO_RATE=${GATEWAY_GO_RATE:-10r/s}
+GW_GO_BURST=${GATEWAY_GO_BURST:-20}
 
 case "$BUYER_WEB_PORT$ADMIN_WEB_PORT" in *[!0-9]*) fail "前端上游端口须为数字" ;; esac
 case "$GATEWAY_S3_BUCKET" in *[!a-z0-9.-]*|"") fail "GATEWAY_S3_BUCKET 不合法：$GATEWAY_S3_BUCKET" ;; esac
@@ -41,6 +44,10 @@ echo "$GW_OPEN_RATE" | grep -Eq '^[1-9][0-9]{0,5}r/[sm]$' || fail "GATEWAY_OPEN_
 case "$GW_OPEN_BURST" in ""|*[!0-9]*) fail "GATEWAY_OPEN_BURST 须为非负整数：$GW_OPEN_BURST" ;; esac
 [ ${#GW_OPEN_BURST} -le 6 ] || fail "GATEWAY_OPEN_BURST 过大：$GW_OPEN_BURST"
 export GW_OPEN_RATE GW_OPEN_LIMIT="limit_req zone=shop_open burst=$GW_OPEN_BURST nodelay;"
+echo "$GW_GO_RATE" | grep -Eq '^[1-9][0-9]{0,5}r/[sm]$' || fail "GATEWAY_GO_RATE 须形如 10r/s 或 600r/m：$GW_GO_RATE"
+case "$GW_GO_BURST" in ""|*[!0-9]*) fail "GATEWAY_GO_BURST 须为非负整数：$GW_GO_BURST" ;; esac
+[ ${#GW_GO_BURST} -le 6 ] || fail "GATEWAY_GO_BURST 过大：$GW_GO_BURST"
+export GW_GO_RATE GW_GO_LIMIT="limit_req zone=shop_go burst=$GW_GO_BURST nodelay;"
 [ "$LEGACY" = 1 ] || [ "$DOMAINS" = 1 ] || fail "GATEWAY_LEGACY_PORTS 与 GATEWAY_DOMAINS 至少开启一个"
 
 # 网段列表 → 每个一行指令（只允许 IPv4 / IPv6 地址与前缀长度字符，防止配置注入）
@@ -56,14 +63,14 @@ GW_REALIP_LINES=$(cidr_lines set_real_ip_from "${GATEWAY_REALIP_FROM:-127.0.0.1}
 export GW_REALIP_LINES
 
 render() { # render 模板文件：只替换列出的变量
-  envsubst '${GW_REALIP_LINES} ${GW_OPEN_RATE} ${GW_OPEN_LIMIT} ${BUYER_WEB_PORT} ${ADMIN_WEB_PORT} ${GW_LISTEN} ${GW_DEFAULT_BODY} ${GW_OPS_ALLOW_LINES}
+  envsubst '${GW_REALIP_LINES} ${GW_OPEN_RATE} ${GW_OPEN_LIMIT} ${GW_GO_RATE} ${GW_GO_LIMIT} ${BUYER_WEB_PORT} ${ADMIN_WEB_PORT} ${GW_LISTEN} ${GW_DEFAULT_BODY} ${GW_OPS_ALLOW_LINES}
     ${GW_ALL_HOSTS} ${GATEWAY_S3_BUCKET} ${SHOP_PUBLIC_PORT_SUFFIX} ${SHOP_HOST_WWW} ${SHOP_HOST_APEX} ${SHOP_HOST_ADMIN}
-    ${SHOP_HOST_OPEN} ${SHOP_HOST_HOOKS} ${SHOP_HOST_STATIC} ${SHOP_HOST_MEDIA} ${SHOP_HOST_OPS}' < "$T/$1"
+    ${SHOP_HOST_OPEN} ${SHOP_HOST_HOOKS} ${SHOP_HOST_STATIC} ${SHOP_HOST_MEDIA} ${SHOP_HOST_OPS} ${SHOP_HOST_GO}' < "$T/$1"
 }
 
 if [ "$DOMAINS" = 1 ]; then
   hosts=""
-  for v in SHOP_HOST_WWW SHOP_HOST_APEX SHOP_HOST_ADMIN SHOP_HOST_OPEN SHOP_HOST_HOOKS SHOP_HOST_STATIC SHOP_HOST_MEDIA SHOP_HOST_OPS; do
+  for v in SHOP_HOST_WWW SHOP_HOST_APEX SHOP_HOST_ADMIN SHOP_HOST_OPEN SHOP_HOST_HOOKS SHOP_HOST_STATIC SHOP_HOST_MEDIA SHOP_HOST_OPS SHOP_HOST_GO; do
     eval "h=\${$v:-}"
     [ -n "$h" ] || fail "域名方式缺少 $v（由 scripts/lib/deploy-common.sh derive_domains 推导）"
     case "$h" in *[!a-z0-9.-]*) fail "$v 不是合法的小写主机名：$h" ;; esac
@@ -96,4 +103,4 @@ tmp=$(mktemp)
 } > "$tmp"
 mv "$tmp" "$OUT"
 chmod 644 "$OUT"
-echo "$ME: 已生成 $OUT（旧端口方式 $LEGACY，域名方式 $DOMAINS，TLS $TLS，开放接口限流 $GW_OPEN_RATE burst $GW_OPEN_BURST）"
+echo "$ME: 已生成 $OUT（旧端口方式 $LEGACY，域名方式 $DOMAINS，TLS $TLS，开放接口限流 $GW_OPEN_RATE burst $GW_OPEN_BURST，短链限流 $GW_GO_RATE burst $GW_GO_BURST）"

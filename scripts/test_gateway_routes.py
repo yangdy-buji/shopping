@@ -25,6 +25,7 @@ HOSTS = {
     "SHOP_HOST_STATIC": "static.a.test",
     "SHOP_HOST_MEDIA": "media.a.test",
     "SHOP_HOST_OPS": "ops.a.test",
+    "SHOP_HOST_GO": "go.a.test",
 }
 # 没有 gettext 的环境（CI 精简镜像）用这个最小替身：只替换参数里列出的 ${VAR}，与 envsubst 的 SHELL-FORMAT 语义一致
 ENVSUBST_SHIM = """#!/usr/bin/env python3
@@ -34,8 +35,8 @@ sys.stdout.write(re.sub(r"\\$\\{(\\w+)\\}", lambda m: os.environ.get(m.group(1),
 """
 
 
-def render(legacy="1", domains="1"):
-    """渲染网关配置，返回配置文本。"""
+def render(legacy="1", domains="1", **extra):
+    """渲染网关配置，返回配置文本（extra：额外的环境变量，如限流参数）。"""
     with tempfile.TemporaryDirectory() as tmp:
         shim_dir = Path(tmp) / "bin"
         shim_dir.mkdir()
@@ -51,6 +52,7 @@ def render(legacy="1", domains="1"):
             "GATEWAY_DOMAINS": domains,
             "GATEWAY_TLS": "0",
             **HOSTS,
+            **extra,
         }
         subprocess.run(["sh", str(NGINX / "render-gateway.sh")], env=env, check=True, capture_output=True, text=True)
         return out.read_text(encoding="utf-8")
@@ -110,6 +112,45 @@ class McpRouteTest(unittest.TestCase):
         conf = render(legacy="0")
         self.assertNotIn("listen 8000;", conf)
         self.assert_forwarded_with_limit(block_for(conf, r"server_name open\.a\.test;"))
+
+
+class GoShortLinkSiteTest(unittest.TestCase):
+    """短链站点 go.{base}（平台 SPI C1）：只放行短码与 /bio，短码改写到后端 /go/{短码} 并按 IP 限流，不转发 / 不写 Cookie。"""
+
+    def setUp(self):
+        self.conf = render()
+        self.go = block_for(self.conf, r"server_name go\.a\.test;")
+
+    def test_short_code_rewritten_to_backend_with_rate_limit_and_no_cookie(self):
+        m = re.search(r'location ~ "\^/\(\[A-Za-z0-9\]\{4,10\}\)\$" \{(.*?)\n    \}', self.go, re.S)
+        self.assertIsNotNone(m, "缺少短码 location")
+        body = m.group(1)
+        self.assertIn("limit_req zone=shop_go burst=20 nodelay;", body)
+        self.assertIn("proxy_pass http://$web/go/$1$is_args$args;", body)
+        self.assertIn('proxy_set_header Cookie "";', body)
+        self.assertIn("proxy_hide_header Set-Cookie;", body)
+
+    def test_only_bio_and_its_assets_go_to_buyer_web_and_rest_is_404(self):
+        to_buyer = re.findall(r"location (= /bio|/bio/|/_next/static/|= /_next/image)\s+\{[^\n]*proxy_pass http://\$buyer_web;", self.go)
+        self.assertEqual(sorted(to_buyer), sorted(["= /bio", "/bio/", "/_next/static/", "= /_next/image"]))
+        self.assertRegex(self.go, r"location /\s+\{ return 404; \}")
+        self.assertNotIn("/api/", self.go)
+        self.assertNotIn("/webhooks/", self.go)
+
+    def test_go_zone_and_legacy_path(self):
+        self.assertIn("limit_req_zone $binary_remote_addr zone=shop_go:10m rate=10r/s;", self.conf)
+        legacy = block_for(self.conf, r"listen 8000;")
+        self.assertRegex(legacy, r"location /go/\s+\{ limit_req zone=shop_go burst=20 nodelay; proxy_pass http://\$web;")
+
+    def test_go_rate_is_configurable(self):
+        conf = render(GATEWAY_GO_RATE="1r/m", GATEWAY_GO_BURST="1")
+        self.assertIn("zone=shop_go:10m rate=1r/m;", conf)
+        self.assertIn("limit_req zone=shop_go burst=1 nodelay;", block_for(conf, r"server_name go\.a\.test;"))
+
+    def test_invalid_go_rate_or_missing_host_is_rejected(self):
+        for extra in ({"GATEWAY_GO_RATE": "10r/s;include /etc/passwd"}, {"GATEWAY_GO_BURST": "x"}, {"SHOP_HOST_GO": ""}, {"SHOP_HOST_GO": "www.a.test"}):
+            with self.subTest(extra=extra), self.assertRaises(subprocess.CalledProcessError):
+                render(**extra)
 
 
 if __name__ == "__main__":

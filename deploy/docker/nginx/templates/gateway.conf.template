@@ -34,6 +34,9 @@ map $http_upgrade $shop_connection_upgrade {
 # 超限 429。键为 realip 还原后的客户端地址（Cloudflare 网段已列入 GATEWAY_REALIP_FROM 时按真实买家 IP 计）。
 # Webhook（hooks / 8000 /webhooks/）不限流：Stripe、EasyPost 会成批重投，由后端验签与幂等兜底。
 limit_req_zone $binary_remote_addr zone=shop_open:10m rate=${GW_OPEN_RATE};
+# 短链跳转（go.{base} 的短码与旧端口 8000 的 /go/；平台 SPI C1）按来源 IP 限流，速率与突发 GATEWAY_GO_RATE / GATEWAY_GO_BURST（缺省 10r/s、20），
+# 超限 429：发帖后预览爬虫与机器人集中抓取时不拖垮后端（引流页「风险与应对」）
+limit_req_zone $binary_remote_addr zone=shop_go:10m rate=${GW_GO_RATE};
 limit_req_status 429;
 limit_req_log_level warn;
 # 不在 Server 头暴露 nginx 版本（迭代 4 ZAP 基线扫描 10036）

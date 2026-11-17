@@ -397,6 +397,9 @@ services:
       # 开放接口（/open/、/mcp、/skills/、/.well-known/agent-skills.json、/llms.txt）每 IP 限流，超限 429（review 跟进 D #203）
       GATEWAY_OPEN_RATE: ${GATEWAY_OPEN_RATE:-10r/s}
       GATEWAY_OPEN_BURST: ${GATEWAY_OPEN_BURST:-20}
+      # 短链跳转（go.{base} 短码、旧端口 /go/）每 IP 限流，超限 429（平台 SPI C1）
+      GATEWAY_GO_RATE: ${GATEWAY_GO_RATE:-10r/s}
+      GATEWAY_GO_BURST: ${GATEWAY_GO_BURST:-20}
       SHOP_PUBLIC_PORT_SUFFIX: ${SHOP_PUBLIC_PORT_SUFFIX:-}
       SHOP_HOST_WWW: ${SHOP_HOST_WWW:-}
       SHOP_HOST_APEX: ${SHOP_HOST_APEX:-}
@@ -406,6 +409,7 @@ services:
       SHOP_HOST_STATIC: ${SHOP_HOST_STATIC:-}
       SHOP_HOST_MEDIA: ${SHOP_HOST_MEDIA:-}
       SHOP_HOST_OPS: ${SHOP_HOST_OPS:-}
+      SHOP_HOST_GO: ${SHOP_HOST_GO:-}
     volumes:
       - ./deploy/docker/nginx/templates:/etc/nginx/shop-templates:ro
       - ./deploy/docker/nginx/render-gateway.sh:/docker-entrypoint.d/40-shop-gateway.sh:ro

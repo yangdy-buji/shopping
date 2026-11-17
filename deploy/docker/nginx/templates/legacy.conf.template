@@ -20,6 +20,9 @@ server {
     location = /healthz  { proxy_pass http://$web_mgmt/actuator/health/readiness; }
     location /open/      { ${GW_OPEN_LIMIT} proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
     location /webhooks/  { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
+    # 短链跳转（平台 SPI C1）：域名方式下是 go.{base}/{短码}，网关改写为后端 /go/{短码}；旧端口直接暴露后端路径 /go/，供 dev / staging 验证。
+    # 与 go 站点相同：不转发 Cookie、不让后端写 Cookie（跳转不与主站共享登录态），同一限流区
+    location /go/        { ${GW_GO_LIMIT} proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; proxy_set_header Cookie ""; proxy_hide_header Set-Cookie; }
     # 发品 MCP（变更 iteration-5 #60）、发品协议技能包与 Agent 发现入口（域名方式下只在 open.{base}；设计变更 #58）
     location = /mcp                        { ${GW_OPEN_LIMIT} proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
     location /skills/                      { ${GW_OPEN_LIMIT} proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }

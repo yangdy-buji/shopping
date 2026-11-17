@@ -106,10 +106,10 @@ cleanup_images() {
 #   SHOP_DOMAIN_MODE=1   开启域名方式（prod 必须；staging 可选；dev 缺省 0 = 保持 localhost 端口方式，不推导任何值）
 #   SHOP_BASE_DOMAIN     基础域名，缺省 vsmall.cc
 #   SHOP_ENV_SUBDOMAIN   环境子域（staging → www.staging.{base} 等）；prod 为空
-#   SHOP_HOST_WWW / APEX / ADMIN / OPEN / HOOKS / STATIC / MEDIA / OPS   逐项覆盖（缺省按上面两项推导）
+#   SHOP_HOST_WWW / APEX / ADMIN / OPEN / HOOKS / STATIC / MEDIA / OPS / GO   逐项覆盖（缺省按上面两项推导；GO 为短链站点，平台 SPI C1）
 #   SHOP_PUBLIC_SCHEME   浏览器看到的协议，缺省 https（Cloudflare 或网关 TLS）；本机不配证书试验时可设 http
 #   SHOP_PUBLIC_PORT     浏览器看到的端口，缺省空（443 / 80）；本机多环境同机时如 9443
-# 推导结果（已设置的值一律保留，可逐项覆盖）：PUBLIC_BUYER_URL、PUBLIC_ADMIN_URL、PUBLIC_OPEN_URL、PUBLIC_HOOKS_URL、
+# 推导结果（已设置的值一律保留，可逐项覆盖）：PUBLIC_BUYER_URL、PUBLIC_ADMIN_URL、PUBLIC_OPEN_URL、PUBLIC_HOOKS_URL、PUBLIC_GO_URL（短链）、
 #   S3_PUBLIC_BASE_URL（static：公开商品图）、S3_PUBLIC_ENDPOINT（media：预签名直传与签名读取）、GRAFANA_ROOT_URL（ops）、
 #   MAIL_FROM（system@{base}）、CSP_IMG_SRC / CSP_CONNECT_SRC（两个前端 CSP 放行的图片源 / 直传源）；网关开关 GATEWAY_DOMAINS=1、
 #   GATEWAY_TLS（GATEWAY_TLS_DIR 非空时为 1）；并把 deploy/compose.domains.yaml（网关 80 / 443 端口与证书目录）追加到 COMPOSE_FILE。
@@ -148,10 +148,12 @@ derive_domains() {
   export SHOP_HOST_STATIC=${SHOP_HOST_STATIC:-static.$suffix}
   export SHOP_HOST_MEDIA=${SHOP_HOST_MEDIA:-media.$suffix}
   export SHOP_HOST_OPS=${SHOP_HOST_OPS:-ops.$suffix}
+  export SHOP_HOST_GO=${SHOP_HOST_GO:-go.$suffix}
   export PUBLIC_BUYER_URL=${PUBLIC_BUYER_URL:-$scheme://$SHOP_HOST_WWW$port}
   export PUBLIC_ADMIN_URL=${PUBLIC_ADMIN_URL:-$scheme://$SHOP_HOST_ADMIN$port}
   export PUBLIC_OPEN_URL=${PUBLIC_OPEN_URL:-$scheme://$SHOP_HOST_OPEN$port}
   export PUBLIC_HOOKS_URL=${PUBLIC_HOOKS_URL:-$scheme://$SHOP_HOST_HOOKS$port}
+  export PUBLIC_GO_URL=${PUBLIC_GO_URL:-$scheme://$SHOP_HOST_GO$port}
   export S3_PUBLIC_BASE_URL=${S3_PUBLIC_BASE_URL:-$scheme://$SHOP_HOST_STATIC$port}
   export S3_PUBLIC_ENDPOINT=${S3_PUBLIC_ENDPOINT:-$scheme://$SHOP_HOST_MEDIA$port}
   export GRAFANA_ROOT_URL=${GRAFANA_ROOT_URL:-$scheme://$SHOP_HOST_OPS$port}
@@ -176,4 +178,5 @@ print_domains() {
   echo "域名（基础域名 ${SHOP_BASE_DOMAIN}${SHOP_ENV_SUBDOMAIN:+，环境子域 ${SHOP_ENV_SUBDOMAIN}}；网关 TLS $([ "${GATEWAY_TLS:-0}" = 1 ] && echo 开启 || echo 关闭)）："
   echo "  买家站 ${PUBLIC_BUYER_URL}（裸域 ${SHOP_HOST_APEX} 301 到 www）  管理后台 ${PUBLIC_ADMIN_URL}"
   echo "  开放平台 ${PUBLIC_OPEN_URL}  回调 ${PUBLIC_HOOKS_URL}  静态 ${S3_PUBLIC_BASE_URL}  直传 ${S3_PUBLIC_ENDPOINT}  运维 ${GRAFANA_ROOT_URL}"
+  echo "  短链 ${PUBLIC_GO_URL}（只放行短码与 /bio）"
 }
