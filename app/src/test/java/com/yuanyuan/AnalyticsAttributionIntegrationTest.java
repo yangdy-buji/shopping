@@ -583,7 +583,8 @@ class AnalyticsAttributionIntegrationTest {
                 "visa",
                 "4242",
                 null,
-                Instant.now())));
+                Instant.now(),
+                "self.vsmall.2c")));
     }
 
     long count(String sql, Object... params) {
