@@ -407,14 +407,14 @@ class SettlementCsBizCodeIntegrationTest {
 
     // ---------------------------------------------------------------- 夹具
 
-    /** 交易子单（只写 OrderBizCodeQueryApi 需要的列；同号已存在时跳过）。 */
+    /** 交易子单（只写 OrderBizCodeQueryApi 需要的列；拆单键按子单号区分，避免同父单唯一键冲突；同号已存在时跳过）。 */
     private void order(String orderNo, String parentOrderNo, String fulfillmentType, String bizCode) {
         jdbc.sql("INSERT IGNORE INTO trade_order (id, order_no, parent_order_no, user_id, seller_id, shop_id,"
                         + " fulfillment_type, split_key, status, flow_code, order_flow_type, flow_version, stage,"
                         + " stage_entered_at, item_amount, pay_amount, biz_code, created_at, updated_at)"
-                        + " VALUES (?, ?, ?, ?, 1, 1, ?, 'g', 'WAIT_SHIP', 'BUILTIN_V1', 'PHYSICAL_PLATFORM', 1, 'FULFILL',"
+                        + " VALUES (?, ?, ?, ?, 1, 1, ?, ?, 'WAIT_SHIP', 'BUILTIN_V1', 'PHYSICAL_PLATFORM', 1, 'FULFILL',"
                         + " UTC_TIMESTAMP(3), 10.00, 10.00, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
-                .params(IDS.incrementAndGet(), orderNo, parentOrderNo, BUYER, fulfillmentType, bizCode)
+                .params(IDS.incrementAndGet(), orderNo, parentOrderNo, BUYER, fulfillmentType, orderNo, bizCode)
                 .update();
     }
 
