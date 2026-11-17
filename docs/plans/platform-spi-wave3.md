@@ -240,7 +240,7 @@
 
 ## 泳道 S：供应链
 
-### S1 供应商虚拟仓（进行中）
+### S1 供应商虚拟仓（已完成，PR #61）
 
 - **目标**：库存模块支持仓类型 SUPPLIER：该仓的可售数由外部同步写入、不记库存价值，下单、选仓、运费、时效按现有逻辑走，订单业务身份为 `dropship.self.vsmall.2c`。
 - **前置**：A3（`BizIdentityApi.resolve` 已在下单处调用、`trade_order.biz_code` 已存在）。
