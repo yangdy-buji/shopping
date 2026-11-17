@@ -272,12 +272,13 @@
 - **A4 结果（platform-spi #16–#21）**：支付单取父单身份由交易在 `pay`（卡 / PayPal / 零元单）与关单 `tryClose`（墓碑行）传入；退款单取原支付单；10 个支付事件带 bizCode（父单级值）；存量由交易任务 `trade.payment-biz-code-backfill` 推送回填（周期执行，不用一次性标记）；PayPal 预建单不落支付单，无需单独取值。
 - **总控补充（2026-11-17）**：前置加 A3b。下游取值一律从子单级事件（OrderPaid、OrderClosed、OrderCompleted、OrderCancelRequested）或单据上的 `biz_code` 取，不用父单级 `OrderCreated` / `OrderAddressChanged` 的值（那是公共祖先）。A4 的支付单按父单建，取父单身份（公共祖先）；A4 的改动范围补充 `modules/trade` 中发起支付的调用点（只改传参）。回填用 A3b 的批量接口。
 
-#### A7 观测与收尾（进行中）
+#### A7 观测与收尾（已完成，PR #60）
 
 - **目标**：日志、指标带业务身份；去掉过渡用的旧构造器。
 - **前置**：A4、A5、A6。
 - **步骤**：在处理订单相关请求与事件的入口把 `bizCode` 放进日志 MDC；订单、支付、履约的核心计数指标增加 `biz` 标签；删除 A3–A6 保留的旧签名构造器并修正所有调用处；报表模块的经营指标增加按业务身份筛选。
 - **验收**：全仓库搜不到传空串 `bizCode` 的事件构造；dev 上下一单后，日志里该订单的记录带 `bizCode`；四套演示脚本结果与改动前一致。
+- **结果（platform-spi #60–#66）**：过渡构造器全部删除，`BizCodeConstructorGuardTest` 守住（只能有规范构造器、不得以空串字面量构造）；监听入口与交易支付 / 取消 / 关单、履约打单写 MDC `biz_code`；下单、关单、支付、退款、打单计数带 `biz` 标签，交易健康看板可按 `biz` 筛选；结算凭证优先取事件 bizCode；工作台经营指标可按业务身份筛选（V202612229070）；`BizCodePropagationIntegrationTest` 覆盖下单到退款的 8 张表；#33 未加的事件暂不补（#66，请总控确认）。dev 验证见 `docs/handoff.md`「一、最后验证结果」。
 
 ### 泳道 B：bmf 改造（bmf 仓库）
 
