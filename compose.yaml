@@ -400,6 +400,12 @@ services:
       # 短链跳转（go.{base} 短码、旧端口 /go/）每 IP 限流，超限 429（平台 SPI C1）
       GATEWAY_GO_RATE: ${GATEWAY_GO_RATE:-10r/s}
       GATEWAY_GO_BURST: ${GATEWAY_GO_BURST:-20}
+      # 防洪（平台 SPI C2）：买家站浏览桶与交易桶的全站合计速率与突发，超限 429 + Retry-After；含义与调整见 docs/runbook/prod-docker.md“防洪”
+      GATEWAY_BROWSE_RATE: ${GATEWAY_BROWSE_RATE:-100r/s}
+      GATEWAY_BROWSE_BURST: ${GATEWAY_BROWSE_BURST:-200}
+      GATEWAY_TRADE_RATE: ${GATEWAY_TRADE_RATE:-200r/s}
+      GATEWAY_TRADE_BURST: ${GATEWAY_TRADE_BURST:-400}
+      GATEWAY_BUSY_RETRY_AFTER: ${GATEWAY_BUSY_RETRY_AFTER:-10}
       SHOP_PUBLIC_PORT_SUFFIX: ${SHOP_PUBLIC_PORT_SUFFIX:-}
       SHOP_HOST_WWW: ${SHOP_HOST_WWW:-}
       SHOP_HOST_APEX: ${SHOP_HOST_APEX:-}

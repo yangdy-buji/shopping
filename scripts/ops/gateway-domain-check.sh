@@ -105,7 +105,8 @@ down() { docker compose -p "$1" -f compose.yaml -f deploy/compose.domains.yaml -
 base_env() {
   unset SHOP_HOST_WWW SHOP_HOST_APEX SHOP_HOST_ADMIN SHOP_HOST_OPEN SHOP_HOST_HOOKS SHOP_HOST_STATIC SHOP_HOST_MEDIA SHOP_HOST_OPS SHOP_HOST_GO \
     PUBLIC_BUYER_URL PUBLIC_ADMIN_URL PUBLIC_OPEN_URL PUBLIC_HOOKS_URL PUBLIC_GO_URL S3_PUBLIC_BASE_URL S3_PUBLIC_ENDPOINT GRAFANA_ROOT_URL \
-    MAIL_FROM CSP_IMG_SRC CSP_CONNECT_SRC GATEWAY_TLS_DIR GATEWAY_OPS_ALLOW GATEWAY_OPEN_RATE GATEWAY_OPEN_BURST GATEWAY_GO_RATE GATEWAY_GO_BURST
+    MAIL_FROM CSP_IMG_SRC CSP_CONNECT_SRC GATEWAY_TLS_DIR GATEWAY_OPS_ALLOW GATEWAY_OPEN_RATE GATEWAY_OPEN_BURST GATEWAY_GO_RATE GATEWAY_GO_BURST \
+    GATEWAY_BROWSE_RATE GATEWAY_BROWSE_BURST GATEWAY_TRADE_RATE GATEWAY_TRADE_BURST GATEWAY_BUSY_RETRY_AFTER
   export COMPOSE_FILE=compose.yaml BUYER_PORT=19400 ADMIN_PORT=19401 GATEWAY_DOMAIN_BIND=127.0.0.1 GATEWAY_HTTP_PORT=19480 GATEWAY_HTTPS_PORT=19443
 }
 
@@ -136,6 +137,9 @@ check "www /open/listing/v1/spec 404" 404 '' "${R[@]}" $(rs $S) "https://$S:1944
 check "www /.well-known/agent-skills.json 404" 404 '' "${R[@]}" $(rs $S) "https://$S:19443/.well-known/agent-skills.json"
 check "www /llms.txt 404" 404 '' "${R[@]}" $(rs $S) "https://$S:19443/llms.txt"
 check "www /api/admin 404" 404 '' "${R[@]}" $(rs $S) "https://$S:19443/api/admin/v1/orders"
+check "www /p/… 商品页 → buyer-web（浏览桶缺省阈值内）" 200 'svc=buyer-web .*uri=/p/acme-mug-1' "${R[@]}" $(rs $S) "https://$S:19443/p/acme-mug-1"
+check "www /api/buyer/v1/cart → web（交易桶缺省阈值内）" 200 'svc=web .*uri=/api/buyer/v1/cart' "${R[@]}" $(rs $S) "https://$S:19443/api/buyer/v1/cart"
+check "www /checkout → buyer-web（交易桶）" 200 'svc=buyer-web .*uri=/checkout' "${R[@]}" $(rs $S) "https://$S:19443/checkout"
 check "www 伪造 X-Forwarded-For 被覆盖" 200 'xff=192\.168\.|xff=172\.|xff=10\.' "${R[@]}" $(rs $S) -H 'X-Forwarded-For: 6.6.6.6' "https://$S:19443/api/buyer/v1/x"
 check "裸域 staging.{base} 301 → www（保留路径与查询串）" 301 "[Ll]ocation: https://www.staging.vsmall.cc:19443/p/a\?x=1" "${R[@]}" $(rs staging.vsmall.cc) "https://staging.vsmall.cc:19443/p/a?x=1"
 check "http 80 → https 301" 301 "[Ll]ocation: https://www.staging.vsmall.cc:19443/cart" $(rs $S) "http://$S:19480/cart"
@@ -274,9 +278,52 @@ echo >> "$OUT"
 down $P
 unset SHOP_PUBLIC_SCHEME GATEWAY_OPEN_RATE GATEWAY_OPEN_BURST GATEWAY_GO_RATE GATEWAY_GO_BURST
 
+# ---------------------------------------------------------------- F：防洪两个桶（平台 SPI C2）：浏览打满后 429，交易仍 200
+P=$PREFIX-flood
+base_env
+export SHOP_DOMAIN_MODE=1 SHOP_ENV_SUBDOMAIN=staging SHOP_PUBLIC_SCHEME=http SHOP_PUBLIC_PORT='' GATEWAY_LEGACY_PORTS=1 \
+  GATEWAY_BROWSE_RATE=1r/m GATEWAY_BROWSE_BURST=1 GATEWAY_TRADE_RATE=1r/m GATEWAY_TRADE_BURST=8 GATEWAY_BUSY_RETRY_AFTER=7
+derive_domains
+{ echo "## F. 防洪两个桶：浏览桶 1r/m、BURST=1（第 3 个浏览请求起 429），交易桶 1r/m、BURST=8（前 9 个交易请求放行），Retry-After 7"; echo; } >> "$OUT"
+up $P
+echo '| 检查 | 结果 | 结论 |' >> "$OUT"; echo '| --- | --- | --- |' >> "$OUT"
+S=www.staging.vsmall.cc
+U="http://$S:19480"
+# shellcheck disable=SC2046
+{
+check "浏览 1：/api/buyer/v1/catalog/search → web" 200 'svc=web .*uri=/api/buyer/v1/catalog/search' $(rs $S) "$U/api/buyer/v1/catalog/search?q=mug"
+check "浏览 2（突发）：/p/… → buyer-web" 200 'svc=buyer-web .*uri=/p/acme-mug-1' $(rs $S) "$U/p/acme-mug-1"
+check "浏览打满：/api/buyer/v1/product-families/… 429 JSON（COMMON_RATE_LIMITED）" 429 '"code":"COMMON_RATE_LIMITED".*"retryAfterSeconds":7' $(rs $S) "$U/api/buyer/v1/product-families/1"
+hcheck "浏览打满：接口 429 为 application/json" 429 '^content-type: application/json' present $(rs $S) "$U/api/buyer/v1/offers/1/price-estimate"
+hcheck "浏览打满：接口 429 带 Retry-After: 7" 429 '^retry-after: 7$' present $(rs $S) "$U/api/buyer/v1/site/settings"
+check "浏览打满：/p/… 返回稍后重试页" 429 'data-shop-busy.*http-equiv="refresh" content="7"' $(rs $S) "$U/p/acme-mug-1"
+hcheck "浏览打满：稍后重试页为 text/html 并带 Retry-After" 429 '^retry-after: 7$' present $(rs $S) "$U/c/kitchen"
+hcheck "浏览打满：稍后重试页带 HSTS（安全头未丢）" 429 '^strict-transport-security:' present $(rs $S) "$U/search?q=mug"
+check "浏览打满：首页 / 稍后重试页" 429 'data-shop-busy' $(rs $S) "$U/"
+check "浏览打满：旧端口 8000 /c/… 同一个全站桶也 429" 429 'data-shop-busy' http://127.0.0.1:19400/c/kitchen
+check "浏览打满：交易 /api/buyer/v1/cart 仍 200 → web" 200 'svc=web .*uri=/api/buyer/v1/cart ' $(rs $S) "$U/api/buyer/v1/cart"
+check "浏览打满：交易 POST /api/buyer/v1/cart/items 仍 200" 200 'svc=web .*method=POST uri=/api/buyer/v1/cart/items' $(rs $S) -X POST "$U/api/buyer/v1/cart/items"
+check "浏览打满：交易 POST /api/buyer/v1/checkout/sessions 仍 200" 200 'svc=web .*method=POST uri=/api/buyer/v1/checkout/sessions' $(rs $S) -X POST "$U/api/buyer/v1/checkout/sessions"
+check "浏览打满：交易 POST /api/buyer/v1/orders/parents/…/pay 仍 200" 200 'svc=web .*uri=/api/buyer/v1/orders/parents/P1/pay' $(rs $S) -X POST "$U/api/buyer/v1/orders/parents/P1/pay"
+check "浏览打满：交易 /api/buyer/v1/payment-methods 仍 200" 200 'svc=web .*uri=/api/buyer/v1/payment-methods' $(rs $S) "$U/api/buyer/v1/payment-methods"
+check "浏览打满：交易页 /cart 仍 200 → buyer-web" 200 'svc=buyer-web .*uri=/cart' $(rs $S) "$U/cart"
+check "浏览打满：交易页 /checkout 仍 200" 200 'svc=buyer-web .*uri=/checkout' $(rs $S) "$U/checkout"
+check "浏览打满：旧端口 8000 交易 /api/buyer/v1/cart 仍 200" 200 'svc=web .*uri=/api/buyer/v1/cart' http://127.0.0.1:19400/api/buyer/v1/cart
+check "浏览打满：交易页 /pay 仍 200（第 9 个交易请求）" 200 'svc=buyer-web .*uri=/pay' $(rs $S) "$U/pay"
+check "不进桶：登录 /api/buyer/v1/auth/session 200" 200 'svc=web .*uri=/api/buyer/v1/auth/session' $(rs $S) "$U/api/buyer/v1/auth/session"
+check "不进桶：静态资源 /_next/static/… 200" 200 'svc=buyer-web' $(rs $S) "$U/_next/static/chunks/a.js"
+check "不进桶：账户页 /account 200" 200 'svc=buyer-web .*uri=/account' $(rs $S) "$U/account"
+check "交易桶也会打满：第 10 个交易请求 /api/buyer/v1/orders 429 JSON" 429 '"code":"COMMON_RATE_LIMITED"' $(rs $S) "$U/api/buyer/v1/orders"
+check "交易桶打满：/orders 页面稍后重试页" 429 'data-shop-busy' $(rs $S) "$U/orders"
+check "admin 不受两个桶影响" 200 'svc=admin-web' $(rs admin.staging.vsmall.cc) "http://admin.staging.vsmall.cc:19480/"
+}
+echo >> "$OUT"
+down $P
+unset SHOP_PUBLIC_SCHEME GATEWAY_BROWSE_RATE GATEWAY_BROWSE_BURST GATEWAY_TRADE_RATE GATEWAY_TRADE_BURST GATEWAY_BUSY_RETRY_AFTER
+
 # ---------------------------------------------------------------- D：配置错误时网关拒绝启动
 { echo "## D. 配置错误时网关拒绝启动（不生成半套配置）"; echo; } >> "$OUT"
-for case in "GATEWAY_TLS=1 缺证书" "主机名重复" "非法网段" "非法限流速率" "非法短链限流速率" "缺少 SHOP_HOST_GO"; do
+for case in "GATEWAY_TLS=1 缺证书" "主机名重复" "非法网段" "非法限流速率" "非法短链限流速率" "缺少 SHOP_HOST_GO" "非法浏览桶速率" "非法 Retry-After"; do
   args=(-e GATEWAY_LEGACY_PORTS=0 -e GATEWAY_DOMAINS=1 -e SHOP_HOST_WWW=www.a.test -e SHOP_HOST_APEX=a.test -e SHOP_HOST_ADMIN=admin.a.test
     -e SHOP_HOST_OPEN=open.a.test -e SHOP_HOST_HOOKS=hooks.a.test -e SHOP_HOST_STATIC=static.a.test -e SHOP_HOST_MEDIA=media.a.test -e SHOP_HOST_OPS=ops.a.test
     -e SHOP_HOST_GO=go.a.test)
@@ -287,6 +334,8 @@ for case in "GATEWAY_TLS=1 缺证书" "主机名重复" "非法网段" "非法�
     "非法限流速率") args+=(-e 'GATEWAY_OPEN_RATE=10r/s;include /etc/passwd') ;;
     "非法短链限流速率") args+=(-e 'GATEWAY_GO_RATE=10r/s;include /etc/passwd') ;;
     "缺少 SHOP_HOST_GO") args+=(-e SHOP_HOST_GO=) ;;
+    "非法浏览桶速率") args+=(-e 'GATEWAY_BROWSE_RATE=100r/s;include /etc/passwd') ;;
+    "非法 Retry-After") args+=(-e 'GATEWAY_BUSY_RETRY_AFTER=10;x') ;;
   esac
   msg=$(docker run --rm "${args[@]}" -v "$PWD/deploy/docker/nginx/templates:/etc/nginx/shop-templates:ro" \
     -v "$PWD/deploy/docker/nginx/render-gateway.sh:/docker-entrypoint.d/40-shop-gateway.sh:ro" \

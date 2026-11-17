@@ -16,6 +16,13 @@ server {
 
     location /api/internal/ { return 404; }
     location /api/buyer/ { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
+    # 防洪两个桶（平台 SPI C2；gateway.conf.template）：超限返回 JSON 429 / 稍后重试页，带 Retry-After
+    location ~ ^/api/buyer/v1/(catalog|product-families|offers|site|promotions)(/|$) { ${GW_BROWSE_LIMIT} error_page 429 = @shop_busy_json; proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
+    location ~ ^/api/buyer/v1/(cart|purchase-limits|checkout|orders|payment-methods)(/|$) { ${GW_TRADE_LIMIT} error_page 429 = @shop_busy_json; proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
+    location = /                      { ${GW_BROWSE_LIMIT} error_page 429 = @shop_busy_page; proxy_pass http://$buyer_web; include /etc/nginx/conf.d/proxy.inc; }
+    location ~ ^/(p/|c/|search(/|$))   { ${GW_BROWSE_LIMIT} error_page 429 = @shop_busy_page; proxy_pass http://$buyer_web; include /etc/nginx/conf.d/proxy.inc; }
+    location ~ ^/(cart|checkout|pay|orders)(/|$) { ${GW_TRADE_LIMIT} error_page 429 = @shop_busy_page; proxy_pass http://$buyer_web; include /etc/nginx/conf.d/proxy.inc; }
+${GW_BUSY_LOCATIONS}
     # 部署冒烟与外部拨测：后端就绪探针（只暴露 readiness，不暴露其他 actuator 端点）
     location = /healthz  { proxy_pass http://$web_mgmt/actuator/health/readiness; }
     location /open/      { ${GW_OPEN_LIMIT} proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
