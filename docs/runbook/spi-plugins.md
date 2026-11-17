@@ -49,7 +49,7 @@ docker exec shop-web-1 curl -s localhost:8081/actuator/health/spiPlugins   # 只
 
 1. 在本环境的 secrets 文件（仓库外：dev / staging 为 `~/.config/yuanyuan/<环境>.secrets`，prod 见 `docs/runbook/prod-docker.md`）加一行 `SHOP_SECRET_…=<值>`。**不要写进仓库、env 文件或包里。**
 2. 部署脚本（`deploy-dev-local.sh`、`deploy-prod.sh`）调用 `export_spi_secrets`：把 secrets 文件里 `SHOP_SECRET_` 开头的行过滤到 `<SECRETS_DIR>/<环境>.spi-secrets.env`（600，每次部署重写），并设 `SHOP_SPI_SECRETS_FILE`；`compose.yaml` 的后端（migrate、web、worker）以 `env_file`（`required: false`）注入。其余 secrets 仍按 compose `environment` 逐项传，不整份注入。
-3. 重新部署（或在部署脚本外手动：`SHOP_SPI_SECRETS_FILE=<文件> docker compose … up -d web worker`）。
+3. 重新部署（或在部署脚本外手动：`SHOP_SPI_SECRETS_FILE=<文件> docker compose … up -d web worker`）。**凡是重建 web / worker 的路径都要带上它**：`deploy-dev-local.sh`、`deploy-prod.sh`（含 `--rollback`）、`scripts/ops/rollback-drill.sh` 已处理；`docs/runbook/release.md` 的手动回滚步骤已写明；`docker restart` 保留原有环境变量，不受影响。`.github/workflows/deploy-dev-remote.yml`（远程 dev 主机，未启用）与其他 secrets 一样依赖主机环境，启用时须补。
 4. 核对变量名到位（不打印值）：`docker exec shop-web-1 sh -c 'env | cut -d= -f1 | grep ^SHOP_SECRET_'`。
 
 `env:<变量>`（含 `env:A|B` 回落）引用读的是普通环境变量：要么加进 `compose.yaml` 的 `environment`，要么同样以 `SHOP_SECRET_` 开头放 secrets 文件、写成 `secret:` 引用。一期还没有用凭证的包；M 泳道迁移渠道时按上面落实（上线前配置）。

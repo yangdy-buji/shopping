@@ -38,10 +38,10 @@ class ExportSpiSecretsTest(unittest.TestCase):
     def test_only_shop_secret_lines_are_written_with_owner_only_permissions(self):
         self.secrets.write_text(
             "SHOP_DATA_KEY=abc\n"
-            "SHOP_SECRET_PAYMENT_STRIPE_API_KEY=sk_test_x\n"
+            "SHOP_SECRET_PAYMENT_STRIPE_API_KEY=placeholder\n"
             "# SHOP_SECRET_COMMENTED=no\n"
             "BOOTSTRAP_ADMIN_PASSWORD=pw\n"
-            "SHOP_SECRET_LOGISTICS_EASYPOST=ek=with=equals\n"
+            "SHOP_SECRET_LOGISTICS_EASYPOST=aaaa=bbbb\n"
             "shop_secret_lower=no\n"
         )
         rc, out, err = export_spi_secrets(self.dir, self.secrets)
@@ -50,7 +50,7 @@ class ExportSpiSecretsTest(unittest.TestCase):
         self.assertEqual(path, self.dir / "dev.spi-secrets.env")
         self.assertEqual(
             path.read_text().splitlines(),
-            ["SHOP_SECRET_PAYMENT_STRIPE_API_KEY=sk_test_x", "SHOP_SECRET_LOGISTICS_EASYPOST=ek=with=equals"],
+            ["SHOP_SECRET_PAYMENT_STRIPE_API_KEY=placeholder", "SHOP_SECRET_LOGISTICS_EASYPOST=aaaa=bbbb"],
         )
         self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
 
