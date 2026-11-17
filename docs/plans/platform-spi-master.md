@@ -172,7 +172,7 @@
   3. 记录：构建结果、测试数、失败项、不兼容点。
 - **验收**：`mvn -B verify` 在 JDK 25 下通过；基线文档列出测试总数与不兼容点（没有就写「无」）。
 - **不做**：不改 bmf 的行为。
-- **结果（2026-11-16）**：起点 `7045ffc` 构建失败，原因是阿里内部 SDK（EagleEye、Diamond）公网解析不到，与 JDK 25 无关；改反射调用、去掉这两个依赖后 `mvn -B verify` 在 JDK 25 下 180 个测试全过（0 失败 0 跳过），新增 `bmf-sample/boot-compat` 用 Spring Boot 4.1.2 跑下单扩展点。运行层面无不兼容。**进 shopping 前须处理**：`jdk21-parent` 的 `<dependencies>` 以 compile 带出 logback-classic、guava、commons-lang3、fastjson2、hutool-all，会随 bmf 进入平台 classpath（见 bmf `docs/baseline-2026-11.md` 第 5 点、platform-spi #101）。
+- **结果（2026-11-16）**：起点 `7045ffc` 构建失败，原因是阿里内部 SDK（EagleEye、Diamond）公网解析不到，与 JDK 25 无关；改反射调用、去掉这两个依赖后 `mvn -B verify` 在 JDK 25 下 180 个测试全过（0 失败 0 跳过），新增 `bmf-sample/boot-compat` 用 Spring Boot 4.1.2 跑下单扩展点。运行层面无不兼容。**进 shopping 前须处理**：`jdk21-parent` 的 `<dependencies>` 以 compile 带出 logback-classic、guava、commons-lang3、fastjson2、hutool-all，会随 bmf 进入平台 classpath（见 bmf `docs/baseline-2026-11.md` 第 5 点、platform-spi #101）；已在 bmf master `6fc4dcf` 处理（见泳道 B「B3、B4 结果」）。
 
 ### P3 计划入库与分支整理（已完成，本 PR）
 
@@ -266,12 +266,14 @@
 |---|---|---|---|
 | B1 继承与查找（已完成，bmf master `0b00048`） | 域名式继承；沿身份链跨包查找；场景回落 | `spec/BizInstance.java`（`getParent`）、`core/impl/DefaultExtensionExecutor.java`（`doReduceExecute`）、`core/impl/DefaultBusinessPluginSelector.java`、`spec/Spi.java`（`test`） | 新配置 `bizCodeHierarchy=domain` 时 `a.b.c` 的父级是 `b.c`，缺省仍是 `a.b`；两个包分别支持 `x.y` 与 `y`，请求 `x.y` 而第一个包无实现时命中第二个包；`scenarioFallback=true` 时，带场景的请求在没有场景专属实现时命中未声明场景的实现 |
 | B2 类加载与打包（已完成，bmf master `97b8c15`） | 默认自己优先；共享包白名单；清单增加字段 | `bmf-plugin-manager/.../PluginClassLoader.java`、`PluginProperties.java`、`bmf-repackage-maven-plugin` | 两个测试包各带同一个库的不同版本，同时加载后各自返回自己的版本号；白名单内的接口类在两个包里是同一个 `Class` 对象；`META-INF/services` 资源也按自己优先解析；清单新增 `plugin.type`（connector / biz / scene）、`plugin.spiRequires`、`plugin.critical` 三个字段并有解析测试 |
-| B3 故障隔离 | 超时、并发上限、异常边界、加载失败不连坐；熔断留扩展口 | 新增内部扩展点 `core/spi/InvocationGuard.java` 与默认实现；`core/impl/SpiExtensionRunner.java`；`core/impl/BaseBusinessPluginLoader.java` | 睡眠 2 秒的实现在 200 毫秒超时下返回超时错误，调用线程在 300 毫秒内拿回控制权；并发上限为 2 时第 3 个并发调用被立即拒绝；实现抛 `NoClassDefFoundError` 时调用方收到的是框架定义的异常；一个包初始化抛异常时其余包正常可用，该包状态为 FAILED；标记 `critical` 的包失败时加载整体报错 |
-| B4 提供方与配置 | 按绑定或按 code 选提供方；按身份树合并配置；可刷新 | 新增包 `com.yuanyuan.bmf.provider`（选择器）与 `com.yuanyuan.bmf.config`（`BizConfigSource`、合并、刷新） | 子身份未配置时取到父身份的绑定；子身份覆盖单个键时其余键仍来自父身份；列表类配置整体替换；按 code 定向能拿到指定提供方；刷新时新配置校验失败则保留旧配置并抛出可识别的错误 |
+| B3 故障隔离（已完成，bmf master `cdd92c5`） | 超时、并发上限、异常边界、加载失败不连坐；熔断留扩展口 | 新增内部扩展点 `core/spi/InvocationGuard.java` 与默认实现；`core/impl/SpiExtensionRunner.java`；`core/impl/BaseBusinessPluginLoader.java` | 睡眠 2 秒的实现在 200 毫秒超时下返回超时错误，调用线程在 300 毫秒内拿回控制权；并发上限为 2 时第 3 个并发调用被立即拒绝；实现抛 `NoClassDefFoundError` 时调用方收到的是框架定义的异常；一个包初始化抛异常时其余包正常可用，该包状态为 FAILED；标记 `critical` 的包失败时加载整体报错 |
+| B4 提供方与配置（已完成，bmf master `efa086b`） | 按绑定或按 code 选提供方；按身份树合并配置；可刷新 | 新增包 `com.yuanyuan.bmf.provider`（选择器）与 `com.yuanyuan.bmf.config`（`BizConfigSource`、合并、刷新） | 子身份未配置时取到父身份的绑定；子身份覆盖单个键时其余键仍来自父身份；列表类配置整体替换；按 code 定向能拿到指定提供方；刷新时新配置校验失败则保留旧配置并抛出可识别的错误 |
 | B5 调用器与观测 | 可注入的调用器；脚本默认关闭；调用监听；选择结果缓存 | `BmfInvoker.java`（保留静态门面，内部委托给实例）、`core/impl/DefaultExtensionExecutor.java`、`core/impl/DefaultExtensionLoader.java`；新增 `InvocationListener` | 同一 JVM 可创建两个互不影响的调用器实例；未设置 `scriptEnabled=true` 时不加载脚本执行器；每次调用监听器收到业务身份、扩展点、包名、耗时、结果；连续 1,000 次相同调用只做一次过滤排序（用计数断言），包或配置变化后缓存失效 |
 | B6 发布 | 版本 1.2.0 | 各模块 `pom.xml`、`README.md`、`CHANGELOG.md` | README 补充上述配置项与迁移说明；制品发布到 P4 确定的仓库；shopping 能解析 `com.yuanyuan:bmf:1.2.0` 与 `bmf-plugin-manager:1.2.0` |
 
 B1、B2 结果（2026-11-16）：合并后 bmf `mvn -B verify` 209 个测试全过。新行为都要在 `bmf.properties` 打开，缺省保持 1.1 行为（R1 要配的四项见 `docs/handoff.md`「平台 SPI 计划进度」）；与任务卡的差异见 platform-spi #102、#103。
+
+B3、B4 结果（2026-11-17）：先做 platform-spi #101（bmf master `6fc4dcf`，209 个测试全过）：`bmf-parent` 把 `jdk21-parent` 以 compile 带出的 logback-classic、guava、commons-lang3、fastjson2、hutool-all、jakarta.annotation-api 改为 provided，bmf 自己的 transmittable-thread-local 也改为 provided（可选），`bmf`、`bmf-plugin-manager` 的运行时依赖树不再含第三方库。B3 合并后 221 个、B4 合并后 240 个测试全过（0 失败 0 跳过）。B3 的超时、并发上限、异常转换、加载失败不连坐四个开关都缺省关闭（R1 要配的项见 `docs/handoff.md`「平台 SPI 计划进度」）；B4 是新增的独立 API。与任务卡的差异见 platform-spi #104、#105；总控追加的共享白名单收窄（JavaMail 由接入包自带）见 #106（bmf master `e43fbbe`）。
 
 并行关系：B1、B3、B5 都改 `DefaultExtensionExecutor.java`，必须串行；B2 只改插件管理与打包模块，可与 B1 同时做；B4 是新增包，B1 合并后可与 B3 同时做。
 
