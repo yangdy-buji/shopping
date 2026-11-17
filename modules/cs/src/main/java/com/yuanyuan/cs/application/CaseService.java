@@ -30,6 +30,7 @@ import com.yuanyuan.events.cs.CaseCreated;
 import com.yuanyuan.events.cs.CaseReplied;
 import com.yuanyuan.events.cs.CaseResolved;
 import com.yuanyuan.trade.api.BuyerOrderApi;
+import com.yuanyuan.trade.api.OrderBizCodeQueryApi;
 import com.yuanyuan.trade.api.OrderDetailView;
 import java.time.Clock;
 import java.time.Duration;
@@ -55,6 +56,7 @@ class CaseService {
     private final ApplicationEventPublisher publisher;
     private final IdGenerator ids;
     private final Clock clock;
+    private final OrderBizCodeQueryApi bizCodes;
 
     CaseService(
             CaseMapper cases,
@@ -64,7 +66,8 @@ class CaseService {
             BuyerOrderApi orders,
             ApplicationEventPublisher publisher,
             IdGenerator ids,
-            Clock clock) {
+            Clock clock,
+            OrderBizCodeQueryApi bizCodes) {
         this.cases = cases;
         this.events = events;
         this.caseSla = caseSla;
@@ -73,6 +76,23 @@ class CaseService {
         this.publisher = publisher;
         this.ids = ids;
         this.clock = clock;
+        this.bizCodes = bizCodes;
+    }
+
+    /**
+     * 工单的业务身份（平台 SPI 计划 A6，变更 platform-spi #50）：按子单号、没有时按父单号查交易 {@link OrderBizCodeQueryApi}
+     * （父单号得各子单身份的公共祖先）；没有关联订单或查不到为空串。只存储与传递，不参与任何判定。
+     */
+    String bizCodeOf(String orderNo, String parentOrderNo) {
+        for (String no : new String[] {orderNo, parentOrderNo}) {
+            if (no != null && !no.isBlank()) {
+                String code = bizCodes.bizCodesByOrderNos(List.of(no)).get(no);
+                if (code != null && !code.isBlank()) {
+                    return code;
+                }
+            }
+        }
+        return "";
     }
 
     /** 建单规格。 */
@@ -173,6 +193,7 @@ class CaseService {
         r.aftersaleNo = blankToEmpty(s.aftersaleNo());
         r.offerId = s.offerId();
         r.sellerId = s.sellerId();
+        r.bizCode = bizCodeOf(r.orderNo, r.parentOrderNo);
         r.priority = (s.priority() == null ? Priority.P3 : s.priority()).name();
         r.queueCode = queue;
         r.status = CaseStatus.NEW.name();
@@ -232,7 +253,8 @@ class CaseService {
                 r.requesterId,
                 r.orderNo,
                 r.sellerId,
-                r.priority));
+                r.priority,
+                r.bizCode));
         return new Opened(r, true);
     }
 
@@ -253,6 +275,11 @@ class CaseService {
     }
 
     // ---------------------------------------------------------------- 查询
+
+    /** 按号查工单，没有返回 null。 */
+    CaseRow find(String caseNo) {
+        return caseNo == null ? null : cases.findByNo(caseNo);
+    }
 
     CaseRow require(String caseNo) {
         CaseRow r = caseNo == null ? null : cases.findByNo(caseNo);
@@ -356,7 +383,15 @@ class CaseService {
                 save(r, now);
             }
             publisher.publishEvent(new CaseReplied(
-                    DomainEvent.newEventId(), caseNo, now, caseNo, r.requesterType, r.requesterId, r.channel, eventId));
+                    DomainEvent.newEventId(),
+                    caseNo,
+                    now,
+                    caseNo,
+                    r.requesterType,
+                    r.requesterId,
+                    r.channel,
+                    eventId,
+                    r.bizCode));
         }
     }
 
@@ -463,7 +498,8 @@ class CaseService {
                 r.resolutionCode,
                 first == null ? -1 : Duration.between(created, first).toSeconds(),
                 Duration.between(created, now).toSeconds(),
-                deadline != null && now.isAfter(deadline));
+                deadline != null && now.isAfter(deadline),
+                r.bizCode);
     }
 
     @Transactional
@@ -506,6 +542,8 @@ class CaseService {
             r.orderNo = o;
             r.parentOrderNo = blankToEmpty(d.parentOrderNo());
             r.sellerId = d.sellerId();
+            // 订单详情已带子单身份（A3）；为空时再查一次交易
+            r.bizCode = d.bizCode() == null || d.bizCode().isBlank() ? bizCodeOf(o, r.parentOrderNo) : d.bizCode();
         }
         if (a != null) {
             r.aftersaleNo = a;

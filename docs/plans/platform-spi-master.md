@@ -263,7 +263,7 @@
 |---|---|---|---|
 | A4 | `modules/payment`：`pay_order`、`refund_order` | `V202612229020__payment__biz_code.sql` | 创建支付单的入参（交易模块传入）；退款单取原支付单 |
 | A5（已完成，PR #54） | `modules/fulfillment`：`fulfillment_order`、`delivery_order`；`modules/aftersale`：`aftersale_order` | `V202612229030__fulfillment__biz_code.sql`、`V202612229040__aftersale__biz_code.sql` | `OrderPaid` 事件的 `bizCode`；售后单取原订单 |
-| A6 | `modules/settlement`：`ledger_journal`；`modules/cs`：`cs_case` | `V202612229050__settlement__biz_code.sql`、`V202612229060__cs__biz_code.sql` | 触发分录或工单的事件；与订单无关的分录留空 |
+| A6（已完成，PR #55） | `modules/settlement`：`ledger_journal`；`modules/cs`：`cs_case` | `V202612229050__settlement__biz_code.sql`、`V202612229060__cs__biz_code.sql` | 触发分录或工单的事件；与订单无关的分录留空 |
 
 - **共同步骤**：加列（同 A3 的列定义）；写入点赋值；回填存量（按各表上的订单号关联不了别的模块的表，所以用本表已有的 `seller_id`、履约类型列按同一规则推算；本表没有这些列时，由该模块写一次性回填任务，通过交易模块的 api 按订单号批量查询）；本模块发出的事件加 `bizCode`（做法同 A3 第 4 步）。
 - **验收**：集成测试：一笔订单从下单到签收再到退款，沿途每张单据的 `biz_code` 与订单一致；各表与订单相关的行 `biz_code` 空值数为 0；禁止跨模块 join 的校验通过。

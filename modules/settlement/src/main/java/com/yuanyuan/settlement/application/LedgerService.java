@@ -16,6 +16,7 @@ import com.yuanyuan.settlement.infrastructure.LedgerMapper.BalanceRow;
 import com.yuanyuan.settlement.infrastructure.LedgerMapper.JournalRow;
 import com.yuanyuan.settlement.infrastructure.LedgerMapper.PostingRow;
 import com.yuanyuan.settlement.infrastructure.RecognitionMapper;
+import com.yuanyuan.trade.api.OrderBizCodeQueryApi;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -46,12 +47,45 @@ class LedgerService implements LedgerQueryApi {
     private final RecognitionMapper recognitions;
     private final IdGenerator ids;
     private final Clock clock;
+    private final OrderBizCodeQueryApi bizCodes;
 
-    LedgerService(LedgerMapper ledger, RecognitionMapper recognitions, IdGenerator ids, Clock clock) {
+    LedgerService(
+            LedgerMapper ledger,
+            RecognitionMapper recognitions,
+            IdGenerator ids,
+            Clock clock,
+            OrderBizCodeQueryApi bizCodes) {
         this.ledger = ledger;
         this.recognitions = recognitions;
         this.ids = ids;
         this.clock = clock;
+        this.bizCodes = bizCodes;
+    }
+
+    /**
+     * 凭证的业务身份（平台 SPI 计划 A6，变更 platform-spi #45、#46）：触发事件带了 bizCode（子单级事件）就用它；
+     * 否则按事件里的订单号依次查交易 {@link OrderBizCodeQueryApi}（子单号得子单身份，父单号得各子单的公共祖先），取第一个查到的；
+     * 事件里没有订单号（与订单无关）或都查不到为空串。只存储与传递，不参与记账判定。
+     */
+    String bizCodeOf(String eventBizCode, String... orderNos) {
+        if (eventBizCode != null && !eventBizCode.isBlank()) {
+            return eventBizCode;
+        }
+        List<String> nos = java.util.Arrays.stream(orderNos)
+                .filter(n -> n != null && !n.isBlank())
+                .distinct()
+                .toList();
+        if (nos.isEmpty()) {
+            return "";
+        }
+        Map<String, String> found = bizCodes.bizCodesByOrderNos(nos);
+        for (String n : nos) {
+            String c = found.get(n);
+            if (c != null && !c.isBlank()) {
+                return c;
+            }
+        }
+        return "";
     }
 
     LocalDateTime now() {
@@ -92,7 +126,8 @@ class LedgerService implements LedgerQueryApi {
             log.info("pay flow {} type {} needs no journal", e.flowNo(), e.type());
             return;
         }
-        post(j);
+        // 收款、手续费、退款、拒付流水带父单号（父单身份 = 各子单公共祖先）；提现等没有订单号的留空
+        post(j.withBizCode(bizCodeOf(null, e.parentOrderNo())));
     }
 
     @ApplicationModuleListener
@@ -100,7 +135,7 @@ class LedgerService implements LedgerQueryApi {
         try {
             // 全零子单不出凭证，但仍建收入确认台账行（INSERT IGNORE 幂等），后续发货转收入 / 退款按台账判定，不会因缺行重试
             Journal j = PostingRules.forOrderPaid(e);
-            if (j == null || post(j)) {
+            if (j == null || post(j.withBizCode(bizCodeOf(e.bizCode(), e.bizNo())))) {
                 Money deferred = PostingRules.deferredOf(e);
                 recognitions.insert(
                         e.bizNo(),
@@ -129,7 +164,8 @@ class LedgerService implements LedgerQueryApi {
         String journalNo = "JN" + ids.nextId();
         LocalDateTime now = now();
         LocalDateTime at = j.occurredAt() == null ? now : LocalDateTime.ofInstant(j.occurredAt(), ZoneOffset.UTC);
-        if (ledger.insertJournalIgnore(ids.nextId(), journalNo, j.bizType(), j.bizNo(), j.sourceEventId(), at, now)
+        if (ledger.insertJournalIgnore(
+                        ids.nextId(), journalNo, j.bizType(), j.bizNo(), j.bizCode(), j.sourceEventId(), at, now)
                 == 0) {
             return null;
         }

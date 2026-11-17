@@ -22,6 +22,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-events</artifactId>
     </dependency>
+    <!-- 凭证业务身份按订单号查交易 OrderBizCodeQueryApi（平台 SPI 计划 A6；交易不依赖结算，不成环） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>trade</artifactId>
+    </dependency>
     <!-- 拒付败诉按子单拆分（DisputeSplit，与交易同口径，迭代 4） -->
     <dependency>
       <groupId>com.yuanyuan</groupId>

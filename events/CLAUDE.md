@@ -51,3 +51,5 @@
 
 ## 平台 SPI 计划 A5（变更 platform-spi #33、#34）
 - `events.fulfillment` 的 FulfillmentSucceeded、FulfillmentFailed、OrderShipped、OrderDelivered、PackageShipped、PackageDelivered、DeliveryLabeled、ReshipDeliveryShipped、ShippingLabelCharged，`events.aftersale` 的 AftersaleCreated、AftersaleStatusChanged、AftersaleClosed、AftersaleRefunded、AftersaleReshipped、AftersaleChoiceRequired 末尾追加 `String bizCode`（子单 / 原子单的业务身份），做法同 A3；旧格式夹具 `app/src/test/resources/events/pre-biz-code/`，测试 `FulfillmentAftersaleBizCodeIntegrationTest#eventsRegisteredBeforeBizCodeStillDeserialize`
+## 平台 SPI 计划 A6（变更 platform-spi #52）
+- `events.cs` 的 CaseCreated、CaseReplied、CaseResolved、CaseSlaEscalated、ComplaintRuled、CompensationApproved、CompensationPaid 末尾追加 `String bizCode`（工单或订单的业务身份，与订单无关为空串）；做法同 A3（缺失归一为空串、保留原签名构造器，A7 删除）；旧 JSON 夹具 `app/src/test/resources/events/pre-biz-code/`

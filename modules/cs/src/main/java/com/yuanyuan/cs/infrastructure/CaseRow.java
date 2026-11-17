@@ -29,6 +29,9 @@ public class CaseRow {
     public String aftersaleNo;
     public Long offerId;
     public Long sellerId;
+    /** 业务身份编码（平台 SPI 计划 A6）：取关联订单的身份，与订单无关的工单为空串。 */
+    public String bizCode;
+
     public String priority;
     public String queueCode;
     public String status;

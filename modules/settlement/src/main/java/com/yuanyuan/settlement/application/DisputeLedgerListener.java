@@ -59,7 +59,8 @@ class DisputeLedgerListener {
             return;
         }
         Money tax = taxShare(e.parentOrderNo(), e.amount());
-        ledger.post(PostingRules.forDisputeLost(e.disputeNo(), e.eventId(), e.occurredAt(), e.amount(), tax));
+        ledger.post(PostingRules.forDisputeLost(e.disputeNo(), e.eventId(), e.occurredAt(), e.amount(), tax)
+                .withBizCode(ledger.bizCodeOf(null, e.parentOrderNo())));
     }
 
     @ApplicationModuleListener
@@ -86,7 +87,7 @@ class DisputeLedgerListener {
         }
         Journal j =
                 PostingRules.forDisputeCancelReversal(r.orderNo, e.eventId(), e.occurredAt(), money(left, r.currency));
-        if (j == null || !ledger.post(j)) {
+        if (j == null || !ledger.post(j.withBizCode(ledger.bizCodeOf(e.bizCode(), r.orderNo)))) {
             return; // 余额为 0 或重复事件
         }
         r.disputeReversed = nz(r.disputeReversed).add(left);

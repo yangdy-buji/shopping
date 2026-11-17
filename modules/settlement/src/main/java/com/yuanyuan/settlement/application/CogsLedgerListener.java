@@ -51,7 +51,7 @@ class CogsLedgerListener {
         }
         Journal j = PostingRules.forShipmentCost(e);
         if (j != null) {
-            ledger.post(j);
+            ledger.post(j.withBizCode(ledger.bizCodeOf(null, e.orderNo(), e.parentOrderNo())));
         }
     }
 
@@ -69,7 +69,7 @@ class CogsLedgerListener {
         }
         Journal j = PostingRules.forReturnRestocked(e);
         if (j != null) {
-            ledger.post(j);
+            ledger.post(j.withBizCode(ledger.bizCodeOf(null, e.orderNo())));
         }
     }
 
@@ -81,6 +81,7 @@ class CogsLedgerListener {
     void on(StockValueChanged e) {
         Journal j = PostingRules.forStockValue(e);
         if (j != null) {
+            // 库存价值变动与订单无关（含退货入库的价值调整，按库存口径），biz_code 留空（变更 platform-spi #47）
             ledger.post(j);
         }
     }

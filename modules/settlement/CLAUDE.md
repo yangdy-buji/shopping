@@ -39,7 +39,7 @@
 - 测试：`domain/RevenuePostingRulesTest`（资金页 §5.5 示例的自营口径黄金用例）、app `TradeFlowIntegrationTest` Order 20–22（转收入、退款、改地址差额借贷平衡）
 
 ## 依赖的模块
-按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、payment。监听其他模块的事件只依赖 shop-events，不算模块依赖。
+按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、payment、trade（只用 `OrderBizCodeQueryApi` 取凭证业务身份，平台 SPI 计划 A6；交易不依赖结算，不成环）。监听其他模块的事件只依赖 shop-events，不算模块依赖。
 
 ## 归属的表
 登记在 `db/table-owners.yml`（module: settlement）。
@@ -88,3 +88,9 @@
 ## UAT 对账修复（2026-11-11，变更 iteration-5 #726、#727，请用户确认）
 - 唯一的同步写接口 `api/InventoryOpeningApi.postOpeningValuation`（`application/InventoryOpeningService`）：期初库存估值补记，`PostingRules.forOpeningValuation` 凭证 INVENTORY / OPENING-VALUATION、固定来源键 `settlement:opening-inventory-valuation:v1`（全库一次），借 INVENTORY_ASSET 贷 OPENING_BALANCE_EQUITY（负数反向），凭证日期为记账当时；金额由报表试算、web-admin 调用
 - 测试 `domain/OpeningValuationPostingRulesTest`、`application/InventoryOpeningServiceTest`
+
+## 平台 SPI 计划 A6（2026-11-17，变更 platform-spi #45–#49、#54）
+- 表 `ledger_journal.biz_code`（V202612229050）：凭证业务身份；与订单无关的凭证（PAYOUT、INVENTORY、期初估值）为空串。只存储与传递，不参与记账判定；“只追加不修改”的例外：只允许从空串补写一次
+- `domain.Journal` 末尾加 `bizCode`（`Journal.of` 一律空串）；监听器 `ledger.post(j.withBizCode(ledger.bizCodeOf(事件 bizCode, 订单号...)))`：事件值优先，否则按事件里的订单号查交易 `OrderBizCodeQueryApi`（子单 → 子单身份，父单 → 公共祖先）。新增记账入口须同样带上身份
+- 回填：`application/LedgerBizCodeBackfillJob`（worker，`settlement.biz-code-backfill`，启动 1 分钟后一次、之后每天，可手动执行）按 biz_no 批量查交易，只写空串行；业务号不是订单号的存量凭证（包裹、售后、赔付、退款、拒付号）回填不了（#48）
+- 测试：app `SettlementCsBizCodeIntegrationTest`
