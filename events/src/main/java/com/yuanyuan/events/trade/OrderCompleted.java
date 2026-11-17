@@ -1,5 +1,6 @@
 package com.yuanyuan.events.trade;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.model.DeliveryBy;
 import java.time.Instant;
@@ -26,38 +27,10 @@ public record OrderCompleted(
         Instant deliveredAt,
         List<OrderLineBrief> lines,
         String bizCode)
-        implements DomainEvent {
+        implements DomainEvent, BizCoded {
 
     /** 旧格式（A3 之前未带 bizCode）的事件反序列化时缺失的业务身份按空串处理，不抛异常（平台 SPI 计划“风险与应对”）。 */
     public OrderCompleted {
         bizCode = bizCode == null ? "" : bizCode;
-    }
-
-    /** A3 之前的签名（bizCode 为空串）：过渡用，只给其他模块的测试；交易模块发事件一律传真实业务身份。A7 删除。 */
-    public OrderCompleted(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String parentOrderNo,
-            long userId,
-            long sellerId,
-            String completeType,
-            Instant completedAt,
-            DeliveryBy deliveryBy,
-            Instant deliveredAt,
-            List<OrderLineBrief> lines) {
-        this(
-                eventId,
-                bizNo,
-                occurredAt,
-                parentOrderNo,
-                userId,
-                sellerId,
-                completeType,
-                completedAt,
-                deliveryBy,
-                deliveredAt,
-                lines,
-                "");
     }
 }

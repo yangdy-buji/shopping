@@ -89,6 +89,6 @@
 
 ## 平台 SPI 计划 A6（2026-11-17，变更 platform-spi #50–#54）
 - 表 `cs_case.biz_code`（V202612229060）：关联订单的业务身份；没有关联订单的工单为空串。`CaseService.bizCodeOf(orderNo, parentOrderNo)` 经交易 `OrderBizCodeQueryApi` 查（子单优先），`open` 建单与 `linkOrder`（优先用订单详情的 bizCode）写入，`updateGuarded` 一并写
-- 7 个客服事件末尾加 `bizCode`（取工单行；赔付事件有订单号按订单查，否则取工单），保留原签名构造器（A7 删除）
+- 7 个客服事件末尾加 `bizCode`（取工单行；赔付事件有订单号按订单查，否则取工单），原签名构造器已在 A7 删除
 - 回填：`application/CaseBizCodeBackfillJob`（worker，`cs.biz-code-backfill`，启动 1 分钟后一次、之后每天，可手动执行）只扫关联了订单的空串工单，不动 version 与 updated_at
 - 测试：app `SettlementCsBizCodeIntegrationTest`；`CsApplicationTest` 构造参数加交易查询替身

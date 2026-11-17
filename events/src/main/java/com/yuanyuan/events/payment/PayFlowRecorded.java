@@ -1,5 +1,6 @@
 package com.yuanyuan.events.payment;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import java.time.Instant;
@@ -30,43 +31,9 @@ public record PayFlowRecorded(
         String refBizType,
         String refBizNo,
         String bizCode)
-        implements DomainEvent {
+        implements DomainEvent, BizCoded {
     /** 缺失的 bizCode（平台 SPI A4 之前登记的事件反序列化得到 null）归一为空串。 */
     public PayFlowRecorded {
         bizCode = bizCode == null ? "" : bizCode;
-    }
-
-    /** 平台 SPI A4 之前的签名（bizCode 空串，A7 删除）。 */
-    public PayFlowRecorded(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String flowNo,
-            String type,
-            int direction,
-            Money amount,
-            String provider,
-            String channelRef,
-            String balanceTxnId,
-            String payNo,
-            String parentOrderNo,
-            String refBizType,
-            String refBizNo) {
-        this(
-                eventId,
-                bizNo,
-                occurredAt,
-                flowNo,
-                type,
-                direction,
-                amount,
-                provider,
-                channelRef,
-                balanceTxnId,
-                payNo,
-                parentOrderNo,
-                refBizType,
-                refBizNo,
-                "");
     }
 }

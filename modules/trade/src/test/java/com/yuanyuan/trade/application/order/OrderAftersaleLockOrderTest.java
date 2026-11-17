@@ -114,7 +114,8 @@ class OrderAftersaleLockOrderTest {
                 null,
                 null,
                 null,
-                null);
+                null,
+                "self.vsmall.2c");
     }
 
     private static AftersaleRefunded refunded() {
@@ -149,6 +150,7 @@ class OrderAftersaleLockOrderTest {
                 List.of(),
                 null,
                 null,
-                false);
+                false,
+                "self.vsmall.2c");
     }
 }

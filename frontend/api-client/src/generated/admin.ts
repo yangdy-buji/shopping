@@ -1585,7 +1585,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 工作台：按权限过滤的待办计数（缓存 30 秒）与核心经营指标 */
+        /** 工作台：按权限过滤的待办计数（缓存 30 秒）与核心经营指标（可按业务身份筛选，含子身份） */
         get: operations["dashboard"];
         put?: never;
         post?: never;
@@ -7916,6 +7916,10 @@ export interface components {
             reason?: string;
             targetQueue?: string;
         };
+        DashBizIdentity: {
+            code?: string;
+            name?: string;
+        };
         DashCategory: {
             categoryId?: string;
             categoryName?: string;
@@ -7965,6 +7969,7 @@ export interface components {
             type?: string;
         };
         DashboardView: {
+            bizIdentities?: components["schemas"]["DashBizIdentity"][];
             metrics?: components["schemas"]["DashMetrics"];
             todos?: components["schemas"]["DashTodo"][];
         };
@@ -14481,7 +14486,10 @@ export interface operations {
     };
     dashboard: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 业务身份编码（如 self.vsmall.2c），为空不筛选；选中节点含其子身份 */
+                bizCode?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;

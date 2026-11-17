@@ -9,6 +9,7 @@ import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.job.JobRound;
+import com.yuanyuan.common.log.BizLogContext;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.events.fulfillment.DeliveryLabeled;
 import com.yuanyuan.events.fulfillment.ShippingLabelCharged;
@@ -86,8 +87,11 @@ class LabelService {
         this.meters = meters;
     }
 
-    /** 打单结果指标 shop_label_attempts_total{outcome, reason, mode}（告警“打单失败率 &gt; 10%”，迭代 4 设计变更 #62）。 */
-    private void count(String outcome, String reason, boolean manual) {
+    /**
+     * 打单结果指标 shop_label_attempts_total{outcome, reason, mode, biz}（告警“打单失败率 &gt; 10%”，迭代 4 设计变更 #62）；
+     * biz 为发货单的业务身份，空串记 unknown（平台 SPI A7，platform-spi #63）。
+     */
+    private void count(String outcome, String reason, boolean manual, String bizCode) {
         MeterRegistry registry = meters.getIfAvailable();
         if (registry != null) {
             registry.counter(
@@ -97,7 +101,9 @@ class LabelService {
                             "reason",
                             reason,
                             "mode",
-                            manual ? "manual" : "auto")
+                            manual ? "manual" : "auto",
+                            "biz",
+                            bizCode == null || bizCode.isBlank() ? "unknown" : bizCode)
                     .increment();
         }
     }
@@ -174,7 +180,8 @@ class LabelService {
             return new LabelOutcome(deliveryNo, false, null, null, null);
         }
         int version = d.version + 1;
-        try {
+        // 打单期间日志带发货单的业务身份（MDC biz_code，平台 SPI A7，platform-spi #62）
+        try (BizLogContext.Scope ignored = BizLogContext.open(d.bizCode)) {
             return labelClaimed(d, version, plans, manual);
         } catch (RuntimeException e) {
             // 抢占后的意外异常（发货地址缺失、解密失败、写包裹失败等）：按渠道异常记一次失败——自动打单计次退避、
@@ -218,7 +225,7 @@ class LabelService {
             seq++;
         }
         LabelOutcome out = finish(d, version, lastPackage, lastTracking);
-        count(out.success() ? "success" : "superseded", "NONE", manual);
+        count(out.success() ? "success" : "superseded", "NONE", manual, d.bizCode);
         if (!out.success()) {
             // 发货单在打单期间被拦截 / 改地址：作废刚买的面单
             tx.executeWithoutResult(t -> bought.forEach(no -> voids.request(s.pkg(no))));
@@ -509,7 +516,7 @@ class LabelService {
                         .eq("delivery_no", d.deliveryNo)
                         .eq("version", version)));
         log.info("label failed: delivery={} reason={} manual={} nextAttempt={}", d.deliveryNo, reason, manual, next);
-        count("failed", reason.name(), manual);
+        count("failed", reason.name(), manual, d.bizCode);
         return new LabelOutcome(d.deliveryNo, false, null, null, reason);
     }
 }

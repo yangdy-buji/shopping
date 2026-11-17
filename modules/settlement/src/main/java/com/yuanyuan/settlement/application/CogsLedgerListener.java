@@ -51,7 +51,7 @@ class CogsLedgerListener {
         }
         Journal j = PostingRules.forShipmentCost(e);
         if (j != null) {
-            ledger.post(j.withBizCode(ledger.bizCodeOf(null, e.orderNo(), e.parentOrderNo())));
+            ledger.post(j.withBizCode(ledger.bizCodeOf(e.bizCode(), e.orderNo(), e.parentOrderNo())));
         }
     }
 

@@ -1,6 +1,6 @@
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { renderPage, serve } from "../test-utils";
+import { calls, pick, renderPage, serve } from "../test-utils";
 import { DashboardPage, money, percent } from "./DashboardPage";
 
 afterEach(() => {
@@ -42,6 +42,28 @@ describe("工作台（变更 iteration-4 #386、#387）", () => {
     expect(screen.getByText("87.5%")).toBeTruthy();
     expect(screen.getByText("Keyboards")).toBeTruthy();
     expect(screen.getByText("未知类目（0）")).toBeTruthy();
+  });
+
+  it("经营指标按业务身份筛选（平台 SPI A7）：带 bizCode 重新加载，清空恢复全部", async () => {
+    calls.length = 0;
+    serve({
+      path: "/api/admin/v1/dashboard",
+      body: {
+        todos: [],
+        bizIdentities: [
+          { code: "vsmall.2c", name: "VSmall 2C" },
+          { code: "self.vsmall.2c", name: "Self-operated" },
+        ],
+        metrics: { businessDay: "2026-11-17", today: { paidOrders: 2 }, last7Days: { paidOrders: 5 }, daily: [], topCategories: [] },
+      },
+    });
+    renderPage(<DashboardPage />);
+    expect(await screen.findByText("近 7 日")).toBeTruthy();
+    expect(calls.map((c) => c.path)).toContain("/api/admin/v1/dashboard");
+    await pick("按业务身份筛选经营指标", "Self-operated · self.vsmall.2c");
+    await waitFor(() =>
+      expect(calls.map((c) => c.path)).toContain("/api/admin/v1/dashboard?bizCode=self.vsmall.2c"),
+    );
   });
 
   it("没有待办与指标权限、加载失败", async () => {

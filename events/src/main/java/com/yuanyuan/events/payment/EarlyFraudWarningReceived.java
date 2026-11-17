@@ -1,5 +1,6 @@
 package com.yuanyuan.events.payment;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import java.time.Instant;
 
@@ -23,36 +24,9 @@ public record EarlyFraudWarningReceived(
         String fraudType,
         Long userId,
         String bizCode)
-        implements DomainEvent {
+        implements DomainEvent, BizCoded {
     /** 缺失的 bizCode（平台 SPI A4 之前登记的事件反序列化得到 null）归一为空串。 */
     public EarlyFraudWarningReceived {
         bizCode = bizCode == null ? "" : bizCode;
-    }
-
-    /** 平台 SPI A4 之前的签名（bizCode 空串，A7 删除）。 */
-    public EarlyFraudWarningReceived(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String payNo,
-            String parentOrderNo,
-            String txnNo,
-            String warningId,
-            String fraudType,
-            Long userId) {
-        this(eventId, bizNo, occurredAt, payNo, parentOrderNo, txnNo, warningId, fraudType, userId, "");
-    }
-
-    /** 迭代 4 切片 2 的构造（无 userId）。 */
-    public EarlyFraudWarningReceived(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String payNo,
-            String parentOrderNo,
-            String txnNo,
-            String warningId,
-            String fraudType) {
-        this(eventId, bizNo, occurredAt, payNo, parentOrderNo, txnNo, warningId, fraudType, null);
     }
 }

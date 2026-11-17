@@ -43,7 +43,8 @@ class DisputeLedgerTest {
                 "PAY1",
                 "PO1",
                 refBizType,
-                "DP1");
+                "DP1",
+                "self.vsmall.2c");
     }
 
     static RecognitionRow row(String orderNo, String paid, String tax) {
@@ -57,7 +58,8 @@ class DisputeLedgerTest {
     }
 
     static DisputeClosed closed(String outcome, String amount) {
-        return new DisputeClosed("e-c", "DP1", Instant.EPOCH, "DP1", "PAY1", "PO1", "TX1", outcome, Money.usd(amount));
+        return new DisputeClosed(
+                "e-c", "DP1", Instant.EPOCH, "DP1", "PAY1", "PO1", "TX1", outcome, Money.usd(amount), "self.vsmall.2c");
     }
 
     static String sum(Journal j, String account, String dir) {
@@ -130,7 +132,7 @@ class DisputeLedgerTest {
 
     static com.yuanyuan.events.trade.OrderClosed orderClosed(String reason, boolean paid) {
         return new com.yuanyuan.events.trade.OrderClosed(
-                "e-oc", "S1", Instant.EPOCH, "PO1", 7L, 1L, reason, paid, List.of());
+                "e-oc", "S1", Instant.EPOCH, "PO1", 7L, 1L, reason, paid, List.of(), "self.vsmall.2c");
     }
 
     @Test

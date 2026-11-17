@@ -271,44 +271,6 @@ public interface FulfillmentApi {
             bizCode = bizCode == null ? "" : bizCode;
         }
 
-        /** A5 之前的签名（bizCode 为空串）：过渡用，只给测试；交易建履约单一律传子单业务身份。A7 删除。 */
-        public FulfillCommand(
-                String orderNo,
-                String parentOrderNo,
-                int periodNo,
-                long sellerId,
-                long buyerId,
-                FulfillmentType fulfillmentType,
-                DeliveryBy deliveryBy,
-                List<FulfillmentLineDto> lines,
-                String buyerEmail,
-                String buyerPhone,
-                PostalAddressDto shipTo,
-                int addressVersion,
-                Instant paidAt,
-                Instant promisedShipBy,
-                Instant promisedDeliveryLatest,
-                Map<String, String> orderExtAttrs) {
-            this(
-                    orderNo,
-                    parentOrderNo,
-                    periodNo,
-                    sellerId,
-                    buyerId,
-                    fulfillmentType,
-                    deliveryBy,
-                    lines,
-                    buyerEmail,
-                    buyerPhone,
-                    shipTo,
-                    addressVersion,
-                    paidAt,
-                    promisedShipBy,
-                    promisedDeliveryLatest,
-                    orderExtAttrs,
-                    "");
-        }
-
         @Override
         public String toString() {
             return "FulfillCommand[orderNo=" + orderNo + ", sellerId=" + sellerId + ", bizCode=" + bizCode

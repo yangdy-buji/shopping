@@ -1,5 +1,6 @@
 package com.yuanyuan.events.cs;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import java.time.Instant;
 
@@ -22,24 +23,10 @@ public record CaseSlaEscalated(
         String queueCode,
         String priority,
         String bizCode)
-        implements DomainEvent {
+        implements DomainEvent, BizCoded {
 
     /** 旧格式（A6 之前未带 bizCode）的事件反序列化时缺失的业务身份按空串处理，不抛异常。 */
     public CaseSlaEscalated {
         bizCode = bizCode == null ? "" : bizCode;
-    }
-
-    /** A6 之前的签名（bizCode 为空串）：过渡用，只给其他模块的测试；客服模块发事件一律传真实业务身份。A7 删除。 */
-    public CaseSlaEscalated(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String caseNo,
-            int level,
-            String notifyRole,
-            String breach,
-            String queueCode,
-            String priority) {
-        this(eventId, bizNo, occurredAt, caseNo, level, notifyRole, breach, queueCode, priority, "");
     }
 }

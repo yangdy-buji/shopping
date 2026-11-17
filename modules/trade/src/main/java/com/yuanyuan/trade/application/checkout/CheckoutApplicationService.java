@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.log.BizLogContext;
 import com.yuanyuan.common.paytoken.PayTokenSigner;
 import com.yuanyuan.common.paytoken.PayableToken;
 import com.yuanyuan.common.paytoken.PayerType;
@@ -620,9 +621,21 @@ public class CheckoutApplicationService {
      * 支付结果最终以支付成功事件为准，本方法返回的状态只用于页面跳转。
      */
     public SubmitOrderView pay(PayRequest req) {
-        PayableToken token = issue(req.parentOrderNo(), req.userId(), req.amount(), req.payDeadline());
-        // 支付单按父单建，取父单业务身份（各子单身份的最近公共祖先，平台 SPI A4，platform-spi #16）；只在建支付单时写入
+        // 支付单按父单建，取父单业务身份（各子单身份的最近公共祖先，平台 SPI A4，platform-spi #16）；只在建支付单时写入。
+        // 支付编排期间日志带业务身份（MDC biz_code，A7，platform-spi #62）
         String bizCode = bizCodes.parentBizCode(req.parentOrderNo());
+        try (BizLogContext.Scope ignored = BizLogContext.open(bizCode)) {
+            log.info(
+                    "pay order: parent={}, orders={}, amount={}",
+                    req.parentOrderNo(),
+                    req.orderNos(),
+                    req.amount() == null ? null : req.amount().amount());
+            return payWithBizCode(req, bizCode);
+        }
+    }
+
+    private SubmitOrderView payWithBizCode(PayRequest req, String bizCode) {
+        PayableToken token = issue(req.parentOrderNo(), req.userId(), req.amount(), req.payDeadline());
         // 零元单：应付以服务端金额为准，为 0 时不走支付渠道（忽略前端带来的支付方式），内部记“无需支付”后直接进入待发货（变更 iteration-5 #781）
         if (req.amount() != null && req.amount().isZero()) {
             return payZero(req, token, bizCode);

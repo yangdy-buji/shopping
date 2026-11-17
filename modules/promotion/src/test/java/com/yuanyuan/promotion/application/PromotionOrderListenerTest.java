@@ -81,7 +81,8 @@ class PromotionOrderListenerTest {
                 List.of(),
                 null,
                 null,
-                false);
+                false,
+                "self.vsmall.2c");
     }
 
     @Test
@@ -156,7 +157,8 @@ class PromotionOrderListenerTest {
                 false,
                 true,
                 true,
-                1);
+                1,
+                "self.vsmall.2c");
         listener.on(paid);
         verify(calc).markUsed("P1");
         verify(refunds).insertItem(eq(11L), eq("P1"), eq("S1"), eq("GOODS"), any(), any());
@@ -184,7 +186,8 @@ class PromotionOrderListenerTest {
                 false,
                 true,
                 true,
-                1));
+                1,
+                "self.vsmall.2c"));
         verify(calc).markUsed("P1");
 
         OrderClosed closed = mock(OrderClosed.class);

@@ -42,4 +42,30 @@ class PiiLogValueMaskerTest {
                 .doesNotContain("jane.doe@example.com", "bob@example.com", "555-0123")
                 .contains("j***@example.com", "b***@example.com", "P2610300012");
     }
+
+    /** 业务身份（MDC biz_code，平台 SPI A7，platform-spi #62）原样输出，不被兜底扫描误掩码；订单号同样保留。 */
+    @Test
+    void bizCodeInMdcIsWrittenUnmasked() {
+        LoggerContext ctx = (LoggerContext) LoggerFactory.getILoggerFactory();
+        LogstashEncoder encoder = new LogstashEncoder();
+        encoder.setContext(ctx);
+        MaskingJsonGeneratorDecorator decorator = new MaskingJsonGeneratorDecorator();
+        decorator.addValueMasker(new PiiLogValueMasker());
+        decorator.start();
+        encoder.addDecorator(decorator);
+        encoder.start();
+        Logger logger = ctx.getLogger("pii-test");
+        org.slf4j.MDC.put("biz_code", "voucher.self.vsmall.2c");
+        try {
+            ILoggingEvent event = new ch.qos.logback.classic.spi.LoggingEvent(
+                    Logger.FQCN, logger, ch.qos.logback.classic.Level.INFO, "pay order: parent={}", null, new Object[] {
+                        "P2611170001234567"
+                    });
+            event.getMDCPropertyMap();
+            String json = new String(encoder.encode(event), StandardCharsets.UTF_8);
+            assertThat(json).contains("\"biz_code\":\"voucher.self.vsmall.2c\"", "P2611170001234567");
+        } finally {
+            org.slf4j.MDC.remove("biz_code");
+        }
+    }
 }

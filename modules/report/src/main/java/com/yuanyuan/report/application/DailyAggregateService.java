@@ -73,12 +73,14 @@ class DailyAggregateService implements OpsDashboardApi {
         BigDecimal net =
                 amount(e.payAmount()).subtract(amount(e.taxAmount())).subtract(amount(e.regulatoryFeeAmount()));
         LocalDateTime now = now();
-        boolean newBuyer = mapper.registerBuyer(day, e.sellerId(), e.userId(), now) == 1;
+        // 业务身份取子单的（平台 SPI A7，platform-spi #64）；A3 之前登记的旧事件为空串，记入未区分的桶
+        boolean newBuyer = mapper.registerBuyer(day, e.sellerId(), e.bizCode(), e.userId(), now) == 1;
         for (Increment i : DailyAggregates.forPaid(ls, net)) {
             mapper.add(
                     day,
                     e.sellerId(),
                     i.categoryId(),
+                    e.bizCode(),
                     i.orders(),
                     i.units(),
                     i.gmv(),
@@ -110,6 +112,7 @@ class DailyAggregateService implements OpsDashboardApi {
                     day,
                     e.sellerId(),
                     r.getKey(),
+                    e.bizCode(),
                     0,
                     BigDecimal.ZERO,
                     BigDecimal.ZERO,
@@ -124,11 +127,12 @@ class DailyAggregateService implements OpsDashboardApi {
 
     @Override
     @Transactional(readOnly = true)
-    public DashboardMetrics metrics(LocalDate today, Long sellerId) {
+    public DashboardMetrics metrics(LocalDate today, Long sellerId, String bizCode) {
         LocalDate day = today == null ? BusinessDay.of(clock.instant()) : today;
         LocalDate from = day.minusDays(6);
+        String biz = bizCode == null || bizCode.isBlank() ? null : bizCode.trim();
         Map<LocalDate, Map<String, Object>> rows = new LinkedHashMap<>();
-        for (Map<String, Object> r : mapper.byDay(from, day, sellerId)) {
+        for (Map<String, Object> r : mapper.byDay(from, day, sellerId, biz)) {
             rows.put(toDate(r.get("bizDate")), r);
         }
         List<DayPoint> daily = new ArrayList<>();
@@ -136,10 +140,10 @@ class DailyAggregateService implements OpsDashboardApi {
             Map<String, Object> r = rows.get(d);
             daily.add(new DayPoint(d, usd(r, "gmv"), integer(r, "paidOrders"), usd(r, "refundAmount")));
         }
-        Period todayPeriod = period(List.of(rowOrEmpty(rows.get(day))), day, day);
-        Period week = period(new ArrayList<>(rows.values()), from, day);
+        Period todayPeriod = period(List.of(rowOrEmpty(rows.get(day))), day, day, sellerId, biz);
+        Period week = period(new ArrayList<>(rows.values()), from, day, sellerId, biz);
         List<Map<String, Object>> catRows =
-                mapper.byCategory(from, day, sellerId).stream().limit(10).toList();
+                mapper.byCategory(from, day, sellerId, biz).stream().limit(10).toList();
         Set<Long> catIds = new HashSet<>();
         catRows.forEach(r -> catIds.add(((Number) r.get("categoryId")).longValue()));
         Map<Long, String> names = queries.categoryNames(catIds);
@@ -154,22 +158,22 @@ class DailyAggregateService implements OpsDashboardApi {
         return new DashboardMetrics(day, todayPeriod, week, daily, cats);
     }
 
-    private Period period(List<Map<String, Object>> rows, LocalDate from, LocalDate to) {
+    /** 买家数按 report_daily_buyer 每日去重后相加（平台 SPI A7 起，可按业务身份筛选，platform-spi #64）。 */
+    private Period period(List<Map<String, Object>> rows, LocalDate from, LocalDate to, Long sellerId, String biz) {
         BigDecimal gmv = BigDecimal.ZERO;
         BigDecimal paid = BigDecimal.ZERO;
         BigDecimal refund = BigDecimal.ZERO;
         BigDecimal units = BigDecimal.ZERO;
         int orders = 0;
-        int buyers = 0;
         for (Map<String, Object> r : rows) {
             gmv = gmv.add(decimal(r, "gmv"));
             paid = paid.add(decimal(r, "paidAmount"));
             refund = refund.add(decimal(r, "refundAmount"));
             units = units.add(decimal(r, "paidUnits"));
             orders += integer(r, "paidOrders");
-            buyers += integer(r, "buyers");
         }
-        long[] pay = queries.payOrderCounts(BusinessDay.start(from), BusinessDay.end(to));
+        int buyers = mapper.countBuyers(from, to, sellerId, biz);
+        long[] pay = queries.payOrderCounts(BusinessDay.start(from), BusinessDay.end(to), biz);
         BigDecimal payRate = pay[0] == 0
                 ? null
                 : BigDecimal.valueOf(pay[1]).divide(BigDecimal.valueOf(pay[0]), 4, RoundingMode.HALF_UP);

@@ -3,6 +3,7 @@ package com.yuanyuan.trade.application.order;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.common.log.BizLogContext;
 import com.yuanyuan.events.trade.OrderCancelRequested;
 import com.yuanyuan.trade.api.CancelRequestReason;
 import com.yuanyuan.trade.api.OperatorType;
@@ -79,6 +80,14 @@ class OrderCancelService {
         if (o.cancelRequestNo != null) {
             return o.cancelRequestNo; // 幂等
         }
+        // 取消请求期间日志带子单业务身份（MDC biz_code，A7，platform-spi #62）
+        try (BizLogContext.Scope ignored = BizLogContext.open(o.bizCode)) {
+            return requestCancelInScope(o, operatorType, operatorId, reasonText);
+        }
+    }
+
+    private String requestCancelInScope(
+            TradeOrderRow o, OperatorType operatorType, Long operatorId, String reasonText) {
         ParentOrderRow p = orders.parent(o.parentOrderNo);
         Instant now = clock.instant();
         boolean ops = operatorType == OperatorType.OPS;

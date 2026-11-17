@@ -1,5 +1,6 @@
 package com.yuanyuan.events.trade;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import java.time.Instant;
@@ -30,43 +31,11 @@ public record OrderCreated(
         Map<String, String> parentExtAttrs,
         Map<String, Map<String, String>> orderExtAttrs,
         String bizCode)
-        implements DomainEvent {
+        implements DomainEvent, BizCoded {
 
     /** 旧格式（A3 之前未带 bizCode）的事件反序列化时缺失的业务身份按空串处理，不抛异常（平台 SPI 计划“风险与应对”）。 */
     public OrderCreated {
         bizCode = bizCode == null ? "" : bizCode;
-    }
-
-    /** A3 之前的签名（bizCode 为空串）：过渡用，只给其他模块的测试；交易模块发事件一律传真实业务身份。A7 删除。 */
-    public OrderCreated(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            long userId,
-            String source,
-            List<Long> cartItemIds,
-            List<String> orderNos,
-            List<OrderLineBrief> lines,
-            List<AppliedDiscount> discounts,
-            Money payAmount,
-            Instant payDeadline,
-            Map<String, String> parentExtAttrs,
-            Map<String, Map<String, String>> orderExtAttrs) {
-        this(
-                eventId,
-                bizNo,
-                occurredAt,
-                userId,
-                source,
-                cartItemIds,
-                orderNos,
-                lines,
-                discounts,
-                payAmount,
-                payDeadline,
-                parentExtAttrs,
-                orderExtAttrs,
-                "");
     }
 
     /**

@@ -1,5 +1,6 @@
 package com.yuanyuan.events.payment;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import java.time.Instant;
@@ -25,37 +26,9 @@ public record RefundSucceeded(
         String method,
         Instant finishedAt,
         String bizCode)
-        implements DomainEvent {
+        implements DomainEvent, BizCoded {
     /** 缺失的 bizCode（平台 SPI A4 之前登记的事件反序列化得到 null）归一为空串。 */
     public RefundSucceeded {
         bizCode = bizCode == null ? "" : bizCode;
-    }
-
-    /** 平台 SPI A4 之前的签名（bizCode 空串，A7 删除）。 */
-    public RefundSucceeded(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String refundNo,
-            String refundBizType,
-            String payNo,
-            String parentOrderNo,
-            String txnNo,
-            Money amount,
-            String method,
-            Instant finishedAt) {
-        this(
-                eventId,
-                bizNo,
-                occurredAt,
-                refundNo,
-                refundBizType,
-                payNo,
-                parentOrderNo,
-                txnNo,
-                amount,
-                method,
-                finishedAt,
-                "");
     }
 }

@@ -52,11 +52,24 @@ public class DashboardQueries {
 
     /** [from, to) 内创建的买家支付单数与已支付数（支付成功率 = 已支付 / 创建）。 */
     public long[] payOrderCounts(Instant from, Instant to) {
-        return jdbc.sql("""
-                        SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN status = 'PAID' THEN 1 ELSE 0 END), 0) AS paid
-                        FROM pay_order WHERE payer_type = 'BUYER' AND created_at >= ? AND created_at < ?""")
-                .params(LocalDateTime.ofInstant(from, ZoneOffset.UTC), LocalDateTime.ofInstant(to, ZoneOffset.UTC))
-                .query((rs, n) -> new long[] {rs.getLong("total"), rs.getLong("paid")})
+        return payOrderCounts(from, to, null);
+    }
+
+    /**
+     * @param bizCode 为空不筛选；否则只计该业务身份及其子身份的支付单（pay_order.biz_code 是父单级身份，平台 SPI A4；
+     *     筛选口径同经营汇总，平台 SPI A7，platform-spi #64）
+     */
+    public long[] payOrderCounts(Instant from, Instant to, String bizCode) {
+        LocalDateTime f = LocalDateTime.ofInstant(from, ZoneOffset.UTC);
+        LocalDateTime t = LocalDateTime.ofInstant(to, ZoneOffset.UTC);
+        String base = """
+                SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN status = 'PAID' THEN 1 ELSE 0 END), 0) AS paid
+                FROM pay_order WHERE payer_type = 'BUYER' AND created_at >= ? AND created_at < ?""";
+        var spec = bizCode == null
+                ? jdbc.sql(base).params(f, t)
+                : jdbc.sql(base + " AND (biz_code = ? OR biz_code LIKE CONCAT('%.', ?))")
+                        .params(f, t, bizCode, bizCode);
+        return spec.query((rs, n) -> new long[] {rs.getLong("total"), rs.getLong("paid")})
                 .single();
     }
 }

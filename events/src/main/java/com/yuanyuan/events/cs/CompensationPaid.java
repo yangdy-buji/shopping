@@ -1,5 +1,6 @@
 package com.yuanyuan.events.cs;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import java.time.Instant;
@@ -29,48 +30,10 @@ public record CompensationPaid(
         String payoutMethod,
         Long couponId,
         String bizCode)
-        implements DomainEvent {
+        implements DomainEvent, BizCoded {
 
     /** 旧格式（A6 之前未带 bizCode）的事件反序列化时缺失的业务身份按空串处理，不抛异常。 */
     public CompensationPaid {
         bizCode = bizCode == null ? "" : bizCode;
-    }
-
-    /** A6 之前的签名（bizCode 为空串）：过渡用，只给其他模块的测试；客服模块发事件一律传真实业务身份。A7 删除。 */
-    public CompensationPaid(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String compensationNo,
-            String sourceType,
-            String sourceNo,
-            String caseNo,
-            String aftersaleNo,
-            String orderNo,
-            long userId,
-            long sellerId,
-            String bearer,
-            String type,
-            Money amount,
-            String payoutMethod,
-            Long couponId) {
-        this(
-                eventId,
-                bizNo,
-                occurredAt,
-                compensationNo,
-                sourceType,
-                sourceNo,
-                caseNo,
-                aftersaleNo,
-                orderNo,
-                userId,
-                sellerId,
-                bearer,
-                type,
-                amount,
-                payoutMethod,
-                couponId,
-                "");
     }
 }

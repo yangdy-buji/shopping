@@ -140,7 +140,9 @@ class NotificationRetryIntegrationTest {
                 "TXN1",
                 Money.usd("10.00"),
                 "fraudulent",
-                Instant.now().plus(Duration.ofDays(7)))));
+                Instant.now().plus(Duration.ofDays(7)),
+                null,
+                "self.vsmall.2c")));
         return "DISPUTE_OPENED:" + disputeNo;
     }
 

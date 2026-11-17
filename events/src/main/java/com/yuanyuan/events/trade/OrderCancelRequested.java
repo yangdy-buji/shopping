@@ -1,5 +1,6 @@
 package com.yuanyuan.events.trade;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import java.time.Instant;
 import java.util.List;
@@ -24,25 +25,10 @@ public record OrderCancelRequested(
         String reason,
         String requestNo,
         String bizCode)
-        implements DomainEvent {
+        implements DomainEvent, BizCoded {
 
     /** 旧格式（A3 之前未带 bizCode）的事件反序列化时缺失的业务身份按空串处理，不抛异常（平台 SPI 计划“风险与应对”）。 */
     public OrderCancelRequested {
         bizCode = bizCode == null ? "" : bizCode;
-    }
-
-    /** A3 之前的签名（bizCode 为空串）：过渡用，只给其他模块的测试；交易模块发事件一律传真实业务身份。A7 删除。 */
-    public OrderCancelRequested(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String orderNo,
-            String parentOrderNo,
-            long userId,
-            long sellerId,
-            List<Long> itemIds,
-            String reason,
-            String requestNo) {
-        this(eventId, bizNo, occurredAt, orderNo, parentOrderNo, userId, sellerId, itemIds, reason, requestNo, "");
     }
 }

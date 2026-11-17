@@ -141,7 +141,8 @@ class NotificationMailpitIntegrationTest {
                 "CS_MANAGER",
                 "FIRST_RESPONSE",
                 "GENERAL",
-                "P1")));
+                "P1",
+                "self.vsmall.2c")));
         JsonNode m = await().atMost(Duration.ofSeconds(30))
                 .pollInterval(Duration.ofMillis(500))
                 .until(
@@ -256,7 +257,8 @@ class NotificationMailpitIntegrationTest {
                 "P" + buyerId,
                 Money.usd(new java.math.BigDecimal("12.50")),
                 "card_closed",
-                true)));
+                true,
+                "self.vsmall.2c")));
         JsonNode m = awaitOpsMail(refundNo);
         assertThat(m.path("To").get(0).path("Address").asText()).isEqualTo("ops-alerts@example.test");
         String blob = m.path("Subject").asText() + m.path("Text").asText();
@@ -322,7 +324,8 @@ class NotificationMailpitIntegrationTest {
                 order,
                 buyerId,
                 "LOST_CHOICE",
-                Instant.parse("2026-11-08T12:00:00Z"))));
+                Instant.parse("2026-11-08T12:00:00Z"),
+                "self.vsmall.2c")));
         JsonNode m = awaitMail("appears to be lost");
         assertRendered(m, order, "/returns/" + aftersale, "choose a refund or a free replacement");
     }
@@ -331,7 +334,14 @@ class NotificationMailpitIntegrationTest {
     void paymentActionRequiredMail() throws Exception {
         String parent = "P" + buyerId;
         tx.executeWithoutResult(st -> publisher.publishEvent(new PaymentActionRequired(
-                DomainEvent.newEventId(), parent, Instant.now(), "PAY" + buyerId, parent, "TXN" + buyerId, buyerId)));
+                DomainEvent.newEventId(),
+                parent,
+                Instant.now(),
+                "PAY" + buyerId,
+                parent,
+                "TXN" + buyerId,
+                buyerId,
+                "self.vsmall.2c")));
         JsonNode m = awaitMail("Verify your payment");
         assertRendered(m, parent, "/pay?parent=" + parent);
     }

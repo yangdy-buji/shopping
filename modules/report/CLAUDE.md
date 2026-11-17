@@ -95,3 +95,9 @@
 - `InventoryReconService.resolveStale`：早于本业务日、本次快照不再出现的 OPEN 差异置 RESOLVED；测试 `application/InventoryReconStaleTest`
 - 期初库存估值试算 `api/InventoryValuationApi`（`application/InventoryValuationService`、`domain/OpeningValuation`、`InventoryReconQueries.openingFacts`）；测试 `domain/OpeningValuationTest`
 - 错误码 REPORT_RECHECK_UNSUPPORTED、REPORT_OPENING_VALUATION_MISMATCH
+
+## 平台 SPI 计划 A7（变更 platform-spi #64）
+- 迁移 V202612229070：report_daily_seller_category、report_daily_buyer 加 `biz_code` 并进主键；来源 OrderPaid / AftersaleRefunded 的 bizCode
+- `OpsDashboardApi.metrics(today, sellerId, bizCode)`：按业务身份筛选（含子身份：`biz_code = ? OR LIKE '%.?'`，`DailyAggregateMapper.BIZ_FILTER`）；支付成功率按 pay_order.biz_code 同口径；买家数改读 `countBuyers`（每日去重后相加）
+- 存量汇总没有身份（空串），只在不筛选时计入
+- 测试 app `BizCodePropagationIntegrationTest#dashboardFiltersByBizIdentitySubtreeAndMetricsCarryTheBizTag`

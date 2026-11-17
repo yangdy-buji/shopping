@@ -111,7 +111,11 @@ class DisputeEvidenceAssemblerTest {
                 NOW,
                 null,
                 List.of(),
-                Map.of());
+                Map.of(),
+                Money.zero(),
+                false,
+                false,
+                "self.vsmall.2c");
     }
 
     static PackageView pkg(Direction dir, String zip) {

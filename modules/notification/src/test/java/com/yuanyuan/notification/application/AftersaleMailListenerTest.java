@@ -42,7 +42,8 @@ class AftersaleMailListenerTest {
                 "RETURN_TO_SENDER",
                 Money.usd("10.00"),
                 List.of(9L),
-                null);
+                null,
+                "self.vsmall.2c");
     }
 
     @Test

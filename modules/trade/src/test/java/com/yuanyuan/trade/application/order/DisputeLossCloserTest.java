@@ -91,7 +91,8 @@ class DisputeLossCloserTest {
     }
 
     static DisputeClosed closed(String outcome, String amount) {
-        return new DisputeClosed("e1", "DP1", Instant.EPOCH, "DP1", "PAY1", "P1", "TX1", outcome, Money.usd(amount));
+        return new DisputeClosed(
+                "e1", "DP1", Instant.EPOCH, "DP1", "PAY1", "P1", "TX1", outcome, Money.usd(amount), "self.vsmall.2c");
     }
 
     static DeliveryView delivery(DeliveryStatus status, String shipped) {
@@ -194,8 +195,8 @@ class DisputeLossCloserTest {
                                 false,
                                 "OUTBOUND")),
                         List.of()));
-        closer.on(
-                new DisputeClosed("e2", "DP2", Instant.EPOCH, "DP2", "PAY1", "P1", "TX1", "LOST", Money.usd("50.00")));
+        closer.on(new DisputeClosed(
+                "e2", "DP2", Instant.EPOCH, "DP2", "PAY1", "P1", "TX1", "LOST", Money.usd("50.00"), "self.vsmall.2c"));
         verify(stock).releaseUnshipped("DP2:S1", "S1");
         verify(progress, never()).closeDisputeLost(anyString(), any());
     }

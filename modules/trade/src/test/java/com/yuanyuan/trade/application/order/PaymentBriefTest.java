@@ -28,7 +28,8 @@ class PaymentBriefTest {
                 brand,
                 last4,
                 null,
-                now);
+                now,
+                "self.vsmall.2c");
     }
 
     @Test

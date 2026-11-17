@@ -40,16 +40,22 @@
 - `events.config.ExtDefinitionChanged`（消费方 product）、`events.product.EntityTagChanged`（一期无消费方）、`events.cs.CaseSlaEscalated`（消费方 notification）
 
 ## 平台 SPI 计划 A3（变更 platform-spi #11、#12）
-- `events.trade` 的 OrderCreated、OrderPaid、OrderClosed、OrderCompleted、OrderCancelRequested、OrderAddressChanged 末尾追加 `String bizCode`（业务身份）；紧凑构造器把缺失（旧 JSON 反序列化得到 null）归一为空串；保留原签名构造器（bizCode 空串，A7 删除）
+- `events.trade` 的 OrderCreated、OrderPaid、OrderClosed、OrderCompleted、OrderCancelRequested、OrderAddressChanged 末尾追加 `String bizCode`（业务身份）；紧凑构造器把缺失（旧 JSON 反序列化得到 null）归一为空串；原签名构造器已在 A7 删除
 - 父单级事件（OrderCreated、OrderAddressChanged）的 bizCode 是各子单身份的最近公共祖先；逐子单的身份从子单级事件取
 - 以后给事件追加字段同此做法：加在末尾、缺失可用默认值、保留旧构造器，并用改动前登记的真实 JSON 做反序列化测试
 
 ## 平台 SPI 计划 A4（变更 platform-spi #20）
-- `events.payment` 全部 10 个事件末尾追加 `String bizCode`（做法同 A3：紧凑构造器 null → 空串，保留全部原构造器，A7 删除）
+- `events.payment` 全部 10 个事件末尾追加 `String bizCode`（做法同 A3：紧凑构造器 null → 空串，原构造器已在 A7 删除）
 - 值是所属支付单的业务身份，即**父单级身份**（各子单身份的最近公共祖先）；逐子单的身份从 `OrderPaid` 等子单事件或交易 `OrderBizCodeQueryApi` 取；提现等与订单无关的 `PayFlowRecorded` 为空串
 - 旧格式反序列化测试：app `PaymentBizCodeIntegrationTest#paymentEventsRegisteredBeforeBizCodeStillDeserialize`（夹具 `app/src/test/resources/events/pre-biz-code/Pay*.json`、`Refund*.json`）
 
 ## 平台 SPI 计划 A5（变更 platform-spi #33、#34）
 - `events.fulfillment` 的 FulfillmentSucceeded、FulfillmentFailed、OrderShipped、OrderDelivered、PackageShipped、PackageDelivered、DeliveryLabeled、ReshipDeliveryShipped、ShippingLabelCharged，`events.aftersale` 的 AftersaleCreated、AftersaleStatusChanged、AftersaleClosed、AftersaleRefunded、AftersaleReshipped、AftersaleChoiceRequired 末尾追加 `String bizCode`（子单 / 原子单的业务身份），做法同 A3；旧格式夹具 `app/src/test/resources/events/pre-biz-code/`，测试 `FulfillmentAftersaleBizCodeIntegrationTest#eventsRegisteredBeforeBizCodeStillDeserialize`
 ## 平台 SPI 计划 A6（变更 platform-spi #52）
-- `events.cs` 的 CaseCreated、CaseReplied、CaseResolved、CaseSlaEscalated、ComplaintRuled、CompensationApproved、CompensationPaid 末尾追加 `String bizCode`（工单或订单的业务身份，与订单无关为空串）；做法同 A3（缺失归一为空串、保留原签名构造器，A7 删除）；旧 JSON 夹具 `app/src/test/resources/events/pre-biz-code/`
+- `events.cs` 的 CaseCreated、CaseReplied、CaseResolved、CaseSlaEscalated、ComplaintRuled、CompensationApproved、CompensationPaid 末尾追加 `String bizCode`（工单或订单的业务身份，与订单无关为空串）；做法同 A3（缺失归一为空串、原签名构造器已在 A7 删除）；旧 JSON 夹具 `app/src/test/resources/events/pre-biz-code/`
+
+## 平台 SPI 计划 A7（变更 platform-spi #60、#62、#66）
+- 带 `bizCode` 的 38 个事件只保留规范构造器（过渡与更早的旧签名构造器都已删除），紧凑构造器 null → 空串保留（旧 JSON 仍可反序列化）；都实现 common-core 的 `BizCoded`，监听入口据此写日志 MDC `biz_code`
+- 守护 app `BizCodeConstructorGuardTest`：带 bizCode 的事件与 api record 只能有一个构造器；全仓库不得以空串字面量作为它们构造的末参（测试传真实身份，如 `self.vsmall.2c`）
+- 以后给事件加 bizCode：末尾追加、紧凑构造器归一空串、实现 `BizCoded`、一次改全调用处（不再保留过渡构造器）、旧 JSON 夹具测试
+- #33 列出的工单、券核销、轨迹异常、退货件、拦截与延迟、服务方事件暂不带 bizCode（消费方都不按身份区分，#66）

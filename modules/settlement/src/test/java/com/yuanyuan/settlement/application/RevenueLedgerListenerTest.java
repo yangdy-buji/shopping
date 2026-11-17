@@ -63,11 +63,13 @@ class RevenueLedgerListenerTest {
                 List.of("D1"),
                 Instant.EPOCH,
                 true,
-                DeliveryBy.PLATFORM);
+                DeliveryBy.PLATFORM,
+                "self.vsmall.2c");
     }
 
     OrderDelivered delivered() {
-        return new OrderDelivered("e2", "S1", Instant.EPOCH, "S1", "P1", 42L, 1L, Instant.EPOCH.plusSeconds(86400));
+        return new OrderDelivered(
+                "e2", "S1", Instant.EPOCH, "S1", "P1", 42L, 1L, Instant.EPOCH.plusSeconds(86400), "self.vsmall.2c");
     }
 
     @Test
@@ -128,7 +130,18 @@ class RevenueLedgerListenerTest {
     @Test
     void notAllShippedOrDuplicateIsIgnored() {
         listener.on(new OrderShipped(
-                "e3", "S1", Instant.EPOCH, "S1", "P1", 42L, 1L, List.of(), Instant.EPOCH, false, DeliveryBy.PLATFORM));
+                "e3",
+                "S1",
+                Instant.EPOCH,
+                "S1",
+                "P1",
+                42L,
+                1L,
+                List.of(),
+                Instant.EPOCH,
+                false,
+                DeliveryBy.PLATFORM,
+                "self.vsmall.2c"));
         when(guard.firstTime(anyString(), anyString())).thenReturn(false);
         listener.on(shipped());
         verify(mapper, never()).lock(any());

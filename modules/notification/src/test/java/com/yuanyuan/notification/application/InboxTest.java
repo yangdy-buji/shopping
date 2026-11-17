@@ -51,7 +51,7 @@ class InboxTest {
         NotificationSendApi sender = mock(NotificationSendApi.class);
         when(sender.sendForEvent(any())).thenReturn(new NotificationSendApi.SendResult("M1", "SENT"));
         InboxListener l = new InboxListener(mappings, sender);
-        CaseReplied e = new CaseReplied("e1", "CS1", Instant.now(), "CS1", "BUYER", 9, "WEB", 77);
+        CaseReplied e = new CaseReplied("e1", "CS1", Instant.now(), "CS1", "BUYER", 9, "WEB", 77, "self.vsmall.2c");
 
         when(mappings.inboxEnabled(eq("CaseReplied"), eq("BUYER"), anyString())).thenReturn(0);
         l.on(e);

@@ -1,5 +1,5 @@
 import { errorMessage, request } from "@yuanyuan/api-client";
-import { Alert, Badge, Card, Col, Empty, Row, Skeleton, Space, Statistic, Table, Typography } from "antd";
+import { Alert, Badge, Card, Col, Empty, Row, Select, Skeleton, Space, Statistic, Table, Typography } from "antd";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { t as tr } from "../i18n";
@@ -18,8 +18,10 @@ type DashPeriod = {
 };
 type DashDay = { businessDay?: string; gmv?: DashMoney; paidOrders?: number; refundAmount?: DashMoney };
 type DashCategory = { categoryId?: string; categoryName?: string | null; gmv?: DashMoney; paidOrders?: number; refundAmount?: DashMoney };
+export type DashBizIdentity = { code?: string; name?: string };
 export type DashboardView = {
   todos?: DashTodo[];
+  bizIdentities?: DashBizIdentity[];
   metrics?: {
     businessDay?: string;
     today?: DashPeriod;
@@ -49,15 +51,18 @@ export const percent = (v?: string | null) => (v === undefined || v === null ? "
 export function DashboardPage() {
   const [data, setData] = useState<DashboardView | null>(null);
   const [error, setError] = useState<unknown>(null);
+  // 经营指标按业务身份筛选（平台 SPI A7，platform-spi #64）：选中节点含其子身份，为空不筛选
+  const [bizCode, setBizCode] = useState<string | undefined>(undefined);
   const load = useCallback(() => {
-    request<DashboardView>("/api/admin/v1/dashboard").then(
+    const query = bizCode ? `?bizCode=${encodeURIComponent(bizCode)}` : "";
+    request<DashboardView>(`/api/admin/v1/dashboard${query}`).then(
       (d) => {
         setData(d);
         setError(null);
       },
       (e) => setError(e),
     );
-  }, []);
+  }, [bizCode]);
   useEffect(() => {
     load();
     const timer = window.setInterval(load, 60_000);
@@ -71,6 +76,9 @@ export function DashboardPage() {
       {error ? <Alert type="error" showIcon message={errorMessage(error, tr("工作台加载失败"))} /> : null}
       {!data && !error ? <Skeleton active /> : null}
       {data ? <TodoBoard todos={data.todos ?? []} /> : null}
+      {data?.metrics ? (
+        <BizFilter options={data.bizIdentities ?? []} value={bizCode} onChange={setBizCode} />
+      ) : null}
       {data?.metrics ? <Metrics metrics={data.metrics} /> : null}
     </Space>
   );
@@ -113,6 +121,35 @@ function TodoBoard({ todos }: { todos: DashTodo[] }) {
         );
       })}
     </Row>
+  );
+}
+
+function BizFilter({
+  options,
+  value,
+  onChange,
+}: {
+  options: DashBizIdentity[];
+  value?: string;
+  onChange: (v: string | undefined) => void;
+}) {
+  return (
+    <Space wrap>
+      <Select
+        aria-label={tr("按业务身份筛选经营指标")}
+        allowClear
+        placeholder={tr("全部业务身份")}
+        style={{ minWidth: 280 }}
+        value={value}
+        onChange={(v?: string) => onChange(v || undefined)}
+        options={options
+          .filter((o) => o.code)
+          .map((o) => ({ value: o.code as string, label: `${o.name ?? o.code} · ${o.code}` }))}
+      />
+      <Typography.Text type="secondary">
+        {tr("选中某个业务身份时包含其子身份；按业务身份筛选只统计该功能上线后的数据。")}
+      </Typography.Text>
+    </Space>
   );
 }
 

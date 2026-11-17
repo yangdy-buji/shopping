@@ -191,7 +191,8 @@ class SettlementCsBizCodeIntegrationTest {
                 "PAY" + suffix,
                 parent,
                 null,
-                null));
+                null,
+                null)); // A4 之前登记的旧事件（没有 bizCode）：按父单号查交易
         // 提现与订单无关 → 空串
         String payout = publish(new PayFlowRecorded(
                 DomainEvent.newEventId(),
@@ -207,7 +208,8 @@ class SettlementCsBizCodeIntegrationTest {
                 null,
                 null,
                 "PAYOUT",
-                "PO" + suffix));
+                "PO" + suffix,
+                null)); // 提现与订单无关，支付侧发出的 bizCode 为空
         // 面单费事件不带 bizCode，按子单号查到服务券子单的身份（只验证传递，不代表服务券真的发货）
         String label = publish(new ShippingLabelCharged(
                 DomainEvent.newEventId(),
@@ -220,7 +222,8 @@ class SettlementCsBizCodeIntegrationTest {
                 "easypost",
                 "PURCHASE",
                 Money.usd("4.20"),
-                null));
+                null,
+                VOUCHER));
         // 事件自带 bizCode 时用事件值，不再查交易
         String paid = publish(new CompensationPaid(
                 DomainEvent.newEventId(),

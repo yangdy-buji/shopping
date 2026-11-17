@@ -1,5 +1,6 @@
 package com.yuanyuan.events.payment;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import java.time.Instant;
@@ -24,23 +25,9 @@ public record DisputeClosed(
         String outcome,
         Money amount,
         String bizCode)
-        implements DomainEvent {
+        implements DomainEvent, BizCoded {
     /** 缺失的 bizCode（平台 SPI A4 之前登记的事件反序列化得到 null）归一为空串。 */
     public DisputeClosed {
         bizCode = bizCode == null ? "" : bizCode;
-    }
-
-    /** 平台 SPI A4 之前的签名（bizCode 空串，A7 删除）。 */
-    public DisputeClosed(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String disputeNo,
-            String payNo,
-            String parentOrderNo,
-            String txnNo,
-            String outcome,
-            Money amount) {
-        this(eventId, bizNo, occurredAt, disputeNo, payNo, parentOrderNo, txnNo, outcome, amount, "");
     }
 }

@@ -3689,6 +3689,17 @@
     "/api/admin/v1/dashboard": {
       "get": {
         "operationId": "dashboard",
+        "parameters": [
+          {
+            "description": "业务身份编码（如 self.vsmall.2c），为空不筛选；选中节点含其子身份",
+            "in": "query",
+            "name": "bizCode",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -3701,7 +3712,7 @@
             "description": "OK"
           }
         },
-        "summary": "工作台：按权限过滤的待办计数（缓存 30 秒）与核心经营指标",
+        "summary": "工作台：按权限过滤的待办计数（缓存 30 秒）与核心经营指标（可按业务身份筛选，含子身份）",
         "tags": [
           "admin-dashboard"
         ]
@@ -20150,6 +20161,17 @@
           }
         }
       },
+      "DashBizIdentity": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "DashCategory": {
         "type": "object",
         "properties": {
@@ -20283,6 +20305,12 @@
       "DashboardView": {
         "type": "object",
         "properties": {
+          "bizIdentities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashBizIdentity"
+            }
+          },
           "metrics": {
             "$ref": "#/components/schemas/DashMetrics"
           },

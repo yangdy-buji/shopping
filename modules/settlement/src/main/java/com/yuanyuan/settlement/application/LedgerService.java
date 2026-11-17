@@ -126,8 +126,9 @@ class LedgerService implements LedgerQueryApi {
             log.info("pay flow {} type {} needs no journal", e.flowNo(), e.type());
             return;
         }
-        // 收款、手续费、退款、拒付流水带父单号（父单身份 = 各子单公共祖先）；提现等没有订单号的留空
-        post(j.withBizCode(bizCodeOf(null, e.parentOrderNo())));
+        // 事件带支付单的业务身份（父单级 = 各子单公共祖先，platform-spi #20），与按父单号查交易结果相同；
+        // A4 之前登记、未投递的旧事件为空串时仍按父单号查；提现等没有订单号的留空（A7，platform-spi #61）
+        post(j.withBizCode(bizCodeOf(e.bizCode(), e.parentOrderNo())));
     }
 
     @ApplicationModuleListener

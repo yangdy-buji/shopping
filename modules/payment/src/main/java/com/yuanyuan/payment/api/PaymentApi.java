@@ -107,11 +107,6 @@ public interface PaymentApi {
         public SettleZeroCommand {
             bizCode = bizCode == null ? "" : bizCode;
         }
-
-        /** A4 之前的签名（bizCode 空串，A7 删除）。 */
-        public SettleZeroCommand(String requestId, PayableToken payableToken, String clientIp, String sessionId) {
-            this(requestId, payableToken, clientIp, sessionId, "");
-        }
     }
 
     /**
@@ -152,18 +147,6 @@ public interface PaymentApi {
             String bizCode) {
         public StartPaymentCommand {
             bizCode = bizCode == null ? "" : bizCode;
-        }
-
-        /** A4 之前的签名（bizCode 空串，A7 删除）。 */
-        public StartPaymentCommand(
-                String requestId,
-                PayableToken payableToken,
-                PaymentMethodType method,
-                Long savedMethodId,
-                boolean savePaymentMethod,
-                String clientIp,
-                String sessionId) {
-            this(requestId, payableToken, method, savedMethodId, savePaymentMethod, clientIp, sessionId, "");
         }
     }
 

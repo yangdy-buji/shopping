@@ -40,7 +40,8 @@ class CsMailListenerTest {
     }
 
     static CaseCreated created(String channel, String requesterType) {
-        return new CaseCreated("e1", "CS1", NOW, "CS1", "INQUIRY", "OTHER", channel, requesterType, 42, "", 0, "P3");
+        return new CaseCreated(
+                "e1", "CS1", NOW, "CS1", "INQUIRY", "OTHER", channel, requesterType, 42, "", 0, "P3", "self.vsmall.2c");
     }
 
     @Test
@@ -66,25 +67,29 @@ class CsMailListenerTest {
 
     @Test
     void replyMailPerReplyWithoutContent() {
-        listener.on(new CaseReplied("e2", "CS1", NOW, "CS1", "BUYER", 42, "WEB", 777));
+        listener.on(new CaseReplied("e2", "CS1", NOW, "CS1", "BUYER", 42, "WEB", 777, "self.vsmall.2c"));
         ArgumentCaptor<NotificationSendApi.SendNowCommand> c =
                 ArgumentCaptor.forClass(NotificationSendApi.SendNowCommand.class);
         verify(sender).sendForEvent(c.capture());
         assertThat(c.getValue().requestId()).isEqualTo("CS_CASE_REPLIED:777");
         assertThat(c.getValue().variables()).containsOnlyKeys("caseNo", "caseUrl");
-        listener.on(new CaseReplied("e3", "CS2", NOW, "CS2", "RIGHTS_HOLDER", 0, "EMAIL", 778));
+        listener.on(new CaseReplied("e3", "CS2", NOW, "CS2", "RIGHTS_HOLDER", 0, "EMAIL", 778, "self.vsmall.2c"));
         verify(sender).sendForEvent(any());
     }
 
     @Test
     void resolvedMailSkipsWithdrawnAndDisabledMappingAndMissingRecipient() {
-        listener.on(new CaseResolved("e4", "CS1", NOW, "CS1", "INQUIRY", 42, "BUYER", "ANSWERED", 10, 20, false));
+        listener.on(new CaseResolved(
+                "e4", "CS1", NOW, "CS1", "INQUIRY", 42, "BUYER", "ANSWERED", 10, 20, false, "self.vsmall.2c"));
         verify(sender).sendForEvent(any());
-        listener.on(new CaseResolved("e5", "CS1", NOW, "CS1", "INQUIRY", 42, "BUYER", "WITHDRAWN", 10, 20, false));
+        listener.on(new CaseResolved(
+                "e5", "CS1", NOW, "CS1", "INQUIRY", 42, "BUYER", "WITHDRAWN", 10, 20, false, "self.vsmall.2c"));
         when(mappings.templates("CaseResolved", "BUYER")).thenReturn(List.of());
-        listener.on(new CaseResolved("e6", "CS1", NOW, "CS1", "INQUIRY", 42, "BUYER", "ANSWERED", 10, 20, false));
+        listener.on(new CaseResolved(
+                "e6", "CS1", NOW, "CS1", "INQUIRY", 42, "BUYER", "ANSWERED", 10, 20, false, "self.vsmall.2c"));
         when(mappings.templates("CaseResolved", "BUYER")).thenReturn(List.of("CS_CASE_RESOLVED"));
-        listener.on(new CaseResolved("e7", "CS9", NOW, "CS9", "INQUIRY", 43, "BUYER", "ANSWERED", 10, 20, false));
+        listener.on(new CaseResolved(
+                "e7", "CS9", NOW, "CS9", "INQUIRY", 43, "BUYER", "ANSWERED", 10, 20, false, "self.vsmall.2c"));
         verify(sender).sendForEvent(any());
     }
 
@@ -92,7 +97,8 @@ class CsMailListenerTest {
     @Test
     void redeliveryReusesTheSameRequestId() {
         when(mappings.templates("CaseCreated", "BUYER")).thenReturn(List.of("CS_CASE_RECEIVED"));
-        CaseCreated e = new CaseCreated("dup", "CS1", NOW, "CS1", "INQUIRY", "OTHER", "WEB", "BUYER", 42, "", 0, "P3");
+        CaseCreated e = new CaseCreated(
+                "dup", "CS1", NOW, "CS1", "INQUIRY", "OTHER", "WEB", "BUYER", 42, "", 0, "P3", "self.vsmall.2c");
         listener.on(e);
         listener.on(e);
         ArgumentCaptor<NotificationSendApi.SendNowCommand> c =

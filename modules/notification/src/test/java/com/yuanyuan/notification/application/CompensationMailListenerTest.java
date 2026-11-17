@@ -37,7 +37,8 @@ class CompensationMailListenerTest {
                 userId,
                 Money.usd("25.00"),
                 "PLATFORM",
-                method);
+                method,
+                "self.vsmall.2c");
     }
 
     NotificationSendApi.SendNowCommand sent() {

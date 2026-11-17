@@ -1,14 +1,19 @@
 package com.yuanyuan.web.admin.dashboard;
 
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.todo.TodoScope;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.SessionPrincipal;
 import com.yuanyuan.common.web.auth.StaffOnly;
+import com.yuanyuan.config.api.BizIdentityApi;
 import com.yuanyuan.merchant.api.MerchantApi;
 import com.yuanyuan.report.api.OpsDashboardApi;
 import com.yuanyuan.user.api.Permissions;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import java.math.BigDecimal;
@@ -18,10 +23,12 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -42,13 +49,16 @@ class DashboardController {
 
     private final TodoAggregator todos;
     private final OpsDashboardApi metrics;
-    private volatile CachedMetrics cached;
+    private final BizIdentityApi identities;
+    /** 按业务身份分键缓存（"" = 不筛选）；键只来自已登记的身份，个数有限（平台 SPI A7，platform-spi #64）。 */
+    private final Map<String, CachedMetrics> cached = new ConcurrentHashMap<>();
 
     private record CachedMetrics(DashMetrics value, java.time.Instant expiresAt) {}
 
-    DashboardController(TodoAggregator todos, OpsDashboardApi metrics) {
+    DashboardController(TodoAggregator todos, OpsDashboardApi metrics, BizIdentityApi identities) {
         this.todos = todos;
         this.metrics = metrics;
+        this.identities = identities;
     }
 
     record DashMoney(String amount, String currency) {
@@ -96,14 +106,29 @@ class DashboardController {
             List<DashDay> daily,
             List<DashCategory> topCategories) {}
 
-    /** @param metrics 无权限或报表暂不可用时为空 */
-    record DashboardView(List<DashTodo> todos, DashMetrics metrics) {}
+    /** 经营指标筛选用的业务身份选项（平台 SPI A7）。 */
+    record DashBizIdentity(String code, String name) {}
 
-    @Operation(summary = "工作台：按权限过滤的待办计数（缓存 30 秒）与核心经营指标")
+    /**
+     * @param metrics 无权限或报表暂不可用时为空
+     * @param bizIdentities 经营指标可选的业务身份（根在前；无经营指标权限时为空）
+     */
+    record DashboardView(List<DashTodo> todos, DashMetrics metrics, List<DashBizIdentity> bizIdentities) {}
+
+    @Operation(summary = "工作台：按权限过滤的待办计数（缓存 30 秒）与核心经营指标（可按业务身份筛选，含子身份）")
     @StaffOnly
     @GetMapping
-    DashboardView dashboard(HttpServletRequest http) {
+    DashboardView dashboard(
+            HttpServletRequest http,
+            @Parameter(description = "业务身份编码（如 self.vsmall.2c），为空不筛选；选中节点含其子身份") @RequestParam(required = false)
+                    String bizCode) {
         SessionPrincipal me = Auth.admin(http);
+        String biz = bizCode == null || bizCode.isBlank() ? null : bizCode.trim();
+        if (biz != null && !identities.exists(biz)) {
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "report.bizCodeUnknown"));
+        }
         List<TodoCatalog.Entry> visible = new ArrayList<>();
         for (TodoCatalog.Entry e : TodoCatalog.ENTRIES) {
             if (e.permissions().stream().anyMatch(me::hasPermission)) {
@@ -120,26 +145,31 @@ class DashboardController {
             }
         }
         DashMetrics m = null;
+        List<DashBizIdentity> options = List.of();
         // 经营指标单独授权（report:dashboard）：有订单查看权限的客服不再顺带看到 GMV 与退款率（变更 iteration-5 #770）
         if (me.hasPermission(Permissions.REPORT_DASHBOARD)) {
+            options = identities.list().stream()
+                    .map(v -> new DashBizIdentity(v.code(), v.name()))
+                    .toList();
             try {
-                m = cachedMetrics();
+                m = cachedMetrics(biz);
             } catch (RuntimeException ex) {
                 // 指标来自只读报表连接：不可用时只降级指标区，待办照常返回
                 log.warn("dashboard metrics unavailable: {}", ex.toString());
             }
         }
-        return new DashboardView(out, m);
+        return new DashboardView(out, m, options);
     }
 
-    private DashMetrics cachedMetrics() {
+    private DashMetrics cachedMetrics(String biz) {
         java.time.Instant now = java.time.Instant.now();
-        CachedMetrics c = cached;
+        String key = biz == null ? "" : biz;
+        CachedMetrics c = cached.get(key);
         if (c != null && c.expiresAt().isAfter(now)) {
             return c.value();
         }
-        DashMetrics fresh = of(metrics.metrics(null, SELLER));
-        cached = new CachedMetrics(fresh, now.plus(METRICS_TTL));
+        DashMetrics fresh = of(metrics.metrics(null, SELLER, biz));
+        cached.put(key, new CachedMetrics(fresh, now.plus(METRICS_TTL)));
         return fresh;
     }
 

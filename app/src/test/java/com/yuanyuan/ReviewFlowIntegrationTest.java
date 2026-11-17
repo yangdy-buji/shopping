@@ -258,7 +258,8 @@ class ReviewFlowIntegrationTest {
                 Instant.now(),
                 DeliveryBy.PLATFORM,
                 Instant.now(),
-                briefs);
+                briefs,
+                "self.vsmall.2c");
         tx.executeWithoutResult(st -> publisher.publishEvent(e));
         await().atMost(Duration.ofSeconds(10))
                 .until(() -> jdbc.sql("SELECT COUNT(*) FROM review_eligibility WHERE order_no = ?")
@@ -565,7 +566,8 @@ class ReviewFlowIntegrationTest {
                 Instant.now(),
                 1,
                 null,
-                List.of(new FulfillmentSucceeded.Line(voucherItem, 5L, f.productA(), "Spa", Money.usd("20.00"))))));
+                List.of(new FulfillmentSucceeded.Line(voucherItem, 5L, f.productA(), "Spa", Money.usd("20.00"))),
+                "self.vsmall.2c")));
         // 非首次核销不生成
         redeem(voucherOrder, voucherItem, u, f.productA(), false);
         // 首次核销生成；同一行第二张券的首次核销不重复
@@ -598,7 +600,8 @@ class ReviewFlowIntegrationTest {
                 Instant.now(),
                 1,
                 null,
-                List.of(new FulfillmentSucceeded.Line(credItem, 6L, g.productA(), "Course", Money.usd("0.00"))))));
+                List.of(new FulfillmentSucceeded.Line(credItem, 6L, g.productA(), "Course", Money.usd("0.00"))),
+                "self.vsmall.2c")));
         await().atMost(Duration.ofSeconds(10))
                 .untilAsserted(() -> assertThat(reviews.pendingToReview(u2)).hasSize(1));
         assertThat(eligibilitySource(credItem)).isEqualTo("CREDENTIAL_ISSUED");

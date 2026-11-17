@@ -94,3 +94,7 @@
 - `domain.Journal` 末尾加 `bizCode`（`Journal.of` 一律空串）；监听器 `ledger.post(j.withBizCode(ledger.bizCodeOf(事件 bizCode, 订单号...)))`：事件值优先，否则按事件里的订单号查交易 `OrderBizCodeQueryApi`（子单 → 子单身份，父单 → 公共祖先）。新增记账入口须同样带上身份
 - 回填：`application/LedgerBizCodeBackfillJob`（worker，`settlement.biz-code-backfill`，启动 1 分钟后一次、之后每天，可手动执行）按 biz_no 批量查交易，只写空串行；业务号不是订单号的存量凭证（包裹、售后、赔付、退款、拒付号）回填不了（#48）
 - 测试：app `SettlementCsBizCodeIntegrationTest`
+
+## 平台 SPI 计划 A7（变更 platform-spi #61）
+- 凭证身份优先取事件的 bizCode：PayFlowRecorded、DisputeClosed（父单级）、AftersaleRefunded、PackageShipped、OrderShipped / OrderDelivered / FulfillmentSucceeded 转收入（子单级）；事件为空串（旧事件）时仍按订单号查 `OrderBizCodeQueryApi`
+- ShippingLabelCharged 仍只按订单号查（只有售后单号时按 #47 留空，与事件值不等价）
