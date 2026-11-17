@@ -194,6 +194,7 @@ class FulfillCreator implements FulfillmentHandler {
         fo.fulfillmentNo = "FO" + fo.id;
         fo.orderNo = cmd.orderNo();
         fo.parentOrderNo = cmd.parentOrderNo();
+        fo.bizCode = cmd.bizCode();
         fo.sellerId = cmd.sellerId();
         fo.buyerId = cmd.buyerId();
         fo.fulfillmentType = type;
@@ -244,6 +245,7 @@ class FulfillCreator implements FulfillmentHandler {
         d.fulfillmentNo = fulfillmentNo;
         d.orderNo = cmd.orderNo();
         d.parentOrderNo = cmd.parentOrderNo();
+        d.bizCode = cmd.bizCode();
         d.sellerId = cmd.sellerId();
         d.buyerId = cmd.buyerId();
         d.warehouseId = warehouseId;

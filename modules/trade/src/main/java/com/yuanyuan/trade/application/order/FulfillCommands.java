@@ -78,7 +78,9 @@ final class FulfillCommands {
                 paidAt,
                 o.promisedShipBy == null ? null : o.promisedShipBy.toInstant(ZoneOffset.UTC),
                 endOfDay(o.promisedDeliveryTo),
-                ext);
+                ext,
+                // 子单业务身份（平台 SPI A5）：取订单行而不是 OrderPaid.bizCode——A3 之前登记的 OrderPaid 重投时为空串，行上已回填
+                o.bizCode);
     }
 
     /** 服务行的下单快照：服务类型、所需资质与占用号（履约不回查商品与订单）。 */

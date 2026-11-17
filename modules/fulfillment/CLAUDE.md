@@ -168,3 +168,9 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - api `SellerFulfillmentApi.receiveReturnToSender(ScanOutboundCommand)` → `ReturnReceiveResult(packageNo, deliveryNo, orderNo, alreadyReceived)`：只收轨迹 RETURN_TO_SENDER 的出库包裹，登记 RTS_RECEIVED 并发 ReturnToSenderReceived（重复扫描不重发）；其他包裹 FUL_STATE_INVALID（notReturnToSender）
 - `confirmOutbound` 遇到退回件改为拒绝（FUL_STATE_INVALID，returnToSenderUseReceiving），不再兼做退回签收；web-admin `POST /fulfillment/return-to-sender/receive`；待办 RETURNED_TO_SENDER 不计已登记入库（risk_flag = RTS_RECEIVED）的包裹
 - 测试 `application/ReturnToSenderReceivingTest`；app `FulfillmentReturnChainIntegrationTest`（出库扫描拒绝、退回签收与重复）、`FulfillmentFlowIntegrationTest` Order 9
+
+## 平台 SPI 计划 A5：业务身份（2026-11-17，变更 platform-spi #30–#36）
+- `fulfillment_order.biz_code`、`delivery_order.biz_code`（V202612229030，默认空串，索引 idx_biz_created；存量回填：履约单按 seller_id + fulfillment_type 用与交易 V202612229010 相同的 CASE，发货单取所属履约单）
+- 写入：`FulfillCommand.bizCode`（交易传子单 `trade_order.biz_code`；保留原 16 参构造器，bizCode 空串，A7 删除）→ `FulfillCreator`（实物履约单与发货单，含送装 PROVIDER_DELIVERY）、`VirtualFulfiller`（券、凭证）、`WorkOrders.createFor`（SERVICE_APPOINTMENT 履约单）；`ReallocationListener.newSplit`、`DeliveryControl.newReshipDelivery` 沿用原发货单。只存储与传递，不参与任何判定；履约不调用交易接口（交易依赖履约，platform-spi #15）
+- 事件末尾 `bizCode`（缺失归一为空串，保留旧签名构造器）：FulfillmentSucceeded、FulfillmentFailed、OrderShipped、OrderDelivered、PackageShipped、PackageDelivered、DeliveryLabeled、ReshipDeliveryShipped、ShippingLabelCharged；只有包裹在手的（退货面单、作废退费、运费调整）用 `FulfillmentStore.bizCodeOf(orderNo)` 取该子单履约单上的身份。工单、券、凭证、轨迹异常等其他事件未加（见 platform-spi #33）
+- 测试：app `FulfillmentAftersaleBizCodeIntegrationTest`、`FulfillmentAftersaleBizCodeMigrationIntegrationTest`

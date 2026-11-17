@@ -147,7 +147,8 @@ class TrackingService {
                 p.provider,
                 "ADJUSTMENT",
                 e.adjustment(),
-                e.adjustment()));
+                e.adjustment(),
+                s.bizCodeOf(p.orderNo)));
         log.warn("carrier cost adjustment recorded, review product weight / packaging: package={}", p.packageNo);
     }
 
@@ -343,7 +344,8 @@ class TrackingService {
                         d.deliveryNo,
                         p.packageNo,
                         s.packageItems(p.packageNo).stream().map(i -> i.itemId).toList(),
-                        at));
+                        at,
+                        d.bizCode));
                 progress.deliveryDeliveredCheck(d.deliveryNo, at);
             }
             case EXCEPTION ->

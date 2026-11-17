@@ -62,6 +62,7 @@ class VirtualFulfiller {
         fo.fulfillmentNo = "FO" + fo.id;
         fo.orderNo = cmd.orderNo();
         fo.parentOrderNo = cmd.parentOrderNo();
+        fo.bizCode = cmd.bizCode();
         fo.sellerId = cmd.sellerId();
         fo.buyerId = cmd.buyerId();
         fo.fulfillmentType = type;
@@ -173,7 +174,8 @@ class VirtualFulfiller {
                 goods.stream()
                         .map(r -> new FulfillmentSucceeded.Line(
                                 r.itemId, r.offerId, r.productId, r.title, Money.usd(r.payAmount.toPlainString())))
-                        .toList()));
+                        .toList(),
+                fo.bizCode));
     }
 
     // ---------------- 服务券 ----------------
@@ -359,7 +361,8 @@ class VirtualFulfiller {
                 fo.fulfillmentType,
                 error,
                 retries,
-                manual));
+                manual,
+                fo.bizCode));
     }
 
     static Map<String, Object> config(FulfillmentItemRow r) {

@@ -21,6 +21,7 @@ import com.yuanyuan.fulfillment.infrastructure.DeliveryItemRow;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderMapper;
 import com.yuanyuan.fulfillment.infrastructure.DeliveryOrderRow;
 import com.yuanyuan.fulfillment.infrastructure.FulfillmentOrderMapper;
+import com.yuanyuan.fulfillment.infrastructure.FulfillmentOrderRow;
 import com.yuanyuan.fulfillment.infrastructure.FulfillmentSettingMapper;
 import com.yuanyuan.fulfillment.infrastructure.FulfillmentSettingRow;
 import com.yuanyuan.fulfillment.infrastructure.PackageItemMapper;
@@ -229,6 +230,22 @@ class FulfillmentStore {
                 .selectList(new QueryWrapper<DeliveryOrderRow>().in("delivery_no", deliveryNos))
                 .forEach(d -> out.put(d.deliveryNo, d));
         return out;
+    }
+
+    /**
+     * 子单的业务身份（平台 SPI A5）：取该子单任一履约单上的 biz_code（同一子单的履约单都取自同一 FulfillCommand）；
+     * 供只有包裹在手的事件（退货面单、作废退费、运费调整）使用，履约不反查交易与售后。没有履约单返回空串。
+     */
+    String bizCodeOf(String orderNo) {
+        if (orderNo == null || orderNo.isBlank()) {
+            return "";
+        }
+        FulfillmentOrderRow fo = orders.selectOne(new QueryWrapper<FulfillmentOrderRow>()
+                .select("biz_code")
+                .eq("order_no", orderNo)
+                .orderByAsc("id")
+                .last("LIMIT 1"));
+        return fo == null || fo.bizCode == null ? "" : fo.bizCode;
     }
 
     List<DeliveryOrderRow> deliveriesOf(String orderNo) {

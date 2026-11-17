@@ -16,6 +16,9 @@ public class FulfillmentOrderRow {
     public String fulfillmentNo;
     public String orderNo;
     public String parentOrderNo;
+    /** 子单业务身份（平台 SPI A5）：建单时取 FulfillCommand.bizCode，之后不变；只存储与传递。 */
+    public String bizCode;
+
     public Long sellerId;
     public Long buyerId;
     public FulfillmentType fulfillmentType;

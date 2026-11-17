@@ -17,6 +17,9 @@ public class DeliveryOrderRow {
     public String fulfillmentNo;
     public String orderNo;
     public String parentOrderNo;
+    /** 子单业务身份（平台 SPI A5）：正向取履约命令，改派拆单与补发沿用原发货单；只存储与传递。 */
+    public String bizCode;
+
     public Long sellerId;
     public Long buyerId;
     public Long warehouseId;

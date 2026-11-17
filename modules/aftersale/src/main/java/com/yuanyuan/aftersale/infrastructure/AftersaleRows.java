@@ -15,6 +15,9 @@ public final class AftersaleRows {
         public String aftersaleNo;
         public String orderNo;
         public String parentOrderNo;
+        /** 原子单业务身份（平台 SPI A5）：建单时取 TradeInternalApi.getOrderForAftersale(..).bizCode()，之后不变。 */
+        public String bizCode;
+
         public String payNo;
         public Long userId;
         public Long sellerId;

@@ -267,7 +267,8 @@ class ShipmentProgress {
                                     c == null ? null : c.unitCost(),
                                     c == null ? null : c.cost());
                         })
-                        .toList()));
+                        .toList(),
+                d.bizCode));
         if (all && "RESHIP".equals(d.deliveryType)) {
             s.publish(new ReshipDeliveryShipped(
                     DomainEvent.newEventId(),
@@ -282,7 +283,8 @@ class ShipmentProgress {
                                     PackageStatus.OUTBOUND.name().equals(x.status) || packageNo.equals(x.packageNo))
                             .map(x -> x.trackingNo)
                             .filter(Objects::nonNull)
-                            .toList()));
+                            .toList(),
+                    d.bizCode));
         }
     }
 
@@ -351,7 +353,8 @@ class ShipmentProgress {
                         normal.stream().map(d -> d.deliveryNo).toList(),
                         shippedAt,
                         true,
-                        fo.deliveryBy));
+                        fo.deliveryBy,
+                        fo.bizCode));
             }
             if (shipped.stream().allMatch(d -> DeliveryStatus.DELIVERED.name().equals(d.status))) {
                 Instant deliveredAt = shipped.stream()
@@ -377,7 +380,8 @@ class ShipmentProgress {
                             fo.parentOrderNo,
                             fo.buyerId,
                             fo.sellerId,
-                            deliveredAt));
+                            deliveredAt,
+                            fo.bizCode));
                 }
             }
         } else if (settled && shipped.isEmpty()) {

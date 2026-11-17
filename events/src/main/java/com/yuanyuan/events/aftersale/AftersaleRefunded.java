@@ -43,5 +43,63 @@ public record AftersaleRefunded(
         List<GiftOutcome> gifts,
         String type,
         String systemTrigger,
-        boolean refundOnScan)
-        implements DomainEvent {}
+        boolean refundOnScan,
+        String bizCode)
+        implements DomainEvent {
+    /** 业务身份缺失（A5 之前登记的旧格式事件反序列化得到 null）归一为空串，不抛异常（平台 SPI 计划“风险与应对”）。 */
+    public AftersaleRefunded {
+        bizCode = bizCode == null ? "" : bizCode;
+    }
+
+    /** A5 之前的签名（bizCode 为空串）：过渡用，只给其他模块的测试；本模块发事件一律传单据上的业务身份。A7 删除。 */
+    public AftersaleRefunded(
+            String eventId,
+            String bizNo,
+            Instant occurredAt,
+            String aftersaleNo,
+            String orderNo,
+            String parentOrderNo,
+            long userId,
+            long sellerId,
+            String refundNo,
+            Money refundTotal,
+            Money refundFreight,
+            Money sellerBorneFreight,
+            List<RefundSplitBrief> freightSplits,
+            Money returnLabelFee,
+            Money giftDeduction,
+            Money restockingFee,
+            String responsibility,
+            boolean shippedBeforeRefund,
+            List<RefundedItem> items,
+            List<GiftOutcome> gifts,
+            String type,
+            String systemTrigger,
+            boolean refundOnScan) {
+        this(
+                eventId,
+                bizNo,
+                occurredAt,
+                aftersaleNo,
+                orderNo,
+                parentOrderNo,
+                userId,
+                sellerId,
+                refundNo,
+                refundTotal,
+                refundFreight,
+                sellerBorneFreight,
+                freightSplits,
+                returnLabelFee,
+                giftDeduction,
+                restockingFee,
+                responsibility,
+                shippedBeforeRefund,
+                items,
+                gifts,
+                type,
+                systemTrigger,
+                refundOnScan,
+                "");
+    }
+}

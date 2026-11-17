@@ -686,6 +686,7 @@ class RefundFlow {
                 gifts,
                 o.type,
                 o.systemTrigger,
-                Boolean.TRUE.equals(o.refundOnScan));
+                Boolean.TRUE.equals(o.refundOnScan),
+                o.bizCode);
     }
 }

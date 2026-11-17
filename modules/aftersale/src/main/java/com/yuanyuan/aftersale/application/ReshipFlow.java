@@ -157,6 +157,7 @@ class ReshipFlow {
                         .map(i -> new ReshipLineBrief(
                                 i.itemId, i.offerId, i.productId == null ? 0L : i.productId, new Quantity(i.quantity)))
                         .toList(),
-                o.responsibility));
+                o.responsibility,
+                o.bizCode));
     }
 }
