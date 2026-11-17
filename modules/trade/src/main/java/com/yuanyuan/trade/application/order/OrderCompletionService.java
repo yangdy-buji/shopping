@@ -304,7 +304,8 @@ public class OrderCompletionService {
                 at,
                 o.deliveryBy,
                 o.deliveredAt == null ? null : o.deliveredAt.toInstant(ZoneOffset.UTC),
-                OrderEvents.lines(orders.itemsOf(o.orderNo))));
+                OrderEvents.lines(orders.itemsOf(o.orderNo)),
+                o.bizCode));
     }
 
     /** 到期待完成的子单号（按截止时间升序）。 */

@@ -195,7 +195,8 @@ public class OrderViews {
                 ext,
                 Money.usd(o.refundedAmount == null ? java.math.BigDecimal.ZERO : o.refundedAmount),
                 cancelRequested(o),
-                returningToSender(o));
+                returningToSender(o),
+                o.bizCode);
     }
 
     /** 付款后取消已发起、子单仍待发货（取消处理中）；与 {@link #subText} 的 “Cancellation requested” 同一判定。 */
@@ -335,7 +336,8 @@ public class OrderViews {
                 Money.usd(o.payAmount),
                 instant(o.createdAt),
                 instant(o.paidAt),
-                null);
+                null,
+                o.bizCode);
     }
 
     static Instant instant(LocalDateTime t) {

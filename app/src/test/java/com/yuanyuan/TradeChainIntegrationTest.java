@@ -400,6 +400,25 @@ class TradeChainIntegrationTest {
                         .filter(e -> e.parentOrderNo().equals(paidParent))
                         .map(OrderPaid::bizNo))
                 .containsExactlyInAnyOrderElementsOf(paidOrders);
+        // 业务身份（平台 SPI 计划 A3）：自营实物子单落库 self.vsmall.2c，OrderCreated 与各 OrderPaid 带同一身份，订单查询视图返回它
+        assertThat(jdbc.sql("SELECT biz_code FROM trade_order WHERE parent_order_no = ?")
+                        .param(paidParent)
+                        .query(String.class)
+                        .list())
+                .containsOnly("self.vsmall.2c");
+        assertThat(events.of(OrderCreated.class).stream()
+                        .filter(e -> e.bizNo().equals(paidParent))
+                        .map(OrderCreated::bizCode))
+                .containsExactly("self.vsmall.2c");
+        assertThat(events.of(OrderPaid.class).stream()
+                        .filter(e -> e.parentOrderNo().equals(paidParent))
+                        .map(OrderPaid::bizCode))
+                .containsOnly("self.vsmall.2c")
+                .hasSize(2);
+        assertThat(body(buyer.get("/api/buyer/v1/orders/" + paidOrders.get(0)))
+                        .get("bizCode")
+                        .asString())
+                .isEqualTo("self.vsmall.2c");
 
         // 订单确认邮件按父单聚合，一封（真实 SMTP → Mailpit）
         await().atMost(Duration.ofSeconds(30))

@@ -22840,6 +22840,9 @@
               "$ref": "#/components/schemas/OrderAction"
             }
           },
+          "bizCode": {
+            "type": "string"
+          },
           "closeReason": {
             "type": "string"
           },
@@ -23073,6 +23076,9 @@
       "OrderRow": {
         "type": "object",
         "properties": {
+          "bizCode": {
+            "type": "string"
+          },
           "buyerMasked": {
             "type": "string"
           },

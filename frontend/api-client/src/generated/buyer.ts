@@ -3701,6 +3701,7 @@ export interface components {
         };
         OrderCardResponse: {
             actions?: components["schemas"]["ActionResponse"][];
+            bizCode?: string;
             /** Format: date-time */
             createdAt?: string;
             lines?: components["schemas"]["LineResponse"][];
@@ -3712,6 +3713,7 @@ export interface components {
         };
         OrderDetailResponse: {
             actions?: components["schemas"]["ActionResponse"][];
+            bizCode?: string;
             closeReason?: string;
             /** Format: date-time */
             createdAt?: string;

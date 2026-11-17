@@ -105,7 +105,8 @@ class BuyerOrderService implements BuyerOrderApi {
                             views.lines(items.getOrDefault(o.orderNo, List.of())),
                             Money.usd(o.payAmount),
                             views.actions(o, parent, Viewer.BUYER),
-                            o.createdAt.toInstant(ZoneOffset.UTC));
+                            o.createdAt.toInstant(ZoneOffset.UTC),
+                            o.bizCode);
                 })
                 .toList();
         return PageResult.of(cards, total, page);

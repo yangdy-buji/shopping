@@ -197,7 +197,8 @@ class DisputeLossCloser {
                 o.sellerId,
                 CloseReason.DISPUTE_LOST.name(),
                 true,
-                OrderEvents.lines(orders.itemsOf(o.orderNo))));
+                OrderEvents.lines(orders.itemsOf(o.orderNo)),
+                o.bizCode));
         return null;
     }
 

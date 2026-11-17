@@ -26,6 +26,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>platform-config</artifactId>
     </dependency>
+    <!-- BizIdentity：父单级事件取子单业务身份的公共祖先（平台 SPI 计划 A3） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-base</artifactId>
+    </dependency>
     <!-- api 复用 AmountComponent、ItemType、PriceWarning；计价流水线与分摊（迭代 2） -->
     <dependency>
       <groupId>com.yuanyuan</groupId>

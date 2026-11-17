@@ -185,7 +185,8 @@ class OrderAftersaleListener {
                     o.sellerId,
                     "ALL_REFUNDED",
                     true,
-                    OrderEvents.lines(orders.itemsOf(o.orderNo))));
+                    OrderEvents.lines(orders.itemsOf(o.orderNo)),
+                    o.bizCode));
         }
         releaseLossHolds(o.orderNo);
     }
@@ -215,7 +216,8 @@ class OrderAftersaleListener {
                     o.sellerId,
                     "ALL_REFUNDED",
                     true,
-                    OrderEvents.lines(orders.itemsOf(o.orderNo))));
+                    OrderEvents.lines(orders.itemsOf(o.orderNo)),
+                    o.bizCode));
             return;
         }
         completion.completeVirtualIfSettled(o.orderNo);

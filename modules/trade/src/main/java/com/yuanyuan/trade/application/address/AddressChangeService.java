@@ -23,6 +23,7 @@ import com.yuanyuan.trade.api.Viewer;
 import com.yuanyuan.trade.application.checkout.CheckoutCalculator;
 import com.yuanyuan.trade.application.order.OrderLines;
 import com.yuanyuan.trade.application.order.OrderViews;
+import com.yuanyuan.trade.domain.BizCodes;
 import com.yuanyuan.trade.infrastructure.AddressChangeMapper;
 import com.yuanyuan.trade.infrastructure.AddressChangeRow;
 import com.yuanyuan.trade.infrastructure.OrderProgressMapper;
@@ -396,7 +397,8 @@ public class AddressChangeService {
                                 new OrderFeeDiffBrief(e.orderNo(), Money.usd(e.freightDiff()), Money.usd(e.taxDiff())))
                         .toList(),
                 Money.usd(plan.refund()),
-                req.operatorType()));
+                req.operatorType(),
+                BizCodes.commonAncestor(subs.stream().map(o -> o.bizCode).toList())));
     }
 
     /** 运营代改的审计，与本地变更同一事务。 */
