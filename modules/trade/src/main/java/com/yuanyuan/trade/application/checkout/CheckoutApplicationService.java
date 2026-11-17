@@ -366,7 +366,7 @@ public class CheckoutApplicationService {
             String parentOrderNo,
             OrderPlacementService.Attempt attempt) {
         try {
-            return placement.place(s, calc, parentOrderNo, cmd.submitToken(), attempt);
+            return placement.place(s, calc, parentOrderNo, cmd.submitToken(), cmd.anonId(), attempt);
         } catch (OrderPlacementService.WarehouseChanged e) {
             // 实际预占的发货仓与预拆单不同（库存在 CONFIRM 后变化）：事务已回滚、资源已释放（限购与配额的 Redis 计数由 afterCompletion
             // 同步扣回，营销锁与库存预占随事务回滚）。先清库存的选仓预演缓存（#295），再按当前库存重算：
@@ -377,7 +377,7 @@ public class CheckoutApplicationService {
             CheckoutCalculator.Calculation resubmit = resubmitIfUnchanged(s, cmd, calc);
             if (resubmit != null) {
                 try {
-                    return placement.place(s, resubmit, parentOrderNo, cmd.submitToken(), attempt);
+                    return placement.place(s, resubmit, parentOrderNo, cmd.submitToken(), cmd.anonId(), attempt);
                 } catch (OrderPlacementService.WarehouseChanged again) {
                     // 重算后仍换仓（库存持续变化）：不再重试，按重新确认处理
                     placement.evictPreviews(resubmit);

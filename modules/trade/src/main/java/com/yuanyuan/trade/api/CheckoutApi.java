@@ -422,6 +422,7 @@ public interface CheckoutApi {
      * @param acceptedTermsVersions 本次勾选同意的条款版本
      * @param captchaToken 风控 CHALLENGE 时的人机验证令牌
      * @param marketingSmsOptIn 结算页勾选的营销短信同意（consent_source = CHECKOUT_SMS_OPTIN）
+     * @param anonId 匿名访客 id（买家站第一方 Cookie yy_aid，可空）：落单时写入各子单 ext_attrs 的 plat.anon_id，供订单归因（平台 SPI K1，评审页 B10）
      */
     record SubmitOrderCommand(
             long userId,
@@ -435,7 +436,39 @@ public interface CheckoutApi {
             PaymentMethodConfirmation paymentMethod,
             String deviceId,
             String clientIp,
-            String sessionId) {}
+            String sessionId,
+            String anonId) {
+
+        /** 平台 SPI K1 之前的签名（无匿名访客 id）。 */
+        public SubmitOrderCommand(
+                long userId,
+                String sid,
+                long expectVersion,
+                String submitToken,
+                Money expectedPayAmount,
+                List<String> acceptedTermsVersions,
+                String captchaToken,
+                boolean marketingSmsOptIn,
+                PaymentMethodConfirmation paymentMethod,
+                String deviceId,
+                String clientIp,
+                String sessionId) {
+            this(
+                    userId,
+                    sid,
+                    expectVersion,
+                    submitToken,
+                    expectedPayAmount,
+                    acceptedTermsVersions,
+                    captchaToken,
+                    marketingSmsOptIn,
+                    paymentMethod,
+                    deviceId,
+                    clientIp,
+                    sessionId,
+                    null);
+        }
+    }
 
     /**
      * 支付方式确认凭证。

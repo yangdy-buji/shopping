@@ -56,6 +56,19 @@ class CsrfFilterTest {
                 .isEqualTo(403);
     }
 
+    /** 买家站服务端转发落地触点（平台 SPI K1），不带 Cookie 会话；只豁免这一个精确路径。 */
+    @Test
+    void touchpointsAreExemptOnlyOnTheirExactPath() throws Exception {
+        assertThat(run("POST", "/api/buyer/v1/analytics/touchpoints", null, null)
+                        .getStatus())
+                .isEqualTo(200);
+        assertThat(run("POST", "/api/buyer/v1/analytics/touchpoints/x", null, null)
+                        .getStatus())
+                .isEqualTo(403);
+        assertThat(run("POST", "/api/buyer/v1/analytics/other", null, null).getStatus())
+                .isEqualTo(403);
+    }
+
     @Test
     void publicCatalogReadsDoNotSetCookies() throws Exception {
         MockHttpServletResponse res = run("GET", "/api/buyer/v1/catalog/home", null, null);

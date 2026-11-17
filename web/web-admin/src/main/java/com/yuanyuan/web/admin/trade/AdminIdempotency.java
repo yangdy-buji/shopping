@@ -15,7 +15,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 同一 Key 不同请求体 422。没有带 Key 时照常执行。用于限购规则新建（重试不重复建规则）。
  */
 @Component
-class AdminIdempotency {
+public class AdminIdempotency {
 
     private final IdempotencyStore store;
     private final JsonMapper json;
@@ -25,7 +25,7 @@ class AdminIdempotency {
         this.json = json;
     }
 
-    <T> T run(String caller, String endpoint, String clientKey, Object body, Class<T> type, Supplier<T> action) {
+    public <T> T run(String caller, String endpoint, String clientKey, Object body, Class<T> type, Supplier<T> action) {
         if (clientKey == null || clientKey.isBlank()) {
             return action.get();
         }

@@ -285,3 +285,9 @@ report:
   - inventory_recon_diff
   - report_daily_seller_category
   - report_daily_buyer
+analytics:
+  - ana_touchpoint
+  - ana_short_link
+  - ana_link_click_hourly
+  - ana_order_anon
+  - ana_order_attribution

@@ -18,6 +18,7 @@
             "cs :: api",
             "settlement :: api",
             "notification :: api",
-            "report :: api"
+            "report :: api",
+            "analytics :: api"
         })
 package com.yuanyuan.web.buyer;

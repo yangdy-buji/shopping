@@ -42,6 +42,7 @@
     <module>modules/settlement</module>
     <module>modules/notification</module>
     <module>modules/report</module>
+    <module>modules/analytics</module>
     <module>channel/channel-payment</module>
     <module>channel/channel-logistics</module>
     <module>channel/channel-open</module>
@@ -261,6 +262,7 @@
       <dependency><groupId>com.yuanyuan</groupId><artifactId>settlement</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>notification</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>report</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.yuanyuan</groupId><artifactId>analytics</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>channel-payment</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>channel-logistics</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>channel-open</artifactId><version>${project.version}</version></dependency>

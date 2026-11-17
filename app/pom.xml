@@ -91,6 +91,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>report</artifactId>
     </dependency>
+    <!-- 平台 SPI K1：流量分析（触点、短链、订单归因） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>analytics</artifactId>
+    </dependency>
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>channel-payment</artifactId>

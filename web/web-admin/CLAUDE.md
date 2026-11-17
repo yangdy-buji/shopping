@@ -186,3 +186,8 @@
 
 ## 平台 SPI 计划 A2（变更 platform-spi #8）
 - `system/BizIdentityAdminController`：`GET /api/admin/v1/system/biz-identities` 业务身份只读列表（权限沿用 system:config；编辑界面在 R6）；测试 app `AdminGovernanceHttpIntegrationTest#bizIdentityRegistryIsSeededListedAndResolvable`
+
+## 平台 SPI 计划 K1：短链管理（变更 platform-spi #412）
+- `analytics/ShortLinkAdminController`：`GET /api/admin/v1/analytics/short-links`（最近 100 条，带累计点击）、`POST`（Idempotency-Key，目标须为本站，否则 ANA_TARGET_NOT_ALLOWED）、`POST /{id}/disable`；权限 `analytics:link`（菜单与预置角色在 K3）
+- `trade/AdminIdempotency` 改为 public，供其他包复用
+- 测试：app `AnalyticsAttributionIntegrationTest#shortLinkRedirects302AndCountsClick`、`#shortLinkToForeignHostRejected`

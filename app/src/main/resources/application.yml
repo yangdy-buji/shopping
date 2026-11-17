@@ -177,6 +177,9 @@ shop:
   buyer:
     # 邮件链接、OIDC 回调（{base-url}/api/buyer/v1/auth/{provider}/callback）、拒付证据里的政策链接
     base-url: ${BUYER_BASE_URL:http://localhost:8000}
+  analytics:
+    # 短链对外前缀（go.{base}，平台 SPI K1）；为空时用买家站 /go/（本机端口方式经网关旧端口转发）
+    go-base-url: ${ANALYTICS_GO_BASE_URL:}
   admin:
     # 运营邮件里的后台链接（拒付、欺诈预警，迭代 4）
     base-url: ${ADMIN_BASE_URL:http://localhost:8001}

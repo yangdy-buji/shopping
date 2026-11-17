@@ -1,4 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
+import {
+  ANON_COOKIE,
+  ANON_MAX_AGE_SECONDS,
+  isTrackablePageRequest,
+  trackLanding,
+  type AnonCookieAction,
+} from "@/lib/attribution";
 import { decideCategoryRoute, isCategoryPath } from "@/lib/category-route";
 import { fetchProductRoute } from "@/lib/product";
 import { decideProductRoute, isProductPath } from "@/lib/product-route";
@@ -70,10 +77,51 @@ function startsWithAny(path: string, prefixes: string[]) {
   return prefixes.some((p) => path === p || path.startsWith(p + "/"));
 }
 
+/**
+ * 来源归因（平台 SPI 计划 K1，见 lib/attribution）：与路由判定并行调用触点接口（≤ 300 毫秒，失败不影响页面），按结果下发或删除 yy_aid。
+ */
 export function proxy(request: NextRequest): NextResponse | Promise<NextResponse> {
+  // 不采集的请求（非页面、结算与支付、预取、机器人等）保持原来的同步路径
+  if (!isTrackablePageRequest(request.method, request.nextUrl.pathname, request.headers)) return route(request);
+  return trackedProxy(request);
+}
+
+async function trackedProxy(request: NextRequest): Promise<NextResponse> {
+  const [response, anon] = await Promise.all([
+    route(request),
+    trackLanding({
+      method: request.method,
+      url: request.url,
+      headers: request.headers,
+      cookie: (name) => request.cookies.get(name)?.value,
+    }),
+  ]);
+  return applyAnonCookie(response, anon, request);
+}
+
+function route(request: NextRequest): NextResponse | Promise<NextResponse> {
   if (isProductPath(request.nextUrl.pathname)) return productProxy(request);
   if (isCategoryPath(request.nextUrl.pathname)) return categoryProxy(request);
   return withSecurityHeaders(request, undefined);
+}
+
+/** 下发 yy_aid 的响应不能被 CDN 缓存（否则所有人拿到同一个 id）：改为 private, no-store。 */
+export function applyAnonCookie(response: NextResponse, action: AnonCookieAction, request: NextRequest): NextResponse {
+  if (action.type === "set") {
+    const secure = request.nextUrl.protocol === "https:" || request.headers.get("x-forwarded-proto") === "https";
+    response.cookies.set(ANON_COOKIE, action.anonId, {
+      path: "/",
+      httpOnly: true,
+      sameSite: "lax",
+      secure,
+      maxAge: ANON_MAX_AGE_SECONDS,
+    });
+    response.headers.set("Cache-Control", "private, no-store");
+  } else if (action.type === "clear") {
+    response.cookies.delete(ANON_COOKIE);
+    response.headers.set("Cache-Control", "private, no-store");
+  }
+  return response;
 }
 
 /** 类目页：类目不存在时重写到 not-found 并返回 404（UAT E9）。 */

@@ -1,5 +1,6 @@
 package com.yuanyuan.web.buyer.auth;
 
+import com.yuanyuan.analytics.api.TouchpointApi;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.config.LegalVersions;
@@ -10,6 +11,7 @@ import com.yuanyuan.common.web.auth.BuyerOnly;
 import com.yuanyuan.common.web.auth.SessionLogin;
 import com.yuanyuan.common.web.auth.SessionPrincipal;
 import com.yuanyuan.user.api.AuthApi;
+import com.yuanyuan.web.buyer.analytics.AnonymousVisitor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.Cookie;
@@ -53,12 +55,14 @@ class BuyerAuthController {
     private final String privacyVersion;
     private final boolean secureCookies;
     private final BuyerSessionRecheck recheck;
+    private final TouchpointApi touchpoints;
 
     BuyerAuthController(
             AuthApi auth,
             Clock clock,
             SysConfig config,
             BuyerSessionRecheck recheck,
+            TouchpointApi touchpoints,
             @Value("${shop.legal.privacy-version:2026-11-01}") String privacyVersion,
             @Value("${shop.security.secure-cookies:true}") boolean secureCookies) {
         this.auth = auth;
@@ -67,6 +71,7 @@ class BuyerAuthController {
         this.privacyVersion = privacyVersion;
         this.secureCookies = secureCookies;
         this.recheck = recheck;
+        this.touchpoints = touchpoints;
     }
 
     /** @param challengeToken 返回 RISK_CHALLENGE_REQUIRED（带 challengeProvider）后完成人机验证得到的令牌，可空 */
@@ -205,6 +210,21 @@ class BuyerAuthController {
                         now,
                         absolute,
                         rec.authSessionId()));
+        mergeTouchpoints(http, r.userId());
+    }
+
+    /** 登录成功：把该浏览器匿名访客 id（yy_aid）下的触点归到该用户（平台 SPI K1 步骤 7）；失败只告警，不影响登录。 */
+    private void mergeTouchpoints(HttpServletRequest http, long userId) {
+        String anonId = AnonymousVisitor.of(http);
+        if (anonId == null) {
+            return;
+        }
+        try {
+            touchpoints.mergeToUser(anonId, userId);
+        } catch (RuntimeException e) {
+            org.slf4j.LoggerFactory.getLogger(BuyerAuthController.class)
+                    .warn("touchpoint merge failed: {}", e.getClass().getSimpleName());
+        }
     }
 
     String deviceId(HttpServletRequest http, HttpServletResponse res) {

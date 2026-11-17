@@ -48,6 +48,15 @@ public class PublicRateLimiter {
             "web.rate.delay-link.per-subject",
             30);
 
+    /** 落地触点（POST /analytics/touchpoints，平台 SPI K1）：由买家站服务端转发，IP 维度不计（是买家站容器的地址），每访客每分钟。 */
+    public static final Scene TOUCHPOINT = new Scene(
+            "touchpoint",
+            Duration.ofMinutes(1),
+            "web.rate.touchpoint.per-ip",
+            6000,
+            "web.rate.touchpoint.per-subject",
+            30);
+
     private static final Logger log = LoggerFactory.getLogger(PublicRateLimiter.class);
 
     private final StringRedisTemplate redis;

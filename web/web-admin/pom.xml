@@ -80,6 +80,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>report</artifactId>
     </dependency>
+    <!-- 平台 SPI K1：流量分析（触点、短链、订单归因） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>analytics</artifactId>
+    </dependency>
     <!-- 迭代 3 切片 3：售后接口 -->
     <dependency>
       <groupId>com.yuanyuan</groupId>
