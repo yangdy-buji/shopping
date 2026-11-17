@@ -62,6 +62,9 @@ class SpiExceptionTest {
         assertThat(notSent.kind()).isEqualTo(Kind.RETRYABLE);
         assertThat(notSent.notSent()).isTrue();
         assertThat(notSent).hasMessage("circuit open: stripe");
+        IllegalStateException cause = new IllegalStateException("bulkhead full");
+        assertThat(SpiException.notSent("rejected", cause).getCause()).isSameAs(cause);
+        assertThat(SpiException.notSent("rejected", cause).notSent()).isTrue();
         assertThat(SpiException.retryable("5xx").notSent()).isFalse();
         assertThat(SpiException.unknownOutcome("timeout", null).notSent()).isFalse();
         assertThat(SpiException.rateLimited("429", null).notSent()).isFalse();

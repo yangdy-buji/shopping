@@ -1,0 +1,338 @@
+package com.yuanyuan.spi.runtime;
+
+import com.yuanyuan.bmf.ExtensionInvoker;
+import com.yuanyuan.bmf.config.BizConfigRegistry;
+import com.yuanyuan.bmf.core.InvocationTarget;
+import com.yuanyuan.spi.BizContext;
+import com.yuanyuan.spi.CallBudget;
+import com.yuanyuan.spi.CallContext;
+import com.yuanyuan.spi.CapabilityProvider;
+import com.yuanyuan.spi.Deadline;
+import com.yuanyuan.spi.SpiContract;
+import com.yuanyuan.spi.SpiException;
+import com.yuanyuan.spi.SpiOperation;
+import com.yuanyuan.spi.runtime.config.SpiConnections;
+import com.yuanyuan.spi.runtime.credential.CredentialRefs;
+import com.yuanyuan.spi.runtime.credential.InMemoryTokenCache;
+import com.yuanyuan.spi.runtime.credential.RefCredentialAccessor;
+import com.yuanyuan.spi.runtime.guard.ShopInvocationGuard;
+import com.yuanyuan.spi.runtime.observe.SpiMetrics;
+import com.yuanyuan.spi.runtime.plugin.PackageStatus;
+import com.yuanyuan.spi.runtime.plugin.ProviderEntry;
+import com.yuanyuan.spi.runtime.plugin.SpiPackages;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Proxy;
+import java.lang.reflect.Type;
+import java.time.Clock;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiFunction;
+import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * 平台代码使用商业能力 SPI 的唯一入口（SPI 规范页「SPI 调用规范」，平台 SPI 计划 R1）：
+ *
+ * <ul>
+ *   <li>{@link #provider(Class, BizContext)}：能力提供方。按业务身份上的绑定（{@code shop.biz.identities.<身份>.capabilities.<能力>.providers}，
+ *       沿身份树继承）或单据上记录的 code 选包里的实现；连接、凭证、令牌缓存、合并后的参数放进 {@link CallContext}。
+ *   <li>{@link #ext(Class, BizContext)}：业务扩展，经 bmf 调用器按业务身份链与场景选实现。
+ *   <li>{@link #isAccepting}：熔断的只读状态（平台 SPI 计划 W5-2），调用方写本地「已提交」状态前看一眼。
+ * </ul>
+ * 业务身份必传：拿不到身份说明上游漏传，按缺陷处理，不默认成根身份。
+ */
+public final class SpiInvoker {
+
+    private static final Logger log = LoggerFactory.getLogger(SpiInvoker.class);
+
+    private final SpiPackages packages;
+    private final BizConfigRegistry config;
+    private final SpiConnections connections;
+    private final CredentialRefs credentialRefs;
+    private final InMemoryTokenCache tokens;
+    private final ShopInvocationGuard guard;
+    private final ExtensionInvoker extensions;
+    private final SpiMetrics metrics;
+    private final SpiRuntimeProperties properties;
+    private final Clock clock;
+    private final Map<String, Long> registeredTimeouts = new ConcurrentHashMap<>();
+
+    public SpiInvoker(
+            SpiPackages packages,
+            BizConfigRegistry config,
+            SpiConnections connections,
+            CredentialRefs credentialRefs,
+            InMemoryTokenCache tokens,
+            ShopInvocationGuard guard,
+            ExtensionInvoker extensions,
+            SpiMetrics metrics,
+            SpiRuntimeProperties properties,
+            Clock clock) {
+        this.packages = packages;
+        this.config = config;
+        this.connections = connections;
+        this.credentialRefs = credentialRefs;
+        this.tokens = tokens;
+        this.guard = guard;
+        this.extensions = extensions;
+        this.metrics = metrics;
+        this.properties = properties;
+        this.clock = clock;
+    }
+
+    /** 能力提供方调用；{@code contract} 须带 {@link SpiContract}。 */
+    public <P extends CapabilityProvider> ProviderCall<P> provider(Class<P> contract, BizContext biz) {
+        Objects.requireNonNull(biz, "biz identity is required for every SPI call");
+        capabilityOf(contract);
+        return new ProviderCall<>(this, contract, biz, null, null);
+    }
+
+    /** 业务扩展调用；{@code point} 是扩展点接口。 */
+    public <E> ExtCall<E> ext(Class<E> point, BizContext biz) {
+        Objects.requireNonNull(biz, "biz identity is required for every SPI call");
+        if (!point.isInterface()) {
+            throw new IllegalArgumentException("extension point must be an interface: " + point.getName());
+        }
+        return new ExtCall<>(extensions, point, SpiBizInstance.of(biz));
+    }
+
+    /** 某提供方（某连接，{@code null} 为默认连接）的默认熔断是否放行新请求；提供方不可用时为 false。 */
+    public boolean isAccepting(Class<? extends CapabilityProvider> contract, String code, String connectionId) {
+        return isAccepting(contract, code, connectionId, "");
+    }
+
+    /** 同上，指定熔断分组（{@code @SpiOperation#breakerGroup}）。 */
+    public boolean isAccepting(
+            Class<? extends CapabilityProvider> contract, String code, String connectionId, String breakerGroup) {
+        if (packages.catalog().find(contract, code).isEmpty()) {
+            return false;
+        }
+        String capability = capabilityOf(contract);
+        String id = connectionId == null ? connections.defaultConnectionId(capability, code) : connectionId;
+        boolean isDefault = id.equals(connections.defaultConnectionId(capability, code));
+        return guard.accepting(breakerName(code, breakerGroup, id, isDefault));
+    }
+
+    /** 已加载包的状态。 */
+    public List<PackageStatus> packages() {
+        return packages.statuses();
+    }
+
+    static String capabilityOf(Class<?> contract) {
+        SpiContract spec = contract.getAnnotation(SpiContract.class);
+        if (spec == null) {
+            throw new IllegalArgumentException(contract.getName() + " is not annotated with @SpiContract");
+        }
+        return spec.capability();
+    }
+
+    /** 熔断名：{@code <code>[-<分组>][@<非默认连接>]}（平台 SPI 计划波次 5「熔断与指标连续」）。 */
+    static String breakerName(String code, String group, String connectionId, boolean defaultConnection) {
+        return code + (group == null || group.isBlank() ? "" : "-" + group) + (defaultConnection ? "" : "@" + connectionId);
+    }
+
+    List<String> boundCodes(Class<?> contract, BizContext biz) {
+        return config.config(biz.identity().code()).getStringList("capabilities", capabilityOf(contract), "providers");
+    }
+
+    String primaryCode(Class<?> contract, BizContext biz) {
+        List<String> codes = boundCodes(contract, biz);
+        if (codes.isEmpty()) {
+            throw new SpiException(SpiException.Kind.UNSUPPORTED, "no provider bound for " + capabilityOf(contract)
+                    + " along the identity chain of " + biz.identity().code());
+        }
+        return codes.getFirst();
+    }
+
+    <P extends CapabilityProvider, R> ProviderResult<R> invoke(
+            Class<P> contract, BizContext biz, String code, String explicitConnection, BiFunction<P, CallContext, R> callback) {
+        String capability = capabilityOf(contract);
+        ProviderEntry entry = packages.catalog()
+                .find(contract, code)
+                .orElseThrow(() -> new SpiException(SpiException.Kind.UNSUPPORTED,
+                        "provider " + code + " of " + capability + " is not available"));
+        Map<String, Object> identitySettings =
+                config.config(biz.identity().code()).getMap("capabilities", capability, "settings", code);
+        String identityConnection = identitySettings.get("connection") instanceof String s ? s : null;
+        SpiConnections.Resolved connection = connections.resolve(capability, code, explicitConnection, identityConnection);
+        String connectionId = connection.ref().connectionId();
+        CallContext ctx = new CallContext(
+                biz,
+                connection.ref(),
+                new RefCredentialAccessor(
+                        connectionId, connection.settings().credentialRef(), connection.settings().credentials(), credentialRefs),
+                tokens.scoped(code, connectionId),
+                CallBudget.unlimited(),
+                settings(connection.settings().settings(), identitySettings),
+                new Deadline(clock.instant().plusMillis(properties.getProviderTimeoutMs())),
+                clock);
+        Operations ops = new Operations(contract, entry, biz, connectionId, connection.isDefault());
+        P proxy = ops.proxy(contract, entry.instance());
+        R value = callback.apply(proxy, ctx);
+        return new ProviderResult<>(code, connectionId, value);
+    }
+
+    /** 连接级参数在下，业务身份上的参数覆盖；嵌套的键用点号连接，列表用逗号连接。 */
+    static Map<String, String> settings(Map<String, String> connectionSettings, Map<String, Object> identitySettings) {
+        Map<String, String> out = new LinkedHashMap<>(connectionSettings);
+        flatten("", identitySettings, out);
+        return out;
+    }
+
+    private static void flatten(String prefix, Map<?, ?> map, Map<String, String> out) {
+        map.forEach((k, v) -> {
+            String key = prefix + k;
+            if (v instanceof Map<?, ?> nested) {
+                flatten(key + ".", nested, out);
+            } else if (v instanceof List<?> list) {
+                out.put(key, list.stream().map(String::valueOf).collect(Collectors.joining(",")));
+            } else if (v != null) {
+                out.put(key, String.valueOf(v));
+            }
+        });
+    }
+
+    private long timeoutOf(String operation, SpiOperation spec) {
+        Long configured = properties.getTimeoutMs().get(operation);
+        long millis = configured != null && configured > 0
+                ? configured
+                : spec != null && spec.timeoutMs() > 0 ? spec.timeoutMs() : properties.getProviderTimeoutMs();
+        Long known = registeredTimeouts.get(operation);
+        if (known == null || known != millis) {
+            guard.timeout(operation, millis);
+            registeredTimeouts.put(operation, millis);
+        }
+        return millis;
+    }
+
+    /** 一次提供方调用里所有方法调用的处理：端口取值直接返回端口代理，其余方法经防护执行。 */
+    private final class Operations {
+        private final Class<?> contract;
+        private final ProviderEntry entry;
+        private final BizContext biz;
+        private final String connectionId;
+        private final boolean defaultConnection;
+
+        Operations(Class<?> contract, ProviderEntry entry, BizContext biz, String connectionId, boolean defaultConnection) {
+            this.contract = contract;
+            this.entry = entry;
+            this.biz = biz;
+            this.connectionId = connectionId;
+            this.defaultConnection = defaultConnection;
+        }
+
+        <T> T proxy(Class<T> type, Object target) {
+            InvocationHandler handler = (proxy, method, args) -> handle(proxy, target, method, args);
+            return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, handler));
+        }
+
+        private Object handle(Object proxy, Object target, Method method, Object[] args) throws Throwable {
+            if (method.getDeclaringClass() == Object.class) {
+                return switch (method.getName()) {
+                    case "equals" -> proxy == args[0];
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    default -> "SpiProxy[" + contract.getSimpleName() + ":" + entry.code() + "@" + connectionId + "]";
+                };
+            }
+            Optional<Class<?>> port = portType(method);
+            if (port.isPresent()) {
+                Object value = direct(target, method, args);
+                if (value instanceof Optional<?> optional) {
+                    return optional.map(v -> proxy(port.get(), v));
+                }
+                return value == null ? null : proxy(port.get(), value);
+            }
+            return operation(target, method, args);
+        }
+
+        private Object operation(Object target, Method method, Object[] args) {
+            String operation = method.getDeclaringClass().getName() + "#" + method.getName();
+            SpiOperation spec = method.getAnnotation(SpiOperation.class);
+            timeoutOf(operation, spec);
+            String breaker = spec != null && spec.breaker()
+                    ? breakerName(entry.code(), spec.breakerGroup(), connectionId, defaultConnection)
+                    : null;
+            InvocationTarget invocation = new InvocationTarget(
+                    entry.packageCode() + "@" + connectionId,
+                    target.getClass().getName(),
+                    operation,
+                    SpiBizInstance.forOperation(biz, breaker),
+                    entry.classLoader());
+            long start = System.nanoTime();
+            Throwable failure = null;
+            try {
+                return guard.invoke(invocation, () -> reflect(target, method, args));
+            } catch (Throwable e) {
+                failure = e;
+                throw SpiExceptions.forProvider(e, operation);
+            } finally {
+                String outcome = SpiExceptions.outcome(failure);
+                metrics.record(contract.getSimpleName(), entry.packageCode(), biz.identity().code(), outcome,
+                        System.nanoTime() - start);
+                if (failure != null) {
+                    log.info("SPI call {} provider={} package={} connection={} biz={} outcome={}", operation,
+                            entry.code(), entry.packageCode(), connectionId, biz.identity().code(), outcome);
+                }
+            }
+        }
+
+        /** 端口取值：在包的类加载器下直接调用（不计时、不经熔断），异常同样翻译。 */
+        private Object direct(Object target, Method method, Object[] args) {
+            Thread thread = Thread.currentThread();
+            ClassLoader previous = thread.getContextClassLoader();
+            thread.setContextClassLoader(entry.classLoader());
+            try {
+                return reflect(target, method, args);
+            } catch (Throwable e) {
+                throw SpiExceptions.forProvider(e, method.getDeclaringClass().getName() + "#" + method.getName());
+            } finally {
+                thread.setContextClassLoader(previous);
+            }
+        }
+    }
+
+    /** 无参、返回契约包（{@code com.yuanyuan.spi.} 下，不含 shop-spi-base 本身）里的接口或其 Optional 的方法是端口取值。 */
+    static Optional<Class<?>> portType(Method method) {
+        if (method.getParameterCount() != 0 || method.isAnnotationPresent(SpiOperation.class)) {
+            return Optional.empty();
+        }
+        Class<?> type = method.getReturnType();
+        if (type == Optional.class) {
+            Type generic = method.getGenericReturnType();
+            if (generic instanceof ParameterizedType p && p.getActualTypeArguments()[0] instanceof Class<?> arg) {
+                type = arg;
+            } else {
+                return Optional.empty();
+            }
+        }
+        return type.isInterface() && isContractPackage(type) ? Optional.of(type) : Optional.empty();
+    }
+
+    private static boolean isContractPackage(Class<?> type) {
+        String pkg = type.getPackageName();
+        return pkg.startsWith("com.yuanyuan.spi.");
+    }
+
+    private static Object reflect(Object target, Method method, Object[] args) {
+        try {
+            return method.invoke(target, args);
+        } catch (InvocationTargetException e) {
+            throw sneaky(e.getCause());
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException("cannot call " + method, e);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends Throwable> RuntimeException sneaky(Throwable e) throws T {
+        throw (T) e;
+    }
+}

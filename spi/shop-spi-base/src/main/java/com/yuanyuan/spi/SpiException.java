@@ -112,7 +112,12 @@ public final class SpiException extends RuntimeException {
      * 调用方可以放心换提供方、撤回「已提交」状态或稍后重试（平台 SPI 计划 W5-2）。
      */
     public static SpiException notSent(String message) {
-        return new SpiException(Kind.RETRYABLE, message, null, null, null, true);
+        return notSent(message, null);
+    }
+
+    /** 同 {@link #notSent(String)}，带上运行时的原始异常。 */
+    public static SpiException notSent(String message, Throwable cause) {
+        return new SpiException(Kind.RETRYABLE, message, null, null, cause, true);
     }
 
     public Kind kind() {

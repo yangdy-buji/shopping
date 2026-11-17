@@ -84,7 +84,9 @@ public final class TestPackages {
                   public Ping() { %s }
                   public ProviderDescriptor descriptor() { return new ProviderDescriptor("%s", "%s", "1.2", java.util.Set.of()); }
                   public HealthStatus health(CallContext ctx) { return new HealthStatus(HealthStatus.State.UP, "", java.time.Instant.now()); }
-                  public String ping(CallContext ctx, String text) { return "%s:" + text; }
+                  public String ping(CallContext ctx, String text) {
+                    boolean own = Thread.currentThread().getContextClassLoader() == getClass().getClassLoader();
+                    return "%s:" + text + (own ? "" : "!tccl"); }
                   public String charge(CallContext ctx, String text) { %s }
                   public PingPort port() { return new PingPort() {
                     public String send(CallContext ctx, String text) { if ("fail".equals(text)) throw SpiException.retryable("503"); return "sent:" + text; }

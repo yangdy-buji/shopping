@@ -38,7 +38,7 @@ import org.slf4j.LoggerFactory;
  * 任何一步失败（含构造器、静态初始化抛出的 {@link Error}）只把这个包标为 FAILED；清单标了 {@code plugin.critical=true} 的包失败时
  * {@link #load} 整体抛错，应用起不来（SPI 规范页「第二层：故障隔离 → 加载失败不连坐」）。bmf 插件管理的 HTTP 端口不开。
  */
-public final class SpiPackages {
+public final class SpiPackages implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(SpiPackages.class);
 
@@ -49,11 +49,32 @@ public final class SpiPackages {
     private final Map<LoadedPlugin, List<ProviderEntry>> discovered = Collections.synchronizedMap(new IdentityHashMap<>());
 
     private volatile Catalog catalog = Catalog.EMPTY;
+    private final Path workDir;
+    private volatile boolean deleteWorkDirOnClose;
 
     public SpiPackages(Path workDir, List<String> sharedPackages, Clock clock) {
         this.manager = new DefaultPluginManager(new PluginManagerProperties(
                 true, false, "127.0.0.1", 0, workDir, "", true, sharedPackages));
         this.clock = clock;
+        this.workDir = workDir;
+    }
+
+    /** 关闭时删除工作目录（工作目录是本次启动新建的临时目录时）。 */
+    public SpiPackages deleteWorkDirOnClose() {
+        this.deleteWorkDirOnClose = true;
+        return this;
+    }
+
+    @Override
+    public void close() {
+        manager.close();
+        if (deleteWorkDirOnClose && Files.isDirectory(workDir)) {
+            try (Stream<Path> walk = Files.walk(workDir)) {
+                walk.sorted(java.util.Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+            } catch (IOException e) {
+                log.debug("cannot delete SPI work directory {}", workDir, e);
+            }
+        }
     }
 
     /** 加载目录下全部包；关键包失败时抛 {@link IllegalStateException}。目录不存在时没有包。 */
