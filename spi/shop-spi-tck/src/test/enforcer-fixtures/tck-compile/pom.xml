@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- R5 Enforcer 夹具（platform-spi #231）：由 PackageDependencyRulesTest 复制到 target/it/enforcer/tck-compile/ 后以嵌套 Maven 跑 validate。不在任何 modules 里。 -->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.yuanyuan</groupId>
+    <artifactId>shop-plugins-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <relativePath>../../../../../../plugins/pom.xml</relativePath>
+  </parent>
+  <artifactId>r5-fixture-tck-compile</artifactId>
+  <properties>
+    <plugin.code>r5-fixture</plugin.code>
+  </properties>
+  <dependencies>
+    <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-tck</artifactId><version>0.0.0-r5-fixture</version><scope>compile</scope></dependency>
+  </dependencies>
+</project>

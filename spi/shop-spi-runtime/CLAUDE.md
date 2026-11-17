@@ -29,5 +29,6 @@ shop-spi-base、shop-common（`ChannelCircuitBreaker`、Micrometer）、bmf 1.2.
 
 ## 规则
 - 不在这里放任何业务规则；包与平台之间只传契约类型与 JDK 类型。
+- `plugin.ContractVersions` 的范围写法与 `shop-spi-tck` 的 `VersionRanges` 同口径（TCK 不依赖运行时，各有一份，platform-spi #233）：改一处须同步另一处。共享白名单改动时同步 TCK `PackageChecks` 的允许清单。
 - 新契约用到 `com.yuanyuan.common` 下别的值对象时，按类加进 `SHARED_PACKAGES`，不放行整个 `com.yuanyuan.common`。
 - 不要把 `ShopInvocationGuard`、`BusinessPluginSelector` 的实现注册成 Spring bean（bmf 内部扩展点实现了 InitializingBean）。

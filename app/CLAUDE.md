@@ -16,7 +16,7 @@
 
 ## 架构测试（在这里跑，因为只有这里的 classpath 有全部模块）
 - `ModularityTest`：Modulith verify（含按总纲 §3 调用矩阵配置的 `allowedDependencies`）+ 反例 fixture
-- `ArchitectureRulesTest`：ArchUnit 规则 + 反例 fixture
+- `ArchitectureRulesTest`：ArchUnit 规则 + 反例 fixture（R5 起含「平台模块不得引用任何包里的类」：`com.yuanyuan.plugin|scene|testplugin` 命名空间，fixture `fixture.arch.trade.application.PluginLeak`，platform-spi #238）
 - `EventCycleProbeTest`：证明事件放在发布模块内会形成循环、放在契约库 shop-events 则不会（设计变更 A）
 - `AppIntegrationTest`：Testcontainers 集成测试、OpenAPI 与提交版本一致
 - `ListingProtocolIntegrationTest`：发品协议的协议层端到端（API Key 签发、轮换与吊销、无 Key / 错 Key / 缺 scope、打回定位、幂等与 revision 冲突、转换端口调用、驳回、审核事件回写、技能包下载与校验和）；类目与转换端口、抓图与转存用本类注册的 @Primary 替身（`ListingPortDoubles`），隔离协议层行为

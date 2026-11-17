@@ -147,6 +147,16 @@ final class ArchitectureRules {
                         .resideInAPackage("..infrastructure..")
                         .allowEmptyShould(true)
                         .as("持久化（MyBatis Mapper）只放在模块的 infrastructure 包"),
+                noClasses()
+                        .that()
+                        .resideInAPackage(root + "..")
+                        .and()
+                        .resideOutsideOfPackages(packageNamespaces(root))
+                        .should()
+                        .dependOnClassesThat()
+                        .resideInAnyPackage(packageNamespaces(root))
+                        .allowEmptyShould(true)
+                        .as("平台模块不得引用任何包里的类（plugin / scene / testplugin 命名空间；SPI 规范“打包与依赖方向”）"),
                 classes()
                         .that()
                         .resideInAPackage(root + "..")
@@ -187,6 +197,14 @@ final class ArchitectureRules {
                         .should(implementOnlyPointsOfOwnModule(root))
                         .allowEmptyShould(true)
                         .as("扩展实现只能放在扩展点所属的模块"));
+    }
+
+    /**
+     * 包（业务包、接入包、场景包、测试包）的类所在的命名空间（平台 SPI 计划 R5，变更 platform-spi #238）：包的 TCK 要求包的类都在其中之一下，
+     * 平台代码只经 shop-spi-runtime 与契约使用包，不得按名字引用这些类。
+     */
+    static String[] packageNamespaces(String root) {
+        return new String[] {root + ".plugin..", root + ".scene..", root + ".testplugin.."};
     }
 
     /** 扩展点属于模块内部（§9.5 只允许平台代码实现），实现与扩展点同模块。 */

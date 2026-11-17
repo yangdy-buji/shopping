@@ -202,7 +202,7 @@ public final class SpiException extends RuntimeException { Kind kind(); Optional
 
 规则：
 
-- **能力声明与端口一致**：声明了某项能力就必须提供对应端口，加载时校验，不一致则该业务包加载失败。平台按能力决定界面与流程（如没有「下单后改地址」能力就不显示改址入口）。
+- **能力声明与端口一致**：声明了某项能力就必须提供对应端口，加载时校验，不一致则该业务包加载失败。平台按能力决定界面与流程（如没有「下单后改地址」能力就不显示改址入口）。实现（平台 SPI 计划 R5，变更 platform-spi #234）：在构建期由 TCK 校验，运行时加载时不再重复；「能力 → 端口」的对应由各契约的 TCK 声明（`shop-spi-tck` 的 `ContractSpec`），契约本身不带，见下文「版本与兼容」。
 - **胖接口拆端口**：现有 `PaymentProvider` 有十几个方法，可选功能靠默认方法抛异常表达。迁移时拆成收款、退款、拒付、对账、钱包几个端口。
 - **写操作都带幂等键**，由平台生成；返回值用密封类型表达结果（已受理、进行中、被拒绝、结果未知），不靠异常表达业务结果。
 - **错误统一分类**：`SpiException.Kind` 取自供应链设计的九类（可重试、限流、额度耗尽、鉴权失败、账号冻结、请求非法、业务拒绝、结果未知、不支持），重试、告警、降级由平台按分类处理。
@@ -229,6 +229,7 @@ public interface OrderSubmitCheckExt extends ExtensionPoint {
 - 破坏性改动升大版本，新旧契约并存一个过渡期。
 - 业务包在清单里声明依赖的契约版本范围，加载时校验，不满足则拒绝加载并告警。
 - 每个契约配一套契约测试（TCK），业务包必须继承并通过才能发布。
+- 实现（平台 SPI 计划 R5，变更 platform-spi #232–#236）：`spi/shop-spi-tck` 的基类 `PackageTck`，包模块写一个以 `TckTest` 结尾的子类；`plugins/pom.xml` 的 profile 以 test 范围自动加入 TCK，并在 package 之后（integration-test 阶段）只跑 `*TckTest`、读产物目录里的真实清单，包没有 `*TckTest` 时构建失败。检查项：清单（code、版本、类型、契约范围写法、`plugin.jar`）；服务登记的类存在且能无参实例化；恰好一个 `BusinessPlugin` 且名字等于包 code；类都在一个包根 `com.yuanyuan.plugin|scene|testplugin.<名>` 下；类只用 JDK、第三方库、契约（`com.yuanyuan.spi`，运行时与 TCK 除外）、`Money`、`Quantity`、`com.yuanyuan.common.model`、bmf 与自己包根下的类；描述能取到、稳定、同一契约下 code 唯一；实现的每个契约在 `plugin.spiRequires` 里都有范围，契约版本与描述的 `contractVersion` 都在范围内（主版本相同、不高于编译所用的契约）；能力声明与端口一致（按契约 TCK 交出的 `ContractSpec`：声明的能力对应的端口必须提供，提供了的端口必须声明至少一项对应能力，全集之外的能力名失败；没有规格的契约不能声明能力）。不实现任何契约的提供方（模板包的探针）不要求声明契约范围、不能声明能力。
 
 ## SPI 调用规范
 
@@ -285,7 +286,7 @@ plugins/
     lib/*.jar           # 私有依赖（如 stripe-java），不进平台 classpath
 ```
 
-- 业务包的 Maven 模块只允许依赖 `shop-spi-*` 与自己的第三方库。用 Maven Enforcer 与 ArchUnit 在构建期拦截对平台模块和其他业务包的依赖。
+- 业务包的 Maven 模块只允许依赖 `shop-spi-*` 与自己的第三方库。用 Maven Enforcer 与 ArchUnit 在构建期拦截对平台模块和其他业务包的依赖。实现（平台 SPI 计划 R5，变更 platform-spi #230、#236、#238）：`plugins/pom.xml` 的 profile `bmf-plugin-package`（覆盖 `plugins/` 与 `spi/test-plugins/` 的包）里 Enforcer `plugin-dependencies`：非 test 范围（含传递）的 `com.yuanyuan` 依赖只放行 `shop-spi-*`、`shop-common-core`（`shop-spi-base` 带进来的 Money、Quantity）与 `bmf`，另禁 `shop-spi-runtime`、非 test 范围的 `shop-spi-tck`；TCK 再用 ArchUnit 把包的类能用的平台类收窄到共享白名单；平台一侧 app 的 ArchUnit 规则禁止平台类引用 `com.yuanyuan.plugin|scene|testplugin` 下的类。
 - 平台的 `shop-app` 不再把任何实现加进依赖，只在镜像构建时把选定的业务包目录拷进 `/app/plugins`。
 - 业务包可以放在主仓库的 `plugins/` 目录下，也可以是独立仓库；两种方式产物相同。一期建议都放主仓库，少一套发布流程。
 - 实现（平台 SPI 计划 R2，变更 platform-spi #213–#219）：每个包是 `plugins/<模块>` 下一个 Maven 模块，父 POM `plugins/pom.xml` 配好 `bmf-repackage-maven-plugin` 1.2.0，模块只设 `plugin.code` 并写类型、契约版本范围、是否关键、`privateArtifacts`（第三方库列进它才进 `lib/`）。产物 `target/plugin/<code>-<版本>/`（另有同结构 zip，挂成 `type=zip` 制品，根目录为 `<code>/`）；code 与版本在 `plugin-manifest.json`（bmf 1.2.0 的格式），`plugin.properties` 只放类型、契约范围、是否关键。镜像构建时 `scripts/collect-plugins.sh` 把 `plugins/` 下全部包拷进 `/app/plugins`；模板包 `plugins/_template`（code `template`，不实现契约）也进镜像，作为加载链路的探针。平台集成测试以 test 范围依赖包的 zip 并解压后加载。
@@ -321,13 +322,13 @@ plugins/
 
 需要说明的限制：同一个 JVM 里做不到完全隔离。业务包把内存吃光、写了不响应中断的死循环、调用 `System.exit`，仍然会影响整个应用。对应做法：
 
-- 上线前的 TCK 加一组「坏行为」检查（禁用 `System.exit`、禁止自建线程、禁止反射访问平台类），用静态扫描拦截。
+- 上线前的 TCK 加一组「坏行为」检查（禁用 `System.exit`、禁止自建线程、禁止反射访问平台类），用静态扫描拦截。实现（平台 SPI 计划 R5，变更 platform-spi #237）：semgrep 规则 `.semgrep/spi-package-sandbox.yml`（范围是包的 `src/main`：`plugins/`、`scenes/`、`spi/test-plugins/`），四条：`System.exit` / `Runtime.exit` / `halt`；线程、线程池、定时器、`CompletableFuture.*Async`、`parallelStream`、`StructuredTaskScope`；按字面量类名加载 `com.yuanyuan` 下非契约的类；压制访问检查（`setAccessible(true)`、`trySetAccessible`、`privateLookupIn`）。只认字面量类名，第三方库内部的线程不在扫描能力内。
 - 调用器设计成位置透明：同一个契约将来可以由另一个进程里的业务包实现（远程代理）。一期不做，等出现不可信或资源消耗大的业务包时再启用，平台调用代码不用改。
 
 ### 生命周期
 
 1. **发现**：启动时扫描 `/app/plugins`（环境变量 `SHOP_PLUGINS_DIR`），读清单，校验契约版本范围（清单 `plugin.spiRequires`，如 `shop-spi-payment:[1.0,2.0)`）。
-2. **加载**：建类加载器，实例化，校验能力声明与端口一致、code 唯一。（R1 已做：包复制到工作目录后加载、ServiceLoader 实例化、契约版本范围与 code 唯一；能力声明与端口一致由 R5 的 TCK 校验。变更 platform-spi #207）
+2. **加载**：建类加载器，实例化，校验能力声明与端口一致、code 唯一。（R1 已做：包复制到工作目录后加载、ServiceLoader 实例化、契约版本范围与 code 唯一，变更 platform-spi #207；R5：能力声明与端口一致、「实现的契约必须声明版本范围」在构建期由 TCK 校验，运行时加载不重复，变更 platform-spi #233、#234）
 3. **就绪**：健康检查通过后进入可用状态；状态、版本、最近错误在管理后台可见。
 4. **运行**：启用、停用、配置变更都不需要重启。
 5. **升级**：随镜像发布（R2：镜像构建时收集 `plugins/` 下的包；本机调试可把自己构建的包目录挂到 `/app/plugins`，见 `docs/runbook/spi-plugins.md`）。

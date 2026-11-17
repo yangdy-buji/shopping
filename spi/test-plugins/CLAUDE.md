@@ -13,3 +13,5 @@
 | `plugin-broken` | test-broken | 初始化抛异常的非关键包 |
 
 规则：契约、bmf、Spring、SLF4J 一律 `provided`；第三方库要进 `lib/` 须列在打包插件的 `privateArtifacts`。java-semver 只在这里用。
+
+R5 起与正式包同受 `plugins/pom.xml` profile 里的门禁约束（Enforcer 依赖方向、TCK、semgrep，platform-spi #230–#237）：每个测试包有一个继承 `PackageTck` 的 `<名>PackageTckTest`（测试契约 `EchoProvider` 没有可选能力，不覆盖 `contractSpecs()`）；test-broken 只在初始化时失败，TCK 不初始化包，照常通过。

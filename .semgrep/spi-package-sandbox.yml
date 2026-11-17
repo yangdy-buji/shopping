@@ -1,0 +1,119 @@
+# 项目自定义 Semgrep 规则：包代码的「坏行为」（平台 SPI 计划 R5，变更 platform-spi #237；SPI 规范页「第二层：故障隔离」限制一节）。
+# 包与平台跑在同一个 JVM 里，运行时管不住：调用 System.exit / halt、自建线程与线程池（逃出调用的超时、并发上限、类加载器与 MDC，
+# 调度归平台）、反射访问 com.yuanyuan 下非契约的平台类（白名单外的类会悄悄从平台加载，绕过依赖方向）与压制访问检查。
+# 范围：包的主代码 plugins/、scenes/（R4 起）、spi/test-plugins/ 的 src/main；平台代码不在范围内。
+# 限制：反射规则只认字面量类名；变量拼出来的类名、第三方库内部的线程不在静态扫描能力内（由评审与运行时防护兜底）。
+# 误报：行尾 `// nosemgrep: <规则 id>` 并写明原因，评审时确认。
+# 自测：semgrep --test --metrics=off --config .semgrep/spi-package-sandbox.yml .semgrep/spi-package-sandbox.java
+rules:
+  - id: spi-package-no-system-exit
+    languages: [java]
+    severity: ERROR
+    message: >-
+      Package code must not stop the JVM (System.exit / Runtime.exit / Runtime.halt): packages share the platform JVM.
+      Throw SpiException with a classification instead.
+    metadata:
+      category: reliability
+      references:
+        - docs/design/01-总纲/16-工程与规范/05-商业能力 SPI 与业务身份规范.md
+        - plugins/CLAUDE.md
+    paths:
+      include:
+        - "plugins/**/src/main/**"
+        - "scenes/**/src/main/**"
+        - "spi/test-plugins/**/src/main/**"
+        - "**/spi-package-sandbox.java"
+    pattern-either:
+      - pattern: System.exit(...)
+      - pattern: Runtime.getRuntime().exit(...)
+      - pattern: Runtime.getRuntime().halt(...)
+      - pattern: (Runtime $R).exit(...)
+      - pattern: (Runtime $R).halt(...)
+
+  - id: spi-package-no-threads
+    languages: [java]
+    severity: ERROR
+    message: >-
+      Package code must not create threads, thread pools, timers or async tasks: work outside the calling thread escapes the
+      runtime's timeout, concurrency limit, class loader and MDC, and scheduling belongs to the platform. Return to the caller
+      (adapterState for resumable work) and let the platform schedule.
+    metadata:
+      category: reliability
+      references:
+        - docs/design/01-总纲/16-工程与规范/05-商业能力 SPI 与业务身份规范.md
+        - plugins/CLAUDE.md
+    paths:
+      include:
+        - "plugins/**/src/main/**"
+        - "scenes/**/src/main/**"
+        - "spi/test-plugins/**/src/main/**"
+        - "**/spi-package-sandbox.java"
+    pattern-either:
+      - pattern: new Thread(...)
+      - pattern: new Thread(...) { ... }
+      - pattern: |
+          class $C extends Thread { ... }
+      - pattern: Thread.ofPlatform()
+      - pattern: Thread.ofVirtual()
+      - pattern: Thread.startVirtualThread(...)
+      - pattern: Executors.$M(...)
+      - pattern: new ThreadPoolExecutor(...)
+      - pattern: new ScheduledThreadPoolExecutor(...)
+      - pattern: new ForkJoinPool(...)
+      - pattern: ForkJoinPool.commonPool()
+      - pattern: new Timer(...)
+      - pattern: CompletableFuture.supplyAsync(...)
+      - pattern: CompletableFuture.runAsync(...)
+      - pattern: StructuredTaskScope.open(...)
+      - pattern: $X.parallelStream()
+
+  - id: spi-package-no-platform-reflection
+    languages: [java]
+    severity: ERROR
+    message: >-
+      Package code must not load platform classes by name: only contracts (com.yuanyuan.spi, not .runtime / .tck),
+      Money, Quantity, com.yuanyuan.common.model and bmf are shared with packages. Depend on the contract instead.
+    metadata:
+      category: maintainability
+      references:
+        - docs/design/01-总纲/16-工程与规范/05-商业能力 SPI 与业务身份规范.md
+        - plugins/CLAUDE.md
+    paths:
+      include:
+        - "plugins/**/src/main/**"
+        - "scenes/**/src/main/**"
+        - "spi/test-plugins/**/src/main/**"
+        - "**/spi-package-sandbox.java"
+    patterns:
+      - pattern-either:
+          - pattern: Class.forName($NAME, ...)
+          - pattern: $L.loadClass($NAME, ...)
+          - pattern: $LOOKUP.findClass($NAME)
+          - pattern: ServiceLoader.load(Class.forName($NAME, ...), ...)
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: ^"com\.yuanyuan\.(?!(spi\.(?!runtime\.|tck\.)|common\.Money"|common\.Quantity"|common\.model\.|bmf\.|plugin\.|scene\.|testplugin\.))
+
+  - id: spi-package-no-suppress-access-checks
+    languages: [java]
+    severity: ERROR
+    message: >-
+      Package code must not suppress Java access checks (setAccessible / trySetAccessible / privateLookupIn): objects the
+      platform hands to a package (CallContext, credentials, token cache) are platform implementations, reflecting into them
+      reaches non-contract platform classes.
+    metadata:
+      category: security
+      references:
+        - docs/design/01-总纲/16-工程与规范/05-商业能力 SPI 与业务身份规范.md
+        - plugins/CLAUDE.md
+    paths:
+      include:
+        - "plugins/**/src/main/**"
+        - "scenes/**/src/main/**"
+        - "spi/test-plugins/**/src/main/**"
+        - "**/spi-package-sandbox.java"
+    pattern-either:
+      - pattern: $X.setAccessible(true)
+      - pattern: $X.trySetAccessible()
+      - pattern: AccessibleObject.setAccessible($A, true)
+      - pattern: MethodHandles.privateLookupIn(...)

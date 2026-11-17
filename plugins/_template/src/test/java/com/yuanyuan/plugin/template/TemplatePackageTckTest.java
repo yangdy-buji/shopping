@@ -2,32 +2,29 @@ package com.yuanyuan.plugin.template;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.yuanyuan.bmf.plugin.BusinessPlugin;
-import com.yuanyuan.spi.CapabilityProvider;
 import com.yuanyuan.spi.HealthStatus;
+import com.yuanyuan.spi.tck.PackageTck;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.List;
-import java.util.ServiceLoader;
 import org.junit.jupiter.api.Test;
 
 /**
- * 包的最小契约检查（平台 SPI 计划 R2）：运行时靠 ServiceLoader 发现包里的 {@link CapabilityProvider} 与 {@link BusinessPlugin}，
- * 这里按同样方式找一遍。R5 的 {@code shop-spi-tck} 落地后改为继承 TCK 基类（描述、能力声明与端口一致、契约版本范围）。
+ * 模板包的契约测试：继承 {@link PackageTck}（清单、服务登记、包名、依赖、描述、契约版本范围、能力与端口；平台 SPI 计划 R5）。
+ * 类名以 {@code TckTest} 结尾，由 plugins/pom.xml 的 {@code plugin-tck} 执行在 package 之后运行。
+ *
+ * <p>模板不实现契约、不声明能力，所以不覆盖 {@code contractSpecs()}；实现了契约的包覆盖它，交出该契约的 {@code ContractSpec}。
  */
-class TemplatePackageTckTest {
+class TemplatePackageTckTest extends PackageTck {
 
     @Test
-    void providerIsRegisteredForServiceLoaderWithAValidDescriptor() {
-        List<CapabilityProvider> providers = ServiceLoader.load(CapabilityProvider.class).stream()
-                .map(ServiceLoader.Provider::get)
-                .filter(p -> p.getClass().getPackageName().equals(TemplateProvider.class.getPackageName()))
-                .toList();
-
-        assertThat(providers).singleElement().isInstanceOf(TemplateProvider.class);
-        assertThat(providers.getFirst().descriptor().code()).isEqualTo(TemplateProvider.CODE);
-        assertThat(providers.getFirst().descriptor().contractMajor()).isEqualTo(1);
+    void providerIsTheTemplateProbe() {
+        assertThat(packageUnderTest().providers()).singleElement().isInstanceOf(TemplateProvider.class);
+        assertThat(packageUnderTest().providers().getFirst().descriptor().code())
+                .isEqualTo(TemplateProvider.CODE);
+        assertThat(packageUnderTest().code()).isEqualTo("template");
+        assertThat(packageUnderTest().type()).isEqualTo("connector");
+        assertThat(packageUnderTest().spiRequires()).isEmpty();
     }
 
     @Test
@@ -37,15 +34,5 @@ class TemplatePackageTckTest {
 
         assertThat(health.state()).isEqualTo(HealthStatus.State.UP);
         assertThat(health.checkedAt()).isEqualTo(now);
-    }
-
-    @Test
-    void packageDeclaresExactlyOneBusinessPluginForThePluginManager() {
-        List<BusinessPlugin> plugins = ServiceLoader.load(BusinessPlugin.class).stream()
-                .map(ServiceLoader.Provider::get)
-                .filter(p -> p instanceof TemplatePlugin)
-                .toList();
-
-        assertThat(plugins).singleElement().extracting(BusinessPlugin::getName).isEqualTo("template");
     }
 }

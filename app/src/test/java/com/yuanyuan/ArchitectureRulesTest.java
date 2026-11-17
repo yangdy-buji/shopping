@@ -47,6 +47,18 @@ class ArchitectureRulesTest {
     }
 
     @Test
+    void platformMustNotReferencePackageClasses() {
+        JavaClasses fixture = new ClassFileImporter().importPackages("fixture.arch");
+        ArchRule rule = ArchitectureRules.forRoot("fixture.arch").stream()
+                .filter(r -> r.getDescription().startsWith("平台模块不得引用任何包里的类"))
+                .findFirst()
+                .orElseThrow();
+        String report = rule.evaluate(fixture).getFailureReport().toString();
+        assertThat(rule.evaluate(fixture).hasViolation()).isTrue();
+        assertThat(report).contains("PluginLeak").contains("DemoProvider").doesNotContain("Class <fixture.arch.plugin");
+    }
+
+    @Test
     void readOnlyDataSourceRuleFlagsOnlyOtherModules() {
         JavaClasses fixture = new ClassFileImporter().importPackages("fixture.arch");
         ArchRule rule = ArchitectureRules.forRoot("fixture.arch").stream()
