@@ -319,7 +319,7 @@ B5、B6 结果（2026-11-17）：B5 合并后 bmf `mvn -B clean verify` 266 个�
 
 ## 波次 2：运行时接入 shopping
 
-#### R1 新建 `shop-spi-runtime`
+#### R1 新建 `shop-spi-runtime`（进行中）
 
 - **目标**：平台代码有统一的 SPI 调用入口，能从目录加载包。
 - **前置**：A1、A2、B6。
