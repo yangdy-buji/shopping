@@ -42,6 +42,7 @@
 | `GATEWAY_OPS_ALLOW` | `127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16` | ops 主机允许的来源（逗号分隔） |
 | `GATEWAY_OPEN_RATE` / `GATEWAY_OPEN_BURST` | `10r/s` / `20` | 开放接口（`/open/*`、`/skills/*`、`/.well-known/agent-skills.json`、`/llms.txt`）按来源 IP 限流，旧端口与域名方式共用一个区，超限 429；Webhook 不限流（review 跟进 D #203） |
 | `GATEWAY_GO_RATE` / `GATEWAY_GO_BURST` | `10r/s` / `20` | 短链跳转（`go.{base}` 的短码与旧端口 8000 的 `/go/`）按来源 IP 限流，超限 429（平台 SPI C1）；`/bio` 不限 |
+| `GATEWAY_BROWSE_RATE` / `GATEWAY_BROWSE_BURST`、`GATEWAY_TRADE_RATE` / `GATEWAY_TRADE_BURST`、`GATEWAY_BUSY_RETRY_AFTER` | `100r/s` / `200`、`200r/s` / `400`、`10` | 防洪：买家站浏览桶与交易桶（全站合计，`www` 与旧端口 8000 共用），超限 429 + `Retry-After`（平台 SPI C2，见 [prod-docker.md](prod-docker.md)“防洪”） |
 | `GATEWAY_REALIP_FROM` | `127.0.0.1`（prod.env 为 Docker 网桥 + Cloudflare 网段） | 网关只信任这些上游的 X-Forwarded-For（逗号分隔，渲染脚本逐个生成 `set_real_ip_from`） |
 
 推导出的值与使用方：

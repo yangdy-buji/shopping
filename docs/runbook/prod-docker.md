@@ -120,6 +120,36 @@ set -a; . deploy/env/prod.env; set +a; docker compose --profile app --profile ob
 
 web / worker 上限 2048MB，堆 55%（`JAVA_HEAP_PERCENT`）、元空间上限 320MB、代码缓存上限 128MB；预期占用约 1.7GB，最坏约 1.9GB。容器被 OOM 杀掉（`shop-restart-loop`）或压测时用 NativeMemoryTracking 复核：`JAVA_EXTRA_OPTS` 由部署时的 shell 环境传入（compose 插值，优先于 env 文件），例如 `JAVA_EXTRA_OPTS=-XX:NativeMemoryTracking=summary scripts/deploy-prod.sh ...`，然后 `docker exec <容器> jcmd 1 VM.native_memory summary`。NMT 本身多占约 5–10% 内存，查完去掉重新部署。
 
+### 防洪：浏览桶与交易桶（平台 SPI C2，设计变更 platform-spi #111）
+
+AWS 就绪前生产是单台主机、一个 web 实例，没有扩容手段。帖子爆了时，网关把买家站的动态请求分成两个**全站合计**的限流桶（`deploy/docker/nginx/templates/gateway.conf.template`），浏览流量打满自己的桶后返回 429，下单与支付仍走自己的桶：
+
+| 桶 | 包含的请求 | 超限应答 |
+| --- | --- | --- |
+| 浏览 `shop_browse` | 页面：首页 `/`、商品 `/p/*`、类目 `/c/*`、搜索 `/search`；接口：`/api/buyer/v1/` 下的 `catalog`、`product-families`、`offers`、`site`、`promotions` | 页面返回静态的稍后重试页（英文，按 `Retry-After` 自动刷新，`noindex`）；接口返回 JSON `{"code":"COMMON_RATE_LIMITED",…}`，与后端错误体同构，买家站照常显示 message。都带 `Retry-After` |
+| 交易 `shop_trade` | 页面：`/cart`、`/checkout*`、`/pay`、`/orders*`；接口：`cart`、`purchase-limits`、`checkout`、`orders`、`payment-methods` | 同上 |
+| 不进桶 | 登录与账户、售后、客服、隐私、静态资源 `/_next/static/`、`/healthz` 等其余请求 | 与之前相同 |
+
+- 键是常量，不按 IP：洪峰来自大量不同 IP，按 IP 限流挡不住；单个 IP 的抓取与滥用交给 Cloudflare WAF 的按 IP 限流与机器人控制（引流页「机器人与链接预览爬虫」）。旧端口 8000 与 `www` 共用同一对桶。
+- 只拦网关自己产生的 429：后端返回的 429（OTP 频率、风控）原样透传。
+
+| 环境变量（`compose.yaml` gateway，写进 `deploy/env/prod.env` 即覆盖） | 缺省 | 含义 |
+| --- | --- | --- |
+| `GATEWAY_BROWSE_RATE` / `GATEWAY_BROWSE_BURST` | `100r/s` / `200` | 浏览桶每秒放行的平均请求数与瞬时突发（突发内不排队，直接放行；超出立刻 429） |
+| `GATEWAY_TRADE_RATE` / `GATEWAY_TRADE_BURST` | `200r/s` / `400` | 交易桶；应高于浏览桶（低于时网关启动日志告警） |
+| `GATEWAY_BUSY_RETRY_AFTER` | `10` | 429 的 `Retry-After` 秒数，稍后重试页按它自动刷新 |
+
+**缺省值怎么来的**：本机压测（`docs/perf/iteration-4.md`）2 核 web 的拐点约 300–350 后端请求/秒。生产单 web 实例取保守值：一次浏览请求平均带出约 2–3 次后端调用（服务端渲染的商品页调详情、价格、评价摘要等；增量静态化命中时为 0），浏览桶 100 次/秒 ≈ 200–300 后端请求/秒，正好在拐点以下；交易请求平时只占约 10–30%，交易桶 200 次/秒只是防失控的上限，保证浏览打满时下单与支付不被挤掉。列表页 `Link` 进入视口会预取商品页，也算浏览请求，超限时预取静默失败、不影响点击。
+
+**调整方法**：
+
+1. 判断：Grafana 的网关日志（`limit_req` 告警级日志 `limiting requests, excess … zone "shop_browse"`）与买家站 429 比例；后端 p95 与 CPU 同时看。
+2. 改 `deploy/env/prod.env`（如 `GATEWAY_BROWSE_RATE=150r/s`），然后只重建网关：`set -a; . deploy/env/prod.env; set +a; docker compose up -d --no-deps --force-recreate gateway`（或下次 `deploy-prod.sh` 自动带上）。网关启动日志 `40-shop-gateway: 已生成 …防洪浏览桶 … 交易桶 …` 显示生效值；格式不对（只允许 `数字r/s`、`数字r/m`）时网关拒绝启动、旧容器不受影响。
+3. 方向：后端 CPU 与 p95 有余量而 429 多 → 调高浏览桶；后端已经吃紧 → 调低浏览桶、交易桶不动。类生产压测（目标 600 请求/秒、10 单/秒）完成后按实测拐点的 60–70% 重定两个值。
+4. 预知的大流量（定时发帖）：提前预热商品页缓存；只在后端确有余量时临时调高浏览桶，结束后改回。
+
+本机验证（2026-11-16）：`scripts/ops/gateway-domain-check.sh --certs ~/.config/yuanyuan/certs/vsmall.cc --prefix gwc2` 的 F 节（浏览桶 `1r/m`、突发 1，交易桶 `1r/m`、突发 8）：第 3 个浏览请求起接口 429 JSON（`application/json`、`Retry-After: 7`）、`/p/`、`/c/`、`/search`、`/` 返回稍后重试页（带 HSTS），旧端口 8000 同一桶也 429；此时购物车、加购、建结算会话、支付、支付方式接口与 `/cart`、`/checkout`、`/pay` 页面仍 200；登录、账户页、静态资源不进桶；交易桶第 10 个请求才 429；admin 不受影响。全脚本 124 / 124 通过。
+
 ## 6. 备份与恢复
 
 设计（非功能与安全基线 §9）：MySQL RPO ≤ 5 分钟、RTO ≤ 2 小时，备份保留 14 天，上线前演练一次、之后每季度一次。Docker 阶段的对应做法：

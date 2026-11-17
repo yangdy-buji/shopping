@@ -153,5 +153,57 @@ class GoShortLinkSiteTest(unittest.TestCase):
                 render(**extra)
 
 
+class FloodBucketsTest(unittest.TestCase):
+    """防洪两个桶（平台 SPI C2）：浏览桶与交易桶为全站合计（常量键），买家站与旧端口 8000 都生效，超限 JSON / 静态页 429。"""
+
+    BROWSE_API = "location ~ ^/api/buyer/v1/(catalog|product-families|offers|site|promotions)(/|$) { limit_req zone=shop_browse burst=200 nodelay; error_page 429 = @shop_busy_json;"
+    TRADE_API = "location ~ ^/api/buyer/v1/(cart|purchase-limits|checkout|orders|payment-methods)(/|$) { limit_req zone=shop_trade burst=400 nodelay; error_page 429 = @shop_busy_json;"
+    BROWSE_PAGES = "location ~ ^/(p/|c/|search(/|$))   { limit_req zone=shop_browse burst=200 nodelay; error_page 429 = @shop_busy_page;"
+    TRADE_PAGES = "location ~ ^/(cart|checkout|pay|orders)(/|$) { limit_req zone=shop_trade burst=400 nodelay; error_page 429 = @shop_busy_page;"
+
+    def setUp(self):
+        self.conf = render()
+
+    def test_zones_are_site_wide_with_trade_above_browse_by_default(self):
+        self.assertRegex(self.conf, r"map \$host \$shop_flood_key \{\s*default site;\s*\}")
+        self.assertIn("limit_req_zone $shop_flood_key zone=shop_browse:1m rate=100r/s;", self.conf)
+        self.assertIn("limit_req_zone $shop_flood_key zone=shop_trade:1m rate=200r/s;", self.conf)
+
+    def test_buyer_site_and_legacy_port_have_both_buckets_and_busy_responses(self):
+        for marker in (r"server_name www\.a\.test;", r"listen 8000;"):
+            block = block_for(self.conf, marker)
+            for loc in (self.BROWSE_API, self.TRADE_API, self.BROWSE_PAGES, self.TRADE_PAGES):
+                self.assertIn(loc, block, marker)
+            self.assertIn("location = /                      { limit_req zone=shop_browse", block)
+            self.assertIn("location @shop_busy_json {", block)
+            self.assertIn('"code":"COMMON_RATE_LIMITED"', block)
+            self.assertIn("location @shop_busy_page {", block)
+            self.assertIn("add_header Retry-After 10 always;", block)
+            self.assertIsNone(re.search(r"^\s*proxy_intercept_errors", block, re.M), "不得拦截后端自己的 429")
+
+    def test_other_hosts_have_no_flood_buckets(self):
+        for marker in (r"server_name admin\.a\.test;", r"server_name open\.a\.test;", r"server_name go\.a\.test;", r"listen 8001;"):
+            block = block_for(self.conf, marker)
+            self.assertNotIn("shop_browse", block, marker)
+            self.assertNotIn("shop_trade", block, marker)
+
+    def test_thresholds_are_configurable(self):
+        conf = render(GATEWAY_BROWSE_RATE="1r/m", GATEWAY_BROWSE_BURST="1", GATEWAY_TRADE_RATE="6000r/m", GATEWAY_TRADE_BURST="9",
+                      GATEWAY_BUSY_RETRY_AFTER="30")
+        self.assertIn("zone=shop_browse:1m rate=1r/m;", conf)
+        self.assertIn("zone=shop_trade:1m rate=6000r/m;", conf)
+        www = block_for(conf, r"server_name www\.a\.test;")
+        self.assertIn("limit_req zone=shop_browse burst=1 nodelay;", www)
+        self.assertIn("limit_req zone=shop_trade burst=9 nodelay;", www)
+        self.assertIn("add_header Retry-After 30 always;", www)
+        self.assertIn('content="30"', www)
+
+    def test_invalid_thresholds_are_rejected(self):
+        for extra in ({"GATEWAY_BROWSE_RATE": "1r/s;include /etc/passwd"}, {"GATEWAY_TRADE_RATE": "fast"}, {"GATEWAY_BROWSE_BURST": "-1"},
+                      {"GATEWAY_TRADE_BURST": "1234567"}, {"GATEWAY_BUSY_RETRY_AFTER": "0"}, {"GATEWAY_BUSY_RETRY_AFTER": "3601"}):
+            with self.subTest(extra=extra), self.assertRaises(subprocess.CalledProcessError):
+                render(**extra)
+
+
 if __name__ == "__main__":
     unittest.main()

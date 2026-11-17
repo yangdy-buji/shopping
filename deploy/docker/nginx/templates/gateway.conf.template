@@ -37,6 +37,17 @@ limit_req_zone $binary_remote_addr zone=shop_open:10m rate=${GW_OPEN_RATE};
 # 短链跳转（go.{base} 的短码与旧端口 8000 的 /go/；平台 SPI C1）按来源 IP 限流，速率与突发 GATEWAY_GO_RATE / GATEWAY_GO_BURST（缺省 10r/s、20），
 # 超限 429：发帖后预览爬虫与机器人集中抓取时不拖垮后端（引流页「风险与应对」）
 limit_req_zone $binary_remote_addr zone=shop_go:10m rate=${GW_GO_RATE};
+# 防洪（平台 SPI C2；引流页「风险与应对」、评审页 B4）：单机阶段没有扩容手段，买家站动态请求分两个全站合计的桶，浏览流量打满时
+# 下单与支付仍有自己的额度。键是常量（不按 IP）：发帖带来的洪峰来自大量不同 IP，按 IP 限流挡不住；单个 IP 的滥用由 Cloudflare WAF
+# 按 IP 限流与机器人控制处理。旧端口与域名方式共用同一对桶（同一台后端的容量）。阈值与调整见 docs/runbook/prod-docker.md“防洪”
+#   浏览桶 shop_browse：首页、商品详情 /p/、类目 /c/、搜索 /search 页面，接口 catalog / product-families / offers / site / promotions
+#   交易桶 shop_trade ：购物车 /cart、结算 /checkout、支付 /pay、订单 /orders 页面，接口 cart / purchase-limits / checkout / orders / payment-methods
+# 其余买家站请求（登录、账户、售后、客服、静态资源等）不进桶，与之前相同
+map $host $shop_flood_key {
+    default site;
+}
+limit_req_zone $shop_flood_key zone=shop_browse:1m rate=${GW_BROWSE_RATE};
+limit_req_zone $shop_flood_key zone=shop_trade:1m rate=${GW_TRADE_RATE};
 limit_req_status 429;
 limit_req_log_level warn;
 # 不在 Server 头暴露 nginx 版本（迭代 4 ZAP 基线扫描 10036）

@@ -10,8 +10,9 @@
 
 - **泳道 A 业务身份**：A1 `shop-spi-base`（PR #43）、A2 业务身份注册表与解析器（platform-config `BizIdentityApi`，表 biz_identity 预置 6 个身份，后台只读列表 `/api/admin/v1/system/biz-identities`，PR #48）已完成。下一步 A3 订单写入 `biz_code`（交易模块调用 `BizIdentityApi.resolve`；发货节点用 `ShipNodeType.parse(warehouse.type)`）。遗留：platform-spi #3——契约值对象 Money、Quantity 在 `com.yuanyuan.common` 包，运行时共享白名单不能只放行 `com.yuanyuan.spi.`（R 泳道定）；#5——库存加供应商仓类型（S1）时取值须叫 `SUPPLIER`；#8——业务身份列表暂用 system:config 权限，R6 编辑界面再定专用权限码。
 - **C1 短链站点 go.{base}**（2026-11-16，PR #42，设计变更 platform-spi #110）：网关新增 `go.{base}`，短码改写到后端 `/go/{短码}`（每 IP 限流、不带 Cookie），`/bio` 到买家站，其余 404；本机临时网关检查全部通过。后端短链接口在 K1，之前访问短码得到应用的 404。dev 未开域名方式，dev 上只有旧端口 `/go/` 可验。
-- **C 下一步**：C2 单机防洪（浏览类与交易类两个限流桶）。
-- **需要你处理**：Cloudflare 加 `go` 的 A 记录（橙云，见 `docs/runbook/domains.md` 第 5 节）；本机用域名方式访问时 SwitchHosts 方案补上 `go.*` 主机名（`gen-local-certs.sh` 打印的 hosts 行已包含）。
+- **C2 单机防洪**（2026-11-16，设计变更 platform-spi #111）：网关把买家站动态请求分成浏览桶与交易桶（全站合计，`www` 与旧端口 8000 共用），浏览打满时页面返回稍后重试页、接口返回 JSON 429（带 `Retry-After`），交易仍放行。缺省 100r/s / 200r/s 是按本机压测拐点推算的保守值，类生产压测后按 `docs/runbook/prod-docker.md`「防洪」重定。
+- **C 下一步**：泳道 C 完成；K1 按 `/go/{code}` 实现短链接口。
+- **需要你处理**：类生产压测后确认防洪阈值；Cloudflare 为 `www` 配按 IP 限流与机器人控制（全站桶不按 IP，单 IP 抓取靠 WAF）；Cloudflare 加 `go` 的 A 记录（橙云，见 `docs/runbook/domains.md` 第 5 节）；本机用域名方式访问时 SwitchHosts 方案补上 `go.*` 主机名（`gen-local-certs.sh` 打印的 hosts 行已包含）。
 
 ## 平台 SPI 计划进度（bmf 泳道，2026-11-16）
 
