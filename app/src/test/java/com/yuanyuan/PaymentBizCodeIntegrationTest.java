@@ -342,14 +342,15 @@ class PaymentBizCodeIntegrationTest {
         }
         Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
         Money m = Money.usd("1.00");
+        // 按旧签名的字段构造（bizCode 为 null，紧凑构造器归一为空串），序列化后去掉 bizCode 即 A4 之前的 JSON
         List<DomainEvent> constructed = List.of(
-                new PaymentActionRequired("e1", "P1", now, "PAY1", "P1", "TXN1", 7L, "self.vsmall.2c"),
+                new PaymentActionRequired("e1", "P1", now, "PAY1", "P1", "TXN1", 7L, null),
                 new DisputeOpened(
-                        "e2", "D1", now, "D1", "PAY1", "P1", "TXN1", m, "fraudulent", now, 7L, "self.vsmall.2c"),
-                new DisputeClosed("e3", "D1", now, "D1", "PAY1", "P1", "TXN1", "WON", m, "self.vsmall.2c"),
+                        "e2", "D1", now, "D1", "PAY1", "P1", "TXN1", m, "fraudulent", now, 7L, null),
+                new DisputeClosed("e3", "D1", now, "D1", "PAY1", "P1", "TXN1", "WON", m, null),
                 new EarlyFraudWarningReceived(
-                        "e4", "W1", now, "PAY1", "P1", "TXN1", "W1", "made_with_stolen_card", 7L, "self.vsmall.2c"),
-                new DisputeEvidenceDue("e5", "D1", now, "D1", "P1", m, "fraudulent", now, false, "self.vsmall.2c"));
+                        "e4", "W1", now, "PAY1", "P1", "TXN1", "W1", "made_with_stolen_card", 7L, null),
+                new DisputeEvidenceDue("e5", "D1", now, "D1", "P1", m, "fraudulent", now, false, null));
         for (DomainEvent e : constructed) {
             String json = eventSerializer.serialize(e).toString().replace(",\"bizCode\":\"\"", "");
             assertLegacyAndTagged(json, e.getClass());

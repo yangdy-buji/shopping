@@ -25,8 +25,9 @@ import org.junit.jupiter.api.Test;
  * <ul>
  *   <li>事件契约库（{@code com.yuanyuan.events..}）与各模块 api 包里带 {@code bizCode} 组件的 record 只声明规范构造器——
  *       A3–A6 保留的“bizCode 传空串”的旧签名构造器已删除，不得加回（缺失字段由紧凑构造器归一为空串，旧 JSON 仍可反序列化）。
- *   <li>全仓库（主代码与测试）不得以字面量空串作为这些 record 构造的最后一个实参（形如 OrderPaid 构造末参写空串字面量）：
- *       主代码传单据上的业务身份（与订单无关的用变量，值可以为空），测试传一个真实身份。
+ *   <li>全仓库（主代码与测试）不得以字面量空串作为这些 record 构造的最后一个实参（形如 OrderPaid 构造末参写空串字面量）；
+ *       主代码也不得以字面量 null 作为末参：主代码传单据上的业务身份（与订单无关的用变量，值可以为空）。测试传一个真实身份；
+ *       只有模拟“没有身份”的事件（A3–A6 之前登记的旧事件、与订单无关的提现流水）时传 null（紧凑构造器归一为空串）。
  * </ul>
  */
 class BizCodeConstructorGuardTest {
@@ -63,13 +64,14 @@ class BizCodeConstructorGuardTest {
                     scanned++;
                     List<String> args = arguments(src, m.end() - 1);
                     String last = args.isEmpty() ? "" : args.get(args.size() - 1);
-                    if (last.equals("\"\"")) {
+                    boolean main = p.toString().contains("/src/main/");
+                    if (last.equals("\"\"") || (main && last.equals("null"))) {
                         int line = (int) src.substring(0, m.start())
                                         .chars()
                                         .filter(c -> c == '\n')
                                         .count()
                                 + 1;
-                        problems.add("%s:%d new %s(..., \"\")".formatted(root.relativize(p), line, m.group(1)));
+                        problems.add("%s:%d new %s(..., %s)".formatted(root.relativize(p), line, m.group(1), last));
                     }
                 }
             }
