@@ -185,7 +185,8 @@ public class OrderCloseService {
                     o.sellerId,
                     reason.name(),
                     false,
-                    OrderEvents.lines(orders.itemsOf(o.orderNo))));
+                    OrderEvents.lines(orders.itemsOf(o.orderNo)),
+                    o.bizCode));
         }
         return true;
     }

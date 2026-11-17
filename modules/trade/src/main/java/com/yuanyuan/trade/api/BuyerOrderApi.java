@@ -107,7 +107,10 @@ public interface BuyerOrderApi {
             String sessionId,
             String deviceId) {}
 
-    /** @param statusText 按买家视角的阶段文案 */
+    /**
+     * @param statusText 按买家视角的阶段文案
+     * @param bizCode 子单业务身份编码（平台 SPI 计划 A3）
+     */
     record OrderCardView(
             String orderNo,
             String parentOrderNo,
@@ -116,7 +119,22 @@ public interface BuyerOrderApi {
             List<LineView> lines,
             Money payAmount,
             List<ActionView> actions,
-            Instant createdAt) {}
+            Instant createdAt,
+            String bizCode) {
+
+        /** 追加业务身份前的构造器（bizCode 为空串；平台 SPI 计划 A3）。 */
+        public OrderCardView(
+                String orderNo,
+                String parentOrderNo,
+                OrderStatus status,
+                String statusText,
+                List<LineView> lines,
+                Money payAmount,
+                List<ActionView> actions,
+                Instant createdAt) {
+            this(orderNo, parentOrderNo, status, statusText, lines, payAmount, actions, createdAt, "");
+        }
+    }
 
     /**
      * @param notPayableReason 如 CLOSED / PAID / DEADLINE_PASSED

@@ -8837,6 +8837,9 @@
               "$ref": "#/components/schemas/ActionResponse"
             }
           },
+          "bizCode": {
+            "type": "string"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -8872,6 +8875,9 @@
             "items": {
               "$ref": "#/components/schemas/ActionResponse"
             }
+          },
+          "bizCode": {
+            "type": "string"
           },
           "closeReason": {
             "type": "string"

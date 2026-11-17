@@ -15,6 +15,12 @@ import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.events.fulfillment.OrderShipped;
 import com.yuanyuan.events.product.OfferChanged;
+import com.yuanyuan.events.trade.OrderAddressChanged;
+import com.yuanyuan.events.trade.OrderCancelRequested;
+import com.yuanyuan.events.trade.OrderClosed;
+import com.yuanyuan.events.trade.OrderCompleted;
+import com.yuanyuan.events.trade.OrderCreated;
+import com.yuanyuan.events.trade.OrderPaid;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -303,6 +309,61 @@ class AppIntegrationTest {
                 .isEqualTo(FulfillmentType.PHYSICAL);
 
         assertThat(eventSerializer.serialize(e).toString()).contains("\"deliveryBy\":\"SELLER\"");
+    }
+
+    /**
+     * 交易事件加 bizCode（平台 SPI 计划 A3，变更 platform-spi #12）后，A3 之前登记、尚未投递的事件仍能消费：夹具是 dev 库
+     * EVENT_PUBLICATION 里改动前的真实 serialized_event（不含 bizCode），经 Modulith 实际使用的 EventSerializer 反序列化为空串、不抛异常；
+     * 新格式往返保留 bizCode（Jackson 仍选规范构造器，而不是保留的旧签名构造器）。
+     */
+    @Test
+    void tradeEventsRegisteredBeforeBizCodeStillDeserialize() throws Exception {
+        List<Class<? extends DomainEvent>> types = List.of(
+                OrderCreated.class,
+                OrderPaid.class,
+                OrderClosed.class,
+                OrderCompleted.class,
+                OrderCancelRequested.class,
+                OrderAddressChanged.class);
+        for (Class<? extends DomainEvent> type : types) {
+            String json;
+            try (var in = getClass().getResourceAsStream("/events/pre-biz-code/" + type.getSimpleName() + ".json")) {
+                assertThat(in).as(type.getSimpleName()).isNotNull();
+                json = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            }
+            assertThat(json).doesNotContain("bizCode");
+            DomainEvent legacy = eventSerializer.deserialize(json, type);
+            assertThat(legacy.eventId()).as(type.getSimpleName()).isNotBlank();
+            assertThat(bizCodeOf(legacy)).as(type.getSimpleName()).isEmpty();
+
+            DomainEvent tagged = eventSerializer.deserialize(
+                    json.substring(0, json.length() - 1) + ",\"bizCode\":\"self.vsmall.2c\"}", type);
+            assertThat(bizCodeOf(tagged)).as(type.getSimpleName()).isEqualTo("self.vsmall.2c");
+            DomainEvent roundTrip = eventSerializer.deserialize(
+                    eventSerializer.serialize(tagged).toString(), type);
+            assertThat(roundTrip).as(type.getSimpleName()).isEqualTo(tagged);
+        }
+        OrderPaid paid = eventSerializer.deserialize(
+                new String(
+                        getClass()
+                                .getResourceAsStream("/events/pre-biz-code/OrderPaid.json")
+                                .readAllBytes(),
+                        java.nio.charset.StandardCharsets.UTF_8),
+                OrderPaid.class);
+        assertThat(paid.payAmount()).isNotNull();
+        assertThat(paid.lines()).isNotEmpty();
+    }
+
+    private static String bizCodeOf(DomainEvent e) {
+        return switch (e) {
+            case OrderCreated x -> x.bizCode();
+            case OrderPaid x -> x.bizCode();
+            case OrderClosed x -> x.bizCode();
+            case OrderCompleted x -> x.bizCode();
+            case OrderCancelRequested x -> x.bizCode();
+            case OrderAddressChanged x -> x.bizCode();
+            default -> throw new IllegalArgumentException(e.getClass().getName());
+        };
     }
 
     @Test

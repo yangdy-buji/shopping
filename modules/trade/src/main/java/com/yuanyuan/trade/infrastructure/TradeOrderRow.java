@@ -20,6 +20,9 @@ public class TradeOrderRow {
     public Long sellerId;
     public Long shopId;
     public String orderType;
+    /** 业务身份编码（下单时写入，之后不变；平台 SPI 计划 A3）。V202612229010 之前的行已回填。 */
+    public String bizCode;
+
     public FulfillmentType fulfillmentType;
     public String billingMode;
     public String splitKey;

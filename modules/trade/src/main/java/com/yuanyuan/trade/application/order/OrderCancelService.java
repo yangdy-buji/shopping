@@ -156,7 +156,8 @@ class OrderCancelService {
                 o.sellerId,
                 itemIds,
                 reason.name(),
-                requestNo));
+                requestNo,
+                o.bizCode));
         if (ops) {
             Map<String, Object> detail = new LinkedHashMap<>();
             detail.put("requestNo", requestNo);

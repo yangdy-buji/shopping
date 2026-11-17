@@ -17,6 +17,7 @@ import java.util.Map;
  * @param refundedAmount 子单累计已退（trade_order.refunded_amount，退款账本合计，含改地址差额退款；变更 iteration-5 #742）
  * @param cancelRequested 付款后取消已发起、子单仍待发货（取消处理中；与 subText “Cancellation requested” 同一判定）
  * @param returningToSender 承运商正把包裹退回发件人（自动完成暂停原因 RETURN_TO_SENDER 未解除；变更 iteration-5 #746）
+ * @param bizCode 子单业务身份编码（trade_order.biz_code，如 self.vsmall.2c；平台 SPI 计划 A3），只展示不参与判定
  */
 public record OrderDetailView(
         String orderNo,
@@ -39,7 +40,56 @@ public record OrderDetailView(
         Map<String, String> orderExtAttrs,
         Money refundedAmount,
         boolean cancelRequested,
-        boolean returningToSender) {
+        boolean returningToSender,
+        String bizCode) {
+
+    /** 追加业务身份前的构造器（bizCode 为空串；平台 SPI 计划 A3）。 */
+    public OrderDetailView(
+            String orderNo,
+            String parentOrderNo,
+            long sellerId,
+            OrderStatus status,
+            String statusText,
+            String subText,
+            List<TimelineEntry> timeline,
+            ReceiverSnapshot receiver,
+            List<LineView> lines,
+            PriceBreakdownView price,
+            List<PackageBrief> packages,
+            String paymentMethodBrief,
+            Instant payDeadline,
+            Instant createdAt,
+            Instant paidAt,
+            CloseReason closeReason,
+            List<ActionView> actions,
+            Map<String, String> orderExtAttrs,
+            Money refundedAmount,
+            boolean cancelRequested,
+            boolean returningToSender) {
+        this(
+                orderNo,
+                parentOrderNo,
+                sellerId,
+                status,
+                statusText,
+                subText,
+                timeline,
+                receiver,
+                lines,
+                price,
+                packages,
+                paymentMethodBrief,
+                payDeadline,
+                createdAt,
+                paidAt,
+                closeReason,
+                actions,
+                orderExtAttrs,
+                refundedAmount,
+                cancelRequested,
+                returningToSender,
+                "");
+    }
 
     /** 追加退款与进度事实前的构造器（已退按 0、无进行中的取消与退回）。 */
     public OrderDetailView(
@@ -82,7 +132,8 @@ public record OrderDetailView(
                 orderExtAttrs,
                 Money.zero(),
                 false,
-                false);
+                false,
+                "");
     }
 
     public record TimelineEntry(String label, Instant at) {}

@@ -78,7 +78,8 @@ class OrderAdminController {
             int itemCount,
             OrderMoney payAmount,
             Instant createdAt,
-            Instant paidAt) {}
+            Instant paidAt,
+            String bizCode) {}
 
     record OrderPage(List<OrderRow> items, long total, int page, int size) {}
 
@@ -123,7 +124,8 @@ class OrderAdminController {
             String closeReason,
             List<OrderAction> actions,
             String subText,
-            List<TimelineItem> timeline) {}
+            List<TimelineItem> timeline,
+            String bizCode) {}
 
     record TimelineItem(String label, Instant at) {}
 
@@ -192,7 +194,8 @@ class OrderAdminController {
                                 o.itemCount(),
                                 OrderMoney.of(o.payAmount()),
                                 o.createdAt(),
-                                o.paidAt()))
+                                o.paidAt(),
+                                o.bizCode()))
                         .toList(),
                 r.total(),
                 r.page(),
@@ -249,7 +252,8 @@ class OrderAdminController {
                         ? List.of()
                         : d.timeline().stream()
                                 .map(t -> new TimelineItem(t.label(), t.at()))
-                                .toList());
+                                .toList(),
+                d.bizCode());
     }
 
     static OrderReceiver receiver(ReceiverSnapshot r, boolean plain) {

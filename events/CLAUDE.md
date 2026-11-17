@@ -38,3 +38,8 @@
 
 ## 功能收尾 C（变更 iteration-5 #350、#351、#364）
 - `events.config.ExtDefinitionChanged`（消费方 product）、`events.product.EntityTagChanged`（一期无消费方）、`events.cs.CaseSlaEscalated`（消费方 notification）
+
+## 平台 SPI 计划 A3（变更 platform-spi #11、#12）
+- `events.trade` 的 OrderCreated、OrderPaid、OrderClosed、OrderCompleted、OrderCancelRequested、OrderAddressChanged 末尾追加 `String bizCode`（业务身份）；紧凑构造器把缺失（旧 JSON 反序列化得到 null）归一为空串；保留原签名构造器（bizCode 空串，A7 删除）
+- 父单级事件（OrderCreated、OrderAddressChanged）的 bizCode 是各子单身份的最近公共祖先；逐子单的身份从子单级事件取
+- 以后给事件追加字段同此做法：加在末尾、缺失可用默认值、保留旧构造器，并用改动前登记的真实 JSON 做反序列化测试

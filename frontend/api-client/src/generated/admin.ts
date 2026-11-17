@@ -8852,6 +8852,7 @@ export interface components {
         };
         OrderDetail: {
             actions?: components["schemas"]["OrderAction"][];
+            bizCode?: string;
             closeReason?: string;
             /** Format: date-time */
             createdAt?: string;
@@ -8934,6 +8935,7 @@ export interface components {
             content?: string;
         };
         OrderRow: {
+            bizCode?: string;
             buyerMasked?: string;
             /** Format: date-time */
             createdAt?: string;

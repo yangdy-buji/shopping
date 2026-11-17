@@ -293,6 +293,13 @@ class VirtualGoodsChainIntegrationTest {
         String orderNo = placeAndPay(voucherOffer, 1, "ctoken_vc_1");
         awaitStatus(orderNo, "SHIPPED");
         JsonNode detail = body(buyer.get("/api/buyer/v1/orders/" + orderNo));
+        // 业务身份（平台 SPI 计划 A3）：服务券子单为 voucher.self.vsmall.2c
+        assertThat(jdbc.sql("SELECT biz_code FROM trade_order WHERE order_no = ?")
+                        .param(orderNo)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("voucher.self.vsmall.2c");
+        assertThat(detail.get("bizCode").asString()).isEqualTo("voucher.self.vsmall.2c");
         assertThat(detail.toString())
                 .contains("Ready to use")
                 .contains("VIEW_CODE")

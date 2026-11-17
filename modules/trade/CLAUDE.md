@@ -222,3 +222,10 @@
 - 每账号每业务日上限：sys_config `trade.zero-pay.daily-limit`（默认 3，≤ 0 不限，V202612228601），`verifySubmit` 最后一步按 `TradeSqlMapper.countZeroPayOrdersSince` 判定，超限废单（VALIDATION）抛 `TRADE_ZERO_PAY_DAILY_LIMIT`
 - 支付摘要 method NONE → “No payment needed”（common-core `PaymentLabels`）
 - 测试：`application/checkout/ZeroPayOrderTest`；链路 app `AftersaleChainIntegrationTest` Order 3
+
+## 平台 SPI 计划 A3：业务身份（变更 platform-spi #9–#13）
+- `trade_order.biz_code`（V202612229010，默认空串，存量按 A2 规则回填，索引 idx_biz_created）：`OrderPlacementService.writeOrders` 逐个拆单分组调用 config `BizIdentityApi.resolve(sellerId, fulfillmentType, null)` 写入，之后不变；发货节点类型暂传 null（拆单分组与库存结果没有仓类型，现有仓类型结果等价；S1 加供应商仓时改为 `ShipNodeType.parse`，#10）；命中停用身份抛 CONFIG_BIZ_IDENTITY_DISABLED，整笔落单回滚
+- 事件 `OrderCreated`、`OrderPaid`、`OrderClosed`、`OrderCompleted`、`OrderCancelRequested`、`OrderAddressChanged` 末尾 `bizCode`：子单级事件取子单 `TradeOrderRow.bizCode`；父单级（OrderCreated、OrderAddressChanged）取子单身份的最近公共祖先 `domain/BizCodes`（#11）。本模块发事件一律传真实值，不用事件里保留的旧签名构造器（A7 删除）
+- 视图 `OrderDetailView`、`SellerOrderRowView`、`OrderCardView` 带 `bizCode`（只返回，不参与 OrderActionPolicy 等任何判定）
+- 只加列与传递，不按业务身份分支；flow_code、购物车分组不变
+- 测试：`domain/BizCodesTest`；app `TradeBizCodeMigrationIntegrationTest`、`AppIntegrationTest#tradeEventsRegisteredBeforeBizCodeStillDeserialize`、`TradeChainIntegrationTest` Order 2、`VirtualGoodsChainIntegrationTest` Order 1

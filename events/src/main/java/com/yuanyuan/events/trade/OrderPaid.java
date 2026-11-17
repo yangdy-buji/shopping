@@ -18,6 +18,7 @@ import java.util.List;
  * @param orderCountInParent 同一父单的子单数：通知模块按父单聚合 ORDER_CONFIRMED 邮件时据此判断是否已收齐（变更 #27）
  * @param buyerPaidOrderCount 来自 buyer_trade_stats，同一父单各子单相同
  * @param taxEstimated 税为备用税率估算（事后补算，差额平台承担）
+ * @param bizCode 子单的业务身份编码（trade_order.biz_code，如 self.vsmall.2c；平台 SPI 计划 A3）。A3 之前登记的事件反序列化为空串
  */
 public record OrderPaid(
         String eventId,
@@ -42,8 +43,66 @@ public record OrderPaid(
         boolean taxEstimated,
         boolean isFirstPaidOrder,
         boolean isFirstPaidOrderOfAccount,
-        int buyerPaidOrderCount)
+        int buyerPaidOrderCount,
+        String bizCode)
         implements DomainEvent {
+
+    /** 旧格式（A3 之前未带 bizCode）的事件反序列化时缺失的业务身份按空串处理，不抛异常（平台 SPI 计划“风险与应对”）。 */
+    public OrderPaid {
+        bizCode = bizCode == null ? "" : bizCode;
+    }
+
+    /** A3 之前的签名（bizCode 为空串）：过渡用，只给其他模块的测试；交易模块发事件一律传真实业务身份。A7 删除。 */
+    public OrderPaid(
+            String eventId,
+            String bizNo,
+            Instant occurredAt,
+            String parentOrderNo,
+            int orderCountInParent,
+            long userId,
+            long sellerId,
+            FulfillmentType fulfillmentType,
+            String payNo,
+            String channelChargeId,
+            Money payAmount,
+            Instant paidAt,
+            List<AmountDetailBrief> details,
+            List<OrderLineBrief> lines,
+            Money itemAmount,
+            Money discountAmount,
+            Money freightAmount,
+            Money taxAmount,
+            Money regulatoryFeeAmount,
+            boolean taxEstimated,
+            boolean isFirstPaidOrder,
+            boolean isFirstPaidOrderOfAccount,
+            int buyerPaidOrderCount) {
+        this(
+                eventId,
+                bizNo,
+                occurredAt,
+                parentOrderNo,
+                orderCountInParent,
+                userId,
+                sellerId,
+                fulfillmentType,
+                payNo,
+                channelChargeId,
+                payAmount,
+                paidAt,
+                details,
+                lines,
+                itemAmount,
+                discountAmount,
+                freightAmount,
+                taxAmount,
+                regulatoryFeeAmount,
+                taxEstimated,
+                isFirstPaidOrder,
+                isFirstPaidOrderOfAccount,
+                buyerPaidOrderCount,
+                "");
+    }
 
     /**
      * 金额明细（带符号，优惠为负）。

@@ -137,7 +137,8 @@ final class OrderResponses {
             List<LineResponse> lines,
             TradeMoney payAmount,
             List<ActionResponse> actions,
-            Instant createdAt) {
+            Instant createdAt,
+            String bizCode) {
         static OrderCardResponse of(BuyerOrderApi.OrderCardView c, Function<ActionView, String> reasons) {
             return new OrderCardResponse(
                     c.orderNo(),
@@ -147,7 +148,8 @@ final class OrderResponses {
                     c.lines().stream().map(LineResponse::of).toList(),
                     TradeMoney.of(c.payAmount()),
                     c.actions().stream().map(a -> ActionResponse.of(a, reasons)).toList(),
-                    c.createdAt());
+                    c.createdAt(),
+                    c.bizCode());
         }
     }
 
@@ -171,7 +173,8 @@ final class OrderResponses {
             List<ActionResponse> actions,
             TradeMoney refundedAmount,
             String progress,
-            boolean returningToSender) {
+            boolean returningToSender,
+            String bizCode) {
         static OrderDetailResponse of(OrderDetailView d, Function<ActionView, String> reasons) {
             return of(d, reasons, java.util.Optional.empty());
         }
@@ -203,7 +206,8 @@ final class OrderResponses {
                     d.actions().stream().map(a -> ActionResponse.of(a, reasons)).toList(),
                     TradeMoney.of(d.refundedAmount()),
                     buyerProgress(d, aftersale),
-                    d.returningToSender());
+                    d.returningToSender(),
+                    d.bizCode());
         }
     }
 

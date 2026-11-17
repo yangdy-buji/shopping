@@ -113,12 +113,12 @@ bmf 需要改造的：
 | 非订单场景 | 实体所属的商家与站点 | 选品候选、帖子、商品 feed 按 `self.vsmall.2c` 这类身份运行 |
 | 外部回调 | 回调带来的外部单号 → 本地单据 → `biz_code` | 回调本身不带身份，先查单据再定身份 |
 
-解析规则（`BizIdentityApi.resolve(sellerId, fulfillmentType, shipNodeType)`，平台 SPI 计划 A2，变更 platform-spi #5–#7）：商家段 `seller_id = 1` 为 `self`，其余为 `s<id>`；业务形态段 VOUCHER 为 `voucher`、CREDENTIAL 为 `credential`、发货节点为供应商虚拟仓（`ShipNodeType.SUPPLIER`）时为 `dropship`，券与凭证优先于发货节点，其余（含上门服务）不加段；站点与模式目前固定 `vsmall.2c`。算出的编码未登记时逐级取父编码；命中的身份已停用则拒绝（不越级回落）。
+解析规则（`BizIdentityApi.resolve(sellerId, fulfillmentType, shipNodeType)`，平台 SPI 计划 A2，变更 platform-spi #5–#7）：商家段 `seller_id = 1` 为 `self`，其余为 `s<id>`；业务形态段 VOUCHER 为 `voucher`、CREDENTIAL 为 `credential`、发货节点为供应商虚拟仓（`ShipNodeType.SUPPLIER`）时为 `dropship`，券与凭证优先于发货节点，其余（含上门服务）不加段；站点与模式目前固定 `vsmall.2c`。算出的编码未登记时逐级取父编码；命中的身份已停用则拒绝（不越级回落）。下单时交易模块逐子单解析写入 `trade_order.biz_code`；发货节点类型目前传空（拆单结果尚无仓类型，现有仓类型都不加段，结果等价），供应链加供应商仓时补上（变更 platform-spi #10）。
 
 ### 全链路传递
 
 - **落库**：`trade_order.biz_code`（下单时写入，之后不变）；下游单据各带一列。现有 `order_type`、`fulfillment_type`、`flow_code` 保留，`flow_code` 改为由业务身份加场景解析得出。
-- **事件**：shop-events 的事件统一带 `bizCode` 字段。
+- **事件**：shop-events 的事件统一带 `bizCode` 字段（加在末尾；改动前登记的事件反序列化为空串）。覆盖多个子单的父单级事件（如 `OrderCreated`、`OrderAddressChanged`）取各子单身份的最近公共祖先，逐子单的身份从子单级事件或单据取（平台 SPI 计划 A3，变更 platform-spi #11、#12）。
 - **调用**：`BizContext`（身份、场景、单据号、链路 id）作为每次 SPI 调用的必传参数，不用线程变量隐式传递。
 - **观测**：日志 MDC、指标标签、链路追踪都带 `bizCode`，报表与告警可以按业务线切分。
 - **治理**：业务身份是数据，后台维护（编码、名称、父身份、状态）；新增身份不需要发版。停用的身份不能再产生新订单，存量订单照常走完。

@@ -8,6 +8,7 @@ import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.common.model.ServiceType;
+import com.yuanyuan.config.api.BizIdentityApi;
 import com.yuanyuan.events.trade.OrderCreated;
 import com.yuanyuan.events.trade.OrderLineBrief;
 import com.yuanyuan.fulfillment.api.ServiceAppointmentApi;
@@ -30,6 +31,7 @@ import com.yuanyuan.trade.api.TradeError;
 import com.yuanyuan.trade.application.limit.PurchaseLimitService;
 import com.yuanyuan.trade.application.limit.UnpaidQuota;
 import com.yuanyuan.trade.application.order.OrderLines;
+import com.yuanyuan.trade.domain.BizCodes;
 import com.yuanyuan.trade.domain.CheckoutSession;
 import com.yuanyuan.trade.domain.OrderSnapshots;
 import com.yuanyuan.trade.domain.TradeKeys;
@@ -99,6 +101,7 @@ public class OrderPlacementService {
     private final Clock clock;
 
     private final com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions;
+    private final BizIdentityApi bizIdentities;
 
     OrderPlacementService(
             PurchaseLimitService limits,
@@ -117,8 +120,10 @@ public class OrderPlacementService {
             SysConfig config,
             ApplicationEventPublisher events,
             Clock clock,
-            com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions) {
+            com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions,
+            BizIdentityApi bizIdentities) {
         this.extDefinitions = extDefinitions;
+        this.bizIdentities = bizIdentities;
         this.limits = limits;
         this.unpaid = unpaid;
         this.promotion = promotion;
@@ -274,7 +279,8 @@ public class OrderPlacementService {
                 t.pay(),
                 payDeadline,
                 s.input().orderAttrs(),
-                written.orderExtAttrs()));
+                written.orderExtAttrs(),
+                BizCodes.commonAncestor(written.bizCodes())));
         return new Placed(parentOrderNo, orderNos, t.pay(), payDeadline);
     }
 
@@ -304,7 +310,8 @@ public class OrderPlacementService {
     }
 
     /** 落单写入的产出：OrderCreated 需要的行摘要与各子单扩展属性。 */
-    private record Written(List<OrderLineBrief> briefs, Map<String, Map<String, String>> orderExtAttrs) {}
+    private record Written(
+            List<OrderLineBrief> briefs, Map<String, Map<String, String>> orderExtAttrs, List<String> bizCodes) {}
 
     /**
      * 逐个拆单分组写子单、订单日志（CREATE）与订单行；只缺赠品时被放弃的赠品行不落单，整组被放弃的分组不建子单。
@@ -327,6 +334,7 @@ public class OrderPlacementService {
         Map<String, PriceResult.LineResult> lineResults = lineResults(r);
         List<OrderLineBrief> briefs = new ArrayList<>();
         Map<String, Map<String, String>> orderExtAttrs = new LinkedHashMap<>();
+        List<String> bizCodes = new ArrayList<>();
         for (SplitGroup g : ctx.groups()) {
             if (emptyGroups.contains(g.groupKey())) {
                 continue;
@@ -334,6 +342,11 @@ public class OrderPlacementService {
             String orderNo = keys.orderNoByGroup().get(g.groupKey());
             TradeOrderRow o = OrderRows.order(
                     ids.nextId(), s, ctx, g, groupResults.get(g.groupKey()), orderNo, parentOrderNo, receiver, nowDb);
+            // 业务身份（平台 SPI 计划 A3）：每个子单各算各的。发货节点类型传 null——SplitGroup 只有仓 id，现有三种仓类型都不加业务形态段，
+            // 结果与 ShipNodeType.parse(warehouse.type) 相同；供应链 S1 加供应商仓时把类型带进拆单分组再传入（变更 platform-spi #10）
+            o.bizCode =
+                    bizIdentities.resolve(o.sellerId, o.fulfillmentType, null).code();
+            bizCodes.add(o.bizCode);
             orders.insert(o);
             if (o.extAttrs != null) {
                 orderExtAttrs.put(orderNo, s.input().groupAttrs().get(g.groupKey()));
@@ -384,7 +397,7 @@ public class OrderPlacementService {
                         it.itemAmount == null ? null : Money.usd(it.itemAmount)));
             }
         }
-        return new Written(briefs, orderExtAttrs);
+        return new Written(briefs, orderExtAttrs, bizCodes);
     }
 
     /** 子单号按分组顺序生成（号内嵌 user_id 基因），订单行 id 按计价行生成；赠品行的 parentItemId 用主行的预生成 id。 */
