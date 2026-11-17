@@ -11,6 +11,9 @@
   <artifactId>shop-test-plugin-beta</artifactId>
   <name>shop-test-plugin-beta</name>
   <description>测试包 beta：提供方 beta（java-semver 0.10.2）</description>
+  <properties>
+    <plugin.code>test-beta</plugin.code>
+  </properties>
   <dependencies>
     <dependency>
       <groupId>com.yuanyuan</groupId>
@@ -47,7 +50,6 @@
           <privateArtifacts>
             <privateArtifact>com.github.zafarkhaja:java-semver</privateArtifact>
           </privateArtifacts>
-          <installId>test-beta</installId>
         </configuration>
       </plugin>
     </plugins>

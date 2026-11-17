@@ -193,8 +193,10 @@
 
     <!-- 测试 -->
     <!--
-      SPI 运行时隔离用例（SpiRuntimeIsolationIntegrationTest）：测试契约进测试 classpath；四个测试包只用 type=pom 排定构建顺序
-      （先打出 target/plugin/<code>/ 目录），并排除全部传递依赖，包的类与 java-semver 不进 app 的任何 classpath。
+      SPI 运行时隔离用例（SpiRuntimeIsolationIntegrationTest）：测试契约进测试 classpath；四个测试包与模板包以正式产物接入
+      （平台 SPI 计划 R2、W5-4）：test 范围、type=zip（打包时挂上的包 zip），排除全部传递依赖；zip 在 process-test-resources
+      解压到 target/test-plugins（见下方 maven-dependency-plugin），包的类与 java-semver 不进 app 的任何 classpath。
+      zip 在 package 阶段才挂上：只跑到 test 阶段的 reactor 构建（如 ./mvnw -pl app -am test）解析不到，用 verify。
     -->
     <dependency>
       <groupId>com.yuanyuan</groupId>
@@ -206,7 +208,7 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-test-plugin-alpha</artifactId>
       <version>${project.version}</version>
-      <type>pom</type>
+      <type>zip</type>
       <scope>test</scope>
       <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
     </dependency>
@@ -214,7 +216,7 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-test-plugin-beta</artifactId>
       <version>${project.version}</version>
-      <type>pom</type>
+      <type>zip</type>
       <scope>test</scope>
       <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
     </dependency>
@@ -222,7 +224,7 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-test-plugin-slow</artifactId>
       <version>${project.version}</version>
-      <type>pom</type>
+      <type>zip</type>
       <scope>test</scope>
       <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
     </dependency>
@@ -230,7 +232,15 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-test-plugin-broken</artifactId>
       <version>${project.version}</version>
-      <type>pom</type>
+      <type>zip</type>
+      <scope>test</scope>
+      <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-plugin-template</artifactId>
+      <version>${project.version}</version>
+      <type>zip</type>
       <scope>test</scope>
       <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
     </dependency>
@@ -286,6 +296,25 @@
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+      <!-- 测试用的包：把 type=zip 的包依赖解压到 target/test-plugins（SpiRuntimeIsolationIntegrationTest 的 SHOP_PLUGINS_DIR） -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>unpack-test-plugins</id>
+            <phase>process-test-resources</phase>
+            <goals><goal>unpack-dependencies</goal></goals>
+            <configuration>
+              <includeTypes>zip</includeTypes>
+              <includeScope>test</includeScope>
+              <outputDirectory>${project.build.directory}/test-plugins</outputDirectory>
+              <overWriteReleases>true</overWriteReleases>
+              <overWriteSnapshots>true</overWriteSnapshots>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
       <!-- 全模块覆盖率聚合：各模块类被 app 的集成测试覆盖的部分也计入；CI 用它做新代码覆盖率门禁（diff-cover） -->
       <plugin>

@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# 门禁 images 一道（平台 SPI 计划 R2）：后端镜像的 /app/plugins 里，plugins/ 下每个包模块都有一个带 plugin-manifest.json 的
+# <code>-<版本>/ 目录，且没有别的（测试包不进镜像）。用法：scripts/ci/check-image-plugins.sh <镜像>
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+IMAGE=${1:?usage: check-image-plugins.sh <image>}
+
+expected=()
+for pom in plugins/*/pom.xml; do
+  [ -f "$pom" ] || continue
+  code=$(sed -n 's:.*<plugin.code>\(.*\)</plugin.code>.*:\1:p' "$pom" | head -n 1)
+  [ -n "$code" ] || { echo "check-image-plugins: $pom 没有 plugin.code" >&2; exit 1; }
+  expected+=("$code")
+done
+
+actual=$(docker run --rm --entrypoint sh "$IMAGE" -c \
+  'cd /app/plugins && for d in */; do [ -f "${d}plugin-manifest.json" ] && echo "${d%/}"; done; true')
+echo "check-image-plugins: /app/plugins = $(echo "$actual" | tr '\n' ' ')"
+
+status=0
+for code in "${expected[@]}"; do
+  echo "$actual" | grep -Eq "^${code}-[0-9]" || { echo "check-image-plugins: 镜像里缺少包 ${code}" >&2; status=1; }
+done
+n=$(echo "$actual" | grep -c . || true)
+if [ "$n" -ne "${#expected[@]}" ]; then
+  echo "check-image-plugins: 期望 ${#expected[@]} 个包目录，实际 ${n} 个" >&2
+  status=1
+fi
+exit $status

@@ -5,7 +5,8 @@ FROM eclipse-temurin:25.0.5_8-jdk-noble AS build
 WORKDIR /src
 COPY . .
 RUN ./mvnw -B -q -DskipTests package \
- && java -Djarmode=tools -jar app/target/shop-app.jar extract --layers --launcher --destination /extracted
+ && java -Djarmode=tools -jar app/target/shop-app.jar extract --layers --launcher --destination /extracted \
+ && bash scripts/collect-plugins.sh /plugins
 
 FROM eclipse-temurin:25.0.5_8-jre-noble
 ARG OTEL_AGENT_VERSION=2.33.1
@@ -19,9 +20,13 @@ COPY --from=build /extracted/dependencies/ ./
 COPY --from=build /extracted/spring-boot-loader/ ./
 COPY --from=build /extracted/snapshot-dependencies/ ./
 COPY --from=build /extracted/application/ ./
+# 业务包（平台 SPI 计划 R2）：plugins/ 下每个包的 <code>-<版本>/ 目录；运行时从 SHOP_PLUGINS_DIR 加载（复制到临时工作目录后加载，
+# 所以这里只读即可）。spi/test-plugins 的测试包不进镜像。collect-plugins.sh 总会建出 /plugins（没有包时为空目录）
+COPY --from=build /plugins/ ./plugins/
 USER app
 EXPOSE 8080 8081
 ENV SPRING_PROFILES_ACTIVE=web \
+    SHOP_PLUGINS_DIR=/app/plugins \
     TZ=UTC \
     JAVA_OPTS="-XX:MaxRAMPercentage=75 -Duser.timezone=UTC -Dfile.encoding=UTF-8" \
     # 链路：OpenTelemetry Java Agent（非功能与安全基线 §5）。未配置 collector 时设 OTEL_SDK_DISABLED=true

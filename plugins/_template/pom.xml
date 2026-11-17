@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.yuanyuan</groupId>
+    <artifactId>shop-plugins-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>shop-plugin-template</artifactId>
+  <name>shop-plugin-template</name>
+  <description>包模板（平台 SPI 计划 R2）：最小接入包，新建包时复制本目录（plugins/CLAUDE.md「如何新建一个包」）。随镜像进 /app/plugins，作为包加载链路的常驻探针：不实现任何契约、没有绑定，不会被调用</description>
+
+  <properties>
+    <!-- 包 code = bmf installId = 目录名前缀：target/plugin/template-<版本>/ -->
+    <plugin.code>template</plugin.code>
+  </properties>
+
+  <dependencies>
+    <!-- 契约与框架由平台提供：一律 provided，不进 lib/ -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-base</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>bmf</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-context</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <!-- 第三方库（如某家 SDK）写成普通依赖，并在下方 privateArtifacts 里列出，才会进 lib/ -->
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>com.yuanyuan</groupId>
+        <artifactId>bmf-repackage-maven-plugin</artifactId>
+        <configuration>
+          <!-- connector（接入包）/ biz（业务包）/ scene（场景包） -->
+          <pluginType>connector</pluginType>
+          <!-- 实现了契约时写依赖的契约版本范围，如 <spiRequire>shop-spi-payment:[1.0,2.0)</spiRequire> -->
+          <spiRequires/>
+          <!-- 唯一的支付提供方这类包写 true：加载失败时应用起不来 -->
+          <critical>false</critical>
+          <!-- <privateArtifacts><privateArtifact>com.stripe:stripe-java</privateArtifact></privateArtifacts> -->
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

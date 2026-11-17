@@ -109,6 +109,8 @@ configure_alerting
 # 域名（docs/runbook/domains.md）：主机名、公网地址、static / media、Grafana root_url、发信地址按 SHOP_BASE_DOMAIN 推导，
 # secrets / env 中已写的值优先；网关只渲染域名虚拟主机（prod.env GATEWAY_LEGACY_PORTS=0）
 derive_domains || exit 3
+# 业务包凭证 SHOP_SECRET_*：过滤成 env 文件经 compose env_file 注入后端（docs/runbook/spi-plugins.md）；预检不写文件
+[ "$MODE" = "check" ] || export_spi_secrets "${SHOP_ENV:-prod}"
 
 # ---------------------------------------------------------------------------------------------------------------------
 # 2. 预检：缺少 live 密钥 / 主机配置或配置不合规时拒绝部署并列出缺项

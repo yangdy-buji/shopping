@@ -22,6 +22,7 @@
     <module>spi/shop-spi-base</module>
     <module>common</module>
     <module>spi/shop-spi-runtime</module>
+    <module>plugins</module>
     <module>spi/test-plugins</module>
     <module>events</module>
     <module>pricing-core</module>

@@ -25,7 +25,7 @@
 shop-spi-base、shop-common（`ChannelCircuitBreaker`、Micrometer）、bmf 1.2.0、bmf-plugin-manager 1.2.0、spring-boot-health。
 
 ## 测试
-`SpringBizConfigSourceTest`、`SpiConnectionsTest`、`CredentialRefsTest`、`InMemoryTokenCacheTest`、`ShopInvocationGuardTest`、`SpiPackagesTest`（用 `fixture.TestPackages` 现场编译打包）、`SpiInvokerTest`（`ApplicationContextRunner` 装配全套）；app 的 `SpiRuntimeIsolationIntegrationTest` 用 `spi/test-plugins` 打出的四个包覆盖 R1 验收。
+`SpringBizConfigSourceTest`、`SpiConnectionsTest`、`CredentialRefsTest`、`InMemoryTokenCacheTest`、`ShopInvocationGuardTest`、`SpiPackagesTest`（用 `fixture.TestPackages` 现场编译打包）、`SpiInvokerTest`（`ApplicationContextRunner` 装配全套）；app 的 `SpiRuntimeIsolationIntegrationTest` 用 `spi/test-plugins` 的四个包与模板包覆盖 R1 验收（R2 起以包的 zip 制品接入，解压到 `app/target/test-plugins`）。包的工程与镜像见 `plugins/CLAUDE.md`、`docs/runbook/spi-plugins.md`。
 
 ## 规则
 - 不在这里放任何业务规则；包与平台之间只传契约类型与 JDK 类型。

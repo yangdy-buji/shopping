@@ -16,6 +16,12 @@ name: shop
 
 x-backend: &backend
   image: ${SHOP_IMAGE:-shop-app:local}
+  # 业务包凭证（平台 SPI 计划 R2）：连接配置 `secret:<路径>` 读环境变量 SHOP_SECRET_<路径大写>。部署脚本把 secrets 文件里的
+  # SHOP_SECRET_* 过滤成 SHOP_SPI_SECRETS_FILE 指向的文件；没设或文件不存在时不注入（docs/runbook/spi-plugins.md）。
+  # 业务包随镜像在 /app/plugins（SHOP_PLUGINS_DIR）；本机挂载自己构建的包用 deploy/compose.plugins-local.yaml
+  env_file:
+    - path: ${SHOP_SPI_SECRETS_FILE:-./deploy/env/spi-secrets.none}
+      required: false
   environment: &backend-env
     SHOP_ENV: ${SHOP_ENV:-dev}
     DB_HOST: mysql

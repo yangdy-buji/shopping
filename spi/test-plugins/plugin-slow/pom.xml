@@ -11,6 +11,9 @@
   <artifactId>shop-test-plugin-slow</artifactId>
   <name>shop-test-plugin-slow</name>
   <description>测试包 slow：提供方 slow（慢调用与失败，验证超时与熔断）</description>
+  <properties>
+    <plugin.code>test-slow</plugin.code>
+  </properties>
   <dependencies>
     <dependency>
       <groupId>com.yuanyuan</groupId>
@@ -33,15 +36,4 @@
       <scope>provided</scope>
     </dependency>
   </dependencies>
-  <build>
-    <plugins>
-      <plugin>
-        <groupId>com.yuanyuan</groupId>
-        <artifactId>bmf-repackage-maven-plugin</artifactId>
-        <configuration>
-          <installId>test-slow</installId>
-        </configuration>
-      </plugin>
-    </plugins>
-  </build>
 </project>
