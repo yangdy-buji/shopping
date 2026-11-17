@@ -247,7 +247,7 @@
 - **规格**：评审页 B5（供应商虚拟仓）、B6（虚拟仓不记库存价值）、B7（税的发货地址用虚拟仓地址）；供应链页「业务模式与关键决策」（库存行：可售 = min(实库 − 安全水位, 上限)）、「核心流程 2. 库存与成本同步」；SPI 规范页「业务身份规范 → 识别」。
 - **改动范围**：
   - `modules/inventory`：`domain/WarehouseType`（新增枚举 SELF_OPERATED / THIRD_PARTY / SELLER_SITE / SUPPLIER；库与契约仍为字符串，同 `WarehouseStatus` 的做法）；`domain/StockBizType` 加 `SUPPLIER_SYNC`；`application/WarehouseAdminService`、`application/StockManageService`、`application/StockValuation`、`application/StockQueryService`；`infrastructure/StockMapper.onHand`；`api/StockApi.WarehouseBrief`（加组件 `String type`）、`api/StockManageApi`（新方法 `syncSupplierAvailable`）、`api/InventoryError`。
-  - 迁移：`V202612229201__inventory__supplier_warehouse.sql`（`stock` 加列 `ext_available DECIMAL(18,3) NULL`、`ext_synced_at DATETIME(3) NULL`；`warehouse.type` 列注释补 SUPPLIER）；`V202612229202__config__supplier_warehouse_flags.sql`。
+  - 迁移：`V202612229201__inventory__supplier_warehouse.sql`（实际 V202612229303，见 platform-spi #300）（`stock` 加列 `ext_available DECIMAL(18,3) NULL`、`ext_synced_at DATETIME(3) NULL`；`warehouse.type` 列注释补 SUPPLIER）；`V202612229202__config__supplier_warehouse_flags.sql`（实际 V202612229304）。
   - `modules/trade`：`application/checkout/OrderPlacementService` 把 `sourceAndLock` 返回的 `WarehouseBrief.type` 作为 `shipNodeType` 传给 `BizIdentityApi.resolve`（A3 写的调用处）。
   - `frontend/admin-web/src/pages/warehouse/WarehousesPage.tsx`：类型下拉加「供应商虚拟仓」。
   - `modules/inventory/CLAUDE.md`；集成测试 `app/src/test/java/com/yuanyuan/SupplierWarehouseIntegrationTest.java`。
