@@ -103,6 +103,13 @@ describe("落地触点：调用条件", () => {
     expect(optedOut("yy_consent=" + encodeURIComponent("v=x&id=v-1&a=1&d=0&t=1"), new Headers())).toBe(false);
   });
 
+  it("CDN 缓存的类目页：新访客没有 UTM 与外站来源时不调用（保持可缓存），带 UTM 照常", async () => {
+    const send = sender({ tracking: true, recorded: true });
+    expect(await trackLanding(req("/c/kitchen-1"), send)).toEqual({ type: "none" });
+    expect(send).not.toHaveBeenCalled();
+    expect((await trackLanding(req("/c/kitchen-1?utm_source=pinterest"), send)).type).toBe("set");
+  });
+
   it("落地类型与载荷", () => {
     expect(landingType("/")).toBe("HOME");
     expect(landingType("/p/a-1")).toBe("PRODUCT");

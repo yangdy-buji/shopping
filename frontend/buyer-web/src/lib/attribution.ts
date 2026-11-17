@@ -1,12 +1,13 @@
 import { CONSENT_COOKIE } from "@/lib/consent";
-import { PAYMENT_ROUTES } from "@/lib/routes";
+import { CDN_60S_ROUTES, PAYMENT_ROUTES } from "@/lib/routes";
 
 /**
  * 来源归因的落地触点（引流页「来源归因」3；平台 SPI 计划 K1）。由 proxy（Next 服务端入口）在页面请求上调用：
  *
  * - 第一方 Cookie `yy_aid`：随机匿名访客 id（HttpOnly、SameSite=Lax、30 天），只用于来源归因，不含个人信息；下单时后端读它随订单保存。
  *   只在后端回答 `tracking = true`（功能开关打开且访客未退出）时下发，开关关闭的环境不会出现这个 Cookie。
- * - 触发：新访客（还没有 yy_aid）、URL 带 UTM、来自外站的 referrer。站内跳转、客户端导航与预取（RSC）、HEAD、机器人、API、
+ * - 触发：新访客（还没有 yy_aid）、URL 带 UTM、来自外站的 referrer。CDN 缓存的页面（类目页）上“只是新访客”不触发：
+ *   下发 Cookie 的响应必须不可缓存，否则每个新访客的首个类目页都打穿 CDN；带 UTM 或外站来源时照常（UTM 地址本身就是独立的缓存键）。站内跳转、客户端导航与预取（RSC）、HEAD、机器人、API、
  *   结算与支付路由（PAYMENT_ROUTES，PCI 收银页不做任何追踪）不调用。
  * - 退出制：同意 Cookie 里分析为拒绝（不论文案版本）或请求带 `Sec-GPC: 1` 时不调用，并删除已有的 yy_aid；后端还会按同意记录再判一次。
  * - 服务端到服务端调用 `POST /api/buyer/v1/analytics/touchpoints`，超时 300 毫秒，失败或超时页面照常渲染。只转发 UTM 与来源主机，不转发完整地址。
@@ -118,7 +119,8 @@ export function touchpointPayload(
   const host = referrerHost(referer);
   const own = url.hostname.toLowerCase();
   const external = !!host && host !== own && !host.endsWith("." + own) && !own.endsWith("." + host);
-  if (!isNewVisitor && !utm.utm_source && !external) return null;
+  const cacheable = startsWithAny(url.pathname, CDN_60S_ROUTES);
+  if ((!isNewVisitor || cacheable) && !utm.utm_source && !external) return null;
   return {
     anonId,
     utmSource: utm.utm_source,
