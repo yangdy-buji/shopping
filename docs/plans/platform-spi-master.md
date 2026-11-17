@@ -272,7 +272,7 @@
 - **A4 结果（platform-spi #16–#21）**：支付单取父单身份由交易在 `pay`（卡 / PayPal / 零元单）与关单 `tryClose`（墓碑行）传入；退款单取原支付单；10 个支付事件带 bizCode（父单级值）；存量由交易任务 `trade.payment-biz-code-backfill` 推送回填（周期执行，不用一次性标记）；PayPal 预建单不落支付单，无需单独取值。
 - **总控补充（2026-11-17）**：前置加 A3b。下游取值一律从子单级事件（OrderPaid、OrderClosed、OrderCompleted、OrderCancelRequested）或单据上的 `biz_code` 取，不用父单级 `OrderCreated` / `OrderAddressChanged` 的值（那是公共祖先）。A4 的支付单按父单建，取父单身份（公共祖先）；A4 的改动范围补充 `modules/trade` 中发起支付的调用点（只改传参）。回填用 A3b 的批量接口。
 
-#### A7 观测与收尾
+#### A7 观测与收尾（进行中）
 
 - **目标**：日志、指标带业务身份；去掉过渡用的旧构造器。
 - **前置**：A4、A5、A6。

@@ -33,36 +33,4 @@ public record OrderAddressChanged(
     public OrderAddressChanged {
         bizCode = bizCode == null ? "" : bizCode;
     }
-
-    /** A3 之前的签名（bizCode 为空串）：过渡用，只给其他模块的测试；交易模块发事件一律传真实业务身份。A7 删除。 */
-    public OrderAddressChanged(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String changeNo,
-            long userId,
-            List<String> orderNos,
-            int addressVersion,
-            String newState,
-            String newZip3,
-            boolean crossState,
-            List<OrderFeeDiffBrief> diffs,
-            Money refundAmount,
-            String operatorType) {
-        this(
-                eventId,
-                bizNo,
-                occurredAt,
-                changeNo,
-                userId,
-                orderNos,
-                addressVersion,
-                newState,
-                newZip3,
-                crossState,
-                diffs,
-                refundAmount,
-                operatorType,
-                "");
-    }
 }

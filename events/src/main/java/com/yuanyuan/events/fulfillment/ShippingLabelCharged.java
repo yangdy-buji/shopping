@@ -30,32 +30,4 @@ public record ShippingLabelCharged(
     public ShippingLabelCharged {
         bizCode = bizCode == null ? "" : bizCode;
     }
-
-    /** A5 之前的签名（bizCode 为空串）：过渡用，只给其他模块的测试；本模块发事件一律传单据上的业务身份。A7 删除。 */
-    public ShippingLabelCharged(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String packageNo,
-            String orderNo,
-            String aftersaleNo,
-            long sellerId,
-            String provider,
-            String chargeType,
-            Money amount,
-            Money costAdjustment) {
-        this(
-                eventId,
-                bizNo,
-                occurredAt,
-                packageNo,
-                orderNo,
-                aftersaleNo,
-                sellerId,
-                provider,
-                chargeType,
-                amount,
-                costAdjustment,
-                "");
-    }
 }

@@ -132,7 +132,8 @@ class OrderProgressRulesTest {
                 List.of(),
                 null,
                 null,
-                false);
+                false,
+                "self.vsmall.2c");
     }
 
     @Test

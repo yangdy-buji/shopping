@@ -343,11 +343,13 @@ class PaymentBizCodeIntegrationTest {
         Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
         Money m = Money.usd("1.00");
         List<DomainEvent> constructed = List.of(
-                new PaymentActionRequired("e1", "P1", now, "PAY1", "P1", "TXN1", 7L),
-                new DisputeOpened("e2", "D1", now, "D1", "PAY1", "P1", "TXN1", m, "fraudulent", now, 7L),
-                new DisputeClosed("e3", "D1", now, "D1", "PAY1", "P1", "TXN1", "WON", m),
-                new EarlyFraudWarningReceived("e4", "W1", now, "PAY1", "P1", "TXN1", "W1", "made_with_stolen_card", 7L),
-                new DisputeEvidenceDue("e5", "D1", now, "D1", "P1", m, "fraudulent", now, false));
+                new PaymentActionRequired("e1", "P1", now, "PAY1", "P1", "TXN1", 7L, "self.vsmall.2c"),
+                new DisputeOpened(
+                        "e2", "D1", now, "D1", "PAY1", "P1", "TXN1", m, "fraudulent", now, 7L, "self.vsmall.2c"),
+                new DisputeClosed("e3", "D1", now, "D1", "PAY1", "P1", "TXN1", "WON", m, "self.vsmall.2c"),
+                new EarlyFraudWarningReceived(
+                        "e4", "W1", now, "PAY1", "P1", "TXN1", "W1", "made_with_stolen_card", 7L, "self.vsmall.2c"),
+                new DisputeEvidenceDue("e5", "D1", now, "D1", "P1", m, "fraudulent", now, false, "self.vsmall.2c"));
         for (DomainEvent e : constructed) {
             String json = eventSerializer.serialize(e).toString().replace(",\"bizCode\":\"\"", "");
             assertLegacyAndTagged(json, e.getClass());

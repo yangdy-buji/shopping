@@ -149,7 +149,7 @@ class ZeroSettleTest {
     }
 
     private static SettleZeroCommand cmd(PayableToken t) {
-        return new SettleZeroCommand("req-1", t, "1.2.3.4", "sess");
+        return new SettleZeroCommand("req-1", t, "1.2.3.4", "sess", "self.vsmall.2c");
     }
 
     @Test
@@ -225,7 +225,7 @@ class ZeroSettleTest {
     @Test
     void channelCheckoutRejectsZeroAmountBeforeCallingTheChannel() {
         StartPaymentCommand start = new StartPaymentCommand(
-                "req", token("P5", "0.00"), PaymentMethodType.CARD, null, false, "1.2.3.4", "sess");
+                "req", token("P5", "0.00"), PaymentMethodType.CARD, null, false, "1.2.3.4", "sess", "self.vsmall.2c");
 
         assertThatThrownBy(() -> service.start(start))
                 .isInstanceOf(BizException.class)
@@ -240,16 +240,16 @@ class ZeroSettleTest {
     void cardMethodsBelowFiftyCentsAreRejectedBeforeRouting() {
         for (PaymentMethodType m :
                 List.of(PaymentMethodType.CARD, PaymentMethodType.APPLE_PAY, PaymentMethodType.GOOGLE_PAY)) {
-            StartPaymentCommand start =
-                    new StartPaymentCommand("req", token("P6", "0.49"), m, null, false, "1.2.3.4", "sess");
+            StartPaymentCommand start = new StartPaymentCommand(
+                    "req", token("P6", "0.49"), m, null, false, "1.2.3.4", "sess", "self.vsmall.2c");
             assertThatThrownBy(() -> service.start(start))
                     .isInstanceOf(BizException.class)
                     .extracting(e -> ((BizException) e).code())
                     .isEqualTo(PaymentError.PAY_AMOUNT_BELOW_CARD_MINIMUM.code());
         }
         // 方法为空按卡处理
-        StartPaymentCommand none =
-                new StartPaymentCommand("req", token("P6", "0.01"), null, null, false, "1.2.3.4", "sess");
+        StartPaymentCommand none = new StartPaymentCommand(
+                "req", token("P6", "0.01"), null, null, false, "1.2.3.4", "sess", "self.vsmall.2c");
         assertThatThrownBy(() -> service.start(none))
                 .extracting(e -> ((BizException) e).code())
                 .isEqualTo(PaymentError.PAY_AMOUNT_BELOW_CARD_MINIMUM.code());
@@ -262,7 +262,7 @@ class ZeroSettleTest {
         when(router.route(PaymentMethodType.PAYPAL, Money.usd("0.49"), 7L))
                 .thenThrow(new BizException(PaymentError.PAY_CHANNEL_UNAVAILABLE));
         StartPaymentCommand start = new StartPaymentCommand(
-                "req", token("P7", "0.49"), PaymentMethodType.PAYPAL, null, false, "1.2.3.4", "sess");
+                "req", token("P7", "0.49"), PaymentMethodType.PAYPAL, null, false, "1.2.3.4", "sess", "self.vsmall.2c");
         // 守卫不拦 PayPal：走到路由（这里路由报渠道不可用）
         assertThatThrownBy(() -> service.start(start))
                 .extracting(e -> ((BizException) e).code())
@@ -275,7 +275,7 @@ class ZeroSettleTest {
         when(router.route(PaymentMethodType.CARD, Money.usd("0.50"), 7L))
                 .thenThrow(new BizException(PaymentError.PAY_CHANNEL_UNAVAILABLE));
         StartPaymentCommand start = new StartPaymentCommand(
-                "req", token("P8", "0.50"), PaymentMethodType.CARD, null, false, "1.2.3.4", "sess");
+                "req", token("P8", "0.50"), PaymentMethodType.CARD, null, false, "1.2.3.4", "sess", "self.vsmall.2c");
         assertThatThrownBy(() -> service.start(start))
                 .extracting(e -> ((BizException) e).code())
                 .isEqualTo(PaymentError.PAY_CHANNEL_UNAVAILABLE.code());

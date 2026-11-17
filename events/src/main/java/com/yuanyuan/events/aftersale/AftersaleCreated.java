@@ -35,40 +35,4 @@ public record AftersaleCreated(
     public AftersaleCreated {
         bizCode = bizCode == null ? "" : bizCode;
     }
-
-    /** A5 之前的签名（bizCode 为空串）：过渡用，只给其他模块的测试；本模块发事件一律传单据上的业务身份。A7 删除。 */
-    public AftersaleCreated(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String aftersaleNo,
-            String orderNo,
-            String parentOrderNo,
-            long userId,
-            long sellerId,
-            String type,
-            String initiator,
-            String systemTrigger,
-            String reasonCode,
-            Money applyAmount,
-            List<Long> itemIds,
-            String linkedAftersaleNo) {
-        this(
-                eventId,
-                bizNo,
-                occurredAt,
-                aftersaleNo,
-                orderNo,
-                parentOrderNo,
-                userId,
-                sellerId,
-                type,
-                initiator,
-                systemTrigger,
-                reasonCode,
-                applyAmount,
-                itemIds,
-                linkedAftersaleNo,
-                "");
-    }
 }

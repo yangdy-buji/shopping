@@ -52,7 +52,8 @@ class RevenuePostingRulesTest {
                 List.<GiftOutcome>of(),
                 null,
                 null,
-                false);
+                false,
+                "self.vsmall.2c");
     }
 
     static Money amount(Journal j, String account, String direction) {
@@ -203,7 +204,8 @@ class RevenuePostingRulesTest {
                 "EASYPOST",
                 type,
                 Money.usd(amount),
-                Money.zero());
+                Money.zero(),
+                "self.vsmall.2c");
     }
 
     @Test
@@ -238,7 +240,8 @@ class RevenuePostingRulesTest {
                 "SOOTHE",
                 Money.usd("20.00"),
                 method,
-                couponId);
+                couponId,
+                "self.vsmall.2c");
     }
 
     @Test

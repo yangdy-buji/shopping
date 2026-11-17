@@ -120,21 +120,7 @@ public interface BuyerOrderApi {
             Money payAmount,
             List<ActionView> actions,
             Instant createdAt,
-            String bizCode) {
-
-        /** 追加业务身份前的构造器（bizCode 为空串；平台 SPI 计划 A3）。 */
-        public OrderCardView(
-                String orderNo,
-                String parentOrderNo,
-                OrderStatus status,
-                String statusText,
-                List<LineView> lines,
-                Money payAmount,
-                List<ActionView> actions,
-                Instant createdAt) {
-            this(orderNo, parentOrderNo, status, statusText, lines, payAmount, actions, createdAt, "");
-        }
-    }
+            String bizCode) {}
 
     /**
      * @param notPayableReason 如 CLOSED / PAID / DEADLINE_PASSED

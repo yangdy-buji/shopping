@@ -419,7 +419,8 @@ class AftersaleFlowIntegrationTest {
                 "TXN",
                 Money.usd((BigDecimal) r.get("refund_total")),
                 "ONLINE",
-                Instant.now()));
+                Instant.now(),
+                "self.vsmall.2c"));
         awaitStatus(no, AftersaleStatus.REFUNDED);
     }
 
@@ -604,7 +605,8 @@ class AftersaleFlowIntegrationTest {
                 1L,
                 List.of(a, b),
                 "BUYER_CANCEL_IN_COOLING",
-                "CR-1"));
+                "CR-1",
+                "self.vsmall.2c"));
         String cancel = await().atMost(Duration.ofSeconds(20))
                 .until(
                         () -> jdbc.sql(
@@ -636,7 +638,8 @@ class AftersaleFlowIntegrationTest {
                 1L,
                 List.of(a, b),
                 "BUYER_CANCEL_IN_COOLING",
-                "CR-1"));
+                "CR-1",
+                "self.vsmall.2c"));
 
         // 客服代取消剩余的 b：全部失败 → 关闭 INTERCEPT_FAILED（OPS 发起转客服待办）
         FULFILLMENT.interceptFail.add(b);
@@ -650,7 +653,8 @@ class AftersaleFlowIntegrationTest {
                 1L,
                 List.of(b),
                 "OPS_CANCEL",
-                "CR-2"));
+                "CR-2",
+                "self.vsmall.2c"));
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(jdbc.sql("SELECT close_reason FROM aftersale_order WHERE order_no = ?"
                                         + " AND initiator = 'PLATFORM'")
@@ -690,7 +694,8 @@ class AftersaleFlowIntegrationTest {
                 1L,
                 List.of(a, g),
                 "BUYER_CANCEL_IN_COOLING",
-                "CR-X"));
+                "CR-X",
+                "self.vsmall.2c"));
         String no = aftersaleOfOrder(o.orderNo());
         awaitStatus(no, AftersaleStatus.REFUNDING);
         assertThat(refundTotal(no)).isEqualByComparingTo("38.79"); // 31.80 + 运费 6.99 全退
@@ -1043,7 +1048,8 @@ class AftersaleFlowIntegrationTest {
                 (String) r.get("parent_order_no"),
                 Money.usd("40.00"),
                 "expired_or_canceled_card",
-                true));
+                true,
+                "self.vsmall.2c"));
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() ->
                         assertThat(row(v2.aftersaleNo()).get("refund_status")).isEqualTo("OFFLINE_PENDING"));
@@ -1279,7 +1285,8 @@ class AftersaleFlowIntegrationTest {
                 (String) r.get("parent_order_no"),
                 Money.usd((BigDecimal) r.get("refund_total")),
                 "card_declined",
-                false));
+                false,
+                "self.vsmall.2c"));
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(row(no).get("refund_status")).isEqualTo("FAILED"));
         Instant failedAt = Instant.now().minus(Duration.ofHours(1));
@@ -1373,7 +1380,8 @@ class AftersaleFlowIntegrationTest {
                 1L,
                 List.of(big),
                 "BUYER_CANCEL_IN_COOLING",
-                "CR-" + big));
+                "CR-" + big,
+                "self.vsmall.2c"));
         String cancelNo = aftersaleOfOrder(cancelled.orderNo());
         awaitStatus(cancelNo, AftersaleStatus.REFUNDING);
         refundSucceeds(cancelNo);
@@ -1825,7 +1833,8 @@ class AftersaleFlowIntegrationTest {
                 signed.orderNo(),
                 user,
                 "DLR1",
-                List.of("9400R")));
+                List.of("9400R"),
+                "self.vsmall.2c"));
         awaitStatus(review.aftersaleNo(), AftersaleStatus.RESHIPPED);
         assertThat(events.of(AftersaleReshipped.class))
                 .anySatisfy(e -> assertThat(e.aftersaleNo()).isEqualTo(review.aftersaleNo()));
@@ -2154,7 +2163,8 @@ class AftersaleFlowIntegrationTest {
                 List.of("D9"),
                 Instant.now(),
                 true,
-                DeliveryBy.SELLER));
+                DeliveryBy.SELLER,
+                "self.vsmall.2c"));
         publish(new ShipmentPickedUp(
                 DomainEvent.newEventId(),
                 "D9",
@@ -2570,7 +2580,8 @@ class AftersaleFlowIntegrationTest {
                 replace.orderNo(),
                 user,
                 "DLRREPLACE",
-                List.of("9400REPLACE")));
+                List.of("9400REPLACE"),
+                "self.vsmall.2c"));
         awaitStatus(replaced.aftersaleNo(), AftersaleStatus.RESHIPPED);
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(
@@ -2753,7 +2764,9 @@ class AftersaleFlowIntegrationTest {
                 "TXAF1",
                 Money.usd("1.00"),
                 "fraudulent",
-                null)));
+                null,
+                null,
+                "self.vsmall.2c")));
         tx.executeWithoutResult(st -> publisher.publishEvent(new com.yuanyuan.events.payment.DisputeClosed(
                 java.util.UUID.randomUUID().toString(),
                 "DPAF1",
@@ -2763,7 +2776,8 @@ class AftersaleFlowIntegrationTest {
                 null,
                 "TXAF1",
                 "WON",
-                Money.usd("1.00"))));
+                Money.usd("1.00"),
+                "self.vsmall.2c")));
         await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
             assertThat(row(plain.aftersaleNo()).get("dispute_hold")).isIn(false, 0, (byte) 0);
             assertThat(row(plain.aftersaleNo()).get("refund_no")).isNotNull();

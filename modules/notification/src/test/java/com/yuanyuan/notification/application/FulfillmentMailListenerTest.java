@@ -62,7 +62,8 @@ class FulfillmentMailListenerTest {
                 Instant.now(),
                 List.of(
                         new PackageLineBrief(1, 2, 3, "Widget", Quantity.of(2)),
-                        new PackageLineBrief(2, 2, 3, "", Quantity.of(1))));
+                        new PackageLineBrief(2, 2, 3, "", Quantity.of(1))),
+                "self.vsmall.2c");
     }
 
     @Test

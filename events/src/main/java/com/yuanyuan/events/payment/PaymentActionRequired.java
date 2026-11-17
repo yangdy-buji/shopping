@@ -23,16 +23,4 @@ public record PaymentActionRequired(
     public PaymentActionRequired {
         bizCode = bizCode == null ? "" : bizCode;
     }
-
-    /** 平台 SPI A4 之前的签名（bizCode 空串，A7 删除）。 */
-    public PaymentActionRequired(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String payNo,
-            String parentOrderNo,
-            String txnNo,
-            long userId) {
-        this(eventId, bizNo, occurredAt, payNo, parentOrderNo, txnNo, userId, "");
-    }
 }

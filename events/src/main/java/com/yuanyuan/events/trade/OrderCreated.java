@@ -37,38 +37,6 @@ public record OrderCreated(
         bizCode = bizCode == null ? "" : bizCode;
     }
 
-    /** A3 之前的签名（bizCode 为空串）：过渡用，只给其他模块的测试；交易模块发事件一律传真实业务身份。A7 删除。 */
-    public OrderCreated(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            long userId,
-            String source,
-            List<Long> cartItemIds,
-            List<String> orderNos,
-            List<OrderLineBrief> lines,
-            List<AppliedDiscount> discounts,
-            Money payAmount,
-            Instant payDeadline,
-            Map<String, String> parentExtAttrs,
-            Map<String, Map<String, String>> orderExtAttrs) {
-        this(
-                eventId,
-                bizNo,
-                occurredAt,
-                userId,
-                source,
-                cartItemIds,
-                orderNos,
-                lines,
-                discounts,
-                payAmount,
-                payDeadline,
-                parentExtAttrs,
-                orderExtAttrs,
-                "");
-    }
-
     /**
      * @param component AmountComponent 名称（ORDER_PROMO / COUPON / GIFT_PROMO / SHIPPING_PROMO）
      * @param sourceId 活动 ID、券 ID

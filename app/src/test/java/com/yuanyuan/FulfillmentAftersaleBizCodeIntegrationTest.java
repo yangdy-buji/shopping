@@ -533,7 +533,8 @@ class FulfillmentAftersaleBizCodeIntegrationTest {
                 "TXN",
                 Money.usd((BigDecimal) r.get("refund_total")),
                 "ONLINE",
-                Instant.now())));
+                Instant.now(),
+                "self.vsmall.2c")));
         await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
             assertThat(jdbc.sql("SELECT status FROM aftersale_order WHERE aftersale_no = ?")
                             .param(no)

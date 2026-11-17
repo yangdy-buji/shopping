@@ -372,7 +372,18 @@ class RiskIntegrationTest {
         long sameOrder = 9_100_000_003L;
         com.yuanyuan.common.Money m = com.yuanyuan.common.Money.usd("10.00");
         var d1 = new com.yuanyuan.events.payment.DisputeOpened(
-                rid(), "DPR1", java.time.Instant.now(), "DPR1", "PAYR1", "POR1", "TR1", m, "fraudulent", null, blocked);
+                rid(),
+                "DPR1",
+                java.time.Instant.now(),
+                "DPR1",
+                "PAYR1",
+                "POR1",
+                "TR1",
+                m,
+                "fraudulent",
+                null,
+                blocked,
+                "self.vsmall.2c");
         var w1 = new com.yuanyuan.events.payment.EarlyFraudWarningReceived(
                 rid(),
                 "issfr_r2",
@@ -382,9 +393,21 @@ class RiskIntegrationTest {
                 "TR2",
                 "issfr_r2",
                 "made_with_stolen_card",
-                blocked);
+                blocked,
+                "self.vsmall.2c");
         var d2 = new com.yuanyuan.events.payment.DisputeOpened(
-                rid(), "DPR3", java.time.Instant.now(), "DPR3", "PAYR3", "POR3", "TR3", m, "fraudulent", null, single);
+                rid(),
+                "DPR3",
+                java.time.Instant.now(),
+                "DPR3",
+                "PAYR3",
+                "POR3",
+                "TR3",
+                m,
+                "fraudulent",
+                null,
+                single,
+                "self.vsmall.2c");
         var w3 = new com.yuanyuan.events.payment.EarlyFraudWarningReceived(
                 rid(),
                 "issfr_r4",
@@ -394,7 +417,8 @@ class RiskIntegrationTest {
                 "TR4",
                 "issfr_r4",
                 "made_with_stolen_card",
-                sameOrder);
+                sameOrder,
+                "self.vsmall.2c");
         var d4 = new com.yuanyuan.events.payment.DisputeOpened(
                 rid(),
                 "DPR4",
@@ -406,10 +430,22 @@ class RiskIntegrationTest {
                 m,
                 "fraudulent",
                 null,
-                sameOrder);
+                sameOrder,
+                "self.vsmall.2c");
         // 无 userId（旧构造 / 非买家付款）不记
         var anonymous = new com.yuanyuan.events.payment.DisputeOpened(
-                rid(), "DPR5", java.time.Instant.now(), "DPR5", "PAYR5", "POR5", "TR5", m, "fraudulent", null);
+                rid(),
+                "DPR5",
+                java.time.Instant.now(),
+                "DPR5",
+                "PAYR5",
+                "POR5",
+                "TR5",
+                m,
+                "fraudulent",
+                null,
+                null,
+                "self.vsmall.2c");
         tx.executeWithoutResult(st -> List.of(d1, w1, d2, w3, d4, anonymous, d1).forEach(publisher::publishEvent));
         org.awaitility.Awaitility.await()
                 .atMost(java.time.Duration.ofSeconds(20))

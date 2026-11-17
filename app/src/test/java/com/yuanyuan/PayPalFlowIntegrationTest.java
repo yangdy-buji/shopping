@@ -510,7 +510,14 @@ class PayPalFlowIntegrationTest {
                 Instant.now().truncatedTo(ChronoUnit.MILLIS),
                 null));
         return payments.startPayment(new PaymentApi.StartPaymentCommand(
-                UUID.randomUUID().toString(), t, PaymentMethodType.PAYPAL, null, false, "203.0.113.9", "sess-pp"));
+                UUID.randomUUID().toString(),
+                t,
+                PaymentMethodType.PAYPAL,
+                null,
+                false,
+                "203.0.113.9",
+                "sess-pp",
+                "self.vsmall.2c"));
     }
 
     PaymentMethodPreviewView prepare(PaymentStartView s, String orderId) {

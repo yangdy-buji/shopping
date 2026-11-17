@@ -63,13 +63,24 @@ class OrderDisputeListenerTest {
 
     @Test
     void openedAfterClosedDoesNotLeaveHold() {
-        listener.on(
-                new DisputeClosed("e1", "DP1", Instant.EPOCH, "DP1", "PAY1", "P1", "TX1", "WON", Money.usd("50.00")));
+        listener.on(new DisputeClosed(
+                "e1", "DP1", Instant.EPOCH, "DP1", "PAY1", "P1", "TX1", "WON", Money.usd("50.00"), "self.vsmall.2c"));
         verify(completion).resume("S1", AutoCompleteHoldReason.DISPUTE, "DP1", "SYSTEM");
         // 开立事件后到：台账行已存在（open 影响 0 行），不再写暂停
         when(disputes.open(eq("S1"), eq("DP1"), eq("P1"), eq("USD"), any())).thenReturn(0);
         listener.on(new DisputeOpened(
-                "e2", "DP1", Instant.EPOCH, "DP1", "PAY1", "P1", "TX1", Money.usd("50.00"), "fraudulent", null));
+                "e2",
+                "DP1",
+                Instant.EPOCH,
+                "DP1",
+                "PAY1",
+                "P1",
+                "TX1",
+                Money.usd("50.00"),
+                "fraudulent",
+                null,
+                null,
+                "self.vsmall.2c"));
         verify(completion, never()).pause(anyString(), any(), anyString(), anyString());
     }
 
@@ -77,20 +88,34 @@ class OrderDisputeListenerTest {
     void openedFirstWritesHold() {
         when(disputes.open(eq("S1"), eq("DP1"), eq("P1"), eq("USD"), any())).thenReturn(1);
         listener.on(new DisputeOpened(
-                "e2", "DP1", Instant.EPOCH, "DP1", "PAY1", "P1", "TX1", Money.usd("50.00"), "fraudulent", null));
+                "e2",
+                "DP1",
+                Instant.EPOCH,
+                "DP1",
+                "PAY1",
+                "P1",
+                "TX1",
+                Money.usd("50.00"),
+                "fraudulent",
+                null,
+                null,
+                "self.vsmall.2c"));
         verify(completion).pause("S1", AutoCompleteHoldReason.DISPUTE, "DP1", "SYSTEM");
     }
 
     @Test
     void fraudWarningGoesManualWhenDisputeOrAftersaleOpen() {
         when(disputes.countOpen("S1")).thenReturn(1);
-        listener.on(new EarlyFraudWarningReceived("e3", "w1", Instant.EPOCH, "PAY1", "P1", "TX1", "w1", "x"));
+        listener.on(new EarlyFraudWarningReceived(
+                "e3", "w1", Instant.EPOCH, "PAY1", "P1", "TX1", "w1", "x", null, "self.vsmall.2c"));
         when(disputes.countOpen("S1")).thenReturn(0);
         order.aftersaleStatus = "IN_PROGRESS";
-        listener.on(new EarlyFraudWarningReceived("e4", "w2", Instant.EPOCH, "PAY1", "P1", "TX1", "w2", "x"));
+        listener.on(new EarlyFraudWarningReceived(
+                "e4", "w2", Instant.EPOCH, "PAY1", "P1", "TX1", "w2", "x", null, "self.vsmall.2c"));
         verify(cancels, never()).requestSystemCancel(any(), any(), anyString());
         order.aftersaleStatus = null;
-        listener.on(new EarlyFraudWarningReceived("e5", "w3", Instant.EPOCH, "PAY1", "P1", "TX1", "w3", "x"));
+        listener.on(new EarlyFraudWarningReceived(
+                "e5", "w3", Instant.EPOCH, "PAY1", "P1", "TX1", "w3", "x", null, "self.vsmall.2c"));
         verify(cancels).requestSystemCancel(eq(order), eq(CancelRequestReason.EARLY_FRAUD_WARNING), anyString());
     }
 }

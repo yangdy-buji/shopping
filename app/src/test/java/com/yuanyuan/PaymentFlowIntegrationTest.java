@@ -608,7 +608,16 @@ class PaymentFlowIntegrationTest {
         String fb = parent();
         start(fb, "12.00");
         publishInTx(new OrderClosed(
-                DomainEvent.newEventId(), fb + "-1", Instant.now(), fb, BUYER, 1L, "OPS_CLOSE", false, List.of()));
+                DomainEvent.newEventId(),
+                fb + "-1",
+                Instant.now(),
+                fb,
+                BUYER,
+                1L,
+                "OPS_CLOSE",
+                false,
+                List.of(),
+                "self.vsmall.2c"));
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(payOrderStatus(fb)).isEqualTo("CLOSED"));
     }
@@ -1465,7 +1474,8 @@ class PaymentFlowIntegrationTest {
                     null,
                     true,
                     "203.0.113.1",
-                    "sess-" + BUYER));
+                    "sess-" + BUYER,
+                    "self.vsmall.2c"));
             String customer = jdbc.sql("SELECT channel_customer_id FROM pay_customer WHERE user_id = ?")
                     .param(BUYER)
                     .query(String.class)
@@ -1484,7 +1494,8 @@ class PaymentFlowIntegrationTest {
                     null,
                     false,
                     "203.0.113.1",
-                    "sess-" + BUYER));
+                    "sess-" + BUYER,
+                    "self.vsmall.2c"));
             assertThat(plain.txnNo()).isNotEqualTo(first.txnNo());
             PaymentStartView save = payments.startPayment(new PaymentApi.StartPaymentCommand(
                     UUID.randomUUID().toString(),
@@ -1493,7 +1504,8 @@ class PaymentFlowIntegrationTest {
                     null,
                     true,
                     "203.0.113.1",
-                    "sess-" + BUYER));
+                    "sess-" + BUYER,
+                    "self.vsmall.2c"));
             String pi = channelPaymentId(save.txnNo());
             String pm = "pm_" + uuid();
             String fp = "fp_" + uuid();
@@ -1554,7 +1566,8 @@ class PaymentFlowIntegrationTest {
                     saved.id(),
                     false,
                     "203.0.113.1",
-                    "sess-" + BUYER));
+                    "sess-" + BUYER,
+                    "self.vsmall.2c"));
             assertThat(s2.savedMethods())
                     .extracting(PaymentApi.SavedMethodView::id)
                     .contains(saved.id());
@@ -1586,7 +1599,8 @@ class PaymentFlowIntegrationTest {
                             saved.id(),
                             false,
                             "203.0.113.1",
-                            "sess-x")))
+                            "sess-x",
+                            "self.vsmall.2c")))
                     .isInstanceOf(BizException.class)
                     .extracting(e -> ((BizException) e).code())
                     .isEqualTo("PAY_METHOD_NOT_FOUND");
@@ -1603,7 +1617,8 @@ class PaymentFlowIntegrationTest {
                             saved.id(),
                             false,
                             "203.0.113.1",
-                            "sess-" + BUYER)))
+                            "sess-" + BUYER,
+                            "self.vsmall.2c")))
                     .isInstanceOf(BizException.class)
                     .extracting(e -> ((BizException) e).code())
                     .isEqualTo("PAY_METHOD_NOT_FOUND");
@@ -1790,7 +1805,14 @@ class PaymentFlowIntegrationTest {
 
     PaymentApi.StartPaymentCommand startCmd(PayableToken t) {
         return new PaymentApi.StartPaymentCommand(
-                UUID.randomUUID().toString(), t, PaymentMethodType.CARD, null, false, "203.0.113.1", "sess-" + BUYER);
+                UUID.randomUUID().toString(),
+                t,
+                PaymentMethodType.CARD,
+                null,
+                false,
+                "203.0.113.1",
+                "sess-" + BUYER,
+                "self.vsmall.2c");
     }
 
     PaymentStartView start(String parent, String amount) {
@@ -1854,7 +1876,8 @@ class PaymentFlowIntegrationTest {
                 false,
                 true,
                 true,
-                1);
+                1,
+                "self.vsmall.2c");
     }
 
     void publishInTx(Object event) {

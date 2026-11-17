@@ -28,31 +28,4 @@ public record EarlyFraudWarningReceived(
     public EarlyFraudWarningReceived {
         bizCode = bizCode == null ? "" : bizCode;
     }
-
-    /** 平台 SPI A4 之前的签名（bizCode 空串，A7 删除）。 */
-    public EarlyFraudWarningReceived(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String payNo,
-            String parentOrderNo,
-            String txnNo,
-            String warningId,
-            String fraudType,
-            Long userId) {
-        this(eventId, bizNo, occurredAt, payNo, parentOrderNo, txnNo, warningId, fraudType, userId, "");
-    }
-
-    /** 迭代 4 切片 2 的构造（无 userId）。 */
-    public EarlyFraudWarningReceived(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String payNo,
-            String parentOrderNo,
-            String txnNo,
-            String warningId,
-            String fraudType) {
-        this(eventId, bizNo, occurredAt, payNo, parentOrderNo, txnNo, warningId, fraudType, null);
-    }
 }

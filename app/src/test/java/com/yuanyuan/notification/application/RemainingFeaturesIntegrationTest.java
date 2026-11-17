@@ -979,11 +979,41 @@ class RemainingFeaturesIntegrationTest {
                 VALUES (88800301, 'PREFUND1', '', 'CREATED', 7000300, 0, '{}', UTC_TIMESTAMP(3))""").update();
         com.yuanyuan.common.Money amount = com.yuanyuan.common.Money.usd("42.50");
         publish(new com.yuanyuan.events.payment.RefundFailed(
-                "rf-0", "AS1", Instant.now(), "RF1", "AFTERSALE", "PAY1", "PREFUND1", amount, "card_declined", false));
+                "rf-0",
+                "AS1",
+                Instant.now(),
+                "RF1",
+                "AFTERSALE",
+                "PAY1",
+                "PREFUND1",
+                amount,
+                "card_declined",
+                false,
+                "self.vsmall.2c"));
         publish(new com.yuanyuan.events.payment.RefundFailed(
-                "rf-1", "AS1", Instant.now(), "RF1", "AFTERSALE", "PAY1", "PREFUND1", amount, "account_closed", true));
+                "rf-1",
+                "AS1",
+                Instant.now(),
+                "RF1",
+                "AFTERSALE",
+                "PAY1",
+                "PREFUND1",
+                amount,
+                "account_closed",
+                true,
+                "self.vsmall.2c"));
         publish(new com.yuanyuan.events.payment.RefundFailed(
-                "rf-2", "AS1", Instant.now(), "RF1", "AFTERSALE", "PAY1", "PREFUND1", amount, "account_closed", true));
+                "rf-2",
+                "AS1",
+                Instant.now(),
+                "RF1",
+                "AFTERSALE",
+                "PAY1",
+                "PREFUND1",
+                amount,
+                "account_closed",
+                true,
+                "self.vsmall.2c"));
         await().atMost(Duration.ofSeconds(30))
                 .untilAsserted(() ->
                         assertThat(sendStatus("REFUND_OFFLINE_REQUIRED:RF1")).isEqualTo("SENT"));

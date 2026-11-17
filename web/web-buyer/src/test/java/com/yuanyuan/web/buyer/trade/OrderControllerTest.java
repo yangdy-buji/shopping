@@ -37,7 +37,8 @@ class OrderControllerTest {
             aftersales);
 
     static BuyerOrderApi.OrderCardView card(String orderNo, String parent) {
-        return new BuyerOrderApi.OrderCardView(orderNo, parent, null, null, List.of(), null, List.of(), null);
+        return new BuyerOrderApi.OrderCardView(
+                orderNo, parent, null, null, List.of(), null, List.of(), null, "self.vsmall.2c");
     }
 
     static PageResult<BuyerOrderApi.OrderCardView> page(int page, List<BuyerOrderApi.OrderCardView> items) {
@@ -109,7 +110,8 @@ class OrderControllerTest {
                 Map.of(),
                 Money.usd(new BigDecimal("12.50")),
                 cancelRequested,
-                returning);
+                returning,
+                "self.vsmall.2c");
     }
 
     /** 订单详情（变更 iteration-5 #742 #743 #746）：已退金额、退回途中来自交易，退款中 / 取消处理中由售后判定，web 层只转述。 */

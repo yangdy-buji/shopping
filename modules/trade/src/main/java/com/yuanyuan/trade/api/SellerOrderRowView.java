@@ -20,19 +20,4 @@ public record SellerOrderRowView(
         Instant createdAt,
         Instant paidAt,
         Instant promisedShipBy,
-        String bizCode) {
-
-    /** 追加业务身份前的构造器（bizCode 为空串；平台 SPI 计划 A3）。 */
-    public SellerOrderRowView(
-            String orderNo,
-            String parentOrderNo,
-            OrderStatus status,
-            String buyerMasked,
-            int itemCount,
-            Money payAmount,
-            Instant createdAt,
-            Instant paidAt,
-            Instant promisedShipBy) {
-        this(orderNo, parentOrderNo, status, buyerMasked, itemCount, payAmount, createdAt, paidAt, promisedShipBy, "");
-    }
-}
+        String bizCode) {}

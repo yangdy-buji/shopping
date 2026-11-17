@@ -824,7 +824,8 @@ class PromotionIntegrationTest {
                 false,
                 true,
                 true,
-                1)));
+                1,
+                "self.vsmall.2c")));
         await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
             assertThat(lifecycle.get(buyer).stage()).isEqualTo(CustomerStage.ACTIVE);
             assertThat(couponStatus(c.couponId())).isEqualTo("USED");

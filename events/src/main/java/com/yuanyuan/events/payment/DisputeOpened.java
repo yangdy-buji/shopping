@@ -33,47 +33,4 @@ public record DisputeOpened(
     public DisputeOpened {
         bizCode = bizCode == null ? "" : bizCode;
     }
-
-    /** 平台 SPI A4 之前的签名（bizCode 空串，A7 删除）。 */
-    public DisputeOpened(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String disputeNo,
-            String payNo,
-            String parentOrderNo,
-            String txnNo,
-            Money amount,
-            String reason,
-            Instant evidenceDueBy,
-            Long userId) {
-        this(
-                eventId,
-                bizNo,
-                occurredAt,
-                disputeNo,
-                payNo,
-                parentOrderNo,
-                txnNo,
-                amount,
-                reason,
-                evidenceDueBy,
-                userId,
-                "");
-    }
-
-    /** 迭代 4 切片 2 的构造（无 userId）。 */
-    public DisputeOpened(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String disputeNo,
-            String payNo,
-            String parentOrderNo,
-            String txnNo,
-            Money amount,
-            String reason,
-            Instant evidenceDueBy) {
-        this(eventId, bizNo, occurredAt, disputeNo, payNo, parentOrderNo, txnNo, amount, reason, evidenceDueBy, null);
-    }
 }

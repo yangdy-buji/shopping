@@ -30,7 +30,8 @@ class PostingRulesTest {
                 "PAY1",
                 "PO1",
                 "REFUND".equals(type) ? "REFUND" : "PAY",
-                "RF1");
+                "RF1",
+                "self.vsmall.2c");
     }
 
     static OrderPaid.AmountDetailBrief d(String component, String amount, String purpose) {
@@ -61,7 +62,8 @@ class PostingRulesTest {
                 false,
                 true,
                 true,
-                1);
+                1,
+                "self.vsmall.2c");
     }
 
     @Test
@@ -104,7 +106,8 @@ class PostingRulesTest {
                 "PAY1",
                 "PO1",
                 "REFUND",
-                "RF9");
+                "RF9",
+                "self.vsmall.2c");
         assertThat(PostingRules.forPayFlow(f).postings())
                 .containsExactly(
                         new Posting("REFUND_SUSPENSE", "D", Money.usd("10.99")),

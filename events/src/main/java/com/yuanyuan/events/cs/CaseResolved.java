@@ -27,32 +27,4 @@ public record CaseResolved(
     public CaseResolved {
         bizCode = bizCode == null ? "" : bizCode;
     }
-
-    /** A6 之前的签名（bizCode 为空串）：过渡用，只给其他模块的测试；客服模块发事件一律传真实业务身份。A7 删除。 */
-    public CaseResolved(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String caseNo,
-            String type,
-            long requesterId,
-            String requesterType,
-            String resolutionCode,
-            long firstResponseSeconds,
-            long resolveSeconds,
-            boolean slaBreached) {
-        this(
-                eventId,
-                bizNo,
-                occurredAt,
-                caseNo,
-                type,
-                requesterId,
-                requesterType,
-                resolutionCode,
-                firstResponseSeconds,
-                resolveSeconds,
-                slaBreached,
-                "");
-    }
 }

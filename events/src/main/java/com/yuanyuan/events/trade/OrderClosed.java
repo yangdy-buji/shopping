@@ -30,18 +30,4 @@ public record OrderClosed(
     public OrderClosed {
         bizCode = bizCode == null ? "" : bizCode;
     }
-
-    /** A3 之前的签名（bizCode 为空串）：过渡用，只给其他模块的测试；交易模块发事件一律传真实业务身份。A7 删除。 */
-    public OrderClosed(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String parentOrderNo,
-            long userId,
-            long sellerId,
-            String reason,
-            boolean wasPaid,
-            List<OrderLineBrief> lines) {
-        this(eventId, bizNo, occurredAt, parentOrderNo, userId, sellerId, reason, wasPaid, lines, "");
-    }
 }

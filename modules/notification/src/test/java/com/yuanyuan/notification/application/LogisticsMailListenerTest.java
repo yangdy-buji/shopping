@@ -81,7 +81,8 @@ class LogisticsMailListenerTest {
                 List.of(),
                 type,
                 trigger,
-                onScan);
+                onScan,
+                "self.vsmall.2c");
     }
 
     private static AftersaleStatusChanged status(String to, String method, String trigger) {
@@ -100,7 +101,8 @@ class LogisticsMailListenerTest {
                 NOW,
                 method,
                 null,
-                trigger);
+                trigger,
+                "self.vsmall.2c");
     }
 
     @Test
@@ -144,9 +146,11 @@ class LogisticsMailListenerTest {
     @Test
     void lostPackageMailCarriesChoiceLinkAndDeadlineButRtsDoesNot() {
         mapped("AftersaleChoiceRequired", "BUYER", AftersaleMailListener.PACKAGE_LOST_CHOICE);
-        aftersale.on(new AftersaleChoiceRequired("e", "AS1", NOW, "AS1", "S1", 42, "RTS_CHOICE", NOW));
+        aftersale.on(
+                new AftersaleChoiceRequired("e", "AS1", NOW, "AS1", "S1", 42, "RTS_CHOICE", NOW, "self.vsmall.2c"));
         verify(sender, never()).sendForEvent(any());
-        aftersale.on(new AftersaleChoiceRequired("e", "AS1", NOW, "AS1", "S1", 42, "LOST_CHOICE", NOW));
+        aftersale.on(
+                new AftersaleChoiceRequired("e", "AS1", NOW, "AS1", "S1", 42, "LOST_CHOICE", NOW, "self.vsmall.2c"));
         NotificationSendApi.SendNowCommand c = sent();
         assertThat(c.variables())
                 .containsEntry("returnUrl", "https://shop.test/returns/AS1")
@@ -185,7 +189,20 @@ class LogisticsMailListenerTest {
     void addressChangeMailHasOnlyStateAndZip3() {
         mapped("OrderAddressChanged", "BUYER", LogisticsMailListener.ORDER_ADDRESS_CHANGED);
         listener.on(new OrderAddressChanged(
-                "e", "P1", NOW, "AC1", 42, List.of("S1"), 2, "CA", "941", false, List.of(), Money.zero(), "BUYER"));
+                "e",
+                "P1",
+                NOW,
+                "AC1",
+                42,
+                List.of("S1"),
+                2,
+                "CA",
+                "941",
+                false,
+                List.of(),
+                Money.zero(),
+                "BUYER",
+                "self.vsmall.2c"));
         NotificationSendApi.SendNowCommand c = sent();
         assertThat(c.requestId()).isEqualTo("ORDER_ADDRESS_CHANGED:AC1");
         assertThat(c.variables())
@@ -196,12 +213,16 @@ class LogisticsMailListenerTest {
     @Test
     void paymentActionRequiredOnlyForAuthRequiredWithOneMailPerOrder() {
         mapped("PayFailed", "BUYER", LogisticsMailListener.PAYMENT_ACTION_REQUIRED);
-        listener.on(new PayFailed("e", "P1", NOW, "PAY1", "P1", "NORMAL", "T1", "CARD_DECLINED", false, 1, 42));
-        listener.on(new PayFailed("e", "P1", NOW, "PAY1", "P1", "NORMAL", "T1", "AUTH_REQUIRED", true, 1, 42));
+        listener.on(new PayFailed(
+                "e", "P1", NOW, "PAY1", "P1", "NORMAL", "T1", "CARD_DECLINED", false, 1, 42, "self.vsmall.2c"));
+        listener.on(new PayFailed(
+                "e", "P1", NOW, "PAY1", "P1", "NORMAL", "T1", "AUTH_REQUIRED", true, 1, 42, "self.vsmall.2c"));
         // 旧事件没有 userId：不发
-        listener.on(new PayFailed("e", "P1", NOW, "PAY1", "P1", "NORMAL", "T1", "AUTH_REQUIRED", false, 1, 0));
+        listener.on(new PayFailed(
+                "e", "P1", NOW, "PAY1", "P1", "NORMAL", "T1", "AUTH_REQUIRED", false, 1, 0, "self.vsmall.2c"));
         verify(sender, never()).sendForEvent(any());
-        listener.on(new PayFailed("e", "P1", NOW, "PAY1", "P1", "NORMAL", "T1", "AUTH_REQUIRED", false, 1, 42));
+        listener.on(new PayFailed(
+                "e", "P1", NOW, "PAY1", "P1", "NORMAL", "T1", "AUTH_REQUIRED", false, 1, 42, "self.vsmall.2c"));
         NotificationSendApi.SendNowCommand c = sent();
         assertThat(c.requestId()).isEqualTo("PAYMENT_ACTION_REQUIRED:P1");
         assertThat(c.variables()).containsEntry("payUrl", "https://shop.test/pay?parent=P1");
@@ -210,7 +231,8 @@ class LogisticsMailListenerTest {
     @Test
     void abandoned3dsUsesTheSameOneMailPerOrder() {
         mapped("PaymentActionRequired", "BUYER", LogisticsMailListener.PAYMENT_ACTION_REQUIRED);
-        listener.on(new com.yuanyuan.events.payment.PaymentActionRequired("e", "P1", NOW, "PAY1", "P1", "T1", 42));
+        listener.on(new com.yuanyuan.events.payment.PaymentActionRequired(
+                "e", "P1", NOW, "PAY1", "P1", "T1", 42, "self.vsmall.2c"));
         assertThat(sent().requestId()).isEqualTo("PAYMENT_ACTION_REQUIRED:P1");
     }
 

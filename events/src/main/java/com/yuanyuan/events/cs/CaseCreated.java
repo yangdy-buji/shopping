@@ -30,34 +30,4 @@ public record CaseCreated(
     public CaseCreated {
         bizCode = bizCode == null ? "" : bizCode;
     }
-
-    /** A6 之前的签名（bizCode 为空串）：过渡用，只给其他模块的测试；客服模块发事件一律传真实业务身份。A7 删除。 */
-    public CaseCreated(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String caseNo,
-            String type,
-            String subType,
-            String channel,
-            String requesterType,
-            long requesterId,
-            String orderNo,
-            long sellerId,
-            String priority) {
-        this(
-                eventId,
-                bizNo,
-                occurredAt,
-                caseNo,
-                type,
-                subType,
-                channel,
-                requesterType,
-                requesterId,
-                orderNo,
-                sellerId,
-                priority,
-                "");
-    }
 }

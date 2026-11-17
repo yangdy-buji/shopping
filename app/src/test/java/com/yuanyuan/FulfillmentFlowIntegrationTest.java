@@ -1029,7 +1029,8 @@ class FulfillmentFlowIntegrationTest {
                 SELLER,
                 "OPS_CLOSE",
                 true,
-                List.of())));
+                List.of(),
+                "self.vsmall.2c")));
         await().atMost(Duration.ofSeconds(20)).until(() -> "CANCELLED".equals(status(p.deliveryNo())));
         assertThat(packages(p.orderNo()).get(0).get("status").asString()).isEqualTo("VOIDED");
     }
@@ -1388,7 +1389,8 @@ class FulfillmentFlowIntegrationTest {
                 paidAt,
                 promised,
                 promised == null ? null : promised.plus(Duration.ofDays(7)),
-                Map.of("plat.delivery_note", "Leave at back door"));
+                Map.of("plat.delivery_note", "Leave at back door"),
+                "self.vsmall.2c");
     }
 
     static PostalAddressDto address(String zip) {

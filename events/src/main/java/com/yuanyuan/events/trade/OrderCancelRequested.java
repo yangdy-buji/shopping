@@ -30,19 +30,4 @@ public record OrderCancelRequested(
     public OrderCancelRequested {
         bizCode = bizCode == null ? "" : bizCode;
     }
-
-    /** A3 之前的签名（bizCode 为空串）：过渡用，只给其他模块的测试；交易模块发事件一律传真实业务身份。A7 删除。 */
-    public OrderCancelRequested(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String orderNo,
-            String parentOrderNo,
-            long userId,
-            long sellerId,
-            List<Long> itemIds,
-            String reason,
-            String requestNo) {
-        this(eventId, bizNo, occurredAt, orderNo, parentOrderNo, userId, sellerId, itemIds, reason, requestNo, "");
-    }
 }

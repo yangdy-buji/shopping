@@ -33,7 +33,8 @@ class CogsPostingRulesTest {
                 null,
                 null,
                 Instant.EPOCH,
-                lines);
+                lines,
+                "self.vsmall.2c");
     }
 
     static PackageLineBrief line(long itemId, int qty, String unit, String cost) {

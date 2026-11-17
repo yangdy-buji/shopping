@@ -29,18 +29,4 @@ public record ComplaintRuled(
     public ComplaintRuled {
         bizCode = bizCode == null ? "" : bizCode;
     }
-
-    /** A6 之前的签名（bizCode 为空串）：过渡用，只给其他模块的测试；客服模块发事件一律传真实业务身份。A7 删除。 */
-    public ComplaintRuled(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String caseNo,
-            long sellerId,
-            Long offerId,
-            String ruling,
-            List<Disposition> dispositions,
-            Money suggestedPenalty) {
-        this(eventId, bizNo, occurredAt, caseNo, sellerId, offerId, ruling, dispositions, suggestedPenalty, "");
-    }
 }

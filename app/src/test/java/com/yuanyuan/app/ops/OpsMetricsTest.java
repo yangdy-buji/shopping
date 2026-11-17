@@ -251,8 +251,9 @@ class OpsMetricsTest {
                 Money.usd("12.50"),
                 NOW,
                 Map.of(),
-                Map.of()));
-        m.on(new OrderClosed("e0", "P0", NOW, "P0", 1L, 1L, "PAY_TIMEOUT", false, List.of()));
+                Map.of(),
+                "self.vsmall.2c"));
+        m.on(new OrderClosed("e0", "P0", NOW, "P0", 1L, 1L, "PAY_TIMEOUT", false, List.of(), "self.vsmall.2c"));
         m.on(new PaySucceeded(
                 "e2",
                 "P1",
@@ -269,13 +270,28 @@ class OpsMetricsTest {
                 "visa",
                 "4242",
                 null,
-                NOW));
-        m.on(new PayFailed("e3", "P1", NOW, "PAY1", "P1", "ORDER", "T2", "CARD_DECLINED", false, 1, 0L));
-        m.on(new PayFailed("e4", "P1", NOW, "PAY1", "P1", "ORDER", "T3", "CHANNEL_ERROR", false, 2, 0L));
-        m.on(new PayFailed("e5", "P1", NOW, "PAY1", "P1", "ORDER", "T4", null, false, 3, 0L));
+                NOW,
+                "self.vsmall.2c"));
+        m.on(new PayFailed(
+                "e3", "P1", NOW, "PAY1", "P1", "ORDER", "T2", "CARD_DECLINED", false, 1, 0L, "self.vsmall.2c"));
+        m.on(new PayFailed(
+                "e4", "P1", NOW, "PAY1", "P1", "ORDER", "T3", "CHANNEL_ERROR", false, 2, 0L, "self.vsmall.2c"));
+        m.on(new PayFailed("e5", "P1", NOW, "PAY1", "P1", "ORDER", "T4", null, false, 3, 0L, "self.vsmall.2c"));
         m.on(new RefundSucceeded(
-                "e6", "R1", NOW, "R1", "AFTERSALE", "PAY1", "P1", "T1", Money.usd("1.00"), "ORIGINAL", NOW));
-        m.on(new RefundFailed("e7", "R2", NOW, "R2", "AFTERSALE", "PAY1", "P1", Money.usd("1.00"), "x", true));
+                "e6",
+                "R1",
+                NOW,
+                "R1",
+                "AFTERSALE",
+                "PAY1",
+                "P1",
+                "T1",
+                Money.usd("1.00"),
+                "ORIGINAL",
+                NOW,
+                "self.vsmall.2c"));
+        m.on(new RefundFailed(
+                "e7", "R2", NOW, "R2", "AFTERSALE", "PAY1", "P1", Money.usd("1.00"), "x", true, "self.vsmall.2c"));
 
         assertThat(registry.get("shop_orders_created").counter().count()).isEqualTo(1);
         assertThat(registry.get("shop_orders_created_amount").counter().count()).isEqualTo(12.5);
@@ -305,15 +321,37 @@ class OpsMetricsTest {
                 .isEqualTo(1);
         // 拒付（变更 iteration-4 #131）
         m.on(new com.yuanyuan.events.payment.DisputeOpened(
-                "e8", "DP1", NOW, "DP1", "PAY1", "P1", "T1", Money.usd("12.50"), "fraudulent", null));
+                "e8",
+                "DP1",
+                NOW,
+                "DP1",
+                "PAY1",
+                "P1",
+                "T1",
+                Money.usd("12.50"),
+                "fraudulent",
+                null,
+                null,
+                "self.vsmall.2c"));
         m.on(new com.yuanyuan.events.payment.DisputeOpened(
-                "e9", "DP2", NOW, "DP2", "PAY1", "P1", "T1", Money.usd("12.50"), "something_new", null));
+                "e9",
+                "DP2",
+                NOW,
+                "DP2",
+                "PAY1",
+                "P1",
+                "T1",
+                Money.usd("12.50"),
+                "something_new",
+                null,
+                null,
+                "self.vsmall.2c"));
         m.on(new com.yuanyuan.events.payment.DisputeClosed(
-                "e10", "DP1", NOW, "DP1", "PAY1", "P1", "T1", "LOST", Money.usd("12.50")));
+                "e10", "DP1", NOW, "DP1", "PAY1", "P1", "T1", "LOST", Money.usd("12.50"), "self.vsmall.2c"));
         m.on(new com.yuanyuan.events.payment.DisputeClosed(
-                "e11", "DP2", NOW, "DP2", "PAY1", "P1", "T1", null, Money.usd("12.50")));
+                "e11", "DP2", NOW, "DP2", "PAY1", "P1", "T1", null, Money.usd("12.50"), "self.vsmall.2c"));
         m.on(new com.yuanyuan.events.payment.EarlyFraudWarningReceived(
-                "e12", "W1", NOW, "PAY1", "P1", "T1", "W1", "made_with_stolen_card"));
+                "e12", "W1", NOW, "PAY1", "P1", "T1", "W1", "made_with_stolen_card", null, "self.vsmall.2c"));
         assertThat(registry.get("shop_disputes_opened")
                         .tag("reason", "fraudulent")
                         .counter()
@@ -342,7 +380,8 @@ class OpsMetricsTest {
         TransactionSynchronizationManager.initSynchronization();
         try {
             BusinessEventMetrics m = new BusinessEventMetrics(registry);
-            m.on(new PayFailed("e3", "P1", NOW, "PAY1", "P1", "ORDER", "T2", "RISK_BLOCKED", false, 1, 0L));
+            m.on(new PayFailed(
+                    "e3", "P1", NOW, "PAY1", "P1", "ORDER", "T2", "RISK_BLOCKED", false, 1, 0L, "self.vsmall.2c"));
             assertThat(registry.find("shop_payments").counters()).isEmpty();
             TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
             assertThat(registry.get("shop_payments")

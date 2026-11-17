@@ -23,18 +23,4 @@ public record PackageDelivered(
     public PackageDelivered {
         bizCode = bizCode == null ? "" : bizCode;
     }
-
-    /** A5 之前的签名（bizCode 为空串）：过渡用，只给其他模块的测试；本模块发事件一律传单据上的业务身份。A7 删除。 */
-    public PackageDelivered(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String orderNo,
-            long buyerId,
-            String deliveryNo,
-            String packageNo,
-            List<Long> itemIds,
-            Instant deliveredAt) {
-        this(eventId, bizNo, occurredAt, orderNo, buyerId, deliveryNo, packageNo, itemIds, deliveredAt, "");
-    }
 }

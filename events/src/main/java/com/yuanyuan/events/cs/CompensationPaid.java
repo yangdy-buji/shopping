@@ -35,42 +35,4 @@ public record CompensationPaid(
     public CompensationPaid {
         bizCode = bizCode == null ? "" : bizCode;
     }
-
-    /** A6 之前的签名（bizCode 为空串）：过渡用，只给其他模块的测试；客服模块发事件一律传真实业务身份。A7 删除。 */
-    public CompensationPaid(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String compensationNo,
-            String sourceType,
-            String sourceNo,
-            String caseNo,
-            String aftersaleNo,
-            String orderNo,
-            long userId,
-            long sellerId,
-            String bearer,
-            String type,
-            Money amount,
-            String payoutMethod,
-            Long couponId) {
-        this(
-                eventId,
-                bizNo,
-                occurredAt,
-                compensationNo,
-                sourceType,
-                sourceNo,
-                caseNo,
-                aftersaleNo,
-                orderNo,
-                userId,
-                sellerId,
-                bearer,
-                type,
-                amount,
-                payoutMethod,
-                couponId,
-                "");
-    }
 }

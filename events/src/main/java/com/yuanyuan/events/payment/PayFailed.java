@@ -29,32 +29,4 @@ public record PayFailed(
     public PayFailed {
         bizCode = bizCode == null ? "" : bizCode;
     }
-
-    /** 平台 SPI A4 之前的签名（bizCode 空串，A7 删除）。 */
-    public PayFailed(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String payNo,
-            String parentOrderNo,
-            String bizType,
-            String txnNo,
-            String failReason,
-            boolean offSession,
-            int attemptNo,
-            long userId) {
-        this(
-                eventId,
-                bizNo,
-                occurredAt,
-                payNo,
-                parentOrderNo,
-                bizType,
-                txnNo,
-                failReason,
-                offSession,
-                attemptNo,
-                userId,
-                "");
-    }
 }

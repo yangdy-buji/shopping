@@ -828,7 +828,8 @@ class TradeFlowIntegrationTest {
                 "TXN-" + parent,
                 Money.usd(total(parent)),
                 "ONLINE",
-                Instant.now())));
+                Instant.now(),
+                "self.vsmall.2c")));
         await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
             assertThat(jdbc.sql("SELECT refund_status FROM trade_order WHERE parent_order_no = ?")
                             .param(parent)
@@ -858,7 +859,8 @@ class TradeFlowIntegrationTest {
                 "TXN-" + parent,
                 Money.usd(total(parent)),
                 "ONLINE",
-                Instant.now())));
+                Instant.now(),
+                "self.vsmall.2c")));
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(jdbc.sql(
                                         "SELECT COUNT(*) FROM EVENT_PUBLICATION WHERE completion_date IS NULL"
@@ -1279,7 +1281,8 @@ class TradeFlowIntegrationTest {
                 null,
                 null,
                 at,
-                List.of()));
+                List.of(),
+                "self.vsmall.2c"));
         publish(new com.yuanyuan.events.fulfillment.OrderShipped(
                 UUID.randomUUID().toString(),
                 orderNo,
@@ -1291,7 +1294,8 @@ class TradeFlowIntegrationTest {
                 List.of("DO" + orderNo),
                 at,
                 true,
-                DeliveryBy.PLATFORM));
+                DeliveryBy.PLATFORM,
+                "self.vsmall.2c"));
     }
 
     BigDecimal ledgerSum(String bizNo, String bizType, String account, String direction) {
@@ -1371,7 +1375,8 @@ class TradeFlowIntegrationTest {
                 List.of(),
                 null,
                 null,
-                false);
+                false,
+                "self.vsmall.2c");
     }
 
     @Test
@@ -1443,7 +1448,8 @@ class TradeFlowIntegrationTest {
                 "DO" + orderNo,
                 "PK" + orderNo,
                 itemIds,
-                delivered));
+                delivered,
+                "self.vsmall.2c"));
         publish(new com.yuanyuan.events.fulfillment.OrderDelivered(
                 UUID.randomUUID().toString(),
                 orderNo,
@@ -1452,7 +1458,8 @@ class TradeFlowIntegrationTest {
                 parentOf(orderNo),
                 Long.parseLong(buyerId),
                 1L,
-                delivered));
+                delivered,
+                "self.vsmall.2c"));
         await().atMost(Duration.ofSeconds(10))
                 .until(() -> jdbc.sql("SELECT COUNT(*) FROM order_item WHERE order_no = ? AND signed_at IS NOT NULL")
                                 .param(orderNo)
@@ -1694,7 +1701,8 @@ class TradeFlowIntegrationTest {
                 "TXN-" + parent,
                 Money.usd(taxPaid),
                 "ONLINE",
-                Instant.now()));
+                Instant.now(),
+                "self.vsmall.2c"));
         await().atMost(Duration.ofSeconds(10))
                 .until(() -> events.of(com.yuanyuan.events.trade.OrderAdjustmentRefunded.class).stream()
                         .anyMatch(e -> e.adjustNo().equals(changeNo)));
@@ -2538,7 +2546,8 @@ class TradeFlowIntegrationTest {
                 "visa",
                 "4242",
                 null,
-                Instant.now())));
+                Instant.now(),
+                "self.vsmall.2c")));
     }
 
     BigDecimal total(String parent) {

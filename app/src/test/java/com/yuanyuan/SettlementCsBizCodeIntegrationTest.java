@@ -191,7 +191,8 @@ class SettlementCsBizCodeIntegrationTest {
                 "PAY" + suffix,
                 parent,
                 null,
-                null));
+                null,
+                "self.vsmall.2c"));
         // 提现与订单无关 → 空串
         String payout = publish(new PayFlowRecorded(
                 DomainEvent.newEventId(),
@@ -207,7 +208,8 @@ class SettlementCsBizCodeIntegrationTest {
                 null,
                 null,
                 "PAYOUT",
-                "PO" + suffix));
+                "PO" + suffix,
+                "self.vsmall.2c"));
         // 面单费事件不带 bizCode，按子单号查到服务券子单的身份（只验证传递，不代表服务券真的发货）
         String label = publish(new ShippingLabelCharged(
                 DomainEvent.newEventId(),
@@ -220,7 +222,8 @@ class SettlementCsBizCodeIntegrationTest {
                 "easypost",
                 "PURCHASE",
                 Money.usd("4.20"),
-                null));
+                null,
+                "self.vsmall.2c"));
         // 事件自带 bizCode 时用事件值，不再查交易
         String paid = publish(new CompensationPaid(
                 DomainEvent.newEventId(),

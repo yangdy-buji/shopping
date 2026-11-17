@@ -28,30 +28,4 @@ public record RefundFailed(
     public RefundFailed {
         bizCode = bizCode == null ? "" : bizCode;
     }
-
-    /** 平台 SPI A4 之前的签名（bizCode 空串，A7 删除）。 */
-    public RefundFailed(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String refundNo,
-            String refundBizType,
-            String payNo,
-            String parentOrderNo,
-            Money amount,
-            String failCode,
-            boolean permanent) {
-        this(
-                eventId,
-                bizNo,
-                occurredAt,
-                refundNo,
-                refundBizType,
-                payNo,
-                parentOrderNo,
-                amount,
-                failCode,
-                permanent,
-                "");
-    }
 }

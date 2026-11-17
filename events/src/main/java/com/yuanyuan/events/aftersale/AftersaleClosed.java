@@ -22,16 +22,4 @@ public record AftersaleClosed(
     public AftersaleClosed {
         bizCode = bizCode == null ? "" : bizCode;
     }
-
-    /** A5 之前的签名（bizCode 为空串）：过渡用，只给其他模块的测试；本模块发事件一律传单据上的业务身份。A7 删除。 */
-    public AftersaleClosed(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String aftersaleNo,
-            String orderNo,
-            long userId,
-            String closeReason) {
-        this(eventId, bizNo, occurredAt, aftersaleNo, orderNo, userId, closeReason, "");
-    }
 }

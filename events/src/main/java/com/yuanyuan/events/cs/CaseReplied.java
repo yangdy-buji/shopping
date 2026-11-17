@@ -27,17 +27,4 @@ public record CaseReplied(
     public CaseReplied {
         bizCode = bizCode == null ? "" : bizCode;
     }
-
-    /** A6 之前的签名（bizCode 为空串）：过渡用，只给其他模块的测试；客服模块发事件一律传真实业务身份。A7 删除。 */
-    public CaseReplied(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String caseNo,
-            String requesterType,
-            long requesterId,
-            String channel,
-            long caseEventId) {
-        this(eventId, bizNo, occurredAt, caseNo, requesterType, requesterId, channel, caseEventId, "");
-    }
 }

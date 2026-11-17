@@ -108,7 +108,8 @@ class SmallFunctionMailListenerTest {
                 null,
                 Money.usd(BigDecimal.TEN),
                 null,
-                permanent);
+                permanent,
+                "self.vsmall.2c");
     }
 
     @Test

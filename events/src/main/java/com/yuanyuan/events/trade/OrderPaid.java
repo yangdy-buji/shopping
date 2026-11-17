@@ -52,58 +52,6 @@ public record OrderPaid(
         bizCode = bizCode == null ? "" : bizCode;
     }
 
-    /** A3 之前的签名（bizCode 为空串）：过渡用，只给其他模块的测试；交易模块发事件一律传真实业务身份。A7 删除。 */
-    public OrderPaid(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String parentOrderNo,
-            int orderCountInParent,
-            long userId,
-            long sellerId,
-            FulfillmentType fulfillmentType,
-            String payNo,
-            String channelChargeId,
-            Money payAmount,
-            Instant paidAt,
-            List<AmountDetailBrief> details,
-            List<OrderLineBrief> lines,
-            Money itemAmount,
-            Money discountAmount,
-            Money freightAmount,
-            Money taxAmount,
-            Money regulatoryFeeAmount,
-            boolean taxEstimated,
-            boolean isFirstPaidOrder,
-            boolean isFirstPaidOrderOfAccount,
-            int buyerPaidOrderCount) {
-        this(
-                eventId,
-                bizNo,
-                occurredAt,
-                parentOrderNo,
-                orderCountInParent,
-                userId,
-                sellerId,
-                fulfillmentType,
-                payNo,
-                channelChargeId,
-                payAmount,
-                paidAt,
-                details,
-                lines,
-                itemAmount,
-                discountAmount,
-                freightAmount,
-                taxAmount,
-                regulatoryFeeAmount,
-                taxEstimated,
-                isFirstPaidOrder,
-                isFirstPaidOrderOfAccount,
-                buyerPaidOrderCount,
-                "");
-    }
-
     /**
      * 金额明细（带符号，优惠为负）。
      *

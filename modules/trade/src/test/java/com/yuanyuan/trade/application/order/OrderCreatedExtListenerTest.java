@@ -81,7 +81,8 @@ class OrderCreatedExtListenerTest {
                 Money.usd(BigDecimal.ONE),
                 Instant.now(),
                 Map.of(),
-                Map.of());
+                Map.of(),
+                "self.vsmall.2c");
     }
 
     @Test
