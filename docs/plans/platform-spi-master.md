@@ -161,7 +161,7 @@
 - **不做**：不改任何代码。
 - **遗留**：`docs/design/images/supply-architecture.png`（及其 `.jsx`）图里的模块名还是旧名字（`shop-supply-spi`、`provider-cj`），以正文为准；重画不阻塞任何任务。
 
-### P2 bmf 基线验证（进行中）
+### P2 bmf 基线验证（已完成，bmf master `cf84822`）
 
 - **目标**：确认 bmf 在 shopping 的运行环境（JDK 25、Spring Boot 4）下可用，并记录基线。
 - **前置**：无。
@@ -172,6 +172,7 @@
   3. 记录：构建结果、测试数、失败项、不兼容点。
 - **验收**：`mvn -B verify` 在 JDK 25 下通过；基线文档列出测试总数与不兼容点（没有就写「无」）。
 - **不做**：不改 bmf 的行为。
+- **结果（2026-11-16）**：起点 `7045ffc` 构建失败，原因是阿里内部 SDK（EagleEye、Diamond）公网解析不到，与 JDK 25 无关；改反射调用、去掉这两个依赖后 `mvn -B verify` 在 JDK 25 下 180 个测试全过（0 失败 0 跳过），新增 `bmf-sample/boot-compat` 用 Spring Boot 4.1.2 跑下单扩展点。运行层面无不兼容。**进 shopping 前须处理**：`jdk21-parent` 的 `<dependencies>` 以 compile 带出 logback-classic、guava、commons-lang3、fastjson2、hutool-all，会随 bmf 进入平台 classpath（见 bmf `docs/baseline-2026-11.md` 第 5 点、platform-spi #101）。
 
 ### P3 计划入库与分支整理（已完成，本 PR）
 
@@ -183,13 +184,14 @@
     3. 在仓库根 `CLAUDE.md` 的「当前进度」加一行：`平台 SPI、业务身份与三个新子系统的实施计划见 docs/plans/platform-spi-master.md`。
 - **验收**：`git status -sb` 第一行显示 `main...github/main` 且没有 ahead / behind；`docs/plans/platform-spi-master.md` 与 `docs/design-changes/platform-spi.md` 在 `github/main` 上。
 
-### P4 bmf 制品分发
+### P4 bmf 制品分发（已完成，PR #PRNUM）
 
 - **目标**：shopping 的本地门禁与 GitHub Actions 都能解析到 bmf 及其父 POM。
 - **前置**：P2。
 - **步骤**：远程仓库已在本机 Maven 配置里配好。确认 bmf 各模块 `pom.xml` 的发布配置指向该仓库，执行 `mvn -B deploy` 发布当前版本（含父 POM `jdk21-parent`，如果它还不在远程仓库）；在 shopping 根 `pom.xml` 加该仓库声明；GitHub Actions 需要的仓库凭证用仓库密钥注入，不写进代码。CI 拿不到凭证时停工上报。
 - **验收**：换一个空的 Maven 本地仓库目录（`-Dmaven.repo.local=/tmp/m2-check`），在 shopping 里 `./mvnw -B -q dependency:get -Dartifact=com.yuanyuan:bmf:<版本>` 成功。
 - **不做**：不把仓库账号或令牌提交进任何仓库。
+- **结果（2026-11-16）**：`jdk21-parent:0.0.2` 远程已有；发布 `bmf-parent`、`bmf`、`bmf-plugin-manager`、`bmf-repackage-maven-plugin` 的 `1.1-SNAPSHOT` 到 `repo.yangdy.com/snapshots`（正式版 1.2.0 是 B6）。shopping 根 pom 加 `repositories` 与 `pluginRepositories`（Central 第一，yangdy releases / snapshots 其后）。验收用空 settings（`-s` 指向 `<settings/>`，排除本机 settings 里自动注入的仓库）加空本地仓库：未加声明时失败、加声明后 `bmf` 与 `bmf-plugin-manager` 都能解析；在 `app/Dockerfile` 同一基础镜像里不带 settings 同样能解析。仓库匿名可读，CI 不需要凭证。
 
 ### P5 外部确认（你）
 
@@ -446,7 +448,7 @@
 
 ## 需要你处理的事项
 
-- **bmf 制品分发**：远程仓库已配好（2026-11-15）。GitHub Actions 若也要拉取，需要你在仓库密钥里放仓库凭证（P4 会提示）。
+- **bmf 制品分发**：远程仓库已配好（2026-11-15）。P4 确认仓库匿名可读，GitHub Actions 与镜像构建只需根 pom 的仓库声明，不需要仓库密钥（2026-11-16）。
 - **业务身份树**：按本计划执行（2026-11-15 确认）。
 - **冻结前的范围**：改动现有链路的工作全部在上线前完成（2026-11-15 确认）。
 - **会计**：直发订单按采购单实际成本个别计价是否可行；第三方仓所在州是否构成税务关联。阻塞 S7。
