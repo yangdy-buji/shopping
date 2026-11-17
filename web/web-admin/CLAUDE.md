@@ -183,3 +183,6 @@
 - `dashboard/DashboardController`：经营指标只给 `report:dashboard`；`TodoCatalog` 分组按业务领域，卡片权限点须能打开链接页面（前端按菜单权限拦截无权页面）
 - 错误体 message：`/api/admin/**` 按 Accept-Language 可为中文（common `I18nConfiguration.AdminAwareLocaleResolver`，资源 `messages_zh_CN.properties`）；集成测试 app `AdminGovernanceHttpIntegrationTest` Order 5
 
+
+## 平台 SPI 计划 A2（变更 platform-spi #8）
+- `system/BizIdentityAdminController`：`GET /api/admin/v1/system/biz-identities` 业务身份只读列表（权限沿用 system:config；编辑界面在 R6）；测试 app `AdminGovernanceHttpIntegrationTest#bizIdentityRegistryIsSeededListedAndResolvable`

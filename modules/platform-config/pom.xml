@@ -23,6 +23,10 @@
       <artifactId>shop-events</artifactId>
     </dependency>
     <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-base</artifactId>
+    </dependency>
+    <dependency>
       <groupId>com.baomidou</groupId>
       <artifactId>mybatis-plus-spring-boot4-starter</artifactId>
     </dependency>

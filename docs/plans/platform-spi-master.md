@@ -213,7 +213,7 @@
 - **验收**：单测覆盖：`dropship.self.vsmall.2c` 的 `chain()` 等于 `[dropship.self.vsmall.2c, self.vsmall.2c, vsmall.2c, 2c]`；`2c` 的 `parent()` 为空；大写、空段、超长编码抛异常。`./mvnw -B -pl spi/shop-spi-base verify` 通过。
 - **不做**：不搬动 common-core 里现有的扩展点注解（R3 做）。
 
-#### A2 业务身份注册表与解析器
+#### A2 业务身份注册表与解析器（已完成，PR #PRNUM）
 
 - **目标**：业务身份成为可维护的数据；给定商家与履约形态能算出唯一的业务身份。
 - **前置**：A1。

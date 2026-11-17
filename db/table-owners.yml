@@ -12,6 +12,7 @@ infra:
   - shedlock
   - id_worker_lease
 config:
+  - biz_identity
   - ext_definition
   - ext_capability_bit
   - sys_config

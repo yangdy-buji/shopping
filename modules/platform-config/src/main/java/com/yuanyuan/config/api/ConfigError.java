@@ -27,7 +27,9 @@ public enum ConfigError implements ErrorCode {
     /** 双人复核：提交人不能自己复核。 */
     CONFIG_EXT_SAME_REVIEWER(ErrorCategory.CONFLICT, "Someone else must review a capability change."),
     /** 实例值不合法（变体见 CONFIG_EXT_VALUE_INVALID.*）。 */
-    CONFIG_EXT_VALUE_INVALID(ErrorCategory.INVALID_ARGUMENT, "This value is not valid for the tag.");
+    CONFIG_EXT_VALUE_INVALID(ErrorCategory.INVALID_ARGUMENT, "This value is not valid for the tag."),
+    /** 业务身份已停用，不能再产生新订单（平台 SPI 计划 A2，变更 platform-spi #6）。 */
+    CONFIG_BIZ_IDENTITY_DISABLED(ErrorCategory.CONFLICT, "This business line isn't accepting new orders.");
 
     private final ErrorCategory category;
     private final String message;

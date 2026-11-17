@@ -39,3 +39,10 @@
 - `application/TermsVersionListener`：CmsPagePublished(terms) 生效时把 site.legal.terms-version 改为生效日（只前进）
 - job_status 追加 processed_today、last_processed、items_failed_today（V202612225805）；`JobOpsApi.JobFinished` 追加处理量（6 参构造器保留）；`JobStatusView` 追加三项
 - 待办 `application/JobTodoCounts`：JOB_FAILING；错误码 CONFIG_JOB_REPLAY_UNSUPPORTED
+
+## 平台 SPI 计划 A2（业务身份，变更 platform-spi #4–#8）
+- `BizIdentityApi`（调用方：交易 A3 起、web-admin）：`resolve(sellerId, fulfillmentType, shipNodeType)` 返回 shop-spi-base 的 `BizIdentity`；`exists(code)`（不论状态）；`list()`（`BizIdentityView`，根在前）。30 秒快照
+- 规则 `domain/BizIdentityRules`：商家段 1 → self、其余 s<id>；VOUCHER → voucher、CREDENTIAL → credential、`ShipNodeType.SUPPLIER` → dropship（券与凭证优先，上门服务不加段）；站点与模式固定 vsmall.2c；未登记逐级回落；命中 DISABLED 抛 CONFIG_BIZ_IDENTITY_DISABLED，不越级
+- `ShipNodeType`（api）：SELF_OPERATED / THIRD_PARTY / SELLER_SITE 与 warehouse.type 同名，SUPPLIER 预留给供应链 S1
+- 表 biz_identity（V202612229001，预置 6 个身份）；依赖 shop-spi-base（只依赖 JDK 与 common-core）
+- 测试 `domain/BizIdentityRulesTest`、`application/BizIdentityServiceTest`；app `AdminGovernanceHttpIntegrationTest#bizIdentityRegistryIsSeededListedAndResolvable`
