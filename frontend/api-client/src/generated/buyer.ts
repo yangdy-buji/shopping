@@ -498,7 +498,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** 记录落地触点（买家站服务端调用）：tracking = 开关打开且未退出追踪；站内跳转或 30 分钟内同源重复时 recorded = false */
-        post: operations["record"];
+        post: operations["analyticsRecordTouchpoint"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5475,7 +5475,7 @@ export interface operations {
             };
         };
     };
-    record: {
+    analyticsRecordTouchpoint: {
         parameters: {
             query?: never;
             header?: {

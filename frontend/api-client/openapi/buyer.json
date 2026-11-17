@@ -1230,7 +1230,7 @@
     },
     "/api/buyer/v1/analytics/touchpoints": {
       "post": {
-        "operationId": "record",
+        "operationId": "analyticsRecordTouchpoint",
         "parameters": [
           {
             "in": "header",

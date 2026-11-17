@@ -33,7 +33,9 @@ class ShortLinkController {
         this.clock = clock;
     }
 
-    @Operation(summary = "短链跳转：302 到本站落地页（带 UTM 与 utm_id=sl_{code}）；不存在或已停用 302 到首页")
+    @Operation(
+            operationId = "analyticsShortLinkRedirect",
+            summary = "短链跳转：302 到本站落地页（带 UTM 与 utm_id=sl_{code}）；不存在或已停用 302 到首页")
     @RequestMapping(
             value = "/go/{code}",
             method = {RequestMethod.GET, RequestMethod.HEAD})

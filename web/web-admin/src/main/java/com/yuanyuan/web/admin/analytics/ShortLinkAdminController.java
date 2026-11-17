@@ -92,7 +92,9 @@ class ShortLinkAdminController {
         }
     }
 
-    @Operation(summary = "新建短链（目标须为本站页面，否则 ANA_TARGET_NOT_ALLOWED；Idempotency-Key 防重试重复建）")
+    @Operation(
+            operationId = "analyticsCreateShortLink",
+            summary = "新建短链（目标须为本站页面，否则 ANA_TARGET_NOT_ALLOWED；Idempotency-Key 防重试重复建）")
     @PostMapping
     @RequirePermission(Permissions.ANALYTICS_LINK)
     ShortLinkResponse create(
@@ -117,7 +119,7 @@ class ShortLinkAdminController {
                         p.accountId()))));
     }
 
-    @Operation(summary = "最近的短链（按创建倒序，默认 100 条、最多 500），带累计点击")
+    @Operation(operationId = "analyticsListShortLinks", summary = "最近的短链（按创建倒序，默认 100 条、最多 500），带累计点击")
     @GetMapping
     @RequirePermission(Permissions.ANALYTICS_LINK)
     List<ShortLinkResponse> list(@RequestParam(required = false) Integer limit) {
@@ -126,7 +128,7 @@ class ShortLinkAdminController {
                 .toList();
     }
 
-    @Operation(summary = "停用短链（幂等；停用后跳转到首页、不计点击）")
+    @Operation(operationId = "analyticsDisableShortLink", summary = "停用短链（幂等；停用后跳转到首页、不计点击）")
     @PostMapping("/{id}/disable")
     @RequirePermission(Permissions.ANALYTICS_LINK)
     ShortLinkResponse disable(@PathVariable long id) {

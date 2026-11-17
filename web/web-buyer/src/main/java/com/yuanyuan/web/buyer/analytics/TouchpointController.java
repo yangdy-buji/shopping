@@ -54,7 +54,9 @@ class TouchpointController {
      */
     record TouchpointResponse(boolean tracking, boolean recorded) {}
 
-    @Operation(summary = "记录落地触点（买家站服务端调用）：tracking = 开关打开且未退出追踪；站内跳转或 30 分钟内同源重复时 recorded = false")
+    @Operation(
+            operationId = "analyticsRecordTouchpoint",
+            summary = "记录落地触点（买家站服务端调用）：tracking = 开关打开且未退出追踪；站内跳转或 30 分钟内同源重复时 recorded = false")
     @PostMapping("/touchpoints")
     TouchpointResponse record(
             @RequestBody TouchpointRequest req,

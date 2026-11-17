@@ -314,8 +314,8 @@ class AnalyticsAttributionIntegrationTest {
         tx.executeWithoutResult(s -> publisher.publishEvent(original));
         tx.executeWithoutResult(s -> publisher.publishEvent(original));
         await().atMost(Duration.ofSeconds(20))
-                .until(() -> count("SELECT COUNT(*) FROM event_publication WHERE completion_date IS NULL"
-                                + " AND listener_id LIKE '%OrderAttributionService%'")
+                .until(() -> count("SELECT COUNT(*) FROM EVENT_PUBLICATION WHERE COMPLETION_DATE IS NULL"
+                                + " AND LISTENER_ID LIKE '%OrderAttributionService%'")
                         == 0L);
         assertThat(count("SELECT COUNT(*) FROM ana_order_attribution WHERE order_no = ?", paidOrderNo))
                 .isEqualTo(3L);

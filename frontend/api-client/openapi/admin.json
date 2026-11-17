@@ -7,7 +7,7 @@
   "paths": {
     "/api/admin/v1/aftersales": {
       "get": {
-        "operationId": "list_11",
+        "operationId": "list_10",
         "parameters": [
           {
             "in": "query",
@@ -761,7 +761,7 @@
     },
     "/api/admin/v1/analytics/short-links": {
       "get": {
-        "operationId": "list_6",
+        "operationId": "analyticsListShortLinks",
         "parameters": [
           {
             "in": "query",
@@ -794,7 +794,7 @@
         ]
       },
       "post": {
-        "operationId": "create_6",
+        "operationId": "analyticsCreateShortLink",
         "parameters": [
           {
             "in": "header",
@@ -835,7 +835,7 @@
     },
     "/api/admin/v1/analytics/short-links/{id}/disable": {
       "post": {
-        "operationId": "disable_2",
+        "operationId": "analyticsDisableShortLink",
         "parameters": [
           {
             "in": "path",
@@ -3490,7 +3490,7 @@
     },
     "/api/admin/v1/customer-reviews": {
       "get": {
-        "operationId": "list_10",
+        "operationId": "list_9",
         "parameters": [
           {
             "in": "query",
@@ -6491,7 +6491,7 @@
     },
     "/api/admin/v1/listing/submissions": {
       "get": {
-        "operationId": "list_9",
+        "operationId": "list_8",
         "parameters": [
           {
             "in": "query",
@@ -10220,7 +10220,7 @@
     },
     "/api/admin/v1/privacy/requests": {
       "get": {
-        "operationId": "list_8",
+        "operationId": "list_7",
         "parameters": [
           {
             "in": "query",
@@ -15074,7 +15074,7 @@
     },
     "/api/admin/v1/settlement/tax-recalc": {
       "get": {
-        "operationId": "list_7",
+        "operationId": "list_6",
         "parameters": [
           {
             "in": "query",
