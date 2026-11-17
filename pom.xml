@@ -22,6 +22,7 @@
     <module>spi/shop-spi-base</module>
     <module>common</module>
     <module>spi/shop-spi-runtime</module>
+    <module>spi/shop-spi-payment</module>
     <module>spi/shop-spi-tck</module>
     <module>plugins</module>
     <module>spi/test-plugins</module>
@@ -45,6 +46,7 @@
     <module>modules/report</module>
     <module>modules/analytics</module>
     <module>channel/channel-payment</module>
+    <module>channel/channel-payment-legacy</module>
     <module>channel/channel-logistics</module>
     <module>channel/channel-open</module>
     <module>channel/channel-tax</module>
@@ -81,7 +83,7 @@
     <commonmark.version>0.31.0</commonmark.version>
     <!-- 发品协议抓图：ImageIO 的 WebP 解码插件 -->
     <imageio-webp.version>3.15.3</imageio-webp.version>
-    <!-- 支付渠道：Stripe 官方 SDK（只在 channel-payment 使用；固定版本，发布满 2 周；开发与测试对接同期的 stripe-mock v0.206.0） -->
+    <!-- 支付渠道：Stripe 官方 SDK（平台 SPI 计划 M5 起只在 Stripe 接入包 plugins/shop-plugin-payment-stripe 与旧实现 channel-payment-legacy 使用；固定版本，发布满 2 周；开发与测试对接同期的 stripe-mock v0.206.0） -->
     <stripe-java.version>34.0.0</stripe-java.version>
     <!-- 商业能力 SPI 运行时底座（平台 SPI 计划 B6、R1）：bmf 与插件管理运行时不带第三方库（platform-spi #101、#108） -->
     <bmf.version>1.2.0</bmf.version>
@@ -248,6 +250,7 @@
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-common</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-runtime</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-tck</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-payment</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>bmf</artifactId><version>${bmf.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>bmf-plugin-manager</artifactId><version>${bmf.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-common</artifactId><version>${project.version}</version><type>test-jar</type><scope>test</scope></dependency>
@@ -271,6 +274,7 @@
       <dependency><groupId>com.yuanyuan</groupId><artifactId>report</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>analytics</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>channel-payment</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.yuanyuan</groupId><artifactId>channel-payment-legacy</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>channel-logistics</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>channel-open</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>channel-tax</artifactId><version>${project.version}</version></dependency>

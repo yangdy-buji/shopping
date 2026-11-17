@@ -21,6 +21,16 @@ public interface PaymentWebhookApi {
     WebhookAck receive(String provider, Map<String, String> headers, byte[] body);
 
     /**
+     * 统一入口 {@code /webhooks/payment/{code}/{connectionId}}（平台 SPI 计划 M5）：用该连接的密钥验签。旧路径 /webhooks/stripe、/webhooks/paypal
+     * 是默认连接的别名（{@link #receive(String, Map, byte[])}）。
+     *
+     * @param connectionId 连接 id；{@code null} 为默认连接
+     */
+    default WebhookAck receive(String provider, String connectionId, Map<String, String> headers, byte[] body) {
+        return receive(provider, headers, body);
+    }
+
+    /**
      * @param status RECEIVED / PUBLISHED / DUPLICATE / IGNORED（不关心的事件类型）
      */
     record WebhookAck(String provider, String channelEventId, String status) {}

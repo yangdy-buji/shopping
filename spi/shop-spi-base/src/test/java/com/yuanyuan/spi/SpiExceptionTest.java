@@ -69,4 +69,16 @@ class SpiExceptionTest {
         assertThat(SpiException.unknownOutcome("timeout", null).notSent()).isFalse();
         assertThat(SpiException.rateLimited("429", null).notSent()).isFalse();
     }
+
+    @Test
+    void invalidRequestCanCarryAContractReasonCode() {
+        SpiException plain = SpiException.invalidRequest("bad");
+        assertThat(plain.kind()).isEqualTo(Kind.INVALID_REQUEST);
+        assertThat(plain.reasonCode()).isEmpty();
+        SpiException withReason = SpiException.invalidRequest("TOKEN_INVALID", "no such order");
+        assertThat(withReason.kind()).isEqualTo(Kind.INVALID_REQUEST);
+        assertThat(withReason.reasonCode()).contains("TOKEN_INVALID");
+        assertThat(withReason.notSent()).isFalse();
+        assertThat(withReason).hasMessage("no such order");
+    }
 }

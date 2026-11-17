@@ -8,22 +8,21 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
 /** 出站渠道接口：按 provider 路由到 PaymentProvider（设计 ProviderRegistry）。不含业务规则、不写业务表。 */
 @Service
 class ChannelPaymentService implements ChannelPaymentApi {
 
-    private final Map<String, PaymentProvider> providers;
+    private final PaymentCutoverRouter providers;
 
-    ChannelPaymentService(List<PaymentProvider> providers) {
-        this.providers = providers.stream().collect(Collectors.toMap(PaymentProvider::code, Function.identity()));
+    ChannelPaymentService(PaymentCutoverRouter providers) {
+        this.providers = providers;
     }
 
+    /** 按开关 spi.cutover.payment 取新实现或旧实现（平台 SPI 计划 M5）。 */
     PaymentProvider provider(String code) {
-        PaymentProvider p = code == null ? null : providers.get(code);
+        PaymentProvider p = providers.find(code);
         if (p == null) {
             throw new BizException(ChannelPaymentError.CHANNEL_PAYMENT_PROVIDER_UNKNOWN);
         }
@@ -102,13 +101,13 @@ class ChannelPaymentService implements ChannelPaymentApi {
 
     @Override
     public boolean isReady(String provider) {
-        PaymentProvider p = provider == null ? null : providers.get(provider);
+        PaymentProvider p = providers.find(provider);
         return p != null && p.ready();
     }
 
     @Override
     public boolean isAccepting(String provider) {
-        PaymentProvider p = provider == null ? null : providers.get(provider);
+        PaymentProvider p = providers.find(provider);
         return p == null || p.accepting();
     }
 

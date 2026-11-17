@@ -14,8 +14,11 @@
 ## 怎么跑起来
 `plugins/pom.xml` 的 profile `bmf-plugin-package`（以包里有 `META-INF/services/com.yuanyuan.bmf.plugin.BusinessPlugin` 激活）：以 test 范围加入本模块；`default-test` 排除 `*TckTest`；`plugin-tck` 执行（integration-test，package 之后）只跑 `*TckTest`（POM 里显式 `test`，命令行 `-Dtest` 不影响），系统属性 `shop.tck.package-dir=target/plugin/<code>-<版本>`、`shop.tck.classes-dir=target/classes`，`failIfNoTests`：包没有 `*TckTest` 构建失败。报告 `target/surefire-reports-tck/`。
 
+## 各契约的 TCK
+- 支付 `com.yuanyuan.spi.tck.payment.PaymentProviderTck`（M5，platform-spi #843）：`SPEC`（能力 → 端口）与行为用例（幂等键、错误分类、业务拒绝不抛、webhook 错签名、health 跟凭证、模型 toString）；包测试交出连接参数、凭证、幂等头名、按场景应答的「渠道」（`RecordingHttpServer`）与错签名 webhook，`TckCallContexts` 造 `CallContext`。
+
 ## 依赖
-shop-spi-base、junit-jupiter-api、assertj-core、archunit（compile：基类在主代码里）；bmf、spring-context（provided，`BusinessPlugin` 要用）。
+shop-spi-base、shop-spi-payment（各契约的 TCK）、junit-jupiter-api、assertj-core、archunit（compile：基类在主代码里）；bmf、spring-context（provided，`BusinessPlugin` 要用）。
 
 ## 测试
 - `PackageChecksTest`：合规夹具（`com.yuanyuan.plugin.tckgood`）全过，故意违规的夹具（`com.yuanyuan.plugin.tckbad.BadProviders`、`fixture.tck.Misplaced`、夹具契约 `com.yuanyuan.spi.tckfixture.FixtureProvider` 与 `FixtureSpecs`）每项都失败。

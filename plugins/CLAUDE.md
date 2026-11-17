@@ -41,6 +41,10 @@
 6. 构建与核对：`./mvnw -B -pl plugins/<模块> -am verify`（TCK 在 package 之后跑，只跑到 test 阶段看不到），看 `target/plugin/<code>-<版本>/` 与 `plugin.properties`。本机试跑见 `docs/runbook/spi-plugins.md`。
 7. 凭证：连接配置写 `credential-ref: secret:<路径>`，部署时在 secrets 文件里加 `SHOP_SECRET_<路径大写>`（runbook）；不要把密钥写进包或仓库。
 
+## 已有的包
+- `_template`（code `template`）：见下节。
+- `shop-plugin-payment-stripe`（`payment-stripe`，关键）、`shop-plugin-payment-paypal`（`payment-paypal`，关键）：支付接入包（M5，platform-spi #844、#845），app 的集成测试从 `target/payment-plugins` 加载（`application-test.yml`）。
+
 ## 模板包 `_template`（code `template`）
 最小接入包：`TemplatePlugin`（空的 `BusinessPlugin` 子类）、`TemplateProvider`（只实现 `CapabilityProvider`，不实现任何契约）、两份服务登记、`TemplatePackageTckTest`（继承 `PackageTck`；不实现契约的包 TCK 不要求 `spiRequires`、不允许声明能力，platform-spi #235）。**随镜像进 `/app/plugins`**，作为包加载链路的常驻探针：没有契约、没有绑定，不会被调用；web / worker 启动日志 `SPI package template … active` 与 `SpiInvoker.packages()` 里的 ACTIVE 证明镜像里的包能加载（#216）。
 

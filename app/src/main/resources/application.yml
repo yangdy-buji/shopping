@@ -200,10 +200,59 @@ shop:
     provider-timeout-ms: ${SHOP_SPI_PROVIDER_TIMEOUT_MS:30000}
     extension-timeout-ms: ${SHOP_SPI_EXTENSION_TIMEOUT_MS:100}
     max-concurrent-per-plugin: ${SHOP_SPI_MAX_CONCURRENT:64}
-  # 业务身份到实现与参数的绑定（SPI 规范页「配置」），一期还没有接入包，R3 / 波次 5 按身份补：
+  # 业务身份到实现与参数的绑定（SPI 规范页「配置」）：
   #   biz.identities."[vsmall.2c]".capabilities.<能力>.providers: [<code>...]，.settings.<code>.connection: <连接 id>
   #   biz.connections.<连接 id>: { provider, environment: SANDBOX | LIVE, credential-ref: env:<变量>[|<变量>] | secret:<路径>, settings }
   #   biz.default-connections.<能力>.<code>: <连接 id>
+  biz:
+    identities:
+      "[vsmall.2c]":
+        capabilities:
+          # 支付（平台 SPI 计划 M5）：身份允许的提供方与各自的收款连接；provider_route 只在允许的范围内选（M5-2）
+          payment:
+            providers: [stripe, paypal]
+            settings:
+              stripe:
+                connection: stripe-vsmall
+              paypal:
+                connection: paypal-vsmall
+    # 连接（M5）：取值与 shop.channel.stripe.* / shop.channel.paypal.* 同源——凭证引用直接读旧配置的同一属性（env: 按 Spring 属性名取值，
+    # 生产里它们来自 STRIPE_API_KEY 等环境变量），参数用占位符引用旧配置；旧配置原样保留给旧实现（channel-payment-legacy）读。
+    # 启动时 PaymentCutoverConsistencyCheck 比较两边密钥的 SHA-256，不一致时 local / test 只告警，其余环境启动失败。
+    connections:
+      stripe-vsmall:
+        provider: stripe
+        environment: ${STRIPE_ENVIRONMENT:SANDBOX}
+        credentials:
+          apiKey: env:shop.channel.stripe.apikey
+          webhookSecret: env:shop.channel.stripe.webhooksecret
+        settings:
+          base-url: ${shop.channel.stripe.base-url}
+          connect-timeout-ms: ${shop.channel.stripe.connect-timeout-ms}
+          read-timeout-ms: ${shop.channel.stripe.read-timeout-ms}
+          max-network-retries: ${shop.channel.stripe.max-network-retries}
+          webhook-tolerance-seconds: ${shop.channel.stripe.webhook-tolerance-seconds}
+          return-url: ${shop.channel.stripe.return-url}
+      paypal-vsmall:
+        provider: paypal
+        environment: ${PAYPAL_CONNECTION_ENVIRONMENT:SANDBOX}
+        credentials:
+          clientSecret: env:shop.channel.paypal.clientsecret
+          webhookId: env:shop.channel.paypal.webhookid
+        settings:
+          base-url: ${shop.channel.paypal.base-url}
+          client-id: ${shop.channel.paypal.client-id}
+          webhook-verification: ${shop.channel.paypal.webhook-verification}
+          cert-hosts: ${shop.channel.paypal.cert-hosts}
+          cert-trust-pem: ${shop.channel.paypal.cert-trust-pem:}
+          environment: ${shop.channel.paypal.environment}
+          brand-name: ${shop.channel.paypal.brand-name}
+          connect-timeout-ms: ${shop.channel.paypal.connect-timeout-ms}
+          read-timeout-ms: ${shop.channel.paypal.read-timeout-ms}
+    default-connections:
+      payment:
+        stripe: stripe-vsmall
+        paypal: paypal-vsmall
   messaging:
     email:
       from: ${MAIL_FROM:VS Mall <no-reply@yuanyuan.local>}

@@ -1,5 +1,7 @@
 # 切换到 Stripe 测试环境（迭代 2 退出演示）
 
+> **平台 SPI 计划 M5 之后**：渠道由接入包调用（开关 `spi.cutover.payment` = 1），旧实现保留到 MC。接入包的连接（`stripe-vsmall`、`paypal-vsmall`，`application.yml` 的 `shop.biz.connections`）的凭证与 base-url 直接取自下面这些环境变量对应的旧配置，所以切换测试模式的操作不变：改这里的变量，两套实现同时生效（启动检查 `PaymentCutoverConsistencyCheck` 保证两边相同）。复演时开关为 1 跑一遍、翻成 0 再跑一遍（wave5 M5 验收）。
+
 开发期 dev / staging 对接 stripe-mock（Stripe 官方模拟服务，无状态、返回固定样例），webhook 由演示脚本用签名密钥自签（设计变更 iteration-2 决定 #1）。
 用户提供 Stripe **测试模式** key 后按本页切换，在真实测试环境跑退出演示。只用测试模式（sk_test / pk_test），不要放 live key。
 

@@ -26,9 +26,14 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-events</artifactId>
     </dependency>
+    <!-- 平台 SPI 计划 M5：经运行时调用支付接入包（契约 shop-spi-payment）；stripe-java 与 PayPal 的 RestClient 实现搬到 channel-payment-legacy -->
     <dependency>
-      <groupId>com.stripe</groupId>
-      <artifactId>stripe-java</artifactId>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-runtime</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-payment</artifactId>
     </dependency>
     <dependency>
       <groupId>com.baomidou</groupId>
@@ -41,11 +46,6 @@
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-jackson</artifactId>
-    </dependency>
-    <!-- PayPal 直连（迭代 5 切片 5E）：不用 PayPal SDK，RestClient + 原始 JSON -->
-    <dependency>
-      <groupId>org.springframework.boot</groupId>
-      <artifactId>spring-boot-starter-restclient</artifactId>
     </dependency>
     <dependency>
       <groupId>org.testcontainers</groupId>

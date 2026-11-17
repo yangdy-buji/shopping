@@ -87,12 +87,21 @@ final class ArchitectureRules {
                         .that()
                         .resideInAPackage(root + "..")
                         .and()
-                        .resideOutsideOfPackage(root + ".channel.payment.infrastructure..")
+                        .resideOutsideOfPackage(root + ".channel.payment.infrastructure.legacy..")
                         .should()
                         .dependOnClassesThat()
                         .resideInAPackage("com.stripe..")
+                        .as("Stripe SDK 只在 channel-payment 的旧实现 infrastructure.legacy 使用（平台 SPI 计划 M5：新实现在 Stripe 接入包里，"
+                                + "平台 classpath 上只剩旧模块 channel-payment-legacy 引用它，MC 时删除）"),
+                classes()
+                        .that()
+                        .resideInAPackage(root + ".channel.payment..")
+                        .and(simpleNameStartingWithAny("Stripe", "PayPal"))
+                        .should()
+                        .resideInAPackage(root + ".channel.payment.infrastructure.legacy..")
+                        .allowEmptyShould(true)
                         .as(
-                                "Stripe SDK 只在 channel-payment 的 infrastructure 使用（支付“payment-provider-stripe 唯一依赖 Stripe SDK”）"),
+                                "Stripe / PayPal 的渠道实现类只在 channel-payment 的旧实现 infrastructure.legacy（平台 SPI 计划 M5：新实现是接入包）"),
                 forbid(root, "payment", "trade"),
                 forbid(root, "fulfillment", "aftersale"),
                 forbid(root, "promotion", "inventory"),
@@ -197,6 +206,14 @@ final class ArchitectureRules {
                         .should(implementOnlyPointsOfOwnModule(root))
                         .allowEmptyShould(true)
                         .as("扩展实现只能放在扩展点所属的模块"));
+    }
+
+    private static com.tngtech.archunit.base.DescribedPredicate<JavaClass> simpleNameStartingWithAny(
+            String... prefixes) {
+        return com.tngtech.archunit.base.DescribedPredicate.describe(
+                "have simple name starting with " + String.join(" or ", prefixes),
+                c -> java.util.Arrays.stream(prefixes)
+                        .anyMatch(p -> c.getSimpleName().startsWith(p)));
     }
 
     /**

@@ -1,0 +1,19 @@
+package com.yuanyuan.spi.payment;
+
+/** 标准事件类型（与平台 StandardEventType 同名常量）。 */
+public enum EventType {
+    PAYMENT_PROCESSING,
+    PAYMENT_SUCCEEDED,
+    PAYMENT_FAILED,
+    PAYMENT_CANCELED,
+    REFUND_SUCCEEDED,
+    REFUND_FAILED,
+    REFUND_UPDATED,
+    DISPUTE_OPENED,
+    DISPUTE_UPDATED,
+    DISPUTE_FUNDS_WITHDRAWN,
+    DISPUTE_FUNDS_REINSTATED,
+    DISPUTE_CLOSED,
+    EARLY_FRAUD_WARNING,
+    PAYMENT_METHOD_UPDATED
+}

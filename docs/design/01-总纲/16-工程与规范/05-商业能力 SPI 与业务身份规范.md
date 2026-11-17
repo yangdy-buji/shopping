@@ -409,7 +409,7 @@ shop:
 | common-core 的 `@Extension`、`@ExtensionPointSpec`、`ExtensionMatch`、`TagContext` | 移入 `shop-spi-base`；`TagContext` 并入 `BizContext` 的场景；匹配表达式增加业务身份条件 | 8 个扩展点的语义与现有单测保持不变 |
 | common 的 `ExtensionExecutor` | 由 `shop-spi-runtime` 取代；过渡期保留同名门面，内部转调新运行时 | 调用点分批改，改完删门面 |
 | 现有 15 个左右扩展实现（大件拆单、锂电池指示等） | 属于某个场景的归入场景包，其余归入「平台默认包」，随平台一起构建，挂在根身份 | 它们是平台通用规则 |
-| `PaymentProvider` 与 Stripe、PayPal 实现 | `shop-spi-payment` 加 `shop-plugin-payment-stripe`、`-paypal` | 接口拆端口；`stripe-java` 移出平台 classpath；熔断包装类删除 |
+| `PaymentProvider` 与 Stripe、PayPal 实现 | `shop-spi-payment` 加 `shop-plugin-payment-stripe`、`-paypal` | 接口拆端口；`stripe-java` 移出平台 classpath；熔断包装类删除。M5 实现（platform-spi #840–#851）：旧实现暂放 `channel-payment-legacy` 并由开关 `spi.cutover.payment` 切换，staging 一周后由 MC 删除；接入包的包名为 `com.yuanyuan.plugin.paymentstripe` / `paymentpaypal`（包根按第一段区分） |
 | `LogisticsProvider` 与 EasyPost | `shop-spi-logistics` 加 `shop-plugin-logistics-easypost` | 已有能力声明，改动最小 |
 | `TaxProvider` 与 Stripe Tax | `shop-spi-tax` 加 `shop-plugin-tax-stripe` | 补 `descriptor()`；备用税率表作为平台默认实现保留 |
 | `ChannelProvider`（SES、Twilio）、`SupportProvider` | `shop-spi-messaging`、`shop-spi-support` 加对应业务包 | — |

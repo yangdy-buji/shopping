@@ -1,0 +1,24 @@
+# shop-spi-payment — 支付能力契约
+
+> 规格：工程与规范“商业能力 SPI 与业务身份规范”（`docs/design/01-总纲/16-工程与规范/05-商业能力 SPI 与业务身份规范.md`）“能力提供方的统一外形”“迁移方案”；支付页“渠道扩展：Provider SPI”；计划 `docs/plans/platform-spi-wave5.md` M5；设计变更 `docs/design-changes/platform-spi.md` #840–#843。
+
+## 职责
+支付提供方（Stripe、PayPal……）与平台之间的契约。只有接口、标准模型、枚举与原因码，不含任何实现。包（`plugins/shop-plugin-payment-*`）以 provided 依赖它，平台（channel-payment）以 compile 依赖它；运行时按共享白名单 `com.yuanyuan.spi` 从平台加载这些类。
+
+## 对外
+- `PaymentProvider extends CapabilityProvider`（`@SpiContract(capability = "payment", version = "1.0")`）：必备 `webhooks()`、`clientConfig(ctx)`；可选端口 `payments()`（create / inspect / confirm / query / cancel）、`refunds()`（refund / query）、`disputes()`（query / submitEvidence / accept）、`reconciliation()`（fetchSettlement / listEvents）、`wallet()`（createWalletOrder / queryWalletOrder / ensureCustomer / detachPaymentMethod）。所有方法以 `CallContext` 为首参。
+- 熔断与超时写在方法上（`@SpiOperation`，`PaymentTimeouts`）：经熔断的只有 create、inspect、confirm、refund、createWalletOrder、queryWalletOrder、ensureCustomer。
+- 结果：`PaymentOutcome`、`RefundOutcome` 是密封类型（`of(status, …)` 按状态构造）；业务拒绝（卡被拒、渠道拒绝退款）在结果里，不抛异常。
+- 错误：`SpiException` 的分类加 `PaymentReasons` 原因码（TOKEN_INVALID、STATE、WEBHOOK_SIGNATURE_INVALID 用 `invalidRequest(reason, msg)`；ALREADY_REFUNDED 用 `businessRejected`）。
+- `PaymentCapability`：声明的能力必须与提供的端口一致（TCK `com.yuanyuan.spi.tck.payment.PaymentProviderTck`）。
+
+## 依赖
+只依赖 shop-spi-base（Enforcer `spi-contract-pure`）。
+
+## 测试
+`PaymentModelTest`（密封结果、toString 不泄露卡信息与令牌）。契约行为由 shop-spi-tck 的 `PaymentProviderTck` 校验，每个支付包继承它。
+
+## 规则
+- 小版本只加不改；改签名升主版本并同步两个包的 `spiRequires`。
+- 枚举常量与平台 `channel.payment.api` 的同名枚举逐一相同（`PaymentErrorTranslatorTest#contractEnumsMirrorThePlatformEnums` 守护）。
+- 模型的 toString 不输出卡号后四位以外的卡信息、邮箱、令牌、证据内容。

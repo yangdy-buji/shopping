@@ -564,7 +564,7 @@ groups:
             model:
               refId: A
               instant: true
-              expr: 'max by (channel) (max_over_time(shop_channel_breaker_state{channel=~"stripe|paypal"}[5m]))'
+              expr: 'max by (channel) (max_over_time(shop_channel_breaker_state{channel=~"stripe|paypal|stripe-legacy|paypal-legacy"}[5m]))'
           - refId: B
             datasourceUid: __expr__
             model:

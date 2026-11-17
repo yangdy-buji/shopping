@@ -92,6 +92,15 @@ public final class SpiException extends RuntimeException {
         return new SpiException(Kind.INVALID_REQUEST, message);
     }
 
+    /**
+     * 带契约原因码的请求非法（如支付契约的 {@code TOKEN_INVALID}、{@code STATE}、{@code WEBHOOK_SIGNATURE_INVALID}），平台按原因码翻译成
+     * 对应的错误码（平台 SPI 计划 M5，变更 platform-spi #841）。
+     */
+    public static SpiException invalidRequest(String reasonCode, String message) {
+        Objects.requireNonNull(reasonCode, "reasonCode");
+        return new SpiException(Kind.INVALID_REQUEST, message, reasonCode, null, null);
+    }
+
     /** @param reasonCode 契约定义的标准原因码，如 {@code OUT_OF_STOCK}、{@code ADDRESS_UNREACHABLE} */
     public static SpiException businessRejected(String reasonCode, String message) {
         Objects.requireNonNull(reasonCode, "reasonCode");
@@ -129,7 +138,7 @@ public final class SpiException extends RuntimeException {
         return notSent;
     }
 
-    /** {@link Kind#BUSINESS_REJECTED} 的标准原因码。 */
+    /** {@link Kind#BUSINESS_REJECTED} 与带原因码的 {@link Kind#INVALID_REQUEST} 的标准原因码。 */
     public Optional<String> reasonCode() {
         return Optional.ofNullable(reasonCode);
     }
