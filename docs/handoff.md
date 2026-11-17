@@ -23,6 +23,8 @@
     - `bizCodeHierarchy=domain`、`scenarioFallback=true`（B1）
     - `bmf.plugin.manager.classLoading=self-first`、`bmf.plugin.manager.sharedPackages=com.yuanyuan.spi`（B2；契约若引用 `com.yuanyuan.common` 的值对象，见 platform-spi #3，要一并放进白名单）
     - `invocationTimeoutMillis=<默认超时>`、`maxConcurrentPerPlugin=<每包上限>`、`wrapInvocationErrors=true`、`pluginLoadIsolation=true`（B3；超时可按 `invocationTimeoutMillis.<扩展点 code>` 覆盖，上限可按 `maxConcurrentPerPlugin.<业务包名>` 覆盖）
+- **C 下一步**：泳道 C 完成；K1 按 `/go/{code}` 实现短链接口。
+- **暂不处理（2026-11-17 用户决定：现阶段只在本机开发验证，验证通过后再买生产服务器与 IP）**：Cloudflare 的站点 A 记录（含 `go`）、SSL/TLS 设置、`www` 按 IP 限流（拟 120 次 / 10 秒，排除 `/_next/`）、源站证书，买服务器后按 `docs/runbook/domains.md` 第 5 节一次做齐；Bot Fight Mode 保持关闭（会拦截 `hooks` 回调）。Cloudflare 已可由总控经 MCP 操作（vsmall.cc 免费版，目前只有邮件记录）。防洪阈值在类生产压测后再定。本机用域名方式访问时 SwitchHosts 方案补上 `go.*` 主机名（`gen-local-certs.sh` 打印的 hosts 行已包含）。
 
 **下一步**
 
@@ -37,7 +39,7 @@
 
 **需要用户处理**
 
-- 类生产压测后确认防洪阈值；Cloudflare 为 `www` 配按 IP 限流与机器人控制（全站桶不按 IP，单 IP 抓取靠 WAF）；Cloudflare 加 `go` 的 A 记录（橙云，见 `docs/runbook/domains.md` 第 5 节）；本机用域名方式访问时 SwitchHosts 方案补上 `go.*` 主机名（`gen-local-certs.sh` 打印的 hosts 行已包含）。
+- 目前无（Cloudflare 与防洪阈值推迟到购买生产服务器后，见上「暂不处理」）。
 
 ## 一、最后验证结果
 
