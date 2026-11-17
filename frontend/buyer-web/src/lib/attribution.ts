@@ -43,20 +43,11 @@ export function validAnonId(v: string | undefined | null): v is string {
   return !!v && ANON_ID.test(v);
 }
 
-/** 24 位字母数字随机串（不含 _，与用户模块同意记录的访客 id 格式 [A-Za-z0-9-]{8,64} 兼容）。 */
+/** 32 位十六进制随机串（16 字节；不含 _，与用户模块同意记录的访客 id 格式 [A-Za-z0-9-]{8,64} 兼容）。 */
 export function newAnonId(): string {
-  const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
-  const bytes = new Uint8Array(24);
+  const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
-  let out = "";
-  // 248 = 62 × 4：丢弃 ≥ 248 的字节避免取模偏差，不够再取
-  while (out.length < 24) {
-    for (const b of bytes) {
-      if (b < 248 && out.length < 24) out += alphabet[b % 62];
-    }
-    crypto.getRandomValues(bytes);
-  }
-  return out;
+  return Buffer.from(bytes).toString("hex");
 }
 
 function startsWithAny(path: string, prefixes: string[]) {
