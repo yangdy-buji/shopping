@@ -32,7 +32,7 @@ class TouchpointService implements TouchpointApi {
 
     static final String FLAG = "analytics.touchpoint";
     private static final Logger log = LoggerFactory.getLogger(TouchpointService.class);
-    private static final Pattern ANON_ID = Pattern.compile("^[A-Za-z0-9_-]{16,40}$");
+    private static final Pattern ANON_ID = Pattern.compile("^[A-Za-z0-9-]{16,40}$");
     private static final Set<String> LANDING = Set.of("HOME", "PRODUCT", "CATEGORY", "CAMPAIGN", "OTHER");
     /** 允许的时钟偏差：买家站传入的时间晚于服务端当前时间或早于 1 小时的按服务端时间记。 */
     private static final Duration SKEW = Duration.ofHours(1);

@@ -488,6 +488,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/analytics/touchpoints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 记录落地触点（买家站服务端调用）：tracking = 开关打开且未退出追踪；站内跳转或 30 分钟内同源重复时 recorded = false */
+        post: operations["record"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/auth/email-change/confirm-current": {
         parameters: {
             query?: never;
@@ -4485,6 +4502,22 @@ export interface components {
         TokenOptOutRequest: {
             token?: string;
         };
+        TouchpointRequest: {
+            anonId?: string;
+            landingType?: string;
+            /** Format: date-time */
+            occurredAt?: string;
+            referrerHost?: string;
+            utmCampaign?: string;
+            utmContent?: string;
+            utmId?: string;
+            utmMedium?: string;
+            utmSource?: string;
+        };
+        TouchpointResponse: {
+            recorded?: boolean;
+            tracking?: boolean;
+        };
         TrackingEventResponse: {
             description?: string;
             /** Format: date-time */
@@ -5438,6 +5471,32 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AfsResult"];
+                };
+            };
+        };
+    };
+    record: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Sec-GPC"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TouchpointRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TouchpointResponse"];
                 };
             };
         };

@@ -7,7 +7,7 @@
   "paths": {
     "/api/admin/v1/aftersales": {
       "get": {
-        "operationId": "list_10",
+        "operationId": "list_11",
         "parameters": [
           {
             "in": "query",
@@ -756,6 +756,112 @@
         "summary": "退款失败重试（转调支付新建渠道尝试；未发出的重新发出）",
         "tags": [
           "admin-aftersale"
+        ]
+      }
+    },
+    "/api/admin/v1/analytics/short-links": {
+      "get": {
+        "operationId": "list_6",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ShortLinkResponse"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "最近的短链（按创建倒序，默认 100 条、最多 500），带累计点击",
+        "tags": [
+          "admin-analytics"
+        ]
+      },
+      "post": {
+        "operationId": "create_6",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateShortLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShortLinkResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "新建短链（目标须为本站页面，否则 ANA_TARGET_NOT_ALLOWED；Idempotency-Key 防重试重复建）",
+        "tags": [
+          "admin-analytics"
+        ]
+      }
+    },
+    "/api/admin/v1/analytics/short-links/{id}/disable": {
+      "post": {
+        "operationId": "disable_2",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShortLinkResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "停用短链（幂等；停用后跳转到首页、不计点击）",
+        "tags": [
+          "admin-analytics"
         ]
       }
     },
@@ -3384,7 +3490,7 @@
     },
     "/api/admin/v1/customer-reviews": {
       "get": {
-        "operationId": "list_9",
+        "operationId": "list_10",
         "parameters": [
           {
             "in": "query",
@@ -6385,7 +6491,7 @@
     },
     "/api/admin/v1/listing/submissions": {
       "get": {
-        "operationId": "list_8",
+        "operationId": "list_9",
         "parameters": [
           {
             "in": "query",
@@ -10114,7 +10220,7 @@
     },
     "/api/admin/v1/privacy/requests": {
       "get": {
-        "operationId": "list_7",
+        "operationId": "list_8",
         "parameters": [
           {
             "in": "query",
@@ -14968,7 +15074,7 @@
     },
     "/api/admin/v1/settlement/tax-recalc": {
       "get": {
-        "operationId": "list_6",
+        "operationId": "list_7",
         "parameters": [
           {
             "in": "query",
@@ -19053,6 +19159,32 @@
         "required": [
           "name"
         ]
+      },
+      "CreateShortLinkRequest": {
+        "type": "object",
+        "properties": {
+          "campaignId": {
+            "type": "string"
+          },
+          "targetUrl": {
+            "type": "string"
+          },
+          "utmCampaign": {
+            "type": "string"
+          },
+          "utmContent": {
+            "type": "string"
+          },
+          "utmMedium": {
+            "type": "string"
+          },
+          "utmSource": {
+            "type": "string"
+          },
+          "variantId": {
+            "type": "string"
+          }
+        }
       },
       "CreatedAccountResponse": {
         "type": "object",
@@ -29296,6 +29428,62 @@
           "carrierCode",
           "trackingNo"
         ]
+      },
+      "ShortLinkResponse": {
+        "type": "object",
+        "properties": {
+          "botClicks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "campaignId": {
+            "type": "string"
+          },
+          "clicks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "code": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "resolvedUrl": {
+            "type": "string"
+          },
+          "shortUrl": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "targetUrl": {
+            "type": "string"
+          },
+          "utmCampaign": {
+            "type": "string"
+          },
+          "utmContent": {
+            "type": "string"
+          },
+          "utmMedium": {
+            "type": "string"
+          },
+          "utmSource": {
+            "type": "string"
+          },
+          "variantId": {
+            "type": "string"
+          }
+        }
       },
       "SkillReleaseApproveRequest": {
         "type": "object",

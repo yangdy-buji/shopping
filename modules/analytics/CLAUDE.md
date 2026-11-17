@@ -14,7 +14,7 @@
 
 ## 关键规则
 - 同意（评审页 B11，用户决定 2026-11-17，待律师确认）：第一方触点按退出制——请求带 `Sec-GPC: 1`，或访客（`VISITOR`，subjectId = yy_aid）/ 用户的 `ANALYTICS` 为 DENIED、WITHDRAWN 时不记；没有记录视为未退出。只调 `user :: api` 的 `ConsentApi.current`，不另建同意表
-- 匿名访客 id：买家站第一方 Cookie `yy_aid`（HttpOnly、SameSite=Lax、30 天，Base64URL 16–40 位）。只在 `tracking = true` 时由买家站下发；下单时随子单保存在 `trade_order.ext_attrs["plat.anon_id"]`（评审页 B10），归因时经 `trade :: api` 的 `OrderAttributionQueryApi.anonIdOf` 读取
+- 匿名访客 id：买家站第一方 Cookie `yy_aid`（HttpOnly、SameSite=Lax、30 天，字母数字与连字符 16–40 位，与同意记录的访客 id 格式一致）。只在 `tracking = true` 时由买家站下发；下单时随子单保存在 `trade_order.ext_attrs["plat.anon_id"]`（评审页 B10），归因时经 `trade :: api` 的 `OrderAttributionQueryApi.anonIdOf` 读取
 - 去重：同一访客同一来源 `analytics.touchpoint.dedup`（默认 PT30M）内只记一次（Redis `ana:tp:<anon>:<hash>`，Redis 不可用时照记）
 - 短链：后端路径 `GET|HEAD /go/{code}`（网关 C1 把 `go.{base}/{码}` 与旧端口 `/go/` 转发到这里，不带 Cookie）；302 到目标（拼 UTM 与 `utm_id=sl_<码>`），不存在或停用 302 到首页；不建会话、不写 Cookie；HEAD 不计点击；映射缓存 `ana:sl:<码>` 10 分钟（不存在缓存 1 分钟），停用时删除；目标只能与 `shop.buyer.base-url` 同协议、同主机、同端口
 - 归因：OrderPaid（消费者 `analytics.attribution`，`ConsumedEventGuard` 幂等；已有归因行也跳过）→ ana_order_anon → 窗口 `analytics.attribution.window`（默认 P30D）内匿名 id 或用户的触点（最多 200 个）→ 三种模型；金额 = itemAmount − discountAmount（不含运费、税、州规定费用）；归因行带来源快照（触点清理后报表仍可用）

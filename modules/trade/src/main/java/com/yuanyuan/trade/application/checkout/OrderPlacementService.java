@@ -84,8 +84,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class OrderPlacementService {
 
-    /** 匿名访客 id 的格式（买家站 yy_aid：Base64URL 随机串）；不合格的不保存。 */
-    private static final java.util.regex.Pattern ANON_ID = java.util.regex.Pattern.compile("^[A-Za-z0-9_-]{16,40}$");
+    /** 匿名访客 id 的格式（买家站 yy_aid：字母数字随机串）；不合格的不保存。 */
+    private static final java.util.regex.Pattern ANON_ID = java.util.regex.Pattern.compile("^[A-Za-z0-9-]{16,40}$");
 
     private final PurchaseLimitService limits;
     private final UnpaidQuota unpaid;

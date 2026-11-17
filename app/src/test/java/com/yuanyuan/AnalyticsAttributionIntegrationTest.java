@@ -77,7 +77,7 @@ import tools.jackson.databind.json.JsonMapper;
 class AnalyticsAttributionIntegrationTest {
 
     static final long OFFER = 7_401L;
-    static final String AID = "k1AnonVisitor_0000000001";
+    static final String AID = "k1AnonVisitor-0000000001";
     static final String BROWSER_UA =
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/537.36 Chrome/130.0 Safari/537.36";
 
@@ -388,7 +388,7 @@ class AnalyticsAttributionIntegrationTest {
 
         // 落地后带 utm_id 的触点关联到短链
         assertThat(touch(
-                                "k1AnonVisitor_0000000009",
+                                "k1AnonVisitor-0000000009",
                                 null,
                                 "instagram",
                                 "social",
@@ -400,7 +400,7 @@ class AnalyticsAttributionIntegrationTest {
                         .asBoolean())
                 .isTrue();
         assertThat(count(
-                        "SELECT COUNT(*) FROM ana_touchpoint WHERE anon_id = 'k1AnonVisitor_0000000009' AND short_link_id = ?",
+                        "SELECT COUNT(*) FROM ana_touchpoint WHERE anon_id = 'k1AnonVisitor-0000000009' AND short_link_id = ?",
                         linkId))
                 .isEqualTo(1L);
 
@@ -451,7 +451,7 @@ class AnalyticsAttributionIntegrationTest {
     @Test
     @Order(5)
     void optedOutVisitorProducesNoTouchpoint() throws Exception {
-        String denied = "k1AnonVisitor_0000000002";
+        String denied = "k1AnonVisitor-0000000002";
         consents.record(new ConsentApi.RecordConsentCommand(
                 null,
                 ConsentApi.SUBJECT_VISITOR,
@@ -469,7 +469,7 @@ class AnalyticsAttributionIntegrationTest {
                 .isZero();
 
         // 请求带 Sec-GPC: 1
-        String gpc = "k1AnonVisitor_0000000003";
+        String gpc = "k1AnonVisitor-0000000003";
         assertThat(touch(gpc, "1", "pinterest", "social", "c1", null, null)
                         .get("recorded")
                         .asBoolean())
@@ -478,7 +478,7 @@ class AnalyticsAttributionIntegrationTest {
                 .isZero();
 
         // 访客在同意层拒绝分析：回写时把 yy_aid 一并记为退出（待定 K1-2）
-        String viaBanner = "k1AnonVisitor_0000000004";
+        String viaBanner = "k1AnonVisitor-0000000004";
         Browser visitor = new Browser();
         visitor.setCookie("yy_aid", viaBanner);
         HttpResponse<String> saved = visitor.post(
@@ -493,7 +493,7 @@ class AnalyticsAttributionIntegrationTest {
                 .isZero();
 
         // 没有同意记录：按退出制照常记录（用户决定 2026-11-17）
-        assertThat(touch("k1AnonVisitor_0000000005", null, null, null, null, null, "www.google.com")
+        assertThat(touch("k1AnonVisitor-0000000005", null, null, null, null, null, "www.google.com")
                         .get("recorded")
                         .asBoolean())
                 .isTrue();
@@ -506,9 +506,9 @@ class AnalyticsAttributionIntegrationTest {
                 .update();
         featureFlags.invalidate();
         try {
-            JsonNode r = touch("k1AnonVisitor_0000000006", null, "pinterest", "social", "c1", null, null);
+            JsonNode r = touch("k1AnonVisitor-0000000006", null, "pinterest", "social", "c1", null, null);
             assertThat(r.get("tracking").asBoolean()).isFalse();
-            assertThat(count("SELECT COUNT(*) FROM ana_touchpoint WHERE anon_id = 'k1AnonVisitor_0000000006'"))
+            assertThat(count("SELECT COUNT(*) FROM ana_touchpoint WHERE anon_id = 'k1AnonVisitor-0000000006'"))
                     .isZero();
         } finally {
             jdbc.sql("UPDATE feature_flag SET enabled = 1 WHERE flag_key = 'analytics.touchpoint'")

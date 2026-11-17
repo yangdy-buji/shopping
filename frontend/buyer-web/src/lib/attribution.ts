@@ -16,7 +16,7 @@ export const ANON_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 export const TOUCHPOINT_PATH = "/api/buyer/v1/analytics/touchpoints";
 export const TOUCHPOINT_TIMEOUT_MS = 300;
 
-const ANON_ID = /^[A-Za-z0-9_-]{16,40}$/;
+const ANON_ID = /^[A-Za-z0-9-]{16,40}$/;
 const BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|headless|lighthouse|curl\/|wget\/|python-|go-http-client/i;
 const UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_id"] as const;
 
@@ -43,11 +43,20 @@ export function validAnonId(v: string | undefined | null): v is string {
   return !!v && ANON_ID.test(v);
 }
 
-/** 24 位 Base64URL 随机串（18 字节）。 */
+/** 24 位字母数字随机串（不含 _，与用户模块同意记录的访客 id 格式 [A-Za-z0-9-]{8,64} 兼容）。 */
 export function newAnonId(): string {
-  const bytes = new Uint8Array(18);
+  const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+  const bytes = new Uint8Array(24);
   crypto.getRandomValues(bytes);
-  return Buffer.from(bytes).toString("base64url");
+  let out = "";
+  // 248 = 62 × 4：丢弃 ≥ 248 的字节避免取模偏差，不够再取
+  while (out.length < 24) {
+    for (const b of bytes) {
+      if (b < 248 && out.length < 24) out += alphabet[b % 62];
+    }
+    crypto.getRandomValues(bytes);
+  }
+  return out;
 }
 
 function startsWithAny(path: string, prefixes: string[]) {

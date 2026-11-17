@@ -55,7 +55,7 @@ describe("落地触点：调用条件", () => {
     const action = await trackLanding(req("/?utm_source=Pinterest&utm_medium=social&utm_campaign=bf2026_kitchen&utm_content=pv_8f3a2c"), send);
     expect(action.type).toBe("set");
     const payload = send.mock.calls[0][0];
-    expect(payload.anonId).toMatch(/^[A-Za-z0-9_-]{24}$/);
+    expect(payload.anonId).toMatch(/^[A-Za-z0-9]{24}$/);
     expect(action).toEqual({ type: "set", anonId: payload.anonId });
     expect(payload).toMatchObject({
       utmSource: "Pinterest",
@@ -178,7 +178,7 @@ describe("落地触点：失败与超时不影响页面", () => {
       new NextRequest(new URL("/help?utm_source=pinterest", "https://www.shop.test"), { headers: { "user-agent": UA } }),
     )) as NextResponse;
     const c = res.cookies.get(ANON_COOKIE);
-    expect(c?.value).toMatch(/^[A-Za-z0-9_-]{24}$/);
+    expect(c?.value).toMatch(/^[A-Za-z0-9]{24}$/);
     expect(c?.httpOnly).toBe(true);
     expect(c?.sameSite).toBe("lax");
     expect(res.headers.get("Cache-Control")).toBe("private, no-store");
