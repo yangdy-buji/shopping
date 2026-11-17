@@ -1,6 +1,7 @@
 -- 供应链 S1 供应商虚拟仓（平台 SPI 计划，变更 platform-spi #300–#319）：仓类型增加 SUPPLIER（只改注释，取值仍为字符串）；
 -- 虚拟仓的库存行记下供应商最近一次报告的可用数与观测时间（由供应链经 StockManageApi.syncSupplierAvailable 同步写入），
 -- 用于丢弃乱序的旧报文。其他仓这两列恒为空。只做加列与注释，前向兼容。
+-- migration-compat: allow 只改列注释，类型、长度、可空与原定义 VARCHAR(32) NOT NULL 完全相同
 ALTER TABLE warehouse
   MODIFY COLUMN type VARCHAR(32) NOT NULL COMMENT 'SELF_OPERATED / THIRD_PARTY / SELLER_SITE / SUPPLIER（供应商虚拟仓：可售数由供应链同步写入，不记库存价值）';
 

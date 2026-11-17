@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { calls, lastDialog, renderPage, serve } from "../../test-utils";
+import { calls, lastDialog, pick, renderPage, serve } from "../../test-utils";
 import { SourcingRulesPage, parseLines } from "./SourcingRulesPage";
 import { WarehousesPage } from "./WarehousesPage";
 import { formatAreas, parseAreas } from "./warehouseApi";
@@ -77,6 +77,29 @@ describe("仓库管理", () => {
     const body = calls.find((c) => c.method === "POST")!.body as Record<string, unknown>;
     expect(body).toMatchObject({ code: "NJ1", state: "NJ", postalCode: "08817", cutoffTime: "14:00", operatorType: "PLATFORM", isDefault: false });
     expect(body.capabilities).toEqual(["HAZMAT"]);
+  });
+
+  it("新建供应商虚拟仓：缺省优先级改为 500、运营方为平台、不设默认", async () => {
+    serve(
+      { method: "POST", path: "/api/admin/v1/inventory/warehouses", body: { warehouseId: "4" } },
+      { path: "/api/admin/v1/inventory/warehouses", body: list },
+    );
+    renderPage(<WarehousesPage />);
+    expect(await screen.findByText("OAK1")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "新建仓库" }));
+    const dialog = await lastDialog();
+    fireEvent.change(within(dialog).getByLabelText("编码"), { target: { value: "SUP1" } });
+    fireEvent.change(within(dialog).getByLabelText("名称"), { target: { value: "Supplier Ontario" } });
+    fireEvent.change(within(dialog).getByLabelText("地址"), { target: { value: "1 Supplier Way" } });
+    fireEvent.change(within(dialog).getByLabelText("城市"), { target: { value: "Ontario" } });
+    fireEvent.change(within(dialog).getByLabelText("州"), { target: { value: "CA" } });
+    fireEvent.change(within(dialog).getByLabelText("邮编"), { target: { value: "91761" } });
+    await pick("运营方", "商家配送", dialog);
+    await pick("类型", "供应商虚拟仓", dialog);
+    fireEvent.click(within(dialog).getByRole("button", { name: /保\s*存/ }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+    const body = calls.find((c) => c.method === "POST")!.body as Record<string, unknown>;
+    expect(body).toMatchObject({ code: "SUP1", type: "SUPPLIER", operatorType: "PLATFORM", priority: 500, isDefault: false });
   });
 
   it("编辑带版本号；配送区域整体替换；启用仓库需确认", async () => {
