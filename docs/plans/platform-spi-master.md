@@ -23,6 +23,7 @@
 - **已完成**：P1、P2、P3、P4、A1、A2、A3、C1、C2（PR 号见各任务标题）；bmf B1、B2 已合进 bmf master。
 - **进行中**：bmf #101 依赖外溢修复、B3、B4；A3b（交易侧补接口，A4–A6 的前置）。
 - **下一步**：A3b 合并后 A4、A5、A6 并行；B5 → B6 → R1。
+- **波次 1 已完成（2026-11-17）**：泳道 A（A1–A7，含 A3b）、泳道 B（B1–B6）、泳道 C（C1、C2）全部合并；收尾验证（dev 737d199 / 1d48eed 上四套演示 75 / 46 / 54 / 8 全过、日志带 biz_code）见 `docs/handoff.md`「一、最后验证结果 · 2026-11-17 波次 1 收尾」。
 - **R1 已完成（PR #58，platform-spi #200–#212）**：下一步 R2；接入包形态与给 R3 / M 泳道的约定见 platform-spi #202–#204、#209。
 - **任务卡**：波次 3 见 `docs/plans/platform-spi-wave3.md`，波次 5（M1–M5）见 `docs/plans/platform-spi-wave5.md`，两份文件开头的「总控决定」一节优先于卡内写法。
 
@@ -204,7 +205,7 @@
 
 见本页末尾「需要你处理的事项」。这些不阻塞波次 1–2。
 
-## 波次 1：基础
+## 波次 1：基础（已完成，2026-11-17）
 
 ### 泳道 A：业务身份（shopping）
 
@@ -272,7 +273,7 @@
 - **A4 结果（platform-spi #16–#21）**：支付单取父单身份由交易在 `pay`（卡 / PayPal / 零元单）与关单 `tryClose`（墓碑行）传入；退款单取原支付单；10 个支付事件带 bizCode（父单级值）；存量由交易任务 `trade.payment-biz-code-backfill` 推送回填（周期执行，不用一次性标记）；PayPal 预建单不落支付单，无需单独取值。
 - **总控补充（2026-11-17）**：前置加 A3b。下游取值一律从子单级事件（OrderPaid、OrderClosed、OrderCompleted、OrderCancelRequested）或单据上的 `biz_code` 取，不用父单级 `OrderCreated` / `OrderAddressChanged` 的值（那是公共祖先）。A4 的支付单按父单建，取父单身份（公共祖先）；A4 的改动范围补充 `modules/trade` 中发起支付的调用点（只改传参）。回填用 A3b 的批量接口。
 
-#### A7 观测与收尾（已完成，PR #60）
+#### A7 观测与收尾（已完成，PR #60、#66）
 
 - **目标**：日志、指标带业务身份；去掉过渡用的旧构造器。
 - **前置**：A4、A5、A6。
