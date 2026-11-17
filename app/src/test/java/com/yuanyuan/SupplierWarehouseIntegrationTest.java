@@ -326,7 +326,7 @@ class SupplierWarehouseIntegrationTest {
     @Test
     @Order(3)
     void supplierWarehouseHasNoStockValue() {
-        long itemId = jdbc.sql("SELECT id FROM order_item WHERE order_no = ? AND offer_id = ?")
+        long itemId = jdbc.sql("SELECT item_id FROM order_item WHERE order_no = ? AND offer_id = ?")
                 .params(dropshipOrder, Long.parseLong(offerD))
                 .query(Long.class)
                 .single();
@@ -439,7 +439,7 @@ class SupplierWarehouseIntegrationTest {
         assertThat(body(inbound).get("code").asString()).isEqualTo("INV_SUPPLIER_WAREHOUSE_MANUAL");
 
         // 已发出的直发货不能退回虚拟仓（直发退货回平台自己的退货地址）
-        long itemId = jdbc.sql("SELECT id FROM order_item WHERE order_no = ? AND offer_id = ?")
+        long itemId = jdbc.sql("SELECT item_id FROM order_item WHERE order_no = ? AND offer_id = ?")
                 .params(dropshipOrder, Long.parseLong(offerD))
                 .query(Long.class)
                 .single();
