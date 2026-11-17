@@ -58,9 +58,14 @@ class PayCloseService {
     }
 
     CloseOutcome tryClose(String parentOrderNo, String reason) {
+        return tryClose(parentOrderNo, reason, "");
+    }
+
+    /** @param bizCode 父单业务身份（平台 SPI A4）：只用于从未发起支付时落的墓碑行；已有支付单不改 */
+    CloseOutcome tryClose(String parentOrderNo, String reason, String bizCode) {
         PayOrderRow order = orders.findByParent(parentOrderNo);
         if (order == null) {
-            order = tombstone(parentOrderNo, reason);
+            order = tombstone(parentOrderNo, reason, bizCode);
         }
         if ("CLOSED".equals(order.status)) {
             return CloseOutcome.CLOSABLE;
@@ -169,13 +174,14 @@ class PayCloseService {
         return deadline == null || !s.now().isBefore(deadline.plus(ABANDONED_ACTION_WINDOW));
     }
 
-    private PayOrderRow tombstone(String parentOrderNo, String reason) {
+    private PayOrderRow tombstone(String parentOrderNo, String reason, String bizCode) {
         return s.tx(st -> {
             PayOrderRow r = new PayOrderRow();
             r.id = s.ids.nextId();
             r.payNo = s.no("PAY");
             r.parentOrderNo = parentOrderNo;
             r.bizType = "NORMAL";
+            r.bizCode = bizCode == null ? "" : bizCode;
             r.payerType = "BUYER";
             r.userId = 0L;
             r.amount = BigDecimal.ZERO;

@@ -43,3 +43,8 @@
 - `events.trade` 的 OrderCreated、OrderPaid、OrderClosed、OrderCompleted、OrderCancelRequested、OrderAddressChanged 末尾追加 `String bizCode`（业务身份）；紧凑构造器把缺失（旧 JSON 反序列化得到 null）归一为空串；保留原签名构造器（bizCode 空串，A7 删除）
 - 父单级事件（OrderCreated、OrderAddressChanged）的 bizCode 是各子单身份的最近公共祖先；逐子单的身份从子单级事件取
 - 以后给事件追加字段同此做法：加在末尾、缺失可用默认值、保留旧构造器，并用改动前登记的真实 JSON 做反序列化测试
+
+## 平台 SPI 计划 A4（变更 platform-spi #20）
+- `events.payment` 全部 10 个事件末尾追加 `String bizCode`（做法同 A3：紧凑构造器 null → 空串，保留全部原构造器，A7 删除）
+- 值是所属支付单的业务身份，即**父单级身份**（各子单身份的最近公共祖先）；逐子单的身份从 `OrderPaid` 等子单事件或交易 `OrderBizCodeQueryApi` 取；提现等与订单无关的 `PayFlowRecorded` 为空串
+- 旧格式反序列化测试：app `PaymentBizCodeIntegrationTest#paymentEventsRegisteredBeforeBizCodeStillDeserialize`（夹具 `app/src/test/resources/events/pre-biz-code/Pay*.json`、`Refund*.json`）

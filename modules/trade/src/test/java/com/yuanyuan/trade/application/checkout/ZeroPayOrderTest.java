@@ -53,6 +53,8 @@ class ZeroPayOrderTest {
     final TradeSqlMapper sql = mock(TradeSqlMapper.class);
     final OrderLines orders = mock(OrderLines.class);
     final SysConfig config = mock(SysConfig.class);
+    final com.yuanyuan.trade.application.order.OrderBizCodeService bizCodes =
+            mock(com.yuanyuan.trade.application.order.OrderBizCodeService.class);
     CheckoutApplicationService service;
 
     @BeforeEach
@@ -77,7 +79,8 @@ class ZeroPayOrderTest {
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 mock(com.yuanyuan.config.api.ExtDefinitionQueryApi.class),
                 mock(com.yuanyuan.common.ext.ExtensionExecutor.class),
-                config);
+                config,
+                bizCodes);
         when(risk.challengeConfig()).thenReturn(new RiskApi.ChallengeConfig(null, null));
         when(config.getInt(eq(CheckoutApplicationService.ZERO_PAY_DAILY_LIMIT), anyInt()))
                 .thenAnswer(a -> a.getArgument(1));
@@ -100,6 +103,31 @@ class ZeroPayOrderTest {
 
     private void riskVerdict(RiskApi.RiskVerdict v) {
         when(risk.assess(any())).thenReturn(new RiskApi.RiskAssessment(v, List.of(), 0, null, null));
+    }
+
+    /** 平台 SPI A4（platform-spi #16）：零元结算与渠道发起都带父单业务身份，支付单建单时写入。 */
+    @Test
+    void bothPaymentPathsCarryTheParentBizCode() {
+        riskVerdict(RiskApi.RiskVerdict.ALLOW);
+        when(bizCodes.parentBizCode("P1")).thenReturn("voucher.self.vsmall.2c");
+        when(payment.settleWithoutCharge(any()))
+                .thenReturn(new PaymentApi.PaymentStartView(
+                        "PAY1", "TXN1", "internal", Money.usd("0.00"), NOW, false, null, List.of()));
+        when(payment.startPayment(any()))
+                .thenThrow(new com.yuanyuan.common.BizException(
+                        com.yuanyuan.payment.api.PaymentError.PAY_AMOUNT_BELOW_CARD_MINIMUM));
+
+        service.pay(request("0.00", false));
+        CheckoutApi.SubmitOrderView card = service.pay(request("0.30", true));
+
+        ArgumentCaptor<PaymentApi.SettleZeroCommand> zero = ArgumentCaptor.forClass(PaymentApi.SettleZeroCommand.class);
+        verify(payment).settleWithoutCharge(zero.capture());
+        assertThat(zero.getValue().bizCode()).isEqualTo("voucher.self.vsmall.2c");
+        ArgumentCaptor<PaymentApi.StartPaymentCommand> start =
+                ArgumentCaptor.forClass(PaymentApi.StartPaymentCommand.class);
+        verify(payment).startPayment(start.capture());
+        assertThat(start.getValue().bizCode()).isEqualTo("voucher.self.vsmall.2c");
+        assertThat(card.paymentStatus()).isEqualTo("FAILED");
     }
 
     @Test

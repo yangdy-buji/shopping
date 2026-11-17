@@ -55,6 +55,7 @@ class JobCatalog {
             "trade.recall-notice",
             "trade.unpaid-quota-reconcile",
             "trade.limit-count-reconcile",
+            "trade.payment-biz-code-backfill", // 平台 SPI A4：只写空值行，幂等
             "aftersale.timeout",
             "aftersale.compensate",
             "fulfillment.auto-label",

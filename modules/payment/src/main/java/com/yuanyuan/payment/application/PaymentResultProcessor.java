@@ -125,7 +125,8 @@ class PaymentResultProcessor {
                         order.parentOrderNo,
                         txnNo,
                         "PAY",
-                        t.payNo);
+                        t.payNo,
+                        order.bizCode);
             }
             // 尝试金额须等于支付单当前应付（交易改价重签令牌后，旧尝试取消失败又扣款成功的情况按重复支付退款，支付单保持待支付）
             boolean amountMatches = t.amount.compareTo(order.amount) == 0;
@@ -147,7 +148,8 @@ class PaymentResultProcessor {
                         t.cardBrand,
                         t.cardLast4,
                         null,
-                        s.now()));
+                        s.now(),
+                        order.bizCode));
                 return Outcome.PAID;
             }
             // 关单后到账或重复支付（含金额与当前应付不一致的旧尝试）：该笔全额自动退款，不占用订单货款的可退额度
@@ -238,7 +240,8 @@ class PaymentResultProcessor {
                         o.payNo,
                         o.parentOrderNo,
                         txnNo,
-                        o.userId == null ? 0L : o.userId));
+                        o.userId == null ? 0L : o.userId,
+                        o.bizCode));
             }
             return null;
         });
@@ -257,7 +260,8 @@ class PaymentResultProcessor {
                 r.name(),
                 false,
                 t.attemptNo == null ? 1 : t.attemptNo,
-                o.userId == null ? 0L : o.userId));
+                o.userId == null ? 0L : o.userId,
+                o.bizCode));
     }
 
     /** 失败计数（session / user / IP / 支付方式身份四个维度）；Redis 不可用时只记录告警，不影响状态推进。 */

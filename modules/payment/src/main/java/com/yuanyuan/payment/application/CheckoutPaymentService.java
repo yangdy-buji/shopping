@@ -130,7 +130,7 @@ class CheckoutPaymentService {
             throw new BizException(PaymentError.PAY_AMOUNT_BELOW_CARD_MINIMUM);
         }
         String provider = router.route(method, token.amount(), token.payerId());
-        PayOrderRow order = ensureOrder(token);
+        PayOrderRow order = ensureOrder(token, cmd.bizCode());
         // 已保存的支付方式（切片 P A28）：校验归属、确保渠道 Customer（事务外）；只对买家付款、Stripe 开放
         SavedMethodService.Setup setup = "BUYER".equals(order.payerType) && STRIPE.equals(provider)
                 ? savedMethods.setupFor(provider, order.userId, cmd.savedMethodId(), cmd.savePaymentMethod())
@@ -164,7 +164,7 @@ class CheckoutPaymentService {
         }
         PayOrderRow order;
         try {
-            order = ensureOrder(token);
+            order = ensureOrder(token, cmd.bizCode());
         } catch (BizException e) {
             if (PaymentError.PAY_ALREADY_PAID.code().equals(e.code())) {
                 return paidView(orders.findByParent(token.parentOrderNo()));
@@ -202,7 +202,8 @@ class CheckoutPaymentService {
                                     null,
                                     false,
                                     cmd.clientIp(),
-                                    cmd.sessionId()),
+                                    cmd.sessionId(),
+                                    cmd.bizCode()),
                             SavedMethodService.Setup.NONE));
             PaymentResultProcessor.Outcome out =
                     results.succeed(t.txnNo, PaymentMappings.money(BigDecimal.ZERO, cur.currency), null, null);
@@ -231,14 +232,18 @@ class CheckoutPaymentService {
                 List.of());
     }
 
-    /** 同一父单一张支付单（INSERT IGNORE 幂等）；已关闭 / 已支付拒绝；交易改价重签令牌时更新待支付金额与截止时间。 */
-    private PayOrderRow ensureOrder(PayableToken token) {
+    /**
+     * 同一父单一张支付单（INSERT IGNORE 幂等）；已关闭 / 已支付拒绝；交易改价重签令牌时更新待支付金额与截止时间。
+     * bizCode 为父单业务身份（交易传入，平台 SPI A4），只在建单时写入，之后不变。
+     */
+    private PayOrderRow ensureOrder(PayableToken token, String bizCode) {
         return s.tx(st -> {
             PayOrderRow r = new PayOrderRow();
             r.id = s.ids.nextId();
             r.payNo = s.no("PAY");
             r.parentOrderNo = token.parentOrderNo();
             r.bizType = token.bizType() == null ? "NORMAL" : token.bizType();
+            r.bizCode = bizCode == null ? "" : bizCode;
             r.payerType = token.payerType().name();
             r.userId = token.payerId();
             r.amount = token.amount().amount();

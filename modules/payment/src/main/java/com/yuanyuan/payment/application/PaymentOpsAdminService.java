@@ -280,7 +280,8 @@ class PaymentOpsAdminService implements PaymentOpsAdminApi {
                 o.parentOrderNo,
                 r.refundNo,
                 "REFUND",
-                r.refundNo);
+                r.refundNo,
+                o.bizCode);
         s.publisher.publishEvent(new RefundSucceeded(
                 DomainEvent.newEventId(),
                 r.bizNo,
@@ -292,7 +293,8 @@ class PaymentOpsAdminService implements PaymentOpsAdminApi {
                 r.txnNo,
                 amount,
                 "OFFLINE",
-                s.now()));
+                s.now(),
+                o.bizCode));
     }
 
     // ---------------------------------------------------------------- 视图

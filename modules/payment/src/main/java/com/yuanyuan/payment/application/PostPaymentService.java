@@ -87,6 +87,7 @@ class PostPaymentService {
                 o == null ? null : o.parentOrderNo,
                 t.txnNo,
                 "PAY",
-                t.payNo));
+                t.payNo,
+                DisputeProcessor.bizCode(o)));
     }
 }

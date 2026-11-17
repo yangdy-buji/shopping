@@ -394,7 +394,8 @@ class ReconcileService implements ReconcileAdminApi {
                 o == null ? null : o.parentOrderNo,
                 t.txnNo,
                 "PAY",
-                t.payNo)));
+                t.payNo,
+                DisputeProcessor.bizCode(o))));
     }
 
     private PayTransactionRow txnOfRefund(String channelRefundId) {
@@ -422,7 +423,8 @@ class ReconcileService implements ReconcileAdminApi {
                     null,
                     l.channelRef,
                     "PAYOUT",
-                    l.channelRef));
+                    l.channelRef,
+                    ""));
             f = rec.findFlow(l.provider, l.channelRef, "PAYOUT");
         }
         if (f != null) {

@@ -15,9 +15,9 @@ public interface PayOrderMapper {
 
     /** 按父单幂等建单（先建行再加锁，避免对不存在的行 FOR UPDATE 的间隙锁死锁）。 */
     @Insert(
-            "INSERT IGNORE INTO pay_order (id, pay_no, parent_order_no, biz_type, payer_type, user_id, amount, currency, status,"
+            "INSERT IGNORE INTO pay_order (id, pay_no, parent_order_no, biz_type, biz_code, payer_type, user_id, amount, currency, status,"
                     + " paid_amount, refunded_amount, expire_at, closed_at, close_reason, created_at, updated_at, version)"
-                    + " VALUES (#{r.id}, #{r.payNo}, #{r.parentOrderNo}, #{r.bizType}, #{r.payerType}, #{r.userId}, #{r.amount},"
+                    + " VALUES (#{r.id}, #{r.payNo}, #{r.parentOrderNo}, #{r.bizType}, IFNULL(#{r.bizCode}, ''), #{r.payerType}, #{r.userId}, #{r.amount},"
                     + " #{r.currency}, #{r.status}, 0, 0, #{r.expireAt}, #{r.closedAt}, #{r.closeReason}, #{r.createdAt},"
                     + " #{r.updatedAt}, 0)")
     int insertIgnore(@Param("r") PayOrderRow row);
@@ -103,4 +103,28 @@ public interface PayOrderMapper {
             @Param("status") String status,
             @Param("from") LocalDateTime from,
             @Param("to") LocalDateTime to);
+    // ---------------------------------------------------------------- 业务身份回填（平台 SPI A4，platform-spi #19）
+
+    /**
+     * 缺业务身份的父单号（按父单号升序、游标翻页）：支付单 biz_code 为空，或其下有 biz_code 为空的退款单。
+     * 同模块两张表的关联，不涉及其他模块的表。
+     */
+    @Select("""
+            SELECT no FROM (
+              SELECT parent_order_no AS no FROM pay_order WHERE biz_code = '' AND parent_order_no > #{after}
+              UNION
+              SELECT p.parent_order_no AS no FROM refund_order r JOIN pay_order p ON p.pay_no = r.pay_no
+              WHERE r.biz_code = '' AND p.parent_order_no > #{after}
+            ) x ORDER BY no LIMIT #{limit}
+            """)
+    List<String> parentOrderNosMissingBizCode(@Param("after") String after, @Param("limit") int limit);
+
+    /** 只写空值行；不改 updated_at 与 version（回填不是业务变更，也不能打断进行中的条件更新）。 */
+    @Update("UPDATE pay_order SET biz_code = #{bizCode} WHERE parent_order_no = #{parentOrderNo} AND biz_code = ''")
+    int fillBizCode(@Param("parentOrderNo") String parentOrderNo, @Param("bizCode") String bizCode);
+
+    /** 该父单支付单下的空值退款单取支付单的 biz_code（退款单取原支付单）；同样不改 updated_at 与 version。 */
+    @Update("UPDATE refund_order r JOIN pay_order p ON p.pay_no = r.pay_no SET r.biz_code = p.biz_code"
+            + " WHERE p.parent_order_no = #{parentOrderNo} AND r.biz_code = '' AND p.biz_code <> ''")
+    int fillRefundBizCodes(@Param("parentOrderNo") String parentOrderNo);
 }

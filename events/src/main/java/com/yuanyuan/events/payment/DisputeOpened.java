@@ -13,6 +13,7 @@ import java.time.Instant;
  * @param reason 渠道拒付原因，如 fraudulent / product_not_received
  * @param evidenceDueBy 举证截止，可空
  * @param userId 付款买家（pay_order.user_id；迭代 4 收尾追加，用户模块据此记拒付风险，变更 iteration-4 #133），非买家付款为空
+ * @param bizCode 支付单的业务身份（父单身份：各子单身份的最近公共祖先，平台 SPI A4，platform-spi #20）；与订单无关或旧事件为空串
  */
 public record DisputeOpened(
         String eventId,
@@ -25,8 +26,41 @@ public record DisputeOpened(
         Money amount,
         String reason,
         Instant evidenceDueBy,
-        Long userId)
+        Long userId,
+        String bizCode)
         implements DomainEvent {
+    /** 缺失的 bizCode（平台 SPI A4 之前登记的事件反序列化得到 null）归一为空串。 */
+    public DisputeOpened {
+        bizCode = bizCode == null ? "" : bizCode;
+    }
+
+    /** 平台 SPI A4 之前的签名（bizCode 空串，A7 删除）。 */
+    public DisputeOpened(
+            String eventId,
+            String bizNo,
+            Instant occurredAt,
+            String disputeNo,
+            String payNo,
+            String parentOrderNo,
+            String txnNo,
+            Money amount,
+            String reason,
+            Instant evidenceDueBy,
+            Long userId) {
+        this(
+                eventId,
+                bizNo,
+                occurredAt,
+                disputeNo,
+                payNo,
+                parentOrderNo,
+                txnNo,
+                amount,
+                reason,
+                evidenceDueBy,
+                userId,
+                "");
+    }
 
     /** 迭代 4 切片 2 的构造（无 userId）。 */
     public DisputeOpened(
