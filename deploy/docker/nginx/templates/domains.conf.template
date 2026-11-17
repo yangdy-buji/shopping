@@ -92,6 +92,35 @@ server {
     location /          { return 404; }
 }
 
+# 短链站点（平台 SPI C1；引流页「来源归因」：go.{base}/9QxT → 302 到带 UTM 的落地页）：只放行根路径下 4–10 位字母数字的短码与
+# link-in-bio 页 /bio，其余 404。短码改写为后端短链接口 /go/{短码}（shop-analytics，计划任务 K1；K1 合并前后端返回 404），按 IP 限流；
+# 跳转不写 Cookie、不与主站共享登录态：不转发 Cookie，隐藏后端的 Set-Cookie。/bio 由买家站渲染，页面的静态资源 /_next/static/、
+# /_next/image 一并转发（只读）。迁到 AWS 后拆成独立部署（CDN + 轻量服务）
+server {
+    listen ${GW_LISTEN};
+    server_name ${SHOP_HOST_GO};
+    client_max_body_size 1k;
+    set $web       web:8080;
+    set $buyer_web buyer-web:${BUYER_WEB_PORT};
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+
+    location ~ "^/([A-Za-z0-9]{4,10})$" {
+        ${GW_GO_LIMIT}
+        limit_except GET HEAD { deny all; }
+        proxy_pass http://$web/go/$1$is_args$args;
+        include /etc/nginx/conf.d/proxy.inc;
+        proxy_set_header Cookie "";
+        proxy_hide_header Set-Cookie;
+    }
+    location = /bio           { limit_except GET HEAD { deny all; } proxy_pass http://$buyer_web; include /etc/nginx/conf.d/proxy.inc; }
+    location /bio/            { limit_except GET HEAD { deny all; } proxy_pass http://$buyer_web; include /etc/nginx/conf.d/proxy.inc; }
+    location /_next/static/   { limit_except GET HEAD { deny all; } proxy_pass http://$buyer_web; include /etc/nginx/conf.d/proxy.inc; }
+    location = /_next/image   { limit_except GET HEAD { deny all; } proxy_pass http://$buyer_web; include /etc/nginx/conf.d/proxy.inc; }
+    location /                { return 404; }
+}
+
 # 静态资源：只读反代对象存储的公开前缀 product/*（S3_PUBLIC_BASE_URL；桶策略也只允许匿名读 product/*，迭代 4 #121）。
 # 私有前缀（售后凭证等）不经此域；不转发 Cookie / Authorization，带签名的请求也到不了 product/ 以外的键
 server {

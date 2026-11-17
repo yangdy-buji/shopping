@@ -32,6 +32,8 @@ server {
     listen 9000;
     default_type text/plain;
     location / {
+        # 上游写 Cookie（短链站点须隐藏 Set-Cookie，跳转不写 Cookie）
+        add_header Set-Cookie "probe=1; Path=/" always;
         return 200 "svc=$hostname port=$server_port host=$http_host method=$request_method uri=$request_uri xff=$http_x_forwarded_for proto=$http_x_forwarded_proto auth=$http_authorization cookie=$http_cookie\n";
     }
 }
@@ -79,6 +81,19 @@ check() { # check 名称 期望状态 期望正文/Location 正则 curl 参数�
   fi
 }
 
+hcheck() { # hcheck 名称 期望状态 响应头正则 present|absent curl 参数…：断言响应头（大小写不敏感）出现或不出现
+  local name=$1 want=$2 re=$3 mode=$4; shift 4
+  local res code hit=0
+  res=$(curl -s -m 5 -o /dev/null -D $W/hdr -w '%{http_code}' "$@" 2>/dev/null) || true
+  code=${res:-000}
+  tr -d '\r' < $W/hdr | grep -Eiq "$re" && hit=1
+  if [[ $code =~ ^($want)$ ]] && { { [ "$mode" = present ] && [ $hit = 1 ]; } || { [ "$mode" = absent ] && [ $hit = 0 ]; }; }; then
+    PASS=$((PASS + 1)); printf '| %s | %s | 通过 |\n' "$name" "$code" >> "$OUT"
+  else
+    FAIL=$((FAIL + 1)); printf '| %s | %s（期望 %s，响应头 %s 应 %s）| **失败** |\n' "$name" "$code" "$want" "$re" "$mode" >> "$OUT"
+  fi
+}
+
 up() { # up 项目名：用当前环境变量起网关与回显上游
   docker compose -p "$1" -f compose.yaml -f deploy/compose.domains.yaml -f $W/echo-override.yaml \
     --profile app --profile obs up -d --no-build --force-recreate --remove-orphans web buyer-web admin-web minio lgtm gateway >/dev/null 2>&1
@@ -88,9 +103,9 @@ up() { # up 项目名：用当前环境变量起网关与回显上游
 down() { docker compose -p "$1" -f compose.yaml -f deploy/compose.domains.yaml -f $W/echo-override.yaml --profile app --profile obs down -v --remove-orphans >/dev/null 2>&1; }
 
 base_env() {
-  unset SHOP_HOST_WWW SHOP_HOST_APEX SHOP_HOST_ADMIN SHOP_HOST_OPEN SHOP_HOST_HOOKS SHOP_HOST_STATIC SHOP_HOST_MEDIA SHOP_HOST_OPS \
-    PUBLIC_BUYER_URL PUBLIC_ADMIN_URL PUBLIC_OPEN_URL PUBLIC_HOOKS_URL S3_PUBLIC_BASE_URL S3_PUBLIC_ENDPOINT GRAFANA_ROOT_URL \
-    MAIL_FROM CSP_IMG_SRC CSP_CONNECT_SRC GATEWAY_TLS_DIR GATEWAY_OPS_ALLOW GATEWAY_OPEN_RATE GATEWAY_OPEN_BURST
+  unset SHOP_HOST_WWW SHOP_HOST_APEX SHOP_HOST_ADMIN SHOP_HOST_OPEN SHOP_HOST_HOOKS SHOP_HOST_STATIC SHOP_HOST_MEDIA SHOP_HOST_OPS SHOP_HOST_GO \
+    PUBLIC_BUYER_URL PUBLIC_ADMIN_URL PUBLIC_OPEN_URL PUBLIC_HOOKS_URL PUBLIC_GO_URL S3_PUBLIC_BASE_URL S3_PUBLIC_ENDPOINT GRAFANA_ROOT_URL \
+    MAIL_FROM CSP_IMG_SRC CSP_CONNECT_SRC GATEWAY_TLS_DIR GATEWAY_OPS_ALLOW GATEWAY_OPEN_RATE GATEWAY_OPEN_BURST GATEWAY_GO_RATE GATEWAY_GO_BURST
   export COMPOSE_FILE=compose.yaml BUYER_PORT=19400 ADMIN_PORT=19401 GATEWAY_DOMAIN_BIND=127.0.0.1 GATEWAY_HTTP_PORT=19480 GATEWAY_HTTPS_PORT=19443
 }
 
@@ -154,6 +169,23 @@ check "media 带签名 PUT → minio（Host 与 URI 原样）" 200 "svc=minio .*
 check "media 无签名 GET 403" 403 '' "${R[@]}" $(rs $M) "https://$M:19443/shop-media/aftersale/k.jpg"
 check "media CORS 预检 OPTIONS → minio" 200 'svc=minio .*method=OPTIONS' "${R[@]}" $(rs $M) -X OPTIONS -H 'Origin: https://admin.staging.vsmall.cc' "https://$M:19443/shop-media/product/k.jpg"
 check "media 桶外路径 404" 404 '' "${R[@]}" $(rs $M) "https://$M:19443/other/k?X-Amz-Signature=abc"
+G=go.staging.vsmall.cc
+check "go /9QxT 转发到后端 /go/9QxT（不转发 Cookie）" 200 'svc=web port=8080 .*method=GET uri=/go/9QxT .*cookie= ' "${R[@]}" $(rs $G) -H 'Cookie: SHOP_SID=1' "https://$G:19443/9QxT"
+check "go 10 位短码带查询串 → web" 200 'svc=web .*uri=/go/AbC123xyZ0\?s=ig ' "${R[@]}" $(rs $G) "https://$G:19443/AbC123xyZ0?s=ig"
+hcheck "对照：www /api/buyer 透传后端的 Set-Cookie" 200 '^set-cookie: probe=1' present "${R[@]}" $(rs $S) "https://$S:19443/api/buyer/v1/x"
+hcheck "go 短码响应不带后端的 Set-Cookie" 200 '^set-cookie:' absent "${R[@]}" $(rs $G) "https://$G:19443/9QxT"
+check "go /api/buyer/ 404" 404 '' "${R[@]}" $(rs $G) "https://$G:19443/api/buyer/v1/catalog/home"
+check "go / 404" 404 '' "${R[@]}" $(rs $G) "https://$G:19443/"
+check "go 3 位 /abc 404" 404 '' "${R[@]}" $(rs $G) "https://$G:19443/abc"
+check "go 11 位短码 404" 404 '' "${R[@]}" $(rs $G) "https://$G:19443/AbC123xyZ01"
+check "go /9QxT/x 404" 404 '' "${R[@]}" $(rs $G) "https://$G:19443/9QxT/x"
+check "go /go/9QxT（后端路径不直接暴露）404" 404 '' "${R[@]}" $(rs $G) "https://$G:19443/go/9QxT"
+check "go /webhooks/stripe 404" 404 '' "${R[@]}" $(rs $G) -X POST "https://$G:19443/webhooks/stripe"
+check "go POST /9QxT 403" 403 '' "${R[@]}" $(rs $G) -X POST "https://$G:19443/9QxT"
+check "go /bio → buyer-web" 200 'svc=buyer-web port=3000 .*uri=/bio ' "${R[@]}" $(rs $G) "https://$G:19443/bio"
+check "go /_next/static/… → buyer-web" 200 'svc=buyer-web .*uri=/_next/static/chunks/a.js' "${R[@]}" $(rs $G) "https://$G:19443/_next/static/chunks/a.js"
+check "www /go/9QxT 不转后端（→ buyer-web）" 200 'svc=buyer-web' "${R[@]}" $(rs $S) "https://$S:19443/go/9QxT"
+check "旧端口 8000 /go/9QxT → web（不转发 Cookie）" 200 'svc=web .*uri=/go/9QxT .*cookie= ' -H 'Cookie: SHOP_SID=1' http://127.0.0.1:19400/go/9QxT
 check "ops → lgtm（本机来源在白名单）" 200 'svc=lgtm port=3000 host=ops.staging.vsmall.cc:19443' "${R[@]}" $(rs ops.staging.vsmall.cc) "https://ops.staging.vsmall.cc:19443/"
 check "未知 Host（TLS 握手拒绝）" 000 '' -k --resolve unknown.example.com:19443:127.0.0.1 "https://unknown.example.com:19443/"
 check "直接用 IP 访问 https（握手拒绝）" 000 '' -k "https://127.0.0.1:19443/"
@@ -182,6 +214,8 @@ check "www 首页 → buyer-web" 200 'svc=buyer-web .*host=www.vsmall.cc:19443' 
 check "裸域 301 → www" 301 '[Ll]ocation: https://www.vsmall.cc:19443/' "${R[@]}" $(rs vsmall.cc) "https://vsmall.cc:19443/"
 check "裸域 http 80 → https 裸域（再 301 到 www）" 301 '[Ll]ocation: https://vsmall.cc:19443/' $(rs vsmall.cc) "http://vsmall.cc:19480/"
 check "hooks /api/buyer 404" 404 '' "${R[@]}" $(rs hooks.vsmall.cc) "https://hooks.vsmall.cc:19443/api/buyer/v1/catalog/home"
+check "go.vsmall.cc /9QxT 转发到后端" 200 'svc=web .*uri=/go/9QxT' "${R[@]}" $(rs go.vsmall.cc) "https://go.vsmall.cc:19443/9QxT"
+check "go.vsmall.cc http 80 → https 301" 301 '[Ll]ocation: https://go.vsmall.cc:19443/9QxT' $(rs go.vsmall.cc) "http://go.vsmall.cc:19480/9QxT"
 check "ops 来源不在白名单 403" 403 '' "${R[@]}" $(rs ops.vsmall.cc) "https://ops.vsmall.cc:19443/"
 check "旧端口已关闭（8000 无监听）" 000 '' http://127.0.0.1:19400/healthz
 check "smoke.sh 用的 --connect-to 方式（healthz）" 200 'svc=web port=8081' -k --connect-to ::127.0.0.1:19443 "https://$S/healthz"
@@ -213,9 +247,9 @@ unset SHOP_PUBLIC_SCHEME
 P=$PREFIX-rate
 base_env
 export SHOP_DOMAIN_MODE=1 SHOP_ENV_SUBDOMAIN=staging SHOP_PUBLIC_SCHEME=http SHOP_PUBLIC_PORT='' GATEWAY_LEGACY_PORTS=1 \
-  GATEWAY_OPEN_RATE=1r/m GATEWAY_OPEN_BURST=1
+  GATEWAY_OPEN_RATE=1r/m GATEWAY_OPEN_BURST=1 GATEWAY_GO_RATE=1r/m GATEWAY_GO_BURST=1
 derive_domains
-{ echo "## E. 开放接口限流：GATEWAY_OPEN_RATE=1r/m、GATEWAY_OPEN_BURST=1（第 3 个请求起 429）"; echo; } >> "$OUT"
+{ echo "## E. 开放接口与短链限流：GATEWAY_OPEN_RATE / GATEWAY_GO_RATE=1r/m、BURST=1（第 3 个请求起 429）"; echo; } >> "$OUT"
 up $P
 echo '| 检查 | 结果 | 结论 |' >> "$OUT"; echo '| --- | --- | --- |' >> "$OUT"
 O=open.staging.vsmall.cc
@@ -229,21 +263,30 @@ check "旧端口 8000 /llms.txt 同一 IP 也 429" 429 '' http://127.0.0.1:19400
 check "旧端口 8000 /open/… 429" 429 '' http://127.0.0.1:19400/open/listing/v1/spec
 check "www /api/buyer 不限流" 200 'svc=web' $(rs www.staging.vsmall.cc) "http://www.staging.vsmall.cc:19480/api/buyer/v1/catalog/home"
 check "hooks /webhooks 不限流" 200 'svc=web' $(rs hooks.staging.vsmall.cc) -X POST "http://hooks.staging.vsmall.cc:19480/webhooks/stripe"
+G=go.staging.vsmall.cc
+check "go /9QxT 第 1 次 → web" 200 'svc=web .*uri=/go/9QxT' $(rs $G) "http://$G:19480/9QxT"
+check "go /Ab12 第 2 次（突发）→ web" 200 'svc=web .*uri=/go/Ab12' $(rs $G) "http://$G:19480/Ab12"
+check "go 超限 429" 429 '' $(rs $G) "http://$G:19480/9QxT"
+check "旧端口 8000 /go/ 同一 IP 也 429" 429 '' http://127.0.0.1:19400/go/9QxT
+check "go 超限不影响 /bio" 200 'svc=buyer-web' $(rs $G) "http://$G:19480/bio"
 }
 echo >> "$OUT"
 down $P
-unset SHOP_PUBLIC_SCHEME GATEWAY_OPEN_RATE GATEWAY_OPEN_BURST
+unset SHOP_PUBLIC_SCHEME GATEWAY_OPEN_RATE GATEWAY_OPEN_BURST GATEWAY_GO_RATE GATEWAY_GO_BURST
 
 # ---------------------------------------------------------------- D：配置错误时网关拒绝启动
 { echo "## D. 配置错误时网关拒绝启动（不生成半套配置）"; echo; } >> "$OUT"
-for case in "GATEWAY_TLS=1 缺证书" "主机名重复" "非法网段" "非法限流速率"; do
+for case in "GATEWAY_TLS=1 缺证书" "主机名重复" "非法网段" "非法限流速率" "非法短链限流速率" "缺少 SHOP_HOST_GO"; do
   args=(-e GATEWAY_LEGACY_PORTS=0 -e GATEWAY_DOMAINS=1 -e SHOP_HOST_WWW=www.a.test -e SHOP_HOST_APEX=a.test -e SHOP_HOST_ADMIN=admin.a.test
-    -e SHOP_HOST_OPEN=open.a.test -e SHOP_HOST_HOOKS=hooks.a.test -e SHOP_HOST_STATIC=static.a.test -e SHOP_HOST_MEDIA=media.a.test -e SHOP_HOST_OPS=ops.a.test)
+    -e SHOP_HOST_OPEN=open.a.test -e SHOP_HOST_HOOKS=hooks.a.test -e SHOP_HOST_STATIC=static.a.test -e SHOP_HOST_MEDIA=media.a.test -e SHOP_HOST_OPS=ops.a.test
+    -e SHOP_HOST_GO=go.a.test)
   case "$case" in
     "GATEWAY_TLS=1 缺证书") args+=(-e GATEWAY_TLS=1) ;;
     "主机名重复") args+=(-e SHOP_HOST_OPS=admin.a.test) ;;
     "非法网段") args+=(-e 'GATEWAY_REALIP_FROM=1.2.3.4;include /etc/passwd') ;;
     "非法限流速率") args+=(-e 'GATEWAY_OPEN_RATE=10r/s;include /etc/passwd') ;;
+    "非法短链限流速率") args+=(-e 'GATEWAY_GO_RATE=10r/s;include /etc/passwd') ;;
+    "缺少 SHOP_HOST_GO") args+=(-e SHOP_HOST_GO=) ;;
   esac
   msg=$(docker run --rm "${args[@]}" -v "$PWD/deploy/docker/nginx/templates:/etc/nginx/shop-templates:ro" \
     -v "$PWD/deploy/docker/nginx/render-gateway.sh:/docker-entrypoint.d/40-shop-gateway.sh:ro" \

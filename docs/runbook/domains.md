@@ -16,6 +16,7 @@
 | `static.{base}` | 公开商品图 | `GET / HEAD /product/*` → MinIO `/{桶}/product/*`（不转发 Cookie / Authorization，缓存 1 天） | 私有前缀（`aftersale/` 等）与其他路径 404，写方法 403 |
 | `media.{base}` | 预签名直传与签名读取 | `/{桶}/*` 且带 SigV4 查询签名（`X-Amz-Signature`）或 CORS 预检 → MinIO，原样透传 Host 与 URI（签名包含 Host） | 无签名 403，桶外路径 404 |
 | `ops.{base}` | Grafana | → lgtm:3000（WebSocket） | 来源不在 `GATEWAY_OPS_ALLOW` 时 403；**不在公网 DNS 发布** |
+| `go.{base}` | 短链与 link-in-bio（平台 SPI C1，设计变更 platform-spi #110） | 根路径下 4–10 位字母数字的短码（如 `/9QxT`，只允许 GET / HEAD）改写为后端 `/go/{短码}`（短链跳转接口，计划任务 K1；K1 合并前后端返回 404），按 IP 限流（`GATEWAY_GO_RATE` / `GATEWAY_GO_BURST`，超限 429），不转发 Cookie、隐藏后端 `Set-Cookie`；`/bio`、`/bio/*` 及其静态资源 `/_next/static/*`、`/_next/image` → buyer-web | 其余 404（含 `/api/*`、`/webhooks/*`、后端路径 `/go/*` 本身） |
 
 未知 Host（含直接用 IP 访问）不回落到任何站点：TLS 时握手拒绝（`ssl_reject_handshake`），明文 80 返回 444（断开）。
 
@@ -30,7 +31,7 @@
 | `SHOP_DOMAIN_MODE` | `0`（prod.env 为 `1`） | `1` 开启域名方式；`0` 时什么都不推导，dev / staging 与之前完全相同 |
 | `SHOP_BASE_DOMAIN` | `vsmall.cc` | 基础域名（小写；末尾的点会去掉） |
 | `SHOP_ENV_SUBDOMAIN` | 空（staging.env `staging`、dev.env `dev`） | 环境子域 |
-| `SHOP_HOST_WWW` / `APEX` / `ADMIN` / `OPEN` / `HOOKS` / `STATIC` / `MEDIA` / `OPS` | `www.{后缀}`、`{后缀}`、`admin.{后缀}`… | 逐项覆盖主机名（后缀 = `[环境子域.]{base}`） |
+| `SHOP_HOST_WWW` / `APEX` / `ADMIN` / `OPEN` / `HOOKS` / `STATIC` / `MEDIA` / `OPS` / `GO` | `www.{后缀}`、`{后缀}`、`admin.{后缀}`…、`go.{后缀}` | 逐项覆盖主机名（后缀 = `[环境子域.]{base}`） |
 | `SHOP_PUBLIC_SCHEME` | `https` | 浏览器看到的协议（Cloudflare 或网关 TLS）；本机不配证书试验时 `http` |
 | `SHOP_PUBLIC_PORT` | 空（staging.env `9443`、dev.env `8443`） | 浏览器看到的端口；443 / 80 自动省略 |
 | `GATEWAY_LEGACY_PORTS` | `1`（prod.env `0`，预检强制） | 旧端口方式 8000 / 8001（不看 Host、全部路径都在）。dev / staging 必须保留：部署冒烟、easypost-mock 轨迹回调（`http://gateway:8000/webhooks/…`）与演示脚本依赖它 |
@@ -40,6 +41,7 @@
 | `GATEWAY_TLS_OFFLOAD` | 空 | prod 不给证书目录时须设 `1`，表示 TLS 在网关前的代理 / 负载均衡终止（此时域名端口应绑 127.0.0.1） |
 | `GATEWAY_OPS_ALLOW` | `127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16` | ops 主机允许的来源（逗号分隔） |
 | `GATEWAY_OPEN_RATE` / `GATEWAY_OPEN_BURST` | `10r/s` / `20` | 开放接口（`/open/*`、`/skills/*`、`/.well-known/agent-skills.json`、`/llms.txt`）按来源 IP 限流，旧端口与域名方式共用一个区，超限 429；Webhook 不限流（review 跟进 D #203） |
+| `GATEWAY_GO_RATE` / `GATEWAY_GO_BURST` | `10r/s` / `20` | 短链跳转（`go.{base}` 的短码与旧端口 8000 的 `/go/`）按来源 IP 限流，超限 429（平台 SPI C1）；`/bio` 不限 |
 | `GATEWAY_REALIP_FROM` | `127.0.0.1`（prod.env 为 Docker 网桥 + Cloudflare 网段） | 网关只信任这些上游的 X-Forwarded-For（逗号分隔，渲染脚本逐个生成 `set_real_ip_from`） |
 
 推导出的值与使用方：
@@ -50,6 +52,7 @@
 | `PUBLIC_ADMIN_URL` | `https://admin.{base}` | 后端 `ADMIN_BASE_URL`（运营邮件里的后台链接） |
 | `PUBLIC_OPEN_URL` | `https://open.{base}` | 后端 `OPEN_PUBLIC_BASE_URL`（`shop.open.public-base-url`：技能包、`agent-skills.json`、`llms.txt` 里的地址；为空时取请求根地址） |
 | `PUBLIC_HOOKS_URL` | `https://hooks.{base}` | 只用于在 Stripe / EasyPost / 客服工具侧登记回调地址（第 6 节），后端不读取 |
+| `PUBLIC_GO_URL` | `https://go.{base}` | 短链的对外地址（`{url}/{短码}`）。后端暂不读取：短链生成在计划任务 K1，K1 接入时把它传给后端配置 |
 | `S3_PUBLIC_BASE_URL` | `https://static.{base}` | 后端对象存储 `public-base-url`：商品图公开地址 = `{static}/product/…` |
 | `S3_PUBLIC_ENDPOINT` | `https://media.{base}` | 后端对象存储 `public-endpoint`：预签名 PUT / GET 的地址 |
 | `GRAFANA_ROOT_URL` | `https://ops.{base}` | Grafana `GF_SERVER_ROOT_URL`（告警邮件里的链接） |
@@ -90,6 +93,7 @@
 | A | `hooks` | `<origin-ip>` | 开 | 回调。**关闭 Bot Fight Mode**（免费版无法按路径豁免，会拦截 Stripe / EasyPost 的服务器请求），或在 Super Bot Fight Mode / WAF 中对 `hooks.{base}` 加 Skip 规则；不要开 “Under Attack” / 质询。回调本身逐条验签 |
 | A | `static` | `<origin-ip>` | 开 | 商品图；Cache Rule：`hostname eq static.{base}` → Eligible for cache，Edge TTL 1 天 |
 | A | `media` | `<origin-ip>` | 开 | 直传；Cache Rule：Bypass cache（签名 URL 不可缓存）。免费版单次上传上限 100 MB，图片足够 |
+| A | `go` | `<origin-ip>` | 开 | 短链与 link-in-bio（平台 SPI C1）。迁 AWS 后改 CNAME 到独立的 CDN 部署 |
 | — | `ops` | — | — | **不建公网记录**：运维经 SSH 隧道 / VPN，本机 hosts（SwitchHosts）把 `ops.{base}` 指向隧道端；网关另有来源白名单 |
 | CNAME / MX / TXT | 邮件相关 | 见第 8 节 | 关（灰云） | DKIM CNAME 必须灰云；MX / TXT 不能代理 |
 
@@ -107,7 +111,7 @@ IPv6：**不要加 AAAA 记录**。网关只绑 IPv4（`0.0.0.0:80 / 443`）；�
 1. **Cloudflare Origin CA 证书**（推荐，免续期）：SSL/TLS → Origin Server → Create Certificate，主机名 `{base}, *.{base}`，有效期 15 年，RSA 2048。把证书保存为 `fullchain.pem`、私钥保存为 `privkey.pem`，放到生产主机 `/etc/shop/tls/`（`chmod 600 privkey.pem`，属主为部署用户），即 `GATEWAY_TLS_DIR`。只被 Cloudflare 信任：所有记录必须橙云。
 2. **Let's Encrypt（DNS-01）**：用 Cloudflare API Token（权限 Zone.DNS:Edit，只限本 zone）+ certbot `dns-cloudflare` 插件或 acme.sh 签 `{base}` + `*.{base}`，部署钩子把证书复制到 `GATEWAY_TLS_DIR` 后执行 `docker compose … up -d --no-deps --force-recreate gateway`（证书 90 天，自动续期）。公网信任，灰云记录也可用。
 
-部署预检检查：证书目录可读、证书覆盖全部主机名（`openssl x509 -checkhost`，ops 除外）、30 天内过期告警。
+部署预检检查：证书目录可读、证书覆盖全部主机名（`openssl x509 -checkhost`，ops 除外；含 `go.{base}`）、30 天内过期告警。`go.{base}` 是一级子域，`*.{base}` 的 Origin 证书与本机自签证书（`*.{base}`、`*.staging.{base}`、`*.dev.{base}`）都已覆盖，不用重签。
 
 ## 6. 外部服务登记的地址（需要用户操作）
 
@@ -135,9 +139,9 @@ IPv6：**不要加 AAAA 记录**。网关只绑 IPv4（`0.0.0.0:80 / 443`）；�
 
    ```text
    # yuanyuan local (vsmall.cc)
-   127.0.0.1 vsmall.cc www.vsmall.cc admin.vsmall.cc open.vsmall.cc hooks.vsmall.cc static.vsmall.cc media.vsmall.cc ops.vsmall.cc
-   127.0.0.1 staging.vsmall.cc www.staging.vsmall.cc admin.staging.vsmall.cc open.staging.vsmall.cc hooks.staging.vsmall.cc static.staging.vsmall.cc media.staging.vsmall.cc ops.staging.vsmall.cc
-   127.0.0.1 dev.vsmall.cc www.dev.vsmall.cc admin.dev.vsmall.cc open.dev.vsmall.cc hooks.dev.vsmall.cc static.dev.vsmall.cc media.dev.vsmall.cc ops.dev.vsmall.cc
+   127.0.0.1 vsmall.cc www.vsmall.cc admin.vsmall.cc open.vsmall.cc hooks.vsmall.cc static.vsmall.cc media.vsmall.cc ops.vsmall.cc go.vsmall.cc
+   127.0.0.1 staging.vsmall.cc www.staging.vsmall.cc admin.staging.vsmall.cc open.staging.vsmall.cc hooks.staging.vsmall.cc static.staging.vsmall.cc media.staging.vsmall.cc ops.staging.vsmall.cc go.staging.vsmall.cc
+   127.0.0.1 dev.vsmall.cc www.dev.vsmall.cc admin.dev.vsmall.cc open.dev.vsmall.cc hooks.dev.vsmall.cc static.dev.vsmall.cc media.dev.vsmall.cc ops.dev.vsmall.cc go.dev.vsmall.cc
    ```
 
    **正式 DNS 上线后停用该方案**，否则本机会一直解析到 127.0.0.1、看不到线上站点。
@@ -191,6 +195,21 @@ IPv6：**不要加 AAAA 记录**。网关只绑 IPv4（`0.0.0.0:80 / 443`）；�
 - 验证用的自签证书与 CA（`~/.cache/i4dom-certs`）与全部临时容器、网络已删除。
 
 未在本机验证（外部条件）：Cloudflare 真实代理链路（橙云下的 X-Forwarded-For 还原、Full (strict) 与 Origin 证书）、Stripe / EasyPost 回调经 `hooks.{base}` 到达、真实浏览器在域名方式下的直传与登录（需要 SwitchHosts + 信任 CA 后由人操作），需在 DNS 与生产主机就绪后由协调人按第 5、6 节验证并补记录。
+
+### 本机验证记录：短链站点 go.{base}（2026-11-16，平台 SPI C1）
+
+`scripts/ops/gateway-domain-check.sh --certs ~/.config/yuanyuan/certs/vsmall.cc --prefix gwc1`（临时项目 `gwc1-*`，回显上游，结束删除；证书由 `gen-local-certs.sh` 新生成）：全部 **94 / 94 通过**（含原有检查）。新增检查：
+
+| 场景 | 检查 | 结果 |
+| --- | --- | --- |
+| A staging 形态 | `go…/9QxT` 带 Cookie → web `/go/9QxT`，上游收到的 Cookie 为空；10 位短码带查询串 → `/go/AbC123xyZ0?s=ig` | 200（转发到后端） |
+| | 回显上游写 `Set-Cookie`：www `/api/buyer` 透传（对照），go 短码响应不含 | 通过 |
+| | go 上 `/api/buyer/…`、`/`、3 位 `/abc`、11 位短码、`/9QxT/x`、`/go/9QxT`、`/webhooks/stripe` | 均 404 |
+| | go 上 POST `/9QxT` | 403 |
+| | go `/bio`、`/_next/static/…` → buyer-web；www `/go/9QxT` → buyer-web（不转后端）；旧端口 8000 `/go/9QxT` → web（不转发 Cookie） | 200 |
+| B prod 形态 | `go.vsmall.cc/9QxT` → web；`http://go.vsmall.cc/9QxT` 301 → https | 200；301 |
+| E 限流（`GATEWAY_GO_RATE=1r/m`、`BURST=1`） | 第 1、2 次 → web；第 3 次 429；旧端口 8000 `/go/` 同一 IP 也 429；`/bio` 不受影响 | 200 ×2；429 ×2；200 |
+| D 配置错误 | `GATEWAY_GO_RATE` 含 `;include …`；`SHOP_HOST_GO` 为空 | 网关均拒绝启动，原因分别为速率格式与缺少 `SHOP_HOST_GO` |
 
 ## 8. 邮件（SES）DNS 记录建议（需要用户操作）
 

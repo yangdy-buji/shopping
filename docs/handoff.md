@@ -4,6 +4,12 @@
 
 > 仓库已从 yangdy-buji/shopping 迁到 **voyageseekllc/shopping**（remote `github`），PR 编号从 #1 重新开始。下文 PR 号都标明仓库：旧仓库写“旧 #135”，新仓库写“新 #1”。
 
+## 平台 SPI 计划进度（`docs/plans/platform-spi-master.md`）
+
+- **C1 短链站点 go.{base}**（2026-11-16，设计变更 platform-spi #110）：网关新增 `go.{base}`，短码改写到后端 `/go/{短码}`（每 IP 限流、不带 Cookie），`/bio` 到买家站，其余 404；本机临时网关检查全部通过。后端短链接口在 K1，之前访问短码得到应用的 404。dev 未开域名方式，dev 上只有旧端口 `/go/` 可验。
+- **下一步**：C2 单机防洪（浏览类与交易类两个限流桶）。
+- **需要你处理**：Cloudflare 加 `go` 的 A 记录（橙云，见 `docs/runbook/domains.md` 第 5 节）；本机用域名方式访问时 SwitchHosts 方案补上 `go.*` 主机名（`gen-local-certs.sh` 打印的 hosts 行已包含）。
+
 ## 一、最后验证结果
 
 ### 2026-11-12 全量 E2E 与修复（最新）
