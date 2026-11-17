@@ -10,7 +10,10 @@
 
 **当前进度**
 
-- **泳道 A 业务身份**：A1 `shop-spi-base`（PR #43）、A2 业务身份注册表与解析器（platform-config `BizIdentityApi`，表 biz_identity 预置 6 个身份，后台只读列表 `/api/admin/v1/system/biz-identities`，PR #48）已完成；A3 订单写入 `biz_code`（迁移 V202612229010 加列并回填，落单逐子单 `BizIdentityApi.resolve`，六个交易事件末尾加 `bizCode`、保留旧签名构造器，订单查询视图带 bizCode，PR #49）已完成。下一步 A4–A6 下游单据带 `biz_code`：子单级取值用 `OrderPaid` / `OrderClosed` 等子单事件或 `trade_order.biz_code`，不要用父单级 `OrderCreated` / `OrderAddressChanged` 的 bizCode（取公共祖先，platform-spi #11）。遗留：platform-spi #3——契约值对象 Money、Quantity 在 `com.yuanyuan.common` 包，运行时共享白名单不能只放行 `com.yuanyuan.spi.`（R 泳道定）；#5、#10——库存加供应商仓类型（S1）时取值须叫 `SUPPLIER`，且须把仓类型带进 `WarehouseBrief` / 预演结果，交易落单才能从 null 改为 `ShipNodeType.parse(type)`（否则直发单落成 self.vsmall.2c）；#8——业务身份列表暂用 system:config 权限，R6 编辑界面再定专用权限码；#11 父单级事件取公共祖先，请总控确认。
+- **用户决定（2026-11-17）**：①问题都在上线前解决：M1–M4 不保留旧实现，M5 只在 staging 那周保留切回开关，旧实现清理（MC）提前到 12/18 冻结前；②M5 支付在 R5 合并后立即开工，与 M1–M4 并行；③第一方触点按退出制、第三方分析先同意（已加入律师清单，确认前生产开关 `analytics.touchpoint` 关闭）；④供应链接入现有链路改为同步调用。总控确认：#11 父单级事件取公共祖先；B2 缺省父优先、新行为由 shopping 配置打开（#103）。细节见 `docs/plans/platform-spi-wave3.md`、`platform-spi-wave5.md` 开头「总控决定」。
+- **律师清单新增**：第一方触点与归因按退出制（未点同意横幅的访客也记录站内来源，不给第三方）是否可行（K1）。
+
+- **泳道 A 业务身份**：A1 `shop-spi-base`（PR #43）、A2 业务身份注册表与解析器（platform-config `BizIdentityApi`，表 biz_identity 预置 6 个身份，后台只读列表 `/api/admin/v1/system/biz-identities`，PR #48）已完成；A3 订单写入 `biz_code`（迁移 V202612229010 加列并回填，落单逐子单 `BizIdentityApi.resolve`，六个交易事件末尾加 `bizCode`、保留旧签名构造器，订单查询视图带 bizCode，PR #49）已完成。下一步 A4–A6 下游单据带 `biz_code`：子单级取值用 `OrderPaid` / `OrderClosed` 等子单事件或 `trade_order.biz_code`，不要用父单级 `OrderCreated` / `OrderAddressChanged` 的 bizCode（取公共祖先，platform-spi #11）。遗留：platform-spi #3——契约值对象 Money、Quantity 在 `com.yuanyuan.common` 包，运行时共享白名单不能只放行 `com.yuanyuan.spi.`（R 泳道定）；#5、#10——库存加供应商仓类型（S1）时取值须叫 `SUPPLIER`，且须把仓类型带进 `WarehouseBrief` / 预演结果，交易落单才能从 null 改为 `ShipNodeType.parse(type)`（否则直发单落成 self.vsmall.2c）；#8——业务身份列表暂用 system:config 权限，R6 编辑界面再定专用权限码；#11 父单级事件取公共祖先，总控已确认。A4–A6 前先做 A3b（交易侧补 `OrderForAftersaleView.bizCode` 与按订单号批量查身份的接口）。
 - **C1 短链站点 go.{base}**（2026-11-16，PR #42，设计变更 platform-spi #110）：网关新增 `go.{base}`，短码改写到后端 `/go/{短码}`（每 IP 限流、不带 Cookie），`/bio` 到买家站，其余 404；本机临时网关检查全部通过。后端短链接口在 K1，之前访问短码得到应用的 404。dev 未开域名方式，dev 上只有旧端口 `/go/` 可验。
 - **C2 单机防洪**（2026-11-17，PR #47，设计变更 platform-spi #111）：网关把买家站动态请求分成浏览桶与交易桶（全站合计，`www` 与旧端口 8000 共用），浏览打满时页面返回稍后重试页、接口返回 JSON 429（带 `Retry-After`），交易仍放行。缺省 100r/s / 200r/s 是按本机压测拐点推算的保守值，类生产压测后按 `docs/runbook/prod-docker.md`「防洪」重定。
 - **泳道 B（bmf 仓库）**：P2 基线（bmf master `cf84822`）、P4 制品分发（PR #44）、B1 继承与查找（`0b00048`）、B2 类加载与打包（`97b8c15`）、platform-spi #101 传递依赖外溢（`6fc4dcf`）、B3 故障隔离（`cdd92c5`）、B4 提供方与配置（`efa086b`）、共享白名单收窄（#106，`e43fbbe`）已完成；bmf master `e43fbbe` 上 `mvn -B verify` 244 个测试全过（0 失败 0 跳过）。基线 `~/works/bmf/docs/baseline-2026-11.md`。
@@ -20,6 +23,8 @@
     - `bizCodeHierarchy=domain`、`scenarioFallback=true`（B1）
     - `bmf.plugin.manager.classLoading=self-first`、`bmf.plugin.manager.sharedPackages=com.yuanyuan.spi`（B2；契约若引用 `com.yuanyuan.common` 的值对象，见 platform-spi #3，要一并放进白名单）
     - `invocationTimeoutMillis=<默认超时>`、`maxConcurrentPerPlugin=<每包上限>`、`wrapInvocationErrors=true`、`pluginLoadIsolation=true`（B3；超时可按 `invocationTimeoutMillis.<扩展点 code>` 覆盖，上限可按 `maxConcurrentPerPlugin.<业务包名>` 覆盖）
+- **C 下一步**：泳道 C 完成；K1 按 `/go/{code}` 实现短链接口。
+- **暂不处理（2026-11-17 用户决定：现阶段只在本机开发验证，验证通过后再买生产服务器与 IP）**：Cloudflare 的站点 A 记录（含 `go`）、SSL/TLS 设置、`www` 按 IP 限流（拟 120 次 / 10 秒，排除 `/_next/`）、源站证书，买服务器后按 `docs/runbook/domains.md` 第 5 节一次做齐；Bot Fight Mode 保持关闭（会拦截 `hooks` 回调）。Cloudflare 已可由总控经 MCP 操作（vsmall.cc 免费版，目前只有邮件记录）。防洪阈值在类生产压测后再定。本机用域名方式访问时 SwitchHosts 方案补上 `go.*` 主机名（`gen-local-certs.sh` 打印的 hosts 行已包含）。
 
 **下一步**
 
@@ -34,7 +39,7 @@
 
 **需要用户处理**
 
-- 类生产压测后确认防洪阈值；Cloudflare 为 `www` 配按 IP 限流与机器人控制（全站桶不按 IP，单 IP 抓取靠 WAF）；Cloudflare 加 `go` 的 A 记录（橙云，见 `docs/runbook/domains.md` 第 5 节）；本机用域名方式访问时 SwitchHosts 方案补上 `go.*` 主机名（`gen-local-certs.sh` 打印的 hosts 行已包含）。
+- 目前无（Cloudflare 与防洪阈值推迟到购买生产服务器后，见上「暂不处理」）。
 
 ## 一、最后验证结果
 
