@@ -1,0 +1,58 @@
+package com.yuanyuan.spi;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.yuanyuan.spi.SpiException.Kind;
+import java.time.Duration;
+import java.util.Arrays;
+import org.junit.jupiter.api.Test;
+
+class SpiExceptionTest {
+
+    @Test
+    void hasTheNineKindsFromTheSupplyDesign() {
+        assertThat(Arrays.stream(Kind.values()).map(Enum::name))
+                .containsExactly(
+                        "RETRYABLE",
+                        "RATE_LIMITED",
+                        "QUOTA_EXHAUSTED",
+                        "AUTH_FAILED",
+                        "ACCOUNT_SUSPENDED",
+                        "INVALID_REQUEST",
+                        "BUSINESS_REJECTED",
+                        "UNKNOWN_OUTCOME",
+                        "UNSUPPORTED");
+        assertThat(Arrays.stream(Kind.values()).filter(Kind::retryable))
+                .containsExactly(Kind.RETRYABLE, Kind.RATE_LIMITED);
+    }
+
+    @Test
+    void factoriesSetKindAndDetails() {
+        IllegalStateException cause = new IllegalStateException("read timed out");
+        assertThat(SpiException.retryable("5xx").kind()).isEqualTo(Kind.RETRYABLE);
+        assertThat(SpiException.retryable("5xx", cause).getCause()).isSameAs(cause);
+        assertThat(SpiException.quotaExhausted("q").kind()).isEqualTo(Kind.QUOTA_EXHAUSTED);
+        assertThat(SpiException.authFailed("a").kind()).isEqualTo(Kind.AUTH_FAILED);
+        assertThat(SpiException.accountSuspended("s").kind()).isEqualTo(Kind.ACCOUNT_SUSPENDED);
+        assertThat(SpiException.invalidRequest("i").kind()).isEqualTo(Kind.INVALID_REQUEST);
+        assertThat(new SpiException(Kind.UNKNOWN_OUTCOME, "x").getCause()).isNull();
+
+        SpiException limited = SpiException.rateLimited("429", Duration.ofSeconds(3));
+        assertThat(limited.kind()).isEqualTo(Kind.RATE_LIMITED);
+        assertThat(limited.retryAfter()).contains(Duration.ofSeconds(3));
+        assertThat(limited.reasonCode()).isEmpty();
+
+        SpiException rejected = SpiException.businessRejected("OUT_OF_STOCK", "sold out");
+        assertThat(rejected.kind()).isEqualTo(Kind.BUSINESS_REJECTED);
+        assertThat(rejected.reasonCode()).contains("OUT_OF_STOCK");
+        assertThat(rejected.retryAfter()).isEmpty();
+
+        SpiException unknown = SpiException.unknownOutcome("timeout", cause);
+        assertThat(unknown.kind()).isEqualTo(Kind.UNKNOWN_OUTCOME);
+        assertThat(unknown.getCause()).isSameAs(cause);
+
+        SpiException unsupported = SpiException.unsupported("cancel");
+        assertThat(unsupported.kind()).isEqualTo(Kind.UNSUPPORTED);
+        assertThat(unsupported).hasMessage("unsupported operation: cancel");
+    }
+}

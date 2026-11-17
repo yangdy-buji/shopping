@@ -1,0 +1,23 @@
+# shop-spi-base — 商业能力 SPI 公共契约
+
+> 规格：工程与规范“商业能力 SPI 与业务身份规范”（`docs/design/01-总纲/16-工程与规范/05-商业能力 SPI 与业务身份规范.md`）“业务身份规范”“SPI 定义规范”；计划 `docs/plans/platform-spi-master.md` A1。
+
+## 职责
+所有能力契约（`shop-spi-<能力>`）与平台共用的基础类型。纯 Java，不是 Modulith 应用模块（app 用 explicitly-annotated 检测）。
+
+## 内容（包 `com.yuanyuan.spi`，变更 platform-spi #1–#3）
+- 业务身份：`BizIdentity`（编码正则、≤ 64、`parent()` 去掉最左一段、`chain()` 自身到根、`isSameOrDescendantOf`）、`BizContext`（身份、场景、单据号、链路 id）
+- 提供方外形：`CapabilityProvider`（`descriptor()`、`health(CallContext)`）、`ProviderDescriptor`、`HealthStatus`、注解 `@SpiContract(capability, version)`
+- 调用上下文：`CallContext`（8 个组件与规范页逐字一致）、`ConnectionRef`、`CredentialAccessor`、`TokenCache`（`Token.toString` 掩码）、`CallBudget`（`unlimited()`、`acquire` 不足抛 QUOTA_EXHAUSTED）、`Deadline`
+- 错误分类：`SpiException`（`Kind` 九类，`reasonCode`、`retryAfter`，静态工厂 `unsupported(op)` 等）；消息只给运维看，不含凭证与个人信息，不用资源 key
+
+## 依赖
+只依赖 JDK 与 shop-common-core（Money、Quantity）。maven-enforcer `spi-base-pure`：compile / runtime / provided / system 范围只放行 `com.yuanyuan:shop-common-core`（含传递依赖）；测试范围不限。
+
+## 规则
+- 只放四类东西：接口、标准模型（record）、能力枚举、异常分类；不放实现、不依赖 Spring / 数据库 / JSON / 第三方 SDK。
+- 小版本只加不改：新方法带默认实现，新字段有默认值。
+- 不在本模块做扩展点注解迁移（common-core 的 `@Extension` 等由 R3 搬）。
+
+## 测试
+`BizIdentityTest`（chain、根、非法编码、64 字符边界）、`BizContextTest`、`CallContextTest`（配置拷贝、截止时间、凭证缺失、令牌掩码、预算）、`DescriptorAndHealthTest`、`SpiExceptionTest`（九类顺序与工厂）。

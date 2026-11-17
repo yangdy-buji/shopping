@@ -19,6 +19,7 @@
 
   <modules>
     <module>common-core</module>
+    <module>spi/shop-spi-base</module>
     <module>common</module>
     <module>events</module>
     <module>pricing-core</module>
@@ -173,6 +174,7 @@
       </dependency>
       <!-- 内部模块 -->
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-common-core</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-base</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-common</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-common</artifactId><version>${project.version}</version><type>test-jar</type><scope>test</scope></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-pricing-core</artifactId><version>${project.version}</version></dependency>

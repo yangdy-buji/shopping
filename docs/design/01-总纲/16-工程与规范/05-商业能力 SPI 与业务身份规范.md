@@ -130,7 +130,7 @@ bmf 需要改造的：
 - 每种商业能力一个契约模块 `shop-spi-<能力>`，公共部分在 `shop-spi-base`。契约模块只依赖 JDK 与 `shop-spi-base`，不依赖 Spring、数据库、JSON 库和任何第三方 SDK。
 - 契约里只出现四类东西：接口、标准模型（record）、能力枚举、异常分类。标准模型的字段只用 JDK 类型和 `shop-spi-base` 的值对象（Money、Quantity、Address 等）。
 - 外部系统的专有概念不进契约。供应商专属字段放 `attributes` 映射，原始报文由平台存档。
-- 包名：`shop-spi-base` 用 `com.yuanyuan.spi`，各能力用 `com.yuanyuan.spi.<能力>`（如 `com.yuanyuan.spi.supply`）。运行时的共享白名单按 `com.yuanyuan.spi.` 前缀放行，所以契约类不能放在别的包下。
+- 包名：`shop-spi-base` 用 `com.yuanyuan.spi`，各能力用 `com.yuanyuan.spi.<能力>`（如 `com.yuanyuan.spi.supply`）。运行时的共享白名单按 `com.yuanyuan.spi.` 前缀放行，所以契约类不能放在别的包下。契约模型引用的 Money、Quantity 在 shop-common-core 的 `com.yuanyuan.common` 包，运行时共享白名单还须放行 shop-common-core（R 泳道定，变更 platform-spi #3）；`Address` 尚无，由首个需要它的契约补进 `shop-spi-base`。
 
 一期的能力清单：
 
@@ -175,6 +175,24 @@ public interface SupplierProvider extends CapabilityProvider {
     default Optional<OrderPort> orders() { return Optional.empty(); }
     default Optional<ClaimPort> claims() { return Optional.empty(); }
 }
+```
+
+`shop-spi-base` 其余公共类型（A1 落地，变更 platform-spi #2）：
+
+```java
+public record BizIdentity(String code) {                 // 正则见上文“编码与继承”，≤ 64 字符
+    Optional<BizIdentity> parent();  List<BizIdentity> chain();  boolean isRoot();
+}
+public record BizContext(BizIdentity identity, Set<String> scenes, String documentNo, String traceId) {}
+public record ProviderDescriptor(String code, String name, String contractVersion, Set<String> capabilities) {}
+public record HealthStatus(State state /* UP / DEGRADED / DOWN */, String detail, Instant checkedAt) {}
+public record ConnectionRef(String connectionId, String accountRef, Environment environment /* SANDBOX / LIVE */) {}
+public interface CredentialAccessor { Optional<String> get(String name); default String require(String name); }
+public interface TokenCache { String get(String key, Supplier<Token> loader); void invalidate(String key); }
+public interface CallBudget { boolean tryAcquire(String operation, long units); void recordCost(String operation, Money cost); }
+public record Deadline(Instant at) { Duration remaining(Clock c); boolean isExpired(Clock c); }
+public final class SpiException extends RuntimeException { Kind kind(); Optional<String> reasonCode(); Optional<Duration> retryAfter(); }
+@interface SpiContract { String capability(); String version(); }
 ```
 
 规则：
@@ -371,7 +389,7 @@ shop:
 
 ```text
 spi/
-  shop-spi-base              BizIdentity、BizContext、CallContext、SpiException、注解、值对象
+  shop-spi-base              BizIdentity、BizContext、CallContext、SpiException、注解；值对象 Money、Quantity 取自 shop-common-core
   shop-spi-payment | -logistics | -tax | -messaging | -support | -supply | -trend | -publish | -ai | -trade ...
   shop-spi-tck               各契约的测试套件
   shop-spi-runtime           基于 bmf：加载、路由、隔离、配置、观测；只有平台依赖它
