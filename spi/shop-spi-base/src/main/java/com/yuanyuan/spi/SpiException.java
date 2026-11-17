@@ -1,0 +1,116 @@
+package com.yuanyuan.spi;
+
+import java.time.Duration;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * 提供方调用的统一错误分类：重试、告警、降级由平台按 {@link Kind} 处理。业务结果（已受理、被拒绝……）用返回值的密封类型表达，不靠异常；
+ * 运行时边界把业务包抛出的其他异常一律转成本异常。消息给运维与日志看，不得含凭证与个人信息，也不直接展示给用户。
+ */
+public final class SpiException extends RuntimeException {
+
+    /** 错误分类（取自供应链设计的九类）。 */
+    public enum Kind {
+        /** 可重试：指数退避重试。 */
+        RETRYABLE,
+        /** 限流（可带 retryAfter）：归还令牌、延迟重试。 */
+        RATE_LIMITED,
+        /** 额度耗尽：暂停批量调用到下个窗口。 */
+        QUOTA_EXHAUSTED,
+        /** 鉴权失败：刷新 token，仍失败则连接置为异常并告警。 */
+        AUTH_FAILED,
+        /** 账号冻结：连接冻结、告警、换提供方。 */
+        ACCOUNT_SUSPENDED,
+        /** 请求非法：不重试，生成异常工单。 */
+        INVALID_REQUEST,
+        /** 业务拒绝（带标准原因码，如 OUT_OF_STOCK）：按原因码走换源、通知或人工。 */
+        BUSINESS_REJECTED,
+        /** 结果未知（如读超时）：不盲目重试，先按外部单号对账再决定。 */
+        UNKNOWN_OUTCOME,
+        /** 不支持：走能力降级路径。 */
+        UNSUPPORTED;
+
+        /** 平台可以自动重试的分类。 */
+        public boolean retryable() {
+            return this == RETRYABLE || this == RATE_LIMITED;
+        }
+    }
+
+    private final Kind kind;
+    private final String reasonCode;
+    private final Duration retryAfter;
+
+    public SpiException(Kind kind, String message) {
+        this(kind, message, null, null, null);
+    }
+
+    public SpiException(Kind kind, String message, Throwable cause) {
+        this(kind, message, null, null, cause);
+    }
+
+    private SpiException(Kind kind, String message, String reasonCode, Duration retryAfter, Throwable cause) {
+        super(message, cause);
+        this.kind = Objects.requireNonNull(kind, "kind");
+        this.reasonCode = reasonCode;
+        this.retryAfter = retryAfter;
+    }
+
+    public static SpiException retryable(String message) {
+        return new SpiException(Kind.RETRYABLE, message);
+    }
+
+    public static SpiException retryable(String message, Throwable cause) {
+        return new SpiException(Kind.RETRYABLE, message, cause);
+    }
+
+    /** @param retryAfter 建议的等待时间，未知传 {@code null} */
+    public static SpiException rateLimited(String message, Duration retryAfter) {
+        return new SpiException(Kind.RATE_LIMITED, message, null, retryAfter, null);
+    }
+
+    public static SpiException quotaExhausted(String message) {
+        return new SpiException(Kind.QUOTA_EXHAUSTED, message);
+    }
+
+    public static SpiException authFailed(String message) {
+        return new SpiException(Kind.AUTH_FAILED, message);
+    }
+
+    public static SpiException accountSuspended(String message) {
+        return new SpiException(Kind.ACCOUNT_SUSPENDED, message);
+    }
+
+    public static SpiException invalidRequest(String message) {
+        return new SpiException(Kind.INVALID_REQUEST, message);
+    }
+
+    /** @param reasonCode 契约定义的标准原因码，如 {@code OUT_OF_STOCK}、{@code ADDRESS_UNREACHABLE} */
+    public static SpiException businessRejected(String reasonCode, String message) {
+        Objects.requireNonNull(reasonCode, "reasonCode");
+        return new SpiException(Kind.BUSINESS_REJECTED, message, reasonCode, null, null);
+    }
+
+    public static SpiException unknownOutcome(String message, Throwable cause) {
+        return new SpiException(Kind.UNKNOWN_OUTCOME, message, cause);
+    }
+
+    /** @param operation 不支持的操作名，如 {@code cancel}、{@code updateAddress} */
+    public static SpiException unsupported(String operation) {
+        return new SpiException(Kind.UNSUPPORTED, "unsupported operation: " + operation);
+    }
+
+    public Kind kind() {
+        return kind;
+    }
+
+    /** {@link Kind#BUSINESS_REJECTED} 的标准原因码。 */
+    public Optional<String> reasonCode() {
+        return Optional.ofNullable(reasonCode);
+    }
+
+    /** {@link Kind#RATE_LIMITED} 的建议等待时间。 */
+    public Optional<Duration> retryAfter() {
+        return Optional.ofNullable(retryAfter);
+    }
+}

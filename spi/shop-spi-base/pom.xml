@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.yuanyuan</groupId>
+    <artifactId>yuanyuan-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <relativePath>../../pom.xml</relativePath>
+  </parent>
+  <artifactId>shop-spi-base</artifactId>
+  <name>shop-spi-base</name>
+  <description>商业能力 SPI 的公共契约：业务身份、调用上下文、提供方外形、错误分类与注解（只依赖 JDK 与 shop-common-core）</description>
+  <!-- SPI 规范“契约模块”：契约只依赖 JDK 与 shop-spi-base；本模块只依赖 JDK 与 shop-common-core（取 Money、Quantity）。 -->
+  <dependencies>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-common-core</artifactId>
+    </dependency>
+  </dependencies>
+  <build>
+    <plugins>
+      <!-- 编译、运行、provided、system 范围只允许 shop-common-core（含传递依赖，common-core 本身只依赖 JDK）；测试范围不限 -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-enforcer-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>spi-base-pure</id>
+            <goals><goal>enforce</goal></goals>
+            <configuration>
+              <rules>
+                <bannedDependencies>
+                  <excludes>
+                    <exclude>*:*:*:*:compile</exclude>
+                    <exclude>*:*:*:*:runtime</exclude>
+                    <exclude>*:*:*:*:provided</exclude>
+                    <exclude>*:*:*:*:system</exclude>
+                  </excludes>
+                  <includes>
+                    <include>com.yuanyuan:shop-common-core</include>
+                  </includes>
+                  <message>shop-spi-base 只能依赖 JDK 与 shop-common-core（SPI 规范“契约模块”）</message>
+                </bannedDependencies>
+              </rules>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

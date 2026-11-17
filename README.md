@@ -17,6 +17,7 @@
 | `common/` | shop-common：依赖 Spring 的公共组件（事件消费去重、Redis 幂等、日志掩码、任务心跳、统一错误体） |
 | `events/` | shop-events：领域事件契约库，`com.yuanyuan.events.{发布模块}`（纯 Java，只有发布模块能构造事件） |
 | `pricing-core/` | shop-pricing-core：计价、分摊、退款计算（纯函数，迭代 2） |
+| `spi/shop-spi-base/` | shop-spi-base：业务身份与商业能力 SPI 的公共契约（只依赖 JDK 与 shop-common-core，平台 SPI 计划 A1） |
 | `modules/` | 领域与支撑模块（user、product、trade……、platform-config） |
 | `channel/` | 外部渠道适配：channel-payment（Stripe、PayPal）、channel-logistics（EasyPost）、channel-tax（Stripe Tax）、channel-messaging（SES、Twilio）、channel-open（客服工具） |
 | `web/` | 接口模块：web-buyer、web-admin、web-open、web-hook |
