@@ -6129,6 +6129,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/system/biz-identities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 业务身份列表（根在前；后台改动最迟 30 秒生效） */
+        get: operations["systemListBizIdentities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/system/configs": {
         parameters: {
             query?: never;
@@ -7151,6 +7168,16 @@ export interface components {
         };
         BindRequest: {
             categoryIds?: string[];
+        };
+        BizIdentityItem: {
+            code?: string;
+            name?: string;
+            parentCode?: string;
+            status?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: int32 */
+            version?: number;
         };
         BrandAuthItem: {
             authId?: string;
@@ -21768,6 +21795,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PageResultAuditItem"];
+                };
+            };
+        };
+    };
+    systemListBizIdentities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BizIdentityItem"][];
                 };
             };
         };

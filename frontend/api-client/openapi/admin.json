@@ -15380,6 +15380,30 @@
         ]
       }
     },
+    "/api/admin/v1/system/biz-identities": {
+      "get": {
+        "operationId": "systemListBizIdentities",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BizIdentityItem"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "业务身份列表（根在前；后台改动最迟 30 秒生效）",
+        "tags": [
+          "admin-system-biz-identity"
+        ]
+      }
+    },
     "/api/admin/v1/system/configs": {
       "get": {
         "operationId": "systemListConfigs",
@@ -18003,6 +18027,31 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "BizIdentityItem": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parentCode": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

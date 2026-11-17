@@ -113,6 +113,8 @@ bmf 需要改造的：
 | 非订单场景 | 实体所属的商家与站点 | 选品候选、帖子、商品 feed 按 `self.vsmall.2c` 这类身份运行 |
 | 外部回调 | 回调带来的外部单号 → 本地单据 → `biz_code` | 回调本身不带身份，先查单据再定身份 |
 
+解析规则（`BizIdentityApi.resolve(sellerId, fulfillmentType, shipNodeType)`，平台 SPI 计划 A2，变更 platform-spi #5–#7）：商家段 `seller_id = 1` 为 `self`，其余为 `s<id>`；业务形态段 VOUCHER 为 `voucher`、CREDENTIAL 为 `credential`、发货节点为供应商虚拟仓（`ShipNodeType.SUPPLIER`）时为 `dropship`，券与凭证优先于发货节点，其余（含上门服务）不加段；站点与模式目前固定 `vsmall.2c`。算出的编码未登记时逐级取父编码；命中的身份已停用则拒绝（不越级回落）。
+
 ### 全链路传递
 
 - **落库**：`trade_order.biz_code`（下单时写入，之后不变）；下游单据各带一列。现有 `order_type`、`fulfillment_type`、`flow_code` 保留，`flow_code` 改为由业务身份加场景解析得出。

@@ -2,6 +2,9 @@ package com.yuanyuan;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.config.api.BizIdentityApi;
+import com.yuanyuan.config.api.ShipNodeType;
 import java.net.CookieManager;
 import java.net.CookiePolicy;
 import java.net.URI;
@@ -78,6 +81,9 @@ class AdminGovernanceHttpIntegrationTest {
 
     @Autowired
     JsonMapper json;
+
+    @Autowired
+    BizIdentityApi bizIdentities;
 
     Browser admin;
     Browser ops;
@@ -544,6 +550,42 @@ class AdminGovernanceHttpIntegrationTest {
             }
         }
         throw new AssertionError("no " + field + "=" + value + " in " + seen);
+    }
+
+    /**
+     * 业务身份注册表（平台 SPI 计划 A2，变更 platform-spi #4–#8）：迁移预置 6 个身份，后台只读列表走 system:config（管理员有、客服没有）；
+     * 解析器读同一张表，未登记的商家回落到 vsmall.2c。
+     */
+    @Test
+    @Order(5)
+    void bizIdentityRegistryIsSeededListedAndResolvable() throws Exception {
+        JsonNode list = body(admin.get("/api/admin/v1/system/biz-identities"));
+        List<String> codes = new ArrayList<>();
+        list.forEach(n -> codes.add(n.get("code").asString()));
+        assertThat(codes)
+                .containsExactly(
+                        "2c",
+                        "vsmall.2c",
+                        "self.vsmall.2c",
+                        "credential.self.vsmall.2c",
+                        "dropship.self.vsmall.2c",
+                        "voucher.self.vsmall.2c");
+        assertThat(list.get(0).get("parentCode").isNull()).isTrue();
+        assertThat(list.get(2).get("parentCode").asString()).isEqualTo("vsmall.2c");
+        list.forEach(n -> assertThat(n.get("status").asString()).isEqualTo("ACTIVE"));
+        assertThat(cs.get("/api/admin/v1/system/biz-identities").statusCode()).isEqualTo(403);
+
+        assertThat(bizIdentities.resolve(1, FulfillmentType.PHYSICAL, null).code())
+                .isEqualTo("self.vsmall.2c");
+        assertThat(bizIdentities.resolve(1, FulfillmentType.VOUCHER, null).code())
+                .isEqualTo("voucher.self.vsmall.2c");
+        assertThat(bizIdentities
+                        .resolve(1, FulfillmentType.PHYSICAL, ShipNodeType.SUPPLIER)
+                        .code())
+                .isEqualTo("dropship.self.vsmall.2c");
+        assertThat(bizIdentities.resolve(1024, FulfillmentType.PHYSICAL, null).code())
+                .isEqualTo("vsmall.2c");
+        assertThat(bizIdentities.exists("s1024.vsmall.2c")).isFalse();
     }
 
     /** 经营指标只给 report:dashboard（运营有、客服没有）；后台错误提示按 Accept-Language 出中文，买家接口仍是英文（变更 iteration-5 #770、#772）。 */
