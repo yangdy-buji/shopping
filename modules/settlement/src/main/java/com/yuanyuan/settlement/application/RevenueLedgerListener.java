@@ -141,7 +141,7 @@ class RevenueLedgerListener {
                         MessageText.variant(SettlementError.SETTLE_REFUND_EXCEEDS_BOOKED, "order", r.orderNo));
             }
             Journal j = PostingRules.forRecognition(r.orderNo, eventId, at, amount);
-            r.recognitionJournalNo = j == null ? null : ledger.postNo(j);
+            r.recognitionJournalNo = j == null ? null : ledger.postNo(j.withBizCode(ledger.bizCodeOf(null, r.orderNo)));
             r.recognized = amount.amount();
             r.recognizedAt = utc(at == null ? clock.instant() : at);
         }
@@ -158,7 +158,7 @@ class RevenueLedgerListener {
         boolean recognized = applyRefund(r, b.revenue().amount());
         Journal j = PostingRules.forAftersaleRefunded(e, b, recognized);
         if (j != null) {
-            ledger.post(j);
+            ledger.post(j.withBizCode(ledger.bizCodeOf(null, e.orderNo(), e.parentOrderNo())));
         }
         save(r);
     }
@@ -173,7 +173,7 @@ class RevenueLedgerListener {
         boolean recognized = applyRefund(r, b.revenue().amount());
         Journal j = PostingRules.forAdjustmentRefunded(e, b, recognized);
         if (j != null) {
-            ledger.post(j);
+            ledger.post(j.withBizCode(ledger.bizCodeOf(null, e.bizNo(), e.parentOrderNo())));
         }
         save(r);
     }
@@ -206,7 +206,8 @@ class RevenueLedgerListener {
     void on(ShippingLabelCharged e) {
         Journal j = PostingRules.forShippingLabel(e);
         if (j != null) {
-            ledger.post(j);
+            // 退货面单（只有售后单号、没有订单号）查不到身份时留空，见变更 platform-spi #47
+            ledger.post(j.withBizCode(ledger.bizCodeOf(null, e.orderNo())));
         }
     }
 
@@ -214,7 +215,8 @@ class RevenueLedgerListener {
     void on(CompensationPaid e) {
         Journal j = PostingRules.forCompensation(e);
         if (j != null) {
-            ledger.post(j);
+            // 赔付单的身份由客服按工单 / 订单写进事件；没有订单的安抚赔付为空串
+            ledger.post(j.withBizCode(ledger.bizCodeOf(e.bizCode(), e.orderNo())));
         }
     }
 

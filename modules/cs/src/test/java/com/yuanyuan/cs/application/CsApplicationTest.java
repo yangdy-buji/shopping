@@ -69,7 +69,8 @@ class CsApplicationTest {
             mock(BuyerOrderApi.class),
             publisher,
             ids,
-            CLOCK);
+            CLOCK,
+            orderNos -> java.util.Map.of());
     RequesterCaseService requester = new RequesterCaseService(cases, caseMapper, eventMapper, publisher);
     CompensationService comps =
             new CompensationService(compMapper, ruleMapper, cases, promotions, publisher, ids, CLOCK);

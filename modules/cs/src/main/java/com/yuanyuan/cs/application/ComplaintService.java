@@ -281,7 +281,8 @@ class ComplaintService {
                 c.offerId == null || c.offerId == 0 ? null : c.offerId,
                 cmd.ruling().name(),
                 List.copyOf(dispositions),
-                penalty ? cmd.suggestedPenalty() : null));
+                penalty ? cmd.suggestedPenalty() : null,
+                c.bizCode));
         ResolutionCode code = ComplaintRules.resolution(cmd.ruling(), cmd.compensation() != null, !takedowns.isEmpty());
         // 赔付建单与下架不改工单行，重读以拿到最新 version
         CaseRow fresh = cases.require(c.caseNo);

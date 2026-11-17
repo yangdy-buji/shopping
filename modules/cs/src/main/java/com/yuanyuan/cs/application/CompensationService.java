@@ -237,7 +237,8 @@ class CompensationService {
                 r.userId,
                 CsSupport.money(r.amount, r.currency),
                 r.bearer,
-                r.payoutMethod));
+                r.payoutMethod,
+                bizCodeOf(r)));
         if (order.payoutMethod() == PayoutMethod.COUPON) {
             BuyerCouponApi.CouponView coupon =
                     promotions.issueCompensationCoupon(new PromotionAdminApi.CompensationCouponCommand(
@@ -288,7 +289,21 @@ class CompensationService {
                 r.type,
                 CsSupport.money(r.amount, r.currency),
                 r.payoutMethod,
-                coupon ? r.couponId : null));
+                coupon ? r.couponId : null,
+                bizCodeOf(r)));
+    }
+
+    /**
+     * 赔付单的业务身份（平台 SPI 计划 A6，变更 platform-spi #51）：有订单号按订单查交易；没有时取所属工单的身份；
+     * 都没有（与订单无关的安抚赔付）为空串。只放进事件，不落赔付单表。
+     */
+    String bizCodeOf(CompensationRow r) {
+        String code = cases.bizCodeOf(r.orderNo, null);
+        if (code.isEmpty() && r.caseNo != null && !r.caseNo.isBlank()) {
+            CaseRow c = cases.find(r.caseNo);
+            code = c == null || c.bizCode == null ? "" : c.bizCode;
+        }
+        return code;
     }
 
     /** 买家：未使用的赔付券改人工打款（先确认券可用、作废，再转 PENDING_PAYOUT；不重发 CompensationPaid）。 */

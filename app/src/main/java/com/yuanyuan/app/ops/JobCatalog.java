@@ -73,6 +73,8 @@ class JobCatalog {
             "cs.case-auto-close",
             "cs.notice-restore-due",
             "cs.case-sla", // 条件更新防重复升级，重跑不重复发信
+            "cs.biz-code-backfill", // 平台 SPI A6：只写 biz_code 为空串的工单，幂等
+            "settlement.biz-code-backfill", // 平台 SPI A6：只写 biz_code 为空串的凭证，幂等，不动分录
             "product.tag-expiry", // 到期清理，幂等
             "product.tag-rule-apply", // 规则改完想立刻生效
             "product.compliance-inspection", // 发布新规则后立刻巡检；命中相同不重复开案

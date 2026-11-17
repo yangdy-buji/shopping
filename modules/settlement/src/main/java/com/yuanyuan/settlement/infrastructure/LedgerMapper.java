@@ -7,20 +7,21 @@ import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 /** 账本：凭证 uk_source_event 幂等（INSERT IGNORE 影响 0 行即已记过），分录只追加。 */
 @Mapper
 public interface LedgerMapper {
 
-    @Insert(
-            "INSERT IGNORE INTO ledger_journal (id, journal_no, biz_type, biz_no, source_event_id, reversal_of_journal_no,"
-                    + " occurred_at, created_at) VALUES (#{id}, #{journalNo}, #{bizType}, #{bizNo}, #{sourceEventId}, '',"
-                    + " #{occurredAt}, #{now})")
+    @Insert("INSERT IGNORE INTO ledger_journal (id, journal_no, biz_type, biz_no, biz_code, source_event_id,"
+            + " reversal_of_journal_no, occurred_at, created_at) VALUES (#{id}, #{journalNo}, #{bizType}, #{bizNo},"
+            + " #{bizCode}, #{sourceEventId}, '', #{occurredAt}, #{now})")
     int insertJournalIgnore(
             @Param("id") long id,
             @Param("journalNo") String journalNo,
             @Param("bizType") String bizType,
             @Param("bizNo") String bizNo,
+            @Param("bizCode") String bizCode,
             @Param("sourceEventId") String sourceEventId,
             @Param("occurredAt") LocalDateTime occurredAt,
             @Param("now") LocalDateTime now);
@@ -68,11 +69,23 @@ public interface LedgerMapper {
             + " GROUP BY p.account_code, p.currency ORDER BY p.account_code")
     List<BalanceRow> movements(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 
+    /**
+     * 回填用（平台 SPI 计划 A6）：id 大于游标、biz_code 为空串的凭证，按 id 升序取一批（id、biz_no）。
+     * 与订单无关的凭证（业务号不是订单号）也会扫到，交易接口查不到即不写，下次从游标之后继续。
+     */
+    @Select("SELECT id, biz_no FROM ledger_journal WHERE biz_code = '' AND id > #{after} ORDER BY id LIMIT #{limit}")
+    List<JournalRow> emptyBizCodeAfter(@Param("after") long afterId, @Param("limit") int limit);
+
+    /** 回填：只写 biz_code 仍为空串的凭证（幂等；不动金额、分录与其他列）。 */
+    @Update("UPDATE ledger_journal SET biz_code = #{bizCode} WHERE id = #{id} AND biz_code = ''")
+    int fillBizCode(@Param("id") long id, @Param("bizCode") String bizCode);
+
     class JournalRow {
         public Long id;
         public String journalNo;
         public String bizType;
         public String bizNo;
+        public String bizCode;
         public String sourceEventId;
         public String reversalOfJournalNo;
         public LocalDateTime occurredAt;
