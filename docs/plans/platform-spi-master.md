@@ -285,7 +285,7 @@ B1、B2 结果（2026-11-16）：合并后 bmf `mvn -B verify` 209 个测试全�
 - **验收**：`python3 -m unittest scripts/test_deploy_domains.py` 通过，且含新增断言 `SHOP_HOST_GO == go.vsmall.cc`；`gateway-domain-check.sh` 新增三条检查（`/9QxT 转发到后端`、`/api/buyer/` 返回 404、超限返回 429）并全部通过。
 - **不做**：后端短链接口（K1 做）；在它完成前请求会得到应用返回的 404。
 
-#### C2 单机阶段的防洪（进行中）
+#### C2 单机阶段的防洪（已完成，PR #47）
 
 - **目标**：流量突增时浏览流量不挤占下单与支付。
 - **改动范围**：网关模板与限流配置；`docs/runbook/prod-docker.md`。
