@@ -698,7 +698,7 @@ class FulfillmentAftersaleBizCodeIntegrationTest {
                         PRODUCT,
                         OFFER,
                         "Widget " + tag,
-                        "{\"offerId\":" + OFFER + ",\"weightLb\":0.5}",
+                        "{\"offerId\":" + OFFER + ",\"giftOnly\":false,\"offerVersion\":1,\"weightLb\":0.5}",
                         BigDecimal.valueOf(qty),
                         itemAmount,
                         tax,
