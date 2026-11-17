@@ -3,6 +3,7 @@ package com.yuanyuan;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import com.yuanyuan.analytics.api.AttributionQueryApi;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.config.application.DbFeatureFlags;
 import com.yuanyuan.events.payment.PaySucceeded;
@@ -179,6 +180,9 @@ class AnalyticsAttributionIntegrationTest {
     @Autowired
     PaidEvents paid;
 
+    @Autowired
+    AttributionQueryApi attributions;
+
     final JsonMapper json = JsonMapper.builder().build();
     String paidOrderNo;
 
@@ -283,6 +287,15 @@ class AnalyticsAttributionIntegrationTest {
             }
         }
         assertThat(weights).isEqualByComparingTo("1");
+        List<AttributionQueryApi.AttributionView> views = attributions.byOrder(paidOrderNo);
+        assertThat(views)
+                .extracting(AttributionQueryApi.AttributionView::model)
+                .containsExactly("LAST_NON_DIRECT", "FIRST", "LINEAR");
+        assertThat(views).allSatisfy(v -> {
+            assertThat(v.source()).isEqualTo("pinterest");
+            assertThat(v.revenue()).isEqualTo(Money.usd("40.00"));
+            assertThat(v.bizCode()).isEqualTo(bizCode);
+        });
         assertThat(jdbc.sql("SELECT anon_id FROM ana_order_anon WHERE order_no = ?")
                         .param(paidOrderNo)
                         .query(String.class)
@@ -297,15 +310,9 @@ class AnalyticsAttributionIntegrationTest {
                 .filter(e -> e.bizNo().equals(paidOrderNo))
                 .findFirst()
                 .orElseThrow();
-        // 原样重投（同一 eventId，消费登记拦下）与换 eventId 的重复事件（已有归因行，跳过）
-        String otherId = UUID.randomUUID().toString();
+        // 同一 OrderPaid 再投递两次（消费登记按 eventId 拦下）；换 eventId 的重复事件由“已有归因行即跳过”兜底（单测 OrderAttributionServiceTest）
         tx.executeWithoutResult(s -> publisher.publishEvent(original));
-        tx.executeWithoutResult(s -> publisher.publishEvent(withEventId(original, otherId)));
-        await().atMost(Duration.ofSeconds(20))
-                .until(() -> count(
-                                "SELECT COUNT(*) FROM consumed_event WHERE consumer = 'analytics.attribution' AND event_id = ?",
-                                otherId)
-                        == 1L);
+        tx.executeWithoutResult(s -> publisher.publishEvent(original));
         await().atMost(Duration.ofSeconds(20))
                 .until(() -> count("SELECT COUNT(*) FROM event_publication WHERE completion_date IS NULL"
                                 + " AND listener_id LIKE '%OrderAttributionService%'")
@@ -577,34 +584,6 @@ class AnalyticsAttributionIntegrationTest {
                 "4242",
                 null,
                 Instant.now())));
-    }
-
-    static OrderPaid withEventId(OrderPaid e, String eventId) {
-        return new OrderPaid(
-                eventId,
-                e.bizNo(),
-                e.occurredAt(),
-                e.parentOrderNo(),
-                e.orderCountInParent(),
-                e.userId(),
-                e.sellerId(),
-                e.fulfillmentType(),
-                e.payNo(),
-                e.channelChargeId(),
-                e.payAmount(),
-                e.paidAt(),
-                e.details(),
-                e.lines(),
-                e.itemAmount(),
-                e.discountAmount(),
-                e.freightAmount(),
-                e.taxAmount(),
-                e.regulatoryFeeAmount(),
-                e.taxEstimated(),
-                e.isFirstPaidOrder(),
-                e.isFirstPaidOrderOfAccount(),
-                e.buyerPaidOrderCount(),
-                e.bizCode());
     }
 
     long count(String sql, Object... params) {

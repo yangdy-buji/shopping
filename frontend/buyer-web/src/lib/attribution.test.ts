@@ -187,6 +187,19 @@ describe("落地触点：失败与超时不影响页面", () => {
     expect(new Headers(init.headers).get("cookie")).toBeNull();
   });
 
+  it("proxy：已退出（Sec-GPC）的老访客删除 yy_aid，不调用接口，响应不可缓存", async () => {
+    const f = vi.fn();
+    vi.stubGlobal("fetch", f);
+    const res = (await proxy(
+      new NextRequest(new URL("/help?utm_source=pinterest", "https://www.shop.test"), {
+        headers: { "user-agent": UA, "sec-gpc": "1", cookie: `${ANON_COOKIE}=${AID}` },
+      }),
+    )) as NextResponse;
+    expect(f).not.toHaveBeenCalled();
+    expect(res.headers.get("set-cookie")).toContain(`${ANON_COOKIE}=;`);
+    expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+  });
+
   it("proxy：结算页不调用触点接口", async () => {
     const f = vi.fn();
     vi.stubGlobal("fetch", f);

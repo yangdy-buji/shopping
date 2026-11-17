@@ -48,7 +48,7 @@ public class PublicRateLimiter {
             "web.rate.delay-link.per-subject",
             30);
 
-    /** 落地触点（POST /analytics/touchpoints，平台 SPI K1）：由买家站服务端转发，IP 维度不计（是买家站容器的地址），每访客每分钟。 */
+    /** 落地触点（POST /analytics/touchpoints，平台 SPI K1）：正常由买家站服务端转发（买家站容器共用 IP 桶，阈值高），每 IP、每访客每分钟。 */
     public static final Scene TOUCHPOINT = new Scene(
             "touchpoint",
             Duration.ofMinutes(1),
