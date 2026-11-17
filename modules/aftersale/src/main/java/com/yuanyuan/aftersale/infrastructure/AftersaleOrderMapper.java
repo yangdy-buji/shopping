@@ -15,7 +15,7 @@ import org.apache.ibatis.annotations.Update;
 public interface AftersaleOrderMapper {
 
     String COLS =
-            "id, aftersale_no, order_no, parent_order_no, pay_no, user_id, seller_id, initiator, system_trigger, type,"
+            "id, aftersale_no, order_no, parent_order_no, biz_code, pay_no, user_id, seller_id, initiator, system_trigger, type,"
                     + " fulfillment_type, delivery_by, reason_code, responsibility, description, policy_in, apply_amount, approved_amount,"
                     + " refund_freight_amount, seller_borne_freight, return_label_fee, gift_deduction_amount, refund_total, currency,"
                     + " status, sub_node, prev_status, node_deadline_at, intervene_status, dispute_hold, return_method,"
@@ -25,7 +25,7 @@ public interface AftersaleOrderMapper {
 
     @Insert("INSERT INTO aftersale_order (" + COLS
             + ") VALUES (#{r.id}, #{r.aftersaleNo}, #{r.orderNo}, #{r.parentOrderNo},"
-            + " #{r.payNo}, #{r.userId}, #{r.sellerId}, #{r.initiator}, #{r.systemTrigger}, #{r.type}, #{r.fulfillmentType},"
+            + " COALESCE(#{r.bizCode}, ''), #{r.payNo}, #{r.userId}, #{r.sellerId}, #{r.initiator}, #{r.systemTrigger}, #{r.type}, #{r.fulfillmentType},"
             + " #{r.deliveryBy}, #{r.reasonCode}, #{r.responsibility}, #{r.description}, #{r.policyIn}, #{r.applyAmount},"
             + " #{r.approvedAmount}, #{r.refundFreightAmount}, #{r.sellerBorneFreight}, #{r.returnLabelFee},"
             + " #{r.giftDeductionAmount}, #{r.refundTotal}, #{r.currency}, #{r.status}, #{r.subNode}, #{r.prevStatus},"

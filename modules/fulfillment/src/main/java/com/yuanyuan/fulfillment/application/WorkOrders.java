@@ -291,6 +291,7 @@ class WorkOrders {
         fo.fulfillmentNo = "FO" + fo.id;
         fo.orderNo = cmd.orderNo();
         fo.parentOrderNo = cmd.parentOrderNo();
+        fo.bizCode = cmd.bizCode();
         fo.sellerId = cmd.sellerId();
         fo.buyerId = cmd.buyerId();
         fo.fulfillmentType = FulfillmentType.SERVICE_APPOINTMENT;
@@ -1160,7 +1161,8 @@ class WorkOrders {
                     d.deliveryNo,
                     p.packageNo,
                     s.packageItems(p.packageNo).stream().map(i -> i.itemId).toList(),
-                    at));
+                    at,
+                    d.bizCode));
         }
         progress.deliveryDeliveredCheck(d.deliveryNo, at);
     }

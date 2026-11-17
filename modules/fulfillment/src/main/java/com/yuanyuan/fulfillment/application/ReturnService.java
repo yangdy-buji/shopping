@@ -170,7 +170,7 @@ class ReturnService {
             pi.quantity = l.quantity().value();
             s.packageItems.insert(pi);
         }
-        labels.charged(p, null, cmd.aftersaleNo());
+        labels.charged(p, null, cmd.aftersaleNo(), s.bizCodeOf(cmd.orderNo()));
         return p;
     }
 

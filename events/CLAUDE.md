@@ -48,3 +48,6 @@
 - `events.payment` 全部 10 个事件末尾追加 `String bizCode`（做法同 A3：紧凑构造器 null → 空串，保留全部原构造器，A7 删除）
 - 值是所属支付单的业务身份，即**父单级身份**（各子单身份的最近公共祖先）；逐子单的身份从 `OrderPaid` 等子单事件或交易 `OrderBizCodeQueryApi` 取；提现等与订单无关的 `PayFlowRecorded` 为空串
 - 旧格式反序列化测试：app `PaymentBizCodeIntegrationTest#paymentEventsRegisteredBeforeBizCodeStillDeserialize`（夹具 `app/src/test/resources/events/pre-biz-code/Pay*.json`、`Refund*.json`）
+
+## 平台 SPI 计划 A5（变更 platform-spi #33、#34）
+- `events.fulfillment` 的 FulfillmentSucceeded、FulfillmentFailed、OrderShipped、OrderDelivered、PackageShipped、PackageDelivered、DeliveryLabeled、ReshipDeliveryShipped、ShippingLabelCharged，`events.aftersale` 的 AftersaleCreated、AftersaleStatusChanged、AftersaleClosed、AftersaleRefunded、AftersaleReshipped、AftersaleChoiceRequired 末尾追加 `String bizCode`（子单 / 原子单的业务身份），做法同 A3；旧格式夹具 `app/src/test/resources/events/pre-biz-code/`，测试 `FulfillmentAftersaleBizCodeIntegrationTest#eventsRegisteredBeforeBizCodeStillDeserialize`

@@ -414,8 +414,9 @@ class LabelService {
                 d.deliveryNo,
                 p.packageNo,
                 p.carrierCode,
-                p.trackingNo));
-        charged(p, d.orderNo, null);
+                p.trackingNo,
+                d.bizCode));
+        charged(p, d.orderNo, null, d.bizCode);
         return p;
     }
 
@@ -461,7 +462,7 @@ class LabelService {
         p.updatedAt = p.createdAt;
     }
 
-    void charged(PackageRow p, String orderNo, String aftersaleNo) {
+    void charged(PackageRow p, String orderNo, String aftersaleNo, String bizCode) {
         s.publish(new ShippingLabelCharged(
                 DomainEvent.newEventId(),
                 p.packageNo,
@@ -473,7 +474,8 @@ class LabelService {
                 p.provider,
                 "PURCHASE",
                 Money.usd(Objects.requireNonNullElse(p.postageCost, BigDecimal.ZERO)),
-                Money.zero()));
+                Money.zero(),
+                bizCode));
     }
 
     private LabelOutcome finish(DeliveryOrderRow d, int version, String packageNo, String trackingNo) {

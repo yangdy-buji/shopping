@@ -432,7 +432,15 @@ class AftersaleEventListener {
             Instant d = flow.timeouts.deadline(a.o.type, AftersaleStatus.WAIT_SELLER_AUDIT.name(), choiceNode, s.now());
             store.touchNode(a, choiceNode, d);
             s.publisher.publishEvent(new AftersaleChoiceRequired(
-                    DomainEvent.newEventId(), a.no(), s.now(), a.no(), a.o.orderNo, a.o.userId, choiceNode, d));
+                    DomainEvent.newEventId(),
+                    a.no(),
+                    s.now(),
+                    a.no(),
+                    a.o.orderNo,
+                    a.o.userId,
+                    choiceNode,
+                    d,
+                    a.o.bizCode));
         }
         return a.no();
     }

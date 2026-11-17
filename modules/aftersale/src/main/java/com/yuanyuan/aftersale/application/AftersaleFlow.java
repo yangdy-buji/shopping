@@ -250,6 +250,7 @@ class AftersaleFlow {
         o.aftersaleNo = no;
         o.orderNo = ctx.order().orderNo();
         o.parentOrderNo = ctx.order().parentOrderNo();
+        o.bizCode = ctx.order().bizCode();
         o.payNo = ctx.order().payNo() != null
                 ? ctx.order().payNo()
                 : ctx.refundable().payNo();
@@ -322,7 +323,8 @@ class AftersaleFlow {
                 o.reasonCode,
                 Money.usd(o.applyAmount),
                 a.itemIds(),
-                null));
+                null,
+                o.bizCode));
         s.publisher.publishEvent(store.statusChanged(a, null, null));
         services.holdChildren(a);
         return a;

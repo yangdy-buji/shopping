@@ -214,7 +214,8 @@ class AftersaleStore {
                 AftersaleSupport.instant(o.nodeDeadlineAt),
                 o.returnMethod,
                 inspectResult,
-                o.systemTrigger);
+                o.systemTrigger,
+                o.bizCode);
     }
 
     void log(

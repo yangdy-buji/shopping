@@ -245,6 +245,8 @@ public interface FulfillmentApi {
      * @param deliveryBy PLATFORM / SELLER
      * @param buyerEmail / buyerPhone 明文个人信息，只用于渠道面单与通知，不进日志
      * @param orderExtAttrs 父单 + 子单参数快照（配送备注、礼物装箱单 plat.packing_slip），进拣货单与面单备注
+     * @param bizCode 子单业务身份（交易 trade_order.biz_code，平台 SPI 计划 A5，变更 platform-spi #30），原样写入履约单、发货单与工单的履约单；
+     *     只存储与传递，不参与任何判定；缺失归一为空串
      */
     record FulfillCommand(
             String orderNo,
@@ -262,10 +264,55 @@ public interface FulfillmentApi {
             Instant paidAt,
             Instant promisedShipBy,
             Instant promisedDeliveryLatest,
-            Map<String, String> orderExtAttrs) {
+            Map<String, String> orderExtAttrs,
+            String bizCode) {
+
+        public FulfillCommand {
+            bizCode = bizCode == null ? "" : bizCode;
+        }
+
+        /** A5 之前的签名（bizCode 为空串）：过渡用，只给测试；交易建履约单一律传子单业务身份。A7 删除。 */
+        public FulfillCommand(
+                String orderNo,
+                String parentOrderNo,
+                int periodNo,
+                long sellerId,
+                long buyerId,
+                FulfillmentType fulfillmentType,
+                DeliveryBy deliveryBy,
+                List<FulfillmentLineDto> lines,
+                String buyerEmail,
+                String buyerPhone,
+                PostalAddressDto shipTo,
+                int addressVersion,
+                Instant paidAt,
+                Instant promisedShipBy,
+                Instant promisedDeliveryLatest,
+                Map<String, String> orderExtAttrs) {
+            this(
+                    orderNo,
+                    parentOrderNo,
+                    periodNo,
+                    sellerId,
+                    buyerId,
+                    fulfillmentType,
+                    deliveryBy,
+                    lines,
+                    buyerEmail,
+                    buyerPhone,
+                    shipTo,
+                    addressVersion,
+                    paidAt,
+                    promisedShipBy,
+                    promisedDeliveryLatest,
+                    orderExtAttrs,
+                    "");
+        }
+
         @Override
         public String toString() {
-            return "FulfillCommand[orderNo=" + orderNo + ", sellerId=" + sellerId + ", deliveryBy=" + deliveryBy
+            return "FulfillCommand[orderNo=" + orderNo + ", sellerId=" + sellerId + ", bizCode=" + bizCode
+                    + ", deliveryBy=" + deliveryBy
                     + ", lines=" + (lines == null ? 0 : lines.size()) + ", shipTo=" + shipTo + "]";
         }
     }

@@ -267,6 +267,7 @@ class ReallocationListener {
         d.fulfillmentNo = base.fulfillmentNo;
         d.orderNo = base.orderNo;
         d.parentOrderNo = base.parentOrderNo;
+        d.bizCode = base.bizCode;
         d.sellerId = base.sellerId;
         d.buyerId = base.buyerId;
         d.warehouseId = to;

@@ -129,3 +129,8 @@
 - api `AftersaleQueryApi.orderProgress(orderNo)` + 枚举 `OrderAftersaleProgress`：web-buyer 订单详情原样转述（调用前须先经交易校验订单归属）
 - `EligibilityView.refundByQuantity`（第 i 项 = 申请 i + 1 件，`RefundMath.quantityCap`，与 apply 同一算法；最多 99 件；12 参构造器保留）：买家申请页只展示，不在前端折算
 - 测试：`domain/BuyerVisibilityTest`、`application/RefundByQuantityTest`；app `AftersaleFlowIntegrationTest`（预估、买家时间线正文、orderProgress）
+
+## 平台 SPI 计划 A5：业务身份（2026-11-17，变更 platform-spi #30、#32–#36）
+- `aftersale_order.biz_code`（V202612229040，默认空串，索引 idx_biz_created；存量按 seller_id + fulfillment_type 用与交易 V202612229010 相同的 CASE 回填）：`AftersaleFlow.create` 取 `TradeInternalApi.getOrderForAftersale(..).bizCode()`（原子单身份），之后不变；`AftersaleOrderMapper.insert` 显式列出 biz_code（null 按空串）
+- 事件末尾 `bizCode`（缺失归一为空串，保留旧签名构造器）：AftersaleCreated、AftersaleStatusChanged、AftersaleClosed、AftersaleRefunded、AftersaleReshipped、AftersaleChoiceRequired，取售后单上的 biz_code
+- 只存储与传递，不参与任何判定。测试：app `FulfillmentAftersaleBizCodeIntegrationTest`、`FulfillmentAftersaleBizCodeMigrationIntegrationTest`

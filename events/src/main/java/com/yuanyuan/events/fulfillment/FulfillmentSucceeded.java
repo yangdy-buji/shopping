@@ -29,8 +29,48 @@ public record FulfillmentSucceeded(
         Instant fulfilledAt,
         int units,
         Instant validTo,
-        List<Line> lines)
+        List<Line> lines,
+        String bizCode)
         implements DomainEvent {
+
+    /** 业务身份缺失（A5 之前登记的旧格式事件反序列化得到 null）归一为空串，不抛异常（平台 SPI 计划“风险与应对”）。 */
+    public FulfillmentSucceeded {
+        bizCode = bizCode == null ? "" : bizCode;
+    }
+
+    /** A5 之前的签名（bizCode 为空串）：过渡用，只给其他模块的测试；本模块发事件一律传单据上的业务身份。A7 删除。 */
+    public FulfillmentSucceeded(
+            String eventId,
+            String bizNo,
+            Instant occurredAt,
+            String fulfillmentNo,
+            String orderNo,
+            String parentOrderNo,
+            long buyerId,
+            long sellerId,
+            int periodNo,
+            FulfillmentType type,
+            Instant fulfilledAt,
+            int units,
+            Instant validTo,
+            List<Line> lines) {
+        this(
+                eventId,
+                bizNo,
+                occurredAt,
+                fulfillmentNo,
+                orderNo,
+                parentOrderNo,
+                buyerId,
+                sellerId,
+                periodNo,
+                type,
+                fulfilledAt,
+                units,
+                validTo,
+                lines,
+                "");
+    }
 
     /** @param payAmount 行实付，评价的激励判定用（实付为 0 视为免费获得） */
     public record Line(long itemId, long offerId, long productId, String title, Money payAmount) {}

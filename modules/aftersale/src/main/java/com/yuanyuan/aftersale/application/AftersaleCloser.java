@@ -62,7 +62,14 @@ class AftersaleCloser {
             r.version++;
         }
         s.publisher.publishEvent(new AftersaleClosed(
-                DomainEvent.newEventId(), o.aftersaleNo, s.now(), o.aftersaleNo, o.orderNo, o.userId, reason));
+                DomainEvent.newEventId(),
+                o.aftersaleNo,
+                s.now(),
+                o.aftersaleNo,
+                o.orderNo,
+                o.userId,
+                reason,
+                o.bizCode));
     }
 
     /** 转客服（幂等：来源类型 + 售后单号）；售后单状态不变，工单号写入售后单与时间线。 */
