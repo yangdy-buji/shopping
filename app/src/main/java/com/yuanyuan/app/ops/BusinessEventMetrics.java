@@ -28,6 +28,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  *       {@code shop_disputes_closed_total{outcome}}（WON / LOST / ACCEPTED；败诉 = LOST + ACCEPTED）、
  *       {@code shop_early_fraud_warnings_total}；告警“拒付激增”按 24 小时开立数 / 支付成功数（Stripe 0.75% 预警线）
  * </ul>
+ * 平台 SPI A7（platform-spi #63）：下单、关单、支付、退款计数加 {@code biz} 标签（业务身份，见 {@link #biz}）；看板与告警按
+ * {@code sum} / {@code sum by (outcome…)} 聚合，加标签不断档。
  * 用普通同步监听（不进事件发布登记），在发布事务提交后计数，回滚的不计。金额换算成 double 只用于指标展示，不参与任何计算。
  */
 @Component
@@ -57,6 +59,8 @@ class BusinessEventMetrics {
 
     static final Set<String> DISPUTE_OUTCOMES = Set.of("WON", "LOST", "ACCEPTED");
 
+    static final String UNKNOWN_BIZ = "unknown";
+
     private final MeterRegistry registry;
 
     BusinessEventMetrics(MeterRegistry registry) {
@@ -66,12 +70,14 @@ class BusinessEventMetrics {
     @EventListener
     void on(OrderCreated e) {
         afterCommit(() -> {
-            registry.counter("shop_orders_created").increment();
+            registry.counter("shop_orders_created", "biz", biz(e.bizCode())).increment();
             if (e.payAmount() != null) {
                 registry.counter(
                                 "shop_orders_created_amount",
                                 "currency",
-                                e.payAmount().currency().getCurrencyCode())
+                                e.payAmount().currency().getCurrencyCode(),
+                                "biz",
+                                biz(e.bizCode()))
                         .increment(e.payAmount().amount().doubleValue());
             }
         });
@@ -79,12 +85,22 @@ class BusinessEventMetrics {
 
     @EventListener
     void on(OrderClosed e) {
-        afterCommit(() -> registry.counter("shop_orders_closed").increment());
+        afterCommit(() ->
+                registry.counter("shop_orders_closed", "biz", biz(e.bizCode())).increment());
     }
 
     @EventListener
     void on(PaySucceeded e) {
-        afterCommit(() -> registry.counter("shop_payments", "outcome", "succeeded", "reason", "NONE", "class", "ok")
+        afterCommit(() -> registry.counter(
+                        "shop_payments",
+                        "outcome",
+                        "succeeded",
+                        "reason",
+                        "NONE",
+                        "class",
+                        "ok",
+                        "biz",
+                        biz(e.bizCode()))
                 .increment());
     }
 
@@ -92,21 +108,29 @@ class BusinessEventMetrics {
     void on(PayFailed e) {
         String reason = e.failReason() == null ? "UNKNOWN" : e.failReason();
         String cls = BUSINESS_DECLINES.contains(reason) ? "business" : "technical";
-        afterCommit(() -> registry.counter("shop_payments", "outcome", "failed", "reason", reason, "class", cls)
+        afterCommit(() -> registry.counter(
+                        "shop_payments", "outcome", "failed", "reason", reason, "class", cls, "biz", biz(e.bizCode()))
                 .increment());
     }
 
     @EventListener
     void on(RefundSucceeded e) {
-        afterCommit(() -> registry.counter("shop_refunds", "outcome", "succeeded", "permanent", "false")
+        afterCommit(() -> registry.counter(
+                        "shop_refunds", "outcome", "succeeded", "permanent", "false", "biz", biz(e.bizCode()))
                 .increment());
     }
 
     @EventListener
     void on(RefundFailed e) {
-        afterCommit(
-                () -> registry.counter("shop_refunds", "outcome", "failed", "permanent", String.valueOf(e.permanent()))
-                        .increment());
+        afterCommit(() -> registry.counter(
+                        "shop_refunds",
+                        "outcome",
+                        "failed",
+                        "permanent",
+                        String.valueOf(e.permanent()),
+                        "biz",
+                        biz(e.bizCode()))
+                .increment());
     }
 
     @EventListener
@@ -126,6 +150,14 @@ class BusinessEventMetrics {
     @EventListener
     void on(EarlyFraudWarningReceived e) {
         afterCommit(() -> registry.counter("shop_early_fraud_warnings").increment());
+    }
+
+    /**
+     * 指标的业务身份标签（平台 SPI A7，platform-spi #63）：取值来自业务身份注册表（有限集合，基数可控）；空串（与订单无关、
+     * A3–A4 之前登记的旧事件）记 {@value #UNKNOWN_BIZ}。OrderCreated 与支付事件是父单级值（各子单身份的公共祖先）。
+     */
+    static String biz(String bizCode) {
+        return bizCode == null || bizCode.isBlank() ? UNKNOWN_BIZ : bizCode;
     }
 
     static void afterCommit(Runnable r) {

@@ -55,7 +55,8 @@ class BizCodeConstructorGuardTest {
         List<String> problems = new ArrayList<>();
         int scanned = 0;
         try (Stream<Path> files = Files.walk(root)) {
-            for (Path p : files.filter(BizCodeConstructorGuardTest::isJavaSource).toList()) {
+            for (Path p :
+                    files.filter(BizCodeConstructorGuardTest::isJavaSource).toList()) {
                 String src = Files.readString(p, StandardCharsets.UTF_8);
                 Matcher m = call.matcher(src);
                 while (m.find()) {
@@ -63,7 +64,11 @@ class BizCodeConstructorGuardTest {
                     List<String> args = arguments(src, m.end() - 1);
                     String last = args.isEmpty() ? "" : args.get(args.size() - 1);
                     if (last.equals("\"\"")) {
-                        int line = (int) src.substring(0, m.start()).chars().filter(c -> c == '\n').count() + 1;
+                        int line = (int) src.substring(0, m.start())
+                                        .chars()
+                                        .filter(c -> c == '\n')
+                                        .count()
+                                + 1;
                         problems.add("%s:%d new %s(..., \"\")".formatted(root.relativize(p), line, m.group(1)));
                     }
                 }
@@ -80,7 +85,8 @@ class BizCodeConstructorGuardTest {
                 .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
                 .importPackages("com.yuanyuan")) {
             String pkg = c.getPackageName();
-            if (!pkg.startsWith("com.yuanyuan.events") && !API_PACKAGE.matcher(pkg).matches()) {
+            if (!pkg.startsWith("com.yuanyuan.events")
+                    && !API_PACKAGE.matcher(pkg).matches()) {
                 continue;
             }
             Class<?> type = c.reflect();

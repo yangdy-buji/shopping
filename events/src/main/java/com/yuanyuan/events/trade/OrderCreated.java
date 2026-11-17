@@ -1,5 +1,6 @@
 package com.yuanyuan.events.trade;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import java.time.Instant;
@@ -30,7 +31,7 @@ public record OrderCreated(
         Map<String, String> parentExtAttrs,
         Map<String, Map<String, String>> orderExtAttrs,
         String bizCode)
-        implements DomainEvent {
+        implements DomainEvent, BizCoded {
 
     /** 旧格式（A3 之前未带 bizCode）的事件反序列化时缺失的业务身份按空串处理，不抛异常（平台 SPI 计划“风险与应对”）。 */
     public OrderCreated {

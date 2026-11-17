@@ -12,6 +12,7 @@ import com.yuanyuan.common.i18n.ShopMessages;
 import com.yuanyuan.common.idempotency.IdempotencyStore;
 import com.yuanyuan.common.idempotency.RedisIdempotencyStore;
 import com.yuanyuan.common.job.JobHeartbeat;
+import com.yuanyuan.common.log.BizCodeMdcInterceptor;
 import com.yuanyuan.common.paytoken.PayTokenSigner;
 import com.yuanyuan.common.redis.RedisListenerStartup;
 import com.yuanyuan.common.storage.ObjectStorage;
@@ -141,6 +142,20 @@ public class CommonConfiguration {
                 AnnotationMatchingPointcut.forMethodAnnotation(ApplicationModuleListener.class),
                 new TransientLockRetryInterceptor(4, 50));
         advisor.setOrder(Ordered.HIGHEST_PRECEDENCE + 100);
+        return advisor;
+    }
+
+    /**
+     * 模块事件监听入口把事件的业务身份写进日志 MDC（biz_code，平台 SPI 计划 A7，变更 platform-spi #62）。排在锁重试之外（order 更小），
+     * 重试告警与每次重试的事务内日志都带身份；异步执行器的切面在所有顾问之前，故 MDC 写在监听线程上。
+     */
+    @Bean
+    @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
+    static DefaultPointcutAdvisor moduleListenerBizCodeMdcAdvisor() {
+        DefaultPointcutAdvisor advisor = new DefaultPointcutAdvisor(
+                AnnotationMatchingPointcut.forMethodAnnotation(ApplicationModuleListener.class),
+                new BizCodeMdcInterceptor());
+        advisor.setOrder(Ordered.HIGHEST_PRECEDENCE + 50);
         return advisor;
     }
 

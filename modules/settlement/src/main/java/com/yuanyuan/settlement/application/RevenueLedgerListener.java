@@ -87,7 +87,7 @@ class RevenueLedgerListener {
         if (r.shippedAt == null) {
             r.shippedAt = utc(e.shippedAt() == null ? e.occurredAt() : e.shippedAt());
         }
-        progress(r, e.eventId(), e.shippedAt() == null ? e.occurredAt() : e.shippedAt());
+        progress(r, e.eventId(), e.shippedAt() == null ? e.occurredAt() : e.shippedAt(), e.bizCode());
     }
 
     @ApplicationModuleListener
@@ -99,7 +99,7 @@ class RevenueLedgerListener {
         if (r.deliveredAt == null) {
             r.deliveredAt = utc(e.deliveredAt() == null ? e.occurredAt() : e.deliveredAt());
         }
-        progress(r, e.eventId(), e.deliveredAt() == null ? e.occurredAt() : e.deliveredAt());
+        progress(r, e.eventId(), e.deliveredAt() == null ? e.occurredAt() : e.deliveredAt(), e.bizCode());
     }
 
     /**
@@ -119,11 +119,14 @@ class RevenueLedgerListener {
         if (r.deliveredAt == null) {
             r.deliveredAt = utc(at);
         }
-        progress(r, e.eventId(), at);
+        progress(r, e.eventId(), at, e.bizCode());
     }
 
-    /** 锁定确认时点（首个相关事件到达时），满足即转收入；保存台账。 */
-    private void progress(RecognitionRow r, String eventId, Instant at) {
+    /**
+     * 锁定确认时点（首个相关事件到达时），满足即转收入；保存台账。eventBizCode 为触发事件（OrderShipped / OrderDelivered /
+     * FulfillmentSucceeded，子单级）的业务身份，空时按子单号查（A7，platform-spi #61）。
+     */
+    private void progress(RecognitionRow r, String eventId, Instant at, String eventBizCode) {
         if (r.point == null) {
             r.point = configuredPoint().name();
         }
@@ -141,7 +144,8 @@ class RevenueLedgerListener {
                         MessageText.variant(SettlementError.SETTLE_REFUND_EXCEEDS_BOOKED, "order", r.orderNo));
             }
             Journal j = PostingRules.forRecognition(r.orderNo, eventId, at, amount);
-            r.recognitionJournalNo = j == null ? null : ledger.postNo(j.withBizCode(ledger.bizCodeOf(null, r.orderNo)));
+            r.recognitionJournalNo =
+                    j == null ? null : ledger.postNo(j.withBizCode(ledger.bizCodeOf(eventBizCode, r.orderNo)));
             r.recognized = amount.amount();
             r.recognizedAt = utc(at == null ? clock.instant() : at);
         }
@@ -158,7 +162,7 @@ class RevenueLedgerListener {
         boolean recognized = applyRefund(r, b.revenue().amount());
         Journal j = PostingRules.forAftersaleRefunded(e, b, recognized);
         if (j != null) {
-            ledger.post(j.withBizCode(ledger.bizCodeOf(null, e.orderNo(), e.parentOrderNo())));
+            ledger.post(j.withBizCode(ledger.bizCodeOf(e.bizCode(), e.orderNo(), e.parentOrderNo())));
         }
         save(r);
     }

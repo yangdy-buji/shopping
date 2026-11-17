@@ -79,7 +79,7 @@
             "uid": "prometheus"
           },
           "refId": "D",
-          "expr": "sum(increase(shop_orders_created_total[1h]))",
+          "expr": "sum(increase(shop_orders_created_total{biz=~\"$biz\"}[1h]))",
           "legendFormat": "提交订单",
           "instant": true
         },
@@ -89,7 +89,7 @@
             "uid": "prometheus"
           },
           "refId": "E",
-          "expr": "sum(increase(shop_payments_total{outcome=\"succeeded\"}[1h]))",
+          "expr": "sum(increase(shop_payments_total{outcome=\"succeeded\",biz=~\"$biz\"}[1h]))",
           "legendFormat": "支付成功",
           "instant": true
         }
@@ -132,7 +132,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "sum(rate(shop_orders_created_total[5m])) * 60",
+          "expr": "sum(rate(shop_orders_created_total{biz=~\"$biz\"}[5m])) * 60",
           "legendFormat": "下单数 / 分钟"
         },
         {
@@ -141,7 +141,7 @@
             "uid": "prometheus"
           },
           "refId": "B",
-          "expr": "sum(rate(shop_orders_created_amount_total[5m])) * 60",
+          "expr": "sum(rate(shop_orders_created_amount_total{biz=~\"$biz\"}[5m])) * 60",
           "legendFormat": "下单金额 / 分钟（USD）"
         }
       ],
@@ -193,7 +193,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "(sum(increase(shop_payments_total{outcome=\"succeeded\"}[1h])) or vector(0)) / ((sum(increase(shop_payments_total{outcome=\"succeeded\"}[1h])) or vector(0)) + (sum(increase(shop_payments_total{class=\"technical\"}[1h])) or vector(0)))",
+          "expr": "(sum(increase(shop_payments_total{outcome=\"succeeded\",biz=~\"$biz\"}[1h])) or vector(0)) / ((sum(increase(shop_payments_total{outcome=\"succeeded\",biz=~\"$biz\"}[1h])) or vector(0)) + (sum(increase(shop_payments_total{class=\"technical\",biz=~\"$biz\"}[1h])) or vector(0)))",
           "legendFormat": "成功率",
           "instant": true
         }
@@ -245,7 +245,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "(sum(increase(shop_payments_total{outcome=\"succeeded\"}[1h])) or vector(0)) / sum(increase(shop_payments_total[1h]))",
+          "expr": "(sum(increase(shop_payments_total{outcome=\"succeeded\",biz=~\"$biz\"}[1h])) or vector(0)) / sum(increase(shop_payments_total{biz=~\"$biz\"}[1h]))",
           "legendFormat": "成功率",
           "instant": true
         }
@@ -279,7 +279,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "sum by (outcome, reason) (increase(shop_payments_total[5m]))",
+          "expr": "sum by (outcome, reason) (increase(shop_payments_total{biz=~\"$biz\"}[5m]))",
           "legendFormat": "{{outcome}} {{reason}}"
         }
       ],
@@ -318,7 +318,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "sum by (outcome) (increase(shop_refunds_total[15m]))",
+          "expr": "sum by (outcome) (increase(shop_refunds_total{biz=~\"$biz\"}[15m]))",
           "legendFormat": "退款 {{outcome}}"
         },
         {
@@ -327,7 +327,7 @@
             "uid": "prometheus"
           },
           "refId": "B",
-          "expr": "sum by (outcome) (increase(shop_label_attempts_total[15m]))",
+          "expr": "sum by (outcome) (increase(shop_label_attempts_total{biz=~\"$biz\"}[15m]))",
           "legendFormat": "打单 {{outcome}}"
         },
         {
@@ -926,7 +926,38 @@
     }
   ],
   "templating": {
-    "list": []
+    "list": [
+      {
+        "name": "biz",
+        "label": "业务身份",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(shop_orders_created_total, biz)",
+          "refId": "biz"
+        },
+        "definition": "label_values(shop_orders_created_total, biz)",
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": true,
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "refresh": 2,
+        "sort": 1,
+        "hide": 0,
+        "description": "平台 SPI A7（platform-spi #63）：下单、支付、退款、打单计数的 biz 标签；All 用 .*，同时匹配加标签前的旧序列，不断档"
+      }
+    ]
   },
   "annotations": {
     "list": []

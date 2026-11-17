@@ -1,5 +1,6 @@
 package com.yuanyuan.events.cs;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import java.time.Instant;
 
@@ -21,7 +22,7 @@ public record CaseReplied(
         String channel,
         long caseEventId,
         String bizCode)
-        implements DomainEvent {
+        implements DomainEvent, BizCoded {
 
     /** 旧格式（A6 之前未带 bizCode）的事件反序列化时缺失的业务身份按空串处理，不抛异常。 */
     public CaseReplied {

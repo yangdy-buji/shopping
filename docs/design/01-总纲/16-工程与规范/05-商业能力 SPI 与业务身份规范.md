@@ -118,12 +118,12 @@ bmf 需要改造的：
 ### 全链路传递
 
 - **落库**：`trade_order.biz_code`（下单时写入，之后不变）；下游单据各带一列。现有 `order_type`、`fulfillment_type`、`flow_code` 保留，`flow_code` 改为由业务身份加场景解析得出。
-- **事件**：shop-events 的事件统一带 `bizCode` 字段（加在末尾；改动前登记的事件反序列化为空串）。覆盖多个子单的父单级事件（如 `OrderCreated`、`OrderAddressChanged`）取各子单身份的最近公共祖先，逐子单的身份从子单级事件或单据取（平台 SPI 计划 A3，变更 platform-spi #11、#12）。下游按订单号取身份用交易 `OrderBizCodeQueryApi.bizCodesByOrderNos`（单次最多 500 个；子单号返回子单身份，父单号返回同一规则的公共祖先，未知号不返回），售后取订单快照 `getOrderForAftersale` 也带 `bizCode`（平台 SPI 计划 A3b，变更 platform-spi #14）。
+- **事件**：与订单相关、且下游需要按身份区分（落库、记账、统计、路由）的 shop-events 事件带 `bizCode` 字段（加在末尾；改动前登记的事件反序列化为空串；只保留规范构造器，不得以空串字面量构造，平台 SPI 计划 A7，变更 platform-spi #60）。只给通知或模块内推进用、消费方不按身份区分的事件（工单、券核销、轨迹与异常、退货件、拦截与延迟、服务方）暂不带，需要时消费方按单号取，等有消费方需要时再按同一做法补（变更 platform-spi #33、#66）。覆盖多个子单的父单级事件（如 `OrderCreated`、`OrderAddressChanged`）取各子单身份的最近公共祖先，逐子单的身份从子单级事件或单据取（平台 SPI 计划 A3，变更 platform-spi #11、#12）。下游按订单号取身份用交易 `OrderBizCodeQueryApi.bizCodesByOrderNos`（单次最多 500 个；子单号返回子单身份，父单号返回同一规则的公共祖先，未知号不返回），售后取订单快照 `getOrderForAftersale` 也带 `bizCode`（平台 SPI 计划 A3b，变更 platform-spi #14）。
 - **履约单、发货单、售后单（平台 SPI 计划 A5，变更 platform-spi #30–#36）**：履约取交易建单命令带入的子单身份（`FulfillCommand.bizCode`；履约不能调用交易接口），改派拆单与补发沿用原发货单；售后单取 `getOrderForAftersale` 的身份。存量按单据上已有的 seller_id + 履约类型用与订单相同的规则在迁移里回填（发货单取所属履约单）。履约 9 个、售后 6 个与订单相关的事件带 `bizCode`。
 - **结算凭证与客服工单（平台 SPI 计划 A6，变更 platform-spi #45–#54）**：`ledger_journal.biz_code`、`cs_case.biz_code` 取触发事件的 bizCode，没有时按事件或工单上的订单号查交易 `OrderBizCodeQueryApi`；与订单无关的凭证（提现、库存、期初估值）与工单留空；客服 7 个事件末尾加 `bizCode`。
 - **调用**：`BizContext`（身份、场景、单据号、链路 id）作为每次 SPI 调用的必传参数，不用线程变量隐式传递。
 - **支付单据**（平台 SPI 计划 A4，变更 platform-spi #16–#21）：支付单按父单建，`biz_code` 取父单身份（公共祖先），由交易在发起支付、零元结算与关单时传入；退款单取原支付单；支付事件带的是这个父单级值。支付不能调用交易，存量由交易侧任务推送回填。
-- **观测**：日志 MDC、指标标签、链路追踪都带 `bizCode`，报表与告警可以按业务线切分。
+- **观测**：日志 MDC、指标标签、链路追踪都带 `bizCode`，报表与告警可以按业务线切分。已落地（平台 SPI 计划 A7，变更 platform-spi #61–#65）：模块事件监听入口按事件的 `bizCode`（`BizCoded`）写 MDC `biz_code`，交易发起支付、取消、关单与履约打单按单据写；下单、关单、支付、退款、打单计数带 `biz` 标签（空为 `unknown`，父单级事件为公共祖先），交易健康看板可按 `biz` 筛选；工作台经营指标可按业务身份筛选（含子身份，本功能上线前的汇总只在不筛选时计入）；结算凭证优先取事件的 `bizCode`，旧事件为空时仍按订单号查。
 - **治理**：业务身份是数据，后台维护（编码、名称、父身份、状态）；新增身份不需要发版。停用的身份不能再产生新订单，存量订单照常走完。
 
 历史订单回填：按现有的商家与履约类型一次性推算 `biz_code`，写迁移脚本回填。

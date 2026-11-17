@@ -1,6 +1,7 @@
 package com.yuanyuan.trade.application.order;
 
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.log.BizLogContext;
 import com.yuanyuan.events.trade.OrderClosed;
 import com.yuanyuan.fulfillment.api.ServiceAppointmentApi;
 import com.yuanyuan.inventory.api.StockApi;
@@ -113,8 +114,23 @@ public class OrderCloseService {
                 && p.payDeadline.toInstant(ZoneOffset.UTC).isAfter(now)) {
             return Result.NOT_DUE;
         }
-        // 从未发起支付时支付侧落墓碑支付单，带父单业务身份（平台 SPI A4，platform-spi #18）
-        CloseOutcome outcome = payment.tryClose(parentOrderNo, reason.name(), bizCodes.parentBizCode(parentOrderNo));
+        // 从未发起支付时支付侧落墓碑支付单，带父单业务身份（平台 SPI A4，platform-spi #18）；关单期间日志带业务身份（A7，#62）
+        String bizCode = bizCodes.parentBizCode(parentOrderNo);
+        try (BizLogContext.Scope ignored = BizLogContext.open(bizCode)) {
+            return closeDue(p, parentOrderNo, reason, operatorType, operatorId, inTx, now, bizCode);
+        }
+    }
+
+    private Result closeDue(
+            ParentOrderRow p,
+            String parentOrderNo,
+            CloseReason reason,
+            OperatorType operatorType,
+            Long operatorId,
+            Runnable inTx,
+            Instant now,
+            String bizCode) {
+        CloseOutcome outcome = payment.tryClose(parentOrderNo, reason.name(), bizCode);
         if (outcome == CloseOutcome.PAYING) {
             if (reason == CloseReason.BUYER_CANCEL || reason == CloseReason.OPS_CLOSE) {
                 throw new BizException(TradeError.TRADE_PAYMENT_IN_PROGRESS);

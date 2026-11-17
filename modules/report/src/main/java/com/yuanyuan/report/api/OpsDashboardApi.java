@@ -15,7 +15,18 @@ public interface OpsDashboardApi {
      * @param today 业务日（America/Los_Angeles）；为空取今天
      * @param sellerId 为空不限卖家（一期自营 = 1）
      */
-    DashboardMetrics metrics(LocalDate today, Long sellerId);
+    default DashboardMetrics metrics(LocalDate today, Long sellerId) {
+        return metrics(today, sellerId, null);
+    }
+
+    /**
+     * 按业务身份筛选（平台 SPI A7，platform-spi #64）。
+     *
+     * @param bizCode 业务身份编码，为空不筛选；选中节点含其子身份（如 self.vsmall.2c 含 voucher.self.vsmall.2c）。
+     *     支付成功率按支付单的业务身份筛选，支付单是父单级（各子单身份的公共祖先），混合父单只计入公共祖先及其祖先节点。
+     *     本版本上线前的汇总没有业务身份，只在不筛选时计入
+     */
+    DashboardMetrics metrics(LocalDate today, Long sellerId, String bizCode);
 
     /**
      * @param today 今日

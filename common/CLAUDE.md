@@ -68,3 +68,8 @@
 - `job.JobRound.add(n)` / `reported()`：本轮累计处理量（不随心跳清零），大盘用；没上报为空
 - `job.JobDeadlineSupport`：有截止字段的任务给大盘的最早截止与按单重放（领域模块实现，web-admin 收集）
 - `CsrfFilter.PUBLIC_POLICY_PREFIX`（/api/buyer/v1/policies/ 不下发 XSRF Cookie）
+
+## 平台 SPI 计划 A7（变更 platform-spi #62）
+- `log.BizLogContext`：日志 MDC 键 `biz_code`（业务身份）；`open(code)` 返回恢复原值的作用域（try-with-resources），空编码不写
+- `log.BizCodeMdcInterceptor` + `CommonConfiguration.moduleListenerBizCodeMdcAdvisor`：所有 `@ApplicationModuleListener` 按参数里第一个带非空身份的 `BizCoded` 事件写 MDC（order +50，在锁重试之外）
+- 测试 `log/BizCodeMdcInterceptorTest`；`pii/PiiLogValueMaskerTest#bizCodeInMdcIsWrittenUnmasked`

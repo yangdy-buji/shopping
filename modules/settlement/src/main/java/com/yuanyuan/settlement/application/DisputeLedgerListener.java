@@ -60,7 +60,7 @@ class DisputeLedgerListener {
         }
         Money tax = taxShare(e.parentOrderNo(), e.amount());
         ledger.post(PostingRules.forDisputeLost(e.disputeNo(), e.eventId(), e.occurredAt(), e.amount(), tax)
-                .withBizCode(ledger.bizCodeOf(null, e.parentOrderNo())));
+                .withBizCode(ledger.bizCodeOf(e.bizCode(), e.parentOrderNo())));
     }
 
     @ApplicationModuleListener
