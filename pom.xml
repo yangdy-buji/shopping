@@ -82,6 +82,64 @@
     <pdfbox.version>3.0.8</pdfbox.version>
   </properties>
 
+  <!--
+    bmf（商业能力 SPI 框架）及其父 POM jdk21-parent 的制品仓库（平台 SPI 计划 P4，设计变更 platform-spi #100）。
+    匿名可读，不需要凭证；发布凭证只在发布者本机 ~/.m2/settings.xml，不进仓库。
+    central 显式排第一：其余依赖仍先从 Maven Central 取，只有 Central 没有的 com.yuanyuan 制品才去 repo.yangdy.com。
+  -->
+  <repositories>
+    <repository>
+      <id>central</id>
+      <url>https://repo.maven.apache.org/maven2</url>
+      <snapshots>
+        <enabled>false</enabled>
+      </snapshots>
+    </repository>
+    <repository>
+      <id>yangdy-releases</id>
+      <url>https://repo.yangdy.com/releases</url>
+      <snapshots>
+        <enabled>false</enabled>
+      </snapshots>
+    </repository>
+    <repository>
+      <id>yangdy-snapshots</id>
+      <url>https://repo.yangdy.com/snapshots</url>
+      <releases>
+        <enabled>false</enabled>
+      </releases>
+      <snapshots>
+        <enabled>true</enabled>
+      </snapshots>
+    </repository>
+  </repositories>
+  <pluginRepositories>
+    <pluginRepository>
+      <id>central</id>
+      <url>https://repo.maven.apache.org/maven2</url>
+      <snapshots>
+        <enabled>false</enabled>
+      </snapshots>
+    </pluginRepository>
+    <pluginRepository>
+      <id>yangdy-releases</id>
+      <url>https://repo.yangdy.com/releases</url>
+      <snapshots>
+        <enabled>false</enabled>
+      </snapshots>
+    </pluginRepository>
+    <pluginRepository>
+      <id>yangdy-snapshots</id>
+      <url>https://repo.yangdy.com/snapshots</url>
+      <releases>
+        <enabled>false</enabled>
+      </releases>
+      <snapshots>
+        <enabled>true</enabled>
+      </snapshots>
+    </pluginRepository>
+  </pluginRepositories>
+
   <dependencyManagement>
     <dependencies>
       <dependency>

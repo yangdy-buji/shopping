@@ -161,7 +161,7 @@
 - **不做**：不改任何代码。
 - **遗留**：`docs/design/images/supply-architecture.png`（及其 `.jsx`）图里的模块名还是旧名字（`shop-supply-spi`、`provider-cj`），以正文为准；重画不阻塞任何任务。
 
-### P2 bmf 基线验证（进行中）
+### P2 bmf 基线验证（已完成，bmf master `cf84822`）
 
 - **目标**：确认 bmf 在 shopping 的运行环境（JDK 25、Spring Boot 4）下可用，并记录基线。
 - **前置**：无。
@@ -172,6 +172,7 @@
   3. 记录：构建结果、测试数、失败项、不兼容点。
 - **验收**：`mvn -B verify` 在 JDK 25 下通过；基线文档列出测试总数与不兼容点（没有就写「无」）。
 - **不做**：不改 bmf 的行为。
+- **结果（2026-11-16）**：起点 `7045ffc` 构建失败，原因是阿里内部 SDK（EagleEye、Diamond）公网解析不到，与 JDK 25 无关；改反射调用、去掉这两个依赖后 `mvn -B verify` 在 JDK 25 下 180 个测试全过（0 失败 0 跳过），新增 `bmf-sample/boot-compat` 用 Spring Boot 4.1.2 跑下单扩展点。运行层面无不兼容。**进 shopping 前须处理**：`jdk21-parent` 的 `<dependencies>` 以 compile 带出 logback-classic、guava、commons-lang3、fastjson2、hutool-all，会随 bmf 进入平台 classpath（见 bmf `docs/baseline-2026-11.md` 第 5 点、platform-spi #101）。
 
 ### P3 计划入库与分支整理（已完成，本 PR）
 
@@ -183,13 +184,14 @@
     3. 在仓库根 `CLAUDE.md` 的「当前进度」加一行：`平台 SPI、业务身份与三个新子系统的实施计划见 docs/plans/platform-spi-master.md`。
 - **验收**：`git status -sb` 第一行显示 `main...github/main` 且没有 ahead / behind；`docs/plans/platform-spi-master.md` 与 `docs/design-changes/platform-spi.md` 在 `github/main` 上。
 
-### P4 bmf 制品分发
+### P4 bmf 制品分发（已完成，PR #44）
 
 - **目标**：shopping 的本地门禁与 GitHub Actions 都能解析到 bmf 及其父 POM。
 - **前置**：P2。
 - **步骤**：远程仓库已在本机 Maven 配置里配好。确认 bmf 各模块 `pom.xml` 的发布配置指向该仓库，执行 `mvn -B deploy` 发布当前版本（含父 POM `jdk21-parent`，如果它还不在远程仓库）；在 shopping 根 `pom.xml` 加该仓库声明；GitHub Actions 需要的仓库凭证用仓库密钥注入，不写进代码。CI 拿不到凭证时停工上报。
 - **验收**：换一个空的 Maven 本地仓库目录（`-Dmaven.repo.local=/tmp/m2-check`），在 shopping 里 `./mvnw -B -q dependency:get -Dartifact=com.yuanyuan:bmf:<版本>` 成功。
 - **不做**：不把仓库账号或令牌提交进任何仓库。
+- **结果（2026-11-16）**：`jdk21-parent:0.0.2` 远程已有；发布 `bmf-parent`、`bmf`、`bmf-plugin-manager`、`bmf-repackage-maven-plugin` 的 `1.1-SNAPSHOT` 到 `repo.yangdy.com/snapshots`（正式版 1.2.0 是 B6）。shopping 根 pom 加 `repositories` 与 `pluginRepositories`（Central 第一，yangdy releases / snapshots 其后）。验收用空 settings（`-s` 指向 `<settings/>`，排除本机 settings 里自动注入的仓库）加空本地仓库：未加声明时失败、加声明后 `bmf` 与 `bmf-plugin-manager` 都能解析；在 `app/Dockerfile` 同一基础镜像里不带 settings 同样能解析。仓库匿名可读，CI 不需要凭证。
 
 ### P5 外部确认（你）
 
@@ -262,12 +264,14 @@
 
 | 任务 | 目标 | 主要改动文件 | 验收（均要求 `mvn -B verify` 通过） |
 |---|---|---|---|
-| B1 继承与查找 | 域名式继承；沿身份链跨包查找；场景回落 | `spec/BizInstance.java`（`getParent`）、`core/impl/DefaultExtensionExecutor.java`（`doReduceExecute`）、`core/impl/DefaultBusinessPluginSelector.java`、`spec/Spi.java`（`test`） | 新配置 `bizCodeHierarchy=domain` 时 `a.b.c` 的父级是 `b.c`，缺省仍是 `a.b`；两个包分别支持 `x.y` 与 `y`，请求 `x.y` 而第一个包无实现时命中第二个包；`scenarioFallback=true` 时，带场景的请求在没有场景专属实现时命中未声明场景的实现 |
-| B2 类加载与打包 | 默认自己优先；共享包白名单；清单增加字段 | `bmf-plugin-manager/.../PluginClassLoader.java`、`PluginProperties.java`、`bmf-repackage-maven-plugin` | 两个测试包各带同一个库的不同版本，同时加载后各自返回自己的版本号；白名单内的接口类在两个包里是同一个 `Class` 对象；`META-INF/services` 资源也按自己优先解析；清单新增 `plugin.type`（connector / biz / scene）、`plugin.spiRequires`、`plugin.critical` 三个字段并有解析测试 |
+| B1 继承与查找（已完成，bmf master `0b00048`） | 域名式继承；沿身份链跨包查找；场景回落 | `spec/BizInstance.java`（`getParent`）、`core/impl/DefaultExtensionExecutor.java`（`doReduceExecute`）、`core/impl/DefaultBusinessPluginSelector.java`、`spec/Spi.java`（`test`） | 新配置 `bizCodeHierarchy=domain` 时 `a.b.c` 的父级是 `b.c`，缺省仍是 `a.b`；两个包分别支持 `x.y` 与 `y`，请求 `x.y` 而第一个包无实现时命中第二个包；`scenarioFallback=true` 时，带场景的请求在没有场景专属实现时命中未声明场景的实现 |
+| B2 类加载与打包（已完成，bmf master `97b8c15`） | 默认自己优先；共享包白名单；清单增加字段 | `bmf-plugin-manager/.../PluginClassLoader.java`、`PluginProperties.java`、`bmf-repackage-maven-plugin` | 两个测试包各带同一个库的不同版本，同时加载后各自返回自己的版本号；白名单内的接口类在两个包里是同一个 `Class` 对象；`META-INF/services` 资源也按自己优先解析；清单新增 `plugin.type`（connector / biz / scene）、`plugin.spiRequires`、`plugin.critical` 三个字段并有解析测试 |
 | B3 故障隔离 | 超时、并发上限、异常边界、加载失败不连坐；熔断留扩展口 | 新增内部扩展点 `core/spi/InvocationGuard.java` 与默认实现；`core/impl/SpiExtensionRunner.java`；`core/impl/BaseBusinessPluginLoader.java` | 睡眠 2 秒的实现在 200 毫秒超时下返回超时错误，调用线程在 300 毫秒内拿回控制权；并发上限为 2 时第 3 个并发调用被立即拒绝；实现抛 `NoClassDefFoundError` 时调用方收到的是框架定义的异常；一个包初始化抛异常时其余包正常可用，该包状态为 FAILED；标记 `critical` 的包失败时加载整体报错 |
 | B4 提供方与配置 | 按绑定或按 code 选提供方；按身份树合并配置；可刷新 | 新增包 `com.yuanyuan.bmf.provider`（选择器）与 `com.yuanyuan.bmf.config`（`BizConfigSource`、合并、刷新） | 子身份未配置时取到父身份的绑定；子身份覆盖单个键时其余键仍来自父身份；列表类配置整体替换；按 code 定向能拿到指定提供方；刷新时新配置校验失败则保留旧配置并抛出可识别的错误 |
 | B5 调用器与观测 | 可注入的调用器；脚本默认关闭；调用监听；选择结果缓存 | `BmfInvoker.java`（保留静态门面，内部委托给实例）、`core/impl/DefaultExtensionExecutor.java`、`core/impl/DefaultExtensionLoader.java`；新增 `InvocationListener` | 同一 JVM 可创建两个互不影响的调用器实例；未设置 `scriptEnabled=true` 时不加载脚本执行器；每次调用监听器收到业务身份、扩展点、包名、耗时、结果；连续 1,000 次相同调用只做一次过滤排序（用计数断言），包或配置变化后缓存失效 |
 | B6 发布 | 版本 1.2.0 | 各模块 `pom.xml`、`README.md`、`CHANGELOG.md` | README 补充上述配置项与迁移说明；制品发布到 P4 确定的仓库；shopping 能解析 `com.yuanyuan:bmf:1.2.0` 与 `bmf-plugin-manager:1.2.0` |
+
+B1、B2 结果（2026-11-16）：合并后 bmf `mvn -B verify` 209 个测试全过。新行为都要在 `bmf.properties` 打开，缺省保持 1.1 行为（R1 要配的四项见 `docs/handoff.md`「平台 SPI 计划进度」）；与任务卡的差异见 platform-spi #102、#103。
 
 并行关系：B1、B3、B5 都改 `DefaultExtensionExecutor.java`，必须串行；B2 只改插件管理与打包模块，可与 B1 同时做；B4 是新增包，B1 合并后可与 B3 同时做。
 
@@ -446,7 +450,7 @@
 
 ## 需要你处理的事项
 
-- **bmf 制品分发**：远程仓库已配好（2026-11-15）。GitHub Actions 若也要拉取，需要你在仓库密钥里放仓库凭证（P4 会提示）。
+- **bmf 制品分发**：远程仓库已配好（2026-11-15）。P4 确认仓库匿名可读，GitHub Actions 与镜像构建只需根 pom 的仓库声明，不需要仓库密钥（2026-11-16）。
 - **业务身份树**：按本计划执行（2026-11-15 确认）。
 - **冻结前的范围**：改动现有链路的工作全部在上线前完成（2026-11-15 确认）。
 - **会计**：直发订单按采购单实际成本个别计价是否可行；第三方仓所在州是否构成税务关联。阻塞 S7。
