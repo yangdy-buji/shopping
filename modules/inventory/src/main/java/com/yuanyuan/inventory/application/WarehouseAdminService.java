@@ -4,6 +4,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.events.inventory.StockChanged;
@@ -13,6 +14,7 @@ import com.yuanyuan.inventory.domain.RuleChainSourcing;
 import com.yuanyuan.inventory.domain.ServiceAreas;
 import com.yuanyuan.inventory.domain.SourcingRuleCode;
 import com.yuanyuan.inventory.domain.WarehouseStatus;
+import com.yuanyuan.inventory.domain.WarehouseType;
 import com.yuanyuan.inventory.infrastructure.SourcingMapper;
 import com.yuanyuan.inventory.infrastructure.StockMapper;
 import com.yuanyuan.inventory.infrastructure.StockRow;
@@ -50,7 +52,11 @@ import tools.jackson.databind.json.JsonMapper;
 class WarehouseAdminService implements WarehouseAdminApi {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    static final Set<String> TYPES = Set.of("SELF_OPERATED", "THIRD_PARTY", "SELLER_SITE");
+    static final Set<String> TYPES =
+            Arrays.stream(WarehouseType.values()).map(Enum::name).collect(Collectors.toUnmodifiableSet());
+    /** 供应商虚拟仓功能开关（供应链 S1）：关闭时不能建 SUPPLIER 仓，也不能同步可售数。 */
+    static final String SUPPLIER_FLAG = "inventory.supplier-warehouse";
+
     static final Set<String> OPERATOR_TYPES = Set.of("PLATFORM", "SELLER");
     static final Set<String> STATUSES =
             Arrays.stream(WarehouseStatus.values()).map(Enum::name).collect(Collectors.toUnmodifiableSet());
@@ -69,6 +75,7 @@ class WarehouseAdminService implements WarehouseAdminApi {
     private final ApplicationEventPublisher events;
     private final IdGenerator ids;
     private final Clock clock;
+    private final FeatureFlags flags;
 
     WarehouseAdminService(
             WarehouseMapper warehouses,
@@ -78,7 +85,9 @@ class WarehouseAdminService implements WarehouseAdminApi {
             StockMapper stocks,
             ApplicationEventPublisher events,
             IdGenerator ids,
-            Clock clock) {
+            Clock clock,
+            FeatureFlags flags) {
+        this.flags = flags;
         this.stocks = stocks;
         this.events = events;
         this.warehouses = warehouses;
@@ -122,6 +131,16 @@ class WarehouseAdminService implements WarehouseAdminApi {
     @Transactional
     public long createWarehouse(SaveWarehouseCommand cmd) {
         WarehouseRow w = validated(cmd);
+        boolean supplier = WarehouseType.isSupplier(w.type);
+        if (supplier) {
+            // 供应商虚拟仓（供应链 S1）：受开关控制；不能是默认仓（默认仓用于 OfferChanged 建 0 库存行，虚拟仓的行只经同步建）
+            if (!flags.isOn(SUPPLIER_FLAG)) {
+                throw new BizException(InventoryError.INV_SUPPLIER_WAREHOUSE_DISABLED);
+            }
+            if (cmd.isDefault()) {
+                throw supplierNotDefault();
+            }
+        }
         w.code = normalizeCode(cmd.code());
         WarehouseRow prior = warehouses.byCode(cmd.sellerId(), w.code);
         if (prior != null) {
@@ -138,7 +157,8 @@ class WarehouseAdminService implements WarehouseAdminApi {
         w.id = ids.nextId();
         w.sellerId = cmd.sellerId();
         // 同一商家、同一运营方的第一个仓自动成为默认仓（每种 operatorType 须有一个默认仓）
-        boolean makeDefault = cmd.isDefault() || warehouses.countDefaults(cmd.sellerId(), w.operatorType) == 0;
+        boolean makeDefault =
+                !supplier && (cmd.isDefault() || warehouses.countDefaults(cmd.sellerId(), w.operatorType) == 0);
         w.isDefault = makeDefault;
         w.status = WarehouseStatus.ACTIVE.name();
         w.version = 0;
@@ -165,6 +185,16 @@ class WarehouseAdminService implements WarehouseAdminApi {
                     MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.warehouseCodeImmutable"));
         }
         WarehouseRow w = validated(cmd);
+        if (WarehouseType.isSupplier(current.type) != WarehouseType.isSupplier(w.type)) {
+            // 虚拟仓与实体仓的库存口径不同（同步写入、不记库存价值），不能互相改类型
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(
+                            CommonError.COMMON_INVALID_ARGUMENT, "inventory.supplierWarehouseTypeImmutable"));
+        }
+        if (WarehouseType.isSupplier(w.type) && cmd.isDefault()) {
+            throw supplierNotDefault();
+        }
         boolean wasDefault = Boolean.TRUE.equals(current.isDefault);
         if (wasDefault && (!cmd.isDefault() || !Objects.equals(current.operatorType, w.operatorType))) {
             // 不能直接取消默认或把默认仓改成另一种运营方：先把另一个仓设为默认
@@ -325,6 +355,12 @@ class WarehouseAdminService implements WarehouseAdminApi {
                     CommonError.COMMON_INVALID_ARGUMENT,
                     MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.operatorType"));
         }
+        if (WarehouseType.isSupplier(cmd.type()) && !"PLATFORM".equals(operatorType)) {
+            // 直发仍由平台对买家承诺配送（评审页 B5）
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.supplierWarehouseOperator"));
+        }
         AddressDto a = cmd.address();
         if (a == null
                 || blank(a.line1())
@@ -382,6 +418,12 @@ class WarehouseAdminService implements WarehouseAdminApi {
         w.capabilities = JSON.writeValueAsString(caps);
         w.priority = cmd.priority();
         return w;
+    }
+
+    private static BizException supplierNotDefault() {
+        return new BizException(
+                CommonError.COMMON_INVALID_ARGUMENT,
+                MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "inventory.supplierWarehouseNotDefault"));
     }
 
     private static String normalizeCode(String code) {

@@ -44,7 +44,8 @@ class WarehouseAdminMessagesTest {
             mock(StockMapper.class),
             mock(ApplicationEventPublisher.class),
             mock(IdGenerator.class),
-            Clock.systemUTC());
+            Clock.systemUTC(),
+            mock(com.yuanyuan.common.config.FeatureFlags.class));
 
     private static SaveWarehouseCommand cmd(
             String code,

@@ -224,7 +224,7 @@
 - 测试：`application/checkout/ZeroPayOrderTest`；链路 app `AftersaleChainIntegrationTest` Order 3
 
 ## 平台 SPI 计划 A3：业务身份（变更 platform-spi #9–#13）
-- `trade_order.biz_code`（V202612229010，默认空串，存量按 A2 规则回填，索引 idx_biz_created）：`OrderPlacementService.writeOrders` 逐个拆单分组调用 config `BizIdentityApi.resolve(sellerId, fulfillmentType, null)` 写入，之后不变；发货节点类型暂传 null（拆单分组与库存结果没有仓类型，现有仓类型结果等价；S1 加供应商仓时改为 `ShipNodeType.parse`，#10）；命中停用身份抛 CONFIG_BIZ_IDENTITY_DISABLED，整笔落单回滚
+- `trade_order.biz_code`（V202612229010，默认空串，存量按 A2 规则回填，索引 idx_biz_created）：`OrderPlacementService.writeOrders` 逐个拆单分组调用 config `BizIdentityApi.resolve(sellerId, fulfillmentType, shipNodeType)` 写入，之后不变；发货节点类型取该子单实际预占仓的类型（`lockStock` 从 `sourceAndLock` 分配的 `WarehouseBrief.type` 收集，`ShipNodeType.parse`；供应商虚拟仓 → dropship.self.vsmall.2c，供应链 S1，platform-spi #10、#304），无仓或类型未知为 null；命中停用身份抛 CONFIG_BIZ_IDENTITY_DISABLED，整笔落单回滚
 - 事件 `OrderCreated`、`OrderPaid`、`OrderClosed`、`OrderCompleted`、`OrderCancelRequested`、`OrderAddressChanged` 末尾 `bizCode`：子单级事件取子单 `TradeOrderRow.bizCode`；父单级（OrderCreated、OrderAddressChanged）取子单身份的最近公共祖先 `domain/BizCodes`（#11）。本模块发事件一律传真实值，旧签名构造器已在 A7 删除
 - 视图 `OrderDetailView`、`SellerOrderRowView`、`OrderCardView` 带 `bizCode`（只返回，不参与 OrderActionPolicy 等任何判定）
 - A3b（变更 platform-spi #14、#15）：`TradeInternalApi.OrderForAftersaleView` 末尾 `bizCode`（子单 biz_code，保留原两个构造器传空串）；只读 api `OrderBizCodeQueryApi.bizCodesByOrderNos(Collection<String>) → Map<String,String>`（单次上限 `MAX_BATCH = 500`，超限 COMMON_INVALID_ARGUMENT 变体 `trade.bizCodeBatchTooLarge`；子单号优先、父单号取 `BizCodes.commonAncestor`、未知号不返回、null / 空白 / 重复忽略），实现 `application/order/OrderBizCodeService`（两次 IN 查询）；同类 public 方法 `parentBizCode(parentOrderNo)` 是父单身份的复用入口（A4 发起支付处调用）。payment、fulfillment 被交易依赖，不能调用这两个接口（#15）

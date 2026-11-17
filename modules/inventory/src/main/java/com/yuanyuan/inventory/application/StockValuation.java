@@ -4,6 +4,7 @@ import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.events.inventory.StockValueChanged;
 import com.yuanyuan.inventory.domain.MovingAverageCost;
+import com.yuanyuan.inventory.domain.WarehouseType;
 import com.yuanyuan.inventory.infrastructure.InventoryMiscMapper;
 import com.yuanyuan.inventory.infrastructure.StockMapper;
 import java.math.BigDecimal;
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Component;
 /**
  * 库存计价（永续盘存，切片 D2，变更 iteration-4 #403–#406）：维护 offer_cost 移动加权成本，并把改变“在库数量 × 均价”的动作发成
  * StockValueChanged 供结算记 INVENTORY_ASSET。出库（PackageShipped 带成本）与退货冲回（ReturnRestocked）不经这里。
+ * 供应商虚拟仓不记库存价值（供应链 S1）：在手数量不含虚拟仓（StockMapper.onHand），也不为虚拟仓发 StockValueChanged。
  * 不开事务，随调用方事务；调用前库存行须已加锁（同一 offer 的计价由行锁串行化）。
  */
 @Component
@@ -74,10 +76,15 @@ class StockValuation {
                         offerId, warehouseId, reason, quantity, unitCost.setScale(4, RoundingMode.HALF_UP), amount);
     }
 
-    /** 发 StockValueChanged（去掉空行；全部为空不发）。 */
+    /**
+     * 发 StockValueChanged（去掉空行；全部为空不发）。供应商虚拟仓的行一律去掉（虚拟仓不记库存价值，供应链 S1、评审页 B6）——
+     * 虚拟仓本就拒绝调整单、期初与退货入仓，这里是兜底。
+     */
     void publish(String bizNo, long sellerId, String source, List<StockValueChanged.Line> lines) {
-        List<StockValueChanged.Line> nonZero =
-                lines.stream().filter(java.util.Objects::nonNull).toList();
+        List<StockValueChanged.Line> nonZero = lines.stream()
+                .filter(java.util.Objects::nonNull)
+                .filter(l -> !WarehouseType.isSupplier(misc.warehouseType(l.warehouseId())))
+                .toList();
         if (nonZero.isEmpty()) {
             return;
         }

@@ -89,3 +89,11 @@ warehouse、warehouse_service_area、warehouse_carrier、warehouse_service_capab
 
 ## 迭代 6 切片 6A（变更 iteration-5 #123）
 - `StockApi.PreviewLine.requiredServiceType`（3 参构造器保留）：选仓预演与 sourceAndLock 带同一服务方到仓提货条件，`PreviewCache` 的键含服务类型
+
+## 供应链 S1 供应商虚拟仓（2026-11-17，设计变更 platform-spi #300–#305）
+- 仓类型 `domain/WarehouseType`（SELF_OPERATED / THIRD_PARTY / SELLER_SITE / SUPPLIER，库与契约仍为字符串）。SUPPLIER 建仓受开关 `inventory.supplier-warehouse`（默认关）控制，运营方须 PLATFORM、不能默认、类型不能改为或改出 SUPPLIER；缺省优先级 500 由 web-admin 取 `WarehouseAdminApi.SUPPLIER_DEFAULT_PRIORITY`
+- `StockManageApi.syncSupplierAvailable`（`application/SupplierStockSync`，公式 `domain/SupplierAvailability`）：只给 SUPPLIER 仓；幂等键 requestId（SUPPLIER_SYNC 流水）；观测时间早于 `stock.ext_synced_at` 忽略；数量变化经 `StockLedger` 记 SUPPLIER_SYNC 流水；安全水位默认 sys_config `inventory.supplier.safety-default` / `safety-ratio`。调用方是供应链（S3，同步调用；本模块仍不订阅供应链事件）
+- 虚拟仓不记库存价值：`StockMapper.onHand` 排除；SHIP / RESHIP_DEDUCT 的 unit_cost 取 `InventoryMiscMapper.issueCost`（虚拟仓为空）；`StockValuation.publish` 去掉虚拟仓行；STOCK_COST_MISSING 不统计
+- 调整单（全部类型）与期初拒绝虚拟仓 `INV_SUPPLIER_WAREHOUSE_MANUAL`；`restore` 退货入仓（已出库）到虚拟仓拒绝 `INV_SUPPLIER_WAREHOUSE_RESTORE`，未发货仅退款照常
+- `StockApi.WarehouseBrief.type`（保留 7 参构造器）：交易落单据此解析业务身份（SUPPLIER → dropship.self.vsmall.2c）
+- 测试 `domain/SupplierAvailabilityTest`；app `SupplierWarehouseIntegrationTest`

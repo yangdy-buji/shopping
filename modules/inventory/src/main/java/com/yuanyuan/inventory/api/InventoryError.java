@@ -29,7 +29,18 @@ public enum InventoryError implements ErrorCode {
     /** 迭代 2：同一卖家仓库编码重复（不同内容的重复创建）。 */
     INV_WAREHOUSE_CODE_DUPLICATE(ErrorCategory.CONFLICT, "A warehouse with this code already exists."),
     /** 迭代 2：选仓规则链非法（未知规则、重复、maxPackages 超出 1–3）。 */
-    INV_RULE_CHAIN_INVALID(ErrorCategory.INVALID_ARGUMENT, "The sourcing rule chain is invalid.");
+    INV_RULE_CHAIN_INVALID(ErrorCategory.INVALID_ARGUMENT, "The sourcing rule chain is invalid."),
+    /** 供应链 S1：开关 inventory.supplier-warehouse 关闭时建供应商虚拟仓或同步可售数。 */
+    INV_SUPPLIER_WAREHOUSE_DISABLED(ErrorCategory.BUSINESS_RULE, "Supplier warehouses are not enabled."),
+    /** 供应链 S1：同步可售数的目标仓不是供应商虚拟仓（SUPPLIER）。 */
+    INV_NOT_SUPPLIER_WAREHOUSE(ErrorCategory.BUSINESS_RULE, "This warehouse is not a supplier warehouse."),
+    /** 供应链 S1：供应商虚拟仓的数量只能由供应商同步写入，不能人工入库、调整、盘点或报损。 */
+    INV_SUPPLIER_WAREHOUSE_MANUAL(
+            ErrorCategory.BUSINESS_RULE,
+            "Stock in a supplier warehouse is synced from the supplier and cannot be adjusted manually."),
+    /** 供应链 S1：退货不能入供应商虚拟仓（直发退货回平台自己的退货地址）。 */
+    INV_SUPPLIER_WAREHOUSE_RESTORE(
+            ErrorCategory.BUSINESS_RULE, "Returns cannot be received into a supplier warehouse.");
 
     private final ErrorCategory category;
     private final String message;

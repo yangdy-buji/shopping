@@ -72,7 +72,7 @@ class Allocations {
                             .toList(),
                     StockOrderService.SYSTEM,
                     null,
-                    type == StockBizType.RESHIP_DEDUCT ? misc.avgCost(row.offerId) : null);
+                    type == StockBizType.RESHIP_DEDUCT ? misc.issueCost(row.offerId, row.warehouseId) : null);
             lowStock |= row.levels().isLow(ledger.threshold(row));
         }
         return lowStock;

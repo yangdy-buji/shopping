@@ -331,7 +331,9 @@ class WarehouseAdminController {
                 cutoff,
                 req.handlingDays() == null ? 1 : req.handlingDays(),
                 req.capabilities() == null ? java.util.Set.of() : new LinkedHashSet<>(req.capabilities()),
-                req.priority() == null ? 100 : req.priority(),
+                req.priority() != null
+                        ? req.priority()
+                        : "SUPPLIER".equals(req.type()) ? WarehouseAdminApi.SUPPLIER_DEFAULT_PRIORITY : 100,
                 Boolean.TRUE.equals(req.isDefault()),
                 operator);
     }

@@ -49,6 +49,44 @@ public interface StockManageApi {
         return List.of();
     }
 
+    /**
+     * 供应商虚拟仓可售数同步（供应链 S1，评审页 B5；总控决定 S1-1：由供应链在处理供应商库存变化时同步调用，库存不订阅供应链事件）。
+     * 只允许 SUPPLIER 仓（否则 INV_NOT_SUPPLIER_WAREHOUSE）；开关 inventory.supplier-warehouse 关闭时 INV_SUPPLIER_WAREHOUSE_DISABLED。
+     * 目标可售 = min(报告数 − 安全水位, 上限)，新 available = max(0, 目标 − 已预占 − 已扣减未出库)（安全水位与行上 safety_stock 的关系见
+     * domain SupplierAvailability）；observedAt 早于行上最近一次同步的旧报文忽略；该仓没有该 offer 的行时先建行。
+     * 数量变化经唯一变更路径记 stock_log（SUPPLIER_SYNC，biz_no = requestId），照常维护有货并发 StockChanged / StockLow；
+     * 不涉及成本（虚拟仓不记库存价值）。幂等键 requestId（同一 requestId 已记过流水直接返回）。与调用方同一事务（REQUIRED）。
+     */
+    default SupplierSyncResult syncSupplierAvailable(SyncSupplierStockCommand cmd) {
+        throw new UnsupportedOperationException("syncSupplierAvailable");
+    }
+
+    /**
+     * @param reported 供应商报告的可用数（非负整数）
+     * @param cap offer 上限（非负整数），为空表示不设上限
+     * @param observedAt 供应商侧观测时间（推送报文时间或拉取时间），用于丢弃乱序旧报文
+     * @param requestId 幂等键（≤ 64），记为流水 biz_no
+     */
+    record SyncSupplierStockCommand(
+            long sellerId,
+            long warehouseId,
+            long offerId,
+            long productId,
+            BigDecimal reported,
+            BigDecimal cap,
+            Instant observedAt,
+            String requestId) {}
+
+    /**
+     * @param outcome APPLIED（已按报文更新，可售数可能不变）/ STALE（观测时间早于最近一次同步，忽略）/ DUPLICATE（同一 requestId 已处理）
+     * @param available 处理后该行的可售数
+     */
+    record SupplierSyncResult(String outcome, BigDecimal available) {
+        public static final String APPLIED = "APPLIED";
+        public static final String STALE = "STALE";
+        public static final String DUPLICATE = "DUPLICATE";
+    }
+
     /** 期初库存命令：lines 的 unitCost 必填（≥ 0），数量为非负整数。 */
     record OpeningBalanceCommand(
             long sellerId, long warehouseId, List<AdjustmentLine> lines, String remark, long operatorId) {}

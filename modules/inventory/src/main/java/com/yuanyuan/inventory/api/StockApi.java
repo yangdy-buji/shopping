@@ -115,6 +115,10 @@ public interface StockApi {
 
     record SourceAndLockCommand(String parentOrderNo, long sellerId, ShipToDto shipTo, List<LockLine> lines) {}
 
+    /**
+     * @param type 仓库类型 warehouse.type：SELF_OPERATED / THIRD_PARTY / SELLER_SITE / SUPPLIER（供应商虚拟仓，供应链 S1）；
+     *     交易落单按 ShipNodeType.parse(type) 解析业务身份（SUPPLIER → dropship.self.vsmall.2c）。旧构造器为 null
+     */
     record WarehouseBrief(
             long id,
             String code,
@@ -122,7 +126,19 @@ public interface StockApi {
             String state,
             String timezone,
             LocalTime cutoffTime,
-            int handlingDays) {}
+            int handlingDays,
+            String type) {
+        public WarehouseBrief(
+                long id,
+                String code,
+                String postalCode,
+                String state,
+                String timezone,
+                LocalTime cutoffTime,
+                int handlingDays) {
+            this(id, code, postalCode, state, timezone, cutoffTime, handlingDays, null);
+        }
+    }
 
     /** status：LOCKED / DEDUCTED / SHIPPED / RELEASED / REALLOCATED。 */
     record AllocationView(

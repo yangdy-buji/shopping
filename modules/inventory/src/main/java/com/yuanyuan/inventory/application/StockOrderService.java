@@ -489,7 +489,7 @@ class StockOrderService implements StockApi {
                     List.of(new StockLedger.Part(line.itemId(), StockDelta.ship(qty))),
                     SYSTEM,
                     null,
-                    misc.avgCost(row.offerId));
+                    misc.issueCost(row.offerId, row.warehouseId));
             BigDecimal left = qty;
             for (OrderAllocationRow a : open) {
                 if (left.signum() == 0) {

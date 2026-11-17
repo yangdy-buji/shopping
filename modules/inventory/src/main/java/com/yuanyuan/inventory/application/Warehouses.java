@@ -50,6 +50,7 @@ class Warehouses {
                 w.state,
                 w.timezone,
                 w.cutoffTime,
-                w.handlingDays == null ? 1 : w.handlingDays);
+                w.handlingDays == null ? 1 : w.handlingDays,
+                w.type);
     }
 }
