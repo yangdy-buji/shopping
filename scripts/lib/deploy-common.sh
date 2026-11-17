@@ -30,6 +30,18 @@ rand_b64() { openssl rand -base64 "$1"; }
 # 只含字母数字（可安全放进 SQL 字面量与 URL）
 rand_alnum() { openssl rand -base64 $(($1 * 2)) | tr -d '/+=\n' | cut -c1-"$1"; }
 
+# 业务包凭证（平台 SPI 计划 R2，变更 platform-spi #209、#218）：包的连接配置以 `secret:<路径>` 引用凭证，运行时读环境变量
+# SHOP_SECRET_<路径大写，非字母数字换成下划线>。secrets 文件里以 SHOP_SECRET_ 开头的行过滤到 <SECRETS_DIR>/<环境>.spi-secrets.env
+# （600），compose 经 env_file（SHOP_SPI_SECRETS_FILE）注入后端容器；其余 secrets 仍由 compose environment 逐项传，不整份注入。
+# 每次部署重写，删掉的条目随之消失。用法：export_spi_secrets <环境名>
+export_spi_secrets() {
+  local env=${1:?usage: export_spi_secrets <env>} out
+  out="$SECRETS_DIR/${env}.spi-secrets.env"
+  (umask 077; { grep -E '^SHOP_SECRET_[A-Z0-9_]+=' "$SECRETS_FILE" 2>/dev/null || true; } > "$out")
+  chmod 600 "$out"
+  export SHOP_SPI_SECRETS_FILE="$out"
+}
+
 # 告警联系点与 Grafana SMTP（docs/runbook/alerting.md）：
 #   - 配置了 ALERT_WEBHOOK_URL → 邮件 + webhook（shop-email-webhook），否则只发邮件（shop-email，compose 默认）；
 #   - 配置了 GF_SMTP_HOST（外部 SMTP）→ 校验证书；未配置时 compose 默认投递到本环境 Mailpit。

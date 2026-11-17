@@ -28,12 +28,13 @@
     - **不配**：`scriptEnabled`（缺省 false，即 R1 卡要求的「脚本关闭」）；`useTransmittableThreadLocal`。
     - **自定义防护**：熔断用的 `InvocationGuard` 若继承 `DefaultInvocationGuard`，要用与 builder 相同的参数自建 `BmfOptions.of(...)` 传给它（builder 在 `build()` 里另建自己的 options）；之后用 `updateParameters` 改超时、并发键不会同步到这个 guard，改这些键时重建调用器。
 - **R1 运行时**（2026-11-17，PR #58，设计变更 platform-spi #200–#212）：新模块 `spi/shop-spi-runtime`，app 依赖它。`SpiInvoker.provider(契约, BizContext)` 按身份绑定（`shop.biz.identities`，沿身份树继承）或 `.byCode` / `.connection(id)` 定向，回调 `(p, ctx)` 里每个契约方法单独经超时、并发上限（包@连接）、`@SpiOperation` 熔断、类加载器切换、MDC 与指标；`execute` 返回选中的提供方与连接供落单；`firstAccepted`、`isAccepting`；`ext(扩展点, BizContext)` 经 bmf 调用器沿身份链与场景回落。包目录 `SHOP_PLUGINS_DIR`（缺省 `/app/plugins`，镜像里还没有包，R2 补）：非关键包失败只标 FAILED、关键包失败启动失败，健康检查 `spiPlugins`；指标 `shop.spi.calls` / `shop.spi.duration{spi, plugin, biz, outcome}`。凭证引用 `env:A|B` / `secret:<路径>`（读 `SHOP_SECRET_<路径大写>`），`TokenCache` 进程内。上面的 bmf 开关清单已按「实例参数 / 进程级」落到 `SpiRuntimeConfiguration`；插件管理四项改为直接构造（#207）。共享白名单按类放 Money、Quantity（关闭 #3）。依赖树：app 新增 `com.yuanyuan:bmf`、`bmf-plugin-manager` 与 shop-spi-runtime，无其他第三方库。
+- **R2 包的构建与镜像**（2026-11-17，PR #63，设计变更 platform-spi #213–#219）：新目录 `plugins/`（父 POM `shop-plugins-parent`，打包 profile 以包里有 `BusinessPlugin` 服务登记为激活条件；包模块只设 `plugin.code`），产物 `target/plugin/<code>-<版本>/` 与挂成 `type=zip` 制品的 zip；模板包 `plugins/_template`（code `template`，空 `BusinessPlugin` + 只实现 `CapabilityProvider` 的提供方 + `TemplatePackageTckTest`，「如何新建一个包」见 `plugins/CLAUDE.md`）**进镜像**作为加载探针。镜像构建经 `scripts/collect-plugins.sh` 把 `plugins/` 下全部包拷进 `/app/plugins`，门禁 images 一道用 `scripts/ci/check-image-plugins.sh` 核对。app 的 `SpiRuntimeIsolationIntegrationTest` 改为以 zip 制品接入（W5-4，替代 #212 的 type=pom）。`secret:<路径>` 凭证：secrets 文件里的 `SHOP_SECRET_*` 由部署脚本过滤成 env 文件、compose `env_file` 注入（runbook `docs/runbook/spi-plugins.md`）。本机调试叠加 `deploy/compose.plugins-local.yaml`。
 - **C 下一步**：泳道 C 完成；K1 按 `/go/{code}` 实现短链接口。
 - **暂不处理（2026-11-17 用户决定：现阶段只在本机开发验证，验证通过后再买生产服务器与 IP）**：Cloudflare 的站点 A 记录（含 `go`）、SSL/TLS 设置、`www` 按 IP 限流（拟 120 次 / 10 秒，排除 `/_next/`）、源站证书，买服务器后按 `docs/runbook/domains.md` 第 5 节一次做齐；Bot Fight Mode 保持关闭（会拦截 `hooks` 回调）。Cloudflare 已可由总控经 MCP 操作（vsmall.cc 免费版，目前只有邮件记录）。防洪阈值在类生产压测后再定。本机用域名方式访问时 SwitchHosts 方案补上 `go.*` 主机名（`gen-local-certs.sh` 打印的 hosts 行已包含）。
 
 **下一步**
 
-- 泳道 A：A4、A5、A6 已完成（A6 见上），然后 A7 观测与收尾。泳道 B 已完成（bmf 1.2.0 已发布）。R1 已完成，下一步 R2（`plugins/` 工程与镜像；接入包模板：一个空的 `BusinessPlugin` 子类 + `META-INF/services/com.yuanyuan.spi.CapabilityProvider`，见 platform-spi #202）。泳道 C 已完成，K1 按 `/go/{code}` 实现短链接口。
+- 泳道 A：A4、A5、A6 已完成（A6 见上），然后 A7 观测与收尾。泳道 B 已完成（bmf 1.2.0 已发布）。R1、R2 已完成，R3（现有扩展点迁移）、R5（门禁与 TCK）、R6（后台）可开工：新包照 `plugins/CLAUDE.md`「如何新建一个包」；R5 的 Enforcer 与 TCK 挂在 `plugins/pom.xml` 的 `bmf-plugin-package` profile 上即可同时覆盖测试包，模板的 `TemplatePackageTckTest` 改为继承 TCK 基类。泳道 C 已完成，K1 按 `/go/{code}` 实现短链接口。
 
 **遗留 / 需总控决定**
 

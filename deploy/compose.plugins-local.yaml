@@ -1,0 +1,13 @@
+# 本机调试业务包（平台 SPI 计划 R2）：web / worker 改用宿主机目录里的包，不重建镜像。dev / staging / prod 部署不要叠加本文件。
+#
+#   ./mvnw -B -DskipTests package -pl plugins/<模块> -am && scripts/collect-plugins.sh target/plugins
+#   docker compose -f compose.yaml -f deploy/compose.plugins-local.yaml --profile app up -d web worker
+#
+# 挂载覆盖镜像里的 /app/plugins（只读即可：运行时把包复制到临时工作目录后加载）。改了包后重跑 collect-plugins.sh 并重启 web / worker。
+services:
+  web:
+    volumes:
+      - ./target/plugins:/app/plugins:ro
+  worker:
+    volumes:
+      - ./target/plugins:/app/plugins:ro

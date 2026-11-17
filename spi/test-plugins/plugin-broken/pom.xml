@@ -11,6 +11,9 @@
   <artifactId>shop-test-plugin-broken</artifactId>
   <name>shop-test-plugin-broken</name>
   <description>测试包 broken：初始化抛异常的非关键包（验证加载失败不连坐）</description>
+  <properties>
+    <plugin.code>test-broken</plugin.code>
+  </properties>
   <dependencies>
     <dependency>
       <groupId>com.yuanyuan</groupId>
@@ -33,15 +36,4 @@
       <scope>provided</scope>
     </dependency>
   </dependencies>
-  <build>
-    <plugins>
-      <plugin>
-        <groupId>com.yuanyuan</groupId>
-        <artifactId>bmf-repackage-maven-plugin</artifactId>
-        <configuration>
-          <installId>test-broken</installId>
-        </configuration>
-      </plugin>
-    </plugins>
-  </build>
 </project>

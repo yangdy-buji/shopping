@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.yuanyuan</groupId>
+    <artifactId>yuanyuan-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <relativePath>../pom.xml</relativePath>
+  </parent>
+  <artifactId>shop-plugins-parent</artifactId>
+  <packaging>pom</packaging>
+  <name>shop-plugins-parent</name>
+  <description>业务包（接入包、业务包）的聚合与父 POM（平台 SPI 计划 R2）：每个包一个模块，产物是 SPI 规范页「包的目录结构」的目录与同结构 zip</description>
+  <!--
+    每个包模块只需：parent 指向本 POM、设属性 plugin.code（包 code = bmf installId）、在 bmf-repackage-maven-plugin 的
+    configuration 里写 pluginType / spiRequires / critical / privateArtifacts（见 plugins/CLAUDE.md「如何新建一个包」）。
+    package 阶段依次：
+      1. bmf-repackage-maven-plugin：target/plugin-stage/<code>/（plugin.jar、lib/、plugin.properties、plugin-manifest.json、
+         plugin-dependencies.json、checksums.sha256）与 target/plugin-dist/<code>-<版本>.zip（zip 里的根目录是 <code>/）；
+      2. maven-resources-plugin：拷成 target/plugin/<code>-<版本>/（镜像与本地运行用这个目录，scripts/collect-plugins.sh 收集）；
+      3. build-helper-maven-plugin：把 zip 挂成本模块的 type=zip 制品（app 的集成测试以 test 范围依赖它并解压，W5-4）。
+    第三方库要进 lib/ 须列在 privateArtifacts；契约（shop-spi-*）、bmf、Spring、SLF4J 一律 provided。
+    plugins/、spi/test-plugins 下的包不进平台 classpath：app 只以 type=zip、test 范围依赖测试包。
+  -->
+  <modules>
+    <module>_template</module>
+  </modules>
+
+  <properties>
+    <maven.deploy.skip>true</maven.deploy.skip>
+    <!-- 包 code（小写字母、数字、连字符）：每个包模块必须设置 -->
+    <plugin.code/>
+    <plugin.stage.directory>${project.build.directory}/plugin-stage</plugin.stage.directory>
+    <plugin.zip>${project.build.directory}/plugin-dist/${plugin.code}-${project.version}.zip</plugin.zip>
+  </properties>
+
+  <build>
+    <pluginManagement>
+      <plugins>
+        <plugin>
+          <groupId>com.yuanyuan</groupId>
+          <artifactId>bmf-repackage-maven-plugin</artifactId>
+          <version>${bmf.version}</version>
+          <configuration>
+            <installId>${plugin.code}</installId>
+            <archive>true</archive>
+            <outputDirectory>${plugin.stage.directory}</outputDirectory>
+            <requiredServices>
+              <requiredService>com.yuanyuan.bmf.plugin.BusinessPlugin</requiredService>
+            </requiredServices>
+          </configuration>
+        </plugin>
+      </plugins>
+    </pluginManagement>
+  </build>
+  <!--
+    只对「包模块」生效：以 bmf 要求的 META-INF/services/com.yuanyuan.bmf.plugin.BusinessPlugin 是否存在为准（本 POM 自己、
+    spi/test-plugins 的测试契约这类非包模块不激活）。Maven 3 的文件激活按各模块自己的 ${basedir} 判断。
+  -->
+  <profiles>
+    <profile>
+      <id>bmf-plugin-package</id>
+      <activation>
+        <file>
+          <exists>${basedir}/src/main/resources/META-INF/services/com.yuanyuan.bmf.plugin.BusinessPlugin</exists>
+        </file>
+      </activation>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-enforcer-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>require-plugin-code</id>
+                <goals><goal>enforce</goal></goals>
+                <configuration>
+                  <rules>
+                    <requireProperty>
+                      <property>plugin.code</property>
+                      <regex>^[a-z0-9]([a-z0-9-]*[a-z0-9])?$</regex>
+                      <regexMessage>包模块须设置属性 plugin.code（包 code：小写字母、数字、连字符），见 plugins/CLAUDE.md</regexMessage>
+                    </requireProperty>
+                  </rules>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+          <!-- 以下三个都绑在 package，按声明顺序执行：打包 → 拷成 <code>-<版本> 目录 → 挂 zip -->
+          <plugin>
+            <groupId>com.yuanyuan</groupId>
+            <artifactId>bmf-repackage-maven-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>plugin-repackage</id>
+                <goals><goal>repackage</goal></goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-resources-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>plugin-directory</id>
+                <phase>package</phase>
+                <goals><goal>copy-resources</goal></goals>
+                <configuration>
+                  <outputDirectory>${project.build.directory}/plugin/${plugin.code}-${project.version}</outputDirectory>
+              <includeEmptyDirs>true</includeEmptyDirs>
+                  <resources>
+                    <resource>
+                      <directory>${plugin.stage.directory}/${plugin.code}</directory>
+                      <filtering>false</filtering>
+                    </resource>
+                  </resources>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.codehaus.mojo</groupId>
+            <artifactId>build-helper-maven-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>plugin-zip</id>
+                <phase>package</phase>
+                <goals><goal>attach-artifact</goal></goals>
+                <configuration>
+                  <artifacts>
+                    <artifact>
+                      <file>${plugin.zip}</file>
+                      <type>zip</type>
+                    </artifact>
+                  </artifacts>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
+</project>

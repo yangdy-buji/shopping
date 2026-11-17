@@ -279,7 +279,8 @@ List<List<Violation>> v = spi.ext(OrderSubmitCheckExt.class, biz).all(e -> e.che
 ```text
 plugins/
   payment-stripe-1.4.0/
-    plugin.properties   # code、版本、提供的能力、依赖的契约版本范围、是否关键
+    plugin.properties   # 类型、依赖的契约版本范围、是否关键
+    plugin-manifest.json  # code（installId）、版本、jar 清单
     plugin.jar          # 业务包自己的代码
     lib/*.jar           # 私有依赖（如 stripe-java），不进平台 classpath
 ```
@@ -287,6 +288,7 @@ plugins/
 - 业务包的 Maven 模块只允许依赖 `shop-spi-*` 与自己的第三方库。用 Maven Enforcer 与 ArchUnit 在构建期拦截对平台模块和其他业务包的依赖。
 - 平台的 `shop-app` 不再把任何实现加进依赖，只在镜像构建时把选定的业务包目录拷进 `/app/plugins`。
 - 业务包可以放在主仓库的 `plugins/` 目录下，也可以是独立仓库；两种方式产物相同。一期建议都放主仓库，少一套发布流程。
+- 实现（平台 SPI 计划 R2，变更 platform-spi #213–#219）：每个包是 `plugins/<模块>` 下一个 Maven 模块，父 POM `plugins/pom.xml` 配好 `bmf-repackage-maven-plugin` 1.2.0，模块只设 `plugin.code` 并写类型、契约版本范围、是否关键、`privateArtifacts`（第三方库列进它才进 `lib/`）。产物 `target/plugin/<code>-<版本>/`（另有同结构 zip，挂成 `type=zip` 制品，根目录为 `<code>/`）；code 与版本在 `plugin-manifest.json`（bmf 1.2.0 的格式），`plugin.properties` 只放类型、契约范围、是否关键。镜像构建时 `scripts/collect-plugins.sh` 把 `plugins/` 下全部包拷进 `/app/plugins`；模板包 `plugins/_template`（code `template`，不实现契约）也进镜像，作为加载链路的探针。平台集成测试以 test 范围依赖包的 zip 并解压后加载。
 
 ### 第一层：类加载隔离
 
@@ -328,7 +330,7 @@ plugins/
 2. **加载**：建类加载器，实例化，校验能力声明与端口一致、code 唯一。（R1 已做：包复制到工作目录后加载、ServiceLoader 实例化、契约版本范围与 code 唯一；能力声明与端口一致由 R5 的 TCK 校验。变更 platform-spi #207）
 3. **就绪**：健康检查通过后进入可用状态；状态、版本、最近错误在管理后台可见。
 4. **运行**：启用、停用、配置变更都不需要重启。
-5. **升级**：随镜像发布。
+5. **升级**：随镜像发布（R2：镜像构建时收集 `plugins/` 下的包；本机调试可把自己构建的包目录挂到 `/app/plugins`，见 `docs/runbook/spi-plugins.md`）。
 
 **不停机上传与热重载放在二期（已定）。** 一期包随镜像交付、走同一套 CI 门禁，运行时只做启停与配置变更；dev 环境可以开热重载方便调试。二期的规划：
 

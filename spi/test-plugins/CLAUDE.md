@@ -1,8 +1,8 @@
 # spi/test-plugins — SPI 运行时的测试包
 
-> 计划 `docs/plans/platform-spi-master.md` R1；设计变更 `docs/design-changes/platform-spi.md` #209。
+> 计划 `docs/plans/platform-spi-master.md` R1、R2；设计变更 `docs/design-changes/platform-spi.md` #212、#215。
 
-只给 app 的 `SpiRuntimeIsolationIntegrationTest` 用，不进镜像、不进平台 classpath（app 以 `type=pom`、排除全部传递依赖的 test 依赖排定构建顺序，测试把 `plugin-*/target/plugin/test-*` 拷到临时的 `SHOP_PLUGINS_DIR`）。
+只给 app 的 `SpiRuntimeIsolationIntegrationTest` 用，不进镜像、不进平台 classpath。与正式的包同一套打包（R2，platform-spi #213–#215）：父 POM 链到 `plugins/pom.xml`，包模块只设属性 `plugin.code`，产物 `target/plugin/<code>-<版本>/` 与挂成 `type=zip` 制品的 zip；app 以 test 范围、`type=zip`、排除全部传递依赖依赖它们，process-test-resources 解压到 `app/target/test-plugins` 作为测试的 `SHOP_PLUGINS_DIR`。`test-contract` 没有 `BusinessPlugin` 服务登记，不激活打包。
 
 | 模块 | 包 code | 内容 |
 |---|---|---|

@@ -345,7 +345,7 @@ B5、B6 结果（2026-11-17）：B5 合并后 bmf `mvn -B clean verify` 266 个�
   - 波次 5 需要（wave5 W5-2、W5-3）：方法级注解（如 `@SpiOperation(breaker, timeoutMs)`）决定是否经熔断；`SpiInvoker` 提供只读熔断状态 `isAccepting(contract, code, connectionId)` 与 `.connection(id)` 定向；运行时拒绝时 `SpiException` 带「未发出」标记；`CredentialAccessor` 支持 `credentialRef` 的 `env:<变量>`（含 `env:A|B` 回落）与 `secret:<路径>`；`TokenCache` 进程内实现（过期与提前刷新）。各加单测。
 - **不做**：不迁移任何现有调用点；不做管理界面。
 
-#### R2 包的构建与镜像
+#### R2 包的构建与镜像（已完成，PR #63）
 
 - **目标**：包有固定的工程位置与构建产物，镜像里自带包。
 - **前置**：R1。

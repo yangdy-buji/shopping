@@ -69,6 +69,8 @@ set -a
 # shellcheck source=/dev/null
 . "$SECRETS_FILE"
 set +a
+# 业务包凭证 SHOP_SECRET_*：过滤成 env 文件经 compose env_file 注入后端（docs/runbook/spi-plugins.md）
+export_spi_secrets "$DEPLOY_ENV"
 
 # 告警（docs/runbook/alerting.md）：邮件发到 ALERT_EMAIL_TO（默认 alert@voyageseekllc.com）；secrets 文件配置了 GF_SMTP_HOST 等时
 # 经外部 SMTP 外发，否则投递到本环境 Mailpit；配置了 ALERT_WEBHOOK_URL 时同时发 webhook。地址与凭证视同密钥，只放在 secrets 文件

@@ -5,18 +5,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.yuanyuan.spi.runtime.ProviderResult;
 import com.yuanyuan.spi.runtime.SpiInvoker;
+import com.yuanyuan.spi.runtime.plugin.PackageStatus;
 import com.yuanyuan.spi.testkit.EchoProvider;
 import com.yuanyuan.spi.testkit.GreetingExt;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.health.contributor.Health;
@@ -35,13 +33,14 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.mysql.MySQLContainer;
 
 /**
- * SPI 运行时隔离（平台 SPI 计划 R1 验收）：应用带着 {@code spi/test-plugins} 打出的四个包启动。
+ * SPI 运行时隔离（平台 SPI 计划 R1 验收）：应用带着 {@code spi/test-plugins} 打出的四个包与 {@code plugins/_template} 启动。
  *
  * <ul>
  *   <li>test-alpha、test-beta 各带 java-semver 的不同版本，各自返回自己的版本（依赖隔离）；
  *   <li>test-slow 的慢调用超时得到「结果未知」，其他包同时的调用不受影响；
  *   <li>test-broken 初始化失败（非关键）不阻止启动，健康检查 spiPlugins 显示 FAILED；
  *   <li>请求 dropship.self.vsmall.2c 而只有 vsmall.2c 绑定了提供方时取到它；
+ *   <li>模板包（R2）以正式产物加载为 ACTIVE；
  *   <li>指标 shop.spi.calls 带 plugin、biz 标签；另覆盖熔断与「未发出」、调用期间的类加载器与 MDC、按身份链选包里的业务扩展。
  * </ul>
  */
@@ -77,41 +76,26 @@ class SpiRuntimeIsolationIntegrationTest {
         }
     }
 
-    /** 把 spi/test-plugins 打出的包目录拷到一个临时的 SHOP_PLUGINS_DIR（Maven 先构建测试包：app 以 type=pom 依赖它们）。 */
+    /**
+     * 包以正式产物接入（平台 SPI 计划 R2，W5-4）：app 以 test 范围、type=zip 依赖各包（排除全部传递依赖），Maven 在
+     * process-test-resources 把 zip 解压到 target/test-plugins（每个包一个 {@code <code>/} 目录），这里把它设为 SHOP_PLUGINS_DIR。
+     */
     @DynamicPropertySource
     static void plugins(DynamicPropertyRegistry registry) {
-        registry.add("shop.spi.plugins-dir", SpiRuntimeIsolationIntegrationTest::preparePluginsDir);
+        registry.add("shop.spi.plugins-dir", SpiRuntimeIsolationIntegrationTest::pluginsDir);
     }
 
-    static final List<String> PACKAGES = List.of("alpha", "beta", "slow", "broken");
+    static final List<String> PACKAGES = List.of("test-alpha", "test-beta", "test-slow", "test-broken", "template");
 
-    static String preparePluginsDir() {
-        try {
-            Path dir = Files.createTempDirectory("shop-test-plugins-");
-            for (String name : PACKAGES) {
-                Path built = Path.of("..", "spi", "test-plugins", "plugin-" + name, "target", "plugin", "test-" + name);
-                if (!Files.isDirectory(built)) {
-                    throw new IllegalStateException("test package not built: " + built.toAbsolutePath());
-                }
-                copy(built, dir.resolve("test-" + name));
-            }
-            return dir.toString();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-    }
-
-    private static void copy(Path from, Path to) throws IOException {
-        try (Stream<Path> walk = Files.walk(from)) {
-            for (Path p : walk.toList()) {
-                Path target = to.resolve(from.relativize(p).toString());
-                if (Files.isDirectory(p)) {
-                    Files.createDirectories(target);
-                } else {
-                    Files.copy(p, target);
-                }
+    static String pluginsDir() {
+        Path dir = Path.of("target", "test-plugins").toAbsolutePath();
+        for (String code : PACKAGES) {
+            if (!Files.isRegularFile(dir.resolve(code).resolve("plugin-manifest.json"))) {
+                throw new IllegalStateException(
+                        "package " + code + " not unpacked into " + dir + " (run Maven up to the package phase)");
             }
         }
+        return dir.toString();
     }
 
     @Autowired
@@ -184,6 +168,19 @@ class SpiRuntimeIsolationIntegrationTest {
         assertThatThrownBy(() -> echo("broken", "vsmall.2c", (p, c) -> p.echo(c, "x")))
                 .isInstanceOf(SpiException.class)
                 .satisfies(e -> assertThat(((SpiException) e).kind()).isEqualTo(SpiException.Kind.UNSUPPORTED));
+    }
+
+    @Test
+    void theTemplatePackageLoadsFromItsReleaseArtifact() {
+        assertThat(spi.packages())
+                .filteredOn(s -> s.code().equals("template"))
+                .singleElement()
+                .satisfies(s -> {
+                    assertThat(s.state()).isEqualTo(PackageStatus.State.ACTIVE);
+                    assertThat(s.type()).isEqualTo("connector");
+                    assertThat(s.critical()).isFalse();
+                    assertThat(s.providers()).containsExactly("TemplateProvider:template");
+                });
     }
 
     @Test

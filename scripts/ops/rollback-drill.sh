@@ -70,6 +70,10 @@ fi
 set +a
 # 域名方式开启时网关重建须带上推导出的主机名（docs/runbook/domains.md）；演练冒烟仍走旧端口方式（staging 保留）
 derive_domains
+# 业务包凭证 SHOP_SECRET_*：重建 web / worker 时同样经 env_file 注入（docs/runbook/spi-plugins.md），否则回滚后包拿不到凭证
+if [ -n "$SECRETS_FILE" ] && [ -f "$SECRETS_FILE" ]; then
+  export_spi_secrets "${ENV_NAME:-${COMPOSE_PROJECT_NAME:-drill}}"
+fi
 
 PROJECT=${COMPOSE_PROJECT_NAME:?环境文件缺少 COMPOSE_PROJECT_NAME}
 # 安全闸：compose.yaml 的默认项目名是 shop（dev）。所有 compose 命令显式带 -p，且拒绝 dev、staging 需确认
