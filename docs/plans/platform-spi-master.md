@@ -184,7 +184,7 @@
     3. 在仓库根 `CLAUDE.md` 的「当前进度」加一行：`平台 SPI、业务身份与三个新子系统的实施计划见 docs/plans/platform-spi-master.md`。
 - **验收**：`git status -sb` 第一行显示 `main...github/main` 且没有 ahead / behind；`docs/plans/platform-spi-master.md` 与 `docs/design-changes/platform-spi.md` 在 `github/main` 上。
 
-### P4 bmf 制品分发（已完成，PR #PRNUM）
+### P4 bmf 制品分发（已完成，PR #44）
 
 - **目标**：shopping 的本地门禁与 GitHub Actions 都能解析到 bmf 及其父 POM。
 - **前置**：P2。

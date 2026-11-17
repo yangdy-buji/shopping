@@ -16,7 +16,7 @@
 ## 平台 SPI 计划进度（bmf 泳道，2026-11-16）
 
 - **P2 已完成**（bmf master `cf84822`）：bmf 在 JDK 25、Spring Boot 4.1.2 下 `mvn -B verify` 180 个测试全过；起点因阿里内部 SDK 解析不到而无法构建，已最小修复。基线 `~/works/bmf/docs/baseline-2026-11.md`。
-- **P4 已完成**（PR #PRNUM）：bmf `1.1-SNAPSHOT` 已发布到 `repo.yangdy.com/snapshots`；根 pom 加了仓库声明。仓库匿名可读，本机门禁、镜像构建与 GitHub Actions 都**不需要**仓库凭证。
+- **P4 已完成**（PR #44）：bmf `1.1-SNAPSHOT` 已发布到 `repo.yangdy.com/snapshots`；根 pom 加了仓库声明。仓库匿名可读，本机门禁、镜像构建与 GitHub Actions 都**不需要**仓库凭证。
 - **下一步**：B1（继承与查找）与 B2（类加载与打包），完成后一个纯文档 PR 更新本节与计划状态。
 - **遗留 / 需总控决定**：bmf 经 `jdk21-parent` 带出 compile 依赖（logback-classic、guava、commons-lang3、fastjson2、hutool-all），R1 引入 bmf 前须在 bmf 侧处理（platform-spi #101，建议随 B6）。
 - **需要用户处理**：无。
