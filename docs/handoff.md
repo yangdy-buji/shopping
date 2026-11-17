@@ -6,29 +6,35 @@
 
 ## 平台 SPI 计划进度（`docs/plans/platform-spi-master.md`）
 
-设计变更 `docs/design-changes/platform-spi.md`。
+设计变更 `docs/design-changes/platform-spi.md`；bmf 的改动见 `~/works/bmf/CHANGELOG.md`。
+
+**当前进度**
 
 - **泳道 A 业务身份**：A1 `shop-spi-base`（PR #43）、A2 业务身份注册表与解析器（platform-config `BizIdentityApi`，表 biz_identity 预置 6 个身份，后台只读列表 `/api/admin/v1/system/biz-identities`，PR #48）已完成；A3 订单写入 `biz_code`（迁移 V202612229010 加列并回填，落单逐子单 `BizIdentityApi.resolve`，六个交易事件末尾加 `bizCode`、保留旧签名构造器，订单查询视图带 bizCode，PR #49）已完成。下一步 A4–A6 下游单据带 `biz_code`：子单级取值用 `OrderPaid` / `OrderClosed` 等子单事件或 `trade_order.biz_code`，不要用父单级 `OrderCreated` / `OrderAddressChanged` 的 bizCode（取公共祖先，platform-spi #11）。遗留：platform-spi #3——契约值对象 Money、Quantity 在 `com.yuanyuan.common` 包，运行时共享白名单不能只放行 `com.yuanyuan.spi.`（R 泳道定）；#5、#10——库存加供应商仓类型（S1）时取值须叫 `SUPPLIER`，且须把仓类型带进 `WarehouseBrief` / 预演结果，交易落单才能从 null 改为 `ShipNodeType.parse(type)`（否则直发单落成 self.vsmall.2c）；#8——业务身份列表暂用 system:config 权限，R6 编辑界面再定专用权限码；#11 父单级事件取公共祖先，请总控确认。
 - **C1 短链站点 go.{base}**（2026-11-16，PR #42，设计变更 platform-spi #110）：网关新增 `go.{base}`，短码改写到后端 `/go/{短码}`（每 IP 限流、不带 Cookie），`/bio` 到买家站，其余 404；本机临时网关检查全部通过。后端短链接口在 K1，之前访问短码得到应用的 404。dev 未开域名方式，dev 上只有旧端口 `/go/` 可验。
 - **C2 单机防洪**（2026-11-17，PR #47，设计变更 platform-spi #111）：网关把买家站动态请求分成浏览桶与交易桶（全站合计，`www` 与旧端口 8000 共用），浏览打满时页面返回稍后重试页、接口返回 JSON 429（带 `Retry-After`），交易仍放行。缺省 100r/s / 200r/s 是按本机压测拐点推算的保守值，类生产压测后按 `docs/runbook/prod-docker.md`「防洪」重定。
-- **C 下一步**：泳道 C 完成；K1 按 `/go/{code}` 实现短链接口。
-- **需要你处理**：类生产压测后确认防洪阈值；Cloudflare 为 `www` 配按 IP 限流与机器人控制（全站桶不按 IP，单 IP 抓取靠 WAF）；Cloudflare 加 `go` 的 A 记录（橙云，见 `docs/runbook/domains.md` 第 5 节）；本机用域名方式访问时 SwitchHosts 方案补上 `go.*` 主机名（`gen-local-certs.sh` 打印的 hosts 行已包含）。
+- **泳道 B（bmf 仓库）**：P2 基线（bmf master `cf84822`）、P4 制品分发（PR #44）、B1 继承与查找（`0b00048`）、B2 类加载与打包（`97b8c15`）、platform-spi #101 传递依赖外溢（`6fc4dcf`）、B3 故障隔离（`cdd92c5`）、B4 提供方与配置（`efa086b`）、共享白名单收窄（#106，`e43fbbe`）已完成；bmf master `e43fbbe` 上 `mvn -B verify` 244 个测试全过（0 失败 0 跳过）。基线 `~/works/bmf/docs/baseline-2026-11.md`。
+  - #101：`bmf`、`bmf-plugin-manager` 运行时不再带第三方库（logback-classic、guava、commons-lang3、fastjson2、hutool-all、jakarta.annotation-api 改 provided；transmittable-thread-local 改 provided，只在 `useTransmittableThreadLocal=true` 时需要宿主自带）。**远程仓库里的 `1.1-SNAPSHOT` 仍是 P4 时的旧版本（不含 B1–B4 与 #101），B6 发布 1.2.0 后 shopping 才拿得到。**
+  - B4 是新增 API（`com.yuanyuan.bmf.config`、`com.yuanyuan.bmf.provider`），shopping 侧在 R 泳道接配置源（配置文件 + `sys_config`）与业务校验。
+  - **R1 接入 bmf 时 `bmf.properties` 要配的项**（bmf 新行为全部缺省关闭，少一项就是 1.1 的行为）：
+    - `bizCodeHierarchy=domain`、`scenarioFallback=true`（B1）
+    - `bmf.plugin.manager.classLoading=self-first`、`bmf.plugin.manager.sharedPackages=com.yuanyuan.spi`（B2；契约若引用 `com.yuanyuan.common` 的值对象，见 platform-spi #3，要一并放进白名单）
+    - `invocationTimeoutMillis=<默认超时>`、`maxConcurrentPerPlugin=<每包上限>`、`wrapInvocationErrors=true`、`pluginLoadIsolation=true`（B3；超时可按 `invocationTimeoutMillis.<扩展点 code>` 覆盖，上限可按 `maxConcurrentPerPlugin.<业务包名>` 覆盖）
 
-## 平台 SPI 计划进度（bmf 泳道，2026-11-16）
+**下一步**
 
-- **P2 已完成**（bmf master `cf84822`）：bmf 在 JDK 25、Spring Boot 4.1.2 下 `mvn -B verify` 全过；起点因阿里内部 SDK 解析不到而无法构建，已最小修复。基线 `~/works/bmf/docs/baseline-2026-11.md`。
-- **P4 已完成**（PR #44）：bmf `1.1-SNAPSHOT`（从 `cf84822` 发布，不含 B1、B2）已在 `repo.yangdy.com/snapshots`；根 pom 加了仓库声明。仓库匿名可读，本机门禁、镜像构建与 GitHub Actions 都**不需要**仓库凭证。
-- **B1、B2 已完成**（bmf master `0b00048`、`97b8c15`，合并后 209 个测试全过）：域名式继承与跨包查找、场景回落、自己优先类加载与共享白名单、清单新字段。都是缺省关闭，**R1 接入 bmf 时 shopping 侧 `bmf.properties` 必须配齐这四项**，少一项就是 1.1 的行为：
-  - `bizCodeHierarchy=domain`
-  - `scenarioFallback=true`
-  - `bmf.plugin.manager.classLoading=self-first`
-  - `bmf.plugin.manager.sharedPackages=com.yuanyuan.spi`（A1 的契约包；契约若引用 `com.yuanyuan.common` 的值对象，见 platform-spi #3，要一并放进白名单）
-- **下一步**：B3（故障隔离）；B4 可与 B3 并行。
-- **遗留 / 需总控决定**：
-  - bmf 经 `jdk21-parent` 带出 compile 依赖（logback-classic、guava、commons-lang3、fastjson2、hutool-all），R1 引入 bmf 前须在 bmf 侧处理（platform-spi #101，建议随 B6）。
-  - B2 缺省父优先、白名单比规范页宽（platform-spi #103，请确认）。
-  - 给 B5：domain 模式下子身份没有实现是常态，`DefaultExtensionLoader` 每次 0 命中都打一条带全部扩展诊断的 WARN，热路径上刷日志且有开销，B5 做选择结果缓存时一并降级。
-- **需要用户处理**：无。
+- 泳道 A：A4–A6 下游单据带 `biz_code`。泳道 B：B5 调用器与观测，然后 B6 发布 1.2.0。泳道 C 已完成，K1 按 `/go/{code}` 实现短链接口。
+
+**遗留 / 需总控决定**
+
+- 泳道 A：见上方泳道 A 条目（platform-spi #3、#5、#8、#10、#11）。
+- 泳道 B：B2 缺省父优先、白名单比规范页宽（platform-spi #103，请确认；#106 已把 jakarta / javax 收窄）；#101 行状态由总控更新。
+- B3 的差异（platform-spi #104）：超时换线程后 `BmfCache`、MDC、事务等 ThreadLocal 在实现里不可见；并发上限只按业务包、没有按连接；熔断只留扩展口；`InvocationException` 到 `SpiException.Kind` 的映射在 R 泳道做。
+- 给 B5：domain 模式下子身份没有实现是常态，`DefaultExtensionLoader` 每次 0 命中都打一条带全部扩展诊断的 WARN，热路径上刷日志且有开销，B5 做选择结果缓存时一并降级；B3 已在执行器里记录每个实现所属业务包（`InvocationTarget`），B5 的调用监听可直接用。
+
+**需要用户处理**
+
+- 类生产压测后确认防洪阈值；Cloudflare 为 `www` 配按 IP 限流与机器人控制（全站桶不按 IP，单 IP 抓取靠 WAF）；Cloudflare 加 `go` 的 A 记录（橙云，见 `docs/runbook/domains.md` 第 5 节）；本机用域名方式访问时 SwitchHosts 方案补上 `go.*` 主机名（`gen-local-certs.sh` 打印的 hosts 行已包含）。
 
 ## 一、最后验证结果
 
