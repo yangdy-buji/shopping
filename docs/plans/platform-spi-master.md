@@ -273,7 +273,7 @@
 
 ### 泳道 C：网关
 
-#### C1 短链域名站点（进行中）
+#### C1 短链域名站点（已完成，PR #42）
 
 - **目标**：`go.{基础域名}` 能到达应用，只暴露短链与 link-in-bio 路径。
 - **改动范围**：`scripts/lib/deploy-common.sh`（`derive_domains`）、`deploy/docker/nginx/templates/domains.conf.template`、`scripts/test_deploy_domains.py`、`scripts/ops/gateway-domain-check.sh`、`scripts/ops/gen-local-certs.sh`、`docs/runbook/domains.md`。
