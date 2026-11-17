@@ -226,6 +226,13 @@ class LabelService {
         }
         LabelOutcome out = finish(d, version, lastPackage, lastTracking);
         count(out.success() ? "success" : "superseded", "NONE", manual, d.bizCode);
+        // worker 自动打单的订单记录（在打单的业务身份作用域内，带 MDC biz_code；平台 SPI A7，platform-spi #67）
+        log.info(
+                "label purchased: delivery={} order={} packages={} superseded={}",
+                d.deliveryNo,
+                d.orderNo,
+                bought.size(),
+                !out.success());
         if (!out.success()) {
             // 发货单在打单期间被拦截 / 改地址：作废刚买的面单
             tx.executeWithoutResult(t -> bought.forEach(no -> voids.request(s.pkg(no))));

@@ -178,3 +178,4 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 ## 平台 SPI 计划 A7（变更 platform-spi #60、#62、#63）
 - `FulfillCommand` 只保留规范构造器；九个履约事件同
 - `LabelService`：打单期间 MDC `biz_code`（发货单身份）；指标 `shop_label_attempts{outcome, reason, mode, biz}`
+- 打单成功 INFO `label purchased: delivery=… order=…`（worker 自动打单的订单记录，带 MDC biz_code，platform-spi #67）
