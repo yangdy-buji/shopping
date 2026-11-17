@@ -42,12 +42,14 @@ public final class BrokenEchoProvider implements EchoProvider {
 
     @Override
     public String probe(CallContext ctx) {
-        boolean own = Thread.currentThread().getContextClassLoader() == getClass().getClassLoader();
+        boolean own =
+                Thread.currentThread().getContextClassLoader() == getClass().getClassLoader();
         return "tccl=" + (own ? "own" : "other")
                 + ";bizCode=" + MDC.get("bizCode")
                 + ";biz=" + ctx.biz().identity().code()
                 + ";connection=" + ctx.connection().connectionId()
-                + ";credential=" + ctx.credentials().get("api-key").map(v -> "present").orElse("absent")
+                + ";credential="
+                + ctx.credentials().get("api-key").map(v -> "present").orElse("absent")
                 + ";setting=" + ctx.setting("statementDescriptor").orElse("-");
     }
 }

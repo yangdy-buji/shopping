@@ -45,16 +45,17 @@ import org.testcontainers.mysql.MySQLContainer;
  *   <li>指标 shop.spi.calls 带 plugin、biz 标签；另覆盖熔断与「未发出」、调用期间的类加载器与 MDC、按身份链选包里的业务扩展。
  * </ul>
  */
-@SpringBootTest(properties = {
-    "spring.flyway.enabled=true",
-    "management.server.port=0",
-    "shop.biz.identities[vsmall.2c].capabilities.test-echo.providers[0]=beta",
-    "shop.biz.identities[vsmall.2c].capabilities.test-echo.settings.beta.connection=beta-main",
-    "shop.biz.connections.beta-main.provider=beta",
-    "shop.biz.connections.beta-main.credential-ref=env:SHOP_TEST_ECHO_KEY",
-    "SHOP_TEST_ECHO_KEY=test-only-key",
-    "shop.channel.breaker.slow.minimum-calls=2",
-})
+@SpringBootTest(
+        properties = {
+            "spring.flyway.enabled=true",
+            "management.server.port=0",
+            "shop.biz.identities[vsmall.2c].capabilities.test-echo.providers[0]=beta",
+            "shop.biz.identities[vsmall.2c].capabilities.test-echo.settings.beta.connection=beta-main",
+            "shop.biz.connections.beta-main.provider=beta",
+            "shop.biz.connections.beta-main.credential-ref=env:SHOP_TEST_ECHO_KEY",
+            "SHOP_TEST_ECHO_KEY=test-only-key",
+            "shop.channel.breaker.slow.minimum-calls=2",
+        })
 @ActiveProfiles({"web", "test"})
 @Import(SpiRuntimeIsolationIntegrationTest.Infra.class)
 class SpiRuntimeIsolationIntegrationTest {
@@ -126,7 +127,8 @@ class SpiRuntimeIsolationIntegrationTest {
         return BizContext.of(code);
     }
 
-    private String echo(String code, String bizCode, java.util.function.BiFunction<EchoProvider, CallContext, String> call) {
+    private String echo(
+            String code, String bizCode, java.util.function.BiFunction<EchoProvider, CallContext, String> call) {
         return spi.provider(EchoProvider.class, biz(bizCode)).byCode(code).call(call);
     }
 
@@ -193,11 +195,23 @@ class SpiRuntimeIsolationIntegrationTest {
         assertThat(r.value()).isEqualTo("beta:order-1");
 
         assertThat(meters.get("shop.spi.calls")
-                        .tags("spi", "EchoProvider", "plugin", "test-beta", "biz", "dropship.self.vsmall.2c", "outcome", "success")
+                        .tags(
+                                "spi",
+                                "EchoProvider",
+                                "plugin",
+                                "test-beta",
+                                "biz",
+                                "dropship.self.vsmall.2c",
+                                "outcome",
+                                "success")
                         .counter()
                         .count())
                 .isGreaterThanOrEqualTo(1.0);
-        assertThat(meters.get("shop.spi.duration").tags("plugin", "test-beta").timer().count()).isGreaterThanOrEqualTo(1);
+        assertThat(meters.get("shop.spi.duration")
+                        .tags("plugin", "test-beta")
+                        .timer()
+                        .count())
+                .isGreaterThanOrEqualTo(1);
         // 根身份没有绑定：不默认成任何提供方
         assertThatThrownBy(() -> spi.provider(EchoProvider.class, biz("2c")).call((p, c) -> p.echo(c, "x")))
                 .isInstanceOf(SpiException.class)
@@ -208,10 +222,12 @@ class SpiRuntimeIsolationIntegrationTest {
     void callsRunWithThePackageClassLoaderTheCallerMdcAndTheConnectionCredentials() {
         org.slf4j.MDC.put("trace_id", "it-trace");
         try {
-            String probe = spi.provider(EchoProvider.class, biz("dropship.self.vsmall.2c")).call(EchoProvider::probe);
+            String probe = spi.provider(EchoProvider.class, biz("dropship.self.vsmall.2c"))
+                    .call(EchoProvider::probe);
             assertThat(probe)
-                    .isEqualTo("tccl=own;bizCode=dropship.self.vsmall.2c;biz=dropship.self.vsmall.2c;connection=beta-main;"
-                            + "credential=present;setting=-");
+                    .isEqualTo(
+                            "tccl=own;bizCode=dropship.self.vsmall.2c;biz=dropship.self.vsmall.2c;connection=beta-main;"
+                                    + "credential=present;setting=-");
         } finally {
             org.slf4j.MDC.clear();
         }
@@ -228,14 +244,19 @@ class SpiRuntimeIsolationIntegrationTest {
                 .isInstanceOf(SpiException.class)
                 .satisfies(e -> assertThat(((SpiException) e).notSent()).isTrue());
         assertThat(spi.isAccepting(EchoProvider.class, "alpha", null)).isTrue();
-        assertThat(meters.get("shop.channel.breaker.state").tag("channel", "slow").gauge().value()).isEqualTo(2.0);
+        assertThat(meters.get("shop.channel.breaker.state")
+                        .tag("channel", "slow")
+                        .gauge()
+                        .value())
+                .isEqualTo(2.0);
     }
 
     @Test
     void businessExtensionsInAPackageAreFoundAlongTheIdentityChain() {
         assertThat(spi.ext(GreetingExt.class, biz("dropship.self.vsmall.2c")).first(e -> e.greet("ann")))
                 .contains("alpha greets ann");
-        assertThat(spi.ext(GreetingExt.class, biz("2c")).first(e -> e.greet("ann"))).isEmpty();
+        assertThat(spi.ext(GreetingExt.class, biz("2c")).first(e -> e.greet("ann")))
+                .isEmpty();
         assertThat(meters.get("shop.spi.calls")
                         .tags("spi", "GreetingExt", "plugin", "test-alpha", "biz", "dropship.self.vsmall.2c")
                         .counter()

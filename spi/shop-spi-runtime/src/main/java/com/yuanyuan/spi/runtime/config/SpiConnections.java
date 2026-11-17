@@ -98,10 +98,12 @@ public final class SpiConnections {
                         true,
                         new ConnectionSettings(providerCode, null, null, null, null, null));
             }
-            throw new SpiException(SpiException.Kind.INVALID_REQUEST, "unknown connection " + id + " for " + providerCode);
+            throw new SpiException(
+                    SpiException.Kind.INVALID_REQUEST, "unknown connection " + id + " for " + providerCode);
         }
         if (!Objects.equals(settings.provider(), providerCode)) {
-            throw new SpiException(SpiException.Kind.INVALID_REQUEST,
+            throw new SpiException(
+                    SpiException.Kind.INVALID_REQUEST,
                     "connection " + id + " belongs to " + settings.provider() + ", not " + providerCode);
         }
         return new Resolved(

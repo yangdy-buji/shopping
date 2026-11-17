@@ -29,8 +29,10 @@ class CredentialRefsTest {
 
     @Test
     void secretPathMapsToTheVariableInjectedByTheDeployScript() {
-        assertThat(CredentialRefs.secretVariable("secret:prod/stripe/vsmall")).isEqualTo("SHOP_SECRET_PROD_STRIPE_VSMALL");
-        assertThat(CredentialRefs.secretVariable("secret:/dev/easy-post.main/")).isEqualTo("SHOP_SECRET_DEV_EASY_POST_MAIN");
+        assertThat(CredentialRefs.secretVariable("secret:prod/stripe/vsmall"))
+                .isEqualTo("SHOP_SECRET_PROD_STRIPE_VSMALL");
+        assertThat(CredentialRefs.secretVariable("secret:/dev/easy-post.main/"))
+                .isEqualTo("SHOP_SECRET_DEV_EASY_POST_MAIN");
         assertThat(refs.resolve("secret:prod/stripe/vsmall")).contains("sk_live_2");
         assertThat(refs.resolve("secret:prod/stripe/s1024")).isEmpty();
     }

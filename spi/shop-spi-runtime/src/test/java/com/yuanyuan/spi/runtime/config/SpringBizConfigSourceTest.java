@@ -25,8 +25,7 @@ class SpringBizConfigSourceTest {
                         "stripe-vsmall")
                 // 加方括号的写法：身份编码整体作为键
                 .withProperty("shop.biz.identities[self.vsmall.2c].settings.returnAddressId", "1")
-                .withProperty(
-                        "shop.biz.identities[dropship.self.vsmall.2c].capabilities.supply.providers[0]", "cj");
+                .withProperty("shop.biz.identities[dropship.self.vsmall.2c].capabilities.supply.providers[0]", "cj");
     }
 
     @Test

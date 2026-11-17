@@ -110,7 +110,10 @@ public class SpiRuntimeProperties {
     /** 共享白名单：{@link #SHARED_PACKAGES} 加上 {@link #sharedPackages}。 */
     public List<String> effectiveSharedPackages() {
         List<String> all = new ArrayList<>(SHARED_PACKAGES);
-        sharedPackages.stream().filter(s -> s != null && !s.isBlank()).map(String::trim).forEach(all::add);
+        sharedPackages.stream()
+                .filter(s -> s != null && !s.isBlank())
+                .map(String::trim)
+                .forEach(all::add);
         return List.copyOf(all);
     }
 }

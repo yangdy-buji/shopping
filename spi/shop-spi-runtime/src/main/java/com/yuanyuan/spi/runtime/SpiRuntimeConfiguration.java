@@ -86,7 +86,8 @@ public class SpiRuntimeConfiguration {
     static void validate(SpiRuntimeProperties p) {
         if (p.getProviderTimeoutMs() <= 0 || p.getExtensionTimeoutMs() <= 0) {
             // 0 会关掉超时，连带关掉调用期间的线程与类加载器切换（SPI 规范页「第二层」要求每个调用都有超时）
-            throw new IllegalArgumentException("shop.spi.provider-timeout-ms and extension-timeout-ms must be positive");
+            throw new IllegalArgumentException(
+                    "shop.spi.provider-timeout-ms and extension-timeout-ms must be positive");
         }
         p.getTimeoutMs().forEach((code, ms) -> {
             if (ms == null || ms <= 0) {
@@ -99,7 +100,8 @@ public class SpiRuntimeConfiguration {
     SpiPackages spiPackages(SpiRuntimeProperties properties, ObjectProvider<Clock> clock) {
         validate(properties);
         applyProcessParameters();
-        boolean temporary = properties.getWorkDir() == null || properties.getWorkDir().isBlank();
+        boolean temporary =
+                properties.getWorkDir() == null || properties.getWorkDir().isBlank();
         Path work;
         try {
             work = temporary
@@ -132,8 +134,11 @@ public class SpiRuntimeConfiguration {
                 capabilities.forEach((capability, value) -> {
                     if (value instanceof Map<?, ?> cap && cap.get("settings") instanceof Map<?, ?> settings) {
                         settings.forEach((code, s) -> {
-                            if (s instanceof Map<?, ?> m && m.get("connection") instanceof String id && !connections.exists(id)) {
-                                violations.add(identity + ": " + capability + "." + code + " uses unknown connection " + id);
+                            if (s instanceof Map<?, ?> m
+                                    && m.get("connection") instanceof String id
+                                    && !connections.exists(id)) {
+                                violations.add(
+                                        identity + ": " + capability + "." + code + " uses unknown connection " + id);
                             }
                         });
                     }
@@ -168,14 +173,15 @@ public class SpiRuntimeConfiguration {
         List<BusinessPlugin> platform = platformPlugins.orderedStream().toList();
         platform.forEach(p -> p.initialize(EnvEnum.UNKNOWN, BmfInvoker.getParameters()));
         Map<String, String> pluginLabels = new java.util.concurrent.ConcurrentHashMap<>();
-        SpiMetrics metrics = new SpiMetrics(registry, name -> pluginLabels.computeIfAbsent(name, n -> packages.manager()
-                .snapshot()
-                .activePlugins()
-                .stream()
-                .filter(l -> l.plugins().stream().anyMatch(b -> n.equals(b.getName())))
-                .map(l -> l.coordinate().code())
-                .findFirst()
-                .orElse(n)));
+        SpiMetrics metrics = new SpiMetrics(
+                registry,
+                name -> pluginLabels.computeIfAbsent(
+                        name,
+                        n -> packages.manager().snapshot().activePlugins().stream()
+                                .filter(l -> l.plugins().stream().anyMatch(b -> n.equals(b.getName())))
+                                .map(l -> l.coordinate().code())
+                                .findFirst()
+                                .orElse(n)));
         ExtensionInvoker extensions = ExtensionInvoker.builder()
                 .parameters(params)
                 .selector(new PackagesAndPlatformSelector(packages, platform))

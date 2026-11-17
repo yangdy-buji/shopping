@@ -69,7 +69,10 @@ public final class CredentialRefs {
     /** {@code secret:prod/stripe/vsmall} → {@code SHOP_SECRET_PROD_STRIPE_VSMALL}。 */
     static String secretVariable(String ref) {
         String path = ref.trim().substring(SECRET.length());
-        return "SHOP_SECRET_" + path.replaceAll("[^A-Za-z0-9]+", "_").replaceAll("^_+|_+$", "").toUpperCase(Locale.ROOT);
+        return "SHOP_SECRET_"
+                + path.replaceAll("[^A-Za-z0-9]+", "_")
+                        .replaceAll("^_+|_+$", "")
+                        .toUpperCase(Locale.ROOT);
     }
 
     private Optional<String> read(String name) {

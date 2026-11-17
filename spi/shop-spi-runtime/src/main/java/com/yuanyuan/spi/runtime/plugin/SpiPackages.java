@@ -46,15 +46,16 @@ public final class SpiPackages implements AutoCloseable {
     private final Clock clock;
     private final Map<String, PackageStatus> statuses = Collections.synchronizedMap(new LinkedHashMap<>());
     /** 每个已加载包里的提供方（按加载实例缓存，包被停用或换版本后自然不再出现在快照里）。 */
-    private final Map<LoadedPlugin, List<ProviderEntry>> discovered = Collections.synchronizedMap(new IdentityHashMap<>());
+    private final Map<LoadedPlugin, List<ProviderEntry>> discovered =
+            Collections.synchronizedMap(new IdentityHashMap<>());
 
     private volatile Catalog catalog = Catalog.EMPTY;
     private final Path workDir;
     private volatile boolean deleteWorkDirOnClose;
 
     public SpiPackages(Path workDir, List<String> sharedPackages, Clock clock) {
-        this.manager = new DefaultPluginManager(new PluginManagerProperties(
-                true, false, "127.0.0.1", 0, workDir, "", true, sharedPackages));
+        this.manager = new DefaultPluginManager(
+                new PluginManagerProperties(true, false, "127.0.0.1", 0, workDir, "", true, sharedPackages));
         this.clock = clock;
         this.workDir = workDir;
     }
@@ -70,7 +71,8 @@ public final class SpiPackages implements AutoCloseable {
         manager.close();
         if (deleteWorkDirOnClose && Files.isDirectory(workDir)) {
             try (Stream<Path> walk = Files.walk(workDir)) {
-                walk.sorted(java.util.Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+                walk.sorted(java.util.Comparator.reverseOrder())
+                        .forEach(p -> p.toFile().delete());
             } catch (IOException e) {
                 log.debug("cannot delete SPI work directory {}", workDir, e);
             }
@@ -90,19 +92,28 @@ public final class SpiPackages implements AutoCloseable {
                 PackageStatus status = loadOne(source);
                 statuses.put(status.code(), status);
                 if (status.state() == PackageStatus.State.FAILED) {
-                    log.warn("SPI package {} ({}) failed to load: {}", status.code(), source.getFileName(), status.error());
+                    log.warn(
+                            "SPI package {} ({}) failed to load: {}",
+                            status.code(),
+                            source.getFileName(),
+                            status.error());
                     if (status.critical()) {
                         criticalFailures.add(status.code() + ": " + status.error());
                     }
                 } else {
-                    log.info("SPI package {} {} active, providers {}", status.code(), status.version(), status.providers());
+                    log.info(
+                            "SPI package {} {} active, providers {}",
+                            status.code(),
+                            status.version(),
+                            status.providers());
                 }
             }
         } finally {
             thread.setContextClassLoader(previous);
         }
         if (!criticalFailures.isEmpty()) {
-            throw new IllegalStateException("critical SPI package failed to load: " + String.join("; ", criticalFailures));
+            throw new IllegalStateException(
+                    "critical SPI package failed to load: " + String.join("; ", criticalFailures));
         }
         return this;
     }
@@ -116,7 +127,11 @@ public final class SpiPackages implements AutoCloseable {
             return failed(sourceName, null, sourceName, PackageManifest.empty(), message(e));
         }
         if (manifest.code() != null && statuses.containsKey(manifest.code())) {
-            return failed(manifest.code() + "@" + sourceName, null, sourceName, manifest,
+            return failed(
+                    manifest.code() + "@" + sourceName,
+                    null,
+                    sourceName,
+                    manifest,
                     "duplicate package code " + manifest.code() + " (already loaded from "
                             + statuses.get(manifest.code()).source() + ")");
         }
@@ -124,17 +139,20 @@ public final class SpiPackages implements AutoCloseable {
         try {
             result = manager.install(source, true);
         } catch (Throwable e) { // 构造器、静态初始化的 Error（ServiceConfigurationError、LinkageError）不在插件管理的捕获范围
-            return failed(manifest.code() == null ? sourceName : manifest.code(), null, sourceName, manifest, message(e));
+            return failed(
+                    manifest.code() == null ? sourceName : manifest.code(), null, sourceName, manifest, message(e));
         }
         if (!result.success()) {
-            String code = result.plugin() != null ? result.plugin().code()
+            String code = result.plugin() != null
+                    ? result.plugin().code()
                     : manifest.code() != null ? manifest.code() : sourceName;
             String version = result.plugin() == null ? null : result.plugin().version();
             return failed(code, version, sourceName, manifest, result.message());
         }
         String code = result.plugin().code();
         String version = result.plugin().version();
-        LoadedPlugin loaded = manager.snapshot().activePlugin(new PluginCode(code)).orElse(null);
+        LoadedPlugin loaded =
+                manager.snapshot().activePlugin(new PluginCode(code)).orElse(null);
         if (loaded == null) {
             return failed(code, version, sourceName, manifest, "package is not active after enable");
         }
@@ -142,10 +160,18 @@ public final class SpiPackages implements AutoCloseable {
             List<ProviderEntry> providers = discover(loaded, manifest);
             discovered.put(loaded, providers);
             refreshCatalog();
-            return new PackageStatus(code, version, sourceName, manifest.type(), manifest.critical(),
+            return new PackageStatus(
+                    code,
+                    version,
+                    sourceName,
+                    manifest.type(),
+                    manifest.critical(),
                     PackageStatus.State.ACTIVE,
-                    providers.stream().map(p -> p.instance().getClass().getSimpleName() + ":" + p.code()).toList(),
-                    null, clock.instant());
+                    providers.stream()
+                            .map(p -> p.instance().getClass().getSimpleName() + ":" + p.code())
+                            .toList(),
+                    null,
+                    clock.instant());
         } catch (Throwable e) {
             manager.disable(new PluginCode(code));
             discovered.remove(loaded);
@@ -173,10 +199,16 @@ public final class SpiPackages implements AutoCloseable {
                     Optional<ProviderEntry> clash = catalog.find(contract, code);
                     if (clash.isPresent()) {
                         throw new IllegalStateException("provider " + code + " of " + contract.getSimpleName()
-                                + " is already provided by package " + clash.get().packageCode());
+                                + " is already provided by package "
+                                + clash.get().packageCode());
                     }
                 }
-                out.add(new ProviderEntry(code, provider, loaded.coordinate().code(), loaded.coordinate().version(), loader));
+                out.add(new ProviderEntry(
+                        code,
+                        provider,
+                        loaded.coordinate().code(),
+                        loaded.coordinate().version(),
+                        loader));
             }
             return List.copyOf(out);
         } finally {
@@ -185,8 +217,16 @@ public final class SpiPackages implements AutoCloseable {
     }
 
     private PackageStatus failed(String code, String version, String source, PackageManifest manifest, String error) {
-        return new PackageStatus(code, version, source, manifest.type(), manifest.critical(),
-                PackageStatus.State.FAILED, List.of(), error, clock.instant());
+        return new PackageStatus(
+                code,
+                version,
+                source,
+                manifest.type(),
+                manifest.critical(),
+                PackageStatus.State.FAILED,
+                List.of(),
+                error,
+                clock.instant());
     }
 
     private static List<Path> sources(Path dir) {
@@ -196,7 +236,8 @@ public final class SpiPackages implements AutoCloseable {
         }
         try (Stream<Path> children = Files.list(dir)) {
             return children.filter(p -> !p.getFileName().toString().startsWith("."))
-                    .filter(p -> Files.isDirectory(p) || p.getFileName().toString().endsWith(".zip"))
+                    .filter(p ->
+                            Files.isDirectory(p) || p.getFileName().toString().endsWith(".zip"))
                     .sorted()
                     .toList();
         } catch (IOException e) {
@@ -209,7 +250,9 @@ public final class SpiPackages implements AutoCloseable {
         while (root.getCause() != null && root.getCause() != root) {
             root = root.getCause();
         }
-        String text = root.getMessage() == null ? root.getClass().getName() : root.getClass().getSimpleName() + ": " + root.getMessage();
+        String text = root.getMessage() == null
+                ? root.getClass().getName()
+                : root.getClass().getSimpleName() + ": " + root.getMessage();
         return text.length() > 500 ? text.substring(0, 500) : text;
     }
 
@@ -245,7 +288,8 @@ public final class SpiPackages implements AutoCloseable {
     /** 停用一个包（R6 的启停入口用）：之后的调用不再选中它的提供方与扩展实现。 */
     public boolean disable(String code) {
         PluginOperationResult r = manager.disable(new PluginCode(code));
-        statuses.computeIfPresent(code, (k, s) -> s.withState(PackageStatus.State.DISABLED, s.error(), clock.instant()));
+        statuses.computeIfPresent(
+                code, (k, s) -> s.withState(PackageStatus.State.DISABLED, s.error(), clock.instant()));
         refreshCatalog();
         return r.success();
     }

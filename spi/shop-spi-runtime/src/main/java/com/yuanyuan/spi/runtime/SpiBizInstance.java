@@ -18,7 +18,8 @@ public final class SpiBizInstance implements BizInstance {
     private SpiBizInstance(BizContext biz, String breakerName) {
         this.biz = Objects.requireNonNull(biz, "biz");
         this.breakerName = breakerName;
-        BizInstanceId instanceId = new BizInstanceId(biz.identity().code(), biz.documentNo() == null ? "" : biz.documentNo())
+        BizInstanceId instanceId = new BizInstanceId(
+                        biz.identity().code(), biz.documentNo() == null ? "" : biz.documentNo())
                 .withScenarios(biz.scenes());
         if (biz.traceId() != null) {
             instanceId.withTraceId(biz.traceId());

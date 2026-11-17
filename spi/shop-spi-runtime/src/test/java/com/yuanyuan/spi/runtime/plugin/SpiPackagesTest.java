@@ -26,7 +26,8 @@ class SpiPackagesTest {
     }
 
     private void ok(Path plugins, String code, String providerCode) {
-        TestPackages.in(plugins).code(code)
+        TestPackages.in(plugins)
+                .code(code)
                 .plainBusinessPlugin("p." + code.replace('-', '_'))
                 .pingProvider("p." + code.replace('-', '_'), providerCode, "", "return \"charged\";")
                 .property("plugin.type=connector")
@@ -62,7 +63,8 @@ class SpiPackagesTest {
     void aFailingNonCriticalPackageIsMarkedFailedAndOthersStillLoad() throws Exception {
         Path plugins = plugins();
         ok(plugins, "pkg-a", "a");
-        TestPackages.in(plugins).code("pkg-init")
+        TestPackages.in(plugins)
+                .code("pkg-init")
                 .source("p.init.Plugin", """
                         package p.init;
                         public class Plugin extends com.yuanyuan.bmf.plugin.BusinessPlugin {
@@ -74,9 +76,14 @@ class SpiPackagesTest {
                 .service("com.yuanyuan.bmf.plugin.BusinessPlugin", "p.init.Plugin")
                 .build("pkg-init");
         // 提供方的静态初始化抛 Error：插件管理只捕获 RuntimeException，这里也只能标这个包失败
-        TestPackages.in(plugins).code("pkg-error")
+        TestPackages.in(plugins)
+                .code("pkg-error")
                 .plainBusinessPlugin("p.err")
-                .pingProvider("p.err", "err", "if (Boolean.TRUE) throw new ExceptionInInitializerError(\"boom\");", "return null;")
+                .pingProvider(
+                        "p.err",
+                        "err",
+                        "if (Boolean.TRUE) throw new ExceptionInInitializerError(\"boom\");",
+                        "return null;")
                 .build("pkg-error");
 
         SpiPackages packages = packages().load(plugins);
@@ -93,7 +100,8 @@ class SpiPackagesTest {
     void aFailingCriticalPackageFailsTheWholeLoad() throws Exception {
         Path plugins = plugins();
         ok(plugins, "pkg-a", "a");
-        TestPackages.in(plugins).code("pkg-pay")
+        TestPackages.in(plugins)
+                .code("pkg-pay")
                 .pingProvider("p.pay", "pay", "", "return null;")
                 .property("plugin.critical=true")
                 .build("pkg-pay"); // 没有 BusinessPlugin：插件管理拒绝加载
@@ -108,18 +116,18 @@ class SpiPackagesTest {
     void rejectsContractVersionsOutsideTheDeclaredRangeAndDuplicateProviderCodes() throws Exception {
         Path plugins = plugins();
         ok(plugins, "pkg-a", "a");
-        TestPackages.in(plugins).code("pkg-old")
+        TestPackages.in(plugins)
+                .code("pkg-old")
                 .plainBusinessPlugin("p.old")
                 .pingProvider("p.old", "old", "", "return null;")
                 .property("plugin.spiRequires=shop-spi-ping:[2.0,3.0)")
                 .build("pkg-old");
-        TestPackages.in(plugins).code("pkg-dup")
+        TestPackages.in(plugins)
+                .code("pkg-dup")
                 .plainBusinessPlugin("p.dup")
                 .pingProvider("p.dup", "a", "", "return null;")
                 .build("pkg-dup");
-        TestPackages.in(plugins).code("pkg-a")
-                .plainBusinessPlugin("p.again")
-                .build("pkg-a-copy");
+        TestPackages.in(plugins).code("pkg-a").plainBusinessPlugin("p.again").build("pkg-a-copy");
 
         SpiPackages packages = packages().load(plugins);
 
@@ -130,7 +138,11 @@ class SpiPackagesTest {
             assertThat(s.error()).contains("duplicate package code pkg-a");
         });
         assertThat(packages.status("pkg-a").orElseThrow().state()).isEqualTo(PackageStatus.State.ACTIVE);
-        assertThat(packages.catalog().find(PingProvider.class, "a").orElseThrow().packageCode()).isEqualTo("pkg-a");
+        assertThat(packages.catalog()
+                        .find(PingProvider.class, "a")
+                        .orElseThrow()
+                        .packageCode())
+                .isEqualTo("pkg-a");
     }
 
     @Test

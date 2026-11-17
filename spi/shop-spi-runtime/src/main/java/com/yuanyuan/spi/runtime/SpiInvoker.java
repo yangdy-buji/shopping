@@ -136,7 +136,9 @@ public final class SpiInvoker {
 
     /** 熔断名：{@code <code>[-<分组>][@<非默认连接>]}（平台 SPI 计划波次 5「熔断与指标连续」）。 */
     static String breakerName(String code, String group, String connectionId, boolean defaultConnection) {
-        return code + (group == null || group.isBlank() ? "" : "-" + group) + (defaultConnection ? "" : "@" + connectionId);
+        return code
+                + (group == null || group.isBlank() ? "" : "-" + group)
+                + (defaultConnection ? "" : "@" + connectionId);
     }
 
     List<String> boundCodes(Class<?> contract, BizContext biz) {
@@ -146,29 +148,39 @@ public final class SpiInvoker {
     String primaryCode(Class<?> contract, BizContext biz) {
         List<String> codes = boundCodes(contract, biz);
         if (codes.isEmpty()) {
-            throw new SpiException(SpiException.Kind.UNSUPPORTED, "no provider bound for " + capabilityOf(contract)
-                    + " along the identity chain of " + biz.identity().code());
+            throw new SpiException(
+                    SpiException.Kind.UNSUPPORTED,
+                    "no provider bound for " + capabilityOf(contract) + " along the identity chain of "
+                            + biz.identity().code());
         }
         return codes.getFirst();
     }
 
     <P extends CapabilityProvider, R> ProviderResult<R> invoke(
-            Class<P> contract, BizContext biz, String code, String explicitConnection, BiFunction<P, CallContext, R> callback) {
+            Class<P> contract,
+            BizContext biz,
+            String code,
+            String explicitConnection,
+            BiFunction<P, CallContext, R> callback) {
         String capability = capabilityOf(contract);
         ProviderEntry entry = packages.catalog()
                 .find(contract, code)
-                .orElseThrow(() -> new SpiException(SpiException.Kind.UNSUPPORTED,
-                        "provider " + code + " of " + capability + " is not available"));
+                .orElseThrow(() -> new SpiException(
+                        SpiException.Kind.UNSUPPORTED, "provider " + code + " of " + capability + " is not available"));
         Map<String, Object> identitySettings =
                 config.config(biz.identity().code()).getMap("capabilities", capability, "settings", code);
         String identityConnection = identitySettings.get("connection") instanceof String s ? s : null;
-        SpiConnections.Resolved connection = connections.resolve(capability, code, explicitConnection, identityConnection);
+        SpiConnections.Resolved connection =
+                connections.resolve(capability, code, explicitConnection, identityConnection);
         String connectionId = connection.ref().connectionId();
         CallContext ctx = new CallContext(
                 biz,
                 connection.ref(),
                 new RefCredentialAccessor(
-                        connectionId, connection.settings().credentialRef(), connection.settings().credentials(), credentialRefs),
+                        connectionId,
+                        connection.settings().credentialRef(),
+                        connection.settings().credentials(),
+                        credentialRefs),
                 tokens.scoped(code, connectionId),
                 CallBudget.unlimited(),
                 settings(connection.settings().settings(), identitySettings),
@@ -221,7 +233,12 @@ public final class SpiInvoker {
         private final String connectionId;
         private final boolean defaultConnection;
 
-        Operations(Class<?> contract, ProviderEntry entry, BizContext biz, String connectionId, boolean defaultConnection) {
+        Operations(
+                Class<?> contract,
+                ProviderEntry entry,
+                BizContext biz,
+                String connectionId,
+                boolean defaultConnection) {
             this.contract = contract;
             this.entry = entry;
             this.biz = biz;
@@ -275,11 +292,21 @@ public final class SpiInvoker {
                 throw SpiExceptions.forProvider(e, operation);
             } finally {
                 String outcome = SpiExceptions.outcome(failure);
-                metrics.record(contract.getSimpleName(), entry.packageCode(), biz.identity().code(), outcome,
+                metrics.record(
+                        contract.getSimpleName(),
+                        entry.packageCode(),
+                        biz.identity().code(),
+                        outcome,
                         System.nanoTime() - start);
                 if (failure != null) {
-                    log.info("SPI call {} provider={} package={} connection={} biz={} outcome={}", operation,
-                            entry.code(), entry.packageCode(), connectionId, biz.identity().code(), outcome);
+                    log.info(
+                            "SPI call {} provider={} package={} connection={} biz={} outcome={}",
+                            operation,
+                            entry.code(),
+                            entry.packageCode(),
+                            connectionId,
+                            biz.identity().code(),
+                            outcome);
                 }
             }
         }

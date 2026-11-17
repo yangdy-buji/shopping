@@ -58,7 +58,9 @@ public final class ExtCall<E> {
 
     /** 依次执行，返回第一个非空结果。 */
     public <R> Optional<R> firstNonNull(SpiCallback<E, R> callback) {
-        return execute(callback, t -> t.getReturnValue() != null).stream().findFirst().map(Trace::getReturnValue);
+        return execute(callback, t -> t.getReturnValue() != null).stream()
+                .findFirst()
+                .map(Trace::getReturnValue);
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
@@ -68,8 +70,12 @@ public final class ExtCall<E> {
         try {
             Execution<Spi, R> execution;
             try {
-                execution = executor.doReduceExecute((Class) point, instance, new SpiInvokeContext(method, null, instance),
-                        (SpiCallback) callback, breaker);
+                execution = executor.doReduceExecute(
+                        (Class) point,
+                        instance,
+                        new SpiInvokeContext(method, null, instance),
+                        (SpiCallback) callback,
+                        breaker);
             } finally {
                 BmfCache.instance().clear();
             }

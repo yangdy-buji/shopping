@@ -26,7 +26,8 @@ import org.slf4j.MDC;
 class ShopInvocationGuardTest {
 
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
-    private final ClassLoader pluginLoader = new URLClassLoader("test-plugin", new URL[0], getClass().getClassLoader());
+    private final ClassLoader pluginLoader =
+            new URLClassLoader("test-plugin", new URL[0], getClass().getClassLoader());
     private final ShopInvocationGuard guard = new ShopInvocationGuard(
             BmfOptions.of(Map.of(
                     "invocationTimeoutMillis", "1000",
@@ -64,11 +65,13 @@ class ShopInvocationGuardTest {
                     return "late";
                 }))
                 .isInstanceOf(InvocationException.class)
-                .satisfies(e -> assertThat(((InvocationException) e).kind()).isEqualTo(InvocationException.Kind.TIMEOUT));
+                .satisfies(
+                        e -> assertThat(((InvocationException) e).kind()).isEqualTo(InvocationException.Kind.TIMEOUT));
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofMillis(300));
         assertThat(guard.timeoutOf("com.x.EchoProvider#sleep")).isEqualTo(100);
         assertThat(guard.timeoutOf("com.x.EchoProvider#other")).isEqualTo(1000);
-        assertThatThrownBy(() -> guard.timeout("com.x.EchoProvider#sleep", 0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> guard.timeout("com.x.EchoProvider#sleep", 0))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -113,13 +116,23 @@ class ShopInvocationGuardTest {
                     return "x";
                 }))
                 .isInstanceOf(InvocationException.class)
-                .satisfies(e -> assertThat(((InvocationException) e).kind()).isEqualTo(InvocationException.Kind.REJECTED))
+                .satisfies(
+                        e -> assertThat(((InvocationException) e).kind()).isEqualTo(InvocationException.Kind.REJECTED))
                 .hasMessageContaining("circuit breaker alpha is open");
         assertThat(calls).hasValue(2);
-        assertThat(meters.get("shop.channel.breaker.state").tag("channel", "alpha").gauge().value()).isEqualTo(2.0);
-        assertThat(meters.get("shop.channel.breaker.rejected").tag("channel", "alpha").counter().count()).isEqualTo(1.0);
+        assertThat(meters.get("shop.channel.breaker.state")
+                        .tag("channel", "alpha")
+                        .gauge()
+                        .value())
+                .isEqualTo(2.0);
+        assertThat(meters.get("shop.channel.breaker.rejected")
+                        .tag("channel", "alpha")
+                        .counter()
+                        .count())
+                .isEqualTo(1.0);
         // 不经熔断的操作不受影响；没用过的熔断视为放行
-        assertThat(guard.invoke(target("com.x.EchoProvider#query", null), () -> "ok")).isEqualTo("ok");
+        assertThat(guard.invoke(target("com.x.EchoProvider#query", null), () -> "ok"))
+                .isEqualTo("ok");
         assertThat(guard.accepting("alpha@other")).isTrue();
         assertThat(guard.breaker("alpha")).isPresent();
     }
@@ -138,8 +151,10 @@ class ShopInvocationGuardTest {
         CountDownLatch hold = new CountDownLatch(1);
         CountDownLatch entered = new CountDownLatch(2);
         try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            Future<?> a = pool.submit(() -> guard.invoke(target("com.x.EchoProvider#echo", "beta"), () -> block(entered, hold)));
-            Future<?> b = pool.submit(() -> guard.invoke(target("com.x.EchoProvider#echo", "beta"), () -> block(entered, hold)));
+            Future<?> a = pool.submit(
+                    () -> guard.invoke(target("com.x.EchoProvider#echo", "beta"), () -> block(entered, hold)));
+            Future<?> b = pool.submit(
+                    () -> guard.invoke(target("com.x.EchoProvider#echo", "beta"), () -> block(entered, hold)));
             entered.await();
             for (int i = 0; i < 3; i++) {
                 assertThatThrownBy(() -> guard.invoke(target("com.x.EchoProvider#echo", "beta"), () -> "x"))
@@ -161,11 +176,12 @@ class ShopInvocationGuardTest {
                 .isTrue();
         assertThat(ShopInvocationGuard.outage(new InvocationException(InvocationException.Kind.REJECTED, t, "x", null)))
                 .isFalse();
-        assertThat(ShopInvocationGuard.outage(new InvocationException(
-                        InvocationException.Kind.FAILED, t, "x", new IllegalStateException())))
+        assertThat(ShopInvocationGuard.outage(
+                        new InvocationException(InvocationException.Kind.FAILED, t, "x", new IllegalStateException())))
                 .isTrue();
         assertThat(ShopInvocationGuard.outage(SpiException.authFailed("401"))).isTrue();
-        assertThat(ShopInvocationGuard.outage(SpiException.invalidRequest("400"))).isFalse();
+        assertThat(ShopInvocationGuard.outage(SpiException.invalidRequest("400")))
+                .isFalse();
         assertThat(ShopInvocationGuard.outage(new IllegalStateException())).isTrue();
     }
 

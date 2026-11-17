@@ -39,13 +39,15 @@ class SpiInvokerTest {
     @BeforeEach
     void packages() throws Exception {
         Path plugins = Files.createDirectories(tmp.resolve("plugins"));
-        TestPackages.in(plugins).code("pkg-a")
+        TestPackages.in(plugins)
+                .code("pkg-a")
                 .plainBusinessPlugin("p.a")
                 .pingProvider("p.a", "a", "", """
                         try { Thread.sleep(Long.parseLong(text)); } catch (InterruptedException e) { return "interrupted"; }
                         return "charged";""")
                 .build("pkg-a");
-        TestPackages.in(plugins).code("pkg-b")
+        TestPackages.in(plugins)
+                .code("pkg-b")
                 .plainBusinessPlugin("p.b")
                 .pingProvider("p.b", "b", "", "return \"charged\";")
                 .property("plugin.critical=true")
@@ -92,7 +94,9 @@ class SpiInvokerTest {
             assertThat(r.providerCode()).isEqualTo("a");
             assertThat(r.connectionId()).isEqualTo("a-main");
 
-            assertThat(text(spi.provider(PingProvider.class, biz("vsmall.2c")).byCode("b").call((p, c) -> p.ping(c, "y"))))
+            assertThat(text(spi.provider(PingProvider.class, biz("vsmall.2c"))
+                            .byCode("b")
+                            .call((p, c) -> p.ping(c, "y"))))
                     .isEqualTo("b:y");
             assertThat(spi.provider(PingProvider.class, biz("vsmall.2c")).call(CapabilityProvider::descriptor))
                     .extracting(ProviderDescriptor::code)
@@ -105,13 +109,16 @@ class SpiInvokerTest {
         runner.run(ctx -> {
             SpiInvoker spi = ctx.getBean(SpiInvoker.class);
             String seen = spi.provider(PingProvider.class, biz("self.vsmall.2c"))
-                    .call((p, c) -> c.connection().connectionId() + "|" + c.credentials().require("api-key") + "|"
-                            + c.setting("region").orElse("-") + "|" + c.setting("statementDescriptor").orElse("-")
+                    .call((p, c) -> c.connection().connectionId() + "|"
+                            + c.credentials().require("api-key") + "|"
+                            + c.setting("region").orElse("-") + "|"
+                            + c.setting("statementDescriptor").orElse("-")
                             + "|" + c.biz().identity().code());
             assertThat(seen).isEqualTo("a-main|secret-1|us|VSMALL|self.vsmall.2c");
 
             // 身份上配置了另一个连接：用它；单据定向的 .connection() 优先于身份配置
-            CallContext s1024 = spi.provider(PingProvider.class, biz("s1024.vsmall.2c")).call((p, c) -> c);
+            CallContext s1024 =
+                    spi.provider(PingProvider.class, biz("s1024.vsmall.2c")).call((p, c) -> c);
             assertThat(s1024.connection().connectionId()).isEqualTo("a-s1024");
             assertThat(s1024.connection().isLive()).isTrue();
             assertThat(s1024.credentials().get("api-key")).isEmpty();
@@ -156,13 +163,16 @@ class SpiInvokerTest {
             Thread.ofVirtual().start(() -> {
                 try {
                     Thread.sleep(50);
-                    other.complete(spi.provider(PingProvider.class, biz("vsmall.2c")).byCode("b").call((p, c) -> p.ping(c, "fast")));
+                    other.complete(spi.provider(PingProvider.class, biz("vsmall.2c"))
+                            .byCode("b")
+                            .call((p, c) -> p.ping(c, "fast")));
                 } catch (Throwable e) {
                     other.completeExceptionally(e);
                 }
             });
             // charge 声明 150 毫秒超时；实现睡 2 秒
-            assertThatThrownBy(() -> spi.provider(PingProvider.class, biz("vsmall.2c")).call((p, c) -> p.charge(c, "2000")))
+            assertThatThrownBy(() ->
+                            spi.provider(PingProvider.class, biz("vsmall.2c")).call((p, c) -> p.charge(c, "2000")))
                     .isInstanceOf(SpiException.class)
                     .satisfies(e -> {
                         assertThat(((SpiException) e).kind()).isEqualTo(SpiException.Kind.UNKNOWN_OUTCOME);
@@ -190,7 +200,8 @@ class SpiInvokerTest {
                         .satisfies(e -> assertThat(((SpiException) e).kind()).isEqualTo(SpiException.Kind.RETRYABLE));
             }
             assertThat(spi.isAccepting(PingProvider.class, "a", null, "port")).isFalse();
-            assertThatThrownBy(() -> spi.provider(PingProvider.class, biz("vsmall.2c")).call((p, c) -> p.port().send(c, "ok")))
+            assertThatThrownBy(() -> spi.provider(PingProvider.class, biz("vsmall.2c"))
+                            .call((p, c) -> p.port().send(c, "ok")))
                     .isInstanceOf(SpiException.class)
                     .satisfies(e -> {
                         assertThat(((SpiException) e).notSent()).isTrue();
@@ -199,15 +210,24 @@ class SpiInvokerTest {
                     .hasMessageContaining("circuit breaker a-port is open");
             // 同一个包的其他熔断、不经熔断的操作、别的连接不受影响
             assertThat(spi.isAccepting(PingProvider.class, "a", null)).isTrue();
-            assertThat(spi.isAccepting(PingProvider.class, "a", "a-s1024", "port")).isTrue();
-            assertThat(text(spi.provider(PingProvider.class, biz("vsmall.2c")).call((p, c) -> p.port().query("1"))))
+            assertThat(spi.isAccepting(PingProvider.class, "a", "a-s1024", "port"))
+                    .isTrue();
+            assertThat(text(spi.provider(PingProvider.class, biz("vsmall.2c"))
+                            .call((p, c) -> p.port().query("1"))))
                     .isEqualTo("q:1");
             assertThat(text(spi.provider(PingProvider.class, biz("vsmall.2c")).call((p, c) -> p.ping(c, "z"))))
                     .isEqualTo("a:z");
             assertThat(spi.isAccepting(PingProvider.class, "zz", null)).isFalse();
             MeterRegistry meters = ctx.getBean(MeterRegistry.class);
-            assertThat(meters.get("shop.channel.breaker.state").tag("channel", "a-port").gauge().value()).isEqualTo(2.0);
-            assertThat(meters.get("shop.spi.calls").tags("plugin", "pkg-a", "outcome", "rejected").counter().count())
+            assertThat(meters.get("shop.channel.breaker.state")
+                            .tag("channel", "a-port")
+                            .gauge()
+                            .value())
+                    .isEqualTo(2.0);
+            assertThat(meters.get("shop.spi.calls")
+                            .tags("plugin", "pkg-a", "outcome", "rejected")
+                            .counter()
+                            .count())
                     .isEqualTo(1.0);
         });
     }
@@ -216,12 +236,13 @@ class SpiInvokerTest {
     void firstAcceptedMovesOnUntilAProviderAccepts() {
         runner.run(ctx -> {
             SpiInvoker spi = ctx.getBean(SpiInvoker.class);
-            ProviderResult<String> r = spi.provider(PingProvider.class, biz("vsmall.2c")).firstAccepted((p, c) -> {
-                if (p.descriptor().code().equals("a")) {
-                    throw SpiException.businessRejected("OUT_OF_STOCK", "sold out");
-                }
-                return p.ping(c, "x");
-            });
+            ProviderResult<String> r = spi.provider(PingProvider.class, biz("vsmall.2c"))
+                    .firstAccepted((p, c) -> {
+                        if (p.descriptor().code().equals("a")) {
+                            throw SpiException.businessRejected("OUT_OF_STOCK", "sold out");
+                        }
+                        return p.ping(c, "x");
+                    });
             assertThat(r.providerCode()).isEqualTo("b");
             assertThat(r.value()).isEqualTo("b:x");
             // 结果未知：不再换下一家
@@ -254,13 +275,16 @@ class SpiInvokerTest {
             assertThat(spi.ext(GreetExt.class, biz("dropship.self.vsmall.2c")).first(e -> e.greet("ann")))
                     .contains("vsmall:ann");
             // 带场景：先取场景专属实现
-            assertThat(spi.ext(GreetExt.class, biz("self.vsmall.2c").withScene("gift")).first(e -> e.greet("ann")))
+            assertThat(spi.ext(GreetExt.class, biz("self.vsmall.2c").withScene("gift"))
+                            .first(e -> e.greet("ann")))
                     .contains("gift:ann");
             // 带了没人专门处理的场景：回落到同一级的通用实现
-            assertThat(spi.ext(GreetExt.class, biz("vsmall.2c").withScene("oversize")).first(e -> e.greet("ann")))
+            assertThat(spi.ext(GreetExt.class, biz("vsmall.2c").withScene("oversize"))
+                            .first(e -> e.greet("ann")))
                     .contains("vsmall:ann");
             // 身份链上没有业务包：平台默认实现
-            assertThat(spi.ext(GreetExt.class, biz("2c")).all(e -> e.greet("ann"))).containsExactly("default:ann");
+            assertThat(spi.ext(GreetExt.class, biz("2c")).all(e -> e.greet("ann")))
+                    .containsExactly("default:ann");
 
             assertThatThrownBy(() -> spi.ext(GreetExt.class, biz("vsmall.2c")).first(e -> e.greet("boom")))
                     .isInstanceOf(IllegalArgumentException.class)
@@ -272,7 +296,15 @@ class SpiInvokerTest {
 
             MeterRegistry meters = ctx.getBean(MeterRegistry.class);
             assertThat(meters.get("shop.spi.calls")
-                            .tags("spi", "GreetExt", "plugin", "biz-vsmall", "biz", "dropship.self.vsmall.2c", "outcome", "success")
+                            .tags(
+                                    "spi",
+                                    "GreetExt",
+                                    "plugin",
+                                    "biz-vsmall",
+                                    "biz",
+                                    "dropship.self.vsmall.2c",
+                                    "outcome",
+                                    "success")
                             .counter()
                             .count())
                     .isEqualTo(1.0);
@@ -295,11 +327,13 @@ class SpiInvokerTest {
 
     @Test
     void aCriticalPackageFailureStopsTheContextFromStarting() throws Exception {
-        TestPackages.in(tmp.resolve("plugins")).code("pkg-c")
+        TestPackages.in(tmp.resolve("plugins"))
+                .code("pkg-c")
                 .pingProvider("p.c", "c", "", "return null;")
                 .property("plugin.critical=true")
                 .build("pkg-c");
-        runner.run(ctx -> assertThat(ctx).hasFailed()
+        runner.run(ctx -> assertThat(ctx)
+                .hasFailed()
                 .getFailure()
                 .hasStackTraceContaining("critical SPI package failed to load: pkg-c"));
     }
@@ -309,6 +343,7 @@ class SpiInvokerTest {
         runner.withPropertyValues("shop.spi.extension-timeout-ms=0")
                 .run(ctx -> assertThat(ctx).hasFailed());
         runner.withPropertyValues("shop.biz.identities[vsmall.2c].capabilities.ping.settings.b.connection=missing")
-                .run(ctx -> assertThat(ctx).hasFailed().getFailure().hasStackTraceContaining("unknown connection missing"));
+                .run(ctx ->
+                        assertThat(ctx).hasFailed().getFailure().hasStackTraceContaining("unknown connection missing"));
     }
 }

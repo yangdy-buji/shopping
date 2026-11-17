@@ -74,8 +74,10 @@ public final class ProviderCall<P extends CapabilityProvider> {
     public <R> ProviderResult<R> firstAccepted(BiFunction<P, CallContext, R> callback) {
         List<String> codes = code != null ? List.of(code) : invoker.boundCodes(contract, biz);
         if (codes.isEmpty()) {
-            throw new SpiException(SpiException.Kind.UNSUPPORTED, "no provider bound for "
-                    + SpiInvoker.capabilityOf(contract) + " along the identity chain of " + biz.identity().code());
+            throw new SpiException(
+                    SpiException.Kind.UNSUPPORTED,
+                    "no provider bound for " + SpiInvoker.capabilityOf(contract) + " along the identity chain of "
+                            + biz.identity().code());
         }
         SpiException last = null;
         for (String c : codes) {

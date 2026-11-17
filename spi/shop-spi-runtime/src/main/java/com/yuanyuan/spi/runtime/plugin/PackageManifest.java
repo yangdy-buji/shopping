@@ -87,7 +87,10 @@ public record PackageManifest(String code, boolean critical, String type, List<S
                 code,
                 "true".equals(critical),
                 blankToNull(p.getProperty("plugin.type")),
-                Arrays.stream(requires.split(";")).map(String::trim).filter(s -> !s.isEmpty()).toList());
+                Arrays.stream(requires.split(";"))
+                        .map(String::trim)
+                        .filter(s -> !s.isEmpty())
+                        .toList());
     }
 
     /** 与插件管理一致：目录本身有清单就是它，否则找其下 3 层内唯一的清单。 */
@@ -96,7 +99,8 @@ public record PackageManifest(String code, boolean critical, String type, List<S
             return root;
         }
         try (Stream<Path> walk = Files.walk(root, 3)) {
-            List<Path> found = walk.filter(p -> p.getFileName().toString().equals(MANIFEST)).toList();
+            List<Path> found = walk.filter(p -> p.getFileName().toString().equals(MANIFEST))
+                    .toList();
             return found.size() == 1 ? found.getFirst().getParent() : root;
         }
     }

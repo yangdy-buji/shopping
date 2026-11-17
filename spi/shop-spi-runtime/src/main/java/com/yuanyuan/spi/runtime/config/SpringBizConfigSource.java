@@ -80,7 +80,8 @@ public final class SpringBizConfigSource implements BizConfigSource {
     /** 还原列表（Spring 把 {@code a[0]、a[1]} 读成键为 0、1 的映射），其余原样递归。 */
     static Object normalize(Object value) {
         if (value instanceof Map<?, ?> map) {
-            if (!map.isEmpty() && map.keySet().stream().allMatch(k -> String.valueOf(k).matches("\\d+"))) {
+            if (!map.isEmpty()
+                    && map.keySet().stream().allMatch(k -> String.valueOf(k).matches("\\d+"))) {
                 TreeMap<Integer, Object> ordered = new TreeMap<>();
                 map.forEach((k, v) -> ordered.put(Integer.parseInt(String.valueOf(k)), normalize(v)));
                 return new ArrayList<>(ordered.values());

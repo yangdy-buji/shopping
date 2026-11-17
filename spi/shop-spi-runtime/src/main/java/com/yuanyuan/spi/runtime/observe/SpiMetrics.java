@@ -56,7 +56,11 @@ public final class SpiMetrics implements InvocationListener {
         String outcome = event.outcome() == InvocationEvent.Outcome.FAILED && event.error() != null
                 ? com.yuanyuan.spi.runtime.SpiExceptions.outcome(event.error())
                 : event.outcome().name().toLowerCase(Locale.ROOT);
-        record(event.spi().getSimpleName(), pluginLabel.apply(event.pluginName()), event.bizCode(), outcome,
+        record(
+                event.spi().getSimpleName(),
+                pluginLabel.apply(event.pluginName()),
+                event.bizCode(),
+                outcome,
                 event.durationNanos());
     }
 }

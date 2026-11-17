@@ -15,7 +15,11 @@ import org.junit.jupiter.api.Test;
 class SpiRuntimeConfigurationTest {
 
     static final List<String> PRESET = List.of(
-            "2c", "vsmall.2c", "self.vsmall.2c", "dropship.self.vsmall.2c", "voucher.self.vsmall.2c",
+            "2c",
+            "vsmall.2c",
+            "self.vsmall.2c",
+            "dropship.self.vsmall.2c",
+            "voucher.self.vsmall.2c",
             "credential.self.vsmall.2c");
 
     @Test
@@ -36,7 +40,8 @@ class SpiRuntimeConfigurationTest {
 
     @Test
     void processLevelParametersUseTheDomainHierarchyAndKeepExistingValues() {
-        org.springframework.util.LinkedMultiValueMap<String, String> before = new org.springframework.util.LinkedMultiValueMap<>();
+        org.springframework.util.LinkedMultiValueMap<String, String> before =
+                new org.springframework.util.LinkedMultiValueMap<>();
         before.add("someOther", "kept");
         BmfInvoker.setParameters(before);
         SpiRuntimeConfiguration.applyProcessParameters();
@@ -51,7 +56,8 @@ class SpiRuntimeConfigurationTest {
     @Test
     void bmfDomainHierarchyAgreesWithBizIdentityOnThePresetIdentities() {
         for (String code : PRESET) {
-            String expected = BizIdentity.of(code).parent().map(BizIdentity::code).orElse(null);
+            String expected =
+                    BizIdentity.of(code).parent().map(BizIdentity::code).orElse(null);
             assertThat(BizCodeHierarchy.DOMAIN.parentOf(code)).as(code).isEqualTo(expected);
         }
     }

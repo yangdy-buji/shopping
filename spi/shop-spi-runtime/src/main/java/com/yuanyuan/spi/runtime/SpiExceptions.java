@@ -30,13 +30,13 @@ public final class SpiExceptions {
             return switch (ie.kind()) {
                 case TIMEOUT -> SpiException.unknownOutcome("timed out: " + operation, ie);
                 case REJECTED -> notSent(ie, operation);
-                case FAILED -> ie.getCause() == null
-                        ? SpiException.unknownOutcome("failed: " + operation, ie)
-                        : forProvider(ie.getCause(), operation);
+                case FAILED ->
+                    ie.getCause() == null
+                            ? SpiException.unknownOutcome("failed: " + operation, ie)
+                            : forProvider(ie.getCause(), operation);
             };
         }
-        return SpiException.unknownOutcome(
-                "unexpected " + error.getClass().getName() + " in " + operation, error);
+        return SpiException.unknownOutcome("unexpected " + error.getClass().getName() + " in " + operation, error);
     }
 
     /** 业务扩展调用：返回要抛出的异常（运行时异常原样）。 */

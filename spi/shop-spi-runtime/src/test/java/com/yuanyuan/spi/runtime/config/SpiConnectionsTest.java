@@ -88,8 +88,8 @@ class SpiConnectionsTest {
                         .withProperty("shop.biz.connections.x.provider", "stripe")
                         .withProperty("shop.biz.connections.x.credential-ref", "sk_live_plaintext")))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> SpiConnections.from(new MockEnvironment()
-                        .withProperty("shop.biz.connections.x.credential-ref", "env:A")))
+        assertThatThrownBy(() -> SpiConnections.from(
+                        new MockEnvironment().withProperty("shop.biz.connections.x.credential-ref", "env:A")))
                 .hasMessageContaining("provider is required");
         assertThatThrownBy(() -> SpiConnections.from(new MockEnvironment()
                         .withProperty("shop.biz.connections.x.provider", "paypal")

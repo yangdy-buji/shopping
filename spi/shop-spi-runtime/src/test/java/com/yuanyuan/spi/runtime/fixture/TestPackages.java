@@ -68,8 +68,10 @@ public final class TestPackages {
     /** 一个最简单的 BusinessPlugin（插件管理要求每个包至少一个）。 */
     public TestPackages plainBusinessPlugin(String pkg) {
         String cls = pkg + ".Plugin";
-        source(cls, "package " + pkg + ";\npublic class Plugin extends com.yuanyuan.bmf.plugin.BusinessPlugin {\n"
-                + "  public Plugin() { setName(\"" + code + "\"); }\n}\n");
+        source(
+                cls,
+                "package " + pkg + ";\npublic class Plugin extends com.yuanyuan.bmf.plugin.BusinessPlugin {\n"
+                        + "  public Plugin() { setName(\"" + code + "\"); }\n}\n");
         return service("com.yuanyuan.bmf.plugin.BusinessPlugin", cls);
     }
 
@@ -104,8 +106,8 @@ public final class TestPackages {
             Path work = Files.createTempDirectory(root, ".build-");
             Path src = Files.createDirectories(work.resolve("src"));
             Path classes = Files.createDirectories(work.resolve("classes"));
-            List<String> args = new ArrayList<>(List.of("-d", classes.toString(), "--release", "25", "-proc:none",
-                    "-cp", classpath()));
+            List<String> args = new ArrayList<>(
+                    List.of("-d", classes.toString(), "--release", "25", "-proc:none", "-cp", classpath()));
             for (Map.Entry<String, String> s : sources.entrySet()) {
                 Path file = src.resolve(s.getKey().replace('.', '/') + ".java");
                 Files.createDirectories(file.getParent());
@@ -145,11 +147,21 @@ public final class TestPackages {
 
     private static String classpath() {
         List<String> entries = new ArrayList<>();
-        for (Class<?> c : List.of(CapabilityProvider.class, PingProvider.class, BusinessPlugin.class,
-                ApplicationContextAware.class, MultiValueMap.class, Logger.class, Money.class,
+        for (Class<?> c : List.of(
+                CapabilityProvider.class,
+                PingProvider.class,
+                BusinessPlugin.class,
+                ApplicationContextAware.class,
+                MultiValueMap.class,
+                Logger.class,
+                Money.class,
                 org.springframework.beans.factory.Aware.class)) {
             try {
-                entries.add(Path.of(c.getProtectionDomain().getCodeSource().getLocation().toURI()).toString());
+                entries.add(Path.of(c.getProtectionDomain()
+                                .getCodeSource()
+                                .getLocation()
+                                .toURI())
+                        .toString());
             } catch (java.net.URISyntaxException e) {
                 throw new IllegalStateException(e);
             }
