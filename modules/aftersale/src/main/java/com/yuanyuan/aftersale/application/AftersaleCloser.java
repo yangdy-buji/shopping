@@ -7,6 +7,7 @@ import com.yuanyuan.aftersale.application.AftersaleStore.Agg;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.OrderRow;
 import com.yuanyuan.aftersale.infrastructure.AftersaleRows.ReturnShipmentRow;
 import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.log.BizLogContext;
 import com.yuanyuan.cs.api.CsCaseInternalApi;
 import com.yuanyuan.cs.api.CsCaseInternalApi.OpenSystemCaseCommand;
 import com.yuanyuan.cs.api.Priority;
@@ -48,6 +49,13 @@ class AftersaleCloser {
 
     /** 关闭：释放行锁、运费锁、自动完成暂停与发货单暂停，作废未使用的退货面单，发 AftersaleClosed。 */
     void close(Agg a, String reason, Actor actor, AftersaleAction action, String content) {
+        // 售后关单（含 worker 超时关单）期间日志带原子单业务身份（MDC biz_code，平台 SPI A7，platform-spi #67）
+        try (BizLogContext.Scope ignored = BizLogContext.open(a.o.bizCode)) {
+            closeInScope(a, reason, actor, action, content);
+        }
+    }
+
+    private void closeInScope(Agg a, String reason, Actor actor, AftersaleAction action, String content) {
         OrderRow o = a.o;
         o.closeReason = reason;
         store.move(a, AftersaleStatus.CLOSED, null, null, actor, action, content);
@@ -74,6 +82,13 @@ class AftersaleCloser {
 
     /** 转客服（幂等：来源类型 + 售后单号）；售后单状态不变，工单号写入售后单与时间线。 */
     String openCase(Agg a, String sourceType, String subject, Priority priority) {
+        // 转客服（含 worker 超时转客服）期间日志带原子单业务身份（MDC biz_code，平台 SPI A7，platform-spi #67）
+        try (BizLogContext.Scope ignored = BizLogContext.open(a.o.bizCode)) {
+            return openCaseInScope(a, sourceType, subject, priority);
+        }
+    }
+
+    private String openCaseInScope(Agg a, String sourceType, String subject, Priority priority) {
         OrderRow o = a.o;
         String caseNo = cs.openSystemCase(new OpenSystemCaseCommand(
                 sourceType, o.aftersaleNo, o.orderNo, o.aftersaleNo, o.userId, o.sellerId, subject, priority));

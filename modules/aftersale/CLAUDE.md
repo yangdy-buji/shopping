@@ -134,3 +134,6 @@
 - `aftersale_order.biz_code`（V202612229040，默认空串，索引 idx_biz_created；存量按 seller_id + fulfillment_type 用与交易 V202612229010 相同的 CASE 回填）：`AftersaleFlow.create` 取 `TradeInternalApi.getOrderForAftersale(..).bizCode()`（原子单身份），之后不变；`AftersaleOrderMapper.insert` 显式列出 biz_code（null 按空串）
 - 事件末尾 `bizCode`（缺失归一为空串，保留旧签名构造器）：AftersaleCreated、AftersaleStatusChanged、AftersaleClosed、AftersaleRefunded、AftersaleReshipped、AftersaleChoiceRequired，取售后单上的 biz_code
 - 只存储与传递，不参与任何判定。测试：app `FulfillmentAftersaleBizCodeIntegrationTest`、`FulfillmentAftersaleBizCodeMigrationIntegrationTest`
+
+## 平台 SPI 计划 A7 跟进（变更 platform-spi #67）
+- `AftersaleCloser.close` / `openCase`（含 worker 超时关单、转客服）在原子单业务身份作用域内执行，日志带 MDC `biz_code`
