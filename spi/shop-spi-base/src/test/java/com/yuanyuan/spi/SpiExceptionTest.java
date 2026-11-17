@@ -55,4 +55,15 @@ class SpiExceptionTest {
         assertThat(unsupported.kind()).isEqualTo(Kind.UNSUPPORTED);
         assertThat(unsupported).hasMessage("unsupported operation: cancel");
     }
+
+    @Test
+    void notSentMarksRequestsTheRuntimeNeverSent() {
+        SpiException notSent = SpiException.notSent("circuit open: stripe");
+        assertThat(notSent.kind()).isEqualTo(Kind.RETRYABLE);
+        assertThat(notSent.notSent()).isTrue();
+        assertThat(notSent).hasMessage("circuit open: stripe");
+        assertThat(SpiException.retryable("5xx").notSent()).isFalse();
+        assertThat(SpiException.unknownOutcome("timeout", null).notSent()).isFalse();
+        assertThat(SpiException.rateLimited("429", null).notSent()).isFalse();
+    }
 }

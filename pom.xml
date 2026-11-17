@@ -21,6 +21,8 @@
     <module>common-core</module>
     <module>spi/shop-spi-base</module>
     <module>common</module>
+    <module>spi/shop-spi-runtime</module>
+    <module>spi/test-plugins</module>
     <module>events</module>
     <module>pricing-core</module>
     <module>modules/platform-config</module>
@@ -78,6 +80,8 @@
     <imageio-webp.version>3.15.3</imageio-webp.version>
     <!-- 支付渠道：Stripe 官方 SDK（只在 channel-payment 使用；固定版本，发布满 2 周；开发与测试对接同期的 stripe-mock v0.206.0） -->
     <stripe-java.version>34.0.0</stripe-java.version>
+    <!-- 商业能力 SPI 运行时底座（平台 SPI 计划 B6、R1）：bmf 与插件管理运行时不带第三方库（platform-spi #101、#108） -->
+    <bmf.version>1.2.0</bmf.version>
     <!-- 履约合并打印面单：Apache PDFBox（只在 fulfillment 使用；固定版本，发布满 2 周） -->
     <pdfbox.version>3.0.8</pdfbox.version>
   </properties>
@@ -234,6 +238,9 @@
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-common-core</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-base</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-common</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-runtime</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.yuanyuan</groupId><artifactId>bmf</artifactId><version>${bmf.version}</version></dependency>
+      <dependency><groupId>com.yuanyuan</groupId><artifactId>bmf-plugin-manager</artifactId><version>${bmf.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-common</artifactId><version>${project.version}</version><type>test-jar</type><scope>test</scope></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-pricing-core</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-events</artifactId><version>${project.version}</version></dependency>
