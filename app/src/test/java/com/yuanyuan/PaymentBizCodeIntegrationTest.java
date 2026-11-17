@@ -423,10 +423,17 @@ class PaymentBizCodeIntegrationTest {
         jdbc.sql(
                         "INSERT INTO trade_order (id, order_no, parent_order_no, user_id, seller_id, shop_id, fulfillment_type,"
                                 + " split_key, status, flow_code, order_flow_type, flow_version, stage, stage_entered_at,"
-                                + " item_amount, pay_amount, biz_code, created_at, updated_at) VALUES (?, ?, ?, ?, 1, 1, ?, 'g',"
+                                + " item_amount, pay_amount, biz_code, created_at, updated_at) VALUES (?, ?, ?, ?, 1, 1, ?, ?,"
                                 + " 'WAIT_PAY', 'BUILTIN_V1', 'PHYSICAL_PLATFORM', 1, 'PAY', UTC_TIMESTAMP(3), 10.00, 10.00, ?,"
                                 + " UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
-                .params(id, "S" + id, parent, BUYER, VOUCHER.equals(bizCode) ? "VOUCHER" : "PHYSICAL", bizCode)
+                .params(
+                        id,
+                        "S" + id,
+                        parent,
+                        BUYER,
+                        VOUCHER.equals(bizCode) ? "VOUCHER" : "PHYSICAL",
+                        "g" + id,
+                        bizCode)
                 .update();
     }
 
