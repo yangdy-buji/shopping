@@ -8,7 +8,7 @@
 
 设计变更 `docs/design-changes/platform-spi.md`。
 
-- **泳道 A 业务身份**：A1 `shop-spi-base`（PR #43）、A2 业务身份注册表与解析器（platform-config `BizIdentityApi`，表 biz_identity 预置 6 个身份，后台只读列表 `/api/admin/v1/system/biz-identities`，PR #PRNUM）已完成。下一步 A3 订单写入 `biz_code`（交易模块调用 `BizIdentityApi.resolve`；发货节点用 `ShipNodeType.parse(warehouse.type)`）。遗留：platform-spi #3——契约值对象 Money、Quantity 在 `com.yuanyuan.common` 包，运行时共享白名单不能只放行 `com.yuanyuan.spi.`（R 泳道定）；#5——库存加供应商仓类型（S1）时取值须叫 `SUPPLIER`；#8——业务身份列表暂用 system:config 权限，R6 编辑界面再定专用权限码。
+- **泳道 A 业务身份**：A1 `shop-spi-base`（PR #43）、A2 业务身份注册表与解析器（platform-config `BizIdentityApi`，表 biz_identity 预置 6 个身份，后台只读列表 `/api/admin/v1/system/biz-identities`，PR #48）已完成。下一步 A3 订单写入 `biz_code`（交易模块调用 `BizIdentityApi.resolve`；发货节点用 `ShipNodeType.parse(warehouse.type)`）。遗留：platform-spi #3——契约值对象 Money、Quantity 在 `com.yuanyuan.common` 包，运行时共享白名单不能只放行 `com.yuanyuan.spi.`（R 泳道定）；#5——库存加供应商仓类型（S1）时取值须叫 `SUPPLIER`；#8——业务身份列表暂用 system:config 权限，R6 编辑界面再定专用权限码。
 - **C1 短链站点 go.{base}**（2026-11-16，PR #42，设计变更 platform-spi #110）：网关新增 `go.{base}`，短码改写到后端 `/go/{短码}`（每 IP 限流、不带 Cookie），`/bio` 到买家站，其余 404；本机临时网关检查全部通过。后端短链接口在 K1，之前访问短码得到应用的 404。dev 未开域名方式，dev 上只有旧端口 `/go/` 可验。
 - **C 下一步**：C2 单机防洪（浏览类与交易类两个限流桶）。
 - **需要你处理**：Cloudflare 加 `go` 的 A 记录（橙云，见 `docs/runbook/domains.md` 第 5 节）；本机用域名方式访问时 SwitchHosts 方案补上 `go.*` 主机名（`gen-local-certs.sh` 打印的 hosts 行已包含）。
