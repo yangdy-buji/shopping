@@ -109,6 +109,7 @@ public interface TradeInternalApi {
      * @param promisedDeliveryLatest 承诺送达上限（INR 可申请时机）
      * @param orderExtAttrs 父单 + 子单参数快照（AftersalePolicyExt 可按它判定，如礼物订单）
      * @param shipToZip3 当前收货邮编前 3 位（改地址后为新地址；售后 INR 与签收邮编比对，iteration-4 #339）
+     * @param bizCode 子单业务身份（trade_order.biz_code，平台 SPI 计划 A3b，变更 platform-spi #14）；售后单取它，null 归一为空串
      */
     record OrderForAftersaleView(
             String orderNo,
@@ -130,7 +131,58 @@ public interface TradeInternalApi {
             Money refundedFreight,
             Map<String, String> orderExtAttrs,
             List<ItemForAftersale> items,
-            String shipToZip3) {
+            String shipToZip3,
+            String bizCode) {
+
+        public OrderForAftersaleView {
+            bizCode = bizCode == null ? "" : bizCode;
+        }
+
+        /** 追加 bizCode 前的构造器（业务身份为空串；A7 删除）。 */
+        public OrderForAftersaleView(
+                String orderNo,
+                String parentOrderNo,
+                String payNo,
+                long userId,
+                long sellerId,
+                OrderStatus status,
+                OrderRefundStatus refundStatus,
+                FulfillmentType fulfillmentType,
+                DeliveryBy deliveryBy,
+                boolean disputeHold,
+                Instant paidAt,
+                Instant shippedAt,
+                Instant deliveredAt,
+                Instant completedAt,
+                Instant promisedDeliveryLatest,
+                Money freightAmount,
+                Money refundedFreight,
+                Map<String, String> orderExtAttrs,
+                List<ItemForAftersale> items,
+                String shipToZip3) {
+            this(
+                    orderNo,
+                    parentOrderNo,
+                    payNo,
+                    userId,
+                    sellerId,
+                    status,
+                    refundStatus,
+                    fulfillmentType,
+                    deliveryBy,
+                    disputeHold,
+                    paidAt,
+                    shippedAt,
+                    deliveredAt,
+                    completedAt,
+                    promisedDeliveryLatest,
+                    freightAmount,
+                    refundedFreight,
+                    orderExtAttrs,
+                    items,
+                    shipToZip3,
+                    "");
+        }
 
         /** 追加 shipToZip3 前的构造器（收货邮编前 3 位为空）。 */
         public OrderForAftersaleView(
@@ -173,7 +225,8 @@ public interface TradeInternalApi {
                     refundedFreight,
                     orderExtAttrs,
                     items,
-                    null);
+                    null,
+                    "");
         }
     }
 }

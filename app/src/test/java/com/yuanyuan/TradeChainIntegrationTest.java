@@ -222,6 +222,9 @@ class TradeChainIntegrationTest {
     @Autowired
     com.yuanyuan.trade.api.TradeInternalApi tradeInternal;
 
+    @Autowired
+    com.yuanyuan.trade.api.OrderBizCodeQueryApi orderBizCodes;
+
     String addressId;
     long nj;
     long tx;
@@ -419,6 +422,16 @@ class TradeChainIntegrationTest {
                         .get("bizCode")
                         .asString())
                 .isEqualTo("self.vsmall.2c");
+        // A3b：售后取订单快照带子单身份；批量接口子单号返回子单身份、父单号返回公共祖先、未知号不返回
+        for (String paid : paidOrders) {
+            assertThat(tradeInternal.getOrderForAftersale(paid, List.of()).bizCode())
+                    .isEqualTo(jdbc.sql("SELECT biz_code FROM trade_order WHERE order_no = ?")
+                            .param(paid)
+                            .query(String.class)
+                            .single());
+        }
+        assertThat(orderBizCodes.bizCodesByOrderNos(List.of(paidOrders.get(0), paidParent, "NO-SUCH-ORDER")))
+                .containsOnly(Map.entry(paidOrders.get(0), "self.vsmall.2c"), Map.entry(paidParent, "self.vsmall.2c"));
 
         // 订单确认邮件按父单聚合，一封（真实 SMTP → Mailpit）
         await().atMost(Duration.ofSeconds(30))
