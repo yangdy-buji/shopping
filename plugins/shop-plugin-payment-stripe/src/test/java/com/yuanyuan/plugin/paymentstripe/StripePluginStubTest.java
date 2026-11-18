@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -79,6 +80,8 @@ class StripePluginStubTest {
             }
             ex.close();
         });
+        // handler 里会睡 1.5 秒模拟超时：多线程处理，免得排在后面的请求被单个分发线程挡住而读超时
+        server.setExecutor(Executors.newCachedThreadPool());
         server.start();
         ctx = TckCallContexts.of(
                 Map.of("apiKey", "sk_test_stub", "webhookSecret", "whsec"),
