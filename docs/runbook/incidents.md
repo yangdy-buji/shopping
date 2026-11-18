@@ -80,8 +80,8 @@
 - `stale_pending`：PENDING 超过 6 小时没动（发送途中进程退出），记 FAILED / NOTIFY_STALE_PENDING。
 
 排查：
-1. `shop_messaging_send_total{outcome}` 看 sent / rejected / error 的比例；日志搜 `notification send temporarily failed`，cause 里有 SMTP 返回码（454 限流、421 服务不可用、0 连接问题）。
-2. 鉴权失败（`MailAuthenticationException`）也按临时故障重投：修好凭证后，窗口内的邮件会继续发。
+1. `shop_messaging_send_total{outcome}` 看 sent / rejected / error 的比例；日志搜 `notification send temporarily failed`，cause 里有 SMTP 返回码（454 限流、421 服务不可用、0 连接问题）。平台 SPI 计划 M1 起邮件经接入包 `messaging-smtp` 发出：先看健康检查 `spiPlugins`（或后台「平台配置 → 扩展与接入」）里它是否 ACTIVE——包被停用或加载失败时所有邮件都是临时故障（消息含 `UNSUPPORTED`），启用或修好后按重投自动补发；运行时日志 `SPI call …EmailPort#send provider=smtp … outcome=` 给出每次失败的分类。
+2. 鉴权失败（包内 `MailAuthenticationException`，消息含 `AUTH_FAILED`）也按临时故障重投：修好凭证（`MAIL_USERNAME` / `MAIL_PASSWORD`，连接 `smtp-main`）后，窗口内的邮件会继续发。
 3. 5xx 与地址错误是终态（CHANNEL_EMAIL_REJECTED），不重投。零星出现是地址问题；SES 账号被暂停（554）、发件人未验证时所有邮件都这样，由 `shop-messaging-rejected-rate` 告警，这段时间的邮件不会自动补发。
 4. 渠道故障期间，每封待重投的邮件每分钟会有一条 `SimpleAsyncUncaughtExceptionHandler` 的 ERROR 日志（内容是 `notification not due for retry yet` 或临时故障），是预期噪声，随恢复消失。
 

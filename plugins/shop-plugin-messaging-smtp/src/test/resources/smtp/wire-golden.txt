@@ -1,0 +1,56 @@
+# 迁移前（github/main f6e7c69b）旧 SmtpEmailProvider + Spring JavaMailSenderImpl 对录制 SMTP 的线格式（平台 SPI 计划 M1，platform-spi #864）。
+# 规范化：Date 值、multipart 边界（按出现顺序编号）、Message-ID 值（与回执里的 providerMessageId 相同）。EHLO 与 QUIT 不比。
+C: MAIL FROM:<deals@news.yuanyuan.local>
+C: RCPT TO:<jane.buyer@example.test>
+C: DATA
+D: Date: <date>
+D: From: VS Mall Deals <deals@news.yuanyuan.local>
+D: To: Jane Buyer <jane.buyer@example.test>
+D: Message-ID: <message-id>
+D: Subject: =?UTF-8?Q?Your_cart_misses_you_=E2=80=94_20%_off?=
+D: MIME-Version: 1.0
+D: Content-Type: multipart/mixed; 
+D: 	boundary="<boundary-0>"
+D: List-Unsubscribe: <https://www.vsmall.cc/u?token=abc>, <mailto:unsub@vsmall.cc>
+D: List-Unsubscribe-Post: List-Unsubscribe=One-Click
+D: 
+D: --<boundary-0>
+D: Content-Type: multipart/related; 
+D: 	boundary="<boundary-1>"
+D: 
+D: --<boundary-1>
+D: Content-Type: multipart/alternative; 
+D: 	boundary="<boundary-2>"
+D: 
+D: --<boundary-2>
+D: Content-Type: text/plain; charset=UTF-8
+D: Content-Transfer-Encoding: 7bit
+D: 
+D: Hi Jane,
+D: Come back.
+D: 
+D: --<boundary-2>
+D: Content-Type: text/html;charset=UTF-8
+D: Content-Transfer-Encoding: quoted-printable
+D: 
+D: <p>Hi Jane,</p><p>Come back =E2=80=94 20% off.</p>
+D: --<boundary-2>--
+D: 
+D: --<boundary-1>--
+D: 
+D: --<boundary-0>--
+C: .
+C: MAIL FROM:<no-reply@yuanyuan.local>
+C: RCPT TO:<buyer@example.test>
+C: DATA
+D: Date: <date>
+D: From: VS Mall <no-reply@yuanyuan.local>
+D: To: buyer@example.test
+D: Message-ID: <message-id>
+D: Subject: Your code is 123456
+D: MIME-Version: 1.0
+D: Content-Type: text/plain; charset=UTF-8
+D: Content-Transfer-Encoding: 7bit
+D: 
+D: Your verification code is 123456.
+C: .

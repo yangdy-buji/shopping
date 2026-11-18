@@ -53,7 +53,9 @@ spring:
         # keyspace 通知由 Redis 侧开启：compose 的 --notify-keyspace-events Egx；托管 Redis 在参数组设置（docs/runbook/prod-docker.md）
         configure-action: none
   mail:
-    # 本地与 dev 为 Mailpit；生产为 SES SMTP 端点（凭证来自 Secrets Manager）
+    # 本地与 dev 为 Mailpit；生产为 SES SMTP 端点（凭证来自 Secrets Manager）。
+    # 平台 SPI 计划 M1 起平台不再有 Spring 的邮件自动配置（JavaMail 只在接入包 messaging-smtp 里）：这一组键只是连接 shop.biz.connections.smtp-main
+    # 的取值来源（环境变量与集成测试的 spring.mail.host / port 覆盖照常生效），由包按连接读取
     host: ${MAIL_HOST:localhost}
     port: ${MAIL_PORT:1025}
     username: ${MAIL_USERNAME:}
@@ -127,9 +129,6 @@ management:
   health:
     redis:
       enabled: true
-    # 邮件可降级（非功能与安全基线 §4：延迟发送，不影响交易），SMTP 不可达不应让实例下线
-    mail:
-      enabled: false
   metrics:
     # 接口延迟按 SLO 阈值分桶（非功能与安全基线 §3：详情 / 购物车 300 毫秒、结算 800 毫秒、提交 1.5 秒）：告警按“超过阈值的请求占比 > 5%”
     # 精确判定 p95 是否达标，看板用 histogram_quantile 近似 p95（迭代 4 设计变更 #62）。只给 http.server.requests 分桶，控制序列数
@@ -226,6 +225,13 @@ shop:
             settings:
               stripe-tax:
                 connection: stripe-tax-main
+          # 消息（平台 SPI 计划 M1）：绑在根身份 2c；邮件经 messaging-smtp 接入包（提供方 smtp）发出，路由仍是 shop.messaging.routes.email=smtp。
+          # 包被停用或加载失败时发信抛临时故障，按通知的重投等包恢复（邮件可降级，非功能与安全基线 §4）
+          messaging:
+            providers: [smtp]
+            settings:
+              smtp:
+                connection: smtp-main
       "[vsmall.2c]":
         capabilities:
           # 支付（平台 SPI 计划 M5）：身份允许的提供方与各自的收款连接；provider_route 只在允许的范围内选（M5-2）
@@ -280,7 +286,28 @@ shop:
           base-url: ${shop.channel.tax.stripe.base-url}
           timeout: ${shop.channel.tax.stripe.timeout}
           retries: ${shop.channel.tax.stripe.retries}
+      # SMTP（M1）：与 spring.mail.*、shop.messaging.email.* 同源——参数用占位符引用（MAIL_HOST、MAIL_PORT、MAIL_USERNAME、MAIL_SMTP_AUTH、
+      # MAIL_STARTTLS、MAIL_FROM、MAIL_MARKETING_FROM 与三个超时），口令引用 spring.mail.password（MAIL_PASSWORD；也可改成 secret:<路径> → SHOP_SECRET_<路径>），
+      # auth 为 false 时包不取口令
+      smtp-main:
+        provider: smtp
+        environment: ${MAIL_ENVIRONMENT:SANDBOX}
+        credentials:
+          password: env:spring.mail.password
+        settings:
+          host: ${spring.mail.host}
+          port: ${spring.mail.port}
+          username: ${spring.mail.username:}
+          auth: ${spring.mail.properties.mail.smtp.auth}
+          starttls: ${spring.mail.properties.mail.smtp.starttls.enable}
+          connect-timeout-ms: ${spring.mail.properties.mail.smtp.connectiontimeout}
+          read-timeout-ms: ${spring.mail.properties.mail.smtp.timeout}
+          write-timeout-ms: ${spring.mail.properties.mail.smtp.writetimeout}
+          from: ${shop.messaging.email.from}
+          marketing-from: ${shop.messaging.email.marketing-from:}
     default-connections:
+      messaging:
+        smtp: smtp-main
       payment:
         stripe: stripe-vsmall
         paypal: paypal-vsmall

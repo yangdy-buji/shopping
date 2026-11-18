@@ -369,7 +369,7 @@ shop:
       2c:
         capabilities:
           tax:       { providers: [stripe-tax], settings: { stripe-tax: { connection: stripe-tax-main } } }   # M4 实际写法
-          messaging: { providers: [ses, twilio] }
+          messaging: { providers: [smtp], settings: { smtp: { connection: smtp-main } } }   # M1 实际写法（SES 经 SMTP 端点；SES API、Twilio 以后各自作为接入包加入）
       vsmall.2c:
         capabilities:
           payment:
@@ -425,7 +425,8 @@ shop:
 | `PaymentProvider` 与 Stripe、PayPal 实现 | `shop-spi-payment` 加 `shop-plugin-payment-stripe`、`-paypal` | 接口拆端口；`stripe-java` 移出平台 classpath；熔断包装类删除。M5 实现（platform-spi #840–#851）：旧实现暂放 `channel-payment-legacy` 并由开关 `spi.cutover.payment` 切换，staging 一周后由 MC 删除；接入包的包名为 `com.yuanyuan.plugin.paymentstripe` / `paymentpaypal`（包根按第一段区分） |
 | `LogisticsProvider` 与 EasyPost | `shop-spi-logistics` 加 `shop-plugin-logistics-easypost` | 已有能力声明，改动最小 |
 | `TaxProvider` 与 Stripe Tax | `shop-spi-tax` 加 `shop-plugin-tax-stripe` | 补 `descriptor()`；备用税率表作为平台默认实现保留。M4 实现（platform-spi #820–#829）：契约 `TaxEngineProvider`（计算端口必备、交易端口可选），领域模块调用的 `TaxProvider` 门面签名不变；不保留旧实现、无切换开关（总控决定 W5-1）；包 code `tax-stripe`、提供方 code `stripe-tax`（= 熔断名），包名 `com.yuanyuan.plugin.taxstripe`；备用税率表不经运行时、由平台直接调用（`FallbackTaxEngineProvider`），包被停用、加载失败、熔断打开或引擎不可用时照样收单；绑定写在 `capabilities.tax.providers` 列表（同支付），不是上面示例的 `provider` 单值 |
-| `ChannelProvider`（SES、Twilio）、`SupportProvider` | `shop-spi-messaging`、`shop-spi-support` 加对应业务包 | — |
+| `ChannelProvider`（SES、Twilio） | `shop-spi-messaging` 加 `shop-plugin-messaging-smtp` | M1 实现（platform-spi #860–#869）：代码里只有 SMTP 一个供应商（生产经 SES 的 SMTP 端点，dev 为 Mailpit），所以接入包是 SMTP（M1-2）；契约 `MessagingProvider`（邮件、短信两个可选端口，结果 `SendOutcome.Accepted / Rejected`，临时故障抛 `SpiException`），领域模块调用的 `MessageDispatcher` 与 `ChannelProvider` 门面签名不变（`ChannelProvider` 只剩测试替身与平台侧适配器 `MessagingSpiAdapter`）；不保留旧实现、无切换开关（总控决定 W5-1）；包 code `messaging-smtp`、提供方 code `smtp`（= 路由键与发送日志 provider），包名 `com.yuanyuan.plugin.messagingsmtp`；JavaMail（angus-mail、jakarta.mail-api、jakarta.activation-api、angus-activation）是包的私有依赖，平台 classpath 上没有；消息不经熔断；绑定写在根身份 `2c`，连接 `smtp-main` 的取值仍来自 `spring.mail.*`；包被停用或加载失败时发信按临时故障进通知的重投 |
+| `SupportProvider` | `shop-spi-support` 加对应业务包 | — |
 | 供应链、选品、引流设计里的三套 SPI | 直接按本规范实现，不再各自建注册表 | 模块改名见「子系统联通性评审与优化建议」 |
 | 设计里的集成工具包（integration-kit） | 并入 `shop-spi-base`（接口）与 `shop-spi-runtime`（实现） | 凭证、预算、错误分类只有一份 |
 

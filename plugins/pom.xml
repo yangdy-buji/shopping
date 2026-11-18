@@ -29,6 +29,7 @@
     <module>shop-plugin-payment-stripe</module>
     <module>shop-plugin-payment-paypal</module>
     <module>shop-plugin-tax-stripe</module>
+    <module>shop-plugin-messaging-smtp</module>
   </modules>
 
   <properties>

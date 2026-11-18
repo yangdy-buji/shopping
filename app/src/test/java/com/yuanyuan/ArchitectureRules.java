@@ -102,6 +102,22 @@ final class ArchitectureRules {
                         .allowEmptyShould(true)
                         .as(
                                 "Stripe / PayPal 的渠道实现类只在 channel-payment 的旧实现 infrastructure.legacy（平台 SPI 计划 M5：新实现是接入包）"),
+                noClasses()
+                        .that()
+                        .resideInAPackage(root + "..")
+                        .should()
+                        .dependOnClassesThat()
+                        .resideInAnyPackage(
+                                "jakarta.mail..", "javax.mail..", "org.eclipse.angus..", "org.springframework.mail..")
+                        .as("JavaMail 与 Spring 邮件类不在平台（平台 SPI 计划 M1：SMTP 客户端在接入包 plugins/shop-plugin-messaging-smtp，"
+                                + "平台只经运行时调用）"),
+                classes()
+                        .that()
+                        .resideInAPackage(root + ".channel.messaging..")
+                        .should()
+                        .haveSimpleNameNotStartingWith("Smtp")
+                        .allowEmptyShould(true)
+                        .as("SMTP 的渠道实现类不在平台（平台 SPI 计划 M1：在接入包 plugins/shop-plugin-messaging-smtp）"),
                 classes()
                         .that()
                         .resideInAPackage(root + ".channel.tax..")
