@@ -28,6 +28,14 @@ describe("filterMenu", () => {
     expect(freight[1].children?.map((c) => c.path)).toEqual(["/fulfillment/freight-templates", "/fulfillment/settings"]);
   });
 
+  it("shows 流量分析 with analytics:read and 短链 with analytics:link under 营销与导购 (平台 SPI K3)", () => {
+    const read = filterMenu(MENU, new Set(["analytics:read"]));
+    expect(read.map((m) => m.key)).toEqual(["dashboard", "merch"]);
+    expect(read[1].children?.map((c) => c.path)).toEqual(["/analytics/traffic"]);
+    const both = filterMenu(MENU, new Set(["analytics:read", "analytics:link"]));
+    expect(both[1].children?.map((c) => c.path)).toEqual(["/analytics/traffic", "/analytics/short-links"]);
+  });
+
   it("shows 用户与风控 under 资金与风控 with risk:manage", () => {
     const menu = filterMenu(MENU, new Set(["risk:manage"]));
     expect(menu.map((m) => m.key)).toEqual(["dashboard", "finance-risk"]);

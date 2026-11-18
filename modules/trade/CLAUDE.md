@@ -245,3 +245,4 @@
 - `CheckoutApi.SubmitOrderCommand` 末尾加 `anonId`（买家站 Cookie yy_aid，可空；保留原 12 参构造器）；`OrderPlacementService.place` 把它写进各子单 `ext_attrs["plat.anon_id"]`（格式不合格不写；不进 OrderCreated 的子单参数）
 - 新只读接口 `api/OrderAttributionQueryApi.anonIdOf(orderNo)`（实现 `application/order/OrderAttributionQueryService`），调用方 analytics；没有放进 `TradeInternalApi`（它只给售后）
 - 测试：app `AnalyticsAttributionIntegrationTest#utmVisitThenPaidOrderWritesThreeModels`
+- K3（platform-spi #421）：同一接口加 `groupOf(orderNo)`（同父单全部子单与是否已付、下单买家），供 analytics 支付后问卷校验订单本人与已支付；测试 app `AnalyticsReportIntegrationTest#surveySkippableAndOncePerOrder`

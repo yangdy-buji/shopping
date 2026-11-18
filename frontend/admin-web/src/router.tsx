@@ -59,6 +59,8 @@ import { CsSettingsPage } from "./pages/cs/CsSettingsPage";
 import { TaxConfigPage } from "./pages/settlement/TaxConfigPage";
 import { FlowsPage } from "./pages/system/FlowsPage";
 import { ExtensionsPage } from "./pages/platform/ExtensionsPage";
+import { ShortLinksPage } from "./pages/analytics/ShortLinksPage";
+import { TrafficPage } from "./pages/analytics/TrafficPage";
 import { JobsPage } from "./pages/system/JobsPage";
 import { NotificationTemplatesPage } from "./pages/system/NotificationTemplatesPage";
 
@@ -98,6 +100,8 @@ export const router = createBrowserRouter([
       { path: "system/jobs", element: <JobsPage /> },
       { path: "system/flows", element: <FlowsPage /> },
       { path: "platform/extensions", element: <ExtensionsPage /> },
+      { path: "analytics/traffic", element: <TrafficPage /> },
+      { path: "analytics/short-links", element: <ShortLinksPage /> },
       { path: "cms/help", element: <HelpPagesPage /> },
       { path: "notification/templates", element: <NotificationTemplatesPage /> },
       { path: "notification/send-log", element: <SendLogPage /> },

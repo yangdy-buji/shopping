@@ -72,6 +72,9 @@ export const MENU: MenuNode[] = [
       { key: "notify-templates", label: t("通知模板"), path: "/notification/templates", permission: "notification:template" },
       { key: "notify-send-log", label: t("发送日志"), path: "/notification/send-log", permission: "notification:log" },
       { key: "consent-config", label: t("同意层"), path: "/privacy/consent-config", permission: "privacy:handle" },
+      // 平台 SPI 计划 K3（变更 platform-spi #420–#439）：流量分析报表与短链
+      { key: "traffic", label: t("流量分析"), path: "/analytics/traffic", permission: "analytics:read" },
+      { key: "short-links", label: t("短链"), path: "/analytics/short-links", permission: "analytics:link" },
     ],
   },
   {

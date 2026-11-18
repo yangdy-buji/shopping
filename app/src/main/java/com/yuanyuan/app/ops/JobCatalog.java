@@ -56,6 +56,7 @@ class JobCatalog {
             "trade.unpaid-quota-reconcile",
             "trade.limit-count-reconcile",
             "trade.payment-biz-code-backfill", // 平台 SPI A4：只写空值行，幂等
+            "analytics.daily-channel-stats", // 平台 SPI K3：整日重算汇总，幂等
             "aftersale.timeout",
             "aftersale.compensate",
             "fulfillment.auto-label",

@@ -4342,6 +4342,84 @@
         ]
       }
     },
+    "/api/buyer/v1/orders/{orderNo}/source-survey": {
+      "get": {
+        "operationId": "sourceSurveyStatus",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceSurveyResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "支付后来源问卷是否应展示（同一父单只问一次）",
+        "tags": [
+          "buyer-analytics"
+        ]
+      },
+      "post": {
+        "operationId": "sourceSurveyAnswer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourceSurveyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceSurveyResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "回答或跳过（SKIPPED）支付后来源问卷；答案写到父单下每个子单，再次提交 ANA_SURVEY_ANSWERED",
+        "tags": [
+          "buyer-analytics"
+        ]
+      }
+    },
     "/api/buyer/v1/orders/{orderNo}/tracking": {
       "get": {
         "operationId": "tracking",
@@ -10812,6 +10890,31 @@
           },
           "provider": {
             "type": "string"
+          }
+        }
+      },
+      "SourceSurveyRequest": {
+        "type": "object",
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "otherText": {
+            "type": "string"
+          }
+        }
+      },
+      "SourceSurveyResponse": {
+        "type": "object",
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "parentOrderNo": {
+            "type": "string"
+          },
+          "show": {
+            "type": "boolean"
           }
         }
       },

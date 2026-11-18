@@ -294,6 +294,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/analytics/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 按渠道 / 活动 / 帖子汇总的点击、访问、订单、销售额、毛利与新客 */
+        get: operations["analyticsChannels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/analytics/daily": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 每日合计（折线），没有数据的日期为 0 */
+        get: operations["analyticsDaily"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/analytics/funnel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 交易漏斗（PostHog 每日拉取；未接入时 connected = false） */
+        get: operations["analyticsFunnel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/analytics/self-reported": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 支付后自报来源与自动归因（最后一次非直接访问）并排 */
+        get: operations["analyticsSelfReported"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/analytics/short-links": {
         parameters: {
             query?: never;
@@ -7431,6 +7499,23 @@ export interface components {
             currentPassword: string;
             newPassword: string;
         };
+        ChannelRowResponse: {
+            campaign?: string;
+            /** Format: int64 */
+            clicks?: number;
+            content?: string;
+            currency?: string;
+            margin?: string;
+            marginOrders?: string;
+            medium?: string;
+            /** Format: int64 */
+            newCustomers?: number;
+            orders?: string;
+            revenue?: string;
+            /** Format: int64 */
+            sessions?: number;
+            source?: string;
+        };
         Children: {
             childrenProduct?: boolean;
             cpsiaCertNo?: string;
@@ -8080,6 +8165,16 @@ export interface components {
             reason?: string;
             targetQueue?: string;
         };
+        DailyPointResponse: {
+            /** Format: int64 */
+            clicks?: number;
+            /** Format: date */
+            date?: string;
+            orders?: string;
+            revenue?: string;
+            /** Format: int64 */
+            sessions?: number;
+        };
         DashBizIdentity: {
             code?: string;
             name?: string;
@@ -8408,6 +8503,15 @@ export interface components {
             /** Format: int32 */
             sort?: number;
             status?: string;
+        };
+        FunnelResponse: {
+            connected?: boolean;
+            steps?: components["schemas"]["FunnelStepResponse"][];
+        };
+        FunnelStepResponse: {
+            /** Format: int64 */
+            count?: number;
+            step?: string;
         };
         GuestContactRevealRequest: {
             reason?: string;
@@ -11011,6 +11115,13 @@ export interface components {
             /** Format: int32 */
             version?: number;
         };
+        SelfReportedRowResponse: {
+            answer?: string;
+            autoSource?: string;
+            /** Format: int64 */
+            orders?: number;
+            revenue?: string;
+        };
         ServiceAreaCommand: {
             /** Format: int32 */
             leadDays?: number;
@@ -12744,6 +12855,101 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AfsResult"];
+                };
+            };
+        };
+    };
+    analyticsChannels: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                model?: string;
+                level?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChannelRowResponse"][];
+                };
+            };
+        };
+    };
+    analyticsDaily: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                model?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DailyPointResponse"][];
+                };
+            };
+        };
+    };
+    analyticsFunnel: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FunnelResponse"];
+                };
+            };
+        };
+    };
+    analyticsSelfReported: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SelfReportedRowResponse"][];
                 };
             };
         };

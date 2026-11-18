@@ -86,6 +86,7 @@ class OrderAttributionService implements AttributionQueryApi {
         var now = TouchpointService.utc(clock.instant());
         var paid = TouchpointService.utc(paidAt);
         repo.insertOrderAnon(orderNo, anonId, e.userId(), e.bizCode(), paid, now);
+        repo.markOrderMeta(orderNo, e.parentOrderNo(), e.isFirstPaidOrderOfAccount());
         Duration window = config.getDuration("analytics.attribution.window", Duration.ofDays(30));
         List<TouchpointRow> touches =
                 repo.touchpointsFor(anonId, e.userId(), TouchpointService.utc(paidAt.minus(window)), paid, MAX_TOUCHES);

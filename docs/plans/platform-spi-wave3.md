@@ -177,7 +177,7 @@
   - **K2-2 结算开始、填写地址两步没有领域事件。** 引流页写「加购之后的事件经 Modulith 事件异步转发」。现有 `events.trade` 只有 `CartItemAdded`（且游客购物车不发、5 分钟节流）、`OrderCreated`、`OrderPaid`。方案 A：在 trade 新增 `CheckoutStarted`、`ShippingInfoAdded` 事件（改交易模块，属「改动现有链路」）；方案 B：由 web-buyer 在接口返回后调 `ServerEventApi.record` 写分析模块自己的发件箱（同样是服务端发、不受拦截插件影响）。推荐 B，不碰交易事务；游客加购也用 B 补发。
   - **K2-3 GA4 与 PostHog 并存。** 买家站已有 GA4（`frontend/buyer-web/src/lib/analytics.ts`、`analytics-loader.tsx`，用户决定 #5）。推荐两者并存一段时间、口径各自独立；是否下线 GA4 由你在上线后决定。
 
-### K3 支付后问卷与流量分析报表
+### K3 支付后问卷与流量分析报表（进行中）
 
 - **目标**：买家支付成功后可选答「你从哪里知道我们」；运营在后台按渠道、活动、帖子看点击、访问、订单、销售额与漏斗。
 - **前置**：K1。（漏斗部分依赖 K2 的数据；K2 未合并时漏斗卡片显示「未接入」。）
