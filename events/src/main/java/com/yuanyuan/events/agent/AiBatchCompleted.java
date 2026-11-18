@@ -1,5 +1,6 @@
 package com.yuanyuan.events.agent;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import java.time.Instant;
 
@@ -22,7 +23,7 @@ public record AiBatchCompleted(
         int succeeded,
         int failed,
         String bizCode)
-        implements DomainEvent {
+        implements DomainEvent, BizCoded {
 
     public AiBatchCompleted {
         bizCode = bizCode == null ? "" : bizCode;

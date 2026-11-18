@@ -25,8 +25,10 @@
 - 消息 `com.yuanyuan.spi.tck.messaging.MessagingProviderTck`（M1，platform-spi #861）：`SPEC`（EMAIL / EMAIL_HTML / EMAIL_HEADERS ↔ 邮件端口，SMS ↔ 短信端口）与行为用例（受理带消息 id、终态拒绝返回 `Rejected` 不抛且不含地址、4xx / 不可达 RETRYABLE、鉴权失败 AUTH_FAILED、异常消息与 toString 不含地址正文、health 跟参数且不连接供应商）；包测试交出连接参数、凭证并实现 `simulate(Scenario)`。脚本化 SMTP `SmtpStubServer`（线程池处理连接，可慢应答、可停可起、可要求鉴权，记 MAIL / RCPT / DATA 原文，线格式对比也用它）。
 - 客服工具 `com.yuanyuan.spi.tck.support.SupportToolProviderTck`（M2，platform-spi #881）：`SPEC`（WEBHOOK / SIDEBAR ↔ webhook 端口，TICKET_* / CONVERSATION_DELETE ↔ 工单端口，EXTERNAL_CALLS 不对应端口）与行为用例（标准化与未知类型、篡改与缺头、超窗、密钥为空或没配、超长字段、非 JSON、侧栏、桩的工单端口不访问外部、health 跟凭证）；包测试按自己的格式与签名方式交出样本（`Sample`）与侧栏请求；上下文时钟固定在 `NOW`。
 
+- AI 模型 `com.yuanyuan.spi.tck.ai.AiModelProviderTck`（N1，platform-spi #501）：`SPEC`（BATCH ↔ 批量端口，STRUCTURED_OUTPUT、PROMPT_CACHE 不对应端口）与行为用例（补全带实际模型、正文与用量；结构化输出请求带 schema；系统提示只在要求时带缓存标记；拒答是结果不抛；429 带 retry-after、500 / 过载、401、400、网络错误、读超时的分类；异常消息不含提示词；批量结果乱序时按 customId 对应；health 跟凭证且不访问外部）。包测试交出连接参数、凭证、按场景应答（`respond(Request, Scenario)`）与「缓存标记」判定；录制服务器复用 `tax.TaxStubServer`（N1 起应答可带响应头 `withHeader`）。
+
 ## 依赖
-shop-spi-base、shop-spi-payment、shop-spi-tax、shop-spi-messaging、shop-spi-supply、shop-spi-logistics、shop-spi-support（各契约的 TCK）、shop-spi-scene（provided，场景包 TCK）、junit-jupiter-api、assertj-core、archunit（compile：基类在主代码里）；bmf、spring-context（provided，`BusinessPlugin` 要用）。
+shop-spi-base、shop-spi-payment、shop-spi-tax、shop-spi-messaging、shop-spi-supply、shop-spi-logistics、shop-spi-support、shop-spi-ai（各契约的 TCK）、shop-spi-scene（provided，场景包 TCK）、junit-jupiter-api、assertj-core、archunit（compile：基类在主代码里）；bmf、spring-context（provided，`BusinessPlugin` 要用）。
 
 ## 测试
 - `PackageChecksTest`：合规夹具（`com.yuanyuan.plugin.tckgood`）全过，故意违规的夹具（`com.yuanyuan.plugin.tckbad.BadProviders`、`fixture.tck.Misplaced`、夹具契约 `com.yuanyuan.spi.tckfixture.FixtureProvider` 与 `FixtureSpecs`）每项都失败。
