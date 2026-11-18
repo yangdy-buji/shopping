@@ -67,6 +67,27 @@ class ArchitectureRulesTest {
         assertThat(impl.evaluate(fixture).getFailureReport().toString()).contains("SmtpMailClient");
     }
 
+    /** 平台 SPI 计划 N1：Claude SDK 不在平台、AI 契约只经 agent 调用（夹具 {@code fixture.arch.notification.DirectAiCaller} 两条都违规）。 */
+    @Test
+    void claudeSdkAndDirectAiCallsAreNotOnThePlatform() {
+        JavaClasses fixture = new ClassFileImporter().importPackages("fixture.arch");
+        List<ArchRule> rules = ArchitectureRules.forRoot("fixture.arch");
+        ArchRule sdk = rules.stream()
+                .filter(r -> r.getDescription().startsWith("Claude SDK 不在平台"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(sdk.evaluate(fixture).getFailureReport().toString())
+                .contains("DirectAiCaller")
+                .contains("com.anthropic.fixture.SdkClientStandIn");
+        ArchRule direct = rules.stream()
+                .filter(r -> r.getDescription().startsWith("AI 模型只经 agent 模块调用"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(direct.evaluate(fixture).getFailureReport().toString())
+                .contains("DirectAiCaller")
+                .contains("com.yuanyuan.spi.ai.AiModelProvider");
+    }
+
     /** 平台 SPI 计划 M4：Stripe Tax 适配器不在平台（夹具 {@code fixture.arch.channel.tax.StripeTaxClient} 违规）。 */
     @Test
     void stripeTaxAdapterIsNotOnThePlatform() {

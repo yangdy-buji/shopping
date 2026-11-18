@@ -97,7 +97,8 @@ class JobCatalog {
             "fulfillment.labeled-not-shipped", // 只读告警类扫描
             "product.review-expire", // 过期资格置 EXPIRED，幂等
             "user.stock-alert-dispatch", // 波次按状态推进，发送日志去重
-            "user.staff-reconcile"); // 员工对账（变更 5-#785）：Passport 侧改完想立刻生效；applyMember 幂等
+            "user.staff-reconcile", // 员工对账（变更 5-#785）：Passport 侧改完想立刻生效；applyMember 幂等
+            "agent.ai-batch-poll"); // 平台 SPI N1：只查到期批次，结束用条件更新防重复入账与重复发事件
 
     /**
      * 不开放手动执行的任务与理由（变更 iteration-5 #329）。新任务必须进 {@link #MANUAL_ALLOWED} 或这里，
@@ -131,7 +132,8 @@ class JobCatalog {
             Map.entry("product.listing-review-deadline", "超时告警每次带新事件号，手动重跑会重复发信"),
             Map.entry("user.open-api-key-housekeeping", "提醒与到期清扫，日频足够，没有手动补做的需要"),
             Map.entry("user.privacy-due-reminder", "法定时限提醒，重跑会重复发信"),
-            Map.entry("user.audit-retention", "审计日志到期删除，不可逆"));
+            Map.entry("user.audit-retention", "审计日志到期删除，不可逆"),
+            Map.entry("agent.ai-call-purge", "AI 调用审计到期删除，不可逆"));
 
     private final ConfigurableListableBeanFactory beans;
     private final Environment env;

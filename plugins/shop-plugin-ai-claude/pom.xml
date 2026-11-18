@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.yuanyuan</groupId>
+    <artifactId>shop-plugins-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>shop-plugin-ai-claude</artifactId>
+  <name>shop-plugin-ai-claude</name>
+  <description>Claude API 接入包（平台 SPI 计划 N1）：实现 shop-spi-ai 的 AiModelProvider（code claude）；官方 Java SDK 与其依赖是包的私有依赖，不进平台 classpath</description>
+
+  <properties>
+    <plugin.code>ai-claude</plugin.code>
+    <anthropic-java.version>3.3.0</anthropic-java.version>
+  </properties>
+
+  <dependencies>
+    <!-- 契约与框架由平台提供：一律 provided，不进 lib/ -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-ai</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>bmf</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-context</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-api</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <!-- 私有依赖：Claude 官方 Java SDK（列进下方 privateArtifacts 才进 lib/） -->
+    <dependency>
+      <groupId>com.anthropic</groupId>
+      <artifactId>anthropic-java</artifactId>
+      <version>${anthropic-java.version}</version>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>com.yuanyuan</groupId>
+        <artifactId>bmf-repackage-maven-plugin</artifactId>
+        <configuration>
+          <pluginType>connector</pluginType>
+          <spiRequires>
+            <spiRequire>shop-spi-ai:[1.0,2.0)</spiRequire>
+          </spiRequires>
+          <!-- AI 不是关键能力：包加载失败或没有 key 时 AI 类动作停止，规则类自动化与买家下单不受影响（AI 自动化页「护栏 → 降级」） -->
+          <critical>false</critical>
+          <privateArtifacts>
+            <!-- 以本模块 dependency:tree 为准（SDK 带 Jackson 2、Kotlin、OkHttp、OpenTelemetry API 等；bmf 自己优先加载，与平台的同名库互不影响） -->
+            <privateArtifact>com.anthropic:anthropic-java</privateArtifact>
+            <privateArtifact>com.anthropic:anthropic-java-client-okhttp</privateArtifact>
+            <privateArtifact>com.anthropic:anthropic-java-core</privateArtifact>
+            <privateArtifact>com.fasterxml:classmate</privateArtifact>
+            <privateArtifact>com.fasterxml.jackson.core:jackson-annotations</privateArtifact>
+            <privateArtifact>com.fasterxml.jackson.core:jackson-core</privateArtifact>
+            <privateArtifact>com.fasterxml.jackson.core:jackson-databind</privateArtifact>
+            <privateArtifact>com.fasterxml.jackson.datatype:jackson-datatype-jdk8</privateArtifact>
+            <privateArtifact>com.fasterxml.jackson.datatype:jackson-datatype-jsr310</privateArtifact>
+            <privateArtifact>com.fasterxml.jackson.module:jackson-module-kotlin</privateArtifact>
+            <privateArtifact>com.github.victools:jsonschema-generator</privateArtifact>
+            <privateArtifact>com.github.victools:jsonschema-module-jackson</privateArtifact>
+            <privateArtifact>com.github.victools:jsonschema-module-swagger-2</privateArtifact>
+            <privateArtifact>com.google.errorprone:error_prone_annotations</privateArtifact>
+            <privateArtifact>com.squareup.okhttp3:okhttp</privateArtifact>
+            <privateArtifact>com.squareup.okio:okio</privateArtifact>
+            <privateArtifact>com.squareup.okio:okio-jvm</privateArtifact>
+            <privateArtifact>com.standardwebhooks:standardwebhooks</privateArtifact>
+            <privateArtifact>io.opentelemetry:opentelemetry-api</privateArtifact>
+            <privateArtifact>io.opentelemetry:opentelemetry-common</privateArtifact>
+            <privateArtifact>io.opentelemetry:opentelemetry-context</privateArtifact>
+            <privateArtifact>io.swagger.core.v3:swagger-annotations</privateArtifact>
+            <privateArtifact>org.jetbrains:annotations</privateArtifact>
+            <privateArtifact>org.jetbrains.kotlin:kotlin-reflect</privateArtifact>
+            <privateArtifact>org.jetbrains.kotlin:kotlin-stdlib</privateArtifact>
+            <privateArtifact>org.jetbrains.kotlin:kotlin-stdlib-common</privateArtifact>
+            <privateArtifact>org.jetbrains.kotlin:kotlin-stdlib-jdk7</privateArtifact>
+            <privateArtifact>org.jetbrains.kotlin:kotlin-stdlib-jdk8</privateArtifact>
+          </privateArtifacts>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

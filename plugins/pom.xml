@@ -32,6 +32,7 @@
     <module>shop-plugin-messaging-smtp</module>
     <module>shop-plugin-logistics-easypost</module>
     <module>shop-plugin-support-stub</module>
+    <module>shop-plugin-ai-claude</module>
   </modules>
 
   <properties>

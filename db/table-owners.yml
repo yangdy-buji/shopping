@@ -286,6 +286,11 @@ report:
   - inventory_recon_diff
   - report_daily_seller_category
   - report_daily_buyer
+agent:
+  - agt_prompt
+  - agt_ai_call
+  - agt_ai_budget_month
+  - agt_ai_batch
 analytics:
   - ana_touchpoint
   - ana_short_link
