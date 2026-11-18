@@ -82,7 +82,7 @@ class CartService implements CartApi {
     private final Clock clock;
 
     private final com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions;
-    private final com.yuanyuan.common.ext.ExtensionExecutor extensions;
+    private final com.yuanyuan.spi.runtime.ext.ExtensionExecutor extensions;
 
     CartService(
             CartStores stores,
@@ -96,7 +96,7 @@ class CartService implements CartApi {
             TransactionTemplate tx,
             Clock clock,
             com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions,
-            com.yuanyuan.common.ext.ExtensionExecutor extensions) {
+            com.yuanyuan.spi.runtime.ext.ExtensionExecutor extensions) {
         this.extDefinitions = extDefinitions;
         this.extensions = extensions;
         this.stores = stores;

@@ -1,9 +1,9 @@
 package com.yuanyuan.fulfillment.domain.ext;
 
-import com.yuanyuan.common.ext.ExecutionPolicy;
-import com.yuanyuan.common.ext.ExtensionPoint;
-import com.yuanyuan.common.ext.ExtensionPointSpec;
-import com.yuanyuan.common.ext.FailureMode;
+import com.yuanyuan.spi.ext.ExecutionPolicy;
+import com.yuanyuan.spi.ext.ExtensionPoint;
+import com.yuanyuan.spi.ext.ExtensionPointSpec;
+import com.yuanyuan.spi.ext.FailureMode;
 
 /**
  * 作业指引（专题“模型扩展与打标”§9.3）。设计写 FIRST_MATCH，但同一行可以既是大件又带锂电池、两条都要打印，所以按 ALL 逐行执行（变更 iteration-5 #501）。

@@ -30,7 +30,10 @@ import org.springframework.util.MultiValueMap;
  *   <li><b>MDC</b>：超时路径在虚拟线程上执行，调用线程的 MDC 不可见；这里把调用方的 MDC 带过去，并加上 {@code bizCode}、{@code spiPlugin}。
  * </ul>
  *
- * 超时、并发上限、异常转换的开关就是 bmf 的同名键，读本实例自己的 {@link BmfOptions}（与调用器 builder 的参数分开持有，
+ * 业务扩展点声明了 {@code inTransaction = true}（平台 SPI 计划 R3）时按 {@link #callerThread(String, long)} 登记：实现在调用线程上执行（看得到调用方的事务与线程变量），
+ * 返回后耗时超过声明的超时即抛 {@link InvocationException.Kind#TIMEOUT}（结果作废，按扩展点的失败策略处理）；事务内不能中断，所以不换线程。
+ *
+ * <p>超时、并发上限、异常转换的开关就是 bmf 的同名键，读本实例自己的 {@link BmfOptions}（与调用器 builder 的参数分开持有，
  * 所以按操作登记超时只改这里，见 {@link #timeout(String, long)}）。
  */
 public class ShopInvocationGuard extends DefaultInvocationGuard {
@@ -41,6 +44,8 @@ public class ShopInvocationGuard extends DefaultInvocationGuard {
     private final BmfOptions options;
     private final Function<String, ChannelCircuitBreaker> breakerFactory;
     private final ConcurrentMap<String, ChannelCircuitBreaker> breakers = new ConcurrentHashMap<>();
+    /** 在调用线程上执行的业务扩展操作 → 超时（毫秒）。 */
+    private final ConcurrentMap<String, Long> callerThread = new ConcurrentHashMap<>();
 
     /**
      * @param options 本防护的开关（{@code invocationTimeoutMillis}、{@code maxConcurrentPerPlugin}、{@code wrapInvocationErrors}）
@@ -83,6 +88,20 @@ public class ShopInvocationGuard extends DefaultInvocationGuard {
     public <O> O invoke(InvocationTarget target, Supplier<O> call) {
         Supplier<O> scoped = withCallerContext(target, call);
         String breakerName = target.bizInstance() instanceof SpiBizInstance s ? s.breakerName() : null;
+        Long deadline = callerThread.get(target.extensionCode());
+        if (deadline != null && breakerName == null) {
+            long start = System.nanoTime();
+            O result = super.invoke(target, scoped);
+            long millis = (System.nanoTime() - start) / 1_000_000;
+            if (millis > deadline) {
+                throw new InvocationException(
+                        InvocationException.Kind.TIMEOUT,
+                        target,
+                        "took " + millis + "ms on the caller thread, over " + deadline + "ms",
+                        null);
+            }
+            return result;
+        }
         if (breakerName == null) {
             return super.invoke(target, scoped);
         }
@@ -119,18 +138,40 @@ public class ShopInvocationGuard extends DefaultInvocationGuard {
         return options.invocationTimeoutMillis(extensionCode);
     }
 
-    /** 登记某个操作的超时（{@code invocationTimeoutMillis.<code>}）；已是该值时不改。 */
+    /** 登记某个操作的超时（{@code invocationTimeoutMillis.<code>}，在独立线程上执行、超时即中断）；已是该值时不改。 */
     public synchronized void timeout(String extensionCode, long millis) {
         if (millis <= 0) {
             throw new IllegalArgumentException("timeout must be positive: " + extensionCode);
         }
+        callerThread.remove(extensionCode);
+        setTimeoutOption(extensionCode, String.valueOf(millis));
+    }
+
+    /**
+     * 登记某个业务扩展操作在调用线程上执行（扩展点 {@code inTransaction = true}）：bmf 的超时关掉（{@code invocationTimeoutMillis.<code>=0}，
+     * 不换线程），返回后耗时超过 {@code millis} 即按超时失败。
+     */
+    public synchronized void callerThread(String extensionCode, long millis) {
+        if (millis <= 0) {
+            throw new IllegalArgumentException("timeout must be positive: " + extensionCode);
+        }
+        callerThread.put(extensionCode, millis);
+        setTimeoutOption(extensionCode, "0");
+    }
+
+    /** 某个操作是否在调用线程上执行（只读，测试与诊断用）。 */
+    public boolean runsOnCallerThread(String extensionCode) {
+        return callerThread.containsKey(extensionCode);
+    }
+
+    private void setTimeoutOption(String extensionCode, String value) {
         String key = "invocationTimeoutMillis." + extensionCode;
-        if (String.valueOf(millis).equals(options.get(key))) {
+        if (value.equals(options.get(key))) {
             return;
         }
         MultiValueMap<String, String> next = new LinkedMultiValueMap<>();
         options.parameters().forEach((k, v) -> next.put(k, v == null ? null : new java.util.ArrayList<>(v)));
-        next.set(key, String.valueOf(millis));
+        next.set(key, value);
         options.update(next);
     }
 

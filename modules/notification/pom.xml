@@ -18,6 +18,16 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-common</artifactId>
     </dependency>
+    <!-- 平台 SPI 计划 R3：扩展点经 SPI 运行时执行（ExtensionExecutor、PlatformExtension） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-runtime</artifactId>
+    </dependency>
+    <!-- 平台 SPI 计划 R3：扩展调用的业务身份（BizIdentityApi.forExtensions，config :: api） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>platform-config</artifactId>
+    </dependency>
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-events</artifactId>

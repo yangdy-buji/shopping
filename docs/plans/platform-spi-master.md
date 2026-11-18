@@ -25,6 +25,7 @@
 - **下一步**：A3b 合并后 A4、A5、A6 并行；B5 → B6 → R1。
 - **波次 1 已完成（2026-11-17）**：泳道 A（A1–A7，含 A3b）、泳道 B（B1–B6）、泳道 C（C1、C2）全部合并；收尾验证（dev 737d199 / 1d48eed 上四套演示 75 / 46 / 54 / 8 全过、日志带 biz_code）见 `docs/handoff.md`「一、最后验证结果 · 2026-11-17 波次 1 收尾」。
 - **R1 已完成（PR #58，platform-spi #200–#212）**：下一步 R2；接入包形态与给 R3 / M 泳道的约定见 platform-spi #202–#204、#209。
+- **R3 已完成（PR #69，platform-spi #250–#259）**：现有扩展点经 `SpiInvoker` 执行，实现注册为挂根身份的平台默认包；给 R4 / R6 的提示见 `docs/handoff.md`「R3」条目。
 - **任务卡**：波次 3 见 `docs/plans/platform-spi-wave3.md`，波次 5（M1–M5）见 `docs/plans/platform-spi-wave5.md`，两份文件开头的「总控决定」一节优先于卡内写法。
 
 ## 总览
@@ -355,7 +356,7 @@ B5、B6 结果（2026-11-17）：B5 合并后 bmf `mvn -B clean verify` 266 个�
 - **总控补充（2026-11-17，wave5 W5-4）**：app 集成测试以 test 范围、`<type>zip</type>` 依赖各包产物，并排除全部传递依赖（`<exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion>`），在 `process-test-resources` 解压到 `app/target/test-plugins`，测试配置 `SHOP_PLUGINS_DIR` 指向它。
 - **验收**：`./mvnw -B -pl plugins/_template -am verify` 生成符合 SPI 规范页目录结构的产物；构建出的后端镜像里 `ls /app/plugins` 能看到包目录；门禁的 images 一道通过。
 
-#### R3 现有扩展点迁到新运行时
+#### R3 现有扩展点迁到新运行时（已完成，PR #69）
 
 - **目标**：8 个扩展点都经 `SpiInvoker` 执行，行为不变。
 - **前置**：R2。

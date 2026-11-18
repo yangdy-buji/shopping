@@ -1,9 +1,9 @@
 package com.yuanyuan.product.domain.offer.ext;
 
-import com.yuanyuan.common.ext.ExecutionPolicy;
-import com.yuanyuan.common.ext.ExtensionPoint;
-import com.yuanyuan.common.ext.ExtensionPointSpec;
-import com.yuanyuan.common.ext.FailureMode;
+import com.yuanyuan.spi.ext.ExecutionPolicy;
+import com.yuanyuan.spi.ext.ExtensionPoint;
+import com.yuanyuan.spi.ext.ExtensionPointSpec;
+import com.yuanyuan.spi.ext.FailureMode;
 
 /** 详情页组装（专题 §9.3）：按能力与标签依次加工展示开关；失败跳过（保留上一步结果）。 */
 @ExtensionPointSpec(policy = ExecutionPolicy.REDUCE, onFailure = FailureMode.SKIP)

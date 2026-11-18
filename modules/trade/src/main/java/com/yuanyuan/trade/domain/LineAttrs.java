@@ -1,12 +1,14 @@
 package com.yuanyuan.trade.domain;
 
 import com.yuanyuan.common.BizException;
-import com.yuanyuan.common.ext.ExtensionExecutor;
-import com.yuanyuan.common.ext.TagContext;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.config.api.BizIdentityApi;
 import com.yuanyuan.config.api.ExtDefinitionView;
 import com.yuanyuan.product.api.ExtAttrOption;
 import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
+import com.yuanyuan.spi.BizContext;
+import com.yuanyuan.spi.ext.ExtFacts;
+import com.yuanyuan.spi.runtime.ext.ExtensionExecutor;
 import com.yuanyuan.trade.api.TradeError;
 import com.yuanyuan.trade.domain.ext.OversizeSplitRule;
 import com.yuanyuan.trade.domain.ext.SplitRule;
@@ -177,13 +179,17 @@ public final class LineAttrs {
                 .orElse(null);
     }
 
-    /** 这一行的扩展点上下文：offer 生效标签、买家属性、能力位。 */
-    public static TagContext context(OfferSnapshotView o, Map<String, String> attrs) {
+    /**
+     * 这一行的扩展点上下文：offer 生效标签、买家属性、能力位；业务身份按 offer 的商家与履约形态推算（还没有订单，平台 SPI 计划 R3，
+     * {@link BizIdentityApi#forExtensions}）。
+     */
+    public static BizContext context(OfferSnapshotView o, Map<String, String> attrs) {
         Map<String, String> tags = new TreeMap<>();
         if (o.tags() != null) {
             o.tags().forEach((code, value) -> tags.put(code, String.valueOf(value)));
         }
-        return TagContext.forLine(
+        return ExtFacts.forLine(
+                BizIdentityApi.forExtensions(null, o.sellerId(), o.fulfillmentType()),
                 tags,
                 attrs,
                 o.capFlags(),

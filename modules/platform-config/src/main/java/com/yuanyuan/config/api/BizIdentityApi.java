@@ -1,6 +1,7 @@
 package com.yuanyuan.config.api;
 
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.config.domain.BizIdentityRules;
 import com.yuanyuan.spi.BizIdentity;
 import java.util.List;
 
@@ -22,6 +23,23 @@ public interface BizIdentityApi {
      * @throws com.yuanyuan.common.BizException {@link ConfigError#CONFIG_BIZ_IDENTITY_DISABLED}：命中的身份已停用（不能再产生新订单）
      */
     BizIdentity resolve(long sellerId, FulfillmentType fulfillmentType, ShipNodeType shipNodeType);
+
+    /**
+     * 业务扩展调用（{@code ExtensionExecutor}）用的业务身份（平台 SPI 计划 R3）：有单据时取单据上记录的 {@code biz_code}；还没有单据（加购、结算、
+     * 上架、详情页）或存量单据为空时，按与 {@link #resolve} 相同的规则拼出编码（不看注册表、不因停用拒绝：只用来沿身份链选实现，未登记的段查找时
+     * 自然回落到父身份，行为与 R3 之前一致）。商家未知（{@code sellerId <= 0}）时为站点身份 {@code vsmall.2c}。
+     *
+     * @param bizCode 单据上的业务身份编码，没有传 {@code null} 或空串
+     */
+    static BizIdentity forExtensions(String bizCode, long sellerId, FulfillmentType fulfillmentType) {
+        if (bizCode != null && !bizCode.isBlank()) {
+            return BizIdentity.of(bizCode);
+        }
+        if (sellerId <= 0) {
+            return BizIdentity.of(BizIdentityRules.SITE_AND_MODE);
+        }
+        return BizIdentityRules.candidate(sellerId, fulfillmentType, null);
+    }
 
     /** 编码是否已登记（不论状态）。 */
     boolean exists(String code);

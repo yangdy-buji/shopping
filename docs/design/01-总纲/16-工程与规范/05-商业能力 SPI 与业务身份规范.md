@@ -223,6 +223,8 @@ public interface OrderSubmitCheckExt extends ExtensionPoint {
 
 业务扩展只做内存里的判断与计算。需要调外部系统的定制，定义成能力提供方。
 
+实现（平台 SPI 计划 R3，变更 platform-spi #250–#259）：扩展点声明在 shop-spi-base 的 `com.yuanyuan.spi.ext`（`ExtensionPoint`、`@Extension(point, match, priority)`、`@ExtensionPointSpec(policy, onFailure, timeoutMs = 100, inTransaction = true)`、`ExtensionMatch`、`Capability`）。原 `TagContext` 并入 `BizContext`：场景是 `tag:<标签>`、`denied:<能力>`、`fulfillment:<类型>`、`seller:<商家>`，属性（标签与扩展属性的取值，可能是买家填的自由文本）单列在 `BizContext.attributes`、不进日志与 bmf 选择缓存键，由 `ExtFacts` 组装；匹配表达式增加 `biz:<身份>`（该身份及其子身份）。平台代码经 `ExtensionExecutor`（shop-spi-runtime，内部转调 `SpiInvoker.ext`）调用；平台模块里的实现继承 `PlatformExtension`（bmf `BizExt`），统一注册成挂在根身份 `2c` 上的平台默认包（bmf 业务包名 `platform`）。`inTransaction = true` 的扩展点在调用线程上执行（看得到调用方事务），超时在实现返回后判定；`false` 的在虚拟线程上执行、超时即中断；超时按失败策略处理（拒绝抛「结果未知」，跳过当作没有结果）。业务扩展的调用器关闭 bmf 选择缓存（匹配看属性）。
+
 ### 版本与兼容
 
 - 契约用语义化版本。小版本只允许加：新方法必须带默认实现，新能力加枚举值，新字段有默认值。
@@ -406,9 +408,9 @@ shop:
 
 | 现有 | 迁移后 | 要点 |
 | --- | --- | --- |
-| common-core 的 `@Extension`、`@ExtensionPointSpec`、`ExtensionMatch`、`TagContext` | 移入 `shop-spi-base`；`TagContext` 并入 `BizContext` 的场景；匹配表达式增加业务身份条件 | 8 个扩展点的语义与现有单测保持不变 |
-| common 的 `ExtensionExecutor` | 由 `shop-spi-runtime` 取代；过渡期保留同名门面，内部转调新运行时 | 调用点分批改，改完删门面 |
-| 现有 15 个左右扩展实现（大件拆单、锂电池指示等） | 属于某个场景的归入场景包，其余归入「平台默认包」，随平台一起构建，挂在根身份 | 它们是平台通用规则 |
+| common-core 的 `@Extension`、`@ExtensionPointSpec`、`ExtensionMatch`、`TagContext` | 移入 `shop-spi-base`（`com.yuanyuan.spi.ext`）；`TagContext` 并入 `BizContext` 的场景与属性；匹配表达式增加业务身份条件 `biz:`（R3 已完成） | 8 个扩展点的语义与现有单测保持不变 |
+| common 的 `ExtensionExecutor` | 由 `shop-spi-runtime` 取代；过渡期保留同名门面，内部转调新运行时（R3 已完成：门面在 `com.yuanyuan.spi.runtime.ext`，调用点已改传 `BizContext`） | 调用点分批改，改完删门面 |
+| 现有 15 个左右扩展实现（大件拆单、锂电池指示等） | 属于某个场景的归入场景包，其余归入「平台默认包」，随平台一起构建，挂在根身份（R3：13 个生产实现已全部注册为平台默认包，大件、礼品、锂电池归入场景包是 R4） | 它们是平台通用规则 |
 | `PaymentProvider` 与 Stripe、PayPal 实现 | `shop-spi-payment` 加 `shop-plugin-payment-stripe`、`-paypal` | 接口拆端口；`stripe-java` 移出平台 classpath；熔断包装类删除。M5 实现（platform-spi #840–#851）：旧实现暂放 `channel-payment-legacy` 并由开关 `spi.cutover.payment` 切换，staging 一周后由 MC 删除；接入包的包名为 `com.yuanyuan.plugin.paymentstripe` / `paymentpaypal`（包根按第一段区分） |
 | `LogisticsProvider` 与 EasyPost | `shop-spi-logistics` 加 `shop-plugin-logistics-easypost` | 已有能力声明，改动最小 |
 | `TaxProvider` 与 Stripe Tax | `shop-spi-tax` 加 `shop-plugin-tax-stripe` | 补 `descriptor()`；备用税率表作为平台默认实现保留 |

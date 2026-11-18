@@ -1,4 +1,4 @@
-package com.yuanyuan.common.ext;
+package com.yuanyuan.spi.ext;
 
 /** 扩展点的执行策略（专题 §9.2）。 */
 public enum ExecutionPolicy {

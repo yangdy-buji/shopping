@@ -1,13 +1,14 @@
 package com.yuanyuan.trade.application.order;
 
 import com.yuanyuan.common.event.ConsumedEventGuard;
-import com.yuanyuan.common.ext.ExtensionExecutor;
-import com.yuanyuan.common.ext.TagContext;
+import com.yuanyuan.config.api.BizIdentityApi;
 import com.yuanyuan.events.trade.OrderCreated;
 import com.yuanyuan.events.trade.OrderLineBrief;
+import com.yuanyuan.spi.BizContext;
+import com.yuanyuan.spi.ext.ExtFacts;
+import com.yuanyuan.spi.runtime.ext.ExtensionExecutor;
 import com.yuanyuan.trade.api.OrderTagApi;
 import com.yuanyuan.trade.domain.ext.OrderCreatedExt;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.modulith.events.ApplicationModuleListener;
@@ -43,14 +44,13 @@ class OrderCreatedExtListener {
         }
     }
 
-    static TagContext context(OrderCreated e) {
-        Map<String, Map<String, String>> lineTags = new LinkedHashMap<>();
-        Map<String, Map<String, String>> lineAttrs = new LinkedHashMap<>();
+    /** 全部行的标签与属性；业务身份取事件的 bizCode（父单级为各子单身份的公共祖先，平台 SPI 计划 A3），存量事件为空时取站点身份。 */
+    static BizContext context(OrderCreated e) {
+        ExtFacts facts =
+                ExtFacts.of(BizIdentityApi.forExtensions(e.bizCode(), 0L, null)).documentNo(e.bizNo());
         for (OrderLineBrief l : e.lines()) {
-            String key = String.valueOf(l.itemId());
-            lineTags.put(key, l.tagsOrEmpty());
-            lineAttrs.put(key, l.extAttrs() == null ? Map.of() : l.extAttrs());
+            facts.lineTags(l.tagsOrEmpty()).lineAttrs(l.extAttrs() == null ? Map.of() : l.extAttrs());
         }
-        return new TagContext(Map.of(), lineTags, lineAttrs, Map.of(), 0L, null);
+        return facts.build();
     }
 }

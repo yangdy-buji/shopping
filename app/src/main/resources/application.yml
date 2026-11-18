@@ -87,6 +87,13 @@ server:
     include-stacktrace: never
     include-message: never
 
+# bmf 的选择日志（平台 SPI 计划 R3）：业务扩展大多数调用没有命中实现，选择日志器每次都打 WARN（BusinessPlugin is not found along
+# identity chain）与带场景时的 INFO 回落日志，只留 ERROR。执行日志器 BMF.SPI_TRACE_LOGGER 保持 INFO（提供方与业务扩展的超时 WARN 要留），
+# 只由 logback-spring.xml 的 BmfNoRunnersLogFilter 去掉逐次的「No Runners found」。
+logging:
+  level:
+    BMF.SPI_MATCH_LOGGER: ERROR
+
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true

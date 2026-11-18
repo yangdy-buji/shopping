@@ -78,7 +78,7 @@ class ZeroPayOrderTest {
                 new TransactionTemplate(tm),
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 mock(com.yuanyuan.config.api.ExtDefinitionQueryApi.class),
-                mock(com.yuanyuan.common.ext.ExtensionExecutor.class),
+                mock(com.yuanyuan.spi.runtime.ext.ExtensionExecutor.class),
                 config,
                 bizCodes);
         when(risk.challengeConfig()).thenReturn(new RiskApi.ChallengeConfig(null, null));

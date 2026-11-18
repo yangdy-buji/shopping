@@ -41,13 +41,13 @@ public class SplitStep implements PriceStep {
     private final StockApi stock;
     private final FulfillmentApi fulfillment;
     private final SysConfig config;
-    private final com.yuanyuan.common.ext.ExtensionExecutor extensions;
+    private final com.yuanyuan.spi.runtime.ext.ExtensionExecutor extensions;
 
     SplitStep(
             StockApi stock,
             FulfillmentApi fulfillment,
             SysConfig config,
-            com.yuanyuan.common.ext.ExtensionExecutor extensions) {
+            com.yuanyuan.spi.runtime.ext.ExtensionExecutor extensions) {
         this.extensions = extensions;
         this.stock = stock;
         this.fulfillment = fulfillment;
@@ -143,7 +143,7 @@ public class SplitStep implements PriceStep {
 
     /** @param extensions 拆单规则（SplitRule）；为空用标准实现集 */
     static List<SplitLine> splitLines(
-            PriceContext ctx, TradePricingFacts facts, com.yuanyuan.common.ext.ExtensionExecutor extensions) {
+            PriceContext ctx, TradePricingFacts facts, com.yuanyuan.spi.runtime.ext.ExtensionExecutor extensions) {
         List<SplitLine> splitLines = new ArrayList<>();
         for (PriceLine l : ctx.lines()) {
             OfferSnapshotView o = facts.offers.get(l.offerId());

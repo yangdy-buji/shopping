@@ -1,10 +1,10 @@
 package com.yuanyuan.config.domain;
 
 import com.yuanyuan.common.BizException;
-import com.yuanyuan.common.ext.Capability;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.config.api.ConfigError;
 import com.yuanyuan.config.api.ExtDefinitionAdminApi.DefineCommand;
+import com.yuanyuan.spi.ext.Capability;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Set;

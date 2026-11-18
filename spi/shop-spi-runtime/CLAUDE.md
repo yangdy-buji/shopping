@@ -10,6 +10,14 @@
   - `provider(契约, BizContext)` → `ProviderCall`：`.byCode(code)`、`.connection(id)`、`.call((p, ctx) -> …)` / `.call(p -> …)`、`.execute(…)`（返回 `ProviderResult(providerCode, connectionId, value)`，用于落单）、`.firstAccepted(…)`（按绑定顺序换下一家，`UNKNOWN_OUTCOME` 立即抛出）。回调里的 `p` 是代理：每个契约方法（含端口方法）单独经防护；端口取值（无参、返回 `com.yuanyuan.spi.*` 下的接口或其 Optional）直接返回端口代理。
   - `ext(扩展点接口, BizContext)` → `ExtCall`：`.first`、`.all`、`.firstNonNull`，回调类型是 bmf 的 `SpiCallback`，**写成调用处直接的 lambda**（方法按回调类与扩展点探测并缓存）。实现类继承 bmf `BizExt` 并实现扩展点接口；平台默认包（未声明身份）须覆盖 `isSupport` 返回 true。
   - `isAccepting(契约, code, 连接 id[, 熔断分组])`：熔断只读状态；`registerBreaker(…)`：启动时提前建熔断与指标（M5，platform-spi #856）；`packages()`：包状态。
+  - `forExtensions(平台业务包)`：只跑业务扩展的调用器（`ExtensionExecutor.of` 用）；`extensionTimeout(操作, 声明毫秒, 是否在调用线程)`：业务扩展点的超时登记（配置 `shop.spi.timeout-ms` 优先）。
+- 扩展点门面（平台 SPI 计划 R3，变更 platform-spi #250–#262，包 `com.yuanyuan.spi.runtime.ext`）：
+  - `ExtensionExecutor`（Spring bean，类名与 `first` / `all` / `reduce` / `referencedCodes` / `registeredPoints` 保留，参数由 `TagContext` 改为 `BizContext`）：每次调用经 `SpiInvoker.ext(扩展点, biz)`（`ExtCall#traces`，方法由门面给出，不探测回调）；匹配、顺序（priority → 平台先于 `seller:` → 类名）、取第一个 / 全部 / 归并、拒绝 / 跳过的口径与 R3 前相同；超时按失败策略处理（拒绝抛 `UNKNOWN_OUTCOME`、跳过当作没有结果）。原指标 `shop.extension.calls{point, impl, match, outcome}`、`shop.extension.duration` 保留一个版本。`of(...)`：单测与纯函数入口（内部 `SpiInvoker.forExtensions`）。
+  - `PlatformDefaultPackage`（Spring bean，bmf 业务包名 `platform`，挂根身份 `2c`）：平台模块里的扩展实现（Spring bean）收成一个业务包，第一次用到时收集并校验（启动校验同 R3 前，另要求继承 `PlatformExtension`）。不设并发上限（`maxConcurrentPerPlugin.platform=0`）。
+  - `PlatformExtension extends BizExt`：平台实现的基类，把 `@Extension` 翻译成 bmf 的匹配（按原请求 `BizContext` 判定）、顺序（`priority × 2 + 是否带商家条件`）与出错是否中断；这些方法是 `final`（实现类被 CGLIB 代理时在代理对象上执行）。
+  - 执行线程：`@ExtensionPointSpec(inTransaction = true)`（缺省）在调用线程上执行（`ShopInvocationGuard#callerThread`：bmf 超时置 0，返回后耗时超过声明即 `TIMEOUT`），看得到调用方事务；`false` 在虚拟线程上执行、超时即中断。
+  - 日志：`observe.BmfNoRunnersLogFilter`（logback TurboFilter，app 的 logback-spring.xml 登记）去掉 bmf 对每次未命中调用打的「No Runners found」WARN；app 把 `BMF.SPI_MATCH_LOGGER` 设为 ERROR。
+  - `SpiBizInstance#getParent` 保留原请求的 `BizContext`（bmf 沿身份链查找时挂在父身份上的实现按原请求判定）。业务扩展的匹配看属性，属性不在 bmf 选择缓存键里——平台默认实现的 `test` 只在 `SpiBizInstance` 上为真，bmf 回落时构造的无场景副本不命中。
 - 失败一律 `SpiException`（`SpiExceptions`）：超时 → `UNKNOWN_OUTCOME`；熔断打开 / 并发上限 → `SpiException.notSent`（`RETRYABLE` + `notSent()`）；包抛的 `SpiException` 原样；提供方的其他异常与 `Error` → `UNKNOWN_OUTCOME`；业务扩展的运行时异常原样（失败策略由 R3 的扩展点声明处理）。没有绑定 / 包不可用 → `UNSUPPORTED`；连接不存在或不属于该提供方 → `INVALID_REQUEST`。
 - 指标：`shop.spi.calls{spi, plugin, biz, outcome}`、`shop.spi.duration{…}`（spi = 契约或扩展点简名，plugin = 包 code，outcome = success / timeout / rejected / 异常分类小写 / failed）；熔断沿用 `shop.channel.breaker.state{channel}`、`shop.channel.breaker.rejected{channel}`，熔断名 `<包 code>[-<分组>][@<非默认连接>]`。
 - 健康检查 `spiPlugins`：每个包的状态、版本、类型、是否关键、提供方、最近错误；关键包不是 ACTIVE 时 DOWN。
@@ -25,6 +33,7 @@
 shop-spi-base、shop-common（`ChannelCircuitBreaker`、Micrometer）、bmf 1.2.0、bmf-plugin-manager 1.2.0、spring-boot-health。
 
 ## 测试
+- R3：`observe/BmfNoRunnersLogFilterTest`、`ext/ExtensionExecutorTest`（从 common 搬来，断言未改）、`ext/ExtensionExecutorRuntimeTest`（超时按失败策略、执行线程、`biz:` 条件、根身份之外不命中、Spring 装配与两套指标、业务包优先）。
 `SpringBizConfigSourceTest`、`SpiConnectionsTest`、`CredentialRefsTest`、`InMemoryTokenCacheTest`、`ShopInvocationGuardTest`、`SpiPackagesTest`（用 `fixture.TestPackages` 现场编译打包）、`SpiInvokerTest`（`ApplicationContextRunner` 装配全套）；app 的 `SpiRuntimeIsolationIntegrationTest` 用 `spi/test-plugins` 的四个包与模板包覆盖 R1 验收（R2 起以包的 zip 制品接入，解压到 `app/target/test-plugins`）。包的工程与镜像见 `plugins/CLAUDE.md`、`docs/runbook/spi-plugins.md`。
 
 ## 规则

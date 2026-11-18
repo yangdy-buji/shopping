@@ -1,4 +1,4 @@
-package com.yuanyuan.common.ext;
+package com.yuanyuan.spi.ext;
 
 /** 扩展实现抛出异常时的降级（专题 §9.5：校验类拒绝，装饰类跳过）。 */
 public enum FailureMode {

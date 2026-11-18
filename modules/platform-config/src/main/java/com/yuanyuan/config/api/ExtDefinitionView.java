@@ -1,6 +1,6 @@
 package com.yuanyuan.config.api;
 
-import com.yuanyuan.common.ext.Capability;
+import com.yuanyuan.spi.ext.Capability;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;

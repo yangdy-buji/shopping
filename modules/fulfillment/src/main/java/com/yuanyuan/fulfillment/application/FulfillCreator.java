@@ -3,12 +3,11 @@ package com.yuanyuan.fulfillment.application;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
-import com.yuanyuan.common.ext.ExtensionExecutor;
-import com.yuanyuan.common.ext.TagContext;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.common.model.ServiceType;
+import com.yuanyuan.config.api.BizIdentityApi;
 import com.yuanyuan.fulfillment.api.DelayConsent;
 import com.yuanyuan.fulfillment.api.DeliveryStatus;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.FulfillCommand;
@@ -26,6 +25,11 @@ import com.yuanyuan.fulfillment.infrastructure.FulfillmentOrderRow;
 import com.yuanyuan.fulfillment.infrastructure.FulfillmentSettingRow;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.inventory.api.StockApi.AllocationView;
+import com.yuanyuan.spi.BizContext;
+import com.yuanyuan.spi.BizIdentity;
+import com.yuanyuan.spi.ext.ExtFacts;
+import com.yuanyuan.spi.runtime.ext.ExtensionExecutor;
+import com.yuanyuan.spi.runtime.ext.PlatformExtension;
 import java.math.BigDecimal;
 import java.time.DateTimeException;
 import java.time.Duration;
@@ -50,8 +54,8 @@ import org.springframework.transaction.annotation.Transactional;
  * 幂等键 (orderNo, periodNo, fulfillmentType)：重复调用返回已建结果。
  */
 @Component
-@com.yuanyuan.common.ext.Extension(point = FulfillmentHandler.class, match = "*", priority = 1000)
-class FulfillCreator implements FulfillmentHandler {
+@com.yuanyuan.spi.ext.Extension(point = FulfillmentHandler.class, match = "*", priority = 1000)
+class FulfillCreator extends PlatformExtension implements FulfillmentHandler {
 
     static final Set<String> INACTIVE_ALLOCATION = Set.of("RELEASED", "REALLOCATED");
     /** 没有承诺发货时间时按 FTC 30 天上限。 */
@@ -92,19 +96,25 @@ class FulfillCreator implements FulfillmentHandler {
                 .orElseThrow();
     }
 
-    /** 选择处理器用的上下文：行快照（标签与属性同表）+ 订单参数 + 履约类型。 */
-    private static TagContext context(FulfillCommand cmd, FulfillmentType type) {
-        Map<String, Map<String, String>> lines = new LinkedHashMap<>();
+    /**
+     * 选择处理器用的上下文：行快照（标签与属性同表）+ 订单参数 + 履约类型；业务身份取建单命令带入的子单身份（平台 SPI 计划 A5），
+     * 存量为空时按商家与履约类型推算。
+     */
+    private static BizContext context(FulfillCommand cmd, FulfillmentType type) {
+        ExtFacts facts = ExtFacts.of(identity(cmd, type))
+                .documentNo(cmd.orderNo())
+                .entityTags(cmd.orderExtAttrs() == null ? Map.of() : cmd.orderExtAttrs())
+                .seller(cmd.sellerId())
+                .fulfillment(type.name());
         for (FulfillmentLineDto l : cmd.lines()) {
-            lines.put(String.valueOf(l.itemId()), l.extAttrs() == null ? Map.of() : l.extAttrs());
+            Map<String, String> line = l.extAttrs() == null ? Map.of() : l.extAttrs();
+            facts.lineTags(line).lineAttrs(line);
         }
-        return new TagContext(
-                cmd.orderExtAttrs() == null ? Map.of() : cmd.orderExtAttrs(),
-                lines,
-                lines,
-                Map.of(),
-                cmd.sellerId(),
-                type.name());
+        return facts.build();
+    }
+
+    private static BizIdentity identity(FulfillCommand cmd, FulfillmentType type) {
+        return BizIdentityApi.forExtensions(cmd.bizCode(), cmd.sellerId(), type);
     }
 
     /** 默认处理器：实物履约（发货单、库存分配、作业指引）。 */
@@ -145,7 +155,7 @@ class FulfillCreator implements FulfillmentHandler {
                     remark,
                     first,
                     now);
-            d.workInstructions = workInstructions(e.getValue(), lineById, cmd.orderExtAttrs());
+            d.workInstructions = workInstructions(identity(cmd, type), e.getValue(), lineById, cmd.orderExtAttrs());
             if (providerDelivery) {
                 d.shipMode = WorkOrders.PROVIDER_DELIVERY;
                 d.status = DeliveryStatus.PENDING_PROVIDER_PICKUP.name();
@@ -374,6 +384,7 @@ class FulfillCreator implements FulfillmentHandler {
 
     /** 本发货单涉及的行生成作业指引，存 JSON；无指引为空。 */
     private String workInstructions(
+            BizIdentity identity,
             List<AllocationView> allocations,
             Map<Long, FulfillmentLineDto> lineById,
             Map<String, String> orderExtAttrs) {
@@ -385,7 +396,8 @@ class FulfillCreator implements FulfillmentHandler {
                 lines.add(new com.yuanyuan.fulfillment.domain.WorkInstructions.Line(l.title(), l.extAttrs()));
             }
         }
-        List<String> out = com.yuanyuan.fulfillment.domain.WorkInstructions.of(extensions, lines, orderExtAttrs);
+        List<String> out =
+                com.yuanyuan.fulfillment.domain.WorkInstructions.of(extensions, identity, lines, orderExtAttrs);
         return out.isEmpty() ? null : com.yuanyuan.fulfillment.domain.WorkInstructions.toJson(out);
     }
 }

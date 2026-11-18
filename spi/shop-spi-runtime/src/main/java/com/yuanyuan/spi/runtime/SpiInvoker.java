@@ -1,8 +1,13 @@
 package com.yuanyuan.spi.runtime;
 
+import com.yuanyuan.bmf.BmfInvoker;
 import com.yuanyuan.bmf.ExtensionInvoker;
 import com.yuanyuan.bmf.config.BizConfigRegistry;
+import com.yuanyuan.bmf.core.BmfOptions;
 import com.yuanyuan.bmf.core.InvocationTarget;
+import com.yuanyuan.bmf.core.impl.DefaultBusinessPluginSelector;
+import com.yuanyuan.bmf.plugin.BusinessPlugin;
+import com.yuanyuan.bmf.plugin.EnvEnum;
 import com.yuanyuan.spi.BizContext;
 import com.yuanyuan.spi.CallBudget;
 import com.yuanyuan.spi.CallContext;
@@ -88,8 +93,48 @@ public final class SpiInvoker {
         this.clock = clock;
     }
 
+    /**
+     * 只跑业务扩展的调用器（平台 SPI 计划 R3）：给不起 Spring 容器的地方用（{@code ExtensionExecutor.of} 的单测与纯函数入口），业务包来源只有
+     * 传入的平台业务包，参数与 Spring 装配的缺省值相同（{@link SpiRuntimeProperties} 缺省）。提供方调用不可用。
+     */
+    public static SpiInvoker forExtensions(List<BusinessPlugin> platformPlugins) {
+        SpiRuntimeProperties properties = new SpiRuntimeProperties();
+        Map<String, String> params = SpiRuntimeConfiguration.invokerParameters(properties);
+        ShopInvocationGuard guard = new ShopInvocationGuard(BmfOptions.of(params), name -> {
+            throw new IllegalStateException("business extensions do not use circuit breakers: " + name);
+        });
+        platformPlugins.forEach(p -> p.initialize(EnvEnum.UNKNOWN, BmfInvoker.getParameters()));
+        SpiMetrics metrics = new SpiMetrics(null, name -> name);
+        ExtensionInvoker extensions = ExtensionInvoker.builder()
+                .parameters(SpiRuntimeConfiguration.extensionInvokerParameters(params))
+                .selector(new DefaultBusinessPluginSelector(platformPlugins))
+                .invocationGuard(guard)
+                .listener(metrics)
+                .build();
+        return new SpiInvoker(null, null, null, null, null, guard, extensions, metrics, properties, Clock.systemUTC());
+    }
+
+    /**
+     * 登记一个业务扩展操作的超时（{@code ExtensionExecutor} 按扩展点的 {@code @ExtensionPointSpec} 登记）：配置
+     * {@code shop.spi.timeout-ms."[接口全名#方法名]"} 优先，其次声明的 {@code timeoutMs}，都没有用 {@code shop.spi.extension-timeout-ms}。
+     *
+     * @param callerThread 扩展点允许在事务内调用：在调用线程上执行，返回后判定超时
+     */
+    public void extensionTimeout(String operation, long declaredMillis, boolean callerThread) {
+        Long configured = properties.getTimeoutMs().get(operation);
+        long millis = configured != null && configured > 0
+                ? configured
+                : declaredMillis > 0 ? declaredMillis : properties.getExtensionTimeoutMs();
+        if (callerThread) {
+            guard.callerThread(operation, millis);
+        } else {
+            guard.timeout(operation, millis);
+        }
+    }
+
     /** 能力提供方调用；{@code contract} 须带 {@link SpiContract}。 */
     public <P extends CapabilityProvider> ProviderCall<P> provider(Class<P> contract, BizContext biz) {
+        requireProviders();
         Objects.requireNonNull(biz, "biz identity is required for every SPI call");
         capabilityOf(contract);
         return new ProviderCall<>(this, contract, biz, null, null);
@@ -112,6 +157,7 @@ public final class SpiInvoker {
     /** 同上，指定熔断分组（{@code @SpiOperation#breakerGroup}）。 */
     public boolean isAccepting(
             Class<? extends CapabilityProvider> contract, String code, String connectionId, String breakerGroup) {
+        requireProviders();
         if (packages.catalog().find(contract, code).isEmpty()) {
             return false;
         }
@@ -127,15 +173,22 @@ public final class SpiInvoker {
      */
     public void registerBreaker(
             Class<? extends CapabilityProvider> contract, String code, String connectionId, String breakerGroup) {
+        requireProviders();
         String capability = capabilityOf(contract);
         String id = connectionId == null ? connections.defaultConnectionId(capability, code) : connectionId;
         boolean isDefault = id.equals(connections.defaultConnectionId(capability, code));
         guard.register(breakerName(code, breakerGroup, id, isDefault));
     }
 
-    /** 已加载包的状态。 */
+    /** 已加载包的状态（只跑业务扩展的调用器没有包，为空）。 */
     public List<PackageStatus> packages() {
-        return packages.statuses();
+        return packages == null ? List.of() : packages.statuses();
+    }
+
+    private void requireProviders() {
+        if (packages == null) {
+            throw new IllegalStateException("this SPI invoker only runs business extensions");
+        }
     }
 
     static String capabilityOf(Class<?> contract) {

@@ -1,5 +1,7 @@
-package com.yuanyuan.common.ext;
+package com.yuanyuan.spi.ext;
 
+import com.yuanyuan.spi.BizContext;
+import com.yuanyuan.spi.BizIdentity;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -14,54 +16,63 @@ import java.util.Set;
  *   <li>{@code seller:1024}
  *   <li>{@code fulfillment:VOUCHER}、{@code fulfillment:VOUCHER,CREDENTIAL}：履约类型是其一
  *   <li>{@code denied:CARTABLE}：任一行被拒绝这个能力（能力可能由任意定义带来，所以不按标签 code 判定）
+ *   <li>{@code biz:self.vsmall.2c}：请求的业务身份是它或它的子身份（平台 SPI 计划 R3）
  * </ul>
+ * 判定读 {@link BizContext} 的场景与属性（由 {@link ExtFacts} 组装，口径同原 {@code TagContext}）。
  */
 public final class ExtensionMatch {
 
     /** 一个条件。 */
     private sealed interface Term {
-        boolean test(TagContext ctx);
+        boolean test(BizContext ctx);
     }
 
     private record Always() implements Term {
         @Override
-        public boolean test(TagContext ctx) {
+        public boolean test(BizContext ctx) {
             return true;
         }
     }
 
     private record TagTerm(String code) implements Term {
         @Override
-        public boolean test(TagContext ctx) {
-            return ctx.anyHasTag(code);
+        public boolean test(BizContext ctx) {
+            return ctx.hasScene(ExtFacts.TAG + code);
         }
     }
 
     private record AttrTerm(String code, String value) implements Term {
         @Override
-        public boolean test(TagContext ctx) {
-            return ctx.anyHasAttr(code, value);
+        public boolean test(BizContext ctx) {
+            return value == null ? ctx.hasAttribute(code) : ctx.hasAttribute(code, value);
         }
     }
 
     private record SellerTerm(long sellerId) implements Term {
         @Override
-        public boolean test(TagContext ctx) {
-            return ctx.sellerId() == sellerId;
+        public boolean test(BizContext ctx) {
+            return ctx.hasScene(ExtFacts.SELLER + sellerId);
         }
     }
 
     private record FulfillmentTerm(Set<String> types) implements Term {
         @Override
-        public boolean test(TagContext ctx) {
-            return ctx.fulfillmentType() != null && types.contains(ctx.fulfillmentType());
+        public boolean test(BizContext ctx) {
+            return types.stream().anyMatch(t -> ctx.hasScene(ExtFacts.FULFILLMENT + t));
         }
     }
 
     private record DeniedTerm(Capability capability) implements Term {
         @Override
-        public boolean test(TagContext ctx) {
-            return ctx.anyDenied(capability);
+        public boolean test(BizContext ctx) {
+            return ctx.hasScene(ExtFacts.DENIED + capability.name());
+        }
+    }
+
+    private record BizTerm(BizIdentity identity) implements Term {
+        @Override
+        public boolean test(BizContext ctx) {
+            return ctx.identity().isSameOrDescendantOf(identity);
         }
     }
 
@@ -107,6 +118,7 @@ public final class ExtensionMatch {
                 case "seller" -> new SellerTerm(Long.parseLong(value));
                 case "fulfillment" -> new FulfillmentTerm(Set.of(value.split("\\s*,\\s*")));
                 case "denied" -> new DeniedTerm(Capability.valueOf(value));
+                case "biz" -> new BizTerm(BizIdentity.of(value));
                 default -> throw new IllegalArgumentException("unknown term");
             };
         } catch (IllegalArgumentException e) {
@@ -114,7 +126,7 @@ public final class ExtensionMatch {
         }
     }
 
-    public boolean matches(TagContext ctx) {
+    public boolean matches(BizContext ctx) {
         return terms.stream().allMatch(t -> t.test(ctx));
     }
 
