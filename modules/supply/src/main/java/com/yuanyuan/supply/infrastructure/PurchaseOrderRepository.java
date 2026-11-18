@@ -531,7 +531,7 @@ public class PurchaseOrderRepository {
             Instant now) {
         return jdbc.sql("""
                                 INSERT IGNORE INTO supply_shipment (id, supplier_id, po_id, supplier_order_id, ext_order_id,
-                                  ext_carrier_name, carrier_code, tracking_no, previous_tracking_no, status, lines, shipped_at,
+                                  ext_carrier_name, carrier_code, tracking_no, previous_tracking_no, status, line_items, shipped_at,
                                   version, created_at, updated_at)
                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'SHIPPED', ?, ?, 0, ?, ?)""")
                         .params(
@@ -575,7 +575,7 @@ public class PurchaseOrderRepository {
 
     public List<ShipmentRow> shipments(long poId) {
         return jdbc.sql(
-                        "SELECT id, po_id, ext_carrier_name, carrier_code, tracking_no, previous_tracking_no, status, lines,"
+                        "SELECT id, po_id, ext_carrier_name, carrier_code, tracking_no, previous_tracking_no, status, line_items,"
                                 + " shipped_at, delivered_at FROM supply_shipment WHERE po_id = ? ORDER BY id")
                 .param(poId)
                 .query((rs, i) -> new ShipmentRow(
@@ -586,7 +586,7 @@ public class PurchaseOrderRepository {
                         rs.getString("tracking_no"),
                         rs.getString("previous_tracking_no"),
                         rs.getString("status"),
-                        rs.getString("lines"),
+                        rs.getString("line_items"),
                         instant(rs, "shipped_at"),
                         instant(rs, "delivered_at")))
                 .list();
@@ -624,7 +624,7 @@ public class PurchaseOrderRepository {
             int version) {}
 
     private static final String CANCEL_COLS =
-            "id, supplier_id, request_no, po_no, delivery_no, lines, status, detail, version";
+            "id, supplier_id, request_no, po_no, delivery_no, line_items, status, detail, version";
 
     private static CancelRow cancel(java.sql.ResultSet rs, int i) throws java.sql.SQLException {
         return new CancelRow(
@@ -633,7 +633,7 @@ public class PurchaseOrderRepository {
                 rs.getString("request_no"),
                 rs.getString("po_no"),
                 rs.getString("delivery_no"),
-                rs.getString("lines"),
+                rs.getString("line_items"),
                 rs.getString("status"),
                 rs.getString("detail"),
                 rs.getInt("version"));
@@ -641,7 +641,7 @@ public class PurchaseOrderRepository {
 
     public void insertCancel(CancelRow r, Instant resolvedAt, Instant now) {
         jdbc.sql("""
-                        INSERT INTO supply_cancel_request (id, supplier_id, request_no, po_no, delivery_no, lines, status,
+                        INSERT INTO supply_cancel_request (id, supplier_id, request_no, po_no, delivery_no, line_items, status,
                           detail, resolved_at, version, created_at, updated_at)
                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)""")
                 .params(
