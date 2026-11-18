@@ -29,7 +29,15 @@ public enum ConfigError implements ErrorCode {
     /** 实例值不合法（变体见 CONFIG_EXT_VALUE_INVALID.*）。 */
     CONFIG_EXT_VALUE_INVALID(ErrorCategory.INVALID_ARGUMENT, "This value is not valid for the tag."),
     /** 业务身份已停用，不能再产生新订单（平台 SPI 计划 A2，变更 platform-spi #6）。 */
-    CONFIG_BIZ_IDENTITY_DISABLED(ErrorCategory.CONFLICT, "This business line isn't accepting new orders.");
+    CONFIG_BIZ_IDENTITY_DISABLED(ErrorCategory.CONFLICT, "This business line isn't accepting new orders."),
+    /** 业务身份不存在（平台 SPI 计划 R6，变更 platform-spi #276）。 */
+    CONFIG_BIZ_IDENTITY_NOT_FOUND(ErrorCategory.NOT_FOUND, "This business identity does not exist."),
+    /** 新增的编码或名称不合法（变体见 CONFIG_BIZ_IDENTITY_INVALID.*）。 */
+    CONFIG_BIZ_IDENTITY_INVALID(ErrorCategory.INVALID_ARGUMENT, "This business identity is not valid."),
+    /** 编码已登记。 */
+    CONFIG_BIZ_IDENTITY_EXISTS(ErrorCategory.CONFLICT, "This business identity already exists."),
+    /** 当前状态不允许（变体：父身份已停用、还有启用中的子身份）。 */
+    CONFIG_BIZ_IDENTITY_ILLEGAL_STATE(ErrorCategory.CONFLICT, "This business identity can't do that right now.");
 
     private final ErrorCategory category;
     private final String message;

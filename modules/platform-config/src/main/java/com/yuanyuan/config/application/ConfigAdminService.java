@@ -34,6 +34,13 @@ class ConfigAdminService implements ConfigAdminApi {
     static final String SYS_CONFIG = "SYS_CONFIG";
     static final String FEATURE_FLAG = "FEATURE_FLAG";
 
+    /**
+     * 有专用页面与权限的键，不在参数页列出也不能在这里改（平台 SPI 计划 R6，变更 platform-spi #272）：SPI 包启停清单只经
+     * {@link com.yuanyuan.config.api.SpiPackageStateApi}（spi:manage、关键包二次确认、专用审计动作）。
+     */
+    static final java.util.Set<String> RESERVED_KEYS =
+            java.util.Set.of(com.yuanyuan.config.api.SpiPackageStateApi.CONFIG_KEY);
+
     private final SysConfigMapper configs;
     private final FeatureFlagMapper flags;
     private final DbSysConfig sysConfig;
@@ -57,6 +64,7 @@ class ConfigAdminService implements ConfigAdminApi {
     @Transactional(readOnly = true)
     public List<SysConfigView> listConfigs() {
         return configs.selectList(new QueryWrapper<SysConfigRow>().orderByAsc("config_key")).stream()
+                .filter(r -> !RESERVED_KEYS.contains(r.configKey))
                 .map(r -> {
                     boolean sensitive = ConfigValues.sensitive(r.configKey);
                     return new SysConfigView(
@@ -90,7 +98,8 @@ class ConfigAdminService implements ConfigAdminApi {
     @Override
     @Transactional
     public ConfigChange updateConfig(UpdateConfigCommand cmd) {
-        SysConfigRow row = cmd.key() == null ? null : configs.selectById(cmd.key());
+        SysConfigRow row =
+                cmd.key() == null || RESERVED_KEYS.contains(cmd.key()) ? null : configs.selectById(cmd.key());
         if (row == null) {
             throw new BizException(ConfigError.CONFIG_KEY_NOT_FOUND);
         }

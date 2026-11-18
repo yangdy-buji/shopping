@@ -191,3 +191,10 @@
 - `analytics/ShortLinkAdminController`：`GET /api/admin/v1/analytics/short-links`（最近 100 条，带累计点击）、`POST`（Idempotency-Key，目标须为本站，否则 ANA_TARGET_NOT_ALLOWED）、`POST /{id}/disable`；权限 `analytics:link`（菜单与预置角色在 K3）
 - `trade/AdminIdempotency` 改为 public，供其他包复用
 - 测试：app `AnalyticsAttributionIntegrationTest#shortLinkRedirects302AndCountsClick`、`#shortLinkToForeignHostRejected`
+
+## 平台 SPI 计划 R6：平台配置 / 扩展与接入（变更 platform-spi #270–#279）
+- `spi/SpiAdminController`（`/api/admin/v1/spi`）：`GET /packages`（spi:read，本实例状态、最近错误、近一小时调用量与失败率、是否在停用清单）、`POST /packages/{code}/disable|enable`（spi:manage；关键包停用须 `confirmCode` = 包编码；写 `SpiPackageStateApi` 与审计同一事务，提交后 `SpiPackageStates.reconcile()` 本实例立即对齐；FAILED 409、未加载 404）、`GET /biz-identities`、`GET /biz-identities/{code}/config`（spi:read，合并配置逐项来源）、`POST /biz-identities`、`POST /biz-identities/{code}/disable|enable`（biz-identity:manage，带 version）
+- 只经 `SpiInvoker` 与 `SpiPackageStates` 使用运行时（依赖 shop-spi-runtime），不引用包命名空间里的类（R5 ArchUnit）
+- `system/BizIdentityAdminController` 权限改为 spi:read（原 system:config，platform-spi #8 → #275）
+- 审计动作 `spi:package:disable|enable`、`biz-identity:create|disable|enable`（7 年）
+- 测试：`spi/SpiAdminControllerTest`；app `spi/SpiAdminHttpIntegrationTest`

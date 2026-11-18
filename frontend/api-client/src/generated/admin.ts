@@ -6044,6 +6044,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/spi/biz-identities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 业务身份（根在前，前端按 parentCode 组成树；后台改动其他实例最迟 30 秒生效） */
+        get: operations["spiListBizIdentities"];
+        put?: never;
+        /** 新增业务身份（父身份由编码推出，须已启用；记审计） */
+        post: operations["spiCreateBizIdentity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/spi/biz-identities/{code}/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 某业务身份合并后的配置（只读，逐项标出取自哪个身份） */
+        get: operations["spiGetBizIdentityConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/spi/biz-identities/{code}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 停用业务身份（不能再产生新订单，存量单据照常；须先停用子身份；带 version；记审计） */
+        post: operations["spiDisableBizIdentity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/spi/biz-identities/{code}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 启用业务身份（父身份须启用；带 version；记审计） */
+        post: operations["spiEnableBizIdentity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/spi/packages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** SPI 包列表（本实例：状态、版本、最近错误、近一小时调用量与失败率） */
+        get: operations["spiListPackages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/spi/packages/{code}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 停用包（写停用清单与审计；本实例立即生效、其他实例约 15 秒内，重启后保持；关键包须带 confirmCode） */
+        post: operations["spiDisablePackage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/spi/packages/{code}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 重新启用包（移出停用清单并记审计；加载失败的包不能在这里启用） */
+        post: operations["spiEnablePackage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/system/accounts": {
         parameters: {
             query?: never;
@@ -11297,6 +11417,70 @@ export interface components {
             sampleSize?: number;
             splitRate?: string;
             trace?: components["schemas"]["SourcingDecision"][];
+        };
+        SpiConfigEntry: {
+            from?: string;
+            inherited?: boolean;
+            path?: string;
+            value?: string;
+        };
+        SpiCreateIdentityRequest: {
+            code?: string;
+            name?: string;
+            reason?: string;
+        };
+        SpiIdentityConfig: {
+            chain?: string[];
+            code?: string;
+            entries?: components["schemas"]["SpiConfigEntry"][];
+        };
+        SpiIdentityItem: {
+            code?: string;
+            configured?: boolean;
+            name?: string;
+            parentCode?: string;
+            status?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        SpiIdentityStatusRequest: {
+            reason?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        SpiIdentityStatusResult: {
+            code?: string;
+            status?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        SpiPackageActionRequest: {
+            confirmCode?: string;
+            reason?: string;
+        };
+        SpiPackageItem: {
+            /** Format: int64 */
+            calls1h?: number;
+            code?: string;
+            critical?: boolean;
+            disabledInConfig?: boolean;
+            error?: string;
+            /** Format: double */
+            failureRate1h?: number;
+            /** Format: int64 */
+            failures1h?: number;
+            lastFailure?: string;
+            /** Format: date-time */
+            lastFailureAt?: string;
+            providers?: string[];
+            source?: string;
+            state?: string;
+            type?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            version?: string;
         };
         StaffAuthConfig: {
             breakGlass?: boolean;
@@ -21759,6 +21943,196 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["TaxRecalcSummaryJson"];
+                };
+            };
+        };
+    };
+    spiListBizIdentities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SpiIdentityItem"][];
+                };
+            };
+        };
+    };
+    spiCreateBizIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpiCreateIdentityRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SpiIdentityItem"];
+                };
+            };
+        };
+    };
+    spiGetBizIdentityConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SpiIdentityConfig"];
+                };
+            };
+        };
+    };
+    spiDisableBizIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpiIdentityStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SpiIdentityStatusResult"];
+                };
+            };
+        };
+    };
+    spiEnableBizIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpiIdentityStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SpiIdentityStatusResult"];
+                };
+            };
+        };
+    };
+    spiListPackages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SpiPackageItem"][];
+                };
+            };
+        };
+    };
+    spiDisablePackage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SpiPackageActionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SpiPackageItem"];
+                };
+            };
+        };
+    };
+    spiEnablePackage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SpiPackageActionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SpiPackageItem"];
                 };
             };
         };

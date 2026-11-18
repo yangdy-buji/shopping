@@ -4,6 +4,7 @@ import com.yuanyuan.bmf.plugin.BusinessPlugin;
 import com.yuanyuan.bmf.plugin.manager.DefaultPluginManager;
 import com.yuanyuan.bmf.plugin.manager.LoadedPlugin;
 import com.yuanyuan.bmf.plugin.manager.PluginCode;
+import com.yuanyuan.bmf.plugin.manager.PluginCoordinate;
 import com.yuanyuan.bmf.plugin.manager.PluginManagerProperties;
 import com.yuanyuan.bmf.plugin.manager.PluginOperationResult;
 import com.yuanyuan.bmf.plugin.manager.PluginSnapshot;
@@ -48,6 +49,8 @@ public final class SpiPackages implements AutoCloseable {
     /** 每个已加载包里的提供方（按加载实例缓存，包被停用或换版本后自然不再出现在快照里）。 */
     private final Map<LoadedPlugin, List<ProviderEntry>> discovered =
             Collections.synchronizedMap(new IdentityHashMap<>());
+    /** 加载成功的包的清单（重新启用时再校验契约版本范围用）。 */
+    private final Map<String, PackageManifest> manifests = Collections.synchronizedMap(new LinkedHashMap<>());
 
     private volatile Catalog catalog = Catalog.EMPTY;
     private final Path workDir;
@@ -159,6 +162,7 @@ public final class SpiPackages implements AutoCloseable {
         try {
             List<ProviderEntry> providers = discover(loaded, manifest);
             discovered.put(loaded, providers);
+            manifests.put(code, manifest);
             refreshCatalog();
             return new PackageStatus(
                     code,
@@ -285,13 +289,81 @@ public final class SpiPackages implements AutoCloseable {
         return Optional.ofNullable(statuses.get(code));
     }
 
-    /** 停用一个包（R6 的启停入口用）：之后的调用不再选中它的提供方与扩展实现。 */
-    public boolean disable(String code) {
+    /**
+     * 停用一个包（R6 的启停入口用）：之后的调用不再选中它的提供方与扩展实现（提供方沿身份链取父身份的绑定，业务扩展沿身份链落到父身份或平台默认包）。
+     * 只对 ACTIVE 的包生效；FAILED 的包本来就不可用，保持 FAILED。
+     */
+    public synchronized boolean disable(String code) {
+        PackageStatus status = statuses.get(code);
+        if (status == null || status.state() == PackageStatus.State.FAILED) {
+            return false;
+        }
+        if (status.state() == PackageStatus.State.DISABLED) {
+            return true;
+        }
         PluginOperationResult r = manager.disable(new PluginCode(code));
-        statuses.computeIfPresent(
-                code, (k, s) -> s.withState(PackageStatus.State.DISABLED, s.error(), clock.instant()));
+        statuses.put(code, status.withState(PackageStatus.State.DISABLED, null, clock.instant()));
         refreshCatalog();
+        log.info("SPI package {} {} disabled", code, status.version());
         return r.success();
+    }
+
+    /**
+     * 重新启用一个被停用的包（R6，变更 platform-spi #272）：插件管理用工作目录里已安装的同一版本新建类加载器并启用，再重新发现提供方
+     * （含契约版本范围与 code 唯一校验）。只对 DISABLED 的包生效；FAILED 的包要修好后随镜像重新发布。
+     *
+     * @return 启用成功（或本来就是 ACTIVE）为 {@code true}；包不存在、不是 DISABLED、或重新加载失败为 {@code false}（失败时仍为
+     *     DISABLED，原因写在 {@link PackageStatus#error()}）
+     */
+    public synchronized boolean enable(String code) {
+        PackageStatus status = statuses.get(code);
+        if (status == null || status.state() == PackageStatus.State.FAILED || status.version() == null) {
+            return false;
+        }
+        if (status.state() == PackageStatus.State.ACTIVE) {
+            return true;
+        }
+        PackageManifest manifest = manifests.getOrDefault(code, PackageManifest.empty());
+        Thread thread = Thread.currentThread();
+        ClassLoader previous = thread.getContextClassLoader();
+        // 与 load 相同：包加载器的父加载器固定为平台自己的加载器
+        thread.setContextClassLoader(SpiPackages.class.getClassLoader());
+        try {
+            PluginOperationResult result;
+            try {
+                result = manager.enable(new PluginCoordinate(code, status.version()));
+            } catch (Throwable e) {
+                return stillDisabled(code, status, message(e));
+            }
+            if (!result.success()) {
+                return stillDisabled(code, status, result.message());
+            }
+            LoadedPlugin loaded =
+                    manager.snapshot().activePlugin(new PluginCode(code)).orElse(null);
+            if (loaded == null) {
+                return stillDisabled(code, status, "package is not active after enable");
+            }
+            try {
+                discovered.put(loaded, discover(loaded, manifest));
+            } catch (Throwable e) {
+                manager.disable(new PluginCode(code));
+                discovered.remove(loaded);
+                refreshCatalog();
+                return stillDisabled(code, status, message(e));
+            }
+            refreshCatalog();
+            statuses.put(code, status.withState(PackageStatus.State.ACTIVE, null, clock.instant()));
+            log.info("SPI package {} {} re-enabled", code, status.version());
+            return true;
+        } finally {
+            thread.setContextClassLoader(previous);
+        }
+    }
+
+    private boolean stillDisabled(String code, PackageStatus status, String error) {
+        statuses.put(code, status.withState(PackageStatus.State.DISABLED, error, clock.instant()));
+        log.warn("SPI package {} {} could not be re-enabled: {}", code, status.version(), error);
+        return false;
     }
 
     /** 插件管理（bmf 调用器的业务包选择器用）。 */

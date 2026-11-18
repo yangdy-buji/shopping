@@ -7,6 +7,7 @@ import {
   HomeOutlined,
   CustomerServiceOutlined,
   AccountBookOutlined,
+  ApiOutlined,
 } from "@ant-design/icons";
 import type { ReactNode } from "react";
 import { t } from "./i18n";
@@ -118,6 +119,15 @@ export const MENU: MenuNode[] = [
       { key: "buyers", label: t("买家账号"), path: "/buyers", permission: "user:read" },
       { key: "risk-control", label: t("用户与风控"), path: "/risk", permission: "risk:manage" },
       { key: "tax-config", label: t("税务配置"), path: "/settlement/tax", permission: "tax:config" },
+    ],
+  },
+  {
+    key: "platform",
+    label: t("平台配置"),
+    icon: <ApiOutlined />,
+    children: [
+      // 平台 SPI 计划 R6（变更 platform-spi #270–#279）：包状态与启停、业务身份树与合并后的配置
+      { key: "extensions", label: t("扩展与接入"), path: "/platform/extensions", permission: "spi:read" },
     ],
   },
   {

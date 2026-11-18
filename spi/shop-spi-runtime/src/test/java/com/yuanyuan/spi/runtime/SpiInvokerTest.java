@@ -14,6 +14,7 @@ import com.yuanyuan.spi.runtime.fixture.Greetings;
 import com.yuanyuan.spi.runtime.fixture.PingProvider;
 import com.yuanyuan.spi.runtime.fixture.TestPackages;
 import com.yuanyuan.spi.runtime.observe.SpiPluginsHealthIndicator;
+import com.yuanyuan.spi.runtime.plugin.PackageStatus;
 import com.yuanyuan.spi.runtime.plugin.SpiPackages;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -345,5 +346,134 @@ class SpiInvokerTest {
         runner.withPropertyValues("shop.biz.identities[vsmall.2c].capabilities.ping.settings.b.connection=missing")
                 .run(ctx ->
                         assertThat(ctx).hasFailed().getFailure().hasStackTraceContaining("unknown connection missing"));
+    }
+
+    /**
+     * 停用包后调用立即改走父身份的绑定，重新启用后回到子身份的绑定；单据定向的 byCode 仍报不可用（平台 SPI 计划 R6，变更 platform-spi #271、#272）。
+     */
+    @Test
+    void disablingAPackageFallsBackToTheParentBindingUntilItIsEnabledAgain() {
+        runner.withPropertyValues("shop.biz.identities[self.vsmall.2c].capabilities.ping.providers[0]=b")
+                .run(ctx -> {
+                    SpiInvoker spi = ctx.getBean(SpiInvoker.class);
+                    SpiPackages packages = ctx.getBean(SpiPackages.class);
+                    assertThat(spi.provider(PingProvider.class, biz("dropship.self.vsmall.2c"))
+                                    .execute((p, c) -> p.ping(c, "x"))
+                                    .providerCode())
+                            .isEqualTo("b");
+
+                    assertThat(packages.disable("pkg-b")).isTrue();
+                    assertThat(spi.provider(PingProvider.class, biz("dropship.self.vsmall.2c"))
+                                    .execute((p, c) -> p.ping(c, "x"))
+                                    .providerCode())
+                            .isEqualTo("a");
+                    assertThatThrownBy(() -> spi.provider(PingProvider.class, biz("self.vsmall.2c"))
+                                    .byCode("b")
+                                    .call((p, c) -> p.ping(c, "x")))
+                            .isInstanceOf(SpiException.class)
+                            .satisfies(e ->
+                                    assertThat(((SpiException) e).kind()).isEqualTo(SpiException.Kind.UNSUPPORTED));
+
+                    assertThat(packages.enable("pkg-b")).isTrue();
+                    assertThat(packages.status("pkg-b").orElseThrow().state()).isEqualTo(PackageStatus.State.ACTIVE);
+                    assertThat(spi.provider(PingProvider.class, biz("dropship.self.vsmall.2c"))
+                                    .execute((p, c) -> p.ping(c, "x")))
+                            .satisfies(r -> {
+                                assertThat(r.providerCode()).isEqualTo("b");
+                                assertThat(r.value()).isEqualTo("b:x");
+                            });
+
+                    // 整条链上的绑定都不可用：按最近的绑定报「提供方不可用」
+                    packages.disable("pkg-a");
+                    packages.disable("pkg-b");
+                    assertThatThrownBy(() -> spi.provider(PingProvider.class, biz("dropship.self.vsmall.2c"))
+                                    .call((p, c) -> p.ping(c, "x")))
+                            .hasMessageContaining("provider b of ping is not available");
+                });
+    }
+
+    /** 合并后的配置逐项标出来源身份（管理后台只读展示，变更 platform-spi #274）。 */
+    @Test
+    void effectiveConfigTellsWhichIdentityEachEntryComesFrom() {
+        runner.withPropertyValues(
+                        "shop.biz.identities[2c].settings.locale=en-US",
+                        "shop.biz.identities[2c].settings.currency=USD",
+                        "shop.biz.identities[self.vsmall.2c].settings.locale=en-GB",
+                        "shop.biz.identities[self.vsmall.2c].capabilities.ping.providers[0]=b")
+                .run(ctx -> {
+                    SpiInvoker spi = ctx.getBean(SpiInvoker.class);
+                    assertThat(spi.effectiveConfig("dropship.self.vsmall.2c"))
+                            .extracting(
+                                    EffectiveConfig.Entry::path,
+                                    EffectiveConfig.Entry::value,
+                                    EffectiveConfig.Entry::from)
+                            .contains(
+                                    org.assertj.core.groups.Tuple.tuple("settings.locale", "en-GB", "self.vsmall.2c"),
+                                    org.assertj.core.groups.Tuple.tuple("settings.currency", "USD", "2c"),
+                                    org.assertj.core.groups.Tuple.tuple(
+                                            "capabilities.ping.providers", "b", "self.vsmall.2c"),
+                                    org.assertj.core.groups.Tuple.tuple(
+                                            "capabilities.ping.settings.a.statementDescriptor", "VSMALL", "vsmall.2c"));
+                    assertThat(spi.effectiveConfig("vsmall.2c"))
+                            .filteredOn(e -> e.path().equals("capabilities.ping.providers"))
+                            .singleElement()
+                            .satisfies(e -> {
+                                assertThat(e.value()).isEqualTo("a,b");
+                                assertThat(e.from()).isEqualTo("vsmall.2c");
+                            });
+                    assertThat(spi.configuredIdentities()).contains("2c", "vsmall.2c", "self.vsmall.2c");
+                });
+    }
+
+    /** 本实例近一小时的调用量与失败，最近一次失败带契约与结果分类（变更 platform-spi #273）。 */
+    @Test
+    void recentCallsCountCallsAndFailuresPerPackage() {
+        runner.run(ctx -> {
+            SpiInvoker spi = ctx.getBean(SpiInvoker.class);
+            spi.provider(PingProvider.class, biz("vsmall.2c")).byCode("b").call((p, c) -> p.ping(c, "x"));
+            assertThatThrownBy(() -> spi.provider(PingProvider.class, biz("vsmall.2c"))
+                    .byCode("b")
+                    .call((p, c) -> p.port().send(c, "fail")));
+            var stats = spi.recentCalls("pkg-b");
+            assertThat(stats.calls()).isEqualTo(2);
+            assertThat(stats.failures()).isEqualTo(1);
+            assertThat(stats.lastFailure().outcome()).isEqualTo("retryable");
+            assertThat(spi.recentCalls("pkg-a").calls()).isZero();
+        });
+    }
+
+    /** 启停状态按 sys_config 清单对齐：清单里有就停用，移出清单就重新启用，加载失败的包不受影响（变更 platform-spi #272）。 */
+    @Test
+    void packageStatesFollowTheDisabledListInSysConfig() {
+        java.util.concurrent.atomic.AtomicReference<String> list = new java.util.concurrent.atomic.AtomicReference<>();
+        runner.withBean(
+                        com.yuanyuan.spi.runtime.plugin.SpiPackageStates.DisabledListSource.class,
+                        () -> () -> java.util.Optional.ofNullable(list.get()))
+                .run(ctx -> {
+                    var states = ctx.getBean(com.yuanyuan.spi.runtime.plugin.SpiPackageStates.class);
+                    SpiPackages packages = ctx.getBean(SpiPackages.class);
+                    assertThat(states.isRunning()).isTrue();
+                    list.set("pkg-a, nope");
+                    assertThat(states.reconcile()).containsExactly("pkg-a");
+                    assertThat(packages.status("pkg-a").orElseThrow().state()).isEqualTo(PackageStatus.State.DISABLED);
+                    assertThat(states.reconcile()).isEmpty();
+                    list.set("");
+                    assertThat(states.reconcile()).containsExactly("pkg-a");
+                    assertThat(packages.status("pkg-a").orElseThrow().state()).isEqualTo(PackageStatus.State.ACTIVE);
+                });
+        // 重启（新上下文）时清单里的包在启动阶段就被停用
+        list.set("pkg-a");
+        runner.withBean(
+                        com.yuanyuan.spi.runtime.plugin.SpiPackageStates.DisabledListSource.class,
+                        () -> () -> java.util.Optional.ofNullable(list.get()))
+                .run(ctx -> assertThat(ctx.getBean(SpiPackages.class)
+                                .status("pkg-a")
+                                .orElseThrow()
+                                .state())
+                        .isEqualTo(PackageStatus.State.DISABLED));
+        assertThat(com.yuanyuan.spi.runtime.plugin.SpiPackageStates.parse(" b,a ,, a"))
+                .containsExactly("a", "b");
+        assertThat(com.yuanyuan.spi.runtime.plugin.SpiPackageStates.format(java.util.Set.of("b", "a")))
+                .isEqualTo("a,b");
     }
 }

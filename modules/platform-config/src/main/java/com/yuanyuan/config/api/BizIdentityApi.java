@@ -46,4 +46,30 @@ public interface BizIdentityApi {
 
     /** 全部业务身份，按编码的层级（根在前）与编码排序。 */
     List<BizIdentityView> list();
+
+    /**
+     * 新增业务身份（管理后台「扩展与接入」，平台 SPI 计划 R6，变更 platform-spi #276；调用方与审计在同一事务）。父身份由编码推出
+     * （去掉最左一段），须已登记且启用；只有一段的编码是新的根（如预留的 {@code 2b}）。新增即启用，提交后本实例立即生效、其他实例最迟 30 秒。
+     *
+     * @throws com.yuanyuan.common.BizException CONFIG_BIZ_IDENTITY_INVALID（编码、名称）、CONFIG_BIZ_IDENTITY_EXISTS、
+     *     CONFIG_BIZ_IDENTITY_ILLEGAL_STATE（父身份未登记或已停用）
+     */
+    BizIdentityView create(CreateCommand cmd);
+
+    /**
+     * 停用或重新启用（条件更新 WHERE version）。停用后该身份不能再产生新订单（{@link #resolve} 拒绝，不越级回落），存量单据照常走完；
+     * 还有启用中的子身份时不能停用（先停子身份），父身份停用时不能启用。
+     *
+     * @throws com.yuanyuan.common.BizException CONFIG_BIZ_IDENTITY_NOT_FOUND、CONFIG_BIZ_IDENTITY_ILLEGAL_STATE、CONFIG_VERSION_CONFLICT
+     */
+    StatusChange setStatus(SetStatusCommand cmd);
+
+    /** @param name 后台显示名，1–128 字 */
+    record CreateCommand(String code, String name, long operatorId) {}
+
+    /** @param active true 启用、false 停用 @param expectedVersion 列表返回的版本 */
+    record SetStatusCommand(String code, boolean active, int expectedVersion, long operatorId) {}
+
+    /** 供调用方写审计：状态没变时 {@code oldStatus} 与 {@code newStatus} 相同、版本不变。 */
+    record StatusChange(String code, String oldStatus, String newStatus, int version) {}
 }

@@ -15219,6 +15219,276 @@
         ]
       }
     },
+    "/api/admin/v1/spi/biz-identities": {
+      "get": {
+        "operationId": "spiListBizIdentities",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SpiIdentityItem"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "业务身份（根在前，前端按 parentCode 组成树；后台改动其他实例最迟 30 秒生效）",
+        "tags": [
+          "admin-spi"
+        ]
+      },
+      "post": {
+        "operationId": "spiCreateBizIdentity",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpiCreateIdentityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpiIdentityItem"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "新增业务身份（父身份由编码推出，须已启用；记审计）",
+        "tags": [
+          "admin-spi"
+        ]
+      }
+    },
+    "/api/admin/v1/spi/biz-identities/{code}/config": {
+      "get": {
+        "operationId": "spiGetBizIdentityConfig",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpiIdentityConfig"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "某业务身份合并后的配置（只读，逐项标出取自哪个身份）",
+        "tags": [
+          "admin-spi"
+        ]
+      }
+    },
+    "/api/admin/v1/spi/biz-identities/{code}/disable": {
+      "post": {
+        "operationId": "spiDisableBizIdentity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpiIdentityStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpiIdentityStatusResult"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "停用业务身份（不能再产生新订单，存量单据照常；须先停用子身份；带 version；记审计）",
+        "tags": [
+          "admin-spi"
+        ]
+      }
+    },
+    "/api/admin/v1/spi/biz-identities/{code}/enable": {
+      "post": {
+        "operationId": "spiEnableBizIdentity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpiIdentityStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpiIdentityStatusResult"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "启用业务身份（父身份须启用；带 version；记审计）",
+        "tags": [
+          "admin-spi"
+        ]
+      }
+    },
+    "/api/admin/v1/spi/packages": {
+      "get": {
+        "operationId": "spiListPackages",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SpiPackageItem"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "SPI 包列表（本实例：状态、版本、最近错误、近一小时调用量与失败率）",
+        "tags": [
+          "admin-spi"
+        ]
+      }
+    },
+    "/api/admin/v1/spi/packages/{code}/disable": {
+      "post": {
+        "operationId": "spiDisablePackage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpiPackageActionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpiPackageItem"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "停用包（写停用清单与审计；本实例立即生效、其他实例约 15 秒内，重启后保持；关键包须带 confirmCode）",
+        "tags": [
+          "admin-spi"
+        ]
+      }
+    },
+    "/api/admin/v1/spi/packages/{code}/enable": {
+      "post": {
+        "operationId": "spiEnablePackage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpiPackageActionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpiPackageItem"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "重新启用包（移出停用清单并记审计；加载失败的包不能在这里启用）",
+        "tags": [
+          "admin-spi"
+        ]
+      }
+    },
     "/api/admin/v1/system/accounts": {
       "get": {
         "operationId": "listAccounts",
@@ -29836,6 +30106,181 @@
             "items": {
               "$ref": "#/components/schemas/SourcingDecision"
             }
+          }
+        }
+      },
+      "SpiConfigEntry": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "inherited": {
+            "type": "boolean"
+          },
+          "path": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "SpiCreateIdentityRequest": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "SpiIdentityConfig": {
+        "type": "object",
+        "properties": {
+          "chain": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "code": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpiConfigEntry"
+            }
+          }
+        }
+      },
+      "SpiIdentityItem": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parentCode": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SpiIdentityStatusRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SpiIdentityStatusResult": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SpiPackageActionRequest": {
+        "type": "object",
+        "properties": {
+          "confirmCode": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "SpiPackageItem": {
+        "type": "object",
+        "properties": {
+          "calls1h": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "code": {
+            "type": "string"
+          },
+          "critical": {
+            "type": "boolean"
+          },
+          "disabledInConfig": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "failureRate1h": {
+            "type": "number",
+            "format": "double"
+          },
+          "failures1h": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lastFailure": {
+            "type": "string"
+          },
+          "lastFailureAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "string"
           }
         }
       },

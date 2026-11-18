@@ -54,6 +54,68 @@ public final class BizIdentityRules {
     }
 
     /** 业务形态段：券与凭证不发货，优先于发货节点；供应商虚拟仓发货为 dropship；其余（含上门服务）不加段。 */
+    /** 名称最长（biz_identity.name 列宽）。 */
+    public static final int NAME_MAX_LENGTH = 128;
+
+    /**
+     * 新增身份的校验（平台 SPI 计划 R6，变更 platform-spi #276）。
+     *
+     * @param statusByCode 注册表：编码 → 状态（ACTIVE / DISABLED）
+     * @return 不通过时抛出的异常，通过为 null
+     */
+    public static BizException createViolation(String code, String name, Map<String, String> statusByCode) {
+        if (code == null || !BizIdentity.isValid(code.strip())) {
+            return invalid("code");
+        }
+        if (name == null || name.isBlank() || name.strip().length() > NAME_MAX_LENGTH) {
+            return invalid("name");
+        }
+        String c = code.strip();
+        if (statusByCode.containsKey(c)) {
+            return new BizException(ConfigError.CONFIG_BIZ_IDENTITY_EXISTS);
+        }
+        String parent = BizIdentity.of(c).parent().map(BizIdentity::code).orElse(null);
+        if (parent != null && !statusByCode.containsKey(parent)) {
+            return illegal("parentMissing");
+        }
+        if (parent != null && !"ACTIVE".equals(statusByCode.get(parent))) {
+            return illegal("parentDisabled");
+        }
+        return null;
+    }
+
+    /**
+     * 改状态的校验：停用时不能有启用中的子身份（否则子身份照样产生新订单）；启用时父身份须启用。
+     *
+     * @return 不通过时抛出的异常，通过为 null
+     */
+    public static BizException statusViolation(String code, boolean active, Map<String, String> statusByCode) {
+        if (active) {
+            String parent = BizIdentity.of(code).parent().map(BizIdentity::code).orElse(null);
+            return parent != null && !"ACTIVE".equals(statusByCode.get(parent)) ? illegal("parentDisabled") : null;
+        }
+        boolean activeChild = statusByCode.entrySet().stream()
+                .anyMatch(e -> "ACTIVE".equals(e.getValue())
+                        && BizIdentity.of(e.getKey())
+                                .parent()
+                                .map(BizIdentity::code)
+                                .filter(code::equals)
+                                .isPresent());
+        return activeChild ? illegal("activeChildren") : null;
+    }
+
+    private static BizException invalid(String variant) {
+        return new BizException(
+                ConfigError.CONFIG_BIZ_IDENTITY_INVALID,
+                com.yuanyuan.common.i18n.MessageText.variant(ConfigError.CONFIG_BIZ_IDENTITY_INVALID, variant));
+    }
+
+    private static BizException illegal(String variant) {
+        return new BizException(
+                ConfigError.CONFIG_BIZ_IDENTITY_ILLEGAL_STATE,
+                com.yuanyuan.common.i18n.MessageText.variant(ConfigError.CONFIG_BIZ_IDENTITY_ILLEGAL_STATE, variant));
+    }
+
     private static String form(FulfillmentType type, ShipNodeType node) {
         return switch (type) {
             case VOUCHER -> "voucher";

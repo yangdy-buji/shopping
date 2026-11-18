@@ -10,7 +10,7 @@ import java.util.Set;
  * Passport 目录登记（{@code CatalogRegistration}）与迁移导入的 presetIds 都以这里为准。
  *
  * <p>来源：V202611090902（id 1–6）、V202612217503（7 客服主管 = 当时的客服 + 追加码）、V202612222403（8 运维）、
- * V202612223702（29 法务）、V202612228402（30 技师、31 风控），以及其后对预置角色追加授权的各迁移。
+ * V202612223702（29 法务）、V202612228402（30 技师、31 风控）、V202612229306（8 运维追加 spi:read、spi:manage），以及其后对预置角色追加授权的各迁移。
  * app 的 {@code PresetRolesTest} 在空库跑完全部迁移后逐行比对，改了授权迁移须同步本类。
  */
 public final class PresetRoles {
@@ -146,7 +146,11 @@ public final class PresetRoles {
                             TRADE_ORDER_READ,
                             USER_BAN,
                             USER_READ)),
-            new PresetRole(8, "ops", "运维", Set.of(NOTIFICATION_LOG, SYSTEM_AUDIT, SYSTEM_CONFIG, SYSTEM_JOB)),
+            new PresetRole(
+                    8,
+                    "ops",
+                    "运维",
+                    Set.of(NOTIFICATION_LOG, SPI_MANAGE, SPI_READ, SYSTEM_AUDIT, SYSTEM_CONFIG, SYSTEM_JOB)),
             new PresetRole(29, "legal", "法务", Set.of(CS_CASE, CS_COMPLAINT, CS_IP_NOTICE)),
             new PresetRole(30, "technician", "技师", Set.of(FULFILLMENT_SERVICE_TECHNICIAN)),
             new PresetRole(31, "risk", "风控", Set.of(PAYMENT_READ, RISK_MANAGE, TRADE_ORDER_READ, USER_BAN, USER_READ)));
