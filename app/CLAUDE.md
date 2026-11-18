@@ -82,6 +82,7 @@
 
 ## 规则
 - 平台 SPI 计划 R1（变更 platform-spi #200–#212）：依赖 `shop-spi-runtime`（`SpiInvoker`、包目录 `shop.spi.plugins-dir` = `SHOP_PLUGINS_DIR`，缺省 `/app/plugins`，健康检查 `spiPlugins`）。`spi/SpiRuntimeIsolationIntegrationTest`（MySQL + Redis）：带 `spi/test-plugins` 的四个包启动——两个包各带 java-semver 不同版本各自返回自己的版本、慢包超时为 `UNKNOWN_OUTCOME` 且其他包同时的调用不受影响、非关键包初始化失败不阻止启动且健康检查显示 FAILED、`dropship.self.vsmall.2c` 取到只绑在 `vsmall.2c` 上的提供方、`shop.spi.calls` 带 plugin 与 biz 标签；另覆盖熔断与未发出标记、调用期间的类加载器与 MDC、包里的业务扩展沿身份链选中。测试包与模板包（R2，platform-spi #215）以 test 范围、`type=zip`、排除全部传递依赖接入，`maven-dependency-plugin` 在 process-test-resources 解压到 `target/test-plugins` 作为测试的 `SHOP_PLUGINS_DIR`，不进 app 的 classpath；zip 在 package 阶段才挂上，所以跑 app 测试用 `verify`（只到 test 阶段的 reactor 构建解析不到）。镜像：`Dockerfile` 把 `plugins/` 下的包收集到 `/app/plugins`（`scripts/collect-plugins.sh`，R2 #217）
+- 平台 SPI 计划 M2（变更 platform-spi #880–#889）：客服工具通用桩接入包 `shop-plugin-support-stub` 以 test 范围 zip 解压进 `target/payment-plugins`（与支付、税务接入包、场景包同目录）。`spi/support/SupportToolIntegrationTest`（MySQL + Redis）：新旧 webhook 路径共用收件箱、两条路径上的验签失败、连接不存在、出站经包记 STUBBED、侧栏、停用包后 503；`channel/open/infrastructure/StubSupportProviderTest`（由 channel-open 搬来，断言不变，同名测试替身经真实运行时与接入包）。
 - 不在本模块写业务代码；只放装配、角色配置与跨模块的基础设施任务。
 - 新定时任务一律加 `@SchedulerLock` 与 `JobHeartbeat.success(job)`，并登记到专题“超时与定时任务”。
 

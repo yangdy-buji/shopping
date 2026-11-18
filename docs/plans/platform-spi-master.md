@@ -466,7 +466,7 @@ B5、B6 结果（2026-11-17）：B5 合并后 bmf `mvn -B clean verify` 266 个�
 | 任务 | 内容 | 前置 | 验收 |
 |---|---|---|---|
 | M1 消息（已完成，PR #79） | `ChannelProvider`（SES、Twilio） | R5 | 通知相关集成测试不改断言通过；平台模块的依赖树里不再有对应 SDK |
-| M2 客服工具 | `SupportProvider` | R5 | 同上 |
+| M2 客服工具（进行中） | `SupportProvider` | R5 | 同上 |
 | M3 物流（已完成，PR #80） | `LogisticsProvider`（EasyPost）与地址校验 | M2 | 履约与逆向演示脚本结果不变；对 `easypost-mock` 的测试通过 |
 | M4 税（已完成，PR #75） | `TaxProvider`（Stripe Tax）；备用税率表作为平台默认实现 | M3 | 计价与税的测试不改断言通过；税服务不可用时仍按备用税率收单 |
 | M5 支付（R5 合并后立即开工，与 M1–M4 并行）（已完成，PR #67、#71；staging 运行一周与 MC 清理待做） | `PaymentProvider` 拆成收款、退款、拒付、对账、钱包五个端口；Stripe、PayPal 两个接入包；收款账号改为按业务身份配置的连接 | M4；12/11 前合并 | 支付演示脚本全过；对 `paypal-mock` 与 Stripe 测试模式各复演一遍；退款回到原收款提供方与连接（测试）；合并后在 staging 运行一周；staging 期间保留一键切回旧实现的开关，运行无异常后由 MC 删除旧实现与开关，12/18 冻结前合并（2026-11-17 用户决定，见 wave5「总控决定」） |

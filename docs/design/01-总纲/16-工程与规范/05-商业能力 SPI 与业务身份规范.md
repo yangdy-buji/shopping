@@ -154,6 +154,7 @@ bmf 需要改造的：
 | 税 | `shop-spi-tax` | 提供方 | Stripe Tax |
 | 消息 | `shop-spi-messaging` | 提供方 | SES、Twilio |
 | 客服工具 | `shop-spi-support` | 提供方 | 通用桩 |
+| 人机验证 | —（平台内置，暂不做成 SPI） | — | Cloudflare Turnstile（channel-open `HumanVerificationApi`，只被用户模块风控调用、没有 SDK；需要换供应商如 hCaptcha 时再按波次 5 的做法迁成接入包，平台 SPI 计划 M2-2） |
 | 货源 | `shop-spi-supply` | 提供方 | CJ、人工供应商 |
 | 热度来源 | `shop-spi-trend` | 提供方 | 网页搜索、YouTube、站内、人工导入 |
 | 社媒发布 | `shop-spi-publish` | 提供方 | 聚合服务、Pinterest、Google Merchant |
@@ -429,7 +430,7 @@ shop:
 | `LogisticsProvider` 与 EasyPost | `shop-spi-logistics` 加 `shop-plugin-logistics-easypost` | 已有能力声明，改动最小。M3 实现（platform-spi #870–#879、#890）：契约 `ShippingProvider`（比价、面单、轨迹、交接、地址校验五个可选端口，webhook 端口必备；寄收件人用 `ShippingParty` 包住 `Address`），领域模块调用的 `ChannelLogisticsApi`、`AddressVerifier` 门面签名不变；不保留旧实现、无切换开关（总控决定 W5-1）；包 code `logistics-easypost`、提供方 code `easypost`（= 熔断名，地址校验分组 `address` 即 `easypost-address`），包名 `com.yuanyuan.plugin.logisticseasypost`；只有比价与购买经熔断，查已购不经熔断；承运商映射表留在平台，每次调用以 `CallContext.settings()["carrier-mapping"]` 下发；地址校验本地桩是平台默认实现；webhook 新路径 `/webhooks/logistics/{code}/{connectionId}`，旧路径是默认连接的别名 |
 | `TaxProvider` 与 Stripe Tax | `shop-spi-tax` 加 `shop-plugin-tax-stripe` | 补 `descriptor()`；备用税率表作为平台默认实现保留。M4 实现（platform-spi #820–#829）：契约 `TaxEngineProvider`（计算端口必备、交易端口可选），领域模块调用的 `TaxProvider` 门面签名不变；不保留旧实现、无切换开关（总控决定 W5-1）；包 code `tax-stripe`、提供方 code `stripe-tax`（= 熔断名），包名 `com.yuanyuan.plugin.taxstripe`；备用税率表不经运行时、由平台直接调用（`FallbackTaxEngineProvider`），包被停用、加载失败、熔断打开或引擎不可用时照样收单；绑定写在 `capabilities.tax.providers` 列表（同支付），不是上面示例的 `provider` 单值 |
 | `ChannelProvider`（SES、Twilio） | `shop-spi-messaging` 加 `shop-plugin-messaging-smtp` | M1 实现（platform-spi #860–#869）：代码里只有 SMTP 一个供应商（生产经 SES 的 SMTP 端点，dev 为 Mailpit），所以接入包是 SMTP（M1-2）；契约 `MessagingProvider`（邮件、短信两个可选端口，结果 `SendOutcome.Accepted / Rejected`，临时故障抛 `SpiException`），领域模块调用的 `MessageDispatcher` 与 `ChannelProvider` 门面签名不变（`ChannelProvider` 只剩测试替身与平台侧适配器 `MessagingSpiAdapter`）；不保留旧实现、无切换开关（总控决定 W5-1）；包 code `messaging-smtp`、提供方 code `smtp`（= 路由键与发送日志 provider），包名 `com.yuanyuan.plugin.messagingsmtp`；JavaMail（angus-mail、jakarta.mail-api、jakarta.activation-api、angus-activation）是包的私有依赖，平台 classpath 上没有；消息不经熔断；绑定写在根身份 `2c`，连接 `smtp-main` 的取值仍来自 `spring.mail.*`；包被停用或加载失败时发信按临时故障进通知的重投 |
-| `SupportProvider` | `shop-spi-support` 加对应业务包 | — |
+| `SupportProvider` | `shop-spi-support` 加 `shop-plugin-support-stub` | M2 实现（platform-spi #880–#889）：契约 `SupportToolProvider`（webhook 端口必备、工单端口可选，能力 `EXTERNAL_CALLS` 不对应端口、表示真的访问外部），领域模块调用的 `SupportToolApi`、`SupportWebhookApi` 门面签名不变；不保留旧实现、无切换开关（总控决定 W5-1）；接入包 `shop-plugin-support-stub`（包 code `support-stub`、提供方 code `stub`、包名 `com.yuanyuan.plugin.supportstub`，非关键）；库里与对外的 provider 仍是大写 `STUB`，选包时转小写（M2-1）；webhook 新路径 `/webhooks/support/{code}/{连接 id}`，旧路径 `/webhooks/support/{provider}` 是默认连接的别名 |
 | 供应链、选品、引流设计里的三套 SPI | 直接按本规范实现，不再各自建注册表 | 模块改名见「子系统联通性评审与优化建议」 |
 | 设计里的集成工具包（integration-kit） | 并入 `shop-spi-base`（接口）与 `shop-spi-runtime`（实现） | 凭证、预算、错误分类只有一份 |
 
