@@ -19,11 +19,15 @@ class SupplyJobs {
     static final String PO_CANCEL = "supply.po-cancel";
 
     private final PurchaseOrderSubmitter submitter;
-    private final InboxService inbox;
+    private final SupplyInboxService inbox;
     private final CancelProcessor cancels;
     private final JobHeartbeat heartbeat;
 
-    SupplyJobs(PurchaseOrderSubmitter submitter, InboxService inbox, CancelProcessor cancels, JobHeartbeat heartbeat) {
+    SupplyJobs(
+            PurchaseOrderSubmitter submitter,
+            SupplyInboxService inbox,
+            CancelProcessor cancels,
+            JobHeartbeat heartbeat) {
         this.submitter = submitter;
         this.inbox = inbox;
         this.cancels = cancels;

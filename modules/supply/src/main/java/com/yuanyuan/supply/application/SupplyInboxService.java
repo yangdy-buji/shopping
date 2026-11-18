@@ -37,9 +37,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * （payload_s3_key 预留，platform-spi #335）。请求头不落库：接入包的 {@code parse} 只用报文体与去重键。
  */
 @Service
-public class InboxService implements SupplyInboxApi {
+public class SupplyInboxService implements SupplyInboxApi {
 
-    private static final Logger log = LoggerFactory.getLogger(InboxService.class);
+    private static final Logger log = LoggerFactory.getLogger(SupplyInboxService.class);
 
     static final Duration LEASE = Duration.ofMinutes(2);
     static final int MAX_ATTEMPTS = 10;
@@ -55,7 +55,7 @@ public class InboxService implements SupplyInboxApi {
     private final Clock clock;
     private final TransactionTemplate tx;
 
-    InboxService(
+    SupplyInboxService(
             InboxRepository inbox,
             SupplierRepository suppliers,
             SupplierCalls calls,

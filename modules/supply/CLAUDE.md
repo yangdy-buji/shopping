@@ -9,7 +9,7 @@
 ## 包结构
 - `api`：`SupplierAdminApi`（供应商、连接、承运商映射）、`SourceCatalogApi`（登记 / 查看 / 候选审核）、`BindingApi`（bind / unbind / listByOffer，`supply_sku_binding` 唯一写入方）、`PurchaseOrderApi`（S6 调用：createForDelivery / requestCancel / updateShipTo / get / listByOrder）、`SupplyInboxApi`（web-hook 调用）、`ShipToDto`（toString 掩码）、`SupplyError`（`SUP_*`，资源 key 同名）
 - `domain`（纯函数）：`PurchaseOrderStatus`、`PurchaseOrderTransitions`（17 条边）、`SourceRouter`
-- `application`：`SupplierAdminService`、`SourceCatalogService`、`BindingService`、`PurchaseOrderService`（api 实现）、`PurchaseOrderWriter`（状态写回、受理、拒单与换源、路由建单）、`PurchaseOrderSubmitter`（提交循环）、`CancelProcessor`、`InboxService`（收件与消费）、`SupplierEventHandler`、`ShipmentRecorder`、`StockSyncer`、`SupplierCalls`（调用接入包的唯一入口）、`ShipToCodec`（收件信息加解密）、`SupplyExceptions`（开工单）、`SupplySettings`、`SupplyJobs`（worker 外壳）
+- `application`：`SupplierAdminService`、`SourceCatalogService`、`BindingService`、`PurchaseOrderService`（api 实现）、`PurchaseOrderWriter`（状态写回、受理、拒单与换源、路由建单）、`PurchaseOrderSubmitter`（提交循环）、`CancelProcessor`、`SupplyInboxService`（收件与消费）、`SupplierEventHandler`、`ShipmentRecorder`、`StockSyncer`、`SupplierCalls`（调用接入包的唯一入口）、`ShipToCodec`（收件信息加解密）、`SupplyExceptions`（开工单）、`SupplySettings`、`SupplyJobs`（worker 外壳）
 - `infrastructure`（JdbcClient）：`SupplierRepository`、`CatalogRepository`、`PurchaseOrderRepository`、`InboxRepository`、`ExceptionRepository`
 
 ## 关键规则

@@ -29,8 +29,8 @@ import com.yuanyuan.supply.api.ShipToDto;
 import com.yuanyuan.supply.api.SourceCatalogApi;
 import com.yuanyuan.supply.api.SupplierAdminApi;
 import com.yuanyuan.supply.application.CancelProcessor;
-import com.yuanyuan.supply.application.InboxService;
 import com.yuanyuan.supply.application.PurchaseOrderSubmitter;
+import com.yuanyuan.supply.application.SupplyInboxService;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -180,7 +180,7 @@ class SupplyCoreIntegrationTest {
     PurchaseOrderSubmitter submitter;
 
     @Autowired
-    InboxService inbox;
+    SupplyInboxService inbox;
 
     @Autowired
     CancelProcessor cancels;
