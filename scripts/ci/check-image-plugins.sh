@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# 门禁 images 一道（平台 SPI 计划 R2）：后端镜像的 /app/plugins 里，plugins/ 下每个包模块都有一个带 plugin-manifest.json 的
+# 门禁 images 一道（平台 SPI 计划 R2；R4 起含 scenes/ 的场景包）：后端镜像的 /app/plugins 里，plugins/ 与 scenes/ 下每个包模块都有一个带 plugin-manifest.json 的
 # <code>-<版本>/ 目录，且没有别的（测试包不进镜像）。用法：scripts/ci/check-image-plugins.sh <镜像>
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 IMAGE=${1:?usage: check-image-plugins.sh <image>}
 
 expected=()
-for pom in plugins/*/pom.xml; do
+for pom in plugins/*/pom.xml scenes/*/pom.xml; do
   [ -f "$pom" ] || continue
   code=$(sed -n 's:.*<plugin.code>\(.*\)</plugin.code>.*:\1:p' "$pom" | head -n 1)
   [ -n "$code" ] || { echo "check-image-plugins: $pom 没有 plugin.code" >&2; exit 1; }

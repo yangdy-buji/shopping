@@ -29,7 +29,7 @@
 ## 如何新建一个包
 1. 复制 `plugins/_template` 为 `plugins/<模块>`（接入包命名 `shop-plugin-<能力>-<提供方>`，如 `shop-plugin-payment-stripe`），在 `plugins/pom.xml` 的 `<modules>` 里加上。
 2. POM：改 `artifactId`、`description`、属性 `plugin.code`（如 `payment-stripe`）；`bmf-repackage-maven-plugin` 的 `configuration` 写：
-   - `pluginType`：`connector`（接入包）/ `biz`（业务包）/ `scene`（场景包，R4 起放 `scenes/`）；
+   - `pluginType`：`connector`（接入包）/ `biz`（业务包）/ `scene`（场景包放 `scenes/`，见 `scenes/CLAUDE.md`）；
    - `spiRequires`：实现的每个契约一行 `shop-spi-<能力>:[主.次,下一个主版本)`，如 `shop-spi-payment:[1.0,2.0)`；
    - `critical`：唯一的支付提供方这类包写 `true`（加载失败时应用起不来）；
    - `privateArtifacts`：要进 `lib/` 的第三方库（如 `com.stripe:stripe-java`），**不列就不进 lib/**，运行时 `NoClassDefFoundError`。
@@ -42,6 +42,7 @@
 7. 凭证：连接配置写 `credential-ref: secret:<路径>`，部署时在 secrets 文件里加 `SHOP_SECRET_<路径大写>`（runbook）；不要把密钥写进包或仓库。
 
 ## 已有的包
+- 场景包在 `scenes/`（父 POM 链到本 POM，同一套打包、门禁与 TCK）：`scene-oversize`、`scene-gift`、`scene-lithium`（R4），见 `scenes/CLAUDE.md`。
 - `_template`（code `template`）：见下节。
 - `shop-plugin-payment-stripe`（`payment-stripe`，关键）、`shop-plugin-payment-paypal`（`payment-paypal`，关键）：支付接入包（M5，platform-spi #844、#845），app 的集成测试从 `target/payment-plugins` 加载（`application-test.yml`）。
 

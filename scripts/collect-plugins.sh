@@ -4,7 +4,7 @@
 #
 #   scripts/collect-plugins.sh <目标目录>
 #
-# 只收 plugins/ 下的包（R4 起加 scenes/）；spi/test-plugins 是测试包，不收。每个包模块必须恰好有一个产物目录，
+# 收 plugins/ 下的包与 scenes/ 下的场景包（平台 SPI 计划 R4）；spi/test-plugins 是测试包，不收。每个包模块必须恰好有一个产物目录，
 # 否则失败（防止镜像里悄悄少了包）。目标目录先清空。
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -14,7 +14,7 @@ mkdir -p "$OUT"
 find "$OUT" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 
 count=0
-for pom in plugins/*/pom.xml; do
+for pom in plugins/*/pom.xml scenes/*/pom.xml; do
   [ -f "$pom" ] || continue
   module=$(dirname "$pom")
   built=()

@@ -1,6 +1,6 @@
 # shop-spi-runtime — 商业能力 SPI 运行时
 
-> 规格：工程与规范“商业能力 SPI 与业务身份规范”（`docs/design/01-总纲/16-工程与规范/05-商业能力 SPI 与业务身份规范.md`）“SPI 调用规范”“第一层 / 第二层”“生命周期”“配置”；计划 `docs/plans/platform-spi-master.md` R1（含总控补充）、`docs/plans/platform-spi-wave5.md` W5-2、W5-3；设计变更 `docs/design-changes/platform-spi.md` #200–#212。
+> 规格：工程与规范“商业能力 SPI 与业务身份规范”（`docs/design/01-总纲/16-工程与规范/05-商业能力 SPI 与业务身份规范.md`）“三种包 · 场景包”“SPI 调用规范”“第一层 / 第二层”“生命周期”“配置”；计划 `docs/plans/platform-spi-master.md` R1（含总控补充）、R3、R4、`docs/plans/platform-spi-wave5.md` W5-2、W5-3；设计变更 `docs/design-changes/platform-spi.md` #200–#212、#250–#259、#260–#267。
 
 ## 职责
 平台代码使用商业能力 SPI 的唯一入口：从包目录加载包、按业务身份与配置路由、超时 / 并发上限 / 熔断 / 异常边界、凭证与令牌、指标与健康检查。基于 bmf 1.2.0（`com.yuanyuan:bmf`、`bmf-plugin-manager`，运行时不带第三方库）。不是 Modulith 应用模块（包 `com.yuanyuan.spi.runtime`，被 `@SpringBootApplication` 扫描到 `SpiRuntimeConfiguration`）。只有平台依赖本模块，业务包不依赖它。
@@ -20,6 +20,11 @@
   - `SpiBizInstance#getParent` 保留原请求的 `BizContext`（bmf 沿身份链查找时挂在父身份上的实现按原请求判定）。业务扩展的匹配看属性，属性不在 bmf 选择缓存键里——平台默认实现的 `test` 只在 `SpiBizInstance` 上为真，bmf 回落时构造的无场景副本不命中。
   - 提供方绑定沿身份链取第一个仍有可用提供方的那一级（包停用后改走父身份的绑定；`byCode` 不回落，platform-spi #271）。
 - `plugin.SpiPackageStates`（SmartLifecycle）：按 sys_config `spi.packages.disabled` 启停本实例的包，启动时一次、之后每 `shop.spi.state-sync-interval`（缺省 15 秒）一次；`reconcile()` 供后台提交后立即对齐（R6，platform-spi #272）。
+- 场景包（平台 SPI 计划 R4，变更 platform-spi #260–#267，包 `com.yuanyuan.spi.runtime.ext`）：
+  - `SpiPackages` 加载 `plugin.type=scene` 的包时经 `ScenePackages.read` 读出唯一的 `ScenePlugin`（shop-spi-scene）与 `SceneExtension` 实现并做结构校验，不合格的包 FAILED（其他类型的包带 `ScenePlugin` 也 FAILED）；`SpiPackages.scenes()`。
+  - `SceneSettings`：`shop.biz.identities.<身份>.scenes`（读 `BizConfigSource.load()` 每个身份自己那一层，从根到当前身份逐级叠加，`-<场景>` 停用；不是合并后的视图——合并时列表整体替换会把 `[-gift]` 变成「只剩空」）与 `shop.spi.scene-order.<扩展点简名或全名>`。
+  - `ScenePackages`（Spring bean）：每个场景包一个挂在根身份上的运行时业务包 `MountedScene`（名字 = 包 code，类加载器 = 包的加载器）加进业务扩展调用器的业务包来源；绑定每个实现（选中 = 包 ACTIVE && 场景在原请求身份上启用 && 识别规则任一成立 && `@Extension` 条件；序号在平台默认实现之前，`ExtensionOrdering`）。启动校验：配置引用的场景都有已加载的包、场景编码不重复、「取第一个」扩展点上同一身份同时启用的两个场景包须在 `scene-order` 都列出——否则启动失败并指出哪两个。场景包不设并发上限（同平台默认包）。
+  - `ExtensionExecutor.of(平台实现, ScenePackages.of(SceneSettings.of(…), List.of(new XxxScene()…)))`：单测入口（不经包目录）；原指标 `shop.extension.*` 对场景实现照记。
 - 失败一律 `SpiException`（`SpiExceptions`）：超时 → `UNKNOWN_OUTCOME`；熔断打开 / 并发上限 → `SpiException.notSent`（`RETRYABLE` + `notSent()`）；包抛的 `SpiException` 原样；提供方的其他异常与 `Error` → `UNKNOWN_OUTCOME`；业务扩展的运行时异常原样（失败策略由 R3 的扩展点声明处理）。没有绑定 / 包不可用 → `UNSUPPORTED`；连接不存在或不属于该提供方 → `INVALID_REQUEST`。
 - 指标：`shop.spi.calls{spi, plugin, biz, outcome}`、`shop.spi.duration{…}`（spi = 契约或扩展点简名，plugin = 包 code，outcome = success / timeout / rejected / 异常分类小写 / failed）；熔断沿用 `shop.channel.breaker.state{channel}`、`shop.channel.breaker.rejected{channel}`，熔断名 `<包 code>[-<分组>][@<非默认连接>]`。
 - 健康检查 `spiPlugins`：每个包的状态、版本、类型、是否关键、提供方、最近错误；关键包不是 ACTIVE 时 DOWN。
@@ -32,9 +37,10 @@
 - bmf 开关：调用器实例参数与防护共用（`SpiRuntimeConfiguration.invokerParameters`），进程级只设 `bizCodeHierarchy=domain`、`pluginLoadIsolation=true`；`scriptEnabled`、`useTransmittableThreadLocal` 不配。
 
 ## 依赖
-shop-spi-base、shop-common（`ChannelCircuitBreaker`、Micrometer）、bmf 1.2.0、bmf-plugin-manager 1.2.0、spring-boot-health。
+shop-spi-base、shop-spi-scene（R4）、shop-common（`ChannelCircuitBreaker`、Micrometer）、bmf 1.2.0、bmf-plugin-manager 1.2.0、spring-boot-health。
 
 ## 测试
+- R4：`ext/ScenePackagesTest`（根身份挂载、识别、按身份停用与重新启用、场景先于平台、冲突校验正反、声明先后决定胜者、未加载的场景启动失败、包停用后不再选中）、`plugin/SpiPackagesTest#scenePackagesAreReadFromTheirOwnClassLoaderAndMountedByConfiguration`、`#scenePluginsOnlyInScenePackagesAndScenePackagesNeedOne`；夹具 `fixture/Scenes`、`PickOneExt`、`NoteExt`。
 - R3：`observe/BmfNoRunnersLogFilterTest`、`ext/ExtensionExecutorTest`（从 common 搬来，断言未改）、`ext/ExtensionExecutorRuntimeTest`（超时按失败策略、执行线程、`biz:` 条件、根身份之外不命中、Spring 装配与两套指标、业务包优先）。
 `SpringBizConfigSourceTest`、`SpiConnectionsTest`、`CredentialRefsTest`、`InMemoryTokenCacheTest`、`ShopInvocationGuardTest`、`SpiPackagesTest`（用 `fixture.TestPackages` 现场编译打包）、`SpiInvokerTest`（`ApplicationContextRunner` 装配全套）；app 的 `SpiRuntimeIsolationIntegrationTest` 用 `spi/test-plugins` 的四个包与模板包覆盖 R1 验收（R2 起以包的 zip 制品接入，解压到 `app/target/test-plugins`）。包的工程与镜像见 `plugins/CLAUDE.md`、`docs/runbook/spi-plugins.md`。
 

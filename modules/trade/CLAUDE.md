@@ -200,7 +200,7 @@
 - `CartItemRow.extAttrs`、`serviceOfferIds` 为 `FieldStrategy.ALWAYS`：清空要写 NULL。新增可清空字段时同样处理，updateById 默认跳过 null
 
 ## 小功能收尾 F2（变更 iteration-5 #488、#500–#503）
-- 扩展点 `domain/ext`：CartAddCheckExt、OrderSubmitCheckExt、SplitRule、OrderCreatedExt（调用点 `application/order/OrderCreatedExtListener`，一期没有生产实现）。新增判定优先写成实现类，不要再在流程里按 code 判断
+- 扩展点 `domain/ext`：CartAddCheckExt、OrderSubmitCheckExt、OrderCreatedExt（调用点 `application/order/OrderCreatedExtListener`，一期没有生产实现）；SplitRule 在平台 SPI 计划 R4 搬到 shop-spi-base `com.yuanyuan.spi.ext.trade`，大件规则 `OversizeSplitRule` 在场景包 `scenes/shop-scene-oversize`（`LineAttrs.splitTag(executor, offer)`，执行器为空时没有拆单维度；`LineAttrsTest` 以 test 范围依赖场景包）。新增判定优先写成实现类，不要再在流程里按 code 判断
 - `CheckoutCalculator.dropRetiredAttrs` → changes EXT_ATTR_DROPPED；`verifySubmit` 对确认后才废弃的走 TRADE_PRICE_CHANGED
 - `OrderEvents.lines` 带 tags 与 extAttrs；测试 `application/order/OrderEventsTest`、`OrderCreatedExtListenerTest`；app `TradeChainIntegrationTest` Order 9
 

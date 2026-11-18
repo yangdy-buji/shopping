@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.yuanyuan</groupId>
+    <artifactId>yuanyuan-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <relativePath>../../pom.xml</relativePath>
+  </parent>
+  <artifactId>shop-spi-scene</artifactId>
+  <name>shop-spi-scene</name>
+  <description>场景包的公共外形（平台 SPI 计划 R4）：场景包声明 ScenePlugin 与场景实现基类 SceneExtension（由运行时绑定匹配与顺序）</description>
+  <!--
+    包（scenes/*）以 provided 依赖本模块；类在共享白名单 com.yuanyuan.spi 下，运行时从平台加载。
+    依赖 bmf（BizExt、BusinessPlugin 是 bmf 的规范类，也在共享白名单里）；不依赖 shop-spi-runtime（包不能依赖运行时）。
+  -->
+  <dependencies>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-base</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>bmf</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-context</artifactId>
+    </dependency>
+  </dependencies>
+</project>

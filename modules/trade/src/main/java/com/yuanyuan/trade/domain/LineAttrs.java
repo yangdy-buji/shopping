@@ -8,10 +8,9 @@ import com.yuanyuan.product.api.ExtAttrOption;
 import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
 import com.yuanyuan.spi.BizContext;
 import com.yuanyuan.spi.ext.ExtFacts;
+import com.yuanyuan.spi.ext.trade.SplitRule;
 import com.yuanyuan.spi.runtime.ext.ExtensionExecutor;
 import com.yuanyuan.trade.api.TradeError;
-import com.yuanyuan.trade.domain.ext.OversizeSplitRule;
-import com.yuanyuan.trade.domain.ext.SplitRule;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,8 +22,6 @@ import java.util.TreeMap;
  * 定义可写（ACTIVE）、适用 CART_ITEM、BUYER 可写、值在该 offer 的可选值内、必选项已选。
  */
 public final class LineAttrs {
-
-    private static final ExtensionExecutor STANDARD_SPLIT = ExtensionExecutor.of(new OversizeSplitRule());
 
     public static final String CART_ITEM = "CART_ITEM";
     public static final String ORDER_ITEM = "ORDER_ITEM";
@@ -164,14 +161,12 @@ public final class LineAttrs {
         return out;
     }
 
-    /** 拆单维度（标准实现集，纯函数入口，单测用）。 */
-    public static String splitTag(OfferSnapshotView o) {
-        return splitTag(STANDARD_SPLIT, o);
-    }
-
-    /** 拆单维度：行上命中的分组规则（SplitRule，多个时按优先级，保证 groupKey 确定）。 */
+    /**
+     * 拆单维度：行上命中的分组规则（SplitRule，多个时按优先级，保证 groupKey 确定）。大件规则由场景包 scene-oversize 提供（平台 SPI 计划 R4），
+     * 没有执行器（单测）时没有拆单维度。
+     */
     public static String splitTag(ExtensionExecutor extensions, OfferSnapshotView o) {
-        if (o == null || o.tags() == null) {
+        if (extensions == null || o == null || o.tags() == null) {
             return null;
         }
         return extensions

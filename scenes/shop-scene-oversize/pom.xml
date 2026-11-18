@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.yuanyuan</groupId>
+    <artifactId>shop-scenes-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>shop-scene-oversize</artifactId>
+  <name>shop-scene-oversize</name>
+  <description>场景包：大件（平台 SPI 计划 R4）——大件单独成组拆单（SplitRule）与两人搬运拣货指示（PickInstructionExt）；识别 tag:plat.oversize</description>
+
+  <properties>
+    <plugin.code>scene-oversize</plugin.code>
+  </properties>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>com.yuanyuan</groupId>
+        <artifactId>bmf-repackage-maven-plugin</artifactId>
+        <configuration>
+          <pluginType>scene</pluginType>
+          <spiRequires/>
+          <!-- 不设关键：配置里启用了该场景而包没加载时，运行时启动校验失败（ScenePackages） -->
+          <critical>false</critical>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

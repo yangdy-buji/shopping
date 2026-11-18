@@ -24,7 +24,7 @@ import org.springframework.util.MultiValueMap;
 /**
  * 平台默认包（SPI 规范页「三种包」「现有实现的归属」，平台 SPI 计划 R3）：平台模块里的扩展实现（{@link PlatformExtension} 子类、Spring bean）
  * 留在各自模块，统一注册成这一个业务包，挂在根身份 {@code 2c} 上，随平台构建，不单独打包。经 bmf 执行器沿身份链查找时在根这一级被找到：
- * 子身份上有业务包实现时先用业务包的（R4 场景包按同样方式接入）。
+ * 子身份上有业务包实现时先用业务包的。R4 的场景包也挂在根身份上（{@link ScenePackages}），与这里的实现合并排序、排在前面。
  *
  * <p>实现依赖业务 bean、业务 bean 依赖执行器，所以实现集在第一次用到时才收集（Spring 装配下由 {@link ExtensionExecutor#afterSingletonsInstantiated}
  * 在单例就绪后触发）。收集时校验，失败即启动失败：实现必须带 {@link Extension} 且实现了声明的扩展点、继承 {@link PlatformExtension}、扩展点是带

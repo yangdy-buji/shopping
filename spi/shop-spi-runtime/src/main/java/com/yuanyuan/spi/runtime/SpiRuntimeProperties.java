@@ -54,6 +54,12 @@ public class SpiRuntimeProperties {
         this.stateSyncInterval = stateSyncInterval;
     }
 
+    /**
+     * 场景包的先后（平台 SPI 计划 R4）：扩展点接口简名（或全名）→ 场景编码列表，靠前的先执行。两个场景包在同一个「取第一个」扩展点上都有实现、
+     * 且在同一业务身份上都启用时必须在这里声明，否则启动失败。
+     */
+    private Map<String, List<String>> sceneOrder = new LinkedHashMap<>();
+
     public String getPluginsDir() {
         return pluginsDir;
     }
@@ -116,6 +122,14 @@ public class SpiRuntimeProperties {
 
     public void setSelectionCache(boolean selectionCache) {
         this.selectionCache = selectionCache;
+    }
+
+    public Map<String, List<String>> getSceneOrder() {
+        return sceneOrder;
+    }
+
+    public void setSceneOrder(Map<String, List<String>> sceneOrder) {
+        this.sceneOrder = sceneOrder == null ? new LinkedHashMap<>() : new LinkedHashMap<>(sceneOrder);
     }
 
     /** 共享白名单：{@link #SHARED_PACKAGES} 加上 {@link #sharedPackages}。 */
