@@ -62,3 +62,6 @@
 
 ## 平台 SPI 计划 N1（变更 platform-spi #508）
 - `events.agent.AiBatchCompleted`（新包，发布模块 agent）：AI 批量批次结束；bizNo = 平台批次 id，带 purpose（调用方的用途标记）、skill、成功 / 失败条数、bizCode（实现 `BizCoded`）；不带提示词与输出，调用方据 purpose 认领后经 `AiCompletionApi.batchResults` 取结果。一期无消费方（N3、AI1 起使用）
+## 平台 SPI 计划 S3（供应链，变更 platform-spi #329）
+- 新包 `events.supply`（发布模块 supply）：SupplierStockChanged、SupplierCostChanged、SupplierProductDelisted、PurchaseOrderAccepted、PurchaseOrderFailed、PurchaseOrderDelayed、PurchaseOrderCancelResolved（lines：itemId、quantity、success）、SupplierShipmentCreated（carrierCode 可空、previousTrackingNo、lines：itemId、quantity）、SupplierShipmentDelivered、SupplierCostIncurred（lines：itemId、offerId、quantity、unitCost）、SupplierClaimSettled（S9 发布）。全部带 bizCode（紧凑构造器把 null 归一为空串），不含收件人信息；消费方见专题「系统交互」§5
+

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.yuanyuan</groupId>
+    <artifactId>yuanyuan-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <relativePath>../../pom.xml</relativePath>
+  </parent>
+  <artifactId>supply</artifactId>
+  <name>supply</name>
+  <description>供应链核心：供应商与连接、货源与绑定、采购单、Webhook 收件箱、对账与异常工单（平台 SPI 计划 S3）</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-common</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-events</artifactId>
+    </dependency>
+    <!-- 货源契约（S2）：平台以 compile 依赖，运行时按共享白名单 com.yuanyuan.spi 从平台加载契约类 -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-supply</artifactId>
+    </dependency>
+    <!-- 调用接入包的唯一入口 SpiInvoker（R1）与连接登记 SpiConnections -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-runtime</artifactId>
+    </dependency>
+    <!-- 虚拟仓可售数同步 StockManageApi.syncSupplierAvailable（S1，总控决定 S1-1） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>inventory</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.modulith</groupId>
+      <artifactId>spring-modulith-events-api</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-jackson</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>net.javacrumbs.shedlock</groupId>
+      <artifactId>shedlock-spring</artifactId>
+    </dependency>
+  </dependencies>
+</project>

@@ -101,6 +101,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>agent</artifactId>
     </dependency>
+    <!-- 平台 SPI S3：供应链核心（供应商与连接、货源与绑定、采购单、收件箱、对账、异常工单） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>supply</artifactId>
+    </dependency>
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>channel-payment</artifactId>
@@ -334,6 +339,15 @@
       <scope>test</scope>
       <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
     </dependency>
+    <!-- 内存供应商测试包（货源契约 S2 的参照实现）：供应链核心 S3 的集成测试按连接 id 用它；解压到 target/payment-plugins，不进 test-plugins -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-test-plugin-supply-memory</artifactId>
+      <version>${project.version}</version>
+      <type>zip</type>
+      <scope>test</scope>
+      <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
+    </dependency>
     <!-- 物流接入包（平台 SPI 计划 M3）：同上，解压到 target/payment-plugins -->
     <dependency>
       <groupId>com.yuanyuan</groupId>
@@ -417,7 +431,7 @@
             <configuration>
               <includeTypes>zip</includeTypes>
               <includeScope>test</includeScope>
-              <excludeArtifactIds>shop-plugin-payment-stripe,shop-plugin-payment-paypal,shop-plugin-tax-stripe,shop-plugin-messaging-smtp,shop-plugin-logistics-easypost,shop-plugin-support-stub,shop-plugin-ai-claude</excludeArtifactIds>
+              <excludeArtifactIds>shop-plugin-payment-stripe,shop-plugin-payment-paypal,shop-plugin-tax-stripe,shop-plugin-messaging-smtp,shop-plugin-logistics-easypost,shop-plugin-support-stub,shop-plugin-ai-claude,shop-test-plugin-supply-memory</excludeArtifactIds>
               <outputDirectory>${project.build.directory}/test-plugins</outputDirectory>
               <overWriteReleases>true</overWriteReleases>
               <overWriteSnapshots>true</overWriteSnapshots>
@@ -431,7 +445,7 @@
             <configuration>
               <includeTypes>zip</includeTypes>
               <includeScope>test</includeScope>
-              <includeArtifactIds>shop-plugin-payment-stripe,shop-plugin-payment-paypal,shop-plugin-tax-stripe,shop-plugin-messaging-smtp,shop-plugin-logistics-easypost,shop-plugin-support-stub,shop-plugin-ai-claude,shop-scene-oversize,shop-scene-gift,shop-scene-lithium</includeArtifactIds>
+              <includeArtifactIds>shop-plugin-payment-stripe,shop-plugin-payment-paypal,shop-plugin-tax-stripe,shop-plugin-messaging-smtp,shop-plugin-logistics-easypost,shop-plugin-support-stub,shop-plugin-ai-claude,shop-scene-oversize,shop-scene-gift,shop-scene-lithium,shop-test-plugin-supply-memory</includeArtifactIds>
               <outputDirectory>${project.build.directory}/payment-plugins</outputDirectory>
               <overWriteReleases>true</overWriteReleases>
               <overWriteSnapshots>true</overWriteSnapshots>

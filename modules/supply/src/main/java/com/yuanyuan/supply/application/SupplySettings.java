@@ -1,0 +1,64 @@
+package com.yuanyuan.supply.application;
+
+import com.yuanyuan.common.config.FeatureFlags;
+import com.yuanyuan.common.config.SysConfig;
+import java.math.BigDecimal;
+import java.time.Duration;
+import org.springframework.stereotype.Component;
+
+/** 供应链的开关与可热调参数（V202612229313）。开关不存在视为关闭。 */
+@Component
+public class SupplySettings {
+
+    public static final String FLAG_ENABLED = "supply.enabled";
+    public static final String FLAG_SUBMIT = "supply.po.submit";
+    public static final String FLAG_SYNC = "supply.sync";
+
+    /** 供应链自身（与订单无关的事件、调用）使用的业务身份。 */
+    public static final String DROPSHIP_IDENTITY = "dropship.self.vsmall.2c";
+
+    /** 一期自营：虚拟仓与绑定都属于平台卖家。 */
+    public static final long SELF_SELLER_ID = 1L;
+
+    private final FeatureFlags flags;
+    private final SysConfig config;
+
+    public SupplySettings(FeatureFlags flags, SysConfig config) {
+        this.flags = flags;
+        this.config = config;
+    }
+
+    public boolean enabled() {
+        return flags.isOn(FLAG_ENABLED);
+    }
+
+    public boolean submitEnabled() {
+        return enabled() && flags.isOn(FLAG_SUBMIT);
+    }
+
+    public boolean syncEnabled() {
+        return enabled() && flags.isOn(FLAG_SYNC);
+    }
+
+    public BigDecimal maxOverrun() {
+        return config.get("supply.po.max-overrun")
+                .map(String::trim)
+                .map(BigDecimal::new)
+                .orElse(new BigDecimal("0.05"));
+    }
+
+    public BigDecimal costPauseThreshold() {
+        return config.get("supply.cost.pause-threshold")
+                .map(String::trim)
+                .map(BigDecimal::new)
+                .orElse(new BigDecimal("0.05"));
+    }
+
+    public Duration webhookStaleAfter() {
+        return config.getDuration("supply.webhook.stale-after", Duration.ofHours(6));
+    }
+
+    public Duration retryMaxBackoff() {
+        return config.getDuration("supply.po.retry-max-backoff", Duration.ofHours(1));
+    }
+}

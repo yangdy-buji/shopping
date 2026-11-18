@@ -7,6 +7,7 @@
             "channel-payment :: api",
             "channel-logistics :: api",
             "channel-open :: api",
-            "channel-messaging :: api"
+            "channel-messaging :: api",
+            "supply :: api"
         })
 package com.yuanyuan.web.hook;
