@@ -52,7 +52,7 @@
 
 **遗留 / 需总控决定**
 
-- **设计快照与主文档的出入（W2 回写时发现，2026-11-18）**：①`docs/design/` 中商品、Agent 发品与发品协议、搜索与导购、超时与定时任务四页自 2026-11-01 合并冲突处理（83689d7a、561e8cdc 等）起只剩“实现细化”，正文丢失（主文档与 `全部文档合并.md` 仍是全文），建议从主文档重新导出这四页；②主文档 SPI 规范页部分节比仓库旧（W2 已按仓库整块替换契约模块列表、模块布局、迁移表），未覆盖的节建议整页比对一次；③评审页整改清单第二批 B6/B7、B8/B9、B12/B13、A4–A7 等项在主文档写“随某子系统”，仓库写“计划任务 X”，待定以哪边为准。
+- **设计快照与主文档的出入（已处理，2026-11-18，PR #77，platform-spi #94）**：①商品、Agent 发品与发品协议、搜索与导购、超时与定时任务四页已以主文档全文为底恢复正文，截断后仓库的改动全部保留，`全部文档合并.md` 已重新生成；②SPI 规范页整页比对后以仓库为准回写主文档；③评审页整改清单按总控决定以仓库为准（“计划任务 X”）回写主文档。遗留：这四页里仓库有、主文档没有的补充说明与任务行（商品页 2 处、Agent 页 #782 小节、超时页 #326 #327 两条与 #330 #331、cs.case-sla 等 6 行，清单见 PR #77）未回写主文档，待总控决定。
 - 泳道 A：见上方泳道 A 条目（platform-spi #3、#5、#8、#10、#11）。
 - 泳道 B：B2 缺省父优先、白名单比规范页宽（platform-spi #103，请确认；#106 已把 jakarta / javax 收窄）；#101 已处理（`6fc4dcf`，1.2.0 上消费端验证通过）。
 - B3 的差异（platform-spi #104）：超时换线程后 `BmfCache`、MDC、事务等 ThreadLocal 在实现里不可见；并发上限只按业务包、没有按连接；熔断只留扩展口；`InvocationException` 到 `SpiException.Kind` 的映射在 R 泳道做。
@@ -74,8 +74,8 @@
 | --- | --- | --- | --- | --- |
 | gap_flows.py | 75 / 75 | 75 | bc600b4（R3）；f8bacce（R4）75 / 75 | `~/.cache/shop-spi/logs/r3-gap_flows-bc600b4.log`、`r4-gap_flows-f8bacce.log` |
 | reverse_flows.py | 46 / 46 | 46 | bc600b4（R3）；f8bacce（R4）46 / 46 | `~/.cache/shop-spi/logs/r3-reverse_flows-bc600b4.log`、`r4-reverse_flows-f8bacce.log` |
-| payment_flows.py | 54 / 54 | 54 | bc600b4（R3）；波次 2 完成后（f8bacce 起）的复跑：待补 | `~/.cache/shop-spi/logs/r3-payment_flows-bc600b4.log`；复跑日志 `w2-*` |
-| oversell.py | 8 / 8 | 8 | bc600b4（R3）；波次 2 完成后的复跑：待补 | `~/.cache/shop-spi/logs/r3-oversell-bc600b4.log`；复跑日志 `w2-*` |
+| payment_flows.py | 54 / 54 | 54 | bc600b4（R3）；19ded4c（波次 2 收尾）54 / 54 | `~/.cache/shop-spi/logs/r3-payment_flows-bc600b4.log`、`w2-payment_flows-19ded4c.log` |
+| oversell.py | 8 / 8 | 8 | bc600b4（R3）；19ded4c（波次 2 收尾）8 / 8 | `~/.cache/shop-spi/logs/r3-oversell-bc600b4.log`、`w2-oversell-19ded4c.log` |
 
 - **部署与门禁互斥**：dev / staging 部署全程取本机门禁锁 `/tmp/shop-spi-gate.lock`（platform-spi #92，`docs/runbook/self-hosted-runner.md`「与本机门禁互斥」），此前 R5、S1、A7 的部署都因与门禁并行 OOM（exit 137）失败过。
 - **主文档**：平台 SPI 计划期间 `docs/design/` 的改动（2026-11-16 起）已回写 Claude Docs 主文档（platform-spi #93），`docs/design/全部文档合并.md` 已重新生成。
