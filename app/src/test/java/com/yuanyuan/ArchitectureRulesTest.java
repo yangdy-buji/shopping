@@ -78,6 +78,18 @@ class ArchitectureRulesTest {
         assertThat(rule.evaluate(fixture).getFailureReport().toString()).contains("StripeTaxClient");
     }
 
+    /** 平台 SPI 计划 M3：EasyPost 适配器不在平台（夹具 {@code fixture.arch.channel.logistics.EasyPostLogisticsProvider} 违规）。 */
+    @Test
+    void easyPostAdapterIsNotOnThePlatform() {
+        JavaClasses fixture = new ClassFileImporter().importPackages("fixture.arch");
+        ArchRule rule = ArchitectureRules.forRoot("fixture.arch").stream()
+                .filter(r -> r.getDescription().startsWith("EasyPost 的渠道实现类不在平台"))
+                .findFirst()
+                .orElseThrow();
+        String report = rule.evaluate(fixture).getFailureReport().toString();
+        assertThat(report).contains("EasyPostLogisticsProvider").doesNotContain("ShippingAdapterOk");
+    }
+
     @Test
     void stripeSdkAndChannelImplementationsOnlyInTheLegacyPackage() {
         JavaClasses fixture = new ClassFileImporter().importPackages("fixture.arch");

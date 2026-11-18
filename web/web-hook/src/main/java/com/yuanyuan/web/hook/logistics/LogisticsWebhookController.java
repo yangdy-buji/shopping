@@ -15,6 +15,9 @@ import org.springframework.web.bind.annotation.RestController;
  * 物流供应商 webhook（履约“服务接口”：POST /webhooks/logistics/{provider}；变更 iteration-3 #13）：原样转交 LogisticsWebhookApi
  * （验签 → 收件箱 → 发布 ChannelTrackingEvent 等），尽快回 2xx（EasyPost 要求 7 秒内）；验签失败映射为 400，未知 provider 400。
  * 请求体按原始字节读取（验签需要逐字节原文）；不编排业务、不读写表。
+ *
+ * <p>平台 SPI 计划 M3：新增统一入口 {@code /webhooks/logistics/{code}/{connectionId}}（SPI 规范页「Webhook」，用该连接的密钥验签）；旧路径是默认连接的别名，
+ * 保留不删（外部后台登记新路径属于上线前配置，W5-9）。两条路径的收件箱去重键相同。
  */
 @Tag(name = "webhook-logistics")
 @RestController
@@ -33,6 +36,18 @@ class LogisticsWebhookController {
     Ack receive(@PathVariable String provider, @RequestBody(required = false) byte[] body, HttpServletRequest request) {
         LogisticsWebhookApi.WebhookAck ack = webhooks.receive(
                 provider.toLowerCase(Locale.ROOT), WebhookRequests.headers(request), WebhookRequests.body(body));
+        return new Ack(true, ack.status());
+    }
+
+    @Operation(summary = "物流供应商事件回调（统一入口：按连接验签）")
+    @PostMapping(path = "/webhooks/logistics/{code:[a-z0-9-]{1,32}}/{connectionId:[A-Za-z0-9._-]{1,64}}")
+    Ack receive(
+            @PathVariable String code,
+            @PathVariable String connectionId,
+            @RequestBody(required = false) byte[] body,
+            HttpServletRequest request) {
+        LogisticsWebhookApi.WebhookAck ack =
+                webhooks.receive(code, connectionId, WebhookRequests.headers(request), WebhookRequests.body(body));
         return new Ack(true, ack.status());
     }
 }

@@ -104,8 +104,8 @@
 | --- | --- | --- | --- |
 | stripe / paypal | 建单、取支付方式、确认、退款、建钱包订单 | 买家：PAY_CHANNEL_UNAVAILABLE（“支付暂不可用”），尝试不进入处理中，可直接重试；退款：进退避重发（同一 attemptNo） | webhook 入站、查询类补偿任务、对账、拒付操作 |
 | stripe-tax | 计算、提交、冲回（运行时按契约方法声明，平台 SPI 计划 M4） | 计价走备用税率（estimated，平台承担差额，之后补算）；提交与冲回事件保持未完成，自动补投 | 读交易行 |
-| easypost | 询价、买面单 | 打单记 PROVIDER_ERROR，进重试与“打单失败”待办；结算运费不受影响（运费模板） | webhook 入站、查已购、轨迹、作废、交接 |
-| easypost-address | 地址校验 | 跳过校验并提示买家核对，打单时承运商再校验 | — |
+| easypost | 询价、买面单（运行时按契约方法声明，平台 SPI 计划 M3） | 打单记 PROVIDER_ERROR，进重试与“打单失败”待办；结算运费不受影响（运费模板） | webhook 入站、查已购、轨迹、作废、交接 |
+| easypost-address | 地址校验（同上，熔断分组 address） | 跳过校验并提示买家核对，打单时承运商再校验 | — |
 
 处置：
 
@@ -174,6 +174,7 @@
    - `ADDRESS_INVALID`、缺重量、无箱规、无可用服务：数据问题，按单处理（联系买家改地址、补商品重量 / 箱规）。
 2. 结算运费不依赖 EasyPost（运费模板计算），故障期间可正常下单；发货时效受影响时注意 FTC 发货期限（`fulfillment.ship-overdue` 会在截止前 24 小时告警并按规则发延迟通知）。
 3. 恢复后在发货中心批量重新打单；轨迹 webhook 中断期间由 `fulfillment.tracking-poll`（每 6 小时）补拉。
+4. 平台 SPI 计划 M3 起 EasyPost 请求由接入包 `logistics-easypost` 发出：`/actuator/health` 的 `spiPlugins` 与后台「扩展与接入」看包是否 ACTIVE（非关键包，加载失败时应用照常启动，但打单全部 PROVIDER_ERROR）。没有旧实现可切回；怀疑包本身有问题时只能回退代码，在「扩展与接入」停用 `logistics-easypost` 包等于让打单与地址校验全部走降级（打单进重试与待办、地址校验跳过），不是修复。
 
 ## 事件积压
 

@@ -232,6 +232,13 @@ shop:
             settings:
               smtp:
                 connection: smtp-main
+          # 物流（平台 SPI 计划 M3）：绑在根身份 2c，所有业务身份继承；比价、面单、作废、轨迹、交接、webhook 与地址校验都经 logistics-easypost
+          # 接入包（地址校验另受 shop.channel.logistics.address-verifier 控制：stub 时不调包）
+          logistics:
+            providers: [easypost]
+            settings:
+              easypost:
+                connection: easypost-main
       "[vsmall.2c]":
         capabilities:
           # 支付（平台 SPI 计划 M5）：身份允许的提供方与各自的收款连接；provider_route 只在允许的范围内选（M5-2）
@@ -305,6 +312,21 @@ shop:
           write-timeout-ms: ${spring.mail.properties.mail.smtp.writetimeout}
           from: ${shop.messaging.email.from}
           marketing-from: ${shop.messaging.email.marketing-from:}
+      # EasyPost（M3）：与 shop.channel.easypost.* 同源——凭证引用读同一属性（EASYPOST_API_KEY / EASYPOST_WEBHOOK_SECRET），参数用占位符引用；
+      # 切换到真实测试 key 时改的仍是 EASYPOST_BASE_URL 与两个密钥（docs/runbook/easypost-test-mode.md）
+      easypost-main:
+        provider: easypost
+        environment: ${EASYPOST_ENVIRONMENT:SANDBOX}
+        credentials:
+          apiKey: env:shop.channel.easypost.apikey
+          webhookSecret: env:shop.channel.easypost.webhooksecret
+        settings:
+          base-url: ${shop.channel.easypost.base-url}
+          label-fetch-base-url: ${shop.channel.easypost.label-fetch-base-url:}
+          connect-timeout: ${shop.channel.easypost.connect-timeout}
+          read-timeout: ${shop.channel.easypost.read-timeout}
+          address-connect-timeout: ${shop.channel.easypost.address-connect-timeout}
+          address-read-timeout: ${shop.channel.easypost.address-read-timeout}
     default-connections:
       messaging:
         smtp: smtp-main
@@ -313,6 +335,8 @@ shop:
         paypal: paypal-vsmall
       tax:
         stripe-tax: stripe-tax-main
+      logistics:
+        easypost: easypost-main
   messaging:
     email:
       from: ${MAIL_FROM:VS Mall <no-reply@yuanyuan.local>}
@@ -338,6 +362,7 @@ shop:
       # stub（默认，EasyPost 测试 key 到位前）| easypost
       address-verifier: ${ADDRESS_VERIFIER:stub}
     easypost:
+      # 请求由接入包 logistics-easypost 发出（平台 SPI 计划 M3，连接 shop.biz.connections.easypost-main 引用这里的取值）；
       # dev / 测试指向本地模拟服务 easypost-mock（EASYPOST_BASE_URL），生产为 api.easypost.com
       base-url: ${EASYPOST_BASE_URL:https://api.easypost.com}
       api-key: ${EASYPOST_API_KEY:}

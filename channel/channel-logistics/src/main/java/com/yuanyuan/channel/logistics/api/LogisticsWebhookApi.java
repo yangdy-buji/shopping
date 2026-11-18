@@ -18,6 +18,17 @@ public interface LogisticsWebhookApi {
      */
     WebhookAck receive(String provider, Map<String, String> headers, byte[] body);
 
+    /**
+     * 统一入口 {@code /webhooks/logistics/{code}/{connectionId}}（平台 SPI 计划 M3，SPI 规范页「Webhook」）：按指定连接验签，其余同上；
+     * 旧路径 {@code /webhooks/logistics/{provider}} 是默认连接的别名。不存在的连接按验签失败拒绝。收件箱去重键不变（同一事件经两条路径只记一行）。
+     */
+    default WebhookAck receive(String provider, String connectionId, Map<String, String> headers, byte[] body) {
+        if (connectionId == null) {
+            return receive(provider, headers, body);
+        }
+        throw new UnsupportedOperationException("connection-scoped logistics webhooks");
+    }
+
     /** @param status RECEIVED / PUBLISHED / DUPLICATE / IGNORED（不关心的事件类型或测试模式事件） */
     record WebhookAck(String provider, String channelEventId, String status) {}
 }

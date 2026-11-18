@@ -26,7 +26,7 @@ node --test deploy/docker/easypost-mock/test.mjs                 # 接口与签�
 
 鉴权与官方相同，用 HTTP Basic（API key 作用户名、密码留空），也接受 `Bearer <key>`。key 任意非空即可，空或缺失返回 401 `UNAUTHORIZED`。`/_mock/*` 与 `/labels/*` 不需要鉴权。
 
-请求体支持 JSON（官方 SDK 和现有 `EasyPostAddressVerifier` 都用 JSON），也支持 `application/x-www-form-urlencoded` 的方括号写法，例如 `address[zip]=…&verify[]=delivery`。
+请求体支持 JSON（官方 SDK 和接入包 `logistics-easypost` 都用 JSON），也支持 `application/x-www-form-urlencoded` 的方括号写法，例如 `address[zip]=…&verify[]=delivery`。
 
 ## EasyPost 接口（子集）
 
