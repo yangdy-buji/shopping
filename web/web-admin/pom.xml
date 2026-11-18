@@ -22,6 +22,11 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-webmvc</artifactId>
     </dependency>
+    <!-- 平台配置 / 扩展与接入：只经 SpiInvoker 查看包与配置、经 SpiPackageStates 对齐启停（平台 SPI 计划 R6，变更 platform-spi #270） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-runtime</artifactId>
+    </dependency>
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>user</artifactId>

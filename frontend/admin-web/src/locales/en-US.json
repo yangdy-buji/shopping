@@ -130,5 +130,7 @@
   "重试": "Retry",
   "按业务身份筛选经营指标": "Filter metrics by business identity",
   "全部业务身份": "All business identities",
-  "选中某个业务身份时包含其子身份；按业务身份筛选只统计该功能上线后的数据。": "A business identity includes its sub-identities; filtered figures only cover data recorded after this feature went live."
+  "选中某个业务身份时包含其子身份；按业务身份筛选只统计该功能上线后的数据。": "A business identity includes its sub-identities; filtered figures only cover data recorded after this feature went live.",
+  "平台配置": "Platform",
+  "扩展与接入": "Extensions & integrations"
 }

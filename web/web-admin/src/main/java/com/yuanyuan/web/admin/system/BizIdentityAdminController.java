@@ -13,12 +13,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 管理后台“系统设置 / 业务身份”只读列表（平台 SPI 计划 A2，变更 platform-spi #8；权限沿用 system:config）。编辑界面在 R6。
+ * 业务身份只读列表（平台 SPI 计划 A2，变更 platform-spi #8）。R6 起权限改为专用的 spi:read（变更 platform-spi #275）；
+ * 后台页面「平台配置 → 扩展与接入」用 {@code /api/admin/v1/spi/biz-identities}（带是否有配置）与新增、启停接口，这个接口保留给已有调用方。
  */
 @Tag(name = "admin-system-biz-identity")
 @RestController
 @RequestMapping("/api/admin/v1/system")
-@RequirePermission(Permissions.SYSTEM_CONFIG)
+@RequirePermission(Permissions.SPI_READ)
 class BizIdentityAdminController {
 
     private final BizIdentityApi identities;

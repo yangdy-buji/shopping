@@ -250,6 +250,12 @@ export const AUDIT_ACTION: Record<string, string> = {
   "system:auth:logout": t("员工：退出登录"),
   "system:break-glass:login": t("员工：应急账号登录"),
   "system:config:update": t("系统参数：修改"),
+  // 平台配置 / 扩展与接入（平台 SPI 计划 R6）
+  "spi:package:disable": t("扩展包：停用"),
+  "spi:package:enable": t("扩展包：启用"),
+  "biz-identity:create": t("业务身份：新增"),
+  "biz-identity:disable": t("业务身份：停用"),
+  "biz-identity:enable": t("业务身份：启用"),
   "system:job:replay": t("定时任务：按单号重放"),
   "system:job:run": t("定时任务：手动执行"),
   "system:role:save": t("角色：保存"),

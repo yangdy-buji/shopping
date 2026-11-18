@@ -128,6 +128,15 @@ public final class Permissions {
     /** 短链管理（创建、停用、查看点击；平台 SPI 计划 K1，菜单与预置角色授权在 K3）。 */
     public static final String ANALYTICS_LINK = "analytics:link";
 
+    /** 查看「平台配置 → 扩展与接入」：SPI 包状态与调用统计、业务身份树与合并后的配置（平台 SPI 计划 R6，变更 platform-spi #275）。 */
+    public static final String SPI_READ = "spi:read";
+
+    /** 启用与停用 SPI 包（停用后调用改走父身份或默认实现；关键包需二次确认）。 */
+    public static final String SPI_MANAGE = "spi:manage";
+
+    /** 新增、停用与启用业务身份（停用的身份不能再产生新订单）。 */
+    public static final String BIZ_IDENTITY_MANAGE = "biz-identity:manage";
+
     public record Definition(String code, String name, boolean sensitive) {}
 
     public static final List<Definition> ALL = List.of(
@@ -181,6 +190,9 @@ public final class Permissions {
             new Definition(TRADE_ORDER_OPERATE, "订单运营操作", false),
             new Definition(REPORT_DASHBOARD, "工作台经营指标", true),
             new Definition(ANALYTICS_LINK, "短链管理", false),
+            new Definition(SPI_READ, "扩展与接入查看", true),
+            new Definition(SPI_MANAGE, "扩展包启停", true),
+            new Definition(BIZ_IDENTITY_MANAGE, "业务身份维护", true),
             new Definition(PAYMENT_DISPUTE, "拒付跟进", true),
             new Definition(PAYMENT_DISPUTE_ACCEPT, "接受拒付复核", true),
             new Definition(PAYMENT_REFUND_EXCEPTION, "退款异常处理", true),

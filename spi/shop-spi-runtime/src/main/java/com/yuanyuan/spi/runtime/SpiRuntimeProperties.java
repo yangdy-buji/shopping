@@ -43,6 +43,17 @@ public class SpiRuntimeProperties {
     /** bmf 选择结果缓存（前提：扩展实现只按业务身份与场景匹配）。R3 起业务扩展的调用器固定关闭（平台实现按属性匹配），见 {@code SpiRuntimeConfiguration#extensionInvokerParameters}。 */
     private boolean selectionCache = true;
 
+    /** 包启停状态与 sys_config（{@code spi.packages.disabled}）对齐的间隔（平台 SPI 计划 R6，变更 platform-spi #272）。 */
+    private java.time.Duration stateSyncInterval = java.time.Duration.ofSeconds(15);
+
+    public java.time.Duration getStateSyncInterval() {
+        return stateSyncInterval;
+    }
+
+    public void setStateSyncInterval(java.time.Duration stateSyncInterval) {
+        this.stateSyncInterval = stateSyncInterval;
+    }
+
     public String getPluginsDir() {
         return pluginsDir;
     }

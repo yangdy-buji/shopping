@@ -65,7 +65,10 @@ public final class AuditRetentionPolicy {
             // 面单购买与作废是承运商支出；核销影响收入确认；系统参数能改退款阈值等资金规则
             "fulfillment:label:",
             "fulfillment:voucher:",
-            "system:config:");
+            "system:config:",
+            // 平台 SPI 计划 R6（变更 platform-spi #277）：启停包会改变支付等能力走哪家实现；业务身份决定选实现、选配置与算账归属
+            "spi:",
+            "biz-identity:");
 
     private AuditRetentionPolicy() {}
 

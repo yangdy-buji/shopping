@@ -7,6 +7,7 @@ import com.yuanyuan.bmf.core.BmfOptions;
 import com.yuanyuan.bmf.plugin.BusinessPlugin;
 import com.yuanyuan.bmf.plugin.EnvEnum;
 import com.yuanyuan.bmf.spec.BizCodeHierarchy;
+import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.resilience.ChannelCircuitBreaker;
 import com.yuanyuan.spi.ext.ExtensionPoint;
 import com.yuanyuan.spi.runtime.config.SpiConnections;
@@ -16,9 +17,11 @@ import com.yuanyuan.spi.runtime.credential.InMemoryTokenCache;
 import com.yuanyuan.spi.runtime.ext.ExtensionExecutor;
 import com.yuanyuan.spi.runtime.ext.PlatformDefaultPackage;
 import com.yuanyuan.spi.runtime.guard.ShopInvocationGuard;
+import com.yuanyuan.spi.runtime.observe.RecentCalls;
 import com.yuanyuan.spi.runtime.observe.SpiMetrics;
 import com.yuanyuan.spi.runtime.observe.SpiPluginsHealthIndicator;
 import com.yuanyuan.spi.runtime.plugin.PackagesAndPlatformSelector;
+import com.yuanyuan.spi.runtime.plugin.SpiPackageStates;
 import com.yuanyuan.spi.runtime.plugin.SpiPackages;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
@@ -190,6 +193,7 @@ public class SpiRuntimeConfiguration {
         List<BusinessPlugin> platform = platformPlugins.orderedStream().toList();
         platform.forEach(p -> p.initialize(EnvEnum.UNKNOWN, BmfInvoker.getParameters()));
         Map<String, String> pluginLabels = new java.util.concurrent.ConcurrentHashMap<>();
+        Clock c = clock.getIfAvailable(Clock::systemUTC);
         SpiMetrics metrics = new SpiMetrics(
                 registry,
                 name -> pluginLabels.computeIfAbsent(
@@ -198,14 +202,14 @@ public class SpiRuntimeConfiguration {
                                 .filter(l -> l.plugins().stream().anyMatch(b -> n.equals(b.getName())))
                                 .map(l -> l.coordinate().code())
                                 .findFirst()
-                                .orElse(n)));
+                                .orElse(n)),
+                new RecentCalls(c));
         ExtensionInvoker extensions = ExtensionInvoker.builder()
                 .parameters(extensionInvokerParameters(params))
                 .selector(new PackagesAndPlatformSelector(packages, platform))
                 .invocationGuard(guard)
                 .listener(metrics)
                 .build();
-        Clock c = clock.getIfAvailable(Clock::systemUTC);
         return new SpiInvoker(
                 packages,
                 spiBizConfig,
@@ -235,6 +239,21 @@ public class SpiRuntimeConfiguration {
             PlatformDefaultPackage platformDefaultPackage,
             ObjectProvider<MeterRegistry> meters) {
         return ExtensionExecutor.deferred(spiInvoker, platformDefaultPackage, meters.getIfAvailable());
+    }
+
+    /**
+     * 包启停状态与 sys_config 对齐（平台 SPI 计划 R6，变更 platform-spi #272）。没有 sys_config 的上下文（运行时单测）里清单视为空。
+     */
+    @Bean
+    SpiPackageStates spiPackageStates(
+            SpiPackages packages, ObjectProvider<SysConfig> sysConfig, SpiRuntimeProperties properties) {
+        return new SpiPackageStates(
+                packages,
+                () -> {
+                    SysConfig c = sysConfig.getIfAvailable();
+                    return c == null ? java.util.Optional.empty() : c.get(SpiPackageStates.CONFIG_KEY);
+                },
+                properties.getStateSyncInterval());
     }
 
     @Bean

@@ -21,6 +21,7 @@ import com.yuanyuan.spi.runtime.credential.CredentialRefs;
 import com.yuanyuan.spi.runtime.credential.InMemoryTokenCache;
 import com.yuanyuan.spi.runtime.credential.RefCredentialAccessor;
 import com.yuanyuan.spi.runtime.guard.ShopInvocationGuard;
+import com.yuanyuan.spi.runtime.observe.RecentCalls;
 import com.yuanyuan.spi.runtime.observe.SpiMetrics;
 import com.yuanyuan.spi.runtime.plugin.PackageStatus;
 import com.yuanyuan.spi.runtime.plugin.ProviderEntry;
@@ -191,6 +192,24 @@ public final class SpiInvoker {
         }
     }
 
+    /** 本实例近一小时按包的调用量、失败数与最近一次失败（管理后台 R6，变更 platform-spi #273）。 */
+    public RecentCalls.Stats recentCalls(String packageCode) {
+        return metrics.recent().of(packageCode);
+    }
+
+    /**
+     * 某业务身份合并后的配置，逐项标出取自哪个身份（管理后台 R6 只读展示，变更 platform-spi #274）。合并规则同运行时：从根到当前身份逐层覆盖，
+     * Map 按键合并，列表与标量整体替换，值为 null 去掉继承来的项。
+     */
+    public List<EffectiveConfig.Entry> effectiveConfig(String identity) {
+        return EffectiveConfig.explain(config.current(), identity);
+    }
+
+    /** 配置里声明了配置的身份（不含只在注册表里登记、没有任何配置的身份）。 */
+    public java.util.Set<String> configuredIdentities() {
+        return config.current().identities();
+    }
+
     static String capabilityOf(Class<?> contract) {
         SpiContract spec = contract.getAnnotation(SpiContract.class);
         if (spec == null) {
@@ -206,8 +225,30 @@ public final class SpiInvoker {
                 + (defaultConnection ? "" : "@" + connectionId);
     }
 
+    /**
+     * 绑定的提供方 code（按绑定顺序）。沿身份链取第一个「至少有一个提供方可用」的绑定，并去掉其中不可用的（包被停用或加载失败）：
+     * 子身份绑定的包被停用后，调用改走父身份上的绑定（平台 SPI 计划 R6 验收，变更 platform-spi #271）。整条链上的绑定都不可用时
+     * 返回最近的绑定原样（调用时按「提供方不可用」报 UNSUPPORTED）；单据定向的 {@code byCode} 不经这里，包停用时仍是 UNSUPPORTED。
+     */
     List<String> boundCodes(Class<?> contract, BizContext biz) {
-        return config.config(biz.identity().code()).getStringList("capabilities", capabilityOf(contract), "providers");
+        String capability = capabilityOf(contract);
+        Map<String, ProviderEntry> available = packages.catalog().of(contract);
+        List<String> nearest = null;
+        for (String identity : config.current().chain(biz.identity().code())) {
+            List<String> codes = config.config(identity).getStringList("capabilities", capability, "providers");
+            if (codes.isEmpty()) {
+                // 这一级合并后没有绑定：要么以上都没有，要么这一级用 providers: null 去掉了继承来的绑定，都不再往上找
+                break;
+            }
+            if (nearest == null) {
+                nearest = codes;
+            }
+            List<String> usable = codes.stream().filter(available::containsKey).toList();
+            if (!usable.isEmpty()) {
+                return usable;
+            }
+        }
+        return nearest == null ? List.of() : nearest;
     }
 
     String primaryCode(Class<?> contract, BizContext biz) {

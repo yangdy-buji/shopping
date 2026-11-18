@@ -184,3 +184,7 @@
 - `application/BreakGlassPolicy`：LOCAL 模式本地登录照常（应急账号无区别）；PASSPORT 模式开关 `shop.auth.break-glass.enabled` 开启时 `AdminCredentials.login / enroll` 只接受 `break_glass = 1`，其余账号在 Argon2 比对之后、绑定 TOTP 之前按 `AUTH_LOGIN_FAILED`（与密码错相同，不暴露谁是应急账号）；开关每次现读
 - `AdminLoginResult.breakGlass` 为 true 时接口层改用 `AuthApi.recordBreakGlassLogin`（`@Transactional`：复核仍是 ACTIVE 应急账号 → auth_session → 审计 `system:break-glass:login` → 给 `shop.auth.break-glass.notify` 每个邮箱 sendNow `BREAK_GLASS_LOGIN`，提交后发送；requestId 按收件人邮箱哈希区分，因 recipientId 为 0）；通知列表为空只记 WARN。会话 2 小时与 `shop.breakGlass` 属性在 web-admin `AdminAuthController`
 - 运维：`docs/runbook/passport-staff-login.md`“应急账号”；测试 app `BreakGlassIntegrationTest`、`application/AdminCredentialsTest`
+
+## 平台 SPI 计划 R6（变更 platform-spi #275、#277）
+- 权限码 `spi:read`、`spi:manage`、`biz-identity:manage`（`Permissions`）；迁移 V202612229402 给运维（id 8）追加 spi:read、spi:manage，`PresetRoles` 同步；biz-identity:manage 只有管理员
+- `AuditRetentionPolicy`：`spi:`、`biz-identity:` 归 7 年

@@ -90,4 +90,53 @@ class BizIdentityRulesTest {
         assertThatThrownBy(() -> BizIdentityRules.candidate(0, FulfillmentType.PHYSICAL, null))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    /** 新增与启停的校验（平台 SPI 计划 R6，变更 platform-spi #276）。 */
+    @Test
+    void createAndStatusChangesFollowTheTree() {
+        Map<String, String> registry = new HashMap<>(Map.of(
+                "2c", "ACTIVE",
+                "vsmall.2c", "ACTIVE",
+                "self.vsmall.2c", "ACTIVE",
+                "dropship.self.vsmall.2c", "ACTIVE",
+                "old.self.vsmall.2c", "DISABLED"));
+        assertThat(BizIdentityRules.createViolation("s1024.vsmall.2c", "商家 1024", registry))
+                .isNull();
+        assertThat(BizIdentityRules.createViolation("2b", "面向企业", registry)).isNull();
+        assertThat(BizIdentityRules.createViolation("Bad..code", "x", registry).errorCode())
+                .isEqualTo(ConfigError.CONFIG_BIZ_IDENTITY_INVALID);
+        assertThat(BizIdentityRules.createViolation("s1.vsmall.2c", " ", registry)
+                        .errorCode())
+                .isEqualTo(ConfigError.CONFIG_BIZ_IDENTITY_INVALID);
+        assertThat(BizIdentityRules.createViolation("s1.vsmall.2c", "x".repeat(129), registry)
+                        .errorCode())
+                .isEqualTo(ConfigError.CONFIG_BIZ_IDENTITY_INVALID);
+        assertThat(BizIdentityRules.createViolation("self.vsmall.2c", "x", registry)
+                        .errorCode())
+                .isEqualTo(ConfigError.CONFIG_BIZ_IDENTITY_EXISTS);
+        assertThat(BizIdentityRules.createViolation("a.s9.vsmall.2c", "x", registry)
+                        .errorCode())
+                .isEqualTo(ConfigError.CONFIG_BIZ_IDENTITY_ILLEGAL_STATE);
+        assertThat(BizIdentityRules.createViolation("x.old.self.vsmall.2c", "x", registry)
+                        .errorCode())
+                .isEqualTo(ConfigError.CONFIG_BIZ_IDENTITY_ILLEGAL_STATE);
+
+        // 有启用中的子身份不能停用；子身份都停用后可以
+        assertThat(BizIdentityRules.statusViolation("self.vsmall.2c", false, registry)
+                        .errorCode())
+                .isEqualTo(ConfigError.CONFIG_BIZ_IDENTITY_ILLEGAL_STATE);
+        assertThat(BizIdentityRules.statusViolation("dropship.self.vsmall.2c", false, registry))
+                .isNull();
+        registry.put("dropship.self.vsmall.2c", "DISABLED");
+        assertThat(BizIdentityRules.statusViolation("self.vsmall.2c", false, registry))
+                .isNull();
+        // 父身份停用时不能启用子身份
+        registry.put("self.vsmall.2c", "DISABLED");
+        assertThat(BizIdentityRules.statusViolation("dropship.self.vsmall.2c", true, registry)
+                        .errorCode())
+                .isEqualTo(ConfigError.CONFIG_BIZ_IDENTITY_ILLEGAL_STATE);
+        assertThat(BizIdentityRules.statusViolation("self.vsmall.2c", true, registry))
+                .isNull();
+        assertThat(BizIdentityRules.statusViolation("2c", true, registry)).isNull();
+    }
 }

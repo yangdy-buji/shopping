@@ -21,14 +21,27 @@ public final class SpiMetrics implements InvocationListener {
 
     private final MeterRegistry registry;
     private final Function<String, String> pluginLabel;
+    private final RecentCalls recent;
 
     /** @param pluginLabel bmf 业务包名 → 指标里的包标签（包 code） */
     public SpiMetrics(MeterRegistry registry, Function<String, String> pluginLabel) {
+        this(registry, pluginLabel, new RecentCalls(java.time.Clock.systemUTC()));
+    }
+
+    /** @param recent 本实例近一小时的按包统计（管理后台 R6 用） */
+    public SpiMetrics(MeterRegistry registry, Function<String, String> pluginLabel, RecentCalls recent) {
         this.registry = registry;
         this.pluginLabel = pluginLabel;
+        this.recent = recent;
+    }
+
+    /** 本实例近一小时的按包统计。 */
+    public RecentCalls recent() {
+        return recent;
     }
 
     public void record(String spi, String plugin, String biz, String outcome, long nanos) {
+        recent.record(plugin, spi, outcome);
         if (registry == null) {
             return;
         }
