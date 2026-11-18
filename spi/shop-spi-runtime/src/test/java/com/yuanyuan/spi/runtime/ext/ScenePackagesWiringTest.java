@@ -82,6 +82,13 @@ class ScenePackagesWiringTest {
                     assertThat(x.scenes().packageCodes()).containsExactlyInAnyOrder("scene-demo", "scene-other");
                     assertThat(pick(x, "vsmall.2c")).isEqualTo("other");
                     assertThat(pick(x, "self.vsmall.2c")).isEqualTo("other");
+                    // 后台「合并后的配置」（R6）按场景的叠加口径展示，而不是列表整体替换
+                    com.yuanyuan.spi.runtime.SpiInvoker spi = ctx.getBean(com.yuanyuan.spi.runtime.SpiInvoker.class);
+                    assertThat(spi.effectiveConfig("dropship.self.vsmall.2c"))
+                            .contains(new com.yuanyuan.spi.runtime.EffectiveConfig.Entry(
+                                    "scenes", "other", "self.vsmall.2c"));
+                    assertThat(spi.effectiveConfig("vsmall.2c"))
+                            .contains(new com.yuanyuan.spi.runtime.EffectiveConfig.Entry("scenes", "demo,other", "2c"));
                     assertThat(ctx.getBean(MeterRegistry.class)
                                     .find("shop.spi.calls")
                                     .tag("plugin", "scene-other")
@@ -110,5 +117,25 @@ class ScenePackagesWiringTest {
                         .rootCause()
                         .hasMessageContaining("without an active scene package")
                         .hasMessageContaining("lithium"));
+    }
+
+    @Test
+    void aSceneReEnabledAfterBeingDisabledRunsItsReloadedImplementation() {
+        runner().withPropertyValues("shop.biz.identities[2c].scenes[0]=demo").run(ctx -> {
+            assertThat(ctx).hasNotFailed();
+            ExtensionExecutor x = ctx.getBean(ExtensionExecutor.class);
+            com.yuanyuan.spi.runtime.plugin.SpiPackages packages =
+                    ctx.getBean(com.yuanyuan.spi.runtime.plugin.SpiPackages.class);
+            assertThat(pick(x, "vsmall.2c")).isEqualTo("demo");
+            ClassLoader before = x.scenes().plugins().get(0).getClassLoader();
+
+            packages.disable("scene-demo");
+            assertThat(pick(x, "vsmall.2c")).isNull();
+
+            assertThat(packages.enable("scene-demo")).isTrue();
+            // 插件管理关掉了旧的类加载器、重新加载：挂载的场景换成新实现
+            assertThat(x.scenes().plugins().get(0).getClassLoader()).isNotSameAs(before);
+            assertThat(pick(x, "vsmall.2c")).isEqualTo("demo");
+        });
     }
 }

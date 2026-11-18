@@ -49,6 +49,13 @@ public final class SpiPackages implements AutoCloseable {
     private final Clock clock;
     private final Map<String, PackageStatus> statuses = Collections.synchronizedMap(new LinkedHashMap<>());
     private final Map<String, ScenePackages.Scene> scenes = Collections.synchronizedMap(new LinkedHashMap<>());
+    private final List<java.util.function.Consumer<ScenePackages.Scene>> sceneListeners =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /** 场景包重新启用（R6）后读出新实现时通知（运行时用它换进已挂载的场景，{@link ScenePackages#remount}）。 */
+    public void onSceneReloaded(java.util.function.Consumer<ScenePackages.Scene> listener) {
+        sceneListeners.add(listener);
+    }
 
     /** 场景包的 {@code plugin.type}。 */
     public static final String SCENE_TYPE = "scene";
@@ -381,6 +388,12 @@ public final class SpiPackages implements AutoCloseable {
             }
             try {
                 discovered.put(loaded, discover(loaded, manifest));
+                // 场景包（R4）：重新加载出的是新实例与新类加载器，换进已挂载的场景
+                readScene(loaded, manifest, code);
+                ScenePackages.Scene scene = scenes.get(code);
+                if (scene != null) {
+                    sceneListeners.forEach(l -> l.accept(scene));
+                }
             } catch (Throwable e) {
                 manager.disable(new PluginCode(code));
                 discovered.remove(loaded);

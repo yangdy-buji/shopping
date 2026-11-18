@@ -1,6 +1,6 @@
 # scenes — 场景包
 
-> 规格：工程与规范“商业能力 SPI 与业务身份规范”（`docs/design/01-总纲/16-工程与规范/05-商业能力 SPI 与业务身份规范.md`）“总览 · 三种包 · 场景包”“配置”；计划 `docs/plans/platform-spi-master.md` R4；设计变更 `docs/design-changes/platform-spi.md` #260–#267；运维 `docs/runbook/spi-plugins.md`。
+> 规格：工程与规范“商业能力 SPI 与业务身份规范”（`docs/design/01-总纲/16-工程与规范/05-商业能力 SPI 与业务身份规范.md`）“总览 · 三种包 · 场景包”“配置”；计划 `docs/plans/platform-spi-master.md` R4；设计变更 `docs/design-changes/platform-spi.md` #260–#268；运维 `docs/runbook/spi-plugins.md`。
 
 ## 职责
 横向复用的场景规则，每个场景一个包：识别规则（什么样的订单或商品算这个场景）+ 这个场景下各扩展点的实现。由业务身份配置启用，沿身份树继承。

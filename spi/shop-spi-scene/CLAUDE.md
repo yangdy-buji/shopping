@@ -1,6 +1,6 @@
 # shop-spi-scene — 场景包的公共外形
 
-> 规格：工程与规范“商业能力 SPI 与业务身份规范”（`docs/design/01-总纲/16-工程与规范/05-商业能力 SPI 与业务身份规范.md`）“总览 · 三种包 · 场景包”；计划 `docs/plans/platform-spi-master.md` R4；设计变更 `docs/design-changes/platform-spi.md` #260–#267。
+> 规格：工程与规范“商业能力 SPI 与业务身份规范”（`docs/design/01-总纲/16-工程与规范/05-商业能力 SPI 与业务身份规范.md`）“总览 · 三种包 · 场景包”；计划 `docs/plans/platform-spi-master.md` R4；设计变更 `docs/design-changes/platform-spi.md` #260–#268。
 
 ## 职责
 场景包（`scenes/*`）与平台运行时之间共用的两个类，包 `com.yuanyuan.spi.scene`（共享白名单 `com.yuanyuan.spi` 下，运行时从平台加载）：

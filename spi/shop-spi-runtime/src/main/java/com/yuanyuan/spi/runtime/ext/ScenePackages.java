@@ -31,7 +31,7 @@ import org.springframework.core.annotation.AnnotationUtils;
 import org.springframework.util.MultiValueMap;
 
 /**
- * 场景包（SPI 规范页「三种包 · 场景包」，平台 SPI 计划 R4，变更 platform-spi #260–#267）：把已加载的场景包按配置挂到运行时上。
+ * 场景包（SPI 规范页「三种包 · 场景包」，平台 SPI 计划 R4，变更 platform-spi #260–#268）：把已加载的场景包按配置挂到运行时上。
  *
  * <ul>
  *   <li><b>挂载</b>：每个场景包由一个运行时侧的业务包代表（名字 = 包 code，类加载器 = 包的加载器），挂在根身份上（同平台默认包），bmf 沿身份链查找到
@@ -84,34 +84,73 @@ public final class ScenePackages {
     private final SceneSettings settings;
     private final List<Scene> scenes;
     private final List<BusinessPlugin> plugins;
-    private final Map<String, PlatformDefaultPackage.Entry> byRunner;
+    private final Map<String, MountedScene> mounted = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, PlatformDefaultPackage.Entry> byRunner = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<Class<?>, ExtensionPointSpec> points;
+    private volatile Runnable selectionInvalidator = () -> {};
 
     public ScenePackages(SceneSettings settings, List<Scene> scenes) {
         this.settings = settings;
         this.scenes = List.copyOf(scenes);
         validateCodes();
-        Map<String, PlatformDefaultPackage.Entry> runners = new HashMap<>();
         Map<Class<?>, ExtensionPointSpec> specs = new LinkedHashMap<>();
         List<BusinessPlugin> out = new ArrayList<>();
         Set<String> roots = settings.roots();
         for (Scene scene : this.scenes) {
-            Set<Spi> extensions = new LinkedHashSet<>();
-            for (Impl impl : scene.impls()) {
-                bind(scene, impl);
-                extensions.add(impl.extension());
-                specs.put(impl.point(), impl.spec());
-                runners.put(
-                        impl.extension().getClass().getName(),
-                        new PlatformDefaultPackage.Entry(
-                                (ExtensionPoint) impl.extension(), impl.implClass(), impl.match(), impl.priority()));
-            }
-            out.add(new MountedScene(scene, roots, extensions));
+            Set<Spi> extensions = bindAll(scene);
+            scene.impls().forEach(impl -> specs.put(impl.point(), impl.spec()));
+            MountedScene m = new MountedScene(scene, roots, extensions);
+            mounted.put(scene.packageCode(), m);
+            out.add(m);
         }
         validateConflicts();
         this.plugins = List.copyOf(out);
-        this.byRunner = Map.copyOf(runners);
         this.points = Collections.unmodifiableMap(specs);
+    }
+
+    private Set<Spi> bindAll(Scene scene) {
+        Set<Spi> extensions = new LinkedHashSet<>();
+        for (Impl impl : scene.impls()) {
+            bind(scene, impl);
+            extensions.add(impl.extension());
+            byRunner.put(
+                    impl.extension().getClass().getName(),
+                    new PlatformDefaultPackage.Entry(
+                            (ExtensionPoint) impl.extension(), impl.implClass(), impl.match(), impl.priority()));
+        }
+        return extensions;
+    }
+
+    /** bmf 按业务包缓存「按扩展点类型筛好的实现」：换了实现后由它清掉（运行时装配时给出调用器的 ExtensionLoader）。 */
+    public void onRemount(Runnable invalidator) {
+        this.selectionInvalidator = invalidator == null ? () -> {} : invalidator;
+    }
+
+    /**
+     * 包被停用后重新启用（R6）：插件管理会关掉旧的类加载器、重新加载出新的实现实例，这里把新实现绑定并换进已挂载的业务包，再清掉 bmf 的筛选缓存。
+     * 场景编码与扩展点须与启动时相同（同一版本的包），否则拒绝（该包保持停用）。
+     */
+    public void remount(Scene scene) {
+        MountedScene m = mounted.get(scene.packageCode());
+        Scene before = scenes.stream()
+                .filter(s -> s.packageCode().equals(scene.packageCode()))
+                .findFirst()
+                .orElse(null);
+        if (m == null || before == null) {
+            return; // 启动时没有挂载（未被配置引用的新包不会出现在这里：包只在启动时加载）
+        }
+        if (!before.sceneCode().equals(scene.sceneCode()) || !points(before).equals(points(scene))) {
+            throw new IllegalStateException("scene package " + scene.packageCode()
+                    + " changed its scene code or extension points since startup");
+        }
+        m.replace(scene, bindAll(scene));
+        selectionInvalidator.run();
+    }
+
+    private static Set<String> points(Scene s) {
+        Set<String> out = new TreeSet<>();
+        s.impls().forEach(i -> out.add(i.point().getName()));
+        return out;
     }
 
     /** 没有场景包。 */
@@ -312,13 +351,19 @@ public final class ScenePackages {
     /** 运行时侧代表一个场景包的 bmf 业务包：挂在根身份上，实现集是场景包里 bmf 创建的实现，类加载器是包的加载器。 */
     static final class MountedScene extends BusinessPlugin {
 
-        private final Set<Spi> extensions;
+        private volatile Set<Spi> extensions;
 
         MountedScene(Scene scene, Set<String> roots, Set<Spi> extensions) {
             this.name = scene.packageCode();
             this.classLoader = scene.loader();
             this.supportedBizCode.addAll(roots);
             this.extensions = Set.copyOf(extensions);
+        }
+
+        /** 重新启用后换成新加载的实现与类加载器。 */
+        synchronized void replace(Scene scene, Set<Spi> next) {
+            this.classLoader = scene.loader();
+            this.extensions = Set.copyOf(next);
         }
 
         @Override

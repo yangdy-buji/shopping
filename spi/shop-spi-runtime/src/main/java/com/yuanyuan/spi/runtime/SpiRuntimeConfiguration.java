@@ -179,7 +179,9 @@ public class SpiRuntimeConfiguration {
     ScenePackages scenePackages(SpiPackages packages, SpiRuntimeProperties properties, Environment environment) {
         SceneSettings settings =
                 SceneSettings.fromIdentities(new SpringBizConfigSource(environment).load(), properties.getSceneOrder());
-        return new ScenePackages(settings, packages.scenes());
+        ScenePackages scenes = new ScenePackages(settings, packages.scenes());
+        packages.onSceneReloaded(scenes::remount);
+        return scenes;
     }
 
     @Bean
@@ -221,8 +223,13 @@ public class SpiRuntimeConfiguration {
                                 .findFirst()
                                 .orElse(n)),
                 new RecentCalls(c));
+        // 显式给出 ExtensionLoader：场景包重新启用后换了实现实例，要清掉它按业务包缓存的筛选结果（R4）
+        com.yuanyuan.bmf.core.impl.DefaultExtensionLoader extensionLoader =
+                new com.yuanyuan.bmf.core.impl.DefaultExtensionLoader();
+        scenePackages.onRemount(extensionLoader::invalidateAll);
         ExtensionInvoker extensions = ExtensionInvoker.builder()
                 .parameters(extensionInvokerParameters(params))
+                .extensionLoader(extensionLoader)
                 .selector(new PackagesAndPlatformSelector(packages, platform))
                 .invocationGuard(guard)
                 .listener(metrics)

@@ -1,6 +1,6 @@
 # shop-spi-runtime — 商业能力 SPI 运行时
 
-> 规格：工程与规范“商业能力 SPI 与业务身份规范”（`docs/design/01-总纲/16-工程与规范/05-商业能力 SPI 与业务身份规范.md`）“三种包 · 场景包”“SPI 调用规范”“第一层 / 第二层”“生命周期”“配置”；计划 `docs/plans/platform-spi-master.md` R1（含总控补充）、R3、R4、`docs/plans/platform-spi-wave5.md` W5-2、W5-3；设计变更 `docs/design-changes/platform-spi.md` #200–#212、#250–#259、#260–#267。
+> 规格：工程与规范“商业能力 SPI 与业务身份规范”（`docs/design/01-总纲/16-工程与规范/05-商业能力 SPI 与业务身份规范.md`）“三种包 · 场景包”“SPI 调用规范”“第一层 / 第二层”“生命周期”“配置”；计划 `docs/plans/platform-spi-master.md` R1（含总控补充）、R3、R4、`docs/plans/platform-spi-wave5.md` W5-2、W5-3；设计变更 `docs/design-changes/platform-spi.md` #200–#212、#250–#259、#260–#268。
 
 ## 职责
 平台代码使用商业能力 SPI 的唯一入口：从包目录加载包、按业务身份与配置路由、超时 / 并发上限 / 熔断 / 异常边界、凭证与令牌、指标与健康检查。基于 bmf 1.2.0（`com.yuanyuan:bmf`、`bmf-plugin-manager`，运行时不带第三方库）。不是 Modulith 应用模块（包 `com.yuanyuan.spi.runtime`，被 `@SpringBootApplication` 扫描到 `SpiRuntimeConfiguration`）。只有平台依赖本模块，业务包不依赖它。
@@ -20,7 +20,7 @@
   - `SpiBizInstance#getParent` 保留原请求的 `BizContext`（bmf 沿身份链查找时挂在父身份上的实现按原请求判定）。业务扩展的匹配看属性，属性不在 bmf 选择缓存键里——平台默认实现的 `test` 只在 `SpiBizInstance` 上为真，bmf 回落时构造的无场景副本不命中。
   - 提供方绑定沿身份链取第一个仍有可用提供方的那一级（包停用后改走父身份的绑定；`byCode` 不回落，platform-spi #271）。
 - `plugin.SpiPackageStates`（SmartLifecycle）：按 sys_config `spi.packages.disabled` 启停本实例的包，启动时一次、之后每 `shop.spi.state-sync-interval`（缺省 15 秒）一次；`reconcile()` 供后台提交后立即对齐（R6，platform-spi #272）。
-- 场景包（平台 SPI 计划 R4，变更 platform-spi #260–#267，包 `com.yuanyuan.spi.runtime.ext`）：
+- 场景包（平台 SPI 计划 R4，变更 platform-spi #260–#268，包 `com.yuanyuan.spi.runtime.ext`）：
   - `SpiPackages` 加载 `plugin.type=scene` 的包时经 `ScenePackages.read` 读出唯一的 `ScenePlugin`（shop-spi-scene）与 `SceneExtension` 实现并做结构校验，不合格的包 FAILED（其他类型的包带 `ScenePlugin` 也 FAILED）；`SpiPackages.scenes()`。
   - `SceneSettings`：`shop.biz.identities.<身份>.scenes`（读 `BizConfigSource.load()` 每个身份自己那一层，从根到当前身份逐级叠加，`-<场景>` 停用；不是合并后的视图——合并时列表整体替换会把 `[-gift]` 变成「只剩空」）与 `shop.spi.scene-order.<扩展点简名或全名>`。
   - `ScenePackages`（Spring bean）：每个场景包一个挂在根身份上的运行时业务包 `MountedScene`（名字 = 包 code，类加载器 = 包的加载器）加进业务扩展调用器的业务包来源；绑定每个实现（选中 = 包 ACTIVE && 场景在原请求身份上启用 && 识别规则任一成立 && `@Extension` 条件；序号在平台默认实现之前，`ExtensionOrdering`）。启动校验：配置引用的场景都有已加载的包、场景编码不重复、「取第一个」扩展点上同一身份同时启用的两个场景包须在 `scene-order` 都列出——否则启动失败并指出哪两个。场景包不设并发上限（同平台默认包）。

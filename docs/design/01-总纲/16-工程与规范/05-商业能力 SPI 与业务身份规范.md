@@ -32,7 +32,7 @@
 - **冲突检查**：两个场景包在同一个「只取一个结果」的扩展点上都有实现、且可能同时命中时，必须在配置里声明先后；没有声明则启动校验失败。「全部执行」和「归并」类扩展点不受影响，按声明顺序依次执行。
 - **现有实现的归属**：现有的大件拆单、礼品单拣货指示、锂电池指示这类按标签匹配的扩展实现，迁移时归入各自的场景包；不属于任何场景的通用规则归入平台默认包。
 
-实现（平台 SPI 计划 R4，变更 platform-spi #260–#267）：
+实现（平台 SPI 计划 R4，变更 platform-spi #260–#268）：
 
 - **工程与清单**：场景包放 `scenes/<模块>`（`shop-scene-<场景>`，父 POM `scenes/pom.xml` 链到 `plugins/pom.xml`，打包、Enforcer、TCK、镜像收集与接入包相同），包 code `scene-<场景>`，类在 `com.yuanyuan.scene.<场景>`。清单分两处：`plugin.properties` 的 `plugin.type=scene`（bmf-repackage 只写固定几项）；场景编码与识别规则（一组匹配表达式，任一成立即命中）由包里唯一的 `ScenePlugin` 子类（新契约模块 `spi/shop-spi-scene`，`com.yuanyuan.spi.scene`）在构造器里声明，实现类继承 `SceneExtension` 并用 `@Extension` 声明条件与优先级。包实现的扩展点接口必须在共享白名单 `com.yuanyuan.spi` 下：`SplitRule`、`PickInstructionExt` 因此搬到 shop-spi-base 的 `com.yuanyuan.spi.ext.trade` / `.fulfillment`。
 - **启用**：`shop.biz.identities.<身份>.scenes: [oversize, gift, lithium]`，沿身份树从根到当前身份逐级叠加，`-<场景>` 停用（只影响该身份及其子身份）。这是「配置」一节「列表整体替换」的例外：按每个身份自己写的那一层计算，不用合并后的视图。配置引用了没有加载成功的场景包时启动失败（如锂电池贴标这类合规指示不能悄悄消失）。一期在根身份 `2c` 启用三个场景包。
