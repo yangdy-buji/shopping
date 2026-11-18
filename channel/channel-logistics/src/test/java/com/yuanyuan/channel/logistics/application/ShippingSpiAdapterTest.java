@@ -17,7 +17,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * 平台侧物流适配的纯函数部分（平台 SPI 计划 M3，platform-spi #864）：平台与契约的五对枚举同值（适配器按名字互转，任一边改名都会在运行时抛异常），
+ * 平台侧物流适配的纯函数部分（平台 SPI 计划 M3，platform-spi #874）：平台与契约的五对枚举同值（适配器按名字互转，任一边改名都会在运行时抛异常），
  * 以及 {@code SpiException} → 原错误码的对应表。
  */
 class ShippingSpiAdapterTest {
