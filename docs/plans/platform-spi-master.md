@@ -26,6 +26,7 @@
 - **波次 1 已完成（2026-11-17）**：泳道 A（A1–A7，含 A3b）、泳道 B（B1–B6）、泳道 C（C1、C2）全部合并；收尾验证（dev 737d199 / 1d48eed 上四套演示 75 / 46 / 54 / 8 全过、日志带 biz_code）见 `docs/handoff.md`「一、最后验证结果 · 2026-11-17 波次 1 收尾」。
 - **R1 已完成（PR #58，platform-spi #200–#212）**：下一步 R2；接入包形态与给 R3 / M 泳道的约定见 platform-spi #202–#204、#209。
 - **R3 已完成（PR #69，platform-spi #250–#259）**：现有扩展点经 `SpiInvoker` 执行，实现注册为挂根身份的平台默认包；给 R4 / R6 的提示见 `docs/handoff.md`「R3」条目。
+- **R4 已完成（PR #73，platform-spi #260–#267）**：场景包工程 `scenes/` 与 `scene-oversize`、`scene-gift`、`scene-lithium`，在根身份 `2c` 启用；运行时按身份启用 / 停用、排在平台默认实现之前、启动冲突校验；给后续业务包的提示见 platform-spi #264。
 - **任务卡**：波次 3 见 `docs/plans/platform-spi-wave3.md`，波次 5（M1–M5）见 `docs/plans/platform-spi-wave5.md`，两份文件开头的「总控决定」一节优先于卡内写法。
 
 ## 总览
@@ -369,7 +370,7 @@ B5、B6 结果（2026-11-17）：B5 合并后 bmf `mvn -B clean verify` 266 个�
 - **验收**：现有扩展点相关单测不改断言全部通过；`ExtensionCatalogGuardTest` 通过；新增测试：超时的扩展实现按该扩展点声明的失败策略处理（REJECT 抛错，SKIP 跳过）；dev 四套演示脚本结果与改动前一致；原有指标 `shop.extension.calls` 仍然有数据（保留一个版本，避免看板断档）。
 - **不做**：不改任何扩展实现的业务逻辑；不动渠道 provider。
 
-#### R4 场景包（进行中）
+#### R4 场景包（已完成，PR #73）
 
 - **目标**：支持横向复用的场景包，并把现有按标签匹配的实现归入场景包。
 - **前置**：R3。
