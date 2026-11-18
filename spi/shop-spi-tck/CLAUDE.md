@@ -30,7 +30,7 @@ shop-spi-base、shop-spi-payment、shop-spi-tax、shop-spi-messaging、shop-spi-
 - `PackageChecksTest`：合规夹具（`com.yuanyuan.plugin.tckgood`）全过，故意违规的夹具（`com.yuanyuan.plugin.tckbad.BadProviders`、`fixture.tck.Misplaced`、夹具契约 `com.yuanyuan.spi.tckfixture.FixtureProvider` 与 `FixtureSpecs`）每项都失败。
 - `PackageUnderTestTest`：从产物目录读清单、只认本模块的服务登记、登记错误的三种情形。
 - `VersionRangesTest`。
-- `ContractDependencyRulesTest`（S2）：把 `spi/shop-spi-supply`、`spi/shop-spi-payment` 的真实 POM 复制到 `target/it/contract-enforcer/` 改 relativePath 后嵌套 Maven 离线 validate：原样成功，加 `spring-context` 后 `spi-contract-pure` 让构建失败。新契约模块加进参数表。
+- `ContractDependencyRulesTest`（S2）：把 `spi/shop-spi-supply`、`-payment`、`-tax`、`-messaging` 的真实 POM 复制到 `target/it/contract-enforcer/` 改 relativePath 后嵌套 Maven 离线 validate：原样成功，加 `spring-context` 后 `spi-contract-pure` 让构建失败。新契约模块加进参数表。
 - `supply.SupplySpecTest`：16 个能力都在规格里，端口只有四个。
 - `PackageDependencyRulesTest`：把 `src/test/enforcer-fixtures/<名>/` 复制到 `target/it/enforcer/<名>/`（同深度，relativePath 指向 `plugins/pom.xml`）后用仓库根 `mvnw -o validate` 跑：`allowed` 成功；`platform-common`、`platform-module`、`other-package`、`spi-runtime`、`tck-compile` 失败且日志里有 Enforcer 的提示与被禁坐标。夹具依赖的版本是不存在的 `0.0.0-r5-fixture`（缺 POM 只告警，Enforcer 按坐标判），不受本机仓库里别的分支装的快照影响；每个约 1 秒。
 

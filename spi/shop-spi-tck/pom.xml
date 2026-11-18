@@ -39,6 +39,7 @@
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-spi-messaging</artifactId>
+    </dependency>
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-spi-supply</artifactId>
