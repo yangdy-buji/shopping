@@ -101,6 +101,7 @@ class SavedMethodService implements SavedMethodApi {
         n.payerType = BUYER;
         n.userId = userId;
         n.provider = provider;
+        n.connectionId = channels.connectionOf(provider, "CUSTOMER", id); // Customer 属于具体收款连接（平台 SPI 计划 M5-7）
         n.channelCustomerId = id;
         n.createdAt = s.nowUtc();
         s.tx(st -> rows.insertCustomerIgnore(n));
@@ -142,6 +143,7 @@ class SavedMethodService implements SavedMethodApi {
             n.payerType = BUYER;
             n.userId = userId;
             n.provider = t.provider;
+            n.connectionId = t.connectionId; // 已保存的卡属于本次收款的连接（M5-7）
             n.channelCustomerId = customer;
             n.channelPmId = pm.channelPaymentMethodId();
             n.method = PaymentMappings.fromChannel(pm.method()).name();

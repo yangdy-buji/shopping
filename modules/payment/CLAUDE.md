@@ -127,3 +127,9 @@
 
 ## 平台 SPI 计划 A7（变更 platform-spi #60）
 - `StartPaymentCommand`、`SettleZeroCommand` 与十个支付事件只保留规范构造器（`tryClose` 两参重载保留，#18）
+
+## 平台 SPI 计划 M5：收款连接（设计变更 platform-spi #852–#853）
+- `pay_transaction`、`refund_order`、`pay_dispute`、`pay_customer`、`saved_payment_method` 有 `connection_id`（迁移 V202612229307）：渠道调用选中的收款连接的副本，供查询与报表；渠道路由以 channel-payment 的绑定表为准。
+- 写入点：`CheckoutPaymentService` 建单与确认后 `PayTransactionMapper.recordConnection`（只写空值行）；`RefundEngine`、`DisputeProcessor` 从原交易复制；`SavedMethodService` 写 Customer（`ChannelPaymentApi.connectionOf`）与已保存的卡（原交易）。
+- 渠道命令不带业务身份（A7 守护，platform-spi #853）：渠道按站点身份选连接；退款回到原交易的连接，不按当前身份配置重新路由。
+

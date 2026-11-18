@@ -123,6 +123,8 @@ class RefundEngine {
         r.amount = amount.amount();
         r.currency = amount.currency().getCurrencyCode();
         r.provider = t.provider;
+        // 退款回到原收款连接（平台 SPI 计划 M5）：单据上的连接取原交易（渠道路由按 channel-payment 的绑定，这里是副本）
+        r.connectionId = t.connectionId;
         r.reason = reason;
         r.createdAt = s.nowUtc();
         if (refunds.insertIgnoreOrder(r) == 0) {

@@ -84,6 +84,18 @@ public interface ChannelPaymentApi {
         throw new UnsupportedOperationException("detachPaymentMethod");
     }
 
+    // ---------------------------------------------------------------- 平台 SPI 计划 M5（变更 platform-spi #852）
+
+    /**
+     * 渠道对象所属的收款连接（如 stripe-vsmall）：payment 写单据的 {@code connection_id} 副本用（路由以渠道模块的绑定为准）。
+     *
+     * @param objectType PAYMENT / CHARGE / REFUND / DISPUTE / CUSTOMER / WALLET_ORDER
+     * @return 连接 id；不知道时为 {@code null}
+     */
+    default String connectionOf(String provider, String objectType, String objectId) {
+        return null;
+    }
+
     // ---------------------------------------------------------------- 迭代 5 切片 5E（PayPal，变更 iteration-5 #100–#119）
 
     /**
@@ -149,7 +161,22 @@ public interface ChannelPaymentApi {
             Money amount,
             String payerBinding,
             String approveUrl,
-            PaymentMethodPreview payer) {}
+            PaymentMethodPreview payer,
+            String connectionId) {
+
+        /** M5 之前的构造器（无连接），保持源码兼容。 */
+        public WalletOrderView(
+                String provider,
+                String channelOrderId,
+                String status,
+                boolean approved,
+                Money amount,
+                String payerBinding,
+                String approveUrl,
+                PaymentMethodPreview payer) {
+            this(provider, channelOrderId, status, approved, amount, payerBinding, approveUrl, payer, null);
+        }
+    }
 
     /**
      * 渠道日结算批次。
@@ -213,7 +240,19 @@ public interface ChannelPaymentApi {
             ChannelStatus status,
             FrontAction frontAction,
             String channelFailCode,
-            FailReason failReason) {}
+            FailReason failReason,
+            String connectionId) {
+
+        /** M5 之前的构造器（无连接），保持源码兼容。 */
+        public ChannelPaymentResult(
+                String channelPaymentId,
+                ChannelStatus status,
+                FrontAction frontAction,
+                String channelFailCode,
+                FailReason failReason) {
+            this(channelPaymentId, status, frontAction, channelFailCode, failReason, null);
+        }
+    }
 
     record ChannelPaymentQueryResult(
             String channelPaymentId,

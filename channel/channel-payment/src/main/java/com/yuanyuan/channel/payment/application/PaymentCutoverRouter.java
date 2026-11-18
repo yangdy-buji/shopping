@@ -3,10 +3,13 @@ package com.yuanyuan.channel.payment.application;
 import com.yuanyuan.bmf.config.BizConfigRegistry;
 import com.yuanyuan.channel.payment.domain.LegacyImpl;
 import com.yuanyuan.channel.payment.domain.PaymentProvider;
+import com.yuanyuan.channel.payment.infrastructure.PaymentConnectionBindingMapper;
 import com.yuanyuan.common.config.FeatureFlags;
+import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.spi.runtime.SpiInvoker;
 import com.yuanyuan.spi.runtime.config.SpiConnections;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Clock;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -33,6 +36,7 @@ class PaymentCutoverRouter {
     private final FeatureFlags flags;
     private final Map<String, PaymentProvider> legacy;
     private final Map<String, PaymentProvider> spi;
+    private final PaymentConnectionResolver resolver;
 
     PaymentCutoverRouter(
             FeatureFlags flags,
@@ -41,6 +45,9 @@ class PaymentCutoverRouter {
             BizConfigRegistry spiBizConfig,
             SpiConnections spiConnections,
             ObjectProvider<MeterRegistry> meters,
+            PaymentConnectionBindingMapper bindingMapper,
+            IdGenerator ids,
+            Clock clock,
             @Value("${shop.biz.site-identity:vsmall.2c}") String siteIdentity,
             @Value("${shop.channel.payment.providers:stripe,paypal}") String providers) {
         this.flags = flags;
@@ -49,11 +56,14 @@ class PaymentCutoverRouter {
         MeterRegistry registry = meters.getIfAvailable();
         PaymentConnectionResolver resolver = new PaymentConnectionResolver(spiBizConfig, spiConnections, siteIdentity);
         PaymentErrorTranslator errors = new PaymentErrorTranslator(registry);
+        PaymentConnectionBindings bindings = new PaymentConnectionBindings(bindingMapper, ids, clock);
+        this.resolver = resolver;
         Map<String, PaymentProvider> adapters = new LinkedHashMap<>();
         Arrays.stream(providers.split(","))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
-                .forEach(code -> adapters.put(code, new PaymentSpiAdapter(code, invoker, resolver, errors, registry)));
+                .forEach(code ->
+                        adapters.put(code, new PaymentSpiAdapter(code, invoker, resolver, errors, bindings, registry)));
         this.spi = Map.copyOf(adapters);
         // 新路径的熔断启动时就建好（stripe / paypal，默认连接用 code 作名字）：看板与告警从一开始就有数据（旧实现的熔断已改名 *-legacy）
         adapters.keySet()
@@ -72,6 +82,19 @@ class PaymentCutoverRouter {
             return null;
         }
         return (spiActive() ? spi : legacy).get(code);
+    }
+
+    /**
+     * 渠道对象所属的连接（payment 写单据副本）：新实现查绑定表（没有为默认连接）；旧实现只有一个账号，即默认连接。未知 code 为 {@code null}。
+     */
+    String connectionOf(String code, String objectType, String objectId) {
+        if (code == null || !codes().contains(code)) {
+            return null;
+        }
+        if (spiActive() && spi.get(code) instanceof PaymentSpiAdapter a) {
+            return a.connectionOf(objectType, objectId);
+        }
+        return resolver.defaultConnection(code);
     }
 
     /** 两套实现都认的 code。 */

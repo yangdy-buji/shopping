@@ -17,10 +17,10 @@ import org.apache.ibatis.annotations.Update;
 public interface DisputeMapper {
 
     @Insert(
-            "INSERT IGNORE INTO pay_dispute (id, dispute_no, pay_no, txn_no, parent_order_no, provider, channel_dispute_id,"
+            "INSERT IGNORE INTO pay_dispute (id, dispute_no, pay_no, txn_no, parent_order_no, provider, connection_id, channel_dispute_id,"
                     + " channel_charge_id, amount, currency, reason, status, channel_status, inquiry, evidence_due_by, opened_at,"
                     + " created_at, updated_at, version) VALUES (#{r.id}, #{r.disputeNo}, #{r.payNo}, #{r.txnNo}, #{r.parentOrderNo},"
-                    + " #{r.provider}, #{r.channelDisputeId}, #{r.channelChargeId}, #{r.amount}, #{r.currency}, #{r.reason},"
+                    + " #{r.provider}, IFNULL(#{r.connectionId}, ''), #{r.channelDisputeId}, #{r.channelChargeId}, #{r.amount}, #{r.currency}, #{r.reason},"
                     + " #{r.status}, #{r.channelStatus}, #{r.inquiry}, #{r.evidenceDueBy}, #{r.openedAt}, #{r.createdAt},"
                     + " #{r.updatedAt}, 0)")
     int insertIgnore(@Param("r") DisputeRow row);
@@ -107,6 +107,9 @@ public interface DisputeMapper {
         public String txnNo;
         public String parentOrderNo;
         public String provider;
+        /** 收款连接（平台 SPI 计划 M5，副本；路由以 channel-payment 的绑定为准）。 */
+        public String connectionId;
+
         public String channelDisputeId;
         public String channelChargeId;
         public BigDecimal amount;

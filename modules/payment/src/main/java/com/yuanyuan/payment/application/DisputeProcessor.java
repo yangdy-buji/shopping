@@ -160,6 +160,7 @@ class DisputeProcessor {
         fresh.txnNo = t.txnNo;
         fresh.parentOrderNo = o.parentOrderNo;
         fresh.provider = d.provider();
+        fresh.connectionId = t.connectionId; // 拒付所属连接取原交易（平台 SPI 计划 M5）
         fresh.channelDisputeId = d.channelDisputeId();
         fresh.channelChargeId = d.channelChargeId() != null ? d.channelChargeId() : t.channelChargeId;
         fresh.amount = amount.amount();

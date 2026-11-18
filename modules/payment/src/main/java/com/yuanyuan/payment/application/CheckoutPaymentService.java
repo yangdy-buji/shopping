@@ -350,8 +350,19 @@ class CheckoutPaymentService {
             throw channelError(e);
         }
         String secret = res.frontAction() == null ? null : res.frontAction().value();
-        s.tx(st -> txns.bindChannelPayment(t.txnNo, res.channelPaymentId(), tokens.encrypt(secret), s.nowUtc()));
+        s.tx(st -> {
+            int bound = txns.bindChannelPayment(t.txnNo, res.channelPaymentId(), tokens.encrypt(secret), s.nowUtc());
+            recordConnection(t.txnNo, res.connectionId());
+            return bound;
+        });
         return startView(order, txns.findByTxnNo(t.txnNo), secret);
+    }
+
+    /** 记下渠道调用选中的收款连接（平台 SPI 计划 M5；旧实现不返回连接，为空时不写）。 */
+    private void recordConnection(String txnNo, String connectionId) {
+        if (connectionId != null && !connectionId.isBlank()) {
+            txns.recordConnection(txnNo, connectionId);
+        }
     }
 
     static boolean reusable(PayTransactionRow t, BigDecimal amount) {
@@ -640,6 +651,7 @@ class CheckoutPaymentService {
             // 渠道不可用：请求可能已到达渠道，尝试保持处理中，由兜底查询（PendingTxnQueryJob）推进
             throw channelError(e);
         }
+        recordConnection(t.txnNo, res.connectionId());
         switch (res.status()) {
             case SUCCEEDED -> refresh(txns.findByTxnNo(t.txnNo));
             case FAILED, REQUIRES_PAYMENT_METHOD ->

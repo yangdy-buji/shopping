@@ -19,6 +19,9 @@ public interface SavedMethodMapper {
         public String payerType;
         public Long userId;
         public String provider;
+        /** 收款连接（平台 SPI 计划 M5，副本；路由以 channel-payment 的绑定为准）。 */
+        public String connectionId;
+
         public String channelCustomerId;
         public LocalDateTime createdAt;
         /** 隐私删除去标识的时间（user_id 改为 -id，#399）；为空 = 正常。 */
@@ -31,6 +34,9 @@ public interface SavedMethodMapper {
         public String payerType;
         public Long userId;
         public String provider;
+        /** 收款连接（平台 SPI 计划 M5，副本；路由以 channel-payment 的绑定为准）。 */
+        public String connectionId;
+
         public String channelCustomerId;
         public String channelPmId;
         public String method;
@@ -55,8 +61,9 @@ public interface SavedMethodMapper {
             @Param("payerType") String payerType, @Param("userId") long userId, @Param("provider") String provider);
 
     @Insert("""
-            INSERT IGNORE INTO pay_customer (id, payer_type, user_id, provider, channel_customer_id, created_at)
-            VALUES (#{c.id}, #{c.payerType}, #{c.userId}, #{c.provider}, #{c.channelCustomerId}, #{c.createdAt})
+            INSERT IGNORE INTO pay_customer (id, payer_type, user_id, provider, connection_id, channel_customer_id, created_at)
+            VALUES (#{c.id}, #{c.payerType}, #{c.userId}, #{c.provider}, IFNULL(#{c.connectionId}, ''), #{c.channelCustomerId},
+              #{c.createdAt})
             """)
     int insertCustomerIgnore(@Param("c") CustomerRow row);
 
@@ -73,9 +80,9 @@ public interface SavedMethodMapper {
     SavedRow findByChannelPm(@Param("provider") String provider, @Param("pmId") String channelPmId);
 
     @Insert("""
-            INSERT IGNORE INTO saved_payment_method (id, payer_type, user_id, provider, channel_customer_id, channel_pm_id, method,
+            INSERT IGNORE INTO saved_payment_method (id, payer_type, user_id, provider, connection_id, channel_customer_id, channel_pm_id, method,
               brand, last4, exp_month, exp_year, fingerprint, usage_scope, is_default, subscription_in_use, status, source_txn_no,
-              created_at, updated_at, version) VALUES (#{r.id}, #{r.payerType}, #{r.userId}, #{r.provider}, #{r.channelCustomerId},
+              created_at, updated_at, version) VALUES (#{r.id}, #{r.payerType}, #{r.userId}, #{r.provider}, IFNULL(#{r.connectionId}, ''), #{r.channelCustomerId},
               #{r.channelPmId}, #{r.method}, #{r.brand}, #{r.last4}, #{r.expMonth}, #{r.expYear}, #{r.fingerprint}, #{r.usageScope},
               #{r.isDefault}, 0, 'ACTIVE', #{r.sourceTxnNo}, #{r.createdAt}, #{r.createdAt}, 0)
             """)
