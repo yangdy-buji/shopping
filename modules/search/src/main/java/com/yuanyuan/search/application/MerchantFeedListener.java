@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 商品 feed 增量（平台 SPI 计划 K4；评审页 A7 不可售联动）：独立消费者名 search.merchant-feed，与索引、sitemap 分开去重。
- * 只写 merchant_feed_item，文件由 worker 定期生成；开关关闭时确认消费、不写表（打开后首次生成会全量校正）。
+ * 只写 merchant_feed_item，文件由 worker 定期生成；开关关闭时直接返回（不登记 consumed_event、不写表；打开后首次生成与每日校正会补齐）。
  */
 @Component
 class MerchantFeedListener {
@@ -27,28 +27,28 @@ class MerchantFeedListener {
 
     @ApplicationModuleListener
     void on(ProductChanged event) {
-        if (guard.firstTime(event.eventId(), CONSUMER)) {
+        if (feed.enabled() && guard.firstTime(event.eventId(), CONSUMER)) {
             feed.onProduct(event.productId());
         }
     }
 
     @ApplicationModuleListener
     void on(OfferChanged event) {
-        if (guard.firstTime(event.eventId(), CONSUMER)) {
+        if (feed.enabled() && guard.firstTime(event.eventId(), CONSUMER)) {
             feed.onOffer(event.offerId());
         }
     }
 
     @ApplicationModuleListener
     void on(PriceChanged event) {
-        if (guard.firstTime(event.eventId(), CONSUMER)) {
+        if (feed.enabled() && guard.firstTime(event.eventId(), CONSUMER)) {
             feed.onOffer(event.offerId());
         }
     }
 
     @ApplicationModuleListener
     void on(StockChanged event) {
-        if (guard.firstTime(event.eventId(), CONSUMER)) {
+        if (feed.enabled() && guard.firstTime(event.eventId(), CONSUMER)) {
             feed.onOffer(event.offerId());
         }
     }
