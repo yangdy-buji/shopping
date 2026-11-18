@@ -10,6 +10,7 @@
 - 提供方外形：`CapabilityProvider`（`descriptor()`、`health(CallContext)`）、`ProviderDescriptor`、`HealthStatus`、注解 `@SpiContract(capability, version)`
 - 调用上下文：`CallContext`（8 个组件与规范页逐字一致）、`ConnectionRef`、`CredentialAccessor`、`TokenCache`（`Token.toString` 掩码）、`CallBudget`（`unlimited()`、`acquire` 不足抛 QUOTA_EXHAUSTED）、`Deadline`
 - 错误分类：`SpiException`（`Kind` 九类，`reasonCode`、`retryAfter`，静态工厂 `unsupported(op)` 等）；消息只给运维看，不含凭证与个人信息，不用资源 key
+- 契约共用模型（波次 5）：`Address(line1, line2, city, state, postalCode, country)`，`toString` 只打州与国家（M4 税先加，M3 物流复用，platform-spi #821）
 - 运行时约定（R1，变更 platform-spi #200、#201）：方法级注解 `@SpiOperation(breaker, breakerGroup, timeoutMs)` 声明契约方法是否经运行时熔断与超时；`SpiException.notSent(message[, cause])` / `notSent()` 标记运行时在发出请求前就拒绝了（熔断打开、并发上限，分类 `RETRYABLE`）
 
 ## 业务扩展点（包 `com.yuanyuan.spi.ext`，平台 SPI 计划 R3，变更 platform-spi #250–#252）

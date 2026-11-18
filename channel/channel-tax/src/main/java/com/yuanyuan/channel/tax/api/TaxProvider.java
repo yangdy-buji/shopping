@@ -8,7 +8,8 @@ import java.util.Map;
 
 /**
  * 税务 SPI（交易“计价流水线”TaxProvider；总纲 §3 调用矩阵：交易 → 渠道（税务）quote / commit / reverse）。只被交易调用。
- * 一期 Stripe Tax 适配（保留 Avalara 扩展位）；引擎超时（3 秒、重试 1 次）或不可用时按州基础税率（sys_config，州 + 邮编前缀）估算，
+ * 引擎经平台 SPI 运行时调用税务接入包（一期 Stripe Tax，{@code plugins/shop-plugin-tax-stripe}，平台 SPI 计划 M4）；引擎超时（1.5 秒、重试 1 次）、
+ * 不可用、熔断打开或包被停用时按州基础税率（sys_config，州 + 邮编前缀；平台默认实现）估算，
  * 返回 estimated = true，不拒单（非功能与安全基线 §4；迭代 2 决定 #2）。
  *
  * <p>与设计的差异（变更 #12、#13）：设计把 SPI 放在交易 infrastructure，按调用矩阵与 ArchUnit 放在本模块；Stripe Tax 一次计算只有一个发货地，
@@ -43,8 +44,15 @@ public interface TaxProvider {
     /**
      * @param mode CONFIRM / SUBMIT（SUBMIT 时引擎保存计算供 commit；CONFIRM 可走缓存）
      * @param shipTo 收货地址（个人信息，不得写日志）
+     * @param bizCode 业务身份编码（选税务提供方用，平台 SPI 计划 M4-1）；为空时用站点身份 {@code shop.biz.site-identity}。一期交易不传
      */
-    record TaxRequest(String mode, String currency, TaxAddress shipTo, List<TaxGroup> groups) {}
+    record TaxRequest(String mode, String currency, TaxAddress shipTo, List<TaxGroup> groups, String bizCode) {
+
+        /** 不带业务身份（用站点身份）。 */
+        public TaxRequest(String mode, String currency, TaxAddress shipTo, List<TaxGroup> groups) {
+            this(mode, currency, shipTo, groups, null);
+        }
+    }
 
     /** 发货地或收货地。toString 不输出街道。 */
     record TaxAddress(String line1, String line2, String city, String state, String zip, String country) {

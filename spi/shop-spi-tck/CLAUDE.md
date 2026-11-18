@@ -18,8 +18,10 @@
 - 场景包 `com.yuanyuan.spi.tck.scene.ScenePackageTck`（R4，platform-spi #266）：在 `PackageTck` 之外校验 `plugin.type=scene`、唯一的 `BusinessPlugin` 是 `ScenePlugin`（场景编码合法、识别规则非空可解析、不声明业务身份）、bmf 实例化出的实现数等于声明、实现继承 `SceneExtension` 且未自行绑定、带 `@Extension`、扩展点是 `com.yuanyuan.spi` 下带 `@ExtensionPointSpec` 的接口、priority 在 [0, 32768)、同扩展点 match + priority 不重复、识别规则与实现引用的 `plat.*` code 都在 `db/migration` 预置（主仓库外构建时跳过）。
 - 支付 `com.yuanyuan.spi.tck.payment.PaymentProviderTck`（M5，platform-spi #843）：`SPEC`（能力 → 端口）与行为用例（幂等键、错误分类、业务拒绝不抛、webhook 错签名、health 跟凭证、模型 toString）；包测试交出连接参数、凭证、幂等头名、按场景应答的「渠道」（`RecordingHttpServer`）与错签名 webhook，`TckCallContexts` 造 `CallContext`。
 
+- 税务 `com.yuanyuan.spi.tck.tax.TaxEngineProviderTck`（M4，platform-spi #820–#829）：`SPEC`（CALCULATE ↔ 计算端口，COMMIT / REVERSE_* ↔ 交易端口）与行为用例（一次计算一个发货地、行税覆盖请求行且同一币种、写操作带平台幂等键且重复调用结果相同、网络错误 / 超时 / 429 / 5xx / 401 的分类、响应不一致与地址无效、health 跟凭证且不访问外部）；包测试交出连接参数、凭证、幂等头名与按场景应答的「引擎」。录制服务器 `TaxStubServer`（设了线程池，支持「直接断开」与「延迟应答」，超时用例不会被单线程分发卡住）；`callContext(凭证, 参数)` 造上下文。
+
 ## 依赖
-shop-spi-base、shop-spi-payment（各契约的 TCK）、shop-spi-scene（provided，场景包 TCK）、junit-jupiter-api、assertj-core、archunit（compile：基类在主代码里）；bmf、spring-context（provided，`BusinessPlugin` 要用）。
+shop-spi-base、shop-spi-payment、shop-spi-tax（各契约的 TCK）、shop-spi-scene（provided，场景包 TCK）、junit-jupiter-api、assertj-core、archunit（compile：基类在主代码里）；bmf、spring-context（provided，`BusinessPlugin` 要用）。
 
 ## 测试
 - `PackageChecksTest`：合规夹具（`com.yuanyuan.plugin.tckgood`）全过，故意违规的夹具（`com.yuanyuan.plugin.tckbad.BadProviders`、`fixture.tck.Misplaced`、夹具契约 `com.yuanyuan.spi.tckfixture.FixtureProvider` 与 `FixtureSpecs`）每项都失败。

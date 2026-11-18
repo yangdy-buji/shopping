@@ -12,8 +12,8 @@ import com.yuanyuan.channel.tax.api.TaxProvider.TaxLine;
 import com.yuanyuan.channel.tax.api.TaxProvider.TaxQuote;
 import com.yuanyuan.channel.tax.api.TaxProvider.TaxRequest;
 import com.yuanyuan.channel.tax.api.TaxProvider.TaxReverseLine;
-import com.yuanyuan.channel.tax.infrastructure.StripeApiException;
-import com.yuanyuan.channel.tax.infrastructure.StripeTaxClient;
+import com.yuanyuan.channel.tax.application.TaxEngine;
+import com.yuanyuan.channel.tax.application.TaxEngineException;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
@@ -107,8 +107,9 @@ class TaxPromotionIntegrationTest {
     @Autowired
     TaxProvider tax;
 
+    /** 税务引擎（平台 SPI 计划 M4：经运行时调用 tax-stripe 接入包；迁移前直接注入 StripeTaxClient）。 */
     @Autowired
-    StripeTaxClient stripeClient;
+    TaxEngine stripeClient;
 
     @Autowired
     PromotionCalcApi promotion;
@@ -224,9 +225,9 @@ class TaxPromotionIntegrationTest {
         // 请求通过 stripe-mock 的 OpenAPI 校验（否则为 400），固定响应的行引用与请求不符 → 响应不一致
         assertThatThrownBy(
                         () -> stripeClient.calculate(request, request.groups().getFirst()))
-                .isInstanceOfSatisfying(StripeApiException.class, e -> {
-                    assertThat(e.status()).isZero();
-                    assertThat(e.type()).isEqualTo("inconsistent_response");
+                .isInstanceOfSatisfying(TaxEngineException.class, e -> {
+                    assertThat(e.outage()).isFalse();
+                    assertThat(e.reason()).isEqualTo("inconsistent_response");
                 });
         setFlag(true);
         try {

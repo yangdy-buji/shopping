@@ -102,6 +102,14 @@ final class ArchitectureRules {
                         .allowEmptyShould(true)
                         .as(
                                 "Stripe / PayPal 的渠道实现类只在 channel-payment 的旧实现 infrastructure.legacy（平台 SPI 计划 M5：新实现是接入包）"),
+                classes()
+                        .that()
+                        .resideInAPackage(root + ".channel.tax..")
+                        .should()
+                        .haveSimpleNameNotStartingWith("Stripe")
+                        .allowEmptyShould(true)
+                        .as(
+                                "Stripe Tax 的渠道实现类不在平台（平台 SPI 计划 M4：REST 客户端在接入包 plugins/shop-plugin-tax-stripe，平台只经运行时调用）"),
                 forbid(root, "payment", "trade"),
                 forbid(root, "fulfillment", "aftersale"),
                 forbid(root, "promotion", "inventory"),

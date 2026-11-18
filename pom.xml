@@ -24,6 +24,7 @@
     <module>spi/shop-spi-scene</module>
     <module>spi/shop-spi-runtime</module>
     <module>spi/shop-spi-payment</module>
+    <module>spi/shop-spi-tax</module>
     <module>spi/shop-spi-tck</module>
     <module>plugins</module>
     <module>spi/test-plugins</module>
@@ -254,6 +255,7 @@
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-runtime</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-tck</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-payment</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-tax</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>bmf</artifactId><version>${bmf.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>bmf-plugin-manager</artifactId><version>${bmf.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-common</artifactId><version>${project.version}</version><type>test-jar</type><scope>test</scope></dependency>

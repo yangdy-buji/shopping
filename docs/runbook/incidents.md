@@ -103,7 +103,7 @@
 | 渠道 | 被挡下的调用 | 用户或系统看到什么 | 不受影响 |
 | --- | --- | --- | --- |
 | stripe / paypal | 建单、取支付方式、确认、退款、建钱包订单 | 买家：PAY_CHANNEL_UNAVAILABLE（“支付暂不可用”），尝试不进入处理中，可直接重试；退款：进退避重发（同一 attemptNo） | webhook 入站、查询类补偿任务、对账、拒付操作 |
-| stripe-tax | 计算、提交、冲回 | 计价走备用税率（estimated，平台承担差额，之后补算）；提交与冲回事件保持未完成，自动补投 | — |
+| stripe-tax | 计算、提交、冲回（运行时按契约方法声明，平台 SPI 计划 M4） | 计价走备用税率（estimated，平台承担差额，之后补算）；提交与冲回事件保持未完成，自动补投 | 读交易行 |
 | easypost | 询价、买面单 | 打单记 PROVIDER_ERROR，进重试与“打单失败”待办；结算运费不受影响（运费模板） | webhook 入站、查已购、轨迹、作废、交接 |
 | easypost-address | 地址校验 | 跳过校验并提示买家核对，打单时承运商再校验 | — |
 
@@ -152,7 +152,8 @@
 告警：`shop-tax-fallback`（P2，Stripe Tax 开启时出现按备用税率估算）。
 
 1. 影响：不拒单，订单打标 `tax_estimated`，按州基础税率估算；差额由平台承担，不向买家补收（非功能与安全基线 §4）。
-2. 确认 Stripe Tax 可用性（Stripe 状态页、`channel-tax` 日志 `stripe tax ... fall back`）。持续不可用且噪声大时可暂时关闭开关 `tax.stripe`（明确降级，告警停止；`stripe_enabled="false"` 不告警）。
+2. 确认 Stripe Tax 可用性（Stripe 状态页、`channel-tax` 日志 `stripe tax ... fall back`、`SPI call ... provider=stripe-tax package=tax-stripe outcome=…`；管理后台「平台配置 → 扩展与接入」看 `tax-stripe` 包是否 ACTIVE、近一小时失败数）。持续不可用且噪声大时可暂时关闭开关 `tax.stripe`（明确降级，告警停止；`stripe_enabled="false"` 不告警）。
+   - 怀疑接入包本身有问题（加载失败、版本异常）时，也可以在「扩展与接入」停用 `tax-stripe` 包：计价照样按备用税率收单（平台默认实现），提交与冲回事件保持未完成、启用后自动补投；停用期间仍记 `stripe_enabled="true"`，告警不会停。税没有旧实现可切回（平台 SPI 计划 M4 不保留旧实现），回退只能是这两种降级或回退代码。
 3. 恢复后：`trade.tax-recalc`（每小时第 23 分）对估算子单重新计算并提交税务交易；在管理后台“财务 / 税务补算”核对差异合计，月末与财务对账。
 4. 备用税率表（`tax.fallback.state-rates`）的维护责任人：财务；调整后 30 秒生效。
 

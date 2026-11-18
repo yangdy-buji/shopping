@@ -228,6 +228,15 @@ shop:
                 connection: stripe-vsmall
               paypal:
                 connection: paypal-vsmall
+      # 税（平台 SPI 计划 M4）：绑在根身份 2c，所有业务身份继承；计价、提交、冲回都经 tax-stripe 接入包。包被停用、加载失败、熔断打开或
+      # 引擎不可用时平台按备用税率估算（平台默认实现，不在这里绑定）
+      "[2c]":
+        capabilities:
+          tax:
+            providers: [stripe-tax]
+            settings:
+              stripe-tax:
+                connection: stripe-tax-main
     # 连接（M5）：取值与 shop.channel.stripe.* / shop.channel.paypal.* 同源——凭证引用直接读旧配置的同一属性（env: 按 Spring 属性名取值，
     # 生产里它们来自 STRIPE_API_KEY 等环境变量），参数用占位符引用旧配置；旧配置原样保留给旧实现（channel-payment-legacy）读。
     # 启动时 PaymentCutoverConsistencyCheck 比较两边密钥的 SHA-256，不一致时 local / test 只告警，其余环境启动失败。
@@ -261,10 +270,23 @@ shop:
           brand-name: ${shop.channel.paypal.brand-name}
           connect-timeout-ms: ${shop.channel.paypal.connect-timeout-ms}
           read-timeout-ms: ${shop.channel.paypal.read-timeout-ms}
+      # Stripe Tax（M4）：与 shop.channel.tax.stripe.* 同源——凭证引用读同一属性（缺省取 STRIPE_TAX_API_KEY，再缺省 STRIPE_API_KEY），
+      # 参数用占位符引用；平台只用 api-key 判断「配没配」（没配时只有备用税率），请求由接入包发出
+      stripe-tax-main:
+        provider: stripe-tax
+        environment: ${STRIPE_TAX_ENVIRONMENT:SANDBOX}
+        credentials:
+          apiKey: env:shop.channel.tax.stripe.apikey
+        settings:
+          base-url: ${shop.channel.tax.stripe.base-url}
+          timeout: ${shop.channel.tax.stripe.timeout}
+          retries: ${shop.channel.tax.stripe.retries}
     default-connections:
       payment:
         stripe: stripe-vsmall
         paypal: paypal-vsmall
+      tax:
+        stripe-tax: stripe-tax-main
   messaging:
     email:
       from: ${MAIL_FROM:VS Mall <no-reply@yuanyuan.local>}
@@ -333,7 +355,8 @@ shop:
       # 跳转类支付方式确认后的回跳地址（一期只有卡与钱包，不需要；为空不传）
       return-url: ${STRIPE_RETURN_URL:}
     tax:
-      # Stripe Tax（REST）：密钥为空时只有备用税率估算；是否调用另受功能开关 tax.stripe 控制。
+      # Stripe Tax：密钥为空时只有备用税率估算；是否调用另受功能开关 tax.stripe 控制。请求由接入包 tax-stripe 发出（平台 SPI 计划 M4，
+      # 连接 shop.biz.connections.stripe-tax-main 引用这里的取值）。
       # 超时 1.5 秒、重试 1 次（UAT E32 由基线 §4 的 3 秒下调，变更 iteration-5 #751）；计价失败后冷却期内直接降级（运行参数 tax.stripe.failure-cooldown）
       stripe:
         api-key: ${STRIPE_TAX_API_KEY:${STRIPE_API_KEY:}}
