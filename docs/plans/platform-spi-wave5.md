@@ -549,7 +549,7 @@ R6 的「停用包」是降级，不是回退：停用后改走父身份或平�
 
 ## M4 税（`TaxProvider` → `shop-spi-tax` + Stripe Tax 接入包；备用税率表作为平台默认实现）
 
-> **执行结果（2026-11-18，PR #PRNUM，设计变更 platform-spi #820–#829）**：按「总控决定」W5-1 执行，卡内 `channel-tax-legacy`、`LegacyStripeTaxEngine`、`TaxCutoverRouter`、`spi.cutover.tax` 迁移、`stripe-tax-legacy` 改名与告警放宽、`TaxCutoverIntegrationTest#legacyCommitThenSpiReverse` 都不做；线格式对比改为对照迁移前录制的样本（#824）；包 code `tax-stripe`、提供方 code `stripe-tax`、包名 `com.yuanyuan.plugin.taxstripe`；身份绑定写 `providers` 列表（#826）。其余差异见 #820–#829。
+> **执行结果（2026-11-18，PR #75，设计变更 platform-spi #820–#829）**：按「总控决定」W5-1 执行，卡内 `channel-tax-legacy`、`LegacyStripeTaxEngine`、`TaxCutoverRouter`、`spi.cutover.tax` 迁移、`stripe-tax-legacy` 改名与告警放宽、`TaxCutoverIntegrationTest#legacyCommitThenSpiReverse` 都不做；线格式对比改为对照迁移前录制的样本（#824）；包 code `tax-stripe`、提供方 code `stripe-tax`、包名 `com.yuanyuan.plugin.taxstripe`；身份绑定写 `providers` 列表（#826）。其余差异见 #820–#829。
 
 - **目标**：Stripe Tax 的计算、提交、冲回经接入包完成；备用税率表（含 PR 11.5%）留在平台、作为平台默认实现；计价与税的测试不改断言通过；税务服务不可用时仍按备用税率收单；可一键切回旧客户端。
 - **前置**：M3 已合并（合并顺序）；R1、R2、R5；A3（`trade_order.biz_code`；计价阶段还没有订单，用 A2 的 `BizIdentityApi.resolve` 按分组的商家与履约类型算）。
