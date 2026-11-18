@@ -9,7 +9,7 @@ management:
     address: 127.0.0.1
 # 测试专用的固定密钥（不是秘密）
 shop:
-  # 支付接入包（平台 SPI 计划 M5）、税务接入包（M4）与三个场景包（R4）：app 的 process-test-resources 把这些包的正式产物解压到 target/payment-plugins
+  # 支付接入包（平台 SPI 计划 M5）、税务接入包（M4）、客服工具通用桩（M2）与三个场景包（R4）：app 的 process-test-resources 把这些包的正式产物解压到 target/payment-plugins
   spi:
     plugins-dir: target/payment-plugins
   security:

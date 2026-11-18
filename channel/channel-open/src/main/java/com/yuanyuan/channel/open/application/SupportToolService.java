@@ -21,8 +21,9 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 外部客服工具出站（SupportToolApi，只被 cs 调用）：按 provider 路由到适配器（一期只有 STUB）；每次调用记一行 support_tool_call_log
- * （字段只有工单号、订单号、状态等非个人信息）。未知 provider 抛 CHANNEL_OPEN_PROVIDER_UNKNOWN。
+ * 外部客服工具出站（SupportToolApi，只被 cs 调用）：按 provider 路由到适配器（一期只有 STUB；适配器经运行时调接入包，平台 SPI 计划 M2）；
+ * 每次调用记一行 support_tool_call_log（字段只有工单号、订单号、状态等非个人信息）。未知 provider 抛 CHANNEL_OPEN_PROVIDER_UNKNOWN；
+ * 工具暂时不可用（CHANNEL_OPEN_UNAVAILABLE）时记 FAILED 后抛出。
  */
 @Service
 class SupportToolService implements SupportToolApi {
@@ -64,7 +65,13 @@ class SupportToolService implements SupportToolApi {
     @Override
     public TicketSnapshot fetchTicket(String provider, String ticketId) {
         SupportProvider p = provider(provider);
-        TicketSnapshot s = p.fetchTicket(ticketId);
+        TicketSnapshot s;
+        try {
+            s = p.fetchTicket(ticketId);
+        } catch (BizException e) {
+            record(p.code(), "FETCH_TICKET", ticketId, null, "FAILED");
+            throw e;
+        }
         record(p.code(), "FETCH_TICKET", ticketId, null, s == null ? "STUBBED" : "OK");
         return s;
     }
@@ -72,14 +79,24 @@ class SupportToolService implements SupportToolApi {
     @Override
     public void updateTicketFields(String provider, String ticketId, Map<String, String> fields) {
         SupportProvider p = provider(provider);
-        p.updateTicketFields(ticketId, fields);
+        try {
+            p.updateTicketFields(ticketId, fields);
+        } catch (BizException e) {
+            record(p.code(), "UPDATE_FIELDS", ticketId, fields, "FAILED");
+            throw e;
+        }
         record(p.code(), "UPDATE_FIELDS", ticketId, fields, outcome(p));
     }
 
     @Override
     public void deleteConversation(String provider, String ticketId) {
         SupportProvider p = provider(provider);
-        p.deleteConversation(ticketId);
+        try {
+            p.deleteConversation(ticketId);
+        } catch (BizException e) {
+            record(p.code(), "DELETE_CONVERSATION", ticketId, null, "FAILED");
+            throw e;
+        }
         record(p.code(), "DELETE_CONVERSATION", ticketId, null, outcome(p));
     }
 

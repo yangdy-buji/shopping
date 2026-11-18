@@ -19,6 +19,7 @@ Webhook /webhooks/…。详见设计分页：API 与鉴权规范 §10；专题 0
 
 ## 接口（迭代 3 切片 5）
 - `POST /webhooks/support/{provider}`（`support.SupportWebhookController`）：原始字节 + 小写请求头交给 channel-open SupportWebhookApi；验签失败与未配置的工具 400
+- 平台 SPI 计划 M2（platform-spi #880–#899）：`POST /webhooks/support/{code}/{connectionId}`（同一控制器，`code` 不区分大小写）按连接验签，`/webhooks/support/{provider}` 保留为默认连接的别名（W5-9，不删）；连接不存在按验签失败 400，工具暂时不可用 503；两条路径共用收件箱去重
 
 ## 依赖的模块
 按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、channel-payment、channel-logistics、channel-open、channel-messaging。监听其他模块的事件只依赖 shop-events，不算模块依赖。

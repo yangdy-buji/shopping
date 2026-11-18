@@ -90,6 +90,17 @@ class ArchitectureRulesTest {
         assertThat(report).contains("EasyPostLogisticsProvider").doesNotContain("ShippingAdapterOk");
     }
 
+    /** 平台 SPI 计划 M2：客服工具的桩实现不在平台（夹具 {@code fixture.arch.channel.open.infrastructure.StubSupportProvider} 违规）。 */
+    @Test
+    void supportToolStubIsNotOnThePlatform() {
+        JavaClasses fixture = new ClassFileImporter().importPackages("fixture.arch");
+        ArchRule rule = ArchitectureRules.forRoot("fixture.arch").stream()
+                .filter(r -> r.getDescription().startsWith("客服工具的桩实现不在平台"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(rule.evaluate(fixture).getFailureReport().toString()).contains("StubSupportProvider");
+    }
+
     @Test
     void stripeSdkAndChannelImplementationsOnlyInTheLegacyPackage() {
         JavaClasses fixture = new ClassFileImporter().importPackages("fixture.arch");
