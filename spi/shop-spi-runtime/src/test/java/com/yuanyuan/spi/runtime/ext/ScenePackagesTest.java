@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.yuanyuan.spi.BizContext;
 import com.yuanyuan.spi.BizIdentity;
 import com.yuanyuan.spi.ext.ExtFacts;
+import com.yuanyuan.spi.runtime.fixture.BadScenes;
 import com.yuanyuan.spi.runtime.fixture.NoteExt;
 import com.yuanyuan.spi.runtime.fixture.PickOneExt;
 import com.yuanyuan.spi.runtime.fixture.Scenes;
@@ -15,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /** 场景包的挂载、按身份启用与停用、优先级、冲突校验（平台 SPI 计划 R4，变更 platform-spi #263–#265）。 */
@@ -194,5 +196,54 @@ class ScenePackagesTest {
         assertThat(new Scenes.AlphaPick().test(null))
                 .as("unbound scene extensions are never selected")
                 .isFalse();
+    }
+
+    @Test
+    void malformedScenePackagesAreRejectedWhenRead() {
+        Map<Supplier<ScenePlugin>, String> cases = new java.util.LinkedHashMap<>();
+        cases.put(BadScenes.BadCode::new, "invalid scene code");
+        cases.put(BadScenes.NoRecognition::new, "recognition rules are required");
+        cases.put(BadScenes.BadRecognition::new, "nonsense");
+        cases.put(BadScenes.ExtraPlainExtension::new, "expected 1 extensions");
+        cases.put(BadScenes.MissingAnnotation::new, "without @Extension");
+        cases.put(BadScenes.WrongPoint::new, "does not implement");
+        cases.put(BadScenes.OutsidePoint::new, "must be a contract under com.yuanyuan.spi");
+        cases.put(BadScenes.PriorityTooLarge::new, "priority must be in");
+        cases.put(BadScenes.Duplicate::new, "duplicate extension");
+        cases.forEach((plugin, message) -> {
+            ScenePlugin p = plugin.get();
+            assertThatThrownBy(() -> ScenePackages.read(
+                            p.getName(), List.of(p), getClass().getClassLoader(), () -> true))
+                    .as(p.getClass().getSimpleName())
+                    .hasMessageContaining(message);
+        });
+        assertThatThrownBy(() ->
+                        ScenePackages.read("scene-none", List.of(), getClass().getClassLoader(), () -> true))
+                .hasMessageContaining("exactly one ScenePlugin");
+    }
+
+    @Test
+    void twoPackagesCannotProvideTheSameScene() {
+        assertThatThrownBy(() -> scenes(Map.of(), NO_ORDER, new Scenes.AlphaScene(), new BadScenes.AlphaAgain()))
+                .hasMessageContaining("scene alpha is provided by two packages");
+    }
+
+    @Test
+    void scenesMustBeAListOfCodes() {
+        assertThatThrownBy(() -> SceneSettings.fromIdentities(Map.of("2c", Map.of("scenes", "gift")), NO_ORDER))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("must be a list");
+        assertThatThrownBy(() -> SceneSettings.of(Map.of(), Map.of("PickOneExt", List.of("a", "a"))))
+                .hasMessageContaining("twice");
+        SceneSettings s = SceneSettings.fromIdentities(
+                Map.of("2c", Map.of("scenes", List.of("gift")), "vsmall.2c", Map.of("settings", Map.of())), NO_ORDER);
+        assertThat(s.enabled(BizIdentity.of("self.vsmall.2c"))).containsExactly("gift");
+        assertThat(s.referencedScenes()).containsExactly("gift");
+        assertThat(SceneSettings.none().roots()).containsExactly("2c");
+        assertThatThrownBy(() -> ExtensionOrdering.scene(
+                        ExtensionOrdering.MAX_RANK, 0, com.yuanyuan.spi.ext.ExtensionMatch.parse("*")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ExtensionOrdering.scene(0, -1, com.yuanyuan.spi.ext.ExtensionMatch.parse("*")))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }
