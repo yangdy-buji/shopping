@@ -68,8 +68,14 @@ class LogisticsWebhookService implements LogisticsWebhookApi {
 
     @Override
     public WebhookAck receive(String provider, Map<String, String> headers, byte[] body) {
+        return receive(provider, null, headers, body);
+    }
+
+    /** 统一入口（平台 SPI 计划 M3）：按连接验签；旧路径传 null（默认连接）。收件箱按 (provider, 事件 id) 去重，与连接无关。 */
+    @Override
+    public WebhookAck receive(String provider, String connectionId, Map<String, String> headers, byte[] body) {
         LogisticsProvider p = channels.provider(provider);
-        TrackingNotification n = p.parseWebhook(new LogisticsProvider.WebhookRequest(headers, body));
+        TrackingNotification n = p.parseWebhook(connectionId, new LogisticsProvider.WebhookRequest(headers, body));
         // 收件箱行 id 先取好，事件只构造一次（事件带 inboxId 以便追溯原文）；测试模式事件在生产环境丢弃
         long id = ids.nextId();
         DomainEvent event = (n.testMode() && !acceptTestEvents) ? null : toEvent(p.code(), n, id);

@@ -51,6 +51,7 @@ ADDRESS_VERIFIER=easypost              # 可选：买家地址校验也改走 Ea
 然后部署：合并到 main 后由自托管 runner 自动执行，也可以手动执行 `scripts/deploy-dev-local.sh`。
 
 - 后端读取 `EASYPOST_BASE_URL`、`EASYPOST_API_KEY`、`EASYPOST_WEBHOOK_SECRET`，对应 `application.yml` 的 `shop.channel.easypost.*`。
+- 平台 SPI 计划 M3 起，请求由接入包 `logistics-easypost` 发出，连接是 `shop.biz.connections.easypost-main`：它的 `base-url` 与两个凭证（`apiKey`、`webhookSecret`）都引用上面同一组 `shop.channel.easypost.*`，所以切换时改的仍是这三个变量，不需要另改连接。webhook 也可以登记新路径 `/webhooks/logistics/easypost/easypost-main`（与旧路径等价，收件箱去重相同；正式账号开通时登记新路径属于上线前配置）。
 - easypost-mock 容器仍会启动，但已不在调用链上。它的签名密钥与后端同源，所以也会变成新值；这无害，它投递的 test 事件只在你手动推进时才会产生。
 
 ## 3. 演示与核对

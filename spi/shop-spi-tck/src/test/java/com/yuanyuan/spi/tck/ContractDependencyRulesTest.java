@@ -24,7 +24,7 @@ class ContractDependencyRulesTest {
     private static final String FIXTURE_VERSION = "99.0.0-s2-fixture";
 
     @ParameterizedTest
-    @ValueSource(strings = {"shop-spi-supply", "shop-spi-payment", "shop-spi-tax", "shop-spi-messaging"})
+    @ValueSource(strings = {"shop-spi-supply", "shop-spi-payment", "shop-spi-tax", "shop-spi-messaging", "shop-spi-logistics"})
     void contractModulesOnlyDependOnSpiBase(String contract) throws IOException {
         Result clean = validate(contract, "clean", pom(contract, false));
         assertThat(clean.exitCode()).as(clean.log()).isZero();

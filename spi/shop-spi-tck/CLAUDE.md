@@ -20,11 +20,12 @@
 - 货源 `com.yuanyuan.spi.tck.supply.SupplierProviderTck`（S2，platform-spi #310–#312）：`SPEC`（只有目录、库存、运费、索赔四个双向端口，其余能力不对应端口）加 `SupplyProfileValidator`；行为用例：续传到 AwaitingPayment / Accepted、同一采购单号只一单、get / getBatch、未知单号查无、结果未知（已建单 / 未建单）后的反查与重提、没声明的可选操作 UNSUPPORTED、付款幂等、429 / 5xx / 鉴权的分类、webhook 验签与解析稳定、错签名、`AdapterState` 超 4 KB、`ShipTo` 掩码、health。包测试交出 `sampleLines()`，可选 `settings()`、`credentials()`、`faultSettings(Fault)`（做不到返回空 → 该用例 skipped，结束时打印清单）、`externalProgress(req, state)`（人工录入等外部进展）、`signedWebhook()` / `badlySignedWebhook()`。参照实现 `spi/test-plugins/plugin-supply-memory`（无跳过）。
 
 - 税务 `com.yuanyuan.spi.tck.tax.TaxEngineProviderTck`（M4，platform-spi #820–#829）：`SPEC`（CALCULATE ↔ 计算端口，COMMIT / REVERSE_* ↔ 交易端口）与行为用例（一次计算一个发货地、行税覆盖请求行且同一币种、写操作带平台幂等键且重复调用结果相同、网络错误 / 超时 / 429 / 5xx / 401 的分类、响应不一致与地址无效、health 跟凭证且不访问外部）；包测试交出连接参数、凭证、幂等头名与按场景应答的「引擎」。录制服务器 `TaxStubServer`（设了线程池，支持「直接断开」与「延迟应答」，超时用例不会被单线程分发卡住）；`callContext(凭证, 参数)` 造上下文。
+- 物流 `com.yuanyuan.spi.tck.logistics.ShippingProviderTck`（M3，platform-spi #872）：`SPEC`（RATE ↔ 比价，LABEL / RETURN_LABEL / VOID ↔ 面单，TRACKING ↔ 轨迹，HANDOVER ↔ 交接，ADDRESS ↔ 地址校验，TRACKING_PUSH 不对应端口）与行为用例（购买被拒 402 / 地址 422 / 其他 422 是结果、超时与 5xx 是 UNKNOWN_OUTCOME、买到后能查回、查已购只有 404 为空且故障必抛、地址校验 400 / 404 / 422 是 INVALID_REQUEST 而 401 / 429 / 5xx 计入熔断的分类、webhook 错签名与未配置密钥、health 跟凭证）；录制服务器沿用 `TaxStubServer`。
 
 - 消息 `com.yuanyuan.spi.tck.messaging.MessagingProviderTck`（M1，platform-spi #861）：`SPEC`（EMAIL / EMAIL_HTML / EMAIL_HEADERS ↔ 邮件端口，SMS ↔ 短信端口）与行为用例（受理带消息 id、终态拒绝返回 `Rejected` 不抛且不含地址、4xx / 不可达 RETRYABLE、鉴权失败 AUTH_FAILED、异常消息与 toString 不含地址正文、health 跟参数且不连接供应商）；包测试交出连接参数、凭证并实现 `simulate(Scenario)`。脚本化 SMTP `SmtpStubServer`（线程池处理连接，可慢应答、可停可起、可要求鉴权，记 MAIL / RCPT / DATA 原文，线格式对比也用它）。
 
 ## 依赖
-shop-spi-base、shop-spi-payment、shop-spi-tax、shop-spi-messaging、shop-spi-supply（各契约的 TCK）、shop-spi-scene（provided，场景包 TCK）、junit-jupiter-api、assertj-core、archunit（compile：基类在主代码里）；bmf、spring-context（provided，`BusinessPlugin` 要用）。
+shop-spi-base、shop-spi-payment、shop-spi-tax、shop-spi-messaging、shop-spi-supply、shop-spi-logistics（各契约的 TCK）、shop-spi-scene（provided，场景包 TCK）、junit-jupiter-api、assertj-core、archunit（compile：基类在主代码里）；bmf、spring-context（provided，`BusinessPlugin` 要用）。
 
 ## 测试
 - `PackageChecksTest`：合规夹具（`com.yuanyuan.plugin.tckgood`）全过，故意违规的夹具（`com.yuanyuan.plugin.tckbad.BadProviders`、`fixture.tck.Misplaced`、夹具契约 `com.yuanyuan.spi.tckfixture.FixtureProvider` 与 `FixtureSpecs`）每项都失败。

@@ -11,7 +11,7 @@
   </parent>
   <artifactId>channel-logistics</artifactId>
   <name>channel-logistics</name>
-  <description>物流渠道（EasyPost）</description>
+  <description>物流渠道（平台侧编排：外呼登记、收件箱、承运商映射；EasyPost 在接入包 logistics-easypost）</description>
 
   <dependencies>
     <dependency>
@@ -26,9 +26,14 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-events</artifactId>
     </dependency>
+    <!-- 平台 SPI 计划 M3：EasyPost 客户端搬进接入包 logistics-easypost，这里经运行时按契约调用 -->
     <dependency>
-      <groupId>org.springframework.boot</groupId>
-      <artifactId>spring-boot-starter-restclient</artifactId>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-runtime</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-logistics</artifactId>
     </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
@@ -38,12 +43,6 @@
     <dependency>
       <groupId>com.baomidou</groupId>
       <artifactId>mybatis-plus-spring-boot4-starter</artifactId>
-    </dependency>
-    <!-- EasyPost 适配器对 easypost-mock 容器的测试 -->
-    <dependency>
-      <groupId>org.testcontainers</groupId>
-      <artifactId>testcontainers-junit-jupiter</artifactId>
-      <scope>test</scope>
     </dependency>
   </dependencies>
 </project>

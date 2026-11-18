@@ -126,6 +126,14 @@ final class ArchitectureRules {
                         .allowEmptyShould(true)
                         .as(
                                 "Stripe Tax 的渠道实现类不在平台（平台 SPI 计划 M4：REST 客户端在接入包 plugins/shop-plugin-tax-stripe，平台只经运行时调用）"),
+                classes()
+                        .that()
+                        .resideInAPackage(root + "..")
+                        .should()
+                        .haveSimpleNameNotStartingWith("EasyPost")
+                        .allowEmptyShould(true)
+                        .as(
+                                "EasyPost 的渠道实现类不在平台（平台 SPI 计划 M3：REST 客户端、编解码与验签在接入包 plugins/shop-plugin-logistics-easypost，平台只经运行时调用）"),
                 forbid(root, "payment", "trade"),
                 forbid(root, "fulfillment", "aftersale"),
                 forbid(root, "promotion", "inventory"),

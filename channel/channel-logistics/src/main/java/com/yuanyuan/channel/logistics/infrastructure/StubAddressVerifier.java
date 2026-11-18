@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
  * 本地桩（EasyPost 测试 key 到位前使用，shop.channel.logistics.address-verifier=stub）：
  * 按 USPS 习惯大写并统一常见缩写；ZIP 格式不对、ZIP 为 00000 或街道行以 "UNDELIVERABLE" 开头时视为不可投递，便于测试提示文案。
  */
-final class StubAddressVerifier implements AddressVerifier {
+public final class StubAddressVerifier implements AddressVerifier {
 
     private static final Pattern ZIP = Pattern.compile("^\\d{5}(-\\d{4})?$");
 

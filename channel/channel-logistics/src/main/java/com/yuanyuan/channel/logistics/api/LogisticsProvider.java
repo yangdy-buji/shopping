@@ -6,7 +6,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Logistics SPI（履约“物流供应商扩展：Logistics SPI”）：每个供应商一个实现（一期 EasyPost 与本地模拟服务），实现类只在 channel-logistics 内部，
+ * Logistics SPI（履约“物流供应商扩展：Logistics SPI”）的平台侧门面：平台 SPI 计划 M3 起，供应商实现在接入包里（契约 shop-spi-logistics 的 ShippingProvider），
+ * 本接口由 channel-logistics 的 ShippingSpiAdapter 实现（一个提供方 code 一个），
  * 由 {@link ChannelLogisticsApi} 按路由选择。放在 api 包是为了与标准 DTO 同处（迭代 2 的 PaymentProvider 在 domain；本 SPI 的入参出参全部是 api DTO，
  * 变更 iteration-3 #12）；履约等模块只调用 ChannelLogisticsApi，不直接调用本接口。地址校验能力沿用 {@link AddressVerifier}。
  */
@@ -33,6 +34,19 @@ public interface LogisticsProvider {
      * @throws com.yuanyuan.common.BizException CHANNEL_LOGISTICS_WEBHOOK_SIGNATURE_INVALID
      */
     TrackingNotification parseWebhook(WebhookRequest request);
+
+    /**
+     * 同上，按指定连接验签（统一入口 {@code /webhooks/logistics/{code}/{connectionId}}，平台 SPI 计划 M3）；{@code connectionId} 为空即默认连接。
+     * 不认识连接的实现一律按验签失败拒绝。
+     *
+     * @throws com.yuanyuan.common.BizException CHANNEL_LOGISTICS_WEBHOOK_SIGNATURE_INVALID
+     */
+    default TrackingNotification parseWebhook(String connectionId, WebhookRequest request) {
+        if (connectionId != null) {
+            throw new com.yuanyuan.common.BizException(LogisticsError.CHANNEL_LOGISTICS_WEBHOOK_SIGNATURE_INVALID);
+        }
+        return parseWebhook(request);
+    }
 
     ChannelLogisticsApi.HandoverResult createHandover(List<String> providerShipmentIds);
 

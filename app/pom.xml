@@ -315,6 +315,10 @@
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-plugin-messaging-smtp</artifactId>
+    <!-- 物流接入包（平台 SPI 计划 M3）：同上，解压到 target/payment-plugins -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-plugin-logistics-easypost</artifactId>
       <version>${project.version}</version>
       <type>zip</type>
       <scope>test</scope>
@@ -385,13 +389,13 @@
             <configuration>
               <includeTypes>zip</includeTypes>
               <includeScope>test</includeScope>
-              <excludeArtifactIds>shop-plugin-payment-stripe,shop-plugin-payment-paypal,shop-plugin-tax-stripe,shop-plugin-messaging-smtp</excludeArtifactIds>
+              <excludeArtifactIds>shop-plugin-payment-stripe,shop-plugin-payment-paypal,shop-plugin-tax-stripe,shop-plugin-messaging-smtp,shop-plugin-logistics-easypost</excludeArtifactIds>
               <outputDirectory>${project.build.directory}/test-plugins</outputDirectory>
               <overWriteReleases>true</overWriteReleases>
               <overWriteSnapshots>true</overWriteSnapshots>
             </configuration>
           </execution>
-          <!-- 支付接入包（M5）、税务接入包（M4）与场景包（R4）：集成测试的缺省包目录（application-test.yml） -->
+          <!-- 支付接入包（M5）、税务接入包（M4）、物流接入包（M3）与场景包（R4）：集成测试的缺省包目录（application-test.yml） -->
           <execution>
             <id>unpack-payment-plugins</id>
             <phase>process-test-resources</phase>
@@ -399,7 +403,7 @@
             <configuration>
               <includeTypes>zip</includeTypes>
               <includeScope>test</includeScope>
-              <includeArtifactIds>shop-plugin-payment-stripe,shop-plugin-payment-paypal,shop-plugin-tax-stripe,shop-plugin-messaging-smtp,shop-scene-oversize,shop-scene-gift,shop-scene-lithium</includeArtifactIds>
+              <includeArtifactIds>shop-plugin-payment-stripe,shop-plugin-payment-paypal,shop-plugin-tax-stripe,shop-plugin-messaging-smtp,shop-plugin-logistics-easypost,shop-scene-oversize,shop-scene-gift,shop-scene-lithium</includeArtifactIds>
               <outputDirectory>${project.build.directory}/payment-plugins</outputDirectory>
               <overWriteReleases>true</overWriteReleases>
               <overWriteSnapshots>true</overWriteSnapshots>
