@@ -71,8 +71,8 @@ public class PoReconciler {
                 .filter(p -> p.extOrderId() != null)
                 .toList();
         Map<String, List<PoRow>> byConnection = open.stream()
-                .collect(Collectors.groupingBy(p -> p.providerCode() + "|" + p.connectionId(), LinkedHashMap::new,
-                        Collectors.toList()));
+                .collect(Collectors.groupingBy(
+                        p -> p.providerCode() + "|" + p.connectionId(), LinkedHashMap::new, Collectors.toList()));
         int seen = 0;
         for (List<PoRow> group : byConnection.values()) {
             for (int i = 0; i < group.size(); i += BATCH) {
@@ -142,8 +142,13 @@ public class PoReconciler {
             case DELIVERED -> handler.delivered(cur, v.updatedAt() == null ? clock.instant() : v.updatedAt());
             case CANCELLED, REJECTED -> {
                 if (status == PurchaseOrderStatus.ACCEPTED || status == PurchaseOrderStatus.IN_FULFILLMENT) {
-                    exceptions.open(cur.supplierId(), SupplyExceptions.SUPPLIER_CANCELLED, SupplyExceptions.REF_PO,
-                            cur.poNo(), v.status().name(), "found cancelled by reconciliation");
+                    exceptions.open(
+                            cur.supplierId(),
+                            SupplyExceptions.SUPPLIER_CANCELLED,
+                            SupplyExceptions.REF_PO,
+                            cur.poNo(),
+                            v.status().name(),
+                            "found cancelled by reconciliation");
                 }
             }
             default -> {

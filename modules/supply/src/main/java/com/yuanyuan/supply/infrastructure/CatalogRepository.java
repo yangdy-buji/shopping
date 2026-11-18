@@ -410,10 +410,11 @@ public class CatalogRepository {
     public record BoundVariant(BindingRow binding, String extVariantId) {}
 
     public List<BoundVariant> activeBindingsOfSupplier(long supplierId) {
-        return jdbc.sql("SELECT b.id, b.supplier_id, b.offer_id, b.product_id, b.source_variant_id, b.pack_qty, b.priority,"
-                        + " b.warehouse_id, b.stock_cap, b.active, b.version, v.ext_variant_id"
-                        + " FROM supply_sku_binding b JOIN supply_source_variant v ON v.id = b.source_variant_id"
-                        + " WHERE b.supplier_id = ? AND b.active = 1 AND v.status = 'ACTIVE' ORDER BY b.id")
+        return jdbc.sql(
+                        "SELECT b.id, b.supplier_id, b.offer_id, b.product_id, b.source_variant_id, b.pack_qty, b.priority,"
+                                + " b.warehouse_id, b.stock_cap, b.active, b.version, v.ext_variant_id"
+                                + " FROM supply_sku_binding b JOIN supply_source_variant v ON v.id = b.source_variant_id"
+                                + " WHERE b.supplier_id = ? AND b.active = 1 AND v.status = 'ACTIVE' ORDER BY b.id")
                 .param(supplierId)
                 .query((rs, i) -> new BoundVariant(binding(rs, i), rs.getString("ext_variant_id")))
                 .list();

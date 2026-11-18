@@ -43,7 +43,13 @@ public interface SourceCatalogApi {
     record SearchCommand(long supplierId, String keyword, String categoryId, int page, int pageSize) {}
 
     /** 搜索结果的一项（不入库；入库用 importFromCatalog）。 */
-    record SearchItem(String extProductId, String title, String extCategoryId, Money minCost, int variantCount, boolean imported) {}
+    record SearchItem(
+            String extProductId,
+            String title,
+            String extCategoryId,
+            Money minCost,
+            int variantCount,
+            boolean imported) {}
 
     /** @param cached 本次结果来自缓存（没有消耗供应商额度） */
     record SearchResult(List<SearchItem> items, int page, boolean hasMore, boolean cached) {}

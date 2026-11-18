@@ -63,7 +63,8 @@ public class SlaChecker {
         Instant now = clock.instant();
         int n = 0;
         for (PoRow po : pos.notAcceptedSince(now.minus(NOT_ACCEPTED_AFTER), 500)) {
-            n += open(po, SupplyExceptions.SLA_NOT_ACCEPTED, "submitted " + po.submittedAt() + ", status " + po.status());
+            n += open(
+                    po, SupplyExceptions.SLA_NOT_ACCEPTED, "submitted " + po.submittedAt() + ", status " + po.status());
         }
         for (PoRow po : pos.notShippedSince(now.minus(NOT_SHIPPED_AFTER), 500)) {
             n += open(po, SupplyExceptions.SLA_NOT_SHIPPED, "accepted " + po.acceptedAt());
@@ -75,7 +76,8 @@ public class SlaChecker {
     }
 
     private int open(PoRow po, String type, String detail) {
-        Boolean opened = tx.execute(s -> exceptions.open(po.supplierId(), type, SupplyExceptions.REF_PO, po.poNo(), type, detail));
+        Boolean opened = tx.execute(
+                s -> exceptions.open(po.supplierId(), type, SupplyExceptions.REF_PO, po.poNo(), type, detail));
         return Boolean.TRUE.equals(opened) ? 1 : 0;
     }
 
@@ -83,11 +85,17 @@ public class SlaChecker {
         if (PurchaseOrderStatus.valueOf(po.status()).terminal()) {
             return false;
         }
-        if (!exceptions.open(po.supplierId(), PAST_PROMISE, SupplyExceptions.REF_PO, po.poNo(), "PAST_PROMISE",
+        if (!exceptions.open(
+                po.supplierId(),
+                PAST_PROMISE,
+                SupplyExceptions.REF_PO,
+                po.poNo(),
+                "PAST_PROMISE",
                 "promised ship-by " + po.promisedShipBy() + " passed")) {
             return false;
         }
-        int slaDays = suppliers.findSupplier(po.supplierId()).map(s -> s.slaDays()).orElse(0);
+        int slaDays =
+                suppliers.findSupplier(po.supplierId()).map(s -> s.slaDays()).orElse(0);
         Instant newShipBy = slaDays > 0 ? now.plus(Duration.ofDays(slaDays)) : null;
         events.publishEvent(new PurchaseOrderDelayed(
                 DomainEvent.newEventId(),

@@ -329,11 +329,27 @@ public class PurchaseOrderWriter {
         List<PurchaseOrderStatus> path = switch (from) {
             case PENDING, AWAITING_PAYMENT, NEEDS_ACTION -> List.of(PurchaseOrderStatus.CANCELLED);
             case AWAITING_FUNDS -> List.of(PurchaseOrderStatus.AWAITING_PAYMENT, PurchaseOrderStatus.CANCELLED);
-            default -> throw new com.yuanyuan.common.BizException(com.yuanyuan.supply.api.SupplyError.SUP_PO_ILLEGAL_TRANSITION);
+            default ->
+                throw new com.yuanyuan.common.BizException(
+                        com.yuanyuan.supply.api.SupplyError.SUP_PO_ILLEGAL_TRANSITION);
         };
         Instant now = clock.instant();
         PoUpdate last = new PoUpdate(
-                null, null, false, null, null, null, null, null, "SWITCH", note, "MANUAL_SWITCH", null, null, null, null,
+                null,
+                null,
+                false,
+                null,
+                null,
+                null,
+                null,
+                null,
+                "SWITCH",
+                note,
+                "MANUAL_SWITCH",
+                null,
+                null,
+                null,
+                null,
                 now);
         if (!moveAlong(po, path, last)) {
             return false;
@@ -373,7 +389,11 @@ public class PurchaseOrderWriter {
                     excludedBindings,
                     excludedSuppliers);
             if (next.isPresent()) {
-                log.info("purchase order {} switched to {} ({})", po.poNo(), next.get().poNo(), reasonCode);
+                log.info(
+                        "purchase order {} switched to {} ({})",
+                        po.poNo(),
+                        next.get().poNo(),
+                        reasonCode);
                 return;
             }
         }

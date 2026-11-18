@@ -84,7 +84,8 @@ public class StockPuller {
                 continue;
             }
             Optional<ConnectionRow> conn = suppliers.firstActiveConnection(s.id());
-            if (conn.isEmpty() || !calls.declares(s.providerCode(), conn.get().connectionId(), SupplierCapability.STOCK_QUERY)) {
+            if (conn.isEmpty()
+                    || !calls.declares(s.providerCode(), conn.get().connectionId(), SupplierCapability.STOCK_QUERY)) {
                 continue;
             }
             String connectionId = conn.get().connectionId();
@@ -92,7 +93,8 @@ public class StockPuller {
             boolean allDue = due(connectionId, ALL, ALL_EVERY, now);
             boolean hotDue = due(connectionId, HOT, HOT_EVERY, now);
             List<String> variants = bound.stream()
-                    .filter(b -> allDue || (hotDue && hotOffers.contains(b.binding().offerId())))
+                    .filter(b ->
+                            allDue || (hotDue && hotOffers.contains(b.binding().offerId())))
                     .map(BoundVariant::extVariantId)
                     .distinct()
                     .toList();
@@ -113,7 +115,8 @@ public class StockPuller {
     }
 
     private boolean due(String connectionId, String job, Duration every, Instant now) {
-        return suppliers.lastSuccess(connectionId, job)
+        return suppliers
+                .lastSuccess(connectionId, job)
                 .map(t -> !t.plus(every).isAfter(now))
                 .orElse(true);
     }
@@ -126,9 +129,13 @@ public class StockPuller {
             List<String> chunk = variants.subList(i, Math.min(variants.size(), i + BATCH));
             List<StockLevel> levels;
             try {
-                levels = calls.call(s.providerCode(), connectionId, null, (p, ctx) -> p.inventory()
-                        .orElseThrow(() -> SpiException.unsupported("inventory"))
-                        .queryStock(ctx, chunk));
+                levels = calls.call(
+                        s.providerCode(),
+                        connectionId,
+                        null,
+                        (p, ctx) -> p.inventory()
+                                .orElseThrow(() -> SpiException.unsupported("inventory"))
+                                .queryStock(ctx, chunk));
             } catch (SpiException e) {
                 log.warn("supply stock pull on {} stopped: {} {}", connectionId, e.kind(), e.getMessage());
                 return -1;

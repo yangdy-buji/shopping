@@ -121,9 +121,15 @@ public class SupplierEventHandler {
         int synced = 0;
         for (var level : s.levels()) {
             Instant observed = level.observedAt() == null ? s.occurredAt() : level.observedAt();
-            synced += Math.max(0, stockApplier.apply(
-                    row.supplierId(), level.sourceVariantId(), level.warehouseCode(), level.available(), observed,
-                    row.dedupKey()));
+            synced += Math.max(
+                    0,
+                    stockApplier.apply(
+                            row.supplierId(),
+                            level.sourceVariantId(),
+                            level.warehouseCode(),
+                            level.available(),
+                            observed,
+                            row.dedupKey()));
         }
         return synced == 0 ? "no bound offer" : null;
     }

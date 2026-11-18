@@ -27,7 +27,11 @@ public class SourceStockApplier {
     private final Clock clock;
 
     public SourceStockApplier(
-            CatalogRepository catalog, StockSyncer stock, ApplicationEventPublisher events, IdGenerator ids, Clock clock) {
+            CatalogRepository catalog,
+            StockSyncer stock,
+            ApplicationEventPublisher events,
+            IdGenerator ids,
+            Clock clock) {
         this.catalog = catalog;
         this.stock = stock;
         this.events = events;
@@ -39,7 +43,13 @@ public class SourceStockApplier {
      * @param sourceKey 来源键（收件去重键，或拉取批次键），用于库存同步的请求号
      * @return 同步成功的绑定数；变体未登记时为 -1
      */
-    public int apply(long supplierId, String extVariantId, String warehouseCode, long available, Instant observedAt, String sourceKey) {
+    public int apply(
+            long supplierId,
+            String extVariantId,
+            String warehouseCode,
+            long available,
+            Instant observedAt,
+            String sourceKey) {
         Optional<VariantRow> v = catalog.findVariant(supplierId, extVariantId);
         if (v.isEmpty()) {
             return -1;

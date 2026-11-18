@@ -1,32 +1,32 @@
 package com.yuanyuan.supply.application;
 
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.Money;
+import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.spi.SpiException;
 import com.yuanyuan.spi.supply.CatalogPage;
 import com.yuanyuan.spi.supply.CatalogPort;
 import com.yuanyuan.spi.supply.CatalogQuery;
 import com.yuanyuan.spi.supply.SourceProduct;
 import com.yuanyuan.spi.supply.SourceVariant;
-import com.yuanyuan.supply.infrastructure.SupplierRepository.ConnectionRow;
-import com.yuanyuan.supply.infrastructure.SupplierRepository.SupplierRow;
-import java.time.Duration;
-import java.util.concurrent.ConcurrentHashMap;
-import com.yuanyuan.common.Money;
-import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.supply.api.SourceCatalogApi;
 import com.yuanyuan.supply.api.SupplyError;
 import com.yuanyuan.supply.infrastructure.CatalogRepository;
 import com.yuanyuan.supply.infrastructure.CatalogRepository.ProductRow;
 import com.yuanyuan.supply.infrastructure.CatalogRepository.VariantRow;
 import com.yuanyuan.supply.infrastructure.SupplierRepository;
+import com.yuanyuan.supply.infrastructure.SupplierRepository.ConnectionRow;
+import com.yuanyuan.supply.infrastructure.SupplierRepository.SupplierRow;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Currency;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
@@ -53,7 +53,11 @@ class SourceCatalogService implements SourceCatalogApi {
     private final Clock clock;
 
     SourceCatalogService(
-            CatalogRepository catalog, SupplierRepository suppliers, SupplierCalls calls, IdGenerator ids, Clock clock) {
+            CatalogRepository catalog,
+            SupplierRepository suppliers,
+            SupplierCalls calls,
+            IdGenerator ids,
+            Clock clock) {
         this.catalog = catalog;
         this.suppliers = suppliers;
         this.calls = calls;
@@ -70,7 +74,8 @@ class SourceCatalogService implements SourceCatalogApi {
         }
         SupplierRow s = supplier(cmd.supplierId());
         ConnectionRow conn = connection(s);
-        String key = s.id() + "|" + nz(cmd.keyword()) + "|" + nz(cmd.categoryId()) + "|" + cmd.page() + "|" + cmd.pageSize();
+        String key =
+                s.id() + "|" + nz(cmd.keyword()) + "|" + nz(cmd.categoryId()) + "|" + cmd.page() + "|" + cmd.pageSize();
         Instant now = clock.instant();
         Cached hit = searchCache.get(key);
         boolean cached = hit != null && hit.at().plus(SEARCH_TTL).isAfter(now);
@@ -81,7 +86,9 @@ class SourceCatalogService implements SourceCatalogApi {
             CatalogQuery q = new CatalogQuery(cmd.keyword(), cmd.categoryId(), cmd.page(), cmd.pageSize());
             page = catalogCall(s, conn, (port, ctx) -> port.search(ctx, q));
             if (searchCache.size() >= SEARCH_CACHE_MAX) {
-                searchCache.entrySet().removeIf(e -> e.getValue().at().plus(SEARCH_TTL).isBefore(now));
+                searchCache
+                        .entrySet()
+                        .removeIf(e -> e.getValue().at().plus(SEARCH_TTL).isBefore(now));
                 if (searchCache.size() >= SEARCH_CACHE_MAX) {
                     searchCache.clear();
                 }
@@ -93,7 +100,10 @@ class SourceCatalogService implements SourceCatalogApi {
                         p.sourceProductId(),
                         p.title(),
                         p.categoryId(),
-                        p.variants().stream().map(SourceVariant::cost).min(Money::compareTo).orElse(null),
+                        p.variants().stream()
+                                .map(SourceVariant::cost)
+                                .min(Money::compareTo)
+                                .orElse(null),
                         p.variants().size(),
                         catalog.productExists(s.id(), p.sourceProductId())))
                 .toList();
@@ -130,10 +140,15 @@ class SourceCatalogService implements SourceCatalogApi {
 
     /** 经目录端口调用；没有目录端口为 SUP_CATALOG_UNSUPPORTED，其他失败（限流、额度、超时、熔断）为 SUP_CATALOG_UNAVAILABLE。 */
     private <R> R catalogCall(
-            SupplierRow s, ConnectionRow conn, java.util.function.BiFunction<CatalogPort, com.yuanyuan.spi.CallContext, R> fn) {
+            SupplierRow s,
+            ConnectionRow conn,
+            java.util.function.BiFunction<CatalogPort, com.yuanyuan.spi.CallContext, R> fn) {
         try {
-            return calls.call(s.providerCode(), conn.connectionId(), null, (p, ctx) -> fn.apply(
-                    p.catalog().orElseThrow(() -> SpiException.unsupported("catalog")), ctx));
+            return calls.call(
+                    s.providerCode(),
+                    conn.connectionId(),
+                    null,
+                    (p, ctx) -> fn.apply(p.catalog().orElseThrow(() -> SpiException.unsupported("catalog")), ctx));
         } catch (SpiException e) {
             if (e.kind() == SpiException.Kind.UNSUPPORTED) {
                 throw new BizException(SupplyError.SUP_CATALOG_UNSUPPORTED);
@@ -147,7 +162,8 @@ class SourceCatalogService implements SourceCatalogApi {
     }
 
     private ConnectionRow connection(SupplierRow s) {
-        return suppliers.firstActiveConnection(s.id())
+        return suppliers
+                .firstActiveConnection(s.id())
                 .orElseThrow(() -> new BizException(SupplyError.SUP_CONNECTION_NOT_FOUND));
     }
 

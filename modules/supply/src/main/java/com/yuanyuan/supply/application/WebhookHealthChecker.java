@@ -90,7 +90,8 @@ public class WebhookHealthChecker {
                     continue;
                 }
                 Map<String, Instant> seen = inbox.lastSeen(c.connectionId()).stream()
-                        .collect(Collectors.toMap(InboxRepository.TopicSeen::topic, InboxRepository.TopicSeen::lastReceivedAt));
+                        .collect(Collectors.toMap(
+                                InboxRepository.TopicSeen::topic, InboxRepository.TopicSeen::lastReceivedAt));
                 Instant since = suppliers.lastSuccess(c.connectionId(), JOB).orElse(null);
                 Set<EventTopic> stale = EnumSet.noneOf(EventTopic.class);
                 for (EventTopic t : profile.pushTopics()) {
@@ -112,13 +113,16 @@ public class WebhookHealthChecker {
         return n;
     }
 
-    private void register(SupplierRow s, String connectionId, Set<EventTopic> topics, Set<EventTopic> stale, Instant now) {
+    private void register(
+            SupplierRow s, String connectionId, Set<EventTopic> topics, Set<EventTopic> stale, Instant now) {
         String detail = "stale topics " + stale;
         if (!baseUrl.isEmpty()) {
             URI callback = URI.create(baseUrl + "/webhooks/supply/" + s.providerCode() + "/" + connectionId);
             try {
                 calls.call(s.providerCode(), connectionId, null, (p, ctx) -> {
-                    p.webhooks().orElseThrow(() -> SpiException.unsupported("webhooks")).register(ctx, callback, topics);
+                    p.webhooks()
+                            .orElseThrow(() -> SpiException.unsupported("webhooks"))
+                            .register(ctx, callback, topics);
                     return null;
                 });
                 detail += ", re-registered";

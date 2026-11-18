@@ -173,7 +173,9 @@ class SupplyOpsIntegrationTest {
     @BeforeAll
     void setUp() {
         for (String f : List.of("supply.enabled", "supply.po.submit", "supply.sync", "inventory.supplier-warehouse")) {
-            jdbc.sql("UPDATE feature_flag SET enabled = 1 WHERE flag_key = ?").param(f).update();
+            jdbc.sql("UPDATE feature_flag SET enabled = 1 WHERE flag_key = ?")
+                    .param(f)
+                    .update();
         }
         flags.invalidate();
         warehouse = warehouses.createWarehouse(new WarehouseAdminApi.SaveWarehouseCommand(
@@ -210,12 +212,18 @@ class SupplyOpsIntegrationTest {
         assertThat(claimed.assignee()).isEqualTo(9L);
 
         // 重试：立即重新付款（余额仍不足 → 又到待充值、新开一张工单）
-        exceptionApi.resolve(new SupplyExceptionApi.ResolveCommand(claimed.id(), claimed.version(), Action.RETRY, "topped up", null, 9L));
+        exceptionApi.resolve(new SupplyExceptionApi.ResolveCommand(
+                claimed.id(), claimed.version(), Action.RETRY, "topped up", null, 9L));
         assertThat(exceptionApi.get(ticket.id()).status()).isEqualTo("RESOLVED");
-        await().atMost(Duration.ofSeconds(20)).pollInterval(Duration.ofMillis(300)).until(() -> {
-            submitter.runDue();
-            return trail(po.poNo()).stream().filter(t -> t.equals("PAY:INSUFFICIENT_FUNDS")).count() == 2;
-        });
+        await().atMost(Duration.ofSeconds(20))
+                .pollInterval(Duration.ofMillis(300))
+                .until(() -> {
+                    submitter.runDue();
+                    return trail(po.poNo()).stream()
+                                    .filter(t -> t.equals("PAY:INSUFFICIENT_FUNDS"))
+                                    .count()
+                            == 2;
+                });
         ExceptionView again = openTicket("AWAITING_FUNDS", po.poNo());
         assertThat(again.id()).isNotEqualTo(ticket.id());
 
@@ -261,10 +269,11 @@ class SupplyOpsIntegrationTest {
         exceptionApi.resolve(new SupplyExceptionApi.ResolveCommand(
                 ticket.id(), ticket.version(), Action.CLOSE, "supplier confirmed by phone", true, 9L));
         assertThat(status(po.poNo())).isEqualTo("CANCELLED");
-        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(recorded.of(PurchaseOrderCancelResolved.class))
-                .filteredOn(e -> e.requestNo().equals(requestNo))
-                .singleElement()
-                .satisfies(e -> assertThat(e.lines()).allMatch(PurchaseOrderCancelResolved.Line::success)));
+        await().atMost(Duration.ofSeconds(5))
+                .untilAsserted(() -> assertThat(recorded.of(PurchaseOrderCancelResolved.class))
+                        .filteredOn(e -> e.requestNo().equals(requestNo))
+                        .singleElement()
+                        .satisfies(e -> assertThat(e.lines()).allMatch(PurchaseOrderCancelResolved.Line::success)));
     }
 
     // ---------------------------------------------------------------- 对账、库存拉取、SLA、Webhook 健康
@@ -313,15 +322,16 @@ class SupplyOpsIntegrationTest {
         sla.runDue();
         sla.runDue();
         assertThat(openTicket("SLA_NOT_SHIPPED", po.poNo())).isNotNull();
-        await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(recorded.of(PurchaseOrderDelayed.class))
-                .filteredOn(e -> e.poNo().equals(po.poNo()))
-                .singleElement()
-                .satisfies(e -> {
-                    assertThat(e.deliveryNo()).isEqualTo(po.deliveryNo());
-                    assertThat(e.newShipBy()).isAfter(Instant.now().plus(Duration.ofDays(1)));
-                    assertThat(e.reasonCode()).isEqualTo("SUPPLIER_DELAY");
-                    assertThat(e.bizCode()).isEqualTo(DROPSHIP);
-                }));
+        await().atMost(Duration.ofSeconds(5))
+                .untilAsserted(() -> assertThat(recorded.of(PurchaseOrderDelayed.class))
+                        .filteredOn(e -> e.poNo().equals(po.poNo()))
+                        .singleElement()
+                        .satisfies(e -> {
+                            assertThat(e.deliveryNo()).isEqualTo(po.deliveryNo());
+                            assertThat(e.newShipBy()).isAfter(Instant.now().plus(Duration.ofDays(1)));
+                            assertThat(e.reasonCode()).isEqualTo("SUPPLIER_DELAY");
+                            assertThat(e.bizCode()).isEqualTo(DROPSHIP);
+                        }));
 
         // 提交 2 小时仍未受理
         long fundsOffer = seq.incrementAndGet();
@@ -340,7 +350,8 @@ class SupplyOpsIntegrationTest {
     void webhookHealthReRegistersSilentConnectionsOnce() {
         supplierFor("sop-auto");
         assertThat(webhookHealth.runDue()).isPositive();
-        assertThat(jdbc.sql("SELECT COUNT(*) FROM supply_sync_cursor WHERE connection_id = 'sop-auto' AND job = 'webhook-register'")
+        assertThat(jdbc.sql(
+                                "SELECT COUNT(*) FROM supply_sync_cursor WHERE connection_id = 'sop-auto' AND job = 'webhook-register'")
                         .query(Long.class)
                         .single())
                 .isEqualTo(1);
@@ -350,16 +361,19 @@ class SupplyOpsIntegrationTest {
                 .orElseThrow();
         assertThat(stale.detail()).contains("re-registered");
         // 刚重新登记过：6 小时内不再登记
-        long before = jdbc.sql("SELECT version FROM supply_sync_cursor WHERE connection_id = 'sop-auto' AND job = 'webhook-register'")
+        long before = jdbc.sql(
+                        "SELECT version FROM supply_sync_cursor WHERE connection_id = 'sop-auto' AND job = 'webhook-register'")
                 .query(Long.class)
                 .single();
         webhookHealth.runDue();
-        assertThat(jdbc.sql("SELECT version FROM supply_sync_cursor WHERE connection_id = 'sop-auto' AND job = 'webhook-register'")
+        assertThat(jdbc.sql(
+                                "SELECT version FROM supply_sync_cursor WHERE connection_id = 'sop-auto' AND job = 'webhook-register'")
                         .query(Long.class)
                         .single())
                 .isEqualTo(before);
         // 关闭工单
-        exceptionApi.resolve(new SupplyExceptionApi.ResolveCommand(stale.id(), stale.version(), Action.CLOSE, "ok", null, 9L));
+        exceptionApi.resolve(
+                new SupplyExceptionApi.ResolveCommand(stale.id(), stale.version(), Action.CLOSE, "ok", null, 9L));
         assertThat(exceptionApi.get(stale.id()).resolution()).isEqualTo("CLOSE");
     }
 
@@ -400,9 +414,18 @@ class SupplyOpsIntegrationTest {
     long supplierFor(String connectionId) {
         return suppliersByConnection.computeIfAbsent(connectionId, c -> {
             long id = admin.createSupplier(new SupplierAdminApi.SaveSupplierCommand(
-                    "O" + tag + c.substring(4), "Supplier " + c, "memory", Set.of("DROPSHIP_TO_CONSUMER"),
-                    "PREPAID_WALLET", "US", warehouse, 2, null, 1L));
-            admin.createConnection(new SupplierAdminApi.SaveConnectionCommand(id, c, null, null, Map.of(), null, null, 1L));
+                    "O" + tag + c.substring(4),
+                    "Supplier " + c,
+                    "memory",
+                    Set.of("DROPSHIP_TO_CONSUMER"),
+                    "PREPAID_WALLET",
+                    "US",
+                    warehouse,
+                    2,
+                    null,
+                    1L));
+            admin.createConnection(
+                    new SupplierAdminApi.SaveConnectionCommand(id, c, null, null, Map.of(), null, null, 1L));
             return id;
         });
     }
@@ -414,7 +437,8 @@ class SupplyOpsIntegrationTest {
                         "Product " + extVariant,
                         null,
                         Map.of(),
-                        List.of(new SourceCatalogApi.VariantInput(extVariant, null, Map.of(), 500, null, null, Money.usd(cost))),
+                        List.of(new SourceCatalogApi.VariantInput(
+                                extVariant, null, Map.of(), 500, null, null, Money.usd(cost))),
                         1L))
                 .variants()
                 .getFirst()
@@ -422,7 +446,8 @@ class SupplyOpsIntegrationTest {
     }
 
     void bind(long offer, long supplier, long variant, int priority) {
-        bindings.bind(new BindingApi.BindCommand(offer, offer + 7, supplier, variant, 1, priority, warehouse, null, 1L));
+        bindings.bind(
+                new BindingApi.BindCommand(offer, offer + 7, supplier, variant, 1, priority, warehouse, null, 1L));
     }
 
     PurchaseOrderView create(long offer, int qty) {
@@ -440,15 +465,17 @@ class SupplyOpsIntegrationTest {
     }
 
     void drive(String deliveryNo, String status) {
-        await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofMillis(300)).until(() -> {
-            submitter.runDue();
-            cancels.runDue();
-            return status.equals(jdbc.sql("SELECT status FROM supply_purchase_order WHERE delivery_no = ?"
-                            + " ORDER BY route_seq DESC LIMIT 1")
-                    .param(deliveryNo)
-                    .query(String.class)
-                    .single());
-        });
+        await().atMost(Duration.ofSeconds(30))
+                .pollInterval(Duration.ofMillis(300))
+                .until(() -> {
+                    submitter.runDue();
+                    cancels.runDue();
+                    return status.equals(jdbc.sql("SELECT status FROM supply_purchase_order WHERE delivery_no = ?"
+                                    + " ORDER BY route_seq DESC LIMIT 1")
+                            .param(deliveryNo)
+                            .query(String.class)
+                            .single());
+                });
     }
 
     ExceptionView openTicket(String type, String refId) {
@@ -459,7 +486,10 @@ class SupplyOpsIntegrationTest {
     }
 
     String status(String poNo) {
-        return jdbc.sql("SELECT status FROM supply_purchase_order WHERE po_no = ?").param(poNo).query(String.class).single();
+        return jdbc.sql("SELECT status FROM supply_purchase_order WHERE po_no = ?")
+                .param(poNo)
+                .query(String.class)
+                .single();
     }
 
     List<String> trail(String poNo) {

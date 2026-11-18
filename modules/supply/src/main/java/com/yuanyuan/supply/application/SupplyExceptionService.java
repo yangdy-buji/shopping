@@ -105,12 +105,19 @@ class SupplyExceptionService implements SupplyExceptionApi {
                 }
                 case CLOSE -> close(e, cmd);
             }
-            if (repo.resolve(e.id(), e.version(), cmd.action().name(), cmd.note(), cmd.operatorId(), clock.instant()) == 0) {
+            if (repo.resolve(e.id(), e.version(), cmd.action().name(), cmd.note(), cmd.operatorId(), clock.instant())
+                    == 0) {
                 throw new BizException(SupplyError.SUP_EXCEPTION_STATUS);
             }
         });
-        log.info("supply exception {} ({} {}:{}) resolved by {}: {}", e.id(), e.type(), e.refType(), e.refId(),
-                cmd.operatorId(), cmd.action());
+        log.info(
+                "supply exception {} ({} {}:{}) resolved by {}: {}",
+                e.id(),
+                e.type(),
+                e.refType(),
+                e.refId(),
+                cmd.operatorId(),
+                cmd.action());
         return get(e.id());
     }
 
@@ -169,12 +176,20 @@ class SupplyExceptionService implements SupplyExceptionApi {
     private void cancelUnpaidAtSupplier(PoRow po) {
         if (po.extOrderId() == null
                 || !PurchaseOrderStatus.valueOf(po.status()).beforeAcceptance()
-                || !calls.declares(po.providerCode(), po.connectionId(), SupplierCapability.ORDER_CANCEL_BEFORE_PAYMENT)) {
+                || !calls.declares(
+                        po.providerCode(), po.connectionId(), SupplierCapability.ORDER_CANCEL_BEFORE_PAYMENT)) {
             return;
         }
         try {
-            calls.call(po.providerCode(), po.connectionId(), po.bizCode(), (p, ctx) -> p.orders()
-                    .cancel(ctx, SupplierOrderRef.of(po.extOrderId(), po.poNo()), CancelReason.SOURCE_SWITCHED));
+            calls.call(
+                    po.providerCode(),
+                    po.connectionId(),
+                    po.bizCode(),
+                    (p, ctx) -> p.orders()
+                            .cancel(
+                                    ctx,
+                                    SupplierOrderRef.of(po.extOrderId(), po.poNo()),
+                                    CancelReason.SOURCE_SWITCHED));
         } catch (SpiException ex) {
             log.warn("purchase order {} cancel before switching failed: {}", po.poNo(), ex.kind());
         }

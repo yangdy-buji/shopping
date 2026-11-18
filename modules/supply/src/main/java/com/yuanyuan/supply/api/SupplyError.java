@@ -40,7 +40,8 @@ public enum SupplyError implements ErrorCode {
     /** 供应商没有目录端口（没声明 CATALOG_SEARCH）或暂不可用。 */
     SUP_CATALOG_UNSUPPORTED(ErrorCategory.BUSINESS_RULE, "This supplier does not support catalog search."),
     /** 目录接口暂时不可用（限流、额度用尽、超时），稍后再试。 */
-    SUP_CATALOG_UNAVAILABLE(ErrorCategory.UNAVAILABLE, "The supplier catalog is unavailable right now. Try again later."),
+    SUP_CATALOG_UNAVAILABLE(
+            ErrorCategory.UNAVAILABLE, "The supplier catalog is unavailable right now. Try again later."),
     SUP_EXCEPTION_NOT_FOUND(ErrorCategory.NOT_FOUND, "The supply exception was not found."),
     /** 工单状态不允许该操作（已处理或被别人认领）。 */
     SUP_EXCEPTION_STATUS(ErrorCategory.CONFLICT, "The supply exception cannot be handled in its current status.");

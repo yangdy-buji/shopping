@@ -387,8 +387,9 @@ public class PurchaseOrderRepository {
 
     /** 受理早于 before 仍未发货的采购单。 */
     public List<PoRow> notShippedSince(Instant before, int limit) {
-        return jdbc.sql("SELECT " + PO_COLS + " FROM supply_purchase_order"
-                        + " WHERE status IN ('ACCEPTED', 'IN_FULFILLMENT') AND accepted_at < ? ORDER BY accepted_at, id LIMIT ?")
+        return jdbc.sql(
+                        "SELECT " + PO_COLS + " FROM supply_purchase_order"
+                                + " WHERE status IN ('ACCEPTED', 'IN_FULFILLMENT') AND accepted_at < ? ORDER BY accepted_at, id LIMIT ?")
                 .params(utc(before), limit)
                 .query(PurchaseOrderRepository::po)
                 .list();
@@ -396,9 +397,10 @@ public class PurchaseOrderRepository {
 
     /** 承诺发货时间已过仍未发货的采购单（未终态）。 */
     public List<PoRow> pastPromise(Instant now, int limit) {
-        return jdbc.sql("SELECT " + PO_COLS + " FROM supply_purchase_order"
-                        + " WHERE status IN ('PENDING', 'SUBMITTING', 'AWAITING_PAYMENT', 'AWAITING_FUNDS', 'NEEDS_ACTION',"
-                        + " 'ACCEPTED', 'IN_FULFILLMENT') AND promised_ship_by < ? ORDER BY promised_ship_by, id LIMIT ?")
+        return jdbc.sql(
+                        "SELECT " + PO_COLS + " FROM supply_purchase_order"
+                                + " WHERE status IN ('PENDING', 'SUBMITTING', 'AWAITING_PAYMENT', 'AWAITING_FUNDS', 'NEEDS_ACTION',"
+                                + " 'ACCEPTED', 'IN_FULFILLMENT') AND promised_ship_by < ? ORDER BY promised_ship_by, id LIMIT ?")
                 .params(utc(now), limit)
                 .query(PurchaseOrderRepository::po)
                 .list();

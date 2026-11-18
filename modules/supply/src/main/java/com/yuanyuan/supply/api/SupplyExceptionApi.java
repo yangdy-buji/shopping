@@ -43,7 +43,12 @@ public interface SupplyExceptionApi {
 
     /** @param interceptSucceeded 只对 CANCEL_INTERCEPT 的 CLOSE，其余为空 */
     record ResolveCommand(
-            long exceptionId, int expectedVersion, Action action, String note, Boolean interceptSucceeded, long operatorId) {}
+            long exceptionId,
+            int expectedVersion,
+            Action action,
+            String note,
+            Boolean interceptSucceeded,
+            long operatorId) {}
 
     /**
      * @param refType PO / INBOX / CONNECTION / SHIPMENT / CANCEL / BINDING
