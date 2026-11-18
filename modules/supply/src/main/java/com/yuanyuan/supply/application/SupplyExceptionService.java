@@ -1,0 +1,210 @@
+package com.yuanyuan.supply.application;
+
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.spi.SpiException;
+import com.yuanyuan.spi.supply.CancelReason;
+import com.yuanyuan.spi.supply.SupplierCapability;
+import com.yuanyuan.spi.supply.SupplierOrderRef;
+import com.yuanyuan.supply.api.SupplyError;
+import com.yuanyuan.supply.api.SupplyExceptionApi;
+import com.yuanyuan.supply.domain.PurchaseOrderStatus;
+import com.yuanyuan.supply.infrastructure.ExceptionRepository;
+import com.yuanyuan.supply.infrastructure.ExceptionRepository.ExceptionRow;
+import com.yuanyuan.supply.infrastructure.InboxRepository;
+import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository;
+import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.CancelRow;
+import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.PoRow;
+import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.PoUpdate;
+import com.yuanyuan.supply.infrastructure.SupplierRepository;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** {@link SupplyExceptionApi} 的实现。工单结单与对象的处理在同一事务；换源前尽力在供应商侧取消未付款的订单（事务外，失败不阻止换源）。 */
+@Service
+class SupplyExceptionService implements SupplyExceptionApi {
+
+    private static final Logger log = LoggerFactory.getLogger(SupplyExceptionService.class);
+
+    private final ExceptionRepository repo;
+    private final PurchaseOrderRepository pos;
+    private final InboxRepository inbox;
+    private final SupplierRepository suppliers;
+    private final PurchaseOrderWriter writer;
+    private final CancelProcessor cancels;
+    private final SupplierCalls calls;
+    private final Clock clock;
+    private final TransactionTemplate tx;
+
+    SupplyExceptionService(
+            ExceptionRepository repo,
+            PurchaseOrderRepository pos,
+            InboxRepository inbox,
+            SupplierRepository suppliers,
+            PurchaseOrderWriter writer,
+            CancelProcessor cancels,
+            SupplierCalls calls,
+            Clock clock,
+            PlatformTransactionManager txm) {
+        this.repo = repo;
+        this.pos = pos;
+        this.inbox = inbox;
+        this.suppliers = suppliers;
+        this.writer = writer;
+        this.cancels = cancels;
+        this.calls = calls;
+        this.clock = clock;
+        this.tx = new TransactionTemplate(txm);
+    }
+
+    @Override
+    public List<ExceptionView> list(String status, String type, int limit) {
+        return repo.list(status, type, Math.max(1, Math.min(limit, 500))).stream()
+                .map(SupplyExceptionService::view)
+                .toList();
+    }
+
+    @Override
+    public ExceptionView get(long exceptionId) {
+        return view(find(exceptionId));
+    }
+
+    @Override
+    public ExceptionView claim(long exceptionId, int expectedVersion, long operatorId) {
+        find(exceptionId);
+        if (repo.claim(exceptionId, expectedVersion, operatorId, clock.instant()) == 0) {
+            throw new BizException(SupplyError.SUP_EXCEPTION_STATUS);
+        }
+        return get(exceptionId);
+    }
+
+    @Override
+    public ExceptionView resolve(ResolveCommand cmd) {
+        ExceptionRow e = find(cmd.exceptionId());
+        if (RESOLVED.equals(e.status()) || e.version() != cmd.expectedVersion() || cmd.action() == null) {
+            throw new BizException(SupplyError.SUP_EXCEPTION_STATUS);
+        }
+        if (cmd.action() == Action.SWITCH_SOURCE) {
+            PoRow po = poOf(e).orElseThrow(() -> new BizException(SupplyError.SUP_EXCEPTION_STATUS));
+            cancelUnpaidAtSupplier(po);
+        }
+        tx.executeWithoutResult(s -> {
+            switch (cmd.action()) {
+                case RETRY -> retry(e);
+                case SWITCH_SOURCE -> {
+                    PoRow po = poOf(e).orElseThrow();
+                    if (!writer.switchSource(po, cmd.note())) {
+                        throw new BizException(SupplyError.SUP_CONCURRENT_UPDATE);
+                    }
+                }
+                case CLOSE -> close(e, cmd);
+            }
+            if (repo.resolve(e.id(), e.version(), cmd.action().name(), cmd.note(), cmd.operatorId(), clock.instant()) == 0) {
+                throw new BizException(SupplyError.SUP_EXCEPTION_STATUS);
+            }
+        });
+        log.info("supply exception {} ({} {}:{}) resolved by {}: {}", e.id(), e.type(), e.refType(), e.refId(),
+                cmd.operatorId(), cmd.action());
+        return get(e.id());
+    }
+
+    private void retry(ExceptionRow e) {
+        Instant now = clock.instant();
+        switch (e.refType()) {
+            case SupplyExceptions.REF_PO -> {
+                PoRow po = poOf(e).orElseThrow(() -> new BizException(SupplyError.SUP_PO_NOT_FOUND));
+                PurchaseOrderStatus st = PurchaseOrderStatus.valueOf(po.status());
+                if (st == PurchaseOrderStatus.NEEDS_ACTION) {
+                    PoUpdate u = new PoUpdate(
+                            null, null, false, null, null, null, null, now, "RETRY", null, null, null, null, null, null,
+                            null);
+                    if (!writer.move(po, PurchaseOrderStatus.SUBMITTING, u)) {
+                        throw new BizException(SupplyError.SUP_CONCURRENT_UPDATE);
+                    }
+                } else if (st.inSubmitLoop()) {
+                    pos.reschedule(po.id(), po.status(), now, now);
+                } else {
+                    throw new BizException(SupplyError.SUP_EXCEPTION_STATUS);
+                }
+            }
+            case SupplyExceptions.REF_INBOX -> inbox.reset(Long.parseLong(e.refId()), now);
+            case SupplyExceptions.REF_CONNECTION -> suppliers.updateHealth(e.refId(), "UNKNOWN", null, now);
+            case SupplyExceptions.REF_CANCEL -> {
+                // 取消处理下一轮重新尝试（例如供应商刚开通了取消能力）
+            }
+            default -> throw new BizException(SupplyError.SUP_EXCEPTION_STATUS);
+        }
+    }
+
+    private void close(ExceptionRow e, ResolveCommand cmd) {
+        if (!SupplyExceptions.CANCEL_INTERCEPT.equals(e.type())) {
+            return;
+        }
+        if (cmd.interceptSucceeded() == null) {
+            throw new BizException(SupplyError.SUP_INVALID_ARGUMENT);
+        }
+        CancelRow r = pos.findCancel(e.refId()).orElseThrow(() -> new BizException(SupplyError.SUP_EXCEPTION_STATUS));
+        PoRow po = pos.findPo(r.poNo()).orElseThrow();
+        if (cmd.interceptSucceeded()) {
+            PurchaseOrderStatus st = PurchaseOrderStatus.valueOf(po.status());
+            Instant now = clock.instant();
+            List<PurchaseOrderStatus> path = st == PurchaseOrderStatus.AWAITING_FUNDS
+                    ? List.of(PurchaseOrderStatus.AWAITING_PAYMENT, PurchaseOrderStatus.CANCELLED)
+                    : List.of(PurchaseOrderStatus.CANCELLED);
+            if (st != PurchaseOrderStatus.CANCELLED
+                    && !writer.moveAlong(po, path, PurchaseOrderService.closed(now, "INTERCEPTED"))) {
+                throw new BizException(SupplyError.SUP_CONCURRENT_UPDATE);
+            }
+        }
+        cancels.resolve(r, po, cmd.interceptSucceeded(), "manual intercept");
+    }
+
+    /** 换源前：未付款且供应商支持付款前取消时，尽力取消供应商侧订单（失败只记日志）。 */
+    private void cancelUnpaidAtSupplier(PoRow po) {
+        if (po.extOrderId() == null
+                || !PurchaseOrderStatus.valueOf(po.status()).beforeAcceptance()
+                || !calls.declares(po.providerCode(), po.connectionId(), SupplierCapability.ORDER_CANCEL_BEFORE_PAYMENT)) {
+            return;
+        }
+        try {
+            calls.call(po.providerCode(), po.connectionId(), po.bizCode(), (p, ctx) -> p.orders()
+                    .cancel(ctx, SupplierOrderRef.of(po.extOrderId(), po.poNo()), CancelReason.SOURCE_SWITCHED));
+        } catch (SpiException ex) {
+            log.warn("purchase order {} cancel before switching failed: {}", po.poNo(), ex.kind());
+        }
+    }
+
+    private Optional<PoRow> poOf(ExceptionRow e) {
+        return SupplyExceptions.REF_PO.equals(e.refType()) ? pos.findPo(e.refId()) : Optional.empty();
+    }
+
+    private ExceptionRow find(long id) {
+        return repo.find(id).orElseThrow(() -> new BizException(SupplyError.SUP_EXCEPTION_NOT_FOUND));
+    }
+
+    static ExceptionView view(ExceptionRow r) {
+        return new ExceptionView(
+                r.id(),
+                r.supplierId(),
+                r.type(),
+                r.refType(),
+                r.refId(),
+                r.reasonCode(),
+                r.detail(),
+                r.assignee(),
+                r.status(),
+                r.resolution(),
+                r.resolveNote(),
+                r.slaDueAt(),
+                r.resolvedBy(),
+                r.resolvedAt(),
+                r.version(),
+                r.createdAt());
+    }
+}

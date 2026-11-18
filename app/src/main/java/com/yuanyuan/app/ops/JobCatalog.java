@@ -100,6 +100,10 @@ class JobCatalog {
             "supply.po-submit", // 平台 SPI S3：认领 + 条件更新，供应商按采购单号幂等
             "supply.inbox-consume", // 收件箱按去重键与状态推进，重跑只处理未处理的
             "supply.po-cancel", // 取消请求按状态推进，条件更新
+            "supply.po-reconcile", // 对账只补推进与补发缺失事件，按运单号幂等
+            "supply.webhook-health", // 只重新登记回调与开工单（未结工单去重）
+            "supply.stock-pull", // 想立刻补拉库存；游标按热度分层，同步按请求号幂等
+            "supply.sla-check", // 工单与延迟事件按未结工单去重
             "user.staff-reconcile", // 员工对账（变更 5-#785）：Passport 侧改完想立刻生效；applyMember 幂等
             "agent.ai-batch-poll"); // 平台 SPI N1：只查到期批次，结束用条件更新防重复入账与重复发事件
 

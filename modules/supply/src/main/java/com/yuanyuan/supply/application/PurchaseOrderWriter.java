@@ -316,12 +316,44 @@ public class PurchaseOrderWriter {
             return false;
         }
         log.info("purchase order {} rejected by {}: {}", po.poNo(), po.providerCode(), reasonCode);
-        if (SWITCHABLE.contains(reasonCode)) {
+        rerouteOrFail(po, reasonCode, excludeSupplier, SWITCHABLE.contains(reasonCode), now);
+        return true;
+    }
+
+    /**
+     * 人工换源（异常工单 SWITCH_SOURCE）：未受理的采购单沿允许的边作废（待充值经待付款），再排除已用过的绑定为同一发货单路由下一张；
+     * 没有可换的发 PurchaseOrderFailed(NO_SOURCE)。
+     */
+    public boolean switchSource(PoRow po, String note) {
+        PurchaseOrderStatus from = PurchaseOrderStatus.valueOf(po.status());
+        List<PurchaseOrderStatus> path = switch (from) {
+            case PENDING, AWAITING_PAYMENT, NEEDS_ACTION -> List.of(PurchaseOrderStatus.CANCELLED);
+            case AWAITING_FUNDS -> List.of(PurchaseOrderStatus.AWAITING_PAYMENT, PurchaseOrderStatus.CANCELLED);
+            default -> throw new com.yuanyuan.common.BizException(com.yuanyuan.supply.api.SupplyError.SUP_PO_ILLEGAL_TRANSITION);
+        };
+        Instant now = clock.instant();
+        PoUpdate last = new PoUpdate(
+                null, null, false, null, null, null, null, null, "SWITCH", note, "MANUAL_SWITCH", null, null, null, null,
+                now);
+        if (!moveAlong(po, path, last)) {
+            return false;
+        }
+        rerouteOrFail(po, "NO_SOURCE", false, true, now);
+        return true;
+    }
+
+    private void rerouteOrFail(PoRow po, String reasonCode, boolean excludeSupplier, boolean switchable, Instant now) {
+        if (switchable) {
             Set<Long> excludedBindings = new HashSet<>(pos.bindingsUsedByDelivery(po.deliveryNo()));
             Set<Long> excludedSuppliers = excludeSupplier ? Set.of(po.supplierId()) : Set.of();
             List<DemandLine> demand = pos.lines(po.id()).stream()
                     .map(l -> new DemandLine(l.itemId(), l.offerId(), l.orderQty()))
                     .toList();
+            int nextSeq = pos.allForDelivery(po.deliveryNo()).stream()
+                            .mapToInt(PoRow::routeSeq)
+                            .max()
+                            .orElse(po.routeSeq())
+                    + 1;
             Optional<PoRow> next = createRouted(
                     new RouteTemplate(
                             po.deliveryNo(),
@@ -337,16 +369,12 @@ public class PurchaseOrderWriter {
                             po.bizCode(),
                             po.rootPoNo()),
                     demand,
-                    po.routeSeq() + 1,
+                    nextSeq,
                     excludedBindings,
                     excludedSuppliers);
             if (next.isPresent()) {
-                log.info(
-                        "purchase order {} switched to {} ({})",
-                        po.poNo(),
-                        next.get().poNo(),
-                        reasonCode);
-                return true;
+                log.info("purchase order {} switched to {} ({})", po.poNo(), next.get().poNo(), reasonCode);
+                return;
             }
         }
         events.publishEvent(new PurchaseOrderFailed(
@@ -358,7 +386,6 @@ public class PurchaseOrderWriter {
                 po.orderNo(),
                 reasonCode,
                 po.bizCode()));
-        return true;
     }
 
     // ---------------------------------------------------------------- 路由建单

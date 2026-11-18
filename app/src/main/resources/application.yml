@@ -186,6 +186,10 @@ shop:
   analytics:
     # 短链对外前缀（go.{base}，平台 SPI K1）；为空时用买家站 /go/（本机端口方式经网关旧端口转发）
     go-base-url: ${ANALYTICS_GO_BASE_URL:}
+  supply:
+    # 货源供应商 webhook 的公网根地址（hooks.{base}，平台 SPI S3）：supply.webhook-health 重新登记回调时拼
+    # {webhook-base-url}/webhooks/supply/{provider}/{connection}；为空时不登记、只开工单
+    webhook-base-url: ${SUPPLY_WEBHOOK_BASE_URL:}
   admin:
     # 运营邮件里的后台链接（拒付、欺诈预警，迭代 4）
     base-url: ${ADMIN_BASE_URL:http://localhost:8001}

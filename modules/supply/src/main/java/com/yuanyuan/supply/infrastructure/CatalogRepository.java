@@ -406,6 +406,27 @@ public class CatalogRepository {
                 .list();
     }
 
+    /** 某供应商启用的绑定及其变体外部 id（库存拉取用）。 */
+    public record BoundVariant(BindingRow binding, String extVariantId) {}
+
+    public List<BoundVariant> activeBindingsOfSupplier(long supplierId) {
+        return jdbc.sql("SELECT b.id, b.supplier_id, b.offer_id, b.product_id, b.source_variant_id, b.pack_qty, b.priority,"
+                        + " b.warehouse_id, b.stock_cap, b.active, b.version, v.ext_variant_id"
+                        + " FROM supply_sku_binding b JOIN supply_source_variant v ON v.id = b.source_variant_id"
+                        + " WHERE b.supplier_id = ? AND b.active = 1 AND v.status = 'ACTIVE' ORDER BY b.id")
+                .param(supplierId)
+                .query((rs, i) -> new BoundVariant(binding(rs, i), rs.getString("ext_variant_id")))
+                .list();
+    }
+
+    public boolean productExists(long supplierId, String extProductId) {
+        return jdbc.sql("SELECT COUNT(*) FROM supply_source_product WHERE supplier_id = ? AND ext_product_id = ?")
+                        .params(supplierId, extProductId)
+                        .query(Long.class)
+                        .single()
+                > 0;
+    }
+
     /** 路由候选：这些 offer 的启用绑定，连同变体成本、变体与供应商是否可用。 */
     public record CandidateRow(
             long bindingId,

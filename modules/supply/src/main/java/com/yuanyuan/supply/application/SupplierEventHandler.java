@@ -6,7 +6,6 @@ import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.events.supply.SupplierCostChanged;
 import com.yuanyuan.events.supply.SupplierProductDelisted;
 import com.yuanyuan.events.supply.SupplierShipmentDelivered;
-import com.yuanyuan.events.supply.SupplierStockChanged;
 import com.yuanyuan.spi.supply.SupplierEvent;
 import com.yuanyuan.spi.supply.SupplierOrderRef;
 import com.yuanyuan.spi.supply.SupplierOrderStatus;
@@ -53,7 +52,7 @@ public class SupplierEventHandler {
     private final PurchaseOrderRepository pos;
     private final PurchaseOrderWriter writer;
     private final ShipmentRecorder shipments;
-    private final StockSyncer stock;
+    private final SourceStockApplier stockApplier;
     private final SupplyExceptions exceptions;
     private final SupplySettings settings;
     private final ApplicationEventPublisher events;
@@ -65,7 +64,7 @@ public class SupplierEventHandler {
             PurchaseOrderRepository pos,
             PurchaseOrderWriter writer,
             ShipmentRecorder shipments,
-            StockSyncer stock,
+            SourceStockApplier stockApplier,
             SupplyExceptions exceptions,
             SupplySettings settings,
             ApplicationEventPublisher events,
@@ -75,7 +74,7 @@ public class SupplierEventHandler {
         this.pos = pos;
         this.writer = writer;
         this.shipments = shipments;
-        this.stock = stock;
+        this.stockApplier = stockApplier;
         this.exceptions = exceptions;
         this.settings = settings;
         this.events = events;
@@ -119,37 +118,12 @@ public class SupplierEventHandler {
     // ---------------------------------------------------------------- 库存、成本、下架
 
     private String stockChanged(InboxRow row, SupplierEvent.StockChanged s) {
-        Instant now = clock.instant();
         int synced = 0;
         for (var level : s.levels()) {
-            Optional<VariantRow> v = catalog.findVariant(row.supplierId(), level.sourceVariantId());
-            if (v.isEmpty()) {
-                continue;
-            }
             Instant observed = level.observedAt() == null ? s.occurredAt() : level.observedAt();
-            catalog.upsertSourceStock(
-                    ids.nextId(),
-                    row.supplierId(),
-                    v.get().id(),
-                    level.warehouseCode() == null ? "" : level.warehouseCode(),
-                    "",
-                    Math.max(0, level.available()),
-                    observed,
-                    now);
-            long total = catalog.totalAvailable(v.get().id());
-            List<BindingRow> bindings = catalog.activeBindingsOfVariant(v.get().id());
-            synced += stock.sync(bindings, total, observed, row.dedupKey());
-            events.publishEvent(new SupplierStockChanged(
-                    DomainEvent.newEventId(),
-                    level.sourceVariantId(),
-                    now,
-                    row.supplierId(),
-                    v.get().id(),
-                    level.sourceVariantId(),
-                    total,
-                    observed,
-                    bindings.stream().map(BindingRow::offerId).distinct().toList(),
-                    SupplySettings.DROPSHIP_IDENTITY));
+            synced += Math.max(0, stockApplier.apply(
+                    row.supplierId(), level.sourceVariantId(), level.warehouseCode(), level.available(), observed,
+                    row.dedupKey()));
         }
         return synced == 0 ? "no bound offer" : null;
     }

@@ -125,6 +125,14 @@ public class InboxRepository {
                 .update();
     }
 
+    /** 失败的收件重新排队（异常工单重试）。 */
+    public void reset(long id, Instant now) {
+        jdbc.sql("UPDATE supply_inbox SET status = 'RECEIVED', attempt = 0, next_attempt_at = ?, processed_at = NULL,"
+                        + " version = version + 1 WHERE id = ? AND status = 'FAILED'")
+                .params(utc(now), id)
+                .update();
+    }
+
     /** 某连接各主题最近收到时间（健康看板与 webhook-health 用）。 */
     public record TopicSeen(String topic, Instant lastReceivedAt) {}
 
