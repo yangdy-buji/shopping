@@ -1,0 +1,37 @@
+# 旧平台客户端 StripeTaxClient（channel-tax，迁移前 github/main f9db4501）对同一组输入发出的请求，由一次性录制得到（平台 SPI 计划 M4，platform-spi #824）。
+# 每个请求：方法与路径（含查询串）、Idempotency-Key（没有为 -）、Authorization、表单原文（Spring FormHttpMessageConverter 编码）。
+
+REQ POST /v1/tax/calculations
+KEY -
+AUTH Bearer sk_test_wire
+BODY currency=usd&line_items%5B0%5D%5Bamount%5D=7428&line_items%5B0%5D%5Breference%5D=A&line_items%5B0%5D%5Btax_behavior%5D=exclusive&line_items%5B0%5D%5Bquantity%5D=1&line_items%5B0%5D%5Btax_code%5D=txcd_99999999&line_items%5B1%5D%5Bamount%5D=2786&line_items%5B1%5D%5Breference%5D=B&line_items%5B1%5D%5Btax_behavior%5D=exclusive&line_items%5B1%5D%5Bquantity%5D=2&line_items%5B1%5D%5Btax_code%5D=txcd_99999999&customer_details%5Baddress%5D%5Bline1%5D=1+Main+St&customer_details%5Baddress%5D%5Bcity%5D=Denver&customer_details%5Baddress%5D%5Bstate%5D=CO&customer_details%5Baddress%5D%5Bpostal_code%5D=80202&customer_details%5Baddress%5D%5Bcountry%5D=US&customer_details%5Baddress_source%5D=shipping&ship_from_details%5Baddress%5D%5Bline1%5D=10+Dock+Rd&ship_from_details%5Baddress%5D%5Bcity%5D=Ontario&ship_from_details%5Baddress%5D%5Bstate%5D=CA&ship_from_details%5Baddress%5D%5Bpostal_code%5D=91761&ship_from_details%5Baddress%5D%5Bcountry%5D=US&shipping_cost%5Bamount%5D=650&shipping_cost%5Btax_behavior%5D=exclusive&expand%5B%5D=line_items
+
+REQ POST /v1/tax/transactions/create_from_calculation
+KEY commit-taxcalc_1QCAgroup
+AUTH Bearer sk_test_wire
+BODY calculation=taxcalc_1QCAgroup&reference=S100&expand%5B%5D=line_items
+
+REQ GET /v1/tax/transactions/tax_1QTxn/line_items?limit=100
+KEY -
+AUTH Bearer sk_test_wire
+BODY 
+
+REQ GET /v1/tax/transactions/tax_1QTxn/line_items?limit=100&starting_after=tax_li_A
+KEY -
+AUTH Bearer sk_test_wire
+BODY 
+
+REQ POST /v1/tax/transactions/create_reversal
+KEY reverse-R1
+AUTH Bearer sk_test_wire
+BODY mode=partial&original_transaction=tax_1QTxn&reference=R1&line_items%5B0%5D%5Boriginal_line_item%5D=tax_li_B&line_items%5B0%5D%5Breference%5D=B&line_items%5B0%5D%5Bamount%5D=-1393&line_items%5B0%5D%5Bamount_tax%5D=-132&shipping_cost%5Bamount%5D=-650&shipping_cost%5Bamount_tax%5D=-14
+
+REQ POST /v1/tax/transactions/create_reversal
+KEY reverse-R2
+AUTH Bearer sk_test_wire
+BODY mode=full&original_transaction=tax_1QTxn&reference=R2
+
+REQ POST /v1/tax/transactions/create_reversal
+KEY reverse-AC-AC1
+AUTH Bearer sk_test_wire
+BODY mode=full&original_transaction=tax_1QTxn&reference=AC-AC1

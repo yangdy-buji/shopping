@@ -23,8 +23,6 @@ import com.yuanyuan.channel.tax.api.TaxProvider.GroupTax;
 import com.yuanyuan.channel.tax.api.TaxProvider.TaxAddress;
 import com.yuanyuan.channel.tax.api.TaxProvider.TaxQuote;
 import com.yuanyuan.channel.tax.api.TaxProvider.TaxReverseLine;
-import com.yuanyuan.channel.tax.infrastructure.StripeApiException;
-import com.yuanyuan.channel.tax.infrastructure.StripeTaxClient;
 import com.yuanyuan.channel.tax.infrastructure.TaxReversalMapper;
 import com.yuanyuan.channel.tax.infrastructure.TaxReversalRow;
 import com.yuanyuan.channel.tax.infrastructure.TaxTransactionMapper;
@@ -52,7 +50,7 @@ class TaxProviderServiceTest {
     final Map<String, String> config = new HashMap<>();
     final SysConfig sysConfig = key -> Optional.ofNullable(config.get(key));
     final AtomicBoolean stripeFlag = new AtomicBoolean(true);
-    final StripeTaxClient stripe = mock(StripeTaxClient.class);
+    final TaxEngine stripe = mock(TaxEngine.class);
     final TaxTransactionMapper txns = mock(TaxTransactionMapper.class);
     final TaxReversalMapper reversals = mock(TaxReversalMapper.class);
     final AtomicLong ids = new AtomicLong(1);
@@ -69,7 +67,7 @@ class TaxProviderServiceTest {
         service = service(Optional.of(stripe));
     }
 
-    TaxProviderService service(Optional<StripeTaxClient> client) {
+    TaxProviderService service(Optional<TaxEngine> client) {
         return new TaxProviderService(
                 client,
                 new TaxSettings(sysConfig, json),
@@ -92,6 +90,26 @@ class TaxProviderServiceTest {
                 Instant.parse("2027-02-18T00:00:00Z"));
     }
 
+    /**
+     * 迁移前测试用 {@code new StripeApiException(status, type, code, message, cause)} 造引擎失败；平台不再有 Stripe 客户端（平台 SPI 计划 M4），
+     * 这里按旧的状态位语义（unavailable / outage / addressInvalid）造同样含义的 {@link TaxEngineException}，用例与断言不变。
+     */
+    static TaxEngineException stripeError(int status, String type, String code, String message, Throwable cause) {
+        boolean unavailable = status == 0 || status == 401 || status == 403 || status == 429 || status >= 500;
+        boolean inconsistent = "inconsistent_response".equals(type);
+        boolean addressInvalid =
+                code != null && (code.endsWith("location_invalid") || code.endsWith("address_invalid"));
+        TaxEngineException.Kind kind = addressInvalid
+                ? TaxEngineException.Kind.ADDRESS_INVALID
+                : unavailable ? TaxEngineException.Kind.UNAVAILABLE : TaxEngineException.Kind.REJECTED;
+        return new TaxEngineException(
+                kind,
+                unavailable && !inconsistent,
+                type,
+                "stripe " + status + " " + type + "/" + code + ": " + message,
+                cause);
+    }
+
     @Test
     void stripeForAllGroupsAddsRuleFees() {
         when(stripe.calculate(any(), eq(caGroup()))).thenReturn(stripeResult("1-CA", "taxcalc_ca"));
@@ -107,8 +125,7 @@ class TaxProviderServiceTest {
     @Test
     void unavailableOrRejectedGroupFallsBackAndIsMarked() {
         config.put(TaxSettings.STRIPE_COOLDOWN, "0"); // 只看单次计价的分组降级（冷却见下一组用例）
-        when(stripe.calculate(any(), eq(caGroup())))
-                .thenThrow(new StripeApiException(0, "network", null, "timeout", null));
+        when(stripe.calculate(any(), eq(caGroup()))).thenThrow(stripeError(0, "network", null, "timeout", null));
         when(stripe.calculate(any(), eq(njGroup()))).thenReturn(stripeResult("1-NJ", "taxcalc_nj"));
         TaxQuote mixed = service.quote(request(DENVER, caGroup(), njGroup()));
         assertThat(mixed.provider()).isEqualTo("MIXED");
@@ -118,7 +135,7 @@ class TaxProviderServiceTest {
         assertThat(mixed.groups().get(0).taxByLine()).containsEntry("A", Money.usd("2.15"));
 
         when(stripe.calculate(any(), any()))
-                .thenThrow(new StripeApiException(400, "invalid_request_error", "parameter_invalid", "x", null));
+                .thenThrow(stripeError(400, "invalid_request_error", "parameter_invalid", "x", null));
         TaxQuote fallback = service.quote(request(DENVER, caGroup()));
         assertThat(fallback.provider()).isEqualTo("FALLBACK");
     }
@@ -128,7 +145,7 @@ class TaxProviderServiceTest {
         io.micrometer.core.instrument.simple.SimpleMeterRegistry registry =
                 new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
         service.setMeterRegistry(registry);
-        when(stripe.calculate(any(), any())).thenThrow(new StripeApiException(0, "network", null, "timeout", null));
+        when(stripe.calculate(any(), any())).thenThrow(stripeError(0, "network", null, "timeout", null));
         service.quote(request(DENVER, caGroup()));
         stripeFlag.set(false);
         service.quote(request(DENVER, caGroup()));
@@ -181,7 +198,7 @@ class TaxProviderServiceTest {
     void outageStartsCooldownThenStripeIsCalledAgain() {
         MutableClock clock = new MutableClock();
         TaxProviderService svc = service(clock);
-        when(stripe.calculate(any(), any())).thenThrow(new StripeApiException(0, "network", null, "timeout", null));
+        when(stripe.calculate(any(), any())).thenThrow(stripeError(0, "network", null, "timeout", null));
         TaxQuote first = svc.quote(request(DENVER, caGroup(), njGroup()));
         assertThat(first.provider()).isEqualTo("FALLBACK");
         verify(stripe, org.mockito.Mockito.times(1)).calculate(any(), any()); // 第二个分组没有再等超时
@@ -201,7 +218,7 @@ class TaxProviderServiceTest {
         MutableClock clock = new MutableClock();
         TaxProviderService svc = service(clock);
         config.put(TaxSettings.STRIPE_COOLDOWN, "PT10S");
-        when(stripe.calculate(any(), any())).thenThrow(new StripeApiException(503, "api_error", null, "down", null));
+        when(stripe.calculate(any(), any())).thenThrow(stripeError(503, "api_error", null, "down", null));
         svc.quote(request(DENVER, caGroup()));
         // 冷却中 + 降级关闭：照常拒绝结算（gap_flows TAX 第二段）
         config.put(TaxSettings.FALLBACK_ENABLED, "false");
@@ -227,10 +244,9 @@ class TaxProviderServiceTest {
         MutableClock clock = new MutableClock();
         TaxProviderService svc = service(clock);
         when(stripe.calculate(any(), any()))
-                .thenThrow(new StripeApiException(400, "invalid_request_error", "parameter_invalid", "x", null))
-                .thenThrow(new StripeApiException(
-                        400, "invalid_request_error", "customer_tax_location_invalid", "bad", null))
-                .thenThrow(new StripeApiException(0, "inconsistent_response", null, "mismatch", null))
+                .thenThrow(stripeError(400, "invalid_request_error", "parameter_invalid", "x", null))
+                .thenThrow(stripeError(400, "invalid_request_error", "customer_tax_location_invalid", "bad", null))
+                .thenThrow(stripeError(0, "inconsistent_response", null, "mismatch", null))
                 .thenReturn(stripeResult("1-CA", "taxcalc_ca"));
         svc.quote(request(DENVER, caGroup()));
         assertThatThrownBy(() -> svc.quote(request(DENVER, caGroup()))).isInstanceOf(BizException.class);
@@ -238,11 +254,11 @@ class TaxProviderServiceTest {
         assertThat(svc.quote(request(DENVER, caGroup())).provider()).isEqualTo("STRIPE_TAX");
 
         org.mockito.Mockito.reset(stripe);
-        when(stripe.calculate(any(), any())).thenThrow(new StripeApiException(0, "network", null, "timeout", null));
+        when(stripe.calculate(any(), any())).thenThrow(stripeError(0, "network", null, "timeout", null));
         svc.quote(request(DENVER, caGroup()));
         when(txns.selectOne(any())).thenReturn(txnRow("PENDING"));
         when(stripe.createTransaction("taxcalc_1", "S100"))
-                .thenReturn(new StripeTaxClient.Transaction("tax_1", List.of(), Money.usd("0"), Money.usd("0")));
+                .thenReturn(new TaxEngine.Transaction("tax_1", List.of(), Money.usd("0"), Money.usd("0")));
         svc.commit("taxcalc_1", "S100");
         verify(stripe).createTransaction("taxcalc_1", "S100");
     }
@@ -284,8 +300,7 @@ class TaxProviderServiceTest {
         assertThatThrownBy(() -> service.quote(request(new TaxAddress("1", null, "X", null, "1", "US"), caGroup())))
                 .isInstanceOf(BizException.class);
         when(stripe.calculate(any(), any()))
-                .thenThrow(new StripeApiException(
-                        400, "invalid_request_error", "customer_tax_location_invalid", "bad", null));
+                .thenThrow(stripeError(400, "invalid_request_error", "customer_tax_location_invalid", "bad", null));
         assertThatThrownBy(() -> service.quote(request(DENVER, caGroup())))
                 .isInstanceOfSatisfying(
                         BizException.class,
@@ -311,10 +326,9 @@ class TaxProviderServiceTest {
     void commitIsIdempotentAndClassifiesErrors() {
         when(txns.selectOne(any())).thenReturn(txnRow("PENDING"));
         when(stripe.createTransaction("taxcalc_1", "S100"))
-                .thenReturn(new StripeTaxClient.Transaction(
+                .thenReturn(new TaxEngine.Transaction(
                         "tax_1",
-                        List.of(new StripeTaxClient.TransactionLine(
-                                "A", "tax_li_A", Money.usd("74.28"), Money.usd("7.06"))),
+                        List.of(new TaxEngine.TransactionLine("A", "tax_li_A", Money.usd("74.28"), Money.usd("7.06"))),
                         Money.usd("6.50"),
                         Money.usd("0.14")));
         service.commit("taxcalc_1", "S100");
@@ -336,13 +350,13 @@ class TaxProviderServiceTest {
 
         when(txns.selectOne(any())).thenReturn(txnRow("PENDING"));
         when(stripe.createTransaction("taxcalc_x", "S100"))
-                .thenThrow(new StripeApiException(503, "api_error", null, "down", null));
+                .thenThrow(stripeError(503, "api_error", null, "down", null));
         assertThatThrownBy(() -> service.commit("taxcalc_x", "S100"))
                 .isInstanceOfSatisfying(
                         BizException.class,
                         e -> assertThat(e.code()).isEqualTo(TaxError.CHANNEL_TAX_UNAVAILABLE.code()));
         when(stripe.createTransaction("taxcalc_old", "S100"))
-                .thenThrow(new StripeApiException(404, "invalid_request_error", "resource_missing", "gone", null));
+                .thenThrow(stripeError(404, "invalid_request_error", "resource_missing", "gone", null));
         assertThatThrownBy(() -> service.commit("taxcalc_old", "S100"))
                 .isInstanceOfSatisfying(
                         BizException.class,
@@ -392,8 +406,7 @@ class TaxProviderServiceTest {
                         eq("tax_1"),
                         eq("R2"),
                         eq(false),
-                        eq(List.of(new StripeTaxClient.ReversalLine(
-                                "tax_li_B", "B", Money.usd("13.93"), Money.usd("1.32")))),
+                        eq(List.of(new TaxEngine.ReversalLine("tax_li_B", "B", Money.usd("13.93"), Money.usd("1.32")))),
                         eq(Money.zero()),
                         eq(Money.zero()));
 
@@ -443,14 +456,14 @@ class TaxProviderServiceTest {
 
         when(reversals.selectOne(any())).thenReturn(null, reversalRow("PENDING"), null, reversalRow("PENDING"));
         when(stripe.createReversal(anyString(), eq("R4"), anyBoolean(), anyList(), any(), any()))
-                .thenThrow(new StripeApiException(0, "network", null, "timeout", null));
+                .thenThrow(stripeError(0, "network", null, "timeout", null));
         assertThatThrownBy(() -> service.reverse(
                         "S100", "R4", List.of(new TaxReverseLine("A", Money.usd("1"), Money.usd("0.10")))))
                 .isInstanceOfSatisfying(
                         BizException.class,
                         e -> assertThat(e.code()).isEqualTo(TaxError.CHANNEL_TAX_UNAVAILABLE.code()));
         when(stripe.createReversal(anyString(), eq("R5"), anyBoolean(), anyList(), any(), any()))
-                .thenThrow(new StripeApiException(400, "invalid_request_error", "amount_too_large", "x", null));
+                .thenThrow(stripeError(400, "invalid_request_error", "amount_too_large", "x", null));
         assertThatThrownBy(() -> service.reverse(
                         "S100", "R5", List.of(new TaxReverseLine("A", Money.usd("1"), Money.usd("0.10")))))
                 .isInstanceOfSatisfying(
@@ -542,7 +555,7 @@ class TaxProviderServiceTest {
         when(stripe.createReversal(eq("tax_1"), eq("AC-AC1"), eq(true), anyList(), any(), any()))
                 .thenReturn("taxrv_1");
         when(stripe.createTransaction("taxcalc_new", "S100"))
-                .thenReturn(new StripeTaxClient.Transaction("tax_2", List.of(), Money.usd("4.49"), Money.zero()));
+                .thenReturn(new TaxEngine.Transaction("tax_2", List.of(), Money.usd("4.49"), Money.zero()));
         service.adjust("S100", "AC1", adjustRequest());
         // 整笔冲回记录的应税额 = 行合计 + 运费，税额 = 行税合计 + 运费税
         verify(reversals)
@@ -573,7 +586,7 @@ class TaxProviderServiceTest {
         when(txns.selectOne(any())).thenReturn(txnRow("COMMITTED"), null, pending);
         when(txns.selectById(7L)).thenReturn(txnRow("COMMITTED"));
         when(stripe.createTransaction("taxcalc_new2", "S100"))
-                .thenReturn(new StripeTaxClient.Transaction("tax_3", List.of(), Money.zero(), Money.zero()));
+                .thenReturn(new TaxEngine.Transaction("tax_3", List.of(), Money.zero(), Money.zero()));
         service.adjust("S100", "AC1", adjustRequest());
         verify(txns).markReversed(eq(7L), any());
         verify(stripe).createTransaction("taxcalc_new2", "S100");
@@ -595,7 +608,7 @@ class TaxProviderServiceTest {
         verify(stripe, never()).createReversal(anyString(), anyString(), anyBoolean(), anyList(), any(), any());
         when(stripe.calculate(any(), any())).thenReturn(stripeResult("S100", "taxcalc_9"));
         when(stripe.createReversal(anyString(), anyString(), anyBoolean(), anyList(), any(), any()))
-                .thenThrow(new StripeApiException(503, "api_error", null, "down", null));
+                .thenThrow(stripeError(503, "api_error", null, "down", null));
         when(reversals.selectOne(any())).thenReturn(null, reversalRow("PENDING"));
         assertThatThrownBy(() -> service.adjust("S100", "AC2", adjustRequest())).isInstanceOf(BizException.class);
     }

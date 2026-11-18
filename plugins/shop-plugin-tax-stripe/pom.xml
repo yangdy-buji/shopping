@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.yuanyuan</groupId>
+    <artifactId>shop-plugins-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>shop-plugin-tax-stripe</artifactId>
+  <name>shop-plugin-tax-stripe</name>
+  <description>Stripe Tax 接入包（平台 SPI 计划 M4）：实现 shop-spi-tax 的 TaxEngineProvider（code stripe-tax）；REST 客户端用 JDK HttpClient，Jackson 是包的私有依赖</description>
+
+  <properties>
+    <plugin.code>tax-stripe</plugin.code>
+  </properties>
+
+  <dependencies>
+    <!-- 契约与框架由平台提供：一律 provided，不进 lib/ -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-tax</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>bmf</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-context</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-api</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <!-- 私有依赖：列进下方 privateArtifacts 才进 lib/ -->
+    <dependency>
+      <groupId>tools.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>com.yuanyuan</groupId>
+        <artifactId>bmf-repackage-maven-plugin</artifactId>
+        <configuration>
+          <pluginType>connector</pluginType>
+          <spiRequires>
+            <spiRequire>shop-spi-tax:[1.0,2.0)</spiRequire>
+          </spiRequires>
+          <!-- 税不是关键能力：包加载失败时平台按备用税率估算（平台默认实现），应用照常启动 -->
+          <critical>false</critical>
+          <!-- 以本模块 dependency:tree 为准（Jackson 3 带 jackson-core 与 2.x 的 jackson-annotations） -->
+          <privateArtifacts>
+            <privateArtifact>tools.jackson.core:jackson-databind</privateArtifact>
+            <privateArtifact>tools.jackson.core:jackson-core</privateArtifact>
+            <privateArtifact>com.fasterxml.jackson.core:jackson-annotations</privateArtifact>
+          </privateArtifacts>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

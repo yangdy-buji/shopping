@@ -46,6 +46,17 @@ class ArchitectureRulesTest {
                 .anyMatch(d -> d.startsWith("扩展实现只能放在扩展点所属的模块"));
     }
 
+    /** 平台 SPI 计划 M4：Stripe Tax 适配器不在平台（夹具 {@code fixture.arch.channel.tax.StripeTaxClient} 违规）。 */
+    @Test
+    void stripeTaxAdapterIsNotOnThePlatform() {
+        JavaClasses fixture = new ClassFileImporter().importPackages("fixture.arch");
+        ArchRule rule = ArchitectureRules.forRoot("fixture.arch").stream()
+                .filter(r -> r.getDescription().startsWith("Stripe Tax 的渠道实现类不在平台"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(rule.evaluate(fixture).getFailureReport().toString()).contains("StripeTaxClient");
+    }
+
     @Test
     void stripeSdkAndChannelImplementationsOnlyInTheLegacyPackage() {
         JavaClasses fixture = new ClassFileImporter().importPackages("fixture.arch");

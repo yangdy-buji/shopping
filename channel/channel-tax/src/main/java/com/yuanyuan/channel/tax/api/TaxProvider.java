@@ -8,7 +8,8 @@ import java.util.Map;
 
 /**
  * 税务 SPI（交易“计价流水线”TaxProvider；总纲 §3 调用矩阵：交易 → 渠道（税务）quote / commit / reverse）。只被交易调用。
- * 一期 Stripe Tax 适配（保留 Avalara 扩展位）；引擎超时（3 秒、重试 1 次）或不可用时按州基础税率（sys_config，州 + 邮编前缀）估算，
+ * 引擎经平台 SPI 运行时调用税务接入包（一期 Stripe Tax，{@code plugins/shop-plugin-tax-stripe}，平台 SPI 计划 M4）；引擎超时（1.5 秒、重试 1 次）、
+ * 不可用、熔断打开或包被停用时按州基础税率（sys_config，州 + 邮编前缀；平台默认实现）估算，
  * 返回 estimated = true，不拒单（非功能与安全基线 §4；迭代 2 决定 #2）。
  *
  * <p>与设计的差异（变更 #12、#13）：设计把 SPI 放在交易 infrastructure，按调用矩阵与 ArchUnit 放在本模块；Stripe Tax 一次计算只有一个发货地，

@@ -4,10 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.channel.tax.api.TaxError;
 import com.yuanyuan.channel.tax.api.TaxProvider;
 import com.yuanyuan.channel.tax.domain.FallbackRates;
-import com.yuanyuan.channel.tax.domain.FallbackTaxCalculator;
 import com.yuanyuan.channel.tax.domain.RegulatoryFees;
-import com.yuanyuan.channel.tax.infrastructure.StripeApiException;
-import com.yuanyuan.channel.tax.infrastructure.StripeTaxClient;
 import com.yuanyuan.channel.tax.infrastructure.TaxReversalMapper;
 import com.yuanyuan.channel.tax.infrastructure.TaxReversalRow;
 import com.yuanyuan.channel.tax.infrastructure.TaxTransactionMapper;
@@ -38,10 +35,12 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 
 /**
- * {@link TaxProvider} 实现：选择 Stripe Tax 或降级估算，并负责提交 / 冲回的幂等落库。
+ * {@link TaxProvider} 实现：选择税务引擎或降级估算，并负责提交 / 冲回的幂等落库。税务交易表、冷却期、州规定费用都留在平台这一层；
+ * 引擎经 {@link TaxEngine}（{@link SpiTaxEngine} 经运行时调用接入包 {@code tax-stripe}，平台 SPI 计划 M4），降级经 {@link FallbackTaxEngineProvider}
+ * （备用税率表，平台默认实现，进程内直接调用）。
  *
  * <ul>
- *   <li>选择：配置了 Stripe 密钥且功能开关 {@value #STRIPE_FLAG} 打开时按分组调 Stripe Tax；超时 / 不可用 / 响应异常时该分组降级为
+ *   <li>选择：配置了引擎密钥且功能开关 {@value #STRIPE_FLAG} 打开时按分组调引擎；超时 / 不可用 / 熔断打开 / 包被停用 / 响应异常时该分组降级为
  *       州基础税率估算（estimated = true，无 calculationId）。降级被关闭（运行参数 tax.fallback.enabled = false）时抛
  *       CHANNEL_TAX_UNAVAILABLE；地址无法定位税区抛 CHANNEL_TAX_ADDRESS_INVALID。</li>
  *   <li>冷却（UAT E32，变更 iteration-5 #751）：计价时 Stripe Tax 不可用（超时、5xx、熔断打开）后，{@link TaxSettings#stripeCooldown()}
@@ -70,7 +69,8 @@ public class TaxProviderService implements TaxProvider {
 
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
 
-    private final Optional<StripeTaxClient> stripe;
+    private final Optional<TaxEngine> stripe;
+    private final FallbackTaxEngineProvider fallback;
     private final TaxSettings settings;
     private final FeatureFlags flags;
     private final TaxTransactionMapper transactions;
@@ -83,7 +83,7 @@ public class TaxProviderService implements TaxProvider {
     private volatile long stripeCoolingUntil;
 
     public TaxProviderService(
-            Optional<StripeTaxClient> stripe,
+            Optional<TaxEngine> stripe,
             TaxSettings settings,
             FeatureFlags flags,
             TaxTransactionMapper transactions,
@@ -92,6 +92,7 @@ public class TaxProviderService implements TaxProvider {
             JsonMapper json,
             Clock clock) {
         this.stripe = stripe;
+        this.fallback = new FallbackTaxEngineProvider(settings);
         this.settings = settings;
         this.flags = flags;
         this.transactions = transactions;
@@ -115,7 +116,7 @@ public class TaxProviderService implements TaxProvider {
             throw new BizException(
                     TaxError.CHANNEL_TAX_ADDRESS_INVALID, TaxError.CHANNEL_TAX_ADDRESS_INVALID.defaultMessage());
         }
-        FallbackRates rates = settings.fallbackRates();
+        FallbackRates rates = fallback.rates();
         boolean useStripe = stripe.isPresent() && flags.isOn(STRIPE_FLAG);
         boolean anyEstimated = false;
         boolean anyStripe = false;
@@ -127,7 +128,7 @@ public class TaxProviderService implements TaxProvider {
                     throw new BizException(
                             TaxError.CHANNEL_TAX_UNAVAILABLE, TaxError.CHANNEL_TAX_UNAVAILABLE.defaultMessage());
                 }
-                gt = FallbackTaxCalculator.quote(request.shipTo(), g, rates);
+                gt = fallback.calculate(request.shipTo(), g, rates);
                 anyEstimated = true;
                 if (meters != null) {
                     meters.counter("shop_tax_fallback", "stripe_enabled", String.valueOf(useStripe))
@@ -166,7 +167,7 @@ public class TaxProviderService implements TaxProvider {
         }
         try {
             return stripe.orElseThrow().calculate(request, g);
-        } catch (StripeApiException e) {
+        } catch (TaxEngineException e) {
             if (e.addressInvalid()) {
                 throw new BizException(
                         TaxError.CHANNEL_TAX_ADDRESS_INVALID, TaxError.CHANNEL_TAX_ADDRESS_INVALID.defaultMessage(), e);
@@ -190,7 +191,7 @@ public class TaxProviderService implements TaxProvider {
         if (calculationId == null || calculationId.isBlank()) {
             throw new IllegalArgumentException("calculationId is required (estimated orders are re-quoted first)");
         }
-        StripeTaxClient client = stripe.orElseThrow(TaxProviderService::unavailable);
+        TaxEngine client = stripe.orElseThrow(TaxProviderService::unavailable);
         transactions.insertPending(ids.nextId(), calculationId, orderNo, PROVIDER_STRIPE, "USD", now());
         TaxTransactionRow row =
                 transactions.selectOne(new QueryWrapper<TaxTransactionRow>().eq("calculation_id", calculationId));
@@ -204,10 +205,10 @@ public class TaxProviderService implements TaxProvider {
             }
             return;
         }
-        StripeTaxClient.Transaction txn;
+        TaxEngine.Transaction txn;
         try {
             txn = client.createTransaction(calculationId, orderNo);
-        } catch (StripeApiException e) {
+        } catch (TaxEngineException e) {
             if (e.unavailable()) {
                 throw new BizException(
                         TaxError.CHANNEL_TAX_UNAVAILABLE,
@@ -220,7 +221,7 @@ public class TaxProviderService implements TaxProvider {
                     e);
         }
         ArrayNode lines = json.createArrayNode();
-        for (StripeTaxClient.TransactionLine l : txn.lines()) {
+        for (TaxEngine.TransactionLine l : txn.lines()) {
             lines.addObject()
                     .put("reference", l.reference())
                     .put("lineItemId", l.lineItemId())
@@ -253,8 +254,8 @@ public class TaxProviderService implements TaxProvider {
                     TaxError.CHANNEL_TAX_UNAVAILABLE,
                     MessageText.variant(TaxError.CHANNEL_TAX_UNAVAILABLE, "noCommittedTaxTransactionFor"));
         }
-        StripeTaxClient client = stripe.orElseThrow(TaxProviderService::unavailable);
-        Map<String, StripeTaxClient.TransactionLine> committed = committedLines(txn);
+        TaxEngine client = stripe.orElseThrow(TaxProviderService::unavailable);
+        Map<String, TaxEngine.TransactionLine> committed = committedLines(txn);
         ReversalPlan plan = plan(lines, committed);
         boolean full = isFullReversal(orderNo, txn, committed, plan);
 
@@ -274,7 +275,7 @@ public class TaxProviderService implements TaxProvider {
         try {
             reversalId = client.createReversal(
                     txn.providerTxnId, refundNo, full, plan.lines(committed), plan.shipAmount(), plan.shipTax());
-        } catch (StripeApiException e) {
+        } catch (TaxEngineException e) {
             if (e.unavailable()) {
                 throw new BizException(
                         TaxError.CHANNEL_TAX_UNAVAILABLE,
@@ -295,16 +296,15 @@ public class TaxProviderService implements TaxProvider {
     record ReversalPlan(
             Map<String, Money[]> byRef, Money shipAmount, Money shipTax, Money totalTaxable, Money totalTax) {
 
-        List<StripeTaxClient.ReversalLine> lines(Map<String, StripeTaxClient.TransactionLine> committed) {
-            List<StripeTaxClient.ReversalLine> out = new ArrayList<>();
-            byRef.forEach((ref, amounts) -> out.add(
-                    new StripeTaxClient.ReversalLine(committed.get(ref).lineItemId(), ref, amounts[0], amounts[1])));
+        List<TaxEngine.ReversalLine> lines(Map<String, TaxEngine.TransactionLine> committed) {
+            List<TaxEngine.ReversalLine> out = new ArrayList<>();
+            byRef.forEach((ref, amounts) ->
+                    out.add(new TaxEngine.ReversalLine(committed.get(ref).lineItemId(), ref, amounts[0], amounts[1])));
             return out;
         }
     }
 
-    private static ReversalPlan plan(
-            List<TaxReverseLine> lines, Map<String, StripeTaxClient.TransactionLine> committed) {
+    private static ReversalPlan plan(List<TaxReverseLine> lines, Map<String, TaxEngine.TransactionLine> committed) {
         Map<String, Money[]> byRef = new LinkedHashMap<>();
         Money shipAmount = Money.zero();
         Money shipTax = Money.zero();
@@ -333,7 +333,7 @@ public class TaxProviderService implements TaxProvider {
     private boolean isFullReversal(
             String orderNo,
             TaxTransactionRow txn,
-            Map<String, StripeTaxClient.TransactionLine> committed,
+            Map<String, TaxEngine.TransactionLine> committed,
             ReversalPlan plan) {
         boolean priorReversal = reversals.selectCount(new QueryWrapper<TaxReversalRow>()
                         .eq("order_no", orderNo)
@@ -350,13 +350,13 @@ public class TaxProviderService implements TaxProvider {
     }
 
     /** 已提交交易保存的各行（commit 时写入 line_items JSON：reference、Stripe 行号、应税额、税额），按 reference 索引。 */
-    private Map<String, StripeTaxClient.TransactionLine> committedLines(TaxTransactionRow txn) {
-        Map<String, StripeTaxClient.TransactionLine> committed = new LinkedHashMap<>();
+    private Map<String, TaxEngine.TransactionLine> committedLines(TaxTransactionRow txn) {
+        Map<String, TaxEngine.TransactionLine> committed = new LinkedHashMap<>();
         for (JsonNode n : json.readTree(txn.lineItems == null ? "[]" : txn.lineItems)) {
             String ref = n.path("reference").asString("");
             committed.put(
                     ref,
-                    new StripeTaxClient.TransactionLine(
+                    new TaxEngine.TransactionLine(
                             ref,
                             n.path("lineItemId").asString(""),
                             Money.usd(n.path("amount").asString("0")),
@@ -399,11 +399,11 @@ public class TaxProviderService implements TaxProvider {
         if (g.calculationId().equals(txn.calculationId)) {
             return q;
         }
-        StripeTaxClient client = stripe.orElseThrow(TaxProviderService::unavailable);
+        TaxEngine client = stripe.orElseThrow(TaxProviderService::unavailable);
         // 整笔冲回：应税额与税额为原交易各行合计 + 运费（与 reverse 记录口径一致）
         Money taxable = money(txn.shippingAmount);
         Money taxTotal = money(txn.shippingTax);
-        for (StripeTaxClient.TransactionLine l : committedLines(txn).values()) {
+        for (TaxEngine.TransactionLine l : committedLines(txn).values()) {
             taxable = taxable.plus(l.amount());
             taxTotal = taxTotal.plus(l.amountTax());
         }
@@ -413,7 +413,7 @@ public class TaxProviderService implements TaxProvider {
         String reversalId;
         try {
             reversalId = client.createReversal(txn.providerTxnId, reference, true, List.of(), null, null);
-        } catch (StripeApiException e) {
+        } catch (TaxEngineException e) {
             throw new BizException(
                     TaxError.CHANNEL_TAX_UNAVAILABLE,
                     MessageText.variant(TaxError.CHANNEL_TAX_UNAVAILABLE, "taxReversalForAddressChange"),

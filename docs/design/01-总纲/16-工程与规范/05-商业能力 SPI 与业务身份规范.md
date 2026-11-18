@@ -368,7 +368,7 @@ shop:
     identities:
       2c:
         capabilities:
-          tax:       { provider: stripe-tax }
+          tax:       { providers: [stripe-tax], settings: { stripe-tax: { connection: stripe-tax-main } } }   # M4 实际写法
           messaging: { providers: [ses, twilio] }
       vsmall.2c:
         capabilities:
@@ -424,7 +424,7 @@ shop:
 | 现有 15 个左右扩展实现（大件拆单、锂电池指示等） | 属于某个场景的归入场景包，其余归入「平台默认包」，随平台一起构建，挂在根身份（R3：13 个生产实现已全部注册为平台默认包；R4：大件、礼品、锂电池的 5 个实现移入场景包 `scenes/shop-scene-*`，平台默认包剩 8 个） | 它们是平台通用规则 |
 | `PaymentProvider` 与 Stripe、PayPal 实现 | `shop-spi-payment` 加 `shop-plugin-payment-stripe`、`-paypal` | 接口拆端口；`stripe-java` 移出平台 classpath；熔断包装类删除。M5 实现（platform-spi #840–#851）：旧实现暂放 `channel-payment-legacy` 并由开关 `spi.cutover.payment` 切换，staging 一周后由 MC 删除；接入包的包名为 `com.yuanyuan.plugin.paymentstripe` / `paymentpaypal`（包根按第一段区分） |
 | `LogisticsProvider` 与 EasyPost | `shop-spi-logistics` 加 `shop-plugin-logistics-easypost` | 已有能力声明，改动最小 |
-| `TaxProvider` 与 Stripe Tax | `shop-spi-tax` 加 `shop-plugin-tax-stripe` | 补 `descriptor()`；备用税率表作为平台默认实现保留 |
+| `TaxProvider` 与 Stripe Tax | `shop-spi-tax` 加 `shop-plugin-tax-stripe` | 补 `descriptor()`；备用税率表作为平台默认实现保留。M4 实现（platform-spi #820–#829）：契约 `TaxEngineProvider`（计算端口必备、交易端口可选），领域模块调用的 `TaxProvider` 门面签名不变；不保留旧实现、无切换开关（总控决定 W5-1）；包 code `tax-stripe`、提供方 code `stripe-tax`（= 熔断名），包名 `com.yuanyuan.plugin.taxstripe`；备用税率表不经运行时、由平台直接调用（`FallbackTaxEngineProvider`），包被停用、加载失败、熔断打开或引擎不可用时照样收单；绑定写在 `capabilities.tax.providers` 列表（同支付），不是上面示例的 `provider` 单值 |
 | `ChannelProvider`（SES、Twilio）、`SupportProvider` | `shop-spi-messaging`、`shop-spi-support` 加对应业务包 | — |
 | 供应链、选品、引流设计里的三套 SPI | 直接按本规范实现，不再各自建注册表 | 模块改名见「子系统联通性评审与优化建议」 |
 | 设计里的集成工具包（integration-kit） | 并入 `shop-spi-base`（接口）与 `shop-spi-runtime`（实现） | 凭证、预算、错误分类只有一份 |

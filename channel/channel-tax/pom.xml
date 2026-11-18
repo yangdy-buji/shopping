@@ -11,7 +11,7 @@
   </parent>
   <artifactId>channel-tax</artifactId>
   <name>channel-tax</name>
-  <description>税务渠道（Stripe Tax）</description>
+  <description>税务渠道（平台侧编排：经运行时调用税务接入包，备用税率表是平台默认实现）</description>
 
   <dependencies>
     <dependency>
@@ -31,10 +31,14 @@
       <groupId>com.baomidou</groupId>
       <artifactId>mybatis-plus-spring-boot4-starter</artifactId>
     </dependency>
-    <!-- Stripe Tax 走 REST（不引入 Stripe Java SDK：只用 4 个端点，避免与支付渠道的 SDK 版本耦合） -->
+    <!-- 平台 SPI 计划 M4：经运行时调用税务接入包（契约 shop-spi-tax）；Stripe Tax 的 REST 客户端搬进 plugins/shop-plugin-tax-stripe，平台不再有 -->
     <dependency>
-      <groupId>org.springframework.boot</groupId>
-      <artifactId>spring-boot-starter-restclient</artifactId>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-runtime</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-tax</artifactId>
     </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
