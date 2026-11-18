@@ -355,7 +355,7 @@ B5、B6 结果（2026-11-17）：B5 合并后 bmf `mvn -B clean verify` 266 个�
 - **总控补充（2026-11-17，wave5 W5-4）**：app 集成测试以 test 范围、`<type>zip</type>` 依赖各包产物，并排除全部传递依赖（`<exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion>`），在 `process-test-resources` 解压到 `app/target/test-plugins`，测试配置 `SHOP_PLUGINS_DIR` 指向它。
 - **验收**：`./mvnw -B -pl plugins/_template -am verify` 生成符合 SPI 规范页目录结构的产物；构建出的后端镜像里 `ls /app/plugins` 能看到包目录；门禁的 images 一道通过。
 
-#### R3 现有扩展点迁到新运行时
+#### R3 现有扩展点迁到新运行时（进行中）
 
 - **目标**：8 个扩展点都经 `SpiInvoker` 执行，行为不变。
 - **前置**：R2。

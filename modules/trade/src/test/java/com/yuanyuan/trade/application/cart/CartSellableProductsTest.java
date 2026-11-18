@@ -7,7 +7,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.yuanyuan.common.ext.ExtensionExecutor;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.product.api.OfferInternalApi;
 import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
@@ -15,6 +14,7 @@ import com.yuanyuan.product.api.OfferStatus;
 import com.yuanyuan.product.api.PriceQueryApi.EffectivePriceView;
 import com.yuanyuan.product.api.ProductStatus;
 import com.yuanyuan.product.api.SaleMode;
+import com.yuanyuan.spi.runtime.ext.ExtensionExecutor;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;

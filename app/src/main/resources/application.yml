@@ -87,6 +87,14 @@ server:
     include-stacktrace: never
     include-message: never
 
+# bmf 的选择与执行日志（平台 SPI 计划 R3）：业务扩展大多数调用没有命中实现，bmf 会对每次调用打 WARN（No Runners found、
+# BusinessPlugin is not found along identity chain）与带场景时的 INFO 回落日志；调用结果由运行时自己记（指标 shop.spi.*、
+# shop.extension.*，跳过与超预算的 WARN 由 ExtensionExecutor 打，提供方失败由 SpiInvoker 打 INFO），这两个日志只留 ERROR。
+logging:
+  level:
+    BMF.SPI_MATCH_LOGGER: ERROR
+    BMF.SPI_TRACE_LOGGER: ERROR
+
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true

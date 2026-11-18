@@ -117,7 +117,7 @@ class BuyerAftersaleService implements AftersaleBuyerApi {
             return serviceEligibility(ctx, it, line);
         }
         PolicyConfig cfg = s.policy();
-        PolicySnapshot policy = facts.policyOf(it);
+        PolicySnapshot policy = facts.policyOf(ctx, it);
         LineTiming timing = ctx.timing(q.itemId());
         Instant now = s.now();
         BuyerRisk risk = apps.risk(ctx.order().userId());

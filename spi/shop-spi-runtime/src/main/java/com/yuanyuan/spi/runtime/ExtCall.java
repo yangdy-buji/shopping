@@ -63,6 +63,31 @@ public final class ExtCall<E> {
                 .map(Trace::getReturnValue);
     }
 
+    /**
+     * 运行时内部入口（{@code ExtensionExecutor} 门面用，不是给业务代码的 API）：调用的扩展点方法由调用方给出（不探测回调），按 {@code breaker}
+     * 提前结束；返回每个已执行实现的记录（含失败的，失败不抛出，由调用方按扩展点的失败策略处理）。选择阶段的异常照常翻译后抛出。
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public <R> List<Trace<Spi, R>> traces(Method method, SpiCallback<E, R> callback, Predicate<Trace> breaker) {
+        ExtensionExecutor executor = invoker.executor();
+        try {
+            Execution<Spi, R> execution;
+            try {
+                execution = executor.doReduceExecute(
+                        (Class) point,
+                        instance,
+                        new SpiInvokeContext(method, null, instance),
+                        (SpiCallback) callback,
+                        breaker);
+            } finally {
+                BmfCache.instance().clear();
+            }
+            return execution.stream().toList();
+        } catch (Throwable e) {
+            throw SpiExceptions.forExtension(e, point.getName() + "#" + method.getName());
+        }
+    }
+
     @SuppressWarnings({"unchecked", "rawtypes"})
     private <R> Execution<Spi, R> execute(SpiCallback<E, R> callback, Predicate<Trace> breaker) {
         Method method = discover(callback);

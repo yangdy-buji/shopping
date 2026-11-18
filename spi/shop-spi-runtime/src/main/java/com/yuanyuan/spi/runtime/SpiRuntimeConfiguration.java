@@ -8,10 +8,13 @@ import com.yuanyuan.bmf.plugin.BusinessPlugin;
 import com.yuanyuan.bmf.plugin.EnvEnum;
 import com.yuanyuan.bmf.spec.BizCodeHierarchy;
 import com.yuanyuan.common.resilience.ChannelCircuitBreaker;
+import com.yuanyuan.spi.ext.ExtensionPoint;
 import com.yuanyuan.spi.runtime.config.SpiConnections;
 import com.yuanyuan.spi.runtime.config.SpringBizConfigSource;
 import com.yuanyuan.spi.runtime.credential.CredentialRefs;
 import com.yuanyuan.spi.runtime.credential.InMemoryTokenCache;
+import com.yuanyuan.spi.runtime.ext.ExtensionExecutor;
+import com.yuanyuan.spi.runtime.ext.PlatformDefaultPackage;
 import com.yuanyuan.spi.runtime.guard.ShopInvocationGuard;
 import com.yuanyuan.spi.runtime.observe.SpiMetrics;
 import com.yuanyuan.spi.runtime.observe.SpiPluginsHealthIndicator;
@@ -73,6 +76,8 @@ public class SpiRuntimeConfiguration {
         params.put("scenarioFallback", "true");
         params.put("invocationTimeoutMillis", String.valueOf(p.getExtensionTimeoutMs()));
         params.put("maxConcurrentPerPlugin", String.valueOf(p.getMaxConcurrentPerPlugin()));
+        // 平台默认包是平台自己的代码（R3）：不设并发上限（上限是为了隔离包；平台扩展在调用线程上执行，嵌套调用也不占名额）
+        params.put("maxConcurrentPerPlugin." + PlatformDefaultPackage.NAME, "0");
         params.put("wrapInvocationErrors", "true");
         params.put("selectionCache", String.valueOf(p.isSelectionCache()));
         p.getTimeoutMs().forEach((code, ms) -> {
@@ -80,6 +85,18 @@ public class SpiRuntimeConfiguration {
                 params.put("invocationTimeoutMillis." + code, String.valueOf(ms));
             }
         });
+        return params;
+    }
+
+    /**
+     * 业务扩展调用器（bmf 执行器）的参数：在共用参数上关掉选择结果缓存（平台 SPI 计划 R3）。bmf 的缓存键只有扩展点、业务身份与场景，而平台默认实现的
+     * 匹配条件还看 {@code BizContext} 的属性（{@code attr:} 条件，属性值可能是买家自由文本，不能做成场景进缓存键与日志），缓存会把不同属性的请求
+     * 当成同一个。不缓存时每次调用沿身份链重新筛选（业务包很少，每包按扩展点类型的筛选结果 bmf 仍有缓存）。{@code shop.spi.selection-cache} 因此
+     * 对业务扩展不起作用。
+     */
+    static Map<String, String> extensionInvokerParameters(Map<String, String> shared) {
+        Map<String, String> params = new LinkedHashMap<>(shared);
+        params.put("selectionCache", "false");
         return params;
     }
 
@@ -183,7 +200,7 @@ public class SpiRuntimeConfiguration {
                                 .findFirst()
                                 .orElse(n)));
         ExtensionInvoker extensions = ExtensionInvoker.builder()
-                .parameters(params)
+                .parameters(extensionInvokerParameters(params))
                 .selector(new PackagesAndPlatformSelector(packages, platform))
                 .invocationGuard(guard)
                 .listener(metrics)
@@ -200,6 +217,24 @@ public class SpiRuntimeConfiguration {
                 metrics,
                 properties,
                 c);
+    }
+
+    /**
+     * 平台默认包（平台 SPI 计划 R3）：平台模块里的扩展实现（Spring bean，继承 {@code PlatformExtension}）挂在根身份 {@code 2c} 上，随平台构建，
+     * 不单独打包。实现依赖业务 bean、业务 bean 又依赖执行器，所以单例就绪后才收集（{@link ExtensionExecutor#afterSingletonsInstantiated}）。
+     */
+    @Bean
+    PlatformDefaultPackage platformDefaultPackage(ObjectProvider<ExtensionPoint> impls) {
+        return new PlatformDefaultPackage(() -> impls.stream().toList());
+    }
+
+    /** 扩展点执行器（专题“模型扩展与打标”§9；R3 起内部经 {@link SpiInvoker} 执行），单例就绪后校验全部实现，校验失败即启动失败。 */
+    @Bean
+    ExtensionExecutor extensionExecutor(
+            SpiInvoker spiInvoker,
+            PlatformDefaultPackage platformDefaultPackage,
+            ObjectProvider<MeterRegistry> meters) {
+        return ExtensionExecutor.deferred(spiInvoker, platformDefaultPackage, meters.getIfAvailable());
     }
 
     @Bean

@@ -13,12 +13,14 @@ import com.yuanyuan.aftersale.infrastructure.AftersaleRows.LocalAmountRow;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
-import com.yuanyuan.common.ext.ExtensionExecutor;
-import com.yuanyuan.common.ext.TagContext;
 import com.yuanyuan.common.i18n.MessageText;
+import com.yuanyuan.config.api.BizIdentityApi;
 import com.yuanyuan.payment.api.PaymentApi;
 import com.yuanyuan.pricing.core.AmountComponent;
 import com.yuanyuan.pricing.core.ComponentBalance;
+import com.yuanyuan.spi.BizIdentity;
+import com.yuanyuan.spi.ext.ExtFacts;
+import com.yuanyuan.spi.runtime.ext.ExtensionExecutor;
 import com.yuanyuan.trade.api.TradeInternalApi;
 import com.yuanyuan.trade.api.TradeInternalApi.ItemForAftersale;
 import com.yuanyuan.trade.api.TradeInternalApi.LineBalance;
@@ -201,21 +203,23 @@ class OrderFactsService {
     }
 
     /** 售后政策快照（交易 order_item.after_sale_policy：returnDays、refundOnly、freeReturn、policyVersion）。 */
-    PolicySnapshot policyOf(ItemForAftersale it) {
-        return policy(extensions, it);
+    PolicySnapshot policyOf(OrderContext ctx, ItemForAftersale it) {
+        OrderForAftersaleView o = ctx.order();
+        return policy(extensions, BizIdentityApi.forExtensions(o.bizCode(), o.sellerId(), o.fulfillmentType()), it);
     }
 
     /** 标准实现集（纯函数入口，单测用）。 */
     static PolicySnapshot policy(ItemForAftersale it) {
-        return policy(STANDARD_EXTENSIONS, it);
+        return policy(STANDARD_EXTENSIONS, BizIdentityApi.forExtensions(null, 0L, null), it);
     }
 
-    private static PolicySnapshot policy(ExtensionExecutor extensions, ItemForAftersale it) {
+    /** @param identity 子单的业务身份（订单快照上的 biz_code，平台 SPI 计划 A3b） */
+    private static PolicySnapshot policy(ExtensionExecutor extensions, BizIdentity identity, ItemForAftersale it) {
         // 下游快照里标签与属性同表（LineAttrs.forStage）
         Map<String, String> snapshot = it.extAttrs() == null ? Map.of() : it.extAttrs();
         return extensions.reduce(
                 AftersalePolicyExt.class,
-                TagContext.forLine(snapshot, snapshot, 0L, 0L, null),
+                ExtFacts.forLine(identity, snapshot, snapshot, 0L, 0L, null),
                 basePolicy(it),
                 AftersalePolicyExt::apply);
     }

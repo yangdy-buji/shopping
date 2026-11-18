@@ -368,7 +368,7 @@ class AftersaleApplications {
                             type,
                             reason,
                             evidenceCount,
-                            facts.policyOf(it),
+                            facts.policyOf(ctx, it),
                             ctx.timing(l.itemId()),
                             r,
                             amount,
@@ -407,7 +407,7 @@ class AftersaleApplications {
     }
 
     private ReturnPolicyEngine.PolicySnapshot policyOfFirst(OrderContext ctx, List<LineSpec> lines) {
-        return facts.policyOf(ctx.item(lines.getFirst().itemId()));
+        return facts.policyOf(ctx, ctx.item(lines.getFirst().itemId()));
     }
 
     /**

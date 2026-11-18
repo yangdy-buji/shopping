@@ -44,7 +44,7 @@ class TradeMailRetryTest {
             mock(IdGenerator.class),
             Clock.systemUTC(),
             "https://www.x.test",
-            com.yuanyuan.common.ext.ExtensionExecutor.of());
+            com.yuanyuan.spi.runtime.ext.ExtensionExecutor.of());
 
     TradeMailRetryTest() {
         OrderDigestRow order = new OrderDigestRow();

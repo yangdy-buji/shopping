@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.yuanyuan.common.BizException;
-import com.yuanyuan.common.ext.Capability;
 import com.yuanyuan.config.api.ExtDefinitionAdminApi.DefineCommand;
 import com.yuanyuan.config.api.ExtDefinitionView;
 import com.yuanyuan.config.api.ExtValues;
+import com.yuanyuan.spi.ext.Capability;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;

@@ -1,9 +1,9 @@
 package com.yuanyuan.notification.domain.ext;
 
-import com.yuanyuan.common.ext.ExecutionPolicy;
-import com.yuanyuan.common.ext.ExtensionPoint;
-import com.yuanyuan.common.ext.ExtensionPointSpec;
-import com.yuanyuan.common.ext.FailureMode;
+import com.yuanyuan.spi.ext.ExecutionPolicy;
+import com.yuanyuan.spi.ext.ExtensionPoint;
+import com.yuanyuan.spi.ext.ExtensionPointSpec;
+import com.yuanyuan.spi.ext.FailureMode;
 
 /**
  * 通知模板选择（专题“模型扩展与打标”§9.3）：按订单行的标签与属性选模板，无命中或失败用默认模板。一期调用点是 ORDER_CONFIRMED（行摘要里有标签），

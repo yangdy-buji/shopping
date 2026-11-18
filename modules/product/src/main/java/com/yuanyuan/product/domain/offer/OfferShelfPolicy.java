@@ -1,9 +1,8 @@
 package com.yuanyuan.product.domain.offer;
 
-import com.yuanyuan.common.ext.ExtensionExecutor;
-import com.yuanyuan.common.ext.TagContext;
 import com.yuanyuan.common.model.DeliveryBy;
 import com.yuanyuan.common.model.FulfillmentType;
+import com.yuanyuan.config.api.BizIdentityApi;
 import com.yuanyuan.fulfillment.api.VirtualConfig;
 import com.yuanyuan.product.api.ContentReviewStatus;
 import com.yuanyuan.product.api.ItemCondition;
@@ -14,6 +13,9 @@ import com.yuanyuan.product.api.SaleMode;
 import com.yuanyuan.product.api.ShelfBlocker;
 import com.yuanyuan.product.domain.offer.ext.NotSellablePublishCheck;
 import com.yuanyuan.product.domain.offer.ext.OfferPublishCheckExt;
+import com.yuanyuan.spi.BizIdentity;
+import com.yuanyuan.spi.ext.ExtFacts;
+import com.yuanyuan.spi.runtime.ext.ExtensionExecutor;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -99,13 +101,14 @@ public final class OfferShelfPolicy {
 
     /** 标准实现集（纯函数入口，单测用）。 */
     public static List<ShelfBlocker> evaluate(Facts f) {
-        return evaluate(STANDARD_EXTENSIONS, f);
+        return evaluate(STANDARD_EXTENSIONS, BizIdentityApi.forExtensions(null, 0L, null), f);
     }
 
     /** 上架原因的文案 key 前缀（英文同 message，中文给管理后台，变更 iteration-5 #779）。 */
     public static final String K = ShelfBlocker.KEY_PREFIX;
 
-    public static List<ShelfBlocker> evaluate(ExtensionExecutor extensions, Facts f) {
+    /** @param identity offer 的业务身份（按商家与履约形态推算，平台 SPI 计划 R3） */
+    public static List<ShelfBlocker> evaluate(ExtensionExecutor extensions, BizIdentity identity, Facts f) {
         List<ShelfBlocker> out = new ArrayList<>();
         if (f.status() == OfferStatus.BANNED) {
             out.add(new ShelfBlocker("BANNED", null, "The offer is suspended by the platform.", K + "BANNED"));
@@ -147,7 +150,8 @@ public final class OfferShelfPolicy {
         incompleteConfig(f, physical, out);
         out.addAll(extensions.all(
                 OfferPublishCheckExt.class,
-                TagContext.forLine(
+                ExtFacts.forLine(
+                        identity,
                         Map.of(),
                         Map.of(),
                         f.capFlags(),

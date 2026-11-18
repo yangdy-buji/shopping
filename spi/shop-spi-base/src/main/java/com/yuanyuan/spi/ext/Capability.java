@@ -1,4 +1,4 @@
-package com.yuanyuan.common.ext;
+package com.yuanyuan.spi.ext;
 
 import java.util.Map;
 

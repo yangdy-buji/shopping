@@ -3,10 +3,9 @@ package com.yuanyuan.notification.application;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.event.NoLockRetry;
-import com.yuanyuan.common.ext.ExtensionExecutor;
-import com.yuanyuan.common.ext.TagContext;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.common.model.PaymentLabels;
+import com.yuanyuan.config.api.BizIdentityApi;
 import com.yuanyuan.events.payment.PaySucceeded;
 import com.yuanyuan.events.payment.RefundSucceeded;
 import com.yuanyuan.events.trade.OrderCreated;
@@ -18,6 +17,9 @@ import com.yuanyuan.notification.domain.ext.TemplateSelectExt;
 import com.yuanyuan.notification.infrastructure.EventTemplateMappingMapper;
 import com.yuanyuan.notification.infrastructure.OrderDigestMapper;
 import com.yuanyuan.notification.infrastructure.OrderDigestRow;
+import com.yuanyuan.spi.BizIdentity;
+import com.yuanyuan.spi.ext.ExtFacts;
+import com.yuanyuan.spi.runtime.ext.ExtensionExecutor;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -85,7 +87,11 @@ class TradeMailListener {
         this.buyerBaseUrl = buyerBaseUrl;
     }
 
-    /** 子单摘要（只含商品标题与金额，不含收件地址与卡号）。 */
+    /**
+     * 子单摘要（只含商品标题与金额，不含收件地址与卡号）。
+     *
+     * @param bizCode 子单业务身份（OrderPaid.bizCode，模板选择扩展用，平台 SPI 计划 R3）；本字段之前登记的摘要没有，读出为空
+     */
     record OrderDigest(
             String orderNo,
             List<Line> lines,
@@ -96,7 +102,8 @@ class TradeMailListener {
             String regulatoryFeeAmount,
             String payAmount,
             boolean taxEstimated,
-            Instant paidAt) {}
+            Instant paidAt,
+            String bizCode) {}
 
     /**
      * @param tags 行标签与属性（模板选择用）；部署前登记的摘要没有，读出为空
@@ -135,7 +142,8 @@ class TradeMailListener {
                 e.regulatoryFeeAmount().toPlainString(),
                 e.payAmount().toPlainString(),
                 e.taxEstimated(),
-                e.paidAt());
+                e.paidAt(),
+                e.bizCode());
         digests.insertIgnore(
                 ids.nextId(),
                 e.parentOrderNo(),
@@ -211,19 +219,39 @@ class TradeMailListener {
                 confirmationVariables(parentOrderNo, subs, pay.brief(), buyerBaseUrl)));
     }
 
-    /** TemplateSelectExt：按全部子单行的标签与属性选模板，无命中或失败用默认模板。 */
+    /**
+     * TemplateSelectExt：按全部子单行的标签与属性选模板，无命中或失败用默认模板。业务身份取各子单身份的最近公共祖先（同父单级事件的口径，
+     * 平台 SPI 计划 A3）；摘要没有身份（本字段之前登记的）时取站点身份。
+     */
     private String selectTemplate(String defaultCode, List<OrderDigest> subs) {
-        Map<String, Map<String, String>> lines = new LinkedHashMap<>();
-        int n = 0;
+        ExtFacts facts = ExtFacts.of(commonIdentity(subs));
         for (OrderDigest d : subs) {
             for (Line l : d.lines()) {
-                lines.put(String.valueOf(n++), l.tags() == null ? Map.of() : l.tags());
+                Map<String, String> tags = l.tags() == null ? Map.of() : l.tags();
+                facts.lineTags(tags).lineAttrs(tags);
             }
         }
-        TagContext ctx = new TagContext(Map.of(), lines, lines, Map.of(), 0L, null);
         return extensions
-                .first(TemplateSelectExt.class, ctx, x -> x.templateCode(defaultCode))
+                .first(TemplateSelectExt.class, facts.build(), x -> x.templateCode(defaultCode))
                 .orElse(defaultCode);
+    }
+
+    static BizIdentity commonIdentity(List<OrderDigest> subs) {
+        List<List<BizIdentity>> chains = subs.stream()
+                .map(OrderDigest::bizCode)
+                .filter(c -> c != null && !c.isBlank())
+                .distinct()
+                .map(c -> BizIdentity.of(c).chain())
+                .toList();
+        if (chains.isEmpty()) {
+            return BizIdentityApi.forExtensions(null, 0L, null);
+        }
+        for (BizIdentity candidate : chains.getFirst()) {
+            if (chains.stream().allMatch(ch -> ch.contains(candidate))) {
+                return candidate;
+            }
+        }
+        return BizIdentityApi.forExtensions(null, 0L, null);
     }
 
     static Map<String, String> confirmationVariables(

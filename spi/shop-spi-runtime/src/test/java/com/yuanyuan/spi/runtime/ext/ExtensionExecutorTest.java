@@ -1,13 +1,25 @@
-package com.yuanyuan.common.ext;
+package com.yuanyuan.spi.runtime.ext;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.yuanyuan.spi.BizContext;
+import com.yuanyuan.spi.BizIdentity;
+import com.yuanyuan.spi.ext.Capability;
+import com.yuanyuan.spi.ext.ExecutionPolicy;
+import com.yuanyuan.spi.ext.ExtFacts;
+import com.yuanyuan.spi.ext.Extension;
+import com.yuanyuan.spi.ext.ExtensionMatch;
+import com.yuanyuan.spi.ext.ExtensionPoint;
+import com.yuanyuan.spi.ext.ExtensionPointSpec;
+import com.yuanyuan.spi.ext.FailureMode;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class ExtensionExecutorTest {
+
+    private static final BizIdentity ID = BizIdentity.of("self.vsmall.2c");
 
     @ExtensionPointSpec(policy = ExecutionPolicy.FIRST_MATCH, onFailure = FailureMode.SKIP)
     interface Pick extends ExtensionPoint {
@@ -27,7 +39,7 @@ class ExtensionExecutorTest {
     interface NoSpec extends ExtensionPoint {}
 
     @Extension(point = Pick.class, match = "*", priority = 1000)
-    static class DefaultPick implements Pick {
+    static class DefaultPick extends PlatformExtension implements Pick {
         @Override
         public String pick() {
             return "default";
@@ -35,7 +47,7 @@ class ExtensionExecutorTest {
     }
 
     @Extension(point = Pick.class, match = "tag:plat.oversize", priority = 10)
-    static class OversizePick implements Pick {
+    static class OversizePick extends PlatformExtension implements Pick {
         @Override
         public String pick() {
             return "oversize";
@@ -43,7 +55,7 @@ class ExtensionExecutorTest {
     }
 
     @Extension(point = Pick.class, match = "tag:plat.lithium_battery", priority = 10)
-    static class LithiumPick implements Pick {
+    static class LithiumPick extends PlatformExtension implements Pick {
         @Override
         public String pick() {
             return "lithium";
@@ -51,7 +63,7 @@ class ExtensionExecutorTest {
     }
 
     @Extension(point = Pick.class, match = "tag:plat.oversize&&seller:7", priority = 5)
-    static class SellerOversizeFirst implements Pick {
+    static class SellerOversizeFirst extends PlatformExtension implements Pick {
         @Override
         public String pick() {
             return "seller-first";
@@ -59,7 +71,7 @@ class ExtensionExecutorTest {
     }
 
     @Extension(point = Pick.class, match = "seller:7", priority = 10)
-    static class AaaSellerPick implements Pick {
+    static class AaaSellerPick extends PlatformExtension implements Pick {
         @Override
         public String pick() {
             return "seller";
@@ -67,7 +79,7 @@ class ExtensionExecutorTest {
     }
 
     @Extension(point = Pick.class, match = "tag:plat.oversize", priority = 10)
-    static class DuplicatePick implements Pick {
+    static class DuplicatePick extends PlatformExtension implements Pick {
         @Override
         public String pick() {
             return "dup";
@@ -75,7 +87,7 @@ class ExtensionExecutorTest {
     }
 
     @Extension(point = Pick.class, match = "*", priority = 2000)
-    static class SecondDefaultPick implements Pick {
+    static class SecondDefaultPick extends PlatformExtension implements Pick {
         @Override
         public String pick() {
             return "default2";
@@ -83,7 +95,7 @@ class ExtensionExecutorTest {
     }
 
     @Extension(point = Pick.class, match = "tag:plat.boom", priority = 1)
-    static class BoomPick implements Pick {
+    static class BoomPick extends PlatformExtension implements Pick {
         @Override
         public String pick() {
             throw new IllegalStateException("boom");
@@ -91,7 +103,7 @@ class ExtensionExecutorTest {
     }
 
     @Extension(point = Check.class, match = "tag:plat.oversize", priority = 2)
-    static class CheckB implements Check {
+    static class CheckB extends PlatformExtension implements Check {
         @Override
         public String check() {
             return "b";
@@ -99,7 +111,7 @@ class ExtensionExecutorTest {
     }
 
     @Extension(point = Check.class, match = "tag:plat.oversize", priority = 1)
-    static class CheckA implements Check {
+    static class CheckA extends PlatformExtension implements Check {
         @Override
         public String check() {
             return "a";
@@ -107,7 +119,7 @@ class ExtensionExecutorTest {
     }
 
     @Extension(point = Check.class, match = "*", priority = 3)
-    static class CheckPass implements Check {
+    static class CheckPass extends PlatformExtension implements Check {
         @Override
         public String check() {
             return null;
@@ -115,7 +127,7 @@ class ExtensionExecutorTest {
     }
 
     @Extension(point = Check.class, match = "tag:plat.boom")
-    static class CheckBoom implements Check {
+    static class CheckBoom extends PlatformExtension implements Check {
         @Override
         public String check() {
             throw new IllegalStateException("boom");
@@ -123,7 +135,7 @@ class ExtensionExecutorTest {
     }
 
     @Extension(point = Decorate.class, match = "*", priority = 1)
-    static class DecorateX implements Decorate {
+    static class DecorateX extends PlatformExtension implements Decorate {
         @Override
         public String decorate(String in) {
             return in + "x";
@@ -131,7 +143,7 @@ class ExtensionExecutorTest {
     }
 
     @Extension(point = Decorate.class, match = "tag:plat.boom", priority = 2)
-    static class DecorateBoom implements Decorate {
+    static class DecorateBoom extends PlatformExtension implements Decorate {
         @Override
         public String decorate(String in) {
             throw new IllegalStateException("boom");
@@ -139,14 +151,14 @@ class ExtensionExecutorTest {
     }
 
     @Extension(point = Decorate.class, match = "*", priority = 3)
-    static class DecorateY implements Decorate {
+    static class DecorateY extends PlatformExtension implements Decorate {
         @Override
         public String decorate(String in) {
             return in + "y";
         }
     }
 
-    static class NoAnnotation implements Pick {
+    static class NoAnnotation extends PlatformExtension implements Pick {
         @Override
         public String pick() {
             return "x";
@@ -154,7 +166,7 @@ class ExtensionExecutorTest {
     }
 
     @Extension(point = Check.class, match = "*")
-    static class WrongPoint implements Pick {
+    static class WrongPoint extends PlatformExtension implements Pick {
         @Override
         public String pick() {
             return "x";
@@ -162,7 +174,7 @@ class ExtensionExecutorTest {
     }
 
     @Extension(point = Pick.class, match = "color:red")
-    static class BadExpression implements Pick {
+    static class BadExpression extends PlatformExtension implements Pick {
         @Override
         public String pick() {
             return "x";
@@ -170,14 +182,14 @@ class ExtensionExecutorTest {
     }
 
     @Extension(point = NoSpec.class, match = "*")
-    static class NoSpecImpl implements NoSpec {}
+    static class NoSpecImpl extends PlatformExtension implements NoSpec {}
 
-    private static TagContext tagged(String... codes) {
+    private static BizContext tagged(String... codes) {
         Map<String, String> tags = new java.util.HashMap<>();
         for (String c : codes) {
             tags.put(c, "true");
         }
-        return TagContext.forLine(tags, Map.of(), 0, 1L, "PHYSICAL");
+        return ExtFacts.forLine(ID, tags, Map.of(), 0, 1L, "PHYSICAL");
     }
 
     @Test
@@ -196,15 +208,20 @@ class ExtensionExecutorTest {
     @Test
     void samePriorityPutsPlatformBeforeSellerScopedRegardlessOfClassName() {
         ExtensionExecutor x = ExtensionExecutor.of(new AaaSellerPick(), new OversizePick());
-        TagContext ctx =
-                new TagContext(Map.of(), Map.of("l", Map.of("plat.oversize", "true")), Map.of(), Map.of(), 7L, null);
+        BizContext ctx = ExtFacts.of(ID)
+                .lineTags(Map.of("plat.oversize", "true"))
+                .seller(7L)
+                .build();
         assertThat(x.first(Pick.class, ctx, Pick::pick)).contains("oversize");
     }
 
     @Test
     void lowerPriorityNumberWinsEvenWhenSellerScoped() {
         ExtensionExecutor x = ExtensionExecutor.of(new SellerOversizeFirst(), new OversizePick());
-        TagContext ctx = new TagContext(Map.of("plat.oversize", "true"), Map.of(), Map.of(), Map.of(), 7L, null);
+        BizContext ctx = ExtFacts.of(ID)
+                .entityTags(Map.of("plat.oversize", "true"))
+                .seller(7L)
+                .build();
         assertThat(x.first(Pick.class, ctx, Pick::pick)).contains("seller-first");
     }
 
@@ -284,13 +301,14 @@ class ExtensionExecutorTest {
 
     @Test
     void matchTerms() {
-        TagContext ctx = new TagContext(
-                Map.of("plat.gift_order", "true"),
-                Map.of("a", Map.of("plat.oversize", "true")),
-                Map.of("a", Map.of("plat.packing_slip", "GIFT")),
-                Map.of("a", java.util.Set.of(Capability.CARTABLE)),
-                1024L,
-                "VOUCHER");
+        BizContext ctx = ExtFacts.of(ID)
+                .entityTags(Map.of("plat.gift_order", "true"))
+                .lineTags(Map.of("plat.oversize", "true"))
+                .lineAttrs(Map.of("plat.packing_slip", "GIFT"))
+                .denied(Capability.CARTABLE)
+                .seller(1024L)
+                .fulfillment("VOUCHER")
+                .build();
         assertThat(ExtensionMatch.parse("*").matches(ctx)).isTrue();
         assertThat(ExtensionMatch.parse("tag:plat.oversize").matches(ctx)).isTrue();
         assertThat(ExtensionMatch.parse("tag:plat.gift_order").matches(ctx)).isTrue();

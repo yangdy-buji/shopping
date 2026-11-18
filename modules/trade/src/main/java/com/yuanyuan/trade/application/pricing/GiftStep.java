@@ -49,7 +49,7 @@ public class GiftStep implements PriceStep {
     private final StockApi stock;
     private final FulfillmentApi fulfillment;
     private final SysConfig config;
-    private final com.yuanyuan.common.ext.ExtensionExecutor extensions;
+    private final com.yuanyuan.spi.runtime.ext.ExtensionExecutor extensions;
 
     GiftStep(OfferInternalApi offers, StockApi stock, FulfillmentApi fulfillment, SysConfig config) {
         this(offers, stock, fulfillment, config, null);
@@ -61,7 +61,7 @@ public class GiftStep implements PriceStep {
             StockApi stock,
             FulfillmentApi fulfillment,
             SysConfig config,
-            com.yuanyuan.common.ext.ExtensionExecutor extensions) {
+            com.yuanyuan.spi.runtime.ext.ExtensionExecutor extensions) {
         this.extensions = extensions;
         this.offers = offers;
         this.stock = stock;

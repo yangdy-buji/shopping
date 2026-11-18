@@ -40,7 +40,7 @@ public class SpiRuntimeProperties {
     /** 追加的共享包或类（{@link #SHARED_PACKAGES} 之外，需要时由新契约补）。 */
     private List<String> sharedPackages = new ArrayList<>();
 
-    /** bmf 选择结果缓存（前提：扩展实现只按业务身份与场景匹配）。 */
+    /** bmf 选择结果缓存（前提：扩展实现只按业务身份与场景匹配）。R3 起业务扩展的调用器固定关闭（平台实现按属性匹配），见 {@code SpiRuntimeConfiguration#extensionInvokerParameters}。 */
     private boolean selectionCache = true;
 
     public String getPluginsDir() {

@@ -119,7 +119,7 @@ class SellerAftersaleService implements AftersaleSellerApi {
             var ctx = facts.load(a.o.orderNo, a.no(), false);
             charge = ReturnPolicyEngine.chargeLabel(
                     Responsibility.valueOf(a.o.responsibility),
-                    facts.policyOf(ctx.item(a.items.get(0).itemId)),
+                    facts.policyOf(ctx, ctx.item(a.items.get(0).itemId)),
                     method == null ? ReturnMethod.PREPAID_LABEL : method);
         }
         flow.approve(

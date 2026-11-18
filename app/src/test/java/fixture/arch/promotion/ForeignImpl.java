@@ -1,6 +1,6 @@
 package fixture.arch.promotion;
 
-import com.yuanyuan.common.ext.Extension;
+import com.yuanyuan.spi.ext.Extension;
 import fixture.arch.trade.ext.SpecLessPoint;
 
 /** 反例：实现了别的模块的扩展点。 */

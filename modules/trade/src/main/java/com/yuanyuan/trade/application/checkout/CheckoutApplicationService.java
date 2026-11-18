@@ -98,7 +98,7 @@ public class CheckoutApplicationService {
     private final Clock clock;
 
     private final com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions;
-    private final com.yuanyuan.common.ext.ExtensionExecutor extensions;
+    private final com.yuanyuan.spi.runtime.ext.ExtensionExecutor extensions;
     private final com.yuanyuan.common.config.SysConfig config;
     private final OrderBizCodeService bizCodes;
 
@@ -123,7 +123,7 @@ public class CheckoutApplicationService {
             TransactionTemplate tx,
             Clock clock,
             com.yuanyuan.config.api.ExtDefinitionQueryApi extDefinitions,
-            com.yuanyuan.common.ext.ExtensionExecutor extensions,
+            com.yuanyuan.spi.runtime.ext.ExtensionExecutor extensions,
             com.yuanyuan.common.config.SysConfig config,
             OrderBizCodeService bizCodes) {
         this.config = config;

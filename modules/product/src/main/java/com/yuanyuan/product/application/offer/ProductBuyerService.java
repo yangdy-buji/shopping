@@ -2,8 +2,6 @@ package com.yuanyuan.product.application.offer;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
-import com.yuanyuan.common.ext.ExtensionExecutor;
-import com.yuanyuan.common.ext.TagContext;
 import com.yuanyuan.product.api.Compliance;
 import com.yuanyuan.product.api.NetContent;
 import com.yuanyuan.product.api.OfferStatus;
@@ -26,6 +24,8 @@ import com.yuanyuan.product.infrastructure.catalog.ProductMapper;
 import com.yuanyuan.product.infrastructure.catalog.ProductRow;
 import com.yuanyuan.product.infrastructure.offer.OfferMapper;
 import com.yuanyuan.product.infrastructure.offer.OfferRow;
+import com.yuanyuan.spi.ext.ExtFacts;
+import com.yuanyuan.spi.runtime.ext.ExtensionExecutor;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -76,11 +76,18 @@ class ProductBuyerService implements ProductBuyerApi {
         this.support = support;
     }
 
-    /** ProductDisplayExt：买家端价格与加购的展示开关（详情页、收藏与最近浏览同一判定）。 */
-    private OfferDisplay display(long capFlags) {
+    /** ProductDisplayExt：买家端价格与加购的展示开关（详情页、收藏与最近浏览同一判定）；业务身份按 offer 的商家与履约形态推算（平台 SPI 计划 R3）。 */
+    private OfferDisplay display(
+            long sellerId, com.yuanyuan.common.model.FulfillmentType fulfillmentType, long capFlags) {
         return extensions.reduce(
                 ProductDisplayExt.class,
-                TagContext.forLine(Map.of(), Map.of(), capFlags, 0L, null),
+                ExtFacts.forLine(
+                        com.yuanyuan.config.api.BizIdentityApi.forExtensions(null, sellerId, fulfillmentType),
+                        Map.of(),
+                        Map.of(),
+                        capFlags,
+                        0L,
+                        null),
                 OfferDisplay.NORMAL,
                 ProductDisplayExt::decorate);
     }
@@ -149,8 +156,8 @@ class ProductBuyerService implements ProductBuyerApi {
                         s.warranty(),
                         s.services(),
                         s.extAttrOptions(),
-                        display(s.capFlags()).priceHidden(),
-                        display(s.capFlags()).addToCartDenied()))
+                        display(s.sellerId(), s.fulfillmentType(), s.capFlags()).priceHidden(),
+                        display(s.sellerId(), s.fulfillmentType(), s.capFlags()).addToCartDenied()))
                 .toList();
         String brandName = p.brandId == null
                 ? null
@@ -239,7 +246,13 @@ class ProductBuyerService implements ProductBuyerApi {
                         defaultOffer.containsKey(p.id) ? defaultOffer.get(p.id).id : null,
                         defaultOffer.containsKey(p.id)
                                 && defaultOffer.get(p.id).capFlags != null
-                                && display(defaultOffer.get(p.id).capFlags).priceHidden()))
+                                && display(
+                                                defaultOffer.get(p.id).sellerId == null
+                                                        ? 0L
+                                                        : defaultOffer.get(p.id).sellerId,
+                                                defaultOffer.get(p.id).fulfillmentType,
+                                                defaultOffer.get(p.id).capFlags)
+                                        .priceHidden()))
                 .toList();
     }
 

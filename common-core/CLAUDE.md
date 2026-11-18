@@ -46,7 +46,7 @@
 - `model/ServiceType` 从商品 api 下沉（deliveredByProvider、combinedVisit、onSite）；`FulfillmentType` 追加 SERVICE_APPOINTMENT（只用于服务 offer 与服务履约单，不作拆单维度）；资源文件追加切片 6A 段
 
 ## 功能收尾 C（变更 iteration-5 #350）
-- `common.ext.Capability`（能力枚举与位号，offer.cap_flags、ext_capability_bit 同一份）；资源文件追加切片 C 段
+- `Capability`（能力枚举与位号，offer.cap_flags、ext_capability_bit 同一份）R3 起在 shop-spi-base `com.yuanyuan.spi.ext`；资源文件追加切片 C 段
 
 ## 小功能收尾 F2（变更 iteration-5 #500）
-- `common.ext`：`ExtensionPoint`、`Extension`、`ExtensionPointSpec`、`ExecutionPolicy`、`FailureMode`、`TagContext`、`ExtensionMatch`（语法见类注释）；`Capability.deniedBy`
+- 扩展点声明（`ExtensionPoint`、`Extension`、`ExtensionPointSpec`、`ExecutionPolicy`、`FailureMode`、`ExtensionMatch`、`Capability`）平台 SPI 计划 R3 已移到 shop-spi-base 的 `com.yuanyuan.spi.ext`，`TagContext` 并入 `BizContext`（组装用 `ExtFacts`）；本模块不再有 `common.ext`

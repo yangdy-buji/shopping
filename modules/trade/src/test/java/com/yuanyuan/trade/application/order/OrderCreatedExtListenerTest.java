@@ -12,10 +12,11 @@ import static org.mockito.Mockito.when;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
 import com.yuanyuan.common.event.ConsumedEventGuard;
-import com.yuanyuan.common.ext.Extension;
-import com.yuanyuan.common.ext.ExtensionExecutor;
 import com.yuanyuan.events.trade.OrderCreated;
 import com.yuanyuan.events.trade.OrderLineBrief;
+import com.yuanyuan.spi.ext.Extension;
+import com.yuanyuan.spi.runtime.ext.ExtensionExecutor;
+import com.yuanyuan.spi.runtime.ext.PlatformExtension;
 import com.yuanyuan.trade.api.OrderTagApi;
 import com.yuanyuan.trade.domain.ext.OrderCreatedExt;
 import java.math.BigDecimal;
@@ -28,7 +29,7 @@ import org.junit.jupiter.api.Test;
 class OrderCreatedExtListenerTest {
 
     @Extension(point = OrderCreatedExt.class, match = "tag:plat.oversize")
-    static class AttentionOnOversize implements OrderCreatedExt {
+    static class AttentionOnOversize extends PlatformExtension implements OrderCreatedExt {
         @Override
         public List<TagRequest> onCreated(OrderCreated event) {
             return List.of(new TagRequest(OrderTagApi.ORDER, "S1", "plat.cs_attention", "true"));
@@ -36,7 +37,7 @@ class OrderCreatedExtListenerTest {
     }
 
     @Extension(point = OrderCreatedExt.class, match = "tag:plat.lithium_battery")
-    static class Boom implements OrderCreatedExt {
+    static class Boom extends PlatformExtension implements OrderCreatedExt {
         @Override
         public List<TagRequest> onCreated(OrderCreated event) {
             throw new IllegalStateException("boom");

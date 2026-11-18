@@ -1,10 +1,10 @@
 package com.yuanyuan.trade.domain.ext;
 
-import com.yuanyuan.common.ext.ExecutionPolicy;
-import com.yuanyuan.common.ext.ExtensionPoint;
-import com.yuanyuan.common.ext.ExtensionPointSpec;
-import com.yuanyuan.common.ext.FailureMode;
 import com.yuanyuan.events.trade.OrderCreated;
+import com.yuanyuan.spi.ext.ExecutionPolicy;
+import com.yuanyuan.spi.ext.ExtensionPoint;
+import com.yuanyuan.spi.ext.ExtensionPointSpec;
+import com.yuanyuan.spi.ext.FailureMode;
 import java.util.List;
 
 /**

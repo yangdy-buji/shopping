@@ -21,9 +21,9 @@ import java.util.stream.Stream;
  */
 final class ArchitectureRules {
 
-    private static final String EXTENSION_POINT = "com.yuanyuan.common.ext.ExtensionPoint";
-    private static final String EXTENSION_POINT_SPEC = "com.yuanyuan.common.ext.ExtensionPointSpec";
-    private static final String EXTENSION = "com.yuanyuan.common.ext.Extension";
+    private static final String EXTENSION_POINT = "com.yuanyuan.spi.ext.ExtensionPoint";
+    private static final String EXTENSION_POINT_SPEC = "com.yuanyuan.spi.ext.ExtensionPointSpec";
+    private static final String EXTENSION = "com.yuanyuan.spi.ext.Extension";
 
     private ArchitectureRules() {}
 

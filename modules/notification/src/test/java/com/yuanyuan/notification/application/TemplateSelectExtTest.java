@@ -6,8 +6,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.yuanyuan.common.ext.Extension;
-import com.yuanyuan.common.ext.ExtensionExecutor;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.notification.api.NotificationSendApi;
 import com.yuanyuan.notification.api.RecipientResolver;
@@ -15,6 +13,9 @@ import com.yuanyuan.notification.domain.ext.TemplateSelectExt;
 import com.yuanyuan.notification.infrastructure.EventTemplateMappingMapper;
 import com.yuanyuan.notification.infrastructure.OrderDigestMapper;
 import com.yuanyuan.notification.infrastructure.OrderDigestRow;
+import com.yuanyuan.spi.ext.Extension;
+import com.yuanyuan.spi.runtime.ext.ExtensionExecutor;
+import com.yuanyuan.spi.runtime.ext.PlatformExtension;
 import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
@@ -25,7 +26,7 @@ import org.mockito.ArgumentCaptor;
 class TemplateSelectExtTest {
 
     @Extension(point = TemplateSelectExt.class, match = "tag:plat.final_sale")
-    static class FinalSaleTemplate implements TemplateSelectExt {
+    static class FinalSaleTemplate extends PlatformExtension implements TemplateSelectExt {
         @Override
         public String templateCode(String defaultCode) {
             return defaultCode + "_FINAL_SALE";
@@ -33,7 +34,7 @@ class TemplateSelectExtTest {
     }
 
     @Extension(point = TemplateSelectExt.class, match = "tag:plat.boom")
-    static class Boom implements TemplateSelectExt {
+    static class Boom extends PlatformExtension implements TemplateSelectExt {
         @Override
         public String templateCode(String defaultCode) {
             throw new IllegalStateException("boom");
