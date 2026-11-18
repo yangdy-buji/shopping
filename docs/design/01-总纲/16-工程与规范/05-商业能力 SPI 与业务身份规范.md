@@ -184,9 +184,11 @@ public record CallContext(
 // shop-spi-supply
 @SpiContract(capability = "supply", version = "1.0")
 public interface SupplierProvider extends CapabilityProvider {
+    SupplyProfile profile();                  // 货源特有的声明
+    OrderPort orders();                       // 必须
     default Optional<CatalogPort> catalog() { return Optional.empty(); }
-    default Optional<OrderPort> orders() { return Optional.empty(); }
     default Optional<ClaimPort> claims() { return Optional.empty(); }
+    // ……完整端口见供应链页「供应商 SPI 设计」；S2 已实现于 spi/shop-spi-supply（platform-spi #306）
 }
 ```
 

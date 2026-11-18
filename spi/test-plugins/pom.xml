@@ -25,6 +25,7 @@
     <module>plugin-beta</module>
     <module>plugin-slow</module>
     <module>plugin-broken</module>
+    <module>plugin-supply-memory</module>
   </modules>
 
   <properties>
