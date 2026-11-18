@@ -11,7 +11,8 @@
 | `plugin-beta` | test-beta | 提供方 beta（java-semver 0.10.2） |
 | `plugin-slow` | test-slow | 提供方 slow（真睡眠，验证超时与熔断） |
 | `plugin-broken` | test-broken | 初始化抛异常的非关键包 |
+| `plugin-supply-memory` | test-supply-memory | 内存供应商 `memory`（货源契约 S2 的参照实现，`InMemorySupplierProviderTckTest extends SupplierProviderTck` 全过、无跳过）：下单、付款（预付余额）、库存、webhook，付款前可取消；按连接 id 在实例里记订单、库存、余额（测试替身，正式包无状态）。行为由连接参数控制：`stock.default` / `stock.<变体>`、`OOS-` 前缀变体恒拒单、`price.markup`、`auto-pay`、`wallet.balance`、故障 `fault` / `fault.<操作>`（RATE_LIMITED、SERVER_ERROR、AUTH_FAILED、UNKNOWN_BEFORE_CREATE、UNKNOWN_AFTER_CREATE）与 `fault.<操作>.times`；webhook 报文与签名见 `MemoryWebhooks` 的说明。S3 的集成测试按 `type=zip` 依赖它装进运行时（app 尚未依赖） |
 
 规则：契约、bmf、Spring、SLF4J 一律 `provided`；第三方库要进 `lib/` 须列在打包插件的 `privateArtifacts`。java-semver 只在这里用。
 
-R5 起与正式包同受 `plugins/pom.xml` profile 里的门禁约束（Enforcer 依赖方向、TCK、semgrep，platform-spi #230–#237）：每个测试包有一个继承 `PackageTck` 的 `<名>PackageTckTest`（测试契约 `EchoProvider` 没有可选能力，不覆盖 `contractSpecs()`）；test-broken 只在初始化时失败，TCK 不初始化包，照常通过。
+R5 起与正式包同受 `plugins/pom.xml` profile 里的门禁约束（Enforcer 依赖方向、TCK、semgrep，platform-spi #230–#237）：每个测试包有一个继承 `PackageTck` 的 `<名>PackageTckTest`（测试契约 `EchoProvider` 没有可选能力，不覆盖 `contractSpecs()`；test-supply-memory 继承货源 TCK）；test-broken 只在初始化时失败，TCK 不初始化包，照常通过。
