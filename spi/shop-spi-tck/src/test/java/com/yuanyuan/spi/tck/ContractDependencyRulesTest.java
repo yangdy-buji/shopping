@@ -25,7 +25,7 @@ class ContractDependencyRulesTest {
 
     @ParameterizedTest
     @ValueSource(
-            strings = {"shop-spi-supply", "shop-spi-payment", "shop-spi-tax", "shop-spi-messaging", "shop-spi-logistics"
+            strings = {"shop-spi-supply", "shop-spi-payment", "shop-spi-tax", "shop-spi-messaging", "shop-spi-logistics", "shop-spi-support"
             })
     void contractModulesOnlyDependOnSpiBase(String contract) throws IOException {
         Result clean = validate(contract, "clean", pom(contract, false));
