@@ -4,12 +4,12 @@
 
 ## 现状（key 与预算到位前）
 - dev / staging：compose 的 `claude-mock`（`deploy/docker/claude-mock`，本机端口 dev 12114、staging 22114），后端经 `ANTHROPIC_BASE_URL=http://claude-mock:12114`，key 引用 `ANTHROPIC_API_KEY_REF=env:ANTHROPIC_MOCK_API_KEY`（占位值，不是密钥）。
-- 生产：`deploy/env/prod.env` 已设 `ANTHROPIC_BASE_URL=https://api.anthropic.com`、`ANTHROPIC_API_KEY_REF=secret:prod/anthropic/api-key`；没有 key 时 `ai-claude` 健康为 DOWN（非关键包，不影响启动与下单）。
+- 生产：`deploy/env/prod.env` 已设 `ANTHROPIC_BASE_URL=https://api.anthropic.com`、`ANTHROPIC_API_KEY_REF=secret:prod/anthropic/api-key`；没有 key 时包照常 ACTIVE（非关键，不影响启动与下单），AI 调用得到 AUTH_FAILED → `AGT_AI_UNAVAILABLE`。
 
 ## 接入真实 Claude API
 1. 在 Anthropic Console 建 workspace 与 API key，**在 Console 设置 workspace 的月度花费上限**（平台的月预算是第二道闸，不替代 Console 的上限）。
 2. key 写进仓库外的 secrets 文件（dev：`~/.config/yuanyuan/dev.secrets`；生产：`prod.secrets`）：`SHOP_SECRET_<环境>_ANTHROPIC_API_KEY=<key>`，并在该环境的 env / secrets 里设 `ANTHROPIC_API_KEY_REF=secret:<环境>/anthropic/api-key`、`ANTHROPIC_BASE_URL=https://api.anthropic.com`。不要把 key 写进仓库。
-3. 部署后核对：`/actuator/health` 的 `spiPlugins` 里 `ai-claude` 为 UP（只看 key 是否配置，不访问 Claude）。
+3. 部署后核对：`/actuator/health` 的 `spiPlugins` 里 `ai-claude` 为 ACTIVE；web / worker 启动日志有 `SPI package ai-claude … active`。
 4. 管理后台「参数与功能开关」：确认 `agent.ai.monthly-budget-usd`（缺省 200）、角色子预算 `agent.ai.role-budget.<角色>`（可选）、模型名 `agent.ai.model.standard` / `.light`、单价 `agent.ai.price.<模型>.*`（与官网价核对）；最后打开开关 `agent.ai`。
 
 ## 复演（N1 卡「待 key 与预算到位后复演」）
