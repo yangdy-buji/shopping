@@ -89,6 +89,7 @@
 | oversell.py | 8 / 8 | 8 | bc600b4（R3）；19ded4c（波次 2 收尾）8 / 8 | `~/.cache/shop-spi/logs/r3-oversell-bc600b4.log`、`w2-oversell-19ded4c.log` |
 
 - **部署与门禁互斥**：dev / staging 部署全程取本机门禁锁 `/tmp/shop-spi-gate.lock`（platform-spi #92，`docs/runbook/self-hosted-runner.md`「与本机门禁互斥」），此前 R5、S1、A7 的部署都因与门禁并行 OOM（exit 137）失败过。
+- **门禁两种模式**（2026-11-18 用户批准，platform-spi #95、#96，PR 见 `chore/gate-speedup`）：`<基线>...HEAD` 的每个改动都在文档白名单内（`docs/**/*.md`、`docs/design/images/` 下的 png 与 jsx、其他位置的 `*.md` 与 `CLAUDE.md`，但不含 `frontend/`、`scripts/`、`.github/`、`.semgrep/`、`db/`、`deploy/` 下与路径带 `src/`、`resources/` 的；删除与重命名两端也须在白名单；空 diff 不算）时走「纯文档」：只跑 commitlint、table-owners、migrations、gitleaks、semgrep（扫描照跑，跳过规则自测），其余 9 道记「跳过（纯文档）」，summary.md 首行写「模式：纯文档」，几分钟出结果；其余为「全量」14 道。判定脚本 `scripts/ci/docs_only.py`，local-ci 与 merge-check 都用基线上的版本。
 - **主文档**：平台 SPI 计划期间 `docs/design/` 的改动（2026-11-16 起）已回写 Claude Docs 主文档（platform-spi #93），`docs/design/全部文档合并.md` 已重新生成。
 
 ### 2026-11-17 波次 1 收尾（平台 SPI 泳道 A 业务身份）
@@ -261,7 +262,7 @@ dev `5eeb39a` 上用 9 个预置角色（10 个一次性账号）在 Chrome 走�
 
 ## 五、约定
 
-- **门禁跑法**：`bash scripts/ci/local-ci.sh <worktree 绝对路径> github/main`，合并前 `bash scripts/ci/merge-check.sh <worktree>`；磁盘（Docker 40GB）超过 85% 或机器紧张时先腾资源，否则 OpenSearch 水位与 OOM 会造成假失败。与 `.github/workflows/ci.yml` 同口径，共 14 道（含 images）。全量 verify 段用 `/tmp/shop-full-verify.lock` 排队，别人在跑会等，属正常。脚本已入库（`scripts/ci/`）。
+- **门禁跑法**：`bash scripts/ci/local-ci.sh <worktree 绝对路径> github/main`，合并前 `bash scripts/ci/merge-check.sh <worktree>`（基线缺省 github/main）。两种模式（platform-spi #95、#96）：**全量**——14 道全「通过」、失败 0；**纯文档**——`github/main...HEAD` 每个改动（含删除、重命名的两端）都在文档白名单内时自动进入（白名单：`docs/` 下的 `*.md`，`docs/design/images/` 下的 png 与 jsx；其他位置的 `*.md` / `CLAUDE.md`，但不含 `frontend/`、`scripts/`、`.github/`、`.semgrep/`、`db/`、`deploy/` 下与路径中带 `src/`、`resources/` 的；空 diff 按全量），只跑 commitlint、table-owners、migrations、gitleaks、semgrep 5 道，其余 9 道记「跳过（纯文档）」，summary.md 首行「模式：纯文档」；merge-check 要求 5 道通过、恰好这 9 道跳过、失败 0，并用基线上的 `scripts/ci/docs_only.py` 重新判定实际 diff。磁盘（Docker 40GB）超过 85% 或机器紧张时先腾资源，否则 OpenSearch 水位与 OOM 会造成假失败。与 `.github/workflows/ci.yml` 同口径，共 14 道（含 images）。全量 verify 段用 `/tmp/shop-full-verify.lock` 排队，别人在跑会等，属正常。脚本已入库（`scripts/ci/`）。
 - **合并前读 summary**：以 `target/local-ci/summary.md` 14 道全“通过”为准，不看后台任务退出码。
 - **部署后核对版本**：`tail -n 2 ~/.config/yuanyuan/{env}.releases` 与要发布的提交一致才算部署成功。dev 只经 `scripts/deploy-dev-local.sh`，不手动 compose up。
 - **提交**：仓库 voyageseekllc/shopping，提交邮箱 founder@voyageseekllc.com。
