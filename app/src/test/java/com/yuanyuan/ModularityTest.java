@@ -23,6 +23,7 @@ class ModularityTest {
     static final Set<String> EXPECTED_MODULES = Set.of(
             "config",
             "analytics",
+            "agent",
             "user",
             "merchant",
             "product",
