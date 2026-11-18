@@ -43,7 +43,8 @@
 
 **下一步**
 
-- 泳道 A：A4、A5、A6 已完成（A6 见上），然后 A7 观测与收尾。泳道 B 已完成（bmf 1.2.0 已发布）。R1、R2、R3、R4、R5 已完成，R6（后台）可开工，M 泳道（M5 支付优先）与波次 3 的 S2、N1 前置已满足：新包照 `plugins/CLAUDE.md`「如何新建一个包」，必须有一个继承 `PackageTck` 的 `*TckTest`。泳道 C 已完成，K1 按 `/go/{code}` 实现短链接口。
+- 波次 0、1、2 已完成（2026-11-18，验证见「一、最后验证结果 · 2026-11-18 波次 2 收尾」）。进行中：波次 3（S2、N1 等，见 `docs/plans/platform-spi-wave3.md`）、波次 5a（M5 支付后续、M4）。新卡 A8（其余约 35 个事件补 bizCode，platform-spi #66 的范围，低优先级，12/18 冻结前）。新包照 `plugins/CLAUDE.md`「如何新建一个包」，必须有一个继承 `PackageTck` 的 `*TckTest`。
+- Flyway 版本号 2026-11-18 起全局领号（`~/.cache/shop-spi/claim-migration.sh`，platform-spi #91），主计划「编号段」表的 Flyway 列作废；S1-3（退货入仓避开虚拟仓）并入 S6。
 
 **遗留 / 需总控决定**
 
@@ -58,6 +59,21 @@
 - 目前无（Cloudflare 与防洪阈值推迟到购买生产服务器后，见上「暂不处理」）。
 
 ## 一、最后验证结果
+
+### 2026-11-18 波次 2 收尾（平台 SPI 运行时接入）
+
+- **合并**：R1 `shop-spi-runtime`（PR #58）、R2 包的构建与镜像（#63）、R3 现有扩展点迁到新运行时（#69）、R4 场景包（#73）、R5 门禁与契约测试骨架（#64）、R6 后台「平台配置 → 扩展与接入」（#70，dev 页面走查记录 #74）。波次 2 全部完成。
+- **四套演示**（`--fast-label`；结果与基线一致）：
+
+| 脚本 | 结果 | 基线 | dev | 日志 |
+| --- | --- | --- | --- | --- |
+| gap_flows.py | 75 / 75 | 75 | bc600b4（R3）；f8bacce（R4）75 / 75 | `~/.cache/shop-spi/logs/r3-gap_flows-bc600b4.log`、`r4-gap_flows-f8bacce.log` |
+| reverse_flows.py | 46 / 46 | 46 | bc600b4（R3）；f8bacce（R4）46 / 46 | `~/.cache/shop-spi/logs/r3-reverse_flows-bc600b4.log`、`r4-reverse_flows-f8bacce.log` |
+| payment_flows.py | 54 / 54 | 54 | bc600b4（R3）；波次 2 完成后（f8bacce 起）的复跑：待补 | `~/.cache/shop-spi/logs/r3-payment_flows-bc600b4.log`；复跑日志 `w2-*` |
+| oversell.py | 8 / 8 | 8 | bc600b4（R3）；波次 2 完成后的复跑：待补 | `~/.cache/shop-spi/logs/r3-oversell-bc600b4.log`；复跑日志 `w2-*` |
+
+- **部署与门禁互斥**：dev / staging 部署全程取本机门禁锁 `/tmp/shop-spi-gate.lock`（platform-spi #92，`docs/runbook/self-hosted-runner.md`「与本机门禁互斥」），此前 R5、S1、A7 的部署都因与门禁并行 OOM（exit 137）失败过。
+- **主文档**：平台 SPI 计划期间 `docs/design/` 的改动（2026-11-16 起）已回写 Claude Docs 主文档（platform-spi #93），`docs/design/全部文档合并.md` 已重新生成。
 
 ### 2026-11-17 波次 1 收尾（平台 SPI 泳道 A 业务身份）
 
@@ -75,7 +91,7 @@
   oversell 与前三套（17:02–17:26 EST）间隔一小时（18:29 EST），未触发 OTP 限频。
 - **A6 dev 结果**（总控提供）：dev 6d0002b 上业务号是订单号的凭证 1352 条 biz_code 空值 0；关联订单的工单 36 张空值 0（按 platform-spi #48 无法回填的非订单号旧凭证不计入）；`oversell.py` 8 / 8（`~/.cache/shop-spi/logs/a6-oversell-11171211.log`，约 12:15 EST）。
 - **此前各任务的 dev 结果**见上方「平台 SPI 计划进度」泳道 A 条目（A4 payment 54 / 54、A5 reverse 46 / 46）。
-- **待总控确认**：platform-spi #66（#33 列出的约 35 个事件暂不带 bizCode，规范页“统一带”保留原文并注明现状）。
+- **总控已决定（2026-11-18）**：platform-spi #66 列出的约 35 个事件补 bizCode，立为 A8（低优先级，12/18 冻结前，platform-spi #90）。
 
 
 ### 2026-11-12 全量 E2E 与修复（最新）
