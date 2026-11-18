@@ -3,6 +3,7 @@ package com.yuanyuan.spi.tax;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.yuanyuan.SharedMySql;
 import com.yuanyuan.channel.tax.api.TaxError;
 import com.yuanyuan.channel.tax.api.TaxProvider;
 import com.yuanyuan.channel.tax.api.TaxProvider.TaxAddress;
@@ -78,7 +79,7 @@ class TaxEngineIntegrationTest {
         @Bean
         @ServiceConnection
         MySQLContainer mysql() {
-            return new MySQLContainer("mysql:8.4").withDatabaseName("shop");
+            return SharedMySql.database();
         }
 
         @Bean

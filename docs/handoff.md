@@ -94,6 +94,7 @@
 
 - **部署与门禁互斥**：dev / staging 部署全程取本机门禁锁 `/tmp/shop-spi-gate.lock`（platform-spi #92，`docs/runbook/self-hosted-runner.md`「与本机门禁互斥」），此前 R5、S1、A7 的部署都因与门禁并行 OOM（exit 137）失败过。
 - **门禁两种模式**（2026-11-18 用户批准，platform-spi #95、#96，PR 见 `chore/gate-speedup`）：`<基线>...HEAD` 的每个改动都在文档白名单内（`docs/**/*.md`、`docs/design/images/` 下的 png 与 jsx、其他位置的 `*.md` 与 `CLAUDE.md`，但不含 `frontend/`、`scripts/`、`.github/`、`.semgrep/`、`db/`、`deploy/` 下与路径带 `src/`、`resources/` 的；删除与重命名两端也须在白名单；空 diff 不算）时走「纯文档」：只跑 commitlint、table-owners、migrations、gitleaks、semgrep（扫描照跑，跳过规则自测），其余 9 道记「跳过（纯文档）」，summary.md 首行写「模式：纯文档」，几分钟出结果；其余为「全量」14 道。判定脚本 `scripts/ci/docs_only.py`，local-ci 与 merge-check 都用基线上的版本。
+- **门禁测试提速**（2026-11-18，platform-spi #97–#99）：app 集成测试共享一个 MySQL（每上下文独立空库、tmpfs）与手动任务轮询间隔可配，同一基线实测 `./mvnw -B verify` 1577 → 1023 秒（约省 9 分钟）。2 fork 并行（#99）因压缩实测次数未测、未采纳。
 - **主文档**：平台 SPI 计划期间 `docs/design/` 的改动（2026-11-16 起）已回写 Claude Docs 主文档（platform-spi #93），`docs/design/全部文档合并.md` 已重新生成。
 
 ### 2026-11-17 波次 1 收尾（平台 SPI 泳道 A 业务身份）

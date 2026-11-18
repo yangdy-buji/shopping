@@ -1,5 +1,6 @@
 package com.yuanyuan.spi.cutover;
 
+import com.yuanyuan.SharedMySql;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi;
 import com.yuanyuan.channel.payment.api.PaymentWebhookApi;
 import com.yuanyuan.config.application.DbFeatureFlags;
@@ -93,7 +94,7 @@ abstract class PaymentCutoverSupport {
         @Bean
         @ServiceConnection
         MySQLContainer mysql() {
-            return new MySQLContainer("mysql:8.4").withDatabaseName("shop");
+            return SharedMySql.database();
         }
 
         @Bean

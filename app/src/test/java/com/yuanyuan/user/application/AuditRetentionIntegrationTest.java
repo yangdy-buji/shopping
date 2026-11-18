@@ -2,6 +2,7 @@ package com.yuanyuan.user.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.yuanyuan.SharedMySql;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -29,7 +30,7 @@ class AuditRetentionIntegrationTest {
         @Bean
         @ServiceConnection
         MySQLContainer mysql() {
-            return new MySQLContainer("mysql:8.4").withDatabaseName("shop");
+            return SharedMySql.database();
         }
 
         @Bean

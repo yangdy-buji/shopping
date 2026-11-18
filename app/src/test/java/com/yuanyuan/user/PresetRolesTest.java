@@ -2,6 +2,7 @@ package com.yuanyuan.user;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.yuanyuan.SharedMySql;
 import com.yuanyuan.user.domain.PresetRoles;
 import com.yuanyuan.user.domain.PresetRoles.PresetRole;
 import java.sql.Connection;
@@ -28,7 +29,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 class PresetRolesTest {
 
-    static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4").withDatabaseName("shop");
+    static final MySQLContainer MYSQL = SharedMySql.database();
     static Map<Long, Row> rows;
 
     record Row(String name, Set<String> permissions) {}

@@ -66,7 +66,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 class PassportCatalogIntegrationTest {
 
-    static final MySQLContainer MYSQL = new MySQLContainer("mysql:8.4").withDatabaseName("shop");
+    static final MySQLContainer MYSQL = SharedMySql.database();
     static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7.4-alpine")
             .withCommand("redis-server", "--notify-keyspace-events", "Egx")
             .withExposedPorts(6379);

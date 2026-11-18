@@ -3,6 +3,7 @@ package com.yuanyuan.app.id;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.yuanyuan.SharedMySql;
 import com.zaxxer.hikari.HikariDataSource;
 import java.time.Duration;
 import java.util.HashSet;
@@ -19,7 +20,7 @@ import org.testcontainers.mysql.MySQLContainer;
 /** worker id 租约的真实 SQL（MySQL 8.4 + Flyway 迁移）：抢占、续约、被抢走后停止发号、释放、耗尽。 */
 class WorkerIdLeaseIntegrationTest {
 
-    static MySQLContainer mysql = new MySQLContainer("mysql:8.4").withDatabaseName("shop");
+    static MySQLContainer mysql = SharedMySql.database();
     static HikariDataSource ds;
     static JdbcClient jdbc;
 
