@@ -315,6 +315,11 @@
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-plugin-messaging-smtp</artifactId>
+      <version>${project.version}</version>
+      <type>zip</type>
+      <scope>test</scope>
+      <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
+    </dependency>
     <!-- 物流接入包（平台 SPI 计划 M3）：同上，解压到 target/payment-plugins -->
     <dependency>
       <groupId>com.yuanyuan</groupId>
