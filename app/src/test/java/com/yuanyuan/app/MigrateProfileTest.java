@@ -3,6 +3,7 @@ package com.yuanyuan.app;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.yuanyuan.SharedMySql;
 import com.yuanyuan.common.id.IdGenerator;
 import java.io.IOException;
 import org.junit.jupiter.api.Test;
@@ -59,7 +60,7 @@ class MigrateProfileTest {
         @Bean
         @ServiceConnection
         MySQLContainer mysql() {
-            return new MySQLContainer("mysql:8.4").withDatabaseName("shop");
+            return SharedMySql.database();
         }
 
         @Bean

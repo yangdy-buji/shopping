@@ -21,7 +21,7 @@ import org.testcontainers.mysql.MySQLContainer;
  */
 class FulfillmentAftersaleBizCodeMigrationIntegrationTest {
 
-    static MySQLContainer mysql = new MySQLContainer("mysql:8.4").withDatabaseName("shop");
+    static MySQLContainer mysql = SharedMySql.database();
     static HikariDataSource ds;
     static JdbcClient jdbc;
     static final AtomicLong IDS = new AtomicLong(1000);

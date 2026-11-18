@@ -102,7 +102,7 @@ class SearchOpsIntegrationTest {
         @Bean
         @ServiceConnection
         MySQLContainer mysql() {
-            return new MySQLContainer("mysql:8.4").withDatabaseName("shop");
+            return SharedMySql.database();
         }
 
         @Bean

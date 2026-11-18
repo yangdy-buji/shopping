@@ -3,6 +3,7 @@ package com.yuanyuan.spi;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.yuanyuan.SharedMySql;
 import com.yuanyuan.bmf.plugin.BusinessPlugin;
 import com.yuanyuan.bmf.spec.BizExt;
 import com.yuanyuan.bmf.spec.BizInstance;
@@ -81,7 +82,7 @@ class SpiAdminHttpIntegrationTest {
         @Bean
         @ServiceConnection
         MySQLContainer mysql() {
-            return new MySQLContainer("mysql:8.4").withDatabaseName("shop");
+            return SharedMySql.database();
         }
 
         @Bean

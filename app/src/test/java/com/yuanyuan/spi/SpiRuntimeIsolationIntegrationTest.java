@@ -3,6 +3,7 @@ package com.yuanyuan.spi;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.yuanyuan.SharedMySql;
 import com.yuanyuan.spi.runtime.ProviderResult;
 import com.yuanyuan.spi.runtime.SpiInvoker;
 import com.yuanyuan.spi.runtime.plugin.PackageStatus;
@@ -64,7 +65,7 @@ class SpiRuntimeIsolationIntegrationTest {
         @Bean
         @ServiceConnection
         MySQLContainer mysql() {
-            return new MySQLContainer("mysql:8.4").withDatabaseName("shop");
+            return SharedMySql.database();
         }
 
         @Bean

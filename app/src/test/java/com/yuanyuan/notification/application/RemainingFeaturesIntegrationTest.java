@@ -3,6 +3,7 @@ package com.yuanyuan.notification.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import com.yuanyuan.SharedMySql;
 import com.yuanyuan.config.api.JobOpsApi;
 import com.yuanyuan.cs.api.GuestContactApi;
 import com.yuanyuan.notification.api.NotificationSendApi;
@@ -79,7 +80,7 @@ class RemainingFeaturesIntegrationTest {
         @Bean
         @ServiceConnection
         MySQLContainer mysql() {
-            return new MySQLContainer("mysql:8.4").withDatabaseName("shop");
+            return SharedMySql.database();
         }
 
         @Bean

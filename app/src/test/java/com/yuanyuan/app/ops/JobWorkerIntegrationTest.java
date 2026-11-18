@@ -3,6 +3,7 @@ package com.yuanyuan.app.ops;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import com.yuanyuan.SharedMySql;
 import com.yuanyuan.config.api.JobOpsApi;
 import java.time.Duration;
 import java.util.List;
@@ -20,7 +21,13 @@ import org.testcontainers.mysql.MySQLContainer;
 /**
  * worker 角色的真实上下文（变更 iteration-5 #240、#241）：任务清单登记、白名单与实际任务名一致、PENDING 经真实轮询、真实锁与真实任务执行后回写。
  */
-@SpringBootTest(properties = {"spring.flyway.enabled=true", "management.server.port=0"})
+@SpringBootTest(
+        properties = {
+            "spring.flyway.enabled=true",
+            "management.server.port=0",
+            "shop.ops.manual-job-poll.interval=PT1S",
+            "shop.ops.manual-job-poll.initial-delay=PT1S"
+        })
 @ActiveProfiles({"worker", "test"})
 class JobWorkerIntegrationTest {
 
@@ -29,7 +36,7 @@ class JobWorkerIntegrationTest {
         @Bean
         @ServiceConnection
         MySQLContainer mysql() {
-            return new MySQLContainer("mysql:8.4").withDatabaseName("shop");
+            return SharedMySql.database();
         }
 
         @Bean

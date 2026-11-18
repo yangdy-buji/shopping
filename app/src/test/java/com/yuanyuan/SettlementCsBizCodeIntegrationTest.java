@@ -71,7 +71,9 @@ import org.testcontainers.mysql.MySQLContainer;
         properties = {
             "spring.flyway.enabled=true",
             "management.server.port=0",
-            "shop.biz-code-backfill.initial-delay=PT1H"
+            "shop.biz-code-backfill.initial-delay=PT1H",
+            "shop.ops.manual-job-poll.interval=PT1S",
+            "shop.ops.manual-job-poll.initial-delay=PT1S"
         })
 @ActiveProfiles({"worker", "test"})
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -89,7 +91,7 @@ class SettlementCsBizCodeIntegrationTest {
         @Bean
         @ServiceConnection
         MySQLContainer mysql() {
-            return new MySQLContainer("mysql:8.4").withDatabaseName("shop");
+            return SharedMySql.database();
         }
 
         @Bean

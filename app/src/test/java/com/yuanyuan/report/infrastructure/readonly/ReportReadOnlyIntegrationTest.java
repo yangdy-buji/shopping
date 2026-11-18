@@ -3,6 +3,7 @@ package com.yuanyuan.report.infrastructure.readonly;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.yuanyuan.SharedMySql;
 import com.yuanyuan.report.api.ConsistencyReviewApi;
 import com.yuanyuan.report.api.FinanceReportApi;
 import com.yuanyuan.report.api.FinanceReportApi.Granularity;
@@ -52,7 +53,7 @@ class ReportReadOnlyIntegrationTest {
         @Bean
         @ServiceConnection
         MySQLContainer mysql() {
-            return new MySQLContainer("mysql:8.4").withDatabaseName("shop");
+            return SharedMySql.database();
         }
 
         @Bean

@@ -67,7 +67,10 @@ class ManualJobRunner {
         return Boolean.TRUE.equals(MANUAL.get());
     }
 
-    @Scheduled(fixedDelay = 10_000, initialDelay = 15_000)
+    /** 轮询间隔可配（缺省 10 秒、首次 15 秒）；集成测试调短以免每次手动执行空等（门禁提速，platform-spi #98）。 */
+    @Scheduled(
+            fixedDelayString = "${shop.ops.manual-job-poll.interval:PT10S}",
+            initialDelayString = "${shop.ops.manual-job-poll.initial-delay:PT15S}")
     public void poll() {
         jobs.expireStaleRuns();
         int free = slots.availablePermits();
