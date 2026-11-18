@@ -55,6 +55,10 @@ class PaymentCutoverRouter {
                 .filter(s -> !s.isEmpty())
                 .forEach(code -> adapters.put(code, new PaymentSpiAdapter(code, invoker, resolver, errors, registry)));
         this.spi = Map.copyOf(adapters);
+        // 新路径的熔断启动时就建好（stripe / paypal，默认连接用 code 作名字）：看板与告警从一开始就有数据（旧实现的熔断已改名 *-legacy）
+        adapters.keySet()
+                .forEach(code -> invoker.registerBreaker(
+                        com.yuanyuan.spi.payment.PaymentProvider.class, code, resolver.connectionFor(code), ""));
     }
 
     /** 新实现是否生效（开关为 1）。 */

@@ -101,6 +101,14 @@ public class ShopInvocationGuard extends DefaultInvocationGuard {
         return breaker == null || breaker.accepting();
     }
 
+    /**
+     * 提前创建熔断（平台 SPI 计划 M5）：启动时就注册 {@code shop.channel.breaker.state} 等指标，看板与告警从一开始有数据，不必等第一次调用。
+     * 已存在时不变。
+     */
+    public void register(String breakerName) {
+        breakers.computeIfAbsent(breakerName, breakerFactory);
+    }
+
     /** 已创建的熔断（只读查询用）。 */
     public Optional<ChannelCircuitBreaker> breaker(String breakerName) {
         return Optional.ofNullable(breakers.get(breakerName));

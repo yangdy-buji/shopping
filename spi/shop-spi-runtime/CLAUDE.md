@@ -9,7 +9,7 @@
 - `SpiInvoker`（Spring bean）
   - `provider(契约, BizContext)` → `ProviderCall`：`.byCode(code)`、`.connection(id)`、`.call((p, ctx) -> …)` / `.call(p -> …)`、`.execute(…)`（返回 `ProviderResult(providerCode, connectionId, value)`，用于落单）、`.firstAccepted(…)`（按绑定顺序换下一家，`UNKNOWN_OUTCOME` 立即抛出）。回调里的 `p` 是代理：每个契约方法（含端口方法）单独经防护；端口取值（无参、返回 `com.yuanyuan.spi.*` 下的接口或其 Optional）直接返回端口代理。
   - `ext(扩展点接口, BizContext)` → `ExtCall`：`.first`、`.all`、`.firstNonNull`，回调类型是 bmf 的 `SpiCallback`，**写成调用处直接的 lambda**（方法按回调类与扩展点探测并缓存）。实现类继承 bmf `BizExt` 并实现扩展点接口；平台默认包（未声明身份）须覆盖 `isSupport` 返回 true。
-  - `isAccepting(契约, code, 连接 id[, 熔断分组])`：熔断只读状态；`packages()`：包状态。
+  - `isAccepting(契约, code, 连接 id[, 熔断分组])`：熔断只读状态；`registerBreaker(…)`：启动时提前建熔断与指标（M5，platform-spi #856）；`packages()`：包状态。
 - 失败一律 `SpiException`（`SpiExceptions`）：超时 → `UNKNOWN_OUTCOME`；熔断打开 / 并发上限 → `SpiException.notSent`（`RETRYABLE` + `notSent()`）；包抛的 `SpiException` 原样；提供方的其他异常与 `Error` → `UNKNOWN_OUTCOME`；业务扩展的运行时异常原样（失败策略由 R3 的扩展点声明处理）。没有绑定 / 包不可用 → `UNSUPPORTED`；连接不存在或不属于该提供方 → `INVALID_REQUEST`。
 - 指标：`shop.spi.calls{spi, plugin, biz, outcome}`、`shop.spi.duration{…}`（spi = 契约或扩展点简名，plugin = 包 code，outcome = success / timeout / rejected / 异常分类小写 / failed）；熔断沿用 `shop.channel.breaker.state{channel}`、`shop.channel.breaker.rejected{channel}`，熔断名 `<包 code>[-<分组>][@<非默认连接>]`。
 - 健康检查 `spiPlugins`：每个包的状态、版本、类型、是否关键、提供方、最近错误；关键包不是 ACTIVE 时 DOWN。

@@ -121,6 +121,18 @@ public final class SpiInvoker {
         return guard.accepting(breakerName(code, breakerGroup, id, isDefault));
     }
 
+    /**
+     * 提前创建某提供方（某连接，{@code null} 为默认连接）的熔断，让指标在启动时就注册（平台 SPI 计划 M5：支付迁移后旧实现的熔断改名为
+     * {@code <渠道>-legacy}，新路径的 {@code stripe} / {@code paypal} 熔断若等第一次调用才建，启动后看板与告警没有数据）。只建名字，不要求包已加载。
+     */
+    public void registerBreaker(
+            Class<? extends CapabilityProvider> contract, String code, String connectionId, String breakerGroup) {
+        String capability = capabilityOf(contract);
+        String id = connectionId == null ? connections.defaultConnectionId(capability, code) : connectionId;
+        boolean isDefault = id.equals(connections.defaultConnectionId(capability, code));
+        guard.register(breakerName(code, breakerGroup, id, isDefault));
+    }
+
     /** 已加载包的状态。 */
     public List<PackageStatus> packages() {
         return packages.statuses();

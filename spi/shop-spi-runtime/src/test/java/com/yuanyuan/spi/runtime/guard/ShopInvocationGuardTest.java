@@ -194,4 +194,22 @@ class ShopInvocationGuardTest {
         }
         return "done";
     }
+
+    @Test
+    void registerCreatesTheBreakerAndItsMetricsUpFront() {
+        assertThat(guard.breaker("stripe")).isEmpty();
+        assertThat(meters.find("shop.channel.breaker.state")
+                        .tag("channel", "stripe")
+                        .gauge())
+                .isNull();
+        guard.register("stripe");
+        guard.register("stripe");
+        assertThat(guard.breaker("stripe")).isPresent();
+        assertThat(guard.accepting("stripe")).isTrue();
+        assertThat(meters.get("shop.channel.breaker.state")
+                        .tag("channel", "stripe")
+                        .gauge()
+                        .value())
+                .isZero();
+    }
 }
