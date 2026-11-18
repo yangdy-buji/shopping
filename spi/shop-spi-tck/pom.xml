@@ -47,6 +47,7 @@
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-spi-supply</artifactId>
+      <artifactId>shop-spi-ai</artifactId>
     </dependency>
     <dependency>
       <groupId>com.yuanyuan</groupId>

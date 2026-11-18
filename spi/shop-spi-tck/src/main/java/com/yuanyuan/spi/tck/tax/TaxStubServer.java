@@ -18,7 +18,7 @@ import java.util.concurrent.Executors;
 import java.util.function.Function;
 
 /**
- * 税务 TCK 与包测试用的录制服务器（JDK HttpServer，只绑回环地址）：按给定的应答函数回应，记下每个请求（方法、路径加查询串、请求头小写、请求体）。
+ * 税务、AI（N1）TCK 与包测试用的录制服务器（JDK HttpServer，只绑回环地址）：按给定的应答函数回应，记下每个请求（方法、路径加查询串、请求头小写、请求体）。
  *
  * <p>设了线程池：有慢响应（超时用例）时，单线程分发会让后面的请求排在慢请求之后，偶发超时失败（M5 {@code StripePluginStubTest} 的教训）。
  * 应答可以是「不回应直接断开」（{@link Response#drop()}，网络错误）或「先等再回应」（{@link Response#delayed}，超时）。
@@ -45,7 +45,15 @@ public final class TaxStubServer implements AutoCloseable {
      * @param status HTTP 状态；{@code 0} 表示不回应、直接断开连接
      * @param delay 回应前等待的时间
      */
-    public record Response(int status, String contentType, String body, Duration delay) {
+    public record Response(int status, String contentType, String body, Duration delay, Map<String, String> headers) {
+
+        public Response {
+            headers = headers == null ? Map.of() : Map.copyOf(headers);
+        }
+
+        public Response(int status, String contentType, String body, Duration delay) {
+            this(status, contentType, body, delay, Map.of());
+        }
 
         public static Response json(int status, String body) {
             return new Response(status, "application/json", body, Duration.ZERO);
@@ -61,7 +69,14 @@ public final class TaxStubServer implements AutoCloseable {
         }
 
         public Response delayed(Duration d) {
-            return new Response(status, contentType, body, d);
+            return new Response(status, contentType, body, d, headers);
+        }
+
+        /** 加一个响应头（AI TCK 的 429 带 retry-after）。 */
+        public Response withHeader(String name, String value) {
+            Map<String, String> h = new LinkedHashMap<>(headers);
+            h.put(name, value);
+            return new Response(status, contentType, body, delay, h);
         }
     }
 
@@ -130,6 +145,7 @@ public final class TaxStubServer implements AutoCloseable {
         if (res.contentType() != null) {
             ex.getResponseHeaders().add("Content-Type", res.contentType());
         }
+        res.headers().forEach((k, v) -> ex.getResponseHeaders().add(k, v));
         try {
             ex.sendResponseHeaders(res.status(), out.length == 0 ? -1 : out.length);
             if (out.length > 0) {
