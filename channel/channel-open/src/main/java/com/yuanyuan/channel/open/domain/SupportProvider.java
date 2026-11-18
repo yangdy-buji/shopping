@@ -5,8 +5,10 @@ import java.time.Instant;
 import java.util.Map;
 
 /**
- * 外部客服工具适配器 SPI（模块内部）：Gorgias / Zendesk 选定后各实现一个；一期只有桩 {@code STUB}（用户决定 #3）。
- * 适配器负责验签、把厂商负载标准化为 {@link ParsedTicketWebhook}、出站调用；不含业务规则。
+ * 外部客服工具适配器（模块内部）：一个 provider 一个实现，一期只有桩 {@code STUB}（用户决定 #3）。平台 SPI 计划 M2 起实现是
+ * {@code application.SupportSpiAdapter}：验签、把厂商负载标准化为 {@link ParsedTicketWebhook}、出站调用都经运行时交给客服工具接入包
+ * （契约 {@code shop-spi-support}，通用桩在 {@code plugins/shop-plugin-support-stub}）；Gorgias / Zendesk 选定后新增一个接入包与一行装配，
+ * cs、web-hook 与本接口不变。不含业务规则。
  */
 public interface SupportProvider {
 
@@ -24,6 +26,15 @@ public interface SupportProvider {
      * @throws com.yuanyuan.common.BizException CHANNEL_OPEN_SIGNATURE_INVALID
      */
     ParsedTicketWebhook parseWebhook(Map<String, String> headers, byte[] body);
+
+    /**
+     * 按连接验签（新路径 {@code /webhooks/support/{code}/{connectionId}}，平台 SPI 计划 M2）；缺省忽略连接。
+     *
+     * @param connectionId 连接 id；{@code null} 为默认连接
+     */
+    default ParsedTicketWebhook parseWebhook(String connectionId, Map<String, String> headers, byte[] body) {
+        return parseWebhook(headers, body);
+    }
 
     /** 验签并解析侧栏请求。 */
     SupportToolApi.SidebarRequest verifySidebar(Map<String, String> headers, byte[] body);

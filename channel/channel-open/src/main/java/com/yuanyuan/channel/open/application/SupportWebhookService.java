@@ -23,7 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 外部客服工具入站 webhook（仿 PaymentWebhookService；变更 iteration-3 #20）：验签（共享密钥 HMAC + 时间窗）→ 原文密文写 open_webhook_inbox
+ * 外部客服工具入站 webhook（仿 PaymentWebhookService；变更 iteration-3 #20）：验签（经接入包，通用桩为共享密钥 HMAC + 时间窗；平台 SPI 计划 M2）→ 原文密文写 open_webhook_inbox
  * （(provider, channel_event_id) 唯一，重复投递返回 DUPLICATE）→ 同事务发布 ChannelTicketEvent（只带邮箱哈希与买家令牌，不含明文邮箱）。
  */
 @Service
@@ -58,8 +58,14 @@ class SupportWebhookService implements SupportWebhookApi {
 
     @Override
     public WebhookAck receive(String provider, Map<String, String> headers, byte[] body) {
+        return receive(provider, null, headers, body);
+    }
+
+    /** 新路径带连接 id（平台 SPI 计划 M2）；旧路径 {@code connectionId = null}，用默认连接。去重键不含连接，两条路径共用一份收件箱。 */
+    @Override
+    public WebhookAck receive(String provider, String connectionId, Map<String, String> headers, byte[] body) {
         SupportProvider p = tools.provider(provider);
-        ParsedTicketWebhook w = p.parseWebhook(headers, body);
+        ParsedTicketWebhook w = p.parseWebhook(connectionId, headers, body);
         String payloadEnc = Base64.getEncoder().encodeToString(cipher.encrypt(body));
         return tx.execute(s -> {
             long id = ids.nextId();

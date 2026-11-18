@@ -31,6 +31,7 @@
     <module>shop-plugin-tax-stripe</module>
     <module>shop-plugin-messaging-smtp</module>
     <module>shop-plugin-logistics-easypost</module>
+    <module>shop-plugin-support-stub</module>
   </modules>
 
   <properties>

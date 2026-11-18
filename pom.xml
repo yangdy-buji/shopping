@@ -28,6 +28,7 @@
     <module>spi/shop-spi-messaging</module>
     <module>spi/shop-spi-supply</module>
     <module>spi/shop-spi-logistics</module>
+    <module>spi/shop-spi-support</module>
     <module>spi/shop-spi-tck</module>
     <module>plugins</module>
     <module>spi/test-plugins</module>
@@ -262,6 +263,7 @@
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-messaging</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-supply</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-logistics</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-support</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>bmf</artifactId><version>${bmf.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>bmf-plugin-manager</artifactId><version>${bmf.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-common</artifactId><version>${project.version}</version><type>test-jar</type><scope>test</scope></dependency>

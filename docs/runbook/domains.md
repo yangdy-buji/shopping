@@ -120,7 +120,7 @@ IPv6：**不要加 AAAA 记录**。网关只绑 IPv4（`0.0.0.0:80 / 443`）；�
 | --- | --- |
 | Stripe Dashboard（live）webhook | `https://hooks.{base}/webhooks/stripe`（事件清单见 [prod-docker.md](prod-docker.md) 第 3 节第 9 步） |
 | EasyPost webhook | `https://hooks.{base}/webhooks/logistics/easypost` |
-| 客服工具（选定后） | `https://hooks.{base}/webhooks/support/{provider}`；侧栏 `https://admin.{base}/api/admin/v1/cs/tool-sidebar/{provider}` |
+| 客服工具（选定后） | `https://hooks.{base}/webhooks/support/{code}/{连接 id}`（一期桩：`/webhooks/support/stub/support-stub`；旧路径 `/webhooks/support/{provider}` 是默认连接的别名，平台 SPI 计划 M2）；侧栏 `https://admin.{base}/api/admin/v1/cs/tool-sidebar/{provider}` |
 | Google OAuth 客户端 | 已获授权的重定向 URI：`https://www.{base}/api/buyer/v1/auth/google/callback`；JavaScript 来源 `https://www.{base}` |
 | Apple 登录（启用时） | Return URL：`https://www.{base}/api/buyer/v1/auth/apple/callback`；Domain：`www.{base}` |
 | Apple Pay 域名验证（启用钱包时） | Stripe Dashboard 登记 `www.{base}` |

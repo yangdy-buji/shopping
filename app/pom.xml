@@ -320,6 +320,15 @@
       <scope>test</scope>
       <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
     </dependency>
+    <!-- 客服工具通用桩接入包（平台 SPI 计划 M2）：同上，解压到 target/payment-plugins -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-plugin-support-stub</artifactId>
+      <version>${project.version}</version>
+      <type>zip</type>
+      <scope>test</scope>
+      <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
+    </dependency>
     <!-- 物流接入包（平台 SPI 计划 M3）：同上，解压到 target/payment-plugins -->
     <dependency>
       <groupId>com.yuanyuan</groupId>
@@ -394,13 +403,13 @@
             <configuration>
               <includeTypes>zip</includeTypes>
               <includeScope>test</includeScope>
-              <excludeArtifactIds>shop-plugin-payment-stripe,shop-plugin-payment-paypal,shop-plugin-tax-stripe,shop-plugin-messaging-smtp,shop-plugin-logistics-easypost</excludeArtifactIds>
+              <excludeArtifactIds>shop-plugin-payment-stripe,shop-plugin-payment-paypal,shop-plugin-tax-stripe,shop-plugin-messaging-smtp,shop-plugin-logistics-easypost,shop-plugin-support-stub</excludeArtifactIds>
               <outputDirectory>${project.build.directory}/test-plugins</outputDirectory>
               <overWriteReleases>true</overWriteReleases>
               <overWriteSnapshots>true</overWriteSnapshots>
             </configuration>
           </execution>
-          <!-- 支付接入包（M5）、税务接入包（M4）、物流接入包（M3）与场景包（R4）：集成测试的缺省包目录（application-test.yml） -->
+          <!-- 支付接入包（M5）、税务接入包（M4）、物流接入包（M3）、客服工具通用桩（M2）与场景包（R4）：集成测试的缺省包目录（application-test.yml） -->
           <execution>
             <id>unpack-payment-plugins</id>
             <phase>process-test-resources</phase>
@@ -408,7 +417,7 @@
             <configuration>
               <includeTypes>zip</includeTypes>
               <includeScope>test</includeScope>
-              <includeArtifactIds>shop-plugin-payment-stripe,shop-plugin-payment-paypal,shop-plugin-tax-stripe,shop-plugin-messaging-smtp,shop-plugin-logistics-easypost,shop-scene-oversize,shop-scene-gift,shop-scene-lithium</includeArtifactIds>
+              <includeArtifactIds>shop-plugin-payment-stripe,shop-plugin-payment-paypal,shop-plugin-tax-stripe,shop-plugin-messaging-smtp,shop-plugin-logistics-easypost,shop-plugin-support-stub,shop-scene-oversize,shop-scene-gift,shop-scene-lithium</includeArtifactIds>
               <outputDirectory>${project.build.directory}/payment-plugins</outputDirectory>
               <overWriteReleases>true</overWriteReleases>
               <overWriteSnapshots>true</overWriteSnapshots>

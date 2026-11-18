@@ -9,7 +9,7 @@
 | /api/buyer/v1/… | web-buyer | 买家端 buyer-web | 买家会话（部分接口允许游客，如浏览、游客购物车） |
 | /api/admin/v1/… | web-admin | 管理后台 admin-web | 员工会话 + MFA + RBAC |
 | /open/listing/v1/…、/mcp | web-open | 商家的 Agent、脚本 | 商家 API Key（规范与技能包公开只读） |
-| /webhooks/{渠道}/… | web-hook | Stripe、EasyPost、外部客服工具 | 各渠道签名 |
+| /webhooks/{渠道}/… | web-hook | Stripe、EasyPost、外部客服工具 | 各渠道签名（接入包按连接验签：支付 `/webhooks/payment/{code}/{连接 id}`、客服工具 `/webhooks/support/{code}/{连接 id}`，旧路径为默认连接的别名，平台 SPI 计划 M5、M2） |
 
 二期拆分应用时，各模块 api 包中的接口改为远程调用（Feign 或 Spring HTTP Interface），服务间鉴权采用内部令牌或 mTLS，届时在本页补充。
 

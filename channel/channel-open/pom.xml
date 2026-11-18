@@ -11,7 +11,7 @@
   </parent>
   <artifactId>channel-open</artifactId>
   <name>channel-open</name>
-  <description>第三方渠道（客服工具等）</description>
+  <description>第三方渠道（客服工具等；客服工具的验签与出站调用经接入包，本模块是平台侧编排层）</description>
 
   <dependencies>
     <dependency>
@@ -33,6 +33,15 @@
     <dependency>
       <groupId>org.springframework.modulith</groupId>
       <artifactId>spring-modulith-events-api</artifactId>
+    </dependency>
+    <!-- 平台 SPI 计划 M2：经运行时调用客服工具接入包（契约 shop-spi-support）；通用桩搬进 plugins/shop-plugin-support-stub，平台不再有 -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-runtime</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-support</artifactId>
     </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>

@@ -249,6 +249,12 @@ shop:
                 connection: stripe-vsmall
               paypal:
                 connection: paypal-vsmall
+          # 客服工具（平台 SPI 计划 M2）：验签与出站调用经接入包 support-stub（提供方 stub；库里与对外仍是大写 STUB）
+          support:
+            providers: [stub]
+            settings:
+              stub:
+                connection: support-stub
     # 连接（M5）：取值与 shop.channel.stripe.* / shop.channel.paypal.* 同源——凭证引用直接读旧配置的同一属性（env: 按 Spring 属性名取值，
     # 生产里它们来自 STRIPE_API_KEY 等环境变量），参数用占位符引用旧配置；旧配置原样保留给旧实现（channel-payment-legacy）读。
     # 启动时 PaymentCutoverConsistencyCheck 比较两边密钥的 SHA-256，不一致时 local / test 只告警，其余环境启动失败。
@@ -327,6 +333,15 @@ shop:
           read-timeout: ${shop.channel.easypost.read-timeout}
           address-connect-timeout: ${shop.channel.easypost.address-connect-timeout}
           address-read-timeout: ${shop.channel.easypost.address-read-timeout}
+      # 客服工具通用桩（M2）：与 shop.channel.support.stub.* 同源——共享密钥读同一属性（环境变量 SUPPORT_TOOL_STUB_SECRET），时间窗用占位符引用；
+      # 新 webhook 路径 /webhooks/support/stub/support-stub 用这个连接验签，旧路径 /webhooks/support/stub 用默认连接（就是它）
+      support-stub:
+        provider: stub
+        environment: SANDBOX
+        credentials:
+          secret: env:shop.channel.support.stub.secret
+        settings:
+          tolerance-seconds: ${shop.channel.support.stub.tolerance-seconds}
     default-connections:
       messaging:
         smtp: smtp-main
@@ -337,6 +352,8 @@ shop:
         stripe-tax: stripe-tax-main
       logistics:
         easypost: easypost-main
+      support:
+        stub: support-stub
   messaging:
     email:
       from: ${MAIL_FROM:VS Mall <no-reply@yuanyuan.local>}
@@ -416,7 +433,8 @@ shop:
         retries: 1
     support:
       # 外部客服工具（channel-open，用户决定 #3：Gorgias / Zendesk 未选定，一期只有通用桩 STUB）。
-      # 桩的 webhook 与侧栏请求按共享密钥 HMAC 验签（x-support-timestamp + x-support-signature，时间窗 5 分钟）；密钥为空时一律拒绝
+      # 桩的 webhook 与侧栏请求按共享密钥 HMAC 验签（x-support-timestamp + x-support-signature，时间窗 5 分钟）；密钥为空时一律拒绝。
+      # 验签由接入包 support-stub 完成（平台 SPI 计划 M2），连接 shop.biz.connections.support-stub 引用这里的取值
       stub:
         secret: ${SUPPORT_TOOL_STUB_SECRET:}
         tolerance-seconds: 300
