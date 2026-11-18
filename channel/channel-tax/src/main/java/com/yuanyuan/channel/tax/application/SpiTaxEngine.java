@@ -32,7 +32,7 @@ import java.util.function.BiFunction;
  * 把 {@link SpiException} 翻译成 {@link TaxEngineException}。
  *
  * <ul>
- *   <li>业务身份：{@code TaxRequest.bizCode} 为空时（一期交易都不传）用站点身份 {@code shop.biz.site-identity}（缺省 {@code vsmall.2c}），
+ *   <li>业务身份：门面不带身份（M4-1 方案 A），一律用站点身份 {@code shop.biz.site-identity}（缺省 {@code vsmall.2c}），
  *       按身份链上 {@code capabilities.tax.providers} 的绑定选提供方（一期绑在根身份 {@code 2c}：{@code stripe-tax}）；提交以子单号、冲回以冲回单号作单据号
  *   <li>熔断由契约方法上的 {@code @SpiOperation} 决定（calculate、createFromCalculation、reverse 经过，熔断名 {@code stripe-tax}，与迁移前一致）
  *   <li>应税金额在这里扣优惠（{@code amount − discount}，不为负），接入包只收应税金额
@@ -52,9 +52,8 @@ public final class SpiTaxEngine implements TaxEngine {
 
     @Override
     public GroupTax calculate(TaxRequest request, TaxGroup group) {
-        String identity = request.bizCode() == null || request.bizCode().isBlank() ? siteIdentity : request.bizCode();
-        TaxCalculation c =
-                call(BizContext.of(identity), (p, ctx) -> p.calculations().calculate(ctx, toContract(request, group)));
+        TaxCalculation c = call(
+                BizContext.of(siteIdentity), (p, ctx) -> p.calculations().calculate(ctx, toContract(request, group)));
         return new GroupTax(
                 group.groupKey(), c.calculationId(), c.lineTax(), c.shippingTax(), Map.of(), false, c.expiresAt());
     }

@@ -44,15 +44,8 @@ public interface TaxProvider {
     /**
      * @param mode CONFIRM / SUBMIT（SUBMIT 时引擎保存计算供 commit；CONFIRM 可走缓存）
      * @param shipTo 收货地址（个人信息，不得写日志）
-     * @param bizCode 业务身份编码（选税务提供方用，平台 SPI 计划 M4-1）；为空时用站点身份 {@code shop.biz.site-identity}。一期交易不传
      */
-    record TaxRequest(String mode, String currency, TaxAddress shipTo, List<TaxGroup> groups, String bizCode) {
-
-        /** 不带业务身份（用站点身份）。 */
-        public TaxRequest(String mode, String currency, TaxAddress shipTo, List<TaxGroup> groups) {
-            this(mode, currency, shipTo, groups, null);
-        }
-    }
+    record TaxRequest(String mode, String currency, TaxAddress shipTo, List<TaxGroup> groups) {}
 
     /** 发货地或收货地。toString 不输出街道。 */
     record TaxAddress(String line1, String line2, String city, String state, String zip, String country) {
