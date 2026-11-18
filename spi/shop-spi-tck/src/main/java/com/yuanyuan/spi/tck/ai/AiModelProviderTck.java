@@ -62,7 +62,7 @@ public abstract class AiModelProviderTck extends PackageTck {
             .build();
 
     /** TCK 的提示词里带的标记：异常消息、toString 里不得出现。 */
-    public static final String SECRET_MARKER = "tck-secret-prompt-7f3a";
+    public static final String PROMPT_MARKER = "tck-prompt-marker";
 
     /** TCK 的结构化输出 schema 里带的字段名：发出的请求里必须出现。 */
     public static final String SCHEMA_MARKER = "tck_schema_marker_field";
@@ -150,9 +150,9 @@ public abstract class AiModelProviderTck extends PackageTck {
         return CompletionRequest.of(
                 ModelTier.STANDARD,
                 null,
-                "You are a careful shop assistant. " + SECRET_MARKER,
+                "You are a careful shop assistant. " + PROMPT_MARKER,
                 cache,
-                "Summarize order 1001. " + SECRET_MARKER,
+                "Summarize order 1001. " + PROMPT_MARKER,
                 null,
                 512,
                 "low");
@@ -202,7 +202,7 @@ public abstract class AiModelProviderTck extends PackageTck {
                 .isPositive();
         assertThat(r.usage().outputTokens()).isPositive();
         assertThat(server().requests()).hasSize(1);
-        assertThat(r.toString()).doesNotContain(SECRET_MARKER);
+        assertThat(r.toString()).doesNotContain(PROMPT_MARKER);
     }
 
     @Test
@@ -264,7 +264,7 @@ public abstract class AiModelProviderTck extends PackageTck {
     public void errorMessagesDoNotCarryThePrompt() {
         for (Scenario s : List.of(Scenario.BAD_REQUEST, Scenario.SERVER_ERROR, Scenario.AUTH_FAILED)) {
             SpiException e = errorIn(s);
-            assertThat(String.valueOf(e.getMessage())).as(s.name()).doesNotContain(SECRET_MARKER);
+            assertThat(String.valueOf(e.getMessage())).as(s.name()).doesNotContain(PROMPT_MARKER);
         }
     }
 
