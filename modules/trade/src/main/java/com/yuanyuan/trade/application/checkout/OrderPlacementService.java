@@ -9,6 +9,7 @@ import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.common.model.FulfillmentType;
 import com.yuanyuan.common.model.ServiceType;
 import com.yuanyuan.config.api.BizIdentityApi;
+import com.yuanyuan.config.api.ShipNodeType;
 import com.yuanyuan.events.trade.OrderCreated;
 import com.yuanyuan.events.trade.OrderLineBrief;
 import com.yuanyuan.fulfillment.api.ServiceAppointmentApi;
@@ -187,7 +188,8 @@ public class OrderPlacementService {
     }
 
     /** 库存预占的结果：是否低库存（缩短付款时限）与只缺赠品时被放弃的赠品行。 */
-    private record StockOutcome(boolean lowStock, Set<String> droppedGiftKeys) {}
+    /** @param warehouseTypes 实际预占仓 id → 仓库类型（WarehouseBrief.type），落单解析业务身份用（供应链 S1） */
+    private record StockOutcome(boolean lowStock, Set<String> droppedGiftKeys, Map<Long, String> warehouseTypes) {}
 
     /**
      * 预占资源并落单（单个本地事务）。
@@ -264,6 +266,7 @@ public class OrderPlacementService {
                 emptyGroups,
                 appointmentByLine,
                 anonId,
+                stockOutcome.warehouseTypes(),
                 nowDb);
         List<OrderCreated.AppliedDiscount> discounts =
                 writeDetails(r, parentOrderNo, keys, stockOutcome.droppedGiftKeys(), emptyGroups, nowDb);
@@ -335,6 +338,7 @@ public class OrderPlacementService {
             Set<String> emptyGroups,
             Map<String, String> appointmentByLine,
             String anonId,
+            Map<Long, String> warehouseTypes,
             LocalDateTime nowDb) {
         Map<Long, String> brands = brands(ctx);
         Map<String, PriceResult.GroupResult> groupResults = new HashMap<>();
@@ -350,10 +354,16 @@ public class OrderPlacementService {
             String orderNo = keys.orderNoByGroup().get(g.groupKey());
             TradeOrderRow o = OrderRows.order(
                     ids.nextId(), s, ctx, g, groupResults.get(g.groupKey()), orderNo, parentOrderNo, receiver, nowDb);
-            // 业务身份（平台 SPI 计划 A3）：每个子单各算各的。发货节点类型传 null——SplitGroup 只有仓 id，现有三种仓类型都不加业务形态段，
-            // 结果与 ShipNodeType.parse(warehouse.type) 相同；供应链 S1 加供应商仓时把类型带进拆单分组再传入（变更 platform-spi #10）
-            o.bizCode =
-                    bizIdentities.resolve(o.sellerId, o.fulfillmentType, null).code();
+            // 业务身份（平台 SPI 计划 A3）：每个子单各算各的。发货节点类型取该子单实际预占仓的类型（sourceAndLock 返回的 WarehouseBrief.type；
+            // 拆单按仓分组，换仓已在 lockStock 回滚，所以一个子单只有一个仓）：供应商虚拟仓 SUPPLIER → dropship.self.vsmall.2c（供应链 S1，
+            // 变更 platform-spi #10、#300 段）；无仓（券码、凭证）或未知类型为空，按普通实物 / 履约类型解析
+            String shipNode = g.warehouseId() == null ? null : warehouseTypes.get(g.warehouseId());
+            o.bizCode = bizIdentities
+                    .resolve(
+                            o.sellerId,
+                            o.fulfillmentType,
+                            ShipNodeType.parse(shipNode).orElse(null))
+                    .code();
             bizCodes.add(o.bizCode);
             boolean hasGroupAttrs = o.extAttrs != null;
             if (anonId != null && ANON_ID.matcher(anonId).matches()) {
@@ -523,6 +533,7 @@ public class OrderPlacementService {
         }
         boolean lowStock = ctx.facts().lowStock;
         Set<String> droppedGiftKeys = new HashSet<>();
+        Map<Long, String> warehouseTypes = new HashMap<>();
         Map<Long, String> lineKeyByItem = new HashMap<>();
         keys.itemIds().forEach((k, v) -> lineKeyByItem.put(v, k));
         StockApi.ShipToDto shipTo =
@@ -555,6 +566,9 @@ public class OrderPlacementService {
                         && a.warehouse().id() != g.warehouseId()) {
                     throw new WarehouseChanged();
                 }
+                if (a.warehouse() != null && a.warehouse().type() != null) {
+                    warehouseTypes.put(a.warehouse().id(), a.warehouse().type());
+                }
             }
             // 只缺赠品：主商品已锁定，赠品“送完即止”——营销释放赠品份数，赠品行与其金额明细不落单（金额扣减见 OrderRows.withoutLines）。
             // 设计要求随后按去掉赠品后的行重算税：赠品计税基数是优惠后净额（原价 − 等额 GIFT_PROMO = 0，pricing-core TaxBases），
@@ -569,7 +583,7 @@ public class OrderPlacementService {
                 }
             }
         }
-        return new StockOutcome(lowStock, droppedGiftKeys);
+        return new StockOutcome(lowStock, droppedGiftKeys, warehouseTypes);
     }
 
     /** 送装一体的主商品行：只选有该服务方到仓提货能力的仓（04-库存“资格过滤”）；预演（SplitStep）带同一条件。 */

@@ -83,9 +83,22 @@ public interface StockMapper extends BaseMapper<StockRow> {
     })
     List<OfferTotals> totalsByOffer(@Param("offerIds") List<Long> offerIds);
 
-    /** 全仓在手数量（available + locked + committed），用于移动加权成本。 */
-    @Select("SELECT COALESCE(SUM(available + locked + committed), 0) FROM stock WHERE offer_id = #{offerId}")
+    /**
+     * 全仓在手数量（available + locked + committed），用于移动加权成本。不含供应商虚拟仓（SUPPLIER）：虚拟仓不记库存价值（供应链 S1，
+     * 评审页 B6），它的数量不参与均价重算与首次定价的补记。
+     */
+    @Select("""
+            SELECT COALESCE(SUM(s.available + s.locked + s.committed), 0) FROM stock s
+            JOIN warehouse w ON w.id = s.warehouse_id WHERE s.offer_id = #{offerId} AND w.type <> 'SUPPLIER'
+            """)
     BigDecimal onHand(@Param("offerId") long offerId);
+
+    /** 供应商虚拟仓同步：记下报告数与观测时间（调用方已持有行锁；不动数量与 version，数量只经 {@link #applyDelta}）。 */
+    @Update("UPDATE stock SET ext_available = #{reported}, ext_synced_at = #{observedAt} WHERE id = #{id}")
+    int updateSupplierSync(
+            @Param("id") long id,
+            @Param("reported") BigDecimal reported,
+            @Param("observedAt") LocalDateTime observedAt);
 
     class OfferTotals {
         public Long offerId;

@@ -13,6 +13,7 @@ import com.yuanyuan.inventory.api.StockManageApi;
 import com.yuanyuan.inventory.domain.AdjustmentStatus;
 import com.yuanyuan.inventory.domain.AdjustmentType;
 import com.yuanyuan.inventory.domain.StockDelta;
+import com.yuanyuan.inventory.domain.WarehouseType;
 import com.yuanyuan.inventory.infrastructure.StockAdjustmentItemMapper;
 import com.yuanyuan.inventory.infrastructure.StockAdjustmentItemRow;
 import com.yuanyuan.inventory.infrastructure.StockAdjustmentMapper;
@@ -51,6 +52,7 @@ class StockManageService implements StockManageApi {
     private final StockAdjustmentItemMapper items;
     private final IdGenerator ids;
     private final StockValuation valuation;
+    private final SupplierStockSync supplierSync;
 
     StockManageService(
             StockLedger ledger,
@@ -60,7 +62,9 @@ class StockManageService implements StockManageApi {
             StockAdjustmentMapper adjustments,
             StockAdjustmentItemMapper items,
             IdGenerator ids,
-            StockValuation valuation) {
+            StockValuation valuation,
+            SupplierStockSync supplierSync) {
+        this.supplierSync = supplierSync;
         this.ledger = ledger;
         this.warehouses = warehouses;
         this.stocks = stocks;
@@ -156,7 +160,11 @@ class StockManageService implements StockManageApi {
     }
 
     private String insertDraft(AdjustmentCommand cmd, AdjustmentType type) {
-        warehouses.ofSeller(cmd.sellerId(), cmd.warehouseId());
+        WarehouseRow wh = warehouses.ofSeller(cmd.sellerId(), cmd.warehouseId());
+        if (WarehouseType.isSupplier(wh.type)) {
+            // 供应商虚拟仓的数量只经 syncSupplierAvailable 写入（供应链 S1）：入库、调整、盘点、报损、处置与期初一律拒绝
+            throw new BizException(InventoryError.INV_SUPPLIER_WAREHOUSE_MANUAL);
+        }
         if (cmd.lines() == null || cmd.lines().isEmpty()) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
@@ -412,6 +420,14 @@ class StockManageService implements StockManageApi {
     private static String reason(AdjustmentType type, String remark) {
         String r = remark == null || remark.isBlank() ? type.name() : type.name() + ": " + remark;
         return r.length() <= 255 ? r : r.substring(0, 255);
+    }
+
+    // ---------------------------------------------------------------- 供应商虚拟仓（供应链 S1）
+
+    @Override
+    @Transactional
+    public SupplierSyncResult syncSupplierAvailable(SyncSupplierStockCommand cmd) {
+        return supplierSync.sync(cmd);
     }
 
     // ---------------------------------------------------------------- 安全库存、流水

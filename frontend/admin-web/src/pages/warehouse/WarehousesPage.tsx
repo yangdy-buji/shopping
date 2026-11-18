@@ -102,6 +102,7 @@ function WarehouseForm({ editing, onClose, onSaved }: { editing: Editing; onClos
     queryFn: () => warehouseApi.detail((editing as { id: string }).id),
     enabled: editing.mode === "edit",
   });
+  const [form] = Form.useForm<FormValues>();
   if (editing.mode === "edit" && !detail.data) return null;
   const d = detail.data;
   const initial: Partial<FormValues> = d
@@ -127,8 +128,16 @@ function WarehouseForm({ editing, onClose, onSaved }: { editing: Editing; onClos
   return (
     <Modal title={editing.mode === "create" ? t("新建仓库") : t("编辑仓库 {{code}}", { code: d?.code })} open onCancel={onClose} footer={null} destroyOnHidden width={640}>
       <Form<FormValues>
+        form={form}
         layout="vertical"
         initialValues={initial}
+        onValuesChange={(changed: Partial<FormValues>) => {
+          // 供应商虚拟仓（供应链 S1）：缺省优先级 500，选仓平手时排在自营仓之后；运营方只能是平台
+          if (changed.type === "SUPPLIER") {
+            if (form.getFieldValue("priority") === 100) form.setFieldsValue({ priority: 500 });
+            form.setFieldsValue({ operatorType: "PLATFORM", isDefault: false });
+          }
+        }}
         onFinish={async (v) => {
           const body: WarehouseSaveRequest = { ...v, isDefault: !!v.isDefault, version: d?.version };
           try {
@@ -158,6 +167,7 @@ function WarehouseForm({ editing, onClose, onSaved }: { editing: Editing; onClos
                 { value: "SELF_OPERATED", label: t("自营仓") },
                 { value: "THIRD_PARTY", label: t("第三方仓") },
                 { value: "SELLER_SITE", label: t("商家自有 / 直发点") },
+                { value: "SUPPLIER", label: t("供应商虚拟仓") },
               ]}
             />
           </Form.Item>

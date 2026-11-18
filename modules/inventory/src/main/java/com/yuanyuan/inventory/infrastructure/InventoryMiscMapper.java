@@ -41,6 +41,20 @@ public interface InventoryMiscMapper {
     @Select("SELECT avg_unit_cost FROM offer_cost WHERE offer_id = #{offerId}")
     BigDecimal avgCost(@Param("offerId") long offerId);
 
+    /**
+     * 出库与补发流水的 unit_cost：同 {@link #avgCost}，但从供应商虚拟仓发出的返回 null（虚拟仓不记库存价值，供应链 S1、评审页 B6；
+     * 结算不据此确认 COGS，直发成本取采购单实际成本，见计划 S7）。
+     */
+    @Select("""
+            SELECT c.avg_unit_cost FROM offer_cost c JOIN warehouse w ON w.id = #{warehouseId}
+            WHERE c.offer_id = #{offerId} AND w.type <> 'SUPPLIER'
+            """)
+    BigDecimal issueCost(@Param("offerId") long offerId, @Param("warehouseId") long warehouseId);
+
+    /** 仓库类型（warehouse.type）；仓库不存在为 null。 */
+    @Select("SELECT type FROM warehouse WHERE id = #{warehouseId}")
+    String warehouseType(@Param("warehouseId") long warehouseId);
+
     /** 成本币种（offer_cost.currency）；没有成本记录返回 null（调用方按 USD）。 */
     @Select("SELECT currency FROM offer_cost WHERE offer_id = #{offerId}")
     String costCurrency(@Param("offerId") long offerId);

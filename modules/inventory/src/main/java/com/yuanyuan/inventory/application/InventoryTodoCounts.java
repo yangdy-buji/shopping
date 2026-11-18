@@ -46,8 +46,8 @@ class InventoryTodoCounts implements TodoCountApi {
             out.put(
                     "STOCK_COST_MISSING",
                     jdbc.sql("""
-                                    SELECT COUNT(DISTINCT s.offer_id) FROM stock s
-                                    WHERE (:seller IS NULL OR s.seller_id = :seller)
+                                    SELECT COUNT(DISTINCT s.offer_id) FROM stock s JOIN warehouse w ON w.id = s.warehouse_id
+                                    WHERE w.type <> 'SUPPLIER' AND (:seller IS NULL OR s.seller_id = :seller)
                                       AND s.available + s.locked + s.committed > 0
                                       AND NOT EXISTS (SELECT 1 FROM offer_cost c WHERE c.offer_id = s.offer_id)""").param("seller", sellerId).query(Long.class).single());
         }

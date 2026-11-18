@@ -18,6 +18,7 @@ import com.yuanyuan.inventory.domain.LineItemType;
 import com.yuanyuan.inventory.domain.RuleChainSourcing;
 import com.yuanyuan.inventory.domain.StockBizType;
 import com.yuanyuan.inventory.domain.StockDelta;
+import com.yuanyuan.inventory.domain.WarehouseType;
 import com.yuanyuan.inventory.infrastructure.InventoryMiscMapper;
 import com.yuanyuan.inventory.infrastructure.OrderAllocationMapper;
 import com.yuanyuan.inventory.infrastructure.OrderAllocationRow;
@@ -155,6 +156,10 @@ class StockReturns {
             throw new BizException(InventoryError.INV_ALLOCATION_STATE);
         }
         OrderAllocationRow ref = all.getFirst();
+        if (unshipped == null && WarehouseType.isSupplier(misc.warehouseType(cmd.warehouseId()))) {
+            // 已发出的货不能退回供应商虚拟仓（直发退货回平台自己的退货地址，供应链 S1）；未发货仅退款释放 committed 不受影响
+            throw new BizException(InventoryError.INV_SUPPLIER_WAREHOUSE_RESTORE);
+        }
         StockRow row = ledger.lock(ref.offerId, cmd.warehouseId());
         if (row == null) {
             // 退货仓没有该 offer 的库存行：先建（seller / product 取自分配）

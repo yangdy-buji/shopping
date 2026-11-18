@@ -99,10 +99,14 @@ public interface WarehouseAdminApi {
     /**
      * 设计的 SaveWarehouseCommand 没有 operatorType / isDefault，WarehouseView 有，这里补上（变更 #16）。
      *
-     * @param type SELF_OPERATED / THIRD_PARTY / SELLER_SITE
+     * @param type SELF_OPERATED / THIRD_PARTY / SELLER_SITE / SUPPLIER（供应商虚拟仓，供应链 S1：开关 inventory.supplier-warehouse 打开才能建，
+     *     运营方须为 PLATFORM、不能设为默认仓、类型建后不能改为或改出 SUPPLIER；优先级缺省 {@link #SUPPLIER_DEFAULT_PRIORITY}）
      * @param operatorType PLATFORM（平台配送仓）/ SELLER（商家声明库存仓）
      * @param capabilities 仓库能力，如 HAZMAT、FOOD
      */
+    /** 供应商虚拟仓的缺省优先级（越小越优先；普通仓缺省 100）：选仓规则链平手时排在自营仓之后。由接口层在请求未带优先级时取用。 */
+    int SUPPLIER_DEFAULT_PRIORITY = 500;
+
     record SaveWarehouseCommand(
             long sellerId,
             String code,

@@ -22,6 +22,11 @@ public class StockRow {
     public BigDecimal defective;
     public BigDecimal safetyStock;
     public BigDecimal lowStockThreshold;
+    /** 供应商虚拟仓：供应商最近一次报告的可用数（供应链 S1）；其他仓为空。 */
+    public BigDecimal extAvailable;
+    /** 供应商虚拟仓：最近一次被采纳的同步报文观测时间（UTC）。 */
+    public LocalDateTime extSyncedAt;
+
     public Boolean inStock;
     public Integer version;
     public LocalDateTime createdAt;
