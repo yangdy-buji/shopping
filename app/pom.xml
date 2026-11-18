@@ -100,6 +100,7 @@
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>agent</artifactId>
+    </dependency>
     <!-- 平台 SPI S3：供应链核心（供应商与连接、货源与绑定、采购单、收件箱、对账、异常工单） -->
     <dependency>
       <groupId>com.yuanyuan</groupId>
@@ -333,6 +334,11 @@
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-plugin-support-stub</artifactId>
+      <version>${project.version}</version>
+      <type>zip</type>
+      <scope>test</scope>
+      <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
+    </dependency>
     <!-- 内存供应商测试包（货源契约 S2 的参照实现）：供应链核心 S3 的集成测试按连接 id 用它；解压到 target/payment-plugins，不进 test-plugins -->
     <dependency>
       <groupId>com.yuanyuan</groupId>
