@@ -11,7 +11,7 @@
   </parent>
   <artifactId>channel-messaging</artifactId>
   <name>channel-messaging</name>
-  <description>消息渠道（邮件 SES、短信 Twilio）</description>
+  <description>消息渠道（平台侧编排：路由、指标；邮件经 SMTP 接入包发出）</description>
 
   <dependencies>
     <dependency>
@@ -22,14 +22,17 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-events</artifactId>
     </dependency>
+    <!--
+      平台 SPI 计划 M1：经运行时调用消息接入包（契约 shop-spi-messaging）。SMTP 客户端与 JavaMail 搬进 plugins/shop-plugin-messaging-smtp，
+      平台不再有 spring-boot-starter-mail / angus-mail / jakarta.mail-api（依赖树核对见 platform-spi #868）
+    -->
     <dependency>
-      <groupId>org.springframework.boot</groupId>
-      <artifactId>spring-boot-starter-mail</artifactId>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-runtime</artifactId>
     </dependency>
-    <!-- SMTP 返回码（SmtpFailures）：starter 只把它放在运行期，版本由 Boot 管理 -->
     <dependency>
-      <groupId>org.eclipse.angus</groupId>
-      <artifactId>angus-mail</artifactId>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-messaging</artifactId>
     </dependency>
   </dependencies>
 </project>

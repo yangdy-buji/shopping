@@ -39,11 +39,32 @@ class ArchitectureRulesTest {
                 .anyMatch(d -> d.startsWith("事件只能由所属的发布模块构造"))
                 .anyMatch(d -> d.startsWith("事件契约库只依赖"))
                 .anyMatch(d -> d.startsWith("Stripe SDK 只在 channel-payment"))
+                .anyMatch(d -> d.startsWith("JavaMail 与 Spring 邮件类不在平台"))
                 .anyMatch(d -> d.startsWith("只有报表模块的只读包能创建数据源"))
                 .anyMatch(d -> d.startsWith("报表只读数据源与跨模块只读查询只被 report 模块使用"))
                 .anyMatch(d -> d.startsWith("扩展点接口必须用 @ExtensionPointSpec"))
                 .anyMatch(d -> d.startsWith("扩展实现必须用 @Extension"))
                 .anyMatch(d -> d.startsWith("扩展实现只能放在扩展点所属的模块"));
+    }
+
+    /** 平台 SPI 计划 M1：JavaMail / Spring 邮件类与 SMTP 实现类不在平台（夹具 {@code fixture.arch.channel.messaging.SmtpMailClient} 两条都违规）。 */
+    @Test
+    void smtpClientIsNotOnThePlatform() {
+        JavaClasses fixture = new ClassFileImporter().importPackages("fixture.arch");
+        List<ArchRule> rules = ArchitectureRules.forRoot("fixture.arch");
+        ArchRule mail = rules.stream()
+                .filter(r -> r.getDescription().startsWith("JavaMail 与 Spring 邮件类不在平台"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(mail.evaluate(fixture).hasViolation()).isTrue();
+        assertThat(mail.evaluate(fixture).getFailureReport().toString())
+                .contains("SmtpMailClient")
+                .contains("org.springframework.mail.MailException");
+        ArchRule impl = rules.stream()
+                .filter(r -> r.getDescription().startsWith("SMTP 的渠道实现类不在平台"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(impl.evaluate(fixture).getFailureReport().toString()).contains("SmtpMailClient");
     }
 
     /** 平台 SPI 计划 M4：Stripe Tax 适配器不在平台（夹具 {@code fixture.arch.channel.tax.StripeTaxClient} 违规）。 */

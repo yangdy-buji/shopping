@@ -46,6 +46,7 @@
 - `_template`（code `template`）：见下节。
 - `shop-plugin-payment-stripe`（`payment-stripe`，关键）、`shop-plugin-payment-paypal`（`payment-paypal`，关键）：支付接入包（M5，platform-spi #844、#845），app 的集成测试从 `target/payment-plugins` 加载（`application-test.yml`）。
 - `shop-plugin-tax-stripe`（`tax-stripe`，非关键，提供方 `stripe-tax`）：Stripe Tax 接入包（M4，platform-spi #820–#829），同样从 `target/payment-plugins` 加载；包被停用或加载失败时平台按备用税率估算。
+- `shop-plugin-messaging-smtp`（`messaging-smtp`，非关键，提供方 `smtp`）：SMTP 消息接入包（M1，platform-spi #860–#869），JavaMail 是包的私有依赖，同样从 `target/payment-plugins` 加载；包被停用或加载失败时邮件按临时故障进通知的重投。
 
 ## 模板包 `_template`（code `template`）
 最小接入包：`TemplatePlugin`（空的 `BusinessPlugin` 子类）、`TemplateProvider`（只实现 `CapabilityProvider`，不实现任何契约）、两份服务登记、`TemplatePackageTckTest`（继承 `PackageTck`；不实现契约的包 TCK 不要求 `spiRequires`、不允许声明能力，platform-spi #235）。**随镜像进 `/app/plugins`**，作为包加载链路的常驻探针：没有契约、没有绑定，不会被调用；web / worker 启动日志 `SPI package template … active` 与 `SpiInvoker.packages()` 里的 ACTIVE 证明镜像里的包能加载（#216）。

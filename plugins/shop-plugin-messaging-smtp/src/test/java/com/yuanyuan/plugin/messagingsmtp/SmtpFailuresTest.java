@@ -1,4 +1,4 @@
-package com.yuanyuan.channel.messaging.infrastructure;
+package com.yuanyuan.plugin.messagingsmtp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -6,10 +6,10 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.yuanyuan.channel.messaging.api.ChannelTemporaryException;
-import com.yuanyuan.channel.messaging.api.MessagingError;
-import com.yuanyuan.channel.messaging.api.OutboundMessage;
-import com.yuanyuan.common.BizException;
+import com.yuanyuan.spi.SpiException;
+import com.yuanyuan.spi.messaging.EmailMessage;
+import com.yuanyuan.spi.messaging.MessagingReasons;
+import com.yuanyuan.spi.messaging.SendOutcome;
 import jakarta.mail.Address;
 import jakarta.mail.MessagingException;
 import jakarta.mail.SendFailedException;
@@ -24,13 +24,15 @@ import org.eclipse.angus.mail.smtp.SMTPAddressFailedException;
 import org.eclipse.angus.mail.smtp.SMTPSendFailedException;
 import org.eclipse.angus.mail.smtp.SMTPSenderFailedException;
 import org.junit.jupiter.api.Test;
-import org.springframework.mail.MailAuthenticationException;
-import org.springframework.mail.MailParseException;
-import org.springframework.mail.MailPreparationException;
-import org.springframework.mail.MailSendException;
-import org.springframework.mail.javamail.JavaMailSender;
 
-/** SMTP 失败分类（变更 iteration-5 #302）。真实 JavaMail 路径见 app 的 NotificationRetryIntegrationTest。 */
+/**
+ * SMTP 失败分类（变更 iteration-5 #302）。真实 JavaMail 路径见 app 的 NotificationRetryIntegrationTest。
+ *
+ * <p>平台 SPI 计划 M1：分类用例由平台 channel-messaging 的同名测试搬来，断言不变；只改 import（{@code MailSendException} 等由 Spring 的换成包内移植的同名类型）。
+ * 迁移前末尾 4 个「供应商」用例断言的是平台类型（{@code BizException}、{@code ChannelTemporaryException}、回执），搬到 app 的
+ * {@code com.yuanyuan.channel.messaging.application.SmtpProviderPathTest}（门面 + 运行时 + 从 zip 加载的本包 + 脚本化 SMTP）；这里另有包这一层的对应用例
+ * （契约的 {@link SendOutcome} 与 {@link SpiException}）。
+ */
 class SmtpFailuresTest {
 
     static final String ADDRESS = "secret.person@example.com";
@@ -114,50 +116,62 @@ class SmtpFailuresTest {
                 .isEqualTo(SmtpFailures.Kind.TEMPORARY);
     }
 
-    // ---------------------------------------------------------------- 供应商
+    // ---------------------------------------------------------------- 包这一层的供应商用例（M1 新增，契约结果）
 
     SmtpEmailProvider provider(RuntimeException failure) {
-        JavaMailSender mail = mock(JavaMailSender.class);
+        MailSender mail = mock(MailSender.class);
         when(mail.createMimeMessage()).thenReturn(new MimeMessage(Session.getInstance(new Properties())));
         doThrow(failure).when(mail).send(org.mockito.ArgumentMatchers.any(MimeMessage.class));
-        return new SmtpEmailProvider(mail, "Shop <system@x.test>", "");
+        return new SmtpEmailProvider(ctx -> mail);
+    }
+
+    static SendOutcome send(SmtpEmailProvider p, String to) {
+        return p.send(
+                SmtpTestContexts.ctx("Shop <system@x.test>", ""),
+                new EmailMessage(to, "s", "b", null, Map.of(), false));
     }
 
     @Test
-    void providerThrowsBizExceptionOnPermanentFailure() throws Exception {
-        MailSendException failure = sendFailure(rcpt(550));
-        assertThatThrownBy(() -> provider(failure).send(OutboundMessage.email(ADDRESS, "s", "b")))
-                .isInstanceOfSatisfying(BizException.class, e -> {
-                    assertThat(e.code()).isEqualTo(MessagingError.CHANNEL_EMAIL_REJECTED.code());
-                    assertThat(e.getCause()).isNull();
-                });
+    void permanentFailureIsARejectionWithoutTheAddress() throws Exception {
+        SendOutcome outcome = send(provider(sendFailure(rcpt(550))), ADDRESS);
+        assertThat(outcome).isInstanceOfSatisfying(SendOutcome.Rejected.class, r -> {
+            assertThat(r.reasonCode()).isEqualTo(MessagingReasons.REJECTED);
+            assertThat(r.detail()).contains("returnCode=550").doesNotContain("example.com");
+        });
     }
 
     @Test
-    void providerThrowsTemporaryWithoutTheAddressOrTheCause() {
-        MailSendException failure = sendFailure(data(454));
-        assertThatThrownBy(() -> provider(failure).send(OutboundMessage.email(ADDRESS, "s", "b")))
-                .isInstanceOfSatisfying(ChannelTemporaryException.class, e -> {
-                    assertThat(e.code()).isEqualTo(MessagingError.CHANNEL_EMAIL_UNAVAILABLE.code());
+    void temporaryFailureThrowsRetryableWithoutTheAddressOrTheCause() {
+        assertThatThrownBy(() -> send(provider(sendFailure(data(454))), ADDRESS))
+                .isInstanceOfSatisfying(SpiException.class, e -> {
+                    assertThat(e.kind()).isEqualTo(SpiException.Kind.RETRYABLE);
                     assertThat(e.getMessage()).contains("returnCode=454").doesNotContain("example.com");
                     assertThat(e.getCause()).isNull();
                 });
     }
 
     @Test
-    void providerReturnsAReceiptWhenOnlyTheCloseFailed() {
-        MailSendException failure = new MailSendException(
-                "Failed to close server connection after message sending", new MessagingException("quit"));
-        assertThat(provider(failure)
-                        .send(OutboundMessage.email(ADDRESS, "s", "b"))
-                        .provider())
-                .isEqualTo(SmtpEmailProvider.CODE);
+    void authenticationFailureThrowsAuthFailed() {
+        assertThatThrownBy(() -> send(provider(new MailAuthenticationException("535 bad credentials")), ADDRESS))
+                .isInstanceOfSatisfying(
+                        SpiException.class, e -> assertThat(e.kind()).isEqualTo(SpiException.Kind.AUTH_FAILED));
     }
 
     @Test
-    void malformedRecipientIsRejectedWithoutReachingTheServer() {
+    void closeFailureAfterSendingIsAccepted() {
+        SendOutcome outcome = send(
+                provider(new MailSendException(
+                        "Failed to close server connection after message sending", new MessagingException("quit"))),
+                ADDRESS);
+        assertThat(outcome)
+                .isInstanceOfSatisfying(
+                        SendOutcome.Accepted.class,
+                        a -> assertThat(a.providerMessageId()).endsWith("@yuanyuan>"));
+    }
+
+    @Test
+    void malformedRecipientIsARejection() {
         MailSendException unused = sendFailure(new MessagingException("x"));
-        assertThatThrownBy(() -> provider(unused).send(OutboundMessage.email("not an address", "s", "b")))
-                .isInstanceOf(BizException.class);
+        assertThat(send(provider(unused), "not an address")).isInstanceOf(SendOutcome.Rejected.class);
     }
 }

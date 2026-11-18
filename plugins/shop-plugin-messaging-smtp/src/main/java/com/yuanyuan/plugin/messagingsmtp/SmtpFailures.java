@@ -1,18 +1,14 @@
-package com.yuanyuan.channel.messaging.infrastructure;
+package com.yuanyuan.plugin.messagingsmtp;
 
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.AddressException;
 import org.eclipse.angus.mail.smtp.SMTPAddressFailedException;
 import org.eclipse.angus.mail.smtp.SMTPSendFailedException;
 import org.eclipse.angus.mail.smtp.SMTPSenderFailedException;
-import org.springframework.mail.MailAuthenticationException;
-import org.springframework.mail.MailException;
-import org.springframework.mail.MailParseException;
-import org.springframework.mail.MailPreparationException;
-import org.springframework.mail.MailSendException;
 
 /**
- * SMTP 失败分类（变更 iteration-5 #302，取代 #291）。按服务器返回码判断，不按异常类型：
+ * SMTP 失败分类（变更 iteration-5 #302，取代 #291；平台 SPI 计划 M1 从平台 channel-messaging 原样移入，platform-spi #863）。按服务器返回码判断，
+ * 不按异常类型：
  * <ul>
  *   <li>5xx、地址格式错、邮件构造错：终态，重试也不会成功；
  *   <li>4xx（SES 限流 454、421 服务暂不可用）、连接失败、超时：临时故障，稍后重投；
@@ -61,7 +57,7 @@ final class SmtpFailures {
         return new Verdict(Kind.TEMPORARY, code);
     }
 
-    /** 遍历 Spring 的异常表、cause 与 JavaMail 的 nextException；多个返回码取最大（有 5xx 就是终态）。 */
+    /** 遍历发送异常的失败表、cause 与 JavaMail 的 nextException；多个返回码取最大（有 5xx 就是终态）。 */
     private static int worstReturnCode(Throwable root) {
         int worst = 0;
         if (root instanceof MailSendException send) {
