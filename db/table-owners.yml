@@ -222,6 +222,7 @@ payment:
   - provider_route
 channel-payment:
   - payment_webhook_inbox
+  - payment_connection_binding
 settlement:
   - ledger_journal
   - ledger_posting

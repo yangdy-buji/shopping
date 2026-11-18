@@ -14,6 +14,9 @@ public class PayTransactionRow {
     public String txnNo;
     public String payNo;
     public String provider;
+    /** 收款连接（平台 SPI 计划 M5，副本；路由以 channel-payment 的绑定为准）。 */
+    public String connectionId;
+
     public String method;
     public String channelPaymentId;
     public String channelChargeId;

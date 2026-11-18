@@ -21,6 +21,9 @@ public final class RefundRows {
         public BigDecimal amount;
         public String currency;
         public String provider;
+        /** 退款连接：取原交易的连接（平台 SPI 计划 M5，退款回到原连接；路由以 channel-payment 的绑定为准，这里是副本）。 */
+        public String connectionId;
+
         public String refundMethod;
         public String channelRefundId;
         public String status;

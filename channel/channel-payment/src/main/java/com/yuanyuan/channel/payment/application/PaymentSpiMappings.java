@@ -104,13 +104,18 @@ final class PaymentSpiMappings {
     // ---------------------------------------------------------------- 结果
 
     static ChannelPaymentResult payment(PaymentOutcome o) {
+        return payment(o, null);
+    }
+
+    static ChannelPaymentResult payment(PaymentOutcome o, String connectionId) {
         com.yuanyuan.spi.payment.FrontAction fa = o.frontAction();
         return new ChannelPaymentResult(
                 o.channelPaymentId(),
                 en(o.status(), ChannelStatus.class),
                 fa == null ? null : new FrontAction(en(fa.type(), FrontAction.Type.class), fa.value()),
                 o.channelFailCode(),
-                en(o.failReason(), FailReason.class));
+                en(o.failReason(), FailReason.class),
+                connectionId);
     }
 
     static PaymentMethodPreview preview(MethodPreview p) {
@@ -218,6 +223,10 @@ final class PaymentSpiMappings {
     }
 
     static WalletOrderView walletOrder(String provider, WalletOrder o) {
+        return walletOrder(provider, o, null);
+    }
+
+    static WalletOrderView walletOrder(String provider, WalletOrder o, String connectionId) {
         return new WalletOrderView(
                 provider,
                 o.channelOrderId(),
@@ -226,7 +235,8 @@ final class PaymentSpiMappings {
                 o.amount(),
                 o.payerBinding(),
                 o.approveUrl(),
-                preview(o.payer()));
+                preview(o.payer()),
+                connectionId);
     }
 
     /** 枚举常量逐一同名（契约与平台各一份），供测试核对。 */

@@ -84,3 +84,5 @@
 - 身份允许的提供方过滤在 `isReady` 里（M5-2）；连接写在 `shop.biz.connections`（`stripe-vsmall`、`paypal-vsmall`，凭证引用读旧配置的同一属性），见 `application.yml`。
 - 测试：`PaymentErrorTranslatorTest`、`PaymentCutoverConsistencyCheckTest`、`WebhookInboxRetentionJobTest`；app `com.yuanyuan.spi.cutover` 下的线格式对比与切换测试。
 - 切回旧实现见 `docs/runbook/incidents.md`「支付切回旧实现」。
+- 连接落单（PR ②，#852–#855）：表 `payment_connection_binding`（本模块，`infrastructure.PaymentConnectionBindingMapper`、`application.PaymentConnectionBindings`）记渠道对象 → 连接；新建支付 / 钱包订单 / Customer 按站点身份的配置选连接后写绑定并在结果里返回 `connectionId`，之后的确认、查询、取消、退款、拒付按绑定定连接（退款回到原连接，不按当前身份配置重新路由），查不到用默认连接；对账与补拉逐个连接调用。`ChannelPaymentApi.connectionOf` 给 payment 写单据副本。开关迁移 `V202612229309` 预置为 1。
+

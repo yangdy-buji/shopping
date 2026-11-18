@@ -100,6 +100,15 @@ class ChannelPaymentService implements ChannelPaymentApi {
     }
 
     @Override
+    public String connectionOf(String provider, String objectType, String objectId) {
+        try {
+            return providers.connectionOf(provider, objectType, objectId);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    @Override
     public boolean isReady(String provider) {
         PaymentProvider p = providers.find(provider);
         return p != null && p.ready();

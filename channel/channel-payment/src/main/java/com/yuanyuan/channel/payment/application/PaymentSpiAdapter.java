@@ -14,6 +14,7 @@ import com.yuanyuan.channel.payment.api.ChannelPaymentApi.SettlementBatchView;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.WalletOrderCommand;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi.WalletOrderView;
 import com.yuanyuan.channel.payment.api.ChannelPaymentError;
+import com.yuanyuan.channel.payment.application.PaymentConnectionBindings.Type;
 import com.yuanyuan.channel.payment.domain.PaymentProvider;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.spi.BizContext;
@@ -21,15 +22,23 @@ import com.yuanyuan.spi.CallContext;
 import com.yuanyuan.spi.SpiException;
 import com.yuanyuan.spi.payment.DisputesPort;
 import com.yuanyuan.spi.payment.EventPage;
+import com.yuanyuan.spi.payment.PaymentEvent;
+import com.yuanyuan.spi.payment.PaymentOutcome;
 import com.yuanyuan.spi.payment.PaymentsPort;
 import com.yuanyuan.spi.payment.ReconciliationPort;
+import com.yuanyuan.spi.payment.RefundOutcome;
 import com.yuanyuan.spi.payment.RefundsPort;
+import com.yuanyuan.spi.payment.SettlementBatch;
+import com.yuanyuan.spi.payment.SettlementLine;
+import com.yuanyuan.spi.payment.WalletOrder;
 import com.yuanyuan.spi.payment.WalletPort;
 import com.yuanyuan.spi.payment.WebhookRequest;
+import com.yuanyuan.spi.runtime.ProviderResult;
 import com.yuanyuan.spi.runtime.SpiInvoker;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -43,7 +52,12 @@ import org.slf4j.LoggerFactory;
  * 旧实现里打的指标。
  *
  * <ul>
- *   <li>业务身份：门面签名不带身份，一律用站点身份（{@code shop.biz.site-identity}，缺省 {@code vsmall.2c}）；连接由运行时按身份配置选
+ *   <li>业务身份：渠道命令不带身份（A7 的守护只允许带 bizCode 的 api record 有规范构造器，加组件就得改现有调用与测试），一律用站点身份
+ *       （{@code shop.biz.site-identity}，缺省 {@code vsmall.2c}）；一期所有身份都继承它的支付配置，结果相同
+ *   <li>连接（步骤 5）：新建支付、钱包订单、Customer 按身份配置选连接（运行时），结果回来写 {@link PaymentConnectionBindings} 并在结果里带回；
+ *       之后签名不带连接的调用按 (provider, 对象类型, 对象 id) 找回连接——退款、拒付回到原收款连接，不按当前身份配置重新路由；
+ *       找不到（迁移前由旧实现建的对象）用默认连接 {@code shop.biz.default-connections.payment.<code>}
+ *   <li>对账与补拉：遍历该提供方已配置的连接逐个调用再合并（M5-3，一期每个提供方一个连接）
  *   <li>连接凭证不齐（等同旧实现 {@code ready()} 为假）：在进入受防护的操作之前判掉，直接抛 CHANNEL_PAYMENT_UNAVAILABLE，不计入熔断
  *   <li>经不经熔断由契约方法上的 {@code @SpiOperation} 决定（与旧熔断包装逐项一致）；熔断名 {@code stripe} / {@code paypal}
  * </ul>
@@ -59,6 +73,7 @@ final class PaymentSpiAdapter implements PaymentProvider {
     private final SpiInvoker invoker;
     private final PaymentConnectionResolver connections;
     private final PaymentErrorTranslator errors;
+    private final PaymentConnectionBindings bindings;
     private final MeterRegistry meters;
 
     PaymentSpiAdapter(
@@ -66,11 +81,13 @@ final class PaymentSpiAdapter implements PaymentProvider {
             SpiInvoker invoker,
             PaymentConnectionResolver connections,
             PaymentErrorTranslator errors,
+            PaymentConnectionBindings bindings,
             MeterRegistry meters) {
         this.code = code;
         this.invoker = invoker;
         this.connections = connections;
         this.errors = errors;
+        this.bindings = bindings;
         this.meters = meters;
     }
 
@@ -86,15 +103,23 @@ final class PaymentSpiAdapter implements PaymentProvider {
         }
     }
 
-    /** 经运行时调用：先看连接是否就绪，再执行；异常翻译成现有错误码。 */
-    private <R> R call(String connectionId, BiFunction<com.yuanyuan.spi.payment.PaymentProvider, CallContext, R> fn) {
-        BizContext biz = connections.site();
+    /**
+     * 经运行时调用：先看连接是否就绪，再执行；异常翻译成现有错误码。
+     *
+     * @param bizCode 业务身份，空为站点身份
+     * @param connectionId 指定连接（单据上的连接）；{@code null} 时按身份配置选
+     */
+    private <R> ProviderResult<R> exec(
+            String bizCode,
+            String connectionId,
+            BiFunction<com.yuanyuan.spi.payment.PaymentProvider, CallContext, R> fn) {
+        BizContext biz = connections.biz(bizCode);
         try {
             var call = invoker.provider(CONTRACT, biz).byCode(code);
             if (connectionId != null) {
                 call = call.connection(connectionId);
             }
-            return call.call((p, ctx) -> {
+            return call.execute((p, ctx) -> {
                 if (!p.health(ctx).isUp()) {
                     throw new NotReady();
                 }
@@ -108,8 +133,27 @@ final class PaymentSpiAdapter implements PaymentProvider {
         }
     }
 
+    private <R> R call(String connectionId, BiFunction<com.yuanyuan.spi.payment.PaymentProvider, CallContext, R> fn) {
+        return exec(null, connectionId, fn).value();
+    }
+
     private <R> R call(BiFunction<com.yuanyuan.spi.payment.PaymentProvider, CallContext, R> fn) {
         return call(null, fn);
+    }
+
+    /** 已有对象的连接：绑定表，没有时默认连接（不按当前身份配置重新路由）。 */
+    private String existing(Type type, String objectId) {
+        String c = bindings.find(code, type, objectId);
+        return c != null ? c : connections.defaultConnection(code);
+    }
+
+    private void bind(Type type, String objectId, String connectionId, String bizCode) {
+        bindings.bind(code, type, objectId, connectionId, bizCode);
+    }
+
+    /** 渠道对象所属的连接（payment 写单据的 connection_id 副本用）。 */
+    String connectionOf(String objectType, String objectId) {
+        return existing(Type.valueOf(objectType), objectId);
     }
 
     private static <T> T port(Optional<T> port, String name) {
@@ -153,7 +197,7 @@ final class PaymentSpiAdapter implements PaymentProvider {
         }
     }
 
-    /** 运行时该提供方默认熔断的只读状态（不占半开名额）。 */
+    /** 运行时该提供方（站点身份的收款连接）熔断的只读状态（不占半开名额）。 */
     @Override
     public boolean accepting() {
         return invoker.isAccepting(CONTRACT, code, connections.connectionFor(code));
@@ -166,29 +210,43 @@ final class PaymentSpiAdapter implements PaymentProvider {
 
     // ---------------------------------------------------------------- 收款
 
+    /** 新建支付：按身份选连接，渠道支付号绑定到该连接，连接 id 随结果返回（payment 写进 pay_transaction.connection_id）。 */
     @Override
     public ChannelPaymentResult createPayment(ChannelCreatePaymentCommand cmd) {
-        return PaymentSpiMappings.payment(call((p, ctx) -> payments(p).create(ctx, PaymentSpiMappings.create(cmd))));
+        ProviderResult<PaymentOutcome> r =
+                exec(null, null, (p, ctx) -> payments(p).create(ctx, PaymentSpiMappings.create(cmd)));
+        bind(Type.PAYMENT, r.value().channelPaymentId(), r.connectionId(), null);
+        return PaymentSpiMappings.payment(r.value(), r.connectionId());
     }
 
+    /** 预览：PayPal 的令牌是已建的订单（按绑定）；Stripe 的确认令牌由前端按站点账号生成（按身份选）。 */
     @Override
     public PaymentMethodPreview inspect(String confirmationToken) {
-        return PaymentSpiMappings.preview(call((p, ctx) -> payments(p).inspect(ctx, confirmationToken)));
+        String bound = bindings.find(code, Type.WALLET_ORDER, confirmationToken);
+        return PaymentSpiMappings.preview(call(bound, (p, ctx) -> payments(p).inspect(ctx, confirmationToken)));
     }
 
     @Override
     public ChannelPaymentResult confirm(ChannelConfirmCommand cmd) {
-        return PaymentSpiMappings.payment(call((p, ctx) -> payments(p).confirm(ctx, PaymentSpiMappings.confirm(cmd))));
+        String connection = existing(Type.PAYMENT, cmd.channelPaymentId());
+        ProviderResult<PaymentOutcome> r =
+                exec(null, connection, (p, ctx) -> payments(p).confirm(ctx, PaymentSpiMappings.confirm(cmd)));
+        return PaymentSpiMappings.payment(r.value(), r.connectionId());
     }
 
+    /** 查询；渠道扣款号（Stripe charge、PayPal capture）第一次出现时绑定到同一连接（退款按扣款号找回）。 */
     @Override
     public ChannelPaymentQueryResult queryPayment(String channelPaymentId) {
-        return PaymentSpiMappings.query(call((p, ctx) -> payments(p).query(ctx, channelPaymentId)));
+        String connection = existing(Type.PAYMENT, channelPaymentId);
+        ChannelPaymentQueryResult q = PaymentSpiMappings.query(
+                call(connection, (p, ctx) -> payments(p).query(ctx, channelPaymentId)));
+        bind(Type.CHARGE, q.channelChargeId(), connection, null);
+        return q;
     }
 
     @Override
     public void cancelPayment(String channelPaymentId) {
-        call((p, ctx) -> {
+        call(existing(Type.PAYMENT, channelPaymentId), (p, ctx) -> {
             payments(p).cancel(ctx, channelPaymentId);
             return null;
         });
@@ -196,70 +254,102 @@ final class PaymentSpiAdapter implements PaymentProvider {
 
     // ---------------------------------------------------------------- 退款
 
+    /** 退款回到原收款连接：按扣款号（PayPal 为 capture）或渠道支付号找绑定，不按当前身份配置重新路由。退款号绑定到同一连接。 */
     @Override
     public ChannelRefundResult refund(ChannelRefundCommand cmd) {
-        return PaymentSpiMappings.refundResult(
-                call((p, ctx) -> refunds(p).refund(ctx, PaymentSpiMappings.refund(cmd))));
+        String bound = bindings.find(code, Type.CHARGE, cmd.channelChargeId());
+        String connection = bound != null ? bound : existing(Type.PAYMENT, cmd.channelPaymentId());
+        RefundOutcome r = call(connection, (p, ctx) -> refunds(p).refund(ctx, PaymentSpiMappings.refund(cmd)));
+        bind(Type.REFUND, r.channelRefundId(), connection, null);
+        return PaymentSpiMappings.refundResult(r);
     }
 
     @Override
     public ChannelRefundResult queryRefund(String channelRefundId) {
-        return PaymentSpiMappings.refundResult(call((p, ctx) -> refunds(p).query(ctx, channelRefundId)));
+        return PaymentSpiMappings.refundResult(call(
+                existing(Type.REFUND, channelRefundId), (p, ctx) -> refunds(p).query(ctx, channelRefundId)));
     }
 
     // ---------------------------------------------------------------- 对账
 
-    /** 补拉；包把超过翻页上限的截断标在 {@link EventPage#truncated()} 上，这里打点（原来在旧实现里打）。 */
+    /** 逐个连接补拉再合并（M5-3）；包把超过翻页上限的截断标在结果上，这里打点。事件里的拒付号绑定到拉取它的连接。 */
     @Override
     public List<ChannelEventView> listEvents(Instant since) {
-        EventPage page = call((p, ctx) -> reconciliation(p).listEvents(ctx, since));
-        if (page.truncated()) {
-            log.error(
-                    "{} event backfill truncated ({} events): the oldest events since {} were not fetched",
-                    code,
-                    page.events().size(),
-                    since);
-            if (meters != null) {
-                meters.counter("shop_payment_event_backfill_truncated", "provider", code)
-                        .increment();
+        List<ChannelEventView> out = new ArrayList<>();
+        for (String connection : connections.connectionsOf(code)) {
+            EventPage page = call(connection, (p, ctx) -> reconciliation(p).listEvents(ctx, since));
+            if (page.truncated()) {
+                log.error(
+                        "{} event backfill truncated on {} ({} events): the oldest events since {} were not fetched",
+                        code,
+                        connection,
+                        page.events().size(),
+                        since);
+                if (meters != null) {
+                    meters.counter("shop_payment_event_backfill_truncated", "provider", code)
+                            .increment();
+                }
+            }
+            for (PaymentEvent e : page.events()) {
+                bindDispute(e, connection);
+                out.add(PaymentSpiMappings.event(code, e));
             }
         }
-        return page.events().stream()
-                .map(e -> PaymentSpiMappings.event(code, e))
-                .toList();
+        return out;
     }
 
+    /** 逐个连接取日结算明细再合并（M5-3：settlement_batch 按 (provider, 日) 唯一，一期每个提供方一个连接）。 */
     @Override
     public SettlementBatchView fetchSettlement(LocalDate day) {
-        return PaymentSpiMappings.settlement(
-                code, call((p, ctx) -> reconciliation(p).fetchSettlement(ctx, day)));
+        List<SettlementLine> lines = new ArrayList<>();
+        for (String connection : connections.connectionsOf(code)) {
+            lines.addAll(call(connection, (p, ctx) -> reconciliation(p).fetchSettlement(ctx, day))
+                    .lines());
+        }
+        return PaymentSpiMappings.settlement(code, new SettlementBatch(day, lines));
+    }
+
+    private void bindDispute(PaymentEvent e, String connection) {
+        if (e != null && e.channelDisputeId() != null) {
+            bind(Type.DISPUTE, e.channelDisputeId(), connection, null);
+        }
     }
 
     // ---------------------------------------------------------------- 拒付
 
+    /** 拒付回到原收款连接：拒付号的绑定（webhook、补拉时按收到它的连接写），没有时默认连接。 */
     @Override
     public DisputeQueryResult queryDispute(String channelDisputeId) {
-        return PaymentSpiMappings.dispute(call((p, ctx) -> disputes(p).query(ctx, channelDisputeId)));
+        return PaymentSpiMappings.dispute(call(
+                existing(Type.DISPUTE, channelDisputeId),
+                (p, ctx) -> disputes(p).query(ctx, channelDisputeId)));
     }
 
     @Override
     public DisputeQueryResult submitDisputeEvidence(DisputeEvidenceCommand cmd) {
-        return PaymentSpiMappings.dispute(
-                call((p, ctx) -> disputes(p).submitEvidence(ctx, PaymentSpiMappings.evidence(cmd))));
+        return PaymentSpiMappings.dispute(call(
+                existing(Type.DISPUTE, cmd.channelDisputeId()),
+                (p, ctx) -> disputes(p).submitEvidence(ctx, PaymentSpiMappings.evidence(cmd))));
     }
 
     @Override
     public DisputeQueryResult acceptDispute(String channelDisputeId) {
-        return PaymentSpiMappings.dispute(call((p, ctx) -> disputes(p).accept(ctx, channelDisputeId)));
+        return PaymentSpiMappings.dispute(call(
+                existing(Type.DISPUTE, channelDisputeId),
+                (p, ctx) -> disputes(p).accept(ctx, channelDisputeId)));
     }
 
     // ---------------------------------------------------------------- 钱包
 
+    /** 按身份选连接建 Customer，绑定到该连接（换连接后已保存的卡不可用，M5-7：一期不迁移）。 */
     @Override
     public String ensureCustomer(String payerRef) {
-        return call((p, ctx) -> wallet(p).ensureCustomer(ctx, payerRef));
+        ProviderResult<String> r = exec(null, null, (p, ctx) -> wallet(p).ensureCustomer(ctx, payerRef));
+        bind(Type.CUSTOMER, r.value(), r.connectionId(), null);
+        return r.value();
     }
 
+    /** 解除绑定：卡属于站点身份当前的收款连接（一期不按卡记连接）。 */
     @Override
     public void detachPaymentMethod(String channelPaymentMethodId) {
         call((p, ctx) -> {
@@ -268,15 +358,21 @@ final class PaymentSpiAdapter implements PaymentProvider {
         });
     }
 
+    /** 钱包订单按身份选连接；订单号同时是之后 capture 的渠道支付号，两种对象都绑定到该连接。 */
     @Override
     public WalletOrderView createWalletOrder(WalletOrderCommand cmd) {
-        return PaymentSpiMappings.walletOrder(
-                code, call((p, ctx) -> wallet(p).createWalletOrder(ctx, PaymentSpiMappings.walletOrder(cmd))));
+        ProviderResult<WalletOrder> r =
+                exec(null, null, (p, ctx) -> wallet(p).createWalletOrder(ctx, PaymentSpiMappings.walletOrder(cmd)));
+        bind(Type.WALLET_ORDER, r.value().channelOrderId(), r.connectionId(), null);
+        bind(Type.PAYMENT, r.value().channelOrderId(), r.connectionId(), null);
+        return PaymentSpiMappings.walletOrder(code, r.value(), r.connectionId());
     }
 
     @Override
     public WalletOrderView queryWalletOrder(String channelOrderId) {
-        return PaymentSpiMappings.walletOrder(code, call((p, ctx) -> wallet(p).queryWalletOrder(ctx, channelOrderId)));
+        String connection = existing(Type.WALLET_ORDER, channelOrderId);
+        return PaymentSpiMappings.walletOrder(
+                code, call(connection, (p, ctx) -> wallet(p).queryWalletOrder(ctx, channelOrderId)), connection);
     }
 
     // ---------------------------------------------------------------- webhook
@@ -286,16 +382,19 @@ final class PaymentSpiAdapter implements PaymentProvider {
         return parseWebhook(null, headers, body);
     }
 
-    /** 按连接验签（新路径 {@code /webhooks/payment/{code}/{connectionId}}）；旧路径用默认连接。webhook 不看就绪（密钥为空由包拒绝）。 */
+    /**
+     * 按连接验签（新路径 {@code /webhooks/payment/{code}/{connectionId}}）；旧路径用默认连接。webhook 不看就绪（密钥为空由包拒绝）。
+     * 拒付事件的拒付号绑定到收到它的连接（之后的证据提交、接受拒付回到这个连接）。
+     */
     @Override
     public ParsedWebhook parseWebhook(String connectionId, Map<String, String> headers, byte[] body) {
         try {
-            var call = invoker.provider(CONTRACT, connections.site()).byCode(code);
-            if (connectionId != null) {
-                call = call.connection(connectionId);
-            }
-            return PaymentSpiMappings.webhook(
-                    code, call.call((p, ctx) -> p.webhooks().parse(ctx, new WebhookRequest(headers, body))));
+            ProviderResult<com.yuanyuan.spi.payment.ParsedWebhook> r = invoker.provider(CONTRACT, connections.site())
+                    .byCode(code)
+                    .connection(connectionId != null ? connectionId : connections.defaultConnection(code))
+                    .execute((p, ctx) -> p.webhooks().parse(ctx, new WebhookRequest(headers, body)));
+            bindDispute(r.value().event(), r.connectionId());
+            return PaymentSpiMappings.webhook(code, r.value());
         } catch (SpiException e) {
             if (e.kind() == SpiException.Kind.INVALID_REQUEST && e.reasonCode().isEmpty()) {
                 // 连接不存在或不属于该提供方：按验签失败拒绝（web-hook 回 400），不暴露连接是否存在
@@ -303,10 +402,5 @@ final class PaymentSpiAdapter implements PaymentProvider {
             }
             throw errors.translate(code, e);
         }
-    }
-
-    /** 测试用：同一个调用路径拿到上下文里选中的连接 id。 */
-    String connectionUsed() {
-        return call((p, ctx) -> ctx.connection().connectionId());
     }
 }

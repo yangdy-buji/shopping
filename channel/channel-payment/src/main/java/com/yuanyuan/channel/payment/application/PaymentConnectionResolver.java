@@ -32,6 +32,11 @@ final class PaymentConnectionResolver {
         return BizContext.of(siteIdentity);
     }
 
+    /** 命令带的业务身份；空时站点身份。 */
+    BizContext biz(String bizCode) {
+        return bizCode == null || bizCode.isBlank() ? site() : BizContext.of(bizCode);
+    }
+
     String siteIdentity() {
         return siteIdentity;
     }
