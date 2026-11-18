@@ -26,6 +26,12 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-spi-payment</artifactId>
     </dependency>
+    <!-- 场景包的 TCK（com.yuanyuan.spi.tck.scene，R4）：场景包以 provided 依赖 shop-spi-scene -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-scene</artifactId>
+      <scope>provided</scope>
+    </dependency>
     <!-- BusinessPlugin；包自己以 provided 依赖 bmf。也保证嵌套 Maven（离线）的合规夹具能解析 bmf 1.2.0 -->
     <dependency>
       <groupId>com.yuanyuan</groupId>

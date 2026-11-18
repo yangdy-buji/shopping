@@ -13,6 +13,10 @@ import com.yuanyuan.pricing.core.ItemType;
 import com.yuanyuan.pricing.core.SplitGroup;
 import com.yuanyuan.product.api.ExtAttrOption;
 import com.yuanyuan.product.api.OfferInternalApi.OfferSnapshotView;
+import com.yuanyuan.scene.oversize.OversizeScene;
+import com.yuanyuan.spi.runtime.ext.ExtensionExecutor;
+import com.yuanyuan.spi.runtime.ext.ScenePackages;
+import com.yuanyuan.spi.runtime.ext.SceneSettings;
 import com.yuanyuan.trade.api.TradeError;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +24,12 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class LineAttrsTest {
+
+    /** 大件拆单规则在场景包 scene-oversize 里（平台 SPI 计划 R4），根身份启用。 */
+    private static final ExtensionExecutor OVERSIZE = ExtensionExecutor.of(
+            List.of(),
+            ScenePackages.of(
+                    SceneSettings.of(Map.of("2c", List.of("oversize")), Map.of()), List.of(new OversizeScene())));
 
     static ExtDefinitionView def(String code, String kind, String status, List<String> propagate, boolean visible) {
         return new ExtDefinitionView(
@@ -174,9 +184,10 @@ class LineAttrsTest {
 
     @Test
     void splitTagReadsTheOfferTags() {
-        assertThat(LineAttrs.splitTag(offer(List.of(), Map.of("plat.oversize", ""), Map.of())))
+        assertThat(LineAttrs.splitTag(OVERSIZE, offer(List.of(), Map.of("plat.oversize", ""), Map.of())))
                 .isEqualTo("plat.oversize");
-        assertThat(LineAttrs.splitTag(offer(List.of(), Map.of(), Map.of()))).isNull();
-        assertThat(LineAttrs.splitTag(null)).isNull();
+        assertThat(LineAttrs.splitTag(OVERSIZE, offer(List.of(), Map.of(), Map.of())))
+                .isNull();
+        assertThat(LineAttrs.splitTag(OVERSIZE, null)).isNull();
     }
 }

@@ -155,6 +155,7 @@ public final class TestPackages {
                 MultiValueMap.class,
                 Logger.class,
                 Money.class,
+                com.yuanyuan.spi.scene.ScenePlugin.class,
                 org.springframework.beans.factory.Aware.class)) {
             try {
                 entries.add(Path.of(c.getProtectionDomain()

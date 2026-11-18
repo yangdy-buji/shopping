@@ -66,25 +66,45 @@ public final class ExtensionExecutor implements SmartInitializingSingleton {
 
     private final SpiInvoker invoker;
     private final PlatformDefaultPackage platform;
+    private final ScenePackages scenes;
     private final MeterRegistry meters;
     private final Map<Class<?>, Boolean> registeredTimeouts = new ConcurrentHashMap<>();
 
-    private ExtensionExecutor(SpiInvoker invoker, PlatformDefaultPackage platform, MeterRegistry meters) {
+    private ExtensionExecutor(
+            SpiInvoker invoker, PlatformDefaultPackage platform, ScenePackages scenes, MeterRegistry meters) {
         this.invoker = invoker;
         this.platform = platform;
+        this.scenes = scenes;
         this.meters = meters;
     }
 
     /** Spring 装配：单例就绪后才收集实现并校验（{@link #afterSingletonsInstantiated}）。 */
     public static ExtensionExecutor deferred(
             SpiInvoker invoker, PlatformDefaultPackage platform, MeterRegistry meters) {
-        return new ExtensionExecutor(invoker, platform, meters);
+        return deferred(invoker, platform, ScenePackages.none(), meters);
+    }
+
+    /** Spring 装配（含场景包，平台 SPI 计划 R4）：{@code scenes} 的业务包须已加进 {@code invoker} 的业务包来源。 */
+    public static ExtensionExecutor deferred(
+            SpiInvoker invoker, PlatformDefaultPackage platform, ScenePackages scenes, MeterRegistry meters) {
+        return new ExtensionExecutor(invoker, platform, scenes, meters);
     }
 
     /** 单测与纯函数入口：立即校验，内部建一个只跑业务扩展的 {@link SpiInvoker}（业务包只有这些实现组成的平台默认包）。 */
     public static ExtensionExecutor of(Collection<? extends ExtensionPoint> impls) {
+        return of(impls, ScenePackages.none());
+    }
+
+    /**
+     * 单测与纯函数入口（含场景包，平台 SPI 计划 R4）：平台默认实现加场景包（{@link ScenePackages#of}，不经包目录），业务包来源是平台默认包与
+     * 各场景包。
+     */
+    public static ExtensionExecutor of(Collection<? extends ExtensionPoint> impls, ScenePackages scenes) {
         PlatformDefaultPackage platform = PlatformDefaultPackage.of(List.copyOf(impls));
-        ExtensionExecutor e = new ExtensionExecutor(SpiInvoker.forExtensions(List.of(platform)), platform, null);
+        List<com.yuanyuan.bmf.plugin.BusinessPlugin> plugins = new ArrayList<>();
+        plugins.add(platform);
+        plugins.addAll(scenes.plugins());
+        ExtensionExecutor e = new ExtensionExecutor(SpiInvoker.forExtensions(plugins), platform, scenes, null);
         e.afterSingletonsInstantiated();
         return e;
     }
@@ -96,6 +116,7 @@ public final class ExtensionExecutor implements SmartInitializingSingleton {
     @Override
     public void afterSingletonsInstantiated() {
         platform.points().forEach((point, p) -> registerTimeouts(point, p.spec()));
+        scenes.points().forEach(this::registerTimeouts);
     }
 
     /** FIRST_MATCH：第一个命中实现的结果；没有命中（或跳过）为空，调用方走默认逻辑。 */
@@ -157,6 +178,11 @@ public final class ExtensionExecutor implements SmartInitializingSingleton {
                 .distinct()
                 .sorted()
                 .toList();
+    }
+
+    /** 已挂载的场景包。 */
+    public ScenePackages scenes() {
+        return scenes;
     }
 
     /** 守护测试用：已注册平台实现的扩展点。 */
@@ -222,7 +248,11 @@ public final class ExtensionExecutor implements SmartInitializingSingleton {
 
     /** 一个实现的结果：成功为 true；失败时按失败策略抛出（拒绝）或记日志后返回 false（跳过）。两种都记原指标。 */
     private boolean outcome(Class<?> point, ExtensionPointSpec spec, Method method, Trace<?, ?> t) {
-        PlatformDefaultPackage.Entry entry = platform.entryOf(t.getExt() == null ? "" : String.valueOf(t.getExt()));
+        String runner = t.getExt() == null ? "" : String.valueOf(t.getExt());
+        PlatformDefaultPackage.Entry entry = platform.entryOf(runner);
+        if (entry == null) {
+            entry = scenes.entryOf(runner);
+        }
         if (t.isSuccess()) {
             record(point, spec, entry, t, "hit");
             return true;

@@ -141,7 +141,7 @@ public class SplitStep implements PriceStep {
         return splitLines(ctx, facts, null);
     }
 
-    /** @param extensions 拆单规则（SplitRule）；为空用标准实现集 */
+    /** @param extensions 拆单规则（SplitRule）；为空时没有拆单维度（平台 SPI 计划 R4：大件规则在场景包里） */
     static List<SplitLine> splitLines(
             PriceContext ctx, TradePricingFacts facts, com.yuanyuan.spi.runtime.ext.ExtensionExecutor extensions) {
         List<SplitLine> splitLines = new ArrayList<>();
@@ -165,9 +165,7 @@ public class SplitStep implements PriceStep {
                     facts.providerDelivery.containsKey(l.lineKey()),
                     l.itemType() != ItemType.GOODS
                             ? null
-                            : extensions == null
-                                    ? com.yuanyuan.trade.domain.LineAttrs.splitTag(o)
-                                    : com.yuanyuan.trade.domain.LineAttrs.splitTag(extensions, o)));
+                            : com.yuanyuan.trade.domain.LineAttrs.splitTag(extensions, o)));
         }
         return splitLines;
     }

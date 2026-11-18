@@ -152,7 +152,7 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - `ListSlotsQuery.heldSlotId`：结算页本人占用的时段在合并时优先展示且可选（不被其他服务方同窗口的时段替换）；测试 app 的 `ServiceAppointmentChainIntegrationTest#heldSlotStaysSelectedWhenItFillsUpAndAnotherProviderHasTheSameWindow`
 
 ## 小功能收尾 F2（变更 iteration-5 #501、#502）
-- 扩展点：`domain/ext/PickInstructionExt`（4 个实现，`WorkInstructions.of(executor, …)`）；`application/FulfillmentHandler`（`VirtualFulfillmentHandler`；`FulfillCreator` 是默认实物处理器，幂等判定在选择之前）。按标签的变体一期没有
+- 扩展点：`PickInstructionExt`（平台 SPI 计划 R4 起在 shop-spi-base `com.yuanyuan.spi.ext.fulfillment`；礼品单、大件、锂电池的 4 个实现在场景包 `scenes/shop-scene-gift`、`-oversize`、`-lithium`，平台里没有实现；`WorkInstructions.of(executor, identity, …)`，单测以 test 范围依赖场景包、经 `ExtensionExecutor.of(…, ScenePackages.of(…))` 组装，见 `WorkInstructionsTest`、`WorkInstructionsScenesTest`）；`application/FulfillmentHandler`（`VirtualFulfillmentHandler`；`FulfillCreator` 是默认实物处理器，幂等判定在选择之前）。按标签的变体一期没有
 
 ## 一期剩余功能 G（变更 iteration-5 #532、#533）
 - `application/FulfillmentJobDeadlines`：fulfillment.ship-overdue、fulfillment.delay-consent 的 `JobDeadlineSupport`；`DelayService.replayNotice` / `replayConsent`（与任务同一 sendNotice / resolve）

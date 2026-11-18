@@ -274,6 +274,34 @@
       <scope>test</scope>
       <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
     </dependency>
+    <!--
+      场景包（平台 SPI 计划 R4）：同样以正式产物接入。application.yml 在根身份 2c 启用三个场景，配置引用的场景没有加载时启动失败，
+      所以两个包目录（target/payment-plugins 是集成测试的缺省目录，target/test-plugins 给 SpiRuntimeIsolationIntegrationTest）都要有它们。
+    -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-scene-oversize</artifactId>
+      <version>${project.version}</version>
+      <type>zip</type>
+      <scope>test</scope>
+      <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-scene-gift</artifactId>
+      <version>${project.version}</version>
+      <type>zip</type>
+      <scope>test</scope>
+      <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-scene-lithium</artifactId>
+      <version>${project.version}</version>
+      <type>zip</type>
+      <scope>test</scope>
+      <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
+    </dependency>
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-common</artifactId>
@@ -345,7 +373,7 @@
               <overWriteSnapshots>true</overWriteSnapshots>
             </configuration>
           </execution>
-          <!-- 支付接入包（M5）：集成测试的缺省包目录（application-test.yml） -->
+          <!-- 支付接入包（M5）与场景包（R4）：集成测试的缺省包目录（application-test.yml） -->
           <execution>
             <id>unpack-payment-plugins</id>
             <phase>process-test-resources</phase>
@@ -353,7 +381,7 @@
             <configuration>
               <includeTypes>zip</includeTypes>
               <includeScope>test</includeScope>
-              <includeArtifactIds>shop-plugin-payment-stripe,shop-plugin-payment-paypal</includeArtifactIds>
+              <includeArtifactIds>shop-plugin-payment-stripe,shop-plugin-payment-paypal,shop-scene-oversize,shop-scene-gift,shop-scene-lithium</includeArtifactIds>
               <outputDirectory>${project.build.directory}/payment-plugins</outputDirectory>
               <overWriteReleases>true</overWriteReleases>
               <overWriteSnapshots>true</overWriteSnapshots>

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.yuanyuan</groupId>
+    <artifactId>shop-plugins-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <relativePath>../plugins/pom.xml</relativePath>
+  </parent>
+  <artifactId>shop-scenes-parent</artifactId>
+  <packaging>pom</packaging>
+  <name>shop-scenes-parent</name>
+  <description>场景包的聚合（平台 SPI 计划 R4）：横向复用的场景规则，每个场景一个包；打包、Enforcer、TCK 与 plugins/ 同一套（父 POM 是 plugins/pom.xml）</description>
+  <!--
+    每个场景包模块：parent 指向本 POM、设属性 plugin.code（scene-<场景>），bmf-repackage 写 pluginType=scene；
+    依赖 shop-spi-base、shop-spi-scene、bmf、spring-context 一律 provided；类放 com.yuanyuan.scene.<场景>；
+    一个 ScenePlugin 子类（登记在 META-INF/services/com.yuanyuan.bmf.plugin.BusinessPlugin）与若干 SceneExtension 实现；
+    一个 *TckTest 继承 com.yuanyuan.spi.tck.scene.ScenePackageTck。见 scenes/CLAUDE.md。
+    产物随镜像进 /app/plugins（scripts/collect-plugins.sh 收集 plugins/ 与 scenes/）。
+  -->
+  <modules>
+    <module>shop-scene-oversize</module>
+    <module>shop-scene-gift</module>
+    <module>shop-scene-lithium</module>
+  </modules>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-base</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-scene</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>bmf</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-context</artifactId>
+      <scope>provided</scope>
+    </dependency>
+  </dependencies>
+</project>

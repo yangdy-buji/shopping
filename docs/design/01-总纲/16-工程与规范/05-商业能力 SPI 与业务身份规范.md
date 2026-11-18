@@ -32,6 +32,14 @@
 - **冲突检查**：两个场景包在同一个「只取一个结果」的扩展点上都有实现、且可能同时命中时，必须在配置里声明先后；没有声明则启动校验失败。「全部执行」和「归并」类扩展点不受影响，按声明顺序依次执行。
 - **现有实现的归属**：现有的大件拆单、礼品单拣货指示、锂电池指示这类按标签匹配的扩展实现，迁移时归入各自的场景包；不属于任何场景的通用规则归入平台默认包。
 
+实现（平台 SPI 计划 R4，变更 platform-spi #260–#268）：
+
+- **工程与清单**：场景包放 `scenes/<模块>`（`shop-scene-<场景>`，父 POM `scenes/pom.xml` 链到 `plugins/pom.xml`，打包、Enforcer、TCK、镜像收集与接入包相同），包 code `scene-<场景>`，类在 `com.yuanyuan.scene.<场景>`。清单分两处：`plugin.properties` 的 `plugin.type=scene`（bmf-repackage 只写固定几项）；场景编码与识别规则（一组匹配表达式，任一成立即命中）由包里唯一的 `ScenePlugin` 子类（新契约模块 `spi/shop-spi-scene`，`com.yuanyuan.spi.scene`）在构造器里声明，实现类继承 `SceneExtension` 并用 `@Extension` 声明条件与优先级。包实现的扩展点接口必须在共享白名单 `com.yuanyuan.spi` 下：`SplitRule`、`PickInstructionExt` 因此搬到 shop-spi-base 的 `com.yuanyuan.spi.ext.trade` / `.fulfillment`。
+- **启用**：`shop.biz.identities.<身份>.scenes: [oversize, gift, lithium]`，沿身份树从根到当前身份逐级叠加，`-<场景>` 停用（只影响该身份及其子身份）。这是「配置」一节「列表整体替换」的例外：按每个身份自己写的那一层计算，不用合并后的视图。配置引用了没有加载成功的场景包时启动失败（如锂电池贴标这类合规指示不能悄悄消失）。一期在根身份 `2c` 启用三个场景包。
+- **挂载与优先级**：运行时为每个场景包建一个挂在根身份上的 bmf 业务包（与平台默认包同一级），选中按原请求判定：包仍是 ACTIVE、场景在请求的身份上启用、识别规则成立、实现自己的 `@Extension` 条件成立。场景实现整体排在平台默认实现之前（先按 `shop.spi.scene-order` 声明的场景先后，再按 priority）；子身份上的业务包命中时按 bmf「找到即停」，根上的场景与平台实现都不再执行（业务包优先）。不用 bmf 的 `@Scenario`：礼品单靠属性识别，属性不是场景（#251）；且 bmf 找到场景专属实现后不再回落到通用实现，「全部执行」类扩展点会丢掉平台实现。
+- **冲突校验**：两个场景包在同一个「取第一个」扩展点上都有实现、在同一业务身份上同时启用、且没有在 `shop.spi.scene-order.<扩展点简名或全名>` 里都列出时，启动失败并指出这两个包、扩展点与身份。
+- **现有实现**：大件（拆单 `OversizeSplitRule`、拣货 `OversizeInstruction`）、礼品单（`GiftOrderInstruction`、`GiftSlipInstruction`）、锂电池（`LithiumBatteryInstruction`）移入 `scenes/shop-scene-oversize`、`-gift`、`-lithium`，平台模块里不再有这些实现。
+
 你提的目标与对应手段：
 
 | 目标 | 手段 |
@@ -390,7 +398,7 @@ shop:
 
 规则：
 
-- **合并**：从根到当前身份逐层覆盖，按键合并；列表（如 `providers`）整体替换，不做拼接。合并结果在加载时算好并缓存，调用时不再逐层查。
+- **合并**：从根到当前身份逐层覆盖，按键合并；列表（如 `providers`）整体替换，不做拼接。例外：`scenes` 按每层的增删逐级叠加（`-<场景>` 停用），见「三种包 · 场景包」的实现说明。合并结果在加载时算好并缓存，调用时不再逐层查。
 - **收款账号这类敏感信息只写引用**：配置里是连接名与凭证引用，明文在 Secrets Manager，由平台取出后通过 `CredentialAccessor` 交给业务包。
 - **校验后生效**：每次变更先整体校验（引用的业务包存在且就绪、连接存在、必填参数齐全、每个可下单的身份都能解析出支付与履约），通过后整体替换；校验失败保留旧配置并告警。
 - **留痕**：每次变更记录版本、操作人、前后差异，可回滚到上一版。
@@ -413,7 +421,7 @@ shop:
 | --- | --- | --- |
 | common-core 的 `@Extension`、`@ExtensionPointSpec`、`ExtensionMatch`、`TagContext` | 移入 `shop-spi-base`（`com.yuanyuan.spi.ext`）；`TagContext` 并入 `BizContext` 的场景与属性；匹配表达式增加业务身份条件 `biz:`（R3 已完成） | 8 个扩展点的语义与现有单测保持不变 |
 | common 的 `ExtensionExecutor` | 由 `shop-spi-runtime` 取代；过渡期保留同名门面，内部转调新运行时（R3 已完成：门面在 `com.yuanyuan.spi.runtime.ext`，调用点已改传 `BizContext`） | 调用点分批改，改完删门面 |
-| 现有 15 个左右扩展实现（大件拆单、锂电池指示等） | 属于某个场景的归入场景包，其余归入「平台默认包」，随平台一起构建，挂在根身份（R3：13 个生产实现已全部注册为平台默认包，大件、礼品、锂电池归入场景包是 R4） | 它们是平台通用规则 |
+| 现有 15 个左右扩展实现（大件拆单、锂电池指示等） | 属于某个场景的归入场景包，其余归入「平台默认包」，随平台一起构建，挂在根身份（R3：13 个生产实现已全部注册为平台默认包；R4：大件、礼品、锂电池的 5 个实现移入场景包 `scenes/shop-scene-*`，平台默认包剩 8 个） | 它们是平台通用规则 |
 | `PaymentProvider` 与 Stripe、PayPal 实现 | `shop-spi-payment` 加 `shop-plugin-payment-stripe`、`-paypal` | 接口拆端口；`stripe-java` 移出平台 classpath；熔断包装类删除。M5 实现（platform-spi #840–#851）：旧实现暂放 `channel-payment-legacy` 并由开关 `spi.cutover.payment` 切换，staging 一周后由 MC 删除；接入包的包名为 `com.yuanyuan.plugin.paymentstripe` / `paymentpaypal`（包根按第一段区分） |
 | `LogisticsProvider` 与 EasyPost | `shop-spi-logistics` 加 `shop-plugin-logistics-easypost` | 已有能力声明，改动最小 |
 | `TaxProvider` 与 Stripe Tax | `shop-spi-tax` 加 `shop-plugin-tax-stripe` | 补 `descriptor()`；备用税率表作为平台默认实现保留 |
@@ -428,6 +436,7 @@ spi/
   shop-spi-base              BizIdentity、BizContext、CallContext、SpiException、注解；值对象 Money、Quantity 取自 shop-common-core
   shop-spi-payment | -logistics | -tax | -messaging | -support | -supply | -trend | -publish | -ai | -trade ...
   shop-spi-tck               各契约的测试套件
+  shop-spi-scene             场景包的声明 ScenePlugin 与实现基类 SceneExtension（R4；包以 provided 依赖）
   shop-spi-runtime           基于 bmf：加载、路由、隔离、配置、观测；只有平台依赖它
 plugins/
   shop-plugin-payment-stripe | -paypal | shop-plugin-logistics-easypost | shop-plugin-supply-cj | ...

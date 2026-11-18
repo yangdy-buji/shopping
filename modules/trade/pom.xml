@@ -90,5 +90,16 @@
       <groupId>net.javacrumbs.shedlock</groupId>
       <artifactId>shedlock-spring</artifactId>
     </dependency>
+    <!--
+      平台 SPI 计划 R4：大件、礼品单、锂电池的扩展实现搬进了场景包（scenes/），平台不依赖包；单测以 test 范围直接用场景包的类
+      （ExtensionExecutor.of + ScenePackages.of，不经包目录），排除全部传递依赖。
+    -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-scene-oversize</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+      <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
+    </dependency>
   </dependencies>
 </project>

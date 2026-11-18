@@ -14,6 +14,7 @@
 
 ## 业务扩展点（包 `com.yuanyuan.spi.ext`，平台 SPI 计划 R3，变更 platform-spi #250–#252）
 从 common-core 的 `com.yuanyuan.common.ext` 搬来（放在共享白名单 `com.yuanyuan.spi` 下，包里的实现也能用）：`ExtensionPoint`、`@Extension(point, match, priority)`、`@ExtensionPointSpec(policy, onFailure, timeoutMs = 100, inTransaction = true)`、`ExecutionPolicy`、`FailureMode`、`ExtensionMatch`（新增 `biz:<身份>`：请求身份是它或子身份）、`Capability`。原 `TagContext` 并入 `BizContext`：`ExtFacts` 组装场景（`tag:`、`denied:`、`seller:`、`fulfillment:`）与属性（标签与扩展属性的取值，可能是买家自由文本，不进场景与日志），匹配口径与原 `TagContext` 相同。执行在 shop-spi-runtime（`ExtensionExecutor`）。
+- 包可以实现的平台扩展点（平台 SPI 计划 R4，platform-spi #261）：场景包的实现类只能实现共享白名单下的接口，所以 `SplitRule`（`com.yuanyuan.spi.ext.trade`）、`PickInstructionExt`（`com.yuanyuan.spi.ext.fulfillment`）从 trade / fulfillment 搬到这里；其余扩展点仍在各自模块，要给包实现时照此搬。
 
 ## 依赖
 只依赖 JDK 与 shop-common-core（Money、Quantity）。maven-enforcer `spi-base-pure`：compile / runtime / provided / system 范围只放行 `com.yuanyuan:shop-common-core`（含传递依赖）；测试范围不限。

@@ -3,11 +3,9 @@ package com.yuanyuan.spi.runtime.ext;
 import com.yuanyuan.bmf.spec.BizExt;
 import com.yuanyuan.bmf.spec.BizInstance;
 import com.yuanyuan.bmf.trace.Trace;
-import com.yuanyuan.spi.ext.ExecutionPolicy;
 import com.yuanyuan.spi.ext.Extension;
 import com.yuanyuan.spi.ext.ExtensionMatch;
 import com.yuanyuan.spi.ext.ExtensionPointSpec;
-import com.yuanyuan.spi.ext.FailureMode;
 import com.yuanyuan.spi.runtime.SpiBizInstance;
 
 /**
@@ -20,7 +18,7 @@ import com.yuanyuan.spi.runtime.SpiBizInstance;
  *       （与 R3 之前的执行器相同）。bmf 先按优先级、再按实现名排，所以把「是否带商家条件」并进优先级（{@code priority × 2 + 0/1}）。
  *   <li><b>出错是否中断</b>（{@link #interruptOnError}）：失败策略为拒绝，或策略为取第一个时中断；「全部执行」「归并」且失败跳过时继续执行后面的实现。
  * </ul>
- * 绑定（{@link #bind}）由平台默认包在收集时完成；没有绑定的实现不会被选中。实现的业务逻辑不感知这些。
+ * 排序与中断的口径与场景实现共用（{@link ExtensionOrdering}，R4）。绑定（{@link #bind}）由平台默认包在收集时完成；没有绑定的实现不会被选中。实现的业务逻辑不感知这些。
  *
  * <p>这些方法都是 {@code final}：实现类有 {@code @Transactional} 等注解时 Spring 用 CGLIB 子类代理它，非 final 方法会转给目标对象，而平台默认包收集到并绑定的是代理对象本身；
  * final 方法在代理对象上执行，读到的就是绑定在代理上的声明。扩展点方法照常经代理转给目标对象。
@@ -55,7 +53,7 @@ public abstract class PlatformExtension extends BizExt {
         if (b == null) {
             return Integer.MAX_VALUE;
         }
-        return Math.addExact(Math.multiplyExact(b.priority(), 2), b.match().sellerScoped() ? 1 : 0);
+        return ExtensionOrdering.withinSource(b.priority(), b.match());
     }
 
     @Override
@@ -77,8 +75,6 @@ public abstract class PlatformExtension extends BizExt {
     @Override
     public final boolean interruptOnError(Trace trace) {
         Binding b = binding;
-        return b == null
-                || b.spec().onFailure() == FailureMode.REJECT
-                || b.spec().policy() == ExecutionPolicy.FIRST_MATCH;
+        return b == null || ExtensionOrdering.interruptOnError(b.spec());
     }
 }

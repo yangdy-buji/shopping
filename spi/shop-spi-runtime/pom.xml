@@ -20,6 +20,10 @@
     </dependency>
     <dependency>
       <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-scene</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
       <artifactId>shop-common</artifactId>
     </dependency>
     <dependency>

@@ -9,6 +9,8 @@ import com.yuanyuan.bmf.plugin.manager.PluginManagerProperties;
 import com.yuanyuan.bmf.plugin.manager.PluginOperationResult;
 import com.yuanyuan.bmf.plugin.manager.PluginSnapshot;
 import com.yuanyuan.spi.CapabilityProvider;
+import com.yuanyuan.spi.runtime.ext.ScenePackages;
+import com.yuanyuan.spi.scene.ScenePlugin;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -46,6 +48,17 @@ public final class SpiPackages implements AutoCloseable {
     private final DefaultPluginManager manager;
     private final Clock clock;
     private final Map<String, PackageStatus> statuses = Collections.synchronizedMap(new LinkedHashMap<>());
+    private final Map<String, ScenePackages.Scene> scenes = Collections.synchronizedMap(new LinkedHashMap<>());
+    private final List<java.util.function.Consumer<ScenePackages.Scene>> sceneListeners =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /** 场景包重新启用（R6）后读出新实现时通知（运行时用它换进已挂载的场景，{@link ScenePackages#remount}）。 */
+    public void onSceneReloaded(java.util.function.Consumer<ScenePackages.Scene> listener) {
+        sceneListeners.add(listener);
+    }
+
+    /** 场景包的 {@code plugin.type}。 */
+    public static final String SCENE_TYPE = "scene";
     /** 每个已加载包里的提供方（按加载实例缓存，包被停用或换版本后自然不再出现在快照里）。 */
     private final Map<LoadedPlugin, List<ProviderEntry>> discovered =
             Collections.synchronizedMap(new IdentityHashMap<>());
@@ -161,6 +174,7 @@ public final class SpiPackages implements AutoCloseable {
         }
         try {
             List<ProviderEntry> providers = discover(loaded, manifest);
+            readScene(loaded, manifest, code);
             discovered.put(loaded, providers);
             manifests.put(code, manifest);
             refreshCatalog();
@@ -179,6 +193,7 @@ public final class SpiPackages implements AutoCloseable {
         } catch (Throwable e) {
             manager.disable(new PluginCode(code));
             discovered.remove(loaded);
+            scenes.remove(code);
             refreshCatalog();
             return failed(code, version, sourceName, manifest, message(e));
         }
@@ -217,6 +232,34 @@ public final class SpiPackages implements AutoCloseable {
             return List.copyOf(out);
         } finally {
             thread.setContextClassLoader(previous);
+        }
+    }
+
+    /**
+     * 场景包（{@code plugin.type=scene}，平台 SPI 计划 R4）：读出场景声明并做结构校验，不合格时抛出（该包标为 FAILED）。其他类型的包不能带
+     * {@link ScenePlugin}。
+     */
+    private void readScene(LoadedPlugin loaded, PackageManifest manifest, String code) {
+        boolean declaresScene = loaded.plugins().stream().anyMatch(ScenePlugin.class::isInstance);
+        if (!SCENE_TYPE.equals(manifest.type())) {
+            if (declaresScene) {
+                throw new IllegalStateException("package " + code + " declares a ScenePlugin but plugin.type is "
+                        + manifest.type() + " (scene packages use plugin.type=scene)");
+            }
+            return;
+        }
+        scenes.put(code, ScenePackages.read(code, loaded.plugins(), loaded.classLoader(), () -> isActive(code)));
+    }
+
+    private boolean isActive(String code) {
+        PackageStatus s = statuses.get(code);
+        return s != null && s.state() == PackageStatus.State.ACTIVE;
+    }
+
+    /** 加载成功的场景包（按加载顺序；之后被停用的仍在，调用时按包状态判定）。 */
+    public List<ScenePackages.Scene> scenes() {
+        synchronized (scenes) {
+            return List.copyOf(scenes.values());
         }
     }
 
@@ -345,6 +388,12 @@ public final class SpiPackages implements AutoCloseable {
             }
             try {
                 discovered.put(loaded, discover(loaded, manifest));
+                // 场景包（R4）：重新加载出的是新实例与新类加载器，换进已挂载的场景
+                readScene(loaded, manifest, code);
+                ScenePackages.Scene scene = scenes.get(code);
+                if (scene != null) {
+                    sceneListeners.forEach(l -> l.accept(scene));
+                }
             } catch (Throwable e) {
                 manager.disable(new PluginCode(code));
                 discovered.remove(loaded);

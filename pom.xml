@@ -21,11 +21,13 @@
     <module>common-core</module>
     <module>spi/shop-spi-base</module>
     <module>common</module>
+    <module>spi/shop-spi-scene</module>
     <module>spi/shop-spi-runtime</module>
     <module>spi/shop-spi-payment</module>
     <module>spi/shop-spi-tck</module>
     <module>plugins</module>
     <module>spi/test-plugins</module>
+    <module>scenes</module>
     <module>events</module>
     <module>pricing-core</module>
     <module>modules/platform-config</module>
@@ -248,6 +250,7 @@
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-common-core</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-base</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-common</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-scene</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-runtime</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-tck</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>shop-spi-payment</artifactId><version>${project.version}</version></dependency>

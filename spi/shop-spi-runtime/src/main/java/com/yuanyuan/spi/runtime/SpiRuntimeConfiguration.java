@@ -15,6 +15,8 @@ import com.yuanyuan.spi.runtime.credential.CredentialRefs;
 import com.yuanyuan.spi.runtime.credential.InMemoryTokenCache;
 import com.yuanyuan.spi.runtime.ext.ExtensionExecutor;
 import com.yuanyuan.spi.runtime.ext.PlatformDefaultPackage;
+import com.yuanyuan.spi.runtime.ext.ScenePackages;
+import com.yuanyuan.spi.runtime.ext.SceneSettings;
 import com.yuanyuan.spi.runtime.guard.ShopInvocationGuard;
 import com.yuanyuan.spi.runtime.observe.RecentCalls;
 import com.yuanyuan.spi.runtime.observe.SpiMetrics;
@@ -169,10 +171,24 @@ public class SpiRuntimeConfiguration {
         return registry;
     }
 
+    /**
+     * 场景包（平台 SPI 计划 R4）：包目录里加载成功的场景包按 {@code shop.biz.identities.<身份>.scenes}（读每个身份自己那一层，逐级叠加）与
+     * {@code shop.spi.scene-order} 挂到根身份上；配置引用了没有加载的场景、或「取第一个」扩展点上有未声明先后的冲突时启动失败。
+     */
+    @Bean
+    ScenePackages scenePackages(SpiPackages packages, SpiRuntimeProperties properties, Environment environment) {
+        SceneSettings settings =
+                SceneSettings.fromIdentities(new SpringBizConfigSource(environment).load(), properties.getSceneOrder());
+        ScenePackages scenes = new ScenePackages(settings, packages.scenes());
+        packages.onSceneReloaded(scenes::remount);
+        return scenes;
+    }
+
     @Bean
     SpiInvoker spiInvoker(
             SpiRuntimeProperties properties,
             SpiPackages packages,
+            ScenePackages scenePackages,
             BizConfigRegistry spiBizConfig,
             SpiConnections connections,
             Environment environment,
@@ -181,6 +197,8 @@ public class SpiRuntimeConfiguration {
             ObjectProvider<BusinessPlugin> platformPlugins) {
         MeterRegistry registry = meters.getIfAvailable();
         Map<String, String> params = invokerParameters(properties);
+        // 场景包与平台默认包一样是纯内存判断、在调用线程上执行（R4）：不设并发上限，免得高峰时悄悄少打锂电池这类指示
+        scenePackages.packageCodes().forEach(code -> params.put("maxConcurrentPerPlugin." + code, "0"));
         ShopInvocationGuard guard = new ShopInvocationGuard(
                 BmfOptions.of(params),
                 name -> new ChannelCircuitBreaker(
@@ -189,7 +207,9 @@ public class SpiRuntimeConfiguration {
                         ShopInvocationGuard::outage,
                         ShopInvocationGuard.breakerOpen(),
                         registry));
-        List<BusinessPlugin> platform = platformPlugins.orderedStream().toList();
+        List<BusinessPlugin> platform =
+                new ArrayList<>(platformPlugins.orderedStream().toList());
+        platform.addAll(scenePackages.plugins());
         platform.forEach(p -> p.initialize(EnvEnum.UNKNOWN, BmfInvoker.getParameters()));
         Map<String, String> pluginLabels = new java.util.concurrent.ConcurrentHashMap<>();
         Clock c = clock.getIfAvailable(Clock::systemUTC);
@@ -203,8 +223,13 @@ public class SpiRuntimeConfiguration {
                                 .findFirst()
                                 .orElse(n)),
                 new RecentCalls(c));
+        // 显式给出 ExtensionLoader：场景包重新启用后换了实现实例，要清掉它按业务包缓存的筛选结果（R4）
+        com.yuanyuan.bmf.core.impl.DefaultExtensionLoader extensionLoader =
+                new com.yuanyuan.bmf.core.impl.DefaultExtensionLoader();
+        scenePackages.onRemount(extensionLoader::invalidateAll);
         ExtensionInvoker extensions = ExtensionInvoker.builder()
                 .parameters(extensionInvokerParameters(params))
+                .extensionLoader(extensionLoader)
                 .selector(new PackagesAndPlatformSelector(packages, platform))
                 .invocationGuard(guard)
                 .listener(metrics)
@@ -236,8 +261,9 @@ public class SpiRuntimeConfiguration {
     ExtensionExecutor extensionExecutor(
             SpiInvoker spiInvoker,
             PlatformDefaultPackage platformDefaultPackage,
+            ScenePackages scenePackages,
             ObjectProvider<MeterRegistry> meters) {
-        return ExtensionExecutor.deferred(spiInvoker, platformDefaultPackage, meters.getIfAvailable());
+        return ExtensionExecutor.deferred(spiInvoker, platformDefaultPackage, scenePackages, meters.getIfAvailable());
     }
 
     /**

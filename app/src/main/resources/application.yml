@@ -211,8 +211,13 @@ shop:
   #   biz.identities."[vsmall.2c]".capabilities.<能力>.providers: [<code>...]，.settings.<code>.connection: <连接 id>
   #   biz.connections.<连接 id>: { provider, environment: SANDBOX | LIVE, credential-ref: env:<变量>[|<变量>] | secret:<路径>, settings }
   #   biz.default-connections.<能力>.<code>: <连接 id>
+  #   biz.identities."[<身份>]".scenes: [<场景>...]（平台 SPI 计划 R4）：启用的场景包，沿身份树继承；子身份写 -<场景> 停用（只影响它及其子身份）。
+  #   配置引用了镜像里没有（或加载失败）的场景包时启动失败；两个场景包在同一个「取第一个」扩展点上都有实现时须在 spi.scene-order.<扩展点简名> 声明先后。
   biz:
     identities:
+      # 根身份：大件（拆单、两人搬运指示）、礼品单（礼品装箱单指示）、锂电池（贴标指示）三个场景包（scenes/，随镜像进 /app/plugins）
+      "[2c]":
+        scenes: [oversize, gift, lithium]
       "[vsmall.2c]":
         capabilities:
           # 支付（平台 SPI 计划 M5）：身份允许的提供方与各自的收款连接；provider_route 只在允许的范围内选（M5-2）
