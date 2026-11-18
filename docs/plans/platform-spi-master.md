@@ -465,7 +465,7 @@ B5、B6 结果（2026-11-17）：B5 合并后 bmf `mvn -B clean verify` 266 个�
 
 | 任务 | 内容 | 前置 | 验收 |
 |---|---|---|---|
-| M1 消息（进行中：PR #PRNUM 已开、门禁见 PR，待总控确认 platform-spi #866 的一处断言改写后合并） | `ChannelProvider`（SES、Twilio） | R5 | 通知相关集成测试不改断言通过；平台模块的依赖树里不再有对应 SDK |
+| M1 消息（进行中：PR #79 已开、门禁见 PR，待总控确认 platform-spi #866 的一处断言改写后合并） | `ChannelProvider`（SES、Twilio） | R5 | 通知相关集成测试不改断言通过；平台模块的依赖树里不再有对应 SDK |
 | M2 客服工具 | `SupportProvider` | R5 | 同上 |
 | M3 物流 | `LogisticsProvider`（EasyPost）与地址校验 | M2 | 履约与逆向演示脚本结果不变；对 `easypost-mock` 的测试通过 |
 | M4 税（已完成，PR #75） | `TaxProvider`（Stripe Tax）；备用税率表作为平台默认实现 | M3 | 计价与税的测试不改断言通过；税服务不可用时仍按备用税率收单 |
