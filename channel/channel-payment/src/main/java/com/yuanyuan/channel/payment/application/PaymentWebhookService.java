@@ -59,8 +59,17 @@ class PaymentWebhookService implements PaymentWebhookApi {
 
     @Override
     public WebhookAck receive(String provider, Map<String, String> headers, byte[] body) {
+        return receive(provider, null, headers, body);
+    }
+
+    /**
+     * 按连接验签（平台 SPI 计划 M5 步骤 6）：新路径带连接 id，旧路径为 {@code null}（默认连接）。收件箱去重键 (provider, channel_event_id) 不变，
+     * 同一事件不管从哪条路径进来、由哪套实现解析，都只发布一次。
+     */
+    @Override
+    public WebhookAck receive(String provider, String connectionId, Map<String, String> headers, byte[] body) {
         PaymentProvider p = channels.provider(provider);
-        ParsedWebhook w = p.parseWebhook(headers, body);
+        ParsedWebhook w = p.parseWebhook(connectionId, headers, body);
         String payloadEnc = Base64.getEncoder().encodeToString(cipher.encrypt(body));
         return tx.execute(s -> {
             long id = ids.nextId();

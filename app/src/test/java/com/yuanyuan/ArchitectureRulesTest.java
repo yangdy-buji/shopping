@@ -47,6 +47,24 @@ class ArchitectureRulesTest {
     }
 
     @Test
+    void stripeSdkAndChannelImplementationsOnlyInTheLegacyPackage() {
+        JavaClasses fixture = new ClassFileImporter().importPackages("fixture.arch");
+        List<ArchRule> rules = ArchitectureRules.forRoot("fixture.arch");
+        ArchRule sdk = rules.stream()
+                .filter(r -> r.getDescription().startsWith("Stripe SDK 只在 channel-payment 的旧实现"))
+                .findFirst()
+                .orElseThrow();
+        String sdkReport = sdk.evaluate(fixture).getFailureReport().toString();
+        assertThat(sdkReport).contains("StripeLeak").doesNotContain("LegacyStripeUse");
+        ArchRule impl = rules.stream()
+                .filter(r -> r.getDescription().startsWith("Stripe / PayPal 的渠道实现类只在"))
+                .findFirst()
+                .orElseThrow();
+        String implReport = impl.evaluate(fixture).getFailureReport().toString();
+        assertThat(implReport).contains("PayPalPaymentProvider").doesNotContain("legacy.StripePaymentProvider");
+    }
+
+    @Test
     void platformMustNotReferencePackageClasses() {
         JavaClasses fixture = new ClassFileImporter().importPackages("fixture.arch");
         ArchRule rule = ArchitectureRules.forRoot("fixture.arch").stream()

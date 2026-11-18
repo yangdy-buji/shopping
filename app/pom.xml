@@ -100,6 +100,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>channel-payment</artifactId>
     </dependency>
+    <!-- 支付旧实现（平台 SPI 计划 M5）：开关 spi.cutover.payment = 0 时使用；stripe-java 只经这条路径进入平台，MC 时删除 -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>channel-payment-legacy</artifactId>
+    </dependency>
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>channel-logistics</artifactId>
@@ -249,6 +254,26 @@
       <scope>test</scope>
       <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
     </dependency>
+    <!--
+      支付接入包（平台 SPI 计划 M5）：同样以正式产物接入，单独解压到 target/payment-plugins（application-test.yml 的 shop.spi.plugins-dir），
+      不与 SpiRuntimeIsolationIntegrationTest 的测试包混在一个目录。排除全部传递依赖：stripe-java 不经这里进测试 classpath。
+    -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-plugin-payment-stripe</artifactId>
+      <version>${project.version}</version>
+      <type>zip</type>
+      <scope>test</scope>
+      <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-plugin-payment-paypal</artifactId>
+      <version>${project.version}</version>
+      <type>zip</type>
+      <scope>test</scope>
+      <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
+    </dependency>
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-common</artifactId>
@@ -314,7 +339,22 @@
             <configuration>
               <includeTypes>zip</includeTypes>
               <includeScope>test</includeScope>
+              <excludeArtifactIds>shop-plugin-payment-stripe,shop-plugin-payment-paypal</excludeArtifactIds>
               <outputDirectory>${project.build.directory}/test-plugins</outputDirectory>
+              <overWriteReleases>true</overWriteReleases>
+              <overWriteSnapshots>true</overWriteSnapshots>
+            </configuration>
+          </execution>
+          <!-- 支付接入包（M5）：集成测试的缺省包目录（application-test.yml） -->
+          <execution>
+            <id>unpack-payment-plugins</id>
+            <phase>process-test-resources</phase>
+            <goals><goal>unpack-dependencies</goal></goals>
+            <configuration>
+              <includeTypes>zip</includeTypes>
+              <includeScope>test</includeScope>
+              <includeArtifactIds>shop-plugin-payment-stripe,shop-plugin-payment-paypal</includeArtifactIds>
+              <outputDirectory>${project.build.directory}/payment-plugins</outputDirectory>
               <overWriteReleases>true</overWriteReleases>
               <overWriteSnapshots>true</overWriteSnapshots>
             </configuration>

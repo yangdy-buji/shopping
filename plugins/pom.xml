@@ -26,6 +26,8 @@
   -->
   <modules>
     <module>_template</module>
+    <module>shop-plugin-payment-stripe</module>
+    <module>shop-plugin-payment-paypal</module>
   </modules>
 
   <properties>

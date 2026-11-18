@@ -9,6 +9,9 @@ management:
     address: 127.0.0.1
 # 测试专用的固定密钥（不是秘密）
 shop:
+  # 支付接入包（平台 SPI 计划 M5）：app 的 process-test-resources 把两个包的正式产物解压到 target/payment-plugins
+  spi:
+    plugins-dir: target/payment-plugins
   security:
     data-key: bG9jYWwtZGV2LWRhdGEta2V5LTAxMjM0NTY3ODlhYmM=
     hmac-key: bG9jYWwtZGV2LWhtYWMta2V5LTAxMjM0NTY3ODlhYmNkZWY=
