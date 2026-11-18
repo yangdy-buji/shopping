@@ -16,6 +16,7 @@
   - `PlatformDefaultPackage`（Spring bean，bmf 业务包名 `platform`，挂根身份 `2c`）：平台模块里的扩展实现（Spring bean）收成一个业务包，第一次用到时收集并校验（启动校验同 R3 前，另要求继承 `PlatformExtension`）。不设并发上限（`maxConcurrentPerPlugin.platform=0`）。
   - `PlatformExtension extends BizExt`：平台实现的基类，把 `@Extension` 翻译成 bmf 的匹配（按原请求 `BizContext` 判定）、顺序（`priority × 2 + 是否带商家条件`）与出错是否中断；这些方法是 `final`（实现类被 CGLIB 代理时在代理对象上执行）。
   - 执行线程：`@ExtensionPointSpec(inTransaction = true)`（缺省）在调用线程上执行（`ShopInvocationGuard#callerThread`：bmf 超时置 0，返回后耗时超过声明即 `TIMEOUT`），看得到调用方事务；`false` 在虚拟线程上执行、超时即中断。
+  - 日志：`observe.BmfNoRunnersLogFilter`（logback TurboFilter，app 的 logback-spring.xml 登记）去掉 bmf 对每次未命中调用打的「No Runners found」WARN；app 把 `BMF.SPI_MATCH_LOGGER` 设为 ERROR。
   - `SpiBizInstance#getParent` 保留原请求的 `BizContext`（bmf 沿身份链查找时挂在父身份上的实现按原请求判定）。业务扩展的匹配看属性，属性不在 bmf 选择缓存键里——平台默认实现的 `test` 只在 `SpiBizInstance` 上为真，bmf 回落时构造的无场景副本不命中。
 - 失败一律 `SpiException`（`SpiExceptions`）：超时 → `UNKNOWN_OUTCOME`；熔断打开 / 并发上限 → `SpiException.notSent`（`RETRYABLE` + `notSent()`）；包抛的 `SpiException` 原样；提供方的其他异常与 `Error` → `UNKNOWN_OUTCOME`；业务扩展的运行时异常原样（失败策略由 R3 的扩展点声明处理）。没有绑定 / 包不可用 → `UNSUPPORTED`；连接不存在或不属于该提供方 → `INVALID_REQUEST`。
 - 指标：`shop.spi.calls{spi, plugin, biz, outcome}`、`shop.spi.duration{…}`（spi = 契约或扩展点简名，plugin = 包 code，outcome = success / timeout / rejected / 异常分类小写 / failed）；熔断沿用 `shop.channel.breaker.state{channel}`、`shop.channel.breaker.rejected{channel}`，熔断名 `<包 code>[-<分组>][@<非默认连接>]`。
@@ -32,7 +33,7 @@
 shop-spi-base、shop-common（`ChannelCircuitBreaker`、Micrometer）、bmf 1.2.0、bmf-plugin-manager 1.2.0、spring-boot-health。
 
 ## 测试
-- R3：`ext/ExtensionExecutorTest`（从 common 搬来，断言未改）、`ext/ExtensionExecutorRuntimeTest`（超时按失败策略、执行线程、`biz:` 条件、根身份之外不命中、Spring 装配与两套指标、业务包优先）。
+- R3：`observe/BmfNoRunnersLogFilterTest`、`ext/ExtensionExecutorTest`（从 common 搬来，断言未改）、`ext/ExtensionExecutorRuntimeTest`（超时按失败策略、执行线程、`biz:` 条件、根身份之外不命中、Spring 装配与两套指标、业务包优先）。
 `SpringBizConfigSourceTest`、`SpiConnectionsTest`、`CredentialRefsTest`、`InMemoryTokenCacheTest`、`ShopInvocationGuardTest`、`SpiPackagesTest`（用 `fixture.TestPackages` 现场编译打包）、`SpiInvokerTest`（`ApplicationContextRunner` 装配全套）；app 的 `SpiRuntimeIsolationIntegrationTest` 用 `spi/test-plugins` 的四个包与模板包覆盖 R1 验收（R2 起以包的 zip 制品接入，解压到 `app/target/test-plugins`）。包的工程与镜像见 `plugins/CLAUDE.md`、`docs/runbook/spi-plugins.md`。
 
 ## 规则

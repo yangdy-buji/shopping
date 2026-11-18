@@ -9,6 +9,8 @@
   <springProperty scope="context" name="appName" source="spring.application.name" defaultValue="shop"/>
   <springProperty scope="context" name="role" source="shop.role" defaultValue="web"/>
   <springProperty scope="context" name="env" source="shop.env" defaultValue="local"/>
+  <!-- 平台 SPI 计划 R3：bmf 执行器对每次未命中实现的调用打的 WARN（No Runners found）不输出，同一日志器的其他记录照常 -->
+  <turboFilter class="com.yuanyuan.spi.runtime.observe.BmfNoRunnersLogFilter"/>
 
   <springProfile name="local">
     <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
