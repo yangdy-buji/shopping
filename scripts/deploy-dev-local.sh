@@ -15,6 +15,22 @@ set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
+# 本机门禁锁：镜像构建与门禁（全量 mvn verify）同时跑会让 Colima VM OOM，部署全程持有与门禁包装脚本相同的
+# mkdir 锁（默认 /tmp/shop-spi-gate.lock，SHOP_GATE_LOCK 可改）。等锁在 scripts/lib/gate-lock-wait.sh 的进程名下进行，
+# 取到后 exec 回本脚本（pid 不变）；为什么不能在本脚本进程名下等（会与门禁互等）见该文件开头注释。
+# 没有门禁的机器上锁目录不存在，立即取到。退出（含 INT / TERM）时只释放自己持有的锁。
+if [ "${SHOP_GATE_LOCK_HELD:-}" != "1" ]; then
+  exec bash scripts/lib/gate-lock-wait.sh scripts/deploy-dev-local.sh "$@"
+fi
+release_gate_lock() {
+  local l=${SHOP_GATE_LOCK:-/tmp/shop-spi-gate.lock}
+  [ "$(cat "$l/pid" 2>/dev/null)" = "$$" ] && rm -rf "$l"
+  return 0
+}
+trap release_gate_lock EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 DEPLOY_ENV=${DEPLOY_ENV:-dev}
 if [ "$DEPLOY_ENV" = "prod" ]; then
   # 生产不自动生成 webhook 等第三方密钥、不启动模拟服务、部署前校验 live 密钥：走专用脚本

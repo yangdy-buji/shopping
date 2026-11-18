@@ -9,6 +9,7 @@
 
 | 待定 | 决定 |
 |---|---|
+| S1-3 直发退货入仓目标（2026-11-18） | 并入 S6（见 S6-5）：售后选退货入仓目标仓时，原发货仓是 SUPPLIER 虚拟仓就改用平台仓（卖家默认仓 `is_default = 1`），S6 改动范围加 `modules/aftersale` 选目标仓一处。 |
 | K1-1 同意口径 | 用户确认方案 A：第一方触点与归因按退出制（只有 DENIED / WITHDRAWN / GPC 不记），PostHog 等第三方仍先同意。已加入律师审阅清单；确认前生产开关 `analytics.touchpoint` 关闭，dev / staging 打开验证。 |
 | S1-1、S6-1、S6-2 接入方式 | 用户确认按代码改为同步调用：可售数由供应链调 `StockManageApi.syncSupplierAvailable` 写入；取消接在 `interceptDelivery` 的异步拦截上；改址在 `updateReceiver` 里同步调用供应链。供应链页方向表、评审页 B1 表与主计划 S6 行按此改写（由 S1、S6 执行者在各自 PR 里同步 `docs/design/`）。 |
 | S1-2 仓类型来源 | A3（PR #49，platform-spi #10）落单时 `shipNodeType` 暂传 null：交易的拆单分组与 `WarehouseBrief` 都没有仓类型。**S1 必须把仓类型带进 `WarehouseBrief`（或分仓预演结果），并把交易落单改为 `ShipNodeType.parse(type)`**，否则直发订单会落成 `self.vsmall.2c`；S1 验收的 `dropship.self.vsmall.2c` 断言即覆盖这一点。S1 的改动范围因此含 `modules/trade` 落单处一行。 |
@@ -69,7 +70,7 @@
 
 ### 全波次共同约定
 
-- **编号段**：S 迁移 `V2026122292xx`、设计变更 #300–#399；K 迁移 `V2026122293xx`、#400–#499；N 迁移 `V2026122294xx`、#500–#599。卡内已分配到具体文件名，执行时不改号。
+- **编号段**：设计变更 S #300–#399、K #400–#499、N #500–#599。**迁移版本号 2026-11-18 起改为全局领号**（`~/.cache/shop-spi/claim-migration.sh [个数]`，门禁要求新版本高于 main 最大版本；platform-spi #91），卡内写的 `V20261222929x`–`V2026122294xx` 文件名只作模块与描述参考，版本号以领到的为准。
 - **一个脚本只动一个模块的表**：`sys_config`、`feature_flag` 归 config 模块，种子必须单独成 `__config__` 脚本（现有例子 `db/migration/V202612223502__config__payment_reconcile_paypal_flag.sql`）；权限点进预置角色用 `__user__` 脚本（例子 `V202612228402__user__role_walk_permissions.sql`）。
 - **功能开关**：每个新功能一个 `feature_flag`（`com.yuanyuan.common.config.FeatureFlags.isOn`，开关不存在视为关闭），默认 `enabled = 0` 上线；可热调参数放 `sys_config`（`com.yuanyuan.common.config.SysConfig`）。上线前需要打开的开关，完成时写进 `docs/handoff.md`「上线前配置」。
 - **新模块**：`modules/<名>`，artifactId 用模块名，包 `com.yuanyuan.<名>`，下分 `api` / `domain` / `application` / `infrastructure`；`package-info.java` 用 `@org.springframework.modulith.ApplicationModule(id, displayName, allowedDependencies)`（参照 `modules/inventory/src/main/java/com/yuanyuan/inventory/package-info.java`）；在 `ArchitectureRules.MODULE_PACKAGES` 登记；有自己的 `CLAUDE.md`。
@@ -274,7 +275,7 @@
 - **待定**：
   - **S1-1 谁来写虚拟仓的可售数。** 供应链页写「供应链发 `SupplierStockChanged` → 库存模块刷新」，但 `modules/inventory/CLAUDE.md`「禁止事项」写「不监听交易、售后事件改数量；数量只经本模块 api 变更」。方案 A：库存订阅 `SupplierStockChanged` 改数（需要改这条约定）；方案 B：库存提供 `StockManageApi.syncSupplierAvailable`，供应链（S3）在处理库存变化时同步调用（`supply → inventory :: api`），`SupplierStockChanged` 仍照发给其他订阅方。推荐 B：守住现有约定，S1 可在 S3 之前独立验收；需要在供应链页「方向」表改一行。
   - **S1-2 A3 解析器的 `shipNodeType` 取值。** A3 卡写「发货节点类型为供应商仓时为 dropship」，但没写交易从哪里拿仓类型。本卡定为 `WarehouseBrief.type`；若 A3 已用别的来源，以 A3 为准并在此说明。
-  - **S1-3 直发订单的退货入仓目标。** 售后退货入仓用原发货仓作为目标仓时会命中虚拟仓。推荐售后在目标仓是 SUPPLIER 时改用卖家默认仓（`is_default = 1`）；这一处改动在 aftersale，超出本卡范围，交总控决定放进 S6 还是单独一张小卡。
+  - **S1-3 直发订单的退货入仓目标。** 售后退货入仓用原发货仓作为目标仓时会命中虚拟仓。推荐售后在目标仓是 SUPPLIER 时改用卖家默认仓（`is_default = 1`）；这一处改动在 aftersale，超出本卡范围，交总控决定放进 S6 还是单独一张小卡。**决定（2026-11-18）：并入 S6。**
 
 ### S2 货源契约与 TCK
 
@@ -415,7 +416,7 @@
   - **S6-2 `OrderAddressChanged` 不带地址。** 该事件按「事件不得含明文个人信息」只带州与邮编前 3 位（`events/.../trade/OrderAddressChanged.java`），供应链收到后拿不到新地址，且改址成功与否需要在交易改址的同步调用里就知道（`FulfillmentApi.updateReceiver`）。推荐按本卡步骤 4 在 `updateReceiver` 里同步调用供应链，供应链不订阅 `OrderAddressChanged`。
   - **S6-3 售后原因码。** `AftersaleRefunded` 没有原因码（`AftersaleCreated` 有 `reasonCode`）。方案 A：供应链调 `AftersaleQueryApi` 取详情（`supply → aftersale :: api`，已列入 S3 的 `allowedDependencies`）；方案 B：给 `AftersaleRefunded` 加 `reasonCode`（改售后事件）。推荐 A。
   - **S6-4 处理器挂载方式。** SPI 规范页把「自营直发的履约处理」举例为业务包 `shop-biz-<身份>`，但直发处理器要调用供应链 api 与履约内部的建单逻辑，按 R5 的门禁业务包不能依赖平台模块。推荐它留在履约模块、作为挂在 `dropship.self.vsmall.2c` 上的平台默认实现；SPI 规范页的例子相应改为「入驻商家的下单校验」之类的纯计算定制。
-  - **S6-5 直发退货入仓目标**（见 S1-3）：如总控决定放在本卡，改动范围加 `modules/aftersale` 选目标仓一处。
+  - **S6-5 直发退货入仓目标**（见 S1-3；总控 2026-11-18 决定放在本卡）：改动范围加 `modules/aftersale` 选目标仓一处——目标仓是 SUPPLIER 虚拟仓时改用平台仓（卖家默认仓）；验收加一条集成测试：直发订单退货入仓落到平台仓。
 
 ### S7 成本入账
 
@@ -480,7 +481,7 @@
   - 新契约 `spi/shop-spi-ai`（包 `com.yuanyuan.spi.ai`，只依赖 `shop-spi-base`）；`spi/shop-spi-tck` 增加 `com.yuanyuan.spi.ai.tck.AiModelProviderTck`。
   - 新接入包 `plugins/shop-plugin-ai-claude`（包 `com.yuanyuan.plugin.ai.claude`，私有依赖 `com.anthropic:anthropic-java:3.3.0`，随包 `lib/`，不进平台 classpath）；`plugins/pom.xml`。
   - 新模块 `modules/agent`（N1 只建 AI 调用、预算与审计部分；N2 在同一模块加动作网关；见待定 N1-1）：artifactId `agent`，包 `com.yuanyuan.agent`，Modulith id `agent`，`allowedDependencies = {"config :: api"}`；根 `pom.xml`、`app/pom.xml`、`ArchitectureRules.MODULE_PACKAGES`；`modules/agent/CLAUDE.md`。
-  - 迁移：`V202612229401__agent__ai_call_budget.sql`（`agt_ai_call`、`agt_ai_budget_month`、`agt_prompt`）；`V202612229402__config__agent_ai_flags.sql`；`db/table-owners.yml` 新增 `agent:` 段。
+  - 迁移：`V{领号}__agent__ai_call_budget.sql`（`agt_ai_call`、`agt_ai_budget_month`、`agt_prompt`）；`V{领号}__config__agent_ai_flags.sql`（版本号用 `~/.cache/shop-spi/claim-migration.sh 2` 领取，2026-11-18 起不再按号段取号）；`db/table-owners.yml` 新增 `agent:` 段。
   - 本地桩：`deploy/docker/claude-mock/`（WireMock 映射：`POST /v1/messages` 返回固定结构化 JSON、`POST /v1/messages/batches` 与结果下载）；`compose.yaml` 加服务。
   - 测试：`app/src/test/java/com/yuanyuan/AiModelGatewayIntegrationTest.java`；`plugins/shop-plugin-ai-claude/src/test/java/.../ClaudeAiModelProviderTckTest.java`。
 - **步骤**：
@@ -614,7 +615,7 @@
 | K4-1 | K4 | 引流页把 feed 放 growth（G2 才建） | 放 search 模块，复用 sitemap 链路，改引流页一行 |
 | S1-1 | S1 | 库存约定「数量只经本模块 api 变更」与设计「库存订阅 `SupplierStockChanged`」冲突 | 库存提供 `syncSupplierAvailable`，供应链同步调用 |
 | S1-2 | S1 | A3 未写 `shipNodeType` 来源 | 用 `WarehouseBrief.type`（S1 新增） |
-| S1-3 | S1/S6 | 直发退货入仓会命中虚拟仓 | 售后改用卖家默认仓；放 S6 或单开小卡，由总控定 |
+| S1-3 | S1/S6 | 直发退货入仓会命中虚拟仓 | 售后改用卖家默认仓；总控 2026-11-18 决定并入 S6 |
 | S3-1 | S3 | 履约 ↔ 供应链互调会成环 | `fulfillment → supply :: api` 单向，供应链只发事件 |
 | S3-2 | S3 | 状态图缺 5 条边 | 按 S3 步骤 3 补边并回写状态图 |
 | S3-3 | S3 | 冷静期计时归属 | 沿用履约 `auto_label_at`，供应链不另计时 |

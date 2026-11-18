@@ -30,6 +30,19 @@ tail -f ~/Library/Logs/actions.runner.voyageseekllc-shopping.shopping-dev-mac/st
 
 GitHub 上查看：仓库 Settings → Actions → Runners；或 `gh api repos/voyageseekllc/shopping/actions/runners`。
 
+## 与本机门禁互斥（门禁锁）
+
+部署的镜像构建（容器内整套编译）与本机门禁（`scripts/ci/local-ci.sh`，全量 `mvn verify`）同时跑会让 Colima VM OOM（部署 exit 137）。
+因此 `scripts/deploy-dev-local.sh`（dev 与 staging）从一开始就取与门禁包装脚本相同的 mkdir 锁 `/tmp/shop-spi-gate.lock`（`SHOP_GATE_LOCK` 可改），
+锁目录里的 `pid` 写部署进程的 pid，部署退出（含中断）时释放；持锁进程已不存在的锁视为陈旧锁直接清掉（被 `kill -9` 也不会卡死后续部署）。
+
+- 门禁在跑时，部署日志里每分钟打印一行 `==> 等门禁锁 …：持锁 pid … <命令行>`，门禁结束后自动继续。工作流 `timeout-minutes` 因此放宽到 240（门禁可能排队一小时以上）。
+- 等锁在 `scripts/lib/gate-lock-wait.sh` 的进程名下进行，取到锁后 exec 回 `deploy-dev-local.sh`（pid 不变）。原因：门禁包装脚本取到锁后还会用
+  `pgrep -f "^[^ ]*bash [^ ]*deploy-dev-local\.sh"` 等部署结束；如果部署在自己的进程名下等锁，门禁持锁等部署、部署等锁，会互相等待。
+  现在排队中的部署匹配不到该模式，持锁中的部署能匹配到，两边都是“先取锁、再干活”，不会互等。
+- 部署卡在等锁且确认没有门禁在跑：`cat /tmp/shop-spi-gate.lock/pid` 看持锁进程，确认它已不存在或不是门禁后 `rm -rf /tmp/shop-spi-gate.lock`。
+- 没有门禁的机器（如生产主机）上锁目录不存在，部署立即取到锁；`scripts/deploy-prod.sh` 不取此锁。
+
 ## 前提
 
 - Colima 在运行（`colima status`）；runner 服务继承安装时的 PATH（`~/actions-runner-shopping/.path`），需包含 docker 所在目录。
