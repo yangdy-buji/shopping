@@ -74,8 +74,8 @@
 | --- | --- | --- | --- | --- |
 | gap_flows.py | 75 / 75 | 75 | bc600b4（R3）；f8bacce（R4）75 / 75 | `~/.cache/shop-spi/logs/r3-gap_flows-bc600b4.log`、`r4-gap_flows-f8bacce.log` |
 | reverse_flows.py | 46 / 46 | 46 | bc600b4（R3）；f8bacce（R4）46 / 46 | `~/.cache/shop-spi/logs/r3-reverse_flows-bc600b4.log`、`r4-reverse_flows-f8bacce.log` |
-| payment_flows.py | 54 / 54 | 54 | bc600b4（R3）；波次 2 完成后（f8bacce 起）的复跑：待补 | `~/.cache/shop-spi/logs/r3-payment_flows-bc600b4.log`；复跑日志 `w2-*` |
-| oversell.py | 8 / 8 | 8 | bc600b4（R3）；波次 2 完成后的复跑：待补 | `~/.cache/shop-spi/logs/r3-oversell-bc600b4.log`；复跑日志 `w2-*` |
+| payment_flows.py | 54 / 54 | 54 | bc600b4（R3）；19ded4c（波次 2 收尾）54 / 54 | `~/.cache/shop-spi/logs/r3-payment_flows-bc600b4.log`、`w2-payment_flows-19ded4c.log` |
+| oversell.py | 8 / 8 | 8 | bc600b4（R3）；19ded4c（波次 2 收尾）8 / 8 | `~/.cache/shop-spi/logs/r3-oversell-bc600b4.log`、`w2-oversell-19ded4c.log` |
 
 - **部署与门禁互斥**：dev / staging 部署全程取本机门禁锁 `/tmp/shop-spi-gate.lock`（platform-spi #92，`docs/runbook/self-hosted-runner.md`「与本机门禁互斥」），此前 R5、S1、A7 的部署都因与门禁并行 OOM（exit 137）失败过。
 - **主文档**：平台 SPI 计划期间 `docs/design/` 的改动（2026-11-16 起）已回写 Claude Docs 主文档（platform-spi #93），`docs/design/全部文档合并.md` 已重新生成。
