@@ -9,7 +9,7 @@ import {
 import { decideCategoryRoute, isCategoryPath } from "@/lib/category-route";
 import { fetchProductRoute } from "@/lib/product";
 import { decideProductRoute, isProductPath } from "@/lib/product-route";
-import { PAYMENT_ROUTES } from "@/lib/routes";
+import { CDN_60S_ROUTES, PAYMENT_ROUTES } from "@/lib/routes";
 
 /**
  * 安全响应头（买家端前端架构 §5）：
@@ -23,8 +23,6 @@ import { PAYMENT_ROUTES } from "@/lib/routes";
  */
 const NO_STORE_ROUTES = ["/checkout", "/pay", "/cart", "/account", "/orders", "/login", "/search", "/delay-response"];
 export const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=(self "https://js.stripe.com")';
-/** 类目页：CDN 缓存 60 秒（缓存键不含 Cookie；页面不读会话）。 */
-const CDN_60S_ROUTES = ["/c"];
 
 /**
  * 结算与支付页额外放行的图片源（商品图）：运行时环境变量 CSP_IMG_SRC（本机为 MinIO 端口，域名方式为 static.{base}；
