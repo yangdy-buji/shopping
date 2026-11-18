@@ -12,6 +12,7 @@ import com.yuanyuan.config.api.SpiPackageStateApi;
 import com.yuanyuan.merchant.api.MerchantApi;
 import com.yuanyuan.spi.runtime.EffectiveConfig;
 import com.yuanyuan.spi.runtime.SpiInvoker;
+import com.yuanyuan.spi.runtime.ext.PlatformDefaultPackage;
 import com.yuanyuan.spi.runtime.observe.RecentCalls;
 import com.yuanyuan.spi.runtime.plugin.PackageStatus;
 import com.yuanyuan.spi.runtime.plugin.SpiPackageStates;
@@ -25,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -50,6 +52,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/admin/v1/spi")
 class SpiAdminController {
 
+    /** 平台默认包在列表里的类型。 */
+    static final String PLATFORM_TYPE = "platform";
+
     static final String ACTION_PACKAGE_DISABLE = "spi:package:disable";
     static final String ACTION_PACKAGE_ENABLE = "spi:package:enable";
     static final String ACTION_IDENTITY_CREATE = "biz-identity:create";
@@ -62,14 +67,17 @@ class SpiAdminController {
     private final BizIdentityApi identities;
     private final AuditApi audit;
     private final TransactionTemplate tx;
+    private final ObjectProvider<PlatformDefaultPackage> platformPackage;
 
     SpiAdminController(
+            ObjectProvider<PlatformDefaultPackage> platformPackage,
             SpiInvoker spi,
             SpiPackageStates states,
             SpiPackageStateApi stateStore,
             BizIdentityApi identities,
             AuditApi audit,
             TransactionTemplate tx) {
+        this.platformPackage = platformPackage;
         this.spi = spi;
         this.states = states;
         this.stateStore = stateStore;
@@ -79,7 +87,7 @@ class SpiAdminController {
     }
 
     /**
-     * @param type 包类型（connector / business / scene）
+     * @param type 包类型（connector / business / scene；平台默认包为 platform）
      * @param state 本实例上的状态 ACTIVE / DISABLED / FAILED
      * @param disabledInConfig 停用清单里有它（与 state 不一致说明本实例尚未对齐）
      * @param providers 包里的提供方（实现类简名:code）
@@ -161,9 +169,27 @@ class SpiAdminController {
     @RequirePermission(Permissions.SPI_READ)
     List<SpiPackageItem> packages() {
         Set<String> disabled = stateStore.disabled();
-        return spi.packages().stream()
+        List<SpiPackageItem> out = new java.util.ArrayList<>();
+        // 平台默认包（R3）：平台模块里的扩展实现收成的业务包，挂根身份 2c、随平台构建，不在包目录里；固定启用、不能停用
+        if (platformPackage.getIfAvailable() != null) {
+            out.add(SpiPackageItem.of(
+                    new PackageStatus(
+                            PlatformDefaultPackage.NAME,
+                            null,
+                            "built-in",
+                            PLATFORM_TYPE,
+                            false,
+                            PackageStatus.State.ACTIVE,
+                            List.of(),
+                            null,
+                            null),
+                    spi.recentCalls(PlatformDefaultPackage.NAME),
+                    Set.of()));
+        }
+        spi.packages().stream()
                 .map(s -> SpiPackageItem.of(s, spi.recentCalls(s.code()), disabled))
-                .toList();
+                .forEach(out::add);
+        return out;
     }
 
     @Operation(operationId = "spiDisablePackage", summary = "停用包（写停用清单与审计；本实例立即生效、其他实例约 15 秒内，重启后保持；关键包须带 confirmCode）")
@@ -193,6 +219,11 @@ class SpiAdminController {
     }
 
     private PackageStatus loaded(String code) {
+        if (PlatformDefaultPackage.NAME.equals(code)) {
+            throw new BizException(
+                    CommonError.COMMON_CONFLICT,
+                    MessageText.variant(CommonError.COMMON_CONFLICT, "webAdmin.spiPlatformPackage"));
+        }
         PackageStatus status = spi.packages().stream()
                 .filter(s -> s.code().equals(code))
                 .findFirst()

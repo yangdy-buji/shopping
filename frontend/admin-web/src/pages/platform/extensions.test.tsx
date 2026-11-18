@@ -6,6 +6,7 @@ import { ExtensionsPage } from "./ExtensionsPage";
 const session = (permissions: string[]) => ({ path: "/api/admin/v1/session", body: { staffId: "8", displayName: "Ops", permissions } });
 
 const packages = [
+  { code: "platform", type: "platform", critical: false, state: "ACTIVE", disabledInConfig: false, calls1h: 12, failures1h: 0, failureRate1h: 0 },
   {
     code: "template",
     version: "0.1.0",
@@ -63,6 +64,9 @@ describe("扩展与接入", () => {
     expect(screen.getByText("broken plugin cannot initialize")).toBeTruthy();
     const brokenRow = screen.getAllByRole("row").find((r) => within(r).queryByText("test-broken"))!;
     expect(within(brokenRow).queryByRole("button")).toBeNull();
+    const platformRow = screen.getAllByRole("row").find((r) => within(r).queryByText("platform"))!;
+    expect(within(platformRow).getByText("平台默认")).toBeTruthy();
+    expect(within(platformRow).queryByRole("button")).toBeNull();
     const oldRow = screen.getAllByRole("row").find((r) => within(r).queryByText("old"))!;
     expect(within(oldRow).getByRole("button", { name: /启\s*用/ })).toBeTruthy();
   });

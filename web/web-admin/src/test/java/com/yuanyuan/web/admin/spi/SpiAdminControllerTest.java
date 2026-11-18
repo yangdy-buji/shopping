@@ -43,8 +43,19 @@ class SpiAdminControllerTest {
     final SpiPackageStateApi store = mock(SpiPackageStateApi.class);
     final BizIdentityApi identities = mock(BizIdentityApi.class);
     final AuditApi audit = mock(AuditApi.class);
+
+    @SuppressWarnings("unchecked")
+    final org.springframework.beans.factory.ObjectProvider<com.yuanyuan.spi.runtime.ext.PlatformDefaultPackage>
+            platform = mock(org.springframework.beans.factory.ObjectProvider.class);
+
     final SpiAdminController controller = new SpiAdminController(
-            spi, states, store, identities, audit, new TransactionTemplate(mock(PlatformTransactionManager.class)));
+            platform,
+            spi,
+            states,
+            store,
+            identities,
+            audit,
+            new TransactionTemplate(mock(PlatformTransactionManager.class)));
 
     static MockHttpServletRequest admin() {
         MockHttpServletRequest http = new MockHttpServletRequest();
@@ -121,5 +132,22 @@ class SpiAdminControllerTest {
                 .thenReturn(new SpiPackageStateApi.Change("template", Set.of(), Set.of(), 3));
         controller.enable("template", null, admin());
         verify(audit, never()).record(any());
+    }
+
+    /** 平台默认包（R3，挂根身份 2c）列在最前，固定启用，不能停用。 */
+    @Test
+    void thePlatformDefaultPackageIsListedAsAlwaysActiveAndCannotBeDisabled() {
+        when(platform.getIfAvailable()).thenReturn(com.yuanyuan.spi.runtime.ext.PlatformDefaultPackage.of(List.of()));
+        when(spi.packages()).thenReturn(List.of(status("template", false, PackageStatus.State.ACTIVE)));
+        when(spi.recentCalls(anyString())).thenReturn(RecentCalls.Stats.EMPTY);
+        when(store.disabled()).thenReturn(Set.of());
+        var list = controller.packages();
+        assertThat(list).extracting(SpiAdminController.SpiPackageItem::code).containsExactly("platform", "template");
+        assertThat(list.getFirst().type()).isEqualTo("platform");
+        assertThat(list.getFirst().state()).isEqualTo("ACTIVE");
+        assertThatThrownBy(() -> controller.disable("platform", null, admin()))
+                .isInstanceOfSatisfying(
+                        BizException.class, e -> assertThat(e.errorCode()).isEqualTo(CommonError.COMMON_CONFLICT));
+        verify(store, never()).setDisabled(anyString(), anyBoolean(), anyLong());
     }
 }

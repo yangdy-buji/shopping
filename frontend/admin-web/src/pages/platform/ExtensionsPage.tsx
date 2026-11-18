@@ -18,6 +18,7 @@ const TYPE_LABEL: Record<string, string> = {
   connector: tr("接入包"),
   business: tr("业务包"),
   scene: tr("场景包"),
+  platform: tr("平台默认"),
 };
 
 function StateTag({ state }: { state?: string }) {
@@ -154,7 +155,7 @@ function PackagesTab({ canManage }: { canManage: boolean }) {
             title: tr("操作"),
             key: "ops",
             render: (_, p) =>
-              !canManage || p.state === "FAILED" ? null : p.state === "ACTIVE" ? (
+              !canManage || p.state === "FAILED" || p.type === "platform" ? null : p.state === "ACTIVE" ? (
                 <Button size="small" danger onClick={() => setAction({ pkg: p, disable: true })}>
                   {tr("停用")}
                 </Button>

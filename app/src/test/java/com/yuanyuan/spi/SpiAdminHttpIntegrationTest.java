@@ -181,6 +181,11 @@ class SpiAdminHttpIntegrationTest {
         List<String> codes = new java.util.ArrayList<>();
         list.forEach(n -> codes.add(n.get("code").asString()));
         assertThat(codes).contains("test-alpha", "test-beta", "test-slow", "test-broken", "template");
+        // 平台默认包（R3，挂根身份 2c）列在最前、固定启用、不能停用
+        assertThat(codes.getFirst()).isEqualTo("platform");
+        assertThat(pkg("platform").get("type").asString()).isEqualTo("platform");
+        assertThat(pkg("platform").get("state").asString()).isEqualTo("ACTIVE");
+        assertError(ops.send("POST", SPI + "/packages/platform/disable", "{}"), 409, "COMMON_CONFLICT");
 
         JsonNode template = pkg("template");
         assertThat(template.get("state").asString()).isEqualTo("ACTIVE");
