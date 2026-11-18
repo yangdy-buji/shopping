@@ -300,7 +300,7 @@
 - **不做**：运行时装配（R1）；供应链核心逻辑（S3）；CJ 的映射（S5）。
 - **并行与冲突**：与 K1、S1、N1 并行；与 K2、N1 都改 `spi` 聚合 POM 与 `shop-spi-tck`（不同包，只追加）。
 
-### S3 供应链核心
+### S3 供应链核心（进行中）
 
 - **目标**：新模块 `shop-supply` 管理供应商与连接、货源商品与绑定（键 `offer_id`）、采购单状态机、路由、Webhook 收件箱、对账与异常工单，对外只经 api 与事件。
 - **前置**：S2；S1（调用 `StockManageApi.syncSupplierAvailable`）。

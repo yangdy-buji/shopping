@@ -22,7 +22,7 @@ Webhook /webhooks/…。详见设计分页：API 与鉴权规范 §10；专题 0
 - 平台 SPI 计划 M2（platform-spi #880–#899）：`POST /webhooks/support/{code}/{connectionId}`（同一控制器，`code` 不区分大小写）按连接验签，`/webhooks/support/{provider}` 保留为默认连接的别名（W5-9，不删）；连接不存在按验签失败 400，工具暂时不可用 503；两条路径共用收件箱去重
 
 ## 依赖的模块
-按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、channel-payment、channel-logistics、channel-open、channel-messaging。监听其他模块的事件只依赖 shop-events，不算模块依赖。
+按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、channel-payment、channel-logistics、channel-open、channel-messaging、supply（平台 SPI S3）。监听其他模块的事件只依赖 shop-events，不算模块依赖。
 
 ## 归属的表
 登记在 `db/table-owners.yml`（module: web-hook）。
@@ -36,3 +36,5 @@ Webhook /webhooks/…。详见设计分页：API 与鉴权规范 §10；专题 0
 
 ## 迭代 5 切片 5E
 - `payment/PayPalWebhookController`：`POST /webhooks/paypal` 原样转交 PaymentWebhookApi（provider = paypal；验签在 channel-payment，失败 400，验签接口不可用 5xx）
+- `supply/SupplyWebhookController`（平台 SPI S3，platform-spi #334）：`POST /webhooks/supply/{providerCode}/{connectionId}` 原始字节与小写请求头交给 `SupplyInboxApi`（接入包验签 → 收件箱 → 应答体）；验签失败 401、供应链未开通或连接不存在 404、接入包暂不可用 503；应答体按接入包给的内容返回
+
