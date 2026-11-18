@@ -97,6 +97,9 @@ class JobCatalog {
             "fulfillment.labeled-not-shipped", // 只读告警类扫描
             "product.review-expire", // 过期资格置 EXPIRED，幂等
             "user.stock-alert-dispatch", // 波次按状态推进，发送日志去重
+            "supply.po-submit", // 平台 SPI S3：认领 + 条件更新，供应商按采购单号幂等
+            "supply.inbox-consume", // 收件箱按去重键与状态推进，重跑只处理未处理的
+            "supply.po-cancel", // 取消请求按状态推进，条件更新
             "user.staff-reconcile", // 员工对账（变更 5-#785）：Passport 侧改完想立刻生效；applyMember 幂等
             "agent.ai-batch-poll"); // 平台 SPI N1：只查到期批次，结束用条件更新防重复入账与重复发事件
 

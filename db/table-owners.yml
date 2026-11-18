@@ -297,3 +297,24 @@ analytics:
   - ana_link_click_hourly
   - ana_order_anon
   - ana_order_attribution
+supply:
+  - supply_supplier
+  - supply_connection
+  - supply_source_product
+  - supply_source_variant
+  - supply_cost_history
+  - supply_source_stock
+  - supply_sku_binding
+  - supply_purchase_order
+  - supply_purchase_order_line
+  - supply_po_call
+  - supply_supplier_order
+  - supply_shipment
+  - supply_claim
+  - supply_wallet_txn
+  - supply_inbox
+  - supply_sync_cursor
+  - supply_exception
+  - supply_category_mapping
+  - supply_carrier_mapping
+  - supply_cancel_request

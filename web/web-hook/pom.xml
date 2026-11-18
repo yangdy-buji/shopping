@@ -34,6 +34,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>channel-logistics</artifactId>
     </dependency>
+    <!-- 供应链收件箱（平台 SPI 计划 S3，/webhooks/supply/{providerCode}/{connectionId}） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>supply</artifactId>
+    </dependency>
     <dependency>
       <groupId>io.swagger.core.v3</groupId>
       <artifactId>swagger-annotations-jakarta</artifactId>

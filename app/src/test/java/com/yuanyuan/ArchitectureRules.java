@@ -341,6 +341,7 @@ final class ArchitectureRules {
             "report",
             "analytics",
             "agent",
+            "supply",
             "channel",
             "web");
 

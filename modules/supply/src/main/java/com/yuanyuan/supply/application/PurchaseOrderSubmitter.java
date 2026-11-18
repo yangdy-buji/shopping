@@ -1,0 +1,607 @@
+package com.yuanyuan.supply.application;
+
+import com.yuanyuan.common.Money;
+import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.spi.SpiException;
+import com.yuanyuan.spi.supply.AdapterState;
+import com.yuanyuan.spi.supply.FulfillmentMode;
+import com.yuanyuan.spi.supply.Interception;
+import com.yuanyuan.spi.supply.PaymentOutcome;
+import com.yuanyuan.spi.supply.PurchaseLine;
+import com.yuanyuan.spi.supply.PurchaseOrderRequest;
+import com.yuanyuan.spi.supply.SubmitOutcome;
+import com.yuanyuan.spi.supply.SupplierCapability;
+import com.yuanyuan.spi.supply.SupplierOrderRef;
+import com.yuanyuan.spi.supply.SupplierOrderStatus;
+import com.yuanyuan.spi.supply.SupplierOrderView;
+import com.yuanyuan.supply.domain.PurchaseOrderStatus;
+import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository;
+import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.PoRow;
+import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.PoUpdate;
+import com.yuanyuan.supply.infrastructure.SupplierRepository;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Currency;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 采购单提交循环（卡 S3 步骤 4；worker 任务 supply.po-submit 每 30 秒调用 {@link #runDue()}）。
+ *
+ * <p>每张到期的采购单：先以条件更新认领（租约 + version），事务外经运行时调用接入包，再开新事务按结果写回（{@code AdapterState} 每次原样落库）。
+ * 一轮里能立即继续的步骤（待提交 → 提交中、待付款 → 付款 → 续传取受理）连续做，最多 {@value #MAX_STEPS} 步。
+ *
+ * <ul>
+ *   <li>{@code InProgress}：按 retryAfter 再来；{@code AwaitingPayment}：校验应付 ≤ 可接受上限后付款（超出开 PRICE_ABOVE_MAX 工单、不付款）；
+ *       {@code Accepted}：受理并发事件；{@code NeedsAction}：需人工 + 工单；{@code Rejected}：按原因换源，没有可换的发 PurchaseOrderFailed。
+ *   <li>错误按 {@code SpiException.Kind}：RETRYABLE / RATE_LIMITED / QUOTA_EXHAUSTED 指数退避（上限 supply.po.retry-max-backoff，限流按
+ *       retryAfter）；AUTH_FAILED 连接置 ERROR + 工单 + 退避；ACCOUNT_SUSPENDED 连接冻结 + 工单 + 换源；INVALID_REQUEST、UNSUPPORTED 需人工；
+ *       BUSINESS_REJECTED 按拒单处理。
+ *   <li><b>UNKNOWN_OUTCOME 不盲重试</b>：声明了 ORDER_LOOKUP_BY_EXTERNAL_REF 时先 {@code findByExternalRef(po_no)}：查到按查到的状态推进
+ *       （已受理且有成本直接受理；取消 / 拒绝按拒单；其余用已存的续传状态继续协议，供应商按采购单号幂等不会再建一单），查不到才从头重新提交；
+ *       没声明的转人工（NEEDS_ACTION + UNKNOWN_OUTCOME 工单）、不重提（总控决定 S4）。
+ *   <li>有待处理的取消请求时不付款（交给 supply.po-cancel）。
+ * </ul>
+ */
+@Component
+public class PurchaseOrderSubmitter {
+
+    private static final Logger log = LoggerFactory.getLogger(PurchaseOrderSubmitter.class);
+
+    static final int MAX_STEPS = 6;
+    static final Duration LEASE = Duration.ofMinutes(5);
+    static final Duration BASE_BACKOFF = Duration.ofSeconds(30);
+    static final Duration FUNDS_RETRY = Duration.ofHours(1);
+    static final Duration PAY_PENDING_RECHECK = Duration.ofSeconds(30);
+
+    /** last_action 标记。 */
+    static final String LOOKUP_REQUIRED = "LOOKUP_REQUIRED";
+
+    static final String PAID = "PAID";
+
+    static final List<String> LOOP_STATUSES = List.of(
+            PurchaseOrderStatus.PENDING.name(),
+            PurchaseOrderStatus.SUBMITTING.name(),
+            PurchaseOrderStatus.AWAITING_PAYMENT.name(),
+            PurchaseOrderStatus.AWAITING_FUNDS.name());
+
+    private final PurchaseOrderRepository pos;
+    private final SupplierRepository suppliers;
+    private final PurchaseOrderWriter writer;
+    private final SupplierCalls calls;
+    private final ShipToCodec codec;
+    private final SupplyExceptions exceptions;
+    private final SupplySettings settings;
+    private final IdGenerator ids;
+    private final Clock clock;
+    private final TransactionTemplate tx;
+
+    public PurchaseOrderSubmitter(
+            PurchaseOrderRepository pos,
+            SupplierRepository suppliers,
+            PurchaseOrderWriter writer,
+            SupplierCalls calls,
+            ShipToCodec codec,
+            SupplyExceptions exceptions,
+            SupplySettings settings,
+            IdGenerator ids,
+            Clock clock,
+            PlatformTransactionManager txm) {
+        this.pos = pos;
+        this.suppliers = suppliers;
+        this.writer = writer;
+        this.calls = calls;
+        this.codec = codec;
+        this.exceptions = exceptions;
+        this.settings = settings;
+        this.ids = ids;
+        this.clock = clock;
+        this.tx = new TransactionTemplate(txm);
+    }
+
+    /** 处理到期的采购单；开关关闭时不做。返回处理的张数。 */
+    public int runDue() {
+        if (!settings.submitEnabled()) {
+            return 0;
+        }
+        List<Long> due = pos.dueForSubmit(LOOP_STATUSES, clock.instant(), 50);
+        for (Long id : due) {
+            try {
+                process(id);
+            } catch (RuntimeException e) {
+                log.error("purchase order {} submit round failed", id, e);
+            }
+        }
+        return due.size();
+    }
+
+    /** 处理一张（认领不到即跳过）。 */
+    public void process(long id) {
+        for (int step = 0; step < MAX_STEPS; step++) {
+            Optional<PoRow> claimed = claim(id);
+            if (claimed.isEmpty()) {
+                return;
+            }
+            if (!step(claimed.get())) {
+                return;
+            }
+        }
+    }
+
+    private Optional<PoRow> claim(long id) {
+        Optional<PoRow> found = pos.findPo(id);
+        if (found.isEmpty()) {
+            return Optional.empty();
+        }
+        PoRow po = found.get();
+        Instant now = clock.instant();
+        if (!PurchaseOrderStatus.valueOf(po.status()).inSubmitLoop()
+                || po.nextAttemptAt() == null
+                || po.nextAttemptAt().isAfter(now)) {
+            return Optional.empty();
+        }
+        if (pos.claim(id, po.version(), now, now.plus(LEASE)) == 0) {
+            return Optional.empty();
+        }
+        return pos.findPo(id);
+    }
+
+    /** 做一步；true = 立即继续下一步。 */
+    private boolean step(PoRow po) {
+        return switch (PurchaseOrderStatus.valueOf(po.status())) {
+            case PENDING ->
+                write(() -> move(
+                        po,
+                        PurchaseOrderStatus.SUBMITTING,
+                        schedule(clock.instant(), "START").withSubmittedAt(clock.instant())));
+            case AWAITING_FUNDS ->
+                write(() -> move(po, PurchaseOrderStatus.AWAITING_PAYMENT, schedule(clock.instant(), "FUNDS_RETRY")));
+            case SUBMITTING -> LOOKUP_REQUIRED.equals(po.lastAction()) ? lookup(po) : submit(po);
+            case AWAITING_PAYMENT -> PAID.equals(po.lastAction()) ? submit(po) : pay(po);
+            default -> false;
+        };
+    }
+
+    // ---------------------------------------------------------------- 提交
+
+    private boolean submit(PoRow po) {
+        PurchaseOrderRequest req = request(po);
+        AdapterState state = po.adapterState() == null ? AdapterState.EMPTY : AdapterState.of(po.adapterState());
+        SubmitOutcome outcome;
+        try {
+            outcome = calls.call(
+                    po.providerCode(),
+                    po.connectionId(),
+                    po.bizCode(),
+                    (p, ctx) -> p.orders().submit(ctx, req, state));
+        } catch (SpiException e) {
+            return onError(po, "SUBMIT", e);
+        }
+        return tx.execute(s -> {
+            writer.recordCall(po, "SUBMIT", outcome.getClass().getSimpleName(), null);
+            return onOutcome(po, outcome);
+        });
+    }
+
+    private boolean onOutcome(PoRow po, SubmitOutcome outcome) {
+        Instant now = clock.instant();
+        PurchaseOrderStatus status = PurchaseOrderStatus.valueOf(po.status());
+        String state = outcome.state().isEmpty() ? null : outcome.state().json();
+        return switch (outcome) {
+            case SubmitOutcome.InProgress p -> {
+                Duration wait = p.retryAfter();
+                boolean now0 = wait.isZero();
+                move(
+                        po,
+                        status,
+                        schedule(now.plus(wait), "SUBMIT").withState(state).withAttempt());
+                yield now0;
+            }
+            case SubmitOutcome.AwaitingPayment a -> {
+                if (status == PurchaseOrderStatus.SUBMITTING) {
+                    pos.upsertSupplierOrder(
+                            idFor(),
+                            po.supplierId(),
+                            po.id(),
+                            a.ref().supplierOrderId(),
+                            null,
+                            SupplierOrderStatus.AWAITING_PAYMENT.name(),
+                            a.payable().amount(),
+                            po.currency(),
+                            null,
+                            null,
+                            now);
+                    yield move(
+                            po,
+                            PurchaseOrderStatus.AWAITING_PAYMENT,
+                            schedule(now, "SUBMIT")
+                                    .withState(state)
+                                    .withExt(a.ref().supplierOrderId(), a.payable()));
+                }
+                // 付款后供应商仍显示待付款：稍后再看
+                move(
+                        po,
+                        status,
+                        schedule(now.plus(PAY_PENDING_RECHECK), "SUBMIT").withState(state));
+                yield false;
+            }
+            case SubmitOutcome.Accepted a -> {
+                writer.accepted(po, a.refs(), a.cost(), state);
+                yield false;
+            }
+            case SubmitOutcome.NeedsAction n -> {
+                String reasons = n.reasons().stream().map(Interception::code).collect(Collectors.joining(","));
+                if (status == PurchaseOrderStatus.SUBMITTING) {
+                    move(
+                            po,
+                            PurchaseOrderStatus.NEEDS_ACTION,
+                            stop("NEEDS_ACTION", reasons).withState(state));
+                } else {
+                    move(po, status, stop("NEEDS_ACTION", reasons).withState(state));
+                }
+                exceptions.open(
+                        po.supplierId(),
+                        SupplyExceptions.NEEDS_ACTION,
+                        SupplyExceptions.REF_PO,
+                        po.poNo(),
+                        reasons,
+                        "supplier intercepted the order");
+                yield false;
+            }
+            case SubmitOutcome.Rejected r -> {
+                writer.rejected(po, r.reason().code().name(), r.reason().rawCode(), state, false);
+                yield false;
+            }
+        };
+    }
+
+    // ---------------------------------------------------------------- 反查
+
+    private boolean lookup(PoRow po) {
+        Optional<SupplierOrderView> found;
+        try {
+            found = calls.call(
+                    po.providerCode(),
+                    po.connectionId(),
+                    po.bizCode(),
+                    (p, ctx) -> p.orders().findByExternalRef(ctx, po.poNo()));
+        } catch (SpiException e) {
+            return onError(po, "LOOKUP", e);
+        }
+        Instant now = clock.instant();
+        return tx.execute(s -> {
+            writer.recordCall(
+                    po,
+                    "LOOKUP",
+                    found.isPresent() ? "FOUND" : "NOT_FOUND",
+                    found.map(v -> v.status().name()).orElse(null));
+            if (found.isEmpty()) {
+                // 供应商侧没有：从头重新提交
+                return move(
+                        po,
+                        PurchaseOrderStatus.SUBMITTING,
+                        schedule(now, "RESUBMIT").resetState());
+            }
+            SupplierOrderView v = found.get();
+            switch (v.status()) {
+                case CANCELLED, REJECTED -> {
+                    writer.rejected(po, "OTHER", "supplier order " + v.status(), null, false);
+                    return false;
+                }
+                case ACCEPTED, IN_FULFILLMENT, PARTIALLY_SHIPPED, SHIPPED, DELIVERED -> {
+                    if (v.cost() != null) {
+                        writer.accepted(po, List.of(v.ref()), v.cost(), null);
+                        return false;
+                    }
+                    return move(po, PurchaseOrderStatus.SUBMITTING, schedule(now, "CONTINUE"));
+                }
+                default -> {
+                    // 已建单、协议未走完：用已存的续传状态继续（按采购单号幂等）
+                    return move(po, PurchaseOrderStatus.SUBMITTING, schedule(now, "CONTINUE"));
+                }
+            }
+        });
+    }
+
+    // ---------------------------------------------------------------- 付款
+
+    private boolean pay(PoRow po) {
+        Instant now = clock.instant();
+        Currency cur = Currency.getInstance(po.currency());
+        if (po.payable() == null || po.extOrderId() == null) {
+            return write(() -> move(po, PurchaseOrderStatus.AWAITING_PAYMENT, schedule(now, PAID)));
+        }
+        Money payable = Money.of(po.payable(), cur);
+        Money max = Money.of(po.maxAcceptableTotal(), cur);
+        if (!pos.pendingCancelsOf(po.poNo()).isEmpty()) {
+            return write(() -> move(po, PurchaseOrderStatus.AWAITING_PAYMENT, stop("PAY_HELD", "cancel requested")));
+        }
+        if (payable.greaterThan(max)) {
+            return write(() -> {
+                move(po, PurchaseOrderStatus.AWAITING_PAYMENT, stop("PAY_BLOCKED", "payable above max"));
+                exceptions.open(
+                        po.supplierId(),
+                        SupplyExceptions.PRICE_ABOVE_MAX,
+                        SupplyExceptions.REF_PO,
+                        po.poNo(),
+                        "PRICE_ABOVE_MAX",
+                        "payable " + payable + " > max " + max);
+                return false;
+            });
+        }
+        PaymentOutcome outcome;
+        try {
+            outcome = calls.call(
+                    po.providerCode(),
+                    po.connectionId(),
+                    po.bizCode(),
+                    (p, ctx) -> p.payment()
+                            .orElseThrow(() -> SpiException.unsupported("payment"))
+                            .pay(ctx, SupplierOrderRef.of(po.extOrderId(), po.poNo()), payable, po.poNo() + ":pay"));
+        } catch (SpiException e) {
+            return onError(po, "PAY", e);
+        }
+        return tx.execute(s -> {
+            writer.recordCall(po, "PAY", outcome.result().name(), null);
+            Instant t = clock.instant();
+            return switch (outcome.result()) {
+                case PAID -> {
+                    pos.upsertSupplierOrder(
+                            idFor(),
+                            po.supplierId(),
+                            po.id(),
+                            po.extOrderId(),
+                            null,
+                            SupplierOrderStatus.ACCEPTED.name(),
+                            null,
+                            po.currency(),
+                            t,
+                            outcome.supplierPaymentId(),
+                            t);
+                    yield move(po, PurchaseOrderStatus.AWAITING_PAYMENT, schedule(t, PAID));
+                }
+                case PENDING -> {
+                    move(po, PurchaseOrderStatus.AWAITING_PAYMENT, schedule(t.plus(PAY_PENDING_RECHECK), PAID));
+                    yield false;
+                }
+                case INSUFFICIENT_FUNDS -> {
+                    move(po, PurchaseOrderStatus.AWAITING_FUNDS, schedule(t.plus(FUNDS_RETRY), "PAY"));
+                    exceptions.open(
+                            po.supplierId(),
+                            SupplyExceptions.AWAITING_FUNDS,
+                            SupplyExceptions.REF_PO,
+                            po.poNo(),
+                            "INSUFFICIENT_FUNDS",
+                            "wallet balance below " + payable);
+                    yield false;
+                }
+            };
+        });
+    }
+
+    // ---------------------------------------------------------------- 错误
+
+    private boolean onError(PoRow po, String op, SpiException e) {
+        Instant now = clock.instant();
+        String kind = e.kind().name();
+        log.warn("purchase order {} {} failed: {} {}", po.poNo(), op, kind, e.getMessage());
+        return tx.execute(s -> {
+            PoRow cur = pos.findPo(po.id()).orElseThrow();
+            if (cur.version() != po.version()) {
+                return false;
+            }
+            writer.recordCall(po, op, kind, e.getMessage());
+            PurchaseOrderStatus status = PurchaseOrderStatus.valueOf(po.status());
+            switch (e.kind()) {
+                case UNKNOWN_OUTCOME -> {
+                    if (!"SUBMIT".equals(op)) {
+                        return backoff(po, op, e);
+                    }
+                    if (calls.declares(
+                            po.providerCode(), po.connectionId(), SupplierCapability.ORDER_LOOKUP_BY_EXTERNAL_REF)) {
+                        return move(po, status, schedule(now, LOOKUP_REQUIRED).withError(kind));
+                    }
+                    needsAction(
+                            po,
+                            SupplyExceptions.UNKNOWN_OUTCOME,
+                            kind,
+                            "result unknown and supplier cannot be queried");
+                    return false;
+                }
+                case RETRYABLE, RATE_LIMITED, QUOTA_EXHAUSTED -> {
+                    return backoff(po, op, e);
+                }
+                case AUTH_FAILED -> {
+                    suppliers.updateHealth(po.connectionId(), "ERROR", kind + ": " + e.getMessage(), now);
+                    exceptions.open(
+                            po.supplierId(),
+                            SupplyExceptions.CONNECTION_AUTH,
+                            SupplyExceptions.REF_CONNECTION,
+                            po.connectionId(),
+                            kind,
+                            "authentication failed");
+                    return backoff(po, op, e);
+                }
+                case ACCOUNT_SUSPENDED -> {
+                    suppliers.updateHealth(po.connectionId(), "FROZEN", kind + ": " + e.getMessage(), now);
+                    exceptions.open(
+                            po.supplierId(),
+                            SupplyExceptions.ACCOUNT_SUSPENDED,
+                            SupplyExceptions.REF_CONNECTION,
+                            po.connectionId(),
+                            kind,
+                            "supplier account suspended");
+                    if (status == PurchaseOrderStatus.SUBMITTING || status == PurchaseOrderStatus.AWAITING_PAYMENT) {
+                        writer.rejected(po, "ACCOUNT_SUSPENDED", e.getMessage(), null, true);
+                    } else {
+                        move(po, status, stop(op, kind));
+                    }
+                    return false;
+                }
+                case BUSINESS_REJECTED -> {
+                    String reason = e.reasonCode().orElse("OTHER");
+                    if (status == PurchaseOrderStatus.SUBMITTING) {
+                        writer.rejected(po, reason, e.getMessage(), null, false);
+                    } else {
+                        move(po, status, stop(op, kind));
+                        exceptions.open(
+                                po.supplierId(),
+                                SupplyExceptions.PAYMENT_FAILED,
+                                SupplyExceptions.REF_PO,
+                                po.poNo(),
+                                reason,
+                                e.getMessage());
+                    }
+                    return false;
+                }
+                default -> {
+                    // INVALID_REQUEST、UNSUPPORTED：不重试，人工
+                    needsAction(po, SupplyExceptions.INVALID_REQUEST, kind, e.getMessage());
+                    return false;
+                }
+            }
+        });
+    }
+
+    private void needsAction(PoRow po, String type, String reason, String detail) {
+        PurchaseOrderStatus status = PurchaseOrderStatus.valueOf(po.status());
+        if (status == PurchaseOrderStatus.SUBMITTING) {
+            move(po, PurchaseOrderStatus.NEEDS_ACTION, stop(type, reason));
+        } else {
+            move(po, status, stop(type, reason));
+        }
+        exceptions.open(po.supplierId(), type, SupplyExceptions.REF_PO, po.poNo(), reason, detail);
+    }
+
+    private boolean backoff(PoRow po, String op, SpiException e) {
+        Instant now = clock.instant();
+        Duration wait =
+                e.kind() == SpiException.Kind.RATE_LIMITED && e.retryAfter().isPresent()
+                        ? e.retryAfter().get()
+                        : backoffFor(po.attempt(), settings.retryMaxBackoff());
+        move(
+                po,
+                PurchaseOrderStatus.valueOf(po.status()),
+                schedule(now.plus(wait), null).withError(e.kind().name()).withAttempt());
+        return false;
+    }
+
+    /** 30 秒 × 2^attempt，上限 max。 */
+    static Duration backoffFor(int attempt, Duration max) {
+        int shift = Math.min(Math.max(attempt, 0), 16);
+        Duration d = BASE_BACKOFF.multipliedBy(1L << shift);
+        return d.compareTo(max) > 0 ? max : d;
+    }
+
+    // ---------------------------------------------------------------- 请求
+
+    private PurchaseOrderRequest request(PoRow po) {
+        Currency cur = Currency.getInstance(po.currency());
+        List<PurchaseLine> lines = pos.lines(po.id()).stream()
+                .map(l -> new PurchaseLine(
+                        l.lineNo(), l.extVariantId(), l.qty(), Money.of(l.expectedUnitCost(), cur), Map.of()))
+                .toList();
+        return new PurchaseOrderRequest(
+                po.poNo(),
+                FulfillmentMode.valueOf(po.mode()),
+                ShipToCodec.toContract(codec.decrypt(po.shipToEnc())),
+                po.addressVersion(),
+                "US",
+                Optional.empty(),
+                lines,
+                Money.of(po.expectedTotal(), cur),
+                Money.of(po.maxAcceptableTotal(), cur),
+                Optional.empty());
+    }
+
+    // ---------------------------------------------------------------- 写回辅助
+
+    private boolean write(java.util.function.Supplier<Boolean> work) {
+        Boolean r = tx.execute(s -> work.get());
+        return r != null && r;
+    }
+
+    private long idFor() {
+        return ids.nextId();
+    }
+
+    /** 迁移（或同状态写字段）。 */
+    private boolean move(PoRow po, PurchaseOrderStatus to, Update u) {
+        return writer.move(po, to, u.toPoUpdate());
+    }
+
+    /** 留在提交循环：next 到期再来。 */
+    static Update schedule(Instant next, String action) {
+        return new Update(next, action, null, null, false, null, null, false, null);
+    }
+
+    /** 离开提交循环（等人工或终态）。 */
+    static Update stop(String action, String error) {
+        return new Update(null, action, error, null, false, null, null, false, null);
+    }
+
+    /** {@link PoUpdate} 的小构造器。 */
+    record Update(
+            Instant next,
+            String action,
+            String error,
+            String state,
+            boolean reset,
+            String extOrderId,
+            Money payable,
+            boolean attempt,
+            Instant submittedAt) {
+
+        Update withState(String s) {
+            return new Update(next, action, error, s, reset, extOrderId, payable, attempt, submittedAt);
+        }
+
+        Update resetState() {
+            return new Update(next, action, error, null, true, extOrderId, payable, attempt, submittedAt);
+        }
+
+        Update withExt(String ext, Money p) {
+            return new Update(next, action, error, state, reset, ext, p, attempt, submittedAt);
+        }
+
+        Update withError(String e) {
+            return new Update(next, action, e, state, reset, extOrderId, payable, attempt, submittedAt);
+        }
+
+        Update withAttempt() {
+            return new Update(next, action, error, state, reset, extOrderId, payable, true, submittedAt);
+        }
+
+        Update withSubmittedAt(Instant t) {
+            return new Update(next, action, error, state, reset, extOrderId, payable, attempt, t);
+        }
+
+        PoUpdate toPoUpdate() {
+            return new PoUpdate(
+                    null,
+                    state,
+                    reset,
+                    extOrderId,
+                    payable == null ? null : payable.amount(),
+                    null,
+                    attempt ? 1 : 0,
+                    next,
+                    action,
+                    error,
+                    null,
+                    submittedAt,
+                    null,
+                    null,
+                    null,
+                    null);
+        }
+    }
+}
