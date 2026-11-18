@@ -14,6 +14,7 @@
 | S1-1、S6-1、S6-2 接入方式 | 用户确认按代码改为同步调用：可售数由供应链调 `StockManageApi.syncSupplierAvailable` 写入；取消接在 `interceptDelivery` 的异步拦截上；改址在 `updateReceiver` 里同步调用供应链。供应链页方向表、评审页 B1 表与主计划 S6 行按此改写（由 S1、S6 执行者在各自 PR 里同步 `docs/design/`）。 |
 | S1-2 仓类型来源 | A3（PR #49，platform-spi #10）落单时 `shipNodeType` 暂传 null：交易的拆单分组与 `WarehouseBrief` 都没有仓类型。**S1 必须把仓类型带进 `WarehouseBrief`（或分仓预演结果），并把交易落单改为 `ShipNodeType.parse(type)`**，否则直发订单会落成 `self.vsmall.2c`；S1 验收的 `dropship.self.vsmall.2c` 断言即覆盖这一点。S1 的改动范围因此含 `modules/trade` 落单处一行。 |
 | 父单级事件的 bizCode | A3 定为各子单身份的最近公共祖先（platform-spi #11），总控接受。下游一律从子单级事件或单据上的 `biz_code` 取值。 |
+| S4 人工供应商的能力声明（2026-11-18，S2 发现） | 人工供应商**不声明** `ORDER_LOOKUP_BY_EXTERNAL_REF`：包无状态，`findByExternalRef(ctx, poNo)` 与 `get(ctx, ref)` 拿不到 `AdapterState`，查不到订单，声明了会过不了货源 TCK。结果未知时由核心转人工，不重提；`get` 需要的信息放在 `SupplierOrderRef.attributes`；运营录入的进展在 TCK 里用 `externalProgress` 钩子模拟（platform-spi #312、#316）。 |
 | 其余待定 | 按卡内推荐执行，执行者开工时复核。 |
 
 ## 波次 3 总览
@@ -362,7 +363,7 @@
   - 配置：`shop.biz.identities.dropship.self.vsmall.2c.capabilities.supply.providers: [manual]`（部署配置文件，`app` 的 `application-*.yml`，CJ 在 S5 再加到 `manual` 之前）。
   - 演示脚本 `scripts/demo/platform-spi/supply-manual.py`。
 - **步骤**：
-  1. 包：`ManualSupplierProvider implements SupplierProvider`；`profile()` 能力只有 `ORDER_LOOKUP_BY_EXTERNAL_REF`、`PARTIAL_SHIPMENT`，`fulfillmentModes = {DROPSHIP_TO_CONSUMER, SHIP_TO_WAREHOUSE}`，`paymentModes = {OFFLINE}`，`pushTopics` 空；`health` 恒 UP。
+  1. 包：`ManualSupplierProvider implements SupplierProvider`；`profile()` 能力只有 `PARTIAL_SHIPMENT`（总控决定：不声明 `ORDER_LOOKUP_BY_EXTERNAL_REF`，见开头「总控决定」），`fulfillmentModes = {DROPSHIP_TO_CONSUMER, SHIP_TO_WAREHOUSE}`，`paymentModes = {OFFLINE}`，`pushTopics` 空；`health` 恒 UP。
   2. 协议：`submit` 第一次返回 `InProgress(state = {"stage":"WAITING_OPERATOR"}, retryAfter = PT15M)`；核心每次续传时把运营录入的结果放在 `CallContext.settings()` 里不合适（配置是身份级），改为核心把「人工录入结果」作为 `AdapterState` 的一部分写回（`ManualFulfillmentService` 录入时在同一事务里更新采购单的 `adapter_state` 并把 `next_attempt_at` 置为现在），包读到 `{"stage":"ACCEPTED_BY_OPERATOR","extOrderId":...}` 时返回 `Accepted`（成本取运营录入的实付）。包本身无状态。
   3. `get` / `getBatch` / `findByExternalRef`：从传入的 `SupplierOrderRef` 与 `AdapterState` 推出视图（`findByExternalRef` 返回 `Optional.empty()` 表示未录入）；`cancel`、`updateAddress` 不实现（默认 UNSUPPORTED，核心走人工工单）。
   4. 录入接口（`ManualFulfillmentApi`，都带 `operatorId`、幂等键 requestId，写审计 `AuditApi`）：`accept(poNo, extOrderId, actualTotal)`；`ship(poNo, extCarrierName, trackingNo, lines)` → 写 `supply_shipment` 并按 S3 步骤 7 发 `SupplierShipmentCreated`；`markDelivered(poNo)`（承运商追踪通常会先到，作为兜底）；`reject(poNo, reasonCode)`。
