@@ -7,7 +7,6 @@ import com.yuanyuan.bmf.core.BmfOptions;
 import com.yuanyuan.bmf.plugin.BusinessPlugin;
 import com.yuanyuan.bmf.plugin.EnvEnum;
 import com.yuanyuan.bmf.spec.BizCodeHierarchy;
-import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.resilience.ChannelCircuitBreaker;
 import com.yuanyuan.spi.ext.ExtensionPoint;
 import com.yuanyuan.spi.runtime.config.SpiConnections;
@@ -242,16 +241,19 @@ public class SpiRuntimeConfiguration {
     }
 
     /**
-     * 包启停状态与 sys_config 对齐（平台 SPI 计划 R6，变更 platform-spi #272）。没有 sys_config 的上下文（运行时单测）里清单视为空。
+     * 包启停状态与停用清单对齐（平台 SPI 计划 R6，变更 platform-spi #272）。清单由应用提供的 {@link SpiPackageStates.DisabledListSource}
+     * 读（app 用平台配置的 SpiPackageStateApi 直接读表）；没有时（运行时单测）清单视为空。
      */
     @Bean
     SpiPackageStates spiPackageStates(
-            SpiPackages packages, ObjectProvider<SysConfig> sysConfig, SpiRuntimeProperties properties) {
+            SpiPackages packages,
+            ObjectProvider<SpiPackageStates.DisabledListSource> source,
+            SpiRuntimeProperties properties) {
         return new SpiPackageStates(
                 packages,
                 () -> {
-                    SysConfig c = sysConfig.getIfAvailable();
-                    return c == null ? java.util.Optional.empty() : c.get(SpiPackageStates.CONFIG_KEY);
+                    SpiPackageStates.DisabledListSource s = source.getIfAvailable();
+                    return s == null ? java.util.Optional.empty() : s.disabledList();
                 },
                 properties.getStateSyncInterval());
     }

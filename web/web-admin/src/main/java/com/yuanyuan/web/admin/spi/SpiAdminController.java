@@ -38,7 +38,7 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <ul>
  *   <li>包列表：编码、类型、版本、状态、最近错误、本实例近一小时调用量与失败率（spi:read）；
- *   <li>启停包（spi:manage）：写 sys_config 停用清单与审计在同一事务，提交后本实例立即对齐，其他实例最迟约 45 秒（快照 30 秒 + 对齐间隔 15 秒），
+ *   <li>启停包（spi:manage）：写 sys_config 停用清单与审计在同一事务，提交后本实例立即对齐，其他实例最迟一个对齐间隔（15 秒），
  *       重启后保持；关键包停用要在请求里带上包编码二次确认。停用后调用改走父身份的绑定或默认实现；
  *   <li>业务身份树与每个身份合并后的配置（只读，逐项标出取自哪个身份；配置随部署文件下发，不在线编辑）（spi:read）；
  *   <li>业务身份的新增、停用与启用（biz-identity:manage）：停用的身份不能再产生新订单。
@@ -166,7 +166,7 @@ class SpiAdminController {
                 .toList();
     }
 
-    @Operation(operationId = "spiDisablePackage", summary = "停用包（写停用清单与审计；本实例立即生效、其他实例约 45 秒内，重启后保持；关键包须带 confirmCode）")
+    @Operation(operationId = "spiDisablePackage", summary = "停用包（写停用清单与审计；本实例立即生效、其他实例约 15 秒内，重启后保持；关键包须带 confirmCode）")
     @PostMapping("/packages/{code}/disable")
     @RequirePermission(Permissions.SPI_MANAGE)
     SpiPackageItem disable(

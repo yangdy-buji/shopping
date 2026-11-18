@@ -67,10 +67,10 @@ function PackageActionModal({ action, onClose, onDone }: { action?: PackageActio
       <Space direction="vertical" style={{ width: "100%" }}>
         {action?.disable ? (
           <Typography.Paragraph>
-            {tr("停用后，这个包的调用改走父身份上绑定的实现或平台默认实现；本服务器立即生效，其他服务器约 45 秒内生效，重启后保持停用。")}
+            {tr("停用后，这个包的调用改走父身份上绑定的实现或平台默认实现；本服务器立即生效，其他服务器约 15 秒内生效，重启后保持停用。")}
           </Typography.Paragraph>
         ) : (
-          <Typography.Paragraph>{tr("启用后，绑定到这个包的业务身份恢复使用它；其他服务器约 45 秒内生效。")}</Typography.Paragraph>
+          <Typography.Paragraph>{tr("启用后，绑定到这个包的业务身份恢复使用它；其他服务器约 15 秒内生效。")}</Typography.Paragraph>
         )}
         {needsCode && (
           <Alert

@@ -22,8 +22,8 @@ import org.springframework.context.SmartLifecycle;
  * 每个实例（web、worker、多副本）各自加载同一批包，所以每个实例都要按这份清单启停：
  * <ul>
  *   <li>启动时（在 Web 服务开始接请求之前）对齐一次：重启后保持停用；
- *   <li>之后每隔 {@code shop.spi.state-sync-interval}（缺省 15 秒）对齐一次：后台在某个 web 实例上停用后，其他实例最迟
- *       「sys_config 快照 30 秒 + 间隔」内跟上；
+ *   <li>之后每隔 {@code shop.spi.state-sync-interval}（缺省 15 秒）对齐一次：后台在某个 web 实例上停用后，其他实例最迟一个间隔内跟上
+ *       （直接读表，不经 sys_config 快照）；
  *   <li>后台改完提交后在处理请求的实例上立即调 {@link #reconcile()}：本实例马上生效。
  * </ul>
  * 只动 ACTIVE ↔ DISABLED；加载失败（FAILED）的包不受清单影响。读 sys_config 失败时记日志、保持现状，下一轮再试。
@@ -32,6 +32,16 @@ import org.springframework.context.SmartLifecycle;
 public final class SpiPackageStates implements SmartLifecycle {
 
     public static final String CONFIG_KEY = "spi.packages.disabled";
+
+    /**
+     * 停用清单的来源（由应用装配：app 经平台配置 {@code SpiPackageStateApi} 直接读 sys_config 这一行）。不经 {@code SysConfig} 的
+     * 30 秒进程快照：一是对齐更快，二是启动阶段不提前加载共享快照（会让启动后直接改表的参数 30 秒内读不到）。
+     */
+    @FunctionalInterface
+    public interface DisabledListSource {
+        /** 停用清单原文（逗号分隔）；没有这一行为空。 */
+        Optional<String> disabledList();
+    }
 
     private static final Logger log = LoggerFactory.getLogger(SpiPackageStates.class);
 

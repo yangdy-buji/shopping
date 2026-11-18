@@ -6139,7 +6139,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 停用包（写停用清单与审计；本实例立即生效、其他实例约 45 秒内，重启后保持；关键包须带 confirmCode） */
+        /** 停用包（写停用清单与审计；本实例立即生效、其他实例约 15 秒内，重启后保持；关键包须带 confirmCode） */
         post: operations["spiDisablePackage"];
         delete?: never;
         options?: never;

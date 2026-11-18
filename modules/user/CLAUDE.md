@@ -186,5 +186,5 @@
 - 运维：`docs/runbook/passport-staff-login.md`“应急账号”；测试 app `BreakGlassIntegrationTest`、`application/AdminCredentialsTest`
 
 ## 平台 SPI 计划 R6（变更 platform-spi #275、#277）
-- 权限码 `spi:read`、`spi:manage`、`biz-identity:manage`（`Permissions`）；迁移 V202612229402 给运维（id 8）追加 spi:read、spi:manage，`PresetRoles` 同步；biz-identity:manage 只有管理员
+- 权限码 `spi:read`、`spi:manage`、`biz-identity:manage`（`Permissions`）；迁移 V202612229306 给运维（id 8）追加 spi:read、spi:manage，`PresetRoles` 同步；biz-identity:manage 只有管理员
 - `AuditRetentionPolicy`：`spi:`、`biz-identity:` 归 7 年

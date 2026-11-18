@@ -447,11 +447,8 @@ class SpiInvokerTest {
     void packageStatesFollowTheDisabledListInSysConfig() {
         java.util.concurrent.atomic.AtomicReference<String> list = new java.util.concurrent.atomic.AtomicReference<>();
         runner.withBean(
-                        com.yuanyuan.common.config.SysConfig.class,
-                        () -> key -> java.util.Optional.ofNullable(
-                                com.yuanyuan.spi.runtime.plugin.SpiPackageStates.CONFIG_KEY.equals(key)
-                                        ? list.get()
-                                        : null))
+                        com.yuanyuan.spi.runtime.plugin.SpiPackageStates.DisabledListSource.class,
+                        () -> () -> java.util.Optional.ofNullable(list.get()))
                 .run(ctx -> {
                     var states = ctx.getBean(com.yuanyuan.spi.runtime.plugin.SpiPackageStates.class);
                     SpiPackages packages = ctx.getBean(SpiPackages.class);
@@ -467,8 +464,8 @@ class SpiInvokerTest {
         // 重启（新上下文）时清单里的包在启动阶段就被停用
         list.set("pkg-a");
         runner.withBean(
-                        com.yuanyuan.common.config.SysConfig.class,
-                        () -> key -> java.util.Optional.ofNullable(list.get()))
+                        com.yuanyuan.spi.runtime.plugin.SpiPackageStates.DisabledListSource.class,
+                        () -> () -> java.util.Optional.ofNullable(list.get()))
                 .run(ctx -> assertThat(ctx.getBean(SpiPackages.class)
                                 .status("pkg-a")
                                 .orElseThrow()
