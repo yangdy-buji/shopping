@@ -61,12 +61,17 @@ public class AnalyticsReportRepository {
                 .update();
     }
 
-    /** 已发货（shipped_at 在 [from, to)）且还有毛利为空的归因行的子单。 */
+    /**
+     * 已发货（shipped_at 在 [from, to)）、还有毛利为空的归因行、且有包裹并且每个包裹出库都带成本的子单。成本未知（没有包裹或出库无成本）的子单永远算不出毛利，
+     * 不进候选，免得它们占满批次、让后来能算的子单轮不到。
+     */
     public List<String> ordersAwaitingMargin(LocalDateTime from, LocalDateTime to, int limit) {
         return jdbc.sql("""
                         SELECT o.order_no FROM ana_order_anon o
                         WHERE o.shipped_at >= ? AND o.shipped_at < ?
                           AND EXISTS (SELECT 1 FROM ana_order_attribution a WHERE a.order_no = o.order_no AND a.margin IS NULL)
+                          AND EXISTS (SELECT 1 FROM ana_order_package p WHERE p.order_no = o.order_no)
+                          AND NOT EXISTS (SELECT 1 FROM ana_order_package p WHERE p.order_no = o.order_no AND p.cost_expected = 0)
                         ORDER BY o.shipped_at LIMIT ?""").params(from, to, limit).query(String.class).list();
     }
 
