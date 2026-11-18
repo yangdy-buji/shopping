@@ -258,7 +258,7 @@ R6 的「停用包」是降级，不是回退：停用后改走父身份或平�
 
 ## M1 消息（`ChannelProvider` → `shop-spi-messaging` + SMTP 接入包）
 
-> **执行结果（2026-11-18，PR #79，设计变更 platform-spi #860–#869）**：按「总控决定」W5-1 / W5-7 执行，卡内 `channel-messaging-legacy`、`@LegacyImpl`、`MessagingCutoverRouter`、`spi.cutover.messaging` 迁移（V202612229701）、指标 `impl` 标签、`MessagingCutoverIntegrationTest` 都不做；线格式对比改为对照迁移前录制的样本（#864）；包 code `messaging-smtp`、提供方 code `smtp`、包名 `com.yuanyuan.plugin.messagingsmtp`（#862）；身份绑定写 `providers` 列表、连接取值仍来自 `spring.mail.*`（#867）；M1-1 已由 bmf 1.2.0 的 `NEVER_SHARED_PACKAGES` 解决，JavaMail 四个坐标进包的 lib/。`SmtpFailuresTest` 末尾 4 个供应商用例搬到 app，其中 1 处断言把 `SmtpEmailProvider.CODE` 写成它的值 `"smtp"`，按派工要求报总控确认后才合并（#866）。
+> **执行结果（2026-11-18，PR #79，设计变更 platform-spi #860–#869）**：按「总控决定」W5-1 / W5-7 执行，卡内 `channel-messaging-legacy`、`@LegacyImpl`、`MessagingCutoverRouter`、`spi.cutover.messaging` 迁移（V202612229701）、指标 `impl` 标签、`MessagingCutoverIntegrationTest` 都不做；线格式对比改为对照迁移前录制的样本（#864）；包 code `messaging-smtp`、提供方 code `smtp`、包名 `com.yuanyuan.plugin.messagingsmtp`（#862）；身份绑定写 `providers` 列表、连接取值仍来自 `spring.mail.*`（#867）；M1-1 已由 bmf 1.2.0 的 `NEVER_SHARED_PACKAGES` 解决，JavaMail 四个坐标进包的 lib/。`SmtpFailuresTest` 末尾 4 个供应商用例搬到 app，其中 1 处断言把 `SmtpEmailProvider.CODE` 写成它的值 `"smtp"`，用户 2026-11-18 批准（#866）。
 
 - **目标**：邮件经 SMTP 接入包发出，JavaMail 只在包目录里；通知相关测试不改断言通过；保留一键切回旧的进程内 SMTP。
 - **前置**：R1、R2、R5（由这些任务新增运行时、`plugins/` 工程、TCK 基类）；A2（站点身份可解析）。
