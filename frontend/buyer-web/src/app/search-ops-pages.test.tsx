@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { serverFetchPublic } from "@/lib/api";
+import { merchantFeedResponse } from "@/lib/merchant-feed";
 import { sitemapResponse } from "@/lib/sitemap";
 import robots from "./robots";
 import SearchPage from "./search/page";
@@ -85,5 +86,29 @@ describe("搜索运营：买家页面", () => {
     expect((await sitemapResponse("pages")).status).toBe(503);
     backend.mockRejectedValueOnce(new Error("down"));
     expect((await sitemapResponse("categories")).status).toBe(503);
+  });
+
+  it("商品 feed 回源：只发布 google-merchant.xml，404 与后端不可用", async () => {
+    const backend = vi.fn();
+    vi.stubGlobal("fetch", backend);
+    expect((await merchantFeedResponse("../secret.xml")).status).toBe(404);
+    expect((await merchantFeedResponse("pinterest.xml")).status).toBe(404);
+    expect(backend).not.toHaveBeenCalled();
+
+    backend.mockResolvedValueOnce(new Response("<rss/>", { status: 200 }));
+    const ok = await merchantFeedResponse("google-merchant.xml");
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("Content-Type")).toContain("application/xml");
+    expect(await ok.text()).toBe("<rss/>");
+    expect(backend).toHaveBeenCalledWith(
+      "http://localhost:8080/api/buyer/v1/catalog/feeds/google-merchant.xml",
+      { cache: "no-store" },
+    );
+
+    // 开关关闭：后端 404 原样返回
+    backend.mockResolvedValueOnce(new Response(null, { status: 404 }));
+    expect((await merchantFeedResponse("google-merchant.xml")).status).toBe(404);
+    backend.mockRejectedValueOnce(new Error("down"));
+    expect((await merchantFeedResponse("google-merchant.xml")).status).toBe(503);
   });
 });

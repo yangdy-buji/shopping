@@ -436,6 +436,19 @@ class SearchService implements SearchApi {
         return sitemap.file(name);
     }
 
+    private MerchantFeedService merchantFeed;
+
+    /** 商品 feed（K4）；setter 注入，避免改动既有构造器的调用方。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setMerchantFeed(MerchantFeedService merchantFeed) {
+        this.merchantFeed = merchantFeed;
+    }
+
+    @Override
+    public Optional<byte[]> merchantFeedFile(String name) {
+        return merchantFeed == null ? Optional.empty() : merchantFeed.file(name);
+    }
+
     /** 按 id 取卡片（首页商品楼层），保持给定顺序，不在索引中的跳过。 */
     List<ItemCardView> cardsByIds(List<Long> productIds) {
         if (productIds.isEmpty()) {

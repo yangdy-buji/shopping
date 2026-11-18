@@ -37,6 +37,14 @@ public interface SearchApi {
     java.util.Optional<byte[]> sitemapFile(String name);
 
     /**
+     * Google Merchant Center 商品 feed 文件（平台 SPI 计划 K4）；name 只接受 google-merchant.xml，开关 search.merchant-feed
+     * 关闭或文件尚未生成时为空。
+     */
+    default java.util.Optional<byte[]> merchantFeedFile(String name) {
+        return java.util.Optional.empty();
+    }
+
+    /**
      * @param text 联想词
      * @param targetCategoryId 可直达的前台类目，没有为空
      */

@@ -90,6 +90,8 @@ class JobCatalog {
             "notification.policy-update-dispatch", // 想立刻推进一批；发送日志去重，额度不变
             "search.sitemap-generate", // 商品或帮助页发布后想立刻进 sitemap，不等 15 分钟
             "search.sitemap-reconcile", // 校对，只修正差异
+            "search.merchant-feed-generate", // 商品 feed（K4）：改价或下架后想立刻刷新文件，不等整点
+            "search.merchant-feed-reconcile", // 校对，只补漏与清理离线超过 30 天的条目
             "search.suggest-sync", // 同步联想词，幂等
             "search.hot-terms", // 重算热词，幂等
             "fulfillment.slot-hold-expire", // 释放到期时段占用，条件更新

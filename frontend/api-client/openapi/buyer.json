@@ -2020,6 +2020,39 @@
         ]
       }
     },
+    "/api/buyer/v1/catalog/feeds/{name}": {
+      "get": {
+        "description": "name 只接受 google-merchant.xml；文件由 worker 定期生成写入对象存储。开关 search.merchant-feed 关闭或尚未生成时 404。",
+        "operationId": "catalogMerchantFeedFile",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Google Merchant Center 商品 feed（买家站 /feeds/{name} 回源）",
+        "tags": [
+          "buyer-catalog"
+        ]
+      }
+    },
     "/api/buyer/v1/catalog/home": {
       "get": {
         "operationId": "home",

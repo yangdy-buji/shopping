@@ -18,16 +18,25 @@ class SearchOpsJobs {
     static final String HOT_TERMS = "search.hot-terms";
     static final String SITEMAP_GENERATE = "search.sitemap-generate";
     static final String SITEMAP_RECONCILE = "search.sitemap-reconcile";
+    static final String MERCHANT_FEED_GENERATE = "search.merchant-feed-generate";
+    static final String MERCHANT_FEED_RECONCILE = "search.merchant-feed-reconcile";
 
     private final SuggestTermSync suggest;
     private final HotTermSynthesizer hot;
     private final SitemapService sitemap;
+    private final MerchantFeedService merchantFeed;
     private final JobHeartbeat heartbeat;
 
-    SearchOpsJobs(SuggestTermSync suggest, HotTermSynthesizer hot, SitemapService sitemap, JobHeartbeat heartbeat) {
+    SearchOpsJobs(
+            SuggestTermSync suggest,
+            HotTermSynthesizer hot,
+            SitemapService sitemap,
+            MerchantFeedService merchantFeed,
+            JobHeartbeat heartbeat) {
         this.suggest = suggest;
         this.hot = hot;
         this.sitemap = sitemap;
+        this.merchantFeed = merchantFeed;
         this.heartbeat = heartbeat;
     }
 
@@ -61,6 +70,27 @@ class SearchOpsJobs {
     @SchedulerLock(name = SITEMAP_RECONCILE, lockAtMostFor = "PT30M")
     public void reconcileSitemap() {
         run(SITEMAP_RECONCILE, sitemap::reconcile);
+    }
+
+    /**
+     * 生成 Google Merchant Center 商品 feed（K4）：默认每小时第 37 分（{@code shop.search.merchant-feed.cron}），
+     * 每条回查商品、价格、库存，内容没变不重写；开关关闭时跳过。
+     */
+    @Scheduled(cron = "${shop.search.merchant-feed.cron:0 37 * * * *}")
+    @SchedulerLock(name = MERCHANT_FEED_GENERATE, lockAtMostFor = "PT30M")
+    public void generateMerchantFeed() {
+        run(MERCHANT_FEED_GENERATE, merchantFeed::generate);
+    }
+
+    /** 每天 03:25（洛杉矶）校正 merchant_feed_item：补漏在售 offer、删除离线超过 30 天的条目；开关关闭时跳过。 */
+    @Scheduled(cron = "0 25 3 * * *", zone = "America/Los_Angeles")
+    @SchedulerLock(name = MERCHANT_FEED_RECONCILE, lockAtMostFor = "PT30M")
+    public void reconcileMerchantFeed() {
+        run(MERCHANT_FEED_RECONCILE, () -> {
+            if (merchantFeed.enabled()) {
+                merchantFeed.reconcile();
+            }
+        });
     }
 
     private void run(String job, Runnable work) {
