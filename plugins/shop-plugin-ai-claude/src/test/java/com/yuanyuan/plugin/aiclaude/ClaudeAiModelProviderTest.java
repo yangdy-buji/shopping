@@ -60,7 +60,9 @@ class ClaudeAiModelProviderTest {
         assertThat(r.usage().inputTokens()).isEqualTo(1200);
         Request req = only();
         assertThat(req.pathOnly()).isEqualTo("/v1/messages");
-        assertThat(req.header("authorization")).as("SDK 3.x sends the key as a bearer token").isEqualTo("Bearer " + KEY);
+        assertThat(req.header("authorization"))
+                .as("SDK 3.x sends the key as a bearer token")
+                .isEqualTo("Bearer " + KEY);
         assertThat(req.header("anthropic-beta")).contains("server-side-fallback-2026-07-01");
         assertThat(req.body())
                 .contains("\"model\":\"claude-opus-5-5\"")
@@ -76,8 +78,7 @@ class ClaudeAiModelProviderTest {
     void lightTierUsesHaikuWithoutFallbacks() {
         provider.complete(
                 ctx(Map.of()),
-                CompletionRequest.of(
-                        ModelTier.LIGHT, null, "", false, "hello", AiModelProviderTck.SCHEMA, 200, null));
+                CompletionRequest.of(ModelTier.LIGHT, null, "", false, "hello", AiModelProviderTck.SCHEMA, 200, null));
         Request req = only();
         assertThat(req.body())
                 .contains("\"model\":\"claude-haiku-5-5\"")
@@ -101,7 +102,9 @@ class ClaudeAiModelProviderTest {
                 CompletionRequest.of(ModelTier.STANDARD, "claude-sonnet-5-5", "", false, "a", null, 10, null));
         List<Request> sent = server.requests();
         assertThat(sent.get(0).body()).contains("\"model\":\"claude-opus-5\"").doesNotContain("\"fallbacks\"");
-        assertThat(sent.get(1).body()).contains("\"model\":\"claude-sonnet-5-5\"").contains("\"fallbacks\"");
+        assertThat(sent.get(1).body())
+                .contains("\"model\":\"claude-sonnet-5-5\"")
+                .contains("\"fallbacks\"");
     }
 
     @Test
@@ -120,8 +123,7 @@ class ClaudeAiModelProviderTest {
         SpiException e = catchThrowableOfType(
                 SpiException.class,
                 () -> provider.complete(
-                        ctx(Map.of()),
-                        CompletionRequest.of(ModelTier.LIGHT, null, "", false, "a", "[1,2]", 10, null)));
+                        ctx(Map.of()), CompletionRequest.of(ModelTier.LIGHT, null, "", false, "a", "[1,2]", 10, null)));
         assertThat(e.kind()).isEqualTo(SpiException.Kind.INVALID_REQUEST);
         assertThat(server.requests()).isEmpty();
     }

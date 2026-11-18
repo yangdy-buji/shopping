@@ -1,0 +1,299 @@
+// Claude API 本地模拟服务（平台 SPI 计划 N1，设计变更 platform-spi #510）：Claude API 的 key 与月预算到位前，AI 接入包 ai-claude 在 dev / staging
+// 对接它。只用 Node 22 标准库，状态在内存。接口与官方同形（字段名、错误体 {type:"error", error:{type, message}}、批量结果 JSONL），
+// 只实现接入包用到的部分：
+//   POST /v1/messages                         同步补全：有 output_config.format.schema 时按 schema 生成固定的合法 JSON，否则返回固定文本
+//   POST /v1/messages/batches                 提交批量（requests[].custom_id / params）
+//   GET  /v1/messages/batches/{id}            查询：第一次 in_progress，之后 ended（MOCK_BATCH_POLLS 可调）
+//   GET  /v1/messages/batches/{id}/results    结果 JSONL（按提交的倒序返回，验证调用方按 custom_id 对应）
+// 可预测的失败（模型名触发）：mock-refusal → stop_reason=refusal；mock-error-<状态码> → 该状态码的错误体（429 带 retry-after: 1）。
+// 控制接口（不是官方接口）：GET /_mock/health、GET /_mock/requests（收到的请求摘要：方法、路径、模型、是否带 schema / 缓存标记 / 回落；不含正文与 key）、
+// POST /_mock/reset。查询串（SDK 对 beta 端点带 ?beta=true）忽略。
+// 鉴权：x-api-key 或 Authorization: Bearer 非空即可（任意值），缺失 401。日志只打印方法、路径与状态码，不打印请求体（提示词可能含业务数据）。
+
+import http from 'node:http';
+import { randomBytes, createHash } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
+
+function id(prefix) {
+  return prefix + randomBytes(12).toString('hex');
+}
+
+function tokens(text) {
+  return Math.max(1, Math.ceil((text || '').length / 4));
+}
+
+function iso(ms = Date.now()) {
+  return new Date(ms).toISOString();
+}
+
+class ApiError extends Error {
+  constructor(status, type, message) {
+    super(message);
+    this.status = status;
+    this.type = type;
+  }
+}
+
+const ERROR_TYPES = {
+  400: 'invalid_request_error',
+  401: 'authentication_error',
+  402: 'billing_error',
+  403: 'permission_error',
+  404: 'not_found_error',
+  413: 'request_too_large',
+  429: 'rate_limit_error',
+  500: 'api_error',
+  529: 'overloaded_error',
+};
+
+/** 按 JSON Schema（结构化输出子集）生成一个确定的合法值。 */
+export function sampleFor(schema, depth = 0) {
+  if (!schema || typeof schema !== 'object' || depth > 8) return null;
+  if (Array.isArray(schema.enum) && schema.enum.length) return schema.enum[0];
+  if ('const' in schema) return schema.const;
+  let type = schema.type;
+  if (Array.isArray(type)) type = type.find((t) => t !== 'null') || type[0];
+  if (!type && schema.properties) type = 'object';
+  switch (type) {
+    case 'object': {
+      const out = {};
+      const props = schema.properties || {};
+      for (const key of Object.keys(props)) out[key] = sampleFor(props[key], depth + 1);
+      return out;
+    }
+    case 'array': {
+      const n = Math.max(1, schema.minItems || 0);
+      return Array.from({ length: n }, () => sampleFor(schema.items || { type: 'string' }, depth + 1));
+    }
+    case 'string':
+      return schema.minLength && schema.minLength > 4 ? 'm'.repeat(schema.minLength) : 'mock';
+    case 'integer':
+      return typeof schema.minimum === 'number' ? Math.ceil(schema.minimum) : 1;
+    case 'number':
+      return typeof schema.minimum === 'number' ? schema.minimum : 1;
+    case 'boolean':
+      return true;
+    case 'null':
+      return null;
+    default:
+      return 'mock';
+  }
+}
+
+function systemText(system) {
+  if (!system) return '';
+  if (typeof system === 'string') return system;
+  return system.map((b) => b.text || '').join('\n');
+}
+
+function cacheMarked(params) {
+  return Array.isArray(params.system) && params.system.some((b) => b.cache_control);
+}
+
+export function createMockServer(options = {}) {
+  const cfg = {
+    batchPolls: Number(options.batchPolls ?? process.env.MOCK_BATCH_POLLS ?? 1),
+    log: options.log ?? ((line) => console.log(line)),
+  };
+  const state = { requests: [], batches: new Map(), cache: new Set() };
+
+  function complete(params) {
+    if (!params || typeof params.model !== 'string' || !params.model) {
+      throw new ApiError(400, 'invalid_request_error', 'model: Field required');
+    }
+    if (!Array.isArray(params.messages) || params.messages.length === 0) {
+      throw new ApiError(400, 'invalid_request_error', 'messages: Field required');
+    }
+    if (typeof params.max_tokens !== 'number' || params.max_tokens < 1) {
+      throw new ApiError(400, 'invalid_request_error', 'max_tokens: Field required');
+    }
+    if ('temperature' in params || ('thinking' in params && params.thinking?.type === 'disabled')) {
+      throw new ApiError(400, 'invalid_request_error', 'unsupported sampling or thinking parameter for this model');
+    }
+    const errMatch = /^mock-error-(\d{3})$/.exec(params.model);
+    if (errMatch) {
+      const status = Number(errMatch[1]);
+      throw new ApiError(status, ERROR_TYPES[status] || 'api_error', `mock error ${status}`);
+    }
+    const sys = systemText(params.system);
+    const promptText = sys + JSON.stringify(params.messages);
+    let cacheRead = 0;
+    let cacheWrite = 0;
+    if (cacheMarked(params)) {
+      const key = createHash('sha256').update(params.model + '\n' + sys).digest('hex');
+      if (state.cache.has(key)) cacheRead = tokens(sys);
+      else {
+        state.cache.add(key);
+        cacheWrite = tokens(sys);
+      }
+    }
+    const refusal = params.model === 'mock-refusal';
+    const schema = params.output_config?.format?.schema;
+    const text = refusal ? '' : schema ? JSON.stringify(sampleFor(schema)) : 'This is a mock response from claude-mock.';
+    return {
+      id: id('msg_mock'),
+      type: 'message',
+      role: 'assistant',
+      model: params.model,
+      content: refusal ? [] : [{ type: 'text', text }],
+      stop_reason: refusal ? 'refusal' : 'end_turn',
+      stop_sequence: null,
+      ...(refusal ? { stop_details: { type: 'refusal', category: null, explanation: 'mock refusal' } } : {}),
+      usage: {
+        input_tokens: Math.max(1, tokens(promptText) - cacheRead - cacheWrite),
+        output_tokens: tokens(text),
+        cache_creation_input_tokens: cacheWrite,
+        cache_read_input_tokens: cacheRead,
+      },
+    };
+  }
+
+  function batchView(b, base) {
+    const ended = b.polls > cfg.batchPolls;
+    const n = b.requests.length;
+    return {
+      id: b.id,
+      type: 'message_batch',
+      processing_status: ended ? 'ended' : 'in_progress',
+      request_counts: {
+        processing: ended ? 0 : n,
+        succeeded: ended ? b.results.filter((r) => r.result.type === 'succeeded').length : 0,
+        errored: ended ? b.results.filter((r) => r.result.type === 'errored').length : 0,
+        canceled: 0,
+        expired: 0,
+      },
+      created_at: iso(b.createdAt),
+      expires_at: iso(b.createdAt + 24 * 3600 * 1000),
+      ended_at: ended ? iso() : null,
+      cancel_initiated_at: null,
+      archived_at: null,
+      results_url: ended ? `${base}/v1/messages/batches/${b.id}/results` : null,
+    };
+  }
+
+  function record(req, path, params) {
+    state.requests.push({
+      method: req.method,
+      path,
+      model: params?.model ?? null,
+      structured: Boolean(params?.output_config?.format),
+      cacheControl: params ? cacheMarked(params) : false,
+      fallbacks: params?.fallbacks ?? null,
+      beta: req.headers['anthropic-beta'] ?? null,
+      at: iso(),
+    });
+    if (state.requests.length > 500) state.requests.shift();
+  }
+
+  async function readJson(req) {
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    const raw = Buffer.concat(chunks).toString('utf8');
+    if (!raw) return {};
+    try {
+      return JSON.parse(raw);
+    } catch {
+      throw new ApiError(400, 'invalid_request_error', 'invalid JSON body');
+    }
+  }
+
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    const base = `http://${req.headers.host || 'localhost'}`;
+    let status = 200;
+    let body;
+    let contentType = 'application/json';
+    const headers = { 'request-id': id('req_mock') };
+    try {
+      if (url.pathname === '/_mock/health') {
+        body = { ok: true };
+      } else if (url.pathname === '/_mock/requests' && req.method === 'GET') {
+        body = { requests: state.requests };
+      } else if (url.pathname === '/_mock/reset' && req.method === 'POST') {
+        state.requests.length = 0;
+        state.batches.clear();
+        state.cache.clear();
+        body = { ok: true };
+      } else {
+        const auth = req.headers['x-api-key'] || (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+        if (!auth) throw new ApiError(401, 'authentication_error', 'x-api-key header is required');
+        if (req.method === 'POST' && url.pathname === '/v1/messages') {
+          const params = await readJson(req);
+          record(req, url.pathname, params);
+          body = complete(params);
+        } else if (req.method === 'POST' && url.pathname === '/v1/messages/batches') {
+          const payload = await readJson(req);
+          record(req, url.pathname, null);
+          if (!Array.isArray(payload.requests) || payload.requests.length === 0) {
+            throw new ApiError(400, 'invalid_request_error', 'requests: Field required');
+          }
+          const seen = new Set();
+          for (const r of payload.requests) {
+            if (typeof r.custom_id !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(r.custom_id) || seen.has(r.custom_id)) {
+              throw new ApiError(400, 'invalid_request_error', 'custom_id must be unique and match ^[a-zA-Z0-9_-]{1,64}$');
+            }
+            seen.add(r.custom_id);
+          }
+          const b = { id: id('msgbatch_mock'), requests: payload.requests, polls: 0, createdAt: Date.now(), results: [] };
+          b.results = payload.requests.map((r) => {
+            try {
+              return { custom_id: r.custom_id, result: { type: 'succeeded', message: complete(r.params) } };
+            } catch (e) {
+              const err = e instanceof ApiError ? e : new ApiError(500, 'api_error', 'mock failure');
+              return { custom_id: r.custom_id, result: { type: 'errored', error: { type: 'error', error: { type: err.type, message: err.message } } } };
+            }
+          });
+          state.batches.set(b.id, b);
+          body = batchView(b, base);
+        } else {
+          const m = /^\/v1\/messages\/batches\/([^/]+)(\/results)?$/.exec(url.pathname);
+          const b = m && state.batches.get(m[1]);
+          if (req.method === 'GET' && b && !m[2]) {
+            record(req, '/v1/messages/batches/{id}', null);
+            b.polls += 1;
+            body = batchView(b, base);
+          } else if (req.method === 'GET' && b && m[2]) {
+            record(req, '/v1/messages/batches/{id}/results', null);
+            if (b.polls <= cfg.batchPolls) throw new ApiError(400, 'invalid_request_error', 'batch has not ended');
+            contentType = 'application/binary';
+            body = [...b.results].reverse().map((r) => JSON.stringify(r)).join('\n') + '\n';
+          } else {
+            throw new ApiError(404, 'not_found_error', 'Not found');
+          }
+        }
+      }
+    } catch (e) {
+      const err = e instanceof ApiError ? e : new ApiError(500, 'api_error', 'mock internal error');
+      status = err.status;
+      body = { type: 'error', error: { type: err.type, message: err.message }, request_id: headers['request-id'] };
+      if (status === 429) headers['retry-after'] = '1';
+    }
+    const out = typeof body === 'string' ? body : JSON.stringify(body);
+    res.writeHead(status, { 'content-type': contentType, ...headers });
+    res.end(out);
+    if (url.pathname !== '/_mock/health') cfg.log(`${req.method} ${url.pathname} ${status}`);
+  });
+
+  const close = () =>
+    new Promise((resolve) => {
+      server.close(() => resolve());
+      server.closeAllConnections?.();
+    });
+
+  return { server, state, config: cfg, close };
+}
+
+// 作为入口运行时监听端口（测试里 import 后自行 listen(0)）
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const port = Number(process.env.PORT || 12114);
+  const { server, config, close } = createMockServer();
+  server.listen(port, '0.0.0.0', () => {
+    console.log(`claude-mock listening on :${port} batch_polls=${config.batchPolls}`);
+  });
+  for (const sig of ['SIGTERM', 'SIGINT']) {
+    process.on(sig, () => {
+      close().then(() => process.exit(0));
+      setTimeout(() => process.exit(0), 2000).unref();
+    });
+  }
+}

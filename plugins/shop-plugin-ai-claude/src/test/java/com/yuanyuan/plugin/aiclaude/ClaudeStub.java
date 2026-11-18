@@ -45,8 +45,10 @@ final class ClaudeStub {
     }
 
     static Response error(int status, String type) {
-        return Response.json(status, "{\"type\":\"error\",\"error\":{\"type\":\"" + type
-                        + "\",\"message\":\"mock " + type + "\"},\"request_id\":\"req_mock\"}")
+        return Response.json(
+                        status,
+                        "{\"type\":\"error\",\"error\":{\"type\":\"" + type + "\",\"message\":\"mock " + type
+                                + "\"},\"request_id\":\"req_mock\"}")
                 .withHeader("request-id", "req_mock");
     }
 
@@ -96,7 +98,9 @@ final class ClaudeStub {
             java.util.Collections.reverse(ids);
             StringBuilder jsonl = new StringBuilder();
             for (String cid : ids) {
-                jsonl.append("{\"custom_id\":\"").append(cid).append("\",\"result\":{\"type\":\"succeeded\",\"message\":")
+                jsonl.append("{\"custom_id\":\"")
+                        .append(cid)
+                        .append("\",\"result\":{\"type\":\"succeeded\",\"message\":")
                         .append(message("result-" + cid))
                         .append("}}\n");
             }
@@ -119,7 +123,7 @@ final class ClaudeStub {
                 + ",\"succeeded\":" + (ended ? n : 0) + ",\"errored\":0,\"canceled\":0,\"expired\":0},"
                 + "\"created_at\":\"2026-11-18T00:00:00Z\",\"expires_at\":\"2026-11-19T00:00:00Z\","
                 + "\"ended_at\":" + (ended ? "\"2026-11-18T00:05:00Z\"" : "null") + ",\"cancel_initiated_at\":null,"
-                + "\"archived_at\":null,\"results_url\":" + (ended ? "\"" + baseUrl + "/v1/messages/batches/" + id
-                        + "/results\"" : "null") + "}";
+                + "\"archived_at\":null,\"results_url\":"
+                + (ended ? "\"" + baseUrl + "/v1/messages/batches/" + id + "/results\"" : "null") + "}";
     }
 }

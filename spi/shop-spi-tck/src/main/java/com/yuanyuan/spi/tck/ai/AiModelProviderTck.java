@@ -161,7 +161,14 @@ public abstract class AiModelProviderTck extends PackageTck {
     /** 结构化输出请求（轻任务档）。 */
     public static CompletionRequest structuredRequest() {
         return CompletionRequest.of(
-                ModelTier.LIGHT, null, "Classify the ticket.", false, "Ticket 77: where is my parcel?", SCHEMA, 256, null);
+                ModelTier.LIGHT,
+                null,
+                "Classify the ticket.",
+                false,
+                "Ticket 77: where is my parcel?",
+                SCHEMA,
+                256,
+                null);
     }
 
     @BeforeEach
@@ -189,7 +196,9 @@ public abstract class AiModelProviderTck extends PackageTck {
         assertThat(r.model()).isNotBlank();
         assertThat(r.text()).isNotBlank();
         assertThat(r.refused()).isFalse();
-        assertThat(r.usage().inputTokens() + r.usage().cacheReadTokens() + r.usage().cacheWriteTokens())
+        assertThat(r.usage().inputTokens()
+                        + r.usage().cacheReadTokens()
+                        + r.usage().cacheWriteTokens())
                 .isPositive();
         assertThat(r.usage().outputTokens()).isPositive();
         assertThat(server().requests()).hasSize(1);
@@ -218,7 +227,9 @@ public abstract class AiModelProviderTck extends PackageTck {
         List<Request> sent = server().requests();
         assertThat(sent).hasSize(2);
         assertThat(systemPromptCacheMarked(sent.get(0))).as("cache requested").isTrue();
-        assertThat(systemPromptCacheMarked(sent.get(1))).as("cache not requested").isFalse();
+        assertThat(systemPromptCacheMarked(sent.get(1)))
+                .as("cache not requested")
+                .isFalse();
     }
 
     @Test
@@ -278,8 +289,12 @@ public abstract class AiModelProviderTck extends PackageTck {
         assertThat(status.ended()).as("stub batch ends after polling").isTrue();
         assertThat(status.batchId()).isEqualTo(batchId);
         List<BatchItemResult> results = batches.results(ctx(), batchId);
-        assertThat(results).extracting(BatchItemResult::customId).containsExactlyInAnyOrder("item-a", "item-b", "item-c");
-        assertThat(results.getFirst().customId()).as("stub returns results in reverse order").isEqualTo("item-c");
+        assertThat(results)
+                .extracting(BatchItemResult::customId)
+                .containsExactlyInAnyOrder("item-a", "item-b", "item-c");
+        assertThat(results.getFirst().customId())
+                .as("stub returns results in reverse order")
+                .isEqualTo("item-c");
         Map<String, BatchItemResult> byId =
                 results.stream().collect(Collectors.toMap(BatchItemResult::customId, Function.identity()));
         byId.forEach((id, r) -> {

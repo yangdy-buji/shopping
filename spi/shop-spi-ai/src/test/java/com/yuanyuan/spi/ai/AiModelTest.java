@@ -42,8 +42,8 @@ class AiModelTest {
 
     @Test
     void toStringDoesNotLeakPromptsOrOutput() {
-        CompletionRequest r =
-                CompletionRequest.of(ModelTier.STANDARD, "m", SECRET_TEXT, true, SECRET_TEXT, "{\"type\":\"object\"}", 10, "high");
+        CompletionRequest r = CompletionRequest.of(
+                ModelTier.STANDARD, "m", SECRET_TEXT, true, SECRET_TEXT, "{\"type\":\"object\"}", 10, "high");
         CompletionResult res = new CompletionResult("m", SECRET_TEXT, Usage.ZERO, StopReasons.END_TURN);
         assertThat(r.toString()).doesNotContain(SECRET_TEXT).contains("structured=true");
         assertThat(res.toString()).doesNotContain(SECRET_TEXT);
@@ -65,8 +65,10 @@ class AiModelTest {
         assertThatThrownBy(() -> new BatchItem("x".repeat(65), r)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new BatchItemResult("a", BatchItemResult.Outcome.SUCCEEDED, Optional.empty(), null))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThat(new BatchItemResult("a", BatchItemResult.Outcome.EXPIRED, null, null).errorType()).isEmpty();
-        assertThat(new BatchStatus("b", BatchStatus.State.ENDED, 0, 1, 0, 0, 0).ended()).isTrue();
+        assertThat(new BatchItemResult("a", BatchItemResult.Outcome.EXPIRED, null, null).errorType())
+                .isEmpty();
+        assertThat(new BatchStatus("b", BatchStatus.State.ENDED, 0, 1, 0, 0, 0).ended())
+                .isTrue();
         assertThatThrownBy(() -> new Usage(-1, 0, 0, 0)).isInstanceOf(IllegalArgumentException.class);
     }
 }

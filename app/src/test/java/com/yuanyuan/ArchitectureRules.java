@@ -111,6 +111,23 @@ final class ArchitectureRules {
                                 "jakarta.mail..", "javax.mail..", "org.eclipse.angus..", "org.springframework.mail..")
                         .as("JavaMail 与 Spring 邮件类不在平台（平台 SPI 计划 M1：SMTP 客户端在接入包 plugins/shop-plugin-messaging-smtp，"
                                 + "平台只经运行时调用）"),
+                noClasses()
+                        .that()
+                        .resideInAPackage(root + "..")
+                        .should()
+                        .dependOnClassesThat()
+                        .resideInAPackage("com.anthropic..")
+                        .as(
+                                "Claude SDK 不在平台（平台 SPI 计划 N1：官方 Java SDK 只在接入包 plugins/shop-plugin-ai-claude 的 lib/，平台只经运行时调用）"),
+                noClasses()
+                        .that()
+                        .resideInAPackage(root + "..")
+                        .and()
+                        .resideOutsideOfPackages(root + ".agent..", "com.yuanyuan.spi..")
+                        .should()
+                        .dependOnClassesThat()
+                        .resideInAPackage("com.yuanyuan.spi.ai..")
+                        .as("AI 模型只经 agent 模块调用（平台 SPI 计划 N1：其他模块用 agent.api.AiCompletionApi，预算、个人信息守卫与审计都在网关里）"),
                 classes()
                         .that()
                         .resideInAPackage(root + ".channel.messaging..")
@@ -323,6 +340,7 @@ final class ArchitectureRules {
             "notification",
             "report",
             "analytics",
+            "agent",
             "channel",
             "web");
 

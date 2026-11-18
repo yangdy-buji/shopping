@@ -116,7 +116,8 @@ public class ClaudeAiModelProvider implements AiModelProvider {
     @Override
     public CompletionResult complete(CallContext ctx, CompletionRequest request) {
         String model = model(ctx, request);
-        MessageCreateParams.Builder b = MessageCreateParams.builder().model(model).maxTokens(request.maxOutputTokens());
+        MessageCreateParams.Builder b =
+                MessageCreateParams.builder().model(model).maxTokens(request.maxOutputTokens());
         system(request).ifPresent(b::systemOfBetaTextBlockParams);
         outputConfig(request).ifPresent(b::outputConfig);
         for (Message m : request.messages()) {
@@ -174,7 +175,12 @@ public class ClaudeAiModelProvider implements AiModelProvider {
                         .build());
             }
             try {
-                return client(ctx).beta().messages().batches().create(batch.build()).id();
+                return client(ctx)
+                        .beta()
+                        .messages()
+                        .batches()
+                        .create(batch.build())
+                        .id();
             } catch (AnthropicException e) {
                 throw classify("batches/create", e);
             }
@@ -234,14 +240,20 @@ public class ClaudeAiModelProvider implements AiModelProvider {
     // ---------------------------------------------------------------- 请求与结果
 
     static String model(CallContext ctx, CompletionRequest request) {
-        return request.model().orElseGet(() -> request.modelTier() == ModelTier.LIGHT
-                ? ctx.setting("model.light").filter(s -> !s.isBlank()).orElse(DEFAULT_LIGHT_MODEL)
-                : ctx.setting("model.standard").filter(s -> !s.isBlank()).orElse(DEFAULT_STANDARD_MODEL));
+        return request.model()
+                .orElseGet(() -> request.modelTier() == ModelTier.LIGHT
+                        ? ctx.setting("model.light").filter(s -> !s.isBlank()).orElse(DEFAULT_LIGHT_MODEL)
+                        : ctx.setting("model.standard")
+                                .filter(s -> !s.isBlank())
+                                .orElse(DEFAULT_STANDARD_MODEL));
     }
 
     /** 服务端拒答回落：缺省开启，Haiku 没有回落不发（发了会被拒）。 */
     static boolean fallbacks(CallContext ctx, String model) {
-        boolean enabled = ctx.setting("fallbacks").map(String::trim).map(Boolean::parseBoolean).orElse(true);
+        boolean enabled = ctx.setting("fallbacks")
+                .map(String::trim)
+                .map(Boolean::parseBoolean)
+                .orElse(true);
         return enabled && !model.startsWith("claude-haiku");
     }
 
@@ -264,8 +276,9 @@ public class ClaudeAiModelProvider implements AiModelProvider {
         if (request.effort() != null) {
             c.effort(BetaOutputConfig.Effort.of(request.effort()));
         }
-        request.outputJsonSchema().ifPresent(schema -> c.format(
-                BetaJsonOutputFormat.builder().schema(schema(schema)).build()));
+        request.outputJsonSchema()
+                .ifPresent(schema -> c.format(
+                        BetaJsonOutputFormat.builder().schema(schema(schema)).build()));
         return Optional.of(c.build());
     }
 
@@ -302,8 +315,9 @@ public class ClaudeAiModelProvider implements AiModelProvider {
     // ---------------------------------------------------------------- 客户端与错误
 
     private AnthropicClient client(CallContext ctx) {
-        String key = apiKey(ctx).orElseThrow(() -> SpiException.authFailed("apiKey missing for connection "
-                + ctx.connection().connectionId()));
+        String key = apiKey(ctx)
+                .orElseThrow(() -> SpiException.authFailed(
+                        "apiKey missing for connection " + ctx.connection().connectionId()));
         String baseUrl = ctx.setting("base-url").filter(s -> !s.isBlank()).orElse(DEFAULT_BASE_URL);
         Duration timeout = ctx.setting("timeout-ms")
                 .map(String::trim)
@@ -311,12 +325,14 @@ public class ClaudeAiModelProvider implements AiModelProvider {
                 .map(s -> Duration.ofMillis(Long.parseLong(s)))
                 .orElse(DEFAULT_TIMEOUT);
         String cacheKey = sha256(key) + "|" + baseUrl + "|" + timeout.toMillis();
-        return clients.computeIfAbsent(cacheKey, k -> AnthropicOkHttpClient.builder()
-                .apiKey(key)
-                .baseUrl(baseUrl)
-                .maxRetries(0)
-                .timeout(timeout)
-                .build());
+        return clients.computeIfAbsent(
+                cacheKey,
+                k -> AnthropicOkHttpClient.builder()
+                        .apiKey(key)
+                        .baseUrl(baseUrl)
+                        .maxRetries(0)
+                        .timeout(timeout)
+                        .build());
     }
 
     private static Optional<String> apiKey(CallContext ctx) {
@@ -332,9 +348,10 @@ public class ClaudeAiModelProvider implements AiModelProvider {
         if (e instanceof AnthropicServiceException s) {
             int status = s.statusCode();
             String type = s.errorType().map(Object::toString).orElse("");
-            String request = s.headers().values("request-id").stream().findFirst().orElse("");
-            String msg = "claude " + operation + " failed: status=" + status + " type=" + type + " request-id="
-                    + request;
+            String request =
+                    s.headers().values("request-id").stream().findFirst().orElse("");
+            String msg =
+                    "claude " + operation + " failed: status=" + status + " type=" + type + " request-id=" + request;
             log.info(msg);
             return switch (status) {
                 case 429 -> SpiException.rateLimited(msg, retryAfter(s));
@@ -350,7 +367,8 @@ public class ClaudeAiModelProvider implements AiModelProvider {
             }
             return SpiException.retryable("claude " + operation + " io failure: " + rootType(e), e);
         }
-        return SpiException.unknownOutcome("claude " + operation + " failed: " + e.getClass().getSimpleName(), e);
+        return SpiException.unknownOutcome(
+                "claude " + operation + " failed: " + e.getClass().getSimpleName(), e);
     }
 
     private static boolean timedOut(Throwable e) {

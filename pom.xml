@@ -53,6 +53,7 @@
     <module>modules/notification</module>
     <module>modules/report</module>
     <module>modules/analytics</module>
+    <module>modules/agent</module>
     <module>channel/channel-payment</module>
     <module>channel/channel-payment-legacy</module>
     <module>channel/channel-logistics</module>
@@ -288,6 +289,7 @@
       <dependency><groupId>com.yuanyuan</groupId><artifactId>notification</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>report</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>analytics</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.yuanyuan</groupId><artifactId>agent</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>channel-payment</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>channel-payment-legacy</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>channel-logistics</artifactId><version>${project.version}</version></dependency>

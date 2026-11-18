@@ -239,6 +239,13 @@ shop:
             settings:
               easypost:
                 connection: easypost-main
+          # AI 模型（平台 SPI 计划 N1）：绑在根身份 2c；平台只经 agent 模块的 AiModelGateway 调用（开关 agent.ai 默认关闭，月预算与单价在 sys_config）。
+          # 接入包 ai-claude 非关键：加载失败或没有 key 时 AI 类调用返回 AGT_AI_UNAVAILABLE，规则类自动化与买家下单不受影响
+          ai:
+            providers: [claude]
+            settings:
+              claude:
+                connection: anthropic-main
       "[vsmall.2c]":
         capabilities:
           # 支付（平台 SPI 计划 M5）：身份允许的提供方与各自的收款连接；provider_route 只在允许的范围内选（M5-2）
@@ -342,7 +349,20 @@ shop:
           secret: env:shop.channel.support.stub.secret
         settings:
           tolerance-seconds: ${shop.channel.support.stub.tolerance-seconds}
+      # Claude API（N1）：key 只经凭证引用取，缺省 secret:<环境>/anthropic/api-key（部署时注入 SHOP_SECRET_<环境>_ANTHROPIC_API_KEY）；
+      # dev / staging 用 compose 的 claude-mock（ANTHROPIC_BASE_URL、占位 key 引用 ANTHROPIC_API_KEY_REF）。模型名不在这里：网关按 sys_config
+      # agent.ai.model.<standard|light> 传入；超时 timeout-ms 小于契约兜底（AiTimeouts.COMPLETE_MS = 300 秒）；fallbacks=false 关闭服务端拒答回落
+      anthropic-main:
+        provider: claude
+        environment: ${ANTHROPIC_ENVIRONMENT:SANDBOX}
+        credentials:
+          apiKey: ${ANTHROPIC_API_KEY_REF:secret:${shop.env}/anthropic/api-key}
+        settings:
+          base-url: ${ANTHROPIC_BASE_URL:https://api.anthropic.com}
+          timeout-ms: ${ANTHROPIC_TIMEOUT_MS:240000}
     default-connections:
+      ai:
+        claude: anthropic-main
       messaging:
         smtp: smtp-main
       payment:
