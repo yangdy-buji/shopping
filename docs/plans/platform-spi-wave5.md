@@ -374,7 +374,7 @@ R6 的「停用包」是降级，不是回退：停用后改走父身份或平�
 
 ## M2 客服工具（`SupportProvider` → `shop-spi-support` + 通用桩接入包）
 
-> **执行结果（2026-11-18，设计变更 platform-spi #880–#889）**：按「总控决定」W5-1 执行，卡内 `infrastructure/legacy`、`@LegacyImpl`、`SupportCutoverRouter`、`spi.cutover.support` 迁移（因此没有 Flyway 迁移）、`flagOffUsesLegacyStub`、ArchUnit「Stub 只在 legacy」都不做；`StubSupportProviderTest` 搬到 app、断言逐字不变（同名测试替身经运行时与接入包，#888）；包 code `support-stub`、提供方 code `stub`、包名 `com.yuanyuan.plugin.supportstub`；凭证引用读旧配置的同一属性、身份绑定写 `providers` 列表（#884）；载荷不合规与字段过长另设原因码以保留两个文案变体，签名类失败回通用文案（#880）；新增错误码 CHANNEL_OPEN_UNAVAILABLE（包不可用时 503，#883）；卡写的设计变更号段 #810–#819 按总控派工改为 #880–#899（本卡用 #880–#889）。
+> **执行结果（2026-11-18，PR #81，设计变更 platform-spi #880–#889）**：按「总控决定」W5-1 执行，卡内 `infrastructure/legacy`、`@LegacyImpl`、`SupportCutoverRouter`、`spi.cutover.support` 迁移（因此没有 Flyway 迁移）、`flagOffUsesLegacyStub`、ArchUnit「Stub 只在 legacy」都不做；`StubSupportProviderTest` 搬到 app、断言逐字不变（同名测试替身经运行时与接入包，#888）；包 code `support-stub`、提供方 code `stub`、包名 `com.yuanyuan.plugin.supportstub`；凭证引用读旧配置的同一属性、身份绑定写 `providers` 列表（#884）；载荷不合规与字段过长另设原因码以保留两个文案变体，签名类失败回通用文案（#880）；新增错误码 CHANNEL_OPEN_UNAVAILABLE（包不可用时 503，#883）；卡写的设计变更号段 #810–#819 按总控派工改为 #880–#899（本卡用 #880–#889）。
 
 - **目标**：客服工具的验签、解析与出站调用经接入包完成；cs 与 web-hook 不改；可一键切回进程内桩。
 - **前置**：R1、R2、R5；A2；A6（`cs_case.biz_code`，侧栏与回写调用按工单身份）。

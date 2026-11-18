@@ -24,7 +24,7 @@
 - **波次 1 收尾验证（2026-11-17）**：dev 737d199 / 1d48eed 上四套演示 75 / 46 / 54 / 8 全过、日志带 biz_code，见 `docs/handoff.md`「一、最后验证结果 · 2026-11-17 波次 1 收尾」；收尾文档 PR #68。
 - **波次 2 收尾验证（2026-11-18）**：R3 在 dev bc600b4 四套 75 / 46 / 54 / 8 全过；R4 在 dev f8bacce gap 75、reverse 46 全过；见 `docs/handoff.md`「一、最后验证结果 · 2026-11-18 波次 2 收尾」。
 - **波次 2 各任务要点**：R1（PR #58，platform-spi #200–#212）接入包形态与给 R3 / M 泳道的约定见 #202–#204、#209；R3（PR #69，#250–#259）现有扩展点经 `SpiInvoker` 执行，实现注册为挂根身份的平台默认包；R4（PR #73，#260–#268）场景包工程 `scenes/` 与 `scene-oversize`、`scene-gift`、`scene-lithium`，在根身份 `2c` 启用，给后续业务包的提示见 #264；R6（PR #70）停用包回落父身份（#271）。
-- **进行中**：波次 3（K1 PR #62、S1 PR #61 已完成；S2、N1 等按 wave3）；波次 5a（M5 支付迁移：编码已完成，PR #67、#71 已合并，staging 运行一周后由 MC 清理旧实现；M4 已完成）。
+- **进行中**：波次 3（K1 PR #62、S1 PR #61 已完成；S2、N1 等按 wave3）；波次 5a（M5 支付迁移：编码已完成，PR #67、#71 已合并，staging 运行一周后由 MC 清理旧实现；M4 已完成；M2 客服工具已完成，PR #81）。
 - **新增**：A8 其余事件补 `bizCode`（低优先级，12/18 冻结前，见泳道 A）。
 - **任务卡**：波次 3 见 `docs/plans/platform-spi-wave3.md`，波次 5（M1–M5）见 `docs/plans/platform-spi-wave5.md`，两份文件开头的「总控决定」一节优先于卡内写法。
 - **本机部署与门禁互斥（2026-11-18）**：dev / staging 部署全程取门禁锁 `/tmp/shop-spi-gate.lock`（platform-spi #92，`docs/runbook/self-hosted-runner.md`）。
@@ -466,7 +466,7 @@ B5、B6 结果（2026-11-17）：B5 合并后 bmf `mvn -B clean verify` 266 个�
 | 任务 | 内容 | 前置 | 验收 |
 |---|---|---|---|
 | M1 消息（已完成，PR #79） | `ChannelProvider`（SES、Twilio） | R5 | 通知相关集成测试不改断言通过；平台模块的依赖树里不再有对应 SDK |
-| M2 客服工具（进行中） | `SupportProvider` | R5 | 同上 |
+| M2 客服工具（已完成，PR #81） | `SupportProvider` | R5 | 同上 |
 | M3 物流（已完成，PR #80） | `LogisticsProvider`（EasyPost）与地址校验 | M2 | 履约与逆向演示脚本结果不变；对 `easypost-mock` 的测试通过 |
 | M4 税（已完成，PR #75） | `TaxProvider`（Stripe Tax）；备用税率表作为平台默认实现 | M3 | 计价与税的测试不改断言通过；税服务不可用时仍按备用税率收单 |
 | M5 支付（R5 合并后立即开工，与 M1–M4 并行）（已完成，PR #67、#71；staging 运行一周与 MC 清理待做） | `PaymentProvider` 拆成收款、退款、拒付、对账、钱包五个端口；Stripe、PayPal 两个接入包；收款账号改为按业务身份配置的连接 | M4；12/11 前合并 | 支付演示脚本全过；对 `paypal-mock` 与 Stripe 测试模式各复演一遍；退款回到原收款提供方与连接（测试）；合并后在 staging 运行一周；staging 期间保留一键切回旧实现的开关，运行无异常后由 MC 删除旧实现与开关，12/18 冻结前合并（2026-11-17 用户决定，见 wave5「总控决定」） |
