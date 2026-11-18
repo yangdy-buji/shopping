@@ -353,14 +353,20 @@ class AiModelGatewayIntegrationTest {
                         .single())
                 .isEqualTo(2L);
 
-        // 首次轮询在提交 1 分钟后：提前到现在
-        jdbc.sql("UPDATE agt_ai_batch SET next_poll_at = UTC_TIMESTAMP(3) WHERE id = ?")
+        // 首次轮询在提交 1 分钟后：提前到过去（不用「现在」：容器与 JVM 的时钟差可能让行还没到期）
+        jdbc.sql("UPDATE agt_ai_batch SET next_poll_at = UTC_TIMESTAMP(3) - INTERVAL 1 HOUR WHERE id = ?")
                 .param(batchId)
                 .update();
         assertThat(AgentTestAccess.pollDueBatches(ai))
                 .as("first poll: still in progress")
                 .isZero();
-        jdbc.sql("UPDATE agt_ai_batch SET next_poll_at = UTC_TIMESTAMP(3) WHERE id = ?")
+        assertThat(jdbc.sql("SELECT poll_count FROM agt_ai_batch WHERE id = ?")
+                        .param(batchId)
+                        .query(Integer.class)
+                        .single())
+                .as("first poll happened")
+                .isEqualTo(1);
+        jdbc.sql("UPDATE agt_ai_batch SET next_poll_at = UTC_TIMESTAMP(3) - INTERVAL 1 HOUR WHERE id = ?")
                 .param(batchId)
                 .update();
         assertThat(AgentTestAccess.pollDueBatches(ai)).as("second poll: ended").isEqualTo(1);
