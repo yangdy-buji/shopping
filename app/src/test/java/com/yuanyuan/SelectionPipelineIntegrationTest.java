@@ -41,7 +41,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.mysql.MySQLContainer;
 
 /**
  * 选品流水线（平台 SPI 计划 X2 验收，设计变更 platform-spi #616–#639），MySQL + Redis。AI 经真实网关（提示词按迁移登记的 SHA-256 核对、个人信息守卫、
