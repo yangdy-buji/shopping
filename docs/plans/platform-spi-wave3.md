@@ -224,7 +224,7 @@
 - **步骤**：
   1. 复用 sitemap 的做法（`SitemapListener`、`SitemapService`、`sitemap_entry`、写对象存储、白名单读取，见 `modules/search/CLAUDE.md`）：`merchant_feed_item`（`offer_id` 主键、`product_id`、`availability`、`content_hash`、`excluded_reason`、`updated_at`）由 `MerchantFeedListener` 增量维护，订阅 `events.product.OfferChanged`、`events.product.PriceChanged`、`events.inventory.StockChanged`（消费者 `search.merchant-feed`）。
   2. 生成：任务 `search.merchant-feed-generate`（worker，每 6 小时，sys_config `search.merchant-feed.cron`）与 `search.merchant-feed-reconcile`（每日全量校正）；写对象存储 `feeds/google-merchant.xml`（RSS 2.0 + `g:` 命名空间）。字段：`g:id`（offerId）、`title`、`description`、`link`、`g:image_link`、`g:availability`（in_stock / out_of_stock）、`g:price`（`Money` 格式化为 `12.34 USD`）、`g:brand`、`g:gtin` 或 `g:identifier_exists`、`g:condition`（`ItemCondition`）、`g:google_product_category`（可空）、`g:shipping`（US，按运费模板最低标准运费，取不到不输出）。
-  3. 链接：`{PUBLIC_BUYER_URL}/p/{slug}-{productId}?v={offerId}&utm_source=google_shopping&utm_medium=feed&utm_campaign=gmc_free_listings`（与 `frontend/buyer-web/src/lib/product-route.ts` 的商品路由一致，不用短链）。
+  3. 链接：`{PUBLIC_BUYER_URL}/p/{familySlug}-{familyId}?v={productId}&utm_source=google_shopping&utm_medium=feed&utm_campaign=gmc_free_listings`（与 `frontend/buyer-web/src/lib/product-route.ts` 的商品路由一致：路径是款，`v` 是规格即产品 id；不用短链；platform-spi #441、#448 更正）。
   4. 无标识商品（评审页 A11）：无 GTIN 且品牌为空时输出 `g:identifier_exists = no`、`g:brand` 填 sys_config `search.merchant-feed.store-brand`（缺省 `vsmall`）；有 GTIN 时校验位数与校验位，不合法当作无 GTIN。
   5. 排除规则：服务类、虚拟券、凭证类 offer 不进 feed；禁售类目、年龄限制类商品不进 feed（读商品现有合规属性 `Compliance` / `RestrictedType`）；`excluded_reason` 记原因供后台排查。
   6. 不可售联动（评审页 A7）：offer 下架、`OfferStatus` 非在售、或 `StockChanged` 变为无货 → `availability = out_of_stock`；下架超过 30 天从文件移除。
