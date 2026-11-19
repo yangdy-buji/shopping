@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
  * AI 网关的可热调参数（sys_config，每次调用现读，后台改完立即生效）与开关 {@code agent.ai}（平台 SPI 计划 N1，迁移 V202612229311）。
  *
  * <ul>
- *   <li>{@code agent.ai.model.standard} / {@code agent.ai.model.light}：档位的模型名（缺省 claude-opus-5-5 / claude-haiku-5-5）
+ *   <li>{@code agent.ai.model.standard} / {@code agent.ai.model.light}：档位的模型名（缺省 claude-sonnet-5-5 / claude-haiku-5-5；总控决定 X2-3）
  *   <li>{@code agent.ai.monthly-budget-usd}：月度总预算（缺省 200）；{@code agent.ai.role-budget.<角色>}：角色子预算（不配不限）
  *   <li>{@code agent.ai.price.<模型>.{input,output,cache_read,cache_write}}：每百万 token 美元；模型不在表里按表内已知模型的最高价计并 WARN
  *   <li>{@code agent.ai.batch-discount}：批量计价系数（缺省 0.5）
@@ -29,12 +29,12 @@ class AgentAiSettings {
     private static final Logger log = LoggerFactory.getLogger(AgentAiSettings.class);
 
     static final String FLAG = "agent.ai";
-    static final String DEFAULT_STANDARD = "claude-opus-5-5";
+    static final String DEFAULT_STANDARD = "claude-sonnet-5-5";
     static final String DEFAULT_LIGHT = "claude-haiku-5-5";
     static final BigDecimal DEFAULT_MONTHLY_BUDGET = new BigDecimal("200");
     static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
     /** 已知模型（单价表缺失时取这些模型里的最高价）。 */
-    static final String[] KNOWN_MODELS = {DEFAULT_STANDARD, DEFAULT_LIGHT, "claude-opus-4-8"};
+    static final String[] KNOWN_MODELS = {DEFAULT_STANDARD, DEFAULT_LIGHT, "claude-opus-5-5", "claude-opus-4-8"};
 
     private final SysConfig config;
     private final FeatureFlags flags;

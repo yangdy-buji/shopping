@@ -41,6 +41,19 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>search</artifactId>
     </dependency>
+    <!-- X2：货源搜索、详情、库存与运费试算（supply :: api）；类目树与品牌词（product :: api）；批次完成事件（shop-events） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-events</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>supply</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>product</artifactId>
+    </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-jackson</artifactId>

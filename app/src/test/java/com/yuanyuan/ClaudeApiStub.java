@@ -57,6 +57,13 @@ final class ClaudeApiStub implements AutoCloseable {
     /** 带服务端网页搜索的请求（X1-1）应答的正文（结构化输出时须是合法 JSON）。 */
     private volatile String webSearchText = OK_TEXT;
 
+    /**
+     * 按请求体给正文（X2 选品流水线：聚类、重排、品牌初筛、分析报告各有各的应答）；返回 null 时按 {@link #mode} 的缺省应答。批量请求按整个批次请求体给每一条。
+     */
+    private volatile java.util.function.Function<String, String> responder;
+
+    private final Map<String, String> batchBodies = new ConcurrentHashMap<>();
+
     /** 网页搜索应答里引用的链接。 */
     static final String WEB_SEARCH_URL = "https://news.example.com/gift-guide-2026";
 
@@ -83,6 +90,10 @@ final class ClaudeApiStub implements AutoCloseable {
         this.webSearchText = text;
     }
 
+    void responder(java.util.function.Function<String, String> f) {
+        this.responder = f;
+    }
+
     List<Request> requests() {
         return List.copyOf(requests);
     }
@@ -107,11 +118,16 @@ final class ClaudeApiStub implements AutoCloseable {
                     "{\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"stub\"},\"request_id\":\"req_stub\"}";
         } else if (path.equals("/v1/messages")) {
             String model = group(MODEL, body, "claude-opus-5-5");
+            String custom = mode == Mode.OK && responder != null ? responder.apply(body) : null;
             out = switch (mode) {
                 case OK ->
-                    body.contains("\"web_search")
-                            ? webSearchMessage(model, webSearchText)
-                            : message(model, OK_TEXT, "end_turn", 1200, 300);
+                    custom != null
+                            ? (body.contains("\"web_search")
+                                    ? webSearchMessage(model, custom)
+                                    : message(model, custom, "end_turn", 1200, 300))
+                            : body.contains("\"web_search")
+                                    ? webSearchMessage(model, webSearchText)
+                                    : message(model, OK_TEXT, "end_turn", 1200, 300);
                 case REFUSAL -> message(model, "", "refusal", 50, 1);
                 case INVALID -> message(model, "{\"label\":\"oops\"}", "end_turn", 1200, 300);
                 default -> message(model, OK_TEXT, "end_turn", 1200, 300);
@@ -124,6 +140,7 @@ final class ClaudeApiStub implements AutoCloseable {
             }
             String id = "msgbatch_stub" + seq.incrementAndGet();
             batches.put(id, ids);
+            batchBodies.put(id, body);
             batchModels.put(id, group(MODEL, body, "claude-haiku-5-5"));
             polls.put(id, new AtomicInteger());
             out = batch(id, false);
@@ -137,11 +154,13 @@ final class ClaudeApiStub implements AutoCloseable {
                     List<String> ids = new ArrayList<>(batches.get(id));
                     Collections.reverse(ids);
                     StringBuilder sb = new StringBuilder();
+                    String custom = responder != null ? responder.apply(batchBodies.get(id)) : null;
                     for (String cid : ids) {
                         sb.append("{\"custom_id\":\"")
                                 .append(cid)
                                 .append("\",\"result\":{\"type\":\"succeeded\",\"message\":")
-                                .append(message(batchModels.get(id), OK_TEXT, "end_turn", 100, 20))
+                                .append(message(
+                                        batchModels.get(id), custom != null ? custom : OK_TEXT, "end_turn", 100, 20))
                                 .append("}}\n");
                     }
                     out = sb.toString();
