@@ -20,7 +20,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 选品流水线的开关与参数（平台 SPI 计划 X2 步骤 9；sys_config 见 V202612229342，设计变更 platform-spi #616）。读不到或不合法时用缺省（与迁移的种子值相同）。
+ * 选品流水线的开关与参数（平台 SPI 计划 X2 步骤 9；sys_config 见 V202612229349，设计变更 platform-spi #616）。读不到或不合法时用缺省（与迁移的种子值相同）。
  */
 @Component
 public class PipelineSettings {

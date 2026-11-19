@@ -29,7 +29,7 @@ worker 洛杉矶 04:30 起每小时一次（ShedLock、心跳、可手动执行�
 AI 调用只经 `SelectionAi`（→ `AiCompletionApi`，角色 selector）：网关错误换成结果码降级，不抛出。
 
 ## 数据（table-owners `selection:`）
-`sel_source_config`、`sel_signal`（唯一键 `(source_code, biz_date, dedup_key)`，`strength` 由 X2 回填）、`sel_collect_run`（业务日 × 来源一行）；V202612229334。X2（V202612229341）：`sel_pipeline_run`、`sel_topic`、`sel_topic_signal`、`sel_candidate`（主题 × 供应商 × 外部商品唯一）、`sel_score`（候选 × 业务日唯一）、`sel_ai_run`；参数 V202612229342（config），提示词 V202612229343（agent）。开关与参数 V202612229335（config）、权限 V202612229336（user）、提示词登记 V202612229337（agent）。
+`sel_source_config`、`sel_signal`（唯一键 `(source_code, biz_date, dedup_key)`，`strength` 由 X2 回填）、`sel_collect_run`（业务日 × 来源一行）；V202612229334。X2（V202612229348）：`sel_pipeline_run`、`sel_topic`、`sel_topic_signal`、`sel_candidate`（主题 × 供应商 × 外部商品唯一）、`sel_score`（候选 × 业务日唯一）、`sel_ai_run`；参数 V202612229349（config），提示词 V202612229350（agent）。开关与参数 V202612229335（config）、权限 V202612229336（user）、提示词登记 V202612229337（agent）。
 
 ## 配置
 开关（默认 0）：`selection.enabled`、`selection.source.websearch`、`selection.pipeline`、`selection.ai-report`（X2）。X2 参数见设计变更 #616（毛利底线、获客成本、手续费、退货预留、加价倍数、库存下限、承诺时效、包邮上限、禁选 / 重点类目、供应商、权重、主题数、批量、报告前 N 名等）。sys_config：`selection.websearch.queries`（每行一条，≤ 10）、`.max-searches`（3）、`.model-tier`（LIGHT）、`selection.signal.retention-days`（90）、`selection.verify.max-keywords`（10）；AI 子预算 `agent.ai.role-budget.selector`（120 美元 / 月）。
