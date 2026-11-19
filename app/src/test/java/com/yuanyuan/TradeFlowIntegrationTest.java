@@ -1376,6 +1376,7 @@ class TradeFlowIntegrationTest {
                 null,
                 null,
                 false,
+                null,
                 "self.vsmall.2c");
     }
 
