@@ -54,6 +54,11 @@ final class ClaudeApiStub implements AutoCloseable {
     private final Map<String, AtomicInteger> polls = new ConcurrentHashMap<>();
     private final AtomicInteger seq = new AtomicInteger();
     private volatile Mode mode = Mode.OK;
+    /** 带服务端网页搜索的请求（X1-1）应答的正文（结构化输出时须是合法 JSON）。 */
+    private volatile String webSearchText = OK_TEXT;
+
+    /** 网页搜索应答里引用的链接。 */
+    static final String WEB_SEARCH_URL = "https://news.example.com/gift-guide-2026";
 
     ClaudeApiStub() {
         try {
@@ -72,6 +77,10 @@ final class ClaudeApiStub implements AutoCloseable {
 
     void mode(Mode m) {
         this.mode = m;
+    }
+
+    void webSearchText(String text) {
+        this.webSearchText = text;
     }
 
     List<Request> requests() {
@@ -99,6 +108,10 @@ final class ClaudeApiStub implements AutoCloseable {
         } else if (path.equals("/v1/messages")) {
             String model = group(MODEL, body, "claude-opus-5-5");
             out = switch (mode) {
+                case OK ->
+                    body.contains("\"web_search")
+                            ? webSearchMessage(model, webSearchText)
+                            : message(model, OK_TEXT, "end_turn", 1200, 300);
                 case REFUSAL -> message(model, "", "refusal", 50, 1);
                 case INVALID -> message(model, "{\"label\":\"oops\"}", "end_turn", 1200, 300);
                 default -> message(model, OK_TEXT, "end_turn", 1200, 300);
@@ -158,6 +171,22 @@ final class ClaudeApiStub implements AutoCloseable {
                 + "\",\"content\":"
                 + content + ",\"stop_reason\":\"" + stop + "\",\"stop_sequence\":null,\"usage\":{\"input_tokens\":" + in
                 + ",\"output_tokens\":" + out + ",\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0}}";
+    }
+
+    /** 一次服务端网页搜索 + 带引用的正文；usage.server_tool_use.web_search_requests = 1。 */
+    static String webSearchMessage(String model, String text) {
+        return "{\"id\":\"msg_stub_ws\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"" + model
+                + "\",\"content\":["
+                + "{\"type\":\"server_tool_use\",\"id\":\"srvtoolu_stub\",\"name\":\"web_search\",\"input\":{\"query\":\"gift guide\"}},"
+                + "{\"type\":\"web_search_tool_result\",\"tool_use_id\":\"srvtoolu_stub\",\"content\":[{\"type\":\"web_search_result\","
+                + "\"url\":\"" + WEB_SEARCH_URL
+                + "\",\"title\":\"Gift guide 2026\",\"encrypted_content\":\"ZW5j\",\"page_age\":null}]},"
+                + "{\"type\":\"text\",\"text\":" + quote(text)
+                + ",\"citations\":[{\"type\":\"web_search_result_location\",\"url\":\""
+                + WEB_SEARCH_URL
+                + "\",\"title\":\"Gift guide 2026\",\"cited_text\":\"Neck fans top the list.\",\"encrypted_index\":\"ZW5j\"}]}],"
+                + "\"stop_reason\":\"end_turn\",\"stop_sequence\":null,\"usage\":{\"input_tokens\":2100,\"output_tokens\":180,"
+                + "\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"server_tool_use\":{\"web_search_requests\":1,\"web_fetch_requests\":0}}}";
     }
 
     private static String quote(String s) {

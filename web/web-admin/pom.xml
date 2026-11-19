@@ -90,6 +90,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>analytics</artifactId>
     </dependency>
+    <!-- 平台 SPI 计划 X1：智能选品（热度来源配置与人工导入） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>selection</artifactId>
+    </dependency>
     <!-- 平台 SPI 计划 S4：人工采购单录入 -->
     <dependency>
       <groupId>com.yuanyuan</groupId>

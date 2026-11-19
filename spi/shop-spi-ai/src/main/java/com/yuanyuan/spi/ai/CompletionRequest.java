@@ -16,6 +16,7 @@ import java.util.Set;
  * @param outputJsonSchema 结构化输出的 JSON Schema（JSON 文本）；有值时 {@link CompletionResult#text()} 是符合它的 JSON
  * @param maxOutputTokens 输出 token 上限（正数）
  * @param effort 推理力度 {@code low / medium / high / xhigh / max}，为空用提供方缺省
+ * @param serverTools 服务端工具（契约 1.1；空表示不用，只发给声明了 {@link AiCapability#SERVER_TOOLS} 的提供方）
  */
 public record CompletionRequest(
         ModelTier modelTier,
@@ -25,7 +26,8 @@ public record CompletionRequest(
         List<Message> messages,
         Optional<String> outputJsonSchema,
         int maxOutputTokens,
-        String effort) {
+        String effort,
+        List<ServerTool> serverTools) {
 
     /** 合法的推理力度。 */
     public static final Set<String> EFFORTS = Set.of("low", "medium", "high", "xhigh", "max");
@@ -46,6 +48,48 @@ public record CompletionRequest(
             throw new IllegalArgumentException("unknown effort: " + effort);
         }
         effort = effort == null || effort.isBlank() ? null : effort;
+        serverTools = serverTools == null ? List.of() : List.copyOf(serverTools);
+    }
+
+    /** 1.0 的形状（不带服务端工具）。 */
+    public CompletionRequest(
+            ModelTier modelTier,
+            Optional<String> model,
+            String systemPrompt,
+            boolean cacheSystemPrompt,
+            List<Message> messages,
+            Optional<String> outputJsonSchema,
+            int maxOutputTokens,
+            String effort) {
+        this(
+                modelTier,
+                model,
+                systemPrompt,
+                cacheSystemPrompt,
+                messages,
+                outputJsonSchema,
+                maxOutputTokens,
+                effort,
+                List.of());
+    }
+
+    /** 同一请求加上服务端工具。 */
+    public CompletionRequest withServerTools(List<ServerTool> tools) {
+        return new CompletionRequest(
+                modelTier,
+                model,
+                systemPrompt,
+                cacheSystemPrompt,
+                messages,
+                outputJsonSchema,
+                maxOutputTokens,
+                effort,
+                tools);
+    }
+
+    /** 是否用了服务端工具。 */
+    public boolean usesServerTools() {
+        return !serverTools.isEmpty();
     }
 
     /** 只有一条用户消息的请求。 */
@@ -78,6 +122,8 @@ public record CompletionRequest(
     public String toString() {
         return "CompletionRequest[tier=" + modelTier + ", model=" + model.orElse("") + ", messages=" + messages.size()
                 + ", cacheSystemPrompt=" + cacheSystemPrompt + ", structured=" + structured() + ", maxOutputTokens="
-                + maxOutputTokens + ", effort=" + effort + "]";
+                + maxOutputTokens + ", effort=" + effort
+                + (serverTools.isEmpty() ? "" : ", serverTools=" + serverTools.size())
+                + "]";
     }
 }

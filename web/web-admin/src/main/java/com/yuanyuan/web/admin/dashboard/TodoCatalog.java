@@ -61,6 +61,13 @@ final class TodoCatalog {
             new Entry("STOCK_LOW", "OPS", "库存预警", List.of(Permissions.INVENTORY_ADJUST), "/inventory"),
             // 自营 COGS：在库但没有入库成本的 offer，出库按 0 记成本（变更 iteration-4 #400）
             new Entry("STOCK_COST_MISSING", "OPS", "库存缺成本", List.of(Permissions.INVENTORY_ADJUST), "/inventory"),
+            // 智能选品：有授权合同的热度来源 30 天内到期（平台 SPI 计划 X1）
+            new Entry(
+                    "SELECTION_CONTRACT_EXPIRING",
+                    "OPS",
+                    "热度来源合同将到期",
+                    List.of(Permissions.SELECTION_MANAGE),
+                    "/selection/sources"),
             // 履约与仓储
             new Entry(
                     "LABEL_FAILED",

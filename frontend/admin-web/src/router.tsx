@@ -62,6 +62,7 @@ import { ExtensionsPage } from "./pages/platform/ExtensionsPage";
 import { ShortLinksPage } from "./pages/analytics/ShortLinksPage";
 import { TrafficPage } from "./pages/analytics/TrafficPage";
 import { ManualOrdersPage } from "./pages/supply/ManualOrdersPage";
+import { TrendSourcesPage } from "./pages/selection/TrendSourcesPage";
 import { JobsPage } from "./pages/system/JobsPage";
 import { NotificationTemplatesPage } from "./pages/system/NotificationTemplatesPage";
 
@@ -76,6 +77,7 @@ export const router = createBrowserRouter([
       { path: "inventory", element: <InventoryPage /> },
       { path: "warehouses", element: <WarehousesPage /> },
       { path: "supply/manual-orders", element: <ManualOrdersPage /> },
+      { path: "selection/sources", element: <TrendSourcesPage /> },
       { path: "sourcing-rules", element: <SourcingRulesPage /> },
       { path: "fulfillment/freight-templates", element: <FreightTemplatesPage /> },
       { path: "fulfillment/vouchers", element: <VoucherDeskPage /> },

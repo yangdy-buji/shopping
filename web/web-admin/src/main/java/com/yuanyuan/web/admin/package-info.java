@@ -20,6 +20,7 @@
             "notification :: api",
             "report :: api",
             "analytics :: api",
-            "supply :: api"
+            "supply :: api",
+            "selection :: api"
         })
 package com.yuanyuan.web.admin;

@@ -101,6 +101,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>agent</artifactId>
     </dependency>
+    <!-- 平台 SPI X1：智能选品（热度来源采集；X2 起流水线） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>selection</artifactId>
+    </dependency>
     <!-- 平台 SPI S3：供应链核心（供应商与连接、货源与绑定、采购单、收件箱、对账、异常工单） -->
     <dependency>
       <groupId>com.yuanyuan</groupId>
@@ -384,6 +389,24 @@
       <scope>test</scope>
       <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
     </dependency>
+    <!-- 热度来源（平台 SPI 计划 X1）：YouTube 接入包与内存测试包同样以正式产物接入，解压到 target/payment-plugins（SelectionSignalIntegrationTest 从 zip 加载）；
+         排除全部传递依赖（包的 Jackson 不经这里进测试 classpath） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-plugin-trend-youtube</artifactId>
+      <version>${project.version}</version>
+      <type>zip</type>
+      <scope>test</scope>
+      <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-test-plugin-trend-memory</artifactId>
+      <version>${project.version}</version>
+      <type>zip</type>
+      <scope>test</scope>
+      <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions>
+    </dependency>
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-common</artifactId>
@@ -449,7 +472,7 @@
             <configuration>
               <includeTypes>zip</includeTypes>
               <includeScope>test</includeScope>
-              <excludeArtifactIds>shop-plugin-payment-stripe,shop-plugin-payment-paypal,shop-plugin-tax-stripe,shop-plugin-messaging-smtp,shop-plugin-logistics-easypost,shop-plugin-support-stub,shop-plugin-ai-claude,shop-plugin-analytics-posthog,shop-test-plugin-supply-memory,shop-plugin-supply-manual</excludeArtifactIds>
+              <excludeArtifactIds>shop-plugin-payment-stripe,shop-plugin-payment-paypal,shop-plugin-tax-stripe,shop-plugin-messaging-smtp,shop-plugin-logistics-easypost,shop-plugin-support-stub,shop-plugin-ai-claude,shop-plugin-analytics-posthog,shop-test-plugin-supply-memory,shop-plugin-supply-manual,shop-plugin-trend-youtube,shop-test-plugin-trend-memory</excludeArtifactIds>
               <outputDirectory>${project.build.directory}/test-plugins</outputDirectory>
               <overWriteReleases>true</overWriteReleases>
               <overWriteSnapshots>true</overWriteSnapshots>
@@ -463,7 +486,7 @@
             <configuration>
               <includeTypes>zip</includeTypes>
               <includeScope>test</includeScope>
-              <includeArtifactIds>shop-plugin-payment-stripe,shop-plugin-payment-paypal,shop-plugin-tax-stripe,shop-plugin-messaging-smtp,shop-plugin-logistics-easypost,shop-plugin-support-stub,shop-plugin-ai-claude,shop-plugin-analytics-posthog,shop-scene-oversize,shop-scene-gift,shop-scene-lithium,shop-test-plugin-supply-memory,shop-plugin-supply-manual</includeArtifactIds>
+              <includeArtifactIds>shop-plugin-payment-stripe,shop-plugin-payment-paypal,shop-plugin-tax-stripe,shop-plugin-messaging-smtp,shop-plugin-logistics-easypost,shop-plugin-support-stub,shop-plugin-ai-claude,shop-plugin-analytics-posthog,shop-scene-oversize,shop-scene-gift,shop-scene-lithium,shop-test-plugin-supply-memory,shop-plugin-supply-manual,shop-plugin-trend-youtube,shop-test-plugin-trend-memory</includeArtifactIds>
               <outputDirectory>${project.build.directory}/payment-plugins</outputDirectory>
               <overWriteReleases>true</overWriteReleases>
               <overWriteSnapshots>true</overWriteSnapshots>

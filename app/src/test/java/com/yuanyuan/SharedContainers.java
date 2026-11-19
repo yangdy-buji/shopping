@@ -57,6 +57,14 @@ public final class SharedContainers {
             .waitingFor(Wait.forHttp("/_mock/health"));
 
     @SuppressWarnings("resource")
+    private static final GenericContainer<?> TREND_MOCK = new GenericContainer<>(
+                    new ImageFromDockerfile("shop-trend-mock-it", false)
+                            .withFileFromPath(
+                                    ".", Path.of("../deploy/docker/trend-mock").toAbsolutePath()))
+            .withExposedPorts(12117)
+            .waitingFor(Wait.forHttp("/_mock/health"));
+
+    @SuppressWarnings("resource")
     private static final GenericContainer<?> MINIO = new GenericContainer<>(MINIO_IMAGE)
             .withCommand("server", "/home/minio/data")
             .withEnv("MINIO_ROOT_USER", MINIO_USER)
@@ -79,6 +87,11 @@ public final class SharedContainers {
     /** easypost-mock（端口 12112，镜像由 deploy/docker/easypost-mock 构建）。 */
     public static GenericContainer<?> easyPostMock() {
         return new Handle(EASYPOST_MOCK, null);
+    }
+
+    /** trend-mock（端口 12117，镜像由 deploy/docker/trend-mock 构建；平台 SPI 计划 X1）。故障注入是全局状态，用完 POST /_mock/reset。 */
+    public static GenericContainer<?> trendMock() {
+        return new Handle(TREND_MOCK, null);
     }
 
     /** MinIO（端口 9000，凭证 {@link #MINIO_USER} / {@link #MINIO_PASSWORD}）；各测试类用自己的 bucket。 */

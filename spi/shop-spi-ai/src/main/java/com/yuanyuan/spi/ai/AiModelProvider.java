@@ -22,9 +22,11 @@ import java.util.Optional;
  *       400 等请求错误 → {@code INVALID_REQUEST}；余额不足（402）→ {@code QUOTA_EXHAUSTED}；读超时 → {@code UNKNOWN_OUTCOME}。
  *   <li>花费不由包计：包只回报用量（{@link Usage}），单价、月预算与审计在平台侧（评审页模块命名表：预算、审计留平台）。
  *   <li>请求与结果里的提示词、输出可能含业务数据，包的日志与异常消息不得输出它们。
+ *   <li>1.1（平台 SPI 计划 X1-1）：请求可带服务端工具（{@link ServerTool}，网页搜索 / 抓取），结果带引用与服务端工具次数；只有声明了
+ *       {@link AiCapability#SERVER_TOOLS} 的提供方会收到带工具的请求。按次费用由平台按 {@link ServerToolUsage} 计。
  * </ul>
  */
-@SpiContract(capability = "ai", version = "1.0")
+@SpiContract(capability = "ai", version = "1.1")
 public interface AiModelProvider extends CapabilityProvider {
 
     /** 单次补全（同步）。 */

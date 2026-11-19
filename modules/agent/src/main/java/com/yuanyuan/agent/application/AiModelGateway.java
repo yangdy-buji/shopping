@@ -5,8 +5,10 @@ import com.yuanyuan.agent.api.AiBatchCommand;
 import com.yuanyuan.agent.api.AiBatchItemResult;
 import com.yuanyuan.agent.api.AiCallCommand;
 import com.yuanyuan.agent.api.AiCallResult;
+import com.yuanyuan.agent.api.AiCitation;
 import com.yuanyuan.agent.api.AiCompletionApi;
 import com.yuanyuan.agent.api.AiOutcome;
+import com.yuanyuan.agent.api.AiServerTool;
 import com.yuanyuan.agent.domain.AiPricing;
 import com.yuanyuan.agent.domain.Hashes;
 import com.yuanyuan.agent.domain.JsonSubsetSchema;
@@ -20,6 +22,7 @@ import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.events.agent.AiBatchCompleted;
 import com.yuanyuan.spi.BizContext;
 import com.yuanyuan.spi.SpiException;
+import com.yuanyuan.spi.ai.AiCapability;
 import com.yuanyuan.spi.ai.AiModelProvider;
 import com.yuanyuan.spi.ai.BatchItem;
 import com.yuanyuan.spi.ai.BatchItemResult;
@@ -28,6 +31,8 @@ import com.yuanyuan.spi.ai.CompletionRequest;
 import com.yuanyuan.spi.ai.CompletionResult;
 import com.yuanyuan.spi.ai.Message;
 import com.yuanyuan.spi.ai.ModelTier;
+import com.yuanyuan.spi.ai.ServerTool;
+import com.yuanyuan.spi.ai.ServerToolUsage;
 import com.yuanyuan.spi.ai.StopReasons;
 import com.yuanyuan.spi.runtime.ProviderResult;
 import com.yuanyuan.spi.runtime.SpiInvoker;
@@ -133,18 +138,25 @@ class AiModelGateway implements AiCompletionApi {
         PromptTemplate rendered = render(template, cmd.variables());
         String inputHash = Hashes.sha256(rendered.fullText());
         AiPricing price = settings.pricing(model);
-        BigDecimal estimate = price.estimateInput(rendered.fullText().length(), BigDecimal.ONE);
+        BigDecimal estimate = price.estimateInput(rendered.fullText().length(), BigDecimal.ONE)
+                .add(serverToolEstimate(cmd.serverTools()));
         Optional<String> exceeded = budget.exceeded(cmd.role(), estimate);
         if (exceeded.isPresent()) {
             audit.write(ids.nextId(), inputHash, null, null, AiOutcome.BUDGET_EXHAUSTED, exceeded.get(), 0);
             throw new BizException(AgentError.AGT_AI_BUDGET_EXHAUSTED);
         }
-        CompletionRequest request =
-                request(cmd.modelTier(), model, rendered, cmd.schema(), cmd.maxOutputTokens(), cmd.effort());
+        CompletionRequest request = request(
+                        cmd.modelTier(), model, rendered, cmd.schema(), cmd.maxOutputTokens(), cmd.effort())
+                .withServerTools(serverTools(cmd.serverTools()));
         long start = System.nanoTime();
         ProviderResult<CompletionResult> r;
         try {
-            r = spi.provider(AiModelProvider.class, cmd.biz()).execute((p, ctx) -> p.complete(ctx, request));
+            r = spi.provider(AiModelProvider.class, cmd.biz()).execute((p, ctx) -> {
+                if (request.usesServerTools() && !p.descriptor().declares(AiCapability.SERVER_TOOLS.name())) {
+                    throw SpiException.unsupported("serverTools");
+                }
+                return p.complete(ctx, request);
+            });
         } catch (SpiException e) {
             audit.write(
                     ids.nextId(),
@@ -158,7 +170,9 @@ class AiModelGateway implements AiCompletionApi {
             throw new BizException(AgentError.AGT_AI_UNAVAILABLE, AgentError.AGT_AI_UNAVAILABLE.defaultMessage(), e);
         }
         CompletionResult res = r.value();
-        BigDecimal cost = settings.pricing(res.model()).cost(res.usage(), BigDecimal.ONE);
+        BigDecimal cost = settings.pricing(res.model())
+                .cost(res.usage(), BigDecimal.ONE)
+                .add(serverToolCost(res.serverToolUsage()));
         budget.add(cmd.role(), cost);
         AiOutcome outcome = judge(res, cmd.schema());
         long callId = ids.nextId();
@@ -171,7 +185,17 @@ class AiModelGateway implements AiCompletionApi {
                         outcome,
                         outcome == AiOutcome.INVALID_OUTPUT ? res.stopReason() : null,
                         millis(start));
-        return new AiCallResult(callId, outcome, res.model(), res.text(), res.stopReason(), cost);
+        return new AiCallResult(
+                callId,
+                outcome,
+                res.model(),
+                res.text(),
+                res.stopReason(),
+                cost,
+                res.citations().stream()
+                        .map(c -> new AiCitation(c.url(), c.title(), c.citedText()))
+                        .toList(),
+                res.serverToolUsage().webSearchRequests());
     }
 
     // ---------------------------------------------------------------- 批量
@@ -436,6 +460,35 @@ class AiModelGateway implements AiCompletionApi {
                 schema,
                 maxTokens,
                 effort);
+    }
+
+    private static List<ServerTool> serverTools(List<AiServerTool> tools) {
+        return tools.stream()
+                .map(t -> new ServerTool(ServerTool.Type.valueOf(t.type()), t.maxUses(), t.allowedDomains()))
+                .toList();
+    }
+
+    /** 服务端工具的预估：按次数上限 × 单价（美元 / 千次）。 */
+    private BigDecimal serverToolEstimate(List<AiServerTool> tools) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (AiServerTool t : tools) {
+            BigDecimal perThousand = AiServerTool.WEB_SEARCH.equals(t.type())
+                    ? settings.webSearchPricePerThousand()
+                    : settings.webFetchPricePerThousand();
+            total = total.add(perThousand.multiply(BigDecimal.valueOf(t.maxUses())));
+        }
+        return total.divide(BigDecimal.valueOf(1000), 6, java.math.RoundingMode.HALF_UP);
+    }
+
+    /** 服务端工具的实际花费（次数 × 单价 / 1000，6 位小数）。 */
+    private BigDecimal serverToolCost(ServerToolUsage u) {
+        if (u.webSearchRequests() == 0 && u.webFetchRequests() == 0) {
+            return BigDecimal.ZERO;
+        }
+        return settings.webSearchPricePerThousand()
+                .multiply(BigDecimal.valueOf(u.webSearchRequests()))
+                .add(settings.webFetchPricePerThousand().multiply(BigDecimal.valueOf(u.webFetchRequests())))
+                .divide(BigDecimal.valueOf(1000), 6, java.math.RoundingMode.HALF_UP);
     }
 
     /** 拒答 → REFUSED；被截断 → INVALID_OUTPUT；有 schema 时不是合法 JSON 或不符合 → INVALID_OUTPUT。 */

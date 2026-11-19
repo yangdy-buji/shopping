@@ -13,7 +13,12 @@ import com.anthropic.models.beta.messages.BetaContentBlock;
 import com.anthropic.models.beta.messages.BetaJsonOutputFormat;
 import com.anthropic.models.beta.messages.BetaMessage;
 import com.anthropic.models.beta.messages.BetaOutputConfig;
+import com.anthropic.models.beta.messages.BetaTextBlock;
 import com.anthropic.models.beta.messages.BetaTextBlockParam;
+import com.anthropic.models.beta.messages.BetaWebFetchTool20250910;
+import com.anthropic.models.beta.messages.BetaWebFetchTool20260209;
+import com.anthropic.models.beta.messages.BetaWebSearchTool20250305;
+import com.anthropic.models.beta.messages.BetaWebSearchTool20260209;
 import com.anthropic.models.beta.messages.MessageCreateParams;
 import com.anthropic.models.beta.messages.batches.BatchCreateParams;
 import com.anthropic.models.beta.messages.batches.BetaMessageBatch;
@@ -31,10 +36,13 @@ import com.yuanyuan.spi.ai.BatchItem;
 import com.yuanyuan.spi.ai.BatchItemResult;
 import com.yuanyuan.spi.ai.BatchPort;
 import com.yuanyuan.spi.ai.BatchStatus;
+import com.yuanyuan.spi.ai.Citation;
 import com.yuanyuan.spi.ai.CompletionRequest;
 import com.yuanyuan.spi.ai.CompletionResult;
 import com.yuanyuan.spi.ai.Message;
 import com.yuanyuan.spi.ai.ModelTier;
+import com.yuanyuan.spi.ai.ServerTool;
+import com.yuanyuan.spi.ai.ServerToolUsage;
 import com.yuanyuan.spi.ai.Usage;
 import java.io.InterruptedIOException;
 import java.net.SocketTimeoutException;
@@ -68,6 +76,9 @@ import org.slf4j.LoggerFactory;
  *   <li>请求一律走 beta 端点：结构化输出 {@code output_config.format}（JSON Schema）、推理力度 {@code output_config.effort}、系统提示块上的
  *       {@code cache_control}；服务端拒答回落（beta {@code server-side-fallback-2026-07-01}，{@code fallbacks: "default"}）对非 Haiku 模型
  *       默认开启（Haiku 没有服务端回落），连接参数 {@code fallbacks=false} 可关。回落后实际作答的模型取响应里的 {@code model}。
+ *   <li>服务端工具（契约 1.1，平台 SPI 计划 X1-1）：网页搜索 / 抓取映射到官方工具，Opus、Sonnet 用带动态过滤的 {@code web_search_20260209} /
+ *       {@code web_fetch_20260209}，其他模型（Haiku）用基础版 {@code web_search_20250305} / {@code web_fetch_20250910}；结果里文本块的
+ *       {@code web_search_result_location} 引用转成 {@link Citation}，{@code usage.server_tool_use} 转成 {@link ServerToolUsage}。
  *   <li>拒答（{@code stop_reason = refusal}）作为结果返回。错误分类见 {@link #classify}。日志与异常消息只有状态码、错误类型与请求 id，不含提示词与输出。
  * </ul>
  */
@@ -102,7 +113,7 @@ public class ClaudeAiModelProvider implements AiModelProvider {
 
     @Override
     public ProviderDescriptor descriptor() {
-        return new ProviderDescriptor(CODE, "Claude API", "1.0", CAPABILITIES);
+        return new ProviderDescriptor(CODE, "Claude API", "1.1", CAPABILITIES);
     }
 
     /** 只看本连接的 API key 是否配置（不访问 Claude API）。 */
@@ -120,6 +131,9 @@ public class ClaudeAiModelProvider implements AiModelProvider {
                 MessageCreateParams.builder().model(model).maxTokens(request.maxOutputTokens());
         system(request).ifPresent(b::systemOfBetaTextBlockParams);
         outputConfig(request).ifPresent(b::outputConfig);
+        for (ServerTool t : request.serverTools()) {
+            addTool(b, t, model);
+        }
         for (Message m : request.messages()) {
             if (m.role() == Message.Role.USER) {
                 b.addUserMessage(m.text());
@@ -157,11 +171,15 @@ public class ClaudeAiModelProvider implements AiModelProvider {
             BatchCreateParams.Builder batch = BatchCreateParams.builder();
             for (BatchItem item : items) {
                 CompletionRequest request = item.request();
+                String batchModel = model(ctx, request);
                 BatchCreateParams.Request.Params.Builder p = BatchCreateParams.Request.Params.builder()
-                        .model(model(ctx, request))
+                        .model(batchModel)
                         .maxTokens(request.maxOutputTokens());
                 system(request).ifPresent(p::systemOfBetaTextBlockParams);
                 outputConfig(request).ifPresent(p::outputConfig);
+                for (ServerTool t : request.serverTools()) {
+                    addBatchTool(p, t, batchModel);
+                }
                 for (Message m : request.messages()) {
                     if (m.role() == Message.Role.USER) {
                         p.addUserMessage(m.text());
@@ -257,6 +275,91 @@ public class ClaudeAiModelProvider implements AiModelProvider {
         return enabled && !model.startsWith("claude-haiku");
     }
 
+    /** 带动态过滤的工具版本只给 Opus / Sonnet 4.6 及以后（含 Fable、Mythos）；Haiku 与未知模型用基础版。 */
+    static boolean dynamicFilteringTools(String model) {
+        return !model.startsWith("claude-haiku");
+    }
+
+    private static void addTool(MessageCreateParams.Builder b, ServerTool t, String model) {
+        boolean dynamic = dynamicFilteringTools(model);
+        switch (t.type()) {
+            case WEB_SEARCH -> {
+                if (dynamic) {
+                    BetaWebSearchTool20260209.Builder w =
+                            BetaWebSearchTool20260209.builder().maxUses(t.maxUses());
+                    if (!t.allowedDomains().isEmpty()) {
+                        w.allowedDomains(t.allowedDomains());
+                    }
+                    b.addTool(w.build());
+                } else {
+                    BetaWebSearchTool20250305.Builder w =
+                            BetaWebSearchTool20250305.builder().maxUses(t.maxUses());
+                    if (!t.allowedDomains().isEmpty()) {
+                        w.allowedDomains(t.allowedDomains());
+                    }
+                    b.addTool(w.build());
+                }
+            }
+            case WEB_FETCH -> {
+                if (dynamic) {
+                    BetaWebFetchTool20260209.Builder w =
+                            BetaWebFetchTool20260209.builder().maxUses(t.maxUses());
+                    if (!t.allowedDomains().isEmpty()) {
+                        w.allowedDomains(t.allowedDomains());
+                    }
+                    b.addTool(w.build());
+                } else {
+                    BetaWebFetchTool20250910.Builder w =
+                            BetaWebFetchTool20250910.builder().maxUses(t.maxUses());
+                    if (!t.allowedDomains().isEmpty()) {
+                        w.allowedDomains(t.allowedDomains());
+                    }
+                    b.addTool(w.build());
+                }
+            }
+        }
+    }
+
+    private static void addBatchTool(BatchCreateParams.Request.Params.Builder b, ServerTool t, String model) {
+        boolean dynamic = dynamicFilteringTools(model);
+        switch (t.type()) {
+            case WEB_SEARCH -> {
+                if (dynamic) {
+                    BetaWebSearchTool20260209.Builder w =
+                            BetaWebSearchTool20260209.builder().maxUses(t.maxUses());
+                    if (!t.allowedDomains().isEmpty()) {
+                        w.allowedDomains(t.allowedDomains());
+                    }
+                    b.addTool(w.build());
+                } else {
+                    BetaWebSearchTool20250305.Builder w =
+                            BetaWebSearchTool20250305.builder().maxUses(t.maxUses());
+                    if (!t.allowedDomains().isEmpty()) {
+                        w.allowedDomains(t.allowedDomains());
+                    }
+                    b.addTool(w.build());
+                }
+            }
+            case WEB_FETCH -> {
+                if (dynamic) {
+                    BetaWebFetchTool20260209.Builder w =
+                            BetaWebFetchTool20260209.builder().maxUses(t.maxUses());
+                    if (!t.allowedDomains().isEmpty()) {
+                        w.allowedDomains(t.allowedDomains());
+                    }
+                    b.addTool(w.build());
+                } else {
+                    BetaWebFetchTool20250910.Builder w =
+                            BetaWebFetchTool20250910.builder().maxUses(t.maxUses());
+                    if (!t.allowedDomains().isEmpty()) {
+                        w.allowedDomains(t.allowedDomains());
+                    }
+                    b.addTool(w.build());
+                }
+            }
+        }
+    }
+
     private static Optional<List<BetaTextBlockParam>> system(CompletionRequest request) {
         if (request.systemPrompt().isEmpty()) {
             return Optional.empty();
@@ -309,7 +412,20 @@ public class ClaudeAiModelProvider implements AiModelProvider {
                 u.cacheReadInputTokens().orElse(0L),
                 u.cacheCreationInputTokens().orElse(0L));
         String stop = m.stopReason().map(r -> r.asString()).orElse("");
-        return new CompletionResult(m.model().asString(), text, usage, stop);
+        List<Citation> citations = new ArrayList<>();
+        m.content().stream()
+                .map(BetaContentBlock::text)
+                .flatMap(Optional::stream)
+                .map(BetaTextBlock::citations)
+                .flatMap(Optional::stream)
+                .flatMap(List::stream)
+                .forEach(c -> c.webSearchResultLocation()
+                        .ifPresent(w ->
+                                citations.add(new Citation(w.url(), w.title().orElse(""), w.citedText()))));
+        ServerToolUsage tools = u.serverToolUse()
+                .map(s -> new ServerToolUsage(s.webSearchRequests(), s.webFetchRequests()))
+                .orElse(ServerToolUsage.NONE);
+        return new CompletionResult(m.model().asString(), text, usage, stop, citations, tools);
     }
 
     // ---------------------------------------------------------------- 客户端与错误

@@ -156,9 +156,9 @@ bmf 需要改造的：
 | 客服工具 | `shop-spi-support` | 提供方 | 通用桩 |
 | 人机验证 | —（平台内置，暂不做成 SPI） | — | Cloudflare Turnstile（channel-open `HumanVerificationApi`，只被用户模块风控调用、没有 SDK；需要换供应商如 hCaptcha 时再按波次 5 的做法迁成接入包，平台 SPI 计划 M2-2） |
 | 货源 | `shop-spi-supply` | 提供方 | CJ、人工供应商 |
-| 热度来源 | `shop-spi-trend` | 提供方 | 网页搜索、YouTube、站内、人工导入 |
+| 热度来源 | `shop-spi-trend` | 提供方 | YouTube（接入包 `trend-youtube`）；网页搜索、站内、人工导入是 selection 模块里的平台默认提供方（经 AI 网关或平台 api，不能做成接入包；平台 SPI X1，platform-spi #600、#611） |
 | 社媒发布 | `shop-spi-publish` | 提供方 | 聚合服务、Pinterest、Google Merchant |
-| AI 模型 | `shop-spi-ai` | 提供方 | Claude API |
+| AI 模型 | `shop-spi-ai` | 提供方 | Claude API（契约 1.1 起可带服务端工具：网页搜索 / 抓取，结果带引用与次数，按次费用由 agent 网关计；平台 SPI X1-1，platform-spi #602、#603） |
 | 分析服务 | `shop-spi-analytics` | 提供方 | PostHog（批量采集 + 可选漏斗查询端口；平台 SPI K2，platform-spi #429） |
 | 交易、履约、售后、商品、通知的规则 | `shop-spi-trade` 等，按领域分 | 业务扩展 | 现有 8 个扩展点 |
 

@@ -7,5 +7,10 @@ public enum AiCapability {
     /** 系统提示缓存（{@link CompletionRequest#cacheSystemPrompt()}）。 */
     PROMPT_CACHE,
     /** 批量接口（{@link AiModelProvider#batches()}）。 */
-    BATCH
+    BATCH,
+    /**
+     * 服务端工具（契约 1.1，平台 SPI 计划 X1-1）：{@link CompletionRequest#serverTools()} 里的网页搜索 / 网页抓取由模型服务端执行，结果带
+     * {@link CompletionResult#citations()} 与 {@link CompletionResult#serverToolUsage()}。不对应端口；没声明的提供方平台不发服务端工具。
+     */
+    SERVER_TOOLS
 }

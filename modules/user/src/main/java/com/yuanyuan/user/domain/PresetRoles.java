@@ -71,6 +71,8 @@ public final class PresetRoles {
                             REVIEW_MODERATE,
                             REVIEW_REPLY,
                             SEARCH_OPS,
+                            SELECTION_MANAGE,
+                            SELECTION_READ,
                             SUPPLY_OPERATE,
                             TRADE_ORDER_OPERATE,
                             TRADE_ORDER_READ)),

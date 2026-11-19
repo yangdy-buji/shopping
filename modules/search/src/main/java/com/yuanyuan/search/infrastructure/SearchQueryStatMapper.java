@@ -31,6 +31,24 @@ public interface SearchQueryStatMapper {
             """)
     int accumulate(@Param("rows") List<StatDelta> rows);
 
+    /** 逐日统计行（平台 SPI 计划 X1）。 */
+    record DayRow(LocalDate bizDate, String query, long searchCount, long zeroResultCount, long clickCount) {}
+
+    /** 区间内搜索次数最多的前 limit 个词的逐日行。 */
+    @Select("""
+            SELECT s.biz_date AS bizDate, s.`query` AS query, s.search_count AS searchCount,
+                   s.zero_result_count AS zeroResultCount, s.click_count AS clickCount
+              FROM search_query_stat s
+              JOIN (SELECT `query` FROM search_query_stat
+                     WHERE biz_date BETWEEN #{from} AND #{to}
+                     GROUP BY `query`
+                     ORDER BY SUM(search_count) DESC, `query` ASC
+                     LIMIT #{limit}) t ON t.`query` = s.`query`
+             WHERE s.biz_date BETWEEN #{from} AND #{to}
+             ORDER BY s.`query`, s.biz_date
+            """)
+    List<DayRow> dailyTop(@Param("from") LocalDate from, @Param("to") LocalDate to, @Param("limit") int limit);
+
     /** 区间内按查询词汇总；zeroOnly 时只含最终零结果次数大于 0 的词。 */
     @Select("""
             <script>

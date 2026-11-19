@@ -9,6 +9,7 @@ import {
   AccountBookOutlined,
   ApiOutlined,
   DeploymentUnitOutlined,
+  BulbOutlined,
 } from "@ant-design/icons";
 import type { ReactNode } from "react";
 import { t } from "./i18n";
@@ -104,6 +105,13 @@ export const MENU: MenuNode[] = [
     children: [
       { key: "supply-manual-orders", label: t("人工采购单"), path: "/supply/manual-orders", permission: "supply:operate" },
     ],
+  },
+  {
+    // 平台 SPI 计划 X1（变更 platform-spi #614）；X3 在本组追加推荐列表
+    key: "selection",
+    label: t("智能选品"),
+    icon: <BulbOutlined />,
+    children: [{ key: "trend-sources", label: t("热度来源"), path: "/selection/sources", permission: "selection:read" }],
   },
   {
     key: "cs",

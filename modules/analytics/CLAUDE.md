@@ -7,6 +7,7 @@
 触点采集与登录合并、短链跳转与点击小时汇总、订单归因（最后非直接 / 首次 / 线性三种模型）、支付后自报来源问卷、流量分析日汇总与报表（含毛利：只对已发货子单，读账本）。漏斗事件发件箱与转发（K2：加购之后的服务端事件经 SPI 契约 `shop-spi-analytics` 发给 PostHog，只发已同意分析的访客与用户；后台漏斗经同一契约查询）。触点与归因只存第一方，不同步给任何第三方。
 
 ## 包结构
+- `api`（X1 只读追加）：`ProductTrafficApi`（`ordersByProduct` 读 `ana_order_offer` × LAST_NON_DIRECT 归因、`shortLinkClicksByFamily` 读商品详情页短链点击；区间 ≤ 92 天；给选品站内热度来源，platform-spi #607）
 - `api`：`TouchpointApi`（record → `RecordResult(tracking, recorded)`、mergeToUser）、`ShortLinkApi`（resolve、recordClick、homeUrl）、`ShortLinkAdminApi`（create、list、disable）、`AttributionQueryApi`（byOrder）、`SurveyApi`（status、answer；K3）、`TrafficReportApi`（channels、daily、selfReported、funnel；K3，funnel 由 K2 接上）、`ServerEventApi`（record、identify、notePaymentMethod、静态 termHash；K2）、`AnalyticsError`（ANA_TARGET_NOT_ALLOWED、ANA_SHORT_LINK_NOT_FOUND、ANA_SURVEY_ANSWERED、ANA_SURVEY_FORBIDDEN、ANA_SURVEY_UNAVAILABLE、ANA_REPORT_RANGE_INVALID）
 - `domain`（纯函数）：`SourceClassifier`（UTM / 来源域名 → source、medium，站内跳转判定）、`AttributionModels`（三种模型、窗口、尾差）、`BotDetector`（机器人与设备大类）、`ShortLinks`（目标白名单、6 位 Base62 码、跳转地址拼 UTM 与 utm_id）、`FunnelEvents`（K2 事件字典：13 个事件、产生方、属性键 → 类型，漏斗 8 步）、`EventPropertyGuard`（白名单、类型归一、邮箱 / 电话 / 卡号 / 街道形态丢弃）
 - `application`：`TouchpointService`、`TrackingConsent`、`ShortLinkService`、`ClickRecorder`（异步点击）、`OrderAttributionService`（OrderPaid 监听 + 查询；K3 起同时写快照的父单号与是否账号首单）、`TouchpointPurgeJob`、`AnalyticsSettings`、`SurveyService`、`ShipmentListener`（PackageShipped 记包裹号、OrderShipped 记发货时间）、`DailyChannelStatsService`（毛利补算与整日重算）、`DailyChannelStatsJob`、`TrafficReportService`；K2：`ServerEventService`（入发件箱，事件 id = 来源 id + 事件名的 UUID v3）、`FunnelEventListener`（CartItemAdded、OrderCreated、OrderPaid、PayFailed、OrderShipped、OrderDelivered）、`FunnelTiming`（hours_since_paid）、`ServerEventForwarder` + `ServerEventForwardJob`（转发与清理）、`FunnelReportService`（漏斗查询与 Redis 缓存）
@@ -34,7 +35,7 @@
 `allowedDependencies = {"config :: api", "user :: api", "trade :: api", "settlement :: api"}`（settlement：K3 毛利读 COGS 凭证）。订阅事件：trade 的 OrderPaid，fulfillment 的 PackageShipped、OrderShipped（K3）；K2 另订阅 trade 的 CartItemAdded、OrderCreated，payment 的 PayFailed，fulfillment 的 OrderDelivered。外部系统只经 SPI（`shop-spi-runtime` 的 `SpiInvoker` + 契约 `shop-spi-analytics`，接入包 `plugins/shop-plugin-analytics-posthog` 不在平台 classpath；ArchUnit「分析服务只经 analytics 模块调用」）。
 
 ## 归属的表
-`db/table-owners.yml`（module: analytics）：ana_touchpoint、ana_short_link、ana_link_click_hourly、ana_order_anon、ana_order_attribution（V202612229301）；ana_order_survey、ana_daily_channel_stats、ana_order_package 与 ana_order_anon 增列（V202612229316，K3）；ana_event_outbox（V202612229326，K2）。开关与参数在 config 的 V202612229302、V202612229317、V202612229327（K2）；预置角色授权在 user 的 V202612229318。
+`db/table-owners.yml`（module: analytics）：ana_touchpoint、ana_short_link、ana_link_click_hourly、ana_order_anon、ana_order_attribution（V202612229301）；ana_order_survey、ana_daily_channel_stats、ana_order_package 与 ana_order_anon 增列（V202612229316，K3）；ana_event_outbox（V202612229326，K2）；ana_order_offer（V202612229338，X1：归因时从 OrderPaid.lines 快照子单商品行）。开关与参数在 config 的 V202612229302、V202612229317、V202612229327（K2）；预置角色授权在 user 的 V202612229318。
 
 ## 定时任务（worker，登记在专题 08）
 - `analytics.touchpoint-purge`：每月 1 日洛杉矶 04:47，删除 13 个月前的触点（每批 1000 行）；手动执行不开放

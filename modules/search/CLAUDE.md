@@ -8,6 +8,7 @@
 - CMS 简版：首页楼层（`home_config`）
 
 ## 包结构
+- `api`（X1 只读追加，platform-spi #608）：`SearchQueryStatsApi.queryStats(from, to, limit)`（`search_query_stat` 前 N 个词的逐日行，≤ 92 天；给选品站内热度来源；没放进 `SearchApi` 以免改 web-buyer 的测试替身）
 - `api`：`SearchApi`（搜索、类目树）、`HomeApi`（买家首页）、`MerchandisingAdminApi`（首页配置）、`SearchIndexAdminApi`（重建）、`SearchError`（SEARCH_ / CMS_）、`SortType`、`FloorType`
 - `domain`：`ItemDocument`（索引文档）、`FloorContent`（楼层内容校验与规范化，链接只允许站内路径或 https）
 - `application`：

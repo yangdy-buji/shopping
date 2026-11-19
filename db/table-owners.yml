@@ -302,6 +302,7 @@ analytics:
   - ana_daily_channel_stats
   - ana_order_package
   - ana_event_outbox
+  - ana_order_offer
 supply:
   - supply_supplier
   - supply_connection
@@ -323,3 +324,7 @@ supply:
   - supply_category_mapping
   - supply_carrier_mapping
   - supply_cancel_request
+selection:
+  - sel_source_config
+  - sel_signal
+  - sel_collect_run
