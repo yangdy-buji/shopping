@@ -113,6 +113,7 @@ class JobCatalog {
             "user.staff-reconcile", // 员工对账（变更 5-#785）：Passport 侧改完想立刻生效；applyMember 幂等
             "selection.signal-collect", // 平台 SPI X1：信号按来源、业务日、去重键唯一，采集记录覆盖，同一天重跑幂等
             "selection.pipeline", // 平台 SPI X2：按业务日断点续跑，当天完成后再跑直接结束；同一输入结果可重复
+            "selection.listing-flow", // 平台 SPI X3：一键上架按步骤断点续跑，每步幂等（决策 id + 步骤），已完成的步骤不重做
             "agent.ai-batch-poll", // 平台 SPI N1：只查到期批次，结束用条件更新防重复入账与重复发事件
             "agent.asset-rehost"); // 平台 SPI G1b：想立刻补转存；认领与回写条件更新，对象按内容寻址，重跑幂等
 

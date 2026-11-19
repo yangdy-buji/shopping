@@ -71,7 +71,7 @@ public class SubmissionService implements ProductSubmissionApi {
     private final ObjectProvider<SysConfig> config;
 
     /** 开启后后台员工提交的产品不能由提交人本人审核通过（主流做法：发布与审核分离；默认关闭，上线前打开，变更 iteration-5 #778）。 */
-    static final String REQUIRE_DIFFERENT_REVIEWER = "product.review.require-different-reviewer";
+    public static final String REQUIRE_DIFFERENT_REVIEWER = "product.review.require-different-reviewer";
 
     SubmissionService(
             ProductSubmissionMapper submissions,
@@ -392,8 +392,11 @@ public class SubmissionService implements ProductSubmissionApi {
         return c != null && c.getBoolean(REQUIRE_DIFFERENT_REVIEWER, false);
     }
 
-    /** 开启“审核须另一人”时，员工本人提交的不能本人通过；发品协议提交（无提交人）不受限。驳回不受限（等同撤回）。 */
-    static boolean selfReview(Long submittedBy, long reviewerId, boolean required) {
+    /**
+     * 开启“审核须另一人”时，员工本人提交的不能本人通过；没有提交人的（开放接口 / MCP 的发品协议提交）不受限。驳回不受限（等同撤回）。
+     * 站内员工经发品协议提交（站内助手、工作台、选品一键上架）时 submittedBy 为该员工，同样受限（平台 SPI X3-2）。
+     */
+    public static boolean selfReview(Long submittedBy, long reviewerId, boolean required) {
         return required && submittedBy != null && submittedBy == reviewerId;
     }
 

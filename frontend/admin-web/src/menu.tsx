@@ -125,7 +125,11 @@ export const MENU: MenuNode[] = [
     key: "selection",
     label: t("智能选品"),
     icon: <BulbOutlined />,
-    children: [{ key: "trend-sources", label: t("热度来源"), path: "/selection/sources", permission: "selection:read" }],
+    children: [
+      // 候选详情 /selection/candidates/:id 由今日推荐进入（不进菜单）
+      { key: "selection-today", label: t("今日推荐"), path: "/selection/today", permission: "selection:read" },
+      { key: "trend-sources", label: t("热度来源"), path: "/selection/sources", permission: "selection:read" },
+    ],
   },
   {
     key: "cs",

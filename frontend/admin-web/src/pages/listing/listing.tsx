@@ -19,6 +19,7 @@ export const CLIENT: Record<string, string> = {
   MCP: "MCP",
   AGENT_INTERNAL: t("站内发品助手"),
   WORKBENCH: t("工作台导入"),
+  SELECTION: t("智能选品"),
 };
 
 export function StatusTag({ status }: { status?: string }) {

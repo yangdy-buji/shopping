@@ -193,7 +193,9 @@ class CatalogListingConverter implements ListingConverter {
                         evidence(d),
                         req.listingTaskId(),
                         req.submissionNo(),
-                        skus));
+                        skus,
+                        // 站内员工经发品协议提交（站内助手、工作台、一键上架）时记提交人，「审核须另一人」开关同样约束（platform-spi X3-2）
+                        req.operatorId()));
     }
 
     /** 建 / 更新一个变体的 offer 草稿；命中产品库时内容不一致另生成修改建议（#66）。 */
@@ -377,7 +379,7 @@ class CatalogListingConverter implements ListingConverter {
     static CreatedVia createdVia(ClientType t) {
         return switch (t) {
             case API, MCP -> CreatedVia.OPEN_API;
-            case AGENT_INTERNAL -> CreatedVia.AGENT;
+            case AGENT_INTERNAL, SELECTION -> CreatedVia.AGENT;
             case WORKBENCH -> CreatedVia.IMPORT;
         };
     }
@@ -586,7 +588,8 @@ class CatalogListingConverter implements ListingConverter {
             return null;
         }
         return submissions.suggestEdit(
-                req.sellerId(), new SuggestEditCommand(requestId(req, "e" + index), p.id, fields, evidence(d)));
+                req.sellerId(),
+                new SuggestEditCommand(requestId(req, "e" + index), p.id, fields, evidence(d), req.operatorId()));
     }
 
     Map<String, Object> diff(ListingDocument d, Variant v, ProductRow p, String detailHtml, String currentDetail) {

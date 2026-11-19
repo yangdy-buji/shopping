@@ -13,6 +13,8 @@ import com.yuanyuan.product.api.ListingProtocolApi.Issue;
 import com.yuanyuan.product.api.ListingProtocolApi.IssueSeverity;
 import com.yuanyuan.product.api.ListingProtocolApi.SubmissionStatus;
 import com.yuanyuan.product.api.ListingProtocolApi.SubmissionView;
+import com.yuanyuan.product.api.ProductError;
+import com.yuanyuan.product.application.catalog.SubmissionService;
 import com.yuanyuan.product.domain.listing.IssueCode;
 import com.yuanyuan.product.infrastructure.listing.ListingSubmissionRow;
 import java.time.LocalDateTime;
@@ -34,18 +36,21 @@ class ListingAdminService implements ListingProtocolAdminApi {
     private final ApplicationEventPublisher events;
     private final com.yuanyuan.product.infrastructure.listing.ListingSubmissionMapper submissions;
     private final java.time.Clock clock;
+    private final org.springframework.beans.factory.ObjectProvider<com.yuanyuan.common.config.SysConfig> config;
 
     ListingAdminService(
             ListingSubmissions store,
             ListingConverter converter,
             ApplicationEventPublisher events,
             com.yuanyuan.product.infrastructure.listing.ListingSubmissionMapper submissions,
-            java.time.Clock clock) {
+            java.time.Clock clock,
+            org.springframework.beans.factory.ObjectProvider<com.yuanyuan.common.config.SysConfig> config) {
         this.store = store;
         this.converter = converter;
         this.events = events;
         this.submissions = submissions;
         this.clock = clock;
+        this.config = config;
     }
 
     @Override
@@ -220,8 +225,17 @@ class ListingAdminService implements ListingProtocolAdminApi {
                     ListingError.LISTING_ILLEGAL_STATE,
                     MessageText.variant(ListingError.LISTING_ILLEGAL_STATE, "approveNewProduct"));
         }
+        if (SubmissionService.selfReview(r.operatorId, reviewerId, requireDifferentReviewer())) {
+            // 「审核须另一人」同样作用于发品协议（平台 SPI X3-2）：站内员工提交的发品，提交人不能本人通过；外部接口提交（无 operatorId）不受限
+            throw new BizException(ProductError.PRODUCT_SELF_REVIEW);
+        }
         markApproved(r, reviewerId);
         return store.view(r);
+    }
+
+    private boolean requireDifferentReviewer() {
+        com.yuanyuan.common.config.SysConfig c = config.getIfAvailable();
+        return c != null && c.getBoolean(SubmissionService.REQUIRE_DIFFERENT_REVIEWER, false);
     }
 
     /** 置 APPROVED 并发 ListingSubmissionApproved（运营通过或产品审核通过）。 */
