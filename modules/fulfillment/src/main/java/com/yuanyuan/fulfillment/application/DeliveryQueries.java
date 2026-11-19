@@ -242,6 +242,8 @@ class DeliveryQueries {
             case "PENDING_LABEL" ->
                 w.eq("delivery_by", DeliveryBy.PLATFORM.name())
                         .eq("status", DeliveryStatus.PENDING_LABEL.name())
+                        // 直发发货单由供应商发货，不进待打单队列（平台 SPI S6）
+                        .ne("ship_mode", SupplierShipMode.SUPPLIER)
                         .isNull("label_fail_reason")
                         .isNull("aftersale_hold")
                         .eq("risk_hold", 0)

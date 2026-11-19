@@ -19,7 +19,7 @@
 | 类型 | 按什么选中 | 方向 | 例子 | 模块命名 |
 | --- | --- | --- | --- | --- |
 | 接入包 | 配置里的绑定，或单据上记录的提供方 code | 对接一个外部系统 | Stripe、EasyPost、CJ、Ayrshare、Claude API | `shop-plugin-<能力>-<code>` |
-| 业务包 | 业务身份（沿身份树继承） | 纵向：某个商家或某条业务线的定制 | 某入驻商家的下单校验、自营直发的履约处理 | `shop-biz-<身份>` |
+| 业务包 | 业务身份（沿身份树继承） | 纵向：某个商家或某条业务线的定制 | 某入驻商家的下单校验、某商家的发货备注格式（纯计算的定制；要调用平台模块的，如自营直发的履约处理，做成按 `biz:` 条件挂载的平台默认实现，platform-spi #384） | `shop-biz-<身份>` |
 | 场景包 | 场景（订单或商品的特征） | 横向：多个业务身份复用 | 礼品单、大件、预售、电子凭证的通用规则 | `shop-scene-<场景>` |
 
 「场景包」对应你说的「产品包」。阿里系的中台框架和 bmf 的文档里都把这一层叫「产品」或「解决方案」；这里建议叫场景包，原因有两个：本系统里「产品」已经指产品库里的产品，再用会混淆；它被选中的依据就是场景，bmf 里对应的注解也叫 `@Scenario`。
@@ -388,8 +388,8 @@ shop:
       dropship.self.vsmall.2c:
         capabilities:
           supply: { providers: [cj, manual], routing: priority }
-        extensions:
-          FulfillmentHandler: dropship
+        # 直发履约处理器是平台默认实现（履约模块 DropshipFulfillmentHandler，@Extension match = "biz:dropship.self.vsmall.2c"），
+        # 按 biz: 条件挂载，不经业务包、不在这里配置（平台 SPI S6，platform-spi #384）
       s1024.vsmall.2c:                      # 二期：入驻商家用自己的收款账号
         capabilities:
           payment:
