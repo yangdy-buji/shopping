@@ -472,9 +472,11 @@ class SelectionPipelineIntegrationTest {
                 .extracting(RecommendationView::extProductId)
                 .containsExactlyInAnyOrder("FAN-1", "FAN-2", "FAN-3");
         assertThat(list).extracting(RecommendationView::rank).containsExactly(1, 2, 3);
-        assertThat(candidateStatus("FAN-4"))
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM sel_candidate WHERE ext_product_id = 'FAN-4'")
+                        .query(Integer.class)
+                        .single())
                 .as("only the top 3 per topic are kept")
-                .isEqualTo("DROPPED");
+                .isZero();
 
         assertThat(candidateStatus("TUM-1")).isEqualTo("FILTERED");
         assertThat(filterResult("TUM-1")).contains("\"BRAND_IP\"");
@@ -553,7 +555,7 @@ class SelectionPipelineIntegrationTest {
         assertThat(d.reportJson()).isPresent();
         assertThat(d.verificationJson().orElseThrow())
                 .contains(UNVERIFIED_URL)
-                .contains("\"verifiedPriceCount\":1")
+                .containsPattern("\"verifiedPriceCount\":\\s*1")
                 .contains("\"recommended\"");
         // 分析报告用标准档（Sonnet 5.5）与网页搜索
         assertThat(jdbc.sql("SELECT DISTINCT model FROM agt_ai_call WHERE prompt_code = 'selection-analysis'")
