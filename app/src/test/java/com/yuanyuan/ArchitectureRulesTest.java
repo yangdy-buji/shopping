@@ -88,6 +88,19 @@ class ArchitectureRulesTest {
                 .contains("com.yuanyuan.spi.ai.AiModelProvider");
     }
 
+    /** 平台 SPI 计划 K2：分析契约只经 analytics 模块调用（夹具 {@code fixture.arch.notification.DirectAnalyticsCaller} 违规）。 */
+    @Test
+    void analyticsSinkIsOnlyCalledFromTheAnalyticsModule() {
+        JavaClasses fixture = new ClassFileImporter().importPackages("fixture.arch");
+        ArchRule rule = ArchitectureRules.forRoot("fixture.arch").stream()
+                .filter(r -> r.getDescription().startsWith("分析服务只经 analytics 模块调用"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(rule.evaluate(fixture).getFailureReport().toString())
+                .contains("DirectAnalyticsCaller")
+                .contains("com.yuanyuan.spi.analytics.AnalyticsSinkProvider");
+    }
+
     /** 平台 SPI 计划 M4：Stripe Tax 适配器不在平台（夹具 {@code fixture.arch.channel.tax.StripeTaxClient} 违规）。 */
     @Test
     void stripeTaxAdapterIsNotOnThePlatform() {

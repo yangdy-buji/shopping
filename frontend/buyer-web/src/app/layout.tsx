@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import { AnalyticsLoader } from "@/components/consent/analytics-loader";
+import { PosthogLoader } from "@/components/consent/posthog-loader";
 import { ChallengeProvider } from "@/components/challenge/challenge";
 import { ConsentProvider } from "@/components/consent/consent-provider";
 import { MobileTabBar } from "@/components/site/mobile-tab-bar";
@@ -75,6 +76,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <div className="h-12 bg-brand-700 md:hidden" aria-hidden="true" />
           <MobileTabBar />
           <AnalyticsLoader measurementId={settings.ga4MeasurementId} />
+          {/* PostHog 浏览事件（平台 SPI K2，第三方先同意制；与 GA4 并存） */}
+          <PosthogLoader config={settings.posthog} />
           </ChallengeProvider>
         </ConsentProvider>
         </NextIntlClientProvider>

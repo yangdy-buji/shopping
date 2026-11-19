@@ -34,6 +34,7 @@
     <module>shop-plugin-support-stub</module>
     <module>shop-plugin-ai-claude</module>
     <module>shop-plugin-supply-manual</module>
+    <module>shop-plugin-analytics-posthog</module>
   </modules>
 
   <properties>

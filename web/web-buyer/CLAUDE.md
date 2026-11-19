@@ -178,3 +178,9 @@
 - `analytics/ShortLinkController`：`GET|HEAD /go/{code}` 302（不建会话、不写 Cookie，HEAD 不计点击）
 - `analytics/AnonymousVisitor`：读 Cookie yy_aid（格式校验）；`CheckoutController.submit` 传入 `SubmitOrderCommand.anonId`；`BuyerAuthController.establish` 登录后 `TouchpointApi.mergeToUser`（失败只告警）；`PrivacyController.saveConsent` 把 yy_aid 也作为 VISITOR 记一份同意
 - 测试：app `AnalyticsAttributionIntegrationTest`
+
+## 平台 SPI 计划 K2：漏斗事件（变更 platform-spi #433、#436）
+- `analytics/FunnelRecorder`：调 `analytics :: api` 的 `ServerEventApi`（只写分析模块的发件箱；任何失败吞掉告警，不掩盖原业务异常）。调用点：`CheckoutController`（会话创建成功 → checkout_started；带地址创建或 SET_ADDRESS 成功 → shipping_info_added；创建 / 操作 / 提交失败 → checkout_error；提交成功按父单号记支付方式 `notePaymentMethod`）、`CartController.add`（游客加购 → cart_item_added；登录买家走交易的 CartItemAdded）、`CatalogController.search`（有词、第一页、无结果、未降级 → search_no_result，只送词的哈希 `ServerEventApi.termHash`）、`BuyerAuthController.establish`（登录后 `$identify` 关联 yy_aid）
+- `analytics/AnalyticsAidController`：`GET /api/buyer/v1/analytics/aid` 回显请求 Cookie 的 yy_aid（`no-store`，不生成、不写 Cookie），买家站发 PostHog 浏览事件时作 distinct_id
+- `site/SiteSettingsController`：响应加 `posthogHost`、`posthogKey`（开关 `analytics.posthog.browser` 打开且 `shop.analytics.posthog.browser-host` / `browser-key` 配置时才有）
+- 测试：app `AnalyticsFunnelIntegrationTest`

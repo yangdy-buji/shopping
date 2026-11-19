@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { FavoriteButton } from "@/components/assets/product-asset-buttons";
 import { RecentViewTracker } from "@/components/assets/recent-views";
+import { TrackBrowse } from "@/components/consent/track-browse";
 import { TrackEvent } from "@/components/consent/track-event";
 import { ClaimableCoupons, PromotionTags } from "@/components/promotion/coupons";
 import { BuyBox } from "./buy-box";
@@ -53,6 +54,11 @@ export function ProductDetail({
   return (
     <article className="space-y-12 md:space-y-14">
       {offer?.offerId && <TrackEvent event="view_item" params={itemParams(offer.offerId, offer.price?.unitPrice)} />}
+      {/* PostHog 浏览事件（平台 SPI K2）：只用内部 id、价格、是否有货、履约方式，不带标题 */}
+      {page.productId && <TrackBrowse event="product_viewed" props={browseProps(page.productId, offer)} />}
+      {page.productId && offer && offer.inStock === false && (
+        <TrackBrowse event="out_of_stock_viewed" props={{ product_id: page.productId }} />
+      )}
       {page.productId && <RecentViewTracker productId={page.productId} />}
       <script
         type="application/ld+json"
@@ -187,4 +193,14 @@ export function ProductDetail({
 function attrValue(a: { values?: string[]; number?: string; unit?: string }) {
   const parts = a.values?.length ? a.values.join(", ") : (a.number ?? "");
   return a.unit && a.number && !a.values?.length ? `${parts} ${a.unit}` : parts;
+}
+
+/** product_viewed 的属性（PostHog，平台 SPI K2）。详情页数据里没有类目 id，category_id 暂不带。 */
+function browseProps(productId: string, offer: ReturnType<typeof primaryOffer>) {
+  return {
+    product_id: productId,
+    price: offer?.priceHidden ? undefined : offer?.price?.unitPrice?.amount,
+    in_stock: typeof offer?.inStock === "boolean" ? offer.inStock : undefined,
+    fulfillment_type: offer?.fulfillmentType?.toLowerCase(),
+  };
 }

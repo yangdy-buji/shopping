@@ -12,6 +12,7 @@ import com.yuanyuan.common.web.auth.SessionLogin;
 import com.yuanyuan.common.web.auth.SessionPrincipal;
 import com.yuanyuan.user.api.AuthApi;
 import com.yuanyuan.web.buyer.analytics.AnonymousVisitor;
+import com.yuanyuan.web.buyer.analytics.FunnelRecorder;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.Cookie;
@@ -56,6 +57,7 @@ class BuyerAuthController {
     private final boolean secureCookies;
     private final BuyerSessionRecheck recheck;
     private final TouchpointApi touchpoints;
+    private final FunnelRecorder funnel;
 
     BuyerAuthController(
             AuthApi auth,
@@ -63,6 +65,7 @@ class BuyerAuthController {
             SysConfig config,
             BuyerSessionRecheck recheck,
             TouchpointApi touchpoints,
+            FunnelRecorder funnel,
             @Value("${shop.legal.privacy-version:2026-11-01}") String privacyVersion,
             @Value("${shop.security.secure-cookies:true}") boolean secureCookies) {
         this.auth = auth;
@@ -72,6 +75,7 @@ class BuyerAuthController {
         this.secureCookies = secureCookies;
         this.recheck = recheck;
         this.touchpoints = touchpoints;
+        this.funnel = funnel;
     }
 
     /** @param challengeToken 返回 RISK_CHALLENGE_REQUIRED（带 challengeProvider）后完成人机验证得到的令牌，可空 */
@@ -211,6 +215,8 @@ class BuyerAuthController {
                         absolute,
                         rec.authSessionId()));
         mergeTouchpoints(http, r.userId());
+        // 漏斗：把该浏览器的匿名访客 id 关联到用户（分析服务的 $identify，平台 SPI K2 步骤 4）；失败只告警
+        funnel.identify(http, r.userId());
     }
 
     /** 登录成功：把该浏览器匿名访客 id（yy_aid）下的触点归到该用户（平台 SPI K1 步骤 7）；失败只告警，不影响登录。 */

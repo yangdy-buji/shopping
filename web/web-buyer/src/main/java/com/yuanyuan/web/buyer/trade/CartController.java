@@ -10,6 +10,7 @@ import com.yuanyuan.trade.api.CartAction;
 import com.yuanyuan.trade.api.CartApi;
 import com.yuanyuan.trade.api.PurchaseLimitApi;
 import com.yuanyuan.trade.api.SaleAttr;
+import com.yuanyuan.web.buyer.analytics.FunnelRecorder;
 import com.yuanyuan.web.buyer.page.CartPageAssembler;
 import com.yuanyuan.web.buyer.page.ComponentProvider;
 import com.yuanyuan.web.buyer.page.PageSupport;
@@ -46,18 +47,21 @@ class CartController {
     private final TradeWeb web;
 
     private final BuyerIdempotency idempotency;
+    private final FunnelRecorder funnel;
 
     CartController(
             CartApi carts,
             PurchaseLimitApi limits,
             CartPageAssembler pages,
             TradeWeb web,
-            BuyerIdempotency idempotency) {
+            BuyerIdempotency idempotency,
+            FunnelRecorder funnel) {
         this.carts = carts;
         this.limits = limits;
         this.pages = pages;
         this.web = web;
         this.idempotency = idempotency;
+        this.funnel = funnel;
     }
 
     record CountResponse(int count) {}
@@ -108,10 +112,10 @@ class CartController {
                 : "guest:"
                         + com.yuanyuan.common.crypto.Hashes.sha256Hex(owner.guestCartToken())
                                 .substring(0, 32);
-        return idempotency.run(caller, "cart.add", idempotencyKey, req, PageView.class, () -> addNow(owner, req));
+        return idempotency.run(caller, "cart.add", idempotencyKey, req, PageView.class, () -> addNow(http, owner, req));
     }
 
-    private PageView addNow(CartApi.CartOwner owner, TradeRequests.AddCartItemRequest req) {
+    private PageView addNow(HttpServletRequest http, CartApi.CartOwner owner, TradeRequests.AddCartItemRequest req) {
         CartApi.CartResult r = carts.add(
                 owner,
                 new CartApi.AddCartItemCommand(
@@ -120,7 +124,41 @@ class CartController {
                         TradeRequests.ids(req.serviceOfferIds(), "serviceOfferIds"),
                         req.quantity() == null ? Quantity.ONE : TradeRequests.quantity(req.quantity()),
                         req.extAttrs() == null ? Map.of() : req.extAttrs()));
+        if (owner.userId() == null) {
+            guestCartItemAdded(http, r, req);
+        }
         return pages.assemble(r, ctx(Optional.of(owner)));
+    }
+
+    /**
+     * 游客加购的漏斗事件（平台 SPI K2 待定 K2-2：交易的 CartItemAdded 只发给登录买家，游客由这里补记）：与监听器同口径，cart_amount 为本次加购行金额
+     * （当前价 × 本次数量）。只写分析模块的发件箱，失败不影响加购。
+     */
+    private void guestCartItemAdded(
+            HttpServletRequest http, CartApi.CartResult r, TradeRequests.AddCartItemRequest req) {
+        try {
+            long offerId = TradeRequests.id(req.offerId(), "offerId");
+            Quantity qty = req.quantity() == null ? Quantity.ONE : TradeRequests.quantity(req.quantity());
+            CartApi.CartLineView line = r.groups() == null
+                    ? null
+                    : r.groups().stream()
+                            .flatMap(g -> g.lines() == null ? java.util.stream.Stream.empty() : g.lines().stream())
+                            .filter(l -> l.offerId() == offerId)
+                            .findFirst()
+                            .orElse(null);
+            Map<String, Object> p = new LinkedHashMap<>();
+            p.put("offer_id", offerId);
+            p.put("quantity", qty.value());
+            if (line != null) {
+                p.put("product_id", line.productId());
+                if (line.currentPrice() != null) {
+                    p.put("cart_amount", line.currentPrice().amount().multiply(qty.value()));
+                }
+            }
+            funnel.record(http, "cart_item_added", p, null);
+        } catch (RuntimeException e) {
+            // 漏斗记录不影响加购
+        }
     }
 
     @Operation(summary = "购物车操作列表（勾选、改数量、换规格、删除、清理失效、留言等，同批原子；版本不一致按最新数据执行）")

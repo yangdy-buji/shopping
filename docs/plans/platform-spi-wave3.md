@@ -137,7 +137,7 @@
   - **K1-2 匿名 id 用哪个 Cookie。** 现有 `yy_consent` 里有 `visitorId`，但只在访客做过选择后才有。方案 A：新增 `yy_aid`（30 天，只做归因）；方案 B：复用 `yy_consent.visitorId` 并提前生成。推荐 A：不改同意层的 Cookie 语义；访客做出选择后，`PrivacyController` 调 `ConsentApi.record` 时把 `yy_aid` 一并作为 subjectId 记一份，以便 `TrackingConsent` 用同一个 id 查到退出状态（这一行改动在 K1 内完成）。
   - **K1-3 短链的后端路径要和 C1 对齐。** C1 卡只写了「转发到后端的短链接口」，没定路径。本卡定为 `GET /api/buyer/v1/go/{code}`，C1 在 `domains.conf.template` 的 `go.` 站点用 `rewrite ^/([A-Za-z0-9]{4,10})$ /api/buyer/v1/go/$1 break;`。如果 C1 先合并且用了别的路径，以 C1 为准改本卡。
 
-### K2 漏斗事件（PostHog 接入包）
+### K2 漏斗事件（PostHog 接入包）（已完成，PR #K2PR）
 
 - **目标**：漏斗表里的 8 步与变点事件都能送到分析服务，服务端事件不受广告拦截影响、可与数据库对账；分析服务不可用时交易不受影响。
 - **前置**：K1、R2（`plugins/` 工程）、R5（TCK 基类与包依赖门禁）。

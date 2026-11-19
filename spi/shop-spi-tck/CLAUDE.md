@@ -27,14 +27,16 @@
 
 - AI 模型 `com.yuanyuan.spi.tck.ai.AiModelProviderTck`（N1，platform-spi #501）：`SPEC`（BATCH ↔ 批量端口，STRUCTURED_OUTPUT、PROMPT_CACHE 不对应端口）与行为用例（补全带实际模型、正文与用量；结构化输出请求带 schema；系统提示只在要求时带缓存标记；拒答是结果不抛；429 带 retry-after、500 / 过载、401、400、网络错误、读超时的分类；异常消息不含提示词；批量结果乱序时按 customId 对应；health 跟凭证且不访问外部）。包测试交出连接参数、凭证、按场景应答（`respond(Request, Scenario)`）与「缓存标记」判定；录制服务器复用 `tax.TaxStubServer`（N1 起应答可带响应头 `withHeader`）。
 
+- 分析服务 `com.yuanyuan.spi.tck.analytics.AnalyticsSinkProviderTck`（K2，platform-spi #430）：`SPEC`（FUNNEL_QUERY ↔ 漏斗端口，BATCH_CAPTURE、IDENTIFY 不对应端口）与行为用例（必须声明 BATCH_CAPTURE、一批一次请求带全部事件 id、空批不发、超过 500 抛 INVALID_REQUEST 不发请求、明确拒收是 `Rejected`、429 带 retry-after / 500 / 断开 / 读超时 / 401 的分类、异常消息不含属性值与访客标识、漏斗按步骤顺序返回人数及其错误分类、health 跟凭证且不访问外部）；包测试交出连接参数、凭证、按场景应答（`respond(Request, Scenario)`）与「从请求里取事件 id」；录制服务器复用 `tax.TaxStubServer`，上下文复用 `ai.AiModelProviderTck.callContext`。
+
 ## 依赖
-shop-spi-base、shop-spi-payment、shop-spi-tax、shop-spi-messaging、shop-spi-supply、shop-spi-logistics、shop-spi-support、shop-spi-ai（各契约的 TCK）、shop-spi-scene（provided，场景包 TCK）、junit-jupiter-api、assertj-core、archunit（compile：基类在主代码里）；bmf、spring-context（provided，`BusinessPlugin` 要用）。
+shop-spi-base、shop-spi-payment、shop-spi-tax、shop-spi-messaging、shop-spi-supply、shop-spi-logistics、shop-spi-support、shop-spi-ai、shop-spi-analytics（各契约的 TCK）、shop-spi-scene（provided，场景包 TCK）、junit-jupiter-api、assertj-core、archunit（compile：基类在主代码里）；bmf、spring-context（provided，`BusinessPlugin` 要用）。
 
 ## 测试
 - `PackageChecksTest`：合规夹具（`com.yuanyuan.plugin.tckgood`）全过，故意违规的夹具（`com.yuanyuan.plugin.tckbad.BadProviders`、`fixture.tck.Misplaced`、夹具契约 `com.yuanyuan.spi.tckfixture.FixtureProvider` 与 `FixtureSpecs`）每项都失败。
 - `PackageUnderTestTest`：从产物目录读清单、只认本模块的服务登记、登记错误的三种情形。
 - `VersionRangesTest`。
-- `ContractDependencyRulesTest`（S2）：把 `spi/shop-spi-supply`、`-payment`、`-tax`、`-messaging` 的真实 POM 复制到 `target/it/contract-enforcer/` 改 relativePath 后嵌套 Maven 离线 validate：原样成功，加 `spring-context` 后 `spi-contract-pure` 让构建失败。新契约模块加进参数表。
+- `ContractDependencyRulesTest`（S2）：把 `spi/shop-spi-supply`、`-payment`、`-tax`、`-messaging` 等（参数表，K2 加 `-analytics`）的真实 POM 复制到 `target/it/contract-enforcer/` 改 relativePath 后嵌套 Maven 离线 validate：原样成功，加 `spring-context` 后 `spi-contract-pure` 让构建失败。新契约模块加进参数表。
 - `supply.SupplySpecTest`：16 个能力都在规格里，端口只有四个。
 - `PackageDependencyRulesTest`：把 `src/test/enforcer-fixtures/<名>/` 复制到 `target/it/enforcer/<名>/`（同深度，relativePath 指向 `plugins/pom.xml`）后用仓库根 `mvnw -o validate` 跑：`allowed` 成功；`platform-common`、`platform-module`、`other-package`、`spi-runtime`、`tck-compile` 失败且日志里有 Enforcer 的提示与被禁坐标。夹具依赖的版本是不存在的 `0.0.0-r5-fixture`（缺 POM 只告警，Enforcer 按坐标判），不受本机仓库里别的分支装的快照影响；每个约 1 秒。
 

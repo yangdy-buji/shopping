@@ -49,6 +49,7 @@
 - `shop-plugin-messaging-smtp`（`messaging-smtp`，非关键，提供方 `smtp`）：SMTP 消息接入包（M1，platform-spi #860–#869），JavaMail 是包的私有依赖，同样从 `target/payment-plugins` 加载；包被停用或加载失败时邮件按临时故障进通知的重投。
 - `shop-plugin-logistics-easypost`（`logistics-easypost`，非关键，提供方 `easypost`）：EasyPost 接入包（M3，platform-spi #870–#879、#890），同样从 `target/payment-plugins` 加载；包被停用或加载失败时打单报渠道不可用（履约进重试与待办），地址校验跳过。
 - `shop-plugin-support-stub`（`support-stub`，非关键，提供方 `stub`）：客服工具通用桩（M2，platform-spi #880–#889），同样从 `target/payment-plugins` 加载；包被停用或加载失败时 webhook 回 503、出站调用失败。
+- `shop-plugin-analytics-posthog`（`analytics-posthog`，非关键，提供方 `posthog`）：PostHog 接入包（K2，platform-spi #431），JDK HttpClient + 私有 Jackson，不引 PostHog SDK；同样从 `target/payment-plugins` 加载；包被停用、加载失败或 PostHog 不可用时漏斗事件留在 analytics 发件箱退避重试，下单与支付不受影响。见 `shop-plugin-analytics-posthog/CLAUDE.md`。
 - `shop-plugin-ai-claude`（`ai-claude`，非关键，提供方 `claude`）：Claude API 接入包（N1，platform-spi #502），官方 Java SDK 与 28 个传递依赖是包的私有依赖，同样从 `target/payment-plugins` 加载；平台只经 agent 模块的 `AiModelGateway` 调用，见本目录 `shop-plugin-ai-claude/CLAUDE.md`。
 - `shop-plugin-supply-manual`（`supply-manual`，非关键，提供方 `manual`）：人工供应商（S4，platform-spi #350–#361），无状态、无私有依赖，运营录入经采购单续传状态带回；同样从 `target/payment-plugins` 加载，见本目录 `shop-plugin-supply-manual/CLAUDE.md`。
 

@@ -301,6 +301,7 @@ analytics:
   - ana_order_survey
   - ana_daily_channel_stats
   - ana_order_package
+  - ana_event_outbox
 supply:
   - supply_supplier
   - supply_connection

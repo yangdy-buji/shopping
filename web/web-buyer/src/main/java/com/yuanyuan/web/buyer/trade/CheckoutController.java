@@ -2,6 +2,7 @@ package com.yuanyuan.web.buyer.trade;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.Money;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.i18n.ShopMessages;
 import com.yuanyuan.common.web.auth.Auth;
@@ -10,6 +11,7 @@ import com.yuanyuan.trade.api.CheckoutAction;
 import com.yuanyuan.trade.api.CheckoutApi;
 import com.yuanyuan.trade.api.CheckoutSource;
 import com.yuanyuan.web.buyer.analytics.AnonymousVisitor;
+import com.yuanyuan.web.buyer.analytics.FunnelRecorder;
 import com.yuanyuan.web.buyer.page.CheckoutPageAssembler;
 import com.yuanyuan.web.buyer.page.ComponentProvider;
 import com.yuanyuan.web.buyer.page.PageView;
@@ -17,9 +19,13 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -42,11 +48,13 @@ class CheckoutController {
     private final CheckoutApi checkout;
     private final CheckoutPageAssembler pages;
     private final TradeWeb web;
+    private final FunnelRecorder funnel;
 
-    CheckoutController(CheckoutApi checkout, CheckoutPageAssembler pages, TradeWeb web) {
+    CheckoutController(CheckoutApi checkout, CheckoutPageAssembler pages, TradeWeb web, FunnelRecorder funnel) {
         this.checkout = checkout;
         this.pages = pages;
         this.web = web;
+        this.funnel = funnel;
     }
 
     @Operation(summary = "创建结算会话（FROM_CART 带勾选的购物车行，BUY_NOW 带商品与数量）并首算")
@@ -79,7 +87,12 @@ class CheckoutController {
                                 Map.of()))
                         .toList();
         return page(
+                http,
                 userId,
+                r -> {
+                    checkoutStarted(http, r);
+                    shippingInfoAdded(http, r);
+                },
                 () -> checkout.createSession(new CheckoutApi.CreateSessionCommand(
                         userId,
                         source,
@@ -95,7 +108,7 @@ class CheckoutController {
     @GetMapping("/sessions/{sid}")
     PageView get(@PathVariable String sid, HttpServletRequest http) {
         long userId = Auth.buyer(http).accountId();
-        return page(userId, () -> checkout.getSession(userId, sid));
+        return page(http, userId, r -> {}, () -> checkout.getSession(userId, sid));
     }
 
     @Operation(summary = "结算页操作列表（同批原子；版本不一致 CHECKOUT_VERSION_CONFLICT，details.latest 为最新组件树）")
@@ -107,8 +120,15 @@ class CheckoutController {
                 req.actions() == null ? List.<TradeRequests.ActionRequest>of() : req.actions()) {
             actions.add(TradeRequests.checkout(a));
         }
+        boolean addressChanged = actions.stream().anyMatch(a -> "SET_ADDRESS".equals(a.type()));
         return page(
+                http,
                 userId,
+                r -> {
+                    if (addressChanged) {
+                        shippingInfoAdded(http, r);
+                    }
+                },
                 () -> checkout.applyActions(new CheckoutApi.ApplyActionsCommand(
                         userId,
                         sid,
@@ -125,7 +145,7 @@ class CheckoutController {
             @PathVariable String sid, @RequestBody TradeRequests.SubmitRequest req, HttpServletRequest http) {
         long userId = Auth.buyer(http).accountId();
         try {
-            return OrderResponses.SubmitResponse.of(checkout.submit(new CheckoutApi.SubmitOrderCommand(
+            CheckoutApi.SubmitOrderView placed = checkout.submit(new CheckoutApi.SubmitOrderCommand(
                     userId,
                     sid,
                     req.expectVersion() == null ? -1 : req.expectVersion(),
@@ -141,8 +161,14 @@ class CheckoutController {
                             ? null
                             : http.getSession(false).getId(),
                     // 匿名访客 id 随订单保存，供订单归因（平台 SPI K1，评审页 B10）
-                    AnonymousVisitor.of(http))));
+                    AnonymousVisitor.of(http)));
+            // 漏斗 order_submitted 由 OrderCreated 监听器记；OrderCreated 不带支付方式，这里按父单号记下（平台 SPI K2）
+            if (placed != null) {
+                funnel.paymentMethod(placed.parentOrderNo(), paymentMethod(req, placed.payAmount()));
+            }
+            return OrderResponses.SubmitResponse.of(placed);
         } catch (BizException e) {
+            checkoutError(http, e);
             throw web.withPage(e, userId);
         }
     }
@@ -180,14 +206,90 @@ class CheckoutController {
                 v.status(), v.parentOrderNo(), OrderResponses.SubmitResponse.of(v.order()), v.abortReason());
     }
 
-    private PageView page(long userId, Supplier<CheckoutApi.CheckoutResult> call) {
+    private PageView page(
+            HttpServletRequest http,
+            long userId,
+            Consumer<CheckoutApi.CheckoutResult> onSuccess,
+            Supplier<CheckoutApi.CheckoutResult> call) {
+        CheckoutApi.CheckoutResult result;
+        try {
+            result = call.get();
+        } catch (BizException e) {
+            checkoutError(http, e);
+            throw web.withPage(e, userId);
+        }
+        try {
+            onSuccess.accept(result);
+        } catch (RuntimeException e) {
+            // 漏斗记录不影响结算页
+        }
         try {
             return pages.assemble(
-                    call.get(),
+                    result,
                     new ComponentProvider.PageContext(
                             userId, ShopMessages.currentLocale().toLanguageTag(), Map.of()));
         } catch (BizException e) {
             throw web.withPage(e, userId);
         }
+    }
+
+    // ---------------------------------------------------------------- 漏斗事件（平台 SPI K2，待定 K2-2 方案 B：只写分析模块的发件箱）
+
+    /** checkout_started：结算会话创建成功（每个会话一次）。结算须登录，logged_in 恒为 true。 */
+    private void checkoutStarted(HttpServletRequest http, CheckoutApi.CheckoutResult r) {
+        BigDecimal items = BigDecimal.ZERO;
+        if (r.groups() != null) {
+            for (CheckoutApi.SplitGroupView g : r.groups()) {
+                if (g.lines() != null) {
+                    for (CheckoutApi.CheckoutLineView l : g.lines()) {
+                        if (l.parentLineKey() == null && l.quantity() != null) {
+                            items = items.add(l.quantity().value());
+                        }
+                    }
+                }
+            }
+        }
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("item_count", items);
+        p.put("amount", amount(r.price() == null ? null : r.price().payAmount()));
+        p.put("logged_in", true);
+        funnel.record(http, "checkout_started", p, "checkout:" + r.sid());
+    }
+
+    /** shipping_info_added：会话上有收货地址（创建时带默认地址或选地址后）；只送州、运费与税，同一会话同一地址只记一次。 */
+    private void shippingInfoAdded(HttpServletRequest http, CheckoutApi.CheckoutResult r) {
+        if (r.shipTo() == null || r.shipTo().state() == null) {
+            return;
+        }
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("state", r.shipTo().state().toUpperCase(Locale.ROOT));
+        p.put("freight", amount(r.price() == null ? null : r.price().freight()));
+        p.put("tax", amount(r.price() == null ? null : r.price().tax()));
+        funnel.record(http, "shipping_info_added", p, "shipping:" + r.sid() + ":" + r.addressId());
+    }
+
+    private void checkoutError(HttpServletRequest http, BizException e) {
+        funnel.record(http, "checkout_error", Map.of("error_code", e.code()), null);
+    }
+
+    /** 提交时的支付方式：应付为 0 记 none；否则按买家选的类型（CARD / PAYPAL / 钱包 / 银行账户，其他为 unknown）。 */
+    private static String paymentMethod(TradeRequests.SubmitRequest req, Money payAmount) {
+        if (payAmount != null && payAmount.amount().signum() == 0) {
+            return "none";
+        }
+        String t = req.paymentMethod() == null || req.paymentMethod().methodType() == null
+                ? ""
+                : req.paymentMethod().methodType().toUpperCase(Locale.ROOT);
+        return switch (t) {
+            case "CARD" -> "card";
+            case "PAYPAL" -> "paypal";
+            case "APPLE_PAY", "GOOGLE_PAY", "WALLET" -> "wallet";
+            case "US_BANK_ACCOUNT" -> "bank";
+            default -> "unknown";
+        };
+    }
+
+    private static BigDecimal amount(Money m) {
+        return m == null ? null : m.amount();
     }
 }

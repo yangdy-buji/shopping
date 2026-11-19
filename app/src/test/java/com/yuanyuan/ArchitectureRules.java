@@ -128,6 +128,16 @@ final class ArchitectureRules {
                         .dependOnClassesThat()
                         .resideInAPackage("com.yuanyuan.spi.ai..")
                         .as("AI 模型只经 agent 模块调用（平台 SPI 计划 N1：其他模块用 agent.api.AiCompletionApi，预算、个人信息守卫与审计都在网关里）"),
+                noClasses()
+                        .that()
+                        .resideInAPackage(root + "..")
+                        .and()
+                        .resideOutsideOfPackages(root + ".analytics..", "com.yuanyuan.spi..")
+                        .should()
+                        .dependOnClassesThat()
+                        .resideInAPackage("com.yuanyuan.spi.analytics..")
+                        .as("分析服务只经 analytics 模块调用（平台 SPI 计划 K2：其他模块用 analytics.api.ServerEventApi 写发件箱，"
+                                + "白名单、个人信息守卫与同意判定都在 analytics 里）"),
                 classes()
                         .that()
                         .resideInAPackage(root + ".channel.messaging..")

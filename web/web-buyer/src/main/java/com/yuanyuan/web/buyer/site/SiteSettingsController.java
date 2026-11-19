@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.Duration;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -35,6 +36,11 @@ class SiteSettingsController {
     /** GA4 衡量 ID；空 = 关闭（用户决定 #5）。 */
     static final String GA4_ID_CONFIG = "web.ga4.measurement-id";
 
+    /** 买家站直接发 PostHog 浏览事件的开关（平台 SPI K2，默认关闭；PostHog 是第三方，只在已同意分析时发送）。 */
+    static final String POSTHOG_BROWSER_FLAG = "analytics.posthog.browser";
+
+    private static final Pattern POSTHOG_HOST = Pattern.compile("^https?://[A-Za-z0-9.-]+(:\\d{1,5})?$");
+    private static final Pattern POSTHOG_KEY = Pattern.compile("^[A-Za-z0-9_-]{8,100}$");
     private static final Pattern GA4_ID = Pattern.compile("^G-[A-Z0-9]{4,20}$");
     private static final Pattern EMAIL =
             Pattern.compile("^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\\.[A-Za-z]{2,24}$");
@@ -45,11 +51,28 @@ class SiteSettingsController {
     private final FeatureFlags flags;
     private final SysConfig config;
     private final RiskApi risk;
+    private final String posthogHost;
+    private final String posthogKey;
 
-    SiteSettingsController(FeatureFlags flags, SysConfig config, RiskApi risk) {
+    SiteSettingsController(
+            FeatureFlags flags,
+            SysConfig config,
+            RiskApi risk,
+            @Value("${shop.analytics.posthog.browser-host:}") String posthogHost,
+            @Value("${shop.analytics.posthog.browser-key:}") String posthogKey) {
         this.flags = flags;
         this.config = config;
         this.risk = risk;
+        this.posthogHost = POSTHOG_HOST
+                        .matcher(posthogHost == null ? "" : posthogHost.strip())
+                        .matches()
+                ? posthogHost.strip()
+                : null;
+        this.posthogKey = POSTHOG_KEY
+                        .matcher(posthogKey == null ? "" : posthogKey.strip())
+                        .matches()
+                ? posthogKey.strip()
+                : null;
     }
 
     /**
@@ -60,6 +83,8 @@ class SiteSettingsController {
      * @param legalAddress 邮寄地址（一行）；未配置时为 null（页面改为“请通过邮箱联系”）
      * @param challengeProvider 人机验证提供方（TURNSTILE）；未启用为 null（变更 iteration-4 #300）
      * @param challengeSiteKey 人机验证公开站点 key；未启用为 null
+     * @param posthogHost 浏览事件的 PostHog 采集地址（平台 SPI K2）：开关 analytics.posthog.browser 打开且地址、key 都配置时才有，否则为 null（不发送）
+     * @param posthogKey PostHog 公开项目 key（同上）
      */
     record SiteSettingsResponse(
             boolean legalPages,
@@ -72,13 +97,17 @@ class SiteSettingsController {
             boolean consentBannerEnabled,
             String consentTitle,
             String consentBody,
-            String consentTextVersion) {}
+            String consentTextVersion,
+            String posthogHost,
+            String posthogKey) {}
 
     @Operation(summary = "买家站运行时设置：法律页面开关、GA4 衡量 ID 与法律页面主体信息（公开，CDN 60 秒）")
     @GetMapping("/settings")
     ResponseEntity<SiteSettingsResponse> settings() {
         String id = config.getString(GA4_ID_CONFIG, "").trim();
         RiskApi.ChallengeConfig challenge = risk.challengeConfig();
+        boolean posthogOn =
+                posthogHost != null && posthogKey != null && flags.isOn(POSTHOG_BROWSER_FLAG, FlagContext.empty());
         SiteSettingsResponse body = new SiteSettingsResponse(
                 flags.isOn(LEGAL_PAGES_FLAG, FlagContext.empty()),
                 GA4_ID.matcher(id).matches() ? id : null,
@@ -90,7 +119,9 @@ class SiteSettingsController {
                 config.getBoolean("site.consent.banner-enabled", true),
                 blankToNull(config.getString("site.consent.title", "")),
                 blankToNull(config.getString("site.consent.body", "")),
-                blankToNull(config.getString("site.consent.text-version", "cookie-v1")));
+                blankToNull(config.getString("site.consent.text-version", "cookie-v1")),
+                posthogOn ? posthogHost : null,
+                posthogOn ? posthogKey : null);
         return ResponseEntity.ok().cacheControl(PUBLIC_60S).body(body);
     }
 

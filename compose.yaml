@@ -124,6 +124,18 @@ x-backend: &backend
     ANTHROPIC_BASE_URL: ${ANTHROPIC_BASE_URL:-http://claude-mock:12114}
     ANTHROPIC_API_KEY_REF: ${ANTHROPIC_API_KEY_REF:-env:ANTHROPIC_MOCK_API_KEY}
     ANTHROPIC_MOCK_API_KEY: mock_anthropic_key
+    # 漏斗事件（平台 SPI 计划 K2）：PostHog 项目到位前服务端转发与漏斗查询指向本地模拟服务 posthog-mock，key 引用指向下面的占位值（不是密钥）；
+    # 到位后设 POSTHOG_HOST=https://us.i.posthog.com、POSTHOG_PROJECT_KEY_REF=secret:<环境>/posthog/project-key、
+    # POSTHOG_PERSONAL_KEY_REF=secret:<环境>/posthog/personal-key、POSTHOG_PROJECT_ID，并在仓库外的 secrets 文件里放 SHOP_SECRET_<环境>_POSTHOG_*。
+    # 浏览器直发的主机与项目 key（公开 key）由 POSTHOG_BROWSER_HOST / POSTHOG_BROWSER_KEY 给，任一为空时买家站不加载。开关 analytics.posthog* 默认关闭
+    POSTHOG_HOST: ${POSTHOG_HOST:-http://posthog-mock:12115}
+    POSTHOG_PROJECT_KEY_REF: ${POSTHOG_PROJECT_KEY_REF:-env:POSTHOG_MOCK_PROJECT_KEY}
+    POSTHOG_MOCK_PROJECT_KEY: phc_mock_project_key
+    POSTHOG_PERSONAL_KEY_REF: ${POSTHOG_PERSONAL_KEY_REF:-env:POSTHOG_MOCK_PERSONAL_KEY}
+    POSTHOG_MOCK_PERSONAL_KEY: phx_mock_personal_key
+    POSTHOG_PROJECT_ID: ${POSTHOG_PROJECT_ID:-1}
+    POSTHOG_BROWSER_HOST: ${POSTHOG_BROWSER_HOST:-}
+    POSTHOG_BROWSER_KEY: ${POSTHOG_BROWSER_KEY:-}
     # 渠道熔断紧急开关与事件监听并发上限（0 = 连接池的一半），变更 iteration-5 #450、#454
     CHANNEL_BREAKER_ENABLED: ${CHANNEL_BREAKER_ENABLED:-true}
     EVENT_LISTENER_CONCURRENCY: ${EVENT_LISTENER_CONCURRENCY:-0}
@@ -164,6 +176,8 @@ x-backend: &backend
     paypal-mock:
       condition: service_started
     claude-mock:
+      condition: service_started
+    posthog-mock:
       condition: service_started
   restart: unless-stopped
   profiles: [app]
@@ -316,6 +330,17 @@ services:
       context: deploy/docker/claude-mock
     ports: ["127.0.0.1:${CLAUDE_MOCK_HOST_PORT:-12114}:12114"]
     mem_limit: ${CLAUDE_MOCK_MEM_LIMIT:-96m}
+
+  # PostHog 本地模拟服务（deploy/docker/posthog-mock，Node 标准库，状态在内存；平台 SPI 计划 K2）：分析接入包 analytics-posthog 与买家站浏览事件在
+  # PostHog 项目到位前对接它——POST /batch/ 等采集端点（按 uuid 去重）、漏斗查询 /api/projects/{id}/query/；GET /_received 查看收到的事件，
+  # POST /_mock/fault 注入故障。与 claude-mock 一样不挂 profile；本机浏览器经宿主端口直发
+  posthog-mock:
+    restart: unless-stopped
+    image: shop-posthog-mock:local
+    build:
+      context: deploy/docker/posthog-mock
+    ports: ["127.0.0.1:${POSTHOG_MOCK_HOST_PORT:-12115}:12115"]
+    mem_limit: ${POSTHOG_MOCK_MEM_LIMIT:-96m}
 
   # 部署前的一次性迁移任务（工程与交付规范 §5）
   migrate:
