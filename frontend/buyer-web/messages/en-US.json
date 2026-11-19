@@ -1589,6 +1589,24 @@
       "labelCreatedWaitingForPickup": " · Label created, waiting for pickup",
       "delivered": "Delivered {deliveredAt}",
       "trackingHistory": "Tracking history"
+    },
+    "sourceSurvey": {
+      "question": "How did you hear about us?",
+      "answers": {
+        "PINTEREST": "Pinterest",
+        "INSTAGRAM": "Instagram",
+        "FACEBOOK": "Facebook",
+        "TIKTOK": "TikTok",
+        "GOOGLE": "Google search",
+        "FRIEND": "A friend",
+        "OTHER": "Other"
+      },
+      "otherLabel": "Tell us where (optional)",
+      "otherHint": "Please don''t include your email or phone number.",
+      "submit": "Submit",
+      "skip": "Skip",
+      "thanks": "Thanks for letting us know.",
+      "failed": "We couldn''t save your answer. Please try again."
     }
   },
   "ui": {

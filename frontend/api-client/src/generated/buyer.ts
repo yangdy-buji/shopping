@@ -1951,6 +1951,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/orders/{orderNo}/source-survey": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 支付后来源问卷是否应展示（同一父单只问一次） */
+        get: operations["sourceSurveyStatus"];
+        put?: never;
+        /** 回答或跳过（SKIPPED）支付后来源问卷；答案写到父单下每个子单，再次提交 ANA_SURVEY_ANSWERED */
+        post: operations["sourceSurveyAnswer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/orders/{orderNo}/tracking": {
         parameters: {
             query?: never;
@@ -4394,6 +4412,15 @@ export interface components {
             /** Format: date-time */
             boundAt?: string;
             provider?: string;
+        };
+        SourceSurveyRequest: {
+            answer?: string;
+            otherText?: string;
+        };
+        SourceSurveyResponse: {
+            answer?: string;
+            parentOrderNo?: string;
+            show?: boolean;
         };
         SpecOptionResponse: {
             effectivePrice?: {
@@ -7558,6 +7585,56 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["RebuyResponse"];
+                };
+            };
+        };
+    };
+    sourceSurveyStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SourceSurveyResponse"];
+                };
+            };
+        };
+    };
+    sourceSurveyAnswer: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                orderNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceSurveyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SourceSurveyResponse"];
                 };
             };
         };

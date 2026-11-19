@@ -15,7 +15,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 同一 Key 不同请求体 422。没有带 Key 时照常执行。用于会合并数量的加购；结算提交以 submitToken、操作列表以 version 与 lineKey 天然幂等。
  */
 @Component
-class BuyerIdempotency {
+public class BuyerIdempotency {
 
     private final IdempotencyStore store;
     private final JsonMapper json;
@@ -25,7 +25,7 @@ class BuyerIdempotency {
         this.json = json;
     }
 
-    <T> T run(String caller, String endpoint, String clientKey, Object body, Class<T> type, Supplier<T> action) {
+    public <T> T run(String caller, String endpoint, String clientKey, Object body, Class<T> type, Supplier<T> action) {
         if (clientKey == null || clientKey.isBlank()) {
             return action.get();
         }

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { TrackEvent } from "@/components/consent/track-event";
+import { SourceSurvey } from "@/components/survey/source-survey";
 import { ErrorState, PageSkeleton } from "@/components/ui/states";
 import { orderParams } from "@/lib/analytics";
 import { isZeroAmount, tradeApi, type PaymentResult } from "@/lib/trade";
@@ -55,6 +56,8 @@ export function PaymentResultView({ parent }: { parent: string }) {
           <p className="text-sm text-ink-muted">{tr("weveEmailedYourOrderConfirmation")}</p>
         </div>
       )}
+      {/* 支付后自报来源问卷（平台 SPI 计划 K3）：一个父单只问一次，用第一个子单号作答，答案写到每个子单 */}
+      {result.status === "SUCCEEDED" && firstOrder && <SourceSurvey orderNo={firstOrder} />}
       {result.status === "PROCESSING" && (
         <div role="status">
           {/* 零元单（变更 iteration-5 #781）：没有付款，支付已内部记“无需支付”、订单推进中 */}

@@ -298,6 +298,9 @@ analytics:
   - ana_link_click_hourly
   - ana_order_anon
   - ana_order_attribution
+  - ana_order_survey
+  - ana_daily_channel_stats
+  - ana_order_package
 supply:
   - supply_supplier
   - supply_connection

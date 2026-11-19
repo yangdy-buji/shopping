@@ -759,6 +759,203 @@
         ]
       }
     },
+    "/api/admin/v1/analytics/channels": {
+      "get": {
+        "operationId": "analyticsChannels",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "model",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "level",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChannelRowResponse"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "按渠道 / 活动 / 帖子汇总的点击、访问、订单、销售额、毛利与新客",
+        "tags": [
+          "admin-analytics"
+        ]
+      }
+    },
+    "/api/admin/v1/analytics/daily": {
+      "get": {
+        "operationId": "analyticsDaily",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "model",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DailyPointResponse"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "每日合计（折线），没有数据的日期为 0",
+        "tags": [
+          "admin-analytics"
+        ]
+      }
+    },
+    "/api/admin/v1/analytics/funnel": {
+      "get": {
+        "operationId": "analyticsFunnel",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunnelResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "交易漏斗（PostHog 每日拉取；未接入时 connected = false）",
+        "tags": [
+          "admin-analytics"
+        ]
+      }
+    },
+    "/api/admin/v1/analytics/self-reported": {
+      "get": {
+        "operationId": "analyticsSelfReported",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SelfReportedRowResponse"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "支付后自报来源与自动归因（最后一次非直接访问）并排",
+        "tags": [
+          "admin-analytics"
+        ]
+      }
+    },
     "/api/admin/v1/analytics/short-links": {
       "get": {
         "operationId": "analyticsListShortLinks",
@@ -18729,6 +18926,50 @@
           "newPassword"
         ]
       },
+      "ChannelRowResponse": {
+        "type": "object",
+        "properties": {
+          "campaign": {
+            "type": "string"
+          },
+          "clicks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "content": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "margin": {
+            "type": "string"
+          },
+          "marginOrders": {
+            "type": "string"
+          },
+          "medium": {
+            "type": "string"
+          },
+          "newCustomers": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "orders": {
+            "type": "string"
+          },
+          "revenue": {
+            "type": "string"
+          },
+          "sessions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      },
       "Children": {
         "type": "object",
         "properties": {
@@ -20563,6 +20804,29 @@
           }
         }
       },
+      "DailyPointResponse": {
+        "type": "object",
+        "properties": {
+          "clicks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "orders": {
+            "type": "string"
+          },
+          "revenue": {
+            "type": "string"
+          },
+          "sessions": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "DashBizIdentity": {
         "type": "object",
         "properties": {
@@ -21535,6 +21799,32 @@
             "format": "int32"
           },
           "status": {
+            "type": "string"
+          }
+        }
+      },
+      "FunnelResponse": {
+        "type": "object",
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FunnelStepResponse"
+            }
+          }
+        }
+      },
+      "FunnelStepResponse": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "step": {
             "type": "string"
           }
         }
@@ -28900,6 +29190,24 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "SelfReportedRowResponse": {
+        "type": "object",
+        "properties": {
+          "answer": {
+            "type": "string"
+          },
+          "autoSource": {
+            "type": "string"
+          },
+          "orders": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "revenue": {
+            "type": "string"
           }
         }
       },

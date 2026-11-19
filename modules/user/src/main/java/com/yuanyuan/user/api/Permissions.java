@@ -128,6 +128,9 @@ public final class Permissions {
     /** 短链管理（创建、停用、查看点击；平台 SPI 计划 K1，菜单与预置角色授权在 K3）。 */
     public static final String ANALYTICS_LINK = "analytics:link";
 
+    /** 流量分析报表（按渠道、活动、帖子看点击、访问、订单、销售额、毛利与新客，自报来源与漏斗；平台 SPI 计划 K3）。 */
+    public static final String ANALYTICS_READ = "analytics:read";
+
     /** 查看「平台配置 → 扩展与接入」：SPI 包状态与调用统计、业务身份树与合并后的配置（平台 SPI 计划 R6，变更 platform-spi #275）。 */
     public static final String SPI_READ = "spi:read";
 
@@ -190,6 +193,7 @@ public final class Permissions {
             new Definition(TRADE_ORDER_OPERATE, "订单运营操作", false),
             new Definition(REPORT_DASHBOARD, "工作台经营指标", true),
             new Definition(ANALYTICS_LINK, "短链管理", false),
+            new Definition(ANALYTICS_READ, "流量分析", false),
             new Definition(SPI_READ, "扩展与接入查看", true),
             new Definition(SPI_MANAGE, "扩展包启停", true),
             new Definition(BIZ_IDENTITY_MANAGE, "业务身份维护", true),
