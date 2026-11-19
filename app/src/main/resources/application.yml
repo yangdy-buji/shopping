@@ -289,12 +289,15 @@ shop:
               stub:
                 connection: support-stub
       # 自营直发（平台 SPI 计划 S4）：货源提供方。供应链按采购单上记录的提供方与连接定向调用（不按这里选），这里登记的是身份允许的提供方，
-      # 也是后台「扩展与接入」合并配置的展示来源；CJ 在 S5 加到 manual 之前。人工供应商无外部系统，连接只用于运行时登记（#321）
+      # 也是后台「扩展与接入」合并配置的展示来源。人工供应商无外部系统，连接只用于运行时登记（#321）。CJ（S5）：只有后台登记了 CJ 供应商与
+      # cj-main 连接、打开 supply.* 开关后才会被调用；接入包 supply-cj 非关键，加载失败时提交循环按包不可用退避
       "[dropship.self.vsmall.2c]":
         capabilities:
           supply:
-            providers: [manual]
+            providers: [cj, manual]
             settings:
+              cj:
+                connection: cj-main
               manual:
                 connection: manual-main
     # 连接（M5）：取值与 shop.channel.stripe.* / shop.channel.paypal.* 同源——凭证引用直接读旧配置的同一属性（env: 按 Spring 属性名取值，
@@ -356,6 +359,24 @@ shop:
       manual-3:
         provider: manual
         environment: LIVE
+      # CJdropshipping（S5）：API Key 与 openId（webhook 验签密钥）只经凭证引用取，缺省 secret:<环境>/cj/api-key、open-id（部署时注入
+      # SHOP_SECRET_<环境>_CJ_API_KEY / _OPEN_ID）；dev / staging 用 compose 的 cj-mock（CJ_BASE_URL、占位引用见 compose.yaml）。
+      # qps 按账号等级（Free 1、Plus 2、Prime 4、Advanced 6）；daily-points 只作展示，积分经运行时 CallBudget 申请（统一计量卡 R7 接入前不限）；
+      # logistic-name 为空时取报价最便宜且不超过 max-delivery-days 天的物流方式。预发与生产必须是不同的 CJ 账号（每个 webhook 主题只能登记一个回调）
+      cj-main:
+        provider: cj
+        environment: ${CJ_ENVIRONMENT:SANDBOX}
+        credentials:
+          apiKey: ${CJ_API_KEY_REF:secret:${shop.env}/cj/api-key}
+          openId: ${CJ_OPEN_ID_REF:secret:${shop.env}/cj/open-id}
+        settings:
+          base-url: ${CJ_BASE_URL:https://developers.cjdropshipping.com/api2.0/v1}
+          qps: ${CJ_QPS:1}
+          daily-points: ${CJ_DAILY_POINTS:50000}
+          sandbox: ${CJ_SANDBOX:false}
+          logistic-name: ${CJ_LOGISTIC_NAME:}
+          max-delivery-days: ${CJ_MAX_DELIVERY_DAYS:10}
+          relay-email: ${CJ_RELAY_EMAIL:}
       smtp-main:
         provider: smtp
         environment: ${MAIL_ENVIRONMENT:SANDBOX}
