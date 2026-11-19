@@ -948,6 +948,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/catalog/feeds/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Google Merchant Center 商品 feed（买家站 /feeds/{name} 回源）
+         * @description name 只接受 google-merchant.xml；文件由 worker 定期生成写入对象存储。开关 search.merchant-feed 关闭或尚未生成时 404。
+         */
+        get: operations["catalogMerchantFeedFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/catalog/home": {
         parameters: {
             query?: never;
@@ -6087,6 +6107,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["CategoryNode"][];
+                };
+            };
+        };
+    };
+    catalogMerchantFeedFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/xml": string;
                 };
             };
         };

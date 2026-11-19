@@ -65,6 +65,14 @@ public interface SearchCatalogSource {
         return java.util.Optional.empty();
     }
 
+    /**
+     * 商品 feed 数据（平台 SPI 计划 K4）：按 offer 取，任意状态都返回（下架的 offer 要在 feed 里标缺货）；
+     * offer 不存在或还没绑定产品的不在结果里。最多 200 个。
+     */
+    default List<OfferForFeed> offersForFeed(Collection<Long> offerIds) {
+        return List.of();
+    }
+
     /** 前台类目全部启用节点（扁平列表，parentId 为空是一级类目），按 sort 升序。 */
     List<FrontendCategory> frontendCategories();
 
@@ -150,4 +158,45 @@ public interface SearchCatalogSource {
      */
     record FrontendCategory(
             long id, Long parentId, String name, String slug, String image, int sort, List<Long> backendCategoryIds) {}
+
+    /**
+     * 商品 feed 用的 offer 视图（K4）。
+     *
+     * @param offerStatus ON_SHELF 以外都视为不可售
+     * @param productStatus ACTIVE / RETIRED / BLOCKED 等
+     * @param productType GOODS / SERVICE / VIRTUAL
+     * @param sellable cap_flags 第 2 位未置位
+     * @param recurring 订阅类计费（按期扣款）
+     * @param title 产品标题 + 规格后缀
+     * @param description 卖点（bullet points）拼成的文本，没有为空
+     * @param image 主图 URL
+     * @param gtin offer 上的 GTIN（未校验）
+     * @param condition NEW / REFURBISHED / USED
+     * @param ageRestricted 合规信息里有年龄限制
+     * @param categoryPathNames 后台类目路径名（根到叶）
+     * @param familySlug 款式 slug（详情页 /p/{familySlug}-{familyId}）
+     */
+    record OfferForFeed(
+            long offerId,
+            long productId,
+            long familyId,
+            String familySlug,
+            String offerStatus,
+            String productStatus,
+            String productType,
+            FulfillmentType fulfillmentType,
+            boolean giftOnly,
+            boolean searchable,
+            boolean sellable,
+            boolean priceHidden,
+            boolean recurring,
+            String title,
+            String description,
+            String image,
+            String gtin,
+            String brandName,
+            String modelNumber,
+            String condition,
+            boolean ageRestricted,
+            List<String> categoryPathNames) {}
 }

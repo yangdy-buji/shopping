@@ -101,3 +101,12 @@ config（只读）、product（PriceQueryApi、OfferInternalApi、ProductBuyerAp
 ## 活动商品筛选（变更 iteration-5 #760）
 - `SearchQuery.promotionId`：`SearchService` 经营销 `PromotionQueryApi.qualifyingScope` 取生效活动范围，转成 `domain.PromotionScopeFilter`（与营销 ScopeMatcher 同口径：卖家、履约类型、排除优先、包含取并集、不圈品为全店、圈的 offer 全下架时 match_none），`ItemSearcher` 渲染为一个 bool 子句，置顶 / 主查询 / 减词重试都带；`DegradedSearch` 用同一 `matches`。活动未生效或不存在 → 空结果、`SearchResultView.promotion` 为空；不计查询统计。不改索引映射
 - 测试：`application/SearchPromotionFilterTest`、`DegradedSearchTest`、`infrastructure/ItemSearcherTest`；app `SearchCmsIntegrationTest#promotionFilterReturnsOnlyQualifyingItems`
+
+## 平台 SPI K4：Google Merchant Center 商品 feed（变更 platform-spi #440–#447）
+- 与 sitemap 同一链路：`MerchantFeedListener`（消费者 search.merchant-feed：ProductChanged / OfferChanged / PriceChanged / StockChanged）→ `MerchantFeedService` 维护 `merchant_feed_item`（按 offer，V202612229314）→ worker `search.merchant-feed-generate`（每小时第 37 分，`shop.search.merchant-feed.cron`）逐条回查后写对象存储 `feeds/google-merchant.xml` → `SearchApi.merchantFeedFile`（只接受 google-merchant.xml）→ web-buyer `GET /api/buyer/v1/catalog/feeds/{name}` → 买家站 `/feeds/google-merchant.xml`
+- 判定 `MerchantFeedRules`（纯函数）：只收实物、GOODS、非赠品、可搜索、不隐藏价格、非订阅、无年龄限制、有价格 / 标题 / 主图的 offer，其余记 excluded_reason；下架、停售、拒绝可售、无货 → out_of_stock；下架 / 停售超过 30 天移除；链接 `/p/{familySlug}-{familyId}?v={offerId}&utm_source=google_shopping&utm_medium=feed&utm_campaign=…`；GTIN 校验 `domain/Gtins`，无 GTIN 且无「品牌 + 型号」→ identifier_exists = no，品牌缺省为店铺品牌
+- 端口：`SearchCatalogSource.offersForFeed`（任意状态的 offer，经 `OfferInternalApi.batchGetOfferSnapshot` + `getProductsForIndex`）；价格 `PriceQueryApi.getEffectivePrices`（WEB、数量 1），库存 `StockQueryApi.batchGetStock`
+- 开关 `search.merchant-feed`（默认 0；关闭时监听直接返回、不登记消费不写表、生成跳过、出口 404）；sys_config `search.merchant-feed.store-brand`（vsmall）、`search.merchant-feed.utm-campaign`（gmc_free_listings）；`search.merchant-feed-reconcile` 每日 03:25 LA 补漏与清理；两个任务都可手动执行
+- 不输出运费（Merchant Center 账号级配置）、google_product_category、item_group_id；不调用 Google API
+- 归属的表追加：`merchant_feed_item`
+- 测试：`domain/MerchantFeedXmlTest`（规则文件 `src/test/resources/merchant-feed/rules.json` + 独立 DOM 校验器 `MerchantFeedValidator`）、`application/MerchantFeedRulesTest`；app `MerchantFeedIntegrationTest`（真实商品链路，内存对象存储）

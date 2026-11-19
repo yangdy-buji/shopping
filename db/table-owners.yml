@@ -139,6 +139,7 @@ search:
   - search_suggest_term
   - search_query_stat
   - sitemap_entry
+  - merchant_feed_item
   - cms_page
   - cms_page_version
 trade:

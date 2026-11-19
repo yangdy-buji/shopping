@@ -298,6 +298,21 @@ class CatalogController {
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
+    @Operation(
+            operationId = "catalogMerchantFeedFile",
+            summary = "Google Merchant Center 商品 feed（买家站 /feeds/{name} 回源）",
+            description = "name 只接受 google-merchant.xml；文件由 worker 定期生成写入对象存储。开关 search.merchant-feed 关闭或尚未生成时 404。")
+    @GetMapping(value = "/feeds/{name}", produces = MediaType.APPLICATION_XML_VALUE)
+    ResponseEntity<byte[]> merchantFeed(@PathVariable String name) {
+        return search.merchantFeedFile(name)
+                .map(bytes -> ResponseEntity.ok()
+                        .cacheControl(CacheControl.maxAge(Duration.ofSeconds(0))
+                                .cachePublic()
+                                .sMaxAge(Duration.ofHours(1)))
+                        .body(bytes))
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
     static Map<Long, List<Long>> attrs(List<String> raw) {
         Map<Long, List<Long>> out = new LinkedHashMap<>();
         if (raw == null) {

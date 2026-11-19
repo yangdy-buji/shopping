@@ -1,0 +1,16 @@
+{
+  "_source": "Google Merchant Center 商品数据规范（Product data specification，support.google.com/merchants/answer/7052112）中本 feed 用到的字段；平台 SPI 计划 K4。",
+  "channelRequired": ["title", "link", "description"],
+  "itemRequired": ["g:id", "title", "description", "link", "g:image_link", "g:availability", "g:price", "g:condition", "g:brand"],
+  "maxLength": { "g:id": 50, "title": 150, "description": 5000, "g:brand": 70, "g:mpn": 70, "g:product_type": 750 },
+  "enums": {
+    "g:availability": ["in_stock", "out_of_stock", "preorder", "backorder"],
+    "g:condition": ["new", "refurbished", "used"],
+    "g:identifier_exists": ["yes", "no"]
+  },
+  "pricePattern": "^\\d+\\.\\d{2} [A-Z]{3}$",
+  "priceFields": ["g:price", "g:sale_price"],
+  "httpsFields": ["link", "g:image_link"],
+  "gtinPattern": "^(\\d{8}|\\d{12}|\\d{13}|\\d{14})$",
+  "linkMustContain": ["utm_source=google_shopping", "utm_medium=feed"]
+}

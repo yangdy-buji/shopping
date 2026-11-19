@@ -42,6 +42,7 @@ public class ProductCatalogSource implements SearchCatalogSource {
 
     static final long CAP_NOT_SEARCHABLE = 1L;
     static final long CAP_HIDE_PRICE = 1L << 3;
+    static final long CAP_NOT_SELLABLE = 1L << 2;
     private static final int MAX_BATCH = 200;
 
     private final OfferInternalApi offers;
@@ -172,6 +173,74 @@ public class ProductCatalogSource implements SearchCatalogSource {
 
     static AttrValue toAttr(IndexAttrValue a) {
         return new AttrValue(a.attrId(), a.attrName(), a.valueId(), a.value(), a.number());
+    }
+
+    @Override
+    public List<OfferForFeed> offersForFeed(Collection<Long> offerIds) {
+        if (offerIds == null || offerIds.isEmpty()) {
+            return List.of();
+        }
+        List<Long> ids = offerIds.stream().distinct().toList();
+        if (ids.size() > MAX_BATCH) {
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "search.productBatchLimit"));
+        }
+        List<OfferSnapshotView> snapshots = offers.batchGetOfferSnapshot(ids);
+        if (snapshots.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, ProductIndexView> products = new HashMap<>();
+        offers.getProductsForIndex(snapshots.stream()
+                        .map(OfferSnapshotView::productId)
+                        .distinct()
+                        .toList())
+                .forEach(p -> products.put(p.productId(), p));
+        List<OfferForFeed> out = new ArrayList<>();
+        for (OfferSnapshotView o : snapshots) {
+            ProductIndexView p = products.get(o.productId());
+            if (p != null) {
+                out.add(toFeed(o, p));
+            }
+        }
+        return out;
+    }
+
+    static OfferForFeed toFeed(OfferSnapshotView o, ProductIndexView p) {
+        String suffix = o.titleSuffix() == null || o.titleSuffix().isBlank()
+                ? ""
+                : " " + o.titleSuffix().strip();
+        String description = p.bulletPoints() == null
+                ? null
+                : String.join(
+                        "\n",
+                        p.bulletPoints().stream()
+                                .filter(b -> b != null && !b.isBlank())
+                                .map(String::strip)
+                                .toList());
+        return new OfferForFeed(
+                o.offerId(),
+                o.productId(),
+                o.familyId(),
+                p.familySlug(),
+                o.offerStatus() == null ? null : o.offerStatus().name(),
+                p.status() == null ? null : p.status().name(),
+                o.productType() == null ? null : o.productType().name(),
+                o.fulfillmentType(),
+                o.giftOnly(),
+                (o.capFlags() & CAP_NOT_SEARCHABLE) == 0,
+                (o.capFlags() & CAP_NOT_SELLABLE) == 0,
+                (o.capFlags() & CAP_HIDE_PRICE) != 0,
+                o.billingMode() == com.yuanyuan.product.api.BillingMode.RECURRING,
+                (o.title() == null ? "" : o.title().strip()) + suffix,
+                description == null || description.isBlank() ? null : description,
+                o.image() != null && !o.image().isBlank() ? o.image() : p.mainImage(),
+                o.gtin(),
+                p.brandName(),
+                p.modelNumber(),
+                o.condition() == null ? null : o.condition().name(),
+                o.compliance() != null && o.compliance().ageRestricted() != null,
+                p.categoryPathNames() == null ? List.of() : List.copyOf(p.categoryPathNames()));
     }
 
     @Override
