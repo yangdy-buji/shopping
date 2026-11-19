@@ -195,6 +195,17 @@ public class PurchaseOrderRepository {
                 .list();
     }
 
+    /** 某提供方在给定状态下的采购单（人工采购单工作台，S4），新的在前。 */
+    public List<PoRow> listByProvider(String providerCode, Collection<String> statuses, int limit) {
+        return jdbc.sql("SELECT " + PO_COLS + " FROM supply_purchase_order WHERE provider_code = :p AND status IN (:st)"
+                        + " ORDER BY created_at DESC, id DESC LIMIT :limit")
+                .param("p", providerCode)
+                .param("st", statuses)
+                .param("limit", limit)
+                .query(PurchaseOrderRepository::po)
+                .list();
+    }
+
     /** 提交循环到期的采购单 id（未被租约占用）。 */
     public List<Long> dueForSubmit(Collection<String> statuses, Instant now, int limit) {
         return jdbc.sql("SELECT id FROM supply_purchase_order WHERE status IN (:st) AND next_attempt_at <= :now"

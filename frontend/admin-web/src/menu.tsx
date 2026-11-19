@@ -8,6 +8,7 @@ import {
   CustomerServiceOutlined,
   AccountBookOutlined,
   ApiOutlined,
+  DeploymentUnitOutlined,
 } from "@ant-design/icons";
 import type { ReactNode } from "react";
 import { t } from "./i18n";
@@ -93,6 +94,15 @@ export const MENU: MenuNode[] = [
       { key: "service-catalog", label: t("服务商品配置"), path: "/fulfillment/service-catalog", permission: "product:offer" },
       { key: "work-orders", label: t("服务工单"), path: "/fulfillment/work-orders", permission: "fulfillment:service:dispatch" },
       { key: "technician", label: t("技师工单"), path: "/fulfillment/technician", permission: "fulfillment:service:technician" },
+    ],
+  },
+  {
+    // 平台 SPI 计划 S4（变更 platform-spi #350–#369）；S8 在本组追加货源、绑定、采购单看板、异常工单与连接健康
+    key: "supply",
+    label: t("供应链"),
+    icon: <DeploymentUnitOutlined />,
+    children: [
+      { key: "supply-manual-orders", label: t("人工采购单"), path: "/supply/manual-orders", permission: "supply:operate" },
     ],
   },
   {

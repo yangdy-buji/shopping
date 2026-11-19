@@ -44,7 +44,11 @@ public enum SupplyError implements ErrorCode {
             ErrorCategory.UNAVAILABLE, "The supplier catalog is unavailable right now. Try again later."),
     SUP_EXCEPTION_NOT_FOUND(ErrorCategory.NOT_FOUND, "The supply exception was not found."),
     /** 工单状态不允许该操作（已处理或被别人认领）。 */
-    SUP_EXCEPTION_STATUS(ErrorCategory.CONFLICT, "The supply exception cannot be handled in its current status.");
+    SUP_EXCEPTION_STATUS(ErrorCategory.CONFLICT, "The supply exception cannot be handled in its current status."),
+    /** 人工采购单录入未开通（开关 supply.manual 关闭；平台 SPI 计划 S4）。 */
+    SUP_MANUAL_DISABLED(ErrorCategory.BUSINESS_RULE, "Manual purchase order entry is not enabled."),
+    /** 人工采购单当前状态不允许该录入（如未受理就录运单号、已受理后再拒单、接单时供应商订单号与已录入的不同）。 */
+    SUP_MANUAL_STATUS(ErrorCategory.CONFLICT, "The purchase order cannot be updated in its current status.");
 
     private final ErrorCategory category;
     private final String message;
