@@ -20,6 +20,7 @@
 - **库存**：虚拟仓可售数只经 `StockManageApi.syncSupplierAvailable` 写（每个绑定单独 REQUIRES_NEW 事务），报告数 = ⌊货源合计 ÷ pack_qty⌋；库存模块不订阅供应链事件。
 - **个人信息**：收件信息只以密文存 `ship_to_enc`（另存州与邮编前 3 位）；收件箱报文密文存库；日志、事件、调用轨迹不带收件信息。
 - **人工供应商（S4，提供方 `manual`，接入包 `plugins/shop-plugin-supply-manual`）**：包无状态，运营录入经续传状态带回——`ManualFulfillmentService` 把 `{"stage":"ACCEPTED_BY_OPERATOR","extOrderId","actualTotal","currency"}` / `{"stage":"REJECTED_BY_OPERATOR","reasonCode"}`（扁平 JSON、值全是字符串，写入前校验，格式与包的 `ManualState` 两边各写一份）写进采购单并立即到期，再在事务外 `PurchaseOrderSubmitter.process` 续传一次，受理与换源仍只走提交循环与 `PurchaseOrderWriter`。运单录入经 `ShipmentRecorder.record(…, knownCarrierCode)`（平台承运商编码，不经映射）；签收复用 `SupplierEventHandler.delivered`；库存录入经 `SourceStockApplier`（来源键 `manual:<uuid>`）。别的提供方的采购单在录入接口里视为不存在。
+- **CJ（S5，提供方 `cj`，接入包 `plugins/shop-plugin-supply-cj`，platform-spi #362–#369）**：供应商订单 id 变化（`OrderStatusChanged.ref.attributes.previousSupplierOrderId`）或原单被拆走时，`PurchaseOrderRepository.replaceSupplierOrder` 把旧行置 `REPLACED`、新行继承付款信息、采购单 `ext_order_id` 改指新 id（`supply_supplier_order.status` 除 `SupplierOrderStatus` 外还可能是 REPLACED，读这一列不要直接 `valueOf`）；`importFromCatalog` 从变体 attributes `dimsMm` / `hsCode` 取尺寸与 HS 编码。**已知缺口**：预期总额只算货款，CJ 应付含运费，缺省 `supply.po.max-overrun` 会让 CJ 采购单停在 PRICE_ABOVE_MAX（#368，待总控决定）
 - 配置：`shop.supply.webhook-base-url`（compose 取 `PUBLIC_HOOKS_URL`）——Webhook 健康重新登记回调用。
 - 开关（feature_flag，默认关）：`supply.enabled`（总开关：任务跳过、Webhook 404、不再建新采购单）、`supply.po.submit`（提交循环）、`supply.sync`（库存、成本、下架）、`supply.manual`（S4 人工录入，V202612229323）。参数：`supply.po.max-overrun`、`supply.cost.pause-threshold`、`supply.webhook.stale-after`、`supply.po.retry-max-backoff`、`supply.curation.min-stock`（选品校验库存阈值，默认 10）、`supply.curation.max-sla-days`（默认 5）。
 - 连接不共用（S8 platform-spi #391）：一个 `connection_id` 只给一个供应商；人工供应商在部署配置预登记了 `manual-main`、`manual-2`、`manual-3`。
@@ -47,7 +48,7 @@ SupplierStockChanged、SupplierCostChanged、SupplierProductDelisted、PurchaseO
 
 ## 测试
 - 单测：`domain/PurchaseOrderStateMachineTest`（17 条边 + 全组合拒绝）、`domain/SourceRouterTest`、`domain/CurationChecksTest`、`application/PurchaseOrderBoardServiceTest`（S8）、`application/PurchaseOrderWriterTest`（实付分摊、退避、同步请求号）
-- 集成（app）：`SupplyAdminHttpIntegrationTest`（S8 后台接口与角色权限）；`ManualSupplierFlowIntegrationTest`（S4：人工包从 zip 加载、等待人工 → 接单受理 → 运单 → 签收、拒单失败、库存录入、开关）；`SupplyOpsIntegrationTest`（异常工单重试与换源、人工拦截结果、订单对账、库存拉取分层、SLA 与延迟事件、Webhook 健康、健康 api、无目录端口的搜索）；`SupplyCoreIntegrationTest`（内存供应商测试包，每个场景一个连接：结果未知先反查、重复提交只一单、webhook 去重与验签、库存同步虚拟仓、缺货换源与失败、承运商未映射与签收、取消与改址、连接登记校验）
+- 集成（app）：`CjSupplierFlowIntegrationTest`（S5：CJ 包从 zip 加载、对 cj-mock 容器跑通目录入库、下单付款受理、发货、拆单、运单号替换、缺货换源、订单 id 变化、验签去重、结果未知先反查）；`SupplyAdminHttpIntegrationTest`（S8 后台接口与角色权限）；`ManualSupplierFlowIntegrationTest`（S4：人工包从 zip 加载、等待人工 → 接单受理 → 运单 → 签收、拒单失败、库存录入、开关）；`SupplyOpsIntegrationTest`（异常工单重试与换源、人工拦截结果、订单对账、库存拉取分层、SLA 与延迟事件、Webhook 健康、健康 api、无目录端口的搜索）；`SupplyCoreIntegrationTest`（内存供应商测试包，每个场景一个连接：结果未知先反查、重复提交只一单、webhook 去重与验签、库存同步虚拟仓、缺货换源与失败、承运商未映射与签收、取消与改址、连接登记校验）
 
 ## 禁止事项
 - 不在数据库事务里调用接入包；不绕过 `PurchaseOrderWriter` 改采购单状态
