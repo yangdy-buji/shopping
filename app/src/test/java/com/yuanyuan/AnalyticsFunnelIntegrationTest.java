@@ -337,7 +337,8 @@ class AnalyticsFunnelIntegrationTest {
         });
 
         STUB.mode(PosthogApiStub.Mode.OK);
-        jdbc.sql("UPDATE ana_event_outbox SET next_attempt_at = UTC_TIMESTAMP(3) WHERE status = 'PENDING'")
+        jdbc.sql(
+                        "UPDATE ana_event_outbox SET next_attempt_at = UTC_TIMESTAMP(3) - INTERVAL 5 MINUTE WHERE status = 'PENDING'")
                 .update();
         forwardAll();
         assertThat(jdbc.sql("SELECT status FROM ana_event_outbox WHERE name = 'order_submitted' AND biz_no = ?")
@@ -378,8 +379,9 @@ class AnalyticsFunnelIntegrationTest {
     @Order(4)
     void funnelIsConnected() throws Exception {
         // 重新发一次第一位买家的事件到桩（上一用例清空了桩）：直接把 SENT 行改回待发
-        jdbc.sql("UPDATE ana_event_outbox SET status = 'PENDING', next_attempt_at = UTC_TIMESTAMP(3) WHERE user_id = ?"
-                        + " AND status = 'SENT'")
+        jdbc.sql(
+                        "UPDATE ana_event_outbox SET status = 'PENDING', next_attempt_at = UTC_TIMESTAMP(3) - INTERVAL 5 MINUTE WHERE user_id = ?"
+                                + " AND status = 'SENT'")
                 .param(Long.parseLong(userId))
                 .update();
         forwardAll();
