@@ -330,3 +330,9 @@ selection:
   - sel_source_config
   - sel_signal
   - sel_collect_run
+  - sel_topic
+  - sel_topic_signal
+  - sel_candidate
+  - sel_score
+  - sel_ai_run
+  - sel_pipeline_run

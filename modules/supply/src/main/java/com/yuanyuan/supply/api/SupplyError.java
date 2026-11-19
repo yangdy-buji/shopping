@@ -48,7 +48,13 @@ public enum SupplyError implements ErrorCode {
     /** 人工采购单录入未开通（开关 supply.manual 关闭；平台 SPI 计划 S4）。 */
     SUP_MANUAL_DISABLED(ErrorCategory.BUSINESS_RULE, "Manual purchase order entry is not enabled."),
     /** 人工采购单当前状态不允许该录入（如未受理就录运单号、已受理后再拒单、接单时供应商订单号与已录入的不同）。 */
-    SUP_MANUAL_STATUS(ErrorCategory.CONFLICT, "The purchase order cannot be updated in its current status.");
+    SUP_MANUAL_STATUS(ErrorCategory.CONFLICT, "The purchase order cannot be updated in its current status."),
+    /** 供应商没有库存端口（没声明 STOCK_QUERY；平台 SPI 计划 X2，SourceQuoteApi）。 */
+    SUP_STOCK_UNSUPPORTED(ErrorCategory.BUSINESS_RULE, "This supplier does not support stock queries."),
+    /** 供应商没有运费端口（没声明 FREIGHT_QUOTE；平台 SPI 计划 X2，SourceQuoteApi）。 */
+    SUP_QUOTE_UNSUPPORTED(ErrorCategory.BUSINESS_RULE, "This supplier does not support freight quotes."),
+    /** 库存或运费试算暂时不可用（限流、额度用尽、超时、熔断），稍后再试。 */
+    SUP_QUOTE_UNAVAILABLE(ErrorCategory.UNAVAILABLE, "The supplier quote is unavailable right now. Try again later.");
 
     private final ErrorCategory category;
     private final String message;

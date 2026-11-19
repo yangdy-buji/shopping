@@ -136,6 +136,9 @@ class AiModelGatewayIntegrationTest {
         jdbc.sql("""
                         INSERT INTO agt_prompt (id, prompt_code, prompt_version, content_sha256, description, status, created_at, updated_at)
                         VALUES (1, 'n1-test', 1, ?, 'N1 integration test', 'ACTIVE', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))""").param(sha256(content)).update();
+        // 本类按 N1 的 STANDARD = Opus 5.5 单价断言网关的计价、审计与预算；缺省值已按总控决定 X2-3 改为 Sonnet 5.5
+        // （V202612229342，SelectionPipelineIntegrationTest#standardTierDefaultsToSonnet 核对），这里把档位固定回 Opus，断言不变。
+        config("agent.ai.model.standard", "claude-opus-5-5");
     }
 
     @AfterAll
