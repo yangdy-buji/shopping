@@ -294,6 +294,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/agent/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 素材库列表（来源、状态、授权范围筛选） */
+        get: operations["agentAssets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agent/assets/{assetId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 素材详情 */
+        get: operations["agentAsset"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agent/assets/{assetId}/license": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 改授权范围或撤销（涉及版权，写审计；返回不再被授权覆盖的引用） */
+        put: operations["agentAssetSetLicense"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agent/assets/{assetId}/usages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 素材被哪些帖子变体或上架引用 */
+        get: operations["agentAssetUsages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agent/content-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 内容红线检查（违禁词、功效宣称与内容红线；无副作用） */
+        post: operations["agentContentCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/analytics/channels": {
         parameters: {
             query?: never;
@@ -8077,6 +8162,83 @@ export interface components {
             /** Format: int32 */
             minAge?: number;
         };
+        AgtAssetPage: {
+            items?: components["schemas"]["AgtAssetResponse"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        AgtAssetResponse: {
+            assetId?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: int32 */
+            height?: number;
+            /** Format: date-time */
+            licenseExpiresAt?: string;
+            licenseNote?: string;
+            licenseScopes?: string[];
+            productId?: string;
+            s3Key?: string;
+            source?: string;
+            sourceRef?: string;
+            sourceUrl?: string;
+            status?: string;
+            type?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: int32 */
+            usageCount?: number;
+            /** Format: int32 */
+            version?: number;
+            /** Format: int32 */
+            width?: number;
+        };
+        AgtAssetUsage: {
+            assetId?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            refId?: string;
+            refType?: string;
+            usage?: string;
+        };
+        AgtContentCheckRequest: {
+            text?: string;
+        };
+        AgtContentCheckResponse: {
+            passed?: boolean;
+            redLinesApplied?: boolean;
+            /** Format: int32 */
+            ruleVersion?: number;
+            violations?: components["schemas"]["AgtViolation"][];
+        };
+        AgtLicenseChangeResponse: {
+            affected?: components["schemas"]["AgtAssetUsage"][];
+            asset?: components["schemas"]["AgtAssetResponse"];
+        };
+        AgtSetLicenseRequest: {
+            /** Format: date-time */
+            licenseExpiresAt?: string;
+            licenseNote?: string;
+            licenseScopes?: string[];
+            revoked?: boolean;
+            /** Format: int32 */
+            version?: number;
+        };
+        AgtViolation: {
+            code?: string;
+            /** Format: int32 */
+            end?: number;
+            matched?: string;
+            message?: string;
+            messageKey?: string;
+            ruleCode?: string;
+            /** Format: int32 */
+            start?: number;
+        };
         ApiKeyItem: {
             /** Format: date-time */
             createdAt?: string;
@@ -14281,6 +14443,130 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AfsResult"];
+                };
+            };
+        };
+    };
+    agentAssets: {
+        parameters: {
+            query?: {
+                source?: string;
+                status?: string;
+                scope?: string;
+                productId?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AgtAssetPage"];
+                };
+            };
+        };
+    };
+    agentAsset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assetId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AgtAssetResponse"];
+                };
+            };
+        };
+    };
+    agentAssetSetLicense: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                assetId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgtSetLicenseRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AgtLicenseChangeResponse"];
+                };
+            };
+        };
+    };
+    agentAssetUsages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assetId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AgtAssetUsage"][];
+                };
+            };
+        };
+    };
+    agentContentCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgtContentCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AgtContentCheckResponse"];
                 };
             };
         };

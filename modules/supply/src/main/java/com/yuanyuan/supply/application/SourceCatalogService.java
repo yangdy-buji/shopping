@@ -1,8 +1,10 @@
 package com.yuanyuan.supply.application;
 
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.events.supply.SourceProductImported;
 import com.yuanyuan.spi.SpiException;
 import com.yuanyuan.spi.supply.CatalogPage;
 import com.yuanyuan.spi.supply.CatalogPort;
@@ -28,8 +30,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /** {@link SourceCatalogApi} 的实现（登记、查看、选品审核）。 */
@@ -53,6 +58,8 @@ class SourceCatalogService implements SourceCatalogApi {
     private final SupplySettings settings;
     private final IdGenerator ids;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
+    private final TransactionTemplate tx;
 
     SourceCatalogService(
             CatalogRepository catalog,
@@ -60,13 +67,17 @@ class SourceCatalogService implements SourceCatalogApi {
             SupplierCalls calls,
             SupplySettings settings,
             IdGenerator ids,
-            Clock clock) {
+            Clock clock,
+            ApplicationEventPublisher events,
+            PlatformTransactionManager txManager) {
         this.catalog = catalog;
         this.suppliers = suppliers;
         this.calls = calls;
         this.settings = settings;
         this.ids = ids;
         this.clock = clock;
+        this.events = events;
+        this.tx = new TransactionTemplate(txManager);
     }
 
     // ---------------------------------------------------------------- 目录搜索与拉取
@@ -123,7 +134,8 @@ class SourceCatalogService implements SourceCatalogApi {
         ConnectionRow conn = connection(s);
         Optional<SourceProduct> found = catalogCall(s, conn, (port, ctx) -> port.getProduct(ctx, extProductId));
         SourceProduct p = found.orElseThrow(() -> new BizException(SupplyError.SUP_SOURCE_PRODUCT_NOT_FOUND));
-        return importProduct(new ImportSourceProductCommand(
+        // 目录调用在事务外；登记经事务模板（自调用不经代理，G1 的 SourceProductImported 须在事务里发布才会登记投递）
+        ImportSourceProductCommand cmd = new ImportSourceProductCommand(
                 supplierId,
                 p.sourceProductId(),
                 p.title(),
@@ -139,7 +151,9 @@ class SourceCatalogService implements SourceCatalogApi {
                                 null,
                                 v.cost()))
                         .toList(),
-                operatorId));
+                operatorId,
+                p.images().stream().map(java.net.URI::toString).toList());
+        return tx.execute(st -> importProduct(cmd));
     }
 
     /** 经目录端口调用；没有目录端口为 SUP_CATALOG_UNSUPPORTED，其他失败（限流、额度、超时、熔断）为 SUP_CATALOG_UNAVAILABLE。 */
@@ -266,6 +280,17 @@ class SourceCatalogService implements SourceCatalogApi {
                             now);
                 }
             }
+        }
+        if (!cmd.imageUrls().isEmpty()) {
+            events.publishEvent(new SourceProductImported(
+                    DomainEvent.newEventId(),
+                    cmd.extProductId(),
+                    now,
+                    cmd.supplierId(),
+                    productId,
+                    cmd.extProductId(),
+                    cmd.imageUrls(),
+                    SupplySettings.DROPSHIP_IDENTITY));
         }
         return getProduct(productId);
     }

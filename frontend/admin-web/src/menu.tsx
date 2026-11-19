@@ -77,6 +77,8 @@ export const MENU: MenuNode[] = [
       // 平台 SPI 计划 K3（变更 platform-spi #420–#439）：流量分析报表与短链
       { key: "traffic", label: t("流量分析"), path: "/analytics/traffic", permission: "analytics:read" },
       { key: "short-links", label: t("短链"), path: "/analytics/short-links", permission: "analytics:link" },
+      // 平台 SPI 计划 G1（变更 platform-spi #700–#719）：公共素材库（来源与授权范围）与内容红线检查
+      { key: "agent-assets", label: t("素材库"), path: "/agent/assets", permission: "agent:asset" },
     ],
   },
   {

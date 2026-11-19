@@ -39,6 +39,7 @@ public final class PresetRoles {
                     Set.of(
                             AFTERSALE_HANDLE,
                             AFTERSALE_INSPECT,
+                            AGENT_ASSET,
                             ANALYTICS_LINK,
                             ANALYTICS_READ,
                             CMS_HOME,

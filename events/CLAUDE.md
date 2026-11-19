@@ -69,3 +69,6 @@
 ## 平台 SPI S6（2026-11-19，变更 platform-spi #380）
 - `events.aftersale.AftersaleRefunded`、`AftersaleReshipped` 在 `bizCode` 前追加 `String reasonCode`（售后单原因码，发布登记里的旧事件为空）；供应链订阅二者生成索赔草稿（消费者 `supply.claim`）。供应链不调售后 api（会与履约 → 供应链成环），所以原因码放在事件上。
 - 履约订阅 `events.supply` 的 PurchaseOrderCancelResolved、SupplierShipmentCreated、SupplierShipmentDelivered、PurchaseOrderFailed、PurchaseOrderDelayed（`SupplierEventListener`）。
+
+## 平台 SPI 计划 G1（素材库，变更 platform-spi #703）
+- `events.supply.SourceProductImported`（发布模块 supply）：货源商品登记或更新时带图片才发（`SourceCatalogApi.importProduct` / `importFromCatalog`，与登记同一事务）；bizNo = 外部商品 id，带 supplierId、sourceProductId、extProductId、imageUrls（供应商原图地址）、bizCode = `dropship.self.vsmall.2c`。消费方 agent `SupplierAssetListener`（登记素材库，缺省授权只许站内，按地址幂等；重复导入会再发事件）。

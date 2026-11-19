@@ -292,6 +292,8 @@ agent:
   - agt_ai_call
   - agt_ai_budget_month
   - agt_ai_batch
+  - agt_asset
+  - agt_asset_usage
 analytics:
   - ana_touchpoint
   - ana_short_link

@@ -209,3 +209,7 @@
 - `system/BizIdentityAdminController` 权限改为 spi:read（原 system:config，platform-spi #8 → #275）
 - 审计动作 `spi:package:disable|enable`、`biz-identity:create|disable|enable`（7 年）
 - 测试：`spi/SpiAdminControllerTest`；app `spi/SpiAdminHttpIntegrationTest`
+
+## 平台 SPI 计划 G1（素材库与内容红线，变更 platform-spi #700–#709）
+- `agent/AssetAdminController`（`/api/admin/v1/agent`，权限 `agent:asset`）：`GET /assets`（source 精确或以 `:` 结尾按前缀、status、scope、productId、分页）、`GET /assets/{id}`、`GET /assets/{id}/usages`、`PUT /assets/{id}/license`（Idempotency-Key；审计 `agent:asset:license`，记前后授权范围与状态、受影响引用数，7 年）、`POST /content-check`（无副作用，违规说明按请求语言）。依赖追加 agent（Modulith `agent :: api`）。
+- 页面 admin-web「营销与导购 → 素材库」`pages/agent/AssetsPage.tsx`（测试 `AssetsPage.test.tsx`）。

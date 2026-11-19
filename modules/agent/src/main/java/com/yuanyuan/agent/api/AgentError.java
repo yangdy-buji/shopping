@@ -20,7 +20,15 @@ public enum AgentError implements ErrorCode {
     /** 批次不存在。 */
     AGT_AI_BATCH_NOT_FOUND(ErrorCategory.NOT_FOUND, "The AI batch was not found."),
     /** 批次还没有结束。 */
-    AGT_AI_BATCH_NOT_ENDED(ErrorCategory.CONFLICT, "The AI batch has not finished yet.");
+    AGT_AI_BATCH_NOT_ENDED(ErrorCategory.CONFLICT, "The AI batch has not finished yet."),
+    /** 素材不存在（G1）。 */
+    AGT_ASSET_NOT_FOUND(ErrorCategory.NOT_FOUND, "The asset was not found."),
+    /** 素材登记或改授权的参数不合法（类型、来源、地址、授权范围）。 */
+    AGT_ASSET_INVALID(ErrorCategory.INVALID_ARGUMENT, "The asset details are not valid."),
+    /** 素材已被他人修改（条件更新冲突），请刷新后重试。 */
+    AGT_ASSET_VERSION_CONFLICT(ErrorCategory.CONFLICT, "The asset was changed by someone else. Refresh and try again."),
+    /** 内容检查的文本为空或过长。 */
+    AGT_CONTENT_INVALID(ErrorCategory.INVALID_ARGUMENT, "The text to check is empty or too long.");
 
     private final ErrorCategory category;
     private final String message;

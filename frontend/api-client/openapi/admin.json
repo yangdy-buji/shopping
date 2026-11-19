@@ -759,6 +759,227 @@
         ]
       }
     },
+    "/api/admin/v1/agent/assets": {
+      "get": {
+        "operationId": "agentAssets",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "productId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgtAssetPage"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "素材库列表（来源、状态、授权范围筛选）",
+        "tags": [
+          "admin-agent-asset"
+        ]
+      }
+    },
+    "/api/admin/v1/agent/assets/{assetId}": {
+      "get": {
+        "operationId": "agentAsset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assetId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgtAssetResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "素材详情",
+        "tags": [
+          "admin-agent-asset"
+        ]
+      }
+    },
+    "/api/admin/v1/agent/assets/{assetId}/license": {
+      "put": {
+        "operationId": "agentAssetSetLicense",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assetId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgtSetLicenseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgtLicenseChangeResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "改授权范围或撤销（涉及版权，写审计；返回不再被授权覆盖的引用）",
+        "tags": [
+          "admin-agent-asset"
+        ]
+      }
+    },
+    "/api/admin/v1/agent/assets/{assetId}/usages": {
+      "get": {
+        "operationId": "agentAssetUsages",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assetId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AgtAssetUsage"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "素材被哪些帖子变体或上架引用",
+        "tags": [
+          "admin-agent-asset"
+        ]
+      }
+    },
+    "/api/admin/v1/agent/content-check": {
+      "post": {
+        "operationId": "agentContentCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgtContentCheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgtContentCheckResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "内容红线检查（违禁词、功效宣称与内容红线；无副作用）",
+        "tags": [
+          "admin-agent-asset"
+        ]
+      }
+    },
     "/api/admin/v1/analytics/channels": {
       "get": {
         "operationId": "analyticsChannels",
@@ -20366,6 +20587,212 @@
         "type": "object",
         "properties": {
           "minAge": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AgtAssetPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgtAssetResponse"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "AgtAssetResponse": {
+        "type": "object",
+        "properties": {
+          "assetId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "licenseExpiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "licenseNote": {
+            "type": "string"
+          },
+          "licenseScopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "productId": {
+            "type": "string"
+          },
+          "s3Key": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "sourceRef": {
+            "type": "string"
+          },
+          "sourceUrl": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "usageCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AgtAssetUsage": {
+        "type": "object",
+        "properties": {
+          "assetId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "refId": {
+            "type": "string"
+          },
+          "refType": {
+            "type": "string"
+          },
+          "usage": {
+            "type": "string"
+          }
+        }
+      },
+      "AgtContentCheckRequest": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "AgtContentCheckResponse": {
+        "type": "object",
+        "properties": {
+          "passed": {
+            "type": "boolean"
+          },
+          "redLinesApplied": {
+            "type": "boolean"
+          },
+          "ruleVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "violations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgtViolation"
+            }
+          }
+        }
+      },
+      "AgtLicenseChangeResponse": {
+        "type": "object",
+        "properties": {
+          "affected": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgtAssetUsage"
+            }
+          },
+          "asset": {
+            "$ref": "#/components/schemas/AgtAssetResponse"
+          }
+        }
+      },
+      "AgtSetLicenseRequest": {
+        "type": "object",
+        "properties": {
+          "licenseExpiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "licenseNote": {
+            "type": "string"
+          },
+          "licenseScopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "revoked": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AgtViolation": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "end": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "matched": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "messageKey": {
+            "type": "string"
+          },
+          "ruleCode": {
+            "type": "string"
+          },
+          "start": {
             "type": "integer",
             "format": "int32"
           }

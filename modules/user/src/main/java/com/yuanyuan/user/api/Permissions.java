@@ -155,6 +155,9 @@ public final class Permissions {
     /** 智能选品管理：热度来源启停与合规确认、人工导入线索（X1）；X3 起含推荐决策与一键上架。 */
     public static final String SELECTION_MANAGE = "selection:manage";
 
+    /** 公共素材库：查看素材与引用、改授权范围与撤销（涉及版权，敏感）、内容红线检查（平台 SPI 计划 G1，变更 platform-spi #700–#719）。 */
+    public static final String AGENT_ASSET = "agent:asset";
+
     public record Definition(String code, String name, boolean sensitive) {}
 
     public static final List<Definition> ALL = List.of(
@@ -217,6 +220,7 @@ public final class Permissions {
             new Definition(SUPPLY_MANAGE, "供应链维护（供应商、货源、绑定、映射）", true),
             new Definition(SELECTION_READ, "智能选品查看", false),
             new Definition(SELECTION_MANAGE, "智能选品管理", false),
+            new Definition(AGENT_ASSET, "素材库与内容检查", true),
             new Definition(PAYMENT_DISPUTE, "拒付跟进", true),
             new Definition(PAYMENT_DISPUTE_ACCEPT, "接受拒付复核", true),
             new Definition(PAYMENT_REFUND_EXCEPTION, "退款异常处理", true),

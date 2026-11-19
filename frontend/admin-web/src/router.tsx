@@ -60,6 +60,7 @@ import { TaxConfigPage } from "./pages/settlement/TaxConfigPage";
 import { FlowsPage } from "./pages/system/FlowsPage";
 import { ExtensionsPage } from "./pages/platform/ExtensionsPage";
 import { ShortLinksPage } from "./pages/analytics/ShortLinksPage";
+import { AssetsPage } from "./pages/agent/AssetsPage";
 import { TrafficPage } from "./pages/analytics/TrafficPage";
 import { ManualOrdersPage } from "./pages/supply/ManualOrdersPage";
 import { BindingsPage } from "./pages/supply/BindingsPage";
@@ -120,6 +121,7 @@ export const router = createBrowserRouter([
       { path: "platform/extensions", element: <ExtensionsPage /> },
       { path: "analytics/traffic", element: <TrafficPage /> },
       { path: "analytics/short-links", element: <ShortLinksPage /> },
+      { path: "agent/assets", element: <AssetsPage /> },
       { path: "cms/help", element: <HelpPagesPage /> },
       { path: "notification/templates", element: <NotificationTemplatesPage /> },
       { path: "notification/send-log", element: <SendLogPage /> },

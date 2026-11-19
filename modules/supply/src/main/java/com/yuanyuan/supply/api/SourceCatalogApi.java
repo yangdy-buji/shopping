@@ -79,6 +79,9 @@ public interface SourceCatalogApi {
             String hsCode,
             Money cost) {}
 
+    /**
+     * @param imageUrls 供应商商品图地址（可空；有图时登记后发 {@code SourceProductImported}，agent 据此登记素材库，平台 SPI 计划 G1）
+     */
     record ImportSourceProductCommand(
             long supplierId,
             String extProductId,
@@ -86,7 +89,25 @@ public interface SourceCatalogApi {
             String extCategoryId,
             Map<String, String> attributes,
             List<VariantInput> variants,
-            long operatorId) {}
+            long operatorId,
+            List<String> imageUrls) {
+
+        public ImportSourceProductCommand {
+            imageUrls = imageUrls == null ? List.of() : List.copyOf(imageUrls);
+        }
+
+        /** 不带图片（G1 之前的签名）。 */
+        public ImportSourceProductCommand(
+                long supplierId,
+                String extProductId,
+                String title,
+                String extCategoryId,
+                Map<String, String> attributes,
+                List<VariantInput> variants,
+                long operatorId) {
+            this(supplierId, extProductId, title, extCategoryId, attributes, variants, operatorId, List.of());
+        }
+    }
 
     record SourceVariantView(
             long sourceVariantId,
