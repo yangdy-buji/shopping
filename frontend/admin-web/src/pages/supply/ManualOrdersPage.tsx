@@ -1,0 +1,224 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { errorMessage } from "@yuanyuan/api-client";
+import { App, Button, Card, Descriptions, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import { useState } from "react";
+import { manualSupplyApi, type ManualPo, type ManualShipTo, type ManualTab } from "./supplyApi";
+import { t } from "../../i18n";
+
+const REJECT_REASONS = ["OUT_OF_STOCK", "PRODUCT_DELISTED", "PRICE_CHANGED", "ADDRESS_UNREACHABLE", "OTHER"];
+
+const money = (m?: { amount?: string; currency?: string } | null) => (m?.amount ? `$${m.amount}` : "-");
+const time = (s?: string | null) => (s ? new Date(s).toLocaleString() : "-");
+
+type Dialog = { kind: "accept" | "ship" | "reject"; po: ManualPo } | null;
+
+/**
+ * 供应链 / 人工采购单（平台 SPI 计划 S4，权限 supply:operate）：没有 API 的货源，运营照采购单向供应商下单后在这里接单（供应商订单号、实付），
+ * 供应商发货后录入运单号，买家随即看到已发货。收件信息默认掩码，「查看收件信息」显示明文并记审计。
+ */
+export function ManualOrdersPage() {
+  const { message } = App.useApp();
+  const qc = useQueryClient();
+  const [tab, setTab] = useState<ManualTab>("AWAITING_ACCEPT");
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const [shipTo, setShipTo] = useState<{ poNo: string; data: ManualShipTo } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [form] = Form.useForm();
+  const q = useQuery({ queryKey: ["supply-manual", tab], queryFn: () => manualSupplyApi.list(tab) });
+  const carriers = useQuery({ queryKey: ["supply-manual-carriers"], queryFn: manualSupplyApi.carriers, enabled: dialog?.kind === "ship" });
+
+  const refresh = () => qc.invalidateQueries({ queryKey: ["supply-manual"] });
+
+  const run = async (action: () => Promise<unknown>, ok: string) => {
+    setBusy(true);
+    try {
+      await action();
+      message.success(ok);
+      setDialog(null);
+      form.resetFields();
+    } catch (e) {
+      message.error(errorMessage(e, t("操作失败")));
+    } finally {
+      setBusy(false);
+      refresh();
+    }
+  };
+
+  const showShipTo = async (poNo: string) => {
+    try {
+      setShipTo({ poNo, data: await manualSupplyApi.shipTo(poNo) });
+    } catch (e) {
+      message.error(errorMessage(e, t("操作失败")));
+    }
+  };
+
+  const submit = async () => {
+    if (!dialog) return;
+    const v = await form.validateFields();
+    const poNo = dialog.po.poNo!;
+    if (dialog.kind === "accept") {
+      await run(
+        () =>
+          manualSupplyApi.accept(poNo, {
+            extOrderId: v.extOrderId || undefined,
+            actualTotal: v.actualTotal ? { amount: String(v.actualTotal), currency: "USD" } : undefined,
+          }),
+        t("已接单"),
+      );
+    } else if (dialog.kind === "ship") {
+      await run(
+        () => manualSupplyApi.ship(poNo, { carrierCode: v.carrierCode, carrierName: v.carrierName || undefined, trackingNo: v.trackingNo }),
+        t("已录入运单号"),
+      );
+    } else {
+      await run(() => manualSupplyApi.reject(poNo, v.reasonCode), t("已拒单"));
+    }
+  };
+
+  const actions = (po: ManualPo) => (
+    <Space wrap>
+      <Button size="small" onClick={() => showShipTo(po.poNo!)}>
+        {t("查看收件信息")}</Button>
+      {tab === "AWAITING_ACCEPT" && (
+        <>
+          <Button size="small" type="primary" onClick={() => setDialog({ kind: "accept", po })}>
+            {t("接单")}</Button>
+          <Button size="small" danger onClick={() => setDialog({ kind: "reject", po })}>
+            {t("拒单")}</Button>
+        </>
+      )}
+      {(tab === "AWAITING_SHIPMENT" || po.status === "SHIPPED") && (
+        <Button size="small" type={tab === "AWAITING_SHIPMENT" ? "primary" : "default"} onClick={() => setDialog({ kind: "ship", po })}>
+          {tab === "AWAITING_SHIPMENT" ? t("录入运单号") : t("追加包裹")}</Button>
+      )}
+      {po.status === "SHIPPED" && (
+        <Button size="small" onClick={() => run(() => manualSupplyApi.delivered(po.poNo!), t("已登记签收"))}>
+          {t("登记签收")}</Button>
+      )}
+    </Space>
+  );
+
+  const table = (
+    <Table<ManualPo>
+      rowKey="poNo"
+      size="small"
+      loading={q.isPending}
+      dataSource={q.data ?? []}
+      pagination={{ pageSize: 20 }}
+      scroll={{ x: true }}
+      columns={[
+        { title: t("采购单号"), dataIndex: "poNo", render: (v: string) => <code>{v}</code> },
+        { title: t("订单号"), dataIndex: "orderNo" },
+        { title: t("供应商"), dataIndex: "supplierName" },
+        {
+          title: t("商品"),
+          dataIndex: "lines",
+          render: (lines: ManualPo["lines"] = []) =>
+            lines.map((l) => (
+              <div key={l.itemId}>
+                <code>{l.extVariantId}</code> × {l.sourceQty}
+              </div>
+            )),
+        },
+        { title: t("收件人"), dataIndex: "shipToMasked" },
+        { title: t("预期成本"), dataIndex: "expectedTotal", render: money },
+        { title: t("实付"), dataIndex: "actualTotal", render: money },
+        { title: t("状态"), dataIndex: "status", render: (s: string) => <Tag>{s}</Tag> },
+        {
+          title: t("运单"),
+          dataIndex: "shipments",
+          render: (list: ManualPo["shipments"] = []) =>
+            list.map((s) => (
+              <div key={s.trackingNo}>
+                {s.carrierCode} <code>{s.trackingNo}</code>
+              </div>
+            )),
+        },
+        { title: t("最晚发货"), dataIndex: "promisedShipBy", render: time },
+        { title: t("创建时间"), dataIndex: "createdAt", render: time },
+        { title: t("操作"), key: "actions", render: (_: unknown, po) => actions(po) },
+      ]}
+    />
+  );
+
+  return (
+    <Card title={t("人工采购单")}>
+      <Typography.Paragraph type="secondary">
+        {t("按采购单向供应商下单后接单并录入实付；供应商发货后录入运单号，买家订单随即显示已发货。")}</Typography.Paragraph>
+      <Tabs
+        activeKey={tab}
+        onChange={(k) => setTab(k as ManualTab)}
+        items={[
+          { key: "AWAITING_ACCEPT", label: t("待接单"), children: table },
+          { key: "AWAITING_SHIPMENT", label: t("待发货"), children: table },
+          { key: "SHIPPED", label: t("已发货"), children: table },
+        ]}
+      />
+      <Modal
+        open={dialog !== null}
+        title={
+          dialog?.kind === "accept" ? t("接单") : dialog?.kind === "ship" ? t("录入运单号") : t("拒单")
+        }
+        okText={t("确定")}
+        cancelText={t("取消")}
+        confirmLoading={busy}
+        onOk={submit}
+        onCancel={() => {
+          setDialog(null);
+          form.resetFields();
+        }}
+        destroyOnHidden
+      >
+        <Typography.Paragraph>
+          {t("采购单")}{" "}<code>{dialog?.po.poNo}</code>{" "}{t("预期成本")}{" "}{money(dialog?.po.expectedTotal)}</Typography.Paragraph>
+        <Form form={form} layout="vertical" preserve={false}>
+          {dialog?.kind === "accept" && (
+            <>
+              <Form.Item label={t("供应商订单号（可空）")} name="extOrderId" rules={[{ pattern: /^[A-Za-z0-9._-]{1,64}$/, message: t("只能包含字母、数字与 . _ -") }]}>
+                <Input />
+              </Form.Item>
+              <Form.Item label={t("实付金额 USD（可空，空时按预期成本）")} name="actualTotal" rules={[{ pattern: /^\d{1,16}(\.\d{1,2})?$/, message: t("金额最多两位小数") }]}>
+                <Input />
+              </Form.Item>
+            </>
+          )}
+          {dialog?.kind === "ship" && (
+            <>
+              <Form.Item label={t("承运商")} name="carrierCode" rules={[{ required: true, message: t("请选择承运商") }]}>
+                <Select
+                  loading={carriers.isPending}
+                  options={(carriers.data ?? []).map((c) => ({ value: c.carrierCode, label: c.name }))}
+                />
+              </Form.Item>
+              <Form.Item label={t("供应商写的承运商名称（可空）")} name="carrierName">
+                <Input />
+              </Form.Item>
+              <Form.Item label={t("运单号")} name="trackingNo" rules={[{ required: true, pattern: /^[A-Za-z0-9-]{4,64}$/, message: t("运单号格式不对") }]}>
+                <Input />
+              </Form.Item>
+            </>
+          )}
+          {dialog?.kind === "reject" && (
+            <Form.Item label={t("拒单原因")} name="reasonCode" rules={[{ required: true, message: t("请选择拒单原因") }]}>
+              <Select options={REJECT_REASONS.map((r) => ({ value: r, label: r }))} />
+            </Form.Item>
+          )}
+        </Form>
+      </Modal>
+      <Modal open={shipTo !== null} title={t("收件信息")} footer={null} onCancel={() => setShipTo(null)}>
+        <Typography.Paragraph type="secondary">{t("仅用于向供应商下单，查看已记审计。")}</Typography.Paragraph>
+        {shipTo && (
+          <Descriptions column={1} size="small">
+            <Descriptions.Item label={t("收件人")}>{shipTo.data.name}</Descriptions.Item>
+            <Descriptions.Item label={t("电话")}>{shipTo.data.phone}</Descriptions.Item>
+            <Descriptions.Item label={t("地址")}>
+              {[shipTo.data.line1, shipTo.data.line2, shipTo.data.city, shipTo.data.state, shipTo.data.postalCode, shipTo.data.country]
+                .filter(Boolean)
+                .join(", ")}
+            </Descriptions.Item>
+          </Descriptions>
+        )}
+      </Modal>
+    </Card>
+  );
+}

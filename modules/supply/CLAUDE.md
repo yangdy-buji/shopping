@@ -1,15 +1,15 @@
 # supply — 供应链核心
 
 > 平台 SPI 计划 S3（2026-11-18）新建。规格以设计文档为准：`docs/design/01-总纲/17-供应链（货源与供应商对接）.md`「架构与模块划分」「领域模型与数据表」「核心流程」「非功能要求」「核心实现」；评审页 `20-子系统联通性评审与优化建议.md` B1、B2、B9；计划 `docs/plans/platform-spi-wave3.md` S3（总控决定 S1-1、S3-1、S4）。
-> 细化与偏差见 `docs/design-changes/platform-spi.md` #320–#349。下游：S4 人工供应商、S6 接入履约与逆向、S7 成本入账、S8 管理后台、S9 索赔与资金对账。
+> 细化与偏差见 `docs/design-changes/platform-spi.md` #320–#349（S3）、#350–#361（S4 人工供应商）。下游：S4 人工供应商、S6 接入履约与逆向、S7 成本入账、S8 管理后台、S9 索赔与资金对账。
 
 ## 职责
 供应商与连接、货源商品与绑定（键 `offer_id`）、采购单状态机与提交循环、路由与换源、Webhook 收件箱、库存与成本同步、发货登记与承运商映射、取消与改址（核心侧）、异常工单。只经货源契约 `shop-spi-supply` 与运行时 `SpiInvoker` 碰供应商；对外只经 api 与 `events.supply`。
 
 ## 包结构
-- `api`：`SupplierAdminApi`（供应商、连接、承运商映射）、`SourceCatalogApi`（登记 / 目录搜索与拉取 / 查看 / 候选审核）、`BindingApi`（bind / unbind / listByOffer，`supply_sku_binding` 唯一写入方）、`PurchaseOrderApi`（S6 调用：createForDelivery / requestCancel / updateShipTo / get / listByOrder）、`SupplyInboxApi`（web-hook 调用）、`SupplyExceptionApi`（工单列表、认领、重试 / 换源 / 关闭）、`SupplyHealthApi`（连接健康、主题最近收到时间、积压计数）、`ShipToDto`（toString 掩码）、`SupplyError`（`SUP_*`，资源 key 同名）
+- `api`：`SupplierAdminApi`（供应商、连接、承运商映射）、`SourceCatalogApi`（登记 / 目录搜索与拉取 / 查看 / 候选审核）、`BindingApi`（bind / unbind / listByOffer，`supply_sku_binding` 唯一写入方）、`PurchaseOrderApi`（S6 调用：createForDelivery / requestCancel / updateShipTo / get / listByOrder）、`SupplyInboxApi`（web-hook 调用）、`SupplyExceptionApi`（工单列表、认领、重试 / 换源 / 关闭）、`SupplyHealthApi`（连接健康、主题最近收到时间、积压计数）、`ManualFulfillmentApi`（S4 人工供应商的运营录入：列表 / 收件信息明文 / 接单 / 拒单 / 运单 / 签收 / 库存录入）、`ShipToDto`（toString 掩码）、`SupplyError`（`SUP_*`，资源 key 同名）
 - `domain`（纯函数）：`PurchaseOrderStatus`、`PurchaseOrderTransitions`（17 条边）、`SourceRouter`
-- `application`：`SupplierAdminService`、`SourceCatalogService`、`BindingService`、`PurchaseOrderService`（api 实现）、`PurchaseOrderWriter`（状态写回、受理、拒单与换源、路由建单）、`PurchaseOrderSubmitter`（提交循环）、`CancelProcessor`、`SupplyInboxService`（收件与消费）、`SupplierEventHandler`、`ShipmentRecorder`、`SourceStockApplier`、`StockSyncer`、`PoReconciler`、`StockPuller`、`WebhookHealthChecker`、`SlaChecker`、`SupplyExceptionService`、`SupplyHealthService`、`SupplierCalls`（调用接入包的唯一入口）、`ShipToCodec`（收件信息加解密）、`SupplyExceptions`（开工单）、`SupplySettings`、`SupplyJobs`（worker 外壳）
+- `application`：`SupplierAdminService`、`SourceCatalogService`、`BindingService`、`PurchaseOrderService`（api 实现）、`PurchaseOrderWriter`（状态写回、受理、拒单与换源、路由建单）、`PurchaseOrderSubmitter`（提交循环）、`CancelProcessor`、`SupplyInboxService`（收件与消费）、`SupplierEventHandler`、`ShipmentRecorder`、`SourceStockApplier`、`StockSyncer`、`PoReconciler`、`StockPuller`、`WebhookHealthChecker`、`SlaChecker`、`SupplyExceptionService`、`SupplyHealthService`、`ManualFulfillmentService`（S4）、`SupplierCalls`（调用接入包的唯一入口）、`ShipToCodec`（收件信息加解密）、`SupplyExceptions`（开工单）、`SupplySettings`、`SupplyJobs`（worker 外壳）
 - `infrastructure`（JdbcClient）：`SupplierRepository`、`CatalogRepository`、`PurchaseOrderRepository`、`InboxRepository`、`ExceptionRepository`
 
 ## 关键规则
@@ -19,12 +19,13 @@
 - **换源**只在发货单所在的虚拟仓内（库存已在该仓预占）；可换的原因 OUT_OF_STOCK、PRODUCT_DELISTED、PRICE_CHANGED、账号被封；新单号 `<首单号>-<序号>`。
 - **库存**：虚拟仓可售数只经 `StockManageApi.syncSupplierAvailable` 写（每个绑定单独 REQUIRES_NEW 事务），报告数 = ⌊货源合计 ÷ pack_qty⌋；库存模块不订阅供应链事件。
 - **个人信息**：收件信息只以密文存 `ship_to_enc`（另存州与邮编前 3 位）；收件箱报文密文存库；日志、事件、调用轨迹不带收件信息。
+- **人工供应商（S4，提供方 `manual`，接入包 `plugins/shop-plugin-supply-manual`）**：包无状态，运营录入经续传状态带回——`ManualFulfillmentService` 把 `{"stage":"ACCEPTED_BY_OPERATOR","extOrderId","actualTotal","currency"}` / `{"stage":"REJECTED_BY_OPERATOR","reasonCode"}`（扁平 JSON、值全是字符串，写入前校验，格式与包的 `ManualState` 两边各写一份）写进采购单并立即到期，再在事务外 `PurchaseOrderSubmitter.process` 续传一次，受理与换源仍只走提交循环与 `PurchaseOrderWriter`。运单录入经 `ShipmentRecorder.record(…, knownCarrierCode)`（平台承运商编码，不经映射）；签收复用 `SupplierEventHandler.delivered`；库存录入经 `SourceStockApplier`（来源键 `manual:<uuid>`）。别的提供方的采购单在录入接口里视为不存在。
 - 配置：`shop.supply.webhook-base-url`（compose 取 `PUBLIC_HOOKS_URL`）——Webhook 健康重新登记回调用。
-- 开关（feature_flag，默认关）：`supply.enabled`（总开关：任务跳过、Webhook 404、不再建新采购单）、`supply.po.submit`（提交循环）、`supply.sync`（库存、成本、下架）。参数：`supply.po.max-overrun`、`supply.cost.pause-threshold`、`supply.webhook.stale-after`、`supply.po.retry-max-backoff`。
+- 开关（feature_flag，默认关）：`supply.enabled`（总开关：任务跳过、Webhook 404、不再建新采购单）、`supply.po.submit`（提交循环）、`supply.sync`（库存、成本、下架）、`supply.manual`（S4 人工录入，V202612229323）。参数：`supply.po.max-overrun`、`supply.cost.pause-threshold`、`supply.webhook.stale-after`、`supply.po.retry-max-backoff`。
 
 ## 对外 api 的调用方
 - web-hook：`supply.SupplyWebhookController`（`POST /webhooks/supply/{providerCode}/{connectionId}`，验签失败 401、未开通 / 连接不存在 404、包不可用 503）
-- fulfillment（S6）：`PurchaseOrderApi`；web-admin（S4、S8）：管理与录入接口
+- fulfillment（S6）：`PurchaseOrderApi`；web-admin：`supply.ManualSupplyAdminController`（S4，`/api/admin/v1/supply/manual/*`，`ManualFulfillmentApi`）、`supply.SupplyAdminController`（S4 最小接口，`/api/admin/v1/supply/{suppliers,source-products,bindings}`；S8 在此扩展）
 
 ## 依赖的模块
 `allowedDependencies = {"config :: api", "inventory :: api", "aftersale :: api"}`（aftersale 留给 S6 的索赔监听）；Maven 依赖 shop-spi-supply、shop-spi-runtime、inventory。不依赖履约（S3-1），不引用任何包（plugin / testplugin）的类（ArchUnit）。
@@ -41,7 +42,7 @@ SupplierStockChanged、SupplierCostChanged、SupplierProductDelisted、PurchaseO
 
 ## 测试
 - 单测：`domain/PurchaseOrderStateMachineTest`（17 条边 + 全组合拒绝）、`domain/SourceRouterTest`、`application/PurchaseOrderWriterTest`（实付分摊、退避、同步请求号）
-- 集成（app）：`SupplyOpsIntegrationTest`（异常工单重试与换源、人工拦截结果、订单对账、库存拉取分层、SLA 与延迟事件、Webhook 健康、健康 api、无目录端口的搜索）；`SupplyCoreIntegrationTest`（内存供应商测试包，每个场景一个连接：结果未知先反查、重复提交只一单、webhook 去重与验签、库存同步虚拟仓、缺货换源与失败、承运商未映射与签收、取消与改址、连接登记校验）
+- 集成（app）：`ManualSupplierFlowIntegrationTest`（S4：人工包从 zip 加载、等待人工 → 接单受理 → 运单 → 签收、拒单失败、库存录入、开关）；`SupplyOpsIntegrationTest`（异常工单重试与换源、人工拦截结果、订单对账、库存拉取分层、SLA 与延迟事件、Webhook 健康、健康 api、无目录端口的搜索）；`SupplyCoreIntegrationTest`（内存供应商测试包，每个场景一个连接：结果未知先反查、重复提交只一单、webhook 去重与验签、库存同步虚拟仓、缺货换源与失败、承运商未映射与签收、取消与改址、连接登记校验）
 
 ## 禁止事项
 - 不在数据库事务里调用接入包；不绕过 `PurchaseOrderWriter` 改采购单状态

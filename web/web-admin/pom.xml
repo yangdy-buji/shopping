@@ -90,6 +90,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>analytics</artifactId>
     </dependency>
+    <!-- 平台 SPI 计划 S4：人工采购单录入 -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>supply</artifactId>
+    </dependency>
     <!-- 迭代 3 切片 3：售后接口 -->
     <dependency>
       <groupId>com.yuanyuan</groupId>

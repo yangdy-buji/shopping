@@ -62,6 +62,15 @@ public class ShipmentRecorder {
 
     /** @return 是否新登记（同一运单号重复报告为 false） */
     public boolean record(PoRow po, String extOrderId, SupplierShipment s) {
+        return record(po, extOrderId, s, null);
+    }
+
+    /**
+     * @param knownCarrierCode 已是平台承运商编码时直接用（人工供应商：后台下拉来自承运商字典，S4），不经 supply_carrier_mapping、不开 CARRIER_UNMAPPED；
+     *     为空时按名称映射
+     * @return 是否新登记（同一运单号重复报告为 false）
+     */
+    public boolean record(PoRow po, String extOrderId, SupplierShipment s, String knownCarrierCode) {
         PurchaseOrderStatus status = PurchaseOrderStatus.valueOf(po.status());
         if (status.beforeAcceptance()
                 || status == PurchaseOrderStatus.CANCELLED
@@ -72,8 +81,9 @@ public class ShipmentRecorder {
         Instant now = clock.instant();
         List<SupplierShipmentCreated.Line> lines = lines(po, s.lines());
         String carrierName = s.carrierName() == null ? "" : s.carrierName().trim();
-        Optional<String> carrierCode =
-                suppliers.carrierCodeFor(po.supplierId(), SupplierAdminService.normalizeCarrier(carrierName));
+        Optional<String> carrierCode = knownCarrierCode != null && !knownCarrierCode.isBlank()
+                ? Optional.of(knownCarrierCode)
+                : suppliers.carrierCodeFor(po.supplierId(), SupplierAdminService.normalizeCarrier(carrierName));
         long shipmentId = ids.nextId();
         boolean inserted = pos.insertShipment(
                 shipmentId,

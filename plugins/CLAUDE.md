@@ -50,6 +50,7 @@
 - `shop-plugin-logistics-easypost`（`logistics-easypost`，非关键，提供方 `easypost`）：EasyPost 接入包（M3，platform-spi #870–#879、#890），同样从 `target/payment-plugins` 加载；包被停用或加载失败时打单报渠道不可用（履约进重试与待办），地址校验跳过。
 - `shop-plugin-support-stub`（`support-stub`，非关键，提供方 `stub`）：客服工具通用桩（M2，platform-spi #880–#889），同样从 `target/payment-plugins` 加载；包被停用或加载失败时 webhook 回 503、出站调用失败。
 - `shop-plugin-ai-claude`（`ai-claude`，非关键，提供方 `claude`）：Claude API 接入包（N1，platform-spi #502），官方 Java SDK 与 28 个传递依赖是包的私有依赖，同样从 `target/payment-plugins` 加载；平台只经 agent 模块的 `AiModelGateway` 调用，见本目录 `shop-plugin-ai-claude/CLAUDE.md`。
+- `shop-plugin-supply-manual`（`supply-manual`，非关键，提供方 `manual`）：人工供应商（S4，platform-spi #350–#361），无状态、无私有依赖，运营录入经采购单续传状态带回；同样从 `target/payment-plugins` 加载，见本目录 `shop-plugin-supply-manual/CLAUDE.md`。
 
 ## 模板包 `_template`（code `template`）
 最小接入包：`TemplatePlugin`（空的 `BusinessPlugin` 子类）、`TemplateProvider`（只实现 `CapabilityProvider`，不实现任何契约）、两份服务登记、`TemplatePackageTckTest`（继承 `PackageTck`；不实现契约的包 TCK 不要求 `spiRequires`、不允许声明能力，platform-spi #235）。**随镜像进 `/app/plugins`**，作为包加载链路的常驻探针：没有契约、没有绑定，不会被调用；web / worker 启动日志 `SPI package template … active` 与 `SpiInvoker.packages()` 里的 ACTIVE 证明镜像里的包能加载（#216）。

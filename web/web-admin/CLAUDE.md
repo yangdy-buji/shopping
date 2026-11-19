@@ -40,6 +40,8 @@
 - `/api/admin/v1/promotion`（`promotion/PromotionAdminController`，迭代 3 切片 2）：`promotions`（列表 / 详情 / 新建 / 修改 / `{id}/status`）、`templates`（同上）、`issues`（发券，promotion:issue）、`coupons`（查询）与 `coupons/{id}/void`（promotion:issue）、`codes`（生成 / 列表 / `{id}/disable`）、`code-batches/{batchNo}/codes.csv`、`stats`；其余为 promotion:manage。写操作与审计同一事务（promotion:*）；DTO 以 Promo 前缀命名（`PromotionAdminDtos`）
 - `/api/admin/v1/cs`（`cs/CsAdminController`，迭代 3 切片 5）：`cases`（统一队列，按处理时限排序；statuses / types / sla = BREACHING / BREACHED / mine / keyword）、`cases/{caseNo}`（详情 + 侧栏，每次查看记审计 cs:case:view）、`cases/{caseNo}/assign|transfer|notes|status|resolve|reopen|link`（cs:case）；`compensations`（POST 发起 GOODWILL，cs:compensation，requestId 幂等）、`compensations`（GET / `{no}`）、`compensations/{no}/approve`（cs:compensation:approve，approverMaxLevel 由权限点换算：approve → 3，#126）、`compensations/{no}/payout`（cs:compensation:payout）、`compensation-rules`（只读）；写操作与审计（cs:case:* / cs:compensation:*）同一事务。侧栏由 `cs/CsSidebarAssembler` 聚合：订单（OpsOrderApi.detail）、包裹（FulfillmentApi.listPackages）、售后（AftersaleQueryApi）、赔付（OpsCaseApi.listCompensations），姓名 / 电话掩码、无街道、邮编前 3 位、邮箱掩码，分区失败标 unavailable。DTO 以 Cs 前缀命名
 - `POST /api/admin/v1/cs/tool-sidebar/{provider}`（`cs/ToolSidebarController`，`@PublicEndpoint`，CsrfFilter 精确豁免）：外部客服工具侧栏，经 cs → channel-open 验签（失败 401），返回同一份脱敏侧栏，审计 cs:sidebar:tool-view（accountType SYSTEM）
+- `/api/admin/v1/supply/manual`（`supply/ManualSupplyAdminController`，平台 SPI 计划 S4，权限 supply:operate，platform-spi #358）：`purchase-orders?tab=AWAITING_ACCEPT|AWAITING_SHIPMENT|SHIPPED`、`purchase-orders/{poNo}`（收件人掩码）、`purchase-orders/{poNo}/ship-to`（明文，审计 supply:manual:view-ship-to）、`carriers`（履约承运商字典）、`purchase-orders/{poNo}/accept|ship|delivered|reject`、`stock`（人工货源库存录入）；写操作带 Idempotency-Key，成功后写审计（业务在供应链自己的事务里，接单还要事务外续传，审计单独记录）。录运单时校验承运商编码在字典里。响应 record 以 Manual 前缀命名
+- `/api/admin/v1/supply`（`supply/SupplyAdminController`，S4 最小接口，权限 supply:operate）：`suppliers`（列表 / 新建）、`suppliers/{id}/connections`（列表 / 登记，连接 id 须在部署配置登记）、`source-products`（列表 / 登记，不经目录端口）、`bindings`（按 offer 列表 / 绑定）；只包装 supply api、没有页面，S8 在同一路径扩展。响应 record 以 Sup 前缀命名
 - 每个接口必须声明 `@RequirePermission`、`@StaffOnly` 或 `@PublicEndpoint`，否则默认拒绝（AccessInterceptor）；会话空闲 30 分钟 / 绝对 12 小时，Cookie `SHOP_ADMIN_SID`；员工的商家视角固定 seller_id = 1
 
 ## 测试
@@ -47,7 +49,7 @@
 - 集成：财务报表、CSV 审计与对账接口见 app 的 `FulfillmentReturnChainIntegrationTest`；订单查询与限购设置见 app 的 `TradeFlowIntegrationTest#purchaseLimitBlocksSubmitAndAdminSeesOrders`；税务补算差异见 `TradeFlowIntegrationTest#estimatedTaxIsRecalculatedWhenEngineIsBackAndDifferenceIsReported`；账本与建仓、商品、运费模板的真实链路见 `TradeChainIntegrationTest`
 
 ## 依赖的模块
-按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、user、merchant、product、inventory、search、listing、trade、promotion、payment、aftersale、fulfillment、cs、settlement、notification、report。监听其他模块的事件只依赖 shop-events，不算模块依赖。
+按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、user、merchant、product、inventory、search、listing、trade、promotion、payment、aftersale、fulfillment、cs、settlement、notification、report、analytics、supply（S4）。监听其他模块的事件只依赖 shop-events，不算模块依赖。
 
 ## 归属的表
 登记在 `db/table-owners.yml`（module: web-admin）。
