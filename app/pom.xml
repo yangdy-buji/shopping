@@ -101,6 +101,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>agent</artifactId>
     </dependency>
+    <!-- 平台 SPI X1：智能选品（热度来源采集；X2 起流水线） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>selection</artifactId>
+    </dependency>
     <!-- 平台 SPI S3：供应链核心（供应商与连接、货源与绑定、采购单、收件箱、对账、异常工单） -->
     <dependency>
       <groupId>com.yuanyuan</groupId>

@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.yuanyuan</groupId>
+    <artifactId>yuanyuan-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <relativePath>../../pom.xml</relativePath>
+  </parent>
+  <artifactId>selection</artifactId>
+  <name>selection</name>
+  <description>智能选品（平台 SPI 计划 X1 起）：热度来源配置与每日采集、人工导入；X2 起归一聚类、货源匹配、测算打分与 AI 报告</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-common</artifactId>
+    </dependency>
+    <!-- 热度来源经 SPI（契约 shop-spi-trend；接入包 plugins/shop-plugin-trend-* 不在平台 classpath） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-runtime</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-trend</artifactId>
+    </dependency>
+    <!-- AI 只经 agent :: api 的 AiCompletionApi（网页搜索来源） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>agent</artifactId>
+    </dependency>
+    <!-- 站内来源：按商品的归因订单与短链点击、问卷自报来源（analytics :: api）、站内搜索词（search :: api） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>analytics</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>search</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-jackson</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>net.javacrumbs.shedlock</groupId>
+      <artifactId>shedlock-spring</artifactId>
+    </dependency>
+    <!-- 平台默认提供方的契约测试（TrendSourceBehaviorTck）；只在测试范围 -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-tck</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+</project>
