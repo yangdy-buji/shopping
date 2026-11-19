@@ -1,6 +1,6 @@
 # selection — 智能选品
 
-> 规格：选品页（`docs/design/01-总纲/18-智能选品.md`）「热度信号来源」「热度来源 SPI」「模块、SPI 与数据表」「成本、合规与风险」；评审页 A5；计划 `docs/plans/platform-spi-wave4.md` X1（X2–X4 在本模块继续）；设计变更 `docs/design-changes/platform-spi.md` #600–#615（X1）、#616–#634（X2）。
+> 规格：选品页（`docs/design/01-总纲/18-智能选品.md`）「热度信号来源」「热度来源 SPI」「模块、SPI 与数据表」「成本、合规与风险」；评审页 A5；计划 `docs/plans/platform-spi-wave4.md` X1（X2–X4 在本模块继续）；设计变更 `docs/design-changes/platform-spi.md` #600–#615（X1）、#616–#634（X2）、#640–#655（X3）。
 
 ## 职责
 X1：热度来源配置、每日信号采集、人工导入线索。X2 起：归一聚类、货源匹配、测算打分、AI 报告；X3 推荐页与一键上架；X4 复盘。
@@ -10,6 +10,15 @@ X1：热度来源配置、每日信号采集、人工导入线索。X2 起：归
 - `SignalImportApi`：`importSignals(operatorId, rows)` / `importCsv(operatorId, csv)`（最多 500 行，按去重键跨天幂等）。
 - `SelectionError`（SEL_，资源 key 中英文）。
 - `SelectionQueryApi`（X2）：`today()` / `list(bizDate)`（通过硬过滤、按名次、最多 `selection.recommend.daily-limit` 个）、`detail(candidateId)`（含被淘汰候选与原因、测算明细、报告与校验）、`run(bizDate)`。文案只给资源 key：`SELECTION_REPORT_STATUS.*`、`SELECTION_FILTER.*`、`SELECTION_NOTE.*`、`SELECTION_BASIS.*`。
+
+- `SelectionDecisionApi`（X3）：`workspace`（详情、证据、同主题货源、上架预览、最近决定与上架进度）、`generateDraft`（AI 上架文案）、`priceCheck`（`LandedCost.at`）、`decide`（LIST / WATCH / REJECT）、`listings`、`listing`、`retry`。
+
+## 决策与一键上架（X3）
+- 决定只记在 `sel_decision`（流水线会重写 `sel_candidate.status`）；`today()/list()` 排除上架中或已上架、观察期内、驳回抑制期内的候选（`DecisionRepository.blockedCandidates`）。驳回调 `PipelineRepository.suppressTopic`。
+- `ListingGuards`：LIST 的护栏（候选 PASSED、毛利 ≥ 底线、类目开放、内容齐全且只用货源图、合规申报确认、库存上限 ≤ `selection.listing.max-stock-cap`、当日 < `selection.listing.per-day`）。N2 合并后 `listing.publish` 动作复用。
+- `ListingFlow`：七步（SOURCE_APPROVE、ASSET_REGISTER、LISTING_SUBMIT、REVIEW、BIND、PRICE、ON_SHELF），外部调用只经 `ListingGateways`（逐个转调 supply / agent / product 的 api），每步结果写 `sel_listing_flow`，从第一个没成功的步骤继续；执行租约 + version；可重试错误由 `ListingFlowRetryJob`（`selection.listing-flow`，每 5 分钟）自动重试。发品提交的 revision 在调用前落盘；externalRef = `SEL-<决策 id>`。
+- `ListingDraftWriter`：AI 上架文案（`selection-listing-draft/v1`，存 `sel_ai_run` purpose `selection.listing-draft`）与 listing-md/v1 拼装（单变体、`publish: false`）。
+- 动作网关（N2）未合并：人工确认即执行；N2 合并后在本模块 `application/actions/ListingPublishAction` 实现 `AgentAction`（总控决定 W4-2）。
 
 ## 来源（`application.sources` 与 `TrendSourceCatalog`）
 - 平台默认提供方（Spring bean，进程内直接调用，`PlatformContexts` 造上下文）：`internal`（站内搜索词、按商品归因订单、商品短链点击、问卷自报来源；只经 search / analytics 的 api）、`manual`（CSV 导入，OPERATOR_IMPORT，不调度）、`websearch`（经 `AiCompletionApi` 调 Claude 服务端网页搜索；角色 `selector`，提示词 `prompts/trend-discover/v1.md`、`trend-verify/v1.md`）。行为 TCK：`*TrendSourceTckTest` 实现 `TrendSourceBehaviorTck`。
@@ -29,18 +38,19 @@ worker 洛杉矶 04:30 起每小时一次（ShedLock、心跳、可手动执行�
 AI 调用只经 `SelectionAi`（→ `AiCompletionApi`，角色 selector）：网关错误换成结果码降级，不抛出。
 
 ## 数据（table-owners `selection:`）
-`sel_source_config`、`sel_signal`（唯一键 `(source_code, biz_date, dedup_key)`，`strength` 由 X2 回填）、`sel_collect_run`（业务日 × 来源一行）；V202612229334。X2（V202612229348）：`sel_pipeline_run`、`sel_topic`、`sel_topic_signal`、`sel_candidate`（主题 × 供应商 × 外部商品唯一）、`sel_score`（候选 × 业务日唯一）、`sel_ai_run`；参数 V202612229349（config），提示词 V202612229350（agent）。开关与参数 V202612229335（config）、权限 V202612229336（user）、提示词登记 V202612229337（agent）。
+`sel_source_config`、`sel_signal`（唯一键 `(source_code, biz_date, dedup_key)`，`strength` 由 X2 回填）、`sel_collect_run`（业务日 × 来源一行）；V202612229334。X2（V202612229348）：`sel_pipeline_run`、`sel_topic`、`sel_topic_signal`、`sel_candidate`（主题 × 供应商 × 外部商品唯一）、`sel_score`（候选 × 业务日唯一）、`sel_ai_run`；参数 V202612229349（config），提示词 V202612229350（agent）。X3（V202612229355）：`sel_decision`、`sel_listing`、`sel_listing_flow`；开关与参数 V202612229356（config），提示词 V202612229357（agent）。开关与参数 V202612229335（config）、权限 V202612229336（user）、提示词登记 V202612229337（agent）。
 
 ## 配置
-开关（默认 0）：`selection.enabled`、`selection.source.websearch`、`selection.pipeline`、`selection.ai-report`（X2）。X2 参数见设计变更 #616（毛利底线、获客成本、手续费、退货预留、加价倍数、库存下限、承诺时效、包邮上限、禁选 / 重点类目、供应商、权重、主题数、批量、报告前 N 名等）。sys_config：`selection.websearch.queries`（每行一条，≤ 10）、`.max-searches`（3）、`.model-tier`（LIGHT）、`selection.signal.retention-days`（90）、`selection.verify.max-keywords`（10）；AI 子预算 `agent.ai.role-budget.selector`（120 美元 / 月）。
+开关（默认 0）：`selection.enabled`、`selection.source.websearch`、`selection.pipeline`、`selection.ai-report`（X2）、`selection.listing`（X3）。X3 参数：`selection.watch-days`（7）、`selection.listing.per-day`（3）、`.max-stock-cap`（50）、`.max-auto-retries`（6）。X2 参数见设计变更 #616（毛利底线、获客成本、手续费、退货预留、加价倍数、库存下限、承诺时效、包邮上限、禁选 / 重点类目、供应商、权重、主题数、批量、报告前 N 名等）。sys_config：`selection.websearch.queries`（每行一条，≤ 10）、`.max-searches`（3）、`.model-tier`（LIGHT）、`selection.signal.retention-days`（90）、`selection.verify.max-keywords`（10）；AI 子预算 `agent.ai.role-budget.selector`（120 美元 / 月）。
 
 ## 依赖
 shop-common、shop-events、shop-spi-runtime、shop-spi-trend、agent、analytics、search、supply、product（都只用 api）、Jackson、shedlock；测试范围 shop-spi-tck。Modulith `allowedDependencies = {"config :: api", "agent :: api", "analytics :: api", "search :: api", "supply :: api", "product :: api"}`。ArchUnit「热度来源只经 selection 模块调用」。
 
 ## 权限与后台
-`selection:read`（查看）、`selection:manage`（来源配置、导入；X3 起含决策），自营运营预置两项。web-admin `selection/TrendSourceAdminController`（`/api/admin/v1/selection/*`），admin-web `pages/selection/TrendSourcesPage.tsx`。工作台待办 `SELECTION_CONTRACT_EXPIRING`。
+`selection:read`（查看）、`selection:manage`（来源配置、导入；X3 起含决策），自营运营预置两项。web-admin `selection/TrendSourceAdminController`、`selection/SelectionAdminController`（X3：today、candidates、price-check、draft、decision、listings、flow、retry），admin-web `pages/selection/TrendSourcesPage.tsx`、`TodayPage.tsx`、`CandidateDetailPage.tsx`。工作台待办 `SELECTION_CONTRACT_EXPIRING`。
 
 ## 测试
+X3：单测 `application/ListingFlowTest`（替身按外部接口幂等语义；每步调用前 / 后注入失败后重进只一个提交与绑定、红线、审核驳回、价格审批与库存等待、租约）；app `SelectionListingIntegrationTest`（真实模块：逐步注入失败、双人复核、低毛利、每日上限、红线改文案、观察与驳回）。
 单测 `domain/LandedCostTest`、`HardFiltersTest`、`ScoreModelTest`、`SignalNormalizerTest`（X2）、`domain/SourceRulesTest`、`application/SignalCollectorTest`、`application/sources/{Internal,Manual,WebSearch}TrendSourceTckTest`；app `SelectionSignalIntegrationTest`（trend-mock 容器 + Claude 录制桩：一个来源挂了其余照常、同日重跑幂等、合同过期跳过并停用、人工导入去重且不被调度、AI 超预算 websearch 失败、包从 zip 加载、开关关闭）；app `SelectionPipelineIntegrationTest`（X2：货源用测试替身，AI 用录制桩：过滤的候选不进推荐、目录挂了只影响该主题、报告校验与竞争维重算、同一输入重跑可重复、AI 故障列表照常、驳回 30 天、批量聚类续跑、200 条信号 2 分钟内）。
 
 ## 规则
