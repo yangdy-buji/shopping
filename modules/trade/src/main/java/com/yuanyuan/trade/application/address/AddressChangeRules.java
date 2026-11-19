@@ -60,6 +60,12 @@ final class AddressChangeRules {
         if ("UNDELIVERABLE".equals(reason)) {
             return new BizException(TradeError.TRADE_ADDRESS_UNDELIVERABLE);
         }
+        if ("SUPPLIER_SUBMITTED".equals(reason)) {
+            // 直发：采购单已提交给供应商且供应商不支持提交后改址（平台 SPI S6）
+            return new BizException(
+                    TradeError.TRADE_ADDRESS_LOCKED,
+                    MessageText.variant(TradeError.TRADE_ADDRESS_LOCKED, "supplierSubmitted"));
+        }
         return new BizException(TradeError.TRADE_ADDRESS_LOCKED);
     }
 

@@ -506,6 +506,39 @@ class DelayService {
                         .eq("delivery_no", d.deliveryNo));
     }
 
+    /**
+     * 供应链回报的延迟（平台 SPI S6 步骤 6，评审页 B8）：采购单缺货（PurchaseOrderFailed OUT_OF_STOCK / NO_SOURCE）或超期（PurchaseOrderDelayed）时
+     * 登记新预计发货日，与商家登记（{@link #register}）写同一字段 registered_new_ship_by，随后由 ShipOverdueJob 在提前量内发 ShipmentDelayed 与
+     * DelayNoticeSent，买家回复与二次延迟沿用现有流程。供应商没给日期时按 fulfillment.ftc.default-delay-days 从当前期限顺延（与发通知时的缺省同一口径），
+     * 让登记可见。已发货、新日期不晚于当前期限时跳过（事件处理不抛错，避免反复重投）。返回是否登记。
+     */
+    @Transactional
+    boolean registerSupplierDelay(String deliveryNo, LocalDate newShipBy, String reason) {
+        DeliveryOrderRow d = s.deliveryForUpdate(deliveryNo);
+        if (!FulfillmentStore.UNSHIPPED.contains(d.status)) {
+            return false;
+        }
+        LocalDate current = LocalDate.ofInstant(FulfillmentStore.instant(d.currentShipBy), DelayPolicy.BUSINESS_ZONE);
+        LocalDate target = newShipBy != null
+                ? newShipBy
+                : DelayPolicy.newShipBy(
+                        null,
+                        FulfillmentStore.instant(d.currentShipBy),
+                        s.config.getInt("fulfillment.ftc.default-delay-days", 7),
+                        s.today());
+        if (!target.isAfter(current) || (d.registeredNewShipBy != null && !target.isAfter(d.registeredNewShipBy))) {
+            return false;
+        }
+        s.deliveries.update(
+                null,
+                new UpdateWrapper<DeliveryOrderRow>()
+                        .set("registered_new_ship_by", target)
+                        .set("updated_at", s.nowLdt())
+                        .eq("delivery_no", d.deliveryNo));
+        log.info("supplier delay registered: delivery={} newShipBy={} reason={}", d.deliveryNo, target, reason);
+        return true;
+    }
+
     List<DelayNoticeView> list(String orderNo, Long buyerId) {
         List<DelayNoticeView> out = new java.util.ArrayList<>();
         for (DeliveryOrderRow d : s.deliveriesOf(orderNo)) {

@@ -154,6 +154,44 @@ class SellerShipService {
         return result(after, packageNos);
     }
 
+    /**
+     * 外部发货登记（直发：供应商录入运单号，平台 SPI S6 步骤 5）：按「包裹出库」同一套逻辑推进（写包裹 → shipPackage：库存 ship、PackageShipped、
+     * 子单重算），提交后经渠道订阅轨迹（失败由轮询兜底）。与商家手工发货共用写包裹与订阅；不做商家发货的暂停、地址版本与运单号格式校验——
+     * 供应商发货是已经发生的事实。幂等键 deliveryNo + trackingNo（已有返回原包裹）。调用方事务内、已持发货单行锁。
+     */
+    PackageRow recordExternalShipment(
+            DeliveryOrderRow d, String carrier, String trackingNo, Map<Long, BigDecimal> lines, Instant at) {
+        String tracking = trackingNo.trim().toUpperCase(Locale.ROOT);
+        PackageRow prior = s.packages.selectOne(
+                new QueryWrapper<PackageRow>().eq("idempotency_key", d.deliveryNo + "#" + tracking));
+        if (prior != null) {
+            return prior;
+        }
+        PackageRow p = insertManual(d, s.nextPackageSeq(d.deliveryNo), carrier, tracking, null, null, lines);
+        progress.shipPackage(p.packageNo, at);
+        if (!"OTHER".equals(carrier)) {
+            afterCommitSubscribe(List.<String[]>of(new String[] {carrier, tracking}));
+        }
+        return p;
+    }
+
+    /** 外部发货改运单号（直发：供应商替换运单号）：改包裹并重新订阅轨迹；不受商家「24 小时内限改一次」的限制。 */
+    void replaceExternalTracking(PackageRow p, String carrier, String trackingNo) {
+        String tracking = trackingNo.trim().toUpperCase(Locale.ROOT);
+        s.packages.update(
+                null,
+                new UpdateWrapper<PackageRow>()
+                        .set("carrier_code", carrier)
+                        .set("tracking_no", tracking)
+                        .set("idempotency_key", p.bizNo + "#" + tracking)
+                        .setSql("tracking_edit_count = tracking_edit_count + 1")
+                        .set("updated_at", s.nowLdt())
+                        .eq("package_no", p.packageNo));
+        if (!"OTHER".equals(carrier)) {
+            afterCommitSubscribe(List.<String[]>of(new String[] {carrier, tracking}));
+        }
+    }
+
     /** 商家手工发货的前置校验：先运单号格式与全局唯一（设计校验顺序，冒用记风控），再发货单状态、各类暂停与地址版本。 */
     private void checkShippable(DeliveryOrderRow d, ShipCommand cmd) {
         // 先校验运单号格式与全局唯一（设计校验顺序），再校验发货单状态

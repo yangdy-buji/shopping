@@ -687,6 +687,7 @@ class RefundFlow {
                 o.type,
                 o.systemTrigger,
                 Boolean.TRUE.equals(o.refundOnScan),
+                o.reasonCode,
                 o.bizCode);
     }
 }

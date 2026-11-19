@@ -16,6 +16,7 @@ import com.yuanyuan.events.fulfillment.ShippingLabelCharged;
 import com.yuanyuan.fulfillment.api.DeliveryStatus;
 import com.yuanyuan.fulfillment.api.Direction;
 import com.yuanyuan.fulfillment.api.FulfillmentApi.PostalAddressDto;
+import com.yuanyuan.fulfillment.api.FulfillmentError;
 import com.yuanyuan.fulfillment.api.LabelFailReason;
 import com.yuanyuan.fulfillment.api.PackageStatus;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.LabelOutcome;
@@ -152,6 +153,12 @@ class LabelService {
         DeliveryOrderRow d = s.delivery(deliveryNo);
         if (!DeliveryStatus.PENDING_LABEL.name().equals(d.status)) {
             return new LabelOutcome(deliveryNo, DeliveryStatus.LABELED.name().equals(d.status), null, null, null);
+        }
+        if (SupplierShipMode.isSupplier(d)) {
+            // 直发发货单由供应商发货（平台 SPI S6），平台不买面单
+            throw new BizException(
+                    FulfillmentError.FUL_STATE_INVALID,
+                    MessageText.variant(FulfillmentError.FUL_STATE_INVALID, "supplierShipped"));
         }
         if (d.aftersaleHold != null) {
             return new LabelOutcome(deliveryNo, false, null, null, LabelFailReason.AFTERSALE_HOLD);
