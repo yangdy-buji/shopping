@@ -36,6 +36,13 @@ describe("filterMenu", () => {
     expect(both[1].children?.map((c) => c.path)).toEqual(["/analytics/traffic", "/analytics/short-links"]);
   });
 
+  it("shows 社媒帖子、社媒账号、引流活动 under 营销与导购 with growth:read (平台 SPI G2)", () => {
+    const menu = filterMenu(MENU, new Set(["growth:read"]));
+    expect(menu.map((m) => m.key)).toEqual(["dashboard", "merch"]);
+    expect(menu[1].children?.map((c) => c.path)).toEqual(["/growth/posts", "/growth/accounts", "/growth/campaigns"]);
+    expect(requiredPermission("/growth/posts/123")).toBe("growth:read");
+  });
+
   it("shows 热度来源 under 智能选品 with selection:read (平台 SPI X1)", () => {
     const menu = filterMenu(MENU, new Set(["selection:read"]));
     expect(menu.map((m) => m.key)).toEqual(["dashboard", "selection"]);

@@ -17,6 +17,7 @@ import com.yuanyuan.common.i18n.ShopMessages;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.common.web.auth.SessionPrincipal;
+import com.yuanyuan.growth.api.PostAdminApi;
 import com.yuanyuan.user.api.AuditApi;
 import com.yuanyuan.user.api.Permissions;
 import com.yuanyuan.web.admin.trade.AdminIdempotency;
@@ -53,18 +54,21 @@ class AssetAdminController {
     private final AuditApi audit;
     private final AdminIdempotency idempotency;
     private final ShopMessages messages;
+    private final PostAdminApi posts;
 
     AssetAdminController(
             AssetApi assets,
             ContentGuardApi guard,
             AuditApi audit,
             AdminIdempotency idempotency,
-            ShopMessages messages) {
+            ShopMessages messages,
+            PostAdminApi posts) {
         this.assets = assets;
         this.guard = guard;
         this.audit = audit;
         this.idempotency = idempotency;
         this.messages = messages;
+        this.posts = posts;
     }
 
     // ---------------------------------------------------------------- DTO（64 位 id 以字符串返回）
@@ -223,6 +227,13 @@ class AssetAdminController {
                                     .toList());
                     detail.put("afterStatus", c.asset().status());
                     detail.put("affected", c.affected().size());
+                    // 平台 SPI 计划 G2（platform-spi #709 约定）：不再被授权的帖子变体，未发布的帖子置回草稿、撤出发布队列
+                    List<Long> variants = c.affected().stream()
+                            .filter(u -> AssetApi.REF_POST_VARIANT.equals(u.refType()))
+                            .map(u -> Long.parseLong(u.refId()))
+                            .distinct()
+                            .toList();
+                    detail.put("postsReverted", posts.revertForUnlicensedAssets(variants, p.accountId()));
                     audit.record(new AuditApi.AuditRecordCommand(
                             null,
                             "ADMIN",

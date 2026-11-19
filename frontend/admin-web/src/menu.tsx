@@ -79,6 +79,10 @@ export const MENU: MenuNode[] = [
       { key: "short-links", label: t("短链"), path: "/analytics/short-links", permission: "analytics:link" },
       // 平台 SPI 计划 G1（变更 platform-spi #700–#719）：公共素材库（来源与授权范围）与内容红线检查
       { key: "agent-assets", label: t("素材库"), path: "/agent/assets", permission: "agent:asset" },
+      // 平台 SPI 计划 G2（变更 platform-spi #710–#729）：社媒帖子（AI 生成、编辑、审核、排期）、社媒账号、引流活动
+      { key: "growth-posts", label: t("社媒帖子"), path: "/growth/posts", permission: "growth:read" },
+      { key: "growth-accounts", label: t("社媒账号"), path: "/growth/accounts", permission: "growth:read" },
+      { key: "growth-campaigns", label: t("引流活动"), path: "/growth/campaigns", permission: "growth:read" },
     ],
   },
   {

@@ -22,6 +22,7 @@
             "analytics :: api",
             "supply :: api",
             "selection :: api",
-            "agent :: api"
+            "agent :: api",
+            "growth :: api"
         })
 package com.yuanyuan.web.admin;

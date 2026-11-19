@@ -149,6 +149,17 @@ final class ArchitectureRules {
                         .as("热度来源只经 selection 模块调用（平台 SPI 计划 X1：其他模块用 selection.api，合规调度、配额与落库都在 selection 里）"),
                 classes()
                         .that()
+                        .haveFullyQualifiedName(root + ".growth.infrastructure.PublishQueueWriter")
+                        .should()
+                        .onlyBeAccessed()
+                        .byClassesThat(com.tngtech.archunit.base.DescribedPredicate.describe(
+                                "审核服务 PostReviewService 或写入器自身",
+                                (JavaClass c) -> c.getName().equals(root + ".growth.application.PostReviewService")
+                                        || c.getName().equals(root + ".growth.infrastructure.PublishQueueWriter")))
+                        .allowEmptyShould(true)
+                        .as("发布队列 grw_publish_task 只能由审核通过写入（平台 SPI 计划 G2：PublishQueueWriter 只给 PostReviewService 用）"),
+                classes()
+                        .that()
                         .resideInAPackage(root + ".channel.messaging..")
                         .should()
                         .haveSimpleNameNotStartingWith("Smtp")
@@ -362,6 +373,7 @@ final class ArchitectureRules {
             "agent",
             "supply",
             "selection",
+            "growth",
             "channel",
             "web");
 

@@ -327,6 +327,12 @@ supply:
   - supply_category_mapping
   - supply_carrier_mapping
   - supply_cancel_request
+growth:
+  - grw_account
+  - grw_campaign
+  - grw_post
+  - grw_post_variant
+  - grw_publish_task
 selection:
   - sel_source_config
   - sel_signal

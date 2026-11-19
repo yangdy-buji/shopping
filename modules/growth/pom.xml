@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.yuanyuan</groupId>
+    <artifactId>yuanyuan-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <relativePath>../../pom.xml</relativePath>
+  </parent>
+  <artifactId>growth</artifactId>
+  <name>growth</name>
+  <description>引流（平台 SPI 计划 G2 起）：社媒账号、活动、帖子创意与各平台变体（AI 生成）、模板出图、自动检查、审核与排期；G3 起发布</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-common</artifactId>
+    </dependency>
+    <!-- AI 生成、素材库与内容红线只经 agent :: api -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>agent</artifactId>
+    </dependency>
+    <!-- 每个变体一个短链（analytics :: api 的 ShortLinkAdminApi） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>analytics</artifactId>
+    </dependency>
+    <!-- 引用商品的卡片、在售 offer 与有效价（product :: api）；可售库存（inventory :: api） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>product</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>inventory</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-jackson</artifactId>
+    </dependency>
+  </dependencies>
+</project>
