@@ -3,6 +3,7 @@ package com.yuanyuan.analytics.application;
 import com.yuanyuan.analytics.api.ServerEventApi;
 import com.yuanyuan.analytics.domain.EventPropertyGuard;
 import com.yuanyuan.analytics.domain.FunnelEvents;
+import com.yuanyuan.analytics.infrastructure.AnalyticsRepository;
 import com.yuanyuan.analytics.infrastructure.EventOutboxRepository;
 import com.yuanyuan.analytics.infrastructure.EventOutboxRepository.OutboxRow;
 import com.yuanyuan.common.config.FeatureFlags;
@@ -44,6 +45,7 @@ class ServerEventService implements ServerEventApi {
     private static final Set<String> METHODS = Set.of("card", "paypal", "wallet", "bank", "none");
 
     private final EventOutboxRepository outbox;
+    private final AnalyticsRepository touchpoints;
     private final FeatureFlags flags;
     private final IdGenerator ids;
     private final JsonMapper json;
@@ -53,6 +55,7 @@ class ServerEventService implements ServerEventApi {
 
     ServerEventService(
             EventOutboxRepository outbox,
+            AnalyticsRepository touchpoints,
             FeatureFlags flags,
             IdGenerator ids,
             JsonMapper json,
@@ -60,6 +63,7 @@ class ServerEventService implements ServerEventApi {
             ObjectProvider<MeterRegistry> meters,
             Clock clock) {
         this.outbox = outbox;
+        this.touchpoints = touchpoints;
         this.flags = flags;
         this.ids = ids;
         this.json = json;
@@ -151,6 +155,10 @@ class ServerEventService implements ServerEventApi {
             if (userId == null && !validAnon(anonId)) {
                 return false;
             }
+            if (userId != null && !validAnon(anonId)) {
+                // 领域事件只带用户 id：取该用户登录时关联的匿名访客 id（同意层的决定常记在访客上），供转发时判定同意
+                anonId = anonOf(userId);
+            }
             EventPropertyGuard.Result r = EventPropertyGuard.clean(name, properties);
             if (!r.accepted()) {
                 return false;
@@ -167,6 +175,18 @@ class ServerEventService implements ServerEventApi {
             // 分析不影响业务：发件箱写失败只告警
             log.warn("analytics event {} not recorded: {}", name, e.getClass().getSimpleName());
             return false;
+        }
+    }
+
+    /** 用户最近关联的匿名访客 id：先看登录时的 $identify，再看已合并的触点；都没有为 null。 */
+    String anonOf(long userId) {
+        try {
+            return outbox.latestIdentifiedAnon(userId)
+                    .or(() -> touchpoints.latestAnonOf(userId))
+                    .filter(ServerEventService::validAnon)
+                    .orElse(null);
+        } catch (RuntimeException e) {
+            return null;
         }
     }
 

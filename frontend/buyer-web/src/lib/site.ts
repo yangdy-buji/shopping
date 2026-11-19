@@ -65,8 +65,7 @@ function text(v: unknown): string | undefined {
  */
 export async function getSiteSettings(): Promise<SiteSettings> {
   try {
-    // TODO(K2): api-client 重新生成后 SiteSettingsResponse 自带 posthogHost / posthogKey，去掉这里的本地扩展类型
-    const s = await serverFetchPublic<SiteSettingsResponse & { posthogHost?: string | null; posthogKey?: string | null }>(
+    const s = await serverFetchPublic<SiteSettingsResponse>(
       "/api/buyer/v1/site/settings",
       { next: { revalidate: 60 } },
     );

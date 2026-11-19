@@ -488,6 +488,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/analytics/aid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 当前浏览器的匿名访客 id（yy_aid，只回显请求 Cookie；不缓存） */
+        get: operations["analyticsAid"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/analytics/touchpoints": {
         parameters: {
             query?: never;
@@ -2909,6 +2926,9 @@ export interface components {
             refundable?: boolean;
             type?: string;
         };
+        AidResponse: {
+            anonId?: string;
+        };
         AssetMoney: {
             amount?: string;
             currency?: string;
@@ -4407,6 +4427,8 @@ export interface components {
             legalContactEmail?: string;
             legalEntityName?: string;
             legalPages?: boolean;
+            posthogHost?: string;
+            posthogKey?: string;
         };
         SocialIdentityItem: {
             /** Format: date-time */
@@ -5518,6 +5540,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AfsResult"];
+                };
+            };
+        };
+    };
+    analyticsAid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AidResponse"];
                 };
             };
         };

@@ -1228,6 +1228,27 @@
         ]
       }
     },
+    "/api/buyer/v1/analytics/aid": {
+      "get": {
+        "operationId": "analyticsAid",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AidResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "当前浏览器的匿名访客 id（yy_aid，只回显请求 Cookie；不缓存）",
+        "tags": [
+          "buyer-analytics"
+        ]
+      }
+    },
     "/api/buyer/v1/analytics/touchpoints": {
       "post": {
         "operationId": "analyticsRecordTouchpoint",
@@ -6613,6 +6634,14 @@
           }
         }
       },
+      "AidResponse": {
+        "type": "object",
+        "properties": {
+          "anonId": {
+            "type": "string"
+          }
+        }
+      },
       "AssetMoney": {
         "type": "object",
         "properties": {
@@ -10878,6 +10907,12 @@
           },
           "legalPages": {
             "type": "boolean"
+          },
+          "posthogHost": {
+            "type": "string"
+          },
+          "posthogKey": {
+            "type": "string"
           }
         }
       },

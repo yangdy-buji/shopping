@@ -54,6 +54,14 @@ public class AnalyticsRepository {
                 .update();
     }
 
+    /** 已合并到该用户的最近一个匿名访客 id（登录合并后的触点）。 */
+    public Optional<String> latestAnonOf(long userId) {
+        return jdbc.sql("SELECT anon_id FROM ana_touchpoint WHERE user_id = ? ORDER BY occurred_at DESC LIMIT 1")
+                .param(userId)
+                .query(String.class)
+                .optional();
+    }
+
     /** 该匿名访客已合并到的用户（取任一已合并的触点）。 */
     public Optional<Long> mergedUserOf(String anonId) {
         return jdbc.sql("SELECT user_id FROM ana_touchpoint WHERE anon_id = ? AND user_id IS NOT NULL LIMIT 1")

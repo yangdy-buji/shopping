@@ -23,5 +23,6 @@ CREATE TABLE ana_event_outbox (
   UNIQUE KEY uk_ana_event_outbox_event (event_id),
   KEY idx_ana_event_outbox_due (status, next_attempt_at),
   KEY idx_ana_event_outbox_biz (biz_no, name),
+  KEY idx_ana_event_outbox_user (user_id, name),
   KEY idx_ana_event_outbox_updated (status, updated_at)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT '漏斗事件发件箱（平台 SPI K2）';

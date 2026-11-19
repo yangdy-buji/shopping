@@ -312,6 +312,14 @@ class AnalyticsFunnelIntegrationTest {
     void sinkDownDoesNotAffectCheckout() throws Exception {
         STUB.clear();
         STUB.mode(PosthogApiStub.Mode.DOWN);
+        try {
+            sinkDown();
+        } finally {
+            STUB.mode(PosthogApiStub.Mode.OK);
+        }
+    }
+
+    void sinkDown() throws Exception {
         long started = System.nanoTime();
         String parent = checkoutAndPay(buyer);
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(20));

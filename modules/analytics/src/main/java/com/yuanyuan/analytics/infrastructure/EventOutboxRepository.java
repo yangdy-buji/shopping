@@ -142,6 +142,16 @@ public class EventOutboxRepository {
                 .optional();
     }
 
+    /** 该用户最近一次登录关联（$identify）的匿名访客 id。 */
+    public Optional<String> latestIdentifiedAnon(long userId) {
+        return jdbc.sql(
+                        "SELECT anon_id FROM ana_event_outbox WHERE user_id = ? AND name = '$identify' AND anon_id IS NOT NULL"
+                                + " ORDER BY id DESC LIMIT 1")
+                .param(userId)
+                .query(String.class)
+                .optional();
+    }
+
     /** 清理已发送与已放弃的旧行（每次最多 limit 行）。 */
     public int purgeFinishedBefore(LocalDateTime cutoff, int limit) {
         return jdbc.sql("DELETE FROM ana_event_outbox WHERE status IN ('SENT', 'DROPPED') AND updated_at < ? LIMIT ?")
