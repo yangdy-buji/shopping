@@ -655,7 +655,7 @@ class DropshipFulfillmentIntegrationTest {
     @Test
     @Order(7)
     void failedHandoffCanBeRetriedFromTheIssueList() throws Exception {
-        String orderNo = placeAndPay(offerD);
+        String orderNo = placeAndPay(freshDropshipOffer("RTY"));
         String deliveryNo = (String) delivery(orderNo).get("delivery_no");
         jdbc.sql(
                         "UPDATE delivery_order SET supplier_issue = 'HANDOFF_FAILED', handoff_attempts = 5 WHERE delivery_no = ?")
@@ -677,7 +677,7 @@ class DropshipFulfillmentIntegrationTest {
     @Test
     @Order(8)
     void packagePastPromiseIsConfirmedBySupplierOrFlagged() throws Exception {
-        String orderNo = placeAndPay(offerD);
+        String orderNo = placeAndPay(freshDropshipOffer("DLV"));
         String poNo = handOffAndAccept(orderNo);
         String tracking = "9400" + String.format("%018d", System.nanoTime() % 1_000_000_000_000_000_000L);
         shipBySupplier(poNo, tracking, "usps");
@@ -705,6 +705,34 @@ class DropshipFulfillmentIntegrationTest {
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(delivery(orderNo).get("status")).isEqualTo("DELIVERED"));
         assertThat(delivery(orderNo).get("supplier_issue")).isNull();
+    }
+
+    /**
+     * 只有虚拟仓有货的新直发商品（Order 5 的退货把 offerD 回补到了平台仓，之后再下 offerD 会改从平台仓发货）。
+     */
+    String freshDropshipOffer(String sku) throws Exception {
+        String root = adminOk("POST", "/api/admin/v1/catalog/categories", Map.of("name", "S8 " + sku + " " + tag))
+                .get("id")
+                .asString();
+        String leaf = adminOk(
+                        "POST",
+                        "/api/admin/v1/catalog/categories",
+                        Map.of("parentId", root, "name", "S8 leaf " + sku + " " + tag, "taxCode", "txcd_99999999"))
+                .get("id")
+                .asString();
+        String brand = adminOk("POST", "/api/admin/v1/catalog/brands", Map.of("name", "S8" + sku + tag))
+                .get("id")
+                .asString();
+        String[] o = offer(family(leaf, brand, "S8 " + sku), sku, "S8 " + sku + " " + tag);
+        adminOk("POST", "/api/admin/v1/prices/changes", priceChange(o[0], "39.00"));
+        bind(o[0], o[1], sku + "-" + tag);
+        syncStock(o[0], o[1], "50");
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(adminOk("GET", "/api/admin/v1/offers/" + o[0], null)
+                                .get("status")
+                                .asString())
+                        .isEqualTo("ON_SHELF"));
+        return o[0];
     }
 
     // ---------------------------------------------------------------- 工具：直发流程
