@@ -34,6 +34,10 @@ final class CjStubServer implements AutoCloseable {
     volatile BigDecimal unitPrice = new BigDecimal("4.50");
     volatile BigDecimal postage = new BigDecimal("3.20");
     volatile String currency = "USD";
+    final List<String> webhookSets = new java.util.concurrent.CopyOnWriteArrayList<>();
+    final Map<String, ObjectNode> disputes = new ConcurrentHashMap<>();
+    /** 旧运单号 → 新运单号（换号）。 */
+    final Map<String, String> replacedTracking = new ConcurrentHashMap<>();
 
     CjStubServer() {
         server.respondWith(this::respond);
@@ -136,6 +140,20 @@ final class CjStubServer implements AutoCloseable {
             case "product/listV2" -> listV2();
             case "product/query" -> product(query(r, "pid"));
             case "product/stock/queryByVid" -> stock(query(r, "vid"));
+            case "product/getCategory" -> categories();
+            case "logistic/trackInfo" -> trackInfo(query(r, "trackNumber"));
+            case "logistic/getOrderTrackHistory" -> trackHistory(CjCodec.parse(r.body()));
+            case "webhook/set" -> {
+                webhookSets.add(r.body());
+                yield ok(CjCodec.object().put("result", true));
+            }
+            case "disputes/disputeConfirmInfo" -> disputeOptions();
+            case "disputes/uploadFile" ->
+                ok(CjCodec.JSON.getNodeFactory().stringNode("https://evidence.example.test/x.jpg"));
+            case "disputes/create" -> disputeCreate(CjCodec.parse(r.body()));
+            case "disputes/getDisputeList" -> disputeList(query(r, "orderId"));
+            case "disputes/getDisputeDetail" -> disputeDetail(query(r, "disputeId"));
+            case "disputes/cancel", "disputes/reply" -> ok(CjCodec.object().put("result", true));
             default -> Response.json(404, err(1600101));
         };
         if ("AFTER".equals(fault) && path.endsWith("createOrderV3")) {
@@ -404,6 +422,83 @@ final class CjStubServer implements AutoCloseable {
                 .put("areaEn", "China")
                 .put("cjInventoryNum", 500);
         return ok(d);
+    }
+
+    private Response categories() {
+        ArrayNode d = CjCodec.JSON.createArrayNode();
+        ObjectNode first = d.addObject().put("categoryFirstId", "C-1").put("categoryFirstName", "Home");
+        ObjectNode second = first.putArray("categoryFirstList")
+                .addObject()
+                .put("categorySecondId", "C-2")
+                .put("categorySecondName", "Lighting");
+        second.putArray("categorySecondList")
+                .addObject()
+                .put("categoryId", "C-3")
+                .put("categoryName", "Desk lamps");
+        return ok(d);
+    }
+
+    private Response trackInfo(String number) {
+        ArrayNode d = CjCodec.JSON.createArrayNode();
+        if (number != null) {
+            d.addObject()
+                    .put("trackingNumber", number)
+                    .put("logisticName", "USPS+")
+                    .put("lastMileCarrier", "USPS")
+                    .put("trackingStatus", "Delivered")
+                    .put("deliveryTime", "2026-11-20T10:00:00+08:00");
+        }
+        return ok(d);
+    }
+
+    private Response trackHistory(JsonNode b) {
+        ArrayNode d = CjCodec.JSON.createArrayNode();
+        for (JsonNode n : CjCodec.list(b.get("trackNumbers"))) {
+            String cur = replacedTracking.getOrDefault(n.asString(), n.asString());
+            d.addObject().put("trackNumber", n.asString()).put("currentTrackNumber", cur);
+        }
+        return ok(d);
+    }
+
+    private Response disputeOptions() {
+        ObjectNode d = CjCodec.object().put("maxProductPrice", "9.00");
+        d.putArray("expectResultOptionList").add("1").add("2");
+        d.putArray("disputeReasonList").addObject().put("disputeReasonId", "1").put("reasonName", "Damaged");
+        return ok(d);
+    }
+
+    private synchronized Response disputeCreate(JsonNode b) {
+        String claimNo = CjCodec.text(b, "businessDisputeId");
+        for (ObjectNode x : disputes.values()) {
+            if (claimNo.equals(CjCodec.text(x, "businessDisputeId"))) {
+                return Response.json(err(1607006));
+            }
+        }
+        String id = "D" + (100 + seq.incrementAndGet());
+        disputes.put(
+                id,
+                CjCodec.object()
+                        .put("disputeId", id)
+                        .put("businessDisputeId", claimNo)
+                        .put("orderId", CjCodec.text(b, "orderId"))
+                        .put("expectType", CjCodec.text(b, "expectType"))
+                        .put("status", "PROCESSING")
+                        .put("images", b.path("imageUrl").size()));
+        return ok(CjCodec.JSON.getNodeFactory().stringNode(id));
+    }
+
+    private Response disputeList(String orderId) {
+        ObjectNode d = CjCodec.object();
+        ArrayNode list = d.putArray("list");
+        disputes.values().stream()
+                .filter(x -> orderId == null || orderId.equals(CjCodec.text(x, "orderId")))
+                .forEach(list::add);
+        return ok(d);
+    }
+
+    private Response disputeDetail(String id) {
+        ObjectNode x = id == null ? null : disputes.get(id);
+        return x == null ? Response.json(err(1005)) : ok(x);
     }
 
     List<String> orderIds() {

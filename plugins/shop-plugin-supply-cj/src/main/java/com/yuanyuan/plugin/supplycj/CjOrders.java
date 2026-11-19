@@ -42,9 +42,9 @@ final class CjOrders {
                 false);
         JsonNode d = s.require(r, "orderList", false);
         JsonNode list = d == null ? null : (d.isArray() ? d : d.get("list"));
+        // 只认单号完全相同的：列表项没带单号或接口没按单号过滤时宁可查无（核心从头重提，CJ 以 1603003 回显已有订单），不能把别的订单当成本单
         for (JsonNode o : CjCodec.list(list)) {
-            String num = orderNumberOf(o);
-            if (num == null || num.equals(orderNumber)) {
+            if (orderNumber.equals(orderNumberOf(o))) {
                 return Optional.of(o);
             }
         }

@@ -96,22 +96,30 @@ class CjSupplierProviderTest {
     }
 
     @Test
-    void firstCallWithoutAQpsTokenIsRateLimitedWithoutSending() {
-        var ctx = TckCallContexts.of(
+    void pacingWaitsUpToMaxPaceAndOtherwiseThrowsRateLimitedWithoutSending() {
+        // qps 1：换 token 与查余额是两个请求，第二个等约 1 秒（≤ max-pace-ms 2 秒）后发出
+        var ok = TckCallContexts.of(
                 "cj-qps-" + UUID.randomUUID(),
                 Map.of("apiKey", CjStubServer.API_KEY),
-                CjTestContexts.settings(stub, "qps", "0.2"),
+                CjTestContexts.settings(stub, "qps", "1"),
                 new TckCallContexts.MapTokenCache());
-        // 第一次调用：桶里 1 个令牌给换 token 用掉；同一次调用里的查余额是第二个请求，在截止时间内等下一个令牌（约 5 秒）
-        // 第二次调用：第一个请求就拿不到令牌 → 直接 RATE_LIMITED，不发请求
-        provider.payment().orElseThrow().balance(ctx);
+        long t0 = System.nanoTime();
+        assertThat(provider.payment().orElseThrow().balance(ok).available().isPositive())
+                .isTrue();
+        assertThat(Duration.ofNanos(System.nanoTime() - t0)).isGreaterThan(Duration.ofMillis(700));
+
+        // qps 0.4：下一个令牌要等 2.5 秒 > 2 秒 → RATE_LIMITED，查余额的请求没有发出
+        var slow = TckCallContexts.of(
+                "cj-qps-" + UUID.randomUUID(),
+                Map.of("apiKey", CjStubServer.API_KEY),
+                CjTestContexts.settings(stub, "qps", "0.4"),
+                new TckCallContexts.MapTokenCache());
         stub.server.clear();
         SpiException e = catchThrowableOfType(
-                SpiException.class, () -> provider.payment().orElseThrow().balance(ctx));
+                SpiException.class, () -> provider.payment().orElseThrow().balance(slow));
         assertThat(e.kind()).isEqualTo(SpiException.Kind.RATE_LIMITED);
-        assertThat(e.retryAfter())
-                .hasValueSatisfying(d -> assertThat(d).isPositive().isLessThan(Duration.ofSeconds(6)));
-        assertThat(stub.requests()).isEmpty();
+        assertThat(e.retryAfter()).hasValueSatisfying(d -> assertThat(d).isGreaterThan(Duration.ofSeconds(2)));
+        assertThat(stub.requests()).extracting(r -> r.pathOnly()).noneMatch(x -> x.endsWith("getBalance"));
     }
 
     @Test

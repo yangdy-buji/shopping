@@ -9,7 +9,7 @@
 能力 `CATALOG_SEARCH`、`STOCK_QUERY`、`FREIGHT_QUOTE`、`ORDER_LOOKUP_BY_EXTERNAL_REF`、`ORDER_BATCH_QUERY`、`ORDER_CANCEL_BEFORE_PAYMENT`、`ORDER_MAY_SPLIT`、`PARTIAL_SHIPMENT`、`CLAIM_REFUND`、`CLAIM_RESHIP`、`WALLET_BALANCE`、`SANDBOX`（恒声明，#364）；全部端口；履约直发消费者、付款预付余额；推送主题全部 7 个，webhook 应答时限 3 秒。
 
 ## 连接（部署配置 `cj-main`）
-凭证 `apiKey`（换 token）、`openId`（webhook 验签）；参数 `base-url`（缺省 CJ 正式地址）、`qps`（缺省 1）、`daily-points`（只展示）、`sandbox`（true 时下单带 isSandbox=1）、`logistic-name`（空 = 报价最便宜且 ≤ `max-delivery-days` 天）、`max-delivery-days`（10）、`relay-email`、`out-of-stock-codes`、`ship-from`（US）、`connect-timeout-ms`（3000）、`read-timeout-ms`（20000）。
+凭证 `apiKey`（换 token）、`openId`（webhook 验签）；参数 `base-url`（缺省 CJ 正式地址）、`qps`（缺省 1）、`daily-points`（只展示）、`sandbox`（true 时下单带 isSandbox=1）、`logistic-name`（空 = 报价最便宜且 ≤ `max-delivery-days` 天）、`max-delivery-days`（10）、`relay-email`、`out-of-stock-codes`、`ship-from`（US）、`connect-timeout-ms`（3000）、`read-timeout-ms`（20000）、`max-pace-ms`（2000：令牌桶最多等这么久，更久抛 RATE_LIMITED）。
 
 ## 类
 - `CjSupplierProvider`（入口、声明、health）、`CjPlugin`（BusinessPlugin）
@@ -23,7 +23,7 @@
 
 ## 测试
 - `CjSupplierProviderTckTest`：货源 TCK 25 个用例，0 跳过（进程内桩 `CjStubServer`，以 TCK 的 `TaxStubServer` 为底，故障按路径前缀注入）
-- `CjSubmitFlowTest`（续传、ORDER_CODE_EXIST、缺货拒单、拦截与重试、物流方式选择）、`CjStatusMappingTest`、`CjSignatureTest`、`CjSupplierProviderTest`（错误码表、积分与 qps、非 USD、目录、库存、取消、health、webhook 各主题）
+- `CjSubmitFlowTest`（续传、ORDER_CODE_EXIST、缺货拒单、拦截与重试、物流方式选择）、`CjStatusMappingTest`、`CjSignatureTest`、`CjSupplierProviderTest`（错误码表、积分与 qps、非 USD、目录、库存、取消、health、webhook 各主题）、`CjPortsTest`（索赔、轨迹、类目、运费缓存、webhook 登记、按单号精确反查）
 - app `CjSupplierFlowIntegrationTest`：从 zip 加载，对 cj-mock 容器跑通全链路；本地模拟服务 `deploy/docker/cj-mock`（README 有接口与控制端点）
 
 ## 待沙箱确认（handoff「待账号到位后复演」）

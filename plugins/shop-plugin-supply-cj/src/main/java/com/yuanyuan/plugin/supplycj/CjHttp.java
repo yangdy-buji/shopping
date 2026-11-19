@@ -26,8 +26,9 @@ import tools.jackson.databind.JsonNode;
  * {@code {code, result, message, data, requestId}}（code 200 为成功）。
  *
  * <p>每次契约方法调用开一个 {@link Session}：每次外部请求先向 {@code ctx.budget()} 申请积分（申请不到抛 QUOTA_EXHAUSTED，请求不发出），再过按连接的令牌桶
- * （{@code qps}）——本次调用的<b>第一个</b>请求拿不到令牌直接抛 RATE_LIMITED（带 retryAfter，请求不发出，由核心退避）；同一次调用里的后续请求（如付款前的查单）
- * 在截止时间内等到下一个令牌再发（最多 1/qps 秒），否则 Free 等级（1 次/秒）下多步操作永远走不完（platform-spi #365）。
+ * （{@code qps}）：要等的时间不超过 {@code max-pace-ms}（缺省 2000）且在截止时间内就等到下一个令牌再发，否则抛 RATE_LIMITED（带 retryAfter，请求不发出，
+ * 由核心退避）。卡写「拿不到令牌直接抛、不睡眠」：那样 Free 等级（1 次/秒）下核心同轮连做的续传几乎每一步都撞上包自己的桶，RATE_LIMITED 还计入运行时熔断，
+ * 多张单并发时会打开下单熔断（platform-spi #365）。
  *
  * <p>鉴权失败（{@link CjErrors#isAuth}）清令牌重试一次。网络错误：连不上（请求肯定没发出）RETRYABLE；其余（读超时、断开）写操作 UNKNOWN_OUTCOME、
  * 查询 RETRYABLE。日志只记操作、HTTP 状态与 CJ 码，不记请求 / 响应体（含收件信息）。
@@ -231,9 +232,10 @@ final class CjHttp {
             return new CjResponse(res.statusCode(), code, message, n, retryAfter);
         }
 
-        /** 令牌桶：第一个请求拿不到直接抛 RATE_LIMITED；后续请求在截止时间内等下一个令牌。 */
+        /** 令牌桶：要等的时间在 {@code max-pace-ms} 与截止时间之内就等，否则抛 RATE_LIMITED（请求不发出）。 */
         private void pace(String op) {
             double qps = qps(ctx);
+            Duration maxPace = Duration.ofMillis(longSetting(ctx, "max-pace-ms", 2000));
             String key = ctx.connection().connectionId();
             while (true) {
                 long wait = limiter.tryAcquire(key, qps, System.nanoTime());
@@ -241,7 +243,7 @@ final class CjHttp {
                     return;
                 }
                 Duration d = Duration.ofNanos(wait);
-                if (sent == 0
+                if (d.compareTo(maxPace) > 0
                         || Instant.now(ctx.clock())
                                 .plus(d)
                                 .isAfter(ctx.deadline().at())) {
