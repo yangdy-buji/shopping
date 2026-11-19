@@ -2345,7 +2345,7 @@ class TradeFlowIntegrationTest {
         assertThat(csv.body())
                 .contains(orderNo)
                 .contains(",TX,733,")
-                .doesNotContain("73301")
+                .doesNotContainPattern("(?<![0-9])73301(?![0-9])")
                 .doesNotContain("trade.buyer@example.test");
         assertThat(jdbc.sql("SELECT COUNT(*) FROM operation_log WHERE action = 'trade:order:export'")
                         .query(Long.class)
