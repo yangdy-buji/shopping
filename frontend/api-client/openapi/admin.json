@@ -15686,6 +15686,663 @@
         ]
       }
     },
+    "/api/admin/v1/supply/bindings": {
+      "get": {
+        "operationId": "supplyBindings",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SupBindingResponse"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "商品（offer）的货源绑定",
+        "tags": [
+          "admin-supply"
+        ]
+      },
+      "post": {
+        "operationId": "supplyBind",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupBindingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupBindingResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "绑定商品与货源变体（虚拟仓须为供应商登记的虚拟仓）",
+        "tags": [
+          "admin-supply"
+        ]
+      }
+    },
+    "/api/admin/v1/supply/manual/carriers": {
+      "get": {
+        "operationId": "supplyManualCarriers",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ManualCarrier"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "录入运单号的承运商字典（同发货弹窗）",
+        "tags": [
+          "admin-supply"
+        ]
+      }
+    },
+    "/api/admin/v1/supply/manual/purchase-orders": {
+      "get": {
+        "operationId": "supplyManualList",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tab",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "AWAITING_ACCEPT"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ManualPoResponse"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "人工采购单列表（tab = AWAITING_ACCEPT / AWAITING_SHIPMENT / SHIPPED；收件信息为掩码）",
+        "tags": [
+          "admin-supply"
+        ]
+      }
+    },
+    "/api/admin/v1/supply/manual/purchase-orders/{poNo}": {
+      "get": {
+        "operationId": "supplyManualGet",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "poNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualPoResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "人工采购单详情（收件信息为掩码）",
+        "tags": [
+          "admin-supply"
+        ]
+      }
+    },
+    "/api/admin/v1/supply/manual/purchase-orders/{poNo}/accept": {
+      "post": {
+        "operationId": "supplyManualAccept",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "poNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualAcceptRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualPoResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "接单：录入供应商订单号与实付，采购单立即受理（发 PurchaseOrderAccepted、SupplierCostIncurred）",
+        "tags": [
+          "admin-supply"
+        ]
+      }
+    },
+    "/api/admin/v1/supply/manual/purchase-orders/{poNo}/delivered": {
+      "post": {
+        "operationId": "supplyManualDelivered",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "poNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualPoResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "登记签收（承运商追踪之外的兜底）",
+        "tags": [
+          "admin-supply"
+        ]
+      }
+    },
+    "/api/admin/v1/supply/manual/purchase-orders/{poNo}/reject": {
+      "post": {
+        "operationId": "supplyManualReject",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "poNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualRejectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualPoResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "拒单（只对未受理的单；OUT_OF_STOCK / PRODUCT_DELISTED / PRICE_CHANGED 会换备用货源，其他原因直接失败）",
+        "tags": [
+          "admin-supply"
+        ]
+      }
+    },
+    "/api/admin/v1/supply/manual/purchase-orders/{poNo}/ship": {
+      "post": {
+        "operationId": "supplyManualShip",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "poNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualShipRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualPoResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "录入运单号（承运商须在字典里；同一运单号重复录入不重复发货）：采购单已发货，发 SupplierShipmentCreated",
+        "tags": [
+          "admin-supply"
+        ]
+      }
+    },
+    "/api/admin/v1/supply/manual/purchase-orders/{poNo}/ship-to": {
+      "get": {
+        "operationId": "supplyManualShipTo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "poNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualShipToResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "查看收件信息明文（发给供应商用；写审计）",
+        "tags": [
+          "admin-supply"
+        ]
+      }
+    },
+    "/api/admin/v1/supply/manual/stock": {
+      "post": {
+        "operationId": "supplyManualStock",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualStockRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualStockResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "录入人工货源库存（同步绑定商品的虚拟仓可售数：可售 = 件数 − 安全水位，默认水位 max(5, 件数 × 10%)）",
+        "tags": [
+          "admin-supply"
+        ]
+      }
+    },
+    "/api/admin/v1/supply/source-products": {
+      "get": {
+        "operationId": "supplySourceProducts",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "supplierId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SupSourceProductResponse"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "已登记的货源商品",
+        "tags": [
+          "admin-supply"
+        ]
+      },
+      "post": {
+        "operationId": "supplyImportSourceProduct",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupSourceProductRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupSourceProductResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "登记货源商品（不经目录端口，按供应商 + 外部商品 id 幂等；人工供应商用它录入货源与成本）",
+        "tags": [
+          "admin-supply"
+        ]
+      }
+    },
+    "/api/admin/v1/supply/suppliers": {
+      "get": {
+        "operationId": "supplySuppliers",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SupSupplierResponse"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "供应商列表",
+        "tags": [
+          "admin-supply"
+        ]
+      },
+      "post": {
+        "operationId": "supplyCreateSupplier",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupSupplierRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupSupplierResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "新建供应商（提供方 code 如 manual；虚拟仓须为 SUPPLIER 类型）",
+        "tags": [
+          "admin-supply"
+        ]
+      }
+    },
+    "/api/admin/v1/supply/suppliers/{supplierId}/connections": {
+      "get": {
+        "operationId": "supplyConnections",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "supplierId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SupConnectionResponse"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "供应商的连接",
+        "tags": [
+          "admin-supply"
+        ]
+      },
+      "post": {
+        "operationId": "supplyCreateConnection",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "supplierId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupConnectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupConnectionResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "登记连接（连接 id 须已在部署配置 shop.biz.connections 登记且提供方与供应商一致，否则 SUP_CONNECTION_NOT_REGISTERED）",
+        "tags": [
+          "admin-supply"
+        ]
+      }
+    },
     "/api/admin/v1/system/accounts": {
       "get": {
         "operationId": "listAccounts",
@@ -22686,6 +23343,266 @@
           },
           "totpSecret": {
             "type": "string"
+          }
+        }
+      },
+      "ManualAcceptRequest": {
+        "type": "object",
+        "properties": {
+          "actualTotal": {
+            "$ref": "#/components/schemas/SupMoney"
+          },
+          "extOrderId": {
+            "type": "string"
+          }
+        }
+      },
+      "ManualCarrier": {
+        "type": "object",
+        "properties": {
+          "carrierCode": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "trackingRegex": {
+            "type": "string"
+          }
+        }
+      },
+      "ManualPoLineResponse": {
+        "type": "object",
+        "properties": {
+          "expectedUnitCost": {
+            "$ref": "#/components/schemas/SupMoney"
+          },
+          "extVariantId": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "string"
+          },
+          "offerId": {
+            "type": "string"
+          },
+          "orderQty": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sourceQty": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ManualPoResponse": {
+        "type": "object",
+        "properties": {
+          "acceptedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actualTotal": {
+            "$ref": "#/components/schemas/SupMoney"
+          },
+          "connectionId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deliveredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deliveryNo": {
+            "type": "string"
+          },
+          "expectedTotal": {
+            "$ref": "#/components/schemas/SupMoney"
+          },
+          "extOrderId": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManualPoLineResponse"
+            }
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "poNo": {
+            "type": "string"
+          },
+          "promisedShipBy": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "rejectCode": {
+            "type": "string"
+          },
+          "shipToMasked": {
+            "type": "string"
+          },
+          "shipToState": {
+            "type": "string"
+          },
+          "shipments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManualShipmentResponse"
+            }
+          },
+          "shippedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "supplierId": {
+            "type": "string"
+          },
+          "supplierName": {
+            "type": "string"
+          }
+        }
+      },
+      "ManualRejectRequest": {
+        "type": "object",
+        "properties": {
+          "reasonCode": {
+            "type": "string"
+          }
+        }
+      },
+      "ManualShipLineRequest": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ManualShipRequest": {
+        "type": "object",
+        "properties": {
+          "carrierCode": {
+            "type": "string"
+          },
+          "carrierName": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManualShipLineRequest"
+            }
+          },
+          "trackingNo": {
+            "type": "string"
+          }
+        }
+      },
+      "ManualShipToResponse": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "line1": {
+            "type": "string"
+          },
+          "line2": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        }
+      },
+      "ManualShipmentResponse": {
+        "type": "object",
+        "properties": {
+          "carrierCode": {
+            "type": "string"
+          },
+          "carrierName": {
+            "type": "string"
+          },
+          "shippedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          },
+          "trackingNo": {
+            "type": "string"
+          }
+        }
+      },
+      "ManualStockRequest": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "extVariantId": {
+            "type": "string"
+          },
+          "supplierId": {
+            "type": "string"
+          }
+        }
+      },
+      "ManualStockResponse": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "extVariantId": {
+            "type": "string"
+          },
+          "supplierId": {
+            "type": "string"
+          },
+          "syncedBindings": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -31060,6 +31977,292 @@
           "fields",
           "productId"
         ]
+      },
+      "SupBindingRequest": {
+        "type": "object",
+        "properties": {
+          "offerId": {
+            "type": "string"
+          },
+          "packQty": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "priority": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "productId": {
+            "type": "string"
+          },
+          "sourceVariantId": {
+            "type": "string"
+          },
+          "stockCap": {
+            "type": "string"
+          },
+          "supplierId": {
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "string"
+          }
+        }
+      },
+      "SupBindingResponse": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "bindingId": {
+            "type": "string"
+          },
+          "extVariantId": {
+            "type": "string"
+          },
+          "offerId": {
+            "type": "string"
+          },
+          "packQty": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "priority": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sourceVariantId": {
+            "type": "string"
+          },
+          "supplierId": {
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "string"
+          }
+        }
+      },
+      "SupConnectionRequest": {
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string"
+          },
+          "credentialRef": {
+            "type": "string"
+          },
+          "webhookSecretRef": {
+            "type": "string"
+          }
+        }
+      },
+      "SupConnectionResponse": {
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "healthStatus": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastError": {
+            "type": "string"
+          },
+          "providerCode": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "supplierId": {
+            "type": "string"
+          }
+        }
+      },
+      "SupMoney": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      },
+      "SupSourceProductRequest": {
+        "type": "object",
+        "properties": {
+          "extCategoryId": {
+            "type": "string"
+          },
+          "extProductId": {
+            "type": "string"
+          },
+          "supplierId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupVariantRequest"
+            }
+          }
+        }
+      },
+      "SupSourceProductResponse": {
+        "type": "object",
+        "properties": {
+          "curationStatus": {
+            "type": "string"
+          },
+          "extProductId": {
+            "type": "string"
+          },
+          "sourceProductId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "supplierId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupVariantResponse"
+            }
+          }
+        }
+      },
+      "SupSupplierRequest": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "defaultShipFrom": {
+            "type": "string"
+          },
+          "fulfillmentModes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
+          "name": {
+            "type": "string"
+          },
+          "paymentMode": {
+            "type": "string"
+          },
+          "providerCode": {
+            "type": "string"
+          },
+          "slaDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "warehouseId": {
+            "type": "string"
+          }
+        }
+      },
+      "SupSupplierResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "fulfillmentModes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
+          "name": {
+            "type": "string"
+          },
+          "paymentMode": {
+            "type": "string"
+          },
+          "providerCode": {
+            "type": "string"
+          },
+          "slaDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string"
+          },
+          "supplierId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "warehouseId": {
+            "type": "string"
+          }
+        }
+      },
+      "SupVariantRequest": {
+        "type": "object",
+        "properties": {
+          "cost": {
+            "type": "string"
+          },
+          "extSku": {
+            "type": "string"
+          },
+          "extVariantId": {
+            "type": "string"
+          },
+          "options": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SupVariantResponse": {
+        "type": "object",
+        "properties": {
+          "cost": {
+            "type": "string"
+          },
+          "extSku": {
+            "type": "string"
+          },
+          "extVariantId": {
+            "type": "string"
+          },
+          "sourceVariantId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
       },
       "SvcApproveRequest": {
         "type": "object",

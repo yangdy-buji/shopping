@@ -6232,6 +6232,231 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/supply/bindings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 商品（offer）的货源绑定 */
+        get: operations["supplyBindings"];
+        put?: never;
+        /** 绑定商品与货源变体（虚拟仓须为供应商登记的虚拟仓） */
+        post: operations["supplyBind"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/manual/carriers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 录入运单号的承运商字典（同发货弹窗） */
+        get: operations["supplyManualCarriers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/manual/purchase-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 人工采购单列表（tab = AWAITING_ACCEPT / AWAITING_SHIPMENT / SHIPPED；收件信息为掩码） */
+        get: operations["supplyManualList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/manual/purchase-orders/{poNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 人工采购单详情（收件信息为掩码） */
+        get: operations["supplyManualGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/manual/purchase-orders/{poNo}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 接单：录入供应商订单号与实付，采购单立即受理（发 PurchaseOrderAccepted、SupplierCostIncurred） */
+        post: operations["supplyManualAccept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/manual/purchase-orders/{poNo}/delivered": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 登记签收（承运商追踪之外的兜底） */
+        post: operations["supplyManualDelivered"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/manual/purchase-orders/{poNo}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 拒单（只对未受理的单；OUT_OF_STOCK / PRODUCT_DELISTED / PRICE_CHANGED 会换备用货源，其他原因直接失败） */
+        post: operations["supplyManualReject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/manual/purchase-orders/{poNo}/ship": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 录入运单号（承运商须在字典里；同一运单号重复录入不重复发货）：采购单已发货，发 SupplierShipmentCreated */
+        post: operations["supplyManualShip"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/manual/purchase-orders/{poNo}/ship-to": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查看收件信息明文（发给供应商用；写审计） */
+        get: operations["supplyManualShipTo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/manual/stock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 录入人工货源库存（同步绑定商品的虚拟仓可售数：可售 = 件数 − 安全水位，默认水位 max(5, 件数 × 10%)） */
+        post: operations["supplyManualStock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/source-products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 已登记的货源商品 */
+        get: operations["supplySourceProducts"];
+        put?: never;
+        /** 登记货源商品（不经目录端口，按供应商 + 外部商品 id 幂等；人工供应商用它录入货源与成本） */
+        post: operations["supplyImportSourceProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/suppliers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 供应商列表 */
+        get: operations["supplySuppliers"];
+        put?: never;
+        /** 新建供应商（提供方 code 如 manual；虚拟仓须为 SUPPLIER 类型） */
+        post: operations["supplyCreateSupplier"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/suppliers/{supplierId}/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 供应商的连接 */
+        get: operations["supplyConnections"];
+        put?: never;
+        /** 登记连接（连接 id 须已在部署配置 shop.biz.connections 登记且提供方与供应商一致，否则 SUP_CONNECTION_NOT_REGISTERED） */
+        post: operations["supplyCreateConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/system/accounts": {
         parameters: {
             query?: never;
@@ -8824,6 +9049,102 @@ export interface components {
             session?: components["schemas"]["StaffSession"];
             status?: string;
             totpSecret?: string;
+        };
+        ManualAcceptRequest: {
+            actualTotal?: components["schemas"]["SupMoney"];
+            extOrderId?: string;
+        };
+        ManualCarrier: {
+            carrierCode?: string;
+            name?: string;
+            trackingRegex?: string;
+        };
+        ManualPoLineResponse: {
+            expectedUnitCost?: components["schemas"]["SupMoney"];
+            extVariantId?: string;
+            itemId?: string;
+            offerId?: string;
+            /** Format: int32 */
+            orderQty?: number;
+            /** Format: int32 */
+            sourceQty?: number;
+        };
+        ManualPoResponse: {
+            /** Format: date-time */
+            acceptedAt?: string;
+            actualTotal?: components["schemas"]["SupMoney"];
+            connectionId?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            deliveredAt?: string;
+            deliveryNo?: string;
+            expectedTotal?: components["schemas"]["SupMoney"];
+            extOrderId?: string;
+            lines?: components["schemas"]["ManualPoLineResponse"][];
+            orderNo?: string;
+            poNo?: string;
+            /** Format: date-time */
+            promisedShipBy?: string;
+            rejectCode?: string;
+            shipToMasked?: string;
+            shipToState?: string;
+            shipments?: components["schemas"]["ManualShipmentResponse"][];
+            /** Format: date-time */
+            shippedAt?: string;
+            stage?: string;
+            status?: string;
+            /** Format: date-time */
+            submittedAt?: string;
+            supplierId?: string;
+            supplierName?: string;
+        };
+        ManualRejectRequest: {
+            reasonCode?: string;
+        };
+        ManualShipLineRequest: {
+            itemId?: string;
+            /** Format: int32 */
+            quantity?: number;
+        };
+        ManualShipRequest: {
+            carrierCode?: string;
+            carrierName?: string;
+            lines?: components["schemas"]["ManualShipLineRequest"][];
+            trackingNo?: string;
+        };
+        ManualShipToResponse: {
+            city?: string;
+            country?: string;
+            email?: string;
+            line1?: string;
+            line2?: string;
+            name?: string;
+            phone?: string;
+            postalCode?: string;
+            state?: string;
+        };
+        ManualShipmentResponse: {
+            carrierCode?: string;
+            carrierName?: string;
+            /** Format: date-time */
+            shippedAt?: string;
+            status?: string;
+            trackingNo?: string;
+        };
+        ManualStockRequest: {
+            /** Format: int64 */
+            available?: number;
+            extVariantId?: string;
+            supplierId?: string;
+        };
+        ManualStockResponse: {
+            /** Format: int64 */
+            available?: number;
+            extVariantId?: string;
+            supplierId?: string;
+            /** Format: int32 */
+            syncedBindings?: number;
         };
         MatchItem: {
             alreadyHasMyOffer?: boolean;
@@ -11735,6 +12056,106 @@ export interface components {
             };
             productId: string;
             requestId?: string;
+        };
+        SupBindingRequest: {
+            offerId?: string;
+            /** Format: int32 */
+            packQty?: number;
+            /** Format: int32 */
+            priority?: number;
+            productId?: string;
+            sourceVariantId?: string;
+            stockCap?: string;
+            supplierId?: string;
+            warehouseId?: string;
+        };
+        SupBindingResponse: {
+            active?: boolean;
+            bindingId?: string;
+            extVariantId?: string;
+            offerId?: string;
+            /** Format: int32 */
+            packQty?: number;
+            /** Format: int32 */
+            priority?: number;
+            sourceVariantId?: string;
+            supplierId?: string;
+            warehouseId?: string;
+        };
+        SupConnectionRequest: {
+            connectionId?: string;
+            credentialRef?: string;
+            webhookSecretRef?: string;
+        };
+        SupConnectionResponse: {
+            connectionId?: string;
+            environment?: string;
+            healthStatus?: string;
+            id?: string;
+            lastError?: string;
+            providerCode?: string;
+            status?: string;
+            supplierId?: string;
+        };
+        SupMoney: {
+            amount?: string;
+            currency?: string;
+        };
+        SupSourceProductRequest: {
+            extCategoryId?: string;
+            extProductId?: string;
+            supplierId?: string;
+            title?: string;
+            variants?: components["schemas"]["SupVariantRequest"][];
+        };
+        SupSourceProductResponse: {
+            curationStatus?: string;
+            extProductId?: string;
+            sourceProductId?: string;
+            status?: string;
+            supplierId?: string;
+            title?: string;
+            variants?: components["schemas"]["SupVariantResponse"][];
+        };
+        SupSupplierRequest: {
+            code?: string;
+            defaultShipFrom?: string;
+            fulfillmentModes?: string[];
+            name?: string;
+            paymentMode?: string;
+            providerCode?: string;
+            /** Format: int32 */
+            slaDays?: number;
+            warehouseId?: string;
+        };
+        SupSupplierResponse: {
+            code?: string;
+            fulfillmentModes?: string[];
+            name?: string;
+            paymentMode?: string;
+            providerCode?: string;
+            /** Format: int32 */
+            slaDays?: number;
+            status?: string;
+            supplierId?: string;
+            /** Format: int32 */
+            version?: number;
+            warehouseId?: string;
+        };
+        SupVariantRequest: {
+            cost?: string;
+            extSku?: string;
+            extVariantId?: string;
+            options?: {
+                [key: string]: string;
+            };
+        };
+        SupVariantResponse: {
+            cost?: string;
+            extSku?: string;
+            extVariantId?: string;
+            sourceVariantId?: string;
+            status?: string;
         };
         SvcApproveRequest: {
             approved?: boolean;
@@ -22339,6 +22760,420 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SpiPackageItem"];
+                };
+            };
+        };
+    };
+    supplyBindings: {
+        parameters: {
+            query: {
+                offerId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupBindingResponse"][];
+                };
+            };
+        };
+    };
+    supplyBind: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupBindingRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupBindingResponse"];
+                };
+            };
+        };
+    };
+    supplyManualCarriers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ManualCarrier"][];
+                };
+            };
+        };
+    };
+    supplyManualList: {
+        parameters: {
+            query?: {
+                tab?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ManualPoResponse"][];
+                };
+            };
+        };
+    };
+    supplyManualGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                poNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ManualPoResponse"];
+                };
+            };
+        };
+    };
+    supplyManualAccept: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                poNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ManualAcceptRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ManualPoResponse"];
+                };
+            };
+        };
+    };
+    supplyManualDelivered: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                poNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ManualPoResponse"];
+                };
+            };
+        };
+    };
+    supplyManualReject: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                poNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualRejectRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ManualPoResponse"];
+                };
+            };
+        };
+    };
+    supplyManualShip: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                poNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualShipRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ManualPoResponse"];
+                };
+            };
+        };
+    };
+    supplyManualShipTo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                poNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ManualShipToResponse"];
+                };
+            };
+        };
+    };
+    supplyManualStock: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualStockRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ManualStockResponse"];
+                };
+            };
+        };
+    };
+    supplySourceProducts: {
+        parameters: {
+            query?: {
+                supplierId?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupSourceProductResponse"][];
+                };
+            };
+        };
+    };
+    supplyImportSourceProduct: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupSourceProductRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupSourceProductResponse"];
+                };
+            };
+        };
+    };
+    supplySuppliers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupSupplierResponse"][];
+                };
+            };
+        };
+    };
+    supplyCreateSupplier: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupSupplierRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupSupplierResponse"];
+                };
+            };
+        };
+    };
+    supplyConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supplierId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupConnectionResponse"][];
+                };
+            };
+        };
+    };
+    supplyCreateConnection: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                supplierId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupConnectionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupConnectionResponse"];
                 };
             };
         };
