@@ -57,7 +57,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.text.Normalizer;
 import java.time.Duration;
 import java.time.Instant;
@@ -92,8 +91,6 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
-import org.testcontainers.images.builder.ImageFromDockerfile;
 import org.testcontainers.mysql.MySQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -131,12 +128,7 @@ class FulfillmentFlowIntegrationTest {
     static final String EMAIL = "ship.buyer@example.test";
 
     @SuppressWarnings("resource")
-    static final GenericContainer<?> EASYPOST = new GenericContainer<>(new ImageFromDockerfile(
-                            "shop-easypost-mock-it", false)
-                    .withFileFromPath(
-                            ".", Path.of("../deploy/docker/easypost-mock").toAbsolutePath()))
-            .withExposedPorts(12112)
-            .waitingFor(Wait.forHttp("/_mock/health"));
+    static final GenericContainer<?> EASYPOST = SharedContainers.easyPostMock();
 
     @DynamicPropertySource
     static void easypost(DynamicPropertyRegistry r) {

@@ -1,5 +1,6 @@
 package com.yuanyuan.spi.cutover;
 
+import com.yuanyuan.SharedContainers;
 import com.yuanyuan.SharedMySql;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi;
 import com.yuanyuan.channel.payment.api.PaymentWebhookApi;
@@ -53,8 +54,7 @@ abstract class PaymentCutoverSupport {
     static final RecordingProxy PAYPAL = new RecordingProxy();
 
     @SuppressWarnings("resource")
-    static final GenericContainer<?> STRIPE_MOCK =
-            new GenericContainer<>("stripe/stripe-mock:v0.206.0").withExposedPorts(12111);
+    static final GenericContainer<?> STRIPE_MOCK = SharedContainers.stripeMock();
 
     @SuppressWarnings("resource")
     static final GenericContainer<?> PAYPAL_MOCK = new GenericContainer<>(

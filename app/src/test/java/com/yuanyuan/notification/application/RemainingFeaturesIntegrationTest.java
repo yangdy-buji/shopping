@@ -3,6 +3,7 @@ package com.yuanyuan.notification.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import com.yuanyuan.SharedContainers;
 import com.yuanyuan.SharedMySql;
 import com.yuanyuan.config.api.JobOpsApi;
 import com.yuanyuan.cs.api.GuestContactApi;
@@ -60,8 +61,7 @@ import tools.jackson.databind.json.JsonMapper;
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class RemainingFeaturesIntegrationTest {
 
-    static final GenericContainer<?> MAILPIT =
-            new GenericContainer<>("axllent/mailpit:v1.31.6").withExposedPorts(1025, 8025);
+    static final GenericContainer<?> MAILPIT = SharedContainers.mailpit();
 
     static {
         MAILPIT.start();

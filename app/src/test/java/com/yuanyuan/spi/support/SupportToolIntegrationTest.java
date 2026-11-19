@@ -3,6 +3,7 @@ package com.yuanyuan.spi.support;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.yuanyuan.SharedMySql;
 import com.yuanyuan.channel.open.api.ChannelOpenError;
 import com.yuanyuan.channel.open.api.SupportToolApi;
 import com.yuanyuan.common.BizException;
@@ -66,7 +67,7 @@ class SupportToolIntegrationTest {
         @Bean
         @ServiceConnection
         MySQLContainer mysql() {
-            return new MySQLContainer("mysql:8.4").withDatabaseName("shop");
+            return SharedMySql.database();
         }
 
         @Bean

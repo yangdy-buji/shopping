@@ -45,7 +45,6 @@ import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.inventory.api.StockManageApi;
 import com.yuanyuan.payment.api.PaymentApi;
 import java.math.BigDecimal;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -79,8 +78,6 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
-import org.testcontainers.images.builder.ImageFromDockerfile;
 import org.testcontainers.mysql.MySQLContainer;
 
 /**
@@ -117,12 +114,7 @@ class FulfillmentAftersaleBizCodeIntegrationTest {
     static final AtomicLong IDS = new AtomicLong(9_300_000_000L);
 
     @SuppressWarnings("resource")
-    static final GenericContainer<?> EASYPOST = new GenericContainer<>(new ImageFromDockerfile(
-                            "shop-easypost-mock-it", false)
-                    .withFileFromPath(
-                            ".", Path.of("../deploy/docker/easypost-mock").toAbsolutePath()))
-            .withExposedPorts(12112)
-            .waitingFor(Wait.forHttp("/_mock/health"));
+    static final GenericContainer<?> EASYPOST = SharedContainers.easyPostMock();
 
     @DynamicPropertySource
     static void easypost(DynamicPropertyRegistry r) {

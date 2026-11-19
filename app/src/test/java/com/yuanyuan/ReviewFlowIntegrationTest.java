@@ -65,7 +65,6 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.mysql.MySQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -88,12 +87,7 @@ import tools.jackson.databind.json.JsonMapper;
 @ActiveProfiles({"web", "test"})
 class ReviewFlowIntegrationTest {
 
-    static final GenericContainer<?> MINIO = new GenericContainer<>("alpine/minio:RELEASE.2025-10-15T17-29-55Z")
-            .withCommand("server", "/home/minio/data")
-            .withEnv("MINIO_ROOT_USER", "minio-test")
-            .withEnv("MINIO_ROOT_PASSWORD", "minio-test-secret")
-            .withExposedPorts(9000)
-            .waitingFor(Wait.forHttp("/minio/health/live").forPort(9000));
+    static final GenericContainer<?> MINIO = SharedContainers.minio();
 
     static {
         MINIO.start();

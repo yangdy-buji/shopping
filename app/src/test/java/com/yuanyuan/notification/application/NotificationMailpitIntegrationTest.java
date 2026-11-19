@@ -5,6 +5,7 @@ import static org.awaitility.Awaitility.await;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.yuanyuan.SharedContainers;
 import com.yuanyuan.SharedMySql;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
@@ -56,8 +57,7 @@ import org.testcontainers.mysql.MySQLContainer;
 @Import(NotificationMailpitIntegrationTest.Infra.class)
 class NotificationMailpitIntegrationTest {
 
-    static final GenericContainer<?> MAILPIT =
-            new GenericContainer<>("axllent/mailpit:v1.31.6").withExposedPorts(1025, 8025);
+    static final GenericContainer<?> MAILPIT = SharedContainers.mailpit();
 
     static {
         MAILPIT.start();

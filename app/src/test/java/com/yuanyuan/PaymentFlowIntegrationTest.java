@@ -80,7 +80,6 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.mysql.MySQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -109,9 +108,7 @@ class PaymentFlowIntegrationTest {
     static final long BUYER = 42L;
 
     @SuppressWarnings("resource")
-    static final GenericContainer<?> STRIPE_MOCK = new GenericContainer<>("stripe/stripe-mock:v0.206.0")
-            .withExposedPorts(12111)
-            .waitingFor(Wait.forListeningPort());
+    static final GenericContainer<?> STRIPE_MOCK = SharedContainers.stripeMock();
 
     @DynamicPropertySource
     static void stripe(DynamicPropertyRegistry r) {
