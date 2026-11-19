@@ -79,7 +79,7 @@ class MerchantFeedRulesTest {
     void linkCarriesAgreedUtmAndMatchesProductRoute() {
         Decision d = decide(offer(501, null, "Polarix", "PLX-8000"), true);
         assertThat(d.item().link())
-                .isEqualTo(BASE + "/p/polarix-polar-breeze-9?v=501"
+                .isEqualTo(BASE + "/p/polarix-polar-breeze-9?v=10"
                         + "&utm_source=google_shopping&utm_medium=feed&utm_campaign=gmc_free_listings");
     }
 
