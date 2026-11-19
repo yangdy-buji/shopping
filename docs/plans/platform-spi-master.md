@@ -111,7 +111,7 @@
 
 | 仓库 | 命令 | 通过标准 |
 |---|---|---|
-| shopping | `bash scripts/ci/local-ci.sh <worktree 绝对路径> github/main` | `target/local-ci/summary.md` 里 14 道全部「通过」 |
+| shopping | `bash scripts/ci/local-ci.sh <worktree 绝对路径> github/main` | `target/local-ci/summary.md`：全量 14 道全部「通过」；纯文档 / 仅前端 / 仅后端按首行模式，执行的道全「通过」、跳过的恰好是该模式那组（platform-spi #95、#96、#80） |
 | shopping，合并前 | `bash scripts/ci/merge-check.sh <worktree>` | 无报错 |
 | shopping，改了迁移脚本 | `python3 scripts/check-table-owners.py` | 退出码 0；新表已在 `db/table-owners.yml` 登记 |
 | bmf | 在 bmf 仓库根目录 `mvn -B verify` | 构建成功，无失败与跳过的测试 |

@@ -1,0 +1,340 @@
+#!/usr/bin/env python3
+"""scripts/ci/change_scope.py（仅前端 / 仅后端判定）、merge-check.sh 的两种新模式与 local-ci.sh 分段的自测（platform-spi #80、#81）。
+
+用法：python3 -m unittest discover -s scripts -p 'test_*.py'
+"""
+from __future__ import annotations
+
+import importlib.util
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+CI = ROOT / "scripts" / "ci"
+SCRIPT = CI / "change_scope.py"
+MERGE_CHECK = CI / "merge-check.sh"
+LOCAL_CI = CI / "local-ci.sh"
+
+_spec = importlib.util.spec_from_file_location("change_scope", SCRIPT)
+change_scope = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(change_scope)
+
+ALL = [
+    "commitlint", "spotless", "table-owners", "migrations", "script-tests", "mocks", "gitleaks", "trivy-fs", "semgrep",
+    "backend-verify", "images", "diff-coverage-backend", "frontend", "diff-coverage-frontend",
+]
+SKIPS = {
+    "frontend": ("跳过（仅前端）", ["backend-verify", "diff-coverage-backend"]),
+    "backend": ("跳过（仅后端）", ["frontend", "diff-coverage-frontend"]),
+}
+MODE_LINES = {"frontend": "模式：仅前端（…）", "backend": "模式：仅后端（…）"}
+
+
+class ClassifyPathTest(unittest.TestCase):
+    def test_kinds(self):
+        cases = {
+            "docs/handoff.md": "doc",
+            "modules/trade/CLAUDE.md": "doc",
+            "frontend/buyer-web/src/app/page.tsx": "frontend",
+            "frontend/README.md": "frontend",  # frontend/ 下的 .md 不算文档
+            "frontend/package-lock.json": "frontend",
+            "frontend/buyer-web/Dockerfile": "frontend",
+            "modules/trade/src/main/java/A.java": "backend",
+            "pom.xml": "backend",
+            "db/migration/V1__trade__x.sql": "backend",
+            "scripts/check-table-owners.py": "backend",
+            "deploy/docker/paypal-mock/server.mjs": "backend",
+            ".github/workflows/ci.yml": "backend",
+            # 两端：对方测试读取的文件、门禁自身
+            "frontend/api-client/openapi/buyer.json": "both",
+            "frontend/admin-web/src/menu.tsx": "both",
+            "db/migration/V202612225801__search__policy_pages.sql": "both",
+            "db/migration/V9__search__vsmall_policy_rename.sql": "both",
+            "scripts/ci/local-ci.sh": "both",
+            "scripts/ci/change_scope.py": "both",
+            "scripts/diff-coverage.sh": "both",
+        }
+        for path, kind in cases.items():
+            with self.subTest(path):
+                self.assertEqual(change_scope.classify_path(path), kind)
+
+
+class ScopeTest(unittest.TestCase):
+    def mode(self, *entries):
+        return change_scope.scope(list(entries))[0]
+
+    def test_frontend_only(self):
+        self.assertEqual(self.mode(("M", ["frontend/buyer-web/src/a.tsx"]), ("A", ["docs/a.md"])), "frontend")
+        self.assertEqual(self.mode(("D", ["frontend/admin-web/src/b.ts"])), "frontend")
+
+    def test_backend_only(self):
+        self.assertEqual(self.mode(("M", ["modules/a/src/main/java/A.java"]), ("M", ["docs/a.md"])), "backend")
+        self.assertEqual(self.mode(("A", ["db/migration/V2__trade__x.sql"])), "backend")
+
+    def test_mixed_and_shared_files_are_full(self):
+        self.assertEqual(self.mode(("M", ["frontend/a.ts"]), ("M", ["pom.xml"])), "full")
+        self.assertEqual(self.mode(("M", ["web/web-buyer/src/main/java/C.java"]), ("M", ["frontend/api-client/openapi/buyer.json"])), "full")
+        self.assertEqual(self.mode(("M", ["frontend/admin-web/src/menu.tsx"])), "full")
+        self.assertEqual(self.mode(("A", ["db/migration/V3__search__policy_returns_v2.sql"])), "full")
+        self.assertEqual(self.mode(("M", ["scripts/ci/merge-check.sh"])), "full")
+
+    def test_rename_counts_both_sides(self):
+        self.assertEqual(self.mode(("R100", ["frontend/a.ts", "frontend/b.ts"])), "frontend")
+        self.assertEqual(self.mode(("R100", ["frontend/a.json", "app/src/test/resources/a.json"])), "full")
+        self.assertEqual(self.mode(("C090", ["frontend/a.json", "app/src/test/resources/a.json"])), "backend")
+
+    def test_empty_docs_and_unknown_status_are_full(self):
+        self.assertEqual(self.mode(), "full")
+        self.assertEqual(self.mode(("M", ["docs/a.md"])), "full")
+        self.assertEqual(self.mode(("T", ["frontend/a.ts"])), "full")
+
+
+class CrossReadGuardTest(unittest.TestCase):
+    """守护：前端代码读 frontend/ 之外的文件、后端代码读 frontend/ 下的文件，都须在 change_scope.py 的清单里，
+    否则仅前端 / 仅后端模式会漏跑对方的测试。新增这类读取时：登记到 change_scope.py，再把文件加到下面的已知清单。"""
+
+    # 前端代码里会解析到 frontend/ 之外的相对路径：文件 → 读的内容；均由 backend_read_by_frontend 覆盖
+    KNOWN_FRONTEND_EXTERNAL = {
+        "frontend/buyer-web/src/components/legal/policy-cms.test.tsx": "db/migration 下 *__search__policy_*.sql 与 *__search__vsmall_policy_rename.sql",
+        "frontend/buyer-web/src/components/legal/policy-seed.generate.test.tsx": "db/migration/V202612225801__search__policy_pages.sql",
+    }
+
+    def test_frontend_reads_outside_frontend_are_registered(self):
+        fe = ROOT / "frontend"
+        literal = re.compile(r"""["'`]((?:\.\./)+[^"'`]*|\.\.)["'`]""")
+        found = set()
+        for dirpath, dirnames, filenames in os.walk(fe):
+            dirnames[:] = [d for d in dirnames if d not in ("node_modules", ".next", "dist", "coverage")]
+            for name in filenames:
+                if not name.endswith((".ts", ".tsx", ".js", ".mjs", ".cjs")):
+                    continue
+                f = pathlib.Path(dirpath) / name
+                for m in literal.finditer(f.read_text(encoding="utf-8", errors="ignore")):
+                    target = (f.parent / m.group(1)).resolve()
+                    if not target.is_relative_to(fe):
+                        found.add(f.relative_to(ROOT).as_posix())
+        self.assertEqual(found, set(self.KNOWN_FRONTEND_EXTERNAL))
+        for sql in ["db/migration/V202612225801__search__policy_pages.sql", "db/migration/V1__search__vsmall_policy_rename.sql"]:
+            self.assertEqual(change_scope.classify_path(sql), "both")
+
+    def test_backend_reads_of_frontend_are_registered(self):
+        call = re.compile(r"""Paths?\.(?:of|get)\(\s*((?:"[^"]*"\s*,\s*)*"[^"]*")\s*\)""")
+        found = {}
+        for f in ROOT.rglob("*.java"):
+            rel = f.relative_to(ROOT).as_posix()
+            if "/target/" in rel or "node_modules" in rel:
+                continue
+            for m in call.finditer(f.read_text(encoding="utf-8", errors="ignore")):
+                parts = re.findall(r'"([^"]*)"', m.group(1))
+                path = "/".join(p for p in parts if p not in ("..", "."))
+                if parts and parts[0] == ".." and path.startswith("frontend/"):
+                    found[rel] = path
+        self.assertTrue(found, "应至少找到 AppIntegrationTest 与 MenuPermissionAlignmentTest")
+        for rel, path in found.items():
+            with self.subTest(rel):
+                probe = path if "." in path.rsplit("/", 1)[-1] else path + "/x.json"
+                self.assertEqual(change_scope.classify_path(probe), "both", f"{rel} 读 {path}，须登记到 FRONTEND_READ_BY_BACKEND")
+
+
+def git(repo: pathlib.Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.test", *args],
+        cwd=repo, check=True, capture_output=True, text=True,
+    ).stdout
+
+
+class RepoTestCase(unittest.TestCase):
+    """临时仓库：main 上有两个判定脚本与前后端各一个文件，从 main 拉出 feature 分支做改动。"""
+
+    with_change_scope = True
+
+    def setUp(self):
+        self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.repo = self.tmp / "repo"
+        self.repo.mkdir()
+        git(self.repo, "init", "-q", "-b", "main")
+        self.write("scripts/ci/docs_only.py", (CI / "docs_only.py").read_text(encoding="utf-8"))
+        if self.with_change_scope:
+            self.write("scripts/ci/change_scope.py", SCRIPT.read_text(encoding="utf-8"))
+        self.write("docs/handoff.md", "# 交接\n")
+        self.write("app/src/main/java/A.java", "class A {}\n")
+        self.write("frontend/buyer-web/src/a.ts", "export const a = 1;\n")
+        self.commit("chore: init")
+        git(self.repo, "checkout", "-q", "-b", "feature")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def write(self, path: str, text: str):
+        f = self.repo / path
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text, encoding="utf-8")
+
+    def commit(self, msg: str):
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", msg)
+
+    def classify(self, base: str = "main") -> tuple[int, str]:
+        r = subprocess.run(["python3", str(SCRIPT), base], cwd=self.repo, capture_output=True, text=True)
+        return r.returncode, (r.stdout.splitlines() or [""])[0]
+
+
+class ChangeScopeRepoTest(RepoTestCase):
+    def test_frontend_with_docs(self):
+        self.write("frontend/buyer-web/src/a.ts", "export const a = 2;\n")
+        self.write("docs/handoff.md", "# 交接 2\n")
+        self.commit("feat: x")
+        self.assertEqual(self.classify(), (0, "frontend"))
+
+    def test_backend(self):
+        self.write("app/src/main/java/A.java", "class A { int x; }\n")
+        self.commit("feat: x")
+        self.assertEqual(self.classify(), (0, "backend"))
+
+    def test_both_sides_and_openapi_snapshot(self):
+        self.write("app/src/main/java/A.java", "class A { int x; }\n")
+        self.write("frontend/api-client/openapi/buyer.json", "{}\n")
+        self.commit("feat: x")
+        self.assertEqual(self.classify(), (0, "full"))
+
+    def test_rename_backend_into_frontend(self):
+        git(self.repo, "mv", "app/src/main/java/A.java", "frontend/buyer-web/src/A.java")
+        self.commit("refactor: move")
+        self.assertEqual(self.classify(), (0, "full"))
+
+    def test_empty_diff_and_unknown_base(self):
+        self.assertEqual(self.classify(), (0, "full"))
+        self.assertEqual(self.classify("no-such-ref")[0], 2)
+
+
+def summary(mode_line: str, rows: dict[str, str]) -> str:
+    lines = [mode_line, "| 门禁 | 结果 |", "| --- | --- |"]
+    lines += [f"| {k} | {v} |" for k, v in rows.items()]
+    lines += ["", "本地 CI 于 2026-11-19T00:00:00Z 在 abc1234 上运行（基线 main）"]
+    return "\n".join(lines) + "\n"
+
+
+def scoped_rows(mode: str, **override: str) -> dict[str, str]:
+    label, skip = SKIPS[mode]
+    rows = {g: (label if g in skip else "通过") for g in ALL}
+    rows.update({k.replace("_", "-"): v for k, v in override.items()})
+    return rows
+
+
+class MergeCheckScopedTest(RepoTestCase):
+    def check(self, text: str) -> subprocess.CompletedProcess:
+        out = self.repo / "target" / "local-ci"
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "summary.md").write_text(text, encoding="utf-8")
+        return subprocess.run(["bash", str(MERGE_CHECK), str(self.repo), "main"], capture_output=True, text=True)
+
+    def frontend_change(self):
+        self.write("frontend/buyer-web/src/a.ts", "export const a = 2;\n")
+        self.commit("feat: x")
+
+    def backend_change(self):
+        self.write("app/src/main/java/A.java", "class A { int x; }\n")
+        self.commit("feat: y")
+
+    def test_frontend_mode_passes(self):
+        self.frontend_change()
+        r = self.check(summary(MODE_LINES["frontend"], scoped_rows("frontend")))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_backend_mode_passes(self):
+        self.backend_change()
+        r = self.check(summary(MODE_LINES["backend"], scoped_rows("backend")))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_scoped_modes_reject_failures_and_wrong_skip_sets(self):
+        self.frontend_change()
+        bad = [
+            scoped_rows("frontend", images="**失败**（x.log）"),
+            scoped_rows("frontend", frontend="跳过（仅前端）"),  # 多跳一道
+            scoped_rows("frontend", backend_verify="通过"),  # 少跳一道
+            scoped_rows("frontend", backend_verify="跳过（仅后端）"),  # 标签与模式不符
+            scoped_rows("backend"),  # 跳过集合属另一模式
+        ]
+        for rows in bad:
+            with self.subTest(rows=rows):
+                self.assertNotEqual(self.check(summary(MODE_LINES["frontend"], rows)).returncode, 0)
+
+    def test_full_mode_rejects_scoped_skips(self):
+        self.frontend_change()
+        self.assertNotEqual(self.check(summary("模式：全量", scoped_rows("frontend"))).returncode, 0)
+
+    def test_rechecks_actual_diff(self):
+        self.frontend_change()
+        self.backend_change()  # 仅前端门禁跑完后又提交了后端代码
+        r = self.check(summary(MODE_LINES["frontend"], scoped_rows("frontend")))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("「full」", r.stdout)
+
+    def test_later_docs_commit_keeps_mode(self):
+        self.backend_change()
+        self.write("docs/handoff.md", "# 交接 3\n")
+        self.commit("docs: z")
+        self.assertEqual(self.check(summary(MODE_LINES["backend"], scoped_rows("backend"))).returncode, 0)
+
+
+class MergeCheckWithoutBaselineScriptTest(RepoTestCase):
+    with_change_scope = False
+
+    def test_scoped_summary_needs_baseline_script(self):
+        self.write("frontend/buyer-web/src/a.ts", "export const a = 2;\n")
+        self.commit("feat: x")
+        out = self.repo / "target" / "local-ci"
+        out.mkdir(parents=True)
+        (out / "summary.md").write_text(summary(MODE_LINES["frontend"], scoped_rows("frontend")), encoding="utf-8")
+        r = subprocess.run(["bash", str(MERGE_CHECK), str(self.repo), "main"], capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+
+
+class LocalCiStageTest(RepoTestCase):
+    """--stage heavy 须接在同一 HEAD 的轻量段之后：没有轻量段（或 HEAD 变了）就记失败并立即退出，不跑重的各道。"""
+
+    def run_heavy(self) -> subprocess.CompletedProcess:
+        cl = self.tmp / "commitlint"
+        (cl / "node_modules" / ".bin").mkdir(parents=True)
+        stub = cl / "node_modules" / ".bin" / "commitlint"
+        stub.write_text("#!/bin/sh\nexit 0\n")
+        stub.chmod(0o755)
+        env = dict(os.environ, COMMITLINT_DIR=str(cl))
+        return subprocess.run(
+            ["bash", str(LOCAL_CI), str(self.repo), "main", "--stage", "heavy"],
+            capture_output=True, text=True, env=env, timeout=60,
+        )
+
+    def summary_text(self) -> str:
+        return (self.repo / "target" / "local-ci" / "summary.md").read_text(encoding="utf-8")
+
+    def test_heavy_without_light_fails_fast(self):
+        self.write("app/src/main/java/A.java", "class A { int x; }\n")
+        self.commit("feat: y")
+        r = self.run_heavy()
+        self.assertEqual(r.returncode, 1)
+        text = self.summary_text()
+        self.assertIn("| light-stage | **失败**", text)
+        self.assertNotIn("backend-verify", text)
+
+    def test_heavy_after_light_on_other_head_fails(self):
+        out = self.repo / "target" / "local-ci"
+        out.mkdir(parents=True)
+        (out / "summary.md").write_text("模式：仅后端（…）\n", encoding="utf-8")
+        (out / "stage.state").write_text("mode=backend\nhead=0000000000000000000000000000000000000000\n", encoding="utf-8")
+        r = self.run_heavy()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("light-stage", self.summary_text())
+
+    def test_bad_stage_argument(self):
+        r = subprocess.run(["bash", str(LOCAL_CI), str(self.repo), "main", "--stage", "medium"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
