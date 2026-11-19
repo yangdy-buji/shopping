@@ -39,7 +39,8 @@ d = demo3.d
 
 DROPSHIP = "dropship.self.vsmall.2c"
 CONNECTION = "manual-main"
-FLAGS = ("inventory.supplier-warehouse", "supply.enabled", "supply.po.submit", "supply.manual")
+# supply.handoff：S6 直发交接开关，关着时第二段等不到采购单（总控 2026-11-19）
+FLAGS = ("inventory.supplier-warehouse", "supply.enabled", "supply.po.submit", "supply.manual", "supply.handoff")
 SUPPLY = "/api/admin/v1/supply"
 MANUAL = "/api/admin/v1/supply/manual"
 PENDING_S6 = 3

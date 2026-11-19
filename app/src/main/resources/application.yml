@@ -334,8 +334,16 @@ shop:
       # SMTP（M1）：与 spring.mail.*、shop.messaging.email.* 同源——参数用占位符引用（MAIL_HOST、MAIL_PORT、MAIL_USERNAME、MAIL_SMTP_AUTH、
       # MAIL_STARTTLS、MAIL_FROM、MAIL_MARKETING_FROM 与三个超时），口令引用 spring.mail.password（MAIL_PASSWORD；也可改成 secret:<路径> → SHOP_SECRET_<路径>），
       # auth 为 false 时包不取口令
-      # 人工供应商（S4）：没有凭证与参数；后台建供应商连接时填连接 id manual-main（供应链校验连接已在这里登记且提供方为 manual）
+      # 人工供应商（S4）：没有凭证与参数；后台建供应商连接时填连接 id manual-main（供应链校验连接已在这里登记且提供方为 manual）。
+      # 一个连接 id 只能给一个供应商（连接 = 账号 + 环境，Webhook 路径、健康、游标都按它定位；S8 platform-spi #391 决定不共用），
+      # 所以预登记两个备用的人工连接，新增人工供应商时在后台「新建连接」下拉里直接选，不必改部署配置；用完再在这里追加 manual-4 …
       manual-main:
+        provider: manual
+        environment: LIVE
+      manual-2:
+        provider: manual
+        environment: LIVE
+      manual-3:
         provider: manual
         environment: LIVE
       smtp-main:
@@ -417,6 +425,9 @@ shop:
         easypost: easypost-main
       support:
         stub: support-stub
+      # 人工供应商预登记了备用连接（manual-2、manual-3，S8 #391）：默认连接显式指向 manual-main，保持只有一个连接时的取值与熔断器名
+      supply:
+        manual: manual-main
   messaging:
     email:
       from: ${MAIL_FROM:VS Mall <no-reply@yuanyuan.local>}

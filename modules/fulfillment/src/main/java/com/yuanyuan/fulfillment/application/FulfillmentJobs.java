@@ -25,6 +25,7 @@ public class FulfillmentJobs {
     static final String LABEL_BATCH_PURGE = "fulfillment.label-batch-purge";
     static final String CLAIM_DEADLINE = "fulfillment.claim-deadline";
     static final String SUPPLIER_HANDOFF = "fulfillment.supplier-handoff";
+    static final String DROPSHIP_DELIVERY_CHECK = "fulfillment.dropship-delivery-check";
 
     private final LabelService labels;
     private final DelayService delays;
@@ -35,6 +36,7 @@ public class FulfillmentJobs {
     private final ClaimDeadlineReminder claims;
     private final JobHeartbeat heartbeat;
     private final SupplierHandoffService handoffs;
+    private final DropshipIssueService dropshipIssues;
 
     FulfillmentJobs(
             LabelService labels,
@@ -45,7 +47,8 @@ public class FulfillmentJobs {
             WarehouseOps warehouseOps,
             ClaimDeadlineReminder claims,
             JobHeartbeat heartbeat,
-            SupplierHandoffService handoffs) {
+            SupplierHandoffService handoffs,
+            DropshipIssueService dropshipIssues) {
         this.labels = labels;
         this.delays = delays;
         this.tracking = tracking;
@@ -55,6 +58,7 @@ public class FulfillmentJobs {
         this.claims = claims;
         this.heartbeat = heartbeat;
         this.handoffs = handoffs;
+        this.dropshipIssues = dropshipIssues;
     }
 
     /** 冷静期后自动打单（delivery_order.auto_label_at，idx_auto_label）。 */
@@ -143,5 +147,16 @@ public class FulfillmentJobs {
     public void supplierHandoff() {
         handoffs.runDue();
         heartbeat.success(SUPPLIER_HANDOFF);
+    }
+
+    /**
+     * 直发签收兜底（package.outbound_at + delivery_order.promised_delivery_latest；平台 SPI S8 #398，开关 supply.handoff）：过了承诺送达上限 +
+     * N 天仍无签收，供应商已报告签收的按报告推进，否则置待办 DELIVERY_UNCONFIRMED。
+     */
+    @Scheduled(cron = "0 47 * * * *")
+    @SchedulerLock(name = DROPSHIP_DELIVERY_CHECK, lockAtMostFor = "PT30M")
+    public void dropshipDeliveryCheck() {
+        dropshipIssues.checkDeliveries(500);
+        heartbeat.success(DROPSHIP_DELIVERY_CHECK);
     }
 }

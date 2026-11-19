@@ -11,6 +11,7 @@ import com.yuanyuan.spi.supply.SourceProduct;
 import com.yuanyuan.spi.supply.SourceVariant;
 import com.yuanyuan.supply.api.SourceCatalogApi;
 import com.yuanyuan.supply.api.SupplyError;
+import com.yuanyuan.supply.domain.CurationChecks;
 import com.yuanyuan.supply.infrastructure.CatalogRepository;
 import com.yuanyuan.supply.infrastructure.CatalogRepository.ProductRow;
 import com.yuanyuan.supply.infrastructure.CatalogRepository.VariantRow;
@@ -49,6 +50,7 @@ class SourceCatalogService implements SourceCatalogApi {
     private final CatalogRepository catalog;
     private final SupplierRepository suppliers;
     private final SupplierCalls calls;
+    private final SupplySettings settings;
     private final IdGenerator ids;
     private final Clock clock;
 
@@ -56,11 +58,13 @@ class SourceCatalogService implements SourceCatalogApi {
             CatalogRepository catalog,
             SupplierRepository suppliers,
             SupplierCalls calls,
+            SupplySettings settings,
             IdGenerator ids,
             Clock clock) {
         this.catalog = catalog;
         this.suppliers = suppliers;
         this.calls = calls;
+        this.settings = settings;
         this.ids = ids;
         this.clock = clock;
     }
@@ -291,6 +295,61 @@ class SourceCatalogService implements SourceCatalogApi {
     @Transactional
     public void reject(long sourceProductId, String note, long operatorId) {
         curate(sourceProductId, REJECTED, note, operatorId);
+    }
+
+    @Override
+    public CurationReport checks(long sourceProductId) {
+        ProductRow p = catalog.findProduct(sourceProductId)
+                .orElseThrow(() -> new BizException(SupplyError.SUP_SOURCE_PRODUCT_NOT_FOUND));
+        SupplierRow s = supplier(p.supplierId());
+        List<CurationChecks.Variant> variants = catalog.variantsOf(p.id()).stream()
+                .filter(v -> "ACTIVE".equals(v.status()))
+                .map(v -> new CurationChecks.Variant(
+                        v.extVariantId(),
+                        v.weightG(),
+                        v.dimsMm(),
+                        v.costAmount(),
+                        catalog.hasStock(v.id()) ? catalog.totalAvailable(v.id()) : null))
+                .toList();
+        List<CurationChecks.Check> checks = CurationChecks.run(new CurationChecks.Input(
+                p.title(),
+                catalog.categoryBlocked(p.supplierId(), p.extCategoryId()).orElse(null),
+                attributes(p.attributesJson()),
+                variants,
+                s.slaDays(),
+                settings.curationMaxSlaDays(),
+                settings.curationMinStock()));
+        return new CurationReport(
+                p.id(),
+                CurationChecks.overall(checks),
+                checks.stream()
+                        .map(c -> new CurationCheck(c.code(), c.result(), c.detail()))
+                        .toList());
+    }
+
+    @Override
+    @Transactional
+    public void markListed(long sourceProductId, long operatorId) {
+        catalog.findProduct(sourceProductId)
+                .orElseThrow(() -> new BizException(SupplyError.SUP_SOURCE_PRODUCT_NOT_FOUND));
+        if (catalog.updateCuration(sourceProductId, APPROVED, LISTED, null, operatorId, clock.instant()) == 0) {
+            throw new BizException(SupplyError.SUP_CURATION_STATUS);
+        }
+    }
+
+    private static Map<String, String> attributes(String json) {
+        if (json == null || json.isBlank()) {
+            return Map.of();
+        }
+        try {
+            Map<String, String> out = new java.util.LinkedHashMap<>();
+            JSON.readTree(json)
+                    .properties()
+                    .forEach(e -> out.put(e.getKey(), e.getValue().asString("")));
+            return out;
+        } catch (RuntimeException e) {
+            return Map.of();
+        }
     }
 
     private void curate(long id, String to, String note, long operatorId) {

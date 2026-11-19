@@ -89,7 +89,9 @@ public enum FulfillmentError implements ErrorCode {
     FUL_PROOF_FILE_INVALID(ErrorCategory.INVALID_ARGUMENT, "The photo is invalid. Please upload it again."),
     FUL_LICENSE_INVALID(ErrorCategory.BUSINESS_RULE, "The provider or technician has no valid license for this job."),
     FUL_PROVIDER_NOT_FOUND(ErrorCategory.NOT_FOUND, "Service provider not found."),
-    FUL_PROVIDER_INVALID(ErrorCategory.INVALID_ARGUMENT, "The service provider settings are invalid.");
+    FUL_PROVIDER_INVALID(ErrorCategory.INVALID_ARGUMENT, "The service provider settings are invalid."),
+    /** 直发待办的处理与当前状态不符（平台 SPI 计划 S8，platform-spi #397）。 */
+    FUL_DROPSHIP_ISSUE_STATE(ErrorCategory.CONFLICT, "This dropship shipment has no matching issue to handle.");
 
     private final ErrorCategory category;
     private final String message;

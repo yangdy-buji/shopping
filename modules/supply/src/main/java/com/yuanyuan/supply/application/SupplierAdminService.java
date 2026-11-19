@@ -167,6 +167,46 @@ class SupplierAdminService implements SupplierAdminApi {
     }
 
     @Override
+    @Transactional
+    public void updateConnection(long connectionRowId, UpdateConnectionCommand cmd, int expectedVersion) {
+        repo.findConnection(connectionRowId).orElseThrow(() -> new BizException(SupplyError.SUP_CONNECTION_NOT_FOUND));
+        if (!validRef(cmd.credentialRef())
+                || !validRef(cmd.webhookSecretRef())
+                || (cmd.qpsLimit() != null && (cmd.qpsLimit() < 1 || cmd.qpsLimit() > 10_000))
+                || (cmd.dailyBudget() != null && (cmd.dailyBudget() < 0 || cmd.dailyBudget() > 100_000_000))) {
+            throw new BizException(SupplyError.SUP_INVALID_ARGUMENT);
+        }
+        int n = repo.updateConnection(
+                connectionRowId,
+                blankToNull(cmd.credentialRef()),
+                blankToNull(cmd.webhookSecretRef()),
+                cmd.settings() == null || cmd.settings().isEmpty() ? null : JSON.writeValueAsString(cmd.settings()),
+                cmd.qpsLimit(),
+                cmd.dailyBudget(),
+                expectedVersion,
+                cmd.operatorId(),
+                clock.instant());
+        if (n == 0) {
+            throw new BizException(SupplyError.SUP_CONCURRENT_UPDATE);
+        }
+    }
+
+    @Override
+    public List<String> availableConnectionIds(long supplierId) {
+        SupplierRow s = supplier(supplierId);
+        java.util.Set<String> used = repo.registeredConnectionIds();
+        return connections.ofProvider(s.providerCode()).stream()
+                .filter(id -> !used.contains(id))
+                .sorted()
+                .toList();
+    }
+
+    /** 引用名只是名字（如 Secrets Manager 路径），不是密钥本身：限制字符与长度，空表示清除。 */
+    private static boolean validRef(String ref) {
+        return ref == null || ref.isBlank() || ref.trim().matches("[A-Za-z0-9/_+=.@:-]{1,255}");
+    }
+
+    @Override
     public List<ConnectionView> listConnections(long supplierId) {
         SupplierRow s = supplier(supplierId);
         return repo.listConnections(supplierId).stream()

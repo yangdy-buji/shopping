@@ -417,6 +417,32 @@ public class PurchaseOrderRepository {
                 .list();
     }
 
+    /** 后台看板列表（状态、供应商、单号可空），新的在前。 */
+    public List<PoRow> search(String status, Long supplierId, String keyword, int limit) {
+        return jdbc.sql("SELECT " + PO_COLS + " FROM supply_purchase_order WHERE (:st IS NULL OR status = :st)"
+                        + " AND (:sup IS NULL OR supplier_id = :sup)"
+                        + " AND (:kw IS NULL OR po_no = :kw OR order_no = :kw OR delivery_no = :kw)"
+                        + " ORDER BY created_at DESC, id DESC LIMIT :limit")
+                .param("st", status)
+                .param("sup", supplierId)
+                .param("kw", keyword)
+                .param("limit", limit)
+                .query(PurchaseOrderRepository::po)
+                .list();
+    }
+
+    /** 某状态集合里、给定时间列早于 before 的采购单数（看板积压指标）。column 只取本类常量。 */
+    public long countOlderThan(Collection<String> statuses, String column, Instant before) {
+        if (!List.of("created_at", "submitted_at", "accepted_at").contains(column)) {
+            throw new IllegalArgumentException(column);
+        }
+        return jdbc.sql("SELECT COUNT(*) FROM supply_purchase_order WHERE status IN (:st) AND " + column + " < :before")
+                .param("st", statuses)
+                .param("before", utc(before))
+                .query(Long.class)
+                .single();
+    }
+
     /** 未终态采购单按状态计数。 */
     public java.util.Map<String, Long> countOpenByStatus() {
         java.util.Map<String, Long> out = new java.util.TreeMap<>();
@@ -680,6 +706,20 @@ public class PurchaseOrderRepository {
                         + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
                 .params(id, supplierId, poId, poNo, op, truncate(outcome, 32), truncate(detail, 255), utc(now))
                 .update();
+    }
+
+    public record CallRow(String operation, String outcome, String detail, Instant createdAt) {}
+
+    /** 调用轨迹明细（后台详情），按发生顺序。 */
+    public List<CallRow> calls(long poId) {
+        return jdbc.sql("SELECT operation, outcome, detail, created_at FROM supply_po_call WHERE po_id = ? ORDER BY id")
+                .param(poId)
+                .query((rs, i) -> new CallRow(
+                        rs.getString("operation"),
+                        rs.getString("outcome"),
+                        rs.getString("detail"),
+                        instant(rs, "created_at")))
+                .list();
     }
 
     /** 调用轨迹「操作:结果」按发生顺序。 */

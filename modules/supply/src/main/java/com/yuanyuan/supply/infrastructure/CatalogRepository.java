@@ -307,6 +307,26 @@ public class CatalogRepository {
         return n > 0;
     }
 
+    /** 某变体有没有库存数据（供应商报过或运营录过）。 */
+    public boolean hasStock(long variantId) {
+        return jdbc.sql("SELECT COUNT(*) FROM supply_source_stock WHERE source_variant_id = ?")
+                        .param(variantId)
+                        .query(Long.class)
+                        .single()
+                > 0;
+    }
+
+    /** 供应商类目的禁售标记；没有映射为空。 */
+    public Optional<Boolean> categoryBlocked(long supplierId, String extCategoryId) {
+        if (extCategoryId == null || extCategoryId.isBlank()) {
+            return Optional.empty();
+        }
+        return jdbc.sql("SELECT blocked FROM supply_category_mapping WHERE supplier_id = ? AND ext_category_id = ?")
+                .params(supplierId, extCategoryId)
+                .query((rs, i) -> rs.getInt("blocked") == 1)
+                .optional();
+    }
+
     /** 某变体各仓库存合计。 */
     public long totalAvailable(long variantId) {
         return jdbc.sql("SELECT COALESCE(SUM(available), 0) FROM supply_source_stock WHERE source_variant_id = ?")
@@ -394,6 +414,17 @@ public class CatalogRepository {
     public List<BindingRow> bindingsOfOffer(long offerId) {
         return jdbc.sql("SELECT " + BINDING_COLS + " FROM supply_sku_binding WHERE offer_id = ? ORDER BY priority, id")
                 .param(offerId)
+                .query(CatalogRepository::binding)
+                .list();
+    }
+
+    /** 绑定列表（后台）：供应商可空，最近更新的在前。 */
+    public List<BindingRow> listBindings(Long supplierId, boolean activeOnly, int limit) {
+        return jdbc.sql("SELECT " + BINDING_COLS + " FROM supply_sku_binding WHERE (:sup IS NULL OR supplier_id = :sup)"
+                        + " AND (:active = 0 OR active = 1) ORDER BY updated_at DESC, id DESC LIMIT :limit")
+                .param("sup", supplierId)
+                .param("active", activeOnly ? 1 : 0)
+                .param("limit", limit)
                 .query(CatalogRepository::binding)
                 .list();
     }

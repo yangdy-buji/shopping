@@ -201,6 +201,40 @@ public class SupplierRepository {
                 .update();
     }
 
+    /** 修改展示信息（按版本条件更新，返回影响行数）。 */
+    public int updateConnection(
+            long id,
+            String credentialRef,
+            String webhookSecretRef,
+            String settingsJson,
+            Integer qpsLimit,
+            Integer dailyBudget,
+            int expectedVersion,
+            long operatorId,
+            Instant now) {
+        return jdbc.sql("""
+                        UPDATE supply_connection SET credential_ref = :cred, webhook_secret_ref = :hook, settings = :settings,
+                          qps_limit = :qps, daily_budget = :budget, version = version + 1, updated_by = :op, updated_at = :now
+                        WHERE id = :id AND version = :version""")
+                .param("cred", credentialRef)
+                .param("hook", webhookSecretRef)
+                .param("settings", settingsJson)
+                .param("qps", qpsLimit)
+                .param("budget", dailyBudget)
+                .param("op", operatorId)
+                .param("now", utc(now))
+                .param("id", id)
+                .param("version", expectedVersion)
+                .update();
+    }
+
+    /** 已登记的全部连接 id。 */
+    public java.util.Set<String> registeredConnectionIds() {
+        return new java.util.HashSet<>(jdbc.sql("SELECT connection_id FROM supply_connection")
+                .query(String.class)
+                .list());
+    }
+
     /** 健康状态与最近错误（错误为空时只更新健康状态与时间）。 */
     public void updateHealth(String connectionId, String health, String error, Instant now) {
         if (error == null) {
