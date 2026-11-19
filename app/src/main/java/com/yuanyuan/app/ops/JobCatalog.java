@@ -108,6 +108,7 @@ class JobCatalog {
             "supply.webhook-health", // 只重新登记回调与开工单（未结工单去重）
             "supply.stock-pull", // 想立刻补拉库存；游标按热度分层，同步按请求号幂等
             "supply.sla-check", // 工单与延迟事件按未结工单去重
+            "fulfillment.supplier-handoff", // 平台 SPI S6：行锁内复核 + 供应链按发货单号幂等建采购单
             "user.staff-reconcile", // 员工对账（变更 5-#785）：Passport 侧改完想立刻生效；applyMember 幂等
             "agent.ai-batch-poll"); // 平台 SPI N1：只查到期批次，结束用条件更新防重复入账与重复发事件
 

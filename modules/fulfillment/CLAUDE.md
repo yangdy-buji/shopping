@@ -38,7 +38,7 @@
 - 外部调用一律不包在数据库事务里；fulfill 只写库（在交易支付成功事务内被调用）
 
 ## 依赖的模块
-按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、inventory（getAllocations / ship）、channel-logistics（ChannelLogisticsApi、AddressVerifier；pom 迭代 3 加入）。不能调用交易与售后（收件信息由交易 fulfill 传入，售后状态由售后同步告知）。监听其他模块的事件只依赖 shop-events，不算模块依赖。
+按总纲 §3 调用矩阵，只能同步调用这些模块的 api 包（`allowedDependencies`，Modulith verify 守护）：config（只读）、inventory（getAllocations / ship）、channel-logistics（ChannelLogisticsApi、AddressVerifier；pom 迭代 3 加入）、supply（`PurchaseOrderApi`：直发交接、取消、改址，平台 SPI S6；供应链不依赖履约，结果经 events.supply 回报）。不能调用交易与售后（收件信息由交易 fulfill 传入，售后状态由售后同步告知）。监听其他模块的事件只依赖 shop-events，不算模块依赖。
 
 ## 归属的表
 freight_template（含 delivery_by）、freight_template_rule、transit_time、carrier_holiday（`db/table-owners.yml`；迁移 V202611191802 预置时效、2026–2027 联邦假日与 seller 1 平台配送默认模板）。
@@ -179,3 +179,12 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - `FulfillCommand` 只保留规范构造器；九个履约事件同
 - `LabelService`：打单期间 MDC `biz_code`（发货单身份）；指标 `shop_label_attempts{outcome, reason, mode, biz}`
 - 打单成功 INFO `label purchased: delivery=… order=…`（worker 自动打单的订单记录，带 MDC biz_code，platform-spi #67）
+
+## 平台 SPI S6：供应商直发接入（2026-11-19，设计变更 platform-spi #370–#384）
+- 直发发货单 `ship_mode = 'SUPPLIER'`（`SupplierShipMode` 按仓类型 SUPPLIER 判定；`DropshipFulfillmentHandler` 挂 `biz:dropship.self.vsmall.2c`、委托 `FulfillCreator.handle`）：不打面单（`LabelService.label` 拒绝、待打单页签不列）、无拣货指示，`auto_label_at` = 支付 + 冷静期作为交接时间。新列 `supplier_po_no`、`handoff_at`、`handoff_attempts`、`supplier_issue`（V202612229328）。
+- 交接 `SupplierHandoffService`（public，`runDue()`；worker `fulfillment.supplier-handoff`，开关 `supply.handoff`）；供应链调用一律经 `DropshipSupply`（指标 `shop.fulfillment.dropship{step, outcome, biz}`）。
+- `DeliveryControl.intercept`：已交接的直发单先 `requestCancel`，PENDING 时返回 `pending = true`、不扣数量；`resolveSupplierCancel` 收到回报后扣减并发 InterceptResult。已交接后不支持部分取消（行失败 OUTBOUND）。
+- `DeliveryControl.updateReceiver`：已交接的直发单在加锁前、独立事务里调 `updateShipTo`（版本 = 采购单当前版本 + 1），提交后不能改返回 `SUPPLIER_SUBMITTED`；`modifiable` 对不可改的返回 false。补发：原虚拟仓补发的补发单也是 SUPPLIER。
+- `SupplierEventListener` 订阅 events.supply：CancelResolved、ShipmentCreated（`SellerShipService.recordExternalShipment` / `replaceExternalTracking`）、ShipmentDelivered（出库 30 天无签收才兜底）、PurchaseOrderFailed / Delayed（`DelayService.registerSupplierDelay` + `supplier_issue`）。业务错误只记待办、不重投。
+- 测试：app `DropshipFulfillmentIntegrationTest`。
+

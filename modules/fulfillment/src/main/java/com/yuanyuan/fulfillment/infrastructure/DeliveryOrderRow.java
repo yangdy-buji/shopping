@@ -25,6 +25,13 @@ public class DeliveryOrderRow {
     public Long warehouseId;
     public Long shipFromAddressId;
     public String shipMode;
+    /** 直发：交接后的采购单号；空 = 未交接（平台 SPI S6）。 */
+    public String supplierPoNo;
+
+    public LocalDateTime handoffAt;
+    public Integer handoffAttempts;
+    /** 直发：待处理的供应链异常，处理后置空。 */
+    public String supplierIssue;
     /** 迭代 6 切片 6A：PROVIDER_DELIVERY 时实际提货的服务方与关联工单。 */
     public Long serviceProviderId;
 

@@ -82,6 +82,7 @@ class PromotionOrderListenerTest {
                 null,
                 null,
                 false,
+                null,
                 "self.vsmall.2c");
     }
 

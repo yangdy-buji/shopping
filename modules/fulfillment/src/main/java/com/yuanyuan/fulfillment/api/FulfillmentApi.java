@@ -436,7 +436,10 @@ public interface FulfillmentApi {
             int newVersion,
             boolean riskHold) {}
 
-    /** @param failReason OUTBOUND / VERSION_MISMATCH / UNDELIVERABLE；成功为空 */
+    /**
+     * @param failReason OUTBOUND / VERSION_MISMATCH / UNDELIVERABLE / SUPPLIER_SUBMITTED（直发：采购单已提交给供应商且不支持提交后改址，
+     *     平台 SPI S6）；成功为空
+     */
     record UpdateReceiverResult(boolean success, String failReason, List<String> relabeledDeliveryNos) {}
 
     record InterceptLine(long itemId, Quantity quantity) {}
@@ -446,7 +449,10 @@ public interface FulfillmentApi {
     /** @param reason 失败原因：OUTBOUND（已出库或已挂交接批次）/ NOT_FOUND */
     record InterceptLineResult(long itemId, Quantity requested, Quantity intercepted, boolean success, String reason) {}
 
-    /** @param pending 3PL 等待 WMS 回执时为 true，最终结果以 InterceptResult 事件为准（一期自营仓恒为 false） */
+    /**
+     * @param pending 结果待外部确认时为 true（直发：采购单已提交给供应商，供应链回报后发 InterceptResult，平台 SPI S6；
+     *     3PL 等 WMS 回执同理），最终结果以 InterceptResult 事件为准；自营仓恒为 false
+     */
     record InterceptResultView(boolean pending, List<InterceptLineResult> lines, List<String> voidedPackageNos) {}
 
     /** 来自库存 deductForReship 的分配结果。 */

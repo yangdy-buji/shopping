@@ -24,6 +24,7 @@ public class FulfillmentJobs {
     static final String PICKUP_CHECK = "fulfillment.pickup-check";
     static final String LABEL_BATCH_PURGE = "fulfillment.label-batch-purge";
     static final String CLAIM_DEADLINE = "fulfillment.claim-deadline";
+    static final String SUPPLIER_HANDOFF = "fulfillment.supplier-handoff";
 
     private final LabelService labels;
     private final DelayService delays;
@@ -33,6 +34,7 @@ public class FulfillmentJobs {
     private final WarehouseOps warehouseOps;
     private final ClaimDeadlineReminder claims;
     private final JobHeartbeat heartbeat;
+    private final SupplierHandoffService handoffs;
 
     FulfillmentJobs(
             LabelService labels,
@@ -42,7 +44,8 @@ public class FulfillmentJobs {
             SellerShipService sellerShip,
             WarehouseOps warehouseOps,
             ClaimDeadlineReminder claims,
-            JobHeartbeat heartbeat) {
+            JobHeartbeat heartbeat,
+            SupplierHandoffService handoffs) {
         this.labels = labels;
         this.delays = delays;
         this.tracking = tracking;
@@ -51,6 +54,7 @@ public class FulfillmentJobs {
         this.warehouseOps = warehouseOps;
         this.claims = claims;
         this.heartbeat = heartbeat;
+        this.handoffs = handoffs;
     }
 
     /** 冷静期后自动打单（delivery_order.auto_label_at，idx_auto_label）。 */
@@ -131,5 +135,13 @@ public class FulfillmentJobs {
     public void claimDeadline() {
         claims.remind(500);
         heartbeat.success(CLAIM_DEADLINE);
+    }
+
+    /** 直发发货单冷静期后交给供应链建采购单（delivery_order.auto_label_at，idx_delivery_ship_mode_due；平台 SPI S6，开关 supply.handoff）。 */
+    @Scheduled(cron = "50 * * * * *")
+    @SchedulerLock(name = SUPPLIER_HANDOFF, lockAtMostFor = "PT10M")
+    public void supplierHandoff() {
+        handoffs.runDue();
+        heartbeat.success(SUPPLIER_HANDOFF);
     }
 }

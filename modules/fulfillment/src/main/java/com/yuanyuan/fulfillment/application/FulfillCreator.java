@@ -155,7 +155,14 @@ class FulfillCreator extends PlatformExtension implements FulfillmentHandler {
                     remark,
                     first,
                     now);
-            d.workInstructions = workInstructions(identity(cmd, type), e.getValue(), lineById, cmd.orderExtAttrs());
+            if (SupplierShipMode.isSupplierWarehouse(first.warehouse())) {
+                // 直发（平台 SPI S6）：分到供应商虚拟仓的发货单由供应链下采购单，不打面单、不生成拣货指示；
+                // auto_label_at 作为交接时间 = 支付 + 冷静期（不受自动打单开关与截单批次影响），由 fulfillment.supplier-handoff 扫描
+                d.shipMode = SupplierShipMode.SUPPLIER;
+                d.autoLabelAt = s.ldt(SupplierShipMode.handoffAt(setting, paidAt));
+            } else {
+                d.workInstructions = workInstructions(identity(cmd, type), e.getValue(), lineById, cmd.orderExtAttrs());
+            }
             if (providerDelivery) {
                 d.shipMode = WorkOrders.PROVIDER_DELIVERY;
                 d.status = DeliveryStatus.PENDING_PROVIDER_PICKUP.name();

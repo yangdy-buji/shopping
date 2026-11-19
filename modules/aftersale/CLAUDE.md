@@ -137,3 +137,7 @@
 
 ## 平台 SPI 计划 A7 跟进（变更 platform-spi #67）
 - `AftersaleCloser.close` / `openCase`（含 worker 超时关单、转客服）在原子单业务身份作用域内执行，日志带 MDC `biz_code`
+
+## 平台 SPI S6（2026-11-19，变更 platform-spi #380、#382）
+- `AftersaleRefunded` / `AftersaleReshipped` 带售后单原因码 `reasonCode`（供应链判定供应商责任生成索赔草稿）。
+- 退货仓（`ReturnFlow.setupReturn`）：原发货仓是供应商虚拟仓（`WarehouseBrief.type = SUPPLIER`）时改用卖家默认平台仓（`WarehouseAdminApi.listWarehouses` 的 isDefault、非虚拟仓、ACTIVE），地址快照与面单目的地随之改；只在虚拟仓时才查仓库列表。退回发件人路径未改（直发包裹回到供应商，留给 S9）。测试 app `DropshipFulfillmentIntegrationTest`。

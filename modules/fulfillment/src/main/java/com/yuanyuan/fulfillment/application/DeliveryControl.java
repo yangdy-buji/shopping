@@ -49,6 +49,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
@@ -60,6 +62,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 class DeliveryControl {
+
+    private static final Logger log = LoggerFactory.getLogger(DeliveryControl.class);
 
     static final Set<String> MODIFIABLE = FulfillmentStore.names(
             DeliveryStatus.PENDING_LABEL,
@@ -76,6 +80,7 @@ class DeliveryControl {
     private final FulfillCreator creator;
     private final ConsumedEventGuard guard;
     private final WorkOrders workOrders;
+    private final DropshipSupply dropship;
 
     DeliveryControl(
             FulfillmentStore s,
@@ -86,7 +91,8 @@ class DeliveryControl {
             AddressVerifier verifier,
             FulfillCreator creator,
             ConsumedEventGuard guard,
-            WorkOrders workOrders) {
+            WorkOrders workOrders,
+            DropshipSupply dropship) {
         this.s = s;
         this.voids = voids;
         this.progress = progress;
@@ -96,6 +102,7 @@ class DeliveryControl {
         this.creator = creator;
         this.guard = guard;
         this.workOrders = workOrders;
+        this.dropship = dropship;
     }
 
     // ---------------- 拦截 ----------------
@@ -118,9 +125,33 @@ class DeliveryControl {
                 .filter(d -> "NORMAL".equals(d.deliveryType))
                 .map(d -> s.deliveryForUpdate(d.deliveryNo))
                 .toList();
+        // 直发且已交给供应链（平台 SPI S6）：先请供应链取消采购单；已提交的异步出结果（pending），部分取消不支持
+        DropshipIntercept dropshipDecision = dropshipIntercept(cmd, ds);
+        if (dropshipDecision == DropshipIntercept.PENDING) {
+            InterceptResultView pending = new InterceptResultView(true, List.of(), List.of());
+            saveIntercept(cmd.aftersaleNo(), cmd.orderNo(), pending);
+            return pending;
+        }
         Map<String, Set<Long>> touched = new LinkedHashMap<>();
+        List<InterceptLineResult> results = dropshipDecision == DropshipIntercept.REJECTED
+                ? rejectAll(cmd.lines(), ds)
+                : cut(cmd.lines(), ds, touched);
+        List<String> voided = new ArrayList<>();
+        for (String deliveryNo : touched.keySet()) {
+            voided.addAll(settleAfterCut(s.delivery(deliveryNo), DeliveryStatus.INTERCEPTED.name()));
+        }
+        InterceptResultView view = new InterceptResultView(false, results, voided);
+        saveIntercept(cmd.aftersaleNo(), cmd.orderNo(), view);
+        publishIntercept(cmd.aftersaleNo(), cmd.orderNo(), results);
+        progress.recompute(cmd.orderNo());
+        return view;
+    }
+
+    /** 按行从未发数量扣减（逐张发货单），已出库的数量记失败（OUTBOUND），没有该行记 NOT_FOUND；touched 收集扣减过的发货单与行。 */
+    private List<InterceptLineResult> cut(
+            List<InterceptLine> lines, List<DeliveryOrderRow> ds, Map<String, Set<Long>> touched) {
         List<InterceptLineResult> results = new ArrayList<>();
-        for (InterceptLine line : cmd.lines()) {
+        for (InterceptLine line : lines) {
             BigDecimal want = line.quantity().value();
             BigDecimal got = BigDecimal.ZERO;
             boolean found = false;
@@ -156,30 +187,146 @@ class DeliveryControl {
                     ok,
                     ok ? null : found ? "OUTBOUND" : "NOT_FOUND"));
         }
-        List<String> voided = new ArrayList<>();
-        for (String deliveryNo : touched.keySet()) {
-            voided.addAll(settleAfterCut(s.delivery(deliveryNo), DeliveryStatus.INTERCEPTED.name()));
-        }
-        InterceptResultView view = new InterceptResultView(false, results, voided);
+        return results;
+    }
+
+    private void saveIntercept(String aftersaleNo, String orderNo, InterceptResultView view) {
         InterceptRow row = new InterceptRow();
-        row.aftersaleNo = cmd.aftersaleNo();
-        row.orderNo = cmd.orderNo();
+        row.aftersaleNo = aftersaleNo;
+        row.orderNo = orderNo;
         row.result = FulfillmentStore.json(view);
         row.createdAt = s.nowLdt();
         intercepts.insert(row);
+    }
+
+    private void publishIntercept(String aftersaleNo, String orderNo, List<InterceptLineResult> results) {
         s.publish(new InterceptResult(
                 DomainEvent.newEventId(),
-                cmd.aftersaleNo(),
+                aftersaleNo,
                 s.now(),
-                cmd.orderNo(),
-                cmd.aftersaleNo(),
+                orderNo,
+                aftersaleNo,
                 results.stream()
                         .map(r -> new InterceptLineOutcome(
                                 r.itemId(), r.requested(), r.intercepted(), r.success(), r.reason()))
                         .toList()));
-        progress.recompute(cmd.orderNo());
-        return view;
     }
+
+    // ---------------- 直发拦截（平台 SPI S6） ----------------
+
+    enum DropshipIntercept {
+        /** 不是已交接的直发单，或供应链已同步作废采购单：按自营同一逻辑同步扣减。 */
+        PROCEED,
+        /** 已提交给供应商：结果经 PurchaseOrderCancelResolved 回报（{@link #resolveSupplierCancel}）。 */
+        PENDING,
+        /** 已交接后的部分取消：供应商侧只能整单取消，这些行同步失败（OUTBOUND）。 */
+        REJECTED
+    }
+
+    /**
+     * 直发拦截（S6 步骤 3）：子单的发货单已交给供应链（supplier_po_no 不为空）且仍可拦截时，请求必须覆盖全部未发数量
+     * （供应链按整张采购单取消，createForDelivery 按发货单幂等、不会给剩余行重建采购单），否则 REJECTED；
+     * 覆盖时调 requestCancel：VOIDED（未提交即作废、或供应商侧已没有活单）/ NOT_FOUND 同步成功，PENDING 等供应链回报。
+     * 冷静期内（未交接）返回 PROCEED，按现有逻辑同步拦截，之后交接任务不会再为它建采购单。
+     */
+    private DropshipIntercept dropshipIntercept(InterceptCommand cmd, List<DeliveryOrderRow> ds) {
+        DeliveryOrderRow d = ds.stream()
+                .filter(SupplierShipMode::handedOff)
+                .filter(x -> FulfillmentStore.INTERCEPTABLE.contains(x.status))
+                .findFirst()
+                .orElse(null);
+        if (d == null) {
+            return DropshipIntercept.PROCEED;
+        }
+        Map<Long, BigDecimal> open = new LinkedHashMap<>();
+        s.items(d.deliveryNo).forEach(i -> {
+            BigDecimal r = FulfillmentStore.remaining(i);
+            if (r.signum() > 0) {
+                open.put(i.itemId, r);
+            }
+        });
+        Map<Long, BigDecimal> requested = new LinkedHashMap<>();
+        cmd.lines().forEach(l -> requested.merge(l.itemId(), l.quantity().value(), BigDecimal::add));
+        boolean whole = !open.isEmpty()
+                && open.entrySet().stream()
+                        .allMatch(e -> requested
+                                        .getOrDefault(e.getKey(), BigDecimal.ZERO)
+                                        .compareTo(e.getValue())
+                                >= 0);
+        if (!whole) {
+            dropship.count("cancel", "PARTIAL_REJECTED", d);
+            log.info("dropship partial cancel after handoff rejected: delivery={} po={}", d.deliveryNo, d.supplierPoNo);
+            return DropshipIntercept.REJECTED;
+        }
+        return switch (dropship.cancel(cmd.aftersaleNo(), d, open)) {
+            case PENDING -> DropshipIntercept.PENDING;
+            case VOIDED, NOT_FOUND -> DropshipIntercept.PROCEED;
+        };
+    }
+
+    private List<InterceptLineResult> rejectAll(List<InterceptLine> lines, List<DeliveryOrderRow> ds) {
+        Set<Long> known = new java.util.HashSet<>();
+        ds.forEach(d -> s.items(d.deliveryNo).forEach(i -> known.add(i.itemId)));
+        return lines.stream()
+                .map(l -> new InterceptLineResult(
+                        l.itemId(),
+                        l.quantity(),
+                        Quantity.of(0),
+                        false,
+                        known.contains(l.itemId()) ? "OUTBOUND" : "NOT_FOUND"))
+                .toList();
+    }
+
+    /**
+     * 供应链回报直发取消结果（PurchaseOrderCancelResolved，消费者 fulfillment.supplierCancel）：成功的行按自营同一逻辑扣减并整理发货单，
+     * 失败的行记 OUTBOUND；改写 delivery_intercept 的结果并发 InterceptResult（售后 InterceptFlow 据此退款或移出行），重算子单。
+     * 只处理仍是 pending 的拦截请求（重复回报忽略）。
+     */
+    @Transactional
+    void resolveSupplierCancel(String requestNo, String deliveryNo, List<SupplierCancelLine> lines) {
+        InterceptRow row = intercepts.selectOne(
+                new QueryWrapper<InterceptRow>().eq("aftersale_no", requestNo).last("FOR UPDATE"));
+        if (row == null) {
+            log.info("supplier cancel result for unknown intercept ignored: request={}", requestNo);
+            return;
+        }
+        InterceptResultView prior = FulfillmentStore.JSON.readValue(row.result, InterceptResultView.class);
+        if (!prior.pending()) {
+            return;
+        }
+        List<DeliveryOrderRow> ds = s.deliveriesOf(row.orderNo).stream()
+                .filter(d -> "NORMAL".equals(d.deliveryType))
+                .map(d -> s.deliveryForUpdate(d.deliveryNo))
+                .toList();
+        List<InterceptLine> ok = lines.stream()
+                .filter(SupplierCancelLine::success)
+                .map(l -> new InterceptLine(l.itemId(), Quantity.of(l.quantity())))
+                .toList();
+        Map<String, Set<Long>> touched = new LinkedHashMap<>();
+        List<InterceptLineResult> results = new ArrayList<>(cut(ok, ds, touched));
+        lines.stream()
+                .filter(l -> !l.success())
+                .forEach(l -> results.add(new InterceptLineResult(
+                        l.itemId(), Quantity.of(l.quantity()), Quantity.of(0), false, "OUTBOUND")));
+        List<String> voided = new ArrayList<>();
+        for (String no : touched.keySet()) {
+            voided.addAll(settleAfterCut(s.delivery(no), DeliveryStatus.INTERCEPTED.name()));
+        }
+        InterceptResultView view = new InterceptResultView(false, results, voided);
+        intercepts.update(
+                null,
+                new UpdateWrapper<InterceptRow>()
+                        .set("result", FulfillmentStore.json(view))
+                        .eq("aftersale_no", requestNo));
+        publishIntercept(requestNo, row.orderNo, results);
+        progress.recompute(row.orderNo);
+        DeliveryOrderRow d = s.delivery(deliveryNo);
+        dropship.count("cancel", results.stream().allMatch(InterceptLineResult::success) ? "SUCCEEDED" : "FAILED", d);
+        log.info("dropship cancel resolved: delivery={} po={} request={}", deliveryNo, d.supplierPoNo, requestNo);
+    }
+
+    /** 供应链回报的一行取消结果。 */
+    record SupplierCancelLine(long itemId, int quantity, boolean success) {}
 
     /** 扣减后整理发货单：作废未出库面单，按剩余数量决定 INTERCEPTED / CANCELLED / SHIPPED / 回到待打单。返回作废的包裹号。 */
     List<String> settleAfterCut(DeliveryOrderRow d, String terminal) {
@@ -220,6 +367,9 @@ class DeliveryControl {
     }
 
     java.time.LocalDateTime relabelAt(DeliveryOrderRow d) {
+        if (SupplierShipMode.isSupplier(d)) {
+            return s.nowLdt(); // 直发：交接时间（不打面单，不受自动打单开关影响）
+        }
         return d.deliveryBy == DeliveryBy.PLATFORM && Boolean.TRUE.equals(s.setting(d.sellerId).autoLabelEnabled)
                 ? s.nowLdt()
                 : null;
@@ -288,6 +438,10 @@ class DeliveryControl {
             if (outbound) {
                 return false;
             }
+            // 直发已交接：供应商已提交且不支持提交后改址时不可改（平台 SPI S6）
+            if (SupplierShipMode.handedOff(d) && !dropship.addressUpdatable(d)) {
+                return false;
+            }
         }
         return true;
     }
@@ -303,6 +457,11 @@ class DeliveryControl {
         }
         // 地址校验是外部调用，放在加锁之前（本方法在交易改地址的事务内被调用）
         boolean undeliverable = undeliverable(cmd.shipTo());
+        // 直发已交接的发货单先同步改供应链（供应商调用在独立事务里、加行锁之前，平台 SPI S6）；已提交且不能改的整单失败
+        String supplierFail = undeliverable ? null : updateSupplierShipTo(cmd);
+        if (supplierFail != null) {
+            return new UpdateReceiverResult(false, supplierFail, List.of());
+        }
         List<DeliveryOrderRow> ds = s.deliveriesOf(cmd.orderNo()).stream()
                 .filter(d -> "NORMAL".equals(d.deliveryType))
                 .filter(d -> !DeliveryStatus.INTERCEPTED.name().equals(d.status)
@@ -345,6 +504,32 @@ class DeliveryControl {
                     s.decrypt(ds.getFirst().receiverSnapshot).email());
         }
         return new UpdateReceiverResult(true, null, relabeled);
+    }
+
+    /**
+     * 直发改址（S6 步骤 4）：已交接的直发发货单在通过与自营相同的前置校验（可改状态、未出库、版本一致、不是重放）后调供应链 updateShipTo；
+     * 未交接的只改发货单（交接时把新地址带给供应链）。返回失败原因（SUPPLIER_SUBMITTED 等），null 表示继续。前置校验不过的交给下面的现有逻辑返回原因。
+     */
+    private String updateSupplierShipTo(UpdateReceiverCommand cmd) {
+        for (DeliveryOrderRow d : s.deliveriesOf(cmd.orderNo())) {
+            if (!"NORMAL".equals(d.deliveryType)
+                    || !SupplierShipMode.handedOff(d)
+                    || !MODIFIABLE.contains(d.status)
+                    || d.addressVersion != cmd.expectedVersion()
+                    || s.packagesOf(d.deliveryNo).stream()
+                            .anyMatch(p -> PackageStatus.OUTBOUND.name().equals(p.status))
+                    || changes.selectCount(new QueryWrapper<ReceiverChangeRow>()
+                                    .eq("change_no", cmd.changeNo())
+                                    .eq("delivery_no", d.deliveryNo))
+                            > 0) {
+                continue;
+            }
+            String reason = dropship.updateShipTo(cmd.changeNo(), d, cmd.shipTo());
+            if (reason != null) {
+                return reason;
+            }
+        }
+        return null;
     }
 
     /**
@@ -511,7 +696,9 @@ class DeliveryControl {
         d.buyerId = base.buyerId;
         d.warehouseId = warehouseId;
         d.shipFromAddressId = s.shipFromId(warehouseId);
-        d.shipMode = "CARRIER";
+        // 直发单在原虚拟仓补发：仍由供应商发货（交接任务为补发发货单另建采购单，平台 SPI S6）
+        boolean supplier = SupplierShipMode.isSupplier(base) && base.warehouseId == warehouseId;
+        d.shipMode = supplier ? SupplierShipMode.SUPPLIER : "CARRIER";
         d.deliveryBy = base.deliveryBy;
         d.deliveryType = "RESHIP";
         d.seq = seq;
@@ -530,7 +717,7 @@ class DeliveryControl {
         d.autoLabelAt = base.deliveryBy == DeliveryBy.SELLER ? null : relabelAt(base);
         d.labelAttempts = 0;
         d.shipRemark = base.shipRemark;
-        d.workInstructions = base.workInstructions;
+        d.workInstructions = supplier ? null : base.workInstructions;
         d.promisedShipBy = FulfillmentStore.ldt(now.plus(Duration.ofDays(3)));
         d.currentShipBy = d.promisedShipBy;
         d.delayNoticeStatus = DelayNoticeStatus.NONE.name();

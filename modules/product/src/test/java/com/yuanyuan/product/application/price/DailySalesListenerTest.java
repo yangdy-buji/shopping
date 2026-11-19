@@ -117,6 +117,7 @@ class DailySalesListenerTest {
                 null,
                 null,
                 false,
+                null,
                 "self.vsmall.2c");
         listener.on(e);
         verify(sales)

@@ -65,3 +65,7 @@
 ## 平台 SPI 计划 S3（供应链，变更 platform-spi #329）
 - 新包 `events.supply`（发布模块 supply）：SupplierStockChanged、SupplierCostChanged、SupplierProductDelisted、PurchaseOrderAccepted、PurchaseOrderFailed、PurchaseOrderDelayed、PurchaseOrderCancelResolved（lines：itemId、quantity、success）、SupplierShipmentCreated（carrierCode 可空、previousTrackingNo、lines：itemId、quantity）、SupplierShipmentDelivered、SupplierCostIncurred（lines：itemId、offerId、quantity、unitCost）、SupplierClaimSettled（S9 发布）。全部带 bizCode（紧凑构造器把 null 归一为空串），不含收件人信息；消费方见专题「系统交互」§5
 
+
+## 平台 SPI S6（2026-11-19，变更 platform-spi #380）
+- `events.aftersale.AftersaleRefunded`、`AftersaleReshipped` 在 `bizCode` 前追加 `String reasonCode`（售后单原因码，发布登记里的旧事件为空）；供应链订阅二者生成索赔草稿（消费者 `supply.claim`）。供应链不调售后 api（会与履约 → 供应链成环），所以原因码放在事件上。
+- 履约订阅 `events.supply` 的 PurchaseOrderCancelResolved、SupplierShipmentCreated、SupplierShipmentDelivered、PurchaseOrderFailed、PurchaseOrderDelayed（`SupplierEventListener`）。

@@ -33,6 +33,8 @@ import com.yuanyuan.fulfillment.api.FulfillmentApi.TrackReturnCommand;
 import com.yuanyuan.fulfillment.api.LabelFailReason;
 import com.yuanyuan.inventory.api.StockApi;
 import com.yuanyuan.inventory.api.StockApi.AllocationView;
+import com.yuanyuan.inventory.api.WarehouseAdminApi;
+import com.yuanyuan.inventory.api.WarehouseAdminApi.WarehouseView;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
@@ -63,6 +65,7 @@ class ReturnFlow {
     private final StockApi stock;
     private final ReshipFlow reships;
     private final AftersaleCloser closer;
+    private final WarehouseAdminApi warehouses;
 
     ReturnFlow(
             AftersaleSupport s,
@@ -72,7 +75,8 @@ class ReturnFlow {
             FulfillmentApi fulfillment,
             StockApi stock,
             ReshipFlow reships,
-            AftersaleCloser closer) {
+            AftersaleCloser closer,
+            WarehouseAdminApi warehouses) {
         this.s = s;
         this.store = store;
         this.timeouts = timeouts;
@@ -81,6 +85,7 @@ class ReturnFlow {
         this.stock = stock;
         this.reships = reships;
         this.closer = closer;
+        this.warehouses = warehouses;
     }
 
     void moveToWaitReturn(Agg a, Actor actor, String content) {
@@ -100,7 +105,22 @@ class ReturnFlow {
         }
     }
 
-    /** 退货仓：按原发货仓（一期无单独退货规则，变更 #87）；写地址快照（仓编码、邮编、州）与退货物流行。 */
+    /** 仓库类型 warehouse.type 的供应商虚拟仓取值（库存契约是字符串）。 */
+    static final String SUPPLIER_WAREHOUSE = "SUPPLIER";
+
+    /** 卖家的默认平台仓（启用、不是虚拟仓）；没有时为空（退回原逻辑，库存回补会被库存拒绝并留待人工）。 */
+    private WarehouseView platformReturnWarehouse(long sellerId) {
+        List<WarehouseView> all = warehouses.listWarehouses(sellerId);
+        return all.stream()
+                .filter(w -> w.isDefault() && !SUPPLIER_WAREHOUSE.equals(w.type()) && "ACTIVE".equals(w.status()))
+                .findFirst()
+                .orElse(null);
+    }
+
+    /**
+     * 退货仓：按原发货仓（一期无单独退货规则，变更 #87）；写地址快照（仓编码、邮编、州）与退货物流行。原发货仓是供应商虚拟仓（直发）时改用卖家的
+     * 默认平台仓：直发退货寄回平台自己的退货地址，库存也不能退回虚拟仓（平台 SPI S1-3 / S6-5）。
+     */
     void setupReturn(Agg a, ReturnMethod method, Long warehouseId, boolean chargeLabel, OrderContext ctx) {
         OrderRow o = a.o;
         Long wid = warehouseId;
@@ -112,6 +132,24 @@ class ReturnFlow {
                 address.put("code", v.warehouse().code());
                 address.put("postalCode", v.warehouse().postalCode());
                 address.put("state", v.warehouse().state());
+                if (SUPPLIER_WAREHOUSE.equals(v.warehouse().type())) {
+                    WarehouseView platform = platformReturnWarehouse(o.sellerId);
+                    if (platform != null) {
+                        wid = platform.id();
+                        address.put("warehouseId", platform.id());
+                        address.put("code", platform.code());
+                        address.put(
+                                "postalCode",
+                                platform.address() == null
+                                        ? null
+                                        : platform.address().postalCode());
+                        address.put(
+                                "state",
+                                platform.address() == null
+                                        ? null
+                                        : platform.address().state());
+                    }
+                }
                 break;
             }
         }

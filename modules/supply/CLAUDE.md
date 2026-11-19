@@ -25,10 +25,17 @@
 
 ## 对外 api 的调用方
 - web-hook：`supply.SupplyWebhookController`（`POST /webhooks/supply/{providerCode}/{connectionId}`，验签失败 401、未开通 / 连接不存在 404、包不可用 503）
+<<<<<<< HEAD
 - fulfillment（S6）：`PurchaseOrderApi`；web-admin：`supply.ManualSupplyAdminController`（S4，`/api/admin/v1/supply/manual/*`，`ManualFulfillmentApi`）、`supply.SupplyAdminController`（S4 最小接口，`/api/admin/v1/supply/{suppliers,source-products,bindings}`；S8 在此扩展）
+=======
+- fulfillment（S6）：`PurchaseOrderApi`（交接 createForDelivery、拦截 requestCancel、改址 updateShipTo、改址可见性 listByOrder）；web-admin（S4、S8）：管理与录入接口
+
+## 订阅的事件（S6）
+- `events.aftersale.AftersaleRefunded` / `AftersaleReshipped`（消费者 `supply.claim`）→ `AftersaleClaimListener`：卖家责任、发货后、原因属供应商责任时写 `supply_claim` 草稿（`ClaimRepository`，claim_no = 售后单号）并开工单 CLAIM_PENDING（platform-spi #381）
+>>>>>>> 5b3cd763 (docs(s6): 设计变更 #370–#384、设计页与模块说明回写；待打单页签排除直发单)
 
 ## 依赖的模块
-`allowedDependencies = {"config :: api", "inventory :: api", "aftersale :: api"}`（aftersale 留给 S6 的索赔监听）；Maven 依赖 shop-spi-supply、shop-spi-runtime、inventory。不依赖履约（S3-1），不引用任何包（plugin / testplugin）的类（ArchUnit）。
+`allowedDependencies = {"config :: api", "inventory :: api"}`（S6 去掉预留的 aftersale：履约 → 供应链、售后 → 履约已有，再依赖售后会成环；索赔监听只订阅售后事件）；Maven 依赖 shop-spi-supply、shop-spi-runtime、inventory。不依赖履约（S3-1），不引用任何包（plugin / testplugin）的类（ArchUnit）。
 
 ## 发布的事件（`events.supply`）
 SupplierStockChanged、SupplierCostChanged、SupplierProductDelisted、PurchaseOrderAccepted、PurchaseOrderFailed、PurchaseOrderDelayed（sla-check）、PurchaseOrderCancelResolved、SupplierShipmentCreated、SupplierShipmentDelivered、SupplierCostIncurred、SupplierClaimSettled（S9）。

@@ -7,6 +7,7 @@
             "inventory :: api",
             "channel-logistics :: api",
             "merchant :: api",
-            "user :: api"
+            "user :: api",
+            "supply :: api"
         })
 package com.yuanyuan.fulfillment;
