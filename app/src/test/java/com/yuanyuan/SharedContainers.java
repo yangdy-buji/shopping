@@ -146,6 +146,8 @@ public final class SharedContainers {
     /** trend-mock（端口 12117，镜像由 deploy/docker/trend-mock 构建；平台 SPI 计划 X1）。故障注入是全局状态，用完 POST /_mock/reset。 */
     public static GenericContainer<?> trendMock() {
         return new Handle(TREND_MOCK, null);
+    }
+
     /**
      * cj-mock（端口 12116，镜像由 deploy/docker/cj-mock 构建；平台 SPI 计划 S5）。API Key / openId 为模拟服务缺省的 {@code mock_cj_api_key} /
      * {@code mock_cj_open_id}；没有回调地址（webhook 只记录，测试从 {@code /_mock/webhooks} 取报文与签名重放到收件箱）。订单号由各测试自己生成。
