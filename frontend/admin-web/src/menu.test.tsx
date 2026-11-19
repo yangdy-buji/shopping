@@ -68,6 +68,19 @@ describe("filterMenu", () => {
     expect(menu[1].children?.map((c) => c.path)).toEqual(["/settlement/ledger", "/settlement/reports", "/settlement/reconciliation", "/payment/disputes"]);
   });
 
+  it("shows 供应链 pages by supply:read and 人工采购单 only with supply:operate (平台 SPI S8)", () => {
+    const supplyPages = ["/supply/purchase-orders", "/supply/exceptions", "/supply/catalog", "/supply/bindings", "/supply/suppliers", "/supply/carrier-mappings", "/supply/health"];
+    const finance = filterMenu(MENU, new Set(["supply:read", "settlement:read"]));
+    expect(finance.find((m) => m.key === "supply")?.children?.map((c) => c.path)).toEqual(supplyPages);
+    const ops = filterMenu(MENU, new Set(["supply:read", "supply:manage", "supply:operate"]));
+    expect(ops.find((m) => m.key === "supply")?.children?.map((c) => c.path)).toContain("/supply/manual-orders");
+    // 客服（无供应链权限点）看不到整个分组，直接打开地址时按菜单权限拦（403 页）
+    const cs = filterMenu(MENU, new Set(["cs:case", "aftersale:handle", "trade:order:read", "user:read"]));
+    expect(cs.map((m) => m.key)).not.toContain("supply");
+    expect(requiredPermission("/supply/health")).toBe("supply:read");
+    expect(requiredPermission("/supply/manual-orders")).toBe("supply:operate");
+  });
+
   it("hides parents whose children are all hidden", () => {
     const menu = filterMenu(MENU, new Set());
     expect(menu.map((m) => m.key)).toEqual(["dashboard"]);

@@ -97,12 +97,20 @@ export const MENU: MenuNode[] = [
     ],
   },
   {
-    // 平台 SPI 计划 S4（变更 platform-spi #350–#369）；S8 在本组追加货源、绑定、采购单看板、异常工单与连接健康
+    // 平台 SPI 计划 S4 人工采购单（变更 platform-spi #350–#369）；S8 追加看板、工单、选品、绑定、供应商、映射与健康（#390–#399）：
+    // 只读页 supply:read（维护按钮另按 supply:manage、处理按钮按 supply:operate 显示），人工采购单 supply:operate
     key: "supply",
     label: t("供应链"),
     icon: <DeploymentUnitOutlined />,
     children: [
+      { key: "supply-purchase-orders", label: t("采购单看板"), path: "/supply/purchase-orders", permission: "supply:read" },
+      { key: "supply-exceptions", label: t("异常工单"), path: "/supply/exceptions", permission: "supply:read" },
       { key: "supply-manual-orders", label: t("人工采购单"), path: "/supply/manual-orders", permission: "supply:operate" },
+      { key: "supply-catalog", label: t("货源选品"), path: "/supply/catalog", permission: "supply:read" },
+      { key: "supply-bindings", label: t("商品绑定"), path: "/supply/bindings", permission: "supply:read" },
+      { key: "supply-suppliers", label: t("供应商与连接"), path: "/supply/suppliers", permission: "supply:read" },
+      { key: "supply-carrier-mappings", label: t("承运商映射"), path: "/supply/carrier-mappings", permission: "supply:read" },
+      { key: "supply-health", label: t("连接健康"), path: "/supply/health", permission: "supply:read" },
     ],
   },
   {

@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { App, Button, Card, Descriptions, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import { App, Button, Card, Checkbox, Descriptions, Form, Input, InputNumber, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
-import { manualSupplyApi, type ManualPo, type ManualShipTo, type ManualTab } from "./supplyApi";
+import { manualSupplyApi, type ManualPo, type ManualShipTo, type ManualTab, supplyApi } from "./supplyApi";
 import { t } from "../../i18n";
 
 const REJECT_REASONS = ["OUT_OF_STOCK", "PRODUCT_DELISTED", "PRICE_CHANGED", "ADDRESS_UNREACHABLE", "OTHER"];
@@ -11,6 +11,61 @@ const money = (m?: { amount?: string; currency?: string } | null) => (m?.amount 
 const time = (s?: string | null) => (s ? new Date(s).toLocaleString() : "-");
 
 type Dialog = { kind: "accept" | "ship" | "reject"; po: ManualPo } | null;
+
+/**
+ * 人工货源库存录入（S8，S4 只有接口）：人工供应商没有库存接口，运营录入供应商告知的现货件数，按绑定同步虚拟仓可售数
+ * （可售 = 件数 − 安全水位，默认水位 max(5, 件数 × 10%)，所以 5 件以下可售为 0）。
+ */
+function StockDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { message } = App.useApp();
+  const [form] = Form.useForm();
+  const [busy, setBusy] = useState(false);
+  const supplierId = Form.useWatch("supplierId", form) as string | undefined;
+  const suppliers = useQuery({ queryKey: ["supply-suppliers"], queryFn: supplyApi.suppliers, enabled: open });
+  const sources = useQuery({
+    queryKey: ["supply-sources-of", supplierId],
+    queryFn: () => supplyApi.sourceProducts({ supplierId }),
+    enabled: open && !!supplierId,
+  });
+  const submit = async () => {
+    const v = await form.validateFields();
+    setBusy(true);
+    try {
+      const r = await manualSupplyApi.stock({ supplierId: v.supplierId, extVariantId: v.extVariantId, available: v.available });
+      message.success(t("已录入，同步了 {{n}} 个绑定", { n: r.syncedBindings }));
+      onClose();
+    } catch (e) {
+      message.error(errorMessage(e, t("操作失败")));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal open={open} title={t("库存录入")} okText={t("确定")} cancelText={t("取消")} confirmLoading={busy} onOk={submit} onCancel={onClose} destroyOnHidden>
+      <Typography.Paragraph type="secondary">
+        {t("录入供应商告知的现货件数（货源件数）。可售 = 件数 − 安全水位（默认 max(5, 件数 × 10%)）。")}</Typography.Paragraph>
+      <Form form={form} layout="vertical" preserve={false}>
+        <Form.Item label={t("供应商")} name="supplierId" rules={[{ required: true, message: t("请选择供应商") }]}>
+          <Select
+            loading={suppliers.isPending}
+            options={(suppliers.data ?? []).filter((x) => x.providerCode === "manual").map((x) => ({ value: x.supplierId!, label: x.name }))}
+          />
+        </Form.Item>
+        <Form.Item label={t("货源变体")} name="extVariantId" rules={[{ required: true, message: t("请选择货源变体") }]}>
+          <Select
+            loading={sources.isFetching}
+            showSearch
+            optionFilterProp="label"
+            options={(sources.data ?? []).flatMap((p) => (p.variants ?? []).map((x) => ({ value: x.extVariantId!, label: `${p.title} · ${x.extVariantId}` })))}
+          />
+        </Form.Item>
+        <Form.Item label={t("现货件数")} name="available" rules={[{ required: true, message: t("请填写件数") }]}>
+          <InputNumber min={0} max={1000000} />
+        </Form.Item>
+      </Form>
+    </Modal>
+  );
+}
 
 /**
  * 供应链 / 人工采购单（平台 SPI 计划 S4，权限 supply:operate）：没有 API 的货源，运营照采购单向供应商下单后在这里接单（供应商订单号、实付），
@@ -23,6 +78,8 @@ export function ManualOrdersPage() {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [shipTo, setShipTo] = useState<{ poNo: string; data: ManualShipTo } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [byLine, setByLine] = useState(false);
+  const [stocking, setStocking] = useState(false);
   const [form] = Form.useForm();
   const q = useQuery({ queryKey: ["supply-manual", tab], queryFn: () => manualSupplyApi.list(tab) });
   const carriers = useQuery({ queryKey: ["supply-manual-carriers"], queryFn: manualSupplyApi.carriers, enabled: dialog?.kind === "ship" });
@@ -35,6 +92,7 @@ export function ManualOrdersPage() {
       await action();
       message.success(ok);
       setDialog(null);
+      setByLine(false);
       form.resetFields();
     } catch (e) {
       message.error(errorMessage(e, t("操作失败")));
@@ -66,8 +124,20 @@ export function ManualOrdersPage() {
         t("已接单"),
       );
     } else if (dialog.kind === "ship") {
+      // 按行部分发货（声明了 PARTIAL_SHIPMENT 的人工供应商）：只带填了件数的行；不勾选时整单（不带 lines）
+      const lines = byLine
+        ? (dialog.po.lines ?? [])
+            .map((l) => ({ itemId: l.itemId!, quantity: Number(v.lineQty?.[l.itemId!] ?? 0) }))
+            .filter((l) => l.quantity > 0)
+        : undefined;
       await run(
-        () => manualSupplyApi.ship(poNo, { carrierCode: v.carrierCode, carrierName: v.carrierName || undefined, trackingNo: v.trackingNo }),
+        () =>
+          manualSupplyApi.ship(poNo, {
+            carrierCode: v.carrierCode,
+            carrierName: v.carrierName || undefined,
+            trackingNo: v.trackingNo,
+            ...(lines ? { lines } : {}),
+          }),
         t("已录入运单号"),
       );
     } else {
@@ -142,7 +212,14 @@ export function ManualOrdersPage() {
   );
 
   return (
-    <Card title={t("人工采购单")}>
+    <Card
+      title={t("人工采购单")}
+      extra={
+        <Button onClick={() => setStocking(true)}>
+          {t("库存录入")}</Button>
+      }
+    >
+      <StockDialog open={stocking} onClose={() => setStocking(false)} />
       <Typography.Paragraph type="secondary">
         {t("按采购单向供应商下单后接单并录入实付；供应商发货后录入运单号，买家订单随即显示已发货。")}</Typography.Paragraph>
       <Tabs
@@ -165,6 +242,7 @@ export function ManualOrdersPage() {
         onOk={submit}
         onCancel={() => {
           setDialog(null);
+          setByLine(false);
           form.resetFields();
         }}
         destroyOnHidden
@@ -196,6 +274,14 @@ export function ManualOrdersPage() {
               <Form.Item label={t("运单号")} name="trackingNo" rules={[{ required: true, pattern: /^[A-Za-z0-9-]{4,64}$/, message: t("运单号格式不对") }]}>
                 <Input />
               </Form.Item>
+              <Checkbox checked={byLine} onChange={(e) => setByLine(e.target.checked)}>
+                {t("按行部分发货")}</Checkbox>
+              {byLine &&
+                (dialog.po.lines ?? []).map((l) => (
+                  <Form.Item key={l.itemId} label={`${l.extVariantId} × ${l.orderQty}`} name={["lineQty", l.itemId!]}>
+                    <InputNumber min={0} max={l.orderQty} />
+                  </Form.Item>
+                ))}
             </>
           )}
           {dialog?.kind === "reject" && (

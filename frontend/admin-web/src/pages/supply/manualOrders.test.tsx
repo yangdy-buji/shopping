@@ -98,5 +98,47 @@ describe("人工采购单", () => {
     expect(calls.find((c) => c.path.endsWith("/reject"))!.body).toEqual({ reasonCode: "OUT_OF_STOCK" });
     expect(await screen.findByText("采购单当前状态不允许该操作。")).toBeTruthy();
   });
-});
 
+  it("库存录入（S8）：选人工供应商与货源变体，录入现货件数", async () => {
+    serve(
+      { method: "POST", path: "/api/admin/v1/supply/manual/stock", body: { supplierId: "11", extVariantId: "MS-1", available: 20, syncedBindings: 1 } },
+      { path: "/api/admin/v1/supply/source-products", body: [{ sourceProductId: "31", title: "Mug", variants: [{ sourceVariantId: "41", extVariantId: "MS-1" }] }] },
+      { path: "/api/admin/v1/supply/suppliers", body: [{ supplierId: "11", name: "Acme Manual", providerCode: "manual" }] },
+      { path: "/api/admin/v1/supply/manual/purchase-orders", body: [] },
+    );
+    renderPage(<ManualOrdersPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "库存录入" }));
+    const dialog = await lastDialog();
+    const boxes = within(dialog).getAllByRole("combobox");
+    fireEvent.mouseDown(boxes[0]);
+    fireEvent.click(await screen.findByTitle("Acme Manual"));
+    fireEvent.mouseDown(within(dialog).getAllByRole("combobox")[1]);
+    fireEvent.click(await screen.findByTitle("Mug · MS-1"));
+    fireEvent.change(within(dialog).getByLabelText("现货件数"), { target: { value: "20" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /确\s*定|OK/ }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/manual/stock"))).toBe(true));
+    expect(calls.find((c) => c.path.endsWith("/manual/stock"))!.body).toEqual({ supplierId: "11", extVariantId: "MS-1", available: 20 });
+  });
+
+  it("按行部分发货（S8）：勾选后只带填了件数的行", async () => {
+    const accepted = { ...waiting, status: "ACCEPTED", stage: null, lines: [...waiting.lines, { itemId: "2", extVariantId: "MS-2", orderQty: 1, sourceQty: 1 }] };
+    serve(
+      { method: "POST", path: "/api/admin/v1/supply/manual/purchase-orders/PO900/ship", body: { ...accepted, status: "SHIPPED" } },
+      { path: "/api/admin/v1/supply/manual/carriers", body: [{ carrierCode: "USPS", name: "USPS" }] },
+      { path: "/api/admin/v1/supply/manual/purchase-orders?tab=AWAITING_SHIPMENT", body: [accepted] },
+      { path: "/api/admin/v1/supply/manual/purchase-orders", body: [] },
+    );
+    renderPage(<ManualOrdersPage />);
+    fireEvent.click(await screen.findByRole("tab", { name: "待发货" }));
+    fireEvent.click(await screen.findByRole("button", { name: "录入运单号" }));
+    const dialog = await lastDialog();
+    fireEvent.mouseDown(within(dialog).getByRole("combobox"));
+    fireEvent.click(await screen.findByTitle("USPS"));
+    fireEvent.change(within(dialog).getByLabelText("运单号"), { target: { value: "TRK2" } });
+    fireEvent.click(within(dialog).getByText("按行部分发货"));
+    fireEvent.change(await within(dialog).findByLabelText("MS-1 × 2"), { target: { value: "1" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /确\s*定|OK/ }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/ship"))).toBe(true));
+    expect(calls.find((c) => c.path.endsWith("/ship"))!.body).toEqual({ carrierCode: "USPS", trackingNo: "TRK2", lines: [{ itemId: "1", quantity: 1 }] });
+  });
+});

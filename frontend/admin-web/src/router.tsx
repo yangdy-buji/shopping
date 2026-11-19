@@ -62,6 +62,13 @@ import { ExtensionsPage } from "./pages/platform/ExtensionsPage";
 import { ShortLinksPage } from "./pages/analytics/ShortLinksPage";
 import { TrafficPage } from "./pages/analytics/TrafficPage";
 import { ManualOrdersPage } from "./pages/supply/ManualOrdersPage";
+import { BindingsPage } from "./pages/supply/BindingsPage";
+import { CarrierMappingsPage } from "./pages/supply/CarrierMappingsPage";
+import { ExceptionsPage } from "./pages/supply/ExceptionsPage";
+import { HealthPage } from "./pages/supply/HealthPage";
+import { PurchaseOrderBoardPage } from "./pages/supply/PurchaseOrderBoardPage";
+import { SourceCatalogPage } from "./pages/supply/SourceCatalogPage";
+import { SuppliersPage } from "./pages/supply/SuppliersPage";
 import { JobsPage } from "./pages/system/JobsPage";
 import { NotificationTemplatesPage } from "./pages/system/NotificationTemplatesPage";
 
@@ -76,6 +83,13 @@ export const router = createBrowserRouter([
       { path: "inventory", element: <InventoryPage /> },
       { path: "warehouses", element: <WarehousesPage /> },
       { path: "supply/manual-orders", element: <ManualOrdersPage /> },
+      { path: "supply/purchase-orders", element: <PurchaseOrderBoardPage /> },
+      { path: "supply/exceptions", element: <ExceptionsPage /> },
+      { path: "supply/catalog", element: <SourceCatalogPage /> },
+      { path: "supply/bindings", element: <BindingsPage /> },
+      { path: "supply/suppliers", element: <SuppliersPage /> },
+      { path: "supply/carrier-mappings", element: <CarrierMappingsPage /> },
+      { path: "supply/health", element: <HealthPage /> },
       { path: "sourcing-rules", element: <SourcingRulesPage /> },
       { path: "fulfillment/freight-templates", element: <FreightTemplatesPage /> },
       { path: "fulfillment/vouchers", element: <VoucherDeskPage /> },
