@@ -328,8 +328,10 @@ services:
       SPRING_PROFILES_ACTIVE: migrate
       OTEL_SDK_DISABLED: "true"
       # 堆占比低于镜像默认的 75%：模块增多后类元数据与 OTel 代理的非堆内存变大，768m × 75% 堆时迁移后启动被 OOM 杀掉（exit 137）
-      JAVA_OPTS: -XX:MaxRAMPercentage=60 -Duser.timezone=UTC -Dfile.encoding=UTF-8
-    mem_limit: ${MIGRATE_MEM_LIMIT:-1024m}
+      # 2026-11-18 K3 合并后 1024m 再次被 OOM 杀掉（anon-rss 约 1.04G，模块与包继续增多）：上限调到 1536m，并与 web / worker 一样限制 malloc 分区与元空间
+      MALLOC_ARENA_MAX: 2
+      JAVA_OPTS: -XX:MaxRAMPercentage=55 -XX:MaxMetaspaceSize=320m -XX:ReservedCodeCacheSize=128m -Duser.timezone=UTC -Dfile.encoding=UTF-8
+    mem_limit: ${MIGRATE_MEM_LIMIT:-1536m}
     depends_on:
       mysql:
         condition: service_healthy
