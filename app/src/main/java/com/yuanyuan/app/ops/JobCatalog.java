@@ -109,6 +109,7 @@ class JobCatalog {
             "supply.stock-pull", // 想立刻补拉库存；游标按热度分层，同步按请求号幂等
             "supply.sla-check", // 工单与延迟事件按未结工单去重
             "fulfillment.supplier-handoff", // 平台 SPI S6：行锁内复核 + 供应链按发货单号幂等建采购单
+            "fulfillment.dropship-delivery-check", // 平台 SPI S8：签收轨迹写入幂等（同一状态不重复推进），待办只在为空时置
             "user.staff-reconcile", // 员工对账（变更 5-#785）：Passport 侧改完想立刻生效；applyMember 幂等
             "selection.signal-collect", // 平台 SPI X1：信号按来源、业务日、去重键唯一，采集记录覆盖，同一天重跑幂等
             "agent.ai-batch-poll"); // 平台 SPI N1：只查到期批次，结束用条件更新防重复入账与重复发事件

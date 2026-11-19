@@ -39,6 +39,21 @@ public interface SourceCatalogApi {
     /** 候选 → 驳回（附说明）。 */
     void reject(long sourceProductId, String note, long operatorId);
 
+    /**
+     * 自动校验（禁售类目、第三方品牌、重量尺寸、库存阈值、发货时效、feed 必填项；评审页 A11，S8 platform-spi #393）。只读、只是提示，
+     * 不改选品状态。阈值取 sys_config {@code supply.curation.min-stock}（默认 10）与 {@code supply.curation.max-sla-days}（默认 5）。
+     */
+    CurationReport checks(long sourceProductId);
+
+    /** 已通过 → 已发品（发品草稿已提交到发品协议后由后台调用；其他状态 {@code SUP_CURATION_STATUS}）。 */
+    void markListed(long sourceProductId, long operatorId);
+
+    /** @param result PASS / WARN / FAIL */
+    record CurationCheck(String code, String result, String detail) {}
+
+    /** @param overall 有 FAIL 为 FAIL，否则有 WARN 为 WARN，否则 PASS */
+    record CurationReport(long sourceProductId, String overall, List<CurationCheck> checks) {}
+
     /** @param categoryId 供应商类目 id，可空；page 从 1 开始，pageSize 1–100 */
     record SearchCommand(long supplierId, String keyword, String categoryId, int page, int pageSize) {}
 

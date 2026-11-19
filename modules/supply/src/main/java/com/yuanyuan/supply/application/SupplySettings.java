@@ -58,6 +58,22 @@ public class SupplySettings {
         return config.getDuration("supply.webhook.stale-after", Duration.ofHours(6));
     }
 
+    /** 选品校验：每个变体的最低库存（S8，platform-spi #393）。 */
+    public long curationMinStock() {
+        return config.get("supply.curation.min-stock")
+                .map(String::trim)
+                .map(Long::parseLong)
+                .orElse(10L);
+    }
+
+    /** 选品校验：供应商承诺发货天数上限（S8，platform-spi #393）。 */
+    public int curationMaxSlaDays() {
+        return config.get("supply.curation.max-sla-days")
+                .map(String::trim)
+                .map(Integer::parseInt)
+                .orElse(5);
+    }
+
     public Duration retryMaxBackoff() {
         return config.getDuration("supply.po.retry-max-backoff", Duration.ofHours(1));
     }

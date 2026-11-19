@@ -6324,11 +6324,352 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 商品（offer）的货源绑定 */
+        /** 货源绑定：带 offerId 时为该商品的全部绑定，否则按供应商列出（含停用，最近更新的在前） */
         get: operations["supplyBindings"];
         put?: never;
-        /** 绑定商品与货源变体（虚拟仓须为供应商登记的虚拟仓） */
+        /** 绑定商品与货源变体（虚拟仓须为供应商登记的虚拟仓；同一 offer + 供应商 + 变体再绑定即修改） */
         post: operations["supplyBind"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/bindings/{bindingId}/unbind": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 停用绑定（不删除，历史采购单仍引用；再次绑定即重新启用） */
+        post: operations["supplyUnbind"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/carrier-mappings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 某供应商的承运商映射 */
+        get: operations["supplyCarrierMappings"];
+        put?: never;
+        /** 新增或修改映射（按供应商 + 规范化名称；平台编码须在承运商字典里） */
+        post: operations["supplySaveCarrierMapping"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/carrier-mappings/carriers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 平台承运商字典（映射目标下拉） */
+        get: operations["supplyPlatformCarriers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/catalog/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 加入候选：按外部商品 id 经目录端口拉详情并登记（候选 CANDIDATE） */
+        post: operations["supplyCatalogImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/catalog/listing-categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 按名称搜索可发品的平台叶子类目（发品草稿选类目） */
+        get: operations["supplyListingCategories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/catalog/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 经供应商目录端口搜索货源（同一查询缓存 24 小时；没有目录端口 SUP_CATALOG_UNSUPPORTED） */
+        get: operations["supplyCatalogSearch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/catalog/{sourceProductId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 货源详情与变体 */
+        get: operations["supplyCatalogProduct"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/catalog/{sourceProductId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 候选 → 通过 */
+        post: operations["supplyCatalogApprove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/catalog/{sourceProductId}/checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 自动校验（禁售类目、第三方品牌、重量尺寸、库存阈值、发货时效、feed 必填项；只是提示） */
+        get: operations["supplyCatalogChecks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/catalog/{sourceProductId}/listing-draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 生成 listing-md/v1 发品草稿（平台类目模板 + 货源标题、变体、重量尺寸；品牌、图片、卖点等由运营补全） */
+        get: operations["supplyListingDraft"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/catalog/{sourceProductId}/listing-submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 把发品草稿提交到发品协议（工作台导入，进入发品审核；未被校验拒绝时货源标为已发品） */
+        post: operations["supplyListingSubmit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/catalog/{sourceProductId}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 候选 → 驳回（说明必填） */
+        post: operations["supplyCatalogReject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/delivery-issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 有待办的直发发货单（可按待办类型筛选，最近更新的在前） */
+        get: operations["supplyDeliveryIssues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/delivery-issues/{deliveryNo}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 标记已处理（清除待办，说明必填并记审计） */
+        post: operations["supplyResolveDeliveryIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/delivery-issues/{deliveryNo}/retry-handoff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 重新交接（只对交接失败且还没有采购单的发货单；下一轮交接任务再建采购单） */
+        post: operations["supplyRetryHandoff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/exceptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 异常工单列表（状态、类型筛选；按 SLA 截止排序） */
+        get: operations["supplyExceptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/exceptions/{exceptionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 异常工单详情 */
+        get: operations["supplyException"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/exceptions/{exceptionId}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 认领（已被别人认领时改派给自己） */
+        post: operations["supplyClaimException"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/exceptions/{exceptionId}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 处理：重试 / 换源（只对未受理的采购单）/ 关闭并说明（人工拦截工单须给拦截结果） */
+        post: operations["supplyResolveException"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 连接健康：状态、最近错误、推送主题最近收到时间、近一小时调用量与失败率（本实例） */
+        get: operations["supplyHealth"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6488,6 +6829,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/supply/purchase-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 采购单列表（状态、供应商、单号筛选；收件人掩码） */
+        get: operations["supplyPurchaseOrders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/purchase-orders/board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 采购单看板：未终态八栏计数与积压指标 */
+        get: operations["supplyPoBoard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/purchase-orders/{poNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 采购单详情（状态流水、续传阶段、行、发货、关联工单；收件人掩码） */
+        get: operations["supplyPurchaseOrder"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/supply/source-products": {
         parameters: {
             query?: never;
@@ -6495,11 +6887,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 已登记的货源商品 */
+        /** 已登记的货源商品（可按供应商与选品状态筛选） */
         get: operations["supplySourceProducts"];
         put?: never;
         /** 登记货源商品（不经目录端口，按供应商 + 外部商品 id 幂等；人工供应商用它录入货源与成本） */
         post: operations["supplyImportSourceProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/supplier-warehouses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 供应商虚拟仓（库存类型 SUPPLIER）下拉 */
+        get: operations["supplySupplierWarehouses"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6516,8 +6925,42 @@ export interface paths {
         /** 供应商列表 */
         get: operations["supplySuppliers"];
         put?: never;
-        /** 新建供应商（提供方 code 如 manual；虚拟仓须为 SUPPLIER 类型） */
+        /** 新建供应商（提供方 code 如 manual；虚拟仓须为 SUPPLIER 类型，或带 virtualWarehouse 一并新建） */
         post: operations["supplyCreateSupplier"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/suppliers/{supplierId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 修改供应商（编码与提供方不可改；version 不符 SUP_CONCURRENT_UPDATE） */
+        put: operations["supplyUpdateSupplier"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/suppliers/{supplierId}/available-connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 部署配置里属于该供应商提供方、尚未被登记的连接 id（新建连接的下拉） */
+        get: operations["supplyAvailableConnections"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6536,6 +6979,57 @@ export interface paths {
         put?: never;
         /** 登记连接（连接 id 须已在部署配置 shop.biz.connections 登记且提供方与供应商一致，否则 SUP_CONNECTION_NOT_REGISTERED） */
         post: operations["supplyCreateConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/suppliers/{supplierId}/connections/{connectionRowId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 修改连接的引用名、限流与日预算（不收明文密钥；version 不符 SUP_CONCURRENT_UPDATE） */
+        put: operations["supplyUpdateConnection"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/suppliers/{supplierId}/connections/{connectionRowId}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 启停连接（ACTIVE / DISABLED） */
+        post: operations["supplyConnectionStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/suppliers/{supplierId}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 启停供应商（ACTIVE / SUSPENDED；停用的不参与路由） */
+        post: operations["supplySupplierStatus"];
         delete?: never;
         options?: never;
         head?: never;
@@ -12248,9 +12742,79 @@ export interface components {
             packQty?: number;
             /** Format: int32 */
             priority?: number;
+            productId?: string;
             sourceVariantId?: string;
+            stockCap?: string;
             supplierId?: string;
+            /** Format: int32 */
+            version?: number;
             warehouseId?: string;
+        };
+        SupCallStats: {
+            /** Format: int64 */
+            calls?: number;
+            /** Format: double */
+            failureRate?: number;
+            /** Format: int64 */
+            failures?: number;
+            /** Format: date-time */
+            lastFailureAt?: string;
+            packageCode?: string;
+        };
+        SupCarrierMapping: {
+            active?: boolean;
+            carrierCode?: string;
+            extCarrierName?: string;
+            id?: string;
+            supplierId?: string;
+        };
+        SupCarrierMappingRequest: {
+            active?: boolean;
+            carrierCode?: string;
+            extCarrierName?: string;
+            supplierId?: string;
+        };
+        SupCarrierOption: {
+            carrierCode?: string;
+            name?: string;
+        };
+        SupCatalogImportRequest: {
+            extProductId?: string;
+            supplierId?: string;
+        };
+        SupCatalogItem: {
+            extCategoryId?: string;
+            extProductId?: string;
+            imported?: boolean;
+            minCost?: string;
+            title?: string;
+            /** Format: int32 */
+            variantCount?: number;
+        };
+        SupCatalogSearchResponse: {
+            cached?: boolean;
+            hasMore?: boolean;
+            items?: components["schemas"]["SupCatalogItem"][];
+            /** Format: int32 */
+            page?: number;
+        };
+        SupConnectionHealth: {
+            callStats?: components["schemas"]["SupCallStats"];
+            connectionId?: string;
+            declaredTopics?: string[];
+            healthStatus?: string;
+            lastError?: string;
+            /** Format: date-time */
+            lastErrorAt?: string;
+            /** Format: date-time */
+            lastHealthAt?: string;
+            providerCode?: string;
+            status?: string;
+            supplierCode?: string;
+            supplierId?: string;
+            topics?: {
+                [key: string]: string;
+            };
         };
         SupConnectionRequest: {
             connectionId?: string;
@@ -12259,17 +12823,233 @@ export interface components {
         };
         SupConnectionResponse: {
             connectionId?: string;
+            credentialRef?: string;
+            /** Format: int32 */
+            dailyBudget?: number;
             environment?: string;
             healthStatus?: string;
             id?: string;
             lastError?: string;
+            /** Format: date-time */
+            lastErrorAt?: string;
+            /** Format: date-time */
+            lastHealthAt?: string;
             providerCode?: string;
+            /** Format: int32 */
+            qpsLimit?: number;
             status?: string;
             supplierId?: string;
+            /** Format: int32 */
+            version?: number;
+            webhookSecretRef?: string;
+        };
+        SupConnectionUpdateRequest: {
+            credentialRef?: string;
+            /** Format: int32 */
+            dailyBudget?: number;
+            /** Format: int32 */
+            qpsLimit?: number;
+            /** Format: int32 */
+            version?: number;
+            webhookSecretRef?: string;
+        };
+        SupCurationCheck: {
+            code?: string;
+            detail?: string;
+            result?: string;
+        };
+        SupCurationNoteRequest: {
+            note?: string;
+        };
+        SupCurationReport: {
+            checks?: components["schemas"]["SupCurationCheck"][];
+            overall?: string;
+            sourceProductId?: string;
+        };
+        SupDeliveryIssue: {
+            /** Format: date-time */
+            currentShipBy?: string;
+            deliveryNo?: string;
+            /** Format: int32 */
+            handoffAttempts?: number;
+            issue?: string;
+            orderNo?: string;
+            /** Format: date-time */
+            shippedAt?: string;
+            status?: string;
+            supplierPoNo?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        SupDeliveryIssueRequest: {
+            note?: string;
+        };
+        SupException: {
+            assignee?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            detail?: string;
+            id?: string;
+            reasonCode?: string;
+            refId?: string;
+            refType?: string;
+            resolution?: string;
+            resolveNote?: string;
+            /** Format: date-time */
+            resolvedAt?: string;
+            resolvedBy?: string;
+            /** Format: date-time */
+            slaDueAt?: string;
+            status?: string;
+            supplierId?: string;
+            type?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        SupExceptionClaimRequest: {
+            /** Format: int32 */
+            version?: number;
+        };
+        SupExceptionResolveRequest: {
+            action?: string;
+            interceptSucceeded?: boolean;
+            note?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        SupHealth: {
+            /** Format: int64 */
+            acceptedNotShipped24h?: number;
+            connections?: components["schemas"]["SupConnectionHealth"][];
+            /** Format: date-time */
+            generatedAt?: string;
+            /** Format: int64 */
+            openExceptions?: number;
+            purchaseOrdersByStatus?: {
+                [key: string]: number;
+            };
+        };
+        SupListingCategory: {
+            categoryId?: string;
+            path?: string;
+        };
+        SupListingDraft: {
+            externalRef?: string;
+            markdown?: string;
+            /** Format: int32 */
+            revision?: number;
+        };
+        SupListingSubmitRequest: {
+            markdown?: string;
+        };
+        SupListingSubmitResponse: {
+            curationStatus?: string;
+            /** Format: int32 */
+            errorCount?: number;
+            status?: string;
+            submissionNo?: string;
+            /** Format: int32 */
+            warningCount?: number;
         };
         SupMoney: {
             amount?: string;
             currency?: string;
+        };
+        SupPoBoard: {
+            /** Format: int64 */
+            acceptedNotShipped24h?: number;
+            /** Format: int64 */
+            awaitingPaymentBacklog?: number;
+            counts?: {
+                [key: string]: number;
+            };
+            /** Format: date-time */
+            generatedAt?: string;
+            /** Format: int64 */
+            pendingBacklog?: number;
+        };
+        SupPoCall: {
+            /** Format: date-time */
+            at?: string;
+            detail?: string;
+            operation?: string;
+            outcome?: string;
+        };
+        SupPoDetail: {
+            /** Format: date-time */
+            acceptedAt?: string;
+            /** Format: int32 */
+            attempt?: number;
+            bizCode?: string;
+            calls?: components["schemas"]["SupPoCall"][];
+            /** Format: date-time */
+            closedAt?: string;
+            /** Format: date-time */
+            deliveredAt?: string;
+            exceptions?: components["schemas"]["SupPoException"][];
+            extOrderId?: string;
+            fulfillmentNo?: string;
+            lastAction?: string;
+            lines?: components["schemas"]["SupPoLine"][];
+            /** Format: date-time */
+            nextAttemptAt?: string;
+            /** Format: int32 */
+            routeSeq?: number;
+            shipments?: components["schemas"]["SupPoShipment"][];
+            /** Format: date-time */
+            shippedAt?: string;
+            /** Format: date-time */
+            submittedAt?: string;
+            summary?: components["schemas"]["SupPoSummary"];
+        };
+        SupPoException: {
+            id?: string;
+            reasonCode?: string;
+            /** Format: date-time */
+            slaDueAt?: string;
+            status?: string;
+            type?: string;
+        };
+        SupPoLine: {
+            actualUnitCost?: components["schemas"]["SupMoney"];
+            expectedUnitCost?: components["schemas"]["SupMoney"];
+            extVariantId?: string;
+            itemId?: string;
+            offerId?: string;
+            /** Format: int32 */
+            orderQty?: number;
+            /** Format: int32 */
+            sourceQty?: number;
+        };
+        SupPoShipment: {
+            carrierCode?: string;
+            carrierName?: string;
+            /** Format: date-time */
+            deliveredAt?: string;
+            /** Format: date-time */
+            shippedAt?: string;
+            status?: string;
+            trackingNo?: string;
+        };
+        SupPoSummary: {
+            actualTotal?: components["schemas"]["SupMoney"];
+            connectionId?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            deliveryNo?: string;
+            expectedTotal?: components["schemas"]["SupMoney"];
+            lastError?: string;
+            orderNo?: string;
+            poNo?: string;
+            /** Format: date-time */
+            promisedShipBy?: string;
+            providerCode?: string;
+            rejectCode?: string;
+            shipToMasked?: string;
+            stage?: string;
+            status?: string;
+            supplierId?: string;
+            supplierName?: string;
         };
         SupSourceProductRequest: {
             extCategoryId?: string;
@@ -12279,13 +13059,20 @@ export interface components {
             variants?: components["schemas"]["SupVariantRequest"][];
         };
         SupSourceProductResponse: {
+            curationNote?: string;
             curationStatus?: string;
+            extCategoryId?: string;
             extProductId?: string;
+            /** Format: date-time */
+            lastSyncedAt?: string;
             sourceProductId?: string;
             status?: string;
             supplierId?: string;
             title?: string;
             variants?: components["schemas"]["SupVariantResponse"][];
+        };
+        SupStatusRequest: {
+            status?: string;
         };
         SupSupplierRequest: {
             code?: string;
@@ -12296,10 +13083,12 @@ export interface components {
             providerCode?: string;
             /** Format: int32 */
             slaDays?: number;
+            virtualWarehouse?: components["schemas"]["SupVirtualWarehouseRequest"];
             warehouseId?: string;
         };
         SupSupplierResponse: {
             code?: string;
+            defaultShipFrom?: string;
             fulfillmentModes?: string[];
             name?: string;
             paymentMode?: string;
@@ -12308,6 +13097,19 @@ export interface components {
             slaDays?: number;
             status?: string;
             supplierId?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: int32 */
+            version?: number;
+            warehouseId?: string;
+        };
+        SupSupplierUpdateRequest: {
+            defaultShipFrom?: string;
+            fulfillmentModes?: string[];
+            name?: string;
+            paymentMode?: string;
+            /** Format: int32 */
+            slaDays?: number;
             /** Format: int32 */
             version?: number;
             warehouseId?: string;
@@ -12322,10 +13124,30 @@ export interface components {
         };
         SupVariantResponse: {
             cost?: string;
+            dimsMm?: string;
             extSku?: string;
             extVariantId?: string;
+            options?: {
+                [key: string]: string;
+            };
             sourceVariantId?: string;
             status?: string;
+            /** Format: int32 */
+            weightG?: number;
+        };
+        SupVirtualWarehouseRequest: {
+            city?: string;
+            line1?: string;
+            line2?: string;
+            postalCode?: string;
+            state?: string;
+            timezone?: string;
+        };
+        SupWarehouseOption: {
+            code?: string;
+            name?: string;
+            status?: string;
+            warehouseId?: string;
         };
         SvcApproveRequest: {
             approved?: boolean;
@@ -23068,8 +23890,11 @@ export interface operations {
     };
     supplyBindings: {
         parameters: {
-            query: {
-                offerId: string;
+            query?: {
+                offerId?: string;
+                supplierId?: string;
+                activeOnly?: boolean;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -23110,6 +23935,519 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SupBindingResponse"];
+                };
+            };
+        };
+    };
+    supplyUnbind: {
+        parameters: {
+            query: {
+                offerId: string;
+            };
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                bindingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupBindingResponse"];
+                };
+            };
+        };
+    };
+    supplyCarrierMappings: {
+        parameters: {
+            query: {
+                supplierId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupCarrierMapping"][];
+                };
+            };
+        };
+    };
+    supplySaveCarrierMapping: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupCarrierMappingRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupCarrierMapping"];
+                };
+            };
+        };
+    };
+    supplyPlatformCarriers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupCarrierOption"][];
+                };
+            };
+        };
+    };
+    supplyCatalogImport: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupCatalogImportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupSourceProductResponse"];
+                };
+            };
+        };
+    };
+    supplyListingCategories: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupListingCategory"][];
+                };
+            };
+        };
+    };
+    supplyCatalogSearch: {
+        parameters: {
+            query: {
+                supplierId: string;
+                keyword?: string;
+                categoryId?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupCatalogSearchResponse"];
+                };
+            };
+        };
+    };
+    supplyCatalogProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sourceProductId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupSourceProductResponse"];
+                };
+            };
+        };
+    };
+    supplyCatalogApprove: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                sourceProductId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupSourceProductResponse"];
+                };
+            };
+        };
+    };
+    supplyCatalogChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sourceProductId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupCurationReport"];
+                };
+            };
+        };
+    };
+    supplyListingDraft: {
+        parameters: {
+            query: {
+                categoryId: string;
+            };
+            header?: never;
+            path: {
+                sourceProductId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupListingDraft"];
+                };
+            };
+        };
+    };
+    supplyListingSubmit: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                sourceProductId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupListingSubmitRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupListingSubmitResponse"];
+                };
+            };
+        };
+    };
+    supplyCatalogReject: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                sourceProductId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupCurationNoteRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupSourceProductResponse"];
+                };
+            };
+        };
+    };
+    supplyDeliveryIssues: {
+        parameters: {
+            query?: {
+                issue?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupDeliveryIssue"][];
+                };
+            };
+        };
+    };
+    supplyResolveDeliveryIssue: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                deliveryNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupDeliveryIssueRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupDeliveryIssue"];
+                };
+            };
+        };
+    };
+    supplyRetryHandoff: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                deliveryNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupDeliveryIssue"];
+                };
+            };
+        };
+    };
+    supplyExceptions: {
+        parameters: {
+            query?: {
+                status?: string;
+                type?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupException"][];
+                };
+            };
+        };
+    };
+    supplyException: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                exceptionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupException"];
+                };
+            };
+        };
+    };
+    supplyClaimException: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                exceptionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupExceptionClaimRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupException"];
+                };
+            };
+        };
+    };
+    supplyResolveException: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                exceptionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupExceptionResolveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupException"];
+                };
+            };
+        };
+    };
+    supplyHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupHealth"];
                 };
             };
         };
@@ -23335,10 +24673,78 @@ export interface operations {
             };
         };
     };
+    supplyPurchaseOrders: {
+        parameters: {
+            query?: {
+                status?: string;
+                supplierId?: string;
+                keyword?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupPoSummary"][];
+                };
+            };
+        };
+    };
+    supplyPoBoard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupPoBoard"];
+                };
+            };
+        };
+    };
+    supplyPurchaseOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                poNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupPoDetail"];
+                };
+            };
+        };
+    };
     supplySourceProducts: {
         parameters: {
             query?: {
                 supplierId?: string;
+                curationStatus?: string;
                 limit?: number;
             };
             header?: never;
@@ -23380,6 +24786,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SupSourceProductResponse"];
+                };
+            };
+        };
+    };
+    supplySupplierWarehouses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupWarehouseOption"][];
                 };
             };
         };
@@ -23430,6 +24856,56 @@ export interface operations {
             };
         };
     };
+    supplyUpdateSupplier: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                supplierId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupSupplierUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupSupplierResponse"];
+                };
+            };
+        };
+    };
+    supplyAvailableConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supplierId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string[];
+                };
+            };
+        };
+    };
     supplyConnections: {
         parameters: {
             query?: never;
@@ -23476,6 +24952,92 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SupConnectionResponse"];
+                };
+            };
+        };
+    };
+    supplyUpdateConnection: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                supplierId: string;
+                connectionRowId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupConnectionUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupConnectionResponse"];
+                };
+            };
+        };
+    };
+    supplyConnectionStatus: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                supplierId: string;
+                connectionRowId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupConnectionResponse"];
+                };
+            };
+        };
+    };
+    supplySupplierStatus: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                supplierId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupSupplierResponse"];
                 };
             };
         };

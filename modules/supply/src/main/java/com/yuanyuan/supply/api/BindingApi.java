@@ -20,6 +20,13 @@ public interface BindingApi {
     List<BindingView> listByOffer(long offerId);
 
     /**
+     * 绑定列表（后台绑定页，S8）：按供应商筛选（可空 = 全部），含停用，最近更新的在前，最多 limit 条（1–500）。
+     *
+     * @param activeOnly 只看启用的
+     */
+    List<BindingView> list(Long supplierId, boolean activeOnly, int limit);
+
+    /**
      * @param sourceVariantId supply_source_variant.id
      * @param packQty 平台 1 件 = 货源 packQty 件（≥ 1）
      * @param priority 小者优先

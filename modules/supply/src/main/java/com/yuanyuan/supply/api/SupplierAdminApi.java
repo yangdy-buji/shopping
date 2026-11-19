@@ -34,6 +34,18 @@ public interface SupplierAdminApi {
     /** ACTIVE / DISABLED。 */
     void changeConnectionStatus(long connectionRowId, String status, long operatorId);
 
+    /**
+     * 修改连接的展示信息（凭证与 Webhook 密钥的引用名、展示参数、限流与日预算）；连接 id 与环境不可改（取自部署配置）。按 expectedVersion
+     * 条件更新，版本不符 {@code SUP_CONCURRENT_UPDATE}（S8，platform-spi #391）。
+     */
+    void updateConnection(long connectionRowId, UpdateConnectionCommand cmd, int expectedVersion);
+
+    /**
+     * 部署配置 {@code shop.biz.connections} 里属于该供应商提供方、还没有被任何供应商登记的连接 id（后台新建连接的下拉；一个连接 id
+     * 只能给一个供应商，platform-spi #360、#391）。
+     */
+    List<String> availableConnectionIds(long supplierId);
+
     List<ConnectionView> listConnections(long supplierId);
 
     /** 按（供应商, 规范化名称）新增或修改；名称规范化为去首尾空白、小写。返回映射 id。 */
@@ -108,6 +120,15 @@ public interface SupplierAdminApi {
             String lastError,
             Instant lastErrorAt,
             int version) {}
+
+    /** @param credentialRef / webhookSecretRef 引用名（Secrets Manager 名），不接收明文；空 = 清除 */
+    record UpdateConnectionCommand(
+            String credentialRef,
+            String webhookSecretRef,
+            Map<String, String> settings,
+            Integer qpsLimit,
+            Integer dailyBudget,
+            long operatorId) {}
 
     record SaveCarrierMappingCommand(
             long supplierId, String extCarrierName, String carrierCode, boolean active, long operatorId) {}

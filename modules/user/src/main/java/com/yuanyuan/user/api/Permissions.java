@@ -143,6 +143,12 @@ public final class Permissions {
     /** 供应链人工采购单：接单、录入运单号与签收、拒单、查看收件信息（明文查看写审计；平台 SPI 计划 S4，变更 platform-spi #350–#369）。 */
     public static final String SUPPLY_OPERATE = "supply:operate";
 
+    /** 供应链只读：供应商与连接、货源与候选、绑定、采购单看板、异常工单、承运商映射、连接健康（平台 SPI 计划 S8，变更 platform-spi #390）。 */
+    public static final String SUPPLY_READ = "supply:read";
+
+    /** 供应链维护：供应商与连接的新建、修改、启停，货源登记与选品审核、发品草稿，绑定，承运商映射（平台 SPI 计划 S8，变更 platform-spi #390）。 */
+    public static final String SUPPLY_MANAGE = "supply:manage";
+
     /** 智能选品查看：热度来源、采集记录与信号（平台 SPI 计划 X1，变更 platform-spi #613；X3 起含推荐列表）。 */
     public static final String SELECTION_READ = "selection:read";
 
@@ -207,6 +213,8 @@ public final class Permissions {
             new Definition(SPI_MANAGE, "扩展包启停", true),
             new Definition(BIZ_IDENTITY_MANAGE, "业务身份维护", true),
             new Definition(SUPPLY_OPERATE, "人工采购单（供应链）", true),
+            new Definition(SUPPLY_READ, "供应链查看", false),
+            new Definition(SUPPLY_MANAGE, "供应链维护（供应商、货源、绑定、映射）", true),
             new Definition(SELECTION_READ, "智能选品查看", false),
             new Definition(SELECTION_MANAGE, "智能选品管理", false),
             new Definition(PAYMENT_DISPUTE, "拒付跟进", true),

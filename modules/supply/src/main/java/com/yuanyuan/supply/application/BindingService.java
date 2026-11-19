@@ -87,6 +87,20 @@ class BindingService implements BindingApi {
                 .toList();
     }
 
+    @Override
+    public List<BindingView> list(Long supplierId, boolean activeOnly, int limit) {
+        java.util.Map<Long, String> ext = new java.util.HashMap<>();
+        return catalog.listBindings(supplierId, activeOnly, Math.min(Math.max(limit, 1), 500)).stream()
+                .map(b -> view(
+                        b,
+                        ext.computeIfAbsent(
+                                b.sourceVariantId(),
+                                id -> catalog.findVariant(id)
+                                        .map(VariantRow::extVariantId)
+                                        .orElse(""))))
+                .toList();
+    }
+
     private static BindingView view(BindingRow b, String extVariantId) {
         BigDecimal cap = b.stockCap() == null ? null : b.stockCap().stripTrailingZeros();
         return new BindingView(

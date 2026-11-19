@@ -108,6 +108,14 @@ public class ExceptionRepository {
                 .list();
     }
 
+    /** 某对象的全部工单（含已处理），新的在前。 */
+    public List<ExceptionRow> byRef(String refType, String refId) {
+        return jdbc.sql("SELECT " + COLS + " FROM supply_exception WHERE ref_type = ? AND ref_id = ? ORDER BY id DESC")
+                .params(refType, refId)
+                .query(ExceptionRepository::row)
+                .list();
+    }
+
     public List<ExceptionRow> list(String status, String type, int limit) {
         StringBuilder sql = new StringBuilder("SELECT " + COLS + " FROM supply_exception WHERE 1 = 1");
         if (status != null) {
