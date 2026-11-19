@@ -1,6 +1,7 @@
 package com.yuanyuan.agent.api;
 
 import com.yuanyuan.spi.BizContext;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -19,6 +20,7 @@ import java.util.Optional;
  * @param modelTier 模型档位 {@code LIGHT} / {@code STANDARD}（模型名取 sys_config {@code agent.ai.model.<light|standard>}）
  * @param maxOutputTokens 输出上限（缺省 4096）
  * @param effort 推理力度 {@code low / medium / high / xhigh / max}，为空用提供方缺省
+ * @param serverTools 服务端工具（平台 SPI 计划 X1-1；空表示不用；提供方没声明 SERVER_TOOLS 时 {@code AGT_AI_UNAVAILABLE}）
  */
 public record AiCallCommand(
         BizContext biz,
@@ -30,7 +32,8 @@ public record AiCallCommand(
         Optional<String> schema,
         String modelTier,
         int maxOutputTokens,
-        String effort) {
+        String effort,
+        List<AiServerTool> serverTools) {
 
     public static final int DEFAULT_MAX_OUTPUT_TOKENS = 4096;
 
@@ -52,6 +55,33 @@ public record AiCallCommand(
         }
         maxOutputTokens = maxOutputTokens <= 0 ? DEFAULT_MAX_OUTPUT_TOKENS : maxOutputTokens;
         effort = effort == null || effort.isBlank() ? null : effort;
+        serverTools = serverTools == null ? List.of() : List.copyOf(serverTools);
+    }
+
+    /** N1 的形状（不带服务端工具）。 */
+    public AiCallCommand(
+            BizContext biz,
+            String role,
+            String skill,
+            String promptCode,
+            int promptVersion,
+            Map<String, String> variables,
+            Optional<String> schema,
+            String modelTier,
+            int maxOutputTokens,
+            String effort) {
+        this(
+                biz,
+                role,
+                skill,
+                promptCode,
+                promptVersion,
+                variables,
+                schema,
+                modelTier,
+                maxOutputTokens,
+                effort,
+                List.of());
     }
 
     /** 任务卡的入参形状（输出上限取缺省、推理力度用提供方缺省）。 */
@@ -77,6 +107,7 @@ public record AiCallCommand(
     @Override
     public String toString() {
         return "AiCallCommand[biz=" + biz.identity().code() + ", role=" + role + ", skill=" + skill + ", prompt="
-                + promptCode + "/v" + promptVersion + ", variables=" + variables.keySet() + ", tier=" + modelTier + "]";
+                + promptCode + "/v" + promptVersion + ", variables=" + variables.keySet() + ", tier=" + modelTier
+                + (serverTools.isEmpty() ? "" : ", serverTools=" + serverTools.size()) + "]";
     }
 }

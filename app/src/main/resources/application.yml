@@ -262,6 +262,13 @@ shop:
             settings:
               posthog:
                 connection: posthog-main
+          # 热度来源（平台 SPI 计划 X1）：接入包来源绑在根身份 2c；平台只经 selection 模块按 code 调用（开关 selection.enabled 默认关闭，是否采集看
+          # sel_source_config.enabled）。站内、人工、网页搜索三个来源是 selection 里的平台默认提供方，不经这里。接入包 trend-youtube 非关键
+          trend:
+            providers: [youtube]
+            settings:
+              youtube:
+                connection: youtube-main
       "[vsmall.2c]":
         capabilities:
           # 支付（平台 SPI 计划 M5）：身份允许的提供方与各自的收款连接；provider_route 只在允许的范围内选（M5-2）
@@ -409,11 +416,23 @@ shop:
           host: ${POSTHOG_HOST:https://us.i.posthog.com}
           project-id: ${POSTHOG_PROJECT_ID:}
           timeout-ms: ${POSTHOG_TIMEOUT_MS:5000}
+      # YouTube Data API（X1）：key 只经凭证引用取，缺省 secret:<环境>/youtube/api-key（部署时注入 SHOP_SECRET_<环境>_YOUTUBE_API_KEY）；
+      # dev / staging 用 compose 的 trend-mock（YOUTUBE_BASE_URL、占位 key 引用 YOUTUBE_API_KEY_REF）。配额每天 10,000 单位，search.list 100 单位 / 次
+      youtube-main:
+        provider: youtube
+        environment: ${YOUTUBE_ENVIRONMENT:SANDBOX}
+        credentials:
+          apiKey: ${YOUTUBE_API_KEY_REF:secret:${shop.env}/youtube/api-key}
+        settings:
+          base-url: ${YOUTUBE_BASE_URL:https://www.googleapis.com/youtube/v3}
+          timeout-ms: ${YOUTUBE_TIMEOUT_MS:10000}
     default-connections:
       ai:
         claude: anthropic-main
       analytics:
         posthog: posthog-main
+      trend:
+        youtube: youtube-main
       messaging:
         smtp: smtp-main
       payment:

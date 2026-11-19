@@ -6,6 +6,7 @@ import com.yuanyuan.analytics.domain.SourceClassifier;
 import com.yuanyuan.analytics.infrastructure.AnalyticsRepository;
 import com.yuanyuan.analytics.infrastructure.AnalyticsRepository.AttributionRow;
 import com.yuanyuan.analytics.infrastructure.AnalyticsRepository.TouchpointRow;
+import com.yuanyuan.analytics.infrastructure.ProductTrafficRepository;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.config.SysConfig;
@@ -46,6 +47,7 @@ class OrderAttributionService implements AttributionQueryApi {
     private final SysConfig config;
     private final IdGenerator ids;
     private final Clock clock;
+    private ProductTrafficRepository offers;
 
     OrderAttributionService(
             AnalyticsRepository repo,
@@ -62,6 +64,12 @@ class OrderAttributionService implements AttributionQueryApi {
         this.config = config;
         this.ids = ids;
         this.clock = clock;
+    }
+
+    /** 商品行快照（平台 SPI 计划 X1）；setter 注入，不改 K1 的构造器。 */
+    @org.springframework.beans.factory.annotation.Autowired
+    void setOfferRepository(ProductTrafficRepository offers) {
+        this.offers = offers;
     }
 
     @ApplicationModuleListener
@@ -87,6 +95,9 @@ class OrderAttributionService implements AttributionQueryApi {
         var paid = TouchpointService.utc(paidAt);
         repo.insertOrderAnon(orderNo, anonId, e.userId(), e.bizCode(), paid, now);
         repo.markOrderMeta(orderNo, e.parentOrderNo(), e.isFirstPaidOrderOfAccount());
+        if (offers != null) {
+            offers.insertOfferLines(offerLines(e), paid, now);
+        }
         Duration window = config.getDuration("analytics.attribution.window", Duration.ofDays(30));
         List<TouchpointRow> touches =
                 repo.touchpointsFor(anonId, e.userId(), TouchpointService.utc(paidAt.minus(window)), paid, MAX_TOUCHES);
@@ -115,6 +126,25 @@ class OrderAttributionService implements AttributionQueryApi {
                             paid),
                     now);
         }
+    }
+
+    /** 子单商品行快照（平台 SPI 计划 X1：选品站内来源按商品读归因订单）；只取有商品 id 的行，数量取整。 */
+    static List<ProductTrafficRepository.OfferLine> offerLines(OrderPaid e) {
+        if (e.lines() == null) {
+            return List.of();
+        }
+        return e.lines().stream()
+                .filter(l -> l.productId() > 0)
+                .map(l -> new ProductTrafficRepository.OfferLine(
+                        e.bizNo(),
+                        l.itemId(),
+                        l.offerId(),
+                        l.productId(),
+                        l.title() == null
+                                ? ""
+                                : l.title().length() > 255 ? l.title().substring(0, 255) : l.title(),
+                        l.quantity() == null ? 1 : l.quantity().value().intValue()))
+                .toList();
     }
 
     static Money revenue(OrderPaid e) {

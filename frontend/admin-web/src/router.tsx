@@ -69,6 +69,7 @@ import { HealthPage } from "./pages/supply/HealthPage";
 import { PurchaseOrderBoardPage } from "./pages/supply/PurchaseOrderBoardPage";
 import { SourceCatalogPage } from "./pages/supply/SourceCatalogPage";
 import { SuppliersPage } from "./pages/supply/SuppliersPage";
+import { TrendSourcesPage } from "./pages/selection/TrendSourcesPage";
 import { JobsPage } from "./pages/system/JobsPage";
 import { NotificationTemplatesPage } from "./pages/system/NotificationTemplatesPage";
 
@@ -90,6 +91,7 @@ export const router = createBrowserRouter([
       { path: "supply/suppliers", element: <SuppliersPage /> },
       { path: "supply/carrier-mappings", element: <CarrierMappingsPage /> },
       { path: "supply/health", element: <HealthPage /> },
+      { path: "selection/sources", element: <TrendSourcesPage /> },
       { path: "sourcing-rules", element: <SourcingRulesPage /> },
       { path: "fulfillment/freight-templates", element: <FreightTemplatesPage /> },
       { path: "fulfillment/vouchers", element: <VoucherDeskPage /> },

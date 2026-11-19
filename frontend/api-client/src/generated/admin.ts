@@ -5548,6 +5548,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/selection/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 最近的采集记录（业务日 × 来源：状态、条数、失败分类） */
+        get: operations["selectionListRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/selection/signals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 最近入库的热度信号（可按来源过滤，最多 200 条） */
+        get: operations["selectionListSignals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/selection/signals/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 人工导入线索（关键词必填，链接须 https，备注可空；同一行导入两次只入一次；最多 500 行） */
+        post: operations["selectionImportSignals"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/selection/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 热度来源：已装配的提供方、配置与最近一次采集结果 */
+        get: operations["selectionListSources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/selection/sources/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 改热度来源：启停（启用须确认合规等级；有授权合同的数据服务商须填合同编号与到期日）、权重、来源参数；版本冲突 SEL_SOURCE_VERSION_CONFLICT */
+        put: operations["selectionUpdateSource"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/service/deliveries/{deliveryNo}/pickup": {
         parameters: {
             query?: never;
@@ -8316,6 +8401,22 @@ export interface components {
             /** Format: int32 */
             version?: number;
         };
+        CollectRunView: {
+            /** Format: int32 */
+            attempts?: number;
+            /** Format: date */
+            bizDate?: string;
+            errorKind?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+            phase?: string;
+            /** Format: int32 */
+            signalCount?: number;
+            sourceCode?: string;
+            /** Format: date-time */
+            startedAt?: string;
+            status?: string;
+        };
         Compliance: {
             ageRestricted?: components["schemas"]["AgeRestriction"];
             batteries?: components["schemas"]["Batteries"];
@@ -9257,6 +9358,25 @@ export interface components {
         };
         IdResponse: {
             id?: string;
+        };
+        ImportRequest: {
+            csv?: string;
+            rows?: components["schemas"]["ImportRow"][];
+        };
+        ImportResult: {
+            /** Format: int32 */
+            duplicates?: number;
+            /** Format: int32 */
+            imported?: number;
+            /** Format: int32 */
+            received?: number;
+            /** Format: int32 */
+            rejected?: number;
+        };
+        ImportRow: {
+            keyword?: string;
+            link?: string;
+            note?: string;
         };
         IndexStatus: {
             aliasIndex?: string;
@@ -12218,6 +12338,20 @@ export interface components {
             utmSource?: string;
             variantId?: string;
         };
+        SignalView: {
+            /** Format: date */
+            bizDate?: string;
+            evidenceUrls?: string[];
+            /** Format: int64 */
+            id?: number;
+            kind?: string;
+            metricType?: string;
+            /** Format: date-time */
+            observedAt?: string;
+            rawValue?: number;
+            sourceCode?: string;
+            subject?: string;
+        };
         SkillReleaseApproveRequest: {
             archiveSha256?: string;
         };
@@ -12270,6 +12404,42 @@ export interface components {
         };
         SkillReleaseStageRequest: {
             baseUrl?: string;
+        };
+        SourceView: {
+            attributionRequired?: boolean;
+            capabilities?: string[];
+            code?: string;
+            compliance?: string;
+            /** Format: date-time */
+            complianceConfirmedAt?: string;
+            /** Format: int64 */
+            complianceConfirmedBy?: number;
+            /** Format: date */
+            contractExpiresAt?: string;
+            contractExpiringSoon?: boolean;
+            contractNo?: string;
+            /** Format: int64 */
+            dataRetentionDays?: number;
+            enabled?: boolean;
+            installed?: boolean;
+            lastError?: string;
+            /** Format: date-time */
+            lastRunAt?: string;
+            lastStatus?: string;
+            metricTypes?: string[];
+            name?: string;
+            platformDefault?: boolean;
+            schedulable?: boolean;
+            settings?: {
+                [key: string]: string;
+            };
+            /** Format: int32 */
+            version?: number;
+            weight?: number;
+        };
+        SourcesResponse: {
+            enabled?: boolean;
+            sources?: components["schemas"]["SourceView"][];
         };
         SourcingAllocation: {
             deliverable?: boolean;
@@ -13421,6 +13591,19 @@ export interface components {
             rules?: string;
             /** Format: int32 */
             version?: number;
+        };
+        UpdateSourceRequest: {
+            complianceConfirmed?: boolean;
+            /** Format: date */
+            contractExpiresAt?: string;
+            contractNo?: string;
+            enabled?: boolean;
+            settings?: {
+                [key: string]: string;
+            };
+            /** Format: int32 */
+            version?: number;
+            weight?: number;
         };
         UploadRequest: {
             contentType: string;
@@ -22535,6 +22718,125 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SearchOpsTermRule"];
+                };
+            };
+        };
+    };
+    selectionListRuns: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CollectRunView"][];
+                };
+            };
+        };
+    };
+    selectionListSignals: {
+        parameters: {
+            query?: {
+                source?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SignalView"][];
+                };
+            };
+        };
+    };
+    selectionImportSignals: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ImportResult"];
+                };
+            };
+        };
+    };
+    selectionListSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SourcesResponse"];
+                };
+            };
+        };
+    };
+    selectionUpdateSource: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSourceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SourceView"];
                 };
             };
         };

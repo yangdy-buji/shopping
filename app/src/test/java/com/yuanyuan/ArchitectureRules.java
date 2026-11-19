@@ -138,6 +138,15 @@ final class ArchitectureRules {
                         .resideInAPackage("com.yuanyuan.spi.analytics..")
                         .as("分析服务只经 analytics 模块调用（平台 SPI 计划 K2：其他模块用 analytics.api.ServerEventApi 写发件箱，"
                                 + "白名单、个人信息守卫与同意判定都在 analytics 里）"),
+                noClasses()
+                        .that()
+                        .resideInAPackage(root + "..")
+                        .and()
+                        .resideOutsideOfPackages(root + ".selection..", "com.yuanyuan.spi..")
+                        .should()
+                        .dependOnClassesThat()
+                        .resideInAPackage("com.yuanyuan.spi.trend..")
+                        .as("热度来源只经 selection 模块调用（平台 SPI 计划 X1：其他模块用 selection.api，合规调度、配额与落库都在 selection 里）"),
                 classes()
                         .that()
                         .resideInAPackage(root + ".channel.messaging..")
@@ -352,6 +361,7 @@ final class ArchitectureRules {
             "analytics",
             "agent",
             "supply",
+            "selection",
             "channel",
             "web");
 

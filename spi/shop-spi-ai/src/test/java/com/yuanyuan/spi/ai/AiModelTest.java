@@ -16,7 +16,7 @@ class AiModelTest {
     void contractIsAnnotated() {
         SpiContract spec = AiModelProvider.class.getAnnotation(SpiContract.class);
         assertThat(spec.capability()).isEqualTo("ai");
-        assertThat(spec.version()).isEqualTo("1.0");
+        assertThat(spec.version()).isEqualTo("1.1");
     }
 
     @Test
@@ -70,5 +70,28 @@ class AiModelTest {
         assertThat(new BatchStatus("b", BatchStatus.State.ENDED, 0, 1, 0, 0, 0).ended())
                 .isTrue();
         assertThatThrownBy(() -> new Usage(-1, 0, 0, 0)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /** 契约 1.1（平台 SPI 计划 X1-1）：服务端工具、引用与次数；1.0 的构造器照旧可用。 */
+    @Test
+    void serverToolsCitationsAndUsage() {
+        CompletionRequest plain = CompletionRequest.of(ModelTier.LIGHT, null, "", false, SECRET_TEXT, null, 10, null);
+        assertThat(plain.serverTools()).isEmpty();
+        assertThat(plain.usesServerTools()).isFalse();
+        CompletionRequest web = plain.withServerTools(List.of(ServerTool.webSearch(5)));
+        assertThat(web.usesServerTools()).isTrue();
+        assertThat(web.toString()).contains("serverTools=1").doesNotContain(SECRET_TEXT);
+        assertThatThrownBy(() -> ServerTool.webSearch(0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ServerTool.webSearch(21)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(new ServerTool(ServerTool.Type.WEB_FETCH, 1, java.util.Arrays.asList(" a.com ", null, ""))
+                        .allowedDomains())
+                .containsExactly("a.com");
+        CompletionResult old = new CompletionResult("m", "t", Usage.ZERO, "end_turn");
+        assertThat(old.citations()).isEmpty();
+        assertThat(old.serverToolUsage()).isEqualTo(ServerToolUsage.NONE);
+        Citation c = new Citation("https://a.example", null, SECRET_TEXT);
+        assertThat(c.toString()).doesNotContain(SECRET_TEXT);
+        assertThatThrownBy(() -> new ServerToolUsage(-1, 0)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(AiCapability.valueOf("SERVER_TOOLS")).isNotNull();
     }
 }

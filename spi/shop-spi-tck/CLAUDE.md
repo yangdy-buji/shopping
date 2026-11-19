@@ -29,8 +29,11 @@
 
 - 分析服务 `com.yuanyuan.spi.tck.analytics.AnalyticsSinkProviderTck`（K2，platform-spi #430）：`SPEC`（FUNNEL_QUERY ↔ 漏斗端口，BATCH_CAPTURE、IDENTIFY 不对应端口）与行为用例（必须声明 BATCH_CAPTURE、一批一次请求带全部事件 id、空批不发、超过 500 抛 INVALID_REQUEST 不发请求、明确拒收是 `Rejected`、429 带 retry-after / 500 / 断开 / 读超时 / 401 的分类、异常消息不含属性值与访客标识、漏斗按步骤顺序返回人数及其错误分类、health 跟凭证且不访问外部）；包测试交出连接参数、凭证、按场景应答（`respond(Request, Scenario)`）与「从请求里取事件 id」；录制服务器复用 `tax.TaxStubServer`，上下文复用 `ai.AiModelProviderTck.callContext`。
 
+- 热度来源 `com.yuanyuan.spi.tck.trend`（X1，platform-spi #601）：行为用例写成 JUnit 5 接口 `TrendSourceBehaviorTck`（`default @Test`：声明自洽、dedupKey 稳定且一次内唯一、分页在声明上限内结束、每次外部调用前申请预算且额度不足不发请求、metricType / 类别 / 地区在声明范围、证据 https 且不含个人信息、导入解析幂等、验证关键词上限、429 / 5xx / 401 分类、health 不访问外部），实现方交出 `trendProvider()`、`trendContext(budget)`、`simulate(Scenario)`（做不到返回 false → 跳过）、`externalRequests()`、可选 `samplePayload()`；`TrendSourceProviderTck extends PackageTck implements` 它（`SPEC`：DISCOVER / VERIFY / TIME_SERIES / INBOUND ↔ 端口，PRODUCT_HINTS 不对应端口；`callContext(凭证, 参数, 预算)`）。平台默认提供方（selection 内置，没有包产物）的测试直接实现接口。计数预算替身 `CountingBudget`。参照实现 `spi/test-plugins/plugin-trend-memory`。
+- AI TCK 契约 1.1（X1-1，platform-spi #602）：`SPEC` 加 SERVER_TOOLS（不对应端口），场景 `WEB_SEARCH` 与用例「服务端工具与次数上限发出、结果带引用与搜索次数」「不带工具的请求不发 web_search」。
+
 ## 依赖
-shop-spi-base、shop-spi-payment、shop-spi-tax、shop-spi-messaging、shop-spi-supply、shop-spi-logistics、shop-spi-support、shop-spi-ai、shop-spi-analytics（各契约的 TCK）、shop-spi-scene（provided，场景包 TCK）、junit-jupiter-api、assertj-core、archunit（compile：基类在主代码里）；bmf、spring-context（provided，`BusinessPlugin` 要用）。
+shop-spi-base、shop-spi-payment、shop-spi-tax、shop-spi-messaging、shop-spi-supply、shop-spi-logistics、shop-spi-support、shop-spi-ai、shop-spi-analytics、shop-spi-trend（各契约的 TCK）、shop-spi-scene（provided，场景包 TCK）、junit-jupiter-api、assertj-core、archunit（compile：基类在主代码里）；bmf、spring-context（provided，`BusinessPlugin` 要用）。
 
 ## 测试
 - `PackageChecksTest`：合规夹具（`com.yuanyuan.plugin.tckgood`）全过，故意违规的夹具（`com.yuanyuan.plugin.tckbad.BadProviders`、`fixture.tck.Misplaced`、夹具契约 `com.yuanyuan.spi.tckfixture.FixtureProvider` 与 `FixtureSpecs`）每项都失败。

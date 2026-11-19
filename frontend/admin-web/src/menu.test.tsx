@@ -36,6 +36,13 @@ describe("filterMenu", () => {
     expect(both[1].children?.map((c) => c.path)).toEqual(["/analytics/traffic", "/analytics/short-links"]);
   });
 
+  it("shows 热度来源 under 智能选品 with selection:read (平台 SPI X1)", () => {
+    const menu = filterMenu(MENU, new Set(["selection:read"]));
+    expect(menu.map((m) => m.key)).toEqual(["dashboard", "selection"]);
+    expect(menu[1].children?.map((c) => c.path)).toEqual(["/selection/sources"]);
+    expect(requiredPermission("/selection/sources")).toBe("selection:read");
+  });
+
   it("shows 用户与风控 under 资金与风控 with risk:manage", () => {
     const menu = filterMenu(MENU, new Set(["risk:manage"]));
     expect(menu.map((m) => m.key)).toEqual(["dashboard", "finance-risk"]);

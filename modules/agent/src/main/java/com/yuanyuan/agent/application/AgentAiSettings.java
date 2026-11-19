@@ -64,6 +64,15 @@ class AgentAiSettings {
         return decimal("agent.ai.role-budget." + role);
     }
 
+    /** 服务端工具单价（美元 / 千次；X1-1）：{@code agent.ai.price.web-search} 缺省 10，{@code agent.ai.price.web-fetch} 缺省 0（官方只收 token）。 */
+    BigDecimal webSearchPricePerThousand() {
+        return decimal("agent.ai.price.web-search").orElse(new BigDecimal("10"));
+    }
+
+    BigDecimal webFetchPricePerThousand() {
+        return decimal("agent.ai.price.web-fetch").orElse(BigDecimal.ZERO);
+    }
+
     BigDecimal batchDiscount() {
         return decimal("agent.ai.batch-discount").orElse(new BigDecimal("0.5"));
     }

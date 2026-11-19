@@ -101,3 +101,29 @@ test('batches end after a poll and results come back in reverse order', async ()
 test('sampleFor covers nested schemas', () => {
   assert.deepEqual(sampleFor({ type: 'object', properties: { n: { type: ['number', 'null'] }, o: { properties: { b: { type: 'boolean' } } } } }), { n: 1, o: { b: true } });
 });
+
+test('web search tools add server tool blocks, citations and the search count', async () => {
+  const schema = {
+    type: 'object',
+    properties: { items: { type: 'array', items: { type: 'object', properties: { subject: { type: 'string' }, evidenceUrl: { type: 'string' } } } } },
+  };
+  const res = await call('POST', '/v1/messages?beta=true', {
+    model: 'claude-haiku-5-5',
+    max_tokens: 100,
+    tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }],
+    output_config: { format: { type: 'json_schema', schema } },
+    messages: [{ role: 'user', content: 'find gift trends' }],
+  });
+  assert.equal(res.status, 200);
+  const m = res.json();
+  assert.deepEqual(m.content.map((b) => b.type), ['server_tool_use', 'web_search_tool_result', 'text']);
+  assert.equal(m.content[2].citations[0].url, 'https://news.example.com/gift-guide-2026');
+  assert.equal(m.usage.server_tool_use.web_search_requests, 1);
+  const out = JSON.parse(m.content[2].text);
+  assert.equal(out.items.length, 3);
+  assert.deepEqual(out.items.map((i) => i.subject), ['neck fan', 'heated vest', 'mini projector']);
+  assert.ok(out.items.every((i) => i.evidenceUrl.startsWith('https://')));
+  const plain = (await call('POST', '/v1/messages', { model: 'claude-haiku-5-5', max_tokens: 10, messages: [{ role: 'user', content: 'x' }] })).json();
+  assert.equal(plain.usage.server_tool_use, undefined);
+  assert.equal(plain.content.length, 1);
+});
