@@ -52,7 +52,7 @@
 | `PUBLIC_BUYER_URL` | `https://www.{base}` | 后端 `BUYER_BASE_URL`（`shop.buyer.base-url`：订单 / 发货 / 客服邮件链接、会话撤销链接、隐私请求回执、OIDC 回调 `{url}/api/buyer/v1/auth/{google\|apple}/callback`、拒付证据里的退货政策链接）；buyer-web `SITE_URL`（canonical、结构化数据） |
 | `PUBLIC_ADMIN_URL` | `https://admin.{base}` | 后端 `ADMIN_BASE_URL`（运营邮件里的后台链接） |
 | `PUBLIC_OPEN_URL` | `https://open.{base}` | 后端 `OPEN_PUBLIC_BASE_URL`（`shop.open.public-base-url`：技能包、`agent-skills.json`、`llms.txt` 里的地址；为空时取请求根地址） |
-| `PUBLIC_HOOKS_URL` | `https://hooks.{base}` | 只用于在 Stripe / EasyPost / 客服工具侧登记回调地址（第 6 节），后端不读取 |
+| `PUBLIC_HOOKS_URL` | `https://hooks.{base}` | 在 Stripe / EasyPost / 客服工具侧登记回调地址（第 6 节）；另以 `SUPPLY_WEBHOOK_BASE_URL` 传给后端（`shop.supply.webhook-base-url`），供应链 `supply.webhook-health` 重新登记回调时拼 `{url}/webhooks/supply/{provider}/{connection}`，为空（端口方式）时只开工单不登记（S3，platform-spi #344） |
 | `PUBLIC_GO_URL` | `https://go.{base}` | 短链的对外地址（`{url}/{短码}`）。compose 以 `ANALYTICS_GO_BASE_URL` 传给后端（`shop.analytics.go-base-url`），后台短链列表据此显示对外链接；为空（端口方式）时显示买家站 `/go/{短码}`（K1，platform-spi #402） |
 | `S3_PUBLIC_BASE_URL` | `https://static.{base}` | 后端对象存储 `public-base-url`：商品图公开地址 = `{static}/product/…` |
 | `S3_PUBLIC_ENDPOINT` | `https://media.{base}` | 后端对象存储 `public-endpoint`：预签名 PUT / GET 的地址 |

@@ -8,7 +8,9 @@ import java.util.Map;
 /**
  * 货源商品：登记（导入）、候选列表与选品审核。{@link #importProduct} 是不经目录端口的登记入口（人工供应商、没有目录接口的货源，
  * 以及测试；platform-spi #325），按（供应商, 外部商品 id）与（供应商, 外部变体 id）幂等：已有则更新标题、属性与成本（成本变化写成本历史）。
- * 新登记的商品为候选 CANDIDATE。经目录端口搜索与按外部 id 拉取见 {@code search} / {@code importFromCatalog}（S3 第二个 PR）。
+ * 新登记的商品为候选 CANDIDATE。{@link #search} 经供应商的目录端口搜索（同一供应商同一查询结果在本实例缓存 24 小时，CJ 一次搜索耗 50 分），
+ * {@link #importFromCatalog} 按外部商品 id 经目录端口拉详情后登记（同 importProduct）。供应商没有目录端口（没声明 CATALOG_SEARCH）时报
+ * {@code SUP_CATALOG_UNSUPPORTED}。
  */
 public interface SourceCatalogApi {
 
@@ -18,6 +20,10 @@ public interface SourceCatalogApi {
     String LISTED = "LISTED";
 
     SourceProductView importProduct(ImportSourceProductCommand cmd);
+
+    SearchResult search(SearchCommand cmd);
+
+    SourceProductView importFromCatalog(long supplierId, String extProductId, long operatorId);
 
     SourceProductView getProduct(long sourceProductId);
 
@@ -32,6 +38,21 @@ public interface SourceCatalogApi {
 
     /** 候选 → 驳回（附说明）。 */
     void reject(long sourceProductId, String note, long operatorId);
+
+    /** @param categoryId 供应商类目 id，可空；page 从 1 开始，pageSize 1–100 */
+    record SearchCommand(long supplierId, String keyword, String categoryId, int page, int pageSize) {}
+
+    /** 搜索结果的一项（不入库；入库用 importFromCatalog）。 */
+    record SearchItem(
+            String extProductId,
+            String title,
+            String extCategoryId,
+            Money minCost,
+            int variantCount,
+            boolean imported) {}
+
+    /** @param cached 本次结果来自缓存（没有消耗供应商额度） */
+    record SearchResult(List<SearchItem> items, int page, boolean hasMore, boolean cached) {}
 
     /** @param cost 货源单价（USD） */
     record VariantInput(

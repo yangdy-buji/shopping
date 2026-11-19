@@ -3,20 +3,30 @@ package com.yuanyuan.supply.application;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.spi.SpiException;
+import com.yuanyuan.spi.supply.CatalogPage;
+import com.yuanyuan.spi.supply.CatalogPort;
+import com.yuanyuan.spi.supply.CatalogQuery;
+import com.yuanyuan.spi.supply.SourceProduct;
+import com.yuanyuan.spi.supply.SourceVariant;
 import com.yuanyuan.supply.api.SourceCatalogApi;
 import com.yuanyuan.supply.api.SupplyError;
 import com.yuanyuan.supply.infrastructure.CatalogRepository;
 import com.yuanyuan.supply.infrastructure.CatalogRepository.ProductRow;
 import com.yuanyuan.supply.infrastructure.CatalogRepository.VariantRow;
 import com.yuanyuan.supply.infrastructure.SupplierRepository;
+import com.yuanyuan.supply.infrastructure.SupplierRepository.ConnectionRow;
+import com.yuanyuan.supply.infrastructure.SupplierRepository.SupplierRow;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Currency;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
@@ -27,16 +37,138 @@ class SourceCatalogService implements SourceCatalogApi {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
+    /** 目录搜索结果缓存时长（CJ 一次搜索耗 50 分，供应链页「选品入库」）。 */
+    static final Duration SEARCH_TTL = Duration.ofHours(24);
+
+    static final int SEARCH_CACHE_MAX = 500;
+
+    private record Cached(CatalogPage page, Instant at) {}
+
+    private final Map<String, Cached> searchCache = new ConcurrentHashMap<>();
+
     private final CatalogRepository catalog;
     private final SupplierRepository suppliers;
+    private final SupplierCalls calls;
     private final IdGenerator ids;
     private final Clock clock;
 
-    SourceCatalogService(CatalogRepository catalog, SupplierRepository suppliers, IdGenerator ids, Clock clock) {
+    SourceCatalogService(
+            CatalogRepository catalog,
+            SupplierRepository suppliers,
+            SupplierCalls calls,
+            IdGenerator ids,
+            Clock clock) {
         this.catalog = catalog;
         this.suppliers = suppliers;
+        this.calls = calls;
         this.ids = ids;
         this.clock = clock;
+    }
+
+    // ---------------------------------------------------------------- 目录搜索与拉取
+
+    @Override
+    public SearchResult search(SearchCommand cmd) {
+        if (cmd.page() < 1 || cmd.pageSize() < 1 || cmd.pageSize() > 100) {
+            throw new BizException(SupplyError.SUP_INVALID_ARGUMENT);
+        }
+        SupplierRow s = supplier(cmd.supplierId());
+        ConnectionRow conn = connection(s);
+        String key =
+                s.id() + "|" + nz(cmd.keyword()) + "|" + nz(cmd.categoryId()) + "|" + cmd.page() + "|" + cmd.pageSize();
+        Instant now = clock.instant();
+        Cached hit = searchCache.get(key);
+        boolean cached = hit != null && hit.at().plus(SEARCH_TTL).isAfter(now);
+        CatalogPage page;
+        if (cached) {
+            page = hit.page();
+        } else {
+            CatalogQuery q = new CatalogQuery(cmd.keyword(), cmd.categoryId(), cmd.page(), cmd.pageSize());
+            page = catalogCall(s, conn, (port, ctx) -> port.search(ctx, q));
+            if (searchCache.size() >= SEARCH_CACHE_MAX) {
+                searchCache
+                        .entrySet()
+                        .removeIf(e -> e.getValue().at().plus(SEARCH_TTL).isBefore(now));
+                if (searchCache.size() >= SEARCH_CACHE_MAX) {
+                    searchCache.clear();
+                }
+            }
+            searchCache.put(key, new Cached(page, now));
+        }
+        List<SearchItem> items = page.items().stream()
+                .map(p -> new SearchItem(
+                        p.sourceProductId(),
+                        p.title(),
+                        p.categoryId(),
+                        p.variants().stream()
+                                .map(SourceVariant::cost)
+                                .min(Money::compareTo)
+                                .orElse(null),
+                        p.variants().size(),
+                        catalog.productExists(s.id(), p.sourceProductId())))
+                .toList();
+        return new SearchResult(items, page.page(), page.hasMore(), cached);
+    }
+
+    @Override
+    public SourceProductView importFromCatalog(long supplierId, String extProductId, long operatorId) {
+        if (blank(extProductId, 64)) {
+            throw new BizException(SupplyError.SUP_INVALID_ARGUMENT);
+        }
+        SupplierRow s = supplier(supplierId);
+        ConnectionRow conn = connection(s);
+        Optional<SourceProduct> found = catalogCall(s, conn, (port, ctx) -> port.getProduct(ctx, extProductId));
+        SourceProduct p = found.orElseThrow(() -> new BizException(SupplyError.SUP_SOURCE_PRODUCT_NOT_FOUND));
+        return importProduct(new ImportSourceProductCommand(
+                supplierId,
+                p.sourceProductId(),
+                p.title(),
+                p.categoryId(),
+                p.attributes(),
+                p.variants().stream()
+                        .map(v -> new VariantInput(
+                                v.sourceVariantId(),
+                                v.sku(),
+                                v.options(),
+                                v.weightGrams() > 0 ? v.weightGrams() : null,
+                                null,
+                                null,
+                                v.cost()))
+                        .toList(),
+                operatorId));
+    }
+
+    /** 经目录端口调用；没有目录端口为 SUP_CATALOG_UNSUPPORTED，其他失败（限流、额度、超时、熔断）为 SUP_CATALOG_UNAVAILABLE。 */
+    private <R> R catalogCall(
+            SupplierRow s,
+            ConnectionRow conn,
+            java.util.function.BiFunction<CatalogPort, com.yuanyuan.spi.CallContext, R> fn) {
+        try {
+            return calls.call(
+                    s.providerCode(),
+                    conn.connectionId(),
+                    null,
+                    (p, ctx) -> fn.apply(p.catalog().orElseThrow(() -> SpiException.unsupported("catalog")), ctx));
+        } catch (SpiException e) {
+            if (e.kind() == SpiException.Kind.UNSUPPORTED) {
+                throw new BizException(SupplyError.SUP_CATALOG_UNSUPPORTED);
+            }
+            throw new BizException(SupplyError.SUP_CATALOG_UNAVAILABLE);
+        }
+    }
+
+    private SupplierRow supplier(long id) {
+        return suppliers.findSupplier(id).orElseThrow(() -> new BizException(SupplyError.SUP_SUPPLIER_NOT_FOUND));
+    }
+
+    private ConnectionRow connection(SupplierRow s) {
+        return suppliers
+                .firstActiveConnection(s.id())
+                .orElseThrow(() -> new BizException(SupplyError.SUP_CONNECTION_NOT_FOUND));
+    }
+
+    private static String nz(String s) {
+        return s == null ? "" : s.trim();
     }
 
     @Override

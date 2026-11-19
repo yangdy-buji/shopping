@@ -302,6 +302,27 @@ public class SupplierRepository {
                 .list();
     }
 
+    // ---------------------------------------------------------------- 同步游标
+
+    public Optional<Instant> lastSuccess(String connectionId, String job) {
+        return jdbc.sql("SELECT last_success_at FROM supply_sync_cursor WHERE connection_id = ? AND job = ?")
+                .params(connectionId, job)
+                .query((rs, i) -> instant(rs, "last_success_at"))
+                .optional()
+                .filter(java.util.Objects::nonNull);
+    }
+
+    public void markSuccess(long id, long supplierId, String connectionId, String job, String cursor, Instant now) {
+        jdbc.sql("""
+                        INSERT INTO supply_sync_cursor (id, supplier_id, connection_id, job, cursor_value, last_success_at,
+                          version, updated_at)
+                        VALUES (?, ?, ?, ?, ?, ?, 0, ?)
+                        ON DUPLICATE KEY UPDATE cursor_value = VALUES(cursor_value), last_success_at = VALUES(last_success_at),
+                          version = version + 1, updated_at = VALUES(updated_at)""")
+                .params(id, supplierId, connectionId, job, cursor, utc(now), utc(now))
+                .update();
+    }
+
     static String truncate(String s, int max) {
         return s == null || s.length() <= max ? s : s.substring(0, max);
     }

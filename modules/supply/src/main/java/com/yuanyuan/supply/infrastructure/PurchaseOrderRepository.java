@@ -364,6 +364,75 @@ public class PurchaseOrderRepository {
                 .update();
     }
 
+    // ---------------------------------------------------------------- 对账与 SLA
+
+    /** 受理后未终态的采购单（对账用，按最近更新先后）。 */
+    public List<PoRow> openAfterAcceptance(int limit) {
+        return jdbc.sql("SELECT " + PO_COLS + " FROM supply_purchase_order"
+                        + " WHERE status IN ('ACCEPTED', 'IN_FULFILLMENT', 'SHIPPED') ORDER BY updated_at, id LIMIT ?")
+                .param(limit)
+                .query(PurchaseOrderRepository::po)
+                .list();
+    }
+
+    /** 提交早于 before 仍未受理的采购单。 */
+    public List<PoRow> notAcceptedSince(Instant before, int limit) {
+        return jdbc.sql("SELECT " + PO_COLS + " FROM supply_purchase_order"
+                        + " WHERE status IN ('SUBMITTING', 'AWAITING_PAYMENT', 'AWAITING_FUNDS', 'NEEDS_ACTION')"
+                        + " AND submitted_at < ? ORDER BY submitted_at, id LIMIT ?")
+                .params(utc(before), limit)
+                .query(PurchaseOrderRepository::po)
+                .list();
+    }
+
+    /** 受理早于 before 仍未发货的采购单。 */
+    public List<PoRow> notShippedSince(Instant before, int limit) {
+        return jdbc.sql(
+                        "SELECT " + PO_COLS + " FROM supply_purchase_order"
+                                + " WHERE status IN ('ACCEPTED', 'IN_FULFILLMENT') AND accepted_at < ? ORDER BY accepted_at, id LIMIT ?")
+                .params(utc(before), limit)
+                .query(PurchaseOrderRepository::po)
+                .list();
+    }
+
+    /** 承诺发货时间已过仍未发货的采购单（未终态）。 */
+    public List<PoRow> pastPromise(Instant now, int limit) {
+        return jdbc.sql(
+                        "SELECT " + PO_COLS + " FROM supply_purchase_order"
+                                + " WHERE status IN ('PENDING', 'SUBMITTING', 'AWAITING_PAYMENT', 'AWAITING_FUNDS', 'NEEDS_ACTION',"
+                                + " 'ACCEPTED', 'IN_FULFILLMENT') AND promised_ship_by < ? ORDER BY promised_ship_by, id LIMIT ?")
+                .params(utc(now), limit)
+                .query(PurchaseOrderRepository::po)
+                .list();
+    }
+
+    /** 未终态采购单按状态计数。 */
+    public java.util.Map<String, Long> countOpenByStatus() {
+        java.util.Map<String, Long> out = new java.util.TreeMap<>();
+        jdbc.sql("SELECT status, COUNT(*) AS n FROM supply_purchase_order"
+                        + " WHERE status NOT IN ('DELIVERED', 'CANCELLED', 'REJECTED') GROUP BY status")
+                .query((rs, i) -> out.put(rs.getString("status"), rs.getLong("n")))
+                .list();
+        return out;
+    }
+
+    public long countAcceptedNotShippedBefore(Instant before) {
+        return jdbc.sql("SELECT COUNT(*) FROM supply_purchase_order WHERE status IN ('ACCEPTED', 'IN_FULFILLMENT')"
+                        + " AND accepted_at < ?")
+                .param(utc(before))
+                .query(Long.class)
+                .single();
+    }
+
+    /** 近 since 以来有采购单的 offer（库存拉取的热度分层）。 */
+    public java.util.Set<Long> offersOrderedSince(Instant since) {
+        return new java.util.HashSet<>(jdbc.sql("SELECT DISTINCT l.offer_id FROM supply_purchase_order_line l"
+                        + " JOIN supply_purchase_order p ON p.id = l.po_id WHERE p.created_at >= ?")
+                .param(utc(since))
+                .query(Long.class)
+                .list());
+    }
+
     // ---------------------------------------------------------------- 行
 
     public record LineRow(

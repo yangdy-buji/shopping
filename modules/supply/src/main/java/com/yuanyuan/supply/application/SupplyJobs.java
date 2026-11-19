@@ -17,20 +17,36 @@ class SupplyJobs {
     static final String PO_SUBMIT = "supply.po-submit";
     static final String INBOX_CONSUME = "supply.inbox-consume";
     static final String PO_CANCEL = "supply.po-cancel";
+    static final String PO_RECONCILE = "supply.po-reconcile";
+    static final String WEBHOOK_HEALTH = "supply.webhook-health";
+    static final String STOCK_PULL = "supply.stock-pull";
+    static final String SLA_CHECK = "supply.sla-check";
 
     private final PurchaseOrderSubmitter submitter;
     private final SupplyInboxService inbox;
     private final CancelProcessor cancels;
+    private final PoReconciler reconciler;
+    private final WebhookHealthChecker webhookHealth;
+    private final StockPuller stockPuller;
+    private final SlaChecker sla;
     private final JobHeartbeat heartbeat;
 
     SupplyJobs(
             PurchaseOrderSubmitter submitter,
             SupplyInboxService inbox,
             CancelProcessor cancels,
+            PoReconciler reconciler,
+            WebhookHealthChecker webhookHealth,
+            StockPuller stockPuller,
+            SlaChecker sla,
             JobHeartbeat heartbeat) {
         this.submitter = submitter;
         this.inbox = inbox;
         this.cancels = cancels;
+        this.reconciler = reconciler;
+        this.webhookHealth = webhookHealth;
+        this.stockPuller = stockPuller;
+        this.sla = sla;
         this.heartbeat = heartbeat;
     }
 
@@ -56,5 +72,37 @@ class SupplyJobs {
     public void cancel() {
         cancels.runDue();
         heartbeat.success(PO_CANCEL);
+    }
+
+    /** 订单对账：每 15 分钟（第 3 分起）。 */
+    @Scheduled(cron = "0 3/15 * * * *")
+    @SchedulerLock(name = PO_RECONCILE, lockAtMostFor = "PT14M")
+    public void reconcile() {
+        reconciler.runDue();
+        heartbeat.success(PO_RECONCILE);
+    }
+
+    /** Webhook 健康：每小时第 11 分。 */
+    @Scheduled(cron = "0 11 * * * *")
+    @SchedulerLock(name = WEBHOOK_HEALTH, lockAtMostFor = "PT30M")
+    public void webhookHealth() {
+        webhookHealth.runDue();
+        heartbeat.success(WEBHOOK_HEALTH);
+    }
+
+    /** 库存拉取：每小时第 27 分（热度分层由游标决定实际拉取的变体）。 */
+    @Scheduled(cron = "0 27 * * * *")
+    @SchedulerLock(name = STOCK_PULL, lockAtMostFor = "PT50M")
+    public void stockPull() {
+        stockPuller.runDue();
+        heartbeat.success(STOCK_PULL);
+    }
+
+    /** 提交 SLA：每 15 分钟（第 8 分起）。 */
+    @Scheduled(cron = "0 8/15 * * * *")
+    @SchedulerLock(name = SLA_CHECK, lockAtMostFor = "PT14M")
+    public void slaCheck() {
+        sla.runDue();
+        heartbeat.success(SLA_CHECK);
     }
 }

@@ -67,6 +67,8 @@ x-backend: &backend
     ADMIN_BASE_URL: ${PUBLIC_ADMIN_URL:-http://localhost:${ADMIN_PORT:-8001}}
     # 短链对外前缀（go.{base}，平台 SPI K1）；端口方式为空，后台展示买家站 /go/{码}
     ANALYTICS_GO_BASE_URL: ${PUBLIC_GO_URL:-}
+    # 货源供应商 webhook 回调根地址（hooks.{base}，平台 SPI S3）；为空时 supply.webhook-health 不重新登记回调、只开工单
+    SUPPLY_WEBHOOK_BASE_URL: ${PUBLIC_HOOKS_URL:-}
     # 技能包、agent-skills.json、llms.txt 里的公网根地址（open.{base}）；为空取请求的根地址（localhost 端口方式）
     OPEN_PUBLIC_BASE_URL: ${PUBLIC_OPEN_URL:-}
     # 跳转类支付方式的回跳地址：一期只有卡与钱包、不需要；不推导（回跳页须带父单号，见 domains.md）
