@@ -513,9 +513,13 @@ class CjSupplierFlowIntegrationTest {
     /** 反复调提交循环直到采购单到达目标状态（每轮最多 6 步；结果未知等带退避的步骤把到期时间提前）。 */
     void drive(String poNo, String target) {
         for (int i = 0; i < 30 && !target.equals(status(poNo)); i++) {
-            jdbc.sql("UPDATE supply_purchase_order SET next_attempt_at = UTC_TIMESTAMP(3) WHERE po_no = ?"
-                            + " AND next_attempt_at IS NOT NULL")
-                    .param(poNo)
+            // 用应用时钟往前拨（不用库里的 UTC_TIMESTAMP：共享 MySQL 与 JVM 的时钟可能有偏差，库的时间偏快时采购单反而成了「未到期」）
+            jdbc.sql(
+                            "UPDATE supply_purchase_order SET next_attempt_at = ? WHERE po_no = ? AND next_attempt_at IS NOT NULL")
+                    .params(
+                            java.sql.Timestamp.valueOf(java.time.LocalDateTime.ofInstant(
+                                    Instant.now().minusSeconds(60), java.time.ZoneOffset.UTC)),
+                            poNo)
                     .update();
             submitter.process(poId(poNo));
         }
