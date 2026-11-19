@@ -1,6 +1,6 @@
 # selection — 智能选品
 
-> 规格：选品页（`docs/design/01-总纲/18-智能选品.md`）「热度信号来源」「热度来源 SPI」「模块、SPI 与数据表」「成本、合规与风险」；评审页 A5；计划 `docs/plans/platform-spi-wave4.md` X1（X2–X4 在本模块继续）；设计变更 `docs/design-changes/platform-spi.md` #600–#615（X1）、#616–#633（X2）。
+> 规格：选品页（`docs/design/01-总纲/18-智能选品.md`）「热度信号来源」「热度来源 SPI」「模块、SPI 与数据表」「成本、合规与风险」；评审页 A5；计划 `docs/plans/platform-spi-wave4.md` X1（X2–X4 在本模块继续）；设计变更 `docs/design-changes/platform-spi.md` #600–#615（X1）、#616–#634（X2）。
 
 ## 职责
 X1：热度来源配置、每日信号采集、人工导入线索。X2 起：归一聚类、货源匹配、测算打分、AI 报告；X3 推荐页与一键上架；X4 复盘。
