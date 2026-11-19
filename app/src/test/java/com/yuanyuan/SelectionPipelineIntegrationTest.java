@@ -194,6 +194,16 @@ class SelectionPipelineIntegrationTest {
         public void reject(long sourceProductId, String note, long operatorId) {
             throw new UnsupportedOperationException();
         }
+
+        @Override
+        public CurationReport checks(long sourceProductId) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void markListed(long sourceProductId, long operatorId) {
+            throw new UnsupportedOperationException();
+        }
     }
 
     static final class FakeQuotes implements SourceQuoteApi {
