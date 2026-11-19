@@ -1,6 +1,6 @@
 # selection — 智能选品
 
-> 规格：选品页（`docs/design/01-总纲/18-智能选品.md`）「热度信号来源」「热度来源 SPI」「模块、SPI 与数据表」「成本、合规与风险」；评审页 A5；计划 `docs/plans/platform-spi-wave4.md` X1（X2–X4 在本模块继续）；设计变更 `docs/design-changes/platform-spi.md` #600–#615。
+> 规格：选品页（`docs/design/01-总纲/18-智能选品.md`）「热度信号来源」「热度来源 SPI」「模块、SPI 与数据表」「成本、合规与风险」；评审页 A5；计划 `docs/plans/platform-spi-wave4.md` X1（X2–X4 在本模块继续）；设计变更 `docs/design-changes/platform-spi.md` #600–#615（X1）、#616–#633（X2）。
 
 ## 职责
 X1：热度来源配置、每日信号采集、人工导入线索。X2 起：归一聚类、货源匹配、测算打分、AI 报告；X3 推荐页与一键上架；X4 复盘。
@@ -9,6 +9,7 @@ X1：热度来源配置、每日信号采集、人工导入线索。X2 起：归
 - `TrendSourceAdminApi`：`listSources`（已装配的提供方 + 配置 + 最近一次结果；没装配但有配置的也列出）、`updateSource`（启停须确认合规等级，LICENSED_VENDOR 须合同编号与未过期到期日；总开关关闭 `SEL_DISABLED`；条件更新）、`recentRuns`、`recentSignals`、`enabled`。
 - `SignalImportApi`：`importSignals(operatorId, rows)` / `importCsv(operatorId, csv)`（最多 500 行，按去重键跨天幂等）。
 - `SelectionError`（SEL_，资源 key 中英文）。
+- `SelectionQueryApi`（X2）：`today()` / `list(bizDate)`（通过硬过滤、按名次、最多 `selection.recommend.daily-limit` 个）、`detail(candidateId)`（含被淘汰候选与原因、测算明细、报告与校验）、`run(bizDate)`。文案只给资源 key：`selection.report.status.*`、`selection.filter.*`、`selection.note.*`、`selection.basis.*`。
 
 ## 来源（`application.sources` 与 `TrendSourceCatalog`）
 - 平台默认提供方（Spring bean，进程内直接调用，`PlatformContexts` 造上下文）：`internal`（站内搜索词、按商品归因订单、商品短链点击、问卷自报来源；只经 search / analytics 的 api）、`manual`（CSV 导入，OPERATOR_IMPORT，不调度）、`websearch`（经 `AiCompletionApi` 调 Claude 服务端网页搜索；角色 `selector`，提示词 `prompts/trend-discover/v1.md`、`trend-verify/v1.md`）。行为 TCK：`*TrendSourceTckTest` 实现 `TrendSourceBehaviorTck`。
@@ -18,20 +19,29 @@ X1：热度来源配置、每日信号采集、人工导入线索。X2 起：归
 ## 采集（`SignalCollector`，任务 `selection.signal-collect`）
 worker 每天洛杉矶 03:10（ShedLock，心跳，可手动执行）。总开关 `selection.enabled` 关闭即结束。发现：启用 + 合规允许调度（LICENSED_VENDOR 合同过期即自动停用、记 SKIPPED）的 DISCOVER 来源分页到游标为空或声明的页数上限；验证：只能验证的来源（YouTube）对当天出现最多的前 N 个主题（`selection.verify.max-keywords`）分批验证。**每个来源独立 try / catch、外部调用在事务外、结果一个短事务落库**；失败记 `sel_collect_run` FAILED + `SpiException.Kind`。网页搜索另受开关 `selection.source.websearch`。末尾按 90 天与来源条款期限清理。
 
+## 流水线（X2，`PipelineRunner`，任务 `selection.pipeline`）
+worker 洛杉矶 04:30 起每小时一次（ShedLock、心跳、可手动执行）；开关 `selection.enabled` + `selection.pipeline`。每业务日一行 `sel_pipeline_run`，步骤断点 NORMALIZE → CLUSTER → MATCH → SCORE → REPORT → DONE，失败从该步续跑；`rerun(bizDate)` 清当天运行与分数后重跑（同一输入结果可重复：所有排序都有次级键，AI 产出按输入哈希当天复用）。
+1. **归一**（`domain.SignalNormalizer`）：同来源同指标近 30 天分位数 → `sel_signal.strength`；问卷自报来源不参与。
+2. **聚类**（`TopicClusterer`）：每 60 条信号一次 Haiku（`selection-cluster/v1`），缺省批量（`purpose = selection.cluster`，`BatchResultListener` 收 `AiBatchCompleted` 后继续；6 小时未完成改同步）；AI 没结果的组按关键词规则兜底（RULE）。同名主题合并，`SUPPRESSED` 到期恢复。
+3. **匹配**（`SourceMatcher`）：前 30 个主题，搜索词调 `SourceCatalogApi.search` 攒 20 个 → Haiku 重排（`selection-rerank/v1`）→ 前 3 个写 `sel_candidate`；目录不可用的主题标 CATALOG_UNAVAILABLE。
+4. **测算、过滤、打分**（`CandidateScorer`）：货源详情、库存、运费只经 `SourceQuoteApi`；`domain.LandedCost`（建议价底线与上限）、品牌表 + Haiku 初筛（`selection-brand-screen/v1`）、`domain.HardFilters`、`domain.ScoreModel` × `domain.Confidence`，权重 `domain.ScoreWeights`（`score_version`）。
+5. **报告**（`AnalysisReporter`）：前 30 名 Sonnet + 网页搜索（`selection-analysis/v1`，结构化输出 ProductAnalysis），7 天内复用；只认带引用的竞品价格重算竞争维，代码按 AI 价格重算毛利；失败或开关 `selection.ai-report` 关闭标 NOT_GENERATED。
+AI 调用只经 `SelectionAi`（→ `AiCompletionApi`，角色 selector）：网关错误换成结果码降级，不抛出。
+
 ## 数据（table-owners `selection:`）
-`sel_source_config`、`sel_signal`（唯一键 `(source_code, biz_date, dedup_key)`，`strength` 由 X2 回填）、`sel_collect_run`（业务日 × 来源一行）；V202612229334。开关与参数 V202612229335（config）、权限 V202612229336（user）、提示词登记 V202612229337（agent）。
+`sel_source_config`、`sel_signal`（唯一键 `(source_code, biz_date, dedup_key)`，`strength` 由 X2 回填）、`sel_collect_run`（业务日 × 来源一行）；V202612229334。X2（V202612229341）：`sel_pipeline_run`、`sel_topic`、`sel_topic_signal`、`sel_candidate`（主题 × 供应商 × 外部商品唯一）、`sel_score`（候选 × 业务日唯一）、`sel_ai_run`；参数 V202612229342（config），提示词 V202612229343（agent）。开关与参数 V202612229335（config）、权限 V202612229336（user）、提示词登记 V202612229337（agent）。
 
 ## 配置
-开关（默认 0）：`selection.enabled`、`selection.source.websearch`。sys_config：`selection.websearch.queries`（每行一条，≤ 10）、`.max-searches`（3）、`.model-tier`（LIGHT）、`selection.signal.retention-days`（90）、`selection.verify.max-keywords`（10）；AI 子预算 `agent.ai.role-budget.selector`（120 美元 / 月）。
+开关（默认 0）：`selection.enabled`、`selection.source.websearch`、`selection.pipeline`、`selection.ai-report`（X2）。X2 参数见设计变更 #616（毛利底线、获客成本、手续费、退货预留、加价倍数、库存下限、承诺时效、包邮上限、禁选 / 重点类目、供应商、权重、主题数、批量、报告前 N 名等）。sys_config：`selection.websearch.queries`（每行一条，≤ 10）、`.max-searches`（3）、`.model-tier`（LIGHT）、`selection.signal.retention-days`（90）、`selection.verify.max-keywords`（10）；AI 子预算 `agent.ai.role-budget.selector`（120 美元 / 月）。
 
 ## 依赖
-shop-common、shop-spi-runtime、shop-spi-trend、agent（api）、analytics（api）、search（api）、Jackson、shedlock；测试范围 shop-spi-tck。Modulith `allowedDependencies = {"config :: api", "agent :: api", "analytics :: api", "search :: api"}`（X2 起按卡追加 supply、product 等）。ArchUnit「热度来源只经 selection 模块调用」。
+shop-common、shop-events、shop-spi-runtime、shop-spi-trend、agent、analytics、search、supply、product（都只用 api）、Jackson、shedlock；测试范围 shop-spi-tck。Modulith `allowedDependencies = {"config :: api", "agent :: api", "analytics :: api", "search :: api", "supply :: api", "product :: api"}`。ArchUnit「热度来源只经 selection 模块调用」。
 
 ## 权限与后台
 `selection:read`（查看）、`selection:manage`（来源配置、导入；X3 起含决策），自营运营预置两项。web-admin `selection/TrendSourceAdminController`（`/api/admin/v1/selection/*`），admin-web `pages/selection/TrendSourcesPage.tsx`。工作台待办 `SELECTION_CONTRACT_EXPIRING`。
 
 ## 测试
-单测 `domain/SourceRulesTest`、`application/SignalCollectorTest`、`application/sources/{Internal,Manual,WebSearch}TrendSourceTckTest`；app `SelectionSignalIntegrationTest`（trend-mock 容器 + Claude 录制桩：一个来源挂了其余照常、同日重跑幂等、合同过期跳过并停用、人工导入去重且不被调度、AI 超预算 websearch 失败、包从 zip 加载、开关关闭）。
+单测 `domain/LandedCostTest`、`HardFiltersTest`、`ScoreModelTest`、`SignalNormalizerTest`（X2）、`domain/SourceRulesTest`、`application/SignalCollectorTest`、`application/sources/{Internal,Manual,WebSearch}TrendSourceTckTest`；app `SelectionSignalIntegrationTest`（trend-mock 容器 + Claude 录制桩：一个来源挂了其余照常、同日重跑幂等、合同过期跳过并停用、人工导入去重且不被调度、AI 超预算 websearch 失败、包从 zip 加载、开关关闭）；app `SelectionPipelineIntegrationTest`（X2：货源用测试替身，AI 用录制桩：过滤的候选不进推荐、目录挂了只影响该主题、报告校验与竞争维重算、同一输入重跑可重复、AI 故障列表照常、驳回 30 天、批量聚类续跑、200 条信号 2 分钟内）。
 
 ## 规则
 - 发给 AI 的变量只放检索式、地区、日期（个人信息守卫在网关）；提示词改正文必须升版本并新增 `__agent__` 迁移登记 SHA-256。

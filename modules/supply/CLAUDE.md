@@ -57,3 +57,6 @@ SupplierStockChanged、SupplierCostChanged、SupplierProductDelisted、PurchaseO
 ## 平台 SPI 计划 G1（素材库，变更 platform-spi #703）
 - `ImportSourceProductCommand` 末尾加 `imageUrls`（保留 7 参构造器）；`importProduct` 有图时在同一事务发 `SourceProductImported`（agent 登记素材，supply 不依赖 agent）；`importFromCatalog` 带目录详情的 images，登记改经 `TransactionTemplate`（原自调用不经代理、没有事务）。
 - 后台 S4 手工登记接口没有图片字段，未改。
+
+## 只读试算（平台 SPI X2，platform-spi #617）
+`api/SourceQuoteApi`（实现 `application/SourceQuoteService`）：`product`（目录端口 getProduct，不登记货源）、`stock`（库存端口，同变体多仓合计）、`quote`（运费端口，一件、按运费排序），经供应商首个启用连接；错误 `SUP_CATALOG_*`、`SUP_STOCK_UNSUPPORTED`、`SUP_QUOTE_UNSUPPORTED`、`SUP_QUOTE_UNAVAILABLE`。调用方：selection（选品测算）。测试 `application/SourceQuoteServiceTest`。
