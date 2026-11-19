@@ -55,7 +55,7 @@
         <configuration>
           <pluginType>connector</pluginType>
           <spiRequires>
-            <spiRequire>shop-spi-ai:[1.0,2.0)</spiRequire>
+            <spiRequire>shop-spi-ai:[1.1,2.0)</spiRequire>
           </spiRequires>
           <!-- AI 不是关键能力：包加载失败或没有 key 时 AI 类动作停止，规则类自动化与买家下单不受影响（AI 自动化页「护栏 → 降级」） -->
           <critical>false</critical>

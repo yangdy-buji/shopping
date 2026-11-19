@@ -5,6 +5,8 @@
 //   POST /v1/messages/batches                 提交批量（requests[].custom_id / params）
 //   GET  /v1/messages/batches/{id}            查询：第一次 in_progress，之后 ended（MOCK_BATCH_POLLS 可调）
 //   GET  /v1/messages/batches/{id}/results    结果 JSONL（按提交的倒序返回，验证调用方按 custom_id 对应）
+// 服务端工具（平台 SPI 计划 X1-1）：请求 tools 里有 web_search_*（任意版本）时，应答先给一组 server_tool_use + web_search_tool_result，
+// 正文块带 web_search_result_location 引用，usage.server_tool_use.web_search_requests = 1；结构化输出时数组给 3 条、名为 url 的字段给 https 链接。
 // 可预测的失败（模型名触发）：mock-refusal → stop_reason=refusal；mock-error-<状态码> → 该状态码的错误体（429 带 retry-after: 1）。
 // 控制接口（不是官方接口）：GET /_mock/health、GET /_mock/requests（收到的请求摘要：方法、路径、模型、是否带 schema / 缓存标记 / 回落；不含正文与 key）、
 // POST /_mock/reset。查询串（SDK 对 beta 端点带 ?beta=true）忽略。
@@ -47,7 +49,10 @@ const ERROR_TYPES = {
 };
 
 /** 按 JSON Schema（结构化输出子集）生成一个确定的合法值。 */
-export function sampleFor(schema, depth = 0) {
+export const WEB_SEARCH_URL = 'https://news.example.com/gift-guide-2026';
+const WEB_SUBJECTS = ['neck fan', 'heated vest', 'mini projector'];
+
+export function sampleFor(schema, depth = 0, web = false, key = '', index = 0) {
   if (!schema || typeof schema !== 'object' || depth > 8) return null;
   if (Array.isArray(schema.enum) && schema.enum.length) return schema.enum[0];
   if ('const' in schema) return schema.const;
@@ -58,14 +63,16 @@ export function sampleFor(schema, depth = 0) {
     case 'object': {
       const out = {};
       const props = schema.properties || {};
-      for (const key of Object.keys(props)) out[key] = sampleFor(props[key], depth + 1);
+      for (const k of Object.keys(props)) out[k] = sampleFor(props[k], depth + 1, web, k, index);
       return out;
     }
     case 'array': {
-      const n = Math.max(1, schema.minItems || 0);
-      return Array.from({ length: n }, () => sampleFor(schema.items || { type: 'string' }, depth + 1));
+      const n = web ? Math.max(3, schema.minItems || 0) : Math.max(1, schema.minItems || 0);
+      return Array.from({ length: n }, (_, i) => sampleFor(schema.items || { type: 'string' }, depth + 1, web, key, i));
     }
     case 'string':
+      if (web && /url$/i.test(key)) return `${WEB_SEARCH_URL}#${index + 1}`;
+      if (web && key === 'subject') return WEB_SUBJECTS[index % WEB_SUBJECTS.length];
       return schema.minLength && schema.minLength > 4 ? 'm'.repeat(schema.minLength) : 'mock';
     case 'integer':
       return typeof schema.minimum === 'number' ? Math.ceil(schema.minimum) : 1;
@@ -129,13 +136,45 @@ export function createMockServer(options = {}) {
     }
     const refusal = params.model === 'mock-refusal';
     const schema = params.output_config?.format?.schema;
-    const text = refusal ? '' : schema ? JSON.stringify(sampleFor(schema)) : 'This is a mock response from claude-mock.';
+    const web = Array.isArray(params.tools) && params.tools.some((t) => typeof t?.type === 'string' && t.type.startsWith('web_search'));
+    const text = refusal
+      ? ''
+      : schema
+        ? JSON.stringify(sampleFor(schema, 0, web))
+        : 'This is a mock response from claude-mock.';
+    const textBlock = web
+      ? {
+          type: 'text',
+          text,
+          citations: [
+            {
+              type: 'web_search_result_location',
+              url: WEB_SEARCH_URL,
+              title: 'Gift guide 2026',
+              cited_text: 'Neck fans top the list this year.',
+              encrypted_index: 'bW9jaw==',
+            },
+          ],
+        }
+      : { type: 'text', text };
+    const toolBlocks = web
+      ? [
+          { type: 'server_tool_use', id: 'srvtoolu_mock', name: 'web_search', input: { query: 'gift guide 2026' } },
+          {
+            type: 'web_search_tool_result',
+            tool_use_id: 'srvtoolu_mock',
+            content: [
+              { type: 'web_search_result', url: WEB_SEARCH_URL, title: 'Gift guide 2026', encrypted_content: 'bW9jaw==', page_age: null },
+            ],
+          },
+        ]
+      : [];
     return {
       id: id('msg_mock'),
       type: 'message',
       role: 'assistant',
       model: params.model,
-      content: refusal ? [] : [{ type: 'text', text }],
+      content: refusal ? [] : [...toolBlocks, textBlock],
       stop_reason: refusal ? 'refusal' : 'end_turn',
       stop_sequence: null,
       ...(refusal ? { stop_details: { type: 'refusal', category: null, explanation: 'mock refusal' } } : {}),
@@ -144,6 +183,7 @@ export function createMockServer(options = {}) {
         output_tokens: tokens(text),
         cache_creation_input_tokens: cacheWrite,
         cache_read_input_tokens: cacheRead,
+        ...(web ? { server_tool_use: { web_search_requests: 1, web_fetch_requests: 0 } } : {}),
       },
     };
   }
@@ -177,6 +217,7 @@ export function createMockServer(options = {}) {
       path,
       model: params?.model ?? null,
       structured: Boolean(params?.output_config?.format),
+      webSearch: Array.isArray(params?.tools) && params.tools.some((t) => String(t?.type || '').startsWith('web_search')),
       cacheControl: params ? cacheMarked(params) : false,
       fallbacks: params?.fallbacks ?? null,
       beta: req.headers['anthropic-beta'] ?? null,

@@ -50,6 +50,7 @@ import org.junit.jupiter.api.TestInstance;
  *       网络错误 → RETRYABLE；读超时 → UNKNOWN_OUTCOME；异常消息不含提示词
  *   <li>批量结果乱序时按 customId 对应
  *   <li>凭证不齐时 health 为 DOWN，齐全时 UP，且 health 不访问外部服务
+ *   <li>契约 1.1（X1-1）：声明 SERVER_TOOLS 的提供方把网页搜索工具与次数上限发出去，结果带引用与搜索次数（场景 {@link Scenario#WEB_SEARCH}）
  * </ul>
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -58,7 +59,10 @@ public abstract class AiModelProviderTck extends PackageTck {
     /** AI 契约的能力 → 端口。 */
     public static final ContractSpec<AiModelProvider> SPEC = ContractSpec.of(AiModelProvider.class)
             .port("batches", AiModelProvider::batches, AiCapability.BATCH.name())
-            .capability(AiCapability.STRUCTURED_OUTPUT.name(), AiCapability.PROMPT_CACHE.name())
+            .capability(
+                    AiCapability.STRUCTURED_OUTPUT.name(),
+                    AiCapability.PROMPT_CACHE.name(),
+                    AiCapability.SERVER_TOOLS.name())
             .build();
 
     /** TCK 的提示词里带的标记：异常消息、toString 里不得出现。 */
@@ -90,8 +94,15 @@ public abstract class AiModelProviderTck extends PackageTck {
         /** 服务过载（Claude：529）。 */
         OVERLOADED,
         /** 400（请求非法）。 */
-        BAD_REQUEST
+        BAD_REQUEST,
+        /**
+         * 带服务端网页搜索的补全（契约 1.1）：应答含一次搜索、正文带至少一条引用（链接 {@link #WEB_SEARCH_URL}），服务端工具用量里搜索次数为 1。
+         */
+        WEB_SEARCH
     }
+
+    /** WEB_SEARCH 场景里引用的链接。 */
+    public static final String WEB_SEARCH_URL = "https://news.example.com/gift-guide-2026";
 
     private TaxStubServer server;
 
@@ -215,6 +226,33 @@ public abstract class AiModelProviderTck extends PackageTck {
         assertThat(server().requests().getFirst().body())
                 .as("the JSON schema is sent with the request")
                 .contains(SCHEMA_MARKER);
+    }
+
+    @Test
+    public void serverToolsAreSentAndCitationsAndSearchCountReturned() {
+        if (!provider().descriptor().declares(AiCapability.SERVER_TOOLS.name())) {
+            return;
+        }
+        scenario(Scenario.WEB_SEARCH);
+        CompletionResult r = provider()
+                .complete(
+                        ctx(),
+                        plainRequest(false).withServerTools(List.of(com.yuanyuan.spi.ai.ServerTool.webSearch(3))));
+        assertThat(server().requests()).hasSize(1);
+        assertThat(server().requests().getFirst().body())
+                .as("the web search tool and its max_uses are sent")
+                .contains("web_search")
+                .contains("\"max_uses\":3");
+        assertThat(r.citations()).as("citations").isNotEmpty();
+        assertThat(r.citations()).anyMatch(c -> c.url().equals(WEB_SEARCH_URL));
+        assertThat(r.serverToolUsage().webSearchRequests()).isEqualTo(1);
+        assertThat(r.toString()).doesNotContain(PROMPT_MARKER);
+    }
+
+    @Test
+    public void requestsWithoutServerToolsCarryNoTools() {
+        provider().complete(ctx(), plainRequest(false));
+        assertThat(server().requests().getFirst().body()).doesNotContain("web_search");
     }
 
     @Test

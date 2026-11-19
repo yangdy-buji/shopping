@@ -75,7 +75,12 @@ final class ClaudeStub {
         }
         String path = r.pathOnly();
         if (r.method().equals("POST") && path.equals("/v1/messages")) {
-            return Response.json(resource(s == Scenario.REFUSAL ? "refusal.json" : "message.json"));
+            String file = switch (s) {
+                case REFUSAL -> "refusal.json";
+                case WEB_SEARCH -> "web_search.json";
+                default -> "message.json";
+            };
+            return Response.json(resource(file));
         }
         if (r.method().equals("POST") && path.equals("/v1/messages/batches")) {
             List<String> ids = new ArrayList<>();
