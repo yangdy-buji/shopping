@@ -97,7 +97,7 @@ class ScoreModelTest {
         BigDecimal sum = BigDecimal.ZERO;
         for (ScoreModel.Dimension d : s.dimensions()) {
             assertThat(d.score()).isBetween(BigDecimal.ZERO, new BigDecimal("100"));
-            assertThat(d.basisKey()).startsWith("selection.basis.");
+            assertThat(d.basisKey()).startsWith("SELECTION_BASIS.");
             sum = sum.add(ScoreWeights.defaults().weight(d.code()).multiply(d.score()));
         }
         assertThat(s.weighted()).isEqualByComparingTo(sum.setScale(2, java.math.RoundingMode.HALF_UP));

@@ -9,7 +9,7 @@ import java.util.Optional;
 
 /**
  * 选品流水线的查询（平台 SPI 计划 X2；设计变更 platform-spi #629）：当日推荐列表、候选详情、当天运行。后台页面在 X3。
- * 文案一律资源 key：报告状态 {@code selection.report.status.<状态>}，过滤原因 {@code selection.filter.<原因码>}，维度依据 {@code selection.basis.*}。
+ * 文案一律资源 key：报告状态 {@code SELECTION_REPORT_STATUS.<状态>}，过滤原因 {@code SELECTION_FILTER.<原因码>}，维度依据 {@code SELECTION_BASIS.*}。
  */
 public interface SelectionQueryApi {
 

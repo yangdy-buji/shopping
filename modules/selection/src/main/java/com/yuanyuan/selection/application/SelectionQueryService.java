@@ -63,7 +63,7 @@ class SelectionQueryService implements SelectionQueryApi {
             fr.path("hits")
                     .forEach(h -> hits.add(new FilterHitView(
                             h.path("code").asString(""),
-                            "selection.filter." + h.path("code").asString(""),
+                            "SELECTION_FILTER." + h.path("code").asString(""),
                             h.path("detail").asString(""))));
             List<String> notes = new ArrayList<>();
             fr.path("notes").forEach(n -> notes.add(n.asString("")));
@@ -133,7 +133,7 @@ class SelectionQueryService implements SelectionQueryApi {
                 s.scoreVersion(),
                 dims,
                 s.reportStatus(),
-                "selection.report.status." + s.reportStatus(),
+                "SELECTION_REPORT_STATUS." + s.reportStatus(),
                 report.map(r -> r.path("outlook").asString(null)).orElse(null),
                 report.map(r -> r.path("recommendation").path("action").asString(null))
                         .orElse(null),

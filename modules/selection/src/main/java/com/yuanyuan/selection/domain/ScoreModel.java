@@ -21,7 +21,7 @@ public final class ScoreModel {
     /**
      * 一维的分数与依据。
      *
-     * @param basisKey 依据的资源 key（{@code selection.basis.<维度>}）
+     * @param basisKey 依据的资源 key（{@code SELECTION_BASIS.<维度>}）
      * @param basisArgs 依据的参数（按资源 key 的 {0}、{1}… 顺序；数字、计数、布尔，不含个人信息）
      */
     public record Dimension(String code, BigDecimal score, String basisKey, List<String> basisArgs) {
@@ -133,7 +133,7 @@ public final class ScoreModel {
         return new Dimension(
                 ScoreWeights.DEMAND,
                 pct(in.demandStrength().doubleValue()),
-                "selection.basis.demand",
+                "SELECTION_BASIS.demand",
                 args("signals", in.signalCount(), "sources", in.sourceCount(), "strength", in.demandStrength()));
     }
 
@@ -149,7 +149,7 @@ public final class ScoreModel {
         return new Dimension(
                 ScoreWeights.GROWTH,
                 clamp(base * persistence),
-                "selection.basis.growth",
+                "SELECTION_BASIS.growth",
                 args("ratio", round2(r), "activeDays", in.activeDays7()));
     }
 
@@ -160,7 +160,7 @@ public final class ScoreModel {
         return new Dimension(
                 ScoreWeights.PROFIT,
                 pct(0.6 * rate + 0.4 * amount),
-                "selection.basis.profit",
+                "SELECTION_BASIS.profit",
                 args("marginRate", in.marginRate(), "marginAmount", in.marginAmount()));
     }
 
@@ -182,7 +182,7 @@ public final class ScoreModel {
         return new Dimension(
                 ScoreWeights.SUPPLY,
                 pct(0.5 * stock + 0.5 * delivery),
-                "selection.basis.supply",
+                "SELECTION_BASIS.supply",
                 args("stock", in.stock(), "days", in.fastestMaxDays()));
     }
 
@@ -192,7 +192,7 @@ public final class ScoreModel {
      */
     public static Dimension competition(List<BigDecimal> competitorPrices, BigDecimal suggestedPrice) {
         if (competitorPrices.isEmpty()) {
-            return new Dimension(ScoreWeights.COMPETITION, NEUTRAL, "selection.basis.competition.none", List.of());
+            return new Dimension(ScoreWeights.COMPETITION, NEUTRAL, "SELECTION_BASIS.competition.none", List.of());
         }
         double lo = competitorPrices.stream()
                 .mapToDouble(BigDecimal::doubleValue)
@@ -214,7 +214,7 @@ public final class ScoreModel {
         return new Dimension(
                 ScoreWeights.COMPETITION,
                 clamp(s),
-                "selection.basis.competition",
+                "SELECTION_BASIS.competition",
                 args("prices", competitorPrices.size(), "low", round2(lo), "high", round2(hi)));
     }
 
@@ -241,7 +241,7 @@ public final class ScoreModel {
         return new Dimension(
                 ScoreWeights.FIT,
                 clamp(s),
-                "selection.basis.fit",
+                "SELECTION_BASIS.fit",
                 args(
                         "inFocus",
                         in.inFocus(),

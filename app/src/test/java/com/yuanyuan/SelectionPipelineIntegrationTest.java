@@ -490,7 +490,7 @@ class SelectionPipelineIntegrationTest {
         SelectionQueryApi.CandidateDetailView pet = query.detail(petId).orElseThrow();
         assertThat(pet.filterHits())
                 .extracting(SelectionQueryApi.FilterHitView::messageKey)
-                .contains("selection.filter.MARGIN_BELOW_FLOOR");
+                .contains("SELECTION_FILTER.MARGIN_BELOW_FLOOR");
         assertThat(pet.latest()).as("filtered candidates are not scored").isEmpty();
         assertThat(jdbc.sql("SELECT COUNT(*) FROM sel_score s JOIN sel_candidate c ON c.id = s.candidate_id"
                                 + " WHERE c.status <> 'PASSED'")
@@ -538,7 +538,7 @@ class SelectionPipelineIntegrationTest {
         List<RecommendationView> list = query.today();
         assertThat(list).allSatisfy(v -> {
             assertThat(v.reportStatus()).isEqualTo("GENERATED");
-            assertThat(v.reportStatusKey()).isEqualTo("selection.report.status.GENERATED");
+            assertThat(v.reportStatusKey()).isEqualTo("SELECTION_REPORT_STATUS.GENERATED");
             assertThat(v.outlook()).isEqualTo("PROMISING");
             assertThat(v.aiRecommendation()).isEqualTo("LIST");
             // 只有带引用的 24.99 算数（14.99 的链接没出现在引用里）；建议价都 ≤ 24.99 → 90 分
@@ -647,7 +647,7 @@ class SelectionPipelineIntegrationTest {
             assertThat(v.suggestedPrice()).isNotNull();
             assertThat(v.landedCost()).isNotNull();
             assertThat(v.reportStatus()).isEqualTo("NOT_GENERATED");
-            assertThat(v.reportStatusKey()).isEqualTo("selection.report.status.NOT_GENERATED");
+            assertThat(v.reportStatusKey()).isEqualTo("SELECTION_REPORT_STATUS.NOT_GENERATED");
             assertThat(v.outlook()).isNull();
             assertThat(v.notes()).contains("BRAND_SCREEN_UNCHECKED");
         });

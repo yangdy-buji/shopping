@@ -9,7 +9,7 @@ X1：热度来源配置、每日信号采集、人工导入线索。X2 起：归
 - `TrendSourceAdminApi`：`listSources`（已装配的提供方 + 配置 + 最近一次结果；没装配但有配置的也列出）、`updateSource`（启停须确认合规等级，LICENSED_VENDOR 须合同编号与未过期到期日；总开关关闭 `SEL_DISABLED`；条件更新）、`recentRuns`、`recentSignals`、`enabled`。
 - `SignalImportApi`：`importSignals(operatorId, rows)` / `importCsv(operatorId, csv)`（最多 500 行，按去重键跨天幂等）。
 - `SelectionError`（SEL_，资源 key 中英文）。
-- `SelectionQueryApi`（X2）：`today()` / `list(bizDate)`（通过硬过滤、按名次、最多 `selection.recommend.daily-limit` 个）、`detail(candidateId)`（含被淘汰候选与原因、测算明细、报告与校验）、`run(bizDate)`。文案只给资源 key：`selection.report.status.*`、`selection.filter.*`、`selection.note.*`、`selection.basis.*`。
+- `SelectionQueryApi`（X2）：`today()` / `list(bizDate)`（通过硬过滤、按名次、最多 `selection.recommend.daily-limit` 个）、`detail(candidateId)`（含被淘汰候选与原因、测算明细、报告与校验）、`run(bizDate)`。文案只给资源 key：`SELECTION_REPORT_STATUS.*`、`SELECTION_FILTER.*`、`SELECTION_NOTE.*`、`SELECTION_BASIS.*`。
 
 ## 来源（`application.sources` 与 `TrendSourceCatalog`）
 - 平台默认提供方（Spring bean，进程内直接调用，`PlatformContexts` 造上下文）：`internal`（站内搜索词、按商品归因订单、商品短链点击、问卷自报来源；只经 search / analytics 的 api）、`manual`（CSV 导入，OPERATOR_IMPORT，不调度）、`websearch`（经 `AiCompletionApi` 调 Claude 服务端网页搜索；角色 `selector`，提示词 `prompts/trend-discover/v1.md`、`trend-verify/v1.md`）。行为 TCK：`*TrendSourceTckTest` 实现 `TrendSourceBehaviorTck`。

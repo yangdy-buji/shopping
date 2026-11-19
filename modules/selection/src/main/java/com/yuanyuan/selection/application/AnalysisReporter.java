@@ -39,7 +39,7 @@ import tools.jackson.databind.node.ObjectNode;
  *
  * <p>双重校验：竞品价格、引用只认 https 且出现在网关返回的引用或报告自己的引用清单里的链接，其余记「未核实」；报告的推荐价与区间上下沿由代码按同一成本公式
  * 各算一遍毛利放进 {@code verification}。只此一处用 AI 输出改分：已核实的竞品价格重算「竞争与价格位置」，再按分数重排当天名次。
- * 开关 {@code selection.ai-report} 关闭、网关不可用、超预算或输出不合法时报告标 NOT_GENERATED（资源 key {@code selection.report.status.NOT_GENERATED}），
+ * 开关 {@code selection.ai-report} 关闭、网关不可用、超预算或输出不合法时报告标 NOT_GENERATED（资源 key {@code SELECTION_REPORT_STATUS.NOT_GENERATED}），
  * 列表、分数与测算照常。
  */
 @Component
