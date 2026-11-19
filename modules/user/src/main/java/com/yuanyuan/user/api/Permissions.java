@@ -220,7 +220,6 @@ public final class Permissions {
             new Definition(SUPPLY_MANAGE, "供应链维护（供应商、货源、绑定、映射）", true),
             new Definition(SELECTION_READ, "智能选品查看", false),
             new Definition(SELECTION_MANAGE, "智能选品管理", false),
-
             new Definition(AGENT_ASSET, "素材库与内容检查", true),
             new Definition(PAYMENT_DISPUTE, "拒付跟进", true),
             new Definition(PAYMENT_DISPUTE_ACCEPT, "接受拒付复核", true),

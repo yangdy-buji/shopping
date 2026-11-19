@@ -199,4 +199,4 @@ category、attribute、attribute_value、category_attribute、brand、frontend_c
 ## 内容红线类（平台 SPI 计划 G1，变更 platform-spi #702）
 - 规则类别新增 `RuleBook.CONTENT_REDLINE`（规则号 `redline.<类别>.<名>`）：只给 agent 内容红线检查器用；`scan()`（巡检）跳过，发品校验按类别取规则不读它——现有发品与巡检结果不变（`RuleBookContentRedlineTest`）。
 - `RuleBook.scanSpans(text, kinds)`（带位置；含 HEALTH_VERB 时按同句动词 + 疾病词）、`defines(kind)`；api `ContentRuleScanApi`（scan、defines、ruleVersion），实现 `application/listing/ContentRuleScanService`（读 `ComplianceRuleBook` 快照）。调用方 agent。
-- 迁移 V202612229332：以已发布版本为底发布新版本（+9 条红线规则，与 agent `ContentRedLines.builtin()` 相同）。
+- 迁移 V202612229346：以已发布版本为底发布新版本（+9 条红线规则，与 agent `ContentRedLines.builtin()` 相同）。

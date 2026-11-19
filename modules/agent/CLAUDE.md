@@ -35,10 +35,10 @@ shop-common、shop-events、shop-spi-runtime、shop-spi-ai、product（G1）、s
 
 ## 素材库与内容红线（平台 SPI 计划 G1，变更 platform-spi #700–#709）
 规格：引流页「AI 内容生成、人工编辑与审核」「模块与数据表」；评审页 A8；计划 `docs/plans/platform-spi-wave4.md` G1（总控决定：律师待办 G1-2，货源图片默认只许站内）。
-- **素材库** `api.AssetApi`（实现 `application.AssetService`，表 `agt_asset`、`agt_asset_usage`，V202612229330）：`register`（按内容 sha256，否则外部地址 / 对象 key 的 SHA-256 幂等；重复登记返回原行、不改授权）、`get`、`list`、`usable(ids, LicenseScope)`、`bindUsage`（全部可用才登记引用）、`releaseUsage`、`usagesOf`、`setLicense`（条件更新 version；返回不再被授权覆盖的引用）。授权范围 / 用途 `api.LicenseScope`：SITE、SOCIAL_ORGANIC、SOCIAL_PAID、FEED。判定 `domain.AssetLicense`（撤销 → 过期 → 范围），原因 key `AGT_ASSET_UNUSABLE.<原因>`。
+- **素材库** `api.AssetApi`（实现 `application.AssetService`，表 `agt_asset`、`agt_asset_usage`，V202612229344）：`register`（按内容 sha256，否则外部地址 / 对象 key 的 SHA-256 幂等；重复登记返回原行、不改授权）、`get`、`list`、`usable(ids, LicenseScope)`、`bindUsage`（全部可用才登记引用）、`releaseUsage`、`usagesOf`、`setLicense`（条件更新 version；返回不再被授权覆盖的引用）。授权范围 / 用途 `api.LicenseScope`：SITE、SOCIAL_ORGANIC、SOCIAL_PAID、FEED。判定 `domain.AssetLicense`（撤销 → 过期 → 范围），原因 key `AGT_ASSET_UNUSABLE.<原因>`。
 - **货源图片**：`application.SupplierAssetListener` 订阅 `events.supply.SourceProductImported`，来源 `SUPPLIER:<id>`，授权取 sys_config `agent.asset.supplier-license.<供应商 id>`，没有则 `agent.asset.supplier-default-license`（缺省 `["SITE"]`）。
 - **内容红线检查器** `api.ContentGuardApi`（实现 `application.ContentGuardService`）：原文经 `domain.ContentRedLines.normalize`（逐字符、长度不变）后交 product `ContentRuleScanApi`：PROHIBITED、HEALTH_PHRASE、HEALTH_VERB（同句 + 疾病词），开关打开时加 CONTENT_REDLINE（规则库没有这一类时用 `ContentRedLines.builtin()` 兜底）；不用 PRICE 与全大写规则；同一位置只报一条，红线类优先。违规码与 key 见 `ContentRedLines`（`AGT_CONTENT.<码>`）。
-- **开关**（V202612229331，默认 0）：`agent.assets`（关：登记照收、usable 一律 LIBRARY_DISABLED）、`agent.content-guard`（关：只查违禁词与功效宣称）。
+- **开关**（V202612229345，默认 0）：`agent.assets`（关：登记照收、usable 一律 LIBRARY_DISABLED）、`agent.content-guard`（关：只查违禁词与功效宣称）。
 - **提示词**：沿用 N1；`PromptRegistry` 读整个 classpath 的 `prompts/<code>/v<n>.md`，选品、引流的提示词放各自模块；系统提示写入红线清单，输出后再过 `ContentGuardApi`。
 - **未做**：外部图片转存对象存储（#707，待总控决定）；授权变更不发事件（G2 需要时加）。
 - 后台：web-admin `agent/AssetAdminController`（`/api/admin/v1/agent/assets`、`/content-check`，权限 `agent:asset`）；admin-web `pages/agent/AssetsPage.tsx`。

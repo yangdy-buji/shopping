@@ -11,7 +11,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * 素材库与内容红线的开关与参数（平台 SPI 计划 G1，迁移 V202612229331；每次现读）：
+ * 素材库与内容红线的开关与参数（平台 SPI 计划 G1，迁移 V202612229345；每次现读）：
  *
  * <ul>
  *   <li>开关 {@code agent.assets}（默认关）：关闭时登记照收，引用校验一律「素材库未启用」不可用；

@@ -7,7 +7,7 @@ import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** 素材库表 agt_asset、agt_asset_usage（V202612229330）的读写；时间参数一律 UTC LocalDateTime，授权范围为 JSON 数组文本。 */
+/** 素材库表 agt_asset、agt_asset_usage（V202612229344）的读写；时间参数一律 UTC LocalDateTime，授权范围为 JSON 数组文本。 */
 @Repository
 public class AssetRepository {
 
