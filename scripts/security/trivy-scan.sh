@@ -3,14 +3,16 @@
 #   scripts/security/trivy-scan.sh fs              # 文件系统：Maven / npm 锁文件、Dockerfile 等（HIGH / CRITICAL 且已有修复版本才失败）
 #   scripts/security/trivy-scan.sh image <镜像>    # 镜像：系统包与应用依赖
 # 已知误报或暂不可修的条目写在仓库根的 .trivyignore（每条必须写理由与复核日期）。结果写到 target/security/。
-# 用 docker 运行固定版本的 trivy，不需要本机安装；漏洞库缓存在 target/trivy-cache。
+# 用 docker 运行固定版本的 trivy，不需要本机安装。漏洞库缓存（约 1.6G）放在 worktree 之外、各 worktree 共用：
+# 缺省 ~/.cache/shop-ci/trivy-cache，可用 TRIVY_CACHE_DIR 覆盖（2026-11-18 起；此前每个 worktree 的 target/trivy-cache 各存一份）。
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 MODE=${1:?usage: trivy-scan.sh fs|image <image>}
 TRIVY_IMAGE=${TRIVY_IMAGE:-aquasec/trivy:0.67.2}
 OUT=target/security
-mkdir -p "$OUT" target/trivy-cache
+CACHE=${TRIVY_CACHE_DIR:-$HOME/.cache/shop-ci/trivy-cache}
+mkdir -p "$OUT" "$CACHE"
 ROOT="$(pwd)"
 
 # shellcheck disable=SC2054  # HIGH,CRITICAL 是 trivy 的单个参数值（逗号分隔），不是数组分隔
@@ -19,7 +21,7 @@ common=(--severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --ignorefile /re
 case "$MODE" in
   fs)
     docker run --rm \
-      -v "$ROOT":/repo:ro -v "$ROOT/$OUT":/out -v "$ROOT/target/trivy-cache":/root/.cache/trivy -w /repo \
+      -v "$ROOT":/repo:ro -v "$ROOT/$OUT":/out -v "$CACHE":/root/.cache/trivy -w /repo \
       "$TRIVY_IMAGE" fs --scanners vuln,misconfig "${common[@]}" \
       --skip-dirs 'frontend/node_modules' --skip-dirs 'frontend/buyer-web/node_modules' \
       --skip-dirs 'frontend/admin-web/node_modules' --skip-dirs 'frontend/api-client/node_modules' \
@@ -32,7 +34,7 @@ case "$MODE" in
     name=$(echo "$IMAGE" | tr '/:' '__')
     docker run --rm \
       -v /var/run/docker.sock:/var/run/docker.sock \
-      -v "$ROOT":/repo:ro -v "$ROOT/$OUT":/out -v "$ROOT/target/trivy-cache":/root/.cache/trivy \
+      -v "$ROOT":/repo:ro -v "$ROOT/$OUT":/out -v "$CACHE":/root/.cache/trivy \
       "$TRIVY_IMAGE" image --scanners vuln "${common[@]}" \
       --format table --output /out/trivy-image-"$name".txt "$IMAGE"
     ;;
