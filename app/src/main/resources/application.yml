@@ -186,6 +186,11 @@ shop:
   analytics:
     # 短链对外前缀（go.{base}，平台 SPI K1）；为空时用买家站 /go/（本机端口方式经网关旧端口转发）
     go-base-url: ${ANALYTICS_GO_BASE_URL:}
+    # 买家站浏览事件直接发 PostHog（平台 SPI K2，开关 analytics.posthog.browser）：浏览器可达的采集地址与公开项目 key（PostHog 项目 key 本就下发到浏览器）；
+    # 任一为空时买家站不发送。dev / staging 为本机 posthog-mock（deploy/env/*.env）
+    posthog:
+      browser-host: ${POSTHOG_BROWSER_HOST:}
+      browser-key: ${POSTHOG_BROWSER_KEY:}
   supply:
     # 货源供应商 webhook 的公网根地址（hooks.{base}，平台 SPI S3）：supply.webhook-health 重新登记回调时拼
     # {webhook-base-url}/webhooks/supply/{provider}/{connection}；为空时不登记、只开工单
@@ -250,6 +255,13 @@ shop:
             settings:
               claude:
                 connection: anthropic-main
+          # 分析服务（平台 SPI 计划 K2）：绑在根身份 2c；平台只经 analytics 模块调用（发件箱转发、后台漏斗查询；开关 analytics.posthog 默认关闭）。
+          # 接入包 analytics-posthog 非关键：加载失败或 PostHog 不可用时事件留在发件箱重试，下单与支付不受影响
+          analytics:
+            providers: [posthog]
+            settings:
+              posthog:
+                connection: posthog-main
       "[vsmall.2c]":
         capabilities:
           # 支付（平台 SPI 计划 M5）：身份允许的提供方与各自的收款连接；provider_route 只在允许的范围内选（M5-2）
@@ -377,9 +389,23 @@ shop:
         settings:
           base-url: ${ANTHROPIC_BASE_URL:https://api.anthropic.com}
           timeout-ms: ${ANTHROPIC_TIMEOUT_MS:240000}
+      # PostHog（K2）：采集用项目 key、漏斗查询用个人 API key 与项目 id，只经凭证引用取（缺省 secret:<环境>/posthog/project-key、personal-key，
+      # 部署时注入 SHOP_SECRET_<环境>_POSTHOG_PROJECT_KEY / _PERSONAL_KEY）；dev / staging 用 compose 的 posthog-mock（占位 key 引用见 compose.yaml）
+      posthog-main:
+        provider: posthog
+        environment: ${POSTHOG_ENVIRONMENT:SANDBOX}
+        credentials:
+          projectKey: ${POSTHOG_PROJECT_KEY_REF:secret:${shop.env}/posthog/project-key}
+          personalApiKey: ${POSTHOG_PERSONAL_KEY_REF:secret:${shop.env}/posthog/personal-key}
+        settings:
+          host: ${POSTHOG_HOST:https://us.i.posthog.com}
+          project-id: ${POSTHOG_PROJECT_ID:}
+          timeout-ms: ${POSTHOG_TIMEOUT_MS:5000}
     default-connections:
       ai:
         claude: anthropic-main
+      analytics:
+        posthog: posthog-main
       messaging:
         smtp: smtp-main
       payment:

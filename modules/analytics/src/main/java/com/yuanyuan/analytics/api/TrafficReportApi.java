@@ -34,7 +34,10 @@ public interface TrafficReportApi {
     /** 自报来源与自动归因（最后一次非直接访问）并排：每个答案 × 自动归因来源的子单数与销售额（按作答业务日）。 */
     List<SelfReportedRow> selfReported(LocalDate from, LocalDate to);
 
-    /** 漏斗：经分析接入包（K2 PostHog）查询；未接入时 {@code connected = false}、步骤为空。 */
+    /**
+     * 漏斗：经分析接入包（K2 PostHog）的漏斗端口查询 8 步（到达 → 发货），结果缓存（{@code analytics.posthog.funnel-cache}）；开关
+     * {@code analytics.posthog} 关闭、没有提供方或查询失败时 {@code connected = false}、步骤为空。
+     */
     FunnelView funnel(LocalDate from, LocalDate to);
 
     /**
@@ -67,7 +70,7 @@ public interface TrafficReportApi {
      */
     record SelfReportedRow(String answer, String autoSource, long orders, Money revenue) {}
 
-    /** @param connected 漏斗数据源已接入（K2 合并且 analytics.posthog 打开） */
+    /** @param connected 漏斗数据源已接入（analytics.posthog 打开且提供方支持漏斗查询，本次查询成功） */
     record FunnelView(boolean connected, List<FunnelStep> steps) {}
 
     record FunnelStep(String step, long count) {}

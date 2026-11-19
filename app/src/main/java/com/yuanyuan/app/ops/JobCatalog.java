@@ -57,6 +57,7 @@ class JobCatalog {
             "trade.limit-count-reconcile",
             "trade.payment-biz-code-backfill", // 平台 SPI A4：只写空值行，幂等
             "analytics.daily-channel-stats", // 平台 SPI K3：整日重算汇总，幂等
+            "analytics.event-forward", // 平台 SPI K2：转发到期的发件箱事件，事件按 uuid 去重，幂等
             "aftersale.timeout",
             "aftersale.compensate",
             "fulfillment.auto-label",
@@ -130,6 +131,7 @@ class JobCatalog {
             Map.entry("notification.retention-purge", "留存删除，不可逆"),
             Map.entry("risk.purge-decisions", "留存删除，不可逆"),
             Map.entry("analytics.touchpoint-purge", "留存删除，不可逆"),
+            Map.entry("analytics.event-outbox-purge", "清理，不可逆"),
             Map.entry("user.buyer-asset-retention", "留存删除，不可逆"),
             Map.entry("user.privacy-retention", "留存删除，不可逆"),
             Map.entry("channel-payment.webhook-inbox-retention", "入站载荷到期清理，不可逆"),

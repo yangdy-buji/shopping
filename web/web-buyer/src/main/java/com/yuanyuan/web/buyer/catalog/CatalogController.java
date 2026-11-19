@@ -9,6 +9,7 @@ import com.yuanyuan.search.api.FloorType;
 import com.yuanyuan.search.api.HomeApi;
 import com.yuanyuan.search.api.SearchApi;
 import com.yuanyuan.search.api.SortType;
+import com.yuanyuan.web.buyer.analytics.FunnelRecorder;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.math.BigDecimal;
@@ -41,10 +42,12 @@ class CatalogController {
             CacheControl.maxAge(Duration.ofSeconds(60)).cachePublic().sMaxAge(Duration.ofSeconds(60));
 
     private final SearchApi search;
+    private final FunnelRecorder funnel;
     private final HomeApi home;
 
-    CatalogController(SearchApi search, HomeApi home) {
+    CatalogController(SearchApi search, HomeApi home, FunnelRecorder funnel) {
         this.search = search;
+        this.funnel = funnel;
         this.home = home;
     }
 
@@ -209,7 +212,8 @@ class CatalogController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "24") int size,
             @RequestParam(required = false) List<String> tag,
-            @RequestParam(required = false) String promotion) {
+            @RequestParam(required = false) String promotion,
+            jakarta.servlet.http.HttpServletRequest http) {
         SearchApi.SearchResultView r = search.search(new SearchApi.SearchQuery(
                 q,
                 categoryId == null || categoryId.isBlank() ? null : parseId(categoryId),
@@ -249,7 +253,24 @@ class CatalogController {
                         : new PromotionFilter(
                                 String.valueOf(r.promotion().id()),
                                 r.promotion().label()));
+        searchNoResult(http, q, page, r);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
+    }
+
+    /**
+     * 漏斗变点 search_no_result（平台 SPI K2）：有搜索词的第一页、没有结果（含放宽后仍为空）、未降级时记一条；只送词的哈希（搜索词可能含个人信息）。
+     * 只写分析模块的发件箱，失败不影响搜索。
+     */
+    private void searchNoResult(
+            jakarta.servlet.http.HttpServletRequest http, String q, int page, SearchApi.SearchResultView r) {
+        if (q == null || q.isBlank() || page != 1 || r.total() > 0 || r.degraded()) {
+            return;
+        }
+        funnel.record(
+                http,
+                "search_no_result",
+                java.util.Map.of("term_hash", com.yuanyuan.analytics.api.ServerEventApi.termHash(q)),
+                null);
     }
 
     @Operation(

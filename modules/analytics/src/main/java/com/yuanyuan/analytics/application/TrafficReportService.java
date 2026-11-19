@@ -27,9 +27,11 @@ class TrafficReportService implements TrafficReportApi {
     static final int MAX_DAYS = 366;
 
     private final AnalyticsReportRepository repo;
+    private final FunnelReportService funnels;
 
-    TrafficReportService(AnalyticsReportRepository repo) {
+    TrafficReportService(AnalyticsReportRepository repo, FunnelReportService funnels) {
         this.repo = repo;
+        this.funnels = funnels;
     }
 
     @Override
@@ -86,8 +88,8 @@ class TrafficReportService implements TrafficReportApi {
     @Override
     public FunnelView funnel(LocalDate from, LocalDate to) {
         check(from, to);
-        // 漏斗数据来自 PostHog（K2 的分析接入包与 FunnelQueryPort）；K2 合并前未接入
-        return new FunnelView(false, List.of());
+        // 漏斗数据来自分析服务（K2：接入包的 FunnelQueryPort，开关 analytics.posthog 打开才查，结果缓存）
+        return funnels.funnel(from, to);
     }
 
     private static void check(LocalDate from, LocalDate to) {

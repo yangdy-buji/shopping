@@ -20,6 +20,8 @@ export interface SiteSettings {
   challengeSiteKey?: string;
   /** 同意层（后台“同意层”配置，变更 iteration-5 #531）：文案为空用内置文案。 */
   consent: ConsentBannerConfig;
+  /** PostHog 浏览事件（平台 SPI K2；开关 analytics.posthog.browser）：未打开或配置不合法为 undefined，不发送。 */
+  posthog?: { host: string; key: string };
 }
 
 export interface ConsentBannerConfig {
@@ -63,7 +65,10 @@ function text(v: unknown): string | undefined {
  */
 export async function getSiteSettings(): Promise<SiteSettings> {
   try {
-    const s = await serverFetchPublic<SiteSettingsResponse>("/api/buyer/v1/site/settings", { next: { revalidate: 60 } });
+    const s = await serverFetchPublic<SiteSettingsResponse>(
+      "/api/buyer/v1/site/settings",
+      { next: { revalidate: 60 } },
+    );
     const email = text(s?.legalContactEmail);
     return {
       legalPages: s?.legalPages === true,
@@ -83,9 +88,24 @@ export async function getSiteSettings(): Promise<SiteSettings> {
         body: typeof s?.consentBody === "string" && s.consentBody.trim() && s.consentBody.length <= 1500 ? s.consentBody.trim() : undefined,
         textVersion: typeof s?.consentTextVersion === "string" ? s.consentTextVersion : undefined,
       },
+      posthog: posthogConfig(s?.posthogHost, s?.posthogKey),
     };
   } catch {
     return DEFAULT_SITE_SETTINGS;
+  }
+}
+
+/** PostHog 配置：host 为 http(s) 源（不带路径），key 为非空的公开项目 key；否则不发送。 */
+export function posthogConfig(host: unknown, key: unknown): { host: string; key: string } | undefined {
+  if (typeof host !== "string" || typeof key !== "string") return undefined;
+  const k = key.trim();
+  if (!/^[A-Za-z0-9_-]{8,128}$/.test(k)) return undefined;
+  try {
+    const u = new URL(host.trim());
+    if ((u.protocol !== "https:" && u.protocol !== "http:") || u.username || u.password) return undefined;
+    return { host: u.origin, key: k };
+  } catch {
+    return undefined;
   }
 }
 

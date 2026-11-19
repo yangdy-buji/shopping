@@ -11,7 +11,7 @@
   </parent>
   <artifactId>analytics</artifactId>
   <name>analytics</name>
-  <description>流量分析：触点、短链、订单归因（平台 SPI 计划 K1）；问卷与报表（K3）</description>
+  <description>流量分析：触点、短链、订单归因（平台 SPI 计划 K1）；问卷与报表（K3）；漏斗事件与 PostHog（K2）</description>
 
   <dependencies>
     <dependency>
@@ -36,6 +36,15 @@
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>settlement</artifactId>
+    </dependency>
+    <!-- 漏斗事件转发与漏斗查询经 SPI（契约 shop-spi-analytics，接入包 plugins/shop-plugin-analytics-posthog 不在平台 classpath；平台 SPI 计划 K2） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-runtime</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-analytics</artifactId>
     </dependency>
     <dependency>
       <groupId>com.baomidou</groupId>

@@ -1,7 +1,7 @@
 # 全量 E2E 回归（迭代 4 切片 4；一期实施计划“测试：全量 E2E 回归”）。
 # 在 GitHub 托管的 ubuntu runner 上用 compose 起全套（依赖 + 迁移 + 后端 web / worker + 两个前端 + 网关），对经网关的买家站跑
 # frontend/buyer-web/e2e 全部用例（冒烟、无障碍、合规、商品详情、交易、结算、售后）。不用自托管 runner，不碰本机 dev / staging。
-# 外部服务一律用本地替身：stripe-mock、easypost-mock、paypal-mock、claude-mock、Mailpit；不访问真实 Stripe / EasyPost / PayPal / SES。
+# 外部服务一律用本地替身：stripe-mock、easypost-mock、paypal-mock、claude-mock、posthog-mock、Mailpit；不访问真实 Stripe / EasyPost / PayPal / SES。
 # 耗时约 25–40 分钟（主要是镜像构建），所以每晚跑一次并可手动触发，不进每个 PR。
 name: e2e-nightly
 
@@ -54,11 +54,11 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: 构建镜像
-        run: docker compose --profile app build migrate buyer-web admin-web easypost-mock paypal-mock claude-mock
+        run: docker compose --profile app build migrate buyer-web admin-web easypost-mock paypal-mock claude-mock posthog-mock
 
       - name: 启动依赖并执行迁移
         run: |
-          docker compose up -d mysql redis opensearch mailpit minio stripe-mock easypost-mock paypal-mock claude-mock
+          docker compose up -d mysql redis opensearch mailpit minio stripe-mock easypost-mock paypal-mock claude-mock posthog-mock
           docker compose --profile app run --rm migrate
 
       - name: 启动应用与网关

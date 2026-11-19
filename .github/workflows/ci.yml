@@ -48,6 +48,7 @@ jobs:
               - 'deploy/docker/easypost-mock/**'
               - 'deploy/docker/paypal-mock/**'
               - 'deploy/docker/claude-mock/**'
+              - 'deploy/docker/posthog-mock/**'
               - '.github/workflows/ci.yml'
 
   commitlint:
@@ -210,7 +211,7 @@ jobs:
           revision: frontend/api-client/openapi/open.json
           fail-on: ERR
 
-  # 本地模拟服务（deploy/docker/easypost-mock、paypal-mock、claude-mock，Node 标准库、无依赖）的接口与签名测试；镜像基础为 node:22
+  # 本地模拟服务（deploy/docker/easypost-mock、paypal-mock、claude-mock、posthog-mock，Node 标准库、无依赖）的接口与签名测试；镜像基础为 node:22
   mocks:
     needs: changes
     if: needs.changes.outputs.mocks == 'true'
@@ -227,6 +228,8 @@ jobs:
         run: node --test deploy/docker/paypal-mock/test.mjs
       - name: claude-mock 测试
         run: node --test deploy/docker/claude-mock/test.mjs
+      - name: posthog-mock 测试
+        run: node --test deploy/docker/posthog-mock/test.mjs
 
   frontend:
     needs: changes

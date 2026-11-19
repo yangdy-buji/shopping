@@ -159,6 +159,7 @@ bmf 需要改造的：
 | 热度来源 | `shop-spi-trend` | 提供方 | 网页搜索、YouTube、站内、人工导入 |
 | 社媒发布 | `shop-spi-publish` | 提供方 | 聚合服务、Pinterest、Google Merchant |
 | AI 模型 | `shop-spi-ai` | 提供方 | Claude API |
+| 分析服务 | `shop-spi-analytics` | 提供方 | PostHog（批量采集 + 可选漏斗查询端口；平台 SPI K2，platform-spi #429） |
 | 交易、履约、售后、商品、通知的规则 | `shop-spi-trade` 等，按领域分 | 业务扩展 | 现有 8 个扩展点 |
 
 ### 能力提供方的统一外形

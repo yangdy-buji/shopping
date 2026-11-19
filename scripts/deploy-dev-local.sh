@@ -118,11 +118,11 @@ fi
 # record_release、cleanup_images 见 scripts/lib/deploy-common.sh
 
 echo "==> [${DEPLOY_ENV}] 构建镜像（标签 ${TAG}，compose 项目 ${COMPOSE_PROJECT_NAME}）"
-# easypost-mock、paypal-mock、claude-mock 是本仓库构建的镜像（不同于拉取的 stripe-mock）：随部署重建，server.mjs 的改动才会生效
-docker compose "${PROFILES[@]}" build migrate buyer-web admin-web easypost-mock paypal-mock claude-mock
+# easypost-mock、paypal-mock、claude-mock、posthog-mock 是本仓库构建的镜像（不同于拉取的 stripe-mock）：随部署重建，server.mjs 的改动才会生效
+docker compose "${PROFILES[@]}" build migrate buyer-web admin-web easypost-mock paypal-mock claude-mock posthog-mock
 
 echo "==> 启动依赖并执行迁移"
-docker compose up -d mysql redis opensearch mailpit minio stripe-mock easypost-mock paypal-mock claude-mock
+docker compose up -d mysql redis opensearch mailpit minio stripe-mock easypost-mock paypal-mock claude-mock posthog-mock
 docker compose "${PROFILES[@]}" run --rm migrate
 if [ -n "${REPORT_DB_USERNAME:-}" ]; then
   echo "==> 报表只读账号 ${REPORT_DB_USERNAME}（幂等创建并同步密码）"
