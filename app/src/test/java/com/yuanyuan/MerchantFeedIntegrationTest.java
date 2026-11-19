@@ -192,7 +192,7 @@ class MerchantFeedIntegrationTest {
                 .containsEntry("title", "Feedrix Breeze One Fan");
         assertThat(a.get("link"))
                 .startsWith("https://www.example.test/p/")
-                .contains("-" + familyA + "?v=" + brandedOffer)
+                .contains("-" + familyA + "?v=" + branded)
                 .endsWith("&utm_source=google_shopping&utm_medium=feed&utm_campaign=gmc_free_listings");
         assertThat(a.get("g:image_link")).startsWith("https://");
         // 无品牌、无 GTIN：按无标识商品申报，品牌填店铺品牌（评审页 A11）

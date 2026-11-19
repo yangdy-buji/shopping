@@ -126,9 +126,12 @@ final class MerchantFeedRules {
         return null;
     }
 
-    /** 与买家站商品路由一致（/p/{familySlug}-{familyId}?v={offerId}），直接用商品页链接 + UTM，不用短链（引流页「来源归因」）。 */
+    /**
+     * 与买家站商品路由一致（/p/{familySlug}-{familyId}?v={productId}：v 是规格即产品 id，不属于该款时 301 到款页并丢掉 v），
+     * 直接用商品页链接 + UTM，不用短链（引流页「来源归因」；platform-spi #448）。
+     */
     static String link(String baseUrl, OfferForFeed o, String utmCampaign) {
-        return baseUrl + "/p/" + o.familySlug() + "-" + o.familyId() + "?v=" + o.offerId()
+        return baseUrl + "/p/" + o.familySlug() + "-" + o.familyId() + "?v=" + o.productId()
                 + "&utm_source=" + UTM_SOURCE
                 + "&utm_medium=" + UTM_MEDIUM
                 + "&utm_campaign=" + URLEncoder.encode(utmCampaign, StandardCharsets.UTF_8);
