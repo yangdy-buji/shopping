@@ -289,7 +289,7 @@ class DropshipFulfillmentIntegrationTest {
         productD = d[1];
         String[] o = offer(family(leaf, brand, "Shade"), "SHD", "Dropship Shade " + tag);
         offerOos = o[0];
-        adminOk("POST", "/api/admin/v1/prices/changes", priceChange(offerD, "29.00"));
+        adminOk("POST", "/api/admin/v1/prices/changes", priceChange(offerD, "129.00"));
         adminOk("POST", "/api/admin/v1/prices/changes", priceChange(offerOos, "19.00"));
         syncStock(offerD, productD, "200");
         syncStock(offerOos, o[1], "200");
@@ -396,8 +396,10 @@ class DropshipFulfillmentIntegrationTest {
         assertThat(delivery(orderNo).get("status")).isEqualTo("INTERCEPTED");
         assertThat(column("SELECT status FROM supply_purchase_order WHERE po_no = ?", poNo))
                 .isEqualTo("CANCELLED");
-        assertThat(column("SELECT result FROM delivery_intercept WHERE aftersale_no = ?", aftersaleNo))
-                .contains("\"pending\":false");
+        assertThat(column(
+                        "SELECT JSON_EXTRACT(result, '$.pending') FROM delivery_intercept WHERE aftersale_no = ?",
+                        aftersaleNo))
+                .isEqualTo("false");
     }
 
     // ---------------------------------------------------------------- 3. 交接后取消：供应商拒绝
@@ -520,7 +522,7 @@ class DropshipFulfillmentIntegrationTest {
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(delivery(orderNo).get("status")).isEqualTo("DELIVERED"));
 
-        // 买家「不喜欢」退货：退货仓是平台默认仓（不是虚拟仓），到仓验收退款后库存回补在平台仓；不建索赔
+        // 买家「不喜欢」退货（商品 $129 高于首扫即退上限 $100，到仓验收后才退款）：退货仓是平台默认仓（不是虚拟仓），到仓验收退款后库存回补在平台仓；不建索赔
         long itemId = longColumn("SELECT item_id FROM order_item WHERE order_no = ?", orderNo);
         HttpResponse<String> applied = buyer.post(
                 "/api/buyer/v1/aftersales",
@@ -680,8 +682,10 @@ class DropshipFulfillmentIntegrationTest {
         assertThat(column("SELECT system_trigger FROM aftersale_order WHERE aftersale_no = ?", aftersaleNo))
                 .isEqualTo("BUYER_CANCEL_REQUEST");
         // interceptDelivery 待定：不立即发 InterceptResult，售后停在拦截中
-        assertThat(column("SELECT result FROM delivery_intercept WHERE aftersale_no = ?", aftersaleNo))
-                .contains("\"pending\":true");
+        assertThat(column(
+                        "SELECT JSON_EXTRACT(result, '$.pending') FROM delivery_intercept WHERE aftersale_no = ?",
+                        aftersaleNo))
+                .isEqualTo("true");
         assertThat(recorded.of(InterceptResult.class))
                 .noneMatch(e -> e.aftersaleNo().equals(aftersaleNo));
         assertThat(column("SELECT status FROM aftersale_order WHERE aftersale_no = ?", aftersaleNo))
