@@ -1,8 +1,10 @@
 package com.yuanyuan;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
+import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
@@ -13,7 +15,9 @@ import com.yuanyuan.events.fulfillment.DelayNoticeSent;
 import com.yuanyuan.events.fulfillment.InterceptResult;
 import com.yuanyuan.events.fulfillment.ShipmentDelayed;
 import com.yuanyuan.events.supply.PurchaseOrderFailed;
+import com.yuanyuan.fulfillment.api.DropshipIssueApi;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
+import com.yuanyuan.fulfillment.application.DropshipIssueService;
 import com.yuanyuan.fulfillment.application.FulfillmentJobs;
 import com.yuanyuan.fulfillment.application.SupplierHandoffService;
 import com.yuanyuan.inventory.api.StockManageApi;
@@ -224,6 +228,9 @@ class DropshipFulfillmentIntegrationTest {
 
     @Autowired
     SupplierHandoffService handoffs;
+
+    @Autowired
+    DropshipIssueService dropshipIssues;
 
     @Autowired
     FulfillmentApi fulfillment;
@@ -641,6 +648,63 @@ class DropshipFulfillmentIntegrationTest {
                         .query(LocalDate.class)
                         .single())
                 .isEqualTo(registered);
+    }
+
+    // ---------------------------------------------------------------- 7. 发货单待办与签收兜底（S8 platform-spi #397、#398）
+
+    @Test
+    @Order(7)
+    void failedHandoffCanBeRetriedFromTheIssueList() throws Exception {
+        String orderNo = placeAndPay(offerD);
+        String deliveryNo = (String) delivery(orderNo).get("delivery_no");
+        jdbc.sql(
+                        "UPDATE delivery_order SET supplier_issue = 'HANDOFF_FAILED', handoff_attempts = 5 WHERE delivery_no = ?")
+                .param(deliveryNo)
+                .update();
+        assertThat(dropshipIssues.list("HANDOFF_FAILED", 500))
+                .extracting(DropshipIssueApi.DropshipIssueView::deliveryNo)
+                .contains(deliveryNo);
+        DropshipIssueApi.DropshipIssueView v = dropshipIssues.retryHandoff(deliveryNo);
+        assertThat(v.issue()).isNull();
+        assertThat(v.handoffAttempts()).isZero();
+        handoffs.runDue();
+        assertThat(delivery(orderNo).get("supplier_po_no")).isNotNull();
+        // 已交接的不能再重新交接，也没有待办可处理
+        assertThatThrownBy(() -> dropshipIssues.retryHandoff(deliveryNo)).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> dropshipIssues.resolve(deliveryNo)).isInstanceOf(BizException.class);
+    }
+
+    @Test
+    @Order(8)
+    void packagePastPromiseIsConfirmedBySupplierOrFlagged() throws Exception {
+        String orderNo = placeAndPay(offerD);
+        String poNo = handOffAndAccept(orderNo);
+        String tracking = "9400" + String.format("%018d", System.nanoTime() % 1_000_000_000_000_000_000L);
+        shipBySupplier(poNo, tracking, "usps");
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(() -> assertThat(delivery(orderNo).get("status")).isEqualTo("SHIPPED"));
+        String deliveryNo = (String) delivery(orderNo).get("delivery_no");
+        LocalDateTime longAgo = LocalDateTime.now(ZoneOffset.UTC).minusDays(20);
+        jdbc.sql("UPDATE delivery_order SET promised_delivery_latest = ? WHERE delivery_no = ?")
+                .params(longAgo, deliveryNo)
+                .update();
+        jdbc.sql("UPDATE package SET outbound_at = ? WHERE biz_no = ? AND direction = 'OUTBOUND'")
+                .params(longAgo, deliveryNo)
+                .update();
+
+        // 供应商没报签收：置待办，运营核实后标记已处理
+        dropshipIssues.checkDeliveries(500);
+        assertThat(delivery(orderNo).get("supplier_issue")).isEqualTo("DELIVERY_UNCONFIRMED");
+        assertThat(dropshipIssues.resolve(deliveryNo).issue()).isNull();
+
+        // 供应商报告过签收（采购单已签收）：按报告推进签收
+        jdbc.sql("UPDATE supply_purchase_order SET status = 'DELIVERED' WHERE po_no = ?")
+                .param(poNo)
+                .update();
+        assertThat(dropshipIssues.checkDeliveries(500)).isPositive();
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(delivery(orderNo).get("status")).isEqualTo("DELIVERED"));
+        assertThat(delivery(orderNo).get("supplier_issue")).isNull();
     }
 
     // ---------------------------------------------------------------- 工具：直发流程
