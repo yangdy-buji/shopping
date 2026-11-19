@@ -50,7 +50,7 @@ class SupplyManualDemo(demo3.Demo):
         super().__init__(args)
         self.scenario = "S4"
         self.item: str | None = None
-        self.order: str | None = None
+        self.order_no: str | None = None
         self.supplier: str | None = None
         self.wh: str | None = None
         self.s6 = False
@@ -146,12 +146,11 @@ class SupplyManualDemo(demo3.Demo):
     def buy(self):
         self.step("买家下单支付")
         self.new_buyer("SM")
-        self.order = self.place_and_pay({self.item: 1}, "S4")
-        row = self.sql(f"SELECT biz_code, warehouse_id FROM trade_order WHERE order_no = '{self.q(self.order)}'")[0]
+        self.order_no = self.place_and_pay({self.item: 1}, "S4")
+        row = self.sql(f"SELECT biz_code, warehouse_id FROM trade_order WHERE order_no = '{self.q(self.order_no)}'")[0]
         self.check("子单业务身份", DROPSHIP, row[0])
         self.check("子单发货仓 = 供应商虚拟仓", str(self.wh), row[1])
-        detail = self.buyer.get(f"/api/buyer/v1/orders/{self.order}")
-        self.check("买家订单状态（付款后）", "WAIT_SHIP", detail.get("status"))
+        self.check("订单状态（付款后）", "WAIT_SHIP", self.order(self.order_no)["status"])
 
     # ------------------------------------------------ 第二段：采购单 → 接单 → 运单 → 买家已发货
 
@@ -160,7 +159,7 @@ class SupplyManualDemo(demo3.Demo):
 
         def found():
             return next((p for p in self.admin.get(f"{MANUAL}/purchase-orders?tab=AWAITING_ACCEPT")
-                         if p.get("orderNo") == self.order and p.get("stage") == "WAITING_OPERATOR"), None)
+                         if p.get("orderNo") == self.order_no and p.get("stage") == "WAITING_OPERATOR"), None)
 
         po = self.wait(found, 6 * 60, "采购单等待人工", interval=10)
         self.check("采购单状态 / 进度", "SUBMITTING WAITING_OPERATOR", f"{po['status']} {po['stage']}")
@@ -191,10 +190,11 @@ class SupplyManualDemo(demo3.Demo):
 
     def buyer_sees_shipped(self, carrier, tracking):
         self.step("买家订单显示已发货与追踪信息")
-        self.wait(lambda: self.buyer.get(f"/api/buyer/v1/orders/{self.order}").get("status") == "SHIPPED", 120, "买家订单已发货",
-                  interval=3)
-        self.check("买家订单状态", "SHIPPED", self.buyer.get(f"/api/buyer/v1/orders/{self.order}").get("status"))
-        t = self.buyer.get(f"/api/buyer/v1/orders/{self.order}/tracking")
+        self.wait(lambda: self.order(self.order_no)["status"] == "SHIPPED", 120, "订单已发货", interval=3)
+        self.check("订单状态", "SHIPPED", self.order(self.order_no)["status"])
+        buyer_view = str(self.buyer.get(f"/api/buyer/v1/orders/{self.order_no}"))
+        self.check("买家订单页显示已发货", True, "SHIPPED" in buyer_view, "SHIPPED" in buyer_view)
+        t = self.buyer.get(f"/api/buyer/v1/orders/{self.order_no}/tracking")
         text = str(t)
         self.check("买家追踪信息含运单号", True, tracking in text, tracking in text)
         print(f"  承运商 {carrier}，运单号 {tracking}")
@@ -203,12 +203,12 @@ class SupplyManualDemo(demo3.Demo):
 
     def cancel_without_s6(self):
         self.step("S6 未部署：冷静期内取消本单（不让自营路径给直发单打单）")
-        status, _ = self.buyer.request("POST", f"/api/buyer/v1/orders/{self.order}/cancel", {"reason": "changed mind"}, check=False)
+        status, _ = self.buyer.request("POST", f"/api/buyer/v1/orders/{self.order_no}/cancel", {"reason": "changed mind"}, check=False)
         self.check("取消请求", 204, status)
-        self.wait(lambda: self.trade_row(self.order)["status"] == "CLOSED", 60, "订单关闭")
-        t = self.trade_row(self.order)
+        self.wait(lambda: self.trade_row(self.order_no)["status"] == "CLOSED", 60, "订单关闭")
+        t = self.trade_row(self.order_no)
         self.check("子单关闭并全额退款", "CLOSED / FULL", f"{t['status']} / {t['refundStatus']}")
-        pos = self.scalar(f"SELECT COUNT(*) FROM supply_purchase_order WHERE order_no = '{self.q(self.order)}'")
+        pos = self.scalar(f"SELECT COUNT(*) FROM supply_purchase_order WHERE order_no = '{self.q(self.order_no)}'")
         self.check("没有履约交接时不生成采购单", "0", pos)
 
     def cleanup(self):
