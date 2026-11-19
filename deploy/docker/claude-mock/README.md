@@ -17,3 +17,5 @@
 - compose 服务 `claude-mock`（本机端口 dev 12114、staging 22114，只绑回环），后端经 `http://claude-mock:12114`（compose 缺省 `ANTHROPIC_BASE_URL`）。
 - `node --test deploy/docker/claude-mock/test.mjs`（门禁 mocks 一道）。
 - 切到真实 Claude API：`docs/runbook/claude-api.md`。
+
+服务端工具（平台 SPI 计划 X1-1，platform-spi #602）：请求 `tools` 里有 `web_search_*`（任意版本）时，应答先给 `server_tool_use` + `web_search_tool_result`，正文块带 `web_search_result_location` 引用（`https://news.example.com/gift-guide-2026`），`usage.server_tool_use.web_search_requests = 1`；结构化输出时数组给 3 条、名为 `subject` 的字段依次为几个礼品词、名字以 `url` 结尾的字段给 https 链接。`/_mock/requests` 摘要多 `webSearch`。

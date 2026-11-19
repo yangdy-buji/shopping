@@ -143,6 +143,12 @@ public final class Permissions {
     /** 供应链人工采购单：接单、录入运单号与签收、拒单、查看收件信息（明文查看写审计；平台 SPI 计划 S4，变更 platform-spi #350–#369）。 */
     public static final String SUPPLY_OPERATE = "supply:operate";
 
+    /** 智能选品查看：热度来源、采集记录与信号（平台 SPI 计划 X1，变更 platform-spi #613；X3 起含推荐列表）。 */
+    public static final String SELECTION_READ = "selection:read";
+
+    /** 智能选品管理：热度来源启停与合规确认、人工导入线索（X1）；X3 起含推荐决策与一键上架。 */
+    public static final String SELECTION_MANAGE = "selection:manage";
+
     public record Definition(String code, String name, boolean sensitive) {}
 
     public static final List<Definition> ALL = List.of(
@@ -201,6 +207,8 @@ public final class Permissions {
             new Definition(SPI_MANAGE, "扩展包启停", true),
             new Definition(BIZ_IDENTITY_MANAGE, "业务身份维护", true),
             new Definition(SUPPLY_OPERATE, "人工采购单（供应链）", true),
+            new Definition(SELECTION_READ, "智能选品查看", false),
+            new Definition(SELECTION_MANAGE, "智能选品管理", false),
             new Definition(PAYMENT_DISPUTE, "拒付跟进", true),
             new Definition(PAYMENT_DISPUTE_ACCEPT, "接受拒付复核", true),
             new Definition(PAYMENT_REFUND_EXCEPTION, "退款异常处理", true),

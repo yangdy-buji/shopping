@@ -25,6 +25,7 @@ class ModularityTest {
             "analytics",
             "agent",
             "supply",
+            "selection",
             "user",
             "merchant",
             "product",

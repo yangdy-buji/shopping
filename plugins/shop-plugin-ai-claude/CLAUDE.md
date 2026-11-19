@@ -21,3 +21,4 @@
 ## 规则
 - 升级 SDK 版本时重跑 `dependency:tree` 同步 `privateArtifacts`（漏列 → 运行时 `NoClassDefFoundError`，TCK 看不出来，zip 加载的 app 用例才能发现）。
 - 不在包里写用户可见文案、不记提示词与输出。
+- 契约 1.1（X1-1，platform-spi #602）：描述版本 1.1、`spiRequires shop-spi-ai:[1.1,2.0)`；服务端工具映射官方工具——Opus / Sonnet 用 `web_search_20260209` / `web_fetch_20260209`（动态过滤），Haiku 用基础版 `web_search_20250305` / `web_fetch_20250910`（批量同样）；`web_search_result_location` 引用 → `Citation`，`usage.server_tool_use` → `ServerToolUsage`。

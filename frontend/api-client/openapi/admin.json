@@ -14031,6 +14031,195 @@
         ]
       }
     },
+    "/api/admin/v1/selection/runs": {
+      "get": {
+        "operationId": "selectionListRuns",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CollectRunView"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "最近的采集记录（业务日 × 来源：状态、条数、失败分类）",
+        "tags": [
+          "admin-selection"
+        ]
+      }
+    },
+    "/api/admin/v1/selection/signals": {
+      "get": {
+        "operationId": "selectionListSignals",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SignalView"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "最近入库的热度信号（可按来源过滤，最多 200 条）",
+        "tags": [
+          "admin-selection"
+        ]
+      }
+    },
+    "/api/admin/v1/selection/signals/import": {
+      "post": {
+        "operationId": "selectionImportSignals",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "人工导入线索（关键词必填，链接须 https，备注可空；同一行导入两次只入一次；最多 500 行）",
+        "tags": [
+          "admin-selection"
+        ]
+      }
+    },
+    "/api/admin/v1/selection/sources": {
+      "get": {
+        "operationId": "selectionListSources",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourcesResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "热度来源：已装配的提供方、配置与最近一次采集结果",
+        "tags": [
+          "admin-selection"
+        ]
+      }
+    },
+    "/api/admin/v1/selection/sources/{code}": {
+      "put": {
+        "operationId": "selectionUpdateSource",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSourceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "改热度来源：启停（启用须确认合规等级；有授权合同的数据服务商须填合同编号与到期日）、权重、来源参数；版本冲突 SEL_SOURCE_VERSION_CONFLICT",
+        "tags": [
+          "admin-selection"
+        ]
+      }
+    },
     "/api/admin/v1/service/deliveries/{deliveryNo}/pickup": {
       "post": {
         "operationId": "adminServiceDeliveryPickup",
@@ -19828,6 +20017,43 @@
           }
         }
       },
+      "CollectRunView": {
+        "type": "object",
+        "properties": {
+          "attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bizDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "errorKind": {
+            "type": "string"
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "signalCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sourceCode": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
       "Compliance": {
         "type": "object",
         "properties": {
@@ -22554,6 +22780,55 @@
         "type": "object",
         "properties": {
           "id": {
+            "type": "string"
+          }
+        }
+      },
+      "ImportRequest": {
+        "type": "object",
+        "properties": {
+          "csv": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportRow"
+            }
+          }
+        }
+      },
+      "ImportResult": {
+        "type": "object",
+        "properties": {
+          "duplicates": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "imported": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "received": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rejected": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ImportRow": {
+        "type": "object",
+        "properties": {
+          "keyword": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string"
+          },
+          "note": {
             "type": "string"
           }
         }
@@ -30980,6 +31255,44 @@
           }
         }
       },
+      "SignalView": {
+        "type": "object",
+        "properties": {
+          "bizDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "evidenceUrls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "metricType": {
+            "type": "string"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "rawValue": {
+            "type": "number"
+          },
+          "sourceCode": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        }
+      },
       "SkillReleaseApproveRequest": {
         "type": "object",
         "properties": {
@@ -31114,6 +31427,106 @@
         "properties": {
           "baseUrl": {
             "type": "string"
+          }
+        }
+      },
+      "SourceView": {
+        "type": "object",
+        "properties": {
+          "attributionRequired": {
+            "type": "boolean"
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "code": {
+            "type": "string"
+          },
+          "compliance": {
+            "type": "string"
+          },
+          "complianceConfirmedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "complianceConfirmedBy": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "contractExpiresAt": {
+            "type": "string",
+            "format": "date"
+          },
+          "contractExpiringSoon": {
+            "type": "boolean"
+          },
+          "contractNo": {
+            "type": "string"
+          },
+          "dataRetentionDays": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "installed": {
+            "type": "boolean"
+          },
+          "lastError": {
+            "type": "string"
+          },
+          "lastRunAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastStatus": {
+            "type": "string"
+          },
+          "metricTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "platformDefault": {
+            "type": "boolean"
+          },
+          "schedulable": {
+            "type": "boolean"
+          },
+          "settings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "weight": {
+            "type": "number"
+          }
+        }
+      },
+      "SourcesResponse": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceView"
+            }
           }
         }
       },
@@ -33498,6 +33911,37 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "UpdateSourceRequest": {
+        "type": "object",
+        "properties": {
+          "complianceConfirmed": {
+            "type": "boolean"
+          },
+          "contractExpiresAt": {
+            "type": "string",
+            "format": "date"
+          },
+          "contractNo": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "settings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "weight": {
+            "type": "number"
           }
         }
       },
