@@ -70,7 +70,9 @@ public final class AuditRetentionPolicy {
             "spi:",
             "biz-identity:",
             // 平台 SPI 计划 S4（变更 platform-spi #358）：接单录入的是采购实付（成本入账依据），收件信息明文查看与供应商、绑定维护同样按资金类保留
-            "supply:");
+            "supply:",
+            // 平台 SPI 计划 G1（变更 platform-spi #700–#719）：素材授权范围与撤销是版权依据；N2 起 AI 动作的批准、撤销与级别调整同属此前缀
+            "agent:");
 
     private AuditRetentionPolicy() {}
 

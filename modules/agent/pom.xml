@@ -22,6 +22,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-events</artifactId>
     </dependency>
+    <!-- G1：内容红线检查复用 product 合规规则库（ContentRuleScanApi） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>product</artifactId>
+    </dependency>
     <!-- AI 模型经 SPI 调用（契约 shop-spi-ai，接入包 plugins/shop-plugin-ai-claude 不在平台 classpath） -->
     <dependency>
       <groupId>com.yuanyuan</groupId>

@@ -100,6 +100,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>supply</artifactId>
     </dependency>
+    <!-- 平台 SPI 计划 G1：素材库与内容红线检查（AssetApi、ContentGuardApi） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>agent</artifactId>
+    </dependency>
     <!-- 迭代 3 切片 3：售后接口 -->
     <dependency>
       <groupId>com.yuanyuan</groupId>

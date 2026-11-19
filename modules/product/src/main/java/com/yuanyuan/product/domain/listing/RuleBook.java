@@ -27,7 +27,15 @@ public final class RuleBook {
     public static final String HEALTH_PHRASE = "HEALTH_PHRASE";
     public static final String HEALTH_VERB = "HEALTH_VERB";
     public static final String DISEASE = "DISEASE";
-    public static final Set<String> KINDS = Set.of(PROHIBITED, PRICE, HEALTH_PHRASE, HEALTH_VERB, DISEASE);
+
+    /**
+     * 内容红线（平台 SPI 计划 G1，platform-spi #700）：只给 agent 的内容红线检查器用（引流帖子、上架文案）；发品校验与巡检不读这一类，
+     * 现有发品与巡检结果不变。规则号 {@code redline.<类别>.<名>} 的类别决定违规码（见 agent {@code ContentRedLines}）。
+     */
+    public static final String CONTENT_REDLINE = "CONTENT_REDLINE";
+
+    public static final Set<String> KINDS =
+            Set.of(PROHIBITED, PRICE, HEALTH_PHRASE, HEALTH_VERB, DISEASE, CONTENT_REDLINE);
     public static final Set<String> WARNING_FLAGS = Set.of("PROP65", "HAZMAT", "CHILDREN", "BATTERIES");
     private static final int MAX_PATTERN = 4000;
 
@@ -54,7 +62,13 @@ public final class RuleBook {
     /** 一条命中（巡检用）。 */
     public record RuleHit(String ruleCode, String kind, String matched) {}
 
+    /** 带位置的命中（任意文本扫描，G1）：[start, end) 为在输入文本里的下标。 */
+    public record SpanHit(String ruleCode, String kind, String matched, int start, int end) {}
+
     private record Compiled(WordRule rule, Pattern pattern) {}
+
+    /** 与 {@link #healthClaim} 的分句符一致（. ! ? 换行 ;）。 */
+    private static final Pattern SENTENCE = Pattern.compile("[^.!?\\n;]+");
 
     private static final Pattern ALL_CAPS_WORD = Pattern.compile("\\b[A-Z]{4,}\\b");
 
@@ -174,7 +188,7 @@ public final class RuleBook {
         }
         for (Compiled c : rules) {
             String kind = c.rule().kind();
-            if (HEALTH_VERB.equals(kind) || DISEASE.equals(kind)) {
+            if (HEALTH_VERB.equals(kind) || DISEASE.equals(kind) || CONTENT_REDLINE.equals(kind)) {
                 continue;
             }
             Matcher m = c.pattern().matcher(text);
@@ -191,6 +205,61 @@ public final class RuleBook {
             }
         }
         return out;
+    }
+
+    /**
+     * 任意文本按指定类别扫描并带位置（agent 内容红线检查，G1）：kinds 里的每条规则的全部命中；kinds 含 HEALTH_VERB 时，
+     * 同一句里动词 + 疾病词同时命中才记一条（位置为动词，matched 为「动词 … 疾病词」），单独的 DISEASE 不记。不改变 {@link #scan} 与发品校验。
+     */
+    public List<SpanHit> scanSpans(String text, Set<String> kinds) {
+        List<SpanHit> out = new ArrayList<>();
+        if (text == null || text.isEmpty() || kinds == null || kinds.isEmpty()) {
+            return out;
+        }
+        for (Compiled c : rules) {
+            String kind = c.rule().kind();
+            if (!kinds.contains(kind) || HEALTH_VERB.equals(kind) || DISEASE.equals(kind)) {
+                continue;
+            }
+            Matcher m = c.pattern().matcher(text);
+            while (m.find()) {
+                if (m.end() > m.start()) {
+                    out.add(new SpanHit(c.rule().code(), kind, m.group(), m.start(), m.end()));
+                }
+            }
+        }
+        if (kinds.contains(HEALTH_VERB)) {
+            Matcher sentences = SENTENCE.matcher(text);
+            while (sentences.find()) {
+                String sentence = sentences.group();
+                Optional<SpanHit> verb = firstSpan(HEALTH_VERB, sentence, sentences.start());
+                Optional<String> disease = firstIn(DISEASE, sentence);
+                if (verb.isPresent() && disease.isPresent()) {
+                    SpanHit v = verb.get();
+                    out.add(new SpanHit(
+                            v.ruleCode(), HEALTH_VERB, v.matched() + " … " + disease.get(), v.start(), v.end()));
+                }
+            }
+        }
+        return out;
+    }
+
+    /** 当前规则里有没有这一类（agent 据此决定内容红线用规则库还是内置兜底，G1）。 */
+    public boolean defines(String kind) {
+        return rules.stream().anyMatch(c -> c.rule().kind().equals(kind));
+    }
+
+    private Optional<SpanHit> firstSpan(String kind, String sentence, int offset) {
+        for (Compiled c : rules) {
+            if (kind.equals(c.rule().kind())) {
+                Matcher m = c.pattern().matcher(sentence);
+                if (m.find()) {
+                    return Optional.of(
+                            new SpanHit(c.rule().code(), kind, m.group(), offset + m.start(), offset + m.end()));
+                }
+            }
+        }
+        return Optional.empty();
     }
 
     /** 该类目（path 形如 /1/5/，含子类目）规则库要求的合规标记。 */
