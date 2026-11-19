@@ -25,6 +25,7 @@
 - `SearchChainIntegrationTest`：切片 4 全链路，不用替身：后台建类目 / 属性模板 / 前台类目 / 产品 / offer → 审核、设价、入库 → 自动上架 → 事件驱动索引 → 买家搜索按关键词 / 前台类目 / 属性筛到 → 改价后价格更新 → 首次全量重建（部署引导）与后台触发重建 → 下架后移除
 - `src/test/resources/spring.properties`：测试上下文只缓存 1 个（各测试类容器配置不同、不复用），避免多套容器耗尽 Docker 内存
 - `SharedMySql`（platform-spi #97）：集成测试的 MySQL 一律用 `SharedMySql.database()`（不要再 `new MySQLContainer(...)`）：同一 JVM 只起一个 MySQL 8.4（tmpfs、关 binlog），每个上下文 / 测试类一个独立空库 `shop_<n>`，Flyway 照旧从空库执行，stop 时删库；查元数据用 `DATABASE()`，不要写死库名 `shop`
+- `SharedContainers`（platform-spi #89）：stripe-mock、Mailpit、easypost-mock、MinIO 一律用 `SharedContainers.stripeMock()` / `mailpit()` / `easyPostMock()` / `minio()`（不要再 `new GenericContainer<>(…)`）：同一 JVM 每种一个容器，句柄 stop 不停共享容器；Mailpit 每个句柄首次 start 清空邮件，按收件人查询；MinIO 每个测试类用自己的 bucket。paypal-mock、要暂停容器的用例与 Redis（上下文 Bean）仍各自起（#88）
 - 手动任务轮询 `ManualJobRunner` 间隔可配（`shop.ops.manual-job-poll.interval` / `initial-delay`，缺省 PT10S / PT15S，platform-spi #98）；经手动执行入口跑任务的测试设 PT1S
 - `app/ops/OpsMetricsTest`：心跳周期登记（cron 最大间隔、fixedRate / fixedDelay、占位符、无锁不登记）、事件积压查询与缓存、依赖健康映射（含响应式 Redis）、业务事件计数与提交后计数
 - `app/SessionConfigurationTest`：分号参数 / 百分号编码 / 重复斜杠的管理后台路径选 SHOP_ADMIN_SID（2026-11-02 review，edge 组）
