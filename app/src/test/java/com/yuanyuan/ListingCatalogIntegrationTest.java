@@ -42,7 +42,6 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.mysql.MySQLContainer;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
@@ -77,12 +76,7 @@ import tools.jackson.databind.json.JsonMapper;
 @ActiveProfiles({"web", "test"})
 class ListingCatalogIntegrationTest {
 
-    static final GenericContainer<?> MINIO = new GenericContainer<>("alpine/minio:RELEASE.2025-10-15T17-29-55Z")
-            .withCommand("server", "/home/minio/data")
-            .withEnv("MINIO_ROOT_USER", "minio-test")
-            .withEnv("MINIO_ROOT_PASSWORD", "minio-test-secret")
-            .withExposedPorts(9000)
-            .waitingFor(Wait.forHttp("/minio/health/live").forPort(9000));
+    static final GenericContainer<?> MINIO = SharedContainers.minio();
 
     static HttpServer images;
     static final Map<String, byte[]> IMAGE_BODIES = new ConcurrentHashMap<>();

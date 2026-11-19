@@ -94,14 +94,10 @@ class TradeChainIntegrationTest {
     static final String BUYER_EMAIL = "chain.buyer@example.test";
 
     @SuppressWarnings("resource")
-    static final GenericContainer<?> STRIPE_MOCK = new GenericContainer<>("stripe/stripe-mock:v0.206.0")
-            .withExposedPorts(12111)
-            .waitingFor(Wait.forListeningPort());
+    static final GenericContainer<?> STRIPE_MOCK = SharedContainers.stripeMock();
 
     @SuppressWarnings("resource")
-    static final GenericContainer<?> MAILPIT = new GenericContainer<>("axllent/mailpit:v1.31.6")
-            .withExposedPorts(1025, 8025)
-            .waitingFor(Wait.forHttp("/livez").forPort(8025));
+    static final GenericContainer<?> MAILPIT = SharedContainers.mailpit();
 
     /** PayPal 本地模拟服务（迭代 5 切片 5E）：从 deploy/docker/paypal-mock 构建，不连真实 PayPal。 */
     @SuppressWarnings("resource")

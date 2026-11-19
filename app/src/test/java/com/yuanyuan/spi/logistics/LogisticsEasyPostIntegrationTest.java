@@ -2,6 +2,8 @@ package com.yuanyuan.spi.logistics;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.yuanyuan.SharedContainers;
+import com.yuanyuan.SharedMySql;
 import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi;
 import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.CreateShipmentCommand;
 import com.yuanyuan.channel.logistics.api.ChannelLogisticsApi.CreateShipmentResult;
@@ -13,7 +15,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Base64;
@@ -37,8 +38,6 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
-import org.testcontainers.images.builder.ImageFromDockerfile;
 import org.testcontainers.mysql.MySQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -66,12 +65,7 @@ class LogisticsEasyPostIntegrationTest {
     static final String WEBHOOK_SECRET = "easypost_whsec_test_local_only";
 
     @SuppressWarnings("resource")
-    static final GenericContainer<?> MOCK = new GenericContainer<>(new ImageFromDockerfile(
-                            "shop-easypost-mock-it", false)
-                    .withFileFromPath(
-                            ".", Path.of("../deploy/docker/easypost-mock").toAbsolutePath()))
-            .withExposedPorts(12112)
-            .waitingFor(Wait.forHttp("/_mock/health"));
+    static final GenericContainer<?> MOCK = SharedContainers.easyPostMock();
 
     static String mockBase() {
         return "http://" + MOCK.getHost() + ":" + MOCK.getMappedPort(12112);
@@ -88,7 +82,7 @@ class LogisticsEasyPostIntegrationTest {
         @Bean
         @ServiceConnection
         MySQLContainer mysql() {
-            return new MySQLContainer("mysql:8.4").withDatabaseName("shop");
+            return SharedMySql.database();
         }
 
         @Bean

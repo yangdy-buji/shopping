@@ -43,7 +43,6 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.mysql.MySQLContainer;
 
 /**
@@ -64,9 +63,7 @@ import org.testcontainers.mysql.MySQLContainer;
 class TaxPromotionIntegrationTest {
 
     /** stripe-mock 固定版本（2026-10-01 发布）；支付切片共用同一镜像版本。 */
-    static final GenericContainer<?> STRIPE_MOCK = new GenericContainer<>("stripe/stripe-mock:v0.206.0")
-            .withExposedPorts(12111)
-            .waitingFor(Wait.forListeningPort());
+    static final GenericContainer<?> STRIPE_MOCK = SharedContainers.stripeMock();
 
     static {
         STRIPE_MOCK.start();

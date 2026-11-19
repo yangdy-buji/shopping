@@ -56,7 +56,6 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.mysql.MySQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -88,14 +87,10 @@ class AftersaleChainIntegrationTest {
     static final AftersaleTestDoubles.Fulfillment FULFILLMENT = new AftersaleTestDoubles.Fulfillment();
 
     @SuppressWarnings("resource")
-    static final GenericContainer<?> STRIPE_MOCK = new GenericContainer<>("stripe/stripe-mock:v0.206.0")
-            .withExposedPorts(12111)
-            .waitingFor(Wait.forListeningPort());
+    static final GenericContainer<?> STRIPE_MOCK = SharedContainers.stripeMock();
 
     @SuppressWarnings("resource")
-    static final GenericContainer<?> MAILPIT = new GenericContainer<>("axllent/mailpit:v1.31.6")
-            .withExposedPorts(1025, 8025)
-            .waitingFor(Wait.forHttp("/livez").forPort(8025));
+    static final GenericContainer<?> MAILPIT = SharedContainers.mailpit();
 
     @DynamicPropertySource
     static void externals(DynamicPropertyRegistry r) {
