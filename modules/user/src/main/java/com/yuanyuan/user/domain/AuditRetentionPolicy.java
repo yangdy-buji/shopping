@@ -68,7 +68,9 @@ public final class AuditRetentionPolicy {
             "system:config:",
             // 平台 SPI 计划 R6（变更 platform-spi #277）：启停包会改变支付等能力走哪家实现；业务身份决定选实现、选配置与算账归属
             "spi:",
-            "biz-identity:");
+            "biz-identity:",
+            // 平台 SPI 计划 S4（变更 platform-spi #358）：接单录入的是采购实付（成本入账依据），收件信息明文查看与供应商、绑定维护同样按资金类保留
+            "supply:");
 
     private AuditRetentionPolicy() {}
 

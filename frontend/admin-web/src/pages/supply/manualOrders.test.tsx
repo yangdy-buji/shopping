@@ -51,4 +51,52 @@ describe("人工采购单", () => {
       actualTotal: { amount: "8.15", currency: "USD" },
     });
   });
+
+  it("待发货：从字典选承运商录入运单号；已发货：登记签收与追加包裹", async () => {
+    const accepted = { ...waiting, status: "ACCEPTED", stage: null, actualTotal: { amount: "8.15", currency: "USD" } };
+    const shipped = { ...accepted, status: "SHIPPED", shipments: [{ trackingNo: "TRK1", carrierCode: "USPS", status: "ACTIVE" }] };
+    serve(
+      { method: "POST", path: "/api/admin/v1/supply/manual/purchase-orders/PO900/ship", body: shipped },
+      { method: "POST", path: "/api/admin/v1/supply/manual/purchase-orders/PO900/delivered", body: { ...shipped, status: "DELIVERED" } },
+      { path: "/api/admin/v1/supply/manual/carriers", body: [{ carrierCode: "USPS", name: "USPS" }] },
+      { path: "/api/admin/v1/supply/manual/purchase-orders?tab=AWAITING_SHIPMENT", body: [accepted] },
+      { path: "/api/admin/v1/supply/manual/purchase-orders?tab=SHIPPED", body: [shipped] },
+      { path: "/api/admin/v1/supply/manual/purchase-orders", body: [] },
+    );
+    renderPage(<ManualOrdersPage />);
+    fireEvent.click(await screen.findByRole("tab", { name: "待发货" }));
+    fireEvent.click(await screen.findByRole("button", { name: "录入运单号" }));
+    const dialog = await lastDialog();
+    fireEvent.mouseDown(within(dialog).getByRole("combobox"));
+    fireEvent.click(await screen.findByTitle("USPS"));
+    fireEvent.change(within(dialog).getByLabelText("运单号"), { target: { value: "TRK1" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /确\s*定|OK/ }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/ship"))).toBe(true));
+    expect(calls.find((c) => c.path.endsWith("/ship"))!.body).toEqual({ carrierCode: "USPS", trackingNo: "TRK1" });
+
+    fireEvent.click(screen.getByRole("tab", { name: "已发货" }));
+    expect((await screen.findAllByText("TRK1")).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "追加包裹" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "登记签收" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/delivered"))).toBe(true));
+  });
+
+  it("拒单选原因；失败时提示错误", async () => {
+    serve(
+      { method: "POST", path: "/api/admin/v1/supply/manual/purchase-orders/PO900/reject", status: 409, body: { code: "SUP_MANUAL_STATUS", message: "采购单当前状态不允许该操作。" } },
+      { path: "/api/admin/v1/supply/manual/purchase-orders/PO900/ship-to", status: 404 },
+      { path: "/api/admin/v1/supply/manual/purchase-orders", body: [waiting] },
+    );
+    renderPage(<ManualOrdersPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "查看收件信息" }));
+    fireEvent.click(await screen.findByRole("button", { name: /拒\s*单/ }));
+    const dialog = await lastDialog();
+    fireEvent.mouseDown(within(dialog).getByRole("combobox"));
+    fireEvent.click(await screen.findByTitle("OUT_OF_STOCK"));
+    fireEvent.click(within(dialog).getByRole("button", { name: /确\s*定|OK/ }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path.endsWith("/reject"))).toBe(true));
+    expect(calls.find((c) => c.path.endsWith("/reject"))!.body).toEqual({ reasonCode: "OUT_OF_STOCK" });
+    expect(await screen.findByText("采购单当前状态不允许该操作。")).toBeTruthy();
+  });
 });
+
