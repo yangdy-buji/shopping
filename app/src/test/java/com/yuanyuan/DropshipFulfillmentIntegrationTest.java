@@ -355,7 +355,8 @@ class DropshipFulfillmentIntegrationTest {
 
         HttpResponse<String> r = buyer.post("/api/buyer/v1/orders/" + orderNo + "/cancel", "{\"reason\":\"oops\"}");
         assertThat(r.statusCode()).as(r.body()).isEqualTo(204);
-        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+        // 售后单异步建立：建好之前查询抛 EmptyResultDataAccessException，等待期间忽略（S8 门禁前发现的不稳定，断言不变）
+        await().atMost(Duration.ofSeconds(30)).ignoreExceptions().untilAsserted(() -> {
             assertThat(column("SELECT status FROM aftersale_order WHERE order_no = ?", orderNo))
                     .isEqualTo("REFUNDED");
             assertThat(column("SELECT status FROM trade_order WHERE order_no = ?", orderNo))
