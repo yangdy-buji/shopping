@@ -63,13 +63,29 @@ final class CategoryIndex {
         return id == null ? Optional.empty() : Optional.ofNullable(leaves.get(id));
     }
 
-    /** 给 AI 的类目清单（id|路径，每行一个，按 id）。 */
+    /**
+     * 给 AI 的类目清单（序号|路径，每行一个，按类目 id 排序，序号从 1 起）。不发真实类目 id：雪花 id 是 19 位数字，会被网关的个人信息守卫当成卡号拦下
+     * （dev 核对发现，platform-spi #634）；AI 回答序号，{@link #bySeq} 换回类目。
+     */
     String promptList() {
         StringBuilder sb = new StringBuilder();
-        leaves.values().stream()
-                .sorted(java.util.Comparator.comparingLong(Info::id))
-                .forEach(i -> sb.append(i.id()).append('|').append(i.path()).append('\n'));
+        List<Info> ordered = ordered();
+        for (int k = 0; k < ordered.size(); k++) {
+            sb.append(k + 1).append('|').append(ordered.get(k).path()).append('\n');
+        }
         return sb.toString().strip();
+    }
+
+    /** 序号（{@link #promptList} 里的行号，从 1 起）对应的叶子类目。 */
+    Optional<Info> bySeq(long seq) {
+        List<Info> ordered = ordered();
+        return seq >= 1 && seq <= ordered.size() ? Optional.of(ordered.get((int) seq - 1)) : Optional.empty();
+    }
+
+    private List<Info> ordered() {
+        return leaves.values().stream()
+                .sorted(java.util.Comparator.comparingLong(Info::id))
+                .toList();
     }
 
     /** 类目或其祖先在集合里（「含子类目」）。 */

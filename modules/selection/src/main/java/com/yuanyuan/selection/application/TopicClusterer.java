@@ -290,7 +290,7 @@ class TopicClusterer {
                 terms.add(name);
             }
             long cat = t.path("categoryId").asLong(0);
-            Long categoryId = categories.leaf(cat).map(CategoryIndex.Info::id).orElse(null);
+            Long categoryId = categories.bySeq(cat).map(CategoryIndex.Info::id).orElse(null);
             String desc = t.path("sampleDesc").asString("").strip();
             if (desc.length() > 500 || TextGuards.looksLikePii(desc)) {
                 desc = "";
