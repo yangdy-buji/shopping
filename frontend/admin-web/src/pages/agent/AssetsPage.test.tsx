@@ -51,10 +51,10 @@ describe("素材库", () => {
     fireEvent.change(within(dialog).getByLabelText("授权依据"), { target: { value: "Supplier agreement allows social" } });
     fireEvent.click(within(dialog).getByRole("button", { name: /保\s*存/ }));
     // 二次确认前不提交
-    const confirm = await screen.findByText("确认修改授权范围？");
+    expect((await screen.findAllByText("确认修改授权范围？")).length).toBeGreaterThan(0);
     expect(calls.some((c) => c.method === "PUT")).toBe(false);
-    const confirmDialog = confirm.closest(".ant-modal-content, .ant-modal-confirm") as HTMLElement;
-    fireEvent.click(within(confirmDialog).getByRole("button", { name: "确认修改" }));
+    const okButtons = await screen.findAllByRole("button", { name: "确认修改" });
+    fireEvent.click(okButtons[okButtons.length - 1]);
     await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
     expect(calls.find((c) => c.method === "PUT")!.body).toEqual({
       licenseScopes: ["SITE", "SOCIAL_ORGANIC"],
