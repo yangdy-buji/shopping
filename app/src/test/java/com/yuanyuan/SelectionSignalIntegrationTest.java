@@ -174,6 +174,12 @@ class SelectionSignalIntegrationTest {
         assertThat(yt.compliance()).isEqualTo("OFFICIAL_API");
         assertThat(yt.capabilities()).containsExactly("TIME_SERIES", "VERIFY");
         assertThat(view("memory").compliance()).isEqualTo("LICENSED_VENDOR");
+        // 包的类与私有依赖不在平台类加载器上（只经运行时调用）
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> Class.forName(
+                        "com.yuanyuan.plugin.trendyoutube.YoutubeTrendSource",
+                        false,
+                        getClass().getClassLoader()))
+                .isInstanceOf(ClassNotFoundException.class);
     }
 
     @Test
