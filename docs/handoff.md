@@ -128,7 +128,7 @@
   - **dev 核对**：合并部署后跑 `python3 -u scripts/demo/platform-spi/supply_cj.py --fast-label`（结果补在这里与 `docs/demos/platform-spi/`）；S8 已合并，脚本经承运商映射接口登记 USPS → USPS 后核对到买家侧已发货。
   - **待 CJ 沙箱账号到位后复演（用户待办）**：开通 CJ 沙箱账号 1 个（dev）、预发与生产各 1 个正式账号（每个 webhook 主题只能登记一个回调，预发账号每月需一笔小额交易防 `1600014` 停用）；复演步骤见 runbook，顺带实测 DISPUTE status 写法、ORDER 报文的 orderStatus 与订单 id 变化时是否带原 id、LOGISTIC 换运单号时是否带旧号、重复单号 `1603003` 的回显形态、`order/list` 能否按 orderNumber 查、缺货拦截的原因码。复演前只记「对 cj-mock 通过」。
   - **遗留**：①对账只按采购单的一个供应商订单号查，拆出的第二个子单只经 webhook 得知（#362）；②令牌桶是进程内的，web / worker 多副本各算一份，Redis 共享预算等统一计量卡 R7（#365）；③`supply_supplier_order.status` 现在可能是 `REPLACED`（不在 `SupplierOrderStatus` 枚举里），S8 / S9 读这一列不要直接 `valueOf`。
-- **S3c 采购单运费预询价**（2026-11-20，PR #S3CPR，设计变更 platform-spi #348、#349，解决 #368）：提交循环在首次提交前对声明 `FREIGHT_QUOTE` 的提供方（CJ）预询运费，选最慢 ≤ 10 天里最便宜的方式并指定给下单；预期总额 = 货款 + 运费，上限 = 货款 ×1.05 + 运费上限（预询 + max(10%, 1 美元)）；付款前 CJ 待付款订单给出应付拆分，货款与运费分开判定，运费超容差开 PRICE_ABOVE_MAX（原因码 FREIGHT_ABOVE_MAX）不付款。人工供应商不支持预询价，行为不变。契约不升版本（`SupplierOrderView.cost` 语义细化 + 货源 TCK 新用例）。
+- **S3c 采购单运费预询价**（2026-11-20，PR #123，设计变更 platform-spi #348、#349，解决 #368）：提交循环在首次提交前对声明 `FREIGHT_QUOTE` 的提供方（CJ）预询运费，选最慢 ≤ 10 天里最便宜的方式并指定给下单；预期总额 = 货款 + 运费，上限 = 货款 ×1.05 + 运费上限（预询 + max(10%, 1 美元)）；付款前 CJ 待付款订单给出应付拆分，货款与运费分开判定，运费超容差开 PRICE_ABOVE_MAX（原因码 FREIGHT_ABOVE_MAX）不付款。人工供应商不支持预询价，行为不变。契约不升版本（`SupplierOrderView.cost` 语义细化 + 货源 TCK 新用例）。
   - **上线前配置**：可选 sys_config `supply.po.freight-overrun`（0.10）、`supply.po.freight-overrun-min`（1.00）、`supply.po.freight-max-days`（10）；部署配置 `CJ_LOGISTIC_NAME` 非空时 CJ 报价只返回该方式。
   - **dev 核对**：S3CDEVCHECK
   - **请总控确认**：契约语义细化——`SupplierOrderView.cost` 在待付款时可给应付拆分（合计等于应付），没有升契约版本（升 1.1 要改 `SupplyModelTest` 的版本断言）。遗留：预询后、首次提交前改址不重新询价（付款前判定兜底）。
