@@ -4,9 +4,21 @@ import { canonical, sign, type RenderParams } from "@/lib/post-template";
 import { GET } from "./route";
 
 const rendered = vi.hoisted(() => [] as Array<{ width: number; height: number }>);
+/** 把 JSX 树里的函数组件都执行一遍（next/og 真正渲染时也会执行），返回展开后的元素。 */
+const expand = vi.hoisted(() => {
+  const walk = (el: unknown): unknown => {
+    if (Array.isArray(el)) return el.map(walk);
+    if (!el || typeof el !== "object" || !("type" in el)) return el;
+    const e = el as { type: unknown; props: { children?: unknown } };
+    if (typeof e.type === "function") return walk((e.type as (p: unknown) => unknown)(e.props));
+    return { ...e, props: { ...e.props, children: walk(e.props?.children) } };
+  };
+  return walk;
+});
 vi.mock("next/og", () => ({
   ImageResponse: class extends Response {
-    constructor(_el: unknown, opts: { width: number; height: number }) {
+    constructor(el: unknown, opts: { width: number; height: number }) {
+      expand(el);
       super(new Uint8Array([137, 80, 78, 71]), { headers: { "content-type": "image/png" } });
       rendered.push({ width: opts.width, height: opts.height });
     }
@@ -56,4 +68,28 @@ describe("GET /api/internal/post-template/[template]", () => {
   it("比例不认识 400", async () => {
     expect((await call({ template: "collage", ratio: "3:1", title: "t", sub: "", exp: exp(), images: [] })).status).toBe(400);
   });
+});
+
+describe("模板渲染（拉图）", () => {
+  beforeEach(() => {
+    rendered.length = 0;
+    vi.stubEnv("GROWTH_RENDER_KEY", KEY);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/jpeg" } })),
+    );
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+  const exp = () => Math.floor(Date.now() / 1000) + 300;
+  for (const template of ["collage", "main-title", "price-badge"]) {
+    it(`${template} 带图出图`, async () => {
+      const images = template === "collage" ? ["https://img.example.test/a.jpg", "https://img.example.test/b.jpg", "https://img.example.test/c.jpg"] : ["https://img.example.test/a.jpg"];
+      const res = await call({ template, ratio: "1:1", title: "A very long title that goes on and on for the template", sub: "$9.99", exp: exp(), images });
+      expect(res.status).toBe(200);
+      expect(rendered.at(-1)).toEqual({ width: 1080, height: 1080 });
+    });
+  }
 });

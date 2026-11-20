@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { calls, renderPage, serve } from "../../test-utils";
+import { calls, lastDialog, renderPage, serve } from "../../test-utils";
 import { composedLength } from "./PostEditorPage";
 import { highlight } from "./growthApi";
 import { PostEditorPage } from "./PostEditorPage";
@@ -117,5 +117,78 @@ describe("工具函数", () => {
       { text: "bc", hit: true },
       { text: "def", hit: false },
     ]);
+  });
+});
+
+describe("检查、审核与排期", () => {
+  beforeEach(() => {
+    calls.length = 0;
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  const reviewer = { path: "/api/admin/v1/session", body: { accountId: "3", permissions: ["*"] } };
+  const base = [
+    { path: "/api/admin/v1/growth/status", body: { enabled: true, aiCreative: true, renderAvailable: true } },
+    { path: "/api/admin/v1/growth/accounts", body: [{ accountId: "31", platform: "X", handle: "vsmall", status: "ACTIVE", warmingUp: true, version: 0 }] },
+  ];
+
+  it("草稿：检查、出图、提交审核、归档", async () => {
+    serve(
+      { method: "POST", path: "/api/admin/v1/growth/posts/1/check", body: { passed: true, issues: [] } },
+      { method: "POST", path: "/api/admin/v1/growth/posts/1/variants/11/render", body: { assetId: "77", width: 1080, height: 1080 } },
+      { method: "POST", path: "/api/admin/v1/growth/posts/1/submit", body: { ...post, status: "IN_REVIEW", version: 4 } },
+      { method: "POST", path: "/api/admin/v1/growth/posts/1/archive", body: { ...post, status: "ARCHIVED", version: 5 } },
+      reviewer,
+      ...base,
+      { path: "/api/admin/v1/growth/posts/1", body: { ...post, issues: [{ code: "STOCK_TOO_LOW", start: -1, end: -1, messageKey: "k", message: "库存不足" }] } },
+    );
+    renderPage(<PostEditorPage postId="1" />);
+    expect(await screen.findByText("库存不足")).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: "模板出图" })[0]);
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/render"))).toBe(true));
+    expect(await screen.findByText(/素材 77/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "自动检查" }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/check"))).toBe(true));
+    fireEvent.change(screen.getByLabelText("统一发布时间"), { target: { value: "2026-12-01T09:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "提交审核" }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/submit"))).toBe(true));
+    expect(calls.find((c) => c.path.endsWith("/submit"))?.body).toMatchObject({ version: 3 });
+    fireEvent.click(await screen.findByRole("button", { name: /归\s?档/ }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/archive"))).toBe(true));
+  });
+
+  it("待审核：驳回须填原因，审核通过", async () => {
+    const inReview = { ...post, status: "IN_REVIEW", reviewNote: "old note" };
+    serve(
+      { method: "POST", path: "/api/admin/v1/growth/posts/1/reject", body: { ...post, status: "DRAFT", version: 4 } },
+      { method: "POST", path: "/api/admin/v1/growth/posts/1/approve", body: { ...post, status: "SCHEDULED", version: 4 } },
+      reviewer,
+      ...base,
+      { path: "/api/admin/v1/growth/posts/1", body: inReview },
+    );
+    renderPage(<PostEditorPage postId="1" />);
+    expect(await screen.findByText(/old note/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /驳\s?回/ }));
+    const dialog = await lastDialog();
+    fireEvent.change(within(dialog).getByLabelText("驳回原因"), { target: { value: "tone" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /驳\s?回/ }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/reject"))).toBe(true));
+    expect(calls.find((c) => c.path.endsWith("/reject"))?.body).toMatchObject({ note: "tone", version: 3 });
+  });
+
+  it("已排期：改排期；操作失败时提示并刷新", async () => {
+    serve(
+      { method: "POST", path: "/api/admin/v1/growth/posts/1/schedule", status: 409, body: { code: "GRW_VERSION_CONFLICT", message: "conflict" } },
+      reviewer,
+      ...base,
+      { path: "/api/admin/v1/growth/posts/1", body: { ...post, status: "SCHEDULED", scheduledAt: "2026-12-01T17:00:00Z" } },
+    );
+    renderPage(<PostEditorPage postId="1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "改排期" }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/schedule"))).toBe(true));
+    await waitFor(() => expect(calls.filter((c) => c.path === "/api/admin/v1/growth/posts/1").length).toBeGreaterThan(1));
   });
 });
