@@ -35,7 +35,10 @@ public final class SharedMySql extends MySQLContainer {
                         "--skip-log-bin",
                         "--innodb-flush-log-at-trx-commit=0",
                         "--sync-binlog=0",
-                        "--innodb-doublewrite=OFF");
+                        "--innodb-doublewrite=OFF")
+                // 启动失败重试、就绪等待 2 分钟（platform-spi #388：Colima ssh 端口转发偶发超时）
+                .withStartupAttempts(SharedContainers.STARTUP_ATTEMPTS)
+                .withStartupTimeout(SharedContainers.STARTUP_TIMEOUT);
     }
 
     private static final AtomicInteger SEQ = new AtomicInteger();

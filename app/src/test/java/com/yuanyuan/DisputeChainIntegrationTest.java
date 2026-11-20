@@ -42,6 +42,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisConnectionDetails;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -114,11 +115,8 @@ class DisputeChainIntegrationTest {
         }
 
         @Bean
-        @ServiceConnection(name = "redis")
-        GenericContainer<?> redis() {
-            return new GenericContainer<>("redis:7.4-alpine")
-                    .withCommand("redis-server", "--notify-keyspace-events", "Egx")
-                    .withExposedPorts(6379);
+        DataRedisConnectionDetails redis() {
+            return SharedContainers.redis();
         }
 
         /** 记录 reverse 调用（降级估算的订单没有真实税务交易可冲），其余委托真实实现。 */

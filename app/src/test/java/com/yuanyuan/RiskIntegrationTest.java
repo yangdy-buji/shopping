@@ -73,7 +73,8 @@ class RiskIntegrationTest {
         GenericContainer<?> redis() {
             return new GenericContainer<>("redis:7.4-alpine")
                     .withCommand("redis-server", "--notify-keyspace-events", "Egx")
-                    .withExposedPorts(6379);
+                    .withExposedPorts(6379)
+                    .withStartupAttempts(SharedContainers.STARTUP_ATTEMPTS);
         }
 
         @Bean

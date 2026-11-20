@@ -7,7 +7,10 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisConnectionDetails;
+import org.springframework.test.context.DynamicPropertyRegistry;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.images.builder.ImageFromDockerfile;
@@ -29,7 +32,18 @@ import org.testcontainers.utility.DockerImageName;
  *
  * <p>各依赖的隔离：stripe-mock 无状态；easypost-mock 的对象 id、运单号随机或带时间戳，测试按自己建的运单查询；MinIO 各测试类用自己的
  * bucket（凭证相同）；Mailpit 按上面清空，测试按收件人查询。不共享的：paypal-mock（各类的 client / webhook id 不同，且投递记录是全局列表）、
- * 暂停 stripe-mock 做故障演练的 TaxEngineIntegrationTest（暂停共享容器会波及别的类）、Redis（上下文的 Bean，随上下文关闭，不累积）。
+ * 暂停 stripe-mock 做故障演练的 TaxEngineIntegrationTest（暂停共享容器会波及别的类）。
+ *
+ * <p>Redis（platform-spi #388）：整个 JVM 一个 redis 容器，{@link #redis()} 每调用一次分配一个新的 database 编号（单调递增、不复用，容器以
+ * {@code --databases 1024} 启动，用尽直接报错），测试上下文用 {@code @Bean DataRedisConnectionDetails redis()} 返回它（替代原来的
+ * {@code @ServiceConnection} 容器 Bean：ServiceConnection 的连接信息固定 0 号库）。不用「启动时 FLUSHDB」：上一个上下文在下一个启动之后才被缓存
+ * 淘汰（spring.properties 缓存 1 个），期间它的后台调度仍在写，嵌套测试类还会复用缓存的上下文，清空会抹掉它们的会话与计数。按 database 隔离的有：限流与风控计数、OTP、幂等键、会话（Spring Session 按连接工厂的
+ * database 订阅 {@code __keyevent@<db>__:*} 与会话事件频道）；ShedLock 用 JDBC，本就按库隔离。pub/sub 不分库：进程内缓存失效广播
+ * {@code shop:cache-evict:*} 会送达所有存活的上下文，回调只是清本地缓存（DisplayPriceCache、PreviewCache），多清一次只会回源读自己的库，不影响结果。
+ * 仍用独占 redis 容器的：RiskIntegrationTest（{@code CLIENT PAUSE ... ALL} 会冻住所有上下文）、RedisManagedModeIntegrationTest
+ * （{@code rename-command CONFIG}）、RedisSlowAtStartup / RedisDownAtStartup（经 TCP 代理、断开或看 {@code PUBSUB CHANNELS}）。
+ *
+ * <p>所有共享容器启动失败重试 3 次、就绪等待 2 分钟（platform-spi #388）：Colima 的 ssh 端口转发偶发「Timed out waiting for container port to open」。
  */
 public final class SharedContainers {
 
@@ -38,15 +52,25 @@ public final class SharedContainers {
     public static final String MINIO_IMAGE = "alpine/minio:RELEASE.2025-10-15T17-29-55Z";
     public static final String MINIO_USER = "minio-test";
     public static final String MINIO_PASSWORD = "minio-test-secret";
+    public static final String REDIS_IMAGE = "redis:7.4-alpine";
+    public static final int REDIS_DATABASES = 1024;
+
+    /** 共享容器启动失败的重试次数与就绪等待（Colima ssh 端口转发偶发超时）。 */
+    static final int STARTUP_ATTEMPTS = 3;
+
+    static final Duration STARTUP_TIMEOUT = Duration.ofMinutes(2);
 
     @SuppressWarnings("resource")
-    private static final GenericContainer<?> STRIPE_MOCK =
-            new GenericContainer<>(STRIPE_MOCK_IMAGE).withExposedPorts(12111).waitingFor(Wait.forListeningPort());
+    private static final GenericContainer<?> STRIPE_MOCK = new GenericContainer<>(STRIPE_MOCK_IMAGE)
+            .withExposedPorts(12111)
+            .waitingFor(Wait.forListeningPort().withStartupTimeout(STARTUP_TIMEOUT))
+            .withStartupAttempts(STARTUP_ATTEMPTS);
 
     @SuppressWarnings("resource")
     private static final GenericContainer<?> MAILPIT = new GenericContainer<>(MAILPIT_IMAGE)
             .withExposedPorts(1025, 8025)
-            .waitingFor(Wait.forHttp("/livez").forPort(8025));
+            .waitingFor(Wait.forHttp("/livez").forPort(8025).withStartupTimeout(STARTUP_TIMEOUT))
+            .withStartupAttempts(STARTUP_ATTEMPTS);
 
     @SuppressWarnings("resource")
     private static final GenericContainer<?> EASYPOST_MOCK = new GenericContainer<>(new ImageFromDockerfile(
@@ -54,7 +78,8 @@ public final class SharedContainers {
                     .withFileFromPath(
                             ".", Path.of("../deploy/docker/easypost-mock").toAbsolutePath()))
             .withExposedPorts(12112)
-            .waitingFor(Wait.forHttp("/_mock/health"));
+            .waitingFor(Wait.forHttp("/_mock/health").withStartupTimeout(STARTUP_TIMEOUT))
+            .withStartupAttempts(STARTUP_ATTEMPTS);
 
     @SuppressWarnings("resource")
     private static final GenericContainer<?> TREND_MOCK = new GenericContainer<>(
@@ -62,7 +87,8 @@ public final class SharedContainers {
                             .withFileFromPath(
                                     ".", Path.of("../deploy/docker/trend-mock").toAbsolutePath()))
             .withExposedPorts(12117)
-            .waitingFor(Wait.forHttp("/_mock/health"));
+            .waitingFor(Wait.forHttp("/_mock/health").withStartupTimeout(STARTUP_TIMEOUT))
+            .withStartupAttempts(STARTUP_ATTEMPTS);
 
     @SuppressWarnings("resource")
     private static final GenericContainer<?> MINIO = new GenericContainer<>(MINIO_IMAGE)
@@ -70,7 +96,27 @@ public final class SharedContainers {
             .withEnv("MINIO_ROOT_USER", MINIO_USER)
             .withEnv("MINIO_ROOT_PASSWORD", MINIO_PASSWORD)
             .withExposedPorts(9000)
-            .waitingFor(Wait.forHttp("/minio/health/live").forPort(9000));
+            .waitingFor(Wait.forHttp("/minio/health/live").forPort(9000).withStartupTimeout(STARTUP_TIMEOUT))
+            .withStartupAttempts(STARTUP_ATTEMPTS);
+
+    /** 不落盘（--save "" 、不开 AOF）；keyspace 通知同 compose（会话索引清理依赖过期 / 删除事件）。 */
+    @SuppressWarnings("resource")
+    private static final GenericContainer<?> REDIS = new GenericContainer<>(REDIS_IMAGE)
+            .withCommand(
+                    "redis-server",
+                    "--notify-keyspace-events",
+                    "Egx",
+                    "--databases",
+                    String.valueOf(REDIS_DATABASES),
+                    "--save",
+                    "",
+                    "--appendonly",
+                    "no")
+            .withExposedPorts(6379)
+            .waitingFor(Wait.forListeningPort().withStartupTimeout(STARTUP_TIMEOUT))
+            .withStartupAttempts(STARTUP_ATTEMPTS);
+
+    private static final AtomicInteger REDIS_DB = new AtomicInteger();
 
     private SharedContainers() {}
 
@@ -97,6 +143,61 @@ public final class SharedContainers {
     /** MinIO（端口 9000，凭证 {@link #MINIO_USER} / {@link #MINIO_PASSWORD}）；各测试类用自己的 bucket。 */
     public static GenericContainer<?> minio() {
         return new Handle(MINIO, null);
+    }
+
+    /**
+     * 共享 Redis 上一个新的 database（编号不复用）。测试上下文里写 {@code @Bean DataRedisConnectionDetails redis() { return SharedContainers.redis(); }}；
+     * 用 {@code @DynamicPropertySource} 注册连接的测试类用 {@link RedisDatabase#register(DynamicPropertyRegistry)}。容器在第一次取连接信息时才启动。
+     */
+    public static RedisDatabase redis() {
+        int db = REDIS_DB.getAndIncrement();
+        if (db >= REDIS_DATABASES) {
+            throw new IllegalStateException("共享 Redis 的 database 已用尽（" + REDIS_DATABASES + "）：调大 REDIS_DATABASES");
+        }
+        return new RedisDatabase(db);
+    }
+
+    private static GenericContainer<?> started(GenericContainer<?> server) {
+        synchronized (server) {
+            if (!server.isRunning()) {
+                server.start();
+            }
+        }
+        return server;
+    }
+
+    /** 共享 Redis 上的一个 database：作 Spring Boot 的 Redis 连接信息 Bean，或注册成 spring.data.redis.* 属性。 */
+    public static final class RedisDatabase implements DataRedisConnectionDetails {
+
+        private final int database;
+
+        private RedisDatabase(int database) {
+            this.database = database;
+        }
+
+        public int database() {
+            return database;
+        }
+
+        public String host() {
+            return started(REDIS).getHost();
+        }
+
+        public int port() {
+            return started(REDIS).getMappedPort(6379);
+        }
+
+        @Override
+        public Standalone getStandalone() {
+            return Standalone.of(host(), port(), database);
+        }
+
+        /** 注册 spring.data.redis.host / port / database（取值时才启动容器）。 */
+        public void register(DynamicPropertyRegistry registry) {
+            registry.add("spring.data.redis.host", this::host);
+            registry.add("spring.data.redis.port", this::port);
+            registry.add("spring.data.redis.database", this::database);
+        }
     }
 
     private static void clearMailpit(GenericContainer<?> server) {
@@ -136,11 +237,7 @@ public final class SharedContainers {
 
         @Override
         public synchronized void start() {
-            synchronized (server) {
-                if (!server.isRunning()) {
-                    server.start();
-                }
-            }
+            started(server);
             if (!started) {
                 started = true;
                 if (onFirstStart != null) {

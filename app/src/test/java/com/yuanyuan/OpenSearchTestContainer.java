@@ -23,7 +23,9 @@ public final class OpenSearchTestContainer {
             .waitingFor(Wait.forHttp("/_cluster/health?wait_for_status=yellow&timeout=1s")
                     .forPort(9200)
                     .forStatusCode(200)
-                    .withStartupTimeout(Duration.ofMinutes(3)));
+                    .withStartupTimeout(Duration.ofMinutes(3)))
+            // 启动失败重试（platform-spi #388：Colima ssh 端口转发偶发超时）
+            .withStartupAttempts(SharedContainers.STARTUP_ATTEMPTS);
 
     private OpenSearchTestContainer() {}
 
