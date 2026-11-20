@@ -152,7 +152,7 @@ class PostViews {
                 PlatformRules.composedLength(p, v.text(), tags, v.linkUrl()));
     }
 
-    /** 后台预览地址：外部原图用原地址；自有存储的公开前缀用公开地址，私有对象用 10 分钟签名地址。不存在或取不到为空。 */
+    /** 后台预览地址：自有存储的公开前缀（含已转存的外部图片，G1b）用公开地址，私有对象用 10 分钟签名地址；尚未转存的外部图片用原地址。取不到为空。 */
     String previewUrl(long assetId) {
         try {
             AssetView a = assets.get(assetId);
@@ -163,24 +163,18 @@ class PostViews {
     }
 
     String objectUrl(AssetView a) {
-        if (a.sourceUrl() != null && !a.sourceUrl().isBlank()) {
-            return a.sourceUrl();
-        }
-        if (a.s3Key() == null) {
-            return null;
-        }
         ObjectStorage s = storage.getIfAvailable();
-        if (s == null) {
-            return null;
-        }
-        try {
-            if (ObjectStorage.PUBLIC_PREFIXES.stream().anyMatch(a.s3Key()::startsWith)) {
-                return s.publicUrl(a.s3Key());
+        if (a.s3Key() != null && s != null) {
+            try {
+                if (ObjectStorage.PUBLIC_PREFIXES.stream().anyMatch(a.s3Key()::startsWith)) {
+                    return s.publicUrl(a.s3Key());
+                }
+                return s.presignGet(a.s3Key(), Duration.ofMinutes(10)).url();
+            } catch (RuntimeException e) {
+                // 取不到对象地址时退回原地址
             }
-            return s.presignGet(a.s3Key(), Duration.ofMinutes(10)).url();
-        } catch (RuntimeException e) {
-            return null;
         }
+        return a.sourceUrl() == null || a.sourceUrl().isBlank() ? null : a.sourceUrl();
     }
 
     static Instant instant(LocalDateTime t) {

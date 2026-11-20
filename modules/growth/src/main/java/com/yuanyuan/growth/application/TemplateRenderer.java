@@ -26,7 +26,6 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
@@ -39,9 +38,9 @@ import org.springframework.stereotype.Component;
 /**
  * 模板出图（平台 SPI 计划 G2 步骤 3，待定 G2-1 推荐方案）：平台不加 HTML 转图片的依赖，由买家站 Next.js 自带的 next/og 渲染。
  * 后端用共享密钥签名（{@link RenderSignature}，5 分钟内有效）后经买家站内网地址取 PNG（只走内网，网关对公网屏蔽 /api/internal/），
- * 存对象存储私有前缀 {@code growth/render/<yyyy>/<MM>/<id>.png}，登记为 OWN 素材（授权全部范围）。
+ * 存对象存储公开前缀 {@code assets/<sha256>.png}（与素材库转存同一约定，G1b），登记为 OWN 素材（授权全部范围）。
  *
- * <p>图片只取变体里社媒可用的素材；外部原图用原地址（素材外部转存尚未做，platform-spi #707），自有存储对象用短时签名地址。
+ * <p>图片只取变体里社媒可用的素材；已转存的用对象地址，尚未转存的外部图片用原地址。
  * 买家站拉图失败时用占位底色出图，不让整张失败。
  */
 @Component
@@ -137,16 +136,15 @@ class TemplateRenderer {
         URI uri = URI.create(settings.buyerInternalUrl() + "/api/internal/post-template/" + template + "?" + q);
         byte[] png = fetch(uri);
         int[] wh = RenderSignature.size(cmd.ratio());
-        long imageId = System.nanoTime();
-        String key = "growth/render/" + clock.instant().atZone(ZoneOffset.UTC).getYear() + "/"
-                + String.format("%02d", clock.instant().atZone(ZoneOffset.UTC).getMonthValue()) + "/" + p.id() + "-"
-                + Long.toString(imageId, 36) + ".png";
+        String sha = sha256(png);
+        // 公开前缀 assets/ 按内容寻址（与素材库转存同一约定，G1b platform-spi #732）：发布服务可直接取公开地址
+        String key = "assets/" + sha + ".png";
         s.put(key, "image/png", png);
         AssetView a = assets.register(new RegisterAssetCommand(
                 "IMAGE",
                 null,
                 key,
-                sha256(png),
+                sha,
                 wh[0],
                 wh[1],
                 AssetApi.SOURCE_OWN,
