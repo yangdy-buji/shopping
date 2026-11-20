@@ -141,3 +141,6 @@
 ## 平台 SPI S6（2026-11-19，变更 platform-spi #380、#382）
 - `AftersaleRefunded` / `AftersaleReshipped` 带售后单原因码 `reasonCode`（供应链判定供应商责任生成索赔草稿）。
 - 退货仓（`ReturnFlow.setupReturn`）：原发货仓是供应商虚拟仓（`WarehouseBrief.type = SUPPLIER`）时改用卖家默认平台仓（`WarehouseAdminApi.listWarehouses` 的 isDefault、非虚拟仓、ACTIVE），地址快照与面单目的地随之改；只在虚拟仓时才查仓库列表。退回发件人路径未改（直发包裹回到供应商，留给 S9）。测试 app `DropshipFulfillmentIntegrationTest`。
+
+## 平台 SPI 计划 X4：上架后复盘的只读 api（2026-11-20，变更 platform-spi #661）
+- `api/AftersaleStatsApi.byOffer(offerIds, from, to)`（实现 `application/AftersaleStatsService`，JdbcClient 只读 aftersale_order × aftersale_item）：申请时间 UTC [from, to)（≤ 92 天、≤ 200 个 offer）；有效售后单 = 非 REJECTED、非未退款即关闭；退货 = RETURN_REFUND，未收到货 = 原因 NOT_RECEIVED，纠纷 = 申请平台介入或转过客服工单；退款 = 退款成功单的行同意（验收）金额。调用方：selection（复盘的退货率、纠纷率）。

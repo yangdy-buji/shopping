@@ -55,3 +55,6 @@
 - 不存 IP、UA、完整来源地址与逐条点击明细；日志不写匿名 id 以外的标识
 - 不把触点与归因同步给第三方（PostHog 等走 K2 的先同意制）；发给分析服务的属性只能来自 `FunnelEvents` 白名单并经 `EventPropertyGuard`，不得加姓名、邮箱、电话、地址、邮编
 - 不访问其他模块的表与内部包
+
+## 平台 SPI 计划 X4：上架后复盘的只读 api（2026-11-20，变更 platform-spi #661）
+- `ProductTrafficApi` 追加 `channelsByOffers(offerIds, from, to)`（`ana_order_offer` × LAST_NON_DIRECT，按来源四元组汇总权重和与收入；没有归因行的子单记 direct）与 `shortLinkClicksForFamilies(familyIds, from, to)`（商品详情页短链点击，按款）；≤ 500 个 id、区间 ≤ 92 天。调用方：selection 复盘（渠道与帖子、流量参考）。按商品的漏斗（曝光、详情页访问、加购）仍没有：K2 的漏斗经 PostHog 只到全站。
