@@ -59,7 +59,7 @@ class GrowthPublishAdminControllerTest {
     static String perm(String method) {
         for (Method m : GrowthPublishAdminController.class.getDeclaredMethods()) {
             if (m.getName().equals(method)) {
-                return m.getAnnotation(RequirePermission.class).value();
+                return m.getAnnotation(RequirePermission.class).value()[0];
             }
         }
         throw new AssertionError(method);

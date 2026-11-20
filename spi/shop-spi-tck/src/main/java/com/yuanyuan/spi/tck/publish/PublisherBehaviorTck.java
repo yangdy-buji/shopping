@@ -13,6 +13,7 @@ import com.yuanyuan.spi.publish.ExternalPostRef;
 import com.yuanyuan.spi.publish.MediaItem;
 import com.yuanyuan.spi.publish.Platform;
 import com.yuanyuan.spi.publish.PostMetrics;
+import com.yuanyuan.spi.publish.PublishCapability;
 import com.yuanyuan.spi.publish.PublishOutcome;
 import com.yuanyuan.spi.publish.PublishProfileValidator;
 import com.yuanyuan.spi.publish.PublishReasons;
@@ -207,7 +208,11 @@ public interface PublisherBehaviorTck {
 
     @Test
     default void declaredMetricsPortReturnsNonNegativeNumbers() {
-        assumeTrue(publisher().metrics().isPresent(), "METRICS not declared");
+        if (publisher().metrics().isEmpty()) {
+            // 没提供端口就不能声明该能力（声明自洽另由 profileIsConsistentWithPorts 校验）；不算跳过
+            assertThat(publisher().profile().has(PublishCapability.METRICS)).isFalse();
+            return;
+        }
         assumeTrue(simulate(Scenario.OK));
         ExternalPostRef ref = refOf(publisher().publish(ctx(), sampleRequest(newKey())));
         Optional<PostMetrics> m = publisher().metrics().orElseThrow().metrics(ctx(), ref);
@@ -216,7 +221,11 @@ public interface PublisherBehaviorTck {
 
     @Test
     default void declaredDeletePortRemovesThePost() {
-        assumeTrue(publisher().delete().isPresent(), "DELETE not declared");
+        if (publisher().delete().isEmpty()) {
+            // 没提供端口就不能声明该能力（声明自洽另由 profileIsConsistentWithPorts 校验）；不算跳过
+            assertThat(publisher().profile().has(PublishCapability.DELETE)).isFalse();
+            return;
+        }
         assumeTrue(simulate(Scenario.OK));
         ExternalPostRef ref = refOf(publisher().publish(ctx(), sampleRequest(newKey())));
         publisher().delete().orElseThrow().delete(ctx(), ref);
@@ -227,7 +236,11 @@ public interface PublisherBehaviorTck {
 
     @Test
     default void declaredAccountLinkGivesALinkAndListsCoveredPlatforms() {
-        assumeTrue(publisher().accountLink().isPresent(), "ACCOUNT_LINK not declared");
+        if (publisher().accountLink().isEmpty()) {
+            // 没提供端口就不能声明该能力（声明自洽另由 profileIsConsistentWithPorts 校验）；不算跳过
+            assertThat(publisher().profile().has(PublishCapability.ACCOUNT_LINK)).isFalse();
+            return;
+        }
         assumeTrue(simulate(Scenario.OK));
         AccountLinkPort port = publisher().accountLink().orElseThrow();
         AccountLinkPort.ConnectLink link = port.connectLink(
