@@ -269,7 +269,9 @@ class SelectionReviewIntegrationTest {
         jdbc.sql(
                         "INSERT INTO offer (id, seller_id, shop_id, product_id, family_id, seller_sku, item_condition, sale_mode,"
                                 + " fulfillment_type, return_policy, status, content_review_status, created_via, version, created_at, updated_at)"
-                                + " VALUES (?, 1, 1, ?, ?, ?, 'NEW', 'IN_STOCK', 'PHYSICAL', '{}', 'ON_SHELF', 'APPROVED', 'AGENT', 0, ?, ?)")
+                                + " VALUES (?, 1, 1, ?, ?, ?, 'NEW', 'IN_STOCK', 'PHYSICAL',"
+                                + " '{\"returnable\":true,\"returnDays\":30,\"buyerPaysReturnShipping\":false,\"policyVersion\":\"v1\"}',"
+                                + " 'ON_SHELF', 'APPROVED', 'AGENT', 0, ?, ?)")
                 .params(offer, product, family, "SEL-" + decision, now, now)
                 .update();
         jdbc.sql(
@@ -346,6 +348,14 @@ class SelectionReviewIntegrationTest {
                 .orElseThrow();
     }
 
+    /** MySQL 的 JSON 列读回带空格，比对前按 Jackson 紧凑格式重写。 */
+    static String compact(String json) {
+        return tools.jackson.databind.json.JsonMapper.builder()
+                .build()
+                .readTree(json)
+                .toString();
+    }
+
     long count(String sql, Object... args) {
         return jdbc.sql(sql).params(args).query(Long.class).single();
     }
@@ -386,7 +396,7 @@ class SelectionReviewIntegrationTest {
         assertThat(reviews.generateDue()).isGreaterThanOrEqualTo(1);
         ReviewView card = cardOf(l);
         assertThat(card.period()).isEqualTo("D7");
-        String m = card.metricsJson();
+        String m = compact(card.metricsJson());
         // 销量与售后、货源、渠道、点击、评分逐项等于替身返回
         assertThat(m)
                 .contains(
@@ -618,7 +628,12 @@ class SelectionReviewIntegrationTest {
         assertThat(card.aiRecommendation()).isEqualTo("BOOST");
         assertThat(card.verdict()).isEqualTo("ABOVE");
 
-        ReviewView acted = reviews.act(new ActCommand(card.reviewId(), true, null, null, null, OPERATOR));
+        ReviewView acted;
+        try {
+            acted = reviews.act(new ActCommand(card.reviewId(), true, null, null, null, OPERATOR));
+        } catch (BizException e) {
+            throw new AssertionError("boost failed: " + e.details(), e);
+        }
         assertThat(acted.humanAction()).isEqualTo("ADOPTED");
         assertThat(acted.actionStatus()).isEqualTo("DONE");
         assertThat(count("SELECT COUNT(*) FROM grw_post WHERE request_id = ?", "review:" + card.reviewId()))
@@ -669,7 +684,7 @@ class SelectionReviewIntegrationTest {
         OFFER_EVENTS.clear();
         ReviewView acted = reviews.act(new ActCommand(card.reviewId(), true, "退货太多", null, null, OPERATOR));
         assertThat(acted.humanAction()).isEqualTo("ADOPTED");
-        assertThat(acted.actionResultJson()).contains("\"rollback\":\"onShelf\"");
+        assertThat(compact(acted.actionResultJson())).contains("\"rollback\":\"onShelf\"");
         assertThat(jdbc.sql("SELECT status FROM offer WHERE id = ?")
                         .param(l.offerId())
                         .query(String.class)
@@ -717,7 +732,7 @@ class SelectionReviewIntegrationTest {
                 .isEqualTo("SEL_REVIEW_ADJUST_INVALID");
         ReviewView acted = reviews.act(new ActCommand(card.reviewId(), true, null, null, null, OPERATOR));
         assertThat(acted.actionStatus()).isEqualTo("DONE");
-        assertThat(acted.actionResultJson())
+        assertThat(compact(acted.actionResultJson()))
                 .contains("\"title\":\"X4 ADJUST Lamp\"")
                 .contains("submissionId");
         assertThat(count(

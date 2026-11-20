@@ -185,10 +185,10 @@ public final class ScoreModel {
     public record SupplierRecord(long orders, BigDecimal stockoutRate, BigDecimal disputeRate) {}
 
     /** 缺货率达到这个值时「历史可靠性」的缺货一半记 0 分。 */
-    static final double STOCKOUT_RATE_CAP = 0.20;
+    static final BigDecimal STOCKOUT_RATE_CAP = new BigDecimal("0.20");
 
     /** 纠纷率达到这个值时「历史可靠性」的纠纷一半记 0 分。 */
-    static final double DISPUTE_RATE_CAP = 0.10;
+    static final BigDecimal DISPUTE_RATE_CAP = new BigDecimal("0.10");
 
     public static Score score(Inputs in, ScoreWeights w) {
         List<Dimension> dims = new ArrayList<>();
@@ -274,8 +274,8 @@ public final class ScoreModel {
                     args("stock", in.stock(), "days", in.fastestMaxDays()));
         }
         double reliability = 1
-                - 0.5 * clamp01(h.stockoutRate().doubleValue() / STOCKOUT_RATE_CAP)
-                - 0.5 * clamp01(h.disputeRate().doubleValue() / DISPUTE_RATE_CAP);
+                - 0.5 * clamp01(h.stockoutRate().doubleValue() / STOCKOUT_RATE_CAP.doubleValue())
+                - 0.5 * clamp01(h.disputeRate().doubleValue() / DISPUTE_RATE_CAP.doubleValue());
         return new Dimension(
                 ScoreWeights.SUPPLY,
                 pct(0.35 * stock + 0.35 * delivery + 0.30 * reliability),

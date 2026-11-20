@@ -25,6 +25,8 @@ import tools.jackson.databind.node.ObjectNode;
 @Service
 class SelectionReviewService implements SelectionReviewApi {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(SelectionReviewService.class);
+
     static final int MAX_LIMIT = 200;
 
     private final ReviewRepository repo;
@@ -111,9 +113,15 @@ class SelectionReviewService implements SelectionReviewApi {
             String reason = e.code().equals(SelectionError.SEL_REVIEW_ACTION_FAILED.code())
                     ? String.valueOf(e.details().getOrDefault("reasonKey", e.code()))
                     : e.code();
+            log.warn("review action failed review={} reason={}", r.id(), reason);
             fail(r, reason, now);
             throw new BizException(SelectionError.SEL_REVIEW_ACTION_FAILED).withDetails(Map.of("reasonKey", reason));
         } catch (RuntimeException e) {
+            log.warn(
+                    "review action failed review={} error={}",
+                    r.id(),
+                    e.getClass().getSimpleName(),
+                    e);
             fail(r, "UNAVAILABLE", now);
             throw new BizException(SelectionError.SEL_REVIEW_ACTION_FAILED)
                     .withDetails(Map.of("reasonKey", "UNAVAILABLE"));

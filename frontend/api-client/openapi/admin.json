@@ -15294,6 +15294,39 @@
         ]
       }
     },
+    "/api/admin/v1/selection/ai-stats": {
+      "get": {
+        "operationId": "selectionAiStats",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "months",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 6
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiStatsView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "AI 采纳率与命中率（按月、按决策类型与建议，AI 与人工并排）与来源可信度",
+        "tags": [
+          "admin-selection"
+        ]
+      }
+    },
     "/api/admin/v1/selection/candidates/{candidateId}": {
       "get": {
         "operationId": "selectionCandidate",
@@ -15563,6 +15596,128 @@
           }
         },
         "summary": "重试一键上架：从断点继续（可先改上架内容，只在发品提交被接受之前）",
+        "tags": [
+          "admin-selection"
+        ]
+      }
+    },
+    "/api/admin/v1/selection/reviews": {
+      "get": {
+        "operationId": "selectionListReviews",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "PENDING"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelReviewList"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "复盘卡片列表（PENDING 待处理 / ACTED 已处理 / ALL）",
+        "tags": [
+          "admin-selection"
+        ]
+      }
+    },
+    "/api/admin/v1/selection/reviews/{reviewId}": {
+      "get": {
+        "operationId": "selectionGetReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "reviewId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelReview"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "复盘卡片详情（指标、AI 建议与理由、护栏、可选主图）",
+        "tags": [
+          "admin-selection"
+        ]
+      }
+    },
+    "/api/admin/v1/selection/reviews/{reviewId}/act": {
+      "post": {
+        "operationId": "selectionActReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "reviewId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelReviewActRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelReview"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "采纳或不采纳 AI 建议：加推生成帖子草稿、调整提交改标题 / 主图的修改建议、建议下架执行下架；维持 / 观察只记录",
         "tags": [
           "admin-selection"
         ]
@@ -21230,6 +21385,20 @@
           }
         }
       },
+      "Adjustments": {
+        "type": "object",
+        "properties": {
+          "imageHint": {
+            "type": "string"
+          },
+          "priceHint": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "AfsApproveRequest": {
         "type": "object",
         "properties": {
@@ -22132,6 +22301,26 @@
           "start": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "AiStatsView": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "months": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MonthStats"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceReliability"
+            }
           }
         }
       },
@@ -27999,6 +28188,57 @@
           },
           "currency": {
             "type": "string"
+          }
+        }
+      },
+      "MonthStats": {
+        "type": "object",
+        "properties": {
+          "acted": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "adopted": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "adoptionRate": {
+            "type": "number"
+          },
+          "aiEvaluated": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "aiHitRate": {
+            "type": "number"
+          },
+          "aiHits": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "humanEvaluated": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "humanHitRate": {
+            "type": "number"
+          },
+          "humanHits": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "month": {
+            "type": "string"
+          },
+          "recommendation": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -34871,6 +35111,147 @@
           }
         }
       },
+      "SelReview": {
+        "type": "object",
+        "properties": {
+          "actedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actedBy": {
+            "type": "string"
+          },
+          "actionNote": {
+            "type": "string"
+          },
+          "actionResultJson": {
+            "type": "string"
+          },
+          "actionStatus": {
+            "type": "string"
+          },
+          "adjustments": {
+            "$ref": "#/components/schemas/Adjustments"
+          },
+          "aiRaw": {
+            "type": "string"
+          },
+          "aiRecommendation": {
+            "type": "string"
+          },
+          "aiStatus": {
+            "type": "string"
+          },
+          "bizDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decisionId": {
+            "type": "string"
+          },
+          "delistConditions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "guardCode": {
+            "type": "string"
+          },
+          "humanAction": {
+            "type": "string"
+          },
+          "imageOptions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "imageUrl": {
+            "type": "string"
+          },
+          "listingId": {
+            "type": "string"
+          },
+          "metricsJson": {
+            "type": "string"
+          },
+          "offerId": {
+            "type": "string"
+          },
+          "outcomeLabel": {
+            "type": "string"
+          },
+          "period": {
+            "type": "string"
+          },
+          "periodDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "productId": {
+            "type": "string"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reviewId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "verdict": {
+            "type": "string"
+          },
+          "windowFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "windowTo": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SelReviewActRequest": {
+        "type": "object",
+        "properties": {
+          "adopt": {
+            "type": "boolean"
+          },
+          "mainImageUrl": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "SelReviewList": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelReview"
+            }
+          }
+        }
+      },
       "SelSibling": {
         "type": "object",
         "properties": {
@@ -36013,6 +36394,25 @@
         "type": "object",
         "properties": {
           "baseUrl": {
+            "type": "string"
+          }
+        }
+      },
+      "SourceReliability": {
+        "type": "object",
+        "properties": {
+          "evaluated": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "met": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reliability": {
+            "type": "number"
+          },
+          "sourceCode": {
             "type": "string"
           }
         }

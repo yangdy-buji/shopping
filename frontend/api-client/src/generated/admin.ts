@@ -5994,6 +5994,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/selection/ai-stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** AI 采纳率与命中率（按月、按决策类型与建议，AI 与人工并排）与来源可信度 */
+        get: operations["selectionAiStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/selection/candidates/{candidateId}": {
         parameters: {
             query?: never;
@@ -6107,6 +6124,57 @@ export interface paths {
         put?: never;
         /** 重试一键上架：从断点继续（可先改上架内容，只在发品提交被接受之前） */
         post: operations["selectionListingRetry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/selection/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 复盘卡片列表（PENDING 待处理 / ACTED 已处理 / ALL） */
+        get: operations["selectionListReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/selection/reviews/{reviewId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 复盘卡片详情（指标、AI 建议与理由、护栏、可选主图） */
+        get: operations["selectionGetReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/selection/reviews/{reviewId}/act": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 采纳或不采纳 AI 建议：加推生成帖子草稿、调整提交改标题 / 主图的修改建议、建议下架执行下架；维持 / 观察只记录 */
+        post: operations["selectionActReview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8424,6 +8492,11 @@ export interface components {
             type?: string;
             warehouseId?: string;
         };
+        Adjustments: {
+            imageHint?: string;
+            priceHint?: string;
+            title?: string;
+        };
         AfsApproveRequest: {
             approvedItems?: components["schemas"]["AfsItemAmount"][];
             refundFreight?: components["schemas"]["AfsMoney"];
@@ -8735,6 +8808,11 @@ export interface components {
             ruleCode?: string;
             /** Format: int32 */
             start?: number;
+        };
+        AiStatsView: {
+            enabled?: boolean;
+            months?: components["schemas"]["MonthStats"][];
+            sources?: components["schemas"]["SourceReliability"][];
         };
         ApiKeyItem: {
             /** Format: date-time */
@@ -10811,6 +10889,28 @@ export interface components {
         MoneyJson: {
             amount?: string;
             currency?: string;
+        };
+        MonthStats: {
+            /** Format: int32 */
+            acted?: number;
+            /** Format: int32 */
+            adopted?: number;
+            adoptionRate?: number;
+            /** Format: int32 */
+            aiEvaluated?: number;
+            aiHitRate?: number;
+            /** Format: int32 */
+            aiHits?: number;
+            /** Format: int32 */
+            humanEvaluated?: number;
+            humanHitRate?: number;
+            /** Format: int32 */
+            humanHits?: number;
+            kind?: string;
+            month?: string;
+            recommendation?: string;
+            /** Format: int32 */
+            total?: number;
         };
         NetContent: {
             unit?: string;
@@ -13237,6 +13337,54 @@ export interface components {
         SelRetryRequest: {
             content?: components["schemas"]["SelContent"];
         };
+        SelReview: {
+            /** Format: date-time */
+            actedAt?: string;
+            actedBy?: string;
+            actionNote?: string;
+            actionResultJson?: string;
+            actionStatus?: string;
+            adjustments?: components["schemas"]["Adjustments"];
+            aiRaw?: string;
+            aiRecommendation?: string;
+            aiStatus?: string;
+            /** Format: date */
+            bizDate?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            decisionId?: string;
+            delistConditions?: string[];
+            guardCode?: string;
+            humanAction?: string;
+            imageOptions?: string[];
+            imageUrl?: string;
+            listingId?: string;
+            metricsJson?: string;
+            offerId?: string;
+            outcomeLabel?: string;
+            period?: string;
+            /** Format: int32 */
+            periodDays?: number;
+            productId?: string;
+            reasons?: string[];
+            reviewId?: string;
+            title?: string;
+            verdict?: string;
+            /** Format: date-time */
+            windowFrom?: string;
+            /** Format: date-time */
+            windowTo?: string;
+        };
+        SelReviewActRequest: {
+            adopt?: boolean;
+            mainImageUrl?: string;
+            note?: string;
+            title?: string;
+        };
+        SelReviewList: {
+            enabled?: boolean;
+            items?: components["schemas"]["SelReview"][];
+        };
         SelSibling: {
             candidateId?: string;
             extProductId?: string;
@@ -13624,6 +13772,14 @@ export interface components {
         };
         SkillReleaseStageRequest: {
             baseUrl?: string;
+        };
+        SourceReliability: {
+            /** Format: int32 */
+            evaluated?: number;
+            /** Format: int32 */
+            met?: number;
+            reliability?: number;
+            sourceCode?: string;
         };
         SourceView: {
             attributionRequired?: boolean;
@@ -24697,6 +24853,28 @@ export interface operations {
             };
         };
     };
+    selectionAiStats: {
+        parameters: {
+            query?: {
+                months?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AiStatsView"];
+                };
+            };
+        };
+    };
     selectionCandidate: {
         parameters: {
             query?: never;
@@ -24864,6 +25042,79 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SelListing"];
+                };
+            };
+        };
+    };
+    selectionListReviews: {
+        parameters: {
+            query?: {
+                status?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SelReviewList"];
+                };
+            };
+        };
+    };
+    selectionGetReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reviewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SelReview"];
+                };
+            };
+        };
+    };
+    selectionActReview: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                reviewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelReviewActRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SelReview"];
                 };
             };
         };
