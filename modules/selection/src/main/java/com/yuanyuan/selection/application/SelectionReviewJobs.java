@@ -32,7 +32,8 @@ class SelectionReviewJobs {
     private final ReviewSettings settings;
     private final JobHeartbeat heartbeat;
 
-    SelectionReviewJobs(ReviewCardService cards, HitRateService hitRates, ReviewSettings settings, JobHeartbeat heartbeat) {
+    SelectionReviewJobs(
+            ReviewCardService cards, HitRateService hitRates, ReviewSettings settings, JobHeartbeat heartbeat) {
         this.cards = cards;
         this.hitRates = hitRates;
         this.settings = settings;
