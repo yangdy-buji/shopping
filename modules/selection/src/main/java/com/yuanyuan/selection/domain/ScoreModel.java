@@ -8,7 +8,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * 六维打分（纯函数；选品页「综合分模型」，平台 SPI 计划 X2 步骤 6；设计变更 platform-spi #622）。每维 0–100（两位小数），综合分 = Σ 权重 × 维度分 × 置信系数。
+ * 六维打分（纯函数；选品页「综合分模型」，平台 SPI 计划 X2 步骤 6；设计变更 platform-spi #622；X4 供应维补供应商历史，公式 v2，#660）。每维 0–100（两位小数），综合分 = Σ 权重 × 维度分 × 置信系数。
  * AI 不参与打分：竞争与价格位置在 AI 报告前一律中性 50，报告给出带来源（已核实）的竞品价格后只重算这一维。依据不写自然语言，存资源 key 与数字参数（后台按语言渲染）。
  */
 public final class ScoreModel {
@@ -56,6 +56,7 @@ public final class ScoreModel {
      * @param inFocus 类目在一期重点品类内（重点品类为空时视为在内）
      * @param categoryFlags 类目合规标记
      * @param brandUnchecked AI 品牌初筛没做成
+     * @param supplier 供应商历史履约记录（公式 v2；样本不足或没有时为空，供应维按 v1 计算）
      */
     public record Inputs(
             BigDecimal demandStrength,
@@ -75,10 +76,77 @@ public final class ScoreModel {
             boolean categoryKnown,
             boolean inFocus,
             Set<String> categoryFlags,
-            boolean brandUnchecked) {
+            boolean brandUnchecked,
+            SupplierRecord supplier) {
         public Inputs {
             competitorPrices = List.copyOf(competitorPrices);
             categoryFlags = Set.copyOf(categoryFlags);
+        }
+
+        /** 公式 v1 的形状（没有供应商历史）。 */
+        public Inputs(
+                BigDecimal demandStrength,
+                int signalCount,
+                int sourceCount,
+                BigDecimal recentDaily,
+                BigDecimal baseDaily,
+                int activeDays7,
+                BigDecimal marginRate,
+                BigDecimal marginAmount,
+                BigDecimal marginFloor,
+                long stock,
+                int fastestMaxDays,
+                int maxDeliveryDays,
+                List<BigDecimal> competitorPrices,
+                BigDecimal suggestedPrice,
+                boolean categoryKnown,
+                boolean inFocus,
+                Set<String> categoryFlags,
+                boolean brandUnchecked) {
+            this(
+                    demandStrength,
+                    signalCount,
+                    sourceCount,
+                    recentDaily,
+                    baseDaily,
+                    activeDays7,
+                    marginRate,
+                    marginAmount,
+                    marginFloor,
+                    stock,
+                    fastestMaxDays,
+                    maxDeliveryDays,
+                    competitorPrices,
+                    suggestedPrice,
+                    categoryKnown,
+                    inFocus,
+                    categoryFlags,
+                    brandUnchecked,
+                    null);
+        }
+
+        /** 带上供应商历史。 */
+        public Inputs withSupplier(SupplierRecord record) {
+            return new Inputs(
+                    demandStrength,
+                    signalCount,
+                    sourceCount,
+                    recentDaily,
+                    baseDaily,
+                    activeDays7,
+                    marginRate,
+                    marginAmount,
+                    marginFloor,
+                    stock,
+                    fastestMaxDays,
+                    maxDeliveryDays,
+                    competitorPrices,
+                    suggestedPrice,
+                    categoryKnown,
+                    inFocus,
+                    categoryFlags,
+                    brandUnchecked,
+                    record);
         }
 
         /** 只换竞品价格（报告后重算竞争维）。 */
@@ -101,9 +169,26 @@ public final class ScoreModel {
                     categoryKnown,
                     inFocus,
                     categoryFlags,
-                    brandUnchecked);
+                    brandUnchecked,
+                    supplier);
         }
     }
+
+    /**
+     * 供应商历史履约（公式 v2，设计变更 platform-spi #660）：近 {@code selection.supplier-history.days} 天已提交的采购单里被以缺货拒单的比例、
+     * 索赔（供应商责任的售后）比例。只有采购单数达到 {@code selection.supplier-history.min-orders} 才给出，否则为空。
+     *
+     * @param orders 采购单数
+     * @param stockoutRate 缺货率（0–1）
+     * @param disputeRate 纠纷率（0–1）
+     */
+    public record SupplierRecord(long orders, BigDecimal stockoutRate, BigDecimal disputeRate) {}
+
+    /** 缺货率达到这个值时「历史可靠性」的缺货一半记 0 分。 */
+    static final BigDecimal STOCKOUT_RATE_CAP = new BigDecimal("0.20");
+
+    /** 纠纷率达到这个值时「历史可靠性」的纠纷一半记 0 分。 */
+    static final BigDecimal DISPUTE_RATE_CAP = new BigDecimal("0.10");
 
     public static Score score(Inputs in, ScoreWeights w) {
         List<Dimension> dims = new ArrayList<>();
@@ -165,8 +250,9 @@ public final class ScoreModel {
     }
 
     /**
-     * 供应可靠性 = 100 × (0.5 × 库存深度 + 0.5 × 时效)：库存深度 = log10(库存) ÷ 3（1000 件满分）；时效 3 天内满分、到承诺时效 0.4、线性。
-     * 供应商历史缺货率与纠纷率上线后积累（X4），一期不计。
+     * 供应可靠性（公式 v2）。没有供应商历史时 = 100 × (0.5 × 库存深度 + 0.5 × 时效)（与 v1 相同）：库存深度 = log10(库存) ÷ 3（1000 件满分）；
+     * 时效 3 天内满分、到承诺时效 0.4、线性。有供应商历史时 = 100 × (0.35 × 库存深度 + 0.35 × 时效 + 0.30 × 历史可靠性)，历史可靠性 =
+     * 1 − 0.5 × min(1, 缺货率 ÷ 0.20) − 0.5 × min(1, 纠纷率 ÷ 0.10)（选品页「该供应商历史缺货率与纠纷率（上线后积累）」，平台 SPI X4）。
      */
     static Dimension supply(Inputs in) {
         double stock = in.stock() <= 1 ? 0 : clamp01(StrictMath.log10(in.stock()) / 3.0);
@@ -179,11 +265,36 @@ public final class ScoreModel {
         } else {
             delivery = 1.0 - 0.6 * (in.fastestMaxDays() - 3) / (double) (max - 3);
         }
+        SupplierRecord h = in.supplier();
+        if (h == null || h.stockoutRate() == null || h.disputeRate() == null) {
+            return new Dimension(
+                    ScoreWeights.SUPPLY,
+                    pct(0.5 * stock + 0.5 * delivery),
+                    "SELECTION_BASIS.supply",
+                    args("stock", in.stock(), "days", in.fastestMaxDays()));
+        }
+        double reliability = 1
+                - 0.5 * clamp01(h.stockoutRate().doubleValue() / STOCKOUT_RATE_CAP.doubleValue())
+                - 0.5 * clamp01(h.disputeRate().doubleValue() / DISPUTE_RATE_CAP.doubleValue());
         return new Dimension(
                 ScoreWeights.SUPPLY,
-                pct(0.5 * stock + 0.5 * delivery),
-                "SELECTION_BASIS.supply",
-                args("stock", in.stock(), "days", in.fastestMaxDays()));
+                pct(0.35 * stock + 0.35 * delivery + 0.30 * reliability),
+                "SELECTION_BASIS.supply.history",
+                args(
+                        "stock",
+                        in.stock(),
+                        "days",
+                        in.fastestMaxDays(),
+                        "orders",
+                        h.orders(),
+                        "stockoutPct",
+                        percent(h.stockoutRate()),
+                        "disputePct",
+                        percent(h.disputeRate())));
+    }
+
+    private static BigDecimal percent(BigDecimal rate) {
+        return rate.multiply(BigDecimal.valueOf(100)).setScale(1, RoundingMode.HALF_UP);
     }
 
     /**

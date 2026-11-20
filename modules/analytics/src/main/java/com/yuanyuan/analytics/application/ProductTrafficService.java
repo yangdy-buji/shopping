@@ -11,10 +11,13 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
@@ -60,6 +63,47 @@ class ProductTrafficService implements ProductTrafficApi {
         List<FamilyClicks> out = new ArrayList<>(byFamily.values());
         out.sort((a, b) -> Long.compare(b.clicks(), a.clicks()));
         return out.subList(0, Math.min(out.size(), clamp(limit)));
+    }
+
+    @Override
+    public List<OfferChannel> channelsByOffers(Collection<Long> offerIds, Instant from, Instant to) {
+        check(from, to);
+        if (offerIds == null || offerIds.isEmpty()) {
+            return List.of();
+        }
+        List<Long> ids = offerIds.stream().distinct().toList();
+        if (ids.size() > MAX_LIMIT) {
+            throw new BizException(AnalyticsError.ANA_REPORT_RANGE_INVALID);
+        }
+        return repo.channelsByOffers(ids, utc(from), utc(to)).stream()
+                .map(r -> new OfferChannel(
+                        r.offerId(),
+                        r.source(),
+                        r.medium(),
+                        r.campaign(),
+                        r.content(),
+                        r.orders(),
+                        Money.of(r.revenue(), java.util.Currency.getInstance(r.currency()))))
+                .toList();
+    }
+
+    @Override
+    public Map<Long, Long> shortLinkClicksForFamilies(Collection<Long> familyIds, Instant from, Instant to) {
+        check(from, to);
+        if (familyIds == null || familyIds.isEmpty()) {
+            return Map.of();
+        }
+        Set<Long> wanted = new HashSet<>(familyIds);
+        if (wanted.size() > MAX_LIMIT) {
+            throw new BizException(AnalyticsError.ANA_REPORT_RANGE_INVALID);
+        }
+        Map<Long, Long> out = new LinkedHashMap<>();
+        for (ProductTrafficRepository.TargetClicks t : repo.allProductLinkClicks(utc(from), utc(to))) {
+            family(t.targetUrl())
+                    .filter(f -> wanted.contains(f.familyId()))
+                    .ifPresent(f -> out.merge(f.familyId(), t.clicks(), Long::sum));
+        }
+        return out;
     }
 
     /** 从短链目标地址取款 id 与 slug；不是商品详情页为空。 */

@@ -71,7 +71,22 @@ public enum SelectionError implements ErrorCode {
     /** 步骤失败：改价被护栏拦截或审批驳回。 */
     SEL_LISTING_PRICE_REJECTED(ErrorCategory.BUSINESS_RULE, "The price was rejected by a price guardrail."),
     /** 步骤失败：上架前置条件不满足。 */
-    SEL_LISTING_SHELF_BLOCKED(ErrorCategory.BUSINESS_RULE, "The offer can't go on shelf yet.");
+    SEL_LISTING_SHELF_BLOCKED(ErrorCategory.BUSINESS_RULE, "The offer can't go on shelf yet."),
+    /** 上架后复盘开关 selection.review 关闭（X4）。 */
+    SEL_REVIEW_DISABLED(ErrorCategory.UNAVAILABLE, "Post-listing reviews are turned off."),
+    /** 复盘卡片不存在。 */
+    SEL_REVIEW_NOT_FOUND(ErrorCategory.NOT_FOUND, "The review card was not found."),
+    /** 复盘卡片已处理（采纳或不采纳）。 */
+    SEL_REVIEW_ALREADY_ACTED(ErrorCategory.CONFLICT, "This review card has already been handled."),
+    /** 卡片没有 AI 建议，不能采纳。 */
+    SEL_REVIEW_NO_RECOMMENDATION(ErrorCategory.BUSINESS_RULE, "This review card has no AI recommendation to adopt."),
+    /** 改标题 / 主图：内容不合法（标题为空或过长、主图不在商品图片里、两者都没改）。 */
+    SEL_REVIEW_ADJUST_INVALID(ErrorCategory.INVALID_ARGUMENT, "Enter a new title or choose another product image."),
+    /** 改标题 / 主图：本商品近 7 天的次数已达上限。 */
+    SEL_REVIEW_ADJUST_LIMIT(
+            ErrorCategory.BUSINESS_RULE, "This product's title or image was already changed this week."),
+    /** 采纳后执行失败（原因见 details.reasonKey），卡片仍为未处理，可再试。 */
+    SEL_REVIEW_ACTION_FAILED(ErrorCategory.BUSINESS_RULE, "The action could not be carried out. Try again later.");
 
     private final ErrorCategory category;
     private final String message;

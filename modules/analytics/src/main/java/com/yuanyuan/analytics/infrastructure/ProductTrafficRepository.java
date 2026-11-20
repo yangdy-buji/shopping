@@ -28,6 +28,58 @@ public class ProductTrafficRepository {
 
     public record TargetClicks(String targetUrl, long clicks) {}
 
+    public record ChannelRow(
+            long offerId,
+            String source,
+            String medium,
+            String campaign,
+            String content,
+            BigDecimal orders,
+            BigDecimal revenue,
+            String currency) {}
+
+    /** 指定 offer 的子单按 LAST_NON_DIRECT 来源拆分（没有归因行的子单记 direct，权重 1）。 */
+    public List<ChannelRow> channelsByOffers(List<Long> offerIds, LocalDateTime from, LocalDateTime to) {
+        return jdbc.sql("""
+                        SELECT o.offer_id,
+                               COALESCE(a.source, 'direct') AS source, a.medium, a.campaign, a.content,
+                               COALESCE(SUM(COALESCE(a.weight, 1)), 0) AS orders,
+                               COALESCE(SUM(a.revenue), 0) AS revenue,
+                               COALESCE(MAX(a.currency), 'USD') AS currency
+                          FROM (SELECT DISTINCT order_no, offer_id FROM ana_order_offer
+                                 WHERE offer_id IN (:ids) AND paid_at >= :from AND paid_at < :to) o
+                          LEFT JOIN ana_order_attribution a
+                            ON a.order_no = o.order_no AND a.model = 'LAST_NON_DIRECT'
+                         GROUP BY o.offer_id, COALESCE(a.source, 'direct'), a.medium, a.campaign, a.content
+                         ORDER BY o.offer_id, orders DESC""")
+                .param("ids", offerIds)
+                .param("from", from)
+                .param("to", to)
+                .query((rs, i) -> new ChannelRow(
+                        rs.getLong("offer_id"),
+                        rs.getString("source"),
+                        rs.getString("medium"),
+                        rs.getString("campaign"),
+                        rs.getString("content"),
+                        rs.getBigDecimal("orders"),
+                        rs.getBigDecimal("revenue"),
+                        rs.getString("currency")))
+                .list();
+    }
+
+    /** 目标地址含 {@code /p/} 的全部短链在区间内的点击（不含机器人；不限条数，供按款过滤）。 */
+    public List<TargetClicks> allProductLinkClicks(LocalDateTime from, LocalDateTime to) {
+        return jdbc.sql("""
+                        SELECT l.target_url, SUM(h.clicks) AS clicks
+                          FROM ana_link_click_hourly h
+                          JOIN ana_short_link l ON l.id = h.short_link_id
+                         WHERE h.hour >= ? AND h.hour < ? AND l.target_url LIKE '%/p/%'
+                         GROUP BY l.target_url""")
+                .params(from, to)
+                .query((rs, i) -> new TargetClicks(rs.getString("target_url"), rs.getLong("clicks")))
+                .list();
+    }
+
     public void insertOfferLines(List<OfferLine> lines, LocalDateTime paidAt, LocalDateTime now) {
         for (OfferLine l : lines) {
             jdbc.sql(

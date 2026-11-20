@@ -62,3 +62,6 @@ SupplierStockChanged、SupplierCostChanged、SupplierProductDelisted、PurchaseO
 
 ## 只读试算（平台 SPI X2，platform-spi #617）
 `api/SourceQuoteApi`（实现 `application/SourceQuoteService`）：`product`（目录端口 getProduct，不登记货源）、`stock`（库存端口，同变体多仓合计）、`quote`（运费端口，一件、按运费排序），经供应商首个启用连接；错误 `SUP_CATALOG_*`、`SUP_STOCK_UNSUPPORTED`、`SUP_QUOTE_UNSUPPORTED`、`SUP_QUOTE_UNAVAILABLE`。调用方：selection（选品测算）。测试 `application/SourceQuoteServiceTest`。
+
+## 平台 SPI 计划 X4：上架后复盘的只读 api（2026-11-20，变更 platform-spi #661）
+- `api/SourceHealthApi`（实现 `application/SourceHealthService`，只读本模块的表，不调接入包）：`byOffer(offerIds, from, to)` 经绑定汇总当前可售数（启用绑定各仓合计 ÷ pack_qty）、已受理采购单数、缺货拒单数（REJECTED + OUT_OF_STOCK）、索赔数、采购实付（行成本，实际单价优先，加采购单实付总额高出行成本部分按比例分摊——CJ 应付含运费）、成本变化（首选绑定变体）；`bySupplier(supplierIds, from, to)` 给综合分供应维 v2（已提交采购单数、缺货拒单、索赔）。区间 ≤ 92 天、≤ 200 个 id，超限 `SUP_INVALID_ARGUMENT`。调用方：selection。

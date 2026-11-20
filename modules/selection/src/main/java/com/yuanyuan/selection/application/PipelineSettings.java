@@ -156,6 +156,16 @@ public class PipelineSettings {
         return clamp(intValue("selection.recommend.daily-limit", 30), 1, 200);
     }
 
+    /** 供应维 v2：供应商历史的统计天数（平台 SPI X4，#660）。 */
+    public int supplierHistoryDays() {
+        return clamp(intValue("selection.supplier-history.days", 90), 7, 92);
+    }
+
+    /** 供应维 v2：采购单数达到这个值才用供应商历史（样本太少不计）。 */
+    public int supplierHistoryMinOrders() {
+        return clamp(intValue("selection.supplier-history.min-orders", 10), 1, 10000);
+    }
+
     public int retentionDays() {
         return Math.max(1, intValue("selection.signal.retention-days", 90));
     }

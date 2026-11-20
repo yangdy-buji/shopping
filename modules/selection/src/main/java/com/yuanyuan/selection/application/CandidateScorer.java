@@ -14,6 +14,7 @@ import com.yuanyuan.selection.infrastructure.PipelineRepository.AiRunRow;
 import com.yuanyuan.selection.infrastructure.PipelineRepository.CandidateRow;
 import com.yuanyuan.selection.infrastructure.PipelineRepository.SignalRow;
 import com.yuanyuan.selection.infrastructure.PipelineRepository.TopicRow;
+import com.yuanyuan.supply.api.SourceHealthApi;
 import com.yuanyuan.supply.api.SourceQuoteApi;
 import com.yuanyuan.supply.api.SourceQuoteApi.QuoteDestination;
 import com.yuanyuan.supply.api.SourceQuoteApi.QuoteOption;
@@ -77,6 +78,7 @@ class CandidateScorer {
 
     private final PipelineRepository repo;
     private final SourceQuoteApi quotes;
+    private final SourceHealthApi health;
     private final CatalogAdminApi catalog;
     private final SelectionAi ai;
     private final IdGenerator ids;
@@ -86,12 +88,14 @@ class CandidateScorer {
     CandidateScorer(
             PipelineRepository repo,
             SourceQuoteApi quotes,
+            SourceHealthApi health,
             CatalogAdminApi catalog,
             SelectionAi ai,
             IdGenerator ids,
             TransactionTemplate tx) {
         this.repo = repo;
         this.quotes = quotes;
+        this.health = health;
         this.catalog = catalog;
         this.ai = ai;
         this.ids = ids;
@@ -111,6 +115,7 @@ class CandidateScorer {
         all.forEach(c ->
                 byTopic.computeIfAbsent(c.topicId(), k -> new ArrayList<>()).add(c));
 
+        Map<Long, ScoreModel.SupplierRecord> suppliers = supplierRecords(all, s, now);
         List<Measured> passed = new ArrayList<>();
         int filtered = 0;
         for (Map.Entry<Long, List<CandidateRow>> e : byTopic.entrySet()) {
@@ -138,7 +143,13 @@ class CandidateScorer {
                         limits,
                         now);
                 if (m.inputs().isPresent()) {
-                    passed.add(m);
+                    ScoreModel.SupplierRecord h = suppliers.get(c.supplierId());
+                    passed.add(
+                            h == null
+                                    ? m
+                                    : new Measured(
+                                            m.candidate(),
+                                            Optional.of(m.inputs().orElseThrow().withSupplier(h))));
                 } else {
                     filtered++;
                 }
@@ -172,6 +183,45 @@ class CandidateScorer {
             }
         });
         return new Counts(all.size(), filtered, scored.size());
+    }
+
+    /**
+     * 供应维 v2 的供应商历史（只经 supply 的只读 {@link SourceHealthApi#bySupplier}；设计变更 platform-spi #660）：近 N 天已提交的采购单数达到下限的
+     * 供应商才给出缺货率（缺货拒单 ÷ 采购单）与纠纷率（索赔 ÷ 采购单）；查询失败时全部按没有历史计（供应维退回 v1 的两项）。
+     */
+    Map<Long, ScoreModel.SupplierRecord> supplierRecords(
+            List<CandidateRow> all, PipelineSettings s, LocalDateTime now) {
+        Set<Long> ids = new java.util.TreeSet<>();
+        all.forEach(c -> ids.add(c.supplierId()));
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        java.time.Instant to = now.toInstant(java.time.ZoneOffset.UTC);
+        java.time.Instant from = to.minus(java.time.Duration.ofDays(s.supplierHistoryDays()));
+        Map<Long, ScoreModel.SupplierRecord> out = new LinkedHashMap<>();
+        try {
+            List<Long> list = new ArrayList<>(ids);
+            for (int i = 0; i < list.size(); i += SourceHealthApi.MAX_IDS) {
+                health.bySupplier(list.subList(i, Math.min(list.size(), i + SourceHealthApi.MAX_IDS)), from, to)
+                        .forEach((id, h) -> {
+                            if (h.purchaseOrders() >= s.supplierHistoryMinOrders()) {
+                                BigDecimal n = BigDecimal.valueOf(h.purchaseOrders());
+                                out.put(
+                                        id,
+                                        new ScoreModel.SupplierRecord(
+                                                h.purchaseOrders(),
+                                                BigDecimal.valueOf(h.stockouts())
+                                                        .divide(n, 4, RoundingMode.HALF_UP),
+                                                BigDecimal.valueOf(Math.min(h.claims(), h.purchaseOrders()))
+                                                        .divide(n, 4, RoundingMode.HALF_UP)));
+                            }
+                        });
+            }
+        } catch (RuntimeException e) {
+            log.warn("supplier history unavailable error={}", e.getClass().getSimpleName());
+            return Map.of();
+        }
+        return out;
     }
 
     // ---------------------------------------------------------------- 主题统计

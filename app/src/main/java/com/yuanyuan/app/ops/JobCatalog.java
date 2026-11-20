@@ -114,6 +114,8 @@ class JobCatalog {
             "selection.signal-collect", // 平台 SPI X1：信号按来源、业务日、去重键唯一，采集记录覆盖，同一天重跑幂等
             "selection.pipeline", // 平台 SPI X2：按业务日断点续跑，当天完成后再跑直接结束；同一输入结果可重复
             "selection.listing-flow", // 平台 SPI X3：一键上架按步骤断点续跑，每步幂等（决策 id + 步骤），已完成的步骤不重做
+            "selection.review-cards", // 平台 SPI X4：复盘卡片按商品 × 周期唯一，已生成的周期不重做；缺货起点按当前可售数覆盖
+            "selection.hit-rate", // 平台 SPI X4：只回填还没有结果的行，月度汇总整体重算，重跑幂等
             "agent.ai-batch-poll", // 平台 SPI N1：只查到期批次，结束用条件更新防重复入账与重复发事件
             "agent.asset-rehost", // 平台 SPI G1b：想立刻补转存；认领与回写条件更新，对象按内容寻址，重跑幂等
             "growth.publish-due", // 平台 SPI G3：认领与回写带租约的条件更新，发布按变体 id 幂等（先查后发），重跑不重复发帖
