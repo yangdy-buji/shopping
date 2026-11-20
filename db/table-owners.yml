@@ -294,6 +294,7 @@ agent:
   - agt_ai_batch
   - agt_asset
   - agt_asset_usage
+  - agt_asset_rehost
 analytics:
   - ana_touchpoint
   - ana_short_link

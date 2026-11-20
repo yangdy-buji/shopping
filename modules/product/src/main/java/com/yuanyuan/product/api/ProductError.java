@@ -37,6 +37,8 @@ public enum ProductError implements ErrorCode {
     PRODUCT_OFFER_DUPLICATED(ErrorCategory.CONFLICT, "You already have an offer for this product in this condition."),
     PRODUCT_OFFER_BANNED(ErrorCategory.FORBIDDEN, "This offer has been suspended and can't be listed."),
     PRODUCT_NOT_SUPPORTED_YET(ErrorCategory.BUSINESS_RULE, "This option isn't available yet."),
+    /** 按地址转存图片（{@link ImageIngestApi}）的对象前缀不合法或不在公开前缀内（平台 SPI G1b，platform-spi #730）。 */
+    PRODUCT_IMAGE_INGEST_INVALID(ErrorCategory.INVALID_ARGUMENT, "The image storage location is not allowed."),
     PRODUCT_WARRANTY_NOT_FOUND(ErrorCategory.NOT_FOUND, "Warranty terms not found."),
     PRODUCT_BRAND_AUTH_NOT_FOUND(ErrorCategory.NOT_FOUND, "Brand authorization not found."),
     PRODUCT_MEDIA_INVALID(ErrorCategory.INVALID_ARGUMENT, "Only JPEG, PNG or WebP images up to 10 MB are supported."),

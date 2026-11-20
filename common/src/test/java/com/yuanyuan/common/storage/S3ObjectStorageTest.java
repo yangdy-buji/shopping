@@ -102,6 +102,15 @@ class S3ObjectStorageTest {
     }
 
     @Test
+    void publicReadPolicyCoversAssetLibraryPrefix() {
+        // 公共素材库转存的供应商图片（平台 SPI G1b，platform-spi #732）与商品图同规则：只读、不列目录
+        assertThat(ObjectStorage.PUBLIC_PREFIXES).containsExactly("product/", "assets/");
+        assertThat(S3ObjectStorage.publicReadPolicy("shop-media"))
+                .contains("arn:aws:s3:::shop-media/assets/*")
+                .contains("arn:aws:s3:::shop-media/product/*");
+    }
+
+    @Test
     void ensureBucketReportsFailureWhenStorageUnreachable() {
         StorageProperties p = new StorageProperties(
                 "http://127.0.0.1:1",

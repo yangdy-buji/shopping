@@ -28,8 +28,11 @@ public interface ObjectStorage {
      */
     String publicUrl(String key);
 
-    /** 允许匿名读的前缀（商品图片）；其余前缀（如 aftersale/ 售后凭证）私有，只能经短时签名 GET 访问（迭代 4 #121）。 */
-    java.util.List<String> PUBLIC_PREFIXES = java.util.List.of("product/");
+    /**
+     * 允许匿名读的前缀：商品图片 product/、公共素材库 assets/（平台 SPI G1b，platform-spi #732：供应商图片转存后给站内、帖子与发布服务用）；
+     * 其余前缀（如 aftersale/ 售后凭证）私有，只能经短时签名 GET 访问（迭代 4 #121）。
+     */
+    java.util.List<String> PUBLIC_PREFIXES = java.util.List.of("product/", "assets/");
 
     /** 签名 GET 的最长有效期：超过按此截断（迭代 4 #121，售后凭证展示）。 */
     Duration MAX_GET_TTL = Duration.ofMinutes(10);
