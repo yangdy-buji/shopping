@@ -20,19 +20,19 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @Profile("worker")
-class ReviewJobs {
+class SelectionReviewJobs {
 
     static final String CARDS = "selection.review-cards";
     static final String HIT_RATE = "selection.hit-rate";
 
-    private static final Logger log = LoggerFactory.getLogger(ReviewJobs.class);
+    private static final Logger log = LoggerFactory.getLogger(SelectionReviewJobs.class);
 
     private final ReviewCardService cards;
     private final HitRateService hitRates;
     private final ReviewSettings settings;
     private final JobHeartbeat heartbeat;
 
-    ReviewJobs(ReviewCardService cards, HitRateService hitRates, ReviewSettings settings, JobHeartbeat heartbeat) {
+    SelectionReviewJobs(ReviewCardService cards, HitRateService hitRates, ReviewSettings settings, JobHeartbeat heartbeat) {
         this.cards = cards;
         this.hitRates = hitRates;
         this.settings = settings;
