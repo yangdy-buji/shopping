@@ -737,7 +737,9 @@ class ListingFlowTest {
                             0,
                             0,
                             NOW,
-                            NOW));
+                            NOW,
+                            null,
+                            null));
         }
 
         @Override

@@ -4,7 +4,7 @@ import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.config.SysConfig;
 import org.springframework.stereotype.Component;
 
-/** 一键上架的开关与参数（平台 SPI 计划 X3；V202612229356）。 */
+/** 一键上架的开关与参数（平台 SPI 计划 X3；V202612229364）。 */
 @Component
 public class ListingSettings {
 
