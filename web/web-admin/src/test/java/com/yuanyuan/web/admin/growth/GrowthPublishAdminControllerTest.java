@@ -35,7 +35,8 @@ class GrowthPublishAdminControllerTest {
     final PublishAdminApi publish = mock(PublishAdminApi.class);
     final AuditApi audit = mock(AuditApi.class);
     final AdminIdempotency idempotency = mock(AdminIdempotency.class);
-    final GrowthPublishAdminController controller = new GrowthPublishAdminController(links, publish, audit, idempotency);
+    final GrowthPublishAdminController controller =
+            new GrowthPublishAdminController(links, publish, audit, idempotency);
 
     GrowthPublishAdminControllerTest() {
         when(idempotency.run(any(), any(), any(), any(), any(), any()))
@@ -82,11 +83,16 @@ class GrowthPublishAdminControllerTest {
         when(links.completeLink(31L, "zernio", "st", "acc", 8L)).thenReturn(List.of(link("zernio", "LINKED")));
         when(links.syncLinks(31L, 8L)).thenReturn(List.of(link("ayrshare", "LINKED")));
 
-        assertThat(controller.links("31")).extracting(GrowthPublishAdminController.GrwAccountLink::status)
+        assertThat(controller.links("31"))
+                .extracting(GrowthPublishAdminController.GrwAccountLink::status)
                 .containsExactly("LINKED", "NONE");
         assertThat(controller.connect("31", "zernio", admin()).url()).isEqualTo("https://z.example/oauth");
-        assertThat(controller.complete(
-                                "31", "zernio", new GrowthPublishAdminController.GrwCompleteLinkRequest("st", "acc"), admin())
+        assertThat(controller
+                        .complete(
+                                "31",
+                                "zernio",
+                                new GrowthPublishAdminController.GrwCompleteLinkRequest("st", "acc"),
+                                admin())
                         .getFirst()
                         .status())
                 .isEqualTo("LINKED");
@@ -102,9 +108,11 @@ class GrowthPublishAdminControllerTest {
     @Test
     void statusAndManualPublished() {
         when(publish.status())
-                .thenReturn(new PublishAdminApi.PublishStatusView(true, List.of(Platform.PINTEREST), List.of("ayrshare", "zernio")));
+                .thenReturn(new PublishAdminApi.PublishStatusView(
+                        true, List.of(Platform.PINTEREST), List.of("ayrshare", "zernio")));
         when(publish.markManualPublished(11L, "https://www.pinterest.com/pin/1/", 8L))
-                .thenReturn(new PublishAdminApi.VariantPublishResult(11L, "PUBLISHED", "https://www.pinterest.com/pin/1/"));
+                .thenReturn(
+                        new PublishAdminApi.VariantPublishResult(11L, "PUBLISHED", "https://www.pinterest.com/pin/1/"));
         GrowthPublishAdminController.GrwPublishStatus s = controller.status();
         assertThat(s.platformsEnabled()).containsExactly("PINTEREST");
         assertThat(s.providers()).containsExactly("ayrshare", "zernio");
