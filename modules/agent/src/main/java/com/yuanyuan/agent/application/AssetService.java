@@ -61,9 +61,16 @@ class AssetService implements AssetApi {
         String sha = cmd.sha256() == null || cmd.sha256().isBlank()
                 ? null
                 : cmd.sha256().strip();
+        if (sha != null) {
+            // 同一内容已经以别的地址登记并转存过（G1b）：返回那一行
+            Optional<AssetRow> same = repo.findCanonicalBySha(sha, 0L);
+            if (same.isPresent()) {
+                return view(same.get());
+            }
+        }
         String dedup = dedupHash(sha, cmd.sourceUrl(), cmd.s3Key());
         LocalDateTime now = now();
-        repo.insertIfAbsent(
+        boolean inserted = repo.insertIfAbsent(
                 new AssetRow(
                         ids.nextId(),
                         cmd.type(),
@@ -83,10 +90,23 @@ class AssetService implements AssetApi {
                         0,
                         0,
                         now,
-                        now),
+                        now,
+                        null,
+                        null),
                 cmd.operatorId(),
                 now);
-        return view(repo.findByDedup(dedup).orElseThrow());
+        AssetRow row = repo.findByDedup(dedup).orElseThrow();
+        if (inserted && needsRehost(row)) {
+            // 外部图片异步转存（G1b）：同一事务入队，不在登记时抓取
+            repo.enqueueRehost(row.id(), now);
+            row = repo.find(row.id()).orElseThrow();
+        }
+        return view(row);
+    }
+
+    /** 以外部地址登记、还没有自有对象的图片需要转存。 */
+    static boolean needsRehost(AssetRow r) {
+        return "IMAGE".equals(r.type()) && r.sourceUrl() != null && r.s3Key() == null;
     }
 
     /** 去重键：已知内容哈希时用它；否则外部地址的 SHA-256（{@code url:} 前缀）；再否则对象 key 的 SHA-256。 */
@@ -319,7 +339,9 @@ class AssetService implements AssetApi {
                 r.usageCount(),
                 r.version(),
                 instant(r.createdAt()),
-                instant(r.updatedAt()));
+                instant(r.updatedAt()),
+                r.rehostStatus(),
+                r.duplicateOf());
     }
 
     private static AssetUsageView usageView(UsageRow u) {

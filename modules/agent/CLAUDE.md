@@ -17,7 +17,7 @@ N1：平台唯一的 AI 调用入口 `AiModelGateway`（开关、提示词版本
 批量：提交时同样守卫与预检（预估 × `agent.ai.batch-discount`），写 `agt_ai_batch` 与每条一行 PENDING 审计；任务 `agent.ai-batch-poll`（worker，每 5 分钟，ShedLock，每轮 ≤ 20 个）查状态，结束后取结果、逐条写审计与花费、与批次状态同一事务发 `AiBatchCompleted`（条件更新防重复）；不看开关（已提交的批次已计费）。
 
 ## 数据（V202612229310，table-owners `agent:`）
-`agt_prompt`、`agt_ai_call`（只存模型、提示词版本、输入 / 输出 SHA-256、用量、花费、结果；保留 13 个月，任务 `agent.ai-call-purge` 每月 1 日洛杉矶 04:53）、`agt_ai_budget_month`（`month` 洛杉矶业务月、`scope`）、`agt_ai_batch`。
+素材库另有 `agt_asset`、`agt_asset_usage`（V202612229344）、`agt_asset_rehost`（V202612229358，G1b）。`agt_prompt`、`agt_ai_call`（只存模型、提示词版本、输入 / 输出 SHA-256、用量、花费、结果；保留 13 个月，任务 `agent.ai-call-purge` 每月 1 日洛杉矶 04:53）、`agt_ai_budget_month`（`month` 洛杉矶业务月、`scope`）、`agt_ai_batch`。
 
 ## 配置
 开关 `agent.ai`（默认 0，V202612229311）；sys_config `agent.ai.model.standard`（缺省 `claude-sonnet-5-5`，总控决定 X2-3，V202612229349；复杂分析可显式指定 Opus）/ `.light`（`claude-haiku-5-5`）、`agent.ai.monthly-budget-usd`（200）、`agent.ai.role-budget.<角色>`（不配不限）、`agent.ai.batch-discount`（0.5）、`agent.ai.price.<模型>.{input,output,cache_read,cache_write}`、`agent.ai.price.web-search` / `.web-fetch`（X1-1）；`agent.ai.role-budget.selector` 120（X1，用户决定）。selection 的提示词：`trend-discover`、`trend-verify`（X1）、`selection-cluster`、`selection-rerank`、`selection-brand-screen`、`selection-analysis`（X2，V202612229350）。AI 提供方绑定在 application.yml 根身份 `2c`（`capabilities.ai.providers: [claude]`，连接 `anthropic-main`）。
@@ -40,6 +40,7 @@ shop-common、shop-events、shop-spi-runtime、shop-spi-ai、product（G1）、s
 - **内容红线检查器** `api.ContentGuardApi`（实现 `application.ContentGuardService`）：原文经 `domain.ContentRedLines.normalize`（逐字符、长度不变）后交 product `ContentRuleScanApi`：PROHIBITED、HEALTH_PHRASE、HEALTH_VERB（同句 + 疾病词），开关打开时加 CONTENT_REDLINE（规则库没有这一类时用 `ContentRedLines.builtin()` 兜底）；不用 PRICE 与全大写规则；同一位置只报一条，红线类优先。违规码与 key 见 `ContentRedLines`（`AGT_CONTENT.<码>`）。
 - **开关**（V202612229345，默认 0）：`agent.assets`（关：登记照收、usable 一律 LIBRARY_DISABLED）、`agent.content-guard`（关：只查违禁词与功效宣称）。
 - **提示词**：沿用 N1；`PromptRegistry` 读整个 classpath 的 `prompts/<code>/v<n>.md`，选品、引流的提示词放各自模块；系统提示写入红线清单，输出后再过 `ContentGuardApi`。
-- **未做**：外部图片转存对象存储（#707，待总控决定）；授权变更不发事件（G2 需要时加）。
+- **外部图片转存**（G1b，platform-spi #730–#736，迁移 V202612229358）：`register` 以外部地址登记、没有对象 key 的图片时同一事务入队 `agt_asset_rehost`；worker 任务 `application.AssetRehostJob`（`agent.asset-rehost`，每分钟、每轮 ≤ 20 张，ShedLock，可手动执行）调 `AssetRehostService`：认领（条件更新 version、推后 5 分钟作租约）→ 事务外 product `ImageIngestApi.ingest(url, "assets/")` → 成功回填 `agt_asset` 的 s3_key（`assets/<sha256>.<ext>`）、sha256、宽高（**不动 agt_asset.version**，不与运营改授权冲突），同内容已有更早素材则记 `duplicate_of`（两行各自保留来源与授权、共用同一对象）；REJECTED（内网地址、不是图片、超限、4xx）直接 FAILED，FAILED（网络、5xx、存储）退避 1m / 5m / 30m / 2h / 6h，第 6 次仍失败记 FAILED。开关 `agent.assets` 关闭时不处理（登记照样入队）。`AssetView` 加 `rehostStatus`（PENDING / DONE / FAILED / 空）与 `duplicateOf`；带 sha256 登记时也与已转存素材的内容哈希比对。日志只记素材 id 与原因码。
+- **未做**：授权变更不发事件（G2 需要时加）；后台素材列表不显示转存状态（接口已有 s3Key）。
 - 后台：web-admin `agent/AssetAdminController`（`/api/admin/v1/agent/assets`、`/content-check`，权限 `agent:asset`）；admin-web `pages/agent/AssetsPage.tsx`。
-- 测试：单测 `domain/ContentRedLinesTest`；app `AssetLibraryIntegrationTest`（种子与内置一致、禁用词拦截与原因、入库登记与幂等、社媒不可用与授权后可用、撤销与收窄的受影响引用、规则库无红线时兜底）。
+- 测试：单测 `domain/ContentRedLinesTest`；app `AssetLibraryIntegrationTest`（种子与内置一致、禁用词拦截与原因、入库登记与幂等、社媒不可用与授权后可用、撤销与收窄的受影响引用、规则库无红线时兜底）、`AssetRehostIntegrationTest`（转存成功与宽高 sha256 落库、公开地址可读、重复图片共用对象、临时故障重试成功、开关关闭不处理）、`AssetRehostPrivateAddressIntegrationTest`（内网地址直接 FAILED、不发请求）；测试入口 `AgentTestAccess.rehostDueAssets`。

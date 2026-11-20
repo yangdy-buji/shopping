@@ -37,11 +37,22 @@ class SafeImageFetcher {
     static final long MAX_BYTES = 15L * 1024 * 1024;
     private static final int MAX_REDIRECTS = 3;
 
-    /** 抓取结果：bytes 与 failure 二选一。 */
-    record Fetched(byte[] bytes, String failure) {
+    /**
+     * 抓取结果：bytes 与 failure 二选一。retryable：失败是否可能是临时的（网络、超时、5xx、408 / 429、域名暂时解析不了），
+     * 地址被拒、协议不合法、超限、4xx 等为 false（素材转存据此决定是否重试，platform-spi #731）。
+     */
+    record Fetched(byte[] bytes, String failure, boolean retryable) {
+
+        Fetched(byte[] bytes, String failure) {
+            this(bytes, failure, false);
+        }
 
         static Fetched failed(String reason) {
-            return new Fetched(null, reason);
+            return new Fetched(null, reason, false);
+        }
+
+        static Fetched temporary(String reason) {
+            return new Fetched(null, reason, true);
         }
 
         boolean ok() {
@@ -128,10 +139,11 @@ class SafeImageFetcher {
                         Header location = resp.getFirstHeader("Location");
                         return location == null
                                 ? Step.fail("redirect without Location")
-                                : new Step(null, null, location.getValue());
+                                : new Step(null, null, location.getValue(), false);
                     }
                     if (status != 200) {
-                        return Step.fail("HTTP " + status);
+                        boolean temporary = status >= 500 || status == 408 || status == 429;
+                        return new Step(null, "HTTP " + status, null, temporary);
                     }
                     HttpEntity entity = resp.getEntity();
                     if (entity == null) {
@@ -144,32 +156,32 @@ class SafeImageFetcher {
                         byte[] bytes = in.readNBytes((int) MAX_BYTES + 1);
                         return bytes.length > MAX_BYTES
                                 ? Step.fail("the image is larger than 15 MB")
-                                : new Step(bytes, null, null);
+                                : new Step(bytes, null, null, false);
                     }
                 });
                 if (step.redirect() != null) {
                     uri = uri.resolve(step.redirect().trim());
                     continue;
                 }
-                return new Fetched(step.bytes(), step.failure());
+                return new Fetched(step.bytes(), step.failure(), step.retryable());
             } catch (BlockedAddressException e) {
                 return Fetched.failed("the URL points to a private or reserved address");
             } catch (UnknownHostException e) {
-                return Fetched.failed("the host can't be resolved");
+                return Fetched.temporary("the host can't be resolved");
             } catch (IOException | IllegalArgumentException e) {
                 log.info(
                         "listing image fetch failed host={} error={}",
                         uri.getHost(),
                         e.getClass().getSimpleName());
-                return Fetched.failed("the image can't be downloaded");
+                return Fetched.temporary("the image can't be downloaded");
             }
         }
         return Fetched.failed("too many redirects");
     }
 
-    private record Step(byte[] bytes, String failure, String redirect) {
+    private record Step(byte[] bytes, String failure, String redirect, boolean retryable) {
         static Step fail(String reason) {
-            return new Step(null, reason, null);
+            return new Step(null, reason, null, false);
         }
     }
 

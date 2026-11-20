@@ -13,7 +13,7 @@
 | `admin.{base}` | 管理后台 | `/api/admin/*`（含客服工具侧栏 `/api/admin/v1/cs/tool-sidebar/*`）→ 后端 web；其余 → admin-web | `/api/*`（非 admin）、`/webhooks/*`、`/open/*`、`/skills/*`、`/v3/*` 404 |
 | `open.{base}` | 开放平台 | `/open/*`（发品协议；MCP 上线后同在 `/open/` 下）、`/skills/*`、`/.well-known/agent-skills.json`、`/llms.txt`、`/v3/api-docs/open` → 后端 web（前四类按 IP 限流，超限 429） | 其余 404（含 `/v3/api-docs` 汇总与 buyer / admin 分组） |
 | `hooks.{base}` | 外部回调 | `/webhooks/*`（Stripe、EasyPost、客服工具）→ 后端 web | 其余 404 |
-| `static.{base}` | 公开商品图 | `GET / HEAD /product/*` → MinIO `/{桶}/product/*`（不转发 Cookie / Authorization，缓存 1 天） | 私有前缀（`aftersale/` 等）与其他路径 404，写方法 403 |
+| `static.{base}` | 公开商品图与素材库图片 | `GET / HEAD /product/*`、`/assets/*`（G1b，platform-spi #732）→ MinIO `/{桶}/product/*`、`/{桶}/assets/*`（不转发 Cookie / Authorization，缓存 1 天） | 私有前缀（`aftersale/` 等）与其他路径 404，写方法 403 |
 | `media.{base}` | 预签名直传与签名读取 | `/{桶}/*` 且带 SigV4 查询签名（`X-Amz-Signature`）或 CORS 预检 → MinIO，原样透传 Host 与 URI（签名包含 Host） | 无签名 403，桶外路径 404 |
 | `ops.{base}` | Grafana | → lgtm:3000（WebSocket） | 来源不在 `GATEWAY_OPS_ALLOW` 时 403；**不在公网 DNS 发布** |
 | `go.{base}` | 短链与 link-in-bio（平台 SPI C1，设计变更 platform-spi #110） | 根路径下 4–10 位字母数字的短码（如 `/9QxT`，只允许 GET / HEAD）改写为后端 `/go/{短码}`（短链跳转接口，计划任务 K1；K1 合并前后端返回 404），按 IP 限流（`GATEWAY_GO_RATE` / `GATEWAY_GO_BURST`，超限 429），不转发 Cookie、隐藏后端 `Set-Cookie`；`/bio`、`/bio/*` 及其静态资源 `/_next/static/*`、`/_next/image` → buyer-web | 其余 404（含 `/api/*`、`/webhooks/*`、后端路径 `/go/*` 本身） |
