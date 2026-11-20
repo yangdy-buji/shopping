@@ -233,6 +233,47 @@ public class PurchaseOrderRepository {
     }
 
     /** 写回一次外部调用的结果（条件 status + version）；lease 释放。 */
+    /**
+     * 运费预询价（平台 SPI 计划 S3c，platform-spi #348）：选中的物流方式、预询运费与运费上限。三列都空 = 没有预询。
+     */
+    public record FreightQuoteRow(String shippingOption, BigDecimal quotedFreight, BigDecimal maxAcceptableFreight) {}
+
+    public Optional<FreightQuoteRow> freightQuote(long id) {
+        return jdbc.sql("SELECT shipping_option, quoted_freight, max_acceptable_freight FROM supply_purchase_order"
+                        + " WHERE id = ? AND quoted_freight IS NOT NULL")
+                .param(id)
+                .query((rs, i) -> new FreightQuoteRow(
+                        rs.getString("shipping_option"),
+                        rs.getBigDecimal("quoted_freight"),
+                        rs.getBigDecimal("max_acceptable_freight")))
+                .optional();
+    }
+
+    /**
+     * 写入预询结果并把预期总额、可接受上限改为「货款 + 运费」口径；只在还没有预询过时生效（与状态写回在同一事务里，调用方先做条件迁移）。
+     */
+    public int applyFreightQuote(
+            long id,
+            String shippingOption,
+            BigDecimal quotedFreight,
+            BigDecimal maxAcceptableFreight,
+            BigDecimal expectedTotal,
+            BigDecimal maxAcceptableTotal,
+            Instant now) {
+        return jdbc.sql("UPDATE supply_purchase_order SET shipping_option = ?, quoted_freight = ?,"
+                        + " max_acceptable_freight = ?, expected_total = ?, max_acceptable_total = ?, updated_at = ?"
+                        + " WHERE id = ? AND quoted_freight IS NULL")
+                .params(
+                        shippingOption,
+                        quotedFreight,
+                        maxAcceptableFreight,
+                        expectedTotal,
+                        maxAcceptableTotal,
+                        utc(now),
+                        id)
+                .update();
+    }
+
     public record PoUpdate(
             String status,
             String adapterState,

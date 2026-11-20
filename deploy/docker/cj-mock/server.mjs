@@ -115,6 +115,7 @@ export function createMockServer(options = {}) {
     trackHistory: new Map(), // 旧运单号 → {orderId, current}
     callbacks: {}, // webhook/set：主题键 → 回调地址
     faults: [], // {kind, path, remaining, delayMs}
+    freightSurcharge: 0, // 下单时运费比试算多收的金额（/_mock/freight，模拟试算后运费上涨）
     requests: [], // 摘要
     webhooks: [], // 推送记录（含报文与签名，测试可原样重放）
     disputes: new Map(),
@@ -308,7 +309,7 @@ export function createMockServer(options = {}) {
       logisticName: body.logisticName,
       lines,
       goods,
-      postage: route.totalPostageFee,
+      postage: Number(money(route.totalPostageFee + state.freightSurcharge)),
       packaging: 0,
       sandbox: !!body.isSandbox,
       createdAt: nowIso(),
@@ -691,6 +692,11 @@ export function createMockServer(options = {}) {
       if (!['429', '1600200', '1600201', '1600014', '500', 'timeout', 'drop'].includes(f.kind)) return [400, { error: 'unknown fault kind' }];
       state.faults.push(f);
       return [200, { faults: state.faults }];
+    }
+    if (p === '/_mock/freight') {
+      if (req.method === 'POST') state.freightSurcharge = Math.max(0, Number(body?.surcharge ?? 0));
+      if (req.method === 'DELETE') state.freightSurcharge = 0;
+      return [200, { surcharge: money(state.freightSurcharge) }];
     }
     if (req.method === 'DELETE' && p === '/_mock/faults') {
       state.faults.length = 0;

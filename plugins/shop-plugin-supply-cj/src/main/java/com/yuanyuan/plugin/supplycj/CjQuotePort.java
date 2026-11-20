@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -20,7 +21,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * 运费试算（{@code logistic/freightCalculate}，10 积分）：发货国缺省 US；{@code logisticAging} "2-5" 解析为最快 / 最慢天数；运费取
- * totalPostageFee（没有时 logisticPrice）。同一连接、同一请求（目的国、州、邮编前 3 位、变体与数量）按 6 小时缓存在进程内（最多 500 条）。
+ * totalPostageFee（没有时 logisticPrice）。连接参数 {@code logistic-name} 非空时只返回该方式（S3c）。同一连接、同一请求（目的国、州、邮编前 3 位、变体与数量）按 6 小时缓存在进程内（最多 500 条）。
  */
 final class CjQuotePort implements QuotePort {
 
@@ -39,13 +40,18 @@ final class CjQuotePort implements QuotePort {
 
     @Override
     public List<ShippingQuote> quoteShipping(CallContext ctx, QuoteRequest request) {
-        return quote(
+        List<ShippingQuote> all = quote(
                 http.session(ctx),
                 request.shipFromCountry().isBlank() ? "US" : request.shipFromCountry(),
                 request.destCountry(),
                 request.destState(),
                 request.destPostalCode(),
                 request.lines());
+        // 连接固定了物流方式（logistic-name）时只报该方式：核心按报价选方式并指定给下单（S3c，platform-spi #348），固定值才不会被绕过
+        Optional<String> pinned = ctx.setting("logistic-name").filter(v -> !v.isBlank());
+        return pinned.map(name ->
+                        all.stream().filter(q -> q.optionCode().equals(name)).toList())
+                .orElse(all);
     }
 
     List<ShippingQuote> quote(
