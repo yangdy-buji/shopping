@@ -14,6 +14,8 @@ import org.springframework.stereotype.Component;
 /**
  * 引流的开关与参数（平台 SPI 计划 G2 步骤 9）：feature_flag {@code growth.enabled}、{@code growth.ai-creative}（默认关）；
  * sys_config {@code growth.stock.min-for-post}（20）、{@code growth.schedule.min-gap}（PT2H）、{@code growth.account.warmup-days}（21）。
+ * G3 发布：feature_flag {@code growth.publish} 与 {@code growth.publish.<平台>}（默认关）；sys_config {@code growth.publish.max-attempts}（6）、
+ * {@code growth.publish.prewarm-minutes}（15）。
  * 出图：{@code shop.buyer-web.internal-url}（买家站内网地址，与内容发布失效共用）与 {@code shop.growth.render-key}（环境变量 GROWTH_RENDER_KEY，
  * 部署脚本生成，与买家站共享），任一为空则出图不可用。
  */
@@ -24,6 +26,8 @@ public class GrowthSettings {
 
     public static final String FLAG = "growth.enabled";
     public static final String AI_FLAG = "growth.ai-creative";
+    /** 社媒自动发布总开关（G3）；按平台另有 {@code growth.publish.<平台小写>}。 */
+    public static final String PUBLISH_FLAG = "growth.publish";
 
     private final FeatureFlags flags;
     private final SysConfig config;
@@ -57,6 +61,35 @@ public class GrowthSettings {
 
     public boolean aiCreative() {
         return flags.isOn(AI_FLAG);
+    }
+
+    /** 自动发布：总开关 growth.enabled 与 growth.publish 都打开。 */
+    public boolean publishEnabled() {
+        return enabled() && flags.isOn(PUBLISH_FLAG);
+    }
+
+    /** 某平台的自动发布开关 {@code growth.publish.<平台小写>}（新账号逐个放开）。 */
+    public boolean platformPublishEnabled(com.yuanyuan.growth.api.Platform p) {
+        return flags.isOn(PUBLISH_FLAG + "." + p.utmSource());
+    }
+
+    /** 可重试错误的最多尝试次数（sys_config growth.publish.max-attempts，缺省 6）。 */
+    public int publishMaxAttempts() {
+        return Math.max(1, safeInt("growth.publish.max-attempts", 6));
+    }
+
+    /** 到期前预热商品页的分钟数（growth.publish.prewarm-minutes，缺省 15；0 = 不预热）。 */
+    public int prewarmMinutes() {
+        return Math.max(0, safeInt("growth.publish.prewarm-minutes", 15));
+    }
+
+    private int safeInt(String key, int def) {
+        try {
+            return config.getInt(key, def);
+        } catch (NumberFormatException e) {
+            log.warn("{} 不是整数，按 {}", key, def);
+            return def;
+        }
     }
 
     public int minStockForPost() {

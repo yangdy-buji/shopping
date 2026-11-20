@@ -154,6 +154,17 @@ x-backend: &backend
     CJ_SANDBOX: ${CJ_SANDBOX:-true}
     CJ_QPS: ${CJ_QPS:-1}
     CJ_ENVIRONMENT: ${CJ_ENVIRONMENT:-SANDBOX}
+    # 社媒发布（平台 SPI 计划 G3）：Ayrshare（主用）、Zernio（备用）账号开通前，两个发布接入包指向本地模拟服务 ayrshare-mock、zernio-mock，
+    # key 引用指向下面的占位值（不是密钥）；开通后设 AYRSHARE_BASE_URL / ZERNIO_BASE_URL 为空（用包缺省的官方地址）、*_API_KEY_REF=secret:<环境>/publish/<服务>/api-key，
+    # 并在仓库外的 secrets 文件里放 SHOP_SECRET_<环境>_PUBLISH_AYRSHARE_API_KEY / _ZERNIO_API_KEY。开关 growth.publish 默认关闭
+    AYRSHARE_BASE_URL: ${AYRSHARE_BASE_URL:-http://ayrshare-mock:12118/api}
+    AYRSHARE_CONNECT_URL: ${AYRSHARE_CONNECT_URL:-http://localhost:${AYRSHARE_MOCK_HOST_PORT:-12118}/connect}
+    AYRSHARE_API_KEY_REF: ${AYRSHARE_API_KEY_REF:-env:AYRSHARE_MOCK_API_KEY}
+    AYRSHARE_MOCK_API_KEY: mock_ayrshare_key
+    ZERNIO_BASE_URL: ${ZERNIO_BASE_URL:-http://zernio-mock:12119/api/v1}
+    ZERNIO_API_KEY_REF: ${ZERNIO_API_KEY_REF:-env:ZERNIO_MOCK_API_KEY}
+    ZERNIO_MOCK_API_KEY: mock_zernio_key
+    ZERNIO_PROFILE_ID: ${ZERNIO_PROFILE_ID:-}
     # 渠道熔断紧急开关与事件监听并发上限（0 = 连接池的一半），变更 iteration-5 #450、#454
     CHANNEL_BREAKER_ENABLED: ${CHANNEL_BREAKER_ENABLED:-true}
     EVENT_LISTENER_CONCURRENCY: ${EVENT_LISTENER_CONCURRENCY:-0}
@@ -202,6 +213,10 @@ x-backend: &backend
     trend-mock:
       condition: service_started
     cj-mock:
+      condition: service_started
+    ayrshare-mock:
+      condition: service_started
+    zernio-mock:
       condition: service_started
   restart: unless-stopped
   profiles: [app]
@@ -391,6 +406,28 @@ services:
       CJ_MOCK_OPEN_ID: mock_cj_open_id
     ports: ["127.0.0.1:${CJ_MOCK_HOST_PORT:-12116}:12116"]
     mem_limit: ${CJ_MOCK_MEM_LIMIT:-96m}
+
+  # 社媒发布本地模拟服务（平台 SPI 计划 G3；Node 标准库，状态在内存）：发布接入包 publish-ayrshare / publish-zernio 在账号开通前对接它们。
+  # ayrshare-mock：POST /api/post、GET /api/post/:id、/api/history、/api/analytics/post、/api/user，假授权页 /connect；
+  # zernio-mock：/api/v1/posts、/analytics、/connect/:platform、/accounts，假授权页 /oauth/:platform（ZERNIO_MOCK_PUBLIC_URL 为浏览器可达的地址）。
+  # 控制接口 /_mock/posts、/_mock/faults、/_mock/accounts、/_mock/reset。与 trend-mock 一样不挂 profile（生产叠加文件把它们挂到 dev-mocks）
+  ayrshare-mock:
+    restart: unless-stopped
+    image: shop-ayrshare-mock:local
+    build:
+      context: deploy/docker/ayrshare-mock
+    ports: ["127.0.0.1:${AYRSHARE_MOCK_HOST_PORT:-12118}:12118"]
+    mem_limit: ${AYRSHARE_MOCK_MEM_LIMIT:-96m}
+
+  zernio-mock:
+    restart: unless-stopped
+    image: shop-zernio-mock:local
+    build:
+      context: deploy/docker/zernio-mock
+    environment:
+      ZERNIO_MOCK_PUBLIC_URL: ${ZERNIO_MOCK_PUBLIC_URL:-http://localhost:${ZERNIO_MOCK_HOST_PORT:-12119}}
+    ports: ["127.0.0.1:${ZERNIO_MOCK_HOST_PORT:-12119}:12119"]
+    mem_limit: ${ZERNIO_MOCK_MEM_LIMIT:-96m}
 
   # 部署前的一次性迁移任务（工程与交付规范 §5）
   migrate:

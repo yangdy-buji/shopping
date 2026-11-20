@@ -115,7 +115,9 @@ class JobCatalog {
             "selection.pipeline", // 平台 SPI X2：按业务日断点续跑，当天完成后再跑直接结束；同一输入结果可重复
             "selection.listing-flow", // 平台 SPI X3：一键上架按步骤断点续跑，每步幂等（决策 id + 步骤），已完成的步骤不重做
             "agent.ai-batch-poll", // 平台 SPI N1：只查到期批次，结束用条件更新防重复入账与重复发事件
-            "agent.asset-rehost"); // 平台 SPI G1b：想立刻补转存；认领与回写条件更新，对象按内容寻址，重跑幂等
+            "agent.asset-rehost", // 平台 SPI G1b：想立刻补转存；认领与回写条件更新，对象按内容寻址，重跑幂等
+            "growth.publish-due", // 平台 SPI G3：认领与回写带租约的条件更新，发布按变体 id 幂等（先查后发），重跑不重复发帖
+            "growth.metrics-pull"); // 平台 SPI G3：按变体与业务日覆盖写，同日重跑幂等
 
     /**
      * 不开放手动执行的任务与理由（变更 iteration-5 #329）。新任务必须进 {@link #MANUAL_ALLOWED} 或这里，

@@ -65,6 +65,12 @@ export interface Variant {
   violations: Issue[];
   limits: Limits;
   textLength: number;
+  /** 发布结果（G3）：发出该变体的提供方（ayrshare / zernio / MANUAL）、平台帖子 id 与链接、发出时间、失败原因 */
+  providerCode?: string | null;
+  externalPostId?: string | null;
+  externalUrl?: string | null;
+  publishedAt?: string | null;
+  publishError?: string | null;
 }
 
 export interface Post {
@@ -164,6 +170,32 @@ export interface Campaign {
   updatedAt?: string;
 }
 
+/** 社媒账号在聚合发布服务上的授权（G3，GrowthPublishAdminController.GrwAccountLink）；令牌由聚合服务保管，这里只有账号引用。 */
+export interface AccountLink {
+  providerCode: string;
+  providerName: string;
+  primary: boolean;
+  available: boolean;
+  /** NONE / LINKED / NEEDS_REAUTH / UNLINKED */
+  status: string;
+  accountRef?: string | null;
+  handle?: string | null;
+  linkedAt?: string | null;
+  checkedAt?: string | null;
+  lastError?: string | null;
+}
+
+export interface ConnectLink {
+  url: string;
+  expiresAt?: string | null;
+}
+
+export interface PublishStatus {
+  publishEnabled: boolean;
+  platformsEnabled: string[];
+  providers: string[];
+}
+
 export type CreatePostRequest = S["GrwCreatePostRequest"];
 export type EditVariantRequest = S["GrwEditVariantRequest"];
 export type SaveAccountRequest = S["GrwSaveAccountRequest"];
@@ -181,7 +213,7 @@ export type PostQuery = { status?: string; campaignId?: string; keyword?: string
 
 /**
  * 社媒帖子、账号与活动（平台 SPI 计划 G2，变更 platform-spi #710–#729）：查看 growth:read；建帖与编辑 growth:edit；审核、排期 growth:review；
- * 账号 growth:account。写操作带 Idempotency-Key（后端对审核、排期、归档、账号写审计）。
+ * 账号 growth:account。写操作带 Idempotency-Key（后端对审核、排期、归档、账号写审计）。G3：账号授权（growth:account）、发布开关状态、人工发布登记（growth:edit）。
  */
 export const growthApi = {
   status: () => request<GrowthStatus>(`${base}/status`),
@@ -244,6 +276,22 @@ export const growthApi = {
     request<Account>(`${base}/accounts`, { method: "POST", body, idempotencyKey: newIdempotencyKey() }),
   updateAccount: (accountId: string, body: SaveAccountRequest) =>
     request<Account>(`${base}/accounts/${enc(accountId)}`, { method: "PUT", body, idempotencyKey: newIdempotencyKey() }),
+  accountLinks: (accountId: string) => request<AccountLink[]>(`${base}/accounts/${enc(accountId)}/links`),
+  connectLink: (accountId: string, provider: string) =>
+    request<ConnectLink>(`${base}/accounts/${enc(accountId)}/links/${enc(provider)}/connect`, { method: "POST", body: {} }),
+  completeLink: (accountId: string, provider: string, state: string, accountRef?: string) =>
+    request<AccountLink[]>(`${base}/accounts/${enc(accountId)}/links/${enc(provider)}/complete`, {
+      method: "POST",
+      body: { state, accountRef },
+    }),
+  syncLinks: (accountId: string) =>
+    request<AccountLink[]>(`${base}/accounts/${enc(accountId)}/links/sync`, { method: "POST", body: {} }),
+  publishStatus: () => request<PublishStatus>(`${base}/publish/status`),
+  markManualPublished: (variantId: string, externalUrl: string) =>
+    request<{ variantId: string; publishStatus: string; externalUrl: string }>(
+      `${base}/variants/${enc(variantId)}/manual-published`,
+      { method: "POST", body: { externalUrl }, idempotencyKey: newIdempotencyKey() },
+    ),
   campaigns: () => request<Campaign[]>(`${base}/campaigns`),
   createCampaign: (body: SaveCampaignRequest) =>
     request<Campaign>(`${base}/campaigns`, { method: "POST", body, idempotencyKey: newIdempotencyKey() }),

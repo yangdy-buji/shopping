@@ -272,6 +272,15 @@ shop:
             settings:
               youtube:
                 connection: youtube-main
+          # 社媒发布（平台 SPI 计划 G3；用户决定 G3-2：Ayrshare 主用、Zernio 备用，顺序即主备）：平台只经 growth 模块调用（开关 growth.publish 默认关闭）。
+          # 主用没连接该账号、鉴权失败、限流、请求没发出时换备用；已发出但结果未定（5xx、超时）只在同一家重试。两个接入包都非关键
+          publish:
+            providers: [ayrshare, zernio]
+            settings:
+              ayrshare:
+                connection: ayrshare-main
+              zernio:
+                connection: zernio-main
       "[vsmall.2c]":
         capabilities:
           # 支付（平台 SPI 计划 M5）：身份允许的提供方与各自的收款连接；provider_route 只在允许的范围内选（M5-2）
@@ -450,6 +459,29 @@ shop:
         settings:
           base-url: ${YOUTUBE_BASE_URL:https://www.googleapis.com/youtube/v3}
           timeout-ms: ${YOUTUBE_TIMEOUT_MS:10000}
+      # Ayrshare（G3 主用）：key 只经凭证引用取，缺省 secret:<环境>/publish/ayrshare/api-key（部署时注入 SHOP_SECRET_<环境>_PUBLISH_AYRSHARE_API_KEY）；
+      # Business 档以上可加 profileKey（同样走 secret）。dev / staging 用 compose 的 ayrshare-mock（AYRSHARE_BASE_URL、占位 key 引用 AYRSHARE_API_KEY_REF）。
+      # connect-url：Premium 档在 Ayrshare 后台连接社媒账号（缺省后台的社媒账号页；dev 指 ayrshare-mock 的假授权页）
+      ayrshare-main:
+        provider: ayrshare
+        environment: ${AYRSHARE_ENVIRONMENT:SANDBOX}
+        credentials:
+          apiKey: ${AYRSHARE_API_KEY_REF:secret:${shop.env}/publish/ayrshare/api-key}
+        settings:
+          base-url: ${AYRSHARE_BASE_URL:https://api.ayrshare.com/api}
+          connect-url: ${AYRSHARE_CONNECT_URL:https://app.ayrshare.com/social-accounts}
+          timeout-ms: ${AYRSHARE_TIMEOUT_MS:20000}
+      # Zernio（G3 备用，原 Late）：key 缺省 secret:<环境>/publish/zernio/api-key（SHOP_SECRET_<环境>_PUBLISH_ZERNIO_API_KEY）；profile-id 为连接链接用的 Zernio profile；
+      # dev / staging 用 compose 的 zernio-mock
+      zernio-main:
+        provider: zernio
+        environment: ${ZERNIO_ENVIRONMENT:SANDBOX}
+        credentials:
+          apiKey: ${ZERNIO_API_KEY_REF:secret:${shop.env}/publish/zernio/api-key}
+        settings:
+          base-url: ${ZERNIO_BASE_URL:https://zernio.com/api/v1}
+          profile-id: ${ZERNIO_PROFILE_ID:}
+          timeout-ms: ${ZERNIO_TIMEOUT_MS:20000}
     default-connections:
       ai:
         claude: anthropic-main
@@ -457,6 +489,9 @@ shop:
         posthog: posthog-main
       trend:
         youtube: youtube-main
+      publish:
+        ayrshare: ayrshare-main
+        zernio: zernio-main
       messaging:
         smtp: smtp-main
       payment:

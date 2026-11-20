@@ -3,7 +3,7 @@
 # 自动带上本文件；手动操作同样先 source，或 docker compose -p shop-prod -f compose.yaml -f deploy/compose.prod.yaml …）。
 #
 # 与 dev / staging 的差异：
-#   - 模拟服务不启动：stripe-mock、easypost-mock、paypal-mock、claude-mock、posthog-mock、trend-mock、cj-mock、mailpit 只挂在从不启用的 profile dev-mocks 上，后端不再依赖它们；
+#   - 模拟服务不启动：stripe-mock、easypost-mock、paypal-mock、claude-mock、posthog-mock、trend-mock、cj-mock、ayrshare-mock、zernio-mock、mailpit 只挂在从不启用的 profile dev-mocks 上，后端不再依赖它们；
 #     外部服务指向真实 Stripe / EasyPost / PayPal / SES SMTP，密钥只来自仓库外的 ~/.config/yuanyuan/prod.secrets；
 #   - 网关只有域名虚拟主机（www / admin / open / hooks / static / media / ops），直接作为 Cloudflare 源站监听 80 / 443（证书在主机上），
 #     或在 TLS 代理 / 负载均衡之后（GATEWAY_TLS_OFFLOAD=1）；端口在 deploy/compose.domains.yaml（docs/runbook/domains.md）；
@@ -80,6 +80,10 @@ services:
   trend-mock:
     profiles: [dev-mocks]
   cj-mock:
+    profiles: [dev-mocks]
+  ayrshare-mock:
+    profiles: [dev-mocks]
+  zernio-mock:
     profiles: [dev-mocks]
 
   migrate:

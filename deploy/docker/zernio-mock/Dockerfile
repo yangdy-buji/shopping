@@ -1,0 +1,9 @@
+# Zernio 本地模拟服务（无第三方依赖，Node 标准库；平台 SPI 计划 G3）。用法与接口清单见 README.md。
+FROM node:22.23.4-alpine
+WORKDIR /app
+COPY server.mjs ./
+ENV PORT=12119 NODE_ENV=production
+EXPOSE 12119
+USER node
+HEALTHCHECK --interval=10s --timeout=3s --retries=3 CMD wget -q -O /dev/null http://127.0.0.1:12119/_mock/health || exit 1
+CMD ["node", "server.mjs"]

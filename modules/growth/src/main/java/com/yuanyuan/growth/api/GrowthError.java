@@ -35,6 +35,13 @@ public enum GrowthError implements ErrorCode {
             ErrorCategory.INVALID_ARGUMENT,
             "Campaign codes use 3 to 40 lowercase letters, digits or underscores, such as bf2026_kitchen."),
     GRW_CAMPAIGN_CODE_TAKEN(ErrorCategory.CONFLICT, "This campaign code is already used."),
+    /** 发布提供方没有绑定、接入包未加载或不覆盖该账号的平台（G3）。 */
+    GRW_PROVIDER_UNAVAILABLE(ErrorCategory.UNAVAILABLE, "This publishing service is not available right now."),
+    /** 授权回调的 state 无效或已过期（G3）。 */
+    GRW_LINK_STATE_INVALID(
+            ErrorCategory.INVALID_ARGUMENT, "The authorization link expired. Start again from the accounts page."),
+    /** 人工发布登记：变体没有待人工发的任务，或链接不是 https（G3）。 */
+    GRW_MANUAL_NOT_DUE(ErrorCategory.CONFLICT, "This post is not waiting to be published by hand."),
     /** 模板出图服务不可用（买家站内网地址或签名密钥未配置、渲染失败）。 */
     GRW_RENDER_UNAVAILABLE(ErrorCategory.UNAVAILABLE, "Image templates are not available right now.");
 

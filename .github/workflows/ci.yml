@@ -51,6 +51,8 @@ jobs:
               - 'deploy/docker/posthog-mock/**'
               - 'deploy/docker/trend-mock/**'
               - 'deploy/docker/cj-mock/**'
+              - 'deploy/docker/ayrshare-mock/**'
+              - 'deploy/docker/zernio-mock/**'
               - '.github/workflows/ci.yml'
 
   commitlint:
@@ -213,7 +215,7 @@ jobs:
           revision: frontend/api-client/openapi/open.json
           fail-on: ERR
 
-  # 本地模拟服务（deploy/docker/easypost-mock、paypal-mock、claude-mock、posthog-mock、trend-mock、cj-mock，Node 标准库、无依赖）的接口与签名测试；镜像基础为 node:22
+  # 本地模拟服务（deploy/docker/easypost-mock、paypal-mock、claude-mock、posthog-mock、trend-mock、cj-mock、ayrshare-mock、zernio-mock，Node 标准库、无依赖）的接口与签名测试；镜像基础为 node:22
   mocks:
     needs: changes
     if: needs.changes.outputs.mocks == 'true'
@@ -236,6 +238,10 @@ jobs:
         run: node --test deploy/docker/trend-mock/test.mjs
       - name: cj-mock 测试
         run: node --test deploy/docker/cj-mock/test.mjs
+      - name: ayrshare-mock 测试
+        run: node --test deploy/docker/ayrshare-mock/test.mjs
+      - name: zernio-mock 测试
+        run: node --test deploy/docker/zernio-mock/test.mjs
 
   frontend:
     needs: changes

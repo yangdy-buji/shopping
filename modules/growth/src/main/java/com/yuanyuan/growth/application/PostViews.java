@@ -39,11 +39,17 @@ class PostViews {
     private final GrowthRepository repo;
     private final AssetApi assets;
     private final ObjectProvider<ObjectStorage> storage;
+    private final com.yuanyuan.growth.infrastructure.PublishRepository publish;
 
-    PostViews(GrowthRepository repo, AssetApi assets, ObjectProvider<ObjectStorage> storage) {
+    PostViews(
+            GrowthRepository repo,
+            AssetApi assets,
+            ObjectProvider<ObjectStorage> storage,
+            com.yuanyuan.growth.infrastructure.PublishRepository publish) {
         this.repo = repo;
         this.assets = assets;
         this.storage = storage;
+        this.publish = publish;
     }
 
     PostView view(PostRow p) {
@@ -53,9 +59,11 @@ class PostViews {
         String campaignCode = p.campaignId() == null
                 ? null
                 : repo.findCampaign(p.campaignId()).map(CampaignRow::code).orElse(null);
+        Map<Long, com.yuanyuan.growth.infrastructure.PublishRepository.VariantResult> results = new HashMap<>();
+        publish.resultsOf(p.id()).forEach(r -> results.put(r.variantId(), r));
         List<VariantView> vs = new ArrayList<>();
         for (VariantRow v : variants) {
-            vs.add(variant(v, tasks.get(v.id())));
+            vs.add(variant(v, tasks.get(v.id()), results.get(v.id())));
         }
         return new PostView(
                 p.id(),
@@ -108,7 +116,8 @@ class PostViews {
                 instant(p.updatedAt()));
     }
 
-    private VariantView variant(VariantRow v, TaskRow task) {
+    private VariantView variant(
+            VariantRow v, TaskRow task, com.yuanyuan.growth.infrastructure.PublishRepository.VariantResult r) {
         Platform p = Platform.valueOf(v.platform());
         List<String> tags = GrowthJson.strings(v.hashtagsJson());
         List<Long> ids = GrowthJson.longs(v.assetIdsJson());
@@ -149,7 +158,12 @@ class PostViews {
                 violations,
                 new PlatformLimits(
                         l.maxTextLength(), l.maxHashtags(), l.minMedia(), l.maxMedia(), l.clickableLink(), l.ratios()),
-                PlatformRules.composedLength(p, v.text(), tags, v.linkUrl()));
+                PlatformRules.composedLength(p, v.text(), tags, v.linkUrl()),
+                r == null ? null : r.providerCode(),
+                r == null ? null : r.externalPostId(),
+                r == null ? null : r.externalUrl(),
+                r == null ? null : instant(r.publishedAt()),
+                r == null ? null : r.error());
     }
 
     /** 后台预览地址：自有存储的公开前缀（含已转存的外部图片，G1b）用公开地址，私有对象用 10 分钟签名地址；尚未转存的外部图片用原地址。取不到为空。 */

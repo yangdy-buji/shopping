@@ -36,3 +36,30 @@ export const aiLabel = (s?: string) =>
   )[s ?? ""] ?? s ?? "-";
 
 export const time = (v?: string | null) => (v ? new Date(v).toLocaleString("zh-CN") : "-");
+
+/** 变体发布状态（G3）。 */
+export const publishStatusLabel = (s?: string | null) =>
+  (
+    ({
+      NONE: t("未排期"),
+      QUEUED: t("排队中"),
+      PUBLISHING: t("平台处理中"),
+      PUBLISHED: t("已发布"),
+      FAILED: t("发布失败"),
+      MANUAL_DUE: t("待人工发布"),
+    }) as Record<string, string>
+  )[s ?? ""] ?? s ?? "-";
+
+/** 账号授权状态（G3）。 */
+export const linkStatusLabel = (s?: string | null) =>
+  (
+    ({
+      NONE: t("未授权"),
+      LINKED: t("已授权"),
+      NEEDS_REAUTH: t("需重新授权"),
+      UNLINKED: t("已断开"),
+    }) as Record<string, string>
+  )[s ?? ""] ?? s ?? "-";
+
+export const linkStatusColor = (s?: string | null) =>
+  (({ LINKED: "green", NEEDS_REAUTH: "orange", UNLINKED: "red" }) as Record<string, string>)[s ?? ""] ?? "default";

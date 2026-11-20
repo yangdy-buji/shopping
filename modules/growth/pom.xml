@@ -11,7 +11,7 @@
   </parent>
   <artifactId>growth</artifactId>
   <name>growth</name>
-  <description>引流（平台 SPI 计划 G2 起）：社媒账号、活动、帖子创意与各平台变体（AI 生成）、模板出图、自动检查、审核与排期；G3 起发布</description>
+  <description>引流（平台 SPI 计划 G2 起）：社媒账号、活动、帖子创意与各平台变体（AI 生成）、模板出图、自动检查、审核与排期；G3：发布执行（经 SPI 调聚合发布服务，主备切换）、账号授权引用、帖子指标</description>
 
   <dependencies>
     <dependency>
@@ -40,6 +40,24 @@
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-jackson</artifactId>
+    </dependency>
+    <!-- G3：发布失败事件（events.growth.PostPublishFailed） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-events</artifactId>
+    </dependency>
+    <!-- G3：社媒发布经 SPI（契约 shop-spi-publish；接入包 plugins/shop-plugin-publish-* 不在平台 classpath） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-runtime</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-spi-publish</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>net.javacrumbs.shedlock</groupId>
+      <artifactId>shedlock-spring</artifactId>
     </dependency>
   </dependencies>
 </project>

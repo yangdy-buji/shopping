@@ -27,6 +27,7 @@
     <module>plugin-broken</module>
     <module>plugin-supply-memory</module>
     <module>plugin-trend-memory</module>
+    <module>plugin-publish-memory</module>
   </modules>
 
   <properties>
