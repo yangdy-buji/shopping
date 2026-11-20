@@ -125,6 +125,11 @@ class SourceCatalogService implements SourceCatalogApi {
         return new SearchResult(items, page.page(), page.hasMore(), cached);
     }
 
+    /** 目录变体属性里的尺寸（毫米，{@code 长x宽x高}）与 HS 编码：契约 {@code SourceVariant} 没有专门字段，接入包放在 attributes（S5，platform-spi #363）。 */
+    public static final String VARIANT_DIMS_MM = "dimsMm";
+
+    public static final String VARIANT_HS_CODE = "hsCode";
+
     @Override
     public SourceProductView importFromCatalog(long supplierId, String extProductId, long operatorId) {
         if (blank(extProductId, 64)) {
@@ -147,8 +152,8 @@ class SourceCatalogService implements SourceCatalogApi {
                                 v.sku(),
                                 v.options(),
                                 v.weightGrams() > 0 ? v.weightGrams() : null,
-                                null,
-                                null,
+                                v.attributes().get(VARIANT_DIMS_MM),
+                                v.attributes().get(VARIANT_HS_CODE),
                                 v.cost()))
                         .toList(),
                 operatorId,

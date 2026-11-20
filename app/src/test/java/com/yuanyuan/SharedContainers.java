@@ -30,7 +30,7 @@ import org.testcontainers.utility.DockerImageName;
  *   <li>{@code isRunning()}（本句柄已 start 且共享容器在运行）、{@code getHost()}、{@code getMappedPort(…)}、{@code getContainerId()} 指向共享容器。
  * </ul>
  *
- * <p>各依赖的隔离：stripe-mock 无状态；easypost-mock 的对象 id、运单号随机或带时间戳，测试按自己建的运单查询；MinIO 各测试类用自己的
+ * <p>各依赖的隔离：stripe-mock 无状态；easypost-mock 的对象 id、运单号随机或带时间戳，测试按自己建的运单查询；cj-mock 的订单按测试自己的采购单号区分；MinIO 各测试类用自己的
  * bucket（凭证相同）；Mailpit 按上面清空，测试按收件人查询。不共享的：paypal-mock（各类的 client / webhook id 不同，且投递记录是全局列表）、
  * 暂停 stripe-mock 做故障演练的 TaxEngineIntegrationTest（暂停共享容器会波及别的类）。
  *
@@ -91,6 +91,14 @@ public final class SharedContainers {
             .withStartupAttempts(STARTUP_ATTEMPTS);
 
     @SuppressWarnings("resource")
+    private static final GenericContainer<?> CJ_MOCK = new GenericContainer<>(new ImageFromDockerfile(
+                            "shop-cj-mock-it", false)
+                    .withFileFromPath(".", Path.of("../deploy/docker/cj-mock").toAbsolutePath()))
+            .withExposedPorts(12116)
+            .waitingFor(Wait.forHttp("/_mock/health").withStartupTimeout(STARTUP_TIMEOUT))
+            .withStartupAttempts(STARTUP_ATTEMPTS);
+
+    @SuppressWarnings("resource")
     private static final GenericContainer<?> MINIO = new GenericContainer<>(MINIO_IMAGE)
             .withCommand("server", "/home/minio/data")
             .withEnv("MINIO_ROOT_USER", MINIO_USER)
@@ -138,6 +146,14 @@ public final class SharedContainers {
     /** trend-mock（端口 12117，镜像由 deploy/docker/trend-mock 构建；平台 SPI 计划 X1）。故障注入是全局状态，用完 POST /_mock/reset。 */
     public static GenericContainer<?> trendMock() {
         return new Handle(TREND_MOCK, null);
+    }
+
+    /**
+     * cj-mock（端口 12116，镜像由 deploy/docker/cj-mock 构建；平台 SPI 计划 S5）。API Key / openId 为模拟服务缺省的 {@code mock_cj_api_key} /
+     * {@code mock_cj_open_id}；没有回调地址（webhook 只记录，测试从 {@code /_mock/webhooks} 取报文与签名重放到收件箱）。订单号由各测试自己生成。
+     */
+    public static GenericContainer<?> cjMock() {
+        return new Handle(CJ_MOCK, null);
     }
 
     /** MinIO（端口 9000，凭证 {@link #MINIO_USER} / {@link #MINIO_PASSWORD}）；各测试类用自己的 bucket。 */

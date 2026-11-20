@@ -1,0 +1,662 @@
+package com.yuanyuan;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.DomainEvent;
+import com.yuanyuan.common.Money;
+import com.yuanyuan.config.application.DbFeatureFlags;
+import com.yuanyuan.config.application.DbSysConfig;
+import com.yuanyuan.events.supply.PurchaseOrderAccepted;
+import com.yuanyuan.events.supply.PurchaseOrderFailed;
+import com.yuanyuan.events.supply.SupplierCostIncurred;
+import com.yuanyuan.events.supply.SupplierShipmentCreated;
+import com.yuanyuan.inventory.api.WarehouseAdminApi;
+import com.yuanyuan.spi.runtime.SpiInvoker;
+import com.yuanyuan.spi.runtime.plugin.PackageStatus;
+import com.yuanyuan.supply.api.BindingApi;
+import com.yuanyuan.supply.api.PurchaseOrderApi;
+import com.yuanyuan.supply.api.PurchaseOrderApi.PurchaseOrderView;
+import com.yuanyuan.supply.api.ShipToDto;
+import com.yuanyuan.supply.api.SourceCatalogApi;
+import com.yuanyuan.supply.api.SupplierAdminApi;
+import com.yuanyuan.supply.api.SupplyInboxApi;
+import com.yuanyuan.supply.application.PoReconciler;
+import com.yuanyuan.supply.application.PurchaseOrderSubmitter;
+import com.yuanyuan.supply.application.SupplyInboxService;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisConnectionDetails;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.annotation.Bean;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.mysql.MySQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * CJ 接入包（平台 SPI 计划 S5，设计变更 platform-spi #362–#369）：包的正式产物 zip（解压到 target/payment-plugins，经运行时 SpiInvoker 调用）对
+ * cj-mock 容器（{@link SharedContainers#cjMock()}）跑通目录入库、下单四步与付款、发货、拆单、运单号替换、缺货换源、订单 id 变化、验签与去重、
+ * 结果未知先反查。连接是部署配置里的 {@code cj-main}（参数在这里覆盖到容器）。cj-mock 没有回调地址：webhook 只记录，测试从 {@code /_mock/webhooks}
+ * 取报文与签名原样交给收件箱（{@link SupplyInboxApi#receive}，与 web-hook 入口同一路径）再消费。worker 任务在 web 角色不存在，直接调用服务。
+ *
+ * <p>{@code supply.po.max-overrun} 调到 5：核心的预期总额只算货款，CJ 应付含运费，缺省 5% 上限会让每张 CJ 采购单停在 PRICE_ABOVE_MAX（遗留，见 #368）。
+ */
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.NONE,
+        properties = {
+            "spring.flyway.enabled=true",
+            "CJ_IT_API_KEY=mock_cj_api_key",
+            "CJ_IT_OPEN_ID=mock_cj_open_id",
+            "shop.biz.connections.cj-main.credentials[apiKey]=env:CJ_IT_API_KEY",
+            "shop.biz.connections.cj-main.credentials[openId]=env:CJ_IT_OPEN_ID",
+            "shop.biz.connections.cj-main.settings[qps]=1000",
+            "shop.biz.connections.cj-main.settings[sandbox]=true",
+            "shop.biz.connections.cj-main.settings[logistic-name]=",
+            "shop.biz.connections.cj-main.settings[read-timeout-ms]=3000"
+        })
+@ActiveProfiles({"web", "test"})
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class CjSupplierFlowIntegrationTest {
+
+    static final String DROPSHIP = "dropship.self.vsmall.2c";
+    static final ShipToDto SHIP_TO =
+            new ShipToDto("Jane Roe", "555-0100", "jane@example.test", "1 Main St", "", "Ontario", "CA", "91761", "US");
+    static final GenericContainer<?> CJ = SharedContainers.cjMock();
+    static final JsonMapper JSON = JsonMapper.builder().build();
+
+    @DynamicPropertySource
+    static void cj(DynamicPropertyRegistry r) {
+        CJ.start();
+        r.add(
+                "shop.biz.connections.cj-main.settings[base-url]",
+                () -> "http://" + CJ.getHost() + ":" + CJ.getMappedPort(12116) + "/api2.0/v1");
+    }
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class Infra {
+        @Bean
+        @ServiceConnection
+        MySQLContainer mysql() {
+            return SharedMySql.database();
+        }
+
+        @Bean
+        DataRedisConnectionDetails redis() {
+            return SharedContainers.redis();
+        }
+
+        @Bean
+        Recorded cjRecorded() {
+            return new Recorded();
+        }
+    }
+
+    /** 只记录供应链事件（事务结束后）。 */
+    static class Recorded {
+        final List<DomainEvent> events = new CopyOnWriteArrayList<>();
+
+        @RecordedAfterCommit
+        public void on(DomainEvent e) {
+            if (e.getClass().getPackageName().equals("com.yuanyuan.events.supply")) {
+                events.add(e);
+            }
+        }
+
+        <T> List<T> of(Class<T> type) {
+            return events.stream().filter(type::isInstance).map(type::cast).toList();
+        }
+    }
+
+    @Autowired
+    JdbcClient jdbc;
+
+    @Autowired
+    DbFeatureFlags flags;
+
+    @Autowired
+    DbSysConfig sysConfig;
+
+    @Autowired
+    Recorded recorded;
+
+    @Autowired
+    WarehouseAdminApi warehouses;
+
+    @Autowired
+    SupplierAdminApi admin;
+
+    @Autowired
+    SourceCatalogApi catalog;
+
+    @Autowired
+    BindingApi bindings;
+
+    @Autowired
+    PurchaseOrderApi purchaseOrders;
+
+    @Autowired
+    PurchaseOrderSubmitter submitter;
+
+    @Autowired
+    PoReconciler reconciler;
+
+    @Autowired
+    SupplyInboxApi inbox;
+
+    @Autowired
+    SupplyInboxService inboxConsumer;
+
+    @Autowired
+    SpiInvoker spi;
+
+    final String tag = UUID.randomUUID().toString().substring(0, 6);
+    final AtomicLong seq = new AtomicLong(System.nanoTime() % 1_000_000L * 1000);
+    final Set<String> replayed = new HashSet<>();
+    final HttpClient http = HttpClient.newHttpClient();
+    long warehouse;
+    long cjSupplier;
+    long manualSupplier;
+
+    @BeforeAll
+    void setUp() throws Exception {
+        for (String f : List.of(
+                "supply.enabled", "supply.po.submit", "supply.sync", "supply.manual", "inventory.supplier-warehouse")) {
+            setFlag(f, true);
+        }
+        jdbc.sql("UPDATE sys_config SET config_value = '5' WHERE config_key = 'supply.po.max-overrun'")
+                .update();
+        sysConfig.invalidate();
+        warehouse = warehouses.createWarehouse(new WarehouseAdminApi.SaveWarehouseCommand(
+                1L,
+                "CJIT" + tag,
+                "CJ IT " + tag,
+                "SUPPLIER",
+                "PLATFORM",
+                new WarehouseAdminApi.AddressDto("1 Supplier Way", "", "Ontario", "CA", "91761", "US"),
+                "America/Los_Angeles",
+                LocalTime.NOON,
+                2,
+                Set.of(),
+                500,
+                false,
+                1L));
+        cjSupplier = admin.createSupplier(new SupplierAdminApi.SaveSupplierCommand(
+                "CJ" + tag,
+                "CJdropshipping " + tag,
+                "cj",
+                Set.of("DROPSHIP_TO_CONSUMER"),
+                "PREPAID_WALLET",
+                "US",
+                warehouse,
+                3,
+                null,
+                1L));
+        // 连接 id 是部署配置 shop.biz.connections 里登记的 cj-main（application.yml；参数在本类属性里指向 cj-mock）
+        admin.createConnection(new SupplierAdminApi.SaveConnectionCommand(
+                cjSupplier, "cj-main", null, null, Map.of(), null, null, 1L));
+        admin.saveCarrierMapping(new SupplierAdminApi.SaveCarrierMappingCommand(cjSupplier, "USPS", "USPS", true, 1L));
+        manualSupplier = admin.createSupplier(new SupplierAdminApi.SaveSupplierCommand(
+                "CJM" + tag,
+                "Manual backup " + tag,
+                "manual",
+                Set.of("DROPSHIP_TO_CONSUMER"),
+                "OFFLINE",
+                "US",
+                warehouse,
+                3,
+                null,
+                1L));
+        admin.createConnection(new SupplierAdminApi.SaveConnectionCommand(
+                manualSupplier, "manual-main", null, null, Map.of(), null, null, 1L));
+        replayed.addAll(webhookIds());
+    }
+
+    @AfterAll
+    void restoreStock() throws Exception {
+        control("POST", "/_mock/stock/CJV-SOCK-M", "{\"quantity\":100}");
+        control("DELETE", "/_mock/faults", null);
+    }
+
+    @Test
+    void packageIsLoadedFromItsZip() {
+        assertThat(spi.packages())
+                .filteredOn(p -> p.code().equals("supply-cj"))
+                .singleElement()
+                .satisfies(p -> {
+                    assertThat(p.state()).isEqualTo(PackageStatus.State.ACTIVE);
+                    assertThat(p.critical()).isFalse();
+                    assertThat(p.providers()).anySatisfy(x -> assertThat(x).endsWith("cj"));
+                });
+    }
+
+    @Test
+    void catalogSearchAndImport() {
+        var found = catalog.search(new SourceCatalogApi.SearchCommand(cjSupplier, "desk lamp", null, 1, 20));
+        assertThat(found.items())
+                .filteredOn(i -> i.extProductId().equals("CJP-LAMP-001"))
+                .singleElement()
+                .satisfies(i -> assertThat(i.title()).isEqualTo("LED Desk Lamp"));
+        var imported = catalog.importFromCatalog(cjSupplier, "CJP-LAMP-001", 1L);
+        assertThat(imported.title()).isEqualTo("LED Desk Lamp");
+        assertThat(imported.variants())
+                .extracting(SourceCatalogApi.SourceVariantView::extVariantId)
+                .containsExactlyInAnyOrder("CJV-LAMP-W", "CJV-LAMP-B");
+        assertThat(imported.variants())
+                .filteredOn(v -> v.extVariantId().equals("CJV-LAMP-W"))
+                .singleElement()
+                .satisfies(v -> {
+                    assertThat(v.weightG()).isEqualTo(480);
+                    assertThat(v.dimsMm()).isEqualTo("220x140x90");
+                    assertThat(v.hsCode()).isEqualTo("9405400000");
+                    assertThat(v.cost()).isEqualTo(Money.usd("6.40"));
+                });
+        var again = catalog.search(new SourceCatalogApi.SearchCommand(cjSupplier, "desk lamp", null, 1, 20));
+        assertThat(again.cached()).isTrue();
+        assertThat(again.items())
+                .filteredOn(i -> i.extProductId().equals("CJP-LAMP-001"))
+                .singleElement()
+                .satisfies(i -> assertThat(i.imported()).isTrue());
+    }
+
+    @Test
+    void submitPayAcceptShip() throws Exception {
+        long offer = bindCj("CJP-MUG-002", "CJV-MUG-BLUE", 1);
+        PurchaseOrderView po = create(offer, 2);
+        assertThat(po.providerCode()).isEqualTo("cj");
+        drive(po.poNo(), "ACCEPTED");
+        JsonNode order = mockOrder(po.poNo());
+        Money payable = Money.usd(order.get("orderAmount").asString());
+        assertThat(recorded.of(SupplierCostIncurred.class))
+                .filteredOn(e -> e.poNo().equals(po.poNo()))
+                .singleElement()
+                .satisfies(e -> assertThat(e.actualTotal()).isEqualTo(payable));
+        assertThat(recorded.of(PurchaseOrderAccepted.class))
+                .anyMatch(e -> e.poNo().equals(po.poNo()));
+        assertThat(createCalls(po.poNo())).isEqualTo(1);
+        assertThat(order.get("orderStatus").asString()).isEqualTo("UNSHIPPED");
+        assertThat(order.get("logisticName").asString()).isEqualTo("CJPacket US");
+
+        control("POST", "/_mock/orders/" + po.poNo() + "/advance", null); // PROCESSING
+        control("POST", "/_mock/orders/" + po.poNo() + "/advance", null); // SHIPPED
+        replay();
+        assertThat(status(po.poNo())).isEqualTo("SHIPPED");
+        String track = mockOrder(po.poNo()).get("trackNumber").asString();
+        assertThat(recorded.of(SupplierShipmentCreated.class))
+                .filteredOn(e -> e.poNo().equals(po.poNo()))
+                .singleElement()
+                .satisfies(e -> {
+                    assertThat(e.trackingNo()).isEqualTo(track);
+                    assertThat(e.carrierCode()).isEqualTo("USPS");
+                });
+        assertThat(createCalls(po.poNo())).isEqualTo(1);
+    }
+
+    @Test
+    void splitOrderCreatesTwoSupplierOrders() throws Exception {
+        long offer = bindCj("CJP-MUG-002", "CJV-MUG-BLUE", 1);
+        PurchaseOrderView po = create(offer, 4);
+        drive(po.poNo(), "ACCEPTED");
+        String original = extOrderId(po.poNo());
+        JsonNode split = control("POST", "/_mock/orders/" + po.poNo() + "/split", null);
+        String a = split.get("parts").get(0).get("orderId").asString();
+        String b = split.get("parts").get(1).get("orderId").asString();
+        replay();
+        assertThat(supplierOrders(po.poNo()))
+                .containsEntry(original, "REPLACED")
+                .containsEntry(a, "ACCEPTED")
+                .containsEntry(b, "ACCEPTED")
+                .hasSize(3);
+        assertThat(extOrderId(po.poNo())).isEqualTo(a);
+
+        control("POST", "/_mock/orders/" + po.poNo() + "/advance?orderId=" + b, "{\"to\":\"SHIPPED\"}");
+        control("POST", "/_mock/orders/" + po.poNo() + "/advance?orderId=" + a, "{\"to\":\"SHIPPED\"}");
+        replay();
+        assertThat(count("SELECT COUNT(*) FROM supply_shipment WHERE po_id = ?", poId(po.poNo())))
+                .isEqualTo(2);
+        assertThat(recorded.of(SupplierShipmentCreated.class))
+                .filteredOn(e -> e.poNo().equals(po.poNo()))
+                .hasSize(2);
+        assertThat(status(po.poNo())).isEqualTo("SHIPPED");
+    }
+
+    @Test
+    void trackingNumberReplaced() throws Exception {
+        long offer = bindCj("CJP-LAMP-001", "CJV-LAMP-B", 1);
+        PurchaseOrderView po = create(offer, 1);
+        drive(po.poNo(), "ACCEPTED");
+        control("POST", "/_mock/orders/" + po.poNo() + "/advance", "{\"to\":\"SHIPPED\"}");
+        replay();
+        String old = mockOrder(po.poNo()).get("trackNumber").asString();
+        JsonNode replaced = control("POST", "/_mock/orders/" + po.poNo() + "/tracking", null);
+        String neu = replaced.get("order").get("trackNumber").asString();
+        replay();
+        assertThat(jdbc.sql("SELECT status FROM supply_shipment WHERE po_id = ? AND tracking_no = ?")
+                        .params(poId(po.poNo()), old)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("REPLACED");
+        assertThat(recorded.of(SupplierShipmentCreated.class))
+                .filteredOn(e -> e.poNo().equals(po.poNo()) && neu.equals(e.trackingNo()))
+                .singleElement()
+                .satisfies(e -> assertThat(e.previousTrackingNo()).isEqualTo(old));
+    }
+
+    @Test
+    void outOfStockRejectSwitchesSource() throws Exception {
+        control("POST", "/_mock/stock/CJV-SOCK-M", "{\"quantity\":0}");
+        // 有第二优先级的人工货源：CJ 拦截缺货 → 拒单 → 换到人工货源（等运营接单）
+        long offer = bindCj("CJP-SOCK-003", "CJV-SOCK-M", 1);
+        long manualVariant = manualVariant("MAN-SOCK-" + tag, "2.40");
+        bindings.bind(
+                new BindingApi.BindCommand(offer, offer + 7, manualSupplier, manualVariant, 1, 2, warehouse, null, 1L));
+        PurchaseOrderView po = create(offer, 1);
+        drive(po.poNo(), "REJECTED");
+        List<PurchaseOrderView> both = purchaseOrders.listByOrder(po.orderNo());
+        assertThat(both).extracting(PurchaseOrderView::providerCode).containsExactly("cj", "manual");
+        assertThat(both.get(0).rejectCode()).isEqualTo("OUT_OF_STOCK");
+        assertThat(both.get(1).poNo()).isEqualTo(po.poNo() + "-2");
+        submitter.process(poId(both.get(1).poNo()));
+        assertThat(status(both.get(1).poNo())).isEqualTo("SUBMITTING");
+        // CJ 侧被拦截的订单已删除
+        assertThat(mockOrder(po.poNo()).get("orderStatus").asString()).isEqualTo("CANCELLED");
+
+        // 没有第二货源：PurchaseOrderFailed(OUT_OF_STOCK)
+        long lonely = bindCj("CJP-SOCK-003", "CJV-SOCK-M", 1);
+        PurchaseOrderView failed = create(lonely, 1);
+        drive(failed.poNo(), "REJECTED");
+        assertThat(recorded.of(PurchaseOrderFailed.class))
+                .filteredOn(e -> e.deliveryNo().equals(failed.deliveryNo()))
+                .singleElement()
+                .satisfies(e -> assertThat(e.reasonCode()).isEqualTo("OUT_OF_STOCK"));
+        control("POST", "/_mock/stock/CJV-SOCK-M", "{\"quantity\":100}");
+    }
+
+    @Test
+    void orderIdChangeKeepsOneLiveSupplierOrder() throws Exception {
+        long offer = bindCj("CJP-LAMP-001", "CJV-LAMP-W", 1);
+        PurchaseOrderView po = create(offer, 1);
+        drive(po.poNo(), "ACCEPTED");
+        String old = extOrderId(po.poNo());
+        JsonNode changed = control("POST", "/_mock/orders/" + po.poNo() + "/change-id", null);
+        String neu = changed.get("order").get("orderId").asString();
+        replay();
+        assertThat(supplierOrders(po.poNo()))
+                .containsEntry(old, "REPLACED")
+                .containsEntry(neu, "ACCEPTED")
+                .hasSize(2);
+        assertThat(extOrderId(po.poNo())).isEqualTo(neu);
+        assertThat(jdbc.sql(
+                                "SELECT paid_at IS NOT NULL FROM supply_supplier_order WHERE po_id = ? AND ext_order_id = ?")
+                        .params(poId(po.poNo()), neu)
+                        .query(Boolean.class)
+                        .single())
+                .isTrue();
+        reconciler.runDue();
+        assertThat(trail(po.poNo())).last().isEqualTo("RECONCILE:ACCEPTED");
+    }
+
+    @Test
+    void badSignatureRejected() throws Exception {
+        long offer = bindCj("CJP-MUG-002", "CJV-MUG-BLUE", 1);
+        PurchaseOrderView po = create(offer, 1);
+        drive(po.poNo(), "ACCEPTED");
+        control("POST", "/_mock/orders/" + po.poNo() + "/advance", null);
+        JsonNode msg = newWebhooks().getLast();
+        byte[] body = msg.get("body").asString().getBytes(StandardCharsets.UTF_8);
+        String messageId = msg.get("messageId").asString();
+
+        assertThatThrownBy(() -> inbox.receive(
+                        "cj", "cj-main", Map.of("sign", "AAAA" + msg.get("sign").asString()), body))
+                .isInstanceOf(BizException.class)
+                .satisfies(e -> assertThat(((BizException) e).code()).isEqualTo("SUP_WEBHOOK_SIGNATURE_INVALID"));
+        assertThat(count("SELECT COUNT(*) FROM supply_inbox WHERE dedup_key = ?", messageId))
+                .isZero();
+
+        Map<String, String> headers = Map.of("sign", msg.get("sign").asString());
+        assertThat(inbox.receive("cj", "cj-main", headers, body).duplicate()).isFalse();
+        assertThat(inbox.receive("cj", "cj-main", headers, body).duplicate()).isTrue();
+        assertThat(count("SELECT COUNT(*) FROM supply_inbox WHERE dedup_key = ?", messageId))
+                .isEqualTo(1);
+        replayed.add(messageId);
+        inboxConsumer.runDue();
+        assertThat(status(po.poNo())).isEqualTo("IN_FULFILLMENT");
+    }
+
+    @Test
+    void unknownOutcomeLooksUpBeforeRetry() throws Exception {
+        long offer = bindCj("CJP-LAMP-001", "CJV-LAMP-W", 1);
+        PurchaseOrderView po = create(offer, 1);
+        control(
+                "POST",
+                "/_mock/faults",
+                "{\"kind\":\"timeout\",\"path\":\"createOrderV3\",\"count\":1,\"delayMs\":6000}");
+        drive(po.poNo(), "ACCEPTED");
+        List<String> trail = trail(po.poNo());
+        int unknown = trail.indexOf("SUBMIT:UNKNOWN_OUTCOME");
+        assertThat(unknown).isNotNegative();
+        assertThat(trail.get(unknown + 1)).isEqualTo("LOOKUP:FOUND");
+        assertThat(trail.subList(0, unknown)).doesNotContain("LOOKUP:FOUND", "LOOKUP:NOT_FOUND");
+        JsonNode list = cjApi("shopping/order/list?orderNumber=" + po.poNo());
+        assertThat(list.get("data").get("list")).hasSize(1);
+    }
+
+    // ---------------------------------------------------------------- 工具
+
+    long bindCj(String extProductId, String extVariantId, int packQty) {
+        var p = catalog.importFromCatalog(cjSupplier, extProductId, 1L);
+        long variant = p.variants().stream()
+                .filter(v -> v.extVariantId().equals(extVariantId))
+                .findFirst()
+                .orElseThrow()
+                .sourceVariantId();
+        long offer = seq.incrementAndGet();
+        bindings.bind(
+                new BindingApi.BindCommand(offer, offer + 7, cjSupplier, variant, packQty, 1, warehouse, null, 1L));
+        return offer;
+    }
+
+    long manualVariant(String extVariant, String cost) {
+        var p = catalog.importProduct(new SourceCatalogApi.ImportSourceProductCommand(
+                manualSupplier,
+                "P-" + extVariant,
+                "Product " + extVariant,
+                null,
+                Map.of(),
+                List.of(new SourceCatalogApi.VariantInput(
+                        extVariant, null, Map.of(), 100, null, null, Money.usd(cost))),
+                1L));
+        return p.variants().getFirst().sourceVariantId();
+    }
+
+    PurchaseOrderView create(long offer, int qty) {
+        return purchaseOrders.createForDelivery(new PurchaseOrderApi.CreatePurchaseOrderCommand(
+                "DL" + seq.incrementAndGet(),
+                "FO" + seq.incrementAndGet(),
+                "SO" + seq.incrementAndGet(),
+                1L,
+                warehouse,
+                List.of(new PurchaseOrderApi.Line(1, offer, qty)),
+                SHIP_TO,
+                1,
+                Instant.now().plus(Duration.ofDays(3)),
+                DROPSHIP));
+    }
+
+    /** 反复调提交循环直到采购单到达目标状态（每轮最多 6 步；结果未知等带退避的步骤把到期时间提前）。 */
+    void drive(String poNo, String target) {
+        for (int i = 0; i < 30 && !target.equals(status(poNo)); i++) {
+            // 用应用时钟往前拨（不用库里的 UTC_TIMESTAMP：共享 MySQL 与 JVM 的时钟可能有偏差，库的时间偏快时采购单反而成了「未到期」）
+            jdbc.sql(
+                            "UPDATE supply_purchase_order SET next_attempt_at = ? WHERE po_no = ? AND next_attempt_at IS NOT NULL")
+                    .params(
+                            java.sql.Timestamp.valueOf(java.time.LocalDateTime.ofInstant(
+                                    Instant.now().minusSeconds(60), java.time.ZoneOffset.UTC)),
+                            poNo)
+                    .update();
+            submitter.process(poId(poNo));
+        }
+        assertThat(status(poNo))
+                .as("purchase order %s, trail %s", poNo, trail(poNo))
+                .isEqualTo(target);
+    }
+
+    /** 把 cj-mock 新推送的 webhook 原样交给收件箱，再消费。 */
+    void replay() throws Exception {
+        for (JsonNode w : newWebhooks()) {
+            byte[] body = w.get("body").asString().getBytes(StandardCharsets.UTF_8);
+            inbox.receive("cj", "cj-main", Map.of("sign", w.get("sign").asString()), body);
+            replayed.add(w.get("messageId").asString());
+        }
+        while (inboxConsumer.runDue() > 0) {
+            // 消费到没有到期的收件为止
+        }
+    }
+
+    List<JsonNode> newWebhooks() throws Exception {
+        List<JsonNode> out = new ArrayList<>();
+        for (JsonNode w : control("GET", "/_mock/webhooks", null).get("webhooks")) {
+            if (!replayed.contains(w.get("messageId").asString())) {
+                out.add(w);
+            }
+        }
+        return out;
+    }
+
+    Set<String> webhookIds() throws Exception {
+        Set<String> ids = new HashSet<>();
+        control("GET", "/_mock/webhooks", null)
+                .get("webhooks")
+                .forEach(w -> ids.add(w.get("messageId").asString()));
+        return ids;
+    }
+
+    String base() {
+        return "http://" + CJ.getHost() + ":" + CJ.getMappedPort(12116);
+    }
+
+    JsonNode control(String method, String path, String body) throws IOException, InterruptedException {
+        HttpRequest.Builder b =
+                HttpRequest.newBuilder(URI.create(base() + path)).timeout(Duration.ofSeconds(20));
+        if (body != null) {
+            b.header("Content-Type", "application/json");
+        }
+        b.method(
+                method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
+        HttpResponse<String> res = http.send(b.build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(res.statusCode()).as("%s %s -> %s", method, path, res.body()).isEqualTo(200);
+        return JSON.readTree(res.body());
+    }
+
+    JsonNode cjApi(String pathAndQuery) throws IOException, InterruptedException {
+        JsonNode token = JSON.readTree(http.send(
+                        HttpRequest.newBuilder(URI.create(base() + "/api2.0/v1/authentication/getAccessToken"))
+                                .header("Content-Type", "application/json")
+                                .POST(HttpRequest.BodyPublishers.ofString("{\"apiKey\":\"mock_cj_api_key\"}"))
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString())
+                .body());
+        return JSON.readTree(http.send(
+                        HttpRequest.newBuilder(URI.create(base() + "/api2.0/v1/" + pathAndQuery))
+                                .header(
+                                        "CJ-Access-Token",
+                                        token.get("data").get("accessToken").asString())
+                                .GET()
+                                .build(),
+                        HttpResponse.BodyHandlers.ofString())
+                .body());
+    }
+
+    JsonNode mockOrder(String poNo) throws IOException, InterruptedException {
+        return cjApi("shopping/order/list?orderNumber=" + poNo)
+                .get("data")
+                .get("list")
+                .get(0);
+    }
+
+    long createCalls(String poNo) throws IOException, InterruptedException {
+        long n = 0;
+        for (JsonNode r : control("GET", "/_mock/requests", null).get("requests")) {
+            if ("shopping/order/createOrderV3".equals(r.path("op").asString())
+                    && poNo.equals(r.path("orderNumber").asString())) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    Map<String, String> supplierOrders(String poNo) {
+        Map<String, String> m = new java.util.LinkedHashMap<>();
+        jdbc.sql("SELECT ext_order_id, status FROM supply_supplier_order WHERE po_id = ? ORDER BY id")
+                .param(poId(poNo))
+                .query((rs, i) -> m.put(rs.getString(1), rs.getString(2)))
+                .list();
+        return m;
+    }
+
+    String extOrderId(String poNo) {
+        return jdbc.sql("SELECT ext_order_id FROM supply_purchase_order WHERE po_no = ?")
+                .param(poNo)
+                .query(String.class)
+                .single();
+    }
+
+    long poId(String poNo) {
+        return jdbc.sql("SELECT id FROM supply_purchase_order WHERE po_no = ?")
+                .param(poNo)
+                .query(Long.class)
+                .single();
+    }
+
+    String status(String poNo) {
+        return jdbc.sql("SELECT status FROM supply_purchase_order WHERE po_no = ?")
+                .param(poNo)
+                .query(String.class)
+                .single();
+    }
+
+    List<String> trail(String poNo) {
+        return jdbc.sql("SELECT CONCAT(operation, ':', outcome) FROM supply_po_call WHERE po_id = ? ORDER BY id")
+                .param(poId(poNo))
+                .query(String.class)
+                .list();
+    }
+
+    long count(String sql, Object... params) {
+        return jdbc.sql(sql).params(params).query(Long.class).single();
+    }
+
+    void setFlag(String key, boolean on) {
+        jdbc.sql("UPDATE feature_flag SET enabled = ? WHERE flag_key = ?")
+                .params(on ? 1 : 0, key)
+                .update();
+        flags.invalidate();
+    }
+}

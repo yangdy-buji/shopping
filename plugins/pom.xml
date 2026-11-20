@@ -36,6 +36,7 @@
     <module>shop-plugin-supply-manual</module>
     <module>shop-plugin-analytics-posthog</module>
     <module>shop-plugin-trend-youtube</module>
+    <module>shop-plugin-supply-cj</module>
   </modules>
 
   <properties>

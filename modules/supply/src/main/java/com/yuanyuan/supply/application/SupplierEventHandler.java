@@ -37,7 +37,8 @@ import org.springframework.stereotype.Component;
  *   <li>CostChanged → 成本历史，涨幅超过 supply.cost.pause-threshold 时 SupplierCostChanged(paused = true)；
  *   <li>ProductDelisted → 货源商品 / 变体下架（路由不再选）→ SupplierProductDelisted；
  *   <li>OrderStatusChanged → 推进采购单（受理后的履约中、签收；受理前的变化催提交循环立即续传）；
- *   <li>ShipmentUpdated → 登记发货（{@link ShipmentRecorder}）；OrderSplit → 登记拆出的供应商订单；
+ *   <li>ShipmentUpdated → 登记发货（{@link ShipmentRecorder}）；OrderSplit → 登记拆出的供应商订单（原单不在其中时置 REPLACED）；
+ *   <li>OrderStatusChanged 带旧供应商订单 id（{@link #PREVIOUS_SUPPLIER_ORDER_ID}）→ 旧行置 REPLACED（S5-1）；
  *   <li>Unrecognized → 工单 UNRECOGNIZED_EVENT；ClaimUpdated、WalletChanged 留给 S9（只记录）。
  * </ul>
  *
@@ -47,6 +48,12 @@ import org.springframework.stereotype.Component;
 public class SupplierEventHandler {
 
     private static final Logger log = LoggerFactory.getLogger(SupplierEventHandler.class);
+
+    /**
+     * 供应商订单 id 变了（S5-1，platform-spi #362）：包在 {@code OrderStatusChanged.ref.attributes} 里带上旧 id，核心把旧行置 REPLACED、
+     * 新行继承付款信息、对账改查新 id。与接入包 supply-cj 的 {@code CjCodec} 各写一份（平台不能引用包的类）。
+     */
+    public static final String PREVIOUS_SUPPLIER_ORDER_ID = "previousSupplierOrderId";
 
     private final CatalogRepository catalog;
     private final PurchaseOrderRepository pos;
@@ -239,6 +246,11 @@ public class SupplierEventHandler {
                     null,
                     null,
                     now);
+            pos.replaceSupplierOrder(
+                    po.id(),
+                    o.ref().attributes().get(PREVIOUS_SUPPLIER_ORDER_ID),
+                    o.ref().supplierOrderId(),
+                    now);
         }
         PurchaseOrderStatus status = PurchaseOrderStatus.valueOf(po.status());
         if (status.inSubmitLoop()) {
@@ -326,6 +338,15 @@ public class SupplierEventHandler {
                     po.currency(),
                     null,
                     null,
+                    now);
+        }
+        // 原单不在拆出的订单里：原单不再是活订单，对账改查第一个子单（其余子单经 webhook 得知，#362）
+        if (s.parts().stream()
+                .noneMatch(p -> p.supplierOrderId().equals(s.original().supplierOrderId()))) {
+            pos.replaceSupplierOrder(
+                    po.id(),
+                    s.original().supplierOrderId(),
+                    s.parts().getFirst().supplierOrderId(),
                     now);
         }
         return null;
