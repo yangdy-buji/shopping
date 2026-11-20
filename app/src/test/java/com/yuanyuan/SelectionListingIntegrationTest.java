@@ -61,6 +61,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisConnectionDetails;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -142,11 +143,8 @@ class SelectionListingIntegrationTest {
         }
 
         @Bean
-        @ServiceConnection(name = "redis")
-        GenericContainer<?> redis() {
-            return new GenericContainer<>("redis:7.4-alpine")
-                    .withCommand("redis-server", "--notify-keyspace-events", "Egx")
-                    .withExposedPorts(6379);
+        DataRedisConnectionDetails redis() {
+            return SharedContainers.redis();
         }
 
         /** 货源目录替身：importFromCatalog 用固定货源数据走真实的 importProduct（幂等语义不变），其余转给真实实现。 */
