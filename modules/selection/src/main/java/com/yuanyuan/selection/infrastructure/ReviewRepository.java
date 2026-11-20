@@ -12,7 +12,7 @@ import java.util.Set;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** 复盘卡片、命中率与月度汇总（平台 SPI 计划 X4；只读写 sel_* 表，V202612229370）。 */
+/** 复盘卡片、命中率与月度汇总（平台 SPI 计划 X4；只读写 sel_* 表，V202612229375）。 */
 @Repository
 public class ReviewRepository {
 

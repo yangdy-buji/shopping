@@ -10,7 +10,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-/** 上架后复盘的开关与参数（平台 SPI 计划 X4；V202612229371）。读不到或不合法用缺省。 */
+/** 上架后复盘的开关与参数（平台 SPI 计划 X4；V202612229376）。读不到或不合法用缺省。 */
 @Component
 public class ReviewSettings {
 
