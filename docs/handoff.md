@@ -124,10 +124,14 @@
   - **dev 走查（`e61c207`，2026-11-19）**：`scripts/demo/platform-spi/supply-admin-pages.py` 用三个预置角色的一次性员工各开 8 页（无头 Chromium），27 / 27 通过：自营运营菜单可见、页面正常、维护与操作按钮可见（看板显示 dev 上 S4 演示留下的人工采购单，收件人掩码）；财务只读页正常、维护按钮隐藏、人工采购单 403 页；客服看不到「供应链」菜单、直接访问 8 页全部 403 页。记录 `docs/demos/platform-spi/supply-admin-pages-e61c207.md`，截图在本机 `~/.cache/shop-spi/S8-walk/`。
   - **遗留**：①看板积压阈值为常量（30 分钟、2 小时），需要可调再进 sys_config；②连接健康的调用统计按接入包、本实例口径（运行时不按连接计）；③发品草稿的品牌、图片、卖点、合规由运营补全（AI 改写在 AI 泳道）；④停用绑定不会立即把虚拟仓可售清零（等下一次库存同步，S3 行为）。
 - **S5 CJ 接入包**（2026-11-19，PR #109，设计变更 platform-spi #362–#369）：接入包 `plugins/shop-plugin-supply-cj`（包 `supply-cj`、提供方 `cj`、非关键；货源 TCK 25 过 0 跳过）与本地模拟服务 `deploy/docker/cj-mock`（dev 12116 / staging 22116）；supply 核心 S5-1：供应商订单 id 变化或原单被拆走时旧行置 `REPLACED`、采购单改查新 id；目录入库写变体尺寸与 HS 编码。部署配置：身份 `dropship.self.vsmall.2c` 的货源提供方 `[cj, manual]`，连接 `cj-main`（dev / staging 指向 cj-mock，prod.env 指向 CJ 正式地址与 `secret:prod/cj/api-key`、`open-id`）。开关沿用 `supply.*`（默认关），只有后台登记了 CJ 供应商与 `cj-main` 连接后才会调用 CJ。runbook `docs/runbook/cj-sandbox.md`；集成测试 `CjSupplierFlowIntegrationTest` 对 cj-mock 跑通（**对 cj-mock 通过**）。
-  - **请总控决定（上线 CJ 前必须解决，#368）**：核心的预期总额只算货款，CJ 应付含运费，缺省 `supply.po.max-overrun = 0.05` 会让每张 CJ 采购单停在 PRICE_ABOVE_MAX。集成测试与 dev 演示把该参数调到 5（演示结束恢复）。推荐核心在提交循环里对声明 FREIGHT_QUOTE 的提供方先试算运费计入预期总额与上限。
+  - **#368 已解决（S3c，见下条）**：核心下单前预询运费，预期总额含运费，缺省 `supply.po.max-overrun = 0.05` 下 CJ 采购单正常付款；集成测试与 dev 演示不再把该参数调到 5。
   - **dev 核对**：合并部署后跑 `python3 -u scripts/demo/platform-spi/supply_cj.py --fast-label`（结果补在这里与 `docs/demos/platform-spi/`）；S8 已合并，脚本经承运商映射接口登记 USPS → USPS 后核对到买家侧已发货。
   - **待 CJ 沙箱账号到位后复演（用户待办）**：开通 CJ 沙箱账号 1 个（dev）、预发与生产各 1 个正式账号（每个 webhook 主题只能登记一个回调，预发账号每月需一笔小额交易防 `1600014` 停用）；复演步骤见 runbook，顺带实测 DISPUTE status 写法、ORDER 报文的 orderStatus 与订单 id 变化时是否带原 id、LOGISTIC 换运单号时是否带旧号、重复单号 `1603003` 的回显形态、`order/list` 能否按 orderNumber 查、缺货拦截的原因码。复演前只记「对 cj-mock 通过」。
   - **遗留**：①对账只按采购单的一个供应商订单号查，拆出的第二个子单只经 webhook 得知（#362）；②令牌桶是进程内的，web / worker 多副本各算一份，Redis 共享预算等统一计量卡 R7（#365）；③`supply_supplier_order.status` 现在可能是 `REPLACED`（不在 `SupplierOrderStatus` 枚举里），S8 / S9 读这一列不要直接 `valueOf`。
+- **S3c 采购单运费预询价**（2026-11-20，PR #S3CPR，设计变更 platform-spi #348、#349，解决 #368）：提交循环在首次提交前对声明 `FREIGHT_QUOTE` 的提供方（CJ）预询运费，选最慢 ≤ 10 天里最便宜的方式并指定给下单；预期总额 = 货款 + 运费，上限 = 货款 ×1.05 + 运费上限（预询 + max(10%, 1 美元)）；付款前 CJ 待付款订单给出应付拆分，货款与运费分开判定，运费超容差开 PRICE_ABOVE_MAX（原因码 FREIGHT_ABOVE_MAX）不付款。人工供应商不支持预询价，行为不变。契约不升版本（`SupplierOrderView.cost` 语义细化 + 货源 TCK 新用例）。
+  - **上线前配置**：可选 sys_config `supply.po.freight-overrun`（0.10）、`supply.po.freight-overrun-min`（1.00）、`supply.po.freight-max-days`（10）；部署配置 `CJ_LOGISTIC_NAME` 非空时 CJ 报价只返回该方式。
+  - **dev 核对**：S3CDEVCHECK
+  - **请总控确认**：契约语义细化——`SupplierOrderView.cost` 在待付款时可给应付拆分（合计等于应付），没有升契约版本（升 1.1 要改 `SupplyModelTest` 的版本断言）。遗留：预询后、首次提交前改址不重新询价（付款前判定兜底）。
 - **暂不处理（2026-11-17 用户决定：现阶段只在本机开发验证，验证通过后再买生产服务器与 IP）**：Cloudflare 的站点 A 记录（含 `go`）、SSL/TLS 设置、`www` 按 IP 限流（拟 120 次 / 10 秒，排除 `/_next/`）、源站证书，买服务器后按 `docs/runbook/domains.md` 第 5 节一次做齐；Bot Fight Mode 保持关闭（会拦截 `hooks` 回调）。Cloudflare 已可由总控经 MCP 操作（vsmall.cc 免费版，目前只有邮件记录）。防洪阈值在类生产压测后再定。本机用域名方式访问时 SwitchHosts 方案补上 `go.*` 主机名（`gen-local-certs.sh` 打印的 hosts 行已包含）。
 
 **下一步**
