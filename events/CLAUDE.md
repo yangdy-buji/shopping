@@ -72,3 +72,6 @@
 
 ## 平台 SPI 计划 G1（素材库，变更 platform-spi #703）
 - `events.supply.SourceProductImported`（发布模块 supply）：货源商品登记或更新时带图片才发（`SourceCatalogApi.importProduct` / `importFromCatalog`，与登记同一事务）；bizNo = 外部商品 id，带 supplierId、sourceProductId、extProductId、imageUrls（供应商原图地址）、bizCode = `dropship.self.vsmall.2c`。消费方 agent `SupplierAssetListener`（登记素材库，缺省授权只许站内，按地址幂等；重复导入会再发事件）。
+
+## 平台 SPI 计划 G3（变更 platform-spi #740 起）
+- `events.growth.PostPublishFailed`：社媒帖子变体发布失败、不再自动重试（bizNo = 变体 id；postId、variantId、platform、reasonCode、bizCode），只有 growth 构造。一期没有订阅方（N2 收件箱合并后接通知，G4 报表可用）

@@ -52,6 +52,8 @@
 - `shop-plugin-analytics-posthog`（`analytics-posthog`，非关键，提供方 `posthog`）：PostHog 接入包（K2，platform-spi #431），JDK HttpClient + 私有 Jackson，不引 PostHog SDK；同样从 `target/payment-plugins` 加载；包被停用、加载失败或 PostHog 不可用时漏斗事件留在 analytics 发件箱退避重试，下单与支付不受影响。见 `shop-plugin-analytics-posthog/CLAUDE.md`。
 - `shop-plugin-ai-claude`（`ai-claude`，非关键，提供方 `claude`）：Claude API 接入包（N1，platform-spi #502），官方 Java SDK 与 28 个传递依赖是包的私有依赖，同样从 `target/payment-plugins` 加载；平台只经 agent 模块的 `AiModelGateway` 调用，见本目录 `shop-plugin-ai-claude/CLAUDE.md`。
 - `shop-plugin-trend-youtube`（`trend-youtube`，非关键，提供方 `youtube`）：YouTube 热度来源（X1，platform-spi #604–#606），只做验证与时间序列，JDK HttpClient + 私有 Jackson；同样从 `target/payment-plugins` 加载，包被停用或 YouTube 不可用时当天只少这一个来源。见 `shop-plugin-trend-youtube/CLAUDE.md`。
+- `shop-plugin-publish-ayrshare`（`publish-ayrshare`，非关键，提供方 `ayrshare`）：Ayrshare 社媒发布（G3 主用，platform-spi #740 起），先查后发（history 按 notes 找变体）、Premium 档在 Ayrshare 后台连接账号；见 `shop-plugin-publish-ayrshare/CLAUDE.md`。
+- `shop-plugin-publish-zernio`（`publish-zernio`，非关键，提供方 `zernio`）：Zernio 社媒发布（G3 备用），Idempotency-Key 头、连接链接授权；见 `shop-plugin-publish-zernio/CLAUDE.md`。两个发布包同样从 `target/payment-plugins` 加载（`GrowthPublishIntegrationTest`），JDK HttpClient + 私有 Jackson。
 - `shop-plugin-supply-manual`（`supply-manual`，非关键，提供方 `manual`）：人工供应商（S4，platform-spi #350–#361），无状态、无私有依赖，运营录入经采购单续传状态带回；同样从 `target/payment-plugins` 加载，见本目录 `shop-plugin-supply-manual/CLAUDE.md`。
 - `shop-plugin-supply-cj`（`supply-cj`，非关键，提供方 `cj`）：CJdropshipping 接入包（S5，platform-spi #362–#369），JDK HttpClient + 私有 Jackson；同样从 `target/payment-plugins` 加载，dev / staging 对接 `deploy/docker/cj-mock`，见 `shop-plugin-supply-cj/CLAUDE.md`。
 

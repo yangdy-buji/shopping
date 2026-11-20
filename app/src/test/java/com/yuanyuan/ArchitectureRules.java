@@ -147,6 +147,15 @@ final class ArchitectureRules {
                         .dependOnClassesThat()
                         .resideInAPackage("com.yuanyuan.spi.trend..")
                         .as("热度来源只经 selection 模块调用（平台 SPI 计划 X1：其他模块用 selection.api，合规调度、配额与落库都在 selection 里）"),
+                noClasses()
+                        .that()
+                        .resideInAPackage(root + "..")
+                        .and()
+                        .resideOutsideOfPackages(root + ".growth..", "com.yuanyuan.spi..")
+                        .should()
+                        .dependOnClassesThat()
+                        .resideInAPackage("com.yuanyuan.spi.publish..")
+                        .as("社媒发布只经 growth 模块调用（平台 SPI 计划 G3：审核、排期、每日上限、主备路由与回写都在 growth 里）"),
                 classes()
                         .that()
                         .haveFullyQualifiedName(root + ".growth.infrastructure.PublishQueueWriter")

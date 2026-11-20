@@ -2384,6 +2384,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/growth/accounts/{accountId}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 社媒账号在各聚合发布服务上的授权状态（主用在前） */
+        get: operations["growthAccountLinks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/growth/accounts/{accountId}/links/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 与各聚合发布服务同步授权状态 */
+        post: operations["growthAccountSyncLinks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/growth/accounts/{accountId}/links/{providerCode}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 授权回来：校验 state 后与聚合发布服务同步 */
+        post: operations["growthAccountCompleteLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/growth/accounts/{accountId}/links/{providerCode}/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 取聚合发布服务的授权链接（在新窗口打开，授权后回到社媒账号页） */
+        post: operations["growthAccountConnectLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/growth/campaigns": {
         parameters: {
             query?: never;
@@ -2591,6 +2659,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/growth/publish/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 社媒自动发布的开关与提供方（主用在前） */
+        get: operations["growthPublishStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/growth/status": {
         parameters: {
             query?: never;
@@ -2602,6 +2687,23 @@ export interface paths {
         get: operations["growthStatus"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/growth/variants/{variantId}/manual-published": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 登记人工已发布（新账号预热期：在平台上发出后填帖子链接） */
+        post: operations["growthMarkManualPublished"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9945,6 +10047,20 @@ export interface components {
             /** Format: date-time */
             warmupUntil?: string;
         };
+        GrwAccountLink: {
+            accountRef?: string;
+            available?: boolean;
+            /** Format: date-time */
+            checkedAt?: string;
+            handle?: string;
+            lastError?: string;
+            /** Format: date-time */
+            linkedAt?: string;
+            primary?: boolean;
+            providerCode?: string;
+            providerName?: string;
+            status?: string;
+        };
         GrwAsset: {
             assetId?: string;
             previewUrl?: string;
@@ -9975,6 +10091,15 @@ export interface components {
             checkedAt?: string;
             issues?: components["schemas"]["GrwIssue"][];
             passed?: boolean;
+        };
+        GrwCompleteLinkRequest: {
+            accountRef?: string;
+            state?: string;
+        };
+        GrwConnectLink: {
+            /** Format: date-time */
+            expiresAt?: string;
+            url?: string;
         };
         GrwCreatePostRequest: {
             accountIds?: string[];
@@ -10028,6 +10153,14 @@ export interface components {
             /** Format: int32 */
             minMedia?: number;
             ratios?: string[];
+        };
+        GrwManualPublished: {
+            externalUrl?: string;
+            publishStatus?: string;
+            variantId?: string;
+        };
+        GrwManualPublishedRequest: {
+            externalUrl?: string;
         };
         GrwPost: {
             aiCallId?: string;
@@ -10093,6 +10226,11 @@ export interface components {
             updatedAt?: string;
             /** Format: int32 */
             version?: number;
+        };
+        GrwPublishStatus: {
+            platformsEnabled?: string[];
+            providers?: string[];
+            publishEnabled?: boolean;
         };
         GrwRenderRequest: {
             ratio?: string;
@@ -10162,13 +10300,19 @@ export interface components {
         GrwVariant: {
             accountId?: string;
             assets?: components["schemas"]["GrwAsset"][];
+            externalPostId?: string;
+            externalUrl?: string;
             hashtags?: string[];
             limits?: components["schemas"]["GrwLimits"];
             linkUrl?: string;
             overlayText?: string;
             platform?: string;
+            providerCode?: string;
+            publishError?: string;
             publishMode?: string;
             publishStatus?: string;
+            /** Format: date-time */
+            publishedAt?: string;
             /** Format: date-time */
             scheduledAt?: string;
             shortLinkId?: string;
@@ -18588,6 +18732,100 @@ export interface operations {
             };
         };
     };
+    growthAccountLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GrwAccountLink"][];
+                };
+            };
+        };
+    };
+    growthAccountSyncLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GrwAccountLink"][];
+                };
+            };
+        };
+    };
+    growthAccountCompleteLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+                providerCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrwCompleteLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GrwAccountLink"][];
+                };
+            };
+        };
+    };
+    growthAccountConnectLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+                providerCode: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GrwConnectLink"];
+                };
+            };
+        };
+    };
     growthCampaigns: {
         parameters: {
             query?: never;
@@ -18983,6 +19221,26 @@ export interface operations {
             };
         };
     };
+    growthPublishStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GrwPublishStatus"];
+                };
+            };
+        };
+    };
     growthStatus: {
         parameters: {
             query?: never;
@@ -18999,6 +19257,34 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["GrwStatusResponse"];
+                };
+            };
+        };
+    };
+    growthMarkManualPublished: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                variantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrwManualPublishedRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GrwManualPublished"];
                 };
             };
         };

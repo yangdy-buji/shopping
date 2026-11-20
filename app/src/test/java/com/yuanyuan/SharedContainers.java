@@ -99,6 +99,24 @@ public final class SharedContainers {
             .withStartupAttempts(STARTUP_ATTEMPTS);
 
     @SuppressWarnings("resource")
+    private static final GenericContainer<?> AYRSHARE_MOCK = new GenericContainer<>(new ImageFromDockerfile(
+                            "shop-ayrshare-mock-it", false)
+                    .withFileFromPath(
+                            ".", Path.of("../deploy/docker/ayrshare-mock").toAbsolutePath()))
+            .withExposedPorts(12118)
+            .waitingFor(Wait.forHttp("/_mock/health").withStartupTimeout(STARTUP_TIMEOUT))
+            .withStartupAttempts(STARTUP_ATTEMPTS);
+
+    @SuppressWarnings("resource")
+    private static final GenericContainer<?> ZERNIO_MOCK = new GenericContainer<>(
+                    new ImageFromDockerfile("shop-zernio-mock-it", false)
+                            .withFileFromPath(
+                                    ".", Path.of("../deploy/docker/zernio-mock").toAbsolutePath()))
+            .withExposedPorts(12119)
+            .waitingFor(Wait.forHttp("/_mock/health").withStartupTimeout(STARTUP_TIMEOUT))
+            .withStartupAttempts(STARTUP_ATTEMPTS);
+
+    @SuppressWarnings("resource")
     private static final GenericContainer<?> MINIO = new GenericContainer<>(MINIO_IMAGE)
             .withCommand("server", "/home/minio/data")
             .withEnv("MINIO_ROOT_USER", MINIO_USER)
@@ -154,6 +172,16 @@ public final class SharedContainers {
      */
     public static GenericContainer<?> cjMock() {
         return new Handle(CJ_MOCK, null);
+    }
+
+    /** ayrshare-mock（端口 12118，镜像由 deploy/docker/ayrshare-mock 构建；平台 SPI 计划 G3）。帖子、已连接平台与故障是全局状态，用前 POST /_mock/reset。 */
+    public static GenericContainer<?> ayrshareMock() {
+        return new Handle(AYRSHARE_MOCK, null);
+    }
+
+    /** zernio-mock（端口 12119，镜像由 deploy/docker/zernio-mock 构建；平台 SPI 计划 G3）。状态同上，用前 POST /_mock/reset。 */
+    public static GenericContainer<?> zernioMock() {
+        return new Handle(ZERNIO_MOCK, null);
     }
 
     /** MinIO（端口 9000，凭证 {@link #MINIO_USER} / {@link #MINIO_PASSWORD}）；各测试类用自己的 bucket。 */

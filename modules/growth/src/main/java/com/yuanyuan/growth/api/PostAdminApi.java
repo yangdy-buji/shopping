@@ -179,7 +179,12 @@ public interface PostAdminApi {
             Instant taskDueAt,
             List<CheckIssue> violations,
             PlatformLimits limits,
-            int textLength) {}
+            int textLength,
+            String providerCode,
+            String externalPostId,
+            String externalUrl,
+            Instant publishedAt,
+            String publishError) {}
 
     /**
      * @param aiStatus OK / FALLBACK（AI 输出不可用，给了空白模板）/ UNAVAILABLE（AI 未开启或不可用）/ NONE（未用 AI）

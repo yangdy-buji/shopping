@@ -333,6 +333,8 @@ growth:
   - grw_post
   - grw_post_variant
   - grw_publish_task
+  - grw_account_link
+  - grw_post_metrics
 selection:
   - sel_source_config
   - sel_signal

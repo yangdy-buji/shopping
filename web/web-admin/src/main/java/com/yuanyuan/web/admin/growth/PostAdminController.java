@@ -117,7 +117,12 @@ class PostAdminController {
             Instant taskDueAt,
             List<GrwIssue> violations,
             GrwLimits limits,
-            int textLength) {}
+            int textLength,
+            String providerCode,
+            String externalPostId,
+            String externalUrl,
+            Instant publishedAt,
+            String publishError) {}
 
     record GrwPost(
             String postId,
@@ -559,7 +564,12 @@ class PostAdminController {
                         v.limits().maxMedia(),
                         v.limits().clickableLink(),
                         v.limits().ratios()),
-                v.textLength());
+                v.textLength(),
+                v.providerCode(),
+                v.externalPostId(),
+                v.externalUrl(),
+                v.publishedAt(),
+                v.publishError());
     }
 
     private List<GrwIssue> issues(List<CheckIssue> list) {

@@ -19,7 +19,7 @@ import { useParams } from "react-router";
 import { t } from "../../i18n";
 import { useStaffSession } from "../../session";
 import { type Account, type Issue, type Post, RATIOS, TEMPLATES, type Variant, growthApi, highlight } from "./growthApi";
-import { aiLabel, platformLabel, statusColor, statusLabel, time } from "./labels";
+import { aiLabel, platformLabel, publishStatusLabel, statusColor, statusLabel, time } from "./labels";
 
 /** datetime-local 的值 ↔ ISO（浏览器本地时区）。 */
 const toLocal = (iso?: string | null) => {
@@ -84,6 +84,64 @@ function Preview({ v, text, hashtags, account }: { v: Variant; text: string; has
   );
 }
 
+/** 发布结果（G3）：状态、平台帖子链接、失败原因；新账号预热期到点「待人工发布」时可登记人工发出的链接。 */
+export function PublishResult({ v, canEdit, onDone }: { v: Variant; canEdit: boolean; onDone: () => void }) {
+  const { message } = App.useApp();
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (!v.publishStatus || v.publishStatus === "NONE") return null;
+  const mark = async () => {
+    setBusy(true);
+    try {
+      await growthApi.markManualPublished(v.variantId, url.trim());
+      message.success(t("已登记为已发布"));
+      onDone();
+    } catch (e) {
+      message.error(errorMessage(e, t("登记失败")));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Descriptions size="small" column={1} title={t("发布结果")}>
+      <Descriptions.Item label={t("状态")}>
+        <Tag color={v.publishStatus === "PUBLISHED" ? "green" : v.publishStatus === "FAILED" ? "red" : "blue"}>
+          {publishStatusLabel(v.publishStatus)}
+        </Tag>
+        {v.providerCode ? <Typography.Text type="secondary">{v.providerCode}</Typography.Text> : null}
+      </Descriptions.Item>
+      {v.externalUrl ? (
+        <Descriptions.Item label={t("平台帖子")}>
+          <Typography.Link href={v.externalUrl} target="_blank" rel="noreferrer">
+            {v.externalUrl}
+          </Typography.Link>
+        </Descriptions.Item>
+      ) : null}
+      {v.publishedAt ? <Descriptions.Item label={t("发出时间")}>{time(v.publishedAt)}</Descriptions.Item> : null}
+      {v.publishError ? (
+        <Descriptions.Item label={t("失败原因")}>
+          <Typography.Text type="danger">{v.publishError}</Typography.Text>
+        </Descriptions.Item>
+      ) : null}
+      {v.publishStatus === "MANUAL_DUE" && canEdit ? (
+        <Descriptions.Item label={t("人工发布")}>
+          <Space.Compact>
+            <Input
+              aria-label={t("平台帖子链接")}
+              placeholder="https://"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+            />
+            <Button onClick={mark} loading={busy} disabled={!url.trim().startsWith("https://")}>
+              {t("登记已发布")}
+            </Button>
+          </Space.Compact>
+        </Descriptions.Item>
+      ) : null}
+    </Descriptions>
+  );
+}
+
 function VariantCard({
   post,
   v,
@@ -91,6 +149,7 @@ function VariantCard({
   canEdit,
   renderAvailable,
   onSaved,
+  onRefresh,
 }: {
   post: Post;
   v: Variant;
@@ -98,6 +157,7 @@ function VariantCard({
   canEdit: boolean;
   renderAvailable: boolean;
   onSaved: (p: Post) => void;
+  onRefresh: () => void;
 }) {
   const { message } = App.useApp();
   const [text, setText] = useState(v.text ?? "");
@@ -288,6 +348,7 @@ function VariantCard({
             <Descriptions.Item label={t("帖子链接")}>{v.linkUrl ?? t("（正文不放链接）")}</Descriptions.Item>
             <Descriptions.Item label={t("发布时间")}>{time(v.taskDueAt)}</Descriptions.Item>
           </Descriptions>
+          <PublishResult v={v} canEdit={canEdit} onDone={() => onRefresh()} />
           {canEdit ? (
             <Button type="primary" onClick={save} loading={busy}>
               {t("保存变体")}
@@ -368,6 +429,7 @@ export function PostEditorPage({ postId: fixedId }: { postId?: string } = {}) {
           canEdit={canEdit && enabled && !["PUBLISHED", "ARCHIVED", "FAILED"].includes(st)}
           renderAvailable={status.data?.renderAvailable ?? false}
           onSaved={set}
+          onRefresh={() => void q.refetch()}
         />
       ))}
       <Card size="small" title={t("检查、审核与排期")}>

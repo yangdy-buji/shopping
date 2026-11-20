@@ -191,4 +191,32 @@ describe("检查、审核与排期", () => {
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/schedule"))).toBe(true));
     await waitFor(() => expect(calls.filter((c) => c.path === "/api/admin/v1/growth/posts/1").length).toBeGreaterThan(1));
   });
+
+  it("发布结果：待人工发布时登记平台链接；已发布显示平台帖子链接与提供方", async () => {
+    serve(
+      session,
+      { path: "/api/admin/v1/growth/variants/11/manual-published", method: "POST", body: { variantId: "11", publishStatus: "PUBLISHED", externalUrl: "https://x.com/vsmall/1" } },
+      { path: "/api/admin/v1/growth/status", body: { enabled: true, aiCreative: true, renderAvailable: false } },
+      { path: "/api/admin/v1/growth/accounts", body: [{ accountId: "31", platform: "X", handle: "vsmall", status: "ACTIVE", version: 0 }] },
+      {
+        path: "/api/admin/v1/growth/posts/1",
+        body: {
+          ...post,
+          status: "SCHEDULED",
+          variants: [
+            variant({ publishMode: "MANUAL", publishStatus: "MANUAL_DUE", taskStatus: "MANUAL_DUE", violations: [] }),
+            variant({ variantId: "12", platform: "INSTAGRAM", publishStatus: "PUBLISHED", providerCode: "ayrshare", externalUrl: "https://instagram.example.com/p/9", violations: [] }),
+          ],
+        },
+      },
+    );
+    renderPage(<PostEditorPage postId="1" />);
+    expect(await screen.findByText("https://instagram.example.com/p/9")).toBeTruthy();
+    expect(screen.getByText("ayrshare")).toBeTruthy();
+    const input = screen.getByLabelText("平台帖子链接");
+    fireEvent.change(input, { target: { value: "https://x.com/vsmall/1" } });
+    fireEvent.click(screen.getByRole("button", { name: "登记已发布" }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/variants/11/manual-published"))).toBe(true));
+    expect(calls.find((c) => c.path.endsWith("/manual-published"))?.body).toEqual({ externalUrl: "https://x.com/vsmall/1" });
+  });
 });

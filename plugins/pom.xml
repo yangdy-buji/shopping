@@ -37,6 +37,8 @@
     <module>shop-plugin-analytics-posthog</module>
     <module>shop-plugin-trend-youtube</module>
     <module>shop-plugin-supply-cj</module>
+    <module>shop-plugin-publish-ayrshare</module>
+    <module>shop-plugin-publish-zernio</module>
   </modules>
 
   <properties>
