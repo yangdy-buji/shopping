@@ -3,6 +3,7 @@ package com.yuanyuan.spi;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.yuanyuan.SharedContainers;
 import com.yuanyuan.SharedMySql;
 import com.yuanyuan.spi.runtime.ProviderResult;
 import com.yuanyuan.spi.runtime.SpiInvoker;
@@ -18,6 +19,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisConnectionDetails;
 import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.boot.health.contributor.Status;
@@ -30,7 +32,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.mysql.MySQLContainer;
 
 /**
@@ -69,11 +70,8 @@ class SpiRuntimeIsolationIntegrationTest {
         }
 
         @Bean
-        @ServiceConnection(name = "redis")
-        GenericContainer<?> redis() {
-            return new GenericContainer<>("redis:7.4-alpine")
-                    .withCommand("redis-server", "--notify-keyspace-events", "Egx")
-                    .withExposedPorts(6379);
+        DataRedisConnectionDetails redis() {
+            return SharedContainers.redis();
         }
     }
 

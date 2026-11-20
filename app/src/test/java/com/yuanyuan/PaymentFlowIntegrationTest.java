@@ -67,6 +67,7 @@ import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisConnectionDetails;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -128,11 +129,8 @@ class PaymentFlowIntegrationTest {
         }
 
         @Bean
-        @ServiceConnection(name = "redis")
-        GenericContainer<?> redis() {
-            return new GenericContainer<>("redis:7.4-alpine")
-                    .withCommand("redis-server", "--notify-keyspace-events", "Egx")
-                    .withExposedPorts(6379);
+        DataRedisConnectionDetails redis() {
+            return SharedContainers.redis();
         }
 
         @Bean

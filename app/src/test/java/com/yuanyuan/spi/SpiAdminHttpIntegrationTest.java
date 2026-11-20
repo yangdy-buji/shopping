@@ -3,6 +3,7 @@ package com.yuanyuan.spi;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.yuanyuan.SharedContainers;
 import com.yuanyuan.SharedMySql;
 import com.yuanyuan.bmf.plugin.BusinessPlugin;
 import com.yuanyuan.bmf.spec.BizExt;
@@ -31,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisConnectionDetails;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -41,7 +43,6 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.mysql.MySQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -86,11 +87,8 @@ class SpiAdminHttpIntegrationTest {
         }
 
         @Bean
-        @ServiceConnection(name = "redis")
-        GenericContainer<?> redis() {
-            return new GenericContainer<>("redis:7.4-alpine")
-                    .withCommand("redis-server", "--notify-keyspace-events", "Egx")
-                    .withExposedPorts(6379);
+        DataRedisConnectionDetails redis() {
+            return SharedContainers.redis();
         }
 
         /** 平台默认包：未声明身份、对所有身份成立（bmf 缺省按声明的身份匹配，须覆盖 isSupport）。 */

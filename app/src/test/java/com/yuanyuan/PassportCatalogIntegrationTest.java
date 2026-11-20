@@ -45,7 +45,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.mysql.MySQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -67,9 +66,7 @@ import tools.jackson.databind.json.JsonMapper;
 class PassportCatalogIntegrationTest {
 
     static final MySQLContainer MYSQL = SharedMySql.database();
-    static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7.4-alpine")
-            .withCommand("redis-server", "--notify-keyspace-events", "Egx")
-            .withExposedPorts(6379);
+    static final SharedContainers.RedisDatabase REDIS = SharedContainers.redis();
     static final HttpServer PASSPORT;
     static final List<Recorded> REQUESTS = new CopyOnWriteArrayList<>();
     static final AtomicInteger TOKENS = new AtomicInteger();
@@ -84,7 +81,6 @@ class PassportCatalogIntegrationTest {
 
     static {
         MYSQL.start();
-        REDIS.start();
         try {
             PASSPORT = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             PASSPORT.createContext("/", PassportCatalogIntegrationTest::handle);
@@ -160,8 +156,7 @@ class PassportCatalogIntegrationTest {
         r.add("spring.datasource.password", MYSQL::getPassword);
         // 共用容器在繁忙的共享机器上首次握手可能超过默认 3 秒
         r.add("spring.datasource.hikari.connection-timeout", () -> "30000");
-        r.add("spring.data.redis.host", REDIS::getHost);
-        r.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
+        REDIS.register(r);
         r.add("spring.flyway.enabled", () -> "true");
         r.add("management.server.port", () -> "0");
         r.add("shop.passport.client-id", () -> "shopping-admin");
