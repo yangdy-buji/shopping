@@ -122,7 +122,8 @@ class NotificationMailpitIntegrationTest {
                 1L,
                 delivery,
                 "SUSPECTED_FAKE",
-                Instant.now())));
+                Instant.now(),
+                "self.vsmall.2c")));
         JsonNode m = awaitMail("no carrier updates");
         assertRendered(m, order, "/orders/" + order + "/not-received");
     }
@@ -306,7 +307,8 @@ class NotificationMailpitIntegrationTest {
                 1L,
                 delivery,
                 "REMIND",
-                Instant.now())));
+                Instant.now(),
+                "self.vsmall.2c")));
         Thread.sleep(2_000);
         assertThat(search(email).path("messages")).isEmpty();
     }

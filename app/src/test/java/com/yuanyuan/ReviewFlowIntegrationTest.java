@@ -624,7 +624,8 @@ class ReviewFlowIntegrationTest {
                 5L,
                 product,
                 "Spa",
-                Money.usd("20.00"))));
+                Money.usd("20.00"),
+                "voucher.self.vsmall.2c")));
     }
 
     String eligibilitySource(long itemId) {

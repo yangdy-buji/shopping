@@ -1,5 +1,6 @@
 package com.yuanyuan.events.fulfillment;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import java.time.Instant;
@@ -32,5 +33,11 @@ public record VoucherRedeemed(
         Long offerId,
         Long productId,
         String title,
-        Money payAmount)
-        implements DomainEvent {}
+        Money payAmount,
+        String bizCode)
+        implements DomainEvent, BizCoded {
+    /** 业务身份缺失（A8 之前登记的旧格式事件反序列化得到 null）归一为空串，不抛异常（平台 SPI A8，platform-spi #68）。 */
+    public VoucherRedeemed {
+        bizCode = bizCode == null ? "" : bizCode;
+    }
+}

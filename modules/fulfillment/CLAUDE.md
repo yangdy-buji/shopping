@@ -172,7 +172,7 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 ## 平台 SPI 计划 A5：业务身份（2026-11-17，变更 platform-spi #30–#36）
 - `fulfillment_order.biz_code`、`delivery_order.biz_code`（V202612229030，默认空串，索引 idx_biz_created；存量回填：履约单按 seller_id + fulfillment_type 用与交易 V202612229010 相同的 CASE，发货单取所属履约单）
 - 写入：`FulfillCommand.bizCode`（交易传子单 `trade_order.biz_code`；原 16 参构造器已在 A7 删除）→ `FulfillCreator`（实物履约单与发货单，含送装 PROVIDER_DELIVERY）、`VirtualFulfiller`（券、凭证）、`WorkOrders.createFor`（SERVICE_APPOINTMENT 履约单）；`ReallocationListener.newSplit`、`DeliveryControl.newReshipDelivery` 沿用原发货单。只存储与传递，不参与任何判定；履约不调用交易接口（交易依赖履约，platform-spi #15）
-- 事件末尾 `bizCode`（缺失归一为空串，保留旧签名构造器）：FulfillmentSucceeded、FulfillmentFailed、OrderShipped、OrderDelivered、PackageShipped、PackageDelivered、DeliveryLabeled、ReshipDeliveryShipped、ShippingLabelCharged；只有包裹在手的（退货面单、作废退费、运费调整）用 `FulfillmentStore.bizCodeOf(orderNo)` 取该子单履约单上的身份。工单、券、凭证、轨迹异常等其他事件未加（见 platform-spi #33）
+- 事件末尾 `bizCode`（缺失归一为空串，保留旧签名构造器）：FulfillmentSucceeded、FulfillmentFailed、OrderShipped、OrderDelivered、PackageShipped、PackageDelivered、DeliveryLabeled、ReshipDeliveryShipped、ShippingLabelCharged；只有包裹在手的（退货面单、作废退费、运费调整）用 `FulfillmentStore.bizCodeOf(orderNo)` 取该子单履约单上的身份。工单、券、凭证、轨迹异常等其他 35 个事件由 A8 补齐（见下）
 - 测试：app `FulfillmentAftersaleBizCodeIntegrationTest`、`FulfillmentAftersaleBizCodeMigrationIntegrationTest`
 
 ## 平台 SPI 计划 A7（变更 platform-spi #60、#62、#63）
@@ -189,3 +189,9 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - `SupplierEventListener` 订阅 events.supply：CancelResolved、ShipmentCreated（`SellerShipService.recordExternalShipment` / `replaceExternalTracking`）、ShipmentDelivered（出库 30 天无签收才兜底）、PurchaseOrderFailed / Delayed（`DelayService.registerSupplierDelay` + `supplier_issue`）。业务错误只记待办、不重投。
 - 测试：app `DropshipFulfillmentIntegrationTest`。
 
+## 平台 SPI 计划 A8（变更 platform-spi #68、#69）
+- platform-spi #66 清单的 35 个事件末尾加 `bizCode`（实现 `BizCoded`，紧凑构造器 null → 空串，只有规范构造器）：WorkOrder*（11）、ProviderLicenseExpiring、ProviderSuspended、Voucher*（4）、CredentialViewed、CredentialPoolLow、PackageLost / Recovered / ReturnedToSender / TrackingRecovered、LogisticsException、TrackingNotActivated、ShipmentPickedUp、ReturnShipmentScanned / Signed / Exception、ReturnToSenderReceived、InterceptResult、ShipmentDelayed、ShipmentCancelRequired、DelayNoticeSent、DelayNoticeResponded
+- 取值：手里有发货单的用 `FulfillmentStore.bizCodeOfDelivery(d)`（发货单 biz_code，空时按子单回查）；工单、券、凭证、拦截、退货件用 `bizCodeOf(orderNo)`（子单履约单上的身份；service_work_order 没有 biz_code 列，不加列）；工单建单时直接用 SERVICE_APPOINTMENT 履约单的 `fo.bizCode`
+- 与订单无关的 Provider*、CredentialPoolLow 传 `FulfillmentStore.NO_BIZ_CODE`（空串，具名常量，守护不许字面量）
+- 买家自寄且没有预付退货面单时退货包裹 order_no 记的是售后单号，ReturnShipment* 取不到身份为空串（#69）
+- `DelayNoticeSent` 原 11 参构造器已删除（respondToken 与 bizCode 都显式传）

@@ -813,7 +813,8 @@ class VirtualGoodsChainIntegrationTest {
                     42L,
                     3,
                     "EXPIRE_AUTO_REFUND",
-                    true)));
+                    true,
+                    "voucher.self.vsmall.2c")));
         }
         // 两个事件都消费完后仍只有一张（幂等键 VOUCHER_EXPIRY_REFUND:券号）
         await().atMost(Duration.ofSeconds(30))

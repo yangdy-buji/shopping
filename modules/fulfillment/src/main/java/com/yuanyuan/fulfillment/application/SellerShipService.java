@@ -519,7 +519,8 @@ class SellerShipService {
                                 d.sellerId,
                                 d.deliveryNo,
                                 stage,
-                                FulfillmentStore.instant(d.shippedAt)));
+                                FulfillmentStore.instant(d.shippedAt),
+                                s.bizCodeOfDelivery(d)));
                     }
                 }));
         return due.size();

@@ -67,6 +67,11 @@ class FulfillmentStore {
     private static final Logger log = LoggerFactory.getLogger(FulfillmentStore.class);
 
     static final String PROVIDER = "easypost";
+    /**
+     * 与订单无关的事件（服务方资质到期与暂停、凭证池告急）的业务身份：空串（平台 SPI A8，platform-spi #68）。
+     * 具名常量而非字面量，便于守护测试区分“按口径留空”与漏传。
+     */
+    static final String NO_BIZ_CODE = "";
     /** 未出库完的发货单状态（可拦截、可改地址、计入超期与 FTC 延迟）；库里存字符串，按枚举名比较。 */
     static final Set<String> UNSHIPPED = names(
             DeliveryStatus.PENDING_LABEL,
@@ -246,6 +251,17 @@ class FulfillmentStore {
                 .orderByAsc("id")
                 .last("LIMIT 1"));
         return fo == null || fo.bizCode == null ? "" : fo.bizCode;
+    }
+
+    /**
+     * 发货单所属子单的业务身份（平台 SPI A8）：取发货单上的 biz_code；只查了部分列等原因为空时按子单回查履约单。
+     * 供轨迹、拦截与延迟等手里有发货单的事件使用。
+     */
+    String bizCodeOfDelivery(DeliveryOrderRow d) {
+        if (d == null) {
+            return NO_BIZ_CODE;
+        }
+        return d.bizCode != null && !d.bizCode.isBlank() ? d.bizCode : bizCodeOf(d.orderNo);
     }
 
     List<DeliveryOrderRow> deliveriesOf(String orderNo) {

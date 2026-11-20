@@ -1480,7 +1480,8 @@ class TradeFlowIntegrationTest {
                 "DO" + orderNo,
                 "PK" + orderNo,
                 "failure",
-                "Address issue"));
+                "Address issue",
+                "self.vsmall.2c"));
         await().atMost(Duration.ofSeconds(10))
                 .until(() -> jdbc.sql("SELECT auto_complete_held FROM trade_order WHERE order_no = ?")
                                 .param(orderNo)
@@ -1492,7 +1493,12 @@ class TradeFlowIntegrationTest {
                 .update();
         assertThat((Boolean) tx.execute(s -> completion.completeIfDue(orderNo))).isFalse();
         publish(new com.yuanyuan.events.fulfillment.PackageTrackingRecovered(
-                UUID.randomUUID().toString(), "PK" + orderNo, Instant.now(), orderNo, "PK" + orderNo));
+                UUID.randomUUID().toString(),
+                "PK" + orderNo,
+                Instant.now(),
+                orderNo,
+                "PK" + orderNo,
+                "self.vsmall.2c"));
         await().atMost(Duration.ofSeconds(10))
                 .until(() -> jdbc.sql("SELECT auto_complete_held FROM trade_order WHERE order_no = ?")
                                 .param(orderNo)

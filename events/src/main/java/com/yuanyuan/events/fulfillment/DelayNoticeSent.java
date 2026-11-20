@@ -1,5 +1,6 @@
 package com.yuanyuan.events.fulfillment;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -21,34 +22,12 @@ public record DelayNoticeSent(
         LocalDate newShipBy,
         boolean consentRequired,
         Instant consentDeadlineAt,
-        String respondToken)
-        implements DomainEvent {
-
-    public DelayNoticeSent(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String orderNo,
-            long buyerId,
-            String deliveryNo,
-            int seq,
-            LocalDate originalShipBy,
-            LocalDate newShipBy,
-            boolean consentRequired,
-            Instant consentDeadlineAt) {
-        this(
-                eventId,
-                bizNo,
-                occurredAt,
-                orderNo,
-                buyerId,
-                deliveryNo,
-                seq,
-                originalShipBy,
-                newShipBy,
-                consentRequired,
-                consentDeadlineAt,
-                null);
+        String respondToken,
+        String bizCode)
+        implements DomainEvent, BizCoded {
+    /** 业务身份缺失（A8 之前登记的旧格式事件反序列化得到 null）归一为空串，不抛异常（平台 SPI A8，platform-spi #68）。 */
+    public DelayNoticeSent {
+        bizCode = bizCode == null ? "" : bizCode;
     }
 
     /** 令牌能代买家回复，不进日志。 */

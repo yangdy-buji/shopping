@@ -38,7 +38,8 @@ class ServiceDeliveredListener {
                     r.buyerId,
                     0,
                     true,
-                    workOrders.feePaid(r)));
+                    workOrders.feePaid(r),
+                    s.bizCodeOf(r.orderNo)));
         }
     }
 }

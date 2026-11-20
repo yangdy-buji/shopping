@@ -341,7 +341,8 @@ class WorkOrders {
                     r.parentItemId,
                     r.serviceType,
                     r.status,
-                    null));
+                    null,
+                    fo.bizCode));
             String holdNo = l.service().slotHoldNo();
             if (holdNo != null && !holdNo.isBlank() && r.combinedWith == null) {
                 ServiceCapacitySlotRow slot = slots.bookHold(holdNo, cmd.orderNo());
@@ -479,7 +480,8 @@ class WorkOrders {
                 slot.windowCode,
                 tz,
                 reschedule,
-                r.serviceType));
+                r.serviceType,
+                s.bizCodeOf(r.orderNo)));
         tryDispatch(r, Actor.SYSTEM);
     }
 
@@ -591,7 +593,14 @@ class WorkOrders {
             }
         }
         publish(new WorkOrderDispatched(
-                DomainEvent.newEventId(), r.workOrderNo, s.now(), r.orderNo, r.buyerId, providerId, technicianId));
+                DomainEvent.newEventId(),
+                r.workOrderNo,
+                s.now(),
+                r.orderNo,
+                r.buyerId,
+                providerId,
+                technicianId,
+                s.bizCodeOf(r.orderNo)));
     }
 
     /** 运营手工派单或改派：可换服务方（换到该服务方同日同窗时段；无时段时只记服务方，产能由运营线下协调）。 */
@@ -623,7 +632,14 @@ class WorkOrders {
             log(r, from, "REASSIGN", actor, null, "Manual");
             syncCompanions(r, actor);
             publish(new WorkOrderDispatched(
-                    DomainEvent.newEventId(), r.workOrderNo, s.now(), r.orderNo, r.buyerId, providerId, technicianId));
+                    DomainEvent.newEventId(),
+                    r.workOrderNo,
+                    s.now(),
+                    r.orderNo,
+                    r.buyerId,
+                    providerId,
+                    technicianId,
+                    s.bizCodeOf(r.orderNo)));
         } else {
             markDispatched(r, providerId, technicianId, actor, "Manual");
         }
@@ -718,7 +734,8 @@ class WorkOrders {
                 r.buyerId,
                 reason,
                 r.reassignCount,
-                target == null));
+                target == null,
+                s.bizCodeOf(r.orderNo)));
         if (target != null) {
             tryDispatch(r, Actor.SYSTEM);
         }
@@ -767,7 +784,14 @@ class WorkOrders {
             }
         }
         publish(new WorkOrderStarted(
-                DomainEvent.newEventId(), r.workOrderNo, now, r.orderNo, r.itemId, r.serviceType, now));
+                DomainEvent.newEventId(),
+                r.workOrderNo,
+                now,
+                r.orderNo,
+                r.itemId,
+                r.serviceType,
+                now,
+                s.bizCodeOf(r.orderNo)));
     }
 
     void addProof(ServiceWorkOrderRow r, ProofCommand cmd, Actor actor) {
@@ -823,7 +847,8 @@ class WorkOrders {
                 r.parentItemId,
                 r.serviceType,
                 now,
-                r.redoOf));
+                r.redoOf,
+                s.bizCodeOf(r.orderNo)));
         for (ServiceWorkOrderRow c : companions(r.workOrderNo)) {
             if (status(c) == WorkOrderStatus.IN_PROGRESS) {
                 complete(c, actor, null, false);
@@ -871,7 +896,8 @@ class WorkOrders {
                 log(c, cf, "NO_SHOW", actor, null, "Combined with " + r.workOrderNo);
             }
         }
-        publish(new WorkOrderNoShow(DomainEvent.newEventId(), r.workOrderNo, s.now(), r.orderNo, r.buyerId, count));
+        publish(new WorkOrderNoShow(
+                DomainEvent.newEventId(), r.workOrderNo, s.now(), r.orderNo, r.buyerId, count, s.bizCodeOf(r.orderNo)));
     }
 
     /** FAILED 终态：释放未到的时段；售后消费 WorkOrderFailed 退服务费。从属工单一并失败。 */
@@ -900,7 +926,8 @@ class WorkOrders {
                 r.parentItemId,
                 reason,
                 r.redoOf,
-                feePaid(r)));
+                feePaid(r),
+                s.bizCodeOf(r.orderNo)));
         for (ServiceWorkOrderRow c : companions(r.workOrderNo)) {
             fail(c, reason, actor, null, "Combined with " + r.workOrderNo);
         }
@@ -935,7 +962,8 @@ class WorkOrders {
                 r.itemId,
                 reason,
                 r.redoOf,
-                feePaid(r)));
+                feePaid(r),
+                s.bizCodeOf(r.orderNo)));
         for (ServiceWorkOrderRow c : companions(r.workOrderNo)) {
             cancel(c, CANCEL_COMBINED, actor);
         }
@@ -1070,7 +1098,8 @@ class WorkOrders {
                 n.parentItemId,
                 n.serviceType,
                 n.status,
-                r.workOrderNo));
+                r.workOrderNo,
+                s.bizCodeOf(n.orderNo)));
         return n;
     }
 
@@ -1271,7 +1300,8 @@ class WorkOrders {
                         r.buyerId,
                         "ADDRESS_CHANGED",
                         r.reassignCount,
-                        false));
+                        false,
+                        s.bizCodeOf(r.orderNo)));
             }
         }
     }

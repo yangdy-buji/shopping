@@ -309,7 +309,8 @@ class TrackingService {
                         d.deliveryNo,
                         p.packageNo,
                         d.deliveryBy,
-                        at));
+                        at,
+                        s.bizCodeOfDelivery(d)));
             }
         }
         if (r.recovered()) {
@@ -321,7 +322,8 @@ class TrackingService {
                     d.deliveryNo,
                     p.packageNo,
                     next.name(),
-                    at));
+                    at,
+                    s.bizCodeOfDelivery(d)));
         }
         if (r.advances()) {
             publishOutboundTransition(p, d, pt, r);
@@ -358,7 +360,8 @@ class TrackingService {
                         d.deliveryNo,
                         p.packageNo,
                         pt.rawCode(),
-                        pt.description()));
+                        pt.description(),
+                        s.bizCodeOfDelivery(d)));
             case RETURN_TO_SENDER ->
                 s.publish(new PackageReturnedToSender(
                         DomainEvent.newEventId(),
@@ -367,12 +370,13 @@ class TrackingService {
                         d.orderNo,
                         d.buyerId,
                         d.deliveryNo,
-                        p.packageNo));
+                        p.packageNo,
+                        s.bizCodeOfDelivery(d)));
             default -> {}
         }
         if (r.current() == TrackStatus.EXCEPTION && next != TrackStatus.EXCEPTION) {
             s.publish(new PackageTrackingRecovered(
-                    DomainEvent.newEventId(), p.packageNo, s.now(), d.orderNo, p.packageNo));
+                    DomainEvent.newEventId(), p.packageNo, s.now(), d.orderNo, p.packageNo, s.bizCodeOfDelivery(d)));
         }
     }
 
@@ -384,7 +388,14 @@ class TrackingService {
         Instant at = pt.eventTime();
         if (r.firstScan()) {
             s.publish(new ReturnShipmentScanned(
-                    DomainEvent.newEventId(), p.bizNo, s.now(), p.bizNo, p.carrierCode, p.trackingNo, at));
+                    DomainEvent.newEventId(),
+                    p.bizNo,
+                    s.now(),
+                    p.bizNo,
+                    p.carrierCode,
+                    p.trackingNo,
+                    at,
+                    s.bizCodeOf(p.orderNo)));
         }
         if (r.advances() && r.next() == TrackStatus.DELIVERED) {
             s.publish(new ReturnShipmentSigned(
@@ -395,7 +406,8 @@ class TrackingService {
                     p.packageNo,
                     at,
                     zip5(pt.zip()),
-                    r.riskFlag()));
+                    r.riskFlag(),
+                    s.bizCodeOf(p.orderNo)));
             signReusedClaims(p, at, pt.zip());
         }
         // 退货包裹异常 / 退回发件人（变更 iteration-5 #713）：售后据此记录并按是否已退款转客服；只在状态前进到异常时发一次
@@ -408,7 +420,8 @@ class TrackingService {
                     p.packageNo,
                     r.next().name(),
                     pt.rawCode(),
-                    at));
+                    at,
+                    s.bizCodeOf(p.orderNo)));
         }
     }
 
@@ -432,7 +445,8 @@ class TrackingService {
                     claim.packageNo,
                     at,
                     zip5(zip),
-                    "TRACKING_REUSED"));
+                    "TRACKING_REUSED",
+                    s.bizCodeOf(claim.orderNo)));
         }
     }
 
@@ -604,7 +618,8 @@ class TrackingService {
                     s.packageItems(p.packageNo).stream()
                             .map(i -> new LineQuantity(i.itemId, new Quantity(i.quantity)))
                             .toList(),
-                    FulfillmentStore.instant(p.lastTrackAt == null ? p.outboundAt : p.lastTrackAt)));
+                    FulfillmentStore.instant(p.lastTrackAt == null ? p.outboundAt : p.lastTrackAt),
+                    s.bizCodeOfDelivery(d)));
             return true;
         });
         return Boolean.TRUE.equals(done);
