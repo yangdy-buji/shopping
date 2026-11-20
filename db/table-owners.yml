@@ -348,3 +348,5 @@ selection:
   - sel_decision
   - sel_listing
   - sel_listing_flow
+  - sel_review
+  - sel_ai_stats

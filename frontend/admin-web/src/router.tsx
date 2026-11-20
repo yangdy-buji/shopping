@@ -74,7 +74,9 @@ import { HealthPage } from "./pages/supply/HealthPage";
 import { PurchaseOrderBoardPage } from "./pages/supply/PurchaseOrderBoardPage";
 import { SourceCatalogPage } from "./pages/supply/SourceCatalogPage";
 import { SuppliersPage } from "./pages/supply/SuppliersPage";
+import { AiStatsPage } from "./pages/selection/AiStatsPage";
 import { CandidateDetailPage } from "./pages/selection/CandidateDetailPage";
+import { ReviewsPage } from "./pages/selection/ReviewsPage";
 import { TodayPage } from "./pages/selection/TodayPage";
 import { TrendSourcesPage } from "./pages/selection/TrendSourcesPage";
 import { JobsPage } from "./pages/system/JobsPage";
@@ -101,6 +103,8 @@ export const router = createBrowserRouter([
       { path: "selection/today", element: <TodayPage /> },
       { path: "selection/candidates/:candidateId", element: <CandidateDetailPage /> },
       { path: "selection/sources", element: <TrendSourcesPage /> },
+      { path: "selection/reviews", element: <ReviewsPage /> },
+      { path: "selection/ai-stats", element: <AiStatsPage /> },
       { path: "sourcing-rules", element: <SourcingRulesPage /> },
       { path: "fulfillment/freight-templates", element: <FreightTemplatesPage /> },
       { path: "fulfillment/vouchers", element: <VoucherDeskPage /> },

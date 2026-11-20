@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, Button, Card, Descriptions, InputNumber, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { t } from "../../i18n";
 import { selectionApi, type ListingView, type PipelineRunView, type Recommendation } from "./selectionApi";
 import { AI_ACTION, Dimensions, errorText, LabelTag, ListingStatusTag, money, OUTLOOK, pct, score, STEP, Thumb, time } from "./selectionUi";
@@ -176,9 +176,15 @@ function Listings() {
 export function TodayPage() {
   return (
     <Space direction="vertical" size="large" style={{ width: "100%" }}>
-      <Typography.Title level={4} style={{ margin: 0 }}>
-        {t("今日推荐")}
-      </Typography.Title>
+      <Space style={{ justifyContent: "space-between", width: "100%" }}>
+        <Typography.Title level={4} style={{ margin: 0 }}>
+          {t("今日推荐")}
+        </Typography.Title>
+        <Space>
+          <Link to="/selection/reviews">{t("上架复盘")}</Link>
+          <Link to="/selection/ai-stats">{t("AI 采纳率与命中率")}</Link>
+        </Space>
+      </Space>
       <Tabs
         items={[
           { key: "today", label: t("推荐列表"), children: <Recommendations /> },

@@ -18,8 +18,8 @@ import java.util.Objects;
  */
 public record ScoreWeights(Map<String, BigDecimal> weights, boolean fallback) {
 
-    /** 计分公式版本（公式改了就升，分数版本随之变化）。 */
-    public static final String MODEL_VERSION = "v1";
+    /** 计分公式版本（公式改了就升，分数版本随之变化）。v2：供应维加供应商历史缺货率与纠纷率（平台 SPI X4，设计变更 platform-spi #660）。 */
+    public static final String MODEL_VERSION = "v2";
 
     public static final String DEMAND = "demand";
     public static final String GROWTH = "growth";
