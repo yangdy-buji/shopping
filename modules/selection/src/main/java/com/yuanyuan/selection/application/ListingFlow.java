@@ -295,7 +295,7 @@ public class ListingFlow {
         ListingContent c = content(l);
         List<Long> ids = new ArrayList<>();
         for (String url : c.imageUrls()) {
-            ids.add(gw.registerAsset(new RegisterAssetCommand(
+            ids.add(registerOnce(new RegisterAssetCommand(
                             "IMAGE",
                             url,
                             null,
@@ -327,6 +327,21 @@ public class ListingFlow {
             out.put("note", "LIBRARY_DISABLED");
         }
         return new Done(out);
+    }
+
+    /**
+     * 登记一张素材；供应链入库事件触发的素材登记（agent 的 SupplierAssetListener）可能与本步同时登记同一地址，
+     * 唯一键上的锁等待或死锁按幂等登记原地重试一次，仍失败再按可重试错误交给自动重试。
+     */
+    private AssetApi.AssetView registerOnce(RegisterAssetCommand cmd) {
+        try {
+            return gw.registerAsset(cmd);
+        } catch (BizException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            log.info("asset register retried once after {}", e.getClass().getSimpleName());
+            return gw.registerAsset(cmd);
+        }
     }
 
     /** 文案按内容红线检查的原文（标题、卖点、描述）。 */

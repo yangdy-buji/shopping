@@ -292,6 +292,15 @@ class ListingFlowTest {
     }
 
     @Test
+    void concurrentAssetRegisterIsRetriedInPlace() {
+        gw.lockOnce = true;
+        newListing(content("Neck Fan"));
+        flow.resume(DECISION, true);
+        assertThat(stepStatus("ASSET_REGISTER")).isEqualTo("SUCCEEDED");
+        assertThat(status()).isEqualTo("WAITING");
+    }
+
+    @Test
     void unlicensedAssetFailsAsBusiness() {
         gw.assetReason = "NOT_LICENSED";
         newListing(content("Neck Fan"));
@@ -605,6 +614,7 @@ class ListingFlowTest {
         String assetReason;
         ChangeRequestStatus priceStatus = ChangeRequestStatus.APPLIED;
         boolean outOfStock;
+        boolean lockOnce;
         BigDecimal activePrice;
         ListingCaller lastCaller;
         String lastMarkdown;
@@ -717,6 +727,10 @@ class ListingFlowTest {
         @Override
         public AssetView registerAsset(RegisterAssetCommand cmd) {
             call("registerAsset");
+            if (lockOnce) {
+                lockOnce = false;
+                throw new IllegalStateException("lock wait timeout");
+            }
             return after(
                     "registerAsset",
                     new AssetView(

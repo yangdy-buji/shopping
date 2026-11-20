@@ -516,6 +516,20 @@ class SelectionListingIntegrationTest {
                 "sel-it-" + v.offerId()));
     }
 
+    /** 可重试的失败（如素材登记与入库事件的并发登记撞锁）先重进，直到停在等待、业务失败或结束。 */
+    ListingView settle(long decisionId) {
+        ListingView v = view(decisionId);
+        for (int i = 0; i < 3 && v.status().equals("FAILED"); i++) {
+            boolean retryable =
+                    v.steps().stream().anyMatch(s -> s.status().equals("FAILED") && "RETRYABLE".equals(s.errorKind()));
+            if (!retryable) {
+                break;
+            }
+            v = decisions.retry(new RetryCommand(decisionId, null, OPERATOR));
+        }
+        return v;
+    }
+
     /** 重进直到结束或卡在需要人处理的步骤（发品审核、库存同步由测试推进）。 */
     ListingView drive(long decisionId) {
         for (int i = 0; i < 30; i++) {
@@ -618,6 +632,7 @@ class SelectionListingIntegrationTest {
         try {
             long c = candidate("FAN-R" + tag, 2);
             long id = list(c, Money.usd("24.99")).decision().decisionId();
+            settle(id);
             assertThat(view(id).steps().stream()
                             .filter(s -> s.step().equals("REVIEW"))
                             .findFirst()
@@ -679,7 +694,7 @@ class SelectionListingIntegrationTest {
     void redLineBlocksDraft() {
         long c = candidate("FAN-RED" + tag, 5);
         long id = list(c, Money.usd("24.99")).decision().decisionId();
-        ListingView v = view(id);
+        ListingView v = settle(id);
         assertThat(v.status()).isEqualTo("FAILED");
         assertThat(v.currentStep()).isEqualTo("LISTING_SUBMIT");
         assertThat(v.lastError()).contains("SEL_LISTING_CONTENT_BLOCKED").contains("ORIGIN_CLAIM");
