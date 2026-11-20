@@ -42,6 +42,7 @@ GitHub 上查看：仓库 Settings → Actions → Runners；或 `gh api repos/v
   现在排队中的部署匹配不到该模式，持锁中的部署能匹配到，两边都是“先取锁、再干活”，不会互等。
 - 部署卡在等锁且确认没有门禁在跑：`cat /tmp/shop-spi-gate.lock/pid` 看持锁进程，确认它已不存在或不是门禁后 `rm -rf /tmp/shop-spi-gate.lock`。
 - 没有门禁的机器（如生产主机）上锁目录不存在，部署立即取到锁；`scripts/deploy-prod.sh` 不取此锁。
+- 构建期暂停 staging（platform-spi #387）：部署 dev 时，镜像构建前暂停正在运行的 `shop-staging-*` 容器，构建结束（含失败退出）立即 `docker start` 恢复，staging 只在构建的几分钟内不可用。原因：构建峰值内存大，staging 全套（约 3.6G）在跑时即使持有门禁锁也会 OOM（2026-11-19 两次 exit 137）。`PAUSE_STAGING_DURING_BUILD=0` 关闭；部署 staging 时不暂停 dev。
 
 ## 前提
 

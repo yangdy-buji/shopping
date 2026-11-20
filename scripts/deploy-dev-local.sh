@@ -119,7 +119,26 @@ fi
 
 echo "==> [${DEPLOY_ENV}] 构建镜像（标签 ${TAG}，compose 项目 ${COMPOSE_PROJECT_NAME}）"
 # easypost-mock、paypal-mock、claude-mock、posthog-mock、trend-mock 是本仓库构建的镜像（不同于拉取的 stripe-mock）：随部署重建，server.mjs 的改动才会生效
+# 构建期暂停同机 staging（platform-spi #387）：镜像构建（容器内 mvn package 与前端构建并行）峰值内存大，staging 全套在跑时
+# Colima VM 会 OOM（exit 137）。只在部署 dev 时暂停正在运行的 shop-staging-* 容器，构建结束（含失败退出）立即恢复；
+# PAUSE_STAGING_DURING_BUILD=0 关闭。
+PAUSED_STAGING=""
+resume_staging() {
+  if [ -n "$PAUSED_STAGING" ]; then
+    echo "$PAUSED_STAGING" | xargs docker start >/dev/null 2>&1 || true
+    PAUSED_STAGING=""
+  fi
+}
+if [ "$DEPLOY_ENV" = "dev" ] && [ "${PAUSE_STAGING_DURING_BUILD:-1}" = "1" ]; then
+  PAUSED_STAGING=$(docker ps --filter name=shop-staging- --format '{{.Names}}' || true)
+  if [ -n "$PAUSED_STAGING" ]; then
+    trap 'resume_staging; release_gate_lock' EXIT
+    echo "==> 构建期暂停 staging（$(echo "$PAUSED_STAGING" | wc -l | tr -d ' ') 个容器）"
+    echo "$PAUSED_STAGING" | xargs docker stop >/dev/null
+  fi
+fi
 docker compose "${PROFILES[@]}" build migrate buyer-web admin-web easypost-mock paypal-mock claude-mock posthog-mock trend-mock
+resume_staging
 
 echo "==> 启动依赖并执行迁移"
 docker compose up -d mysql redis opensearch mailpit minio stripe-mock easypost-mock paypal-mock claude-mock posthog-mock trend-mock
