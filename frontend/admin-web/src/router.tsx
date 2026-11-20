@@ -61,6 +61,10 @@ import { FlowsPage } from "./pages/system/FlowsPage";
 import { ExtensionsPage } from "./pages/platform/ExtensionsPage";
 import { ShortLinksPage } from "./pages/analytics/ShortLinksPage";
 import { AssetsPage } from "./pages/agent/AssetsPage";
+import { AccountsPage as GrowthAccountsPage } from "./pages/growth/AccountsPage";
+import { CampaignsPage as GrowthCampaignsPage } from "./pages/growth/CampaignsPage";
+import { PostEditorPage } from "./pages/growth/PostEditorPage";
+import { PostsPage } from "./pages/growth/PostsPage";
 import { TrafficPage } from "./pages/analytics/TrafficPage";
 import { ManualOrdersPage } from "./pages/supply/ManualOrdersPage";
 import { BindingsPage } from "./pages/supply/BindingsPage";
@@ -122,6 +126,10 @@ export const router = createBrowserRouter([
       { path: "analytics/traffic", element: <TrafficPage /> },
       { path: "analytics/short-links", element: <ShortLinksPage /> },
       { path: "agent/assets", element: <AssetsPage /> },
+      { path: "growth/posts", element: <PostsPage /> },
+      { path: "growth/posts/:postId", element: <PostEditorPage /> },
+      { path: "growth/accounts", element: <GrowthAccountsPage /> },
+      { path: "growth/campaigns", element: <GrowthCampaignsPage /> },
       { path: "cms/help", element: <HelpPagesPage /> },
       { path: "notification/templates", element: <NotificationTemplatesPage /> },
       { path: "notification/send-log", element: <SendLogPage /> },

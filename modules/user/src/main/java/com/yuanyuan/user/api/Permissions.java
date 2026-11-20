@@ -158,6 +158,18 @@ public final class Permissions {
     /** 公共素材库：查看素材与引用、改授权范围与撤销（涉及版权，敏感）、内容红线检查（平台 SPI 计划 G1，变更 platform-spi #700–#719）。 */
     public static final String AGENT_ASSET = "agent:asset";
 
+    /** 社媒帖子、账号与活动查看（平台 SPI 计划 G2，变更 platform-spi #710–#729）。 */
+    public static final String GROWTH_READ = "growth:read";
+
+    /** 建帖（AI 生成）、编辑、模板出图、提交审核、维护活动（G2）。 */
+    public static final String GROWTH_EDIT = "growth:edit";
+
+    /** 帖子审核通过 / 驳回、排期、归档（G2；动作网关 N2 合并后审核改为收件箱批准）。 */
+    public static final String GROWTH_REVIEW = "growth:review";
+
+    /** 社媒账号与授权（G2 维护账号，G3 起含 OAuth 授权，敏感）。 */
+    public static final String GROWTH_ACCOUNT = "growth:account";
+
     public record Definition(String code, String name, boolean sensitive) {}
 
     public static final List<Definition> ALL = List.of(
@@ -221,6 +233,10 @@ public final class Permissions {
             new Definition(SELECTION_READ, "智能选品查看", false),
             new Definition(SELECTION_MANAGE, "智能选品管理", false),
             new Definition(AGENT_ASSET, "素材库与内容检查", true),
+            new Definition(GROWTH_READ, "社媒帖子查看", false),
+            new Definition(GROWTH_EDIT, "社媒帖子编辑", false),
+            new Definition(GROWTH_REVIEW, "社媒帖子审核与排期", false),
+            new Definition(GROWTH_ACCOUNT, "社媒账号与授权", true),
             new Definition(PAYMENT_DISPUTE, "拒付跟进", true),
             new Definition(PAYMENT_DISPUTE_ACCEPT, "接受拒付复核", true),
             new Definition(PAYMENT_REFUND_EXCEPTION, "退款异常处理", true),

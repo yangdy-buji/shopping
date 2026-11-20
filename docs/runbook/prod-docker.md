@@ -99,6 +99,7 @@ TLS 与域名（[domains.md](domains.md)）：网关只渲染域名虚拟主机�
 | `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` | 对象存储 |
 | `SUPPORT_TOOL_STUB_SECRET` | 客服工具通用桩共享密钥（选定 Gorgias / Zendesk 后改为对应工具的密钥） |
 | `BUYER_REVALIDATE_SECRET` | 后端调用买家站 `/api/internal/revalidate` 的共享密钥（帮助页、政策页发布即失效，变更 iteration-5 #526）；为空时不调用、买家站靠 60 秒过期。网关对公网屏蔽 `/api/internal/`；buyer-web 多实例时只有一个实例被失效 |
+| `GROWTH_RENDER_KEY` | 帖子模板出图签名密钥（平台 SPI G2）：后端签名、买家站 `/api/internal/post-template/` 验签后用 next/og 渲染；脚本自动生成，后端与 buyer-web 共用；为空时出图不可用。网关对公网屏蔽 `/api/internal/` |
 | `BOOTSTRAP_ADMIN_PASSWORD` | 初始管理员密码（首次登录后修改并绑定 TOTP） |
 
 **不适用于生产的 dev / staging 做法**：dev / staging 部署脚本会自动生成 `STRIPE_WEBHOOK_SECRET`（供演示脚本给 stripe-mock 场景自签）与 `EASYPOST_WEBHOOK_SECRET`（easypost-mock 自签轨迹 webhook）。生产不自动生成这两项：Stripe 的签名密钥只能来自 Dashboard 的生产端点；EasyPost 的 `webhook_secret` 虽由我方生成，但必须与 EasyPost 侧创建 webhook 时填写的值一致，自动生成会造成两边不一致、所有轨迹回调验签失败。会话不需要单独密钥（服务端会话存 Redis，Cookie 只有随机会话 id）。

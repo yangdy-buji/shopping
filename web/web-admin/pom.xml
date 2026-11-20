@@ -95,6 +95,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>selection</artifactId>
     </dependency>
+    <!-- 平台 SPI 计划 G2：社媒帖子、账号与活动 -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>growth</artifactId>
+    </dependency>
     <!-- 平台 SPI 计划 S4：人工采购单录入 -->
     <dependency>
       <groupId>com.yuanyuan</groupId>

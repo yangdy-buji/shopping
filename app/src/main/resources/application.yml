@@ -180,6 +180,9 @@ shop:
     # 内容发布即失效买家站缓存（变更 iteration-5 #526）；任一为空则不调用，买家站靠 60 秒过期
     internal-url: ${BUYER_WEB_INTERNAL_URL:}
     revalidate-secret: ${BUYER_REVALIDATE_SECRET:}
+  growth:
+    # 帖子模板出图（平台 SPI G2）：后端与买家站共享的签名密钥（部署脚本生成）；为空或 buyer-web.internal-url 为空时出图不可用
+    render-key: ${GROWTH_RENDER_KEY:}
   buyer:
     # 邮件链接、OIDC 回调（{base-url}/api/buyer/v1/auth/{provider}/callback）、拒付证据里的政策链接
     base-url: ${BUYER_BASE_URL:http://localhost:8000}
