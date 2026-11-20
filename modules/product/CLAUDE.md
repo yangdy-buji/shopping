@@ -92,6 +92,8 @@ offer_price、price_guardrail、price_change_request、price_change_log、price_
 - dryRun 的 revision 检查与 submit 同口径：同 revision 同内容只给 WARNING（等同重试）
 - 配置：`shop.listing.images.allow-private-hosts`（仅本地调试与集成测试）；单号 `LS` + 雪花 id 的 36 进制
 
+- 平台 SPI X3（platform-spi #651、#652）：`ClientType` 加 `SELECTION`（智能选品一键上架，offer 来源映射 `CreatedVia.AGENT`）。「审核须另一人」开关 `product.review.require-different-reviewer` 同样作用于发品协议：`ListingCaller.operatorId` 非空（站内助手、工作台、一键上架）时产品提交记 `submitted_by = operatorId`，`ListingProtocolAdminApi.approve` 也查提交人 ≠ 审核人（`PRODUCT_SELF_REVIEW`）；开放接口 / MCP（无 operatorId）与快速通道不受限。
+
 ## 依赖的模块
 按总纲 §3 调用矩阵：config（只读）、inventory（`StockQueryApi`）。监听其他模块的事件只依赖 shop-events。对象存储经 shop-common 的 `ObjectStorage`（S3 / MinIO，托管基础设施，不是外部渠道）。发品协议按 URL 抓取商家图片在本模块 infrastructure 内完成（#56、#69，待确认是否改经 channel）。
 

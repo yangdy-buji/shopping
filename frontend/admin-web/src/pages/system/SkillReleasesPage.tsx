@@ -13,7 +13,7 @@ const STATUS: Record<string, { label: string; color: string }> = {
   DEPRECATED: { label: t("已废弃"), color: "default" },
 };
 
-const CLIENT: Record<string, string> = { API: t("开放接口"), MCP: "MCP", AGENT_INTERNAL: t("站内助手"), WORKBENCH: t("工作台导入") };
+const CLIENT: Record<string, string> = { API: t("开放接口"), MCP: "MCP", AGENT_INTERNAL: t("站内助手"), WORKBENCH: t("工作台导入"), SELECTION: t("智能选品") };
 
 const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "-");
 

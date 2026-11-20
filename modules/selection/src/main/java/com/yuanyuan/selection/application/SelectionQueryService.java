@@ -2,6 +2,7 @@ package com.yuanyuan.selection.application;
 
 import com.yuanyuan.common.Money;
 import com.yuanyuan.selection.api.SelectionQueryApi;
+import com.yuanyuan.selection.infrastructure.DecisionRepository;
 import com.yuanyuan.selection.infrastructure.PipelineRepository;
 import com.yuanyuan.selection.infrastructure.PipelineRepository.AiRunRow;
 import com.yuanyuan.selection.infrastructure.PipelineRepository.CandidateRow;
@@ -14,8 +15,10 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -27,12 +30,18 @@ class SelectionQueryService implements SelectionQueryApi {
     private final PipelineRepository repo;
     private final PipelineSettings settings;
     private final SelectionSettings selection;
+    private final DecisionRepository decisions;
     private final JsonMapper json = JsonMapper.builder().build();
 
-    SelectionQueryService(PipelineRepository repo, PipelineSettings settings, SelectionSettings selection) {
+    SelectionQueryService(
+            PipelineRepository repo,
+            PipelineSettings settings,
+            SelectionSettings selection,
+            DecisionRepository decisions) {
         this.repo = repo;
         this.settings = settings;
         this.selection = selection;
+        this.decisions = decisions;
     }
 
     @Override
@@ -43,10 +52,16 @@ class SelectionQueryService implements SelectionQueryApi {
     @Override
     public List<RecommendationView> list(LocalDate bizDate) {
         int limit = settings.dailyLimit();
+        // X3：上架中或已上架、观察期内、驳回后抑制期内的候选不再出现（决定以 sel_decision 为准，流水线每天会重写候选状态）
+        LocalDate today = selection.today();
+        Set<Long> decided = new HashSet<>(decisions.blockedCandidates(today, today.minusDays(settings.suppressDays())));
         List<RecommendationView> out = new ArrayList<>();
         for (ScoreRow s : repo.scoresOf(bizDate)) {
             if (s.rankNo() > limit) {
                 break;
+            }
+            if (decided.contains(s.candidateId())) {
+                continue;
             }
             repo.candidate(s.candidateId())
                     .filter(c -> "PASSED".equals(c.status()))

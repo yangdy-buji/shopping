@@ -688,4 +688,13 @@ public class PipelineRepository {
                 .query(PipelineRepository::aiRun)
                 .optional();
     }
+
+    /** 某对象某用途最近一次 AI 产出（不论结果；X3 上架文案草稿）。 */
+    public Optional<AiRunRow> latestByPurpose(String refType, long refId, String purpose) {
+        return jdbc.sql(
+                        "SELECT * FROM sel_ai_run WHERE ref_type = ? AND ref_id = ? AND purpose = ? ORDER BY created_at DESC, id DESC LIMIT 1")
+                .params(refType, refId, purpose)
+                .query(PipelineRepository::aiRun)
+                .optional();
+    }
 }

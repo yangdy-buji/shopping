@@ -70,7 +70,9 @@ public interface ListingProtocolApi {
         API,
         MCP,
         AGENT_INTERNAL,
-        WORKBENCH
+        WORKBENCH,
+        /** 智能选品的一键上架（平台 SPI 计划 X3，待定 X3-1；站内进程内调用，operatorId 为做「通过并上架」决定的员工）。 */
+        SELECTION
     }
 
     enum IssueSeverity {
