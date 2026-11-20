@@ -758,7 +758,13 @@ class ServiceAppointmentService
             w.reassign(r, "PROVIDER_SUSPENDED", WorkOrders.Actor.SYSTEM);
         }
         s.publish(new ProviderSuspended(
-                DomainEvent.newEventId(), String.valueOf(p.id), s.now(), p.id, reason, affected.size()));
+                DomainEvent.newEventId(),
+                String.valueOf(p.id),
+                s.now(),
+                p.id,
+                reason,
+                affected.size(),
+                FulfillmentStore.NO_BIZ_CODE));
         return affected.size();
     }
 
@@ -967,7 +973,15 @@ class ServiceAppointmentService
             int days = (int) ChronoUnit.DAYS.between(
                     FulfillmentStore.instant(r.goodsDeliveredAt != null ? r.goodsDeliveredAt : r.createdAt), now);
             s.publish(new WorkOrderScheduleOverdue(
-                    DomainEvent.newEventId(), r.workOrderNo, now, r.orderNo, r.buyerId, days, false, w.feePaid(r)));
+                    DomainEvent.newEventId(),
+                    r.workOrderNo,
+                    now,
+                    r.orderNo,
+                    r.buyerId,
+                    days,
+                    false,
+                    w.feePaid(r),
+                    s.bizCodeOf(r.orderNo)));
         }
     }
 
@@ -1028,7 +1042,8 @@ class ServiceAppointmentService
                     r.buyerId,
                     r.scheduledDate,
                     r.windowCode,
-                    r.timeZone));
+                    r.timeZone,
+                    s.bizCodeOf(r.orderNo)));
         }
     }
 
@@ -1050,7 +1065,8 @@ class ServiceAppointmentService
                     l.providerId,
                     l.technicianId,
                     l.licenseType,
-                    l.validTo));
+                    l.validTo,
+                    FulfillmentStore.NO_BIZ_CODE));
         }
         for (ProviderLicenseRow l : slots.licenses.selectList(new QueryWrapper<ProviderLicenseRow>()
                 .in("status", ServiceSlots.VALID, ServiceSlots.EXPIRING)

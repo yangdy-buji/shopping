@@ -217,7 +217,8 @@ class DelayService {
                 d.deliveryNo,
                 promised,
                 newShipBy,
-                d.deliveryBy));
+                d.deliveryBy,
+                s.bizCodeOfDelivery(d)));
         s.publish(new DelayNoticeSent(
                 DomainEvent.newEventId(),
                 d.deliveryNo,
@@ -234,7 +235,8 @@ class DelayService {
                         keys.hmacKey(),
                         LINK_PURPOSE,
                         d.deliveryNo + "." + seq,
-                        DelayPolicy.endOfDay(newShipBy).plus(LINK_GRACE))));
+                        DelayPolicy.endOfDay(newShipBy).plus(LINK_GRACE)),
+                s.bizCodeOfDelivery(d)));
         return true;
     }
 
@@ -326,7 +328,8 @@ class DelayService {
                     d.deliveryNo,
                     n.seq,
                     "DEEMED",
-                    s.now()));
+                    s.now(),
+                    s.bizCodeOfDelivery(d)));
         } else {
             cancel(d, "DELAY_NOT_CONSENTED");
         }
@@ -457,7 +460,8 @@ class DelayService {
                 d.deliveryNo,
                 n.seq,
                 wanted,
-                s.now()));
+                s.now(),
+                s.bizCodeOfDelivery(d)));
         return view(notices.selectById(n.id), s.delivery(d.deliveryNo));
     }
 
@@ -485,7 +489,8 @@ class DelayService {
                         .filter(i -> FulfillmentStore.remaining(i).signum() > 0)
                         .map(i -> new LineQuantity(i.itemId, new Quantity(FulfillmentStore.remaining(i))))
                         .toList(),
-                reason));
+                reason,
+                s.bizCodeOfDelivery(d)));
     }
 
     @Transactional

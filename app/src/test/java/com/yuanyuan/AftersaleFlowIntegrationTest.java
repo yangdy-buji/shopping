@@ -740,7 +740,8 @@ class AftersaleFlowIntegrationTest {
                     Instant.now(),
                     o.orderNo(),
                     v.aftersaleNo(),
-                    List.of(new InterceptLineOutcome(a, Quantity.ONE, Quantity.ZERO, false, "OUTBOUND"))));
+                    List.of(new InterceptLineOutcome(a, Quantity.ONE, Quantity.ZERO, false, "OUTBOUND")),
+                    "self.vsmall.2c"));
             awaitStatus(v.aftersaleNo(), AftersaleStatus.CLOSED);
             assertThat(openedCases()).anySatisfy(c -> {
                 assertThat(c.sourceType()).isEqualTo("INTERCEPT_FAILED");
@@ -761,7 +762,8 @@ class AftersaleFlowIntegrationTest {
                     Instant.now(),
                     o.orderNo(),
                     v2.aftersaleNo(),
-                    List.of(new InterceptLineOutcome(a, Quantity.ONE, Quantity.ONE, true, null))));
+                    List.of(new InterceptLineOutcome(a, Quantity.ONE, Quantity.ONE, true, null)),
+                    "self.vsmall.2c"));
             awaitStatus(v2.aftersaleNo(), AftersaleStatus.REFUNDING);
             refundSucceeds(v2.aftersaleNo());
             // 没有可退的行
@@ -813,7 +815,8 @@ class AftersaleFlowIntegrationTest {
                     pending.aftersaleNo(),
                     List.of(
                             new InterceptLineOutcome(a, Quantity.ONE, Quantity.ZERO, false, "OUTBOUND"),
-                            new InterceptLineOutcome(b, Quantity.ONE, Quantity.ZERO, false, "OUTBOUND"))));
+                            new InterceptLineOutcome(b, Quantity.ONE, Quantity.ZERO, false, "OUTBOUND")),
+                    "self.vsmall.2c"));
             awaitStatus(pending.aftersaleNo(), AftersaleStatus.CLOSED);
             runJob("compensate");
             assertThat(PAYMENT.refunds).doesNotContainKey(pending.aftersaleNo());
@@ -883,7 +886,8 @@ class AftersaleFlowIntegrationTest {
                 v.aftersaleNo(),
                 "USPS",
                 "9400",
-                Instant.now()));
+                Instant.now(),
+                "self.vsmall.2c"));
         awaitStatus(v.aftersaleNo(), AftersaleStatus.REFUNDING);
         assertThat(refundTotal(v.aftersaleNo())).isEqualByComparingTo("46.50");
         assertThat(row(v.aftersaleNo()).get("refund_on_scan")).isIn(true, 1, (byte) 1);
@@ -900,7 +904,8 @@ class AftersaleFlowIntegrationTest {
                 "PKR",
                 Instant.now(),
                 "08817",
-                null));
+                null,
+                "self.vsmall.2c"));
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(seller.detail(1L, v.aftersaleNo())
                                 .returnShipment()
@@ -978,7 +983,8 @@ class AftersaleFlowIntegrationTest {
                 "PK2",
                 Instant.now(),
                 "10001",
-                "DEST_MISMATCH"));
+                "DEST_MISMATCH",
+                "self.vsmall.2c"));
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(
                         () -> assertThat(row(v2.aftersaleNo()).get("risk_flag")).isEqualTo("DEST_MISMATCH"));
@@ -1266,7 +1272,7 @@ class AftersaleFlowIntegrationTest {
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(buyer.getReturnLabel(user, no)).isNotNull());
         publish(new ReturnShipmentScanned(
-                DomainEvent.newEventId(), no, Instant.now(), no, "USPS", "9400", Instant.now()));
+                DomainEvent.newEventId(), no, Instant.now(), no, "USPS", "9400", Instant.now(), "self.vsmall.2c"));
         awaitStatus(no, AftersaleStatus.REFUNDING);
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(row(no).get("refund_no")).isNotNull());
@@ -1410,7 +1416,8 @@ class AftersaleFlowIntegrationTest {
                 v.aftersaleNo(),
                 "USPS",
                 "9400" + a,
-                Instant.now()));
+                Instant.now(),
+                "self.vsmall.2c"));
         // 仍享首扫即退（旧口径下退款率 318 / 374 ≥ 0.3 → MEDIUM，不再首扫即退）
         awaitStatus(v.aftersaleNo(), AftersaleStatus.REFUNDING);
         assertThat(row(v.aftersaleNo()).get("refund_on_scan")).isIn(true, 1, (byte) 1);
@@ -1878,7 +1885,8 @@ class AftersaleFlowIntegrationTest {
                 "D1",
                 "PKL1",
                 List.of(new LineQuantity(a, Quantity.ONE)),
-                daysAgo(8)));
+                daysAgo(8),
+                "self.vsmall.2c"));
         String lost = aftersaleOfOrder(o.orderNo());
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(row(lost).get("sub_node")).isEqualTo("LOST_CHOICE"));
@@ -1912,7 +1920,8 @@ class AftersaleFlowIntegrationTest {
                 "D2",
                 "PKL2",
                 List.of(new LineQuantity(b, Quantity.ONE)),
-                daysAgo(8)));
+                daysAgo(8),
+                "self.vsmall.2c"));
         await().atMost(Duration.ofSeconds(20))
                 .until(() ->
                         jdbc.sql("SELECT COUNT(*) FROM aftersale_order WHERE order_no = ? AND sub_node = 'LOST_CHOICE'")
@@ -1933,7 +1942,8 @@ class AftersaleFlowIntegrationTest {
                 "D2",
                 "PKL2",
                 "DELIVERED",
-                Instant.now()));
+                Instant.now(),
+                "self.vsmall.2c"));
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(openedCases())
                         .anySatisfy(c -> assertThat(c.sourceType()).isEqualTo("PACKAGE_RECOVERED")));
@@ -1947,7 +1957,7 @@ class AftersaleFlowIntegrationTest {
         long a = nextItem();
         Seeded o = seed(user, "SHIPPED", daysAgo(10), null, "7.00", new Line(a, "GOODS", 2, "15.00", "1.80"));
         publish(new PackageReturnedToSender(
-                DomainEvent.newEventId(), "PKS", Instant.now(), o.orderNo(), user, "D1", "PKS"));
+                DomainEvent.newEventId(), "PKS", Instant.now(), o.orderNo(), user, "D1", "PKS", "self.vsmall.2c"));
         publish(new ReturnToSenderReceived(
                 DomainEvent.newEventId(),
                 "PKS",
@@ -1957,7 +1967,8 @@ class AftersaleFlowIntegrationTest {
                 "PKS",
                 88L,
                 List.of(new LineQuantity(a, Quantity.of(2))),
-                "REFUSED"));
+                "REFUSED",
+                "self.vsmall.2c"));
         String no = aftersaleOfOrder(o.orderNo());
         awaitStatus(no, AftersaleStatus.REFUNDING);
         assertThat(refundTotal(no)).isEqualByComparingTo("31.80"); // 商品与税，运费不退
@@ -1996,7 +2007,8 @@ class AftersaleFlowIntegrationTest {
                 "PKA1",
                 88L,
                 List.of(new LineQuantity(a, Quantity.ONE)),
-                "ADDRESS"));
+                "ADDRESS",
+                "self.vsmall.2c"));
         String no = aftersaleOfOrder(o.orderNo());
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(row(no).get("sub_node")).isEqualTo("RTS_CHOICE"));
@@ -2050,7 +2062,8 @@ class AftersaleFlowIntegrationTest {
                 "PKA2",
                 88L,
                 List.of(new LineQuantity(b, Quantity.ONE)),
-                "ADDRESS"));
+                "ADDRESS",
+                "self.vsmall.2c"));
         await().atMost(Duration.ofSeconds(20))
                 .until(() ->
                         jdbc.sql("SELECT COUNT(*) FROM aftersale_order WHERE order_no = ? AND status = 'REFUNDING'")
@@ -2072,7 +2085,8 @@ class AftersaleFlowIntegrationTest {
                 "PKA3",
                 88L,
                 List.of(new LineQuantity(c, Quantity.ONE)),
-                "ADDRESS"));
+                "ADDRESS",
+                "self.vsmall.2c"));
         String idle = aftersaleOfOrder(o2.orderNo());
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(row(idle).get("sub_node")).isEqualTo("RTS_CHOICE"));
@@ -2098,7 +2112,8 @@ class AftersaleFlowIntegrationTest {
                 user,
                 "D9",
                 List.of(new LineQuantity(a, Quantity.ONE)),
-                "DELAY_NOT_CONSENTED"));
+                "DELAY_NOT_CONSENTED",
+                "self.vsmall.2c"));
         String no = aftersaleOfOrder(o.orderNo());
         awaitStatus(no, AftersaleStatus.REFUNDING);
         assertThat(row(no).get("system_trigger")).isEqualTo("SHIPMENT_DELAY");
@@ -2131,7 +2146,8 @@ class AftersaleFlowIntegrationTest {
                 "D9",
                 Instant.now(),
                 null,
-                DeliveryBy.SELLER));
+                DeliveryBy.SELLER,
+                "self.vsmall.2c"));
         publish(new TrackingNotActivated(
                 DomainEvent.newEventId(),
                 "D9",
@@ -2141,7 +2157,8 @@ class AftersaleFlowIntegrationTest {
                 1L,
                 "D9",
                 "SUSPECTED_FAKE",
-                Instant.now()));
+                Instant.now(),
+                "self.vsmall.2c"));
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(jdbc.sql("SELECT COUNT(*) FROM aftersale_fast_track WHERE order_no = ?"
                                         + " AND revoked_at IS NULL")
@@ -2170,7 +2187,8 @@ class AftersaleFlowIntegrationTest {
                 "D9",
                 "PK",
                 DeliveryBy.SELLER,
-                Instant.now()));
+                Instant.now(),
+                "self.vsmall.2c"));
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(jdbc.sql("SELECT COUNT(*) FROM aftersale_fast_track WHERE order_no = ?"
                                         + " AND revoked_at IS NULL")
@@ -2681,7 +2699,8 @@ class AftersaleFlowIntegrationTest {
                     "PKG",
                     Instant.now(),
                     "08817",
-                    null));
+                    null,
+                    "self.vsmall.2c"));
             await().atMost(Duration.ofSeconds(20))
                     .untilAsserted(() ->
                             assertThat(row(v.aftersaleNo()).get("sub_node")).isEqualTo("RECEIVED"));
@@ -3160,7 +3179,8 @@ class AftersaleFlowIntegrationTest {
                 "DF" + d,
                 "PKF" + d,
                 List.of(new LineQuantity(d, Quantity.ONE)),
-                daysAgo(8)));
+                daysAgo(8),
+                "self.vsmall.2c"));
         String lost = aftersaleOfOrder(lostOrder.orderNo());
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(row(lost).get("sub_node")).isEqualTo("LOST_CHOICE"));
@@ -3293,7 +3313,14 @@ class AftersaleFlowIntegrationTest {
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(buyer.getReturnLabel(user, no)).isNotNull());
         publish(new ReturnShipmentScanned(
-                DomainEvent.newEventId(), no, Instant.now(), no, "USPS", "9400" + itemId, Instant.now()));
+                DomainEvent.newEventId(),
+                no,
+                Instant.now(),
+                no,
+                "USPS",
+                "9400" + itemId,
+                Instant.now(),
+                "self.vsmall.2c"));
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(status(no)).isIn("REFUNDING", "WAIT_SELLER_RECEIVE"));
         return no;
@@ -3358,7 +3385,15 @@ class AftersaleFlowIntegrationTest {
         Seeded o3 = seed(user3, "SHIPPED", daysAgo(6), daysAgo(3), "0", new Line(c, "GOODS", 4, "30.00", "0"));
         String signed = returnScanned(user3, o3, c, 4);
         publish(new ReturnShipmentSigned(
-                DomainEvent.newEventId(), signed, Instant.now(), signed, "PKS" + c, Instant.now(), "08817", null));
+                DomainEvent.newEventId(),
+                signed,
+                Instant.now(),
+                signed,
+                "PKS" + c,
+                Instant.now(),
+                "08817",
+                null,
+                "self.vsmall.2c"));
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(
                         () -> assertThat(shipmentRow(signed).get("signed_at")).isNotNull());
@@ -3406,7 +3441,8 @@ class AftersaleFlowIntegrationTest {
                 "PKX" + a,
                 "EXCEPTION",
                 "failure",
-                Instant.now()));
+                Instant.now(),
+                "self.vsmall.2c"));
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() ->
                         assertThat(caseCount(refunded, "RETURN_EXCEPTION")).isEqualTo(1L));
@@ -3424,7 +3460,8 @@ class AftersaleFlowIntegrationTest {
                 "PKX" + a,
                 "RETURN_TO_SENDER",
                 "return_to_sender",
-                Instant.now()));
+                Instant.now(),
+                "self.vsmall.2c"));
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(
                         () -> assertThat(logCount(refunded, "RETURN_EXCEPTION")).isEqualTo(2L));
@@ -3444,7 +3481,8 @@ class AftersaleFlowIntegrationTest {
                 "PKY" + b,
                 "EXCEPTION",
                 "failure",
-                Instant.now()));
+                Instant.now(),
+                "self.vsmall.2c"));
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(
                         () -> assertThat(logCount(pending, "RETURN_EXCEPTION")).isEqualTo(1L));
@@ -3459,7 +3497,8 @@ class AftersaleFlowIntegrationTest {
                 "PKY" + b,
                 "RETURN_TO_SENDER",
                 "return_to_sender",
-                Instant.now()));
+                Instant.now(),
+                "self.vsmall.2c"));
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(
                         () -> assertThat(caseCount(pending, "RETURN_EXCEPTION")).isEqualTo(1L));

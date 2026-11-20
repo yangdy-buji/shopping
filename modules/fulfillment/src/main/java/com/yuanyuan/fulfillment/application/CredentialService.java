@@ -236,7 +236,8 @@ class CredentialService {
                     d.orderNo,
                     d.itemId,
                     d.buyerId,
-                    allViewed));
+                    allViewed,
+                    v.s.bizCodeOf(d.orderNo)));
         } else {
             v.credentials.countView(d.id, at);
             firstViewed =

@@ -97,7 +97,9 @@ class FulfillmentMailListenerTest {
                 LocalDate.of(2026, 12, 9),
                 LocalDate.of(2026, 12, 16),
                 false,
-                Instant.parse("2026-12-12T08:00:00Z")));
+                Instant.parse("2026-12-12T08:00:00Z"),
+                null,
+                "self.vsmall.2c"));
         listener.on(new DelayNoticeSent(
                 "e3",
                 "DL1",
@@ -110,7 +112,8 @@ class FulfillmentMailListenerTest {
                 null,
                 true,
                 Instant.parse("2026-12-12T08:00:00Z"),
-                "tok.en+/"));
+                "tok.en+/",
+                "self.vsmall.2c"));
         ArgumentCaptor<NotificationSendApi.SendNowCommand> cmd =
                 ArgumentCaptor.forClass(NotificationSendApi.SendNowCommand.class);
         verify(sender, org.mockito.Mockito.times(2)).sendForEvent(cmd.capture());
@@ -136,13 +139,14 @@ class FulfillmentMailListenerTest {
                 42L,
                 "DL1",
                 List.of(new LineQuantity(1, Quantity.of(1))),
-                "BUYER_DECLINED"));
+                "BUYER_DECLINED",
+                "self.vsmall.2c"));
         verify(sender, never()).sendForEvent(any());
         listener.on(new ShipmentCancelRequired(
-                "e5", "DL1", Instant.now(), "O1", 7L, "DL1", List.of(), "DELAY_NOT_CONSENTED"));
+                "e5", "DL1", Instant.now(), "O1", 7L, "DL1", List.of(), "DELAY_NOT_CONSENTED", "self.vsmall.2c"));
         verify(sender, never()).sendForEvent(any());
-        listener.on(
-                new ShipmentCancelRequired("e6", "DL1", Instant.now(), "O1", 42L, "DL1", List.of(), "SELLER_OVERDUE"));
+        listener.on(new ShipmentCancelRequired(
+                "e6", "DL1", Instant.now(), "O1", 42L, "DL1", List.of(), "SELLER_OVERDUE", "self.vsmall.2c"));
         verify(sender).sendForEvent(any());
         when(mappings.templates("PackageShipped", "BUYER")).thenReturn(List.of());
         listener.on(shipped(42L, null, null, null));

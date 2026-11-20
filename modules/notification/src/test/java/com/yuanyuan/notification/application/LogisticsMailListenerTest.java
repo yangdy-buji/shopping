@@ -171,7 +171,7 @@ class LogisticsMailListenerTest {
     @Test
     void logisticsIssueOncePerPackage() {
         mapped("LogisticsException", "BUYER", LogisticsMailListener.LOGISTICS_ISSUE);
-        listener.on(new LogisticsException("e", "PK1", NOW, "S1", 42, "D1", "PK1", "failure", "x"));
+        listener.on(new LogisticsException("e", "PK1", NOW, "S1", 42, "D1", "PK1", "failure", "x", "self.vsmall.2c"));
         NotificationSendApi.SendNowCommand c = sent();
         assertThat(c.requestId()).isEqualTo("LOGISTICS_ISSUE:PK1");
         assertThat(c.variables()).containsOnlyKeys("orderNo", "orderUrl");
@@ -180,9 +180,10 @@ class LogisticsMailListenerTest {
     @Test
     void trackingNotActivatedOnlyWhenSuspectedFake() {
         mapped("TrackingNotActivated", "BUYER", LogisticsMailListener.TRACKING_NOT_ACTIVATED);
-        listener.on(new TrackingNotActivated("e", "D1", NOW, "S1", 42, 1, "D1", "REMIND", NOW));
+        listener.on(new TrackingNotActivated("e", "D1", NOW, "S1", 42, 1, "D1", "REMIND", NOW, "self.vsmall.2c"));
         verify(sender, never()).sendForEvent(any());
-        listener.on(new TrackingNotActivated("e", "D1", NOW, "S1", 42, 1, "D1", "SUSPECTED_FAKE", NOW));
+        listener.on(
+                new TrackingNotActivated("e", "D1", NOW, "S1", 42, 1, "D1", "SUSPECTED_FAKE", NOW, "self.vsmall.2c"));
         assertThat(sent().variables()).containsEntry("refundUrl", "https://shop.test/orders/S1/not-received");
     }
 
@@ -255,7 +256,7 @@ class LogisticsMailListenerTest {
     @Test
     void disabledMappingSendsNothing() {
         when(mappings.templates(any(), any())).thenReturn(List.of());
-        listener.on(new LogisticsException("e", "PK1", NOW, "S1", 42, "D1", "PK1", "failure", "x"));
+        listener.on(new LogisticsException("e", "PK1", NOW, "S1", 42, "D1", "PK1", "failure", "x", "self.vsmall.2c"));
         listener.on(new BudgetAlert("e", "P:7", NOW, "PROMOTION", 7, Money.usd("1"), Money.usd("1"), 100));
         aftersale.on(status("WAIT_BUYER_RETURN", "PREPAID_LABEL", null));
         verify(sender, never()).sendForEvent(any());
@@ -275,7 +276,8 @@ class LogisticsMailListenerTest {
         VirtualMailListener virtual =
                 new VirtualMailListener(mappings, sender, recipients, "https://shop.test", "https://admin.test", "");
         mapped("VoucherRedemptionReversed", "BUYER", VirtualMailListener.VOUCHER_REDEMPTION_REVERSED);
-        virtual.on(new VoucherRedemptionReversed("e", "R1", NOW, "V1", "S1", "R1", 1, 9, 42, 3, true, 5));
+        virtual.on(new VoucherRedemptionReversed(
+                "e", "R1", NOW, "V1", "S1", "R1", 1, 9, 42, 3, true, 5, "voucher.self.vsmall.2c"));
         NotificationSendApi.SendNowCommand c = sent();
         assertThat(c.requestId()).isEqualTo("VOUCHER_REDEMPTION_REVERSED:R1");
         assertThat(c.variables()).containsEntry("remainingUses", "3");

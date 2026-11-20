@@ -209,7 +209,8 @@ class DeliveryControl {
                 results.stream()
                         .map(r -> new InterceptLineOutcome(
                                 r.itemId(), r.requested(), r.intercepted(), r.success(), r.reason()))
-                        .toList()));
+                        .toList(),
+                s.bizCodeOf(orderNo)));
     }
 
     // ---------------- 直发拦截（平台 SPI S6） ----------------

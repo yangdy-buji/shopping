@@ -323,7 +323,14 @@ class VirtualFulfiller {
         LocalDateTime at = FulfillmentStore.ldt(now);
         if (v.pool.moveAlert(offerId, v.s.today(), at) == 1 || v.pool.insertAlert(offerId, v.s.today(), at) == 1) {
             v.s.publish(new CredentialPoolLow(
-                    DomainEvent.newEventId(), String.valueOf(offerId), now, sellerId, offerId, available, threshold));
+                    DomainEvent.newEventId(),
+                    String.valueOf(offerId),
+                    now,
+                    sellerId,
+                    offerId,
+                    available,
+                    threshold,
+                    FulfillmentStore.NO_BIZ_CODE));
         }
     }
 

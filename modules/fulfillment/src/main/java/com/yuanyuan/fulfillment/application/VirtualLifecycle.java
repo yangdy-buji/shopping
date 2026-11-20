@@ -97,7 +97,8 @@ class VirtualLifecycle {
                 x.buyerId,
                 unused,
                 x.refundPolicy,
-                autoRefund));
+                autoRefund,
+                v.s.bizCodeOf(x.orderNo)));
         return true;
     }
 
@@ -133,7 +134,8 @@ class VirtualLifecycle {
                                 x.orderNo,
                                 x.buyerId,
                                 st.remaining(),
-                                FulfillmentStore.instant(x.validTo)));
+                                FulfillmentStore.instant(x.validTo),
+                                v.s.bizCodeOf(x.orderNo)));
                         return true;
                     });
                     if (Boolean.TRUE.equals(sent)) {

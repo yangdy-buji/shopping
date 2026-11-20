@@ -442,7 +442,8 @@ class ShipmentProgress {
                 s.packageItems(p.packageNo).stream()
                         .map(pi -> new LineQuantity(pi.itemId, new Quantity(pi.quantity)))
                         .toList(),
-                returnReason(p).name()));
+                returnReason(p).name(),
+                s.bizCodeOfDelivery(d)));
         return true;
     }
 

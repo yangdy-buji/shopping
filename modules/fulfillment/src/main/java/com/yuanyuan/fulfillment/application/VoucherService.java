@@ -275,7 +275,8 @@ class VoucherService {
                 x.offerId,
                 x.productId,
                 x.title,
-                Money.usd(x.payAmount.toPlainString())));
+                Money.usd(x.payAmount.toPlainString()),
+                v.s.bizCodeOf(x.orderNo)));
         return redemptionView(r, null);
     }
 
@@ -325,7 +326,8 @@ class VoucherService {
                 x.buyerId == null ? 0L : x.buyerId,
                 st.remaining(),
                 lineRedeemed == 0,
-                x.itemId == null ? 0L : x.itemId));
+                x.itemId == null ? 0L : x.itemId,
+                v.s.bizCodeOf(x.orderNo)));
     }
 
     PageResult<RedemptionRowView> list(RedemptionQuery q) {

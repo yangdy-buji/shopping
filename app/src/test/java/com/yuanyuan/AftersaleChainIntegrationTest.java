@@ -433,7 +433,15 @@ class AftersaleChainIntegrationTest {
 
         // 退货签收（签收地与退货仓一致）→ 待验收；后台异常队列可见
         tx.executeWithoutResult(s -> publisher.publishEvent(new ReturnShipmentSigned(
-                DomainEvent.newEventId(), no, Instant.now(), no, "PKR" + no, Instant.now(), "08817", null)));
+                DomainEvent.newEventId(),
+                no,
+                Instant.now(),
+                no,
+                "PKR" + no,
+                Instant.now(),
+                "08817",
+                null,
+                "self.vsmall.2c")));
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(jdbc.sql("SELECT sub_node FROM aftersale_order WHERE aftersale_no = ?")
                                 .param(no)

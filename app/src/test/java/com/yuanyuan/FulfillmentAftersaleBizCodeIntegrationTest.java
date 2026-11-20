@@ -8,6 +8,7 @@ import com.yuanyuan.aftersale.api.AftersaleStatus;
 import com.yuanyuan.aftersale.api.AftersaleType;
 import com.yuanyuan.aftersale.api.AftersaleView;
 import com.yuanyuan.aftersale.api.ItemApply;
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
@@ -24,12 +25,18 @@ import com.yuanyuan.events.channel.logistics.TrackingPoint;
 import com.yuanyuan.events.fulfillment.DeliveryLabeled;
 import com.yuanyuan.events.fulfillment.FulfillmentFailed;
 import com.yuanyuan.events.fulfillment.FulfillmentSucceeded;
+import com.yuanyuan.events.fulfillment.LogisticsException;
 import com.yuanyuan.events.fulfillment.OrderDelivered;
 import com.yuanyuan.events.fulfillment.OrderShipped;
 import com.yuanyuan.events.fulfillment.PackageDelivered;
 import com.yuanyuan.events.fulfillment.PackageShipped;
+import com.yuanyuan.events.fulfillment.PackageTrackingRecovered;
 import com.yuanyuan.events.fulfillment.ReshipDeliveryShipped;
+import com.yuanyuan.events.fulfillment.ReturnShipmentScanned;
+import com.yuanyuan.events.fulfillment.ReturnShipmentSigned;
+import com.yuanyuan.events.fulfillment.ShipmentPickedUp;
 import com.yuanyuan.events.fulfillment.ShippingLabelCharged;
+import com.yuanyuan.events.fulfillment.WorkOrderCreated;
 import com.yuanyuan.events.inventory.AllocationReallocated;
 import com.yuanyuan.events.payment.RefundSucceeded;
 import com.yuanyuan.events.product.OfferChangeType;
@@ -546,6 +553,245 @@ class FulfillmentAftersaleBizCodeIntegrationTest {
                     .extracting(AftersaleRefunded::bizCode)
                     .isEqualTo(biz);
         });
+    }
+
+    // ---------------------------------------------------------------- A8：其余履约事件（工单、轨迹、退货件）
+
+    /**
+     * 上门服务工单（平台 SPI A8，变更 platform-spi #68）：service_work_order 没有 biz_code 列，WorkOrder* 事件取同一子单履约单上的身份
+     * （履约不能调交易 api，会成环）。故意用与解析规则不同的值，证明是拷贝而不是推算。
+     */
+    @Test
+    @Order(6)
+    void workOrderEventsTakeTheSubOrderBizCode() {
+        String biz = "dropship.self.vsmall.2c";
+        String orderNo = "OBZW" + IDS.incrementAndGet();
+        String parent = "PBZW" + IDS.get();
+        long goods = IDS.incrementAndGet();
+        lock(orderNo, parent, goods, 1);
+        fulfillment.fulfill(command(
+                orderNo,
+                parent,
+                FulfillmentType.PHYSICAL,
+                biz,
+                List.of(
+                        line(goods, "GOODS", null, null, null),
+                        line(
+                                IDS.incrementAndGet(),
+                                "SERVICE",
+                                goods,
+                                null,
+                                new FulfillmentApi.ServiceLineDto("INSTALL", Set.of(), null)))));
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(events.of(WorkOrderCreated.class))
+                        .filteredOn(e -> e.orderNo().equals(orderNo))
+                        .isNotEmpty()
+                        .allSatisfy(e -> assertThat(e.bizCode()).isEqualTo(biz)));
+    }
+
+    /** 正向轨迹（A8）：首扫 ShipmentPickedUp、异常 LogisticsException、从异常恢复 PackageTrackingRecovered 取发货单上的身份。 */
+    @Test
+    @Order(7)
+    void trackingEventsTakeTheDeliveryBizCode() {
+        String biz = "dropship.self.vsmall.2c";
+        Seeded o = seed(biz, DeliveryBy.SELLER, 1);
+        lockAndDeduct(o, 1);
+        startFulfillment(o, Instant.now());
+        String deliveryNo = deliveryNos(o.orderNo()).getFirst();
+        String tracking = "9400111899224" + String.format("%09d", IDS.incrementAndGet() % 1_000_000_000L);
+        sellerFulfillment.shipBySeller(new SellerFulfillmentApi.ShipCommand(
+                SELLER,
+                deliveryNo,
+                1,
+                List.of(new SellerFulfillmentApi.ShipPackageInput(
+                        "USPS",
+                        null,
+                        null,
+                        tracking,
+                        List.of(new SellerFulfillmentApi.PackageLine(o.itemId(), Quantity.of(1))))),
+                null,
+                1L));
+        Instant t0 = Instant.now().minusSeconds(120);
+        track(
+                tracking,
+                new TrackingPoint(t0, "IN_TRANSIT", "in_transit", "In transit", "OAKLAND CA", "94607", false, false));
+        track(
+                tracking,
+                new TrackingPoint(
+                        t0.plusSeconds(30),
+                        "EXCEPTION",
+                        "failure/delivery_exception",
+                        "Delivery Exception",
+                        "OAKLAND CA",
+                        "94607",
+                        false,
+                        false));
+        track(
+                tracking,
+                new TrackingPoint(
+                        t0.plusSeconds(60),
+                        "IN_TRANSIT",
+                        "in_transit",
+                        "In transit",
+                        "OAKLAND CA",
+                        "94607",
+                        false,
+                        false));
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            assertThat(events.of(ShipmentPickedUp.class))
+                    .filteredOn(e -> e.orderNo().equals(o.orderNo()))
+                    .singleElement()
+                    .extracting(ShipmentPickedUp::bizCode)
+                    .isEqualTo(biz);
+            assertThat(events.of(LogisticsException.class))
+                    .filteredOn(e -> e.orderNo().equals(o.orderNo()))
+                    .singleElement()
+                    .extracting(LogisticsException::bizCode)
+                    .isEqualTo(biz);
+            assertThat(events.of(PackageTrackingRecovered.class))
+                    .filteredOn(e -> e.orderNo().equals(o.orderNo()))
+                    .singleElement()
+                    .extracting(PackageTrackingRecovered::bizCode)
+                    .isEqualTo(biz);
+        });
+    }
+
+    /** 退货件（A8）：预付退货面单的首扫 ReturnShipmentScanned 与签收 ReturnShipmentSigned 取原子单身份。 */
+    @Test
+    @Order(8)
+    void returnShipmentEventsTakeTheOriginalOrderBizCode() {
+        String biz = "dropship.self.vsmall.2c";
+        Seeded o = seed(biz, DeliveryBy.PLATFORM, 1);
+        lockAndDeduct(o, 1);
+        startFulfillment(o, Instant.now());
+        String aftersaleNo = "AS-A8-" + o.orderNo();
+        fulfillment.createReturnLabel(new FulfillmentApi.CreateReturnLabelCommand(
+                aftersaleNo,
+                o.orderNo(),
+                WH,
+                List.of(new FulfillmentApi.ReturnLineDto(o.itemId(), Quantity.of(1))),
+                false));
+        Map<String, Object> pkg = jdbc.sql(
+                        "SELECT carrier_code, tracking_no, dest_zip FROM package WHERE biz_no = ? AND direction = 'RETURN'")
+                .param(aftersaleNo)
+                .query()
+                .singleRow();
+        String tracking = (String) pkg.get("tracking_no");
+        String carrier = (String) pkg.get("carrier_code");
+        String zip = (String) pkg.get("dest_zip");
+        assertThat(tracking).isNotBlank();
+        Instant t0 = Instant.now().minusSeconds(120);
+        track(
+                carrier,
+                tracking,
+                new TrackingPoint(t0, "IN_TRANSIT", "in_transit", "In transit", null, null, false, false));
+        track(
+                carrier,
+                tracking,
+                new TrackingPoint(t0.plusSeconds(60), "DELIVERED", "delivered", "Delivered", null, zip, false, false));
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            assertThat(events.of(ReturnShipmentScanned.class))
+                    .filteredOn(e -> e.aftersaleNo().equals(aftersaleNo))
+                    .singleElement()
+                    .extracting(ReturnShipmentScanned::bizCode)
+                    .isEqualTo(biz);
+            assertThat(events.of(ReturnShipmentSigned.class))
+                    .filteredOn(e -> e.aftersaleNo().equals(aftersaleNo))
+                    .singleElement()
+                    .extracting(ReturnShipmentSigned::bizCode)
+                    .isEqualTo(biz);
+        });
+    }
+
+    /**
+     * A8 加 bizCode 的 35 个履约事件（变更 platform-spi #68）：A8 之前登记、尚未投递的事件仍能消费。夹具 19 种取自 dev 库 EVENT_PUBLICATION
+     * 改动前的真实 serialized_event（DelayNoticeSent 的回复令牌、ReturnShipmentSigned 的签收邮编换成占位值）；dev 没有登记过的 16 种
+     * （WorkOrderStarted / Completed / Failed / Cancelled / Reassigned / NoShow / ScheduleOverdue、ProviderLicenseExpiring、Voucher* 4 种、
+     * CredentialViewed、CredentialPoolLow、PackageRecovered、DelayNoticeResponded）按改动前的字段手写，金额与数量的形状照 dev 真实事件。
+     */
+    @Test
+    @Order(0)
+    void a8EventsRegisteredBeforeBizCodeStillDeserialize() throws Exception {
+        assertThat(A8_EVENTS).hasSize(35);
+        for (String name : A8_EVENTS) {
+            @SuppressWarnings("unchecked")
+            Class<? extends DomainEvent> type =
+                    (Class<? extends DomainEvent>) Class.forName("com.yuanyuan.events.fulfillment." + name);
+            assertThat(BizCoded.class).as(name).isAssignableFrom(type);
+            String json;
+            try (var in = getClass().getResourceAsStream("/events/pre-biz-code/" + name + ".json")) {
+                assertThat(in).as(name).isNotNull();
+                json = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).strip();
+            }
+            assertThat(json).as(name).doesNotContain("bizCode");
+            DomainEvent legacy = eventSerializer.deserialize(json, type);
+            assertThat(legacy.eventId()).as(name).isNotBlank();
+            assertThat(((BizCoded) legacy).bizCode()).as(name).isEmpty();
+
+            DomainEvent tagged = eventSerializer.deserialize(
+                    json.substring(0, json.length() - 1) + ",\"bizCode\":\"self.vsmall.2c\"}", type);
+            assertThat(((BizCoded) tagged).bizCode()).as(name).isEqualTo("self.vsmall.2c");
+            DomainEvent roundTrip = eventSerializer.deserialize(
+                    eventSerializer.serialize(tagged).toString(), type);
+            assertThat(roundTrip).as(name).isEqualTo(tagged);
+        }
+    }
+
+    /** A8 补 bizCode 的事件（platform-spi #66 清单，#68）。 */
+    static final List<String> A8_EVENTS = List.of(
+            "WorkOrderCreated",
+            "WorkOrderScheduled",
+            "WorkOrderDispatched",
+            "WorkOrderStarted",
+            "WorkOrderCompleted",
+            "WorkOrderFailed",
+            "WorkOrderCancelled",
+            "WorkOrderReassigned",
+            "WorkOrderNoShow",
+            "WorkOrderScheduleOverdue",
+            "WorkOrderVisitUpcoming",
+            "ProviderLicenseExpiring",
+            "ProviderSuspended",
+            "VoucherRedeemed",
+            "VoucherRedemptionReversed",
+            "VoucherExpiring",
+            "VoucherExpired",
+            "CredentialViewed",
+            "CredentialPoolLow",
+            "PackageLost",
+            "PackageRecovered",
+            "PackageReturnedToSender",
+            "PackageTrackingRecovered",
+            "LogisticsException",
+            "TrackingNotActivated",
+            "ShipmentPickedUp",
+            "ReturnShipmentScanned",
+            "ReturnShipmentSigned",
+            "ReturnShipmentException",
+            "ReturnToSenderReceived",
+            "InterceptResult",
+            "ShipmentDelayed",
+            "ShipmentCancelRequired",
+            "DelayNoticeSent",
+            "DelayNoticeResponded");
+
+    void track(String tracking, TrackingPoint point) {
+        track("USPS", tracking, point);
+    }
+
+    void track(String carrier, String tracking, TrackingPoint point) {
+        tx.executeWithoutResult(s -> publisher.publishEvent(new ChannelTrackingEvent(
+                DomainEvent.newEventId(),
+                tracking,
+                Instant.now(),
+                "easypost",
+                "evt-" + tracking + "-" + point.stdStatus() + "-"
+                        + point.eventTime().toEpochMilli(),
+                null,
+                carrier,
+                tracking,
+                List.of(point),
+                0L)));
     }
 
     // ---------------------------------------------------------------- 事件格式兼容

@@ -47,6 +47,21 @@ class BizCodeConstructorGuardTest {
         assertThat(problems).as("只允许规范构造器").isEmpty();
     }
 
+    /**
+     * 平台 SPI A8（变更 platform-spi #68）补 bizCode 的 35 个履约事件纳入本守护：只有规范构造器、不得以空串字面量构造。
+     * 与订单无关的 Provider*、CredentialPoolLow 主代码传具名常量 FulfillmentStore.NO_BIZ_CODE。
+     */
+    @Test
+    void remainingFulfillmentEventsFromA8AreGuarded() {
+        Set<String> guarded = new TreeSet<>();
+        bizCodeRecords().forEach(r -> guarded.add(r.getName()));
+        List<String> expected = FulfillmentAftersaleBizCodeIntegrationTest.A8_EVENTS.stream()
+                .map(n -> "com.yuanyuan.events.fulfillment." + n)
+                .toList();
+        assertThat(expected).hasSize(35);
+        assertThat(guarded).containsAll(expected);
+    }
+
     @Test
     void noConstructionPassesAnEmptyBizCodeLiteral() throws IOException {
         Set<String> names = new TreeSet<>();
