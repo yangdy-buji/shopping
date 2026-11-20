@@ -212,8 +212,8 @@ class SupplyCjDemo(demo3.Demo):
             f"WHERE p.po_no = '{self.q(po_no)}'"))
         expected = (goods + Decimal(q[1])).quantize(Decimal("0.01"))
         self.check("预期总额 = 货款 + 预询运费", str(expected), q[3], expected == Decimal(q[3]))
-        self.check("可接受上限含运费上限", True, Decimal(q[4]) >= Decimal(q[3]) and Decimal(q[2]) > Decimal(q[1]),
-                   f"上限 {q[4]}（运费上限 {q[2]}）")
+        cap_ok = Decimal(q[4]) >= Decimal(q[3]) and Decimal(q[2]) > Decimal(q[1])
+        self.check("可接受上限含运费上限", True, f"上限 {q[4]}（运费上限 {q[2]}）", cap_ok)
         blocked = self.scalar("SELECT COUNT(*) FROM supply_exception WHERE type = 'PRICE_ABOVE_MAX' "
                               f"AND ref_id = '{self.q(po_no)}'")
         self.check("没有 PRICE_ABOVE_MAX 工单", "0", blocked)
