@@ -14,7 +14,7 @@ import {
   Tag,
   Typography,
 } from "antd";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router";
 import { t } from "../../i18n";
 import { useStaffSession } from "../../session";
@@ -110,14 +110,6 @@ function VariantCard({
   const [template, setTemplate] = useState<string>(TEMPLATES[0]);
   const [ratio, setRatio] = useState<string>(v.limits?.ratios?.[0] ?? "1:1");
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    setText(v.text ?? "");
-    setHashtags(v.hashtags ?? []);
-    setAssetIds((v.assets ?? []).map((a) => a.assetId));
-    setAccountId(v.accountId ?? undefined);
-    setOverlay(v.overlayText ?? "");
-    setWhen(toLocal(v.scheduledAt));
-  }, [v]);
   const max = v.limits?.maxTextLength ?? 0;
   const length = composedLength(v.platform, text, hashtags, v.linkUrl);
   const tooLong = max > 0 && length > max;
@@ -369,7 +361,7 @@ export function PostEditorPage({ postId: fixedId }: { postId?: string } = {}) {
       <IssueList issues={(post.issues ?? []).filter((i) => !i.variantId)} />
       {(post.variants ?? []).map((v) => (
         <VariantCard
-          key={v.variantId}
+          key={`${v.variantId}:${post.version}`}
           post={post}
           v={v}
           accounts={accounts.data ?? []}

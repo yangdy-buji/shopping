@@ -94,6 +94,8 @@ import org.testcontainers.mysql.MySQLContainer;
 class GrowthPostIntegrationTest {
 
     static final ClaudeApiStub STUB = new ClaudeApiStub();
+    static final String RENDER_KEY = "g2-it-render-key";
+    static final RenderStub RENDER = new RenderStub();
     static final long PRODUCT = 501L;
     static final long OFFER = 601L;
     static final long OPS = 2L;
@@ -110,6 +112,58 @@ class GrowthPostIntegrationTest {
         r.add("ANTHROPIC_API_KEY_REF", () -> "env:G2_TEST_ANTHROPIC_KEY");
         r.add("G2_TEST_ANTHROPIC_KEY", () -> "sk-ant-g2-test-not-a-real-key");
         r.add("ANTHROPIC_TIMEOUT_MS", () -> "5000");
+        r.add("shop.buyer-web.internal-url", RENDER::baseUrl);
+    }
+
+    /** 买家站出图接口的替身：校验签名后回一张 PNG（签名算法与买家站相同，见 RenderSignature）。 */
+    static final class RenderStub {
+        static final byte[] PNG = java.util.Base64.getDecoder()
+                .decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=");
+        final com.sun.net.httpserver.HttpServer server;
+        final List<String> queries = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        RenderStub() {
+            try {
+                server = com.sun.net.httpserver.HttpServer.create(
+                        new java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), 0), 0);
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+            server.createContext("/api/internal/post-template/", ex -> {
+                String template = ex.getRequestURI().getPath().substring("/api/internal/post-template/".length());
+                String raw = ex.getRequestURI().getRawQuery();
+                queries.add(raw);
+                Map<String, List<String>> q = new java.util.LinkedHashMap<>();
+                for (String kv : raw.split("&")) {
+                    String[] p = kv.split("=", 2);
+                    q.computeIfAbsent(p[0], k -> new ArrayList<>())
+                            .add(java.net.URLDecoder.decode(
+                                    p.length > 1 ? p[1] : "", java.nio.charset.StandardCharsets.UTF_8));
+                }
+                String canonical = com.yuanyuan.growth.domain.RenderSignature.canonical(
+                        template,
+                        q.get("ratio").getFirst(),
+                        q.get("title").getFirst(),
+                        q.get("sub").getFirst(),
+                        Long.parseLong(q.get("exp").getFirst()),
+                        q.getOrDefault("img", List.of()));
+                boolean ok = com.yuanyuan.growth.domain.RenderSignature.sign(RENDER_KEY, canonical)
+                        .equals(q.get("sig").getFirst());
+                if (ok) {
+                    ex.getResponseHeaders().add("Content-Type", "image/png");
+                    ex.sendResponseHeaders(200, PNG.length);
+                    ex.getResponseBody().write(PNG);
+                } else {
+                    ex.sendResponseHeaders(403, -1);
+                }
+                ex.close();
+            });
+            server.start();
+        }
+
+        String baseUrl() {
+            return "http://127.0.0.1:" + server.getAddress().getPort();
+        }
     }
 
     @TestConfiguration(proxyBeanMethods = false)
@@ -239,6 +293,12 @@ class GrowthPostIntegrationTest {
     @Autowired
     JdbcClient jdbc;
 
+    @org.springframework.boot.test.web.server.LocalServerPort
+    int port;
+
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    com.yuanyuan.common.storage.ObjectStorage storage;
+
     @Autowired
     DbFeatureFlags flags;
 
@@ -297,6 +357,7 @@ class GrowthPostIntegrationTest {
     @AfterAll
     void stopStub() {
         STUB.close();
+        RENDER.server.stop(0);
     }
 
     @BeforeEach
@@ -630,5 +691,176 @@ class GrowthPostIntegrationTest {
             assertThat(v.text()).isEmpty();
             assertThat(v.shortLinkId()).isNotNull();
         });
+    }
+
+    // ---------------------------------------------------------------- 后台接口
+
+    @Test
+    void adminHttpFlow() throws Exception {
+        var admin = AftersaleFlowIntegrationTest.AdminClient.login(port, "admin@example.test", "Test-Admin-Password-1");
+        tools.jackson.databind.JsonNode status = admin.ok("GET", "/api/admin/v1/growth/status", null);
+        assertThat(status.get("enabled").asBoolean()).isTrue();
+        assertThat(status.get("renderAvailable").asBoolean()).isTrue();
+        // 活动：编码规则、建后不能改
+        assertThat(admin.send("POST", "/api/admin/v1/growth/campaigns", "{\"code\":\"BF-2026\",\"name\":\"x\"}")
+                        .statusCode())
+                .isEqualTo(400);
+        String code = "g2it_" + Long.toString(System.nanoTime() % 1_000_000_000L, 36);
+        var camp = admin.ok(
+                "POST",
+                "/api/admin/v1/growth/campaigns",
+                "{\"code\":\"" + code + "\",\"name\":\"Kitchen\",\"budget\":120.50}");
+        String campId = camp.get("campaignId").asString();
+        var campUpd = admin.ok(
+                "PUT",
+                "/api/admin/v1/growth/campaigns/" + campId,
+                "{\"name\":\"Kitchen BF\",\"status\":\"ENDED\",\"version\":"
+                        + camp.get("version").asInt() + "}");
+        assertThat(campUpd.get("status").asString()).isEqualTo("ENDED");
+        assertThat(admin.ok("GET", "/api/admin/v1/growth/campaigns", null).toString())
+                .contains(code);
+        // 账号：重复与修改
+        String handle = "g2it_fb_" + Long.toString(System.nanoTime() % 1_000_000L, 36);
+        var acc = admin.ok(
+                "POST",
+                "/api/admin/v1/growth/accounts",
+                "{\"platform\":\"FACEBOOK\",\"handle\":\"@" + handle + "\",\"dailyCap\":2}");
+        assertThat(acc.get("warmingUp").asBoolean()).isTrue();
+        assertThat(admin.send(
+                                "POST",
+                                "/api/admin/v1/growth/accounts",
+                                "{\"platform\":\"FACEBOOK\",\"handle\":\"" + handle + "\"}")
+                        .statusCode())
+                .isEqualTo(409);
+        var accUpd = admin.ok(
+                "PUT",
+                "/api/admin/v1/growth/accounts/" + acc.get("accountId").asString(),
+                "{\"handle\":\"" + handle + "\",\"dailyCap\":4,\"status\":\"ACTIVE\",\"warmupUntil\":\""
+                        + Instant.now().minus(Duration.ofDays(1)) + "\",\"version\":"
+                        + acc.get("version").asInt() + "}");
+        assertThat(accUpd.get("warmingUp").asBoolean()).isFalse();
+        assertThat(admin.ok("GET", "/api/admin/v1/growth/accounts", null).toString())
+                .contains(handle);
+
+        // 建帖（活动已结束仍可引用）→ 编辑 → 出图 → 检查 → 提交 → 审核通过 → 改排期 → 归档
+        var post = admin.ok(
+                "POST",
+                "/api/admin/v1/growth/posts",
+                "{\"topic\":\"Mugs\",\"campaignId\":\"" + campId + "\",\"productIds\":[\"" + PRODUCT
+                        + "\"],\"platforms\":[\"PINTEREST\",\"FACEBOOK\"],\"accountIds\":[\""
+                        + accountIds.get(Platform.PINTEREST) + "\",\""
+                        + acc.get("accountId").asString() + "\"],\"useAi\":true}");
+        String postId = post.get("postId").asString();
+        assertThat(post.get("campaignCode").asString()).isEqualTo(code);
+        assertThat(admin.ok("GET", "/api/admin/v1/growth/posts?keyword=Mugs", null)
+                        .get("total")
+                        .asLong())
+                .isPositive();
+        var edited = admin.ok(
+                "PUT",
+                "/api/admin/v1/growth/posts/" + postId,
+                "{\"version\":" + post.get("version").asInt()
+                        + ",\"title\":\"Slow mornings\",\"body\":\"Mugs.\",\"campaignId\":\"" + campId + "\"}");
+        tools.jackson.databind.JsonNode fb = null;
+        for (tools.jackson.databind.JsonNode v : edited.get("variants")) {
+            if (v.get("platform").asString().equals("FACEBOOK")) {
+                fb = v;
+            }
+        }
+        assertThat(fb).isNotNull();
+        var rendered = admin.ok(
+                "POST",
+                "/api/admin/v1/growth/posts/" + postId + "/variants/"
+                        + fb.get("variantId").asString() + "/render",
+                "{\"template\":\"price-badge\",\"ratio\":\"4:5\"}");
+        assertThat(rendered.get("width").asInt()).isEqualTo(1080);
+        assertThat(rendered.get("height").asInt()).isEqualTo(1350);
+        assertThat(RENDER.queries.getLast()).contains("sub=%2424.99");
+        assertThat(admin.send(
+                                "POST",
+                                "/api/admin/v1/growth/posts/" + postId + "/variants/"
+                                        + fb.get("variantId").asString() + "/render",
+                                "{\"template\":\"nope\",\"ratio\":\"4:5\"}")
+                        .statusCode())
+                .isEqualTo(400);
+        var withImg = admin.ok(
+                "PUT",
+                "/api/admin/v1/growth/posts/" + postId + "/variants/"
+                        + fb.get("variantId").asString(),
+                "{\"version\":" + edited.get("version").asInt() + ",\"accountId\":\""
+                        + acc.get("accountId").asString()
+                        + "\",\"text\":\"Cozy mug. Now $24.99.\",\"hashtags\":[\"#mug\"],\"assetIds\":[\""
+                        + rendered.get("assetId").asString() + "\"],\"overlayText\":\"Slow mornings\"}");
+        var check = admin.ok("POST", "/api/admin/v1/growth/posts/" + postId + "/check", "{}");
+        assertThat(check.get("passed").asBoolean()).as(check.toString()).isTrue();
+        var sub = admin.ok(
+                "POST",
+                "/api/admin/v1/growth/posts/" + postId + "/submit",
+                "{\"version\":" + withImg.get("version").asInt() + "}");
+        assertThat(sub.get("status").asString()).isEqualTo("IN_REVIEW");
+        var appr = admin.ok(
+                "POST",
+                "/api/admin/v1/growth/posts/" + postId + "/approve",
+                "{\"version\":" + sub.get("version").asInt() + ",\"note\":\"ok\"}");
+        assertThat(appr.get("status").asString()).isEqualTo("SCHEDULED");
+        var sch = admin.ok(
+                "POST",
+                "/api/admin/v1/growth/posts/" + postId + "/schedule",
+                "{\"version\":" + appr.get("version").asInt() + ",\"scheduledAt\":\""
+                        + Instant.now().plus(Duration.ofDays(3)) + "\"}");
+        assertThat(pendingTasks(Long.parseLong(postId))).isEqualTo(2L);
+        // 后台撤销出图素材的授权 → 已排期的帖子置回草稿
+        long assetId = Long.parseLong(rendered.get("assetId").asString());
+        var lic = admin.ok(
+                "PUT",
+                "/api/admin/v1/agent/assets/" + assetId + "/license",
+                "{\"licenseScopes\":[\"SITE\"],\"revoked\":true,\"version\":"
+                        + assets.get(assetId).version() + "}");
+        assertThat(lic.get("affected").size()).isPositive();
+        var back = admin.ok("GET", "/api/admin/v1/growth/posts/" + postId, null);
+        assertThat(back.get("status").asString()).isEqualTo("DRAFT");
+        assertThat(pendingTasks(Long.parseLong(postId))).isZero();
+        assertThat(sch.get("version").asInt()).isPositive();
+        var arch = admin.ok(
+                "POST",
+                "/api/admin/v1/growth/posts/" + postId + "/archive",
+                "{\"version\":" + back.get("version").asInt() + "}");
+        assertThat(arch.get("status").asString()).isEqualTo("ARCHIVED");
+
+        // 驳回须写原因
+        var other = admin.ok(
+                "POST",
+                "/api/admin/v1/growth/posts",
+                "{\"topic\":\"Mugs 2\",\"productIds\":[\"" + PRODUCT + "\"],\"platforms\":[\"X\"],\"accountIds\":[\""
+                        + accountIds.get(Platform.X) + "\"],\"useAi\":true}");
+        String otherId = other.get("postId").asString();
+        var otherSub = admin.ok(
+                "POST",
+                "/api/admin/v1/growth/posts/" + otherId + "/submit",
+                "{\"version\":" + other.get("version").asInt() + "}");
+        assertThat(admin.send(
+                                "POST",
+                                "/api/admin/v1/growth/posts/" + otherId + "/reject",
+                                "{\"version\":" + otherSub.get("version").asInt() + "}")
+                        .statusCode())
+                .isEqualTo(400);
+        var rej = admin.ok(
+                "POST",
+                "/api/admin/v1/growth/posts/" + otherId + "/reject",
+                "{\"version\":" + otherSub.get("version").asInt() + ",\"note\":\"tone\"}");
+        assertThat(rej.get("status").asString()).isEqualTo("DRAFT");
+        assertThat(rej.get("reviewNote").asString()).isEqualTo("tone");
+        assertThat(admin.ok("GET", "/api/admin/v1/growth/posts?status=DRAFT", null)
+                        .get("items")
+                        .size())
+                .isPositive();
+        assertThat(admin.send("GET", "/api/admin/v1/growth/posts?status=NOPE", null)
+                        .statusCode())
+                .isEqualTo(400);
+        // 审核动作写审计
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM operation_log WHERE action LIKE 'growth:%'")
+                        .query(Long.class)
+                        .single())
+                .isGreaterThanOrEqualTo(4L);
     }
 }

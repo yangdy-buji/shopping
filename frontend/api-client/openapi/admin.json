@@ -5440,6 +5440,818 @@
         ]
       }
     },
+    "/api/admin/v1/growth/accounts": {
+      "get": {
+        "operationId": "growthAccounts",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GrwAccount"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "社媒账号列表",
+        "tags": [
+          "admin-growth-account"
+        ]
+      },
+      "post": {
+        "operationId": "growthCreateAccount",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrwSaveAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwAccount"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "添加社媒账号（新账号预热期内只人工发）",
+        "tags": [
+          "admin-growth-account"
+        ]
+      }
+    },
+    "/api/admin/v1/growth/accounts/{accountId}": {
+      "put": {
+        "operationId": "growthUpdateAccount",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "accountId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrwSaveAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwAccount"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "修改社媒账号（账号名、每日上限、启停、预热截止）",
+        "tags": [
+          "admin-growth-account"
+        ]
+      }
+    },
+    "/api/admin/v1/growth/campaigns": {
+      "get": {
+        "operationId": "growthCampaigns",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GrwCampaign"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "引流活动列表",
+        "tags": [
+          "admin-growth-campaign"
+        ]
+      },
+      "post": {
+        "operationId": "growthCreateCampaign",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrwSaveCampaignRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwCampaign"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "新建活动（编码 [a-z0-9_]{3,40}，即 utm_campaign）",
+        "tags": [
+          "admin-growth-campaign"
+        ]
+      }
+    },
+    "/api/admin/v1/growth/campaigns/{campaignId}": {
+      "put": {
+        "operationId": "growthUpdateCampaign",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaignId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrwSaveCampaignRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwCampaign"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "修改活动（编码不能改）",
+        "tags": [
+          "admin-growth-campaign"
+        ]
+      }
+    },
+    "/api/admin/v1/growth/posts": {
+      "get": {
+        "operationId": "growthPosts",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "campaignId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "keyword",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwPostPage"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "帖子列表（状态、活动、关键词）",
+        "tags": [
+          "admin-growth-post"
+        ]
+      },
+      "post": {
+        "operationId": "growthCreatePost",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrwCreatePostRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwPost"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "新建帖子（AI 生成创意与各平台变体，或空白模板）",
+        "tags": [
+          "admin-growth-post"
+        ]
+      }
+    },
+    "/api/admin/v1/growth/posts/{postId}": {
+      "get": {
+        "operationId": "growthPost",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "postId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwPost"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "帖子详情（变体、短链、素材预览、检查结果）",
+        "tags": [
+          "admin-growth-post"
+        ]
+      },
+      "put": {
+        "operationId": "growthEditPost",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "postId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrwEditPostRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwPost"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "改创意标题、正文与活动（审核通过后修改会撤出发布队列、回到草稿）",
+        "tags": [
+          "admin-growth-post"
+        ]
+      }
+    },
+    "/api/admin/v1/growth/posts/{postId}/approve": {
+      "post": {
+        "operationId": "growthApprovePost",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "postId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrwReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwPost"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "审核通过：重新检查后写发布队列（人工审核即执行）",
+        "tags": [
+          "admin-growth-post"
+        ]
+      }
+    },
+    "/api/admin/v1/growth/posts/{postId}/archive": {
+      "post": {
+        "operationId": "growthArchivePost",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "postId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrwVersionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwPost"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "归档（撤出发布队列）",
+        "tags": [
+          "admin-growth-post"
+        ]
+      }
+    },
+    "/api/admin/v1/growth/posts/{postId}/check": {
+      "post": {
+        "operationId": "growthCheckPost",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "postId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwCheckResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "自动检查（红线、价格、库存、平台限制、素材授权、账号），结果存在帖子上",
+        "tags": [
+          "admin-growth-post"
+        ]
+      }
+    },
+    "/api/admin/v1/growth/posts/{postId}/reject": {
+      "post": {
+        "operationId": "growthRejectPost",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "postId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrwReviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwPost"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "驳回：回到草稿并带原因",
+        "tags": [
+          "admin-growth-post"
+        ]
+      }
+    },
+    "/api/admin/v1/growth/posts/{postId}/schedule": {
+      "post": {
+        "operationId": "growthSchedulePost",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "postId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrwScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwPost"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "改排期（只对已审核通过的帖子；同商品各平台错峰）",
+        "tags": [
+          "admin-growth-post"
+        ]
+      }
+    },
+    "/api/admin/v1/growth/posts/{postId}/submit": {
+      "post": {
+        "operationId": "growthSubmitPost",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "postId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrwSubmitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwPost"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "提交审核（自动检查全部通过才进入审核）",
+        "tags": [
+          "admin-growth-post"
+        ]
+      }
+    },
+    "/api/admin/v1/growth/posts/{postId}/variants/{variantId}": {
+      "put": {
+        "operationId": "growthEditVariant",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "postId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "variantId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrwEditVariantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwPost"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "改一个平台变体（账号、文案、话题标签、素材、叠字、时间）",
+        "tags": [
+          "admin-growth-post"
+        ]
+      }
+    },
+    "/api/admin/v1/growth/posts/{postId}/variants/{variantId}/render": {
+      "post": {
+        "operationId": "growthRenderImage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "postId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "variantId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrwRenderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwRenderResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "模板出图（买家站 next/og 渲染，登记为自有素材；返回素材 id，加进变体后保存）",
+        "tags": [
+          "admin-growth-post"
+        ]
+      }
+    },
+    "/api/admin/v1/growth/status": {
+      "get": {
+        "operationId": "growthStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwStatusResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "引流开关与参数",
+        "tags": [
+          "admin-growth-post"
+        ]
+      }
+    },
     "/api/admin/v1/inventory/adjustments": {
       "get": {
         "operationId": "adjustments",
@@ -24411,6 +25223,714 @@
           },
           "step": {
             "type": "string"
+          }
+        }
+      },
+      "GrwAccount": {
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dailyCap": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "providerCode": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tokenExpiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "warmingUp": {
+            "type": "boolean"
+          },
+          "warmupUntil": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "GrwAsset": {
+        "type": "object",
+        "properties": {
+          "assetId": {
+            "type": "string"
+          },
+          "previewUrl": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "reasonMessage": {
+            "type": "string"
+          },
+          "usable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "GrwCampaign": {
+        "type": "object",
+        "properties": {
+          "budget": {
+            "type": "number"
+          },
+          "campaignId": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "couponRuleId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          },
+          "startAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "GrwCheckResponse": {
+        "type": "object",
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GrwIssue"
+            }
+          },
+          "passed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "GrwCreatePostRequest": {
+        "type": "object",
+        "properties": {
+          "accountIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "campaignId": {
+            "type": "string"
+          },
+          "platforms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "productIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "topic": {
+            "type": "string"
+          },
+          "trendEvidence": {
+            "type": "string"
+          },
+          "trendTopicId": {
+            "type": "string"
+          },
+          "useAi": {
+            "type": "boolean"
+          }
+        }
+      },
+      "GrwEditPostRequest": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "campaignId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "GrwEditVariantRequest": {
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "assetIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hashtags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "overlayText": {
+            "type": "string"
+          },
+          "scheduledAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "text": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "GrwIssue": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "end": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "matched": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "messageKey": {
+            "type": "string"
+          },
+          "refId": {
+            "type": "string"
+          },
+          "start": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "variantId": {
+            "type": "string"
+          }
+        }
+      },
+      "GrwLimits": {
+        "type": "object",
+        "properties": {
+          "clickableLink": {
+            "type": "boolean"
+          },
+          "maxHashtags": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxMedia": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxTextLength": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minMedia": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ratios": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "GrwPost": {
+        "type": "object",
+        "properties": {
+          "aiCallId": {
+            "type": "string"
+          },
+          "aiStatus": {
+            "type": "string"
+          },
+          "approvedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "approvedBy": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "campaignCode": {
+            "type": "string"
+          },
+          "campaignId": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "cta": {
+            "type": "string"
+          },
+          "hashtags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GrwIssue"
+            }
+          },
+          "postId": {
+            "type": "string"
+          },
+          "productIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reviewNote": {
+            "type": "string"
+          },
+          "scheduledAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sellingPoints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "submittedBy": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "trendEvidence": {
+            "type": "string"
+          },
+          "trendTopicId": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GrwVariant"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "GrwPostPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GrwPostRow"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "GrwPostRow": {
+        "type": "object",
+        "properties": {
+          "approvedBy": {
+            "type": "string"
+          },
+          "campaignId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "platforms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "postId": {
+            "type": "string"
+          },
+          "scheduledAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "GrwRenderRequest": {
+        "type": "object",
+        "properties": {
+          "ratio": {
+            "type": "string"
+          },
+          "template": {
+            "type": "string"
+          }
+        }
+      },
+      "GrwRenderResponse": {
+        "type": "object",
+        "properties": {
+          "assetId": {
+            "type": "string"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "previewUrl": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "GrwReviewRequest": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "GrwSaveAccountRequest": {
+        "type": "object",
+        "properties": {
+          "dailyCap": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "warmupUntil": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "GrwSaveCampaignRequest": {
+        "type": "object",
+        "properties": {
+          "budget": {
+            "type": "number"
+          },
+          "code": {
+            "type": "string"
+          },
+          "couponRuleId": {
+            "type": "string"
+          },
+          "endAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          },
+          "startAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "GrwScheduleRequest": {
+        "type": "object",
+        "properties": {
+          "scheduledAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "GrwStatusResponse": {
+        "type": "object",
+        "properties": {
+          "aiCreative": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "minStockForPost": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "renderAvailable": {
+            "type": "boolean"
+          },
+          "scheduleMinGapMinutes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "warmupDays": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "GrwSubmitRequest": {
+        "type": "object",
+        "properties": {
+          "scheduledAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "GrwVariant": {
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "assets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GrwAsset"
+            }
+          },
+          "hashtags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "limits": {
+            "$ref": "#/components/schemas/GrwLimits"
+          },
+          "linkUrl": {
+            "type": "string"
+          },
+          "overlayText": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "publishMode": {
+            "type": "string"
+          },
+          "publishStatus": {
+            "type": "string"
+          },
+          "scheduledAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "shortLinkId": {
+            "type": "string"
+          },
+          "shortUrl": {
+            "type": "string"
+          },
+          "taskDueAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "taskStatus": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "textLength": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "utmContent": {
+            "type": "string"
+          },
+          "variantId": {
+            "type": "string"
+          },
+          "violations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GrwIssue"
+            }
+          }
+        }
+      },
+      "GrwVersionRequest": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

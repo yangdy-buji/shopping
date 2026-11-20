@@ -16,8 +16,8 @@ function CreatePostModal({ open, onClose, aiOn }: { open: boolean; onClose: () =
   const navigate = useNavigate();
   const [form] = Form.useForm<CreateForm>();
   const [busy, setBusy] = useState(false);
-  const campaigns = useQuery({ queryKey: ["growth-campaigns"], queryFn: growthApi.campaigns, enabled: open });
-  const accounts = useQuery({ queryKey: ["growth-accounts"], queryFn: growthApi.accounts, enabled: open });
+  const campaigns = useQuery({ queryKey: ["growth-campaigns"], queryFn: growthApi.campaigns });
+  const accounts = useQuery({ queryKey: ["growth-accounts"], queryFn: growthApi.accounts });
   const submit = async () => {
     const v = await form.validateFields();
     const productIds = (v.productIds ?? "")

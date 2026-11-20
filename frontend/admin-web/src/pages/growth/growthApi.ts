@@ -1,20 +1,172 @@
 import { type AdminComponents, newIdempotencyKey, request } from "@yuanyuan/api-client";
 
 type S = AdminComponents["schemas"];
-export type GrowthStatus = S["GrwStatusResponse"];
-export type Post = S["GrwPost"];
-export type PostRow = S["GrwPostRow"];
-export type PostPage = S["GrwPostPage"];
-export type Variant = S["GrwVariant"];
-export type Issue = S["GrwIssue"];
-export type VariantAsset = S["GrwAsset"];
+
+/*
+ * 视图类型按后端记录类手写（PostAdminController、GrowthAccountAdminController、CampaignAdminController 的 Grw* 记录），比生成类型多了
+ * 可空的精确写法；字段与 AdminComponents 生成类型一致。请求体直接用生成类型。Instant 为字符串，BigDecimal 为数字。
+ */
+export interface GrowthStatus {
+  enabled: boolean;
+  aiCreative: boolean;
+  renderAvailable: boolean;
+  minStockForPost: number;
+  scheduleMinGapMinutes: number;
+  warmupDays: number;
+}
+
+export interface Issue {
+  code: string;
+  variantId?: string | null;
+  detail?: string | null;
+  refId?: string | null;
+  matched?: string | null;
+  start: number;
+  end: number;
+  messageKey: string;
+  /** 说明（按请求语言） */
+  message: string;
+}
+
+export interface VariantAsset {
+  assetId: string;
+  previewUrl?: string | null;
+  usable: boolean;
+  reason?: string | null;
+  reasonMessage?: string | null;
+}
+
+export interface Limits {
+  maxTextLength: number;
+  maxHashtags: number;
+  minMedia: number;
+  maxMedia: number;
+  clickableLink: boolean;
+  ratios: string[];
+}
+
+export interface Variant {
+  variantId: string;
+  platform: string;
+  accountId?: string | null;
+  text?: string | null;
+  hashtags: string[];
+  assets: VariantAsset[];
+  overlayText?: string | null;
+  linkUrl?: string | null;
+  shortLinkId?: string | null;
+  shortUrl?: string | null;
+  utmContent: string;
+  scheduledAt?: string | null;
+  publishMode: string;
+  publishStatus: string;
+  taskStatus?: string | null;
+  taskDueAt?: string | null;
+  violations: Issue[];
+  limits: Limits;
+  textLength: number;
+}
+
+export interface Post {
+  postId: string;
+  status: string;
+  source: string;
+  topic: string;
+  title?: string | null;
+  body?: string | null;
+  sellingPoints?: string[] | null;
+  cta?: string | null;
+  hashtags?: string[] | null;
+  campaignId?: string | null;
+  campaignCode?: string | null;
+  trendTopicId?: string | null;
+  trendEvidence?: string | null;
+  productIds: string[];
+  aiStatus: string;
+  aiCallId?: string | null;
+  reviewNote?: string | null;
+  submittedBy?: string | null;
+  submittedAt?: string | null;
+  approvedBy?: string | null;
+  approvedAt?: string | null;
+  scheduledAt?: string | null;
+  issues: Issue[];
+  checkedAt?: string | null;
+  variants: Variant[];
+  version: number;
+  createdBy: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface PostRow {
+  postId: string;
+  status: string;
+  source: string;
+  topic: string;
+  title?: string | null;
+  platforms: string[];
+  campaignId?: string | null;
+  scheduledAt?: string | null;
+  approvedBy?: string | null;
+  version: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface PostPage {
+  items: PostRow[];
+  total: number;
+  page: number;
+  size: number;
+}
+
+export interface CheckResult {
+  passed: boolean;
+  issues: Issue[];
+  checkedAt?: string;
+}
+
+export interface RenderResult {
+  assetId: string;
+  previewUrl?: string | null;
+  width: number;
+  height: number;
+}
+
+export interface Account {
+  accountId: string;
+  platform: string;
+  handle: string;
+  displayName?: string | null;
+  providerCode?: string | null;
+  dailyCap: number;
+  status: string;
+  warmupUntil?: string | null;
+  warmingUp: boolean;
+  tokenExpiresAt?: string | null;
+  version: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface Campaign {
+  campaignId: string;
+  code: string;
+  name: string;
+  startAt?: string | null;
+  endAt?: string | null;
+  couponRuleId?: string | null;
+  budget?: number | null;
+  status: string;
+  version: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export type CreatePostRequest = S["GrwCreatePostRequest"];
 export type EditVariantRequest = S["GrwEditVariantRequest"];
-export type CheckResult = S["GrwCheckResponse"];
-export type RenderResult = S["GrwRenderResponse"];
-export type Account = S["GrwAccount"];
 export type SaveAccountRequest = S["GrwSaveAccountRequest"];
-export type Campaign = S["GrwCampaign"];
 export type SaveCampaignRequest = S["GrwSaveCampaignRequest"];
 
 export const PLATFORMS = ["PINTEREST", "INSTAGRAM", "FACEBOOK", "TIKTOK", "X"] as const;
