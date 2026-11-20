@@ -37,7 +37,7 @@ final class AyrshareStub {
             }
             return Response.json(sb.append("]").toString());
         }
-        if (r.method().equals("POST") && path.endsWith("/post")) {
+        if (r.method().equals("POST") && path.endsWith("/api/post")) {
             switch (scenario) {
                 case RATE_LIMITED -> {
                     return error(429, 429, "Too many requests.").withHeader("retry-after", "5");
