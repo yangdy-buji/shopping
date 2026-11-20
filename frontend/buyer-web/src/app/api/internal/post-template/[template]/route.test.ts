@@ -84,7 +84,7 @@ describe("模板渲染（拉图）", () => {
     vi.unstubAllGlobals();
   });
   const exp = () => Math.floor(Date.now() / 1000) + 300;
-  for (const template of ["collage", "main-title", "price-badge"]) {
+  for (const template of ["collage", "main-title", "price-badge"] as const) {
     it(`${template} 带图出图`, async () => {
       const images = template === "collage" ? ["https://img.example.test/a.jpg", "https://img.example.test/b.jpg", "https://img.example.test/c.jpg"] : ["https://img.example.test/a.jpg"];
       const res = await call({ template, ratio: "1:1", title: "A very long title that goes on and on for the template", sub: "$9.99", exp: exp(), images });
