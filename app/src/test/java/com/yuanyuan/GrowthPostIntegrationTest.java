@@ -84,10 +84,12 @@ import org.testcontainers.mysql.MySQLContainer;
  * </ul>
  */
 @SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
             "spring.flyway.enabled=true",
             "management.server.port=0",
-            "shop.buyer.base-url=https://www.example.test"
+            "shop.buyer.base-url=https://www.example.test",
+            "shop.growth.render-key=" + GrowthPostIntegrationTest.RENDER_KEY
         })
 @ActiveProfiles({"web", "test"})
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
