@@ -27,7 +27,7 @@
 `allowedDependencies = {"config :: api", "analytics :: api", "agent :: api", "product :: api", "inventory :: api"}`（G4 再加 promotion；G3 不变，另依赖 shop-spi-runtime、shop-spi-publish、shop-events）。不依赖 selection（趋势主题 id 与证据由调用方传入）。调用方：web-admin `growth/PostAdminController`、`GrowthAccountAdminController`、`CampaignAdminController`（`/api/admin/v1/growth/**`），`agent/AssetAdminController`（授权变更后置回草稿）。
 
 ## 归属的表
-`db/table-owners.yml`（module: growth）：grw_account、grw_campaign、grw_post、grw_post_variant、grw_publish_task（V202612229359）；grw_account_link、grw_post_metrics（G3，V202612229366）。开关与参数在 config 的 V202612229360；提示词登记在 agent 的 V202612229361；权限在 user 的 V202612229362。
+`db/table-owners.yml`（module: growth）：grw_account、grw_campaign、grw_post、grw_post_variant、grw_publish_task（V202612229359）；grw_account_link、grw_post_metrics（G3，V202612229373）。开关与参数在 config 的 V202612229360；提示词登记在 agent 的 V202612229361；权限在 user 的 V202612229362。
 
 ## 权限
 `growth:read`（查看）、`growth:edit`（建帖、编辑、出图、提交审核、归档、活动）、`growth:review`（审核通过 / 驳回、排期）、`growth:account`（社媒账号，敏感）；自营运营（id 2）预置。审计前缀 `growth:`（7 年）。
@@ -45,7 +45,7 @@
 - MANUAL 任务（新账号预热期）到点只置 MANUAL_DUE（工作台待办 `GROWTH_MANUAL_DUE`），人工发出后 `PublishAdminApi.markManualPublished` 登记链接。失败待办 `GROWTH_PUBLISH_FAILED`（N2 收件箱合并前的通知方式）。
 - 预热 `PrewarmService`：到期前 `growth.publish.prewarm-minutes`（15）分钟对帖子链接 HEAD 一次。指标 `MetricsPuller`（任务 `growth.metrics-pull`，每天洛杉矶 05:40）写 `grw_post_metrics`。
 - 授权 `api.AccountLinkApi`（`AccountLinkService`）：连接链接（state = SignedTokens，绑定账号、提供方、操作人，30 分钟）、回调完成、同步（同平台 + 账号名，或提供方在该平台只有一个账号）。**令牌不落库**：平台令牌由聚合服务保管，`grw_account_link` 只存聚合服务的账号引用；聚合服务的 API key 走 Secrets。
-- 迁移 V202612229366（grw_publish_task 加 provider_code、external_post_id、published_at、defer_count、prewarmed_at；grw_post_variant 加 provider_code、published_at；新表 grw_account_link、grw_post_metrics）、V202612229367（开关与参数）。
+- 迁移 V202612229373（grw_publish_task 加 provider_code、external_post_id、published_at、defer_count、prewarmed_at；grw_post_variant 加 provider_code、published_at；新表 grw_account_link、grw_post_metrics）、V202612229374（开关与参数）。
 
 ## 未做（交 G4 / N2 之后）
 link-in-bio、商品不可售暂停排期帖、效果报表、渠道券码（G4）；动作网关审核、`post.publish` L1 策略与收件箱通知（N2 合并后）；Pinterest 直连与可写凭证来源（G3-1，派工改为全部经聚合服务）；按篇计费的月度预算（订阅制聚合服务按篇为 0，等统一计量 R7）；删帖回滚的后台入口。
