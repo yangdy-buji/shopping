@@ -241,3 +241,15 @@ test('webhook/set overrides the callback; disputes round trip', async () => {
   assert.equal((await cj('POST', 'disputes/cancel', { orderId: o.id, disputeId: id })).code, 200);
   assert.equal((await cj('GET', `disputes/getDisputeList?orderId=${o.id}`)).data.list[0].status, 'CANCELLED');
 });
+
+test('freight surcharge: orders cost more than the quote until reset', async () => {
+  assert.equal((await ctl('POST', '/_mock/freight', { surcharge: 1.5 })).json.surcharge, '1.50');
+  const quote = await cj('POST', 'logistic/freightCalculate', { startCountryCode: 'US', endCountryCode: 'US', products: [{ vid: 'CJV-MUG-BLUE', quantity: 2 }] });
+  assert.equal(quote.data[0].totalPostageFee, 6.04);
+  const o = await placeUnpaid();
+  assert.equal(o.parent.paymentInformation.payableAmount, '13.74');
+  assert.equal(o.parent.paymentInformation.freight, '7.54');
+  assert.equal((await cj('GET', `shopping/order/getOrderDetail?orderId=${o.id}`)).data.postageAmount, '7.54');
+  assert.equal((await ctl('DELETE', '/_mock/freight')).json.surcharge, '0.00');
+  assert.equal((await placeUnpaid()).parent.paymentInformation.payableAmount, '12.24');
+});

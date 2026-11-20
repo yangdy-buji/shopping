@@ -75,7 +75,8 @@ final class CjOrders {
         String sub = CjCodec.text(o, "subStatus");
         boolean partial = "true".equalsIgnoreCase(CjCodec.text(o, "partiallyShipped", ""));
         SupplierOrderRef ref = new SupplierOrderRef(orderIdOf(o), purchaseOrderNo, refAttributes(o));
-        CostBreakdown cost = CjStatusMapping.paid(st) ? cost(o, lines) : null;
+        // 已付给实际成本；待付款（父单已生成、应付已定）给应付拆分，核心付款前按货款与运费分开校验（S3c，platform-spi #348）
+        CostBreakdown cost = CjStatusMapping.paid(st) || "UNPAID".equals(CjCodec.upper(st)) ? cost(o, lines) : null;
         List<SupplierShipment> shipments = new ArrayList<>();
         String track = CjCodec.text(o, "trackNumber");
         if (track != null) {

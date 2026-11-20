@@ -67,7 +67,8 @@ import tools.jackson.databind.json.JsonMapper;
  * 结果未知先反查。连接是部署配置里的 {@code cj-main}（参数在这里覆盖到容器）。cj-mock 没有回调地址：webhook 只记录，测试从 {@code /_mock/webhooks}
  * 取报文与签名原样交给收件箱（{@link SupplyInboxApi#receive}，与 web-hook 入口同一路径）再消费。worker 任务在 web 角色不存在，直接调用服务。
  *
- * <p>{@code supply.po.max-overrun} 调到 5：核心的预期总额只算货款，CJ 应付含运费，缺省 5% 上限会让每张 CJ 采购单停在 PRICE_ABOVE_MAX（遗留，见 #368）。
+ * <p>价格上限用缺省配置（{@code supply.po.max-overrun} 0.05，运费容差 10% / 下限 $1.00）：核心下单前向 CJ 预询运费，预期总额 = 货款 + 运费，
+ * 付款前货款与运费分开判定（平台 SPI 计划 S3c，platform-spi #348，解决 #368）。
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.NONE,
@@ -191,8 +192,6 @@ class CjSupplierFlowIntegrationTest {
                 "supply.enabled", "supply.po.submit", "supply.sync", "supply.manual", "inventory.supplier-warehouse")) {
             setFlag(f, true);
         }
-        jdbc.sql("UPDATE sys_config SET config_value = '5' WHERE config_key = 'supply.po.max-overrun'")
-                .update();
         sysConfig.invalidate();
         warehouse = warehouses.createWarehouse(new WarehouseAdminApi.SaveWarehouseCommand(
                 1L,
@@ -317,6 +316,86 @@ class CjSupplierFlowIntegrationTest {
                     assertThat(e.carrierCode()).isEqualTo("USPS");
                 });
         assertThat(createCalls(po.poNo())).isEqualTo(1);
+    }
+
+    /** S3c：预询运费计入预期总额与上限，缺省 5% 上限下 CJ 采购单直接付款受理，不开 PRICE_ABOVE_MAX。 */
+    @Test
+    void preQuotedFreightIsInTheExpectedTotal() throws Exception {
+        long offer = bindCj("CJP-MUG-002", "CJV-MUG-BLUE", 1);
+        PurchaseOrderView po = create(offer, 2);
+        drive(po.poNo(), "ACCEPTED");
+        JsonNode order = mockOrder(po.poNo());
+        Money goods = Money.usd("6.20"); // 3.10 × 2
+        Money freight = Money.usd(order.get("postageAmount").asString());
+        Map<String, Object> row = jdbc.sql(
+                        "SELECT shipping_option, quoted_freight, max_acceptable_freight, expected_total,"
+                                + " max_acceptable_total FROM supply_purchase_order WHERE po_no = ?")
+                .param(po.poNo())
+                .query()
+                .singleRow();
+        assertThat(row.get("shipping_option")).isEqualTo("CJPacket US");
+        assertThat(Money.usd(row.get("quoted_freight").toString())).isEqualTo(freight);
+        Money freightMax = freight.plus(Money.usd("1.00")); // 10% 小于下限 $1.00
+        assertThat(Money.usd(row.get("max_acceptable_freight").toString())).isEqualTo(freightMax);
+        assertThat(Money.usd(row.get("expected_total").toString())).isEqualTo(goods.plus(freight));
+        assertThat(Money.usd(row.get("max_acceptable_total").toString()))
+                .isEqualTo(Money.usd("6.51").plus(freightMax));
+        assertThat(trail(po.poNo())).contains("QUOTE:OK", "PAY:PAID");
+        assertThat(count(
+                        "SELECT COUNT(*) FROM supply_exception WHERE ref_id = ? AND type = 'PRICE_ABOVE_MAX'",
+                        po.poNo()))
+                .isZero();
+    }
+
+    /**
+     * S3c：下单时运费比预询多出超过容差即拦截（不付款、开 PRICE_ABOVE_MAX / FREIGHT_ABOVE_MAX）。加价取在「运费容差」与「运费容差 + 货款 5%
+     * 余量」之间：只比总额会放过，分开判定才拦得住。4 个杯子：货款 12.40（上限 13.02），CJPacket US 运费 3.20 + 1.5 × 1.44 = 5.36（上限
+     * 6.36），加价 1.30 → 运费 6.66 超上限，总额 19.06 仍低于 13.02 + 6.36。
+     */
+    @Test
+    void freightAboveToleranceBlocksPayment() throws Exception {
+        long offer = bindCj("CJP-MUG-002", "CJV-MUG-BLUE", 1);
+        PurchaseOrderView po = create(offer, 4);
+        control("POST", "/_mock/freight", "{\"surcharge\":1.30}");
+        try {
+            drive(po.poNo(), "AWAITING_PAYMENT");
+            for (int i = 0;
+                    i < 5
+                            && "AWAITING_PAYMENT".equals(status(po.poNo()))
+                            && !"PAY_BLOCKED".equals(lastAction(po.poNo()));
+                    i++) {
+                makeDue(po.poNo());
+                submitter.process(poId(po.poNo()));
+            }
+        } finally {
+            control("DELETE", "/_mock/freight", null);
+        }
+        assertThat(status(po.poNo())).isEqualTo("AWAITING_PAYMENT");
+        assertThat(lastAction(po.poNo())).as("trail %s", trail(po.poNo())).isEqualTo("PAY_BLOCKED");
+        assertThat(jdbc.sql("SELECT reason_code FROM supply_exception WHERE ref_id = ? AND type = 'PRICE_ABOVE_MAX'")
+                        .param(po.poNo())
+                        .query(String.class)
+                        .single())
+                .isEqualTo("FREIGHT_ABOVE_MAX");
+        assertThat(mockOrder(po.poNo()).get("orderStatus").asString()).isEqualTo("UNPAID");
+        assertThat(trail(po.poNo())).doesNotContain("PAY:PAID");
+    }
+
+    /** S3c：运费上涨在容差内照常付款。 */
+    @Test
+    void freightWithinTolerancePays() throws Exception {
+        long offer = bindCj("CJP-MUG-002", "CJV-MUG-BLUE", 1);
+        PurchaseOrderView po = create(offer, 1);
+        control("POST", "/_mock/freight", "{\"surcharge\":0.80}");
+        try {
+            drive(po.poNo(), "ACCEPTED");
+        } finally {
+            control("DELETE", "/_mock/freight", null);
+        }
+        assertThat(count(
+                        "SELECT COUNT(*) FROM supply_exception WHERE ref_id = ? AND type = 'PRICE_ABOVE_MAX'",
+                        po.poNo()))
+                .isZero();
     }
 
     @Test
@@ -513,19 +592,23 @@ class CjSupplierFlowIntegrationTest {
     /** 反复调提交循环直到采购单到达目标状态（每轮最多 6 步；结果未知等带退避的步骤把到期时间提前）。 */
     void drive(String poNo, String target) {
         for (int i = 0; i < 30 && !target.equals(status(poNo)); i++) {
-            // 用应用时钟往前拨（不用库里的 UTC_TIMESTAMP：共享 MySQL 与 JVM 的时钟可能有偏差，库的时间偏快时采购单反而成了「未到期」）
-            jdbc.sql(
-                            "UPDATE supply_purchase_order SET next_attempt_at = ? WHERE po_no = ? AND next_attempt_at IS NOT NULL")
-                    .params(
-                            java.sql.Timestamp.valueOf(java.time.LocalDateTime.ofInstant(
-                                    Instant.now().minusSeconds(60), java.time.ZoneOffset.UTC)),
-                            poNo)
-                    .update();
+            makeDue(poNo);
             submitter.process(poId(poNo));
         }
         assertThat(status(poNo))
                 .as("purchase order %s, trail %s", poNo, trail(poNo))
                 .isEqualTo(target);
+    }
+
+    /** 把在提交循环里的采购单设为到期。 */
+    void makeDue(String poNo) {
+        // 用应用时钟往前拨（不用库里的 UTC_TIMESTAMP：共享 MySQL 与 JVM 的时钟可能有偏差，库的时间偏快时采购单反而成了「未到期」）
+        jdbc.sql("UPDATE supply_purchase_order SET next_attempt_at = ? WHERE po_no = ? AND next_attempt_at IS NOT NULL")
+                .params(
+                        java.sql.Timestamp.valueOf(java.time.LocalDateTime.ofInstant(
+                                Instant.now().minusSeconds(60), java.time.ZoneOffset.UTC)),
+                        poNo)
+                .update();
     }
 
     /** 把 cj-mock 新推送的 webhook 原样交给收件箱，再消费。 */
@@ -632,6 +715,13 @@ class CjSupplierFlowIntegrationTest {
         return jdbc.sql("SELECT id FROM supply_purchase_order WHERE po_no = ?")
                 .param(poNo)
                 .query(Long.class)
+                .single();
+    }
+
+    String lastAction(String poNo) {
+        return jdbc.sql("SELECT last_action FROM supply_purchase_order WHERE po_no = ?")
+                .param(poNo)
+                .query(String.class)
                 .single();
     }
 

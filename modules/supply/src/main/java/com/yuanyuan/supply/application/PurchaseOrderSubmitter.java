@@ -9,13 +9,19 @@ import com.yuanyuan.spi.supply.Interception;
 import com.yuanyuan.spi.supply.PaymentOutcome;
 import com.yuanyuan.spi.supply.PurchaseLine;
 import com.yuanyuan.spi.supply.PurchaseOrderRequest;
+import com.yuanyuan.spi.supply.QuoteRequest;
+import com.yuanyuan.spi.supply.RejectReasonCode;
+import com.yuanyuan.spi.supply.ShippingQuote;
 import com.yuanyuan.spi.supply.SubmitOutcome;
 import com.yuanyuan.spi.supply.SupplierCapability;
 import com.yuanyuan.spi.supply.SupplierOrderRef;
 import com.yuanyuan.spi.supply.SupplierOrderStatus;
 import com.yuanyuan.spi.supply.SupplierOrderView;
+import com.yuanyuan.supply.api.ShipToDto;
+import com.yuanyuan.supply.domain.FreightCheck;
 import com.yuanyuan.supply.domain.PurchaseOrderStatus;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository;
+import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.FreightQuoteRow;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.PoRow;
 import com.yuanyuan.supply.infrastructure.PurchaseOrderRepository.PoUpdate;
 import com.yuanyuan.supply.infrastructure.SupplierRepository;
@@ -49,6 +55,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       （已受理且有成本直接受理；取消 / 拒绝按拒单；其余用已存的续传状态继续协议，供应商按采购单号幂等不会再建一单），查不到才从头重新提交；
  *       没声明的转人工（NEEDS_ACTION + UNKNOWN_OUTCOME 工单）、不重提（总控决定 S4）。
  *   <li>有待处理的取消请求时不付款（交给 supply.po-cancel）。
+ *   <li><b>运费预询价</b>（S3c，platform-spi #348）：声明 FREIGHT_QUOTE 的提供方在首次提交前先 {@code quoteShipping}，选中的方式作为
+ *       {@code preferredShippingOption} 下单，预期总额与上限改为「货款 + 运费」；付款前按货款上限与运费上限分开判定（拿不到应付拆分时比总额）。
+ *       没声明的提供方口径不变（只比货款）。
  * </ul>
  */
 @Component
@@ -66,6 +75,9 @@ public class PurchaseOrderSubmitter {
     static final String LOOKUP_REQUIRED = "LOOKUP_REQUIRED";
 
     static final String PAID = "PAID";
+
+    /** 发货国（一期只有美国仓）。 */
+    static final String SHIP_FROM = "US";
 
     static final List<String> LOOP_STATUSES = List.of(
             PurchaseOrderStatus.PENDING.name(),
@@ -164,7 +176,12 @@ public class PurchaseOrderSubmitter {
                         schedule(clock.instant(), "START").withSubmittedAt(clock.instant())));
             case AWAITING_FUNDS ->
                 write(() -> move(po, PurchaseOrderStatus.AWAITING_PAYMENT, schedule(clock.instant(), "FUNDS_RETRY")));
-            case SUBMITTING -> LOOKUP_REQUIRED.equals(po.lastAction()) ? lookup(po) : submit(po);
+            case SUBMITTING -> {
+                if (LOOKUP_REQUIRED.equals(po.lastAction())) {
+                    yield lookup(po);
+                }
+                yield needsFreightQuote(po) ? quote(po) : submit(po);
+            }
             case AWAITING_PAYMENT -> PAID.equals(po.lastAction()) ? submit(po) : pay(po);
             default -> false;
         };
@@ -263,6 +280,132 @@ public class PurchaseOrderSubmitter {
         };
     }
 
+    // ---------------------------------------------------------------- 运费预询价（S3c，platform-spi #348）
+
+    /** 还没开始协议（无续传状态）、没有预询过、提供方声明了 FREIGHT_QUOTE；没声明的记一条日志，按只比货款的口径继续。 */
+    private boolean needsFreightQuote(PoRow po) {
+        if (po.adapterState() != null || pos.freightQuote(po.id()).isPresent()) {
+            return false;
+        }
+        if (!calls.declares(po.providerCode(), po.connectionId(), SupplierCapability.FREIGHT_QUOTE)) {
+            log.info(
+                    "purchase order {}: provider {} does not declare FREIGHT_QUOTE, price check covers goods only",
+                    po.poNo(),
+                    po.providerCode());
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * 事务外询价，选方式（{@link FreightCheck#choose}），再在新事务里把预期总额与上限改为「货款 + 运费」。可重试类错误按提交循环退避；
+     * 请求非法 / 不支持记调用后按只比货款的口径直接提交；没有可达方式按拒单 ADDRESS_UNREACHABLE（与接入包自己选不到方式时一致）。
+     */
+    private boolean quote(PoRow po) {
+        Currency cur = Currency.getInstance(po.currency());
+        ShipToDto to = codec.decrypt(po.shipToEnc());
+        List<PurchaseLine> lines = requestLines(po, cur);
+        List<ShippingQuote> quotes;
+        try {
+            QuoteRequest req = new QuoteRequest(SHIP_FROM, to.country(), to.state(), to.postalCode(), lines);
+            quotes = calls.call(
+                    po.providerCode(),
+                    po.connectionId(),
+                    po.bizCode(),
+                    (p, ctx) -> p.quotes()
+                            .orElseThrow(() -> SpiException.unsupported("quote"))
+                            .quoteShipping(ctx, req));
+        } catch (SpiException e) {
+            if (e.kind() == SpiException.Kind.INVALID_REQUEST || e.kind() == SpiException.Kind.UNSUPPORTED) {
+                log.warn(
+                        "purchase order {} freight quote unusable ({}), price check covers goods only",
+                        po.poNo(),
+                        e.kind());
+                write(() -> {
+                    writer.recordCall(po, "QUOTE", e.kind().name(), e.getMessage());
+                    return true;
+                });
+                return submit(po);
+            }
+            return onError(po, "QUOTE", e);
+        }
+        Instant now = clock.instant();
+        Optional<FreightCheck.Option> chosen = FreightCheck.choose(
+                quotes.stream()
+                        .filter(q -> q.cost().currency().equals(cur)
+                                && q.optionCode().length() <= 64)
+                        .map(q -> new FreightCheck.Option(q.optionCode(), q.cost(), q.maxDays()))
+                        .toList(),
+                settings.freightMaxDays());
+        return tx.execute(s -> {
+            if (chosen.isEmpty()) {
+                writer.recordCall(po, "QUOTE", "EMPTY", quotes.size() + " option(s)");
+                writer.rejected(po, RejectReasonCode.ADDRESS_UNREACHABLE.name(), "no shipping option", null, false);
+                return false;
+            }
+            FreightCheck.Option o = chosen.get();
+            Money freight = o.cost();
+            Money freightMax =
+                    FreightCheck.freightLimit(freight, settings.freightOverrun(), settings.freightOverrunMin());
+            Money goods = Money.of(po.expectedTotal(), cur);
+            Money goodsMax = Money.of(po.maxAcceptableTotal(), cur);
+            writer.recordCall(po, "QUOTE", "OK", o.code() + " " + freight + " (max " + freightMax + ")");
+            if (!move(po, PurchaseOrderStatus.SUBMITTING, schedule(now, "QUOTE"))) {
+                return false;
+            }
+            pos.applyFreightQuote(
+                    po.id(),
+                    o.code(),
+                    freight.amount(),
+                    freightMax.amount(),
+                    goods.plus(freight).amount(),
+                    goodsMax.plus(freightMax).amount(),
+                    now);
+            log.info(
+                    "purchase order {} freight pre-quoted: {} {} (goods {} max {}, freight max {})",
+                    po.poNo(),
+                    o.code(),
+                    freight,
+                    goods,
+                    goodsMax,
+                    freightMax);
+            return true;
+        });
+    }
+
+    /**
+     * 付款前判定（预询过的单）：先查一次供应商订单，接入包给出应付拆分（待付款视图的 cost）且合计等于应付时分开比较货款与运费，
+     * 否则（没有拆分、合计对不上、查询失败）比较应付 ≤ 货款上限 + 运费上限。
+     */
+    private FreightCheck.Verdict prepaymentVerdict(PoRow po, Money payable, Money max, FreightQuoteRow fq) {
+        Currency cur = payable.currency();
+        Money freightMax = Money.of(fq.maxAcceptableFreight(), cur);
+        Money goodsMax = max.minus(freightMax);
+        Optional<Money> freight = Optional.empty();
+        try {
+            SupplierOrderView v = calls.call(
+                    po.providerCode(),
+                    po.connectionId(),
+                    po.bizCode(),
+                    (p, ctx) -> p.orders().get(ctx, SupplierOrderRef.of(po.extOrderId(), po.poNo())));
+            if (v.cost() != null
+                    && v.cost().total().currency().equals(cur)
+                    && v.cost().total().amount().compareTo(payable.amount()) == 0) {
+                freight = Optional.of(v.cost().shipping());
+            } else {
+                log.info(
+                        "purchase order {}: payable split unavailable, checking total against goods + freight max",
+                        po.poNo());
+            }
+        } catch (SpiException e) {
+            log.warn(
+                    "purchase order {}: order query before payment failed ({}), checking total against goods + freight max",
+                    po.poNo(),
+                    e.kind());
+        }
+        return FreightCheck.judge(payable, freight, goodsMax, freightMax);
+    }
+
     // ---------------------------------------------------------------- 反查
 
     private boolean lookup(PoRow po) {
@@ -324,7 +467,17 @@ public class PurchaseOrderSubmitter {
         if (!pos.pendingCancelsOf(po.poNo()).isEmpty()) {
             return write(() -> move(po, PurchaseOrderStatus.AWAITING_PAYMENT, stop("PAY_HELD", "cancel requested")));
         }
-        if (payable.greaterThan(max)) {
+        Optional<FreightQuoteRow> fq = pos.freightQuote(po.id());
+        FreightCheck.Verdict verdict = fq.isPresent()
+                ? prepaymentVerdict(po, payable, max, fq.get())
+                : payable.greaterThan(max) ? FreightCheck.Verdict.PRICE_ABOVE_MAX : FreightCheck.Verdict.OK;
+        if (verdict != FreightCheck.Verdict.OK) {
+            String detail = fq.isPresent()
+                    ? "payable " + payable + " vs goods max "
+                            + max.minus(Money.of(fq.get().maxAcceptableFreight(), cur))
+                            + " + freight max " + Money.of(fq.get().maxAcceptableFreight(), cur) + " (quoted "
+                            + Money.of(fq.get().quotedFreight(), cur) + ")"
+                    : "payable " + payable + " > max " + max;
             return write(() -> {
                 move(po, PurchaseOrderStatus.AWAITING_PAYMENT, stop("PAY_BLOCKED", "payable above max"));
                 exceptions.open(
@@ -332,8 +485,8 @@ public class PurchaseOrderSubmitter {
                         SupplyExceptions.PRICE_ABOVE_MAX,
                         SupplyExceptions.REF_PO,
                         po.poNo(),
-                        "PRICE_ABOVE_MAX",
-                        "payable " + payable + " > max " + max);
+                        verdict.name(),
+                        detail);
                 return false;
             });
         }
@@ -503,19 +656,23 @@ public class PurchaseOrderSubmitter {
 
     // ---------------------------------------------------------------- 请求
 
-    private PurchaseOrderRequest request(PoRow po) {
-        Currency cur = Currency.getInstance(po.currency());
-        List<PurchaseLine> lines = pos.lines(po.id()).stream()
+    private List<PurchaseLine> requestLines(PoRow po, Currency cur) {
+        return pos.lines(po.id()).stream()
                 .map(l -> new PurchaseLine(
                         l.lineNo(), l.extVariantId(), l.qty(), Money.of(l.expectedUnitCost(), cur), Map.of()))
                 .toList();
+    }
+
+    private PurchaseOrderRequest request(PoRow po) {
+        Currency cur = Currency.getInstance(po.currency());
+        List<PurchaseLine> lines = requestLines(po, cur);
         return new PurchaseOrderRequest(
                 po.poNo(),
                 FulfillmentMode.valueOf(po.mode()),
                 ShipToCodec.toContract(codec.decrypt(po.shipToEnc())),
                 po.addressVersion(),
-                "US",
-                Optional.empty(),
+                SHIP_FROM,
+                pos.freightQuote(po.id()).map(FreightQuoteRow::shippingOption),
                 lines,
                 Money.of(po.expectedTotal(), cur),
                 Money.of(po.maxAcceptableTotal(), cur),

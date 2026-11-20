@@ -11,7 +11,8 @@ import java.util.Optional;
  * @param ref 引用
  * @param status 标准状态
  * @param rawStatus 供应商原始状态码（排查用）
- * @param cost 实际成本（未确定时为 null）
+ * @param cost 实际成本（未确定时为 null）。待付款（{@link SupplierOrderStatus#AWAITING_PAYMENT}）时可给出供应商已定的应付拆分，合计必须等于
+ *     {@link SubmitOutcome.AwaitingPayment#payable()}：平台付款前据此分开校验货款与运费（预询过运费的采购单），不给则只比总额
  * @param shipments 已知的运单
  * @param updatedAt 供应商侧最后更新时间（未知为 null）
  * @param attributes 供应商专属字段

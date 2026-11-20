@@ -7,8 +7,9 @@
       → cj-mock 推进到发货（webhook 推到网关 /webhooks/supply/cj/cj-main）→ 采购单已发货 → 买家订单显示已发货与运单号。
 
 开关：inventory.supplier-warehouse、supply.enabled、supply.po.submit、supply.sync、supply.handoff 经管理后台接口打开（留审计），dev 上保持打开。
-参数 supply.po.max-overrun 临时调到 5、结束恢复：核心的预期总额只算货款，CJ 应付含运费，缺省 5% 上限会让采购单停在 PRICE_ABOVE_MAX
-（platform-spi #368，待总控决定）。承运商映射（cj-mock 的 USPS → 平台 USPS）经 S8 的映射接口登记；S8 未部署时买家侧「已发货」一步标「待 S8」。
+价格上限用缺省参数（supply.po.max-overrun 0.05，不再临时调大）：核心下单前向 CJ 预询运费，预期总额 = 货款 + 运费，付款前货款与运费
+分开判定（平台 SPI S3c，platform-spi #348，解决 #368）；脚本核对参数是缺省值、调用轨迹有 QUOTE:OK、上限含运费、没有 PRICE_ABOVE_MAX 工单。
+承运商映射（cj-mock 的 USPS → 平台 USPS）经 S8 的映射接口登记；S8 未部署时买家侧「已发货」一步标「待 S8」。
 
 CJ 供应商可重复使用：连接 id 全局唯一，已有提供方为 cj、连接为 cj-main 的供应商时直接复用它与它的虚拟仓；商品与绑定每次新建，结束时下架。
 凭据（不写入仓库、不打印）、只读 SQL 与买家 OTP 同 scripts/demo/iteration-3.py。OTP 每 IP 每小时 20 次：本脚本只建 1 个买家。
@@ -25,6 +26,7 @@ import os
 import sys
 import urllib.error
 import urllib.request
+from decimal import Decimal
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
@@ -52,7 +54,6 @@ class SupplyCjDemo(demo3.Demo):
         self.order_no: str | None = None
         self.supplier: str | None = None
         self.wh: str | None = None
-        self.overrun: dict | None = None
         self.mapped = False
 
     # ------------------------------------------------ cj-mock 控制端点
@@ -81,27 +82,6 @@ class SupplyCjDemo(demo3.Demo):
     def config(self, key: str):
         return next((c for c in self.admin.get("/api/admin/v1/system/configs") if c.get("key") == key), None)
 
-    def set_overrun(self, value: str):
-        cur = self.config(OVERRUN)
-        if cur is None:
-            raise DemoError(f"参数 {OVERRUN} 不存在")
-        if self.overrun is None:
-            self.overrun = cur
-        if str(cur.get("value")) != value:
-            self.admin.request("PUT", f"/api/admin/v1/system/configs/{OVERRUN}",
-                               {"value": value, "version": cur.get("version"), "reason": "platform-spi S5 demo (#368)"})
-            print(f"  参数 {OVERRUN} {cur.get('value')} → {value}")
-
-    def restore_overrun(self):
-        if self.overrun is None:
-            return
-        cur = self.config(OVERRUN)
-        if cur and str(cur.get("value")) != str(self.overrun.get("value")):
-            self.admin.request("PUT", f"/api/admin/v1/system/configs/{OVERRUN}",
-                               {"value": self.overrun.get("value"), "version": cur.get("version"),
-                                "reason": "platform-spi S5 demo restore"})
-        print(f"  参数 {OVERRUN} 已恢复为 {self.overrun.get('value')}")
-
     def preflight(self):
         self.step("环境检查、功能开关与参数")
         try:
@@ -115,7 +95,8 @@ class SupplyCjDemo(demo3.Demo):
             raise DemoError("dev 尚未部署 S6（履约交接）")
         for f in FLAGS:
             self.flag(f)
-        self.set_overrun("5")
+        cur = self.config(OVERRUN)
+        self.check(f"参数 {OVERRUN} 为缺省值（不临时调大）", "0.05", str(cur.get("value")) if cur else None)
         self.clear_risk_counters()
 
     # ------------------------------------------------ CJ 供应商、目录入库与绑定
@@ -223,8 +204,20 @@ class SupplyCjDemo(demo3.Demo):
         order = self.mock("GET", "/_mock/requests")
         creates = [r for r in order["requests"] if r.get("op") == "shopping/order/createOrderV3" and r.get("orderNumber") == po_no]
         self.check("cj-mock 收到的 createOrderV3（同一单号）", 1, len(creates))
-        actual = self.scalar(f"SELECT actual_total FROM supply_purchase_order WHERE po_no = '{self.q(po_no)}'")
-        print(f"  实付 {actual}（cj-mock 应付：货款 + 运费）")
+        self.check("先预询运费（QUOTE:OK）", True, "QUOTE:OK" in trail)
+        q = self.sql("SELECT shipping_option, quoted_freight, max_acceptable_freight, expected_total, max_acceptable_total, "
+                     f"actual_total FROM supply_purchase_order WHERE po_no = '{self.q(po_no)}'")[0]
+        goods = sum(Decimal(r[0]) for r in self.sql(
+            "SELECT l.expected_unit_cost * l.qty FROM supply_purchase_order_line l JOIN supply_purchase_order p ON p.id = l.po_id "
+            f"WHERE p.po_no = '{self.q(po_no)}'"))
+        expected = (goods + Decimal(q[1])).quantize(Decimal("0.01"))
+        self.check("预期总额 = 货款 + 预询运费", str(expected), q[3], expected == Decimal(q[3]))
+        self.check("可接受上限含运费上限", True, Decimal(q[4]) >= Decimal(q[3]) and Decimal(q[2]) > Decimal(q[1]),
+                   f"上限 {q[4]}（运费上限 {q[2]}）")
+        blocked = self.scalar("SELECT COUNT(*) FROM supply_exception WHERE type = 'PRICE_ABOVE_MAX' "
+                              f"AND ref_id = '{self.q(po_no)}'")
+        self.check("没有 PRICE_ABOVE_MAX 工单", "0", blocked)
+        print(f"  物流方式 {q[0]}，预询运费 {q[1]}，实付 {q[5]}（cj-mock 应付：货款 + 运费）")
         return po_no
 
     def ship(self, po_no: str):
@@ -287,7 +280,7 @@ def main():
         print(f"\n演示中止：{type(e).__name__}: {e}", file=sys.stderr)
         return demo.report(aborted=True)
     finally:
-        for fn, what in ((demo.restore_cooling, "冷静期"), (demo.restore_overrun, OVERRUN)):
+        for fn, what in ((demo.restore_cooling, "冷静期"),):
             try:
                 fn()
             except (DemoError, urllib.error.URLError) as e:

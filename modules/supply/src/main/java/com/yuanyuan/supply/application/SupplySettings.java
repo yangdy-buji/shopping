@@ -47,6 +47,30 @@ public class SupplySettings {
                 .orElse(new BigDecimal("0.05"));
     }
 
+    /** 运费容差比例（S3c，platform-spi #348，V202612229369）。 */
+    public BigDecimal freightOverrun() {
+        return config.get("supply.po.freight-overrun")
+                .map(String::trim)
+                .map(BigDecimal::new)
+                .orElse(new BigDecimal("0.10"));
+    }
+
+    /** 运费容差绝对下限（美元）。 */
+    public BigDecimal freightOverrunMin() {
+        return config.get("supply.po.freight-overrun-min")
+                .map(String::trim)
+                .map(BigDecimal::new)
+                .orElse(new BigDecimal("1.00"));
+    }
+
+    /** 预询价选物流方式的最慢天数上限。 */
+    public int freightMaxDays() {
+        return config.get("supply.po.freight-max-days")
+                .map(String::trim)
+                .map(Integer::parseInt)
+                .orElse(10);
+    }
+
     public BigDecimal costPauseThreshold() {
         return config.get("supply.cost.pause-threshold")
                 .map(String::trim)

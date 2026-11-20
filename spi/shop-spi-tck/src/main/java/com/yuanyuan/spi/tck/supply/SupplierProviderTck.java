@@ -16,8 +16,10 @@ import com.yuanyuan.spi.supply.PaymentOutcome;
 import com.yuanyuan.spi.supply.PaymentPort;
 import com.yuanyuan.spi.supply.PurchaseLine;
 import com.yuanyuan.spi.supply.PurchaseOrderRequest;
+import com.yuanyuan.spi.supply.QuoteRequest;
 import com.yuanyuan.spi.supply.RawWebhook;
 import com.yuanyuan.spi.supply.ShipTo;
+import com.yuanyuan.spi.supply.ShippingQuote;
 import com.yuanyuan.spi.supply.SubmitOutcome;
 import com.yuanyuan.spi.supply.SupplierCapability;
 import com.yuanyuan.spi.supply.SupplierEvent;
@@ -59,6 +61,7 @@ import org.junit.jupiter.api.TestInstance;
  *   <li>付款同一幂等键只扣一次；错误分类：429 → RATE_LIMITED、5xx → RETRYABLE / UNKNOWN_OUTCOME、鉴权失败 → AUTH_FAILED
  *   <li>webhook：验签与解析对同一报文稳定（dedupKey 相同），错签名 → INVALID_REQUEST（WEBHOOK_SIGNATURE_INVALID）
  *   <li>{@link AdapterState} 超 4 KB 被拒（请求非法）；收货地址的 toString 不含个人信息
+ *   <li>声明 FREIGHT_QUOTE：报价的 optionCode 能作为物流方式下单；待付款视图给出的成本合计等于应付（S3c）
  * </ul>
  *
  * <p>做不到的钩子（如人工供应商没法模拟 429）返回 {@link Optional#empty()}：对应用例以 JUnit Assumptions 跳过（报告里是 skipped，并在
@@ -353,6 +356,53 @@ public abstract class SupplierProviderTck extends PackageTck {
                     .containsExactly(ref.supplierOrderId());
         } catch (SpiException e) {
             assertThat(e.kind()).as("getBatch without ORDER_BATCH_QUERY").isEqualTo(SpiException.Kind.UNSUPPORTED);
+        }
+    }
+
+    /**
+     * 运费预询价（平台 SPI 计划 S3c，platform-spi #348）：声明 FREIGHT_QUOTE 的包对样例行与样例地址有报价，用报价的 optionCode 作为
+     * {@code preferredShippingOption}、预期总额含运费的采购单能走到已建单；待付款视图若给了成本，合计必须等于应付（平台据此分开校验货款与运费）。
+     */
+    @Test
+    public void freightQuoteOptionCanBeUsedToSubmit() {
+        if (!declares(SupplierCapability.FREIGHT_QUOTE)) {
+            skip("FREIGHT_QUOTE not declared");
+        }
+        List<ShippingQuote> quotes = provider()
+                .quotes()
+                .orElseThrow()
+                .quoteShipping(
+                        ctx(),
+                        new QuoteRequest(
+                                "",
+                                SAMPLE_SHIP_TO.country(),
+                                SAMPLE_SHIP_TO.state(),
+                                SAMPLE_SHIP_TO.postalCode(),
+                                sampleLines()));
+        assertThat(quotes).as("freight quotes for the sample lines").isNotEmpty();
+        ShippingQuote q = quotes.getFirst();
+        PurchaseOrderRequest base = purchaseOrder(nextPurchaseOrderNo());
+        PurchaseOrderRequest req = new PurchaseOrderRequest(
+                base.purchaseOrderNo(),
+                base.mode(),
+                base.shipTo(),
+                base.addressVersion(),
+                base.shipFromCountry(),
+                Optional.of(q.optionCode()),
+                base.lines(),
+                base.expectedTotal().plus(q.cost()),
+                base.maxAcceptableTotal().plus(q.cost()),
+                base.ownLabel());
+        SubmitOutcome o = submitToSettled(ctx(), req);
+        assertThat(o)
+                .as("outcome with the quoted shipping option")
+                .isInstanceOfAny(SubmitOutcome.AwaitingPayment.class, SubmitOutcome.Accepted.class);
+        if (o instanceof SubmitOutcome.AwaitingPayment a) {
+            orders().get(ctx(), a.ref())
+                    .costIfKnown()
+                    .ifPresent(c -> assertThat(c.total())
+                            .as("cost of an order awaiting payment equals the payable")
+                            .isEqualTo(a.payable()));
         }
     }
 
