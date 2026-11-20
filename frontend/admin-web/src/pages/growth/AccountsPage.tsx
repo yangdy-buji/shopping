@@ -125,8 +125,12 @@ export function AccountsPage() {
     handled.current = true;
     growthApi
       .completeLink(accountId, provider, state, params.get("accountId") ?? undefined)
-      .then(() => message.success(t("授权已完成")))
-      .catch((e) => message.error(errorMessage(e, t("授权未完成"))))
+      .then(() => {
+        message.success(t("授权已完成"));
+      })
+      .catch((e) => {
+        message.error(errorMessage(e, t("授权未完成")));
+      })
       .finally(() => {
         setParams({}, { replace: true });
         void qc.invalidateQueries({ queryKey: ["growth-account-links", accountId] });

@@ -5552,6 +5552,165 @@
         ]
       }
     },
+    "/api/admin/v1/growth/accounts/{accountId}/links": {
+      "get": {
+        "operationId": "growthAccountLinks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "accountId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GrwAccountLink"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "社媒账号在各聚合发布服务上的授权状态（主用在前）",
+        "tags": [
+          "admin-growth-publish"
+        ]
+      }
+    },
+    "/api/admin/v1/growth/accounts/{accountId}/links/sync": {
+      "post": {
+        "operationId": "growthAccountSyncLinks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "accountId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GrwAccountLink"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "与各聚合发布服务同步授权状态",
+        "tags": [
+          "admin-growth-publish"
+        ]
+      }
+    },
+    "/api/admin/v1/growth/accounts/{accountId}/links/{providerCode}/complete": {
+      "post": {
+        "operationId": "growthAccountCompleteLink",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "accountId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "providerCode",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrwCompleteLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GrwAccountLink"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "授权回来：校验 state 后与聚合发布服务同步",
+        "tags": [
+          "admin-growth-publish"
+        ]
+      }
+    },
+    "/api/admin/v1/growth/accounts/{accountId}/links/{providerCode}/connect": {
+      "post": {
+        "operationId": "growthAccountConnectLink",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "accountId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "providerCode",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwConnectLink"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "取聚合发布服务的授权链接（在新窗口打开，授权后回到社媒账号页）",
+        "tags": [
+          "admin-growth-publish"
+        ]
+      }
+    },
     "/api/admin/v1/growth/campaigns": {
       "get": {
         "operationId": "growthCampaigns",
@@ -6231,6 +6390,27 @@
         ]
       }
     },
+    "/api/admin/v1/growth/publish/status": {
+      "get": {
+        "operationId": "growthPublishStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwPublishStatus"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "社媒自动发布的开关与提供方（主用在前）",
+        "tags": [
+          "admin-growth-publish"
+        ]
+      }
+    },
     "/api/admin/v1/growth/status": {
       "get": {
         "operationId": "growthStatus",
@@ -6249,6 +6429,55 @@
         "summary": "引流开关与参数",
         "tags": [
           "admin-growth-post"
+        ]
+      }
+    },
+    "/api/admin/v1/growth/variants/{variantId}/manual-published": {
+      "post": {
+        "operationId": "growthMarkManualPublished",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "variantId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrwManualPublishedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwManualPublished"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "登记人工已发布（新账号预热期：在平台上发出后填帖子链接）",
+        "tags": [
+          "admin-growth-publish"
         ]
       }
     },
@@ -25668,6 +25897,43 @@
           }
         }
       },
+      "GrwAccountLink": {
+        "type": "object",
+        "properties": {
+          "accountRef": {
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "handle": {
+            "type": "string"
+          },
+          "lastError": {
+            "type": "string"
+          },
+          "linkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "primary": {
+            "type": "boolean"
+          },
+          "providerCode": {
+            "type": "string"
+          },
+          "providerName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
       "GrwAsset": {
         "type": "object",
         "properties": {
@@ -25746,6 +26012,29 @@
           },
           "passed": {
             "type": "boolean"
+          }
+        }
+      },
+      "GrwCompleteLinkRequest": {
+        "type": "object",
+        "properties": {
+          "accountRef": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        }
+      },
+      "GrwConnectLink": {
+        "type": "object",
+        "properties": {
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "url": {
+            "type": "string"
           }
         }
       },
@@ -25900,6 +26189,28 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "GrwManualPublished": {
+        "type": "object",
+        "properties": {
+          "externalUrl": {
+            "type": "string"
+          },
+          "publishStatus": {
+            "type": "string"
+          },
+          "variantId": {
+            "type": "string"
+          }
+        }
+      },
+      "GrwManualPublishedRequest": {
+        "type": "object",
+        "properties": {
+          "externalUrl": {
+            "type": "string"
           }
         }
       },
@@ -26088,6 +26399,26 @@
           }
         }
       },
+      "GrwPublishStatus": {
+        "type": "object",
+        "properties": {
+          "platformsEnabled": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "publishEnabled": {
+            "type": "boolean"
+          }
+        }
+      },
       "GrwRenderRequest": {
         "type": "object",
         "properties": {
@@ -26255,6 +26586,12 @@
               "$ref": "#/components/schemas/GrwAsset"
             }
           },
+          "externalPostId": {
+            "type": "string"
+          },
+          "externalUrl": {
+            "type": "string"
+          },
           "hashtags": {
             "type": "array",
             "items": {
@@ -26273,11 +26610,21 @@
           "platform": {
             "type": "string"
           },
+          "providerCode": {
+            "type": "string"
+          },
+          "publishError": {
+            "type": "string"
+          },
           "publishMode": {
             "type": "string"
           },
           "publishStatus": {
             "type": "string"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
           },
           "scheduledAt": {
             "type": "string",
