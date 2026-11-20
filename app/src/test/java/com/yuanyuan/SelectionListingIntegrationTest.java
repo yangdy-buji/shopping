@@ -339,13 +339,7 @@ class SelectionListingIntegrationTest {
         STUB.responder(SelectionListingIntegrationTest::respond);
 
         long color = catalog.saveAttribute(new CatalogAdminApi.SaveAttributeCommand(
-                null,
-                "color_" + tag,
-                "Color",
-                AttributeType.NORMAL,
-                InputType.SINGLE,
-                null,
-                List.of("White", "Black")));
+                null, "color", "Color", AttributeType.NORMAL, InputType.SINGLE, null, List.of("White", "Black")));
         long root = catalog.saveCategory(new CatalogAdminApi.SaveCategoryCommand(
                 null, 0, "Home " + tag, 1, null, null, null, List.of(), null, null));
         category = catalog.saveCategory(new CatalogAdminApi.SaveCategoryCommand(
@@ -546,7 +540,7 @@ class SelectionListingIntegrationTest {
 
     void assertSingleProduct(long decisionId) {
         ListingView v = view(decisionId);
-        assertThat(v.status()).isEqualTo("LISTED");
+        assertThat(v.status()).as(v.lastError()).isEqualTo("LISTED");
         String ref = "SEL-" + decisionId;
         assertThat(count("SELECT COUNT(*) FROM listing_submission WHERE external_ref = ?", ref))
                 .as("发品提交")
@@ -601,14 +595,14 @@ class SelectionListingIntegrationTest {
             STEP_METHODS.forEach(m -> FAIL.put(m, before));
             DecisionResult r = list(c, Money.usd("24.99"));
             long id = r.decision().decisionId();
-            assertThat(r.listing().status()).isEqualTo("FAILED");
+            assertThat(r.listing().status()).as(r.listing().lastError()).isEqualTo("FAILED");
             List<String> failedSteps = new ArrayList<>();
             ListingView v = drive(id);
             for (int i = 0; i < 30 && !v.status().equals("LISTED"); i++) {
                 v.steps().stream().filter(s -> s.status().equals("FAILED")).forEach(s -> failedSteps.add(s.step()));
                 v = drive(id);
             }
-            assertThat(FAIL).as("每个注入点都触发过").isEmpty();
+            assertThat(FAIL).as("每个注入点都触发过 " + v.lastError()).isEmpty();
             assertThat(v.steps()).allSatisfy(s -> {
                 assertThat(s.status()).isEqualTo("SUCCEEDED");
                 assertThat(s.attempt()).as(s.step()).isGreaterThanOrEqualTo(2);
@@ -704,7 +698,8 @@ class SelectionListingIntegrationTest {
                 old.attributes(),
                 true);
         decisions.retry(new RetryCommand(id, edited, OPERATOR));
-        assertThat(drive(id).status()).isEqualTo("LISTED");
+        ListingView done = drive(id);
+        assertThat(done.status()).as(done.lastError()).isEqualTo("LISTED");
         assertSingleProduct(id);
     }
 

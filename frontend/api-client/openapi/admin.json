@@ -7767,7 +7767,8 @@
                 "API",
                 "MCP",
                 "AGENT_INTERNAL",
-                "WORKBENCH"
+                "WORKBENCH",
+                "SELECTION"
               ]
             }
           },
@@ -15064,6 +15065,280 @@
         ]
       }
     },
+    "/api/admin/v1/selection/candidates/{candidateId}": {
+      "get": {
+        "operationId": "selectionCandidate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "candidateId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelWorkspace"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "候选详情：测算、过滤、AI 报告、信号证据、同主题货源对比、上架预览、最近一次决定与上架进度",
+        "tags": [
+          "admin-selection"
+        ]
+      }
+    },
+    "/api/admin/v1/selection/candidates/{candidateId}/decision": {
+      "post": {
+        "operationId": "selectionDecide",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "candidateId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelDecideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelDecisionResult"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "决策：通过并上架（按护栏校验后启动可续传流程）/ 观察（7 天后重新出现）/ 驳回（必选原因，同一主题 30 天不再推荐）",
+        "tags": [
+          "admin-selection"
+        ]
+      }
+    },
+    "/api/admin/v1/selection/candidates/{candidateId}/draft": {
+      "post": {
+        "operationId": "selectionGenerateDraft",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "candidateId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelPreview"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "生成上架文案草稿（AI 写标题、卖点、描述与类目属性；AI 不可用时以货源标题为草稿）",
+        "tags": [
+          "admin-selection"
+        ]
+      }
+    },
+    "/api/admin/v1/selection/candidates/{candidateId}/price-check": {
+      "post": {
+        "operationId": "selectionPriceCheck",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "candidateId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelPriceCheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceCheck"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "改价试算：按货源价、运费与当前成本参数重算到手成本与毛利（不落库）",
+        "tags": [
+          "admin-selection"
+        ]
+      }
+    },
+    "/api/admin/v1/selection/listings": {
+      "get": {
+        "operationId": "selectionListings",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SelListing"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "上架进度列表（最近的在前；可按状态 RUNNING / WAITING / FAILED / LISTED / ABORTED 过滤）",
+        "tags": [
+          "admin-selection"
+        ]
+      }
+    },
+    "/api/admin/v1/selection/listings/{decisionId}/flow": {
+      "get": {
+        "operationId": "selectionListingFlow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "decisionId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelListing"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "一键上架的流程进度（七步：状态、尝试次数、失败原因、等待原因）",
+        "tags": [
+          "admin-selection"
+        ]
+      }
+    },
+    "/api/admin/v1/selection/listings/{decisionId}/retry": {
+      "post": {
+        "operationId": "selectionListingRetry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "decisionId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelRetryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelListing"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "重试一键上架：从断点继续（可先改上架内容，只在发品提交被接受之前）",
+        "tags": [
+          "admin-selection"
+        ]
+      }
+    },
     "/api/admin/v1/selection/runs": {
       "get": {
         "operationId": "selectionListRuns",
@@ -15248,6 +15523,27 @@
           }
         },
         "summary": "改热度来源：启停（启用须确认合规等级；有授权合同的数据服务商须填合同编号与到期日）、权重、来源参数；版本冲突 SEL_SOURCE_VERSION_CONFLICT",
+        "tags": [
+          "admin-selection"
+        ]
+      }
+    },
+    "/api/admin/v1/selection/today": {
+      "get": {
+        "operationId": "selectionToday",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelTodayResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "今日推荐：按综合分排序（已排除上架中、观察期内、已驳回的候选），带当天流水线运行与开关状态",
         "tags": [
           "admin-selection"
         ]
@@ -24518,6 +24814,29 @@
           }
         }
       },
+      "DimensionView": {
+        "type": "object",
+        "properties": {
+          "basisArgs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "basisKey": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "score": {
+            "type": "number"
+          },
+          "weight": {
+            "type": "number"
+          }
+        }
+      },
       "DisputeAcceptRequest": {
         "type": "object",
         "properties": {
@@ -24794,6 +25113,33 @@
           }
         }
       },
+      "EvidenceView": {
+        "type": "object",
+        "properties": {
+          "bizDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "evidenceUrls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "metricType": {
+            "type": "string"
+          },
+          "sourceCode": {
+            "type": "string"
+          },
+          "strength": {
+            "type": "number"
+          },
+          "subject": {
+            "type": "string"
+          }
+        }
+      },
       "FamilyItem": {
         "type": "object",
         "properties": {
@@ -24859,6 +25205,20 @@
           },
           "taxDiff": {
             "$ref": "#/components/schemas/OrderMoney"
+          }
+        }
+      },
+      "FilterHitView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "messageKey": {
+            "type": "string"
           }
         }
       },
@@ -25012,6 +25372,38 @@
             "items": {
               "$ref": "#/components/schemas/FlowTimeoutItem"
             }
+          }
+        }
+      },
+      "FlowStepView": {
+        "type": "object",
+        "properties": {
+          "attempt": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "errorKind": {
+            "type": "string"
+          },
+          "lastError": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string"
+          },
+          "step": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "waitingFor": {
+            "type": "string"
           }
         }
       },
@@ -26583,7 +26975,8 @@
               "API",
               "MCP",
               "AGENT_INTERNAL",
-              "WORKBENCH"
+              "WORKBENCH",
+              "SELECTION"
             ]
           },
           "inReview": {
@@ -26715,7 +27108,8 @@
               "API",
               "MCP",
               "AGENT_INTERNAL",
-              "WORKBENCH"
+              "WORKBENCH",
+              "SELECTION"
             ]
           },
           "createdAt": {
@@ -27205,6 +27599,48 @@
           },
           "url": {
             "type": "string"
+          }
+        }
+      },
+      "Money": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "object",
+            "properties": {
+              "currencyCode": {
+                "type": "string"
+              },
+              "defaultFractionDigits": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "numericCode": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "numericCodeAsString": {
+                "type": "string"
+              },
+              "symbol": {
+                "type": "string"
+              }
+            }
+          },
+          "negative": {
+            "type": "boolean"
+          },
+          "positive": {
+            "type": "boolean"
+          },
+          "zero": {
+            "type": "boolean"
           }
         }
       },
@@ -29390,6 +29826,66 @@
           }
         }
       },
+      "PipelineRunView": {
+        "type": "object",
+        "properties": {
+          "attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bizDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "candidateCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "clusterMode": {
+            "type": "string"
+          },
+          "filteredCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastError": {
+            "type": "string"
+          },
+          "recommendedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reportCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "scoreVersion": {
+            "type": "string"
+          },
+          "signalCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          },
+          "step": {
+            "type": "string"
+          },
+          "topicCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PostingJson": {
         "type": "object",
         "properties": {
@@ -29596,6 +30092,44 @@
           },
           "requestId": {
             "type": "string"
+          }
+        }
+      },
+      "PriceCheck": {
+        "type": "object",
+        "properties": {
+          "cac": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "landedCost": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "marginAmount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "marginFloor": {
+            "type": "number"
+          },
+          "marginRate": {
+            "type": "number"
+          },
+          "meetsFloor": {
+            "type": "boolean"
+          },
+          "paymentFee": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "price": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "returnReserve": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "shipping": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "sourceCost": {
+            "$ref": "#/components/schemas/Money"
           }
         }
       },
@@ -33604,6 +34138,490 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "SelCandidateDetail": {
+        "type": "object",
+        "properties": {
+          "candidateId": {
+            "type": "string"
+          },
+          "costDetailJson": {
+            "type": "string"
+          },
+          "filterHits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilterHitView"
+            }
+          },
+          "lastBizDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "latest": {
+            "$ref": "#/components/schemas/SelRecommendation"
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reportJson": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "topicId": {
+            "type": "string"
+          },
+          "topicName": {
+            "type": "string"
+          },
+          "verificationJson": {
+            "type": "string"
+          }
+        }
+      },
+      "SelContent": {
+        "type": "object",
+        "properties": {
+          "attributes": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "brand": {
+            "type": "string"
+          },
+          "categoryId": {
+            "type": "string"
+          },
+          "complianceConfirmed": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "imageUrls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "SelDecideRequest": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/SelContent"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "price": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "stockCap": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SelDecision": {
+        "type": "object",
+        "properties": {
+          "aiRecommendation": {
+            "type": "string"
+          },
+          "candidateId": {
+            "type": "string"
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "decisionId": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "reasonKey": {
+            "type": "string"
+          },
+          "watchUntil": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "SelDecisionResult": {
+        "type": "object",
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/SelDecision"
+          },
+          "listing": {
+            "$ref": "#/components/schemas/SelListing"
+          }
+        }
+      },
+      "SelListing": {
+        "type": "object",
+        "properties": {
+          "bindingId": {
+            "type": "string"
+          },
+          "candidateId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "currentStep": {
+            "type": "string"
+          },
+          "decisionId": {
+            "type": "string"
+          },
+          "lastError": {
+            "type": "string"
+          },
+          "listedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "nextRetryAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "offerId": {
+            "type": "string"
+          },
+          "price": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "productId": {
+            "type": "string"
+          },
+          "sourceProductId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlowStepView"
+            }
+          },
+          "stockCap": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "submissionNo": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "SelPreview": {
+        "type": "object",
+        "properties": {
+          "categoryPath": {
+            "type": "string"
+          },
+          "complianceFlags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "content": {
+            "$ref": "#/components/schemas/SelContent"
+          },
+          "deliveryMaxDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "deliveryMinDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "draftOutcome": {
+            "type": "string"
+          },
+          "draftSource": {
+            "type": "string"
+          },
+          "maxStockCap": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "price": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "sourceImages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "stockCap": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SelPriceCheckRequest": {
+        "type": "object",
+        "properties": {
+          "price": {
+            "$ref": "#/components/schemas/Money"
+          }
+        }
+      },
+      "SelRecommendation": {
+        "type": "object",
+        "properties": {
+          "aiRecommendation": {
+            "type": "string"
+          },
+          "bizDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "candidateId": {
+            "type": "string"
+          },
+          "categoryId": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "number"
+          },
+          "dimensions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DimensionView"
+            }
+          },
+          "extProductId": {
+            "type": "string"
+          },
+          "extVariantId": {
+            "type": "string"
+          },
+          "floorPrice": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "imageUrl": {
+            "type": "string"
+          },
+          "landedCost": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "marginAmount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "marginRate": {
+            "type": "number"
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outlook": {
+            "type": "string"
+          },
+          "rank": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reportStatus": {
+            "type": "string"
+          },
+          "reportStatusKey": {
+            "type": "string"
+          },
+          "scoreVersion": {
+            "type": "string"
+          },
+          "shippingCost": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "sourceCost": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "sourceCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "suggestedPrice": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "supplierId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "topicId": {
+            "type": "string"
+          },
+          "topicName": {
+            "type": "string"
+          },
+          "total": {
+            "type": "number"
+          }
+        }
+      },
+      "SelRetryRequest": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/SelContent"
+          }
+        }
+      },
+      "SelSibling": {
+        "type": "object",
+        "properties": {
+          "candidateId": {
+            "type": "string"
+          },
+          "extProductId": {
+            "type": "string"
+          },
+          "imageUrl": {
+            "type": "string"
+          },
+          "marginRate": {
+            "type": "number"
+          },
+          "rank": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "shippingCost": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "sourceCost": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "status": {
+            "type": "string"
+          },
+          "suggestedPrice": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "supplierId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "total": {
+            "type": "number"
+          }
+        }
+      },
+      "SelTodayResponse": {
+        "type": "object",
+        "properties": {
+          "bizDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelRecommendation"
+            }
+          },
+          "listingEnabled": {
+            "type": "boolean"
+          },
+          "run": {
+            "$ref": "#/components/schemas/PipelineRunView"
+          }
+        }
+      },
+      "SelWorkspace": {
+        "type": "object",
+        "properties": {
+          "decidable": {
+            "type": "boolean"
+          },
+          "detail": {
+            "$ref": "#/components/schemas/SelCandidateDetail"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvidenceView"
+            }
+          },
+          "lastDecision": {
+            "$ref": "#/components/schemas/SelDecision"
+          },
+          "listing": {
+            "$ref": "#/components/schemas/SelListing"
+          },
+          "listingEnabled": {
+            "type": "boolean"
+          },
+          "preview": {
+            "$ref": "#/components/schemas/SelPreview"
+          },
+          "siblings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelSibling"
+            }
           }
         }
       },

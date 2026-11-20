@@ -35,7 +35,7 @@
   - **对模拟服务通过，待账号到位后复演**：YouTube Data API 项目 key（Google Cloud 建项目、开 YouTube Data API v3、建 API key，写进 secrets 文件 `SHOP_SECRET_<环境>_YOUTUBE_API_KEY` 并设 `YOUTUBE_BASE_URL` 为官方地址）到位后 dev 跑一次采集核对配额与数据；Claude key 到位后网页搜索来源跑一次（Haiku 5.5 基础版网页搜索不可用时把 `selection.websearch.model-tier` 改 STANDARD）。
   - **上线前配置**：生产打开 `selection.enabled` 前在后台确认各来源的合规等级再启用；网页搜索另开 `selection.source.websearch`（每检索式最多 3 次搜索，约 10 美元 / 千次）；选品 AI 子预算 `agent.ai.role-budget.selector` = 120。
   - **给 X2 的提示**：X2-3（STANDARD 改 Sonnet 5.5）未做，改 `agent.ai.model.standard` 缺省会动 `AiModelGatewayIntegrationTest` 两处断言，须先报告；`sel_signal.strength` 留空待归一；YouTube 的 `verify` 已在每日采集里对前 10 个主题跑（约 1,010 单位 / 天），X2 打分再验证要算进配额。
-- **X3 今日推荐与一键上架**（2026-11-19，PR #X3PR，设计变更 platform-spi #640–#655）：后台「智能选品 → 今日推荐」（推荐列表 + 上架进度）与候选详情（可编辑的上架预览、AI 上架文案、改价实时重算毛利、通过并上架 / 观察 / 驳回）。「通过并上架」是可续传的七步流程（入库 → 素材 → 发品协议 → 审核 → 绑定 → 设价 → 上架），只经各模块 api，失败从断点续；调用方类型新增 SELECTION（X3-1）；「审核须另一人」开关同样作用于发品协议（X3-2，现有测试断言未改）。开关 `selection.listing` 默认 0。
+- **X3 今日推荐与一键上架**（2026-11-19，PR #116，设计变更 platform-spi #640–#655）：后台「智能选品 → 今日推荐」（推荐列表 + 上架进度）与候选详情（可编辑的上架预览、AI 上架文案、改价实时重算毛利、通过并上架 / 观察 / 驳回）。「通过并上架」是可续传的七步流程（入库 → 素材 → 发品协议 → 审核 → 绑定 → 设价 → 上架），只经各模块 api，失败从断点续；调用方类型新增 SELECTION（X3-1）；「审核须另一人」开关同样作用于发品协议（X3-2，现有测试断言未改）。开关 `selection.listing` 默认 0。
   - **与卡不同**：动作网关（N2，PR #92）未合并，「通过并上架」为人工确认即执行，护栏在 `ListingGuards`；N2 合并后补 `ListingPublishAction`、`agt_action_policy` 与网关测试（#644）。决定状态放 `sel_decision`（#641）；不传 listingTaskId（#646）。
   - **请用户确认**：#647 一键上架的合规申报——类目要求申报时由运营确认「无需 Prop 65 警示、非危险品、不含电池」，带电或危险品走供应链后台的发品草稿。
   - **上线前配置**：打开 `selection.listing` 前打开 `agent.assets`、`agent.content-guard`（否则图片按供应商缺省授权直接用、红线只查违禁词与功效）与 `product.review.require-different-reviewer`；确认 `selection.listing.per-day`（3）、`.max-stock-cap`（50）。

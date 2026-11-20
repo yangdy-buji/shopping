@@ -5892,6 +5892,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/selection/candidates/{candidateId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 候选详情：测算、过滤、AI 报告、信号证据、同主题货源对比、上架预览、最近一次决定与上架进度 */
+        get: operations["selectionCandidate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/selection/candidates/{candidateId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 决策：通过并上架（按护栏校验后启动可续传流程）/ 观察（7 天后重新出现）/ 驳回（必选原因，同一主题 30 天不再推荐） */
+        post: operations["selectionDecide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/selection/candidates/{candidateId}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 生成上架文案草稿（AI 写标题、卖点、描述与类目属性；AI 不可用时以货源标题为草稿） */
+        post: operations["selectionGenerateDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/selection/candidates/{candidateId}/price-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 改价试算：按货源价、运费与当前成本参数重算到手成本与毛利（不落库） */
+        post: operations["selectionPriceCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/selection/listings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 上架进度列表（最近的在前；可按状态 RUNNING / WAITING / FAILED / LISTED / ABORTED 过滤） */
+        get: operations["selectionListings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/selection/listings/{decisionId}/flow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 一键上架的流程进度（七步：状态、尝试次数、失败原因、等待原因） */
+        get: operations["selectionListingFlow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/selection/listings/{decisionId}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 重试一键上架：从断点继续（可先改上架内容，只在发品提交被接受之前） */
+        post: operations["selectionListingRetry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/selection/runs": {
         parameters: {
             query?: never;
@@ -5970,6 +6089,23 @@ export interface paths {
         get?: never;
         /** 改热度来源：启停（启用须确认合规等级；有授权合同的数据服务商须填合同编号与到期日）、权重、来源参数；版本冲突 SEL_SOURCE_VERSION_CONFLICT */
         put: operations["selectionUpdateSource"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/selection/today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 今日推荐：按综合分排序（已排除上架中、观察期内、已驳回的候选），带当天流水线运行与开关状态 */
+        get: operations["selectionToday"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -9513,6 +9649,13 @@ export interface components {
             name?: string;
             timezone?: string;
         };
+        DimensionView: {
+            basisArgs?: string[];
+            basisKey?: string;
+            code?: string;
+            score?: number;
+            weight?: number;
+        };
         DisputeAcceptRequest: {
             remark?: string;
         };
@@ -9612,6 +9755,15 @@ export interface components {
             /** Format: int64 */
             total?: number;
         };
+        EvidenceView: {
+            /** Format: date */
+            bizDate?: string;
+            evidenceUrls?: string[];
+            metricType?: string;
+            sourceCode?: string;
+            strength?: number;
+            subject?: string;
+        };
         FamilyItem: {
             brandId?: string;
             brandName?: string;
@@ -9633,6 +9785,11 @@ export interface components {
             freightDiff?: components["schemas"]["OrderMoney"];
             orderNo?: string;
             taxDiff?: components["schemas"]["OrderMoney"];
+        };
+        FilterHitView: {
+            code?: string;
+            detail?: string;
+            messageKey?: string;
         };
         FlagItem: {
             description?: string;
@@ -9688,6 +9845,19 @@ export interface components {
             opsLabel?: string;
             orders?: string;
             timeouts?: components["schemas"]["FlowTimeoutItem"][];
+        };
+        FlowStepView: {
+            /** Format: int32 */
+            attempt?: number;
+            errorKind?: string;
+            lastError?: string;
+            /** Format: int32 */
+            seq?: number;
+            status?: string;
+            step?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            waitingFor?: string;
         };
         FlowTimeoutItem: {
             action?: string;
@@ -10265,7 +10435,7 @@ export interface components {
             /** Format: int64 */
             avgReviewMinutes?: number;
             /** @enum {string} */
-            clientType?: "API" | "MCP" | "AGENT_INTERNAL" | "WORKBENCH";
+            clientType?: "API" | "MCP" | "AGENT_INTERNAL" | "WORKBENCH" | "SELECTION";
             inReview?: string;
             /** Format: double */
             passRate?: number;
@@ -10309,7 +10479,7 @@ export interface components {
         ListingSubmissionItem: {
             categoryId?: string;
             /** @enum {string} */
-            clientType?: "API" | "MCP" | "AGENT_INTERNAL" | "WORKBENCH";
+            clientType?: "API" | "MCP" | "AGENT_INTERNAL" | "WORKBENCH" | "SELECTION";
             /** Format: date-time */
             createdAt?: string;
             /** Format: int32 */
@@ -10477,6 +10647,22 @@ export interface components {
             /** Format: int32 */
             sort?: number;
             url?: string;
+        };
+        Money: {
+            amount?: number;
+            currency?: {
+                currencyCode?: string;
+                /** Format: int32 */
+                defaultFractionDigits?: number;
+                displayName?: string;
+                /** Format: int32 */
+                numericCode?: number;
+                numericCodeAsString?: string;
+                symbol?: string;
+            };
+            negative?: boolean;
+            positive?: boolean;
+            zero?: boolean;
         };
         MoneyJson: {
             amount?: string;
@@ -11280,6 +11466,33 @@ export interface components {
             /** Format: int64 */
             offlinePending?: number;
         };
+        PipelineRunView: {
+            /** Format: int32 */
+            attempts?: number;
+            /** Format: date */
+            bizDate?: string;
+            /** Format: int32 */
+            candidateCount?: number;
+            clusterMode?: string;
+            /** Format: int32 */
+            filteredCount?: number;
+            /** Format: date-time */
+            finishedAt?: string;
+            lastError?: string;
+            /** Format: int32 */
+            recommendedCount?: number;
+            /** Format: int32 */
+            reportCount?: number;
+            scoreVersion?: string;
+            /** Format: int32 */
+            signalCount?: number;
+            /** Format: date-time */
+            startedAt?: string;
+            status?: string;
+            step?: string;
+            /** Format: int32 */
+            topicCount?: number;
+        };
         PostingJson: {
             accountCode?: string;
             amount?: components["schemas"]["MoneyJson"];
@@ -11344,6 +11557,19 @@ export interface components {
         PriceChangeResultResponse: {
             items?: components["schemas"]["PriceItemResultItem"][];
             requestId?: string;
+        };
+        PriceCheck: {
+            cac?: components["schemas"]["Money"];
+            landedCost?: components["schemas"]["Money"];
+            marginAmount?: components["schemas"]["Money"];
+            marginFloor?: number;
+            marginRate?: number;
+            meetsFloor?: boolean;
+            paymentFee?: components["schemas"]["Money"];
+            price?: components["schemas"]["Money"];
+            returnReserve?: components["schemas"]["Money"];
+            shipping?: components["schemas"]["Money"];
+            sourceCost?: components["schemas"]["Money"];
         };
         PriceDailyItem: {
             /** Format: date */
@@ -12733,6 +12959,172 @@ export interface components {
             value?: string;
             /** Format: int32 */
             version?: number;
+        };
+        SelCandidateDetail: {
+            candidateId?: string;
+            costDetailJson?: string;
+            filterHits?: components["schemas"]["FilterHitView"][];
+            /** Format: date */
+            lastBizDate?: string;
+            latest?: components["schemas"]["SelRecommendation"];
+            notes?: string[];
+            reportJson?: string;
+            status?: string;
+            topicId?: string;
+            topicName?: string;
+            verificationJson?: string;
+        };
+        SelContent: {
+            attributes?: {
+                [key: string]: string;
+            };
+            brand?: string;
+            categoryId?: string;
+            complianceConfirmed?: boolean;
+            description?: string;
+            features?: string[];
+            imageUrls?: string[];
+            title?: string;
+        };
+        SelDecideRequest: {
+            content?: components["schemas"]["SelContent"];
+            decision?: string;
+            note?: string;
+            price?: components["schemas"]["Money"];
+            reasonCode?: string;
+            /** Format: int32 */
+            stockCap?: number;
+        };
+        SelDecision: {
+            aiRecommendation?: string;
+            candidateId?: string;
+            /** Format: date-time */
+            decidedAt?: string;
+            decidedBy?: string;
+            decision?: string;
+            decisionId?: string;
+            note?: string;
+            reasonCode?: string;
+            reasonKey?: string;
+            /** Format: date */
+            watchUntil?: string;
+        };
+        SelDecisionResult: {
+            decision?: components["schemas"]["SelDecision"];
+            listing?: components["schemas"]["SelListing"];
+        };
+        SelListing: {
+            bindingId?: string;
+            candidateId?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            createdBy?: string;
+            currentStep?: string;
+            decisionId?: string;
+            lastError?: string;
+            /** Format: date-time */
+            listedAt?: string;
+            /** Format: date-time */
+            nextRetryAt?: string;
+            offerId?: string;
+            price?: components["schemas"]["Money"];
+            productId?: string;
+            sourceProductId?: string;
+            status?: string;
+            steps?: components["schemas"]["FlowStepView"][];
+            /** Format: int32 */
+            stockCap?: number;
+            submissionNo?: string;
+            title?: string;
+        };
+        SelPreview: {
+            categoryPath?: string;
+            complianceFlags?: string[];
+            content?: components["schemas"]["SelContent"];
+            /** Format: int32 */
+            deliveryMaxDays?: number;
+            /** Format: int32 */
+            deliveryMinDays?: number;
+            draftOutcome?: string;
+            draftSource?: string;
+            /** Format: int32 */
+            maxStockCap?: number;
+            price?: components["schemas"]["Money"];
+            sourceImages?: string[];
+            /** Format: int32 */
+            stockCap?: number;
+        };
+        SelPriceCheckRequest: {
+            price?: components["schemas"]["Money"];
+        };
+        SelRecommendation: {
+            aiRecommendation?: string;
+            /** Format: date */
+            bizDate?: string;
+            candidateId?: string;
+            categoryId?: string;
+            confidence?: number;
+            dimensions?: components["schemas"]["DimensionView"][];
+            extProductId?: string;
+            extVariantId?: string;
+            floorPrice?: components["schemas"]["Money"];
+            imageUrl?: string;
+            landedCost?: components["schemas"]["Money"];
+            marginAmount?: components["schemas"]["Money"];
+            marginRate?: number;
+            notes?: string[];
+            outlook?: string;
+            /** Format: int32 */
+            rank?: number;
+            reportStatus?: string;
+            reportStatusKey?: string;
+            scoreVersion?: string;
+            shippingCost?: components["schemas"]["Money"];
+            sourceCost?: components["schemas"]["Money"];
+            /** Format: int32 */
+            sourceCount?: number;
+            suggestedPrice?: components["schemas"]["Money"];
+            supplierId?: string;
+            title?: string;
+            topicId?: string;
+            topicName?: string;
+            total?: number;
+        };
+        SelRetryRequest: {
+            content?: components["schemas"]["SelContent"];
+        };
+        SelSibling: {
+            candidateId?: string;
+            extProductId?: string;
+            imageUrl?: string;
+            marginRate?: number;
+            /** Format: int32 */
+            rank?: number;
+            shippingCost?: components["schemas"]["Money"];
+            sourceCost?: components["schemas"]["Money"];
+            status?: string;
+            suggestedPrice?: components["schemas"]["Money"];
+            supplierId?: string;
+            title?: string;
+            total?: number;
+        };
+        SelTodayResponse: {
+            /** Format: date */
+            bizDate?: string;
+            enabled?: boolean;
+            items?: components["schemas"]["SelRecommendation"][];
+            listingEnabled?: boolean;
+            run?: components["schemas"]["PipelineRunView"];
+        };
+        SelWorkspace: {
+            decidable?: boolean;
+            detail?: components["schemas"]["SelCandidateDetail"];
+            evidence?: components["schemas"]["EvidenceView"][];
+            lastDecision?: components["schemas"]["SelDecision"];
+            listing?: components["schemas"]["SelListing"];
+            listingEnabled?: boolean;
+            preview?: components["schemas"]["SelPreview"];
+            siblings?: components["schemas"]["SelSibling"][];
         };
         SelfReportedRowResponse: {
             answer?: string;
@@ -19582,7 +19974,7 @@ export interface operations {
                 submissionNo?: string;
                 externalRef?: string;
                 status?: "SUBMITTED" | "VALIDATION_FAILED" | "IN_REVIEW" | "REJECTED" | "APPROVED" | "PUBLISHED" | "WITHDRAWN" | "SUPERSEDED";
-                clientType?: "API" | "MCP" | "AGENT_INTERNAL" | "WORKBENCH";
+                clientType?: "API" | "MCP" | "AGENT_INTERNAL" | "WORKBENCH" | "SELECTION";
                 categoryId?: string;
                 from?: string;
                 to?: string;
@@ -24019,6 +24411,177 @@ export interface operations {
             };
         };
     };
+    selectionCandidate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SelWorkspace"];
+                };
+            };
+        };
+    };
+    selectionDecide: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                candidateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelDecideRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SelDecisionResult"];
+                };
+            };
+        };
+    };
+    selectionGenerateDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SelPreview"];
+                };
+            };
+        };
+    };
+    selectionPriceCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelPriceCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PriceCheck"];
+                };
+            };
+        };
+    };
+    selectionListings: {
+        parameters: {
+            query?: {
+                status?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SelListing"][];
+                };
+            };
+        };
+    };
+    selectionListingFlow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                decisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SelListing"];
+                };
+            };
+        };
+    };
+    selectionListingRetry: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                decisionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SelRetryRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SelListing"];
+                };
+            };
+        };
+    };
     selectionListRuns: {
         parameters: {
             query?: {
@@ -24134,6 +24697,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SourceView"];
+                };
+            };
+        };
+    };
+    selectionToday: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SelTodayResponse"];
                 };
             };
         };

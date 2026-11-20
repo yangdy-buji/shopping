@@ -343,9 +343,16 @@ class ListingDraftWriter {
                         .append("]\n");
             }
         }
-        if (!c.attributes().isEmpty()) {
+        // 只写类目规格里有的属性（AI 或人填了类目没有的编码时丢掉，否则整份校验不过）
+        Map<String, String> attrs = new TreeMap<>();
+        c.attributes().forEach((code, value) -> {
+            if (in.attributeTypes().containsKey(code) && value != null && !value.isBlank()) {
+                attrs.put(code, value);
+            }
+        });
+        if (!attrs.isEmpty()) {
             y.append("attributes:\n");
-            new TreeMap<>(c.attributes()).forEach((code, value) -> {
+            attrs.forEach((code, value) -> {
                 String type = in.attributeTypes().getOrDefault(code, "string");
                 y.append("  ").append(code).append(": ");
                 if (type.endsWith("[]")) {
