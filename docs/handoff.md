@@ -10,6 +10,7 @@
 
 **当前进度**
 
+- **A8 其余事件补 bizCode**（2026-11-20，设计变更 platform-spi #68–#70，PR 待开）：#66 清单的 35 个履约事件（工单、服务方、券、凭证、轨迹与异常、退货件、拦截与延迟）末尾带 `bizCode`；取值为发货单或该子单履约单上的身份（工单表不加列；履约不能调交易 api，与任务原话“经交易 api 取”不同，#68）；服务方与凭证池告急与订单无关恒为空串。**遗留，请总控确认**：#69 买家自寄且无预付面单的退货件事件身份为空串（补齐需加列或改售后调用点）；#70 交易 OrderAdjustmentRefunded / OrderRecallRefundRequired / PaidAfterClosed / SubmitAborted 等不在 #66 清单的事件仍不带 bizCode，是否另立任务。dev 演示基线（a722378）与合并后结果见本条后续更新。
 - **GATE3 集成测试共享 Redis**（2026-11-19，PR #121，设计变更 platform-spi #388）：全量门禁 backend-verify 连续三次因 Testcontainers「Timed out waiting for container port to open」各挂一个类（Colima ssh 端口转发在大量临时端口下不稳）。app 测试的 Redis 改为整个 JVM 一个容器、每个上下文一个独立 database（`SharedContainers.redis()`，76 个类机械替换，断言未改）；Risk、RedisManagedMode、RedisSlow / RedisDownAtStartup 仍独占。所有共享容器加启动重试 3 次、就绪等待 2 分钟。一次 `verify -pl app -am` 的测试容器创建由约 104 个（redis 88）降到 21 个（redis 6，其中 1 个在 common 模块）。新测试类的写法见 app/CLAUDE.md。遗留：pub/sub 不分库（缓存失效广播会跨上下文送达，只多清一次本地缓存）。
 - **用户决定（2026-11-17）**：①问题都在上线前解决：M1–M4 不保留旧实现，M5 只在 staging 那周保留切回开关，旧实现清理（MC）提前到 12/18 冻结前；②M5 支付在 R5 合并后立即开工，与 M1–M4 并行；③第一方触点按退出制、第三方分析先同意（已加入律师清单，确认前生产开关 `analytics.touchpoint` 关闭）；④供应链接入现有链路改为同步调用。总控确认：#11 父单级事件取公共祖先；B2 缺省父优先、新行为由 shopping 配置打开（#103）。细节见 `docs/plans/platform-spi-wave3.md`、`platform-spi-wave5.md` 开头「总控决定」。
 - **律师清单新增**：第一方触点与归因按退出制（未点同意横幅的访客也记录站内来源，不给第三方）是否可行（K1，已写入 `docs/legal/review-checklist.md` Privacy Policy 一节，含隐私政策需补的披露）。

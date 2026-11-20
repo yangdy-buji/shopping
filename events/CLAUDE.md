@@ -58,7 +58,7 @@
 - 带 `bizCode` 的 38 个事件只保留规范构造器（过渡与更早的旧签名构造器都已删除），紧凑构造器 null → 空串保留（旧 JSON 仍可反序列化）；都实现 common-core 的 `BizCoded`，监听入口据此写日志 MDC `biz_code`
 - 守护 app `BizCodeConstructorGuardTest`：带 bizCode 的事件与 api record 只能有一个构造器；全仓库不得以空串字面量作为它们构造的末参（测试传真实身份，如 `self.vsmall.2c`）
 - 以后给事件加 bizCode：末尾追加、紧凑构造器归一空串、实现 `BizCoded`、一次改全调用处（不再保留过渡构造器）、旧 JSON 夹具测试
-- #33 列出的工单、券核销、轨迹异常、退货件、拦截与延迟、服务方事件暂不带 bizCode（消费方都不按身份区分，#66）
+- #33 列出的工单、券核销、轨迹异常、退货件、拦截与延迟、服务方事件 A7 暂不带 bizCode（#66），已由 A8 补齐（见下）
 
 ## 平台 SPI 计划 N1（变更 platform-spi #508）
 - `events.agent.AiBatchCompleted`（新包，发布模块 agent）：AI 批量批次结束；bizNo = 平台批次 id，带 purpose（调用方的用途标记）、skill、成功 / 失败条数、bizCode（实现 `BizCoded`）；不带提示词与输出，调用方据 purpose 认领后经 `AiCompletionApi.batchResults` 取结果。一期无消费方（N3、AI1 起使用）
@@ -75,3 +75,9 @@
 
 ## 平台 SPI 计划 G3（变更 platform-spi #740 起）
 - `events.growth.PostPublishFailed`：社媒帖子变体发布失败、不再自动重试（bizNo = 变体 id；postId、variantId、platform、reasonCode、bizCode），只有 growth 构造。一期没有订阅方（N2 收件箱合并后接通知，G4 报表可用）
+
+## 平台 SPI 计划 A8（变更 platform-spi #68–#70）
+- `events.fulfillment` 其余 35 个事件末尾追加 `String bizCode`、实现 `BizCoded`（做法同 A7：紧凑构造器 null → 空串、只有规范构造器）：WorkOrder* 11 个、ProviderLicenseExpiring、ProviderSuspended、VoucherRedeemed / RedemptionReversed / Expiring / Expired、CredentialViewed、CredentialPoolLow、PackageLost / Recovered / ReturnedToSender / TrackingRecovered、LogisticsException、TrackingNotActivated、ShipmentPickedUp、ReturnShipmentScanned / Signed / Exception、ReturnToSenderReceived、InterceptResult、ShipmentDelayed、ShipmentCancelRequired、DelayNoticeSent（删除了原 11 参构造器）、DelayNoticeResponded
+- 值是子单身份；Provider*、CredentialPoolLow 与订单无关恒为空串；买家自寄且无预付面单的 ReturnShipment* 为空串（#69）
+- 旧格式夹具 `app/src/test/resources/events/pre-biz-code/`（19 种取自 dev，16 种按改动前字段手写），测试 `FulfillmentAftersaleBizCodeIntegrationTest#a8EventsRegisteredBeforeBizCodeStillDeserialize`
+- 仍不带 bizCode 的（不在 #66 清单）：trade 的 OrderAdjustmentRefunded、OrderRecallRefundRequired、PaidAfterClosed、SubmitAborted、CartItemAdded / Removed，inventory、promotion、product、user、config、search 的事件（#70）
