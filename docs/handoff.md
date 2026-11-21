@@ -10,7 +10,7 @@
 
 **当前进度**
 
-- **AGW 选品与引流接入动作网关**（2026-11-21，设计变更 platform-spi #536–#544，PR 待开）：「通过并上架」、复盘采纳下架、帖子提交审核与审核通过、恢复可售的重新排期、发布失败提示都经动作网关与「待我处理」（`listing.publish` / `listing.delist` / `post.publish` / `post.resume` 为 L1，`post.variant.retry` 为 L0 只建议；`listing.retitle` 已登记）。sys_config 三项上限迁到策略 limits（`perDay` 3、`maxStockCap` 50、`perProductPerWeek` 1）。**开关 `agent.gateway` 关闭时（dev / 生产缺省）一键上架按钮置灰、采纳下架与帖子提交审核会提示网关未开启**——要用这些功能须先在后台功能开关里打开 `agent.gateway`。
+- **AGW 选品与引流接入动作网关**（2026-11-21，设计变更 platform-spi #536–#544，PR #140）：「通过并上架」、复盘采纳下架、帖子提交审核与审核通过、恢复可售的重新排期、发布失败提示都经动作网关与「待我处理」（`listing.publish` / `listing.delist` / `post.publish` / `post.resume` 为 L1，`post.variant.retry` 为 L0 只建议；`listing.retitle` 已登记）。sys_config 三项上限迁到策略 limits（`perDay` 3、`maxStockCap` 50、`perProductPerWeek` 1）。**开关 `agent.gateway` 关闭时（dev / 生产缺省）一键上架按钮置灰、采纳下架与帖子提交审核会提示网关未开启**——要用这些功能须先在后台功能开关里打开 `agent.gateway`。
   - **需要你决定**：复盘采纳「调整」（改标题 / 主图）是否也改为进收件箱再执行——要改 X4 `adjustSubmitsEditSuggestion` 的断言（现为采纳后立即 DONE），#538。
   - **复演提示**：之前 G2–G4、X3、X4 的 dev 核对脚本（`~/.cache/shop-spi/tmp/{G2,G3,G4}/devcheck.py` 等）直接调提交审核 / 一键上架 / 采纳下架，现在须先打开 `agent.gateway`，且提交后要在「待我处理」批准（帖子页「审核通过」即批准同一条目）。仓库内 `scripts/` 的演示与 E2E 脚本不调这些接口。
   - **遗留（给 AI1）**：在「待我处理」驳回帖子审核后帖子仍停在审核中，需到帖子页驳回再重新提交（收件箱没有驳回事件，#544）。
