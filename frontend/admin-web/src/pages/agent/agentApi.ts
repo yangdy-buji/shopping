@@ -16,8 +16,36 @@ const base = "/api/admin/v1/agent";
 
 export type AssetQuery = { source?: string; status?: string; scope?: string; page: number; size: number };
 
+export type InboxItem = S["InboxItemView"];
+export type InboxPageResult = S["AgentInboxPage"];
+export type BatchApproveItem = S["AgentBatchApproveItem"];
+export type PolicyNode = S["PolicyNodeView"];
+export type ActionItem = S["AgentActionItem"];
+export type Switches = S["AgentSwitches"];
+export type SubmitResult = S["ActionSubmitResult"];
+
+const inbox = "/api/admin/v1/agent/inbox";
+const policies = "/api/admin/v1/agent/policies";
+const enc = encodeURIComponent;
+/** 生成的类型里字段都是可选的；这些值来自列表，缺失时按空值传给后端（返回 4xx）。 */
+type Id = number | undefined;
+type Code = string | undefined;
+
+export type InboxQuery = { status?: string; type?: string; page?: number; size?: number };
+
+function query(q: InboxQuery): string {
+  const p = new URLSearchParams();
+  if (q.status) p.set("status", q.status);
+  if (q.type) p.set("type", q.type);
+  p.set("page", String(q.page ?? 1));
+  p.set("size", String(q.size ?? 20));
+  return p.toString();
+}
+
 /**
  * 公共素材库与内容红线检查（平台 SPI 计划 G1，变更 platform-spi #700–#719）：权限 agent:asset；改授权带 Idempotency-Key（后端写审计）。
+ *
+ * AI 动作网关（平台 SPI 计划 N2，变更 platform-spi #520–#539）：收件箱「待我处理」（agent:inbox）与「自动化级别」（agent:policy）。
  */
 export const agentApi = {
   assets: (q: AssetQuery) => {
@@ -35,4 +63,33 @@ export const agentApi = {
       idempotencyKey: newIdempotencyKey(),
     }),
   contentCheck: (text: string) => request<ContentCheck>(`${base}/content-check`, { method: "POST", body: { text } }),
+
+  inbox: (q: InboxQuery) => request<InboxPageResult>(`${inbox}?${query(q)}`),
+  approve: (id: Id) => request<InboxItem>(`${inbox}/${id}/approve`, { method: "POST", body: {} }),
+  approveWithEdit: (id: Id, inputJson: string) =>
+    request<InboxItem>(`${inbox}/${id}/approve-with-edit`, { method: "POST", body: { inputJson } }),
+  reject: (id: Id, reason: string, note?: string) =>
+    request<InboxItem>(`${inbox}/${id}/reject`, { method: "POST", body: { reason, note } }),
+  batchApprove: (itemIds: number[]) =>
+    request<BatchApproveItem[]>(`${inbox}/batch-approve`, { method: "POST", body: { itemIds } }),
+  rollback: (runId: Id) => request<InboxItem>(`${inbox}/runs/${runId}/rollback`, { method: "POST", body: {} }),
+
+  actions: () => request<ActionItem[]>(`${policies}/actions`),
+  tree: (actionCode: string) => request<PolicyNode[]>(`${policies}?actionCode=${enc(actionCode)}`),
+  setPolicy: (body: {
+    actionCode: Code;
+    bizCode: Code;
+    level: string;
+    limits: Record<string, number>;
+    shadow: boolean;
+    version?: number;
+    reason?: string;
+  }) => request(`${policies}`, { method: "PUT", body }),
+  removePolicy: (actionCode: string, bizCode: Code, version: Id, reason?: string) =>
+    request(`${policies}/remove`, { method: "POST", body: { actionCode, bizCode, version, reason } }),
+  switches: () => request<Switches>(`${policies}/switches`),
+  setSuggestOnly: (enabled: boolean, version: Id, reason?: string) =>
+    request<Switches>(`${policies}/suggest-only`, { method: "POST", body: { enabled, version, confirm: true, reason } }),
+  submit: (body: { actionCode: Code; bizCode: string; inputJson: string; evidence?: string }, idempotencyKey: string) =>
+    request<SubmitResult>(`${policies}/submit`, { method: "POST", body, idempotencyKey }),
 };

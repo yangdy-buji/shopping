@@ -1,9 +1,9 @@
 # agent — AI 智能体底座
 
-> 规格：AI 自动化页（`docs/design/01-总纲/21-AI 驱动的全链路自动化.md`）「智能体架构 → 组成」「护栏」「成本」；评审页 A9 与模块命名表（预算、审计留平台侧）；计划 `docs/plans/platform-spi-wave3.md` N1（N2、N3 在本模块继续）；设计变更 `docs/design-changes/platform-spi.md` #504–#512。
+> 规格：AI 自动化页（`docs/design/01-总纲/21-AI 驱动的全链路自动化.md`）「智能体架构 → 组成」「护栏」「成本」；评审页 A9 与模块命名表（预算、审计留平台侧）；计划 `docs/plans/platform-spi-wave3.md` N1（N2、N3 在本模块继续）；设计变更 `docs/design-changes/platform-spi.md` #504–#512（N1）、#520–#534（N2）。
 
 ## 职责
-N1：平台唯一的 AI 调用入口 `AiModelGateway`（开关、提示词版本、个人信息守卫、月预算与角色子预算、审计、结构化输出校验、批量）。N2 起加动作网关、收件箱，N3 加读工具与日报。AI 模型经 SPI（契约 `shop-spi-ai`）调用，接入包 `plugins/shop-plugin-ai-claude` 不在平台 classpath。
+N1：平台唯一的 AI 调用入口 `AiModelGateway`（开关、提示词版本、个人信息守卫、月预算与角色子预算、审计、结构化输出校验、批量）。N2：AI 写操作的唯一入口动作网关 `ActionGateway`（动作 × 业务身份的级别与限额、幂等、试运行、回滚句柄、影子模式、总开关）与收件箱 `AgentInboxService`；N3 加读工具与日报。AI 模型经 SPI（契约 `shop-spi-ai`）调用，接入包 `plugins/shop-plugin-ai-claude` 不在平台 classpath。
 
 ## 对外（`com.yuanyuan.agent.api`）
 - `AiCompletionApi`：`complete(AiCallCommand) → AiCallResult`；`submitBatch(AiBatchCommand) → 平台批次 id`；`batchResults(批次 id) → List<AiBatchItemResult>`（按 customId 对应）。不要在事务里调用。
@@ -11,27 +11,60 @@ N1：平台唯一的 AI 调用入口 `AiModelGateway`（开关、提示词版本
 - 服务端工具（X1-1，platform-spi #603）：`AiCallCommand.serverTools`（`AiServerTool(WEB_SEARCH / WEB_FETCH, maxUses, allowedDomains)`），`AiCallResult.citations`（`AiCitation`）与 `webSearchRequests`；N1 的构造器保留。提供方没声明 SERVER_TOOLS 时 `AGT_AI_UNAVAILABLE`。预检加「次数上限 × 单价」，花费加「搜索次数 × `agent.ai.price.web-search`（美元 / 千次，缺省 10）」，并入 `cost_usd`。
 - 错误 `AgentError`（前缀 AGT_，资源 key 中英文）：`AGT_AI_DISABLED`、`AGT_AI_BUDGET_EXHAUSTED`（「AI 本月额度已用完」）、`AGT_PII_IN_PROMPT`（details：variable、kind）、`AGT_PROMPT_NOT_FOUND`、`AGT_PROMPT_VARIABLE_MISSING`、`AGT_AI_UNAVAILABLE`、`AGT_AI_BATCH_NOT_FOUND`、`AGT_AI_BATCH_NOT_ENDED`。调用方据此降级。
 - 事件 `events.agent.AiBatchCompleted`（bizNo = 批次 id，带 purpose、skill、成功 / 失败条数、bizCode；不带提示词与输出）。
+- N2 `ActionGatewayApi.submit(ActionRequest)`（actionCode、BizContext、inputJson、source `ROLE:<角色>` / `USER:<员工 id>`、evidence、aiCallId、idempotencyKey、taintedInput）→ `ActionSubmitResult`（runId、status、inboxItemId、level、policyLevel、levelSource、flags、errors、duplicate）。
+- N2 `InboxApi`：list / get / approve / approveWithEdit / reject（`RejectReason`）/ batchApprove / rollback(runId)；审计由调用方（web-admin）同事务记。
+- N2 `ActionPolicyAdminApi`：tree(actionCode)（身份树上本身配置与生效策略、来源）/ set / remove；`ActionRegistry`：get / list。
+- N2 动作契约 `AgentAction<I, O>`（validate、dryRun、execute(幂等键, operatorId)、rollbackHandle、rollback）与 `LimitSpec` / `LimitKind` / `RiskProfile` / `DryRunResult` / `RollbackHandle` / `ValidationResult` / `ActionLevel`。
+- N2 错误：`AGT_GATEWAY_DISABLED`、`AGT_ACTION_NOT_FOUND`、`AGT_ACTION_INVALID_INPUT`、`AGT_ACTION_RUN_NOT_FOUND`、`AGT_INBOX_ITEM_NOT_FOUND`、`AGT_INBOX_NOT_EXECUTABLE`、`AGT_INBOX_ALREADY_DECIDED`、`AGT_ROLLBACK_NOT_AVAILABLE`、`AGT_ROLLBACK_CONFLICT`、`AGT_POLICY_INVALID`、`AGT_POLICY_VERSION_CONFLICT`。
+- N2 事件 `events.agent.ActionExecuted`、`ActionRolledBack`、`InboxItemCreated`（不带输入与依据原文）。
+
+## 动作网关（N2，`application.ActionGateway` / `AgentInboxService` / `ActionPolicyService` / `ShadowRecorder`）
+开关 `agent.gateway`（关即 AGT_GATEWAY_DISABLED）→ 幂等（`agt_action_run.idempotency_key` 唯一，重复返回首次结果）→ 解析输入、`validate`（不过记 REJECTED，不进收件箱）→ `dryRun` → 策略（`domain.ActionPolicyResolver`：沿身份链取第一条，级别、限额、影子整条继承，不按键合并；都没有为 L0）→ 总开关 `agent.suggest-only`（一律 L0，标 KILL_SWITCH）→ `taintedInput` 不高于 L1（TAINTED）→ L0 收件箱 SUGGESTION；L1 收件箱 PREPARED；L2 / L3 限额（`domain.LimitCheck` + `agt_action_counter` 条件累加；业务日、业务周按洛杉矶，周从周一起）超了降 L1（OVER_LIMIT），影子模式记 SHADOWED 并按 L1 进收件箱（SHADOW），否则同一事务执行、记回滚句柄、收件箱写 EXECUTED 通知、发 ActionExecuted；执行抛错整体回滚后另起事务按 L1 进收件箱（EXECUTION_FAILED）。
+收件箱：批准以条件更新（PENDING + version）占住条目，再校验、执行（幂等键 `agent:<runId>:exec`）、记 EXECUTED 同一事务；撤销对任何有句柄的 EXECUTED 记录（自动的与人批准的）条件更新 ROLLED_BACK 后调 `rollback`（键 `agent:<runId>:rollback`）。影子记录被人处理时 `ShadowRecorder` 记 AGREE / DISAGREE。
+示例动作 `application.actions.ProductTitleAction`（`product.title.update`）：经 `CatalogAdminApi.getProduct` → `saveProduct`（只换标题、带版本、媒体与详情不传），等同运营在编辑页改标题；限额键 perDay、perProductPerWeek；撤销时当前标题已不是本动作写入的即 AGT_ROLLBACK_CONFLICT。
+
+## 接入动作网关（给 G2 #714、X3 #644、X4 #668、G3 post.publish、AI1 等后续任务）
+**动作放在哪（W4-2，计划 `docs/plans/platform-spi-wave4.md` 总结论 4）**：已依赖 `agent :: api` 的业务模块（selection、growth 及以后同类）在**本模块**的 `application/actions/` 实现 `com.yuanyuan.agent.api.AgentAction`（Spring bean，包内可见即可），agent 的 `ActionCatalog` 按接口收集全部 bean，agent 不依赖这些模块（否则 agent → selection → agent 成环）；其余动作（改价、客服、售后、评价、供应链工单）放 agent 的 `application/actions/`，agent 单向依赖对方 api（新依赖要加进 `package-info` 的 `allowedDependencies` 与 pom）。动作编码全局唯一（重复启动失败）。
+**写一个动作**：
+- `code()` 用 `<领域>.<对象>.<动作>`（如 `listing.publish`、`listing.delist`、`listing.retitle`、`post.publish`）；`inputType()` 是可 JSON 往返的 record，只放内部 id 与业务字段（不放个人信息、不放大段外部原文）。
+- `limits()`：`new LimitSpec(Map.of("perDay", LimitKind.COUNT_PER_DAY, "perProductPerWeek", LimitKind.COUNT_PER_TARGET_PER_WEEK, …))`；只有这里列出的键能写进策略。按对象计数的键以 `dryRun().target()`（如 `product:123`、`account:7`）为对象；金额 / 幅度键取 `dryRun().amount()` / `magnitude()`。「每账号每天 N 次」这类按对象按天的限额目前没有对应 `LimitKind`，先用 `COUNT_PER_DAY` + 在 `validate` 里自查，或在本模块加 `LimitKind` 时同步改 `domain.LimitCheck` 与 `LimitCheckTest`。
+- `risk()`：风险四问 `new RiskProfile(irreversible, money, buyerVisible, legal)`；有一项为高起始级别不超过 L1。`irreversible = false` 才算可回滚，须让 `rollbackHandle(output)` 返回句柄。
+- `validate(input, biz)`：业务护栏（代码重算数字、对象存在、状态允许），返回原因码；提交时与人批准时各跑一次（批准时不过 → 条目不执行，返回 `AGT_ACTION_INVALID_INPUT`）。X3 的 `ListingGuards`、X4 的 `ReviewActionExecutor` 护栏、G2 的 `PostChecks` 就放这里复用。
+- `dryRun(input)`：不改数据，给出 target、一句话 summary（收件箱「预期影响」，不含个人信息）与 details。
+- `execute(input, idempotencyKey, operatorId)`：在网关 / 收件箱的事务里调用（与 `agt_action_run` 状态同一事务），须按 `idempotencyKey` 幂等（批准用 `agent:<runId>:exec`）；`operatorId` 为批准人员工 id，自动执行为 0。委托本模块现有的应用服务（如 `PostReviewService.approve`、`OfferSellerApi.offShelf`），不要另写一套写逻辑。抛异常：L2 / L3 自动执行时整体回滚并转 L1 进收件箱（EXECUTION_FAILED）；人批准时异常原样抛给后台。
+- `rollback(handle, idempotencyKey, operatorId)`：对象在执行后又被改过时抛 `AGT_ROLLBACK_CONFLICT`（`AgentError`），不覆盖别人的修改。
+**起始级别迁移**：表 `agt_action_policy` 归 agent，所以由接入任务在自己的 PR 里加 `db/migration/V{领号}__agent__<动作>_policy.sql`（模块段写 `agent`，table-owners 才通过），写法：
+```sql
+INSERT INTO agt_action_policy (id, action_code, biz_code, level, limits, shadow, changed_by, changed_at, version, created_at) VALUES
+(<id>, 'listing.publish', 'self.vsmall.2c', 'L1', JSON_OBJECT('perDay', 3, 'maxStockCap', 50), 0, 0, UTC_TIMESTAMP(3), 0, UTC_TIMESTAMP(3))
+ON DUPLICATE KEY UPDATE id = id;
+```
+`id` 用小整数（雪花 id 远大于它，不会撞），已用 / 预留：1 `product.title.update`、2 `listing.publish`、3 `listing.delist`、4 `listing.retitle`、5 `post.publish`，新动作从 6 往后取并在此登记。`ON DUPLICATE KEY UPDATE id = id` 让管理员在后台先配过的策略不被覆盖。limits 的键必须在该动作 `limits()` 里；原来放 sys_config 的上限（如 `selection.listing.per-day`）迁到 limits 后删掉 sys_config 读法。`agt_action_def` 不用迁移，启动时自动登记。
+**提交**：`actionGatewayApi.submit(new ActionRequest(code, biz, inputJson, "ROLE:<角色>" 或 "USER:<员工 id>", evidence, aiCallId, idempotencyKey, taintedInput))`；`idempotencyKey` 用业务键（如 `listing.publish:<candidateId>`），重复提交返回首次结果（`duplicate = true`）；读过外部文本（网页、买家留言、供应商返回）的任务 `taintedInput = true`（最高 L1）。看 `status`：REJECTED（`errors` 为原因码，提示给人）/ SUGGESTED / PENDING（进了收件箱，`inboxItemId`）/ SHADOWED / EXECUTED。开关 `agent.gateway` 关闭时抛 `AGT_GATEWAY_DISABLED`：调用方按钮置灰或提示，**不得绕过网关直接执行**。人在后台点按钮也走网关（来源 `USER:<id>`），批准在「待我处理」完成；需要「人确认即执行」的入口应把该身份的策略配成 L2，而不是绕开。
+**测试**：app 集成测试里打开开关 `agent.gateway`，提交后断言 `status` 与收件箱条目，再经 `InboxApi.approve(itemId, operatorId)` 断言生效（参照 `ActionGatewayIntegrationTest#l1GoesToInboxThenApplies`）；Redis 用 `SharedContainers.redis()`。
 
 ## 流程（`application.AiModelGateway`）
 开关 `agent.ai`（关即 AGT_AI_DISABLED，不记审计）→ 提示词（`PromptRegistry`：classpath `prompts/<code>/v<n>.md` + `agt_prompt` 登记的 SHA-256，不一致拒绝）→ 个人信息守卫（`domain.PiiGuard`：变量名为姓名 / 邮箱 / 电话 / 地址 / 完整邮编，或值里有邮箱、美国电话、卡号、街道地址；键名以 id / no / number 结尾的纯数字不查电话与卡号；**姓名只能按变量名拦**）→ 渲染（`{{变量}}`，`=== user ===` 分隔系统提示与用户消息）→ 预算预检（`AiBudget`：本月累计 + 输入预估 > 上限即拒绝，TOTAL 与 `ROLE:<角色>`）→ 事务外 `SpiInvoker.provider(AiModelProvider.class, biz).execute(...)`（模型名取 sys_config 档位，系统提示要缓存）→ 按实际作答模型计价（`AiPricing`，单价缺失按已知最高价 + WARN）→ 累加预算（条件更新 + 重试）→ 判定（拒答 REFUSED；max_tokens 或 schema 不符 INVALID_OUTPUT；`domain.JsonSubsetSchema` 是结构化输出常用子集的校验器，平台不加第三方 JSON Schema 库）→ 审计。被拦、超预算、提供方失败也各记一行审计。
 批量：提交时同样守卫与预检（预估 × `agent.ai.batch-discount`），写 `agt_ai_batch` 与每条一行 PENDING 审计；任务 `agent.ai-batch-poll`（worker，每 5 分钟，ShedLock，每轮 ≤ 20 个）查状态，结束后取结果、逐条写审计与花费、与批次状态同一事务发 `AiBatchCompleted`（条件更新防重复）；不看开关（已提交的批次已计费）。
 
 ## 数据（V202612229310，table-owners `agent:`）
-素材库另有 `agt_asset`、`agt_asset_usage`（V202612229344）、`agt_asset_rehost`（V202612229358，G1b）。`agt_prompt`、`agt_ai_call`（只存模型、提示词版本、输入 / 输出 SHA-256、用量、花费、结果；保留 13 个月，任务 `agent.ai-call-purge` 每月 1 日洛杉矶 04:53）、`agt_ai_budget_month`（`month` 洛杉矶业务月、`scope`）、`agt_ai_batch`。
+N2（V202612229378）：`agt_action_def`（启动时登记）、`agt_action_policy`（预置 product.title.update 在 self.vsmall.2c 上 L1、perDay 20、perProductPerWeek 1）、`agt_action_run`、`agt_inbox_item`、`agt_action_counter`。素材库另有 `agt_asset`、`agt_asset_usage`（V202612229344）、`agt_asset_rehost`（V202612229358，G1b）。`agt_prompt`、`agt_ai_call`（只存模型、提示词版本、输入 / 输出 SHA-256、用量、花费、结果；保留 13 个月，任务 `agent.ai-call-purge` 每月 1 日洛杉矶 04:53）、`agt_ai_budget_month`（`month` 洛杉矶业务月、`scope`）、`agt_ai_batch`。
 
 ## 配置
-开关 `agent.ai`（默认 0，V202612229311）；sys_config `agent.ai.model.standard`（缺省 `claude-sonnet-5-5`，总控决定 X2-3，V202612229349；复杂分析可显式指定 Opus）/ `.light`（`claude-haiku-5-5`）、`agent.ai.monthly-budget-usd`（200）、`agent.ai.role-budget.<角色>`（不配不限）、`agent.ai.batch-discount`（0.5）、`agent.ai.price.<模型>.{input,output,cache_read,cache_write}`、`agent.ai.price.web-search` / `.web-fetch`（X1-1）；`agent.ai.role-budget.selector` 120（X1，用户决定）。selection 的提示词：`trend-discover`、`trend-verify`（X1）、`selection-cluster`、`selection-rerank`、`selection-brand-screen`、`selection-analysis`（X2，V202612229350）。growth 的提示词：`growth-creative`（G2，V202612229361，正文在 `modules/growth/src/main/resources/prompts/`）。AI 提供方绑定在 application.yml 根身份 `2c`（`capabilities.ai.providers: [claude]`，连接 `anthropic-main`）。
+开关 `agent.gateway`、`agent.suggest-only`（N2，均默认 0，V202612229379）；开关 `agent.ai`（默认 0，V202612229311）；sys_config `agent.ai.model.standard`（缺省 `claude-sonnet-5-5`，总控决定 X2-3，V202612229349；复杂分析可显式指定 Opus）/ `.light`（`claude-haiku-5-5`）、`agent.ai.monthly-budget-usd`（200）、`agent.ai.role-budget.<角色>`（不配不限）、`agent.ai.batch-discount`（0.5）、`agent.ai.price.<模型>.{input,output,cache_read,cache_write}`、`agent.ai.price.web-search` / `.web-fetch`（X1-1）；`agent.ai.role-budget.selector` 120（X1，用户决定）。selection 的提示词：`trend-discover`、`trend-verify`（X1）、`selection-cluster`、`selection-rerank`、`selection-brand-screen`、`selection-analysis`（X2，V202612229350）。growth 的提示词：`growth-creative`（G2，V202612229361，正文在 `modules/growth/src/main/resources/prompts/`）。AI 提供方绑定在 application.yml 根身份 `2c`（`capabilities.ai.providers: [claude]`，连接 `anthropic-main`）。
 
 ## 依赖
-shop-common、shop-events、shop-spi-runtime、shop-spi-ai、product（G1）、spring-boot-starter-jackson、shedlock；Modulith `allowedDependencies = {"config :: api", "product :: api"}`（config 给 N2；product 给 G1 的内容红线检查，N2 的示例动作也用，写法与 N2 分支相同）。
+shop-common、shop-events、shop-spi-runtime、shop-spi-ai、platform-config（N2：BizIdentityApi）、product（G1 内容红线、N2 示例动作）、spring-boot-starter-jackson、shedlock；Modulith `allowedDependencies = {"config :: api", "product :: api"}`。web-admin 经 `agent :: api` 提供「待我处理」与「自动化级别」（权限 agent:inbox、agent:policy）以及素材库（agent:asset）。业务模块自己实现的动作（W4-2）不让 agent 依赖它们：`ActionCatalog` 只按 `AgentAction` 接口收集 bean。
 
 ## 测试
-单测 `PiiGuardTest`、`PromptTemplateTest`、`JsonSubsetSchemaTest`、`AiPricingTest`；app `AiModelGatewayIntegrationTest`（开关、审计、四类个人信息、超预算、拒答与输出不合法、提供方故障、轻任务档、批量）、`AiPackageIntegrationTest`（包从 zip 加载）。测试提示词在 app `src/test/resources/prompts/n1-test/v1.md`，`agt_prompt` 行由测试插入。
+N2：单测 `ActionPolicyResolverTest`、`LimitCheckTest`；app `ActionGatewayIntegrationTest`（L1 批准生效、L2 限额内生效与撤销、超限额、总开关、子身份继承、幂等、影子模式、校验与外部文本、修改后批准 / 驳回 / 撤销冲突 / 批量、自动执行失败、HTTP 权限与审计）。
+N1：单测 `PiiGuardTest`、`PromptTemplateTest`、`JsonSubsetSchemaTest`、`AiPricingTest`；app `AiModelGatewayIntegrationTest`（开关、审计、四类个人信息、超预算、拒答与输出不合法、提供方故障、轻任务档、批量）、`AiPackageIntegrationTest`（包从 zip 加载）。测试提示词在 app `src/test/resources/prompts/n1-test/v1.md`，`agt_prompt` 行由测试插入。
 
 ## 规则
 - 其他模块只经 `AiCompletionApi` 使用 AI（ArchUnit「AI 模型只经 agent 模块调用」）；变量只放内部 id、状态、金额、州、邮编前 3 位。
 - 新提示词：文件放调用模块的 `src/main/resources/prompts/<code>/v<n>.md`（`PromptRegistry` 按 classpath 读，selection 的 `trend-discover`、`trend-verify` 在 selection 模块，X1），用 `__agent__` 迁移登记版本与 SHA-256；改正文必须升版本。
 - 日志不打印提示词、变量值与输出。
+- AI 写操作一律做成 `AgentAction` 经 `ActionGatewayApi` 提交，不直接调其他模块的写接口；动作输入只放内部 id 与业务字段；新动作须定风险四问与限额键，起始级别用 `__agent__` 迁移预置（风险有一项高的不超过 L1）。
 
 ## 素材库与内容红线（平台 SPI 计划 G1，变更 platform-spi #700–#709）
 规格：引流页「AI 内容生成、人工编辑与审核」「模块与数据表」；评审页 A8；计划 `docs/plans/platform-spi-wave4.md` G1（总控决定：律师待办 G1-2，货源图片默认只许站内）。

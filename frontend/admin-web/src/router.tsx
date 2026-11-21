@@ -81,6 +81,8 @@ import { CandidateDetailPage } from "./pages/selection/CandidateDetailPage";
 import { ReviewsPage } from "./pages/selection/ReviewsPage";
 import { TodayPage } from "./pages/selection/TodayPage";
 import { TrendSourcesPage } from "./pages/selection/TrendSourcesPage";
+import { InboxPage } from "./pages/agent/InboxPage";
+import { PoliciesPage } from "./pages/agent/PoliciesPage";
 import { JobsPage } from "./pages/system/JobsPage";
 import { NotificationTemplatesPage } from "./pages/system/NotificationTemplatesPage";
 
@@ -143,6 +145,8 @@ export const router = createBrowserRouter([
       { path: "growth/posts/performance", element: <PostPerformancePage /> },
       { path: "growth/accounts/:accountId/bio", element: <GrowthBioPage /> },
       { path: "growth/campaigns", element: <GrowthCampaignsPage /> },
+      { path: "platform/automation", element: <PoliciesPage /> },
+      { path: "agent/inbox", element: <InboxPage /> },
       { path: "cms/help", element: <HelpPagesPage /> },
       { path: "notification/templates", element: <NotificationTemplatesPage /> },
       { path: "notification/send-log", element: <SendLogPage /> },

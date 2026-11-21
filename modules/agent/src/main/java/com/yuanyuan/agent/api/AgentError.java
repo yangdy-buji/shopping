@@ -28,7 +28,32 @@ public enum AgentError implements ErrorCode {
     /** 素材已被他人修改（条件更新冲突），请刷新后重试。 */
     AGT_ASSET_VERSION_CONFLICT(ErrorCategory.CONFLICT, "The asset was changed by someone else. Refresh and try again."),
     /** 内容检查的文本为空或过长。 */
-    AGT_CONTENT_INVALID(ErrorCategory.INVALID_ARGUMENT, "The text to check is empty or too long.");
+    AGT_CONTENT_INVALID(ErrorCategory.INVALID_ARGUMENT, "The text to check is empty or too long."),
+    // ---- 平台 SPI 计划 N2：动作网关与收件箱（设计变更 platform-spi #520–#539） ----
+    /** 开关 agent.gateway 关闭：AI 写操作一律拒绝。 */
+    AGT_GATEWAY_DISABLED(ErrorCategory.UNAVAILABLE, "AI actions are turned off."),
+    /** 动作编码未登记。 */
+    AGT_ACTION_NOT_FOUND(ErrorCategory.NOT_FOUND, "The AI action was not found."),
+    /** 动作输入不合法或规则校验不通过（details.errors 为原因码）。 */
+    AGT_ACTION_INVALID_INPUT(ErrorCategory.INVALID_ARGUMENT, "The AI action input is not valid."),
+    /** 动作记录不存在。 */
+    AGT_ACTION_RUN_NOT_FOUND(ErrorCategory.NOT_FOUND, "The AI action record was not found."),
+    /** 收件箱条目不存在。 */
+    AGT_INBOX_ITEM_NOT_FOUND(ErrorCategory.NOT_FOUND, "The inbox item was not found."),
+    /** 只建议的条目不能批准执行。 */
+    AGT_INBOX_NOT_EXECUTABLE(
+            ErrorCategory.BUSINESS_RULE, "This suggestion can't be approved here. Make the change yourself."),
+    /** 条目已经处理过（或被别人同时处理）。 */
+    AGT_INBOX_ALREADY_DECIDED(ErrorCategory.CONFLICT, "This item has already been handled."),
+    /** 动作未生效、已撤销或不可回滚。 */
+    AGT_ROLLBACK_NOT_AVAILABLE(ErrorCategory.CONFLICT, "This action can't be undone."),
+    /** 对象在动作生效后又被改过，撤销会覆盖别人的修改。 */
+    AGT_ROLLBACK_CONFLICT(ErrorCategory.CONFLICT, "The item was changed after this action. Undo it by hand."),
+    /** 策略不合法：业务身份未登记、限额键不支持或为负数。 */
+    AGT_POLICY_INVALID(ErrorCategory.INVALID_ARGUMENT, "The automation level settings are not valid."),
+    /** 策略已被别人修改。 */
+    AGT_POLICY_VERSION_CONFLICT(
+            ErrorCategory.CONFLICT, "The automation level was changed by someone else. Refresh and try again.");
 
     private final ErrorCategory category;
     private final String message;
