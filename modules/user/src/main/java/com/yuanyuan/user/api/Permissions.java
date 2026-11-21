@@ -170,6 +170,12 @@ public final class Permissions {
     /** 社媒账号与授权（G2 维护账号，G3 起含 OAuth 授权，敏感）。 */
     public static final String GROWTH_ACCOUNT = "growth:account";
 
+    /** 「待我处理」：处理 AI 准备好的动作（批准、修改后批准、驳回、撤销已生效的动作）（平台 SPI 计划 N2，变更 platform-spi #520–#539）。 */
+    public static final String AGENT_INBOX = "agent:inbox";
+
+    /** 「平台配置 → 自动化级别」：改动作 × 业务身份的级别、限额、影子模式与总开关，手动提交动作（敏感：决定 AI 能否不经人生效）。 */
+    public static final String AGENT_POLICY = "agent:policy";
+
     public record Definition(String code, String name, boolean sensitive) {}
 
     public static final List<Definition> ALL = List.of(
@@ -237,6 +243,8 @@ public final class Permissions {
             new Definition(GROWTH_EDIT, "社媒帖子编辑", false),
             new Definition(GROWTH_REVIEW, "社媒帖子审核与排期", false),
             new Definition(GROWTH_ACCOUNT, "社媒账号与授权", true),
+            new Definition(AGENT_INBOX, "AI 待我处理", false),
+            new Definition(AGENT_POLICY, "AI 自动化级别与总开关", true),
             new Definition(PAYMENT_DISPUTE, "拒付跟进", true),
             new Definition(PAYMENT_DISPUTE_ACCEPT, "接受拒付复核", true),
             new Definition(PAYMENT_REFUND_EXCEPTION, "退款异常处理", true),

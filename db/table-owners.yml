@@ -295,6 +295,11 @@ agent:
   - agt_asset
   - agt_asset_usage
   - agt_asset_rehost
+  - agt_action_def
+  - agt_action_policy
+  - agt_action_run
+  - agt_inbox_item
+  - agt_action_counter
 analytics:
   - ana_touchpoint
   - ana_short_link

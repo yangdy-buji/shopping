@@ -980,6 +980,498 @@
         ]
       }
     },
+    "/api/admin/v1/agent/inbox": {
+      "get": {
+        "operationId": "agentInboxList",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "actionCode",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentInboxPage"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "收件箱（status：PENDING / APPROVED / REJECTED / NOTICE；type：SUGGESTION / PREPARED / EXECUTED）",
+        "tags": [
+          "admin-agent-inbox"
+        ]
+      }
+    },
+    "/api/admin/v1/agent/inbox/batch-approve": {
+      "post": {
+        "operationId": "agentInboxBatchApprove",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentBatchApproveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AgentBatchApproveItem"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "批量批准（逐条执行，互不影响，失败的带错误码）",
+        "tags": [
+          "admin-agent-inbox"
+        ]
+      }
+    },
+    "/api/admin/v1/agent/inbox/runs/{runId}/rollback": {
+      "post": {
+        "operationId": "agentRunRollback",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "runId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxItemView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "撤销已生效的动作（对象之后又被改过时拒绝）",
+        "tags": [
+          "admin-agent-inbox"
+        ]
+      }
+    },
+    "/api/admin/v1/agent/inbox/{id}": {
+      "get": {
+        "operationId": "agentInboxGet",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxItemView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "收件箱条目详情",
+        "tags": [
+          "admin-agent-inbox"
+        ]
+      }
+    },
+    "/api/admin/v1/agent/inbox/{id}/approve": {
+      "post": {
+        "operationId": "agentInboxApprove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxItemView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "批准并执行（再校验一次；只建议的条目不能批准）",
+        "tags": [
+          "admin-agent-inbox"
+        ]
+      }
+    },
+    "/api/admin/v1/agent/inbox/{id}/approve-with-edit": {
+      "post": {
+        "operationId": "agentInboxApproveWithEdit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentApproveEditRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxItemView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "修改后批准（以修改后的输入重新校验并执行）",
+        "tags": [
+          "admin-agent-inbox"
+        ]
+      }
+    },
+    "/api/admin/v1/agent/inbox/{id}/reject": {
+      "post": {
+        "operationId": "agentInboxReject",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentRejectRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboxItemView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "驳回（只建议的条目也用它忽略）",
+        "tags": [
+          "admin-agent-inbox"
+        ]
+      }
+    },
+    "/api/admin/v1/agent/policies": {
+      "get": {
+        "operationId": "agentPolicyTree",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "actionCode",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PolicyNodeView"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "某动作在业务身份树上的本身配置与生效策略（继承来源）",
+        "tags": [
+          "admin-agent-policy"
+        ]
+      },
+      "put": {
+        "operationId": "agentPolicySet",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentPolicyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyChange"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "新增或修改一个身份上的级别、限额与影子模式（version 为空表示新增）",
+        "tags": [
+          "admin-agent-policy"
+        ]
+      }
+    },
+    "/api/admin/v1/agent/policies/actions": {
+      "get": {
+        "operationId": "agentListActions",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AgentActionItem"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "已登记的动作（名称、可否回滚、风险四问、限额键）",
+        "tags": [
+          "admin-agent-policy"
+        ]
+      }
+    },
+    "/api/admin/v1/agent/policies/remove": {
+      "post": {
+        "operationId": "agentPolicyRemove",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentPolicyRemoveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyChange"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "删除一个身份上的策略（改为继承父身份）",
+        "tags": [
+          "admin-agent-policy"
+        ]
+      }
+    },
+    "/api/admin/v1/agent/policies/submit": {
+      "post": {
+        "operationId": "agentSubmitAction",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentSubmitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionSubmitResult"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "人在后台手动提交一个动作（走同一个动作网关：级别、限额、收件箱；Idempotency-Key 防重复）",
+        "tags": [
+          "admin-agent-policy"
+        ]
+      }
+    },
+    "/api/admin/v1/agent/policies/suggest-only": {
+      "post": {
+        "operationId": "agentSetSuggestOnly",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentSuggestOnlyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSwitches"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "总开关：打开后所有动作只建议、不执行（须二次确认）",
+        "tags": [
+          "admin-agent-policy"
+        ]
+      }
+    },
+    "/api/admin/v1/agent/policies/switches": {
+      "get": {
+        "operationId": "agentSwitches",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentSwitches"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "动作网关开关与总开关（只建议）的当前状态",
+        "tags": [
+          "admin-agent-policy"
+        ]
+      }
+    },
     "/api/admin/v1/analytics/channels": {
       "get": {
         "operationId": "analyticsChannels",
@@ -21568,6 +22060,59 @@
           }
         }
       },
+      "ActionSubmitResult": {
+        "type": "object",
+        "properties": {
+          "duplicate": {
+            "type": "boolean"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "flags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
+          "inboxItemId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "L0",
+              "L1",
+              "L2",
+              "L3"
+            ]
+          },
+          "levelSource": {
+            "type": "string"
+          },
+          "policyLevel": {
+            "type": "string",
+            "enum": [
+              "L0",
+              "L1",
+              "L2",
+              "L3"
+            ]
+          },
+          "runId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
       "AddressChangePreviewJson": {
         "type": "object",
         "properties": {
@@ -22434,6 +22979,221 @@
         "type": "object",
         "properties": {
           "minAge": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AgentActionItem": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "externalVisible": {
+            "type": "boolean"
+          },
+          "limitKeys": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "COUNT_PER_DAY",
+                "AMOUNT_PER_DAY",
+                "AMOUNT_PER_CALL",
+                "MAGNITUDE_MAX",
+                "COUNT_PER_TARGET_PER_WEEK"
+              ]
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "risks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rollbackable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AgentApproveEditRequest": {
+        "type": "object",
+        "properties": {
+          "inputJson": {
+            "type": "string"
+          }
+        }
+      },
+      "AgentBatchApproveItem": {
+        "type": "object",
+        "properties": {
+          "errorCode": {
+            "type": "string"
+          },
+          "itemId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AgentBatchApproveRequest": {
+        "type": "object",
+        "properties": {
+          "itemIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        }
+      },
+      "AgentInboxPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxItemView"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "AgentPolicyRemoveRequest": {
+        "type": "object",
+        "properties": {
+          "actionCode": {
+            "type": "string"
+          },
+          "bizCode": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AgentPolicyRequest": {
+        "type": "object",
+        "properties": {
+          "actionCode": {
+            "type": "string"
+          },
+          "bizCode": {
+            "type": "string"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "L0",
+              "L1",
+              "L2",
+              "L3"
+            ]
+          },
+          "limits": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "reason": {
+            "type": "string"
+          },
+          "shadow": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AgentRejectRequest": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "WRONG",
+              "NOT_NOW",
+              "POLICY",
+              "OTHER"
+            ]
+          }
+        }
+      },
+      "AgentSubmitRequest": {
+        "type": "object",
+        "properties": {
+          "actionCode": {
+            "type": "string"
+          },
+          "bizCode": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "inputJson": {
+            "type": "string"
+          }
+        }
+      },
+      "AgentSuggestOnlyRequest": {
+        "type": "object",
+        "properties": {
+          "confirm": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AgentSwitches": {
+        "type": "object",
+        "properties": {
+          "gatewayOn": {
+            "type": "boolean"
+          },
+          "suggestOnly": {
+            "type": "boolean"
+          },
+          "suggestOnlyVersion": {
             "type": "integer",
             "format": "int32"
           }
@@ -27640,6 +28400,129 @@
           }
         }
       },
+      "InboxItemView": {
+        "type": "object",
+        "properties": {
+          "actionCode": {
+            "type": "string"
+          },
+          "actionName": {
+            "type": "string"
+          },
+          "approvedWithoutEdit": {
+            "type": "boolean"
+          },
+          "bizCode": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "executedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "executedBy": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "executedInputJson": {
+            "type": "string"
+          },
+          "flags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "impact": {
+            "type": "string"
+          },
+          "impactJson": {
+            "type": "string"
+          },
+          "inputJson": {
+            "type": "string"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "L0",
+              "L1",
+              "L2",
+              "L3"
+            ]
+          },
+          "levelSource": {
+            "type": "string"
+          },
+          "policyLevel": {
+            "type": "string",
+            "enum": [
+              "L0",
+              "L1",
+              "L2",
+              "L3"
+            ]
+          },
+          "rejectNote": {
+            "type": "string"
+          },
+          "rejectReason": {
+            "type": "string"
+          },
+          "rollbackable": {
+            "type": "boolean"
+          },
+          "rolledBackAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "runId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "runStatus": {
+            "type": "string"
+          },
+          "shadowDecision": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "IndexStatus": {
         "type": "object",
         "properties": {
@@ -29922,6 +30805,41 @@
           }
         }
       },
+      "OwnPolicy": {
+        "type": "object",
+        "properties": {
+          "changedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "changedBy": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "L0",
+              "L1",
+              "L2",
+              "L3"
+            ]
+          },
+          "limits": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "shadow": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PageResultAccountItem": {
         "type": "object",
         "properties": {
@@ -31125,6 +32043,91 @@
             "type": "string"
           },
           "topicCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PolicyChange": {
+        "type": "object",
+        "properties": {
+          "actionCode": {
+            "type": "string"
+          },
+          "after": {
+            "$ref": "#/components/schemas/PolicyValue"
+          },
+          "before": {
+            "$ref": "#/components/schemas/PolicyValue"
+          },
+          "bizCode": {
+            "type": "string"
+          }
+        }
+      },
+      "PolicyNodeView": {
+        "type": "object",
+        "properties": {
+          "bizCode": {
+            "type": "string"
+          },
+          "effectiveLevel": {
+            "type": "string",
+            "enum": [
+              "L0",
+              "L1",
+              "L2",
+              "L3"
+            ]
+          },
+          "effectiveLimits": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "effectiveShadow": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "own": {
+            "$ref": "#/components/schemas/OwnPolicy"
+          },
+          "parentCode": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "PolicyValue": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "string",
+            "enum": [
+              "L0",
+              "L1",
+              "L2",
+              "L3"
+            ]
+          },
+          "limits": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "shadow": {
+            "type": "boolean"
+          },
+          "version": {
             "type": "integer",
             "format": "int32"
           }

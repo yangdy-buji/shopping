@@ -10,6 +10,7 @@ import {
   ApiOutlined,
   DeploymentUnitOutlined,
   BulbOutlined,
+  InboxOutlined,
 } from "@ant-design/icons";
 import type { ReactNode } from "react";
 import { t } from "./i18n";
@@ -35,6 +36,8 @@ export interface MenuNode {
 
 export const MENU: MenuNode[] = [
   { key: "dashboard", label: t("工作台"), icon: <DashboardOutlined />, path: "/" },
+  // 平台 SPI 计划 N2（变更 platform-spi #520–#539）：AI 准备好的动作等人批准，已自动生效的可撤销
+  { key: "agent-inbox", label: t("待我处理"), icon: <InboxOutlined />, path: "/agent/inbox", permission: "agent:inbox" },
   {
     key: "product",
     label: t("商品"),
@@ -170,6 +173,8 @@ export const MENU: MenuNode[] = [
     children: [
       // 平台 SPI 计划 R6（变更 platform-spi #270–#279）：包状态与启停、业务身份树与合并后的配置
       { key: "extensions", label: t("扩展与接入"), path: "/platform/extensions", permission: "spi:read" },
+      // 平台 SPI 计划 N2：动作 × 业务身份的级别、限额、影子模式与总开关
+      { key: "automation", label: t("自动化级别"), path: "/platform/automation", permission: "agent:policy" },
     ],
   },
   {

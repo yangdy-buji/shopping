@@ -220,3 +220,9 @@
 
 ## 平台 SPI 计划 A9（变更 platform-spi #71）
 - 改派接口 `POST /inventory/allocations/reallocate`（`WarehouseAdminController`）按订单号经交易 `OrderBizCodeQueryApi` 取子单身份，放进 `StockApi.ReallocateCommand.bizCode`（库存不依赖交易，AllocationReallocated 用它）；接口契约不变
+
+## 平台 SPI 计划 N2：待我处理与自动化级别（变更 platform-spi #520–#534）
+- `agent/InboxAdminController`（`/api/admin/v1/agent/inbox`，agent:inbox）：列表（status / type / actionCode 分页）、详情、`POST /{id}/approve`、`/{id}/approve-with-edit`（`inputJson`）、`/{id}/reject`（reason、note）、`/batch-approve`（逐条各自事务，失败带错误码）、`/runs/{runId}/rollback`；每个写操作与 `AgentAudit` 同一事务
+- `agent/ActionPolicyAdminController`（`/api/admin/v1/agent/policies`，agent:policy）：`GET /actions`、`GET ?actionCode=`（身份树、本身配置、生效策略与来源）、`PUT`（新增 / 按 version 修改）、`POST /remove`、`GET /switches`、`POST /suggest-only`（须 `confirm = true`，经 `ConfigAdminApi.updateFlag` 改 `agent.suggest-only`）、`POST /submit`（手动提交一个动作，来源 `USER:<员工 id>`，Idempotency-Key；网关自己管事务，审计在提交之后另记）
+- 审计动作 `agent:inbox:approve|approve-edit|reject`、`agent:run:rollback`、`agent:action:submit`、`agent:policy:set|remove`、`agent:suggest-only:on|off`（7 年）
+- 测试：app `ActionGatewayIntegrationTest#httpPermissionsAndAudit`

@@ -11,7 +11,7 @@
   </parent>
   <artifactId>agent</artifactId>
   <name>agent</name>
-  <description>AI 智能体底座（平台 SPI 计划 N1 起）：AI 模型网关（开关、月预算、个人信息守卫、审计、批量）；N2 起加动作网关与收件箱</description>
+  <description>AI 智能体底座（平台 SPI 计划 N1 起）：AI 模型网关（开关、月预算、个人信息守卫、审计、批量）；N2：动作网关（级别、限额、幂等、影子模式、总开关）与收件箱</description>
 
   <dependencies>
     <dependency>
@@ -22,7 +22,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-events</artifactId>
     </dependency>
-    <!-- G1：内容红线检查复用 product 合规规则库（ContentRuleScanApi） -->
+    <!-- N2：业务身份（BizIdentityApi）；product：G1 内容红线复用合规规则库（ContentRuleScanApi）、N2 示例动作改商品标题（CatalogAdminApi） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>platform-config</artifactId>
+    </dependency>
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>product</artifactId>

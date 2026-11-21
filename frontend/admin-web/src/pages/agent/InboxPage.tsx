@@ -1,0 +1,300 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { errorMessage } from "@yuanyuan/api-client";
+import { Alert, App, Button, Card, Form, Input, Modal, Popconfirm, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import { useState } from "react";
+import { t as tr } from "../../i18n";
+import { agentApi, type InboxItem } from "./agentApi";
+
+const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "-");
+
+/** 降级与提示标记。 */
+const FLAG_TAG: Record<string, { color: string; label: string }> = {
+  KILL_SWITCH: { color: "red", label: tr("总开关：只建议") },
+  TAINTED: { color: "orange", label: tr("读过外部文本") },
+  OVER_LIMIT: { color: "orange", label: tr("超限额") },
+  SHADOW: { color: "purple", label: tr("影子模式") },
+  EXECUTION_FAILED: { color: "red", label: tr("自动执行失败") },
+};
+
+const TYPE_LABEL: Record<string, string> = {
+  SUGGESTION: tr("只建议"),
+  PREPARED: tr("待批准"),
+  EXECUTED: tr("已自动执行"),
+};
+
+const STATUS_LABEL: Record<string, string> = {
+  PENDING: tr("待处理"),
+  APPROVED: tr("已批准"),
+  REJECTED: tr("已驳回"),
+  NOTICE: tr("通知"),
+};
+
+const RUN_LABEL: Record<string, string> = {
+  EXECUTED: tr("已生效"),
+  ROLLED_BACK: tr("已撤销"),
+  DISCARDED: tr("已放弃"),
+  SHADOWED: tr("影子记录"),
+};
+
+const REASONS = [
+  { value: "WRONG", label: tr("AI 判断错了") },
+  { value: "NOT_NOW", label: tr("现在不做") },
+  { value: "POLICY", label: tr("不符合政策") },
+  { value: "OTHER", label: tr("其他") },
+];
+
+/** 级别与来源：如「L1（来自 self.vsmall.2c）」；策略是 L2 但降为 L1 时同时显示。 */
+function LevelCell({ item }: { item: InboxItem }) {
+  const from = item.levelSource ? tr("来自 {{code}}", { code: item.levelSource }) : tr("未配置");
+  return (
+    <Space direction="vertical" size={0}>
+      <span>
+        <Tag>{item.level}</Tag>
+        {item.policyLevel !== item.level && <Typography.Text type="secondary">{tr("策略 {{level}}", { level: item.policyLevel })}</Typography.Text>}
+      </span>
+      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        {from}
+      </Typography.Text>
+    </Space>
+  );
+}
+
+/** 修改后批准：直接改动作输入（JSON），提交时后端重新校验。 */
+function EditModal({ item, onClose, onDone }: { item?: InboxItem; onClose: () => void; onDone: () => void }) {
+  const { message } = App.useApp();
+  const [form] = Form.useForm<{ inputJson: string }>();
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    if (!item) return;
+    setBusy(true);
+    try {
+      await agentApi.approveWithEdit(item.id, form.getFieldValue("inputJson"));
+      message.success(tr("已修改并批准"));
+      onDone();
+    } catch (e) {
+      message.error(errorMessage(e, tr("操作失败")));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      open={!!item}
+      title={tr("修改后批准")}
+      okText={tr("批准")}
+      okButtonProps={{ loading: busy }}
+      onOk={submit}
+      onCancel={onClose}
+      destroyOnHidden
+    >
+      <Form form={form} layout="vertical" initialValues={{ inputJson: item?.inputJson }}>
+        <Form.Item name="inputJson" label={tr("动作内容（JSON）")}>
+          <Input.TextArea rows={6} />
+        </Form.Item>
+      </Form>
+    </Modal>
+  );
+}
+
+function RejectModal({ item, onClose, onDone }: { item?: InboxItem; onClose: () => void; onDone: () => void }) {
+  const { message } = App.useApp();
+  const [form] = Form.useForm<{ reason: string; note?: string }>();
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    if (!item) return;
+    const v = form.getFieldsValue();
+    setBusy(true);
+    try {
+      await agentApi.reject(item.id, v.reason ?? "OTHER", v.note);
+      message.success(tr("已驳回"));
+      onDone();
+    } catch (e) {
+      message.error(errorMessage(e, tr("操作失败")));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      open={!!item}
+      title={item?.type === "SUGGESTION" ? tr("忽略这条建议") : tr("驳回")}
+      okText={tr("确定")}
+      okButtonProps={{ loading: busy }}
+      onOk={submit}
+      onCancel={onClose}
+      destroyOnHidden
+    >
+      <Form form={form} layout="vertical" initialValues={{ reason: "WRONG" }}>
+        <Form.Item name="reason" label={tr("原因")}>
+          <Select options={REASONS} aria-label={tr("原因")} />
+        </Form.Item>
+        <Form.Item name="note" label={tr("说明（可空）")}>
+          <Input.TextArea rows={2} maxLength={200} />
+        </Form.Item>
+      </Form>
+    </Modal>
+  );
+}
+
+const TABS = [
+  { key: "pending", label: tr("待处理"), query: { status: "PENDING" } },
+  { key: "auto", label: tr("已自动执行"), query: { type: "EXECUTED" } },
+  { key: "all", label: tr("全部"), query: {} },
+];
+
+/**
+ * 待我处理（平台 SPI 计划 N2，变更 platform-spi #520–#539）：AI 准备好的动作逐条或批量批准、修改后批准、驳回（选原因）；
+ * 已生效的动作（自动执行的与人批准的）可一键撤销。只建议的条目不能在这里批准，请自行操作后忽略。
+ */
+export function InboxPage() {
+  const { message } = App.useApp();
+  const qc = useQueryClient();
+  const [tab, setTab] = useState("pending");
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<number[]>([]);
+  const [editing, setEditing] = useState<InboxItem>();
+  const [rejecting, setRejecting] = useState<InboxItem>();
+  const q = TABS.find((x) => x.key === tab)?.query ?? {};
+  const list = useQuery({ queryKey: ["agent-inbox", tab, page], queryFn: () => agentApi.inbox({ ...q, page }) });
+  const refresh = () => {
+    setSelected([]);
+    void qc.invalidateQueries({ queryKey: ["agent-inbox"] });
+  };
+  const run = async (fn: () => Promise<unknown>, ok: string) => {
+    try {
+      await fn();
+      message.success(ok);
+      refresh();
+    } catch (e) {
+      message.error(errorMessage(e, tr("操作失败")));
+    }
+  };
+  const batch = async () => {
+    try {
+      const results = await agentApi.batchApprove(selected);
+      const failed = results.filter((r) => !r.ok).length;
+      if (failed) message.warning(tr("已批准 {{ok}} 条，{{failed}} 条失败", { ok: results.length - failed, failed }));
+      else message.success(tr("已批准 {{ok}} 条", { ok: results.length }));
+      refresh();
+    } catch (e) {
+      message.error(errorMessage(e, tr("操作失败")));
+    }
+  };
+  const approvable = (i: InboxItem) => i.type === "PREPARED" && i.status === "PENDING";
+  return (
+    <Card title={tr("待我处理")}>
+      <Alert
+        type="info"
+        showIcon
+        style={{ marginBottom: 16 }}
+        message={tr("AI 准备好的动作在这里等你批准；在限额内自动生效的动作也会列在这里，可一键撤销。只建议的条目请自行操作后忽略。")}
+      />
+      <Tabs
+        activeKey={tab}
+        onChange={(k) => {
+          setTab(k);
+          setPage(1);
+          setSelected([]);
+        }}
+        items={TABS.map((x) => ({ key: x.key, label: x.label }))}
+      />
+      <Space style={{ marginBottom: 12 }}>
+        <Button type="primary" disabled={!selected.length} onClick={batch}>
+          {tr("批量批准（{{n}}）", { n: selected.length })}
+        </Button>
+      </Space>
+      <Table<InboxItem>
+        rowKey="id"
+        size="small"
+        loading={list.isPending}
+        dataSource={list.data?.items ?? []}
+        pagination={{ current: page, pageSize: 20, total: list.data?.total ?? 0, onChange: setPage }}
+        rowSelection={{
+          selectedRowKeys: selected,
+          onChange: (keys) => setSelected(keys.map(Number)),
+          getCheckboxProps: (i) => ({ disabled: !approvable(i) }),
+        }}
+        columns={[
+          {
+            title: tr("动作"),
+            render: (_, i) => (
+              <Space direction="vertical" size={0}>
+                <span>{i.actionName}</span>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  {i.target} · {i.bizCode}
+                </Typography.Text>
+              </Space>
+            ),
+          },
+          { title: tr("预期影响"), dataIndex: "impact", render: (v?: string) => v ?? "-" },
+          { title: tr("依据"), dataIndex: "summary", render: (v?: string) => v ?? "-" },
+          { title: tr("级别"), render: (_, i) => <LevelCell item={i} /> },
+          {
+            title: tr("状态"),
+            render: (_, i) => (
+              <Space size={4} wrap>
+                <Tag>{TYPE_LABEL[i.type ?? ""] ?? i.type}</Tag>
+                <Tag color={i.status === "PENDING" ? "blue" : "default"}>{STATUS_LABEL[i.status ?? ""] ?? i.status}</Tag>
+                {RUN_LABEL[i.runStatus ?? ""] && <Tag color={i.runStatus === "EXECUTED" ? "green" : "default"}>{RUN_LABEL[i.runStatus ?? ""]}</Tag>}
+                {(i.flags ?? []).map((f) => (
+                  <Tag key={f} color={FLAG_TAG[f]?.color}>
+                    {FLAG_TAG[f]?.label ?? f}
+                  </Tag>
+                ))}
+              </Space>
+            ),
+          },
+          { title: tr("时间"), dataIndex: "createdAt", render: time },
+          {
+            title: tr("操作"),
+            render: (_, i) => (
+              <Space size={4} wrap>
+                {approvable(i) && (
+                  <>
+                    <Button size="small" type="primary" onClick={() => run(() => agentApi.approve(i.id), tr("已批准并生效"))}>
+                      {tr("批准")}
+                    </Button>
+                    <Button size="small" onClick={() => setEditing(i)}>
+                      {tr("修改后批准")}
+                    </Button>
+                  </>
+                )}
+                {i.status === "PENDING" && (
+                  <Button size="small" danger onClick={() => setRejecting(i)}>
+                    {i.type === "SUGGESTION" ? tr("忽略") : tr("驳回")}
+                  </Button>
+                )}
+                {i.rollbackable && (
+                  <Popconfirm
+                    title={tr("撤销这个动作？")}
+                    description={tr("恢复到动作生效前的状态；之后又被改过的不能撤销。")}
+                    onConfirm={() => run(() => agentApi.rollback(i.runId), tr("已撤销"))}
+                  >
+                    <Button size="small">{tr("撤销")}</Button>
+                  </Popconfirm>
+                )}
+              </Space>
+            ),
+          },
+        ]}
+      />
+      <EditModal
+        key={editing?.id}
+        item={editing}
+        onClose={() => setEditing(undefined)}
+        onDone={() => {
+          setEditing(undefined);
+          refresh();
+        }}
+      />
+      <RejectModal
+        item={rejecting}
+        onClose={() => setRejecting(undefined)}
+        onDone={() => {
+          setRejecting(undefined);
+          refresh();
+        }}
+      />
+    </Card>
+  );
+}
