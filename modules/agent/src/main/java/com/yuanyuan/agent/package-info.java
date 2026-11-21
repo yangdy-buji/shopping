@@ -5,9 +5,22 @@
  * 20-子系统联通性评审 A9 与模块命名表。AI 模型经 SPI（契约 shop-spi-ai）调用，接入包不在平台 classpath。config :: api 取业务身份树（策略沿树继承）。
  * G1：公共素材库 {@code AssetApi}（来源与授权范围）与内容红线检查器 {@code ContentGuardApi}（经 product :: api 复用合规规则库）；
  * 货源图片经事件 {@code SourceProductImported} 登记（supply 不依赖 agent）。设计分页：19-引流与流量分析「AI 内容生成」、20 评审页 A8。
+ * N3：只读工具目录 {@code ReadToolRegistry}（订单、商品、库存、工单、报表，只经 trade / product / inventory / cs / report 的 api，出口统一脱敏）与
+ * 每日经营摘要邮件 {@code DailyDigestJob}（数字经 report、inventory、supply 的 api 与本模块的收件箱 / 动作记录，经 notification :: api 发送，
+ * 收件人经 user :: api 取持有 agent:inbox 的员工）。设计分页：21「组成」「护栏」「财务与运维」。
  */
 @org.springframework.modulith.ApplicationModule(
         id = "agent",
         displayName = "AI 智能体",
-        allowedDependencies = {"config :: api", "product :: api"})
+        allowedDependencies = {
+            "config :: api",
+            "product :: api",
+            "trade :: api",
+            "inventory :: api",
+            "cs :: api",
+            "report :: api",
+            "supply :: api",
+            "notification :: api",
+            "user :: api"
+        })
 package com.yuanyuan.agent;
