@@ -1,6 +1,7 @@
 package com.yuanyuan.product.application.price;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.DomainEvent;
@@ -127,7 +128,8 @@ class PriceChangeService implements PriceSellerApi {
                         r.id,
                         sellerId,
                         e.offer().offerId(),
-                        e.hits().stream().map(Enum::name).toList()));
+                        e.hits().stream().map(Enum::name).toList(),
+                        BizCoded.NONE));
             }
             rows.add(r);
         }

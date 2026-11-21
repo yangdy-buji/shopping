@@ -1,5 +1,6 @@
 package com.yuanyuan.events.product;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import java.time.Instant;
 import java.util.List;
@@ -20,8 +21,13 @@ public record ReviewInvitationDue(
         String orderNo,
         List<Item> items,
         boolean alreadyReviewed,
-        String optOutToken)
-        implements DomainEvent {
+        String optOutToken,
+        String bizCode)
+        implements DomainEvent, BizCoded {
+    /** 邀评资格表没有业务身份列、商品模块不能调交易，业务身份暂为空串（发布方传 {@link BizCoded#NONE}；平台 SPI A9，platform-spi #74）；紧凑构造器把 null 归一为空串。 */
+    public ReviewInvitationDue {
+        bizCode = bizCode == null ? "" : bizCode;
+    }
 
     public record Item(long itemId, long productId, String title) {}
 }

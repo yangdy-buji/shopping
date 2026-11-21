@@ -411,6 +411,7 @@ class LabelService {
         p.direction = Direction.OUTBOUND.name();
         p.bizNo = d.deliveryNo;
         p.orderNo = d.orderNo;
+        p.bizCode = s.bizCodeOfDelivery(d);
         p.seq = seq;
         p.sellerId = d.sellerId;
         p.warehouseId = d.warehouseId;

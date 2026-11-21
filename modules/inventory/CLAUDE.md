@@ -97,3 +97,7 @@ warehouse、warehouse_service_area、warehouse_carrier、warehouse_service_capab
 - 调整单（全部类型）与期初拒绝虚拟仓 `INV_SUPPLIER_WAREHOUSE_MANUAL`；`restore` 退货入仓（已出库）到虚拟仓拒绝 `INV_SUPPLIER_WAREHOUSE_RESTORE`，未发货仅退款照常
 - `StockApi.WarehouseBrief.type`（保留 7 参构造器）：交易落单据此解析业务身份（SUPPLIER → dropship.self.vsmall.2c）
 - 测试 `domain/SupplierAvailabilityTest`；app `SupplierWarehouseIntegrationTest`
+
+## 平台 SPI 计划 A9（变更 platform-spi #71、#73）
+- `StockApi.RestoreCommand`、`ReallocateCommand` 末尾加 `bizCode`（子单 / 原子单业务身份，由调用方带入：售后 RefundFlow 传售后单上的 biz_code，web-admin 改派按订单号经交易 `OrderBizCodeQueryApi` 取）；只有规范构造器，null → 空串。库存只依赖 config，不调交易
+- ReturnRestocked、AllocationReallocated 取命令里的 bizCode；StockChanged、StockLow、StockValueChanged 与订单无关，传 `BizCoded.NONE`

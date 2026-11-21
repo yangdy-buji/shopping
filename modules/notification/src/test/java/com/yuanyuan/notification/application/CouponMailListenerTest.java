@@ -44,7 +44,8 @@ class CouponMailListenerTest {
                 Instant.parse("2027-03-10T07:59:59Z"),
                 true,
                 reason,
-                refNo);
+                refNo,
+                null);
     }
 
     @Test

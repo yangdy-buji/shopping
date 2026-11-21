@@ -1,5 +1,6 @@
 package com.yuanyuan.product.application;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.DomainEvent;
@@ -124,7 +125,15 @@ public class ProductSupport {
 
     public void productChanged(long productId, long familyId, ProductChangeType type, int version) {
         events.publishEvent(new ProductChanged(
-                DomainEvent.newEventId(), String.valueOf(productId), instant(), productId, familyId, type, version));
+                DomainEvent.newEventId(),
+                String.valueOf(productId),
+                instant(),
+                productId,
+                familyId,
+                type,
+                version,
+                null,
+                BizCoded.NONE));
     }
 
     /** 产品封禁；blockSource 见 {@link ProductChanged#blockSource()}。 */
@@ -137,7 +146,8 @@ public class ProductSupport {
                 familyId,
                 ProductChangeType.BLOCKED,
                 version,
-                blockSource));
+                blockSource,
+                BizCoded.NONE));
     }
 
     public void offerChanged(
@@ -162,7 +172,8 @@ public class ProductSupport {
                 fulfillmentType,
                 giftOnly,
                 changedFields == null ? Set.of() : Set.copyOf(changedFields),
-                version));
+                version,
+                BizCoded.NONE));
     }
 
     public void submissionReviewed(
@@ -175,7 +186,8 @@ public class ProductSupport {
                 sellerId,
                 approved,
                 productId,
-                listingTaskId));
+                listingTaskId,
+                BizCoded.NONE));
     }
 
     public static BizException notFound(com.yuanyuan.common.ErrorCode code) {

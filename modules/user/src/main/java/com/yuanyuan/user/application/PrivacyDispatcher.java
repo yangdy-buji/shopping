@@ -1,5 +1,6 @@
 package com.yuanyuan.user.application;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.events.user.PrivacyRequestCreated;
 import com.yuanyuan.user.api.PrivacyRequestType;
@@ -83,7 +84,8 @@ class PrivacyDispatcher {
                 r.subjectUserId == null ? 0 : r.subjectUserId,
                 r.subjectEmailHash,
                 r.dueAt == null ? null : r.dueAt.toInstant(ZoneOffset.UTC),
-                List.copyOf(modules)));
+                List.copyOf(modules),
+                BizCoded.NONE));
     }
 
     /** 数据清单中不由处理器执行、只按法定保留的模块 → 保留原因（取该模块第一条）。 */

@@ -465,7 +465,9 @@ class PrivacyRightsIntegrationTest {
                     uid * 10 + coupon,
                     uid,
                     "Holiday $5 off",
-                    Instant.now().plus(Duration.ofDays(2)))));
+                    Instant.now().plus(Duration.ofDays(2)),
+                    null,
+                    null)));
         }
         await().atMost(Duration.ofSeconds(15))
                 .untilAsserted(() -> assertThat(body(b.get("/api/buyer/v1/inbox/unread-count"))

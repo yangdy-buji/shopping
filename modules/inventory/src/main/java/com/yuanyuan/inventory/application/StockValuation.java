@@ -1,5 +1,6 @@
 package com.yuanyuan.inventory.application;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.events.inventory.StockValueChanged;
@@ -89,6 +90,12 @@ class StockValuation {
             return;
         }
         events.publishEvent(new StockValueChanged(
-                DomainEvent.newEventId(), bizNo, ledger.now().toInstant(ZoneOffset.UTC), sellerId, source, nonZero));
+                DomainEvent.newEventId(),
+                bizNo,
+                ledger.now().toInstant(ZoneOffset.UTC),
+                sellerId,
+                source,
+                nonZero,
+                BizCoded.NONE));
     }
 }

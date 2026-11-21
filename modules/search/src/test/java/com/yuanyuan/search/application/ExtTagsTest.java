@@ -88,7 +88,7 @@ class ExtTagsTest {
     final SearchIndexListener listener = new SearchIndexListener(guard, indexer, source);
 
     private static EntityTagChanged event(String id, String type, String entityId, String op) {
-        return new EntityTagChanged(id, type + ":" + entityId, Instant.now(), type, entityId, "plat.x", "", op);
+        return new EntityTagChanged(id, type + ":" + entityId, Instant.now(), type, entityId, "plat.x", "", op, null);
     }
 
     @Test

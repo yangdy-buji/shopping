@@ -85,3 +85,7 @@
 ## 活动商品链接（变更 iteration-5 #760）
 - `PromotionQueryApi.qualifyingScope(promotionId)` → `QualifyingScopeView`（BuyerCouponService）：`PromotionCatalog.activeRow` 与计价同一生效判定（`effective`），未生效为空；label 用 `tagText`（不露运营活动名）；offerIds / excludeOfferIds 经 batchGetOfferSnapshot 换算成产品。调用方：搜索按活动筛选
 - Nudge 的 promotionId 一直都有；买家站据此链接 `/search?promotion={id}`。测试 `application/QualifyingScopeTest`、`domain/QuoteEngineTest`
+
+## 平台 SPI 计划 A9（变更 platform-spi #71、#73、#74）
+- `PromotionCalcApi.RefundNotice` 末尾加 `bizCode`（触发退款的售后单所属子单的身份，`PromotionOrderListener` 取 `AftersaleRefunded.bizCode`）；CouponReturned 取它（子单身份，不是父单公共祖先）
+- BudgetAlert、GiftQuotaExhausted、PromotionChanged、CouponExpiring 与订单无关，CouponIssued 按券不按订单（#74），都传 `BizCoded.NONE`

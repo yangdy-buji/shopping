@@ -195,3 +195,8 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - 与订单无关的 Provider*、CredentialPoolLow 传 `FulfillmentStore.NO_BIZ_CODE`（空串，具名常量，守护不许字面量）
 - 买家自寄且没有预付退货面单时退货包裹 order_no 记的是售后单号，ReturnShipment* 取不到身份为空串（#69）
 - `DelayNoticeSent` 原 11 参构造器已删除（respondToken 与 bizCode 都显式传）
+
+## 平台 SPI 计划 A9（变更 platform-spi #72）
+- `package.biz_code`（V202612229383，默认空串）：建包裹时写入，之后不变。出库包裹取发货单身份，预付退货面单取原子单履约单，买家自寄取 `TrackReturnCommand.bizCode`（售后带入售后单上的原子单身份；没带时沿用同一售后单的面单）。`order_no` 语义不变（自寄无面单仍记售后单号，iteration-5 #53）
+- 只有包裹在手的事件（ReturnShipmentScanned / Signed / Exception、运费调整与作废退费的 ShippingLabelCharged）用 `FulfillmentStore.bizCodeOfPackage(p)`：包裹上为空（回填不到的存量）时按 order_no 回查履约单
+- 存量：迁移按发货单 / 履约单回填；买家自寄无面单的存量退货包裹推算不出，保持空串

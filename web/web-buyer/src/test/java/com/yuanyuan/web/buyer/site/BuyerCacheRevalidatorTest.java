@@ -66,7 +66,7 @@ class BuyerCacheRevalidatorTest {
     }
 
     private static CmsPagePublished event(Instant occurred, Instant effective) {
-        return new CmsPagePublished("e1", "refund-timing", occurred, "refund-timing", 2, false, effective);
+        return new CmsPagePublished("e1", "refund-timing", occurred, "refund-timing", 2, false, effective, null);
     }
 
     @Test

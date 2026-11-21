@@ -1,5 +1,6 @@
 package com.yuanyuan.events.promotion;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import java.time.Instant;
 
@@ -13,5 +14,11 @@ public record CouponReturned(
         long couponId,
         long buyerId,
         String parentOrderNo,
-        String aftersaleNo)
-        implements DomainEvent {}
+        String aftersaleNo,
+        String bizCode)
+        implements DomainEvent, BizCoded {
+    /** 业务身份为触发返还的售后单所属子单的身份（取自 AftersaleRefunded.bizCode，不是父单公共祖先；平台 SPI A9，platform-spi #71）；紧凑构造器把 null（A9 之前登记的旧事件）归一为空串。 */
+    public CouponReturned {
+        bizCode = bizCode == null ? "" : bizCode;
+    }
+}

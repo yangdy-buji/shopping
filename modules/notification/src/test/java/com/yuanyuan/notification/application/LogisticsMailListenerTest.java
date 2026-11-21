@@ -241,9 +241,10 @@ class LogisticsMailListenerTest {
     @Test
     void budgetAlertGoesToOpsAndSaysWhatHappensAt100() {
         mapped("BudgetAlert", "OPS", LogisticsMailListener.PROMOTION_ALERT);
-        listener.on(new BudgetAlert("e80", "PROMOTION:7", NOW, "PROMOTION", 7, Money.usd("100"), Money.usd("80"), 80));
-        listener.on(
-                new BudgetAlert("e100", "PROMOTION:7", NOW, "PROMOTION", 7, Money.usd("100"), Money.usd("100"), 100));
+        listener.on(new BudgetAlert(
+                "e80", "PROMOTION:7", NOW, "PROMOTION", 7, Money.usd("100"), Money.usd("80"), 80, null));
+        listener.on(new BudgetAlert(
+                "e100", "PROMOTION:7", NOW, "PROMOTION", 7, Money.usd("100"), Money.usd("100"), 100, null));
         ArgumentCaptor<NotificationSendApi.SendNowCommand> c =
                 ArgumentCaptor.forClass(NotificationSendApi.SendNowCommand.class);
         verify(sender, times(2)).sendForEvent(c.capture());
@@ -257,7 +258,7 @@ class LogisticsMailListenerTest {
     void disabledMappingSendsNothing() {
         when(mappings.templates(any(), any())).thenReturn(List.of());
         listener.on(new LogisticsException("e", "PK1", NOW, "S1", 42, "D1", "PK1", "failure", "x", "self.vsmall.2c"));
-        listener.on(new BudgetAlert("e", "P:7", NOW, "PROMOTION", 7, Money.usd("1"), Money.usd("1"), 100));
+        listener.on(new BudgetAlert("e", "P:7", NOW, "PROMOTION", 7, Money.usd("1"), Money.usd("1"), 100, null));
         aftersale.on(status("WAIT_BUYER_RETURN", "PREPAID_LABEL", null));
         verify(sender, never()).sendForEvent(any());
     }

@@ -28,7 +28,7 @@
 - **波次 2 收尾验证（2026-11-18）**：R3 在 dev bc600b4 四套 75 / 46 / 54 / 8 全过；R4 在 dev f8bacce gap 75、reverse 46 全过；见 `docs/handoff.md`「一、最后验证结果 · 2026-11-18 波次 2 收尾」。
 - **波次 2 各任务要点**：R1（PR #58，platform-spi #200–#212）接入包形态与给 R3 / M 泳道的约定见 #202–#204、#209；R3（PR #69，#250–#259）现有扩展点经 `SpiInvoker` 执行，实现注册为挂根身份的平台默认包；R4（PR #73，#260–#268）场景包工程 `scenes/` 与 `scene-oversize`、`scene-gift`、`scene-lithium`，在根身份 `2c` 启用，给后续业务包的提示见 #264；R6（PR #70）停用包回落父身份（#271）。
 - **进行中**：波次 3（K1 PR #62、S1 PR #61、S2 PR #72、N1 PR #84、K4 PR #89、K3 PR #90 已完成；其余按 wave3）；波次 5a（M5 支付迁移：编码已完成，PR #67、#71 已合并，staging 运行一周后由 MC 清理旧实现；M4 已完成；M2 客服工具已完成，PR #81）。
-- **新增**：A8 其余事件补 `bizCode`（低优先级，12/18 冻结前，见泳道 A）。
+- **新增**：A8 其余事件补 `bizCode`（低优先级，12/18 冻结前，见泳道 A）；A9 补齐 A8 留下的 #69、#70（用户 2026-11-20 决定，见泳道 A）。
 - **任务卡**：波次 3 见 `docs/plans/platform-spi-wave3.md`，波次 4（S5、S9、X1–X4、G1–G4、AI1）见 `docs/plans/platform-spi-wave4.md`（2026-11-19 展开，待总控对文末待定作出决定后补「总控决定」一节），波次 5（M1–M5）见 `docs/plans/platform-spi-wave5.md`，各文件开头的「总控决定」一节优先于卡内写法。
 - **波次 4 前置调整**（理由见 wave4「先说结论」）：X1 建 selection 骨架；X2 加前置 S5；X3 加前置 N2、G1；X4 加前置 G2；G1、G2 加前置 N2；S9 加前置 S6；AI1 依赖 N3。
 - **本机部署与门禁互斥（2026-11-18）**：dev / staging 部署全程取门禁锁 `/tmp/shop-spi-gate.lock`（platform-spi #92，`docs/runbook/self-hosted-runner.md`）。
@@ -336,6 +336,15 @@ B5、B6 结果（2026-11-17）：B5 合并后 bmf `mvn -B clean verify` 266 个�
 - **验收**：#66 清单内的事件全部带 `bizCode`；全仓库搜不到传空串 `bizCode` 的构造；`BizCodePropagationIntegrationTest` 或新增用例覆盖其中工单、退货件、轨迹三类；四套演示脚本结果不变。
 - **注意**：`Provider*`、`CredentialPoolLow` 与订单无关，留空并在 javadoc 写明；`WorkOrder*` 的单据 `service_work_order` 没有 `biz_code` 列，按 #66 经交易 api 按订单号取值（或由总控另定是否加列，加列需领迁移号）。做法按 #12（末尾追加、紧凑构造器 null → 空串、旧 JSON 夹具测试）。
 - **不做**：不加业务逻辑分支。
+
+#### A9 补齐剩余事件与包裹的 `bizCode`（用户 2026-11-20 决定；低优先级，12/18 冻结前；进行中）
+
+- **目标**：A8 留下的两个问题（platform-spi #69、#70）一并补齐：买家自寄退货件事件带原订单身份；`events/` 下其余事件全部带 `bizCode`。
+- **前置**：A8。
+- **范围**：#69：`package` 加 `biz_code` 列（领迁移号），售后在 `TrackReturnCommand` 带入原子单身份，退货件事件从包裹取值。#70：开工时全仓库扫一遍 `events/` 下仍未实现 `BizCoded` 的事件，列清单写进设计变更；与订单无关的按 #66 口径留空并在 javadoc 写明。
+- **做法**：同 #12（末尾追加、紧凑构造器 null → 空串、只有规范构造器、旧 JSON 夹具测试）；依赖方向按 a456 补充（库存、营销不调交易，由调用方经命令带入）。不加业务逻辑分支。
+- **验收**：清单内事件全部带 `bizCode`；`BizCodeConstructorGuardTest` 覆盖；集成测试覆盖买家自寄退货包裹事件带原订单身份；旧 JSON 夹具反序列化测试；现有断言不改；合并部署 dev 后 `reverse_flows.py`、`gap_flows.py` 结果与合并前一致，写进 handoff。
+- **结果**：见 platform-spi #71–#74。
 
 ## 波次 2：运行时接入 shopping（已完成，2026-11-18）
 

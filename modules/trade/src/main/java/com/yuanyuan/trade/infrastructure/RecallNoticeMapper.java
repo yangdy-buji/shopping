@@ -52,6 +52,8 @@ public interface RecallNoticeMapper {
         public Long sellerId;
         public String status;
         public LocalDateTime sentAt;
+        /** 子单业务身份（pending 查询从同模块 trade_order 带出，供 OrderRecallRefundRequired；平台 SPI A9，platform-spi #71）。 */
+        public String bizCode;
     }
 
     class ItemRow {
@@ -148,8 +150,10 @@ public interface RecallNoticeMapper {
 
     @Options(flushCache = Options.FlushCachePolicy.TRUE)
     @Select("""
-            SELECT recall_no, order_no, user_id, seller_id, status, sent_at FROM recall_notice
-             WHERE recall_no = #{recallNo} AND status = 'PENDING' ORDER BY order_no LIMIT #{limit}
+            SELECT n.recall_no, n.order_no, n.user_id, n.seller_id, n.status, n.sent_at,
+                   COALESCE(o.biz_code, '') AS biz_code
+              FROM recall_notice n LEFT JOIN trade_order o ON o.order_no = n.order_no
+             WHERE n.recall_no = #{recallNo} AND n.status = 'PENDING' ORDER BY n.order_no LIMIT #{limit}
             """)
     List<NoticeRow> pending(@Param("recallNo") String recallNo, @Param("limit") int limit);
 

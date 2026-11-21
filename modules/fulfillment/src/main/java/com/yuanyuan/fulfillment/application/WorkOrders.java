@@ -1221,6 +1221,7 @@ class WorkOrders {
         p.direction = Direction.OUTBOUND.name();
         p.bizNo = d.deliveryNo;
         p.orderNo = d.orderNo;
+        p.bizCode = s.bizCodeOfDelivery(d);
         p.seq = 1;
         p.sellerId = d.sellerId;
         p.warehouseId = d.warehouseId;

@@ -200,8 +200,19 @@ public interface StockApi {
             long itemId, long offerId, long warehouseId, Quantity quantity, BigDecimal unitCost, Money cost) {}
 
     /** warehouseId：未发货仅退款为原分配仓；退货为售后单的 return_warehouse_id。 */
+    /** @param bizCode 原子单业务身份（售后单上的 biz_code），写入 ReturnRestocked；缺失为空串（平台 SPI A9，platform-spi #71） */
     record RestoreCommand(
-            String aftersaleNo, String orderNo, long itemId, long warehouseId, Quantity quantity, boolean resellable) {}
+            String aftersaleNo,
+            String orderNo,
+            long itemId,
+            long warehouseId,
+            Quantity quantity,
+            boolean resellable,
+            String bizCode) {
+        public RestoreCommand {
+            bizCode = bizCode == null ? "" : bizCode;
+        }
+    }
 
     record ReshipLine(long itemId, long offerId, long productId, Quantity quantity) {}
 
@@ -218,5 +229,11 @@ public interface StockApi {
             long toWarehouseId,
             Quantity quantity,
             String reason,
-            long operatorId) {}
+            long operatorId,
+            String bizCode) {
+        /** @param bizCode 该子单业务身份（调用方按订单号取），写入 AllocationReallocated；缺失为空串（平台 SPI A9，platform-spi #71） */
+        public ReallocateCommand {
+            bizCode = bizCode == null ? "" : bizCode;
+        }
+    }
 }

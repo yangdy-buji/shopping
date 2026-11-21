@@ -31,7 +31,8 @@ class RecallMailListenerTest {
                 "PRODUCT_RECALL",
                 "RC1",
                 "REPLACE",
-                "Heater");
+                "Heater",
+                "self.vsmall.2c");
         Map<String, String> v = RecallMailListener.variables(e, "https://www.example.com");
         assertThat(v)
                 .containsEntry("orderNo", "O1")
@@ -66,7 +67,8 @@ class RecallMailListenerTest {
                 "PRODUCT_RECALL",
                 "RC1",
                 "REFUND",
-                "Heater"));
+                "Heater",
+                "self.vsmall.2c"));
 
         ArgumentCaptor<NotificationSendApi.SendNowCommand> sent =
                 ArgumentCaptor.forClass(NotificationSendApi.SendNowCommand.class);
@@ -77,8 +79,19 @@ class RecallMailListenerTest {
 
     @Test
     void legacyBlockEventHasNoRecallFields() {
-        OrderRecallRefundRequired e =
-                new OrderRecallRefundRequired("e2", "O2", Instant.now(), 7, 1, List.of(), List.of(), "PRODUCT_BLOCKED");
+        OrderRecallRefundRequired e = new OrderRecallRefundRequired(
+                "e2",
+                "O2",
+                Instant.now(),
+                7,
+                1,
+                List.of(),
+                List.of(),
+                "PRODUCT_BLOCKED",
+                null,
+                null,
+                null,
+                "self.vsmall.2c");
         assertThat(e.recallNo()).isNull();
         assertThat(e.remedy()).isNull();
     }

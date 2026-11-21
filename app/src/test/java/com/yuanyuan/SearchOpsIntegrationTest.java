@@ -254,7 +254,9 @@ class SearchOpsIntegrationTest {
                 productId,
                 familyId,
                 ProductChangeType.EDITED,
-                1)));
+                1,
+                null,
+                null)));
     }
 
     /** 建商品并等它进索引。 */

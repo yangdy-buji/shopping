@@ -169,7 +169,7 @@ class NotificationMailpitIntegrationTest {
     void welcomeMailOncePerAccountWithoutPromotion() throws Exception {
         for (int i = 0; i < 2; i++) {
             tx.executeWithoutResult(st -> publisher.publishEvent(new UserRegistered(
-                    DomainEvent.newEventId(), "U" + buyerId, Instant.now(), buyerId, "GOOGLE", false)));
+                    DomainEvent.newEventId(), "U" + buyerId, Instant.now(), buyerId, "GOOGLE", false, null)));
         }
         JsonNode m = awaitMail("Your account is ready");
         assertRendered(m, "/account", "/help");
@@ -187,7 +187,9 @@ class NotificationMailpitIntegrationTest {
                 couponId,
                 buyerId,
                 name,
-                Instant.parse("2026-11-08T12:00:00Z"))));
+                Instant.parse("2026-11-08T12:00:00Z"),
+                null,
+                null)));
     }
 
     /** 变更 iteration-5 #485：COUPON_NOTICE 邮件有营销同意才发，带退订页脚与一键退订头。 */
@@ -280,9 +282,9 @@ class NotificationMailpitIntegrationTest {
         long console = buyerId + 1;
         tx.executeWithoutResult(st -> {
             publisher.publishEvent(new ProductSubmissionReviewed(
-                    DomainEvent.newEventId(), "x", Instant.now(), console, 1L, true, 11L, null));
+                    DomainEvent.newEventId(), "x", Instant.now(), console, 1L, true, 11L, null, null));
             publisher.publishEvent(new ProductSubmissionReviewed(
-                    DomainEvent.newEventId(), "y", Instant.now(), withTask, 1L, false, null, 3L));
+                    DomainEvent.newEventId(), "y", Instant.now(), withTask, 1L, false, null, 3L, null));
         });
         JsonNode m = awaitOpsMail("Product submission " + withTask);
         String blob = m.path("Subject").asText() + m.path("Text").asText();

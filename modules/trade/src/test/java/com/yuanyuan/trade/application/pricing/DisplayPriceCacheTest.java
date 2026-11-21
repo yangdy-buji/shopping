@@ -25,7 +25,18 @@ class DisplayPriceCacheTest {
 
     static PriceChanged priceChanged(long offerId) {
         return new PriceChanged(
-                "e1", "b", Instant.EPOCH, offerId, 1, 1, "LIST", Money.usd("1"), Money.usd("2"), 2, Instant.EPOCH);
+                "e1",
+                "b",
+                Instant.EPOCH,
+                offerId,
+                1,
+                1,
+                "LIST",
+                Money.usd("1"),
+                Money.usd("2"),
+                2,
+                Instant.EPOCH,
+                null);
     }
 
     @Test
@@ -64,7 +75,8 @@ class DisplayPriceCacheTest {
                 List.of(),
                 true,
                 List.of(),
-                List.of()));
+                List.of(),
+                null));
         assertThat(b.size()).isZero();
 
         b.put(2L, view(2L));

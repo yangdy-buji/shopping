@@ -1,5 +1,6 @@
 package com.yuanyuan.user.application;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.job.JobRound;
@@ -188,7 +189,8 @@ class StockAlertDispatcher {
                         r.productId,
                         r.channel,
                         product.get().title(),
-                        product.get().url()));
+                        product.get().url(),
+                        BizCoded.NONE));
                 published++;
             }
         }

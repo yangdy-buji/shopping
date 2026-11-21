@@ -5,6 +5,7 @@ import com.yuanyuan.channel.payment.api.PaymentWebhookApi;
 import com.yuanyuan.channel.payment.domain.PaymentProvider;
 import com.yuanyuan.channel.payment.domain.PaymentProvider.ParsedWebhook;
 import com.yuanyuan.channel.payment.infrastructure.WebhookInboxMapper;
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.crypto.SecretCipher;
 import com.yuanyuan.common.id.IdGenerator;
@@ -128,6 +129,7 @@ class PaymentWebhookService implements PaymentWebhookApi {
                         ? List.of()
                         : e.disputeFunds().stream()
                                 .map(f -> new ChannelPaymentEvent.DisputeFunds(f.balanceTxnId(), f.amount(), f.fee()))
-                                .toList());
+                                .toList(),
+                BizCoded.NONE);
     }
 }

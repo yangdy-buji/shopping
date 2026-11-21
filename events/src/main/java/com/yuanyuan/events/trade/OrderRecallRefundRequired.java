@@ -1,5 +1,6 @@
 package com.yuanyuan.events.trade;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import java.time.Instant;
 import java.util.List;
@@ -25,19 +26,11 @@ public record OrderRecallRefundRequired(
         String reason,
         String recallNo,
         String remedy,
-        String recallTitle)
-        implements DomainEvent {
-
-    /** 迭代 4 的负载（无召回信息），前向兼容保留。 */
-    public OrderRecallRefundRequired(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            long userId,
-            long sellerId,
-            List<Long> offerIds,
-            List<Long> itemIds,
-            String reason) {
-        this(eventId, bizNo, occurredAt, userId, sellerId, offerIds, itemIds, reason, null, null, null);
+        String recallTitle,
+        String bizCode)
+        implements DomainEvent, BizCoded {
+    /** 业务身份为该子单的 biz_code（平台 SPI A9，platform-spi #71）；紧凑构造器把 null（A9 之前登记的旧事件）归一为空串。 */
+    public OrderRecallRefundRequired {
+        bizCode = bizCode == null ? "" : bizCode;
     }
 }

@@ -1,5 +1,6 @@
 package com.yuanyuan.product.application.listing;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.PageQuery;
@@ -564,7 +565,8 @@ class ListingProtocolService implements ListingProtocolApi {
                 r.revision,
                 r.clientType,
                 result.offers().stream().map(OfferLink::offerId).toList(),
-                publishIntent));
+                publishIntent,
+                BizCoded.NONE));
     }
 
     /** 进入 IN_REVIEW 起 2 个工作日（业务日按 America/Los_Angeles，跳过周末；节假日表待运营日历上线）。 */

@@ -1,5 +1,6 @@
 package com.yuanyuan.events.promotion;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import java.time.Instant;
 
@@ -16,17 +17,11 @@ public record CouponExpiring(
         long buyerId,
         String name,
         Instant validTo,
-        String source)
-        implements DomainEvent {
-
-    public CouponExpiring(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            long couponId,
-            long buyerId,
-            String name,
-            Instant validTo) {
-        this(eventId, bizNo, occurredAt, couponId, buyerId, name, validTo, null);
+        String source,
+        String bizCode)
+        implements DomainEvent, BizCoded {
+    /** 与订单无关，业务身份恒为空串（发布方传 {@link BizCoded#NONE}；平台 SPI A9，platform-spi #73）；紧凑构造器把 null 归一为空串。 */
+    public CouponExpiring {
+        bizCode = bizCode == null ? "" : bizCode;
     }
 }

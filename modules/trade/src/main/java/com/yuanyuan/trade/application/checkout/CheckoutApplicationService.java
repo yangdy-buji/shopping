@@ -1,5 +1,6 @@
 package com.yuanyuan.trade.application.checkout;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.i18n.MessageText;
@@ -528,7 +529,8 @@ public class CheckoutApplicationService {
                             clock.instant(),
                             s.userId(),
                             reason,
-                            List.copyOf(attempt.resources)));
+                            List.copyOf(attempt.resources),
+                            BizCoded.NONE));
                 }
             });
         } catch (RuntimeException e) {

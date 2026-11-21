@@ -1,5 +1,6 @@
 package com.yuanyuan.events.channel.open;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import java.time.Instant;
 
@@ -25,5 +26,11 @@ public record ChannelTicketEvent(
         String orderNo,
         boolean fromAgent,
         Instant ticketOccurredAt,
-        long inboxId)
-        implements DomainEvent {}
+        long inboxId,
+        String bizCode)
+        implements DomainEvent, BizCoded {
+    /** 渠道层不识别业务身份（orderNo 由外部客服工具给出、可能为空），业务身份恒为空串（发布方传 {@link BizCoded#NONE}；平台 SPI A9，platform-spi #74）；紧凑构造器把 null 归一为空串。 */
+    public ChannelTicketEvent {
+        bizCode = bizCode == null ? "" : bizCode;
+    }
+}

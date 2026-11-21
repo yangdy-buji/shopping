@@ -679,14 +679,15 @@ class CatalogFlowIntegrationTest {
                 null,
                 Money.usd("199.00"),
                 1L,
-                Instant.now())));
+                Instant.now(),
+                null)));
         // 只有价格、还没货：不上架
         await().during(Duration.ofMillis(500))
                 .atMost(Duration.ofSeconds(3))
                 .until(() -> status(offer2).equals("DRAFT"));
         stock.inStock.add(o2);
         StockChanged inStock = new StockChanged(
-                DomainEvent.newEventId(), offer2, Instant.now(), o2, Long.parseLong(whiteProduct), 1L, true);
+                DomainEvent.newEventId(), offer2, Instant.now(), o2, Long.parseLong(whiteProduct), 1L, true, null);
         tx.executeWithoutResult(s -> publisher.publishEvent(inStock));
         await().atMost(Duration.ofSeconds(10)).until(() -> status(offer2).equals("ON_SHELF"));
         assertThat(get("/api/admin/v1/offers/" + offer2).get("publishIntent").asBoolean())

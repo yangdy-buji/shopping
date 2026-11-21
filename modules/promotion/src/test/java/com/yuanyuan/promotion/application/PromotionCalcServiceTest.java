@@ -497,12 +497,12 @@ class PromotionCalcServiceTest {
     @Test
     void refundBranches() {
         when(refunds.insertRefund(eq("DUP"), anyString(), anyBool(), any())).thenReturn(0);
-        service.onRefund(new PromotionCalcApi.RefundNotice("P", "DUP", true, List.of()));
+        service.onRefund(new PromotionCalcApi.RefundNotice("P", "DUP", true, List.of(), "self.vsmall.2c"));
         verify(usages, never()).selectList(any());
 
         when(refunds.insertRefund(eq("A1"), anyString(), anyBool(), any())).thenReturn(1);
         when(usages.selectList(any())).thenReturn(List.of());
-        service.onRefund(new PromotionCalcApi.RefundNotice("P", "A1", true, null));
+        service.onRefund(new PromotionCalcApi.RefundNotice("P", "A1", true, null, "self.vsmall.2c"));
 
         when(refunds.insertRefund(eq("A2"), anyString(), anyBool(), any())).thenReturn(1);
         List<PromotionUsageRow> rows = new ArrayList<>(List.of(
@@ -529,7 +529,8 @@ class PromotionCalcServiceTest {
                                 "x", PromoKind.COUPON, null, 77L, Money.usd("0.50"), null, null),
                         new PromotionCalcApi.LineAllocation(
                                 "x", PromoKind.ORDER_PROMO, null, null, Money.usd("0.50"), null, null),
-                        new PromotionCalcApi.LineAllocation("x", PromoKind.ORDER_PROMO, null, 5L, null, null, null))));
+                        new PromotionCalcApi.LineAllocation("x", PromoKind.ORDER_PROMO, null, 5L, null, null, null)),
+                "self.vsmall.2c"));
         verify(usages).addRefunded(eq(1L), eq(new BigDecimal("1.00")), any());
         verify(usages).addRefunded(eq(2L), eq(new BigDecimal("0.50")), any());
         verify(usages).transit(eq(1L), eq("USED"), eq("RETURNED"), any());
@@ -538,7 +539,7 @@ class PromotionCalcServiceTest {
         verify(coupons, never()).returnAfterRefund(eq(7L), anyString(), any());
 
         when(refunds.insertRefund(eq("A3"), anyString(), anyBool(), any())).thenReturn(1);
-        service.onRefund(new PromotionCalcApi.RefundNotice("P", "A3", false, List.of()));
+        service.onRefund(new PromotionCalcApi.RefundNotice("P", "A3", false, List.of(), "self.vsmall.2c"));
         verify(coupons, never()).returnAfterRefund(eq(4L), anyString(), any());
     }
 
@@ -561,7 +562,7 @@ class PromotionCalcServiceTest {
         // 部分退款：补发 4.00，批次按售后单号 + 原券，模板与原券天数沿用
         when(refunds.insertRefund(eq("C1"), anyString(), anyBool(), any())).thenReturn(1);
         when(usages.selectList(any())).thenReturn(List.of(usage(7, "COUPON", 8L, 1L, null, "COMPENSATION", "USED")));
-        service.onRefund(new PromotionCalcApi.RefundNotice("P", "C1", false, part));
+        service.onRefund(new PromotionCalcApi.RefundNotice("P", "C1", false, part, "self.vsmall.2c"));
         verify(issuer).issue(spec.capture());
         assertThat(spec.getValue().faceValue()).isEqualByComparingTo("4.00");
         assertThat(spec.getValue().batchNo()).isEqualTo("REISSUE:C1:8");
@@ -577,21 +578,21 @@ class PromotionCalcServiceTest {
         // 已补发过同批次：不重复
         when(refunds.insertRefund(eq("C2"), anyString(), anyBool(), any())).thenReturn(1);
         when(coupons.selectCount(any())).thenReturn(1L);
-        service.onRefund(new PromotionCalcApi.RefundNotice("P", "C2", false, part));
+        service.onRefund(new PromotionCalcApi.RefundNotice("P", "C2", false, part, "self.vsmall.2c"));
         verify(issuer, times(1)).issue(any());
         when(coupons.selectCount(any())).thenReturn(0L);
 
         // 整单退完、模板返还、此前没退过：返还原券，不补发
         when(refunds.insertRefund(eq("C3"), anyString(), anyBool(), any())).thenReturn(1);
         when(coupons.returnAfterRefund(eq(8L), anyString(), any())).thenReturn(1);
-        service.onRefund(new PromotionCalcApi.RefundNotice("P", "C3", true, part));
+        service.onRefund(new PromotionCalcApi.RefundNotice("P", "C3", true, part, "self.vsmall.2c"));
         verify(coupons).returnAfterRefund(eq(8L), eq("P"), any());
         verify(issuer, times(1)).issue(any());
 
         // 整单退完、模板返还但原券已过期（返还 0 行）：补发
         when(refunds.insertRefund(eq("C3X"), anyString(), anyBool(), any())).thenReturn(1);
         when(coupons.returnAfterRefund(eq(8L), anyString(), any())).thenReturn(0);
-        service.onRefund(new PromotionCalcApi.RefundNotice("P", "C3X", true, part));
+        service.onRefund(new PromotionCalcApi.RefundNotice("P", "C3X", true, part, "self.vsmall.2c"));
         verify(issuer, times(2)).issue(any());
 
         // 整单退完但此前部分退款已补发：不返还原券，补发本次部分
@@ -599,7 +600,7 @@ class PromotionCalcServiceTest {
         refundedBefore.refundedAmount = new BigDecimal("4.00");
         when(usages.selectList(any())).thenReturn(List.of(refundedBefore));
         when(refunds.insertRefund(eq("C4"), anyString(), anyBool(), any())).thenReturn(1);
-        service.onRefund(new PromotionCalcApi.RefundNotice("P", "C4", true, part));
+        service.onRefund(new PromotionCalcApi.RefundNotice("P", "C4", true, part, "self.vsmall.2c"));
         verify(coupons, times(2)).returnAfterRefund(eq(8L), anyString(), any());
         verify(issuer, times(3)).issue(any());
 
@@ -607,14 +608,14 @@ class PromotionCalcServiceTest {
         comp.returnOnRefund = false;
         when(usages.selectList(any())).thenReturn(List.of(usage(7, "COUPON", 8L, 1L, null, "COMPENSATION", "USED")));
         when(refunds.insertRefund(eq("C5"), anyString(), anyBool(), any())).thenReturn(1);
-        service.onRefund(new PromotionCalcApi.RefundNotice("P", "C5", true, part));
+        service.onRefund(new PromotionCalcApi.RefundNotice("P", "C5", true, part, "self.vsmall.2c"));
         verify(issuer, times(4)).issue(any());
 
         // 营销券部分退款不补发
         when(usages.selectList(any())).thenReturn(List.of(usage(9, "COUPON", 8L, 1L, null, "MARKETING", "USED")));
         comp.purpose = "MARKETING";
         when(refunds.insertRefund(eq("C6"), anyString(), anyBool(), any())).thenReturn(1);
-        service.onRefund(new PromotionCalcApi.RefundNotice("P", "C6", false, part));
+        service.onRefund(new PromotionCalcApi.RefundNotice("P", "C6", false, part, "self.vsmall.2c"));
         verify(issuer, times(4)).issue(any());
     }
 

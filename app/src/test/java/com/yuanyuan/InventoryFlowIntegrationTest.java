@@ -371,7 +371,8 @@ class InventoryFlowIntegrationTest {
                 .hasFieldOrPropertyWithValue("code", "INV_SHIP_EXCEEDS");
 
         // 未出库的 1 件仅退款：释放 committed 回可售；分配随之完结为 SHIPPED
-        StockApi.RestoreCommand refund = new StockApi.RestoreCommand("AS1", "O1", 11, WH, Quantity.of(1), true);
+        StockApi.RestoreCommand refund =
+                new StockApi.RestoreCommand("AS1", "O1", 11, WH, Quantity.of(1), true, "self.vsmall.2c");
         stockApi.restore(refund);
         stockApi.restore(refund);
         assertLevels(OFFER, "8", "0", "0", "0");
@@ -380,7 +381,7 @@ class InventoryFlowIntegrationTest {
                 .satisfies(a -> assertThat(a.status()).isEqualTo("SHIPPED"));
 
         // 已出库的 1 件退回验收为残次
-        stockApi.restore(new StockApi.RestoreCommand("AS2", "O1", 11, WH, Quantity.of(1), false));
+        stockApi.restore(new StockApi.RestoreCommand("AS2", "O1", 11, WH, Quantity.of(1), false, "self.vsmall.2c"));
         assertLevels(OFFER, "8", "0", "0", "1");
 
         // 补发 1 件：可售 − 1、committed + 1；重放返回同一分配
@@ -455,8 +456,8 @@ class InventoryFlowIntegrationTest {
         assertThatThrownBy(() -> stockApi.deduct(new StockApi.DeductCommand("O5")))
                 .hasFieldOrPropertyWithValue("code", "INV_ALLOCATION_STATE");
         // 从未出库的分配不能按退货入仓回补
-        assertThatThrownBy(
-                        () -> stockApi.restore(new StockApi.RestoreCommand("AS5", "O5", 51, WH, Quantity.of(1), true)))
+        assertThatThrownBy(() -> stockApi.restore(
+                        new StockApi.RestoreCommand("AS5", "O5", 51, WH, Quantity.of(1), true, "self.vsmall.2c")))
                 .hasFieldOrPropertyWithValue("code", "INV_ALLOCATION_STATE");
         assertThatThrownBy(() -> stockApi.deduct(new StockApi.DeductCommand("O-none")))
                 .hasFieldOrPropertyWithValue("code", "INV_ALLOCATION_NOT_FOUND");
@@ -846,7 +847,8 @@ class InventoryFlowIntegrationTest {
         assertValuation(offers, bizNos, cogs[0], "72.00");
 
         // 10. 可售退货 1 件：按原出库成本 5.00 冲回 COGS（ReturnRestocked），并按 5.00 回到均价 (10 × 6 + 5) ÷ 11 = 5.9091
-        stockApi.restore(new StockApi.RestoreCommand("AS-PI1", "O-PI1", 93, WH, Quantity.of(1), true));
+        stockApi.restore(
+                new StockApi.RestoreCommand("AS-PI1", "O-PI1", 93, WH, Quantity.of(1), true, "self.vsmall.2c"));
         bizNos.add("AS-PI1");
         assertThat(jdbc.sql("SELECT avg_unit_cost FROM offer_cost WHERE offer_id = ?")
                         .param(offer)
@@ -856,7 +858,8 @@ class InventoryFlowIntegrationTest {
         assertValuation(offers, bizNos, cogs[0], "77.00");
 
         // 11. 残次退货 1 件：成本留在 COGS（不冲回），残次零账面，均价不变
-        stockApi.restore(new StockApi.RestoreCommand("AS-PI2", "O-PI1", 93, WH, Quantity.of(1), false));
+        stockApi.restore(
+                new StockApi.RestoreCommand("AS-PI2", "O-PI1", 93, WH, Quantity.of(1), false, "self.vsmall.2c"));
         assertThat(count("SELECT COUNT(*) FROM ledger_journal WHERE biz_no = 'AS-PI2'"))
                 .isZero();
         assertValuation(offers, bizNos, cogs[0], "77.00");
@@ -965,7 +968,8 @@ class InventoryFlowIntegrationTest {
                 FulfillmentType.PHYSICAL,
                 false,
                 Set.of(),
-                1);
+                1,
+                null);
     }
 
     void publish(OfferChanged e) {

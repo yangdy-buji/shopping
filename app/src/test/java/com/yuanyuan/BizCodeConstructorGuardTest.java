@@ -62,6 +62,26 @@ class BizCodeConstructorGuardTest {
         assertThat(guarded).containsAll(expected);
     }
 
+    /**
+     * 平台 SPI A9（变更 platform-spi #70–#74）补 bizCode 的 41 个事件与 4 个 api 命令纳入本守护：只有规范构造器、不得以空串字面量构造。
+     * 与订单无关、或发布时没有单据身份的事件主代码传具名常量 {@code BizCoded.NONE}。
+     */
+    @Test
+    void remainingEventsAndCommandsFromA9AreGuarded() {
+        Set<String> guarded = new TreeSet<>();
+        bizCodeRecords().forEach(r -> guarded.add(r.getName()));
+        List<String> expected = new ArrayList<>(FulfillmentAftersaleBizCodeIntegrationTest.A9_EVENTS.stream()
+                .map(n -> "com.yuanyuan.events." + n)
+                .toList());
+        assertThat(expected).hasSize(41);
+        expected.addAll(List.of(
+                "com.yuanyuan.inventory.api.StockApi$RestoreCommand",
+                "com.yuanyuan.inventory.api.StockApi$ReallocateCommand",
+                "com.yuanyuan.promotion.api.PromotionCalcApi$RefundNotice",
+                "com.yuanyuan.fulfillment.api.FulfillmentApi$TrackReturnCommand"));
+        assertThat(guarded).containsAll(expected);
+    }
+
     @Test
     void noConstructionPassesAnEmptyBizCodeLiteral() throws IOException {
         Set<String> names = new TreeSet<>();

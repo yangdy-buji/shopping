@@ -134,7 +134,8 @@ class StockReallocator {
                 source.itemId,
                 source.warehouseId,
                 target.id,
-                qty));
+                qty,
+                cmd.bizCode()));
         cache.put(target.id, target);
         return allocs.view(dest, cache);
     }

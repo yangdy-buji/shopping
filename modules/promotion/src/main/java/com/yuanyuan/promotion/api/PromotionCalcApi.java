@@ -302,10 +302,17 @@ public interface PromotionCalcApi {
     /**
      * @param wholeOrderFullyRefunded 本父单所有 GOODS 行都已退完（以交易退款账本为准，运费是否退不影响）
      * @param refundedAllocations 本次退款拆分中的 ORDER_PROMO / COUPON / GIFT_PROMO 部分（正数）
+     * @param bizCode 触发本次退款的售后单所属子单的业务身份（AftersaleRefunded.bizCode），写入 CouponReturned；缺失为空串
+     *     （平台 SPI A9，platform-spi #71）
      */
     record RefundNotice(
             String parentOrderNo,
             String aftersaleNo,
             boolean wholeOrderFullyRefunded,
-            List<LineAllocation> refundedAllocations) {}
+            List<LineAllocation> refundedAllocations,
+            String bizCode) {
+        public RefundNotice {
+            bizCode = bizCode == null ? "" : bizCode;
+        }
+    }
 }

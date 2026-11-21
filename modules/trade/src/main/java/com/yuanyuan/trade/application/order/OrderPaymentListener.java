@@ -13,6 +13,7 @@ import com.yuanyuan.trade.api.OperatorType;
 import com.yuanyuan.trade.api.OrderStatus;
 import com.yuanyuan.trade.api.OrderTrigger;
 import com.yuanyuan.trade.application.limit.UnpaidQuota;
+import com.yuanyuan.trade.domain.BizCodes;
 import com.yuanyuan.trade.domain.PayStatus;
 import com.yuanyuan.trade.infrastructure.AmountDetailRow;
 import com.yuanyuan.trade.infrastructure.OrderItemRow;
@@ -117,7 +118,11 @@ class OrderPaymentListener {
                         p.userId,
                         e.payNo(),
                         e.txnNo(),
-                        e.amount()));
+                        e.amount(),
+                        // 父单级事件：父单身份取各子单身份的最近公共祖先（同 OrderCreated，platform-spi #11、A9 #71）
+                        BizCodes.commonAncestor(orders.ordersOf(p.parentOrderNo).stream()
+                                .map(o -> o.bizCode)
+                                .toList())));
             }
             return;
         }

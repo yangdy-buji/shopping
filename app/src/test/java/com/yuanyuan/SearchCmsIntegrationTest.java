@@ -274,7 +274,9 @@ class SearchCmsIntegrationTest {
                 productId,
                 familyId,
                 ProductChangeType.EDITED,
-                1));
+                1,
+                null,
+                null));
     }
 
     SearchResultView query(String keyword, Long category, Map<Long, List<Long>> attrs, SortType sort) {
@@ -305,7 +307,8 @@ class SearchCmsIntegrationTest {
                 FulfillmentType.PHYSICAL,
                 false,
                 java.util.Set.of(),
-                1));
+                1,
+                null));
         publish(new PriceChanged(
                 DomainEvent.newEventId(),
                 "900210",
@@ -317,7 +320,8 @@ class SearchCmsIntegrationTest {
                 null,
                 Money.usd("30.00"),
                 1,
-                Instant.now()));
+                Instant.now(),
+                null));
 
         await().atMost(Duration.ofSeconds(20))
                 .until(() -> query("tumbler", null, null, SortType.PRICE_ASC).total() == 2);
@@ -354,7 +358,7 @@ class SearchCmsIntegrationTest {
 
         // 红色无货 → 代表变体换成有货的蓝色
         catalog.stock.put(900110L, false);
-        publish(new StockChanged(DomainEvent.newEventId(), "900110", Instant.now(), 900110, 90011, 1, false));
+        publish(new StockChanged(DomainEvent.newEventId(), "900110", Instant.now(), 900110, 90011, 1, false, null));
         await().atMost(Duration.ofSeconds(20))
                 .until(() ->
                         ids(query("tumbler", null, null, SortType.PRICE_ASC)).contains(90012L));
@@ -395,7 +399,8 @@ class SearchCmsIntegrationTest {
                 FulfillmentType.PHYSICAL,
                 false,
                 java.util.Set.of(),
-                2));
+                2,
+                null));
         await().atMost(Duration.ofSeconds(20))
                 .until(() ->
                         ids(query("tumbler", null, null, SortType.PRICE_ASC)).contains(90011L));

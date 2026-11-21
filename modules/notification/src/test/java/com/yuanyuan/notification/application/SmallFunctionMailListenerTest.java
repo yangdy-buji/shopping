@@ -42,7 +42,7 @@ class SmallFunctionMailListenerTest {
     }
 
     private static UserRegistered registered() {
-        return new UserRegistered("e1", "U7", Instant.now(), 7L, "GOOGLE", false);
+        return new UserRegistered("e1", "U7", Instant.now(), 7L, "GOOGLE", false, null);
     }
 
     @Test
@@ -72,7 +72,8 @@ class SmallFunctionMailListenerTest {
     }
 
     private static CouponExpiring expiring(String name) {
-        return new CouponExpiring("e1", "C1", Instant.now(), 9L, 7L, name, Instant.parse("2026-11-08T12:00:00Z"));
+        return new CouponExpiring(
+                "e1", "C1", Instant.now(), 9L, 7L, name, Instant.parse("2026-11-08T12:00:00Z"), null, null);
     }
 
     @Test
@@ -140,7 +141,7 @@ class SmallFunctionMailListenerTest {
     }
 
     private static ProductSubmissionReviewed reviewed(boolean approved, Long taskId) {
-        return new ProductSubmissionReviewed("e1", "5", Instant.now(), 5L, 1L, approved, 11L, taskId);
+        return new ProductSubmissionReviewed("e1", "5", Instant.now(), 5L, 1L, approved, 11L, taskId, null);
     }
 
     @Test

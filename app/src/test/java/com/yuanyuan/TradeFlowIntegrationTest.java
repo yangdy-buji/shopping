@@ -2442,7 +2442,8 @@ class TradeFlowIntegrationTest {
                 Money.usd("129.00"),
                 Money.usd("119.00"),
                 2,
-                Instant.now())));
+                Instant.now(),
+                null)));
         await().atMost(Duration.ofSeconds(10))
                 .untilAsserted(() -> assertThat(body(guest.get("/api/buyer/v1/offers/" + OFFER_A + "/price-estimate"))
                                 .get("effectivePrice")

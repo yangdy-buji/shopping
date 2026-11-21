@@ -505,7 +505,8 @@ class AdminContentOpsIntegrationTest {
                 changeRequestId,
                 1L,
                 changeRequestId,
-                List.of("DROP_OVER_LIMIT"))));
+                List.of("DROP_OVER_LIMIT"),
+                null)));
     }
 
     // ---------------------------------------------------------------- 流程查看、MSRP、税务、发品指标

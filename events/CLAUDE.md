@@ -81,3 +81,10 @@
 - 值是子单身份；Provider*、CredentialPoolLow 与订单无关恒为空串；买家自寄且无预付面单的 ReturnShipment* 为空串（#69）
 - 旧格式夹具 `app/src/test/resources/events/pre-biz-code/`（19 种取自 dev，16 种按改动前字段手写），测试 `FulfillmentAftersaleBizCodeIntegrationTest#a8EventsRegisteredBeforeBizCodeStillDeserialize`
 - 仍不带 bizCode 的（不在 #66 清单）：trade 的 OrderAdjustmentRefunded、OrderRecallRefundRequired、PaidAfterClosed、SubmitAborted、CartItemAdded / Removed，inventory、promotion、product、user、config、search 的事件（#70）
+
+## 平台 SPI 计划 A9（变更 platform-spi #70–#74）
+- 其余 41 个事件（A8 开工复核时 `events/` 下还没实现 `BizCoded` 的全部事件）末尾追加 `String bizCode`、实现 `BizCoded`，做法同 A7（紧凑构造器 null → 空串、只有规范构造器；CouponIssued、CouponExpiring、OrderRecallRefundRequired、ProductChanged、ChannelPaymentEvent 的旧签名构造器已删除）。自此 shop-events 的事件全部实现 `BizCoded`
+- 有单据身份：OrderAdjustmentRefunded、OrderRecallRefundRequired（子单）、PaidAfterClosed（父单公共祖先）、ReturnRestocked、AllocationReallocated（调用方经 StockApi 命令带入）、CouponReturned（触发售后单的子单身份）
+- 恒为空串、发布方传 `com.yuanyuan.common.BizCoded.NONE`（javadoc 写明原因）：与订单无关的 31 个（商品、价格、库存水位与价值、营销活动与预算、券到期、用户、配置、CMS、购物车、渠道回调），以及发布时没有单据身份的 SubmitAborted、ReviewInvitationDue、CouponIssued、ChannelTicketEvent（#74）
+- 旧格式夹具 `app/src/test/resources/events/pre-biz-code/`（41 种），测试 `FulfillmentAftersaleBizCodeIntegrationTest#a9EventsRegisteredBeforeBizCodeStillDeserialize`
+- 新增事件请直接带 `bizCode` 并实现 `BizCoded`（与订单无关传 `BizCoded.NONE`）

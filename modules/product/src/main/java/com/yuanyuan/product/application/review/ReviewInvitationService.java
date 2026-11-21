@@ -1,5 +1,6 @@
 package com.yuanyuan.product.application.review;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.events.product.ReviewInvitationDue;
@@ -88,7 +89,8 @@ class ReviewInvitationService {
                                 core.snapshot(e.offerSnapshot()).title()))
                         .toList(),
                 allReviewed,
-                tokens.issue(userId)));
+                tokens.issue(userId),
+                BizCoded.NONE));
         return true;
     }
 

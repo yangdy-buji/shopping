@@ -6,6 +6,7 @@ import com.yuanyuan.channel.logistics.api.LogisticsProvider.TrackingNotification
 import com.yuanyuan.channel.logistics.api.LogisticsWebhookApi;
 import com.yuanyuan.channel.logistics.api.NotificationKind;
 import com.yuanyuan.channel.logistics.infrastructure.LogisticsInboxMapper;
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.crypto.SecretCipher;
 import com.yuanyuan.common.id.IdGenerator;
@@ -126,7 +127,8 @@ class LogisticsWebhookService implements LogisticsWebhookApi {
                     first.carrierCode(),
                     first.trackingNo(),
                     points,
-                    inboxId);
+                    inboxId,
+                    BizCoded.NONE);
         }
         if (n.kind() == NotificationKind.VOID_RESULT && n.providerShipmentId() != null) {
             return new ChannelVoidResultEvent(
@@ -138,7 +140,8 @@ class LogisticsWebhookService implements LogisticsWebhookApi {
                     n.providerShipmentId(),
                     n.voidStatus().name(),
                     null,
-                    inboxId);
+                    inboxId,
+                    BizCoded.NONE);
         }
         if (n.kind() == NotificationKind.COST_ADJUSTMENT
                 && n.providerShipmentId() != null
@@ -153,7 +156,8 @@ class LogisticsWebhookService implements LogisticsWebhookApi {
                     null,
                     n.costAdjustment(),
                     n.eventType(),
-                    inboxId);
+                    inboxId,
+                    BizCoded.NONE);
         }
         return null;
     }

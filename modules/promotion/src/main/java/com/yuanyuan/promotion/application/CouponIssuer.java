@@ -1,5 +1,6 @@
 package com.yuanyuan.promotion.application;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.id.IdGenerator;
@@ -169,7 +170,8 @@ class CouponIssuer {
                     PromoSupport.instant(c.validTo),
                     s.sendNotice(),
                     s.reason(),
-                    s.refNo()));
+                    s.refNo(),
+                    BizCoded.NONE));
         }
         return c;
     }

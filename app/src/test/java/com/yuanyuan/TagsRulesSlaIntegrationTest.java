@@ -798,7 +798,9 @@ class TagsRulesSlaIntegrationTest {
                 PRODUCT,
                 0L,
                 type,
-                1);
+                1,
+                null,
+                null);
     }
 
     /** 变更 iteration-5 #489：商品事件增量打标与撤标，判定与全量一致；停产、封禁不触发；手工标不覆盖。 */
@@ -865,7 +867,8 @@ class TagsRulesSlaIntegrationTest {
                 com.yuanyuan.common.model.FulfillmentType.PHYSICAL,
                 false,
                 java.util.Set.of("tags", "capFlags"),
-                1));
+                1,
+                null));
         Thread.sleep(500);
         assertThat(rules.listCases("OPEN", new PageQuery(1, 20)).items())
                 .as("打标不触发")
@@ -883,7 +886,8 @@ class TagsRulesSlaIntegrationTest {
                 com.yuanyuan.common.model.FulfillmentType.PHYSICAL,
                 false,
                 java.util.Set.of(),
-                1));
+                1,
+                null));
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(
                                 rules.listCases("OPEN", new PageQuery(1, 20)).items())

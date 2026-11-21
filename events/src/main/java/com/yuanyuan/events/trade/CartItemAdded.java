@@ -1,5 +1,6 @@
 package com.yuanyuan.events.trade;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.Quantity;
@@ -18,5 +19,11 @@ public record CartItemAdded(
         long offerId,
         long productId,
         Quantity quantity,
-        Money currentPrice)
-        implements DomainEvent {}
+        Money currentPrice,
+        String bizCode)
+        implements DomainEvent, BizCoded {
+    /** 与订单无关，业务身份恒为空串（发布方传 {@link BizCoded#NONE}；平台 SPI A9，platform-spi #73）；紧凑构造器把 null 归一为空串。 */
+    public CartItemAdded {
+        bizCode = bizCode == null ? "" : bizCode;
+    }
+}

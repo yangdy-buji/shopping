@@ -1,5 +1,6 @@
 package com.yuanyuan.events.product;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import java.time.Instant;
 
@@ -12,5 +13,11 @@ public record ProductSubmissionReviewed(
         long sellerId,
         boolean approved,
         Long productId,
-        Long listingTaskId)
-        implements DomainEvent {}
+        Long listingTaskId,
+        String bizCode)
+        implements DomainEvent, BizCoded {
+    /** 与订单无关，业务身份恒为空串（发布方传 {@link BizCoded#NONE}；平台 SPI A9，platform-spi #73）；紧凑构造器把 null 归一为空串。 */
+    public ProductSubmissionReviewed {
+        bizCode = bizCode == null ? "" : bizCode;
+    }
+}
