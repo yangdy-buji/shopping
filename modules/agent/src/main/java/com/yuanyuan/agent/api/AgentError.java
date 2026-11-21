@@ -53,7 +53,14 @@ public enum AgentError implements ErrorCode {
     AGT_POLICY_INVALID(ErrorCategory.INVALID_ARGUMENT, "The automation level settings are not valid."),
     /** 策略已被别人修改。 */
     AGT_POLICY_VERSION_CONFLICT(
-            ErrorCategory.CONFLICT, "The automation level was changed by someone else. Refresh and try again.");
+            ErrorCategory.CONFLICT, "The automation level was changed by someone else. Refresh and try again."),
+    // ---- 平台 SPI 计划 N3：读工具（设计变更 platform-spi #550–#569） ----
+    /** 读工具不存在。 */
+    AGT_TOOL_NOT_FOUND(ErrorCategory.NOT_FOUND, "The AI tool was not found."),
+    /** 该角色不能用这个读工具（AI 自动化页「护栏 → 权限」）。 */
+    AGT_TOOL_NOT_ALLOWED(ErrorCategory.FORBIDDEN, "This AI role can't use the tool."),
+    /** 读工具的入参不合法。 */
+    AGT_TOOL_INVALID_INPUT(ErrorCategory.INVALID_ARGUMENT, "The AI tool input is not valid.");
 
     private final ErrorCategory category;
     private final String message;

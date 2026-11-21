@@ -1,9 +1,9 @@
 # agent — AI 智能体底座
 
-> 规格：AI 自动化页（`docs/design/01-总纲/21-AI 驱动的全链路自动化.md`）「智能体架构 → 组成」「护栏」「成本」；评审页 A9 与模块命名表（预算、审计留平台侧）；计划 `docs/plans/platform-spi-wave3.md` N1（N2、N3 在本模块继续）；设计变更 `docs/design-changes/platform-spi.md` #504–#512（N1）、#520–#534（N2）。
+> 规格：AI 自动化页（`docs/design/01-总纲/21-AI 驱动的全链路自动化.md`）「智能体架构 → 组成」「护栏」「成本」；评审页 A9 与模块命名表（预算、审计留平台侧）；计划 `docs/plans/platform-spi-wave3.md` N1（N2、N3 在本模块继续）；设计变更 `docs/design-changes/platform-spi.md` #504–#512（N1）、#520–#534（N2）、#550–#559（N3）。
 
 ## 职责
-N1：平台唯一的 AI 调用入口 `AiModelGateway`（开关、提示词版本、个人信息守卫、月预算与角色子预算、审计、结构化输出校验、批量）。N2：AI 写操作的唯一入口动作网关 `ActionGateway`（动作 × 业务身份的级别与限额、幂等、试运行、回滚句柄、影子模式、总开关）与收件箱 `AgentInboxService`；N3 加读工具与日报。AI 模型经 SPI（契约 `shop-spi-ai`）调用，接入包 `plugins/shop-plugin-ai-claude` 不在平台 classpath。
+N1：平台唯一的 AI 调用入口 `AiModelGateway`（开关、提示词版本、个人信息守卫、月预算与角色子预算、审计、结构化输出校验、批量）。N2：AI 写操作的唯一入口动作网关 `ActionGateway`（动作 × 业务身份的级别与限额、幂等、试运行、回滚句柄、影子模式、总开关）与收件箱 `AgentInboxService`；N3：只读工具目录 `ReadToolRegistry` 与每日经营摘要邮件。AI 模型经 SPI（契约 `shop-spi-ai`）调用，接入包 `plugins/shop-plugin-ai-claude` 不在平台 classpath。
 
 ## 对外（`com.yuanyuan.agent.api`）
 - `AiCompletionApi`：`complete(AiCallCommand) → AiCallResult`；`submitBatch(AiBatchCommand) → 平台批次 id`；`batchResults(批次 id) → List<AiBatchItemResult>`（按 customId 对应）。不要在事务里调用。
@@ -54,7 +54,7 @@ N2（V202612229387）：`agt_action_def`（启动时登记）、`agt_action_poli
 开关 `agent.gateway`、`agent.suggest-only`（N2，均默认 0，V202612229388）；开关 `agent.ai`（默认 0，V202612229311）；sys_config `agent.ai.model.standard`（缺省 `claude-sonnet-5-5`，总控决定 X2-3，V202612229349；复杂分析可显式指定 Opus）/ `.light`（`claude-haiku-5-5`）、`agent.ai.monthly-budget-usd`（200）、`agent.ai.role-budget.<角色>`（不配不限）、`agent.ai.batch-discount`（0.5）、`agent.ai.price.<模型>.{input,output,cache_read,cache_write}`、`agent.ai.price.web-search` / `.web-fetch`（X1-1）；`agent.ai.role-budget.selector` 120（X1，用户决定）。selection 的提示词：`trend-discover`、`trend-verify`（X1）、`selection-cluster`、`selection-rerank`、`selection-brand-screen`、`selection-analysis`（X2，V202612229350）。growth 的提示词：`growth-creative`（G2，V202612229361，正文在 `modules/growth/src/main/resources/prompts/`）。AI 提供方绑定在 application.yml 根身份 `2c`（`capabilities.ai.providers: [claude]`，连接 `anthropic-main`）。
 
 ## 依赖
-shop-common、shop-events、shop-spi-runtime、shop-spi-ai、platform-config（N2：BizIdentityApi）、product（G1 内容红线、N2 示例动作）、spring-boot-starter-jackson、shedlock；Modulith `allowedDependencies = {"config :: api", "product :: api"}`。web-admin 经 `agent :: api` 提供「待我处理」与「自动化级别」（权限 agent:inbox、agent:policy）以及素材库（agent:asset）。业务模块自己实现的动作（W4-2）不让 agent 依赖它们：`ActionCatalog` 只按 `AgentAction` 接口收集 bean。
+shop-common、shop-events、shop-spi-runtime、shop-spi-ai、platform-config（N2：BizIdentityApi）、product（G1 内容红线、N2 示例动作）、spring-boot-starter-jackson、shedlock；Modulith `allowedDependencies = {"config :: api", "product :: api", "trade :: api", "inventory :: api", "cs :: api", "report :: api", "supply :: api", "notification :: api", "user :: api"}`（N3 加后七个，pom 同步）。web-admin 经 `agent :: api` 提供「待我处理」与「自动化级别」（权限 agent:inbox、agent:policy）以及素材库（agent:asset）。业务模块自己实现的动作（W4-2）不让 agent 依赖它们：`ActionCatalog` 只按 `AgentAction` 接口收集 bean。
 
 ## 测试
 N2：单测 `ActionPolicyResolverTest`、`LimitCheckTest`；app `ActionGatewayIntegrationTest`（L1 批准生效、L2 限额内生效与撤销、超限额、总开关、子身份继承、幂等、影子模式、校验与外部文本、修改后批准 / 驳回 / 撤销冲突 / 批量、自动执行失败、HTTP 权限与审计）。
@@ -78,3 +78,13 @@ N1：单测 `PiiGuardTest`、`PromptTemplateTest`、`JsonSubsetSchemaTest`、`Ai
 - **G2 的用法**：帖子变体引用素材 `bindUsage(POST_VARIANT, 变体 id, SOCIAL_ORGANIC)`；模板出图存公开前缀 `assets/<sha256>.png` 并登记为 OWN 素材。
 - 后台：web-admin `agent/AssetAdminController`（`/api/admin/v1/agent/assets`、`/content-check`，权限 `agent:asset`）；admin-web `pages/agent/AssetsPage.tsx`。
 - 测试：单测 `domain/ContentRedLinesTest`；app `AssetLibraryIntegrationTest`（种子与内置一致、禁用词拦截与原因、入库登记与幂等、社媒不可用与授权后可用、撤销与收窄的受影响引用、规则库无红线时兜底）、`AssetRehostIntegrationTest`（转存成功与宽高 sha256 落库、公开地址可读、重复图片共用对象、临时故障重试成功、开关关闭不处理）、`AssetRehostPrivateAddressIntegrationTest`（内网地址直接 FAILED、不发请求）；测试入口 `AgentTestAccess.rehostDueAssets`。
+
+## 读工具与经营日报（平台 SPI 计划 N3，变更 platform-spi #550–#559）
+规格：AI 自动化页「组成 → 读工具」「护栏」「财务与运维 → 经营日报」；计划 `docs/plans/platform-spi-wave3.md` N3。
+- **读工具** `api.ReadTool<Q, R>`（name、description、inputSchema、queryType、run、tainted）与 `api.ReadToolRegistry`（all、forRole、`run(role, tool, inputJson, biz)` → `ToolOutput(tool, json, redactions, tainted)`，**唯一出口**）；实现 `application.ReadToolService`（角色 → 工具写在 `ROLE_TOOLS`：finance、cs、order-steward、selector、pricing、editor、marketer、ops）。错误 `AGT_TOOL_NOT_FOUND`、`AGT_TOOL_NOT_ALLOWED`、`AGT_TOOL_INVALID_INPUT`（入参严格解析，未知字段也拒）。
+- 工具（`application/tools/`，只经各模块 api，ArchUnit `AgentReadToolArchitectureTest` 守护）：`orders.get`、`orders.search`（OpsOrderApi）、`products.get`（ProductBuyerApi + PriceQueryApi）、`inventory.get`（StockQueryApi）、`cases.get`、`cases.search`（OpsCaseApi，tainted）、`reports.dashboard`（OpsDashboardApi）。**新工具**：输出 record 只放白名单字段（内部编号、状态、金额 `ToolViews.Amount`、州、邮编前 3 位、时间），不放姓名、联系方式、街道、城市、支付方式摘要、买家标识（掩码后的 `j***@x.com` 出口拦不住）；读到外部文本的工具 `tainted() = true`；在 `ROLE_TOOLS` 登记给哪些角色。
+- **出口脱敏** `domain.ToolOutputRedactor`：字段名删除（与 `PiiGuard` 同一套键）+ 字符串掩码（`PiiMasker.scrub` + 街道 / PO Box）+ 已知值替换（工单工具用关联订单收件人原文，`tools.KnownBuyerPii`）；id / no / number 结尾键的纯数字不查电话与卡号。删改了内容计 `shop.agent.tool_redacted{tool}` 并 WARN（应为 0）。
+- **经营日报** `application.DailyDigestService` + `DailyDigestJob`（`agent.daily-digest`，worker，洛杉矶 07:00，ShedLock，可手动）：数字来自 report `OpsDashboardApi`、inventory `StockManageApi.listStock(lowStockOnly)`、supply `SupplyExceptionApi`、本模块 `infrastructure.DigestRepository`（agt_inbox_item / agt_action_run 计数），`domain.DigestNumbers` 格式化；开关 `agent.daily-digest.ai` 打开时 AI（finance / `daily-digest` v1）写解读，数字不在输入里即作废；否则注明 `AGT_DIGEST.NO_INTERPRETATION`。经 notification `sendNow` 发模板 `AGENT_DAILY_DIGEST`，requestId `digest:<业务日>:<员工 id>`。
+- **收件人**：sys_config `agent.daily-digest.recipients`（员工 id，逗号分隔）优先；为空时取本地角色权限含 `agent:inbox` 或 `*` 的 ACTIVE 员工（应急账号除外，经 user `AdminAccountApi`）。**PASSPORT 模式下本地角色表冻结，必须配置名单。**
+- 迁移：V202612229393（`agt_prompt` 登记 daily-digest v1）、V202612229394（notification 模板 8920）、V202612229395（开关与参数，均默认关）。
+- 测试：单测 `ToolOutputRedactorTest`、`DigestNumbersTest`；app `AgentReadToolsIntegrationTest`、`DailyDigestIntegrationTest`（Mailpit）、`AgentReadToolArchitectureTest`；测试入口 `AgentTestAccess.runDailyDigest`。

@@ -31,6 +31,35 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>product</artifactId>
     </dependency>
+    <!-- N3 读工具与日报：只经各模块 api 包（Modulith allowedDependencies） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>trade</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>inventory</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>cs</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>report</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>supply</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>notification</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>user</artifactId>
+    </dependency>
     <!-- AI 模型经 SPI 调用（契约 shop-spi-ai，接入包 plugins/shop-plugin-ai-claude 不在平台 classpath） -->
     <dependency>
       <groupId>com.yuanyuan</groupId>

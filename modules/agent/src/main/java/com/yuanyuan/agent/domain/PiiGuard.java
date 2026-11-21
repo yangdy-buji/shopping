@@ -230,6 +230,27 @@ public final class PiiGuard {
         return sum % 10 == 0;
     }
 
+    /**
+     * 只按键名判定类别（平台 SPI N3：读工具出口 {@code ToolOutputRedactor} 复用同一套键集合；守卫本身的判定不变）。值为空或邮编键的值是 3 位数字时为空。
+     */
+    public static Optional<Kind> kindOfKey(String key, String value) {
+        return byKey(normalize(key), value == null ? "x" : value);
+    }
+
+    /** 键名是否表示内部编号（以 id / no / number 结尾）：这类键的纯数字值不查电话与卡号。 */
+    public static boolean isInternalNumberKey(String key) {
+        String k = normalize(key);
+        return k.endsWith("id") || k.endsWith("no") || k.endsWith("number") || k.endsWith("ids") || k.endsWith("nos");
+    }
+
+    /** 把文本里的街道地址（门牌号 + 街道类型词）与 PO Box 换成 {@code ***}（平台 SPI N3 读工具出口用）。 */
+    public static String maskAddresses(String text) {
+        if (text == null || text.isEmpty()) {
+            return text;
+        }
+        return PO_BOX.matcher(STREET.matcher(text).replaceAll("***")).replaceAll("***");
+    }
+
     static String normalize(String key) {
         return key == null ? "" : key.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
     }
