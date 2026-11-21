@@ -37,8 +37,8 @@ function metricColumns<T extends { metrics: PerfMetrics }>() {
  */
 export function PostPerformancePage() {
   const navigate = useNavigate();
-  const today = laDay(new Date());
-  const [from, setFrom] = useState(laDay(new Date(Date.now() - 29 * 86_400_000)));
+  const [today] = useState(() => laDay(new Date()));
+  const [from, setFrom] = useState(() => laDay(new Date(Date.now() - 29 * 86_400_000)));
   const [to, setTo] = useState(today);
   const [model, setModel] = useState<string>("LAST_NON_DIRECT");
   const [platform, setPlatform] = useState<string | undefined>();
