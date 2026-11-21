@@ -335,6 +335,8 @@ growth:
   - grw_publish_task
   - grw_account_link
   - grw_post_metrics
+  - grw_bio_entry
+  - grw_channel_coupon
 selection:
   - sel_source_config
   - sel_signal

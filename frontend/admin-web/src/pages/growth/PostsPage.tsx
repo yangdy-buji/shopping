@@ -92,9 +92,12 @@ export function PostsPage() {
   const enabled = status.data?.enabled ?? false;
   return (
     <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-      <Typography.Title level={4} style={{ margin: 0 }}>
-        {t("社媒帖子")}
-      </Typography.Title>
+      <Space style={{ width: "100%", justifyContent: "space-between" }}>
+        <Typography.Title level={4} style={{ margin: 0 }}>
+          {t("社媒帖子")}
+        </Typography.Title>
+        <Button onClick={() => navigate("/growth/posts/performance")}>{t("帖子效果")}</Button>
+      </Space>
       {status.data && !enabled ? (
         <Alert type="info" showIcon message={t("社媒帖子功能未开启（开关 growth.enabled），当前只读。")} />
       ) : null}

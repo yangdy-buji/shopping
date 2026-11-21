@@ -289,6 +289,14 @@
       "slug": {
         "metaGoneTitle": "No longer available"
       }
+    },
+    "bio": {
+      "title": "Shop our posts",
+      "subtitle": "Tap a link to shop what you saw.",
+      "empty": "No links right now. Check back soon.",
+      "metaTitle": "Shop our posts",
+      "metaTitleHandle": "Shop @{handle}'s posts",
+      "metaDescription": "Links to the products in our latest posts."
     }
   },
   "legal": {

@@ -29,7 +29,10 @@ class PostAdminService implements PostAdminApi {
                 settings.renderConfigured(),
                 settings.minStockForPost(),
                 settings.scheduleMinGap().toMinutes(),
-                settings.warmupDays());
+                settings.warmupDays(),
+                settings.bioEnabled(),
+                settings.offerPauseEnabled(),
+                settings.channelCouponEnabled());
     }
 
     @Override
@@ -78,6 +81,12 @@ class PostAdminService implements PostAdminApi {
     @Override
     public PostView schedule(ScheduleCommand command) {
         review.schedule(command);
+        return posts.get(command.postId());
+    }
+
+    @Override
+    public PostView resume(ScheduleCommand command) {
+        review.resume(command);
         return posts.get(command.postId());
     }
 

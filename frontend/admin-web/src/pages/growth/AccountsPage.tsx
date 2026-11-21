@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Form, Input, InputNumber, Modal, Select, Space, Table, Tag, Typography } from "antd";
 import { useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { t } from "../../i18n";
 import { useStaffSession } from "../../session";
 import { type Account, type AccountLink, PLATFORMS, growthApi } from "./growthApi";
@@ -115,6 +115,7 @@ export function AccountsPage() {
   const [editing, setEditing] = useState<Account | "new" | null>(null);
   const [linking, setLinking] = useState<Account | null>(null);
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const handled = useRef(false);
   // 授权回调（Zernio 等）：?link=<账号 id>&provider=<code>&state=<签名>[&accountId=<聚合服务账号 id>]
   useEffect(() => {
@@ -205,6 +206,11 @@ export function AccountsPage() {
                 <Button size="small" onClick={() => setLinking(r)}>
                   {t("授权管理")}
                 </Button>
+                {r.platform === "INSTAGRAM" || r.platform === "TIKTOK" ? (
+                  <Button size="small" onClick={() => navigate(`/growth/accounts/${r.accountId}/bio`)}>
+                    {t("主页链接")}
+                  </Button>
+                ) : null}
               </Space>
             ),
           },

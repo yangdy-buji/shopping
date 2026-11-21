@@ -19,7 +19,7 @@ import { useParams } from "react-router";
 import { t } from "../../i18n";
 import { useStaffSession } from "../../session";
 import { type Account, type Issue, type Post, RATIOS, TEMPLATES, type Variant, growthApi, highlight } from "./growthApi";
-import { aiLabel, platformLabel, publishStatusLabel, statusColor, statusLabel, time } from "./labels";
+import { aiLabel, pauseReasonLabel, platformLabel, publishStatusLabel, statusColor, statusLabel, time } from "./labels";
 
 /** datetime-local 的值 ↔ ISO（浏览器本地时区）。 */
 const toLocal = (iso?: string | null) => {
@@ -362,6 +362,67 @@ function VariantCard({
 }
 
 /**
+ * 渠道券码（平台 SPI 计划 G4；评审页 B13）：为每个变体生成一个专属公开码（营销中心发码，总次数上限、每人限 1），码写进变体文案；只能在草稿状态生成。
+ * 券模板缺省取活动的券规则。列表显示兑换与下单次数（归到帖子）。
+ */
+function CouponCard({ post, canEdit, couponOn, onDone }: { post: Post; canEdit: boolean; couponOn: boolean; onDone: () => void }) {
+  const { message } = App.useApp();
+  const coupons = useQuery({ queryKey: ["growth-coupons", post.postId, post.version], queryFn: () => growthApi.coupons(post.postId) });
+  const [templateId, setTemplateId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const items = coupons.data?.items ?? [];
+  const issue = async () => {
+    setBusy(true);
+    try {
+      await growthApi.issueCoupons(post.postId, post.version, templateId.trim() || undefined);
+      message.success(t("已生成渠道券码并写进文案"));
+      onDone();
+    } catch (e) {
+      message.error(errorMessage(e, t("操作失败")));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card size="small" title={t("渠道券")}>
+      <Space direction="vertical" style={{ width: "100%" }}>
+        {items.length > 0 ? (
+          <Descriptions size="small" column={1}>
+            {items.map((c) => (
+              <Descriptions.Item key={c.variantId} label={platformLabel(c.platform ?? undefined)}>
+                {t("{{code}} · 已兑换 {{n}} 次 / 上限 {{max}} · 下单 {{orders}} 笔", {
+                  code: c.code,
+                  n: c.redemptions,
+                  max: c.maxRedemptions ?? "-",
+                  orders: c.ordersUsed,
+                })}
+              </Descriptions.Item>
+            ))}
+          </Descriptions>
+        ) : (
+          <Typography.Text type="secondary">{t("还没有渠道券码。")}</Typography.Text>
+        )}
+        {canEdit ? (
+          <Space wrap>
+            <Input
+              aria-label={t("券模板 ID")}
+              placeholder={t("券模板 ID（空 = 活动的券规则）")}
+              style={{ width: 260 }}
+              value={templateId}
+              onChange={(e) => setTemplateId(e.target.value)}
+            />
+            <Button disabled={!couponOn || busy} onClick={issue}>
+              {t("生成渠道券码")}
+            </Button>
+            {!couponOn ? <Typography.Text type="secondary">{t("渠道券码未开启（开关 growth.channel-coupon）")}</Typography.Text> : null}
+          </Space>
+        ) : null}
+      </Space>
+    </Card>
+  );
+}
+
+/**
  * 营销与导购 / 社媒帖子 / 编辑（平台 SPI 计划 G2）：各平台变体的文案、话题标签、素材与模板出图、预览；自动检查结果标在变体上（红线高亮）。
  * 提交审核 → 审核通过（growth:review，人工审核即执行，写入发布队列）→ 已排期；审核通过后再修改会撤出发布队列、须重新审核。
  */
@@ -410,6 +471,18 @@ export function PostEditorPage({ postId: fixedId }: { postId?: string } = {}) {
       </Space>
       {!enabled ? <Alert type="info" showIcon message={t("社媒帖子功能未开启（开关 growth.enabled），当前只读。")} /> : null}
       {post.reviewNote ? <Alert type="warning" showIcon message={`${t("审核意见")}：${post.reviewNote}`} /> : null}
+      {st === "PAUSED" ? (
+        <Alert
+          type={post.resumeSuggestedAt ? "success" : "warning"}
+          showIcon
+          message={`${t("已暂停")}：${pauseReasonLabel(post.pauseReason)}`}
+          description={
+            post.resumeSuggestedAt
+              ? t("引用商品已恢复可售，可以重新排期（不会自动恢复）。")
+              : t("引用商品下架或无货，未发出的变体已撤出发布队列；商品恢复可售后这里会提示重新排期。")
+          }
+        />
+      ) : null}
       <Descriptions size="small" column={2} bordered>
         <Descriptions.Item label={t("主题")}>{post.topic}</Descriptions.Item>
         <Descriptions.Item label={t("活动")}>{post.campaignCode ?? "-"}</Descriptions.Item>
@@ -432,6 +505,7 @@ export function PostEditorPage({ postId: fixedId }: { postId?: string } = {}) {
           onRefresh={() => void q.refetch()}
         />
       ))}
+      <CouponCard post={post} canEdit={canEdit && enabled && st === "DRAFT"} couponOn={status.data?.channelCoupon ?? false} onDone={() => void q.refetch()} />
       <Card size="small" title={t("检查、审核与排期")}>
         <Space wrap>
           <Typography.Text>{t("统一发布时间（空 = 审核通过即发）")}</Typography.Text>
@@ -462,6 +536,11 @@ export function PostEditorPage({ postId: fixedId }: { postId?: string } = {}) {
           {canReview && (st === "APPROVED" || st === "SCHEDULED") ? (
             <Button disabled={!enabled || busy} onClick={() => act(() => growthApi.schedule(postId, post.version, fromLocal(when)), t("已改排期"))}>
               {t("改排期")}
+            </Button>
+          ) : null}
+          {canReview && st === "PAUSED" ? (
+            <Button type="primary" disabled={!enabled || busy} onClick={() => act(() => growthApi.resume(postId, post.version, fromLocal(when)), t("已重新排期"))}>
+              {t("重新排期")}
             </Button>
           ) : null}
           {canEdit && !["PUBLISHED", "ARCHIVED"].includes(st) ? (

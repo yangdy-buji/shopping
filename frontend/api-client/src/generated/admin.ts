@@ -2384,6 +2384,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/growth/accounts/{accountId}/bio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 账号的主页链接条目（含过期与隐藏） */
+        get: operations["growthBioList"];
+        put?: never;
+        /** 新建主页链接条目（建追踪短链） */
+        post: operations["growthBioCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/growth/accounts/{accountId}/bio/{entryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 改主页链接条目（标题、位置、起止时间、启用 / 隐藏） */
+        put: operations["growthBioUpdate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/growth/accounts/{accountId}/links": {
         parameters: {
             query?: never;
@@ -2487,6 +2522,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/growth/performance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 帖子效果（每个帖子一行，带各变体） */
+        get: operations["growthPostPerformance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/growth/posts": {
         parameters: {
             query?: never;
@@ -2574,6 +2626,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/growth/posts/{postId}/coupons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 帖子各变体的渠道券码与使用次数 */
+        get: operations["growthCouponList"];
+        put?: never;
+        /** 为各变体生成渠道券码并写进文案（只在草稿；已有的不重复生成） */
+        post: operations["growthCouponIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/growth/posts/{postId}/reject": {
         parameters: {
             query?: never;
@@ -2585,6 +2655,23 @@ export interface paths {
         put?: never;
         /** 驳回：回到草稿并带原因 */
         post: operations["growthRejectPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/growth/posts/{postId}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 重新排期被暂停的帖子（商品下架或无货暂停，恢复可售后由运营确认；重跑检查后写发布任务） */
+        post: operations["growthResumePost"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10146,6 +10233,29 @@ export interface components {
             reasonMessage?: string;
             usable?: boolean;
         };
+        GrwBioEntry: {
+            accountId?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            endsAt?: string;
+            entryId?: string;
+            imageAssetId?: string;
+            /** Format: int32 */
+            position?: number;
+            productId?: string;
+            shortLinkId?: string;
+            shortUrl?: string;
+            source?: string;
+            /** Format: date-time */
+            startsAt?: string;
+            status?: string;
+            title?: string;
+            variantId?: string;
+            /** Format: int32 */
+            version?: number;
+            visible?: boolean;
+        };
         GrwCampaign: {
             budget?: number;
             campaignId?: string;
@@ -10164,6 +10274,22 @@ export interface components {
             /** Format: int32 */
             version?: number;
         };
+        GrwChannelCoupon: {
+            batchNo?: string;
+            code?: string;
+            /** Format: int32 */
+            maxRedemptions?: number;
+            /** Format: int64 */
+            ordersUsed?: number;
+            platform?: string;
+            /** Format: int64 */
+            redemptions?: number;
+            templateId?: string;
+            variantId?: string;
+        };
+        GrwChannelCoupons: {
+            items?: components["schemas"]["GrwChannelCoupon"][];
+        };
         GrwCheckResponse: {
             /** Format: date-time */
             checkedAt?: string;
@@ -10178,6 +10304,18 @@ export interface components {
             /** Format: date-time */
             expiresAt?: string;
             url?: string;
+        };
+        GrwCreateBioRequest: {
+            /** Format: date-time */
+            endsAt?: string;
+            imageAssetId?: string;
+            /** Format: int32 */
+            position?: number;
+            productId?: string;
+            /** Format: date-time */
+            startsAt?: string;
+            targetPath?: string;
+            title?: string;
         };
         GrwCreatePostRequest: {
             accountIds?: string[];
@@ -10220,6 +10358,11 @@ export interface components {
             start?: number;
             variantId?: string;
         };
+        GrwIssueCouponRequest: {
+            templateId?: string;
+            /** Format: int32 */
+            version?: number;
+        };
         GrwLimits: {
             clickableLink?: boolean;
             /** Format: int32 */
@@ -10240,6 +10383,54 @@ export interface components {
         GrwManualPublishedRequest: {
             externalUrl?: string;
         };
+        GrwPerfMetrics: {
+            /** Format: int64 */
+            couponOrders?: number;
+            /** Format: int64 */
+            couponRedemptions?: number;
+            currency?: string;
+            /** Format: int64 */
+            engagements?: number;
+            /** Format: int64 */
+            impressions?: number;
+            /** Format: int64 */
+            linkClicks?: number;
+            margin?: string;
+            orders?: string;
+            /** Format: int64 */
+            platformClicks?: number;
+            revenue?: string;
+            /** Format: int64 */
+            saves?: number;
+            /** Format: int64 */
+            sessions?: number;
+        };
+        GrwPerfPost: {
+            campaignCode?: string;
+            campaignId?: string;
+            /** Format: date-time */
+            firstPublishedAt?: string;
+            metrics?: components["schemas"]["GrwPerfMetrics"];
+            postId?: string;
+            productIds?: string[];
+            status?: string;
+            title?: string;
+            topic?: string;
+            variants?: components["schemas"]["GrwPerfVariant"][];
+        };
+        GrwPerfVariant: {
+            accountId?: string;
+            couponCode?: string;
+            externalUrl?: string;
+            metrics?: components["schemas"]["GrwPerfMetrics"];
+            platform?: string;
+            postId?: string;
+            publishStatus?: string;
+            /** Format: date-time */
+            publishedAt?: string;
+            utmContent?: string;
+            variantId?: string;
+        };
         GrwPost: {
             aiCallId?: string;
             aiStatus?: string;
@@ -10257,8 +10448,13 @@ export interface components {
             cta?: string;
             hashtags?: string[];
             issues?: components["schemas"]["GrwIssue"][];
+            pauseReason?: string;
+            /** Format: date-time */
+            pausedAt?: string;
             postId?: string;
             productIds?: string[];
+            /** Format: date-time */
+            resumeSuggestedAt?: string;
             reviewNote?: string;
             /** Format: date-time */
             scheduledAt?: string;
@@ -10360,9 +10556,12 @@ export interface components {
         };
         GrwStatusResponse: {
             aiCreative?: boolean;
+            bio?: boolean;
+            channelCoupon?: boolean;
             enabled?: boolean;
             /** Format: int32 */
             minStockForPost?: number;
+            offerPause?: boolean;
             renderAvailable?: boolean;
             /** Format: int64 */
             scheduleMinGapMinutes?: number;
@@ -10372,6 +10571,18 @@ export interface components {
         GrwSubmitRequest: {
             /** Format: date-time */
             scheduledAt?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        GrwUpdateBioRequest: {
+            /** Format: date-time */
+            endsAt?: string;
+            /** Format: int32 */
+            position?: number;
+            /** Format: date-time */
+            startsAt?: string;
+            status?: string;
+            title?: string;
             /** Format: int32 */
             version?: number;
         };
@@ -18888,6 +19099,85 @@ export interface operations {
             };
         };
     };
+    growthBioList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GrwBioEntry"][];
+                };
+            };
+        };
+    };
+    growthBioCreate: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrwCreateBioRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GrwBioEntry"];
+                };
+            };
+        };
+    };
+    growthBioUpdate: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                accountId: string;
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrwUpdateBioRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GrwBioEntry"];
+                };
+            };
+        };
+    };
     growthAccountLinks: {
         parameters: {
             query?: never;
@@ -19052,6 +19342,33 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["GrwCampaign"];
+                };
+            };
+        };
+    };
+    growthPostPerformance: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                model?: string;
+                campaignId?: string;
+                platform?: string;
+                productId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GrwPerfPost"][];
                 };
             };
         };
@@ -19237,6 +19554,56 @@ export interface operations {
             };
         };
     };
+    growthCouponList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GrwChannelCoupons"];
+                };
+            };
+        };
+    };
+    growthCouponIssue: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                postId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrwIssueCouponRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GrwChannelCoupons"];
+                };
+            };
+        };
+    };
     growthRejectPost: {
         parameters: {
             query?: never;
@@ -19251,6 +19618,34 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["GrwReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GrwPost"];
+                };
+            };
+        };
+    };
+    growthResumePost: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                postId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrwScheduleRequest"];
             };
         };
         responses: {

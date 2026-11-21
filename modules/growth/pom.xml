@@ -37,6 +37,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>inventory</artifactId>
     </dependency>
+    <!-- G4 渠道券码：营销的券模板与发码（promotion :: api，promotion 不改） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>promotion</artifactId>
+    </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-jackson</artifactId>

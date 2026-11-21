@@ -51,6 +51,12 @@ public interface PostAdminApi {
     PostView archive(ArchiveCommand command);
 
     /**
+     * 重新排期被暂停的帖子（平台 SPI 计划 G4：引用商品下架或无货时暂停，恢复可售后只建议、由运营一键重新排期，不自动恢复）：重跑自动检查，
+     * 通过则回到审核通过并为尚未发出的变体重新写发布任务（错峰同 {@link #schedule}）；不是 PAUSED 为 GRW_POST_STATE。审核人保留（内容未改）。
+     */
+    PostView resume(ScheduleCommand command);
+
+    /**
      * 模板出图：用变体的第一张社媒可用素材 + 叠字 / 标题 + 售价，经买家站 next/og 渲染指定比例的 PNG，存对象存储（私有），登记为 OWN 素材（授权全部范围）。
      * 返回素材 id，由调用方加进变体的素材再保存。
      */
@@ -111,6 +117,9 @@ public interface PostAdminApi {
      * @param enabled 总开关 growth.enabled（关闭时后台只读）
      * @param aiCreative 开关 growth.ai-creative
      * @param renderAvailable 模板出图已配置（买家站内网地址与签名密钥）
+     * @param bio 开关 growth.bio（G4）
+     * @param offerPause 开关 growth.offer-pause（G4）
+     * @param channelCoupon 开关 growth.channel-coupon（G4）
      */
     record Status(
             boolean enabled,
@@ -118,7 +127,10 @@ public interface PostAdminApi {
             boolean renderAvailable,
             int minStockForPost,
             long scheduleMinGapMinutes,
-            int warmupDays) {}
+            int warmupDays,
+            boolean bio,
+            boolean offerPause,
+            boolean channelCoupon) {}
 
     /**
      * @param code 问题类别：CONTENT（红线与违禁词，detail 为违规码）、PRICE_MISMATCH、STOCK_TOO_LOW、PRODUCT_NOT_ON_SALE、ASSET_UNUSABLE
@@ -189,6 +201,8 @@ public interface PostAdminApi {
     /**
      * @param aiStatus OK / FALLBACK（AI 输出不可用，给了空白模板）/ UNAVAILABLE（AI 未开启或不可用）/ NONE（未用 AI）
      * @param issues 最近一次自动检查的问题
+     * @param pauseReason 暂停原因（G4：OFF_SHELF:<商品 id> / BANNED:<商品 id> / OUT_OF_STOCK:<商品 id>；未暂停为空）
+     * @param resumeSuggestedAt 引用商品已全部恢复可售、建议重新排期的时间（G4；工作台待办 GROWTH_RESUME_SUGGESTED）
      */
     record PostView(
             long postId,
@@ -219,7 +233,10 @@ public interface PostAdminApi {
             int version,
             long createdBy,
             Instant createdAt,
-            Instant updatedAt) {}
+            Instant updatedAt,
+            String pauseReason,
+            Instant pausedAt,
+            Instant resumeSuggestedAt) {}
 
     record PostSummary(
             long postId,

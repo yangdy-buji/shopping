@@ -104,6 +104,18 @@ createServer((req, res) => {
     return send(res, 200, { familyId: FAMILY, familySlug: "coolio-breeze", productId: PRODUCT, status: "ACTIVE", requestedMatched: true, canonicalUrl: CANONICAL, url: CANONICAL });
   }
   if (p === `/api/buyer/v1/product-families/${FAMILY}`) return send(res, 200, productPage);
+  // link-in-bio（平台 SPI G4）：vsmall 有两个条目（追踪短链），其他账号名为空
+  if (p === "/api/buyer/v1/growth/bio" || p === "/api/buyer/v1/growth/bio/vsmall") {
+    return send(res, 200, {
+      handle: p.endsWith("/vsmall") ? "vsmall" : null,
+      displayName: p.endsWith("/vsmall") ? "VSmall" : null,
+      entries: [
+        { entryId: "91", title: "Bladeless Neck Fan", url: "https://go.example.test/Ab3dE9", imageUrl: `${ORIGIN}/img/fan.svg`, endsAt: "2099-01-01T00:00:00Z" },
+        { entryId: "92", title: "Shop all fans", url: "https://go.example.test/Zz9yX1" },
+      ],
+    });
+  }
+  if (p.startsWith("/api/buyer/v1/growth/bio/")) return send(res, 200, { handle: p.split("/").pop(), displayName: null, entries: [] });
   return send(res, 404, { code: "COMMON_NOT_FOUND", message: "Not found" });
 }).listen(PORT, () => {
   console.log(`mock buyer API on ${ORIGIN}`);

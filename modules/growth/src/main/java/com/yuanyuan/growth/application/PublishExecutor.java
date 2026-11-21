@@ -90,6 +90,7 @@ public class PublishExecutor {
     private final GrowthSettings settings;
     private final TransactionTemplate tx;
     private final ApplicationEventPublisher events;
+    private final BioService bio;
     private final Clock clock;
 
     PublishExecutor(
@@ -102,7 +103,9 @@ public class PublishExecutor {
             GrowthSettings settings,
             TransactionTemplate tx,
             ApplicationEventPublisher events,
+            BioService bio,
             Clock clock) {
+        this.bio = bio;
         this.growth = growth;
         this.repo = repo;
         this.checks = checks;
@@ -298,6 +301,7 @@ public class PublishExecutor {
                     if (repo.markDone(t.id(), lease, code, p.ref().id(), now, now) == 1) {
                         repo.variantPublished(v.id(), code, p.platformPostId(), p.url(), now, now);
                         repo.refreshPostStatus(t.postId(), now);
+                        bio.pinPublished(v.id(), now);
                     }
                 });
                 log.info("发布任务 {} 已经 {} 发出", t.id(), code);
@@ -343,6 +347,7 @@ public class PublishExecutor {
                         repo.variantPublished(
                                 v.id(), t.providerCode(), s.platformPostId(), s.url(), t.publishedAt(), now);
                         repo.refreshPostStatus(t.postId(), now);
+                        bio.pinPublished(v.id(), t.publishedAt());
                     }
                 });
                 return Result.PUBLISHED;

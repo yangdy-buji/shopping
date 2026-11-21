@@ -468,7 +468,7 @@ public class GrowthRepository {
 
     public void resetVariantsPublish(long postId, LocalDateTime now) {
         jdbc.sql(
-                        "UPDATE grw_post_variant SET publish_status = 'NONE', updated_at = ? WHERE post_id = ? AND publish_status = 'QUEUED'")
+                        "UPDATE grw_post_variant SET publish_status = 'NONE', updated_at = ? WHERE post_id = ? AND publish_status IN ('QUEUED','PAUSED')")
                 .params(now, postId)
                 .update();
     }

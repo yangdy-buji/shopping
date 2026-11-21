@@ -13,6 +13,10 @@ export interface GrowthStatus {
   minStockForPost: number;
   scheduleMinGapMinutes: number;
   warmupDays: number;
+  /** G4 开关：growth.bio、growth.offer-pause、growth.channel-coupon */
+  bio?: boolean;
+  offerPause?: boolean;
+  channelCoupon?: boolean;
 }
 
 export interface Issue {
@@ -103,6 +107,10 @@ export interface Post {
   createdBy: string;
   createdAt?: string;
   updatedAt?: string;
+  /** G4：商品不可售暂停（OFF_SHELF / BANNED / OUT_OF_STOCK:<商品 id>）、暂停时间、引用商品恢复可售后的重新排期建议 */
+  pauseReason?: string | null;
+  pausedAt?: string | null;
+  resumeSuggestedAt?: string | null;
 }
 
 export interface PostRow {
@@ -196,6 +204,87 @@ export interface PublishStatus {
   providers: string[];
 }
 
+/** 帖子效果（G4，PostPerformanceAdminController）：金额与订单为字符串，毛利没有为空。 */
+export interface PerfMetrics {
+  impressions: number;
+  engagements: number;
+  platformClicks: number;
+  saves: number;
+  linkClicks: number;
+  sessions: number;
+  orders: string;
+  revenue: string;
+  margin?: string | null;
+  currency: string;
+  couponRedemptions: number;
+  couponOrders: number;
+}
+
+export interface PerfVariant {
+  variantId: string;
+  postId: string;
+  platform?: string | null;
+  accountId?: string | null;
+  utmContent: string;
+  publishStatus: string;
+  publishedAt?: string | null;
+  externalUrl?: string | null;
+  couponCode?: string | null;
+  metrics: PerfMetrics;
+}
+
+export interface PerfPost {
+  postId: string;
+  title?: string | null;
+  topic: string;
+  status: string;
+  campaignId?: string | null;
+  campaignCode?: string | null;
+  productIds: string[];
+  firstPublishedAt?: string | null;
+  metrics: PerfMetrics;
+  variants: PerfVariant[];
+}
+
+export type PerfQuery = { from: string; to: string; model?: string; campaignId?: string; platform?: string };
+
+/** link-in-bio 条目（G4，BioAdminController.GrwBioEntry）。 */
+export interface BioEntry {
+  entryId: string;
+  accountId: string;
+  position: number;
+  title: string;
+  imageAssetId?: string | null;
+  shortLinkId: string;
+  shortUrl: string;
+  productId?: string | null;
+  variantId?: string | null;
+  /** AUTO（帖子发布后自动置顶）/ MANUAL */
+  source: string;
+  startsAt?: string | null;
+  endsAt?: string | null;
+  /** ACTIVE / HIDDEN */
+  status: string;
+  /** 当前在 bio 页展示（启用、在有效期内、引用商品可售） */
+  visible: boolean;
+  version: number;
+  createdAt?: string;
+}
+
+/** 渠道券码（G4，ChannelCouponAdminController.GrwChannelCoupon）。 */
+export interface ChannelCoupon {
+  variantId: string;
+  platform?: string | null;
+  templateId: string;
+  code: string;
+  batchNo: string;
+  maxRedemptions?: number | null;
+  redemptions: number;
+  ordersUsed: number;
+}
+
+export type CreateBioRequest = S["GrwCreateBioRequest"];
+export type UpdateBioRequest = S["GrwUpdateBioRequest"];
 export type CreatePostRequest = S["GrwCreatePostRequest"];
 export type EditVariantRequest = S["GrwEditVariantRequest"];
 export type SaveAccountRequest = S["GrwSaveAccountRequest"];
@@ -292,6 +381,36 @@ export const growthApi = {
       `${base}/variants/${enc(variantId)}/manual-published`,
       { method: "POST", body: { externalUrl }, idempotencyKey: newIdempotencyKey() },
     ),
+  // ---- G4：暂停帖子重新排期、帖子效果、link-in-bio、渠道券码
+  resume: (postId: string, version: number, scheduledAt?: string) =>
+    request<Post>(`${base}/posts/${enc(postId)}/resume`, {
+      method: "POST",
+      body: { version, scheduledAt },
+      idempotencyKey: newIdempotencyKey(),
+    }),
+  performance: (q: PerfQuery) => {
+    const p = new URLSearchParams({ from: q.from, to: q.to });
+    if (q.model) p.set("model", q.model);
+    if (q.campaignId) p.set("campaignId", q.campaignId);
+    if (q.platform) p.set("platform", q.platform);
+    return request<PerfPost[]>(`${base}/performance?${p.toString()}`);
+  },
+  bioEntries: (accountId: string) => request<BioEntry[]>(`${base}/accounts/${enc(accountId)}/bio`),
+  createBio: (accountId: string, body: CreateBioRequest) =>
+    request<BioEntry>(`${base}/accounts/${enc(accountId)}/bio`, { method: "POST", body, idempotencyKey: newIdempotencyKey() }),
+  updateBio: (accountId: string, entryId: string, body: UpdateBioRequest) =>
+    request<BioEntry>(`${base}/accounts/${enc(accountId)}/bio/${enc(entryId)}`, {
+      method: "PUT",
+      body,
+      idempotencyKey: newIdempotencyKey(),
+    }),
+  coupons: (postId: string) => request<{ items: ChannelCoupon[] }>(`${base}/posts/${enc(postId)}/coupons`),
+  issueCoupons: (postId: string, version: number, templateId?: string) =>
+    request<{ items: ChannelCoupon[] }>(`${base}/posts/${enc(postId)}/coupons`, {
+      method: "POST",
+      body: { version, templateId },
+      idempotencyKey: newIdempotencyKey(),
+    }),
   campaigns: () => request<Campaign[]>(`${base}/campaigns`),
   createCampaign: (body: SaveCampaignRequest) =>
     request<Campaign>(`${base}/campaigns`, { method: "POST", body, idempotencyKey: newIdempotencyKey() }),

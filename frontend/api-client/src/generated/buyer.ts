@@ -1559,6 +1559,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/buyer/v1/growth/bio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 主页链接页（全部 Instagram / TikTok 账号） */
+        get: operations["growthBioAll"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/buyer/v1/growth/bio/{handle}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 主页链接页（按账号名，忽略大小写与 @） */
+        get: operations["growthBioByHandle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/buyer/v1/help/articles": {
         parameters: {
             query?: never;
@@ -2958,6 +2992,19 @@ export interface components {
         BindRequest: {
             challengeId: string;
             code: string;
+        };
+        BioEntry: {
+            /** Format: date-time */
+            endsAt?: string;
+            entryId?: string;
+            imageUrl?: string;
+            title?: string;
+            url?: string;
+        };
+        BioPageResponse: {
+            displayName?: string;
+            entries?: components["schemas"]["BioEntry"][];
+            handle?: string;
         };
         BuyNowLineRequest: {
             offerId?: string;
@@ -7048,6 +7095,48 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["DelayLinkResponse"];
+                };
+            };
+        };
+    };
+    growthBioAll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BioPageResponse"];
+                };
+            };
+        };
+    };
+    growthBioByHandle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                handle: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BioPageResponse"];
                 };
             };
         };

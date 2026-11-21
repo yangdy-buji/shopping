@@ -1,7 +1,7 @@
 # growth — 引流（社媒帖子）
 
 > 平台 SPI 计划 G2（2026-11-19）新建。规格以设计文档为准：`docs/design/01-总纲/19-引流与流量分析.md`「AI 内容生成、人工编辑与审核」「发布 SPI 与排期发布」「来源归因 → 链接规范、短链」「模块与数据表」「避坑」；评审页 `20-子系统联通性评审与优化建议.md` A6、A8、B13。计划 `docs/plans/platform-spi-wave4.md` G2（G3 发布、G4 联动与效果在本模块继续）。
-> 细化与偏差见 `docs/design-changes/platform-spi.md` #710–#729（G2）、#740–#759（G3）。
+> 细化与偏差见 `docs/design-changes/platform-spi.md` #710–#729（G2）、#740–#753（G3）、#754–#762（G4）。
 
 ## 职责
 社媒账号、引流活动、帖子创意与各平台变体（AI 生成 + 人工编辑）、模板出图、自动检查、审核与排期、发布队列（G2 只写入）。每个变体一个短链。G3：发布执行（经 SPI 调聚合发布服务 Ayrshare 主用、Zernio 备用）、账号在聚合服务上的授权引用、帖子指标。
@@ -24,10 +24,10 @@
 - 开关（默认关）：`growth.enabled`（关：后台只读、不能生成草稿）、`growth.ai-creative`；sys_config `growth.stock.min-for-post`（20）、`growth.schedule.min-gap`（PT2H）、`growth.account.warmup-days`（21）。配置 `shop.growth.render-key`（GROWTH_RENDER_KEY）+ `shop.buyer-web.internal-url`。
 
 ## 依赖的模块
-`allowedDependencies = {"config :: api", "analytics :: api", "agent :: api", "product :: api", "inventory :: api"}`（G4 再加 promotion；G3 不变，另依赖 shop-spi-runtime、shop-spi-publish、shop-events）。不依赖 selection（趋势主题 id 与证据由调用方传入）。调用方：web-admin `growth/PostAdminController`、`GrowthAccountAdminController`、`CampaignAdminController`（`/api/admin/v1/growth/**`），`agent/AssetAdminController`（授权变更后置回草稿）。
+`allowedDependencies = {"config :: api", "analytics :: api", "agent :: api", "product :: api", "inventory :: api", "promotion :: api"}`（promotion 为 G4 渠道券码；另依赖 shop-spi-runtime、shop-spi-publish、shop-events）。订阅事件（G4）：product 的 `OfferChanged`、inventory 的 `StockChanged`、supply 的 `SupplierCostChanged`、`SupplierProductDelisted`。不依赖 selection（趋势主题 id 与证据由调用方传入）。调用方：web-admin `growth/PostAdminController`、`GrowthAccountAdminController`、`CampaignAdminController`、G4 的 `PostPerformanceAdminController`、`BioAdminController`、`ChannelCouponAdminController`（`/api/admin/v1/growth/**`），`agent/AssetAdminController`（授权变更后置回草稿）；web-buyer `growth/BioController`（G4，公开 `/api/buyer/v1/growth/bio[/{handle}]`）。`PostPerformanceApi` 给 X4 / X1 的帖子互动回流（按商品过滤，selection 侧未接入）。
 
 ## 归属的表
-`db/table-owners.yml`（module: growth）：grw_account、grw_campaign、grw_post、grw_post_variant、grw_publish_task（V202612229359）；grw_account_link、grw_post_metrics（G3，V202612229373）。开关与参数在 config 的 V202612229360；提示词登记在 agent 的 V202612229361；权限在 user 的 V202612229362。
+`db/table-owners.yml`（module: growth）：grw_account、grw_campaign、grw_post、grw_post_variant、grw_publish_task（V202612229359）；grw_account_link、grw_post_metrics（G3，V202612229373）；grw_bio_entry、grw_channel_coupon 与 grw_post 的 pause_* 列（G4，V202612229381）。G4 开关与参数在 config 的 V202612229382。开关与参数在 config 的 V202612229360；提示词登记在 agent 的 V202612229361；权限在 user 的 V202612229362。
 
 ## 权限
 `growth:read`（查看）、`growth:edit`（建帖、编辑、出图、提交审核、归档、活动）、`growth:review`（审核通过 / 驳回、排期）、`growth:account`（社媒账号，敏感）；自营运营（id 2）预置。审计前缀 `growth:`（7 年）。
@@ -47,5 +47,13 @@
 - 授权 `api.AccountLinkApi`（`AccountLinkService`）：连接链接（state = SignedTokens，绑定账号、提供方、操作人，30 分钟）、回调完成、同步（同平台 + 账号名，或提供方在该平台只有一个账号）。**令牌不落库**：平台令牌由聚合服务保管，`grw_account_link` 只存聚合服务的账号引用；聚合服务的 API key 走 Secrets。
 - 迁移 V202612229373（grw_publish_task 加 provider_code、external_post_id、published_at、defer_count、prewarmed_at；grw_post_variant 加 provider_code、published_at；新表 grw_account_link、grw_post_metrics）、V202612229374（开关与参数）。
 
-## 未做（交 G4 / N2 之后）
-link-in-bio、商品不可售暂停排期帖、效果报表、渠道券码（G4）；动作网关审核、`post.publish` L1 策略与收件箱通知（N2 合并后）；Pinterest 直连与可写凭证来源（G3-1，派工改为全部经聚合服务）；按篇计费的月度预算（订阅制聚合服务按篇为 0，等统一计量 R7）；删帖回滚的后台入口。
+## 联动与效果（平台 SPI 计划 G4，platform-spi #754–#762）
+- **不可售暂停**：`application.OfferAvailabilityListener`（消费者 `growth.offer-availability`；订阅 OfferChanged、StockChanged，以及供应链的 SupplierCostChanged(paused)、SupplierProductDelisted——后两者一期不会让 offer 下架，按 offerIds 的商品直接暂停）→ `OfferPauseService`。OFF_SHELF / BANNED、无货 → 先按商品重判（`ProductFacts`：在售且可售库存 > 0 仍可售，不暂停）→ 引用该商品的 APPROVED / SCHEDULED 帖子置 PAUSED（`pause_reason`），PENDING 与 MANUAL_DUE 任务置 CANCELLED，排队中的变体 PAUSED；RUNNING 的由执行器自行取消；不改 version。ON_SHELF / UNBANNED / 有货 → 帖子引用商品全部在售且可售库存 ≥ `growth.stock.min-for-post` 时记 `resume_suggested_at`（工作台待办 `GROWTH_RESUME_SUGGESTED`），**不自动恢复**；运营 `PostAdminApi.resume`（`PostReviewService.resume`：重跑检查 → PAUSED → APPROVED → 为未发出的变体重写任务）。开关 `growth.offer-pause`。
+- 写任务时先增版本再写（改排期），跳过已发出的变体（G4 修正）。
+- **link-in-bio**：`BioService`（`BioApi` 公开读、`BioAdminApi` 后台）。Instagram / TikTok 变体发出后（执行器两处回写与人工登记，同一事务）`pinPublished` 置顶一条 AUTO 条目（`growth.bio.pin-days` 14 天）；手工条目建追踪短链（utm_campaign = bio）。读时过滤隐藏、未开始、过期、商品不可售；图片只给公开前缀对象地址。开关 `growth.bio`；买家站 `frontend/buyer-web/src/app/bio/`。
+- **帖子效果**：`PostPerformanceService`（`PostPerformanceApi.byPost` / `byVariant`）：流量与归因只读 analytics `TrafficReportApi.channels(CONTENT)` 按 utm_content 对回变体；平台指标取区间结束日前最新一天；券取 `ChannelCouponService.usage`。可按活动、平台、商品过滤。
+- **渠道券码**：`ChannelCouponService`（`ChannelCouponApi`）：模板须 CODE 分发、每人限 1、ACTIVE（缺省活动的 coupon_rule_id）；每个变体经 `PromotionAdminApi.generateCodes`（批次号 `grw-<变体 id base36>`，PUBLIC，`growth.coupon.prefix` + 6 位，`growth.coupon.max-redemptions` 200）生成一个码，回读码与码 id，写进变体文案（只在草稿）。开关 `growth.channel-coupon`。
+- 测试：app `GrowthLinkageIntegrationTest`；buyer-web `src/app/bio/bio-page.test.tsx`、Playwright `e2e/bio.spec.ts`；admin-web `PostPerformancePage.test.tsx`、`BioPage.test.tsx`、`PostEditorLinkage.test.tsx`。
+
+## 未做（交 N2 / X4 之后）
+动作网关审核、`post.publish` L1 策略与收件箱通知、恢复建议写收件箱（N2 合并后；现为工作台待办与人工确认即执行）；X4 / X1 接入 `PostPerformanceApi`（selection 侧）；ONE_TIME 批量券码；Pinterest 直连与可写凭证来源（G3-1）；按篇计费的月度预算（等统一计量 R7）；删帖回滚的后台入口；帖子效果与 bio 两页进左侧菜单（`menu.test.tsx` 精确断言，改须先报告）。
