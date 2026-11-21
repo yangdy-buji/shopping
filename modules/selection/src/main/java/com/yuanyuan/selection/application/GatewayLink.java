@@ -56,6 +56,18 @@ public class GatewayLink {
     public ActionSubmitResult submit(String actionCode, String object, Object input, long operatorId) {
         String inputJson = json.writeValueAsString(input);
         String key = actionCode + ":" + object + ":" + digest(inputJson);
+        ActionSubmitResult r = send(actionCode, inputJson, operatorId, key);
+        if (r.duplicate() && !STILL_OPEN.contains(r.status())) {
+            // 同样内容上一次已被驳回或已生效（如上架后终止再重上）：是新的一次提交，不拿回旧结果
+            r = send(actionCode, inputJson, operatorId, key + ":" + System.currentTimeMillis());
+        }
+        return r;
+    }
+
+    /** 重复提交时仍算「同一次」的状态（还在收件箱里）。 */
+    static final java.util.Set<String> STILL_OPEN = java.util.Set.of("PENDING", "SHADOWED");
+
+    private ActionSubmitResult send(String actionCode, String inputJson, long operatorId, String key) {
         return gatewayProvider
                 .getObject()
                 .submit(new ActionRequest(

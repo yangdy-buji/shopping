@@ -47,16 +47,21 @@ public class GrowthGateway {
     /** @param source {@code USER:<员工 id>} 或 {@link #SYSTEM} */
     public ActionSubmitResult submit(String actionCode, String target, Object input, String source) {
         String inputJson = json.writeValueAsString(input);
+        String key = actionCode + ":" + target + ":" + digest(inputJson);
+        ActionSubmitResult r = send(actionCode, inputJson, source, key);
+        if (r.duplicate()
+                && source.startsWith("USER:")
+                && !"PENDING".equals(r.status())
+                && !"SHADOWED".equals(r.status())) {
+            // 人重新提交（同一轮上一次已在收件箱被驳回或已生效）是新的一次；规则触发的重复事件仍按幂等只记一次
+            r = send(actionCode, inputJson, source, key + ":" + System.currentTimeMillis());
+        }
+        return r;
+    }
+
+    private ActionSubmitResult send(String actionCode, String inputJson, String source, String key) {
         return gateway.getObject()
-                .submit(new ActionRequest(
-                        actionCode,
-                        BIZ,
-                        inputJson,
-                        source,
-                        null,
-                        null,
-                        actionCode + ":" + target + ":" + digest(inputJson),
-                        false));
+                .submit(new ActionRequest(actionCode, BIZ, inputJson, source, null, null, key, false));
     }
 
     public Optional<InboxItemView> pending(String actionCode, String target) {

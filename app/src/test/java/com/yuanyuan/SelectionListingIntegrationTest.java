@@ -94,6 +94,7 @@ import org.testcontainers.mysql.MySQLContainer;
  *   <li>AGW（动作网关，设计变更 platform-spi #536 起）：「通过并上架」经网关提交 {@code listing.publish}（L1）。{@code list()} 在提交后由另一人在收件箱批准
  *       （测试夹具），其余用例照旧；{@code publishGoesThroughGatewayAtL1}：提交后只有收件箱条目、没有决定与流程，批准后才写决定并跑完七步；
  *       {@code perDayLimitAtApprovalViaGateway}：策略 perDay 到上限时批准被拒（AGT_ACTION_INVALID_INPUT、条目仍待处理），再提交直接 SEL_LISTING_DAILY_LIMIT；
+ *       {@code resubmitAfterInboxReject}：收件箱驳回后同样内容重新提交得到新条目；
  *       {@code gatewayDisabledGraysOutListing}：开关 agent.gateway 关闭时工作台标出、提交 AGT_GATEWAY_DISABLED，不绕过网关。
  * </ul>
  */
@@ -802,6 +803,19 @@ class SelectionListingIntegrationTest {
         } finally {
             perDay(100);
         }
+    }
+
+    @Test
+    void resubmitAfterInboxReject() {
+        long c = candidate("FAN-RJ" + tag, 11);
+        long first = submitList(c).submission().inboxItemId();
+        inbox.reject(first, com.yuanyuan.agent.api.RejectReason.NOT_NOW, null, REVIEWER);
+        assertThat(decisions.workspace(c).orElseThrow().decidable()).isTrue();
+        // 同样内容再提交：是新的一次（不拿回已驳回的旧结果）
+        DecisionResult again = submitList(c);
+        assertThat(again.submission().status()).isEqualTo("PENDING");
+        assertThat(again.submission().inboxItemId()).isNotEqualTo(first);
+        inbox.reject(again.submission().inboxItemId(), com.yuanyuan.agent.api.RejectReason.NOT_NOW, null, REVIEWER);
     }
 
     @Test
