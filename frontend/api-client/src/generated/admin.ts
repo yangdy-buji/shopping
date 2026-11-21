@@ -379,6 +379,228 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/agent/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 收件箱（status：PENDING / APPROVED / REJECTED / NOTICE；type：SUGGESTION / PREPARED / EXECUTED） */
+        get: operations["agentInboxList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agent/inbox/batch-approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 批量批准（逐条执行，互不影响，失败的带错误码） */
+        post: operations["agentInboxBatchApprove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agent/inbox/runs/{runId}/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 撤销已生效的动作（对象之后又被改过时拒绝） */
+        post: operations["agentRunRollback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agent/inbox/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 收件箱条目详情 */
+        get: operations["agentInboxGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agent/inbox/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 批准并执行（再校验一次；只建议的条目不能批准） */
+        post: operations["agentInboxApprove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agent/inbox/{id}/approve-with-edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 修改后批准（以修改后的输入重新校验并执行） */
+        post: operations["agentInboxApproveWithEdit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agent/inbox/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 驳回（只建议的条目也用它忽略） */
+        post: operations["agentInboxReject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agent/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 某动作在业务身份树上的本身配置与生效策略（继承来源） */
+        get: operations["agentPolicyTree"];
+        /** 新增或修改一个身份上的级别、限额与影子模式（version 为空表示新增） */
+        put: operations["agentPolicySet"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agent/policies/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 已登记的动作（名称、可否回滚、风险四问、限额键） */
+        get: operations["agentListActions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agent/policies/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 删除一个身份上的策略（改为继承父身份） */
+        post: operations["agentPolicyRemove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agent/policies/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 人在后台手动提交一个动作（走同一个动作网关：级别、限额、收件箱；Idempotency-Key 防重复） */
+        post: operations["agentSubmitAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agent/policies/suggest-only": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 总开关：打开后所有动作只建议、不执行（须二次确认） */
+        post: operations["agentSetSuggestOnly"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agent/policies/switches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 动作网关开关与总开关（只建议）的当前状态 */
+        get: operations["agentSwitches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/analytics/channels": {
         parameters: {
             query?: never;
@@ -8524,6 +8746,21 @@ export interface components {
             roles?: components["schemas"]["RoleItem"][];
             status?: string;
         };
+        ActionSubmitResult: {
+            duplicate?: boolean;
+            errors?: string[];
+            flags?: string[];
+            /** Format: int64 */
+            inboxItemId?: number;
+            /** @enum {string} */
+            level?: "L0" | "L1" | "L2" | "L3";
+            levelSource?: string;
+            /** @enum {string} */
+            policyLevel?: "L0" | "L1" | "L2" | "L3";
+            /** Format: int64 */
+            runId?: number;
+            status?: string;
+        };
         AddressChangePreviewJson: {
             /** Format: int32 */
             addressVersion?: number;
@@ -8818,6 +9055,81 @@ export interface components {
         AgeRestriction: {
             /** Format: int32 */
             minAge?: number;
+        };
+        AgentActionItem: {
+            code?: string;
+            externalVisible?: boolean;
+            limitKeys?: {
+                [key: string]: "COUNT_PER_DAY" | "AMOUNT_PER_DAY" | "AMOUNT_PER_CALL" | "MAGNITUDE_MAX" | "COUNT_PER_TARGET_PER_WEEK";
+            };
+            name?: string;
+            risks?: string[];
+            rollbackable?: boolean;
+        };
+        AgentApproveEditRequest: {
+            inputJson?: string;
+        };
+        AgentBatchApproveItem: {
+            errorCode?: string;
+            /** Format: int64 */
+            itemId?: number;
+            ok?: boolean;
+        };
+        AgentBatchApproveRequest: {
+            itemIds?: number[];
+        };
+        AgentInboxPage: {
+            items?: components["schemas"]["InboxItemView"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        AgentPolicyRemoveRequest: {
+            actionCode?: string;
+            bizCode?: string;
+            reason?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        AgentPolicyRequest: {
+            actionCode?: string;
+            bizCode?: string;
+            /** @enum {string} */
+            level?: "L0" | "L1" | "L2" | "L3";
+            limits?: {
+                [key: string]: number;
+            };
+            reason?: string;
+            shadow?: boolean;
+            /** Format: int32 */
+            version?: number;
+        };
+        AgentRejectRequest: {
+            note?: string;
+            /** @enum {string} */
+            reason?: "WRONG" | "NOT_NOW" | "POLICY" | "OTHER";
+        };
+        AgentSubmitRequest: {
+            actionCode?: string;
+            bizCode?: string;
+            evidence?: string;
+            inputJson?: string;
+        };
+        AgentSuggestOnlyRequest: {
+            confirm?: boolean;
+            enabled?: boolean;
+            reason?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        AgentSwitches: {
+            gatewayOn?: boolean;
+            suggestOnly?: boolean;
+            /** Format: int32 */
+            suggestOnlyVersion?: number;
         };
         AgtAssetPage: {
             items?: components["schemas"]["AgtAssetResponse"][];
@@ -10665,6 +10977,50 @@ export interface components {
             link?: string;
             note?: string;
         };
+        InboxItemView: {
+            actionCode?: string;
+            actionName?: string;
+            approvedWithoutEdit?: boolean;
+            bizCode?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            decidedAt?: string;
+            /** Format: int64 */
+            decidedBy?: number;
+            /** Format: date-time */
+            executedAt?: string;
+            /** Format: int64 */
+            executedBy?: number;
+            executedInputJson?: string;
+            flags?: string[];
+            /** Format: int64 */
+            id?: number;
+            impact?: string;
+            impactJson?: string;
+            inputJson?: string;
+            /** @enum {string} */
+            level?: "L0" | "L1" | "L2" | "L3";
+            levelSource?: string;
+            /** @enum {string} */
+            policyLevel?: "L0" | "L1" | "L2" | "L3";
+            rejectNote?: string;
+            rejectReason?: string;
+            rollbackable?: boolean;
+            /** Format: date-time */
+            rolledBackAt?: string;
+            /** Format: int64 */
+            runId?: number;
+            runStatus?: string;
+            shadowDecision?: string;
+            source?: string;
+            status?: string;
+            summary?: string;
+            target?: string;
+            type?: string;
+            /** Format: int32 */
+            version?: number;
+        };
         IndexStatus: {
             aliasIndex?: string;
             available?: boolean;
@@ -11481,6 +11837,20 @@ export interface components {
             payAmount?: components["schemas"]["OrderMoney"];
             status?: string;
         };
+        OwnPolicy: {
+            /** Format: date-time */
+            changedAt?: string;
+            /** Format: int64 */
+            changedBy?: number;
+            /** @enum {string} */
+            level?: "L0" | "L1" | "L2" | "L3";
+            limits?: {
+                [key: string]: number;
+            };
+            shadow?: boolean;
+            /** Format: int32 */
+            version?: number;
+        };
         PageResultAccountItem: {
             items?: components["schemas"]["AccountItem"][];
             /** Format: int32 */
@@ -11947,6 +12317,36 @@ export interface components {
             step?: string;
             /** Format: int32 */
             topicCount?: number;
+        };
+        PolicyChange: {
+            actionCode?: string;
+            after?: components["schemas"]["PolicyValue"];
+            before?: components["schemas"]["PolicyValue"];
+            bizCode?: string;
+        };
+        PolicyNodeView: {
+            bizCode?: string;
+            /** @enum {string} */
+            effectiveLevel?: "L0" | "L1" | "L2" | "L3";
+            effectiveLimits?: {
+                [key: string]: number;
+            };
+            effectiveShadow?: boolean;
+            name?: string;
+            own?: components["schemas"]["OwnPolicy"];
+            parentCode?: string;
+            source?: string;
+            status?: string;
+        };
+        PolicyValue: {
+            /** @enum {string} */
+            level?: "L0" | "L1" | "L2" | "L3";
+            limits?: {
+                [key: string]: number;
+            };
+            shadow?: boolean;
+            /** Format: int32 */
+            version?: number;
         };
         PostingJson: {
             accountCode?: string;
@@ -15992,6 +16392,335 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AgtContentCheckResponse"];
+                };
+            };
+        };
+    };
+    agentInboxList: {
+        parameters: {
+            query?: {
+                status?: string;
+                type?: string;
+                actionCode?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AgentInboxPage"];
+                };
+            };
+        };
+    };
+    agentInboxBatchApprove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentBatchApproveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AgentBatchApproveItem"][];
+                };
+            };
+        };
+    };
+    agentRunRollback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InboxItemView"];
+                };
+            };
+        };
+    };
+    agentInboxGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InboxItemView"];
+                };
+            };
+        };
+    };
+    agentInboxApprove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InboxItemView"];
+                };
+            };
+        };
+    };
+    agentInboxApproveWithEdit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentApproveEditRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InboxItemView"];
+                };
+            };
+        };
+    };
+    agentInboxReject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AgentRejectRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InboxItemView"];
+                };
+            };
+        };
+    };
+    agentPolicyTree: {
+        parameters: {
+            query: {
+                actionCode: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PolicyNodeView"][];
+                };
+            };
+        };
+    };
+    agentPolicySet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentPolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PolicyChange"];
+                };
+            };
+        };
+    };
+    agentListActions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AgentActionItem"][];
+                };
+            };
+        };
+    };
+    agentPolicyRemove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentPolicyRemoveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PolicyChange"];
+                };
+            };
+        };
+    };
+    agentSubmitAction: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentSubmitRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ActionSubmitResult"];
+                };
+            };
+        };
+    };
+    agentSetSuggestOnly: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentSuggestOnlyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AgentSwitches"];
+                };
+            };
+        };
+    };
+    agentSwitches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AgentSwitches"];
                 };
             };
         };
