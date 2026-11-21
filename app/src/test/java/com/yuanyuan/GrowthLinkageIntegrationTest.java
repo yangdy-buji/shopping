@@ -433,18 +433,18 @@ class GrowthLinkageIntegrationTest {
         long c = product();
         PostView p = approved(c, Map.of(Platform.FACEBOOK, account(Platform.FACEBOOK, false)));
         // 还有库存时收到无货事件（例如另一个 offer）：按商品重判仍可售，不暂停
-        publish(new StockChanged(
-                DomainEvent.newEventId(), String.valueOf(offerOf(c)), Instant.now(), offerOf(c), c, 1, false));
+        String first = DomainEvent.newEventId();
+        publish(new StockChanged(first, String.valueOf(offerOf(c)), Instant.now(), offerOf(c), c, 1, false));
+        awaitConsumed(first);
+        assertThat(posts.get(p.postId()).status()).isEqualTo(PostStatus.SCHEDULED);
         STOCK.put(c, BigDecimal.ZERO);
-        publish(new StockChanged(
-                DomainEvent.newEventId(), String.valueOf(offerOf(c)), Instant.now(), offerOf(c), c, 1, false));
-        await().atMost(Duration.ofSeconds(20)).until(() -> posts.get(p.postId()).status() == PostStatus.PAUSED);
-        assertThat(posts.get(p.postId()).pauseReason()).isEqualTo("OUT_OF_STOCK:" + c);
+        String second = DomainEvent.newEventId();
+        publish(new StockChanged(second, String.valueOf(offerOf(c)), Instant.now(), offerOf(c), c, 1, false));
+        awaitConsumed(second);
+        PostView paused = posts.get(p.postId());
+        assertThat(paused.status()).isEqualTo(PostStatus.PAUSED);
+        assertThat(paused.pauseReason()).isEqualTo("OUT_OF_STOCK:" + c);
         assertThat(tasks(p.postId(), "PENDING")).isZero();
-        assertThat(jdbc.sql("SELECT COUNT(*) FROM consumed_event WHERE consumer = 'growth.offer-availability'")
-                        .query(Long.class)
-                        .single())
-                .isGreaterThanOrEqualTo(2L);
 
         // 开关关闭：照常消费、不暂停
         long d = product();
@@ -453,12 +453,7 @@ class GrowthLinkageIntegrationTest {
         STOCK.put(d, BigDecimal.ZERO);
         String eventId = DomainEvent.newEventId();
         publish(new StockChanged(eventId, String.valueOf(offerOf(d)), Instant.now(), offerOf(d), d, 1, false));
-        await().atMost(Duration.ofSeconds(20))
-                .until(() -> jdbc.sql("SELECT COUNT(*) FROM consumed_event WHERE event_id = ?")
-                                .param(eventId)
-                                .query(Long.class)
-                                .single()
-                        == 1L);
+        awaitConsumed(eventId);
         assertThat(posts.get(q.postId()).status()).isEqualTo(PostStatus.SCHEDULED);
     }
 
@@ -790,6 +785,16 @@ class GrowthLinkageIntegrationTest {
                 .params(postId, status)
                 .query(Long.class)
                 .single();
+    }
+
+    /** 等监听器提交（consumed_event 与业务写入同一事务）。 */
+    void awaitConsumed(String eventId) {
+        await().atMost(Duration.ofSeconds(20))
+                .until(() -> jdbc.sql("SELECT COUNT(*) FROM consumed_event WHERE event_id = ? AND consumer = ?")
+                                .params(eventId, "growth.offer-availability")
+                                .query(Long.class)
+                                .single()
+                        == 1L);
     }
 
     LocalDateTime pausedAtOf(long postId) {
