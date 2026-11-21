@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
  * StockChanged；供应链的成本上涨暂停（{@code SupplierCostChanged.paused}）与供应商下架（{@code SupplierProductDelisted}）在一期没有消费方、
  * 不会让 offer 下架，所以这里也订阅这两个事件，按其 offerIds 对应的商品直接暂停（不按商品重判）；成本恢复（paused = false）按可售给建议。
  * 待审核 offer（productId 为空）跳过。
- * 开关 {@code growth.offer-pause} 关闭时照常登记消费、不补算。
+ * 开关 {@code growth.offer-pause} 关闭时直接返回（不处理、不登记消费，不补算；也不改变其他消费者按事件计数的口径）。
  */
 @Component
 class OfferAvailabilityListener {
@@ -49,7 +49,7 @@ class OfferAvailabilityListener {
         if ((!down && !up) || e.productId() == null) {
             return;
         }
-        if (!guard.firstTime(e.eventId(), CONSUMER) || !settings.offerPauseEnabled()) {
+        if (!settings.offerPauseEnabled() || !guard.firstTime(e.eventId(), CONSUMER)) {
             return;
         }
         if (down) {
@@ -64,7 +64,7 @@ class OfferAvailabilityListener {
         if (e.offerIds() == null || e.offerIds().isEmpty()) {
             return;
         }
-        if (!guard.firstTime(e.eventId(), CONSUMER) || !settings.offerPauseEnabled()) {
+        if (!settings.offerPauseEnabled() || !guard.firstTime(e.eventId(), CONSUMER)) {
             return;
         }
         for (Long pid : pauses.productsOf(e.offerIds())) {
@@ -81,7 +81,7 @@ class OfferAvailabilityListener {
         if (e.offerIds() == null || e.offerIds().isEmpty()) {
             return;
         }
-        if (!guard.firstTime(e.eventId(), CONSUMER) || !settings.offerPauseEnabled()) {
+        if (!settings.offerPauseEnabled() || !guard.firstTime(e.eventId(), CONSUMER)) {
             return;
         }
         for (Long pid : pauses.productsOf(e.offerIds())) {
@@ -91,7 +91,7 @@ class OfferAvailabilityListener {
 
     @ApplicationModuleListener
     void on(StockChanged e) {
-        if (!guard.firstTime(e.eventId(), CONSUMER) || !settings.offerPauseEnabled()) {
+        if (!settings.offerPauseEnabled() || !guard.firstTime(e.eventId(), CONSUMER)) {
             return;
         }
         if (e.inStock()) {

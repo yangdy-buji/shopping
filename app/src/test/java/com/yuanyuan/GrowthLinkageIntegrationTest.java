@@ -460,14 +460,22 @@ class GrowthLinkageIntegrationTest {
         assertThat(paused.pauseReason()).isEqualTo("OUT_OF_STOCK:" + c);
         assertThat(tasks(p.postId(), "PENDING")).isZero();
 
-        // 开关关闭：照常消费、不暂停
+        // 开关关闭：不处理、不登记消费
         long d = product();
         PostView q = approved(d, Map.of(Platform.FACEBOOK, account(Platform.FACEBOOK, false)));
         flag(false, "growth.offer-pause");
         STOCK.put(d, BigDecimal.ZERO);
         String eventId = DomainEvent.newEventId();
         publish(new StockChanged(eventId, String.valueOf(offerOf(d)), Instant.now(), offerOf(d), d, 1, false));
-        awaitConsumed(eventId);
+        // 开关关闭不登记消费：等一会儿，帖子保持排期、没有消费记录
+        await().during(Duration.ofSeconds(2))
+                .atMost(Duration.ofSeconds(4))
+                .until(() -> posts.get(q.postId()).status() == PostStatus.SCHEDULED);
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM consumed_event WHERE event_id = ?")
+                        .param(eventId)
+                        .query(Long.class)
+                        .single())
+                .isZero();
         assertThat(posts.get(q.postId()).status()).isEqualTo(PostStatus.SCHEDULED);
     }
 
