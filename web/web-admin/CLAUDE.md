@@ -213,3 +213,7 @@
 ## 平台 SPI 计划 G1（素材库与内容红线，变更 platform-spi #700–#709）
 - `agent/AssetAdminController`（`/api/admin/v1/agent`，权限 `agent:asset`）：`GET /assets`（source 精确或以 `:` 结尾按前缀、status、scope、productId、分页）、`GET /assets/{id}`、`GET /assets/{id}/usages`、`PUT /assets/{id}/license`（Idempotency-Key；审计 `agent:asset:license`，记前后授权范围与状态、受影响引用数，7 年）、`POST /content-check`（无副作用，违规说明按请求语言）。依赖追加 agent（Modulith `agent :: api`）。
 - 页面 admin-web「营销与导购 → 素材库」`pages/agent/AssetsPage.tsx`（测试 `AssetsPage.test.tsx`）。
+
+## 平台 SPI 计划 G4（引流联动与效果，变更 platform-spi #754–#762）
+- `growth/PostPerformanceAdminController`（`GET /api/admin/v1/growth/performance`，growth:read；from / to 洛杉矶业务日、model、campaignId、platform、productId）、`growth/BioAdminController`（`/api/admin/v1/growth/accounts/{id}/bio`，查看 growth:read，增改 growth:edit，审计 growth:bio:*）、`growth/ChannelCouponAdminController`（`/api/admin/v1/growth/posts/{id}/coupons`，查看 growth:read，生成 growth:edit，审计 growth:post:coupon）；`PostAdminController` 加 `POST /posts/{id}/resume`（growth:review，审计 growth:post:resume）、状态加 bio / offerPause / channelCoupon、帖子加暂停字段。
+- 工作台待办 `GROWTH_RESUME_SUGGESTED`（growth:review）。页面 admin-web `pages/growth/PostPerformancePage.tsx`（`/growth/posts/performance`）、`BioPage.tsx`（`/growth/accounts/:id/bio`），不进左侧菜单。

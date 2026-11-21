@@ -80,5 +80,10 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>analytics</artifactId>
     </dependency>
+    <!-- 平台 SPI 计划 G4：link-in-bio 页（growth :: api） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>growth</artifactId>
+    </dependency>
   </dependencies>
 </project>

@@ -74,7 +74,10 @@ class PostAdminController {
             boolean renderAvailable,
             int minStockForPost,
             long scheduleMinGapMinutes,
-            int warmupDays) {}
+            int warmupDays,
+            boolean bio,
+            boolean offerPause,
+            boolean channelCoupon) {}
 
     /** @param message 说明（按请求语言） */
     record GrwIssue(
@@ -153,7 +156,10 @@ class PostAdminController {
             int version,
             String createdBy,
             Instant createdAt,
-            Instant updatedAt) {}
+            Instant updatedAt,
+            String pauseReason,
+            Instant pausedAt,
+            Instant resumeSuggestedAt) {}
 
     record GrwPostRow(
             String postId,
@@ -223,7 +229,10 @@ class PostAdminController {
                 s.renderAvailable(),
                 s.minStockForPost(),
                 s.scheduleMinGapMinutes(),
-                s.warmupDays());
+                s.warmupDays(),
+                s.bio(),
+                s.offerPause(),
+                s.channelCoupon());
     }
 
     @Operation(operationId = "growthPosts", summary = "帖子列表（状态、活动、关键词）")
@@ -447,6 +456,29 @@ class PostAdminController {
                 });
     }
 
+    @Operation(operationId = "growthResumePost", summary = "重新排期被暂停的帖子（商品下架或无货暂停，恢复可售后由运营确认；重跑检查后写发布任务）")
+    @PostMapping("/posts/{postId}/resume")
+    @RequirePermission(Permissions.GROWTH_REVIEW)
+    GrwPost resume(
+            @PathVariable String postId,
+            @RequestBody GrwScheduleRequest req,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            HttpServletRequest http) {
+        SessionPrincipal p = Auth.admin(http);
+        return idempotency.run(
+                "admin:" + p.accountId(),
+                "growth.admin.post.resume",
+                idempotencyKey,
+                Map.of("postId", postId, "body", req),
+                GrwPost.class,
+                () -> {
+                    PostView v = posts.resume(new PostAdminApi.ScheduleCommand(
+                            id(postId), req.version(), req.scheduledAt(), p.accountId()));
+                    audit(p, http, "growth:post:resume", postId, v, null);
+                    return post(v);
+                });
+    }
+
     @Operation(operationId = "growthArchivePost", summary = "归档（撤出发布队列）")
     @PostMapping("/posts/{postId}/archive")
     @RequirePermission(Permissions.GROWTH_EDIT)
@@ -528,7 +560,10 @@ class PostAdminController {
                 v.version(),
                 String.valueOf(v.createdBy()),
                 v.createdAt(),
-                v.updatedAt());
+                v.updatedAt(),
+                v.pauseReason(),
+                v.pausedAt(),
+                v.resumeSuggestedAt());
     }
 
     private GrwVariant variant(VariantView v) {

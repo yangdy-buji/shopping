@@ -28,13 +28,16 @@ class PublishAdminService implements PublishAdminApi {
     private final GrowthSettings settings;
     private final TransactionTemplate tx;
     private final Clock clock;
+    private final BioService bio;
 
     PublishAdminService(
             PublishRepository repo,
             PublishProviders providers,
             GrowthSettings settings,
             TransactionTemplate tx,
+            BioService bio,
             Clock clock) {
+        this.bio = bio;
         this.repo = repo;
         this.providers = providers;
         this.settings = settings;
@@ -71,6 +74,7 @@ class PublishAdminService implements PublishAdminApi {
             }
             repo.variantPublished(variantId, "MANUAL", null, url, now, now);
             repo.refreshPostStatus(t.postId(), now);
+            bio.pinPublished(variantId, now);
             return true;
         });
         if (!Boolean.TRUE.equals(ok)) {

@@ -42,6 +42,12 @@ public enum GrowthError implements ErrorCode {
             ErrorCategory.INVALID_ARGUMENT, "The authorization link expired. Start again from the accounts page."),
     /** 人工发布登记：变体没有待人工发的任务，或链接不是 https（G3）。 */
     GRW_MANUAL_NOT_DUE(ErrorCategory.CONFLICT, "This post is not waiting to be published by hand."),
+    /** 渠道券码开关 growth.channel-coupon 关闭（G4）。 */
+    GRW_COUPON_DISABLED(ErrorCategory.UNAVAILABLE, "Channel coupon codes are turned off."),
+    /** 券模板不能用于渠道券码：须为发码分发、每人限 1、已启用（G4，防公开码被滥用）。 */
+    GRW_COUPON_TEMPLATE_INVALID(
+            ErrorCategory.BUSINESS_RULE, "Choose an active code coupon that each customer can use once."),
+    GRW_BIO_ENTRY_NOT_FOUND(ErrorCategory.NOT_FOUND, "The link was not found."),
     /** 模板出图服务不可用（买家站内网地址或签名密钥未配置、渲染失败）。 */
     GRW_RENDER_UNAVAILABLE(ErrorCategory.UNAVAILABLE, "Image templates are not available right now.");
 

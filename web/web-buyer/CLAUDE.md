@@ -184,3 +184,7 @@
 - `analytics/AnalyticsAidController`：`GET /api/buyer/v1/analytics/aid` 回显请求 Cookie 的 yy_aid（`no-store`，不生成、不写 Cookie），买家站发 PostHog 浏览事件时作 distinct_id
 - `site/SiteSettingsController`：响应加 `posthogHost`、`posthogKey`（开关 `analytics.posthog.browser` 打开且 `shop.analytics.posthog.browser-host` / `browser-key` 配置时才有）
 - 测试：app `AnalyticsFunnelIntegrationTest`
+
+## 平台 SPI 计划 G4（link-in-bio，变更 platform-spi #757）
+- `growth/BioController`：`GET /api/buyer/v1/growth/bio`、`/{handle}`（`@PublicEndpoint`，`Cache-Control: public, max-age=60, s-maxage=300`）→ `growth :: api` 的 `BioApi.entries`（条目是追踪短链；开关 growth.bio 关闭为空）。`package-info` 依赖加 `"growth :: api"`。买家站页面 `frontend/buyer-web/src/app/bio/`。
+- 测试：app `GrowthLinkageIntegrationTest#bioShowsPublishedInstagramLinkAndHidesUnavailable`

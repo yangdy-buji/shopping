@@ -21,6 +21,7 @@ import com.yuanyuan.growth.infrastructure.GrowthRepository.CampaignRow;
 import com.yuanyuan.growth.infrastructure.GrowthRepository.PostRow;
 import com.yuanyuan.growth.infrastructure.GrowthRepository.TaskRow;
 import com.yuanyuan.growth.infrastructure.GrowthRepository.VariantRow;
+import com.yuanyuan.growth.infrastructure.LinkageRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -40,16 +41,19 @@ class PostViews {
     private final AssetApi assets;
     private final ObjectProvider<ObjectStorage> storage;
     private final com.yuanyuan.growth.infrastructure.PublishRepository publish;
+    private final LinkageRepository linkage;
 
     PostViews(
             GrowthRepository repo,
             AssetApi assets,
             ObjectProvider<ObjectStorage> storage,
-            com.yuanyuan.growth.infrastructure.PublishRepository publish) {
+            com.yuanyuan.growth.infrastructure.PublishRepository publish,
+            LinkageRepository linkage) {
         this.repo = repo;
         this.assets = assets;
         this.storage = storage;
         this.publish = publish;
+        this.linkage = linkage;
     }
 
     PostView view(PostRow p) {
@@ -61,6 +65,9 @@ class PostViews {
                 : repo.findCampaign(p.campaignId()).map(CampaignRow::code).orElse(null);
         Map<Long, com.yuanyuan.growth.infrastructure.PublishRepository.VariantResult> results = new HashMap<>();
         publish.resultsOf(p.id()).forEach(r -> results.put(r.variantId(), r));
+        LinkageRepository.PauseInfo pause = PostStatus.PAUSED.name().equals(p.status())
+                ? linkage.pauseInfo(p.id()).orElse(null)
+                : null;
         List<VariantView> vs = new ArrayList<>();
         for (VariantRow v : variants) {
             vs.add(variant(v, tasks.get(v.id()), results.get(v.id())));
@@ -94,7 +101,10 @@ class PostViews {
                 p.version(),
                 p.createdBy(),
                 instant(p.createdAt()),
-                instant(p.updatedAt()));
+                instant(p.updatedAt()),
+                pause == null ? null : pause.pauseReason(),
+                pause == null ? null : instant(pause.pausedAt()),
+                pause == null ? null : instant(pause.resumeSuggestedAt()));
     }
 
     PostSummary summary(PostRow p) {

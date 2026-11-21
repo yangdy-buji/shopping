@@ -92,6 +92,64 @@ public class GrowthSettings {
         }
     }
 
+    // ---------------------------------------------------------------- G4 联动与效果（默认关）
+
+    public static final String BIO_FLAG = "growth.bio";
+    public static final String OFFER_PAUSE_FLAG = "growth.offer-pause";
+    public static final String COUPON_FLAG = "growth.channel-coupon";
+
+    /** link-in-bio 页（G4）：关闭时公开接口没有条目，发布后也不自动置顶。 */
+    public boolean bioEnabled() {
+        return flags.isOn(BIO_FLAG);
+    }
+
+    /** 商品下架 / 无货时暂停引用它的排期帖（G4）。 */
+    public boolean offerPauseEnabled() {
+        return flags.isOn(OFFER_PAUSE_FLAG);
+    }
+
+    public boolean channelCouponEnabled() {
+        return flags.isOn(COUPON_FLAG);
+    }
+
+    /** 发布后在 bio 页置顶的天数（growth.bio.pin-days，缺省 14；0 = 不过期）。 */
+    public int bioPinDays() {
+        return Math.max(0, safeInt("growth.bio.pin-days", 14));
+    }
+
+    public int bioMaxEntries() {
+        return Math.max(1, Math.min(100, safeInt("growth.bio.max-entries", 20)));
+    }
+
+    /** 渠道券码总兑换次数上限（growth.coupon.max-redemptions，缺省 200）。 */
+    public int couponMaxRedemptions() {
+        return Math.max(1, safeInt("growth.coupon.max-redemptions", 200));
+    }
+
+    /** 渠道券码前缀（只留大写字母与数字，最长 10 位，缺省 VS）。 */
+    public String couponPrefix() {
+        String raw = config.getString("growth.coupon.prefix", "VS");
+        String p = raw == null
+                ? ""
+                : raw.strip().toUpperCase(java.util.Locale.ROOT).replaceAll("[^A-Z0-9]", "");
+        if (p.length() > 10) {
+            p = p.substring(0, 10);
+        }
+        return p.isEmpty() ? "VS" : p;
+    }
+
+    /** 平台承担的券模板、活动未设预算时每个码的预算（growth.coupon.budget，美元，缺省 200.00）。 */
+    public java.math.BigDecimal couponBudget() {
+        String raw = config.getString("growth.coupon.budget", "200.00");
+        try {
+            java.math.BigDecimal v = new java.math.BigDecimal(raw.strip());
+            return v.signum() > 0 ? v : new java.math.BigDecimal("200.00");
+        } catch (NumberFormatException e) {
+            log.warn("growth.coupon.budget 不是金额，按 200.00");
+            return new java.math.BigDecimal("200.00");
+        }
+    }
+
     public int minStockForPost() {
         return Math.max(0, config.getInt("growth.stock.min-for-post", 20));
     }

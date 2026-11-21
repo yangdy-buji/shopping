@@ -65,6 +65,8 @@ import { AccountsPage as GrowthAccountsPage } from "./pages/growth/AccountsPage"
 import { CampaignsPage as GrowthCampaignsPage } from "./pages/growth/CampaignsPage";
 import { PostEditorPage } from "./pages/growth/PostEditorPage";
 import { PostsPage } from "./pages/growth/PostsPage";
+import { BioPage as GrowthBioPage } from "./pages/growth/BioPage";
+import { PostPerformancePage } from "./pages/growth/PostPerformancePage";
 import { TrafficPage } from "./pages/analytics/TrafficPage";
 import { ManualOrdersPage } from "./pages/supply/ManualOrdersPage";
 import { BindingsPage } from "./pages/supply/BindingsPage";
@@ -137,6 +139,9 @@ export const router = createBrowserRouter([
       { path: "growth/posts", element: <PostsPage /> },
       { path: "growth/posts/:postId", element: <PostEditorPage /> },
       { path: "growth/accounts", element: <GrowthAccountsPage /> },
+      // 平台 SPI 计划 G4：帖子效果（社媒帖子页头进入）、主页链接（社媒账号页进入）；不进左侧菜单（继承前缀的 growth:read）
+      { path: "growth/posts/performance", element: <PostPerformancePage /> },
+      { path: "growth/accounts/:accountId/bio", element: <GrowthBioPage /> },
       { path: "growth/campaigns", element: <GrowthCampaignsPage /> },
       { path: "cms/help", element: <HelpPagesPage /> },
       { path: "notification/templates", element: <NotificationTemplatesPage /> },

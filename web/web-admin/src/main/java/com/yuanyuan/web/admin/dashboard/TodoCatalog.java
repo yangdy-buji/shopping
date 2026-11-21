@@ -71,6 +71,12 @@ final class TodoCatalog {
             // 引流：社媒发布失败（不再自动重试）、到点待人工发布（新账号预热期）（平台 SPI 计划 G3；动作网关收件箱 N2 合并前的通知方式）
             new Entry("GROWTH_PUBLISH_FAILED", "OPS", "社媒发布失败", List.of(Permissions.GROWTH_EDIT), "/growth/posts"),
             new Entry("GROWTH_MANUAL_DUE", "OPS", "社媒帖子待人工发布", List.of(Permissions.GROWTH_EDIT), "/growth/posts"),
+            new Entry(
+                    "GROWTH_RESUME_SUGGESTED",
+                    "OPS",
+                    "暂停的社媒帖子可重新排期",
+                    List.of(Permissions.GROWTH_REVIEW),
+                    "/growth/posts"),
             // 履约与仓储
             new Entry(
                     "LABEL_FAILED",

@@ -14,6 +14,7 @@ import com.yuanyuan.growth.infrastructure.GrowthRepository;
 import com.yuanyuan.growth.infrastructure.GrowthRepository.AccountRow;
 import com.yuanyuan.growth.infrastructure.GrowthRepository.PostRow;
 import com.yuanyuan.growth.infrastructure.GrowthRepository.VariantRow;
+import com.yuanyuan.growth.infrastructure.LinkageRepository;
 import com.yuanyuan.growth.infrastructure.PublishQueueWriter;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -41,6 +42,7 @@ class PostReviewService {
 
     private final GrowthRepository repo;
     private final PublishQueueWriter queue;
+    private final LinkageRepository linkage;
     private final PostChecks checks;
     private final GrowthSettings settings;
     private final IdGenerator ids;
@@ -50,6 +52,7 @@ class PostReviewService {
     PostReviewService(
             GrowthRepository repo,
             PublishQueueWriter queue,
+            LinkageRepository linkage,
             PostChecks checks,
             GrowthSettings settings,
             IdGenerator ids,
@@ -57,6 +60,7 @@ class PostReviewService {
             java.time.Clock clock) {
         this.repo = repo;
         this.queue = queue;
+        this.linkage = linkage;
         this.checks = checks;
         this.settings = settings;
         this.ids = ids;
@@ -132,9 +136,35 @@ class PostReviewService {
             }
             requireVersion(p, cmd.expectedVersion());
             LocalDateTime now = now();
-            enqueueAll(p, PostViews.utc(cmd.scheduledAt()), false, now);
+            // 先增版本再写任务：任务记的是写入时帖子的版本，执行器按它核对（G4 修正：原先先写后增，改排期后的任务会被当成「审核后改过」取消）
             repo.bumpApproved(p.id(), p.version(), now);
+            enqueueAll(p, PostViews.utc(cmd.scheduledAt()), false, now);
         });
+    }
+
+    /**
+     * 重新排期被暂停的帖子（G4：商品下架或无货暂停，恢复可售后由运营一键重新排期）：重跑自动检查（商品在售与库存、价格、素材授权都可能已变），
+     * 通过则 PAUSED → APPROVED（审核人保留，内容未改不需要重审），为尚未发出的变体重新写发布任务（错峰同改排期）。
+     */
+    void resume(ScheduleCommand cmd) {
+        settings.requireEnabled();
+        PostRow p = find(cmd.postId());
+        requireVersion(p, cmd.expectedVersion());
+        if (PostStatus.valueOf(p.status()) != PostStatus.PAUSED) {
+            throw new BizException(GrowthError.GRW_POST_STATE);
+        }
+        PostChecks.throwIfAny(runAndSave(p));
+        tx.executeWithoutResult(s -> {
+            PostRow locked =
+                    repo.findPostForUpdate(p.id()).orElseThrow(() -> new BizException(GrowthError.GRW_POST_NOT_FOUND));
+            requireVersion(locked, cmd.expectedVersion());
+            LocalDateTime now = now();
+            if (linkage.markResumed(locked.id(), now) == 0) {
+                throw new BizException(GrowthError.GRW_POST_STATE);
+            }
+            enqueueAll(locked, PostViews.utc(cmd.scheduledAt()), false, now);
+        });
+        log.info("暂停的帖子 {} 重新排期（操作人 {}）", p.id(), cmd.operatorId());
     }
 
     /**
@@ -142,7 +172,10 @@ class PostReviewService {
      * （含其他帖子已排的同商品任务）；新账号预热期内只人工发。写入器影响 0 行即帖子不是已审核通过（GRW_NOT_APPROVED）。
      */
     private void enqueueAll(PostRow p, LocalDateTime base, boolean useVariantTimes, LocalDateTime now) {
-        List<VariantRow> variants = repo.variantsOf(p.id());
+        // 已发出的变体不再排（部分平台已发、其余被暂停或改期的帖子）
+        List<VariantRow> variants = repo.variantsOf(p.id()).stream()
+                .filter(v -> !"PUBLISHED".equals(v.publishStatus()))
+                .toList();
         Instant nowI = now.toInstant(ZoneOffset.UTC);
         Instant baseI = base == null || base.isBefore(now) ? nowI : base.toInstant(ZoneOffset.UTC);
         List<ScheduleSpreader.Request> reqs = new ArrayList<>();
