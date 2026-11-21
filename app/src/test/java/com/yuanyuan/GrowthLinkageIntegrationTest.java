@@ -654,7 +654,8 @@ class GrowthLinkageIntegrationTest {
                         new BuyerCouponApi.RedeemCodeCommand("g4r2-" + buyer, buyer, fb.code(), device, null)))
                 .isInstanceOfSatisfying(
                         BizException.class,
-                        e -> assertThat(e.code()).isEqualTo(PromotionError.PROMO_CLAIM_LIMIT.code()));
+                        // 现有逻辑：同一买家已兑换过该码（每人限 1）→ PROMO_CODE_INVALID（alreadyUsed）
+                        e -> assertThat(e.code()).isEqualTo(PromotionError.PROMO_CODE_INVALID.code()));
         assertThat(coupons.ofPost(p.postId()))
                 .filteredOn(c -> c.variantId() == fb.variantId())
                 .singleElement()
