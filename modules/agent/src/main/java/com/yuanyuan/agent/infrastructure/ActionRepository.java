@@ -13,7 +13,7 @@ import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** 动作网关与收件箱的表（V202612229378：agt_action_def / policy / run / inbox_item / counter）；时间参数一律 UTC LocalDateTime。 */
+/** 动作网关与收件箱的表（V202612229387：agt_action_def / policy / run / inbox_item / counter）；时间参数一律 UTC LocalDateTime。 */
 @Repository
 public class ActionRepository {
 
