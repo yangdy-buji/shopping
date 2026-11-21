@@ -211,12 +211,14 @@ function Detail({ id, canAct, onDone }: { id: string; canAct: boolean; onDone: (
   const r = q.data;
   const m = parseJson<ReviewMetrics>(r.metricsJson) ?? {};
 
+  const pendingText = r.aiRecommendation === "ADJUST" ? t("已提交到「待我处理」，批准后提交修改建议") : t("已提交到「待我处理」，批准后下架");
+
   const act = async (body: { adopt: boolean; note?: string; title?: string; mainImageUrl?: string }) => {
     setBusy(true);
     try {
       const res = await reviewApi.act(r.reviewId, body);
       message.success(
-        res.pendingInboxItemId ? t("已提交到「待我处理」，批准后下架") : body.adopt ? t("已采纳并执行") : t("已记录不采纳"),
+        res.pendingInboxItemId ? pendingText : body.adopt ? t("已采纳并执行") : t("已记录不采纳"),
       );
       setAdjustOpen(false);
       setDeclineOpen(false);
@@ -293,7 +295,7 @@ function Detail({ id, canAct, onDone }: { id: string; canAct: boolean; onDone: (
         <Alert
           type="info"
           showIcon
-          message={t("已提交到「待我处理」，批准后下架")}
+          message={pendingText}
           action={<Link to="/agent/inbox">{t("去处理")}</Link>}
         />
       )}

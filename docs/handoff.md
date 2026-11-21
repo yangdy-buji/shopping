@@ -11,7 +11,7 @@
 **当前进度**
 
 - **AGW 选品与引流接入动作网关**（2026-11-21，设计变更 platform-spi #536–#544，PR #140）：「通过并上架」、复盘采纳下架、帖子提交审核与审核通过、恢复可售的重新排期、发布失败提示都经动作网关与「待我处理」（`listing.publish` / `listing.delist` / `post.publish` / `post.resume` 为 L1，`post.variant.retry` 为 L0 只建议；`listing.retitle` 已登记）。sys_config 三项上限迁到策略 limits（`perDay` 3、`maxStockCap` 50、`perProductPerWeek` 1）。**开关 `agent.gateway` 关闭时（dev / 生产缺省）一键上架按钮置灰、采纳下架与帖子提交审核会提示网关未开启**——要用这些功能须先在后台功能开关里打开 `agent.gateway`。
-  - **需要你决定**：复盘采纳「调整」（改标题 / 主图）是否也改为进收件箱再执行——要改 X4 `adjustSubmitsEditSuggestion` 的断言（现为采纳后立即 DONE），#538。
+  - 复盘采纳「调整」（改标题 / 主图）也经收件箱（用户 2026-11-21 决定，X4 `adjustSubmitsEditSuggestion` 断言按批准改，#538）。
   - **复演提示**：之前 G2–G4、X3、X4 的 dev 核对脚本（`~/.cache/shop-spi/tmp/{G2,G3,G4}/devcheck.py` 等）直接调提交审核 / 一键上架 / 采纳下架，现在须先打开 `agent.gateway`，且提交后要在「待我处理」批准（帖子页「审核通过」即批准同一条目）。仓库内 `scripts/` 的演示与 E2E 脚本不调这些接口。
   - **遗留（给 AI1）**：在「待我处理」驳回帖子审核后帖子仍停在审核中，需到帖子页驳回再重新提交（收件箱没有驳回事件，#544）。
 - **N3 第一批读工具与经营日报**（2026-11-21，设计变更 platform-spi #550–#559，PR #138）：agent 新增只读工具目录 `ReadToolRegistry`（唯一出口，统一脱敏）与七个工具 `orders.get / orders.search / products.get / inventory.get / cases.get / cases.search / reports.dashboard`，只经各模块 api（Modulith + ArchUnit `AgentReadToolArchitectureTest`），输出不含姓名、联系方式、街道、城市、卡信息（`AgentReadToolsIntegrationTest` 逐类断言）；工单文本标 tainted。每日经营摘要邮件 `agent.daily-digest`（worker，洛杉矶 07:00，前一业务日：销售、订单、退款、支付成功率、库存预警、未结供应链异常、待我处理、AI 动作执行情况），数字来自报表等接口，AI 解读另开 `agent.daily-digest.ai`，数字对不上即丢弃；两个开关默认关。

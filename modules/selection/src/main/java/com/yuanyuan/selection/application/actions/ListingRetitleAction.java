@@ -30,7 +30,7 @@ import tools.jackson.databind.node.ObjectNode;
  *   <li>回滚：再提一条修改建议恢复旧标题与旧主图；商品当前标题已不是本次改成的（建议未通过或被改过）时 AGT_ROLLBACK_CONFLICT。
  * </ul>
  *
- * <p>复盘页「采纳」ADJUST 目前仍直接执行（同一段逻辑，提交即是修改建议、由商品审核把关），改为经网关须改 X4 现有断言，待用户确认（设计变更 platform-spi AGW）。
+ * <p>复盘页「采纳」ADJUST 经它（用户 2026-11-21 决定）：采纳时先按执行时的检查查一次，再提交进「待我处理」，批准后才提修改建议。
  */
 @Component
 class ListingRetitleAction implements AgentAction<RetitleRequest, ListingRetitleAction.Output> {

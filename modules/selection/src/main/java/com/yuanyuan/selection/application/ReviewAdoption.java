@@ -84,6 +84,13 @@ public class ReviewAdoption {
         return r;
     }
 
+    /** 采纳调整前的检查（与执行时同一套：标题、主图、至少改一项、每周次数）；不过抛 SEL_ 错误，不提交。 */
+    public void preflightAdjust(long reviewId, String title, String mainImageUrl) {
+        ReviewRow r = checkAdjust(reviewId);
+        executor.adjustFields(
+                r, listing(r), title, mainImageUrl, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
+    }
+
     /** 调整的预期影响：productId、oldTitle / newTitle（新标题为空即用 AI 建议）、oldMainImage / newMainImage（不改为空）。 */
     public Map<String, String> adjustPreview(ReviewRow r, String title, String mainImageUrl) {
         Map<String, String> out = new java.util.LinkedHashMap<>();

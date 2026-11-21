@@ -85,7 +85,8 @@ import org.testcontainers.mysql.MySQLContainer;
  *       trend_topic_id 与商品的主题一致）；重复采纳与同一 requestId 只一条；
  *   <li>{@code delistAdoptedGoesThroughGateway}：退货率超阈值、AI 建议 DELIST → 采纳 → 进「待我处理」（listing.delist，L1，offer 仍在售、卡片未处理）
  *       → 另一人批准 → offer 下架、发 OfferChanged(OFF_SHELF)、不再生成卡片（AGW，用户 2026-11-20/21 批准改此断言）；
- *   <li>{@code adjustSubmitsEditSuggestion}：AI 建议 ADJUST → 采纳 → 商品修改建议（走商品审核），回滚句柄为旧标题；
+ *   <li>{@code adjustSubmitsEditSuggestion}：AI 建议 ADJUST → 采纳 → 进「待我处理」（listing.retitle，修改建议 0 条）→ 批准 → 商品修改建议（走商品审核），回滚句柄为旧标题
+ *       （AGW，用户 2026-11-21 批准改此断言）；
  *   <li>{@code guardDowngradesAndDecline}：没有下架条件的 DELIST 降为 WATCH；不采纳只记录；AI 不可用只出指标卡片；
  *   <li>{@code hitRateComputedAfter30Days}：推进时钟 30 天 → outcome_label 回填、sel_ai_stats 有当月数据、来源可信度；
  *   <li>{@code disabledFlagBlocks}：开关关闭不生成、不能采纳。
@@ -760,7 +761,17 @@ class SelectionReviewIntegrationTest {
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).code())
                 .isEqualTo("SEL_REVIEW_ADJUST_INVALID");
-        ReviewView acted = reviews.act(new ActCommand(card.reviewId(), true, null, null, null, OPERATOR));
+        // 采纳 = 经动作网关提交 listing.retitle（L1，用户 2026-11-21 批准改此断言）：进「待我处理」，还没有修改建议
+        ReviewView submitted = reviews.act(new ActCommand(card.reviewId(), true, null, null, null, OPERATOR));
+        assertThat(submitted.humanAction()).isNull();
+        assertThat(submitted.pendingInboxItemId()).isNotNull();
+        assertThat(inbox.get(submitted.pendingInboxItemId()).actionCode()).isEqualTo("listing.retitle");
+        assertThat(count(
+                        "SELECT COUNT(*) FROM product_submission WHERE submission_type = 'EDIT_SUGGESTION' AND target_product_id = ?",
+                        l.productId()))
+                .isZero();
+        inbox.approve(submitted.pendingInboxItemId(), OPERATOR + 1);
+        ReviewView acted = reviews.review(card.reviewId());
         assertThat(acted.actionStatus()).isEqualTo("DONE");
         assertThat(compact(acted.actionResultJson()))
                 .contains("\"title\":\"X4 ADJUST Lamp\"")

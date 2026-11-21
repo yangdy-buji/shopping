@@ -145,10 +145,34 @@ class ReviewActionExecutor {
             long operatorId,
             LocalDateTime now,
             ObjectNode out) {
-        ReviewMetricsAssembler.ProductFacts p = assembler
+        ReviewMetricsAssembler.ProductFacts p = product(r);
+        Map<String, Object> fields = adjustFields(r, l, title, mainImageUrl, now);
+        long changeId = submissions.suggestEdit(
+                SELLER_ID,
+                new SuggestEditCommand("sel-review:" + r.id(), r.productId(), fields, List.of(), operatorId));
+        out.put("submissionId", String.valueOf(changeId));
+        ObjectNode changed = out.putObject("changed");
+        fields.forEach((k, v) -> changed.put(k, String.valueOf(v)));
+        ObjectNode rollback = out.putObject("rollback");
+        rollback.put("title", p.title());
+        rollback.put("mainImage", p.mainImage());
+        log.info("review adjust submitted review={} fields={}", r.id(), fields.keySet());
+        return out;
+    }
+
+    private ReviewMetricsAssembler.ProductFacts product(ReviewRow r) {
+        return assembler
                 .product(r.productId())
                 .orElseThrow(() -> new BizException(SelectionError.SEL_REVIEW_ACTION_FAILED)
                         .withDetails(Map.of("reasonKey", "PRODUCT_NOT_FOUND")));
+    }
+
+    /**
+     * 调整要改的字段与全部检查（标题长度与红线、主图只能选商品已有图片、至少改一项、本商品近 7 天次数），不提交（AGW：采纳时先查一次再提交到网关，批准执行时再查）。
+     */
+    Map<String, Object> adjustFields(
+            ReviewRow r, ReviewRepository.ListedRow l, String title, String mainImageUrl, LocalDateTime now) {
+        ReviewMetricsAssembler.ProductFacts p = product(r);
         String newTitle = title == null || title.isBlank() ? aiTitle(r) : title.strip();
         Map<String, Object> fields = new LinkedHashMap<>();
         if (newTitle != null && !newTitle.isBlank() && !newTitle.equals(p.title())) {
@@ -182,17 +206,7 @@ class ReviewActionExecutor {
         if (repo.adjustmentsSince(l.listingId(), now.minusDays(7)) >= settings.adjustPerWeek()) {
             throw new BizException(SelectionError.SEL_REVIEW_ADJUST_LIMIT);
         }
-        long changeId = submissions.suggestEdit(
-                SELLER_ID,
-                new SuggestEditCommand("sel-review:" + r.id(), r.productId(), fields, List.of(), operatorId));
-        out.put("submissionId", String.valueOf(changeId));
-        ObjectNode changed = out.putObject("changed");
-        fields.forEach((k, v) -> changed.put(k, String.valueOf(v)));
-        ObjectNode rollback = out.putObject("rollback");
-        rollback.put("title", p.title());
-        rollback.put("mainImage", p.mainImage());
-        log.info("review adjust submitted review={} fields={}", r.id(), fields.keySet());
-        return out;
+        return fields;
     }
 
     String aiTitle(ReviewRow r) {

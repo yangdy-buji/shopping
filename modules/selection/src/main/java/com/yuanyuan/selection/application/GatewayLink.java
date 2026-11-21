@@ -88,6 +88,19 @@ public class GatewayLink {
         }
     }
 
+    /** 某对象上全部待批准的条目（新的在前）。 */
+    public java.util.List<InboxItemView> pendingAll(String actionCode, String target) {
+        try {
+            return inboxProvider.getObject().pending(actionCode, target);
+        } catch (RuntimeException e) {
+            log.warn(
+                    "pending inbox lookup failed action={} error={}",
+                    actionCode,
+                    e.getClass().getSimpleName());
+            return java.util.List.of();
+        }
+    }
+
     /** 批准收件箱条目（业务页面上的「批准」与收件箱同一条路径：再校验、执行、记录）。 */
     public InboxItemView approve(long itemId, long operatorId) {
         return inboxProvider.getObject().approve(itemId, operatorId);

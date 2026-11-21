@@ -125,6 +125,25 @@ class SelectionReviewService implements SelectionReviewApi {
             }
             return review(r.id());
         }
+        if (ReviewRules.ADJUST.equals(r.aiRecommendation())) {
+            // 采纳调整经动作网关（AGW，用户 2026-11-21 决定）：先按执行时的检查查一次（不合法直接提示），再提交 listing.retitle（L1）；批准后才提修改建议
+            adoption.preflightAdjust(r.id(), cmd.title(), cmd.mainImageUrl());
+            if (pendingRetitle(r) == null) {
+                ActionSubmitResult res = gateway.submit(
+                        ReviewAdoption.RETITLE,
+                        DecisionTargets.review(r.id()),
+                        new ReviewAdoption.RetitleRequest(
+                                r.id(), cmd.title(), cmd.mainImageUrl(), note, cmd.operatorId()),
+                        cmd.operatorId());
+                if ("REJECTED".equals(res.status())) {
+                    throw new BizException(SelectionError.SEL_REVIEW_ACTION_FAILED)
+                            .withDetails(Map.of(
+                                    "reasonKey",
+                                    res.errors().isEmpty() ? "" : res.errors().getFirst()));
+                }
+            }
+            return review(r.id());
+        }
         adoption.adopt(r.id(), note, cmd.title(), cmd.mainImageUrl(), cmd.operatorId());
         return review(r.id());
     }
@@ -243,11 +262,27 @@ class SelectionReviewService implements SelectionReviewApi {
     }
 
     private Long pendingDelist(ReviewRow r) {
-        if (r.humanAction() != null || !ReviewRules.DELIST.equals(r.aiRecommendation())) {
+        if (r.humanAction() != null) {
+            return null;
+        }
+        if (ReviewRules.ADJUST.equals(r.aiRecommendation())) {
+            return pendingRetitle(r);
+        }
+        if (!ReviewRules.DELIST.equals(r.aiRecommendation())) {
             return null;
         }
         return gateway.pending(ReviewAdoption.DELIST, DecisionTargets.review(r.id()))
                 .map(InboxApi.InboxItemView::id)
+                .orElse(null);
+    }
+
+    /** listing.retitle 的对象是商品（每周限额按商品计），按输入里的卡片 id 找到本卡片的条目。 */
+    private Long pendingRetitle(ReviewRow r) {
+        return gateway.pendingAll(ReviewAdoption.RETITLE, DecisionTargets.product(r.productId())).stream()
+                .filter(i ->
+                        i.inputJson() != null && i.inputJson().replace(" ", "").contains("\"reviewId\":" + r.id()))
+                .map(InboxApi.InboxItemView::id)
+                .findFirst()
                 .orElse(null);
     }
 
