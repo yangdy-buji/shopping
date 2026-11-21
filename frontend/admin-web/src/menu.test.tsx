@@ -43,11 +43,16 @@ describe("filterMenu", () => {
     expect(requiredPermission("/growth/posts/123")).toBe("growth:read");
   });
 
-  it("shows 今日推荐 and 热度来源 under 智能选品 with selection:read (平台 SPI X1、X3)", () => {
+  it("shows 今日推荐、热度来源、上架复盘、AI 采纳率 under 智能选品 with selection:read (平台 SPI X1、X3、X4)", () => {
     const menu = filterMenu(MENU, new Set(["selection:read"]));
     expect(menu.map((m) => m.key)).toEqual(["dashboard", "selection"]);
-    expect(menu[1].children?.map((c) => c.path)).toEqual(["/selection/today", "/selection/sources"]);
-    expect(menu[1].children?.map((c) => c.label)).toEqual(["今日推荐", "热度来源"]);
+    expect(menu[1].children?.map((c) => c.path)).toEqual([
+      "/selection/today",
+      "/selection/sources",
+      "/selection/reviews",
+      "/selection/ai-stats",
+    ]);
+    expect(menu[1].children?.map((c) => c.label)).toEqual(["今日推荐", "热度来源", "上架复盘", "AI 采纳率与命中率"]);
     expect(requiredPermission("/selection/sources")).toBe("selection:read");
     expect(requiredPermission("/selection/today")).toBe("selection:read");
   });

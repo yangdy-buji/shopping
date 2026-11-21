@@ -129,6 +129,9 @@ export const MENU: MenuNode[] = [
       // 候选详情 /selection/candidates/:id 由今日推荐进入（不进菜单）
       { key: "selection-today", label: t("今日推荐"), path: "/selection/today", permission: "selection:read" },
       { key: "trend-sources", label: t("热度来源"), path: "/selection/sources", permission: "selection:read" },
+      // X4（platform-spi #672，用户 2026-11-20 同意进菜单）
+      { key: "selection-reviews", label: t("上架复盘"), path: "/selection/reviews", permission: "selection:read" },
+      { key: "selection-ai-stats", label: t("AI 采纳率与命中率"), path: "/selection/ai-stats", permission: "selection:read" },
     ],
   },
   {
