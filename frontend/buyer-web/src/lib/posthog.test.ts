@@ -148,6 +148,24 @@ describe("发送", () => {
     expect(Date.parse(ev[1].timestamp)).toBeGreaterThan(Date.parse(ev[0].timestamp));
   });
 
+  it("首个页面还没有 yy_aid 时 session_started 不算已发，换页拿到 id 后补发一次", async () => {
+    aid = null;
+    setPosthogActive(CONFIG, true);
+    await flush();
+    await flush();
+    expect(events()).toHaveLength(0);
+    aid = AID;
+    setPosthogActive(CONFIG, true);
+    await flush();
+    await flush();
+    setPosthogActive(CONFIG, true);
+    await flush();
+    await flush();
+    const started = events().filter((e) => e.event === "session_started");
+    expect(started).toHaveLength(1);
+    expect(started[0].distinct_id).toBe(AID);
+  });
+
   it("session_started 每个浏览器会话只发一次；第二个会话标记为老访客", async () => {
     setPosthogActive(CONFIG, true);
     expect(startSession()).toBe(false);

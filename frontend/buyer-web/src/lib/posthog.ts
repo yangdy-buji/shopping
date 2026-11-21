@@ -166,6 +166,7 @@ let config: PosthogConfig | null = null;
 let active = false;
 let anonId: Promise<string | null> | null = null;
 let pending: { event: BrowseEvent; props: Clean; at: string }[] = [];
+let sessionSending = false;
 
 function uuid(): string {
   try {
@@ -180,12 +181,17 @@ function uuid(): string {
 
 function fetchAnonId(): Promise<string | null> {
   if (!anonId) {
-    anonId = fetch(AID_PATH, { credentials: "same-origin", cache: "no-store" })
+    const p: Promise<string | null> = fetch(AID_PATH, { credentials: "same-origin", cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((b: { anonId?: unknown } | null) =>
         typeof b?.anonId === "string" && /^[A-Za-z0-9-]{16,40}$/.test(b.anonId) ? b.anonId : null,
       )
       .catch(() => null);
+    anonId = p;
+    // 还没有 yy_aid（首个页面的触点接口超时、Cookie 尚未下发）时不缓存空值，下次再取
+    void p.then((id) => {
+      if (!id && anonId === p) anonId = null;
+    });
   }
   return anonId;
 }
@@ -199,11 +205,12 @@ function sendable(): boolean {
   return active && !!config && !isPaymentRoute(path) && !isPrivateTokenRoute(path);
 }
 
-async function send(events: { event: BrowseEvent; props: Clean; at: string }[]): Promise<void> {
+/** 发送一批；拿不到匿名 id 或不可发送时返回 false（调用方可保留事件稍后再发）。 */
+async function send(events: { event: BrowseEvent; props: Clean; at: string }[]): Promise<boolean> {
   const c = config;
-  if (!c || events.length === 0) return;
+  if (!c || events.length === 0) return false;
   const id = await fetchAnonId();
-  if (!id || !sendable()) return;
+  if (!id || !sendable()) return false;
   const body = {
     api_key: c.key,
     batch: events.map((e) => ({
@@ -226,6 +233,7 @@ async function send(events: { event: BrowseEvent; props: Clean; at: string }[]):
   } catch {
     // 分析服务不可用：静默
   }
+  return true;
 }
 
 /**
@@ -262,24 +270,38 @@ export function trackBrowse(event: BrowseEvent, props: BrowseProps): void {
   void send([e]);
 }
 
-/** 每个浏览器会话只发一次 session_started（sessionStorage 标记）；is_returning 看 localStorage 标记。 */
+/**
+ * 每个浏览器会话只发一次 session_started（sessionStorage 标记）；is_returning 看 localStorage 标记。标记在真正发出后才写：
+ * 还没有匿名 id（首个页面的 yy_aid 尚未下发）时本次不算，下一个页面再发（激活时会再调用）。
+ */
 export function startSession(): boolean {
-  if (typeof window === "undefined" || !sendable()) return false;
+  if (typeof window === "undefined" || !sendable() || sessionSending) return false;
   try {
     if (window.sessionStorage.getItem(SESSION_KEY)) return false;
-    window.sessionStorage.setItem(SESSION_KEY, "1");
   } catch {
     return false;
   }
   let returning = false;
   try {
     returning = window.localStorage.getItem(SEEN_KEY) === "1";
-    window.localStorage.setItem(SEEN_KEY, "1");
   } catch {
     // 存储被禁用：按新访客
   }
   const props = sessionProps(window.location.href, document.referrer, returning);
-  void send([{ event: "session_started", props: sanitizeBrowse("session_started", props), at: new Date().toISOString() }]);
+  sessionSending = true;
+  void send([{ event: "session_started", props: sanitizeBrowse("session_started", props), at: new Date().toISOString() }])
+    .then((sent) => {
+      if (!sent) return;
+      try {
+        window.sessionStorage.setItem(SESSION_KEY, "1");
+        window.localStorage.setItem(SEEN_KEY, "1");
+      } catch {
+        // ignore
+      }
+    })
+    .finally(() => {
+      sessionSending = false;
+    });
   return true;
 }
 
@@ -289,4 +311,5 @@ export function resetPosthogForTest(): void {
   active = false;
   anonId = null;
   pending = [];
+  sessionSending = false;
 }
