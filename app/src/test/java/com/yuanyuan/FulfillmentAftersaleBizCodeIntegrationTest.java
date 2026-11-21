@@ -621,7 +621,7 @@ class FulfillmentAftersaleBizCodeIntegrationTest {
                 new TrackingPoint(t0, "IN_TRANSIT", "in_transit", "In transit", "OAKLAND CA", "94607", false, false));
         // 轨迹事件经事件发布登记异步消费、监听线程并发：几个点背靠背发布时可能乱序处理（恢复点先于异常点处理就不会有
         // PackageTrackingRecovered，异常点仍会推进状态）。逐个等上一个点处理完再发下一个，即承运商按时间先后推送（platform-spi #75）
-        awaitPackageTrack(tracking, "IN_TRANSIT");
+        awaitPackageTrack(tracking, "PICKED_UP");
         track(
                 tracking,
                 new TrackingPoint(
@@ -693,7 +693,7 @@ class FulfillmentAftersaleBizCodeIntegrationTest {
                 carrier,
                 tracking,
                 new TrackingPoint(t0, "IN_TRANSIT", "in_transit", "In transit", null, null, false, false));
-        awaitPackageTrack(tracking, "IN_TRANSIT");
+        awaitPackageTrack(tracking, "PICKED_UP");
         track(
                 carrier,
                 tracking,
@@ -863,7 +863,7 @@ class FulfillmentAftersaleBizCodeIntegrationTest {
                 "UPS",
                 tracking,
                 new TrackingPoint(t0, "IN_TRANSIT", "in_transit", "In transit", null, null, false, false));
-        awaitPackageTrack(tracking, "IN_TRANSIT");
+        awaitPackageTrack(tracking, "PICKED_UP");
         track(
                 "UPS",
                 tracking,
@@ -959,7 +959,7 @@ class FulfillmentAftersaleBizCodeIntegrationTest {
             "user.StockAlertTriggered",
             "user.UserRegistered");
 
-    /** 等运单号对应包裹的轨迹状态推进到 status（上一个轨迹点已处理完），再发下一个点。 */
+    /** 等运单号对应包裹的轨迹状态推进到 status（上一个轨迹点已处理完），再发下一个点；首个 IN_TRANSIT 点按 TrackProgress.normalize 记为 PICKED_UP。 */
     void awaitPackageTrack(String tracking, String status) {
         await().atMost(Duration.ofSeconds(30))
                 .until(() -> count("SELECT COUNT(*) FROM package WHERE tracking_no = '" + tracking
