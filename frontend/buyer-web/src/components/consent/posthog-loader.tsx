@@ -13,7 +13,7 @@ export function shouldLoadPosthog(config: PosthogConfig | undefined | null, anal
 
 /**
  * PostHog 浏览事件加载器（平台 SPI 计划 K2）：不注入任何第三方脚本（手写客户端，见 lib/posthog），只按条件激活或停用发送；
- * 激活时发本会话的 session_started 并补发排队的浏览事件。与 GA4（AnalyticsLoader）并存、口径各自独立（待定 K2-3）。
+ * 激活时发本会话的 session_started 并补发排队的浏览事件；每次换页都重新激活（首个页面还没有 yy_aid 时 session_started 留到下一页再发）。与 GA4（AnalyticsLoader）并存、口径各自独立（待定 K2-3）。
  */
 export function PosthogLoader({ config }: { config?: PosthogConfig }) {
   const { ready, analytics } = useConsent();
@@ -25,7 +25,7 @@ export function PosthogLoader({ config }: { config?: PosthogConfig }) {
   useEffect(() => {
     if (!ready) return;
     setPosthogActive(host && key ? { host, key } : null, load);
-  }, [ready, load, host, key]);
+  }, [ready, load, host, key, path]);
 
   return null;
 }
