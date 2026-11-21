@@ -12,6 +12,7 @@ import com.yuanyuan.agent.api.AssetApi;
 import com.yuanyuan.agent.api.AssetApi.AssetView;
 import com.yuanyuan.agent.api.AssetApi.RegisterAssetCommand;
 import com.yuanyuan.agent.api.AssetApi.SetLicenseCommand;
+import com.yuanyuan.agent.api.InboxApi;
 import com.yuanyuan.agent.api.LicenseScope;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
@@ -75,6 +76,8 @@ import org.testcontainers.mysql.MySQLContainer;
  * <ul>
  *   <li>{@code createDraftIsIdempotent}：同一 requestId 两次只一篇；
  *   <li>{@code eachVariantHasOwnShortLink}（主计划验收）：三平台变体 → ana_short_link 三行，variant_id、utm_content 各不相同；Pinterest 帖子链接是商品页 + UTM；
+ *   <li>{@code publishGoesThroughGatewayAtL1}（AGW，G2 #714 遗留）：提交审核 = 经动作网关提交 post.publish（L1，收件箱 PENDING、没有发布任务）；在收件箱批准
+ *       = 审核通过（写发布任务、审核人 = 批准人）；开关 agent.gateway 关闭时提交 AGT_GATEWAY_DISABLED、帖子仍为草稿；
  *   <li>{@code unreviewedPostCannotEnterQueue}（主计划验收）：DRAFT / IN_REVIEW 没有发布任务，直接排期 GRW_NOT_APPROVED，写入器对未审核帖子写不进；
  *       审核通过后才有任务（同商品各平台错开 ≥ 2 小时）；审核通过后再编辑撤出队列、回到草稿；
  *   <li>{@code redLineTextBlocked}（经 G1 ContentGuardApi）：FDA approved 标在变体上、提交被拒 GRW_CONTENT_VIOLATION（CERT_CLAIM）；
@@ -294,6 +297,9 @@ class GrowthPostIntegrationTest {
     @Autowired
     JdbcClient jdbc;
 
+    @Autowired
+    InboxApi inbox;
+
     @org.springframework.boot.test.web.server.LocalServerPort
     int port;
 
@@ -309,7 +315,14 @@ class GrowthPostIntegrationTest {
 
     @BeforeAll
     void setUp() {
-        flags(true, "growth.enabled", "growth.ai-creative", "agent.ai", "agent.assets", "agent.content-guard");
+        flags(
+                true,
+                "growth.enabled",
+                "growth.ai-creative",
+                "agent.ai",
+                "agent.assets",
+                "agent.content-guard",
+                "agent.gateway");
         for (Platform p : List.of(Platform.PINTEREST, Platform.INSTAGRAM, Platform.X)) {
             accountIds.put(
                     p,
@@ -488,6 +501,41 @@ class GrowthPostIntegrationTest {
         assertThat(variant(p, Platform.PINTEREST).assets())
                 .extracting(PostAdminApi.VariantAsset::assetId)
                 .containsExactly(ownAsset);
+    }
+
+    @Test
+    void publishGoesThroughGatewayAtL1() {
+        PostView p = draft("it-gw-" + UUID.randomUUID());
+        PostView inReview = posts.submitForReview(new SubmitCommand(p.postId(), p.version(), null, OPS));
+        assertThat(inReview.status()).isEqualTo(PostStatus.IN_REVIEW);
+        List<InboxApi.InboxItemView> pending = inbox.pending("post.publish", "post:" + p.postId());
+        assertThat(pending).hasSize(1);
+        InboxApi.InboxItemView item = pending.getFirst();
+        assertThat(item.type()).isEqualTo("PREPARED");
+        assertThat(item.level().name()).isEqualTo("L1");
+        assertThat(item.source()).isEqualTo("USER:" + OPS);
+        assertThat(allTasks(p.postId())).isZero();
+
+        InboxApi.InboxItemView approved = inbox.approve(item.id(), REVIEWER);
+        assertThat(approved.status()).isEqualTo("APPROVED");
+        PostView scheduled = posts.get(p.postId());
+        assertThat(scheduled.status()).isEqualTo(PostStatus.SCHEDULED);
+        assertThat(scheduled.approvedBy()).isEqualTo(REVIEWER);
+        assertThat(pendingTasks(p.postId())).isEqualTo(3L);
+        assertThat(inbox.pending("post.publish", "post:" + p.postId())).isEmpty();
+
+        // 开关关闭：提交审核被拒，帖子不动，不绕过网关
+        PostView other = draft("it-gw-off-" + UUID.randomUUID());
+        flags(false, "agent.gateway");
+        try {
+            assertThatThrownBy(
+                            () -> posts.submitForReview(new SubmitCommand(other.postId(), other.version(), null, OPS)))
+                    .isInstanceOfSatisfying(
+                            BizException.class, e -> assertThat(e.code()).isEqualTo("AGT_GATEWAY_DISABLED"));
+            assertThat(posts.get(other.postId()).status()).isEqualTo(PostStatus.DRAFT);
+        } finally {
+            flags(true, "agent.gateway");
+        }
     }
 
     @Test

@@ -127,6 +127,13 @@ public class ReviewRepository {
                                                updated_at = ? WHERE id = ?""").params(now, now, listingId).update();
     }
 
+    /** 撤销采纳下架（AGW，listing.delist 回滚）：DELISTED → LISTED。 */
+    public void markRelisted(long listingId, LocalDateTime now) {
+        jdbc.sql("""
+                        UPDATE sel_listing SET status = 'LISTED', delisted_at = NULL, version = version + 1, updated_at = ?
+                         WHERE id = ? AND status = 'DELISTED'""").params(now, listingId).update();
+    }
+
     // ---------------------------------------------------------------- 卡片
 
     public record ReviewRow(

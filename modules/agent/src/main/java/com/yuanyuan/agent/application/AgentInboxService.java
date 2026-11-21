@@ -72,6 +72,16 @@ class AgentInboxService implements InboxApi {
     }
 
     @Override
+    public List<InboxItemView> pending(String actionCode, String target) {
+        if (actionCode == null || target == null || target.isBlank()) {
+            return List.of();
+        }
+        return repo.pendingInbox(actionCode, target).stream()
+                .map(i -> view(i, repo.run(i.runId()).orElseThrow()))
+                .toList();
+    }
+
+    @Override
     public InboxItemView approve(long itemId, long operatorId) {
         return tx.execute(s -> doApprove(itemId, null, operatorId));
     }

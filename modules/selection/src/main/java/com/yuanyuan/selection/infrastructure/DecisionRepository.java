@@ -331,6 +331,14 @@ public class DecisionRepository {
                 rs.getObject("updated_at", LocalDateTime.class));
     }
 
+    /** 新建实例的安全网（AGW）：提交后流程没能启动时，到点由重试任务接手（流程启动后 release 会改写 next_retry_at）。 */
+    public void scheduleStart(long decisionId, LocalDateTime at, LocalDateTime now) {
+        jdbc.sql(
+                        "UPDATE sel_listing SET next_retry_at = ?, updated_at = ? WHERE decision_id = ? AND next_retry_at IS NULL")
+                .params(at, now, decisionId)
+                .update();
+    }
+
     public void insertSteps(long decisionId, List<String> steps, LocalDateTime now) {
         for (int i = 0; i < steps.size(); i++) {
             jdbc.sql("""

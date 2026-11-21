@@ -378,6 +378,15 @@ public class ActionRepository {
                 .optional();
     }
 
+    /** 某对象上待处理的条目（新的在前）。 */
+    public List<InboxRow> pendingInbox(String actionCode, String target) {
+        return jdbc.sql("SELECT * FROM agt_inbox_item WHERE action_code = ? AND target = ? AND status = 'PENDING'"
+                        + " ORDER BY created_at DESC, id DESC LIMIT 20")
+                .params(actionCode, target)
+                .query(ActionRepository::inbox)
+                .list();
+    }
+
     /** 处理一条待处理条目（条件：PENDING 且版本一致）。 */
     public int decideInbox(
             long id,

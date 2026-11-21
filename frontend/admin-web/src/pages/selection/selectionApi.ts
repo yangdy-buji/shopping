@@ -330,6 +330,10 @@ export interface CandidateWorkspace {
   /** 当前能否决策（没有进行中的决定等） */
   decidable: boolean;
   listingEnabled: boolean;
+  /** 动作网关开关 agent.gateway：关闭时「通过并上架」置灰（不绕过网关） */
+  gatewayEnabled: boolean;
+  /** 已提交「通过并上架」、在「待我处理」等批准的条目 */
+  pendingInboxItemId?: string | null;
 }
 
 /** 改价试算（服务端按货源价、运费与当前成本参数重算，不落库）。 */
@@ -359,8 +363,11 @@ export interface DecideRequest {
 }
 
 export interface DecisionResult {
-  decision: DecisionView;
+  /** 「通过并上架」进了「待我处理」时为空（批准后才生效） */
+  decision?: DecisionView | null;
   listing?: ListingView | null;
+  /** 经动作网关的提交结果（status：PENDING / EXECUTED 等） */
+  submission?: { status: string; inboxItemId?: string | null; errors?: string[] } | null;
 }
 
 export interface RetryRequest {

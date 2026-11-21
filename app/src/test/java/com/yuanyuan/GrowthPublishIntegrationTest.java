@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.yuanyuan.agent.api.AssetApi;
 import com.yuanyuan.agent.api.AssetApi.RegisterAssetCommand;
+import com.yuanyuan.agent.api.InboxApi;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.todo.TodoCountApi;
@@ -100,6 +101,7 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>{@code primaryFailureSwitchesToBackup}：主用 401、主用没连接该平台 → 备用发出，主用 0 条；没连接的授权置 NEEDS_REAUTH；
  *   <li>{@code serverErrorRetriesOnSameProviderWithBackoff}：主用 5xx 两次 → 退避 1 分钟、2 分钟后仍由主用发出，备用 0 条；
  *   <li>{@code dailyCapStopsPublishing}（主计划验收）：账号上限 2、当天 3 个到期任务 → 发出 2 条，第 3 条顺延到下一业务日同一时刻；
+ *   <li>{@code publishFailureGoesToInbox}（AGW，G3 #749 遗留）：发布失败 → 收件箱一条 post.variant.retry 建议（L0，只能忽略）；策略升 L1 后批准 = 该变体重新进队列；
  *   <li>{@code rejectedContentNotRetriedAndNotified}（主计划验收）：内容被拒 → FAILED、attempt = 1、不换备用、PostPublishFailed 一次、工作台待办计数；
  *   <li>{@code manualTaskIsOnlyReminded}：新账号预热期的 MANUAL 任务到点只置待人工发，两个 mock 都收不到发帖；人工登记后 PUBLISHED；
  *   <li>{@code checksRerunBeforePublish}：审核通过后库存跌破下限 → 发布前重跑检查不过，FAILED、不调接口；
@@ -269,6 +271,9 @@ class GrowthPublishIntegrationTest {
     AssetApi assets;
 
     @Autowired
+    InboxApi inbox;
+
+    @Autowired
     SpiInvoker spi;
 
     @Autowired
@@ -326,7 +331,7 @@ class GrowthPublishIntegrationTest {
         mockPost(AYR, 12118, "/_mock/reset", "{}");
         mockPost(ZER, 12119, "/_mock/reset", "{}");
         when(storage.publicUrl(anyString())).thenAnswer(inv -> "https://static.example.test/" + inv.getArgument(0));
-        flag(true, "growth.publish", "growth.publish.pinterest", "growth.publish.facebook");
+        flag(true, "growth.publish", "growth.publish.pinterest", "growth.publish.facebook", "agent.gateway");
         providers.refresh();
     }
 
@@ -517,6 +522,57 @@ class GrowthPublishIntegrationTest {
                 .countTodo(TodoScope.OPS, null, List.of("GROWTH_PUBLISH_FAILED"))
                 .get("GROWTH_PUBLISH_FAILED");
         assertThat(todo).isPositive();
+    }
+
+    @Test
+    void publishFailureGoesToInbox() {
+        long pin = account(Platform.PINTEREST, 5, false);
+        PostView p = approved(Map.of(Platform.PINTEREST, pin));
+        long task = taskIds(p.postId()).getFirst();
+        long variant = p.variants().getFirst().variantId();
+        due(p.postId());
+        mockPost(AYR, 12118, "/_mock/faults", "{\"kind\":\"content\"}");
+        assertThat(executor.process(task)).isEqualTo(Result.FAILED);
+        org.awaitility.Awaitility.await()
+                .atMost(java.time.Duration.ofSeconds(20))
+                .until(() -> !inbox.pending("post.variant.retry", "variant:" + variant)
+                        .isEmpty());
+        InboxApi.InboxItemView notice =
+                inbox.pending("post.variant.retry", "variant:" + variant).getFirst();
+        assertThat(notice.type()).isEqualTo("SUGGESTION");
+        assertThat(notice.source()).isEqualTo("ROLE:system");
+        assertThatThrownBy(() -> inbox.approve(notice.id(), REVIEWER))
+                .isInstanceOfSatisfying(
+                        BizException.class, e -> assertThat(e.code()).isEqualTo("AGT_INBOX_NOT_EXECUTABLE"));
+        inbox.reject(notice.id(), com.yuanyuan.agent.api.RejectReason.NOT_NOW, null, REVIEWER);
+
+        // 策略升到 L1：下一次失败的条目可批准，批准 = 该变体重新进发布队列
+        jdbc.sql("UPDATE agt_action_policy SET level = 'L1' WHERE action_code = 'post.variant.retry'")
+                .update();
+        try {
+            PostView q = approved(Map.of(Platform.PINTEREST, pin));
+            long task2 = taskIds(q.postId()).getFirst();
+            long variant2 = q.variants().getFirst().variantId();
+            due(q.postId());
+            mockPost(AYR, 12118, "/_mock/faults", "{\"kind\":\"content\"}");
+            assertThat(executor.process(task2)).isEqualTo(Result.FAILED);
+            org.awaitility.Awaitility.await()
+                    .atMost(java.time.Duration.ofSeconds(20))
+                    .until(() -> !inbox.pending("post.variant.retry", "variant:" + variant2)
+                            .isEmpty());
+            InboxApi.InboxItemView item =
+                    inbox.pending("post.variant.retry", "variant:" + variant2).getFirst();
+            assertThat(item.type()).isEqualTo("PREPARED");
+            mockPost(AYR, 12118, "/_mock/reset", "{}");
+            inbox.approve(item.id(), REVIEWER);
+            assertThat(taskRow(task2).get("status")).isEqualTo("PENDING");
+            assertThat(posts.get(q.postId()).status()).isEqualTo(PostStatus.SCHEDULED);
+            assertThat(posts.get(q.postId()).variants().getFirst().publishStatus())
+                    .isEqualTo("QUEUED");
+        } finally {
+            jdbc.sql("UPDATE agt_action_policy SET level = 'L0' WHERE action_code = 'post.variant.retry'")
+                    .update();
+        }
     }
 
     @Test

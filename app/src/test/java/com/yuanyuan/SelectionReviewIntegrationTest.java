@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 
 import com.yuanyuan.aftersale.api.AftersaleStatsApi;
 import com.yuanyuan.aftersale.api.AftersaleStatsApi.OfferAftersale;
+import com.yuanyuan.agent.api.InboxApi;
 import com.yuanyuan.analytics.api.ProductTrafficApi;
 import com.yuanyuan.analytics.api.ProductTrafficApi.OfferChannel;
 import com.yuanyuan.common.BizException;
@@ -82,8 +83,8 @@ import org.testcontainers.mysql.MySQLContainer;
  *   <li>{@code readOnlyApisAggregateTheirOwnTables}：trade、aftersale、supply、analytics 新增的只读 api 按各自的表汇总（真实 SQL）；
  *   <li>{@code boostCreatesPostDraft}（主计划验收）：AI 建议 BOOST → 运营采纳 → growth 有一条 DRAFT 帖子（source SELECTION_REVIEW、
  *       trend_topic_id 与商品的主题一致）；重复采纳与同一 requestId 只一条；
- *   <li>{@code delistAdoptedGoesThroughGateway}：退货率超阈值、AI 建议 DELIST → 采纳 → offer 下架、发 OfferChanged(OFF_SHELF)、
- *       不再生成卡片（N2 未合并：人工确认即执行，见 platform-spi #668）；
+ *   <li>{@code delistAdoptedGoesThroughGateway}：退货率超阈值、AI 建议 DELIST → 采纳 → 进「待我处理」（listing.delist，L1，offer 仍在售、卡片未处理）
+ *       → 另一人批准 → offer 下架、发 OfferChanged(OFF_SHELF)、不再生成卡片（AGW，用户 2026-11-20/21 批准改此断言）；
  *   <li>{@code adjustSubmitsEditSuggestion}：AI 建议 ADJUST → 采纳 → 商品修改建议（走商品审核），回滚句柄为旧标题；
  *   <li>{@code guardDowngradesAndDecline}：没有下架条件的 DELIST 降为 WATCH；不采纳只记录；AI 不可用只出指标卡片；
  *   <li>{@code hitRateComputedAfter30Days}：推进时钟 30 天 → outcome_label 回填、sel_ai_stats 有当月数据、来源可信度；
@@ -189,6 +190,9 @@ class SelectionReviewIntegrationTest {
     SelectionReviewApi reviews;
 
     @Autowired
+    InboxApi inbox;
+
+    @Autowired
     PostDraftApi posts;
 
     @Autowired
@@ -203,7 +207,12 @@ class SelectionReviewIntegrationTest {
     @BeforeAll
     void setUp() {
         for (String f : List.of(
-                "selection.enabled", "selection.review", "agent.ai", "growth.enabled", "analytics.attribution")) {
+                "selection.enabled",
+                "selection.review",
+                "agent.ai",
+                "growth.enabled",
+                "analytics.attribution",
+                "agent.gateway")) {
             jdbc.sql("UPDATE feature_flag SET enabled = 1 WHERE flag_key = ?")
                     .param(f)
                     .update();
@@ -682,8 +691,29 @@ class SelectionReviewIntegrationTest {
         assertThat(card.delistConditions()).containsExactly("RETURN_RATE");
 
         OFFER_EVENTS.clear();
-        ReviewView acted = reviews.act(new ActCommand(card.reviewId(), true, "退货太多", null, null, OPERATOR));
+        // 采纳 = 经动作网关提交 listing.delist（L1）：进「待我处理」，还没下架
+        ReviewView submitted = reviews.act(new ActCommand(card.reviewId(), true, "退货太多", null, null, OPERATOR));
+        assertThat(submitted.humanAction()).isNull();
+        assertThat(submitted.pendingInboxItemId()).isNotNull();
+        InboxApi.InboxItemView item = inbox.get(submitted.pendingInboxItemId());
+        assertThat(item.actionCode()).isEqualTo("listing.delist");
+        assertThat(item.status()).isEqualTo("PENDING");
+        assertThat(item.level().name()).isEqualTo("L1");
+        assertThat(jdbc.sql("SELECT status FROM offer WHERE id = ?")
+                        .param(l.offerId())
+                        .query(String.class)
+                        .single())
+                .isEqualTo("ON_SHELF");
+        // 重复点采纳不会再提交一条
+        assertThat(reviews.act(new ActCommand(card.reviewId(), true, "退货太多", null, null, OPERATOR))
+                        .pendingInboxItemId())
+                .isEqualTo(item.id());
+
+        // 批准后下架
+        inbox.approve(item.id(), OPERATOR + 1);
+        ReviewView acted = reviews.review(card.reviewId());
         assertThat(acted.humanAction()).isEqualTo("ADOPTED");
+        assertThat(acted.pendingInboxItemId()).isNull();
         assertThat(compact(acted.actionResultJson())).contains("\"rollback\":\"onShelf\"");
         assertThat(jdbc.sql("SELECT status FROM offer WHERE id = ?")
                         .param(l.offerId())

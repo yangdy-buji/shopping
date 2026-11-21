@@ -214,8 +214,10 @@ function Detail({ id, canAct, onDone }: { id: string; canAct: boolean; onDone: (
   const act = async (body: { adopt: boolean; note?: string; title?: string; mainImageUrl?: string }) => {
     setBusy(true);
     try {
-      await reviewApi.act(r.reviewId, body);
-      message.success(body.adopt ? t("已采纳并执行") : t("已记录不采纳"));
+      const res = await reviewApi.act(r.reviewId, body);
+      message.success(
+        res.pendingInboxItemId ? t("已提交到「待我处理」，批准后下架") : body.adopt ? t("已采纳并执行") : t("已记录不采纳"),
+      );
       setAdjustOpen(false);
       setDeclineOpen(false);
       await qc.invalidateQueries({ queryKey: ["selection-review", id] });
@@ -287,9 +289,17 @@ function Detail({ id, canAct, onDone }: { id: string; canAct: boolean; onDone: (
           {r.adjustments.priceHint && <Descriptions.Item label={t("价格建议")}>{r.adjustments.priceHint}</Descriptions.Item>}
         </Descriptions>
       )}
+      {r.pendingInboxItemId && (
+        <Alert
+          type="info"
+          showIcon
+          message={t("已提交到「待我处理」，批准后下架")}
+          action={<Link to="/agent/inbox">{t("去处理")}</Link>}
+        />
+      )}
       {canAct && pending && (
         <Space>
-          <Button type="primary" loading={busy} disabled={!r.aiRecommendation} onClick={adopt}>
+          <Button type="primary" loading={busy} disabled={!r.aiRecommendation || !!r.pendingInboxItemId} onClick={adopt}>
             {t("采纳")}
           </Button>
           <Button loading={busy} onClick={() => setDeclineOpen(true)}>

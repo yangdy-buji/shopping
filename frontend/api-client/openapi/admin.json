@@ -36540,6 +36540,9 @@
           },
           "listing": {
             "$ref": "#/components/schemas/SelListing"
+          },
+          "submission": {
+            "$ref": "#/components/schemas/SelSubmission"
           }
         }
       },
@@ -36846,6 +36849,9 @@
           "outcomeLabel": {
             "type": "string"
           },
+          "pendingInboxItemId": {
+            "type": "string"
+          },
           "period": {
             "type": "string"
           },
@@ -36954,6 +36960,23 @@
           }
         }
       },
+      "SelSubmission": {
+        "type": "object",
+        "properties": {
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "inboxItemId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
       "SelTodayResponse": {
         "type": "object",
         "properties": {
@@ -36993,6 +37016,9 @@
               "$ref": "#/components/schemas/EvidenceView"
             }
           },
+          "gatewayEnabled": {
+            "type": "boolean"
+          },
           "lastDecision": {
             "$ref": "#/components/schemas/SelDecision"
           },
@@ -37001,6 +37027,9 @@
           },
           "listingEnabled": {
             "type": "boolean"
+          },
+          "pendingInboxItemId": {
+            "type": "string"
           },
           "preview": {
             "$ref": "#/components/schemas/SelPreview"

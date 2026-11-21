@@ -1,8 +1,11 @@
 package com.yuanyuan.selection.application;
 
+import com.yuanyuan.agent.api.ActionSubmitResult;
+import com.yuanyuan.agent.api.InboxApi;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.selection.api.SelectionError;
 import com.yuanyuan.selection.api.SelectionReviewApi;
+import com.yuanyuan.selection.domain.ReviewRules;
 import com.yuanyuan.selection.infrastructure.ReviewRepository;
 import com.yuanyuan.selection.infrastructure.ReviewRepository.ListedRow;
 import com.yuanyuan.selection.infrastructure.ReviewRepository.ReviewRow;
@@ -31,7 +34,8 @@ class SelectionReviewService implements SelectionReviewApi {
 
     private final ReviewRepository repo;
     private final ReviewCardService cards;
-    private final ReviewActionExecutor executor;
+    private final ReviewAdoption adoption;
+    private final GatewayLink gateway;
     private final HitRateService hitRates;
     private final ReviewMetricsAssembler assembler;
     private final ReviewSettings settings;
@@ -41,14 +45,16 @@ class SelectionReviewService implements SelectionReviewApi {
     SelectionReviewService(
             ReviewRepository repo,
             ReviewCardService cards,
-            ReviewActionExecutor executor,
+            ReviewAdoption adoption,
+            GatewayLink gateway,
             HitRateService hitRates,
             ReviewMetricsAssembler assembler,
             ReviewSettings settings,
             Clock clock) {
         this.repo = repo;
         this.cards = cards;
-        this.executor = executor;
+        this.adoption = adoption;
+        this.gateway = gateway;
         this.hitRates = hitRates;
         this.assembler = assembler;
         this.settings = settings;
@@ -100,46 +106,27 @@ class SelectionReviewService implements SelectionReviewApi {
         if (r.aiRecommendation() == null) {
             throw new BizException(SelectionError.SEL_REVIEW_NO_RECOMMENDATION);
         }
-        ListedRow l =
-                repo.listedById(r.listingId()).orElseThrow(() -> new BizException(SelectionError.SEL_REVIEW_NOT_FOUND));
-        ReviewActionExecutor.Outcome out;
-        try {
-            out = executor.execute(r, l, cmd.title(), cmd.mainImageUrl(), cmd.operatorId(), now);
-        } catch (BizException e) {
-            if (e.code().equals(SelectionError.SEL_REVIEW_ADJUST_INVALID.code())
-                    || e.code().equals(SelectionError.SEL_REVIEW_ADJUST_LIMIT.code())) {
-                throw e;
+        if (ReviewRules.DELIST.equals(r.aiRecommendation())) {
+            // 采纳下架经动作网关（AGW）：L1 进「待我处理」，批准后才下架；网关关闭时 AGT_GATEWAY_DISABLED，不绕过网关
+            adoption.checkDelist(r.id());
+            if (gateway.pending(ReviewAdoption.DELIST, DecisionTargets.review(r.id()))
+                    .isEmpty()) {
+                ActionSubmitResult res = gateway.submit(
+                        ReviewAdoption.DELIST,
+                        DecisionTargets.review(r.id()),
+                        new ReviewAdoption.DelistRequest(r.id(), note, cmd.operatorId()),
+                        cmd.operatorId());
+                if ("REJECTED".equals(res.status())) {
+                    throw new BizException(SelectionError.SEL_REVIEW_ACTION_FAILED)
+                            .withDetails(Map.of(
+                                    "reasonKey",
+                                    res.errors().isEmpty() ? "" : res.errors().getFirst()));
+                }
             }
-            String reason = e.code().equals(SelectionError.SEL_REVIEW_ACTION_FAILED.code())
-                    ? String.valueOf(e.details().getOrDefault("reasonKey", e.code()))
-                    : e.code();
-            log.warn("review action failed review={} reason={}", r.id(), reason);
-            fail(r, reason, now);
-            throw new BizException(SelectionError.SEL_REVIEW_ACTION_FAILED).withDetails(Map.of("reasonKey", reason));
-        } catch (RuntimeException e) {
-            log.warn(
-                    "review action failed review={} error={}",
-                    r.id(),
-                    e.getClass().getSimpleName(),
-                    e);
-            fail(r, "UNAVAILABLE", now);
-            throw new BizException(SelectionError.SEL_REVIEW_ACTION_FAILED)
-                    .withDetails(Map.of("reasonKey", "UNAVAILABLE"));
+            return review(r.id());
         }
-        int version = repo.review(r.id()).map(ReviewRow::version).orElse(r.version());
-        if (!repo.markActed(
-                r.id(), version, "ADOPTED", out.actionStatus(), out.result().toString(), note, cmd.operatorId(), now)) {
-            throw new BizException(SelectionError.SEL_REVIEW_ALREADY_ACTED);
-        }
+        adoption.adopt(r.id(), note, cmd.title(), cmd.mainImageUrl(), cmd.operatorId());
         return review(r.id());
-    }
-
-    private void fail(ReviewRow r, String reason, LocalDateTime now) {
-        ObjectNode res = json.createObjectNode();
-        res.put("recommendation", r.aiRecommendation());
-        res.put("reasonKey", reason);
-        res.put("failedAt", now.toInstant(ZoneOffset.UTC).toString());
-        repo.recordActionFailure(r.id(), res.toString(), now);
     }
 
     @Override
@@ -251,7 +238,17 @@ class SelectionReviewService implements SelectionReviewApi {
                 utc(r.actedAt()),
                 r.outcomeLabel(),
                 images,
-                utc(r.createdAt()));
+                utc(r.createdAt()),
+                pendingDelist(r));
+    }
+
+    private Long pendingDelist(ReviewRow r) {
+        if (r.humanAction() != null || !ReviewRules.DELIST.equals(r.aiRecommendation())) {
+            return null;
+        }
+        return gateway.pending(ReviewAdoption.DELIST, DecisionTargets.review(r.id()))
+                .map(InboxApi.InboxItemView::id)
+                .orElse(null);
     }
 
     private static Instant utc(LocalDateTime t) {

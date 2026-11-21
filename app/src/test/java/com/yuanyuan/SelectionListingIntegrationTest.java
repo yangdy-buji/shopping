@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import com.sun.net.httpserver.HttpServer;
+import com.yuanyuan.agent.api.InboxApi;
+import com.yuanyuan.agent.api.InboxApi.InboxItemView;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.ErrorCategory;
 import com.yuanyuan.common.ErrorCode;
@@ -89,6 +91,10 @@ import org.testcontainers.mysql.MySQLContainer;
  *   <li>{@code perDayLimitEnforced}：当日上架数到上限 → SEL_LISTING_DAILY_LIMIT；
  *   <li>{@code redLineBlocksDraft}：AI 文案含 "Made in USA" → 发品提交一步失败并给出原因；人改文案后重进成功；
  *   <li>{@code watchAndRejectHideCandidate}：观察 / 驳回后候选不在今日推荐，驳回须选原因，驳回后主题 SUPPRESSED。
+ *   <li>AGW（动作网关，设计变更 platform-spi #536 起）：「通过并上架」经网关提交 {@code listing.publish}（L1）。{@code list()} 在提交后由另一人在收件箱批准
+ *       （测试夹具），其余用例照旧；{@code publishGoesThroughGatewayAtL1}：提交后只有收件箱条目、没有决定与流程，批准后才写决定并跑完七步；
+ *       {@code perDayLimitAtApprovalViaGateway}：策略 perDay 到上限时批准被拒（AGT_ACTION_INVALID_INPUT、条目仍待处理），再提交直接 SEL_LISTING_DAILY_LIMIT；
+ *       {@code gatewayDisabledGraysOutListing}：开关 agent.gateway 关闭时工作台标出、提交 AGT_GATEWAY_DISABLED，不绕过网关。
  * </ul>
  */
 @SpringBootTest(
@@ -304,6 +310,9 @@ class SelectionListingIntegrationTest {
     JdbcClient jdbc;
 
     @Autowired
+    InboxApi inbox;
+
+    @Autowired
     DbFeatureFlags flags;
 
     @Autowired
@@ -326,13 +335,14 @@ class SelectionListingIntegrationTest {
                 "agent.assets",
                 "agent.content-guard",
                 "supply.enabled",
-                "inventory.supplier-warehouse")) {
+                "inventory.supplier-warehouse",
+                "agent.gateway")) {
             jdbc.sql("UPDATE feature_flag SET enabled = 1 WHERE flag_key = ?")
                     .param(f)
                     .update();
         }
         flags.invalidate();
-        config("selection.listing.per-day", "100");
+        perDay(100);
         STUB.mode(ClaudeApiStub.Mode.OK);
         STUB.responder(SelectionListingIntegrationTest::respond);
 
@@ -437,6 +447,14 @@ class SelectionListingIntegrationTest {
         sysConfig.invalidate();
     }
 
+    /** 动作 listing.publish 在 self.vsmall.2c 上的每日上限（AGW：原 sys_config selection.listing.per-day）。 */
+    void perDay(int n) {
+        jdbc.sql("UPDATE agt_action_policy SET limits = JSON_OBJECT('perDay', ?, 'maxStockCap', 50)"
+                        + " WHERE action_code = 'listing.publish' AND biz_code = 'self.vsmall.2c'")
+                .param(n)
+                .update();
+    }
+
     /** 一个通过硬过滤、排第 rank 的候选（货源 6.00 + 运费 3.00，建议价 24.99）。 */
     long candidate(String ext, int rank) {
         long id = seq.incrementAndGet();
@@ -478,8 +496,29 @@ class SelectionListingIntegrationTest {
                 c.brand(),
                 c.attributes(),
                 true);
-        return decisions.decide(
+        DecisionResult submitted = decisions.decide(
                 new DecideCommand(candidateId, SelectionDecisionApi.LIST, null, null, confirmed, price, 40, OPERATOR));
+        // AGW：提交进了「待我处理」，由另一人批准后才生效（批准同步跑到第一个等待或失败的步骤）
+        inbox.approve(submitted.submission().inboxItemId(), REVIEWER);
+        SelectionDecisionApi.CandidateWorkspace w =
+                decisions.workspace(candidateId).orElseThrow();
+        return new DecisionResult(w.lastDecision(), w.listing());
+    }
+
+    /** 生成草稿后只提交「通过并上架」（不批准）。 */
+    DecisionResult submitList(long candidateId) {
+        ListingContent c = decisions.generateDraft(candidateId, OPERATOR).content();
+        ListingContent confirmed = new ListingContent(
+                c.title(),
+                c.features(),
+                c.description(),
+                c.imageUrls(),
+                c.categoryId(),
+                c.brand(),
+                c.attributes(),
+                true);
+        return decisions.decide(new DecideCommand(
+                candidateId, SelectionDecisionApi.LIST, null, null, confirmed, Money.usd("24.99"), 40, OPERATOR));
     }
 
     ListingView view(long decisionId) {
@@ -675,7 +714,7 @@ class SelectionListingIntegrationTest {
                 "SELECT COUNT(*) FROM sel_decision d JOIN sel_listing l ON l.decision_id = d.id WHERE d.biz_date = ?"
                         + " AND l.status <> 'ABORTED'",
                 today());
-        config("selection.listing.per-day", String.valueOf(listed));
+        perDay(listed);
         try {
             long c = candidate("FAN-D" + tag, 4);
             assertThatThrownBy(() -> list(c, Money.usd("24.99")))
@@ -684,7 +723,104 @@ class SelectionListingIntegrationTest {
             assertThat(count("SELECT COUNT(*) FROM sel_listing WHERE candidate_id = ?", c))
                     .isZero();
         } finally {
-            config("selection.listing.per-day", "100");
+            perDay(100);
+        }
+    }
+
+    @Test
+    void publishGoesThroughGatewayAtL1() {
+        long c = candidate("FAN-G" + tag, 6);
+        DecisionResult r = submitList(c);
+        assertThat(r.decision()).isNull();
+        assertThat(r.listing()).isNull();
+        assertThat(r.submission().status()).isEqualTo("PENDING");
+        long itemId = r.submission().inboxItemId();
+        InboxItemView item = inbox.get(itemId);
+        assertThat(item.actionCode()).isEqualTo("listing.publish");
+        assertThat(item.type()).isEqualTo("PREPARED");
+        assertThat(item.status()).isEqualTo("PENDING");
+        assertThat(item.level().name()).isEqualTo("L1");
+        assertThat(item.target()).isEqualTo("candidate:" + c);
+        assertThat(item.source()).isEqualTo("USER:" + OPERATOR);
+        // 批准前：没有决定、没有上架实例，候选不能再决定（重复点击不会再提交一条）
+        assertThat(count("SELECT COUNT(*) FROM sel_decision WHERE candidate_id = ?", c))
+                .isZero();
+        assertThat(count("SELECT COUNT(*) FROM sel_listing WHERE candidate_id = ?", c))
+                .isZero();
+        SelectionDecisionApi.CandidateWorkspace w = decisions.workspace(c).orElseThrow();
+        assertThat(w.gatewayEnabled()).isTrue();
+        assertThat(w.pendingInboxItemId()).isEqualTo(itemId);
+        assertThat(w.decidable()).isFalse();
+        assertThatThrownBy(() -> submitList(c))
+                .isInstanceOf(BizException.class)
+                .hasFieldOrPropertyWithValue("code", "SEL_ALREADY_DECIDED");
+
+        InboxItemView approved = inbox.approve(itemId, REVIEWER);
+        assertThat(approved.status()).isEqualTo("APPROVED");
+        assertThat(approved.executedBy()).isEqualTo(REVIEWER);
+        SelectionDecisionApi.CandidateWorkspace after = decisions.workspace(c).orElseThrow();
+        assertThat(after.pendingInboxItemId()).isNull();
+        assertThat(after.lastDecision().decision()).isEqualTo("LIST");
+        assertThat(after.lastDecision().decidedBy()).as("决定人 = 提交人").isEqualTo(OPERATOR);
+        long id = after.lastDecision().decisionId();
+        ListingView v = drive(id);
+        assertThat(v.status()).as(v.lastError()).isEqualTo("LISTED");
+        assertSingleProduct(id);
+        assertThatThrownBy(() -> inbox.approve(itemId, REVIEWER))
+                .isInstanceOf(BizException.class)
+                .hasFieldOrPropertyWithValue("code", "AGT_INBOX_ALREADY_DECIDED");
+    }
+
+    @Test
+    void perDayLimitAtApprovalViaGateway() {
+        int listed = (int) count(
+                "SELECT COUNT(*) FROM sel_decision d JOIN sel_listing l ON l.decision_id = d.id WHERE d.biz_date = ?"
+                        + " AND l.status <> 'ABORTED'",
+                today());
+        perDay(listed + 1);
+        try {
+            long a = candidate("FAN-PA" + tag, 7);
+            long b = candidate("FAN-PB" + tag, 8);
+            // 两条都在上限内提交（L1 不占网关计数），进收件箱
+            long first = submitList(a).submission().inboxItemId();
+            long second = submitList(b).submission().inboxItemId();
+            inbox.approve(first, REVIEWER);
+            // 批准时再校验：当日已到策略 perDay → 不执行，条目仍待处理
+            assertThatThrownBy(() -> inbox.approve(second, REVIEWER))
+                    .isInstanceOf(BizException.class)
+                    .hasFieldOrPropertyWithValue("code", "AGT_ACTION_INVALID_INPUT");
+            assertThat(inbox.get(second).status()).isEqualTo("PENDING");
+            assertThat(count("SELECT COUNT(*) FROM sel_listing WHERE candidate_id = ?", b))
+                    .isZero();
+            // 到上限后再提交：决策接口先跑护栏，直接拒绝、不进收件箱
+            long c = candidate("FAN-PC" + tag, 9);
+            assertThatThrownBy(() -> submitList(c))
+                    .isInstanceOf(BizException.class)
+                    .hasFieldOrPropertyWithValue("code", "SEL_LISTING_DAILY_LIMIT");
+            assertThat(inbox.pending("listing.publish", "candidate:" + c)).isEmpty();
+            inbox.reject(second, com.yuanyuan.agent.api.RejectReason.NOT_NOW, null, REVIEWER);
+        } finally {
+            perDay(100);
+        }
+    }
+
+    @Test
+    void gatewayDisabledGraysOutListing() {
+        long c = candidate("FAN-OFF" + tag, 10);
+        jdbc.sql("UPDATE feature_flag SET enabled = 0 WHERE flag_key = 'agent.gateway'")
+                .update();
+        flags.invalidate();
+        try {
+            assertThat(decisions.workspace(c).orElseThrow().gatewayEnabled()).isFalse();
+            assertThatThrownBy(() -> submitList(c))
+                    .isInstanceOf(BizException.class)
+                    .hasFieldOrPropertyWithValue("code", "AGT_GATEWAY_DISABLED");
+            assertThat(count("SELECT COUNT(*) FROM sel_decision WHERE candidate_id = ?", c))
+                    .isZero();
+        } finally {
+            jdbc.sql("UPDATE feature_flag SET enabled = 1 WHERE flag_key = 'agent.gateway'")
+                    .update();
+            flags.invalidate();
         }
     }
 

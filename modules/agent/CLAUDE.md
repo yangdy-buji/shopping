@@ -35,12 +35,11 @@ N1：平台唯一的 AI 调用入口 `AiModelGateway`（开关、提示词版本
 - `rollback(handle, idempotencyKey, operatorId)`：对象在执行后又被改过时抛 `AGT_ROLLBACK_CONFLICT`（`AgentError`），不覆盖别人的修改。
 **起始级别迁移**：表 `agt_action_policy` 归 agent，所以由接入任务在自己的 PR 里加 `db/migration/V{领号}__agent__<动作>_policy.sql`（模块段写 `agent`，table-owners 才通过），写法：
 ```sql
-INSERT INTO agt_action_policy (id, action_code, biz_code, level, limits, shadow, changed_by, changed_at, version, created_at) VALUES
-(<id>, 'listing.publish', 'self.vsmall.2c', 'L1', JSON_OBJECT('perDay', 3, 'maxStockCap', 50), 0, 0, UTC_TIMESTAMP(3), 0, UTC_TIMESTAMP(3))
-ON DUPLICATE KEY UPDATE id = id;
+INSERT IGNORE INTO agt_action_policy (id, action_code, biz_code, level, limits, shadow, changed_by, changed_at, version, created_at) VALUES
+(<id>, 'listing.publish', 'self.vsmall.2c', 'L1', JSON_OBJECT('perDay', 3, 'maxStockCap', 50), 0, 0, UTC_TIMESTAMP(3), 0, UTC_TIMESTAMP(3));
 ```
-`id` 用小整数（雪花 id 远大于它，不会撞），已用 / 预留：1 `product.title.update`、2 `listing.publish`、3 `listing.delist`、4 `listing.retitle`、5 `post.publish`，新动作从 6 往后取并在此登记。`ON DUPLICATE KEY UPDATE id = id` 让管理员在后台先配过的策略不被覆盖。limits 的键必须在该动作 `limits()` 里；原来放 sys_config 的上限（如 `selection.listing.per-day`）迁到 limits 后删掉 sys_config 读法。`agt_action_def` 不用迁移，启动时自动登记。
-**提交**：`actionGatewayApi.submit(new ActionRequest(code, biz, inputJson, "ROLE:<角色>" 或 "USER:<员工 id>", evidence, aiCallId, idempotencyKey, taintedInput))`；`idempotencyKey` 用业务键（如 `listing.publish:<candidateId>`），重复提交返回首次结果（`duplicate = true`）；读过外部文本（网页、买家留言、供应商返回）的任务 `taintedInput = true`（最高 L1）。看 `status`：REJECTED（`errors` 为原因码，提示给人）/ SUGGESTED / PENDING（进了收件箱，`inboxItemId`）/ SHADOWED / EXECUTED。开关 `agent.gateway` 关闭时抛 `AGT_GATEWAY_DISABLED`：调用方按钮置灰或提示，**不得绕过网关直接执行**。人在后台点按钮也走网关（来源 `USER:<id>`），按策略级别处理（L1 即进「待我处理」，由有 agent:inbox 的人批准后生效）。
+`id` 用小整数（雪花 id 远大于它，不会撞），已用 / 预留：1 `product.title.update`、2 `listing.publish`、3 `listing.delist`、4 `listing.retitle`、5 `post.publish`（以上 AGW 已登记，V202612229396）、6 `post.resume`、7 `post.variant.retry`（L0），新动作从 8 往后取并在此登记。`INSERT IGNORE` 让管理员在后台先配过的策略不被覆盖（AGW 改：`ON DUPLICATE KEY UPDATE id = id` 会被表归属检查当成写表 `id` 而失败）。limits 的键必须在该动作 `limits()` 里；原来放 sys_config 的上限（如 `selection.listing.per-day`）迁到 limits 后删掉 sys_config 读法。`agt_action_def` 不用迁移，启动时自动登记。
+**提交**：`actionGatewayApi.submit(new ActionRequest(code, biz, inputJson, "ROLE:<角色>" 或 "USER:<员工 id>", evidence, aiCallId, idempotencyKey, taintedInput))`；`idempotencyKey` 用业务键（如 `listing.publish:<candidateId>`），重复提交返回首次结果（`duplicate = true`）；读过外部文本（网页、买家留言、供应商返回）的任务 `taintedInput = true`（最高 L1）。看 `status`：REJECTED（`errors` 为原因码，提示给人）/ SUGGESTED / PENDING（进了收件箱，`inboxItemId`）/ SHADOWED / EXECUTED。开关 `agent.gateway` 关闭时抛 `AGT_GATEWAY_DISABLED`：调用方按钮置灰或提示，**不得绕过网关直接执行**。人在后台点按钮也走网关（来源 `USER:<id>`），按策略级别处理（L1 即进「待我处理」，由有 agent:inbox 的人批准后生效）。业务页面的辅助接口（AGW，platform-spi #536）：`ActionGatewayApi.enabled()`（按钮置灰）、`InboxApi.pending(动作, 对象)`（显示「已提交、待批准」，或业务页面按钮直接批准该条目，如帖子页「审核通过」）、`ActionPolicyAdminApi.effectiveLimits(动作, 身份)`（L1 时网关不计数，护栏在 `validate` 里按它自查）。已接入的业务动作见 selection、growth 的 CLAUDE.md。
 **测试**：app 集成测试里打开开关 `agent.gateway`，提交后断言 `status` 与收件箱条目，再经 `InboxApi.approve(itemId, operatorId)` 断言生效（参照 `ActionGatewayIntegrationTest#l1GoesToInboxThenApplies`）；Redis 用 `SharedContainers.redis()`。
 
 ## 流程（`application.AiModelGateway`）

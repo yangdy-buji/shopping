@@ -195,7 +195,7 @@ class ReviewActionExecutor {
         return out;
     }
 
-    private String aiTitle(ReviewRow r) {
+    String aiTitle(ReviewRow r) {
         if (r.aiOutputJson() == null) {
             return null;
         }

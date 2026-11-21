@@ -217,9 +217,17 @@ class SelectionAdminController {
             SelDecision lastDecision,
             SelListing listing,
             boolean decidable,
-            boolean listingEnabled) {}
+            boolean listingEnabled,
+            boolean gatewayEnabled,
+            String pendingInboxItemId) {}
 
-    record SelDecisionResult(SelDecision decision, SelListing listing) {}
+    /**
+     * @param decision 生效的决定；「通过并上架」进了「待我处理」时为空（批准后才生效）
+     * @param submission 「通过并上架」经动作网关的提交结果（status：PENDING / EXECUTED 等；观察、驳回为空）
+     */
+    record SelDecisionResult(SelDecision decision, SelListing listing, SelSubmission submission) {}
+
+    record SelSubmission(String status, String inboxItemId, List<String> errors) {}
 
     // ------------------------------------------------------------------ 输入
 
@@ -315,9 +323,15 @@ class SelectionAdminController {
                             req.stockCap(),
                             p.accountId()));
                     Map<String, Object> d = new LinkedHashMap<>();
-                    d.put("decision", r.decision().decision());
-                    d.put("decisionId", String.valueOf(r.decision().decisionId()));
-                    d.put("reasonCode", r.decision().reasonCode());
+                    d.put("decision", req.decision());
+                    if (r.decision() != null) {
+                        d.put("decisionId", String.valueOf(r.decision().decisionId()));
+                        d.put("reasonCode", r.decision().reasonCode());
+                    }
+                    if (r.submission() != null) {
+                        d.put("gatewayStatus", r.submission().status());
+                        d.put("inboxItemId", String.valueOf(r.submission().inboxItemId()));
+                    }
                     if (r.listing() != null) {
                         d.put("price", r.listing().price().toPlainString());
                         d.put("stockCap", r.listing().stockCap());
@@ -325,7 +339,17 @@ class SelectionAdminController {
                     }
                     record(http, p, "SELECTION_DECIDE", "SELECTION_CANDIDATE", candidateId, d);
                     return new SelDecisionResult(
-                            decision(r.decision()), r.listing() == null ? null : listing(r.listing()));
+                            r.decision() == null ? null : decision(r.decision()),
+                            r.listing() == null ? null : listing(r.listing()),
+                            r.submission() == null
+                                    ? null
+                                    : new SelSubmission(
+                                            r.submission().status(),
+                                            r.submission().inboxItemId() == null
+                                                    ? null
+                                                    : String.valueOf(
+                                                            r.submission().inboxItemId()),
+                                            r.submission().errors()));
                 });
     }
 
@@ -543,7 +567,9 @@ class SelectionAdminController {
                 decision(w.lastDecision()),
                 listing(w.listing()),
                 w.decidable(),
-                w.listingEnabled());
+                w.listingEnabled(),
+                w.gatewayEnabled(),
+                w.pendingInboxItemId() == null ? null : String.valueOf(w.pendingInboxItemId()));
     }
 
     private void record(

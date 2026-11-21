@@ -15,6 +15,12 @@ public interface ActionPolicyAdminApi {
     List<PolicyNodeView> tree(String actionCode);
 
     /**
+     * 动作在某业务身份上的生效限额（沿身份树取到的整条策略的 limits；没有配置为空）。业务模块在 {@code validate} 里自查 L1 时网关不计数的上限用
+     * （平台 SPI 计划 AGW）。
+     */
+    Map<String, BigDecimal> effectiveLimits(String actionCode, String bizCode);
+
+    /**
      * 新增或修改一个身份上的策略（{@code expectedVersion} 为空表示新增）。
      *
      * @throws com.yuanyuan.common.BizException AGT_ACTION_NOT_FOUND、AGT_POLICY_INVALID（身份未登记、限额键不支持或为负）、AGT_POLICY_VERSION_CONFLICT

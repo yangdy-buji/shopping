@@ -13867,6 +13867,7 @@ export interface components {
         SelDecisionResult: {
             decision?: components["schemas"]["SelDecision"];
             listing?: components["schemas"]["SelListing"];
+            submission?: components["schemas"]["SelSubmission"];
         };
         SelListing: {
             bindingId?: string;
@@ -13973,6 +13974,7 @@ export interface components {
             metricsJson?: string;
             offerId?: string;
             outcomeLabel?: string;
+            pendingInboxItemId?: string;
             period?: string;
             /** Format: int32 */
             periodDays?: number;
@@ -14011,6 +14013,11 @@ export interface components {
             title?: string;
             total?: number;
         };
+        SelSubmission: {
+            errors?: string[];
+            inboxItemId?: string;
+            status?: string;
+        };
         SelTodayResponse: {
             /** Format: date */
             bizDate?: string;
@@ -14023,9 +14030,11 @@ export interface components {
             decidable?: boolean;
             detail?: components["schemas"]["SelCandidateDetail"];
             evidence?: components["schemas"]["EvidenceView"][];
+            gatewayEnabled?: boolean;
             lastDecision?: components["schemas"]["SelDecision"];
             listing?: components["schemas"]["SelListing"];
             listingEnabled?: boolean;
+            pendingInboxItemId?: string;
             preview?: components["schemas"]["SelPreview"];
             siblings?: components["schemas"]["SelSibling"][];
         };

@@ -23,16 +23,6 @@ public class ListingSettings {
         return flags.isOn(FLAG);
     }
 
-    /** 每个业务日最多「通过并上架」几个（新品上架护栏 perDay）。 */
-    public int perDay() {
-        return Math.max(0, config.getInt("selection.listing.per-day", 3));
-    }
-
-    /** 库存上限的最大值（新品上架护栏 maxStockCap）。 */
-    public int maxStockCap() {
-        return Math.max(1, config.getInt("selection.listing.max-stock-cap", 50));
-    }
-
     /** 可重试错误的自动重试次数。 */
     public int maxAutoRetries() {
         return Math.max(0, Math.min(20, config.getInt("selection.listing.max-auto-retries", 6)));

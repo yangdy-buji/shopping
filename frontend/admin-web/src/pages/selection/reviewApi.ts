@@ -56,6 +56,8 @@ export interface ReviewView {
   /** 调整主图时可选的商品图片（详情才有） */
   imageOptions: string[];
   createdAt?: string | null;
+  /** 采纳下架已提交、在「待我处理」等批准的收件箱条目 */
+  pendingInboxItemId?: string | null;
 }
 
 export interface ReviewList {

@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import com.yuanyuan.agent.api.AssetApi;
 import com.yuanyuan.agent.api.AssetApi.RegisterAssetCommand;
+import com.yuanyuan.agent.api.InboxApi;
 import com.yuanyuan.analytics.api.TrafficReportApi;
 import com.yuanyuan.analytics.api.TrafficReportApi.ChannelRow;
 import com.yuanyuan.analytics.application.DailyChannelStatsService;
@@ -323,6 +324,9 @@ class GrowthLinkageIntegrationTest {
     JdbcClient jdbc;
 
     @Autowired
+    InboxApi inbox;
+
+    @Autowired
     DbFeatureFlags flags;
 
     @org.springframework.test.context.bean.override.mockito.MockitoBean
@@ -362,10 +366,39 @@ class GrowthLinkageIntegrationTest {
     @BeforeEach
     void reset() {
         when(storage.publicUrl(anyString())).thenAnswer(inv -> "https://static.example.test/" + inv.getArgument(0));
-        flag(true, "growth.enabled", "growth.offer-pause", "growth.bio", "growth.channel-coupon");
+        flag(true, "growth.enabled", "growth.offer-pause", "growth.bio", "growth.channel-coupon", "agent.gateway");
     }
 
     // ---------------------------------------------------------------- 1. 商品不可售暂停
+
+    /** AGW（G4 #762 遗留）：恢复可售的建议写收件箱（post.resume，L1，来源 ROLE:system），在收件箱批准 = 重新排期。 */
+    @Test
+    void resumeSuggestionGoesToInbox() {
+        long a = product();
+        PostView pa = approved(a, Map.of(Platform.FACEBOOK, account(Platform.FACEBOOK, false)));
+        ON_SHELF.put(a, false);
+        publish(offerChanged(a, OfferChangeType.OFF_SHELF));
+        await().atMost(Duration.ofSeconds(20))
+                .until(() -> posts.get(pa.postId()).status() == PostStatus.PAUSED);
+        assertThat(inbox.pending("post.resume", "post:" + pa.postId())).isEmpty();
+
+        ON_SHELF.put(a, true);
+        publish(offerChanged(a, OfferChangeType.ON_SHELF));
+        await().atMost(Duration.ofSeconds(20))
+                .until(() ->
+                        !inbox.pending("post.resume", "post:" + pa.postId()).isEmpty());
+        InboxApi.InboxItemView item =
+                inbox.pending("post.resume", "post:" + pa.postId()).getFirst();
+        assertThat(item.type()).isEqualTo("PREPARED");
+        assertThat(item.level().name()).isEqualTo("L1");
+        assertThat(item.source()).isEqualTo("ROLE:system");
+        assertThat(posts.get(pa.postId()).status()).isEqualTo(PostStatus.PAUSED);
+
+        inbox.approve(item.id(), REVIEWER);
+        PostView resumed = posts.get(pa.postId());
+        assertThat(resumed.status()).isEqualTo(PostStatus.SCHEDULED);
+        assertThat(tasks(pa.postId(), "PENDING")).isEqualTo(1);
+    }
 
     @Test
     void delistPausesScheduledPosts() {

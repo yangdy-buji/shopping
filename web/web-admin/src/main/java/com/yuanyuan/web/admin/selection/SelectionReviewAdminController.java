@@ -57,6 +57,7 @@ class SelectionReviewAdminController {
      * @param guardCode 护栏改写原因（SELECTION_REVIEW_GUARD.*）
      * @param delistConditions 满足的下架条件（SELECTION_REVIEW_CONDITION.*）
      * @param imageOptions 调整主图可选的商品图片（详情才有）
+     * @param pendingInboxItemId 采纳下架已提交、在「待我处理」等批准的收件箱条目（AGW；没有为空）
      */
     record SelReview(
             String reviewId,
@@ -88,7 +89,8 @@ class SelectionReviewAdminController {
             Instant actedAt,
             String outcomeLabel,
             List<String> imageOptions,
-            Instant createdAt) {}
+            Instant createdAt,
+            String pendingInboxItemId) {}
 
     record SelReviewList(boolean enabled, List<SelReview> items) {}
 
@@ -143,6 +145,9 @@ class SelectionReviewAdminController {
                     d.put("period", v.period());
                     d.put("offerId", String.valueOf(v.offerId()));
                     d.put("actionStatus", v.actionStatus());
+                    if (v.pendingInboxItemId() != null) {
+                        d.put("inboxItemId", String.valueOf(v.pendingInboxItemId()));
+                    }
                     audit.record(new AuditApi.AuditRecordCommand(
                             null,
                             "ADMIN",
@@ -196,7 +201,8 @@ class SelectionReviewAdminController {
                 v.actedAt(),
                 v.outcomeLabel(),
                 v.imageOptions(),
-                v.createdAt());
+                v.createdAt(),
+                v.pendingInboxItemId() == null ? null : String.valueOf(v.pendingInboxItemId()));
     }
 
     private static long id(String s) {
