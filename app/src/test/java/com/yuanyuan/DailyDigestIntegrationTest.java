@@ -338,6 +338,32 @@ class DailyDigestIntegrationTest {
                         .doesNotContain(NO_AI));
     }
 
+    @Test
+    void configuredRecipientListOverridesPermissionHolders() throws Exception {
+        long csId = jdbc.sql("SELECT id FROM admin_account WHERE login_email = ?")
+                .param(CS_EMAIL)
+                .query(Long.class)
+                .single();
+        config("agent.daily-digest.recipients", csId + ", 999999999");
+        LocalDate day = yesterday.minusDays(4);
+        try {
+            DailyDigestService.Run r = AgentTestAccess.runDailyDigest(ctx, day);
+
+            assertThat(r.sent()).isEqualTo(1);
+            assertThat(awaitMails(CS_EMAIL, day, 1)).hasSize(1);
+            assertThat(mails(OPS_EMAIL, day)).as("名单之外的人不收").isEmpty();
+        } finally {
+            config("agent.daily-digest.recipients", "");
+        }
+    }
+
+    void config(String key, String value) {
+        jdbc.sql("UPDATE sys_config SET config_value = ? WHERE config_key = ?")
+                .params(value, key)
+                .update();
+        sysConfig.invalidate();
+    }
+
     // ---------------------------------------------------------------- Mailpit
 
     List<String> awaitMails(String to, LocalDate day, int expected) throws Exception {
