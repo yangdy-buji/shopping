@@ -5552,6 +5552,144 @@
         ]
       }
     },
+    "/api/admin/v1/growth/accounts/{accountId}/bio": {
+      "get": {
+        "operationId": "growthBioList",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "accountId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GrwBioEntry"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "账号的主页链接条目（含过期与隐藏）",
+        "tags": [
+          "admin-growth-bio"
+        ]
+      },
+      "post": {
+        "operationId": "growthBioCreate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "accountId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrwCreateBioRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwBioEntry"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "新建主页链接条目（建追踪短链）",
+        "tags": [
+          "admin-growth-bio"
+        ]
+      }
+    },
+    "/api/admin/v1/growth/accounts/{accountId}/bio/{entryId}": {
+      "put": {
+        "operationId": "growthBioUpdate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "accountId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "entryId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrwUpdateBioRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwBioEntry"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "改主页链接条目（标题、位置、起止时间、启用 / 隐藏）",
+        "tags": [
+          "admin-growth-bio"
+        ]
+      }
+    },
     "/api/admin/v1/growth/accounts/{accountId}/links": {
       "get": {
         "operationId": "growthAccountLinks",
@@ -5820,6 +5958,82 @@
         "summary": "修改活动（编码不能改）",
         "tags": [
           "admin-growth-campaign"
+        ]
+      }
+    },
+    "/api/admin/v1/growth/performance": {
+      "get": {
+        "operationId": "growthPostPerformance",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "in": "query",
+            "name": "model",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "campaignId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "platform",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "productId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GrwPerfPost"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "帖子效果（每个帖子一行，带各变体）",
+        "tags": [
+          "admin-growth-performance"
         ]
       }
     },
@@ -6137,6 +6351,84 @@
         ]
       }
     },
+    "/api/admin/v1/growth/posts/{postId}/coupons": {
+      "get": {
+        "operationId": "growthCouponList",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "postId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwChannelCoupons"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "帖子各变体的渠道券码与使用次数",
+        "tags": [
+          "admin-growth-coupon"
+        ]
+      },
+      "post": {
+        "operationId": "growthCouponIssue",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "postId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrwIssueCouponRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwChannelCoupons"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "为各变体生成渠道券码并写进文案（只在草稿；已有的不重复生成）",
+        "tags": [
+          "admin-growth-coupon"
+        ]
+      }
+    },
     "/api/admin/v1/growth/posts/{postId}/reject": {
       "post": {
         "operationId": "growthRejectPost",
@@ -6181,6 +6473,55 @@
           }
         },
         "summary": "驳回：回到草稿并带原因",
+        "tags": [
+          "admin-growth-post"
+        ]
+      }
+    },
+    "/api/admin/v1/growth/posts/{postId}/resume": {
+      "post": {
+        "operationId": "growthResumePost",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "postId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrwScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrwPost"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "重新排期被暂停的帖子（商品下架或无货暂停，恢复可售后由运营确认；重跑检查后写发布任务）",
         "tags": [
           "admin-growth-post"
         ]
@@ -26143,6 +26484,64 @@
           }
         }
       },
+      "GrwBioEntry": {
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "entryId": {
+            "type": "string"
+          },
+          "imageAssetId": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "productId": {
+            "type": "string"
+          },
+          "shortLinkId": {
+            "type": "string"
+          },
+          "shortUrl": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "variantId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "visible": {
+            "type": "boolean"
+          }
+        }
+      },
       "GrwCampaign": {
         "type": "object",
         "properties": {
@@ -26186,6 +26585,49 @@
           }
         }
       },
+      "GrwChannelCoupon": {
+        "type": "object",
+        "properties": {
+          "batchNo": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "maxRedemptions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ordersUsed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "redemptions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "templateId": {
+            "type": "string"
+          },
+          "variantId": {
+            "type": "string"
+          }
+        }
+      },
+      "GrwChannelCoupons": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GrwChannelCoupon"
+            }
+          }
+        }
+      },
       "GrwCheckResponse": {
         "type": "object",
         "properties": {
@@ -26223,6 +26665,35 @@
             "format": "date-time"
           },
           "url": {
+            "type": "string"
+          }
+        }
+      },
+      "GrwCreateBioRequest": {
+        "type": "object",
+        "properties": {
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "imageAssetId": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "productId": {
+            "type": "string"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "targetPath": {
+            "type": "string"
+          },
+          "title": {
             "type": "string"
           }
         }
@@ -26351,6 +26822,18 @@
           }
         }
       },
+      "GrwIssueCouponRequest": {
+        "type": "object",
+        "properties": {
+          "templateId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "GrwLimits": {
         "type": "object",
         "properties": {
@@ -26399,6 +26882,133 @@
         "type": "object",
         "properties": {
           "externalUrl": {
+            "type": "string"
+          }
+        }
+      },
+      "GrwPerfMetrics": {
+        "type": "object",
+        "properties": {
+          "couponOrders": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "couponRedemptions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "engagements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "impressions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "linkClicks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "margin": {
+            "type": "string"
+          },
+          "orders": {
+            "type": "string"
+          },
+          "platformClicks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "revenue": {
+            "type": "string"
+          },
+          "saves": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sessions": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "GrwPerfPost": {
+        "type": "object",
+        "properties": {
+          "campaignCode": {
+            "type": "string"
+          },
+          "campaignId": {
+            "type": "string"
+          },
+          "firstPublishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/GrwPerfMetrics"
+          },
+          "postId": {
+            "type": "string"
+          },
+          "productIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GrwPerfVariant"
+            }
+          }
+        }
+      },
+      "GrwPerfVariant": {
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "couponCode": {
+            "type": "string"
+          },
+          "externalUrl": {
+            "type": "string"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/GrwPerfMetrics"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "postId": {
+            "type": "string"
+          },
+          "publishStatus": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "utmContent": {
+            "type": "string"
+          },
+          "variantId": {
             "type": "string"
           }
         }
@@ -26454,6 +27064,13 @@
               "$ref": "#/components/schemas/GrwIssue"
             }
           },
+          "pauseReason": {
+            "type": "string"
+          },
+          "pausedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
           "postId": {
             "type": "string"
           },
@@ -26462,6 +27079,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "resumeSuggestedAt": {
+            "type": "string",
+            "format": "date-time"
           },
           "reviewNote": {
             "type": "string"
@@ -26730,12 +27351,21 @@
           "aiCreative": {
             "type": "boolean"
           },
+          "bio": {
+            "type": "boolean"
+          },
+          "channelCoupon": {
+            "type": "boolean"
+          },
           "enabled": {
             "type": "boolean"
           },
           "minStockForPost": {
             "type": "integer",
             "format": "int32"
+          },
+          "offerPause": {
+            "type": "boolean"
           },
           "renderAvailable": {
             "type": "boolean"
@@ -26756,6 +27386,33 @@
           "scheduledAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "GrwUpdateBioRequest": {
+        "type": "object",
+        "properties": {
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
           },
           "version": {
             "type": "integer",

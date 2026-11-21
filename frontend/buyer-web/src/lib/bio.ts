@@ -24,7 +24,7 @@ export async function fetchBio(handle?: string): Promise<BioPageData | null> {
 /** 页面有缓存：渲染时再按下线时间过滤一次；只保留 http(s) 链接。 */
 export function liveEntries(page: BioPageData | null, now: Date = new Date()): BioEntry[] {
   return (page?.entries ?? []).filter((e) => {
-    if (!/^https?:\/\//.test(e.url)) return false;
+    if (!e.url || !/^https?:\/\//.test(e.url)) return false;
     return !e.endsAt || new Date(e.endsAt).getTime() > now.getTime();
   });
 }

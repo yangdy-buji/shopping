@@ -3476,6 +3476,58 @@
         ]
       }
     },
+    "/api/buyer/v1/growth/bio": {
+      "get": {
+        "operationId": "growthBioAll",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BioPageResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "主页链接页（全部 Instagram / TikTok 账号）",
+        "tags": [
+          "buyer-growth-bio"
+        ]
+      }
+    },
+    "/api/buyer/v1/growth/bio/{handle}": {
+      "get": {
+        "operationId": "growthBioByHandle",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "handle",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BioPageResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "主页链接页（按账号名，忽略大小写与 @）",
+        "tags": [
+          "buyer-growth-bio"
+        ]
+      }
+    },
     "/api/buyer/v1/help/articles": {
       "get": {
         "operationId": "helpListArticles",
@@ -6737,6 +6789,44 @@
           "challengeId",
           "code"
         ]
+      },
+      "BioEntry": {
+        "type": "object",
+        "properties": {
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "entryId": {
+            "type": "string"
+          },
+          "imageUrl": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "BioPageResponse": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BioEntry"
+            }
+          },
+          "handle": {
+            "type": "string"
+          }
+        }
       },
       "BuyNowLineRequest": {
         "type": "object",
