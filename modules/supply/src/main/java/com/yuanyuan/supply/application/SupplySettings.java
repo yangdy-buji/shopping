@@ -14,7 +14,7 @@ public class SupplySettings {
     public static final String FLAG_SUBMIT = "supply.po.submit";
     public static final String FLAG_SYNC = "supply.sync";
 
-    /** 供应商下架 / 成本暂停联动 offer（平台 SPI S10，V202612229386）；商品模块的监听器读同一个开关。 */
+    /** 供应商下架 / 成本暂停联动 offer（平台 SPI S10，V202612229392）；商品模块的监听器读同一个开关。 */
     public static final String FLAG_OFFER_SYNC = "supply.offer-sync";
 
     /** 供应链自身（与订单无关的事件、调用）使用的业务身份。 */

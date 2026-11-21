@@ -67,7 +67,7 @@ SupplierStockChanged、SupplierCostChanged、SupplierProductDelisted、PurchaseO
 - `api/SourceHealthApi`（实现 `application/SourceHealthService`，只读本模块的表，不调接入包）：`byOffer(offerIds, from, to)` 经绑定汇总当前可售数（启用绑定各仓合计 ÷ pack_qty）、已受理采购单数、缺货拒单数（REJECTED + OUT_OF_STOCK）、索赔数、采购实付（行成本，实际单价优先，加采购单实付总额高出行成本部分按比例分摊——CJ 应付含运费）、成本变化（首选绑定变体）；`bySupplier(supplierIds, from, to)` 给综合分供应维 v2（已提交采购单数、缺货拒单、索赔）。区间 ≤ 92 天、≤ 200 个 id，超限 `SUP_INVALID_ARGUMENT`。调用方：selection。
 
 ## 平台 SPI 计划 S10：供应商下架 / 成本暂停停掉货源（2026-11-21，变更 platform-spi #317）
-- 开关 `supply.offer-sync`（V202612229386，默认关；`SupplySettings.offerSyncEnabled` 还要求 supply.enabled、supply.sync）。`application/SourceHold`：下架（`SupplierEventHandler.delisted`）`stopDelisted`；成本涨幅超阈值（`costChanged`，paused）`pauseForCost`——`supply_sku_binding.hold_reason` = COST_PAUSED、`held_at`（V202612229384）。二者都按（offer, 虚拟仓）剩下的可用绑定（启用、未暂停、变体 ACTIVE）重算：有就按 priority 最小的那个的货源库存同步，没有就同步 0；请求号来源键 `hold:<收件去重键>`，观测时间取 max(当前, 这些货源最近观测)。
+- 开关 `supply.offer-sync`（V202612229392，默认关；`SupplySettings.offerSyncEnabled` 还要求 supply.enabled、supply.sync）。`application/SourceHold`：下架（`SupplierEventHandler.delisted`）`stopDelisted`；成本涨幅超阈值（`costChanged`，paused）`pauseForCost`——`supply_sku_binding.hold_reason` = COST_PAUSED、`held_at`（V202612229390）。二者都按（offer, 虚拟仓）剩下的可用绑定（启用、未暂停、变体 ACTIVE）重算：有就按 priority 最小的那个的货源库存同步，没有就同步 0；请求号来源键 `hold:<收件去重键>`，观测时间取 max(当前, 这些货源最近观测)。
 - `SourceStockApplier` 在开关打开时跳过已下架变体与暂停的绑定（Webhook、拉取、人工库存录入都经这里）。采购路由不看 hold（已下单的直发单照旧路由，付款上限兜底）。
 - 工单类型 `SupplyExceptionApi.COST_PAUSED`（对象 `REF_VARIANT` = 货源变体 id，原因 COST_UP）：由商品模块调用 `reportCostPause` 开单（在调用方事务里，详情 ≤ 500 字）；RETRY → `SourceHold.release`（清除暂停、立即按 `supply_source_stock` 最近值重算，来源键 `release:<工单 id>:<版本>`）；CLOSE 保留暂停；`BindingApi.bind`（upsert）清除暂停。
 - 调用方新增：product（`reportCostPause`）。
