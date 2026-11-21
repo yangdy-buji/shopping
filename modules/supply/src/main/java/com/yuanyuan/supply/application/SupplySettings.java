@@ -14,6 +14,9 @@ public class SupplySettings {
     public static final String FLAG_SUBMIT = "supply.po.submit";
     public static final String FLAG_SYNC = "supply.sync";
 
+    /** 供应商下架 / 成本暂停联动 offer（平台 SPI S10，V202612229386）；商品模块的监听器读同一个开关。 */
+    public static final String FLAG_OFFER_SYNC = "supply.offer-sync";
+
     /** 供应链自身（与订单无关的事件、调用）使用的业务身份。 */
     public static final String DROPSHIP_IDENTITY = "dropship.self.vsmall.2c";
 
@@ -38,6 +41,11 @@ public class SupplySettings {
 
     public boolean syncEnabled() {
         return enabled() && flags.isOn(FLAG_SYNC);
+    }
+
+    /** 停掉下架或成本暂停的货源（虚拟仓清零、库存同步跳过）：与 {@link #syncEnabled()} 同时打开才生效。 */
+    public boolean offerSyncEnabled() {
+        return syncEnabled() && flags.isOn(FLAG_OFFER_SYNC);
     }
 
     public BigDecimal maxOverrun() {

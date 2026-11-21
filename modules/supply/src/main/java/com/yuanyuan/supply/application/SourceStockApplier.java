@@ -15,13 +15,14 @@ import org.springframework.stereotype.Component;
 
 /**
  * 应用一条货源库存观测（Webhook 推送与定时拉取共用，在调用方事务里）：写 supply_source_stock（更早的观测不覆盖）→ 按各仓合计同步绑定 offer 的
- * 虚拟仓可售数（{@link StockSyncer}）→ 发 SupplierStockChanged。
+ * 虚拟仓可售数（{@link StockSyncer}；S10 起跳过已下架变体与成本暂停的绑定）→ 发 SupplierStockChanged。
  */
 @Component
 public class SourceStockApplier {
 
     private final CatalogRepository catalog;
     private final StockSyncer stock;
+    private final SupplySettings settings;
     private final ApplicationEventPublisher events;
     private final IdGenerator ids;
     private final Clock clock;
@@ -29,11 +30,13 @@ public class SourceStockApplier {
     public SourceStockApplier(
             CatalogRepository catalog,
             StockSyncer stock,
+            SupplySettings settings,
             ApplicationEventPublisher events,
             IdGenerator ids,
             Clock clock) {
         this.catalog = catalog;
         this.stock = stock;
+        this.settings = settings;
         this.events = events;
         this.ids = ids;
         this.clock = clock;
@@ -66,7 +69,7 @@ public class SourceStockApplier {
                 now);
         long total = catalog.totalAvailable(v.get().id());
         List<BindingRow> bindings = catalog.activeBindingsOfVariant(v.get().id());
-        int synced = stock.sync(bindings, total, observedAt, sourceKey);
+        int synced = stock.sync(syncable(v.get(), bindings), total, observedAt, sourceKey);
         events.publishEvent(new SupplierStockChanged(
                 DomainEvent.newEventId(),
                 extVariantId,
@@ -79,5 +82,21 @@ public class SourceStockApplier {
                 bindings.stream().map(BindingRow::offerId).distinct().toList(),
                 SupplySettings.DROPSHIP_IDENTITY));
         return synced;
+    }
+
+    /**
+     * 开关 supply.offer-sync 打开时（S10，platform-spi #317）：已下架的变体与成本暂停的绑定不再同步——它们的虚拟仓已按剩下的可用绑定重算或清零，
+     * 再推一次库存不能把仓重新写满。关闭时照旧全部同步。
+     */
+    private List<BindingRow> syncable(VariantRow v, List<BindingRow> bindings) {
+        if (!settings.offerSyncEnabled() || bindings.isEmpty()) {
+            return bindings;
+        }
+        if ("DELISTED".equals(v.status())) {
+            return List.of();
+        }
+        java.util.Set<Long> held =
+                catalog.heldBindingIds(bindings.stream().map(BindingRow::id).toList());
+        return bindings.stream().filter(b -> !held.contains(b.id())).toList();
     }
 }

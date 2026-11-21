@@ -711,6 +711,22 @@ export function createMockServer(options = {}) {
       const webhook = await push('STOCK', { [vid]: stockOf(vid) });
       return [200, { vid, pid: v.product.pid, quantity: state.stock.get(vid), webhook }];
     }
+    // 货源变体下架 / 改价（平台 SPI S10）：推 VARIANT DELETE / VARIANT UPDATE（带 variantSellPrice，核心据此记成本变化）
+    m = p.match(/^\/_mock\/variants\/([^/]+)\/(delist|price)$/);
+    if (m && req.method === 'POST') {
+      const vid = decodeURIComponent(m[1]);
+      const v = variant(vid);
+      if (!v) return [404, { error: 'unknown vid' }];
+      if (m[2] === 'delist') {
+        const webhook = await push('VARIANT', { pid: v.product.pid, vid, updateDate: nowIso() }, 'DELETE');
+        return [200, { vid, pid: v.product.pid, webhook }];
+      }
+      const price = Number(body?.price);
+      if (!Number.isFinite(price) || price <= 0) return [400, { error: 'price must be > 0' }];
+      v.variant.variantSellPrice = price.toFixed(2);
+      const webhook = await push('VARIANT', { pid: v.product.pid, vid, variantSellPrice: v.variant.variantSellPrice, currency: 'USD', updateDate: nowIso() });
+      return [200, { vid, pid: v.product.pid, price: v.variant.variantSellPrice, webhook }];
+    }
     m = p.match(/^\/_mock\/orders\/([^/]+)\/(advance|split|tracking|change-id)$/);
     if (m && req.method === 'POST') {
       const number = decodeURIComponent(m[1]);

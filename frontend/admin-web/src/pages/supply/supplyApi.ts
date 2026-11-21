@@ -158,6 +158,7 @@ export const EXCEPTION_TYPE: Record<string, string> = {
   STOCK_SYNC_FAILED: t("库存同步失败"),
   WEBHOOK_STALE: t("推送中断"),
   CLAIM_PENDING: t("待提交索赔"),
+  COST_PAUSED: t("成本上涨暂停"),
 };
 export const RESOLUTION: Record<string, string> = { RETRY: t("重试"), SWITCH_SOURCE: t("换源"), CLOSE: t("关闭") };
 export const DELIVERY_ISSUE: Record<string, string> = {

@@ -42,7 +42,7 @@ import org.springframework.stereotype.Component;
  *   <li>Unrecognized → 工单 UNRECOGNIZED_EVENT；ClaimUpdated、WalletChanged 留给 S9（只记录）。
  * </ul>
  *
- * 库存、成本、下架受开关 supply.sync 控制：关闭时只记录不处理。
+ * 库存、成本、下架受开关 supply.sync 控制：关闭时只记录不处理。另开 supply.offer-sync（S10）时，下架与成本暂停还会停掉该货源（{@link SourceHold}）。
  */
 @Component
 public class SupplierEventHandler {
@@ -60,6 +60,7 @@ public class SupplierEventHandler {
     private final PurchaseOrderWriter writer;
     private final ShipmentRecorder shipments;
     private final SourceStockApplier stockApplier;
+    private final SourceHold sourceHold;
     private final SupplyExceptions exceptions;
     private final SupplySettings settings;
     private final ApplicationEventPublisher events;
@@ -72,6 +73,7 @@ public class SupplierEventHandler {
             PurchaseOrderWriter writer,
             ShipmentRecorder shipments,
             SourceStockApplier stockApplier,
+            SourceHold sourceHold,
             SupplyExceptions exceptions,
             SupplySettings settings,
             ApplicationEventPublisher events,
@@ -82,6 +84,7 @@ public class SupplierEventHandler {
         this.writer = writer;
         this.shipments = shipments;
         this.stockApplier = stockApplier;
+        this.sourceHold = sourceHold;
         this.exceptions = exceptions;
         this.settings = settings;
         this.events = events;
@@ -170,6 +173,10 @@ public class SupplierEventHandler {
                 c.occurredAt(),
                 now);
         boolean paused = ratio != null && ratio.compareTo(settings.costPauseThreshold()) > 0;
+        if (paused && settings.offerSyncEnabled()) {
+            // S10：停掉该货源（暂停绑定、虚拟仓按剩下的可用绑定重算或清零），offer 下架与运营工单由商品模块订阅事件处理
+            sourceHold.pauseForCost(v.id(), "hold:" + row.dedupKey());
+        }
         events.publishEvent(new SupplierCostChanged(
                 DomainEvent.newEventId(),
                 v.extVariantId(),
@@ -202,6 +209,10 @@ public class SupplierEventHandler {
             catalog.markProductDelisted(product.get().id(), now);
         }
         catalog.markVariantsDelisted(variants.stream().map(VariantRow::id).toList(), now);
+        if (settings.offerSyncEnabled()) {
+            // S10：下架变体的绑定不再可用，虚拟仓按剩下的可用绑定重算或清零（offer 下架由商品模块订阅事件处理）
+            sourceHold.stopDelisted(variants.stream().map(VariantRow::id).toList(), "hold:" + row.dedupKey());
+        }
         List<Long> offers = variants.stream()
                 .flatMap(v -> catalog.activeBindingsOfVariant(v.id()).stream())
                 .map(BindingRow::offerId)

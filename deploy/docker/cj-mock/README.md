@@ -28,6 +28,8 @@
 | `POST /_mock/orders/{orderNumber}/change-id` | 订单 id 变化（旧 id 仍可查到，指向新单），推带 `originalOrderId` 的 ORDER |
 | `POST /_mock/stock/{vid}` body `{"quantity":0}` | 设库存（0 时加购返回缺货拦截 OUT_OF_STOCK），推 STOCK |
 | `POST /_mock/faults` body `{"kind","path","count","delayMs"}` | 之后 `count` 次路径含 `path` 的请求出故障：`429`、`1600200`、`1600201`、`1600014`、`500`、`drop`（不处理直接断开）、`timeout`（先处理再迟迟不应答）；`DELETE` 清空 |
+| `POST /_mock/variants/{vid}/delist` | 变体下架：推 VARIANT（messageType DELETE，带 pid、vid），核心记为货源下架（平台 SPI S10） |
+| `POST /_mock/variants/{vid}/price` body `{"price":3.72}` | 改变体售价并推 VARIANT（UPDATE，带 variantSellPrice），核心记为成本变化；涨幅超 supply.cost.pause-threshold 时暂停货源（S10） |
 | `POST /_mock/freight` body `{"surcharge":1.2}` | 之后新建订单的运费比 `freightCalculate` 试算多收 `surcharge`（模拟试算后运费上涨，核心运费容差用；平台 SPI S3c）；`DELETE` 复位为 0 |
 | `GET/POST /_mock/wallet` | 余额与流水（S9 用）；POST `{"balance":…}` 改余额 |
 | `GET /_mock/webhooks` | 推送记录（含报文原文与 `sign`，测试可原样重放）与 `webhook/set` 登记的回调 |
