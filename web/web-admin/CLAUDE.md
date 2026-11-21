@@ -217,3 +217,6 @@
 ## 平台 SPI 计划 G4（引流联动与效果，变更 platform-spi #754–#762）
 - `growth/PostPerformanceAdminController`（`GET /api/admin/v1/growth/performance`，growth:read；from / to 洛杉矶业务日、model、campaignId、platform、productId）、`growth/BioAdminController`（`/api/admin/v1/growth/accounts/{id}/bio`，查看 growth:read，增改 growth:edit，审计 growth:bio:*）、`growth/ChannelCouponAdminController`（`/api/admin/v1/growth/posts/{id}/coupons`，查看 growth:read，生成 growth:edit，审计 growth:post:coupon）；`PostAdminController` 加 `POST /posts/{id}/resume`（growth:review，审计 growth:post:resume）、状态加 bio / offerPause / channelCoupon、帖子加暂停字段。
 - 工作台待办 `GROWTH_RESUME_SUGGESTED`（growth:review）。页面 admin-web `pages/growth/PostPerformancePage.tsx`（`/growth/posts/performance`）、`BioPage.tsx`（`/growth/accounts/:id/bio`），不进左侧菜单。
+
+## 平台 SPI 计划 A9（变更 platform-spi #71）
+- 改派接口 `POST /inventory/allocations/reallocate`（`WarehouseAdminController`）按订单号经交易 `OrderBizCodeQueryApi` 取子单身份，放进 `StockApi.ReallocateCommand.bizCode`（库存不依赖交易，AllocationReallocated 用它）；接口契约不变

@@ -2,6 +2,7 @@ package com.yuanyuan.product.application.listing;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.events.product.ListingReviewOverdue;
 import com.yuanyuan.product.api.ListingProtocolApi.SubmissionStatus;
@@ -69,7 +70,8 @@ class ListingReviewEscalation {
                     clock.instant(),
                     escalated.size(),
                     List.copyOf(escalated.subList(0, Math.min(MAX_LISTED, escalated.size()))),
-                    oldest.toInstant(ZoneOffset.UTC)));
+                    oldest.toInstant(ZoneOffset.UTC),
+                    BizCoded.NONE));
         }
         return escalated.size();
     }

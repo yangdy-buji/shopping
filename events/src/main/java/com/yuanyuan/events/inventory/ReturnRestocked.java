@@ -1,5 +1,6 @@
 package com.yuanyuan.events.inventory;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import java.math.BigDecimal;
@@ -27,5 +28,11 @@ public record ReturnRestocked(
         BigDecimal quantity,
         BigDecimal unitCost,
         Money cost,
-        boolean resellable)
-        implements DomainEvent {}
+        boolean resellable,
+        String bizCode)
+        implements DomainEvent, BizCoded {
+    /** 业务身份为原子单身份（售后在 RestoreCommand 带入 aftersale_order.biz_code；平台 SPI A9，platform-spi #71）；紧凑构造器把 null（A9 之前登记的旧事件、调用方未带）归一为空串。 */
+    public ReturnRestocked {
+        bizCode = bizCode == null ? "" : bizCode;
+    }
+}

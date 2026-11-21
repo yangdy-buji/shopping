@@ -1,5 +1,6 @@
 package com.yuanyuan.events.channel.payment;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import java.time.Instant;
@@ -44,52 +45,12 @@ public record ChannelPaymentEvent(
         Instant evidenceDueBy,
         String warningId,
         String fraudType,
-        List<DisputeFunds> disputeFunds)
-        implements DomainEvent {
-
-    /** 迭代 2 的构造器（无拒付字段），保持源码兼容。 */
-    public ChannelPaymentEvent(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            String provider,
-            String channelEventId,
-            String type,
-            String rawType,
-            String channelPaymentId,
-            String channelChargeId,
-            String channelRefundId,
-            String channelDisputeId,
-            String balanceTxnId,
-            Money amount,
-            Money fee,
-            String channelFailCode,
-            String failReason,
-            long inboxId) {
-        this(
-                eventId,
-                bizNo,
-                occurredAt,
-                provider,
-                channelEventId,
-                type,
-                rawType,
-                channelPaymentId,
-                channelChargeId,
-                channelRefundId,
-                channelDisputeId,
-                balanceTxnId,
-                amount,
-                fee,
-                channelFailCode,
-                failReason,
-                inboxId,
-                null,
-                null,
-                null,
-                null,
-                null,
-                List.of());
+        List<DisputeFunds> disputeFunds,
+        String bizCode)
+        implements DomainEvent, BizCoded {
+    /** 渠道层不识别业务身份（渠道适配只做外部报文归一，不查单据），业务身份恒为空串，消费方按渠道单号关联到本模块单据后用单据上的身份（发布方传 {@link BizCoded#NONE}；平台 SPI A9，platform-spi #73）；紧凑构造器把 null 归一为空串。 */
+    public ChannelPaymentEvent {
+        bizCode = bizCode == null ? "" : bizCode;
     }
 
     /**

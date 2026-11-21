@@ -1,5 +1,6 @@
 package com.yuanyuan.user.application;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.i18n.MessageText;
@@ -77,7 +78,8 @@ class ConsentService implements ConsentApi {
                 r.purpose,
                 r.status,
                 r.source,
-                r.textVersion));
+                r.textVersion,
+                BizCoded.NONE));
         return true;
     }
 

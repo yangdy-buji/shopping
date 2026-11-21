@@ -1,5 +1,6 @@
 package com.yuanyuan.product.application.review;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.events.product.ReviewPublished;
@@ -120,7 +121,8 @@ class ReviewCore {
                     r.sellerId(),
                     r.rating(),
                     ReviewRules.average(stat.ratingSum(), stat.reviewCount()),
-                    stat.reviewCount()));
+                    stat.reviewCount(),
+                    BizCoded.NONE));
         } else if (wasPublished && !isPublished) {
             events.publishEvent(new ReviewRemoved(
                     DomainEvent.newEventId(),
@@ -129,7 +131,8 @@ class ReviewCore {
                     r.id(),
                     r.productId(),
                     r.familyId(),
-                    removedReason));
+                    removedReason,
+                    BizCoded.NONE));
         }
         return stat;
     }

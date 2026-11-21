@@ -418,8 +418,8 @@ class MultiWarehouseFreightIntegrationTest {
 
         // 支付后扣减，再从德州改派回新泽西（DEDUCTED：原仓释放 committed、新仓直接扣减；新泽西的旧分配行复用）
         tx.executeWithoutResult(s -> stockApi.deduct(new StockApi.DeductCommand("O-MW-1")));
-        AllocationView back = tx.execute(s ->
-                stockApi.reallocate(new StockApi.ReallocateCommand("RA-2", "O-MW-1", 1, nj, null, "rebalance", 7L)));
+        AllocationView back = tx.execute(s -> stockApi.reallocate(
+                new StockApi.ReallocateCommand("RA-2", "O-MW-1", 1, nj, null, "rebalance", 7L, "self.vsmall.2c")));
         assertThat(back.status()).isEqualTo("DEDUCTED");
         assertThat(back.warehouse().code()).isEqualTo("NJ1");
         Map<String, Object> njRow = levels(A, nj);
@@ -436,8 +436,8 @@ class MultiWarehouseFreightIntegrationTest {
                 new StockApi.ShipCommand("D-MW-1", "O-MW-1", List.of(new StockApi.ShipLine(1, nj, Quantity.of(1))))));
         assertThat((BigDecimal) levels(A, nj).get("committed")).isEqualByComparingTo("0");
         // 目标仓不足
-        assertThatThrownBy(() -> tx.execute(s ->
-                        stockApi.reallocate(new StockApi.ReallocateCommand("RA-3", "O-MW-1", 2, tx1, null, null, 7L))))
+        assertThatThrownBy(() -> tx.execute(s -> stockApi.reallocate(
+                        new StockApi.ReallocateCommand("RA-3", "O-MW-1", 2, tx1, null, null, 7L, "self.vsmall.2c"))))
                 .isInstanceOf(StockShortageException.class);
         assertThat(count("SELECT COUNT(*) FROM stock_log WHERE biz_type IN ('REALLOCATE_OUT', 'REALLOCATE_IN')"))
                 .isEqualTo(4);
@@ -849,7 +849,8 @@ class MultiWarehouseFreightIntegrationTest {
                 FulfillmentType.PHYSICAL,
                 false,
                 Set.of(),
-                1);
+                1,
+                null);
     }
 
     void publish(OfferChanged e) {

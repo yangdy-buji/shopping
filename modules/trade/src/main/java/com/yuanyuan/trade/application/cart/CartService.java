@@ -1,5 +1,6 @@
 package com.yuanyuan.trade.application.cart;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Quantity;
@@ -236,7 +237,8 @@ class CartService implements CartApi {
                 line.offerId,
                 line.productId,
                 line.quantity,
-                facts.prices().get(line.offerId).unitPrice())));
+                facts.prices().get(line.offerId).unitPrice(),
+                BizCoded.NONE)));
     }
 
     // ---------------------------------------------------------------- 操作列表
@@ -282,7 +284,8 @@ class CartService implements CartApi {
                             owner.userId(),
                             l.lineKey,
                             l.offerId,
-                            removeReasons.get(i)));
+                            removeReasons.get(i),
+                            BizCoded.NONE));
                 }
             });
         }

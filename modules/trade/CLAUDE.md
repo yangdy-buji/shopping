@@ -249,3 +249,7 @@
 
 ## 平台 SPI 计划 X4：上架后复盘的只读 api（2026-11-20，变更 platform-spi #661）
 - `api/ProductSalesQueryApi.salesByOffer(offerIds, from, to)`（实现 `application/order/ProductSalesQueryService`，JdbcClient 只读 order_item × trade_order × trade_order_dispute）：已支付子单（支付时间 UTC [from, to)，≤ 92 天、≤ 200 个 offer）按 offer 汇总子单数、件数、行金额、行优惠、行已退与其中拒付的子单数；赠品行不计。调用方：selection（复盘指标、命中率）。不放进 `TradeInternalApi`。
+
+## 平台 SPI 计划 A9（变更 platform-spi #71、#73、#74）
+- OrderAdjustmentRefunded、OrderRecallRefundRequired 带子单 biz_code（召回发送的 `RecallNoticeMapper.pending` 在模块内 LEFT JOIN trade_order 带出）；PaidAfterClosed 带父单身份（`BizCodes.commonAncestor`）
+- SubmitAborted（子单未落库）、CartItemAdded / Removed（与订单无关）传 `BizCoded.NONE`

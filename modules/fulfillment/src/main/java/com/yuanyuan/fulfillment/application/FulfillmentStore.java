@@ -264,6 +264,17 @@ class FulfillmentStore {
         return d.bizCode != null && !d.bizCode.isBlank() ? d.bizCode : bizCodeOf(d.orderNo);
     }
 
+    /**
+     * 包裹所属子单的业务身份（平台 SPI A9，变更 platform-spi #72）：取包裹上的 biz_code；A9 之前写入、回填不到的存量行为空时
+     * 按 order_no 回查履约单（与 A8 相同）。买家自寄且没有预付面单的退货包裹 order_no 是售后单号，只能靠包裹上的值。
+     */
+    String bizCodeOfPackage(PackageRow p) {
+        if (p == null) {
+            return NO_BIZ_CODE;
+        }
+        return p.bizCode != null && !p.bizCode.isBlank() ? p.bizCode : bizCodeOf(p.orderNo);
+    }
+
     List<DeliveryOrderRow> deliveriesOf(String orderNo) {
         return deliveries.selectList(
                 new QueryWrapper<DeliveryOrderRow>().eq("order_no", orderNo).orderByAsc("id"));

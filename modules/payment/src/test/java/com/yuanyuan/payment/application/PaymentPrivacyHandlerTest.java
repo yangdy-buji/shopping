@@ -64,7 +64,7 @@ class PaymentPrivacyHandlerTest {
 
     static PrivacyRequestCreated event(String action, long userId, List<String> modules) {
         return new PrivacyRequestCreated(
-                "evt1", "PR1", Instant.now(), "PR1", "DELETE", action, userId, null, null, modules);
+                "evt1", "PR1", Instant.now(), "PR1", "DELETE", action, userId, null, null, modules, null);
     }
 
     static SavedRow saved(long id, String status) {

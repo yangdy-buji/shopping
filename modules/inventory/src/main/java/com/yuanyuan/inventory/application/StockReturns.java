@@ -197,7 +197,8 @@ class StockReturns {
                     qty,
                     unitCost,
                     unitCost == null ? null : StockOrderService.costOf(unitCost, qty, misc.costCurrency(ref.offerId)),
-                    cmd.resellable()));
+                    cmd.resellable(),
+                    cmd.bizCode()));
         }
         if (unshipped != null) {
             BigDecimal released = unshipped.releasedQuantity.add(qty);

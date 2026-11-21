@@ -1,5 +1,6 @@
 package com.yuanyuan.promotion.application;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.events.promotion.BudgetAlert;
@@ -78,7 +79,8 @@ class BudgetLedger {
                                         List.of(),
                                         true,
                                         List.of(),
-                                        List.of()));
+                                        List.of(),
+                                        BizCoded.NONE));
                             }
                         });
             }
@@ -147,7 +149,8 @@ class BudgetLedger {
                 id,
                 b,
                 PromoSupport.money(used, currency),
-                Math.min(percent, 100)));
+                Math.min(percent, 100),
+                BizCoded.NONE));
         if (level == 100) {
             onExhausted.run();
         }

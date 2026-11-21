@@ -137,7 +137,16 @@ class PreferenceServiceTest {
         when(prefs.find("BUYER", 7L, "MARKETING", "EMAIL")).thenReturn(row(false));
         new ConsentCopyListener(service, recipients)
                 .on(new ConsentChanged(
-                        "e1", "USER:7", NOW.minusSeconds(60), "USER", "7", "MARKETING_EMAIL", "GRANTED", "FORM", "v1"));
+                        "e1",
+                        "USER:7",
+                        NOW.minusSeconds(60),
+                        "USER",
+                        "7",
+                        "MARKETING_EMAIL",
+                        "GRANTED",
+                        "FORM",
+                        "v1",
+                        null));
         verify(suppression, never()).removeUnsubscribe(any(), any());
     }
 
@@ -145,11 +154,12 @@ class PreferenceServiceTest {
     void signUpDenialDoesNotWriteSuppressionAndOtherPurposesAreIgnored() {
         when(prefs.find("BUYER", 7L, "MARKETING", "EMAIL")).thenReturn(row(false));
         ConsentCopyListener listener = new ConsentCopyListener(service, recipients);
-        listener.on(new ConsentChanged("e2", "USER:7", NOW, "USER", "7", "MARKETING_EMAIL", "DENIED", "SIGN_UP", "v1"));
+        listener.on(new ConsentChanged(
+                "e2", "USER:7", NOW, "USER", "7", "MARKETING_EMAIL", "DENIED", "SIGN_UP", "v1", null));
         verify(suppression, never()).addUnsubscribe(any(), any(), any());
-        listener.on(new ConsentChanged("e3", "USER:7", NOW, "USER", "7", "ADVERTISING", "DENIED", "GPC", "v1"));
-        listener.on(
-                new ConsentChanged("e4", "VISITOR:a", NOW, "VISITOR", "a", "MARKETING_EMAIL", "DENIED", "FORM", "v1"));
+        listener.on(new ConsentChanged("e3", "USER:7", NOW, "USER", "7", "ADVERTISING", "DENIED", "GPC", "v1", null));
+        listener.on(new ConsentChanged(
+                "e4", "VISITOR:a", NOW, "VISITOR", "a", "MARKETING_EMAIL", "DENIED", "FORM", "v1", null));
         verify(prefs).upsert(any(), anyLong(), any(), any(), anyBoolean(), any(), any(), any());
     }
 

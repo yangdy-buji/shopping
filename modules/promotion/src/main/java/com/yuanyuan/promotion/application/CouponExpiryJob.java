@@ -1,5 +1,6 @@
 package com.yuanyuan.promotion.application;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.job.JobHeartbeat;
 import com.yuanyuan.events.promotion.CouponExpiring;
@@ -95,7 +96,8 @@ class CouponExpiryJob {
                             c.buyerId,
                             template == null ? "Coupon" : template.name,
                             PromoSupport.instant(c.validTo),
-                            c.source));
+                            c.source,
+                            BizCoded.NONE));
                     return 1;
                 });
                 reminded += done == null ? 0 : done;

@@ -458,6 +458,7 @@ class ListingProtocolIntegrationTest {
                 1L,
                 true,
                 null,
+                null,
                 null)));
         await().atMost(Duration.ofSeconds(10)).until(() -> "APPROVED".equals(status(key, no4)));
         long offerId = Long.parseLong(v4.get("offers").get(0).get("offerId").asString());
@@ -473,7 +474,8 @@ class ListingProtocolIntegrationTest {
                 FulfillmentType.PHYSICAL,
                 false,
                 Set.of(),
-                3)));
+                3,
+                null)));
         await().atMost(Duration.ofSeconds(10)).until(() -> "PUBLISHED".equals(status(key, no4)));
 
         // 轮换（重叠期 0：旧 Key 立即失效，新 Key 同 scope 可用）

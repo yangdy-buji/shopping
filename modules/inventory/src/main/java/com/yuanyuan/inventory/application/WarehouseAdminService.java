@@ -1,5 +1,6 @@
 package com.yuanyuan.inventory.application;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.DomainEvent;
@@ -248,7 +249,8 @@ class WarehouseAdminService implements WarehouseAdminApi {
                             r.offerId,
                             r.productId,
                             r.sellerId,
-                            nowActive));
+                            nowActive,
+                            BizCoded.NONE));
                 }
             }
         }

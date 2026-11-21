@@ -8,6 +8,7 @@ import com.yuanyuan.aftersale.api.AftersaleStatus;
 import com.yuanyuan.aftersale.api.AftersaleType;
 import com.yuanyuan.aftersale.api.AftersaleView;
 import com.yuanyuan.aftersale.api.ItemApply;
+import com.yuanyuan.aftersale.api.ReturnMethod;
 import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
@@ -229,7 +230,8 @@ class FulfillmentAftersaleBizCodeIntegrationTest {
                 FulfillmentType.PHYSICAL,
                 false,
                 Set.of(),
-                1)));
+                1,
+                null)));
         await().atMost(Duration.ofSeconds(20))
                 .until(() -> count("SELECT COUNT(*) FROM stock WHERE offer_id = " + OFFER) == 1);
         String no = stockManage.submitAdjustment(new StockManageApi.AdjustmentCommand(
@@ -293,7 +295,8 @@ class FulfillmentAftersaleBizCodeIntegrationTest {
                 o.itemId(),
                 WH,
                 9402L,
-                BigDecimal.ONE)));
+                BigDecimal.ONE,
+                "self.vsmall.2c")));
         await().atMost(Duration.ofSeconds(60))
                 .until(() -> deliveryNos(o.orderNo()).size() == 2);
 
@@ -378,7 +381,8 @@ class FulfillmentAftersaleBizCodeIntegrationTest {
                 tracking,
                 List.of(new TrackingPoint(
                         at, "DELIVERED", "delivered", "Delivered", "SAN FRANCISCO CA", "94110", false, false)),
-                0L)));
+                0L,
+                null)));
         await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
             assertThat(events.of(PackageDelivered.class))
                     .filteredOn(e -> e.orderNo().equals(o.orderNo()))
@@ -615,6 +619,9 @@ class FulfillmentAftersaleBizCodeIntegrationTest {
         track(
                 tracking,
                 new TrackingPoint(t0, "IN_TRANSIT", "in_transit", "In transit", "OAKLAND CA", "94607", false, false));
+        // 轨迹事件经事件发布登记异步消费、监听线程并发：几个点背靠背发布时可能乱序处理（恢复点先于异常点处理就不会有
+        // PackageTrackingRecovered，异常点仍会推进状态）。逐个等上一个点处理完再发下一个，即承运商按时间先后推送（platform-spi #75）
+        awaitPackageTrack(tracking, "PICKED_UP");
         track(
                 tracking,
                 new TrackingPoint(
@@ -626,6 +633,7 @@ class FulfillmentAftersaleBizCodeIntegrationTest {
                         "94607",
                         false,
                         false));
+        awaitPackageTrack(tracking, "EXCEPTION");
         track(
                 tracking,
                 new TrackingPoint(
@@ -685,6 +693,7 @@ class FulfillmentAftersaleBizCodeIntegrationTest {
                 carrier,
                 tracking,
                 new TrackingPoint(t0, "IN_TRANSIT", "in_transit", "In transit", null, null, false, false));
+        awaitPackageTrack(tracking, "PICKED_UP");
         track(
                 carrier,
                 tracking,
@@ -775,6 +784,189 @@ class FulfillmentAftersaleBizCodeIntegrationTest {
             "DelayNoticeSent",
             "DelayNoticeResponded");
 
+    /**
+     * 买家自寄、没有预付退货面单（平台 SPI A9，变更 platform-spi #69、#72）：经售后提交运单（AftersaleBuyerApi.submitReturnShipment →
+     * TrackReturnCommand 带售后单上的原子单身份），退货包裹 order_no 仍记售后单号（#53），package.biz_code 记原子单身份，
+     * ReturnShipmentScanned / ReturnShipmentSigned 从包裹取值。故意用与解析规则不同的值，证明是拷贝而不是推算。
+     */
+    @Test
+    @Order(9)
+    void buyerSelfShipReturnWithoutLabelCarriesTheOriginalOrderBizCode() {
+        String biz = "dropship.self.vsmall.2c";
+        Seeded o = seed(biz, DeliveryBy.SELLER, 1);
+        lockAndDeduct(o, 1);
+        startFulfillment(o, Instant.now());
+        String deliveryNo = deliveryNos(o.orderNo()).getFirst();
+        String outbound = "9400111899225" + String.format("%09d", IDS.incrementAndGet() % 1_000_000_000L);
+        sellerFulfillment.shipBySeller(new SellerFulfillmentApi.ShipCommand(
+                SELLER,
+                deliveryNo,
+                1,
+                List.of(new SellerFulfillmentApi.ShipPackageInput(
+                        "USPS",
+                        null,
+                        null,
+                        outbound,
+                        List.of(new SellerFulfillmentApi.PackageLine(o.itemId(), Quantity.of(1))))),
+                null,
+                1L));
+        assertThat(jdbc.sql("SELECT biz_code FROM package WHERE tracking_no = ?")
+                        .param(outbound)
+                        .query(String.class)
+                        .single())
+                .isEqualTo(biz);
+        Instant delivered = Instant.now().minusSeconds(300);
+        track(
+                outbound,
+                new TrackingPoint(
+                        delivered, "DELIVERED", "delivered", "Delivered", "SAN FRANCISCO CA", "94110", false, false));
+        await().atMost(Duration.ofSeconds(30))
+                .until(() -> !events.of(OrderDelivered.class).stream()
+                        .filter(e -> e.orderNo().equals(o.orderNo()))
+                        .toList()
+                        .isEmpty());
+
+        AftersaleView v = await().atMost(Duration.ofSeconds(20))
+                .ignoreExceptions()
+                .until(
+                        () -> buyer.apply(new AftersaleBuyerApi.ApplyAftersaleCommand(
+                                UUID.randomUUID().toString(),
+                                o.userId(),
+                                o.orderNo(),
+                                AftersaleType.RETURN_REFUND,
+                                List.of(new ItemApply(o.itemId(), Quantity.of(1), null)),
+                                List.of(),
+                                "DEFECTIVE",
+                                "broken",
+                                List.of("aftersale/x.jpg"),
+                                ReturnMethod.BUYER_SELF)),
+                        x -> x != null);
+        String no = v.aftersaleNo();
+        assertThat(v.status()).isEqualTo(AftersaleStatus.WAIT_BUYER_RETURN);
+        String tracking = "1ZA9" + String.format("%014d", IDS.incrementAndGet());
+        buyer.submitReturnShipment(new AftersaleBuyerApi.SubmitReturnShipmentCommand(
+                UUID.randomUUID().toString(), o.userId(), no, "UPS", tracking));
+        await().atMost(Duration.ofSeconds(20))
+                .until(() -> count("SELECT COUNT(*) FROM package WHERE biz_no = '" + no + "' AND direction = 'RETURN'")
+                        == 1);
+        Map<String, Object> pkg = jdbc.sql(
+                        "SELECT order_no, biz_code, label_url FROM package WHERE biz_no = ? AND direction = 'RETURN'")
+                .param(no)
+                .query()
+                .singleRow();
+        assertThat(pkg.get("label_url")).as("没有预付面单").isNull();
+        assertThat(pkg.get("order_no")).as("order_no 语义不变（#53）").isEqualTo(no);
+        assertThat(pkg.get("biz_code")).isEqualTo(biz);
+
+        Instant t0 = Instant.now().minusSeconds(120);
+        track(
+                "UPS",
+                tracking,
+                new TrackingPoint(t0, "IN_TRANSIT", "in_transit", "In transit", null, null, false, false));
+        awaitPackageTrack(tracking, "PICKED_UP");
+        track(
+                "UPS",
+                tracking,
+                new TrackingPoint(t0.plusSeconds(60), "DELIVERED", "delivered", "Delivered", null, null, false, false));
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            assertThat(events.of(ReturnShipmentScanned.class))
+                    .filteredOn(e -> e.aftersaleNo().equals(no))
+                    .singleElement()
+                    .extracting(ReturnShipmentScanned::bizCode)
+                    .isEqualTo(biz);
+            assertThat(events.of(ReturnShipmentSigned.class))
+                    .filteredOn(e -> e.aftersaleNo().equals(no))
+                    .singleElement()
+                    .extracting(ReturnShipmentSigned::bizCode)
+                    .isEqualTo(biz);
+        });
+    }
+
+    /**
+     * A9 补 bizCode 的 41 个事件（变更 platform-spi #70、#71、#73、#74）：A9 之前登记、尚未投递的事件仍能消费。夹具 19 种取自 dev 库
+     * EVENT_PUBLICATION 改动前的真实 serialized_event（PrivacyRequestCreated 的 emailHash、ReviewInvitationDue 的退订令牌换成占位值）；
+     * dev 没有登记过的 22 种按改动前的字段手写，金额与数量的形状照 dev 真实事件。
+     */
+    @Test
+    @Order(0)
+    void a9EventsRegisteredBeforeBizCodeStillDeserialize() throws Exception {
+        assertThat(A9_EVENTS).hasSize(41);
+        for (String name : A9_EVENTS) {
+            @SuppressWarnings("unchecked")
+            Class<? extends DomainEvent> type =
+                    (Class<? extends DomainEvent>) Class.forName("com.yuanyuan.events." + name);
+            assertThat(BizCoded.class).as(name).isAssignableFrom(type);
+            String json;
+            try (var in = getClass().getResourceAsStream("/events/pre-biz-code/" + type.getSimpleName() + ".json")) {
+                assertThat(in).as(name).isNotNull();
+                json = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).strip();
+            }
+            assertThat(json).as(name).doesNotContain("bizCode");
+            DomainEvent legacy = eventSerializer.deserialize(json, type);
+            assertThat(legacy.eventId()).as(name).isNotBlank();
+            assertThat(((BizCoded) legacy).bizCode()).as(name).isEmpty();
+
+            DomainEvent tagged = eventSerializer.deserialize(
+                    json.substring(0, json.length() - 1) + ",\"bizCode\":\"self.vsmall.2c\"}", type);
+            assertThat(((BizCoded) tagged).bizCode()).as(name).isEqualTo("self.vsmall.2c");
+            DomainEvent roundTrip = eventSerializer.deserialize(
+                    eventSerializer.serialize(tagged).toString(), type);
+            assertThat(roundTrip).as(name).isEqualTo(tagged);
+        }
+    }
+
+    /** A9 补 bizCode 的事件（相对 com.yuanyuan.events；A8 开工复核时 events/ 下其余未实现 BizCoded 的全部事件，platform-spi #70）。 */
+    static final List<String> A9_EVENTS = List.of(
+            "channel.logistics.ChannelCostAdjustedEvent",
+            "channel.logistics.ChannelTrackingEvent",
+            "channel.logistics.ChannelVoidResultEvent",
+            "channel.open.ChannelTicketEvent",
+            "channel.payment.ChannelPaymentEvent",
+            "config.ExtDefinitionChanged",
+            "inventory.AllocationReallocated",
+            "inventory.ReturnRestocked",
+            "inventory.StockChanged",
+            "inventory.StockLow",
+            "inventory.StockValueChanged",
+            "product.EntityTagChanged",
+            "product.ListingReviewOverdue",
+            "product.ListingSubmissionApproved",
+            "product.ListingSubmissionRejected",
+            "product.OfferChanged",
+            "product.PriceApprovalRequested",
+            "product.PriceChanged",
+            "product.ProductChanged",
+            "product.ProductRecallOpened",
+            "product.ProductSubmissionReviewed",
+            "product.ReviewInvitationDue",
+            "product.ReviewPublished",
+            "product.ReviewRemoved",
+            "promotion.BudgetAlert",
+            "promotion.CouponExpiring",
+            "promotion.CouponIssued",
+            "promotion.CouponReturned",
+            "promotion.GiftQuotaExhausted",
+            "promotion.PromotionChanged",
+            "search.CmsPagePublished",
+            "trade.CartItemAdded",
+            "trade.CartItemRemoved",
+            "trade.OrderAdjustmentRefunded",
+            "trade.OrderRecallRefundRequired",
+            "trade.PaidAfterClosed",
+            "trade.SubmitAborted",
+            "user.ConsentChanged",
+            "user.PrivacyRequestCreated",
+            "user.StockAlertTriggered",
+            "user.UserRegistered");
+
+    /** 等运单号对应包裹的轨迹状态推进到 status（上一个轨迹点已处理完），再发下一个点；首个 IN_TRANSIT 点按 TrackProgress.normalize 记为 PICKED_UP。 */
+    void awaitPackageTrack(String tracking, String status) {
+        await().atMost(Duration.ofSeconds(30))
+                .until(() -> count("SELECT COUNT(*) FROM package WHERE tracking_no = '" + tracking
+                                + "' AND track_status = '" + status + "'")
+                        == 1);
+    }
+
     void track(String tracking, TrackingPoint point) {
         track("USPS", tracking, point);
     }
@@ -791,7 +983,8 @@ class FulfillmentAftersaleBizCodeIntegrationTest {
                 carrier,
                 tracking,
                 List.of(point),
-                0L)));
+                0L,
+                null)));
     }
 
     // ---------------------------------------------------------------- 事件格式兼容

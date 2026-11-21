@@ -7,6 +7,12 @@ package com.yuanyuan.common;
  */
 public interface BizCoded {
 
+    /**
+     * 没有业务身份时发布方传的值（空串）：与订单无关的事件，或发布时没有单据身份的事件（平台 SPI A9，变更 platform-spi #73）。
+     * 主代码用本常量而不是字面量空串，守护测试 {@code BizCodeConstructorGuardTest} 禁止以字面量空串或 null 构造。
+     */
+    String NONE = "";
+
     /** 业务身份编码；没有时为空串（不为 null）。 */
     String bizCode();
 }

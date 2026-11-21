@@ -1,5 +1,6 @@
 package com.yuanyuan.product.application.listing;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.PageQuery;
@@ -192,7 +193,8 @@ class ListingAdminService implements ListingProtocolAdminApi {
                 r.externalRef,
                 r.revision,
                 r.clientType,
-                located.size()));
+                located.size(),
+                BizCoded.NONE));
         return store.view(r);
     }
 
@@ -262,7 +264,8 @@ class ListingAdminService implements ListingProtocolAdminApi {
                 r.revision,
                 r.clientType,
                 offerIds,
-                Boolean.TRUE.equals(r.publishIntent)));
+                Boolean.TRUE.equals(r.publishIntent),
+                BizCoded.NONE));
     }
 
     /** 产品审核驳回（没有字段级标注时记一条 REVIEW_OTHER，定位到 Sources 章节供复核）。 */
@@ -296,6 +299,7 @@ class ListingAdminService implements ListingProtocolAdminApi {
                 r.externalRef,
                 r.revision,
                 r.clientType,
-                1));
+                1,
+                BizCoded.NONE));
     }
 }

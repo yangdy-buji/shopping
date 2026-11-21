@@ -244,7 +244,8 @@ class FulfillmentFlowIntegrationTest {
                 FulfillmentType.PHYSICAL,
                 false,
                 Set.of(),
-                1)));
+                1,
+                null)));
         await().atMost(Duration.ofSeconds(20))
                 .until(() -> count("SELECT COUNT(*) FROM stock WHERE offer_id = " + OFFER) == 1);
         String no = stockManage.submitAdjustment(new StockManageApi.AdjustmentCommand(
@@ -646,8 +647,10 @@ class FulfillmentFlowIntegrationTest {
         assertThat(events.of(ShippingLabelCharged.class))
                 .anySatisfy(e -> assertThat(e.aftersaleNo()).isEqualTo("AS-R1"));
         // 自寄冒用同一运单号：记风险，原运单签收时以 TRACKING_REUSED 发出
-        fulfillment.trackReturn(new FulfillmentApi.TrackReturnCommand("AS-R2", "USPS", label.trackingNo()));
-        fulfillment.trackReturn(new FulfillmentApi.TrackReturnCommand("AS-R2", "USPS", label.trackingNo()));
+        fulfillment.trackReturn(
+                new FulfillmentApi.TrackReturnCommand("AS-R2", "USPS", label.trackingNo(), "self.vsmall.2c"));
+        fulfillment.trackReturn(
+                new FulfillmentApi.TrackReturnCommand("AS-R2", "USPS", label.trackingNo(), "self.vsmall.2c"));
         advance(label.trackingNo(), "in_transit");
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(events.of(ReturnShipmentScanned.class))
@@ -686,7 +689,8 @@ class FulfillmentFlowIntegrationTest {
                             assertThat(e.signedZip()).isEqualTo("10001");
                         }));
         // 买家自寄（订阅轨迹）与售后关闭作废未使用的退货面单
-        fulfillment.trackReturn(new FulfillmentApi.TrackReturnCommand("AS-R3", "UPS", "1ZSELF0000000000A1"));
+        fulfillment.trackReturn(
+                new FulfillmentApi.TrackReturnCommand("AS-R3", "UPS", "1ZSELF0000000000A1", "self.vsmall.2c"));
         assertThat(count("SELECT COUNT(*) FROM package WHERE biz_no = 'AS-R3' AND status = 'MANUAL'"))
                 .isEqualTo(1);
         var unused = fulfillment.createReturnLabel(new FulfillmentApi.CreateReturnLabelCommand(
@@ -1271,7 +1275,15 @@ class FulfillmentFlowIntegrationTest {
 
     AllocationReallocated reallocated(Paid p, long to, int qty, Instant at) {
         return new AllocationReallocated(
-                DomainEvent.newEventId(), p.orderNo(), at, p.orderNo(), p.itemId(), WH, to, BigDecimal.valueOf(qty));
+                DomainEvent.newEventId(),
+                p.orderNo(),
+                at,
+                p.orderNo(),
+                p.itemId(),
+                WH,
+                to,
+                BigDecimal.valueOf(qty),
+                "self.vsmall.2c");
     }
 
     void publishInTx(DomainEvent e) {

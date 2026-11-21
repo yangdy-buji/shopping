@@ -1,5 +1,6 @@
 package com.yuanyuan.inventory.application;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.id.IdGenerator;
@@ -164,7 +165,8 @@ class StockLedger {
                     row.offerId,
                     row.productId,
                     row.sellerId,
-                    nowIn));
+                    nowIn,
+                    BizCoded.NONE));
         }
         BigDecimal threshold = threshold(row);
         if (!before.isLow(threshold) && after.isLow(threshold)) {
@@ -175,7 +177,8 @@ class StockLedger {
                     row.offerId,
                     row.warehouseId,
                     after.available(),
-                    threshold));
+                    threshold,
+                    BizCoded.NONE));
         }
     }
 

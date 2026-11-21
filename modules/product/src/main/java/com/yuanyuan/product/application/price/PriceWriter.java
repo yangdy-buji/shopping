@@ -1,5 +1,6 @@
 package com.yuanyuan.product.application.price;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
@@ -181,7 +182,8 @@ class PriceWriter {
                     oldAmount,
                     newAmount,
                     version,
-                    effectiveAt));
+                    effectiveAt,
+                    BizCoded.NONE));
         }
         return version;
     }

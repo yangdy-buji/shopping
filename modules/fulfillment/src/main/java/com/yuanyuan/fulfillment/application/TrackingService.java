@@ -148,7 +148,7 @@ class TrackingService {
                 "ADJUSTMENT",
                 e.adjustment(),
                 e.adjustment(),
-                s.bizCodeOf(p.orderNo)));
+                s.bizCodeOfPackage(p)));
         log.warn("carrier cost adjustment recorded, review product weight / packaging: package={}", p.packageNo);
     }
 
@@ -395,7 +395,7 @@ class TrackingService {
                     p.carrierCode,
                     p.trackingNo,
                     at,
-                    s.bizCodeOf(p.orderNo)));
+                    s.bizCodeOfPackage(p)));
         }
         if (r.advances() && r.next() == TrackStatus.DELIVERED) {
             s.publish(new ReturnShipmentSigned(
@@ -407,7 +407,7 @@ class TrackingService {
                     at,
                     zip5(pt.zip()),
                     r.riskFlag(),
-                    s.bizCodeOf(p.orderNo)));
+                    s.bizCodeOfPackage(p)));
             signReusedClaims(p, at, pt.zip());
         }
         // 退货包裹异常 / 退回发件人（变更 iteration-5 #713）：售后据此记录并按是否已退款转客服；只在状态前进到异常时发一次
@@ -421,7 +421,7 @@ class TrackingService {
                     r.next().name(),
                     pt.rawCode(),
                     at,
-                    s.bizCodeOf(p.orderNo)));
+                    s.bizCodeOfPackage(p)));
         }
     }
 
@@ -446,7 +446,7 @@ class TrackingService {
                     at,
                     zip5(zip),
                     "TRACKING_REUSED",
-                    s.bizCodeOf(claim.orderNo)));
+                    s.bizCodeOfPackage(claim)));
         }
     }
 

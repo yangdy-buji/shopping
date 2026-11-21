@@ -360,13 +360,15 @@ class PromotionIntegrationTest {
                         new PromotionCalcApi.LineAllocation(
                                 "B", PromoKind.ORDER_PROMO, null, promo, Money.usd("1.36"), Bearer.PLATFORM, null),
                         new PromotionCalcApi.LineAllocation(
-                                "B", PromoKind.COUPON, null, c.couponId(), Money.usd("0.68"), Bearer.PLATFORM, null))));
+                                "B", PromoKind.COUPON, null, c.couponId(), Money.usd("0.68"), Bearer.PLATFORM, null)),
+                "self.vsmall.2c"));
         calc.onRefund(new PromotionCalcApi.RefundNotice(
                 parent,
                 "AS1-" + buyer,
                 false,
                 List.of(new PromotionCalcApi.LineAllocation(
-                        "B", PromoKind.ORDER_PROMO, null, promo, Money.usd("1.36"), Bearer.PLATFORM, null))));
+                        "B", PromoKind.ORDER_PROMO, null, promo, Money.usd("1.36"), Bearer.PLATFORM, null)),
+                "self.vsmall.2c"));
         assertThat(couponStatus(c.couponId())).isEqualTo("USED");
         assertThat(jdbc.sql(
                                 "SELECT refunded_amount FROM promotion_usage WHERE parent_order_no = ? AND ref_type = 'PROMOTION'")
@@ -375,7 +377,7 @@ class PromotionIntegrationTest {
                         .single())
                 .isEqualByComparingTo("1.36");
         // 整单全额退款：券回到可用，发 CouponReturned；预算不返还
-        calc.onRefund(new PromotionCalcApi.RefundNotice(parent, "AS2-" + buyer, true, List.of()));
+        calc.onRefund(new PromotionCalcApi.RefundNotice(parent, "AS2-" + buyer, true, List.of(), "self.vsmall.2c"));
         assertThat(couponStatus(c.couponId())).isEqualTo("AVAILABLE");
         assertThat(events.of(CouponReturned.class)).anyMatch(e -> e.couponId() == c.couponId());
         assertThat(used("promotion", promo)).isEqualByComparingTo("10.00");
@@ -722,7 +724,8 @@ class PromotionIntegrationTest {
                 "ASR1-" + buyer,
                 false,
                 List.of(new PromotionCalcApi.LineAllocation(
-                        "B", PromoKind.COUPON, null, comp.couponId(), Money.usd("5.00"), Bearer.PLATFORM, null)));
+                        "B", PromoKind.COUPON, null, comp.couponId(), Money.usd("5.00"), Bearer.PLATFORM, null)),
+                "self.vsmall.2c");
         calc.onRefund(partial);
         calc.onRefund(partial);
         assertThat(couponStatus(comp.couponId())).isEqualTo("USED");
@@ -747,7 +750,8 @@ class PromotionIntegrationTest {
                 "ASR2-" + buyer,
                 true,
                 List.of(new PromotionCalcApi.LineAllocation(
-                        "A", PromoKind.COUPON, null, comp.couponId(), Money.usd("5.00"), Bearer.PLATFORM, null))));
+                        "A", PromoKind.COUPON, null, comp.couponId(), Money.usd("5.00"), Bearer.PLATFORM, null)),
+                "self.vsmall.2c"));
         assertThat(couponStatus(comp.couponId())).isEqualTo("USED");
         assertThat(jdbc.sql(
                                 "SELECT COALESCE(SUM(face_value), 0) FROM coupon WHERE buyer_id = ? AND issue_batch_no LIKE 'REISSUE:%'")

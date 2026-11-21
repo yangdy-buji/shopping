@@ -17,6 +17,9 @@ public class PackageRow {
     public String direction;
     public String bizNo;
     public String orderNo;
+    /** 包裹所属子单的业务身份（平台 SPI A9，platform-spi #72）：建包裹时写入，之后不变；只存储与传递，不参与判定。 */
+    public String bizCode;
+
     public Integer seq;
     public Long sellerId;
     public Long warehouseId;

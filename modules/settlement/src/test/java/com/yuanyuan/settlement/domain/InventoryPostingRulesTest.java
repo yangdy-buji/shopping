@@ -17,7 +17,7 @@ class InventoryPostingRulesTest {
     }
 
     static StockValueChanged event(long sellerId, String source, List<StockValueChanged.Line> lines) {
-        return new StockValueChanged("e1", "ADJ1", Instant.EPOCH, sellerId, source, lines);
+        return new StockValueChanged("e1", "ADJ1", Instant.EPOCH, sellerId, source, lines, null);
     }
 
     static BigDecimal posting(Journal j, String account, String direction) {

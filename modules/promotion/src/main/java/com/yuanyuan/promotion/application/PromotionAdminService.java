@@ -1,6 +1,7 @@
 package com.yuanyuan.promotion.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.PageQuery;
@@ -195,7 +196,8 @@ public class PromotionAdminService implements PromotionAdminApi {
                 s.offerIds() == null ? List.of() : List.copyOf(s.offerIds()),
                 all,
                 s.categoryIds() == null ? List.of() : List.copyOf(s.categoryIds()),
-                s.brandIds() == null ? List.of() : List.copyOf(s.brandIds())));
+                s.brandIds() == null ? List.of() : List.copyOf(s.brandIds()),
+                BizCoded.NONE));
     }
 
     /** 库内 ACTIVE 按时间展示为 SCHEDULED（未开始）或 ENDED（已过结束时间）。 */

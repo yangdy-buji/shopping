@@ -947,9 +947,9 @@ class RemainingFeaturesIntegrationTest {
         insertBuyer(7000200L, email, "NORMAL");
         Instant validTo = Instant.parse("2027-01-15T08:00:00Z");
         publish(new com.yuanyuan.events.promotion.CouponExpiring(
-                "ce-1", "91", Instant.now(), 91L, 7000200L, "$20 store credit", validTo, "COMPENSATION"));
+                "ce-1", "91", Instant.now(), 91L, 7000200L, "$20 store credit", validTo, "COMPENSATION", null));
         publish(new com.yuanyuan.events.promotion.CouponExpiring(
-                "ce-2", "92", Instant.now(), 92L, 7000200L, "10% off", validTo, "CLAIM"));
+                "ce-2", "92", Instant.now(), 92L, 7000200L, "10% off", validTo, "CLAIM", null));
         await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
             assertThat(sendStatus("COUPON_NOTICE_SERVICE:91")).isEqualTo("SENT");
             assertThat(sendStatus("COUPON_NOTICE:92")).isEqualTo("SUPPRESSED");

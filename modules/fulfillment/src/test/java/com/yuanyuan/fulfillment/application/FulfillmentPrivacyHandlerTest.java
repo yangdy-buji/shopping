@@ -27,7 +27,7 @@ class FulfillmentPrivacyHandlerTest {
 
     static PrivacyRequestCreated event(String action, long userId, List<String> modules) {
         return new PrivacyRequestCreated(
-                "e1", "PR1", Instant.EPOCH, "PR1", action, action, userId, null, Instant.EPOCH, modules);
+                "e1", "PR1", Instant.EPOCH, "PR1", action, action, userId, null, Instant.EPOCH, modules, null);
     }
 
     static PrivacyRequestCreated delete(long userId) {

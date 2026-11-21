@@ -1,6 +1,7 @@
 package com.yuanyuan.search.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.i18n.MessageText;
@@ -238,7 +239,8 @@ class CmsPageService implements CmsPageApi {
                 page.slug,
                 draft.versionNo,
                 cmd.materialChange(),
-                effective));
+                effective,
+                BizCoded.NONE));
         return detail(require(page.id));
     }
 
@@ -265,7 +267,8 @@ class CmsPageService implements CmsPageApi {
                     page.slug,
                     v.versionNo,
                     false, // 重大变更在发布时已告知，到点不再群发
-                    instant(v.effectiveAt)));
+                    instant(v.effectiveAt),
+                    BizCoded.NONE));
             announced++;
         }
         return announced;

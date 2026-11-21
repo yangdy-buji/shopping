@@ -1,5 +1,6 @@
 package com.yuanyuan.events.trade;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import java.time.Instant;
 import java.util.List;
@@ -14,5 +15,16 @@ import java.util.List;
  * @param resources 已尝试占用的 resource_type（如 LIMIT_COUNTER、PROMOTION、STOCK、SLOT）
  */
 public record SubmitAborted(
-        String eventId, String bizNo, Instant occurredAt, long userId, String reason, List<String> resources)
-        implements DomainEvent {}
+        String eventId,
+        String bizNo,
+        Instant occurredAt,
+        long userId,
+        String reason,
+        List<String> resources,
+        String bizCode)
+        implements DomainEvent, BizCoded {
+    /** 废单时落单事务已回滚、子单从未落库，没有单据身份，业务身份恒为空串（发布方传 {@link BizCoded#NONE}；平台 SPI A9，platform-spi #74）；紧凑构造器把 null 归一为空串。 */
+    public SubmitAborted {
+        bizCode = bizCode == null ? "" : bizCode;
+    }
+}

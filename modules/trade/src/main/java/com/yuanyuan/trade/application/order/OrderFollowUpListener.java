@@ -1,6 +1,7 @@
 package com.yuanyuan.trade.application.order;
 
 import com.yuanyuan.channel.tax.api.TaxProvider;
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.events.trade.CartItemRemoved;
 import com.yuanyuan.events.trade.OrderCreated;
@@ -70,7 +71,8 @@ class OrderFollowUpListener {
                     e.userId(),
                     l.lineKey,
                     l.offerId,
-                    "ORDERED"));
+                    "ORDERED",
+                    BizCoded.NONE));
         }
     }
 

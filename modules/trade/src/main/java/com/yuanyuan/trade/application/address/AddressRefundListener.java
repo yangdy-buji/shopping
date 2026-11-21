@@ -178,7 +178,8 @@ class AddressRefundListener {
                     "ADDRESS_CHANGE",
                     row.changeNo,
                     e.refundNo(),
-                    new ArrayList<>(splits.values())));
+                    new ArrayList<>(splits.values()),
+                    o.bizCode));
         }
     }
 

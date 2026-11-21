@@ -4,6 +4,7 @@ import com.yuanyuan.channel.open.api.SupportWebhookApi;
 import com.yuanyuan.channel.open.domain.SupportProvider;
 import com.yuanyuan.channel.open.domain.SupportProvider.ParsedTicketWebhook;
 import com.yuanyuan.channel.open.infrastructure.OpenWebhookInboxMapper;
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.crypto.SecretCipher;
@@ -101,7 +102,8 @@ class SupportWebhookService implements SupportWebhookApi {
                     w.orderNo(),
                     w.fromAgent(),
                     w.occurredAt(),
-                    id));
+                    id,
+                    BizCoded.NONE));
             return new WebhookAck(p.code(), w.channelEventId(), "PUBLISHED");
         });
     }

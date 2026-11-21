@@ -144,3 +144,6 @@
 
 ## 平台 SPI 计划 X4：上架后复盘的只读 api（2026-11-20，变更 platform-spi #661）
 - `api/AftersaleStatsApi.byOffer(offerIds, from, to)`（实现 `application/AftersaleStatsService`，JdbcClient 只读 aftersale_order × aftersale_item）：申请时间 UTC [from, to)（≤ 92 天、≤ 200 个 offer）；有效售后单 = 非 REJECTED、非未退款即关闭；退货 = RETURN_REFUND，未收到货 = 原因 NOT_RECEIVED，纠纷 = 申请平台介入或转过客服工单；退款 = 退款成功单的行同意（验收）金额。调用方：selection（复盘的退货率、纠纷率）。
+
+## 平台 SPI 计划 A9（变更 platform-spi #71、#72）
+- 售后把售后单上的原子单身份带给下游命令：`FulfillmentApi.TrackReturnCommand.bizCode`（买家自寄，`ReturnFlow.submitReturn`）、`StockApi.RestoreCommand.bizCode`（退货入仓回补，`RefundFlow`）

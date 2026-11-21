@@ -448,12 +448,12 @@ class GrowthLinkageIntegrationTest {
         PostView p = approved(c, Map.of(Platform.FACEBOOK, account(Platform.FACEBOOK, false)));
         // 还有库存时收到无货事件（例如另一个 offer）：按商品重判仍可售，不暂停
         String first = DomainEvent.newEventId();
-        publish(new StockChanged(first, String.valueOf(offerOf(c)), Instant.now(), offerOf(c), c, 1, false));
+        publish(new StockChanged(first, String.valueOf(offerOf(c)), Instant.now(), offerOf(c), c, 1, false, null));
         awaitConsumed(first);
         assertThat(posts.get(p.postId()).status()).isEqualTo(PostStatus.SCHEDULED);
         STOCK.put(c, BigDecimal.ZERO);
         String second = DomainEvent.newEventId();
-        publish(new StockChanged(second, String.valueOf(offerOf(c)), Instant.now(), offerOf(c), c, 1, false));
+        publish(new StockChanged(second, String.valueOf(offerOf(c)), Instant.now(), offerOf(c), c, 1, false, null));
         awaitConsumed(second);
         PostView paused = posts.get(p.postId());
         assertThat(paused.status()).isEqualTo(PostStatus.PAUSED);
@@ -466,7 +466,7 @@ class GrowthLinkageIntegrationTest {
         flag(false, "growth.offer-pause");
         STOCK.put(d, BigDecimal.ZERO);
         String eventId = DomainEvent.newEventId();
-        publish(new StockChanged(eventId, String.valueOf(offerOf(d)), Instant.now(), offerOf(d), d, 1, false));
+        publish(new StockChanged(eventId, String.valueOf(offerOf(d)), Instant.now(), offerOf(d), d, 1, false, null));
         // 开关关闭不登记消费：等一会儿，帖子保持排期、没有消费记录
         await().during(Duration.ofSeconds(2))
                 .atMost(Duration.ofSeconds(4))
@@ -799,7 +799,8 @@ class GrowthLinkageIntegrationTest {
                 FulfillmentType.PHYSICAL,
                 false,
                 Set.of(),
-                1);
+                1,
+                null);
     }
 
     long account(Platform platform, boolean warmingUp) {

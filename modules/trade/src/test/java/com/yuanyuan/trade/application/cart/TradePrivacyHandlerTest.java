@@ -24,7 +24,7 @@ class TradePrivacyHandlerTest {
 
     private static PrivacyRequestCreated event(String action, java.util.List<String> modules) {
         return new PrivacyRequestCreated(
-                "e", "PR1", java.time.Instant.EPOCH, "PR1", "DELETE", action, 42L, null, null, modules);
+                "e", "PR1", java.time.Instant.EPOCH, "PR1", "DELETE", action, 42L, null, null, modules, null);
     }
 
     private PrivacyTaskApi.PrivacyTaskReport report() {

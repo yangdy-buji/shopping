@@ -178,7 +178,8 @@ class RevenuePostingRulesTest {
                         new AdjustmentSplit("FREIGHT", "", null, Money.usd("3.00")),
                         new AdjustmentSplit("SHIPPING_PROMO", "P1", "SELLER", Money.usd("-1.00")),
                         new AdjustmentSplit("TAX", "calc_1", null, Money.usd("0.40")),
-                        new AdjustmentSplit("REGULATORY_FEE", "", null, Money.usd("0.27"))));
+                        new AdjustmentSplit("REGULATORY_FEE", "", null, Money.usd("0.27"))),
+                "self.vsmall.2c");
         PostingRules.RefundBreakdown b = PostingRules.breakdown(e);
         Journal j = PostingRules.forAdjustmentRefunded(e, b, false);
         assertThat(j.bizType()).isEqualTo("ADJUSTMENT");
@@ -187,8 +188,8 @@ class RevenuePostingRulesTest {
         assertThat(amount(j, "REFUND_SUSPENSE", "C")).isEqualTo(Money.usd("2.67"));
         assertThat(amount(PostingRules.forAdjustmentRefunded(e, b, true), "SELF_REVENUE", "D"))
                 .isEqualTo(Money.usd("2.00"));
-        OrderAdjustmentRefunded empty =
-                new OrderAdjustmentRefunded("e", "PO1-1", Instant.EPOCH, "PO1", 1L, "ADDRESS_CHANGE", "AC", "RF", null);
+        OrderAdjustmentRefunded empty = new OrderAdjustmentRefunded(
+                "e", "PO1-1", Instant.EPOCH, "PO1", 1L, "ADDRESS_CHANGE", "AC", "RF", null, "self.vsmall.2c");
         assertThat(PostingRules.forAdjustmentRefunded(empty, PostingRules.breakdown(empty), false))
                 .isNull();
     }

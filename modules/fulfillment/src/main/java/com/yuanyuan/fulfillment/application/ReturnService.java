@@ -153,6 +153,7 @@ class ReturnService {
         p.direction = Direction.RETURN.name();
         p.bizNo = cmd.aftersaleNo();
         p.orderNo = cmd.orderNo();
+        p.bizCode = s.bizCodeOf(cmd.orderNo());
         p.seq = 1;
         p.sellerId = sellerId;
         p.warehouseId = cmd.returnWarehouseId();
@@ -201,7 +202,8 @@ class ReturnService {
         if (s.packages.selectCount(new QueryWrapper<PackageRow>().eq("idempotency_key", key)) > 0) {
             return;
         }
-        // TrackReturnCommand 不带订单号：订单与卖家取自同一售后单的退货面单；没有面单时 order_no 记售后单号、卖家按一期自营（变更 #53）
+        // TrackReturnCommand 不带订单号：订单与卖家取自同一售后单的退货面单；没有面单时 order_no 记售后单号、卖家按一期自营（变更 #53）；
+        // 业务身份由售后在命令里带入（platform-spi #72）
         PackageRow label = s.packages.selectOne(new QueryWrapper<PackageRow>()
                 .eq("biz_no", cmd.aftersaleNo())
                 .eq("direction", Direction.RETURN.name())
@@ -217,6 +219,10 @@ class ReturnService {
         p.direction = Direction.RETURN.name();
         p.bizNo = cmd.aftersaleNo();
         p.orderNo = label == null ? cmd.aftersaleNo() : label.orderNo;
+        // 包裹的业务身份（变更 platform-spi #72）：售后带入原子单身份；没带时沿用同一售后单的预付面单。order_no 语义不变（#53）
+        p.bizCode = !cmd.bizCode().isBlank()
+                ? cmd.bizCode()
+                : label == null ? FulfillmentStore.NO_BIZ_CODE : s.bizCodeOfPackage(label);
         p.seq = label == null ? 1 : label.seq + 1;
         p.sellerId = label == null ? 1L : label.sellerId;
         p.warehouseId = label == null ? 0L : label.warehouseId;

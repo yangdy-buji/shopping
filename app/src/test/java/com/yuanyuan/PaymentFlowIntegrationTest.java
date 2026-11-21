@@ -572,7 +572,14 @@ class PaymentFlowIntegrationTest {
 
         // 交易随后发 PaidAfterClosed：同一 (biz_type, biz_no)，不重复退款
         publishInTx(new PaidAfterClosed(
-                DomainEvent.newEventId(), p, Instant.now(), BUYER, start.payNo(), start.txnNo(), Money.usd("40.00")));
+                DomainEvent.newEventId(),
+                p,
+                Instant.now(),
+                BUYER,
+                start.payNo(),
+                start.txnNo(),
+                Money.usd("40.00"),
+                "self.vsmall.2c"));
         Thread.sleep(1000);
         assertThat(count("SELECT COUNT(*) FROM refund_order WHERE txn_no = '" + start.txnNo() + "'"))
                 .isEqualTo(1);

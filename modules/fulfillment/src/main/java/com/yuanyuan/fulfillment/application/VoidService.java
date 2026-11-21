@@ -170,7 +170,7 @@ class VoidService {
                 "VOID_REFUND",
                 fee,
                 Money.zero(),
-                s.bizCodeOf(p.orderNo)));
+                s.bizCodeOfPackage(p)));
     }
 
     /** 重试仍在 REQUESTED 的作废（超过 5 分钟、未超上限）。 */

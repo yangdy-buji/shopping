@@ -570,7 +570,8 @@ public class PromotionCalcService implements PromotionCalcApi {
                             u.refId,
                             u.buyerId,
                             notice.parentOrderNo(),
-                            notice.aftersaleNo()));
+                            notice.aftersaleNo(),
+                            notice.bizCode()));
                     continue;
                 }
                 if (!compensation) {

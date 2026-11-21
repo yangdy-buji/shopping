@@ -1,6 +1,7 @@
 package com.yuanyuan.user.application;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.events.user.ConsentChanged;
@@ -91,7 +92,7 @@ class UserAccounts {
         consent(sid, "PRIVACY_POLICY", "GRANTED", privacyVersion, ip, userAgent, now);
         consent(sid, "MARKETING_EMAIL", marketingOptIn ? "GRANTED" : "DENIED", privacyVersion, ip, userAgent, now);
         events.publishEvent(new UserRegistered(
-                DomainEvent.newEventId(), "U" + u.id, clock.instant(), u.id, source, marketingOptIn));
+                DomainEvent.newEventId(), "U" + u.id, clock.instant(), u.id, source, marketingOptIn, BizCoded.NONE));
         return u;
     }
 
@@ -166,7 +167,8 @@ class UserAccounts {
                 purpose,
                 status,
                 r.source,
-                r.textVersion));
+                r.textVersion,
+                BizCoded.NONE));
     }
 
     static String displayName(UserRow u) {

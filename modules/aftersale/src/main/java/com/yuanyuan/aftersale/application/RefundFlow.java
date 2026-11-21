@@ -600,7 +600,7 @@ class RefundFlow {
             it.restocked = true;
             boolean resellable = unshipped || RestockCondition.isResellable(it.restockCondition);
             stock.restore(new StockApi.RestoreCommand(
-                    o.aftersaleNo, o.orderNo, it.itemId, warehouse, new Quantity(it.quantity), resellable));
+                    o.aftersaleNo, o.orderNo, it.itemId, warehouse, new Quantity(it.quantity), resellable, o.bizCode));
         }
     }
 

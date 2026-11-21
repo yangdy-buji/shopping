@@ -94,8 +94,8 @@ class PromotionOrderListener {
         collect(refunded, "freight", event.freightSplits());
         int goods = refunds.goodsCount(event.parentOrderNo());
         boolean whole = goods > 0 && refunds.remainingGoods(event.parentOrderNo()) == 0;
-        promotion.onRefund(
-                new PromotionCalcApi.RefundNotice(event.parentOrderNo(), event.aftersaleNo(), whole, refunded));
+        promotion.onRefund(new PromotionCalcApi.RefundNotice(
+                event.parentOrderNo(), event.aftersaleNo(), whole, refunded, event.bizCode()));
     }
 
     private static void collect(List<LineAllocation> out, String key, List<RefundSplitBrief> splits) {

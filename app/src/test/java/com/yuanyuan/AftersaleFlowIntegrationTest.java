@@ -2128,12 +2128,27 @@ class AftersaleFlowIntegrationTest {
                 1L,
                 List.of(b + 900),
                 List.of(b),
-                "RECALL"));
+                "RECALL",
+                null,
+                null,
+                null,
+                "self.vsmall.2c"));
         String recall = aftersaleOfOrder(r.orderNo());
         awaitStatus(recall, AftersaleStatus.REFUNDING);
         // 订单不存在：记录错误、不重试
         publish(new OrderRecallRefundRequired(
-                DomainEvent.newEventId(), "O-none", Instant.now(), user, 1L, List.of(), List.of(), "RECALL"));
+                DomainEvent.newEventId(),
+                "O-none",
+                Instant.now(),
+                user,
+                1L,
+                List.of(),
+                List.of(),
+                "RECALL",
+                null,
+                null,
+                null,
+                "self.vsmall.2c"));
 
         // 免审资格：商家迟发 / 疑似虚假发货写入，发货 / 揽收撤销
         publish(new ShipmentDelayed(
@@ -2228,6 +2243,7 @@ class AftersaleFlowIntegrationTest {
                 List.of(),
                 remedy,
                 "Acme heater recall",
+                null,
                 null));
     }
 
@@ -2243,7 +2259,8 @@ class AftersaleFlowIntegrationTest {
                 productId,
                 com.yuanyuan.events.product.ProductChangeType.BLOCKED,
                 version,
-                source));
+                source,
+                null));
     }
 
     /**

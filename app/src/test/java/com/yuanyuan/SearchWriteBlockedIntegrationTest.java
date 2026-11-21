@@ -146,7 +146,15 @@ class SearchWriteBlockedIntegrationTest {
     void eventStaysIncompleteWhileBlockedAndCatchesUpAfterwards() throws Exception {
         block(true);
         tx.executeWithoutResult(st -> publisher.publishEvent(new ProductChanged(
-                DomainEvent.newEventId(), "990002", Instant.now(), 990002L, 1L, ProductChangeType.EDITED, 1)));
+                DomainEvent.newEventId(),
+                "990002",
+                Instant.now(),
+                990002L,
+                1L,
+                ProductChangeType.EDITED,
+                1,
+                null,
+                null)));
         await().during(Duration.ofSeconds(2))
                 .atMost(Duration.ofSeconds(30))
                 .untilAsserted(() -> assertThat(incompleteSearchEvents()).isEqualTo(1));

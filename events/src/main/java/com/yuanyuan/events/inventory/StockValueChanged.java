@@ -1,5 +1,6 @@
 package com.yuanyuan.events.inventory;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import java.math.BigDecimal;
@@ -16,8 +17,18 @@ import java.util.List;
  * @param lines 只含金额非零的行；全部为零时不发事件
  */
 public record StockValueChanged(
-        String eventId, String bizNo, Instant occurredAt, long sellerId, String source, List<Line> lines)
-        implements DomainEvent {
+        String eventId,
+        String bizNo,
+        Instant occurredAt,
+        long sellerId,
+        String source,
+        List<Line> lines,
+        String bizCode)
+        implements DomainEvent, BizCoded {
+    /** 与订单无关，业务身份恒为空串（发布方传 {@link BizCoded#NONE}；平台 SPI A9，platform-spi #73）；紧凑构造器把 null 归一为空串。 */
+    public StockValueChanged {
+        bizCode = bizCode == null ? "" : bizCode;
+    }
 
     /** 采购入库：借 INVENTORY_ASSET、贷应付采购款。 */
     public static final String PURCHASE = "PURCHASE";

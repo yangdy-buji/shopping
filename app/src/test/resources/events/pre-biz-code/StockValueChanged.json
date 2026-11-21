@@ -1,0 +1,1 @@
+{"eventId":"01a1fbb5-6bf3-7c09-9c4d-ff8dd17a818a","bizNo":"ADJ2123950912470544386","occurredAt":"2026-11-21T01:25:33.299Z","sellerId":1,"source":"INBOUND","lines":[{"offerId":2123950912139194369,"warehouseId":2123950882795843585,"reason":"PURCHASE","quantity":4.000,"unitCost":50.0000,"amount":{"amount":200.00,"currency":"USD","negative":false,"positive":true,"zero":false}}]}

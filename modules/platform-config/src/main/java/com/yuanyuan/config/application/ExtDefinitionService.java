@@ -1,6 +1,7 @@
 package com.yuanyuan.config.application;
 
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.i18n.MessageText;
@@ -225,8 +226,8 @@ class ExtDefinitionService implements ExtDefinitionAdminApi, ExtDefinitionQueryA
     }
 
     private void changed(String code, int version, String status) {
-        events.publishEvent(
-                new ExtDefinitionChanged(DomainEvent.newEventId(), code, clock.instant(), code, version, status));
+        events.publishEvent(new ExtDefinitionChanged(
+                DomainEvent.newEventId(), code, clock.instant(), code, version, status, BizCoded.NONE));
     }
 
     private void requireStatus(ExtDefinitionRow r, String status) {

@@ -437,7 +437,7 @@ class SupplierWarehouseIntegrationTest {
                 .query(Long.class)
                 .single();
         assertThatThrownBy(() -> stockApi.restore(new StockApi.RestoreCommand(
-                        "AS-S1-" + tag, dropshipOrder, itemId, supplierWh, Quantity.of(1), true)))
+                        "AS-S1-" + tag, dropshipOrder, itemId, supplierWh, Quantity.of(1), true, "self.vsmall.2c")))
                 .isInstanceOfSatisfying(
                         BizException.class,
                         e -> assertThat(e.code()).isEqualTo(InventoryError.INV_SUPPLIER_WAREHOUSE_RESTORE.code()));

@@ -230,7 +230,8 @@ public class RecallNoticeService implements TradeRecallApi {
                 recall ? "PRODUCT_RECALL" : "PRODUCT_BLOCKED",
                 recall ? t.recallNo : null,
                 recall ? t.remedy : null,
-                recall ? t.title : null));
+                recall ? t.title : null,
+                n.bizCode));
     }
 
     @Override

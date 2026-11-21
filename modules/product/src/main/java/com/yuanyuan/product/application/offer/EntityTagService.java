@@ -2,6 +2,7 @@ package com.yuanyuan.product.application.offer;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.DomainEvent;
@@ -573,7 +574,8 @@ public class EntityTagService implements EntityTagApi {
                 String.valueOf(entityId),
                 code,
                 value,
-                op));
+                op,
+                BizCoded.NONE));
     }
 
     private TagRuleView ruleView(TagRuleRow r) {

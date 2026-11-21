@@ -1,5 +1,6 @@
 package com.yuanyuan.events.promotion;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import java.math.BigDecimal;
@@ -30,44 +31,14 @@ public record CouponIssued(
         Instant validTo,
         boolean sendNotice,
         String reason,
-        String refNo)
-        implements DomainEvent {
+        String refNo,
+        String bizCode)
+        implements DomainEvent, BizCoded {
+    /** 券是买家资产，按券不按订单，业务身份恒为空串（退款补发 REFUND_REISSUE 关联的售后单见 refNo；发布方传 {@link BizCoded#NONE}；平台 SPI A9，platform-spi #74）；紧凑构造器把 null 归一为空串。 */
+    public CouponIssued {
+        bizCode = bizCode == null ? "" : bizCode;
+    }
 
     /** 赔付券部分退款补发（营销 onRefund，批次 REISSUE:{售后单号}:{原券 id}）：通知发退款场景专用的交易类模板。 */
     public static final String REFUND_REISSUE = "REFUND_REISSUE";
-
-    /** 切片 D2 之前的构造器（无发券原因），保持源码兼容。 */
-    public CouponIssued(
-            String eventId,
-            String bizNo,
-            Instant occurredAt,
-            long couponId,
-            long templateId,
-            long buyerId,
-            String source,
-            String purpose,
-            String name,
-            Money faceValue,
-            BigDecimal percentOff,
-            Money threshold,
-            Instant validTo,
-            boolean sendNotice) {
-        this(
-                eventId,
-                bizNo,
-                occurredAt,
-                couponId,
-                templateId,
-                buyerId,
-                source,
-                purpose,
-                name,
-                faceValue,
-                percentOff,
-                threshold,
-                validTo,
-                sendNotice,
-                null,
-                null);
-    }
 }

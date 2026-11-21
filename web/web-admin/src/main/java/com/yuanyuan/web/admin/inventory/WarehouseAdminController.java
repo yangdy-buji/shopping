@@ -1,5 +1,6 @@
 package com.yuanyuan.web.admin.inventory;
 
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.PageQuery;
@@ -13,6 +14,7 @@ import com.yuanyuan.inventory.api.WarehouseAdminApi;
 import com.yuanyuan.inventory.api.WarehouseAdminApi.AddressDto;
 import com.yuanyuan.inventory.api.WarehouseAdminApi.SaveWarehouseCommand;
 import com.yuanyuan.merchant.api.MerchantApi;
+import com.yuanyuan.trade.api.OrderBizCodeQueryApi;
 import com.yuanyuan.user.api.AuditApi;
 import com.yuanyuan.user.api.Permissions;
 import io.swagger.v3.oas.annotations.Operation;
@@ -57,12 +59,19 @@ class WarehouseAdminController {
     private final StockApi stock;
     private final AuditApi audit;
     private final TransactionTemplate tx;
+    private final OrderBizCodeQueryApi orderBizCodes;
 
-    WarehouseAdminController(WarehouseAdminApi warehouses, StockApi stock, AuditApi audit, TransactionTemplate tx) {
+    WarehouseAdminController(
+            WarehouseAdminApi warehouses,
+            StockApi stock,
+            AuditApi audit,
+            TransactionTemplate tx,
+            OrderBizCodeQueryApi orderBizCodes) {
         this.warehouses = warehouses;
         this.stock = stock;
         this.audit = audit;
         this.tx = tx;
+        this.orderBizCodes = orderBizCodes;
     }
 
     // ---------------------------------------------------------------- DTO
@@ -456,7 +465,9 @@ class WarehouseAdminController {
                 InventoryAdminController.id(req.toWarehouseId()),
                 req.quantity() == null || req.quantity().isBlank() ? null : quantity(req.quantity()),
                 req.reason(),
-                operator);
+                operator,
+                // 子单业务身份由调用方带入（库存不依赖交易），写入 AllocationReallocated（平台 SPI A9，platform-spi #71）
+                orderBizCodes.bizCodesByOrderNos(List.of(req.orderNo())).getOrDefault(req.orderNo(), BizCoded.NONE));
         StockApi.AllocationView v = tx.execute(s -> {
             StockApi.AllocationView view = stock.reallocate(cmd);
             Map<String, Object> detail = new LinkedHashMap<>();

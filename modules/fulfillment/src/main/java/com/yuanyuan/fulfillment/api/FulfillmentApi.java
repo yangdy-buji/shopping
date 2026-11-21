@@ -483,7 +483,17 @@ public interface FulfillmentApi {
             Money fee,
             Instant expiresAt) {}
 
-    record TrackReturnCommand(String aftersaleNo, String carrierCode, String trackingNo) {}
+    /**
+     * 买家自寄退货登记运单。
+     *
+     * @param bizCode 原子单业务身份（售后单上的 biz_code），写入退货包裹 package.biz_code，退货件事件从包裹取值；
+     *     缺失为空串（平台 SPI A9，platform-spi #72）
+     */
+    record TrackReturnCommand(String aftersaleNo, String carrierCode, String trackingNo, String bizCode) {
+        public TrackReturnCommand {
+            bizCode = bizCode == null ? "" : bizCode;
+        }
+    }
 
     /** @param claimStatus FILED / PAID / DENIED */
     record ClaimCommand(String packageNo, String claimStatus, Money claimAmount, long operatorId) {}

@@ -62,7 +62,8 @@ class CogsPostingRulesTest {
                 BigDecimal.ONE,
                 cost == null ? null : new BigDecimal(cost),
                 cost == null ? null : Money.usd(cost),
-                resellable);
+                resellable,
+                "self.vsmall.2c");
     }
 
     @Test

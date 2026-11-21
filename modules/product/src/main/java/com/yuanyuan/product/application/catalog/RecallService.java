@@ -2,6 +2,7 @@ package com.yuanyuan.product.application.catalog;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.yuanyuan.common.BizCoded;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.PageQuery;
@@ -130,7 +131,8 @@ class RecallService implements ProductRecallApi {
                 offerIds,
                 r.remedy,
                 r.title,
-                r.noticeUrl));
+                r.noticeUrl,
+                BizCoded.NONE));
         return id;
     }
 
