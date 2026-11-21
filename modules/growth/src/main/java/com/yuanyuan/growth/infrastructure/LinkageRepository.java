@@ -262,9 +262,11 @@ public class LinkageRepository {
             String productIdsJson) {}
 
     /**
-     * 报表的变体：在 {@code publishedBefore} 之前已发布的，或 utm_content 在给定集合里的（区间内有流量）；可按活动、平台、商品过滤。
+     * 报表的变体：在 [{@code publishedFrom}, {@code publishedBefore}) 内发布的，或 utm_content 在给定集合里的（区间内有流量）；可按活动、平台、
+     * 商品过滤。
      */
     public List<ReportVariant> reportVariants(
+            LocalDateTime publishedFrom,
             LocalDateTime publishedBefore,
             Collection<String> contents,
             Long campaignId,
@@ -275,7 +277,7 @@ public class LinkageRepository {
                 "SELECT v.id AS variant_id, v.post_id, v.platform, v.account_id, v.utm_content, v.publish_status, v.published_at,"
                         + " v.external_url, p.title, p.topic, p.status AS post_status, p.campaign_id,"
                         + " CAST(p.product_ids AS CHAR) AS product_ids_json"
-                        + " FROM grw_post_variant v JOIN grw_post p ON p.id = v.post_id WHERE ((v.published_at IS NOT NULL"
+                        + " FROM grw_post_variant v JOIN grw_post p ON p.id = v.post_id WHERE ((v.published_at >= :from"
                         + " AND v.published_at < :before)");
         if (!contents.isEmpty()) {
             sql.append(" OR v.utm_content IN (:contents)");
@@ -291,8 +293,10 @@ public class LinkageRepository {
             sql.append(" AND JSON_CONTAINS(p.product_ids, CAST(:pid AS JSON))");
         }
         sql.append(" ORDER BY v.post_id DESC, v.id LIMIT :lim");
-        JdbcClient.StatementSpec spec =
-                jdbc.sql(sql.toString()).param("before", publishedBefore).param("lim", limit);
+        JdbcClient.StatementSpec spec = jdbc.sql(sql.toString())
+                .param("from", publishedFrom)
+                .param("before", publishedBefore)
+                .param("lim", limit);
         if (!contents.isEmpty()) {
             spec = spec.param("contents", contents);
         }

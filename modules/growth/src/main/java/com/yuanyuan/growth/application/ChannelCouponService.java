@@ -189,6 +189,9 @@ class ChannelCouponService implements ChannelCouponApi {
         String batchNo = batchNo(v.id());
         List<String> codes = promotion.listBatchCodes(SELLER_ID, batchNo);
         for (int attempt = 0; codes.isEmpty(); attempt++) {
+            if (attempt > 3) {
+                throw new IllegalStateException("promotion did not return the code of batch " + batchNo);
+            }
             try {
                 promotion.generateCodes(new GenerateCodesCommand(
                         batchNo,

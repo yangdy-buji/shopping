@@ -94,7 +94,8 @@ class BioService implements BioApi, BioAdminApi {
     @Override
     public BioPage entries(String handle) {
         String h = normalizeHandle(handle);
-        if (!settings.bioEnabled()) {
+        boolean invalidHandle = handle != null && !handle.isBlank() && h == null;
+        if (!settings.bioEnabled() || invalidHandle) {
             return new BioPage(h, null, List.of());
         }
         List<AccountRow> accounts = growth.listAccounts().stream()

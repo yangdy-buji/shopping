@@ -25,6 +25,8 @@ import com.yuanyuan.config.application.DbFeatureFlags;
 import com.yuanyuan.events.inventory.StockChanged;
 import com.yuanyuan.events.product.OfferChangeType;
 import com.yuanyuan.events.product.OfferChanged;
+import com.yuanyuan.events.supply.SupplierCostChanged;
+import com.yuanyuan.events.supply.SupplierProductDelisted;
 import com.yuanyuan.growth.api.BioAdminApi;
 import com.yuanyuan.growth.api.BioApi;
 import com.yuanyuan.growth.api.BioApi.BioLink;
@@ -117,6 +119,7 @@ import org.testcontainers.mysql.MySQLContainer;
  *   <li>{@code delistPausesScheduledPosts}（主计划验收）：商品下架 → 其排期帖 PAUSED、未执行的发布任务撤出，另一个商品的帖子不受影响；
  *       重新上架 → 恢复建议（工作台待办）、帖子仍 PAUSED；运营重新排期后任务按当前版本写回；
  *   <li>{@code outOfStockPausesToo}：无货（StockChanged.inStock = false）同样暂停；同商品还有在售可售的 offer 时不暂停；
+ *   <li>{@code supplyCostPauseAndSupplierDelistPauseToo}：供应链成本暂停、供应商下架（offer 仍在售）直接暂停；成本回落给恢复建议；
  *   <li>{@code reportShowsClicksOrdersRevenuePerPost}（主计划验收）：两个变体各自的短链点击与带对应 utm_content 的已支付订单 → 报表每个帖子的
  *       点击、订单、销售额与 analytics 直接查询一致，曝光取平台指标最新一天；
  *   <li>{@code channelCouponCreatedOnce}：重复生成只一个码、写进文案；码总次数 200、模板每人限 1；同一买家第二次兑换被营销拒绝；兑换归到帖子；
@@ -200,6 +203,17 @@ class GrowthLinkageIntegrationTest {
                 when(o.productId()).thenReturn(pid);
                 when(o.giftOnly()).thenReturn(false);
                 return List.of(o);
+            });
+            when(m.batchGetOfferSnapshot(anyList())).thenAnswer(inv -> {
+                List<Long> offers = inv.getArgument(0);
+                return offers.stream()
+                        .map(id -> {
+                            OfferSnapshotView o = mock(OfferSnapshotView.class);
+                            when(o.offerId()).thenReturn(id);
+                            when(o.productId()).thenReturn(id - 100_000L);
+                            return o;
+                        })
+                        .toList();
             });
             return m;
         }
@@ -457,6 +471,65 @@ class GrowthLinkageIntegrationTest {
         assertThat(posts.get(q.postId()).status()).isEqualTo(PostStatus.SCHEDULED);
     }
 
+    @Test
+    void supplyCostPauseAndSupplierDelistPauseToo() {
+        // 供应链的成本暂停与供应商下架在一期不会让 offer 下架（没有消费方），引流直接按 offerIds 对应的商品暂停
+        long e = product();
+        PostView p = approved(e, Map.of(Platform.FACEBOOK, account(Platform.FACEBOOK, false)));
+        String paused = DomainEvent.newEventId();
+        publish(new SupplierCostChanged(
+                paused,
+                "ext-v1",
+                Instant.now(),
+                9L,
+                91L,
+                "ext-v1",
+                Money.usd("5.00"),
+                Money.usd("6.00"),
+                new BigDecimal("0.2"),
+                true,
+                List.of(offerOf(e)),
+                "dropship.self.vsmall.2c"));
+        awaitConsumed(paused);
+        PostView after = posts.get(p.postId());
+        assertThat(after.status()).isEqualTo(PostStatus.PAUSED);
+        assertThat(after.pauseReason()).isEqualTo("COST_PAUSED:" + e);
+        assertThat(tasks(p.postId(), "PENDING")).isZero();
+        // 成本回落（paused = false）且商品可售 → 建议重新排期
+        String back = DomainEvent.newEventId();
+        publish(new SupplierCostChanged(
+                back,
+                "ext-v1",
+                Instant.now(),
+                9L,
+                91L,
+                "ext-v1",
+                Money.usd("6.00"),
+                Money.usd("5.10"),
+                new BigDecimal("-0.15"),
+                false,
+                List.of(offerOf(e)),
+                "dropship.self.vsmall.2c"));
+        awaitConsumed(back);
+        assertThat(posts.get(p.postId()).resumeSuggestedAt()).isNotNull();
+
+        long f = product();
+        PostView q = approved(f, Map.of(Platform.FACEBOOK, account(Platform.FACEBOOK, false)));
+        String delisted = DomainEvent.newEventId();
+        publish(new SupplierProductDelisted(
+                delisted,
+                "ext-p1",
+                Instant.now(),
+                9L,
+                92L,
+                "ext-p1",
+                List.of("ext-v2"),
+                List.of(offerOf(f)),
+                "dropship.self.vsmall.2c"));
+        awaitConsumed(delisted);
+        assertThat(posts.get(q.postId()).pauseReason()).isEqualTo("SUPPLIER_DELISTED:" + f);
+    }
+
     // ---------------------------------------------------------------- 2. 帖子效果报表
 
     @Test
@@ -586,7 +659,7 @@ class GrowthLinkageIntegrationTest {
                 .filteredOn(c -> c.variantId() == fb.variantId())
                 .singleElement()
                 .satisfies(c -> assertThat(c.redemptions()).isEqualTo(1));
-        published(fb.variantId(), LocalDateTime.now(ZoneOffset.UTC).minusHours(1));
+        published(fb.variantId(), LocalDateTime.now(ZoneOffset.UTC).minusMinutes(1));
         LocalDate today = stats.today();
         assertThat(performance.byVariant(new PerformanceQuery(today, today, null, null, Platform.FACEBOOK, pid)))
                 .filteredOn(v -> v.variantId() == fb.variantId())

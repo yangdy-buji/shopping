@@ -128,6 +128,18 @@ class ProductFacts {
         return out;
     }
 
+    /** offer 对应的商品 id（去重，按入参顺序；查不到的 offer 跳过）。 */
+    List<Long> productsOfOffers(List<Long> offerIds) {
+        if (offerIds == null || offerIds.isEmpty()) {
+            return List.of();
+        }
+        LinkedHashSet<Long> out = new LinkedHashSet<>();
+        for (OfferSnapshotView o : offers.batchGetOfferSnapshot(List.copyOf(new LinkedHashSet<>(offerIds)))) {
+            out.add(o.productId());
+        }
+        return List.copyOf(out);
+    }
+
     private static BigDecimal nz(BigDecimal v) {
         return v == null ? BigDecimal.ZERO : v;
     }

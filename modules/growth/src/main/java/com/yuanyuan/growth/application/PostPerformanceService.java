@@ -73,9 +73,12 @@ class PostPerformanceService implements PostPerformanceApi {
                     new Traffic(r.clicks(), r.sessions(), r.orders(), r.revenue(), r.margin()),
                     PostPerformanceService::plus);
         }
+        LocalDateTime from =
+                LocalDateTime.ofInstant(q.from().atStartOfDay(BUSINESS_ZONE).toInstant(), ZoneOffset.UTC);
         LocalDateTime before = LocalDateTime.ofInstant(
                 q.to().plusDays(1).atStartOfDay(BUSINESS_ZONE).toInstant(), ZoneOffset.UTC);
         List<ReportVariant> vs = repo.reportVariants(
+                from,
                 before,
                 byContent.keySet(),
                 q.campaignId(),

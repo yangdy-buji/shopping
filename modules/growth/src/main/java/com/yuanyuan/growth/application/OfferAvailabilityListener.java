@@ -4,6 +4,8 @@ import com.yuanyuan.common.event.ConsumedEventGuard;
 import com.yuanyuan.events.inventory.StockChanged;
 import com.yuanyuan.events.product.OfferChangeType;
 import com.yuanyuan.events.product.OfferChanged;
+import com.yuanyuan.events.supply.SupplierCostChanged;
+import com.yuanyuan.events.supply.SupplierProductDelisted;
 import java.util.Set;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
@@ -16,7 +18,10 @@ import org.springframework.stereotype.Component;
  *   <li>OFF_SHELF / BANNED、{@code StockChanged.inStock = false} → {@link OfferPauseService#unavailable}（再按商品重判，确实不可售才暂停）；
  *   <li>ON_SHELF / UNBANNED、{@code inStock = true} → {@link OfferPauseService#available}（只建议重新排期，不自动恢复）。
  * </ul>
- * 「暂停售卖」没有专门的事件类型（待定 G4-1）：供应链成本上涨暂停表现为下架，可售数置 0 表现为无货，两条路径都覆盖。待审核 offer（productId 为空）跳过。
+ * 「暂停售卖」没有专门的事件类型（待定 G4-1，开工核对）：商品下架、禁售走 OfferChanged，可售数置 0（含供应链同步虚拟仓可售数）走
+ * StockChanged；供应链的成本上涨暂停（{@code SupplierCostChanged.paused}）与供应商下架（{@code SupplierProductDelisted}）在一期没有消费方、
+ * 不会让 offer 下架，所以这里也订阅这两个事件，按其 offerIds 对应的商品直接暂停（不按商品重判）；成本恢复（paused = false）按可售给建议。
+ * 待审核 offer（productId 为空）跳过。
  * 开关 {@code growth.offer-pause} 关闭时照常登记消费、不补算。
  */
 @Component
@@ -51,6 +56,36 @@ class OfferAvailabilityListener {
             pauses.unavailable(e.productId(), e.changeType().name());
         } else {
             pauses.available(e.productId());
+        }
+    }
+
+    @ApplicationModuleListener
+    void on(SupplierCostChanged e) {
+        if (e.offerIds() == null || e.offerIds().isEmpty()) {
+            return;
+        }
+        if (!guard.firstTime(e.eventId(), CONSUMER) || !settings.offerPauseEnabled()) {
+            return;
+        }
+        for (Long pid : pauses.productsOf(e.offerIds())) {
+            if (e.paused()) {
+                pauses.paused(pid, "COST_PAUSED");
+            } else {
+                pauses.available(pid);
+            }
+        }
+    }
+
+    @ApplicationModuleListener
+    void on(SupplierProductDelisted e) {
+        if (e.offerIds() == null || e.offerIds().isEmpty()) {
+            return;
+        }
+        if (!guard.firstTime(e.eventId(), CONSUMER) || !settings.offerPauseEnabled()) {
+            return;
+        }
+        for (Long pid : pauses.productsOf(e.offerIds())) {
+            pauses.paused(pid, "SUPPLIER_DELISTED");
         }
     }
 
