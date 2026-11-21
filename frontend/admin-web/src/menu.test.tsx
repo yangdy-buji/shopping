@@ -36,10 +36,15 @@ describe("filterMenu", () => {
     expect(both[1].children?.map((c) => c.path)).toEqual(["/analytics/traffic", "/analytics/short-links"]);
   });
 
-  it("shows 社媒帖子、社媒账号、引流活动 under 营销与导购 with growth:read (平台 SPI G2)", () => {
+  it("shows 社媒帖子、帖子效果、社媒账号、引流活动 under 营销与导购 with growth:read (平台 SPI G2、G4)", () => {
     const menu = filterMenu(MENU, new Set(["growth:read"]));
     expect(menu.map((m) => m.key)).toEqual(["dashboard", "merch"]);
-    expect(menu[1].children?.map((c) => c.path)).toEqual(["/growth/posts", "/growth/accounts", "/growth/campaigns"]);
+    expect(menu[1].children?.map((c) => c.path)).toEqual([
+      "/growth/posts",
+      "/growth/posts/performance",
+      "/growth/accounts",
+      "/growth/campaigns",
+    ]);
     expect(requiredPermission("/growth/posts/123")).toBe("growth:read");
   });
 
