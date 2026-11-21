@@ -41,6 +41,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>fulfillment</artifactId>
     </dependency>
+    <!-- 供应商下架 / 成本暂停联动 offer：成本暂停开运营工单（SupplyExceptionApi.reportCostPause；平台 SPI S10，platform-spi #317） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>supply</artifactId>
+    </dependency>
     <!-- 评价的隐私处理器回执（PrivacyTaskApi）与法律保留判断（LegalHoldApi）；迭代 5 切片 5B，变更 iteration-5 #47 -->
     <dependency>
       <groupId>com.yuanyuan</groupId>

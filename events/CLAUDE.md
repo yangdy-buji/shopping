@@ -69,6 +69,7 @@
 
 ## 平台 SPI S6（2026-11-19，变更 platform-spi #380）
 - `events.aftersale.AftersaleRefunded`、`AftersaleReshipped` 在 `bizCode` 前追加 `String reasonCode`（售后单原因码，发布登记里的旧事件为空）；供应链订阅二者生成索赔草稿（消费者 `supply.claim`）。供应链不调售后 api（会与履约 → 供应链成环），所以原因码放在事件上。
+- 商品订阅 `events.supply` 的 SupplierProductDelisted 与 SupplierCostChanged（paused = true；消费者 `product.supplier-offer-sync`，开关 supply.offer-sync；平台 SPI S10，platform-spi #317）：没有其他可售来源的 offer 下架，成本暂停经 `SupplyExceptionApi.reportCostPause` 开运营工单。两个事件签名未改，javadoc 的「一期无消费方」已更新。
 - 履约订阅 `events.supply` 的 PurchaseOrderCancelResolved、SupplierShipmentCreated、SupplierShipmentDelivered、PurchaseOrderFailed、PurchaseOrderDelayed（`SupplierEventListener`）。
 
 ## 平台 SPI 计划 G1（素材库，变更 platform-spi #703）

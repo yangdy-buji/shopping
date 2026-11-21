@@ -39,6 +39,8 @@ class SupplyExceptionService implements SupplyExceptionApi {
     private final PurchaseOrderWriter writer;
     private final CancelProcessor cancels;
     private final SupplierCalls calls;
+    private final SupplyExceptions opener;
+    private final SourceHold sourceHold;
     private final Clock clock;
     private final TransactionTemplate tx;
 
@@ -50,6 +52,8 @@ class SupplyExceptionService implements SupplyExceptionApi {
             PurchaseOrderWriter writer,
             CancelProcessor cancels,
             SupplierCalls calls,
+            SupplyExceptions opener,
+            SourceHold sourceHold,
             Clock clock,
             PlatformTransactionManager txm) {
         this.repo = repo;
@@ -59,6 +63,8 @@ class SupplyExceptionService implements SupplyExceptionApi {
         this.writer = writer;
         this.cancels = cancels;
         this.calls = calls;
+        this.opener = opener;
+        this.sourceHold = sourceHold;
         this.clock = clock;
         this.tx = new TransactionTemplate(txm);
     }
@@ -142,11 +148,53 @@ class SupplyExceptionService implements SupplyExceptionApi {
             }
             case SupplyExceptions.REF_INBOX -> inbox.reset(Long.parseLong(e.refId()), now);
             case SupplyExceptions.REF_CONNECTION -> suppliers.updateHealth(e.refId(), "UNKNOWN", null, now);
+            case REF_VARIANT -> {
+                // 成本暂停（S10）：恢复货源并立即按最近货源库存重算虚拟仓；offer 由运营重新上架
+                if (!COST_PAUSED.equals(e.type())) {
+                    throw new BizException(SupplyError.SUP_EXCEPTION_STATUS);
+                }
+                sourceHold.release(Long.parseLong(e.refId()), "release:" + e.id() + ":" + e.version());
+            }
             case SupplyExceptions.REF_CANCEL -> {
                 // 取消处理下一轮重新尝试（例如供应商刚开通了取消能力）
             }
             default -> throw new BizException(SupplyError.SUP_EXCEPTION_STATUS);
         }
+    }
+
+    @Override
+    public boolean reportCostPause(CostPauseReport r) {
+        StringBuilder d = new StringBuilder("cost ")
+                .append(plain(r.oldCost()))
+                .append(" -> ")
+                .append(plain(r.newCost()))
+                .append(' ')
+                .append(r.newCost() == null ? "" : r.newCost().currency().getCurrencyCode());
+        if (r.changeRatio() != null) {
+            d.append(" (+")
+                    .append(r.changeRatio()
+                            .movePointRight(2)
+                            .setScale(1, java.math.RoundingMode.HALF_UP)
+                            .toPlainString())
+                    .append("%)");
+        }
+        d.append("; source paused");
+        for (OfferCostImpact o : r.offers()) {
+            d.append("; offer ")
+                    .append(o.offerId())
+                    .append(": price ")
+                    .append(plain(o.currentPrice()))
+                    .append(", suggested ")
+                    .append(plain(o.suggestedPrice()))
+                    .append(o.offShelf() ? ", taken off shelf" : ", still on sale (other source)");
+        }
+        String detail = d.length() > 500 ? d.substring(0, 497) + "..." : d.toString();
+        return opener.open(
+                r.supplierId(), COST_PAUSED, REF_VARIANT, String.valueOf(r.sourceVariantId()), "COST_UP", detail);
+    }
+
+    private static String plain(com.yuanyuan.common.Money m) {
+        return m == null ? "-" : m.amount().toPlainString();
     }
 
     private void close(ExceptionRow e, ResolveCommand cmd) {

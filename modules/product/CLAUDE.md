@@ -203,3 +203,8 @@ category、attribute、attribute_value、category_attribute、brand、frontend_c
 - 规则类别新增 `RuleBook.CONTENT_REDLINE`（规则号 `redline.<类别>.<名>`）：只给 agent 内容红线检查器用；`scan()`（巡检）跳过，发品校验按类别取规则不读它——现有发品与巡检结果不变（`RuleBookContentRedlineTest`）。
 - `RuleBook.scanSpans(text, kinds)`（带位置；含 HEALTH_VERB 时按同句动词 + 疾病词）、`defines(kind)`；api `ContentRuleScanApi`（scan、defines、ruleVersion），实现 `application/listing/ContentRuleScanService`（读 `ComplianceRuleBook` 快照）。调用方 agent。
 - 迁移 V202612229346：以已发布版本为底发布新版本（+9 条红线规则，与 agent `ContentRedLines.builtin()` 相同）。
+
+## 供应商下架 / 成本暂停联动 offer（平台 SPI 计划 S10，变更 platform-spi #317、#318）
+- `application/offer/SupplierOfferSyncListener`（消费者 `product.supplier-offer-sync`，`ConsumedEventGuard`；开关 `supply.offer-sync` 关闭或 offerIds 为空时在登记前返回）订阅 `events.supply.SupplierProductDelisted` 与 `SupplierCostChanged(paused = true)`：供应链已在同一收件事务里把该货源对应的虚拟仓清零（同仓有备用绑定时按备用货源重算）；按 `StockQueryApi.batchGetStock(..).inStock` 判定还有没有其他可售来源——有则不动，没有则 `OfferShelfService.offShelfBySystem(offerId, reason)` 下架（`offer.off_shelf_reason` = SUPPLIER_DELISTED / SUPPLIER_COST_PAUSED，V202612229391；清 publish_intent；`putOnShelf` 清空原因码）。成本暂停再经 `supply.api.SupplyExceptionApi.reportCostPause` 开 COST_PAUSED 工单（现价、建议价 = 现价 × 新成本 ÷ 旧成本向上取到 .99、是否已下架）。恢复不自动上架。
+- 依赖新增 `supply :: api`（pom 与 `allowedDependencies`；supply 不依赖 product，不成环）。
+- 测试：`application/offer/SupplierOfferSyncListenerTest`（建议价）；app `SupplierOfferSyncIntegrationTest`。

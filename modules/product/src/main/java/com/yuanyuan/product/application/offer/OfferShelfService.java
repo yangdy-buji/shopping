@@ -237,13 +237,15 @@ public class OfferShelfService {
                 w -> w.set("status", OfferStatus.ON_SHELF.name())
                         .set("on_shelf_at", now)
                         .set(first, "first_on_shelf_at", now)
-                        .set("publish_intent", false));
+                        .set("publish_intent", false)
+                        .set("off_shelf_reason", null));
         o.status = OfferStatus.ON_SHELF.name();
         o.onShelfAt = now;
         if (first) {
             o.firstOnShelfAt = now;
         }
         o.publishIntent = false;
+        o.offShelfReason = null;
         emit(o, OfferChangeType.ON_SHELF, Set.of());
     }
 
@@ -300,6 +302,31 @@ public class OfferShelfService {
         update(o, w -> w.set("status", OfferStatus.OFF_SHELF.name()).set("publish_intent", false));
         o.status = OfferStatus.OFF_SHELF.name();
         emit(o, OfferChangeType.OFF_SHELF, Set.of());
+    }
+
+    /**
+     * 系统下架并记原因码（平台 SPI S10：供应商下架 SUPPLIER_DELISTED、成本暂停 SUPPLIER_COST_PAUSED）：只下架在售的，清 publish_intent（之后不会被
+     * 价格、库存事件自动上架）；恢复由运营沿 {@link #onShelf} 重新上架（前置条件照旧判定），上架时清空原因码。
+     *
+     * @return 本次是否下架
+     */
+    @Transactional
+    public boolean offShelfBySystem(long offerId, String reasonCode) {
+        OfferRow o = offers.selectById(offerId);
+        if (o == null || !OfferStatus.ON_SHELF.name().equals(o.status)) {
+            return false;
+        }
+        OfferRules.requireCanOffShelf(OfferStatus.valueOf(o.status));
+        update(
+                o,
+                w -> w.set("status", OfferStatus.OFF_SHELF.name())
+                        .set("publish_intent", false)
+                        .set("off_shelf_reason", reasonCode));
+        o.status = OfferStatus.OFF_SHELF.name();
+        o.publishIntent = false;
+        o.offShelfReason = reasonCode;
+        emit(o, OfferChangeType.OFF_SHELF, Set.of());
+        return true;
     }
 
     /** 产品停产：在售 offer 自动下架。 */

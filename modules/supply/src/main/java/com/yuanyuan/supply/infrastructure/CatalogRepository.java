@@ -376,7 +376,8 @@ public class CatalogRepository {
                         VALUES (:id, :sup, :offer, :product, :var, :pack, :prio, :wh, :cap, 1, 0, :op, :op, :now, :now)
                         ON DUPLICATE KEY UPDATE product_id = VALUES(product_id), pack_qty = VALUES(pack_qty),
                           priority = VALUES(priority), warehouse_id = VALUES(warehouse_id), stock_cap = VALUES(stock_cap),
-                          active = 1, version = version + 1, updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)""")
+                          active = 1, hold_reason = NULL, held_at = NULL, version = version + 1,
+                          updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)""")
                 .param("id", r.id())
                 .param("sup", r.supplierId())
                 .param("offer", r.offerId())
@@ -435,6 +436,80 @@ public class CatalogRepository {
                 .param(variantId)
                 .query(CatalogRepository::binding)
                 .list();
+    }
+
+    // ---------------------------------------------------------------- 货源暂停（平台 SPI S10，platform-spi #317）
+
+    /** 暂停变体的启用绑定（已暂停的不动）。@return 本次新暂停的绑定 */
+    public List<BindingRow> holdBindingsOfVariant(long variantId, String reason, Instant now) {
+        List<BindingRow> targets = jdbc.sql("SELECT " + BINDING_COLS + " FROM supply_sku_binding"
+                        + " WHERE source_variant_id = ? AND active = 1 AND hold_reason IS NULL ORDER BY id FOR UPDATE")
+                .param(variantId)
+                .query(CatalogRepository::binding)
+                .list();
+        for (BindingRow b : targets) {
+            jdbc.sql("UPDATE supply_sku_binding SET hold_reason = ?, held_at = ?, version = version + 1, updated_at = ?"
+                            + " WHERE id = ? AND hold_reason IS NULL")
+                    .params(reason, utc(now), utc(now), b.id())
+                    .update();
+        }
+        return targets;
+    }
+
+    /** 解除变体绑定的暂停。@return 被解除的绑定（解除前的行） */
+    public List<BindingRow> releaseBindingsOfVariant(long variantId, Instant now) {
+        List<BindingRow> targets = jdbc.sql("SELECT " + BINDING_COLS + " FROM supply_sku_binding"
+                        + " WHERE source_variant_id = ? AND hold_reason IS NOT NULL ORDER BY id FOR UPDATE")
+                .param(variantId)
+                .query(CatalogRepository::binding)
+                .list();
+        for (BindingRow b : targets) {
+            jdbc.sql("UPDATE supply_sku_binding SET hold_reason = NULL, held_at = NULL, version = version + 1,"
+                            + " updated_at = ? WHERE id = ?")
+                    .params(utc(now), b.id())
+                    .update();
+        }
+        return targets;
+    }
+
+    /** 已暂停的绑定 id（库存同步跳过它们）。 */
+    public java.util.Set<Long> heldBindingIds(Collection<Long> bindingIds) {
+        if (bindingIds.isEmpty()) {
+            return java.util.Set.of();
+        }
+        return new java.util.HashSet<>(
+                jdbc.sql("SELECT id FROM supply_sku_binding WHERE id IN (:ids) AND hold_reason IS NOT NULL")
+                        .param("ids", bindingIds)
+                        .query(Long.class)
+                        .list());
+    }
+
+    /** 同一 offer、同一虚拟仓里仍可用的绑定（启用、未暂停、变体在售），按 priority、id。 */
+    public List<BindingRow> usableBindingsOf(long offerId, long warehouseId) {
+        return jdbc.sql(
+                        "SELECT b.id, b.supplier_id, b.offer_id, b.product_id, b.source_variant_id, b.pack_qty, b.priority,"
+                                + " b.warehouse_id, b.stock_cap, b.active, b.version"
+                                + " FROM supply_sku_binding b JOIN supply_source_variant v ON v.id = b.source_variant_id"
+                                + " WHERE b.offer_id = ? AND b.warehouse_id = ? AND b.active = 1 AND b.hold_reason IS NULL"
+                                + " AND v.status = 'ACTIVE' ORDER BY b.priority, b.id")
+                .params(offerId, warehouseId)
+                .query(CatalogRepository::binding)
+                .list();
+    }
+
+    /** 变体各仓库存最近的观测时间（清零或重算时观测时间不早于它，免得库存模块按旧报文丢弃）。 */
+    public Optional<Instant> latestStockObservedAt(Collection<Long> variantIds) {
+        if (variantIds.isEmpty()) {
+            return Optional.empty();
+        }
+        return jdbc
+                .sql("SELECT MAX(observed_at) AS latest FROM supply_source_stock WHERE source_variant_id IN (:ids)")
+                .param("ids", variantIds)
+                .query((rs, i) -> Optional.ofNullable(instant(rs, "latest")))
+                .list()
+                .stream()
+                .flatMap(Optional::stream)
+                .findFirst();
     }
 
     /** 某供应商启用的绑定及其变体外部 id（库存拉取用）。 */

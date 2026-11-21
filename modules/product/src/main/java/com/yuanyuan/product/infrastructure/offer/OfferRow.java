@@ -32,6 +32,9 @@ public class OfferRow {
     public String titleSuffix;
     public String status;
     public String banReason;
+    /** 系统下架原因码（S10：SUPPLIER_DELISTED / SUPPLIER_COST_PAUSED），上架时清空。 */
+    public String offShelfReason;
+
     public Long submissionId;
     public Boolean publishIntent;
     public String contentReviewStatus;

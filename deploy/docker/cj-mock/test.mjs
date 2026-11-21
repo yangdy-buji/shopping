@@ -253,3 +253,24 @@ test('freight surcharge: orders cost more than the quote until reset', async () 
   assert.equal((await ctl('DELETE', '/_mock/freight')).json.surcharge, '0.00');
   assert.equal((await placeUnpaid()).parent.paymentInformation.payableAmount, '12.24');
 });
+
+test('variant delist and price change push signed VARIANT webhooks', async () => {
+  received.length = 0;
+  const delist = await ctl('POST', '/_mock/variants/CJV-LAMP-B/delist');
+  assert.equal(delist.json.pid, 'CJP-LAMP-001');
+  const price = await ctl('POST', '/_mock/variants/CJV-LAMP-W/price', { price: 7.68 });
+  assert.equal(price.json.price, '7.68');
+  assert.equal((await ctl('POST', '/_mock/variants/CJV-NOPE/delist')).status, 404);
+  assert.equal((await ctl('POST', '/_mock/variants/CJV-LAMP-W/price', { price: 0 })).status, 400);
+  assert.equal(received.length, 2);
+  const [d, p] = received.map((r) => JSON.parse(r.raw.toString('utf8')));
+  assert.equal(d.type, 'VARIANT');
+  assert.equal(d.messageType, 'DELETE');
+  assert.deepEqual([d.params.pid, d.params.vid], ['CJP-LAMP-001', 'CJV-LAMP-B']);
+  assert.equal(p.messageType, 'UPDATE');
+  assert.equal(p.params.variantSellPrice, '7.68');
+  assert.equal(received[1].headers.sign, signWebhook(OPEN_ID, received[1].raw));
+  const variants = (await cj('GET', 'product/variant/query?pid=CJP-LAMP-001')).data;
+  assert.equal(variants.find((v) => v.vid === 'CJV-LAMP-W').variantSellPrice, '7.68');
+  await ctl('POST', '/_mock/variants/CJV-LAMP-W/price', { price: 6.4 });
+});
