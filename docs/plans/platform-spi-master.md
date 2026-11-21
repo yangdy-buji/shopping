@@ -337,14 +337,14 @@ B5、B6 结果（2026-11-17）：B5 合并后 bmf `mvn -B clean verify` 266 个�
 - **注意**：`Provider*`、`CredentialPoolLow` 与订单无关，留空并在 javadoc 写明；`WorkOrder*` 的单据 `service_work_order` 没有 `biz_code` 列，按 #66 经交易 api 按订单号取值（或由总控另定是否加列，加列需领迁移号）。做法按 #12（末尾追加、紧凑构造器 null → 空串、旧 JSON 夹具测试）。
 - **不做**：不加业务逻辑分支。
 
-#### A9 补齐剩余事件与包裹的 `bizCode`（用户 2026-11-20 决定；低优先级，12/18 冻结前；进行中）
+#### A9 补齐剩余事件与包裹的 `bizCode`（用户 2026-11-20 决定；低优先级，12/18 冻结前；已完成，PR #132）
 
 - **目标**：A8 留下的两个问题（platform-spi #69、#70）一并补齐：买家自寄退货件事件带原订单身份；`events/` 下其余事件全部带 `bizCode`。
 - **前置**：A8。
 - **范围**：#69：`package` 加 `biz_code` 列（领迁移号），售后在 `TrackReturnCommand` 带入原子单身份，退货件事件从包裹取值。#70：开工时全仓库扫一遍 `events/` 下仍未实现 `BizCoded` 的事件，列清单写进设计变更；与订单无关的按 #66 口径留空并在 javadoc 写明。
 - **做法**：同 #12（末尾追加、紧凑构造器 null → 空串、只有规范构造器、旧 JSON 夹具测试）；依赖方向按 a456 补充（库存、营销不调交易，由调用方经命令带入）。不加业务逻辑分支。
 - **验收**：清单内事件全部带 `bizCode`；`BizCodeConstructorGuardTest` 覆盖；集成测试覆盖买家自寄退货包裹事件带原订单身份；旧 JSON 夹具反序列化测试；现有断言不改；合并部署 dev 后 `reverse_flows.py`、`gap_flows.py` 结果与合并前一致，写进 handoff。
-- **结果**：见 platform-spi #71–#74。
+- **结果**：见 platform-spi #71–#75（#75：顺带修 `FulfillmentAftersaleBizCodeIntegrationTest` 轨迹用例的偶发失败）。
 
 ## 波次 2：运行时接入 shopping（已完成，2026-11-18）
 
