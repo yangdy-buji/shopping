@@ -11,7 +11,7 @@
 
 | 待定 | 决定 |
 |---|---|
-| W5-1 SDK 移出与切回开关 | **不把清理留到上线后。** M1–M4 不保留旧实现、不建 `*-legacy` 模块：直接替换，靠单测、集成测试、dev 演示与 staging 运行验证；上线前出问题就回退 PR 或热修。只有 M5 支付保留旧实现（`channel/channel-payment-legacy` + 开关 `spi.cutover.payment`），用于 staging 那一周的对比与回退；**清理任务 MC 提前到上线前**：staging 运行无异常后删除 legacy 模块与开关，在 12/18 冻结前合并，合并后验「依赖树里 stripe-java / JavaMail 为 0」。主计划里程碑「平台 classpath 上不再有渠道 SDK」口径不变，在冻结前达成。主计划 M5 原写的「保留切回开关直到上线后稳定两周」作废。**2026-11-21 用户决定**：系统未上线、风险可控，MC 不再等 staging 跑满一周（原 12/11–12/17），立即执行；依据是 M5 自 11-18 起在 dev 走新实现（`spi.cutover.payment` = 1），dev `fc5d320` 上 `payment_flows.py` 54 / 54、`gap_flows.py` 75 / 75、`reverse_flows.py` 46 / 46。上线前出问题用回退 PR 或热修，与 M1–M4 一致。MC 已完成（PR #{{MCPR}}，platform-spi #891–#896）。 |
+| W5-1 SDK 移出与切回开关 | **不把清理留到上线后。** M1–M4 不保留旧实现、不建 `*-legacy` 模块：直接替换，靠单测、集成测试、dev 演示与 staging 运行验证；上线前出问题就回退 PR 或热修。只有 M5 支付保留旧实现（`channel/channel-payment-legacy` + 开关 `spi.cutover.payment`），用于 staging 那一周的对比与回退；**清理任务 MC 提前到上线前**：staging 运行无异常后删除 legacy 模块与开关，在 12/18 冻结前合并，合并后验「依赖树里 stripe-java / JavaMail 为 0」。主计划里程碑「平台 classpath 上不再有渠道 SDK」口径不变，在冻结前达成。主计划 M5 原写的「保留切回开关直到上线后稳定两周」作废。**2026-11-21 用户决定**：系统未上线、风险可控，MC 不再等 staging 跑满一周（原 12/11–12/17），立即执行；依据是 M5 自 11-18 起在 dev 走新实现（`spi.cutover.payment` = 1），dev `fc5d320` 上 `payment_flows.py` 54 / 54、`gap_flows.py` 75 / 75、`reverse_flows.py` 46 / 46。上线前出问题用回退 PR 或热修，与 M1–M4 一致。MC 已完成（PR #149，platform-spi #891–#896）。 |
 | W5-2 按方法熔断、只读熔断状态、`.connection()` | 采纳方案 A，已补进主计划 R1 卡。 |
 | W5-3 `CredentialAccessor` / `TokenCache` | 采纳推荐，已补进主计划 R1 卡。 |
 | W5-4 集成测试拿包目录 | 采纳推荐，已补进主计划 R2 卡。 |
@@ -153,7 +153,7 @@ R5（TCK 基类、包依赖门禁）、R2（plugins/ 工程与镜像）、R1（S
 - **旧实现与切换开关**：
   - 旧实现搬进新 Maven 模块 `channel/channel-<能力>-legacy`，包 `com.yuanyuan.channel.<能力>.infrastructure.legacy`。这个包仍属于原 Modulith 模块的 infrastructure 层，因为 Modulith 按包划分，与 jar 无关；放在 `infrastructure` 下，是为了让 `ArchitectureRules` 第 32–49 行按 `channel.*.infrastructure..` 写的「web 模块不得访问」规则自动覆盖它，也符合仓库「模块内只分 api / domain / application / infrastructure」的约定。旧模块依赖原渠道模块；`app/pom.xml` 依赖旧模块。M2 只有一个桩，没有 SDK，所以不建旧模块，只把桩挪到 `infrastructure/legacy` 包。旧实现的 bean 用渠道模块里新增的限定注解 `@LegacyImpl` 标注，`<能力>CutoverRouter` 按这个注解拿到旧实现。
   - 开关用 `feature_flag`：`spi.cutover.<能力>`，1 走接入包，0 走旧实现。`DbFeatureFlags` 缓存 30 秒，所以最长 30 秒生效，不需要重启。迁移里预置为 **1**（理由与备选见待定 W5-7）。`DbFeatureFlags.TTL` 是 `static final`，测试里不能置 0：切换测试改完 `feature_flag` 后调用 `DbFeatureFlags.invalidate()`（已有的公开方法）立即生效；断言「30 秒内生效」的用例用 Awaitility 等待，不改 TTL。
-  - 旧实现保留到上线后稳定运行两周（不早于 2027-01-18）。之后由清理任务 MC 删除旧模块、开关与 `@LegacyImpl`，并做「依赖树为 0」的最终验收。（被「总控决定」W5-1 取代：只有 M5 建了旧模块；MC 按 2026-11-21 用户决定提前到 11-21 执行，PR #{{MCPR}}。）
+  - 旧实现保留到上线后稳定运行两周（不早于 2027-01-18）。之后由清理任务 MC 删除旧模块、开关与 `@LegacyImpl`，并做「依赖树为 0」的最终验收。（被「总控决定」W5-1 取代：只有 M5 建了旧模块；MC 按 2026-11-21 用户决定提前到 11-21 执行，PR #149。）
 - **切换安全的硬条件**：在途单据跨实现处理的前提是新旧两套用同一个 provider code、同一个外部账号、同样的幂等键与请求形态。每张有外部调用的卡都有一个「线格式对比测试」：用同一个录制服务器（JDK `HttpServer`；SMTP 用 `ScriptedSmtpServer`）分别跑旧实现与接入包，断言请求的方法、路径、幂等头、表单或 JSON 参数逐项相同。还有一个「切换测试」：用旧实现发起，翻开关后用新实现完成后续操作，再反方向走一遍。测试放在 `app/src/test/java/com/yuanyuan/spi/cutover/`，因为只有 app 同时有旧模块与包目录。
 - **业务身份**：渠道门面没有业务身份入参的，按 SPI 规范页「识别」一节取：
   - 有单据的，取单据上的 `biz_code`（A3–A6 新增）。
@@ -229,7 +229,7 @@ R5（TCK 基类、包依赖门禁）、R2（plugins/ 工程与镜像）、R1（S
 | 12/11–12/18 | staging 运行一周；按各卡「staging 观察项」每天看一次，结果记入 `docs/handoff.md` |
 | 12/18（周五） | 代码冻结。开关的生产取值写进「上线前配置」 |
 | 2027-01-04 | 上线 |
-| ≥ 2027-01-18 | ~~稳定两周后由总控决定是否派 MC 清理~~（作废：MC 先改到 12/18 冻结前，2026-11-21 用户决定再提前到 11-21，已完成，PR #{{MCPR}}） |
+| ≥ 2027-01-18 | ~~稳定两周后由总控决定是否派 MC 清理~~（作废：MC 先改到 12/18 冻结前，2026-11-21 用户决定再提前到 11-21，已完成，PR #149） |
 
 12/8 的判定：
 
@@ -788,7 +788,7 @@ R6 的「停用包」是降级，不是回退：停用后改走父身份或平�
      - **webhook**：切换前后到达的事件都按收件箱去重；两套实现用同一个密钥验签。
      - **对账**：按 provider 加日跑，与实现无关；`settlement_line` 的匹配键 `(provider, channel_ref, type)` 不变。
      - **熔断状态**：两套各有各的熔断（旧的在包装类里，新的在运行时）。切换后新路径的熔断从关闭开始计。切换不会把正在打开的熔断「带过去」，这是可接受的：切回通常就是因为新路径异常。
-     - **保留期**：开关和旧模块保留到上线后稳定运行两周（不早于 2027-01-18），由 MC 删除。在此之前，旧模块的单测与 `PaymentCutoverIntegrationTest` 的切回用例每次门禁都要跑。（作废：2026-11-21 MC 已删除旧模块与开关，PR #{{MCPR}}；切回用例随旧实现删除，与切换无关的 webhook 与熔断用例移到 `com.yuanyuan.spi.payment.PaymentChannelIntegrationTest`。）
+     - **保留期**：开关和旧模块保留到上线后稳定运行两周（不早于 2027-01-18），由 MC 删除。在此之前，旧模块的单测与 `PaymentCutoverIntegrationTest` 的切回用例每次门禁都要跑。（作废：2026-11-21 MC 已删除旧模块与开关，PR #149；切回用例随旧实现删除，与切换无关的 webhook 与熔断用例移到 `com.yuanyuan.spi.payment.PaymentChannelIntegrationTest`。）
   8. **身份与路由**：`ChannelRouter`（`provider_route`）只在「身份配置允许的提供方」里选。一期 `vsmall.2c` 允许 `[stripe, paypal]`，与现状等价。收银台可用支付方式的计算不变，见待定 M5-2。
   9. **线格式对比**：
      - Stripe 比较：建 PaymentIntent、服务端确认（ConfirmationToken）、用已保存的卡确认、部分退款、提交拒付证据、Balance Transactions 翻页、建 Customer、detach。逐项断言 method、path、`Idempotency-Key`、表单参数（含 `expand[]`、`metadata[...]`）。
@@ -853,7 +853,7 @@ R6 的「停用包」是降级，不是回退：停用后改走父身份或平�
   - 新增支付方式；
   - 改 `RefundEngine`、`DisputeProcessor` 等业务规则；
   - 改 `payment_webhook_inbox` 结构；
-  - 删除旧实现与开关（MC；原写上线后稳定两周，2026-11-21 用户决定提前，已完成，PR #{{MCPR}}）；
+  - 删除旧实现与开关（MC；原写上线后稳定两周，2026-11-21 用户决定提前，已完成，PR #149）；
   - 改收银台前端（`clientConfig` 的取值不变）。
 - **并行与冲突**：预开发与 M3、M4 并行（只碰新目录）。合并前变基，与 M2、M3 都改 `web/web-hook`（不同控制器）。`modules/payment` 只有本卡在本波次改，但与 A4 改同一批类：A4 必须先合并。根 `pom.xml` 的 `stripe-java.version` 留在 `dependencyManagement` 里，因为旧模块与接入包都用它。
 - **待定**：
@@ -928,4 +928,4 @@ R6 的「停用包」是降级，不是回退：停用后改走父身份或平�
 
   另外，ArchUnit 规则「平台类不引用 `com.stripe..`、`jakarta.mail..`」通过。M1 的 JavaMail 计数为 0 还取决于 M1-1 采用方案 A。
 
-  > **执行结果（2026-11-21，PR #{{MCPR}}，设计变更 platform-spi #891–#896）**：用户 2026-11-21 决定不等 staging 一周、立即做（见 W5-1）。M1–M4 按总控决定没有建旧模块与开关，所以 MC 只清理支付：删除 `channel/channel-payment-legacy`、`@LegacyImpl`、`PaymentCutoverConsistencyCheck`，`PaymentCutoverRouter` 改为 `PaymentProviderRegistry`；开关 `spi.cutover.payment` 由 `V202612229406` 标已停用（不删行、enabled 保持 1，回退到 MC 之前的镜像时仍走接入包）。与本节的差异：`domain.PaymentProvider` 是模块内部端口，保留不改名；旧 webhook 路径按 W5-9 保留为别名，不下线。验收：上面三条命令（stripe-java、angus、jakarta.mail）与 `grep -c 'com.stripe:stripe-java' app/target/dependency-tree.txt`、`unzip -l app/target/shop-app.jar | grep -c 'BOOT-INF/lib/stripe-java'` 均为 0；ArchUnit「平台类不引用 `com.stripe..`」去掉 legacy 豁免后通过；删除与保留的测试清单见 platform-spi #895。
+  > **执行结果（2026-11-21，PR #149，设计变更 platform-spi #891–#896）**：用户 2026-11-21 决定不等 staging 一周、立即做（见 W5-1）。M1–M4 按总控决定没有建旧模块与开关，所以 MC 只清理支付：删除 `channel/channel-payment-legacy`、`@LegacyImpl`、`PaymentCutoverConsistencyCheck`，`PaymentCutoverRouter` 改为 `PaymentProviderRegistry`；开关 `spi.cutover.payment` 由 `V202612229406` 标已停用（不删行、enabled 保持 1，回退到 MC 之前的镜像时仍走接入包）。与本节的差异：`domain.PaymentProvider` 是模块内部端口，保留不改名；旧 webhook 路径按 W5-9 保留为别名，不下线。验收：上面三条命令（stripe-java、angus、jakarta.mail）与 `grep -c 'com.stripe:stripe-java' app/target/dependency-tree.txt`、`unzip -l app/target/shop-app.jar | grep -c 'BOOT-INF/lib/stripe-java'` 均为 0；ArchUnit「平台类不引用 `com.stripe..`」去掉 legacy 豁免后通过；删除与保留的测试清单见 platform-spi #895。
