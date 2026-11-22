@@ -99,6 +99,7 @@ const workspace = (over: Record<string, unknown> = {}, previewOver: Record<strin
   listing: null,
   decidable: true,
   listingEnabled: true,
+  gatewayEnabled: true,
   ...over,
 });
 
@@ -211,6 +212,30 @@ describe("候选详情", () => {
     expect(list.hasAttribute("disabled")).toBe(true);
     expect(screen.getAllByText("一键上架未开启，只能观察 / 驳回").length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: /观\s*察/ }).hasAttribute("disabled")).toBe(false);
+  });
+
+  it("动作网关关闭时「通过并上架」置灰并提示（AGW，不绕过网关）", async () => {
+    renderDetail(
+      session(["selection:read", "selection:manage"]),
+      { method: "POST", path: `${BASE}/candidates/9001/price-check`, body: check("49.99", 0.4379) },
+      { path: `${BASE}/candidates/9001`, body: workspace({ gatewayEnabled: false }) },
+    );
+    await screen.findByDisplayValue("Adjustable Standing Desk");
+    const list = await screen.findByRole("button", { name: "通过并上架" });
+    expect(list.hasAttribute("disabled")).toBe(true);
+    expect(screen.getAllByText("动作网关未开启，「通过并上架」暂不可用").length).toBeGreaterThan(0);
+  });
+
+  it("已提交到「待我处理」时提示并链接到收件箱（AGW）", async () => {
+    renderDetail(
+      session(["selection:read", "selection:manage"]),
+      { method: "POST", path: `${BASE}/candidates/9001/price-check`, body: check("49.99", 0.4379) },
+      { path: `${BASE}/candidates/9001`, body: workspace({ decidable: false, pendingInboxItemId: "77" }) },
+    );
+    await screen.findByDisplayValue("Adjustable Standing Desk");
+    expect(screen.getAllByText("已提交到「待我处理」，等待批准").length).toBeGreaterThan(0);
+    expect(screen.getByRole("link", { name: "去处理" }).getAttribute("href")).toBe("/agent/inbox");
+    expect((await screen.findByRole("button", { name: "通过并上架" })).hasAttribute("disabled")).toBe(true);
   });
 
   it("通过并上架提交内容、售价、库存上限；类目要求合规申报时须先勾选确认", async () => {

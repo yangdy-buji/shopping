@@ -1,5 +1,7 @@
 package com.yuanyuan.selection.application;
 
+import com.yuanyuan.agent.api.ActionSubmitResult;
+import com.yuanyuan.agent.api.InboxApi;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.id.IdGenerator;
@@ -23,16 +25,13 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 /** {@link SelectionDecisionApi} 的实现（平台 SPI 计划 X3）：决策、工作台、草稿、改价试算与上架流程的入口。 */
 @Service
@@ -50,6 +49,8 @@ class DecisionService implements SelectionDecisionApi {
     private final ListingGuards guards;
     private final ListingDraftWriter drafts;
     private final ListingFlow flow;
+    private final ListingPublisher publisher;
+    private final GatewayLink gateway;
     private final IdGenerator ids;
     private final TransactionTemplate tx;
     private final JsonMapper json = JsonMapper.builder().build();
@@ -64,6 +65,8 @@ class DecisionService implements SelectionDecisionApi {
             ListingGuards guards,
             ListingDraftWriter drafts,
             ListingFlow flow,
+            ListingPublisher publisher,
+            GatewayLink gateway,
             IdGenerator ids,
             TransactionTemplate tx) {
         this.pipeline = pipeline;
@@ -75,6 +78,8 @@ class DecisionService implements SelectionDecisionApi {
         this.guards = guards;
         this.drafts = drafts;
         this.flow = flow;
+        this.publisher = publisher;
+        this.gateway = gateway;
         this.ids = ids;
         this.tx = tx;
     }
@@ -102,6 +107,9 @@ class DecisionService implements SelectionDecisionApi {
         Optional<DecisionRow> last = repo.latestDecision(candidateId);
         Optional<ListingRow> listing =
                 last.filter(d -> LIST.equals(d.decision())).flatMap(d -> repo.listing(d.id()));
+        Long pending = gateway.pending(ListingGuards.ACTION, DecisionTargets.candidate(candidateId))
+                .map(InboxApi.InboxItemView::id)
+                .orElse(null);
         return Optional.of(new CandidateWorkspace(
                 detail.get(),
                 evidence(c),
@@ -109,26 +117,17 @@ class DecisionService implements SelectionDecisionApi {
                 preview(c, topic.orElse(null), listing),
                 last.map(DecisionService::view).orElse(null),
                 listing.map(this::view).orElse(null),
-                decidable(c, last, listing),
-                listingEnabled()));
+                pending == null && decidable(c, last),
+                listingEnabled(),
+                gateway.enabled(),
+                pending));
     }
 
-    private boolean decidable(CandidateRow c, Optional<DecisionRow> last, Optional<ListingRow> listing) {
+    private boolean decidable(CandidateRow c, Optional<DecisionRow> last) {
         if (!"PASSED".equals(c.status())) {
             return false;
         }
-        return last.map(d -> !blocking(d, listing)).orElse(true);
-    }
-
-    /** 最近一次决定是否还在生效（上架中或已上架、观察期内、驳回后的抑制期内）。 */
-    private boolean blocking(DecisionRow d, Optional<ListingRow> listing) {
-        LocalDate today = selection.today();
-        return switch (d.decision()) {
-            case LIST -> listing.map(l -> !"ABORTED".equals(l.status())).orElse(true);
-            case WATCH -> d.watchUntil() != null && d.watchUntil().isAfter(today);
-            case REJECT -> !d.bizDate().isBefore(today.minusDays(pipelineSettings.suppressDays()));
-            default -> false;
-        };
+        return last.map(d -> !publisher.blocking(d)).orElse(true);
     }
 
     private List<EvidenceView> evidence(CandidateRow c) {
@@ -183,7 +182,7 @@ class DecisionService implements SelectionDecisionApi {
                 ? cost.path("shippingMaxDays").asInt()
                 : null;
         Money price = live.map(l -> Money.usd(l.price())).orElse(money(c.suggestedPrice()));
-        int stockCap = live.map(ListingRow::stockCap).orElse(settings.maxStockCap());
+        int stockCap = live.map(ListingRow::stockCap).orElse(guards.maxStockCap());
         return new ListingPreview(
                 content,
                 draft.source(),
@@ -193,7 +192,7 @@ class DecisionService implements SelectionDecisionApi {
                 draft.sourceImages(),
                 price,
                 stockCap,
-                settings.maxStockCap(),
+                guards.maxStockCap(),
                 null,
                 maxDays);
     }
@@ -258,6 +257,9 @@ class DecisionService implements SelectionDecisionApi {
             throw new BizException(SelectionError.SEL_DECISION_INVALID);
         }
         CandidateRow c = candidate(cmd.candidateId());
+        if (LIST.equals(decision)) {
+            return list(cmd);
+        }
         LocalDate today = selection.today();
         LocalDateTime now = now();
         if (REJECT.equals(decision)
@@ -265,13 +267,6 @@ class DecisionService implements SelectionDecisionApi {
                         || !REJECT_REASONS.contains(cmd.reasonCode())
                         || ("OTHER".equals(cmd.reasonCode()) && blank(cmd.note())))) {
             throw new BizException(SelectionError.SEL_REJECT_REASON_REQUIRED);
-        }
-        if (LIST.equals(decision)) {
-            if (!settings.enabled()) {
-                throw new BizException(SelectionError.SEL_LISTING_DISABLED);
-            }
-            TopicRow topic = pipeline.topic(c.topicId()).orElse(null);
-            guards.list(c, cmd.content(), allowedImages(c, topic), cmd.price(), cmd.stockCap(), today);
         }
         Optional<AiRunRow> report = pipeline.latestScore(c.id())
                 .map(ScoreRow::aiRunId)
@@ -290,95 +285,65 @@ class DecisionService implements SelectionDecisionApi {
                 REJECT.equals(decision) ? cmd.reasonCode() : null,
                 blank(cmd.note()) ? null : cmd.note().strip(),
                 aiRec,
-                LIST.equals(decision) ? overrides(c, cmd) : null,
+                null,
                 expectation,
                 WATCH.equals(decision) ? today.plusDays(settings.watchDays()) : null,
                 cmd.operatorId(),
                 now);
         tx.executeWithoutResult(s -> {
             repo.lockCandidate(c.id());
-            Optional<DecisionRow> last = repo.latestDecision(c.id());
-            if (last.isPresent()
-                    && blocking(
-                            last.get(),
-                            LIST.equals(last.get().decision())
-                                    ? repo.listing(last.get().id())
-                                    : Optional.empty())) {
+            if (publisher.blocked(c.id())) {
                 throw new BizException(SelectionError.SEL_ALREADY_DECIDED);
-            }
-            if (LIST.equals(decision) && repo.listDecisionsOn(today) >= settings.perDay()) {
-                throw new BizException(SelectionError.SEL_LISTING_DAILY_LIMIT);
             }
             repo.insertDecision(row);
             if (REJECT.equals(decision)) {
                 pipeline.suppressTopic(c.topicId(), today.plusDays(pipelineSettings.suppressDays()), now);
             }
-            if (LIST.equals(decision)) {
-                repo.insertListing(
-                        ids.nextId(),
-                        decisionId,
-                        c.id(),
-                        c.supplierId(),
-                        c.extProductId(),
-                        c.extVariantId(),
-                        json.writeValueAsString(cmd.content()),
-                        cmd.price().amount(),
-                        cmd.stockCap(),
-                        STEPS.getFirst(),
-                        cmd.operatorId(),
-                        now);
-                repo.insertSteps(decisionId, STEPS, now);
-            }
         });
-        ListingView listing = null;
-        if (LIST.equals(decision)) {
-            // 人工确认即执行（动作网关 N2 合并前）：同步跑到第一个等待或失败的步骤
-            flow.resume(decisionId, false);
-            listing = repo.listing(decisionId).map(this::view).orElse(null);
-        }
-        return new DecisionResult(view(row), listing);
+        return new DecisionResult(view(row), null);
     }
 
-    /** 人改过的内容（与草稿或缺省值不同的字段）、售价（与建议价不同时）、库存上限。 */
-    private String overrides(CandidateRow c, DecideCommand cmd) {
-        TopicRow topic = pipeline.topic(c.topicId()).orElse(null);
-        ListingContent draft = drafts.current(c, topic).content();
-        ListingContent mine = cmd.content();
-        ObjectNode o = json.createObjectNode();
-        if (!Objects.equals(draft.title(), mine.title())) {
-            o.put("title", mine.title());
+    /**
+     * 「通过并上架」（AGW）：先在这里跑一遍护栏（不过直接报错，不进收件箱），再经动作网关提交 {@code listing.publish}（来源 {@code USER:<员工 id>}）。
+     * L1 进「待我处理」，批准后由动作写决定并启动流程；策略为 L2 以上且在限额内时直接生效。网关关闭时 AGT_GATEWAY_DISABLED（按钮置灰），不绕过网关。
+     */
+    private DecisionResult list(DecideCommand cmd) {
+        ListingPublisher.Request req = new ListingPublisher.Request(
+                cmd.candidateId(),
+                cmd.content(),
+                cmd.price() == null ? null : cmd.price().amount(),
+                cmd.stockCap(),
+                cmd.operatorId());
+        publisher.check(req);
+        if (gateway.pending(ListingGuards.ACTION, DecisionTargets.candidate(cmd.candidateId()))
+                .isPresent()) {
+            throw new BizException(SelectionError.SEL_ALREADY_DECIDED);
         }
-        if (!draft.features().equals(mine.features())) {
-            mine.features().forEach(o.putArray("features")::add);
+        ActionSubmitResult r = gateway.submit(
+                ListingGuards.ACTION, DecisionTargets.candidate(cmd.candidateId()), req, cmd.operatorId());
+        if ("REJECTED".equals(r.status())) {
+            throw rejected(r.errors());
         }
-        if (!Objects.equals(draft.description(), mine.description())) {
-            o.put("description", mine.description());
+        GatewaySubmission submission = new GatewaySubmission(r.status(), r.inboxItemId(), r.errors());
+        if (!"EXECUTED".equals(r.status())) {
+            return new DecisionResult(null, null, submission);
         }
-        if (!draft.imageUrls().equals(mine.imageUrls())) {
-            mine.imageUrls().forEach(o.putArray("imageUrls")::add);
-        }
-        if (!Objects.equals(draft.categoryId(), mine.categoryId())) {
-            o.put("categoryId", String.valueOf(mine.categoryId()));
-        }
-        if (!draft.attributes().equals(mine.attributes())) {
-            ObjectNode a = o.putObject("attributes");
-            mine.attributes().forEach(a::put);
-        }
-        if (c.suggestedPrice() == null
-                || c.suggestedPrice().compareTo(cmd.price().amount()) != 0) {
-            o.put("price", cmd.price().amount().toPlainString());
-        }
-        o.put("stockCap", cmd.stockCap());
-        return json.writeValueAsString(o);
+        Optional<DecisionRow> d = repo.latestDecision(cmd.candidateId());
+        return new DecisionResult(
+                d.map(DecisionService::view).orElse(null),
+                d.flatMap(x -> repo.listing(x.id())).map(this::view).orElse(null),
+                submission);
     }
 
-    /** 可用的图片：草稿里的货源图片 + 候选主图。 */
-    private Set<String> allowedImages(CandidateRow c, TopicRow topic) {
-        Set<String> out = new LinkedHashSet<>(drafts.current(c, topic).sourceImages());
-        if (c.imageUrl() != null && !c.imageUrl().isBlank()) {
-            out.add(c.imageUrl());
+    /** 网关的校验原因码就是护栏的 SEL_ 错误码（动作 validate 由护栏异常转来）。 */
+    private static BizException rejected(List<String> errors) {
+        String first = errors == null || errors.isEmpty() ? "" : errors.getFirst();
+        for (SelectionError e : SelectionError.values()) {
+            if (e.code().equals(first)) {
+                return new BizException(e);
+            }
         }
-        return out;
+        return new BizException(SelectionError.SEL_DECISION_INVALID).withDetails(java.util.Map.of("errors", errors));
     }
 
     // ------------------------------------------------------------------ 上架进度
@@ -411,7 +376,8 @@ class DecisionService implements SelectionDecisionApi {
             }
             CandidateRow c = candidate(l.candidateId());
             guards.content(
-                    cmd.content(), allowedImages(c, pipeline.topic(c.topicId()).orElse(null)));
+                    cmd.content(),
+                    publisher.allowedImages(c, pipeline.topic(c.topicId()).orElse(null)));
             ListingContent before = flow.content(l);
             LocalDateTime now = now();
             repo.updateContent(l.decisionId(), json.writeValueAsString(cmd.content()), now);

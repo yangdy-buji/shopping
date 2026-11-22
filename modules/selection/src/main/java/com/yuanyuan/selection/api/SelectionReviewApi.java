@@ -53,6 +53,7 @@ public interface SelectionReviewApi {
      * @param guardCode 护栏改写原因（{@code SELECTION_REVIEW_GUARD.*}）
      * @param delistConditions 满足的下架条件（{@code SELECTION_REVIEW_CONDITION.*}）
      * @param imageOptions 调整主图时可选的商品图片
+     * @param pendingInboxItemId 已采纳下架、在「待我处理」里等批准的收件箱条目（AGW；没有为空）
      */
     record ReviewView(
             long reviewId,
@@ -84,7 +85,8 @@ public interface SelectionReviewApi {
             Instant actedAt,
             String outcomeLabel,
             List<String> imageOptions,
-            Instant createdAt) {}
+            Instant createdAt,
+            Long pendingInboxItemId) {}
 
     record Adjustments(String title, String imageHint, String priceHint) {}
 

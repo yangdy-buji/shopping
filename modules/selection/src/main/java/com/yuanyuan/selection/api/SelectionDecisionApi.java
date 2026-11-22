@@ -52,8 +52,9 @@ public interface SelectionDecisionApi {
     /**
      * 做决定。WATCH：{@code selection.watch-days} 天内不再出现在今日推荐；REJECT：必选原因（OTHER 须写说明），同一主题 {@code selection.suppress-days}
      * 天内不再推荐；LIST：开关 {@code selection.listing} 打开时，按护栏校验（毛利不低于底线、类目开放、候选通过硬过滤、库存上限不超过
-     * {@code selection.listing.max-stock-cap}、当日已上架数小于 {@code selection.listing.per-day}、内容齐全）后记决定并启动流程（同步跑到第一个
-     * 等待或失败的步骤）。同一候选已有进行中的决定时 {@code SEL_ALREADY_DECIDED}。
+     * 动作策略 {@code maxStockCap}、当日已上架数小于策略 {@code perDay}、内容齐全）后经动作网关提交 {@code listing.publish}（AGW）：L1 进「待我处理」，
+     * 批准后才记决定并启动流程（同步跑到第一个等待或失败的步骤）；网关关闭时 {@code AGT_GATEWAY_DISABLED}。同一候选已有进行中的决定时
+     * {@code SEL_ALREADY_DECIDED}。
      */
     DecisionResult decide(DecideCommand cmd);
 
@@ -207,6 +208,8 @@ public interface SelectionDecisionApi {
     /**
      * @param decidable 现在能否做决定（没有进行中的上架、不在观察期、候选通过硬过滤）
      * @param listingEnabled 开关 selection.enabled 与 selection.listing 都打开（否则只能观察 / 驳回）
+     * @param gatewayEnabled 动作网关开关 agent.gateway 打开（「通过并上架」经网关提交；关闭时按钮置灰，AGW）
+     * @param pendingInboxItemId 已提交「通过并上架」、在「待我处理」里等批准的条目（没有为空）
      */
     record CandidateWorkspace(
             CandidateDetailView detail,
@@ -216,7 +219,9 @@ public interface SelectionDecisionApi {
             DecisionView lastDecision,
             ListingView listing,
             boolean decidable,
-            boolean listingEnabled) {}
+            boolean listingEnabled,
+            boolean gatewayEnabled,
+            Long pendingInboxItemId) {}
 
     /**
      * @param decision LIST / WATCH / REJECT
@@ -235,7 +240,25 @@ public interface SelectionDecisionApi {
             Integer stockCap,
             long operatorId) {}
 
-    record DecisionResult(DecisionView decision, ListingView listing) {}
+    /**
+     * @param decision 生效的决定；「通过并上架」进了收件箱待批准时为空（批准后才写决定）
+     * @param listing 上架进度（同上）
+     * @param submission 「通过并上架」经动作网关的提交结果（观察 / 驳回为空）
+     */
+    record DecisionResult(DecisionView decision, ListingView listing, GatewaySubmission submission) {
+
+        public DecisionResult(DecisionView decision, ListingView listing) {
+            this(decision, listing, null);
+        }
+    }
+
+    /**
+     * 经动作网关的提交结果（平台 SPI 计划 AGW）。
+     *
+     * @param status PENDING（进了「待我处理」，批准后生效）/ EXECUTED（策略为 L2 以上、限额内直接生效）/ SUGGESTED / SHADOWED
+     * @param inboxItemId 收件箱条目 id
+     */
+    record GatewaySubmission(String status, Long inboxItemId, List<String> errors) {}
 
     /** @param content 可空：改上架内容后重进（只在发品提交被接受之前） */
     record RetryCommand(long decisionId, ListingContent content, long operatorId) {}

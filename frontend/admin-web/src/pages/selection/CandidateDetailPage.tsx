@@ -23,7 +23,7 @@ import {
   Typography,
 } from "antd";
 import { useRef, useState } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { t } from "../../i18n";
 import { useStaffSession } from "../../session";
 import {
@@ -477,8 +477,12 @@ function Workspace({ candidateId, ws, canManage }: { candidateId: string; ws: Ca
   const decide = async (body: DecideRequest, key: string) => {
     setBusy(key);
     try {
-      await selectionApi.decide(candidateId, body);
-      message.success(t("已提交：{{decision}}", { decision: DECISION[body.decision] ?? body.decision }));
+      const res = await selectionApi.decide(candidateId, body);
+      if (res.submission && res.submission.status !== "EXECUTED") {
+        message.success(t("已提交到「待我处理」，批准后开始上架"));
+      } else {
+        message.success(t("已提交：{{decision}}", { decision: DECISION[body.decision] ?? body.decision }));
+      }
       setRejecting(false);
       void refresh();
       void qc.invalidateQueries({ queryKey: ["selection-today"] });
@@ -516,7 +520,11 @@ function Workspace({ candidateId, ws, canManage }: { candidateId: string; ws: Ca
 
   const listBlocked = !ws.listingEnabled
     ? t("一键上架未开启，只能观察 / 驳回")
-    : !ws.decidable
+    : !ws.gatewayEnabled
+      ? t("动作网关未开启，「通过并上架」暂不可用")
+      : ws.pendingInboxItemId
+        ? t("已提交到「待我处理」，等待批准")
+        : !ws.decidable
       ? t("该候选已有进行中的决定或不能上架")
       : flags.length && !confirmed
         ? t("请先勾选合规确认")
@@ -534,6 +542,14 @@ function Workspace({ candidateId, ws, canManage }: { candidateId: string; ws: Ca
         {r && <Typography.Text type="secondary">{t("名次 {{rank}} · 综合分 {{score}}", { rank: r.rank, score: score(r.total) })}</Typography.Text>}
       </Space>
       {!ws.listingEnabled && <Alert type="info" showIcon message={t("一键上架未开启，只能观察 / 驳回")} />}
+      {ws.pendingInboxItemId && (
+        <Alert
+          type="info"
+          showIcon
+          message={t("已提交到「待我处理」，等待批准")}
+          action={<Link to="/agent/inbox">{t("去处理")}</Link>}
+        />
+      )}
       {ws.lastDecision && (
         <Alert
           type={ws.lastDecision.decision === "REJECT" ? "warning" : "info"}

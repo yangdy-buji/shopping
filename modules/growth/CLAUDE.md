@@ -15,7 +15,7 @@
 
 ## 关键规则
 - **发布队列只能由审核通过写入**：`PublishQueueWriter.enqueue` 的 SQL 条件核对帖子 APPROVED / SCHEDULED 且有审核人（否则 0 行 → GRW_NOT_APPROVED）；ArchUnit 规则限定只有 `PostReviewService` 调用。审核通过后再改帖子任何内容（创意或变体）→ 回到 DRAFT、撤出队列（PENDING 置 CANCELLED），须重新审核。
-- 审核：动作网关 N2 合并前，growth 自己的状态机 DRAFT → IN_REVIEW → APPROVED → SCHEDULED，审核权限 `growth:review`（人工审核即执行）。N2 合并后：「提交审核」改为 `ActionGatewayApi.submit(post.publish)`，`PostPublishAction`（本模块实现 `AgentAction`，总控决定 W4-2）的 execute 委托 `PostReviewService.approve`。
+- 审核：状态机 DRAFT → IN_REVIEW → APPROVED → SCHEDULED，审核权限 `growth:review`。AGW（platform-spi #539–#541）起经动作网关（`PostGatewayFlow`、`GrowthGateway`）：「提交审核」后提交 `post.publish`（`application/actions/PostPublishAction`，L1，对象 `post:<id>`，开关关闭 AGT_GATEWAY_DISABLED）；帖子页「审核通过」= 批准该收件箱条目（execute 委托 `PostReviewService.approveCurrent`），「驳回」同时驳回条目；恢复可售时规则提交 `post.resume`（L1，帖子页「重新排期」= 批准该条目）；`PublishFailureListener` 订阅 `PostPublishFailed` 提交 `post.variant.retry`（L0 只建议；升 L1 后批准 = `PostReviewService.retryVariant`）。
 - 自动检查（提交审核与审核通过时各一次，G3 发布前再跑）：红线与违禁词（agent `ContentGuardApi`）、价格（文案 $ 金额 = 引用商品某在售 offer 的当前售价或划线价）、在售与可售库存 ≥ `growth.stock.min-for-post`、平台限制、素材社媒授权（agent `AssetApi.usable`）、启用中的同平台账号。
 - AI：只经 agent `AiCompletionApi`；变量里商品与素材用短编号（P1 / A1），不放雪花 id（长数字会被个人信息守卫当成卡号）；AI 未开启、超预算、不可用或输出不合法 → 空白变体（aiStatus UNAVAILABLE / FALLBACK）。AI 调用在事务外。
 - 短链：每个变体在与变体同一事务里建一个（`ShortLinkAdminApi.create`，目标为买家站商品页或首页），`utm_content = pv_<变体 id 的 base36>`。
@@ -56,4 +56,4 @@
 - 测试：app `GrowthLinkageIntegrationTest`；buyer-web `src/app/bio/bio-page.test.tsx`、Playwright `e2e/bio.spec.ts`；admin-web `PostPerformancePage.test.tsx`、`BioPage.test.tsx`、`PostEditorLinkage.test.tsx`。
 
 ## 未做（交 N2 / X4 之后）
-动作网关审核、`post.publish` L1 策略与收件箱通知、恢复建议写收件箱（N2 合并后；现为工作台待办与人工确认即执行）；X4 / X1 接入 `PostPerformanceApi`（selection 侧）；ONE_TIME 批量券码；Pinterest 直连与可写凭证来源（G3-1）；按篇计费的月度预算（等统一计量 R7）；删帖回滚的后台入口；帖子效果与 bio 两页进左侧菜单（`menu.test.tsx` 精确断言，改须先报告）。
+在「待我处理」驳回 `post.publish` 后帖子仍为 IN_REVIEW（收件箱没有驳回事件，#544）；X4 / X1 接入 `PostPerformanceApi`（selection 侧）；ONE_TIME 批量券码；Pinterest 直连与可写凭证来源（G3-1）；按篇计费的月度预算（等统一计量 R7）；删帖回滚的后台入口；帖子效果与 bio 两页进左侧菜单（`menu.test.tsx` 精确断言，改须先报告）。

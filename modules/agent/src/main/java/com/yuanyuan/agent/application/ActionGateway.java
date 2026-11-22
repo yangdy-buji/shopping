@@ -107,6 +107,11 @@ class ActionGateway implements ActionGatewayApi {
         }
     }
 
+    @Override
+    public boolean enabled() {
+        return support.gatewayOn();
+    }
+
     /** 校验与试运行的结果 + 生效策略与降级。 */
     record Prepared(
             String inputJson,

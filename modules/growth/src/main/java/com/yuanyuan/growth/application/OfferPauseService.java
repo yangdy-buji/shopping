@@ -21,8 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
  * 排队中的变体置 PAUSED；执行中（RUNNING）的任务由执行器核对帖子状态后自行取消（G3 #746），已发出的不动；不改 version。
  * 一个 offer 下架不等于商品不可售（同商品可能还有别的在售 offer）：先按商品重判（{@link ProductFacts}：在售且可售库存 &gt; 0 视为可售），
  * 确实不可售才暂停；供应链的成本暂停与供应商下架（offer 仍在售）直接暂停。恢复：不自动恢复，引用商品全部在售且可售库存不低于
- * {@code growth.stock.min-for-post}（与重新排期时的检查同一门槛）时记 {@code resume_suggested_at}（工作台待办 GROWTH_RESUME_SUGGESTED，动作网关收件箱
- * N2 合并后改为收件箱建议），由运营一键重新排期（{@code PostAdminApi.resume}）。
+ * {@code growth.stock.min-for-post}（与重新排期时的检查同一门槛）时记 {@code resume_suggested_at}（工作台待办 GROWTH_RESUME_SUGGESTED），并在事务提交后
+ * 经动作网关提交 {@code post.resume}（AGW，L1 进「待我处理」）；运营在收件箱批准或在帖子页一键重新排期（{@code PostAdminApi.resume}，即批准该条目）。
  */
 @Service
 class OfferPauseService {
@@ -36,14 +36,21 @@ class OfferPauseService {
     private final ProductFacts facts;
     private final GrowthSettings settings;
     private final Clock clock;
+    private final PostGatewayFlow gateway;
 
     OfferPauseService(
-            GrowthRepository growth, LinkageRepository repo, ProductFacts facts, GrowthSettings settings, Clock clock) {
+            GrowthRepository growth,
+            LinkageRepository repo,
+            ProductFacts facts,
+            GrowthSettings settings,
+            Clock clock,
+            PostGatewayFlow gateway) {
         this.growth = growth;
         this.repo = repo;
         this.facts = facts;
         this.settings = settings;
         this.clock = clock;
+        this.gateway = gateway;
     }
 
     /** 商品侧不可售（下架、禁售、无货）：按商品重判后暂停。@return 被暂停的帖子数 */
@@ -103,6 +110,7 @@ class OfferPauseService {
             List<Long> pids = GrowthJson.longs(p.productIdsJson());
             if (pids.stream().allMatch(this::resumable) && repo.suggestResume(postId, now) == 1) {
                 n++;
+                gateway.suggestResume(postId);
                 log.info("帖子 {} 引用的商品已恢复可售，建议重新排期", postId);
             }
         }

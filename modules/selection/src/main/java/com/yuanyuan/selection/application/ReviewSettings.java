@@ -18,12 +18,17 @@ public class ReviewSettings {
 
     private static final Logger log = LoggerFactory.getLogger(ReviewSettings.class);
 
+    /** 复盘后改标题 / 主图的动作编码（策略 limits 的 perProductPerWeek 是每周上限）。 */
+    public static final String RETITLE = "listing.retitle";
+
     private final FeatureFlags flags;
     private final SysConfig config;
+    private final GatewayLink gateway;
 
-    ReviewSettings(FeatureFlags flags, SysConfig config) {
+    ReviewSettings(FeatureFlags flags, SysConfig config, GatewayLink gateway) {
         this.flags = flags;
         this.config = config;
+        this.gateway = gateway;
     }
 
     public boolean enabled() {
@@ -50,9 +55,12 @@ public class ReviewSettings {
         return out.isEmpty() ? List.of("PINTEREST") : out;
     }
 
-    /** 改标题 / 主图：每个商品每 7 天最多几次（listing.retitle 的 perProductPerWeek）。 */
+    /**
+     * 改标题 / 主图：每个商品每 7 天最多几次（AGW：动作 listing.retitle 策略 limits 的 perProductPerWeek，原 sys_config
+     * selection.review.retitle-per-week 已迁过去；缺省 1）。
+     */
     public int adjustPerWeek() {
-        return Math.max(0, intValue("selection.review.retitle-per-week", 1));
+        return gateway.limit(RETITLE, "perProductPerWeek", 1);
     }
 
     private int intValue(String key, int def) {

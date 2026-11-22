@@ -72,6 +72,11 @@ class ActionPolicyService implements ActionPolicyAdminApi {
     }
 
     @Override
+    public Map<String, BigDecimal> effectiveLimits(String actionCode, String bizCode) {
+        return resolve(actionCode, BizIdentity.of(bizCode)).policy().limits();
+    }
+
+    @Override
     public List<PolicyNodeView> tree(String actionCode) {
         support.action(actionCode);
         Map<String, PolicyRow> rows = repo.policies(actionCode);

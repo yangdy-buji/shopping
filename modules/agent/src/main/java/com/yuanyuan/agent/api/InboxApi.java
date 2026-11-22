@@ -17,6 +17,13 @@ public interface InboxApi {
     InboxItemView get(long itemId);
 
     /**
+     * 某个对象上待处理的条目（status = PENDING，新的在前；平台 SPI 计划 AGW）：业务页面显示「已提交、待批准」，或由业务页面的按钮直接批准对应条目。
+     *
+     * @param target 试运行给出的对象（如 {@code candidate:123}）
+     */
+    List<InboxItemView> pending(String actionCode, String target);
+
+    /**
      * 批准并执行（只限待批准的 PREPARED 条目；人批准时再校验一次）。
      *
      * @throws com.yuanyuan.common.BizException AGT_INBOX_ITEM_NOT_FOUND、AGT_INBOX_NOT_EXECUTABLE（只建议的条目）、

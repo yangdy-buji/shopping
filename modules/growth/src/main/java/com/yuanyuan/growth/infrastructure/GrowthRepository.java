@@ -381,6 +381,22 @@ public class GrowthRepository {
                 .update();
     }
 
+    /** 审核意见（审核中；不改版本，AGW：业务页面「审核通过」先记意见再批准收件箱条目）。 */
+    public int saveReviewNote(long id, String note, LocalDateTime now) {
+        return jdbc.sql("UPDATE grw_post SET review_note = ?, updated_at = ? WHERE id = ? AND status = 'IN_REVIEW'")
+                .params(note, now, id)
+                .update();
+    }
+
+    /** 重试发布失败的变体（AGW post.variant.retry）：已发布 / 失败的帖子回到排期中。 */
+    public int markRescheduledForRetry(long id, LocalDateTime now) {
+        return jdbc.sql(
+                        "UPDATE grw_post SET status = 'SCHEDULED', updated_at = ? WHERE id = ? AND status IN ('PUBLISHED','FAILED')"
+                                + " AND approved_by IS NOT NULL")
+                .params(now, id)
+                .update();
+    }
+
     public int markRejected(long id, int expectedVersion, String note, LocalDateTime now) {
         return jdbc.sql("UPDATE grw_post SET status = 'DRAFT', review_note = ?, version = version + 1, updated_at = ?"
                         + " WHERE id = ? AND version = ? AND status = 'IN_REVIEW'")
