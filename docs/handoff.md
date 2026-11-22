@@ -57,7 +57,8 @@
   - **待 CJ 沙箱账号到位后复演（用户待办）**：开通 CJ 沙箱账号 1 个（dev）、预发与生产各 1 个正式账号（每个 webhook 主题只能登记一个回调，预发账号每月需一笔小额交易防 `1600014` 停用）；复演步骤见 runbook，顺带实测 DISPUTE status 写法、ORDER 报文的 orderStatus 与订单 id 变化时是否带原 id、LOGISTIC 换运单号时是否带旧号、重复单号 `1603003` 的回显形态、`order/list` 能否按 orderNumber 查、缺货拦截的原因码。复演前只记「对 cj-mock 通过」。
   - 同时复演 X3 一键上架第 ③ 步之后（审核、绑定、设价、上架、买家站搜到）：dev 上 cj-mock 图片地址不可抓取，需 cj-mock 提供可抓取图片或用 CJ 沙箱（归档：X3、AGW）。
 - **Google Merchant Center**：feed 登记后按 wave3 K4 卡复演诊断页错误与警告数并记在这里；复演前只记「本地校验通过」（归档：K4；操作见三节 P1 Merchant Center 一行）。
-- **dev 待补跑（不依赖账号）**：M5 合并后 `oversell.py`、`iteration-5/paypal.py`、`iteration-3.py` 未在 dev 复跑（OTP 限频；`gap_flows.py`、`reverse_flows.py` 已由 A8、A9 跑过 75 / 75、46 / 46）。下一个排到 dev 演示的任务顺带跑（归档：M5）。
+- **波次末四个演示（2026-11-21，dev，日志 `~/.cache/shop-spi/logs/wave-end/`）**：`fc5d320`（AGW 合并后）上 `gap_flows.py --fast-label` **75 / 75**、`reverse_flows.py --fast-label` **46 / 46**、`payment_flows.py --fast-label` **54 / 54**；`a85ef04` 上 `oversell.py` **8 / 8**（该脚本不接受 `--fast-label`；门禁重段并行时 dev 后台接口 30 秒超时两次，改为经 `scripts/lib/gate-lock-wait.sh` 取门禁锁后跑，门禁会让行）。
+- **dev 待补跑（不依赖账号）**：`iteration-5/paypal.py`、`iteration-3.py` 在 M5 合并后未在 dev 复跑（OTP 限频）；MC 合并后随支付演示一起补（归档：M5）。
 - **S7 合并且会计答复后**：打开 `settlement.dropship-cost` 前在 dev 补记一次并核对试算平衡，结果写这里（wave3 S7 卡）。
 
 ### staging 观察项（12/11–12/17 每天看一次，记在这里）
