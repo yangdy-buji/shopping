@@ -1,6 +1,7 @@
-# staging 部署（一期 AWS 就绪前 staging 与 dev 同在开发机 Docker 上，按 compose 项目 shop-staging 隔离）。
+# staging 部署（一期 AWS 就绪前 staging 整套在服务器 vs 上，compose 项目 shop-staging；用户决定 2026-11-22，platform-spi #920）。
 # 节奏：每周四把 main 发布到 staging（一期实施计划“每周四发布到 staging”），也可手动触发并指定提交。
-# 端口：买家站 9000、管理后台 9001；环境差异见 deploy/env/staging.env。
+# 仍由开发机的自托管 runner 执行：scripts/deploy-remote.sh 把检出的提交推到 vs 的 ~/shop-deploy/staging 后经 ssh（别名 vs-ts）在 vs 上部署。
+# 地址：买家站 http://vs.tail49dd3b.ts.net:9000、管理后台 :9001；环境差异见 deploy/env/staging.env，vs 运维见 docs/runbook/vs-server.md。
 name: deploy-staging
 
 on:
@@ -28,12 +29,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.ref || 'main' }}
-      - name: 部署到 staging
-        env:
-          DEPLOY_ENV: staging
-        run: scripts/deploy-dev-local.sh
+      - name: 部署到 staging（vs）
+        run: scripts/deploy-remote.sh staging deploy
       - name: 失败时输出日志
         if: failure()
-        env:
-          COMPOSE_PROJECT_NAME: shop-staging
-        run: docker compose --profile app logs --tail=200 migrate web worker buyer-web gateway || true
+        run: scripts/deploy-remote.sh staging exec env COMPOSE_PROJECT_NAME=shop-staging docker compose --profile app logs --tail=200 migrate web worker buyer-web gateway || true

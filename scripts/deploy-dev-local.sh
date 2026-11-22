@@ -5,7 +5,9 @@
 #
 #   scripts/deploy-dev-local.sh                       # 部署当前检出的提交到 dev（通常先 git switch main && git pull）
 #   OBS=1 scripts/deploy-dev-local.sh                 # 同时启动可观测性与告警（Grafana；staging 同样可用，端口见 env 文件）
-#   DEPLOY_ENV=staging scripts/deploy-dev-local.sh    # 部署到 staging（端口 9000 / 9001，独立数据）
+#   DEPLOY_ENV=staging scripts/deploy-dev-local.sh    # 部署到 staging（在服务器 vs 上，端口 9000 / 9001，独立数据）：env 文件设了
+#                                                     # DEPLOY_SSH_HOST 时自动转到 scripts/deploy-remote.sh（同步提交到 vs 后在 vs 上执行本脚本）
+#   MOCKS_HOST=local scripts/deploy-dev-local.sh      # dev 的模拟服务临时改回本机（vs 宕机时；长期切回写 ~/.config/yuanyuan/dev.local.env）
 #   SHOP_DOMAIN_MODE=1 DEPLOY_ENV=staging scripts/deploy-dev-local.sh   # 另开域名方式 www.staging.{base} 等（docs/runbook/domains.md）
 #
 # 环境差异只在 deploy/env/{dev,staging}.env（compose 项目名、端口、SHOP_ENV），不放密钥。
@@ -14,6 +16,13 @@
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
+
+# 部署主机不是本机的环境（staging 在 vs 上，platform-spi #920）：env 文件的 DEPLOY_SSH_HOST 非空时转到 deploy-remote.sh——把当前提交推到
+# 该主机的部署目录，再经 ssh 在那里执行本脚本（SHOP_REMOTE_DEPLOY=1）。远端构建不占本机内存，所以在取本机门禁锁之前转出
+if [ "${SHOP_REMOTE_DEPLOY:-}" != "1" ] && [ -f "deploy/env/${DEPLOY_ENV:-dev}.env" ] \
+  && grep -q '^DEPLOY_SSH_HOST=.' "deploy/env/${DEPLOY_ENV:-dev}.env"; then
+  exec bash scripts/deploy-remote.sh "${DEPLOY_ENV:-dev}" deploy
+fi
 
 # 本机门禁锁：镜像构建与门禁（全量 mvn verify）同时跑会让 Colima VM OOM，部署全程持有与门禁包装脚本相同的
 # mkdir 锁（默认 /tmp/shop-spi-gate.lock，SHOP_GATE_LOCK 可改）。等锁在 scripts/lib/gate-lock-wait.sh 的进程名下进行，
@@ -39,6 +48,8 @@ if [ "$DEPLOY_ENV" = "prod" ]; then
 fi
 ENV_FILE=deploy/env/${DEPLOY_ENV}.env
 [ -f "$ENV_FILE" ] || { echo "未知环境 ${DEPLOY_ENV}：缺少 ${ENV_FILE}" >&2; exit 2; }
+# 调用方临时指定的模拟服务位置（如 MOCKS_HOST=local）优先于 env 文件与本机覆盖
+CALLER_MOCKS_HOST=${MOCKS_HOST-}
 set -a
 # shellcheck source=/dev/null
 . "$ENV_FILE"
@@ -51,6 +62,8 @@ SECRETS_FILE=$SECRETS_DIR/${DEPLOY_ENV}.secrets
 export RELEASES_FILE=$SECRETS_DIR/${DEPLOY_ENV}.releases
 # shellcheck source=lib/deploy-common.sh
 . scripts/lib/deploy-common.sh
+# 仓库外的本机覆盖 <SECRETS_DIR>/<环境>.local.env（如 vs 宕机时 MOCKS_HOST=local；platform-spi #920）
+load_local_overrides "$DEPLOY_ENV"
 
 if [ ! -f "$SECRETS_FILE" ]; then
   mkdir -p "$SECRETS_DIR" && chmod 700 "$SECRETS_DIR"
@@ -88,6 +101,9 @@ set -a
 set +a
 # 业务包凭证 SHOP_SECRET_*：过滤成 env 文件经 compose env_file 注入后端（docs/runbook/spi-plugins.md）
 export_spi_secrets "$DEPLOY_ENV"
+[ -n "$CALLER_MOCKS_HOST" ] && export MOCKS_HOST=$CALLER_MOCKS_HOST
+# 模拟服务位置（platform-spi #920）：MOCKS_HOST 为主机名时在 MOCKS_DOCKER_HOST 上起（dev → vs），后端经主机名访问
+derive_mocks
 
 # 告警（docs/runbook/alerting.md）：邮件发到 ALERT_EMAIL_TO（默认 alert@voyageseekllc.com）；secrets 文件配置了 GF_SMTP_HOST 等时
 # 经外部 SMTP 外发，否则投递到本环境 Mailpit；配置了 ALERT_WEBHOOK_URL 时同时发 webhook。地址与凭证视同密钥，只放在 secrets 文件
@@ -96,6 +112,8 @@ configure_alerting
 # 缺省不开启：dev / staging 保持 localhost 端口方式，冒烟与 easypost-mock 回调依赖的旧端口始终保留（GATEWAY_LEGACY_PORTS=1）
 derive_domains
 print_domains
+# 浏览器经主机名访问（staging 在 vs 上：SHOP_PUBLIC_HOST）：localhost 地址换成主机名，相关端口监听全部网卡
+derive_public_host
 
 TAG=$(git rev-parse --short HEAD)
 if [ -n "$(git status --porcelain)" ]; then
@@ -138,11 +156,34 @@ if [ "$DEPLOY_ENV" = "dev" ] && [ "${PAUSE_STAGING_DURING_BUILD:-1}" = "1" ]; th
     echo "$PAUSED_STAGING" | xargs docker stop >/dev/null
   fi
 fi
-docker compose "${PROFILES[@]}" build migrate buyer-web admin-web easypost-mock paypal-mock claude-mock posthog-mock trend-mock cj-mock ayrshare-mock zernio-mock
+BUILT_MOCKS=(easypost-mock paypal-mock claude-mock posthog-mock trend-mock cj-mock ayrshare-mock zernio-mock)
+ALL_MOCKS=(stripe-mock "${BUILT_MOCKS[@]}")
+if [ "$MOCKS_REMOTE" = "1" ]; then
+  # 模拟服务在 MOCKS_DOCKER_HOST 上（dev → vs，compose 项目 MOCKS_PROJECT）：镜像在那台机器上构建，本机只构建应用镜像
+  docker compose "${PROFILES[@]}" build migrate buyer-web admin-web
+else
+  PROFILES+=(--profile mocks)
+  docker compose "${PROFILES[@]}" build migrate buyer-web admin-web "${BUILT_MOCKS[@]}"
+fi
 resume_staging
 
+if [ "$MOCKS_REMOTE" = "1" ]; then
+  echo "==> 远端模拟服务（${MOCKS_DOCKER_HOST}，compose 项目 ${MOCKS_PROJECT}，后端经 ${MOCKS_HOST} 访问）"
+  if ! DOCKER_HOST=$MOCKS_DOCKER_HOST docker info >/dev/null 2>&1; then
+    echo "模拟服务主机 ${MOCKS_DOCKER_HOST} 不可达。临时改回本机：MOCKS_HOST=local scripts/deploy-dev-local.sh；" \
+      "长期切回：echo MOCKS_HOST=local >> ${SECRETS_DIR}/${DEPLOY_ENV}.local.env（docs/runbook/vs-server.md“回退”）" >&2
+    exit 1
+  fi
+  mocks_remote_compose build "${BUILT_MOCKS[@]}"
+  mocks_remote_compose up -d "${ALL_MOCKS[@]}"
+fi
+
 echo "==> 启动依赖并执行迁移"
-docker compose up -d mysql redis opensearch mailpit minio stripe-mock easypost-mock paypal-mock claude-mock posthog-mock trend-mock cj-mock ayrshare-mock zernio-mock
+if [ "$MOCKS_REMOTE" = "1" ]; then
+  docker compose up -d mysql redis opensearch mailpit minio
+else
+  docker compose --profile mocks up -d mysql redis opensearch mailpit minio "${ALL_MOCKS[@]}"
+fi
 docker compose "${PROFILES[@]}" run --rm migrate
 if [ -n "${REPORT_DB_USERNAME:-}" ]; then
   echo "==> 报表只读账号 ${REPORT_DB_USERNAME}（幂等创建并同步密码）"

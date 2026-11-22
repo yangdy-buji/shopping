@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  dev 模拟服务端口转发（platform-spi #920；docs/runbook/vs-server.md）：本机 127.0.0.1:12111–12119 → vs 上 shop-mocks 发布的同号端口。
+  本机浏览器（PayPal 批准页、面单、假授权页、posthog）、演示脚本与 ./mvnw 启动的后端照旧用 localhost:121xx。
+  模板：__HOME__、__SSH_HOST__ 由 install-mocks-tunnel.sh 替换后装到 ~/Library/LaunchAgents（不要手工复制本文件）。
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.yuanyuan.shop-mocks-tunnel</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/ssh</string>
+    <string>-N</string>
+    <string>-o</string><string>BatchMode=yes</string>
+    <string>-o</string><string>ExitOnForwardFailure=yes</string>
+    <string>-o</string><string>ServerAliveInterval=15</string>
+    <string>-o</string><string>ServerAliveCountMax=3</string>
+    <string>-L</string><string>127.0.0.1:12111:127.0.0.1:12111</string>
+    <string>-L</string><string>127.0.0.1:12112:127.0.0.1:12112</string>
+    <string>-L</string><string>127.0.0.1:12113:127.0.0.1:12113</string>
+    <string>-L</string><string>127.0.0.1:12114:127.0.0.1:12114</string>
+    <string>-L</string><string>127.0.0.1:12115:127.0.0.1:12115</string>
+    <string>-L</string><string>127.0.0.1:12116:127.0.0.1:12116</string>
+    <string>-L</string><string>127.0.0.1:12117:127.0.0.1:12117</string>
+    <string>-L</string><string>127.0.0.1:12118:127.0.0.1:12118</string>
+    <string>-L</string><string>127.0.0.1:12119:127.0.0.1:12119</string>
+    <string>__SSH_HOST__</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <!-- ssh 断开（vs 重启、网络切换）后由 launchd 拉起；ThrottleInterval 防止 vs 不可达时空转 -->
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>15</integer>
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/shop-mocks-tunnel.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/shop-mocks-tunnel.log</string>
+</dict>
+</plist>

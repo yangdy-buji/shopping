@@ -70,6 +70,10 @@ fi
 set +a
 # 域名方式开启时网关重建须带上推导出的主机名（docs/runbook/domains.md）；演练冒烟仍走旧端口方式（staging 保留）
 derive_domains
+# 模拟服务位置与浏览器主机名（platform-spi #920）：与部署脚本同一套推导，重建 web / worker / 网关时地址不变
+# （staging 在 vs 上：在 vs 的部署目录执行，scripts/deploy-remote.sh staging run scripts/ops/rollback-drill.sh …）
+derive_mocks
+derive_public_host
 # 业务包凭证 SHOP_SECRET_*：重建 web / worker 时同样经 env_file 注入（docs/runbook/spi-plugins.md），否则回滚后包拿不到凭证
 if [ -n "$SECRETS_FILE" ] && [ -f "$SECRETS_FILE" ]; then
   export_spi_secrets "${ENV_NAME:-${COMPOSE_PROJECT_NAME:-drill}}"

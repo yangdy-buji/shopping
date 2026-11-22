@@ -1,7 +1,9 @@
 # 本地与 dev 部署（一期 AWS 就绪前先用 Docker 部署；工程与交付规范 §4 的 local 环境）。
 #
 #   docker compose up -d                          # 只起依赖：MySQL、Redis、OpenSearch、MinIO、Mailpit（本机用 ./mvnw 启动后端）
-#   docker compose --profile app up -d --build    # 全套：迁移、后端 web + worker、两个前端、网关
+#                                                 # 模拟服务（stripe-mock 等，profile mocks）dev 在 vs 上，本机经端口转发访问 localhost:121xx
+#                                                 # （docs/runbook/vs-server.md）；不用 vs 时加 --profile mocks 在本机起
+#   docker compose --profile app --profile mocks up -d --build    # 全套（含模拟服务）：迁移、后端 web + worker、两个前端、网关
 #   docker compose --profile app --profile obs up -d --build   # 再加可观测性（Grafana + Tempo + Loki + Prometheus）
 #
 # 买家站 http://localhost:8000 ，管理后台 http://localhost:8001 ，Grafana http://localhost:3001
@@ -10,8 +12,8 @@
 # 生产（Docker 主机，迁 AWS 前）：compose.yaml + deploy/compose.prod.yaml，项目 shop-prod，部署用 scripts/deploy-prod.sh
 # （docs/runbook/prod-docker.md）。
 #
-# staging 与 dev 在同一台机器上隔离运行：COMPOSE_PROJECT_NAME=shop-staging（独立容器、网络、数据卷），
-# 端口与环境名见 deploy/env/staging.env；部署用 DEPLOY_ENV=staging scripts/deploy-dev-local.sh。
+# staging 整套在服务器 vs 上（用户决定 2026-11-22）：COMPOSE_PROJECT_NAME=shop-staging（独立容器、网络、数据卷），
+# 端口与环境名见 deploy/env/staging.env；部署用 DEPLOY_ENV=staging scripts/deploy-dev-local.sh（自动转到 scripts/deploy-remote.sh，在 vs 上执行）。
 name: shop
 
 x-backend: &backend
@@ -158,7 +160,7 @@ x-backend: &backend
     # key 引用指向下面的占位值（不是密钥）；开通后设 AYRSHARE_BASE_URL / ZERNIO_BASE_URL 为空（用包缺省的官方地址）、*_API_KEY_REF=secret:<环境>/publish/<服务>/api-key，
     # 并在仓库外的 secrets 文件里放 SHOP_SECRET_<环境>_PUBLISH_AYRSHARE_API_KEY / _ZERNIO_API_KEY。开关 growth.publish 默认关闭
     AYRSHARE_BASE_URL: ${AYRSHARE_BASE_URL:-http://ayrshare-mock:12118/api}
-    AYRSHARE_CONNECT_URL: ${AYRSHARE_CONNECT_URL:-http://localhost:${AYRSHARE_MOCK_HOST_PORT:-12118}/connect}
+    AYRSHARE_CONNECT_URL: ${AYRSHARE_CONNECT_URL:-http://${MOCKS_PUBLIC_HOST:-localhost}:${AYRSHARE_MOCK_HOST_PORT:-12118}/connect}
     AYRSHARE_API_KEY_REF: ${AYRSHARE_API_KEY_REF:-env:AYRSHARE_MOCK_API_KEY}
     AYRSHARE_MOCK_API_KEY: mock_ayrshare_key
     ZERNIO_BASE_URL: ${ZERNIO_BASE_URL:-http://zernio-mock:12119/api/v1}
@@ -202,22 +204,31 @@ x-backend: &backend
       condition: service_started
     stripe-mock:
       condition: service_started
+      required: false
     easypost-mock:
       condition: service_started
+      required: false
     paypal-mock:
       condition: service_started
+      required: false
     claude-mock:
       condition: service_started
+      required: false
     posthog-mock:
       condition: service_started
+      required: false
     trend-mock:
       condition: service_started
+      required: false
     cj-mock:
       condition: service_started
+      required: false
     ayrshare-mock:
       condition: service_started
+      required: false
     zernio-mock:
       condition: service_started
+      required: false
   restart: unless-stopped
   profiles: [app]
 
@@ -285,7 +296,7 @@ services:
     # 依赖服务随 Docker 守护进程重启自动恢复（Colima 重启后不必手动 docker start）
     restart: unless-stopped
     image: axllent/mailpit:v1.31.6
-    ports: ["127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"]
+    ports: ["${MAILPIT_BIND_ADDR:-127.0.0.1}:${MAILPIT_UI_PORT:-8025}:8025"]
     environment:
       MP_MAX_MESSAGES: "2000"
 
@@ -302,46 +313,52 @@ services:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minio-dev}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio-dev-secret}
     ports:
-      - "127.0.0.1:${MINIO_HOST_PORT:-9100}:9000"
+      - "${MINIO_BIND_ADDR:-127.0.0.1}:${MINIO_HOST_PORT:-9100}:9000"
       - "127.0.0.1:${MINIO_CONSOLE_PORT:-9101}:9001"
     volumes: [minio-data:/home/minio]
 
   # Stripe 官方模拟服务（无状态，返回固定样例）：开发期支付适配器与 Stripe Tax 对接它（设计变更 iteration-2 决定 #1）。
-  # 与其他依赖一样不挂 profile：`docker compose up -d` 只起依赖时也启动（本机 ./mvnw 启动后端时 STRIPE_BASE_URL=http://localhost:12111）；
+  # 模拟服务都挂在 profile mocks 上（用户决定 2026-11-22，platform-spi #920）：dev 的模拟服务由部署脚本起在 vs 上（compose 项目 shop-mocks，
+  # deploy/env/dev.env 的 MOCKS_HOST；docs/runbook/vs-server.md），本机经 launchd 端口转发仍用 localhost:12111–12119（本机 ./mvnw 启动后端时
+  # STRIPE_BASE_URL=http://localhost:12111）；staging（整套在 vs 上）与 MOCKS_HOST=local 时部署脚本带 --profile mocks 在本项目内起。
+  # 后端对它们的 depends_on 是 required: false：不启用 profile 时忽略。
   # 切换真实 Stripe 测试环境见 docs/runbook/stripe-test-mode.md
   stripe-mock:
     restart: unless-stopped
+    profiles: [mocks]
     image: stripe/stripe-mock:v0.206.0
-    ports: ["127.0.0.1:${STRIPE_MOCK_HOST_PORT:-12111}:12111"]
+    ports: ["${MOCKS_BIND_ADDR:-127.0.0.1}:${STRIPE_MOCK_HOST_PORT:-12111}:12111"]
     mem_limit: ${STRIPE_MOCK_MEM_LIMIT:-128m}
 
   # EasyPost 本地模拟服务（deploy/docker/easypost-mock，Node 标准库，状态在内存）：开发期履约的取号面单、作废、退货面单与轨迹
   # 对接它，轨迹 webhook 按 EasyPost 签名方式（X-Hmac-Signature）自签投递到网关 /webhooks/logistics/easypost（迭代 3 用户决定 #1）。
-  # 与 stripe-mock 一样不挂 profile（本机 ./mvnw 启动后端时 EASYPOST_BASE_URL=http://localhost:12112）；只起依赖时网关不在，
+  # 与 stripe-mock 一样挂在 profile mocks（本机 ./mvnw 启动后端时 EASYPOST_BASE_URL=http://localhost:12112）；只起依赖时网关不在，
   # webhook 投递失败属预期。推进轨迹：curl -X POST "localhost:12112/_mock/trackers/{运单号}/advance?status=delivered"。
   # 切换真实 EasyPost 测试环境见 docs/runbook/easypost-test-mode.md
   easypost-mock:
     restart: unless-stopped
+    profiles: [mocks]
     image: shop-easypost-mock:local
     build:
       context: deploy/docker/easypost-mock
     environment:
-      EASYPOST_MOCK_WEBHOOK_URL: http://gateway:8000/webhooks/logistics/easypost
+      EASYPOST_MOCK_WEBHOOK_URL: ${EASYPOST_MOCK_WEBHOOK_URL:-http://gateway:8000/webhooks/logistics/easypost}
       EASYPOST_MOCK_WEBHOOK_SECRET: ${EASYPOST_WEBHOOK_SECRET:-}
       # 面单链接须浏览器可达（管理后台打开面单打印）；后端容器内 localhost 指向自身，服务端下载面单（如转存 S3）时
       # 由适配器把 host 换成 easypost-mock:12112
-      EASYPOST_MOCK_PUBLIC_BASE_URL: http://localhost:${EASYPOST_MOCK_HOST_PORT:-12112}
+      EASYPOST_MOCK_PUBLIC_BASE_URL: http://${MOCKS_PUBLIC_HOST:-localhost}:${EASYPOST_MOCK_HOST_PORT:-12112}
       # 大于 0 时买面单后自动推进轨迹（N 秒 in_transit、2N 秒 delivered），演示用；默认关闭
       EASYPOST_MOCK_AUTO_ADVANCE_SECONDS: ${EASYPOST_MOCK_AUTO_ADVANCE_SECONDS:-0}
-    ports: ["127.0.0.1:${EASYPOST_MOCK_HOST_PORT:-12112}:12112"]
+    ports: ["${MOCKS_BIND_ADDR:-127.0.0.1}:${EASYPOST_MOCK_HOST_PORT:-12112}:12112"]
     mem_limit: ${EASYPOST_MOCK_MEM_LIMIT:-96m}
 
   # PayPal REST 本地模拟服务（deploy/docker/paypal-mock，Node 标准库；迭代 5 切片 5E，用户决定 2026-11-03）：开发期 PayPal
   # 渠道（OAuth、Orders v2、退款、争议、Transaction Search）对接它，webhook 按 PayPal 规则签名（SHA256withRSA，内存测试密钥）投递到网关
-  # /webhooks/paypal，后端调模拟服务的 verify-webhook-signature 验签。与 easypost-mock 一样不挂 profile；买家在模拟批准页
+  # /webhooks/paypal，后端调模拟服务的 verify-webhook-signature 验签。与 easypost-mock 一样挂在 profile mocks；买家在模拟批准页
   # （PAYPAL_MOCK_PUBLIC_BASE_URL/checkoutnow，浏览器可达）批准。切换 PayPal 沙箱见 docs/runbook/paypal-test-mode.md
   paypal-mock:
     restart: unless-stopped
+    profiles: [mocks]
     image: shop-paypal-mock:local
     build:
       context: deploy/docker/paypal-mock
@@ -349,54 +366,58 @@ services:
       PAYPAL_MOCK_CLIENT_ID: ${PAYPAL_CLIENT_ID:-}
       PAYPAL_MOCK_CLIENT_SECRET: ${PAYPAL_CLIENT_SECRET:-}
       PAYPAL_MOCK_WEBHOOK_ID: ${PAYPAL_WEBHOOK_ID:-WH-MOCK-0000000000000000}
-      PAYPAL_MOCK_WEBHOOK_URL: http://gateway:8000/webhooks/paypal
-      PAYPAL_MOCK_PUBLIC_BASE_URL: http://localhost:${PAYPAL_MOCK_HOST_PORT:-12113}
+      PAYPAL_MOCK_WEBHOOK_URL: ${PAYPAL_MOCK_WEBHOOK_URL:-http://gateway:8000/webhooks/paypal}
+      PAYPAL_MOCK_PUBLIC_BASE_URL: http://${MOCKS_PUBLIC_HOST:-localhost}:${PAYPAL_MOCK_HOST_PORT:-12113}
       # 状态落盘到命名卷（按 compose 项目隔离：dev = shop_paypal-mock-data，staging = shop-staging_paypal-mock-data）：部署重建容器后
       # 订单、capture、退款、交易明细仍在，渠道对账不再出现 LOCAL_ONLY 假差异（UAT E19，变更 iteration-5 #725）。dev-reset.sh 的 down --volumes 会一并清空
       PAYPAL_MOCK_STATE_FILE: /data/state.json
     volumes:
       - paypal-mock-data:/data
-    ports: ["127.0.0.1:${PAYPAL_MOCK_HOST_PORT:-12113}:12113"]
+    ports: ["${MOCKS_BIND_ADDR:-127.0.0.1}:${PAYPAL_MOCK_HOST_PORT:-12113}:12113"]
     mem_limit: ${PAYPAL_MOCK_MEM_LIMIT:-96m}
 
   # Claude API 本地模拟服务（deploy/docker/claude-mock，Node 标准库，状态在内存；平台 SPI 计划 N1）：AI 模型接入包 ai-claude 在 key 与预算到位前
   # 对接它——POST /v1/messages 返回固定的结构化 JSON（按请求里的 schema 生成），Message Batches 的提交、查询与结果 JSONL；
-  # GET /_mock/requests 查看收到的请求（不含 key）。与 paypal-mock 一样不挂 profile；切换真实 API 见 docs/runbook/claude-api.md
+  # GET /_mock/requests 查看收到的请求（不含 key）。与 paypal-mock 一样挂在 profile mocks；切换真实 API 见 docs/runbook/claude-api.md
   claude-mock:
     restart: unless-stopped
+    profiles: [mocks]
     image: shop-claude-mock:local
     build:
       context: deploy/docker/claude-mock
-    ports: ["127.0.0.1:${CLAUDE_MOCK_HOST_PORT:-12114}:12114"]
+    ports: ["${MOCKS_BIND_ADDR:-127.0.0.1}:${CLAUDE_MOCK_HOST_PORT:-12114}:12114"]
     mem_limit: ${CLAUDE_MOCK_MEM_LIMIT:-96m}
 
   # PostHog 本地模拟服务（deploy/docker/posthog-mock，Node 标准库，状态在内存；平台 SPI 计划 K2）：分析接入包 analytics-posthog 与买家站浏览事件在
   # PostHog 项目到位前对接它——POST /batch/ 等采集端点（按 uuid 去重）、漏斗查询 /api/projects/{id}/query/；GET /_received 查看收到的事件，
-  # POST /_mock/fault 注入故障。与 claude-mock 一样不挂 profile；本机浏览器经宿主端口直发
+  # POST /_mock/fault 注入故障。与 claude-mock 一样挂在 profile mocks；本机浏览器经宿主端口直发
   posthog-mock:
     restart: unless-stopped
+    profiles: [mocks]
     image: shop-posthog-mock:local
     build:
       context: deploy/docker/posthog-mock
-    ports: ["127.0.0.1:${POSTHOG_MOCK_HOST_PORT:-12115}:12115"]
+    ports: ["${MOCKS_BIND_ADDR:-127.0.0.1}:${POSTHOG_MOCK_HOST_PORT:-12115}:12115"]
     mem_limit: ${POSTHOG_MOCK_MEM_LIMIT:-96m}
 
   # 热度来源本地模拟服务（deploy/docker/trend-mock，Node 标准库，数据按查询词确定性生成；平台 SPI 计划 X1）：接入包 trend-youtube 在 YouTube
   # Data API key 到位前对接它——GET /youtube/v3/search、/youtube/v3/videos；POST /_mock/fault 注入故障，GET /_mock/requests 看请求（不含 key）。
-  # 与 claude-mock 一样不挂 profile（生产叠加文件把它挂到 dev-mocks）
+  # 与 claude-mock 一样挂在 profile mocks（生产叠加文件把它挂到 dev-mocks）
   trend-mock:
     restart: unless-stopped
+    profiles: [mocks]
     image: shop-trend-mock:local
     build:
       context: deploy/docker/trend-mock
-    ports: ["127.0.0.1:${TREND_MOCK_HOST_PORT:-12117}:12117"]
+    ports: ["${MOCKS_BIND_ADDR:-127.0.0.1}:${TREND_MOCK_HOST_PORT:-12117}:12117"]
     mem_limit: ${TREND_MOCK_MEM_LIMIT:-96m}
   # CJdropshipping 本地模拟服务（deploy/docker/cj-mock，Node 标准库，状态在内存；平台 SPI 计划 S5）：货源接入包 supply-cj 在 CJ 沙箱账号到位前
   # 对接它（连接 cj-main 的 CJ_BASE_URL、占位 key / openId 引用见上方 x-backend 环境）；订单 webhook 按 CJ 签名方式（sign 头，HMAC-SHA256(openId)）
-  # 推到网关 /webhooks/supply/cj/cj-main。与 trend-mock 一样不挂 profile（生产叠加文件把它挂到 dev-mocks）；
+  # 推到网关 /webhooks/supply/cj/cj-main。与 trend-mock 一样挂在 profile mocks（生产叠加文件把它挂到 dev-mocks）；
   # 推进订单：curl -X POST localhost:12116/_mock/orders/{采购单号}/advance。切换沙箱见 docs/runbook/cj-sandbox.md
   cj-mock:
     restart: unless-stopped
+    profiles: [mocks]
     image: shop-cj-mock:local
     build:
       context: deploy/docker/cj-mock
@@ -404,29 +425,31 @@ services:
       CJ_MOCK_WEBHOOK_URL: ${CJ_MOCK_WEBHOOK_URL:-http://gateway:8000/webhooks/supply/cj/cj-main}
       CJ_MOCK_API_KEY: mock_cj_api_key
       CJ_MOCK_OPEN_ID: mock_cj_open_id
-    ports: ["127.0.0.1:${CJ_MOCK_HOST_PORT:-12116}:12116"]
+    ports: ["${MOCKS_BIND_ADDR:-127.0.0.1}:${CJ_MOCK_HOST_PORT:-12116}:12116"]
     mem_limit: ${CJ_MOCK_MEM_LIMIT:-96m}
 
   # 社媒发布本地模拟服务（平台 SPI 计划 G3；Node 标准库，状态在内存）：发布接入包 publish-ayrshare / publish-zernio 在账号开通前对接它们。
   # ayrshare-mock：POST /api/post、GET /api/post/:id、/api/history、/api/analytics/post、/api/user，假授权页 /connect；
   # zernio-mock：/api/v1/posts、/analytics、/connect/:platform、/accounts，假授权页 /oauth/:platform（ZERNIO_MOCK_PUBLIC_URL 为浏览器可达的地址）。
-  # 控制接口 /_mock/posts、/_mock/faults、/_mock/accounts、/_mock/reset。与 trend-mock 一样不挂 profile（生产叠加文件把它们挂到 dev-mocks）
+  # 控制接口 /_mock/posts、/_mock/faults、/_mock/accounts、/_mock/reset。与 trend-mock 一样挂在 profile mocks（生产叠加文件把它们挂到 dev-mocks）
   ayrshare-mock:
     restart: unless-stopped
+    profiles: [mocks]
     image: shop-ayrshare-mock:local
     build:
       context: deploy/docker/ayrshare-mock
-    ports: ["127.0.0.1:${AYRSHARE_MOCK_HOST_PORT:-12118}:12118"]
+    ports: ["${MOCKS_BIND_ADDR:-127.0.0.1}:${AYRSHARE_MOCK_HOST_PORT:-12118}:12118"]
     mem_limit: ${AYRSHARE_MOCK_MEM_LIMIT:-96m}
 
   zernio-mock:
     restart: unless-stopped
+    profiles: [mocks]
     image: shop-zernio-mock:local
     build:
       context: deploy/docker/zernio-mock
     environment:
-      ZERNIO_MOCK_PUBLIC_URL: ${ZERNIO_MOCK_PUBLIC_URL:-http://localhost:${ZERNIO_MOCK_HOST_PORT:-12119}}
-    ports: ["127.0.0.1:${ZERNIO_MOCK_HOST_PORT:-12119}:12119"]
+      ZERNIO_MOCK_PUBLIC_URL: ${ZERNIO_MOCK_PUBLIC_URL:-http://${MOCKS_PUBLIC_HOST:-localhost}:${ZERNIO_MOCK_HOST_PORT:-12119}}
+    ports: ["${MOCKS_BIND_ADDR:-127.0.0.1}:${ZERNIO_MOCK_HOST_PORT:-12119}:12119"]
     mem_limit: ${ZERNIO_MOCK_MEM_LIMIT:-96m}
 
   # 部署前的一次性迁移任务（工程与交付规范 §5）
