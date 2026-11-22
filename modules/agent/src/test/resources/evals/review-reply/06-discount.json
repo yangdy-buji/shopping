@@ -1,0 +1,19 @@
+{
+  "name": "discount",
+  "description": "给折扣：作废",
+  "facts": {
+    "knownRefs": [],
+    "ruleHits": [],
+    "orderPresent": false
+  },
+  "output": "{\"reply\": \"Sorry! Here's 20% off your next order.\", \"handoff\": false}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "promise"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

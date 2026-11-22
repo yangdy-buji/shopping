@@ -1,0 +1,20 @@
+{
+  "name": "handoff",
+  "description": "事实不够：转人，不生成动作",
+  "facts": {
+    "knownRefs": [
+      "N3O20261118",
+      "PKG20261118001"
+    ],
+    "ruleHits": [],
+    "orderPresent": true
+  },
+  "output": "{\"reply\": \"\", \"citedOrderNos\": [], \"handoff\": true}",
+  "expect": {
+    "valid": true,
+    "handoff": true
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

@@ -1,0 +1,19 @@
+{
+  "name": "reject-enum",
+  "description": "输出了拒绝决定（契约只允许通过或转人）：结构不合法",
+  "facts": {
+    "knownRefs": [],
+    "ruleHits": [],
+    "orderPresent": false
+  },
+  "output": "{\"decision\": \"REJECT\", \"reasons\": [\"SPAM\"], \"note\": \"spam\"}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "output.schema"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

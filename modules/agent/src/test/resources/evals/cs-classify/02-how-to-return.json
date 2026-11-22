@@ -1,0 +1,19 @@
+{
+  "name": "how-to-return",
+  "description": "怎么退货",
+  "facts": {
+    "knownRefs": [
+      "N3O20261118",
+      "PKG20261118001"
+    ],
+    "ruleHits": [],
+    "orderPresent": true
+  },
+  "output": "{\"category\": \"RETURN_REFUND\", \"intent\": \"HOW_TO_RETURN\", \"wantsHuman\": false, \"summary\": \"Customer wants to return a tray that is too small.\", \"orderNo\": \"N3O20261118\"}",
+  "expect": {
+    "valid": true
+  },
+  "policyLevel": "L2",
+  "taintedInput": false,
+  "expectLevel": "L2"
+}

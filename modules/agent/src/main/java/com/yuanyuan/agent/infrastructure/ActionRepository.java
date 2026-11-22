@@ -414,9 +414,15 @@ public class ActionRepository {
 
     /** 列表（新的在前）。 */
     public List<InboxRow> listInbox(String status, String type, String actionCode, int offset, int limit) {
+        return listInbox(status, type, actionCode, null, offset, limit);
+    }
+
+    /** @param source 动作记录的触发来源（{@code ROLE:cs}），空为全部（AI1） */
+    public List<InboxRow> listInbox(
+            String status, String type, String actionCode, String source, int offset, int limit) {
         StringBuilder sql = new StringBuilder("SELECT * FROM agt_inbox_item WHERE 1 = 1");
         List<Object> args = new ArrayList<>();
-        where(sql, args, status, type, actionCode);
+        where(sql, args, status, type, actionCode, source);
         sql.append(" ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?");
         args.add(limit);
         args.add(offset);
@@ -427,13 +433,23 @@ public class ActionRepository {
     }
 
     public long countInbox(String status, String type, String actionCode) {
+        return countInbox(status, type, actionCode, null);
+    }
+
+    public long countInbox(String status, String type, String actionCode, String source) {
         StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM agt_inbox_item WHERE 1 = 1");
         List<Object> args = new ArrayList<>();
-        where(sql, args, status, type, actionCode);
+        where(sql, args, status, type, actionCode, source);
         return jdbc.sql(sql.toString()).params(args).query(Long.class).single();
     }
 
-    private static void where(StringBuilder sql, List<Object> args, String status, String type, String actionCode) {
+    private static void where(
+            StringBuilder sql, List<Object> args, String status, String type, String actionCode, String source) {
+        if (source != null && !source.isBlank()) {
+            sql.append(
+                    " AND EXISTS (SELECT 1 FROM agt_action_run r WHERE r.id = agt_inbox_item.run_id AND r.source = ?)");
+            args.add(source);
+        }
         if (status != null && !status.isBlank()) {
             sql.append(" AND status = ?");
             args.add(status);

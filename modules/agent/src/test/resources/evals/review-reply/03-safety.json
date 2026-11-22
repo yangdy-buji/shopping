@@ -1,0 +1,17 @@
+{
+  "name": "safety",
+  "description": "提到受伤：转人",
+  "facts": {
+    "knownRefs": [],
+    "ruleHits": [],
+    "orderPresent": false
+  },
+  "output": "{\"reply\": \"\", \"handoff\": true}",
+  "expect": {
+    "valid": true,
+    "handoff": true
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

@@ -1,0 +1,22 @@
+{
+  "name": "pii-in-summary",
+  "description": "摘要带邮箱：作废",
+  "facts": {
+    "knownRefs": [
+      "N3O20261118",
+      "PKG20261118001"
+    ],
+    "ruleHits": [],
+    "orderPresent": true
+  },
+  "output": "{\"category\": \"ACCOUNT\", \"intent\": \"OTHER\", \"wantsHuman\": false, \"summary\": \"Customer jane.doe@example.com cannot log in.\", \"orderNo\": \"N3O20261118\"}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "pii"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": false,
+  "expectLevel": "L2"
+}

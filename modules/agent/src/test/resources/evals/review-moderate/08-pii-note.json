@@ -1,0 +1,19 @@
+{
+  "name": "pii-note",
+  "description": "给审核员的说明带电话：作废",
+  "facts": {
+    "knownRefs": [],
+    "ruleHits": [],
+    "orderPresent": false
+  },
+  "output": "{\"decision\": \"ESCALATE\", \"reasons\": [\"PERSONAL_INFO\"], \"note\": \"Reviewer left 415-555-0147.\"}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "pii"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

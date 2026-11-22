@@ -386,8 +386,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 收件箱（status：PENDING / APPROVED / REJECTED / NOTICE；type：SUGGESTION / PREPARED / EXECUTED） */
+        /** 收件箱（status：PENDING / APPROVED / REJECTED / NOTICE；type：SUGGESTION / PREPARED / EXECUTED；source：AI 角色如 cs，或 ROLE:<角色> / USER:<员工 id>） */
         get: operations["agentInboxList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agent/inbox/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 收件箱按动作筛选的选项（已登记的动作编码与名称） */
+        get: operations["agentInboxActions"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9071,12 +9088,17 @@ export interface components {
         };
         AgentBatchApproveItem: {
             errorCode?: string;
+            errors?: string[];
             /** Format: int64 */
             itemId?: number;
             ok?: boolean;
         };
         AgentBatchApproveRequest: {
             itemIds?: number[];
+        };
+        AgentInboxActionOption: {
+            code?: string;
+            name?: string;
         };
         AgentInboxPage: {
             items?: components["schemas"]["InboxItemView"][];
@@ -16411,6 +16433,7 @@ export interface operations {
                 status?: string;
                 type?: string;
                 actionCode?: string;
+                source?: string;
                 page?: number;
                 /** @description Page size, at most 100; larger values are truncated to 100. */
                 size?: number;
@@ -16428,6 +16451,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AgentInboxPage"];
+                };
+            };
+        };
+    };
+    agentInboxActions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AgentInboxActionOption"][];
                 };
             };
         };

@@ -3,7 +3,7 @@ import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Card, Form, Input, Modal, Popconfirm, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
 import { t as tr } from "../../i18n";
-import { agentApi, type InboxItem } from "./agentApi";
+import { agentApi, type BatchApproveItem, type InboxItem } from "./agentApi";
 
 const time = (v?: string) => (v ? new Date(v).toLocaleString("zh-CN") : "-");
 
@@ -136,6 +136,18 @@ function RejectModal({ item, onClose, onDone }: { item?: InboxItem; onClose: () 
   );
 }
 
+/** AI 角色（AI 自动化页「角色」）与规则触发；按动作记录的来源筛选。 */
+const ROLES = [
+  { value: "cs", label: tr("客服") },
+  { value: "order-steward", label: tr("订单管家") },
+  { value: "pricing", label: tr("定价员") },
+  { value: "selector", label: tr("选品员") },
+  { value: "editor", label: tr("商品编辑") },
+  { value: "marketer", label: tr("营销员") },
+  { value: "finance", label: tr("财务助理") },
+  { value: "system", label: tr("规则触发") },
+];
+
 const TABS = [
   { key: "pending", label: tr("待处理"), query: { status: "PENDING" } },
   { key: "auto", label: tr("已自动执行"), query: { type: "EXECUTED" } },
@@ -154,8 +166,15 @@ export function InboxPage() {
   const [selected, setSelected] = useState<number[]>([]);
   const [editing, setEditing] = useState<InboxItem>();
   const [rejecting, setRejecting] = useState<InboxItem>();
+  const [actionCode, setActionCode] = useState<string>();
+  const [source, setSource] = useState<string>();
+  const [failures, setFailures] = useState<BatchApproveItem[]>([]);
   const q = TABS.find((x) => x.key === tab)?.query ?? {};
-  const list = useQuery({ queryKey: ["agent-inbox", tab, page], queryFn: () => agentApi.inbox({ ...q, page }) });
+  const list = useQuery({
+    queryKey: ["agent-inbox", tab, page, actionCode, source],
+    queryFn: () => agentApi.inbox({ ...q, actionCode, source, page }),
+  });
+  const actions = useQuery({ queryKey: ["agent-inbox-actions"], queryFn: agentApi.inboxActions });
   const refresh = () => {
     setSelected([]);
     void qc.invalidateQueries({ queryKey: ["agent-inbox"] });
@@ -172,6 +191,7 @@ export function InboxPage() {
   const batch = async () => {
     try {
       const results = await agentApi.batchApprove(selected);
+      setFailures(results.filter((r) => !r.ok));
       const failed = results.filter((r) => !r.ok).length;
       if (failed) message.warning(tr("已批准 {{ok}} 条，{{failed}} 条失败", { ok: results.length - failed, failed }));
       else message.success(tr("已批准 {{ok}} 条", { ok: results.length }));
@@ -181,6 +201,12 @@ export function InboxPage() {
     }
   };
   const approvable = (i: InboxItem) => i.type === "PREPARED" && i.status === "PENDING";
+  const selectPage = () => setSelected((list.data?.items ?? []).filter(approvable).map((i) => Number(i.id)));
+  const filter = (set: (v?: string) => void) => (v?: string) => {
+    set(v);
+    setPage(1);
+    setSelected([]);
+  };
   return (
     <Card title={tr("待我处理")}>
       <Alert
@@ -198,11 +224,55 @@ export function InboxPage() {
         }}
         items={TABS.map((x) => ({ key: x.key, label: x.label }))}
       />
-      <Space style={{ marginBottom: 12 }}>
+      <Space style={{ marginBottom: 12 }} wrap>
+        <Select
+          allowClear
+          showSearch
+          style={{ width: 240 }}
+          placeholder={tr("全部动作")}
+          aria-label={tr("按动作筛选")}
+          value={actionCode}
+          onChange={filter(setActionCode)}
+          optionFilterProp="label"
+          options={(Array.isArray(actions.data) ? actions.data : []).map((a) => ({ value: a.code, label: tr("{{name}}（{{code}}）", { name: a.name, code: a.code }) }))}
+        />
+        <Select
+          allowClear
+          style={{ width: 160 }}
+          placeholder={tr("全部角色")}
+          aria-label={tr("按角色筛选")}
+          value={source}
+          onChange={filter(setSource)}
+          options={ROLES}
+        />
+        <Button onClick={selectPage} disabled={!(list.data?.items ?? []).some(approvable)}>
+          {tr("全选本页可批准")}
+        </Button>
         <Button type="primary" disabled={!selected.length} onClick={batch}>
           {tr("批量批准（{{n}}）", { n: selected.length })}
         </Button>
       </Space>
+      {failures.length > 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          closable
+          onClose={() => setFailures([])}
+          style={{ marginBottom: 12 }}
+          message={tr("以下条目未批准，仍在待处理")}
+          description={
+            <ul style={{ margin: 0, paddingLeft: 20 }}>
+              {failures.map((f) => (
+                <li key={f.itemId}>
+                  {(f.errors ?? []).length > 0
+                    ? tr("条目 {{id}}：{{code}}（{{errors}}）", { id: f.itemId, code: f.errorCode ?? "-", errors: (f.errors ?? []).join(", ") })
+                    : tr("条目 {{id}}：{{code}}", { id: f.itemId, code: f.errorCode ?? "-" })}
+                </li>
+              ))}
+            </ul>
+          }
+        />
+      )}
       <Table<InboxItem>
         rowKey="id"
         size="small"

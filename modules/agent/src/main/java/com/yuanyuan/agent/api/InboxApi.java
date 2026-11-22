@@ -52,11 +52,30 @@ public interface InboxApi {
      * @param status PENDING / APPROVED / REJECTED / NOTICE，空为全部
      * @param type SUGGESTION / PREPARED / EXECUTED，空为全部
      * @param actionCode 空为全部
+     * @param source 触发来源（{@code ROLE:<角色>} 或 {@code USER:<员工 id>}；只给角色如 {@code cs} 时按 {@code ROLE:cs}），空为全部（AI1）
      */
-    record InboxFilter(String status, String type, String actionCode) {}
+    record InboxFilter(String status, String type, String actionCode, String source) {
 
-    /** @param errorCode 失败时的错误码，成功为空 */
-    record BatchItemResult(long itemId, boolean ok, String errorCode) {}
+        /** N2 的三项筛选（不按来源）。 */
+        public InboxFilter(String status, String type, String actionCode) {
+            this(status, type, actionCode, null);
+        }
+    }
+
+    /**
+     * @param errorCode 失败时的错误码，成功为空
+     * @param errors 再校验不通过的原因码（AGT_ACTION_INVALID_INPUT 时，如 {@code case.closed}），其余为空（AI1：批量批准逐条带原因）
+     */
+    record BatchItemResult(long itemId, boolean ok, String errorCode, List<String> errors) {
+
+        public BatchItemResult {
+            errors = errors == null ? List.of() : List.copyOf(errors);
+        }
+
+        public BatchItemResult(long itemId, boolean ok, String errorCode) {
+            this(itemId, ok, errorCode, List.of());
+        }
+    }
 
     /**
      * @param type SUGGESTION / PREPARED / EXECUTED

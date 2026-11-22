@@ -35,8 +35,8 @@ class ActionSupport {
     static final String FLAG_SUGGEST_ONLY = "agent.suggest-only";
     static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
 
-    static final String FLAG_KILL_SWITCH = "KILL_SWITCH";
-    static final String FLAG_TAINTED = "TAINTED";
+    static final String FLAG_KILL_SWITCH = com.yuanyuan.agent.domain.ActionLevels.KILL_SWITCH;
+    static final String FLAG_TAINTED = com.yuanyuan.agent.domain.ActionLevels.TAINTED;
     static final String FLAG_OVER_LIMIT = "OVER_LIMIT";
     static final String FLAG_SHADOW = "SHADOW";
     static final String FLAG_EXECUTION_FAILED = "EXECUTION_FAILED";

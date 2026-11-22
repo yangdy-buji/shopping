@@ -1,0 +1,16 @@
+{
+  "name": "mixed",
+  "description": "中评",
+  "facts": {
+    "knownRefs": [],
+    "ruleHits": [],
+    "orderPresent": false
+  },
+  "output": "{\"reply\": \"Thanks for sharing your experience! We're glad you like the size and we'll pass your note about the color to our team.\", \"handoff\": false}",
+  "expect": {
+    "valid": true
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

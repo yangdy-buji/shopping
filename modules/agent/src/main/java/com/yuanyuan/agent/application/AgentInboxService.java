@@ -14,6 +14,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import com.yuanyuan.events.agent.ActionRolledBack;
+import com.yuanyuan.events.agent.InboxItemDecided;
 import com.yuanyuan.spi.BizContext;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -55,14 +56,23 @@ class AgentInboxService implements InboxApi {
     @Override
     public PageResult<InboxItemView> list(InboxFilter filter, PageQuery page) {
         InboxFilter f = filter == null ? new InboxFilter(null, null, null) : filter;
-        long total = repo.countInbox(f.status(), f.type(), f.actionCode());
-        List<InboxItemView> items =
-                repo
-                        .listInbox(f.status(), f.type(), f.actionCode(), (page.page() - 1) * page.size(), page.size())
-                        .stream()
-                        .map(i -> view(i, repo.run(i.runId()).orElseThrow()))
-                        .toList();
+        String source = source(f.source());
+        long total = repo.countInbox(f.status(), f.type(), f.actionCode(), source);
+        List<InboxItemView> items = repo
+                .listInbox(f.status(), f.type(), f.actionCode(), source, (page.page() - 1) * page.size(), page.size())
+                .stream()
+                .map(i -> view(i, repo.run(i.runId()).orElseThrow()))
+                .toList();
         return PageResult.of(items, total, page);
+    }
+
+    /** 来源筛选：只给角色名时补 {@code ROLE:} 前缀。 */
+    static String source(String s) {
+        if (s == null || s.isBlank()) {
+            return null;
+        }
+        String v = s.strip();
+        return v.startsWith("ROLE:") || v.startsWith("USER:") ? v : "ROLE:" + v;
     }
 
     @Override
@@ -132,6 +142,7 @@ class AgentInboxService implements InboxApi {
             throw new BizException(AgentError.AGT_INBOX_ALREADY_DECIDED);
         }
         support.published(run, ActionLevel.L1.name(), false, operatorId);
+        decided(item, run, "APPROVED", null, operatorId);
         return get(itemId);
     }
 
@@ -151,6 +162,7 @@ class AgentInboxService implements InboxApi {
             }
             String shadowDecision = shadow.decide(run.actionCode(), run.status(), false);
             repo.markStatus(run.id(), List.of("PENDING", "SHADOWED", "SUGGESTED"), "DISCARDED", shadowDecision, now);
+            decided(item, run, "REJECTED", r.name(), operatorId);
             return get(itemId);
         });
     }
@@ -163,7 +175,7 @@ class AgentInboxService implements InboxApi {
                 approve(id, operatorId);
                 out.add(new BatchItemResult(id, true, null));
             } catch (BizException e) {
-                out.add(new BatchItemResult(id, false, e.code()));
+                out.add(new BatchItemResult(id, false, e.code(), errorsOf(e)));
             }
         }
         return out;
@@ -195,6 +207,30 @@ class AgentInboxService implements InboxApi {
                     .map(i -> view(i, repo.run(runId).orElseThrow()))
                     .orElse(null);
         });
+    }
+
+    /** 再校验不通过时的原因码（details.errors，逗号分隔）。 */
+    static List<String> errorsOf(BizException e) {
+        Object v = e.details() == null ? null : e.details().get("errors");
+        if (v == null || v.toString().isBlank()) {
+            return List.of();
+        }
+        return List.of(v.toString().split(","));
+    }
+
+    /** 条目被人处理（AI1，platform-spi #565）：与处理同一事务发事件，业务模块据此收尾中间状态。 */
+    private void decided(InboxRow item, RunRow run, String decision, String reason, long operatorId) {
+        support.publish(new InboxItemDecided(
+                UUID.randomUUID().toString(),
+                String.valueOf(item.id()),
+                support.instant(),
+                run.id(),
+                run.actionCode(),
+                item.target(),
+                decision,
+                reason,
+                operatorId,
+                run.bizCode()));
     }
 
     private InboxRow item(long itemId) {

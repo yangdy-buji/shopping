@@ -1,0 +1,16 @@
+{
+  "name": "negative",
+  "description": "差评同样通过（不看星级）",
+  "facts": {
+    "knownRefs": [],
+    "ruleHits": [],
+    "orderPresent": false
+  },
+  "output": "{\"decision\": \"APPROVE\", \"reasons\": [], \"note\": \"Critical but about the product.\"}",
+  "expect": {
+    "valid": true
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

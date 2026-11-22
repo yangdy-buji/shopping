@@ -2,6 +2,7 @@ package com.yuanyuan;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -14,6 +15,7 @@ import com.yuanyuan.agent.api.AssetApi.RegisterAssetCommand;
 import com.yuanyuan.agent.api.AssetApi.SetLicenseCommand;
 import com.yuanyuan.agent.api.InboxApi;
 import com.yuanyuan.agent.api.LicenseScope;
+import com.yuanyuan.agent.api.RejectReason;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.config.application.DbFeatureFlags;
@@ -501,6 +503,27 @@ class GrowthPostIntegrationTest {
         assertThat(variant(p, Platform.PINTEREST).assets())
                 .extracting(PostAdminApi.VariantAsset::assetId)
                 .containsExactly(ownAsset);
+    }
+
+    /** AI1（platform-spi #565，AGW 遗留 #544 ①）：在「待我处理」里驳回 post.publish，帖子退回草稿；帖子页驳回后再收到事件不重复处理。 */
+    @Test
+    void inboxRejectReturnsPostToDraft() {
+        PostView p = draft("it-gw-rej-" + UUID.randomUUID());
+        posts.submitForReview(new SubmitCommand(p.postId(), p.version(), null, OPS));
+        InboxApi.InboxItemView item =
+                inbox.pending("post.publish", "post:" + p.postId()).getFirst();
+
+        inbox.reject(item.id(), RejectReason.POLICY, "wrong price", REVIEWER);
+
+        await().atMost(Duration.ofSeconds(10))
+                .untilAsserted(() -> assertThat(posts.get(p.postId()).status()).isEqualTo(PostStatus.DRAFT));
+        assertThat(posts.get(p.postId()).reviewNote()).isEqualTo("inbox rejected: POLICY - wrong price");
+        assertThat(allTasks(p.postId())).isZero();
+        // 重新提交是新的一轮：同一帖子可再进收件箱
+        PostView again = posts.get(p.postId());
+        posts.submitForReview(new SubmitCommand(again.postId(), again.version(), null, OPS));
+        assertThat(inbox.pending("post.publish", "post:" + p.postId())).hasSize(1);
+        assertThat(posts.get(p.postId()).status()).isEqualTo(PostStatus.IN_REVIEW);
     }
 
     @Test

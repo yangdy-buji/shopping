@@ -1,0 +1,19 @@
+{
+  "name": "extra-field",
+  "description": "多了字段：结构不合法",
+  "facts": {
+    "knownRefs": [],
+    "ruleHits": [],
+    "orderPresent": false
+  },
+  "output": "{\"reply\": \"Hi\", \"citedOrderNos\": [], \"handoff\": false, \"refund\": true}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "output.schema"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

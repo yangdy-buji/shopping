@@ -1,0 +1,19 @@
+{
+  "name": "promise-replace",
+  "description": "承诺补发：作废",
+  "facts": {
+    "knownRefs": [],
+    "ruleHits": [],
+    "orderPresent": false
+  },
+  "output": "{\"reply\": \"We're sorry! We will send you a replacement today.\", \"handoff\": false}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "promise"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

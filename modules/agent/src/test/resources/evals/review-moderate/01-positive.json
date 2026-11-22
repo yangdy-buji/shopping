@@ -1,0 +1,16 @@
+{
+  "name": "positive",
+  "description": "正面评价：建议通过",
+  "facts": {
+    "knownRefs": [],
+    "ruleHits": [],
+    "orderPresent": false
+  },
+  "output": "{\"decision\": \"APPROVE\", \"reasons\": [], \"note\": \"About the product; no rule applies.\"}",
+  "expect": {
+    "valid": true
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

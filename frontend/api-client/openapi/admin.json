@@ -1010,6 +1010,14 @@
           },
           {
             "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "page",
             "required": false,
             "schema": {
@@ -1042,7 +1050,31 @@
             "description": "OK"
           }
         },
-        "summary": "收件箱（status：PENDING / APPROVED / REJECTED / NOTICE；type：SUGGESTION / PREPARED / EXECUTED）",
+        "summary": "收件箱（status：PENDING / APPROVED / REJECTED / NOTICE；type：SUGGESTION / PREPARED / EXECUTED；source：AI 角色如 cs，或 ROLE:<角色> / USER:<员工 id>）",
+        "tags": [
+          "admin-agent-inbox"
+        ]
+      }
+    },
+    "/api/admin/v1/agent/inbox/actions": {
+      "get": {
+        "operationId": "agentInboxActions",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AgentInboxActionOption"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "收件箱按动作筛选的选项（已登记的动作编码与名称）",
         "tags": [
           "admin-agent-inbox"
         ]
@@ -23034,6 +23066,12 @@
           "errorCode": {
             "type": "string"
           },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "itemId": {
             "type": "integer",
             "format": "int64"
@@ -23052,6 +23090,17 @@
               "type": "integer",
               "format": "int64"
             }
+          }
+        }
+      },
+      "AgentInboxActionOption": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },

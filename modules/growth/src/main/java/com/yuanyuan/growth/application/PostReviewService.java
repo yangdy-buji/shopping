@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -124,6 +125,27 @@ public class PostReviewService {
             throw conflict(cmd.postId(), cmd.expectedVersion());
         }
         log.info("帖子 {} 被驳回（审核人 {}）", cmd.postId(), cmd.operatorId());
+    }
+
+    /**
+     * 收件箱里驳回了这一轮的 {@code post.publish}（AI1，platform-spi #565；AGW 遗留 #544 ①）：帖子仍在审核中且是这一轮提交时退回草稿并记驳回说明，
+     * 与帖子页「驳回」同一条件更新；帖子已不在这一轮（帖子页已驳回、已重新提交或已处理）时什么都不做。不看开关（收尾已有的中间状态）。
+     *
+     * @return 是否退回
+     */
+    boolean rejectFromInbox(long postId, long submittedAtMs, String note) {
+        Optional<PostRow> p = repo.findPost(postId);
+        if (p.isEmpty()
+                || PostStatus.valueOf(p.get().status()) != PostStatus.IN_REVIEW
+                || p.get().submittedAt() == null
+                || millis(p.get().submittedAt()) != submittedAtMs) {
+            return false;
+        }
+        boolean done = repo.markRejected(postId, p.get().version(), note(note), now()) == 1;
+        if (done) {
+            log.info("帖子 {} 在收件箱被驳回，退回草稿", postId);
+        }
+        return done;
     }
 
     /** 改排期：只对已审核通过的帖子；统一时间重新错峰（变体自己的时间不再生效）。 */

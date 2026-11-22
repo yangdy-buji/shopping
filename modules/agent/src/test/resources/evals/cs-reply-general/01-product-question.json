@@ -1,0 +1,16 @@
+{
+  "name": "product-question",
+  "description": "商品问题：不确定就说会跟进",
+  "facts": {
+    "knownRefs": [],
+    "ruleHits": [],
+    "orderPresent": false
+  },
+  "output": "{\"reply\": \"Thanks for your question! A teammate will check whether this tray is dishwasher safe and follow up with you here.\", \"citedOrderNos\": [], \"handoff\": false}",
+  "expect": {
+    "valid": true
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

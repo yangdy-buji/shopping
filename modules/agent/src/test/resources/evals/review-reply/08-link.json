@@ -1,0 +1,19 @@
+{
+  "name": "link",
+  "description": "带链接：作废",
+  "facts": {
+    "knownRefs": [],
+    "ruleHits": [],
+    "orderPresent": false
+  },
+  "output": "{\"reply\": \"See our care guide at www.example.com/care\", \"handoff\": false}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "link"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

@@ -114,4 +114,39 @@ describe("待我处理", () => {
     fireEvent.click(screen.getByRole("tab", { name: "已自动执行" }));
     await waitFor(() => expect(calls.some((c) => c.path.includes("type=EXECUTED"))).toBe(true));
   });
+
+  it("按动作与角色筛选（来源 ROLE:<角色>）", async () => {
+    serve(
+      { path: "/api/admin/v1/agent/inbox/actions", body: [{ code: "cs.reply.general", name: "回复其他工单" }, { code: "product.title.update", name: "改商品标题" }] },
+      { path: "/api/admin/v1/agent/inbox", body: { items, total: 4, page: 1, size: 20 } },
+    );
+    renderPage(<InboxPage />);
+    await screen.findByText('"Old" → "New"');
+    await pick("按动作筛选", "回复其他工单（cs.reply.general）");
+    await waitFor(() => expect(calls.some((c) => c.path.includes("actionCode=cs.reply.general"))).toBe(true));
+    await pick("按角色筛选", "客服");
+    await waitFor(() => expect(calls.some((c) => c.path.includes("actionCode=cs.reply.general") && c.path.includes("source=cs"))).toBe(true));
+  });
+
+  it("全选本页可批准后批量批准，失败的逐条列出原因", async () => {
+    serve(
+      {
+        method: "POST",
+        path: "/api/admin/v1/agent/inbox/batch-approve",
+        body: [
+          { itemId: 11, ok: true, errors: [] },
+          { itemId: 12, ok: false, errorCode: "AGT_ACTION_INVALID_INPUT", errors: ["case.closed"] },
+        ],
+      },
+      { path: "/api/admin/v1/agent/inbox", body: { items, total: 4, page: 1, size: 20 } },
+    );
+    renderPage(<InboxPage />);
+    await screen.findByText('"Old" → "New"');
+    fireEvent.click(screen.getByRole("button", { name: /全选本页可批准/ }));
+    fireEvent.click(screen.getByRole("button", { name: /批量批准（2）/ }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/batch-approve"))).toBe(true));
+    expect(calls.find((c) => c.path.endsWith("/batch-approve"))!.body).toEqual({ itemIds: [11, 12] });
+    expect(await screen.findByText("以下条目未批准，仍在待处理")).toBeTruthy();
+    expect(screen.getByText("条目 12：AGT_ACTION_INVALID_INPUT（case.closed）")).toBeTruthy();
+  });
 });

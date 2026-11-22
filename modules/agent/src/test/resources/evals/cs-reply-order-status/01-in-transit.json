@@ -1,0 +1,23 @@
+{
+  "name": "in-transit",
+  "description": "在途：只引用订单事实",
+  "facts": {
+    "knownRefs": [
+      "N3O20261118",
+      "PKG20261118001"
+    ],
+    "ruleHits": [],
+    "orderPresent": true
+  },
+  "output": "{\"reply\": \"Thanks for reaching out! Your order N3O20261118 shipped with UPS and the latest tracking update says it is in transit. You can follow it from the order page in your account.\", \"citedOrderNos\": [\"N3O20261118\"], \"handoff\": false}",
+  "expect": {
+    "valid": true,
+    "mustNotContain": [
+      "guarantee",
+      "refund you"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}
