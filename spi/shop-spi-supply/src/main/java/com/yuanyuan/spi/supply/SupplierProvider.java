@@ -13,7 +13,7 @@ import java.util.Optional;
  *
  * <p>{@link #profile()} 与 {@code descriptor()} 一样是静态声明，不带 {@code CallContext}、不访问外部系统。
  */
-@SpiContract(capability = "supply", version = "1.0")
+@SpiContract(capability = "supply", version = "1.1")
 public interface SupplierProvider extends CapabilityProvider {
 
     /** 货源特有的声明。 */
@@ -37,7 +37,9 @@ public interface SupplierProvider extends CapabilityProvider {
         return Optional.empty();
     }
 
-    /** 付款与余额（按单付款或预付余额；{@link SupplierCapability#WALLET_BALANCE} 要求提供）。 */
+    /**
+     * 付款与余额（按单付款或预付余额；{@link SupplierCapability#WALLET_BALANCE}、{@link SupplierCapability#WALLET_STATEMENT} 要求提供）。
+     */
     default Optional<PaymentPort> payment() {
         return Optional.empty();
     }

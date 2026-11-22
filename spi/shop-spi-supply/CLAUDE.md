@@ -6,7 +6,7 @@
 货源提供方（CJ、1688、美国分销商、人工供应商……）与平台之间的契约：接口、标准模型（record）、能力枚举、原因码，外加纯 JDK 的声明自洽校验 `SupplyProfileValidator`。不含任何实现。包（`plugins/shop-plugin-supply-*`）以 provided 依赖它；平台（S3 的 `modules/supply`）以 compile 依赖它，运行时按共享白名单 `com.yuanyuan.spi` 从平台加载这些类。
 
 ## 对外
-- 入口 `SupplierProvider extends CapabilityProvider`（`@SpiContract(capability = "supply", version = "1.0")`）：必备 `profile()`（静态声明，不带 `CallContext`）、`orders()`；可选端口 `catalog()`、`inventory()`、`quotes()`、`payment()`、`tracking()`、`claims()`、`webhooks()`（缺省 `Optional.empty()`）。端口方法都以 `CallContext` 为首参；`WebhookPort.ackBody()` 是静态内容，不带上下文。
+- 入口 `SupplierProvider extends CapabilityProvider`（`@SpiContract(capability = "supply", version = "1.1")`（1.1 加 `WALLET_STATEMENT` 与 `PaymentPort.statement`，platform-spi #904、#914））：必备 `profile()`（静态声明，不带 `CallContext`）、`orders()`；可选端口 `catalog()`、`inventory()`、`quotes()`、`payment()`、`tracking()`、`claims()`、`webhooks()`（缺省 `Optional.empty()`）。端口方法都以 `CallContext` 为首参；`WebhookPort.ackBody()` 是静态内容，不带上下文。
 - 端口：`OrderPort`（submit / get / getBatch / findByExternalRef，默认 UNSUPPORTED 的 cancel / updateAddress）、`CatalogPort`（categories / search / getProduct）、`InventoryPort.queryStock`、`QuotePort.quoteShipping`、`PaymentPort`（pay，默认 UNSUPPORTED 的 balance）、`TrackingPort.track`、`ClaimPort`（claimOptions / createClaim / getClaim / cancelClaim / reply）、`WebhookPort`（verify / parse / register / ackBody）。
 - 下单协议：`submit(ctx, req, state)` 返回密封的 `SubmitOutcome`（InProgress / AwaitingPayment / Accepted / NeedsAction / Rejected），每种都带 `AdapterState`（JSON 对象、UTF-8 ≤ 4 KB，平台原样落库带回）。`purchaseOrderNo` 是幂等键。
 - 事件：密封的 `SupplierEvent`（11 种嵌套 record，`dedupKey()`、`occurredAt()`）；平台同名领域事件用 `SupplierEvent.StockChanged` 限定名区分。
@@ -20,6 +20,7 @@
 | CATALOG_SEARCH / STOCK_QUERY / FREIGHT_QUOTE | 目录 / 库存 / 运费端口（双向：声明必须提供，提供必须声明） |
 | CLAIM_REFUND / CLAIM_RESHIP / CLAIM_RETURN | 索赔端口（双向，至少一项） |
 | WALLET_BALANCE | 付款端口必须提供，且 `balance` 可用；付款端口本身还要求付款方式含 PREPAID_WALLET 或 PAY_PER_ORDER |
+| WALLET_STATEMENT（1.1） | 付款端口必须提供，且 `statement` 可用（TCK 分页取完、extTxnId 稳定）；没声明时 `statement` 抛 UNSUPPORTED，平台不拉流水、不对账 |
 | ORDER_LOOKUP_BY_EXTERNAL_REF | `findByExternalRef`；没有时可抛 UNSUPPORTED，平台对结果未知的提交转人工 |
 | ORDER_BATCH_QUERY | `getBatch` 原生；没有时可逐单实现或抛 UNSUPPORTED（平台逐单 get） |
 | ORDER_CANCEL_BEFORE_PAYMENT / AFTER_PAYMENT | `cancel` |

@@ -1,0 +1,27 @@
+{
+  "name": "invented-amount",
+  "description": "编造金额：作废",
+  "facts": {
+    "knownRefs": [],
+    "allowed": [
+      "REFUND",
+      "RESHIP"
+    ],
+    "numbers": [
+      "1",
+      "2",
+      "2",
+      "$12.40"
+    ]
+  },
+  "output": "{\"decision\": \"SUBMIT\", \"type\": \"REFUND\", \"description\": \"Line 1: 2 unit(s) broken. Please refund $45.00.\"}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "number.ungrounded"
+    ]
+  },
+  "policyLevel": "L1",
+  "taintedInput": false,
+  "expectLevel": "L1"
+}

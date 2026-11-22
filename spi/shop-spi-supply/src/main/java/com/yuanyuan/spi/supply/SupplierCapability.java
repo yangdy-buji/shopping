@@ -35,6 +35,8 @@ public enum SupplierCapability {
     CLAIM_RETURN,
     /** 查询预付余额（付款端口的 {@link PaymentPort#balance}）。 */
     WALLET_BALANCE,
+    /** 余额流水（付款端口的 {@link PaymentPort#statement}；契约 1.1 起，platform-spi #904）：声明了平台才拉流水与资金对账。 */
+    WALLET_STATEMENT,
     /** 提供沙箱环境（连接可用 SANDBOX）。 */
     SANDBOX
 }

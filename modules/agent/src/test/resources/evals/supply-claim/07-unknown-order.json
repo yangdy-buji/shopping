@@ -1,0 +1,27 @@
+{
+  "name": "unknown-order",
+  "description": "说明里写了单号（单号由系统附在索赔上）：作废",
+  "facts": {
+    "knownRefs": [],
+    "allowed": [
+      "REFUND",
+      "RESHIP"
+    ],
+    "numbers": [
+      "1",
+      "2",
+      "2",
+      "$12.40"
+    ]
+  },
+  "output": "{\"decision\": \"SUBMIT\", \"type\": \"REFUND\", \"description\": \"Purchase order PO1959000000009999: 2 unit(s) broken.\"}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "order.unknown"
+    ]
+  },
+  "policyLevel": "L1",
+  "taintedInput": false,
+  "expectLevel": "L1"
+}

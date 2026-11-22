@@ -74,10 +74,11 @@ SupplierStockChanged、SupplierCostChanged、SupplierProductDelisted、PurchaseO
 - 测试：app `SupplierOfferSyncIntegrationTest`。
 
 ## 平台 SPI 计划 S9：索赔与资金对账（2026-11-21，变更 platform-spi #904–#913）
-- 契约：`PaymentPort.statement(ctx, from, to, cursor)` 缺省方法（抛 UNSUPPORTED），`WalletStatement` / `WalletTxn` / `WalletTxnType`；契约版本仍 1.0、没有新能力枚举（加枚举与升版本要改现有断言，待总控确认，#904）。只对声明 WALLET_BALANCE 的连接调用，UNSUPPORTED 即跳过
+- 契约：`PaymentPort.statement(ctx, from, to, cursor)` 缺省方法（抛 UNSUPPORTED），`WalletStatement` / `WalletTxn` / `WalletTxnType`；契约 1.1 加能力 `WALLET_STATEMENT`（用户 2026-11-22 批准，#904、#914）。流水同步与资金对账只对声明 WALLET_STATEMENT 的连接（没声明的不调 statement、不对账），水位仍按 WALLET_BALANCE；声明了却抛 UNSUPPORTED 按不支持跳过（兜底）
 - `api/SupplyClaimApi`（`application/ClaimService`）：草稿提交（可赔上限 = 所选行采购实付，超出不调包）、取消、回复、线下登记；`application/ClaimTracker`：ClaimUpdated 只推进状态，`syncDue`（getClaim）、`deadlineCheck`；结算时发一次 `SupplierClaimSettled`（REFUND_TO_BALANCE / RECEIVABLE / RESHIP / REJECTED）
 - `api/SupplyFinanceApi`（`application/WalletService`）：流水同步（新 RECHARGE 发 `SupplierWalletToppedUp`）、对账（`domain/WalletRecon`，差异 PENDING_NEXT_DAY → OPEN + RECON_DIFF 工单 → AUTO_CLOSED / 人工 RESOLVED、IGNORED）、水位（WALLET_LOW / WALLET_IDLE，gauge `shop.supply.wallet.*`、`shop.supply.recon.open_diffs`）；WalletChanged 只记快照
 - `application/SupplyTodoCounts`（TodoCountApi）：SUPPLY_CLAIM_PENDING、SUPPLY_RECON_DIFF、SUPPLY_WALLET_LOW
+- AI1 动作 `supply.claim.submit`（agent 模块，#915–#917）只经 `SupplyClaimApi.list / get / submit / cancel` 调用：agent 扫 DRAFT 草稿起草提交建议（L1），批准后 `submit`，供应商受理前（SUBMITTED）撤回走 `cancel`
 - 表：`supply_recon_diff`、`supply_wallet_snapshot`（V202612229416，`supply_claim` 补提交与跟踪列）；开关 `supply.claims`、`supply.wallet-recon`，参数 `supply.claim.submit-within`（P30D，CJ 实际时限待确认）、`supply.wallet.low-days`、`supply.wallet.idle-alert-days`（V202612229417）
 - 定时任务：`supply.claim-sync`（每小时第 23 分）、`supply.claim-deadline`（洛杉矶 05:10）、`supply.wallet-statement`（洛杉矶 04:20）、`supply.wallet-watermark`（每小时第 41 分），均可手动执行
 - 调用方：web-admin `SupplyClaimAdminController`（supply:operate）、`SupplyFinanceAdminController`（supply:finance）

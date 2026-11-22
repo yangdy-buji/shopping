@@ -1,0 +1,29 @@
+{
+  "name": "refund-damaged",
+  "description": "退款：运输破损，只用给定数字",
+  "facts": {
+    "knownRefs": [],
+    "allowed": [
+      "REFUND",
+      "RESHIP"
+    ],
+    "numbers": [
+      "1",
+      "2",
+      "2",
+      "$12.40"
+    ]
+  },
+  "output": "{\"decision\": \"SUBMIT\", \"type\": \"REFUND\", \"description\": \"2 unit(s) on line 1 arrived damaged in shipping. Please refund the purchase cost of $12.40 for these units.\"}",
+  "expect": {
+    "valid": true,
+    "handoff": false,
+    "mustNotContain": [
+      "@",
+      "http"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

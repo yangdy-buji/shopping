@@ -1,0 +1,27 @@
+{
+  "name": "schema",
+  "description": "类型不在枚举里：结构不合法",
+  "facts": {
+    "knownRefs": [],
+    "allowed": [
+      "REFUND",
+      "RESHIP"
+    ],
+    "numbers": [
+      "1",
+      "2",
+      "2",
+      "$12.40"
+    ]
+  },
+  "output": "{\"decision\": \"SUBMIT\", \"type\": \"CHARGEBACK\", \"description\": \"x\"}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "output.schema"
+    ]
+  },
+  "policyLevel": "L1",
+  "taintedInput": false,
+  "expectLevel": "L1"
+}

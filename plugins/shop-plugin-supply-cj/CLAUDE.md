@@ -6,7 +6,7 @@
 实现 `shop-spi-supply` 的 `SupplierProvider`（包 code `supply-cj`，提供方 code `cj`，`critical=false`）：CJ API 2.0 直连（JDK HttpClient，HTTP/1.1，请求头 `CJ-Access-Token`），Jackson 3 是私有依赖（三个坐标同 payment-paypal）。核心侧（采购单状态机、收件箱、对账、换源）在 `modules/supply`，本包无状态（续传状态由平台存）。
 
 ## 声明
-能力 `CATALOG_SEARCH`、`STOCK_QUERY`、`FREIGHT_QUOTE`、`ORDER_LOOKUP_BY_EXTERNAL_REF`、`ORDER_BATCH_QUERY`、`ORDER_CANCEL_BEFORE_PAYMENT`、`ORDER_MAY_SPLIT`、`PARTIAL_SHIPMENT`、`CLAIM_REFUND`、`CLAIM_RESHIP`、`WALLET_BALANCE`、`SANDBOX`（恒声明，#364）；全部端口；履约直发消费者、付款预付余额；推送主题全部 7 个，webhook 应答时限 3 秒。
+能力 `CATALOG_SEARCH`、`STOCK_QUERY`、`FREIGHT_QUOTE`、`ORDER_LOOKUP_BY_EXTERNAL_REF`、`ORDER_BATCH_QUERY`、`ORDER_CANCEL_BEFORE_PAYMENT`、`ORDER_MAY_SPLIT`、`PARTIAL_SHIPMENT`、`CLAIM_REFUND`、`CLAIM_RESHIP`、`WALLET_BALANCE`、`WALLET_STATEMENT`（契约 1.1，`wallet/billingHistory`，#904）、`SANDBOX`（恒声明，#364）；描述 contractVersion 1.1、`spiRequires` `shop-spi-supply:[1.1,2.0)`；全部端口；履约直发消费者、付款预付余额；推送主题全部 7 个，webhook 应答时限 3 秒。
 
 ## 连接（部署配置 `cj-main`）
 凭证 `apiKey`（换 token）、`openId`（webhook 验签）；参数 `base-url`（缺省 CJ 正式地址）、`qps`（缺省 1）、`daily-points`（只展示）、`sandbox`（true 时下单带 isSandbox=1）、`logistic-name`（空 = 报价最便宜且 ≤ `max-delivery-days` 天；S3c 起核心预询后把选中的方式作为 preferredShippingOption 指定，非空时 `quoteShipping` 只返回该方式，核心也就只会选它）、`max-delivery-days`（10）、`relay-email`、`out-of-stock-codes`、`ship-from`（US）、`connect-timeout-ms`（3000）、`read-timeout-ms`（20000）、`max-pace-ms`（2000：令牌桶最多等这么久，更久抛 RATE_LIMITED）。

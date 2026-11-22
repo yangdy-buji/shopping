@@ -214,14 +214,20 @@ class AgentActionsIntegrationTest {
 
     @Test
     void everyActionHasCodeLimitsRollbackAndSkill() {
-        Set<String> ai1 =
-                Set.of("cs.classify", "cs.reply.order-status", "cs.reply.general", "review.moderate", "review.reply");
+        Set<String> ai1 = Set.of(
+                "cs.classify",
+                "cs.reply.order-status",
+                "cs.reply.general",
+                "review.moderate",
+                "review.reply",
+                "supply.claim.submit");
         Map<String, String> levels = Map.of(
                 "cs.classify", "L2",
                 "cs.reply.order-status", "L1",
                 "cs.reply.general", "L1",
                 "review.moderate", "L1",
-                "review.reply", "L1");
+                "review.reply", "L1",
+                "supply.claim.submit", "L1");
         List<ActionRegistry.ActionDefinition> defs = registry.list();
         assertThat(defs).extracting(ActionRegistry.ActionDefinition::code).containsAll(ai1);
         for (ActionRegistry.ActionDefinition d : defs) {

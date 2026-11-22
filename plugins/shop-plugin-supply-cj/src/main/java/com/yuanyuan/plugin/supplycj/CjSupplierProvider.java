@@ -54,6 +54,7 @@ public final class CjSupplierProvider implements SupplierProvider {
                     SupplierCapability.CLAIM_REFUND,
                     SupplierCapability.CLAIM_RESHIP,
                     SupplierCapability.WALLET_BALANCE,
+                    SupplierCapability.WALLET_STATEMENT,
                     SupplierCapability.SANDBOX),
             Set.of(FulfillmentMode.DROPSHIP_TO_CONSUMER),
             Set.of(PaymentMode.PREPAID_WALLET),
@@ -75,7 +76,7 @@ public final class CjSupplierProvider implements SupplierProvider {
 
     @Override
     public ProviderDescriptor descriptor() {
-        return new ProviderDescriptor(CODE, "CJdropshipping", "1.0", PROFILE.capabilityNames());
+        return new ProviderDescriptor(CODE, "CJdropshipping", "1.1", PROFILE.capabilityNames());
     }
 
     @Override

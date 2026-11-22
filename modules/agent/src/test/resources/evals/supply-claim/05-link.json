@@ -1,0 +1,27 @@
+{
+  "name": "link",
+  "description": "说明带链接：作废（证据由批准人另附）",
+  "facts": {
+    "knownRefs": [],
+    "allowed": [
+      "REFUND",
+      "RESHIP"
+    ],
+    "numbers": [
+      "1",
+      "2",
+      "2",
+      "$12.40"
+    ]
+  },
+  "output": "{\"decision\": \"SUBMIT\", \"type\": \"REFUND\", \"description\": \"Line 1: 2 unit(s) broken, see https://img.example/a.jpg\"}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "link"
+    ]
+  },
+  "policyLevel": "L1",
+  "taintedInput": false,
+  "expectLevel": "L1"
+}
