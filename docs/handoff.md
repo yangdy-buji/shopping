@@ -1,6 +1,6 @@
 # 交接说明：一期与平台 SPI 剩余事项（2026-11-21 整理）
 
-**结论：一期范围内能在内部完成的功能都已合并；平台 SPI 计划范围内 58 项任务完成 56 项，剩 S7、S9。上线卡在外部账号、律师、会计和你的决定，不卡在开发。** main / dev / staging 的版本以 `~/.config/yuanyuan/{dev,staging}.releases` 为准（staging 每周四发布）。代码冻结 2026-12-18，计划上线日 2027-01-04。
+**结论：一期范围内能在内部完成的功能都已合并；平台 SPI 计划范围内 58 项任务全部完成（S7、S9 于 2026-11-22 合并，PR #153）。上线卡在外部账号、律师和你的决定（会计改为上线前复核，不阻塞），不卡在开发。** main / dev / staging 的版本以 `~/.config/yuanyuan/{dev,staging}.releases` 为准（staging 每周四发布）。代码冻结 2026-12-18，计划上线日 2027-01-04。
 
 > 已完成任务的实现细节与 dev 核对记录、历次「最后验证结果」、一期状态、「已完成（原待办）」、已决定或仅告知的确认事项，2026-11-21 起原文移到 [`docs/handoff-archive/2026-11.md`](handoff-archive/2026-11.md)；本文件只留还没完成、需要人推进的事项。下文「（归档：X）」指归档文件里该任务的条目。
 
@@ -10,7 +10,7 @@
 
 任务状态以 [`docs/plans/platform-spi-master.md`](plans/platform-spi-master.md) 各任务标题的「已完成」标记为准；设计变更 `docs/design-changes/platform-spi.md`；bmf 的改动见 `~/works/bmf/CHANGELOG.md`。
 
-**已完成 56 / 58**（范围：SPI 与业务身份、波次 2、M 泳道、网关、K / S / X / G 子系统、N1–N3、AI1）：
+**已完成 58 / 58**（范围：SPI 与业务身份、波次 2、M 泳道、网关、K / S / X / G 子系统、N1–N3、AI1）：
 
 | 泳道 | 完成 / 总数 | 任务 |
 | --- | --- | --- |
@@ -20,7 +20,7 @@
 | 波次 2 运行时 | 6 / 6 | R1–R6 |
 | M 渠道迁移 | 6 / 6 | M1–M5、MC 已完成（MC：PR #149，2026-11-21 用户决定不等 staging 一周，删除支付旧实现与开关） |
 | K 流量分析 | 4 / 4 | K1–K4 |
-| S 供应链 | 8 / 10 | S1、S2、S3、S4、S5、S6、S8、S10；**S7、S9 未开始** |
+| S 供应链 | 10 / 10 | S1–S10（S7、S9 合并于 PR #153） |
 | X 智能选品 | 4 / 4 | X1–X4 |
 | G 引流 | 5 / 5 | G1、G1b、G2、G3、G4 |
 | N AI 底座 | 4 / 4 | N1、N2、AGW（选品与引流接入动作网关）、N3 |
@@ -32,8 +32,6 @@
 
 | 任务 | 状态 | 卡在什么 | 谁来推进 |
 | --- | --- | --- | --- |
-| S7 成本入账 | 未开始 | 会计答复（直发按采购单实际成本个别计价是否可行、CJ 预充值记账方式）。答复前可先做「开关 `settlement.dropship-cost` 关闭合并」的部分（wave3 S7 卡与「S7 在会计答复前后的分界」） | 你找会计；总控派工 |
-| S9 索赔与资金对账 | 未开始 | 前置 S5、S6 已完成，可以开工；入账部分依赖 S7 与会计答复；CJ 索赔与余额流水字段待 CJ 沙箱复演确认 | 总控派工 |
 | M5 staging 运行一周 | 待开始 | 随 12/11 前后的 staging 部署；每天按一节「staging 观察项」记录（MC 后只有接入包一条路径，第 ⑧ 项切换演练取消） | 总控 |
 | 12/8 评估点 | 待做 | wave5「时间：12/8 评估点与 12/11 合并截止」：逐卡判定，结论写在本节 | 总控 |
 
@@ -58,7 +56,18 @@
 - **波次末四个演示（2026-11-21，dev，日志 `~/.cache/shop-spi/logs/wave-end/`）**：`fc5d320`（AGW 合并后）上 `gap_flows.py --fast-label` **75 / 75**、`reverse_flows.py --fast-label` **46 / 46**、`payment_flows.py --fast-label` **54 / 54**；`a85ef04` 上 `oversell.py` **8 / 8**（该脚本不接受 `--fast-label`；门禁重段并行时 dev 后台接口 30 秒超时两次，改为经 `scripts/lib/gate-lock-wait.sh` 取门禁锁后跑，门禁会让行）。
 - **dev 待补跑（不依赖账号）**：`iteration-5/paypal.py`、`iteration-3.py` 在 M5 合并后未在 dev 复跑（OTP 限频）；MC 合并后随支付演示一起补（归档：M5；MC dev 核对见下条）。
 - **MC 清理支付旧实现**（2026-11-21，PR #149，设计变更 platform-spi #891–#896）：用户 2026-11-21 决定不等 staging 一周（依据 dev `fc5d320` 上 payment 54 / 54、gap 75 / 75、reverse 46 / 46；上线前出问题用回退 PR 或热修）。删除 `channel/channel-payment-legacy`、`@LegacyImpl`、`PaymentCutoverConsistencyCheck`，`PaymentCutoverRouter` 改为 `PaymentProviderRegistry`；开关 `spi.cutover.payment` 由迁移 `V202612229406` 标已停用（不删行、enabled 保持 1）。依赖树与 `shop-app.jar` 中 stripe-java 为 0，只在 `/app/plugins/payment-stripe-*/lib/`。runbook「支付切回旧实现」改为「支付接入包异常」。**dev 核对（`84bdb9b`，2026-11-22）**：web 启动日志 `payment-stripe`、`payment-paypal` active；镜像里 stripe-java 只在 `/app/plugins/payment-stripe-*/lib/`（`/app` 其余位置 0 个）；`scripts/demo/e2e/payment_flows.py --fast-label` **54 / 54**（日志 `~/.cache/shop-spi/logs/mc-payment_flows-84bdb9b.log`）。未在 dev 复跑：`iteration-5/paypal.py`、`iteration-3.py`、gap / reverse（OTP 限频，随下一次演示补）。
-- **S7 合并且会计答复后**：打开 `settlement.dropship-cost` 前在 dev 补记一次并核对试算平衡，结果写这里（wave3 S7 卡）。
+- **S7 dev 核对（`4d1db83`，2026-11-22，脚本 `~/.cache/shop-spi/tmp/S7/devcheck_s7.py --fast-label`，复用 `scripts/demo/platform-spi/supply_cj.py`，日志 `~/.cache/shop-spi/logs/s7-devcheck-4d1db83.log`）**：34 项中 33 项通过。另一项是脚本自身的比较写法问题：全库借贷差额实际为 0.00，脚本拿它和字符串 "0" 比较判了不通过，不是缺陷。
+  - CJ 直发单全链路：cj-mock，预充值；采购单 PO2124442219760828418 受理、已发货，实付 10.48。
+  - 开关部署后缺省关闭时：采购实付暂存 1 行（payment_mode = PREPAID_WALLET），直发包裹 PK2124442450363662338 暂存、未配对，没有 COGS 凭证；此时调补记接口返回 409。
+  - 后台打开 `settlement.dropship-cost` 后补记：1 张凭证 JN2124442601329242114，借 DROPSHIP_COGS 10.48、贷 SUPPLIER_PREPAID 10.48，等于采购单实付。再补一次不重复，补记后待配对包裹为 0。
+  - 试算平衡：全库每张凭证借贷平衡、合计差额 0.00；科目余额报表 balanced = true。
+  - **dev 上 `settlement.dropship-cost` 按决定保持 1**；`inventory.supplier-warehouse`、`supply.enabled`、`supply.po.submit`、`supply.sync`、`supply.handoff` 原已打开，未改。部署前已发货的直发单没有暂存，永远没有成本凭证（platform-spi #903④）。S9 的 `supply.claims`、`supply.wallet-recon` 在 dev 未打开。
+- **S9 待 CJ 沙箱账号到位后复演**（PR #153，platform-spi #913）：
+  - 索赔创建：`disputes/create` 的字段与 refundType。
+  - DISPUTE 推送的状态写法。
+  - 余额流水 `wallet/billingHistory` 的路径与字段（现按 cj-mock 约定）。
+  - CJ 索赔时限与证据要求：登录 CJ 政策页确认后改 `supply.claim.submit-within`（现缺省 P30D）。
+  - 复演前只记「对 cj-mock 通过」。
 
 ### staging 观察项（12/11–12/17 每天看一次，记在这里）
 
@@ -94,7 +103,7 @@
   - 第二、三批（`37efcb6`，`devcheck2.py` / `devcheck3.py`，日志 `devcheck2-37efcb6.log`、`devcheck3-37efcb6.log`）15 / 15 通过、2 项跳过：迁移 9410–9413、策略 13–20、提示词；巡检 8 条规则手动跑出 188 条发现（超时工单、畅销品低库存、超时未发货），再跑新增 0；跟价 $48.00 → $49.44 批准生效、撤销恢复 $48.00、超幅度被拒；对账说明（claude-mock）在 L2 自动生效；丢件补救一件进收件箱、批准后生成售后单（`REFUND_ONLY_SHIPPED`，按售后政策进 `WAIT_SELLER_AUDIT`）；促销方案只建议。跳过：转为动作（dev 没有近 30 天货源采购，不出毛利低于底线的发现）、拒付证据（dev 没有待处理拒付）。
   - 开关全部关回原值（`agent.gateway`、`agent.patrol`、`agent.triggers`、`agent.trigger.*` 为 0，`agent.ai` 原本是 1）。dev 收件箱留有 188 条巡检建议（只建议，可在「待我处理 → 巡检发现」忽略）。
 - **AI1 遗留**：对账页不显示 AI 差异说明（#583）；巡检「有流量没转化」「差评率异常」缺按商品数据（#586）；真实模型评测待 Claude API key（#569）；`supply.claim.submit` 等 S9；**需要你决定**：AI1-2 客服回复是否标明 AI 生成（律师，确认前回复一律 L1、以批准人身份发出）、AI1-3 风控订单放行（本期没接，含取消建议）。开关全部默认关：`agent.triggers`、`agent.trigger.<技能>`、`agent.patrol`（另需 `agent.ai`、`agent.gateway`）。
-- **供应链**：S10 后台商品页不显示下架原因码（要改 OpenAPI 与前端）、「毛利低于底线也暂停」随 `pricing.adjust`；S6 已交接后不支持部分取消（#372）、直发包裹退回发件人的回补与索赔待 S9（#382）、直发退货入平台仓的成本口径待 S7；S5 对账只按一个供应商订单号查（#362）、令牌桶进程内（多副本各算，统一计量卡 R7，#365）、`supply_supplier_order.status` 可能是不在枚举里的 `REPLACED`（S9 读时不要直接 `valueOf`）；S3c 预询后、首次提交前改址不重新询价；S8 看板积压阈值为常量、连接健康统计按包与本实例、发品草稿由运营补全、停用绑定不立即清零虚拟仓；S2 契约金额只支持 USD（#315）；S1 report 账实核对没排除虚拟仓（#302，S7 注意）；A9 买家自寄无面单的存量退货包裹回填不到（按设计）（归档：各任务条目）。
+- **供应链**：S10 后台商品页不显示下架原因码（要改 OpenAPI 与前端）、「毛利低于底线也暂停」随 `pricing.adjust`；S6 已交接后不支持部分取消（#372）、直发包裹退回发件人的回补与索赔待 S9（#382）、直发退货入平台仓按均价估值、DROPSHIP_COGS 不冲回（S7 已知限制 platform-spi #903①，推荐按采购单单价借库存、贷 DROPSHIP_COGS，需改库存估值）、K3 单笔毛利不含直发包裹（#903②，需改 analytics）；S5 对账只按一个供应商订单号查（#362）、令牌桶进程内（多副本各算，统一计量卡 R7，#365）、`supply_supplier_order.status` 可能是不在枚举里的 `REPLACED`（S9 读时不要直接 `valueOf`）；S3c 预询后、首次提交前改址不重新询价；S8 看板积压阈值为常量、连接健康统计按包与本实例、发品草稿由运营补全、停用绑定不立即清零虚拟仓；S2 契约金额只支持 USD（#315）；S1 report 账实核对没排除虚拟仓（#302，S7 注意）；A9 买家自寄无面单的存量退货包裹回填不到（按设计）（归档：各任务条目）。
 - **选品与引流**：X4 按商品的曝光、详情页访问、加购拿不到（#665）、X4 / X1 未接入 `PostPerformanceApi`（#673 ②）；X3 预览里改价试算的成本表在窄列里竖排显示；X2 合规规则集没有品牌 / IP 词类（以后加在 `CandidateScorer.brandWords`）；G1b 后台素材列表不显示转存状态与重复关系、FAILED 后不自动再试；G3 按篇计费的月度预算未做（等 R7），compose.yaml 第 158 行注释有误（变量为空时回落到 mock 地址），待下次改 compose 时更正；G4 ONE_TIME 批量码未做（归档：各任务条目）。
 - **运行时与门禁**：R6 / R1 的 #209 其余项（sys_config 配置源、配置留痕与回滚、「每个可下单身份能解析出支付与履约」的整体校验、按 SPI / 按身份停用与灰度）留后续（#279）；R6 近一小时统计是单实例的（#273）；B3 差异（#104：超时换线程后 ThreadLocal 不可见、并发上限只按业务包）；B5 基线文档里「删除 EagleEye / Diamond」未做（#107）；GATE3 pub/sub 不分库（缓存失效广播跨上下文送达，只多清一次本地缓存）（归档：R1、R6、泳道 B、GATE3）。
 
@@ -115,6 +124,9 @@
 | `payment.reconcile` | 1 | 拿到真实 key 后打开日对账 | 四节 |
 | 价格「护栏设置」全局「触发需审批」、`product.review.require-different-reviewer` | 打开、true | 改价与发品审核须另一人；`selection.listing` 也依赖后者 | 三节 P1 |
 | `trade.zero-pay.daily-limit` | 3（按运营需要调整） | 零元单每账号每业务日上限 | 三节 P1 |
+| `settlement.dropship-cost` | **1**（迁移缺省 0，生产缺省未改） | 直发成本入账（S7）：打开后直发包裹出库即出 COGS 凭证；打开前已暂存的用 `POST /api/admin/v1/settlement/dropship-costs/backfill`（inventory:opening-balance，理由必填）补记一次；财务录入 CJ 钱包期初余额（借 SUPPLIER_PREPAID） | S7，platform-spi #897–#903 |
+| `supply.claims`、`supply.wallet-recon` | **1**（迁移缺省 0） | 供应商索赔提交跟踪、余额流水对账与水位告警（S9）；财务角色已有 `supply:finance` | S9，platform-spi #904–#913 |
+| `supply.claim.submit-within` | CJ 政策确认后的时限（缺省 P30D） | 索赔提交截止 = 售后完成 + 本值；登录 CJ 政策页确认后改（S9-3） | S9，#906 |
 | `analytics.shortlink`、`analytics.attribution`、`analytics.survey` | 1 | 上线即可打开，不涉及第三方 | K1、K3 |
 | `analytics.touchpoint` | 律师确认前 **0** | 律师确认「第一方触点按退出制」并补好隐私政策披露后再开 | K1，三节 P1 |
 | `analytics.posthog`、`analytics.posthog.browser` | 律师确认前 **0** | PostHog 账号与 secrets 到位、律师确认披露 PostHog 后打开；`analytics.posthog.replay` 不开 | K2，三节 P1 |
@@ -182,7 +194,7 @@
 ### 平台 SPI 波次 4 的用户与外部待办（2026-11-19）
 
 - 已决定：聚合发布服务 Ayrshare 主用、Zernio 备用（上线前两周试用对比）；AI 标准档改 Sonnet；发品协议也受「须另一人复核」开关约束；AI 动作与选品参数按推荐起步值。
-- 待你处理：①律师：货源图片能否用于社媒（推荐默认只许站内）、AI 客服回复是否需标明 AI 生成（确认前一律人工批准后发出）；②会计：CJ 预充值按预付账款入账；③CJ 沙箱 1 个、正式账号 2 个（预发、生产）；④登录 CJ 政策页确认索赔时限（系统先按 30 天兜底提醒）；⑤申请 Meta、TikTok 开发者应用；⑥开通 Ayrshare（与 Zernio 试用）。
+- 待你处理：①律师：货源图片能否用于社媒（推荐默认只许站内）、AI 客服回复是否需标明 AI 生成（确认前一律人工批准后发出）；②会计（**复核，非阻塞**）：用户 2026-11-21 决定按主流电商做法先落地（S7、S9：直发按采购单实际成本个别计价、发货时借 DROPSHIP_COGS；CJ 预充值记 SUPPLIER_PREPAID，充值借预付贷银行；索赔应收 SUPPLIER_CLAIM_RECEIVABLE），上线前请会计复核，改科目只改 `PostingRules` 常量；③CJ 沙箱 1 个、正式账号 2 个（预发、生产）；④登录 CJ 政策页确认索赔时限（系统先按 30 天兜底提醒）；⑤申请 Meta、TikTok 开发者应用；⑥开通 Ayrshare（与 Zernio 试用）。
 - 详见 `docs/plans/platform-spi-wave4.md` 开头「总控决定」。
 
 ### 运维待办（2026-11-10 新增）

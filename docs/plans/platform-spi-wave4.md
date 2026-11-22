@@ -171,7 +171,7 @@
 
 ### S9 索赔与资金对账（已完成，PR #153）
 
-> **用户 2026-11-21 决定**：S9-2 不等会计，按预付账款入账（充值借 `SUPPLIER_PREPAID`、贷银行存款，已在 S9 实现；采购付款借 `DROPSHIP_COGS`、贷 `SUPPLIER_PREPAID` 在 S7，PR #150）；S9-3 CJ 索赔时限做成参数 `supply.claim.submit-within`（缺省 30 天，待 CJ 账号到位后确认），外部服务一律对 cj-mock，标「待账号到位后复演」。实现与卡的差异见 `docs/design-changes/platform-spi.md` #904–#913（契约只加缺省方法、未升 1.1，待总控确认）。
+> **用户 2026-11-21 决定**：S9-2 不等会计，按预付账款入账（充值借 `SUPPLIER_PREPAID`、贷银行存款，已在 S9 实现；采购付款借 `DROPSHIP_COGS`、贷 `SUPPLIER_PREPAID` 在 S7，PR #153）；S9-3 CJ 索赔时限做成参数 `supply.claim.submit-within`（缺省 30 天，待 CJ 账号到位后确认），外部服务一律对 cj-mock，标「待账号到位后复演」。实现与卡的差异见 `docs/design-changes/platform-spi.md` #904–#913（契约只加缺省方法、未升 1.1，待总控确认）。
 
 - **目标**：供应商责任的售后能向供应商提交索赔并跟踪到结果；供应商余额流水每日与采购实付、索赔退款对账，差异生成工单；余额低于水位、长期无交易时告警。
 - **前置**：S5（CJ 的索赔与余额端口）、S6（索赔草稿与「待提交索赔」工单，分支上为 `AftersaleClaimListener` + `ClaimRepository.insertDraft`，以合并后为准）。入账部分依赖 S7 与会计答复（见步骤 7）。
