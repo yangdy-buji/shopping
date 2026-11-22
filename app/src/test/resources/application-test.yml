@@ -7,6 +7,12 @@ server:
 management:
   server:
     address: 127.0.0.1
+# 测试不装 Spring Modulith 的 actuator 端点（门禁提速 GATE4）：它在每个上下文启动时把模块结构导出成 JSON，要逐个比对几千个类；
+# 同 JVM 里第一次创建 Mockito 内联 mock 之后 Object.equals 被插桩，这一步从约 0.5 秒涨到 4–5 秒（全量约 96 个上下文，绝大多数在第一个 mock 之后；platform-spi #891）。
+# 测试从不访问 /actuator/modulith；模块边界仍由 ModularityTest（Modulith verify）守住，生产与 dev 照常暴露该端点。
+spring:
+  autoconfigure:
+    exclude: org.springframework.modulith.actuator.autoconfigure.ApplicationModulesEndpointConfiguration
 # 测试专用的固定密钥（不是秘密）
 shop:
   # 支付接入包（平台 SPI 计划 M5）、税务接入包（M4）、客服工具通用桩（M2）与三个场景包（R4）：app 的 process-test-resources 把这些包的正式产物解压到 target/payment-plugins
