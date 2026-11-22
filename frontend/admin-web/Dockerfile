@@ -11,7 +11,7 @@ COPY api-client/ api-client/
 COPY admin-web/ admin-web/
 RUN npm run build -w admin-web
 
-FROM nginx:1.31.7-alpine
+FROM nginx:1.31.8-alpine
 # 以非 root 运行（trivy AVD-DS-0002，迭代 4 安全自查）：监听 8080，pid 与临时目录改到 nginx 用户可写的位置；升级系统包（基础镜像的 brotli、curl 有已修复的高危漏洞）
 RUN apk upgrade --no-cache \
     && sed -i -e '/^user /d' -e 's,^pid .*;,pid /tmp/nginx.pid;,' /etc/nginx/nginx.conf \
