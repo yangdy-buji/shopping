@@ -84,6 +84,8 @@ export const MENU: MenuNode[] = [
       { key: "agent-assets", label: t("素材库"), path: "/agent/assets", permission: "agent:asset" },
       // 平台 SPI 计划 G2（变更 platform-spi #710–#729）：社媒帖子（AI 生成、编辑、审核、排期）、社媒账号、引流活动
       { key: "growth-posts", label: t("社媒帖子"), path: "/growth/posts", permission: "growth:read" },
+      // G4（platform-spi #763，用户 2026-11-21 同意进菜单；主页链接按账号进入 /growth/accounts/:id/bio，不进菜单）
+      { key: "growth-performance", label: t("帖子效果"), path: "/growth/posts/performance", permission: "growth:read" },
       { key: "growth-accounts", label: t("社媒账号"), path: "/growth/accounts", permission: "growth:read" },
       { key: "growth-campaigns", label: t("引流活动"), path: "/growth/campaigns", permission: "growth:read" },
     ],

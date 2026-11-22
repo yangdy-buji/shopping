@@ -141,7 +141,7 @@ export const router = createBrowserRouter([
       { path: "growth/posts", element: <PostsPage /> },
       { path: "growth/posts/:postId", element: <PostEditorPage /> },
       { path: "growth/accounts", element: <GrowthAccountsPage /> },
-      // 平台 SPI 计划 G4：帖子效果（社媒帖子页头进入）、主页链接（社媒账号页进入）；不进左侧菜单（继承前缀的 growth:read）
+      // 平台 SPI 计划 G4：帖子效果（左侧菜单与社媒帖子页头进入，#763）、主页链接（社媒账号页进入，按账号不进菜单）；继承前缀的 growth:read
       { path: "growth/posts/performance", element: <PostPerformancePage /> },
       { path: "growth/accounts/:accountId/bio", element: <GrowthBioPage /> },
       { path: "growth/campaigns", element: <GrowthCampaignsPage /> },
