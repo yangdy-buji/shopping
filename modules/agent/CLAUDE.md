@@ -69,6 +69,7 @@ INSERT IGNORE INTO agt_action_policy (id, action_code, biz_code, level, limits, 
 ### 动作 21 `supply.claim.submit`（S9 之后，变更 platform-spi #915–#917）
 - `actions.SupplyClaimSubmitAction`（L1，动钱；受理前可撤回）：执行 `SupplyClaimApi.submit`（在网关事务之外，`PROPAGATION_NOT_SUPPORTED`）；校验草稿、有索赔端口、金额 ≤ 草稿 maxAmount、说明无个人信息与链接、证据 https（可空，批准人补）；回滚只在本地仍为 SUBMITTED 时 `cancel`，PROCESSING 及之后 `AGT_ROLLBACK_CONFLICT`。
 - 触发 `triggers.SupplyClaimTriggers.draftClaimSubmissions`（worker `agent.supply-claim-scan` 每小时）：DRAFT 草稿 → 技能 `supply-claim`（order-steward）→ 提交，金额取 maxAmount（补发为空），幂等键 `supply.claim:<索赔号>`，`taintedInput = false`；开关 `agent.trigger.supply-claim`。
+- `domain.AgentSkill.actionCodes()`：技能产出的全部动作（`SUPPLY_TRIAGE` = 重试 + 换源，#918），`forAction` 按它查；守护 `AgentActionsIntegrationTest#everyActionHasCodeLimitsRollbackAndSkill` 覆盖三批与动作 21（豁免见 #918）。
 - 迁移 V202612229419（提示词 5600011、策略 21 perDay 50）、V202612229420（开关）；评测 `evals/supply-claim` 10 条；测试 app `CjSupplierFlowIntegrationTest#claimSubmitActionDraftedApprovedAndUndoneOnlyBeforeAcceptance`。
 
 ## 流程（`application.AiModelGateway`）

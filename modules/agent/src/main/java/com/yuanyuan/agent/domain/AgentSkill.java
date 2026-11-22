@@ -1,6 +1,7 @@
 package com.yuanyuan.agent.domain;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -44,7 +45,13 @@ public enum AgentSkill {
             "required":["reply","handoff"],"additionalProperties":false}"""),
 
     /** 供应链异常工单分诊：重试 / 换源 / 转人（supply.exception.retry、supply.exception.switch-source；AI1 第二批）。 */
-    SUPPLY_TRIAGE("supply-triage", "supply.exception.retry", "order-steward", "LIGHT", """
+    SUPPLY_TRIAGE(
+            "supply-triage",
+            "supply.exception.retry",
+            List.of("supply.exception.switch-source"),
+            "order-steward",
+            "LIGHT",
+            """
             {"type":"object","properties":{
             "action":{"type":"string","enum":["RETRY","SWITCH_SOURCE","HUMAN"]},
             "note":{"type":"string"}},
@@ -95,10 +102,16 @@ public enum AgentSkill {
     private final String role;
     private final String tier;
     private final String schema;
+    private final List<String> alsoProduces;
 
     AgentSkill(String code, String actionCode, String role, String tier, String schema) {
+        this(code, actionCode, List.of(), role, tier, schema);
+    }
+
+    AgentSkill(String code, String actionCode, List<String> alsoProduces, String role, String tier, String schema) {
         this.code = code;
         this.actionCode = actionCode;
+        this.alsoProduces = List.copyOf(alsoProduces);
         this.role = role;
         this.tier = tier;
         this.schema = schema.replace("\n", "");
@@ -117,8 +130,18 @@ public enum AgentSkill {
     /** 产出该动作的技能。 */
     public static Optional<AgentSkill> forAction(String actionCode) {
         return Arrays.stream(values())
-                .filter(s -> s.actionCode.equals(actionCode))
+                .filter(s -> s.actionCodes().contains(actionCode))
                 .findFirst();
+    }
+
+    /**
+     * 技能产出的全部动作编码：主动作在前，另加同一输出契约下的其它动作（如供应链分诊的重试与换源，platform-spi #918）。
+     */
+    public List<String> actionCodes() {
+        List<String> out = new java.util.ArrayList<>();
+        out.add(actionCode);
+        out.addAll(alsoProduces);
+        return List.copyOf(out);
     }
 
     /**
