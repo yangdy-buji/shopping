@@ -1293,6 +1293,124 @@
         ]
       }
     },
+    "/api/admin/v1/agent/patrol/findings/{itemId}/convert": {
+      "post": {
+        "operationId": "agentPatrolConvert",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionSubmitResult"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "把巡检建议转为对应动作（以预填输入提交建议动作，建议本身标为已处理）",
+        "tags": [
+          "admin-agent-patrol"
+        ]
+      }
+    },
+    "/api/admin/v1/agent/patrol/rules": {
+      "get": {
+        "operationId": "agentPatrolRules",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PatrolRuleView"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "巡检规则与开关（没配置过的按启用）",
+        "tags": [
+          "admin-agent-patrol"
+        ]
+      }
+    },
+    "/api/admin/v1/agent/patrol/rules/{code}": {
+      "put": {
+        "operationId": "agentPatrolSetRule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentPatrolRuleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatrolRuleView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "启用或停用一条巡检规则",
+        "tags": [
+          "admin-agent-patrol"
+        ]
+      }
+    },
+    "/api/admin/v1/agent/patrol/run": {
+      "post": {
+        "operationId": "agentPatrolRun",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatrolRun"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "立刻跑一轮巡检（开关 agent.patrol 关闭时不跑）",
+        "tags": [
+          "admin-agent-patrol"
+        ]
+      }
+    },
     "/api/admin/v1/agent/policies": {
       "get": {
         "operationId": "agentPolicyTree",
@@ -23034,7 +23152,9 @@
                 "AMOUNT_PER_DAY",
                 "AMOUNT_PER_CALL",
                 "MAGNITUDE_MAX",
-                "COUNT_PER_TARGET_PER_WEEK"
+                "COUNT_PER_TARGET_PER_WEEK",
+                "COUNT_PER_TARGET_PER_DAY",
+                "COUNT_PER_TARGET_PER_MONTH"
               ]
             }
           },
@@ -23124,6 +23244,14 @@
           "total": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "AgentPatrolRuleRequest": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
           }
         }
       },
@@ -31768,6 +31896,45 @@
         "properties": {
           "endSessionUrl": {
             "type": "string"
+          }
+        }
+      },
+      "PatrolRuleView": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "family": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "PatrolRun": {
+        "type": "object",
+        "properties": {
+          "failedRules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "findings": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ran": {
+            "type": "boolean"
+          },
+          "submitted": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

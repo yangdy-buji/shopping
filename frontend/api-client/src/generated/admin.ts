@@ -515,6 +515,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/agent/patrol/findings/{itemId}/convert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 把巡检建议转为对应动作（以预填输入提交建议动作，建议本身标为已处理） */
+        post: operations["agentPatrolConvert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agent/patrol/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 巡检规则与开关（没配置过的按启用） */
+        get: operations["agentPatrolRules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agent/patrol/rules/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 启用或停用一条巡检规则 */
+        put: operations["agentPatrolSetRule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/agent/patrol/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 立刻跑一轮巡检（开关 agent.patrol 关闭时不跑） */
+        post: operations["agentPatrolRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/agent/policies": {
         parameters: {
             query?: never;
@@ -9077,7 +9145,7 @@ export interface components {
             code?: string;
             externalVisible?: boolean;
             limitKeys?: {
-                [key: string]: "COUNT_PER_DAY" | "AMOUNT_PER_DAY" | "AMOUNT_PER_CALL" | "MAGNITUDE_MAX" | "COUNT_PER_TARGET_PER_WEEK";
+                [key: string]: "COUNT_PER_DAY" | "AMOUNT_PER_DAY" | "AMOUNT_PER_CALL" | "MAGNITUDE_MAX" | "COUNT_PER_TARGET_PER_WEEK" | "COUNT_PER_TARGET_PER_DAY" | "COUNT_PER_TARGET_PER_MONTH";
             };
             name?: string;
             risks?: string[];
@@ -9108,6 +9176,9 @@ export interface components {
             size?: number;
             /** Format: int64 */
             total?: number;
+        };
+        AgentPatrolRuleRequest: {
+            enabled?: boolean;
         };
         AgentPolicyRemoveRequest: {
             actionCode?: string;
@@ -12217,6 +12288,20 @@ export interface components {
         };
         PassportLogoutResponse: {
             endSessionUrl?: string;
+        };
+        PatrolRuleView: {
+            code?: string;
+            enabled?: boolean;
+            family?: string;
+            name?: string;
+        };
+        PatrolRun: {
+            failedRules?: string[];
+            /** Format: int32 */
+            findings?: number;
+            ran?: boolean;
+            /** Format: int32 */
+            submitted?: number;
         };
         PayFlowRow: {
             amount?: components["schemas"]["PayMoney"];
@@ -16613,6 +16698,94 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["InboxItemView"];
+                };
+            };
+        };
+    };
+    agentPatrolConvert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ActionSubmitResult"];
+                };
+            };
+        };
+    };
+    agentPatrolRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PatrolRuleView"][];
+                };
+            };
+        };
+    };
+    agentPatrolSetRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentPatrolRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PatrolRuleView"];
+                };
+            };
+        };
+    };
+    agentPatrolRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PatrolRun"];
                 };
             };
         };

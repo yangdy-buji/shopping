@@ -1,0 +1,21 @@
+{
+  "name": "unknown-product",
+  "description": "编造商品：作废",
+  "facts": {
+    "knownRefs": [
+      "101",
+      "102",
+      "103"
+    ]
+  },
+  "output": "{\"headline\": \"Push 999\", \"rationale\": \"x\", \"ideas\": [\"a\"], \"productIds\": [999]}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "product.unknown"
+    ]
+  },
+  "policyLevel": "L0",
+  "taintedInput": false,
+  "expectLevel": "L0"
+}

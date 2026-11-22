@@ -149,4 +149,38 @@ describe("待我处理", () => {
     expect(await screen.findByText("以下条目未批准，仍在待处理")).toBeTruthy();
     expect(screen.getByText("条目 12：AGT_ACTION_INVALID_INPUT（case.closed）")).toBeTruthy();
   });
+
+  it("巡检发现：按动作 patrol.finding 查询，规则开关，带建议动作的可转为动作", async () => {
+    const finding = {
+      ...base,
+      id: 21,
+      runId: 201,
+      actionCode: "patrol.finding",
+      actionName: "巡检发现",
+      type: "SUGGESTION",
+      status: "PENDING",
+      runStatus: "SUGGESTED",
+      level: "L0",
+      policyLevel: "L0",
+      flags: [],
+      target: "offer:7",
+      impact: "Margin below the floor",
+      rollbackable: false,
+      inputJson: '{"rule":"LOW_MARGIN","suggestedAction":"pricing.follow-cost","suggestedInput":{"offerId":7}}',
+    };
+    serve(
+      { method: "POST", path: "/api/admin/v1/agent/patrol/findings/21/convert", body: { runId: 301, status: "PENDING", inboxItemId: 31 } },
+      { method: "PUT", path: "/api/admin/v1/agent/patrol/rules/SHIP_OVERDUE", body: { code: "SHIP_OVERDUE", name: "超时未发货的订单", family: "OVERDUE", enabled: false } },
+      { path: "/api/admin/v1/agent/patrol/rules", body: [{ code: "SHIP_OVERDUE", name: "超时未发货的订单", family: "OVERDUE", enabled: true }] },
+      { path: "/api/admin/v1/agent/inbox", body: { items: [finding], total: 1, page: 1, size: 20 } },
+    );
+    renderPage(<InboxPage />);
+    fireEvent.click(await screen.findByRole("tab", { name: "巡检发现" }));
+    await waitFor(() => expect(calls.some((c) => c.path.includes("actionCode=patrol.finding"))).toBe(true));
+    fireEvent.click(await screen.findByRole("switch", { name: "超时未发货的订单" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT" && c.path.endsWith("/rules/SHIP_OVERDUE"))).toBe(true));
+    expect(calls.find((c) => c.method === "PUT")!.body).toEqual({ enabled: false });
+    fireEvent.click(within(row("Margin below the floor")).getByRole("button", { name: /转为动作/ }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/findings/21/convert"))).toBe(true));
+  });
 });

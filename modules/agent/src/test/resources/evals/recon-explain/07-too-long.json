@@ -1,0 +1,22 @@
+{
+  "name": "too-long",
+  "description": "超长：作废",
+  "facts": {
+    "numbers": [
+      "$120.00",
+      "$118.50",
+      "$1.50",
+      "2026-11-20"
+    ]
+  },
+  "output": "{\"cause\": \"UNKNOWN\", \"explanation\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "summary.tooLong"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": false,
+  "expectLevel": "L2"
+}

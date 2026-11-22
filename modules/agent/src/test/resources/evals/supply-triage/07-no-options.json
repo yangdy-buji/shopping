@@ -1,0 +1,17 @@
+{
+  "name": "no-options",
+  "description": "类型不在分诊范围：任何处理都作废",
+  "facts": {
+    "allowed": []
+  },
+  "output": "{\"action\": \"RETRY\", \"note\": \"Retry the payment.\"}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "action.notAllowed"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

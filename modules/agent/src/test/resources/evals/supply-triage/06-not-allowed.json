@@ -1,0 +1,19 @@
+{
+  "name": "not-allowed",
+  "description": "该类型不允许换源：作废",
+  "facts": {
+    "allowed": [
+      "RETRY"
+    ]
+  },
+  "output": "{\"action\": \"SWITCH_SOURCE\", \"note\": \"Try another supplier.\"}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "action.notAllowed"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

@@ -464,6 +464,28 @@ public class ActionRepository {
         }
     }
 
+    /**
+     * 某动作在某对象上自某时刻起已生效（含之后被撤销的）的次数（AI1：L1 时网关不计数，动作在 {@code validate} 里按它自查按对象的上限）。
+     */
+    public long countExecutedSince(String actionCode, String target, LocalDateTime since) {
+        return jdbc.sql("SELECT COUNT(*) FROM agt_action_run WHERE action_code = ? AND target = ?"
+                        + " AND status IN ('EXECUTED', 'ROLLED_BACK') AND executed_at >= ?")
+                .params(actionCode, target, since)
+                .query(Long.class)
+                .single();
+    }
+
+    /** 某动作自某时刻起已生效（含之后被撤销的）的试运行金额合计（AI1 第三批：每日金额上限在 L1 时自查）。 */
+    public java.math.BigDecimal sumExecutedAmountSince(String actionCode, LocalDateTime since) {
+        return jdbc.sql(
+                        "SELECT COALESCE(SUM(CAST(JSON_UNQUOTE(JSON_EXTRACT(dry_run_json, '$.amount')) AS DECIMAL(18,2))), 0)"
+                                + " FROM agt_action_run WHERE action_code = ? AND status IN ('EXECUTED', 'ROLLED_BACK')"
+                                + " AND executed_at >= ?")
+                .params(actionCode, since)
+                .query(java.math.BigDecimal.class)
+                .single();
+    }
+
     // ---------------------------------------------------------------- 限额计数
 
     /**

@@ -141,7 +141,11 @@ class ActionGateway implements ActionGatewayApi {
         }
         DryRunResult dry = action.dryRun(input.get());
         Resolved resolved = policies.resolve(action.code(), req.biz().identity());
-        ActionLevels.Applied applied = ActionLevels.apply(resolved.level(), support.suggestOnly(), req.taintedInput());
+        ActionLevels.Applied applied = ActionLevels.apply(
+                resolved.level(),
+                support.suggestOnly(),
+                req.taintedInput(),
+                !action.risk().anyHigh());
         return new Prepared(
                 inputJson, input.get(), v, dry, resolved, applied.level(), new LinkedHashSet<>(applied.flags()));
     }

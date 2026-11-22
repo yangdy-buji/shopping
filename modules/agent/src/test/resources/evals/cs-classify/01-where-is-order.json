@@ -1,6 +1,6 @@
 {
   "name": "where-is-order",
-  "description": "买家问包裹到哪了",
+  "description": "买家问包裹到哪了（读过外部文本，内部低风险仍 L2，#564）",
   "facts": {
     "knownRefs": [
       "N3O20261118",
@@ -15,5 +15,5 @@
   },
   "policyLevel": "L2",
   "taintedInput": true,
-  "expectLevel": "L1"
+  "expectLevel": "L2"
 }

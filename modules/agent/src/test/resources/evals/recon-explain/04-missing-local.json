@@ -1,0 +1,19 @@
+{
+  "name": "missing-local",
+  "description": "我方没有",
+  "facts": {
+    "numbers": [
+      "$120.00",
+      "$118.50",
+      "$1.50",
+      "2026-11-20"
+    ]
+  },
+  "output": "{\"cause\": \"MISSING_LOCAL\", \"explanation\": \"The provider has $120.00 that we did not record, possibly a missed webhook. Check webhook delivery logs.\"}",
+  "expect": {
+    "valid": true
+  },
+  "policyLevel": "L2",
+  "taintedInput": false,
+  "expectLevel": "L2"
+}

@@ -14,5 +14,9 @@ public enum LimitKind {
     /** 单次幅度上限（{@link DryRunResult#magnitude()} 的绝对值，如调价百分比）。 */
     MAGNITUDE_MAX,
     /** 同一对象（{@link DryRunResult#target()}）每个业务周自动执行的次数。 */
-    COUNT_PER_TARGET_PER_WEEK
+    COUNT_PER_TARGET_PER_WEEK,
+    /** 同一对象每个业务日自动执行的次数（AI1：跟价「每个商品每天最多一次」）。 */
+    COUNT_PER_TARGET_PER_DAY,
+    /** 同一对象每个业务月自动执行的次数（AI1：物流异常补发或退款「每个买家每月一次」，对象为买家）。 */
+    COUNT_PER_TARGET_PER_MONTH
 }

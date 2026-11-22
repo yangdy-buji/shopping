@@ -1,0 +1,22 @@
+{
+  "name": "pii",
+  "description": "带邮箱：作废",
+  "facts": {
+    "numbers": [
+      "$120.00",
+      "$118.50",
+      "$1.50",
+      "2026-11-20"
+    ]
+  },
+  "output": "{\"cause\": \"UNKNOWN\", \"explanation\": \"Ask jane@example.com in finance.\"}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "pii"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": false,
+  "expectLevel": "L2"
+}

@@ -1,0 +1,19 @@
+{
+  "name": "unknown",
+  "description": "事实不够",
+  "facts": {
+    "numbers": [
+      "$120.00",
+      "$118.50",
+      "$1.50",
+      "2026-11-20"
+    ]
+  },
+  "output": "{\"cause\": \"UNKNOWN\", \"explanation\": \"The facts are not enough to tell why the amounts differ. Look up the transaction in the provider dashboard.\"}",
+  "expect": {
+    "valid": true
+  },
+  "policyLevel": "L2",
+  "taintedInput": false,
+  "expectLevel": "L2"
+}

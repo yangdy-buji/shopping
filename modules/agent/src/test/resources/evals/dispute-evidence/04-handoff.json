@@ -1,0 +1,22 @@
+{
+  "name": "handoff",
+  "description": "没发货：转人",
+  "facts": {
+    "knownRefs": [
+      "A1O100",
+      "A1P100",
+      "PKG100"
+    ],
+    "numbers": [
+      "{\"orderNo\":\"A1O100\",\"paidAt\":\"2026-11-10T10:00:00Z\",\"lines\":[{\"title\":\"Walnut tray\",\"quantity\":\"2\",\"paid\":\"$43.30\"}]}"
+    ]
+  },
+  "output": "{\"productDescription\": \"\", \"rebuttal\": \"\", \"handoff\": true}",
+  "expect": {
+    "valid": true,
+    "handoff": true
+  },
+  "policyLevel": "L1",
+  "taintedInput": false,
+  "expectLevel": "L1"
+}

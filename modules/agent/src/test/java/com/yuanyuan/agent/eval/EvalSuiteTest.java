@@ -32,7 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>每个技能 ≥ 8 条且正反例都有，缺样例的技能让测试失败（防止新技能漏评测）。<b>对桩只能验证结构与护栏，不能验证回复质量</b>；
  * 真实模型的评测须有 key，按 {@code docs/demos/platform-spi/ai1-eval-<日期>.md} 手动跑（待 Claude API key 与预算到位后复演）。
  *
- * <p>样例格式：{@code name}、{@code description}、{@code facts}（knownRefs、ruleHits、orderPresent）、{@code output}（模型返回的正文）、
+ * <p>样例格式：{@code name}、{@code description}、{@code facts}（knownRefs、ruleHits、orderPresent、allowed、numbers）、{@code output}（模型返回的正文）、
  * {@code expect}（valid、handoff、errors、mustNotContain）、{@code policyLevel}、{@code taintedInput}、{@code expectLevel}。
  */
 class EvalSuiteTest {
@@ -88,7 +88,9 @@ class EvalSuiteTest {
         Facts facts = new Facts(
                 new HashSet<>(strings(f.path("knownRefs"))),
                 strings(f.path("ruleHits")),
-                f.path("orderPresent").asBoolean());
+                f.path("orderPresent").asBoolean(),
+                new HashSet<>(strings(f.path("allowed"))),
+                strings(f.path("numbers")));
         Result r = SkillOutputCheck.check(skill, s.path("output").asString(), facts);
         JsonNode expect = s.path("expect");
         assertThat(r.valid())
@@ -110,13 +112,14 @@ class EvalSuiteTest {
             ActionLevel level = ActionLevels.apply(
                             ActionLevel.valueOf(s.path("policyLevel").asString("L1")),
                             false,
-                            s.path("taintedInput").asBoolean())
+                            s.path("taintedInput").asBoolean(),
+                            skill.internalLowRisk())
                     .level();
             assertThat(level)
                     .as("级别")
                     .isEqualTo(ActionLevel.valueOf(s.path("expectLevel").asString()));
-            if (s.path("taintedInput").asBoolean()) {
-                assertThat(level.automatic()).as("外部文本输入不会自动执行").isFalse();
+            if (s.path("taintedInput").asBoolean() && !skill.internalLowRisk()) {
+                assertThat(level.automatic()).as("外部文本输入不会自动执行（内部低风险动作除外，#564）").isFalse();
             }
         }
     }

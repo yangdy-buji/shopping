@@ -8,6 +8,7 @@
  * N3：只读工具目录 {@code ReadToolRegistry}（订单、商品、库存、工单、报表，只经 trade / product / inventory / cs / report 的 api，出口统一脱敏）与
  * 每日经营摘要邮件 {@code DailyDigestJob}（数字经 report、inventory、supply 的 api 与本模块的收件箱 / 动作记录，经 notification :: api 发送，
  * 收件人经 user :: api 取持有 agent:inbox 的员工）。设计分页：21「组成」「护栏」「财务与运维」。
+ * AI1：第一批 AI 动作与主动巡检；对账差异说明读 payment :: api，巡检读 aftersale、analytics 的只读接口（设计变更 platform-spi #560 起）。
  */
 @org.springframework.modulith.ApplicationModule(
         id = "agent",
@@ -21,6 +22,9 @@
             "report :: api",
             "supply :: api",
             "notification :: api",
-            "user :: api"
+            "user :: api",
+            "payment :: api",
+            "aftersale :: api",
+            "analytics :: api"
         })
 package com.yuanyuan.agent;

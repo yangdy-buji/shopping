@@ -1,0 +1,17 @@
+{
+  "name": "switch-oos",
+  "description": "缺货换源",
+  "facts": {
+    "allowed": [
+      "RETRY",
+      "SWITCH_SOURCE"
+    ]
+  },
+  "output": "{\"action\": \"SWITCH_SOURCE\", \"note\": \"The supplier reports the item out of stock; route to the next source.\"}",
+  "expect": {
+    "valid": true
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

@@ -1,0 +1,22 @@
+{
+  "name": "invented-number",
+  "description": "说明里出现输入没有的数字：作废",
+  "facts": {
+    "numbers": [
+      "$120.00",
+      "$118.50",
+      "$1.50",
+      "2026-11-20"
+    ]
+  },
+  "output": "{\"cause\": \"FEE\", \"explanation\": \"The fee is 2.9% plus $0.30, so $3.78 is missing.\"}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "number.ungrounded"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": false,
+  "expectLevel": "L2"
+}

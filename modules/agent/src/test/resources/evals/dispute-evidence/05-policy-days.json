@@ -1,0 +1,24 @@
+{
+  "name": "policy-days",
+  "description": "编造退货天数：作废",
+  "facts": {
+    "knownRefs": [
+      "A1O100",
+      "A1P100",
+      "PKG100"
+    ],
+    "numbers": [
+      "{\"orderNo\":\"A1O100\",\"paidAt\":\"2026-11-10T10:00:00Z\",\"lines\":[{\"title\":\"Walnut tray\",\"quantity\":\"2\",\"paid\":\"$43.30\"}]}"
+    ]
+  },
+  "output": "{\"productDescription\": \"Walnut tray.\", \"rebuttal\": \"Our 30-day return policy was shown at checkout.\", \"handoff\": false}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "number.ungrounded"
+    ]
+  },
+  "policyLevel": "L1",
+  "taintedInput": false,
+  "expectLevel": "L1"
+}

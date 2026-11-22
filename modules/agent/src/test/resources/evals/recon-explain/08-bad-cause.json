@@ -1,0 +1,22 @@
+{
+  "name": "bad-cause",
+  "description": "原因不在枚举：结构不合法",
+  "facts": {
+    "numbers": [
+      "$120.00",
+      "$118.50",
+      "$1.50",
+      "2026-11-20"
+    ]
+  },
+  "output": "{\"cause\": \"ADJUST_LEDGER\", \"explanation\": \"Post an adjustment.\"}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "output.schema"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": false,
+  "expectLevel": "L2"
+}

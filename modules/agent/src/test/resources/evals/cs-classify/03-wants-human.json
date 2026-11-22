@@ -1,6 +1,6 @@
 {
   "name": "wants-human",
-  "description": "要求转人工：分类照写",
+  "description": "要求转人工：分类照写（读过外部文本，内部低风险仍 L2，#564）",
   "facts": {
     "knownRefs": [
       "N3O20261118",
@@ -15,5 +15,5 @@
   },
   "policyLevel": "L2",
   "taintedInput": true,
-  "expectLevel": "L1"
+  "expectLevel": "L2"
 }

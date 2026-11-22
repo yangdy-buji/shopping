@@ -33,6 +33,8 @@ type Code = string | undefined;
 
 export type InboxQuery = { status?: string; type?: string; actionCode?: string; source?: string; page?: number; size?: number };
 export type InboxActionOption = S["AgentInboxActionOption"];
+export type PatrolRule = S["PatrolRuleView"];
+export type PatrolRun = S["PatrolRun"];
 
 function query(q: InboxQuery): string {
   const p = new URLSearchParams();
@@ -69,6 +71,11 @@ export const agentApi = {
 
   inbox: (q: InboxQuery) => request<InboxPageResult>(`${inbox}?${query(q)}`),
   inboxActions: () => request<InboxActionOption[]>(`${inbox}/actions`),
+  patrolRules: () => request<PatrolRule[]>(`${base}/patrol/rules`),
+  setPatrolRule: (code: Code, enabled: boolean) =>
+    request<PatrolRule>(`${base}/patrol/rules/${enc(code ?? "")}`, { method: "PUT", body: { enabled } }),
+  runPatrol: () => request<PatrolRun>(`${base}/patrol/run`, { method: "POST", body: {} }),
+  convertFinding: (itemId: Id) => request<SubmitResult>(`${base}/patrol/findings/${itemId}/convert`, { method: "POST", body: {} }),
   approve: (id: Id) => request<InboxItem>(`${inbox}/${id}/approve`, { method: "POST", body: {} }),
   approveWithEdit: (id: Id, inputJson: string) =>
     request<InboxItem>(`${inbox}/${id}/approve-with-edit`, { method: "POST", body: { inputJson } }),

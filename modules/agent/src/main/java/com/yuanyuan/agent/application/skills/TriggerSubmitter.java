@@ -49,6 +49,31 @@ public class TriggerSubmitter {
         return repo.runByKey(idempotencyKey).isPresent();
     }
 
+    /** 规则触发（不调 AI）的提交：来源 {@code ROLE:<角色>}，指标记在 {@code skill = <触发编码>} 下。 */
+    public Optional<ActionSubmitResult> submitRule(
+            String triggerCode, String role, String actionCode, BizContext biz, Object input, String idempotencyKey) {
+        try {
+            ActionSubmitResult r = gateway.submit(new ActionRequest(
+                    actionCode,
+                    biz,
+                    json.writeValueAsString(input),
+                    "ROLE:" + role,
+                    null,
+                    null,
+                    idempotencyKey,
+                    false));
+            runner.count(triggerCode, r.duplicate() ? "duplicate" : "submitted");
+            if (!r.errors().isEmpty()) {
+                log.info("trigger {} submit {} rejected by validation {}", triggerCode, actionCode, r.errors());
+            }
+            return Optional.of(r);
+        } catch (BizException e) {
+            runner.count(triggerCode, "submit_" + e.code().toLowerCase());
+            log.info("trigger {} could not submit {}: {}", triggerCode, actionCode, e.code());
+            return Optional.empty();
+        }
+    }
+
     public Optional<ActionSubmitResult> submit(
             AgentSkill skill,
             String actionCode,

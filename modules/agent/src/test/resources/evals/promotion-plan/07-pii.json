@@ -1,0 +1,21 @@
+{
+  "name": "pii",
+  "description": "带电话：作废",
+  "facts": {
+    "knownRefs": [
+      "101",
+      "102",
+      "103"
+    ]
+  },
+  "output": "{\"headline\": \"Call 415-555-0147\", \"rationale\": \"x\", \"ideas\": [\"a\"], \"productIds\": []}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "pii"
+    ]
+  },
+  "policyLevel": "L0",
+  "taintedInput": false,
+  "expectLevel": "L0"
+}

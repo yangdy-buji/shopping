@@ -1,0 +1,16 @@
+{
+  "name": "inbox-retry",
+  "description": "收件失败只能重试",
+  "facts": {
+    "allowed": [
+      "RETRY"
+    ]
+  },
+  "output": "{\"action\": \"RETRY\", \"note\": \"The webhook failed to parse; reprocess it.\"}",
+  "expect": {
+    "valid": true
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

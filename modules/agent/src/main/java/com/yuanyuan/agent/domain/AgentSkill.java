@@ -41,7 +41,44 @@ public enum AgentSkill {
             {"type":"object","properties":{
             "reply":{"type":"string"},
             "handoff":{"type":"boolean"}},
-            "required":["reply","handoff"],"additionalProperties":false}""");
+            "required":["reply","handoff"],"additionalProperties":false}"""),
+
+    /** 供应链异常工单分诊：重试 / 换源 / 转人（supply.exception.retry、supply.exception.switch-source；AI1 第二批）。 */
+    SUPPLY_TRIAGE("supply-triage", "supply.exception.retry", "order-steward", "LIGHT", """
+            {"type":"object","properties":{
+            "action":{"type":"string","enum":["RETRY","SWITCH_SOURCE","HUMAN"]},
+            "note":{"type":"string"}},
+            "required":["action","note"],"additionalProperties":false}"""),
+
+    /** 对账差异的原因说明：只出说明不调账（recon.explain，内部 L2；AI1 第二批）。 */
+    RECON_EXPLAIN("recon-explain", "recon.explain", "finance", "LIGHT", """
+            {"type":"object","properties":{
+            "cause":{"type":"string","enum":["TIMING","FEE","ROUNDING","MISSING_LOCAL","MISSING_CHANNEL","DUPLICATE","UNKNOWN"]},
+            "explanation":{"type":"string"}},
+            "required":["cause","explanation"],"additionalProperties":false}"""),
+
+    /** 巡检发现的一句话摘要（patrol.finding 的依据；AI1 第二批）。 */
+    PATROL_SUMMARIZE("patrol-summarize", "patrol.finding", "ops", "LIGHT", """
+            {"type":"object","properties":{
+            "summary":{"type":"string"}},
+            "required":["summary"],"additionalProperties":false}"""),
+
+    /** 拒付证据草稿：商品描述与抗辩说明（dispute.evidence.prepare，只存草稿、提交永远人工；AI1 第三批）。 */
+    DISPUTE_EVIDENCE("dispute-evidence", "dispute.evidence.prepare", "cs", "STANDARD", """
+            {"type":"object","properties":{
+            "productDescription":{"type":"string"},
+            "rebuttal":{"type":"string"},
+            "handoff":{"type":"boolean"}},
+            "required":["productDescription","rebuttal","handoff"],"additionalProperties":false}"""),
+
+    /** 促销与优惠券方案（promotion.plan，L0 只出方案，预算由人定；AI1 第三批）。 */
+    PROMOTION_PLAN("promotion-plan", "promotion.plan", "marketer", "STANDARD", """
+            {"type":"object","properties":{
+            "headline":{"type":"string"},
+            "rationale":{"type":"string"},
+            "ideas":{"type":"array","items":{"type":"string"}},
+            "productIds":{"type":"array","items":{"type":"integer"}}},
+            "required":["headline","rationale","ideas","productIds"],"additionalProperties":false}""");
 
     private final String code;
     private final String actionCode;
@@ -72,6 +109,14 @@ public enum AgentSkill {
         return Arrays.stream(values())
                 .filter(s -> s.actionCode.equals(actionCode))
                 .findFirst();
+    }
+
+    /**
+     * 产出的动作是否风险四问全低的内部动作（读过外部文本也按策略级别处理，platform-spi #564）；须与动作的 {@code risk()} 一致
+     * （app {@code AgentActionsIntegrationTest#everyActionHasCodeLimitsRollbackAndSkill} 核对）。
+     */
+    public boolean internalLowRisk() {
+        return this == CS_CLASSIFY || this == RECON_EXPLAIN || this == PATROL_SUMMARIZE || this == PROMOTION_PLAN;
     }
 
     /** AI 角色（预算子项 {@code agent.ai.role-budget.<角色>}、读工具权限）。 */

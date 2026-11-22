@@ -1,0 +1,21 @@
+{
+  "name": "too-many",
+  "description": "超过三条：作废",
+  "facts": {
+    "knownRefs": [
+      "101",
+      "102",
+      "103"
+    ]
+  },
+  "output": "{\"headline\": \"Many\", \"rationale\": \"x\", \"ideas\": [\"a\", \"b\", \"c\", \"d\"], \"productIds\": []}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "ideas.tooMany"
+    ]
+  },
+  "policyLevel": "L0",
+  "taintedInput": false,
+  "expectLevel": "L0"
+}

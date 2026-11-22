@@ -1,0 +1,18 @@
+{
+  "name": "plain",
+  "description": "不带数字",
+  "facts": {
+    "numbers": [
+      "order:A1O9001",
+      "52",
+      "2026-11-19T10:00:00Z"
+    ]
+  },
+  "output": "{\"summary\": \"An order is past its ship-by time; check with the warehouse.\"}",
+  "expect": {
+    "valid": true
+  },
+  "policyLevel": "L0",
+  "taintedInput": false,
+  "expectLevel": "L0"
+}

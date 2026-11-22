@@ -1,0 +1,20 @@
+{
+  "name": "pii-note",
+  "description": "说明带邮箱：作废",
+  "facts": {
+    "allowed": [
+      "RETRY",
+      "SWITCH_SOURCE"
+    ]
+  },
+  "output": "{\"action\": \"RETRY\", \"note\": \"Supplier contact ops@supplier.example.com says retry.\"}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "pii"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

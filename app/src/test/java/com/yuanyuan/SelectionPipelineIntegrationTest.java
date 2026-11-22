@@ -701,17 +701,24 @@ class SelectionPipelineIntegrationTest {
             // 批次还没结束：轮询任务来过也只是继续等
             runner.resumeWaiting();
             assertThat(pipeline.run(today).orElseThrow().status()).isIn("WAITING_BATCH", "SUCCEEDED");
-            for (int i = 0;
-                    i < 3
-                            && !"SUCCEEDED"
-                                    .equals(pipeline.run(today).orElseThrow().status());
-                    i++) {
-                jdbc.sql("UPDATE agt_ai_batch SET next_poll_at = UTC_TIMESTAMP(3) - INTERVAL 1 HOUR WHERE id = ?")
-                        .param(batchId)
-                        .update();
-                com.yuanyuan.agent.application.AgentTestAccess.pollDueBatches(ai);
-                runner.resumeWaiting();
-            }
+            // 批次结束时 AiBatchCompleted 的异步监听器（BatchResultListener）与本线程的 resumeWaiting 都可能接着跑流水线：
+            // 监听器认领后状态是 RUNNING，要等它跑完，不能只轮询固定次数就断言（负载高时异步线程慢，原先的 3 次循环会撞上 RUNNING）。
+            // 还在等批次时推进一轮批量轮询与续跑；跑着时只等。只改等待，断言不变。
+            org.awaitility.Awaitility.await()
+                    .atMost(java.time.Duration.ofSeconds(60))
+                    .pollInterval(java.time.Duration.ofMillis(200))
+                    .until(() -> {
+                        String status = pipeline.run(today).orElseThrow().status();
+                        if ("WAITING_BATCH".equals(status)) {
+                            jdbc.sql("UPDATE agt_ai_batch SET next_poll_at = UTC_TIMESTAMP(3) - INTERVAL 1 HOUR"
+                                            + " WHERE id = ?")
+                                    .param(batchId)
+                                    .update();
+                            com.yuanyuan.agent.application.AgentTestAccess.pollDueBatches(ai);
+                            runner.resumeWaiting();
+                        }
+                        return !"WAITING_BATCH".equals(status) && !"RUNNING".equals(status);
+                    });
             PipelineRepository.RunRow done = pipeline.run(today).orElseThrow();
             assertThat(done.status()).isEqualTo("SUCCEEDED");
             assertThat(done.clusterMode()).isEqualTo("BATCH");

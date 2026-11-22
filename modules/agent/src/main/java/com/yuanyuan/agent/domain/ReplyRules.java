@@ -95,6 +95,28 @@ public final class ReplyRules {
         return errors;
     }
 
+    /**
+     * 拒付证据的文字（商品描述、抗辩说明）：非空、不超长、不含个人信息与链接（证据由人看过后提交给发卡行；买家姓名、地址等由人从订单里补）。
+     */
+    public static List<String> evidenceText(String text, int max) {
+        List<String> errors = new ArrayList<>();
+        String s = text == null ? "" : text.strip();
+        if (s.isEmpty()) {
+            errors.add("text.blank");
+            return errors;
+        }
+        if (s.length() > max) {
+            errors.add("text.tooLong");
+        }
+        if (PiiGuard.checkOne("evidence", s).isPresent()) {
+            errors.add("pii");
+        }
+        if (LINK.matcher(s).find()) {
+            errors.add("link");
+        }
+        return errors;
+    }
+
     /** 文本里像订单号的记号（保持出现顺序）。 */
     public static Set<String> orderTokens(String text) {
         Set<String> out = new LinkedHashSet<>();

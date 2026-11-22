@@ -18,6 +18,8 @@ const LIMIT_LABEL: Record<string, string> = {
   AMOUNT_PER_CALL: tr("单次金额上限"),
   MAGNITUDE_MAX: tr("单次幅度上限"),
   COUNT_PER_TARGET_PER_WEEK: tr("同一对象每周次数"),
+  COUNT_PER_TARGET_PER_DAY: tr("同一对象每天次数"),
+  COUNT_PER_TARGET_PER_MONTH: tr("同一对象每月次数"),
 };
 
 const RISK_LABEL: Record<string, string> = {

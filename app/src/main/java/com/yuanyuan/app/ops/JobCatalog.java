@@ -120,6 +120,10 @@ class JobCatalog {
             "agent.asset-rehost", // 平台 SPI G1b：想立刻补转存；认领与回写条件更新，对象按内容寻址，重跑幂等
             "agent.daily-digest", // 平台 SPI N3：经营日报，发送按 digest:<业务日>:<员工 id> 幂等，同一天重跑不重复发信
             "agent.review-moderate-scan", // 平台 SPI AI1：评价按 review.moderate:<评价 id> 幂等，提交过的不再调 AI
+            "agent.supply-triage-scan", // 平台 SPI AI1：工单按 supply.triage:<工单 id> 幂等，提交过的不再调 AI
+            "agent.recon-explain-scan", // 平台 SPI AI1：差异按 recon.explain:<差异 id> 幂等，提交过的不再调 AI
+            "agent.patrol", // 平台 SPI AI1：同一规则同一对象 7 天内不重复写收件箱，重跑不重复
+            "agent.promotion-plan", // 平台 SPI AI1：方案按 promotion.plan:<业务周一> 幂等，同一周重跑不重复
             "growth.publish-due", // 平台 SPI G3：认领与回写带租约的条件更新，发布按变体 id 幂等（先查后发），重跑不重复发帖
             "growth.metrics-pull"); // 平台 SPI G3：按变体与业务日覆盖写，同日重跑幂等
 
