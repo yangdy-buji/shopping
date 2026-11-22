@@ -1,0 +1,22 @@
+{
+  "name": "phone-in-summary",
+  "description": "摘要带电话：作废",
+  "facts": {
+    "knownRefs": [
+      "N3O20261118",
+      "PKG20261118001"
+    ],
+    "ruleHits": [],
+    "orderPresent": true
+  },
+  "output": "{\"category\": \"ACCOUNT\", \"intent\": \"OTHER\", \"wantsHuman\": false, \"summary\": \"Call back at 415-555-0147 about the order.\", \"orderNo\": \"N3O20261118\"}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "pii"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

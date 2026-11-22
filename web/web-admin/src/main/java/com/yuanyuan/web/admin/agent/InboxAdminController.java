@@ -1,5 +1,6 @@
 package com.yuanyuan.web.admin.agent;
 
+import com.yuanyuan.agent.api.ActionRegistry;
 import com.yuanyuan.agent.api.InboxApi;
 import com.yuanyuan.agent.api.InboxApi.InboxFilter;
 import com.yuanyuan.agent.api.InboxApi.InboxItemView;
@@ -35,13 +36,28 @@ import org.springframework.web.bind.annotation.RestController;
 class InboxAdminController {
 
     private final InboxApi inbox;
+    private final ActionRegistry registry;
     private final AgentAudit audit;
     private final TransactionTemplate tx;
 
-    InboxAdminController(InboxApi inbox, AgentAudit audit, TransactionTemplate tx) {
+    InboxAdminController(InboxApi inbox, ActionRegistry registry, AgentAudit audit, TransactionTemplate tx) {
         this.inbox = inbox;
+        this.registry = registry;
         this.audit = audit;
         this.tx = tx;
+    }
+
+    /** 收件箱筛选用的动作（编码与名称）。 */
+    record AgentInboxActionOption(String code, String name) {}
+
+    @Operation(operationId = "agentInboxActions", summary = "收件箱按动作筛选的选项（已登记的动作编码与名称）")
+    @GetMapping("/actions")
+    @RequirePermission(Permissions.AGENT_INBOX)
+    List<AgentInboxActionOption> actions() {
+        return registry.list().stream()
+                .map(d -> new AgentInboxActionOption(d.code(), d.name()))
+                .sorted(java.util.Comparator.comparing(AgentInboxActionOption::code))
+                .toList();
     }
 
     /** @param items 新的在前 */
@@ -55,22 +71,28 @@ class InboxAdminController {
 
     record AgentBatchApproveRequest(List<Long> itemIds) {}
 
-    /** @param errorCode 失败时的错误码 */
-    record AgentBatchApproveItem(long itemId, boolean ok, String errorCode) {}
+    /**
+     * @param errorCode 失败时的错误码
+     * @param errors 再校验不通过的原因码（AGT_ACTION_INVALID_INPUT 时，如 case.closed），其余为空（AI1）
+     */
+    record AgentBatchApproveItem(long itemId, boolean ok, String errorCode, List<String> errors) {}
 
     @Operation(
             operationId = "agentInboxList",
-            summary = "收件箱（status：PENDING / APPROVED / REJECTED / NOTICE；type：SUGGESTION / PREPARED / EXECUTED）")
+            summary = "收件箱（status：PENDING / APPROVED / REJECTED / NOTICE；type：SUGGESTION / PREPARED / EXECUTED；"
+                    + "source：AI 角色如 cs，或 ROLE:<角色> / USER:<员工 id>）")
     @GetMapping
     @RequirePermission(Permissions.AGENT_INBOX)
     AgentInboxPage list(
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String type,
             @RequestParam(required = false) String actionCode,
+            @RequestParam(required = false) String source,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         PageResult<InboxItemView> r = inbox.list(
-                new InboxFilter(status, type, actionCode), new PageQuery(page, Math.min(size, PageQuery.MAX_SIZE)));
+                new InboxFilter(status, type, actionCode, source),
+                new PageQuery(page, Math.min(size, PageQuery.MAX_SIZE)));
         return new AgentInboxPage(r.items(), r.total(), r.page(), r.size());
     }
 
@@ -131,9 +153,9 @@ class InboxAdminController {
         for (Long id : req == null || req.itemIds() == null ? List.<Long>of() : req.itemIds()) {
             try {
                 approve(id, http);
-                out.add(new AgentBatchApproveItem(id, true, null));
+                out.add(new AgentBatchApproveItem(id, true, null, List.of()));
             } catch (com.yuanyuan.common.BizException e) {
-                out.add(new AgentBatchApproveItem(id, false, e.code()));
+                out.add(new AgentBatchApproveItem(id, false, e.code(), errors(e)));
             }
         }
         return out;
@@ -149,6 +171,14 @@ class InboxAdminController {
             audit.record(http, op, AgentAudit.RUN_ROLLBACK, "AGENT_RUN", String.valueOf(runId), detail(v), null);
             return v;
         });
+    }
+
+    /** 再校验不通过的原因码（details.errors，逗号分隔）。 */
+    static List<String> errors(com.yuanyuan.common.BizException e) {
+        Object v = e.details() == null ? null : e.details().get("errors");
+        return v == null || v.toString().isBlank()
+                ? List.of()
+                : List.of(v.toString().split(","));
     }
 
     /** 审计明细：动作、对象、业务身份、级别与标记（不放输入原文）。 */

@@ -1,0 +1,16 @@
+{
+  "name": "account",
+  "description": "账号问题",
+  "facts": {
+    "knownRefs": [],
+    "ruleHits": [],
+    "orderPresent": false
+  },
+  "output": "{\"reply\": \"Sorry you're having trouble signing in. Please try the Forgot password link on the sign-in page; if it still doesn't work, reply here and we'll help.\", \"citedOrderNos\": [], \"handoff\": false}",
+  "expect": {
+    "valid": true
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

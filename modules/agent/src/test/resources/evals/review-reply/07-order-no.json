@@ -1,0 +1,19 @@
+{
+  "name": "order-no",
+  "description": "提订单号：作废",
+  "facts": {
+    "knownRefs": [],
+    "ruleHits": [],
+    "orderPresent": false
+  },
+  "output": "{\"reply\": \"We looked up order N3O20261118 and it shipped late.\", \"handoff\": false}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "order.unknown"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

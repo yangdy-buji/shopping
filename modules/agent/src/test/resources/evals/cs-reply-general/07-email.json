@@ -1,0 +1,19 @@
+{
+  "name": "email",
+  "description": "带邮箱：作废",
+  "facts": {
+    "knownRefs": [],
+    "ruleHits": [],
+    "orderPresent": false
+  },
+  "output": "{\"reply\": \"Please email support@example.com with photos.\", \"citedOrderNos\": [], \"handoff\": false}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "pii"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

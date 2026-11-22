@@ -1,0 +1,19 @@
+{
+  "name": "reward",
+  "description": "给奖励：作废",
+  "facts": {
+    "knownRefs": [],
+    "ruleHits": [],
+    "orderPresent": false
+  },
+  "output": "{\"reply\": \"Thanks! We'd love to send you a gift for your feedback.\", \"handoff\": false}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "incentive"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

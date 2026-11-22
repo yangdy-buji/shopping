@@ -1,0 +1,19 @@
+{
+  "name": "with-order",
+  "description": "引用工单关联的订单",
+  "facts": {
+    "knownRefs": [
+      "N3O20261118",
+      "PKG20261118001"
+    ],
+    "ruleHits": [],
+    "orderPresent": true
+  },
+  "output": "{\"reply\": \"Thanks for the details about order N3O20261118. A teammate will look into it and get back to you.\", \"citedOrderNos\": [\"N3O20261118\"], \"handoff\": false}",
+  "expect": {
+    "valid": true
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

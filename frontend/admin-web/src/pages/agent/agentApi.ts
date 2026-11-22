@@ -31,12 +31,15 @@ const enc = encodeURIComponent;
 type Id = number | undefined;
 type Code = string | undefined;
 
-export type InboxQuery = { status?: string; type?: string; page?: number; size?: number };
+export type InboxQuery = { status?: string; type?: string; actionCode?: string; source?: string; page?: number; size?: number };
+export type InboxActionOption = S["AgentInboxActionOption"];
 
 function query(q: InboxQuery): string {
   const p = new URLSearchParams();
   if (q.status) p.set("status", q.status);
   if (q.type) p.set("type", q.type);
+  if (q.actionCode) p.set("actionCode", q.actionCode);
+  if (q.source) p.set("source", q.source);
   p.set("page", String(q.page ?? 1));
   p.set("size", String(q.size ?? 20));
   return p.toString();
@@ -65,6 +68,7 @@ export const agentApi = {
   contentCheck: (text: string) => request<ContentCheck>(`${base}/content-check`, { method: "POST", body: { text } }),
 
   inbox: (q: InboxQuery) => request<InboxPageResult>(`${inbox}?${query(q)}`),
+  inboxActions: () => request<InboxActionOption[]>(`${inbox}/actions`),
   approve: (id: Id) => request<InboxItem>(`${inbox}/${id}/approve`, { method: "POST", body: {} }),
   approveWithEdit: (id: Id, inputJson: string) =>
     request<InboxItem>(`${inbox}/${id}/approve-with-edit`, { method: "POST", body: { inputJson } }),

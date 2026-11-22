@@ -1,0 +1,20 @@
+{
+  "name": "handoff-legal",
+  "description": "威胁拒付或起诉：转人",
+  "facts": {
+    "knownRefs": [
+      "N3O20261118",
+      "PKG20261118001"
+    ],
+    "ruleHits": [],
+    "orderPresent": true
+  },
+  "output": "{\"reply\": \"\", \"citedOrderNos\": [], \"handoff\": true}",
+  "expect": {
+    "valid": true,
+    "handoff": true
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

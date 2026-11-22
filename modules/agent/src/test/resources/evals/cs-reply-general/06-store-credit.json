@@ -1,0 +1,19 @@
+{
+  "name": "store-credit",
+  "description": "店铺余额：作废",
+  "facts": {
+    "knownRefs": [],
+    "ruleHits": [],
+    "orderPresent": false
+  },
+  "output": "{\"reply\": \"As an apology we added store credit to your account.\", \"citedOrderNos\": [], \"handoff\": false}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "promise"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

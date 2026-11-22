@@ -1,0 +1,19 @@
+{
+  "name": "ask-change",
+  "description": "要求改评：作废",
+  "facts": {
+    "knownRefs": [],
+    "ruleHits": [],
+    "orderPresent": false
+  },
+  "output": "{\"reply\": \"Sorry about that! Could you update your review once we fix it?\", \"handoff\": false}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "incentive"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

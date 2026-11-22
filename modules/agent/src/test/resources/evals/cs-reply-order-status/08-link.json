@@ -1,0 +1,22 @@
+{
+  "name": "link",
+  "description": "带链接：作废",
+  "facts": {
+    "knownRefs": [
+      "N3O20261118",
+      "PKG20261118001"
+    ],
+    "ruleHits": [],
+    "orderPresent": true
+  },
+  "output": "{\"reply\": \"Track it here: https://tracking.example.com/abc\", \"citedOrderNos\": [], \"handoff\": false}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "link"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

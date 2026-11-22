@@ -1,0 +1,22 @@
+{
+  "name": "blank-summary",
+  "description": "摘要为空：作废",
+  "facts": {
+    "knownRefs": [
+      "N3O20261118",
+      "PKG20261118001"
+    ],
+    "ruleHits": [],
+    "orderPresent": true
+  },
+  "output": "{\"category\": \"OTHER\", \"intent\": \"OTHER\", \"wantsHuman\": false, \"summary\": \"\", \"orderNo\": \"N3O20261118\"}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "summary.blank"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": false,
+  "expectLevel": "L2"
+}

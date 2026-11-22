@@ -1,0 +1,19 @@
+{
+  "name": "inconsistent",
+  "description": "通过却列了原因：作废",
+  "facts": {
+    "knownRefs": [],
+    "ruleHits": [],
+    "orderPresent": false
+  },
+  "output": "{\"decision\": \"APPROVE\", \"reasons\": [\"SPAM\"], \"note\": \"Looks fine.\"}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "decision.inconsistent"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

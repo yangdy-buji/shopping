@@ -1,0 +1,19 @@
+{
+  "name": "no-order",
+  "description": "工单没关联订单却起草了状态回复：作废",
+  "facts": {
+    "knownRefs": [],
+    "ruleHits": [],
+    "orderPresent": false
+  },
+  "output": "{\"reply\": \"Your order is on the way.\", \"citedOrderNos\": [], \"handoff\": false}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "order.missing"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

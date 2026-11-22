@@ -1,0 +1,19 @@
+{
+  "name": "invented-order",
+  "description": "编造订单号：作废",
+  "facts": {
+    "knownRefs": [],
+    "ruleHits": [],
+    "orderPresent": false
+  },
+  "output": "{\"category\": \"ORDER_STATUS\", \"intent\": \"ORDER_STATUS\", \"wantsHuman\": false, \"summary\": \"Customer asks about an order.\", \"orderNo\": \"20261231999999\"}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "order.unknown"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

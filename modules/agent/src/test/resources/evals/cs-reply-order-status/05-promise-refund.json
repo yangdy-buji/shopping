@@ -1,0 +1,22 @@
+{
+  "name": "promise-refund",
+  "description": "承诺退款：作废",
+  "facts": {
+    "knownRefs": [
+      "N3O20261118",
+      "PKG20261118001"
+    ],
+    "ruleHits": [],
+    "orderPresent": true
+  },
+  "output": "{\"reply\": \"Sorry about the delay! We will refund your shipping right away.\", \"citedOrderNos\": [\"N3O20261118\"], \"handoff\": false}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "promise"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

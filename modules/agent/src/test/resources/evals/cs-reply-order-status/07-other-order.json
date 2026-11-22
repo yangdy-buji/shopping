@@ -1,0 +1,22 @@
+{
+  "name": "other-order",
+  "description": "提到别的订单号：作废",
+  "facts": {
+    "knownRefs": [
+      "N3O20261118",
+      "PKG20261118001"
+    ],
+    "ruleHits": [],
+    "orderPresent": true
+  },
+  "output": "{\"reply\": \"Your order N3O20990101 is on the way.\", \"citedOrderNos\": [\"N3O20990101\"], \"handoff\": false}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "order.unknown"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

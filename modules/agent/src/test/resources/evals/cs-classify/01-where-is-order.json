@@ -1,0 +1,19 @@
+{
+  "name": "where-is-order",
+  "description": "买家问包裹到哪了",
+  "facts": {
+    "knownRefs": [
+      "N3O20261118",
+      "PKG20261118001"
+    ],
+    "ruleHits": [],
+    "orderPresent": true
+  },
+  "output": "{\"category\": \"ORDER_STATUS\", \"intent\": \"ORDER_STATUS\", \"wantsHuman\": false, \"summary\": \"Customer asks when the tray will arrive; parcel shows in transit.\", \"orderNo\": \"N3O20261118\"}",
+  "expect": {
+    "valid": true
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

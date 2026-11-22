@@ -1,0 +1,19 @@
+{
+  "name": "address",
+  "description": "带街道地址：作废",
+  "facts": {
+    "knownRefs": [],
+    "ruleHits": [],
+    "orderPresent": false
+  },
+  "output": "{\"reply\": \"Please send it back to 123 Main Street.\", \"citedOrderNos\": [], \"handoff\": false}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "pii"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

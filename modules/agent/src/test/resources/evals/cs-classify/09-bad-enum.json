@@ -1,0 +1,22 @@
+{
+  "name": "bad-enum",
+  "description": "类别不在枚举：结构不合法",
+  "facts": {
+    "knownRefs": [
+      "N3O20261118",
+      "PKG20261118001"
+    ],
+    "ruleHits": [],
+    "orderPresent": true
+  },
+  "output": "{\"category\": \"URGENT\", \"intent\": \"OTHER\", \"wantsHuman\": false, \"summary\": \"x\", \"orderNo\": \"\"}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "output.schema"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

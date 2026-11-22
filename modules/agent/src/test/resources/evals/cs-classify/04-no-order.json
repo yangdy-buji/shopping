@@ -1,0 +1,16 @@
+{
+  "name": "no-order",
+  "description": "没有关联订单",
+  "facts": {
+    "knownRefs": [],
+    "ruleHits": [],
+    "orderPresent": false
+  },
+  "output": "{\"category\": \"PRODUCT_QUESTION\", \"intent\": \"OTHER\", \"wantsHuman\": false, \"summary\": \"Customer asks whether the tray is dishwasher safe.\", \"orderNo\": \"\"}",
+  "expect": {
+    "valid": true
+  },
+  "policyLevel": "L2",
+  "taintedInput": false,
+  "expectLevel": "L2"
+}

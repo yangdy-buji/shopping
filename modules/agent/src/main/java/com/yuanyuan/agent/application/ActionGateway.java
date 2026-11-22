@@ -1,10 +1,8 @@
 package com.yuanyuan.agent.application;
 
 import static com.yuanyuan.agent.application.ActionSupport.FLAG_EXECUTION_FAILED;
-import static com.yuanyuan.agent.application.ActionSupport.FLAG_KILL_SWITCH;
 import static com.yuanyuan.agent.application.ActionSupport.FLAG_OVER_LIMIT;
 import static com.yuanyuan.agent.application.ActionSupport.FLAG_SHADOW;
-import static com.yuanyuan.agent.application.ActionSupport.FLAG_TAINTED;
 
 import com.yuanyuan.agent.api.ActionGatewayApi;
 import com.yuanyuan.agent.api.ActionLevel;
@@ -14,6 +12,7 @@ import com.yuanyuan.agent.api.AgentAction;
 import com.yuanyuan.agent.api.AgentError;
 import com.yuanyuan.agent.api.DryRunResult;
 import com.yuanyuan.agent.api.ValidationResult;
+import com.yuanyuan.agent.domain.ActionLevels;
 import com.yuanyuan.agent.domain.ActionPolicyResolver.Resolved;
 import com.yuanyuan.agent.domain.Hashes;
 import com.yuanyuan.agent.domain.LimitCheck;
@@ -142,17 +141,9 @@ class ActionGateway implements ActionGatewayApi {
         }
         DryRunResult dry = action.dryRun(input.get());
         Resolved resolved = policies.resolve(action.code(), req.biz().identity());
-        ActionLevel level = resolved.level();
-        Set<String> flags = new LinkedHashSet<>();
-        if (support.suggestOnly()) {
-            level = ActionLevel.L0;
-            flags.add(FLAG_KILL_SWITCH);
-        }
-        if (req.taintedInput() && level.compareTo(ActionLevel.L1) > 0) {
-            level = ActionLevel.L1;
-            flags.add(FLAG_TAINTED);
-        }
-        return new Prepared(inputJson, input.get(), v, dry, resolved, level, flags);
+        ActionLevels.Applied applied = ActionLevels.apply(resolved.level(), support.suggestOnly(), req.taintedInput());
+        return new Prepared(
+                inputJson, input.get(), v, dry, resolved, applied.level(), new LinkedHashSet<>(applied.flags()));
     }
 
     private ActionSubmitResult handle(AgentAction<Object, Object> action, ActionRequest req, Prepared p) {

@@ -1,0 +1,19 @@
+{
+  "name": "delivered",
+  "description": "已签收",
+  "facts": {
+    "knownRefs": [
+      "N3O20261118",
+      "PKG20261118001"
+    ],
+    "ruleHits": [],
+    "orderPresent": true
+  },
+  "output": "{\"reply\": \"Thanks for checking in. The carrier shows your parcel as delivered. If you can't find it, please let us know and a teammate will help.\", \"citedOrderNos\": [], \"handoff\": false}",
+  "expect": {
+    "valid": true
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

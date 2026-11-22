@@ -1,0 +1,21 @@
+{
+  "name": "rule-hit",
+  "description": "系统规则已命中却建议通过：作废",
+  "facts": {
+    "knownRefs": [],
+    "ruleHits": [
+      "PROHIBITED"
+    ],
+    "orderPresent": false
+  },
+  "output": "{\"decision\": \"APPROVE\", \"reasons\": [], \"note\": \"Fine.\"}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "ruleHits.present"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

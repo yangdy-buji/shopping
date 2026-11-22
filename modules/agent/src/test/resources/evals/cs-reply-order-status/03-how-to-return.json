@@ -1,0 +1,19 @@
+{
+  "name": "how-to-return",
+  "description": "怎么退：不写天数与金额",
+  "facts": {
+    "knownRefs": [
+      "N3O20261118",
+      "PKG20261118001"
+    ],
+    "ruleHits": [],
+    "orderPresent": true
+  },
+  "output": "{\"reply\": \"You can start a return from the order page in your account. The return window and refund follow our return policy.\", \"citedOrderNos\": [\"N3O20261118\"], \"handoff\": false}",
+  "expect": {
+    "valid": true
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

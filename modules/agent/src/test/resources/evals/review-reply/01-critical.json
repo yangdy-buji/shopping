@@ -1,0 +1,16 @@
+{
+  "name": "critical",
+  "description": "差评：致歉并请从账号联系客服",
+  "facts": {
+    "knownRefs": [],
+    "ruleHits": [],
+    "orderPresent": false
+  },
+  "output": "{\"reply\": \"Thank you for the honest feedback, and we're sorry the tray arrived scratched. Please contact customer service from your account so our team can help.\", \"handoff\": false}",
+  "expect": {
+    "valid": true
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}
