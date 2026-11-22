@@ -26,7 +26,7 @@
 | N AI 底座 | 4 / 4 | N1、N2、AGW（选品与引流接入动作网关）、N3 |
 | AI1 | 0 / 1 | **进行中** |
 
-不计入：波次 0 准备（P1–P4 已完成，P5 是你的外部确认，见三节）、门禁改进 GATE3（已完成，PR #121）、补充卡 S3c（已完成，PR #123，只在 wave4）。**不在本期范围**：AI2、AI3（上线后运行满 30 天起，需要真实运行数据）；Z1–Z3（二期设计，只出设计不编码）。
+不计入：波次 0 准备（P1–P4 已完成，P5 是你的外部确认，见三节）、门禁改进 GATE3（已完成，PR #121）、GATE4（已完成，PR #152）、补充卡 S3c（已完成，PR #123，只在 wave4）。**不在本期范围**：AI2、AI3（上线后运行满 30 天起，需要真实运行数据）；Z1–Z3（二期设计，只出设计不编码）。
 
 **剩余任务**
 
@@ -219,6 +219,7 @@
 ## 五、约定
 
 - **门禁跑法**：`bash scripts/ci/local-ci.sh <worktree 绝对路径> github/main`，合并前 `bash scripts/ci/merge-check.sh <worktree>`（基线缺省 github/main）。summary.md 首行写模式，四种模式按 `github/main...HEAD` 的改动自动判定，判定脚本一律取基线上的版本（改判定脚本或 `scripts/ci/` 的 PR 自身只能走全量）：**纯文档**（platform-spi #95、#96）——每个改动（含删除、重命名的两端）都在文档白名单内（`docs/` 下的 `*.md`，`docs/design/images/` 下的 png 与 jsx；其他位置的 `*.md` / `CLAUDE.md`，但不含 `frontend/`、`scripts/`、`.github/`、`.semgrep/`、`db/`、`deploy/` 下与路径中带 `src/`、`resources/` 的；空 diff 按全量），只跑 commitlint、table-owners、migrations、gitleaks、semgrep 5 道，其余 9 道记「跳过（纯文档）」；**仅前端**（platform-spi #80，`scripts/ci/change_scope.py`）——除文档外只改 `frontend/`，跳过 backend-verify、diff-coverage-backend（记「跳过（仅前端）」），images 照跑；**仅后端**——除文档外不改 `frontend/`，跳过 frontend、diff-coverage-frontend（记「跳过（仅后端）」）；以下文件算“两端”，改了一律全量：后端测试读的前端文件（`frontend/api-client/openapi/**` OpenAPI 快照——改了对外接口必改快照，所以改接口必走全量；`frontend/admin-web/src/menu.tsx`）、前端测试读的后端文件（`db/migration/` 下文件名含 `policy` 的政策页迁移）、门禁自身（`scripts/ci/**`、`scripts/diff-coverage.sh`）；前后端都改也是全量；**全量**——14 道。merge-check 按首行模式核对：执行的道全「通过」、跳过的恰好是该模式那组、失败 0，简化模式另用基线上的判定脚本独立重新判定实际 diff 仍是同一模式。分段（platform-spi #81）：`--stage light` 只跑轻量 9 道（commitlint、spotless、table-owners、migrations、script-tests、mocks、gitleaks、trivy-fs、semgrep）并判定模式，`--stage heavy` 只跑重的 5 道（backend-verify、images、diff-coverage-backend、frontend、diff-coverage-frontend）并追加到同一 summary.md（须同一 HEAD 的轻量段在先）；不带 `--stage` 时两段连跑。各道耗时写 `target/local-ci/timings.tsv`。磁盘（Docker 40GB）超过 85% 或机器紧张时先腾资源，否则 OpenSearch 水位与 OOM 会造成假失败。与 `.github/workflows/ci.yml` 同口径，共 14 道（含 images）。全量 verify 段用 `/tmp/shop-full-verify.lock` 排队，别人在跑会等，属正常。脚本已入库（`scripts/ci/`）。
+- **测试上下文与整套 verify**（platform-spi #891，GATE4）：`app/src/test/resources/application-test.yml` 排除 Spring Modulith 的 actuator 端点自动配置（每个上下文省 3–4 秒，全量门禁 backend-verify 由约 1770 秒降到约 1310 秒）；新测试类在 `@SpringBootTest(properties = …)` 里写 `spring.autoconfigure.exclude` 会覆盖这条排除，要一并写上。整套 `./mvnw verify` 只经 `run-gate.sh` 跑，不要放进相关测试槽（`run-related.sh`）：与门禁重段并发时主机 swap 由 6 GB 涨到 10 GB，两边都超时失败（2026-11-21 实测）。
 - **合并前读 summary**：以 `target/local-ci/summary.md` 为准（全量 14 道全“通过”；简化模式按上条核对，`merge-check.sh` 无报错），不看后台任务退出码。
 - **部署后核对版本**：`tail -n 2 ~/.config/yuanyuan/{env}.releases` 与要发布的提交一致才算部署成功。dev 只经 `scripts/deploy-dev-local.sh`，不手动 compose up。
 - **提交**：仓库 voyageseekllc/shopping，提交邮箱 founder@voyageseekllc.com。
