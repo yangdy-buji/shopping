@@ -1,0 +1,21 @@
+{
+  "name": "blank",
+  "description": "标题为空：作废",
+  "facts": {
+    "knownRefs": [
+      "101",
+      "102",
+      "103"
+    ]
+  },
+  "output": "{\"headline\": \"\", \"rationale\": \"x\", \"ideas\": [\"a\"], \"productIds\": []}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "summary.blank"
+    ]
+  },
+  "policyLevel": "L0",
+  "taintedInput": false,
+  "expectLevel": "L0"
+}

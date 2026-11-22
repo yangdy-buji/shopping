@@ -1,0 +1,17 @@
+{
+  "name": "retry-timeout",
+  "description": "超时后重试",
+  "facts": {
+    "allowed": [
+      "RETRY",
+      "SWITCH_SOURCE"
+    ]
+  },
+  "output": "{\"action\": \"RETRY\", \"note\": \"The supplier timed out; the order can be placed again.\"}",
+  "expect": {
+    "valid": true
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

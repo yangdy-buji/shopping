@@ -1,0 +1,16 @@
+{
+  "name": "price-switch",
+  "description": "超出最高价只能换源",
+  "facts": {
+    "allowed": [
+      "SWITCH_SOURCE"
+    ]
+  },
+  "output": "{\"action\": \"SWITCH_SOURCE\", \"note\": \"The supplier price is above the allowed maximum.\"}",
+  "expect": {
+    "valid": true
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

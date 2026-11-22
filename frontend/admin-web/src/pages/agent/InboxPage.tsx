@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
-import { Alert, App, Button, Card, Form, Input, Modal, Popconfirm, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import { Alert, App, Button, Card, Form, Input, Modal, Popconfirm, Select, Space, Switch, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
 import { t as tr } from "../../i18n";
 import { agentApi, type BatchApproveItem, type InboxItem } from "./agentApi";
@@ -148,11 +148,59 @@ const ROLES = [
   { value: "system", label: tr("规则触发") },
 ];
 
-const TABS = [
+const TABS: { key: string; label: string; query: { status?: string; type?: string; actionCode?: string } }[] = [
   { key: "pending", label: tr("待处理"), query: { status: "PENDING" } },
+  { key: "patrol", label: tr("巡检发现"), query: { actionCode: "patrol.finding" } },
   { key: "auto", label: tr("已自动执行"), query: { type: "EXECUTED" } },
   { key: "all", label: tr("全部"), query: {} },
 ];
+
+/** 巡检建议是否带可转的动作（输入里的 suggestedAction）。 */
+function suggestedAction(i: InboxItem): string | undefined {
+  try {
+    const v = JSON.parse(i.inputJson ?? "{}") as { suggestedAction?: string | null };
+    return v.suggestedAction ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** 巡检规则：开关（需 agent:policy）与立刻巡检。 */
+function PatrolRules() {
+  const { message } = App.useApp();
+  const qc = useQueryClient();
+  const rules = useQuery({ queryKey: ["agent-patrol-rules"], queryFn: agentApi.patrolRules });
+  const toggle = async (code: string | undefined, enabled: boolean) => {
+    try {
+      await agentApi.setPatrolRule(code, enabled);
+      void qc.invalidateQueries({ queryKey: ["agent-patrol-rules"] });
+    } catch (e) {
+      message.error(errorMessage(e, tr("操作失败")));
+    }
+  };
+  const run = async () => {
+    try {
+      const r = await agentApi.runPatrol();
+      if (!r.ran) message.warning(tr("巡检开关未打开，没有执行"));
+      else message.success(tr("巡检完成：发现 {{n}} 条，新进收件箱 {{m}} 条", { n: r.findings, m: r.submitted }));
+      void qc.invalidateQueries({ queryKey: ["agent-inbox"] });
+    } catch (e) {
+      message.error(errorMessage(e, tr("操作失败")));
+    }
+  };
+  return (
+    <Card size="small" title={tr("巡检规则")} style={{ marginBottom: 12 }} extra={<Button onClick={run}>{tr("立刻巡检")}</Button>}>
+      <Space wrap>
+        {(Array.isArray(rules.data) ? rules.data : []).map((r) => (
+          <Space key={r.code} size={4}>
+            <Switch size="small" checked={r.enabled} aria-label={r.name} onChange={(v) => toggle(r.code, v)} />
+            <span>{r.name}</span>
+          </Space>
+        ))}
+      </Space>
+    </Card>
+  );
+}
 
 /**
  * 待我处理（平台 SPI 计划 N2，变更 platform-spi #520–#539）：AI 准备好的动作逐条或批量批准、修改后批准、驳回（选原因）；
@@ -172,7 +220,7 @@ export function InboxPage() {
   const q = TABS.find((x) => x.key === tab)?.query ?? {};
   const list = useQuery({
     queryKey: ["agent-inbox", tab, page, actionCode, source],
-    queryFn: () => agentApi.inbox({ ...q, actionCode, source, page }),
+    queryFn: () => agentApi.inbox({ ...q, actionCode: q.actionCode ?? actionCode, source, page }),
   });
   const actions = useQuery({ queryKey: ["agent-inbox-actions"], queryFn: agentApi.inboxActions });
   const refresh = () => {
@@ -252,6 +300,7 @@ export function InboxPage() {
           {tr("批量批准（{{n}}）", { n: selected.length })}
         </Button>
       </Space>
+      {tab === "patrol" && <PatrolRules />}
       {failures.length > 0 && (
         <Alert
           type="warning"
@@ -328,6 +377,11 @@ export function InboxPage() {
                       {tr("修改后批准")}
                     </Button>
                   </>
+                )}
+                {i.actionCode === "patrol.finding" && i.status === "PENDING" && suggestedAction(i) && (
+                  <Button size="small" type="primary" onClick={() => run(() => agentApi.convertFinding(i.id), tr("已转为动作，请在待处理里批准"))}>
+                    {tr("转为动作")}
+                  </Button>
                 )}
                 {i.status === "PENDING" && (
                   <Button size="small" danger onClick={() => setRejecting(i)}>

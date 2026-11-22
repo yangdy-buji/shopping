@@ -1,0 +1,17 @@
+{
+  "name": "spend",
+  "description": "AI 花费",
+  "facts": {
+    "numbers": [
+      "$12.40",
+      "$3.10"
+    ]
+  },
+  "output": "{\"summary\": \"AI spend was $12.40 yesterday versus a $3.10 daily average.\"}",
+  "expect": {
+    "valid": true
+  },
+  "policyLevel": "L0",
+  "taintedInput": false,
+  "expectLevel": "L0"
+}

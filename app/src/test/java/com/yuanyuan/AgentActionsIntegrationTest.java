@@ -13,11 +13,19 @@ import com.yuanyuan.agent.api.InboxApi.BatchItemResult;
 import com.yuanyuan.agent.api.InboxApi.InboxFilter;
 import com.yuanyuan.agent.api.InboxApi.InboxItemView;
 import com.yuanyuan.agent.application.triggers.CaseTrigger;
+import com.yuanyuan.agent.application.triggers.CostChangeTrigger;
+import com.yuanyuan.agent.application.triggers.MoneyTriggers;
+import com.yuanyuan.agent.application.triggers.OpsScanTriggers;
 import com.yuanyuan.agent.application.triggers.ReviewTriggers;
 import com.yuanyuan.agent.domain.AgentSkill;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
+import com.yuanyuan.common.Quantity;
 import com.yuanyuan.config.application.DbFeatureFlags;
+import com.yuanyuan.events.fulfillment.LineQuantity;
+import com.yuanyuan.events.fulfillment.PackageLost;
+import com.yuanyuan.events.supply.SupplierCostChanged;
 import com.yuanyuan.spi.BizContext;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
@@ -78,6 +86,9 @@ class AgentActionsIntegrationTest {
     static volatile String replyOut;
     static volatile String moderateOut;
     static volatile String reviewReplyOut;
+    static volatile String triageOut;
+    static volatile String reconOut;
+    static volatile String evidenceOut;
 
     @DynamicPropertySource
     static void claude(DynamicPropertyRegistry r) {
@@ -125,6 +136,18 @@ class AgentActionsIntegrationTest {
     @Autowired
     MeterRegistry meters;
 
+    @Autowired
+    CostChangeTrigger costTrigger;
+
+    @Autowired
+    com.yuanyuan.product.api.PriceSellerApi prices;
+
+    @Autowired
+    OpsScanTriggers opsTriggers;
+
+    @Autowired
+    MoneyTriggers moneyTriggers;
+
     @BeforeAll
     void setUp() {
         STUB.responder(AgentActionsIntegrationTest::respond);
@@ -136,7 +159,13 @@ class AgentActionsIntegrationTest {
                 "agent.trigger.cs-reply-order-status",
                 "agent.trigger.cs-reply-general",
                 "agent.trigger.review-moderate",
-                "agent.trigger.review-reply")) {
+                "agent.trigger.review-reply",
+                "agent.trigger.pricing-follow",
+                "agent.trigger.supply-triage",
+                "agent.trigger.recon-explain",
+                "agent.trigger.logistics-remedy",
+                "agent.trigger.dispute-evidence",
+                "agent.trigger.promotion-plan")) {
             flag(f, true);
         }
     }
@@ -168,6 +197,15 @@ class AgentActionsIntegrationTest {
         }
         if (body.contains("public reply from the store")) {
             return reviewReplyOut;
+        }
+        if (body.contains("open supplier exception ticket")) {
+            return triageOut;
+        }
+        if (body.contains("daily payment reconciliation")) {
+            return reconOut;
+        }
+        if (body.contains("opened a chargeback")) {
+            return evidenceOut;
         }
         return null;
     }
@@ -491,9 +529,338 @@ class AgentActionsIntegrationTest {
         assertThat(reviewTriggers.reply(critical, BIZ)).isFalse();
     }
 
+    // ---------------------------------------------------------------- 第二批：跟价、供应链分诊、对账说明
+
+    @Test
+    void costIncreaseFollowsPriceAtL1CappedAndRollsBack() {
+        long offer = seedPricedOffer("20.00");
+        SupplierCostChanged e = costChanged(offer, "10.00", "12.00");
+
+        assertThat(costTrigger.handle(e)).isEqualTo(1);
+
+        InboxItemView item = pending("pricing.follow-cost", "offer:" + offer);
+        assertThat(item.level()).isEqualTo(ActionLevel.L1);
+        assertThat(item.source()).isEqualTo("ROLE:pricing");
+        // 成本 +20%，按 maxPctPerChange 截到 +5%
+        assertThat(item.inputJson()).contains("\"newPrice\": 21.0");
+        assertThat(price(offer)).isEqualByComparingTo("20.00");
+        // 同一事件重投不重复提交
+        assertThat(costTrigger.handle(e)).isEqualTo(1);
+        assertThat(inbox.pending("pricing.follow-cost", "offer:" + offer)).hasSize(1);
+
+        InboxItemView done = inbox.approve(item.id(), STAFF);
+        assertThat(price(offer)).isEqualByComparingTo("21.00");
+        // 同一 offer 当天再跟价：perOfferPerDay = 1
+        ActionSubmitResult again = gateway.submit(new ActionRequest(
+                "pricing.follow-cost",
+                BIZ,
+                "{\"offerId\":" + offer + ",\"currentPrice\":21.00,\"newPrice\":22.00,\"oldCost\":12,\"newCost\":12.5}",
+                "ROLE:pricing",
+                null,
+                null,
+                "ai1-price-" + IDS.incrementAndGet(),
+                false));
+        assertThat(again.errors()).contains("offer.dailyLimit");
+
+        inbox.rollback(done.runId(), STAFF);
+        assertThat(price(offer)).isEqualByComparingTo("20.00");
+    }
+
+    @Test
+    void pricingGuardrailsRejectOverLimitAndMarginBelowFloor() {
+        long offer = seedPricedOffer("20.00");
+        ActionSubmitResult big = submitPrice(offer, "20.00", "25.00", "10", "12");
+        assertThat(big.status()).isEqualTo("REJECTED");
+        assertThat(big.errors()).contains("pct.overLimit");
+        ActionSubmitResult thin = submitPrice(offer, "20.00", "19.00", "16", "15");
+        assertThat(thin.errors()).contains("margin.belowFloor");
+        ActionSubmitResult stale = submitPrice(offer, "18.00", "18.50", "10", "10.5");
+        assertThat(stale.errors()).contains("price.changed");
+    }
+
+    @Test
+    void supplyExceptionTriageOnlyForAllowedTypesAndRetryApplies() {
+        long inboxFailed = seedSupplyException("INBOX_FAILED", "INBOX", "Webhook body could not be parsed.");
+        long payment = seedSupplyException("PAYMENT_FAILED", "PO", "Card declined by supplier wallet.");
+        triageOut = "{\"action\":\"RETRY\",\"note\":\"Parsing failed once; reprocess the message.\"}";
+
+        opsTriggers.triageSupplyExceptions();
+
+        InboxItemView item = pending("supply.exception.retry", "supply-exception:" + inboxFailed);
+        assertThat(item.source()).isEqualTo("ROLE:order-steward");
+        assertThat(inbox.pending("supply.exception.retry", "supply-exception:" + payment))
+                .isEmpty();
+        assertThat(inbox.pending("supply.exception.switch-source", "supply-exception:" + payment))
+                .isEmpty();
+
+        inbox.approve(item.id(), STAFF);
+        assertThat(jdbc.sql("SELECT status FROM supply_exception WHERE id = ?")
+                        .param(inboxFailed)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("RESOLVED");
+    }
+
+    @Test
+    void reconDiffExplanationIsInternalL2AndUsesOnlyGivenNumbers() {
+        long diff = seedReconDiff("120.00", "118.50");
+        reconOut = "{\"cause\":\"FEE\",\"explanation\":\"Provider $120.00 vs ours $118.50: a $1.50 fee seems to be"
+                + " recorded on one side only. Check the payout fee line.\"}";
+
+        assertThat(opsTriggers.explainReconDiffs()).isEqualTo(1);
+
+        List<InboxItemView> notices = inbox.list(
+                        new InboxFilter(null, "EXECUTED", "recon.explain", "finance"), new PageQuery(1, 10))
+                .items();
+        assertThat(notices).hasSize(1);
+        assertThat(notices.getFirst().impact()).startsWith("FEE: Provider $120.00");
+        // 不调账：差异仍待处理
+        assertThat(jdbc.sql("SELECT status FROM reconcile_diff WHERE id = ?")
+                        .param(diff)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("OPEN");
+
+        long other = seedReconDiff("50.00", "49.00");
+        reconOut = "{\"cause\":\"FEE\",\"explanation\":\"The fee is 2.9% so $1.45 is missing.\"}";
+        opsTriggers.explainReconDiffs();
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM agt_action_run WHERE idempotency_key = ?")
+                        .param("recon.explain:" + other)
+                        .query(Long.class)
+                        .single())
+                .isZero();
+    }
+
+    // ---------------------------------------------------------------- 第三批：丢件补救、拒付证据、促销方案
+
+    @Test
+    void lostPackageRemedyGoesToInboxAndLimitsAreSelfChecked() {
+        Seed s = seedOrderAndCase("Never arrived.");
+        // 一件：$43.30 ÷ 2 = $21.65 ≤ $30
+        assertThat(moneyTriggers.remedy(lost(s, "PKA" + IDS.incrementAndGet(), 1)))
+                .isTrue();
+        InboxItemView item = pending("aftersale.logistics-remedy", "buyer:956777");
+        assertThat(item.level()).isEqualTo(ActionLevel.L1);
+        assertThat(item.impactJson()).contains("\"amount\":\"21.65\"");
+        assertThat(item.source()).isEqualTo("ROLE:order-steward");
+
+        // 两件 $43.30 > $30：校验不过，不进收件箱
+        ActionSubmitResult big = remedySubmit(s, 2);
+        assertThat(big.status()).isEqualTo("REJECTED");
+        assertThat(big.errors()).contains("amount.overLimit");
+
+        // 该买家本月已生效过一次：再提交被拒（L1 时在 validate 里按生效限额自查）
+        jdbc.sql(
+                        "INSERT INTO agt_action_run (id, action_code, biz_code, idempotency_key, source, tainted, input_json, level,"
+                                + " policy_level, level_source, flags, target, dry_run_json, auto_executed, status, executed_by, executed_at,"
+                                + " version, created_at, updated_at) VALUES (?, 'aftersale.logistics-remedy', 'self.vsmall.2c', ?, 'ROLE:x', 0,"
+                                + " JSON_OBJECT(), 'L1', 'L1', '', '', 'buyer:956777', JSON_OBJECT('amount', 10.00), 0, 'EXECUTED', 1,"
+                                + " UTC_TIMESTAMP(3), 0, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
+                .params(IDS.incrementAndGet(), "ai1-seeded-" + IDS.incrementAndGet())
+                .update();
+        ActionSubmitResult again = remedySubmit(s, 1);
+        assertThat(again.errors()).contains("buyer.monthlyLimit");
+        BizException approve = catchThrowableOfType(BizException.class, () -> inbox.approve(item.id(), STAFF));
+        assertThat(approve.code()).isEqualTo("AGT_ACTION_INVALID_INPUT");
+        assertThat(String.valueOf(approve.details().get("errors"))).contains("buyer.monthlyLimit");
+        assertThat(inbox.get(item.id()).status()).isEqualTo("PENDING");
+    }
+
+    @Test
+    void disputeEvidenceIsDraftOnlyAfterApprovalAndRollsBack() {
+        Seed s = seedOrderAndCase("Dispute.");
+        String disputeNo = "DSP" + IDS.incrementAndGet();
+        jdbc.sql(
+                        "INSERT INTO pay_dispute (id, dispute_no, pay_no, txn_no, parent_order_no, provider, channel_dispute_id, amount,"
+                                + " currency, reason, status, evidence_draft, opened_at, created_at, updated_at, version)"
+                                + " VALUES (?, ?, 'P1', 'T1', ?, 'STRIPE', ?, 43.30, 'USD', 'product_not_received', 'OPEN',"
+                                + " JSON_OBJECT('customer_name', 'R. F.'), UTC_TIMESTAMP(3), UTC_TIMESTAMP(3), UTC_TIMESTAMP(3), 0)")
+                .params(IDS.incrementAndGet(), disputeNo, s.parentNo(), "du_" + disputeNo)
+                .update();
+        evidenceOut = "{\"productDescription\":\"Two walnut serving trays.\",\"rebuttal\":\"Order " + s.orderNo()
+                + " was paid and is being prepared for shipment.\",\"handoff\":false}";
+
+        assertThat(moneyTriggers.evidence(disputeNo, s.parentNo(), "product_not_received", BIZ))
+                .isTrue();
+
+        InboxItemView item = pending("dispute.evidence.prepare", "dispute:" + disputeNo);
+        assertThat(item.level()).isEqualTo(ActionLevel.L1);
+        assertThat(draft(disputeNo)).doesNotContain("walnut");
+        InboxItemView done = inbox.approve(item.id(), STAFF);
+        assertThat(draft(disputeNo)).contains("Two walnut serving trays.").contains("R. F.");
+        assertThat(jdbc.sql("SELECT evidence_submitted_at FROM pay_dispute WHERE dispute_no = ?")
+                        .param(disputeNo)
+                        .query(java.time.LocalDateTime.class)
+                        .optional())
+                .isEmpty();
+        inbox.rollback(done.runId(), STAFF);
+        assertThat(draft(disputeNo)).doesNotContain("walnut").contains("R. F.");
+    }
+
+    @Test
+    void promotionPlanIsOnlyASuggestion() {
+        ActionSubmitResult r = gateway.submit(new ActionRequest(
+                "promotion.plan",
+                BIZ,
+                "{\"weekOf\":\"2026-11-16\",\"headline\":\"Tray bundle week\",\"rationale\":\"Trays sold well.\","
+                        + "\"ideas\":[\"Bundle trays with coasters.\"],\"productIds\":[]}",
+                "ROLE:marketer",
+                null,
+                null,
+                "ai1-promo-" + IDS.incrementAndGet(),
+                false));
+        assertThat(r.status()).isEqualTo("SUGGESTED");
+        BizException e = catchThrowableOfType(BizException.class, () -> inbox.approve(r.inboxItemId(), STAFF));
+        assertThat(e.code()).isEqualTo("AGT_INBOX_NOT_EXECUTABLE");
+        // 没有近 14 天的商品订单：不调 AI、不提交
+        assertThat(moneyTriggers.planPromotion()).isFalse();
+    }
+
+    PackageLost lost(Seed s, String packageNo, long qty) {
+        return new PackageLost(
+                "ai1-lost-" + IDS.incrementAndGet(),
+                packageNo,
+                java.time.Instant.now(),
+                s.orderNo(),
+                956777L,
+                "D-" + packageNo,
+                packageNo,
+                List.of(new LineQuantity(s.itemId(), Quantity.of(qty))),
+                java.time.Instant.now().minus(java.time.Duration.ofDays(10)),
+                "self.vsmall.2c");
+    }
+
+    ActionSubmitResult remedySubmit(Seed s, long qty) {
+        return gateway.submit(new ActionRequest(
+                "aftersale.logistics-remedy",
+                BIZ,
+                "{\"orderNo\":\"" + s.orderNo()
+                        + "\",\"buyerId\":956777,\"packageNo\":\"PKX\",\"type\":\"REFUND_ONLY_SHIPPED\","
+                        + "\"items\":[{\"itemId\":" + s.itemId() + ",\"quantity\":" + qty + "}]}",
+                "ROLE:order-steward",
+                null,
+                null,
+                "ai1-remedy-" + IDS.incrementAndGet(),
+                false));
+    }
+
+    String draft(String disputeNo) {
+        return jdbc.sql("SELECT CAST(evidence_draft AS CHAR) FROM pay_dispute WHERE dispute_no = ?")
+                .param(disputeNo)
+                .query(String.class)
+                .single();
+    }
+
+    long seedPricedOffer(String price) {
+        long n = IDS.incrementAndGet();
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        jdbc.sql(
+                        "INSERT INTO product_family (id, category_id, name, slug, variant_attr_ids, status, version, created_at,"
+                                + " updated_at) VALUES (?, 1, ?, ?, '[]', 'ACTIVE', 0, ?, ?)")
+                .params(n, "AI1 family " + n, "ai1-f-" + n, now, now)
+                .update();
+        jdbc.sql(
+                        "INSERT INTO product (id, family_id, category_id, product_type, title, variant_key, slug, status, data_source,"
+                                + " main_image, version, created_at, updated_at)"
+                                + " VALUES (?, ?, 1, 'GOODS', ?, '', ?, 'ACTIVE', 'PLATFORM', 'https://img.example.test/a.png', 0, ?, ?)")
+                .params(n + 1, n, "AI1 tray " + n, "ai1-p-" + n, now, now)
+                .update();
+        long offer = n + 2;
+        jdbc.sql(
+                        "INSERT INTO offer (id, seller_id, shop_id, product_id, family_id, seller_sku, item_condition, sale_mode,"
+                                + " fulfillment_type, return_policy, status, content_review_status, created_via, version, created_at, updated_at)"
+                                + " VALUES (?, 1, 1, ?, ?, ?, 'NEW', 'IN_STOCK', 'PHYSICAL',"
+                                + " '{\"returnable\":true,\"returnDays\":30,\"buyerPaysReturnShipping\":false,\"policyVersion\":\"v1\"}',"
+                                + " 'ON_SHELF', 'APPROVED', 'AGENT', 0, ?, ?)")
+                .params(offer, n + 1, n, "AI1-" + n, now, now)
+                .update();
+        IDS.addAndGet(3);
+        jdbc.sql(
+                        "INSERT INTO offer_price (id, offer_id, product_id, seller_id, price_type, amount, currency, status, version,"
+                                + " created_by, created_at, updated_at, start_at)"
+                                + " VALUES (?, ?, ?, 1, 'REGULAR', ?, 'USD', 'ACTIVE', 0, 5, ?, ?, ?)")
+                .params(
+                        IDS.incrementAndGet(),
+                        offer,
+                        n + 1,
+                        usd(price),
+                        now.minusDays(30),
+                        now.minusDays(30),
+                        now.minusDays(30))
+                .update();
+        return offer;
+    }
+
+    BigDecimal price(long offer) {
+        return prices.getOfferPrices(1, offer).lines().stream()
+                .filter(l -> l.type() == com.yuanyuan.product.api.PriceType.REGULAR && "ACTIVE".equals(l.status()))
+                .map(l -> l.amount().amount())
+                .findFirst()
+                .orElseThrow();
+    }
+
+    SupplierCostChanged costChanged(long offer, String oldCost, String newCost) {
+        BigDecimal ratio = usd(newCost).subtract(usd(oldCost)).divide(usd(oldCost), 4, java.math.RoundingMode.HALF_UP);
+        return new SupplierCostChanged(
+                "ai1-cost-" + IDS.incrementAndGet(),
+                "ai1",
+                java.time.Instant.now(),
+                77_001L,
+                IDS.incrementAndGet(),
+                "EXT",
+                Money.usd(oldCost),
+                Money.usd(newCost),
+                ratio,
+                false,
+                List.of(offer),
+                "self.vsmall.2c");
+    }
+
+    ActionSubmitResult submitPrice(long offer, String current, String next, String oldCost, String newCost) {
+        return gateway.submit(new ActionRequest(
+                "pricing.follow-cost",
+                BIZ,
+                "{\"offerId\":" + offer + ",\"currentPrice\":" + current + ",\"newPrice\":" + next + ",\"oldCost\":"
+                        + oldCost + ",\"newCost\":" + newCost + "}",
+                "ROLE:pricing",
+                null,
+                null,
+                "ai1-price-" + IDS.incrementAndGet(),
+                false));
+    }
+
+    long seedSupplyException(String type, String refType, String detail) {
+        long id = IDS.incrementAndGet();
+        jdbc.sql(
+                        "INSERT INTO supply_exception (id, supplier_id, type, ref_type, ref_id, detail, open_key, status, sla_due_at,"
+                                + " version, created_at, updated_at) VALUES (?, 77001, ?, ?, ?, ?, ?, 'OPEN', ?, 0, UTC_TIMESTAMP(3),"
+                                + " UTC_TIMESTAMP(3))")
+                .params(
+                        id,
+                        type,
+                        refType,
+                        String.valueOf(id + 1),
+                        detail,
+                        type + ":" + refType + ":" + id,
+                        LocalDateTime.now(ZoneOffset.UTC).plusDays(1))
+                .update();
+        return id;
+    }
+
+    long seedReconDiff(String channel, String local) {
+        long id = IDS.incrementAndGet();
+        jdbc.sql(
+                        "INSERT INTO reconcile_diff (id, source, provider, biz_date, diff_type, flow_type, channel_amount, local_amount,"
+                                + " currency, status, created_at, updated_at) VALUES (?, 'CHANNEL', 'STRIPE', ?, 'AMOUNT_MISMATCH', 'COLLECT',"
+                                + " ?, ?, 'USD', 'OPEN', UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
+                .params(id, java.time.LocalDate.now(ZoneOffset.UTC).minusDays(1), usd(channel), usd(local))
+                .update();
+        return id;
+    }
+
     // ---------------------------------------------------------------- 辅助
 
-    record Seed(String orderNo, String caseNo) {}
+    record Seed(String orderNo, String caseNo, String parentNo, long itemId) {}
 
     Seed seedOrderAndCase(String message) {
         long tag = IDS.incrementAndGet();
@@ -554,7 +921,7 @@ class AgentActionsIntegrationTest {
                         message + " This is " + BUYER_NAME + ", call " + BUYER_PHONE + " or write " + BUYER_EMAIL
                                 + ". Ship to " + BUYER_STREET + ".")
                 .update();
-        return new Seed(orderNo, caseNo);
+        return new Seed(orderNo, caseNo, parentNo, itemId);
     }
 
     long seedReview(String status, int rating, String content) {

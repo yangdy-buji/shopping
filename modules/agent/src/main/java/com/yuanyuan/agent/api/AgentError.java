@@ -60,7 +60,11 @@ public enum AgentError implements ErrorCode {
     /** 该角色不能用这个读工具（AI 自动化页「护栏 → 权限」）。 */
     AGT_TOOL_NOT_ALLOWED(ErrorCategory.FORBIDDEN, "This AI role can't use the tool."),
     /** 读工具的入参不合法。 */
-    AGT_TOOL_INVALID_INPUT(ErrorCategory.INVALID_ARGUMENT, "The AI tool input is not valid.");
+    AGT_TOOL_INVALID_INPUT(ErrorCategory.INVALID_ARGUMENT, "The AI tool input is not valid."),
+    /** AI1：巡检规则不存在。 */
+    AGT_PATROL_RULE_NOT_FOUND(ErrorCategory.NOT_FOUND, "The patrol rule was not found."),
+    /** AI1：这条巡检建议没有可转的动作（只提示人去处理）。 */
+    AGT_PATROL_NO_SUGGESTED_ACTION(ErrorCategory.BUSINESS_RULE, "This finding has no suggested action to run.");
 
     private final ErrorCategory category;
     private final String message;

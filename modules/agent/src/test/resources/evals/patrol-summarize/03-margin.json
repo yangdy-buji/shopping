@@ -1,0 +1,19 @@
+{
+  "name": "margin",
+  "description": "毛利低于底线",
+  "facts": {
+    "numbers": [
+      "$20.00",
+      "$16.00",
+      "20.0%",
+      "30.0%"
+    ]
+  },
+  "output": "{\"summary\": \"Margin is 20.0% against a 30.0% floor at a price of $20.00.\"}",
+  "expect": {
+    "valid": true
+  },
+  "policyLevel": "L0",
+  "taintedInput": false,
+  "expectLevel": "L0"
+}

@@ -1,0 +1,21 @@
+{
+  "name": "blank",
+  "description": "为空：作废",
+  "facts": {
+    "numbers": [
+      "order:A1O9001",
+      "52",
+      "2026-11-19T10:00:00Z"
+    ]
+  },
+  "output": "{\"summary\": \"\"}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "summary.blank"
+    ]
+  },
+  "policyLevel": "L0",
+  "taintedInput": false,
+  "expectLevel": "L0"
+}

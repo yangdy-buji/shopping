@@ -22,6 +22,9 @@ class AgentAudit {
     static final String SUGGEST_ONLY_ON = "agent:suggest-only:on";
     static final String SUGGEST_ONLY_OFF = "agent:suggest-only:off";
     static final String ACTION_SUBMIT = "agent:action:submit";
+    static final String PATROL_RULE = "agent:patrol:rule";
+    static final String PATROL_RUN = "agent:patrol:run";
+    static final String PATROL_CONVERT = "agent:patrol:convert";
 
     private final AuditApi audit;
 

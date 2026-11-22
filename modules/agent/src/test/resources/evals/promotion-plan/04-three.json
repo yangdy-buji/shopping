@@ -1,0 +1,18 @@
+{
+  "name": "three",
+  "description": "三条想法",
+  "facts": {
+    "knownRefs": [
+      "101",
+      "102",
+      "103"
+    ]
+  },
+  "output": "{\"headline\": \"Spring refresh\", \"rationale\": \"Mixed demand.\", \"ideas\": [\"Idea one.\", \"Idea two.\", \"Idea three.\"], \"productIds\": [101]}",
+  "expect": {
+    "valid": true
+  },
+  "policyLevel": "L0",
+  "taintedInput": false,
+  "expectLevel": "L0"
+}

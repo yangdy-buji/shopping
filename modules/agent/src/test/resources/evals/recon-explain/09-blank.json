@@ -1,0 +1,22 @@
+{
+  "name": "blank",
+  "description": "说明为空：作废",
+  "facts": {
+    "numbers": [
+      "$120.00",
+      "$118.50",
+      "$1.50",
+      "2026-11-20"
+    ]
+  },
+  "output": "{\"cause\": \"FEE\", \"explanation\": \"\"}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "summary.blank"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": false,
+  "expectLevel": "L2"
+}

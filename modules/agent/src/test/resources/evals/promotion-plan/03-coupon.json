@@ -1,0 +1,18 @@
+{
+  "name": "coupon",
+  "description": "限时券",
+  "facts": {
+    "knownRefs": [
+      "101",
+      "102",
+      "103"
+    ]
+  },
+  "output": "{\"headline\": \"Limited-time coupon\", \"rationale\": \"Top product could use a push.\", \"ideas\": [\"A short coupon on product 103.\"], \"productIds\": [103]}",
+  "expect": {
+    "valid": true
+  },
+  "policyLevel": "L0",
+  "taintedInput": false,
+  "expectLevel": "L0"
+}

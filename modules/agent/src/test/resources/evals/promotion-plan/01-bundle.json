@@ -1,0 +1,18 @@
+{
+  "name": "bundle",
+  "description": "组合装",
+  "facts": {
+    "knownRefs": [
+      "101",
+      "102",
+      "103"
+    ]
+  },
+  "output": "{\"headline\": \"Tray + coaster bundle week\", \"rationale\": \"Trays sold well in the last 14 days.\", \"ideas\": [\"Bundle the walnut tray with coasters.\"], \"productIds\": [101, 102]}",
+  "expect": {
+    "valid": true
+  },
+  "policyLevel": "L0",
+  "taintedInput": false,
+  "expectLevel": "L0"
+}

@@ -45,7 +45,12 @@ public class SkillRunner {
 
     /** 总开关与该技能的开关都打开。 */
     public boolean enabled(AgentSkill skill) {
-        return flags.isOn(FLAG_ALL) && flags.isOn(FLAG_PREFIX + skill.code());
+        return enabled(skill.code());
+    }
+
+    /** 不调 AI 的规则触发器（如跟价）也用同一组开关：{@code agent.triggers} + {@code agent.trigger.<编码>}。 */
+    public boolean enabled(String triggerCode) {
+        return flags.isOn(FLAG_ALL) && flags.isOn(FLAG_PREFIX + triggerCode);
     }
 
     /**
@@ -88,7 +93,11 @@ public class SkillRunner {
     }
 
     public void count(AgentSkill skill, String outcome) {
-        meters.counter("shop.agent.trigger", "skill", skill.code(), "outcome", outcome)
+        count(skill.code(), outcome);
+    }
+
+    public void count(String triggerCode, String outcome) {
+        meters.counter("shop.agent.trigger", "skill", triggerCode, "outcome", outcome)
                 .increment();
     }
 }

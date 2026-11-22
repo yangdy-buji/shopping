@@ -105,4 +105,28 @@ class LimitCheckTest {
         assertThat(LimitCheck.invalidKey(spec(), Map.of("perDay", new BigDecimal("-1"))))
                 .contains("perDay");
     }
+
+    /** AI1：同一对象按天、按月计数（跟价每个商品每天一次；补发退款每个买家每月一次）。 */
+    @Test
+    void perTargetDailyAndMonthlyCountsUseTheirOwnWindows() {
+        Map<String, LimitKind> keys = new LinkedHashMap<>();
+        keys.put("perOfferPerDay", LimitKind.COUNT_PER_TARGET_PER_DAY);
+        keys.put("perBuyerPerMonth", LimitKind.COUNT_PER_TARGET_PER_MONTH);
+        LimitCheck.Plan plan = LimitCheck.plan(
+                new LimitSpec(keys),
+                Map.of("perOfferPerDay", BigDecimal.ONE, "perBuyerPerMonth", BigDecimal.ONE),
+                new DryRunResult("offer:7", "s", Map.of(), BigDecimal.ZERO, BigDecimal.ZERO),
+                THURSDAY);
+        assertThat(plan.violation()).isEmpty();
+        assertThat(plan.reservations()).hasSize(2);
+        LimitCheck.Reservation day = plan.reservations().get(0);
+        assertThat(day.scopeKey()).isEqualTo("offer:7");
+        assertThat(day.window()).isEqualTo(LimitCheck.WINDOW_DAY);
+        assertThat(day.windowStart()).isEqualTo(THURSDAY);
+        assertThat(day.maxCount()).isEqualTo(1);
+        LimitCheck.Reservation month = plan.reservations().get(1);
+        assertThat(month.window()).isEqualTo(LimitCheck.WINDOW_MONTH);
+        assertThat(month.windowStart()).isEqualTo(THURSDAY.withDayOfMonth(1));
+        assertThat(month.limitKey()).isEqualTo("perBuyerPerMonth");
+    }
 }

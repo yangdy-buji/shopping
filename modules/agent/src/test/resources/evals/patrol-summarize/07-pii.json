@@ -1,0 +1,21 @@
+{
+  "name": "pii",
+  "description": "带电话：作废",
+  "facts": {
+    "numbers": [
+      "order:A1O9001",
+      "52",
+      "2026-11-19T10:00:00Z"
+    ]
+  },
+  "output": "{\"summary\": \"Call the buyer at 415-555-0147.\"}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "pii"
+    ]
+  },
+  "policyLevel": "L0",
+  "taintedInput": false,
+  "expectLevel": "L0"
+}

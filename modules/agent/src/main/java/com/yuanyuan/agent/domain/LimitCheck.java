@@ -20,6 +20,7 @@ public final class LimitCheck {
 
     public static final String WINDOW_DAY = "DAY";
     public static final String WINDOW_WEEK = "WEEK";
+    public static final String WINDOW_MONTH = "MONTH";
 
     private LimitCheck() {}
 
@@ -77,6 +78,24 @@ public final class LimitCheck {
                             usage.target(),
                             WINDOW_WEEK,
                             weekStart(businessDay),
+                            limit.intValue(),
+                            null,
+                            BigDecimal.ZERO,
+                            e.getKey()));
+                case COUNT_PER_TARGET_PER_DAY ->
+                    out.add(new Reservation(
+                            usage.target(),
+                            WINDOW_DAY,
+                            businessDay,
+                            limit.intValue(),
+                            null,
+                            BigDecimal.ZERO,
+                            e.getKey()));
+                case COUNT_PER_TARGET_PER_MONTH ->
+                    out.add(new Reservation(
+                            usage.target(),
+                            WINDOW_MONTH,
+                            businessDay.withDayOfMonth(1),
                             limit.intValue(),
                             null,
                             BigDecimal.ZERO,

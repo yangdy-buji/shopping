@@ -60,6 +60,19 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>user</artifactId>
     </dependency>
+    <!-- AI1：对账差异说明（payment）、巡检的退货率（aftersale）与按商品订单数（analytics） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>payment</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>aftersale</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>analytics</artifactId>
+    </dependency>
     <!-- AI 模型经 SPI 调用（契约 shop-spi-ai，接入包 plugins/shop-plugin-ai-claude 不在平台 classpath） -->
     <dependency>
       <groupId>com.yuanyuan</groupId>

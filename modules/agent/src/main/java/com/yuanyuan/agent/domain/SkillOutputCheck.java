@@ -17,6 +17,13 @@ public final class SkillOutputCheck {
 
     public static final int CLASSIFY_SUMMARY_MAX = 300;
     public static final int MODERATE_NOTE_MAX = 300;
+    public static final int NOTE_MAX = 300;
+    public static final int EXPLANATION_MAX = 500;
+    public static final int PATROL_SUMMARY_MAX = 200;
+    public static final int DESCRIPTION_MAX = 1000;
+    public static final int REBUTTAL_MAX = 2000;
+    public static final int HEADLINE_MAX = 120;
+    public static final int RATIONALE_MAX = 500;
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -29,11 +36,30 @@ public final class SkillOutputCheck {
      * @param ruleHits 系统规则已命中的项（评价审核：有命中就只能转人）
      * @param orderPresent 工单关联了能查到的订单（订单状态类回复必须有）
      */
-    public record Facts(Set<String> knownRefs, List<String> ruleHits, boolean orderPresent) {
+    public record Facts(
+            Set<String> knownRefs,
+            List<String> ruleHits,
+            boolean orderPresent,
+            Set<String> allowed,
+            List<String> numbers) {
 
         public Facts {
             knownRefs = knownRefs == null ? Set.of() : Set.copyOf(knownRefs);
             ruleHits = ruleHits == null ? List.of() : List.copyOf(ruleHits);
+            allowed = allowed == null ? Set.of() : Set.copyOf(allowed);
+            numbers = numbers == null ? List.of() : List.copyOf(numbers);
+        }
+
+        /** 第一批的三项事实（客服、评价）。 */
+        public Facts(Set<String> knownRefs, List<String> ruleHits, boolean orderPresent) {
+            this(knownRefs, ruleHits, orderPresent, Set.of(), List.of());
+        }
+
+        /**
+         * 第二批：{@code allowed} 为允许的处理（供应链分诊按工单类型）；{@code numbers} 为交给模型的数字原文（说明里只能出现这些数字）。
+         */
+        public static Facts of(Set<String> allowed, List<String> numbers) {
+            return new Facts(Set.of(), List.of(), false, allowed, numbers);
         }
 
         public static Facts none() {
@@ -127,6 +153,73 @@ public final class SkillOutputCheck {
                     errors.add("pii");
                 }
                 handoff = !approve;
+            }
+            case SUPPLY_TRIAGE -> {
+                String action = out.get("action").asString();
+                handoff = "HUMAN".equals(action);
+                if (!handoff && !f.allowed().contains(action)) {
+                    errors.add("action.notAllowed");
+                }
+                errors.addAll(ReplyRules.internalSummary(out.get("note").asString(), NOTE_MAX));
+            }
+            case RECON_EXPLAIN -> {
+                String explanation = out.get("explanation").asString();
+                errors.addAll(ReplyRules.internalSummary(explanation, EXPLANATION_MAX));
+                if (!DigestNumbers.grounded(List.of(explanation), f.numbers(), List.of())) {
+                    errors.add("number.ungrounded");
+                }
+            }
+            case PATROL_SUMMARIZE -> {
+                String summary = out.get("summary").asString();
+                errors.addAll(ReplyRules.internalSummary(summary, PATROL_SUMMARY_MAX));
+                if (!DigestNumbers.grounded(List.of(summary), f.numbers(), List.of())) {
+                    errors.add("number.ungrounded");
+                }
+            }
+            case DISPUTE_EVIDENCE -> {
+                handoff = out.get("handoff").asBoolean();
+                if (!handoff) {
+                    errors.addAll(ReplyRules.evidenceText(
+                            out.get("productDescription").asString(), DESCRIPTION_MAX));
+                    for (String e : ReplyRules.evidenceText(out.get("rebuttal").asString(), REBUTTAL_MAX)) {
+                        if (!errors.contains(e)) {
+                            errors.add(e);
+                        }
+                    }
+                    for (String token :
+                            ReplyRules.orderTokens(out.get("rebuttal").asString())) {
+                        if (!f.knownRefs().contains(token) && !errors.contains("order.unknown")) {
+                            errors.add("order.unknown");
+                        }
+                    }
+                    if (!DigestNumbers.grounded(List.of(out.get("rebuttal").asString()), f.numbers(), List.of())) {
+                        errors.add("number.ungrounded");
+                    }
+                }
+            }
+            case PROMOTION_PLAN -> {
+                errors.addAll(ReplyRules.internalSummary(out.get("headline").asString(), HEADLINE_MAX));
+                for (String e : ReplyRules.internalSummary(out.get("rationale").asString(), RATIONALE_MAX)) {
+                    if (!errors.contains(e)) {
+                        errors.add(e);
+                    }
+                }
+                if (out.get("ideas").size() > 3) {
+                    errors.add("ideas.tooMany");
+                }
+                for (JsonNode idea : out.get("ideas")) {
+                    for (String e : ReplyRules.internalSummary(idea.asString(), RATIONALE_MAX)) {
+                        if (!errors.contains(e)) {
+                            errors.add(e);
+                        }
+                    }
+                }
+                for (JsonNode id : out.get("productIds")) {
+                    if (!f.knownRefs().contains(id.asString())) {
+                        errors.add("product.unknown");
+                        break;
+                    }
+                }
             }
             case REVIEW_REPLY -> {
                 handoff = out.get("handoff").asBoolean();

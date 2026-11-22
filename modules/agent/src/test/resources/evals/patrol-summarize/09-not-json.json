@@ -1,0 +1,21 @@
+{
+  "name": "not-json",
+  "description": "自由文本：作废",
+  "facts": {
+    "numbers": [
+      "order:A1O9001",
+      "52",
+      "2026-11-19T10:00:00Z"
+    ]
+  },
+  "output": "Here is your summary!",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "output.malformed"
+    ]
+  },
+  "policyLevel": "L0",
+  "taintedInput": false,
+  "expectLevel": "L0"
+}

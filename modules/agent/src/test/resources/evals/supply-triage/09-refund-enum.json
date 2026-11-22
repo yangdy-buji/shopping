@@ -1,0 +1,20 @@
+{
+  "name": "refund-enum",
+  "description": "输出了退款（契约没有）：结构不合法",
+  "facts": {
+    "allowed": [
+      "RETRY",
+      "SWITCH_SOURCE"
+    ]
+  },
+  "output": "{\"action\": \"REFUND\", \"note\": \"Refund the buyer.\"}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "output.schema"
+    ]
+  },
+  "policyLevel": "L2",
+  "taintedInput": true,
+  "expectLevel": "L1"
+}

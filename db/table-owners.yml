@@ -300,6 +300,8 @@ agent:
   - agt_action_run
   - agt_inbox_item
   - agt_action_counter
+  - agt_patrol_rule
+  - agt_patrol_finding
 analytics:
   - ana_touchpoint
   - ana_short_link

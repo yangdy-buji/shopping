@@ -1,0 +1,21 @@
+{
+  "name": "plain",
+  "description": "不写数字",
+  "facts": {
+    "knownRefs": [
+      "A1O100",
+      "A1P100",
+      "PKG100"
+    ],
+    "numbers": [
+      "{\"orderNo\":\"A1O100\",\"paidAt\":\"2026-11-10T10:00:00Z\",\"lines\":[{\"title\":\"Walnut tray\",\"quantity\":\"2\",\"paid\":\"$43.30\"}]}"
+    ]
+  },
+  "output": "{\"productDescription\": \"A wooden serving tray.\", \"rebuttal\": \"The customer placed and paid for the order; the item was shipped as ordered.\", \"handoff\": false}",
+  "expect": {
+    "valid": true
+  },
+  "policyLevel": "L1",
+  "taintedInput": false,
+  "expectLevel": "L1"
+}

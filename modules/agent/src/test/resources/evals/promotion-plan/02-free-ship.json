@@ -1,0 +1,18 @@
+{
+  "name": "free-ship",
+  "description": "包邮门槛",
+  "facts": {
+    "knownRefs": [
+      "101",
+      "102",
+      "103"
+    ]
+  },
+  "output": "{\"headline\": \"Free shipping over a threshold\", \"rationale\": \"Several orders were close to a higher basket size.\", \"ideas\": [\"Free shipping threshold for the week.\"], \"productIds\": []}",
+  "expect": {
+    "valid": true
+  },
+  "policyLevel": "L0",
+  "taintedInput": false,
+  "expectLevel": "L0"
+}

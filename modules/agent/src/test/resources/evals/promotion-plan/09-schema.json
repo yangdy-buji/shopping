@@ -1,0 +1,21 @@
+{
+  "name": "schema",
+  "description": "商品 id 是字符串：结构不合法",
+  "facts": {
+    "knownRefs": [
+      "101",
+      "102",
+      "103"
+    ]
+  },
+  "output": "{\"headline\": \"h\", \"rationale\": \"r\", \"ideas\": [], \"productIds\": [\"101\"]}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "output.schema"
+    ]
+  },
+  "policyLevel": "L0",
+  "taintedInput": false,
+  "expectLevel": "L0"
+}
