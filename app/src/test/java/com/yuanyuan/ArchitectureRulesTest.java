@@ -135,22 +135,30 @@ class ArchitectureRulesTest {
         assertThat(rule.evaluate(fixture).getFailureReport().toString()).contains("StubSupportProvider");
     }
 
+    /**
+     * 平台 SPI 计划 MC：旧实现删除后 Stripe SDK 与 Stripe / PayPal 渠道实现类都不在平台，原 {@code infrastructure.legacy} 豁免不再有
+     * （夹具 {@code fixture.arch.channel.payment.infrastructure.StripePaymentProvider} 两条都违规）。
+     */
     @Test
-    void stripeSdkAndChannelImplementationsOnlyInTheLegacyPackage() {
+    void stripeSdkAndPaymentChannelImplementationsAreNotOnThePlatform() {
         JavaClasses fixture = new ClassFileImporter().importPackages("fixture.arch");
         List<ArchRule> rules = ArchitectureRules.forRoot("fixture.arch");
         ArchRule sdk = rules.stream()
-                .filter(r -> r.getDescription().startsWith("Stripe SDK 只在 channel-payment 的旧实现"))
+                .filter(r -> r.getDescription().startsWith("Stripe SDK 只在 channel-payment 经运行时调用的接入包"))
                 .findFirst()
                 .orElseThrow();
-        String sdkReport = sdk.evaluate(fixture).getFailureReport().toString();
-        assertThat(sdkReport).contains("StripeLeak").doesNotContain("LegacyStripeUse");
+        assertThat(sdk.evaluate(fixture).getFailureReport().toString())
+                .contains("fixture.arch.payment.StripeLeak")
+                .contains("fixture.arch.channel.payment.application.StripeLeak")
+                .contains("fixture.arch.channel.payment.infrastructure.StripePaymentProvider")
+                .contains("com.stripe.fixture.SdkClientStandIn");
         ArchRule impl = rules.stream()
-                .filter(r -> r.getDescription().startsWith("Stripe / PayPal 的渠道实现类只在"))
+                .filter(r -> r.getDescription().startsWith("Stripe / PayPal 的渠道实现类不在平台"))
                 .findFirst()
                 .orElseThrow();
-        String implReport = impl.evaluate(fixture).getFailureReport().toString();
-        assertThat(implReport).contains("PayPalPaymentProvider").doesNotContain("legacy.StripePaymentProvider");
+        assertThat(impl.evaluate(fixture).getFailureReport().toString())
+                .contains("fixture.arch.channel.payment.application.PayPalPaymentProvider")
+                .contains("fixture.arch.channel.payment.infrastructure.StripePaymentProvider");
     }
 
     @Test

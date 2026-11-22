@@ -3,7 +3,7 @@
 > 规格：支付页“渠道扩展：Provider SPI”、迭代 5 切片 5E（PayPal 直连）；`docs/runbook/paypal-test-mode.md`；计划 `docs/plans/platform-spi-wave5.md` M5；设计变更 `docs/design-changes/platform-spi.md` #845；如何建包见 `plugins/CLAUDE.md`。
 
 ## 职责
-实现 `shop-spi-payment` 的 `PaymentProvider`（包 code `payment-paypal`，提供方 code `paypal`，`critical=true`）：Orders v2、Payments v2、Disputes v1、Transaction Search、webhook 事件补拉与验签。移植自平台旧实现（`channel/channel-payment-legacy`），请求形态逐项不变；HTTP 用 JDK `HttpClient`（固定 HTTP/1.1，不跟随重定向），JSON 用包私有的 Jackson。
+实现 `shop-spi-payment` 的 `PaymentProvider`（包 code `payment-paypal`，提供方 code `paypal`，`critical=true`）：Orders v2、Payments v2、Disputes v1、Transaction Search、webhook 事件补拉与验签。移植自平台旧实现（M5 时的 `channel/channel-payment-legacy`，MC 已删除），请求形态逐项不变；HTTP 用 JDK `HttpClient`（固定 HTTP/1.1，不跟随重定向），JSON 用包私有的 Jackson。
 
 ## 连接
 - 凭证：`clientSecret`、`webhookId`。
@@ -20,4 +20,4 @@
 provided：shop-spi-payment、bmf、spring-context、slf4j-api。私有：jackson-databind / jackson-core（3.x）、jackson-annotations（2.x）。
 
 ## 测试
-`PayPalPaymentProviderTckTest`、`PayPalJsonTest`、`PayPalPluginTest`。线格式与旧实现逐项相同：app `PayPalWireParityTest`；对 paypal-mock 的端到端：app `PayPalFlowIntegrationTest`。
+`PayPalPaymentProviderTckTest`、`PayPalJsonTest`、`PayPalPluginTest`。线格式与旧实现逐项相同曾由 app `PayPalWireParityTest` 核对（M5；MC 删除旧实现时一并删除）；对 paypal-mock 的端到端：app `PayPalFlowIntegrationTest`。

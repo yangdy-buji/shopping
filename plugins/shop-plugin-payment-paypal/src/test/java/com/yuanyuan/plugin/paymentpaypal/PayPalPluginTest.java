@@ -64,7 +64,7 @@ import org.junit.jupiter.api.io.TempDir;
  *       ALREADY_REFUNDED → BUSINESS_REJECTED + ALREADY_REFUNDED；UNAVAILABLE（5xx / IO）→ UNKNOWN_OUTCOME；PROVIDER_UNKNOWN → UNSUPPORTED。
  *   <li>未配置：health 为 DOWN，调用抛 AUTH_FAILED（平台在调用前按 health 判掉并报 UNAVAILABLE）；webhook id 为空仍 fail closed。
  *   <li>熔断用例（breaker*，原用 ChannelCircuitBreakingPaymentProvider / PaymentChannelConfiguration）不移植：熔断移到运行时，由 app 的
- *       {@code PaymentCutoverIntegrationTest#circuitOpenCarriesNotSent} 与运行时 {@code ShopInvocationGuardTest} 覆盖；其中与熔断无关的断言
+ *       {@code PaymentChannelIntegrationTest#circuitOpenCarriesNotSent} 与运行时 {@code ShopInvocationGuardTest} 覆盖；其中与熔断无关的断言
  *       （声明被拒不抛异常、空 capture 体保持处理中、结果未知后重试用同一 PayPal-Request-Id、未知事件类型的 webhook 照样解析出事件号）保留为
  *       不带熔断的用例。
  *   <li>cert 模式：verifier 现在由包按设置（webhook-verification=cert、cert-hosts、cert-trust-pem）构造，证书经真实 HTTPS 下载，测试没有注入点；

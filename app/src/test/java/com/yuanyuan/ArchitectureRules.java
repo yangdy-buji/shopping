@@ -86,22 +86,20 @@ final class ArchitectureRules {
                 noClasses()
                         .that()
                         .resideInAPackage(root + "..")
-                        .and()
-                        .resideOutsideOfPackage(root + ".channel.payment.infrastructure.legacy..")
                         .should()
                         .dependOnClassesThat()
                         .resideInAPackage("com.stripe..")
-                        .as("Stripe SDK 只在 channel-payment 的旧实现 infrastructure.legacy 使用（平台 SPI 计划 M5：新实现在 Stripe 接入包里，"
-                                + "平台 classpath 上只剩旧模块 channel-payment-legacy 引用它，MC 时删除）"),
+                        .as("Stripe SDK 只在 channel-payment 经运行时调用的接入包 plugins/shop-plugin-payment-stripe 里使用，平台类一律不引用"
+                                + "（平台 SPI 计划 MC：旧实现 channel-payment-legacy 已删除）"),
                 classes()
                         .that()
                         .resideInAPackage(root + ".channel.payment..")
-                        .and(simpleNameStartingWithAny("Stripe", "PayPal"))
                         .should()
-                        .resideInAPackage(root + ".channel.payment.infrastructure.legacy..")
+                        .haveSimpleNameNotStartingWith("Stripe")
+                        .andShould()
+                        .haveSimpleNameNotStartingWith("PayPal")
                         .allowEmptyShould(true)
-                        .as(
-                                "Stripe / PayPal 的渠道实现类只在 channel-payment 的旧实现 infrastructure.legacy（平台 SPI 计划 M5：新实现是接入包）"),
+                        .as("Stripe / PayPal 的渠道实现类不在平台（平台 SPI 计划 MC：实现只在接入包 payment-stripe、payment-paypal）"),
                 noClasses()
                         .that()
                         .resideInAPackage(root + "..")
@@ -301,14 +299,6 @@ final class ArchitectureRules {
                         .should(implementOnlyPointsOfOwnModule(root))
                         .allowEmptyShould(true)
                         .as("扩展实现只能放在扩展点所属的模块"));
-    }
-
-    private static com.tngtech.archunit.base.DescribedPredicate<JavaClass> simpleNameStartingWithAny(
-            String... prefixes) {
-        return com.tngtech.archunit.base.DescribedPredicate.describe(
-                "have simple name starting with " + String.join(" or ", prefixes),
-                c -> java.util.Arrays.stream(prefixes)
-                        .anyMatch(p -> c.getSimpleName().startsWith(p)));
     }
 
     /**

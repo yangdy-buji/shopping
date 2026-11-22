@@ -1,6 +1,6 @@
 # 交接说明：一期与平台 SPI 剩余事项（2026-11-21 整理）
 
-**结论：一期范围内能在内部完成的功能都已合并；平台 SPI 计划范围内 58 项任务完成 54 项，剩 AI1（进行中）、S7、S9、MC。上线卡在外部账号、律师、会计和你的决定，不卡在开发。** main / dev / staging 的版本以 `~/.config/yuanyuan/{dev,staging}.releases` 为准（staging 每周四发布）。代码冻结 2026-12-18，计划上线日 2027-01-04。
+**结论：一期范围内能在内部完成的功能都已合并；平台 SPI 计划范围内 58 项任务完成 55 项，剩 AI1（进行中）、S7、S9。上线卡在外部账号、律师、会计和你的决定，不卡在开发。** main / dev / staging 的版本以 `~/.config/yuanyuan/{dev,staging}.releases` 为准（staging 每周四发布）。代码冻结 2026-12-18，计划上线日 2027-01-04。
 
 > 已完成任务的实现细节与 dev 核对记录、历次「最后验证结果」、一期状态、「已完成（原待办）」、已决定或仅告知的确认事项，2026-11-21 起原文移到 [`docs/handoff-archive/2026-11.md`](handoff-archive/2026-11.md)；本文件只留还没完成、需要人推进的事项。下文「（归档：X）」指归档文件里该任务的条目。
 
@@ -10,7 +10,7 @@
 
 任务状态以 [`docs/plans/platform-spi-master.md`](plans/platform-spi-master.md) 各任务标题的「已完成」标记为准；设计变更 `docs/design-changes/platform-spi.md`；bmf 的改动见 `~/works/bmf/CHANGELOG.md`。
 
-**已完成 54 / 58**（范围：SPI 与业务身份、波次 2、M 泳道、网关、K / S / X / G 子系统、N1–N3、AI1）：
+**已完成 55 / 58**（范围：SPI 与业务身份、波次 2、M 泳道、网关、K / S / X / G 子系统、N1–N3、AI1）：
 
 | 泳道 | 完成 / 总数 | 任务 |
 | --- | --- | --- |
@@ -18,7 +18,7 @@
 | B bmf | 6 / 6 | B1–B6（bmf 1.2.0） |
 | C 网关 | 2 / 2 | C1、C2 |
 | 波次 2 运行时 | 6 / 6 | R1–R6 |
-| M 渠道迁移 | 5 / 6 | M1–M5 已完成（M5 编码完成，staging 运行一周待做）；**MC 未开始** |
+| M 渠道迁移 | 6 / 6 | M1–M5、MC 已完成（MC：PR #149，2026-11-21 用户决定不等 staging 一周，删除支付旧实现与开关） |
 | K 流量分析 | 4 / 4 | K1–K4 |
 | S 供应链 | 8 / 10 | S1、S2、S3、S4、S5、S6、S8、S10；**S7、S9 未开始** |
 | X 智能选品 | 4 / 4 | X1–X4 |
@@ -35,8 +35,7 @@
 | AI1 第一批动作接入（L1）、内部类 L2、主动巡检 | 编码完成：第一批 PR #145（门禁 14/14 通过，待合并）、第二三批 PR #148（待门禁与合并）；设计变更 platform-spi #560–#594 | `supply.claim.submit` 依赖 S9；客服回复类上生产前须律师确认是否标明 AI 生成（AI1-2）；#564 内部动作读外部文本能否自动执行待你确认；AI1-3 风控放行待你决定 | 总控合并与 dev 核对 |
 | S7 成本入账 | 未开始 | 会计答复（直发按采购单实际成本个别计价是否可行、CJ 预充值记账方式）。答复前可先做「开关 `settlement.dropship-cost` 关闭合并」的部分（wave3 S7 卡与「S7 在会计答复前后的分界」） | 你找会计；总控派工 |
 | S9 索赔与资金对账 | 未开始 | 前置 S5、S6 已完成，可以开工；入账部分依赖 S7 与会计答复；CJ 索赔与余额流水字段待 CJ 沙箱复演确认 | 总控派工 |
-| M5 staging 运行一周 | 待开始 | 随 12/11 前后的 staging 部署；每天按一节「staging 观察项」记录 | 总控 |
-| MC 删除 M5 支付旧实现 | 未开始（`channel/channel-payment-legacy` 与开关 `spi.cutover.payment` 仍在） | staging 运行一周无异常后开工，**12/18 冻结前合并**（wave5「总控决定」W5-1；该文件第 32、156、232 行「上线后再删」的写法已被 W5-1 取代）；合并后验「依赖树与镜像里 stripe-java 只在包目录」 | 总控派工 |
+| M5 staging 运行一周 | 待开始 | 随 12/11 前后的 staging 部署；每天按一节「staging 观察项」记录（MC 后只有接入包一条路径，第 ⑧ 项切换演练取消） | 总控 |
 | 12/8 评估点 | 待做 | wave5「时间：12/8 评估点与 12/11 合并截止」：逐卡判定，结论写在本节 | 总控 |
 
 ## 一、平台 SPI 剩余事项（按类）
@@ -45,7 +44,7 @@
 
 ### 待账号到位后复演（复演前只记「对模拟服务 / 桩通过」）
 
-- **Stripe 测试 key**：M5 支付按 `docs/runbook/stripe-test-mode.md` 复演，开关 `spi.cutover.payment` 1、0 各一遍（归档：M5）；同时做日对账、3DS 回归、PAYMENT_ACTION_REQUIRED 真实复跑（见四节）。
+- **Stripe 测试 key**：M5 支付按 `docs/runbook/stripe-test-mode.md` 复演，只跑接入包一遍（MC 后没有切回开关；归档：M5）；同时做日对账、3DS 回归、PAYMENT_ACTION_REQUIRED 真实复跑（见四节）。
 - **PayPal 沙箱凭证**：核实 #117 六项（含 INQUIRY 是否冻结资金，5-#106），见三节 P1。
 - **EasyPost 测试 key**：复演面单与轨迹（三节 P1）；经接入包的地址校验在 dev 是本地桩，只有 app 测试覆盖（归档：M3）。
 - **Claude API key 与预算**（runbook `docs/runbook/claude-api.md`「复演」）：①N1 dev 真实 key、预算 5 美元，结构化输出与批量各一次，核对审计费用与 Console 用量（归档：N1）；②N3 dev 打开 `agent.daily-digest`、`agent.daily-digest.ai` 与 `agent.ai`，看一封真实解读邮件，核对数字与后台工作台一致（归档：N3）；③X1 网页搜索来源跑一次（Haiku 5.5 基础版网页搜索不可用时把 `selection.websearch.model-tier` 改 STANDARD）（归档：X1）。
@@ -58,13 +57,14 @@
   - 同时复演 X3 一键上架第 ③ 步之后（审核、绑定、设价、上架、买家站搜到）：dev 上 cj-mock 图片地址不可抓取，需 cj-mock 提供可抓取图片或用 CJ 沙箱（归档：X3、AGW）。
 - **Google Merchant Center**：feed 登记后按 wave3 K4 卡复演诊断页错误与警告数并记在这里；复演前只记「本地校验通过」（归档：K4；操作见三节 P1 Merchant Center 一行）。
 - **波次末四个演示（2026-11-21，dev，日志 `~/.cache/shop-spi/logs/wave-end/`）**：`fc5d320`（AGW 合并后）上 `gap_flows.py --fast-label` **75 / 75**、`reverse_flows.py --fast-label` **46 / 46**、`payment_flows.py --fast-label` **54 / 54**；`a85ef04` 上 `oversell.py` **8 / 8**（该脚本不接受 `--fast-label`；门禁重段并行时 dev 后台接口 30 秒超时两次，改为经 `scripts/lib/gate-lock-wait.sh` 取门禁锁后跑，门禁会让行）。
-- **dev 待补跑（不依赖账号）**：`iteration-5/paypal.py`、`iteration-3.py` 在 M5 合并后未在 dev 复跑（OTP 限频）；MC 合并后随支付演示一起补（归档：M5）。
+- **dev 待补跑（不依赖账号）**：`iteration-5/paypal.py`、`iteration-3.py` 在 M5 合并后未在 dev 复跑（OTP 限频）；MC 合并后随支付演示一起补（归档：M5；MC dev 核对见下条）。
+- **MC 清理支付旧实现**（2026-11-21，PR #149，设计变更 platform-spi #891–#896）：用户 2026-11-21 决定不等 staging 一周（依据 dev `fc5d320` 上 payment 54 / 54、gap 75 / 75、reverse 46 / 46；上线前出问题用回退 PR 或热修）。删除 `channel/channel-payment-legacy`、`@LegacyImpl`、`PaymentCutoverConsistencyCheck`，`PaymentCutoverRouter` 改为 `PaymentProviderRegistry`；开关 `spi.cutover.payment` 由迁移 `V202612229406` 标已停用（不删行、enabled 保持 1）。依赖树与 `shop-app.jar` 中 stripe-java 为 0，只在 `/app/plugins/payment-stripe-*/lib/`。runbook「支付切回旧实现」改为「支付接入包异常」。dev 演示见合并后的更新。
 - **S7 合并且会计答复后**：打开 `settlement.dropship-cost` 前在 dev 补记一次并核对试算平衡，结果写这里（wave3 S7 卡）。
 
 ### staging 观察项（12/11–12/17 每天看一次，记在这里）
 
 - **M5 支付**：
-  - **staging 运行一周的观察项**（随 12/11 前后的 staging 部署开始，每天看一次记在这里）：①支付成功率与切换前持平、处理中超过 15 分钟的尝试为 0；②`shop.spi.calls{spi="PaymentProvider", outcome!="success"}`、`shop_payment_channel_errors_total` 日计数不升，`shop_channel_breaker_state{channel=~"stripe|paypal"}` 无打开；③webhook 验签失败为 0、事件处理延迟不升；④退款失败或进待办为 0，退款单 `connection_id` 与原交易一致（`refund_order` 与 `pay_transaction` 按 `txn_no` 关联，同模块）；⑤`payment.reconcile` 每天跑完、无新增未解释差异；⑥`spiPlugins` 中两个支付包 UP，metaspace 与线程数不单调上涨；⑦`createPayment`、`confirm` 的 p95 不高于切换前加 100 毫秒；⑧周中切换演练一次：有在途支付（停在 3DS）与在途退款时翻成 0 完成，再翻回 1 跑 `payment_flows.py --only L02 --only L03`，无重复扣款与重复退款。
+  - **staging 运行一周的观察项**（随 12/11 前后的 staging 部署开始，每天看一次记在这里；MC 后第 ⑧ 项切换演练取消）：①支付成功率与切换前持平、处理中超过 15 分钟的尝试为 0；②`shop.spi.calls{spi="PaymentProvider", outcome!="success"}`、`shop_payment_channel_errors_total` 日计数不升，`shop_channel_breaker_state{channel=~"stripe|paypal"}` 无打开；③webhook 验签失败为 0、事件处理延迟不升；④退款失败或进待办为 0，退款单 `connection_id` 与原交易一致（`refund_order` 与 `pay_transaction` 按 `txn_no` 关联，同模块）；⑤`payment.reconcile` 每天跑完、无新增未解释差异；⑥`spiPlugins` 中两个支付包 UP，metaspace 与线程数不单调上涨；⑦`createPayment`、`confirm` 的 p95 不高于切换前加 100 毫秒；~~⑧周中切换演练一次~~（MC 后没有开关，取消）。
 - **M1 消息**：`shop_messaging_send_total{outcome=error|rejected}` 日计数不高于切换前一周；发送日志 FAILED 率不变；staging Mailpit 每天能收到演示邮件；`spiPlugins` 健康检查里 `messaging-smtp` 为 ACTIVE。
 - **M4 税**（同 wave5 M4 卡）：staging 的 `tax.stripe` 须打开；`shop_tax_fallback_total{stripe_enabled="true"}` 日计数不高于切换前、`tax_transaction` PENDING 超过 1 小时为 0、`shop_channel_breaker_state{channel="stripe-tax"}` 无打开、计价 p95 不高于切换前 + 50 毫秒。
 - **M2 客服工具**（同 wave5 M2 卡）：`open_webhook_inbox` 无新增验签失败（除演示脚本那一条）；`support_tool_call_log` 每日调用量与切换前持平、没有 FAILED。
@@ -105,7 +105,7 @@
 
 | 开关 / 参数 | 生产取值 | 前提 / 说明 | 来源 |
 | --- | --- | --- | --- |
-| `spi.cutover.payment` | **1**（迁移已预置） | 支付异常先切回 0 再排查（`docs/runbook/incidents.md`「支付切回旧实现」）；MC 合并后开关作废 | M5，三节 P1 |
+| `spi.cutover.payment` | 无需配置（MC 已停用，行保留为 1，**不要改成 0**） | 代码不再读取；支付异常按 `docs/runbook/incidents.md`「支付接入包异常」处理（回退 PR 或热修） | M5、MC，三节 P1 |
 | `STRIPE_ENVIRONMENT`、`PAYPAL_CONNECTION_ENVIRONMENT`、`EASYPOST_ENVIRONMENT` | `LIVE` | 连接的环境标记（缺省 SANDBOX），不影响请求地址 | M5、M3 |
 | `tax.stripe` | 1（随 Stripe Tax 正式账号） | staging 须打开；关闭或停用 `tax-stripe` 包时按备用税率收单 | M4 |
 | `tax.registered-states` | **必填已登记州** | 为空时备用税率对所有州照算；邮编前缀表 `tax.fallback.zip-rates` 由财务提供 | 三节 P1 财务、附录 B / D2 |
@@ -154,7 +154,7 @@
 | P1 | **EasyPost 测试 key** | 复演面单与轨迹，核实退回原因的真实取值。`docs/runbook/easypost-test-mode.md` |
 | P1 | **PayPal 沙箱凭证** | 目前只对模拟服务验证。核实 #117 六项，含 INQUIRY 是否冻结资金。`docs/runbook/paypal-test-mode.md` |
 | P1 | **UAT**（运营、客服、财务各一人） | 剧本 `docs/uat/`，在 staging 上约各半天。客服须知道：**工单只分给在线坐席**，没人开着后台就不自动分派（5-#492） |
-| P1 | **上线前配置：支付接入包**（2026-11-17 新增，平台 SPI 计划 M5，platform-spi #840–#855） | ①功能开关 `spi.cutover.payment` 生产取值 **1**（走接入包，迁移已预置）；出现支付异常先切回 0 再排查（`docs/runbook/incidents.md`「支付切回旧实现」），MC 删除旧实现后开关作废。②环境变量 `STRIPE_ENVIRONMENT=LIVE`、`PAYPAL_CONNECTION_ENVIRONMENT=LIVE`（连接的环境标记，缺省 SANDBOX；不影响请求地址）。③随支付正式账号开通，在 Stripe Dashboard 与 PayPal Developer 后台登记新 webhook 地址 `https://hooks.<域名>/webhooks/payment/stripe/stripe-vsmall`、`…/payment/paypal/paypal-vsmall`；旧地址 `/webhooks/stripe`、`/webhooks/paypal` 保留为别名、不删（W5-9）。④密钥仍是原来的 `STRIPE_API_KEY`、`STRIPE_WEBHOOK_SECRET`、`PAYPAL_CLIENT_ID`、`PAYPAL_CLIENT_SECRET`、`PAYPAL_WEBHOOK_ID`，连接直接读它们，不需要新增 secrets |
+| P1 | **上线前配置：支付接入包**（2026-11-17 新增，平台 SPI 计划 M5，platform-spi #840–#855） | ①~~功能开关 `spi.cutover.payment` 生产取值 1~~：MC（2026-11-21）已删除旧实现，开关停用、代码不读，**无需配置**（迁移保留该行为 1，不要改成 0）；支付异常按 `docs/runbook/incidents.md`「支付接入包异常」处理。②环境变量 `STRIPE_ENVIRONMENT=LIVE`、`PAYPAL_CONNECTION_ENVIRONMENT=LIVE`（连接的环境标记，缺省 SANDBOX；不影响请求地址）。③随支付正式账号开通，在 Stripe Dashboard 与 PayPal Developer 后台登记新 webhook 地址 `https://hooks.<域名>/webhooks/payment/stripe/stripe-vsmall`、`…/payment/paypal/paypal-vsmall`；旧地址 `/webhooks/stripe`、`/webhooks/paypal` 保留为别名、不删（W5-9）。④密钥仍是原来的 `STRIPE_API_KEY`、`STRIPE_WEBHOOK_SECRET`、`PAYPAL_CLIENT_ID`、`PAYPAL_CLIENT_SECRET`、`PAYPAL_WEBHOOK_ID`，连接直接读它们，不需要新增 secrets |
 | P1 | **上线前配置：物流接入包**（2026-11-18 新增，平台 SPI 计划 M3，platform-spi #870–#879、#890） | ①环境变量 `EASYPOST_ENVIRONMENT=LIVE`（连接 `easypost-main` 的环境标记，缺省 SANDBOX；不影响请求地址）。②随 EasyPost 正式账号开通，在 EasyPost 后台登记新 webhook 地址 `https://hooks.<域名>/webhooks/logistics/easypost/easypost-main`；旧地址 `/webhooks/logistics/easypost` 保留为别名、不删（W5-9）。③密钥仍是原来的 `EASYPOST_API_KEY`、`EASYPOST_WEBHOOK_SECRET`，连接直接读它们，不需要新增 secrets；生产 `ADDRESS_VERIFIER=easypost`（prod.env 已是）时地址校验经接入包 |
 | P2 | **上线前配置：客服工具 webhook 地址**（2026-11-18 新增，平台 SPI 计划 M2，platform-spi #885） | 选定 Gorgias / Zendesk 并接入后，在工具后台登记新 webhook 地址 `https://hooks.<域名>/webhooks/support/<code>/<连接 id>`（一期桩为 `…/webhooks/support/stub/support-stub`）；旧地址 `/webhooks/support/{provider}` 保留为别名、不删（W5-9）。密钥仍是 `SUPPORT_TOOL_STUB_SECRET`，连接直接读它，不需要新增 secrets |
 | P1 | **Claude API 预算与 key**（2026-11-18 新增，N1，platform-spi #511、#512） | ①确认 AI 月预算（sys_config `agent.ai.monthly-budget-usd`，起步 200 美元）、模型（重任务 claude-opus-5-5、轻任务 claude-haiku-5-5）与单价表；②在 Anthropic Console 建 key 并设 workspace 月度花费上限，key 放仓库外 secrets 文件 `SHOP_SECRET_<环境>_ANTHROPIC_API_KEY`；③dev 复演后再在生产打开开关 `agent.ai`（默认关闭，关闭时 AI 调用一律返回 AGT_AI_DISABLED）。步骤 `docs/runbook/claude-api.md` |

@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test;
 /**
  * 由平台 channel-payment 的 {@code StripeChannelStubTest} 改写（平台 SPI 计划 M5，断言不变）：Stripe SDK 对真实 HTTP 响应的行为——空响应、非 JSON、
  * 超时后重试同一幂等键、卡被拒与状态不符是业务结果。「渠道不可用」在包里是 UNKNOWN_OUTCOME（平台翻译成 CHANNEL_PAYMENT_UNAVAILABLE）。
- * 熔断改由运行时按契约方法上的声明执行，熔断用例在 app 的 {@code PaymentCutoverIntegrationTest#circuitOpenCarriesNotSent} 与运行时的
+ * 熔断改由运行时按契约方法上的声明执行，熔断用例在 app 的 {@code PaymentChannelIntegrationTest#circuitOpenCarriesNotSent} 与运行时的
  * {@code ShopInvocationGuardTest}。
  */
 class StripePluginStubTest {

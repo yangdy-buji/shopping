@@ -96,7 +96,7 @@
 
 ## 渠道熔断打开
 
-告警 shop-channel-breaker-payment（P1）、shop-channel-breaker-degraded（P2），指标 `shop_channel_breaker_state{channel}`（支付在平台 SPI 计划 M5 之后：`stripe` / `paypal` 是接入包路径的运行时熔断，`stripe-legacy` / `paypal-legacy` 是旧实现的熔断，开关 `spi.cutover.payment` 决定哪一组有流量；两组读同一份配置 `shop.channel.breaker.stripe|paypal.*`）（0 关闭、1 半开、2 打开）、`shop_channel_breaker_rejected_total{channel}`（被挡下的请求）。状态在进程内，web 与 worker 各自判断，按实例看。默认 1 分钟失败率 50%（至少 10 次）打开，30 秒后半开试探 3 次，配置 `shop.channel.breaker.*`。
+告警 shop-channel-breaker-payment（P1）、shop-channel-breaker-degraded（P2），指标 `shop_channel_breaker_state{channel}`（支付在平台 SPI 计划 M5 之后：`stripe` / `paypal` 是接入包路径的运行时熔断，读配置 `shop.channel.breaker.stripe|paypal.*`；旧实现的 `stripe-legacy` / `paypal-legacy` 已随 MC 删除）（0 关闭、1 半开、2 打开）、`shop_channel_breaker_rejected_total{channel}`（被挡下的请求）。状态在进程内，web 与 worker 各自判断，按实例看。默认 1 分钟失败率 50%（至少 10 次）打开，30 秒后半开试探 3 次，配置 `shop.channel.breaker.*`。
 
 打开时发生什么：
 
@@ -131,19 +131,16 @@
 6. 鉴权失败（`shop_payment_channel_errors_total{kind="auth"}`，日志 “stripe authentication / permission failed”）：API Key 失效、轮换后未重启生效或受限 Key 缺权限。核对 secrets 中 `STRIPE_API_KEY` 与 Stripe Dashboard → Developers → API keys，修复后重启 web 与 worker。期间的退款保持处理中按退避自动重发（最多约 5 小时，超限进入[退款异常](#退款异常成功后又失败--重发超限--渠道已退)），支付尝试由兜底查询推进，无需手工补单。限流（`kind="rate_limited"`）同样按退避重发，持续出现时检查是否有任务异常放大请求量。
 7. 补拉截断（日志 “stripe event backfill truncated”）：Stripe 事件列表按时间倒序，截断丢的是窗口里最早的事件。到 Stripe Dashboard → Developers → Events 按时间核对，对缺失的事件在 Webhooks 页面“重新发送”，或在中断结束后缩小窗口手动触发补拉；同时查明事件量暴增原因（异常重试、攻击、批量操作）。
 
-## 支付切回旧实现
+## 支付接入包异常（原「支付切回旧实现」）
 
-平台 SPI 计划 M5：支付默认经接入包（`payment-stripe`、`payment-paypal`）调用渠道，旧的进程内实现（模块 channel-payment-legacy）在 staging 运行一周期间保留，用功能开关 `spi.cutover.payment` 一键切回。删除旧实现前（MC，12/18 冻结前）都可用。
+平台 SPI 计划 MC（2026-11-21）：支付只有接入包（`payment-stripe`、`payment-paypal`）一条路径，旧的进程内实现（模块 channel-payment-legacy）与切换开关 `spi.cutover.payment` 已删除，**没有一键切回**。开关行保留为 1 且标「已停用」（迁移 `V202612229406`），代码不再读它；不要把它改成 0——回退到 MC 之前的镜像时，旧代码会按 0 走旧实现。
 
-什么时候切：上线 / 部署后支付成功率下降、`shop.spi.calls{spi="PaymentProvider", outcome!="success"}` 或 `shop_payment_channel_errors_total` 突增、`spiPlugins` 健康项里支付包不是 ACTIVE、webhook 验签失败突增，而渠道状态页正常。**出现支付异常先切回再排查。**
+什么时候按本节处理：部署后支付成功率下降、`shop.spi.calls{spi="PaymentProvider", outcome!="success"}` 或 `shop_payment_channel_errors_total` 突增、`spiPlugins` 健康项里支付包不是 ACTIVE、webhook 验签失败突增，而渠道状态页正常。
 
-步骤：
-
-1. 管理后台「功能开关」把 `spi.cutover.payment` 关掉；或执行 SQL `UPDATE feature_flag SET enabled = 0, version = version + 1, updated_at = UTC_TIMESTAMP(3) WHERE flag_key = 'spi.cutover.payment'`。最长 30 秒生效（开关缓存），不重启。
-2. 核对：新的支付请求日志里出现 `channel.payment.infrastructure.legacy` 的类名；`shop_channel_breaker_state{channel=~"stripe-legacy|paypal-legacy"}` 开始有数据；结算页能正常付款。
-3. 在途的支付与退款不用处理：两套实现用同一个外部账号（启动检查 `PaymentCutoverConsistencyCheck`）、同一 provider code、同样的幂等键，处理中的尝试由 `payment.pending-txn-query` 推进，退款按 attemptNo 重发由渠道去重；webhook 收件箱按 (provider, 事件号) 去重，不会重复发布。
-4. 熔断状态不跟着切换：旧实现的熔断从关闭开始计。
-5. 排查完要切回新实现：把开关打开（`enabled = 1`），跑 `scripts/demo/e2e/payment_flows.py --fast-label --only L02 --only L03` 核对。
+1. 先按[渠道熔断打开](#渠道熔断打开)与上面的支付渠道各项排查（凭证、base-url、连接配置 `shop.biz.connections.stripe-vsmall|paypal-vsmall`）。
+2. 是代码问题时：上线前用回退 PR 或热修（与 M1–M4 一致，用户决定 2026-11-21）；回退到 MC 之前的提交时，开关行仍为 1，所以仍走接入包，回退本身不会切到旧实现。
+3. 在途的支付与退款不用处理：处理中的尝试由 `payment.pending-txn-query` 推进，退款按 attemptNo 重发由渠道去重；webhook 收件箱按 (provider, 事件号) 去重，不会重复发布。
+4. 修复后跑 `scripts/demo/e2e/payment_flows.py --fast-label --only L02 --only L03` 核对。
 
 不能用的办法：停用支付包（R6）不是回退——支付没有平台默认实现，停用包即渠道不可用。
 

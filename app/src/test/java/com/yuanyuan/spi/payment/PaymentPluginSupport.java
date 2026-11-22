@@ -1,10 +1,9 @@
-package com.yuanyuan.spi.cutover;
+package com.yuanyuan.spi.payment;
 
 import com.yuanyuan.SharedContainers;
 import com.yuanyuan.SharedMySql;
 import com.yuanyuan.channel.payment.api.ChannelPaymentApi;
 import com.yuanyuan.channel.payment.api.PaymentWebhookApi;
-import com.yuanyuan.config.application.DbFeatureFlags;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -29,25 +28,23 @@ import org.testcontainers.images.builder.ImageFromDockerfile;
 import org.testcontainers.mysql.MySQLContainer;
 
 /**
- * 支付新旧实现的对比与切换测试的公共装配（平台 SPI 计划 M5）：stripe-mock 与 paypal-mock 容器前各放一个 {@link RecordingProxy}，两套实现都经代理访问
- * （同一 base-url、同一密钥：旧实现读 shop.channel.*，接入包的连接经同一属性取值）。接入包从 app 的 target/payment-plugins 加载（正式产物 zip 解压，
- * 不在测试 classpath 上），所以这里也是「从 zip 加载」的集成用例：漏列 privateArtifacts 时调用会失败。
- *
- * <p>开关 {@code spi.cutover.payment} 写 feature_flag 表后调 {@link DbFeatureFlags#invalidate()} 立即生效。三个子类同一配置，共用一个上下文。
+ * 支付接入包集成测试的公共装配（平台 SPI 计划 M5，MC 起只有接入包一条路径）：stripe-mock 与 paypal-mock 容器前各放一个 {@link RecordingProxy}，
+ * 接入包的连接（{@code stripe-vsmall}、{@code paypal-vsmall}）经 shop.channel.* 同一属性取 base-url 与密钥，经代理访问。接入包从 app 的
+ * target/payment-plugins 加载（正式产物 zip 解压，不在测试 classpath 上），所以这里也是「从 zip 加载」的集成用例：漏列 privateArtifacts 时调用会失败。
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
             "spring.flyway.enabled=true",
             "management.server.port=0",
-            // 熔断用例：至少 4 次才计算、打开 1 秒（新旧两套按 shop.channel.breaker.<渠道>.* 读同一组配置）
+            // 熔断用例：至少 4 次才计算、打开 1 秒（运行时熔断按 shop.channel.breaker.<渠道>.* 读配置）
             "shop.channel.breaker.stripe.minimum-calls=4",
             "shop.channel.breaker.stripe.open-wait=PT1S"
         })
 @ActiveProfiles({"web", "test"})
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-@Import(PaymentCutoverSupport.Infra.class)
-abstract class PaymentCutoverSupport {
+@Import(PaymentPluginSupport.Infra.class)
+abstract class PaymentPluginSupport {
 
     static final String WEBHOOK_ID = "WH-IT-CUTOVER-0001";
 
@@ -113,19 +110,6 @@ abstract class PaymentCutoverSupport {
 
     @Autowired
     JdbcClient jdbc;
-
-    @Autowired
-    DbFeatureFlags flags;
-
-    /** 开关：true 走接入包，false 走旧实现。立即生效。 */
-    void useSpi(boolean on) {
-        jdbc.sql("""
-                        INSERT INTO feature_flag (flag_key, enabled, rules, description, version, updated_by, created_at, updated_at)
-                        VALUES ('spi.cutover.payment', :on, NULL, 'test', 0, 0, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))
-                        ON DUPLICATE KEY UPDATE enabled = :on, version = version + 1, updated_at = UTC_TIMESTAMP(3)
-                        """).param("on", on ? 1 : 0).update();
-        flags.invalidate();
-    }
 
     static String mockPost(String path) throws Exception {
         HttpResponse<String> res = HttpClient.newHttpClient()

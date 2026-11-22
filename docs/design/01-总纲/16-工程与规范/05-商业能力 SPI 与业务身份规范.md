@@ -427,7 +427,7 @@ shop:
 | common-core 的 `@Extension`、`@ExtensionPointSpec`、`ExtensionMatch`、`TagContext` | 移入 `shop-spi-base`（`com.yuanyuan.spi.ext`）；`TagContext` 并入 `BizContext` 的场景与属性；匹配表达式增加业务身份条件 `biz:`（R3 已完成） | 8 个扩展点的语义与现有单测保持不变 |
 | common 的 `ExtensionExecutor` | 由 `shop-spi-runtime` 取代；过渡期保留同名门面，内部转调新运行时（R3 已完成：门面在 `com.yuanyuan.spi.runtime.ext`，调用点已改传 `BizContext`） | 调用点分批改，改完删门面 |
 | 现有 15 个左右扩展实现（大件拆单、锂电池指示等） | 属于某个场景的归入场景包，其余归入「平台默认包」，随平台一起构建，挂在根身份（R3：13 个生产实现已全部注册为平台默认包；R4：大件、礼品、锂电池的 5 个实现移入场景包 `scenes/shop-scene-*`，平台默认包剩 8 个） | 它们是平台通用规则 |
-| `PaymentProvider` 与 Stripe、PayPal 实现 | `shop-spi-payment` 加 `shop-plugin-payment-stripe`、`-paypal` | 接口拆端口；`stripe-java` 移出平台 classpath；熔断包装类删除。M5 实现（platform-spi #840–#851）：旧实现暂放 `channel-payment-legacy` 并由开关 `spi.cutover.payment` 切换，staging 一周后由 MC 删除；接入包的包名为 `com.yuanyuan.plugin.paymentstripe` / `paymentpaypal`（包根按第一段区分） |
+| `PaymentProvider` 与 Stripe、PayPal 实现 | `shop-spi-payment` 加 `shop-plugin-payment-stripe`、`-paypal` | 接口拆端口；`stripe-java` 移出平台 classpath；熔断包装类删除。M5 实现（platform-spi #840–#851）：旧实现曾暂放 `channel-payment-legacy` 并由开关 `spi.cutover.payment` 切换，2026-11-21 由 MC 删除（platform-spi #891–#896，用户决定不等 staging 一周）；接入包的包名为 `com.yuanyuan.plugin.paymentstripe` / `paymentpaypal`（包根按第一段区分） |
 | `LogisticsProvider` 与 EasyPost | `shop-spi-logistics` 加 `shop-plugin-logistics-easypost` | 已有能力声明，改动最小。M3 实现（platform-spi #870–#879、#890）：契约 `ShippingProvider`（比价、面单、轨迹、交接、地址校验五个可选端口，webhook 端口必备；寄收件人用 `ShippingParty` 包住 `Address`），领域模块调用的 `ChannelLogisticsApi`、`AddressVerifier` 门面签名不变；不保留旧实现、无切换开关（总控决定 W5-1）；包 code `logistics-easypost`、提供方 code `easypost`（= 熔断名，地址校验分组 `address` 即 `easypost-address`），包名 `com.yuanyuan.plugin.logisticseasypost`；只有比价与购买经熔断，查已购不经熔断；承运商映射表留在平台，每次调用以 `CallContext.settings()["carrier-mapping"]` 下发；地址校验本地桩是平台默认实现；webhook 新路径 `/webhooks/logistics/{code}/{connectionId}`，旧路径是默认连接的别名 |
 | `TaxProvider` 与 Stripe Tax | `shop-spi-tax` 加 `shop-plugin-tax-stripe` | 补 `descriptor()`；备用税率表作为平台默认实现保留。M4 实现（platform-spi #820–#829）：契约 `TaxEngineProvider`（计算端口必备、交易端口可选），领域模块调用的 `TaxProvider` 门面签名不变；不保留旧实现、无切换开关（总控决定 W5-1）；包 code `tax-stripe`、提供方 code `stripe-tax`（= 熔断名），包名 `com.yuanyuan.plugin.taxstripe`；备用税率表不经运行时、由平台直接调用（`FallbackTaxEngineProvider`），包被停用、加载失败、熔断打开或引擎不可用时照样收单；绑定写在 `capabilities.tax.providers` 列表（同支付），不是上面示例的 `provider` 单值 |
 | `ChannelProvider`（SES、Twilio） | `shop-spi-messaging` 加 `shop-plugin-messaging-smtp` | M1 实现（platform-spi #860–#869）：代码里只有 SMTP 一个供应商（生产经 SES 的 SMTP 端点，dev 为 Mailpit），所以接入包是 SMTP（M1-2）；契约 `MessagingProvider`（邮件、短信两个可选端口，结果 `SendOutcome.Accepted / Rejected`，临时故障抛 `SpiException`），领域模块调用的 `MessageDispatcher` 与 `ChannelProvider` 门面签名不变（`ChannelProvider` 只剩测试替身与平台侧适配器 `MessagingSpiAdapter`）；不保留旧实现、无切换开关（总控决定 W5-1）；包 code `messaging-smtp`、提供方 code `smtp`（= 路由键与发送日志 provider），包名 `com.yuanyuan.plugin.messagingsmtp`；JavaMail（angus-mail、jakarta.mail-api、jakarta.activation-api、angus-activation）是包的私有依赖，平台 classpath 上没有；消息不经熔断；绑定写在根身份 `2c`，连接 `smtp-main` 的取值仍来自 `spring.mail.*`；包被停用或加载失败时发信按临时故障进通知的重投 |
@@ -461,7 +461,7 @@ scenes/
 | 3 | 现有 8 个扩展点迁到新运行时；场景包；门禁 | R3–R6 | 现有单测作为回归 |
 | 4 | 供应链（CJ、人工）、选品来源、发布、AI 模型按新规范直接实现成接入包 | S、X、G、N 各泳道 | 新代码没有迁移成本，也是对运行时最好的验证 |
 | 5 | 消息、客服工具、物流、税迁移 | M1–M4 | 先迁风险低的 |
-| 6 | 支付迁移 | M5 | 放在渠道迁移的最后；2026-11-15 决定在上线前完成：12/11 前合并，在 staging 运行一周，保留切回旧实现的开关 |
+| 6 | 支付迁移 | M5 | 放在渠道迁移的最后；2026-11-15 决定在上线前完成；M5 已于 2026-11-18 合并，切回开关与旧实现在 2026-11-21 由 MC 删除（用户决定提前，上线前出问题用回退 PR 或热修） |
 | 7 | Nacos 配置源、不停机上传、进程外的包 | Z1–Z3 | 二期，只出设计 |
 
 ### 已确认的事项
