@@ -1,6 +1,6 @@
 # 切换到 PayPal 沙箱
 
-> **平台 SPI 计划 M5 之后**：渠道由接入包调用（开关 `spi.cutover.payment` = 1），旧实现保留到 MC。接入包的连接（`stripe-vsmall`、`paypal-vsmall`，`application.yml` 的 `shop.biz.connections`）的凭证与 base-url 直接取自下面这些环境变量对应的旧配置，所以切换测试模式的操作不变：改这里的变量，两套实现同时生效（启动检查 `PaymentCutoverConsistencyCheck` 保证两边相同）。复演时开关为 1 跑一遍、翻成 0 再跑一遍（wave5 M5 验收）。
+> **平台 SPI 计划 M5 之后**：渠道由接入包调用；MC（2026-11-21）起旧实现与切换开关 `spi.cutover.payment` 已删除，只有接入包一条路径。接入包的连接（`stripe-vsmall`、`paypal-vsmall`，`application.yml` 的 `shop.biz.connections`）的凭证与 base-url 直接取自下面这些环境变量对应的配置 `shop.channel.stripe.*` / `shop.channel.paypal.*`，所以切换测试模式的操作不变：改这里的变量即可。复演只跑接入包一遍（原「开关翻成 0 再跑一遍」随 MC 取消）。
 
 开发期还没有 PayPal 账号，dev / staging 先对接本地模拟服务 paypal-mock（`deploy/docker/paypal-mock`，接口清单与验签方式见同目录 README）。webhook 由模拟服务按 PayPal 规则签名，投递到网关的 `/webhooks/paypal`；后端调模拟服务的 `verify-webhook-signature` 验签（用户决定 2026-11-03，迭代 5 切片 5E）。
 

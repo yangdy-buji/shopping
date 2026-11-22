@@ -26,7 +26,7 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-events</artifactId>
     </dependency>
-    <!-- 平台 SPI 计划 M5：经运行时调用支付接入包（契约 shop-spi-payment）；stripe-java 与 PayPal 的 RestClient 实现搬到 channel-payment-legacy -->
+    <!-- 平台 SPI 计划 M5：经运行时调用支付接入包（契约 shop-spi-payment）；stripe-java 与 PayPal 的 RestClient 实现在两个接入包里（旧实现 channel-payment-legacy 已由 MC 删除） -->
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-spi-runtime</artifactId>

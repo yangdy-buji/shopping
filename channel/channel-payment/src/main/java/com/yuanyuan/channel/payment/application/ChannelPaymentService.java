@@ -14,13 +14,13 @@ import org.springframework.stereotype.Service;
 @Service
 class ChannelPaymentService implements ChannelPaymentApi {
 
-    private final PaymentCutoverRouter providers;
+    private final PaymentProviderRegistry providers;
 
-    ChannelPaymentService(PaymentCutoverRouter providers) {
+    ChannelPaymentService(PaymentProviderRegistry providers) {
         this.providers = providers;
     }
 
-    /** 按开关 spi.cutover.payment 取新实现或旧实现（平台 SPI 计划 M5）。 */
+    /** 按 code 取提供方（经接入包，平台 SPI 计划 M5；MC 起没有旧实现）。 */
     PaymentProvider provider(String code) {
         PaymentProvider p = providers.find(code);
         if (p == null) {

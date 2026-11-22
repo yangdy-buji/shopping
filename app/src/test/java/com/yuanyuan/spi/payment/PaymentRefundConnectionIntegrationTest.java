@@ -1,4 +1,4 @@
-package com.yuanyuan.spi.cutover;
+package com.yuanyuan.spi.payment;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -42,7 +42,7 @@ import org.springframework.test.context.DynamicPropertySource;
  *   <li>PayPal 支付的单，身份的 providers 改为 [stripe] 后退款，仍发往 paypal-mock；此时收银台不再展示 PayPal
  * </ol>
  */
-class PaymentRefundConnectionIntegrationTest extends PaymentCutoverSupport {
+class PaymentRefundConnectionIntegrationTest extends PaymentPluginSupport {
 
     static final long BUYER = 5151L;
     static final RecordingProxy A = new RecordingProxy();
@@ -51,7 +51,7 @@ class PaymentRefundConnectionIntegrationTest extends PaymentCutoverSupport {
 
     @DynamicPropertySource
     static void connections(DynamicPropertyRegistry r) {
-        PaymentCutoverSupport.channels(r);
+        PaymentPluginSupport.channels(r);
         A.target = STRIPE.target;
         B.target = STRIPE.target;
         for (String c : new String[] {"stripe-a", "stripe-b"}) {
@@ -146,7 +146,7 @@ class PaymentRefundConnectionIntegrationTest extends PaymentCutoverSupport {
         try {
             webhooks.receive(
                     "stripe",
-                    Map.of("stripe-signature", PaymentCutoverIntegrationTest.sign(payload)),
+                    Map.of("stripe-signature", PaymentChannelIntegrationTest.sign(payload)),
                     payload.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         } catch (Exception e) {
             throw new IllegalStateException(e);
@@ -163,7 +163,6 @@ class PaymentRefundConnectionIntegrationTest extends PaymentCutoverSupport {
 
     @Test
     void refundGoesBackToTheOriginalConnection() {
-        useSpi(true);
         A.clear();
         B.clear();
         PaymentStartView first = paidByCard("40.00");
@@ -198,7 +197,6 @@ class PaymentRefundConnectionIntegrationTest extends PaymentCutoverSupport {
 
     @Test
     void paypalRefundStaysOnPayPalAfterTheIdentityDropsIt() throws Exception {
-        useSpi(true);
         var order = channels.createWalletOrder(new WalletOrderCommand(
                 "paypal", "REQCONN" + System.nanoTime(), Money.usd("20.00"), "bind-conn", "Conn", null, null));
         assertThat(order.connectionId()).isEqualTo("paypal-vsmall");

@@ -120,11 +120,6 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>channel-payment</artifactId>
     </dependency>
-    <!-- 支付旧实现（平台 SPI 计划 M5）：开关 spi.cutover.payment = 0 时使用；stripe-java 只经这条路径进入平台，MC 时删除 -->
-    <dependency>
-      <groupId>com.yuanyuan</groupId>
-      <artifactId>channel-payment-legacy</artifactId>
-    </dependency>
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>channel-logistics</artifactId>

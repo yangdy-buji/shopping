@@ -21,8 +21,8 @@ import java.util.Map;
 
 /**
  * 渠道 SPI（支付“渠道扩展：Provider SPI”）：每个渠道一个实现，按 {@link #code()} 路由：stripe，以及迭代 5 切片 5E 的 paypal（Orders v2 直连）。
- * 平台 SPI 计划 M5 起有两套实现：新实现 {@code application.PaymentSpiAdapter}（经运行时调用支付接入包）与旧实现（模块 channel-payment-legacy，
- * bean 带 {@link LegacyImpl}），由 {@code application.PaymentCutoverRouter} 按开关 {@code spi.cutover.payment} 选。
+ * 平台 SPI 计划 M5 起唯一的实现是 {@code application.PaymentSpiAdapter}（经运行时调用支付接入包），由 {@code application.PaymentProviderRegistry} 按 code 取；
+ * 旧实现（模块 channel-payment-legacy）与切换开关 {@code spi.cutover.payment} 已由 MC 删除，本接口留作模块内部端口。
  * 设计中的 SavedPaymentCapability.inspect / confirm 并入本接口（迭代 2 只做服务端确认），queryDispute / fetchSettlement 随后续迭代加入。
  */
 public interface PaymentProvider {

@@ -11,13 +11,13 @@
 
 | 待定 | 决定 |
 |---|---|
-| W5-1 SDK 移出与切回开关 | **不把清理留到上线后。** M1–M4 不保留旧实现、不建 `*-legacy` 模块：直接替换，靠单测、集成测试、dev 演示与 staging 运行验证；上线前出问题就回退 PR 或热修。只有 M5 支付保留旧实现（`channel/channel-payment-legacy` + 开关 `spi.cutover.payment`），用于 staging 那一周的对比与回退；**清理任务 MC 提前到上线前**：staging 运行无异常后删除 legacy 模块与开关，在 12/18 冻结前合并，合并后验「依赖树里 stripe-java / JavaMail 为 0」。主计划里程碑「平台 classpath 上不再有渠道 SDK」口径不变，在冻结前达成。主计划 M5 原写的「保留切回开关直到上线后稳定两周」作废。 |
+| W5-1 SDK 移出与切回开关 | **不把清理留到上线后。** M1–M4 不保留旧实现、不建 `*-legacy` 模块：直接替换，靠单测、集成测试、dev 演示与 staging 运行验证；上线前出问题就回退 PR 或热修。只有 M5 支付保留旧实现（`channel/channel-payment-legacy` + 开关 `spi.cutover.payment`），用于 staging 那一周的对比与回退；**清理任务 MC 提前到上线前**：staging 运行无异常后删除 legacy 模块与开关，在 12/18 冻结前合并，合并后验「依赖树里 stripe-java / JavaMail 为 0」。主计划里程碑「平台 classpath 上不再有渠道 SDK」口径不变，在冻结前达成。主计划 M5 原写的「保留切回开关直到上线后稳定两周」作废。**2026-11-21 用户决定**：系统未上线、风险可控，MC 不再等 staging 跑满一周（原 12/11–12/17），立即执行；依据是 M5 自 11-18 起在 dev 走新实现（`spi.cutover.payment` = 1），dev `fc5d320` 上 `payment_flows.py` 54 / 54、`gap_flows.py` 75 / 75、`reverse_flows.py` 46 / 46。上线前出问题用回退 PR 或热修，与 M1–M4 一致。MC 已完成（PR #149，platform-spi #891–#896）。 |
 | W5-2 按方法熔断、只读熔断状态、`.connection()` | 采纳方案 A，已补进主计划 R1 卡。 |
 | W5-3 `CredentialAccessor` / `TokenCache` | 采纳推荐，已补进主计划 R1 卡。 |
 | W5-4 集成测试拿包目录 | 采纳推荐，已补进主计划 R2 卡。 |
 | W5-5 新旧接口同名 | 采纳推荐的新名字。M1–M4 不留旧实现，旧接口若仍被测试替身使用就保留为门面接口（签名不变），否则删除。 |
 | W5-6 调用点范围 | 采纳：渠道模块内部改为经 `SpiInvoker`，领域模块调用的门面签名不变。 |
-| W5-7 开关默认值 | M1–M4 无开关。`spi.cutover.payment` 默认走新实现（=1），MC 时删除。 |
+| W5-7 开关默认值 | M1–M4 无开关。`spi.cutover.payment` 默认走新实现（=1），MC 时删除（2026-11-21 MC：代码不再读取；行保留、enabled 保持 1 并标已停用，见 platform-spi #893）。 |
 | W5-8 排期 | 用户确认 M5 提前并行：R5 合并后 M5 立即开工，与 M1–M4 并行，目标 12/10 上午合并（赶当天 staging 部署，赶不上手动触发 deploy-staging）。12/8 评估时 M1–M3 赶不上可整项推迟，M5、M4 优先。 |
 | W5-9 webhook 新旧路径 | 新旧路径并存；外部后台登记新路径属于上线前配置（随支付、物流正式账号开通一起做，写进 handoff「上线前配置」），旧路径作为别名保留不删（无风险，不留上线后的改动）。 |
 | W5-10 业务身份前置 | 采纳。A3 已合并，A4–A6 在 R 泳道前完成。 |
@@ -29,7 +29,7 @@
 
 1. **消息渠道里没有 SES SDK，也没有 Twilio。** `channel/channel-messaging` 只有 `SmtpEmailProvider`：生产用 SES 的 SMTP 端点，dev 用 Mailpit；短信路由为空（`SMS_PROVIDER` 缺省为空，发短信报 `CHANNEL_MESSAGING_NO_PROVIDER`）。所以 M1 的接入包是 `shop-plugin-messaging-smtp`，要移出平台 classpath 的是 JavaMail（`spring-boot-starter-mail`、`org.eclipse.angus:angus-mail`、`jakarta.mail-api`）。Twilio 没有账号，写在「不做」里。
 2. **只有支付带了真正的第三方 SDK。** 要移出的只有 `com.stripe:stripe-java:34.0.0`。EasyPost、Stripe Tax、PayPal 都是 Spring `RestClient` 加 Jackson 的手写客户端；这两个库平台其他地方也在用，不会移出。所以这三处的「移出」验收改成类级检查：适配器类不在平台 jar 里，只在包目录里。
-3. **生产环境没有「迁移前」的镜像可以回滚。** 波次 5 在 12/11 前合并，12/18 冻结，1/4 上线：生产的第一个镜像就已经包含迁移。所以回退不能靠回滚镜像，只能靠代码里的切换开关。每张卡都保留旧实现，用开关一键切回；旧实现在上线后稳定两周再删（清理任务 MC，上线后做，见文末）。
+3. **生产环境没有「迁移前」的镜像可以回滚。** 波次 5 在 12/11 前合并，12/18 冻结，1/4 上线：生产的第一个镜像就已经包含迁移。所以回退不能靠回滚镜像，只能靠代码里的切换开关。每张卡都保留旧实现，用开关一键切回；旧实现在上线后稳定两周再删（清理任务 MC，上线后做，见文末）。（已被「总控决定」W5-1 取代；MC 于 2026-11-21 完成。）
 4. **保留旧实现与「平台 classpath 不再有渠道 SDK」在清理前互相矛盾。** 旧的 `StripePaymentProvider` 依赖 stripe-java，旧的 `SmtpEmailProvider` 依赖 JavaMail。本波次把旧实现单独放进 `channel/channel-<能力>-legacy` 模块，验收分两段：合并时验「SDK 只经 `*-legacy` 一条路径进入平台」，清理 MC 时验「依赖树里为 0」。这改变了主计划里程碑的验收口径，列为待定 W5-1。
 5. **「调用点改为经 SpiInvoker」指的是渠道模块内部，不是各领域模块。** 领域模块对渠道的调用面保持签名不变：`MessageDispatcher`、`SupportToolApi`、`ChannelLogisticsApi`、`AddressVerifier`、`channel.tax.api.TaxProvider`、`ChannelPaymentApi`。渠道模块退成平台侧的编排层：收件箱表、外呼日志、税务交易表、保留期任务、熔断状态查询都留在这一层。只把「真正调外部系统」的那一层换成经 `SpiInvoker` 调用接入包，做法同 R3 保留 `ExtensionExecutor` 门面。这样做的原因是：12 个 app 集成测试注册了 `implements ChannelProvider` 的捕获替身，`TradeTestDoubles.StubTax` 实现 `channel.tax.api.TaxProvider`，`ChannelPaymentOverrides` 包装 `ChannelPaymentApi`，`modules/payment` 有 11 个单测用 Mockito 打桩 `ChannelPaymentApi`。动这些签名就守不住「不改断言」。列为待定 W5-6。
 
@@ -153,7 +153,7 @@ R5（TCK 基类、包依赖门禁）、R2（plugins/ 工程与镜像）、R1（S
 - **旧实现与切换开关**：
   - 旧实现搬进新 Maven 模块 `channel/channel-<能力>-legacy`，包 `com.yuanyuan.channel.<能力>.infrastructure.legacy`。这个包仍属于原 Modulith 模块的 infrastructure 层，因为 Modulith 按包划分，与 jar 无关；放在 `infrastructure` 下，是为了让 `ArchitectureRules` 第 32–49 行按 `channel.*.infrastructure..` 写的「web 模块不得访问」规则自动覆盖它，也符合仓库「模块内只分 api / domain / application / infrastructure」的约定。旧模块依赖原渠道模块；`app/pom.xml` 依赖旧模块。M2 只有一个桩，没有 SDK，所以不建旧模块，只把桩挪到 `infrastructure/legacy` 包。旧实现的 bean 用渠道模块里新增的限定注解 `@LegacyImpl` 标注，`<能力>CutoverRouter` 按这个注解拿到旧实现。
   - 开关用 `feature_flag`：`spi.cutover.<能力>`，1 走接入包，0 走旧实现。`DbFeatureFlags` 缓存 30 秒，所以最长 30 秒生效，不需要重启。迁移里预置为 **1**（理由与备选见待定 W5-7）。`DbFeatureFlags.TTL` 是 `static final`，测试里不能置 0：切换测试改完 `feature_flag` 后调用 `DbFeatureFlags.invalidate()`（已有的公开方法）立即生效；断言「30 秒内生效」的用例用 Awaitility 等待，不改 TTL。
-  - 旧实现保留到上线后稳定运行两周（不早于 2027-01-18）。之后由清理任务 MC 删除旧模块、开关与 `@LegacyImpl`，并做「依赖树为 0」的最终验收。
+  - 旧实现保留到上线后稳定运行两周（不早于 2027-01-18）。之后由清理任务 MC 删除旧模块、开关与 `@LegacyImpl`，并做「依赖树为 0」的最终验收。（被「总控决定」W5-1 取代：只有 M5 建了旧模块；MC 按 2026-11-21 用户决定提前到 11-21 执行，PR #149。）
 - **切换安全的硬条件**：在途单据跨实现处理的前提是新旧两套用同一个 provider code、同一个外部账号、同样的幂等键与请求形态。每张有外部调用的卡都有一个「线格式对比测试」：用同一个录制服务器（JDK `HttpServer`；SMTP 用 `ScriptedSmtpServer`）分别跑旧实现与接入包，断言请求的方法、路径、幂等头、表单或 JSON 参数逐项相同。还有一个「切换测试」：用旧实现发起，翻开关后用新实现完成后续操作，再反方向走一遍。测试放在 `app/src/test/java/com/yuanyuan/spi/cutover/`，因为只有 app 同时有旧模块与包目录。
 - **业务身份**：渠道门面没有业务身份入参的，按 SPI 规范页「识别」一节取：
   - 有单据的，取单据上的 `biz_code`（A3–A6 新增）。
@@ -229,7 +229,7 @@ R5（TCK 基类、包依赖门禁）、R2（plugins/ 工程与镜像）、R1（S
 | 12/11–12/18 | staging 运行一周；按各卡「staging 观察项」每天看一次，结果记入 `docs/handoff.md` |
 | 12/18（周五） | 代码冻结。开关的生产取值写进「上线前配置」 |
 | 2027-01-04 | 上线 |
-| ≥ 2027-01-18 | 稳定两周后由总控决定是否派 MC 清理（不在本次范围） |
+| ≥ 2027-01-18 | ~~稳定两周后由总控决定是否派 MC 清理~~（作废：MC 先改到 12/18 冻结前，2026-11-21 用户决定再提前到 11-21，已完成，PR #149） |
 
 12/8 的判定：
 
@@ -250,7 +250,7 @@ R5（TCK 基类、包依赖门禁）、R2（plugins/ 工程与镜像）、R1（S
 | M2 | `spi.cutover.support` | 同上 | ≤ 30 秒 | 回到进程内的 `StubSupportProvider` |
 | M3 | `spi.cutover.logistics` | 同上 | ≤ 30 秒 | 回到旧的 `EasyPostLogisticsProvider` 与 `EasyPostAddressVerifier`。在途购买靠平台侧的 `logistics_outbound_call` 加 `findPurchased`，不会重复买面单 |
 | M4 | `spi.cutover.tax` | 同上 | ≤ 30 秒 | 回到旧的 `StripeTaxClient`。另有两种不切实现的降级办法：关闭 `tax.stripe`，或用 R6 停用 `tax-stripe` 包，两者都会走备用税率 |
-| M5 | `spi.cutover.payment` | 同上；`docs/runbook/incidents.md` 新增「支付切回旧实现」一节，写明步骤与核对项 | ≤ 30 秒 | 回到旧的 `StripePaymentProvider` 与 `PayPalPaymentProvider`。在途支付与退款的处理见 M5 卡「新旧并存」 |
+| M5 | `spi.cutover.payment` | 同上；`docs/runbook/incidents.md` 新增「支付切回旧实现」一节，写明步骤与核对项 | ≤ 30 秒 | 回到旧的 `StripePaymentProvider` 与 `PayPalPaymentProvider`。在途支付与退款的处理见 M5 卡「新旧并存」。**MC（2026-11-21）后不再可用**：旧实现与开关已删除，回退用回退 PR 或热修（runbook 该节改为「支付接入包异常」） |
 
 R6 的「停用包」是降级，不是回退：停用后改走父身份或平台默认实现。对 M4，平台默认实现是备用税率；对 M1、M3、M5，没有平台默认实现，停用包即渠道不可用。所以 M1、M3、M5 回退只用开关。
 
@@ -788,7 +788,7 @@ R6 的「停用包」是降级，不是回退：停用后改走父身份或平�
      - **webhook**：切换前后到达的事件都按收件箱去重；两套实现用同一个密钥验签。
      - **对账**：按 provider 加日跑，与实现无关；`settlement_line` 的匹配键 `(provider, channel_ref, type)` 不变。
      - **熔断状态**：两套各有各的熔断（旧的在包装类里，新的在运行时）。切换后新路径的熔断从关闭开始计。切换不会把正在打开的熔断「带过去」，这是可接受的：切回通常就是因为新路径异常。
-     - **保留期**：开关和旧模块保留到上线后稳定运行两周（不早于 2027-01-18），由 MC 删除。在此之前，旧模块的单测与 `PaymentCutoverIntegrationTest` 的切回用例每次门禁都要跑。
+     - **保留期**：开关和旧模块保留到上线后稳定运行两周（不早于 2027-01-18），由 MC 删除。在此之前，旧模块的单测与 `PaymentCutoverIntegrationTest` 的切回用例每次门禁都要跑。（作废：2026-11-21 MC 已删除旧模块与开关，PR #149；切回用例随旧实现删除，与切换无关的 webhook 与熔断用例移到 `com.yuanyuan.spi.payment.PaymentChannelIntegrationTest`。）
   8. **身份与路由**：`ChannelRouter`（`provider_route`）只在「身份配置允许的提供方」里选。一期 `vsmall.2c` 允许 `[stripe, paypal]`，与现状等价。收银台可用支付方式的计算不变，见待定 M5-2。
   9. **线格式对比**：
      - Stripe 比较：建 PaymentIntent、服务端确认（ConfirmationToken）、用已保存的卡确认、部分退款、提交拒付证据、Balance Transactions 翻页、建 Customer、detach。逐项断言 method、path、`Idempotency-Key`、表单参数（含 `expand[]`、`metadata[...]`）。
@@ -830,14 +830,14 @@ R6 的「停用包」是降级，不是回退：停用后改走父身份或平�
       docker run --rm --entrypoint sh shop-app:local -c 'ls /app/plugins/payment-stripe-*/lib/' | grep -c stripe-java   # 1
       ```
 
-    - MC 清理后（不在本卡）：`grep -c 'com.stripe:stripe-java' app/target/dependency-tree.txt` 为 0，`unzip -l app/target/shop-app.jar | grep -c 'BOOT-INF/lib/stripe-java'` 为 0。
+    - MC 清理后（不在本卡）：`grep -c 'com.stripe:stripe-java' app/target/dependency-tree.txt` 为 0，`unzip -l app/target/shop-app.jar | grep -c 'BOOT-INF/lib/stripe-java'` 为 0。（MC 已验收，两项均为 0，见 platform-spi #895。）
   - `python3 scripts/check-table-owners.py` 退出码 0。
   - dev 演示（合并后）：
     - `scripts/demo/e2e/payment_flows.py --fast-label` 54 / 54；
     - `scripts/demo/iteration-5/paypal.py` 全部通过（paypal-mock 复演）；
     - `scripts/demo/iteration-3.py`（stripe-mock 自签 webhook 到旧路径 `/webhooks/stripe`）通过；
     - `reverse_flows.py` 46 / 46、`gap_flows.py` 75 / 75、`oversell.py` 8 / 8（错开一小时）。
-  - **Stripe 测试模式复演**：拿到 Stripe 测试 key（P0 外部条件）后，按 `docs/runbook/stripe-test-mode.md` 在 dev 改连接 `stripe-vsmall` 的凭证与 base-url，开关为 1 跑一遍 `payment_flows.py` 的卡类场景与 3DS，再翻成 0 跑一遍。复演前本项记「对 stripe-mock 通过」，不记为达成，见待定 M5-5。
+  - **Stripe 测试模式复演**：拿到 Stripe 测试 key（P0 外部条件）后，按 `docs/runbook/stripe-test-mode.md` 在 dev 改连接 `stripe-vsmall` 的凭证与 base-url，开关为 1 跑一遍 `payment_flows.py` 的卡类场景与 3DS，再翻成 0 跑一遍。（MC 后只跑接入包一遍。）复演前本项记「对 stripe-mock 通过」，不记为达成，见待定 M5-5。
   - **staging 运行一周的观察项**（12/11–12/18 每天看一次，记入 `docs/handoff.md`）：
     1. 支付成功率与切换前一周持平（`pay_transaction` 中 SUCCEEDED 占非放弃尝试的比例）；处理中超过 15 分钟的尝试数为 0。
     2. `shop.spi.calls{spi="payment", outcome!="ok"}` 与 `shop_payment_channel_errors_total` 的日计数不升；`shop_channel_breaker_state{channel=~"stripe|paypal"}` 无打开。
@@ -846,14 +846,14 @@ R6 的「停用包」是降级，不是回退：停用后改走父身份或平�
     5. 对账：`payment.reconcile` 每天跑完，`settlement_diff` 无新增的未解释差异（stripe-mock 下只能看批次跑通；PayPal 对账在 staging 默认关闭，不看）。
     6. 运行时：`spiPlugins` 中 `payment-stripe`、`payment-paypal` 为 UP；JVM 的 metaspace 与线程数在一周内不单调上涨。
     7. 延迟：`createPayment` 与 `confirm` 的 p95 不高于切换前加 100 毫秒。
-    8. 切换演练（周中一次）：有在途支付（一笔停在需要 3DS）与在途退款时把开关翻成 0，完成这两笔；再翻回 1，跑 `payment_flows.py --only L02 --only L03`。全程无重复扣款、无重复退款。
-  - **生产取值**：`docs/handoff.md`「上线前配置」写明 `spi.cutover.payment` 的生产取值与切回步骤。
+    8. 切换演练（周中一次）：有在途支付（一笔停在需要 3DS）与在途退款时把开关翻成 0，完成这两笔；再翻回 1，跑 `payment_flows.py --only L02 --only L03`。全程无重复扣款、无重复退款。（MC 后不再适用：没有开关可翻，staging 只看第 1–7 项）
+  - **生产取值**：`docs/handoff.md`「上线前配置」写明 `spi.cutover.payment` 的生产取值与切回步骤。（MC 后作废：开关已停用、代码不读，没有切回步骤；handoff 该项改为「无需配置」。）
 - **不做**：
   - Stripe Connect 与入驻商家各自的收款账号（二期；本卡只把模型做好，`s1024.vsmall.2c` 配置示例不落地）；
   - 新增支付方式；
   - 改 `RefundEngine`、`DisputeProcessor` 等业务规则；
   - 改 `payment_webhook_inbox` 结构；
-  - 删除旧实现与开关（MC，上线后稳定两周）；
+  - 删除旧实现与开关（MC；原写上线后稳定两周，2026-11-21 用户决定提前，已完成，PR #149）；
   - 改收银台前端（`clientConfig` 的取值不变）。
 - **并行与冲突**：预开发与 M3、M4 并行（只碰新目录）。合并前变基，与 M2、M3 都改 `web/web-hook`（不同控制器）。`modules/payment` 只有本卡在本波次改，但与 A4 改同一批类：A4 必须先合并。根 `pom.xml` 的 `stripe-java.version` 留在 `dependencyManagement` 里，因为旧模块与接入包都用它。
 - **待定**：
@@ -913,7 +913,7 @@ R6 的「停用包」是降级，不是回退：停用后改走父身份或平�
 ## 上线后，不在本次范围
 
 - **AI2 影子模式与首批 L2**、**AI3 限额内的钱与上新**：主计划已定在上线后。AI2 要在 AI1 运行满 30 天后，用真实运行数据出影子期报告；AI3 要在 AI2 稳定运行后。两者都依赖「限额初始值」与律师意见（主计划「需要你处理的事项」）。进入时由总控按本文件同样的格式展开，存为 `docs/plans/platform-spi-wave5b.md`。
-- **MC 渠道旧实现清理**（本文件新增，待总控确认，见 W5-1）：上线后稳定运行两周（不早于 2027-01-18），由总控决定后执行。内容：
+- **MC 渠道旧实现清理**（本文件新增，见 W5-1；原写上线后稳定两周，总控决定改到 12/18 冻结前，2026-11-21 用户决定再提前到当天，**已完成**，见本节末「执行结果」）。内容：
   - 删除 `channel/channel-{messaging,logistics,tax,payment}-legacy` 四个模块、`channel-open` 的 `infrastructure/legacy` 包、五个 `spi.cutover.*` 开关（迁移脚本把它们置为已删除，不删行）、`@LegacyImpl` 与各 `*CutoverRouter`；
   - 旧接口改名或删除；
   - 外部后台改登记新 webhook 路径后，下线旧路径。
@@ -927,3 +927,5 @@ R6 的「停用包」是降级，不是回退：停用后改走父身份或平�
   ```
 
   另外，ArchUnit 规则「平台类不引用 `com.stripe..`、`jakarta.mail..`」通过。M1 的 JavaMail 计数为 0 还取决于 M1-1 采用方案 A。
+
+  > **执行结果（2026-11-21，PR #149，设计变更 platform-spi #891–#896）**：用户 2026-11-21 决定不等 staging 一周、立即做（见 W5-1）。M1–M4 按总控决定没有建旧模块与开关，所以 MC 只清理支付：删除 `channel/channel-payment-legacy`、`@LegacyImpl`、`PaymentCutoverConsistencyCheck`，`PaymentCutoverRouter` 改为 `PaymentProviderRegistry`；开关 `spi.cutover.payment` 由 `V202612229406` 标已停用（不删行、enabled 保持 1，回退到 MC 之前的镜像时仍走接入包）。与本节的差异：`domain.PaymentProvider` 是模块内部端口，保留不改名；旧 webhook 路径按 W5-9 保留为别名，不下线。验收：上面三条命令（stripe-java、angus、jakarta.mail）与 `grep -c 'com.stripe:stripe-java' app/target/dependency-tree.txt`、`unzip -l app/target/shop-app.jar | grep -c 'BOOT-INF/lib/stripe-java'` 均为 0；ArchUnit「平台类不引用 `com.stripe..`」去掉 legacy 豁免后通过；删除与保留的测试清单见 platform-spi #895。

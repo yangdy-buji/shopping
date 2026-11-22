@@ -78,11 +78,16 @@
 - JDK HttpClient 指定 `HTTP_1_1`：dev / 测试指向明文模拟服务，默认 HTTP_2 会发 h2c 升级（模拟服务目前忽略升级头，Next.js 这类服务会断连，见 web-buyer #590）
 
 ## 平台 SPI 计划 M5：支付迁成接入包（设计变更 platform-spi #840–#851）
-- 渠道实现不在本模块了：新实现是两个接入包 `plugins/shop-plugin-payment-stripe`、`plugins/shop-plugin-payment-paypal`（契约 `spi/shop-spi-payment`），旧实现搬到 `channel/channel-payment-legacy`（包 `infrastructure.legacy`，bean 带 `domain.LegacyImpl`）。本模块不再依赖 stripe-java 与 RestClient；上面各节提到的 `infrastructure.Stripe*` / `PayPal*` 类现在在旧模块与包里。
-- 本模块是平台侧编排层：`application.PaymentCutoverRouter`（每次读开关 `spi.cutover.payment`：1 走 `PaymentSpiAdapter`，0 或没有这一行走旧实现）、`PaymentSpiAdapter`（经 `SpiInvoker` 调包、模型互转、凭证不齐时调用前报 UNAVAILABLE、补拉截断与渠道错误指标在这里打）、`PaymentErrorTranslator`（`SpiException` → 现有错误码，先判 notSent）、`PaymentConnectionResolver`（站点身份 `shop.biz.site-identity`、身份允许的提供方、连接）、`PaymentCutoverConsistencyCheck`（旧配置与默认连接的密钥须相同，非 local / test 不一致启动失败）。收件箱、保留期任务仍在这里。
+- 渠道实现不在本模块了：新实现是两个接入包 `plugins/shop-plugin-payment-stripe`、`plugins/shop-plugin-payment-paypal`（契约 `spi/shop-spi-payment`），旧实现曾搬到 `channel/channel-payment-legacy`，已由 MC 删除（见下节）。本模块不依赖 stripe-java 与 RestClient；上面各节提到的 `infrastructure.Stripe*` / `PayPal*` 类现在只在两个接入包里。
+- 本模块是平台侧编排层：`application.PaymentProviderRegistry`（MC 前名为 `PaymentCutoverRouter`，按 code 取 `PaymentSpiAdapter`）、`PaymentSpiAdapter`（经 `SpiInvoker` 调包、模型互转、凭证不齐时调用前报 UNAVAILABLE、补拉截断与渠道错误指标在这里打）、`PaymentErrorTranslator`（`SpiException` → 现有错误码，先判 notSent）、`PaymentConnectionResolver`（站点身份 `shop.biz.site-identity`、身份允许的提供方、连接）。收件箱、保留期任务仍在这里。
 - 对外接口只加不改：`PaymentWebhookApi.receive(provider, connectionId, headers, body)`（统一入口 `/webhooks/payment/{code}/{connectionId}`）；`domain.PaymentProvider.parseWebhook(connectionId, …)` 缺省忽略连接。
 - 身份允许的提供方过滤在 `isReady` 里（M5-2）；连接写在 `shop.biz.connections`（`stripe-vsmall`、`paypal-vsmall`，凭证引用读旧配置的同一属性），见 `application.yml`。
-- 测试：`PaymentErrorTranslatorTest`、`PaymentCutoverConsistencyCheckTest`、`WebhookInboxRetentionJobTest`；app `com.yuanyuan.spi.cutover` 下的线格式对比与切换测试。
-- 切回旧实现见 `docs/runbook/incidents.md`「支付切回旧实现」。
+- 测试：`PaymentErrorTranslatorTest`、`WebhookInboxRetentionJobTest`；app `com.yuanyuan.spi.payment` 下的接入包集成测试（MC 前在 `com.yuanyuan.spi.cutover`）。
+- 接入包异常的处理见 `docs/runbook/incidents.md`「支付接入包异常」（MC 起没有一键切回）。
 - 连接落单（PR ②，#852–#855）：表 `payment_connection_binding`（本模块，`infrastructure.PaymentConnectionBindingMapper`、`application.PaymentConnectionBindings`）记渠道对象 → 连接；新建支付 / 钱包订单 / Customer 按站点身份的配置选连接后写绑定并在结果里返回 `connectionId`，之后的确认、查询、取消、退款、拒付按绑定定连接（退款回到原连接，不按当前身份配置重新路由），查不到用默认连接；对账与补拉逐个连接调用。`ChannelPaymentApi.connectionOf` 给 payment 写单据副本。开关迁移 `V202612229309` 预置为 1。
+
+## 平台 SPI 计划 MC：删除旧实现（设计变更 platform-spi #891–#896，2026-11-21 用户决定提前）
+- 删除模块 `channel/channel-payment-legacy`（stripe-java 不再在平台 classpath 上）、`domain.LegacyImpl`、`application.PaymentCutoverConsistencyCheck`；`PaymentCutoverRouter` 改为 `PaymentProviderRegistry`（不读开关，只剩接入包；启动时仍为 stripe、paypal 建运行时熔断）。
+- 开关 `spi.cutover.payment`：迁移 `V202612229406` 只把说明改为已停用，行保留、enabled 保持 1（回退到 MC 之前的镜像时仍走接入包），代码不再读取。
+- `domain.PaymentProvider` 保留为模块内部端口（唯一实现 `PaymentSpiAdapter`）；配置 `shop.channel.stripe.*`、`shop.channel.paypal.*`、`shop.channel.breaker.*` 保留（连接的取值来源与运行时熔断配置）；旧 webhook 路径 `/webhooks/stripe`、`/webhooks/paypal` 仍是默认连接的别名（W5-9）。
 
