@@ -169,7 +169,7 @@
 - **验收**：CJ 采购单在缺省 5% 上限下不再停在 PRICE_ABOVE_MAX（集成测试）；运费超出容差仍拦截（测试）；人工供应商（不支持预询价）行为不变（现有测试全过）；接入包 TCK 通过；合并部署 dev 后 `python3 -u scripts/demo/platform-spi/supply_cj.py --fast-label`（不再临时调上限）通过，结果写进 handoff。
 - **细化与差异**：platform-spi #348、#349。
 
-### S9 索赔与资金对账（已完成，PR #PRNO9）
+### S9 索赔与资金对账（已完成，PR #153）
 
 > **用户 2026-11-21 决定**：S9-2 不等会计，按预付账款入账（充值借 `SUPPLIER_PREPAID`、贷银行存款，已在 S9 实现；采购付款借 `DROPSHIP_COGS`、贷 `SUPPLIER_PREPAID` 在 S7，PR #150）；S9-3 CJ 索赔时限做成参数 `supply.claim.submit-within`（缺省 30 天，待 CJ 账号到位后确认），外部服务一律对 cj-mock，标「待账号到位后复演」。实现与卡的差异见 `docs/design-changes/platform-spi.md` #904–#913（契约只加缺省方法、未升 1.1，待总控确认）。
 

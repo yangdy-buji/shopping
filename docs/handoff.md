@@ -59,6 +59,7 @@
 - **dev 待补跑（不依赖账号）**：`iteration-5/paypal.py`、`iteration-3.py` 在 M5 合并后未在 dev 复跑（OTP 限频）；MC 合并后随支付演示一起补（归档：M5；MC dev 核对见下条）。
 - **MC 清理支付旧实现**（2026-11-21，PR #149，设计变更 platform-spi #891–#896）：用户 2026-11-21 决定不等 staging 一周（依据 dev `fc5d320` 上 payment 54 / 54、gap 75 / 75、reverse 46 / 46；上线前出问题用回退 PR 或热修）。删除 `channel/channel-payment-legacy`、`@LegacyImpl`、`PaymentCutoverConsistencyCheck`，`PaymentCutoverRouter` 改为 `PaymentProviderRegistry`；开关 `spi.cutover.payment` 由迁移 `V202612229406` 标已停用（不删行、enabled 保持 1）。依赖树与 `shop-app.jar` 中 stripe-java 为 0，只在 `/app/plugins/payment-stripe-*/lib/`。runbook「支付切回旧实现」改为「支付接入包异常」。**dev 核对（`84bdb9b`，2026-11-22）**：web 启动日志 `payment-stripe`、`payment-paypal` active；镜像里 stripe-java 只在 `/app/plugins/payment-stripe-*/lib/`（`/app` 其余位置 0 个）；`scripts/demo/e2e/payment_flows.py --fast-label` **54 / 54**（日志 `~/.cache/shop-spi/logs/mc-payment_flows-84bdb9b.log`）。未在 dev 复跑：`iteration-5/paypal.py`、`iteration-3.py`、gap / reverse（OTP 限频，随下一次演示补）。
 - **S7 dev 核对**（PR #150，合并后做）：开关关时直发单只暂存 → 打开 `settlement.dropship-cost` → 补记 → 凭证 = 采购单实付、试算平衡（脚本 `~/.cache/shop-spi/tmp/S7/devcheck_s7.py`）；dev 上开关打开后保留为 1。
+- **S9 待 CJ 沙箱账号到位后复演**（PR #153，platform-spi #913）：索赔创建（`disputes/create` 字段、refundType）、DISPUTE 推送状态写法、余额流水 `wallet/billingHistory` 的路径与字段（现按 cj-mock 约定）；CJ 索赔时限与证据要求（登录 CJ 政策页确认后改 `supply.claim.submit-within`，现缺省 P30D）。复演前只记「对 cj-mock 通过」。
 
 ### staging 观察项（12/11–12/17 每天看一次，记在这里）
 
@@ -116,6 +117,7 @@
 | 价格「护栏设置」全局「触发需审批」、`product.review.require-different-reviewer` | 打开、true | 改价与发品审核须另一人；`selection.listing` 也依赖后者 | 三节 P1 |
 | `trade.zero-pay.daily-limit` | 3（按运营需要调整） | 零元单每账号每业务日上限 | 三节 P1 |
 | `settlement.dropship-cost` | **1**（迁移缺省 0，生产缺省未改） | 直发成本入账（S7）：打开后包裹出库即出 COGS 凭证；打开后若有暂存（打开前已发货的直发单）调一次 `POST /api/admin/v1/settlement/dropship-costs/backfill` 补记；上线前录入 CJ 钱包期初余额（借 SUPPLIER_PREPAID、贷期初权益，财务）；会计复核科目（非阻塞） | S7，platform-spi #897–#903 |
+| `supply.claims`、`supply.wallet-recon` | **1**（迁移缺省 0） | 供应商索赔提交跟踪、余额流水对账与水位告警（S9）；`supply.claim.submit-within` 按 CJ 政策确认后的时限改（缺省 P30D）；财务角色已有 `supply:finance` | S9，platform-spi #904–#913 |
 | `analytics.shortlink`、`analytics.attribution`、`analytics.survey` | 1 | 上线即可打开，不涉及第三方 | K1、K3 |
 | `analytics.touchpoint` | 律师确认前 **0** | 律师确认「第一方触点按退出制」并补好隐私政策披露后再开 | K1，三节 P1 |
 | `analytics.posthog`、`analytics.posthog.browser` | 律师确认前 **0** | PostHog 账号与 secrets 到位、律师确认披露 PostHog 后打开；`analytics.posthog.replay` 不开 | K2，三节 P1 |
