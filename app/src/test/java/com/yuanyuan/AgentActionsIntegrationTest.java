@@ -214,20 +214,25 @@ class AgentActionsIntegrationTest {
 
     @Test
     void everyActionHasCodeLimitsRollbackAndSkill() {
-        Set<String> ai1 = Set.of(
-                "cs.classify",
-                "cs.reply.order-status",
-                "cs.reply.general",
-                "review.moderate",
-                "review.reply",
-                "supply.claim.submit");
-        Map<String, String> levels = Map.of(
-                "cs.classify", "L2",
-                "cs.reply.order-status", "L1",
-                "cs.reply.general", "L1",
-                "review.moderate", "L1",
-                "review.reply", "L1",
-                "supply.claim.submit", "L1");
+        // AI1 三批与动作 21 的起始级别（与迁移一致）；豁免（用户 2026-11-22 批准，#594）：perDay 豁免 L0 与金额类限额动作，技能豁免规则动作（不调 AI）
+        Map<String, String> levels = Map.ofEntries(
+                Map.entry("cs.classify", "L2"),
+                Map.entry("cs.reply.order-status", "L1"),
+                Map.entry("cs.reply.general", "L1"),
+                Map.entry("review.moderate", "L1"),
+                Map.entry("review.reply", "L1"),
+                Map.entry("pricing.follow-cost", "L1"),
+                Map.entry("supply.exception.retry", "L1"),
+                Map.entry("supply.exception.switch-source", "L1"),
+                Map.entry("recon.explain", "L2"),
+                Map.entry("patrol.finding", "L0"),
+                Map.entry("aftersale.logistics-remedy", "L1"),
+                Map.entry("dispute.evidence.prepare", "L1"),
+                Map.entry("promotion.plan", "L0"),
+                Map.entry("supply.claim.submit", "L1"));
+        Set<String> ai1 = levels.keySet();
+        Set<String> perDayExempt = Set.of("patrol.finding", "promotion.plan", "aftersale.logistics-remedy");
+        Set<String> skillExempt = Set.of("pricing.follow-cost", "aftersale.logistics-remedy");
         List<ActionRegistry.ActionDefinition> defs = registry.list();
         assertThat(defs).extracting(ActionRegistry.ActionDefinition::code).containsAll(ai1);
         for (ActionRegistry.ActionDefinition d : defs) {
@@ -238,10 +243,14 @@ class AgentActionsIntegrationTest {
                     .as(d.code() + " 回滚方式与风险四问一致")
                     .isEqualTo(!d.risk().irreversible());
             if (ai1.contains(d.code())) {
-                assertThat(d.limitKeys()).as(d.code() + " 限额键").containsKey("perDay");
-                assertThat(AgentSkill.forAction(d.code()))
-                        .as(d.code() + " 有技能与评测样例")
-                        .isPresent();
+                if (!perDayExempt.contains(d.code())) {
+                    assertThat(d.limitKeys()).as(d.code() + " 限额键").containsKey("perDay");
+                }
+                if (!skillExempt.contains(d.code())) {
+                    assertThat(AgentSkill.forAction(d.code()))
+                            .as(d.code() + " 有技能与评测样例")
+                            .isPresent();
+                }
                 assertThat(jdbc.sql(
                                         "SELECT level FROM agt_action_policy WHERE action_code = ? AND biz_code = 'self.vsmall.2c'")
                                 .param(d.code())
