@@ -14,7 +14,10 @@ public enum SettlementError implements ErrorCode {
     /** 事件先于其前置凭证到达（如 OrderShipped 早于 OrderPaid 的凭证）：消费失败，由事件发布登记重试。 */
     SETTLE_EVENT_OUT_OF_ORDER(ErrorCategory.CONFLICT, "The prerequisite ledger entry is not recorded yet."),
     /** 退款冲减超过该子单已入账的合同负债与收入：消费失败告警，人工处理。 */
-    SETTLE_REFUND_EXCEEDS_BOOKED(ErrorCategory.INTERNAL, "The refund exceeds the booked revenue for this order.");
+    SETTLE_REFUND_EXCEEDS_BOOKED(ErrorCategory.INTERNAL, "The refund exceeds the booked revenue for this order."),
+    // ---- 平台 SPI S7（platform-spi #901） ----
+    /** 直发成本入账开关 settlement.dropship-cost 关闭时调用补记：先打开开关。 */
+    SETTLE_DROPSHIP_COST_DISABLED(ErrorCategory.CONFLICT, "Dropship cost posting is turned off.");
 
     private final ErrorCategory category;
     private final String message;

@@ -17956,6 +17956,36 @@
         ]
       }
     },
+    "/api/admin/v1/settlement/dropship-costs/backfill": {
+      "post": {
+        "operationId": "settlementDropshipCostBackfill",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DropshipBackfillRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DropshipBackfillResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "补记直发成本（开关打开前暂存的包裹成本与索赔结果按暂存出凭证：借 DROPSHIP_COGS 贷 SUPPLIER_PREPAID / PURCHASE_PAYABLE；幂等；理由必填，记审计）",
+        "tags": [
+          "admin-settlement"
+        ]
+      }
+    },
     "/api/admin/v1/settlement/ledger/balances": {
       "get": {
         "operationId": "balances",
@@ -26729,6 +26759,43 @@
           },
           "remark": {
             "type": "string"
+          }
+        }
+      },
+      "DropshipBackfillRequest": {
+        "type": "object",
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "DropshipBackfillResponse": {
+        "type": "object",
+        "properties": {
+          "claimsPosted": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "deliveries": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "journals": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "packagesPosted": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pendingPackages": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

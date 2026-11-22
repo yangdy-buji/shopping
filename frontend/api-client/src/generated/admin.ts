@@ -7121,6 +7121,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/settlement/dropship-costs/backfill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 补记直发成本（开关打开前暂存的包裹成本与索赔结果按暂存出凭证：借 DROPSHIP_COGS 贷 SUPPLIER_PREPAID / PURCHASE_PAYABLE；幂等；理由必填，记审计） */
+        post: operations["settlementDropshipCostBackfill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/settlement/ledger/balances": {
         parameters: {
             query?: never;
@@ -10399,6 +10416,23 @@ export interface components {
         DisputeUpdateRequest: {
             assigneeId?: string;
             remark?: string;
+        };
+        DropshipBackfillRequest: {
+            /** Format: date-time */
+            asOf?: string;
+            reason?: string;
+        };
+        DropshipBackfillResponse: {
+            /** Format: int32 */
+            claimsPosted?: number;
+            /** Format: int32 */
+            deliveries?: number;
+            /** Format: int32 */
+            journals?: number;
+            /** Format: int32 */
+            packagesPosted?: number;
+            /** Format: int64 */
+            pendingPackages?: number;
         };
         EnrollRequest: {
             enrollToken: string;
@@ -27271,6 +27305,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["StaffSession"];
+                };
+            };
+        };
+    };
+    settlementDropshipCostBackfill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DropshipBackfillRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DropshipBackfillResponse"];
                 };
             };
         };

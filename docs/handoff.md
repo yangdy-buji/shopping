@@ -20,7 +20,7 @@
 | 波次 2 运行时 | 6 / 6 | R1–R6 |
 | M 渠道迁移 | 6 / 6 | M1–M5、MC 已完成（MC：PR #149，2026-11-21 用户决定不等 staging 一周，删除支付旧实现与开关） |
 | K 流量分析 | 4 / 4 | K1–K4 |
-| S 供应链 | 8 / 10 | S1、S2、S3、S4、S5、S6、S8、S10；**S7、S9 未开始** |
+| S 供应链 | 9 / 10 | S1、S2、S3、S4、S5、S6、S7、S8、S10；**S9 进行中** |
 | X 智能选品 | 4 / 4 | X1–X4 |
 | G 引流 | 5 / 5 | G1、G1b、G2、G3、G4 |
 | N AI 底座 | 4 / 4 | N1、N2、AGW（选品与引流接入动作网关）、N3 |
@@ -58,7 +58,7 @@
 - **波次末四个演示（2026-11-21，dev，日志 `~/.cache/shop-spi/logs/wave-end/`）**：`fc5d320`（AGW 合并后）上 `gap_flows.py --fast-label` **75 / 75**、`reverse_flows.py --fast-label` **46 / 46**、`payment_flows.py --fast-label` **54 / 54**；`a85ef04` 上 `oversell.py` **8 / 8**（该脚本不接受 `--fast-label`；门禁重段并行时 dev 后台接口 30 秒超时两次，改为经 `scripts/lib/gate-lock-wait.sh` 取门禁锁后跑，门禁会让行）。
 - **dev 待补跑（不依赖账号）**：`iteration-5/paypal.py`、`iteration-3.py` 在 M5 合并后未在 dev 复跑（OTP 限频）；MC 合并后随支付演示一起补（归档：M5；MC dev 核对见下条）。
 - **MC 清理支付旧实现**（2026-11-21，PR #149，设计变更 platform-spi #891–#896）：用户 2026-11-21 决定不等 staging 一周（依据 dev `fc5d320` 上 payment 54 / 54、gap 75 / 75、reverse 46 / 46；上线前出问题用回退 PR 或热修）。删除 `channel/channel-payment-legacy`、`@LegacyImpl`、`PaymentCutoverConsistencyCheck`，`PaymentCutoverRouter` 改为 `PaymentProviderRegistry`；开关 `spi.cutover.payment` 由迁移 `V202612229406` 标已停用（不删行、enabled 保持 1）。依赖树与 `shop-app.jar` 中 stripe-java 为 0，只在 `/app/plugins/payment-stripe-*/lib/`。runbook「支付切回旧实现」改为「支付接入包异常」。**dev 核对（`84bdb9b`，2026-11-22）**：web 启动日志 `payment-stripe`、`payment-paypal` active；镜像里 stripe-java 只在 `/app/plugins/payment-stripe-*/lib/`（`/app` 其余位置 0 个）；`scripts/demo/e2e/payment_flows.py --fast-label` **54 / 54**（日志 `~/.cache/shop-spi/logs/mc-payment_flows-84bdb9b.log`）。未在 dev 复跑：`iteration-5/paypal.py`、`iteration-3.py`、gap / reverse（OTP 限频，随下一次演示补）。
-- **S7 合并且会计答复后**：打开 `settlement.dropship-cost` 前在 dev 补记一次并核对试算平衡，结果写这里（wave3 S7 卡）。
+- **S7 dev 核对**（PR #150，合并后做）：开关关时直发单只暂存 → 打开 `settlement.dropship-cost` → 补记 → 凭证 = 采购单实付、试算平衡（脚本 `~/.cache/shop-spi/tmp/S7/devcheck_s7.py`）；dev 上开关打开后保留为 1。
 
 ### staging 观察项（12/11–12/17 每天看一次，记在这里）
 
@@ -115,6 +115,7 @@
 | `payment.reconcile` | 1 | 拿到真实 key 后打开日对账 | 四节 |
 | 价格「护栏设置」全局「触发需审批」、`product.review.require-different-reviewer` | 打开、true | 改价与发品审核须另一人；`selection.listing` 也依赖后者 | 三节 P1 |
 | `trade.zero-pay.daily-limit` | 3（按运营需要调整） | 零元单每账号每业务日上限 | 三节 P1 |
+| `settlement.dropship-cost` | **1**（迁移缺省 0，生产缺省未改） | 直发成本入账（S7）：打开后包裹出库即出 COGS 凭证；打开后若有暂存（打开前已发货的直发单）调一次 `POST /api/admin/v1/settlement/dropship-costs/backfill` 补记；上线前录入 CJ 钱包期初余额（借 SUPPLIER_PREPAID、贷期初权益，财务）；会计复核科目（非阻塞） | S7，platform-spi #897–#903 |
 | `analytics.shortlink`、`analytics.attribution`、`analytics.survey` | 1 | 上线即可打开，不涉及第三方 | K1、K3 |
 | `analytics.touchpoint` | 律师确认前 **0** | 律师确认「第一方触点按退出制」并补好隐私政策披露后再开 | K1，三节 P1 |
 | `analytics.posthog`、`analytics.posthog.browser` | 律师确认前 **0** | PostHog 账号与 secrets 到位、律师确认披露 PostHog 后打开；`analytics.posthog.replay` 不开 | K2，三节 P1 |
@@ -182,7 +183,7 @@
 ### 平台 SPI 波次 4 的用户与外部待办（2026-11-19）
 
 - 已决定：聚合发布服务 Ayrshare 主用、Zernio 备用（上线前两周试用对比）；AI 标准档改 Sonnet；发品协议也受「须另一人复核」开关约束；AI 动作与选品参数按推荐起步值。
-- 待你处理：①律师：货源图片能否用于社媒（推荐默认只许站内）、AI 客服回复是否需标明 AI 生成（确认前一律人工批准后发出）；②会计：CJ 预充值按预付账款入账；③CJ 沙箱 1 个、正式账号 2 个（预发、生产）；④登录 CJ 政策页确认索赔时限（系统先按 30 天兜底提醒）；⑤申请 Meta、TikTok 开发者应用；⑥开通 Ayrshare（与 Zernio 试用）。
+- 待你处理：①律师：货源图片能否用于社媒（推荐默认只许站内）、AI 客服回复是否需标明 AI 生成（确认前一律人工批准后发出）；②会计（**复核，非阻塞**）：用户 2026-11-21 决定按主流做法先落地（S7：直发按采购单实际成本个别计价、发货时借 DROPSHIP_COGS；CJ 预充值记 SUPPLIER_PREPAID；索赔应收 SUPPLIER_CLAIM_RECEIVABLE），上线前请会计复核，改科目只改常量；③CJ 沙箱 1 个、正式账号 2 个（预发、生产）；④登录 CJ 政策页确认索赔时限（系统先按 30 天兜底提醒）；⑤申请 Meta、TikTok 开发者应用；⑥开通 Ayrshare（与 Zernio 试用）。
 - 详见 `docs/plans/platform-spi-wave4.md` 开头「总控决定」。
 
 ### 运维待办（2026-11-10 新增）

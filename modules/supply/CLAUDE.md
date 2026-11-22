@@ -38,7 +38,7 @@
 `allowedDependencies = {"config :: api", "inventory :: api"}`（S6 去掉预留的 aftersale：履约 → 供应链、售后 → 履约已有，再依赖售后会成环；索赔监听只订阅售后事件）；Maven 依赖 shop-spi-supply、shop-spi-runtime、inventory。不依赖履约（S3-1），不引用任何包（plugin / testplugin）的类（ArchUnit）。
 
 ## 发布的事件（`events.supply`）
-SupplierStockChanged、SupplierCostChanged、SupplierProductDelisted、PurchaseOrderAccepted、PurchaseOrderFailed、PurchaseOrderDelayed（sla-check）、PurchaseOrderCancelResolved、SupplierShipmentCreated、SupplierShipmentDelivered、SupplierCostIncurred、SupplierClaimSettled（S9）、SourceProductImported（G1，登记带图时）。
+SupplierStockChanged、SupplierCostChanged、SupplierProductDelisted、PurchaseOrderAccepted、PurchaseOrderFailed、PurchaseOrderDelayed（sla-check）、PurchaseOrderCancelResolved、SupplierShipmentCreated、SupplierShipmentDelivered、SupplierCostIncurred（S7 起带供应商 paymentMode，结算据此选贷方科目）、SupplierClaimSettled（S9）、SourceProductImported（G1，登记带图时）。
 
 ## 归属的表
 `db/table-owners.yml`（supply）：supply_supplier、supply_connection、supply_source_product、supply_source_variant、supply_cost_history、supply_source_stock、supply_sku_binding、supply_purchase_order、supply_purchase_order_line、supply_po_call、supply_supplier_order、supply_shipment、supply_claim、supply_wallet_txn、supply_inbox、supply_sync_cursor、supply_exception、supply_category_mapping、supply_carrier_mapping、supply_cancel_request（V202612229312）。开关与参数在 config 的 V202612229313。
