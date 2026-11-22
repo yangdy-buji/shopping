@@ -10,7 +10,7 @@
 
 任务状态以 [`docs/plans/platform-spi-master.md`](plans/platform-spi-master.md) 各任务标题的「已完成」标记为准；设计变更 `docs/design-changes/platform-spi.md`；bmf 的改动见 `~/works/bmf/CHANGELOG.md`。
 
-**已完成 58 / 58**（范围：SPI 与业务身份、波次 2、M 泳道、网关、K / S / X / G 子系统、N1–N3、AI1）。2026-11-22 收尾：货源契约升 1.1（`WALLET_STATEMENT`，用户批准改两条断言，#914）、AI1 动作 21 `supply.claim.submit` 接入（#915–#917），同一 PR：
+**已完成 58 / 58**（范围：SPI 与业务身份、波次 2、M 泳道、网关、K / S / X / G 子系统、N1–N3、AI1）。2026-11-22 收尾：货源契约升 1.1（`WALLET_STATEMENT`，用户批准改两条断言，#914）、AI1 动作 21 `supply.claim.submit` 接入（#915–#917），同一 PR #157：
 
 | 泳道 | 完成 / 总数 | 任务 |
 | --- | --- | --- |
