@@ -36,7 +36,7 @@ UAT E19：状态只在内存时，每次部署重建容器都会清空，渠道�
 - 落盘内容：access token、订单、capture、退款、授权、争议、`PayPal-Request-Id` 幂等记录、webhook 事件（补拉用）、Transaction Search 明细、“下一笔退款结果”设定、付款人序号。不落盘：webhook 签名用的 transmission 记录与最近投递记录（签名密钥重启即换，旧事件本来就无法再验签）。
 - 写入时机：每个非 GET 请求处理完、每次生成 webhook 事件后防抖 200 ms 写一次；收到 SIGTERM / SIGINT 关闭时再写一次。写入是原子的：先写同目录的 `state.json.tmp-<pid>`，再 `rename` 覆盖。
 - 读回：启动时读取并把订单里的 capture / authorization 重新指向同一对象（否则退款后 `GET /v2/checkout/orders/:id` 里的 capture 状态不跟着变）。文件损坏时改名为 `state.json.corrupt-<时间戳>` 留存，以空状态启动，不会反复崩溃重启。
-- compose：dev 与 staging 共用 `compose.yaml`，命名卷按项目隔离（`shop_paypal-mock-data`、`shop-staging_paypal-mock-data`）；`scripts/dev-reset.sh`（`down --volumes`）会一并清空。生产不启动本服务。
+- compose：dev 与 staging 共用 `compose.yaml`，命名卷按项目隔离（dev 的模拟服务 2026-11-22 起在 vs 上：`shop-mocks_paypal-mock-data`；staging 在 vs 上：`shop-staging_paypal-mock-data`；本机旧卷 `shop_paypal-mock-data` 留作回退）；`scripts/dev-reset.sh`（`down --volumes`）会一并清空。生产不启动本服务。
 - 清空模拟数据：`docker compose stop paypal-mock && docker compose rm -f paypal-mock && docker volume rm shop_paypal-mock-data`，再按部署脚本启动（会让之前的 PayPal 交易在对账里变成 LOCAL_ONLY，属预期）。
 
 ## PayPal 接口（子集）

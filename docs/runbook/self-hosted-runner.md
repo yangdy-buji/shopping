@@ -1,14 +1,14 @@
 # dev 自托管 runner（开发机本机 Docker）
 
-一期 AWS 就绪前，dev 与 staging 都运行在开发机的 Docker（Colima）上，按 compose 项目隔离：
+一期 AWS 就绪前，dev 运行在开发机的 Docker（Colima）上；2026-11-22 起（用户决定，platform-spi #920）dev 的九个模拟服务与 staging 整套在服务器 vs 上（[vs-server.md](vs-server.md)）：
 
-| 环境 | compose 项目 | 端口（买家站 / 管理后台） | 部署 |
-| --- | --- | --- | --- |
-| dev | `shop` | 8000 / 8001 | 合并到 main 后 `deploy-dev` 工作流自动部署 |
-| staging | `shop-staging` | 9000 / 9001 | 每周四 18:00 UTC `deploy-staging` 工作流发布 main；也可手动触发并指定提交 |
+| 环境 | compose 项目 | 在哪台机器 | 端口（买家站 / 管理后台） | 部署 |
+| --- | --- | --- | --- | --- |
+| dev | `shop` | 开发机（模拟服务在 vs 的 `shop-mocks`） | 8000 / 8001 | 合并到 main 后 `deploy-dev` 工作流自动部署 |
+| staging | `shop-staging` | vs | http://vs.tail49dd3b.ts.net:9000 / 9001 | 每周四 18:00 UTC `deploy-staging` 工作流发布 main；也可手动触发并指定提交 |
 
-两个工作流都在这台机器的自托管 runner 上执行 `scripts/deploy-dev-local.sh`（staging 时 `DEPLOY_ENV=staging`），自动完成构建、迁移、重启与冒烟。
-两套环境同时运行约占 5.5 GiB 内存（Colima 分配 8 GiB）。可观测性与告警（`OBS=1`，lgtm + alloy 约 1.3 GiB）dev 与 staging 都可启动，按需开启（迭代 4 起优先在 staging 做实，见 docs/runbook/alerting.md）。工作流默认不带 `OBS=1`：已启动的 lgtm / alloy 不会被普通部署停止。
+两个工作流都在开发机的自托管 runner 上执行：dev 跑 `scripts/deploy-dev-local.sh`（模拟服务经 `MOCKS_DOCKER_HOST=ssh://vs-ts` 在 vs 上构建与启动），staging 跑 `scripts/deploy-remote.sh staging deploy`（把提交推到 vs 的 `~/shop-deploy/staging`，经 ssh 在 vs 上执行部署脚本）。runner 的非交互环境须能 `ssh -o BatchMode=yes vs-ts`。
+开发机只剩 dev（约 4 GiB，Colima 分配 12 GiB）。可观测性与告警（`OBS=1`，lgtm + alloy 约 1.3 GiB）dev 与 staging 都可启动，按需开启（迭代 4 起优先在 staging 做实，见 docs/runbook/alerting.md）。工作流默认不带 `OBS=1`：已启动的 lgtm / alloy 不会被普通部署停止。
 
 | 项 | 值 |
 | --- | --- |
@@ -42,12 +42,13 @@ GitHub 上查看：仓库 Settings → Actions → Runners；或 `gh api repos/v
   现在排队中的部署匹配不到该模式，持锁中的部署能匹配到，两边都是“先取锁、再干活”，不会互等。
 - 部署卡在等锁且确认没有门禁在跑：`cat /tmp/shop-spi-gate.lock/pid` 看持锁进程，确认它已不存在或不是门禁后 `rm -rf /tmp/shop-spi-gate.lock`。
 - 没有门禁的机器（如生产主机）上锁目录不存在，部署立即取到锁；`scripts/deploy-prod.sh` 不取此锁。
-- 构建期暂停 staging（platform-spi #387）：部署 dev 时，镜像构建前暂停正在运行的 `shop-staging-*` 容器，构建结束（含失败退出）立即 `docker start` 恢复，staging 只在构建的几分钟内不可用。原因：构建峰值内存大，staging 全套（约 3.6G）在跑时即使持有门禁锁也会 OOM（2026-11-19 两次 exit 137）。`PAUSE_STAGING_DURING_BUILD=0` 关闭；部署 staging 时不暂停 dev。
+- 构建期暂停 staging（platform-spi #387）：部署 dev 时，镜像构建前暂停正在运行的 `shop-staging-*` 容器，构建结束（含失败退出）立即 `docker start` 恢复，staging 只在构建的几分钟内不可用。原因：构建峰值内存大，staging 全套（约 3.6G）在跑时即使持有门禁锁也会 OOM（2026-11-19 两次 exit 137）。`PAUSE_STAGING_DURING_BUILD=0` 关闭；部署 staging 时不暂停 dev。2026-11-22 staging 迁到 vs 后开发机上没有运行中的 staging，这一步（与门禁包装脚本的停 / 启 staging）是空操作。
+- staging 部署在 vs 上取 vs 自己的门禁锁（vs 上没有门禁，立即取到），不取开发机的锁：远端构建不占开发机内存。
 
 ## 前提
 
 - Colima 在运行（`colima status`）；runner 服务继承安装时的 PATH（`~/actions-runner-shopping/.path`），需包含 docker 所在目录。
-- 本机 8000、8001 端口留给 dev 网关，9000、9001 留给 staging 网关。
+- 本机 8000、8001 端口留给 dev 网关；127.0.0.1:12111–12119 是到 vs 的模拟服务端口转发（launchd `com.yuanyuan.shop-mocks-tunnel`）。vs 宕机时的回退见 [vs-server.md](vs-server.md)「回退」。
 - 机器休眠或关机期间的合并不会部署，开机后可在 Actions 页面对 `deploy-dev` 点 “Re-run”，或手动执行 `scripts/deploy-dev-local.sh`。
 
 ## 生产 runner（另一台主机）
@@ -56,7 +57,7 @@ GitHub 上查看：仓库 Settings → Actions → Runners；或 `gh api repos/v
 
 ## 安全约束
 
-- 只给私有仓库使用；只有 `deploy-dev`、`deploy-staging` 工作流使用 `dev-local` 标签，触发条件只有 push 到 main、定时与手动触发，不在 pull_request 上运行（避免未评审的代码在本机执行）。
+- 只给私有仓库使用；只有 `deploy-dev`、`deploy-staging`、`staging-synthetic` 工作流使用 `dev-local` 标签，触发条件只有 push 到 main、定时与手动触发，不在 pull_request 上运行（避免未评审的代码在本机执行）。
 - 工作流不使用任何密钥；外部服务仍只用沙箱或测试模式。
 
 ## 升级与重装

@@ -6,6 +6,16 @@
 
 > 仓库已从 yangdy-buji/shopping 迁到 **voyageseekllc/shopping**（remote `github`），PR 编号从 #1 重新开始。下文 PR 号都标明仓库：旧仓库写“旧 #135”，新仓库写“新 #1”。
 
+## dev 模拟服务与 staging 迁到 vs（2026-11-22，platform-spi #920）
+
+用户决定把 dev 的九个模拟服务（compose 项目 `shop-mocks`）与 staging 整套迁到服务器 vs（Tailscale 名 `vs.tail49dd3b.ts.net`，ssh 别名 `vs-ts`），运维、地址与回退见 [`docs/runbook/vs-server.md`](runbook/vs-server.md)。
+
+- **staging 地址**：买家站 http://vs.tail49dd3b.ts.net:9000、管理后台 :9001；版本记录在 vs 的 `~/.config/yuanyuan/staging.releases`（开发机上的同名文件停在 4f83eecd）。staging 的运维脚本经 `scripts/deploy-remote.sh staging run|exec …` 在 vs 上执行。
+- **dev 的模拟服务**：后端经 `http://vs.tail49dd3b.ts.net:121xx` 访问；开发机浏览器与脚本经 launchd 端口转发仍用 `localhost:12111–12119`。迁移后 paypal-mock 状态保留（迁移到合并部署之间新产生的 dev PayPal 模拟交易不在 vs 上，对账可能出现 LOCAL_ONLY），其余模拟服务状态重置。
+- **回退**：vs 宕机时 `deploy/launchd/install-mocks-tunnel.sh --remove` 后 `echo MOCKS_HOST=local >> ~/.config/yuanyuan/dev.local.env` 再部署 dev。
+- **留作回退、待删**：开发机的 `shop-staging_*` 五个卷与停用的 `shop-staging-*` 容器、`shop_paypal-mock-data` 卷——staging 在 vs 上稳定两周（2026-12-06）后由总控确认删除。
+- **需要用户留意**：`~/.ssh/config` 的别名 `vs` 指向局域网 IP（DHCP），自动化一律用 `vs-ts`；建议给 vs 做 DHCP 保留或把 `vs` 也改成 Tailscale 名。staging.secrets 里的 `PASSPORT_REDIRECT_URI` / `PASSPORT_POST_LOGOUT_REDIRECT_URI` 仍是 localhost（当前 LOCAL 模式不用）；staging 切 Passport 时改成 vs 地址并在 Passport 登记。
+
 ## 平台 SPI 计划进度（`docs/plans/platform-spi-master.md`）
 
 任务状态以 [`docs/plans/platform-spi-master.md`](plans/platform-spi-master.md) 各任务标题的「已完成」标记为准；设计变更 `docs/design-changes/platform-spi.md`；bmf 的改动见 `~/works/bmf/CHANGELOG.md`。
@@ -186,7 +196,7 @@
 | P2 | **Turnstile** 生产 site key | 已接好、默认关闭。建议上线即开，风控升级为挑战需要它 |
 | P2 | **旧仓库处理** | yangdy-buji/shopping 保留只读（remote `github-old`），是否归档或删除由你决定 |
 | P2 | **Spotlight 排除仓库目录** | 系统设置里排除 `/Users/admin/works/shopping`，构建期间索引占 CPU 与磁盘 |
-| P2 | **Colima 容量** | 16GB 主机给 12GB，再加会挤压宿主。2026-11-14 Colima 意外停机重启后配置变成 8GB（dev 后端重启、门禁超时），2026-11-15 已改回 12GB（重启前协调了同机其他会话，zc-db 需手动启动，Testcontainers 残留不恢复）。跑门禁时先停 staging，或换机器 |
+| P2 | **Colima 容量** | 2026-11-22 起 staging 与 dev 模拟服务迁到 vs（platform-spi #920），开发机只剩 dev 与门禁。16GB 主机给 12GB，再加会挤压宿主。2026-11-14 Colima 意外停机重启后配置变成 8GB（dev 后端重启、门禁超时），2026-11-15 已改回 12GB（重启前协调了同机其他会话，zc-db 需手动启动，Testcontainers 残留不恢复）。跑门禁时先停 staging，或换机器 |
 | P3 | 值班名单与 P1 电话通道、GA4 ID、MinIO 异地备份、银行对账单来源、第三方渗透与无障碍审计、首批类目与运费模板 | 上线前后按需。告警目前只发邮件（可达已实测），建议接 PagerDuty 或 Opsgenie 免费档 |
 
 其他提醒：Google Drive 的 `vsllc/mailbox.md` 存有 SMTP 凭据，建议删除或限制访问；生产密钥迁到生产主机后删除本机 `~/.config/yuanyuan/prod.secrets`。
@@ -240,7 +250,8 @@
 - **提交**：仓库 voyageseekllc/shopping，提交邮箱 founder@voyageseekllc.com。
 - **CMS 发布即失效**：部署后应看到 `shop_buyer_revalidate_total{outcome="ok"}` 随发布增长；仍有 failed 时查两端 `BUYER_REVALIDATE_SECRET` 是否一致与 `shop.buyer-web.internal-url`（5-#592）。
 - **Flyway 版本号全局领号**：2026-11-18 起用 `~/.cache/shop-spi/claim-migration.sh`（platform-spi #91），主计划「编号段」表的 Flyway 列作废。
-- **部署与门禁互斥**：dev / staging 部署全程取本机门禁锁 `/tmp/shop-spi-gate.lock`（platform-spi #92，`docs/runbook/self-hosted-runner.md`「与本机门禁互斥」）。
+- **部署与门禁互斥**：dev 部署全程取本机门禁锁 `/tmp/shop-spi-gate.lock`（platform-spi #92，`docs/runbook/self-hosted-runner.md`「与本机门禁互斥」）；staging 在 vs 上部署，取 vs 自己的锁（platform-spi #920）。
+- **模拟服务与 staging 在 vs 上**（platform-spi #920）：本机 `docker compose up -d` 只起依赖，模拟服务挂 profile `mocks`；本机全套要 `--profile app --profile mocks`。dev 部署不要手动 compose up `shop-mocks`，同样只经部署脚本；单独重启用 `ssh vs-ts docker restart shop-mocks-<名>-1`。
 - **新包**：照 `plugins/CLAUDE.md`「如何新建一个包」，必须有一个继承 `PackageTck` 的 `*TckTest`；带可选能力的契约在 `shop-spi-tck` 写 `<契约>Tck`；真实接入包另加一条从 zip 加载的集成用例（R5）。第一个业务包若挂在子身份上并实现 PickInstructionExt，bmf「找到即停」会让该身份的场景与平台实现都不执行（#264）。
 - **本机直接跑 jar**（`java -jar app/target/shop-app.jar`）：先 `scripts/collect-plugins.sh target/plugins` 并设 `SHOP_PLUGINS_DIR` 指向该目录，否则没有 SMTP 等接入包、配置启用的场景包起不来（#267；镜像与 compose 部署不受影响）。
 - **开关缓存**：后台改开关后 worker 约 30 秒才读到新值，改完紧接着手动执行任务会按旧值跑，等半分钟再执行。
