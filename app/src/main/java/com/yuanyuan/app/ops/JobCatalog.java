@@ -108,6 +108,10 @@ class JobCatalog {
             "supply.webhook-health", // 只重新登记回调与开工单（未结工单去重）
             "supply.stock-pull", // 想立刻补拉库存；游标按热度分层，同步按请求号幂等
             "supply.sla-check", // 工单与延迟事件按未结工单去重
+            "supply.claim-sync", // 平台 SPI S9：状态只前进、结算事件只发一次
+            "supply.claim-deadline", // 同一索赔只开一张截止工单
+            "supply.wallet-statement", // 流水按 (连接, 流水号) upsert，差异按唯一键
+            "supply.wallet-watermark", // 工单按未结去重，恢复后自动关闭
             "fulfillment.supplier-handoff", // 平台 SPI S6：行锁内复核 + 供应链按发货单号幂等建采购单
             "fulfillment.dropship-delivery-check", // 平台 SPI S8：签收轨迹写入幂等（同一状态不重复推进），待办只在为空时置
             "user.staff-reconcile", // 员工对账（变更 5-#785）：Passport 侧改完想立刻生效；applyMember 幂等

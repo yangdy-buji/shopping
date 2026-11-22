@@ -623,6 +623,27 @@ export function createMockServer(options = {}) {
         return ok(pay(body));
       case 'GET shopping/pay/getBalance':
         return ok({ amount: money(state.wallet.balance), noWithdrawalAmount: '0.00', freezeAmount: '0.00' });
+      case 'GET wallet/billingHistory': {
+        // 余额流水（平台 SPI S9）：字段为假设，待 CJ 沙箱实测核对
+        const from = Number(q.get('startTime') ?? 0);
+        const to = Number(q.get('endTime') ?? Date.now() + DAY_MS);
+        const pageNum = Math.max(1, Number(q.get('pageNum') ?? 1));
+        const pageSize = Math.min(200, Math.max(1, Number(q.get('pageSize') ?? 50)));
+        const rows = state.wallet.txns.filter((t) => {
+          const at = Date.parse(t.at);
+          return at >= from && at < to;
+        });
+        const list = rows.slice((pageNum - 1) * pageSize, pageNum * pageSize).map((t) => ({
+          id: t.id,
+          type: t.type,
+          amount: t.amount,
+          balance: t.balance ?? null,
+          createTime: t.at,
+          orderId: t.orderId ?? '',
+          disputeId: t.disputeId ?? '',
+        }));
+        return ok({ list, total: rows.length, pageNum, pageSize });
+      }
       case 'GET logistic/trackInfo':
         return ok(trackInfo(q.getAll('trackNumber')));
       case 'POST logistic/getOrderTrackHistory':
@@ -686,6 +707,39 @@ export function createMockServer(options = {}) {
         state.wallet.txns.push({ id: rid('TXN'), type: 'ADJUST', amount: money(body.balance), at: nowIso() });
       }
       return [200, { balance: money(state.wallet.balance), txns: state.wallet.txns }];
+    }
+    if (req.method === 'POST' && p === '/_mock/wallet/txns') {
+      // 追加或按 id 替换一条流水（S9 对账测试造差异）；不改余额，除非 applyBalance = true
+      const t = {
+        id: String(body?.id ?? rid('TXN')),
+        type: String(body?.type ?? 'ADJUST'),
+        amount: money(Number(body?.amount ?? 0)),
+        orderId: body?.orderId ?? '',
+        disputeId: body?.disputeId ?? '',
+        at: body?.at ?? nowIso(),
+      };
+      const i = state.wallet.txns.findIndex((x) => x.id === t.id);
+      if (i >= 0) state.wallet.txns[i] = { ...state.wallet.txns[i], ...t };
+      else state.wallet.txns.push(t);
+      if (body?.applyBalance) state.wallet.balance = Number(money(state.wallet.balance + Number(t.amount)));
+      return [200, { txn: t, balance: money(state.wallet.balance) }];
+    }
+    {
+      const dm = p.match(/^\/_mock\/disputes\/([^/]+)\/resolve$/);
+      if (req.method === 'POST' && dm) {
+        // 运营在 CJ 侧处理纠纷（S9 索赔跟踪测试）：status = APPROVED / REJECTED / COMPLETED；退款退回余额并记 DISPUTE_REFUND 流水
+        let d = state.disputes.get(dm[1]);
+        if (!d) d = [...state.disputes.values()].find((x) => x.businessDisputeId === dm[1]);
+        if (!d) return [404, { error: 'dispute not found' }];
+        d.status = String(body?.status ?? 'COMPLETED');
+        if (body?.refundAmount != null) {
+          d.refundAmount = money(Number(body.refundAmount));
+          state.wallet.balance = Number(money(state.wallet.balance + Number(body.refundAmount)));
+          state.wallet.txns.push({ id: rid('TXN'), type: 'DISPUTE_REFUND', amount: d.refundAmount, orderId: d.orderId, disputeId: d.disputeId, at: nowIso() });
+        }
+        d.updateDate = nowIso();
+        return [200, { dispute: publicDispute(d) }];
+      }
     }
     if (req.method === 'POST' && p === '/_mock/faults') {
       const f = { kind: String(body?.kind ?? ''), path: body?.path ?? '', remaining: Number(body?.count ?? 1), delayMs: Number(body?.delayMs ?? 30000) };

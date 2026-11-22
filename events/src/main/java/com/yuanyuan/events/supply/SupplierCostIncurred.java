@@ -10,6 +10,8 @@ import java.util.List;
  * 采购单实际成本（受理时）。消费方：结算（S7，直发订单按采购单实际成本个别计价结转）。bizNo = poNo。
  *
  * @param lines 订单行、offer、平台件数与平台每件实际成本（货源单价 × pack_qty）
+ * @param paymentMode 供应商的付款方式（{@code supply_supplier.payment_mode}：PREPAID_WALLET / PAY_PER_ORDER / CREDIT_TERMS / OFFLINE）；
+ *     结算据此选贷方科目（预充值冲减 SUPPLIER_PREPAID，其余记 PURCHASE_PAYABLE）。S7 追加（platform-spi #900），旧事件为空
  */
 public record SupplierCostIncurred(
         String eventId,
@@ -22,6 +24,7 @@ public record SupplierCostIncurred(
         long supplierId,
         Money actualTotal,
         List<Line> lines,
+        String paymentMode,
         String bizCode)
         implements DomainEvent, BizCoded {
 

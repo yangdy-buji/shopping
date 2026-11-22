@@ -38,7 +38,7 @@
 `allowedDependencies = {"config :: api", "inventory :: api"}`（S6 去掉预留的 aftersale：履约 → 供应链、售后 → 履约已有，再依赖售后会成环；索赔监听只订阅售后事件）；Maven 依赖 shop-spi-supply、shop-spi-runtime、inventory。不依赖履约（S3-1），不引用任何包（plugin / testplugin）的类（ArchUnit）。
 
 ## 发布的事件（`events.supply`）
-SupplierStockChanged、SupplierCostChanged、SupplierProductDelisted、PurchaseOrderAccepted、PurchaseOrderFailed、PurchaseOrderDelayed（sla-check）、PurchaseOrderCancelResolved、SupplierShipmentCreated、SupplierShipmentDelivered、SupplierCostIncurred、SupplierClaimSettled（S9）、SourceProductImported（G1，登记带图时）。
+SupplierStockChanged、SupplierCostChanged、SupplierProductDelisted、PurchaseOrderAccepted、PurchaseOrderFailed、PurchaseOrderDelayed（sla-check）、PurchaseOrderCancelResolved、SupplierShipmentCreated、SupplierShipmentDelivered、SupplierCostIncurred（S7 起带供应商 paymentMode，结算据此选贷方科目）、SupplierClaimSettled（S9）、SourceProductImported（G1，登记带图时）。
 
 ## 归属的表
 `db/table-owners.yml`（supply）：supply_supplier、supply_connection、supply_source_product、supply_source_variant、supply_cost_history、supply_source_stock、supply_sku_binding、supply_purchase_order、supply_purchase_order_line、supply_po_call、supply_supplier_order、supply_shipment、supply_claim、supply_wallet_txn、supply_inbox、supply_sync_cursor、supply_exception、supply_category_mapping、supply_carrier_mapping、supply_cancel_request（V202612229312）。开关与参数在 config 的 V202612229313。
@@ -72,3 +72,13 @@ SupplierStockChanged、SupplierCostChanged、SupplierProductDelisted、PurchaseO
 - 工单类型 `SupplyExceptionApi.COST_PAUSED`（对象 `REF_VARIANT` = 货源变体 id，原因 COST_UP）：由商品模块调用 `reportCostPause` 开单（在调用方事务里，详情 ≤ 500 字）；RETRY → `SourceHold.release`（清除暂停、立即按 `supply_source_stock` 最近值重算，来源键 `release:<工单 id>:<版本>`）；CLOSE 保留暂停；`BindingApi.bind`（upsert）清除暂停。
 - 调用方新增：product（`reportCostPause`）。
 - 测试：app `SupplierOfferSyncIntegrationTest`。
+
+## 平台 SPI 计划 S9：索赔与资金对账（2026-11-21，变更 platform-spi #904–#913）
+- 契约：`PaymentPort.statement(ctx, from, to, cursor)` 缺省方法（抛 UNSUPPORTED），`WalletStatement` / `WalletTxn` / `WalletTxnType`；契约版本仍 1.0、没有新能力枚举（加枚举与升版本要改现有断言，待总控确认，#904）。只对声明 WALLET_BALANCE 的连接调用，UNSUPPORTED 即跳过
+- `api/SupplyClaimApi`（`application/ClaimService`）：草稿提交（可赔上限 = 所选行采购实付，超出不调包）、取消、回复、线下登记；`application/ClaimTracker`：ClaimUpdated 只推进状态，`syncDue`（getClaim）、`deadlineCheck`；结算时发一次 `SupplierClaimSettled`（REFUND_TO_BALANCE / RECEIVABLE / RESHIP / REJECTED）
+- `api/SupplyFinanceApi`（`application/WalletService`）：流水同步（新 RECHARGE 发 `SupplierWalletToppedUp`）、对账（`domain/WalletRecon`，差异 PENDING_NEXT_DAY → OPEN + RECON_DIFF 工单 → AUTO_CLOSED / 人工 RESOLVED、IGNORED）、水位（WALLET_LOW / WALLET_IDLE，gauge `shop.supply.wallet.*`、`shop.supply.recon.open_diffs`）；WalletChanged 只记快照
+- `application/SupplyTodoCounts`（TodoCountApi）：SUPPLY_CLAIM_PENDING、SUPPLY_RECON_DIFF、SUPPLY_WALLET_LOW
+- 表：`supply_recon_diff`、`supply_wallet_snapshot`（V202612229416，`supply_claim` 补提交与跟踪列）；开关 `supply.claims`、`supply.wallet-recon`，参数 `supply.claim.submit-within`（P30D，CJ 实际时限待确认）、`supply.wallet.low-days`、`supply.wallet.idle-alert-days`（V202612229417）
+- 定时任务：`supply.claim-sync`（每小时第 23 分）、`supply.claim-deadline`（洛杉矶 05:10）、`supply.wallet-statement`（洛杉矶 04:20）、`supply.wallet-watermark`（每小时第 41 分），均可手动执行
+- 调用方：web-admin `SupplyClaimAdminController`（supply:operate）、`SupplyFinanceAdminController`（supply:finance）
+- 测试：`domain/ClaimProgressTest`、`domain/WalletReconcilerTest`；app `CjSupplierFlowIntegrationTest`（索赔、截止、流水对账、水位）、`DropshipFulfillmentIntegrationTest` Order 10（线下索赔）

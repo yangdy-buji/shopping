@@ -7121,6 +7121,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/settlement/dropship-costs/backfill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 补记直发成本（开关打开前暂存的包裹成本与索赔结果按暂存出凭证：借 DROPSHIP_COGS 贷 SUPPLIER_PREPAID / PURCHASE_PAYABLE；幂等；理由必填，记审计） */
+        post: operations["settlementDropshipCostBackfill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/settlement/ledger/balances": {
         parameters: {
             query?: never;
@@ -7584,6 +7601,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/supply/claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 供应商索赔列表（状态筛选；按提交截止排序） */
+        get: operations["supplyClaims"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/claims/{claimNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 索赔详情 */
+        get: operations["supplyClaim"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/claims/{claimNo}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 取消索赔（草稿直接取消；已提交的向供应商撤回） */
+        post: operations["supplyCancelClaim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/claims/{claimNo}/offline-result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 线下索赔登记结果（供应商没有索赔端口；同意时金额不超过采购实付） */
+        post: operations["supplyRecordOfflineClaim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/claims/{claimNo}/reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 回复供应商追问或申诉（说明不得含买家个人信息） */
+        post: operations["supplyReplyClaim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/claims/{claimNo}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 提交给供应商（金额不超过所选行采购实付与供应商可赔上限；没有索赔端口的供应商 409 SUP_CLAIM_UNSUPPORTED，改为线下登记） */
+        post: operations["supplySubmitClaim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/supply/delivery-issues": {
         parameters: {
             query?: never;
@@ -7697,6 +7816,57 @@ export interface paths {
         put?: never;
         /** 处理：重试 / 换源（只对未受理的采购单）/ 关闭并说明（人工拦截工单须给拦截结果） */
         post: operations["supplyResolveException"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/finance/recon-diffs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 余额流水对账差异（缺省未结：待次日复核与未处理） */
+        get: operations["supplyReconDiffs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/finance/recon-diffs/{diffId}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 标记对账差异已解决或忽略（说明必填，同时关闭工单） */
+        post: operations["supplyResolveReconDiff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/supply/finance/wallets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 供应商余额概览（最新余额、近 7 天日均扣款、水位、可用天数、未结差异） */
+        get: operations["supplyWallets"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10399,6 +10569,23 @@ export interface components {
         DisputeUpdateRequest: {
             assigneeId?: string;
             remark?: string;
+        };
+        DropshipBackfillRequest: {
+            /** Format: date-time */
+            asOf?: string;
+            reason?: string;
+        };
+        DropshipBackfillResponse: {
+            /** Format: int32 */
+            claimsPosted?: number;
+            /** Format: int32 */
+            deliveries?: number;
+            /** Format: int32 */
+            journals?: number;
+            /** Format: int32 */
+            packagesPosted?: number;
+            /** Format: int64 */
+            pendingPackages?: number;
         };
         EnrollRequest: {
             enrollToken: string;
@@ -14901,6 +15088,59 @@ export interface components {
             /** Format: int32 */
             page?: number;
         };
+        SupClaim: {
+            aftersaleNo?: string;
+            claimNo?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            deadlineAt?: string;
+            extClaimId?: string;
+            extStatus?: string;
+            lines?: components["schemas"]["SupClaimLine"][];
+            maxAmount?: components["schemas"]["SupMoney"];
+            offline?: boolean;
+            orderNo?: string;
+            poNo?: string;
+            providerCode?: string;
+            reasonCode?: string;
+            requestedAmount?: components["schemas"]["SupMoney"];
+            settledAmount?: components["schemas"]["SupMoney"];
+            /** Format: date-time */
+            settledAt?: string;
+            settlementType?: string;
+            status?: string;
+            /** Format: date-time */
+            submittedAt?: string;
+            supplierId?: string;
+            supplierName?: string;
+            supportsClaims?: boolean;
+            type?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        SupClaimLine: {
+            itemId?: string;
+            lineNo?: string;
+            /** Format: int32 */
+            quantity?: number;
+        };
+        SupClaimOfflineRequest: {
+            amount?: string;
+            approved?: boolean;
+            note?: string;
+        };
+        SupClaimReplyRequest: {
+            evidenceUrls?: string[];
+            message?: string;
+        };
+        SupClaimSubmitRequest: {
+            amount?: string;
+            description?: string;
+            evidenceUrls?: string[];
+            reasonCode?: string;
+            type?: string;
+        };
         SupConnectionHealth: {
             callStats?: components["schemas"]["SupCallStats"];
             connectionId?: string;
@@ -15154,6 +15394,33 @@ export interface components {
             supplierId?: string;
             supplierName?: string;
         };
+        SupReconDiff: {
+            actual?: components["schemas"]["SupMoney"];
+            /** Format: date */
+            businessDay?: string;
+            connectionId?: string;
+            /** Format: date */
+            detectedOn?: string;
+            diffType?: string;
+            expected?: components["schemas"]["SupMoney"];
+            id?: string;
+            note?: string;
+            refId?: string;
+            refType?: string;
+            /** Format: date-time */
+            resolvedAt?: string;
+            resolvedBy?: string;
+            status?: string;
+            supplierId?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        SupReconResolveRequest: {
+            note?: string;
+            outcome?: string;
+            /** Format: int32 */
+            version?: number;
+        };
         SupSourceProductRequest: {
             extCategoryId?: string;
             extProductId?: string;
@@ -15245,6 +15512,23 @@ export interface components {
             postalCode?: string;
             state?: string;
             timezone?: string;
+        };
+        SupWallet: {
+            available?: components["schemas"]["SupMoney"];
+            avgDailySpend?: components["schemas"]["SupMoney"];
+            connectionId?: string;
+            daysLeft?: number;
+            frozen?: components["schemas"]["SupMoney"];
+            /** Format: date-time */
+            lastPaymentAt?: string;
+            low?: boolean;
+            lowWatermark?: components["schemas"]["SupMoney"];
+            /** Format: date-time */
+            observedAt?: string;
+            /** Format: int64 */
+            openDiffs?: number;
+            supplierId?: string;
+            supplierName?: string;
         };
         SupWarehouseOption: {
             code?: string;
@@ -27275,6 +27559,30 @@ export interface operations {
             };
         };
     };
+    settlementDropshipCostBackfill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DropshipBackfillRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DropshipBackfillResponse"];
+                };
+            };
+        };
+    };
     balances: {
         parameters: {
             query?: {
@@ -28021,6 +28329,159 @@ export interface operations {
             };
         };
     };
+    supplyClaims: {
+        parameters: {
+            query?: {
+                status?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupClaim"][];
+                };
+            };
+        };
+    };
+    supplyClaim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                claimNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupClaim"];
+                };
+            };
+        };
+    };
+    supplyCancelClaim: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                claimNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupClaim"];
+                };
+            };
+        };
+    };
+    supplyRecordOfflineClaim: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                claimNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupClaimOfflineRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupClaim"];
+                };
+            };
+        };
+    };
+    supplyReplyClaim: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                claimNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupClaimReplyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupClaim"];
+                };
+            };
+        };
+    };
+    supplySubmitClaim: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                claimNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupClaimSubmitRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupClaim"];
+                };
+            };
+        };
+    };
     supplyDeliveryIssues: {
         parameters: {
             query?: {
@@ -28194,6 +28655,78 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SupException"];
+                };
+            };
+        };
+    };
+    supplyReconDiffs: {
+        parameters: {
+            query?: {
+                status?: string;
+                connectionId?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupReconDiff"][];
+                };
+            };
+        };
+    };
+    supplyResolveReconDiff: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                diffId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupReconResolveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupReconDiff"];
+                };
+            };
+        };
+    };
+    supplyWallets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SupWallet"][];
                 };
             };
         };

@@ -61,6 +61,8 @@ final class TodoCatalog {
             new Entry("STOCK_LOW", "OPS", "库存预警", List.of(Permissions.INVENTORY_ADJUST), "/inventory"),
             // 自营 COGS：在库但没有入库成本的 offer，出库按 0 记成本（变更 iteration-4 #400）
             new Entry("STOCK_COST_MISSING", "OPS", "库存缺成本", List.of(Permissions.INVENTORY_ADJUST), "/inventory"),
+            // 供应链索赔：待提交的索赔草稿（平台 SPI 计划 S9；分组沿用固定的五组，见 platform-spi #910）
+            new Entry("SUPPLY_CLAIM_PENDING", "OPS", "供应商索赔待提交", List.of(Permissions.SUPPLY_OPERATE), "/supply/claims"),
             // 智能选品：有授权合同的热度来源 30 天内到期（平台 SPI 计划 X1）
             new Entry(
                     "SELECTION_CONTRACT_EXPIRING",
@@ -166,6 +168,18 @@ final class TodoCatalog {
                     List.of(Permissions.FULFILLMENT_SHIP),
                     "/fulfillment/shipping"),
             // 资金与对账
+            new Entry(
+                    "SUPPLY_RECON_DIFF",
+                    "FINANCE",
+                    "供应商余额对账差异",
+                    List.of(Permissions.SUPPLY_FINANCE),
+                    "/supply/wallet-recon"),
+            new Entry(
+                    "SUPPLY_WALLET_LOW",
+                    "FINANCE",
+                    "供应商余额低于水位",
+                    List.of(Permissions.SUPPLY_FINANCE),
+                    "/supply/wallet-recon"),
             new Entry(
                     "RECONCILE_DIFF_OPEN",
                     "FINANCE",

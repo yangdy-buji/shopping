@@ -419,7 +419,9 @@
   - **S6-4 处理器挂载方式。** SPI 规范页把「自营直发的履约处理」举例为业务包 `shop-biz-<身份>`，但直发处理器要调用供应链 api 与履约内部的建单逻辑，按 R5 的门禁业务包不能依赖平台模块。推荐它留在履约模块、作为挂在 `dropship.self.vsmall.2c` 上的平台默认实现；SPI 规范页的例子相应改为「入驻商家的下单校验」之类的纯计算定制。
   - **S6-5 直发退货入仓目标**（见 S1-3；总控 2026-11-18 决定放在本卡）：改动范围加 `modules/aftersale` 选目标仓一处——目标仓是 SUPPLIER 虚拟仓时改用平台仓（卖家默认仓）；验收加一条集成测试：直发订单退货入仓落到平台仓。
 
-### S7 成本入账
+### S7 成本入账（已完成，PR #150）
+
+> **用户 2026-11-21 决定**：不等会计，按卡内推荐落地（S7-1 单列 `DROPSHIP_COGS`；按采购单实际成本个别计价、发货时确认；预充值记 `SUPPLIER_PREPAID`；索赔应收 `SUPPLIER_CLAIM_RECEIVABLE`），「答复后」部分一并做；上线前建议会计复核。实现与卡的差异见 `docs/design-changes/platform-spi.md` #897–#903。
 
 - **目标**：直发订单发货后按采购单实际成本结转销售成本，索赔赔付入账，账本试算平衡。
 - **前置**：S3；**会计答复**（主计划「需要你处理的事项 → 会计」：直发订单按采购单实际成本个别计价是否可行；CJ 预充值的记账方式）。
@@ -624,7 +626,7 @@
 | S6-2 | S6 | `OrderAddressChanged` 不带地址 | 在 `updateReceiver` 里同步调用供应链，新增 failReason `SUPPLIER_SUBMITTED` |
 | S6-3 | S6 | `AftersaleRefunded` 无原因码 | 供应链经 `AftersaleQueryApi` 取原因 |
 | S6-4 | S6 | 直发处理器不能做成业务包 | 留在履约模块，挂在 `dropship.self.vsmall.2c` 上 |
-| S7-1 | S7 | 直发成本科目是否单列 | 单列 `DROPSHIP_COGS`，按会计答复调整 |
+| S7-1 | S7 | 直发成本科目是否单列 | 单列 `DROPSHIP_COGS`（用户 2026-11-21 决定，已实现） |
 | N1-1 | N1 | 预算与审计在 N1 就要，但 agent 模块 N2 才建 | N1 建 `modules/agent` 的 AI 部分 |
 | N1-2 | N1 | 评审页 A9 要统一外部服务预算 | 本卡只做 AI；统一计量单开一张卡 |
 | N1-3 | N1 | 默认模型 | 重任务 `claude-opus-5-5`、轻任务 `claude-haiku-5-5`，放 sys_config |

@@ -57,6 +57,7 @@ class AftersaleClaimListener {
     private final ConsumedEventGuard guard;
     private final IdGenerator ids;
     private final Clock clock;
+    private final SupplySettings settings;
 
     AftersaleClaimListener(
             PurchaseOrderRepository pos,
@@ -64,7 +65,9 @@ class AftersaleClaimListener {
             SupplyExceptions exceptions,
             ConsumedEventGuard guard,
             IdGenerator ids,
-            Clock clock) {
+            Clock clock,
+            SupplySettings settings) {
+        this.settings = settings;
         this.pos = pos;
         this.claims = claims;
         this.exceptions = exceptions;
@@ -132,6 +135,8 @@ class AftersaleClaimListener {
                         p.currency()),
                 clock.instant());
         if (created) {
+            // 提交截止（S9）：草稿建立（售后完成）+ supply.claim.submit-within
+            claims.fillDeadlines(settings.claimSubmitWithin().toSeconds());
             exceptions.open(p.supplierId(), CLAIM_PENDING, REF_CLAIM, aftersaleNo, reasonCode, "po " + p.poNo());
             log.info("supplier claim drafted: aftersale={} po={} reason={}", aftersaleNo, p.poNo(), reasonCode);
         }

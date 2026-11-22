@@ -30,10 +30,14 @@ import com.yuanyuan.spi.supply.SupplierProvider;
 import com.yuanyuan.spi.supply.SupplyProfileValidator;
 import com.yuanyuan.spi.supply.SupplyReasons;
 import com.yuanyuan.spi.supply.VerifiedMessage;
+import com.yuanyuan.spi.supply.WalletStatement;
+import com.yuanyuan.spi.supply.WalletTxn;
 import com.yuanyuan.spi.supply.WebhookPort;
 import com.yuanyuan.spi.tck.ContractSpec;
 import com.yuanyuan.spi.tck.PackageTck;
 import com.yuanyuan.spi.tck.payment.TckCallContexts;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -62,6 +66,7 @@ import org.junit.jupiter.api.TestInstance;
  *   <li>webhook：验签与解析对同一报文稳定（dedupKey 相同），错签名 → INVALID_REQUEST（WEBHOOK_SIGNATURE_INVALID）
  *   <li>{@link AdapterState} 超 4 KB 被拒（请求非法）；收货地址的 toString 不含个人信息
  *   <li>声明 FREIGHT_QUOTE：报价的 optionCode 能作为物流方式下单；待付款视图给出的成本合计等于应付（S3c）
+ *   <li>余额流水（S9，platform-spi #904）：支持 {@code statement} 的包分页能取完、同一流水的 extTxnId 在两次查询间稳定；不支持的抛 UNSUPPORTED
  * </ul>
  *
  * <p>做不到的钩子（如人工供应商没法模拟 429）返回 {@link Optional#empty()}：对应用例以 JUnit Assumptions 跳过（报告里是 skipped，并在
@@ -500,6 +505,84 @@ public abstract class SupplierProviderTck extends PackageTck {
         PaymentOutcome again = payment.orElseThrow().pay(ctx(), awaiting.ref(), awaiting.payable(), key);
         assertThat(first.result()).isIn(PaymentOutcome.Result.PAID, PaymentOutcome.Result.PENDING);
         assertThat(again).as("same key, same payment").isEqualTo(first);
+    }
+
+    /** 余额流水最多翻几页（防止游标不前进导致死循环）。 */
+    protected static final int MAX_STATEMENT_PAGES = 50;
+
+    /** 取完 [from, to) 的全部流水；不支持返回 null。 */
+    private List<WalletTxn> statementAll(PaymentPort payment, Instant from, Instant to) {
+        List<WalletTxn> all = new ArrayList<>();
+        String cursor = null;
+        for (int page = 0; page < MAX_STATEMENT_PAGES; page++) {
+            WalletStatement st;
+            try {
+                st = payment.statement(ctx(), from, to, cursor);
+            } catch (SpiException e) {
+                if (e.kind() == SpiException.Kind.UNSUPPORTED) {
+                    return null;
+                }
+                throw e;
+            }
+            assertThat(st).as("statement page").isNotNull();
+            all.addAll(st.txns());
+            if (st.nextCursor() == null) {
+                return all;
+            }
+            assertThat(st.nextCursor()).as("cursor must advance").isNotEqualTo(cursor);
+            cursor = st.nextCursor();
+        }
+        fail("statement paging did not end within " + MAX_STATEMENT_PAGES + " pages");
+        return all;
+    }
+
+    @Test
+    public void walletStatementPagingEnds() {
+        Optional<PaymentPort> payment = provider().payment();
+        if (payment.isEmpty() || !declares(SupplierCapability.WALLET_BALANCE)) {
+            skip("no wallet");
+            return;
+        }
+        Instant now = Instant.now(ctx().clock());
+        List<WalletTxn> all = statementAll(payment.orElseThrow(), now.minus(Duration.ofDays(30)), now.plusSeconds(60));
+        if (all == null) {
+            skip("statement not supported");
+            return;
+        }
+        for (WalletTxn t : all) {
+            assertThat(t.eventTime()).as("txn %s inside window", t.extTxnId()).isBefore(now.plusSeconds(61));
+        }
+    }
+
+    @Test
+    public void walletStatementIdsAreStable() {
+        Optional<PaymentPort> payment = provider().payment();
+        if (payment.isEmpty() || !declares(SupplierCapability.WALLET_BALANCE)) {
+            skip("no wallet");
+            return;
+        }
+        Instant now = Instant.now(ctx().clock());
+        Instant from = now.minus(Duration.ofDays(30));
+        Instant to = now.plusSeconds(60);
+        List<WalletTxn> first = statementAll(payment.orElseThrow(), from, to);
+        if (first == null) {
+            skip("statement not supported");
+            return;
+        }
+        List<WalletTxn> again = statementAll(payment.orElseThrow(), from, to);
+        Map<String, WalletTxn> a = first.stream().collect(Collectors.toMap(WalletTxn::extTxnId, t -> t, (x, y) -> x));
+        assertThat(a).as("extTxnId unique within a statement").hasSize(first.size());
+        for (WalletTxn t : again) {
+            if (a.containsKey(t.extTxnId())) {
+                assertThat(t.amount())
+                        .as("same txn %s, same amount", t.extTxnId())
+                        .isEqualTo(a.get(t.extTxnId()).amount());
+                assertThat(t.type()).isEqualTo(a.get(t.extTxnId()).type());
+            }
+        }
+        assertThat(again.stream().map(WalletTxn::extTxnId).collect(Collectors.toSet()))
+                .as("second read contains every txn of the first")
+                .containsAll(a.keySet());
     }
 
     @Test

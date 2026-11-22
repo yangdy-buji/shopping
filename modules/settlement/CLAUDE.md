@@ -98,3 +98,12 @@
 ## 平台 SPI 计划 A7（变更 platform-spi #61）
 - 凭证身份优先取事件的 bizCode：PayFlowRecorded、DisputeClosed（父单级）、AftersaleRefunded、PackageShipped、OrderShipped / OrderDelivered / FulfillmentSucceeded 转收入（子单级）；事件为空串（旧事件）时仍按订单号查 `OrderBizCodeQueryApi`
 - ShippingLabelCharged 仍只按订单号查（只有售后单号时按 #47 留空，与事件值不等价）
+
+## 平台 SPI 计划 S7（2026-11-21，直发成本入账，变更 platform-spi #897–#903）
+用户 2026-11-21 决定按主流电商做法落地、不等会计（上线前建议会计复核，改科目只改 `PostingRules` 常量）。
+- 新科目：`DROPSHIP_COGS`（直发销售成本，单列，S7-1）、`SUPPLIER_PREPAID`（供应商预付款，CJ 预充值，S9-2）、`SUPPLIER_CLAIM_RECEIVABLE`（索赔应收）
+- `application/SupplyLedgerListener`（同时实现 `api/SettlementOpsApi`）：订阅 `SupplierCostIncurred`（写 `ledger_supplier_cost`，po_no 唯一）、`PackageShipped`（biz_code `dropship.*` 且行上无库存成本，写 `ledger_dropship_package`）、`SupplierClaimSettled`（写 `ledger_supplier_claim`）。按发货单配对：先 upsert 锁 `ledger_dropship_delivery` 行，再加锁读暂存，后到的一方给每个待配对包裹出凭证 COGS / 包裹号（借 DROPSHIP_COGS，贷 SUPPLIER_PREPAID（payment_mode = PREPAID_WALLET）或 PURCHASE_PAYABLE），金额 `PostingRules.dropshipPackageAmount`（按行累计件数分摊，补齐的包裹吃尾差，合计 = 采购单实付）；来源键 `settlement:dropship-cogs:<包裹号>`。索赔 REFUND_TO_BALANCE / RECEIVABLE 借 SUPPLIER_PREPAID / SUPPLIER_CLAIM_RECEIVABLE、贷 DROPSHIP_COGS（凭证 SUPPLIER_CLAIM / 索赔单号，来源键 `settlement:supplier-claim:<索赔单号>`），RESHIP、REJECTED 不出凭证
+- 开关 `settlement.dropship-cost`（V202612229415，缺省 0）：关闭时只暂存；打开后实时出凭证。打开前的暂存由 `SettlementOpsApi.postPendingDropshipCosts(asOf)` 补出（同一来源键，幂等；开关关闭时 SETTLE_DROPSHIP_COST_DISABLED），调用方 web-admin `DropshipCostAdminController`（`POST /api/admin/v1/settlement/dropship-costs/backfill`，inventory:opening-balance，理由必填，审计 settlement:dropship-cost:backfill）
+- `CogsLedgerListener` 对直发包裹不再打「COGS missing」告警
+- 已知限制：直发退货入平台仓按均价估值（对方 INVENTORY_GAIN_LOSS），DROPSHIP_COGS 不冲回（#903）；钱包付款到发货之间 SUPPLIER_PREPAID 账面高于钱包余额（在途）；充值入账随 S9
+- 测试：`domain/DropshipPostingRulesTest`；app `DropshipFulfillmentIntegrationTest` Order 9（关开关只暂存、打开后补记与实时凭证金额 = 采购单实付、索赔冲减、当日试算平衡）

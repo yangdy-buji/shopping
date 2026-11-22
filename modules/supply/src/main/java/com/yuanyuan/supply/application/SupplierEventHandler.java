@@ -66,6 +66,8 @@ public class SupplierEventHandler {
     private final ApplicationEventPublisher events;
     private final IdGenerator ids;
     private final Clock clock;
+    private final ClaimTracker claimTracker;
+    private final WalletService wallets;
 
     public SupplierEventHandler(
             CatalogRepository catalog,
@@ -78,7 +80,11 @@ public class SupplierEventHandler {
             SupplySettings settings,
             ApplicationEventPublisher events,
             IdGenerator ids,
-            Clock clock) {
+            Clock clock,
+            ClaimTracker claimTracker,
+            WalletService wallets) {
+        this.claimTracker = claimTracker;
+        this.wallets = wallets;
         this.catalog = catalog;
         this.pos = pos;
         this.writer = writer;
@@ -115,8 +121,12 @@ public class SupplierEventHandler {
                 }
                 case SupplierEvent.ProductChanged p -> null;
                 case SupplierEvent.VariantChanged v -> null;
-                case SupplierEvent.ClaimUpdated c -> "claim (S9)";
-                case SupplierEvent.WalletChanged w -> "wallet (S9)";
+                case SupplierEvent.ClaimUpdated c ->
+                    settings.claimsEnabled() ? claimTracker.onClaimUpdated(row.supplierId(), c) : "claims off";
+                case SupplierEvent.WalletChanged w ->
+                    settings.walletReconEnabled()
+                            ? wallets.onWalletChanged(row.supplierId(), row.connectionId(), w)
+                            : "wallet-recon off";
             };
             if (note != null) {
                 notes.add(note);

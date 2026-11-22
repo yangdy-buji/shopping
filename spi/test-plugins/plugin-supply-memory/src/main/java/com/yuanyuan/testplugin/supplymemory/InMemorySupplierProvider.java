@@ -31,9 +31,13 @@ import com.yuanyuan.spi.supply.SupplierProvider;
 import com.yuanyuan.spi.supply.SupplyProfile;
 import com.yuanyuan.spi.supply.SupplyReasons;
 import com.yuanyuan.spi.supply.WalletBalance;
+import com.yuanyuan.spi.supply.WalletStatement;
+import com.yuanyuan.spi.supply.WalletTxn;
+import com.yuanyuan.spi.supply.WalletTxnType;
 import com.yuanyuan.spi.supply.WebhookPort;
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -159,6 +163,9 @@ public class InMemorySupplierProvider implements SupplierProvider {
         final Map<String, PaymentOutcome> payments = new ConcurrentHashMap<>();
         final Map<String, AtomicInteger> faultCounts = new ConcurrentHashMap<>();
         final AtomicInteger seq = new AtomicInteger();
+        /** 余额流水（S9）：建 Store 时一笔初始充值，每次付款一笔扣款。 */
+        final List<WalletTxn> txns = new java.util.concurrent.CopyOnWriteArrayList<>();
+
         Money balance;
     }
 
@@ -166,6 +173,14 @@ public class InMemorySupplierProvider implements SupplierProvider {
         return stores.computeIfAbsent(ctx.connection().connectionId(), k -> {
             Store s = new Store();
             s.balance = Money.usd(ctx.settings().getOrDefault("wallet.balance", "10000"));
+            s.txns.add(new WalletTxn(
+                    "MEMTXN-0",
+                    WalletTxnType.RECHARGE,
+                    s.balance,
+                    s.balance,
+                    ctx.clock().instant(),
+                    "",
+                    ""));
             return s;
         });
     }
@@ -383,6 +398,14 @@ public class InMemorySupplierProvider implements SupplierProvider {
                     }
                     s.balance = s.balance.minus(o.payable);
                     o.status = SupplierOrderStatus.ACCEPTED;
+                    s.txns.add(new WalletTxn(
+                            "MEMTXN-" + s.txns.size(),
+                            WalletTxnType.ORDER_PAYMENT,
+                            o.payable.negate(),
+                            s.balance,
+                            ctx.clock().instant(),
+                            o.id,
+                            ""));
                 }
                 PaymentOutcome paid =
                         new PaymentOutcome(PaymentOutcome.Result.PAID, o.payable, "MEMPAY-" + s.seq.incrementAndGet());
@@ -398,6 +421,21 @@ public class InMemorySupplierProvider implements SupplierProvider {
             synchronized (s) {
                 return new WalletBalance(s.balance, null, ctx.clock().instant());
             }
+        }
+
+        /** 余额流水（S9）：按 [from, to) 过滤，每页 {@code wallet.page-size}（缺省 2）条，游标是下一页起始序号。 */
+        @Override
+        public WalletStatement statement(CallContext ctx, Instant from, Instant to, String cursor) {
+            raise(fault(ctx, "statement"), "statement");
+            Store s = store(ctx);
+            List<WalletTxn> window = s.txns.stream()
+                    .filter(t -> !t.eventTime().isBefore(from) && t.eventTime().isBefore(to))
+                    .toList();
+            int size = Integer.parseInt(ctx.settings().getOrDefault("wallet.page-size", "2"));
+            int start = cursor == null ? 0 : Integer.parseInt(cursor);
+            int end = Math.min(window.size(), start + size);
+            return new WalletStatement(
+                    window.subList(Math.min(start, end), end), end < window.size() ? String.valueOf(end) : null);
         }
     }
 

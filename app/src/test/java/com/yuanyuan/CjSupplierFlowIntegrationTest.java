@@ -6,12 +6,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
+import com.yuanyuan.common.todo.TodoCountApi;
+import com.yuanyuan.common.todo.TodoScope;
 import com.yuanyuan.config.application.DbFeatureFlags;
 import com.yuanyuan.config.application.DbSysConfig;
 import com.yuanyuan.events.supply.PurchaseOrderAccepted;
 import com.yuanyuan.events.supply.PurchaseOrderFailed;
+import com.yuanyuan.events.supply.SupplierClaimSettled;
 import com.yuanyuan.events.supply.SupplierCostIncurred;
 import com.yuanyuan.events.supply.SupplierShipmentCreated;
+import com.yuanyuan.events.supply.SupplierWalletToppedUp;
 import com.yuanyuan.inventory.api.WarehouseAdminApi;
 import com.yuanyuan.spi.runtime.SpiInvoker;
 import com.yuanyuan.spi.runtime.plugin.PackageStatus;
@@ -21,11 +25,18 @@ import com.yuanyuan.supply.api.PurchaseOrderApi.PurchaseOrderView;
 import com.yuanyuan.supply.api.ShipToDto;
 import com.yuanyuan.supply.api.SourceCatalogApi;
 import com.yuanyuan.supply.api.SupplierAdminApi;
+import com.yuanyuan.supply.api.SupplyClaimApi;
+import com.yuanyuan.supply.api.SupplyError;
+import com.yuanyuan.supply.api.SupplyFinanceApi;
 import com.yuanyuan.supply.api.SupplyInboxApi;
+import com.yuanyuan.supply.application.ClaimTracker;
 import com.yuanyuan.supply.application.PoReconciler;
 import com.yuanyuan.supply.application.PurchaseOrderSubmitter;
 import com.yuanyuan.supply.application.SupplyInboxService;
+import com.yuanyuan.supply.application.WalletService;
+import com.yuanyuan.supply.infrastructure.ClaimRepository;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -33,7 +44,9 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -177,6 +190,24 @@ class CjSupplierFlowIntegrationTest {
 
     @Autowired
     SpiInvoker spi;
+
+    @Autowired
+    SupplyClaimApi claimApi;
+
+    @Autowired
+    ClaimTracker claimTracker;
+
+    @Autowired
+    ClaimRepository claimRepo;
+
+    @Autowired
+    WalletService walletService;
+
+    @Autowired
+    SupplyFinanceApi finance;
+
+    @Autowired
+    List<TodoCountApi> todoCounts;
 
     final String tag = UUID.randomUUID().toString().substring(0, 6);
     final AtomicLong seq = new AtomicLong(System.nanoTime() % 1_000_000L * 1000);
@@ -587,6 +618,247 @@ class CjSupplierFlowIntegrationTest {
                 1,
                 Instant.now().plus(Duration.ofDays(3)),
                 DROPSHIP));
+    }
+
+    // ---------------------------------------------------------------- S9 索赔与资金对账
+
+    /** S6 写的索赔草稿（claim_no = 售后单号，行 = 订单行 itemId 与平台件数）。 */
+    String draftClaim(String poNo, int qty) {
+        String claimNo = "AS-S9-" + seq.incrementAndGet();
+        claimRepo.insertDraft(
+                new ClaimRepository.ClaimDraft(
+                        seq.incrementAndGet(),
+                        claimNo,
+                        cjSupplier,
+                        poId(poNo),
+                        claimNo,
+                        "REFUND",
+                        "DAMAGED_IN_SHIPPING",
+                        "[{\"lineNo\":\"1\",\"quantity\":" + qty + "}]",
+                        null,
+                        "USD"),
+                Instant.now());
+        return claimNo;
+    }
+
+    long disputeCreates(String claimNo) throws Exception {
+        long n = 0;
+        for (JsonNode r : control("GET", "/_mock/requests", null).get("requests")) {
+            if ("disputes/create".equals(r.path("op").asString())) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** S9 验收 draftSubmittedAndSettled、amountCappedByPurchaseCost：超出可赔上限不调包；提交一次、重复提交同一视图；同意退款后只发一次结算事件。 */
+    @Test
+    void claimDraftSubmittedTrackedAndSettledOnce() throws Exception {
+        setFlag("supply.claims", true);
+        long offer = bindCj("CJP-MUG-002", "CJV-MUG-BLUE", 1);
+        PurchaseOrderView po = create(offer, 2);
+        drive(po.poNo(), "ACCEPTED");
+        String claimNo = draftClaim(po.poNo(), 2);
+        SupplyClaimApi.ClaimView draft = claimApi.get(claimNo);
+        assertThat(draft.status()).isEqualTo("DRAFT");
+        assertThat(draft.supportsClaims()).isTrue();
+        assertThat(draft.deadlineAt()).isNull(); // 草稿直接写库，截止由任务补齐
+        long before = disputeCreates(claimNo);
+
+        assertThatThrownBy(() -> claimApi.submit(
+                        claimNo,
+                        new SupplyClaimApi.ClaimSubmitCommand(
+                                "REFUND", Money.usd("1000.00"), null, "broken", List.of(), 1L)))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).errorCode())
+                .isEqualTo(SupplyError.SUP_CLAIM_AMOUNT_EXCEEDS);
+        assertThat(disputeCreates(claimNo)).isEqualTo(before);
+
+        SupplyClaimApi.ClaimSubmitCommand ok = new SupplyClaimApi.ClaimSubmitCommand(
+                "REFUND", Money.usd("5.00"), null, "broken", List.of("https://img.example/a.jpg"), 1L);
+        SupplyClaimApi.ClaimView submitted = claimApi.submit(claimNo, ok);
+        assertThat(submitted.status()).isEqualTo("SUBMITTED");
+        assertThat(submitted.extClaimId()).isNotBlank();
+        assertThat(claimApi.submit(claimNo, ok).extClaimId()).isEqualTo(submitted.extClaimId());
+        assertThat(disputeCreates(claimNo)).isEqualTo(before + 1);
+
+        control("POST", "/_mock/disputes/" + claimNo + "/resolve", "{\"status\":\"APPROVED\",\"refundAmount\":5.00}");
+        assertThat(claimTracker.sync(claimRepo.find(claimNo).orElseThrow())).isTrue();
+        assertThat(claimTracker.sync(claimRepo.find(claimNo).orElseThrow())).isTrue();
+        SupplyClaimApi.ClaimView settled = claimApi.get(claimNo);
+        assertThat(settled.status()).isEqualTo("APPROVED");
+        assertThat(settled.settledAmount()).isEqualTo(Money.usd("5.00"));
+        assertThat(settled.settlementType()).isEqualTo(SupplierClaimSettled.REFUND_TO_BALANCE);
+        assertThat(recorded.of(SupplierClaimSettled.class))
+                .filteredOn(e -> e.claimNo().equals(claimNo))
+                .singleElement()
+                .satisfies(e -> {
+                    assertThat(e.settledAmount()).isEqualTo(Money.usd("5.00"));
+                    assertThat(e.settlementType()).isEqualTo(SupplierClaimSettled.REFUND_TO_BALANCE);
+                    assertThat(e.poNo()).isEqualTo(po.poNo());
+                });
+    }
+
+    /** S9 验收 deadlineTicketOpenedOnce：截止前 4 天跑两次任务只开一张 CLAIM_DEADLINE。 */
+    @Test
+    void claimDeadlineTicketOpenedOnce() {
+        setFlag("supply.claims", true);
+        long offer = bindCj("CJP-MUG-002", "CJV-MUG-BLUE", 1);
+        PurchaseOrderView po = create(offer, 1);
+        drive(po.poNo(), "ACCEPTED");
+        String claimNo = draftClaim(po.poNo(), 1);
+        jdbc.sql("UPDATE supply_claim SET created_at = ? WHERE claim_no = ?")
+                .params(
+                        java.time.LocalDateTime.ofInstant(
+                                Instant.now().minus(Duration.ofDays(26)), java.time.ZoneOffset.UTC),
+                        claimNo)
+                .update();
+        claimTracker.deadlineCheck(500);
+        claimTracker.deadlineCheck(500);
+        assertThat(count("SELECT COUNT(*) FROM supply_exception WHERE type = 'CLAIM_DEADLINE' AND ref_id = ?", claimNo))
+                .isEqualTo(1);
+        assertThat(claimApi.get(claimNo).deadlineAt()).isBefore(Instant.now().plus(Duration.ofDays(5)));
+    }
+
+    /** S9 验收 diffCreatesTicket、walletOnlyTxnFlagged、statementIdempotent，充值到账发事件并入账。 */
+    @Test
+    void walletStatementReconcilesAndFlagsDiffs() throws Exception {
+        setFlag("supply.wallet-recon", true);
+        long offer = bindCj("CJP-MUG-002", "CJV-MUG-BLUE", 1);
+        PurchaseOrderView po = create(offer, 1);
+        drive(po.poNo(), "ACCEPTED");
+        String ext = extOrderId(po.poNo());
+        JsonNode pay = null;
+        for (JsonNode t : control("GET", "/_mock/wallet", null).get("txns")) {
+            if ("PAY".equals(t.path("type").asString())
+                    && ext.equals(t.path("orderId").asString())) {
+                pay = t;
+            }
+        }
+        assertThat(pay).as("cj-mock PAY txn for %s", ext).isNotNull();
+        BigDecimal paid = new BigDecimal(pay.get("amount").asString()).negate();
+        // 流水少扣 1 美元（金额不符）、一笔本地没有的扣款、一笔充值
+        control(
+                "POST",
+                "/_mock/wallet/txns",
+                "{\"id\":\"" + pay.get("id").asString() + "\",\"type\":\"PAY\",\"amount\":"
+                        + paid.subtract(BigDecimal.ONE).negate() + ",\"orderId\":\"" + ext + "\"}");
+        String orphan = "TXN-ORPHAN-" + tag;
+        control(
+                "POST",
+                "/_mock/wallet/txns",
+                "{\"id\":\"" + orphan + "\",\"type\":\"PAY\",\"amount\":-7.5,\"orderId\":\"CJ-NOWHERE-" + tag + "\"}");
+        String topUp = "TXN-TOPUP-" + tag;
+        control("POST", "/_mock/wallet/txns", "{\"id\":\"" + topUp + "\",\"type\":\"RECHARGE\",\"amount\":500}");
+
+        Instant now = Instant.now();
+        assertThat(walletService.syncStatement("cj-main", now.minus(Duration.ofDays(1)), now.plusSeconds(60)))
+                .isPositive();
+        long rows = count("SELECT COUNT(*) FROM supply_wallet_txn WHERE connection_id = 'cj-main'");
+        assertThat(walletService.syncStatement("cj-main", now.minus(Duration.ofDays(1)), now.plusSeconds(60)))
+                .isZero();
+        assertThat(count("SELECT COUNT(*) FROM supply_wallet_txn WHERE connection_id = 'cj-main'"))
+                .isEqualTo(rows);
+        assertThat(recorded.of(SupplierWalletToppedUp.class))
+                .filteredOn(e -> e.extTxnId().equals(topUp))
+                .singleElement()
+                .satisfies(e -> assertThat(e.amount()).isEqualTo(Money.usd("500.00")));
+        // 结算：预充值借 SUPPLIER_PREPAID、贷 PLATFORM_BANK（用户 2026-11-21 决定 S9-2）
+        org.awaitility.Awaitility.await()
+                .atMost(Duration.ofSeconds(20))
+                .until(() -> count(
+                                "SELECT COUNT(*) FROM ledger_posting p JOIN ledger_journal j ON j.journal_no = p.journal_no"
+                                        + " WHERE j.biz_type = 'SUPPLIER_TOPUP' AND j.biz_no = ? AND p.account_code = 'SUPPLIER_PREPAID'"
+                                        + " AND p.direction = 'D' AND p.amount = 500.00",
+                                "cj-main:" + topUp)
+                        == 1);
+
+        LocalDate today = LocalDate.now(ZoneId.of("America/Los_Angeles"));
+        walletService.reconcile("cj-main", today, today);
+        assertThat(jdbc.sql("SELECT status FROM supply_recon_diff WHERE ref_id = ? AND diff_type = 'AMOUNT_MISMATCH'")
+                        .param(po.poNo())
+                        .query(String.class)
+                        .single())
+                .isEqualTo("PENDING_NEXT_DAY");
+        assertThat(count("SELECT COUNT(*) FROM supply_exception WHERE type = 'RECON_DIFF'"))
+                .isZero();
+        walletService.reconcile("cj-main", today, today.plusDays(1));
+        Map<String, Object> diff = jdbc.sql("SELECT id, status, expected_amount, actual_amount FROM supply_recon_diff"
+                        + " WHERE ref_id = ? AND diff_type = 'AMOUNT_MISMATCH'")
+                .param(po.poNo())
+                .query()
+                .singleRow();
+        assertThat(diff.get("status")).isEqualTo("OPEN");
+        assertThat((BigDecimal) diff.get("expected_amount")).isEqualByComparingTo(paid);
+        assertThat((BigDecimal) diff.get("actual_amount")).isEqualByComparingTo(paid.subtract(BigDecimal.ONE));
+        assertThat(count(
+                        "SELECT COUNT(*) FROM supply_exception WHERE type = 'RECON_DIFF' AND ref_id = ?",
+                        String.valueOf(diff.get("id"))))
+                .isEqualTo(1);
+        assertThat(jdbc.sql("SELECT status FROM supply_recon_diff WHERE ref_id = ? AND diff_type = 'WALLET_ONLY'")
+                        .param(orphan)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("OPEN");
+        long open = todoCounts.stream()
+                .filter(t -> t.types().contains("SUPPLY_RECON_DIFF"))
+                .findFirst()
+                .orElseThrow()
+                .countTodo(TodoScope.OPS, 1L, List.of("SUPPLY_RECON_DIFF"))
+                .get("SUPPLY_RECON_DIFF");
+        assertThat(open).isGreaterThanOrEqualTo(2);
+
+        // 财务处理：说明必填，处理后差异关闭、工单关闭
+        SupplyFinanceApi.ReconDiffView v = finance.reconDiffs(null, "cj-main", 500).stream()
+                .filter(d -> d.refId().equals(orphan))
+                .findFirst()
+                .orElseThrow();
+        assertThatThrownBy(() -> finance.resolveDiff(v.id(), v.version(), "RESOLVED", " ", 5L))
+                .isInstanceOf(BizException.class);
+        assertThat(finance.resolveDiff(v.id(), v.version(), "IGNORED", "manual order in CJ backend", 5L)
+                        .status())
+                .isEqualTo("IGNORED");
+        assertThat(count(
+                        "SELECT COUNT(*) FROM supply_exception WHERE type = 'RECON_DIFF' AND ref_id = ? AND status = 'OPEN'",
+                        String.valueOf(v.id())))
+                .isZero();
+    }
+
+    /** S9 验收 lowBalanceAlerts：近 7 天日均采购扣款 ≥ 100、余额 250 → WALLET_LOW 一张；余额恢复后自动关闭。 */
+    @Test
+    void lowBalanceOpensAndClosesTheWatermarkTicket() throws Exception {
+        setFlag("supply.wallet-recon", true);
+        for (int d = 1; d <= 7; d++) {
+            control(
+                    "POST",
+                    "/_mock/wallet/txns",
+                    "{\"id\":\"TXN-AVG-" + tag + "-" + d + "\",\"type\":\"PAY\",\"amount\":-100,"
+                            + "\"orderId\":\"CJ-AVG-" + tag + "\",\"at\":\""
+                            + Instant.now().minus(Duration.ofHours(20L * d)) + "\"}");
+        }
+        Instant now = Instant.now();
+        walletService.syncStatement("cj-main", now.minus(Duration.ofDays(8)), now.plusSeconds(60));
+        control("POST", "/_mock/wallet", "{\"balance\":250}");
+        walletService.watermark();
+        assertThat(
+                        count(
+                                "SELECT COUNT(*) FROM supply_exception WHERE type = 'WALLET_LOW' AND ref_id = 'cj-main' AND status = 'OPEN'"))
+                .isEqualTo(1);
+        SupplyFinanceApi.WalletOverview w = finance.walletOverview().stream()
+                .filter(x -> x.connectionId().equals("cj-main"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(w.low()).isTrue();
+        assertThat(w.daysLeft()).isLessThanOrEqualTo(new BigDecimal("2.50"));
+        walletService.watermark();
+        assertThat(count("SELECT COUNT(*) FROM supply_exception WHERE type = 'WALLET_LOW' AND ref_id = 'cj-main'"))
+                .isEqualTo(1);
+        control("POST", "/_mock/wallet", "{\"balance\":100000}");
+        walletService.watermark();
+        assertThat(
+                        count(
+                                "SELECT COUNT(*) FROM supply_exception WHERE type = 'WALLET_LOW' AND ref_id = 'cj-main' AND status = 'OPEN'"))
+                .isZero();
     }
 
     /** 反复调提交循环直到采购单到达目标状态（每轮最多 6 步；结果未知等带退避的步骤把到期时间提前）。 */

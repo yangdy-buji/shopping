@@ -228,6 +228,10 @@ settlement:
   - ledger_journal
   - ledger_posting
   - ledger_revenue_recognition
+  - ledger_supplier_cost
+  - ledger_dropship_package
+  - ledger_supplier_claim
+  - ledger_dropship_delivery
 promotion:
   - promotion_order_lock
   - promotion
@@ -334,6 +338,8 @@ supply:
   - supply_category_mapping
   - supply_carrier_mapping
   - supply_cancel_request
+  - supply_recon_diff
+  - supply_wallet_snapshot
 growth:
   - grw_account
   - grw_campaign

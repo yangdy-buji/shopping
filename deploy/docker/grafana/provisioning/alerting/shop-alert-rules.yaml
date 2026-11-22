@@ -472,6 +472,58 @@ groups:
         annotations:
           summary: '{{ .Labels.check }} 有 {{ .Values.A.Value }} 条未处理差异（金额一致性巡检 / 每日对账汇总，报表模块上报）'
           runbook_url: docs/runbook/incidents.md#对账与巡检差异
+      - uid: shop-supply-wallet-low
+        title: 供应商余额低于水位
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 7200, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'min by (connection) (shop_supply_wallet_days_left)'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: lt, params: [3] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: '供应商连接 {{ .Labels.connection }} 余额只够 {{ .Values.A.Value }} 天采购（< 3 天平均采购额，平台 SPI S9）'
+          runbook_url: docs/runbook/incidents.md#供应商余额与资金对账
+      - uid: shop-supply-recon-diff
+        title: 供应商余额对账差异未处理
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 7200, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'max(shop_supply_recon_open_diffs)'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: '供应商余额流水有 {{ .Values.A.Value }} 条次日复核仍不平的差异（平台 SPI S9）'
+          runbook_url: docs/runbook/incidents.md#供应商余额与资金对账
       - uid: shop-refund-failed
         title: 退款失败
         condition: B

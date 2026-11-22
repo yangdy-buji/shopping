@@ -17956,6 +17956,36 @@
         ]
       }
     },
+    "/api/admin/v1/settlement/dropship-costs/backfill": {
+      "post": {
+        "operationId": "settlementDropshipCostBackfill",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DropshipBackfillRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DropshipBackfillResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "补记直发成本（开关打开前暂存的包裹成本与索赔结果按暂存出凭证：借 DROPSHIP_COGS 贷 SUPPLIER_PREPAID / PURCHASE_PAYABLE；幂等；理由必填，记审计）",
+        "tags": [
+          "admin-settlement"
+        ]
+      }
+    },
     "/api/admin/v1/settlement/ledger/balances": {
       "get": {
         "operationId": "balances",
@@ -19195,6 +19225,267 @@
         ]
       }
     },
+    "/api/admin/v1/supply/claims": {
+      "get": {
+        "operationId": "supplyClaims",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SupClaim"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "供应商索赔列表（状态筛选；按提交截止排序）",
+        "tags": [
+          "admin-supply"
+        ]
+      }
+    },
+    "/api/admin/v1/supply/claims/{claimNo}": {
+      "get": {
+        "operationId": "supplyClaim",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "claimNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupClaim"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "索赔详情",
+        "tags": [
+          "admin-supply"
+        ]
+      }
+    },
+    "/api/admin/v1/supply/claims/{claimNo}/cancel": {
+      "post": {
+        "operationId": "supplyCancelClaim",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "claimNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupClaim"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "取消索赔（草稿直接取消；已提交的向供应商撤回）",
+        "tags": [
+          "admin-supply"
+        ]
+      }
+    },
+    "/api/admin/v1/supply/claims/{claimNo}/offline-result": {
+      "post": {
+        "operationId": "supplyRecordOfflineClaim",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "claimNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupClaimOfflineRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupClaim"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "线下索赔登记结果（供应商没有索赔端口；同意时金额不超过采购实付）",
+        "tags": [
+          "admin-supply"
+        ]
+      }
+    },
+    "/api/admin/v1/supply/claims/{claimNo}/reply": {
+      "post": {
+        "operationId": "supplyReplyClaim",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "claimNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupClaimReplyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupClaim"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "回复供应商追问或申诉（说明不得含买家个人信息）",
+        "tags": [
+          "admin-supply"
+        ]
+      }
+    },
+    "/api/admin/v1/supply/claims/{claimNo}/submit": {
+      "post": {
+        "operationId": "supplySubmitClaim",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "claimNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupClaimSubmitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupClaim"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "提交给供应商（金额不超过所选行采购实付与供应商可赔上限；没有索赔端口的供应商 409 SUP_CLAIM_UNSUPPORTED，改为线下登记）",
+        "tags": [
+          "admin-supply"
+        ]
+      }
+    },
     "/api/admin/v1/supply/delivery-issues": {
       "get": {
         "operationId": "supplyDeliveryIssues",
@@ -19503,6 +19794,131 @@
           }
         },
         "summary": "处理：重试 / 换源（只对未受理的采购单）/ 关闭并说明（人工拦截工单须给拦截结果）",
+        "tags": [
+          "admin-supply"
+        ]
+      }
+    },
+    "/api/admin/v1/supply/finance/recon-diffs": {
+      "get": {
+        "operationId": "supplyReconDiffs",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "connectionId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SupReconDiff"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "余额流水对账差异（缺省未结：待次日复核与未处理）",
+        "tags": [
+          "admin-supply"
+        ]
+      }
+    },
+    "/api/admin/v1/supply/finance/recon-diffs/{diffId}/resolve": {
+      "post": {
+        "operationId": "supplyResolveReconDiff",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "diffId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupReconResolveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupReconDiff"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "标记对账差异已解决或忽略（说明必填，同时关闭工单）",
+        "tags": [
+          "admin-supply"
+        ]
+      }
+    },
+    "/api/admin/v1/supply/finance/wallets": {
+      "get": {
+        "operationId": "supplyWallets",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SupWallet"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "供应商余额概览（最新余额、近 7 天日均扣款、水位、可用天数、未结差异）",
         "tags": [
           "admin-supply"
         ]
@@ -26729,6 +27145,43 @@
           },
           "remark": {
             "type": "string"
+          }
+        }
+      },
+      "DropshipBackfillRequest": {
+        "type": "object",
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "DropshipBackfillResponse": {
+        "type": "object",
+        "properties": {
+          "claimsPosted": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "deliveries": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "journals": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "packagesPosted": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pendingPackages": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -39486,6 +39939,157 @@
           }
         }
       },
+      "SupClaim": {
+        "type": "object",
+        "properties": {
+          "aftersaleNo": {
+            "type": "string"
+          },
+          "claimNo": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deadlineAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "extClaimId": {
+            "type": "string"
+          },
+          "extStatus": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SupClaimLine"
+            }
+          },
+          "maxAmount": {
+            "$ref": "#/components/schemas/SupMoney"
+          },
+          "offline": {
+            "type": "boolean"
+          },
+          "orderNo": {
+            "type": "string"
+          },
+          "poNo": {
+            "type": "string"
+          },
+          "providerCode": {
+            "type": "string"
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "requestedAmount": {
+            "$ref": "#/components/schemas/SupMoney"
+          },
+          "settledAmount": {
+            "$ref": "#/components/schemas/SupMoney"
+          },
+          "settledAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "settlementType": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "supplierId": {
+            "type": "string"
+          },
+          "supplierName": {
+            "type": "string"
+          },
+          "supportsClaims": {
+            "type": "boolean"
+          },
+          "type": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SupClaimLine": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "lineNo": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SupClaimOfflineRequest": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "approved": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "SupClaimReplyRequest": {
+        "type": "object",
+        "properties": {
+          "evidenceUrls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "SupClaimSubmitRequest": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "evidenceUrls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        }
+      },
       "SupConnectionHealth": {
         "type": "object",
         "properties": {
@@ -40143,6 +40747,75 @@
           }
         }
       },
+      "SupReconDiff": {
+        "type": "object",
+        "properties": {
+          "actual": {
+            "$ref": "#/components/schemas/SupMoney"
+          },
+          "businessDay": {
+            "type": "string",
+            "format": "date"
+          },
+          "connectionId": {
+            "type": "string"
+          },
+          "detectedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "diffType": {
+            "type": "string"
+          },
+          "expected": {
+            "$ref": "#/components/schemas/SupMoney"
+          },
+          "id": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "refId": {
+            "type": "string"
+          },
+          "refType": {
+            "type": "string"
+          },
+          "resolvedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resolvedBy": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "supplierId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SupReconResolveRequest": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "SupSourceProductRequest": {
         "type": "object",
         "properties": {
@@ -40402,6 +41075,50 @@
             "type": "string"
           },
           "timezone": {
+            "type": "string"
+          }
+        }
+      },
+      "SupWallet": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "$ref": "#/components/schemas/SupMoney"
+          },
+          "avgDailySpend": {
+            "$ref": "#/components/schemas/SupMoney"
+          },
+          "connectionId": {
+            "type": "string"
+          },
+          "daysLeft": {
+            "type": "number"
+          },
+          "frozen": {
+            "$ref": "#/components/schemas/SupMoney"
+          },
+          "lastPaymentAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "low": {
+            "type": "boolean"
+          },
+          "lowWatermark": {
+            "$ref": "#/components/schemas/SupMoney"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "openDiffs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "supplierId": {
+            "type": "string"
+          },
+          "supplierName": {
             "type": "string"
           }
         }

@@ -9,7 +9,13 @@ import com.yuanyuan.spi.supply.RejectReasonCode;
 import com.yuanyuan.spi.supply.SupplierOrderRef;
 import com.yuanyuan.spi.supply.SupplyReasons;
 import com.yuanyuan.spi.supply.WalletBalance;
+import com.yuanyuan.spi.supply.WalletStatement;
+import com.yuanyuan.spi.supply.WalletTxn;
+import com.yuanyuan.spi.supply.WalletTxnType;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -108,5 +114,65 @@ final class CjPaymentPort implements PaymentPort {
         JsonNode d = s.require(s.get("getBalance", "shopping/pay/getBalance", null, 0, false), "getBalance", false);
         return new WalletBalance(
                 CjCodec.usdOrZero(d, "amount"), CjCodec.usdOrZero(d, "freezeAmount"), Instant.now(ctx.clock()));
+    }
+
+    /** 每页条数（CJ 上限待沙箱确认）。 */
+    static final int STATEMENT_PAGE_SIZE = 50;
+
+    /**
+     * 余额流水（平台 SPI S9，platform-spi #904）：{@code wallet/billingHistory}（startTime / endTime 毫秒、pageNum 从 1、pageSize），游标为下一页页码。
+     * 字段按 cj-mock 实现（{@code id}、{@code type}、{@code amount} 带符号、{@code balance}、{@code createTime}、{@code orderId}、{@code disputeId}），
+     * **待 CJ 沙箱账号到位后按实际报文核对**。类型：RECHARGE、PAY → ORDER_PAYMENT、REFUND、DISPUTE_REFUND → CLAIM_REFUND、ADJUST → ADJUSTMENT，
+     * 其余 OTHER。
+     */
+    @Override
+    public WalletStatement statement(CallContext ctx, Instant from, Instant to, String cursor) {
+        CjHttp.Session s = http.session(ctx);
+        int page = cursor == null ? 1 : Integer.parseInt(cursor);
+        JsonNode d = s.require(
+                s.get(
+                        "billingHistory",
+                        "wallet/billingHistory",
+                        CjHttp.query(
+                                "startTime", String.valueOf(from.toEpochMilli()),
+                                "endTime", String.valueOf(to.toEpochMilli()),
+                                "pageNum", String.valueOf(page),
+                                "pageSize", String.valueOf(STATEMENT_PAGE_SIZE)),
+                        0,
+                        false),
+                "billingHistory",
+                false);
+        List<WalletTxn> txns = new ArrayList<>();
+        List<JsonNode> rows = CjCodec.list(d == null ? null : d.get("list"));
+        for (JsonNode r : rows) {
+            String id = CjCodec.text(r, "id");
+            Money amount = CjCodec.usd(r, "amount");
+            Instant at = CjCodec.instant(CjCodec.text(r, "createTime"));
+            if (id == null || amount == null || at == null) {
+                continue;
+            }
+            txns.add(new WalletTxn(
+                    id,
+                    type(CjCodec.text(r, "type", "")),
+                    amount,
+                    CjCodec.usd(r, "balance"),
+                    at,
+                    CjCodec.text(r, "orderId", ""),
+                    CjCodec.text(r, "disputeId", "")));
+        }
+        long total = CjCodec.longValue(d, "total", rows.size());
+        boolean more = !rows.isEmpty() && (long) page * STATEMENT_PAGE_SIZE < total;
+        return new WalletStatement(txns, more ? String.valueOf(page + 1) : null);
+    }
+
+    static WalletTxnType type(String cjType) {
+        return switch (cjType.toUpperCase(Locale.ROOT)) {
+            case "RECHARGE", "TOP_UP" -> WalletTxnType.RECHARGE;
+            case "PAY", "PAYMENT", "ORDER_PAY" -> WalletTxnType.ORDER_PAYMENT;
+            case "REFUND", "ORDER_REFUND" -> WalletTxnType.REFUND;
+            case "DISPUTE_REFUND", "DISPUTE" -> WalletTxnType.CLAIM_REFUND;
+            case "ADJUST", "ADJUSTMENT" -> WalletTxnType.ADJUSTMENT;
+            default -> WalletTxnType.OTHER;
+        };
     }
 }

@@ -13,6 +13,10 @@ public class SupplySettings {
     public static final String FLAG_ENABLED = "supply.enabled";
     public static final String FLAG_SUBMIT = "supply.po.submit";
     public static final String FLAG_SYNC = "supply.sync";
+    /** 索赔提交、跟踪与截止提醒（S9，V202612229417）。 */
+    public static final String FLAG_CLAIMS = "supply.claims";
+    /** 余额流水同步、对账与水位告警（S9）。 */
+    public static final String FLAG_WALLET_RECON = "supply.wallet-recon";
 
     /** 供应商下架 / 成本暂停联动 offer（平台 SPI S10，V202612229392）；商品模块的监听器读同一个开关。 */
     public static final String FLAG_OFFER_SYNC = "supply.offer-sync";
@@ -108,5 +112,34 @@ public class SupplySettings {
 
     public Duration retryMaxBackoff() {
         return config.getDuration("supply.po.retry-max-backoff", Duration.ofHours(1));
+    }
+
+    public boolean claimsEnabled() {
+        return enabled() && flags.isOn(FLAG_CLAIMS);
+    }
+
+    public boolean walletReconEnabled() {
+        return enabled() && flags.isOn(FLAG_WALLET_RECON);
+    }
+
+    /** 索赔提交时限（S9）：缺省 30 天，CJ 实际时限待登录政策页确认（wave4 S9-3）。 */
+    public Duration claimSubmitWithin() {
+        return config.getDuration("supply.claim.submit-within", Duration.ofDays(30));
+    }
+
+    /** 余额水位天数（S9）：水位 = 近 7 天日均采购扣款 × 本值。 */
+    public int walletLowDays() {
+        return config.get("supply.wallet.low-days")
+                .map(String::trim)
+                .map(Integer::parseInt)
+                .orElse(3);
+    }
+
+    /** 连续多少天没有采购扣款时告警（S9）。 */
+    public int walletIdleAlertDays() {
+        return config.get("supply.wallet.idle-alert-days")
+                .map(String::trim)
+                .map(Integer::parseInt)
+                .orElse(7);
     }
 }

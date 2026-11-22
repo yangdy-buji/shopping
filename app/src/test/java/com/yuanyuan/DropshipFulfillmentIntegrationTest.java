@@ -15,6 +15,7 @@ import com.yuanyuan.events.fulfillment.DelayNoticeSent;
 import com.yuanyuan.events.fulfillment.InterceptResult;
 import com.yuanyuan.events.fulfillment.ShipmentDelayed;
 import com.yuanyuan.events.supply.PurchaseOrderFailed;
+import com.yuanyuan.events.supply.SupplierClaimSettled;
 import com.yuanyuan.fulfillment.api.DropshipIssueApi;
 import com.yuanyuan.fulfillment.api.FulfillmentApi;
 import com.yuanyuan.fulfillment.application.DropshipIssueService;
@@ -22,9 +23,14 @@ import com.yuanyuan.fulfillment.application.FulfillmentJobs;
 import com.yuanyuan.fulfillment.application.SupplierHandoffService;
 import com.yuanyuan.inventory.api.StockManageApi;
 import com.yuanyuan.inventory.api.StockManageApi.SyncSupplierStockCommand;
+import com.yuanyuan.report.api.FinanceReportApi;
+import com.yuanyuan.settlement.api.LedgerQueryApi;
+import com.yuanyuan.settlement.api.SettlementOpsApi;
 import com.yuanyuan.supply.api.BindingApi;
 import com.yuanyuan.supply.api.SourceCatalogApi;
 import com.yuanyuan.supply.api.SupplierAdminApi;
+import com.yuanyuan.supply.api.SupplyClaimApi;
+import com.yuanyuan.supply.api.SupplyError;
 import com.yuanyuan.supply.api.SupplyExceptionApi;
 import com.yuanyuan.supply.api.SupplyExceptionApi.ExceptionView;
 import com.yuanyuan.supply.application.CancelProcessor;
@@ -95,6 +101,9 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>供应商录入运单号 → 订单已发货、买家能看到包裹、easypost-mock 注册 tracker；签收后退货入平台仓（不进虚拟仓）；
  *       「不喜欢」退款无索赔，「破损」退款生成索赔草稿
  *   <li>唯一货源缺货 → 登记新预计发货日 → 超期扫描发 ShipmentDelayed 与 DelayNoticeSent
+ *   <li>（S7，Order 9）直发成本入账：开关关闭时只暂存；打开后补记与实时凭证金额等于采购单实付，索赔退回余额冲减成本，当日试算平衡
+ *   <li>（S9，Order 10）没有索赔端口的供应商：提交 409 SUP_CLAIM_UNSUPPORTED，线下登记同意赔付 → SupplierClaimSettled(RECEIVABLE)，
+ *       账本借 SUPPLIER_CLAIM_RECEIVABLE 贷 DROPSHIP_COGS
  * </ol>
  */
 @SpringBootTest(
@@ -232,6 +241,18 @@ class DropshipFulfillmentIntegrationTest {
 
     @Autowired
     FulfillmentApi fulfillment;
+
+    @Autowired
+    SettlementOpsApi settlementOps;
+
+    @Autowired
+    SupplyClaimApi claimApi;
+
+    @Autowired
+    LedgerQueryApi ledgerQuery;
+
+    @Autowired
+    FinanceReportApi financeReports;
 
     FulfillmentJobs jobs;
 
@@ -704,6 +725,192 @@ class DropshipFulfillmentIntegrationTest {
         await().atMost(Duration.ofSeconds(20))
                 .untilAsserted(() -> assertThat(delivery(orderNo).get("status")).isEqualTo("DELIVERED"));
         assertThat(delivery(orderNo).get("supplier_issue")).isNull();
+    }
+
+    // ---------------------------------------------------------------- 9. 直发成本入账（S7）
+
+    @Test
+    @Order(9)
+    void dropshipCostIsStagedThenPostedAndTheLedgerBalances() throws Exception {
+        assertThat(flags.isOn("settlement.dropship-cost")).isFalse(); // 迁移缺省关闭
+
+        // 开关关闭：发货后只有暂存行，没有直发成本凭证
+        String offer = freshDropshipOffer("CST");
+        String orderA = placeAndPay(offer);
+        String poA = handOffAndAccept(orderA);
+        shipBySupplier(poA, "9400" + String.format("%018d", System.nanoTime() % 1_000_000_000_000_000_000L), "usps");
+        String deliveryA = (String) delivery(orderA).get("delivery_no");
+        String packageA = await().atMost(Duration.ofSeconds(30))
+                .until(
+                        () -> jdbc.sql("SELECT package_no FROM ledger_dropship_package WHERE delivery_no = ?")
+                                .param(deliveryA)
+                                .query(String.class)
+                                .optional()
+                                .orElse(null),
+                        n -> n != null);
+        await().atMost(Duration.ofSeconds(30))
+                .until(() -> count("SELECT COUNT(*) FROM ledger_supplier_cost WHERE po_no = ?", poA) == 1);
+        BigDecimal actualA = jdbc.sql("SELECT actual_total FROM supply_purchase_order WHERE po_no = ?")
+                .param(poA)
+                .query(BigDecimal.class)
+                .single();
+        assertThat(column("SELECT payment_mode FROM ledger_supplier_cost WHERE po_no = ?", poA))
+                .isEqualTo("PREPAID_WALLET");
+        Thread.sleep(500);
+        assertThat(count(
+                        "SELECT COUNT(*) FROM ledger_journal WHERE source_event_id = ?",
+                        "settlement:dropship-cogs:" + packageA))
+                .isZero();
+        assertThat(count("SELECT COUNT(*) FROM ledger_posting WHERE account_code = 'DROPSHIP_COGS'"))
+                .isZero();
+        assertThatThrownBy(() -> settlementOps.postPendingDropshipCosts(null))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).errorCode().code())
+                .isEqualTo("SETTLE_DROPSHIP_COST_DISABLED");
+
+        // 打开开关并补记：凭证金额等于采购单实付，借 DROPSHIP_COGS 贷 SUPPLIER_PREPAID（预充值供应商）；再补一次不重复
+        setFlag("settlement.dropship-cost", true);
+        var backfill = settlementOps.postPendingDropshipCosts(null);
+        assertThat(backfill.journals()).isPositive();
+        assertThat(cogsPosting(packageA, "DROPSHIP_COGS", "D")).isEqualByComparingTo(actualA);
+        assertThat(cogsPosting(packageA, "SUPPLIER_PREPAID", "C")).isEqualByComparingTo(actualA);
+        assertThat(column(
+                        "SELECT biz_code FROM ledger_journal WHERE source_event_id = ?",
+                        "settlement:dropship-cogs:" + packageA))
+                .isEqualTo(DROPSHIP);
+        assertThat(settlementOps.postPendingDropshipCosts(null).journals()).isZero();
+        assertThat(count(
+                        "SELECT COUNT(*) FROM ledger_journal WHERE source_event_id = ?",
+                        "settlement:dropship-cogs:" + packageA))
+                .isEqualTo(1);
+
+        // 开关打开后再走一笔：发货即出凭证
+        String orderB = placeAndPay(offer);
+        String poB = handOffAndAccept(orderB);
+        shipBySupplier(poB, "9400" + String.format("%018d", System.nanoTime() % 1_000_000_000_000_000_000L), "usps");
+        String deliveryB = (String) delivery(orderB).get("delivery_no");
+        BigDecimal actualB = jdbc.sql("SELECT actual_total FROM supply_purchase_order WHERE po_no = ?")
+                .param(poB)
+                .query(BigDecimal.class)
+                .single();
+        String packageB = await().atMost(Duration.ofSeconds(30))
+                .until(
+                        () -> jdbc.sql("SELECT package_no FROM ledger_dropship_package WHERE delivery_no = ?"
+                                        + " AND posted_journal_no IS NOT NULL")
+                                .param(deliveryB)
+                                .query(String.class)
+                                .optional()
+                                .orElse(null),
+                        n -> n != null);
+        assertThat(cogsPosting(packageB, "DROPSHIP_COGS", "D")).isEqualByComparingTo(actualB);
+        // 直发包裹不走自营 COGS（没有 SELF_COGS / INVENTORY_ASSET 分录）
+        assertThat(cogsPosting(packageB, "SELF_COGS", "D")).isEqualByComparingTo(BigDecimal.ZERO);
+
+        // 索赔退回余额（S9 发布；这里直接发事件）：借 SUPPLIER_PREPAID 贷 DROPSHIP_COGS；重放不重复
+        String claimNo = "CL-S7-" + tag;
+        SupplierClaimSettled settled = new SupplierClaimSettled(
+                DomainEvent.newEventId(),
+                claimNo,
+                Instant.now(),
+                claimNo,
+                poB,
+                orderB,
+                "AS-" + claimNo,
+                supplierId,
+                Money.usd("12.30"),
+                SupplierClaimSettled.REFUND_TO_BALANCE,
+                DROPSHIP);
+        tx.executeWithoutResult(t -> publisher.publishEvent(settled));
+        await().atMost(Duration.ofSeconds(20))
+                .until(() -> count(
+                                "SELECT COUNT(*) FROM ledger_journal WHERE biz_type = 'SUPPLIER_CLAIM' AND biz_no = ?",
+                                claimNo)
+                        == 1);
+        assertThat(jdbc.sql("SELECT p.amount FROM ledger_posting p JOIN ledger_journal j ON j.journal_no = p.journal_no"
+                                + " WHERE j.biz_no = ? AND p.account_code = 'DROPSHIP_COGS' AND p.direction = 'C'")
+                        .param(claimNo)
+                        .query(BigDecimal.class)
+                        .single())
+                .isEqualByComparingTo("12.30");
+        tx.executeWithoutResult(t -> publisher.publishEvent(new SupplierClaimSettled(
+                DomainEvent.newEventId(),
+                claimNo,
+                Instant.now(),
+                claimNo,
+                poB,
+                orderB,
+                "AS-" + claimNo,
+                supplierId,
+                Money.usd("12.30"),
+                SupplierClaimSettled.REFUND_TO_BALANCE,
+                DROPSHIP)));
+        Thread.sleep(800);
+        assertThat(count(
+                        "SELECT COUNT(*) FROM ledger_journal WHERE biz_type = 'SUPPLIER_CLAIM' AND biz_no = ?",
+                        claimNo))
+                .isEqualTo(1);
+
+        // 试算平衡：当日汇总不抛 SETTLE_LEDGER_UNBALANCED，科目余额报表 balanced
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("America/Los_Angeles"));
+        assertThat(ledgerQuery.dailySummary(today)).isNotEmpty();
+        assertThat(financeReports.ledgerBalances(today.minusDays(1), today).balanced())
+                .isTrue();
+        setFlag("settlement.dropship-cost", false);
+    }
+
+    // ---------------------------------------------------------------- 10. 线下索赔（S9）
+
+    @Test
+    @Order(10)
+    void offlineClaimIsRecordedAndBookedAsReceivable() {
+        setFlag("supply.claims", true);
+        setFlag("settlement.dropship-cost", true);
+        String claimNo = "AS-S6D-" + tag; // Order 5 的「破损」退款建的草稿（内存供应商，没有索赔端口）
+        SupplyClaimApi.ClaimView draft = claimApi.get(claimNo);
+        assertThat(draft.status()).isEqualTo("DRAFT");
+        assertThat(draft.supportsClaims()).isFalse();
+        assertThat(draft.deadlineAt()).isNotNull();
+        assertThatThrownBy(() -> claimApi.submit(
+                        claimNo,
+                        new SupplyClaimApi.ClaimSubmitCommand(
+                                "REFUND", Money.usd("5.00"), null, "damaged", List.of(), 1L)))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).errorCode())
+                .isEqualTo(SupplyError.SUP_CLAIM_UNSUPPORTED);
+        SupplyClaimApi.ClaimView done = claimApi.recordOffline(
+                claimNo, new SupplyClaimApi.OfflineResultCommand(true, Money.usd("5.00"), "supplier credit note", 1L));
+        assertThat(done.status()).isEqualTo("APPROVED");
+        assertThat(done.settlementType()).isEqualTo(SupplierClaimSettled.RECEIVABLE);
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+            assertThat(recorded.of(SupplierClaimSettled.class))
+                    .filteredOn(e -> e.claimNo().equals(claimNo))
+                    .singleElement()
+                    .satisfies(e -> assertThat(e.settledAmount()).isEqualTo(Money.usd("5.00")));
+            assertThat(jdbc.sql(
+                                    "SELECT p.amount FROM ledger_posting p JOIN ledger_journal j ON j.journal_no = p.journal_no"
+                                            + " WHERE j.biz_type = 'SUPPLIER_CLAIM' AND j.biz_no = ? AND p.account_code = 'SUPPLIER_CLAIM_RECEIVABLE'"
+                                            + " AND p.direction = 'D'")
+                            .param(claimNo)
+                            .query(BigDecimal.class)
+                            .single())
+                    .isEqualByComparingTo("5.00");
+        });
+        assertThat(count(
+                        "SELECT COUNT(*) FROM supply_exception WHERE type = 'CLAIM_PENDING' AND ref_id = ? AND status = 'OPEN'",
+                        claimNo))
+                .isZero();
+        setFlag("settlement.dropship-cost", false);
+        setFlag("supply.claims", false);
+    }
+
+    /** 包裹 COGS 凭证上某科目某方向的金额合计。 */
+    BigDecimal cogsPosting(String packageNo, String account, String direction) {
+        return jdbc.sql("SELECT COALESCE(SUM(p.amount), 0) FROM ledger_posting p JOIN ledger_journal j"
+                        + " ON j.journal_no = p.journal_no WHERE j.biz_type = 'COGS' AND j.biz_no = ?"
+                        + " AND p.account_code = ? AND p.direction = ?")
+                .params(packageNo, account, direction)
+                .query(BigDecimal.class)
+                .single();
     }
 
     /**

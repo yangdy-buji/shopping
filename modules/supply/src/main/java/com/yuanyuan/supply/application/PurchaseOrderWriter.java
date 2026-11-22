@@ -235,6 +235,10 @@ public class PurchaseOrderWriter {
                 po.supplierId(),
                 total,
                 costLines,
+                suppliers
+                        .findSupplier(po.supplierId())
+                        .map(SupplierRepository.SupplierRow::paymentMode)
+                        .orElse(null),
                 po.bizCode()));
         log.info(
                 "purchase order {} accepted by {} (delivery {}), total {}",

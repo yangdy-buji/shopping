@@ -39,7 +39,8 @@ class CogsLedgerListener {
         if (e.sellerId() != PostingRules.SELF_SELLER_ID) {
             return;
         }
-        if (e.lines() != null) {
+        // 直发包裹（虚拟仓出库无库存成本）的成本按采购单实付另行确认（SupplyLedgerListener，S7），不告警
+        if (e.lines() != null && !SupplyLedgerListener.isDropship(e.bizCode())) {
             for (PackageLineBrief l : e.lines()) {
                 if (l.cost() == null) {
                     log.warn(

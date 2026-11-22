@@ -34,6 +34,11 @@ export type CarrierMapping = S["SupCarrierMapping"];
 export type CarrierMappingRequest = S["SupCarrierMappingRequest"];
 export type CarrierOption = S["SupCarrierOption"];
 export type SupplyHealth = S["SupHealth"];
+export type SupplyClaim = S["SupClaim"];
+export type ClaimSubmit = S["SupClaimSubmitRequest"];
+export type ClaimOffline = S["SupClaimOfflineRequest"];
+export type SupplierWallet = S["SupWallet"];
+export type ReconDiff = S["SupReconDiff"];
 
 const base = "/api/admin/v1/supply";
 const manualBase = `${base}/manual`;
@@ -101,6 +106,17 @@ export const supplyApi = {
   saveCarrierMapping: (body: CarrierMappingRequest) => post<CarrierMapping>(`${base}/carrier-mappings`, body),
 
   health: () => request<SupplyHealth>(`${base}/health`),
+
+  claims: (status?: string) => request<SupplyClaim[]>(`${base}/claims?${qs({ status, limit: 200 })}`),
+  submitClaim: (claimNo: string, body: ClaimSubmit) => post<SupplyClaim>(`${base}/claims/${encodeURIComponent(claimNo)}/submit`, body),
+  cancelClaim: (claimNo: string) => post<SupplyClaim>(`${base}/claims/${encodeURIComponent(claimNo)}/cancel`),
+  replyClaim: (claimNo: string, message: string) => post<SupplyClaim>(`${base}/claims/${encodeURIComponent(claimNo)}/reply`, { message, evidenceUrls: [] }),
+  offlineClaim: (claimNo: string, body: ClaimOffline) => post<SupplyClaim>(`${base}/claims/${encodeURIComponent(claimNo)}/offline-result`, body),
+
+  wallets: () => request<SupplierWallet[]>(`${base}/finance/wallets`),
+  reconDiffs: (status?: string) => request<ReconDiff[]>(`${base}/finance/recon-diffs?${qs({ status, limit: 200 })}`),
+  resolveDiff: (d: ReconDiff, outcome: string, note: string) =>
+    post<ReconDiff>(`${base}/finance/recon-diffs/${d.id}/resolve`, { version: d.version, outcome, note }),
 };
 
 /** 当前员工的供应链权限（按钮显隐；接口仍由后端鉴权）。 */
@@ -110,6 +126,7 @@ export function useSupplyPerms() {
   return {
     canManage: hasPermission("supply:manage", perms),
     canOperate: hasPermission("supply:operate", perms),
+    canFinance: hasPermission("supply:finance", perms),
   };
 }
 
@@ -159,6 +176,11 @@ export const EXCEPTION_TYPE: Record<string, string> = {
   WEBHOOK_STALE: t("推送中断"),
   CLAIM_PENDING: t("待提交索赔"),
   COST_PAUSED: t("成本上涨暂停"),
+  CLAIM_DEADLINE: t("索赔将到截止"),
+  CLAIM_REJECTED: t("索赔被驳回"),
+  RECON_DIFF: t("余额对账差异"),
+  WALLET_LOW: t("余额低于水位"),
+  WALLET_IDLE: t("余额长期无交易"),
 };
 export const RESOLUTION: Record<string, string> = { RETRY: t("重试"), SWITCH_SOURCE: t("换源"), CLOSE: t("关闭") };
 export const DELIVERY_ISSUE: Record<string, string> = {
@@ -178,6 +200,35 @@ export const PAYMENT_MODE: Record<string, string> = {
   PAY_PER_ORDER: t("逐单付款"),
   CREDIT_TERMS: t("账期"),
   OFFLINE: t("线下"),
+};
+export const CLAIM_STATUS: Record<string, string> = {
+  DRAFT: t("待提交"),
+  SUBMITTED: t("已提交"),
+  PROCESSING: t("处理中"),
+  APPROVED: t("已同意"),
+  REJECTED: t("已驳回"),
+  COMPLETED: t("已完成"),
+  CANCELLED: t("已取消"),
+};
+export const CLAIM_TYPE: Record<string, string> = { REFUND: t("退款"), RESHIP: t("补发"), RETURN: t("退货") };
+export const SETTLEMENT_TYPE: Record<string, string> = {
+  REFUND_TO_BALANCE: t("退回余额"),
+  RECEIVABLE: t("应收（线下）"),
+  RESHIP: t("补发"),
+  REJECTED: t("驳回"),
+};
+export const DIFF_TYPE: Record<string, string> = {
+  PO_UNPAID: t("采购单无扣款"),
+  AMOUNT_MISMATCH: t("扣款金额不符"),
+  CLAIM_UNREFUNDED: t("索赔未到账"),
+  WALLET_ONLY: t("流水无对应单据"),
+};
+export const DIFF_STATUS: Record<string, string> = {
+  PENDING_NEXT_DAY: t("待次日复核"),
+  OPEN: t("待处理"),
+  RESOLVED: t("已解决"),
+  IGNORED: t("已忽略"),
+  AUTO_CLOSED: t("已自动平账"),
 };
 export const FULFILLMENT_MODE: Record<string, string> = { DROPSHIP_TO_CONSUMER: t("直发买家"), SHIP_TO_WAREHOUSE: t("发往仓库") };
 

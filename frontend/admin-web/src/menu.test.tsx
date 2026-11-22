@@ -101,6 +101,21 @@ describe("filterMenu", () => {
     expect(menu[1].children?.map((c) => c.path)).toEqual(["/settlement/ledger", "/settlement/reports", "/settlement/reconciliation", "/payment/disputes"]);
   });
 
+  it("shows 资金对账 only with supply:finance and 供应商索赔 only with supply:operate (平台 SPI S9)", () => {
+    const finance = filterMenu(MENU, new Set(["supply:read", "supply:finance"]));
+    const paths = finance.find((m) => m.key === "supply")?.children?.map((c) => c.path) ?? [];
+    expect(paths).toContain("/supply/wallet-recon");
+    expect(paths).not.toContain("/supply/claims");
+    const ops = filterMenu(MENU, new Set(["supply:read", "supply:operate"]));
+    const opsPaths = ops.find((m) => m.key === "supply")?.children?.map((c) => c.path) ?? [];
+    expect(opsPaths).toContain("/supply/claims");
+    expect(opsPaths).not.toContain("/supply/wallet-recon");
+    const cs = filterMenu(MENU, new Set(["cs:read"]));
+    expect(cs.map((m) => m.key)).not.toContain("supply");
+    expect(requiredPermission("/supply/wallet-recon")).toBe("supply:finance");
+    expect(requiredPermission("/supply/claims")).toBe("supply:operate");
+  });
+
   it("shows 供应链 pages by supply:read and 人工采购单 only with supply:operate (平台 SPI S8)", () => {
     const supplyPages = ["/supply/purchase-orders", "/supply/exceptions", "/supply/catalog", "/supply/bindings", "/supply/suppliers", "/supply/carrier-mappings", "/supply/health"];
     const finance = filterMenu(MENU, new Set(["supply:read", "settlement:read"]));
