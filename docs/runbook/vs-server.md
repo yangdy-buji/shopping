@@ -22,7 +22,7 @@
 - Homebrew：`colima`、`docker`、`docker-compose`、`docker-buildx`、`git`、`python3`，`~/.zshenv` 把 `/opt/homebrew/bin` 加进 PATH（非交互 ssh 也读它：部署脚本与 `git push` 的 `git-receive-pack` 依赖）。
 - docker CLI 插件目录：`~/.docker/config.json` 加 `"cliPluginsExtraDirs": ["/opt/homebrew/lib/docker/cli-plugins"]`，否则 `docker compose` 报 unknown command（2026-11-22 加，原文件备份为 `config.json.bak-20261122`）。
 - Colima：8 CPU / 12G / 120G 磁盘，端口转发 grpc，`brew services start colima` 开机自启。查看：`ssh vs-ts colima list`。
-- Colima 的 `dnsHosts`（`~/.colima/default/colima.yaml`）：`repo.yangdy.com: 100.77.23.119`（内部 Maven 仓库的 Tailscale 地址，与开发机 /etc/hosts 一致）。镜像构建（容器内 mvn package 取 com.yuanyuan:bmf）要用它；vs 的 /etc/hosts 里该名指向一个 vs 不可达的局域网地址，Colima 的 VM 也不读宿主 /etc/hosts。改配置后要 `colima stop && brew services start colima`（2026-11-22 加，原文件备份 `colima.yaml.bak-20261122`）。
+- 内部 Maven 仓库解析：vs 的 `/etc/hosts` 顶部加了 `100.77.23.119 repo.yangdy.com`（Tailscale 地址，与开发机一致），并从下方“synced from local dev machine”的旧条目（192.168.31.25，vs 不可达）里删掉了这个名字；镜像构建（容器内 mvn package 取 com.yuanyuan:bmf）经 Colima 的宿主解析器用它（2026-11-22，原文件备份 `/etc/hosts.bak-20261122`）。不要改用 Colima 的 `dnsHosts`：实测设了之后容器内 google.com、Docker Hub 的 CDN 都解析失败（NXDOMAIN），镜像拉不下来。
 - `colima stop` 会清掉 docker 的当前上下文：之后执行一次 `docker context use colima`，否则 `docker` 与 `DOCKER_HOST=ssh://vs-ts` 都连不上（报 /var/run/docker.sock 不存在）。正常重启不清。
 - 禁止睡眠（`pmset`），默认走 Wi-Fi；Tailscale 登录同一 tailnet。
 - 仓库外的 staging 配置在 vs 的 `~/.config/yuanyuan/`（目录 700，secrets 与 TOTP 600）：`staging.secrets`、`staging.releases`、`staging-admin-totp`、`staging-synthetic.json`（2026-11-22 从开发机复制，内容未改）。`staging.spi-secrets.env` 由部署脚本每次重写。域名方式的自签证书（`~/.config/yuanyuan/certs/`）没有复制，staging 要开域名方式时再生成。
