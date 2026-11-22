@@ -10,7 +10,7 @@ import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 /**
- * 直发成本暂存（平台 SPI S7，V202612229404）：采购单实付、直发包裹出库、索赔结果。配对前先 {@link #lockDelivery} 锁发货单行，之后的读一律加锁读
+ * 直发成本暂存（平台 SPI S7，V202612229414）：采购单实付、直发包裹出库、索赔结果。配对前先 {@link #lockDelivery} 锁发货单行，之后的读一律加锁读
  * （REPEATABLE READ 下快照读看不到对方刚提交的暂存）。
  */
 @Mapper
