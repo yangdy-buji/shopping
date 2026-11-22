@@ -24,8 +24,8 @@
 ## 当前进度（2026-11-18）
 
 - **波次 0、1、2 已完成**：P1–P4；泳道 A（A1–A7，含 A3b）、泳道 B（B1–B6，bmf 1.2.0）、泳道 C（C1、C2）；波次 2 的 R1–R6（PR 号见各任务标题）。
-- **波次 1 收尾验证（2026-11-17）**：dev 737d199 / 1d48eed 上四套演示 75 / 46 / 54 / 8 全过、日志带 biz_code，见 `docs/handoff.md`「一、最后验证结果 · 2026-11-17 波次 1 收尾」；收尾文档 PR #68。
-- **波次 2 收尾验证（2026-11-18）**：R3 在 dev bc600b4 四套 75 / 46 / 54 / 8 全过；R4 在 dev f8bacce gap 75、reverse 46 全过；见 `docs/handoff.md`「一、最后验证结果 · 2026-11-18 波次 2 收尾」。
+- **波次 1 收尾验证（2026-11-17）**：dev 737d199 / 1d48eed 上四套演示 75 / 46 / 54 / 8 全过、日志带 biz_code，见 `docs/handoff-archive/2026-11.md`「一、最后验证结果 · 2026-11-17 波次 1 收尾」；收尾文档 PR #68。
+- **波次 2 收尾验证（2026-11-18）**：R3 在 dev bc600b4 四套 75 / 46 / 54 / 8 全过；R4 在 dev f8bacce gap 75、reverse 46 全过；见 `docs/handoff-archive/2026-11.md`「一、最后验证结果 · 2026-11-18 波次 2 收尾」。
 - **波次 2 各任务要点**：R1（PR #58，platform-spi #200–#212）接入包形态与给 R3 / M 泳道的约定见 #202–#204、#209；R3（PR #69，#250–#259）现有扩展点经 `SpiInvoker` 执行，实现注册为挂根身份的平台默认包；R4（PR #73，#260–#268）场景包工程 `scenes/` 与 `scene-oversize`、`scene-gift`、`scene-lithium`，在根身份 `2c` 启用，给后续业务包的提示见 #264；R6（PR #70）停用包回落父身份（#271）。
 - **进行中**：波次 3（K1 PR #62、S1 PR #61、S2 PR #72、N1 PR #84、K4 PR #89、K3 PR #90 已完成；其余按 wave3）；波次 5a（M5 支付迁移：编码已完成，PR #67、#71 已合并，staging 运行一周后由 MC 清理旧实现；M4 已完成；M2 客服工具已完成，PR #81）。
 - **新增**：A8 其余事件补 `bizCode`（低优先级，12/18 冻结前，见泳道 A）；A9 补齐 A8 留下的 #69、#70（用户 2026-11-20 决定，见泳道 A）。
@@ -301,7 +301,7 @@
 | B5 调用器与观测（已完成，bmf master `14dd037`） | 可注入的调用器；脚本默认关闭；调用监听；选择结果缓存 | `BmfInvoker.java`（保留静态门面，内部委托给实例）、`core/impl/DefaultExtensionExecutor.java`、`core/impl/DefaultExtensionLoader.java`；新增 `InvocationListener` | 同一 JVM 可创建两个互不影响的调用器实例；未设置 `scriptEnabled=true` 时不加载脚本执行器；每次调用监听器收到业务身份、扩展点、包名、耗时、结果；连续 1,000 次相同调用只做一次过滤排序（用计数断言），包或配置变化后缓存失效 |
 | B6 发布（已完成，bmf master `5254028`，tag `v1.2.0`） | 版本 1.2.0 | 各模块 `pom.xml`、`README.md`、`CHANGELOG.md` | README 补充上述配置项与迁移说明；制品发布到 P4 确定的仓库；shopping 能解析 `com.yuanyuan:bmf:1.2.0` 与 `bmf-plugin-manager:1.2.0` |
 
-B1、B2 结果（2026-11-16）：合并后 bmf `mvn -B verify` 209 个测试全过。新行为都要在 `bmf.properties` 打开，缺省保持 1.1 行为（R1 要配的四项见 `docs/handoff.md`「平台 SPI 计划进度」）；与任务卡的差异见 platform-spi #102、#103。
+B1、B2 结果（2026-11-16）：合并后 bmf `mvn -B verify` 209 个测试全过。新行为都要在 `bmf.properties` 打开，缺省保持 1.1 行为（R1 要配的四项见 `docs/handoff-archive/2026-11.md`「平台 SPI 计划进度」泳道 B 条目）；与任务卡的差异见 platform-spi #102、#103。
 
 B3、B4 结果（2026-11-17）：先做 platform-spi #101（bmf master `6fc4dcf`，209 个测试全过）：`bmf-parent` 把 `jdk21-parent` 以 compile 带出的 logback-classic、guava、commons-lang3、fastjson2、hutool-all、jakarta.annotation-api 改为 provided，bmf 自己的 transmittable-thread-local 也改为 provided（可选），`bmf`、`bmf-plugin-manager` 的运行时依赖树不再含第三方库。B3 合并后 221 个、B4 合并后 240 个测试全过（0 失败 0 跳过）。B3 的超时、并发上限、异常转换、加载失败不连坐四个开关都缺省关闭（R1 要配的项见 `docs/handoff.md`「平台 SPI 计划进度」）；B4 是新增的独立 API。与任务卡的差异见 platform-spi #104、#105；总控追加的共享白名单收窄（JavaMail 由接入包自带）见 #106（bmf master `e43fbbe`）。
 

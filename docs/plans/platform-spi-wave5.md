@@ -108,7 +108,7 @@
 - 熔断工具：`common/src/main/java/com/yuanyuan/common/resilience/ChannelCircuitBreaker.java`（Resilience4j 时间窗）。配置键 `shop.channel.breaker.*` 与 `shop.channel.breaker.<渠道>.*`，紧急关闭用 `CHANNEL_BREAKER_ENABLED=false`。指标 `shop_channel_breaker_state{channel}`、`shop_channel_breaker_rejected_total{channel}`。这些指标被 `deploy/docker/grafana/provisioning/alerting/shop-alert-rules.yaml`、`deploy/docker/grafana/dashboards/trade-health.json`、`scripts/test_check_alert_rules.py`、`docs/runbook/alerting.md`、`docs/runbook/incidents.md`（「渠道熔断打开」一节）引用。
 - 架构规则：`app/src/test/java/com/yuanyuan/ArchitectureRules.java`。第 59–63 行 `channelOnlyFrom(...)` 规定每个渠道模块只能被哪些模块调用；第 90–95 行规定「Stripe SDK 只在 channel-payment 的 infrastructure 使用」。
 - 本地模拟服务：`compose.yaml` 里的 `stripe-mock`（`stripe/stripe-mock:v0.206.0`，12111）、`easypost-mock`（`deploy/docker/easypost-mock`，12112）、`paypal-mock`（`deploy/docker/paypal-mock`，12113）、`mailpit`（`axllent/mailpit:v1.31.6`）。
-- dev 最近的演示基线（`docs/handoff.md`，dev `957a338` / `63759a3`）：`gap_flows.py` 75 / 75、`reverse_flows.py` 46 / 46、`payment_flows.py` 54 / 54、`oversell.py` 8 / 8。本波次「结果不变」都以这四个数为准。运行要点见记忆「E2E 脚本运行要点」：加 `--fast-label`；OTP 每 IP 每小时 20 次，`oversell.py` 要错开一小时。
+- dev 最近的演示基线（`docs/handoff-archive/2026-11.md`「2026-11-12 全量 E2E 与修复」，dev `957a338` / `63759a3`）：`gap_flows.py` 75 / 75、`reverse_flows.py` 46 / 46、`payment_flows.py` 54 / 54、`oversell.py` 8 / 8。本波次「结果不变」都以这四个数为准。运行要点见记忆「E2E 脚本运行要点」：加 `--fast-label`；OTP 每 IP 每小时 20 次，`oversell.py` 要错开一小时。
 - bmf 类加载（B2 已合并，bmf `97b8c15`）：`PluginClassLoader.BUILT_IN_SHARED_PACKAGES` 包含 `jakarta` 与 `javax`；`PluginRepackager` 默认不把 `jakarta.*` 与 `javax.*` 的 groupId 打进 `lib/`。M1 的 JavaMail 会撞上这一点，见待定 M1-1。
 
 ### 依赖与前置调整
