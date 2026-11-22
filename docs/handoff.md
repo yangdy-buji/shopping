@@ -10,7 +10,7 @@
 
 任务状态以 [`docs/plans/platform-spi-master.md`](plans/platform-spi-master.md) 各任务标题的「已完成」标记为准；设计变更 `docs/design-changes/platform-spi.md`；bmf 的改动见 `~/works/bmf/CHANGELOG.md`。
 
-**已完成 58 / 58**（范围：SPI 与业务身份、波次 2、M 泳道、网关、K / S / X / G 子系统、N1–N3、AI1）：
+**已完成 58 / 58**（范围：SPI 与业务身份、波次 2、M 泳道、网关、K / S / X / G 子系统、N1–N3、AI1）。2026-11-22 收尾：货源契约升 1.1（`WALLET_STATEMENT`，用户批准改两条断言，#914）、AI1 动作 21 `supply.claim.submit` 接入（#915–#917），同一 PR #157：
 
 | 泳道 | 完成 / 总数 | 任务 |
 | --- | --- | --- |
@@ -102,7 +102,7 @@
   - 第一批（`97e78db`，脚本 `~/.cache/shop-spi/tmp/AI1/devcheck1.py`，日志同目录 `devcheck1-97e78db.log`）13 / 13：迁移 9398 / 9399、策略 8–12、提示词；`cs.classify` 人工提交 L2 自动生效写内部备注，撤销写更正备注；承诺退款被拒（`promise`）；两条 `cs.reply.general` 进收件箱，按角色筛选、批量批准逐条结果，批准后两张工单各一条回复。
   - 第二、三批（`37efcb6`，`devcheck2.py` / `devcheck3.py`，日志 `devcheck2-37efcb6.log`、`devcheck3-37efcb6.log`）15 / 15 通过、2 项跳过：迁移 9410–9413、策略 13–20、提示词；巡检 8 条规则手动跑出 188 条发现（超时工单、畅销品低库存、超时未发货），再跑新增 0；跟价 $48.00 → $49.44 批准生效、撤销恢复 $48.00、超幅度被拒；对账说明（claude-mock）在 L2 自动生效；丢件补救一件进收件箱、批准后生成售后单（`REFUND_ONLY_SHIPPED`，按售后政策进 `WAIT_SELLER_AUDIT`）；促销方案只建议。跳过：转为动作（dev 没有近 30 天货源采购，不出毛利低于底线的发现）、拒付证据（dev 没有待处理拒付）。
   - 开关全部关回原值（`agent.gateway`、`agent.patrol`、`agent.triggers`、`agent.trigger.*` 为 0，`agent.ai` 原本是 1）。dev 收件箱留有 188 条巡检建议（只建议，可在「待我处理 → 巡检发现」忽略）。
-- **AI1 遗留**：对账页不显示 AI 差异说明（#583）；巡检「有流量没转化」「差评率异常」缺按商品数据（#586）；真实模型评测待 Claude API key（#569）；`supply.claim.submit` 等 S9；**需要你决定**：AI1-2 客服回复是否标明 AI 生成（律师，确认前回复一律 L1、以批准人身份发出）、AI1-3 风控订单放行（本期没接，含取消建议）。开关全部默认关：`agent.triggers`、`agent.trigger.<技能>`、`agent.patrol`（另需 `agent.ai`、`agent.gateway`）。
+- **AI1 遗留**：对账页不显示 AI 差异说明（#583）；巡检「有流量没转化」「差评率异常」缺按商品数据（#586）；真实模型评测待 Claude API key（#569）；`supply.claim.submit` 已接入（2026-11-22，#915–#917，L1：AI 起草、金额取采购实付上限、证据由批准人补；供应商受理前可撤回，受理后不可回滚；dev 核对待补）；**需要你决定**：AI1-2 客服回复是否标明 AI 生成（律师，确认前回复一律 L1、以批准人身份发出）、AI1-3 风控订单放行（本期没接，含取消建议）。开关全部默认关：`agent.triggers`、`agent.trigger.<技能>`、`agent.patrol`（另需 `agent.ai`、`agent.gateway`）。
 - **供应链**：S10 后台商品页不显示下架原因码（要改 OpenAPI 与前端）、「毛利低于底线也暂停」随 `pricing.adjust`；S6 已交接后不支持部分取消（#372）、直发包裹退回发件人的回补与索赔待 S9（#382）、直发退货入平台仓按均价估值、DROPSHIP_COGS 不冲回（S7 已知限制 platform-spi #903①，推荐按采购单单价借库存、贷 DROPSHIP_COGS，需改库存估值）、K3 单笔毛利不含直发包裹（#903②，需改 analytics）；S5 对账只按一个供应商订单号查（#362）、令牌桶进程内（多副本各算，统一计量卡 R7，#365）、`supply_supplier_order.status` 可能是不在枚举里的 `REPLACED`（S9 读时不要直接 `valueOf`）；S3c 预询后、首次提交前改址不重新询价；S8 看板积压阈值为常量、连接健康统计按包与本实例、发品草稿由运营补全、停用绑定不立即清零虚拟仓；S2 契约金额只支持 USD（#315）；S1 report 账实核对没排除虚拟仓（#302，S7 注意）；A9 买家自寄无面单的存量退货包裹回填不到（按设计）（归档：各任务条目）。
 - **选品与引流**：X4 按商品的曝光、详情页访问、加购拿不到（#665）、X4 / X1 未接入 `PostPerformanceApi`（#673 ②）；X3 预览里改价试算的成本表在窄列里竖排显示；X2 合规规则集没有品牌 / IP 词类（以后加在 `CandidateScorer.brandWords`）；G1b 后台素材列表不显示转存状态与重复关系、FAILED 后不自动再试；G3 按篇计费的月度预算未做（等 R7），compose.yaml 第 158 行注释有误（变量为空时回落到 mock 地址），待下次改 compose 时更正；G4 ONE_TIME 批量码未做（归档：各任务条目）。
 - **运行时与门禁**：R6 / R1 的 #209 其余项（sys_config 配置源、配置留痕与回滚、「每个可下单身份能解析出支付与履约」的整体校验、按 SPI / 按身份停用与灰度）留后续（#279）；R6 近一小时统计是单实例的（#273）；B3 差异（#104：超时换线程后 ThreadLocal 不可见、并发上限只按业务包）；B5 基线文档里「删除 EagleEye / Diamond」未做（#107）；GATE3 pub/sub 不分库（缓存失效广播跨上下文送达，只多清一次本地缓存）（归档：R1、R6、泳道 B、GATE3）。
@@ -125,7 +125,7 @@
 | 价格「护栏设置」全局「触发需审批」、`product.review.require-different-reviewer` | 打开、true | 改价与发品审核须另一人；`selection.listing` 也依赖后者 | 三节 P1 |
 | `trade.zero-pay.daily-limit` | 3（按运营需要调整） | 零元单每账号每业务日上限 | 三节 P1 |
 | `settlement.dropship-cost` | **1**（迁移缺省 0，生产缺省未改） | 直发成本入账（S7）：打开后直发包裹出库即出 COGS 凭证；打开前已暂存的用 `POST /api/admin/v1/settlement/dropship-costs/backfill`（inventory:opening-balance，理由必填）补记一次；财务录入 CJ 钱包期初余额（借 SUPPLIER_PREPAID） | S7，platform-spi #897–#903 |
-| `supply.claims`、`supply.wallet-recon` | **1**（迁移缺省 0） | 供应商索赔提交跟踪、余额流水对账与水位告警（S9）；财务角色已有 `supply:finance` | S9，platform-spi #904–#913 |
+| `supply.claims`、`supply.wallet-recon` | **1**（迁移缺省 0） | 供应商索赔提交跟踪、余额流水对账与水位告警（S9）；财务角色已有 `supply:finance`。货源契约 1.1 起流水与对账只对声明 `WALLET_STATEMENT` 的连接（CJ 声明） | S9，platform-spi #904–#914 |
 | `supply.claim.submit-within` | CJ 政策确认后的时限（缺省 P30D） | 索赔提交截止 = 售后完成 + 本值；登录 CJ 政策页确认后改（S9-3） | S9，#906 |
 | `analytics.shortlink`、`analytics.attribution`、`analytics.survey` | 1 | 上线即可打开，不涉及第三方 | K1、K3 |
 | `analytics.touchpoint` | 律师确认前 **0** | 律师确认「第一方触点按退出制」并补好隐私政策披露后再开 | K1，三节 P1 |

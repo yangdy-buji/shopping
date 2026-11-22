@@ -71,6 +71,16 @@ public enum AgentSkill {
             "handoff":{"type":"boolean"}},
             "required":["productDescription","rebuttal","handoff"],"additionalProperties":false}"""),
 
+    /**
+     * 向供应商提交索赔：确认类型并写给供应商的说明，金额由代码取可赔上限（supply.claim.submit，L1；S9 之后接入，platform-spi #914）。
+     */
+    SUPPLY_CLAIM("supply-claim", "supply.claim.submit", "order-steward", "LIGHT", """
+            {"type":"object","properties":{
+            "decision":{"type":"string","enum":["SUBMIT","HUMAN"]},
+            "type":{"type":"string","enum":["REFUND","RESHIP"]},
+            "description":{"type":"string"}},
+            "required":["decision","type","description"],"additionalProperties":false}"""),
+
     /** 促销与优惠券方案（promotion.plan，L0 只出方案，预算由人定；AI1 第三批）。 */
     PROMOTION_PLAN("promotion-plan", "promotion.plan", "marketer", "STANDARD", """
             {"type":"object","properties":{

@@ -24,6 +24,7 @@ public final class SkillOutputCheck {
     public static final int REBUTTAL_MAX = 2000;
     public static final int HEADLINE_MAX = 120;
     public static final int RATIONALE_MAX = 500;
+    public static final int CLAIM_DESCRIPTION_MAX = 1000;
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -193,6 +194,24 @@ public final class SkillOutputCheck {
                         }
                     }
                     if (!DigestNumbers.grounded(List.of(out.get("rebuttal").asString()), f.numbers(), List.of())) {
+                        errors.add("number.ungrounded");
+                    }
+                }
+            }
+            case SUPPLY_CLAIM -> {
+                handoff = "HUMAN".equals(out.get("decision").asString());
+                if (!handoff) {
+                    if (!f.allowed().contains(out.get("type").asString())) {
+                        errors.add("type.notAllowed");
+                    }
+                    String description = out.get("description").asString();
+                    errors.addAll(ReplyRules.evidenceText(description, CLAIM_DESCRIPTION_MAX));
+                    for (String token : ReplyRules.orderTokens(description)) {
+                        if (!f.knownRefs().contains(token) && !errors.contains("order.unknown")) {
+                            errors.add("order.unknown");
+                        }
+                    }
+                    if (!DigestNumbers.grounded(List.of(description), f.numbers(), List.of())) {
                         errors.add("number.ungrounded");
                     }
                 }

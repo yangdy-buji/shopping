@@ -26,10 +26,9 @@ public interface PaymentPort {
     }
 
     /**
-     * 余额流水（平台 SPI S9 兼容扩展，platform-spi #904）：{@code [from, to)} 内发生的流水，按 {@code cursor} 分页（首页传 null）；同一流水的
-     * {@link WalletTxn#extTxnId()} 稳定。不支持时抛 {@code UNSUPPORTED}（缺省实现即是），平台据此跳过该连接的流水对账。只有声明了
-     * {@link SupplierCapability#WALLET_BALANCE} 的提供方才会被调用。契约版本仍为 1.0（只加缺省方法，已有包不改也能编译与通过 TCK）；
-     * 单设能力枚举 WALLET_STATEMENT 并升 1.1 需改现有断言，待确认后再做。
+     * 余额流水（契约 1.1，平台 SPI S9，platform-spi #904）：{@code [from, to)} 内发生的流水，按 {@code cursor} 分页（首页传 null）；同一流水的
+     * {@link WalletTxn#extTxnId()} 稳定。声明 {@link SupplierCapability#WALLET_STATEMENT} 的提供方必须实现；平台只对声明了该能力的连接调用
+     * （流水同步与资金对账），没声明时抛 {@code UNSUPPORTED}（缺省实现即是）。缺省方法让 1.0 的包不改也能编译与通过 TCK。
      */
     @SpiOperation(timeoutMs = SupplyTimeouts.QUERY_MS)
     default WalletStatement statement(CallContext ctx, Instant from, Instant to, String cursor) {

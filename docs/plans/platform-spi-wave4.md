@@ -171,13 +171,13 @@
 
 ### S9 索赔与资金对账（已完成，PR #153）
 
-> **用户 2026-11-21 决定**：S9-2 不等会计，按预付账款入账（充值借 `SUPPLIER_PREPAID`、贷银行存款，已在 S9 实现；采购付款借 `DROPSHIP_COGS`、贷 `SUPPLIER_PREPAID` 在 S7，PR #153）；S9-3 CJ 索赔时限做成参数 `supply.claim.submit-within`（缺省 30 天，待 CJ 账号到位后确认），外部服务一律对 cj-mock，标「待账号到位后复演」。实现与卡的差异见 `docs/design-changes/platform-spi.md` #904–#913（契约只加缺省方法、未升 1.1，待总控确认）。
+> **用户 2026-11-21 决定**：S9-2 不等会计，按预付账款入账（充值借 `SUPPLIER_PREPAID`、贷银行存款，已在 S9 实现；采购付款借 `DROPSHIP_COGS`、贷 `SUPPLIER_PREPAID` 在 S7，PR #153）；S9-3 CJ 索赔时限做成参数 `supply.claim.submit-within`（缺省 30 天，待 CJ 账号到位后确认），外部服务一律对 cj-mock，标「待账号到位后复演」。实现与卡的差异见 `docs/design-changes/platform-spi.md` #904–#913；契约 1.1 与 `WALLET_STATEMENT` 经用户 2026-11-22 批准后补做（#914，本卡原写法），AI1 动作 `supply.claim.submit` 同批接入（#915–#917）。
 
 - **目标**：供应商责任的售后能向供应商提交索赔并跟踪到结果；供应商余额流水每日与采购实付、索赔退款对账，差异生成工单；余额低于水位、长期无交易时告警。
 - **前置**：S5（CJ 的索赔与余额端口）、S6（索赔草稿与「待提交索赔」工单，分支上为 `AftersaleClaimListener` + `ClaimRepository.insertDraft`，以合并后为准）。入账部分依赖 S7 与会计答复（见步骤 7）。
 - **规格**：供应链页「核心流程 6. 售后索赔」「7. 对账」「非功能要求 → 监控告警」（余额水位、`1600014` 封禁、连续 7 天无交易）、「领域模型」`supply_claim`、`supply_wallet_txn`；评审页 B6（索赔冲减成本）；AI 自动化页地图「向供应商提交索赔」（L1 → L2，护栏：证据齐全、金额不超过采购成本）。
 - **改动范围**：
-  - `spi/shop-spi-supply` 契约 1.0 → 1.1（兼容扩展，待定 S9-1）：`PaymentPort` 加 `default WalletStatement statement(CallContext ctx, Instant from, Instant to, String cursor)`（缺省抛 UNSUPPORTED）；新 record `WalletStatement(List<WalletTxn> txns, String nextCursor)`、`WalletTxn(extTxnId, type, Money amount, Money balanceAfter, Instant eventTime, String refOrder, String refClaim)`、枚举 `WalletTxnType { RECHARGE, ORDER_PAYMENT, REFUND, CLAIM_REFUND, ADJUSTMENT, OTHER }`；`SupplierCapability` 加 `WALLET_STATEMENT`；`SupplierProviderTck` 加两个用例（声明了就能分页取完、同一 extTxnId 稳定）；`plugin-supply-memory` 与 S5 的 CJ 包实现（CJ：`wallet/billingHistory`）。
+  - `spi/shop-spi-supply` 契约 1.0 → 1.1（兼容扩展，S9-1；2026-11-22 用户批准后完成，#914）：`PaymentPort` 加 `default WalletStatement statement(CallContext ctx, Instant from, Instant to, String cursor)`（缺省抛 UNSUPPORTED）；新 record `WalletStatement(List<WalletTxn> txns, String nextCursor)`、`WalletTxn(extTxnId, type, Money amount, Money balanceAfter, Instant eventTime, String refOrder, String refClaim)`、枚举 `WalletTxnType { RECHARGE, ORDER_PAYMENT, REFUND, CLAIM_REFUND, ADJUSTMENT, OTHER }`；`SupplierCapability` 加 `WALLET_STATEMENT`；`SupplierProviderTck` 加两个用例（声明了就能分页取完、同一 extTxnId 稳定）；`plugin-supply-memory` 与 S5 的 CJ 包实现（CJ：`wallet/billingHistory`）。
   - `modules/supply`：`api/SupplyClaimApi`（`list`、`get`、`submit(claimNo, ClaimSubmitCommand)`、`cancel`、`reply`）、`api/SupplyFinanceApi`（`walletOverview()`、`reconDiffs(filter)`、`resolveDiff`）；`application/ClaimSubmitter`、`application/ClaimTracker`、`application/WalletStatementSync`、`application/WalletReconciler`、`application/WalletWatermark`、`application/SupplyTodoCounts`（实现 `com.yuanyuan.common.todo.TodoCountApi`）；`SupplierEventHandler` 的 ClaimUpdated / WalletChanged 两个分支（现在只记录并返回 `"claim (S9)"` / `"wallet (S9)"`）。
   - 迁移：`V<领号>__supply__claim_wallet_recon.sql`（`supply_claim` 加 `submitted_at`、`deadline_at`、`ext_status`、`last_synced_at`、`evidence JSON`；新表 `supply_recon_diff`；`supply_wallet_snapshot`）；`V<领号>__config__supply_claim_wallet_flags.sql`；`V<领号>__user__supply_finance_permissions.sql`。
   - 事件：`events/.../supply/SupplierClaimSettled`（已有，S9 发布）、新 `SupplierWalletToppedUp`（充值到账，给 S7 入账）。
@@ -566,7 +566,7 @@
      | `supply.exception.retry` / `supply.exception.switch-source` 供应链工单分诊 | 订单管家 | `SupplyExceptionApi.resolve`（RETRY / SWITCH_SOURCE；涉及退款的类型一律不生成） | L1 | `perDay: 100` | 不可回滚（标明） |
      | `aftersale.logistics-remedy` 物流异常补发或退款 | 订单管家 | `AftersaleAdminApi.createOnBehalf`（RESHIP / REFUND_ONLY） | L1 | `maxAmount: 30.00`、`perBuyerPerMonth: 1`、`perDayAmount: 300.00` | 不可回滚（涉及钱，AI 自动化页「做了就收不回」） |
      | `dispute.evidence.prepare` 拒付证据整理 | 客服 | `PaymentAdminApi.saveDisputeEvidence`（只保存草稿，**提交 `submitDisputeEvidence` 永远人工**） | L1 | `perDay: 20` | 删除草稿 |
-     | `supply.claim.submit` 向供应商提交索赔 | 订单管家 | `SupplyClaimApi.submit`（S9） | L1 | 金额 ≤ 采购成本（S9 已校验）、证据齐全 | `cancelClaim`（供应商支持时） |
+     | `supply.claim.submit` 向供应商提交索赔（已完成，#915–#917） | 订单管家 | `SupplyClaimApi.submit`（S9） | L1 | 金额 ≤ 采购成本（S9 已校验）、证据齐全（实现：证据可空、批准人补，#915） | `cancelClaim`（供应商受理前；受理后不可回滚） |
      | `promotion.plan` 促销与优惠券方案 | 营销员 | 无写入（只出方案） | L0 | — | — |
 
   3. **内部类直接 L2**（不对外、不涉及钱，AI 自动化页「内部类直接 L2」）：`cs.classify`（工单分类、摘要、关联订单，写工单内部字段——经 `OpsCaseApi` 的内部备注或标签接口，开工时确认）、`recon.explain`（对账差异原因说明，S9 的 `supply_recon_diff` 与 payment `reconcile_diff` 的备注，只出说明不调账）、`patrol.summarize`（巡检摘要）。这些也经网关登记（级别 L2、`shadow = 0`、限额宽松），保证审计与总开关一致。
@@ -637,7 +637,7 @@
 | S5-2 | S5 | 供应商附加的包装行没有标准字段（`LineCost` 无属性） | 金额计入 `CostBreakdown.other`，不改契约 |
 | S5-3 | S5 | `ORDER_CODE_EXIST` 回显已取消的订单 | 包返回 Rejected，核心换源 |
 | S5-4 | S5 | `proceedFromCart` 要求同账号串行 | 运行时「包@连接」并发上限，或工单单线程处理 |
-| S9-1 | S9 | 余额流水需扩契约 | `shop-spi-supply` 1.1：`PaymentPort.statement` 默认方法 + `WALLET_STATEMENT` |
+| S9-1 | S9 | 余额流水需扩契约 | `shop-spi-supply` 1.1：`PaymentPort.statement` 默认方法 + `WALLET_STATEMENT`（已完成：S9 先做缺省方法 #904，用户 2026-11-22 批准升 1.1 后补齐 #914） |
 | G1-1 | G1 | 评价词表是第三套规则 | 上线后并入合规规则集 |
 | G1-3 | G1 | 供应链 → 素材库 | 事件 `SourceProductImported` |
 | G2-1 | G2 | 后端没有 HTML 转图片 | buyer-web `next/og` 渲染 |

@@ -53,7 +53,7 @@
         <configuration>
           <pluginType>connector</pluginType>
           <spiRequires>
-            <spiRequire>shop-spi-supply:[1.0,2.0)</spiRequire>
+            <spiRequire>shop-spi-supply:[1.1,2.0)</spiRequire>
           </spiRequires>
           <!-- 不是关键能力：加载失败时提交循环按包不可用退避，应用照常启动 -->
           <critical>false</critical>

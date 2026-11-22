@@ -120,7 +120,7 @@ final class CjPaymentPort implements PaymentPort {
     static final int STATEMENT_PAGE_SIZE = 50;
 
     /**
-     * 余额流水（平台 SPI S9，platform-spi #904）：{@code wallet/billingHistory}（startTime / endTime 毫秒、pageNum 从 1、pageSize），游标为下一页页码。
+     * 余额流水（契约 1.1 能力 WALLET_STATEMENT，平台 SPI S9，platform-spi #904）：{@code wallet/billingHistory}（startTime / endTime 毫秒、pageNum 从 1、pageSize），游标为下一页页码。
      * 字段按 cj-mock 实现（{@code id}、{@code type}、{@code amount} 带符号、{@code balance}、{@code createTime}、{@code orderId}、{@code disputeId}），
      * **待 CJ 沙箱账号到位后按实际报文核对**。类型：RECHARGE、PAY → ORDER_PAYMENT、REFUND、DISPUTE_REFUND → CLAIM_REFUND、ADJUST → ADJUSTMENT，
      * 其余 OTHER。

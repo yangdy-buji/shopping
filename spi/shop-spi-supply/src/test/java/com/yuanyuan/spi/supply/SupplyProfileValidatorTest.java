@@ -167,6 +167,13 @@ class SupplyProfileValidatorTest {
     }
 
     @Test
+    void walletStatementNeedsThePaymentPort() {
+        // 契约 1.1（platform-spi #904）：声明余额流水就必须提供付款端口
+        assertThat(SupplyProfileValidator.violations(Fake.of(EnumSet.of(SupplierCapability.WALLET_STATEMENT))))
+                .anyMatch(v -> v.contains("WALLET_STATEMENT") && v.contains("payment()"));
+    }
+
+    @Test
     void walletBalanceNeedsThePaymentPortAndThePaymentPortNeedsAPayingMode() {
         assertThat(SupplyProfileValidator.violations(Fake.of(EnumSet.of(SupplierCapability.WALLET_BALANCE))))
                 .anyMatch(v -> v.contains("WALLET_BALANCE") && v.contains("payment()"));

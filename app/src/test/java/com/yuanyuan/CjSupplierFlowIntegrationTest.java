@@ -3,6 +3,14 @@ package com.yuanyuan;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.yuanyuan.agent.api.ActionGatewayApi;
+import com.yuanyuan.agent.api.ActionLevel;
+import com.yuanyuan.agent.api.ActionRequest;
+import com.yuanyuan.agent.api.ActionSubmitResult;
+import com.yuanyuan.agent.api.AgentError;
+import com.yuanyuan.agent.api.InboxApi;
+import com.yuanyuan.agent.api.InboxApi.InboxItemView;
+import com.yuanyuan.agent.application.triggers.SupplyClaimTriggers;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
@@ -17,6 +25,7 @@ import com.yuanyuan.events.supply.SupplierCostIncurred;
 import com.yuanyuan.events.supply.SupplierShipmentCreated;
 import com.yuanyuan.events.supply.SupplierWalletToppedUp;
 import com.yuanyuan.inventory.api.WarehouseAdminApi;
+import com.yuanyuan.spi.BizContext;
 import com.yuanyuan.spi.runtime.SpiInvoker;
 import com.yuanyuan.spi.runtime.plugin.PackageStatus;
 import com.yuanyuan.supply.api.BindingApi;
@@ -73,6 +82,7 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.mysql.MySQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * CJ 接入包（平台 SPI 计划 S5，设计变更 platform-spi #362–#369）：包的正式产物 zip（解压到 target/payment-plugins，经运行时 SpiInvoker 调用）对
@@ -105,6 +115,17 @@ class CjSupplierFlowIntegrationTest {
             new ShipToDto("Jane Roe", "555-0100", "jane@example.test", "1 Main St", "", "Ontario", "CA", "91761", "US");
     static final GenericContainer<?> CJ = SharedContainers.cjMock();
     static final JsonMapper JSON = JsonMapper.builder().build();
+
+    /** AI1 动作 21 的索赔起草用进程内 Claude 桩。 */
+    static final ClaudeApiStub CLAUDE = new ClaudeApiStub();
+
+    @DynamicPropertySource
+    static void claude(DynamicPropertyRegistry r) {
+        r.add("ANTHROPIC_BASE_URL", CLAUDE::baseUrl);
+        r.add("ANTHROPIC_API_KEY_REF", () -> "env:CJ_IT_ANTHROPIC_KEY");
+        r.add("CJ_IT_ANTHROPIC_KEY", () -> "sk-ant-cj-test-not-a-real-key");
+        r.add("ANTHROPIC_TIMEOUT_MS", () -> "5000");
+    }
 
     @DynamicPropertySource
     static void cj(DynamicPropertyRegistry r) {
@@ -201,6 +222,15 @@ class CjSupplierFlowIntegrationTest {
     ClaimRepository claimRepo;
 
     @Autowired
+    SupplyClaimTriggers claimTriggers;
+
+    @Autowired
+    InboxApi agentInbox;
+
+    @Autowired
+    ActionGatewayApi gateway;
+
+    @Autowired
     WalletService walletService;
 
     @Autowired
@@ -271,6 +301,7 @@ class CjSupplierFlowIntegrationTest {
 
     @AfterAll
     void restoreStock() throws Exception {
+        CLAUDE.close();
         control("POST", "/_mock/stock/CJV-SOCK-M", "{\"quantity\":100}");
         control("DELETE", "/_mock/faults", null);
     }
@@ -718,6 +749,106 @@ class CjSupplierFlowIntegrationTest {
         assertThat(count("SELECT COUNT(*) FROM supply_exception WHERE type = 'CLAIM_DEADLINE' AND ref_id = ?", claimNo))
                 .isEqualTo(1);
         assertThat(claimApi.get(claimNo).deadlineAt()).isBefore(Instant.now().plus(Duration.ofDays(5)));
+    }
+
+    /**
+     * AI1 动作 21 {@code supply.claim.submit}（platform-spi #914 起）：索赔草稿 → AI 起草提交建议（L1，金额 = 可赔上限）进收件箱，批准前不调供应商；
+     * 草稿上限高于供应商可赔上限时批准失败、条目留着；修改后批准（改金额、补证据链接）→ 提交一次；供应商受理前一键撤销 → CANCELLED；受理后（PROCESSING）撤销冲突；金额超过采购成本的提交被校验拒绝、不调供应商。
+     */
+    @Test
+    void claimSubmitActionDraftedApprovedAndUndoneOnlyBeforeAcceptance() throws Exception {
+        List<String> agentFlags = List.of("agent.ai", "agent.gateway", "agent.triggers", "agent.trigger.supply-claim");
+        setFlag("supply.claims", true);
+        agentFlags.forEach(f -> setFlag(f, true));
+        try {
+            long offer = bindCj("CJP-MUG-002", "CJV-MUG-BLUE", 1);
+            PurchaseOrderView po = create(offer, 2);
+            drive(po.poNo(), "ACCEPTED");
+            String claimNo = draftClaim(po.poNo(), 2);
+            SupplyClaimApi.ClaimView draft = claimApi.get(claimNo);
+            // 草稿事实里没有单号（#916），桩对所有索赔草稿都建议提交；断言只看本测试的索赔
+            CLAUDE.responder(body -> body.contains("claim the cost back from the supplier")
+                    ? "{\"decision\":\"SUBMIT\",\"type\":\"REFUND\",\"description\":"
+                            + "\"2 unit(s) on line 1 arrived damaged in shipping.\"}"
+                    : null);
+            long before = disputeCreates(claimNo);
+
+            claimTriggers.draftClaimSubmissions();
+            claimTriggers.draftClaimSubmissions(); // 幂等：同一索赔不再调 AI、不重复提交
+
+            List<InboxItemView> pending = agentInbox.pending("supply.claim.submit", "supply-claim:" + claimNo);
+            assertThat(pending).hasSize(1);
+            InboxItemView item = pending.getFirst();
+            assertThat(item.level()).isEqualTo(ActionLevel.L1);
+            assertThat(item.source()).isEqualTo("ROLE:order-steward");
+            assertThat(JSON.readTree(item.inputJson()).get("amount").decimalValue())
+                    .isEqualByComparingTo(draft.maxAmount().amount());
+            assertThat(claimApi.get(claimNo).status()).isEqualTo("DRAFT");
+            assertThat(disputeCreates(claimNo)).isEqualTo(before);
+
+            // 草稿上限（所选行采购实付）可能高于供应商自己的可赔上限（cj-mock 只按货款）：S9 提交时再卡一次，批准失败、条目留在收件箱、不建纠纷
+            assertThatThrownBy(() -> agentInbox.approve(item.id(), 1L))
+                    .isInstanceOf(BizException.class)
+                    .extracting(e -> ((BizException) e).errorCode())
+                    .isEqualTo(SupplyError.SUP_CLAIM_AMOUNT_EXCEEDS);
+            assertThat(agentInbox.pending("supply.claim.submit", "supply-claim:" + claimNo))
+                    .hasSize(1);
+            assertThat(disputeCreates(claimNo)).isEqualTo(before);
+
+            // 修改后批准：改金额、补证据链接 → 提交一次
+            ObjectNode edited = (ObjectNode) JSON.readTree(item.inputJson());
+            edited.put("amount", new BigDecimal("5.00"));
+            edited.putArray("evidenceUrls").add("https://img.example/claim-a.jpg");
+            InboxItemView done = agentInbox.approveWithEdit(item.id(), JSON.writeValueAsString(edited), 1L);
+            SupplyClaimApi.ClaimView submitted = claimApi.get(claimNo);
+            assertThat(submitted.status()).isEqualTo("SUBMITTED");
+            assertThat(submitted.extClaimId()).isNotBlank();
+            assertThat(submitted.requestedAmount()).isEqualTo(Money.usd("5.00"));
+            assertThat(disputeCreates(claimNo)).isEqualTo(before + 1);
+
+            agentInbox.rollback(done.runId(), 1L);
+            assertThat(claimApi.get(claimNo).status()).isEqualTo("CANCELLED");
+
+            // 供应商已受理（PROCESSING）后不可回滚
+            String second = draftClaim(po.poNo(), 1);
+            ActionSubmitResult r = submitClaim(second, new BigDecimal("5.00"));
+            assertThat(r.errors()).isEmpty();
+            InboxItemView done2 = agentInbox.approve(r.inboxItemId(), 1L);
+            control("POST", "/_mock/disputes/" + second + "/resolve", "{\"status\":\"IN_REVIEW\"}");
+            assertThat(claimTracker.sync(claimRepo.find(second).orElseThrow())).isTrue();
+            assertThat(claimApi.get(second).status()).isEqualTo("PROCESSING");
+            assertThatThrownBy(() -> agentInbox.rollback(done2.runId(), 1L))
+                    .isInstanceOf(BizException.class)
+                    .extracting(e -> ((BizException) e).errorCode())
+                    .isEqualTo(AgentError.AGT_ROLLBACK_CONFLICT);
+            assertThat(claimApi.get(second).status()).isEqualTo("PROCESSING");
+
+            // 金额超过所选行采购实付：校验拒绝，不进收件箱、不调供应商
+            String third = draftClaim(po.poNo(), 1);
+            long creates = disputeCreates(third);
+            ActionSubmitResult over =
+                    submitClaim(third, claimApi.get(third).maxAmount().amount().add(BigDecimal.ONE));
+            assertThat(over.errors()).contains("amount.exceedsCost");
+            assertThat(over.inboxItemId()).isNull();
+            assertThat(disputeCreates(third)).isEqualTo(creates);
+            assertThat(claimApi.get(third).status()).isEqualTo("DRAFT");
+        } finally {
+            agentFlags.forEach(f -> setFlag(f, false));
+            CLAUDE.responder(body -> null);
+        }
+    }
+
+    ActionSubmitResult submitClaim(String claimNo, BigDecimal amount) {
+        return gateway.submit(new ActionRequest(
+                "supply.claim.submit",
+                BizContext.of("self.vsmall.2c"),
+                "{\"claimNo\":\"" + claimNo + "\",\"type\":\"REFUND\",\"amount\":" + amount.toPlainString()
+                        + ",\"description\":\"Units arrived damaged in shipping.\",\"evidenceUrls\":[]}",
+                "USER:1",
+                null,
+                null,
+                "cj-claim-" + claimNo,
+                false));
     }
 
     /** S9 验收 diffCreatesTicket、walletOnlyTxnFlagged、statementIdempotent，充值到账发事件并入账。 */

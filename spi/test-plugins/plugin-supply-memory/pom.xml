@@ -39,7 +39,7 @@
         <configuration>
           <!-- 覆盖 test-plugins 父 POM 的测试契约范围 -->
           <spiRequires combine.self="override">
-            <spiRequire>shop-spi-supply:[1.0,2.0)</spiRequire>
+            <spiRequire>shop-spi-supply:[1.1,2.0)</spiRequire>
           </spiRequires>
         </configuration>
       </plugin>

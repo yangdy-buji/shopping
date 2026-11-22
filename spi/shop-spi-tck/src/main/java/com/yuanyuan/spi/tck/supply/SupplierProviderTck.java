@@ -61,12 +61,12 @@ import org.junit.jupiter.api.TestInstance;
  *   <li>同一 {@code purchaseOrderNo} 重复提交只产生一个供应商订单；{@code InProgress} 带回状态能续传到 AwaitingPayment / Accepted
  *   <li>提交结果未知（{@code UNKNOWN_OUTCOME}）后 {@code findByExternalRef} 能查到（已建单）或确定没有（未建单，重提后只有一单）
  *   <li>方法 ↔ 能力：没声明的可选操作抛 {@code UNSUPPORTED}（cancel ↔ ORDER_CANCEL_*、updateAddress ↔ ADDRESS_UPDATE_AFTER_SUBMIT、
- *       balance ↔ WALLET_BALANCE、getBatch ↔ ORDER_BATCH_QUERY、findByExternalRef ↔ ORDER_LOOKUP_BY_EXTERNAL_REF）
+ *       balance ↔ WALLET_BALANCE、statement ↔ WALLET_STATEMENT（契约 1.1）、getBatch ↔ ORDER_BATCH_QUERY、findByExternalRef ↔ ORDER_LOOKUP_BY_EXTERNAL_REF）
  *   <li>付款同一幂等键只扣一次；错误分类：429 → RATE_LIMITED、5xx → RETRYABLE / UNKNOWN_OUTCOME、鉴权失败 → AUTH_FAILED
  *   <li>webhook：验签与解析对同一报文稳定（dedupKey 相同），错签名 → INVALID_REQUEST（WEBHOOK_SIGNATURE_INVALID）
  *   <li>{@link AdapterState} 超 4 KB 被拒（请求非法）；收货地址的 toString 不含个人信息
  *   <li>声明 FREIGHT_QUOTE：报价的 optionCode 能作为物流方式下单；待付款视图给出的成本合计等于应付（S3c）
- *   <li>余额流水（S9，platform-spi #904）：支持 {@code statement} 的包分页能取完、同一流水的 extTxnId 在两次查询间稳定；不支持的抛 UNSUPPORTED
+ *   <li>余额流水（契约 1.1，S9，platform-spi #904）：声明 WALLET_STATEMENT 的包分页能取完、同一流水的 extTxnId 在两次查询间稳定；没声明的抛 UNSUPPORTED
  * </ul>
  *
  * <p>做不到的钩子（如人工供应商没法模拟 429）返回 {@link Optional#empty()}：对应用例以 JUnit Assumptions 跳过（报告里是 skipped，并在
@@ -97,6 +97,7 @@ public abstract class SupplierProviderTck extends PackageTck {
                     SupplierCapability.PARTIAL_SHIPMENT,
                     SupplierCapability.BRING_YOUR_OWN_LABEL,
                     SupplierCapability.WALLET_BALANCE,
+                    SupplierCapability.WALLET_STATEMENT,
                     SupplierCapability.SANDBOX))
             .build();
 
@@ -486,6 +487,12 @@ public abstract class SupplierProviderTck extends PackageTck {
             } else {
                 assertUnsupported(() -> payment.orElseThrow().balance(ctx()), "balance");
             }
+            if (!declares(SupplierCapability.WALLET_STATEMENT)) {
+                Instant now = Instant.now(ctx().clock());
+                assertUnsupported(
+                        () -> payment.orElseThrow().statement(ctx(), now.minus(Duration.ofDays(1)), now, null),
+                        "statement");
+            }
         }
     }
 
@@ -539,16 +546,15 @@ public abstract class SupplierProviderTck extends PackageTck {
     @Test
     public void walletStatementPagingEnds() {
         Optional<PaymentPort> payment = provider().payment();
-        if (payment.isEmpty() || !declares(SupplierCapability.WALLET_BALANCE)) {
-            skip("no wallet");
+        if (payment.isEmpty() || !declares(SupplierCapability.WALLET_STATEMENT)) {
+            skip("WALLET_STATEMENT not declared");
             return;
         }
         Instant now = Instant.now(ctx().clock());
         List<WalletTxn> all = statementAll(payment.orElseThrow(), now.minus(Duration.ofDays(30)), now.plusSeconds(60));
-        if (all == null) {
-            skip("statement not supported");
-            return;
-        }
+        assertThat(all)
+                .as("WALLET_STATEMENT is declared: statement must not be UNSUPPORTED")
+                .isNotNull();
         for (WalletTxn t : all) {
             assertThat(t.eventTime()).as("txn %s inside window", t.extTxnId()).isBefore(now.plusSeconds(61));
         }
@@ -557,18 +563,17 @@ public abstract class SupplierProviderTck extends PackageTck {
     @Test
     public void walletStatementIdsAreStable() {
         Optional<PaymentPort> payment = provider().payment();
-        if (payment.isEmpty() || !declares(SupplierCapability.WALLET_BALANCE)) {
-            skip("no wallet");
+        if (payment.isEmpty() || !declares(SupplierCapability.WALLET_STATEMENT)) {
+            skip("WALLET_STATEMENT not declared");
             return;
         }
         Instant now = Instant.now(ctx().clock());
         Instant from = now.minus(Duration.ofDays(30));
         Instant to = now.plusSeconds(60);
         List<WalletTxn> first = statementAll(payment.orElseThrow(), from, to);
-        if (first == null) {
-            skip("statement not supported");
-            return;
-        }
+        assertThat(first)
+                .as("WALLET_STATEMENT is declared: statement must not be UNSUPPORTED")
+                .isNotNull();
         List<WalletTxn> again = statementAll(payment.orElseThrow(), from, to);
         Map<String, WalletTxn> a = first.stream().collect(Collectors.toMap(WalletTxn::extTxnId, t -> t, (x, y) -> x));
         assertThat(a).as("extTxnId unique within a statement").hasSize(first.size());

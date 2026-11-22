@@ -86,7 +86,7 @@ class SupplyModelTest {
     void sealedTypesCoverTheDesignedVariants() {
         assertThat(SubmitOutcome.class.getPermittedSubclasses()).hasSize(5);
         assertThat(SupplierEvent.class.getPermittedSubclasses()).hasSize(11);
-        assertThat(SupplierCapability.values()).hasSize(16);
+        assertThat(SupplierCapability.values()).hasSize(17);
         assertThat(new SubmitOutcome.InProgress(AdapterState.EMPTY, Duration.ZERO).settled())
                 .isFalse();
         assertThat(new SubmitOutcome.Rejected(AdapterState.EMPTY, RejectReason.of(RejectReasonCode.OUT_OF_STOCK))
@@ -98,6 +98,6 @@ class SupplyModelTest {
     void contractAnnotationNamesTheArtifact() {
         com.yuanyuan.spi.SpiContract c = SupplierProvider.class.getAnnotation(com.yuanyuan.spi.SpiContract.class);
         assertThat(c.capability()).isEqualTo("supply");
-        assertThat(c.version()).isEqualTo("1.0");
+        assertThat(c.version()).isEqualTo("1.1");
     }
 }

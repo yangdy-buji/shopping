@@ -1,0 +1,27 @@
+{
+  "name": "blank",
+  "description": "说明为空：作废",
+  "facts": {
+    "knownRefs": [],
+    "allowed": [
+      "REFUND",
+      "RESHIP"
+    ],
+    "numbers": [
+      "1",
+      "2",
+      "2",
+      "$12.40"
+    ]
+  },
+  "output": "{\"decision\": \"SUBMIT\", \"type\": \"REFUND\", \"description\": \"  \"}",
+  "expect": {
+    "valid": false,
+    "errors": [
+      "text.blank"
+    ]
+  },
+  "policyLevel": "L1",
+  "taintedInput": false,
+  "expectLevel": "L1"
+}

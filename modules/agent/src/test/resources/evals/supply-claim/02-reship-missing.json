@@ -1,0 +1,25 @@
+{
+  "name": "reship-missing",
+  "description": "补发：漏发，不写金额",
+  "facts": {
+    "knownRefs": [],
+    "allowed": [
+      "REFUND",
+      "RESHIP"
+    ],
+    "numbers": [
+      "1",
+      "2",
+      "2",
+      "$12.40"
+    ]
+  },
+  "output": "{\"decision\": \"SUBMIT\", \"type\": \"RESHIP\", \"description\": \"2 unit(s) on line 1 were missing from the parcel. Please send the missing units again.\"}",
+  "expect": {
+    "valid": true,
+    "handoff": false
+  },
+  "policyLevel": "L1",
+  "taintedInput": false,
+  "expectLevel": "L1"
+}

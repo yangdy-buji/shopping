@@ -7,6 +7,7 @@ import static com.yuanyuan.spi.supply.SupplierCapability.CLAIM_RETURN;
 import static com.yuanyuan.spi.supply.SupplierCapability.FREIGHT_QUOTE;
 import static com.yuanyuan.spi.supply.SupplierCapability.STOCK_QUERY;
 import static com.yuanyuan.spi.supply.SupplierCapability.WALLET_BALANCE;
+import static com.yuanyuan.spi.supply.SupplierCapability.WALLET_STATEMENT;
 
 import com.yuanyuan.spi.ProviderDescriptor;
 import com.yuanyuan.spi.SpiException;
@@ -25,7 +26,7 @@ import java.util.function.Function;
  *   <li>{@code descriptor().capabilities()} 与 {@code profile().capabilities()} 的名称相同；
  *   <li>目录 ↔ {@code CATALOG_SEARCH}、库存 ↔ {@code STOCK_QUERY}、运费 ↔ {@code FREIGHT_QUOTE}、索赔 ↔ 至少一项 {@code CLAIM_*}：声明了能力
  *       必须提供端口，提供了端口必须声明能力；
- *   <li>{@code WALLET_BALANCE} → 必须提供付款端口；提供了付款端口 → 付款方式含 {@code PREPAID_WALLET} 或 {@code PAY_PER_ORDER}；
+ *   <li>{@code WALLET_BALANCE}、{@code WALLET_STATEMENT}（契约 1.1）→ 必须提供付款端口；提供了付款端口 → 付款方式含 {@code PREPAID_WALLET} 或 {@code PAY_PER_ORDER}；
  *   <li>{@code pushTopics} 非空 ↔ 提供 webhook 端口，此时 {@code webhookAckDeadline} 为正；
  *   <li>下单端口不为空；履约模式、付款方式各至少一种。
  * </ul>
@@ -75,6 +76,9 @@ public final class SupplyProfileValidator {
         boolean payment = present(provider.payment());
         if (caps.contains(WALLET_BALANCE) && !payment) {
             out.add("WALLET_BALANCE is declared but payment() is empty");
+        }
+        if (caps.contains(WALLET_STATEMENT) && !payment) {
+            out.add("WALLET_STATEMENT is declared but payment() is empty");
         }
         if (payment
                 && !profile.paymentModes().contains(PaymentMode.PREPAID_WALLET)

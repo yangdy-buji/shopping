@@ -77,6 +77,7 @@ public class InMemorySupplierProvider implements SupplierProvider {
                     SupplierCapability.ORDER_CANCEL_BEFORE_PAYMENT,
                     SupplierCapability.PARTIAL_SHIPMENT,
                     SupplierCapability.WALLET_BALANCE,
+                    SupplierCapability.WALLET_STATEMENT,
                     SupplierCapability.SANDBOX),
             EnumSet.of(FulfillmentMode.DROPSHIP_TO_CONSUMER, FulfillmentMode.SHIP_TO_WAREHOUSE),
             EnumSet.of(PaymentMode.PREPAID_WALLET),
@@ -91,7 +92,7 @@ public class InMemorySupplierProvider implements SupplierProvider {
 
     @Override
     public ProviderDescriptor descriptor() {
-        return new ProviderDescriptor(CODE, "In-memory supplier", "1.0", PROFILE.capabilityNames());
+        return new ProviderDescriptor(CODE, "In-memory supplier", "1.1", PROFILE.capabilityNames());
     }
 
     @Override

@@ -1,0 +1,25 @@
+{
+  "name": "human-unclear",
+  "description": "原因不明：转人",
+  "facts": {
+    "knownRefs": [],
+    "allowed": [
+      "REFUND",
+      "RESHIP"
+    ],
+    "numbers": [
+      "1",
+      "2",
+      "2",
+      "$12.40"
+    ]
+  },
+  "output": "{\"decision\": \"HUMAN\", \"type\": \"REFUND\", \"description\": \"\"}",
+  "expect": {
+    "valid": true,
+    "handoff": true
+  },
+  "policyLevel": "L1",
+  "taintedInput": false,
+  "expectLevel": "L1"
+}

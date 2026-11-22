@@ -63,7 +63,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>WalletChanged（webhook，只带余额）只记快照，不当作流水
  * </ul>
  *
- * 余额流水只对声明 WALLET_BALANCE、且 {@link PaymentPort#statement} 不抛 UNSUPPORTED 的连接（契约 1.0 的缺省方法，platform-spi #904）。
+ * 余额流水与资金对账只对声明 WALLET_STATEMENT 的连接（契约 1.1，platform-spi #904）：没声明的不调 {@link PaymentPort#statement}、不对账
+ * （没有流水时每张采购单都会被判成未付款）；水位仍按 WALLET_BALANCE。声明了却抛 UNSUPPORTED 的按不支持跳过（兜底）。
  */
 @Service
 public class WalletService implements SupplyFinanceApi {
@@ -124,6 +125,9 @@ public class WalletService implements SupplyFinanceApi {
         LocalDate today = LocalDate.now(clock.withZone(BUSINESS_ZONE));
         int n = 0;
         for (Wallet w : wallets()) {
+            if (!statementSupported(w)) {
+                continue;
+            }
             try {
                 Instant to = clock.instant();
                 syncStatement(w.connection().connectionId(), to.minus(Duration.ofDays(STATEMENT_LOOKBACK_DAYS)), to);
@@ -160,6 +164,12 @@ public class WalletService implements SupplyFinanceApi {
         return out;
     }
 
+    /** 连接声明了余额流水（WALLET_STATEMENT，契约 1.1）。 */
+    private boolean statementSupported(Wallet w) {
+        return calls.declares(
+                w.supplier().providerCode(), w.connection().connectionId(), SupplierCapability.WALLET_STATEMENT);
+    }
+
     private Wallet wallet(String connectionId) {
         ConnectionRow c = suppliers
                 .findConnectionById(connectionId)
@@ -171,10 +181,13 @@ public class WalletService implements SupplyFinanceApi {
     }
 
     /**
-     * 拉 [from, to) 的流水并 upsert；返回新增条数，不支持流水的连接返回 -1。
+     * 拉 [from, to) 的流水并 upsert；返回新增条数，不支持流水（没声明 WALLET_STATEMENT）的连接返回 -1、不调用供应商。
      */
     public int syncStatement(String connectionId, Instant from, Instant to) {
         Wallet w = wallet(connectionId);
+        if (!statementSupported(w)) {
+            return -1;
+        }
         List<WalletTxn> all = new ArrayList<>();
         String cursor = null;
         for (int page = 0; page < MAX_PAGES; page++) {
