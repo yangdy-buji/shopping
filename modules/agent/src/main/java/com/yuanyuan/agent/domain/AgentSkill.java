@@ -111,6 +111,14 @@ public enum AgentSkill {
                 .findFirst();
     }
 
+    /**
+     * 产出的动作是否风险四问全低的内部动作（读过外部文本也按策略级别处理，platform-spi #564）；须与动作的 {@code risk()} 一致
+     * （app {@code AgentActionsIntegrationTest#everyActionHasCodeLimitsRollbackAndSkill} 核对）。
+     */
+    public boolean internalLowRisk() {
+        return this == CS_CLASSIFY || this == RECON_EXPLAIN || this == PATROL_SUMMARIZE || this == PROMOTION_PLAN;
+    }
+
     /** AI 角色（预算子项 {@code agent.ai.role-budget.<角色>}、读工具权限）。 */
     public String role() {
         return role;

@@ -273,17 +273,29 @@ class AgentActionsIntegrationTest {
 
         caseTrigger.handle(s.caseNo, "INQUIRY", BIZ);
 
-        InboxItemView classify = pending("cs.classify", "case:" + s.caseNo);
-        assertThat(classify.type()).isEqualTo("PREPARED");
-        assertThat(classify.policyLevel()).isEqualTo(ActionLevel.L2);
-        assertThat(classify.level()).isEqualTo(ActionLevel.L1);
+        // 分类是风险四问全低的内部动作：读过买家留言也在 L2 限额内自动生效，只标 TAINTED 供抽查（#564，用户 2026-11-22 批准）
+        assertThat(inbox.pending("cs.classify", "case:" + s.caseNo)).isEmpty();
+        InboxItemView classify =
+                inbox
+                        .list(new InboxFilter(null, "EXECUTED", "cs.classify", "cs"), new PageQuery(1, 50))
+                        .items()
+                        .stream()
+                        .filter(i -> i.target().equals("case:" + s.caseNo))
+                        .findFirst()
+                        .orElseThrow();
+        assertThat(classify.level()).isEqualTo(ActionLevel.L2);
         assertThat(classify.flags()).contains("TAINTED");
         assertThat(classify.source()).isEqualTo("ROLE:cs");
+        assertThat(jdbc.sql("SELECT tainted FROM agt_action_run WHERE id = ?")
+                        .param(classify.runId())
+                        .query(Integer.class)
+                        .single())
+                .isEqualTo(1);
         InboxItemView reply = pending("cs.reply.order-status", "case:" + s.caseNo);
         assertThat(reply.level()).isEqualTo(ActionLevel.L1);
         assertThat(reply.inputJson()).contains(s.orderNo);
         assertThat(events(s.caseNo, "REPLY")).isZero();
-        assertThat(events(s.caseNo, "NOTE")).isZero();
+        assertThat(events(s.caseNo, "NOTE")).isEqualTo(1L);
 
         // 发给模型的内容不含买家个人信息（读工具出口脱敏 + PromptFacts 去掉内部 id）
         List<ClaudeApiStub.Request> sent =
@@ -306,7 +318,6 @@ class AgentActionsIntegrationTest {
                         .query(String.class)
                         .single())
                 .contains("is on its way");
-        inbox.approve(classify.id(), STAFF);
         assertThat(jdbc.sql("SELECT content FROM cs_case_event WHERE case_no = ? AND event_type = 'NOTE'"
                                 + " AND visible_to = 'INTERNAL'")
                         .param(s.caseNo)
@@ -326,7 +337,8 @@ class AgentActionsIntegrationTest {
         classifyOut = "{\"category\":\"COMPLAINT\",\"intent\":\"OTHER\",\"wantsHuman\":true,"
                 + "\"summary\":\"Customer asks for a manager.\",\"orderNo\":\"\"}";
         caseTrigger.handle(s.caseNo, "INQUIRY", BIZ);
-        assertThat(inbox.pending("cs.classify", "case:" + s.caseNo)).hasSize(1);
+        // 分类照写（#564 起内部低风险动作在 L2 自动生效：内部备注一条），但不起草回复
+        assertThat(events(s.caseNo, "NOTE")).isEqualTo(1L);
         assertThat(inbox.pending("cs.reply.general", "case:" + s.caseNo)).isEmpty();
         assertThat(inbox.pending("cs.reply.order-status", "case:" + s.caseNo)).isEmpty();
     }
@@ -370,6 +382,34 @@ class AgentActionsIntegrationTest {
                         .query(String.class)
                         .single())
                 .isEqualTo("[AI] classification withdrawn");
+    }
+
+    /** #564（用户 2026-11-22 批准）：风险四问全低的内部动作读过外部文本也按策略执行，只标 TAINTED；对外回复照旧最高 L1。 */
+    @Test
+    void internalLowRiskActionWithExternalTextFollowsPolicyLevel() {
+        Seed s = seedOrderAndCase("Where is it?");
+        ActionSubmitResult internal = gateway.submit(new ActionRequest(
+                "cs.classify",
+                BIZ,
+                "{\"caseNo\":\"" + s.caseNo + "\",\"category\":\"OTHER\",\"intent\":\"OTHER\","
+                        + "\"wantsHuman\":false,\"summary\":\"General question.\",\"orderNo\":\"\"}",
+                "ROLE:cs",
+                null,
+                null,
+                "ai1-tainted-" + IDS.incrementAndGet(),
+                true));
+        assertThat(internal.status()).isEqualTo("EXECUTED");
+        assertThat(internal.level()).isEqualTo(ActionLevel.L2);
+        assertThat(internal.flags()).contains("TAINTED");
+        assertThat(events(s.caseNo, "NOTE")).isEqualTo(1L);
+
+        ActionSubmitResult external = submit(
+                "cs.reply.general",
+                "{\"caseNo\":\"" + s.caseNo
+                        + "\",\"content\":\"A teammate will follow up soon.\",\"citedOrderNos\":[]}",
+                true);
+        assertThat(external.status()).isEqualTo("PENDING");
+        assertThat(external.level()).isEqualTo(ActionLevel.L1);
     }
 
     @Test

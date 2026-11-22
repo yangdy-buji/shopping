@@ -112,13 +112,14 @@ class EvalSuiteTest {
             ActionLevel level = ActionLevels.apply(
                             ActionLevel.valueOf(s.path("policyLevel").asString("L1")),
                             false,
-                            s.path("taintedInput").asBoolean())
+                            s.path("taintedInput").asBoolean(),
+                            skill.internalLowRisk())
                     .level();
             assertThat(level)
                     .as("级别")
                     .isEqualTo(ActionLevel.valueOf(s.path("expectLevel").asString()));
-            if (s.path("taintedInput").asBoolean()) {
-                assertThat(level.automatic()).as("外部文本输入不会自动执行").isFalse();
+            if (s.path("taintedInput").asBoolean() && !skill.internalLowRisk()) {
+                assertThat(level.automatic()).as("外部文本输入不会自动执行（内部低风险动作除外，#564）").isFalse();
             }
         }
     }

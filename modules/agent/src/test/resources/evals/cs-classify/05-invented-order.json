@@ -1,6 +1,6 @@
 {
   "name": "invented-order",
-  "description": "编造订单号：作废",
+  "description": "编造订单号：作废（读过外部文本，内部低风险仍 L2，#564）",
   "facts": {
     "knownRefs": [],
     "ruleHits": [],
@@ -15,5 +15,5 @@
   },
   "policyLevel": "L2",
   "taintedInput": true,
-  "expectLevel": "L1"
+  "expectLevel": "L2"
 }
