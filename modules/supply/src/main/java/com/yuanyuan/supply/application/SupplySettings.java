@@ -13,7 +13,7 @@ public class SupplySettings {
     public static final String FLAG_ENABLED = "supply.enabled";
     public static final String FLAG_SUBMIT = "supply.po.submit";
     public static final String FLAG_SYNC = "supply.sync";
-    /** 索赔提交、跟踪与截止提醒（S9，V202612229408）。 */
+    /** 索赔提交、跟踪与截止提醒（S9，V202612229417）。 */
     public static final String FLAG_CLAIMS = "supply.claims";
     /** 余额流水同步、对账与水位告警（S9）。 */
     public static final String FLAG_WALLET_RECON = "supply.wallet-recon";
