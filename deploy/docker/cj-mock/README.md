@@ -32,6 +32,9 @@
 | `POST /_mock/variants/{vid}/price` body `{"price":3.72}` | 改变体售价并推 VARIANT（UPDATE，带 variantSellPrice），核心记为成本变化；涨幅超 supply.cost.pause-threshold 时暂停货源（S10） |
 | `POST /_mock/freight` body `{"surcharge":1.2}` | 之后新建订单的运费比 `freightCalculate` 试算多收 `surcharge`（模拟试算后运费上涨，核心运费容差用；平台 SPI S3c）；`DELETE` 复位为 0 |
 | `GET/POST /_mock/wallet` | 余额与流水（S9 用）；POST `{"balance":…}` 改余额 |
+| `POST /_mock/wallet/txns` body `{"id","type","amount","orderId","disputeId","at","applyBalance"}` | 追加一条余额流水，同 id 替换（S9 对账测试造差异；type：RECHARGE、PAY、REFUND、DISPUTE_REFUND、ADJUST；amount 带符号） |
+| `POST /_mock/disputes/{disputeId 或 businessDisputeId}/resolve` body `{"status","refundAmount"}` | CJ 侧处理纠纷（APPROVED / REJECTED / COMPLETED）；带退款时退回余额并记 DISPUTE_REFUND 流水（S9） |
+| `GET wallet/billingHistory?startTime&endTime&pageNum&pageSize`（CJ 接口） | 余额流水分页（字段 `id`、`type`、`amount`、`balance`、`createTime`、`orderId`、`disputeId` 为本服务约定，待沙箱核对，S9） |
 | `GET /_mock/webhooks` | 推送记录（含报文原文与 `sign`，测试可原样重放）与 `webhook/set` 登记的回调 |
 | `GET /_mock/requests` | 收到的请求摘要（方法、接口、状态、createOrderV3 的 orderNumber；不含收件人） |
 

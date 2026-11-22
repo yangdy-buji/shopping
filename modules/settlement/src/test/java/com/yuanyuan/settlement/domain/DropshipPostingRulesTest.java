@@ -150,4 +150,14 @@ class DropshipPostingRulesTest {
         assertThat(PostingRules.forSupplierClaimSettled("CL6", "UNKNOWN", Money.usd("3.00"), AT))
                 .isNull();
     }
+
+    @Test
+    void walletTopUpDebitsPrepaidAndCreditsBank() {
+        Journal j = PostingRules.forSupplierTopUp("cj-main:TXN1", Money.usd("500.00"), AT);
+        assertThat(j.bizType()).isEqualTo("SUPPLIER_TOPUP");
+        assertThat(j.sourceEventId()).isEqualTo("settlement:supplier-topup:cj-main:TXN1");
+        assertThat(debit(j, PostingRules.SUPPLIER_PREPAID)).isEqualTo(Money.usd("500.00"));
+        assertThat(credit(j, PostingRules.PLATFORM_BANK)).isEqualTo(Money.usd("500.00"));
+        assertThat(PostingRules.forSupplierTopUp("x", Money.usd("0"), AT)).isNull();
+    }
 }

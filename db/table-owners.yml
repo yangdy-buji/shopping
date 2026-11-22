@@ -338,6 +338,8 @@ supply:
   - supply_category_mapping
   - supply_carrier_mapping
   - supply_cancel_request
+  - supply_recon_diff
+  - supply_wallet_snapshot
 growth:
   - grw_account
   - grw_campaign

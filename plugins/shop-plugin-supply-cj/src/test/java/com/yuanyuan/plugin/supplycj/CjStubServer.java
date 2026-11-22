@@ -136,6 +136,7 @@ final class CjStubServer implements AutoCloseable {
             case "shopping/pay/payBalanceV2" -> pay(CjCodec.parse(r.body()));
             case "shopping/pay/getBalance" ->
                 ok(CjCodec.object().put("amount", balance).put("freezeAmount", 0));
+            case "wallet/billingHistory" -> billing(query(r, "pageNum"), query(r, "pageSize"));
             case "logistic/freightCalculate" -> freight();
             case "product/listV2" -> listV2();
             case "product/query" -> product(query(r, "pid"));
@@ -350,6 +351,31 @@ final class CjStubServer implements AutoCloseable {
         balance = balance.subtract(amount);
         o.put("orderStatus", "UNSHIPPED").put("subStatus", "PENDING").put("paymentDate", "2026-11-19T10:00:00+08:00");
         return ok(CjCodec.object().put("result", true));
+    }
+
+    /** 余额流水（S9）：固定三条（充值、扣款、索赔退款），按 pageNum / pageSize 分页。 */
+    private Response billing(String pageNum, String pageSize) {
+        int page = pageNum == null ? 1 : Integer.parseInt(pageNum);
+        int size = pageSize == null ? 50 : Integer.parseInt(pageSize);
+        String at = java.time.Instant.now().minusSeconds(3600).toString();
+        String[][] rows = {
+            {"TXN-STUB-1", "RECHARGE", "500.00", "", ""},
+            {"TXN-STUB-2", "PAY", "-12.24", "CJ-STUB-ORDER", ""},
+            {"TXN-STUB-3", "DISPUTE_REFUND", "3.10", "CJ-STUB-ORDER", "DSP-STUB"}
+        };
+        tools.jackson.databind.node.ArrayNode list = CjCodec.JSON.createArrayNode();
+        for (int k = (page - 1) * size; k < Math.min(rows.length, page * size); k++) {
+            list.add(CjCodec.object()
+                    .put("id", rows[k][0])
+                    .put("type", rows[k][1])
+                    .put("amount", rows[k][2])
+                    .put("createTime", at)
+                    .put("orderId", rows[k][3])
+                    .put("disputeId", rows[k][4]));
+        }
+        tools.jackson.databind.node.ObjectNode d = CjCodec.object().put("total", rows.length);
+        d.set("list", list);
+        return ok(d);
     }
 
     private Response freight() {

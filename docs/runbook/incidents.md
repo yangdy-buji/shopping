@@ -208,6 +208,15 @@
 3. 修数一律经管理后台运营操作（留审计），不直接改表；处置后次日巡检应清零。
 4. 上线首月每天早晚各看一次（非功能与安全基线 §6）。
 
+## 供应商余额与资金对账
+
+告警：`shop-supply-wallet-low`（P2，`shop_supply_wallet_days_left` < 3，即余额低于近 7 天日均采购扣款 × 3）、`shop-supply-recon-diff`（P2，`shop_supply_recon_open_diffs` > 0，余额流水对账差异次日复核仍不平）。平台 SPI S9，开关 `supply.wallet-recon`。
+
+1. 余额低：财务在 CJ 后台充值（预充值；充值到账后下一次 `supply.wallet-statement` 同步到 RECHARGE 流水，账本记借 SUPPLIER_PREPAID 贷 PLATFORM_BANK）。余额不足时采购单停在「待充值」，充值后自动续付；工作台「供应商余额低于水位」与工单 WALLET_LOW 在余额恢复后的下一小时自动关闭。
+2. 对账差异：管理后台「供应链 → 资金对账」（`supply:finance`）。PO_UNPAID（采购单没有扣款流水）先查采购单是否其实未付或供应商延迟出账；AMOUNT_MISMATCH 核对 CJ 订单金额（运费、优惠）；CLAIM_UNREFUNDED 联系供应商催款；WALLET_ONLY 是在供应商后台手工下的单或手工调整，确认来源后标记已解决或忽略（说明必填，记审计 `supply:recon:resolve`）。
+3. 连续 7 天无扣款会开 WALLET_IDLE：CJ 账号 30 天无交易会被停用，预发账号每月下一笔小额交易。
+4. 余额流水字段（`wallet/billingHistory`）按 cj-mock 约定实现，**待 CJ 沙箱账号到位后核对**。
+
 ## 退款失败
 
 告警：`shop-refund-failed`（P2，30 分钟内有退款失败）。

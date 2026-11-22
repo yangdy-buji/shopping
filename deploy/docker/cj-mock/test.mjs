@@ -157,6 +157,24 @@ test('insufficient balance and out-of-stock interception', async () => {
   await ctl('POST', '/_mock/stock/CJV-SOCK-M', { quantity: 100 });
 });
 
+test('wallet billing history pages the txns and injected txns replace by id (S9)', async () => {
+  const added = (await ctl('POST', '/_mock/wallet/txns', { id: 'TXN-S9-A', type: 'PAY', amount: -3.5, orderId: 'CJ-S9' })).json.txn;
+  assert.equal(added.amount, '-3.50');
+  await ctl('POST', '/_mock/wallet/txns', { id: 'TXN-S9-A', type: 'PAY', amount: -4, orderId: 'CJ-S9' });
+  const now = Date.now();
+  const all = [];
+  for (let page = 1; page < 50; page++) {
+    const r = await cj('GET', `wallet/billingHistory?startTime=${now - 60000}&endTime=${now + 60000}&pageNum=${page}&pageSize=1`);
+    assert.equal(r.code, 200);
+    all.push(...r.data.list);
+    if (page * 1 >= r.data.total) break;
+  }
+  const mine = all.filter((t) => t.id === 'TXN-S9-A');
+  assert.equal(mine.length, 1);
+  assert.equal(mine[0].amount, '-4.00');
+  assert.equal(mine[0].orderId, 'CJ-S9');
+});
+
 test('advance to shipped pushes signed ORDER and LOGISTIC webhooks', async () => {
   const o = await placeUnpaid();
   await cj('POST', 'shopping/pay/payBalanceV2', { shipmentOrderId: o.shipmentsId });

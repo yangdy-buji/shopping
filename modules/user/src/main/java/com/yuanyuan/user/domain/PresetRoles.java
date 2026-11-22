@@ -10,7 +10,7 @@ import java.util.Set;
  * Passport 目录登记（{@code CatalogRegistration}）与迁移导入的 presetIds 都以这里为准。
  *
  * <p>来源：V202611090902（id 1–6）、V202612217503（7 客服主管 = 当时的客服 + 追加码）、V202612222403（8 运维）、
- * V202612223702（29 法务）、V202612228402（30 技师、31 风控）、V202612229306（8 运维追加 spi:read、spi:manage）、V202612229318（2 自营运营追加 analytics:read、analytics:link）、V202612229339（2 自营运营追加 supply:read、supply:manage，5 财务追加 supply:read）、V202612229389（2 自营运营追加 agent:inbox），以及其后对预置角色追加授权的各迁移。
+ * V202612223702（29 法务）、V202612228402（30 技师、31 风控）、V202612229306（8 运维追加 spi:read、spi:manage）、V202612229318（2 自营运营追加 analytics:read、analytics:link）、V202612229339（2 自营运营追加 supply:read、supply:manage，5 财务追加 supply:read）、V202612229389（2 自营运营追加 agent:inbox）、V202612229409（5 财务追加 supply:finance），以及其后对预置角色追加授权的各迁移。
  * app 的 {@code PresetRolesTest} 在空库跑完全部迁移后逐行比对，改了授权迁移须同步本类。
  */
 public final class PresetRoles {
@@ -125,6 +125,7 @@ public final class PresetRoles {
                             PAYMENT_REFUND_MANAGE,
                             REPORT_DASHBOARD,
                             SETTLEMENT_READ,
+                            SUPPLY_FINANCE,
                             SUPPLY_READ,
                             TAX_CONFIG,
                             TRADE_ORDER_READ)),

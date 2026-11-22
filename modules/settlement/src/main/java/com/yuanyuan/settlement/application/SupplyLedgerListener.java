@@ -9,6 +9,7 @@ import com.yuanyuan.events.fulfillment.PackageLineBrief;
 import com.yuanyuan.events.fulfillment.PackageShipped;
 import com.yuanyuan.events.supply.SupplierClaimSettled;
 import com.yuanyuan.events.supply.SupplierCostIncurred;
+import com.yuanyuan.events.supply.SupplierWalletToppedUp;
 import com.yuanyuan.settlement.api.SettlementError;
 import com.yuanyuan.settlement.api.SettlementOpsApi;
 import com.yuanyuan.settlement.domain.Journal;
@@ -185,6 +186,25 @@ class SupplyLedgerListener implements SettlementOpsApi {
                 now());
         if (flags.isOn(FLAG)) {
             postClaim(e.claimNo());
+        }
+    }
+
+    /**
+     * 供应商预充值到账（S9，platform-spi #909）：借 SUPPLIER_PREPAID、贷 PLATFORM_BANK，来源键按连接与流水号（重放不重复）。不受开关
+     * {@value #FLAG} 控制：充值是真实的资金划转，与直发成本是否确认无关。
+     */
+    @ApplicationModuleListener
+    void on(SupplierWalletToppedUp e) {
+        Journal j = PostingRules.forSupplierTopUp(
+                e.bizNo(), e.amount(), e.toppedUpAt() != null ? e.toppedUpAt() : e.occurredAt());
+        if (j != null) {
+            // 与订单无关，凭证身份留空（同库存价值变动，platform-spi #47）
+            String no = ledger.postNo(j);
+            log.info(
+                    "supplier wallet top-up posted: {} amount={} journal={}",
+                    e.bizNo(),
+                    e.amount().toPlainString(),
+                    no);
         }
     }
 

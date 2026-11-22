@@ -701,4 +701,28 @@ public final class PostingRules {
                 at,
                 List.of(Posting.debit(debit, amount), Posting.credit(DROPSHIP_COGS, amount)));
     }
+
+    /** 供应商预充值凭证的 bizType（bizNo = 连接:流水号）。 */
+    public static final String SUPPLIER_TOPUP = "SUPPLIER_TOPUP";
+
+    /** 预充值凭证来源键（每条供应商流水只记一次）。 */
+    public static String supplierTopUpSource(String bizNo) {
+        return "settlement:supplier-topup:" + bizNo;
+    }
+
+    /**
+     * 供应商预充值到账（用户 2026-11-21 决定 S9-2：按预付账款，platform-spi #909）：借 SUPPLIER_PREPAID、贷 PLATFORM_BANK（财务从平台银行账户向 CJ
+     * 钱包充值）。金额 ≤ 0 返回 null。凭证 SUPPLIER_TOPUP / 连接:流水号。
+     */
+    public static Journal forSupplierTopUp(String bizNo, Money amount, Instant at) {
+        if (amount == null || !amount.isPositive()) {
+            return null;
+        }
+        return Journal.of(
+                SUPPLIER_TOPUP,
+                bizNo,
+                supplierTopUpSource(bizNo),
+                at,
+                List.of(Posting.debit(SUPPLIER_PREPAID, amount), Posting.credit(PLATFORM_BANK, amount)));
+    }
 }

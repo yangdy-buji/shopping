@@ -157,4 +157,11 @@ public class ExceptionRepository {
                 .query(Long.class)
                 .single();
     }
+
+    public long countOpen(String type) {
+        return jdbc.sql("SELECT COUNT(*) FROM supply_exception WHERE type = ? AND status IN ('OPEN', 'CLAIMED')")
+                .param(type)
+                .query(Long.class)
+                .single();
+    }
 }

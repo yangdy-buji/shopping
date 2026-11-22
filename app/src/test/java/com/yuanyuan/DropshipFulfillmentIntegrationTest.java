@@ -29,6 +29,8 @@ import com.yuanyuan.settlement.api.SettlementOpsApi;
 import com.yuanyuan.supply.api.BindingApi;
 import com.yuanyuan.supply.api.SourceCatalogApi;
 import com.yuanyuan.supply.api.SupplierAdminApi;
+import com.yuanyuan.supply.api.SupplyClaimApi;
+import com.yuanyuan.supply.api.SupplyError;
 import com.yuanyuan.supply.api.SupplyExceptionApi;
 import com.yuanyuan.supply.api.SupplyExceptionApi.ExceptionView;
 import com.yuanyuan.supply.application.CancelProcessor;
@@ -100,6 +102,8 @@ import tools.jackson.databind.json.JsonMapper;
  *       「不喜欢」退款无索赔，「破损」退款生成索赔草稿
  *   <li>唯一货源缺货 → 登记新预计发货日 → 超期扫描发 ShipmentDelayed 与 DelayNoticeSent
  *   <li>（S7，Order 9）直发成本入账：开关关闭时只暂存；打开后补记与实时凭证金额等于采购单实付，索赔退回余额冲减成本，当日试算平衡
+ *   <li>（S9，Order 10）没有索赔端口的供应商：提交 409 SUP_CLAIM_UNSUPPORTED，线下登记同意赔付 → SupplierClaimSettled(RECEIVABLE)，
+ *       账本借 SUPPLIER_CLAIM_RECEIVABLE 贷 DROPSHIP_COGS
  * </ol>
  */
 @SpringBootTest(
@@ -240,6 +244,9 @@ class DropshipFulfillmentIntegrationTest {
 
     @Autowired
     SettlementOpsApi settlementOps;
+
+    @Autowired
+    SupplyClaimApi claimApi;
 
     @Autowired
     LedgerQueryApi ledgerQuery;
@@ -849,6 +856,51 @@ class DropshipFulfillmentIntegrationTest {
         assertThat(financeReports.ledgerBalances(today.minusDays(1), today).balanced())
                 .isTrue();
         setFlag("settlement.dropship-cost", false);
+    }
+
+    // ---------------------------------------------------------------- 10. 线下索赔（S9）
+
+    @Test
+    @Order(10)
+    void offlineClaimIsRecordedAndBookedAsReceivable() {
+        setFlag("supply.claims", true);
+        setFlag("settlement.dropship-cost", true);
+        String claimNo = "AS-S6D-" + tag; // Order 5 的「破损」退款建的草稿（内存供应商，没有索赔端口）
+        SupplyClaimApi.ClaimView draft = claimApi.get(claimNo);
+        assertThat(draft.status()).isEqualTo("DRAFT");
+        assertThat(draft.supportsClaims()).isFalse();
+        assertThat(draft.deadlineAt()).isNotNull();
+        assertThatThrownBy(() -> claimApi.submit(
+                        claimNo,
+                        new SupplyClaimApi.ClaimSubmitCommand(
+                                "REFUND", Money.usd("5.00"), null, "damaged", List.of(), 1L)))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).errorCode())
+                .isEqualTo(SupplyError.SUP_CLAIM_UNSUPPORTED);
+        SupplyClaimApi.ClaimView done = claimApi.recordOffline(
+                claimNo, new SupplyClaimApi.OfflineResultCommand(true, Money.usd("5.00"), "supplier credit note", 1L));
+        assertThat(done.status()).isEqualTo("APPROVED");
+        assertThat(done.settlementType()).isEqualTo(SupplierClaimSettled.RECEIVABLE);
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+            assertThat(recorded.of(SupplierClaimSettled.class))
+                    .filteredOn(e -> e.claimNo().equals(claimNo))
+                    .singleElement()
+                    .satisfies(e -> assertThat(e.settledAmount()).isEqualTo(Money.usd("5.00")));
+            assertThat(jdbc.sql(
+                                    "SELECT p.amount FROM ledger_posting p JOIN ledger_journal j ON j.journal_no = p.journal_no"
+                                            + " WHERE j.biz_type = 'SUPPLIER_CLAIM' AND j.biz_no = ? AND p.account_code = 'SUPPLIER_CLAIM_RECEIVABLE'"
+                                            + " AND p.direction = 'D'")
+                            .param(claimNo)
+                            .query(BigDecimal.class)
+                            .single())
+                    .isEqualByComparingTo("5.00");
+        });
+        assertThat(count(
+                        "SELECT COUNT(*) FROM supply_exception WHERE type = 'CLAIM_PENDING' AND ref_id = ? AND status = 'OPEN'",
+                        claimNo))
+                .isZero();
+        setFlag("settlement.dropship-cost", false);
+        setFlag("supply.claims", false);
     }
 
     /** 包裹 COGS 凭证上某科目某方向的金额合计。 */

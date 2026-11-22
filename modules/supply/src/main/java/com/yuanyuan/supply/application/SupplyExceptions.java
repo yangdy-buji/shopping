@@ -37,6 +37,17 @@ public class SupplyExceptions {
     public static final String SLA_NOT_ACCEPTED = "SLA_NOT_ACCEPTED";
     public static final String SLA_NOT_SHIPPED = "SLA_NOT_SHIPPED";
     public static final String NO_SOURCE = "NO_SOURCE";
+    // ---- 平台 SPI S9（platform-spi #905–#908） ----
+    /** 草稿索赔距提交截止不足 5 天。 */
+    public static final String CLAIM_DEADLINE = "CLAIM_DEADLINE";
+    /** 供应商驳回索赔（运营决定是否申诉）。 */
+    public static final String CLAIM_REJECTED = "CLAIM_REJECTED";
+    /** 余额流水对账差异次日复核仍不平。 */
+    public static final String RECON_DIFF = "RECON_DIFF";
+    /** 余额低于水位（恢复后自动关闭）。 */
+    public static final String WALLET_LOW = "WALLET_LOW";
+    /** 长期没有采购扣款（供应商账号可能被停用）。 */
+    public static final String WALLET_IDLE = "WALLET_IDLE";
 
     /** 对象类型。 */
     public static final String REF_PO = "PO";
@@ -45,6 +56,10 @@ public class SupplyExceptions {
     public static final String REF_CONNECTION = "CONNECTION";
     public static final String REF_SHIPMENT = "SHIPMENT";
     public static final String REF_CANCEL = "CANCEL";
+    /** 索赔（ref_id = 索赔单号）；S6 的 CLAIM_PENDING 也用它。 */
+    public static final String REF_CLAIM = "CLAIM";
+    /** 对账差异（ref_id = 差异 id）。 */
+    public static final String REF_RECON_DIFF = "RECON_DIFF";
 
     private static final Map<String, Duration> SLA = Map.of(
             AWAITING_FUNDS, Duration.ofHours(4),
@@ -79,5 +94,26 @@ public class SupplyExceptions {
             log.warn("supply exception opened: type={} ref={}:{} reason={}", type, refType, refId, reasonCode);
         }
         return opened;
+    }
+
+    /** 关闭某对象的未结同类工单（条件已恢复，如余额回到水位以上）；返回关闭的张数。 */
+    public int closeOpen(String type, String refType, String refId, String note) {
+        int n = 0;
+        for (var r : repo.findOpen(type, refType, refId)) {
+            n += repo.resolve(r.id(), r.version(), "AUTO_CLOSED", note, null, clock.instant());
+        }
+        if (n > 0) {
+            log.info("supply exception auto-closed: type={} ref={}:{}", type, refType, refId);
+        }
+        return n;
+    }
+
+    public long countOpen(String type) {
+        return repo.countOpen(type);
+    }
+
+    /** 某对象是否开过某类工单（含已处理），用于“同一对象只开一次”的提醒。 */
+    public boolean everOpened(String type, String refType, String refId) {
+        return repo.byRef(refType, refId).stream().anyMatch(r -> r.type().equals(type));
     }
 }

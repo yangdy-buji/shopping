@@ -123,6 +123,8 @@ export const MENU: MenuNode[] = [
       { key: "supply-suppliers", label: t("供应商与连接"), path: "/supply/suppliers", permission: "supply:read" },
       { key: "supply-carrier-mappings", label: t("承运商映射"), path: "/supply/carrier-mappings", permission: "supply:read" },
       { key: "supply-health", label: t("连接健康"), path: "/supply/health", permission: "supply:read" },
+      { key: "supply-claims", label: t("供应商索赔"), path: "/supply/claims", permission: "supply:operate" },
+      { key: "supply-wallet-recon", label: t("资金对账"), path: "/supply/wallet-recon", permission: "supply:finance" },
     ],
   },
   {

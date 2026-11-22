@@ -73,6 +73,8 @@ import { BindingsPage } from "./pages/supply/BindingsPage";
 import { CarrierMappingsPage } from "./pages/supply/CarrierMappingsPage";
 import { ExceptionsPage } from "./pages/supply/ExceptionsPage";
 import { HealthPage } from "./pages/supply/HealthPage";
+import { ClaimsPage } from "./pages/supply/ClaimsPage";
+import { WalletReconPage } from "./pages/supply/WalletReconPage";
 import { PurchaseOrderBoardPage } from "./pages/supply/PurchaseOrderBoardPage";
 import { SourceCatalogPage } from "./pages/supply/SourceCatalogPage";
 import { SuppliersPage } from "./pages/supply/SuppliersPage";
@@ -104,6 +106,8 @@ export const router = createBrowserRouter([
       { path: "supply/suppliers", element: <SuppliersPage /> },
       { path: "supply/carrier-mappings", element: <CarrierMappingsPage /> },
       { path: "supply/health", element: <HealthPage /> },
+      { path: "supply/claims", element: <ClaimsPage /> },
+      { path: "supply/wallet-recon", element: <WalletReconPage /> },
       { path: "selection/today", element: <TodayPage /> },
       { path: "selection/candidates/:candidateId", element: <CandidateDetailPage /> },
       { path: "selection/sources", element: <TrendSourcesPage /> },

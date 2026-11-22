@@ -54,7 +54,20 @@ public enum SupplyError implements ErrorCode {
     /** 供应商没有运费端口（没声明 FREIGHT_QUOTE；平台 SPI 计划 X2，SourceQuoteApi）。 */
     SUP_QUOTE_UNSUPPORTED(ErrorCategory.BUSINESS_RULE, "This supplier does not support freight quotes."),
     /** 库存或运费试算暂时不可用（限流、额度用尽、超时、熔断），稍后再试。 */
-    SUP_QUOTE_UNAVAILABLE(ErrorCategory.UNAVAILABLE, "The supplier quote is unavailable right now. Try again later.");
+    SUP_QUOTE_UNAVAILABLE(ErrorCategory.UNAVAILABLE, "The supplier quote is unavailable right now. Try again later."),
+    // ---- 平台 SPI S9 索赔与资金对账（platform-spi #905–#908） ----
+    SUP_CLAIM_DISABLED(ErrorCategory.BUSINESS_RULE, "Supplier claims are not enabled."),
+    SUP_CLAIM_NOT_FOUND(ErrorCategory.NOT_FOUND, "The supplier claim was not found."),
+    SUP_CLAIM_STATUS(ErrorCategory.CONFLICT, "The claim's current status does not allow this action."),
+    SUP_CLAIM_UNSUPPORTED(
+            ErrorCategory.BUSINESS_RULE,
+            "This supplier does not accept claims through the integration. Record the result offline."),
+    SUP_CLAIM_AMOUNT_EXCEEDS(
+            ErrorCategory.BUSINESS_RULE, "The claim amount exceeds what can be claimed for these lines."),
+    SUP_CLAIM_UNAVAILABLE(
+            ErrorCategory.UNAVAILABLE, "The supplier claim service is unavailable right now. Try again later."),
+    SUP_RECON_DIFF_NOT_FOUND(ErrorCategory.NOT_FOUND, "The reconciliation difference was not found."),
+    SUP_RECON_DIFF_STATUS(ErrorCategory.CONFLICT, "The reconciliation difference is already closed.");
 
     private final ErrorCategory category;
     private final String message;

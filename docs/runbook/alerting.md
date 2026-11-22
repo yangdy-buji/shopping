@@ -111,6 +111,8 @@ staging 复验（2026-11-10，协调人，main 572f3ea，36 条规则全部加�
 | shop-messaging-rejected-rate | P2 | 15 分钟内邮件被渠道拒绝 > 5 封且占比 > 20%，持续 5 分钟 | [通知发送失败](incidents.md#通知发送失败) |
 | shop-jvm-heap | P2 | 堆使用率 > 90%，持续 10 分钟 | [OOM](incidents.md#内存与-oom) |
 | shop-restart-loop | P2 | 30 分钟内重启 ≥ 2 次（疑似 OOM） | 同上 |
+| shop-supply-wallet-low | P2 | 供应商余额只够 < 3 天平均采购（`shop_supply_wallet_days_left`，平台 SPI S9） | [供应商余额与资金对账](incidents.md#供应商余额与资金对账) |
+| shop-supply-recon-diff | P2 | 供应商余额流水对账有次日复核仍不平的差异（`shop_supply_recon_open_diffs`） | 同上 |
 | shop-db-pool-pending | P3 | 有请求等待数据库连接，持续 5 分钟 | [数据库故障](incidents.md#数据库故障) |
 
 拒付率口径：卡组织与 Stripe 按自然月、以当月拒付数 / 当月交易数计；告警用 24 小时滑动窗口的开立数 / 支付成功数近似，目的是尽早发现激增，月度拒付率以 Stripe Dashboard 为准。表达式已用 promtool 单元测试验证（1% → P2、0.5% → 不告警、低量 10 笔 → 两条均告警、高量 10 笔 / 2400 笔 → 只 P2）。

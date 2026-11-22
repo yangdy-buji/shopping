@@ -21,6 +21,10 @@ class SupplyJobs {
     static final String WEBHOOK_HEALTH = "supply.webhook-health";
     static final String STOCK_PULL = "supply.stock-pull";
     static final String SLA_CHECK = "supply.sla-check";
+    static final String CLAIM_SYNC = "supply.claim-sync";
+    static final String CLAIM_DEADLINE = "supply.claim-deadline";
+    static final String WALLET_STATEMENT = "supply.wallet-statement";
+    static final String WALLET_WATERMARK = "supply.wallet-watermark";
 
     private final PurchaseOrderSubmitter submitter;
     private final SupplyInboxService inbox;
@@ -30,6 +34,8 @@ class SupplyJobs {
     private final StockPuller stockPuller;
     private final SlaChecker sla;
     private final JobHeartbeat heartbeat;
+    private final ClaimTracker claims;
+    private final WalletService wallets;
 
     SupplyJobs(
             PurchaseOrderSubmitter submitter,
@@ -39,7 +45,11 @@ class SupplyJobs {
             WebhookHealthChecker webhookHealth,
             StockPuller stockPuller,
             SlaChecker sla,
-            JobHeartbeat heartbeat) {
+            JobHeartbeat heartbeat,
+            ClaimTracker claims,
+            WalletService wallets) {
+        this.claims = claims;
+        this.wallets = wallets;
         this.submitter = submitter;
         this.inbox = inbox;
         this.cancels = cancels;
@@ -104,5 +114,37 @@ class SupplyJobs {
     public void slaCheck() {
         sla.runDue();
         heartbeat.success(SLA_CHECK);
+    }
+
+    /** 索赔跟踪（S9）：每小时第 23 分，同步超过 6 小时没同步的在途索赔（webhook 同意后清空同步时间的立即取）。 */
+    @Scheduled(cron = "0 23 * * * *")
+    @SchedulerLock(name = CLAIM_SYNC, lockAtMostFor = "PT50M")
+    public void claimSync() {
+        claims.syncDue(200);
+        heartbeat.success(CLAIM_SYNC);
+    }
+
+    /** 索赔截止提醒（S9）：每天洛杉矶 05:10。 */
+    @Scheduled(cron = "0 10 5 * * *", zone = "America/Los_Angeles")
+    @SchedulerLock(name = CLAIM_DEADLINE, lockAtMostFor = "PT30M")
+    public void claimDeadline() {
+        claims.deadlineCheck(500);
+        heartbeat.success(CLAIM_DEADLINE);
+    }
+
+    /** 余额流水同步与对账（S9）：每天洛杉矶 04:20，补拉前 3 天。 */
+    @Scheduled(cron = "0 20 4 * * *", zone = "America/Los_Angeles")
+    @SchedulerLock(name = WALLET_STATEMENT, lockAtMostFor = "PT50M")
+    public void walletStatement() {
+        wallets.dailyRun();
+        heartbeat.success(WALLET_STATEMENT);
+    }
+
+    /** 余额水位与无交易告警（S9）：每小时第 41 分。 */
+    @Scheduled(cron = "0 41 * * * *")
+    @SchedulerLock(name = WALLET_WATERMARK, lockAtMostFor = "PT30M")
+    public void walletWatermark() {
+        wallets.watermark();
+        heartbeat.success(WALLET_WATERMARK);
     }
 }
