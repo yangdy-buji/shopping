@@ -97,6 +97,20 @@ class SiteDriftTest {
         noStateChange();
     }
 
+    /** 没恢复一致之前，线上版本或应有版本又变了仍算同一次漂移，不再告警。 */
+    @Test
+    void alertsOnceUntilTheSiteMatches() {
+        live(V1);
+        checker.runOnce();
+        live("20260101T000000Z-00000000");
+        clock.advance(Duration.ofMinutes(11));
+        checker.runOnce();
+        written("20261124T170000Z-cccccccc", "LIVE");
+        clock.advance(Duration.ofMinutes(11));
+        checker.runOnce();
+        assertThat(alerts()).hasSize(1);
+    }
+
     @Test
     void checksEveryTenMinutes() {
         live(V2);

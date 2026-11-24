@@ -48,10 +48,10 @@ class SiteLiveChecker {
     private final Clock clock;
     private final TransactionTemplate tx;
 
-    /** 上次漂移核对的时间；已告警的那次漂移（应为|实为），恢复一致清空。都在进程内，重启后同一次漂移会再告警一次。 */
+    /** 上次漂移核对的时间；这次漂移已告警，恢复一致才清（期间线上或应有版本再变也算同一次）。都在进程内，重启后同一次漂移会再告警一次。 */
     LocalDateTime driftCheckedAt;
 
-    String driftAlerted;
+    boolean driftAlerted;
 
     SiteLiveChecker(
             PublishRunRepository runs,
@@ -120,12 +120,11 @@ class SiteLiveChecker {
             return;
         }
         if (live.equals(r.snapshotVersion())) {
-            driftAlerted = null;
+            driftAlerted = false;
             return;
         }
-        String key = r.snapshotVersion() + "|" + live;
-        if (!key.equals(driftAlerted)) {
-            driftAlerted = key;
+        if (!driftAlerted) {
+            driftAlerted = true;
             log.error("B2B_SITE_DRIFT expected={} live={} run={}", r.snapshotVersion(), printable(live), r.id());
         }
     }
