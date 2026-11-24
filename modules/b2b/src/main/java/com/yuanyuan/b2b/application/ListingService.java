@@ -11,6 +11,7 @@ import com.yuanyuan.b2b.domain.BlockedTerms;
 import com.yuanyuan.b2b.domain.CategoryRules;
 import com.yuanyuan.b2b.domain.ListingPublishPolicy;
 import com.yuanyuan.b2b.domain.MediaKeys;
+import com.yuanyuan.b2b.domain.ReservedSlugs;
 import com.yuanyuan.b2b.domain.SlugRules;
 import com.yuanyuan.b2b.domain.SnapshotRules;
 import com.yuanyuan.b2b.infrastructure.CategoryRepository;
@@ -143,6 +144,9 @@ class ListingService implements ListingAdminApi {
         if (done != null) {
             return done;
         }
+        if (!categories.relsOfCurrent(in.categoryId()).contains(cmd.backendCategoryId())) {
+            throw new BizException(B2bError.B2B_CATEGORY_NOT_BOUND);
+        }
         long familyId = catalog.saveFamily(new CatalogAdminApi.SaveFamilyCommand(
                 null,
                 null,
@@ -266,7 +270,7 @@ class ListingService implements ListingAdminApi {
         writeMedia(id, media(cmd), now);
         if (ListingStatus.PUBLISHED.name().equals(cur.status())) {
             // 改的是线上内容：判定放在关联行写好之后（封禁联动的前提），不满足则整个保存回滚
-            requirePublishable(cmd.content(), media(cmd), categoryReady, productIds);
+            requirePublishable(cmd.slug(), cmd.content(), media(cmd), categoryReady, productIds);
             publishRequests.markDirty(cmd.operatorId());
         }
         return id;
@@ -278,7 +282,12 @@ class ListingService implements ListingAdminApi {
         ListingRow row = repo.find(id).orElseThrow(() -> new BizException(B2bError.B2B_NOT_FOUND));
         boolean ready =
                 categories.find(row.categoryId()).map(ListingService::ready).orElse(false);
-        return evaluate(B2bJson.readContent(row.content()), items(repo.media(List.of(id))), ready, repo.productIds(id));
+        return evaluate(
+                row.slug(),
+                B2bJson.readContent(row.content()),
+                items(repo.media(List.of(id))),
+                ready,
+                repo.productIds(id));
     }
 
     @Override
@@ -298,6 +307,7 @@ class ListingService implements ListingAdminApi {
             return;
         }
         requirePublishable(
+                cur.slug(),
                 B2bJson.readContent(cur.content()),
                 items(repo.mediaCurrent(id)),
                 categoryReady,
@@ -344,8 +354,12 @@ class ListingService implements ListingAdminApi {
     // ---------- 判定 ----------
 
     private void requirePublishable(
-            ListingContent content, List<MediaItem> media, boolean categoryReady, Collection<Long> products) {
-        ListingPublishCheck check = evaluate(content, media, categoryReady, products);
+            String slug,
+            ListingContent content,
+            List<MediaItem> media,
+            boolean categoryReady,
+            Collection<Long> products) {
+        ListingPublishCheck check = evaluate(slug, content, media, categoryReady, products);
         if (!check.ok()) {
             throw new BizException(
                     B2bError.B2B_LISTING_NOT_PUBLISHABLE,
@@ -355,11 +369,15 @@ class ListingService implements ListingAdminApi {
     }
 
     private ListingPublishCheck evaluate(
-            ListingContent content, List<MediaItem> media, boolean categoryReady, Collection<Long> productIds) {
+            String slug,
+            ListingContent content,
+            List<MediaItem> media,
+            boolean categoryReady,
+            Collection<Long> productIds) {
         List<ProductStatus> statuses = products.currentStatuses(productIds);
         List<String> hits = BlockedTerms.hits(settings.blockedTerms(), ListingPublishPolicy.texts(content, media));
         return ListingPublishPolicy.check(new ListingPublishPolicy.Facts(
-                content, media, categoryReady, statuses, hits, guardHits(content, media)));
+                content, media, categoryReady, statuses, hits, guardHits(content, media), slug));
     }
 
     /**
@@ -410,6 +428,9 @@ class ListingService implements ListingAdminApi {
                 || media(cmd).size() > ListingPublishPolicy.MAX_IMAGES
                 || media(cmd).stream().anyMatch(m -> !validMedia(m))) {
             throw invalid();
+        }
+        if (ReservedSlugs.redirected(cmd.slug())) {
+            throw new BizException(B2bError.B2B_SLUG_RESERVED);
         }
     }
 

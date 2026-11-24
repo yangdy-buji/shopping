@@ -19,8 +19,10 @@ import com.yuanyuan.b2b.api.ListingImportApi;
 import com.yuanyuan.b2b.api.MediaItem;
 import com.yuanyuan.b2b.api.SpecRow;
 import com.yuanyuan.b2b.domain.BlockedTerms;
+import com.yuanyuan.b2b.domain.CategoryRules;
 import com.yuanyuan.b2b.domain.ListingPublishPolicy;
 import com.yuanyuan.b2b.domain.MediaKeys;
+import com.yuanyuan.b2b.domain.ReservedSlugs;
 import com.yuanyuan.b2b.domain.SlugRules;
 import com.yuanyuan.b2b.domain.SnapshotRules;
 import com.yuanyuan.b2b.infrastructure.ImportItemRepository;
@@ -227,8 +229,8 @@ class CatalogImporter implements ListingImportApi {
             }
         }
 
-        /** 类目导入的结果：展示类目 id（预演时新类目为 -1）、绑定的后台叶子类目 id（没有为 null，建商品时按名字找或建）、英文名与排序。 */
-        record CategoryOutcome(long id, Long leafId, String nameEn, int sort) {}
+        /** 类目导入的结果：展示类目 id（预演时新类目为 -1）、绑定的后台叶子类目 id（没有绑定为 null，新商品进待补）。 */
+        record CategoryOutcome(long id, Long leafId) {}
 
         CategoryOutcome importCategory(ImportCategory c, List<ImportProduct> members, B2bCategoryView existing) {
             Bilingual name = new Bilingual(strip(c.labelEn()), strip(c.labelZh()));
@@ -253,6 +255,12 @@ class CatalogImporter implements ListingImportApi {
             }
             Bilingual given = new Bilingual(strip(c.coverAltEn()), strip(c.coverAltZh()));
             Bilingual coverAlt = coverKey == null ? null : (given.complete() && c.cover() != null ? given : name);
+            List<String> hits = CategoryRules.blockedHits(settings.blockedTerms(), name, intro, coverAlt);
+            if (!hits.isEmpty()) {
+                todo(c.id(), "category", "CATEGORY_BLOCKED", String.join(", ", hits));
+                // 已有的类目文字不覆盖，商品照常；新类目不建，其下商品跳过
+                return existing == null ? null : existingOutcome(existing);
+            }
             List<Long> rels = existing == null ? List.of() : existing.categoryIds();
             try {
                 CategoryOutcome outcome = existing != null
@@ -279,7 +287,7 @@ class CatalogImporter implements ListingImportApi {
                 if (find(catalog.getCategoryTree(), leafNamed(name.en())).isEmpty()) {
                     todo(c.id(), "backendCategory", "BACKEND_WOULD_CREATE", name.en(), B2B_ROOT);
                 }
-                return new CategoryOutcome(-1, null, name.en(), c.sort());
+                return new CategoryOutcome(-1, null);
             }
             boolean[] createdLeaf = {false};
             long[] ids = new long[2];
@@ -300,7 +308,12 @@ class CatalogImporter implements ListingImportApi {
             if (createdLeaf[0]) {
                 todo(c.id(), "backendCategory", "BACKEND_CREATED", name.en(), B2B_ROOT);
             }
-            return new CategoryOutcome(ids[0], ids[1], name.en(), c.sort());
+            return new CategoryOutcome(ids[0], ids[1]);
+        }
+
+        CategoryOutcome existingOutcome(B2bCategoryView ex) {
+            Long leaf = ex.categoryIds().isEmpty() ? null : ex.categoryIds().getFirst();
+            return new CategoryOutcome(ex.id(), leaf);
         }
 
         CategoryOutcome updateCategory(
@@ -312,8 +325,7 @@ class CatalogImporter implements ListingImportApi {
                 Bilingual coverAlt,
                 List<Long> rels) {
             String slug = c.id();
-            Long leaf = rels.isEmpty() ? null : rels.getFirst();
-            CategoryOutcome outcome = new CategoryOutcome(ex.id(), leaf, name.en(), c.sort());
+            CategoryOutcome outcome = existingOutcome(ex);
             // 后台类目绑定沿用库里的（人工调整过的不动）
             String current = categoryHash(slug, ex.name(), ex.intro(), ex.coverKey(), ex.coverAlt(), ex.sort(), rels);
             String fresh = categoryHash(slug, name, intro, coverKey, coverAlt, c.sort(), rels);
@@ -379,14 +391,16 @@ class CatalogImporter implements ListingImportApi {
                         todo(ref, "slug", "SLUG_TAKEN", prep.slug());
                         return;
                     }
+                    if (cat.id() > 0 && cat.leafId() == null) {
+                        // 绑定由人决定：产品只能建在所选类目绑定的叶子类目下
+                        todo(ref, "backendCategory", "CATEGORY_NOT_BOUND");
+                        return;
+                    }
                     if (!dry) {
                         tx.executeWithoutResult(st -> {
-                            long leaf = cat.leafId() != null
-                                    ? cat.leafId()
-                                    : ensureLeaf(cat.nameEn(), cat.sort(), new boolean[1]);
                             listings.createWithProduct(new CreateListingWithProductCommand(
                                     "import-" + ref,
-                                    leaf,
+                                    cat.leafId(),
                                     strip(p.titleEn()),
                                     new SaveListingCommand(
                                             null,
@@ -477,6 +491,10 @@ class CatalogImporter implements ListingImportApi {
                     : "";
             if (!SlugRules.isValid(slug, MAX_SLUG) || SnapshotRules.RESERVED_LISTING_SLUGS.contains(slug)) {
                 todo(ref, "slug", "SLUG_INVALID", page, String.valueOf(MAX_SLUG));
+                return null;
+            }
+            if (ReservedSlugs.redirected(slug)) {
+                todo(ref, "slug", "SLUG_RESERVED", slug);
                 return null;
             }
             if (blank(p.titleEn()) || strip(p.titleEn()).length() > MAX_TEXT) {
@@ -766,8 +784,12 @@ class CatalogImporter implements ListingImportApi {
     private static String fieldOf(BizException e) {
         String code = e.code();
         if (B2bError.B2B_SLUG_TAKEN.code().equals(code)
+                || B2bError.B2B_SLUG_RESERVED.code().equals(code)
                 || B2bError.B2B_SLUG_LOCKED.code().equals(code)) {
             return "slug";
+        }
+        if (B2bError.B2B_CATEGORY_NOT_BOUND.code().equals(code)) {
+            return "backendCategory";
         }
         if (B2bError.B2B_REF_TAKEN.code().equals(code)) {
             return "ref";

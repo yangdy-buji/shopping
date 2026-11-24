@@ -19,7 +19,7 @@ public interface ListingAdminApi {
 
     /**
      * 同一事务里建款与产品（不建 offer）、打标签 plat.b2b、建展示草稿；requestId 幂等：重复调用返回首次建的展示内容 id。
-     * listing 的 id / version / familyId / productIds 不用填。
+     * listing 的 id / version / familyId / productIds 不用填。backendCategoryId 须是所选展示类目绑定的叶子类目（否则 B2B_CATEGORY_NOT_BOUND）。
      */
     long createWithProduct(CreateListingWithProductCommand cmd);
 

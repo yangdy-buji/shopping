@@ -44,6 +44,21 @@ class SnapshotRulesTest {
                 .contains("listing slug catalog is reserved");
     }
 
+    /** 站点旧跳转占用的商品页：站点构建会拒绝（且页面永远打不开）。 */
+    @Test
+    void slugsTakenByLegacyRedirectsAreRejected() {
+        SnapshotModel m = new SnapshotModel(
+                1,
+                "v",
+                "t",
+                List.of(category("gifts")),
+                List.of(listing("R1", "pin", "gifts"), listing("R2", "ceramic-mug", "gifts")),
+                List.of(),
+                List.of());
+        assertThat(SnapshotRules.problems(m))
+                .containsExactly("listing slug ceramic-mug is taken by a legacy redirect of the site");
+    }
+
     @Test
     void badRedirects() {
         for (Redirect bad : List.of(

@@ -441,6 +441,32 @@ class B2bAdminHttpIntegrationTest {
         assertThat(second.get("id").asString()).isEqualTo(first.get("id").asString());
     }
 
+    /** 站点旧跳转占用的链接名与没绑定的叶子类目：409 / 422 一类的业务错误带错误码与本地化文案，不是 500。 */
+    @Test
+    void reservedSlugAndUnboundLeafAreBusinessErrors() throws Exception {
+        String catId = newCategory();
+        long[] p = newProduct();
+        HttpResponse<String> reserved = sales.send(
+                "POST",
+                B2B + "/listings",
+                json.writeValueAsString(
+                        listing(p, catId, "R-" + uid(), "ceramic-mug", content("Pins", "徽章"), images(1))));
+        assertThat(reserved.statusCode()).as(reserved.body()).isEqualTo(409);
+        assertThat(reserved.body()).contains("B2B_SLUG_RESERVED");
+        String bare = body(sales.send(
+                        "POST", B2B + "/categories", json.writeValueAsString(category("c-" + uid(), "Bare", "空"))))
+                .get("id")
+                .asString();
+        Map<String, Object> wp = new LinkedHashMap<>();
+        wp.put("requestId", UUID.randomUUID().toString());
+        wp.put("backendCategoryId", String.valueOf(leaf));
+        wp.put("productTitleEn", "Unbound");
+        wp.put("listing", listing(null, bare, "R-" + uid(), "l-" + uid(), content("Pins", "徽章"), images(1)));
+        HttpResponse<String> unbound = sales.send("POST", B2B + "/listings/with-product", json.writeValueAsString(wp));
+        assertThat(unbound.statusCode()).as(unbound.body()).isEqualTo(422);
+        assertThat(unbound.body()).contains("B2B_CATEGORY_NOT_BOUND");
+    }
+
     // ---------------------------------------------------------------- 知识库
 
     @Test
@@ -724,8 +750,9 @@ class B2bAdminHttpIntegrationTest {
     }
 
     String newCategory() throws Exception {
-        return body(sales.send(
-                        "POST", B2B + "/categories", json.writeValueAsString(category("c-" + uid(), "Pins", "徽章"))))
+        Map<String, Object> c = category("c-" + uid(), "Pins", "徽章");
+        c.put("categoryIds", List.of(String.valueOf(leaf)));
+        return body(sales.send("POST", B2B + "/categories", json.writeValueAsString(c)))
                 .get("id")
                 .asString();
     }

@@ -12,6 +12,12 @@ public enum B2bError implements ErrorCode {
     B2B_REF_TAKEN(ErrorCategory.CONFLICT, "This reference number is already used."),
     /** 首次发布后 slug 锁定（对外链接不能变）。 */
     B2B_SLUG_LOCKED(ErrorCategory.CONFLICT, "The URL name cannot be changed after the first publish."),
+    /** 站点旧跳转占用的链接名（站点 contract/reserved-slugs.json）：发出去的页面打不开。 */
+    B2B_SLUG_RESERVED(ErrorCategory.CONFLICT, "This URL name is taken by an old link of the site. Choose another one."),
+    /** 「同时建产品」的产品库类目不在所选展示类目绑定的叶子类目里。 */
+    B2B_CATEGORY_NOT_BOUND(
+            ErrorCategory.BUSINESS_RULE,
+            "The product category is not linked to the selected display category. Link it on the display category first."),
     B2B_LISTING_NOT_PUBLISHABLE(
             ErrorCategory.BUSINESS_RULE,
             "This listing is not ready to publish. Complete both English and Chinese content."),

@@ -30,6 +30,8 @@ public final class ListingPublishPolicy {
     public static final String PRODUCT_BLOCKED = PREFIX + "productBlocked";
     public static final String PRODUCT_NOT_ACTIVE = PREFIX + "productNotActive";
     public static final String BLOCKED_TERM = PREFIX + "blockedTerm";
+    /** 链接名被站点旧跳转占用（{@link ReservedSlugs}）。 */
+    public static final String SLUG_RESERVED = PREFIX + "slugReserved";
     /** 内容红线（agent 的 ContentGuardApi，开关 agent.content-guard 打开时才查）。 */
     public static final String CONTENT_GUARD = PREFIX + "contentGuard";
 
@@ -43,6 +45,7 @@ public final class ListingPublishPolicy {
      * @param products 关联产品的当前状态；产品库里查不到的为 null
      * @param blockedHits 命中的违禁词（{@link #texts} 的全部文字）
      * @param guardHits 内容红线检查的命中（违规代码；开关关闭或没有命中为空）
+     * @param slug 链接名
      */
     public record Facts(
             ListingContent content,
@@ -50,7 +53,8 @@ public final class ListingPublishPolicy {
             boolean categoryReady,
             List<ProductStatus> products,
             List<String> blockedHits,
-            List<String> guardHits) {
+            List<String> guardHits,
+            String slug) {
 
         public Facts(
                 ListingContent content,
@@ -59,6 +63,16 @@ public final class ListingPublishPolicy {
                 List<ProductStatus> products,
                 List<String> blockedHits) {
             this(content, media, categoryReady, products, blockedHits, List.of());
+        }
+
+        public Facts(
+                ListingContent content,
+                List<MediaItem> media,
+                boolean categoryReady,
+                List<ProductStatus> products,
+                List<String> blockedHits,
+                List<String> guardHits) {
+            this(content, media, categoryReady, products, blockedHits, guardHits, null);
         }
 
         public Facts {
@@ -85,6 +99,7 @@ public final class ListingPublishPolicy {
         add(reasons, !f.products().isEmpty() && !f.products().contains(ProductStatus.ACTIVE), PRODUCT_NOT_ACTIVE);
         add(reasons, !f.blockedHits().isEmpty(), BLOCKED_TERM);
         add(reasons, !f.guardHits().isEmpty(), CONTENT_GUARD);
+        add(reasons, ReservedSlugs.redirected(f.slug()), SLUG_RESERVED);
         return new ListingPublishCheck(reasons.isEmpty(), reasons);
     }
 

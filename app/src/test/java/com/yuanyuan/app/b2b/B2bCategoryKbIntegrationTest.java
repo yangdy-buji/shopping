@@ -143,6 +143,32 @@ class B2bCategoryKbIntegrationTest {
                 .satisfies(e -> assertCode(e, B2bError.B2B_CONFLICT));
     }
 
+    /** 类目保存后（启用的）直接上站，没有单独的发布：名称、简介、封面替代文本命中违禁词不能保存；启用前再查一次（词表会变）。 */
+    @Test
+    void blockedTermsInCategoryTexts() {
+        String slug = slug();
+        for (SaveB2bCategoryCommand bad : List.of(
+                category(slug, bi("Our supplier", "徽章"), bi("Pins.", "徽章。"), bi("Pins", "徽章")),
+                category(slug, bi("Pins", "徽章"), bi("Pins.", "货源稳定"), bi("Pins", "徽章")),
+                category(slug, bi("Pins", "徽章"), bi("Pins.", "徽章。"), bi("Supplier photo", "徽章")))) {
+            assertThatThrownBy(() -> categories.save(bad))
+                    .as(bad.toString())
+                    .satisfies(e -> assertCode(e, B2bError.B2B_CONTENT_BLOCKED));
+        }
+        long id = categories.save(category(slug, bi("Pins", "徽章"), bi("Pins.", "徽章。"), bi("Pins", "徽章")));
+        categories.setEnabled(id, 0, false, OP);
+        jdbc.sql("UPDATE b2b_category SET intro = ? WHERE id = ?")
+                .params("{\"en\":\"From our supplier\",\"zh\":\"徽章。\"}", id)
+                .update();
+        assertThatThrownBy(() -> categories.setEnabled(id, 1, true, OP))
+                .satisfies(e -> assertCode(e, B2bError.B2B_CONTENT_BLOCKED));
+        assertThat(categories.get(id).enabled()).isFalse();
+    }
+
+    SaveB2bCategoryCommand category(String slug, Bilingual name, Bilingual intro, Bilingual alt) {
+        return new SaveB2bCategoryCommand(null, null, slug, name, intro, "product/1.webp", alt, 1, List.of(), OP);
+    }
+
     @Test
     void onlyLeafCategoryBindable() {
         assertThatThrownBy(() -> categories.save(newCategory(slug(), List.of(root))))

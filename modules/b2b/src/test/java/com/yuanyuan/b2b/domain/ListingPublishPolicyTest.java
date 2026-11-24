@@ -187,4 +187,16 @@ class ListingPublishPolicyTest {
                         "v1", "v2", "c1", "c2", "o1", "o2", "p1", "p2", "m1", "m2", "a1", "a2", "l1", "l2", "f1", "f2",
                         "i1", "i2");
     }
+
+    /** 站点旧跳转占用的链接名：发出去也打不开，还会让整站快照不合格。 */
+    @Test
+    void slugTakenByALegacyRedirectIsNotPublishable() {
+        ListingPublishCheck c = ListingPublishPolicy.check(
+                new ListingPublishPolicy.Facts(full(), MEDIA_OK, true, ACTIVE, List.of(), List.of(), "ceramic-mug"));
+        assertThat(c.reasonKeys()).containsExactly("B2B_LISTING_NOT_PUBLISHABLE.slugReserved");
+        assertThat(ListingPublishPolicy.check(new ListingPublishPolicy.Facts(
+                                full(), MEDIA_OK, true, ACTIVE, List.of(), List.of(), "enamel-pin-set"))
+                        .ok())
+                .isTrue();
+    }
 }

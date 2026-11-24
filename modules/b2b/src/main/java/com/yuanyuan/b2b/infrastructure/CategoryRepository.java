@@ -83,11 +83,6 @@ public class CategoryRepository {
                 .optional();
     }
 
-    /** SELECT … FOR UPDATE 锁住类目行（须在事务内）；不存在返回 false。 */
-    public boolean lockForUpdate(long id) {
-        return findForUpdate(id).isPresent();
-    }
-
     /** 锁住类目行并读到最新已提交的值（须在事务内；发布、保存展示内容与停用类目串行）。 */
     public Optional<CategoryRow> findForUpdate(long id) {
         return jdbc.sql("SELECT " + COLS + " FROM b2b_category WHERE id = ? FOR UPDATE")
@@ -122,6 +117,14 @@ public class CategoryRepository {
 
     public List<Long> relsOf(long b2bCategoryId) {
         return jdbc.sql("SELECT category_id FROM b2b_category_rel WHERE b2b_category_id = ? ORDER BY category_id")
+                .param(b2bCategoryId)
+                .query(Long.class)
+                .list();
+    }
+
+    /** 绑定的叶子类目，当前读（调用方已锁类目行，绑定的修改也先锁它）：不受事务快照影响。 */
+    public List<Long> relsOfCurrent(long b2bCategoryId) {
+        return jdbc.sql("SELECT category_id FROM b2b_category_rel WHERE b2b_category_id = ? FOR SHARE")
                 .param(b2bCategoryId)
                 .query(Long.class)
                 .list();
