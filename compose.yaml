@@ -200,11 +200,6 @@ x-backend: &backend
     # B2B 官网接口（设计 22 §10）：边缘密钥（逗号分隔最多 2 把，≥32 字符；为空 = /api/b2b 一律 503）、浏览器来源白名单、独立发信连接（缺省落到 MAIL_*）
     B2B_EDGE_KEYS: ${B2B_EDGE_KEYS:-}
     B2B_ALLOWED_ORIGINS: ${B2B_ALLOWED_ORIGINS:-}
-    B2B_MAIL_HOST: ${B2B_MAIL_HOST:-}
-    B2B_MAIL_PORT: ${B2B_MAIL_PORT:-}
-    B2B_MAIL_USERNAME: ${B2B_MAIL_USERNAME:-}
-    B2B_MAIL_PASSWORD: ${B2B_MAIL_PASSWORD:-}
-    B2B_MAIL_FROM: ${B2B_MAIL_FROM:-}
     # B2B 站点快照发布（docs/runbook/b2b-site.md）：endpoint 为空 = 没配，发布不可用；web 只用来判断可用，上传与触发构建在 worker
     B2B_SITE_S3_ENDPOINT: ${B2B_SITE_S3_ENDPOINT:-}
     B2B_SITE_S3_REGION: ${B2B_SITE_S3_REGION:-auto}
