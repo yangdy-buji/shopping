@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { errorMessage } from "@yuanyuan/api-client";
+import { errorMessage, randomUuid } from "@yuanyuan/api-client";
 import { useStaffSession } from "../../session";
 import {
   Alert,
@@ -442,7 +442,7 @@ function NewOfferDrawer({ onClose, onSaved }: { onClose: () => void; onSaved: ()
             onFinish={async (v) => {
               try {
                 const r = await offerApi.create(
-                  toOfferRequest(v, { productId: target.productId, submissionId: target.submissionId, requestId: crypto.randomUUID() }),
+                  toOfferRequest(v, { productId: target.productId, submissionId: target.submissionId, requestId: randomUuid() }),
                 );
                 r.issues?.forEach((i) => void message.warning(i.message));
                 message.success(t("已创建"));
@@ -478,7 +478,7 @@ function SubmitProductForm({ onSubmitted }: { onSubmitted: (submissionId: string
         try {
           const template = (await catalogApi.template(v.categoryId)).attributes;
           const r = await libraryApi.submit({
-            requestId: crypto.randomUUID(),
+            requestId: randomUuid(),
             categoryId: v.categoryId,
             brandId: v.brandId,
             familyName: v.familyName,

@@ -1,4 +1,5 @@
 import { App, Button, Checkbox, Descriptions, Form, Input, Modal, Radio, Select, Space, Tag } from "antd";
+import { randomUuid } from "@yuanyuan/api-client";
 import { useState } from "react";
 import {
   COMPLAINT_REASON,
@@ -65,7 +66,7 @@ export function ComplaintPanel({ detail, onDone }: { detail: CaseDetail; onDone:
 
 function RuleModal({ detail, onClose, onDone }: { detail: CaseDetail; onClose: () => void; onDone: () => void }) {
   const { message } = App.useApp();
-  const [requestId] = useState(() => crypto.randomUUID());
+  const [requestId] = useState(() => randomUuid());
   const [form] = Form.useForm<{
     ruling: string;
     reason: string;

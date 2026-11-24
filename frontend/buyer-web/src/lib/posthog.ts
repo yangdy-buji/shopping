@@ -11,6 +11,7 @@
  * - 属性白名单 + 类型清洗（token / id / number / bool / enum），字符串命中邮箱、电话形态丢弃；不带商品标题、搜索词与任何个人信息。
  * - Content-Type text/plain（简单请求，免 CORS 预检），keepalive，credentials: "omit"（不把本站 Cookie 带给第三方）；失败静默。
  */
+import { randomUuid } from "@yuanyuan/api-client";
 import { isPaymentRoute, looksLikePii } from "./analytics";
 import { PRIVATE_TOKEN_ROUTES } from "./routes";
 
@@ -168,17 +169,6 @@ let anonId: Promise<string | null> | null = null;
 let pending: { event: BrowseEvent; props: Clean; at: string }[] = [];
 let sessionSending = false;
 
-function uuid(): string {
-  try {
-    return crypto.randomUUID();
-  } catch {
-    return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
-      const r = (Math.random() * 16) | 0;
-      return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
-    });
-  }
-}
-
 function fetchAnonId(): Promise<string | null> {
   if (!anonId) {
     const p: Promise<string | null> = fetch(AID_PATH, { credentials: "same-origin", cache: "no-store" })
@@ -217,7 +207,7 @@ async function send(events: { event: BrowseEvent; props: Clean; at: string }[]):
       event: e.event,
       distinct_id: id,
       timestamp: e.at,
-      uuid: uuid(),
+      uuid: randomUuid(),
       properties: { ...e.props, $lib: "vsmall-web" },
     })),
   };

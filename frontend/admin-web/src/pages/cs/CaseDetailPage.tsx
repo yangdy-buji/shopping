@@ -1,4 +1,4 @@
-import { newIdempotencyKey } from "@yuanyuan/api-client";
+import { newIdempotencyKey, randomUuid } from "@yuanyuan/api-client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Card, Col, Descriptions, Empty, Form, Input, Modal, Radio, Row, Select, Space, Table, Tag, Timeline } from "antd";
 import { useState } from "react";
@@ -349,7 +349,7 @@ function LinkModal({ caseNo, onClose, onDone }: { caseNo: string; onClose: () =>
 export function CompensateModal({ detail, onClose, onDone }: { detail: CaseDetail; onClose: () => void; onDone: () => void }) {
   const { message } = App.useApp();
   const [form] = Form.useForm<{ amount: string; payoutMethod: string; reason: string }>();
-  const [requestId] = useState(() => crypto.randomUUID());
+  const [requestId] = useState(() => randomUuid());
   return (
     <Modal
       open

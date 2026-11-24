@@ -1482,6 +1482,34 @@ class B2bPublishIntegrationTest {
         assertAutoPublishes("Third");
     }
 
+    /** 恢复时触发构建又出错：同样先记失败并告警，再补哈希。 */
+    @Test
+    void resumeAlertsBeforeTheHashIsFilled() {
+        listing("VS-1", png(1));
+        PublishRunView first = publishNow();
+        goLive(first);
+        editTitle("VS-1", "Second");
+        goLive(publishNow());
+        long id = publish.rollback(first.catalogVersion(), OP);
+        doThrow(new AssertionError("crash")).when(deploy).trigger(any());
+        assertThatThrownBy(this::publishOnce).isInstanceOf(AssertionError.class);
+        hookDue(id);
+        forgetMedia();
+        List<Integer> alertsWhenReadingImages = new ArrayList<>();
+        doAnswer(inv -> {
+                    alertsWhenReadingImages.add(alerts());
+                    return inv.callRealMethod();
+                })
+                .when(storage)
+                .get(any(), org.mockito.ArgumentMatchers.anyLong());
+        doThrow(new IllegalStateException("boom")).when(deploy).trigger(any());
+        assertThat(publishOnce()).isTrue();
+        org.mockito.Mockito.reset(deploy, storage);
+        assertThat(run(id).failCode()).isEqualTo(PublishFailCode.INTERNAL_ERROR);
+        assertThat(alertsWhenReadingImages).isNotEmpty().containsOnly(1);
+        assertThat(dbSha256(id)).isNotNull();
+    }
+
     /** 触发构建那一步抛异常：先记失败并告警，再算哈希（冷缓存要下载全部图片，不能拖着告警）。 */
     @Test
     void failureIsAlertedBeforeTheHashIsComputed() {

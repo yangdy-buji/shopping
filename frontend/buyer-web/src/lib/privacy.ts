@@ -1,4 +1,4 @@
-import { request, type BuyerComponents } from "@yuanyuan/api-client";
+import { randomUuid, request, type BuyerComponents } from "@yuanyuan/api-client";
 
 type S = BuyerComponents["schemas"];
 export type PrivacyRequestResponse = S["PrivacyRequestResponse"];
@@ -23,9 +23,7 @@ export function exportUrl(requestNo: string): string {
 
 
 export function newRequestId(): string {
-  return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  return randomUuid();
 }
 
 export const US_STATES = [

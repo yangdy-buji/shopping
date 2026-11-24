@@ -97,7 +97,7 @@ SELECT dirty, dirty_since, force_reason, generation, updated_at FROM b2b_publish
 
 ## 站点漂移
 
-告警 `shop-b2b-site-drift`（P2，worker 日志 `B2B_SITE_DRIFT expected=… live=… run=…`）。任务 `b2b.site-live-check` 每 10 分钟读一次 `build-info.json`，没有进行中的发布、最近一次发布也结束 10 分钟以上，而站点版本不是最近写进 `latest.json` 的快照，就告警一次（同一次漂移不重复，worker 重启后会再报一次）。只告警，不改发布状态、不触发构建；发布关着、从没发布过、`build-info.json` 读不到都不核对。可能的原因：
+告警 `shop-b2b-site-drift`（P2，worker 日志 `B2B_SITE_DRIFT expected=… live=… run=…`）。任务 `b2b.site-live-check` 每 10 分钟读一次 `build-info.json`，没有进行中的发布、最近一次发布也结束 10 分钟以上，而站点版本不是最近写进 `latest.json` 的快照，就告警一次（恢复一致之前不重复，worker 重启后会再报一次）。只告警，不改发布状态、不触发构建；发布关着、从没发布过、`build-info.json` 读不到都不核对。可能的原因：
 
 | 原因 | 怎么看 | 处理 |
 | --- | --- | --- |
@@ -107,6 +107,8 @@ SELECT dirty, dirty_since, force_reason, generation, updated_at FROM b2b_publish
 | 环境变量配错（前缀、桶、分支） | Pages 环境变量与 `SNAPSHOT_PREFIX` | 改回后重新部署 |
 
 先看线上有没有召回的商品：有就按“发布失败”末尾处理。
+
+**告警恢复（resolved）不等于站点已经正确**：同一次漂移只打一次日志，10 分钟窗口过去告警就自动恢复，站点可能还是错的；要到站点与最近发布一致之后再漂移才会重新告警。处理完一定自己核对：`curl -s {B2B_SITE_URL}/build-info.json` 的 `catalogVersion` 等于后台最近一次发布的版本。
 
 ## B2B 部署档（正式环境，T12）
 
@@ -152,7 +154,7 @@ python3 -u scripts/demo/b2b/catalog_publish.py --old-urls "$TMPDIR/master-sitema
 python3 -u scripts/demo/b2b/catalog_publish.py --only backend_down --backend-down --report docs/demos/b2b-step1/run-1-backend-down   # 另跑：见下
 ```
 
-- 步骤：`preflight`、`old_urls`、`edit_title`、`unpublish`、`manual_noop`、`rollback`、`block`、`backend_down`（序号 1–8，`--only` / `--skip` 取名字或序号，逗号分隔；执行顺序固定）。**回滚必须在封禁之前**：封禁后，之前的快照里含已封禁产品，回滚会被拒（`ROLLBACK_BLOCKED_PRODUCT`）；回滚或发布记录 FAILED 时脚本立刻报 `failCode`，不等超时。重复整套跑时，上一轮留下的已封禁演示商品可能进了“上一个 LIVE 版本”，回滚步会报这个码：此时到后台手动发布一次让新版本成为上一个，再跑。每步打印 PASS / FAIL / SKIPPED 与秒数，写 `<报告路径>.json` 与 `.md`，任一步 FAIL 退出码 1。每步改动的内容在 finally 里还原，还原失败也记 FAIL。凭据与完整地址不进输出和报告（报告只有站点与后台的主机名）。缺密码或 TOTP 来源时开跑前就退出（2）；会话过期（401）自动重新登录一次。
+- 步骤：`preflight`、`old_urls`、`edit_title`、`unpublish`、`manual_noop`、`rollback`、`block`、`backend_down`（序号 1–8，`--only` / `--skip` 取名字或序号，逗号分隔；执行顺序固定）。**回滚必须在封禁之前**：封禁后，之前的快照里含已封禁产品，回滚会被拒（`ROLLBACK_BLOCKED_PRODUCT`）；回滚或发布记录 FAILED 时脚本立刻报 `failCode`，不等超时。重复整套跑时，上一轮留下的已封禁演示商品可能进了“上一个 LIVE 版本”，回滚步会报这个码：此时到后台手动发布一次让新版本成为上一个，再跑。每步打印 PASS / FAIL / SKIPPED 与秒数，写 `<报告路径>.json` 与 `.md`，任一步 FAIL 退出码 1。每步改动的内容在 finally 里还原，还原失败也记 FAIL。凭据与完整地址不进输出和报告（报告只有站点与后台的主机名）。缺密码或 TOTP 来源时开跑前就退出（2）；会话过期（401）自动重新登录一次。管理员验证码每 30 秒一步、每步只能用一次：刚跑完导入脚本或在浏览器登录过，等 30 秒以上再跑；给的是 TOTP 密钥时脚本遇到 `AUTH_LOGIN_FAILED` 会等到下一步重试一次，一次性验证码 `B2B_DEMO_TOTP` 不重试。
 - 改标题带运行号（`[demo-xxxxxx]`），页面内容断言而不只看状态码；改标题、下架、封禁各有 `--edit-deadline`（缺省 900 秒 = 15 分钟）；发布记录上线、回滚、还原用 `--live-deadline`（1200）；开跑前与各步之间等发布队列空闲（`--idle-timeout`，1500）。遇 `B2B_PUBLISH_RUNNING` 等它结束再发。整套约一小时（去抖 300 秒 × 多轮）；别的人同时改内容会让“手动发布 SKIPPED”那步判失败，请错开。
 - **封禁步（第 7 步）不可逆**：产品库只有封禁与停产接口（`POST /api/admin/v1/product-library/products/{productId}/block`，权限 `product:review`），**没有解封**。所以脚本只对自己新建的演示商品（`POST /b2b/listings/with-product`，slug `demo-<运行号>`）发布 → 封禁，不碰演示用的真实商品；结果是留下一个已封禁的演示产品和已下架的展示。必须加 `--allow-block`，否则 SKIPPED。
 - 回滚步在回滚生效、等两轮后，再改一篇知识库草稿（站点不展示，结束后还原）让待发布标记亮起，要求随之而来的自动发布记 SKIPPED 且站点仍停在旧版（自动发布要等去抖，最长 `--live-deadline`）；最后手动发布回到最新。

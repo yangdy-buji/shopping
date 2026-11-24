@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { type AdminComponents, errorMessage, request } from "@yuanyuan/api-client";
+import { type AdminComponents, errorMessage, request, randomUuid } from "@yuanyuan/api-client";
 import { Alert, App, Button, Card, Checkbox, Form, Input, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
 import { label } from "../../dict";
@@ -382,7 +382,7 @@ function InstancesTab() {
           onFinish={async (v: { entityType: string; ids: string; code: string; value?: string }) => {
             try {
               const r = await post<S["BatchTagResponse"]>("/batch", {
-                batchNo: crypto.randomUUID(),
+                batchNo: randomUuid(),
                 entityType: v.entityType,
                 entityIds: v.ids.split(/[\s,]+/).filter(Boolean),
                 code: v.code,

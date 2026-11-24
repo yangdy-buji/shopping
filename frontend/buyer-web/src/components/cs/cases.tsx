@@ -1,6 +1,6 @@
 "use client";
 
-import { errorMessage } from "@yuanyuan/api-client";
+import { errorMessage, randomUuid } from "@yuanyuan/api-client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -35,7 +35,7 @@ export function ContactSupportForm({ orderNo }: { orderNo?: string }) {
   const [content, setContent] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [requestId] = useState(() => crypto.randomUUID());
+  const [requestId] = useState(() => randomUuid());
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();

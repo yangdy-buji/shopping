@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { errorMessage } from "@yuanyuan/api-client";
+import { errorMessage, randomUuid } from "@yuanyuan/api-client";
 import { App, Button, Card, DatePicker, Form, Input, InputNumber, Modal, Select, Space, Table, Tabs, Tag, Typography } from "antd";
 import { useState } from "react";
 import {
@@ -144,7 +144,7 @@ export function BlocklistTab() {
             try {
               await riskApi.addBlock(
                 { type: v.type, value: v.value, reason: v.reason, expiresAt: v.expiresAt?.toISOString() },
-                crypto.randomUUID(),
+                randomUuid(),
               );
               setAdding(false);
               form.resetFields();

@@ -30,4 +30,11 @@ export default tseslint.config(
     plugins: { i18next },
     rules: { "i18next/no-literal-string": i18nGuard },
   },
+  {
+    // 后台可能用 http 打开（staging 内网地址）：不是安全上下文，浏览器没有 crypto.randomUUID
+    files: ["src/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-properties": ["error", { object: "crypto", property: "randomUUID", message: "用 @yuanyuan/api-client 的 randomUuid()：非安全上下文（http）没有 crypto.randomUUID" }],
+    },
+  },
 );

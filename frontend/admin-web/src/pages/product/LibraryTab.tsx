@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { errorMessage } from "@yuanyuan/api-client";
+import { errorMessage, randomUuid } from "@yuanyuan/api-client";
 import { App, Button, Form, Input, Modal, Select, Space, Table, Tag, TreeSelect } from "antd";
 import { useState } from "react";
 import { catalogApi, libraryApi, type FamilyItem, type ProductItem } from "../../api";
@@ -151,7 +151,7 @@ export function LibraryTab() {
                 familyId: family!.familyId!,
                 type: "GOODS",
                 brandId: family!.brandId,
-                requestId: crypto.randomUUID(),
+                requestId: randomUuid(),
               });
               setCreatingProduct(false);
               r.issues?.forEach((i) => void message.warning(i.message));
@@ -187,7 +187,7 @@ export function SuggestEditModal({ product, onClose }: { product: ProductItem; o
         setBusy(true);
         try {
           await libraryApi.suggestEdit({
-            requestId: crypto.randomUUID(),
+            requestId: randomUuid(),
             productId: product.productId!,
             fields: { title: title.trim() },
           });

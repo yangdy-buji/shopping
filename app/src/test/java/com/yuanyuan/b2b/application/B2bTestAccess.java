@@ -23,7 +23,7 @@ public final class B2bTestAccess {
     public static void resetWatch(ApplicationContext ctx) {
         ctx.getBean(SitePublisher.class).unavailableAlertedAt = null;
         ctx.getBean(SiteLiveChecker.class).driftCheckedAt = null;
-        ctx.getBean(SiteLiveChecker.class).driftAlerted = null;
+        ctx.getBean(SiteLiveChecker.class).driftAlerted = false;
     }
 
     public static void unavailableAlertedAgo(ApplicationContext ctx, int minutes) {

@@ -12,6 +12,14 @@ const config = [
     plugins: { i18next },
     rules: { "i18next/no-literal-string": i18nGuardRule },
   },
+  // 非安全上下文（http）的浏览器没有 crypto.randomUUID；proxy.ts 只在服务端跑
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/proxy.ts"],
+    rules: {
+      "no-restricted-properties": ["error", { object: "crypto", property: "randomUUID", message: "Use randomUuid() from @yuanyuan/api-client: crypto.randomUUID is missing in insecure contexts." }],
+    },
+  },
 ];
 
 export default config;

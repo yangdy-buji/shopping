@@ -1,6 +1,6 @@
 "use client";
 
-import { errorMessage } from "@yuanyuan/api-client";
+import { errorMessage, randomUuid } from "@yuanyuan/api-client";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PageSkeleton } from "@/components/ui/states";
@@ -268,7 +268,7 @@ export function ServiceOrderView({ workOrderNo }: { workOrderNo: string }) {
           reasonCode,
           description: "",
           evidenceKeys: [],
-          requestId: crypto.randomUUID(),
+          requestId: randomUuid(),
         } as Parameters<typeof aftersaleApi.apply>[0]),
       done,
     );

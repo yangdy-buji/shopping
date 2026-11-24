@@ -464,14 +464,10 @@ class SitePublisher {
 
     /** 切换之后中断或钩子没成的接着做；回滚没来得及记哈希的，库里没再改过就补记。 */
     private void resume(Work w) {
-        boolean missing = w.run.trigger() == PublishTrigger.ROLLBACK && w.run.dbSha256() == null;
-        try {
-            hook(w);
-        } finally {
-            if (missing) {
-                fillDatabaseHash(w);
-            }
+        if (w.run.trigger() == PublishTrigger.ROLLBACK && w.run.dbSha256() == null) {
+            w.after = () -> fillDatabaseHash(w);
         }
+        hook(w);
     }
 
     private void fillDatabaseHash(Work w) {
