@@ -145,6 +145,19 @@ class TagsRulesSlaIntegrationTest {
                 .update();
     }
 
+    /**
+     * 等 ExtDefinitionChanged 的监听器处理完（发布登记与定义变更同一事务写入，处理完才完结）。启用定义后商品模块会异步重算持有者并加
+     * offer.version，不等它，机器慢时会落到下一条打标之后，版本断言读到多 1（门禁偶发，连带后面几条）。
+     */
+    void awaitDefinitionListeners() {
+        await().atMost(Duration.ofSeconds(30))
+                .until(() -> jdbc.sql("SELECT COUNT(*) FROM EVENT_PUBLICATION WHERE completion_date IS NULL"
+                                        + " AND event_type LIKE '%ExtDefinitionChanged'")
+                                .query(Long.class)
+                                .single()
+                        == 0L);
+    }
+
     long capFlags() {
         return jdbc.sql("SELECT cap_flags FROM offer WHERE id = ?")
                 .param(OFFER)
@@ -187,6 +200,7 @@ class TagsRulesSlaIntegrationTest {
                         BizException.class,
                         e -> assertThat(e.errorCode()).isEqualTo(ConfigError.CONFIG_EXT_SAME_REVIEWER));
         definitions.activate("plat.demo_hide", v, BOB);
+        awaitDefinitionListeners();
         // 启用后不能再改草稿
         assertThatThrownBy(() -> definitions.define(cmd)).isInstanceOf(BizException.class);
         // 版本不对冲突

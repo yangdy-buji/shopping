@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.boot.test.util.TestPropertyValues;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.util.FileSystemUtils;
 
 /**
  * SMTP 供应商的失败结果（变更 iteration-5 #302）：迁移前 channel-messaging {@code SmtpFailuresTest} 末尾 4 个「供应商」用例，断言的是平台类型
@@ -73,9 +74,11 @@ class SmtpProviderPathTest {
     }
 
     @AfterAll
-    void stop() {
+    void stop() throws IOException {
         ctx.close();
         smtp.close();
+        // 包解压目录约 96M，不删会在系统临时目录里越积越多
+        FileSystemUtils.deleteRecursively(work);
     }
 
     @BeforeEach

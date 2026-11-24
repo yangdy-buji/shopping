@@ -75,7 +75,7 @@ scripts/deploy-dev-local.sh                                           # 本机�
 
 切回后 paypal-mock 用本机旧卷 `shop_paypal-mock-data`（停在 2026-11-22 迁移时的状态），其余模拟服务状态本来就在内存里。vs 恢复后删掉 `dev.local.env` 里那一行、`docker stop` 本机的 `shop-*-mock-1`、重新安装端口转发，再部署一次。
 
-**staging 切回开发机**：开发机的 `shop-staging-*` 容器已停（`docker update --restart=no`），数据卷 `shop-staging_*` 保留在开发机（迁移时的数据）。临时用：`docker update --restart=unless-stopped $(docker ps -aq --filter name=shop-staging-) && docker start $(docker ps -aq --filter name=shop-staging-)`，地址回到 localhost:9000 / 9001（不含迁移之后在 vs 上产生的数据）。要长期切回须改 `deploy/env/staging.env`（去掉 `DEPLOY_SSH_HOST`、`SHOP_PUBLIC_HOST`）并走 PR。
+**staging 切回开发机**：开发机的 `shop-staging-*` 容器与镜像 2026-11-24 已删（用户要求清理磁盘，删前核对 vs 上 staging 与模拟服务都健康），数据卷 `shop-staging_*` 仍保留（迁移时的数据）。切回须改 `deploy/env/staging.env`（去掉 `DEPLOY_SSH_HOST`、`SHOP_PUBLIC_HOST`）并走 PR，再在开发机执行 `DEPLOY_ENV=staging scripts/deploy-dev-local.sh`：按保留的卷重建容器，地址回到 localhost:9000 / 9001（不含迁移之后在 vs 上产生的数据）。本机的 `shop-*-mock-1` 容器与镜像也一并删除，`MOCKS_HOST=local` 部署时会重新构建。
 
 开发机上留作回退的 `shop-staging_*` 卷与 `shop_paypal-mock-data`：staging 在 vs 上稳定运行 3 天（2026-11-26，用户 2026-11-23 定）后，由总控确认后删除（`docker volume rm`），删除前确认 vs 上 staging 的数据完好。
 
