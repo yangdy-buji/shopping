@@ -79,4 +79,5 @@
 - 2026-11-14 零元单页面文案：不提示税为估算、取消后不显示 Refunded / Paid（5-#783）。
 - 2026-11-15 handoff 更新（11-14 进展、上线前配置补零元单上限）；游客合并保留买家参数补测（5-#784）。
 - 2026-11-15 管理后台员工登录与权限接入 Passport（分支 feat/passport-staff-login，变更 5-#785，计划 `docs/plans/passport-sso-rbac.md`）：代码、迁移命令 `staff_import`、应急账号与 runbook（`docs/runbook/passport-staff-login.md`）已完成，默认仍是 `LOCAL` 模式；预发演练与生产切换待用户事项，见 `docs/handoff.md`。
+- 2026-11-24 B2B 贸易站（voyageseekllc.com）设计批准：新增 `b2b`、`chat`、`web-b2b`（/api/b2b/v1），规格见 `docs/design/01-总纲/22-B2B 贸易站（VoyageSeek）.md`，进度与任务以 `docs/plans/b2b-voyageseek.md` 为准，设计变更记 `docs/design-changes/b2b.md`。
 - 2026-11-16 平台 SPI、业务身份与三个新子系统的实施计划见 docs/plans/platform-spi-master.md（进度、任务卡与执行约定以该文件为准；设计变更记在 `docs/design-changes/platform-spi.md`）。
