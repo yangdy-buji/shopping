@@ -86,6 +86,10 @@ import { TrendSourcesPage } from "./pages/selection/TrendSourcesPage";
 import { InboxPage } from "./pages/agent/InboxPage";
 import { PoliciesPage } from "./pages/agent/PoliciesPage";
 import { JobsPage } from "./pages/system/JobsPage";
+import { B2bCategoriesPage } from "./pages/b2b/CategoriesPage";
+import { KbPage as B2bKbPage } from "./pages/b2b/KbPage";
+import { ListingsPage as B2bListingsPage } from "./pages/b2b/ListingsPage";
+import { PublishPage as B2bPublishPage } from "./pages/b2b/PublishPage";
 import { NotificationTemplatesPage } from "./pages/system/NotificationTemplatesPage";
 
 export const router = createBrowserRouter([
@@ -183,6 +187,10 @@ export const router = createBrowserRouter([
       { path: "payment/ops", element: <PaymentOpsPage /> },
       { path: "payment/reconcile", element: <ReconcilePage /> },
       { path: "fulfillment/settings", element: <ShippingSettingsPage /> },
+      { path: "b2b/listings", element: <B2bListingsPage /> },
+      { path: "b2b/categories", element: <B2bCategoriesPage /> },
+      { path: "b2b/kb", element: <B2bKbPage /> },
+      { path: "b2b/publish", element: <B2bPublishPage /> },
       { path: "403", element: <ForbiddenPage /> },
       { path: "*", element: <NotFoundPage /> },
     ],

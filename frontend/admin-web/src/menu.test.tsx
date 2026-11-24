@@ -129,6 +129,20 @@ describe("filterMenu", () => {
     expect(requiredPermission("/supply/manual-orders")).toBe("supply:operate");
   });
 
+  it("shows B2B 贸易 pages by b2b permissions: 知识库 for listing or kb, 站点发布 only with b2b:publish (B2B T7)", () => {
+    const sales = filterMenu(MENU, new Set(["b2b:listing"]));
+    expect(sales.find((m) => m.key === "b2b")?.children?.map((c) => c.path)).toEqual(["/b2b/listings", "/b2b/categories", "/b2b/kb"]);
+    const kbOnly = filterMenu(MENU, new Set(["b2b:kb"]));
+    expect(kbOnly.find((m) => m.key === "b2b")?.children?.map((c) => c.path)).toEqual(["/b2b/kb"]);
+    const lead = filterMenu(MENU, new Set(["b2b:listing", "b2b:kb", "b2b:publish"]));
+    expect(lead.find((m) => m.key === "b2b")?.children?.map((c) => c.path)).toEqual(["/b2b/listings", "/b2b/categories", "/b2b/kb", "/b2b/publish"]);
+    const none = filterMenu(MENU, new Set(["cs:case"]));
+    expect(none.map((m) => m.key)).not.toContain("b2b");
+    expect(requiredPermission("/b2b/publish")).toBe("b2b:publish");
+    expect(requiredPermission("/b2b/listings")).toBe("b2b:listing");
+    expect(requiredPermission("/b2b/kb")).toBe("b2b:listing|b2b:kb");
+  });
+
   it("hides parents whose children are all hidden", () => {
     const menu = filterMenu(MENU, new Set());
     expect(menu.map((m) => m.key)).toEqual(["dashboard"]);
