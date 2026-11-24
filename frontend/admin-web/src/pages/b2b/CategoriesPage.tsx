@@ -1,0 +1,207 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { errorMessage } from "@yuanyuan/api-client";
+import { Alert, App, Button, Card, Drawer, Form, Input, InputNumber, Popconfirm, Select, Switch, Table, Tag, Typography } from "antd";
+import { useState } from "react";
+import { catalogApi } from "../../api";
+import { t } from "../../i18n";
+import { BilingualInput, biMax } from "./BilingualInput";
+import { CoverInput } from "./ImageUpload";
+import { LIMITS, b2bApi, bi, isConflict, useB2bPerms, type B2bCategory, type B2bCategorySave } from "./b2bApi";
+
+const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/** 类目完整 = 名称、简介、封面替代文本双语齐且有封面（与后端 CategoryRules 一致）；不完整的类目不能发布进去，也不上站。 */
+export const categoryComplete = (c: B2bCategory) =>
+  !!(c.name?.en?.trim() && c.name?.zh?.trim() && c.intro?.en?.trim() && c.intro?.zh?.trim() && c.coverAlt?.en?.trim() && c.coverAlt?.zh?.trim() && c.coverKey?.trim());
+
+interface Values {
+  slug: string;
+  name: { en: string; zh: string };
+  intro: { en: string; zh: string };
+  coverKey?: string;
+  coverAlt: { en: string; zh: string };
+  sort: number;
+  categoryIds: string[];
+}
+
+function flatLeaves(nodes: { categoryId?: string; name?: string; leaf?: boolean; children?: unknown[] }[] | undefined, out: { value: string; label: string }[] = []) {
+  for (const n of nodes ?? []) {
+    if (n.leaf && n.categoryId) out.push({ value: n.categoryId, label: `${n.name ?? ""}（#${n.categoryId}）` });
+    flatLeaves(n.children as typeof nodes, out);
+  }
+  return out;
+}
+
+function CategoryDrawer({ category, onClose }: { category?: B2bCategory; onClose: () => void }) {
+  const { message } = App.useApp();
+  const qc = useQueryClient();
+  const perms = useB2bPerms();
+  const [form] = Form.useForm<Values>();
+  const [busy, setBusy] = useState(false);
+  const [conflict, setConflict] = useState(false);
+  const backend = useQuery({ queryKey: ["catalog-categories"], queryFn: catalogApi.categories, enabled: perms.canPickProduct, retry: false });
+  const leaves = flatLeaves(backend.data);
+
+  const save = async () => {
+    const v = await form.validateFields().catch(() => undefined);
+    if (!v) return;
+    const body: B2bCategorySave = {
+      version: category?.version,
+      slug: v.slug.trim(),
+      name: v.name,
+      intro: v.intro,
+      coverKey: v.coverKey?.trim() ?? "",
+      coverAlt: v.coverAlt,
+      sort: v.sort ?? 0,
+      categoryIds: v.categoryIds ?? [],
+    };
+    setBusy(true);
+    try {
+      await (category ? b2bApi.updateCategory(category.id!, body) : b2bApi.createCategory(body));
+      message.success(t("已保存"));
+      await qc.invalidateQueries({ queryKey: ["b2b-categories"] });
+      onClose();
+    } catch (e) {
+      if (isConflict(e)) setConflict(true);
+      else message.error(errorMessage(e, t("操作失败")));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Drawer
+      open
+      width={720}
+      destroyOnHidden
+      onClose={onClose}
+      title={category ? t("编辑展示类目") : t("新建展示类目")}
+      footer={
+        <Button type="primary" loading={busy} onClick={save}>
+          {t("保存")}
+        </Button>
+      }
+    >
+      {conflict && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message={t("内容已被他人修改，刷新后重试")} description={t("你的输入还在页面上；关闭抽屉重新打开即载入最新版本。")} />}
+      <Form<Values>
+        form={form}
+        layout="vertical"
+        initialValues={{
+          slug: category?.slug,
+          name: bi(category?.name),
+          intro: bi(category?.intro),
+          coverKey: category?.coverKey ?? "",
+          coverAlt: bi(category?.coverAlt),
+          sort: category?.sort ?? 0,
+          categoryIds: category?.categoryIds ?? [],
+        }}
+      >
+        <Form.Item
+          label={t("链接名（slug）")}
+          name="slug"
+          rules={[{ required: true, max: LIMITS.categorySlug, pattern: SLUG, message: t("小写字母、数字与单个连字符，不超过 {{max}} 个字符", { max: LIMITS.categorySlug }) }]}
+        >
+          <Input placeholder="drinkware" />
+        </Form.Item>
+        <Form.Item label={t("名称")} name="name" rules={[biMax(LIMITS.categoryName)]}>
+          <BilingualInput label={t("名称")} />
+        </Form.Item>
+        <Form.Item label={t("简介")} name="intro" rules={[biMax(LIMITS.categoryIntro)]}>
+          <BilingualInput label={t("简介")} multiline />
+        </Form.Item>
+        <Form.Item label={t("封面")} name="coverKey" rules={[{ max: 255 }]}>
+          <CoverInput label={t("封面")} />
+        </Form.Item>
+        <Form.Item label={t("封面替代文本")} name="coverAlt" rules={[biMax(LIMITS.alt)]}>
+          <BilingualInput label={t("封面替代文本")} />
+        </Form.Item>
+        <Form.Item label={t("排序")} name="sort">
+          <InputNumber precision={0} />
+        </Form.Item>
+        <Form.Item label={t("绑定产品库叶子类目")} name="categoryIds" extra={t("新建“同时建产品”的商品时，产品挂在这里绑定的类目下；没有产品库权限时直接填类目编号")}>
+          {perms.canPickProduct && leaves.length > 0 ? (
+            <Select mode="multiple" aria-label={t("绑定产品库叶子类目")} options={leaves} optionFilterProp="label" />
+          ) : (
+            <Select mode="tags" aria-label={t("绑定产品库叶子类目")} tokenSeparators={[",", " "]} open={false} />
+          )}
+        </Form.Item>
+      </Form>
+      <Typography.Paragraph type="secondary">{t("类目名称、简介、封面、封面替代文本需中英文齐全，才算完整；不完整的类目可以保存，但不能发布进去，也不会上站。")}</Typography.Paragraph>
+    </Drawer>
+  );
+}
+
+/** B2B 展示类目（权限 b2b:listing）：与产品库叶子类目绑定；启用 / 停用单独操作。 */
+export function B2bCategoriesPage() {
+  const { message } = App.useApp();
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["b2b-categories"], queryFn: b2bApi.categories });
+  const [editing, setEditing] = useState<B2bCategory | "new">();
+
+  const toggle = async (c: B2bCategory, enabled: boolean) => {
+    try {
+      await b2bApi.setCategoryEnabled(c.id!, enabled, c.version!);
+      message.success(enabled ? t("已启用") : t("已停用"));
+    } catch (e) {
+      message.error(isConflict(e) ? t("内容已被他人修改，刷新后重试") : errorMessage(e, t("操作失败")));
+    } finally {
+      void qc.invalidateQueries({ queryKey: ["b2b-categories"] });
+    }
+  };
+
+  return (
+    <Card
+      title={t("展示类目")}
+      extra={
+        <Button type="primary" onClick={() => setEditing("new")}>
+          {t("新建展示类目")}
+        </Button>
+      }
+    >
+      <Table<B2bCategory>
+        rowKey="id"
+        size="small"
+        loading={q.isPending}
+        dataSource={q.data ?? []}
+        pagination={false}
+        columns={[
+          { title: t("链接名"), dataIndex: "slug", render: (s: string) => <code>{s}</code> },
+          {
+            title: t("名称"),
+            render: (_, r) => (
+              <div>
+                <div>{r.name?.zh || "—"}</div>
+                <div style={{ color: "var(--ant-color-text-secondary, #666)" }}>{r.name?.en || "—"}</div>
+              </div>
+            ),
+          },
+          { title: t("完整性"), render: (_, r) => (categoryComplete(r) ? <Tag color="green">{t("完整")}</Tag> : <Tag color="warning">{t("不完整")}</Tag>) },
+          { title: t("绑定类目"), dataIndex: "categoryIds", render: (ids?: string[]) => (ids?.length ? ids.map((i) => `#${i}`).join("、") : "—") },
+          { title: t("排序"), dataIndex: "sort" },
+          {
+            title: t("启用"),
+            render: (_, r) => (
+              <Popconfirm
+                title={r.enabled ? t("停用后站点下次发布撤下这个类目；仍有已发布商品时会被拒绝。") : t("启用这个类目？")}
+                okText={t("确认")}
+                cancelText={t("取消")}
+                onConfirm={() => toggle(r, !r.enabled)}
+              >
+                <Switch checked={!!r.enabled} aria-label={t("启用 {{slug}}", { slug: r.slug ?? "" })} checkedChildren={t("启用")} unCheckedChildren={t("停用")} />
+              </Popconfirm>
+            ),
+          },
+          {
+            title: t("操作"),
+            render: (_, r) => (
+              <Button size="small" onClick={() => setEditing(r)} aria-label={t("编辑 {{slug}}", { slug: r.slug ?? "" })}>
+                {t("编辑")}
+              </Button>
+            ),
+          },
+        ]}
+      />
+      {editing && <CategoryDrawer category={editing === "new" ? undefined : editing} onClose={() => setEditing(undefined)} />}
+    </Card>
+  );
+}

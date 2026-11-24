@@ -11,6 +11,7 @@ import {
   DeploymentUnitOutlined,
   BulbOutlined,
   InboxOutlined,
+  GlobalOutlined,
 } from "@ant-design/icons";
 import type { ReactNode } from "react";
 import { t } from "./i18n";
@@ -88,6 +89,18 @@ export const MENU: MenuNode[] = [
       { key: "growth-performance", label: t("帖子效果"), path: "/growth/posts/performance", permission: "growth:read" },
       { key: "growth-accounts", label: t("社媒账号"), path: "/growth/accounts", permission: "growth:read" },
       { key: "growth-campaigns", label: t("引流活动"), path: "/growth/campaigns", permission: "growth:read" },
+    ],
+  },
+  {
+    // B2B 贸易站步 1（目录与发布，B2B T7）：展示内容与类目 b2b:listing，知识库 b2b:listing 只读 / b2b:kb 可写，站点发布与回滚 b2b:publish
+    key: "b2b",
+    label: t("B2B 贸易"),
+    icon: <GlobalOutlined />,
+    children: [
+      { key: "b2b-listings", label: t("展示商品"), path: "/b2b/listings", permission: "b2b:listing" },
+      { key: "b2b-categories", label: t("展示类目"), path: "/b2b/categories", permission: "b2b:listing" },
+      { key: "b2b-kb", label: t("知识库"), path: "/b2b/kb", permission: "b2b:listing|b2b:kb" },
+      { key: "b2b-publish", label: t("站点发布"), path: "/b2b/publish", permission: "b2b:publish" },
     ],
   },
   {
