@@ -204,6 +204,12 @@ class B2bPublishIntegrationTest {
     @MockitoSpyBean
     RedirectRepository redirects;
 
+    @MockitoSpyBean
+    com.yuanyuan.channel.open.api.SiteDeployApi deploy;
+
+    @MockitoSpyBean
+    com.yuanyuan.b2b.infrastructure.PublishRequestRepository requests;
+
     S3Client s3;
     long leaf;
     final ListAppender<ILoggingEvent> appender = new ListAppender<>();
@@ -1138,6 +1144,227 @@ class B2bPublishIntegrationTest {
                 .get(any(), org.mockito.ArgumentMatchers.anyLong());
     }
 
+    /** 强制发布没成、回滚清了标记而它自己的钩子也放弃：站点上还有封禁产品，要重新强制。 */
+    @Test
+    void forcedPublishSurvivesARollbackWhoseHookGivesUp() {
+        Recall r = recallOnLiveSite();
+        hookStatus = 500;
+        assertThat(publishOnce()).isTrue();
+        assertThat(exhaustHook(publish.status().last()).failCode()).isEqualTo(PublishFailCode.HOOK_FAILED);
+        assertThat(publish.status().forced()).isTrue();
+        exhaustHook(rollbackNow(r.clean().catalogVersion()));
+        assertForcedAndRepublished();
+    }
+
+    /** 同上，强制发布已在等待上线、被回滚取代。 */
+    @Test
+    void forcedPublishSupersededByARollbackWhoseHookGivesUp() {
+        Recall r = recallOnLiveSite();
+        assertThat(publishOnce()).isTrue();
+        PublishRunView forced = publish.status().last();
+        assertThat(forced.status()).isEqualTo(PublishRunStatus.WAITING_LIVE);
+        assertThat(publish.status().forced()).isFalse();
+        hookStatus = 500;
+        PublishRunView back = rollbackNow(r.clean().catalogVersion());
+        assertThat(run(forced.id()).failCode()).isEqualTo(PublishFailCode.SUPERSEDED);
+        exhaustHook(back);
+        assertForcedAndRepublished();
+    }
+
+    /** 切换之后任何失败都一样（这里是内部错误）。 */
+    @Test
+    void internalErrorAfterTheSwitchRestoresTheForce() {
+        Recall r = recallOnLiveSite();
+        assertThat(publishOnce()).isTrue();
+        doThrow(new IllegalStateException("boom")).when(deploy).trigger(any());
+        PublishRunView back = rollbackNow(r.clean().catalogVersion());
+        org.mockito.Mockito.reset(deploy);
+        assertThat(back.failCode()).isEqualTo(PublishFailCode.INTERNAL_ERROR);
+        assertForcedAndRepublished();
+    }
+
+    /** 切换后放弃而站点上没有封禁产品：不强制，回滚照旧保持。 */
+    @Test
+    void giveUpWithoutABlockedProductDoesNotForce() {
+        listing("VS-1", png(1));
+        PublishRunView first = publishNow();
+        goLive(first);
+        editTitle("VS-1", "Second");
+        goLive(publishNow());
+        hookStatus = 500;
+        exhaustHook(rollbackNow(first.catalogVersion()));
+        assertThat(publish.status().forced()).isFalse();
+        assertThat(dirty()).isZero();
+    }
+
+    /** 强制发布一直失败不会自己加快重试（每次失败不再加计数）。 */
+    @Test
+    void repeatedForcedFailuresKeepTheShortRetry() {
+        recallOnLiveSite();
+        hookStatus = 500;
+        assertThat(publishOnce()).isTrue();
+        exhaustHook(publish.status().last());
+        assertThat(publish.status().forced()).isTrue();
+        assertThat(publishOnce()).as("隔 5 分钟").isFalse();
+    }
+
+    /** 还没确认上线就被取代的发布也可能正显示在站点上：里面的产品封禁一样强制。 */
+    @Test
+    void productInASupersededRunMayStillBeOnTheSite() {
+        listing("VS-2", png(2));
+        goLive(publishNow());
+        Item a = listing("VS-1", png(1));
+        publishNow();
+        listings.unpublish(a.id(), listings.get(a.id()).version(), "SEASON_END", OP);
+        publishNow();
+        catalog.blockProduct(a.productId(), "recall", OP);
+        awaitForced();
+    }
+
+    /** 从没上过站的草稿引用的产品封禁：不撤销回滚。 */
+    @Test
+    void blockedDraftProductDoesNotUndoARollback() throws Exception {
+        listing("VS-1", png(1));
+        PublishRunView first = publishNow();
+        goLive(first);
+        editTitle("VS-1", "Second");
+        goLive(publishNow());
+        goLive(rollbackNow(first.catalogVersion()));
+        long family = family();
+        long drafted = product(family);
+        listings.save(new SaveListingCommand(
+                null,
+                null,
+                family,
+                List.of(drafted),
+                "VS-D",
+                "l-" + uid(),
+                anyCategory(),
+                1,
+                content("Draft"),
+                List.of(new MediaItem("product/2026/11/draft.png", bi("Pin", "徽章"))),
+                OP));
+        assertThat(dirty()).isZero();
+        catalog.blockProduct(drafted, "recall", OP);
+        Thread.sleep(2500);
+        assertThat(dirty()).isZero();
+        assertThat(publish.status().rolledBack()).isTrue();
+    }
+
+    /** 还没上站的已发布商品：下架并普通标记，不算强制。 */
+    @Test
+    void blockedProductNotOnTheSiteIsAPlainEdit() {
+        listing("VS-1", png(1));
+        goLive(publishNow());
+        Item pending = listing("VS-2", png(2));
+        clearDirty();
+        catalog.blockProduct(pending.productId(), "recall", OP);
+        org.awaitility.Awaitility.await()
+                .atMost(java.time.Duration.ofSeconds(20))
+                .until(() -> dirty() == 1);
+        assertThat(publish.status().forced()).isFalse();
+    }
+
+    /** 线上快照涉及哪些产品不清楚：有展示内容引用就强制（哪怕已下架），没有引用的不管。 */
+    @Test
+    void unknownProductSetIsTreatedAsOnTheSite() throws Exception {
+        Item a = listing("VS-1", png(1));
+        listing("VS-2", png(2));
+        goLive(publishNow());
+        listings.unpublish(a.id(), listings.get(a.id()).version(), "SEASON_END", OP);
+        clearDirty();
+        jdbc.sql("DELETE FROM b2b_publish_run_product").update();
+        catalog.blockProduct(product(family()), "recall", OP);
+        Thread.sleep(2000);
+        assertThat(dirty()).isZero();
+        catalog.blockProduct(a.productId(), "recall", OP);
+        awaitForced();
+    }
+
+    /** 失败时线上的产品集不清楚：看曾发布过的展示内容引用的产品里有没有封禁的。 */
+    @Test
+    void unknownProductSetFallsBackToEverPublishedListings() {
+        Item a = listing("VS-1", png(1));
+        listing("VS-2", png(2));
+        goLive(publishNow());
+        listings.unpublish(a.id(), listings.get(a.id()).version(), "SEASON_END", OP);
+        PublishRunView waiting = publishNow();
+        jdbc.sql("DELETE FROM b2b_publish_run_product").update();
+        setStatus(a.productId(), "BLOCKED");
+        expireTwice(waiting.id());
+        assertThat(run(waiting.id()).failCode()).isEqualTo(PublishFailCode.NOT_LIVE);
+        assertThat(publish.status().forced()).isTrue();
+    }
+
+    /** 记 NOT_LIVE 与重新强制同一事务：强制没记上，状态也不变，下一轮再来。 */
+    @Test
+    void notLiveAndForceAreAtomic() {
+        Recall r = recallOnLiveSite();
+        assertThat(publishOnce()).isTrue();
+        PublishRunView waiting = publish.status().last();
+        expire(waiting.id());
+        B2bTestAccess.liveCheckOnce(ctx);
+        expire(waiting.id());
+        doThrow(new AssertionError("crash")).when(requests).markForced(any(), any());
+        assertThatThrownBy(() -> B2bTestAccess.liveCheckOnce(ctx)).isInstanceOf(AssertionError.class);
+        org.mockito.Mockito.reset(requests);
+        assertThat(run(waiting.id()).status()).isEqualTo(PublishRunStatus.WAITING_LIVE);
+        B2bTestAccess.liveCheckOnce(ctx);
+        assertThat(run(waiting.id()).failCode()).isEqualTo(PublishFailCode.NOT_LIVE);
+        assertThat(publish.status().forced()).isTrue();
+        assertThat(r.clean().catalogVersion()).isNotNull();
+    }
+
+    /** 切换后的核对在触发构建之前：钩子那一步崩溃也不会漏。 */
+    @Test
+    void recheckHappensBeforeTheHook() {
+        Item a = listing("VS-1", png(1));
+        listing("VS-2", png(2));
+        duringLatestPut(() -> setStatus(a.productId(), "BLOCKED"));
+        doThrow(new AssertionError("crash")).when(deploy).trigger(any());
+        long id = publish.request(OP);
+        assertThatThrownBy(this::publishOnce).isInstanceOf(AssertionError.class);
+        org.mockito.Mockito.reset(site, deploy);
+        assertThat(publish.status().forced()).isTrue();
+        // 接着触发构建；强制标记不被这次的收尾清掉
+        hookDue(id);
+        publishOnce();
+        assertThat(run(id).status()).isEqualTo(PublishRunStatus.WAITING_LIVE);
+        assertThat(publish.status().forced()).isTrue();
+        assertThat(publishOnce()).isTrue();
+        assertThat(object("snapshots/" + publish.status().last().catalogVersion() + ".json"))
+                .doesNotContain("VS-1");
+    }
+
+    /** 算不出库里内容的哈希不影响回滚；下一次自动发布补算并跳过。 */
+    @Test
+    void rollbackDoesNotDependOnTheDatabaseHash() {
+        Item a = listing("VS-1", png(1));
+        PublishRunView first = publishNow();
+        goLive(first);
+        editTitle("VS-1", "Second");
+        goLive(publishNow());
+        String good = jdbc.sql("SELECT content FROM b2b_listing WHERE id = ?")
+                .param(a.id())
+                .query(String.class)
+                .single();
+        jdbc.sql("UPDATE b2b_listing SET content = '[1]' WHERE id = ?").param(a.id()).update();
+        PublishRunView back = rollbackNow(first.catalogVersion());
+        assertThat(back.status()).isEqualTo(PublishRunStatus.WAITING_LIVE);
+        goLive(back);
+        jdbc.sql("UPDATE b2b_listing SET content = ? WHERE id = ?").params(good, a.id()).update();
+        String latest = object("latest.json");
+        kbArticle("draft-only", false);
+        dueForAuto();
+        assertThat(publishOnce()).isTrue();
+        assertThat(publish.status().last().status()).isEqualTo(PublishRunStatus.SKIPPED);
+        assertThat(object("latest.json")).isEqualTo(latest);
+        editTitle("VS-1", "Third");
+        dueForAuto();
+        publishOnce();
+        assertThat(publish.status().last().status()).isEqualTo(PublishRunStatus.WAITING_LIVE);
+    }
+
     @Test
     void rollbackVersionMustLookLikeOne() {
         for (String v : new String[] {null, "", "latest", "../x", "20261124T000000Z-XYZ00000"}) {
@@ -1189,6 +1416,34 @@ class B2bPublishIntegrationTest {
     }
 
     // ---------------------------------------------------------------- 辅助
+
+    /** @param clean 不含封禁产品、曾上线的快照 */
+    record Recall(PublishRunView clean, Item blocked) {}
+
+    /** 站点上显示着 VS-1，它的产品刚被封禁（强制发布待执行）；之前有一版不含它。 */
+    Recall recallOnLiveSite() {
+        listing("VS-2", png(2));
+        PublishRunView clean = publishNow();
+        goLive(clean);
+        Item a = listing("VS-1", png(1));
+        goLive(publishNow());
+        catalog.blockProduct(a.productId(), "recall", OP);
+        awaitForced();
+        return new Recall(clean, a);
+    }
+
+    void assertForcedAndRepublished() {
+        assertThat(publish.status().forced()).isTrue();
+        hookStatus = 200;
+        assertThat(publishOnce()).isTrue();
+        PublishRunView r = publish.status().last();
+        assertThat(r.trigger()).isEqualTo(PublishTrigger.AUTO);
+        assertThat(r.status()).isEqualTo(PublishRunStatus.WAITING_LIVE);
+        assertThat(object("snapshots/" + r.catalogVersion() + ".json"))
+                .contains("VS-2")
+                .doesNotContain("VS-1");
+        assertThat(object("latest.json")).contains(r.catalogVersion());
+    }
 
     record Item(long id, long productId, String slug, String imageKey) {}
 

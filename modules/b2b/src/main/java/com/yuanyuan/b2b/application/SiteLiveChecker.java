@@ -8,7 +8,6 @@ import com.yuanyuan.b2b.infrastructure.PublishRunRepository.RunRow;
 import com.yuanyuan.b2b.infrastructure.SiteBuildInfoClient;
 import com.yuanyuan.channel.open.api.SiteDeployApi;
 import com.yuanyuan.channel.open.api.SiteDeployApi.DeployTriggerResult;
-import com.yuanyuan.product.api.ProductStatus;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -38,8 +37,7 @@ class SiteLiveChecker {
 
     private final PublishRunRepository runs;
     private final PublishRequestRepository requests;
-    private final ListingProducts products;
-    private final PublishRequests publishRequests;
+    private final SiteBlockGuard siteBlocks;
     private final SiteBuildInfoClient buildInfo;
     private final SiteDeployApi deploy;
     private final PublishAvailability availability;
@@ -50,8 +48,7 @@ class SiteLiveChecker {
     SiteLiveChecker(
             PublishRunRepository runs,
             PublishRequestRepository requests,
-            ListingProducts products,
-            PublishRequests publishRequests,
+            SiteBlockGuard siteBlocks,
             SiteBuildInfoClient buildInfo,
             SiteDeployApi deploy,
             PublishAvailability availability,
@@ -60,8 +57,7 @@ class SiteLiveChecker {
             PlatformTransactionManager txManager) {
         this.runs = runs;
         this.requests = requests;
-        this.products = products;
-        this.publishRequests = publishRequests;
+        this.siteBlocks = siteBlocks;
         this.buildInfo = buildInfo;
         this.deploy = deploy;
         this.availability = availability;
@@ -112,23 +108,15 @@ class SiteLiveChecker {
         }
         // 线上版本来自站点响应，不落库
         String reason = PublishFailCode.NOT_LIVE.name();
-        if (update(() -> runs.notLive(r.id(), r.version(), reason, now()))) {
+        // 等待上线期间封禁的产品，强制发布可能因“内容与等待上线的这条相同”跳过、或被回滚清了标记：这条没上线，站点还是旧快照
+        if (update(() -> {
+            int n = runs.notLive(r.id(), r.version(), reason, now());
+            if (n > 0) {
+                siteBlocks.forceIfBlockedOnSite();
+            }
+            return n;
+        })) {
             SitePublisher.alert(r, reason);
-            forceIfLiveHasBlocked();
-        }
-    }
-
-    /**
-     * 等待上线期间封禁的产品，强制发布可能因“内容与等待上线的那条相同”跳过并清了标记；那条最终没上线，站点仍是上一次的快照——
-     * 里面有封禁产品就再强制一次（那条已记失败，这次不会再跳过）。
-     */
-    private void forceIfLiveHasBlocked() {
-        List<Long> onSite = runs.latestLive()
-                .map(r -> runs.productsOfSnapshot(r.snapshotVersion()))
-                .orElse(List.of());
-        boolean blocked = products.find(onSite).values().stream().anyMatch(p -> p.status() == ProductStatus.BLOCKED);
-        if (blocked) {
-            tx.executeWithoutResult(s -> publishRequests.markForced(ProductBlockListener.REASON));
         }
     }
 

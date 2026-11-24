@@ -3,10 +3,10 @@ package com.yuanyuan.b2b.infrastructure;
 import com.yuanyuan.b2b.api.PublishRunStatus;
 import com.yuanyuan.b2b.api.PublishTrigger;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import java.util.stream.Stream;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -114,17 +114,18 @@ public class PublishRunRepository {
      * 记录已被判中断（0 行）就不能再动 latest。
      */
     public int beforeLatest(
-            long id,
-            int version,
-            String snapshotVersion,
-            String sha256,
-            String dbSha256,
-            long generation,
-            LocalDateTime now) {
-        return jdbc.sql("UPDATE b2b_publish_run SET snapshot_version = ?, content_sha256 = ?, db_sha256 = ?,"
+            long id, int version, String snapshotVersion, String sha256, long generation, LocalDateTime now) {
+        return jdbc.sql("UPDATE b2b_publish_run SET snapshot_version = ?, content_sha256 = ?,"
                         + " request_generation = ?, version = version + 1, updated_at = ?"
                         + " WHERE id = ? AND status = 'BUILDING' AND version = ?")
-                .params(snapshotVersion, sha256, dbSha256, generation, now, id, version)
+                .params(snapshotVersion, sha256, generation, now, id, version)
+                .update();
+    }
+
+    /** 回滚记录补上库里内容的哈希（已有的不改）。 */
+    public void setDatabaseHash(long id, String dbSha256) {
+        jdbc.sql("UPDATE b2b_publish_run SET db_sha256 = ? WHERE id = ? AND db_sha256 IS NULL")
+                .params(dbSha256, id)
                 .update();
     }
 
@@ -291,13 +292,24 @@ public class PublishRunRepository {
                 .list();
     }
 
-    /** 产品在线上的快照里：latest.json 指着的那条，或最近确认上线的那条（新的还没上线时站点显示的是它）。 */
-    public boolean inPublishedSnapshot(long productId) {
-        return Stream.of(latestWritten(), latestLive())
-                .flatMap(Optional::stream)
-                .map(RunRow::snapshotVersion)
-                .distinct()
-                .anyMatch(v -> productsOfSnapshot(v).contains(productId));
+    /**
+     * 站点此刻可能显示的快照：最近确认上线的那条，以及它之后写过 latest.json 的全部（被取代、钩子报错、记了失败的也可能其实构建成功了）；
+     * 从没确认上线过的就是全部写过 latest.json 的。
+     */
+    public List<RunRow> possiblyOnSite() {
+        RunRow live = latestLive().orElse(null);
+        if (live == null) {
+            return jdbc.sql("SELECT " + COLS + " FROM b2b_publish_run WHERE latest_at IS NOT NULL")
+                    .query(RunRow.class)
+                    .list();
+        }
+        List<RunRow> out = new ArrayList<>(jdbc.sql("SELECT " + COLS
+                        + " FROM b2b_publish_run WHERE latest_at IS NOT NULL AND latest_at >= ? AND id <> ?")
+                .params(live.latestAt() == null ? live.requestedAt() : live.latestAt(), live.id())
+                .query(RunRow.class)
+                .list());
+        out.add(live);
+        return out;
     }
 
     private Optional<RunRow> one(String tail, Object... params) {

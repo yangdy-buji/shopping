@@ -152,6 +152,14 @@ public class ListingRepository {
                 .list();
     }
 
+    /** 曾经发布过的展示内容引用的产品（线上快照涉及哪些产品不清楚时用）。 */
+    public List<Long> everPublishedProductIds() {
+        return jdbc.sql("SELECT DISTINCT r.product_id FROM b2b_listing_product r"
+                        + " JOIN b2b_listing l ON l.id = r.listing_id WHERE l.first_published_at IS NOT NULL")
+                .query(Long.class)
+                .list();
+    }
+
     public long count(Long categoryId, String status, String keyword) {
         List<Object> params = new ArrayList<>();
         String where = where(categoryId, status, keyword, params);

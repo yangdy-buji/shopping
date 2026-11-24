@@ -69,6 +69,7 @@ class SitePublisher {
     private final ListingProducts products;
     private final SnapshotReader reader;
     private final PublishRequests publishRequests;
+    private final SiteBlockGuard siteBlocks;
     private final SiteMediaCache cache;
     private final PublishAvailability availability;
     private final B2bSettings settings;
@@ -85,6 +86,7 @@ class SitePublisher {
             ListingProducts products,
             SnapshotReader reader,
             PublishRequests publishRequests,
+            SiteBlockGuard siteBlocks,
             SiteMediaCache cache,
             PublishAvailability availability,
             B2bSettings settings,
@@ -99,6 +101,7 @@ class SitePublisher {
         this.products = products;
         this.reader = reader;
         this.publishRequests = publishRequests;
+        this.siteBlocks = siteBlocks;
         this.cache = cache;
         this.availability = availability;
         this.settings = settings;
@@ -262,14 +265,22 @@ class SitePublisher {
         media.upload();
         String version = built.model().catalogVersion();
         site.put(snapshotKey(version), JSON_TYPE, json.getBytes(StandardCharsets.UTF_8));
-        goLive(w, version, built.contentSha256(), null, built.productIds());
+        goLive(w, version, built.contentSha256(), built.productIds());
     }
 
+    /** 站点停在回滚版本，且库里的内容与回滚时一样；回滚时没记上哈希的，这次补记并当作一样。 */
     private boolean sameAsRolledBack(SnapshotBuilder.Built built) {
-        return runs.latestWritten()
+        RunRow rollback = runs.latestWritten()
                 .filter(r -> r.trigger() == PublishTrigger.ROLLBACK)
-                .map(r -> built.contentSha256().equals(r.dbSha256()))
-                .orElse(false);
+                .orElse(null);
+        if (rollback == null) {
+            return false;
+        }
+        if (rollback.dbSha256() == null) {
+            runs.setDatabaseHash(rollback.id(), built.contentSha256());
+            return true;
+        }
+        return built.contentSha256().equals(rollback.dbSha256());
     }
 
     /** latest.json 指着的快照确实发出去了（等待上线或已上线）；发了但没成功的要能原样重发。 */
@@ -312,7 +323,8 @@ class SitePublisher {
         }
         List<Long> productIds = runs.productsOfSnapshot(target);
         requireNoBlockedProduct(productIds);
-        goLive(w, target, sha256, databaseHash(w, data), productIds);
+        goLive(w, target, sha256, productIds);
+        storeDatabaseHash(w, data);
     }
 
     /** 旧快照自己涉及的产品（不看如今的关联）：有封禁的、查不到的、或不清楚涉及哪些，都不能借回滚重新上站。 */
@@ -333,24 +345,28 @@ class SitePublisher {
         }
     }
 
-    /** 库里此刻的内容哈希；如今的内容发不出去（缺图、空目录等）为空。 */
-    private String databaseHash(Work w, SnapshotSource data) {
+    /**
+     * 记下回滚时库里内容的哈希（data 是切换之前读的）。放在切换与触发构建之后、出什么错都不影响回滚；
+     * 没记上的由下一次自动发布补算（{@link #sameAsRolledBack}）。
+     */
+    private void storeDatabaseHash(Work w, SnapshotSource data) {
         try {
-            return SnapshotBuilder.build(data, new Media(w)::siteKey, clock.instant())
-                    .contentSha256();
-        } catch (PublishFailure e) {
-            log.info("B2B 站点回滚 {}：库里的内容此刻不能发布（{}）", w.run.id(), e.code());
-            return null;
+            runs.setDatabaseHash(
+                    w.run.id(),
+                    SnapshotBuilder.build(data, new Media(w)::siteKey, clock.instant())
+                            .contentSha256());
+        } catch (RuntimeException e) {
+            log.info("B2B 站点回滚 {}：库里的内容此刻算不出哈希（{}）", w.run.id(), e.getClass().getSimpleName());
         }
     }
 
     // ---------------------------------------------------------------- 上线
 
     /** 更新 latest.json → 记下已切换 → 触发站点构建。 */
-    private void goLive(Work w, String snapshotVersion, String sha256, String dbSha256, Collection<Long> productIds) {
+    private void goLive(Work w, String snapshotVersion, String sha256, Collection<Long> productIds) {
         w.checkDeadline();
         Integer gate = tx.execute(s -> {
-            int n = runs.beforeLatest(w.run.id(), w.version, snapshotVersion, sha256, dbSha256, w.generation, now());
+            int n = runs.beforeLatest(w.run.id(), w.version, snapshotVersion, sha256, w.generation, now());
             if (n > 0) {
                 // 先于 latest 落库：切换之后封禁的产品，封禁监听查得到
                 runs.addProducts(w.run.id(), productIds, now());
@@ -404,6 +420,7 @@ class SitePublisher {
 
     /** 触发站点构建；失败的同一条记录稍后再试，共 {@value #HOOK_TRIES} 次（不从库里重建，回滚不会因此被撤销）。 */
     private void hook(Work w) {
+        recheck(w);
         DeployTriggerResult result = deploy.trigger(SiteDeployApi.VOYAGESEEK);
         int attempts = w.run.hookAttempts() + 1;
         PublishFailure failure = new PublishFailure(PublishFailCode.HOOK_FAILED, result.detail());
@@ -412,7 +429,11 @@ class SitePublisher {
             requests.lock();
             LocalDateTime now = now();
             if (giveUp) {
-                return runs.fail(w.run.id(), w.version, w.generation, failure.reason(), now);
+                int rows = runs.fail(w.run.id(), w.version, w.generation, failure.reason(), now);
+                if (rows > 0) {
+                    siteBlocks.forceIfBlockedOnSite();
+                }
+                return rows;
             }
             if (!result.accepted()) {
                 return runs.hookFailed(
@@ -431,23 +452,36 @@ class SitePublisher {
         } else if (result.accepted()) {
             log.info("B2B 站点发布 {} 已发布，等待上线", w.run.id());
         }
-        recheck(w.run.id());
     }
 
-    /** 切换之后再核对一次产品：构建或核对之后才封禁、而封禁监听还查不到这条记录的，在这里补上强制发布。 */
-    private void recheck(long runId) {
-        boolean blocked = products.find(runs.productsOfRun(runId)).values().stream()
-                .anyMatch(r -> r.status() == ProductStatus.BLOCKED);
-        if (blocked) {
-            log.warn("B2B 站点发布 {} 里有刚封禁的产品，强制再发一次", runId);
-            tx.executeWithoutResult(s -> publishRequests.markForced(ProductBlockListener.REASON));
+    /**
+     * 切换之后、触发构建之前再核对一次产品（重试与恢复也先核对）：构建或核对之后才封禁、而封禁监听还查不到这条记录的，在这里补上强制发布。
+     * 计数要比这条记录读到的大，收尾清标记才清不掉它；已经更大的不重复加。
+     */
+    private void recheck(Work w) {
+        if (!siteBlocks.anyBlocked(runs.productsOfRun(w.run.id()))) {
+            return;
         }
+        tx.executeWithoutResult(s -> {
+            RequestRow req = requests.lock();
+            boolean newer = w.generation != null && req.generation() != w.generation;
+            if (!req.forced() || !newer) {
+                log.warn("B2B 站点发布 {} 里有刚封禁的产品，强制再发一次", w.run.id());
+                publishRequests.markForced(ProductBlockListener.REASON);
+            }
+        });
     }
 
     private void fail(Work w, PublishFailure f) {
         Integer n = tx.execute(s -> {
             requests.lock();
-            return runs.fail(w.run.id(), w.version, w.generation, f.reason(), now());
+            int rows = runs.fail(w.run.id(), w.version, w.generation, f.reason(), now());
+            boolean switched =
+                    runs.find(w.run.id()).map(r -> r.latestAt() != null).orElse(false);
+            if (rows > 0 && switched) {
+                siteBlocks.forceIfBlockedOnSite();
+            }
+            return rows;
         });
         if (n != null && n > 0) {
             alert(w.run, f.reason());

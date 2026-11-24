@@ -36,7 +36,7 @@
 
 ## 发布怎么走
 
-1. 后台点“发布”只登记一条 `b2b_publish_run`（BUILDING、`building_at` 为空）；改了内容会自动排队：最后一次修改后安静 300 秒就发，一直在改时最早一次修改起 600 秒也发。产品封禁（召回）是**强制发布**：不等去抖、不受回滚影响，失败后 5 分钟再试（后台状态 `forced`，库里 `b2b_publish_request.force_reason`）。
+1. 后台点“发布”只登记一条 `b2b_publish_run`（BUILDING、`building_at` 为空）；改了内容会自动排队：最后一次修改后安静 300 秒就发，一直在改时最早一次修改起 600 秒也发。线上商品的产品封禁（召回）是**强制发布**：不等去抖、不受回滚影响，失败后 5 分钟再试（后台状态 `forced`，库里 `b2b_publish_request.force_reason`）。
 2. worker 每 30 秒一轮（任务 `b2b.site-publish`，可在「定时任务」手动执行）：一个只读事务里读完内容 → 生成快照并按站点契约校验 → 内容没变记 SKIPPED → 传图片与 `snapshots/{版本}.json` → 记下快照涉及的产品 → 更新 `latest.json`（记 `latest_at`）→ 调 deploy hook → WAITING_LIVE。钩子失败由同一条记录再试，共 3 次（隔 1、2 分钟），期间状态仍是 BUILDING，不从库里重建。
 3. 任务 `b2b.site-live-check` 每分钟读站点 `build-info.json`：版本一致 LIVE；进入等待上线 15 分钟后仍不一致，先自动补触发一次构建并重新计时，再过 15 分钟记 FAILED（NOT_LIVE）。记了失败的，只要 `latest.json` 还指着它，24 小时内上线了仍改成 LIVE。
 4. 等待上线期间可以再发；新的写完 `latest.json` 后旧的记 FAILED（SUPERSEDED），不告警。
@@ -58,7 +58,7 @@ SELECT dirty, dirty_since, force_reason, generation, updated_at FROM b2b_publish
 | `MEDIA_INVALID` | 文件真实类型不是 webp / jpg / png | 重新上传正确的图片 |
 | `INVALID_SNAPSHOT` | 不符合站点契约（说明里是字段或规则，如 slug 重复、跳转撞页面）或超过 20 MB | 改对应内容；契约在站点仓库 `contract/`，`modules/b2b/src/main/resources/b2b/` 是原样拷贝 |
 | `STORAGE_FAILED` | R2 读写失败（说明里是操作、异常类名与状态码） | 403 查令牌是否被轮换或过期；超时查网络。15 分钟后自动再试，或手动发布。说明是 `latest.json unknown`：写 `latest.json` 报错又核对不了，记录留在 BUILDING，桶能读之后自动核对并继续（或记中断） |
-| `HOOK_FAILED` | `latest.json` 已更新，触发构建 3 次都失败 | 404 = hook 被删或地址错，到 Pages 项目重建并更新 `SITE_DEPLOY_HOOK_VOYAGESEEK`；手动发布会重发（不会被“内容没变”跳过）。失败的是回滚：修好后再登记一次回滚，或直接到 Pages 控制台重新部署该分支（`latest.json` 已指向回滚版本） |
+| `HOOK_FAILED` | `latest.json` 已更新，触发构建 3 次都失败 | 404 = hook 被删或地址错，到 Pages 项目重建并更新 `SITE_DEPLOY_HOOK_VOYAGESEEK`；手动发布会重发（不会被“内容没变”跳过）。失败的是回滚：修好后再登记一次回滚，或直接到 Pages 控制台重新部署该分支（`latest.json` 已指向回滚版本）。站点上还有封禁产品时会自动重新强制发布（发出库里的最新内容，回滚因此作废） |
 | `NOT_LIVE` | 补触发过一次构建，到时限站点还不是这个版本 | 看 Pages 该分支的部署日志：快照校验失败（站点自己的静态页或 `public/_redirects` 撞上快照里的跳转，平台看不到）、R2 只读令牌、构建超时。修好后手动发布；不想等就回滚到上一版 |
 | `BUILD_TIMEOUT` / `INTERRUPTED` | 构建超过 8 分钟 / 进程中断 | 看 worker 是否重启、到 R2 的带宽；已传的图片不会重传。中断的记录要等任务锁到期（最长 15 分钟）且构建开始满 10 分钟，之后的第一轮才判定：已切 `latest.json` 的接着触发构建，没切的记失败；期间后台发布报 `B2B_PUBLISH_RUNNING` |
 | `SNAPSHOT_MISSING` / `ROLLBACK_BLOCKED_PRODUCT` / `ROLLBACK_PRODUCTS_UNKNOWN` | 回滚目标的快照不在桶里 / 里面有已封禁的产品 / 涉及的产品不清楚或已查不到 | 换一个版本回滚，或直接改内容再发布 |
