@@ -63,4 +63,10 @@ class AiCallCommandTest {
         assertThat(ConversationSkill.find("b2b-chat-reply", "cs")).isEmpty();
         assertThat(ConversationSkill.find("cs-classify", "b2b-chat")).isEmpty();
     }
+
+    @Test
+    void turnTextMustNotBeBlank() {
+        assertThatThrownBy(() -> new AiTurn(AiTurn.Role.USER, "  ")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new AiTurn(AiTurn.Role.USER, "")).isInstanceOf(IllegalArgumentException.class);
+    }
 }

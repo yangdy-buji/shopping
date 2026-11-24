@@ -18,6 +18,9 @@ public record AiTurn(Role role, String text) {
     public AiTurn {
         Objects.requireNonNull(role, "role");
         Objects.requireNonNull(text, "text");
+        if (text.isBlank()) {
+            throw new IllegalArgumentException("text must not be blank");
+        }
     }
 
     @Override

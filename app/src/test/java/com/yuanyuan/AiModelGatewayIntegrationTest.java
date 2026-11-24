@@ -50,6 +50,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.mysql.MySQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * AI 模型网关（平台 SPI 计划 N1，设计变更 platform-spi #504–#509），MySQL + Redis，Claude 接入包从正式产物 zip 加载（target/payment-plugins），
@@ -445,24 +447,28 @@ class AiModelGatewayIntegrationTest {
 
     @Test
     @Order(9)
-    void historyGoesBeforeTheRenderedUserMessageAndIntoTheHash() {
+    void historyGoesBeforeTheRenderedUserMessageAndIntoTheHash() throws Exception {
         Map<String, String> vars = variables("About 500 pcs");
         ai.complete(call("STANDARD", vars));
         String plainHash = (String) lastCall().get("input_hash");
 
         ai.complete(reply(vars, HISTORY));
-        String body = STUB.messageRequests().getLast().body();
-        int first = body.indexOf("do you make enamel pins");
-        int second = body.indexOf("What quantity do you need");
-        int last = body.indexOf("About 500 pcs");
-        assertThat(first).isPositive();
-        assertThat(second).isGreaterThan(first);
-        assertThat(last).isGreaterThan(second);
-        assertThat(body.indexOf("\"role\":\"user\"")).isLessThan(body.indexOf("\"role\":\"assistant\""));
+        JsonNode messages = JsonMapper.builder()
+                .build()
+                .readTree(STUB.messageRequests().getLast().body())
+                .get("messages");
+        assertThat(messages).hasSize(3);
+        assertThat(messages.get(0).get("role").asString()).isEqualTo("user");
+        assertThat(messages.get(0).toString()).contains("do you make enamel pins");
+        assertThat(messages.get(1).get("role").asString()).isEqualTo("assistant");
+        assertThat(messages.get(1).toString()).contains("What quantity do you need");
+        assertThat(messages.get(2).get("role").asString()).isEqualTo("user");
+        assertThat(messages.get(2).toString()).contains("About 500 pcs");
         String rendered = "You are the order desk assistant for VS Mall. Classify the request and answer briefly.\n"
                 + "=== user ===\nOrder 202611180001 is SHIPPED (ship-to state CA). Request: About 500 pcs";
-        String expected = rendered + "\n=== history ===\nUSER: Hi, do you make enamel pins?"
-                + "\nASSISTANT: Yes, we do. What quantity do you need?";
+        String expected = rendered + "\n=== history ===\nUSER:"
+                + HISTORY.get(0).text().length() + ":" + HISTORY.get(0).text() + "\nASSISTANT:"
+                + HISTORY.get(1).text().length() + ":" + HISTORY.get(1).text();
         Map<String, Object> row = lastCall();
         assertThat(row.get("input_hash"))
                 .isEqualTo(sha256(expected.getBytes(StandardCharsets.UTF_8)))
@@ -548,6 +554,49 @@ class AiModelGatewayIntegrationTest {
         BizException e = bizError(
                 () -> ai.complete(chat("b2b-chat-reply", "b2b-chat", vars, List.of(), PiiMode.CONVERSATION, Set.of())));
         assertThat(e.details()).containsEntry("variable", "kb").containsEntry("kind", "EMAIL");
+    }
+
+    @Test
+    @Order(14)
+    void longHistoryCountsTowardsTheBudgetEstimate() {
+        jdbc.sql("DELETE FROM agt_ai_budget_month").update();
+        config("agent.ai.monthly-budget-usd", "0.01");
+        try {
+            List<AiTurn> longHistory = List.of(
+                    new AiTurn(AiTurn.Role.USER, "word ".repeat(8000)),
+                    new AiTurn(AiTurn.Role.ASSISTANT, "reply ".repeat(100)));
+            int sent = STUB.requests().size();
+            // 没有历史时预估远低于 0.01；历史约 10000 token × $4 / 百万 = 0.04 超额
+            BizException e = bizError(() -> ai.complete(reply(variables("hello"), longHistory)));
+            assertThat(e.code()).isEqualTo("AGT_AI_BUDGET_EXHAUSTED");
+            assertThat(STUB.requests()).hasSize(sent);
+            assertThat(lastCall().get("outcome")).isEqualTo("BUDGET_EXHAUSTED");
+            assertThat(ai.complete(reply(variables("hello"), HISTORY)).outcome())
+                    .isEqualTo(AiOutcome.OK);
+        } finally {
+            config("agent.ai.monthly-budget-usd", "200");
+        }
+    }
+
+    @Test
+    @Order(15)
+    void registeredChatSkillMustUseItsTier() {
+        // 回复技能固定 STANDARD；用 LIGHT 是编码错误
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ai.complete(new AiCallCommand(
+                        BIZ,
+                        "b2b-chat",
+                        "b2b-chat-reply",
+                        "n1-test",
+                        1,
+                        variables("hello"),
+                        Optional.of(SCHEMA),
+                        "LIGHT",
+                        0,
+                        null,
+                        List.of(),
+                        PiiMode.CONVERSATION,
+                        Set.of())))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     static String sha256(byte[] bytes) {

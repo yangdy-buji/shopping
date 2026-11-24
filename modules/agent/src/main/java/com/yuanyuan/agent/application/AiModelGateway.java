@@ -473,6 +473,13 @@ class AiModelGateway implements AiCompletionApi {
      * 批量调用没有这两个入参，一律 STRICT；对话历史同理只有同步调用支持。
      */
     private static void requirePiiModeAllowed(AiCallCommand cmd) {
+        // 登记的聊天技能档位固定（回复 / 总结 STANDARD，翻译 LIGHT）；不符是编码错误，不是模式越权
+        ConversationSkill.byCode(cmd.skill()).ifPresent(cs -> {
+            if (!cs.tier().equals(cmd.modelTier())) {
+                throw new IllegalArgumentException(
+                        "skill " + cs.code() + " must use model tier " + cs.tier() + ", got " + cmd.modelTier());
+            }
+        });
         if (cmd.piiMode() == PiiMode.STRICT && cmd.publicVariables().isEmpty()) {
             return;
         }
@@ -507,9 +514,15 @@ class AiModelGateway implements AiCompletionApi {
         if (history.isEmpty()) {
             return fullText;
         }
+        // 每轮带长度前缀，轮次边界不会因正文里的换行而混淆
         StringBuilder sb = new StringBuilder(fullText).append("\n=== history ===");
         for (AiTurn t : history) {
-            sb.append('\n').append(t.role()).append(": ").append(t.text());
+            sb.append('\n')
+                    .append(t.role())
+                    .append(':')
+                    .append(t.text().length())
+                    .append(':')
+                    .append(t.text());
         }
         return sb.toString();
     }

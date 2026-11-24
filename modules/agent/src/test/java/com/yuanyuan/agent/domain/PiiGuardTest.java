@@ -115,4 +115,20 @@ class PiiGuardTest {
         assertThat(PiiGuard.check(vars, PiiMode.CONVERSATION, Set.of()).map(PiiGuard.Finding::variable))
                 .contains("kb");
     }
+
+    @Test
+    void conversationPhonesNeedCountryCodeOrFormatting() {
+        for (String blocked : new String[] {
+            "+86 138 0013 8000", "+8613800138000", "+44 20 7946 0958", "(415) 555-0132", "415-555-0132"
+        }) {
+            assertThat(conversation("note", "reach me at " + blocked))
+                    .as(blocked)
+                    .contains(Kind.PHONE);
+        }
+        for (String ok : new String[] {"HS 4202921500", "5000 pcs", "500 totes to place an order"}) {
+            assertThat(conversation("note", ok)).as(ok).isEmpty();
+        }
+        // STRICT 不变：连续 10 位仍按电话拦
+        assertThat(kind("note", "HS 4202921500")).contains(Kind.PHONE);
+    }
 }

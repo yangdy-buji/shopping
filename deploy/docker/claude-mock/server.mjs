@@ -130,6 +130,8 @@ export function translateAnswer(system, messages) {
 export const CHAT_REPLY_MARKER = 'B2B chat assistant for VoyageSeek';
 export const CHAT_SUMMARY_MARKER = 'B2B chat summarizer';
 export const CHAT_TRANSLATE_MARKER = 'B2B chat translator';
+// 整词编号：1–6 个大写字母开头，后接一段或多段「-字母数字」（VS-1、VS-GC-101）；前后不能紧挨字母数字或连字符
+const REF = /(?<![A-Za-z0-9-])[A-Z]{1,6}(?:-[A-Z0-9]+)+(?![A-Za-z0-9-])/g;
 const CJK = /[\u3400-\u9fff]/;
 
 function contentText(m) {
@@ -149,11 +151,14 @@ export function chatAnswer(system, messages, schema) {
   const texts = messages.map(contentText);
   const last = texts[texts.length - 1] || '';
   if (system.includes(CHAT_REPLY_MARKER)) {
-    const zh = CJK.test(last);
-    const wantsHuman = /human|人工/i.test(last);
-    const pricing = /price|价格|报价/i.test(last);
-    const context = [system, ...texts.slice(0, -1)].join('\n');
-    const refs = [...new Set(context.match(/\b[A-Z]{2,6}-\d{2,}\b/g) || [])].filter((r) => last.includes(r));
+    // 关键词、语言、ref 只看末条里 <buyer_message>…</buyer_message> 标签内的文字（没有标签看全文）；目录只从系统提示取
+    const tagged = [...last.matchAll(/<buyer_message>([\s\S]*?)<\/buyer_message>/g)];
+    const buyer = tagged.length ? tagged[tagged.length - 1][1] : last;
+    const zh = CJK.test(buyer);
+    const wantsHuman = /human|人工/i.test(buyer);
+    const pricing = /price|价格|报价/i.test(buyer);
+    const catalog = new Set(system.match(REF) || []);
+    const refs = [...new Set(buyer.match(REF) || [])].filter((r) => catalog.has(r));
     const handoff = pricing ? 'PRICING' : wantsHuman ? 'REQUESTED' : 'NONE';
     const answer = pricing
       ? zh ? '价格需要由业务员根据数量和规格报价，我已为您转交人工。' : 'Pricing depends on quantity and specs, so a sales rep will follow up with a quote.'

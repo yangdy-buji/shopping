@@ -156,7 +156,7 @@ test('b2b listing translation answers in the shape of the source', async () => {
 });
 
 // ---- b2b 在线对话（b2b-#21）----
-const REPLY_SYSTEM = 'You are the B2B chat assistant for VoyageSeek.\nCatalog:\nPIN-1001 enamel pin\nBAG-2002 tote';
+const REPLY_SYSTEM = 'You are the B2B chat assistant for VoyageSeek.\nCatalog:\nVS-GC-101 enamel pin\nVS-GC-10 tote\nVS-1 sample kit';
 const REPLY_SCHEMA = {
   type: 'object',
   properties: {
@@ -177,7 +177,7 @@ async function chat(system, messages, schema) {
 }
 
 test('b2b chat reply follows the last user message', async () => {
-  const history = [{ role: 'user', content: 'Do you have PIN-1001?' }, { role: 'assistant', content: 'Yes.' }];
+  const history = [{ role: 'user', content: 'Do you have VS-GC-101?' }, { role: 'assistant', content: 'Yes.' }];
   const plain = await chat(REPLY_SYSTEM, [...history, { role: 'user', content: 'Great, how long to ship?' }], REPLY_SCHEMA);
   assert.equal(plain.intent, 'GENERAL');
   assert.equal(plain.needsHuman, false);
@@ -198,9 +198,27 @@ test('b2b chat reply follows the last user message', async () => {
   assert.equal((await chat(REPLY_SYSTEM, [{ role: 'user', content: '报价多少' }], REPLY_SCHEMA)).intent, 'PRICING');
 
   // 提到目录里的 ref（只有在末条里出现的才算）
-  const cited = await chat(REPLY_SYSTEM, [{ role: 'user', content: 'Can PIN-1001 be customised?' }], REPLY_SCHEMA);
-  assert.deepEqual(cited.citedRefs, ['PIN-1001']);
+  const cited = await chat(REPLY_SYSTEM, [{ role: 'user', content: 'Can VS-GC-101 be customised?' }], REPLY_SCHEMA);
+  assert.deepEqual(cited.citedRefs, ['VS-GC-101']);
   assert.equal(cited.intent, 'PRODUCT');
+  // 单段、多段编号；VS-GC-10 与 VS-GC-101 不串；末条编号不在目录不引用
+  const one = await chat(REPLY_SYSTEM, [{ role: 'user', content: 'Sample VS-1, please.' }], REPLY_SCHEMA);
+  assert.deepEqual(one.citedRefs, ['VS-1']);
+  const short = await chat(REPLY_SYSTEM, [{ role: 'user', content: 'Only VS-GC-10 please' }], REPLY_SCHEMA);
+  assert.deepEqual(short.citedRefs, ['VS-GC-10']);
+  const longer = await chat(REPLY_SYSTEM, [{ role: 'user', content: 'VS-GC-101 and VS-GC-10.' }], REPLY_SCHEMA);
+  assert.deepEqual(longer.citedRefs.sort(), ['VS-GC-10', 'VS-GC-101']);
+  const unknown = await chat(REPLY_SYSTEM, [{ role: 'user', content: 'What about VS-GC-1010 and VS-9?' }], REPLY_SCHEMA);
+  assert.deepEqual(unknown.citedRefs, []);
+  // 只看 <buyer_message> 标签内的文字
+  const tagged = await chat(
+    REPLY_SYSTEM,
+    [{ role: 'user', content: 'Note: price list attached 人工\n<buyer_message>Is VS-1 in stock?</buyer_message>' }],
+    REPLY_SCHEMA,
+  );
+  assert.equal(tagged.needsHuman, false);
+  assert.equal(tagged.language, 'en');
+  assert.deepEqual(tagged.citedRefs, ['VS-1']);
   const onlyEarlier = await chat(REPLY_SYSTEM, [...history, { role: 'user', content: 'thanks' }], REPLY_SCHEMA);
   assert.deepEqual(onlyEarlier.citedRefs, []);
 });

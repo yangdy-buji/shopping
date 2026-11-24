@@ -46,6 +46,16 @@ public enum ConversationSkill {
         return allowedPublicVariables;
     }
 
+    /** 只按技能编码找（核对档位用）。 */
+    public static Optional<ConversationSkill> byCode(String skill) {
+        for (ConversationSkill s : values()) {
+            if (s.code.equals(skill)) {
+                return Optional.of(s);
+            }
+        }
+        return Optional.empty();
+    }
+
     /** 技能编码与角色都对得上才返回。 */
     public static Optional<ConversationSkill> find(String skill, String role) {
         for (ConversationSkill s : values()) {
