@@ -16,6 +16,7 @@
 #   GATEWAY_BROWSE_RATE / GATEWAY_BROWSE_BURST   防洪浏览桶（商品、搜索、类目的页面与接口）全站合计速率与突发（缺省 100r/s、200；平台 SPI C2）
 #   GATEWAY_TRADE_RATE / GATEWAY_TRADE_BURST     防洪交易桶（购物车、结算、订单、支付的页面与接口）全站合计速率与突发（缺省 200r/s、400）
 #   GATEWAY_BUSY_RETRY_AFTER  两个桶超限时 429 的 Retry-After 秒数（缺省 10；稍后重试页按它自动刷新）
+#   SHOP_HOST_B2B_API     B2B 官网接口主机（b2b-api.{base}，只放 /api/b2b/；域名方式必填）
 #   BUYER_WEB_PORT / ADMIN_WEB_PORT、SHOP_PUBLIC_PORT_SUFFIX
 # 配置不合法时退出非 0（容器启动失败，部署冒烟会暴露），不生成半套配置。
 set -eu
@@ -85,23 +86,27 @@ cidr_lines() { # cidr_lines 指令 列表
 GW_REALIP_LINES=$(cidr_lines set_real_ip_from "${GATEWAY_REALIP_FROM:-127.0.0.1}")
 [ -n "$GW_REALIP_LINES" ] || GW_REALIP_LINES="set_real_ip_from 127.0.0.1;"
 export GW_REALIP_LINES
+# 旧端口方式没有 b2b-api 主机：边缘头 map 只有 default ""（域名方式在下面覆盖）
+export GW_EDGE_KEY_LINE="" GW_EDGE_IP_LINE=""
 
 render() { # render 模板文件：只替换列出的变量
   envsubst '${GW_REALIP_LINES} ${GW_OPEN_RATE} ${GW_OPEN_LIMIT} ${GW_GO_RATE} ${GW_GO_LIMIT} ${GW_BROWSE_RATE} ${GW_TRADE_RATE}
     ${GW_BROWSE_LIMIT} ${GW_TRADE_LIMIT} ${GW_BUSY_RETRY_AFTER} ${GW_BUSY_LOCATIONS} ${BUYER_WEB_PORT} ${ADMIN_WEB_PORT} ${GW_LISTEN} ${GW_DEFAULT_BODY} ${GW_OPS_ALLOW_LINES}
     ${GW_ALL_HOSTS} ${GATEWAY_S3_BUCKET} ${SHOP_PUBLIC_PORT_SUFFIX} ${SHOP_HOST_WWW} ${SHOP_HOST_APEX} ${SHOP_HOST_ADMIN}
-    ${SHOP_HOST_OPEN} ${SHOP_HOST_HOOKS} ${SHOP_HOST_STATIC} ${SHOP_HOST_MEDIA} ${SHOP_HOST_OPS} ${SHOP_HOST_GO}' < "$T/$1"
+    ${SHOP_HOST_OPEN} ${SHOP_HOST_HOOKS} ${SHOP_HOST_B2B_API} ${GW_EDGE_KEY_LINE} ${GW_EDGE_IP_LINE} ${SHOP_HOST_STATIC} ${SHOP_HOST_MEDIA} ${SHOP_HOST_OPS} ${SHOP_HOST_GO}' < "$T/$1"
 }
 
 if [ "$DOMAINS" = 1 ]; then
   hosts=""
-  for v in SHOP_HOST_WWW SHOP_HOST_APEX SHOP_HOST_ADMIN SHOP_HOST_OPEN SHOP_HOST_HOOKS SHOP_HOST_STATIC SHOP_HOST_MEDIA SHOP_HOST_OPS SHOP_HOST_GO; do
+  for v in SHOP_HOST_WWW SHOP_HOST_APEX SHOP_HOST_ADMIN SHOP_HOST_OPEN SHOP_HOST_HOOKS SHOP_HOST_STATIC SHOP_HOST_MEDIA SHOP_HOST_OPS SHOP_HOST_GO SHOP_HOST_B2B_API; do
     eval "h=\${$v:-}"
     [ -n "$h" ] || fail "域名方式缺少 $v（由 scripts/lib/deploy-common.sh derive_domains 推导）"
     case "$h" in *[!a-z0-9.-]*) fail "$v 不是合法的小写主机名：$h" ;; esac
     hosts="$hosts $h"
   done
   export GW_ALL_HOSTS="${hosts# }"
+  # B2B 边缘头只对 b2b-api 主机透传（gateway.conf.template 的 map；其余主机清空）
+  export GW_EDGE_KEY_LINE="$SHOP_HOST_B2B_API \$http_x_edge_key;" GW_EDGE_IP_LINE="$SHOP_HOST_B2B_API \$http_x_edge_client_ip;"
   # 各主机名必须互不相同（同名 server_name 只会命中第一个，路径隔离失效）
   dup=$(echo "$GW_ALL_HOSTS" | tr ' ' '\n' | sort | uniq -d)
   [ -z "$dup" ] || fail "主机名重复：$dup"

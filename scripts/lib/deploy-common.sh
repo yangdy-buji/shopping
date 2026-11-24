@@ -118,7 +118,7 @@ cleanup_images() {
 #   SHOP_DOMAIN_MODE=1   开启域名方式（prod 必须；staging 可选；dev 缺省 0 = 保持 localhost 端口方式，不推导任何值）
 #   SHOP_BASE_DOMAIN     基础域名，缺省 vsmall.cc
 #   SHOP_ENV_SUBDOMAIN   环境子域（staging → www.staging.{base} 等）；prod 为空
-#   SHOP_HOST_WWW / APEX / ADMIN / OPEN / HOOKS / STATIC / MEDIA / OPS / GO   逐项覆盖（缺省按上面两项推导；GO 为短链站点，平台 SPI C1）
+#   SHOP_HOST_WWW / APEX / ADMIN / OPEN / HOOKS / STATIC / MEDIA / OPS / GO / B2B_API   逐项覆盖（缺省按上面两项推导；GO 为短链站点，平台 SPI C1；B2B_API 为 B2B 官网接口主机 b2b-api.{suffix}，设计 22）
 #   SHOP_PUBLIC_SCHEME   浏览器看到的协议，缺省 https（Cloudflare 或网关 TLS）；本机不配证书试验时可设 http
 #   SHOP_PUBLIC_PORT     浏览器看到的端口，缺省空（443 / 80）；本机多环境同机时如 9443
 # 推导结果（已设置的值一律保留，可逐项覆盖）：PUBLIC_BUYER_URL、PUBLIC_ADMIN_URL、PUBLIC_OPEN_URL、PUBLIC_HOOKS_URL、PUBLIC_GO_URL（短链）、
@@ -161,6 +161,7 @@ derive_domains() {
   export SHOP_HOST_MEDIA=${SHOP_HOST_MEDIA:-media.$suffix}
   export SHOP_HOST_OPS=${SHOP_HOST_OPS:-ops.$suffix}
   export SHOP_HOST_GO=${SHOP_HOST_GO:-go.$suffix}
+  export SHOP_HOST_B2B_API=${SHOP_HOST_B2B_API:-b2b-api.$suffix}
   export PUBLIC_BUYER_URL=${PUBLIC_BUYER_URL:-$scheme://$SHOP_HOST_WWW$port}
   export PUBLIC_ADMIN_URL=${PUBLIC_ADMIN_URL:-$scheme://$SHOP_HOST_ADMIN$port}
   export PUBLIC_OPEN_URL=${PUBLIC_OPEN_URL:-$scheme://$SHOP_HOST_OPEN$port}
@@ -191,6 +192,7 @@ print_domains() {
   echo "  买家站 ${PUBLIC_BUYER_URL}（裸域 ${SHOP_HOST_APEX} 301 到 www）  管理后台 ${PUBLIC_ADMIN_URL}"
   echo "  开放平台 ${PUBLIC_OPEN_URL}  回调 ${PUBLIC_HOOKS_URL}  静态 ${S3_PUBLIC_BASE_URL}  直传 ${S3_PUBLIC_ENDPOINT}  运维 ${GRAFANA_ROOT_URL}"
   echo "  短链 ${PUBLIC_GO_URL}（只放行短码与 /bio）"
+  echo "  B2B 接口 ${SHOP_PUBLIC_SCHEME}://${SHOP_HOST_B2B_API}${SHOP_PUBLIC_PORT_SUFFIX}（只放行 /api/b2b/，边缘密钥由后端校验）"
 }
 
 # ---------------------------------------------------------------------------------------------------------------------

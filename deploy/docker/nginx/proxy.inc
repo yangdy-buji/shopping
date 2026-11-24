@@ -17,4 +17,9 @@ proxy_set_header X-Real-IP $remote_addr;
 proxy_set_header X-Forwarded-Proto $shop_forwarded_proto;
 proxy_set_header X-Forwarded-Host $http_host;
 proxy_http_version 1.1;
-proxy_read_timeout 30s;
+# B2B 边缘密钥与边缘带来的客户端 IP（设计 22）：只有 b2b-api 主机原样透传（gateway.conf.template 的 map，按 $server_name），其他主机一律清空，
+# 客户端自带的 X-Edge-* 不得穿透到后端（空值 = 不转发该头）
+proxy_set_header X-Edge-Key $shop_edge_key;
+proxy_set_header X-Edge-Client-IP $shop_edge_client_ip;
+# 读超时 30s 不在本文件：同一 location 内重复写 proxy_read_timeout 会报错，聊天事件流（SSE）要在 location 里改成 900s；
+# 各 server 块在 server 级写 proxy_read_timeout 30s，location 用正则单独覆盖

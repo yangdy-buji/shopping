@@ -50,6 +50,12 @@ B2B_SITE_S3_ENDPOINT=https://acct.r2.cloudflarestorage.com
 B2B_SITE_S3_ACCESS_KEY=r2key
 B2B_SITE_S3_SECRET_KEY=r2secret
 SITE_DEPLOY_HOOK_VOYAGESEEK=https://api.cloudflare.com/client/v4/pages/webhooks/deploy_hooks/x
+B2B_EDGE_KEYS=""" + "e" * 32 + "," + "f" * 32 + """
+TURNSTILE_SITE_KEY=0x4AAAAAAAsite
+TURNSTILE_SECRET_KEY=0x4AAAAAAAsecret
+B2B_MAIL_HOST=email-smtp.us-west-2.amazonaws.com
+B2B_MAIL_USERNAME=b2b-smtp-user
+B2B_MAIL_PASSWORD=b2b-smtp-pass
 """
 
 
@@ -163,9 +169,39 @@ class B2bProfileTest(unittest.TestCase):
         self.assertEqual(rc, 3)
         self.assertIn("fake-mock", err)
 
-    def test_certificate_only_needs_admin_and_media(self):
+    def test_b2b_api_requirements_are_demanded_and_named(self):
+        for key in ("B2B_EDGE_KEYS", "TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY", "B2B_MAIL_HOST", "B2B_MAIL_USERNAME", "B2B_MAIL_PASSWORD"):
+            secrets = "".join(l + "\n" for l in B2B_OK.splitlines() if not l.startswith(key + "="))
+            rc, out, err = check_b2b(secrets)
+            self.assertEqual(rc, 3, f"{key}: {out}{err}")
+            self.assertIn(key, err)
+
+    def test_b2b_env_values_are_checked(self):
+        for over, key in (("TURNSTILE_ENABLED=false\n", "TURNSTILE_ENABLED"), ("B2B_ALLOWED_ORIGINS=\n", "B2B_ALLOWED_ORIGINS"),
+                          ("B2B_ALLOWED_ORIGINS=http://voyageseekllc.com\n", "B2B_ALLOWED_ORIGINS"), ("B2B_MAIL_FROM=\n", "B2B_MAIL_FROM")):
+            rc, out, err = check_b2b(B2B_OK, over)
+            self.assertEqual(rc, 3, f"{over}: {out}{err}")
+            self.assertIn(key, err)
+
+    def test_edge_keys_need_32_chars_each_and_at_most_two(self):
+        for bad in ("short", "e" * 31, ",".join(["e" * 32] * 3), "e" * 32 + ",short"):
+            secrets = B2B_OK.replace("B2B_EDGE_KEYS=" + "e" * 32 + "," + "f" * 32, "B2B_EDGE_KEYS=" + bad)
+            rc, _, err = check_b2b(secrets)
+            self.assertEqual(rc, 3, bad)
+            self.assertIn("B2B_EDGE_KEYS", err)
+        # 单把密钥（没有在轮换）也合法
+        rc, out, err = check_b2b(B2B_OK.replace("," + "f" * 32, ""))
+        self.assertEqual(rc, 0, out + err)
+
+    def test_default_profile_does_not_demand_b2b_api_settings(self):
+        rc, _, err = run_check("deploy/env/prod.env", COMMON + LIVE_RETAIL)
+        self.assertEqual(rc, 0, err)
+        for key in ("B2B_EDGE_KEYS", "TURNSTILE", "B2B_MAIL"):
+            self.assertNotIn(key, err)
+
+    def test_certificate_needs_admin_b2b_api_and_media(self):
         with tempfile.TemporaryDirectory(prefix="b2b-cert-") as d:
-            if not make_cert(d, ["admin.vsmall.cc", "media.vsmall.cc"]):
+            if not make_cert(d, ["admin.vsmall.cc", "b2b-api.vsmall.cc", "media.vsmall.cc"]):
                 self.skipTest("openssl 不支持 -addext")
             if "-checkhost" not in subprocess.run(["openssl", "x509", "-help"], capture_output=True, text=True).stderr:
                 self.skipTest("openssl 不支持 -checkhost")
@@ -175,6 +211,12 @@ class B2bProfileTest(unittest.TestCase):
             rc, _, err = run_check("deploy/env/prod.env", COMMON + LIVE_RETAIL, [], over)
             self.assertEqual(rc, 3)  # 默认档仍要求覆盖全部主机名
             self.assertIn("证书不包含主机名 www.vsmall.cc", err)
+        # 少了 b2b-api 主机名的证书：B2B 档拒绝
+        with tempfile.TemporaryDirectory(prefix="b2b-cert-") as d:
+            make_cert(d, ["admin.vsmall.cc", "media.vsmall.cc"])
+            rc, _, err = check_b2b(B2B_OK, f"GATEWAY_TLS_DIR={d}\nGATEWAY_TLS_OFFLOAD=0\n")
+            self.assertEqual(rc, 3)
+            self.assertIn("证书不包含主机名 b2b-api.vsmall.cc", err)
 
     def test_localhost_mock_port_in_rendered_config_fails(self):
         rc, _, err = check_b2b(B2B_OK, "AYRSHARE_CONNECT_URL=http://localhost:12118/connect\n")

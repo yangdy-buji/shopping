@@ -20,6 +20,7 @@ server {
     listen ${GW_LISTEN};
     server_name ${SHOP_HOST_WWW};
     client_max_body_size 10m;
+    proxy_read_timeout 30s;
     set $web       web:8080;
     set $web_mgmt  web:8081;
     set $buyer_web buyer-web:${BUYER_WEB_PORT};
@@ -52,6 +53,7 @@ server {
     listen ${GW_LISTEN};
     server_name ${SHOP_HOST_ADMIN};
     client_max_body_size 10m;
+    proxy_read_timeout 30s;
     set $web       web:8080;
     set $admin_web admin-web:${ADMIN_WEB_PORT};
     add_header Strict-Transport-Security "max-age=31536000" always;
@@ -59,6 +61,8 @@ server {
     add_header X-Frame-Options DENY always;
 
     location /api/admin/ { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
+    # 客服聊天事件流（SSE，设计 22）：关闭缓冲、读超时 900s；正则 location 优先于上面的前缀 location，同样继承 proxy.inc
+    location ~ ^/api/admin/v1/chat/sessions/[^/]+/events$ { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; proxy_buffering off; proxy_cache off; proxy_read_timeout 900s; }
     location /api/       { return 404; }
     location /webhooks/  { return 404; }
     location /open/      { return 404; }
@@ -72,6 +76,7 @@ server {
     listen ${GW_LISTEN};
     server_name ${SHOP_HOST_OPEN};
     client_max_body_size 10m;
+    proxy_read_timeout 30s;
     set $web web:8080;
     add_header Strict-Transport-Security "max-age=31536000" always;
     add_header X-Content-Type-Options nosniff always;
@@ -86,11 +91,31 @@ server {
     location /                                { return 404; }
 }
 
+# B2B 官网接口（设计 22 §10；Cloudflare 边缘 / Tunnel 回源）：只放 /api/b2b/，其余 404；只有本主机把 X-Edge-Key / X-Edge-Client-IP 转给后端
+# （gateway.conf.template 的 map），后端 EdgeKeyFilter 校验密钥。表单与附件上限 12m；聊天事件流（SSE）关闭缓冲、读超时 900s。
+# /healthz 供部署脚本就绪探针与冒烟（B2B 部署档不用 www）
+server {
+    listen ${GW_LISTEN};
+    server_name ${SHOP_HOST_B2B_API};
+    client_max_body_size 12m;
+    proxy_read_timeout 30s;
+    set $web      web:8080;
+    set $web_mgmt web:8081;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options nosniff always;
+
+    location = /healthz { proxy_pass http://$web_mgmt/actuator/health/readiness; }
+    location ~ ^/api/b2b/v1/chat/sessions/[^/]+/events$ { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; proxy_buffering off; proxy_cache off; proxy_read_timeout 900s; }
+    location /api/b2b/ { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
+    location /         { return 404; }
+}
+
 # 外部回调：Stripe、EasyPost、客服工具（各自验签；Cloudflare 上建议不开代理或为本主机关闭 Bot 拦截，见 domains.md）
 server {
     listen ${GW_LISTEN};
     server_name ${SHOP_HOST_HOOKS};
     client_max_body_size 10m;
+    proxy_read_timeout 30s;
     set $web web:8080;
     add_header Strict-Transport-Security "max-age=31536000" always;
     add_header X-Content-Type-Options nosniff always;
@@ -107,6 +132,7 @@ server {
     listen ${GW_LISTEN};
     server_name ${SHOP_HOST_GO};
     client_max_body_size 1k;
+    proxy_read_timeout 30s;
     set $web       web:8080;
     set $buyer_web buyer-web:${BUYER_WEB_PORT};
     add_header Strict-Transport-Security "max-age=31536000" always;
