@@ -85,11 +85,15 @@ public class CategoryRepository {
 
     /** SELECT … FOR UPDATE 锁住类目行（须在事务内）；不存在返回 false。 */
     public boolean lockForUpdate(long id) {
-        return jdbc.sql("SELECT id FROM b2b_category WHERE id = ? FOR UPDATE")
+        return findForUpdate(id).isPresent();
+    }
+
+    /** 锁住类目行并读到最新已提交的值（须在事务内；发布、保存展示内容与停用类目串行）。 */
+    public Optional<CategoryRow> findForUpdate(long id) {
+        return jdbc.sql("SELECT " + COLS + " FROM b2b_category WHERE id = ? FOR UPDATE")
                 .param(id)
-                .query(Long.class)
-                .optional()
-                .isPresent();
+                .query(CategoryRow.class)
+                .optional();
     }
 
     public List<CategoryRow> list() {

@@ -19,7 +19,7 @@ public interface ProductBuyerApi {
     /**
      * 按款取详情（详情页 URL /p/{familySlug}-{familyId}?v={productId}）。productId 属于该款时取该变体，否则取默认变体：
      * 第一个有在售 offer 的 ACTIVE 变体 → 第一个 ACTIVE → 第一个 RETIRED → 第一个 BLOCKED（买家端据此返回 410）。
-     * 款不存在或没有对买家可见的变体（DRAFT 不可见）抛 PRODUCT_FAMILY_NOT_FOUND；requested 为空或不属于该款时
+     * 款不存在、没有对买家可见的变体（DRAFT 不可见），或款只给 B2B 贸易站用（带标签 plat.b2b 且款下没有任何 offer，b2b-#4）抛 PRODUCT_FAMILY_NOT_FOUND；requested 为空或不属于该款时
      * {@link FamilyDetailView#requestedMatched()} 为 false（买家端据此 301 到规范地址）。
      */
     FamilyDetailView getFamilyDetail(long familyId, Long productId);

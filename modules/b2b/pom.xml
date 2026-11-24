@@ -18,10 +18,15 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-common</artifactId>
     </dependency>
-    <!-- 叶子类目判断：product :: api 的 CatalogAdminApi.getCategoryTree -->
+    <!-- product :: api：叶子类目判断、同时建款与产品、打标签、产品归属与状态 -->
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>product</artifactId>
+    </dependency>
+    <!-- 产品封禁联动：订阅 events.product.ProductChanged -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-events</artifactId>
     </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>

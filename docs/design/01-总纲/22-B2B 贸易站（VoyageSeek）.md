@@ -63,7 +63,7 @@ voyageseekllc.com 是 VoyageSeek LLC 面向企业买家的询盘站，代码在�
 | 表 | 要点 |
 |---|---|
 | `b2b_category` | slug、name_en / name_zh、intro_en / intro_zh、封面、sort、status；`b2b_category_rel` 绑定后台叶子类目（同 `frontend_category_rel` 的做法） |
-| `b2b_listing` | family_id（产品库的款，必填）、关联产品 id 列表（该款下的变体，至少 1 个）、ref_no（如 VS-GC-101，唯一）、slug（唯一，发布后不可改，改名走重定向）、category_id、双语：标题、短描述、描述、徽标、亮点、标签、适用场景、规格、定制选项、包装；MOQ / 样品 / 交期 / 文件状态（双语文字，缺省“按询盘确认”，另可填数字）；status DRAFT / PUBLISHED / UNPUBLISHED；version |
+| `b2b_listing` | family_id（产品库的款，必填）、关联产品 id 列表（该款下的变体，至少 1 个）、ref_no（如 VS-GC-101，唯一）、slug（唯一，发布后不可改，改名走重定向）、category_id、双语：标题、短描述、描述、徽标、亮点、标签、适用场景、规格、定制选项、包装；MOQ / 样品 / 交期 / 文件状态（双语文字，缺省“按询盘确认”，另可填数字）；status DRAFT / PUBLISHED / UNPUBLISHED；request_id（同时建产品的幂等键，b2b-#5）；version |
 | `b2b_listing_media` | 图片对象 key（产品库媒体或本模块上传）、排序、双语 alt；1–8 张，首图必填 |
 | `b2b_redirect` | 旧路径 → 新路径，构建时写进 `_redirects` |
 | `b2b_publish_run` | 快照版本、内容哈希、状态、触发人、构建确认时间、失败原因 |
@@ -71,7 +71,7 @@ voyageseekllc.com 是 VoyageSeek LLC 面向企业买家的询盘站，代码在�
 - 价格不进展示商品（不公开，也不给 AI）。
 - 发布前置条件（`ListingPublishPolicy`，展示与执行共用）：产品库款存在且未封禁、双语标题与描述齐、类目启用、首图存在、规格至少 1 行、不含货源信息与违禁宣称——用 b2b 自己的中、英禁词表（`b2b.listing.blocked-terms`，后台可改，由实现者给初稿、用户可增删），不依赖默认关闭且只有英文规则的 `agent.content-guard`；该开关打开时再叠加 `ContentGuardApi`。
 - 关联产品中任一被封禁或召回（`ProductChanged` BLOCKED）→ 自动 UNPUBLISHED 并触发发布；停产（RETIRED）不下架，出待办由运营决定。
-- B2B 商品是产品库里的正式产品（一款至少一个产品），**不建零售 offer**，因此不进零售搜索、sitemap 与 feed；打内部标签 `b2b` 供后台筛选。产品有一天也要零售时，只需另建 offer。后台类目优先复用现有叶子类目，没有合适的由导入新建；类目的合规标记照常生效。
+- B2B 商品是产品库里的正式产品（一款至少一个产品），**不建零售 offer**，因此不进零售搜索、sitemap 与 feed，零售商品页返回 404（带 `plat.b2b` 且款下没有任何 offer，b2b-#4）；打内部标签 `b2b` 供后台筛选。产品有一天也要零售时，只需另建 offer。后台类目优先复用现有叶子类目，没有合适的由导入新建；类目的合规标记照常生效。
 - 中文 → 英文（或反向）可点“AI 翻译草稿”，人工确认后保存。
 
 ### 4.2 后台

@@ -25,4 +25,10 @@ public class PublishRequests {
     public void markDirty(long operatorId) {
         repo.markDirty(operatorId, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
     }
+
+    /** 系统触发（产品封禁自动下架）：requested_by 记空。必须在写操作的事务里调用。 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void markDirtyBySystem() {
+        repo.markDirty(null, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
+    }
 }
