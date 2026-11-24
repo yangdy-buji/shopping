@@ -223,7 +223,7 @@ class B2bApiHostTest(unittest.TestCase):
     def test_only_api_b2b_is_forwarded_and_the_rest_is_404(self):
         self.assertRegex(self.b2b, r"location /api/b2b/ \{ proxy_pass http://\$web; include /etc/nginx/conf.d/proxy.inc; \}")
         self.assertRegex(self.b2b, r"location /\s+\{ return 404; \}")
-        self.assertRegex(self.b2b, r"location = /healthz \{ proxy_pass http://\$web_mgmt/actuator/health/readiness; \}")
+        self.assertRegex(self.b2b, r"location = /healthz \{ include /etc/nginx/conf.d/edge-clean.inc; proxy_pass http://\$web_mgmt/actuator/health/readiness; \}")
         for forbidden in ("/api/buyer", "/api/admin", "/open/", "/webhooks", "/mcp", "buyer_web", "admin_web"):
             self.assertNotIn(forbidden, self.b2b)
 
@@ -291,6 +291,49 @@ class B2bApiHostTest(unittest.TestCase):
         conf = render(legacy="0")
         self.assertNotIn("listen 8000;", conf)
         block_for(conf, r"server_name b2b-api\.a\.test;")
+
+
+class PathGuardAndEdgeCleanTest(unittest.TestCase):
+    """路径护栏（b2b-api / open / hooks）与不含 proxy.inc 的代理 location 清空边缘头。"""
+
+    GUARD = "include /etc/nginx/conf.d/path-guard.inc;"
+    CLEAN = "include /etc/nginx/conf.d/edge-clean.inc;"
+
+    def setUp(self):
+        self.conf = render()
+
+    def test_guarded_hosts(self):
+        for host in ("b2b-api", "open", "hooks"):
+            self.assertIn(self.GUARD, block_for(self.conf, rf"server_name {host}\.a\.test;"), host)
+        for host in ("www", "admin", "go", "static", "media", "ops"):
+            self.assertNotIn(self.GUARD, block_for(self.conf, rf"server_name {host}\.a\.test;"), host)
+
+    def test_guard_include_only_returns(self):
+        body = [l for l in (NGINX / "path-guard.inc").read_text().splitlines() if not l.startswith("#") and l.strip()]
+        self.assertEqual(body, ["if ($shop_bad_path) { return 404; }"])
+
+    def test_bad_path_map_regex_semantics(self):
+        m = re.search(r'map \$request_uri \$shop_bad_path \{\s+default 0;\s+"~\*(.+)" 1;', self.conf)
+        self.assertIsNotNone(m)
+        rx = re.compile(m.group(1).replace(r"\x5c", r"\\"), re.I)  # nginx 的 \x5c = 反斜杠，Python 里写 \\
+        for bad in ("/api/b2b/..;/admin/x", "/a;b", "/a%3Bb", "/a%3bb", "/a/%2e%2E/b", "/a/%2E/b", "/a//b", "/a\\b", "/a%5cb", "/a%5Cb", "/a/../b",
+                    "/a/b;x?ok=1", "//x"):
+            self.assertTrue(rx.search(bad), bad)
+        for good in ("/api/b2b/v1/config", "/api/b2b/v1/x?next=a//b;c..d", "/open/listing/v1/spec?q=%2e%2e", "/webhooks/stripe?a=b",
+                     "/api/b2b/v1/chat/sessions/abc/events", "/.well-known/agent-skills.json", "/llms.txt", "/skills/listing/v1/SKILL.md", "/"):
+            self.assertIsNone(rx.search(good), good)
+
+    def test_non_proxy_inc_proxy_locations_clear_edge_headers(self):
+        # 凡是 proxy_pass 的 location，要么 include proxy.inc（经 map 处理），要么 include edge-clean.inc，二者不同时出现
+        for m in re.finditer(r"location [^{]*\{([^{}]*proxy_pass[^{}]*)\}", self.conf):
+            body = m.group(1)
+            has_proxy, has_clean = "conf.d/proxy.inc" in body, "edge-clean.inc" in body
+            self.assertTrue(has_proxy != has_clean or "@" in body, body)
+        clean = [l for l in (NGINX / "edge-clean.inc").read_text().splitlines() if not l.startswith("#") and l.strip()]
+        self.assertEqual(clean, ['proxy_set_header X-Edge-Key "";', 'proxy_set_header X-Edge-Client-IP "";'])
+
+    def test_legacy_ports_healthz_cleaned(self):
+        self.assertIn(self.CLEAN, block_for(self.conf, r"listen 8000;"))
 
 
 if __name__ == "__main__":

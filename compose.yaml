@@ -610,6 +610,8 @@ services:
       - ./deploy/docker/nginx/templates:/etc/nginx/shop-templates:ro
       - ./deploy/docker/nginx/render-gateway.sh:/docker-entrypoint.d/40-shop-gateway.sh:ro
       - ./deploy/docker/nginx/proxy.inc:/etc/nginx/conf.d/proxy.inc:ro
+      - ./deploy/docker/nginx/edge-clean.inc:/etc/nginx/conf.d/edge-clean.inc:ro
+      - ./deploy/docker/nginx/path-guard.inc:/etc/nginx/conf.d/path-guard.inc:ro
     ports:
       - "${BUYER_PORT:-8000}:8000"
       - "${ADMIN_PORT:-8001}:8001"

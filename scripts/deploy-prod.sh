@@ -386,7 +386,18 @@ smoke_b2b() {
   b2b_probe "管理后台首页" 200 "$SHOP_HOST_ADMIN" /
   b2b_probe "b2b-api 就绪探针" 200 "$SHOP_HOST_B2B_API" /healthz
   b2b_probe "b2b-api 根路径不对外" 404 "$SHOP_HOST_B2B_API" /
-  b2b_probe "b2b-api 无边缘密钥被拒绝（EdgeKeyFilter）" 404 "$SHOP_HOST_B2B_API" /api/b2b/v1/ping
+  # 无边缘密钥：404（EdgeKeyFilter 生效）；503 = 后端没读到 B2B_EDGE_KEYS（B2B_EDGE_UNAVAILABLE），单独报错
+  code=$(curl -sk -m 15 -o /dev/null -w '%{http_code}' --connect-to "::${LOCAL_CONNECT}" "${base}${SHOP_HOST_B2B_API}/api/b2b/v1/config" || true)
+  case "$code" in
+    404) echo "  [OK]   b2b-api 无边缘密钥被拒绝（404）" ;;
+    503) echo "  [FAIL] B2B_EDGE_KEYS 未生效：后端回 503（B2B_EDGE_UNAVAILABLE），检查 prod.secrets 与容器环境"; fail=1 ;;
+    *) echo "  [FAIL] b2b-api 无边缘密钥：期望 404，实际 ${code:-无响应}"; fail=1 ;;
+  esac
+  # 带正确密钥：200。密钥只取自环境变量（第一把），经进程替换传给 curl，不进命令行参数、不打印
+  code=$(curl -sk -m 15 -o /dev/null -w '%{http_code}' --connect-to "::${LOCAL_CONNECT}" \
+    -H @<(printf 'X-Edge-Key: %s\n' "${B2B_EDGE_KEYS%%,*}") "${base}${SHOP_HOST_B2B_API}/api/b2b/v1/config" || true)
+  if [ "$code" = 200 ]; then echo "  [OK]   b2b-api 带边缘密钥访问 /api/b2b/v1/config（200）"
+  else echo "  [FAIL] b2b-api 带边缘密钥访问 /api/b2b/v1/config：期望 200，实际 ${code:-无响应}"; fail=1; fi
   [ "$fail" = 0 ]
 }
 

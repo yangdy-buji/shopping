@@ -209,6 +209,18 @@ check "旧端口 8000 /api/b2b/ 404" 404 '' -H 'X-Edge-Key: k1' http://127.0.0.1
 check "旧端口 8001 /api/b2b/ 404" 404 '' -H 'X-Edge-Key: k1' http://127.0.0.1:19401/api/b2b/v1/inquiries
 check "旧端口 8000 /api/buyer 不转发伪造的边缘头" 200 'svc=web .*edgekey= edgeip= ' -H 'X-Edge-Key: k1' http://127.0.0.1:19400/api/buyer/v1/x
 check "http 80 → https 301（b2b-api）" 301 "[Ll]ocation: https://b2b-api.staging.vsmall.cc:19443/api/b2b/v1/x" $(rs $B) "http://$B:19480/api/b2b/v1/x"
+for bad in '/api/b2b/..;/admin/v1/orders' '/api/b2b/v1/x;jsessionid=1' '/api/b2b/%2e%2e/admin' '/api/b2b/%2E%2e/admin' '/api/b2b/v1%3Bx' '/api/b2b//v1/x' '/api/b2b/v1\x' '/api/b2b/v1%5cx' '/api/b2b/v1%5Cx'; do
+  check "b2b-api 路径护栏 404：$bad" 404 '' "${R[@]}" $(rs $B) --path-as-is -H 'X-Edge-Key: k1' "https://$B:19443$bad"
+done
+check "b2b-api 查询串里的 ; .. // 不受限" 200 'svc=web .*uri=/api/b2b/v1/config\?next=a//b;c\.\.d ' "${R[@]}" $(rs $B) --path-as-is -H 'X-Edge-Key: k1' "https://$B:19443/api/b2b/v1/config?next=a//b;c..d"
+check "open 路径护栏 404" 404 '' "${R[@]}" $(rs $O) --path-as-is "https://$O:19443/open/..;/x"
+check "open 路径护栏 404（//）" 404 '' "${R[@]}" $(rs $O) --path-as-is "https://$O:19443/open//listing/v1/spec"
+check "hooks 路径护栏 404" 404 '' "${R[@]}" $(rs $H) --path-as-is -X POST "https://$H:19443/webhooks/%2e%2e/api/admin"
+check "hooks 合法 webhook 不受影响（带查询串）" 200 'svc=web .*uri=/webhooks/stripe\?a=b' "${R[@]}" $(rs $H) -X POST "https://$H:19443/webhooks/stripe?a=b"
+check "static 清空伪造的边缘头" 200 'svc=minio .*edgekey= edgeip= ' "${R[@]}" $(rs $ST) -H 'X-Edge-Key: k1' -H 'X-Edge-Client-IP: 6.6.6.6' "https://$ST:19443/product/a/b.jpg"
+check "media 清空伪造的边缘头" 200 'svc=minio .*edgekey= edgeip= ' "${R[@]}" $(rs $M) -X PUT --data x -H 'X-Edge-Key: k1' "https://$M:19443/shop-media/aftersale/k.jpg?X-Amz-Signature=abc"
+check "www /healthz 清空伪造的边缘头" 200 'svc=web port=8081 .*edgekey= edgeip= ' "${R[@]}" $(rs $S) -H 'X-Edge-Key: k1' "https://$S:19443/healthz"
+check "ops 清空伪造的边缘头" 200 'svc=lgtm .*edgekey= edgeip= ' "${R[@]}" $(rs ops.staging.vsmall.cc) -H 'X-Edge-Key: k1' "https://ops.staging.vsmall.cc:19443/"
 check "ops → lgtm（本机来源在白名单）" 200 'svc=lgtm port=3000 host=ops.staging.vsmall.cc:19443' "${R[@]}" $(rs ops.staging.vsmall.cc) "https://ops.staging.vsmall.cc:19443/"
 check "未知 Host（TLS 握手拒绝）" 000 '' -k --resolve unknown.example.com:19443:127.0.0.1 "https://unknown.example.com:19443/"
 check "直接用 IP 访问 https（握手拒绝）" 000 '' -k "https://127.0.0.1:19443/"
@@ -362,7 +374,9 @@ for case in "GATEWAY_TLS=1 缺证书" "主机名重复" "非法网段" "非法�
   esac
   msg=$(docker run --rm "${args[@]}" -v "$PWD/deploy/docker/nginx/templates:/etc/nginx/shop-templates:ro" \
     -v "$PWD/deploy/docker/nginx/render-gateway.sh:/docker-entrypoint.d/40-shop-gateway.sh:ro" \
-    -v "$PWD/deploy/docker/nginx/proxy.inc:/etc/nginx/conf.d/proxy.inc:ro" nginx:1.30.6-alpine nginx -t 2>&1 | grep '40-shop-gateway:' | tail -n 1)
+    -v "$PWD/deploy/docker/nginx/proxy.inc:/etc/nginx/conf.d/proxy.inc:ro" \
+    -v "$PWD/deploy/docker/nginx/edge-clean.inc:/etc/nginx/conf.d/edge-clean.inc:ro" \
+    -v "$PWD/deploy/docker/nginx/path-guard.inc:/etc/nginx/conf.d/path-guard.inc:ro" nginx:1.30.6-alpine nginx -t 2>&1 | grep '40-shop-gateway:' | tail -n 1)
   if [ -n "$msg" ] && ! echo "$msg" | grep -q '已生成'; then PASS=$((PASS + 1)); echo "- ${case}：拒绝启动，\`${msg}\`" >> "$OUT"
   else FAIL=$((FAIL + 1)); echo "- ${case}：**未拒绝** ${msg}" >> "$OUT"; fi
 done

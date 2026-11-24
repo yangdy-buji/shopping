@@ -27,7 +27,7 @@ server {
     location ~ ^/(cart|checkout|pay|orders)(/|$) { ${GW_TRADE_LIMIT} error_page 429 = @shop_busy_page; proxy_pass http://$buyer_web; include /etc/nginx/conf.d/proxy.inc; }
 ${GW_BUSY_LOCATIONS}
     # 部署冒烟与外部拨测：后端就绪探针（只暴露 readiness，不暴露其他 actuator 端点）
-    location = /healthz  { proxy_pass http://$web_mgmt/actuator/health/readiness; }
+    location = /healthz  { include /etc/nginx/conf.d/edge-clean.inc; proxy_pass http://$web_mgmt/actuator/health/readiness; }
     location /open/      { ${GW_OPEN_LIMIT} proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
     location /webhooks/  { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
     # 短链跳转（平台 SPI C1）：域名方式下是 go.{base}/{短码}，网关改写为后端 /go/{短码}；旧端口直接暴露后端路径 /go/，供 dev / staging 验证。

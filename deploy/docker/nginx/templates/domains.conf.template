@@ -37,7 +37,7 @@ server {
     location ~ ^/(cart|checkout|pay|orders)(/|$) { ${GW_TRADE_LIMIT} error_page 429 = @shop_busy_page; proxy_pass http://$buyer_web; include /etc/nginx/conf.d/proxy.inc; }
 ${GW_BUSY_LOCATIONS}
     # 部署冒烟与外部拨测：后端就绪探针（只暴露 readiness）
-    location = /healthz  { proxy_pass http://$web_mgmt/actuator/health/readiness; }
+    location = /healthz  { include /etc/nginx/conf.d/edge-clean.inc; proxy_pass http://$web_mgmt/actuator/health/readiness; }
     location /api/       { return 404; }
     location /webhooks/  { return 404; }
     location /open/      { return 404; }
@@ -75,6 +75,7 @@ server {
 server {
     listen ${GW_LISTEN};
     server_name ${SHOP_HOST_OPEN};
+    include /etc/nginx/conf.d/path-guard.inc;
     client_max_body_size 10m;
     proxy_read_timeout 30s;
     set $web web:8080;
@@ -97,6 +98,7 @@ server {
 server {
     listen ${GW_LISTEN};
     server_name ${SHOP_HOST_B2B_API};
+    include /etc/nginx/conf.d/path-guard.inc;
     client_max_body_size 12m;
     proxy_read_timeout 30s;
     set $web      web:8080;
@@ -104,7 +106,7 @@ server {
     add_header Strict-Transport-Security "max-age=31536000" always;
     add_header X-Content-Type-Options nosniff always;
 
-    location = /healthz { proxy_pass http://$web_mgmt/actuator/health/readiness; }
+    location = /healthz { include /etc/nginx/conf.d/edge-clean.inc; proxy_pass http://$web_mgmt/actuator/health/readiness; }
     location ~ ^/api/b2b/v1/chat/sessions/[^/]+/events$ { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; proxy_buffering off; proxy_cache off; proxy_read_timeout 900s; }
     location /api/b2b/ { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
     location /         { return 404; }
@@ -114,6 +116,7 @@ server {
 server {
     listen ${GW_LISTEN};
     server_name ${SHOP_HOST_HOOKS};
+    include /etc/nginx/conf.d/path-guard.inc;
     client_max_body_size 10m;
     proxy_read_timeout 30s;
     set $web web:8080;
@@ -165,6 +168,7 @@ server {
 
     location /product/ {
         limit_except GET HEAD { deny all; }
+        include /etc/nginx/conf.d/edge-clean.inc;
         proxy_pass http://$minio/${GATEWAY_S3_BUCKET}$request_uri;
         proxy_set_header Host $minio;
         proxy_set_header Authorization "";
@@ -177,6 +181,7 @@ server {
     }
     location /assets/ {
         limit_except GET HEAD { deny all; }
+        include /etc/nginx/conf.d/edge-clean.inc;
         proxy_pass http://$minio/${GATEWAY_S3_BUCKET}$request_uri;
         proxy_set_header Host $minio;
         proxy_set_header Authorization "";
@@ -205,6 +210,7 @@ server {
         if ($args ~ "(^|&)X-Amz-Signature=") { set $shop_media_deny 0; }
         if ($request_method = OPTIONS) { set $shop_media_deny 0; }
         if ($shop_media_deny) { return 403; }
+        include /etc/nginx/conf.d/edge-clean.inc;
         proxy_pass http://$minio;
         proxy_set_header Host $http_host;
         proxy_set_header Cookie "";
@@ -225,6 +231,7 @@ server {
     add_header X-Content-Type-Options nosniff always;
 
     location / {
+        include /etc/nginx/conf.d/edge-clean.inc;
         proxy_pass http://$lgtm;
         proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-Proto $shop_forwarded_proto;

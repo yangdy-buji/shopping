@@ -35,6 +35,11 @@ map $server_name $shop_edge_client_ip {
     default "";
     ${GW_EDGE_IP_LINE}
 }
+# 路径护栏（path-guard.inc）：原始请求路径（? 之前）含 ; %3b .. %2e // 反斜杠（\x5c）%5c（大小写不敏感）时为 1，查询串不参与
+map $request_uri $shop_bad_path {
+    default 0;
+    "~*^[^?]*(;|%3b|\.\.|%2e|//|\x5c|%5c)" 1;
+}
 # Grafana（ops 虚拟主机）实时推送用 WebSocket
 map $http_upgrade $shop_connection_upgrade {
     default upgrade;
