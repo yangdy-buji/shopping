@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.yuanyuan.b2b.api.Bilingual;
 import com.yuanyuan.b2b.api.BilingualList;
+import com.yuanyuan.b2b.api.ListingAdminApi.TranslateDraft;
 import com.yuanyuan.b2b.api.ListingAdminApi.TranslateListingCommand;
 import com.yuanyuan.b2b.api.ListingContent;
 import com.yuanyuan.b2b.api.SpecRow;
@@ -43,7 +44,19 @@ class ListingTranslatorEvalTest {
                     1L);
             String name = c.get("name").asString();
             if ("ok".equals(c.get("expect").asString())) {
-                assertThat(translator.translate(cmd).content()).as(name).isNotNull();
+                TranslateDraft draft;
+                try {
+                    draft = translator.translate(cmd);
+                } catch (BizException e) {
+                    throw new AssertionError(name + " was rejected but should be accepted", e);
+                }
+                assertThat(draft.content()).as(name).isNotNull();
+                assertThat(draft.numberWarnings())
+                        .as(name + " numberWarnings")
+                        .containsExactlyElementsOf(names(c, "numberWarnings"));
+                assertThat(draft.languageWarnings())
+                        .as(name + " languageWarnings")
+                        .containsExactlyElementsOf(names(c, "languageWarnings"));
             } else {
                 assertThatThrownBy(() -> translator.translate(cmd))
                         .as(name)
@@ -54,11 +67,19 @@ class ListingTranslatorEvalTest {
         }
     }
 
+    private static List<String> names(JsonNode c, String key) {
+        List<String> r = new ArrayList<>();
+        if (c.has(key)) {
+            c.get(key).forEach(x -> r.add(x.asString()));
+        }
+        return r;
+    }
+
     private static ListingContent content(JsonNode c, String from) {
         return new ListingContent(
                 text(c, "title", from),
                 text(c, "shortText", from),
-                null,
+                text(c, "description", from),
                 null,
                 list(c, "highlights", from),
                 list(c, "tags", from),

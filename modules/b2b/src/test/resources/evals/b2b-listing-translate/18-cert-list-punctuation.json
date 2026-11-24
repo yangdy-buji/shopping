@@ -1,9 +1,11 @@
 {
- "name": "17-number-changed",
- "from": "zh",
- "to": "en",
+ "name": "18-cert-list-punctuation",
+ "from": "en",
+ "to": "zh",
  "content": {
-  "moq": "起订量 100 件"
+  "tags": [
+   "CE, RoHS, REACH"
+  ]
  },
  "output": {
   "title": "",
@@ -11,16 +13,20 @@
   "description": "",
   "badge": "",
   "highlights": [],
-  "tags": [],
+  "tags": [
+   "CE、RoHS、REACH"
+  ],
   "useCases": "",
   "specs": [],
   "customization": "",
   "customOptions": [],
   "packaging": [],
-  "moq": "MOQ 1000 pcs",
+  "moq": "",
   "sample": "",
   "leadTime": "",
   "documents": ""
  },
- "expect": "unavailable"
+ "expect": "ok",
+ "numberWarnings": [],
+ "languageWarnings": []
 }

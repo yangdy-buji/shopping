@@ -1,0 +1,28 @@
+{
+ "name": "21-chinese-numeral",
+ "from": "en",
+ "to": "zh",
+ "content": {
+  "moq": "2 colors per design"
+ },
+ "output": {
+  "title": "",
+  "shortText": "",
+  "description": "",
+  "badge": "",
+  "highlights": [],
+  "tags": [],
+  "useCases": "",
+  "specs": [],
+  "customization": "",
+  "customOptions": [],
+  "packaging": [],
+  "moq": "每款两种颜色",
+  "sample": "",
+  "leadTime": "",
+  "documents": ""
+ },
+ "expect": "ok",
+ "numberWarnings": [],
+ "languageWarnings": []
+}

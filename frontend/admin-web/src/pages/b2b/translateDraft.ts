@@ -109,3 +109,14 @@ export function stillApplies(patch: Patch, snapshot: Content, live: Content, fro
   }
   return same(side(snapshot, patch, from), side(live, patch, from));
 }
+
+/** 后端的字段键（title、highlights、specs.N.name，N 是有文字的规格行的序号）→ 表单里的字段名。 */
+export function warningLabel(key: string, snapshot: Content): string {
+  const m = /^specs\.(\d+)\.(name|value)$/.exec(key);
+  if (m) {
+    const row = (keptSpecIndexes(snapshot.specs)[Number(m[1])] ?? Number(m[1])) + 1;
+    return m[2] === "name" ? t("规格 {{n}} 名称", { n: row }) : t("规格 {{n}} 值", { n: row });
+  }
+  const hit = [...TEXT, ...LIST].find(([k]) => k === key);
+  return hit ? hit[1]() : key;
+}

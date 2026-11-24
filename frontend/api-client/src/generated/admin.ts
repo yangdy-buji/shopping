@@ -10149,6 +10149,8 @@ export interface components {
         B2bListingTranslation: {
             aiCallId?: string;
             content?: components["schemas"]["B2bListingContent"];
+            languageWarnings?: string[];
+            numberWarnings?: string[];
         };
         B2bListingUnpublishRequest: {
             reason: string;

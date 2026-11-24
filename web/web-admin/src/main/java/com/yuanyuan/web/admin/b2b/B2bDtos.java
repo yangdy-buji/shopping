@@ -270,7 +270,8 @@ final class B2bDtos {
             @NotBlank @Pattern(regexp = "en|zh") String to) {}
 
     /** 翻译草稿：只有目标语言一侧有文字（另一侧为空），列表长度与源一致；不写库，由人确认后走保存。aiCallId 为审计行，没有调用时为 "0"。 */
-    record B2bListingTranslation(B2bListingContent content, String aiCallId) {}
+    record B2bListingTranslation(
+            B2bListingContent content, String aiCallId, List<String> numberWarnings, List<String> languageWarnings) {}
 
     // ------------------------------------------------------------ 知识库
 

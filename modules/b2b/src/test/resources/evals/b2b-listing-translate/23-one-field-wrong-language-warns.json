@@ -1,0 +1,32 @@
+{
+ "name": "23-one-field-wrong-language-warns",
+ "from": "en",
+ "to": "zh",
+ "content": {
+  "title": "Canvas tote",
+  "shortText": "For brand events",
+  "description": "Strong cotton canvas"
+ },
+ "output": {
+  "title": "帆布袋",
+  "shortText": "适合品牌活动",
+  "description": "Durable cotton fabric",
+  "badge": "",
+  "highlights": [],
+  "tags": [],
+  "useCases": "",
+  "specs": [],
+  "customization": "",
+  "customOptions": [],
+  "packaging": [],
+  "moq": "",
+  "sample": "",
+  "leadTime": "",
+  "documents": ""
+ },
+ "expect": "ok",
+ "numberWarnings": [],
+ "languageWarnings": [
+  "description"
+ ]
+}

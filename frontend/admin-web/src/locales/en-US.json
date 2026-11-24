@@ -320,5 +320,7 @@
   "覆盖后仍是草稿，保存前可以再改。": "It is still a draft after overwriting; you can edit it before saving.",
   "没有需要翻译的文字，或译文与现有内容相同": "Nothing to translate, or the translation matches what is already there",
   "AI 翻译暂时不可用，请手动填写": "AI translation is not available right now; please write it by hand",
-  "翻译期间你改动过，以下部分未套用：{{fields}}": "Edited while translating; not applied: {{fields}}"
+  "翻译期间你改动过，以下部分未套用：{{fields}}": "Edited while translating; not applied: {{fields}}",
+  "请核对数字：{{fields}}": "Please check the numbers: {{fields}}",
+  "请核对译文语言：{{fields}}（可能没有译成目标语言）": "Please check the language of: {{fields}} (may not be in the target language)"
 }

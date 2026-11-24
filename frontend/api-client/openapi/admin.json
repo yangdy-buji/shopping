@@ -26257,6 +26257,18 @@
           },
           "content": {
             "$ref": "#/components/schemas/B2bListingContent"
+          },
+          "languageWarnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "numberWarnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

@@ -87,7 +87,7 @@ class ListingTranslator {
         }
         ObjectNode source = sourceOf(cmd.content(), from);
         if (source.isEmpty()) {
-            return new TranslateDraft(ListingContent.empty(), 0L);
+            return new TranslateDraft(ListingContent.empty(), 0L, List.of(), List.of());
         }
         Map<String, String> vars = new LinkedHashMap<>();
         vars.put("source", escape(B2bJson.JSON.writeValueAsString(source)));
@@ -106,7 +106,7 @@ class ListingTranslator {
             throw unavailable();
         }
         try {
-            return new TranslateDraft(parse(r.text(), source, to), r.callId());
+            return parse(r.text(), source, to, r.callId());
         } catch (RuntimeException e) {
             // 只记类型与调用号：异常消息里可能带模型输出
             log.warn("商品文案翻译输出不合规（call {}，{}）", r.callId(), e.getClass().getSimpleName());
@@ -174,14 +174,16 @@ class ListingTranslator {
 
     // ---------- 输出 ----------
 
-    private static ListingContent parse(String raw, ObjectNode source, String to) {
+    private static TranslateDraft parse(String raw, ObjectNode source, String to, long callId) {
+        Checks checks = new Checks(to);
         JsonNode out = B2bJson.JSON.readTree(raw);
         require(out != null && out.isObject(), "not an object");
         for (String k : out.propertyNames()) {
             require(SCHEMA_KEYS.contains(k), "unknown field");
         }
-        Function<String, Bilingual> t = key -> target(to, str(out, key, source, limit(key), to));
-        Function<String, BilingualList> l = key -> targets(to, strs(out, key, source, ListingTextLimits.LIST_ITEM, to));
+        Function<String, Bilingual> t = key -> target(to, str(out, key, source, limit(key), checks));
+        Function<String, BilingualList> l =
+                key -> targets(to, strs(out, key, source, ListingTextLimits.LIST_ITEM, checks));
         List<SpecRow> specs = new ArrayList<>();
         JsonNode rows = out.get("specs");
         JsonNode srcRows = source.get("specs");
@@ -191,10 +193,10 @@ class ListingTranslator {
             JsonNode row = rows.get(i);
             JsonNode srcRow = srcRows.get(i);
             specs.add(new SpecRow(
-                    target(to, cell(row, "name", srcRow.get("name").asString(), to)),
-                    target(to, cell(row, "value", srcRow.get("value").asString(), to))));
+                    target(to, cell(row, "name", srcRow.get("name").asString(), checks, "specs." + i + ".name")),
+                    target(to, cell(row, "value", srcRow.get("value").asString(), checks, "specs." + i + ".value"))));
         }
-        return new ListingContent(
+        ListingContent content = new ListingContent(
                 t.apply("title"),
                 t.apply("shortText"),
                 t.apply("description"),
@@ -211,6 +213,8 @@ class ListingTranslator {
                 t.apply("leadTime"),
                 t.apply("documents"),
                 null);
+        checks.finish();
+        return new TranslateDraft(content, callId, checks.numbers, checks.languages);
     }
 
     private static final List<String> SCHEMA_KEYS = List.of(
@@ -246,18 +250,18 @@ class ListingTranslator {
         };
     }
 
-    private static String str(JsonNode out, String key, ObjectNode source, int max, String to) {
+    private static String str(JsonNode out, String key, ObjectNode source, int max, Checks checks) {
         JsonNode v = out.get(key);
         require(v != null && v.isString(), key + " missing");
         String s = v.asString().strip();
         require(s.length() <= max, key + " too long");
         // 源为空的字段不许凭空出文字
         require(source.has(key) || s.isEmpty(), key + " invented");
-        checkText(s, source.has(key) ? source.get(key).asString() : "", to, key);
+        checks.text(s, source.has(key) ? source.get(key).asString() : "", key);
         return s;
     }
 
-    private static List<String> strs(JsonNode out, String key, ObjectNode source, int max, String to) {
+    private static List<String> strs(JsonNode out, String key, ObjectNode source, int max, Checks checks) {
         JsonNode v = out.get(key);
         require(v != null && v.isArray(), key + " missing");
         JsonNode src = source.get(key);
@@ -270,13 +274,13 @@ class ListingTranslator {
             // 源里的列表项都不是空的（后端归一时已去掉空项），译文不许给空项
             require(!s.isEmpty(), key + " blank item");
             require(s.length() <= max, key + " item too long");
-            checkText(s, src.get(i).asString(), to, key);
+            checks.text(s, src.get(i).asString(), key);
             r.add(s);
         }
         return r;
     }
 
-    private static String cell(JsonNode row, String key, String sourceText, String to) {
+    private static String cell(JsonNode row, String key, String sourceText, Checks checks, String field) {
         require(row != null && row.isObject(), "spec row");
         for (String k : row.propertyNames()) {
             require(k.equals("name") || k.equals("value"), "spec row key");
@@ -286,41 +290,146 @@ class ListingTranslator {
         String s = v.asString().strip();
         require(s.length() <= ListingTextLimits.LIST_ITEM, "spec " + key + " too long");
         require(!sourceText.isBlank() || s.isEmpty(), "spec " + key + " invented");
-        checkText(s, sourceText, to, "spec " + key);
+        checks.text(s, sourceText, field);
         return s;
     }
 
     private static final java.util.regex.Pattern MARKUP = java.util.regex.Pattern.compile("<[a-zA-Z/!]");
-    private static final java.util.regex.Pattern THOUSANDS = java.util.regex.Pattern.compile("(?<=\\d),(?=\\d{3})");
-    private static final java.util.regex.Pattern DIGITS = java.util.regex.Pattern.compile("\\d+");
+    private static final java.util.regex.Pattern DIGITS = java.util.regex.Pattern.compile("\\d+(?:\\.\\d+)?");
+    private static final java.util.regex.Pattern GROUPING =
+            java.util.regex.Pattern.compile("(?<=\\d)[,\\u00A0\\u202F\\u2009 ](?=\\d{3}(?!\\d))");
+    private static final java.util.regex.Pattern WORDS = java.util.regex.Pattern.compile("[A-Za-z0-9]+");
+    private static final String ZH_NUMERALS = "一二三四五六七八九十";
 
     /**
-     * 单段译文的代码核对：不含标记；语言对（译成英文不能夹大段汉字，译成中文不能还是英文短语——品牌、数字、单位这类没有可译文字的、
-     * 与原文一样的回显放行）；源里出现的数字串译文里都要有（数字、尺寸、数量不能被改）。
+     * 译文的代码核对（一次翻译一个实例）。<b>作废整个草稿</b>只有：标记，以及“多数有可译文字的字段没有译成目标语言”；
+     * 个别字段语言可疑记 languageWarnings，数字对不上记 numberWarnings，草稿照给、由人核对。
+     * 语言：译成英文汉字超过 2 个算不对；译成中文无汉字、含 4 个以上英文字母，且不是“原样回显 / 只有品牌、认证、型号这类词（去掉标点、
+     * 大小写后字母数字相同，或原文里不在译文中的词都不是小写词）”算不对。数字：全角转半角、去千分位与空格分组后按整串比较；
+     * 译成中文时单个 1–10 也认中文数字（一…十、两）。
      */
-    private static void checkText(String out, String src, String to, String what) {
-        if (out.isEmpty()) {
-            return;
+    private static final class Checks {
+        private final String to;
+        final List<String> numbers = new ArrayList<>();
+        final List<String> languages = new ArrayList<>();
+        private int substantive;
+        private int wrong;
+
+        Checks(String to) {
+            this.to = to;
         }
-        require(!MARKUP.matcher(out).find(), what + " markup");
-        long cjk = out.codePoints().filter(ListingTranslator::isCjk).count();
-        if ("en".equals(to)) {
-            require(cjk <= 2, what + " not English");
-        } else {
+
+        void text(String out, String src, String field) {
+            if (out.isEmpty()) {
+                return;
+            }
+            require(!MARKUP.matcher(out).find(), field + " markup");
+            String key = field.startsWith("specs.") ? field : field.replaceAll("\\[.*", "");
+            if (substantive(out, src)) {
+                substantive++;
+                if (wrongLanguage(out)) {
+                    wrong++;
+                    add(languages, key);
+                }
+            }
+            if (numberMismatch(out, src)) {
+                add(numbers, key);
+            }
+        }
+
+        void finish() {
+            require(wrong * 2 <= substantive, "mostly not " + to);
+        }
+
+        private static void add(List<String> l, String k) {
+            if (!l.contains(k)) {
+                l.add(k);
+            }
+        }
+
+        private boolean substantive(String out, String src) {
+            if ("en".equals(to)) {
+                return true;
+            }
+            return !tokensOnly(out, src);
+        }
+
+        private boolean wrongLanguage(String out) {
+            long cjk = out.codePoints().filter(ListingTranslator::isCjk).count();
+            if ("en".equals(to)) {
+                return cjk > 2;
+            }
             long letters = out.chars()
                     .filter(c -> (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'))
                     .count();
-            require(cjk > 0 || letters < 4 || out.equals(src.strip()), what + " not Chinese");
+            return cjk == 0 && letters >= 4;
         }
-        // 千分位逗号不算（1,000 与 1000 同一个数）；按整串数字比较，100 不能变成 1000
-        java.util.Set<String> outNumbers = new java.util.HashSet<>();
-        var o = DIGITS.matcher(THOUSANDS.matcher(out).replaceAll(""));
-        while (o.find()) {
-            outNumbers.add(o.group());
+
+        /** 译成中文时：原文只剩品牌、认证、型号这类词（不在译文里的词里没有小写词），或去掉标点后与译文一样，就不算“该翻译而没翻译”。 */
+        private static boolean tokensOnly(String out, String src) {
+            String o = alnum(out);
+            if (o.equals(alnum(src))) {
+                return true;
+            }
+            java.util.Set<String> outWords = new java.util.HashSet<>();
+            var mo = WORDS.matcher(out);
+            while (mo.find()) {
+                outWords.add(mo.group().toLowerCase(java.util.Locale.ROOT));
+            }
+            var ms = WORDS.matcher(src);
+            while (ms.find()) {
+                String w = ms.group();
+                boolean lowercaseWord = w.length() >= 3
+                        && w.chars().anyMatch(Character::isLowerCase)
+                        && w.chars().anyMatch(Character::isLetter)
+                        && w.equals(w.toLowerCase(java.util.Locale.ROOT));
+                if (lowercaseWord && !outWords.contains(w.toLowerCase(java.util.Locale.ROOT))) {
+                    return false;
+                }
+            }
+            return true;
         }
-        var m = DIGITS.matcher(THOUSANDS.matcher(src).replaceAll(""));
-        while (m.find()) {
-            require(outNumbers.contains(m.group()), what + " number changed");
+
+        private static String alnum(String s) {
+            return java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFKC)
+                    .replaceAll("[^\\p{L}\\p{N}]", "")
+                    .toLowerCase(java.util.Locale.ROOT);
+        }
+
+        private boolean numberMismatch(String out, String src) {
+            java.util.Set<String> outNumbers = numbers(out);
+            for (String n : numbers(src)) {
+                if (outNumbers.contains(n)) {
+                    continue;
+                }
+                if ("zh".equals(to) && chineseNumeral(n, out)) {
+                    continue;
+                }
+                return true;
+            }
+            return false;
+        }
+
+        private static boolean chineseNumeral(String n, String out) {
+            if (!n.matches("\\d+")) {
+                return false;
+            }
+            int v = Integer.parseInt(n.length() > 3 ? "0" : n);
+            if (v < 1 || v > 10) {
+                return false;
+            }
+            return out.indexOf(ZH_NUMERALS.charAt(v - 1)) >= 0 || (v == 2 && out.indexOf('两') >= 0);
+        }
+
+        private static java.util.Set<String> numbers(String s) {
+            String t = GROUPING.matcher(java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFKC))
+                    .replaceAll("");
+            java.util.Set<String> r = new java.util.HashSet<>();
+            var m = DIGITS.matcher(t);
+            while (m.find()) {
+                r.add(m.group());
+            }
+            return r;
         }
     }
 

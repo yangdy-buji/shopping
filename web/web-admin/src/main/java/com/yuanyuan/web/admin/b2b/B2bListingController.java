@@ -196,7 +196,10 @@ class B2bListingController {
                             Map.of("from", req.from(), "to", req.to(), "aiCallId", draft.aiCallId()),
                             () -> {});
                     return new B2bListingTranslation(
-                            B2bListingContent.of(draft.content()), String.valueOf(draft.aiCallId()));
+                            B2bListingContent.of(draft.content()),
+                            String.valueOf(draft.aiCallId()),
+                            draft.numberWarnings(),
+                            draft.languageWarnings());
                 });
     }
 

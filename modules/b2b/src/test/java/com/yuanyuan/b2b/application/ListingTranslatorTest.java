@@ -276,8 +276,9 @@ class ListingTranslatorTest {
 
     @Test
     void wrongLanguageOutputIsRejected() {
-        assertThatThrownBy(() -> run(GOOD.replace("Custom enamel pins", "定制珐琅徽章")))
-                .isInstanceOf(BizException.class);
+        // 其他字段都是英文，只有标题是中文：草稿照给，标题记语言警告
+        assertThat(run(GOOD.replace("Custom enamel pins", "定制珐琅徽章")).languageWarnings())
+                .containsExactly("title");
         ai.text = """
                 {"title":"Canvas tote carrier","shortText":"","description":"","badge":"","highlights":[],"tags":[],
                  "useCases":"","specs":[],"customization":"","customOptions":[],"packaging":[],"moq":"","sample":"",
@@ -310,6 +311,104 @@ class ListingTranslatorTest {
         assertThatThrownBy(() -> run(GOOD.replace("\"Metal outline\"", "\"\""))).isInstanceOf(BizException.class);
         assertThatThrownBy(() -> run(GOOD.replace("\"value\":\"Zinc alloy\"", "\"value\":\"Zinc alloy\",\"x\":1")))
                 .isInstanceOf(BizException.class);
-        assertThatThrownBy(() -> run(GOOD.replace("100 pcs", "1000 pcs"))).isInstanceOf(BizException.class);
+        // 数字对不上不再作废草稿，只给警告（见 numberChangeIsAWarningNotARejection）
+    }
+
+    @Test
+    void numberChangeIsAWarningNotARejection() {
+        TranslateDraft d = run(GOOD.replace("100 pcs", "1000 pcs"));
+        assertThat(d.content().moq().en()).isEqualTo("1000 pcs");
+        assertThat(d.numberWarnings()).containsExactly("moq");
+        assertThat(d.languageWarnings()).isEmpty();
+        assertThat(run(GOOD).numberWarnings()).isEmpty();
+    }
+
+    @Test
+    void legitimateCertAndCodeListsAreNotWrongLanguage() {
+        ListingContent en = new ListingContent(
+                null,
+                new Bilingual("OEM / ODM", ""),
+                null,
+                null,
+                null,
+                new BilingualList(List.of("CE, RoHS, REACH", "SGS, ISO9001"), List.of()),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+        ai.text = """
+                {"title":"","shortText":"OEM/ODM","description":"","badge":"","highlights":[],
+                 "tags":["CE、RoHS、REACH","SGS，ISO9001"],"useCases":"","specs":[],"customization":"",
+                 "customOptions":[],"packaging":[],"moq":"","sample":"","leadTime":"","documents":""}""";
+        TranslateDraft d = translator.translate(new TranslateListingCommand(en, "en", "zh", 1L));
+        assertThat(d.languageWarnings()).isEmpty();
+        assertThat(d.numberWarnings()).isEmpty();
+    }
+
+    @Test
+    void groupingFullwidthDigitsAndChineseNumeralsAreNumbersToo() {
+        ListingContent en = new ListingContent(
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                new Bilingual("MOQ 1,000 pcs, 2 colors", ""),
+                null,
+                null,
+                null,
+                null);
+        ai.text = """
+                {"title":"","shortText":"","description":"","badge":"","highlights":[],"tags":[],"useCases":"",
+                 "specs":[],"customization":"","customOptions":[],"packaging":[],"moq":"起订量 １０００ 件，两种颜色",
+                 "sample":"","leadTime":"","documents":""}""";
+        assertThat(translator
+                        .translate(new TranslateListingCommand(en, "en", "zh", 1L))
+                        .numberWarnings())
+                .isEmpty();
+    }
+
+    @Test
+    void oneSuspiciousFieldWarnsButMajorityWrongRejects() {
+        ListingContent en = new ListingContent(
+                new Bilingual("Canvas tote", ""),
+                new Bilingual("For brand events", ""),
+                new Bilingual("Strong cotton canvas", ""),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+        ai.text = """
+                {"title":"帆布袋","shortText":"适合品牌活动","description":"Durable cotton fabric","badge":"",
+                 "highlights":[],"tags":[],"useCases":"","specs":[],"customization":"","customOptions":[],
+                 "packaging":[],"moq":"","sample":"","leadTime":"","documents":""}""";
+        assertThat(translator
+                        .translate(new TranslateListingCommand(en, "en", "zh", 1L))
+                        .languageWarnings())
+                .containsExactly("description");
+        ai.text = ai.text.replace("帆布袋", "Canvas carrier").replace("适合品牌活动", "Brand event use");
+        assertThatThrownBy(() -> translator.translate(new TranslateListingCommand(en, "en", "zh", 1L)))
+                .isInstanceOf(BizException.class);
     }
 }

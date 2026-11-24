@@ -45,7 +45,7 @@
 - 权限：`b2b:listing`、`b2b:publish`（敏感）、`b2b:kb`；预置角色 32「B2B 业务员」（listing）、33「B2B 主管」（listing、publish、kb）；审计前缀 `b2b:` 留存 1 年。
 - 商品标签 `plat.b2b`（ext_definition，targets PRODUCT，买家不可见）。AI 绑定在 `biz.identities."[2b]"`（provider claude、connection anthropic-main）。
 
-- AI 翻译草稿（T8）：`ListingAdminApi.translate` → `application.ListingTranslator`（角色 editor、技能 b2b.listing.translate、LIGHT、提示词 `prompts/b2b-listing-translate/v1.md`，迁移 V202612229446 登记哈希；改正文要升版本并新迁移）。不开事务、不写库，只回草稿；输出由代码核对（字段、列表与规格行数同源、长度同保存校验 `api.ListingTextLimits`），不合规或 AI 关闭 / 超预算 / 出错 → `B2B_AI_UNAVAILABLE`。变量只有源文字（`<source>`，尖括号转义）与语言名。评测样例 `src/test/resources/evals/b2b-listing-translate/`（`ListingTranslatorEvalTest`）。claude-mock 对该提示词有可预测应答。
+- AI 翻译草稿（T8）：`ListingAdminApi.translate` → `application.ListingTranslator`（角色 editor、技能 b2b.listing.translate、LIGHT、提示词 `prompts/b2b-listing-translate/v1.md`，迁移 V202612229446 登记哈希；改正文要升版本并新迁移）。不开事务、不写库，只回草稿；输出由代码核对（字段、列表与规格行数同源、长度同保存校验 `api.ListingTextLimits`、无标记、多数字段不是目标语言即作废）；数字对不上与个别字段语言可疑不作废草稿，记进 `TranslateDraft.numberWarnings` / `languageWarnings`（字段键如 `title`、`specs.0.value`），页面提示“请核对数字 / 译文语言”。不合规或 AI 关闭 / 超预算 / 出错 → `B2B_AI_UNAVAILABLE`。变量只有源文字（`<source>`，尖括号转义）与语言名。评测样例 `src/test/resources/evals/b2b-listing-translate/`（`ListingTranslatorEvalTest`）。claude-mock 对该提示词有可预测应答。
 - 发布判定的内容红线：开关 `agent.content-guard`（默认关）打开时 `ListingService.guardHits` 另调 `ContentGuardApi`（纯规则），原因 key `B2B_LISTING_NOT_PUBLISHABLE.contentGuard`。
 
 ## 依赖的模块

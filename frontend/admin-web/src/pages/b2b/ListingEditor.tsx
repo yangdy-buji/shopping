@@ -9,7 +9,7 @@ import { BilingualInput, BilingualLines, biMax, linesMax } from "./BilingualInpu
 import { UploadButton } from "./ImageUpload";
 import { LoadError } from "./LoadError";
 import { useCloseGuard } from "./useCloseGuard";
-import { planMerge, stillApplies, type Lang, type Patch } from "./translateDraft";
+import { planMerge, stillApplies, warningLabel, type Lang, type Patch } from "./translateDraft";
 import {
   LIMITS,
   LISTING_STATUS,
@@ -139,6 +139,8 @@ export function ListingEditor({ listingId, onClose, onSaved }: { listingId?: str
   const [translating, setTranslating] = useState(false);
   // 机器翻译填进表单的字段（保存或载入最新后清掉）；待确认覆盖的字段
   const [machine, setMachine] = useState<string[]>([]);
+  // 译文里数字对不上、或看起来没译成目标语言的字段（后端给的警告）
+  const [checks, setChecks] = useState<{ numbers: string[]; languages: string[] }>({ numbers: [], languages: [] });
   const [overwrite, setOverwrite] = useState<{ patches: Patch[]; snapshot: Content; from: Lang } | undefined>();
   // 翻译请求令牌：重新载入、保存、换商品、关抽屉都会作废还在路上的翻译回复
   const translateToken = useRef(0);
@@ -237,6 +239,7 @@ export function ListingEditor({ listingId, onClose, onSaved }: { listingId?: str
       await refresh();
       setDirty(false);
       setMachine([]);
+      setChecks({ numbers: [], languages: [] });
       translateToken.current += 1;
       setTranslating(false);
       setOverwrite(undefined);
@@ -274,6 +277,10 @@ export function ListingEditor({ listingId, onClose, onSaved }: { listingId?: str
       const r = await attempt(`translate-${from}-${to}`, body, (key) => b2bApi.translate(body, key));
       if (token !== translateToken.current) return;
       const plan = planMerge(snapshot, r.content ?? {}, to);
+      setChecks({
+        numbers: (r.numberWarnings ?? []).map((k) => warningLabel(k, snapshot)),
+        languages: (r.languageWarnings ?? []).map((k) => warningLabel(k, snapshot)),
+      });
       applyPatches(plan.fill, snapshot, from);
       if (plan.overwrite.length) setOverwrite({ patches: plan.overwrite, snapshot, from });
       else if (!plan.fill.length) message.info(t("没有需要翻译的文字，或译文与现有内容相同"));
@@ -306,6 +313,7 @@ export function ListingEditor({ listingId, onClose, onSaved }: { listingId?: str
     setPublishReasons([]);
     setDirty(false);
     setMachine([]);
+      setChecks({ numbers: [], languages: [] });
     translateToken.current += 1;
     setTranslating(false);
     setOverwrite(undefined);
@@ -479,6 +487,12 @@ export function ListingEditor({ listingId, onClose, onSaved }: { listingId?: str
               </Button>
               <Typography.Text type="secondary">{t("只填目标语言空着的字段；译文需要人工确认，保存前不会生效")}</Typography.Text>
             </Space>
+          )}
+          {checks.numbers.length > 0 && (
+            <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={t("请核对数字：{{fields}}", { fields: checks.numbers.join("、") })} />
+          )}
+          {checks.languages.length > 0 && (
+            <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={t("请核对译文语言：{{fields}}（可能没有译成目标语言）", { fields: checks.languages.join("、") })} />
           )}
           {machine.length > 0 && (
             <Alert

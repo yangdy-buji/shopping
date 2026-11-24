@@ -304,6 +304,23 @@ describe("ListingEditor AI 翻译草稿", () => {
     await waitFor(() => expect((screen.getByLabelText("标题（English）") as HTMLInputElement).value).toBe("Mug (AI)"));
   });
 
+  it("译文数字或语言可疑：草稿照填，并提示“请核对数字：…”“请核对译文语言：…”", async () => {
+    const two = {
+      ...zhOnly,
+      content: { ...zhOnly.content, specs: [{ name: bi("", "材质"), value: bi("", "锌") }, { name: bi(), value: bi() }, { name: bi("", "尺寸"), value: bi("", "小") }] },
+    };
+    open(SALES, two, {
+      method: "POST",
+      path: `${B}/listings/translate`,
+      body: { ...draft({ specs: [{ name: bi("Material"), value: bi("Zinc") }, { name: bi("Size"), value: bi("Small") }] }), numberWarnings: ["title", "specs.1.value"], languageWarnings: ["highlights"] },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "AI 翻译草稿：中文 → 英文" }));
+    await waitFor(() => expect((screen.getByLabelText("标题（English）") as HTMLInputElement).value).toBe("Ceramic mug"));
+    // 键 specs.1.value 是“有文字的第 2 行”，表单里是第 3 行
+    expect(await screen.findByText(/请核对数字：标题、规格 3 值/)).toBeTruthy();
+    expect(screen.getByText(/请核对译文语言：卖点/)).toBeTruthy();
+  });
+
   it("目标语言已有文字：选择保留则不改", async () => {
     open(SALES, listing, { method: "POST", path: `${B}/listings/translate`, body: draft({ title: bi("Mug (AI)") }) });
     fireEvent.click(await screen.findByRole("button", { name: "AI 翻译草稿：中文 → 英文" }));
