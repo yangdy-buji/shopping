@@ -25410,58 +25410,54 @@
           },
           "coverAltEn": {
             "type": "string",
-            "maxLength": 255,
+            "maxLength": 100000,
             "minLength": 0
           },
           "coverAltZh": {
             "type": "string",
-            "maxLength": 255,
+            "maxLength": 100000,
             "minLength": 0
           },
           "id": {
             "type": "string",
-            "maxLength": 64,
+            "maxLength": 1000,
             "minLength": 0
           },
           "introEn": {
             "type": "string",
-            "maxLength": 2000,
+            "maxLength": 100000,
             "minLength": 0
           },
           "introZh": {
             "type": "string",
-            "maxLength": 2000,
+            "maxLength": 100000,
             "minLength": 0
           },
           "items": {
             "type": "array",
             "items": {
               "type": "string",
-              "maxLength": 64,
+              "maxLength": 1000,
               "minLength": 0
             },
-            "maxItems": 300,
+            "maxItems": 1000,
             "minItems": 0
           },
           "labelEn": {
             "type": "string",
-            "maxLength": 200,
+            "maxLength": 100000,
             "minLength": 0
           },
           "labelZh": {
             "type": "string",
-            "maxLength": 200,
+            "maxLength": 100000,
             "minLength": 0
           },
           "sort": {
             "type": "integer",
             "format": "int32"
           }
-        },
-        "required": [
-          "id",
-          "items"
-        ]
+        }
       },
       "B2bImportCounts": {
         "type": "object",
@@ -25485,18 +25481,15 @@
         "properties": {
           "key": {
             "type": "string",
-            "maxLength": 255,
+            "maxLength": 1000,
             "minLength": 0
           },
           "sha256": {
             "type": "string",
-            "pattern": "[0-9a-f]{64}"
+            "maxLength": 1000,
+            "minLength": 0
           }
-        },
-        "required": [
-          "key",
-          "sha256"
-        ]
+        }
       },
       "B2bImportKnownImages": {
         "type": "object",
@@ -25531,82 +25524,82 @@
         "properties": {
           "badgeEn": {
             "type": "string",
-            "maxLength": 200,
+            "maxLength": 100000,
             "minLength": 0
           },
           "badgeZh": {
             "type": "string",
-            "maxLength": 200,
+            "maxLength": 100000,
             "minLength": 0
           },
           "customEn": {
             "type": "string",
-            "maxLength": 2000,
+            "maxLength": 100000,
             "minLength": 0
           },
           "customOptsEn": {
             "type": "array",
             "items": {
               "type": "string",
-              "maxLength": 1000,
+              "maxLength": 100000,
               "minLength": 0
             },
-            "maxItems": 50,
+            "maxItems": 1000,
             "minItems": 0
           },
           "customOptsZh": {
             "type": "array",
             "items": {
               "type": "string",
-              "maxLength": 1000,
+              "maxLength": 100000,
               "minLength": 0
             },
-            "maxItems": 50,
+            "maxItems": 1000,
             "minItems": 0
           },
           "customZh": {
             "type": "string",
-            "maxLength": 2000,
+            "maxLength": 100000,
             "minLength": 0
           },
           "descEn": {
             "type": "string",
-            "maxLength": 20000,
+            "maxLength": 100000,
             "minLength": 0
           },
           "descZh": {
             "type": "string",
-            "maxLength": 20000,
+            "maxLength": 100000,
             "minLength": 0
           },
           "highlightsEn": {
             "type": "array",
             "items": {
               "type": "string",
-              "maxLength": 1000,
+              "maxLength": 100000,
               "minLength": 0
             },
-            "maxItems": 50,
+            "maxItems": 1000,
             "minItems": 0
           },
           "highlightsZh": {
             "type": "array",
             "items": {
               "type": "string",
-              "maxLength": 1000,
+              "maxLength": 100000,
               "minLength": 0
             },
-            "maxItems": 50,
+            "maxItems": 1000,
             "minItems": 0
           },
           "id": {
             "type": "string",
-            "maxLength": 64,
+            "maxLength": 1000,
             "minLength": 0
           },
           "image": {
             "type": "string",
-            "maxLength": 64,
+            "maxLength": 1000,
             "minLength": 0
           },
           "images": {
@@ -25614,27 +25607,27 @@
             "items": {
               "$ref": "#/components/schemas/B2bImportImage"
             },
-            "maxItems": 20,
+            "maxItems": 100,
             "minItems": 0
           },
           "page": {
             "type": "string",
-            "maxLength": 160,
+            "maxLength": 1000,
             "minLength": 0
           },
           "ref": {
             "type": "string",
-            "maxLength": 64,
+            "maxLength": 1000,
             "minLength": 0
           },
           "shortEn": {
             "type": "string",
-            "maxLength": 2000,
+            "maxLength": 100000,
             "minLength": 0
           },
           "shortZh": {
             "type": "string",
-            "maxLength": 2000,
+            "maxLength": 100000,
             "minLength": 0
           },
           "specsEn": {
@@ -25644,10 +25637,10 @@
               "items": {
                 "type": "string"
               },
-              "maxItems": 10,
+              "maxItems": 100,
               "minItems": 0
             },
-            "maxItems": 100,
+            "maxItems": 1000,
             "minItems": 0
           },
           "specsZh": {
@@ -25657,58 +25650,53 @@
               "items": {
                 "type": "string"
               },
-              "maxItems": 10,
+              "maxItems": 100,
               "minItems": 0
             },
-            "maxItems": 100,
+            "maxItems": 1000,
             "minItems": 0
           },
           "tagsEn": {
             "type": "array",
             "items": {
               "type": "string",
-              "maxLength": 500,
+              "maxLength": 100000,
               "minLength": 0
             },
-            "maxItems": 50,
+            "maxItems": 1000,
             "minItems": 0
           },
           "tagsZh": {
             "type": "array",
             "items": {
               "type": "string",
-              "maxLength": 500,
+              "maxLength": 100000,
               "minLength": 0
             },
-            "maxItems": 50,
+            "maxItems": 1000,
             "minItems": 0
           },
           "titleEn": {
             "type": "string",
-            "maxLength": 500,
+            "maxLength": 100000,
             "minLength": 0
           },
           "titleZh": {
             "type": "string",
-            "maxLength": 500,
+            "maxLength": 100000,
             "minLength": 0
           },
           "useEn": {
             "type": "string",
-            "maxLength": 2000,
+            "maxLength": 100000,
             "minLength": 0
           },
           "useZh": {
             "type": "string",
-            "maxLength": 2000,
+            "maxLength": 100000,
             "minLength": 0
           }
-        },
-        "required": [
-          "id",
-          "page",
-          "ref"
-        ]
+        }
       },
       "B2bImportReport": {
         "type": "object",
@@ -25747,7 +25735,7 @@
             "items": {
               "$ref": "#/components/schemas/B2bImportCategory"
             },
-            "maxItems": 50,
+            "maxItems": 200,
             "minItems": 0
           },
           "products": {
@@ -25755,21 +25743,20 @@
             "items": {
               "$ref": "#/components/schemas/B2bImportProduct"
             },
-            "maxItems": 300,
+            "maxItems": 1000,
             "minItems": 0
           },
           "tradeInfo": {
             "$ref": "#/components/schemas/B2bImportTradeInfo"
           }
-        },
-        "required": [
-          "categories",
-          "products"
-        ]
+        }
       },
       "B2bImportTodo": {
         "type": "object",
         "properties": {
+          "code": {
+            "type": "string"
+          },
           "field": {
             "type": "string"
           },
@@ -25791,10 +25778,10 @@
               "items": {
                 "type": "string"
               },
-              "maxItems": 10,
+              "maxItems": 100,
               "minItems": 0
             },
-            "maxItems": 100,
+            "maxItems": 1000,
             "minItems": 0
           },
           "faqZh": {
@@ -25804,80 +25791,80 @@
               "items": {
                 "type": "string"
               },
-              "maxItems": 10,
+              "maxItems": 100,
               "minItems": 0
             },
-            "maxItems": 100,
+            "maxItems": 1000,
             "minItems": 0
           },
           "flowEn": {
             "type": "array",
             "items": {
               "type": "string",
-              "maxLength": 2000,
+              "maxLength": 100000,
               "minLength": 0
             },
-            "maxItems": 50,
+            "maxItems": 1000,
             "minItems": 0
           },
           "flowZh": {
             "type": "array",
             "items": {
               "type": "string",
-              "maxLength": 2000,
+              "maxLength": 100000,
               "minLength": 0
             },
-            "maxItems": 50,
+            "maxItems": 1000,
             "minItems": 0
           },
           "noteEn": {
             "type": "string",
-            "maxLength": 5000,
+            "maxLength": 100000,
             "minLength": 0
           },
           "noteZh": {
             "type": "string",
-            "maxLength": 5000,
+            "maxLength": 100000,
             "minLength": 0
           },
           "packEn": {
             "type": "array",
             "items": {
               "type": "string",
-              "maxLength": 2000,
+              "maxLength": 100000,
               "minLength": 0
             },
-            "maxItems": 50,
+            "maxItems": 1000,
             "minItems": 0
           },
           "packZh": {
             "type": "array",
             "items": {
               "type": "string",
-              "maxLength": 2000,
+              "maxLength": 100000,
               "minLength": 0
             },
-            "maxItems": 50,
+            "maxItems": 1000,
             "minItems": 0
           },
           "termsEn": {
             "type": "array",
             "items": {
               "type": "string",
-              "maxLength": 2000,
+              "maxLength": 100000,
               "minLength": 0
             },
-            "maxItems": 50,
+            "maxItems": 1000,
             "minItems": 0
           },
           "termsZh": {
             "type": "array",
             "items": {
               "type": "string",
-              "maxLength": 2000,
+              "maxLength": 100000,
               "minLength": 0
             },
-            "maxItems": 50,
+            "maxItems": 1000,
             "minItems": 0
           }
         }

@@ -37,6 +37,10 @@ import uuid
 from pathlib import Path
 
 UA = "b2b-import-site-catalog/1"
+RETRIES = 3          # 上传（签发地址、PUT）遇到网络错误或 5xx 的最多尝试次数
+RETRY_SLEEP = 1.0    # 两次尝试之间等几秒（自测里设为 0）
+# 这些待补事项的商品 / 文章没有导入成功或后台改过：--publish 不碰它们
+NOT_PUBLISHABLE_FIELDS = {"manual", "slug", "ref", "title", "specs", "id", "category", "error", "conflict", "kb"}
 IMAGES_PER_PRODUCT = 4
 GALLERY = Path("assets/images/catalog/gallery")
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
@@ -62,7 +66,22 @@ TRADE_PAIRS = ["faq_en", "faq_zh"]
 
 
 class ImportFailed(Exception):
-    """接口出错或数据不对（消息里不含凭据与地址）。"""
+    """接口出错或数据不对（消息里不含凭据与地址）。retryable：网络错误或 5xx，可以再试。"""
+
+    def __init__(self, message: str, retryable: bool = False):
+        super().__init__(message)
+        self.retryable = retryable
+
+
+def retrying(fn):
+    """最多试 RETRIES 次：只对 retryable 的错误重试；上传是幂等的（重复上传只会多一个无人引用的对象）。"""
+    for attempt in range(1, RETRIES + 1):
+        try:
+            return fn()
+        except ImportFailed as e:
+            if not e.retryable or attempt == RETRIES:
+                raise
+            time.sleep(RETRY_SLEEP)
 
 
 class ConfigError(Exception):
@@ -179,28 +198,31 @@ class Admin:
         except urllib.error.HTTPError as e:
             status, text = e.code, e.read().decode()
         except urllib.error.URLError as e:
-            raise ImportFailed(f"{method} {path.split('?')[0]} 连不上：{e.reason.__class__.__name__}") from e
+            raise ImportFailed(f"{method} {path.split('?')[0]} 连不上：{e.reason.__class__.__name__}", retryable=True) from e
         try:
             data = json.loads(text) if text else None
         except json.JSONDecodeError:
             data = None
         if check and not 200 <= status < 300:
             code = data.get("code") if isinstance(data, dict) else None
-            raise ImportFailed(f"{method} {path.split('?')[0]} → {status} {code or ''}".strip())
+            raise ImportFailed(f"{method} {path.split('?')[0]} → {status} {code or ''}".strip(), retryable=status >= 500)
         return status, data
 
     def upload(self, ticket: dict, data: bytes) -> None:
-        """按预签名地址 PUT 到对象存储（带签发时的 Content-Type）。"""
+        """按预签名地址 PUT 到对象存储（带签发时的 Content-Type）；网络错误与 5xx 最多试 RETRIES 次。"""
+        retrying(lambda: self._put(ticket, data))
+
+    def _put(self, ticket: dict, data: bytes) -> None:
         req = urllib.request.Request(ticket["putUrl"], data=data, method="PUT",
                                      headers={"Content-Type": ticket["contentType"], "User-Agent": UA})
         try:
             with urllib.request.urlopen(req, timeout=300, context=self.ctx) as r:
                 if not 200 <= r.status < 300:
-                    raise ImportFailed(f"上传图片失败：{r.status}")
+                    raise ImportFailed(f"上传图片失败：{r.status}", retryable=r.status >= 500)
         except urllib.error.HTTPError as e:
-            raise ImportFailed(f"上传图片失败：{e.code}") from e
+            raise ImportFailed(f"上传图片失败：{e.code}", retryable=e.code >= 500) from e
         except urllib.error.URLError as e:
-            raise ImportFailed(f"上传图片连不上：{e.reason.__class__.__name__}") from e
+            raise ImportFailed(f"上传图片连不上：{e.reason.__class__.__name__}", retryable=True) from e
 
 
 def login(a: Admin, env: dict) -> None:
@@ -259,8 +281,9 @@ def attach_images(a: Admin, site_dir: Path, req: dict, dry_run: bool, out) -> li
         size = path.stat().st_size
         if size > MAX_IMAGE_BYTES:
             raise ImportFailed(f"图片超过 10 MB：{path.name}")
-        _, ticket = a.request("POST", "/api/admin/v1/b2b/media/uploads",
-                              {"fileName": f"{h[:16]}.webp", "contentType": "image/webp", "sizeBytes": size})
+        _, ticket = retrying(lambda: a.request(
+            "POST", "/api/admin/v1/b2b/media/uploads",
+            {"fileName": f"{h[:16]}.webp", "contentType": "image/webp", "sizeBytes": size}))
         a.upload(ticket, path.read_bytes())
         keys[h] = ticket["objectKey"]
         uploaded += 1
@@ -282,47 +305,58 @@ def print_report(rep: dict, out) -> None:
     todos = rep.get("todos") or []
     print(f"待补事项 {len(todos)} 条" + ("：" if todos else ""), file=out)
     for t in todos:
-        print(f"  - [{t['field']}] {t['refNo']}：{t['note']}", file=out)
+        print(f"  - [{t['field']}] {t['refNo']} {t.get('code', '')}：{t['note']}", file=out)
 
 
-def publish_imported(a: Admin, req: dict, has_kb: bool, out) -> int:
-    """对导入的商品与知识库文章逐个调普通的发布接口；返回失败数。"""
+def publish_imported(a: Admin, req: dict, has_kb: bool, rep: dict, out) -> int:
+    """对导入的商品与知识库文章逐个调普通的发布接口；返回失败数。
+
+    先把所有页的草稿收齐再发布（发布会让条目离开 DRAFT 列表，边翻页边发布会漏）；
+    导入报告里待补事项为 manual / 没导入成功（见 NOT_PUBLISHABLE_FIELDS）的条目跳过并报告。
+    """
     refs = {p["ref"] for p in req["products"]}
-    failed = ok = 0
-    page = 1
+    blocked = {t["refNo"] for t in rep.get("todos") or [] if t.get("field") in NOT_PUBLISHABLE_FIELDS}
+    drafts, page = [], 1
     while True:
         _, r = a.request("GET", f"/api/admin/v1/b2b/listings?status=DRAFT&page={page}&size=100")
-        for item in (r or {}).get("items") or []:
-            if item["refNo"] not in refs:
-                continue
-            st, body = a.request("POST", f"/api/admin/v1/b2b/listings/{item['id']}/publish",
-                                 {"version": item["version"]}, {"Idempotency-Key": str(uuid.uuid4())}, check=False)
-            if 200 <= st < 300:
-                ok += 1
-            else:
-                failed += 1
-                reasons = ((body or {}).get("details") or {}).get("reasons") or []
-                why = ", ".join(x.get("text") or x.get("key") or "" for x in reasons if isinstance(x, dict))
-                print(f"  发布失败 {item['refNo']}：{st} {(body or {}).get('code') or ''} {why}".rstrip(), file=out)
+        drafts += [i for i in (r or {}).get("items") or [] if i["refNo"] in refs]
         if page * 100 >= (r or {}).get("total", 0):
             break
         page += 1
+    articles = []
     if has_kb:
         _, arts = a.request("GET", "/api/admin/v1/b2b/kb")
-        for art in arts or []:
-            code = art.get("code", "")
-            if not (code.startswith("site-") or code.startswith("faq-")):
-                continue
-            if (art.get("latest") or {}).get("status") != "DRAFT":
-                continue
-            st, body = a.request("POST", f"/api/admin/v1/b2b/kb/{art['id']}/publish", None,
-                                 {"Idempotency-Key": str(uuid.uuid4())}, check=False)
-            if 200 <= st < 300:
-                ok += 1
-            else:
-                failed += 1
-                print(f"  发布失败 {code}：{st} {(body or {}).get('code') or ''}".rstrip(), file=out)
-    print(f"发布：成功 {ok}，失败 {failed}", file=out)
+        articles = [x for x in arts or []
+                    if (x.get("code", "").startswith(("site-", "faq-"))) and (x.get("latest") or {}).get("status") == "DRAFT"]
+    failed = ok = skipped = 0
+    for item in drafts:
+        if item["refNo"] in blocked:
+            skipped += 1
+            print(f"  跳过 {item['refNo']}：导入报告里有待补事项（后台改过或没导入成功）", file=out)
+            continue
+        st, body = a.request("POST", f"/api/admin/v1/b2b/listings/{item['id']}/publish",
+                             {"version": item["version"]}, {"Idempotency-Key": str(uuid.uuid4())}, check=False)
+        if 200 <= st < 300:
+            ok += 1
+        else:
+            failed += 1
+            reasons = ((body or {}).get("details") or {}).get("reasons") or []
+            why = ", ".join(x.get("text") or x.get("key") or "" for x in reasons if isinstance(x, dict))
+            print(f"  发布失败 {item['refNo']}：{st} {(body or {}).get('code') or ''} {why}".rstrip(), file=out)
+    for art in articles:
+        code = art["code"]
+        if code in blocked:
+            skipped += 1
+            print(f"  跳过 {code}：导入报告里有待补事项（后台改过或没导入成功）", file=out)
+            continue
+        st, body = a.request("POST", f"/api/admin/v1/b2b/kb/{art['id']}/publish", None,
+                             {"Idempotency-Key": str(uuid.uuid4())}, check=False)
+        if 200 <= st < 300:
+            ok += 1
+        else:
+            failed += 1
+            print(f"  发布失败 {code}：{st} {(body or {}).get('code') or ''}".rstrip(), file=out)
+    print(f"发布：成功 {ok}，失败 {failed}，跳过 {skipped}", file=out)
     return failed
 
 
@@ -356,6 +390,8 @@ def main(argv=None, env=None, out=None) -> int:
     except ConfigError as e:
         print(f"参数错误：{e}", file=sys.stderr)
         return 2
+    if base.startswith("http://") and urllib.parse.urlparse(base).hostname not in ("localhost", "127.0.0.1", "::1"):
+        print("警告：管理后台地址不是 https 也不是本机，管理员凭据与会话将以明文传输", file=sys.stderr)
     ctx = ssl.create_default_context(cafile=env["B2B_IMPORT_CA_FILE"]) if env.get("B2B_IMPORT_CA_FILE") else None
     a = Admin(base, ctx)
     print(("预演" if args.dry_run else "导入") + f"：{len(req['products'])} 个商品，{len(req['categories'])} 个类目", file=out)
@@ -368,7 +404,7 @@ def main(argv=None, env=None, out=None) -> int:
         print_report(rep, out)
         failed = 0
         if args.publish:
-            failed = publish_imported(a, req, "tradeInfo" in req, out)
+            failed = publish_imported(a, req, "tradeInfo" in req, rep, out)
     except ConfigError as e:
         print(f"参数错误：{e}", file=sys.stderr)
         return 2

@@ -653,35 +653,44 @@ class B2bAdminHttpIntegrationTest {
     }
 
     @Test
-    void importInputIsBounded() throws Exception {
+    void importPerProductLimitsAreTodosAndOnlyAntiDosCeilingsAre400() throws Exception {
+        // 单个商品的问题（缺 id / page / ref、标题过长）进待补清单，整批照常 200
+        List<Map<String, Object>> products = new ArrayList<>();
+        products.add(Map.of("id", "p", "page", "product-x.html", "ref", "r", "titleEn", "x".repeat(501)));
+        products.add(Map.of("titleEn", "No id page or ref"));
+        JsonNode r = body(lead.send(
+                "POST",
+                B2B + "/import?dryRun=true",
+                json.writeValueAsString(Map.of(
+                        "categories",
+                        List.of(Map.of(
+                                "id", "limits-" + uid(),
+                                "sort", 1,
+                                "labelEn", "Limits",
+                                "labelZh", "限制",
+                                "introEn", "Intro",
+                                "introZh", "简介",
+                                "items", List.of("p"))),
+                        "products",
+                        products))));
+        assertThat(r.get("created").asInt()).isZero();
+        JsonNode todos = r.get("todos");
+        List<String> codes = new ArrayList<>();
+        todos.forEach(t -> codes.add(t.get("code").asString()));
+        assertThat(codes).contains("TITLE_INVALID", "ID_MISSING");
+        todos.forEach(t -> assertThat(t.get("note").asString())
+                .isNotBlank()
+                .isNotEqualTo(t.get("code").asString()));
+        // 只有宽松的防滥用上限才是 400
         List<Map<String, Object>> many = new ArrayList<>();
-        for (int i = 0; i < 301; i++) {
-            many.add(Map.of("id", "p" + i, "page", "product-x.html", "ref", "r" + i));
+        for (int i = 0; i < 1001; i++) {
+            many.add(Map.of("id", "p" + i));
         }
         assertError(
                 lead.send(
                         "POST",
                         B2B + "/import?dryRun=true",
                         json.writeValueAsString(Map.of("categories", List.of(), "products", many))),
-                400,
-                "COMMON_INVALID_ARGUMENT");
-        assertError(
-                lead.send(
-                        "POST",
-                        B2B + "/import?dryRun=true",
-                        json.writeValueAsString(Map.of(
-                                "categories",
-                                List.of(),
-                                "products",
-                                List.of(Map.of(
-                                        "id",
-                                        "p",
-                                        "page",
-                                        "product-x.html",
-                                        "ref",
-                                        "r",
-                                        "titleEn",
-                                        "x".repeat(501)))))),
                 400,
                 "COMMON_INVALID_ARGUMENT");
         assertError(

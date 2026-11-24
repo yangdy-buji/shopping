@@ -9939,10 +9939,10 @@ export interface components {
             cover?: components["schemas"]["B2bImportImage"];
             coverAltEn?: string;
             coverAltZh?: string;
-            id: string;
+            id?: string;
             introEn?: string;
             introZh?: string;
-            items: string[];
+            items?: string[];
             labelEn?: string;
             labelZh?: string;
             /** Format: int32 */
@@ -9957,8 +9957,8 @@ export interface components {
             updated?: number;
         };
         B2bImportImage: {
-            key: string;
-            sha256: string;
+            key?: string;
+            sha256?: string;
         };
         B2bImportKnownImages: {
             keys?: {
@@ -9979,11 +9979,11 @@ export interface components {
             descZh?: string;
             highlightsEn?: string[];
             highlightsZh?: string[];
-            id: string;
+            id?: string;
             image?: string;
             images?: components["schemas"]["B2bImportImage"][];
-            page: string;
-            ref: string;
+            page?: string;
+            ref?: string;
             shortEn?: string;
             shortZh?: string;
             specsEn?: string[][];
@@ -10007,11 +10007,12 @@ export interface components {
             updated?: number;
         };
         B2bImportRequest: {
-            categories: components["schemas"]["B2bImportCategory"][];
-            products: components["schemas"]["B2bImportProduct"][];
+            categories?: components["schemas"]["B2bImportCategory"][];
+            products?: components["schemas"]["B2bImportProduct"][];
             tradeInfo?: components["schemas"]["B2bImportTradeInfo"];
         };
         B2bImportTodo: {
+            code?: string;
             field?: string;
             note?: string;
             refNo?: string;

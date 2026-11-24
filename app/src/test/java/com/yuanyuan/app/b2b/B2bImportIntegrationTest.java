@@ -212,6 +212,10 @@ class B2bImportIntegrationTest {
             assertThat(t.refNo()).isEqualTo(s.ref(2));
             assertThat(t.field()).isEqualTo("specs");
         });
+        assertThat(r.todos()).anySatisfy(t -> {
+            assertThat(t.code()).isEqualTo("SPECS_ROWS_MISMATCH");
+            assertThat(t.args()).containsExactly("5", "4");
+        });
         assertThat(listingExists(s.ref(2))).isFalse();
         assertThat(listingExists(s.ref(1))).isTrue();
         assertThat(listingExists(s.ref(3))).isTrue();
@@ -451,6 +455,53 @@ class B2bImportIntegrationTest {
                 .isEqualTo(2);
     }
 
+    @Test
+    void parallelImportsCreateOneRootAndOneLeafPerCategory() throws Exception {
+        Sample s = sample(false);
+        ImportRequest req = s.request();
+        java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            List<java.util.concurrent.Future<ImportReport>> runs = new java.util.ArrayList<>();
+            for (int i = 0; i < 2; i++) {
+                runs.add(pool.submit(() -> {
+                    go.await();
+                    return importer.importCatalog(req, real(), OP);
+                }));
+            }
+            go.countDown();
+            for (var f : runs) {
+                f.get(60, java.util.concurrent.TimeUnit.SECONDS);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        List<CategoryNode> tree = catalog.getCategoryTree();
+        assertThat(tree.stream().filter(n -> n.parentId() == 0 && n.name().equals("B2B 贸易")))
+                .hasSize(1);
+        for (int i = 0; i < 2; i++) {
+            String label = s.categoryLabel(i);
+            assertThat(count(tree, label)).as(label).isEqualTo(1);
+        }
+        // 每个商品只有一条展示内容；再跑一次全部没变
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM b2b_listing WHERE ref_no LIKE ?")
+                        .param("T6" + s.uid() + "-%")
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(3);
+        ImportReport again = importer.importCatalog(req, real(), OP);
+        assertThat(again.created()).isZero();
+        assertThat(again.unchanged()).isEqualTo(3);
+    }
+
+    static long count(List<CategoryNode> tree, String name) {
+        long n = 0;
+        for (CategoryNode c : tree) {
+            n += (c.name().equals(name) ? 1 : 0) + count(c.children() == null ? List.of() : c.children(), name);
+        }
+        return n;
+    }
+
     // ---------------------------------------------------------------- 真实数据（环境变量给路径，不入库）
 
     /**
@@ -534,7 +585,8 @@ class B2bImportIntegrationTest {
                         .append("] ")
                         .append(t.refNo())
                         .append("：")
-                        .append(t.note())
+                        .append(t.code())
+                        .append(t.args())
                         .append('\n'));
     }
 

@@ -104,6 +104,13 @@ public interface ListingImportApi {
     /**
      * @param refNo 商品参考编号、类目 slug 或知识库文章编码
      * @param field 出问题的部分：specs、content、images、slug、category、backendCategory、manual、kb 等
+     * @param code 稳定的事项编码（资源 key 为 {@code B2B_IMPORT_TODO.<code>}，中英文文案在 common-core 的 i18n 资源里，由后台接口按请求语言解析）
+     * @param args 文案参数（按 {0}、{1}… 顺序）
      */
-    record ImportTodo(String refNo, String field, String note) {}
+    record ImportTodo(String refNo, String field, String code, List<String> args) {
+
+        public ImportTodo {
+            args = args == null ? List.of() : List.copyOf(args);
+        }
+    }
 }

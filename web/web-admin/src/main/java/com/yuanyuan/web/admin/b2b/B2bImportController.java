@@ -54,7 +54,7 @@ class B2bImportController {
         long op = support.operator(http);
         ImportOptions options = new ImportOptions(dryRun, overwriteManual);
         if (dryRun) {
-            return B2bImportReport.of(importer.importCatalog(req.toApi(), options, op));
+            return B2bImportReport.of(importer.importCatalog(req.toApi(), options, op), support);
         }
         // 请求体之外的参数（覆盖人工改动）也要进幂等指纹：同一个 Key 换了参数不能拿到上一次的结果
         return idempotency.run(
@@ -77,7 +77,7 @@ class B2bImportController {
                                     "todos", r.todos().size(),
                                     "overwriteManual", overwriteManual),
                             () -> {});
-                    return B2bImportReport.of(r);
+                    return B2bImportReport.of(r, support);
                 });
     }
 

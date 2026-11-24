@@ -3,6 +3,7 @@
 预演不上传不写库、图片按内容去重与重跑跳过、凭据与地址不出现在输出里、缺环境变量退出码 2、--publish 只发布导入的草稿。"""
 from __future__ import annotations
 
+import base64
 import contextlib
 import hashlib
 import importlib.util
@@ -21,7 +22,8 @@ isc = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(isc)
 
 PASSWORD = "Sup3r-Secret-Pw"
-TOTP_SECRET = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+# RFC 6238 的测试密钥 "12345678901234567890"，运行时生成，避免字面量被密钥扫描误报
+TOTP_SECRET = base64.b32encode(b"1234567890" * 2).decode()
 EMAIL = "importer@example.test"
 
 
@@ -82,6 +84,8 @@ class Fake:
                    {"id": "22", "code": "unrelated", "latest": {"status": "DRAFT"}},
                    {"id": "23", "code": "faq-1", "latest": {"status": "PUBLISHED"}}]
         self.published: list[str] = []
+        self.todos: list[dict] = []
+        self.put_failures = 0   # 前 N 次 PUT 返回 503
         self.fail_publish: set[str] = set()
         self.login_ok = True
         self.n = 0
@@ -110,7 +114,9 @@ class Fake:
                 if u.path == "/api/admin/v1/session":
                     return self._send(200, {}, {"Set-Cookie": "XSRF-TOKEN=tok; Path=/"})
                 if u.path == "/api/admin/v1/b2b/listings":
-                    return self._send(200, {"items": outer.drafts, "total": len(outer.drafts), "page": 1, "size": 100})
+                    page = int(parse_qs(u.query).get("page", ["1"])[0])
+                    rows = outer.drafts[(page - 1) * 100: page * 100]
+                    return self._send(200, {"items": rows, "total": len(outer.drafts), "page": page, "size": 100})
                 if u.path == "/api/admin/v1/b2b/kb":
                     return self._send(200, outer.kb)
                 self._send(404, {})
@@ -118,6 +124,9 @@ class Fake:
             def do_PUT(self):
                 data = self._body()
                 outer.calls.append(("PUT", self.path, b""))
+                if outer.put_failures > 0:
+                    outer.put_failures -= 1
+                    return self._send(503, {})
                 outer.uploads.append(hashlib.sha256(data).hexdigest())
                 self._send(200, {})
 
@@ -149,7 +158,7 @@ class Fake:
                             if "cover" in c:
                                 outer.known[c["cover"]["sha256"]] = c["cover"]["key"]
                     return self._send(200, {"created": len(body["products"]), "updated": 0, "unchanged": 0,
-                                            "todos": [{"refNo": "VS-2", "field": "specs", "note": "demo todo"}],
+                                            "todos": outer.todos,
                                             "categories": {"created": 1, "updated": 0, "unchanged": 0},
                                             "kb": {"created": 5, "updated": 0, "unchanged": 0}})
                 if u.path.endswith("/publish"):
@@ -158,6 +167,7 @@ class Fake:
                         return self._send(422, {"code": "B2B_LISTING_NOT_PUBLISHABLE",
                                                 "details": {"reasons": [{"key": "k", "text": "缺图片"}]}})
                     outer.published.append(pid)
+                    outer.drafts[:] = [d for d in outer.drafts if d["id"] != pid]
                     return self._send(200, {})
                 self._send(404, {})
 
@@ -292,7 +302,6 @@ class DryRunTest(Base):
         self.assertEqual(len(keys), 4)
         self.assertTrue(all(k.startswith("product/b2b-import/dry-run/") for k in keys))
         self.assertIn("预演", out)
-        self.assertIn("demo todo", out)
         self.assertIn("知识库：新建 5", out)
 
     def test_dry_run_with_publish_is_refused(self):
@@ -338,6 +347,48 @@ class ImagesTest(Base):
         self.assertEqual(code, 0)
         self.assertIn("VS-2：缺图 twoimg-4-1000.webp", out)
         self.assertEqual(len(self.fake.import_bodies[0]["products"][1]["images"]), 3)
+
+
+class RetryTest(Base):
+    def setUp(self):
+        super().setUp()
+        self._sleep = isc.RETRY_SLEEP
+        isc.RETRY_SLEEP = 0
+        self.addCleanup(lambda: setattr(isc, "RETRY_SLEEP", self._sleep))
+
+    def test_upload_retries_on_5xx_then_succeeds(self):
+        self.fake.put_failures = 2
+        code, out, _ = self.run_main()
+        self.assertEqual(code, 0)
+        self.assertEqual(len(self.fake.uploads), 7)
+        self.assertEqual(len(self.fake.paths("PUT")), 9)
+
+    def test_upload_gives_up_after_three_attempts(self):
+        self.fake.put_failures = 99
+        code, _, err = self.run_main()
+        self.assertEqual(code, 1)
+        self.assertEqual(len(self.fake.paths("PUT")), 3)
+        self.assertEqual(self.fake.import_bodies, [])
+
+    def test_client_errors_are_not_retried(self):
+        calls = []
+
+        def boom():
+            calls.append(1)
+            raise isc.ImportFailed("bad", retryable=False)
+
+        with self.assertRaises(isc.ImportFailed):
+            isc.retrying(boom)
+        self.assertEqual(len(calls), 1)
+
+    def test_plain_http_to_a_remote_host_warns(self):
+        code, out, err = self.run_main(env=self.fake.env(B2B_IMPORT_BASE_URL="http://admin.example.invalid"))
+        self.assertIn("警告", err)
+        self.assertNotIn("admin.example.invalid", out + err)
+
+    def test_local_http_does_not_warn(self):
+        code, out, err = self.run_main()
+        self.assertNotIn("警告", err)
 
 
 class SecretsTest(Base):
@@ -392,13 +443,38 @@ class SecretsTest(Base):
 
 
 class PublishTest(Base):
+    def test_todos_are_printed_with_code_and_text(self):
+        self.fake.todos = [{"refNo": "VS-2", "field": "specs", "code": "SPECS_ROWS_MISMATCH", "note": "规格行数不一致"}]
+        code, out, _ = self.run_main("--dry-run")
+        self.assertIn("[specs] VS-2 SPECS_ROWS_MISMATCH：规格行数不一致", out)
+
+    def test_items_with_manual_or_failed_todos_are_skipped_and_reported(self):
+        self.fake.todos = [{"refNo": "VS-2", "field": "manual", "code": "MANUAL_LISTING", "note": "x"},
+                           {"refNo": "site-note", "field": "manual", "code": "MANUAL_KB", "note": "x"},
+                           {"refNo": "VS-1", "field": "backendCategory", "code": "BACKEND_CREATED", "note": "x"}]
+        code, out, _ = self.run_main("--publish")
+        self.assertEqual(code, 0)
+        self.assertEqual(sorted(self.fake.published), ["11"])
+        self.assertIn("跳过 VS-2", out)
+        self.assertIn("跳过 site-note", out)
+        self.assertIn("发布：成功 1，失败 0，跳过 2", out)
+
+    def test_all_draft_pages_are_collected_before_publishing(self):
+        self.fake.drafts = [{"id": str(1000 + i), "version": 0, "refNo": f"X{i}"} for i in range(150)] + \
+            [{"id": "11", "version": 0, "refNo": "VS-1"}, {"id": "12", "version": 2, "refNo": "VS-2"}]
+        self.fake.kb = []
+        code, out, _ = self.run_main("--publish")
+        self.assertEqual(code, 0)
+        # VS-1 / VS-2 在第 2 页：边翻页边发布会因为第 1 页条目移出列表而漏掉
+        self.assertEqual(sorted(self.fake.published), ["11", "12"])
+
     def test_publish_only_imported_drafts_through_the_normal_endpoints(self):
         code, out, _ = self.run_main("--publish")
         self.assertEqual(code, 0)
         self.assertEqual(sorted(self.fake.published), ["11", "12", "21"])  # 商品 VS-1 / VS-2 与 site-note；不含 OTHER、unrelated、已发布的 faq-1
         bodies = {p: json.loads(b) for m, p, b in self.fake.calls if p.endswith("/publish") and b}
         self.assertEqual(bodies["/api/admin/v1/b2b/listings/12/publish"], {"version": 2})
-        self.assertIn("发布：成功 3，失败 0", out)
+        self.assertIn("发布：成功 3，失败 0，跳过 0", out)
 
     def test_not_publishable_is_reported_and_exit_code_is_1(self):
         self.fake.fail_publish = {"12"}

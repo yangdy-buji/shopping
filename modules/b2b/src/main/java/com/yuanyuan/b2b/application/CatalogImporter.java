@@ -67,12 +67,13 @@ class CatalogImporter implements ListingImportApi {
     static final String B2B_ROOT = "B2B 贸易";
     static final String PAGE_PREFIX = "product-";
     static final String PAGE_SUFFIX = ".html";
-    static final int MAX_CATEGORIES = 50;
-    static final int MAX_PRODUCTS = 300;
+    static final int MAX_CATEGORIES = 200;
+    static final int MAX_PRODUCTS = 1000;
     static final int MAX_FAQ = 100;
     static final int MAX_SLUG = 80;
     static final int MAX_REF = 32;
     static final int MAX_TEXT = 255;
+    private static final java.util.regex.Pattern SHA256 = java.util.regex.Pattern.compile("[0-9a-f]{64}");
 
     /** 站点知识库文章的标题与排序：与站点自带的快照生成脚本（scripts/make-fixture.mjs）一致，栏目名不在 trade_info 里。 */
     private static final Bilingual NOTE_TITLE = new Bilingual("Product page note", "商品页说明");
@@ -175,8 +176,8 @@ class CatalogImporter implements ListingImportApi {
                     new ImportCounts(kbCreated, kbUpdated, kbUnchanged));
         }
 
-        void todo(String ref, String field, String note) {
-            todos.add(new ImportTodo(ref, field, note));
+        void todo(String ref, String field, String code, String... args) {
+            todos.add(new ImportTodo(ref, field, code, List.of(args)));
         }
 
         // ---------------------------------------------------------- 类目与商品
@@ -185,9 +186,9 @@ class CatalogImporter implements ListingImportApi {
             Map<String, ImportProduct> byId = new LinkedHashMap<>();
             for (ImportProduct p : prods) {
                 if (p == null || blank(p.id())) {
-                    todo(p == null ? "" : nz(p.ref()), "id", "商品缺少站点 id，没有导入");
+                    todo(p == null ? "" : nz(p.ref()), "id", "ID_MISSING");
                 } else if (byId.putIfAbsent(p.id(), p) != null) {
-                    todo(nz(p.ref()), "id", "站点商品 id " + p.id() + " 重复，没有导入");
+                    todo(nz(p.ref()), "id", "ID_DUPLICATE", p.id());
                 }
             }
             Map<String, B2bCategoryView> existing = new HashMap<>();
@@ -196,14 +197,14 @@ class CatalogImporter implements ListingImportApi {
             Set<String> seenCategories = new HashSet<>();
             for (ImportCategory c : cats) {
                 if (c == null || blank(c.id()) || !seenCategories.add(c.id())) {
-                    todo(c == null ? "" : nz(c.id()), "category", "类目缺少 id 或重复，没有导入");
+                    todo(c == null ? "" : nz(c.id()), "category", "CATEGORY_ID_INVALID");
                     continue;
                 }
                 List<ImportProduct> members = new ArrayList<>();
                 for (String pid : list(c.items())) {
                     ImportProduct p = byId.get(pid);
                     if (p == null) {
-                        todo(c.id(), "category", "类目里的商品 " + pid + " 在站点商品里找不到");
+                        todo(c.id(), "category", "CATEGORY_ITEM_UNKNOWN", pid);
                     } else if (placed.add(pid)) {
                         members.add(p);
                     }
@@ -213,7 +214,7 @@ class CatalogImporter implements ListingImportApi {
                 for (ImportProduct p : members) {
                     sort++;
                     if (outcome == null) {
-                        todo(nz(p.ref()), "category", "所在类目 " + c.id() + " 没有导入，商品跳过");
+                        todo(nz(p.ref()), "category", "CATEGORY_SKIPPED", c.id());
                     } else {
                         importProduct(p, outcome, sort);
                     }
@@ -221,7 +222,7 @@ class CatalogImporter implements ListingImportApi {
             }
             for (ImportProduct p : byId.values()) {
                 if (!placed.contains(p.id())) {
-                    todo(nz(p.ref()), "category", "商品不在任何类目的 items 里，没有导入");
+                    todo(nz(p.ref()), "category", "PRODUCT_NO_CATEGORY");
                 }
             }
         }
@@ -233,7 +234,7 @@ class CatalogImporter implements ListingImportApi {
             Bilingual name = new Bilingual(strip(c.labelEn()), strip(c.labelZh()));
             Bilingual intro = new Bilingual(strip(c.introEn()), strip(c.introZh()));
             if (!SlugRules.isValid(c.id(), 64) || !name.complete() || !intro.complete()) {
-                todo(c.id(), "category", "类目 id 不合法或名称、简介缺中文或英文，没有导入");
+                todo(c.id(), "category", "CATEGORY_FIELDS_INVALID");
                 return null;
             }
             ImportImage cover = c.cover() != null && MediaKeys.valid(c.cover().key()) ? c.cover() : null;
@@ -248,7 +249,7 @@ class CatalogImporter implements ListingImportApi {
             }
             String coverKey = cover == null ? null : cover.key();
             if (coverKey == null) {
-                todo(c.id(), "images", "类目没有可用的封面图（站点类目图，或第一个商品的首图），发布前补");
+                todo(c.id(), "images", "CATEGORY_NO_COVER");
             }
             Bilingual given = new Bilingual(strip(c.coverAltEn()), strip(c.coverAltZh()));
             Bilingual coverAlt = coverKey == null ? null : (given.complete() && c.cover() != null ? given : name);
@@ -263,10 +264,10 @@ class CatalogImporter implements ListingImportApi {
                 }
                 return outcome;
             } catch (BizException e) {
-                todo(c.id(), "category", "类目导入失败：" + e.code());
+                todo(c.id(), "category", "FAILED", e.code());
             } catch (RuntimeException e) {
-                log.warn("导入类目 {} 失败", c.id(), e);
-                todo(c.id(), "error", "类目导入失败（内部错误，见日志）");
+                log.warn("import category {} failed", c.id(), e);
+                todo(c.id(), "error", "INTERNAL_ERROR");
             }
             return null;
         }
@@ -276,10 +277,7 @@ class CatalogImporter implements ListingImportApi {
             if (dry) {
                 catCreated++;
                 if (find(catalog.getCategoryTree(), leafNamed(name.en())).isEmpty()) {
-                    todo(
-                            c.id(),
-                            "backendCategory",
-                            "预演：没有叫「" + name.en() + "」的后台叶子类目，真跑时会在「" + B2B_ROOT + "」下新建（无合规标记，零售前补）");
+                    todo(c.id(), "backendCategory", "BACKEND_WOULD_CREATE", name.en(), B2B_ROOT);
                 }
                 return new CategoryOutcome(-1, null, name.en(), c.sort());
             }
@@ -300,7 +298,7 @@ class CatalogImporter implements ListingImportApi {
             });
             catCreated++;
             if (createdLeaf[0]) {
-                todo(c.id(), "backendCategory", "已在「" + B2B_ROOT + "」下新建后台叶子类目「" + name.en() + "」（无合规标记与税码，零售前补）");
+                todo(c.id(), "backendCategory", "BACKEND_CREATED", name.en(), B2B_ROOT);
             }
             return new CategoryOutcome(ids[0], ids[1], name.en(), c.sort());
         }
@@ -326,7 +324,7 @@ class CatalogImporter implements ListingImportApi {
                 return outcome;
             }
             if (!current.equals(recorded) && !overwrite) {
-                todo(slug, "manual", "类目在后台被改过（与上次导入的内容不同），没有覆盖；确认后可选“覆盖人工改动”重导");
+                todo(slug, "manual", "MANUAL_CATEGORY");
                 return outcome;
             }
             if (!dry) {
@@ -342,6 +340,8 @@ class CatalogImporter implements ListingImportApi {
 
         /** 现有同名叶子类目优先复用；没有就在根「B2B 贸易」（没有则先建）下建叶子，无合规标记。须在事务内。 */
         long ensureLeaf(String name, int sort, boolean[] created) {
+            // 后台类目名没有唯一键：先锁住哨兵行（事务内第一件事），把“查树再建”串行化，并发的两次导入只会建一份根与叶子
+            items.lockCategoryTree(now());
             List<CategoryNode> tree = catalog.getCategoryTree();
             Optional<CategoryNode> reuse = find(tree, leafNamed(name));
             if (reuse.isPresent()) {
@@ -368,7 +368,7 @@ class CatalogImporter implements ListingImportApi {
                 return;
             }
             if (!seenRefs.add(ref) || !seenSlugs.add(prep.slug())) {
-                todo(ref, "slug", "参考编号或 slug 在站点商品里重复，没有导入");
+                todo(ref, "slug", "DUPLICATE_REF_OR_SLUG");
                 return;
             }
             try {
@@ -376,7 +376,7 @@ class CatalogImporter implements ListingImportApi {
                 Optional<Long> existingId = listingRepo.findIdByRef(ref);
                 if (existingId.isEmpty()) {
                     if (listingRepo.findIdBySlug(prep.slug()).isPresent()) {
-                        todo(ref, "slug", "slug " + prep.slug() + " 已被别的商品占用，没有导入");
+                        todo(ref, "slug", "SLUG_TAKEN", prep.slug());
                         return;
                     }
                     if (!dry) {
@@ -418,7 +418,7 @@ class CatalogImporter implements ListingImportApi {
                     return;
                 }
                 if (!current.equals(recorded) && !overwrite) {
-                    todo(ref, "manual", "商品在后台被改过（与上次导入的内容不同），没有覆盖；确认后可选“覆盖人工改动”重导");
+                    todo(ref, "manual", "MANUAL_LISTING");
                     return;
                 }
                 if (!dry) {
@@ -441,10 +441,10 @@ class CatalogImporter implements ListingImportApi {
                 }
                 updated++;
             } catch (BizException e) {
-                todo(ref, fieldOf(e), "导入失败：" + e.code());
+                todo(ref, fieldOf(e), "FAILED", e.code());
             } catch (RuntimeException e) {
-                log.warn("导入商品 {} 失败", ref, e);
-                todo(ref, "error", "导入失败（内部错误，见日志）");
+                log.warn("import listing {} failed", ref, e);
+                todo(ref, "error", "INTERNAL_ERROR");
             }
         }
 
@@ -455,7 +455,7 @@ class CatalogImporter implements ListingImportApi {
 
         /** 记下“这个内容哈希已经上传为这个对象键”，重跑时脚本据此跳过上传。 */
         void recordImage(ImportImage i) {
-            if (i != null && !blank(i.sha256()) && MediaKeys.valid(i.key())) {
+            if (i != null && i.sha256() != null && SHA256.matcher(i.sha256()).matches() && MediaKeys.valid(i.key())) {
                 items.upsert(
                         ImportItemRepository.IMAGE,
                         i.sha256().strip(),
@@ -468,7 +468,7 @@ class CatalogImporter implements ListingImportApi {
         /** 站点商品 → 展示内容的字段映射与不依赖库的校验；不合格返回 null（已记待补）。 */
         Prepared prepare(ImportProduct p, String ref) {
             if (ref.isEmpty() || ref.length() > MAX_REF) {
-                todo(ref, "ref", "参考编号为空或超过 " + MAX_REF + " 个字符，没有导入");
+                todo(ref, "ref", "REF_INVALID", String.valueOf(MAX_REF));
                 return null;
             }
             String page = nz(p.page()).strip();
@@ -476,14 +476,11 @@ class CatalogImporter implements ListingImportApi {
                     ? page.substring(PAGE_PREFIX.length(), page.length() - PAGE_SUFFIX.length())
                     : "";
             if (!SlugRules.isValid(slug, MAX_SLUG) || SnapshotRules.RESERVED_LISTING_SLUGS.contains(slug)) {
-                todo(
-                        ref,
-                        "slug",
-                        "页面名 " + page + " 去掉 product- 与 .html 后不是合法的 slug（小写字母、数字与连字符，最长 " + MAX_SLUG + "），没有导入");
+                todo(ref, "slug", "SLUG_INVALID", page, String.valueOf(MAX_SLUG));
                 return null;
             }
             if (blank(p.titleEn()) || strip(p.titleEn()).length() > MAX_TEXT) {
-                todo(ref, "title", "英文标题为空或过长，没有导入");
+                todo(ref, "title", "TITLE_INVALID", String.valueOf(MAX_TEXT));
                 return null;
             }
             List<SpecRow> specs = specs(p, ref);
@@ -514,14 +511,14 @@ class CatalogImporter implements ListingImportApi {
             if (!content.title().complete()
                     || !content.shortText().complete()
                     || !content.description().complete()) {
-                todo(ref, "content", "标题、简介或描述缺中文或英文：已导入为草稿，发布前补");
+                todo(ref, "content", "CONTENT_INCOMPLETE");
             }
             List<String> hits = BlockedTerms.hits(settings.blockedTerms(), ListingPublishPolicy.texts(content, media));
             if (!hits.isEmpty()) {
-                todo(ref, "content", "内容命中违禁词 " + hits + "：已导入为草稿，发布前须改掉");
+                todo(ref, "content", "CONTENT_BLOCKED", String.join(", ", hits));
             }
             if (media.isEmpty()) {
-                todo(ref, "images", "没有图片：已导入为草稿，发布前补");
+                todo(ref, "images", "NO_IMAGES");
             }
             return new Prepared(slug, content, media);
         }
@@ -530,7 +527,7 @@ class CatalogImporter implements ListingImportApi {
             List<List<String>> en = list(p.specsEn());
             List<List<String>> zh = list(p.specsZh());
             if (en.size() != zh.size()) {
-                todo(ref, "specs", "规格行数中英文不一致（en " + en.size() + "，zh " + zh.size() + "），没有导入");
+                todo(ref, "specs", "SPECS_ROWS_MISMATCH", String.valueOf(en.size()), String.valueOf(zh.size()));
                 return null;
             }
             List<SpecRow> out = new ArrayList<>();
@@ -538,13 +535,13 @@ class CatalogImporter implements ListingImportApi {
                 List<String> e = list(en.get(i));
                 List<String> z = list(zh.get(i));
                 if (e.size() != 2 || z.size() != 2) {
-                    todo(ref, "specs", "第 " + (i + 1) + " 行规格不是 [名称, 取值]，没有导入");
+                    todo(ref, "specs", "SPECS_ROW_SHAPE", String.valueOf(i + 1));
                     return null;
                 }
                 Bilingual name = new Bilingual(e.get(0), z.get(0));
                 Bilingual value = new Bilingual(e.get(1), z.get(1));
                 if (!name.complete() || !value.complete()) {
-                    todo(ref, "specs", "第 " + (i + 1) + " 行规格的名称或取值缺中文或英文，没有导入");
+                    todo(ref, "specs", "SPECS_ROW_INCOMPLETE", String.valueOf(i + 1));
                     return null;
                 }
                 out.add(new SpecRow(name, value));
@@ -555,15 +552,18 @@ class CatalogImporter implements ListingImportApi {
         List<MediaItem> media(ImportProduct p, String ref) {
             List<ImportImage> images = list(p.images());
             if (images.size() > ListingPublishPolicy.MAX_IMAGES) {
-                todo(ref, "images", "图片超过 " + ListingPublishPolicy.MAX_IMAGES + " 张，没有导入");
+                todo(ref, "images", "IMAGES_TOO_MANY", String.valueOf(ListingPublishPolicy.MAX_IMAGES));
                 return null;
             }
             List<MediaItem> out = new ArrayList<>();
             int n = 0;
             for (ImportImage i : images) {
                 n++;
-                if (i == null || !MediaKeys.valid(i.key())) {
-                    todo(ref, "images", "第 " + n + " 张图片的对象键不合法（须在公开前缀下的 jpg / png / webp），没有导入");
+                if (i == null
+                        || !MediaKeys.valid(i.key())
+                        || i.sha256() == null
+                        || !SHA256.matcher(i.sha256()).matches()) {
+                    todo(ref, "images", "IMAGE_KEY_INVALID", String.valueOf(n));
                     return null;
                 }
                 // 与站点页面一致：每张图的替代文本就是商品标题
@@ -588,14 +588,17 @@ class CatalogImporter implements ListingImportApi {
                 todo(
                         "faq",
                         "kb",
-                        "常见问题的中英文条数不一致（en " + faqEn.size() + "，zh " + faqZh.size() + "）或超过 " + MAX_FAQ + " 条，没有导入");
+                        "FAQ_COUNT",
+                        String.valueOf(faqEn.size()),
+                        String.valueOf(faqZh.size()),
+                        String.valueOf(MAX_FAQ));
             } else {
                 for (int i = 0; i < faqEn.size(); i++) {
                     List<String> e = list(faqEn.get(i));
                     List<String> z = list(faqZh.get(i));
                     String code = "faq-" + (i + 1);
                     if (e.size() != 2 || z.size() != 2) {
-                        todo(code, "kb", "常见问题不是 [问, 答]，没有导入");
+                        todo(code, "kb", "FAQ_SHAPE");
                         continue;
                     }
                     addKb(
@@ -633,7 +636,7 @@ class CatalogImporter implements ListingImportApi {
                             d.body().en(),
                             d.body().zh()));
             if (!hits.isEmpty()) {
-                todo(d.code(), "kb", "内容命中违禁词 " + hits + "，没有导入");
+                todo(d.code(), "kb", "KB_BLOCKED", String.join(", ", hits));
                 return;
             }
             String hash = kbHash(d.category(), d.sort(), d.title(), d.body());
@@ -658,7 +661,7 @@ class CatalogImporter implements ListingImportApi {
                     return;
                 }
                 if (!current.equals(recorded) && !overwrite) {
-                    todo(d.code(), "manual", "知识库文章在后台被改过（与上次导入的内容不同），没有覆盖");
+                    todo(d.code(), "manual", "MANUAL_KB");
                     return;
                 }
                 kbUpdated++;
@@ -670,10 +673,10 @@ class CatalogImporter implements ListingImportApi {
                     });
                 }
             } catch (BizException e) {
-                todo(d.code(), "kb", "导入失败：" + e.code());
+                todo(d.code(), "kb", "FAILED", e.code());
             } catch (RuntimeException e) {
-                log.warn("导入知识库文章 {} 失败", d.code(), e);
-                todo(d.code(), "error", "导入失败（内部错误，见日志）");
+                log.warn("import kb article {} failed", d.code(), e);
+                todo(d.code(), "error", "INTERNAL_ERROR");
             }
         }
 

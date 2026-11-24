@@ -41,6 +41,13 @@ public class ImportItemRepository {
                 .update();
     }
 
+    /**
+     * 锁住“后台类目树”哨兵行（写入即持有行锁到事务结束）：建后台类目前先调它，并发的导入在这里排队。须在事务内、先于读类目树。
+     */
+    public void lockCategoryTree(LocalDateTime now) {
+        upsert("LOCK", "category-tree", "0".repeat(64), null, now);
+    }
+
     /** 图片 sha256 → 对象键。 */
     public Map<String, String> images(Collection<String> sha256s) {
         Map<String, String> out = new HashMap<>();
