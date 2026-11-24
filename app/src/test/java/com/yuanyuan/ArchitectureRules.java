@@ -42,7 +42,8 @@ final class ArchitectureRules {
                         .as("web 模块不得直接访问任何模块的 domain 与 infrastructure"),
                 noClasses()
                         .that()
-                        .resideInAnyPackage(root + ".web.buyer..", root + ".web.admin..", root + ".web.open..")
+                        .resideInAnyPackage(
+                                root + ".web.buyer..", root + ".web.admin..", root + ".web.open..", root + ".web.b2b..")
                         .should()
                         .dependOnClassesThat()
                         .resideInAPackage(channel)
@@ -374,6 +375,7 @@ final class ArchitectureRules {
             "selection",
             "growth",
             "b2b",
+            "chat",
             "channel",
             "web");
 

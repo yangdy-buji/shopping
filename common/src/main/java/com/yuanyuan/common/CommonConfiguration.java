@@ -244,10 +244,17 @@ public class CommonConfiguration {
         FilterRegistrationBean<CsrfFilter> csrfFilter(
                 @Value("${shop.security.secure-cookies:true}") boolean secure,
                 ObjectProvider<ShopMessages> messages,
-                ObjectProvider<LocaleResolver> localeResolver) {
+                ObjectProvider<LocaleResolver> localeResolver,
+                @Value("${shop.b2b.allowed-origins:}") List<String> b2bOrigins,
+                @Value("${shop.env:local}") String env) {
             // 拒绝文案按 Accept-Language 本地化（提示文案 I18N 第二阶段 Y 组，变更 iteration-4 #274）
-            FilterRegistrationBean<CsrfFilter> bean = new FilterRegistrationBean<>(
-                    new CsrfFilter(secure, messages.getIfAvailable(), localeResolver.getIfAvailable()));
+            FilterRegistrationBean<CsrfFilter> bean = new FilterRegistrationBean<>(new CsrfFilter(
+                    secure,
+                    messages.getIfAvailable(),
+                    localeResolver.getIfAvailable(),
+                    b2bOrigins,
+                    // 没配来源：本地与测试环境放行，正式环境拒绝 B2B 全部写请求
+                    !"prod".equals(env)));
             bean.addUrlPatterns("/api/*");
             // 在会话过滤器之后、业务之前；不依赖会话
             bean.setOrder(Ordered.HIGHEST_PRECEDENCE + 100);

@@ -20,6 +20,23 @@ class VelocityRulesTest {
         assertThat(VelocityRules.configKey(RiskScene.SIGN_UP)).isEqualTo("velocity.SIGN_UP");
     }
 
+    /** B2B 询盘：同 IP 10 分钟 5 次、24 小时 20 次；同邮箱（ACCOUNT 维度，未登录按邮箱）24 小时 10 次。 */
+    @Test
+    void b2bInquiryDefaultsUseTheTenMinuteWindow() {
+        assertThat(VelocityRules.DEFAULTS.get(RiskScene.B2B_INQUIRY))
+                .containsExactly(
+                        new Rule("IP", "10m", 5, null),
+                        new Rule("IP", "24h", 20, null),
+                        new Rule("ACCOUNT", "24h", 10, null));
+        Rule ten = VelocityRules.DEFAULTS.get(RiskScene.B2B_INQUIRY).getFirst();
+        assertThat(VelocityRules.verdict(ten, 5)).isNull();
+        assertThat(VelocityRules.verdict(ten, 6)).isEqualTo(RiskVerdict.CHALLENGE);
+        assertThat(VelocityRules.bucket(ten, 600_000L * 3 + 599_999)).isEqualTo(3);
+        assertThat(VelocityRules.secondsLeft(ten, 600_000L * 3 + 1_000)).isEqualTo(599);
+        assertThat(VelocityRules.parse(VelocityRules.toConfig(VelocityRules.DEFAULTS.get(RiskScene.B2B_INQUIRY))))
+                .isEqualTo(VelocityRules.DEFAULTS.get(RiskScene.B2B_INQUIRY));
+    }
+
     @Test
     void verdictUsesStrictlyGreaterThanThreshold() {
         Rule r = new Rule("IP", "1h", 2, 4);

@@ -208,6 +208,9 @@ x-backend: &backend
     B2B_SITE_S3_ACCESS_KEY: ${B2B_SITE_S3_ACCESS_KEY:-}
     B2B_SITE_S3_SECRET_KEY: ${B2B_SITE_S3_SECRET_KEY:-}
     B2B_SITE_URL: ${B2B_SITE_URL:-}
+    # B2B 站点接口 /api/b2b/**：边缘密钥（逗号分隔最多 2 把，每把至少 32 字符；为空一律 503）与允许写的站点来源（填站点地址，prod 必须配）
+    B2B_EDGE_KEYS: ${B2B_EDGE_KEYS:-}
+    B2B_ALLOWED_ORIGINS: ${B2B_ALLOWED_ORIGINS:-}
     # Cloudflare Pages deploy hook 地址，等同密钥
     SITE_DEPLOY_HOOK_VOYAGESEEK: ${SITE_DEPLOY_HOOK_VOYAGESEEK:-}
     # 运营告警邮箱（拒付、欺诈预警等运营通知）；dev / staging 发到 Mailpit 的占位地址，生产在 env 文件中配置

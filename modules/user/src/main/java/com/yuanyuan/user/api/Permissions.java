@@ -182,6 +182,21 @@ public final class Permissions {
     /** B2B 贸易站：知识库文章的编辑与发布（步 2、3 使用，权限点随步 1 预留）。 */
     public static final String B2B_KB = "b2b:kb";
 
+    /** B2B 贸易站：商机与询盘（自己负责的与未分派的；B2B 步 2，设计 22-B2B 贸易站 §5.3）。 */
+    public static final String B2B_OPPORTUNITY = "b2b:opportunity";
+
+    /** B2B 贸易站：全部商机与分派（主管，敏感：看得到所有人的客户）。 */
+    public static final String B2B_OPPORTUNITY_LEAD = "b2b:opportunity-lead";
+
+    /** B2B 贸易站：查看采购商联系方式明文（敏感）。 */
+    public static final String B2B_CONTACT = "b2b:contact";
+
+    /** 在线聊天：坐席接待（B2B 步 3，权限点随步 2 预留）。 */
+    public static final String CHAT_AGENT = "chat:agent";
+
+    /** 在线聊天：全部会话、话术与营业时间管理（敏感）。 */
+    public static final String CHAT_MANAGE = "chat:manage";
+
     /** 「待我处理」：处理 AI 准备好的动作（批准、修改后批准、驳回、撤销已生效的动作）（平台 SPI 计划 N2，变更 platform-spi #520–#539）。 */
     public static final String AGENT_INBOX = "agent:inbox";
 
@@ -259,6 +274,11 @@ public final class Permissions {
             new Definition(B2B_LISTING, "B2B 商品展示内容与类目", false),
             new Definition(B2B_PUBLISH, "B2B 站点发布与回滚", true),
             new Definition(B2B_KB, "B2B 知识库", false),
+            new Definition(B2B_OPPORTUNITY, "B2B 商机与询盘", false),
+            new Definition(B2B_OPPORTUNITY_LEAD, "B2B 全部商机与分派", true),
+            new Definition(B2B_CONTACT, "B2B 查看采购商联系方式", true),
+            new Definition(CHAT_AGENT, "聊天坐席", false),
+            new Definition(CHAT_MANAGE, "聊天管理", true),
             new Definition(AGENT_INBOX, "AI 待我处理", false),
             new Definition(AGENT_POLICY, "AI 自动化级别与总开关", true),
             new Definition(PAYMENT_DISPUTE, "拒付跟进", true),

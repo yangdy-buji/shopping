@@ -390,7 +390,7 @@ export type RiskVerdict = NonNullable<RiskDecisionItem["verdict"]>;
 /** 频率规则（risk_config velocity.{scene} 的 rules 元素）。 */
 export interface VelocityRule {
   dim: "IP" | "DEVICE" | "ACCOUNT" | "ADDRESS" | "CARD";
-  window: "1m" | "1h" | "24h";
+  window: "1m" | "10m" | "1h" | "24h";
   challengeAt?: number | null;
   blockAt?: number | null;
 }

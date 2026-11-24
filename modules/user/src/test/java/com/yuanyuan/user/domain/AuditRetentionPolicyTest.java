@@ -56,6 +56,11 @@ class AuditRetentionPolicyTest {
     }
 
     @Test
+    void chatActionsAreKeptOneYear() {
+        assertThat(AuditRetentionPolicy.classify("chat:session:takeover")).isEqualTo(RetentionClass.ONE_YEAR);
+    }
+
+    @Test
     void unknownActionsAreNotDeletedEarly() {
         assertThat(AuditRetentionPolicy.classify("brand-new:thing")).isEqualTo(RetentionClass.UNCLASSIFIED);
         assertThat(AuditRetentionPolicy.oneYear("brand-new:thing")).isFalse();

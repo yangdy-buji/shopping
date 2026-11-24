@@ -32,4 +32,14 @@ public final class Auth {
                 .filter(SessionPrincipal::isAdmin)
                 .orElseThrow(() -> new BizException(CommonError.COMMON_UNAUTHENTICATED));
     }
+
+    /** B2B 采购商联系人；没有会话或会话属于买家、员工时抛 COMMON_UNAUTHENTICATED。 */
+    public static SessionPrincipal b2bContact(HttpServletRequest request) {
+        return b2bContactOptional(request).orElseThrow(() -> new BizException(CommonError.COMMON_UNAUTHENTICATED));
+    }
+
+    /** 允许匿名的 B2B 接口（询盘、聊天）用：已登录的采购商联系人，否则为空。 */
+    public static Optional<SessionPrincipal> b2bContactOptional(HttpServletRequest request) {
+        return current(request).filter(SessionPrincipal::isB2bContact);
+    }
 }

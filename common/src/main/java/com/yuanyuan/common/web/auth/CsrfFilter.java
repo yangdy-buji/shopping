@@ -14,12 +14,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.springframework.http.ResponseCookie;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.LocaleResolver;
 
 /**
- * CSRF 双提交令牌（API 与鉴权规范 §7）：/api/buyer 与 /api/admin 的非安全方法要求请求头 X-XSRF-TOKEN 等于可读 Cookie XSRF-TOKEN。
+ * CSRF 双提交令牌（API 与鉴权规范 §7）：/api/buyer、/api/admin 与 /api/b2b 的非安全方法要求请求头 X-XSRF-TOKEN 等于可读 Cookie XSRF-TOKEN。
  * 没有该 Cookie 时在响应中下发（SameSite=Lax、非 HttpOnly，前端 api-client 读取后放进请求头）。
  * /open（API Key）与 /webhooks（渠道签名）不走会话，也不校验 CSRF。
  * OIDC 回调（/api/buyer/v1/auth/{provider}/callback）不校验：Apple 以跨站 form_post 回调，OAuth 的 state 校验即其 CSRF 防护。
@@ -29,6 +30,8 @@ import org.springframework.web.servlet.LocaleResolver;
  * 邮件一键退订（/api/buyer/v1/notifications/unsubscribe）不校验：RFC 8058 由邮箱服务商发 POST，不带 Cookie；凭签名令牌，只能退订，不依赖会话。
  * CSP 违规上报（/api/buyer/v1/csp-reports）不校验：浏览器按 report-uri 自动 POST，不带令牌头；接口只计数与写掩码日志，不读会话、不改数据。
  * 落地触点（/api/buyer/v1/analytics/touchpoints，平台 SPI K1）不校验：买家站 Next 服务端到后端的转发，不带 Cookie 会话；接口不读会话，按访客限频。
+ * B2B 贸易站（/api/b2b/，设计 22-B2B 贸易站 §8）没有任何豁免：匿名写（询盘、聊天）也要令牌；写请求另校验 Origin 在允许列表内
+ * （缺 Origin 或 Origin: null 一律拒绝），列表为空时只在非正式环境（SHOP_ENV 不是 prod）跳过 Origin 校验，正式环境拒绝全部写请求。
  * 校验失败时同样下发令牌 Cookie，前端重试一次即可（api-client 自动处理）。
  * 可被 CDN 缓存的公开导购接口（/api/buyer/v1/catalog/ 下的安全方法）与买家站运行时设置（/api/buyer/v1/site/，迭代 4 切片 4）
  * 不下发令牌：缓存的响应不能带 Set-Cookie（买家端前端架构 §2“CDN 缓存键不含 Cookie”）。
@@ -56,6 +59,9 @@ public class CsrfFilter extends OncePerRequestFilter {
     /** 落地触点（买家站服务端转发；与 web-buyer TouchpointController 同一路径）。 */
     static final String TOUCHPOINTS = "/api/buyer/v1/analytics/touchpoints";
 
+    /** B2B 贸易站接口前缀：令牌之外另校验 Origin。 */
+    public static final String B2B_PREFIX = "/api/b2b/";
+
     /** 公开、可缓存的导购接口前缀（首页楼层、类目树、搜索）。 */
     public static final String PUBLIC_CACHEABLE_PREFIX = "/api/buyer/v1/catalog/";
 
@@ -73,9 +79,14 @@ public class CsrfFilter extends OncePerRequestFilter {
     /** 资源缺失或未装配 ShopMessages 时的英文兜底（与资源逐字一致）。 */
     static final String REJECTED_MESSAGE = "Your session has expired. Please refresh the page and try again.";
 
+    /** Origin 不被允许时的文案 key（错误码本身）。 */
+    static final String ORIGIN_REJECTED_KEY = "COMMON_FORBIDDEN";
+
     private final boolean secureCookie;
     private final ShopMessages messages;
     private final LocaleResolver localeResolver;
+    private final Set<String> b2bOrigins;
+    private final boolean skipB2bOriginWhenEmpty;
 
     /** 不解析资源（单测）：固定英文文案。 */
     public CsrfFilter(boolean secureCookie) {
@@ -88,16 +99,34 @@ public class CsrfFilter extends OncePerRequestFilter {
      *     null 时为 en-US
      */
     public CsrfFilter(boolean secureCookie, ShopMessages messages, LocaleResolver localeResolver) {
+        this(secureCookie, messages, localeResolver, List.of(), false);
+    }
+
+    /**
+     * @param b2bOrigins 允许写 /api/b2b/ 的站点来源（scheme://host[:port]，是买家浏览器所在的站点，不是后端域名）
+     * @param skipB2bOriginWhenEmpty 列表为空时跳过 Origin 校验；只有非正式环境可以为 true
+     */
+    public CsrfFilter(
+            boolean secureCookie,
+            ShopMessages messages,
+            LocaleResolver localeResolver,
+            List<String> b2bOrigins,
+            boolean skipB2bOriginWhenEmpty) {
         this.secureCookie = secureCookie;
         this.messages = messages;
         this.localeResolver = localeResolver;
+        this.b2bOrigins = b2bOrigins.stream()
+                .map(CsrfFilter::normalizeOrigin)
+                .filter(o -> !o.isEmpty())
+                .collect(Collectors.toUnmodifiableSet());
+        this.skipB2bOriginWhenEmpty = skipB2bOriginWhenEmpty;
     }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         // 规范化路径：原始 URI 可用分号参数或百分号编码绕过前缀比较（见 RequestPaths）
         String p = RequestPaths.of(request);
-        return !(p.startsWith("/api/buyer/") || p.startsWith("/api/admin/"))
+        return !(p.startsWith("/api/buyer/") || p.startsWith("/api/admin/") || p.startsWith(B2B_PREFIX))
                 || ONE_CLICK_UNSUBSCRIBE.equals(p)
                 || CSP_REPORTS.equals(p)
                 || TOUCHPOINTS.equals(p)
@@ -111,15 +140,16 @@ public class CsrfFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String cookieToken = readCookie(request);
         if (!SAFE.contains(request.getMethod())) {
+            if (!originAllowed(request)) {
+                reject(response, rejectedBody(request, ORIGIN_REJECTED_KEY, "You don't have permission to do this."));
+                return;
+            }
             String header = request.getHeader(HEADER);
             if (cookieToken == null || !Hashes.constantTimeEquals(cookieToken, header)) {
                 if (cookieToken == null) {
                     issue(response);
                 }
-                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                response.setContentType("application/json");
-                response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-                response.getWriter().write(rejectedBody(request));
+                reject(response, rejectedBody(request));
                 return;
             }
         }
@@ -134,12 +164,44 @@ public class CsrfFilter extends OncePerRequestFilter {
         chain.doFilter(request, response);
     }
 
-    /** 错误体与全局异常处理器同形（code、message）；message 按请求 Locale 解析，缺失时回退英文。 */
+    /** 只管 /api/b2b/ 的写请求；其余区域一律 true。 */
+    private boolean originAllowed(HttpServletRequest request) {
+        if (!RequestPaths.of(request).startsWith(B2B_PREFIX)) {
+            return true;
+        }
+        if (b2bOrigins.isEmpty()) {
+            return skipB2bOriginWhenEmpty;
+        }
+        String origin = request.getHeader("Origin");
+        return origin != null && b2bOrigins.contains(origin.strip().toLowerCase(Locale.ROOT));
+    }
+
+    /** 配置项可能带末尾斜杠或大写主机；"null" 不是站点来源，配了也不算。 */
+    private static String normalizeOrigin(String configured) {
+        String o = configured == null ? "" : configured.strip().toLowerCase(Locale.ROOT);
+        while (o.endsWith("/")) {
+            o = o.substring(0, o.length() - 1);
+        }
+        return "null".equals(o) ? "" : o;
+    }
+
+    private static void reject(HttpServletResponse response, String body) throws IOException {
+        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+        response.setContentType("application/json");
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        response.getWriter().write(body);
+    }
+
     String rejectedBody(HttpServletRequest request) {
-        String message = REJECTED_MESSAGE;
+        return rejectedBody(request, REJECTED_KEY, REJECTED_MESSAGE);
+    }
+
+    /** 错误体与全局异常处理器同形（code、message）；message 按请求 Locale 解析，缺失时回退英文。 */
+    private String rejectedBody(HttpServletRequest request, String key, String fallback) {
+        String message = fallback;
         if (messages != null) {
             Locale locale = localeResolver == null ? Locale.US : localeResolver.resolveLocale(request);
-            message = messages.text(REJECTED_KEY, List.of(), REJECTED_MESSAGE, locale);
+            message = messages.text(key, List.of(), fallback, locale);
         }
         return "{\"code\":\"COMMON_FORBIDDEN\",\"message\":\"" + jsonEscape(message) + "\"}";
     }

@@ -48,13 +48,14 @@
 - 配置 `shop.b2b.site-storage.*`（B2B_SITE_S3_*）、`shop.b2b.site-url`（B2B_SITE_URL）：没配端点发布不可用；配了端点而前缀或密钥为空、或 `SHOP_ENV` 不是 prod 而前缀是 `prod/`，启动失败。正式用单独的桶 `voyageseek-site-prod`。运行手册 `docs/runbook/b2b-site.md`。
 - 功能开关 `b2b.site-publish` 默认关；sys_config：`b2b.publish.debounce-seconds`（300）、`b2b.publish.live-timeout-seconds`（900）、`b2b.listing.blocked-terms`（换行分隔的违禁词）。
 - 权限：`b2b:listing`、`b2b:publish`（敏感）、`b2b:kb`；预置角色 32「B2B 业务员」（listing）、33「B2B 主管」（listing、publish、kb）；审计前缀 `b2b:` 留存 1 年。
+- 步 2 起：`b2b:opportunity`、`b2b:opportunity-lead`（敏感）、`b2b:contact`（敏感）；角色 32 追加 opportunity、contact、`chat:agent`，33 追加全部（V202612229461）。开关 `b2b.inquiry`、`b2b.account` 默认关，参数在 V202612229460。站点接口在 web-b2b。
 - 商品标签 `plat.b2b`（ext_definition，targets PRODUCT，买家不可见）。AI 绑定在 `biz.identities."[2b]"`（provider claude、connection anthropic-main）。
 
 - AI 翻译草稿（T8）：`ListingAdminApi.translate` → `application.ListingTranslator`（角色 editor、技能 b2b.listing.translate、LIGHT、提示词 `prompts/b2b-listing-translate/v1.md`，迁移 V202612229446 登记哈希；改正文要升版本并新迁移）。不开事务、不写库，只回草稿；输出由代码核对（字段、列表与规格行数同源、长度同保存校验 `api.ListingTextLimits`、无标记、多数字段不是目标语言即作废）；数字对不上与个别字段语言可疑不作废草稿，记进 `TranslateDraft.numberWarnings` / `languageWarnings`（字段键如 `title`、`specs.0.value`），页面提示“请核对数字 / 译文语言”。不合规或 AI 关闭 / 超预算 / 出错 → `B2B_AI_UNAVAILABLE`。变量只有源文字（`<source>`，尖括号转义）与语言名。评测样例 `src/test/resources/evals/b2b-listing-translate/`（`ListingTranslatorEvalTest`）。claude-mock 对该提示词有可预测应答。
 - 发布判定的内容红线：开关 `agent.content-guard`（默认关）打开时 `ListingService.guardHits` 另调 `ContentGuardApi`（纯规则），原因 key `B2B_LISTING_NOT_PUBLISHABLE.contentGuard`。
 
 ## 依赖的模块
-`allowedDependencies = {"config :: api", "product :: api", "agent :: api", "channel-open :: api"}`（agent：AI 翻译与内容红线；叶子类目判断、建款与产品、打标签、产品状态；`SiteDeployApi` 触发站点构建；当前只列代码实际用到的，后续任务加入 user、agent）。订阅 `events.product.ProductChanged`（消费者 `b2b.product-block`，只处理 BLOCKED）。调用方：web-admin `/api/admin/v1/b2b/**`（随后续任务加入）。
+`allowedDependencies = {"config :: api", "product :: api", "agent :: api", "channel-open :: api"}`（agent：AI 翻译与内容红线；叶子类目判断、建款与产品、打标签、产品状态；`SiteDeployApi` 触发站点构建；当前只列代码实际用到的，后续任务加入 user、agent）。订阅 `events.product.ProductChanged`（消费者 `b2b.product-block`，只处理 BLOCKED）。调用方：web-b2b `/api/b2b/v1/**`（现只用 `B2bError`）、web-admin `/api/admin/v1/b2b/**`（随后续任务加入）。
 
 ## 归属的表
 `db/table-owners.yml`（module: b2b）：b2b_category、b2b_category_rel、b2b_listing、b2b_listing_product、b2b_listing_media、b2b_redirect、b2b_kb_article、b2b_kb_version、b2b_publish_run、b2b_publish_run_product、b2b_import_item（V202612229445，导入记录）、b2b_publish_request（V202612229430；`b2b_listing.request_id` 在 V202612229435；发布记录的 `snapshot_version`、`request_generation` 与 `b2b_publish_request.generation` 在 V202612229442；复审的列与 b2b_publish_run_product 在 V202612229443，参数说明在 config 的 V202612229444）。身份、开关、参数与标签在 config 的 V202612229431；角色在 user 的 V202612229432。

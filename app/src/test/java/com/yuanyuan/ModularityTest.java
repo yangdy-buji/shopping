@@ -28,6 +28,7 @@ class ModularityTest {
             "selection",
             "growth",
             "b2b",
+            "chat",
             "user",
             "merchant",
             "product",
@@ -51,7 +52,8 @@ class ModularityTest {
             "web-buyer",
             "web-admin",
             "web-open",
-            "web-hook");
+            "web-hook",
+            "web-b2b");
 
     /** 测试类所在目录也要导入（fixture 在 test-classes 中）。 */
     static final ImportOption INCLUDE_ALL = location -> true;
