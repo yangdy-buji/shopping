@@ -189,4 +189,113 @@ class CsrfFilterTest {
         filter.doFilter(req, res, new MockFilterChain());
         return res;
     }
+
+    // ---------------------------------------------------------------- B2B 贸易站
+
+    static final String SITE = "https://site.example.test";
+
+    /** 匿名写也要令牌，没有豁免；写法变体一样。 */
+    @Test
+    void b2bWritesNeedTheTokenWithoutExemptions() throws Exception {
+        CsrfFilter b2b = b2bFilter(List.of(SITE), false);
+        for (String uri : List.of(
+                "/api/b2b/v1/inquiries",
+                "/api/b2b;x/v1/inquiries",
+                "/api;x=1/b2b/v1/inquiries",
+                "/api/%622b/v1/inquiries",
+                "//api/b2b/v1/inquiries",
+                "/api/b2b/v1/auth/google/callback",
+                "/api/b2b/v1/csp-reports")) {
+            MockHttpServletResponse none = run(b2b, "POST", uri, null, null, SITE);
+            assertThat(none.getStatus()).as(uri).isEqualTo(403);
+            assertThat(none.getContentAsString()).contains("COMMON_FORBIDDEN").contains("session has expired");
+            assertThat(none.getHeader("Set-Cookie")).startsWith("XSRF-TOKEN=");
+            assertThat(run(b2b, "POST", uri, "abc", "xyz", SITE).getStatus())
+                    .as(uri)
+                    .isEqualTo(403);
+            assertThat(run(b2b, "POST", uri, "abc", "abc", SITE).getStatus())
+                    .as(uri)
+                    .isEqualTo(200);
+        }
+    }
+
+    /** GET 不看 Origin，并下发令牌（站点靠 /config 拿到它）。 */
+    @Test
+    void b2bReadsIssueTheTokenAndIgnoreOrigin() throws Exception {
+        MockHttpServletResponse res =
+                run(b2bFilter(List.of(SITE), false), "GET", "/api/b2b/v1/config", null, null, "https://evil.test");
+        assertThat(res.getStatus()).isEqualTo(200);
+        assertThat(res.getHeader("Set-Cookie")).startsWith("XSRF-TOKEN=");
+    }
+
+    @Test
+    void b2bWritesCheckTheOrigin() throws Exception {
+        CsrfFilter b2b = b2bFilter(List.of(" https://Site.Example.test/ ", "http://localhost:4321", "", "null"), false);
+        for (String ok : List.of(SITE, "HTTPS://SITE.EXAMPLE.TEST", "http://localhost:4321")) {
+            assertThat(run(b2b, "POST", "/api/b2b/v1/x", "abc", "abc", ok).getStatus())
+                    .as(ok)
+                    .isEqualTo(200);
+        }
+        for (String bad : new String[] {
+            null,
+            "",
+            "null",
+            "https://evil.test",
+            "http://site.example.test",
+            "https://site.example.test:8443",
+            "https://site.example.test.evil.test",
+            "https://a.site.example.test"
+        }) {
+            for (String method : List.of("POST", "PUT", "DELETE", "PATCH")) {
+                MockHttpServletResponse res = run(b2b, method, "/api/b2b/v1/x", "abc", "abc", bad);
+                assertThat(res.getStatus()).as(method + " " + bad).isEqualTo(403);
+                assertThat(res.getContentAsString())
+                        .contains("COMMON_FORBIDDEN")
+                        .contains("permission");
+            }
+        }
+        assertThat(run(b2b, "POST", "/api/b2b;x/v1/x", "abc", "abc", "https://evil.test")
+                        .getStatus())
+                .isEqualTo(403);
+        // 其他区域不看 Origin
+        assertThat(run(b2b, "POST", "/api/buyer/v1/x", "abc", "abc", "https://evil.test")
+                        .getStatus())
+                .isEqualTo(200);
+    }
+
+    /** 没配来源：非正式环境跳过 Origin（令牌照查），正式环境拒绝全部 B2B 写请求。 */
+    @Test
+    void emptyB2bOriginsSkipOnlyOutsideProduction() throws Exception {
+        CsrfFilter dev = b2bFilter(List.of(), true);
+        assertThat(run(dev, "POST", "/api/b2b/v1/x", "abc", "abc", null).getStatus())
+                .isEqualTo(200);
+        assertThat(run(dev, "POST", "/api/b2b/v1/x", null, null, null).getStatus())
+                .isEqualTo(403);
+        CsrfFilter prod = b2bFilter(List.of("  "), false);
+        assertThat(run(prod, "POST", "/api/b2b/v1/x", "abc", "abc", SITE).getStatus())
+                .isEqualTo(403);
+        assertThat(run(prod, "GET", "/api/b2b/v1/config", null, null, null).getStatus())
+                .isEqualTo(200);
+    }
+
+    private static CsrfFilter b2bFilter(List<String> origins, boolean skipWhenEmpty) {
+        return new CsrfFilter(true, null, null, origins, skipWhenEmpty);
+    }
+
+    private static MockHttpServletResponse run(
+            CsrfFilter f, String method, String uri, String cookie, String header, String origin) throws Exception {
+        MockHttpServletRequest req = new MockHttpServletRequest(method, uri);
+        if (cookie != null) {
+            req.setCookies(new Cookie(CsrfFilter.COOKIE, cookie));
+        }
+        if (header != null) {
+            req.addHeader(CsrfFilter.HEADER, header);
+        }
+        if (origin != null) {
+            req.addHeader("Origin", origin);
+        }
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        f.doFilter(req, res, new MockFilterChain());
+        return res;
+    }
 }

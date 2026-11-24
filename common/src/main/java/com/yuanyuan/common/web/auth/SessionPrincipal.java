@@ -8,7 +8,7 @@ import java.util.Set;
 /**
  * 会话中的调用方身份（服务端会话，存 Redis；API 与鉴权规范 §7、§8）。
  *
- * @param accountType BUYER / ADMIN
+ * @param accountType BUYER / ADMIN / B2B_CONTACT（B2B 贸易站采购商联系人，accountId = b2b_contact.id，与买家 id 不是同一套）
  * @param sellerId 商家视角的卖家；一期员工固定为自营 1，买家为空
  * @param permissions 员工权限点；含 "*" 表示全部
  * @param absoluteExpiresAt 绝对过期时间（买家 90 天、员工 12 小时），到点即使有活动也须重新登录
@@ -30,6 +30,7 @@ public record SessionPrincipal(
 
     public static final String BUYER = "BUYER";
     public static final String ADMIN = "ADMIN";
+    public static final String B2B_CONTACT = "B2B_CONTACT";
 
     public boolean isBuyer() {
         return BUYER.equals(accountType);
@@ -37,6 +38,10 @@ public record SessionPrincipal(
 
     public boolean isAdmin() {
         return ADMIN.equals(accountType);
+    }
+
+    public boolean isB2bContact() {
+        return B2B_CONTACT.equals(accountType);
     }
 
     public boolean hasPermission(String code) {

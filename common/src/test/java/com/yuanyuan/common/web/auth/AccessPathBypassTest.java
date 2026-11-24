@@ -55,6 +55,17 @@ class AccessPathBypassTest {
         String write() {
             return "written";
         }
+
+        @B2bContactOnly
+        @GetMapping("/api/b2b/v1/mine")
+        String b2bMine() {
+            return "b2b-mine";
+        }
+
+        @PostMapping("/api/b2b/v1/inquiries")
+        String b2bInquiry() {
+            return "submitted";
+        }
     }
 
     @RestControllerAdvice
@@ -105,6 +116,24 @@ class AccessPathBypassTest {
     @ParameterizedTest
     @ValueSource(strings = {"/api/buyer/v1/mine", "/api;x/buyer/v1/mine", "/api/%62uyer/v1/mine"})
     void csrfAppliesWhateverTheSpelling(String uri) throws Exception {
+        mvc.perform(post(URI.create(uri))).andExpect(status().isForbidden());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/b2b/v1/mine", "/api/b2b;x/v1/mine", "/api;x/b2b/v1/mine", "/api/%622b/v1/mine"})
+    void b2bContactOnlyRequiresContact(String uri) throws Exception {
+        mvc.perform(get(URI.create(uri))).andExpect(status().isUnauthorized());
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "/api/b2b/v1/inquiries",
+                "/api/b2b;x/v1/inquiries",
+                "/api;x/b2b/v1/inquiries",
+                "/api/%622b/v1/inquiries"
+            })
+    void b2bCsrfAppliesToAnonymousWritesWhateverTheSpelling(String uri) throws Exception {
         mvc.perform(post(URI.create(uri))).andExpect(status().isForbidden());
     }
 }

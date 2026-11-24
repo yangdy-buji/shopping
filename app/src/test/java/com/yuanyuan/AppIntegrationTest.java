@@ -182,7 +182,7 @@ class AppIntegrationTest {
     void committedOpenApiSpecsAreUpToDate() throws Exception {
         JsonMapper json = JsonMapper.builder().build();
         // open 是对外契约（v1 只做向后兼容变更，API 与鉴权规范 §6），同样提交并比对
-        for (String group : new String[] {"buyer", "admin", "open"}) {
+        for (String group : new String[] {"buyer", "admin", "open", "b2b"}) {
             JsonNode actual = json.readTree(RestClient.create()
                     .get()
                     .uri("http://localhost:" + serverPort + "/v3/api-docs/" + group)
@@ -238,7 +238,7 @@ class AppIntegrationTest {
      */
     @Test
     void openApiSchemaNamesAreUniqueWithinEachGroup() {
-        for (String prefix : new String[] {"/api/buyer/v1/", "/api/admin/v1/", "/open/"}) {
+        for (String prefix : new String[] {"/api/buyer/v1/", "/api/admin/v1/", "/open/", "/api/b2b/v1/"}) {
             OpenApiSchemaNames names = new OpenApiSchemaNames();
             handlerMapping.getHandlerMethods().forEach((info, method) -> {
                 if (info.getPatternValues().stream().noneMatch(p -> p.startsWith(prefix))) {

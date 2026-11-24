@@ -22,6 +22,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
  *   <li>/api/admin：默认拒绝。{@link PublicEndpoint} 放行；{@link StaffOnly} 要求员工会话；
  *       {@link RequirePermission} 要求员工会话且持有任一权限点；三者都没有的接口返回 403。</li>
  *   <li>/api/buyer：{@link BuyerOnly} 要求买家会话，其余允许游客。</li>
+ *   <li>/api/b2b：{@link B2bContactOnly} 要求采购商联系人会话，其余允许匿名。</li>
  *   <li>会话到达绝对过期时间即失效（滑动续期也不能越过）。</li>
  * </ul>
  */
@@ -67,6 +68,11 @@ public class AccessInterceptor implements HandlerInterceptor {
         if (path.startsWith("/api/buyer/") && has(hm, BuyerOnly.class)) {
             principal
                     .filter(SessionPrincipal::isBuyer)
+                    .orElseThrow(() -> new BizException(CommonError.COMMON_UNAUTHENTICATED));
+        }
+        if (path.startsWith("/api/b2b/") && has(hm, B2bContactOnly.class)) {
+            principal
+                    .filter(SessionPrincipal::isB2bContact)
                     .orElseThrow(() -> new BizException(CommonError.COMMON_UNAUTHENTICATED));
         }
         return true;

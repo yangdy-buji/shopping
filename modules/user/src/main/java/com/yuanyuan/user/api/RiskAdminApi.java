@@ -29,7 +29,7 @@ public interface RiskAdminApi {
      * 更新阈值（热生效，各实例本地缓存最长 30 秒）。已登记的键：
      * <ul>
      *   <li>{@code velocity.{RiskScene}}：{@code {"rules":[{"dim":"IP","window":"1h","challengeAt":20,"blockAt":null}]}}，
-     *       dim 为 IP / DEVICE / ACCOUNT / ADDRESS / CARD，window 为 1m / 1h / 24h；窗口内计数超过 challengeAt 返回 CHALLENGE、
+     *       dim 为 IP / DEVICE / ACCOUNT / ADDRESS / CARD，window 为 1m / 10m / 1h / 24h；窗口内计数超过 challengeAt 返回 CHALLENGE、
      *       超过 blockAt 返回 BLOCK（两者至少一个）</li>
      *   <li>{@code assess.timeout-ms}：{@code {"value":150}}，assess 超时按 ALLOW 降级的阈值（10–2000）</li>
      * </ul>

@@ -19,8 +19,11 @@ public final class VelocityRules {
     /** 维度：与设计 Redis 键的 dim 一致。 */
     public static final Set<String> DIMS = Set.of("IP", "DEVICE", "ACCOUNT", "ADDRESS", "CARD");
 
-    public static final Map<String, Duration> WINDOWS =
-            Map.of("1m", Duration.ofMinutes(1), "1h", Duration.ofHours(1), "24h", Duration.ofHours(24));
+    public static final Map<String, Duration> WINDOWS = Map.of(
+            "1m", Duration.ofMinutes(1),
+            "10m", Duration.ofMinutes(10),
+            "1h", Duration.ofHours(1),
+            "24h", Duration.ofHours(24));
 
     public record Rule(String dim, String window, Integer challengeAt, Integer blockAt) {
 
@@ -40,6 +43,7 @@ public final class VelocityRules {
 
     /**
      * 代码默认值（表中无记录时使用）。SEND_OTP 的 IP 每小时 20 次与迭代 1 的 IP 限流一致；SIGN_UP 按 IP 每小时 30 次；
+     * B2B_INQUIRY 按 IP 10 分钟 5 次、24 小时 20 次，按邮箱（未登录时 ACCOUNT 维度即邮箱）24 小时 10 次；
      * 其余场景默认只查黑名单，阈值由交易、营销切片上线时在后台配置。
      */
     public static final Map<RiskScene, List<Rule>> DEFAULTS;
@@ -56,6 +60,12 @@ public final class VelocityRules {
                         new Rule("DEVICE", "1h", 20, null),
                         new Rule("ACCOUNT", "24h", 30, null)));
         d.put(RiskScene.SIGN_UP, List.of(new Rule("IP", "1h", 30, null), new Rule("DEVICE", "24h", 10, null)));
+        d.put(
+                RiskScene.B2B_INQUIRY,
+                List.of(
+                        new Rule("IP", "10m", 5, null),
+                        new Rule("IP", "24h", 20, null),
+                        new Rule("ACCOUNT", "24h", 10, null)));
         DEFAULTS = Map.copyOf(d);
     }
 

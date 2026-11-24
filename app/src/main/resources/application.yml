@@ -192,6 +192,12 @@ shop:
       secret-key: ${B2B_SITE_S3_SECRET_KEY:}
     # 站点地址，发布后读 {site-url}/build-info.json 确认上线
     site-url: ${B2B_SITE_URL:}
+    # 站点接口 /api/b2b/**（设计 22-B2B 贸易站 §8）。边缘密钥与站点的 Pages Function 共享：逗号分隔，最多 2 把（轮换用），每把至少 32 字符，
+    # 不合规启动失败；为空 = 没接通，一律 503 B2B_EDGE_UNAVAILABLE
+    edge-keys: ${B2B_EDGE_KEYS:}
+    # 允许写接口的来源，逗号分隔，填站点地址（如 https://voyageseekllc.com、https://b2b.voyageseek.pages.dev），不是后端域名；
+    # 为空时只有 SHOP_ENV 不是 prod 才放行，prod 拒绝全部写请求
+    allowed-origins: ${B2B_ALLOWED_ORIGINS:}
   growth:
     # 帖子模板出图（平台 SPI G2）：后端与买家站共享的签名密钥（部署脚本生成）；为空或 buyer-web.internal-url 为空时出图不可用
     render-key: ${GROWTH_RENDER_KEY:}

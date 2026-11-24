@@ -8,7 +8,7 @@ import java.util.stream.Stream;
 
 /**
  * 风控（用户、商家与权限“风控”）。调用方：用户服务自身（SEND_OTP、SIGN_UP）；交易（SUBMIT_ORDER、提交时 verifyChallenge、
- * CONFIRM_PAYMENT、ORDER_ADDRESS_CHANGE）；营销（CLAIM_COUPON、REDEEM_CODE）；售后（refundRisk）。接口模块与支付不直接调用。
+ * CONFIRM_PAYMENT、ORDER_ADDRESS_CHANGE）；营销（CLAIM_COUPON、REDEEM_CODE）；售后（refundRisk）；B2B 贸易站（B2B_INQUIRY）。接口模块与支付不直接调用。
  * 迭代 2 最小版：黑名单 + 频率规则（设计变更 iteration-2 #28），人机验证挑战留到上线加固。
  */
 public interface RiskApi {
@@ -67,7 +67,9 @@ public interface RiskApi {
         CONFIRM_PAYMENT,
         ORDER_ADDRESS_CHANGE,
         CLAIM_COUPON,
-        REDEEM_CODE
+        REDEEM_CODE,
+        /** B2B 贸易站询盘（设计 22-B2B 贸易站 §5.2）；调用方 b2b，未登录按 IP 与邮箱计频。 */
+        B2B_INQUIRY
     }
 
     enum RiskVerdict {

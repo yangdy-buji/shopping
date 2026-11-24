@@ -27,7 +27,9 @@ public enum B2bError implements ErrorCode {
     /** 开关 b2b.site-publish 关闭。 */
     B2B_PUBLISH_DISABLED(ErrorCategory.UNAVAILABLE, "Site publishing is turned off."),
     B2B_PUBLISH_RUNNING(ErrorCategory.CONFLICT, "A publish is already running."),
-    B2B_AI_UNAVAILABLE(ErrorCategory.UNAVAILABLE, "AI drafting is not available right now.");
+    B2B_AI_UNAVAILABLE(ErrorCategory.UNAVAILABLE, "AI drafting is not available right now."),
+    /** 站点接口没配边缘密钥（shop.b2b.edge-keys），web-b2b 的 EdgeKeyFilter 返回。 */
+    B2B_EDGE_UNAVAILABLE(ErrorCategory.UNAVAILABLE, "This service is not available right now. Please try again later.");
 
     private final ErrorCategory category;
     private final String message;

@@ -61,6 +61,7 @@
     <module>modules/selection</module>
     <module>modules/growth</module>
     <module>modules/b2b</module>
+    <module>modules/chat</module>
     <module>channel/channel-payment</module>
     <module>channel/channel-logistics</module>
     <module>channel/channel-open</module>
@@ -70,6 +71,7 @@
     <module>web/web-admin</module>
     <module>web/web-open</module>
     <module>web/web-hook</module>
+    <module>web/web-b2b</module>
     <module>app</module>
   </modules>
 
@@ -305,6 +307,7 @@
       <dependency><groupId>com.yuanyuan</groupId><artifactId>selection</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>growth</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>b2b</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.yuanyuan</groupId><artifactId>chat</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>channel-payment</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>channel-logistics</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>channel-open</artifactId><version>${project.version}</version></dependency>
@@ -314,6 +317,7 @@
       <dependency><groupId>com.yuanyuan</groupId><artifactId>web-admin</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>web-open</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>web-hook</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.yuanyuan</groupId><artifactId>web-b2b</artifactId><version>${project.version}</version></dependency>
     </dependencies>
   </dependencyManagement>
 
