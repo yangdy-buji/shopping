@@ -47,7 +47,7 @@ import java.util.List;
             if (l == null) {
                 return true;
             }
-            return l.size() <= items && l.stream().allMatch(s -> s == null || s.codePointCount(0, s.length()) <= max);
+            return l.size() <= items && l.stream().allMatch(s -> s != null && s.codePointCount(0, s.length()) <= max);
         }
     }
 }

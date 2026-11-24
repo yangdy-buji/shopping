@@ -9817,9 +9817,9 @@ export interface components {
             version?: number;
         };
         B2bCategoryEnabledRequest: {
-            enabled?: boolean;
+            enabled: boolean;
             /** Format: int32 */
-            version?: number;
+            version: number;
         };
         B2bCategorySaveRequest: {
             categoryIds?: string[];
@@ -9847,7 +9847,7 @@ export interface components {
             version?: number;
         };
         B2bKbEnabledRequest: {
-            enabled?: boolean;
+            enabled: boolean;
         };
         B2bKbSaveRequest: {
             body: components["schemas"]["B2bBilingual"];
@@ -9913,7 +9913,7 @@ export interface components {
         };
         B2bListingPublishRequest: {
             /** Format: int32 */
-            version?: number;
+            version: number;
         };
         B2bListingSaveRequest: {
             categoryId: string;
@@ -9931,7 +9931,7 @@ export interface components {
         B2bListingUnpublishRequest: {
             reason: string;
             /** Format: int32 */
-            version?: number;
+            version: number;
         };
         B2bListingWithProductRequest: {
             backendCategoryId: string;

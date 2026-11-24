@@ -25,6 +25,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class KbService implements KbAdminApi {
 
+    /** 不能发布的原因（资源 key，同商品展示内容的 B2B_LISTING_NOT_PUBLISHABLE.* 一组）。 */
+    static final String KB_TITLE = "B2B_LISTING_NOT_PUBLISHABLE.kbTitle";
+
+    static final String KB_BODY = "B2B_LISTING_NOT_PUBLISHABLE.kbBody";
+
     private final KbRepository repo;
     private final B2bSettings settings;
     private final PublishRequests publishRequests;
@@ -100,8 +105,18 @@ class KbService implements KbAdminApi {
         }
         Bilingual title = B2bJson.read(latest.title());
         Bilingual body = B2bJson.read(latest.body());
-        if (title == null || body == null || !title.complete() || !body.complete()) {
-            throw new BizException(B2bError.B2B_LISTING_NOT_PUBLISHABLE);
+        List<String> reasons = new java.util.ArrayList<>();
+        if (title == null || !title.complete()) {
+            reasons.add(KB_TITLE);
+        }
+        if (body == null || !body.complete()) {
+            reasons.add(KB_BODY);
+        }
+        if (!reasons.isEmpty()) {
+            throw new BizException(
+                    B2bError.B2B_LISTING_NOT_PUBLISHABLE,
+                    B2bError.B2B_LISTING_NOT_PUBLISHABLE.defaultMessage(),
+                    java.util.Map.of("reasons", List.copyOf(reasons)));
         }
         List<String> hits =
                 BlockedTerms.hits(settings.blockedTerms(), List.of(title.en(), title.zh(), body.en(), body.zh()));

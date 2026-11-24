@@ -79,15 +79,16 @@ final class B2bDtos {
     /** 新建不带 version，编辑必带。 */
     record B2bCategorySaveRequest(
             Integer version,
-            @NotBlank @Size(max = 80) String slug,
+            @NotBlank @Size(max = 64) String slug,
             @NotNull @B2bText(max = 80) B2bBilingual name,
             @B2bText(max = 300) B2bBilingual intro,
             @Size(max = 255) String coverKey,
             @B2bText(max = 255) B2bBilingual coverAlt,
             int sort,
-            List<String> categoryIds) {}
+            @Size(max = 50) List<@NotBlank @Size(max = 20) String> categoryIds) {}
 
-    record B2bCategoryEnabledRequest(boolean enabled, int version) {}
+    record B2bCategoryEnabledRequest(
+            @NotNull Boolean enabled, @NotNull Integer version) {}
 
     // ------------------------------------------------------------ 展示内容
 
@@ -219,25 +220,26 @@ final class B2bDtos {
     /** 新建不带 version，编辑必带；familyId 与 productIds 在“同时建产品”时不用填。展示图最多 8 张（发布时至少 1 张）。 */
     record B2bListingSaveRequest(
             Integer version,
-            String familyId,
-            List<String> productIds,
+            @Size(max = 20) String familyId,
+            @Size(max = 50) List<@NotBlank @Size(max = 20) String> productIds,
             @NotBlank @Size(max = 32) String refNo,
             @NotBlank @Size(max = 80) String slug,
-            @NotBlank String categoryId,
+            @NotBlank @Size(max = 20) String categoryId,
             int sort,
             @NotNull @Valid B2bListingContent content,
             @Size(max = 8) List<@Valid @NotNull B2bMedia> media) {}
 
     record B2bListingWithProductRequest(
-            @NotBlank @Size(max = 64) String requestId,
-            @NotBlank String backendCategoryId,
+            @NotBlank @Size(max = 60) String requestId,
+            @NotBlank @Size(max = 20) String backendCategoryId,
             @NotBlank @Size(max = 255) String productTitleEn,
             @NotNull @Valid B2bListingSaveRequest listing) {}
 
-    record B2bListingPublishRequest(int version) {}
+    record B2bListingPublishRequest(@NotNull Integer version) {}
 
     record B2bListingUnpublishRequest(
-            int version, @NotBlank @Size(max = 64) String reason) {}
+            @NotNull Integer version,
+            @NotBlank @Size(max = 64) String reason) {}
 
     record B2bListingCheck(boolean ok, List<B2bReason> reasons) {}
 
@@ -282,13 +284,13 @@ final class B2bDtos {
 
     /** 新建（POST）与改草稿（PUT）共用；标题每种语言 ≤200、正文 ≤8000。 */
     record B2bKbSaveRequest(
-            @NotBlank @Size(max = 80) String code,
+            @NotBlank @Size(max = 64) String code,
             @NotNull KbCategory category,
             int sort,
             @NotNull @B2bText(max = 200) B2bBilingual title,
             @NotNull @B2bText(max = 8000) B2bBilingual body) {}
 
-    record B2bKbEnabledRequest(boolean enabled) {}
+    record B2bKbEnabledRequest(@NotNull Boolean enabled) {}
 
     // ------------------------------------------------------------ 图片
 

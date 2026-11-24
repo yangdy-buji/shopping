@@ -398,10 +398,80 @@ class B2bAdminHttpIntegrationTest {
                         .statusCode())
                 .isEqualTo(400);
         JsonNode half = body(lead.send("POST", B2B + "/kb", kb("k-" + uid(), "Only English", "")));
-        assertError(
-                lead.send("POST", B2B + "/kb/" + half.get("id").asString() + "/publish", ""),
-                422,
-                "B2B_LISTING_NOT_PUBLISHABLE");
+        HttpResponse<String> notReady = lead.send(
+                "POST", B2B + "/kb/" + half.get("id").asString() + "/publish", "", "Accept-Language", "zh-CN");
+        assertError(notReady, 422, "B2B_LISTING_NOT_PUBLISHABLE");
+        JsonNode kbReasons = json.readTree(notReady.body()).get("details").get("reasons");
+        assertThat(kbReasons).hasSize(1);
+        assertThat(kbReasons.get(0).get("text").asString())
+                .isEqualTo(messages.getMessage(
+                        kbReasons.get(0).get("key").asString(), null, java.util.Locale.SIMPLIFIED_CHINESE))
+                .contains("标题");
+        assertThat(lead.send("POST", B2B + "/kb", kb("k".repeat(65), "T", "标题")).statusCode())
+                .isEqualTo(400);
+        assertThat(lead.send("POST", B2B + "/kb/" + id + "/enabled", "{}").statusCode())
+                .isEqualTo(400);
+    }
+
+    @Test
+    void malformedAndIncompleteRequestsAreRejectedWith400() throws Exception {
+        String catId = newCategory();
+        long[] p = newProduct();
+        assertThat(sales.send("POST", B2B + "/categories", "{not json").statusCode())
+                .isEqualTo(400);
+        assertThat(sales.send("POST", B2B + "/listings", "[").statusCode()).isEqualTo(400);
+        // 缺 enabled / version 不能悄悄当成 false / 0
+        assertThat(sales.send("POST", B2B + "/categories/1/enabled", "{\"enabled\":false}")
+                        .statusCode())
+                .isEqualTo(400);
+        assertThat(sales.send("POST", B2B + "/categories/1/enabled", "{\"version\":0}")
+                        .statusCode())
+                .isEqualTo(400);
+        assertThat(sales.send("POST", B2B + "/listings/1/publish", "{}").statusCode())
+                .isEqualTo(400);
+        assertThat(sales.send("POST", B2B + "/listings/1/unpublish", "{\"reason\":\"x\"}")
+                        .statusCode())
+                .isEqualTo(400);
+        // 类目 slug 最长 64（库表 64）
+        assertThat(sales.send(
+                                "POST",
+                                B2B + "/categories",
+                                json.writeValueAsString(category("c".repeat(65), "Pins", "徽章")))
+                        .statusCode())
+                .isEqualTo(400);
+        // 列表元素不能为 null、数量有上限、id 长度有上限
+        Map<String, Object> nullElement =
+                listing(p, catId, "R-" + uid(), "l-" + uid(), content("Pins", "徽章"), images(1));
+        List<String> withNull = new ArrayList<>();
+        withNull.add(null);
+        nullElement.put("productIds", withNull);
+        assertBad(nullElement);
+        Map<String, Object> tooMany = listing(p, catId, "R-" + uid(), "l-" + uid(), content("Pins", "徽章"), images(1));
+        tooMany.put("productIds", java.util.Collections.nCopies(51, "1"));
+        assertBad(tooMany);
+        Map<String, Object> longId = listing(p, catId, "R-" + uid(), "l-" + uid(), content("Pins", "徽章"), images(1));
+        longId.put("categoryId", "1".repeat(21));
+        assertBad(longId);
+        Map<String, Object> nullText = content("Pins", "徽章");
+        List<String> hl = new ArrayList<>();
+        hl.add(null);
+        nullText.put("highlights", Map.of("en", hl, "zh", List.of()));
+        assertBad(listing(p, catId, "R-" + uid(), "l-" + uid(), nullText, images(1)));
+        Map<String, Object> nullSpec = content("Pins", "徽章");
+        List<Object> specs = new ArrayList<>();
+        specs.add(null);
+        nullSpec.put("specs", specs);
+        assertBad(listing(p, catId, "R-" + uid(), "l-" + uid(), nullSpec, images(1)));
+        Map<String, Object> wp = new LinkedHashMap<>();
+        wp.put("requestId", "r".repeat(61));
+        wp.put("backendCategoryId", String.valueOf(leaf));
+        wp.put("productTitleEn", "P");
+        wp.put("listing", listing(null, catId, "R-" + uid(), "l-" + uid(), content("Pins", "徽章"), images(1)));
+        assertThat(sales.send("POST", B2B + "/listings/with-product", json.writeValueAsString(wp))
+                        .statusCode())
+                .isEqualTo(400);
+        assertThat(sales.get(B2B + "/listings?keyword=" + "k".repeat(101)).statusCode())
+                .isEqualTo(400);
     }
 
     // ---------------------------------------------------------------- helpers

@@ -68,6 +68,9 @@ class B2bListingController {
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
+        if (keyword != null && keyword.length() > 100 || categoryId != null && categoryId.length() > 20) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
+        }
         Long category = categoryId == null || categoryId.isBlank() ? null : bodyId(categoryId);
         return listings.search(new B2bListingQuery(category, status, keyword), new PageQuery(page, size))
                 .map(B2bListing::of);

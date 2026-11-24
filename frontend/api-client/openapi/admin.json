@@ -25123,7 +25123,11 @@
             "type": "integer",
             "format": "int32"
           }
-        }
+        },
+        "required": [
+          "enabled",
+          "version"
+        ]
       },
       "B2bCategorySaveRequest": {
         "type": "object",
@@ -25131,8 +25135,12 @@
           "categoryIds": {
             "type": "array",
             "items": {
-              "type": "string"
-            }
+              "type": "string",
+              "maxLength": 20,
+              "minLength": 0
+            },
+            "maxItems": 50,
+            "minItems": 0
           },
           "coverAlt": {
             "$ref": "#/components/schemas/B2bBilingual"
@@ -25150,7 +25158,7 @@
           },
           "slug": {
             "type": "string",
-            "maxLength": 80,
+            "maxLength": 64,
             "minLength": 0
           },
           "sort": {
@@ -25213,7 +25221,10 @@
           "enabled": {
             "type": "boolean"
           }
-        }
+        },
+        "required": [
+          "enabled"
+        ]
       },
       "B2bKbSaveRequest": {
         "type": "object",
@@ -25235,7 +25246,7 @@
           },
           "code": {
             "type": "string",
-            "maxLength": 80,
+            "maxLength": 64,
             "minLength": 0
           },
           "sort": {
@@ -25415,20 +25426,26 @@
             "type": "integer",
             "format": "int32"
           }
-        }
+        },
+        "required": [
+          "version"
+        ]
       },
       "B2bListingSaveRequest": {
         "type": "object",
         "properties": {
           "categoryId": {
             "type": "string",
-            "minLength": 1
+            "maxLength": 20,
+            "minLength": 0
           },
           "content": {
             "$ref": "#/components/schemas/B2bListingContent"
           },
           "familyId": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 0
           },
           "media": {
             "type": "array",
@@ -25441,8 +25458,12 @@
           "productIds": {
             "type": "array",
             "items": {
-              "type": "string"
-            }
+              "type": "string",
+              "maxLength": 20,
+              "minLength": 0
+            },
+            "maxItems": 50,
+            "minItems": 0
           },
           "refNo": {
             "type": "string",
@@ -25484,7 +25505,8 @@
           }
         },
         "required": [
-          "reason"
+          "reason",
+          "version"
         ]
       },
       "B2bListingWithProductRequest": {
@@ -25492,7 +25514,8 @@
         "properties": {
           "backendCategoryId": {
             "type": "string",
-            "minLength": 1
+            "maxLength": 20,
+            "minLength": 0
           },
           "listing": {
             "$ref": "#/components/schemas/B2bListingSaveRequest"
@@ -25504,7 +25527,7 @@
           },
           "requestId": {
             "type": "string",
-            "maxLength": 64,
+            "maxLength": 60,
             "minLength": 0
           }
         },

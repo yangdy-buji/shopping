@@ -114,7 +114,7 @@ class B2bKbController {
             HttpServletRequest http) {
         long articleId = id(id);
         long op = support.operator(http);
-        return idempotency.run(
+        return support.localizingReasons(() -> idempotency.run(
                 "admin:" + op, "b2b.admin.kb.publish", idempotencyKey, Map.of("id", id), B2bKbArticle.class, () -> {
                     support.audited(
                             http,
@@ -124,7 +124,7 @@ class B2bKbController {
                             Map.of(),
                             () -> kb.publish(articleId, op));
                     return B2bKbArticle.of(kb.get(articleId));
-                });
+                }));
     }
 
     @Operation(operationId = "b2bSetKbArticleEnabled", summary = "启用或停用知识库文章")

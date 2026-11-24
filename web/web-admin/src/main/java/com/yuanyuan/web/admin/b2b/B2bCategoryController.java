@@ -137,11 +137,7 @@ class B2bCategoryController {
     }
 
     private B2bCategory view(long id) {
-        return categories.list().stream()
-                .filter(v -> v.id() == id)
-                .findFirst()
-                .map(B2bCategory::of)
-                .orElseThrow(() -> new BizException(com.yuanyuan.b2b.api.B2bError.B2B_NOT_FOUND));
+        return B2bCategory.of(categories.get(id));
     }
 
     private static SaveB2bCategoryCommand command(Long id, B2bCategorySaveRequest req, long operator) {

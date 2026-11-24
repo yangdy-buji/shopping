@@ -132,6 +132,13 @@ class B2bCategoryService implements CategoryAdminApi {
                 .toList();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public B2bCategoryView get(long id) {
+        CategoryRow r = repo.find(id).orElseThrow(() -> new BizException(B2bError.B2B_NOT_FOUND));
+        return view(r, repo.relsOf(id));
+    }
+
     private static B2bCategoryView view(CategoryRow r, List<Long> categoryIds) {
         return new B2bCategoryView(
                 r.id(),
