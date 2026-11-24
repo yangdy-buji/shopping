@@ -89,6 +89,9 @@ class Fake:
         self.put_failures = 0   # 前 N 次 PUT 返回 503
         self.fail_publish: set[str] = set()
         self.login_ok = True
+        self.login_code = "AUTH_BAD"
+        self.login_failures = 0   # 前 N 次登录返回 AUTH_LOGIN_FAILED（同一步的验证码已用过）
+        self.totps: list[str] = []
         self.n = 0
         outer = self
 
@@ -136,7 +139,11 @@ class Fake:
                 outer.calls.append(("POST", self.path, data))
                 u = urlparse(self.path)
                 if u.path == "/api/admin/v1/auth/login":
-                    return self._send(200 if outer.login_ok else 401, {} if outer.login_ok else {"code": "AUTH_BAD"})
+                    outer.totps.append(json.loads(data)["totp"])
+                    if outer.login_failures > 0:
+                        outer.login_failures -= 1
+                        return self._send(401, {"code": "AUTH_LOGIN_FAILED"})
+                    return self._send(200 if outer.login_ok else 401, {} if outer.login_ok else {"code": outer.login_code})
                 if u.path == "/api/admin/v1/b2b/import/images":
                     wanted = json.loads(data)["sha256s"]
                     return self._send(200, {"keys": {h: outer.known[h] for h in wanted if h in outer.known}})
@@ -441,6 +448,51 @@ class SecretsTest(Base):
         for flag in ("--password", "--email", "--base-url", "--totp"):
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 isc.parse_args(["--site-dir", "x", flag, "v"])
+
+
+class TotpRetryTest(Base):
+    """验证码每 30 秒一步、每步只能用一次：刚用同一账号登录过时第一次会被拒，等到下一步重试一次。"""
+
+    def setUp(self):
+        super().setUp()
+        self.waits = 0
+        real = isc.wait_next_totp_step
+
+        def fake_wait():
+            self.waits += 1
+        isc.wait_next_totp_step = fake_wait
+        self.addCleanup(lambda: setattr(isc, "wait_next_totp_step", real))
+
+    def test_retries_once_with_a_secret(self):
+        self.fake.login_failures = 1
+        self.assertEqual(self.run_main("--dry-run")[0], 0)
+        self.assertEqual((self.waits, len(self.fake.totps)), (1, 2))
+
+    def test_gives_up_after_one_retry(self):
+        self.fake.login_failures = 9
+        code, out, err = self.run_main()
+        self.assertEqual(code, 1)
+        self.assertEqual((self.waits, len(self.fake.totps)), (1, 2))
+        self.assertIn("AUTH_LOGIN_FAILED", err)
+        self.assertNotIn(PASSWORD, out + err)
+
+    def test_one_time_code_is_never_retried(self):
+        self.fake.login_failures = 9
+        for drop_secret in (True, False):  # 同时给了密钥也一样：用的是一次性验证码
+            env = self.fake.env(B2B_IMPORT_TOTP="123456")
+            if drop_secret:
+                env.pop("B2B_IMPORT_TOTP_SECRET")
+            self.assertEqual(self.run_main(env=env)[0], 1)
+        self.assertEqual((self.waits, self.fake.totps), (0, ["123456", "123456"]))
+
+    def test_other_errors_are_not_retried(self):
+        self.fake.login_ok = False
+        self.assertEqual(self.run_main()[0], 1)
+        self.assertEqual(self.waits, 0)
+
+    def test_waits_to_just_after_the_next_step(self):
+        for at, want in ((0.0, 31.0), (29.5, 1.5), (30.0, 31.0), (59.0, 2.0)):
+            self.assertAlmostEqual(isc.next_totp_step_in(at), want)
 
 
 class PublishTest(Base):

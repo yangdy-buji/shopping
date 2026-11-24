@@ -228,9 +228,7 @@ class Ctx:
             email, password, secret = self.credentials()
         except ConfigError as e:
             raise StepFail(str(e)) from e
-        code = self.env.get("B2B_DEMO_TOTP") or totp(secret)
-        body = {"email": email, "password": password, "totp": code}
-        st, r = a.request("POST", "/api/admin/v1/auth/login", body, check=False)
+        st, r = _imp.post_login(a, email, password, self.env.get("B2B_DEMO_TOTP"), secret)
         if not 200 <= st < 300 or (r or {}).get("status") == "MFA_ENROLL_REQUIRED":
             raise StepFail(f"管理员登录失败：{st} {(r or {}).get('code') or (r or {}).get('status') or ''}".strip())
 

@@ -173,6 +173,29 @@ def totp(secret: str, at: float | None = None) -> str:
     return f"{(struct.unpack('>I', h[o:o + 4])[0] & 0x7FFFFFFF) % 1_000_000:06d}"
 
 
+def next_totp_step_in(at: float) -> float:
+    """离下一个 30 秒步还有几秒（多等 1 秒，容忍两边时钟的小偏差）。"""
+    return 30 - at % 30 + 1
+
+
+def wait_next_totp_step() -> None:
+    time.sleep(next_totp_step_in(time.time()))
+
+
+def post_login(a: "Admin", email: str, password: str, code: str | None, secret: str | None):
+    """登录，返回 (状态码, JSON)。验证码每 30 秒一步、每步只能用一次：同一账号刚登录过（另一个脚本、上一次运行）会得到
+    AUTH_LOGIN_FAILED，给的是 TOTP 密钥时等到下一步重试一次；一次性验证码重试也没用，不重试。"""
+    def attempt():
+        body = {"email": email, "password": password, "totp": code or totp(secret or "")}
+        return a.request("POST", "/api/admin/v1/auth/login", body, check=False)
+
+    st, r = attempt()
+    if st == 401 and secret and not code and (r or {}).get("code") == "AUTH_LOGIN_FAILED":
+        wait_next_totp_step()
+        st, r = attempt()
+    return st, r
+
+
 class Admin:
     def __init__(self, base: str, context: ssl.SSLContext | None):
         self.base = base.rstrip("/")
@@ -231,13 +254,10 @@ def login(a: Admin, env: dict) -> None:
     email, password = env.get("B2B_IMPORT_EMAIL"), env.get("B2B_IMPORT_PASSWORD")
     if not email or not password:
         raise ConfigError("缺少 B2B_IMPORT_EMAIL / B2B_IMPORT_PASSWORD")
-    code = env.get("B2B_IMPORT_TOTP")
-    if not code and env.get("B2B_IMPORT_TOTP_SECRET"):
-        code = totp(env["B2B_IMPORT_TOTP_SECRET"])
-    if not code:
+    code, secret = env.get("B2B_IMPORT_TOTP"), env.get("B2B_IMPORT_TOTP_SECRET")
+    if not code and not secret:
         raise ConfigError("缺少 B2B_IMPORT_TOTP / B2B_IMPORT_TOTP_SECRET")
-    st, r = a.request("POST", "/api/admin/v1/auth/login", {"email": email, "password": password, "totp": code},
-                      check=False)
+    st, r = post_login(a, email, password, code, secret)
     if not 200 <= st < 300 or (r or {}).get("status") == "MFA_ENROLL_REQUIRED":
         raise ImportFailed(f"管理员登录失败：{st} {(r or {}).get('code') or (r or {}).get('status') or ''}".strip())
 

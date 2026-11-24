@@ -57,6 +57,7 @@ class World:
         self.catalog_broken = False
         self.expire_next = False
         self.logins = 0
+        self.login_failures = 0
         self.kb = {"k1": {"id": "k1", "category": "FAQ", "code": "faq-1", "sort": 1,
                           "latest": {"title": {"en": "Terms", "zh": "条款"}, "body": {"en": "Body", "zh": "正文"},
                                      "versionNo": 1, "status": "PUBLISHED"}}}
@@ -236,6 +237,9 @@ def admin_handler(world: World):
                 b = self.body()
                 w0 = world
                 w0.logins += 1
+                if w0.login_failures > 0:
+                    w0.login_failures -= 1
+                    return self.send(401, {"code": "AUTH_LOGIN_FAILED"})
                 ok = b.get("email") == EMAIL and b.get("password") == PASSWORD and re.fullmatch(r"\d{6}", b.get("totp") or "")
                 return self.send(200 if ok else 401, {"status": "OK"} if ok else {"code": "AUTH"})
             w = world
@@ -605,6 +609,21 @@ class DemoTest(unittest.TestCase):
         code, out = self.run_cli("--only", "preflight")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.fx.world.logins, 2)
+
+    def test_login_retries_once_at_the_next_totp_step(self):
+        waits = []
+        real = cp._imp.wait_next_totp_step
+        cp._imp.wait_next_totp_step = lambda: waits.append(1)
+        self.addCleanup(lambda: setattr(cp._imp, "wait_next_totp_step", real))
+        self.fx.world.login_failures = 1
+        code, out = self.run_cli("--only", "preflight")
+        self.assertEqual(code, 0, out)
+        self.assertEqual((len(waits), self.fx.world.logins), (1, 2))
+        # 一次性验证码：重试也没用，不等
+        self.fx.world.login_failures, self.fx.world.logins = 9, 0
+        code, out = self.run_cli("--only", "preflight", env=self.fx.env(B2B_DEMO_TOTP="123456"))
+        self.assertNotEqual(code, 0)
+        self.assertEqual(len(waits), 1)
 
     def test_backend_down_step_passes_when_backend_stops(self):
         threading.Timer(0.3, lambda: (self.fx.admin.shutdown(), self.fx.admin.server_close())).start()
