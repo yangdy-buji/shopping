@@ -1,5 +1,7 @@
 # 生产环境（Docker 主机）
 
+> B2B 先行上线用 `scripts/deploy-prod.sh --profile b2b`（环境文件 `deploy/env/prod-b2b.env`，不要求 Stripe / EasyPost 密钥，不启动模拟服务）：见 [b2b-site.md](b2b-site.md)“B2B 部署档”与“空密钥启动与空跑任务”。
+
 依据：用户决定（2026-11-02）“环境先基于 docker 搭建，我正在申请 aws 资源”，告警渠道用邮箱 alert@voyageseekllc.com；迭代 4 用户决定 #1（与环境无关，生产目标定下后只补部署层）；工程与交付规范 §4 / §5；非功能与安全基线 §2（规格）、§9（备份恢复）、§10（安全基线）。
 
 生产与 dev / staging 用同一份 `compose.yaml`，差异只在两处：`deploy/env/prod.env`（项目名、端口、内存、外部端点，不放密钥）与 `deploy/compose.prod.yaml`（结构差异：模拟服务不启动、网关只绑本机、binlog、内存上限、日志轮转、报表只读账号）。可以部署到任意一台装了 Docker 的 Linux 主机；迁 AWS 时只替换部署层（第 8 节）。

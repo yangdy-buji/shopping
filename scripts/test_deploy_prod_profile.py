@@ -1,6 +1,7 @@
 """scripts/deploy-prod.sh 预检的测试：默认档输出逐字不变（golden，改动前用未改的脚本抓取）与 `--profile b2b`（B2B 部署档，
 docs/runbook/b2b-site.md、设计 22 §10）。运行：python3 -m unittest scripts/test_deploy_prod_profile.py
 
+golden（scripts/testdata/deploy_prod/*.txt）是改动前的脚本输出；日后有意修改预检文案时，用 golden_text(*run_check(...)) 重新生成并在评审里说明。
 只跑 `--check`（不写 secrets、不启动容器）；env 与 secrets 用临时文件，不碰真实的 ~/.config/yuanyuan。
 """
 

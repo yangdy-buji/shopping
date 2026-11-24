@@ -66,3 +66,31 @@ SELECT dirty, dirty_since, force_reason, generation, updated_at FROM b2b_publish
 | `INTERNAL_ERROR` | 其他异常 | 看 worker 日志里同一时间的堆栈 |
 
 自动发布失败后：内容问题（EMPTY、MEDIA_INVALID、INVALID_SNAPSHOT）等下一次修改才会再试；其余隔 15 分钟；强制发布一律隔 5 分钟。**有封禁产品等着下架而发布一直失败**：先按分类修内容；来不及就到 Pages 控制台回退到不含该商品的部署。
+
+## B2B 部署档（正式环境，T12）
+
+正式环境的 B2B 站先于零售上线（设计 22 §10）：同一主机、同一 compose 项目 `shop-prod`、同一份 `~/.config/yuanyuan/prod.secrets`，只是预检与环境文件换成 B2B 档。
+
+```bash
+scripts/deploy-prod.sh --profile b2b --check          # 预检（缺省读 deploy/env/prod-b2b.env）
+scripts/deploy-prod.sh --profile b2b --sha <完整 sha>  # 部署；--rollback 同理加 --profile b2b
+```
+
+- `deploy/env/prod-b2b.env` 不放密钥，与 `prod.env` 的差异只有：`STRIPE_API_KEY=`、`EASYPOST_API_KEY=` 显式置空（compose 的 `${VAR-默认}`：已设置但为空时原样传入，未设置才用模拟占位值，所以 dev / staging 不受影响）、`ADDRESS_VERIFIER=stub`（easypost 且 key 为空会启动失败）、`B2B_SITE_S3_PREFIX=prod/`、`B2B_SITE_URL=https://voyageseekllc.com`，以及 YouTube / Ayrshare / Zernio 的官方地址（compose 对它们的缺省是模拟服务）。
+- `--profile b2b` 的预检**不要求** Stripe 三项、EasyPost 两项、`ADDRESS_VERIFIER=easypost`、三个支付 / 物流端点必须是真实地址；**仍要求**邮件 SMTP、`BOOTSTRAP_ADMIN_EMAIL`、内部随机密钥（数据加密 / HMAC 密钥、数据库、Redis、MinIO 等，首次部署自动生成）、证书覆盖 admin 与 media 主机名，另要求 `ADDRESS_VERIFIER=stub`、`B2B_SITE_S3_PREFIX=prod/`、`B2B_SITE_S3_ENDPOINT` / `ACCESS_KEY` / `SECRET_KEY`、`B2B_SITE_URL`、`SITE_DEPLOY_HOOK_VOYAGESEEK`。
+- 预检最后核对**渲染后的 compose 配置**：出现任何 `*-mock` 服务、`mailpit`、`-mock` 或 `localhost:121xx` 地址即拒绝部署（`COMPOSE_FILE` 里多叠一个文件、环境变量覆盖都会被发现）。默认档不做这项检查，输出与改动前逐字相同。
+- 密钥写在 `prod.secrets`：`B2B_SITE_S3_ENDPOINT`、`B2B_SITE_S3_ACCESS_KEY`、`B2B_SITE_S3_SECRET_KEY`（正式环境另建令牌，不与 staging 共用）、`SITE_DEPLOY_HOOK_VOYAGESEEK`（Pages 生产分支 hook）。Pages 生产环境变量 `SNAPSHOT_PREFIX=prod/` 与只读令牌同时配。
+- 零售上线：去掉 `--profile b2b`，换回 `prod.env`，补齐 Stripe / EasyPost 密钥，同一主机同一数据库，零售任务无需补跑。
+- **步骤 5 待办（现在没做）**：网关模板仍渲染全部主机名（www / open / hooks / static / go 也会在网关上响应；对外靠 Cloudflare 不建这些记录）；`b2b-api.{base}` 虚拟主机与 `/api/b2b/**` 路由、部署后冒烟（`wait_healthz` / `smoke` 仍用 www 主机名）改为按部署档选主机，都留到步骤 5 与 `web-b2b` 一起做。
+
+## 空密钥启动与空跑任务（2026-11-24 实测，T12）
+
+B2B 部署档不配 Stripe、EasyPost 密钥（`STRIPE_API_KEY=`、`EASYPOST_API_KEY=` 置空，`ADDRESS_VERIFIER=stub`，B2B 站点存储不配）。用 `prod-b2b.env` 渲染出的 web / worker 环境、17 个业务包（含场景包）、新库全量迁移，在一次性容器（MySQL 8.4、Redis、OpenSearch、MinIO，用完已删）上以 `-Xmx768m` 启动：
+
+- web 与 worker 都在约 18 秒内启动，`/actuator/health` 为 UP，就绪探针 UP；启动日志没有 ERROR / WARN（只有与密钥无关的既有噪声：CGLIB 代理 final 方法提示、两个 MyBatis-Plus 行类缺主键提示、springdoc 提示）。
+- 17 个业务包全部 `active`，包括标了 `critical=true` 的 `payment-stripe`、`payment-paypal`：空密钥时照常加载，不崩；没有密钥时只是不发请求。**没有需要改成非关键加载的包，没有改任何包的 `critical`。**
+- 没有启动任何 `*-mock` 服务；支付、物流端点是真实地址，没有密钥不会被调用。
+- worker 空闲运行约 40 分钟（13:43–14:23 UTC）：登记的 122 个任务里 65 个到点执行过（全部每分钟 / 每 5 分钟 / 每小时一类，含 `payment.event-backfill`、`payment.pending-txn-query`、`payment.pending-refund-query`、`payment.channel-event-retry`、`trade.tax-recalc`、`notification.abandoned-cart`、`supply.*` 的小时级任务、`fulfillment.*` 的分钟级任务），**全部成功，失败数 0；worker 日志无 ERROR / WARN**。库里没有零售单据，这些任务空跑直接返回。
+- 其余 57 个是每日 / 每周 / 每 6 小时的任务，本次没有到点（如 `payment.reconcile`（UTC 03:00）、`fulfillment.tracking-poll`、`agent.patrol`、`agent.daily-digest`、`selection.pipeline`、`growth.metrics-pull`、`search.merchant-feed-*`），没有实跑。依赖外部渠道的这几项由功能开关保持关闭，全部默认关（库里 `feature_flag`）：`payment.reconcile`、`payment.reconcile.paypal`、`supply.enabled`、`selection.enabled`、`growth.enabled`、`growth.publish`、`agent.ai`、`agent.patrol`、`agent.daily-digest`、`tax.stripe`、`search.merchant-feed`、`analytics.posthog`。不要在 B2B 环境打开它们，除非先配好对应密钥；打开后第一轮的报错在上线检查里逐个看。
+- 未验证：`/actuator/health/spiPlugins` 在本次运行返回 404（包状态以启动日志 `SPI package … active` 核对）；每日任务没有实跑；没有对 Stripe / EasyPost 真实发过请求。上线后第二天看一眼「定时任务」页与 worker 日志的 ERROR / WARN。
+- 告警：B2B 环境没有零售流量，与零售交易有关的告警（支付失败率、对账等）在该环境预期没有数据；步骤 5 再按 `b2b-api` 主机名补 B2B 专属告警。
