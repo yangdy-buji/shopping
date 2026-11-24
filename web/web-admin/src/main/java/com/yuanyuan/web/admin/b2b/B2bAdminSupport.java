@@ -114,6 +114,11 @@ class B2bAdminSupport {
                 .toList();
     }
 
+    /** 导入待补事项的文案：资源 key {@code B2B_IMPORT_TODO.<code>}，按请求语言（后台中文）；没有资源时退回编码。 */
+    String importTodoText(String code, List<String> args) {
+        return messages.text("B2B_IMPORT_TODO." + code, args, code, ShopMessages.currentLocale());
+    }
+
     /** 不能发布时，把错误里的原因 key 列表换成 [{key, text}]。 */
     <T> T localizingReasons(Supplier<T> call) {
         try {

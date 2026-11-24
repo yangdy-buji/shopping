@@ -134,6 +134,22 @@ public class ListingRepository {
                 .optional();
     }
 
+    /** 按参考编号精确找（导入用）。 */
+    public Optional<Long> findIdByRef(String refNo) {
+        return jdbc.sql("SELECT id FROM b2b_listing WHERE ref_no = ?")
+                .param(refNo)
+                .query(Long.class)
+                .optional();
+    }
+
+    /** 按 slug 精确找（导入预检用）。 */
+    public Optional<Long> findIdBySlug(String slug) {
+        return jdbc.sql("SELECT id FROM b2b_listing WHERE slug = ?")
+                .param(slug)
+                .query(Long.class)
+                .optional();
+    }
+
     public List<ListingRow> search(Long categoryId, String status, String keyword, int limit, long offset) {
         List<Object> params = new ArrayList<>();
         String where = where(categoryId, status, keyword, params);
