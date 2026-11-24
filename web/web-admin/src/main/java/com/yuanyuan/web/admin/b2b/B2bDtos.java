@@ -8,6 +8,7 @@ import com.yuanyuan.b2b.api.KbAdminApi.KbVersionView;
 import com.yuanyuan.b2b.api.KbCategory;
 import com.yuanyuan.b2b.api.ListingAdminApi.B2bListingView;
 import com.yuanyuan.b2b.api.ListingContent;
+import com.yuanyuan.b2b.api.ListingTextLimits;
 import com.yuanyuan.b2b.api.MediaItem;
 import com.yuanyuan.b2b.api.PublishFailCode;
 import com.yuanyuan.b2b.api.PublishRunStatus;
@@ -99,8 +100,11 @@ final class B2bDtos {
     // ------------------------------------------------------------ 展示内容
 
     record B2bSpecRow(
-            @NotNull @B2bText(max = 160) B2bBilingual name,
-            @NotNull @B2bText(max = 160) B2bBilingual value) {
+            @NotNull @B2bText(max = ListingTextLimits.LIST_ITEM)
+            B2bBilingual name,
+
+            @NotNull @B2bText(max = ListingTextLimits.LIST_ITEM)
+            B2bBilingual value) {
         static B2bSpecRow of(SpecRow r) {
             return new B2bSpecRow(B2bBilingual.of(r.name()), B2bBilingual.of(r.value()));
         }
@@ -124,21 +128,31 @@ final class B2bDtos {
 
     /** 长度上限：标题 120、短描述 240、描述 4000；列表每种语言最多 12 条、每条 160；规格最多 30 行。 */
     record B2bListingContent(
-            @B2bText(max = 120) B2bBilingual title,
-            @B2bText(max = 240) B2bBilingual shortText,
-            @B2bText(max = 4000) B2bBilingual description,
-            @B2bText(max = 60) B2bBilingual badge,
-            @B2bTextList(items = 12, max = 160) B2bBilingualList highlights,
-            @B2bTextList(items = 12, max = 160) B2bBilingualList tags,
-            @B2bText(max = 1000) B2bBilingual useCases,
-            @Size(max = 30) List<@Valid @NotNull B2bSpecRow> specs,
-            @B2bText(max = 1000) B2bBilingual customization,
-            @B2bTextList(items = 12, max = 160) B2bBilingualList customOptions,
-            @B2bTextList(items = 12, max = 160) B2bBilingualList packaging,
-            @B2bText(max = 160) B2bBilingual moq,
-            @B2bText(max = 160) B2bBilingual sample,
-            @B2bText(max = 160) B2bBilingual leadTime,
-            @B2bText(max = 500) B2bBilingual documents,
+            @B2bText(max = ListingTextLimits.TITLE) B2bBilingual title,
+            @B2bText(max = ListingTextLimits.SHORT) B2bBilingual shortText,
+            @B2bText(max = ListingTextLimits.DESCRIPTION) B2bBilingual description,
+            @B2bText(max = ListingTextLimits.BADGE) B2bBilingual badge,
+
+            @B2bTextList(items = ListingTextLimits.LIST_ITEMS, max = ListingTextLimits.LIST_ITEM)
+            B2bBilingualList highlights,
+
+            @B2bTextList(items = ListingTextLimits.LIST_ITEMS, max = ListingTextLimits.LIST_ITEM)
+            B2bBilingualList tags,
+
+            @B2bText(max = ListingTextLimits.USE_CASES) B2bBilingual useCases,
+            @Size(max = ListingTextLimits.SPEC_ROWS) List<@Valid @NotNull B2bSpecRow> specs,
+            @B2bText(max = ListingTextLimits.CUSTOMIZATION) B2bBilingual customization,
+
+            @B2bTextList(items = ListingTextLimits.LIST_ITEMS, max = ListingTextLimits.LIST_ITEM)
+            B2bBilingualList customOptions,
+
+            @B2bTextList(items = ListingTextLimits.LIST_ITEMS, max = ListingTextLimits.LIST_ITEM)
+            B2bBilingualList packaging,
+
+            @B2bText(max = ListingTextLimits.MOQ) B2bBilingual moq,
+            @B2bText(max = ListingTextLimits.SAMPLE) B2bBilingual sample,
+            @B2bText(max = ListingTextLimits.LEAD_TIME) B2bBilingual leadTime,
+            @B2bText(max = ListingTextLimits.DOCUMENTS) B2bBilingual documents,
             Integer moqQty) {
         static B2bListingContent of(ListingContent c) {
             return new B2bListingContent(
@@ -248,6 +262,15 @@ final class B2bDtos {
             @NotBlank @Size(max = 64) String reason) {}
 
     record B2bListingCheck(boolean ok, List<B2bReason> reasons) {}
+
+    /** 表单当前的内容（只取 from 一侧的文字）；from / to 为 en 或 zh 且不同。 */
+    record B2bListingTranslateRequest(
+            @NotNull @Valid B2bListingContent content,
+            @NotBlank @Pattern(regexp = "en|zh") String from,
+            @NotBlank @Pattern(regexp = "en|zh") String to) {}
+
+    /** 翻译草稿：只有目标语言一侧有文字（另一侧为空），列表长度与源一致；不写库，由人确认后走保存。aiCallId 为审计行，没有调用时为 "0"。 */
+    record B2bListingTranslation(B2bListingContent content, String aiCallId) {}
 
     // ------------------------------------------------------------ 知识库
 

@@ -1,0 +1,36 @@
+{
+ "name": "03-numbers-and-units-kept",
+ "from": "zh",
+ "to": "en",
+ "content": {
+  "specs": [
+   [
+    "尺寸",
+    "25-50 毫米"
+   ]
+  ]
+ },
+ "output": {
+  "title": "",
+  "shortText": "",
+  "description": "",
+  "badge": "",
+  "highlights": [],
+  "tags": [],
+  "useCases": "",
+  "specs": [
+   {
+    "name": "Size",
+    "value": "25-50 mm"
+   }
+  ],
+  "customization": "",
+  "customOptions": [],
+  "packaging": [],
+  "moq": "",
+  "sample": "",
+  "leadTime": "",
+  "documents": ""
+ },
+ "expect": "ok"
+}

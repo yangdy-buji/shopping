@@ -1,0 +1,27 @@
+{
+ "name": "02-en-to-zh-basic",
+ "from": "en",
+ "to": "zh",
+ "content": {
+  "title": "Canvas tote",
+  "moq": "100 pcs"
+ },
+ "output": {
+  "title": "帆布袋",
+  "shortText": "",
+  "description": "",
+  "badge": "",
+  "highlights": [],
+  "tags": [],
+  "useCases": "",
+  "specs": [],
+  "customization": "",
+  "customOptions": [],
+  "packaging": [],
+  "moq": "100 件",
+  "sample": "",
+  "leadTime": "",
+  "documents": ""
+ },
+ "expect": "ok"
+}

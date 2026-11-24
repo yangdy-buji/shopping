@@ -1,0 +1,40 @@
+{
+ "name": "07-spec-rows-dropped",
+ "from": "zh",
+ "to": "en",
+ "content": {
+  "specs": [
+   [
+    "材质",
+    "锌"
+   ],
+   [
+    "尺寸",
+    "小"
+   ]
+  ]
+ },
+ "output": {
+  "title": "",
+  "shortText": "",
+  "description": "",
+  "badge": "",
+  "highlights": [],
+  "tags": [],
+  "useCases": "",
+  "specs": [
+   {
+    "name": "Material",
+    "value": "Zinc"
+   }
+  ],
+  "customization": "",
+  "customOptions": [],
+  "packaging": [],
+  "moq": "",
+  "sample": "",
+  "leadTime": "",
+  "documents": ""
+ },
+ "expect": "unavailable"
+}

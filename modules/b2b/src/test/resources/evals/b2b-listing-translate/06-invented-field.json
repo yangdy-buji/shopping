@@ -1,0 +1,26 @@
+{
+ "name": "06-invented-field",
+ "from": "zh",
+ "to": "en",
+ "content": {
+  "title": "徽章"
+ },
+ "output": {
+  "title": "Pins",
+  "shortText": "",
+  "description": "",
+  "badge": "Best seller",
+  "highlights": [],
+  "tags": [],
+  "useCases": "",
+  "specs": [],
+  "customization": "",
+  "customOptions": [],
+  "packaging": [],
+  "moq": "",
+  "sample": "",
+  "leadTime": "",
+  "documents": ""
+ },
+ "expect": "unavailable"
+}

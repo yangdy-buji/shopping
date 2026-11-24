@@ -33,6 +33,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>channel-open</artifactId>
     </dependency>
+    <!-- agent :: api：商品文案 AI 翻译草稿（AiCompletionApi）与内容红线（ContentGuardApi） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>agent</artifactId>
+    </dependency>
     <dependency>
       <groupId>net.javacrumbs.shedlock</groupId>
       <artifactId>shedlock-spring</artifactId>

@@ -1,5 +1,6 @@
 package com.yuanyuan.b2b.application;
 
+import com.yuanyuan.agent.api.ContentGuardApi;
 import com.yuanyuan.b2b.api.B2bError;
 import com.yuanyuan.b2b.api.ListingAdminApi;
 import com.yuanyuan.b2b.api.ListingContent;
@@ -76,6 +77,8 @@ class ListingService implements ListingAdminApi {
     private final PublishRequests publishRequests;
     private final IdGenerator ids;
     private final Clock clock;
+    private final ListingTranslator translator;
+    private final ContentGuardApi guard;
 
     ListingService(
             ListingRepository repo,
@@ -87,7 +90,9 @@ class ListingService implements ListingAdminApi {
             B2bSettings settings,
             PublishRequests publishRequests,
             IdGenerator ids,
-            Clock clock) {
+            Clock clock,
+            ListingTranslator translator,
+            ContentGuardApi guard) {
         this.repo = repo;
         this.categories = categories;
         this.products = products;
@@ -98,6 +103,14 @@ class ListingService implements ListingAdminApi {
         this.publishRequests = publishRequests;
         this.ids = ids;
         this.clock = clock;
+        this.translator = translator;
+        this.guard = guard;
+    }
+
+    /** 不开事务：AI 调用不能占着数据库连接。 */
+    @Override
+    public TranslateDraft translate(TranslateListingCommand cmd) {
+        return translator.translate(cmd);
     }
 
     @Override
@@ -342,8 +355,48 @@ class ListingService implements ListingAdminApi {
             ListingContent content, List<MediaItem> media, boolean categoryReady, Collection<Long> productIds) {
         List<ProductStatus> statuses = products.currentStatuses(productIds);
         List<String> hits = BlockedTerms.hits(settings.blockedTerms(), ListingPublishPolicy.texts(content, media));
-        return ListingPublishPolicy.check(
-                new ListingPublishPolicy.Facts(content, media, categoryReady, statuses, hits));
+        return ListingPublishPolicy.check(new ListingPublishPolicy.Facts(
+                content, media, categoryReady, statuses, hits, guardHits(content, media)));
+    }
+
+    /**
+     * 内容红线（设计 §4.1 发布条件）：开关 agent.content-guard 打开才查；ContentGuardApi 是纯规则（合规规则库 + 内置红线），不调用 AI、没有外部 IO，
+     * 可以在判定里同步跑。文字按 {@link ContentGuardApi#MAX_TEXT} 分段，空文字不查。
+     */
+    private List<String> guardHits(ListingContent content, List<MediaItem> media) {
+        if (!settings.contentGuardEnabled()) {
+            return List.of();
+        }
+        List<String> codes = new ArrayList<>();
+        StringBuilder chunk = new StringBuilder();
+        for (String t : ListingPublishPolicy.texts(content, media)) {
+            if (t == null || t.isBlank()) {
+                continue;
+            }
+            for (int i = 0; i < t.length(); i += ContentGuardApi.MAX_TEXT - 1) {
+                String part = t.substring(i, Math.min(t.length(), i + ContentGuardApi.MAX_TEXT - 1));
+                if (chunk.length() + part.length() + 1 > ContentGuardApi.MAX_TEXT) {
+                    scan(chunk, codes);
+                }
+                chunk.append(part).append('\n');
+            }
+        }
+        scan(chunk, codes);
+        return codes;
+    }
+
+    private void scan(StringBuilder chunk, List<String> codes) {
+        if (chunk.isEmpty()) {
+            return;
+        }
+        guard.check(new ContentGuardApi.ContentCheckRequest(chunk.toString(), null, List.of(), "en"))
+                .violations()
+                .forEach(v -> {
+                    if (!codes.contains(v.code())) {
+                        codes.add(v.code());
+                    }
+                });
+        chunk.setLength(0);
     }
 
     // ---------- 校验与读取 ----------

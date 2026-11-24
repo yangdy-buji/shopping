@@ -138,6 +138,16 @@ class ListingPublishPolicyTest {
     }
 
     @Test
+    void contentGuardHitsAddOneReasonAfterBlockedTerms() {
+        ListingPublishCheck c = ListingPublishPolicy.check(new ListingPublishPolicy.Facts(
+                full(), MEDIA_OK, true, ACTIVE, List.of(), List.of("ORIGIN_CLAIM", "FAKE_URGENCY")));
+        assertThat(c.ok()).isFalse();
+        assertThat(c.reasonKeys()).containsExactly(ListingPublishPolicy.CONTENT_GUARD);
+        // 老的五参构造：没有内容红线命中
+        assertThat(check(full(), MEDIA_OK, true, ACTIVE, List.of()).ok()).isTrue();
+    }
+
+    @Test
     void blockedTermHits() {
         assertThat(check(full(), MEDIA_OK, true, ACTIVE, List.of("supplier")).reasonKeys())
                 .containsExactly(BLOCKED_TERM);

@@ -127,3 +127,30 @@ test('web search tools add server tool blocks, citations and the search count', 
   assert.equal(plain.usage.server_tool_use, undefined);
   assert.equal(plain.content.length, 1);
 });
+
+test('b2b listing translation answers in the shape of the source', async () => {
+  const system = 'You are a translator for a B2B trade site. Translate from Simplified Chinese into English.';
+  const source = { title: '徽章', highlights: ['a', 'b'], specs: [{ name: '材质', value: '锌' }], moq: '100 件' };
+  const r = await call('POST', '/v1/messages', {
+    model: 'claude-haiku-5-5',
+    max_tokens: 100,
+    system,
+    messages: [{ role: 'user', content: `<source>\n${JSON.stringify(source).replace(/</g, '\\u003c')}\n</source>` }],
+    output_config: { format: { type: 'json_schema', schema: { type: 'object', properties: { title: { type: 'string' } } } } },
+  });
+  assert.equal(r.status, 200);
+  const out = JSON.parse(r.json().content[0].text);
+  assert.equal(out.title, '[EN] 徽章');
+  assert.deepEqual(out.highlights, ['[EN] a', '[EN] b']);
+  assert.deepEqual(out.specs, [{ name: '[EN] 材质', value: '[EN] 锌' }]);
+  assert.equal(out.moq, '[EN] 100 件');
+  assert.equal(out.badge, '');
+  assert.deepEqual(out.tags, []);
+  const zh = await call('POST', '/v1/messages', {
+    model: 'claude-haiku-5-5',
+    max_tokens: 100,
+    system: system.replace('Simplified Chinese into English', 'English into Simplified Chinese'),
+    messages: [{ role: 'user', content: '<source>{"title":"Tote"}</source>' }],
+  });
+  assert.equal(JSON.parse(zh.json().content[0].text).title, '[ZH] Tote');
+});

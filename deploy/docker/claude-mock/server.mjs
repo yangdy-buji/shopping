@@ -87,6 +87,38 @@ export function sampleFor(schema, depth = 0, web = false, key = '', index = 0) {
   }
 }
 
+/**
+ * B2B 商品文案翻译（提示词 b2b-listing-translate，T8）：请求里有 <source>JSON</source> 时按源的形状给可预测的“译文”——每段文字前加 [EN] / [ZH]，
+ * 源里没有的字段给空串或空列表，列表与规格行数与源一致；这样表单、集成测试和 dev 都能走通完整流程。
+ */
+export const TRANSLATE_MARKER = 'translator for a B2B trade site';
+const TRANSLATE_FIELDS = {
+  title: 's', shortText: 's', description: 's', badge: 's', highlights: 'l', tags: 'l', useCases: 's', specs: 'r',
+  customization: 's', customOptions: 'l', packaging: 'l', moq: 's', sample: 's', leadTime: 's', documents: 's',
+};
+export function translateAnswer(system, messages) {
+  if (!system.includes(TRANSLATE_MARKER)) return null;
+  const userText = messages.map((m) => (typeof m.content === 'string' ? m.content : (m.content || []).map((b) => b.text || '').join('\n'))).join('\n');
+  const m = /<source>\s*([\s\S]*?)\s*<\/source>/.exec(userText);
+  if (!m) return null;
+  let src;
+  try {
+    src = JSON.parse(m[1]);
+  } catch {
+    return null;
+  }
+  const tag = /into Simplified Chinese/.test(system) ? '[ZH] ' : '[EN] ';
+  const t = (v) => (typeof v === 'string' && v ? tag + v : '');
+  const out = {};
+  for (const [k, kind] of Object.entries(TRANSLATE_FIELDS)) {
+    const v = src[k];
+    if (kind === 's') out[k] = t(v);
+    else if (kind === 'l') out[k] = Array.isArray(v) ? v.map(t) : [];
+    else out[k] = Array.isArray(v) ? v.map((r) => ({ name: t(r.name), value: t(r.value) })) : [];
+  }
+  return JSON.stringify(out);
+}
+
 function systemText(system) {
   if (!system) return '';
   if (typeof system === 'string') return system;
@@ -137,9 +169,12 @@ export function createMockServer(options = {}) {
     const refusal = params.model === 'mock-refusal';
     const schema = params.output_config?.format?.schema;
     const web = Array.isArray(params.tools) && params.tools.some((t) => typeof t?.type === 'string' && t.type.startsWith('web_search'));
+    const translated = refusal ? null : translateAnswer(sys, params.messages);
     const text = refusal
       ? ''
-      : schema
+      : translated !== null
+        ? translated
+        : schema
         ? JSON.stringify(sampleFor(schema, 0, web))
         : 'This is a mock response from claude-mock.';
     const textBlock = web

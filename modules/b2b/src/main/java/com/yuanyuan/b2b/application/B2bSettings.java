@@ -18,6 +18,9 @@ public class B2bSettings {
     private static final Logger log = LoggerFactory.getLogger(B2bSettings.class);
 
     public static final String PUBLISH_FLAG = "b2b.site-publish";
+    /** agent 的内容红线开关（默认关）；打开后发布判定在违禁词之外再过 ContentGuardApi。 */
+    public static final String CONTENT_GUARD_FLAG = "agent.content-guard";
+
     public static final String BLOCKED_TERMS_KEY = "b2b.listing.blocked-terms";
 
     private final FeatureFlags flags;
@@ -30,6 +33,10 @@ public class B2bSettings {
 
     public boolean publishEnabled() {
         return flags.isOn(PUBLISH_FLAG);
+    }
+
+    public boolean contentGuardEnabled() {
+        return flags.isOn(CONTENT_GUARD_FLAG);
     }
 
     /** 去抖秒数（缺省 300，最小 0）。 */
