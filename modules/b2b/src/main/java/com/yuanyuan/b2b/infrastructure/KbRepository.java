@@ -123,6 +123,15 @@ public class KbRepository {
                 .optional();
     }
 
+    /** 锁住最新版本行（SELECT … FOR UPDATE，须在事务内）并读到已提交的最新内容；发布与存草稿都先锁它，发布校验的内容就是被发布的内容。 */
+    public Optional<VersionRow> lockLatestVersion(long articleId) {
+        return jdbc.sql("SELECT " + VERSION_COLS
+                        + " FROM b2b_kb_version WHERE article_id = ? ORDER BY version_no DESC LIMIT 1 FOR UPDATE")
+                .param(articleId)
+                .query(VersionRow.class)
+                .optional();
+    }
+
     public Optional<VersionRow> findVersion(long id) {
         return jdbc.sql("SELECT " + VERSION_COLS + " FROM b2b_kb_version WHERE id = ?")
                 .param(id)

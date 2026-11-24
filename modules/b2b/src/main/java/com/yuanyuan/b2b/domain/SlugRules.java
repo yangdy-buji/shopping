@@ -11,8 +11,11 @@ public final class SlugRules {
     private SlugRules() {}
 
     public static boolean isValid(String slug) {
-        return slug != null
-                && slug.length() <= MAX_LENGTH
-                && PATTERN.matcher(slug).matches();
+        return isValid(slug, MAX_LENGTH);
+    }
+
+    /** 按列宽限制长度（如类目 slug 列是 VARCHAR(64)）。 */
+    public static boolean isValid(String slug, int maxLen) {
+        return slug != null && slug.length() <= maxLen && PATTERN.matcher(slug).matches();
     }
 }

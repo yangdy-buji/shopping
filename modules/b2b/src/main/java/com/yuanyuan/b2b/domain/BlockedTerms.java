@@ -20,7 +20,7 @@ public final class BlockedTerms {
         List<String> haystacks = new ArrayList<>();
         for (String t : texts) {
             if (t != null && !t.isBlank()) {
-                haystacks.add(t);
+                haystacks.add(normalize(t));
             }
         }
         for (String raw : terms) {
@@ -28,7 +28,7 @@ public final class BlockedTerms {
                 continue;
             }
             String term = raw.strip();
-            Pattern p = matcher(term);
+            Pattern p = matcher(normalize(term));
             for (String text : haystacks) {
                 if (p.matcher(text).find()) {
                     hit.add(term);
@@ -37,6 +37,11 @@ public final class BlockedTerms {
             }
         }
         return hit;
+    }
+
+    /** 空白（含 NBSP、换行、制表）连续出现按一个空格，首尾去掉。 */
+    private static String normalize(String s) {
+        return s.replaceAll("[\\s\\p{Z}]+", " ").strip();
     }
 
     private static Pattern matcher(String term) {

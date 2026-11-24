@@ -27,4 +27,10 @@ class SlugRulesTest {
         assertThat(SlugRules.isValid("a".repeat(96))).isTrue();
         assertThat(SlugRules.isValid("a".repeat(97))).isFalse();
     }
+
+    @Test
+    void columnWidthOverload() {
+        assertThat(SlugRules.isValid("a".repeat(64), 64)).isTrue();
+        assertThat(SlugRules.isValid("a".repeat(65), 64)).isFalse();
+    }
 }

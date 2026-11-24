@@ -66,8 +66,9 @@ class KbService implements KbAdminApi {
                     // 文章编码是对外引用的键，建后不改
                     throw new BizException(B2bError.B2B_SLUG_LOCKED);
                 }
+                // 加锁顺序：先版本行、后文章行（与 publish 一致，避免死锁）
+                Optional<VersionRow> latest = repo.lockLatestVersion(articleId);
                 repo.updateArticle(articleId, cmd.category().name(), cmd.sort(), cmd.operatorId(), now);
-                Optional<VersionRow> latest = repo.latestVersion(articleId);
                 if (latest.isPresent() && "DRAFT".equals(latest.get().status())) {
                     if (repo.updateDraft(latest.get().id(), title, body, cmd.operatorId(), now) == 0) {
                         throw new BizException(B2bError.B2B_CONFLICT);
@@ -92,7 +93,8 @@ class KbService implements KbAdminApi {
     @Transactional
     public void publish(long articleId, long operatorId) {
         ArticleRow article = repo.findArticle(articleId).orElseThrow(() -> new BizException(B2bError.B2B_NOT_FOUND));
-        VersionRow latest = repo.latestVersion(articleId).orElseThrow(() -> new BizException(B2bError.B2B_NOT_FOUND));
+        VersionRow latest =
+                repo.lockLatestVersion(articleId).orElseThrow(() -> new BizException(B2bError.B2B_NOT_FOUND));
         if (!"DRAFT".equals(latest.status())) {
             return;
         }

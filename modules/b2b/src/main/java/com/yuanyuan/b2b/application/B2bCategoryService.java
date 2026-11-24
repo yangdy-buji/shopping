@@ -98,7 +98,8 @@ class B2bCategoryService implements CategoryAdminApi {
     @Override
     @Transactional
     public void setEnabled(long id, int version, boolean enabled, long operatorId) {
-        if (repo.find(id).isEmpty()) {
+        // 先锁类目行再数已发布的展示内容：发布展示内容（T3）锁同一行，二者串行
+        if (!repo.lockForUpdate(id)) {
             throw new BizException(B2bError.B2B_NOT_FOUND);
         }
         if (!enabled && repo.publishedListingCount(id) > 0) {
@@ -138,7 +139,7 @@ class B2bCategoryService implements CategoryAdminApi {
     }
 
     private static void validate(SaveB2bCategoryCommand cmd) {
-        if (!SlugRules.isValid(cmd.slug()) || !complete(cmd.name()) || !complete(cmd.intro())) {
+        if (!SlugRules.isValid(cmd.slug(), 64) || !complete(cmd.name()) || !complete(cmd.intro())) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
         }
         if (blankToNull(cmd.coverKey()) != null && !complete(cmd.coverAlt())) {

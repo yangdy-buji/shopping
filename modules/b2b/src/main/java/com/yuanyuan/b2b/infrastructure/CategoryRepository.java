@@ -83,6 +83,15 @@ public class CategoryRepository {
                 .optional();
     }
 
+    /** SELECT … FOR UPDATE 锁住类目行（须在事务内）；不存在返回 false。 */
+    public boolean lockForUpdate(long id) {
+        return jdbc.sql("SELECT id FROM b2b_category WHERE id = ? FOR UPDATE")
+                .param(id)
+                .query(Long.class)
+                .optional()
+                .isPresent();
+    }
+
     public List<CategoryRow> list() {
         return jdbc.sql("SELECT " + COLS + " FROM b2b_category ORDER BY sort, id")
                 .query(CategoryRow.class)

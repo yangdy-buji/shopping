@@ -14,10 +14,17 @@ import com.yuanyuan.b2b.api.KbAdminApi;
 import com.yuanyuan.b2b.api.KbAdminApi.KbArticleView;
 import com.yuanyuan.b2b.api.KbAdminApi.SaveKbDraftCommand;
 import com.yuanyuan.b2b.api.KbCategory;
+import com.yuanyuan.b2b.application.PublishRequests;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.product.api.CatalogAdminApi;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -29,6 +36,8 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.mysql.MySQLContainer;
 
 /** B2B 步 1 T2：展示类目与知识库（slug 唯一、乐观锁、叶子绑定、启停保护、草稿与发布分离、违禁词、去抖标记）。 */
@@ -64,6 +73,12 @@ class B2bCategoryKbIntegrationTest {
 
     @Autowired
     CatalogAdminApi catalog;
+
+    @Autowired
+    PlatformTransactionManager txManager;
+
+    @Autowired
+    PublishRequests publishRequests;
 
     long root;
     long leafA;
@@ -253,5 +268,100 @@ class B2bCategoryKbIntegrationTest {
                 .single();
         assertThat(second[1]).isEqualTo(first[1]);
         assertThat(second[2]).isEqualTo(OP + 1);
+    }
+
+    @Test
+    void categorySlugLongerThanColumnRejected() {
+        assertThatThrownBy(() -> categories.save(newCategory("a".repeat(65), List.of())))
+                .satisfies(e -> assertThat(((BizException) e).code()).isEqualTo("COMMON_INVALID_ARGUMENT"));
+        categories.save(newCategory("b".repeat(64), List.of()));
+    }
+
+    /** 另一个事务先改了草稿还没提交：发布要等它，之后校验的是改后的内容（违禁词被拦），不会发布没校验过的内容。 */
+    @Test
+    void publishValidatesTheContentThatGetsPublished() throws Exception {
+        long a = kb.saveDraft(new SaveKbDraftCommand(
+                null, "c" + slug(), KbCategory.COMPANY, 1, bi("About", "关于"), bi("Clean text.", "干净的正文。"), OP));
+        CountDownLatch held = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> writer = pool.submit(() -> new TransactionTemplate(txManager).executeWithoutResult(st -> {
+                kb.saveDraft(new SaveKbDraftCommand(
+                        a, null, KbCategory.COMPANY, 1, bi("About", "关于"), bi("A trusted supplier.", "合作方。"), OP));
+                held.countDown();
+                try {
+                    release.await(30, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }));
+            assertThat(held.await(30, TimeUnit.SECONDS)).isTrue();
+            Future<?> publisher = pool.submit(() -> kb.publish(a, OP));
+            Thread.sleep(700);
+            assertThat(publisher.isDone()).as("publish waits for the row lock").isFalse();
+            release.countDown();
+            writer.get(30, TimeUnit.SECONDS);
+            assertThatThrownBy(() -> publisher.get(30, TimeUnit.SECONDS))
+                    .isInstanceOf(ExecutionException.class)
+                    .satisfies(e -> assertCode(e.getCause(), B2bError.B2B_CONTENT_BLOCKED));
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+        assertThat(kb.get(a).published()).isNull();
+    }
+
+    @Test
+    void markDirtyRollsBackWithTheWriter() {
+        jdbc.sql("UPDATE b2b_publish_request SET dirty = 0, dirty_since = NULL, requested_by = NULL WHERE id = 1")
+                .update();
+        assertThatThrownBy(() -> new TransactionTemplate(txManager).executeWithoutResult(st -> {
+                    publishRequests.markDirty(OP);
+                    throw new IllegalStateException("boom");
+                }))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(jdbc.sql("SELECT dirty FROM b2b_publish_request WHERE id = 1")
+                        .query(Integer.class)
+                        .single())
+                .isZero();
+    }
+
+    /** 停用类目先锁类目行：别的事务持有该行锁时（如发布展示内容），停用要等它提交。 */
+    @Test
+    void disableWaitsForCategoryRowLock() throws Exception {
+        long id = categories.save(newCategory(slug(), List.of()));
+        int version = categories.list().stream()
+                .filter(c -> c.id() == id)
+                .findFirst()
+                .orElseThrow()
+                .version();
+        CountDownLatch held = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> holder = pool.submit(() -> new TransactionTemplate(txManager).executeWithoutResult(st -> {
+                jdbc.sql("SELECT id FROM b2b_category WHERE id = ? FOR UPDATE")
+                        .param(id)
+                        .query(Long.class)
+                        .single();
+                held.countDown();
+                try {
+                    release.await(30, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }));
+            assertThat(held.await(30, TimeUnit.SECONDS)).isTrue();
+            Future<?> disabler = pool.submit(() -> categories.setEnabled(id, version, false, OP));
+            Thread.sleep(700);
+            assertThat(disabler.isDone()).isFalse();
+            release.countDown();
+            holder.get(30, TimeUnit.SECONDS);
+            disabler.get(30, TimeUnit.SECONDS);
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
     }
 }

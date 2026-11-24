@@ -34,4 +34,29 @@ class BlockedTermsTest {
         assertThat(BlockedTerms.hits(List.of("made-in-china"), List.of("Made-In-China list")))
                 .containsExactly("made-in-china");
     }
+
+    @Test
+    void digitsAdjacentToAsciiTermBlockTheMatch() {
+        assertThat(BlockedTerms.hits(List.of("1688"), List.of("item 16889", "x21688")))
+                .isEmpty();
+        assertThat(BlockedTerms.hits(List.of("supplier"), List.of("supplier2"))).isEmpty();
+    }
+
+    @Test
+    void hyphenAndApostropheAreBoundaries() {
+        assertThat(BlockedTerms.hits(List.of("supplier"), List.of("the supplier's list")))
+                .containsExactly("supplier");
+        assertThat(BlockedTerms.hits(List.of("supplier"), List.of("sub-supplier")))
+                .containsExactly("supplier");
+    }
+
+    @Test
+    void whitespaceRunsAreNormalizedInTermsAndTexts() {
+        assertThat(BlockedTerms.hits(List.of("factory price"), List.of("Factory\u00A0\u00A0price", "x")))
+                .containsExactly("factory price");
+        assertThat(BlockedTerms.hits(List.of("factory price"), List.of("factory\n\tprice")))
+                .containsExactly("factory price");
+        assertThat(BlockedTerms.hits(List.of("factory  price"), List.of("factory price")))
+                .containsExactly("factory  price");
+    }
 }
