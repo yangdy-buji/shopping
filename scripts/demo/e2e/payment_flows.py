@@ -21,6 +21,7 @@ import importlib.util
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -360,9 +361,15 @@ class PaymentFlows(demo3.Demo):
         print(f"  售后单 {no}：{row}")
         detail = self.buyer.get(f"/api/buyer/v1/orders/{order}")
         print(f"  买家订单：{detail.get('statusText')} / {detail.get('subText')} progress={detail.get('progress')} refunded={detail.get('refundedAmount')}")
+        # 通知经事件异步投递，售后单建好后邮件可能晚到约一分钟，轮询等待（不改判定）
+        notified = lambda ms: any("return" in m.lower() or "refund" in m.lower() or "deliver" in m.lower() for m in ms)
+        deadline = time.time() + 120
         mails = self.mail_subjects(f"demo3.rts.{self.tag.lower()}@example.test")
+        while not notified(mails) and time.time() < deadline:
+            time.sleep(3)
+            mails = self.mail_subjects(f"demo3.rts.{self.tag.lower()}@example.test")
         print(f"  邮件：{mails}")
-        self.check("买家收到退回通知", True, any("return" in m.lower() or "refund" in m.lower() or "deliver" in m.lower() for m in mails))
+        self.check("买家收到退回通知", True, notified(mails))
 
     def mail_subjects(self, email):
         q = urllib.parse.quote(f'to:"{email}"')
