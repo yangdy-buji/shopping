@@ -10,6 +10,7 @@ import importlib.util
 import io
 import json
 import pathlib
+import re
 import tempfile
 import threading
 import unittest
@@ -458,6 +459,61 @@ class PublishTest(Base):
         self.assertIn("跳过 VS-2", out)
         self.assertIn("跳过 site-note", out)
         self.assertIn("发布：成功 1，失败 0，跳过 2", out)
+
+    def test_blocking_is_decided_by_code_not_field(self):
+        # 同一个 field=images 下：IMAGE_KEY_INVALID 没导入成功（库里是旧草稿），NO_IMAGES 导入了但发不出去；都不发布
+        for code_ in ("IMAGE_KEY_INVALID", "IMAGES_TOO_MANY", "NO_IMAGES", "CONTENT_BLOCKED", "CONTENT_INCOMPLETE",
+                      "SLUG_RESERVED", "CATEGORY_NOT_BOUND", "FAILED", "SOME_FUTURE_CODE"):
+            fake = Fake()
+            self.addCleanup(fake.close)
+            fake.todos = [{"refNo": "VS-2", "field": "images", "code": code_, "note": "x"}]
+            fake.kb = []
+            self.fake = fake
+            code, out, _ = self.run_main("--publish")
+            self.assertEqual(code, 0, code_)
+            self.assertEqual(fake.published, ["11"], code_)
+            self.assertIn("跳过 VS-2", out)
+            self.assertIn(code_, out)
+
+    def test_category_notes_do_not_block_products(self):
+        # field 看着像拦截项（category），编码说明只是类目上的提示
+        self.fake.todos = [{"refNo": "VS-1", "field": "category", "code": c, "note": "x"}
+                           for c in ("BACKEND_CREATED", "CATEGORY_NO_COVER", "MANUAL_CATEGORY", "CATEGORY_BLOCKED",
+                                     "CATEGORY_ITEM_UNKNOWN")]
+        self.fake.kb = []
+        code, _, _ = self.run_main("--publish")
+        self.assertEqual(code, 0)
+        self.assertEqual(sorted(self.fake.published), ["11", "12"])
+
+    def test_only_articles_sent_by_this_import_are_published(self):
+        # faq-2 与 site-flow 不在这次的 trade_info 里：后台自己建的草稿，不发布
+        cat = catalog()
+        cat["trade_info"]["flow_en"], cat["trade_info"]["flow_zh"] = [], []
+        write_site(self.site, cat)
+        self.fake.drafts = []
+        self.fake.kb = [{"id": i, "code": c, "latest": {"status": "DRAFT"}}
+                        for i, c in (("21", "site-note"), ("31", "site-flow"), ("32", "faq-1"), ("33", "faq-2"),
+                                     ("34", "site-story"))]
+        code, _, _ = self.run_main("--publish")
+        self.assertEqual(code, 0)
+        self.assertEqual(sorted(self.fake.published), ["21", "32"])
+
+    def test_faq_count_mismatch_blocks_every_faq(self):
+        self.fake.drafts = []
+        self.fake.kb = [{"id": "21", "code": "site-note", "latest": {"status": "DRAFT"}},
+                        {"id": "32", "code": "faq-1", "latest": {"status": "DRAFT"}}]
+        self.fake.todos = [{"refNo": "faq", "field": "kb", "code": "FAQ_COUNT", "note": "x"}]
+        code, out, _ = self.run_main("--publish")
+        self.assertEqual(code, 0)
+        self.assertEqual(self.fake.published, ["21"])
+        self.assertIn("跳过 faq-1", out)
+
+    def test_every_backend_todo_code_is_classified(self):
+        """后台新增编码时要想清楚拦不拦发布：没列进 NON_BLOCKING 的一律拦（宁可漏发不误发）。"""
+        props = (ROOT.parent / "common-core/src/main/resources/i18n/messages.properties").read_text(encoding="utf-8")
+        known = set(re.findall(r"^B2B_IMPORT_TODO\.([A-Z_]+)=", props, re.M))
+        self.assertLessEqual(isc.NON_BLOCKING_CODES, known)
+        self.assertIn("IMAGE_KEY_INVALID", known - isc.NON_BLOCKING_CODES)
 
     def test_all_draft_pages_are_collected_before_publishing(self):
         self.fake.drafts = [{"id": str(1000 + i), "version": 0, "refNo": f"X{i}"} for i in range(150)] + \

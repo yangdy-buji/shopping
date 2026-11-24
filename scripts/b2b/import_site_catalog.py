@@ -39,8 +39,10 @@ from pathlib import Path
 UA = "b2b-import-site-catalog/1"
 RETRIES = 3          # 上传（签发地址、PUT）遇到网络错误或 5xx 的最多尝试次数
 RETRY_SLEEP = 1.0    # 两次尝试之间等几秒（自测里设为 0）
-# 这些待补事项的商品 / 文章没有导入成功或后台改过：--publish 不碰它们
-NOT_PUBLISHABLE_FIELDS = {"manual", "slug", "ref", "title", "specs", "id", "category", "error", "conflict", "kb"}
+# 只是提示、不影响商品与文章本身的待补编码（都是类目上的）。按编码判断而不是 field：同一个 field 下有的没导入成功、有的只是提示。
+# 不在这里的一律拦住 --publish（没导入成功、后台改过、导入了但发布前须改，以及以后新增的编码）
+NON_BLOCKING_CODES = {"BACKEND_WOULD_CREATE", "BACKEND_CREATED", "CATEGORY_NO_COVER", "CATEGORY_ITEM_UNKNOWN",
+                      "CATEGORY_ID_INVALID", "CATEGORY_FIELDS_INVALID", "CATEGORY_BLOCKED", "MANUAL_CATEGORY"}
 IMAGES_PER_PRODUCT = 4
 GALLERY = Path("assets/images/catalog/gallery")
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
@@ -308,14 +310,35 @@ def print_report(rep: dict, out) -> None:
         print(f"  - [{t['field']}] {t['refNo']} {t.get('code', '')}：{t['note']}", file=out)
 
 
-def publish_imported(a: Admin, req: dict, has_kb: bool, rep: dict, out) -> int:
-    """对导入的商品与知识库文章逐个调普通的发布接口；返回失败数。
+def imported_articles(trade: dict) -> set[str]:
+    """这次发给后台的知识库文章编码（与后台 CatalogImporter 的规则一致：两种语言都空的不导入，FAQ 按顺序编号）。"""
+    def filled(*values) -> bool:
+        return any(str(v or "").strip() for v in values)
+
+    codes = set()
+    if filled(trade.get("noteEn"), trade.get("noteZh")):
+        codes.add("site-note")
+    for code, key in (("site-packaging", "pack"), ("site-terms", "terms"), ("site-flow", "flow")):
+        if filled(*(trade.get(key + "En") or []), *(trade.get(key + "Zh") or [])):
+            codes.add(code)
+    codes.update(f"faq-{i + 1}" for i in range(len(trade.get("faqEn") or [])))
+    return codes
+
+
+def publish_imported(a: Admin, req: dict, rep: dict, out) -> int:
+    """对这次导入成功的商品与知识库文章逐个调普通的发布接口；返回失败数。
 
     先把所有页的草稿收齐再发布（发布会让条目离开 DRAFT 列表，边翻页边发布会漏）；
-    导入报告里待补事项为 manual / 没导入成功（见 NOT_PUBLISHABLE_FIELDS）的条目跳过并报告。
+    导入报告里有拦截编码（不在 NON_BLOCKING_CODES 里）的条目跳过并报告。
     """
     refs = {p["ref"] for p in req["products"]}
-    blocked = {t["refNo"] for t in rep.get("todos") or [] if t.get("field") in NOT_PUBLISHABLE_FIELDS}
+    blocked: dict[str, str] = {}
+    for t in rep.get("todos") or []:
+        if t.get("code") not in NON_BLOCKING_CODES:
+            blocked.setdefault(t.get("refNo"), t.get("code") or "")
+    kb_codes = imported_articles(req.get("tradeInfo") or {})
+    if "faq" in blocked:  # 中英文条数不一致：整组 FAQ 都没导入
+        blocked.update({c: blocked["faq"] for c in kb_codes if c.startswith("faq-")})
     drafts, page = [], 1
     while True:
         _, r = a.request("GET", f"/api/admin/v1/b2b/listings?status=DRAFT&page={page}&size=100")
@@ -324,15 +347,15 @@ def publish_imported(a: Admin, req: dict, has_kb: bool, rep: dict, out) -> int:
             break
         page += 1
     articles = []
-    if has_kb:
+    if kb_codes:
         _, arts = a.request("GET", "/api/admin/v1/b2b/kb")
         articles = [x for x in arts or []
-                    if (x.get("code", "").startswith(("site-", "faq-"))) and (x.get("latest") or {}).get("status") == "DRAFT"]
+                    if x.get("code") in kb_codes and (x.get("latest") or {}).get("status") == "DRAFT"]
     failed = ok = skipped = 0
     for item in drafts:
         if item["refNo"] in blocked:
             skipped += 1
-            print(f"  跳过 {item['refNo']}：导入报告里有待补事项（后台改过或没导入成功）", file=out)
+            print(f"  跳过 {item['refNo']}：导入报告里有待补事项 {blocked[item['refNo']]}", file=out)
             continue
         st, body = a.request("POST", f"/api/admin/v1/b2b/listings/{item['id']}/publish",
                              {"version": item["version"]}, {"Idempotency-Key": str(uuid.uuid4())}, check=False)
@@ -347,7 +370,7 @@ def publish_imported(a: Admin, req: dict, has_kb: bool, rep: dict, out) -> int:
         code = art["code"]
         if code in blocked:
             skipped += 1
-            print(f"  跳过 {code}：导入报告里有待补事项（后台改过或没导入成功）", file=out)
+            print(f"  跳过 {code}：导入报告里有待补事项 {blocked[code]}", file=out)
             continue
         st, body = a.request("POST", f"/api/admin/v1/b2b/kb/{art['id']}/publish", None,
                              {"Idempotency-Key": str(uuid.uuid4())}, check=False)
@@ -404,7 +427,7 @@ def main(argv=None, env=None, out=None) -> int:
         print_report(rep, out)
         failed = 0
         if args.publish:
-            failed = publish_imported(a, req, "tradeInfo" in req, rep, out)
+            failed = publish_imported(a, req, rep, out)
     except ConfigError as e:
         print(f"参数错误：{e}", file=sys.stderr)
         return 2
