@@ -381,7 +381,7 @@ class Ctx:
             if not (r.status in (404, 410) or 300 <= r.status < 400):
                 out.append(f"{lang} 页面仍是 {r.status or r.error}")
             cat = self.site.get(("/zh" if lang == "zh" else "") + "/product-catalog")
-            if cat.status != 200 or not re.search(r"/(?:zh/)?product-[a-z0-9]", cat.text):
+            if cat.status != 200 or not re.search(r"/(?:zh/)?product-(?!catalog)[a-z0-9]", cat.text):
                 out.append(f"{lang} 类目页读不到或没有任何商品链接（{cat.status or cat.error}）")
             elif re.search(rf"/product-{re.escape(slug)}(?![A-Za-z0-9-])", cat.text):
                 out.append(f"{lang} 类目页仍有链接")
