@@ -1,0 +1,31 @@
+{
+ "name": "04-list-too-short",
+ "from": "zh",
+ "to": "en",
+ "content": {
+  "highlights": [
+   "甲",
+   "乙"
+  ]
+ },
+ "output": {
+  "title": "",
+  "shortText": "",
+  "description": "",
+  "badge": "",
+  "highlights": [
+   "A"
+  ],
+  "tags": [],
+  "useCases": "",
+  "specs": [],
+  "customization": "",
+  "customOptions": [],
+  "packaging": [],
+  "moq": "",
+  "sample": "",
+  "leadTime": "",
+  "documents": ""
+ },
+ "expect": "unavailable"
+}

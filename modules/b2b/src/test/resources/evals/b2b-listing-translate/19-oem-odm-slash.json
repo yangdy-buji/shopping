@@ -1,0 +1,28 @@
+{
+ "name": "19-oem-odm-slash",
+ "from": "en",
+ "to": "zh",
+ "content": {
+  "shortText": "OEM / ODM"
+ },
+ "output": {
+  "title": "",
+  "shortText": "OEM/ODM",
+  "description": "",
+  "badge": "",
+  "highlights": [],
+  "tags": [],
+  "useCases": "",
+  "specs": [],
+  "customization": "",
+  "customOptions": [],
+  "packaging": [],
+  "moq": "",
+  "sample": "",
+  "leadTime": "",
+  "documents": ""
+ },
+ "expect": "ok",
+ "numberWarnings": [],
+ "languageWarnings": []
+}

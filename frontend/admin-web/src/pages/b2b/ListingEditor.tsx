@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage, newIdempotencyKey } from "@yuanyuan/api-client";
 import { Alert, App, Button, Drawer, Form, Image, Input, InputNumber, Modal, Radio, Select, Space, Tag, Typography } from "antd";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { catalogApi } from "../../api";
 import { label } from "../../dict";
 import { t } from "../../i18n";
@@ -9,6 +9,7 @@ import { BilingualInput, BilingualLines, biMax, linesMax } from "./BilingualInpu
 import { UploadButton } from "./ImageUpload";
 import { LoadError } from "./LoadError";
 import { useCloseGuard } from "./useCloseGuard";
+import { planMerge, stillApplies, warningLabel, type Lang, type Patch } from "./translateDraft";
 import {
   LIMITS,
   LISTING_STATUS,
@@ -28,6 +29,8 @@ import {
 } from "./b2bApi";
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+type Content = NonNullable<B2bListingSave["content"]>;
 
 interface FormValues {
   categoryId?: string;
@@ -133,6 +136,20 @@ export function ListingEditor({ listingId, onClose, onSaved }: { listingId?: str
   const [unpublishing, setUnpublishing] = useState(false);
   const [reason, setReason] = useState("");
   const [previews, setPreviews] = useState<Record<string, string>>({});
+  const [translating, setTranslating] = useState(false);
+  // 机器翻译填进表单的字段（保存或载入最新后清掉）；待确认覆盖的字段
+  const [machine, setMachine] = useState<string[]>([]);
+  // 译文里数字对不上、或看起来没译成目标语言的字段（后端给的警告）
+  const [checks, setChecks] = useState<{ numbers: string[]; languages: string[] }>({ numbers: [], languages: [] });
+  const [overwrite, setOverwrite] = useState<{ patches: Patch[]; snapshot: Content; from: Lang } | undefined>();
+  // 翻译请求令牌：重新载入、保存、换商品、关抽屉都会作废还在路上的翻译回复
+  const translateToken = useRef(0);
+  useEffect(() => {
+    translateToken.current += 1;
+    return () => {
+      translateToken.current += 1;
+    };
+  }, [id]);
   const [picked, setPicked] = useState<ProductItem[]>([]);
   const [found, setFound] = useState<ProductItem[]>([]);
   const requestId = useRef(newIdempotencyKey());
@@ -221,6 +238,56 @@ export function ListingEditor({ listingId, onClose, onSaved }: { listingId?: str
     if (ok) {
       await refresh();
       setDirty(false);
+      setMachine([]);
+      setChecks({ numbers: [], languages: [] });
+      translateToken.current += 1;
+      setTranslating(false);
+      setOverwrite(undefined);
+    }
+  };
+
+  /**
+   * 把翻译草稿写进表单（只改目标语言一侧）；不保存，保存仍由人点。每处只在“点击翻译时的快照”与现在的表单在这一处一致时才套用，
+   * 等待期间被改过的跳过并告诉用户。
+   */
+  const applyPatches = (patches: Patch[], snapshot: Content, from: Lang) => {
+    const live = form.getFieldValue("content") as Content;
+    const ok = patches.filter((p) => stillApplies(p, snapshot, live, from));
+    const skipped = patches.filter((p) => !ok.includes(p));
+    const f = form as unknown as { getFieldValue: (n: string[]) => unknown; setFieldValue: (n: string[], v: unknown) => void };
+    for (const p of ok) {
+      // 路径是运行时拼出来的，绕开表单字段名的静态类型
+      const path = ["content", ...p.path] as string[];
+      const cur = (f.getFieldValue(path) ?? {}) as { en?: string | string[]; zh?: string | string[] };
+      f.setFieldValue(path, { ...cur, [p.lang]: p.value });
+    }
+    if (ok.length) {
+      setMachine((m) => [...m, ...ok.map((p) => p.label).filter((l) => !m.includes(l))]);
+      setDirty(true);
+    }
+    if (skipped.length) message.warning(t("翻译期间你改动过，以下部分未套用：{{fields}}", { fields: skipped.map((p) => p.label).join("、") }));
+  };
+
+  const translate = async (from: Lang, to: Lang) => {
+    const snapshot = structuredClone(form.getFieldValue("content") as Content);
+    const body = { content: { ...snapshot, moqQty: snapshot.moqQty ?? undefined }, from, to };
+    const token = ++translateToken.current;
+    setTranslating(true);
+    try {
+      const r = await attempt(`translate-${from}-${to}`, body, (key) => b2bApi.translate(body, key));
+      if (token !== translateToken.current) return;
+      const plan = planMerge(snapshot, r.content ?? {}, to);
+      setChecks({
+        numbers: (r.numberWarnings ?? []).map((k) => warningLabel(k, snapshot)),
+        languages: (r.languageWarnings ?? []).map((k) => warningLabel(k, snapshot)),
+      });
+      applyPatches(plan.fill, snapshot, from);
+      if (plan.overwrite.length) setOverwrite({ patches: plan.overwrite, snapshot, from });
+      else if (!plan.fill.length) message.info(t("没有需要翻译的文字，或译文与现有内容相同"));
+    } catch (e) {
+      if (token === translateToken.current) message.error(errorMessage(e, t("AI 翻译暂时不可用，请手动填写")));
+    } finally {
+      if (token === translateToken.current) setTranslating(false);
     }
   };
 
@@ -245,6 +312,11 @@ export function ListingEditor({ listingId, onClose, onSaved }: { listingId?: str
     setConflict(false);
     setPublishReasons([]);
     setDirty(false);
+    setMachine([]);
+    setChecks({ numbers: [], languages: [] });
+    translateToken.current += 1;
+    setTranslating(false);
+    setOverwrite(undefined);
     setFormKey((k) => k + 1);
   };
 
@@ -405,6 +477,32 @@ export function ListingEditor({ listingId, onClose, onSaved }: { listingId?: str
           )}
 
           <Section>{t("标题与描述")}</Section>
+          {perms.canListing && (
+            <Space wrap style={{ marginBottom: 12 }}>
+              <Button loading={translating} disabled={busy || translating} onClick={() => void translate("zh", "en")}>
+                {t("AI 翻译草稿：中文 → 英文")}
+              </Button>
+              <Button loading={translating} disabled={busy || translating} onClick={() => void translate("en", "zh")}>
+                {t("AI 翻译草稿：英文 → 中文")}
+              </Button>
+              <Typography.Text type="secondary">{t("只填目标语言空着的字段；译文需要人工确认，保存前不会生效")}</Typography.Text>
+            </Space>
+          )}
+          {checks.numbers.length > 0 && (
+            <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={t("请核对数字：{{fields}}", { fields: checks.numbers.join("、") })} />
+          )}
+          {checks.languages.length > 0 && (
+            <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={t("请核对译文语言：{{fields}}（可能没有译成目标语言）", { fields: checks.languages.join("、") })} />
+          )}
+          {machine.length > 0 && (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 12 }}
+              message={t("机器翻译，需人工确认")}
+              description={t("以下字段含 AI 翻译的草稿：{{fields}}。请逐项核对后再保存。", { fields: machine.join("、") })}
+            />
+          )}
           {biField(["content", "title"], t("标题"), LIMITS.title)}
           {biField(["content", "shortText"], t("短描述"), LIMITS.shortText)}
           {biField(["content", "description"], t("描述"), LIMITS.description, { multiline: true, rows: 6 })}
@@ -499,6 +597,21 @@ export function ListingEditor({ listingId, onClose, onSaved }: { listingId?: str
           </Form.List>
         </Form>
       )}
+      <Modal
+        title={t("要覆盖已有文字吗？")}
+        open={!!overwrite}
+        okText={t("覆盖已有文字")}
+        cancelText={t("保留已有文字")}
+        onOk={() => {
+          if (overwrite) applyPatches(overwrite.patches, overwrite.snapshot, overwrite.from);
+          setOverwrite(undefined);
+        }}
+        onCancel={() => setOverwrite(undefined)}
+        destroyOnHidden
+      >
+        <Typography.Paragraph>{t("这些字段的目标语言已经有文字，译文与它不同：{{fields}}", { fields: (overwrite?.patches ?? []).map((p) => p.label).join("、") })}</Typography.Paragraph>
+        <Typography.Text type="secondary">{t("覆盖后仍是草稿，保存前可以再改。")}</Typography.Text>
+      </Modal>
       <Modal
         title={t("下架展示商品")}
         open={unpublishing}

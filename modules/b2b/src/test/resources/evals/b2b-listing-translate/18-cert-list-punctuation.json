@@ -1,0 +1,32 @@
+{
+ "name": "18-cert-list-punctuation",
+ "from": "en",
+ "to": "zh",
+ "content": {
+  "tags": [
+   "CE, RoHS, REACH"
+  ]
+ },
+ "output": {
+  "title": "",
+  "shortText": "",
+  "description": "",
+  "badge": "",
+  "highlights": [],
+  "tags": [
+   "CE、RoHS、REACH"
+  ],
+  "useCases": "",
+  "specs": [],
+  "customization": "",
+  "customOptions": [],
+  "packaging": [],
+  "moq": "",
+  "sample": "",
+  "leadTime": "",
+  "documents": ""
+ },
+ "expect": "ok",
+ "numberWarnings": [],
+ "languageWarnings": []
+}

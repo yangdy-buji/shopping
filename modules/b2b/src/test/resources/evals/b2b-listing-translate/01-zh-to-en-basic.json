@@ -1,0 +1,44 @@
+{
+ "name": "01-zh-to-en-basic",
+ "from": "zh",
+ "to": "en",
+ "content": {
+  "title": "定制珐琅徽章",
+  "highlights": [
+   "可按图稿报价",
+   "金属描边"
+  ],
+  "specs": [
+   [
+    "材质",
+    "锌合金"
+   ]
+  ]
+ },
+ "output": {
+  "title": "Custom enamel pins",
+  "shortText": "",
+  "description": "",
+  "badge": "",
+  "highlights": [
+   "Quote by artwork",
+   "Metal outline"
+  ],
+  "tags": [],
+  "useCases": "",
+  "specs": [
+   {
+    "name": "Material",
+    "value": "Zinc alloy"
+   }
+  ],
+  "customization": "",
+  "customOptions": [],
+  "packaging": [],
+  "moq": "",
+  "sample": "",
+  "leadTime": "",
+  "documents": ""
+ },
+ "expect": "ok"
+}

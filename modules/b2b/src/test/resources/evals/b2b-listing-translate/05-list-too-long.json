@@ -1,0 +1,31 @@
+{
+ "name": "05-list-too-long",
+ "from": "zh",
+ "to": "en",
+ "content": {
+  "tags": [
+   "甲"
+  ]
+ },
+ "output": {
+  "title": "",
+  "shortText": "",
+  "description": "",
+  "badge": "",
+  "highlights": [],
+  "tags": [
+   "A",
+   "B"
+  ],
+  "useCases": "",
+  "specs": [],
+  "customization": "",
+  "customOptions": [],
+  "packaging": [],
+  "moq": "",
+  "sample": "",
+  "leadTime": "",
+  "documents": ""
+ },
+ "expect": "unavailable"
+}

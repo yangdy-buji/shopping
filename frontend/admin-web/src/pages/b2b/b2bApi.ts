@@ -15,6 +15,7 @@ export type B2bListingContent = S["B2bListingContent"];
 export type B2bListingSave = S["B2bListingSaveRequest"];
 export type B2bMedia = S["B2bMedia"];
 export type B2bSpecRow = S["B2bSpecRow"];
+export type B2bListingTranslation = S["B2bListingTranslation"];
 export type B2bListingCheck = S["B2bListingCheck"];
 export type B2bKbArticle = S["B2bKbArticle"];
 export type B2bKbSave = S["B2bKbSaveRequest"];
@@ -100,6 +101,9 @@ export const b2bApi = {
   createWithProduct: (body: { requestId: string; backendCategoryId: string; productTitleEn: string; listing: B2bListingSave }, key?: string) =>
     post<B2bListing>(`${base}/listings/with-product`, body, key),
   updateListing: (id: string, body: B2bListingSave, key?: string) => put<B2bListing>(`${base}/listings/${id}`, body, key),
+  /** AI 翻译草稿：只回草稿、不写库；失败（AI 关闭、超预算、输出不合规）503 B2B_AI_UNAVAILABLE。 */
+  translate: (body: { content: NonNullable<B2bListingSave["content"]>; from: "en" | "zh"; to: "en" | "zh" }, key?: string) =>
+    post<B2bListingTranslation>(`${base}/listings/translate`, body, key),
   publishListing: (id: string, version: number, key?: string) => post<B2bListing>(`${base}/listings/${id}/publish`, { version }, key),
   unpublishListing: (id: string, version: number, reason: string, key?: string) => post<B2bListing>(`${base}/listings/${id}/unpublish`, { version, reason }, key),
   upload: (file: { name: string; type: string; size: number }) =>

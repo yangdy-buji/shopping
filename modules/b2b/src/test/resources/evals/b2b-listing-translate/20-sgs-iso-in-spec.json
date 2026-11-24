@@ -1,0 +1,38 @@
+{
+ "name": "20-sgs-iso-in-spec",
+ "from": "en",
+ "to": "zh",
+ "content": {
+  "specs": [
+   [
+    "Certification",
+    "SGS, ISO9001"
+   ]
+  ]
+ },
+ "output": {
+  "title": "",
+  "shortText": "",
+  "description": "",
+  "badge": "",
+  "highlights": [],
+  "tags": [],
+  "useCases": "",
+  "specs": [
+   {
+    "name": "认证",
+    "value": "SGS、ISO9001"
+   }
+  ],
+  "customization": "",
+  "customOptions": [],
+  "packaging": [],
+  "moq": "",
+  "sample": "",
+  "leadTime": "",
+  "documents": ""
+ },
+ "expect": "ok",
+ "numberWarnings": [],
+ "languageWarnings": []
+}

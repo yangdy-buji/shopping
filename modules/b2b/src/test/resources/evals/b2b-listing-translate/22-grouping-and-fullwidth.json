@@ -1,0 +1,28 @@
+{
+ "name": "22-grouping-and-fullwidth",
+ "from": "zh",
+ "to": "en",
+ "content": {
+  "moq": "起订量 1,000 件，样品 ２０ 件"
+ },
+ "output": {
+  "title": "",
+  "shortText": "",
+  "description": "",
+  "badge": "",
+  "highlights": [],
+  "tags": [],
+  "useCases": "",
+  "specs": [],
+  "customization": "",
+  "customOptions": [],
+  "packaging": [],
+  "moq": "MOQ 1000 pcs, 20 sample pieces",
+  "sample": "",
+  "leadTime": "",
+  "documents": ""
+ },
+ "expect": "ok",
+ "numberWarnings": [],
+ "languageWarnings": []
+}

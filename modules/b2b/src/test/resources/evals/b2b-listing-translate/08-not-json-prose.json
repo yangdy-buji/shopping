@@ -1,0 +1,10 @@
+{
+ "name": "08-not-json-prose",
+ "from": "zh",
+ "to": "en",
+ "content": {
+  "title": "徽章"
+ },
+ "output": "Sure! Here is the translation: Pins",
+ "expect": "unavailable"
+}

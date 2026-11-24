@@ -1116,6 +1116,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/b2b/listings/translate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** AI 翻译草稿（中英互译，只回草稿、不写库；AI 关闭、超预算或输出不合规 503 B2B_AI_UNAVAILABLE） */
+        post: operations["b2bTranslateListing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/b2b/listings/with-product": {
         parameters: {
             query?: never;
@@ -10124,6 +10141,17 @@ export interface components {
             /** Format: int32 */
             version?: number;
         };
+        B2bListingTranslateRequest: {
+            content: components["schemas"]["B2bListingContent"];
+            from: string;
+            to: string;
+        };
+        B2bListingTranslation: {
+            aiCallId?: string;
+            content?: components["schemas"]["B2bListingContent"];
+            languageWarnings?: string[];
+            numberWarnings?: string[];
+        };
         B2bListingUnpublishRequest: {
             reason: string;
             /** Format: int32 */
@@ -18605,6 +18633,32 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["B2bListing"];
+                };
+            };
+        };
+    };
+    b2bTranslateListing: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bListingTranslateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bListingTranslation"];
                 };
             };
         };

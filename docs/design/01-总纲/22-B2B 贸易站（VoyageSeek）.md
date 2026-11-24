@@ -69,10 +69,10 @@ voyageseekllc.com 是 VoyageSeek LLC 面向企业买家的询盘站，代码在�
 | `b2b_publish_run` | 快照版本（`snapshot_version`，回滚与原记录相同）、内容哈希、状态 BUILDING / WAITING_LIVE / LIVE / FAILED / SKIPPED、触发方式与触发人、构建确认时间、失败原因（b2b-#6） |
 
 - 价格不进展示商品（不公开，也不给 AI）。
-- 发布前置条件（`ListingPublishPolicy`，展示与执行共用）：产品库款存在且未封禁、双语标题与描述齐、类目启用且完整（名称、简介、封面与封面替代文本双语齐）、首图存在、规格至少 1 行、不含货源信息与违禁宣称——用 b2b 自己的中、英禁词表（`b2b.listing.blocked-terms`，后台可改，由实现者给初稿、用户可增删），不依赖默认关闭且只有英文规则的 `agent.content-guard`；该开关打开时再叠加 `ContentGuardApi`。
+- 发布前置条件（`ListingPublishPolicy`，展示与执行共用）：产品库款存在且未封禁、双语标题与描述齐、类目启用且完整（名称、简介、封面与封面替代文本双语齐）、首图存在、规格至少 1 行、不含货源信息与违禁宣称——用 b2b 自己的中、英禁词表（`b2b.listing.blocked-terms`，后台可改，由实现者给初稿、用户可增删），不依赖默认关闭且只有英文规则的 `agent.content-guard`；该开关（`agent.content-guard`，默认关）打开时再叠加 `ContentGuardApi`（纯规则，判定内同步跑；原因 key `B2B_LISTING_NOT_PUBLISHABLE.contentGuard`，b2b-#11）。
 - 关联产品中任一被封禁或召回（`ProductChanged` BLOCKED）→ 自动 UNPUBLISHED 并触发发布；停产（RETIRED）不下架，出待办由运营决定。
 - B2B 商品是产品库里的正式产品（一款至少一个产品），**不建零售 offer**，因此不进零售搜索、sitemap 与 feed，零售商品页返回 404（带 `plat.b2b` 且款下没有任何 offer，b2b-#4）；只有「同时建产品」（`createWithProduct`）建的产品打内部标签 `plat.b2b`，供后台筛选与上述零售 404 判定；从产品库选来的产品不打标，没有 offer 时按零售的一般规则处理。产品有一天也要零售时，只需另建 offer。后台类目优先复用现有叶子类目，没有合适的由导入新建；类目的合规标记照常生效。
-- 中文 → 英文（或反向）可点“AI 翻译草稿”，人工确认后保存。
+- 中文 → 英文（或反向）可点“AI 翻译草稿”（`POST /api/admin/v1/b2b/listings/translate`，b2b-#10）：只回草稿、不写库，表单默认只填空着的目标字段、覆盖已有文字须确认，标“机器翻译，需人工确认”，人工确认后保存；AI 关闭、超预算或输出不合规时提示不可用、表单不变。
 
 ### 4.2 后台
 
@@ -214,7 +214,7 @@ agent 网关要加的能力（SPI 契约不变，`CompletionRequest.messages` �
 个人信息两层处理：
 
 - 先替换：`ChatPiiScrubber`（chat 模块）把邮箱、国际与美国电话、卡号换成占位符（`[EMAIL_1]`），翻译后还原。电话按“带国际区号或分隔格式”识别，不把纯数量当电话；不替换街道（零售的街道正则会把 “500 totes to place an order” 当成地址）。
-- 再拦截：现有 `PiiGuard` 对其他技能保持不变。`AiCallCommand` 增加 `piiMode`，默认 `STRICT`；只有登记过的聊天技能可用 `CONVERSATION`（查邮箱、电话、卡号，不查街道），目录与知识库作为已审核公开内容走 `PUBLIC_CONTENT`（不查，发布时已检查）。允许名单写在 `AgentSkill`，ArchUnit 守护。命中即不调用模型并转人工，计指标。
+- 再拦截：现有 `PiiGuard` 对其他技能保持不变。`AiCallCommand` 增加 `piiMode`，默认 `STRICT`；只有登记过的聊天技能可用 `CONVERSATION`（查邮箱、电话、卡号，不查街道），目录与知识库作为已审核公开内容走 `PUBLIC_CONTENT`（不查，发布时已检查）。（b2b-#10：步 1 的翻译草稿经 24 个真实商品文案实测 `PiiGuard` STRICT 命中 0，不改 `PiiGuard`；翻译草稿是未审核的运营输入，将来如需放宽也只放宽街道规则，不走 `PUBLIC_CONTENT`，请用户复核。）允许名单写在 `AgentSkill`，ArchUnit 守护。命中即不调用模型并转人工，计指标。
 - 自由文本里的姓名与地址识别不了，隐私政策如实说明。
 
 ### 7.3 输出检查（`ChatReplyRules`，纯代码）

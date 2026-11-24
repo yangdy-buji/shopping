@@ -111,6 +111,9 @@ class B2bListingIntegrationTest {
     @Autowired
     ApplicationEventPublisher events;
 
+    @Autowired
+    com.yuanyuan.config.application.DbFeatureFlags featureFlags;
+
     long leaf;
     long b2bCategory;
 
@@ -305,6 +308,35 @@ class B2bListingIntegrationTest {
                 fullContent("Pin"),
                 List.of(new MediaItem("product/2026/11/1.jpg", new Bilingual("from our supplier", "图")))));
         assertThat(listings.check(id).reasonKeys()).containsExactly("B2B_LISTING_NOT_PUBLISHABLE.blockedTerm");
+    }
+
+    /** 设计 §4.1：开关 agent.content-guard 打开时发布判定再过内容红线（产地声明等）；默认关，不影响现状。 */
+    @Test
+    void contentGuardAppliesOnlyWhenFlagIsOn() {
+        ListingContent origin = fullContent("Made in USA enamel pins");
+        long id = listings.save(command(null, null, newProduct(), ref(), slug(), b2bCategory, origin, images(1)));
+        setContentGuard(false);
+        assertThat(listings.check(id).reasonKeys()).isEmpty();
+        setContentGuard(true);
+        try {
+            assertThat(listings.check(id).reasonKeys()).containsExactly("B2B_LISTING_NOT_PUBLISHABLE.contentGuard");
+            assertPublishable(fullContent("Enamel pins"));
+            B2bListingView v = listings.get(id);
+            assertThatThrownBy(() -> listings.publish(id, v.version(), OP))
+                    .isInstanceOfSatisfying(
+                            BizException.class,
+                            e -> assertThat(e.details().get("reasons"))
+                                    .isEqualTo(List.of("B2B_LISTING_NOT_PUBLISHABLE.contentGuard")));
+        } finally {
+            setContentGuard(false);
+        }
+    }
+
+    void setContentGuard(boolean on) {
+        jdbc.sql("UPDATE feature_flag SET enabled = ? WHERE flag_key = 'agent.content-guard'")
+                .params(on ? 1 : 0)
+                .update();
+        featureFlags.invalidate();
     }
 
     @Test

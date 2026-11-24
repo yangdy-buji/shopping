@@ -32,6 +32,12 @@ public interface ListingAdminApi {
     /** 下架（只能下架已发布的，否则 B2B_CONFLICT）；reason 必填，最长 64。 */
     void unpublish(long id, int version, String reason, long operatorId);
 
+    /**
+     * AI 翻译草稿：把 from 语言（en / zh）的文字译成 to 语言，只回草稿，不写库、不改展示内容。草稿里只有目标语言一侧有文字（另一侧为空），
+     * 列表长度与源一致，不含 moqQty。AI 关闭、超预算、不可用或输出不合规 B2B_AI_UNAVAILABLE；调用 AI 不在事务里，调用方不要包事务。
+     */
+    TranslateDraft translate(TranslateListingCommand cmd);
+
     PageResult<B2bListingView> search(B2bListingQuery query, PageQuery page);
 
     B2bListingView get(long id);
@@ -52,6 +58,23 @@ public interface ListingAdminApi {
     /** @param backendCategoryId 产品库的后台叶子类目；productTitleEn 用作款名与产品标题 */
     record CreateListingWithProductCommand(
             String requestId, long backendCategoryId, String productTitleEn, SaveListingCommand listing) {}
+
+    /** @param content 表单里当前的内容（只取 from 一侧的文字）；from / to 为 en 或 zh 且不同 */
+    record TranslateListingCommand(ListingContent content, String from, String to, long operatorId) {}
+
+    /**
+     * @param aiCallId AI 调用审计行 id（没有可译的文字、没有调用时为 0）
+     * @param numberWarnings 译文里数字对不上原文的字段（草稿照给，由人核对）；字段键如 {@code title}、{@code highlights}、{@code specs.0.value}（行号是有文字的规格行的序号，从 0 起）
+     * @param languageWarnings 看起来没有译成目标语言的字段（只有个别字段可疑时给警告；多数字段不对则整个草稿作废 B2B_AI_UNAVAILABLE）
+     */
+    record TranslateDraft(
+            ListingContent content, long aiCallId, List<String> numberWarnings, List<String> languageWarnings) {
+
+        public TranslateDraft {
+            numberWarnings = numberWarnings == null ? List.of() : List.copyOf(numberWarnings);
+            languageWarnings = languageWarnings == null ? List.of() : List.copyOf(languageWarnings);
+        }
+    }
 
     /** @param keyword 参考编号、slug、中英文标题的包含匹配 */
     record B2bListingQuery(Long categoryId, ListingStatus status, String keyword) {}

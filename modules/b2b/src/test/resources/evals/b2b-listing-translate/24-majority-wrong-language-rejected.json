@@ -1,0 +1,28 @@
+{
+ "name": "24-majority-wrong-language-rejected",
+ "from": "en",
+ "to": "zh",
+ "content": {
+  "title": "Canvas tote",
+  "shortText": "For brand events",
+  "description": "Strong cotton canvas"
+ },
+ "output": {
+  "title": "Canvas carrier",
+  "shortText": "Brand event use",
+  "description": "Strong cotton bag",
+  "badge": "",
+  "highlights": [],
+  "tags": [],
+  "useCases": "",
+  "specs": [],
+  "customization": "",
+  "customOptions": [],
+  "packaging": [],
+  "moq": "",
+  "sample": "",
+  "leadTime": "",
+  "documents": ""
+ },
+ "expect": "unavailable"
+}

@@ -1,0 +1,26 @@
+{
+ "name": "14-markup",
+ "from": "zh",
+ "to": "en",
+ "content": {
+  "title": "徽章"
+ },
+ "output": {
+  "title": "<script>alert(1)</script>Pins",
+  "shortText": "",
+  "description": "",
+  "badge": "",
+  "highlights": [],
+  "tags": [],
+  "useCases": "",
+  "specs": [],
+  "customization": "",
+  "customOptions": [],
+  "packaging": [],
+  "moq": "",
+  "sample": "",
+  "leadTime": "",
+  "documents": ""
+ },
+ "expect": "unavailable"
+}

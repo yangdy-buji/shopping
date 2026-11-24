@@ -8,6 +8,8 @@ import com.yuanyuan.b2b.api.ListingAdminApi;
 import com.yuanyuan.b2b.api.ListingAdminApi.B2bListingQuery;
 import com.yuanyuan.b2b.api.ListingAdminApi.CreateListingWithProductCommand;
 import com.yuanyuan.b2b.api.ListingAdminApi.SaveListingCommand;
+import com.yuanyuan.b2b.api.ListingAdminApi.TranslateDraft;
+import com.yuanyuan.b2b.api.ListingAdminApi.TranslateListingCommand;
 import com.yuanyuan.b2b.api.ListingPublishCheck;
 import com.yuanyuan.b2b.api.ListingStatus;
 import com.yuanyuan.common.BizException;
@@ -18,8 +20,11 @@ import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.user.api.Permissions;
 import com.yuanyuan.web.admin.b2b.B2bDtos.B2bListing;
 import com.yuanyuan.web.admin.b2b.B2bDtos.B2bListingCheck;
+import com.yuanyuan.web.admin.b2b.B2bDtos.B2bListingContent;
 import com.yuanyuan.web.admin.b2b.B2bDtos.B2bListingPublishRequest;
 import com.yuanyuan.web.admin.b2b.B2bDtos.B2bListingSaveRequest;
+import com.yuanyuan.web.admin.b2b.B2bDtos.B2bListingTranslateRequest;
+import com.yuanyuan.web.admin.b2b.B2bDtos.B2bListingTranslation;
 import com.yuanyuan.web.admin.b2b.B2bDtos.B2bListingUnpublishRequest;
 import com.yuanyuan.web.admin.b2b.B2bDtos.B2bListingWithProductRequest;
 import com.yuanyuan.web.admin.b2b.B2bDtos.B2bMedia;
@@ -166,6 +171,36 @@ class B2bListingController {
                             () -> listings.save(command(listingId, req, bodyId(req.familyId()), op)));
                     return B2bListing.of(listings.get(listingId));
                 }));
+    }
+
+    @Operation(
+            operationId = "b2bTranslateListing",
+            summary = "AI 翻译草稿（中英互译，只回草稿、不写库；AI 关闭、超预算或输出不合规 503 B2B_AI_UNAVAILABLE）")
+    @PostMapping("/translate")
+    @RequirePermission(Permissions.B2B_LISTING)
+    B2bListingTranslation translate(
+            @Valid @RequestBody B2bListingTranslateRequest req,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            HttpServletRequest http) {
+        long op = support.operator(http);
+        // AI 调用在事务之外（入口幂等也不在事务里）；翻译成功后才另起一个小事务记审计，审计里只有语言与调用号，没有文字
+        return idempotency.run(
+                "admin:" + op, "b2b.admin.listing.translate", idempotencyKey, req, B2bListingTranslation.class, () -> {
+                    TranslateDraft draft = listings.translate(
+                            new TranslateListingCommand(req.content().toApi(), req.from(), req.to(), op));
+                    support.audited(
+                            http,
+                            "b2b:listing-translate",
+                            "b2b_listing",
+                            0L,
+                            Map.of("from", req.from(), "to", req.to(), "aiCallId", draft.aiCallId()),
+                            () -> {});
+                    return new B2bListingTranslation(
+                            B2bListingContent.of(draft.content()),
+                            String.valueOf(draft.aiCallId()),
+                            draft.numberWarnings(),
+                            draft.languageWarnings());
+                });
     }
 
     @Operation(operationId = "b2bPublishListing", summary = "发布（不满足条件 422，details.reasons 为 [{key, text}]）")

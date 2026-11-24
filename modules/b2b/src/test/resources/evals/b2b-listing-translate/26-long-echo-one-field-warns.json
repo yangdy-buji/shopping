@@ -1,0 +1,32 @@
+{
+ "name": "26-long-echo-one-field-warns",
+ "from": "en",
+ "to": "zh",
+ "content": {
+  "title": "Canvas tote",
+  "shortText": "For brand events",
+  "description": "Hard enamel pins with glossy colors and gold outlines for events"
+ },
+ "output": {
+  "title": "帆布袋",
+  "shortText": "适合品牌活动",
+  "description": "Hard enamel pins with glossy colors and gold outlines for events.",
+  "badge": "",
+  "highlights": [],
+  "tags": [],
+  "useCases": "",
+  "specs": [],
+  "customization": "",
+  "customOptions": [],
+  "packaging": [],
+  "moq": "",
+  "sample": "",
+  "leadTime": "",
+  "documents": ""
+ },
+ "expect": "ok",
+ "numberWarnings": [],
+ "languageWarnings": [
+  "description"
+ ]
+}
