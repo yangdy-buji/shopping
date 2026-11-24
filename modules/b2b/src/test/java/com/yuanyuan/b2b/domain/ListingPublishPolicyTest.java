@@ -149,7 +149,7 @@ class ListingPublishPolicyTest {
         assertThat(c.ok()).isFalse();
         assertThat(c.reasonKeys())
                 .containsExactly(TITLE, DESCRIPTION, SHORT, CATEGORY, IMAGE, SPECS, NO_PRODUCT, BLOCKED_TERM);
-        assertThat(c.reasonKeys()).allMatch(k -> k.startsWith("b2b.listing.reason."));
+        assertThat(c.reasonKeys()).allMatch(k -> k.startsWith("B2B_LISTING_NOT_PUBLISHABLE."));
     }
 
     @Test

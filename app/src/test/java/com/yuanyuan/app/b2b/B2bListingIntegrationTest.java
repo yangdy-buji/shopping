@@ -278,11 +278,11 @@ class B2bListingIntegrationTest {
             assertCode(e, B2bError.B2B_LISTING_NOT_PUBLISHABLE);
             assertThat(reasons(e))
                     .containsExactly(
-                            "b2b.listing.reason.title",
-                            "b2b.listing.reason.description",
-                            "b2b.listing.reason.short",
-                            "b2b.listing.reason.image",
-                            "b2b.listing.reason.specs");
+                            "B2B_LISTING_NOT_PUBLISHABLE.title",
+                            "B2B_LISTING_NOT_PUBLISHABLE.description",
+                            "B2B_LISTING_NOT_PUBLISHABLE.short",
+                            "B2B_LISTING_NOT_PUBLISHABLE.image",
+                            "B2B_LISTING_NOT_PUBLISHABLE.specs");
             assertThat(reasons(e)).isEqualTo(listings.check(id).reasonKeys());
         });
         assertThat(listings.get(id).status()).isEqualTo(ListingStatus.DRAFT);
@@ -303,7 +303,7 @@ class B2bListingIntegrationTest {
                 b2bCategory,
                 fullContent("Pin"),
                 List.of(new MediaItem("product/2026/11/1.jpg", new Bilingual("from our supplier", "图")))));
-        assertThat(listings.check(id).reasonKeys()).containsExactly("b2b.listing.reason.blockedTerm");
+        assertThat(listings.check(id).reasonKeys()).containsExactly("B2B_LISTING_NOT_PUBLISHABLE.blockedTerm");
     }
 
     @Test
@@ -442,17 +442,17 @@ class B2bListingIntegrationTest {
         Ref p = newProduct();
         long cat = coverlessCategory();
         long id = listings.save(command(null, null, p, ref(), slug(), cat, fullContent("Pin"), images(1)));
-        assertThat(listings.check(id).reasonKeys()).containsExactly("b2b.listing.reason.category");
+        assertThat(listings.check(id).reasonKeys()).containsExactly("B2B_LISTING_NOT_PUBLISHABLE.category");
         assertThatThrownBy(() -> listings.publish(id, 0, OP)).satisfies(e -> {
             assertCode(e, B2bError.B2B_LISTING_NOT_PUBLISHABLE);
-            assertThat(reasons(e)).containsExactly("b2b.listing.reason.category");
+            assertThat(reasons(e)).containsExactly("B2B_LISTING_NOT_PUBLISHABLE.category");
         });
         // 已发布的内容也不能挪进去
         long live = published(p);
         B2bListingView v = listings.get(live);
         assertThatThrownBy(() ->
                         listings.save(command(live, v.version(), p, v.refNo(), v.slug(), cat, v.content(), v.media())))
-                .satisfies(e -> assertThat(reasons(e)).containsExactly("b2b.listing.reason.category"));
+                .satisfies(e -> assertThat(reasons(e)).containsExactly("B2B_LISTING_NOT_PUBLISHABLE.category"));
 
         categories.save(coverEdit(cat, 0, COVER));
         listings.publish(id, 0, OP);
@@ -536,7 +536,7 @@ class B2bListingIntegrationTest {
                         "INSERT INTO b2b_listing_product (listing_id, product_id, created_at) VALUES (?, 424242, UTC_TIMESTAMP(3))")
                 .param(id)
                 .update();
-        assertThat(listings.check(id).reasonKeys()).containsExactly("b2b.listing.reason.noProduct");
+        assertThat(listings.check(id).reasonKeys()).containsExactly("B2B_LISTING_NOT_PUBLISHABLE.noProduct");
         assertThatThrownBy(() -> listings.publish(id, 0, OP))
                 .satisfies(e -> assertCode(e, B2bError.B2B_LISTING_NOT_PUBLISHABLE));
     }
@@ -568,7 +568,7 @@ class B2bListingIntegrationTest {
                     .isInstanceOf(ExecutionException.class)
                     .satisfies(e -> {
                         assertCode(e.getCause(), B2bError.B2B_LISTING_NOT_PUBLISHABLE);
-                        assertThat(reasons(e.getCause())).containsExactly("b2b.listing.reason.category");
+                        assertThat(reasons(e.getCause())).containsExactly("B2B_LISTING_NOT_PUBLISHABLE.category");
                     });
         } finally {
             release.countDown();
@@ -763,7 +763,7 @@ class B2bListingIntegrationTest {
         assertThatThrownBy(() -> listings.publish(id, listings.get(id).version(), OP))
                 .satisfies(e -> {
                     assertCode(e, B2bError.B2B_LISTING_NOT_PUBLISHABLE);
-                    assertThat(reasons(e)).contains("b2b.listing.reason.productBlocked");
+                    assertThat(reasons(e)).contains("B2B_LISTING_NOT_PUBLISHABLE.productBlocked");
                 });
     }
 
@@ -956,7 +956,7 @@ class B2bListingIntegrationTest {
 
     void assertBlocked(ListingContent c) {
         long id = listings.save(command(null, null, newProduct(), ref(), slug(), b2bCategory, c, images(1)));
-        assertThat(listings.check(id).reasonKeys()).containsExactly("b2b.listing.reason.blockedTerm");
+        assertThat(listings.check(id).reasonKeys()).containsExactly("B2B_LISTING_NOT_PUBLISHABLE.blockedTerm");
     }
 
     SaveB2bCategoryCommand coverEdit(long id, int version, String cover) {

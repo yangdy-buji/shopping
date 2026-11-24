@@ -17,7 +17,7 @@ import java.util.List;
  */
 public final class ListingPublishPolicy {
 
-    private static final String PREFIX = "b2b.listing.reason.";
+    private static final String PREFIX = "B2B_LISTING_NOT_PUBLISHABLE.";
 
     public static final String TITLE = PREFIX + "title";
     public static final String DESCRIPTION = PREFIX + "description";
