@@ -1,0 +1,305 @@
+# B2B 贸易站（VoyageSeek）
+
+状态：待用户批准（2026-11-24）。用户已定：先在 staging 与预览站验证，再买服务器，B2B 先于零售上线。
+
+## 1. 目标与边界
+
+voyageseekllc.com 是 VoyageSeek LLC 面向企业买家的询盘站，代码在独立仓库 `voyageseek`（GitHub `yangdy-buji/voyageseek`，Cloudflare Pages 项目 `voyageseek`，推 `master` 自动发布）。现状只有前端：商品写死在 `PRODUCT_CATALOG.json`，询盘走 mailto，聊天是关键词匹配的演示。
+
+目标（用户原话归纳）：
+
+1. 类目和商品由平台发布，不再写死。
+2. 采购商首次询盘时注册。
+3. 每次询盘记录为商机；AI 对接的要有总结，也能看原始对话。
+4. 在线聊天：平台客服不在线时 AI 顶上，AI 能用类目、商品与知识库回答常规咨询。
+5. 前后端对接后网站真正运行起来。
+
+沿用网站仓库已有计划文档（`ONLINE_CONVERSATION_PLAN.md`、`TOB_IMPLEMENTATION_PLAN.md`）的产品规则：译文与原文并存、转人工不丢上下文、AI 不承诺价格库存交期、不虚构在线状态与回复时效、不做在线支付。
+
+**不做**：在线下单、收款、库存展示、多供应商入驻、买家自助价格、邮件回信自动入库、App。商机到“报价与赢单 / 输单”为止，赢单后的合同、收款、发货在线下。
+
+**算失败的情况**：线索丢失；官网因后端故障打不开；AI 向买家作出价格、交期承诺或透露货源；B2B 改动影响零售交易链路。
+
+## 2. 总体方案
+
+```text
+ 买家浏览器
+   │  https://voyageseekllc.com（静态页，Cloudflare Pages，Astro 构建）
+   │    ├─ 页面：构建时由“目录快照”生成，后端宕机照常打开
+   │    └─ /api/*：Pages Function，同源转发（不开 CORS）
+   ▼
+ Pages Function（限流前置、注入 X-Edge-Key 与客户端 IP）
+   ▼  生产：b2b-api.{base} → 网关 → 后端；staging：Cloudflare Tunnel → vs
+ 后端（同一 Spring Boot 应用）
+   web-b2b  /api/b2b/v1        ← 新接口模块
+     ├─ b2b   展示类目与商品、发布、采购商、询盘、商机、报价、知识库   ← 新模块
+     └─ chat  会话、消息、坐席在线、路由、AI 接待、翻译、总结            ← 新模块
+   复用：product（产品库）、agent（AI 网关）、notification、user（审计、风控、员工权限）、config、channel-open（人机验证）
+   ▼
+ worker：发布快照 → R2 → 触发 Pages 构建
+```
+
+依赖方向：`web-b2b → b2b、chat`；`b2b → chat、product、agent、notification、user、config、channel-open`；`chat → agent、notification、user、config、channel-open`。`chat` 不依赖 `b2b`：聊天需要的商品与知识由 `chat.api.ChatKnowledgeSource` 端口提供，`b2b` 实现；零售以后用聊天时由别的模块实现同一端口。后台接口在 web-admin（`/api/admin/v1/b2b/**`、`/api/admin/v1/chat/**`）。
+
+业务身份：新增根 `2b`、站点 `voyageseek.2b`、自营 `self.voyageseek.2b`；B2B 的单据、事件、AI 调用一律带 `self.voyageseek.2b`。
+
+## 3. 备选方案与取舍
+
+| 决定点 | 选用 | 放弃 | 原因 |
+|---|---|---|---|
+| 商品怎么上站 | 发布快照 + 静态构建 | 边缘实时渲染；浏览器拉接口 | 商品变更不频繁；官网不依赖后端存活；SEO 与 AI 搜索需要正文在 HTML 里 |
+| 站点技术 | Astro 静态站，沿用现有 CSS、URL、双语结构 | 复用 buyer-web（Next.js）；恢复 Python 生成器 | 现有页面生成器 `design/build_catalog.py` 不在仓库（被忽略）；buyer-web 是交易站，依赖过重 |
+| B2B 商品放哪 | 产品库 + 新的“展示商品” | 直接用零售 offer | `OfferShelfPolicy` 要求价格、库存、运费模板；同一商家同一产品同一成色只能有一个 offer；产品库无双语 |
+| 采购商账号 | b2b 模块自己的联系人，邮件链接登录 | 复用零售买家账号 | `AuthApi.verifyOtp` 会注册零售账号并记录零售条款与营销同意；两类受众不应混在一起 |
+| 聊天 | 自建 chat 模块 | 第三方客服工具；cs 工单 | 要求 AI 使用自有类目商品、对话入商机、原文与译文并存；cs 是工单不是会话，其坐席在线只服务自动分派 |
+| AI 上下文 | 目录与知识整体放系统提示（可缓存） | 向量库；模型自主调工具 | 24 个商品、约 1–2 万 token，整体放入最准也最省开发；见 §7.4 的切换条件 |
+| AI 循环托管 | 现有 `AiModelGateway`（Messages API） | Managed Agents | 项目已自管调用、预算与审计；本场景是单次问答，没有工具循环 |
+| 运行环境 | 用户选 A：验证后买服务器，B2B 先上线 | vs + Tunnel 做正式；等 1 月 4 日 | 真实线索一开始就进正式库 |
+
+## 4. 类目、商品与发布
+
+### 4.1 模型（b2b 模块）
+
+| 表 | 要点 |
+|---|---|
+| `b2b_category` | slug、name_en / name_zh、intro_en / intro_zh、封面、sort、status；`b2b_category_rel` 绑定后台叶子类目（同 `frontend_category_rel` 的做法） |
+| `b2b_listing` | family_id（产品库的款，必填）、ref_no（如 VS-GC-101，唯一）、slug（唯一，发布后不可改，改名走重定向）、category_id、双语：标题、短描述、描述、徽标、亮点、标签、适用场景、规格、定制选项、包装；MOQ / 样品 / 交期 / 文件状态（双语文字，缺省“按询盘确认”，另可填数字）；status DRAFT / PUBLISHED / UNPUBLISHED；version |
+| `b2b_listing_media` | 图片对象 key（产品库媒体或本模块上传）、排序、双语 alt；1–8 张，首图必填 |
+| `b2b_redirect` | 旧路径 → 新路径，构建时写进 `_redirects` |
+| `b2b_publish_run` | 快照版本、内容哈希、状态、触发人、构建确认时间、失败原因 |
+
+- 价格不进展示商品（不公开，也不给 AI）。
+- 发布前置条件（`ListingPublishPolicy`，展示与执行共用）：产品库款存在且未封禁、双语标题与描述齐、类目启用、首图存在、规格至少 1 行、过内容红线（agent `ContentGuardApi`）、不含货源信息（1688 / alibaba / 供应商链接与名称的禁词表，可配置）。
+- 产品被封禁或召回（`ProductChanged` BLOCKED）时自动 UNPUBLISHED 并触发发布。
+- 中文 → 英文（或反向）可点“AI 翻译草稿”，人工确认后保存。
+
+### 4.2 后台
+
+菜单“B2B 贸易”：展示商品、展示类目、知识库、商机、采购商、在线接待、站点发布。新建展示商品两种入口：从产品库选款带入；或在同一表单填基础信息，先经 `CatalogAdminApi` 建款再建展示商品。权限点：`b2b:listing`、`b2b:publish`、`b2b:opportunity`、`b2b:opportunity:all`、`b2b:contact`（查看明文联系方式，敏感，写审计）、`b2b:kb`、`chat:agent`、`chat:transcript`（查看他人会话原文，敏感，写审计）。预置角色“B2B 业务员”“B2B 主管”。
+
+### 4.3 发布流程
+
+1. 点“发布”（或商品上下架、类目变更后由防抖任务自动触发，默认 5 分钟合并一次）。
+2. worker 生成快照 JSON（schemaVersion、catalogVersion、类目、已发布商品、贸易说明与 FAQ、重定向），与图片原图一起写入 R2 桶 `voyageseek-site`：`snapshots/{version}.json`、`media/{sha256}.{ext}`；全部成功后才更新 `latest.json`。内容哈希没变则跳过。
+3. 经 channel-open 新增的 `SiteDeployApi` 调 Pages deploy hook（地址放密钥，不进库）。
+4. Pages 构建：读 `latest.json`，校验 schemaVersion，下载图片并用 sharp 生成 400 / 1000 宽 webp，生成中英文页面、sitemap、JSON-LD、`_redirects`、`/build-info.json`（catalogVersion、提交号）。读取或校验失败则构建失败，线上保留上一版。
+5. worker 每分钟读 `/build-info.json`，版本一致标 LIVE；15 分钟未一致标 FAILED 并告警。页面状态：等待构建 / 已上线 / 失败（可重试、可回到上一版快照）。
+
+R2 只存公开内容；构建用只读令牌（Pages 加密环境变量），后端用只写该桶的令牌。仓库内保留一份 `fixtures/snapshot.json` 供本地开发与 PR 检查。
+
+### 4.4 初始数据
+
+以线上 GitHub `master`（本设计核对时 `7cf0217`，24 个商品、5 个类目）的 `PRODUCT_CATALOG.json` 为准，写一次性导入（可重跑、按 ref_no 幂等）：后台类目与款 → 展示类目与商品 → 图片取 1000 宽原图 → `trade_info` 拆成知识库文章。开工时重新核对 master 的最新提交。
+
+## 5. 采购商、询盘与商机
+
+### 5.1 采购商注册
+
+- 表 `b2b_company`（名称、国家 / 市场、网站、规模备注、去重键 = 规范化名称 + 企业邮箱域名）、`b2b_contact`（company_id、姓名与邮箱与电话密文、email_hash 唯一、语言、status UNVERIFIED / ACTIVE / ANONYMIZED、同意版本与时间）、`b2b_contact_token`（HMAC、一次性、用途、30 分钟有效）。
+- 首次询盘：无邮箱记录则同一事务建公司（按去重键复用）、联系人（UNVERIFIED）、询盘、商机，并发确认邮件（询盘号、所选商品、验证链接）。已有联系人时复用；**表单内容不覆盖已验证联系人的资料**，差异记在询盘上由业务员处理，且不向提交者透露该邮箱是否已注册。
+- 免费邮箱域名（gmail 等）不参与公司去重。
+- 登录：输入邮箱 → 发一次性链接 → 打开确认页后 POST 消费（防邮件扫描器误点）→ 会话 Cookie `SHOP_B2B_SID`（host-only、HttpOnly、SameSite=Lax；`SessionConfiguration` 对 `/api/b2b/**` 使用它），与零售、员工会话互不相通。
+- 买家页面 `/account`（中英文）：我的询盘与状态、报价（业务员点“发送给买家”后可见）、继续聊天、修改资料。未验证不能看。买家看到的状态只有：已收到、处理中、已报价、已结束。
+
+### 5.2 询盘
+
+- `b2b_inquiry`（询盘号 `IQ` + 36 进制）、类型（批发采购 / 定制 OEM / 零售渠道合作 / 分销代理 / 供应商或品牌合作 / 其他，用稳定编码，不存展示文字）、数量说明、目标市场、留言密文、来源（FORM / CHAT / MANUAL）、来源页、语言、UTM、会话号、同意版本；`b2b_inquiry_item`（展示商品、ref_no、标题快照、数量说明）；`b2b_attachment`。
+- 选品清单仍存浏览器，提交时带商品 id 列表（≤ 30），后端按 id 重新取标题，不信任前端文字。
+- 附件：PDF、PNG、JPEG、WebP、XLSX、DOCX，单个 ≤ 10 MB、最多 5 个；经同源接口上传到私有对象存储，按文件头校验，未被询盘引用的 24 小时后清理；后台只能以“附件下载”方式取，不在线预览。一期不做病毒扫描（主机内存不够），页面提示业务员注意，列入后续。
+- 防刷：Turnstile、honeypot、IP 与邮箱限频（`RiskApi` 新场景 `B2B_INQUIRY`）、Idempotency-Key。
+- “供应商或品牌合作”“其他”同样建商机，但进单独队列，不计入销售漏斗。
+- 后端不可达或返回 5xx 时，前端保留已填内容，给出“用邮件发送”（修正现有 `\n` 换行缺陷）与重试；只有拿到询盘号才显示成功。
+
+### 5.3 商机
+
+状态：`NEW → FOLLOWING → QUOTED → SAMPLING → NEGOTIATING → WON / LOST`；另有 `INVALID`（垃圾、重复）。前进可跳级，`LOST` 与 `INVALID` 必填原因，关闭后主管可重开。迁移与可用动作由 `OpportunityActionPolicy` 统一判定，条件更新 + version。
+
+| 能力 | 说明 |
+|---|---|
+| 生成 | 每次表单询盘一条商机。聊天：买家提交联系方式卡片时生成，一个会话最多一条；同一会话 24 小时内又提交表单，并入该商机并追加询盘，不重复建 |
+| 分派 | 默认负责人规则：按展示类目配置 → 没有则轮转给 B2B 业务员；可转交 |
+| 时间线 | `b2b_opportunity_event`：询盘、聊天总结、状态、备注、报价、邮件、附件；备注只内部可见 |
+| 跟进 | 下次跟进时间与到期提醒（站内待办 + 邮件）；新商机 4 小时（可配）未首次跟进提醒主管。对外不承诺时效 |
+| 报价 | `b2b_quote` / `b2b_quote_line`：版本、币种、单价、数量、贸易术语、有效期、交期、付款条款、备注，金额用 Money；生成 PDF；“发送给买家”后版本锁定，新改动出新版本。平台只存档与发送，不算税费、不收款 |
+| 合并 | 主管可合并重复商机，事件迁移到保留的一条，可追溯 |
+| 列表 | 按状态、负责人、类目、市场、来源、跟进到期筛选；导出 CSV（不含联系方式明文，除非有 `b2b:contact`，写审计） |
+
+详情页：
+
+```text
+ OP-8K2F  Acme Gifts Inc. · US            [跟进中 ▾] 负责人 Stella   下次跟进 11-28
+ ┌ 左：需求 ─────────────────┐ ┌ 右：时间线 ───────────────────────────────┐
+ │ 商品  VS-GC-101 徽章 ×5000 │ │ 11-24 10:02 AI 会话总结（v2）               │
+ │       VS-GC-103 礼盒 ×300  │ │   想要：…  数量：…  市场：US  时间：2 月前    │
+ │ 市场/用途/时间/预算         │ │   未解决：是否可出 FSC 纸盒                   │
+ │ 联系人 J*** (点开查看,留痕)  │ │   [查看原始对话 18 条]  [原文|译文]           │
+ │ 附件 logo.pdf              │ │ 11-24 10:05 询盘 IQ-…（来自聊天）             │
+ │ [写报价] [记备注] [接入聊天] │ │ 11-24 11:20 Stella：已发邮件问图稿            │
+ └──────────────────────────┘ └──────────────────────────────────────────┘
+```
+
+## 6. 在线聊天
+
+### 6.1 会话状态
+
+```text
+ NEW ─→ WAITING_HUMAN ─接起→ HUMAN_ACTIVE ─┐
+  │        │ 60 秒无人接                     │ 坐席结束 / 买家关闭 / 闲置
+  │        ▼                                 ▼
+  └──→ AI_ACTIVE ──转人工──→ WAITING_HUMAN   CLOSED（7 天内买家可继续，回到路由）
+           │ 没有在线坐席 / AI 不可用
+           ▼
+      OFFLINE_PENDING（留言，进待处理队列）
+```
+
+每次变更写 `chat_event`（前后状态、原因、操作者）。
+
+### 6.2 路由规则
+
+- 有 `chat:agent` 权限的员工在后台手动切换 ONLINE / AWAY / OFFLINE，页面心跳 30 秒，90 秒无心跳按 OFFLINE。接待上限默认 5 个会话。
+- 新会话：队列有在线且未满的坐席 → WAITING_HUMAN（通知坐席，60 秒可配）；否则 AI_ACTIVE。
+- AI 中转人工：买家要求；连续两次表示没解决；问具体报价、合同、付款、索赔；AI 给出 needsHuman；内容命中关键词。没有在线坐席时不假装排队：显示联系方式卡片，提交后建商机与留言。
+- 坐席可随时接管 AI 会话；接管后 AI 停止回答。人工会话中坐席离线且买家消息 5 分钟（可配）未回：系统告知买家，AI 恢复接待。
+- 营业时间与节假日在后台配置，只用于展示“下次人工接待时间”，未配置则不展示；是否有人工以实际在线为准。
+
+### 6.3 消息与传输
+
+- 上行 `POST /sessions/{id}/messages`（clientMessageId 幂等，≤ 4000 字，限频）；下行 SSE `GET /sessions/{id}/events?after={seq}`，按会话内递增 seq 断线续传，15 秒心跳，单连接最长 10 分钟后由客户端重连；SSE 连续失败改为 5 秒轮询 `GET …/messages?after=`。坐席台同一套协议（后台域名下）。
+- 多实例：消息先落库，Redis 发布只做唤醒，客户端按 seq 补齐。
+- 匿名访客：建会话时过 Turnstile，发不可预测的访客令牌（HttpOnly Cookie，90 天），只能读自己的会话。登录后绑定联系人。
+- 页面带入上下文：当前商品、页面路径、选品清单、语言。
+- 联系方式不要求打字：聊天里弹表单卡片（公司、姓名、邮箱、市场、同意），走 b2b 接口，不进消息流、不给模型。
+
+### 6.4 存储与隐私
+
+- `chat_session`、`chat_message`（原文密文、掩码文、语言、发送者 BUYER / AI / AGENT / SYSTEM、译文 JSON 密文、seq）、`chat_event`、`chat_summary`、`chat_agent_presence`、`chat_setting`。
+- 原文用 `SecretCipher` 加密；搜索与日志只用掩码文；查看他人会话原文写审计。
+- 保留：有商机的随商机，最后往来后 24 个月匿名化；没有商机的匿名会话 90 天删除；附件同商机。均为 sys_config，可调。
+- 联系人删除 / 更正请求：后台“匿名化联系人”一键处理（清联系方式、消息原文、附件，保留统计），写审计；CCPA 覆盖企业联系人，隐私页给出申请方式。
+- 隐私政策同步改（法律页先上线后 review）：新增 AI 处理与服务商（Anthropic）、必要 Cookie 与浏览器存储、对话保留期、Turnstile；聊天首屏标明“AI 助手，可要求人工”和隐私链接。
+
+## 7. AI 接待
+
+### 7.1 调用
+
+| 技能 | 档位 | 说明 |
+|---|---|---|
+| `b2b-chat-reply` | STANDARD（平台缺省 `claude-sonnet-5-5`），effort `low` | 结构化输出：`answer`、`language`、`intent`、`needsHuman`、`handoffReason`、`collected{items, quantity, market, timing, customization}`、`citedRefs[]`、`citedArticles[]` |
+| `b2b-chat-summary` | STANDARD，effort `low` | 中文结构化总结 |
+| `chat-translate` | LIGHT（`claude-haiku-5-5`） | 逐条翻译，带术语表（MOQ、OEM、EXW、FOB、CIF、DDP、lead time 等） |
+
+模型与单价沿用 agent 的 sys_config，可在后台换。不流式：回答要先过代码检查才能给买家，等待期间显示“正在输入”；超时 20 秒按 AI 不可用处理。拒答、输出不合法、超预算、开关关闭 → 固定文案 + 转人工或留言，不暴露原因。
+
+agent 网关要加的能力（SPI 契约不变，`CompletionRequest.messages` 已支持多条）：`AiCallCommand` 增加可选对话历史 `List<AiTurn>`，历史同样过 `PiiGuard`；审计照旧只存哈希与用量。只传文本，不回放 thinking 块。claude-mock 增加多轮与本技能 schema 的可预测应答。
+
+### 7.2 输入
+
+1. 系统提示（稳定、带缓存）：角色与规则 + 已发布目录（英文精简字段，按 ref_no 排序）+ 已发布知识库。按 catalogVersion + kbVersion 生成，不含时间、会话等变化内容。
+2. 最近 30 条消息（更早的用上一版总结代替），买家消息视为不可信数据。
+3. 末条用户消息附当前商品与语言。
+
+进模型前，邮箱、电话、卡号、街道地址换成占位符（`[EMAIL_1]`），翻译后再还原。自由文本里的姓名识别不了，隐私政策如实说明。
+
+### 7.3 输出检查（`ChatReplyRules`，纯代码）
+
+- `citedRefs` 必须是已发布商品；链接只允许本站路径，由代码按 ref 生成，模型自己写的链接去掉。
+- 出现金额、折扣、具体天数、库存、认证结论而知识库没有对应原文 → 换成“需书面确认”文案并提示转人工。
+- 出现货源平台、供应商名称、内部词 → 拦截。
+- 不通过时重试一次，仍不通过用固定文案 + 转人工。
+
+AI **没有任何写工具**：建商机、转人工、改资料都由代码按买家操作执行；总结只写总结表，不改商机状态。
+
+### 7.4 知识库
+
+- `b2b_kb_article` / `b2b_kb_version`：双语、分类（公司、采购流程、样品与定制、包装运输、贸易条款、售后、FAQ）、草稿 → 审核发布、生效版本、负责人。站点 FAQ 与贸易说明页由同一批文章生成，避免两套内容。
+- 法律文本页（条款、隐私、交易政策）仍由站点仓库维护；AI 只引用知识库里对应摘要并给链接。
+- 当系统提示估算超过 60,000 token（后台有水位提示）时，再改为“先按关键词 + 类目检索，再回答”，用现有 OpenSearch；`ChatKnowledgeSource` 端口不变。
+
+### 7.5 总结
+
+触发：生成商机、转人工、会话关闭、闲置 30 分钟（有新消息才重做）。字段：公司与角色、想要的商品、数量、市场、用途、定制、时间、预算信号、顾虑、未解决问题、建议下一步、AI 已答要点、对应消息序号（点击跳到原文）。版本保留，商机显示最新版。总结失败不影响商机，原文始终可看；人工会话同样总结。总结页面标注“AI 生成，以原文为准”。
+
+### 7.6 翻译
+
+买家端默认显示买家语言，坐席端默认中文，原文一键切换。AI 会话不逐条翻译，坐席打开或接管时才翻译已有消息（省钱）；人工会话逐条翻译。失败显示原文并标注。坐席回复发送前可预览译文。页面语言中、英；买家用其他语言输入时 AI 用该语言回答。
+
+### 7.7 成本与护栏
+
+角色 `b2b-chat` 月预算 50 美元（sys_config，可调，计入平台总预算）。估算：每轮约 1.5 万 token 缓存读 + 2 千输入 + 300 输出，按 Sonnet 5.5 现价约 0.01 美元，10 轮约 0.1 美元（未实测）。单会话 AI 轮数上限 40、每访客每日 100，超过转留言。评测 `evals/b2b-chat-reply` ≥ 30 条：商品、样品、定制、中英文、追价、催交期、问货源、提示注入、要求扮演、越权查别人询盘；总结与翻译各 ≥ 10 条。真实 Key 到位前只能说“对 mock 通过”，上线 AI 前必须用真实模型跑一遍评测。
+
+## 8. 接口（web-b2b，`/api/b2b/v1`）
+
+| 方法与路径 | 说明 |
+|---|---|
+| `GET /config` | 聊天开关、人工状态、AI 开关、Turnstile site key、同意版本、营业时间（配置了才有） |
+| `POST /inquiries`、`POST /uploads` | 提交询盘、上传附件 |
+| `POST /auth/link`、`POST /auth/consume`、`POST /auth/logout` | 邮件链接登录 |
+| `GET /me`、`PUT /me`、`GET /me/inquiries`、`GET /me/inquiries/{no}`、`GET /me/quotes/{no}/pdf` | 买家账户 |
+| `POST /chat/sessions`、`GET /chat/sessions/current`、`POST /chat/sessions/{id}/messages`、`GET …/messages`、`GET …/events`、`POST …/handoff`、`POST …/contact`、`POST …/close` | 聊天 |
+
+- 只接受带正确 `X-Edge-Key` 的请求（两把密钥轮换），客户端 IP 取 `X-Edge-Client-IP`，只在密钥正确时信任。网关 `b2b-api.{base}` 只放行 `/api/b2b/**`。
+- Cookie 鉴权的写请求校验 Origin + CSRF 令牌，沿用现有 `CsrfFilter` 机制。
+- 错误码前缀 `B2B_`、`CHAT_`，文案走资源 key，按 `Accept-Language` 出中英文。
+- 事件（shop-events）：`events.b2b.InquirySubmitted`、`OpportunityCreated`、`OpportunityStatusChanged`、`QuoteSent`、`ListingPublished`；`events.chat.ChatSessionClosed`、`ChatHandoffRequested`、`ChatSummaryReady`。事件不带联系方式与正文。
+- 邮件模板（en、zh）：询盘确认、登录链接、报价已发送、坐席回复而买家已离线；内部：新商机、跟进到期、留言待处理。发件域 voyageseekllc.com，回信到 partners@。
+- 埋点：询盘开始 / 成功、会话、AI 解决率、转人工率、首次响应时长、商机漏斗，进后台报表，不接第三方分析。
+
+## 9. 站点（voyageseek 仓库）
+
+- Astro 静态输出，`build.format = "file"`，保持现有路径；现有 48 个跳转页改为 `_redirects`。沿用 `site.css` 与 `DESIGN.md`，不改视觉。导航、页脚服务端输出（现在靠 JS 生成，不利于抓取）。
+- 交互脚本：聊天组件（替换 `chat-mock.js`）、询盘表单、选品清单、目录搜索；TypeScript，不引入框架运行时。
+- 修正：`inquiry-list.html` 把 localStorage 内容直接拼进 `innerHTML`，改为文本节点；`?chat_demo=` 参数移除。
+- `functions/api/[[path]].ts`：只转发 `/api/b2b/v1/*`，限制方法与大小，剥离客户端伪造的 `X-Edge-*`，SSE 直通，Set-Cookie 原样返回。
+- CSP、安全头用 `_headers`；Turnstile 域名加白。
+- 验证：构建产物用 wrangler 直传 `voyageseek-preview` 项目（指向 staging），不动线上项目。Pages 的构建命令是整个项目共用的，所以先把线上构建命令改为 `sh build.sh`（脚本内容等于现命令），切换时只改仓库里的脚本，可用一次回退提交恢复。
+- 协作：站点仓库还有另一台机器在改（文档里路径 `/Users/xixi/…`）。切换前约定停改窗口，合并到最新 master；切换后商品内容只在后台改。Gogs 落后 GitHub 8 个提交，切换前同步。
+
+## 10. 环境与上线
+
+| 环境 | 站点 | 后端 |
+|---|---|---|
+| 本地 | `astro dev` + 快照样例 | 本机 |
+| 验证 | voyageseek-preview.pages.dev（Cloudflare Access 保护） | vs staging，Tunnel 只放 `/api/b2b/**` |
+| 正式 | voyageseekllc.com | 新服务器 |
+
+正式环境按 `docs/plans/preview-deployment.md` 的 t4g.large（2 vCPU / 8 GB，约 55–60 美元 / 月），差别：
+
+- 新增 `deploy/env/prod-b2b.env` 与 `deploy-prod.sh --profile b2b`：预检只要求 B2B 需要的密钥（不要求 Stripe、EasyPost live 密钥），**不启动任何模拟服务**；零售支付、物流等接入包不配置连接，相关定时任务关闭。零售上线时在同一主机、同一数据库切回完整预检（16 GB 主机与否届时按压测定）。
+- 网关只开 `admin.{base}`（Cloudflare Access + 现有员工登录与 TOTP）、`b2b-api.{base}`、`media.{base}`；不建 `www`、`open`、`hooks`、`static` 记录，零售不对外。官网 Retail 链接在零售上线前隐藏（站点配置项）。
+- 镜像在本机构建后传到主机（arm64），沿用预演方案第 6 节的待做项。
+- 备份、告警、恢复演练按 `prod-docker.md`，另加告警：询盘接口 5xx、发布失败、AI 连续失败、待处理留言超时。数据库备份到 R2 私有桶（与站点桶分开）。
+- 功能开关（默认关）：`b2b.site-publish`、`b2b.inquiry`、`b2b.account`、`chat.enabled`、`chat.ai`、`chat.translate`。前端按 `GET /config` 隐藏未开的入口；接口不通时回退邮件。
+
+## 11. 实施顺序与验收
+
+| 步 | 内容 | 验收 |
+|---|---|---|
+| 0 止损（站点小改） | 隐藏演示聊天、修 mailto 换行、隐藏 Retail 链接 | 线上页面没有假聊天；邮件正文分行 |
+| 1 商品与发布 | b2b 模块骨架、类目与商品、后台、导入 24 个、快照发布、Astro 站、业务身份 | 后台改标题并发布，预览站两种语言 15 分钟内更新；停后端，页面照常；旧 URL 全部可达；产物与现站逐页比对无缺失 |
+| 2 询盘与商机 | web-b2b、Pages Function、注册、邮件、商机、报价、买家账户 | 全流程演示：选品清单 → 询盘 → 邮件验证 → 商机 → 跟进 → 报价 PDF → 买家可见；断后端时走邮件兜底；重复提交不重复建 |
+| 3 人工聊天 | chat 模块、SSE、坐席台、离线留言 | 双方实时收发、断网续传、接管、无人在线走留言、越权读取被拒 |
+| 4 AI 接待 | 网关历史、知识库、回复、总结、翻译、评测 | mock 全流程；真实 Key 评测通过后才开 `chat.ai` |
+| 5 正式上线 | 买服务器、部署、演练、切换 | 上线检查表；先 1 + 2，聊天与 AI 随后开开关 |
+
+第 5 步不必等第 4 步：1、2 验证通过即可买服务器上线，3、4 随后更新。
+
+零售冻结（12 月 18 日）：B2B 在新模块内开发，改到共用代码的（agent 网关历史、`SessionConfiguration`、网关模板、权限点、调用矩阵）尽量在 12 月 11 日前合并并回归；冻结后只允许改 b2b、chat、web-b2b、对应后台页与站点仓库。粗估（1 名总控 + 最多 4 个并行智能体）：步 1、2 各约 4–6 天，步 3、4 各约 4–5 天，可部分并行；不是承诺。
+
+测试：单测与 Modulith / ArchUnit 边界；集成测试（Testcontainers）覆盖发布、幂等、状态机、越权、SSE 续传；站点 Playwright（双语、375 / 390 / 430 宽、键盘与读屏）；演示脚本 `scripts/` 新增 `b2b_flows`。门禁沿用 14 道；站点仓库加 GitHub Actions 构建与链接检查。
+
+## 12. 需要用户提供或确认
+
+| 事项 | 何时需要 | 没有时 |
+|---|---|---|
+| 批准新增 `b2b`、`chat`、`web-b2b` 三个模块与调用矩阵 | 开工前 | 不能开工 |
+| `design/build_catalog.py` 等仍在另一台机器上的站点改动 | 步 1 | 按现有页面重建，不影响 |
+| Cloudflare：R2 桶、只读 / 只写令牌、deploy hook、Turnstile、Tunnel、Access | 步 1–2 | 先用本地 MinIO 与样例 |
+| 发件：voyageseekllc.com 的发信服务（SES 或现邮箱 SMTP）与 SPF / DKIM | 步 2 上线 | Mailpit 验证 |
+| 业务员名单、默认分派、营业时间与时区 | 步 2–3 上线 | 默认全部归主管，不显示营业时间 |
+| Anthropic API Key 与月预算 | 步 4 上线 | mock |
+| 服务器（AWS 账号、付费） | 步 5 | 停在 staging |
+| 隐私政策改文的律师复核 | 上线后 | 先上线后 review |
+
+## 13. 留给实现者决定
+
+字段长度、索引、页面具体布局、PDF 版式、Astro 组件划分、SSE 实现（SseEmitter 或流式响应）、快照 JSON 的具体字段名（须有 JSON Schema 与契约测试）、演示脚本形式。
