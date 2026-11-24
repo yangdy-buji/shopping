@@ -207,6 +207,63 @@ class MessagingPackageIntegrationTest {
                         .hasMessageContaining("capabilities.messaging.providers"));
     }
 
+    // ---------- 按业务身份选连接（b2b-#20） ----------
+
+    static final String B2B = "self.voyageseek.2b";
+
+    ApplicationContextRunner withB2b(String... extra) {
+        List<String> props = new ArrayList<>(List.of(
+                "shop.biz.identities[self.voyageseek.2b].capabilities.messaging.providers[0]=smtp",
+                "shop.biz.identities[self.voyageseek.2b].capabilities.messaging.settings.smtp.connection=smtp-b2b",
+                "shop.biz.connections.smtp-b2b.provider=smtp",
+                "shop.biz.connections.smtp-b2b.settings.host=127.0.0.1",
+                "shop.biz.connections.smtp-b2b.settings.port=" + smtp.port,
+                "shop.biz.connections.smtp-b2b.settings.from=VoyageSeek <no-reply@voyageseek.test>"));
+        props.addAll(List.of(extra));
+        return runtime(props.toArray(String[]::new));
+    }
+
+    static OutboundMessage mail(String identity, Map<String, String> headers) {
+        return new OutboundMessage(MessageChannel.EMAIL, ADDRESS, "s", "b", null, headers, false, identity);
+    }
+
+    @Test
+    void twoIdentitiesInOneProcessSendFromTheirOwnAddress() {
+        withB2b().run(ctx -> {
+            MessageDispatcher d = ctx.getBean(MessageDispatcher.class);
+            d.dispatch(mail(null, Map.of()));
+            d.dispatch(mail(B2B, Map.of("Reply-To", "partners@voyageseek.test")));
+            d.dispatch(mail("self.vsmall.2c", Map.of()));
+            assertThat(smtp.accepted).hasSize(3);
+            assertThat(smtp.accepted.get(0))
+                    .contains("From: VS Mall <no-reply@yuanyuan.local>")
+                    .noneMatch(l -> l.startsWith("Reply-To:"));
+            assertThat(smtp.accepted.get(1))
+                    .contains("From: VoyageSeek <no-reply@voyageseek.test>")
+                    .contains("Reply-To: partners@voyageseek.test");
+            // 子身份沿链继承零售的连接
+            assertThat(smtp.accepted.get(2)).contains("From: VS Mall <no-reply@yuanyuan.local>");
+        });
+    }
+
+    /** 没有绑定消息能力、绑定了但没写连接、编码不合法的身份：终态失败，不能落到默认连接用零售的发件人发出去。 */
+    @Test
+    void anIdentityWithoutItsOwnConnectionNeverFallsBackToTheRetailSender() {
+        withB2b("shop.biz.identities[half.2d].capabilities.messaging.providers[0]=smtp")
+                .run(ctx -> {
+                    MessageDispatcher d = ctx.getBean(MessageDispatcher.class);
+                    for (String identity : List.of("voyageseek.2b", "half.2d", "nowhere", "Not A Code")) {
+                        assertThatThrownBy(() -> d.dispatch(mail(identity, Map.of())))
+                                .as(identity)
+                                .isInstanceOfSatisfying(
+                                        BizException.class,
+                                        e -> assertThat(e.code())
+                                                .isEqualTo(MessagingError.CHANNEL_MESSAGING_NO_PROVIDER.code()));
+                    }
+                    assertThat(smtp.accepted).isEmpty();
+                });
+    }
+
     @Test
     void aTestDoubleBeanStillWinsForItsOwnRoute() {
         List<OutboundMessage> captured = new ArrayList<>();

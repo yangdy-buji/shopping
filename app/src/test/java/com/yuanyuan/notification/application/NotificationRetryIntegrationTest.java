@@ -16,6 +16,7 @@ import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
@@ -615,5 +616,155 @@ class NotificationRetryIntegrationTest {
         assertThat(row(stale).get("status")).isEqualTo("FAILED");
         assertThat(row(stale).get("error_code")).isEqualTo(SendLogSweepJob.STALE_CODE);
         assertThat(row(fresh).get("status")).isEqualTo("PENDING");
+    }
+
+    // ---------- 发送选项：语言、回信、按身份选连接（b2b-#20；身份与连接用正式的 application.yml） ----------
+
+    static final String B2B = "self.voyageseek.2b";
+    static final String B2B_FROM = "From: VoyageSeek <no-reply@voyageseekllc.com>";
+    static final String PARTNERS = "partners@voyageseekllc.com";
+
+    static NotificationSendApi.SendNowCommand inquiryConfirm(String requestId) {
+        return new NotificationSendApi.SendNowCommand(
+                requestId,
+                "B2B_INQUIRY_CONFIRM",
+                "EMAIL",
+                "B2B_CONTACT",
+                7L,
+                ADDRESS,
+                Map.of("inquiryNo", "IQ7", "items", "VS-GC-101", "verifyUrl", "https://voyageseek.test/account#t=x"));
+    }
+
+    static List<String> lastMail() {
+        return SMTP.messages.getLast();
+    }
+
+    /** 正文按传输编码还原（中文正文是 base64 或 8bit）。 */
+    static String body(List<String> mail) {
+        String raw = String.join("\n", mail.subList(mail.indexOf("") + 1, mail.size()));
+        return mail.stream().anyMatch(l -> l.equalsIgnoreCase("Content-Transfer-Encoding: base64"))
+                ? new String(
+                        java.util.Base64.getMimeDecoder().decode(raw.strip()), java.nio.charset.StandardCharsets.UTF_8)
+                : raw;
+    }
+
+    @Test
+    void retailAndB2bMailFromOneProcessUseTheirOwnSenderAndLanguage() {
+        String retail = "new-device-" + UUID.randomUUID();
+        assertThat(sender.sendNow(newDevice(retail)).status()).isEqualTo("SENT");
+        assertThat(lastMail())
+                .contains("From: VS Mall <no-reply@yuanyuan.local>")
+                .noneMatch(l -> l.startsWith("Reply-To:"));
+
+        // 联系人 id 与上面的买家 id 相同，同一请求号也不串
+        assertThat(sender.sendNow(inquiryConfirm(retail), new NotificationSendApi.SendOptions(B2B, "zh-CN", PARTNERS))
+                        .status())
+                .isEqualTo("SENT");
+        assertThat(lastMail()).contains(B2B_FROM).contains("Reply-To: " + PARTNERS);
+        assertThat(body(lastMail())).contains("我们已收到您的询盘 IQ7").contains("VS-GC-101");
+
+        String english = "iq-" + UUID.randomUUID();
+        assertThat(sender.sendNow(inquiryConfirm(english), new NotificationSendApi.SendOptions(B2B, "en-US", PARTNERS))
+                        .status())
+                .isEqualTo("SENT");
+        assertThat(lastMail()).contains(B2B_FROM).contains("Subject: We received your inquiry IQ7");
+
+        // 没有法语版本：英文
+        String french = "iq-" + UUID.randomUUID();
+        sender.sendNow(inquiryConfirm(french), NotificationSendApi.SendOptions.of(B2B, "fr-FR"));
+        assertThat(lastMail()).contains("Subject: We received your inquiry IQ7");
+        assertThat(SMTP.accepted.get()).isEqualTo(4);
+    }
+
+    @Test
+    void aRetriedB2bMailKeepsSenderLanguageAndReplyTo() {
+        SMTP.dataEnd = 454;
+        String requestId = "iq-" + UUID.randomUUID();
+        NotificationSendApi.SendOptions zh = new NotificationSendApi.SendOptions(B2B, "zh-CN", PARTNERS);
+        assertThat(sender.sendNow(inquiryConfirm(requestId), zh).status()).isEqualTo("PENDING");
+        assertThat(payloadCount(requestId)).isEqualTo(1);
+
+        SMTP.respondNormally();
+        makePayloadDue(requestId);
+        job().retryDue();
+        assertThat(row(requestId).get("status")).isEqualTo("SENT");
+        assertThat(SMTP.accepted.get()).isEqualTo(1);
+        assertThat(lastMail()).contains(B2B_FROM).contains("Reply-To: " + PARTNERS);
+        assertThat(body(lastMail())).contains("我们已收到您的询盘 IQ7");
+        assertThat(payloadCount(requestId)).isZero();
+    }
+
+    /** 首发之前进程退出：语言与身份只剩载荷里有，任务按载荷发。 */
+    @Test
+    void aB2bPayloadWithoutSendLogIsDeliveredWithItsOptions() {
+        String requestId = "iq-" + UUID.randomUUID();
+        assertThat(payloads.save(
+                        inquiryConfirm(requestId), new NotificationSendApi.SendOptions(B2B, "zh-CN", PARTNERS)))
+                .isTrue();
+        jdbc.sql("UPDATE notification_retry_payload SET next_attempt_at = DATE_SUB(UTC_TIMESTAMP(3), INTERVAL 1 MINUTE)"
+                        + " WHERE event_id = ?")
+                .param(requestId)
+                .update();
+        job().retryDue();
+        assertThat(row(requestId).get("status")).isEqualTo("SENT");
+        assertThat(lastMail()).contains(B2B_FROM).contains("Reply-To: " + PARTNERS);
+        assertThat(body(lastMail())).contains("我们已收到您的询盘 IQ7");
+    }
+
+    /** 预置模板：采购商四种各中英文、员工三种；变量与约定一致，每种都真的发得出去。 */
+    @Test
+    void everyB2bTemplateHasTheAgreedVariablesAndCanBeSent() {
+        Map<String, List<String>> variables = Map.of(
+                "B2B_INQUIRY_CONFIRM",
+                List.of("inquiryNo", "items", "verifyUrl"),
+                "B2B_LOGIN_LINK",
+                List.of("loginUrl"),
+                "B2B_QUOTE_SENT",
+                List.of("quoteNo", "accountUrl"),
+                "B2B_CHAT_REPLY_OFFLINE",
+                List.of("accountUrl"),
+                "B2B_STAFF_NEW_OPPORTUNITY",
+                List.of("opportunityNo", "inquiryType", "source", "market", "items", "opportunityUrl"),
+                "B2B_STAFF_FOLLOW_DUE",
+                List.of("opportunityNo", "reason", "dueAt", "opportunityUrl"),
+                "B2B_STAFF_MESSAGE_PENDING",
+                List.of("sessionNo", "waitingSince", "chatUrl"));
+        variables.forEach((template, names) -> {
+            boolean staff = template.startsWith("B2B_STAFF_");
+            for (String locale : staff ? List.of("en-US") : List.of("en-US", "zh-CN")) {
+                Map<String, String> stored = jdbc.sql("""
+                                SELECT category, subject, body FROM notification_template
+                                 WHERE template_code = ? AND channel = 'EMAIL' AND locale = ? AND status = 'ACTIVE'""")
+                        .params(template, locale)
+                        .query((rs, i) -> Map.of(
+                                "category", rs.getString(1), "subject", rs.getString(2), "body", rs.getString(3)))
+                        .single();
+                assertThat(stored.get("category")).as(template).isEqualTo(staff ? "OPS" : "TRANSACTIONAL");
+                assertThat(com.yuanyuan.notification.domain.TemplateVariables.of(
+                                stored.get("subject"), stored.get("body")))
+                        .as(template + " " + locale)
+                        .containsExactlyInAnyOrderElementsOf(names);
+                Map<String, String> values = new java.util.HashMap<>();
+                names.forEach(n -> values.put(n, "v-" + n));
+                assertThat(sender.sendNow(
+                                        new NotificationSendApi.SendNowCommand(
+                                                "tpl-" + UUID.randomUUID(),
+                                                template,
+                                                "EMAIL",
+                                                staff ? "ADMIN" : "B2B_CONTACT",
+                                                7L,
+                                                ADDRESS,
+                                                values),
+                                        NotificationSendApi.SendOptions.of(B2B, locale))
+                                .status())
+                        .as(template + " " + locale)
+                        .isEqualTo("SENT");
+                assertThat(lastMail()).contains(B2B_FROM);
+                names.stream()
+                        .filter(n -> stored.get("body").contains("{{" + n + "}}"))
+                        .forEach(n -> assertThat(body(lastMail())).contains("v-" + n));
+            }
+        });
+        assertThat(SMTP.accepted.get()).isEqualTo(11);
     }
 }

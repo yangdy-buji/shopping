@@ -2,7 +2,10 @@ package com.yuanyuan.notification.application;
 
 import com.yuanyuan.common.job.JobHeartbeat;
 import com.yuanyuan.common.job.JobRound;
+import com.yuanyuan.notification.api.NotificationSendApi.SendNowCommand;
+import com.yuanyuan.notification.api.NotificationSendApi.SendOptions;
 import java.util.List;
+import java.util.Optional;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -57,7 +60,13 @@ class SyncSendRetryJob {
             JobRound.item();
             try {
                 payloads.lease(s);
-                sender.deliverDurable(payloads.open(s));
+                SendNowCommand cmd = payloads.open(s);
+                Optional<SendOptions> options = payloads.options(s);
+                if (options.isPresent()) {
+                    sender.deliverDurable(cmd, options.get());
+                } else {
+                    sender.deliverDurable(cmd);
+                }
             } catch (RuntimeException e) {
                 JobRound.itemFailed();
                 // 消息类型也可能带地址（JavaMail），只记异常类名

@@ -55,3 +55,9 @@
 ## 验收修复 A（变更 iteration-5 #302）
 - `api/ChannelTemporaryException`：临时故障（消息不含地址、不带原始异常）；SPI 约定：明确拒绝抛 BizException，临时故障抛它，调用方决定是否重投
 - `SmtpFailures`（M1 起在接入包里，逻辑不变）：按 SMTP 返回码分类。5xx、地址错、构造错 → `CHANNEL_EMAIL_REJECTED`（终态）；4xx、连接失败、超时、鉴权失败 → 临时；发送成功后关连接失败 → 算已发。上文“失败抛 CHANNEL_EMAIL_UNAVAILABLE”不再成立（它现在只是同步路径写入发送日志的错误码）
+
+## B2B 步 2–4 · T2 按业务身份选连接（变更 b2b-#20）
+- `OutboundMessage.bizIdentity`（可空，末位；旧的 5 / 7 参构造器保留，为空即站点身份，零售不变）；`MessagingSpiAdapter` 按它选身份链上的连接：`self.voyageseek.2b` → `smtp-b2b`（`B2B_MAIL_HOST/PORT/USERNAME/PASSWORD/FROM`，缺省落到 `MAIL_*`，发件人缺省 `VoyageSeek <no-reply@voyageseekllc.com>`；鉴权、STARTTLS、超时同 `MAIL_*`）
+- 消息指定的身份没有自己的绑定与连接（含编码不合法）→ `CHANNEL_MESSAGING_NO_PROVIDER` 终态失败：`byCode` 不看绑定，否则会落到默认连接 `smtp-main`，用零售的发件人发出去
+- 路由仍只有一个（`shop.messaging.routes.email`），两个身份用同一个提供方 code；以后某个身份要换提供方再扩
+- 测试：`RoutingMessageDispatcherTest`（去主题 / HTML 时保留身份）、app `MessagingPackageIntegrationTest`（两个身份同进程、没有绑定不落回零售）

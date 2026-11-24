@@ -144,3 +144,9 @@
 
 ## 平台 SPI N3（变更 platform-spi #556）
 - 模板 `AGENT_DAILY_DIGEST`（8920，V202612229394，en-US，TRANSACTIONAL）：每日经营摘要邮件，由 agent 模块 `DailyDigestService` 经 `sendNow` 发送（收件人类型 ADMIN、recipientId = 员工 id、requestId `digest:<业务日>:<员工 id>`）；不经事件映射，变量只有格式化后的数字、样例 offer id、AI 解读与后台链接，不含个人信息
+
+## B2B 步 2–4 · T2 发信选项（变更 b2b-#20）
+- `NotificationSendApi.sendNow / sendForEvent(cmd, SendOptions)`：`SendOptions(bizIdentity, locale, replyTo)`，没有选项用 `SendOptions.NONE`，只要身份与语言用 `SendOptions.of(bizIdentity, locale)`；`SendNowCommand` 不变。locale 直接按它选模板，没有 ACTIVE 版本用 en-US，不查 `RecipientResolver`；收件人类型 `B2B_CONTACT` 任何时候都不按 id 解析。replyTo 只能是单个裸邮箱（否则写日志前抛 COMMON_INVALID_ARGUMENT），只对邮件加 `Reply-To`
+- 三项随重投载荷加密保存（`SyncRetryPayloads.Plain`，旧载荷没有这些字段照常可读）；语言以首次占位为准（发送日志 template_locale）；事件补投时监听器要传同样的选项
+- 模板 8930–8940（V202612229462，变量约定在迁移头）：采购商 B2B_INQUIRY_CONFIRM、B2B_LOGIN_LINK、B2B_QUOTE_SENT、B2B_CHAT_REPLY_OFFLINE（en-US、zh-CN）；员工 B2B_STAFF_NEW_OPPORTUNITY、B2B_STAFF_FOLLOW_DUE、B2B_STAFF_MESSAGE_PENDING（OPS，中文放 en-US 行）。代码直接发，没有事件映射
+- 测试 `application/SendOptionsTest`；app `NotificationRetryIntegrationTest`（真实 application.yml 的两个身份、重投、全部模板）

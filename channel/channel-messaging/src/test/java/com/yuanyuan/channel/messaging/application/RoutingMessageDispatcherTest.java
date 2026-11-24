@@ -135,6 +135,26 @@ class RoutingMessageDispatcherTest {
         assertThat(smtp.sent.getFirst().htmlBody()).isEqualTo("<p>html</p>");
     }
 
+    /** 去掉主题与 HTML 时不能丢身份：丢了就落到站点身份，用零售的发件人发出去（b2b-#20）。 */
+    @Test
+    void adaptingAMessageKeepsItsBusinessIdentity() {
+        Fake sms = new Fake(MessageChannel.SMS, "twilio", false, false);
+        RoutingMessageDispatcher d = new RoutingMessageDispatcher(List.of(sms), Map.of(), null);
+        d.dispatch(new OutboundMessage(
+                MessageChannel.SMS,
+                "+14155550100",
+                "ignored",
+                "text",
+                "<b>x</b>",
+                Map.of("Reply-To", "a@example.com"),
+                false,
+                "self.voyageseek.2b"));
+        assertThat(sms.sent.getFirst().subject()).isNull();
+        assertThat(sms.sent.getFirst().bizIdentity()).isEqualTo("self.voyageseek.2b");
+        assertThat(sms.sent.getFirst().headers()).containsKey("Reply-To");
+        assertThat(MAIL.bizIdentity()).isNull();
+    }
+
     @Test
     void outcomesAreCountedByChannelAndProviderWithoutAddressTags() {
         SimpleMeterRegistry meters = new SimpleMeterRegistry();
