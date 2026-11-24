@@ -58,12 +58,12 @@ jobs:
 
       - name: 启动依赖并执行迁移
         run: |
-          docker compose up -d mysql redis opensearch mailpit minio stripe-mock easypost-mock paypal-mock claude-mock posthog-mock trend-mock cj-mock ayrshare-mock zernio-mock
+          docker compose --profile mocks up -d mysql redis opensearch mailpit minio stripe-mock easypost-mock paypal-mock claude-mock posthog-mock trend-mock cj-mock ayrshare-mock zernio-mock
           docker compose --profile app run --rm migrate
 
       - name: 启动应用与网关
         run: |
-          docker compose --profile app up -d --no-build web worker buyer-web admin-web gateway
+          docker compose --profile app --profile mocks up -d --no-build web worker buyer-web admin-web gateway
           for _ in $(seq 1 60); do
             if curl -fs "http://localhost:${BUYER_PORT}/healthz" >/dev/null && curl -fs "http://localhost:${BUYER_PORT}/" >/dev/null \
               && curl -fs "http://localhost:${ADMIN_PORT}/api/admin/v1/session" -o /dev/null -w '%{http_code}' | grep -qE '200|401'; then
@@ -102,7 +102,7 @@ jobs:
 
       - name: 收集容器日志
         if: failure()
-        run: docker compose --profile app logs --no-color --tail=2000 > compose-logs.txt 2>&1 || true
+        run: docker compose --profile app --profile mocks logs --no-color --tail=2000 > compose-logs.txt 2>&1 || true
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
@@ -115,4 +115,4 @@ jobs:
 
       - name: 清理
         if: always()
-        run: docker compose --profile app down -v --remove-orphans || true
+        run: docker compose --profile app --profile mocks down -v --remove-orphans || true

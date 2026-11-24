@@ -192,3 +192,86 @@ print_domains() {
   echo "  开放平台 ${PUBLIC_OPEN_URL}  回调 ${PUBLIC_HOOKS_URL}  静态 ${S3_PUBLIC_BASE_URL}  直传 ${S3_PUBLIC_ENDPOINT}  运维 ${GRAFANA_ROOT_URL}"
   echo "  短链 ${PUBLIC_GO_URL}（只放行短码与 /bio）"
 }
+
+# ---------------------------------------------------------------------------------------------------------------------
+# 模拟服务位置（用户决定 2026-11-22，platform-spi #920；docs/runbook/vs-server.md）。部署脚本在读取 env 与 secrets 之后调用。
+#   MOCKS_HOST           local（缺省）= 模拟服务在本 compose 项目内（profile mocks），后端经容器名访问；
+#                        主机名（dev：vs.tail49dd3b.ts.net）= 模拟服务在该主机上以独立 compose 项目运行，后端经 http://<主机名>:<端口> 访问
+#   MOCKS_DOCKER_HOST    远端模拟服务的 Docker 端点（如 ssh://vs-ts）；MOCKS_HOST 不是 local 时必填
+#   MOCKS_PROJECT        远端 compose 项目名，缺省 shop-mocks
+#   MOCKS_CALLBACK_URL   远端模拟服务回调本环境网关的根地址（如 http://nym6.tail49dd3b.ts.net:8000）；MOCKS_HOST 不是 local 时必填
+# 推导结果（已设置的值一律保留：secrets 文件里切到真实 Stripe / EasyPost 等时不被覆盖）：后端访问模拟服务的 STRIPE_BASE_URL、
+#   EASYPOST_BASE_URL、EASYPOST_LABEL_FETCH_BASE_URL、PAYPAL_BASE_URL、ANTHROPIC_BASE_URL、POSTHOG_HOST、YOUTUBE_BASE_URL、CJ_BASE_URL、
+#   AYRSHARE_BASE_URL、ZERNIO_BASE_URL；模拟服务的回调 EASYPOST_MOCK_WEBHOOK_URL、PAYPAL_MOCK_WEBHOOK_URL、CJ_MOCK_WEBHOOK_URL；MOCKS_REMOTE=0/1。
+# 浏览器打开的模拟页（PayPal 批准页、面单、假授权页）用 MOCKS_PUBLIC_HOST（缺省 localhost，dev 经本机端口转发到 vs）。
+# 返回 2 表示配置不合法（调用方 set -e 时直接退出）
+derive_mocks() {
+  local h=${MOCKS_HOST:-local}
+  if [ "$h" = "local" ]; then
+    export MOCKS_REMOTE=0
+    return 0
+  fi
+  if ! [[ $h =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]; then
+    echo "MOCKS_HOST 只能是 local 或主机名：${h}" >&2
+    return 2
+  fi
+  [ -n "${MOCKS_DOCKER_HOST:-}" ] || { echo "MOCKS_HOST=${h} 时须设置 MOCKS_DOCKER_HOST（如 ssh://vs-ts）" >&2; return 2; }
+  [ -n "${MOCKS_CALLBACK_URL:-}" ] || { echo "MOCKS_HOST=${h} 时须设置 MOCKS_CALLBACK_URL（模拟服务回调本环境网关的根地址）" >&2; return 2; }
+  local cb=${MOCKS_CALLBACK_URL%/}
+  export MOCKS_REMOTE=1 MOCKS_PROJECT=${MOCKS_PROJECT:-shop-mocks}
+  export STRIPE_BASE_URL=${STRIPE_BASE_URL:-http://$h:${STRIPE_MOCK_HOST_PORT:-12111}}
+  export EASYPOST_BASE_URL=${EASYPOST_BASE_URL:-http://$h:${EASYPOST_MOCK_HOST_PORT:-12112}}
+  export EASYPOST_LABEL_FETCH_BASE_URL=${EASYPOST_LABEL_FETCH_BASE_URL-http://$h:${EASYPOST_MOCK_HOST_PORT:-12112}}
+  export PAYPAL_BASE_URL=${PAYPAL_BASE_URL:-http://$h:${PAYPAL_MOCK_HOST_PORT:-12113}}
+  export ANTHROPIC_BASE_URL=${ANTHROPIC_BASE_URL:-http://$h:${CLAUDE_MOCK_HOST_PORT:-12114}}
+  export POSTHOG_HOST=${POSTHOG_HOST:-http://$h:${POSTHOG_MOCK_HOST_PORT:-12115}}
+  export YOUTUBE_BASE_URL=${YOUTUBE_BASE_URL:-http://$h:${TREND_MOCK_HOST_PORT:-12117}/youtube/v3}
+  export CJ_BASE_URL=${CJ_BASE_URL:-http://$h:${CJ_MOCK_HOST_PORT:-12116}/api2.0/v1}
+  export AYRSHARE_BASE_URL=${AYRSHARE_BASE_URL:-http://$h:${AYRSHARE_MOCK_HOST_PORT:-12118}/api}
+  export ZERNIO_BASE_URL=${ZERNIO_BASE_URL:-http://$h:${ZERNIO_MOCK_HOST_PORT:-12119}/api/v1}
+  export EASYPOST_MOCK_WEBHOOK_URL=${EASYPOST_MOCK_WEBHOOK_URL:-$cb/webhooks/logistics/easypost}
+  export PAYPAL_MOCK_WEBHOOK_URL=${PAYPAL_MOCK_WEBHOOK_URL:-$cb/webhooks/paypal}
+  export CJ_MOCK_WEBHOOK_URL=${CJ_MOCK_WEBHOOK_URL:-$cb/webhooks/supply/cj/cj-main}
+}
+
+# 远端模拟服务的 compose（derive_mocks 之后、MOCKS_REMOTE=1 时用）：只用 compose.yaml（模拟服务没有绑定挂载，build context 从本机发送），
+# 端口对外发布（后端容器跨机访问），项目名 MOCKS_PROJECT。用法：mocks_remote_compose build|up -d|ps … <服务…>
+mocks_remote_compose() {
+  DOCKER_HOST=$MOCKS_DOCKER_HOST MOCKS_BIND_ADDR=0.0.0.0 docker compose -f compose.yaml -p "$MOCKS_PROJECT" --profile mocks "$@"
+}
+
+# 浏览器经主机名访问的端口方式（staging 在 vs 上，platform-spi #920）：SHOP_PUBLIC_HOST 非空且未开域名方式时，浏览器可达的地址
+# 由 localhost 换成该主机名，并让这些端口监听全部网卡（缺省只绑回环）。已设置的值一律保留。在 derive_domains 之后调用。
+#   PUBLIC_BUYER_URL / PUBLIC_ADMIN_URL（http://主机:BUYER_PORT / ADMIN_PORT）、S3_PUBLIC_ENDPOINT 与 CSP_IMG_SRC / CSP_CONNECT_SRC
+#   （MinIO 端口）、MOCKS_PUBLIC_HOST（PayPal 批准页、面单、假授权页）、POSTHOG_BROWSER_HOST（posthog-mock 端口）、
+#   MINIO_BIND_ADDR / MOCKS_BIND_ADDR / MAILPIT_BIND_ADDR = 0.0.0.0
+derive_public_host() {
+  local h=${SHOP_PUBLIC_HOST:-}
+  [ -n "$h" ] || return 0
+  [ "${GATEWAY_DOMAINS:-0}" = "1" ] && return 0
+  if ! [[ $h =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]; then
+    echo "SHOP_PUBLIC_HOST 不是合法的主机名：${h}" >&2
+    return 2
+  fi
+  export PUBLIC_BUYER_URL=${PUBLIC_BUYER_URL:-http://$h:${BUYER_PORT:-8000}}
+  export PUBLIC_ADMIN_URL=${PUBLIC_ADMIN_URL:-http://$h:${ADMIN_PORT:-8001}}
+  export S3_PUBLIC_ENDPOINT=${S3_PUBLIC_ENDPOINT:-http://$h:${MINIO_HOST_PORT:-9100}}
+  export CSP_IMG_SRC=${CSP_IMG_SRC:-$S3_PUBLIC_ENDPOINT}
+  export CSP_CONNECT_SRC=${CSP_CONNECT_SRC:-$S3_PUBLIC_ENDPOINT}
+  export MOCKS_PUBLIC_HOST=${MOCKS_PUBLIC_HOST:-$h}
+  export POSTHOG_BROWSER_HOST=${POSTHOG_BROWSER_HOST:-http://$h:${POSTHOG_MOCK_HOST_PORT:-12115}}
+  export MINIO_BIND_ADDR=${MINIO_BIND_ADDR:-0.0.0.0} MOCKS_BIND_ADDR=${MOCKS_BIND_ADDR:-0.0.0.0} MAILPIT_BIND_ADDR=${MAILPIT_BIND_ADDR:-0.0.0.0}
+}
+
+# 仓库外的本机覆盖（platform-spi #920）：<SECRETS_DIR>/<环境>.local.env 存在时在 env 文件之后读取，放跟机器有关、不进仓库的设置
+# （如 vs 宕机时 MOCKS_HOST=local 一行切回）。不放密钥（密钥在 secrets 文件）。用法：load_local_overrides <环境名>
+load_local_overrides() {
+  local f="${SECRETS_DIR:-$HOME/.config/yuanyuan}/${1:?usage: load_local_overrides <env>}.local.env"
+  if [ -f "$f" ]; then
+    set -a
+    # shellcheck source=/dev/null
+    . "$f"
+    set +a
+    echo "已读取本机覆盖：${f}"
+  fi
+}

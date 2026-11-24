@@ -2,9 +2,11 @@
 # 跟踪上线检查表“staging 连续 5 天零差异”。脚本与凭据说明见 scripts/ops/synthetic-traffic.py 文件头。
 #
 # 启用（协调人）：仓库变量 STAGING_SYNTHETIC_ENABLED = true（未设置时定时触发直接跳过，手动触发不受限）；
-# 可选变量 SYNTHETIC_SECRETS_FILE / SYNTHETIC_TOTP_FILE / SYNTHETIC_STATE_FILE 指定 runner 机器上的文件路径
-# （缺省 ~/.config/yuanyuan/staging.secrets、staging-admin-totp、staging-synthetic.json）。
+# 可选变量 SYNTHETIC_SECRETS_FILE / SYNTHETIC_TOTP_FILE / SYNTHETIC_STATE_FILE 指定 vs 上的文件路径
+# （缺省 vs 的 ~/.config/yuanyuan/staging.secrets、staging-admin-totp、staging-synthetic.json）。
 # 只操作 compose 项目 shop-staging；与 deploy-staging 共用并发组，部署进行中时排队等待，不并发。
+# staging 在服务器 vs 上（platform-spi #920）：runner 仍在开发机，脚本经 scripts/deploy-remote.sh 在 vs 的部署目录执行（localhost 端口与
+# docker exec 的容器名在 vs 上原样成立），结果摘要再取回 runner 工作目录上传。
 name: staging-synthetic
 
 on:
@@ -35,10 +37,10 @@ jobs:
       SYNTHETIC_STATE_FILE: ${{ vars.SYNTHETIC_STATE_FILE }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: 检查 staging 在运行
+      - name: 检查 staging 在运行（vs）
         run: |
-          docker inspect shop-staging-web-1 --format '{{.State.Status}} {{.Config.Image}}'
-          docker inspect shop-staging-worker-1 --format '{{.State.Status}}'
+          scripts/deploy-remote.sh staging exec docker inspect shop-staging-web-1 --format '{{.State.Status}} {{.Config.Image}}'
+          scripts/deploy-remote.sh staging exec docker inspect shop-staging-worker-1 --format '{{.State.Status}}'
       - name: 合成流量
         env:
           ONLY: ${{ inputs.only }}
@@ -49,7 +51,10 @@ jobs:
           done
           args=(--summary-file synthetic-summary.json)
           for s in $ONLY; do args+=(--only "$s"); done
-          python3 scripts/ops/synthetic-traffic.py "${args[@]}"
+          rc=0
+          scripts/deploy-remote.sh staging run python3 -u scripts/ops/synthetic-traffic.py "${args[@]}" || rc=$?
+          scripts/deploy-remote.sh staging exec cat synthetic-summary.json > synthetic-summary.json 2>/dev/null || rm -f synthetic-summary.json
+          exit $rc
       - name: 上传结果摘要
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

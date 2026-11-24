@@ -84,10 +84,21 @@ class GapFlows(rf.ReverseFlows):
                            {"enabled": enabled, "rules": cur.get("rules"), "version": cur.get("version"), "reason": reason})
         return cur.get("enabled")
 
-    def docker(self, *args):
-        out = subprocess.run(["docker", *args], capture_output=True, text=True, check=False)
+    def docker(self, *args, host: str | None = None):
+        cmd = ["docker", *(["-H", host] if host else []), *args]
+        out = subprocess.run(cmd, capture_output=True, text=True, check=False)
         if out.returncode != 0:
             raise DemoError(f"docker {' '.join(args)}：{out.stderr.strip()[:160]}")
+
+    def stripe_mock(self) -> tuple[str | None, str]:
+        """stripe-mock 容器所在（Docker 端点, 容器名）。dev 的模拟服务在 vs 上（compose 项目 shop-mocks，platform-spi #920）：
+        本机没有 {project}-stripe-mock-1 时改用 MOCKS_DOCKER_HOST（缺省 ssh://vs-ts）上的 {MOCKS_PROJECT 缺省 shop-mocks}-stripe-mock-1。"""
+        local = f"{self.project}-stripe-mock-1"
+        probe = subprocess.run(["docker", "inspect", "-f", "{{.State.Running}}", local], capture_output=True, text=True, check=False)
+        if probe.returncode == 0 and probe.stdout.strip() == "true":
+            return None, local
+        host = os.environ.get("MOCKS_DOCKER_HOST", "ssh://vs-ts")
+        return host, f"{os.environ.get('MOCKS_PROJECT', 'shop-mocks')}-stripe-mock-1"
 
     def run_job(self, job):
         before = time.time()
@@ -319,8 +330,9 @@ class GapFlows(rf.ReverseFlows):
 
         old_flag = self.flag("tax.stripe", True, "e2e: tax outage drill")
         self.restore.append(lambda: self.flag("tax.stripe", bool(old_flag), "e2e: restore"))
-        self.docker("pause", f"{self.project}-stripe-mock-1")
-        self.restore.append(lambda: self.docker("unpause", f"{self.project}-stripe-mock-1"))
+        mock_host, mock = self.stripe_mock()
+        self.docker("pause", mock, host=mock_host)
+        self.restore.append(lambda: self.docker("unpause", mock, host=mock_host))
         time.sleep(31)  # 运行参数 / 开关本地缓存 30 秒
         t0 = time.time()
         page = self.session({self.e: 1})

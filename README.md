@@ -41,7 +41,9 @@ export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
 ```
 
 ```bash
-# 依赖：MySQL 8.4、Redis 7.4、OpenSearch 2.19、Mailpit、MinIO、stripe-mock（本机后端对接 stripe-mock：STRIPE_BASE_URL=http://localhost:12111 STRIPE_API_KEY=sk_test_123）
+# 依赖：MySQL 8.4、Redis 7.4、OpenSearch 2.19、Mailpit、MinIO。模拟服务（stripe-mock 等 9 个，profile mocks）dev 跑在服务器 vs 上，
+# 本机经 launchd 端口转发照旧访问 localhost:12111–12119（本机后端对接 stripe-mock：STRIPE_BASE_URL=http://localhost:12111 STRIPE_API_KEY=sk_test_123；
+# 端口转发安装与回退见 docs/runbook/vs-server.md）；不用 vs 时 docker compose --profile mocks up -d 在本机起
 docker compose up -d
 
 # 后端（local profile 启动时自动执行 Flyway；Swagger UI: http://localhost:8080/swagger-ui.html）
@@ -71,7 +73,7 @@ cd buyer-web && npx playwright test    # E2E 冒烟 + axe 无障碍
 ## Docker 部署（AWS 就绪前的 dev 环境）
 
 ```bash
-docker compose --profile app up -d --build                 # 迁移 → web + worker → 前端 → 网关
+docker compose --profile app --profile mocks up -d --build # 迁移 → web + worker → 前端 → 网关（含本机模拟服务；部署脚本见下）
 docker compose --profile app --profile obs up -d --build   # 加 Grafana（链路 / 指标 / 日志）；需设 OTEL_SDK_DISABLED=false
 ```
 
@@ -87,7 +89,7 @@ dev 环境部署在本机 Docker：合并到 main 后，`.github/workflows/deplo
 
 本机 dev 的辅助服务：Mailpit 收件箱 http://localhost:8025 （验证码等邮件在这里看）。首次部署时 `scripts/deploy-dev-local.sh` 在 `~/.config/yuanyuan/{dev,staging}.secrets` 生成数据密钥、初始管理员（admin@example.test）密码与 stripe-mock 阶段的 Stripe webhook 签名密钥（缺哪项补哪项）；支付在 Stripe 测试 key 到位前对接 stripe-mock，切换步骤见 docs/runbook/stripe-test-mode.md；管理后台首次登录须绑定 TOTP。Google 登录配置 `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` 后才显示按钮；EasyPost 地址校验配置 `ADDRESS_VERIFIER=easypost` 后启用（默认本地桩）；物流渠道在 EasyPost 测试 key 到位前对接本地模拟服务 easypost-mock（http://localhost:12112 ，推进轨迹等控制接口见 deploy/docker/easypost-mock/README.md），切换步骤见 docs/runbook/easypost-test-mode.md。
 
-staging 与 dev 同机隔离运行（compose 项目 `shop-staging`，买家站 http://localhost:9000 、管理后台 http://localhost:9001）：每周四由 `deploy-staging` 工作流发布 main，或手动 `DEPLOY_ENV=staging scripts/deploy-dev-local.sh`。重置 dev 数据：`scripts/dev-reset.sh`。新代码覆盖率：`scripts/diff-coverage.sh backend|frontend`。
+dev 的模拟服务与 staging 整套在服务器 vs 上（2026-11-22 起，docs/runbook/vs-server.md）。staging（compose 项目 `shop-staging`，买家站 http://vs.tail49dd3b.ts.net:9000 、管理后台 http://vs.tail49dd3b.ts.net:9001）：每周四由 `deploy-staging` 工作流发布 main，或手动 `DEPLOY_ENV=staging scripts/deploy-dev-local.sh`（自动转到 `scripts/deploy-remote.sh`，在 vs 上部署）。重置 dev 数据：`scripts/dev-reset.sh`。新代码覆盖率：`scripts/diff-coverage.sh backend|frontend`。
 
 生产（AWS 就绪前部署在一台 Docker 主机上，compose 项目 `shop-prod`，网关按域名分站点 www / admin / open / hooks / static / media.vsmall.cc，作为 Cloudflare 源站监听 80 / 443；域名、证书与 DNS 见 docs/runbook/domains.md）：只经 `deploy-prod` 工作流手动触发 `scripts/deploy-prod.sh`（缺 live 密钥时拒绝部署并列出缺项）；密钥清单、首次部署、备份恢复（`scripts/ops/mysql-backup.sh`、`scripts/ops/restore-drill.sh`）与迁 AWS 的替换点见 docs/runbook/prod-docker.md。告警邮件发往 alert@voyageseekllc.com（SMTP 配置见 docs/runbook/alerting.md）。
 
