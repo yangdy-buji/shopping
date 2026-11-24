@@ -7,6 +7,7 @@ golden（scripts/testdata/deploy_prod/*.txt）是改动前的脚本输出；日�
 
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -235,6 +236,7 @@ def parse_env(path):
     return out
 
 
+@unittest.skipUnless(subprocess.run(["docker", "compose", "version"], capture_output=True).returncode == 0 if shutil.which("docker") else False, "需要 docker compose")
 class ComposeEmptyKeyTest(unittest.TestCase):
     """compose.yaml：变量已设置但为空时原样传入（`${VAR-默认}`），未设置时仍是原来的默认（dev / staging 行为不变）。"""
 

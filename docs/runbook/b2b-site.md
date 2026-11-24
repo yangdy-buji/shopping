@@ -89,8 +89,10 @@ B2B 部署档不配 Stripe、EasyPost 密钥（`STRIPE_API_KEY=`、`EASYPOST_API
 
 - web 与 worker 都在约 18 秒内启动，`/actuator/health` 为 UP，就绪探针 UP；启动日志没有 ERROR / WARN（只有与密钥无关的既有噪声：CGLIB 代理 final 方法提示、两个 MyBatis-Plus 行类缺主键提示、springdoc 提示）。
 - 17 个业务包全部 `active`，包括标了 `critical=true` 的 `payment-stripe`、`payment-paypal`：空密钥时照常加载，不崩；没有密钥时只是不发请求。**没有需要改成非关键加载的包，没有改任何包的 `critical`。**
+- **本次启动 B2B 站点存储没有配置**（`B2B_SITE_S3_ENDPOINT` 为空 = 发布不可用，不影响启动）。带 R2（`prod/` 前缀与令牌）的 b2b 档启动没有观察过：那条路径（前缀或密钥为空则启动失败）由 T13 在 staging 观察。上一节“预检要求 R2”指部署时的预检（缺 R2 或 hook 拒绝部署），与这里不矛盾：预检要求正式部署时必须配齐，本次实测只是在没有 R2 时验证空密钥的零售接入包不挡启动。
 - 没有启动任何 `*-mock` 服务；支付、物流端点是真实地址，没有密钥不会被调用。
 - worker 空闲运行约 40 分钟（13:43–14:23 UTC）：登记的 122 个任务里 65 个到点执行过（全部每分钟 / 每 5 分钟 / 每小时一类，含 `payment.event-backfill`、`payment.pending-txn-query`、`payment.pending-refund-query`、`payment.channel-event-retry`、`trade.tax-recalc`、`notification.abandoned-cart`、`supply.*` 的小时级任务、`fulfillment.*` 的分钟级任务），**全部成功，失败数 0；worker 日志无 ERROR / WARN**。库里没有零售单据，这些任务空跑直接返回。
 - 其余 57 个是每日 / 每周 / 每 6 小时的任务，本次没有到点（如 `payment.reconcile`（UTC 03:00）、`fulfillment.tracking-poll`、`agent.patrol`、`agent.daily-digest`、`selection.pipeline`、`growth.metrics-pull`、`search.merchant-feed-*`），没有实跑。依赖外部渠道的这几项由功能开关保持关闭，全部默认关（库里 `feature_flag`）：`payment.reconcile`、`payment.reconcile.paypal`、`supply.enabled`、`selection.enabled`、`growth.enabled`、`growth.publish`、`agent.ai`、`agent.patrol`、`agent.daily-digest`、`tax.stripe`、`search.merchant-feed`、`analytics.posthog`。不要在 B2B 环境打开它们，除非先配好对应密钥；打开后第一轮的报错在上线检查里逐个看。
 - 未验证：`/actuator/health/spiPlugins` 在本次运行返回 404（包状态以启动日志 `SPI package … active` 核对）；每日任务没有实跑；没有对 Stripe / EasyPost 真实发过请求。上线后第二天看一眼「定时任务」页与 worker 日志的 ERROR / WARN。
 - 告警：B2B 环境没有零售流量，与零售交易有关的告警（支付失败率、对账等）在该环境预期没有数据；步骤 5 再按 `b2b-api` 主机名补 B2B 专属告警。
+- **未观察的部署流程**：整条 `deploy-prod.sh --profile b2b --sha …` 没有跑过（镜像构建含空 `STRIPE_PUBLISHABLE_KEY` 的 buyer-web、migrate、gateway 启动、冒烟），首次在步骤 5 / 买服务器后执行；之前只跑过 `--check` 与上面的 jar 级启动。
