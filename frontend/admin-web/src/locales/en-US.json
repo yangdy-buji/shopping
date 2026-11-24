@@ -195,7 +195,6 @@
   "定制服务": "Customization service",
   "封面": "Cover",
   "封面替代文本": "Cover alt text",
-  "封面预览": "Cover preview",
   "小写字母、数字与单个连字符，不超过 {{max}} 个字符": "Lowercase letters, digits and single hyphens, up to {{max}} characters",
   "展示商品": "Listings",
   "展示图": "Images",
@@ -337,5 +336,8 @@
   "站点": "Site",
   "显示在站点": "Shown on the site",
   "不显示在站点": "Not shown on the site",
-  "首页的类目方块：内置的 5 个类目（gifts-crafts、party、home、apparel、beauty）用站点固定文案，这里改名称、简介不会改变方块；首页的场景卡片与“浏览五个产品入口”标题也是固定文案，新增或停用类目不会跟着变。目录页、商品页与首页精选用这里的内容，新增的类目方块按这里的名称、简介显示。": "Home page category tiles: the five built-in categories (gifts-crafts, party, home, apparel, beauty) use fixed site copy, so changing the name or intro here does not change the tile; the scenario cards and the “five category entry points” heading on the home page are fixed copy too and do not follow added or disabled categories. The catalog, product pages and home page picks use the content here, and tiles of new categories show the name and intro entered here."
+  "首页的类目方块：内置的 5 个类目（gifts-crafts、party、home、apparel、beauty）用站点固定文案，这里改名称、简介不会改变方块；首页的场景卡片与“浏览五个产品入口”标题也是固定文案，新增或停用类目不会跟着变。目录页、商品页与首页精选用这里的内容，新增的类目方块按这里的名称、简介显示。": "Home page category tiles: the five built-in categories (gifts-crafts, party, home, apparel, beauty) use fixed site copy, so changing the name or intro here does not change the tile; the scenario cards and the “five category entry points” heading on the home page are fixed copy too and do not follow added or disabled categories. The catalog, product pages and home page picks use the content here, and tiles of new categories show the name and intro entered here.",
+  "无图": "No image",
+  "首图": "Main image",
+  "关联产品已封禁，系统自动下架": "A linked product was blocked; unpublished automatically"
 }

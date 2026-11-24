@@ -7,6 +7,7 @@ import { t } from "../../i18n";
 import { BilingualInput, biMax } from "./BilingualInput";
 import { CoverInput } from "./ImageUpload";
 import { LoadError } from "./LoadError";
+import { Thumb } from "./Thumb";
 import { useCloseGuard } from "./useCloseGuard";
 import { CONFLICT_TEXT, LIMITS, b2bApi, bi, isConflict, useAttempt, useB2bPerms, type B2bCategory, type B2bCategorySave } from "./b2bApi";
 
@@ -63,6 +64,8 @@ function CategoryDrawer({ categoryId, onClose }: { categoryId?: string; onClose:
   const loading = !!categoryId && !snap;
   const missing = !!categoryId && !snap && fresh.isFetchedAfterMount && !fresh.isError && !found;
   const close = useCloseGuard(dirty, onClose);
+  const coverAlt = Form.useWatch("coverAlt", form);
+  const name = Form.useWatch("name", form);
   const backend = useQuery({ queryKey: ["catalog-categories"], queryFn: catalogApi.categories, enabled: perms.canPickProduct, retry: false });
   const leaves = flatLeaves(backend.data);
 
@@ -161,7 +164,7 @@ function CategoryDrawer({ categoryId, onClose }: { categoryId?: string; onClose:
           <BilingualInput label={t("简介")} multiline />
         </Form.Item>
         <Form.Item label={t("封面")} name="coverKey" rules={[{ max: 255 }]}>
-          <CoverInput label={t("封面")} />
+          <CoverInput label={t("封面")} alt={coverAlt?.zh || coverAlt?.en || name?.zh || name?.en || t("封面")} savedKey={category?.coverKey} savedUrl={category?.coverUrl} />
         </Form.Item>
         <Form.Item label={t("封面替代文本")} name="coverAlt" rules={[biMax(LIMITS.alt)]}>
           <BilingualInput label={t("封面替代文本")} />
@@ -232,6 +235,7 @@ export function B2bCategoriesPage() {
               </div>
             ),
           },
+          { title: t("封面"), render: (_, r) => <Thumb url={r.coverUrl} alt={r.coverAlt?.zh || r.coverAlt?.en || r.name?.zh || r.name?.en || t("封面")} /> },
           { title: t("完整性"), render: (_, r) => (categoryComplete(r) ? <Tag color="green">{t("完整")}</Tag> : <Tag color="warning">{t("不完整")}</Tag>) },
           { title: t("绑定类目"), dataIndex: "categoryIds", render: (ids?: string[]) => (ids?.length ? ids.map((i) => `#${i}`).join("、") : "—") },
           { title: t("排序"), dataIndex: "sort" },

@@ -78,14 +78,14 @@ class B2bListingController {
         }
         Long category = categoryId == null || categoryId.isBlank() ? null : bodyId(categoryId);
         return listings.search(new B2bListingQuery(category, status, keyword), new PageQuery(page, size))
-                .map(B2bListing::of);
+                .map(v -> B2bListing.of(v, support::mediaUrl));
     }
 
     @Operation(operationId = "b2bListing", summary = "B2B 商品展示内容详情")
     @GetMapping("/{id}")
     @RequirePermission(Permissions.B2B_LISTING)
     B2bListing get(@PathVariable String id) {
-        return B2bListing.of(listings.get(id(id)));
+        return B2bListing.of(listings.get(id(id)), support::mediaUrl);
     }
 
     @Operation(operationId = "b2bListingCheck", summary = "现在能不能发布，及不能发布的原因（与发布同一判定）")
@@ -113,7 +113,7 @@ class B2bListingController {
                             r -> r,
                             Map.of("refNo", req.refNo()),
                             () -> listings.save(command(null, req, bodyId(req.familyId()), op)));
-                    return B2bListing.of(listings.get(id));
+                    return B2bListing.of(listings.get(id), support::mediaUrl);
                 }));
     }
 
@@ -138,7 +138,7 @@ class B2bListingController {
                                     bodyId(req.backendCategoryId()),
                                     req.productTitleEn(),
                                     command(null, req.listing(), 0L, op))));
-                    return B2bListing.of(listings.get(id));
+                    return B2bListing.of(listings.get(id), support::mediaUrl);
                 });
     }
 
@@ -169,7 +169,7 @@ class B2bListingController {
                             listingId,
                             Map.of("version", req.version()),
                             () -> listings.save(command(listingId, req, bodyId(req.familyId()), op)));
-                    return B2bListing.of(listings.get(listingId));
+                    return B2bListing.of(listings.get(listingId), support::mediaUrl);
                 }));
     }
 
@@ -227,7 +227,7 @@ class B2bListingController {
                             listingId,
                             Map.of("version", req.version()),
                             () -> listings.publish(listingId, req.version(), op));
-                    return B2bListing.of(listings.get(listingId));
+                    return B2bListing.of(listings.get(listingId), support::mediaUrl);
                 }));
     }
 
@@ -255,7 +255,7 @@ class B2bListingController {
                             listingId,
                             Map.of("version", req.version(), "reason", req.reason()),
                             () -> listings.unpublish(listingId, req.version(), req.reason(), op));
-                    return B2bListing.of(listings.get(listingId));
+                    return B2bListing.of(listings.get(listingId), support::mediaUrl);
                 });
     }
 

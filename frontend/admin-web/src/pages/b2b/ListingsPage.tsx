@@ -5,6 +5,7 @@ import { label } from "../../dict";
 import { t } from "../../i18n";
 import { ListingEditor } from "./ListingEditor";
 import { LoadError } from "./LoadError";
+import { Thumb } from "./Thumb";
 import { LISTING_STATUS, LISTING_STATUS_COLOR, b2bApi, time, type B2bListing } from "./b2bApi";
 
 const SIZE = 20;
@@ -84,6 +85,7 @@ export function ListingsPage() {
         dataSource={list.data?.items ?? []}
         pagination={{ current: page, pageSize: SIZE, total: list.data?.total ?? 0, showSizeChanger: false, onChange: setPage }}
         columns={[
+          { title: t("首图"), render: (_, r) => <Thumb url={r.media?.[0]?.url} alt={r.media?.[0]?.alt?.zh || r.media?.[0]?.alt?.en || r.refNo || ""} /> },
           { title: t("编号"), dataIndex: "refNo" },
           {
             title: t("标题"),

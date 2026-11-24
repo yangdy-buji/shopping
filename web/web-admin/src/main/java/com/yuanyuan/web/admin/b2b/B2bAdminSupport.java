@@ -4,6 +4,7 @@ import com.yuanyuan.b2b.api.B2bError;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.i18n.ShopMessages;
+import com.yuanyuan.common.storage.ObjectStorage;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.merchant.api.MerchantApi;
 import com.yuanyuan.user.api.AuditApi;
@@ -28,11 +29,23 @@ class B2bAdminSupport {
     private final AuditApi audit;
     private final TransactionTemplate tx;
     private final ShopMessages messages;
+    private final ObjectStorage storage;
 
-    B2bAdminSupport(AuditApi audit, TransactionTemplate tx, ShopMessages messages) {
+    B2bAdminSupport(AuditApi audit, TransactionTemplate tx, ShopMessages messages, ObjectStorage storage) {
+        this.storage = storage;
         this.audit = audit;
         this.tx = tx;
         this.messages = messages;
+    }
+
+    /** 对象 key 的展示地址：只给公开前缀的 key（纯字符串拼接，不访问存储，列表里逐行调用也不产生 IO）；空或私有 key 为 null。 */
+    String mediaUrl(String key) {
+        if (key == null
+                || key.isBlank()
+                || ObjectStorage.PUBLIC_PREFIXES.stream().noneMatch(key::startsWith)) {
+            return null;
+        }
+        return storage.publicUrl(key);
     }
 
     long operator(HttpServletRequest http) {

@@ -9923,6 +9923,7 @@ export interface components {
             categoryIds?: string[];
             coverAlt?: components["schemas"]["B2bBilingual"];
             coverKey?: string;
+            coverUrl?: string;
             enabled?: boolean;
             id?: string;
             intro?: components["schemas"]["B2bBilingual"];
@@ -10088,7 +10089,7 @@ export interface components {
             /** Format: date-time */
             firstPublishedAt?: string;
             id?: string;
-            media?: components["schemas"]["B2bMedia"][];
+            media?: components["schemas"]["B2bMediaView"][];
             productIds?: string[];
             refNo?: string;
             slug?: string;
@@ -10166,6 +10167,11 @@ export interface components {
         B2bMedia: {
             alt?: components["schemas"]["B2bBilingual"];
             objectKey: string;
+        };
+        B2bMediaView: {
+            alt?: components["schemas"]["B2bBilingual"];
+            objectKey?: string;
+            url?: string;
         };
         B2bPublishRequested: {
             runId?: string;
