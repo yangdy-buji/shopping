@@ -63,6 +63,7 @@ class CogsPostingRulesTest {
                 cost == null ? null : new BigDecimal(cost),
                 cost == null ? null : Money.usd(cost),
                 resellable,
+                ReturnRestocked.COST_STOCK,
                 "self.vsmall.2c");
     }
 
@@ -105,5 +106,34 @@ class CogsPostingRulesTest {
         assertThat(PostingRules.forReturnRestocked(restocked(1L, true, null))).isNull();
         assertThat(PostingRules.forReturnRestocked(restocked(9L, true, "15.00")))
                 .isNull();
+    }
+
+    /** 直发退货（平台 SPI S11）：已确认过直发成本的冲 DROPSHIP_COGS；没有确认过的贷盘盈盘亏；残次、无成本不出凭证。 */
+    @Test
+    void dropshipReturnCreditsDropshipCogsOnlyWhenItWasBooked() {
+        Journal booked = PostingRules.forDropshipReturnRestocked(restocked(1L, true, "9.00"), true);
+        assertThat(booked.bizType()).isEqualTo("COGS");
+        assertThat(booked.bizNo()).isEqualTo("AS1");
+        assertThat(RevenuePostingRulesTest.amount(booked, "INVENTORY_ASSET", "D"))
+                .isEqualTo(Money.usd("9.00"));
+        assertThat(RevenuePostingRulesTest.amount(booked, "DROPSHIP_COGS", "C")).isEqualTo(Money.usd("9.00"));
+
+        Journal unbooked = PostingRules.forDropshipReturnRestocked(restocked(1L, true, "9.00"), false);
+        assertThat(RevenuePostingRulesTest.amount(unbooked, "INVENTORY_GAIN_LOSS", "C"))
+                .isEqualTo(Money.usd("9.00"));
+
+        assertThat(PostingRules.forDropshipReturnRestocked(restocked(1L, false, "9.00"), true))
+                .isNull();
+        assertThat(PostingRules.forDropshipReturnRestocked(restocked(1L, true, null), true))
+                .isNull();
+    }
+
+    /** 旧登记事件没有 costSource：按自有库存成本冲 SELF_COGS。 */
+    @Test
+    void restockedEventWithoutCostSourceIsStockCost() {
+        ReturnRestocked e = new ReturnRestocked(
+                "e", "AS1", Instant.EPOCH, "AS1", "S1", 1L, 11L, 7L, 3L, BigDecimal.ONE, null, null, true, null, null);
+        assertThat(e.costSource()).isEqualTo(ReturnRestocked.COST_STOCK);
+        assertThat(e.bizCode()).isEmpty();
     }
 }

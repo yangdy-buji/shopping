@@ -108,6 +108,13 @@ class ReturnFlow {
     /** 仓库类型 warehouse.type 的供应商虚拟仓取值（库存契约是字符串）。 */
     static final String SUPPLIER_WAREHOUSE = "SUPPLIER";
 
+    /** 该仓是本单分配到的供应商虚拟仓（直发）。 */
+    boolean isSupplierWarehouse(String orderNo, long warehouseId) {
+        return stock.getAllocations(orderNo).stream()
+                .map(AllocationView::warehouse)
+                .anyMatch(w -> w.id() == warehouseId && SUPPLIER_WAREHOUSE.equals(w.type()));
+    }
+
     /** 卖家的默认平台仓（启用、不是虚拟仓）；没有时为空（退回原逻辑，库存回补会被库存拒绝并留待人工）。 */
     private WarehouseView platformReturnWarehouse(long sellerId) {
         List<WarehouseView> all = warehouses.listWarehouses(sellerId);

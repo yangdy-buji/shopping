@@ -107,3 +107,6 @@
 - `CogsLedgerListener` 对直发包裹不再打「COGS missing」告警
 - 已知限制：直发退货入平台仓按均价估值（对方 INVENTORY_GAIN_LOSS），DROPSHIP_COGS 不冲回（#903）；钱包付款到发货之间 SUPPLIER_PREPAID 账面高于钱包余额（在途）；充值入账随 S9
 - 测试：`domain/DropshipPostingRulesTest`；app `DropshipFulfillmentIntegrationTest` Order 9（关开关只暂存、打开后补记与实时凭证金额 = 采购单实付、索赔冲减、当日试算平衡）
+
+## 平台 SPI S11：直发退货冲回（2026-11-24，变更 platform-spi #926，取代 #903①）
+- `CogsLedgerListener.on(ReturnRestocked)`：costSource = SUPPLIER 时 `PostingRules.forDropshipReturnRestocked`——该行已出过直发成本凭证（`SupplyLedgerListener.costBooked`，索引 V202612229441）贷 DROPSHIP_COGS，否则贷 INVENTORY_GAIN_LOSS；不看开关，存货科目随库存计价同步

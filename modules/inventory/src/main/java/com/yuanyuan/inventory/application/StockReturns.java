@@ -171,7 +171,11 @@ class StockReturns {
                 ? StockDelta.releaseCommitted(qty, cmd.resellable())
                 : StockDelta.returnInbound(qty, cmd.resellable());
         // 退货入仓按该订单行原出库成本记流水 unit_cost（变更 iteration-4 #400）；未出库释放不涉及成本
-        BigDecimal unitCost = unshipped != null ? null : logs.shippedUnitCost(cmd.itemId());
+        BigDecimal stockCost = unshipped != null ? null : logs.shippedUnitCost(cmd.itemId());
+        // 直发行从虚拟仓出库、流水无成本：按采购货款单价（平台 SPI S11，platform-spi #923）
+        BigDecimal supplierCost =
+                unshipped != null || stockCost != null ? null : misc.dropshipUnitCost(cmd.orderNo(), cmd.itemId());
+        BigDecimal unitCost = stockCost != null ? stockCost : supplierCost;
         if (unshipped == null && cmd.resellable()) {
             revalue(cmd, ref, qty, unitCost);
         }
@@ -198,6 +202,7 @@ class StockReturns {
                     unitCost,
                     unitCost == null ? null : StockOrderService.costOf(unitCost, qty, misc.costCurrency(ref.offerId)),
                     cmd.resellable(),
+                    supplierCost != null ? ReturnRestocked.COST_SUPPLIER : ReturnRestocked.COST_STOCK,
                     cmd.bizCode()));
         }
         if (unshipped != null) {
@@ -277,7 +282,7 @@ class StockReturns {
      * 可售退货回到在库（切片 D2，变更 iteration-4 #406，取代 #401④）：按原出库成本把回补数量计入移动加权均价（数量变更之前调用），
      * 使“在库数量 × 均价”与账面（ReturnRestocked 按原出库成本借 INVENTORY_ASSET）一致；第一次定价时已在库的无成本数量一并计价
      * （COST_ADOPTION）。原出库没有成本（出库时 offer 尚无单价）时冲回凭证不出，回补数量按当前均价计价补记（COST_ADOPTION）。
-     * 残次退货不计价（残次零账面，成本留在 COGS 作为损失）。
+     * 残次退货不计价（残次零账面，成本留在 COGS 作为损失）。直发退货的 shippedCost 为采购货款单价（S11）。
      */
     private void revalue(RestoreCommand cmd, OrderAllocationRow ref, BigDecimal qty, BigDecimal shippedCost) {
         List<StockValueChanged.Line> lines = new ArrayList<>();

@@ -200,3 +200,6 @@ freight_template（含 delivery_by）、freight_template_rule、transit_time、c
 - `package.biz_code`（V202612229383，默认空串）：建包裹时写入，之后不变。出库包裹取发货单身份，预付退货面单取原子单履约单，买家自寄取 `TrackReturnCommand.bizCode`（售后带入售后单上的原子单身份；没带时沿用同一售后单的面单）。`order_no` 语义不变（自寄无面单仍记售后单号，iteration-5 #53）
 - 只有包裹在手的事件（ReturnShipmentScanned / Signed / Exception、运费调整与作废退费的 ShippingLabelCharged）用 `FulfillmentStore.bizCodeOfPackage(p)`：包裹上为空（回填不到的存量）时按 order_no 回查履约单
 - 存量：迁移按发货单 / 履约单回填；买家自寄无面单的存量退货包裹推算不出，保持空串
+
+## 平台 SPI S11：直发包裹退回供应商（2026-11-24，变更 platform-spi #921）
+- `ShipmentProgress.registerReturnToSupplier`：直发发货单的包裹轨迹进入 RETURN_TO_SENDER 时（`TrackingService`）自动登记 RTS_RECEIVED 并发 `ReturnToSenderReceived`（与退回签收同一条件更新，幂等）；自营包裹仍等仓库退回签收

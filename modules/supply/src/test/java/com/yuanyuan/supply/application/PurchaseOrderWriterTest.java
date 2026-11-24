@@ -78,4 +78,28 @@ class PurchaseOrderWriterTest {
                 .hasSize(44);
         assertThat(a).isNotEqualTo(StockSyncer.requestId("msg-1", 5, 10));
     }
+
+    /** 每件货款（直发退货计价，S11）：不含运费；只录总额且预期货款高于实付时以实付为上限；除不尽向下取。 */
+    @Test
+    void goodsUnitCostExcludesFreightAndNeverExceedsThePaidLine() {
+        List<LineRow> lines = List.of(line(1, "11", 1, 1, "3.00"), line(2, "12", 2, 2, "1.00"));
+        CostBreakdown cost = new CostBreakdown(
+                Money.usd("5.00"),
+                Money.usd("1.00"),
+                null,
+                null,
+                List.of(
+                        new LineCost("11", "V1", 1, Money.usd("3.00")),
+                        new LineCost("12", "V2", 2, Money.usd("1.00"))));
+        Map<Long, Money> goods = PurchaseOrderWriter.goodsTotals(lines, cost);
+        Map<Long, Money> paid = PurchaseOrderWriter.allocate(lines, cost);
+        assertThat(PurchaseOrderWriter.goodsUnitCost(goods.get(1L), paid.get(1L), 1))
+                .isEqualTo(Money.usd("3.00"));
+        assertThat(PurchaseOrderWriter.goodsUnitCost(goods.get(2L), paid.get(2L), 2))
+                .isEqualTo(Money.usd("1.00"));
+        assertThat(PurchaseOrderWriter.goodsUnitCost(Money.usd("12.00"), Money.usd("10.00"), 1))
+                .isEqualTo(Money.usd("10.00"));
+        assertThat(PurchaseOrderWriter.goodsUnitCost(Money.usd("10.00"), Money.usd("11.00"), 3))
+                .isEqualTo(Money.usd("3.33"));
+    }
 }

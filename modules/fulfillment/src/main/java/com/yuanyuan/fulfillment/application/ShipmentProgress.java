@@ -43,6 +43,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -60,6 +62,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 class ShipmentProgress {
+
+    private static final Logger log = LoggerFactory.getLogger(ShipmentProgress.class);
 
     /** 已交给承运商的包裹状态（含判丢件与找回），用于判断发货单是否全部签收。 */
     private static final java.util.Set<String> CARRIED =
@@ -416,6 +420,16 @@ class ShipmentProgress {
                             .eq("delivery_no", deliveryNo)
                             .eq("status", DeliveryStatus.SHIPPED.name()));
             recompute(d.orderNo);
+        }
+    }
+
+    /**
+     * 直发包裹退回发件人（平台 SPI S11，platform-spi #921）：货退回供应商、平台仓不会扫到，承运商轨迹报退回时即登记（等同退回签收），
+     * 售后据此退款或给买家选重发。自营包裹仍等仓库“退回签收”。重复到达不重复发事件。
+     */
+    void registerReturnToSupplier(PackageRow p, DeliveryOrderRow d) {
+        if (SupplierShipMode.isSupplier(d) && returnedToWarehouse(p, d)) {
+            log.info("dropship package returned to supplier: delivery={} package={}", d.deliveryNo, p.packageNo);
         }
     }
 

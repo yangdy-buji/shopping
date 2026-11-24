@@ -903,6 +903,238 @@ class DropshipFulfillmentIntegrationTest {
         setFlag("supply.claims", false);
     }
 
+    // ---------------------------------------------------------------- 11. 直发包裹退回发件人（S11）
+
+    /** 货退回供应商，平台仓不会扫到：轨迹报退回发件人即自动登记并退款，不回补任何库存，生成向供应商的索赔草稿。 */
+    @Test
+    @Order(11)
+    void returnedToSupplierRefundsWithoutRestockAndDraftsAClaim() throws Exception {
+        String offer = freshDropshipOffer("RTS");
+        String orderNo = placeAndPay(offer);
+        String poNo = handOffAndAccept(orderNo);
+        String tracking = "9400" + String.format("%018d", System.nanoTime() % 1_000_000_000_000_000_000L);
+        shipBySupplier(poNo, tracking, "usps");
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(() -> assertThat(delivery(orderNo).get("status")).isEqualTo("SHIPPED"));
+        BigDecimal supplierAvailable = stock(offer, supplierWh, "available");
+        BigDecimal platformAvailable = stock(offer, defaultWh, "available");
+
+        advance(tracking, "in_transit");
+        advance(tracking, "return_to_sender&status_detail=refused");
+
+        String aftersaleNo = await().atMost(Duration.ofSeconds(30))
+                .until(
+                        () -> jdbc.sql("SELECT aftersale_no FROM aftersale_order WHERE order_no = ?"
+                                        + " AND system_trigger = 'RETURN_TO_SENDER'")
+                                .param(orderNo)
+                                .query(String.class)
+                                .optional()
+                                .orElse(null),
+                        n -> n != null);
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(() -> assertThat(
+                                column("SELECT status FROM aftersale_order WHERE aftersale_no = ?", aftersaleNo))
+                        .isEqualTo("REFUNDED"));
+        // 待办「退回发件人」不再计入（已登记）
+        assertThat(column("SELECT risk_flag FROM package WHERE tracking_no = ?", tracking))
+                .isEqualTo("RTS_RECEIVED");
+        // 货在供应商处：虚拟仓与平台仓都不回补
+        assertThat(count("SELECT COUNT(*) FROM stock_log WHERE biz_no = ?", aftersaleNo))
+                .isZero();
+        assertThat(stock(offer, supplierWh, "available")).isEqualByComparingTo(supplierAvailable);
+        assertThat(stock(offer, defaultWh, "available")).isEqualByComparingTo(platformAvailable);
+        // 索赔草稿对准原采购单，并开待提交工单（退回原因的责任方是买家，也要向供应商追偿）
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+            Map<String, Object> claim = jdbc.sql("SELECT c.status, c.type, c.reason_code, p.po_no FROM supply_claim c"
+                            + " JOIN supply_purchase_order p ON p.id = c.po_id WHERE c.claim_no = ?")
+                    .param(aftersaleNo)
+                    .query()
+                    .singleRow();
+            assertThat(claim.get("status")).isEqualTo("DRAFT");
+            assertThat(claim.get("type")).isEqualTo("REFUND");
+            assertThat(claim.get("reason_code")).isEqualTo("RETURN_TO_SENDER");
+            assertThat(claim.get("po_no")).isEqualTo(poNo);
+        });
+        assertThat(count(
+                        "SELECT COUNT(*) FROM supply_exception WHERE type = 'CLAIM_PENDING' AND ref_id = ? AND status = 'OPEN'",
+                        aftersaleNo))
+                .isEqualTo(1);
+
+        // 退款后交易解除「退回发件人」的自动完成暂停
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(
+                        () -> assertThat(count("SELECT COUNT(*) FROM auto_complete_hold WHERE order_no = ?", orderNo))
+                                .isZero());
+
+        // 之后的轨迹不重复登记
+        advance(tracking, "return_to_sender&status_detail=refused");
+        Thread.sleep(800);
+        assertThat(count("SELECT COUNT(*) FROM aftersale_order WHERE order_no = ?", orderNo))
+                .isEqualTo(1);
+        assertThat(recorded.of(com.yuanyuan.events.fulfillment.ReturnToSenderReceived.class))
+                .filteredOn(e -> e.orderNo().equals(orderNo))
+                .hasSize(1);
+    }
+
+    // ---------------------------------------------------------------- 12. 直发退货成本冲回（S11）
+
+    /** 可售退货进平台仓：按采购货款单价（不含发给买家的运费）计价，借 INVENTORY_ASSET、贷 DROPSHIP_COGS，不记盘盈、不冲 SELF_COGS。 */
+    @Test
+    @Order(12)
+    void resellableDropshipReturnReversesDropshipCogsAtGoodsCost() throws Exception {
+        setFlag("settlement.dropship-cost", true);
+        String offer = freshDropshipOffer("RVS", "129.00");
+        String orderNo = placeAndPay(offer);
+        String poNo = handOffAndAccept(orderNo);
+        String tracking = "9400" + String.format("%018d", System.nanoTime() % 1_000_000_000_000_000_000L);
+        shipBySupplier(poNo, tracking, "usps");
+        String deliveryNo = (String) delivery(orderNo).get("delivery_no");
+        await().atMost(Duration.ofSeconds(30))
+                .until(() -> count(
+                                "SELECT COUNT(*) FROM ledger_dropship_package WHERE delivery_no = ? AND posted_journal_no IS NOT NULL",
+                                deliveryNo)
+                        == 1);
+        advance(tracking, "in_transit");
+        advance(tracking, "delivered");
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() -> assertThat(delivery(orderNo).get("status")).isEqualTo("DELIVERED"));
+        assertThat(count("SELECT COUNT(*) FROM offer_cost WHERE offer_id = ?", Long.parseLong(offer)))
+                .isZero();
+
+        long itemId = longColumn("SELECT item_id FROM order_item WHERE order_no = ?", orderNo);
+        HttpResponse<String> applied = buyer.post(
+                "/api/buyer/v1/aftersales",
+                "{\"orderNo\":\"" + orderNo + "\",\"type\":\"RETURN_REFUND\",\"items\":[{\"itemId\":\"" + itemId
+                        + "\",\"quantity\":\"1\"}],\"reasonCode\":\"NO_LONGER_NEEDED\",\"returnMethod\":\"PREPAID_LABEL\"}");
+        assertThat(applied.statusCode()).as(applied.body()).isEqualTo(200);
+        String no = body(applied).get("aftersaleNo").asString();
+        String returnTracking = await().atMost(Duration.ofSeconds(20))
+                .until(
+                        () -> body(buyer.get("/api/buyer/v1/aftersales/" + no + "/return-label")),
+                        l -> l.hasNonNull("trackingNo"))
+                .get("trackingNo")
+                .asString();
+        advance(returnTracking, "in_transit");
+        advance(returnTracking, "delivered");
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(
+                        () -> assertThat(column("SELECT sub_node FROM aftersale_order WHERE aftersale_no = ?", no))
+                                .isEqualTo("RECEIVED"));
+        adminOk(
+                "POST",
+                "/api/admin/v1/aftersales/" + no + "/inspect",
+                Map.of("result", "RESELLABLE", "remark", "ok", "restockItemIds", List.of(String.valueOf(itemId))));
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(() -> assertThat(column("SELECT status FROM aftersale_order WHERE aftersale_no = ?", no))
+                        .isEqualTo("REFUNDED"));
+
+        // 库存按货款单价 $9.00 计价（bind 的货源单价），采购实付含运费、高于货款
+        BigDecimal actual = jdbc.sql("SELECT actual_total FROM supply_purchase_order WHERE po_no = ?")
+                .param(poNo)
+                .query(BigDecimal.class)
+                .single();
+        assertThat(actual).isGreaterThanOrEqualTo(new BigDecimal("9.00"));
+        assertThat(jdbc.sql("SELECT avg_unit_cost FROM offer_cost WHERE offer_id = ?")
+                        .param(Long.parseLong(offer))
+                        .query(BigDecimal.class)
+                        .single())
+                .isEqualByComparingTo("9.00");
+        assertThat(jdbc.sql("SELECT unit_cost FROM stock_log WHERE biz_type = 'RESTORE' AND biz_no = ?")
+                        .param(no)
+                        .query(BigDecimal.class)
+                        .single())
+                .isEqualByComparingTo("9.00");
+        // 账本：冲回 DROPSHIP_COGS，不动 SELF_COGS，也不记盘盈
+        await().atMost(Duration.ofSeconds(20))
+                .untilAsserted(() ->
+                        assertThat(cogsPosting(no, "INVENTORY_ASSET", "D")).isEqualByComparingTo("9.00"));
+        assertThat(cogsPosting(no, "DROPSHIP_COGS", "C")).isEqualByComparingTo("9.00");
+        assertThat(cogsPosting(no, "SELF_COGS", "C")).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(count("SELECT COUNT(*) FROM ledger_journal WHERE biz_type = 'INVENTORY' AND biz_no = ?", no))
+                .isZero();
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("America/Los_Angeles"));
+        assertThat(financeReports.ledgerBalances(today.minusDays(1), today).balanced())
+                .isTrue();
+        setFlag("settlement.dropship-cost", false);
+    }
+
+    // ---------------------------------------------------------------- 13. 直发退回发件人转重发（S11）
+
+    /** 地址原因：买家改址重发由供应商另发一单（另建采购单），不回补库存；索赔要的是退回那件的货款，对准原采购单而不是补发那张。 */
+    @Test
+    @Order(13)
+    void addressReturnRedeliversThroughTheSupplierAndClaimsTheOriginalPurchaseOrder() throws Exception {
+        String offer = freshDropshipOffer("RTA");
+        String orderNo = placeAndPay(offer);
+        String poNo = handOffAndAccept(orderNo);
+        String tracking = "9400" + String.format("%018d", System.nanoTime() % 1_000_000_000_000_000_000L);
+        shipBySupplier(poNo, tracking, "usps");
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(() -> assertThat(delivery(orderNo).get("status")).isEqualTo("SHIPPED"));
+        advance(tracking, "in_transit");
+        advance(
+                tracking,
+                "return_to_sender&status_detail=return&message="
+                        + java.net.URLEncoder.encode(
+                                "Return to Sender - Insufficient Address", StandardCharsets.UTF_8));
+        String aftersaleNo = await().atMost(Duration.ofSeconds(30))
+                .until(
+                        () -> jdbc.sql("SELECT aftersale_no FROM aftersale_order WHERE order_no = ?"
+                                        + " AND system_trigger = 'RETURN_TO_SENDER' AND sub_node = 'RTS_CHOICE'")
+                                .param(orderNo)
+                                .query(String.class)
+                                .optional()
+                                .orElse(null),
+                        n -> n != null);
+
+        HttpResponse<String> chosen = buyer.post(
+                "/api/buyer/v1/aftersales/" + aftersaleNo + "/redelivery",
+                "{\"requestId\":\"" + UUID.randomUUID() + "\",\"reship\":true,\"addressId\":\"" + addressId + "\"}");
+        assertThat(chosen.statusCode()).as(chosen.body()).isEqualTo(200);
+        Map<String, Object> reship = await().atMost(Duration.ofSeconds(30))
+                .until(
+                        () -> jdbc.sql("SELECT * FROM delivery_order WHERE order_no = ? AND delivery_type = 'RESHIP'")
+                                .param(orderNo)
+                                .query()
+                                .listOfRows(),
+                        l -> l.size() == 1)
+                .getFirst();
+        assertThat(reship.get("ship_mode")).isEqualTo("SUPPLIER");
+        assertThat(count("SELECT COUNT(*) FROM stock_log WHERE biz_no = ? AND biz_type LIKE 'RESTORE%'", aftersaleNo))
+                .isZero();
+
+        // 补发发货单另建采购单、供应商发出
+        expireCooling(orderNo);
+        assertThat(handoffs.runDue()).isPositive();
+        String reshipPo = column(
+                "SELECT supplier_po_no FROM delivery_order WHERE delivery_no = ?", (String) reship.get("delivery_no"));
+        assertThat(reshipPo).isNotNull().isNotEqualTo(poNo);
+        await().atMost(Duration.ofSeconds(30))
+                .pollInterval(Duration.ofMillis(300))
+                .until(() -> {
+                    submitter.runDue();
+                    return "ACCEPTED"
+                            .equals(column("SELECT status FROM supply_purchase_order WHERE po_no = ?", reshipPo));
+                });
+        shipBySupplier(
+                reshipPo, "9400" + String.format("%018d", System.nanoTime() % 1_000_000_000_000_000_000L), "usps");
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            assertThat(column("SELECT status FROM aftersale_order WHERE aftersale_no = ?", aftersaleNo))
+                    .isEqualTo("RESHIPPED");
+            Map<String, Object> claim = jdbc.sql("SELECT c.status, c.type, c.reason_code, p.po_no FROM supply_claim c"
+                            + " JOIN supply_purchase_order p ON p.id = c.po_id WHERE c.claim_no = ?")
+                    .param(aftersaleNo)
+                    .query()
+                    .singleRow();
+            assertThat(claim.get("status")).isEqualTo("DRAFT");
+            assertThat(claim.get("type")).isEqualTo("REFUND");
+            assertThat(claim.get("reason_code")).isEqualTo("RETURN_TO_SENDER");
+            assertThat(claim.get("po_no")).isEqualTo(poNo);
+        });
+        assertThat(count("SELECT COUNT(*) FROM auto_complete_hold WHERE order_no = ?", orderNo))
+                .isZero();
+    }
+
     /** 包裹 COGS 凭证上某科目某方向的金额合计。 */
     BigDecimal cogsPosting(String packageNo, String account, String direction) {
         return jdbc.sql("SELECT COALESCE(SUM(p.amount), 0) FROM ledger_posting p JOIN ledger_journal j"
@@ -917,6 +1149,10 @@ class DropshipFulfillmentIntegrationTest {
      * 只有虚拟仓有货的新直发商品（Order 5 的退货把 offerD 回补到了平台仓，之后再下 offerD 会改从平台仓发货）。
      */
     String freshDropshipOffer(String sku) throws Exception {
+        return freshDropshipOffer(sku, "39.00");
+    }
+
+    String freshDropshipOffer(String sku, String price) throws Exception {
         String root = adminOk("POST", "/api/admin/v1/catalog/categories", Map.of("name", "S8 " + sku + " " + tag))
                 .get("id")
                 .asString();
@@ -930,7 +1166,7 @@ class DropshipFulfillmentIntegrationTest {
                 .get("id")
                 .asString();
         String[] o = offer(family(leaf, brand, "S8 " + sku), sku, "S8 " + sku + " " + tag);
-        adminOk("POST", "/api/admin/v1/prices/changes", priceChange(o[0], "39.00"));
+        adminOk("POST", "/api/admin/v1/prices/changes", priceChange(o[0], price));
         bind(o[0], o[1], sku + "-" + tag);
         syncStock(o[0], o[1], "50");
         await().atMost(Duration.ofSeconds(20))

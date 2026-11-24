@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.events.fulfillment.ReturnToSenderReceived;
 import com.yuanyuan.fulfillment.api.SellerFulfillmentApi.ReturnReceiveResult;
@@ -82,6 +83,23 @@ class ReturnToSenderReceivingTest {
                 .isInstanceOf(BizException.class)
                 .hasFieldOrPropertyWithValue("code", "FUL_STATE_INVALID");
         verify(f.publisher, never()).publishEvent(any(Object.class));
+    }
+
+    /** 直发包裹退回供应商、平台仓扫不到：轨迹报退回时自动登记一次；自营包裹仍等仓库退回签收（平台 SPI S11）。 */
+    @Test
+    void dropshipPackageIsRegisteredFromTrackingButOwnPackageWaitsForTheWarehouse() {
+        givenPackage(TrackStatus.RETURN_TO_SENDER);
+        PackageRow p = f.packages.selectOne(new QueryWrapper<>());
+        DeliveryOrderRow own = f.deliveries.selectOne(new QueryWrapper<>());
+        own.shipMode = "CARRIER";
+        progress.registerReturnToSupplier(p, own);
+        verify(f.publisher, never()).publishEvent(any(Object.class));
+
+        own.shipMode = SupplierShipMode.SUPPLIER;
+        when(f.packages.update(isNull(), any(Wrapper.class))).thenReturn(1, 0);
+        progress.registerReturnToSupplier(p, own);
+        progress.registerReturnToSupplier(p, own);
+        verify(f.publisher).publishEvent(any(ReturnToSenderReceived.class));
     }
 
     @Test

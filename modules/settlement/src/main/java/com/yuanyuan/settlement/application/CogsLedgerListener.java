@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
  * <ul>
  *   <li>PackageShipped（履约在出库同一事务内从库存 SHIP 流水读出移动加权成本带入行）：借 SELF_COGS、贷 INVENTORY_ASSET，凭证 COGS / 包裹号。
  *       成本按包裹出库确认（补发包裹同样出库记成本），与收入确认时点（子单 allShipped 或签收）可能有时间差
- *   <li>ReturnRestocked（库存在退货入仓时按该订单行原出库成本发出）：可售时借 INVENTORY_ASSET、贷 SELF_COGS；残次不冲回
+ *   <li>ReturnRestocked（库存在退货入仓时按该订单行原出库成本发出）：可售时借 INVENTORY_ASSET、贷 SELF_COGS（直发行贷 DROPSHIP_COGS，S11）；残次不冲回
  *   <li>StockValueChanged（切片 D2）：采购入库、期初、盘点、报损等库存价值变动，INVENTORY_ASSET 对 PURCHASE_PAYABLE / OPENING_BALANCE_EQUITY /
  *       INVENTORY_GAIN_LOSS
  * </ul>
@@ -30,8 +30,11 @@ class CogsLedgerListener {
 
     private final LedgerService ledger;
 
-    CogsLedgerListener(LedgerService ledger) {
+    private final SupplyLedgerListener dropship;
+
+    CogsLedgerListener(LedgerService ledger, SupplyLedgerListener dropship) {
         this.ledger = ledger;
+        this.dropship = dropship;
     }
 
     @ApplicationModuleListener
@@ -68,7 +71,9 @@ class CogsLedgerListener {
                     e.offerId());
             return;
         }
-        Journal j = PostingRules.forReturnRestocked(e);
+        Journal j = ReturnRestocked.COST_SUPPLIER.equals(e.costSource())
+                ? PostingRules.forDropshipReturnRestocked(e, dropship.costBooked(e.orderNo(), e.itemId()))
+                : PostingRules.forReturnRestocked(e);
         if (j != null) {
             ledger.post(j.withBizCode(ledger.bizCodeOf(null, e.orderNo())));
         }

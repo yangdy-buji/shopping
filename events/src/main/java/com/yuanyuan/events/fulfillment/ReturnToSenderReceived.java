@@ -6,7 +6,8 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * 仓库扫到退回包裹：售后建 SYSTEM 仅退款单（地址原因可选免费重发），商品按可售状态回补。bizNo = packageNo。
+ * 仓库扫到退回包裹：售后建 SYSTEM 仅退款单（地址原因可选免费重发），商品按可售状态回补。直发包裹退回的是供应商，平台仓扫不到，承运商轨迹报
+ * 退回发件人时由履约自动登记并发本事件（warehouseId 为供应商虚拟仓，售后据此不回补库存；平台 SPI S11，platform-spi #921）。bizNo = packageNo。
  *
  * @param returnReason ADDRESS / REFUSED / UNCLAIMED / OTHER
  */
