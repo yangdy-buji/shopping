@@ -20,6 +20,9 @@
 - 双语字段一律 `{ "en": …, "zh": … }`，Java 用 `record Bilingual(String en, String zh)`。
 - 后台接口前缀 `/api/admin/v1/b2b/`，DTO 类名以 `B2b` 开头，写接口走 `AdminIdempotency` 与审计。
 - 功能开关 `b2b.site-publish` 默认关。
+- R2 键一律带环境前缀：`shop.b2b.site-storage.prefix`（dev `dev/`、staging `staging/`、正式 `prod/`，空值启动失败）；`latest.json`、`snapshots/`、`media/` 都在前缀下，Pages 生产与预览各配自己的 `SNAPSHOT_PREFIX`。
+- 站点仓库在 `~/works/voyageseek` 工作（先拉到 `2db4ac9`），不用 scratchpad 克隆。
+- **共用代码任务 T1、T3 步 5、T5、T8（若动 `PiiGuard`）、T12 须 12 月 11 日前合并**；其余任务只动新模块。
 - 站点：文件名不变（`product-{slug}.html`、`zh/product-{slug}.html`），视觉不变（沿用 `site.css`、`DESIGN.md`）；构建输出目录 `dist`；白名单拷贝，`*.md`、`*.json` 源文件不上线。
 - 测试先写；每个任务结束本地跑该模块单测 + `ModularityTest` + 涉及的集成测试。
 
@@ -60,7 +63,7 @@ T12（独立，可最先做）───┘
 
 ---
 
-### Task 1: 模块骨架、业务身份、权限、表
+### Task 1: 模块骨架、业务身份、权限、表（12/11 前）
 
 **Files:**
 - Create: `modules/b2b/{pom.xml,CLAUDE.md,src/main/java/com/yuanyuan/b2b/package-info.java}`、`api/{package-info,B2bError,Bilingual}.java`
@@ -171,15 +174,16 @@ assertThat(BlockedTerms.hits(List.of("货源"), List.of("稳定货源"))).contai
 ```
   `contentSha256` = 去掉 `catalogVersion`、`generatedAt` 后的规范化 JSON 的 SHA-256；`catalogVersion` = UTC 时间 + `-` + 哈希前 8 位
 - `SiteDeployApi.trigger(String site)`（site 只允许 `voyageseek`）→ `DeployTriggerResult(boolean accepted, String detail)`；属性 `shop.channel.site-deploy.hooks.voyageseek`（环境变量 `SITE_DEPLOY_HOOK_VOYAGESEEK`），2 s / 5 s 超时，日志与异常不得含 URL
-- `SiteStorage`（b2b 内部接口）：`putIfAbsent(key, contentType, bytes)`、`put(key, contentType, bytes)`、`get(key)`；`R2SiteStorage` 内部持有自己的 `S3ObjectStorage`，**不暴露为 `ObjectStorage` bean**，不调 `ensureBucket()`；属性 `shop.b2b.site-storage.{endpoint,region(auto),bucket(voyageseek-site),access-key,secret-key}`（`B2B_SITE_S3_*`），未配置时发布抛 `B2B_PUBLISH_DISABLED`
+- `SiteStorage`（b2b 内部接口）：`putIfAbsent(key, contentType, bytes)`、`put(key, contentType, bytes)`、`get(key)`；`R2SiteStorage` 内部持有自己的 `S3ObjectStorage`，**不暴露为 `ObjectStorage` bean**，不调 `ensureBucket()`；属性 `shop.b2b.site-storage.{endpoint,region(auto),bucket(voyageseek-site),prefix,access-key,secret-key}`（`B2B_SITE_S3_*`），未配置时发布抛 `B2B_PUBLISH_DISABLED`
 - `SitePublishApi`: `long request(long operatorId)`、`long rollback(String catalogVersion, long operatorId)`、`PublishStatusView status()`、`PageResult<PublishRunView> runs(PageQuery)`
 - `PublishRunStatus`: `BUILDING → WAITING_LIVE → LIVE | FAILED`，`SKIPPED`（内容没变）
 - `POST /api/admin/v1/b2b/publish`、`POST /publish/rollback`、`GET /publish/status`、`GET /publish/runs`（B2B_PUBLISH）
 - 站点版本探测：`shop.b2b.site-url` + `/build-info.json` 的 `catalogVersion`
 
 - [ ] Step 1：单测：`sameContentSameHash`、`onlyPublishedAndEnabledIncluded`、`noInternalFieldsInJson`（序列化结果不含 `familyId`、`productId`、`operator`、`price`）、`matchesSchema`（用 JSON Schema 校验库，加到 b2b 测试依赖）、`hookUrlNeverLogged`
-- [ ] Step 2：集成：`publishHappyPath`（桶里有 `snapshots/{v}.json`、`media/*`、`latest.json`=`{"catalogVersion","key","contentSha256"}`，hook 收到 1 次，run=WAITING_LIVE）、`unchangedIsSkipped`、`mediaUploadFailureLeavesLatestUntouched`（run=FAILED，latest 仍是旧版，下一次成功）、`killedBuildingRunIsRecovered`（BUILDING 超 10 分钟的 run 置 FAILED 后可再发）、`doubleRequestOneRun`（第二次 → `B2B_PUBLISH_RUNNING`，不影响 dirty 合并）、`dirtyDebounced`（写 3 次、300 秒内只发 1 次；期间再写则 run 后 dirty 仍为 1）、`consistentRead`（构建读取开启 REPEATABLE READ 单事务，期间更新不混入）、`blockedProductExcludedEvenIfStillPublished`（构建时再核对产品状态）、`liveDetected`、`notLiveIn15MinutesFailsAndWarns`（日志 `B2B_SITE_PUBLISH_FAILED`，P2）、`rollbackPointsLatestAndHooks`、`flagOffRejects`
+- [ ] Step 2：集成：`publishHappyPath`（桶里有 `{prefix}snapshots/{v}.json`、`{prefix}media/*`、`{prefix}latest.json`=`{"catalogVersion","key","contentSha256"}`，hook 收到 1 次，run=WAITING_LIVE）、`unchangedIsSkipped`、`mediaUploadFailureLeavesLatestUntouched`（run=FAILED，latest 仍是旧版，下一次成功）、`killedBuildingRunIsRecovered`（BUILDING 超 10 分钟的 run 置 FAILED 后可再发）、`doubleRequestOneRun`（第二次 → `B2B_PUBLISH_RUNNING`，不影响 dirty 合并）、`dirtyDebounced`（写 3 次、300 秒内只发 1 次；期间再写则 run 后 dirty 仍为 1）、`consistentRead`（构建读取开启 REPEATABLE READ 单事务，期间更新不混入）、`blockedProductExcludedEvenIfStillPublished`（构建时再核对产品状态）、`liveDetected`、`notLiveIn15MinutesFailsAndWarns`（日志 `B2B_SITE_PUBLISH_FAILED`，P2）、`rollbackPointsLatestAndHooks`、`flagOffRejects`
 - [ ] Step 3：FAIL → 实现（`SitePublishJob` 每 30 秒看 dirty 与手动请求，`SiteLiveCheckJob` 每分钟；ShedLock、`JobHeartbeat`；外部 IO 不在事务里；媒体从 `ObjectStorage.get(key, 15 MB)` 取，按字节 sha256 命名）→ PASS
+- [ ] Step 3b：T9 建好桶后，用真实 R2 跑 `R2SiteStorageSmoke`（`@EnabledIfEnvironmentVariable(B2B_SITE_S3_ENDPOINT)`：put / putIfAbsent / get / 覆盖 latest）。MinIO 通过不代表 R2 通过；校验和不兼容时把 `S3ObjectStorage` 的 request / response checksum 设为 `WHEN_REQUIRED`（共用代码，回归现有存储测试）
 - [ ] Step 4：告警规则加 `B2B_SITE_PUBLISH_FAILED`（参照 :1039），runbook `docs/runbook/b2b-site.md#发布失败`；`python3 scripts/check-alert-rules.py`
 - [ ] Step 5：commit `feat(b2b): 站点快照发布（T5）`
 
@@ -206,13 +210,14 @@ assertThat(BlockedTerms.hits(List.of("货源"), List.of("稳定货源"))).contai
 
 **Files:** Create `application/ListingTranslator.java`、`src/main/resources/prompts/b2b-listing-translate/v1.md`、`db/migration/V202612229433__agent__b2b_prompts.sql`；Modify `ListingAdminApi`（`TranslateDraft translate(TranslateListingCommand(ListingContent content, String from, String to, long operatorId))`）、`B2bListingController`（`POST /listings/translate`）、`ListingEditor`；Test `ListingTranslatorTest`、`evals` 8 条（参照 growth-creative）
 
+- [ ] Step 0：单测把 24 个商品的真实文案逐条过 `PiiGuard`（STRICT），记录命中数。有命中则本任务先做 `AiCallCommand.piiMode`（默认 STRICT；`PUBLIC_CONTENT` 只允许登记的技能用，ArchUnit 守护，见设计 §7.2），无命中则不动，留到步 4
 - [ ] Step 1：测试：返回只含目标语言字段且列表长度与源一致，否则 `B2B_AI_UNAVAILABLE`；提示词变量不含 id；AI 关闭或超预算 → `B2B_AI_UNAVAILABLE`，表单内容不丢；AI 调用不在事务内；不写库（只回草稿）
 - [ ] Step 2：FAIL → 实现（参照 `growth/application/CreativeGenerator`，`BizContext.of("self.voyageseek.2b")`，角色 `editor`，档位 LIGHT）→ PASS（claude-mock）
 - [ ] Step 3：commit `feat(b2b): 商品文案翻译草稿（T8）`
 
 ### Task 9: Pages 发布链路验证与 build.sh（站点仓库）
 
-**需用户先确认**：推一次 `master`（只加 `build.sh`，内容与现构建命令相同）、改 Pages 构建命令为 `sh build.sh`、建 R2 桶 `voyageseek-site` 与两个令牌、建分支 `b2b` 的 deploy hook、预览环境变量。
+**需用户先确认**：推一次 `master`（只加 `build.sh`，内容与现构建命令相同）、改 Pages 构建命令为 `sh build.sh`、建 R2 桶 `voyageseek-site` 与两对 S3 密钥（后端读写、Pages 只读，均限本桶）、建分支 `b2b` 的 deploy hook、预览环境变量。
 
 - [ ] Step 1：`master` 提交 `build.sh`：`set -eu; rm -rf dist; mkdir -p dist; cp *.html robots.txt sitemap.xml dist/; cp -R assets zh dist/`；本地比对 `sh build.sh` 与原命令的 `dist` 逐文件相同（`diff -r`）
 - [ ] Step 2：改构建命令，手动重新部署 master，抽查 10 个页面与 `SEASONAL_SOURCES.md` 仍 404；记录改前配置以便回退
@@ -223,7 +228,7 @@ assertThat(BlockedTerms.hits(List.of("货源"), List.of("稳定货源"))).contai
 
 **Files:** 见文件结构。**Consumes:** T5 的快照契约（`contract/snapshot.schema.json` 与后端同一份，`npm run check` 比对哈希常量）。
 
-**Produces:** `src/lib/snapshot.ts`：`loadSnapshot(): Promise<Snapshot>`（来源顺序：`SNAPSHOT_URL`+令牌 → `fixtures/snapshot.json`，生产与预览构建缺 `SNAPSHOT_URL` 必须失败）；页面：`index`、`product-catalog`、`product-[slug]`、`collections`、`about`、`contact`、`trade-policy`、`shipping-returns`、`terms`、`privacy`、`buyer-inquiry`、`inquiry-list`、`404`，各 en 与 `zh/`；`/build-info.json` `{catalogVersion, commit, builtAt}`
+**Produces:** `src/lib/snapshot.ts`：`loadSnapshot(): Promise<Snapshot>`（来源：R2 的 S3 接口，`aws4fetch` 以只读密钥对签名，环境变量 `R2_ENDPOINT`、`R2_BUCKET`、`SNAPSHOT_PREFIX`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`，先读 `latest.json` 再读快照与媒体；`CF_PAGES=1` 时缺任一变量即构建失败，本地缺省读 `fixtures/snapshot.json`）；页面：`index`、`product-catalog`、`product-[slug]`、`collections`、`about`、`contact`、`trade-policy`、`shipping-returns`、`terms`、`privacy`、`buyer-inquiry`、`inquiry-list`、`404`，各 en 与 `zh/`；`/build-info.json` `{catalogVersion, commit, builtAt}`
 
 - [ ] Step 1：先写 `scripts/check-parity.mjs`：对 master 产物与新产物逐页比对——标题、description、canonical、hreflang、JSON-LD 类型、正文文本（去空白）、图片数、站内链接目标；48 对跳转页改由 `_redirects` 覆盖；差异须在 `parity-allow.json` 写明理由（预期的：Retail 链接去掉、聊天脚本去掉、导航服务端输出）
 - [ ] Step 2：`fixtures/snapshot.json` 由 T6 映射脚本从 `PRODUCT_CATALOG.json` 生成（`scripts/b2b/import_site_catalog.py --emit-snapshot`）
