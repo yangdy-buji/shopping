@@ -11,6 +11,7 @@
 - `api` 另有 `CategoryAdminApi`、`KbAdminApi`、`KbCategory`；`domain`：`SlugRules`、`BlockedTerms`；`application`：`B2bCategoryService`（不叫 CategoryService，避免与 product 的 bean 名冲突）、`KbService`、`B2bSettings`、`PublishRequests.markDirty`（写操作同事务标记待发布）；`infrastructure`：各 Repository
 
 - 站点发布：`api.SitePublishApi`（请求、回滚、状态、记录）；`domain`：`SnapshotModel`（字段顺序即 JSON 顺序）、`SnapshotRules`（schema 管不到的规则）、`SiteImages`、`SiteStorage`（站点桶端口）、`PublishFailure`；`application`：`SnapshotReader`（一个 REPEATABLE READ 只读事务读完）、`SnapshotBuilder`（纯计算）、`SnapshotJson`（规范化 JSON 与哈希）、`SnapshotValidator`、`SitePublisher`（worker 一轮）、`SiteLiveChecker`、`SitePublishService`、两个任务；`infrastructure`：`R2SiteStorage`、`SiteBuildInfoClient`、`PublishRunRepository`
+- 初始导入（b2b-#8、#9）：`api.ListingImportApi`（`importCatalog`、`knownImages`）、`application.CatalogImporter`（每个商品 / 类目 / 文章各自一个事务，预演只读）、`infrastructure.ImportItemRepository`（表 `b2b_import_item`）；入口 web-admin `B2bImportController`（`/api/admin/v1/b2b/import`），脚本 `scripts/b2b/import_site_catalog.py`，运行说明 `docs/runbook/b2b-import.md`。重跑与“后台人工改过”用内容哈希判定，不用版本号（发布也会升版本）；内容没变不写库、不升版本、不标待发布；slug 更新时沿用库里的；只写草稿；输入里的价格、库存、供应商、货源链接不读取。
 
 ## 关键规则
 - 价格、库存、供应商、货源链接不得出现在 `b2b_listing`、快照与站点仓库的任何内容里。
@@ -48,4 +49,4 @@
 `allowedDependencies = {"config :: api", "product :: api", "channel-open :: api"}`（叶子类目判断、建款与产品、打标签、产品状态；`SiteDeployApi` 触发站点构建；当前只列代码实际用到的，后续任务加入 user、agent）。订阅 `events.product.ProductChanged`（消费者 `b2b.product-block`，只处理 BLOCKED）。调用方：web-admin `/api/admin/v1/b2b/**`（随后续任务加入）。
 
 ## 归属的表
-`db/table-owners.yml`（module: b2b）：b2b_category、b2b_category_rel、b2b_listing、b2b_listing_product、b2b_listing_media、b2b_redirect、b2b_kb_article、b2b_kb_version、b2b_publish_run、b2b_publish_run_product、b2b_publish_request（V202612229430；`b2b_listing.request_id` 在 V202612229435；发布记录的 `snapshot_version`、`request_generation` 与 `b2b_publish_request.generation` 在 V202612229442；复审的列与 b2b_publish_run_product 在 V202612229443，参数说明在 config 的 V202612229444）。身份、开关、参数与标签在 config 的 V202612229431；角色在 user 的 V202612229432。
+`db/table-owners.yml`（module: b2b）：b2b_category、b2b_category_rel、b2b_listing、b2b_listing_product、b2b_listing_media、b2b_redirect、b2b_kb_article、b2b_kb_version、b2b_publish_run、b2b_publish_run_product、b2b_import_item（V202612229445，导入记录）、b2b_publish_request（V202612229430；`b2b_listing.request_id` 在 V202612229435；发布记录的 `snapshot_version`、`request_generation` 与 `b2b_publish_request.generation` 在 V202612229442；复审的列与 b2b_publish_run_product 在 V202612229443，参数说明在 config 的 V202612229444）。身份、开关、参数与标签在 config 的 V202612229431；角色在 user 的 V202612229432。

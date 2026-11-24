@@ -1,0 +1,382 @@
+{
+ "version": "2026-11-23",
+ "categories": [
+  {
+   "id": "gifts-crafts",
+   "sort": 1,
+   "label_en": "Gifts & custom crafts",
+   "label_zh": "礼品与工艺品定制",
+   "intro_en": "Custom gifts for brands, teams and events.",
+   "intro_zh": "面向品牌、团队和活动的定制礼品。",
+   "items": [
+    "enamel-pins",
+    "acrylic-plaque"
+   ]
+  },
+  {
+   "id": "beauty",
+   "sort": 5,
+   "label_en": "Beauty & personal care",
+   "label_zh": "美妆与个护",
+   "intro_en": "Gentle winter essentials in fresh pastel packaging.",
+   "intro_zh": "清新包装的冬季温和护理好物。",
+   "items": [
+    "foaming-cleanser"
+   ]
+  }
+ ],
+ "products": [
+  {
+   "id": "enamel-pins",
+   "page": "product-enamel-pin-set.html",
+   "image": "pins",
+   "ref": "VS-GC-101",
+   "title_en": "Custom enamel pin set",
+   "title_zh": "定制珐琅徽章套装",
+   "short_en": "Playful pastel pins for brands, events and merch.",
+   "short_zh": "适合品牌、活动与周边的俏皮马卡龙色徽章。",
+   "badge_en": "Custom",
+   "badge_zh": "可定制",
+   "tags_en": [
+    "Custom shapes",
+    "Pastel enamel",
+    "Merch & events"
+   ],
+   "tags_zh": [
+    "异形定制",
+    "马卡龙色珐琅",
+    "周边与活动"
+   ],
+   "desc_en": "Hard enamel lapel pins in fun shapes with glossy pastel colors and gold outlines — popular for brand merch, school events and collectible sets.",
+   "desc_zh": "趣味造型硬珐琅胸针，搭配亮面马卡龙色与金色描边，适合品牌周边、校园活动和收藏套装。",
+   "highlights_en": [
+    "Any shape or artwork can be quoted",
+    "Glossy enamel with metal outline",
+    "Works on jackets, bags and lanyards",
+    "Gift card or blister packaging available"
+   ],
+   "highlights_zh": [
+    "可按任意造型或图稿报价",
+    "亮面珐琅搭配金属描边",
+    "适合外套、包袋和挂绳佩戴",
+    "可选卡片或吸塑包装"
+   ],
+   "custom_en": "Shape, colors, plating, backing and packaging",
+   "custom_zh": "造型、颜色、电镀、背针与包装",
+   "use_en": "Brand merch, events, schools, fan communities",
+   "use_zh": "品牌周边、活动、学校、粉丝社群",
+   "specs_en": [
+    [
+     "Material",
+     "Iron / zinc alloy, hard enamel"
+    ],
+    [
+     "Size",
+     "25–50 mm per design"
+    ],
+    [
+     "Plating",
+     "Gold, silver or black nickel"
+    ],
+    [
+     "Backing",
+     "Butterfly clutch; safety pin option"
+    ],
+    [
+     "Logo",
+     "Your artwork, any shape"
+    ],
+    [
+     "Packing",
+     "Opp bag, gift card or blister"
+    ]
+   ],
+   "specs_zh": [
+    [
+     "材质",
+     "铁/锌合金，硬珐琅"
+    ],
+    [
+     "尺寸",
+     "按图案 25–50 毫米"
+    ],
+    [
+     "电镀",
+     "金、银或黑镍"
+    ],
+    [
+     "背扣",
+     "蝴蝶扣，可选安全别针"
+    ],
+    [
+     "图案",
+     "支持任意图形定制"
+    ],
+    [
+     "包装",
+     "OPP 袋、吊卡或吸塑卡"
+    ]
+   ],
+   "custom_opts_en": [
+    "Custom shape and colour",
+    "Plating & backing options",
+    "Individual or set packing"
+   ],
+   "custom_opts_zh": [
+    "形状与颜色定制",
+    "电镀与背扣可选",
+    "单个或成套包装"
+   ]
+  },
+  {
+   "id": "acrylic-plaque",
+   "page": "product-gradient-acrylic-award.html",
+   "image": "plaque",
+   "ref": "VS-GC-102",
+   "title_en": "Gradient acrylic award",
+   "title_zh": "渐变亚克力奖牌",
+   "short_en": "Modern pastel-edge award on a maple base.",
+   "short_zh": "枫木底座搭配渐变边的现代奖牌。",
+   "badge_en": "Custom",
+   "badge_zh": "可定制",
+   "tags_en": [
+    "Gradient edge",
+    "Maple base",
+    "Laser engraving"
+   ],
+   "tags_zh": [
+    "渐变边缘",
+    "枫木底座",
+    "可激光雕刻"
+   ],
+   "desc_en": "A clear acrylic award with a soft pink-to-blue gradient edge on a light maple base — a fresh alternative to traditional trophies for teams, creators and events.",
+   "desc_zh": "透明亚克力奖牌，边缘为粉蓝渐变，搭配浅色枫木底座，比传统奖杯更清新，适合团队、创作者与活动颁奖。",
+   "highlights_en": [
+    "Clean modern silhouette",
+    "Soft gradient edge finish",
+    "Space for engraving or UV print",
+    "Gift box packaging available"
+   ],
+   "highlights_zh": [
+    "简洁现代造型",
+    "柔和渐变边缘",
+    "可激光雕刻或 UV 印刷",
+    "可配礼盒包装"
+   ],
+   "custom_en": "Size, shape, gradient color, engraving and base",
+   "custom_zh": "尺寸、造型、渐变色、雕刻与底座",
+   "use_en": "Team awards, creator events, competitions",
+   "use_zh": "团队表彰、创作者活动、比赛颁奖",
+   "specs_en": [
+    [
+     "Material",
+     "Optical acrylic + maple wood base"
+    ],
+    [
+     "Size",
+     "150 × 100 × 10 mm standard; custom sizes"
+    ],
+    [
+     "Process",
+     "UV print, engraving, gradient edge"
+    ],
+    [
+     "Text",
+     "Winner name and event logo"
+    ],
+    [
+     "Packing",
+     "Gift box with foam insert"
+    ]
+   ],
+   "specs_zh": [
+    [
+     "材质",
+     "高透亚克力 + 枫木底座"
+    ],
+    [
+     "尺寸",
+     "标准 150×100×10 毫米，可定制"
+    ],
+    [
+     "工艺",
+     "UV 打印、雕刻、渐变边"
+    ],
+    [
+     "文字",
+     "获奖姓名与活动 Logo"
+    ],
+    [
+     "包装",
+     "礼盒加泡沫内衬"
+    ]
+   ],
+   "custom_opts_en": [
+    "Size & gradient colour",
+    "Engraved or printed text",
+    "Gift-box packing"
+   ],
+   "custom_opts_zh": [
+    "尺寸与渐变色可选",
+    "雕刻或印刷文字",
+    "礼盒包装"
+   ]
+  },
+  {
+   "id": "foaming-cleanser",
+   "page": "product-foaming-cleanser.html",
+   "image": "cleanser",
+   "ref": "VS-BE-101",
+   "title_en": "Gentle foaming cleanser",
+   "title_zh": "温和泡沫洁面",
+   "short_en": "Soft pink pump bottle with rich foam.",
+   "short_zh": "柔粉色按压瓶，绵密泡沫。",
+   "badge_en": "OEM ready",
+   "badge_zh": "可贴牌",
+   "tags_en": [
+    "Pump foam",
+    "Daily use",
+    "Private label"
+   ],
+   "tags_zh": [
+    "按压起泡",
+    "日常洁面",
+    "可贴牌"
+   ],
+   "desc_en": "A gentle daily foaming cleanser in a soft pink pump bottle — an easy entry product for beauty retailers and private-label lines.",
+   "desc_zh": "柔粉色按压瓶装温和日常泡沫洁面，适合美妆零售与自有品牌入门款。",
+   "highlights_en": [
+    "Instant foam pump",
+    "Youthful pastel packaging",
+    "Label and bottle color options",
+    "Formula confirmed per market"
+   ],
+   "highlights_zh": [
+    "按压即出泡沫",
+    "年轻化马卡龙包装",
+    "标签与瓶身颜色可选",
+    "配方按目标市场确认"
+   ],
+   "custom_en": "Label, bottle color, volume and formula",
+   "custom_zh": "标签、瓶身颜色、容量与配方",
+   "use_en": "Beauty retail, private label, hotel and gift sets",
+   "use_zh": "美妆零售、自有品牌、酒店与礼盒",
+   "specs_en": [
+    [
+     "Type",
+     "Gentle foaming cleanser"
+    ],
+    [
+     "Volume",
+     "150 ml pump bottle"
+    ],
+    [
+     "Formula",
+     "Mild surfactant base, fragrance customizable"
+    ],
+    [
+     "OEM",
+     "Label, colour & carton"
+    ],
+    [
+     "Carton",
+     "96 pcs, export-safe"
+    ]
+   ],
+   "specs_zh": [
+    [
+     "品类",
+     "温和泡沫洁面乳"
+    ],
+    [
+     "容量",
+     "150 毫升泵瓶"
+    ],
+    [
+     "配方",
+     "温和表活体系，香型可定制"
+    ],
+    [
+     "OEM",
+     "标签、颜色与外箱可定制"
+    ],
+    [
+     "装箱",
+     "96 支/箱，出口标准"
+    ]
+   ],
+   "custom_opts_en": [
+    "Bottle colour & pump",
+    "Label & box artwork",
+    "Scent and bundle size"
+   ],
+   "custom_opts_zh": [
+    "瓶色与泵头可选",
+    "标签与外箱图稿定制",
+    "香型与组合装可选"
+   ]
+  }
+ ],
+ "trade_info": {
+  "note_en": "Specifications shown are representative for this style. Final details, packaging and terms are confirmed in the written quotation.",
+  "note_zh": "页面参数为该款式代表性参考，最终以书面报价单确认为准。",
+  "pack_en": [
+   "Single OPP bag or gift-box packing, depending on the product",
+   "Export carton with inner protection; units per carton are listed in the packing list",
+   "Retail labels and platform barcodes can be applied on request"
+  ],
+  "pack_zh": [
+   "视商品采用单个 OPP 袋或礼盒包装",
+   "出口纸箱加内衬保护，每箱数量以装箱单为准",
+   "可按需求加贴零售标签或平台条码"
+  ],
+  "terms_en": [
+   "Payment: T/T or PayPal; deposit before production, balance before shipment",
+   "Incoterms: EXW / FOB / CIF / DDP available",
+   "Documents: commercial invoice, packing list, bill of lading or air waybill",
+   "Inspection: pre-shipment check against the approved sample; third-party inspection welcome"
+  ],
+  "terms_zh": [
+   "付款：T/T 或 PayPal；生产前付定金，出货前付清尾款",
+   "贸易条款：支持 EXW / FOB / CIF / DDP",
+   "单证：商业发票、装箱单、提单或空运单",
+   "验货：出货前按确认样检查；支持第三方验货"
+  ],
+  "flow_en": [
+   "Send inquiry with specs and quantity",
+   "Receive quotation, confirm order and pay deposit",
+   "Sample approval for customized items",
+   "Production and pre-shipment inspection",
+   "Shipping with tracking number and documents",
+   "After-sales support"
+  ],
+  "flow_zh": [
+   "提交询盘，说明规格与数量",
+   "获取报价，确认订单并支付定金",
+   "定制款先做样品确认",
+   "生产并完成出货前质检",
+   "发货，提供运单号与相关单证",
+   "提供售后支持"
+  ],
+  "faq_en": [
+   [
+    "Can I get samples first?",
+    "Yes. Sample cost and lead time are quoted per product. For customized items, samples follow artwork confirmation."
+   ],
+   [
+    "Can you print my logo or use my packaging?",
+    "Most products support logo, colour and packaging customization. We check feasibility with your artwork before quoting."
+   ]
+  ],
+  "faq_zh": [
+   [
+    "可以先拿样品吗？",
+    "可以。样品费用与周期按商品报价；定制款在确认图稿后安排打样。"
+   ],
+   [
+    "可以印我的 Logo 或用我的包装吗？",
+    "多数商品支持 Logo、颜色与包装定制。我们会先基于您的图稿确认可行性，再给出报价。"
+   ]
+  ]
+ }
+}

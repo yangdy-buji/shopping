@@ -2315,6 +2315,96 @@
         ]
       }
     },
+    "/api/admin/v1/b2b/import": {
+      "post": {
+        "operationId": "b2bImportCatalog",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "dryRun",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "in": "query",
+            "name": "overwriteManual",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/B2bImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bImportReport"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "导入站点现有商品、类目与贸易说明（草稿；dryRun 只读预演；可重跑，后台人工改过的默认不覆盖）",
+        "tags": [
+          "admin-b2b-import"
+        ]
+      }
+    },
+    "/api/admin/v1/b2b/import/images": {
+      "post": {
+        "operationId": "b2bImportKnownImages",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/B2bImportKnownImagesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bImportKnownImages"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "已经导入过的图片（sha256 → 对象键），重跑时内容没变的图片不用再传",
+        "tags": [
+          "admin-b2b-import"
+        ]
+      }
+    },
     "/api/admin/v1/b2b/kb": {
       "get": {
         "operationId": "b2bKbArticles",
@@ -25311,6 +25401,486 @@
           "name",
           "slug"
         ]
+      },
+      "B2bImportCategory": {
+        "type": "object",
+        "properties": {
+          "cover": {
+            "$ref": "#/components/schemas/B2bImportImage"
+          },
+          "coverAltEn": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0
+          },
+          "coverAltZh": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 0
+          },
+          "introEn": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 0
+          },
+          "introZh": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 0
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64,
+              "minLength": 0
+            },
+            "maxItems": 300,
+            "minItems": 0
+          },
+          "labelEn": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 0
+          },
+          "labelZh": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 0
+          },
+          "sort": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "id",
+          "items"
+        ]
+      },
+      "B2bImportCounts": {
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unchanged": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updated": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "B2bImportImage": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "[0-9a-f]{64}"
+          }
+        },
+        "required": [
+          "key",
+          "sha256"
+        ]
+      },
+      "B2bImportKnownImages": {
+        "type": "object",
+        "properties": {
+          "keys": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "B2bImportKnownImagesRequest": {
+        "type": "object",
+        "properties": {
+          "sha256s": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "[0-9a-f]{64}"
+            },
+            "maxItems": 2000,
+            "minItems": 0
+          }
+        },
+        "required": [
+          "sha256s"
+        ]
+      },
+      "B2bImportProduct": {
+        "type": "object",
+        "properties": {
+          "badgeEn": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 0
+          },
+          "badgeZh": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 0
+          },
+          "customEn": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 0
+          },
+          "customOptsEn": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 1000,
+              "minLength": 0
+            },
+            "maxItems": 50,
+            "minItems": 0
+          },
+          "customOptsZh": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 1000,
+              "minLength": 0
+            },
+            "maxItems": 50,
+            "minItems": 0
+          },
+          "customZh": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 0
+          },
+          "descEn": {
+            "type": "string",
+            "maxLength": 20000,
+            "minLength": 0
+          },
+          "descZh": {
+            "type": "string",
+            "maxLength": 20000,
+            "minLength": 0
+          },
+          "highlightsEn": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 1000,
+              "minLength": 0
+            },
+            "maxItems": 50,
+            "minItems": 0
+          },
+          "highlightsZh": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 1000,
+              "minLength": 0
+            },
+            "maxItems": 50,
+            "minItems": 0
+          },
+          "id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 0
+          },
+          "image": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 0
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/B2bImportImage"
+            },
+            "maxItems": 20,
+            "minItems": 0
+          },
+          "page": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 0
+          },
+          "ref": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 0
+          },
+          "shortEn": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 0
+          },
+          "shortZh": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 0
+          },
+          "specsEn": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 10,
+              "minItems": 0
+            },
+            "maxItems": 100,
+            "minItems": 0
+          },
+          "specsZh": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 10,
+              "minItems": 0
+            },
+            "maxItems": 100,
+            "minItems": 0
+          },
+          "tagsEn": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 500,
+              "minLength": 0
+            },
+            "maxItems": 50,
+            "minItems": 0
+          },
+          "tagsZh": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 500,
+              "minLength": 0
+            },
+            "maxItems": 50,
+            "minItems": 0
+          },
+          "titleEn": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 0
+          },
+          "titleZh": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 0
+          },
+          "useEn": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 0
+          },
+          "useZh": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "id",
+          "page",
+          "ref"
+        ]
+      },
+      "B2bImportReport": {
+        "type": "object",
+        "properties": {
+          "categories": {
+            "$ref": "#/components/schemas/B2bImportCounts"
+          },
+          "created": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "kb": {
+            "$ref": "#/components/schemas/B2bImportCounts"
+          },
+          "todos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/B2bImportTodo"
+            }
+          },
+          "unchanged": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updated": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "B2bImportRequest": {
+        "type": "object",
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/B2bImportCategory"
+            },
+            "maxItems": 50,
+            "minItems": 0
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/B2bImportProduct"
+            },
+            "maxItems": 300,
+            "minItems": 0
+          },
+          "tradeInfo": {
+            "$ref": "#/components/schemas/B2bImportTradeInfo"
+          }
+        },
+        "required": [
+          "categories",
+          "products"
+        ]
+      },
+      "B2bImportTodo": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "refNo": {
+            "type": "string"
+          }
+        }
+      },
+      "B2bImportTradeInfo": {
+        "type": "object",
+        "properties": {
+          "faqEn": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 10,
+              "minItems": 0
+            },
+            "maxItems": 100,
+            "minItems": 0
+          },
+          "faqZh": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 10,
+              "minItems": 0
+            },
+            "maxItems": 100,
+            "minItems": 0
+          },
+          "flowEn": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 2000,
+              "minLength": 0
+            },
+            "maxItems": 50,
+            "minItems": 0
+          },
+          "flowZh": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 2000,
+              "minLength": 0
+            },
+            "maxItems": 50,
+            "minItems": 0
+          },
+          "noteEn": {
+            "type": "string",
+            "maxLength": 5000,
+            "minLength": 0
+          },
+          "noteZh": {
+            "type": "string",
+            "maxLength": 5000,
+            "minLength": 0
+          },
+          "packEn": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 2000,
+              "minLength": 0
+            },
+            "maxItems": 50,
+            "minItems": 0
+          },
+          "packZh": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 2000,
+              "minLength": 0
+            },
+            "maxItems": 50,
+            "minItems": 0
+          },
+          "termsEn": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 2000,
+              "minLength": 0
+            },
+            "maxItems": 50,
+            "minItems": 0
+          },
+          "termsZh": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 2000,
+              "minLength": 0
+            },
+            "maxItems": 50,
+            "minItems": 0
+          }
+        }
       },
       "B2bKbArticle": {
         "type": "object",

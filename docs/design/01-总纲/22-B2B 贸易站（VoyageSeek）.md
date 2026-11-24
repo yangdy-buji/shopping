@@ -92,7 +92,15 @@ R2 只存公开内容；构建用只读令牌（Pages 加密环境变量），�
 
 ### 4.4 初始数据
 
-以线上 GitHub `master`（本设计核对时 `7cf0217`，24 个商品、5 个类目）的 `PRODUCT_CATALOG.json` 为准，写一次性导入（可重跑、按 ref_no 幂等）：后台类目、款与产品（必填属性缺真实值时不编造，导入清单列出待补）→ 展示类目与商品 → 图片取 1000 宽原图 → `trade_info` 拆成知识库文章。开工时重新核对 master 的最新提交。
+以线上 GitHub `master`（本设计核对时 `7cf0217`，24 个商品、5 个类目）的 `PRODUCT_CATALOG.json` 为准，写一次性导入（可重跑、按 ref_no 幂等）：后台类目、款与产品（必填属性缺真实值时不编造，导入清单列出待补）→ 展示类目与商品 → 图片取 1000 宽原图 → `trade_info` 拆成知识库文章。开工时重新核对 master 的最新提交（实现时核对的是站点提交 `2db4ac9`，数量不变：24 个商品、5 个类目、知识库 4 + 5 篇）。
+
+实现细则（b2b-#8、#9）：
+
+- 入口 `POST /api/admin/v1/b2b/import`（`b2b:publish`，参数 `dryRun`、`overwriteManual`），脚本 `scripts/b2b/import_site_catalog.py` 读站点目录（只读）、经 `/b2b/media/uploads` 上传图片再提交；地址与凭据只读环境变量。写入的都是**草稿**，不自动发布；脚本加 `--publish` 才对导入的商品与知识库文章逐个调用普通发布接口，不满足条件的照实报告。
+- 字段映射：`ref` → 参考编号；`page` 去 `product-` 与 `.html` → slug（更新时永远沿用库里的）；`short / badge / tags / desc / highlights / custom / use / specs / custom_opts` 的 `_en` / `_zh` 合成双语；规格每行 `[名称, 取值]`，中英文行数必须相等、每行四个值都不空，否则该商品进待补清单、不导入；`packaging` 站点没有，导入为空列表。只读展示字段，价格、库存、供应商、货源链接即使出现在输入里也不会读取。
+- 展示类目 slug = 站点类目 id，封面用站点页面现在用的类目图（脚本带上，与站点自带的快照生成脚本 `make-fixture.mjs` 一致；没有的取该类目第一个商品的首图），图片替代文本与站点一致（商品图用商品标题、类目图用站点的类目图说明）；后台叶子类目先按英文名复用现有叶子，没有就在根「B2B 贸易」下建叶子（无合规标记与税码，待补清单提示“零售前补”）。知识库：`site-note`(COMPANY，“Product page note / 商品页说明”)、`site-packaging`(PACKAGING，“Packaging & shipping / 包装与运输”)、`site-terms`(TERMS，“Trade terms / 交易条款”)、`site-flow`(PROCESS，“How ordering works / 下单流程”)（排序 1–4，标题同站点快照生成脚本；列表一行一条）、`faq-1…n`(FAQ，排序 1…n，标题 = 问、正文 = 答)；标题与正文过同一套违禁词检查，命中的进待补清单。
+- 重跑：新表 `b2b_import_item` 记下每个商品、类目、文章“上次导入内容的哈希”与已上传图片的对象键。库里当前内容与新内容相同 = 没变（不升版本、不标待发布）；与记录相同而与新内容不同 = 后台没动过，更新；与记录不同（含没有记录）= 后台人工改过，默认不覆盖，进待补清单（`overwriteManual` 才覆盖）。发布与下架只改状态，不算人工改动。图片按内容 sha256 去重，没变的不重复上传。
+- 每个商品、类目、文章各自一个事务（含导入记录），一个出错只进待补清单；预演（`dryRun`）只读，不写库、不新建后台类目。报告 `B2bImportReport` 在商品的 created / updated / unchanged 与 todos 之外带 `categories`、`kb` 两组统计。
 
 ## 5. 采购商、询盘与商机
 

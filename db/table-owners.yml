@@ -363,6 +363,7 @@ b2b:
   - b2b_publish_run
   - b2b_publish_run_product
   - b2b_publish_request
+  - b2b_import_item
 selection:
   - sel_source_config
   - sel_signal

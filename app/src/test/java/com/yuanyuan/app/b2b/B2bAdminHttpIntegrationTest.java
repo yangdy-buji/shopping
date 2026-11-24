@@ -560,6 +560,136 @@ class B2bAdminHttpIntegrationTest {
                 .isEqualTo(400);
     }
 
+    // ---------------------------------------------------------------- 初始导入（T6）
+
+    @Test
+    void importNeedsPublishPermissionIgnoresSourceFieldsAndIsIdempotent() throws Exception {
+        String u = uid();
+        Map<String, Object> product = new LinkedHashMap<>();
+        product.put("id", "p" + u);
+        product.put("page", "product-http-" + u + ".html");
+        product.put("image", "img");
+        product.put("ref", "H" + u);
+        product.put("titleEn", "Http import " + u);
+        product.put("titleZh", "接口导入 " + u);
+        product.put("shortEn", "Short");
+        product.put("shortZh", "简介");
+        product.put("descEn", "Description");
+        product.put("descZh", "描述");
+        product.put("specsEn", List.of(List.of("Material", "Iron")));
+        product.put("specsZh", List.of(List.of("材质", "铁")));
+        String sha = "a".repeat(63) + "1";
+        product.put("images", List.of(Map.of("sha256", sha, "key", "product/b2b-import/http-" + u + ".webp")));
+        // 来源与价格字段：即使出现在输入里也不读取
+        product.put("price", "9.99");
+        product.put("sourceUrl", "https://detail.1688.com/offer/1.html");
+        product.put("supplier", "Acme Supplier Co.");
+        Map<String, Object> cat = new LinkedHashMap<>();
+        cat.put("id", "http-" + u);
+        cat.put("sort", 1);
+        cat.put("labelEn", "Http category " + u);
+        cat.put("labelZh", "接口类目");
+        cat.put("introEn", "Intro");
+        cat.put("introZh", "简介");
+        cat.put("items", List.of("p" + u));
+        Map<String, Object> req = new LinkedHashMap<>();
+        req.put("categories", List.of(cat));
+        req.put("products", List.of(product));
+        String payload = json.writeValueAsString(req);
+
+        // 业务员只有 b2b:listing，导入要 b2b:publish
+        assertThat(sales.send("POST", B2B + "/import", payload).statusCode()).isEqualTo(403);
+        assertThat(sales.send("POST", B2B + "/import/images", "{\"sha256s\":[]}")
+                        .statusCode())
+                .isEqualTo(403);
+        assertThat(cs.send("POST", B2B + "/import?dryRun=true", payload).statusCode())
+                .isEqualTo(403);
+
+        long importAuditsBefore = audits("b2b:import");
+        JsonNode dry = body(lead.send("POST", B2B + "/import?dryRun=true", payload));
+        assertThat(dry.get("created").asInt()).isEqualTo(1);
+        assertThat(dry.get("categories").get("created").asInt()).isEqualTo(1);
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM b2b_listing WHERE ref_no = ?")
+                        .param("H" + u)
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertThat(audits("b2b:import")).isEqualTo(importAuditsBefore);
+
+        String key = UUID.randomUUID().toString();
+        JsonNode first = body(lead.send("POST", B2B + "/import", payload, "Idempotency-Key", key));
+        assertThat(first.get("created").asInt()).isEqualTo(1);
+        assertThat(first.get("updated").asInt()).isZero();
+        assertThat(first.get("todos").toString()).contains("backendCategory");
+        assertThat(audits("b2b:import")).isEqualTo(importAuditsBefore + 1);
+        // 同一个 Key 重放：返回首次结果，不再执行、不再记审计
+        JsonNode replay = body(lead.send("POST", B2B + "/import", payload, "Idempotency-Key", key));
+        assertThat(replay).isEqualTo(first);
+        assertThat(audits("b2b:import")).isEqualTo(importAuditsBefore + 1);
+        // 同一个 Key 换了覆盖参数 = 另一个请求
+        assertThat(lead.send("POST", B2B + "/import?overwriteManual=true", payload, "Idempotency-Key", key)
+                        .statusCode())
+                .isEqualTo(422);
+        // 没带 Key 重跑：内容没变
+        JsonNode again = body(lead.send("POST", B2B + "/import", payload));
+        assertThat(again.get("unchanged").asInt()).isEqualTo(1);
+        assertThat(again.get("created").asInt()).isZero();
+
+        String stored = jdbc.sql("SELECT content FROM b2b_listing WHERE ref_no = ?")
+                .param("H" + u)
+                .query(String.class)
+                .single();
+        assertThat(stored).doesNotContain("1688", "Acme", "9.99");
+        assertThat(jdbc.sql("SELECT status FROM b2b_listing WHERE ref_no = ?")
+                        .param("H" + u)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("DRAFT");
+        assertThat(body(lead.send("POST", B2B + "/import/images", "{\"sha256s\":[\"" + sha + "\"]}"))
+                        .get("keys")
+                        .get(sha)
+                        .asString())
+                .isEqualTo("product/b2b-import/http-" + u + ".webp");
+    }
+
+    @Test
+    void importInputIsBounded() throws Exception {
+        List<Map<String, Object>> many = new ArrayList<>();
+        for (int i = 0; i < 301; i++) {
+            many.add(Map.of("id", "p" + i, "page", "product-x.html", "ref", "r" + i));
+        }
+        assertError(
+                lead.send(
+                        "POST",
+                        B2B + "/import?dryRun=true",
+                        json.writeValueAsString(Map.of("categories", List.of(), "products", many))),
+                400,
+                "COMMON_INVALID_ARGUMENT");
+        assertError(
+                lead.send(
+                        "POST",
+                        B2B + "/import?dryRun=true",
+                        json.writeValueAsString(Map.of(
+                                "categories",
+                                List.of(),
+                                "products",
+                                List.of(Map.of(
+                                        "id",
+                                        "p",
+                                        "page",
+                                        "product-x.html",
+                                        "ref",
+                                        "r",
+                                        "titleEn",
+                                        "x".repeat(501)))))),
+                400,
+                "COMMON_INVALID_ARGUMENT");
+        assertError(
+                lead.send("POST", B2B + "/import/images", "{\"sha256s\":[\"not-a-hash\"]}"),
+                400,
+                "COMMON_INVALID_ARGUMENT");
+    }
+
     // ---------------------------------------------------------------- helpers
 
     void assertBad(Map<String, Object> listing) throws Exception {
