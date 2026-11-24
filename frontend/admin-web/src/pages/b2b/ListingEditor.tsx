@@ -31,7 +31,7 @@ import {
 
 const altOf = (a?: { en?: string; zh?: string }) => a?.zh || a?.en || "";
 /** 系统自动下架写的原因代码（运营填的原因原样显示）。 */
-const SYSTEM_REASONS: Record<string, string> = { PRODUCT_BLOCKED: t("关联产品已封禁，系统自动下架") };
+const systemReason = (code: string) => (code === "PRODUCT_BLOCKED" ? t("关联产品已封禁，系统自动下架") : code);
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 type Content = NonNullable<B2bListingSave["content"]>;
@@ -396,7 +396,7 @@ export function ListingEditor({ listingId, onClose, onSaved }: { listingId?: str
           }
         />
       )}
-      {status === "UNPUBLISHED" && cur?.unpublishReason && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message={t("下架原因：{{reason}}", { reason: SYSTEM_REASONS[cur.unpublishReason] ?? cur.unpublishReason })} />}
+      {status === "UNPUBLISHED" && cur?.unpublishReason && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message={t("下架原因：{{reason}}", { reason: systemReason(cur.unpublishReason) })} />}
       {listing.isError && !cur && <LoadError error={listing.error} onRetry={() => void listing.refetch()} />}
       {check.isError && !isNew && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message={t("发布判定加载失败，暂时不能发布")} action={<Button size="small" onClick={() => void check.refetch()}>{t("重试")}</Button>} />}
       {!loading && (

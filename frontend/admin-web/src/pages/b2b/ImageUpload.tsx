@@ -1,5 +1,5 @@
 import { errorMessage } from "@yuanyuan/api-client";
-import { App, Button, Input, Space } from "antd";
+import { App, Button, Input } from "antd";
 import { useRef, useState } from "react";
 import { t } from "../../i18n";
 import { b2bApi, type UploadTicket } from "./b2bApi";
@@ -53,7 +53,7 @@ export function UploadButton({ label, disabled, onUploaded }: { label: string; d
         tabIndex={-1}
         style={VISUALLY_HIDDEN}
         data-testid="b2b-image-file"
-        aria-label={label}
+        aria-hidden="true"
         onChange={(e) => {
           const f = e.target.files?.[0];
           if (f) void run(f);
@@ -84,8 +84,8 @@ export function CoverInput({
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const shown = value ? (previews[value] ?? (value === savedKey ? savedUrl : undefined)) : undefined;
   return (
-    <Space.Compact style={{ width: "100%" }}>
-      <Input aria-label={label} value={value} placeholder="public/…" onChange={(e) => onChange?.(e.target.value)} />
+    <div style={{ display: "flex", gap: 8, alignItems: "center", width: "100%" }}>
+      <Input style={{ flex: 1 }} aria-label={label} value={value} placeholder="public/…" onChange={(e) => onChange?.(e.target.value)} />
       <UploadButton
         label={t("上传封面")}
         onUploaded={(tk) => {
@@ -94,6 +94,6 @@ export function CoverInput({
         }}
       />
       {shown ? <Thumb url={shown} alt={alt} size={64} /> : null}
-    </Space.Compact>
+    </div>
   );
 }

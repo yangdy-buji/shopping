@@ -996,7 +996,15 @@ describe("缩略图、上传控件与系统下架原因", () => {
     expect(img.getAttribute("src")).toBe("https://cdn.test/product/cover.jpg");
     fireEvent.click(screen.getByRole("button", { name: /编辑 drinkware/ }));
     await screen.findByLabelText("名称（中文）");
-    expect(screen.getAllByAltText("封面").length).toBeGreaterThan(1);
+    const imgs = screen.getAllByAltText("封面") as HTMLImageElement[];
+    expect(imgs.length).toBeGreaterThan(1);
+    for (const i of imgs) expect(i.getAttribute("src")).toBe("https://cdn.test/product/cover.jpg");
+  });
+
+  it("类目封面没有替代文本时用类目名称作 alt", async () => {
+    serve(session(SALES), { path: `${B}/categories`, body: [{ ...category, coverAlt: { en: "", zh: "" }, coverUrl: "https://cdn.test/product/cover.jpg" }] });
+    renderPage(<B2bCategoriesPage />);
+    expect(await screen.findByAltText("水杯")).toBeTruthy();
   });
 
   it("原生文件选择框只做视觉隐藏（不是可见控件），由按钮触发", async () => {
@@ -1008,6 +1016,9 @@ describe("缩略图、上传控件与系统下架原因", () => {
     expect(input.style.width).toBe("1px");
     expect(input.getAttribute("tabindex")).toBe("-1");
     expect(input.parentElement?.tagName).toBe("SPAN");
+    expect(input.getAttribute("aria-hidden")).toBe("true");
+    expect(screen.getAllByRole("button", { name: "上传展示图" })).toHaveLength(1);
+    expect(screen.queryByLabelText("上传展示图")).toBeNull();
     const click = vi.spyOn(input, "click");
     fireEvent.click(screen.getByRole("button", { name: "上传展示图" }));
     expect(click).toHaveBeenCalled();
