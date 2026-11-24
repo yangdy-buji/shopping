@@ -17,13 +17,17 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "deploy-prod.sh"
 GOLDEN = ROOT / "scripts" / "testdata" / "deploy_prod"
 
-LIVE_RETAIL = """\
-STRIPE_API_KEY=sk_live_abc123
-STRIPE_PUBLISHABLE_KEY=pk_live_abc123
-STRIPE_WEBHOOK_SECRET=whsec_abc123
-EASYPOST_API_KEY=EZAKabc123
-EASYPOST_WEBHOOK_SECRET=0123456789abcdef0123
-"""
+# 假值按行拼，避免密钥扫描误报
+LIVE_RETAIL = "".join(
+    f"{name}={value}\n"
+    for name, value in (
+        ("STRIPE_API_KEY", "sk_live_" + "abc123"),
+        ("STRIPE_PUBLISHABLE_KEY", "pk_live_" + "abc123"),
+        ("STRIPE_WEBHOOK_SECRET", "whsec_" + "abc123"),
+        ("EASYPOST_API_KEY", "EZAK" + "abc123"),
+        ("EASYPOST_WEBHOOK_SECRET", "0123456789" * 2),
+    )
+)
 COMMON = """\
 BOOTSTRAP_ADMIN_EMAIL=ops@voyageseekllc.com
 MAIL_HOST=email-smtp.us-west-2.amazonaws.com

@@ -98,7 +98,7 @@ export const MENU: MenuNode[] = [
     icon: <GlobalOutlined />,
     children: [
       { key: "b2b-listings", label: t("展示商品"), path: "/b2b/listings", permission: "b2b:listing" },
-      { key: "b2b-categories", label: t("展示类目"), path: "/b2b/categories", permission: "b2b:listing" },
+      { key: "b2b-category", label: t("展示类目"), path: "/b2b/categories", permission: "b2b:listing" },
       { key: "b2b-kb", label: t("知识库"), path: "/b2b/kb", permission: "b2b:listing|b2b:kb" },
       { key: "b2b-publish", label: t("站点发布"), path: "/b2b/publish", permission: "b2b:publish" },
     ],
