@@ -84,8 +84,9 @@ voyageseekllc.com 是 VoyageSeek LLC 面向企业买家的询盘站，代码在�
 2. worker 生成快照 JSON（schemaVersion、catalogVersion、类目、已发布商品、贸易说明与 FAQ、重定向），与图片原图一起写入 R2 桶 `voyageseek-site`：`snapshots/{version}.json`、`media/{sha256}.{ext}`；全部成功后才更新 `latest.json`。内容哈希没变则跳过。
 3. 经 channel-open 新增的 `SiteDeployApi` 调 Pages deploy hook（地址放密钥，不进库）。
 4. Pages 构建：读 `latest.json`，校验 schemaVersion，下载图片并用 sharp 生成 400 / 1000 宽 webp，生成中英文页面、sitemap、JSON-LD、`_redirects`、`/build-info.json`（catalogVersion、提交号）。读取或校验失败则构建失败，线上保留上一版。
-5. worker 每分钟读 `/build-info.json`，版本一致标 LIVE；15 分钟未一致标 FAILED 并告警。页面状态：等待构建 / 已上线 / 失败（可重试、可回到上一版快照）。
-6. 细则（b2b-#6）：快照按站点契约（`contract/snapshot.schema.json`）与站点的语义规则先校验再上传，空类目或空商品不发；任一产品被封禁的商品构建时剔除，即使还是已发布。同时只有一条排队或构建中的发布（再点 `B2B_PUBLISH_RUNNING`）；等待上线时可以再发，旧的记 SUPERSEDED。防抖是最后一次修改后安静 5 分钟，持续修改最多 10 分钟。回滚只能回到曾上线过的快照（含已封禁产品的拒绝），库里内容不变，站点停在旧快照直到下一次修改或手动发布。
+5. worker 每分钟读 `/build-info.json`，版本一致标 LIVE；15 分钟未一致先补触发一次构建，再过 15 分钟标 FAILED 并告警。页面状态：等待构建 / 已上线 / 失败（可重试、可回到上一版快照）。
+6. 细则（b2b-#6）：快照按站点契约（`contract/snapshot.schema.json`）与站点的语义规则先校验再上传，空类目或空商品不发；任一产品被封禁的商品构建时剔除，即使还是已发布。同时只有一条排队或构建中的发布（再点 `B2B_PUBLISH_RUNNING`）；等待上线时可以再发，旧的记 SUPERSEDED。防抖是最后一次修改后安静 5 分钟，持续修改最多 10 分钟。
+7. 封禁与回滚（b2b-#7）：每次快照涉及的产品随发布记录存库（不进对外 JSON）；产品封禁时只要有展示内容引用它、或它在线上快照里，就强制发布（不等防抖、不受回滚影响），切换 `latest.json` 后再核对一次。回滚只能回到曾上线过的快照，按它自己的产品核对（封禁、查不到、不清楚都拒绝）；`latest.json` 一切换就算数，钩子失败或进程中断不会自动撤销；库里内容不变，站点停在旧快照直到下一次会影响站点的修改、强制发布或手动发布，不上站的修改（知识库草稿等）不撤销回滚。钩子同一条记录最多试 3 次；上线超时从等待上线算 15 分钟，先自动补触发一次构建。
 
 R2 只存公开内容；构建用只读令牌（Pages 加密环境变量），后端用只写该桶的令牌。仓库内保留一份 `fixtures/snapshot.json` 供本地开发与 PR 检查。
 

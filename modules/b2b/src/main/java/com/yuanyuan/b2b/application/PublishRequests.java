@@ -26,9 +26,9 @@ public class PublishRequests {
         repo.markDirty(operatorId, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
     }
 
-    /** 系统触发（产品封禁自动下架）：requested_by 记空。必须在写操作的事务里调用。 */
+    /** 产品封禁：强制发布（不等去抖，也不受“站点停在回滚版本”影响），requested_by 记空。必须在事务里调用。 */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void markDirtyBySystem() {
-        repo.markDirty(null, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
+    public void markForced(String reason) {
+        repo.markForced(reason, LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
     }
 }

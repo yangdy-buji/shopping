@@ -27,7 +27,11 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 
 /**
  * 由数据拼出快照（纯计算）：启用且完整的类目、其下已发布且产品没问题的商品、启用且有已发布版本的知识库、跳转。
@@ -41,7 +45,8 @@ final class SnapshotBuilder {
 
     private SnapshotBuilder() {}
 
-    record Built(SnapshotModel model, String contentSha256) {}
+    /** @param productIds 快照里商品关联的产品（不进对外 JSON，随发布记录存库） */
+    record Built(SnapshotModel model, String contentSha256, Set<Long> productIds) {}
 
     /**
      * @param mediaKey 对象存储 key → 快照里的图片 key（media/{sha256}.{ext}）；读不到或类型不对抛 {@link PublishFailure}
@@ -98,11 +103,16 @@ final class SnapshotBuilder {
                         .sorted(Comparator.comparing(Redirect::from))
                         .toList());
         String hash = SnapshotJson.contentSha256(SnapshotJson.tree(m));
-        return new Built(m.withVersion(VERSION_TIME.format(now) + "-" + hash.substring(0, 8)), hash);
+        Set<Long> listingIds = listings.stream().map(ListingRow::id).collect(Collectors.toSet());
+        Set<Long> productIds = s.productRels().stream()
+                .filter(r -> listingIds.contains(r.listingId()))
+                .map(ProductRel::productId)
+                .collect(Collectors.toCollection(TreeSet::new));
+        return new Built(m.withVersion(VERSION_TIME.format(now) + "-" + hash.substring(0, 8)), hash, productIds);
     }
 
     /** 至少一个产品、都查得到、没有封禁的；停产（RETIRED）不下架（设计 §4.1）。 */
-    private static java.util.function.Predicate<ListingRow> productsOk(SnapshotSource s) {
+    private static Predicate<ListingRow> productsOk(SnapshotSource s) {
         Map<Long, List<Long>> products = new HashMap<>();
         for (ProductRel r : s.productRels()) {
             products.computeIfAbsent(r.listingId(), k -> new ArrayList<>()).add(r.productId());

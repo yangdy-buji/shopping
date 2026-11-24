@@ -194,6 +194,10 @@ class B2bAdminHttpIntegrationTest {
                         .statusCode())
                 .isEqualTo(400);
 
+        assertThat(lead.send("POST", B2B + "/publish/rollback", "{\"catalogVersion\":\"latest\"}")
+                        .statusCode())
+                .isEqualTo(400);
+
         // 没有 worker：把它当作已上线，再回滚
         String version = "20261124T000000Z-0a1b2c3d";
         jdbc.sql("UPDATE b2b_publish_run SET status = 'LIVE', snapshot_version = ?, live_at = UTC_TIMESTAMP(3)"

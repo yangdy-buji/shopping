@@ -12,9 +12,6 @@ import java.util.function.Supplier;
  */
 final class R2SiteStorage implements SiteStorage {
 
-    /** 快照最大字节数（读回时的上限）。 */
-    private static final long MAX_BYTES = 20L * 1024 * 1024;
-
     private final ObjectStorage s3;
     private final String prefix;
 
@@ -52,7 +49,7 @@ final class R2SiteStorage implements SiteStorage {
 
     @Override
     public Optional<byte[]> get(String key) {
-        return call("get", () -> s3.get(fullKey(key), MAX_BYTES));
+        return call("get", () -> s3.get(fullKey(key), MAX_OBJECT_BYTES));
     }
 
     /** 只给冒烟测试清理用。 */

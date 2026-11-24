@@ -5,6 +5,7 @@ import com.yuanyuan.b2b.api.PublishFailCode;
 import com.yuanyuan.b2b.api.PublishRunStatus;
 import com.yuanyuan.b2b.api.PublishTrigger;
 import com.yuanyuan.b2b.api.SitePublishApi;
+import com.yuanyuan.b2b.domain.SnapshotModel;
 import com.yuanyuan.b2b.infrastructure.PublishRequestRepository;
 import com.yuanyuan.b2b.infrastructure.PublishRequestRepository.RequestRow;
 import com.yuanyuan.b2b.infrastructure.PublishRunRepository;
@@ -60,17 +61,16 @@ class SitePublishService implements SitePublishApi {
     @Override
     @Transactional
     public long rollback(String catalogVersion, long operatorId) {
-        if (catalogVersion == null || catalogVersion.isBlank()) {
+        String target = catalogVersion == null ? "" : catalogVersion.strip();
+        if (!SnapshotModel.VERSION.matcher(target).matches()) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
         }
         requireAvailable();
-        String target = catalogVersion.strip();
         RequestRow req = lockIdle();
         if (!runs.everLive(target)) {
             throw new BizException(B2bError.B2B_NOT_FOUND);
         }
         long id = ids.nextId();
-        // 记下此刻的变更计数：回滚成功时清掉此前积压的待发布标记，之后的修改不受影响
         runs.insert(
                 id,
                 PublishTrigger.ROLLBACK,
@@ -95,7 +95,8 @@ class SitePublishService implements SitePublishApi {
                 runs.current().map(SitePublishService::view).orElse(null),
                 runs.latest().map(SitePublishService::view).orElse(null),
                 runs.latestLive().map(RunRow::snapshotVersion).orElse(null),
-                runs.latestPublished()
+                req.forced(),
+                runs.latestWritten()
                         .map(r -> r.trigger() == PublishTrigger.ROLLBACK)
                         .orElse(false));
     }

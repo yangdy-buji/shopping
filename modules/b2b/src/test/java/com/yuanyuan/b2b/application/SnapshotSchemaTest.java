@@ -44,6 +44,14 @@ class SnapshotSchemaTest {
     }
 
     @Test
+    void oversizedSnapshotIsRejectedBeforeUpload() {
+        String big = json().replaceFirst("\"en\":\"Description\"", "\"en\":\"" + "x".repeat(21 << 20) + "\"");
+        assertThat(SnapshotValidator.problems(big)).isEmpty();
+        assertThatThrownBy(() -> SnapshotValidator.requireValid(big))
+                .satisfies(e -> assertThat(((PublishFailure) e).detail()).contains("20 MB"));
+    }
+
+    @Test
     void requireValidThrowsWithShortReason() {
         String bad = json().replaceFirst("\"slug\":\"pin\"", "\"slug\":\"Bad Slug\"");
         assertThatThrownBy(() -> SnapshotValidator.requireValid(bad)).satisfies(e -> {

@@ -6,6 +6,7 @@ import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.SpecificationVersion;
 import com.yuanyuan.b2b.api.PublishFailCode;
 import com.yuanyuan.b2b.domain.PublishFailure;
+import com.yuanyuan.b2b.domain.SiteStorage;
 import com.yuanyuan.b2b.domain.SnapshotRules;
 import java.io.IOException;
 import java.io.InputStream;
@@ -32,6 +33,10 @@ final class SnapshotValidator {
     }
 
     static void requireValid(String json) {
+        if (json.getBytes(StandardCharsets.UTF_8).length > SiteStorage.MAX_OBJECT_BYTES) {
+            // 写上去也读不回来（回滚要读），站点构建也不该收这么大的
+            throw new PublishFailure(PublishFailCode.INVALID_SNAPSHOT, "snapshot larger than 20 MB");
+        }
         List<String> problems;
         try {
             problems = problems(json);

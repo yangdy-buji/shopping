@@ -30,8 +30,12 @@
 - `catalog_version` = `run-{id}`（每条记录唯一），快照版本看 `snapshot_version`；上线确认按后者比。
 - 写 `latest.json` 前先条件更新记录（`beforeLatest`），已被判中断的放弃。时限：构建 8 分钟 < 中断判定 10 分钟 < 任务锁 15 分钟，改一个要一起改。
 - “内容没变”只在 `latest.json` 指的快照最近一条记录是 LIVE / WAITING_LIVE 时跳过，失败的能原样重发。
-- 自动发布：安静满去抖时间，或最早一次修改起两个去抖时间。失败后同样内容：内容问题等下一次修改，其余隔 15 分钟。
-- 回滚只回到曾上线过的快照，旧快照里有已封禁产品的拒绝；成功后清掉登记回滚时已有的待发布标记，**不会自动把库里更新的内容发出去，直到下一次修改（含封禁自动下架）或手动发布**；`status.rolledBack` 给页面显示。回滚后站点上有、库里已下架的商品，其产品再被封禁不会触发发布。
+- `latest_at` = `latest.json` 已切到这条记录：先记 `content_sha256`（关口），写 latest，再记 `latest_at`。写报错、进程中断都去桶里核对 latest 指着谁，再决定继续还是失败（读不到就留着）；之后只由同一条记录重试钩子（3 次），不从库里重建。
+- 自动发布：安静满去抖时间，或最早一次修改起两个去抖时间。失败后同样内容（按认领时的计数）：内容问题等下一次修改，其余隔 15 分钟；退避只看**不是回滚**的最近一条，回滚被拒或失败不能挡住积压的发布。
+- 产品封禁 = 强制发布（`force_reason`，`markForced`，与 dirty 一起按计数清）：有展示内容引用、或在线上快照的产品集（`b2b_publish_run_product`：latest 指着的与最近上线的）里。不等去抖、不因“与回滚时相同”跳过，失败隔 5 分钟。产品集先于 latest 落库，切换后 `recheck` 再核对一次，两边合起来不漏；内容没变跳过时产品并进已发出去的那条；等待上线的那条最终没上线（NOT_LIVE）而站点上的快照有封禁产品，再强制一次。开关关闭或没配好时强制发布也不跑。
+- 回滚：只回到曾上线过的快照；按目标快照自己的产品集核对（封禁、查不到、空集都拒绝；V202612229437 之前发布的快照没有产品集，不能回滚到）。执行那一刻之前的修改算积压，`latest` 切换即清；站点停在旧快照，自动发布算出的内容等于回滚时的 `db_sha256` 就跳过（知识库草稿、停用的类目这类不上站的修改），直到会影响站点的修改、强制发布或手动发布。`status.rolledBack` = latest 指着回滚记录，给页面显示。
+- 上线超时从 `waiting_at` 算，第一次超时补触发一次构建（`rehooked`）；记失败后只要 latest 还指着它，24 小时内上线仍改 LIVE。
+- 图片哈希缓存（`SiteMediaCache`，worker 内存、最多 5000）：公开前缀的 key 内容寻址，或上传签名 10 分钟内可被覆盖写；隔 30 分钟第二次看到没变才不再读。新增会覆盖写公开 key 的地方要重新考虑它。
 - R2 写入、部署钩子、站点探测都不在数据库事务里；`SiteStorageException`、失败原因、日志不含端点、密钥、钩子地址。web 角色只判断可用，不做外部 IO。
 - 待办 `B2B_LISTING_PRODUCT_RETIRED`：已发布内容里有停产产品（不自动下架）。
 - 配置 `shop.b2b.site-storage.*`（B2B_SITE_S3_*）、`shop.b2b.site-url`（B2B_SITE_URL）：没配端点发布不可用；配了端点而前缀或密钥为空启动失败。运行手册 `docs/runbook/b2b-site.md`。
@@ -43,4 +47,4 @@
 `allowedDependencies = {"config :: api", "product :: api", "channel-open :: api"}`（叶子类目判断、建款与产品、打标签、产品状态；`SiteDeployApi` 触发站点构建；当前只列代码实际用到的，后续任务加入 user、agent）。订阅 `events.product.ProductChanged`（消费者 `b2b.product-block`，只处理 BLOCKED）。调用方：web-admin `/api/admin/v1/b2b/**`（随后续任务加入）。
 
 ## 归属的表
-`db/table-owners.yml`（module: b2b）：b2b_category、b2b_category_rel、b2b_listing、b2b_listing_product、b2b_listing_media、b2b_redirect、b2b_kb_article、b2b_kb_version、b2b_publish_run、b2b_publish_request（V202612229430；`b2b_listing.request_id` 在 V202612229435；发布记录的 `snapshot_version`、`request_generation` 与 `b2b_publish_request.generation` 在 V202612229436）。身份、开关、参数与标签在 config 的 V202612229431；角色在 user 的 V202612229432。
+`db/table-owners.yml`（module: b2b）：b2b_category、b2b_category_rel、b2b_listing、b2b_listing_product、b2b_listing_media、b2b_redirect、b2b_kb_article、b2b_kb_version、b2b_publish_run、b2b_publish_run_product、b2b_publish_request（V202612229430；`b2b_listing.request_id` 在 V202612229435；发布记录的 `snapshot_version`、`request_generation` 与 `b2b_publish_request.generation` 在 V202612229436；复审的列与 b2b_publish_run_product 在 V202612229437，参数说明在 config 的 V202612229438）。身份、开关、参数与标签在 config 的 V202612229431；角色在 user 的 V202612229432。

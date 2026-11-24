@@ -3,6 +3,7 @@ package com.yuanyuan.b2b.domain;
 import com.yuanyuan.b2b.api.Bilingual;
 import com.yuanyuan.b2b.api.BilingualList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * 站点快照（schemaVersion 1；契约由站点仓库 contract/snapshot.schema.json 定，resources/b2b/ 下是原样拷贝）。
@@ -18,6 +19,9 @@ public record SnapshotModel(
         List<Redirect> redirects) {
 
     public static final int SCHEMA_VERSION = 1;
+
+    /** 快照版本：UTC 时间 + 内容哈希前 8 位。 */
+    public static final Pattern VERSION = Pattern.compile("[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}");
 
     /** key 相对环境前缀：media/{sha256}.{ext}。 */
     public record Image(String key, Bilingual alt) {}

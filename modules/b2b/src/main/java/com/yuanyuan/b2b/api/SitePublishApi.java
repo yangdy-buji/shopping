@@ -18,7 +18,8 @@ public interface SitePublishApi {
 
     /**
      * 回到曾经上线过的快照版本（没有上线过的 B2B_NOT_FOUND），返回发布记录 id；其余同 {@link #request}。
-     * 回滚成功即清掉此前积压的待发布标记，站点停在旧快照，直到下一次内容修改或手动发布才会发出库里的最新内容。
+     * 回滚执行时清掉此前积压的待发布标记，站点停在旧快照，直到下一次会影响站点的修改、产品封禁或手动发布才会发出库里的最新内容。
+     * 旧快照涉及的产品有封禁的、查不到的或不清楚的，回滚失败。
      */
     long rollback(String catalogVersion, long operatorId);
 
@@ -51,7 +52,8 @@ public interface SitePublishApi {
      * @param current 排队、构建中或等待上线的发布；没有为空
      * @param last 最近一次发布；没有为空
      * @param liveVersion 最近一次确认上线的快照版本；没有为空
-     * @param rolledBack 站点停在回滚版本，下一次内容修改会自动发出库里的最新内容
+     * @param forced 有产品封禁等待强制发布
+     * @param rolledBack 站点停在回滚版本，下一次会影响站点的修改（或产品封禁、手动发布）会发出库里的最新内容
      */
     record PublishStatusView(
             boolean enabled,
@@ -61,5 +63,6 @@ public interface SitePublishApi {
             PublishRunView current,
             PublishRunView last,
             String liveVersion,
+            boolean forced,
             boolean rolledBack) {}
 }

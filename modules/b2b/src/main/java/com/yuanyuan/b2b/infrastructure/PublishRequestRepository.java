@@ -11,11 +11,21 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class PublishRequestRepository {
 
-    private static final String COLS = "dirty, dirty_since, requested_by, updated_at, generation";
+    private static final String COLS = "dirty, dirty_since, requested_by, updated_at, generation, force_reason";
 
     /** @param generation 每次内容变更加一；发布成功后只有计数没变才清 dirty，期间的修改不会丢 */
     public record RequestRow(
-            boolean dirty, LocalDateTime dirtySince, Long requestedBy, LocalDateTime updatedAt, long generation) {}
+            boolean dirty,
+            LocalDateTime dirtySince,
+            Long requestedBy,
+            LocalDateTime updatedAt,
+            long generation,
+            String forceReason) {
+
+        public boolean forced() {
+            return forceReason != null;
+        }
+    }
 
     private final JdbcClient jdbc;
 
@@ -28,6 +38,15 @@ public class PublishRequestRepository {
         jdbc.sql("UPDATE b2b_publish_request SET dirty_since = IF(dirty = 1, dirty_since, ?), dirty = 1,"
                         + " requested_by = ?, generation = generation + 1, updated_at = ? WHERE id = 1")
                 .params(now, operatorId, now)
+                .update();
+    }
+
+    /** 强制发布（产品封禁）：同时标记待发布并加计数；与 dirty 一起按计数清除。 */
+    public void markForced(String reason, LocalDateTime now) {
+        jdbc.sql("UPDATE b2b_publish_request SET dirty_since = IF(dirty = 1, dirty_since, ?), dirty = 1,"
+                        + " requested_by = NULL, force_reason = ?, generation = generation + 1, updated_at = ?"
+                        + " WHERE id = 1")
+                .params(now, reason, now)
                 .update();
     }
 
@@ -44,9 +63,9 @@ public class PublishRequestRepository {
                 .single();
     }
 
-    /** 比较并清除：构建读取之后又有修改（计数变了）就不清，返回 0。不动 updated_at（它是最后一次变更时间）。 */
+    /** 比较并清除（含强制标记）：构建读取之后又有修改（计数变了）就不清，返回 0。不动 updated_at（它是最后一次变更时间）。 */
     public int clearDirty(long generation) {
-        return jdbc.sql("UPDATE b2b_publish_request SET dirty = 0, dirty_since = NULL"
+        return jdbc.sql("UPDATE b2b_publish_request SET dirty = 0, dirty_since = NULL, force_reason = NULL"
                         + " WHERE id = 1 AND generation = ?")
                 .param(generation)
                 .update();

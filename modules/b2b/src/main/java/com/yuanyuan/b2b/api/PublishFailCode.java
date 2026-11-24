@@ -14,18 +14,20 @@ public enum PublishFailCode {
     INVALID_SNAPSHOT(false),
     /** 站点存储（R2）读写失败。 */
     STORAGE_FAILED(true),
-    /** latest.json 已更新，但触发站点构建失败。 */
+    /** latest.json 已更新，但触发站点构建多次失败。 */
     HOOK_FAILED(true),
     /** 构建超过时限。 */
     BUILD_TIMEOUT(true),
     /** 进程中断留下的未完成发布。 */
     INTERRUPTED(true),
-    /** 到时限站点仍不是这个版本。 */
+    /** 补触发过一次构建，到时限站点仍不是这个版本。 */
     NOT_LIVE(false),
     /** 回滚目标的快照不存在。 */
     SNAPSHOT_MISSING(false),
     /** 回滚目标里有已封禁的产品。 */
     ROLLBACK_BLOCKED_PRODUCT(false),
+    /** 回滚目标涉及哪些产品不清楚，或产品已查不到，无法确认没有封禁的。 */
+    ROLLBACK_PRODUCTS_UNKNOWN(false),
     /** 等待上线期间有更新的发布出去了；不告警。 */
     SUPERSEDED(false),
     /** 排队期间开关被关闭或配置被撤；不告警。 */

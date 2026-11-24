@@ -121,7 +121,8 @@ final class SnapshotFixtures {
         }
 
         SnapshotSource source() {
-            return new SnapshotSource(5L, categories, listings, rels, Map.copyOf(statuses), media, kb, redirects);
+            return new SnapshotSource(
+                    5L, false, categories, listings, rels, Map.copyOf(statuses), media, kb, redirects);
         }
     }
 }

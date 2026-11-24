@@ -152,16 +152,6 @@ public class ListingRepository {
                 .list();
     }
 
-    /** 这些 slug 对应的展示内容（回滚前核对产品状态用）。 */
-    public List<Long> idsBySlugs(Collection<String> slugs) {
-        return slugs.isEmpty()
-                ? List.of()
-                : jdbc.sql("SELECT id FROM b2b_listing WHERE slug IN (:slugs)")
-                        .param("slugs", slugs)
-                        .query(Long.class)
-                        .list();
-    }
-
     public long count(Long categoryId, String status, String keyword) {
         List<Object> params = new ArrayList<>();
         String where = where(categoryId, status, keyword, params);

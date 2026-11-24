@@ -6,6 +6,7 @@ import com.yuanyuan.b2b.infrastructure.ListingRepository;
 import com.yuanyuan.b2b.infrastructure.ListingRepository.ListingRow;
 import com.yuanyuan.b2b.infrastructure.ListingRepository.ProductRel;
 import com.yuanyuan.b2b.infrastructure.PublishRequestRepository;
+import com.yuanyuan.b2b.infrastructure.PublishRequestRepository.RequestRow;
 import com.yuanyuan.b2b.infrastructure.RedirectRepository;
 import com.yuanyuan.product.api.ProductStatus;
 import java.util.HashMap;
@@ -47,7 +48,7 @@ class SnapshotReader {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public SnapshotSource read() {
-        long generation = requests.get().generation();
+        RequestRow request = requests.get();
         List<ListingRow> published = listings.published();
         List<Long> ids = published.stream().map(ListingRow::id).toList();
         List<ProductRel> rels = listings.productRels(ids);
@@ -55,7 +56,8 @@ class SnapshotReader {
         products.find(rels.stream().map(ProductRel::productId).toList())
                 .forEach((id, ref) -> statuses.put(id, ref.status()));
         return new SnapshotSource(
-                generation,
+                request.generation(),
+                request.forced(),
                 categories.list(),
                 published,
                 rels,

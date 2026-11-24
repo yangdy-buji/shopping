@@ -3,6 +3,7 @@ package com.yuanyuan.app.b2b;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -147,6 +148,8 @@ class B2bPublishIntegrationTest {
         r.add("shop.b2b.site-storage.prefix", () -> PREFIX);
         r.add("shop.b2b.site-storage.access-key", () -> SharedContainers.MINIO_USER);
         r.add("shop.b2b.site-storage.secret-key", () -> SharedContainers.MINIO_PASSWORD);
+        // 图片第二次看到内容没变就用缓存（缺省 30 分钟，见 SiteMediaCache）
+        r.add("shop.b2b.media-settle", () -> "PT0S");
         r.add("shop.b2b.site-url", () -> base);
         r.add("shop.channel.site-deploy.hooks.voyageseek", () -> base + HOOK_PATH);
     }
@@ -189,7 +192,7 @@ class B2bPublishIntegrationTest {
     @Autowired
     CatalogAdminApi catalog;
 
-    @Autowired
+    @MockitoSpyBean
     ObjectStorage storage;
 
     @Autowired
@@ -231,6 +234,7 @@ class B2bPublishIntegrationTest {
     @BeforeEach
     void reset() {
         for (String t : List.of(
+                "b2b_publish_run_product",
                 "b2b_publish_run",
                 "b2b_listing_media",
                 "b2b_listing_product",
@@ -339,7 +343,7 @@ class B2bPublishIntegrationTest {
     void identicalRepublishAfterFailureIsNotSkipped() {
         listing("VS-1", png(1));
         hookStatus = 500;
-        PublishRunView failed = publishNow();
+        PublishRunView failed = exhaustHook(publishNow());
         assertThat(failed.status()).isEqualTo(PublishRunStatus.FAILED);
         assertThat(failed.failCode()).isEqualTo(PublishFailCode.HOOK_FAILED);
         assertThat(failed.failDetail()).isEqualTo("http-500");
@@ -349,8 +353,7 @@ class B2bPublishIntegrationTest {
         PublishRunView second = publishNow();
         assertThat(second.status()).isEqualTo(PublishRunStatus.WAITING_LIVE);
         assertThat(second.contentSha256()).isEqualTo(failed.contentSha256());
-        expire(second.id());
-        B2bTestAccess.liveCheckOnce(ctx);
+        expireTwice(second.id());
         assertThat(run(second.id()).status()).isEqualTo(PublishRunStatus.FAILED);
         assertThat(publishNow().status()).isEqualTo(PublishRunStatus.WAITING_LIVE);
         // 等待上线的同样内容：跳过
@@ -561,11 +564,12 @@ class B2bPublishIntegrationTest {
         hookStatus = 503;
         dueForAuto();
         assertThat(publishOnce()).isTrue();
+        long first = exhaustHook(publish.status().last()).id();
         assertThat(publishOnce()).isFalse();
-        long first = publish.status().last().id();
         at(first, "updated_at", 16);
         assertThat(publishOnce()).as("隔一段时间再试").isTrue();
-        assertThat(HOOKS).hasValue(2);
+        assertThat(HOOKS).hasValue(4);
+        exhaustHook(publish.status().last());
         hookStatus = 200;
         // 内容问题：不重试
         at(publish.status().last().id(), "updated_at", 16);
@@ -659,13 +663,24 @@ class B2bPublishIntegrationTest {
         assertAlerted(0);
     }
 
+    /** 从进入等待上线算 15 分钟；先自动补触发一次构建，再超时才算失败；之后真上线了仍记 LIVE。 */
     @Test
     void notLiveIn15MinutesFailsAndWarns() {
         listing("VS-1", png(1));
         PublishRunView r = publishNow();
-        at(r.id(), "building_at", 14);
+        // 构建花了很久不算在等待里
+        at(r.id(), "building_at", 60);
+        at(r.id(), "waiting_at", 14);
         B2bTestAccess.liveCheckOnce(ctx);
         assertThat(run(r.id()).status()).isEqualTo(PublishRunStatus.WAITING_LIVE);
+        assertThat(HOOKS).hasValue(1);
+        expire(r.id());
+        B2bTestAccess.liveCheckOnce(ctx);
+        assertThat(run(r.id()).status()).as("先补触发一次").isEqualTo(PublishRunStatus.WAITING_LIVE);
+        assertThat(HOOKS).hasValue(2);
+        assertAlerted(0);
+        B2bTestAccess.liveCheckOnce(ctx);
+        assertThat(HOOKS).as("只补一次、重新计时").hasValue(2);
         expire(r.id());
         B2bTestAccess.liveCheckOnce(ctx);
         assertThat(run(r.id()).status()).isEqualTo(PublishRunStatus.FAILED);
@@ -673,6 +688,26 @@ class B2bPublishIntegrationTest {
         assertAlerted(1);
         B2bTestAccess.liveCheckOnce(ctx);
         assertAlerted(1);
+        assertThat(HOOKS).hasValue(2);
+        // 晚到也算上线
+        liveVersion = r.catalogVersion();
+        B2bTestAccess.liveCheckOnce(ctx);
+        assertThat(run(r.id()).status()).isEqualTo(PublishRunStatus.LIVE);
+        assertThat(run(r.id()).failCode()).isNull();
+        assertThat(publish.status().liveVersion()).isEqualTo(r.catalogVersion());
+    }
+
+    /** 已被更新的发布取代的，站点短暂显示它也不算上线。 */
+    @Test
+    void lateMatchOfAnOlderRunIsIgnored() {
+        listing("VS-1", png(1));
+        PublishRunView first = publishNow();
+        expireTwice(first.id());
+        editTitle("VS-1", "Changed");
+        publishNow();
+        liveVersion = first.catalogVersion();
+        B2bTestAccess.liveCheckOnce(ctx);
+        assertThat(run(first.id()).failCode()).isEqualTo(PublishFailCode.NOT_LIVE);
     }
 
     // ---------------------------------------------------------------- 回滚
@@ -748,6 +783,369 @@ class B2bPublishIntegrationTest {
         assertAlerted(2);
     }
 
+    // ---------------------------------------------------------------- 回滚与自动发布（复审）
+
+    /** 回滚被拒或失败不能挡住积压的自动发布（其中可能有召回下架）。 */
+    @Test
+    void refusedRollbackDoesNotSuppressAutoPublish() {
+        Item a = listing("VS-1", png(1));
+        listing("VS-2", png(2));
+        PublishRunView first = publishNow();
+        goLive(first);
+        editTitle("VS-2", "Second");
+        goLive(publishNow());
+        jdbc.sql("UPDATE product SET status = 'BLOCKED' WHERE id = ?")
+                .param(a.productId())
+                .update();
+        markDirty();
+        long refused = publish.rollback(first.catalogVersion(), OP);
+        publishOnce();
+        assertThat(run(refused).failCode()).isEqualTo(PublishFailCode.ROLLBACK_BLOCKED_PRODUCT);
+        dueForAuto();
+        assertThat(publishOnce()).isTrue();
+        PublishRunView auto = publish.status().last();
+        assertThat(auto.trigger()).isEqualTo(PublishTrigger.AUTO);
+        assertThat(auto.status()).isEqualTo(PublishRunStatus.WAITING_LIVE);
+        assertThat(object("snapshots/" + auto.catalogVersion() + ".json")).doesNotContain("VS-1");
+    }
+
+    /** 回滚后站点上有、库里已下架的商品，其产品被封禁：强制发布（不等去抖、不因与回滚时内容相同而跳过）。 */
+    @Test
+    void blockedProductOnARolledBackSiteForcesAPublish() {
+        Item a = listing("VS-1", png(1));
+        listing("VS-2", png(2));
+        PublishRunView first = publishNow();
+        goLive(first);
+        listings.unpublish(a.id(), listings.get(a.id()).version(), "SEASON_END", OP);
+        goLive(publishNow());
+        PublishRunView back = rollbackNow(first.catalogVersion());
+        goLive(back);
+        assertThat(dirty()).isZero();
+        assertThat(publish.status().rolledBack()).isTrue();
+
+        catalog.blockProduct(a.productId(), "recall", OP);
+        awaitForced();
+        assertThat(publishOnce()).as("不等去抖").isTrue();
+        PublishRunView auto = publish.status().last();
+        assertThat(auto.trigger()).isEqualTo(PublishTrigger.AUTO);
+        assertThat(auto.status()).isEqualTo(PublishRunStatus.WAITING_LIVE);
+        assertThat(object("snapshots/" + auto.catalogVersion() + ".json"))
+                .contains("VS-2")
+                .doesNotContain("VS-1");
+        assertThat(dirty()).isZero();
+        assertThat(publish.status().forced()).isFalse();
+        assertThat(publish.status().rolledBack()).isFalse();
+    }
+
+    /** 产品已不再被任何展示内容引用，但线上快照里有它：也强制发布。 */
+    @Test
+    void blockedProductOnlyInThePublishedSnapshotForcesAPublish() {
+        Item a = listing("VS-1", png(1));
+        listing("VS-2", png(2));
+        goLive(publishNow());
+        jdbc.sql("DELETE FROM b2b_listing_product WHERE listing_id = ?")
+                .param(a.id())
+                .update();
+        catalog.blockProduct(a.productId(), "recall", OP);
+        awaitForced();
+        publishOnce();
+        assertThat(object("snapshots/" + publish.status().last().catalogVersion() + ".json"))
+                .doesNotContain("VS-1");
+    }
+
+    /** 与站点无关的产品封禁不触发发布。 */
+    @Test
+    void unrelatedBlockedProductDoesNotPublish() throws Exception {
+        listing("VS-1", png(1));
+        goLive(publishNow());
+        long other = product(family());
+        catalog.blockProduct(other, "recall", OP);
+        Thread.sleep(2000);
+        assertThat(dirty()).isZero();
+    }
+
+    /** 回滚按旧快照自己的产品核对，不看如今的关联；不清楚或查不到产品一律拒绝。 */
+    @Test
+    void rollbackChecksTheSnapshotsOwnProducts() {
+        Item a = listing("VS-1", png(1));
+        PublishRunView first = publishNow();
+        goLive(first);
+        // 商品改挂别的产品；公开内容没变：跳过，但产品并进线上快照
+        long replacement = product(family());
+        jdbc.sql("UPDATE b2b_listing_product SET product_id = ? WHERE listing_id = ?")
+                .params(replacement, a.id())
+                .update();
+        assertThat(publishNow().status()).isEqualTo(PublishRunStatus.SKIPPED);
+        editTitle2(a.id(), "Second");
+        goLive(publishNow());
+        for (long p : List.of(a.productId(), replacement)) {
+            setStatus(p, "BLOCKED");
+            assertThat(rollbackNow(first.catalogVersion()).failCode())
+                    .isEqualTo(PublishFailCode.ROLLBACK_BLOCKED_PRODUCT);
+            setStatus(p, "ACTIVE");
+        }
+        jdbc.sql("INSERT INTO b2b_publish_run_product (run_id, product_id, created_at)"
+                        + " VALUES (?, 424242, UTC_TIMESTAMP(3))")
+                .param(first.id())
+                .update();
+        assertThat(rollbackNow(first.catalogVersion()).failCode()).isEqualTo(PublishFailCode.ROLLBACK_PRODUCTS_UNKNOWN);
+        jdbc.sql("DELETE FROM b2b_publish_run_product WHERE run_id = ?")
+                .param(first.id())
+                .update();
+        assertThat(rollbackNow(first.catalogVersion()).failCode()).isEqualTo(PublishFailCode.ROLLBACK_PRODUCTS_UNKNOWN);
+        assertThat(HOOKS).hasValue(2);
+    }
+
+    /** 读完内容之后、切换之前才封禁的产品：切换后再核对一次，强制再发。 */
+    @Test
+    void productBlockedWhileGoingLiveIsRepublished() {
+        Item a = listing("VS-1", png(1));
+        listing("VS-2", png(2));
+        duringLatestPut(() -> setStatus(a.productId(), "BLOCKED"));
+        PublishRunView r = publishNow();
+        org.mockito.Mockito.reset(site);
+        assertThat(object("snapshots/" + r.catalogVersion() + ".json")).contains("VS-1");
+        assertThat(publish.status().forced()).isTrue();
+        assertThat(publishOnce()).isTrue();
+        assertThat(object("snapshots/" + publish.status().last().catalogVersion() + ".json"))
+                .doesNotContain("VS-1");
+    }
+
+    /** 强制发布失败：内容问题也隔一小段时间再试，不等下一次修改。 */
+    @Test
+    void forcedPublishOnlyWaitsForTheShortRetry() {
+        Item a = listing("VS-1", png(1));
+        listing("VS-2", png(2));
+        goLive(publishNow());
+        jdbc.sql("UPDATE b2b_listing SET slug = 'Bad Slug' WHERE ref_no = 'VS-2'")
+                .update();
+        catalog.blockProduct(a.productId(), "recall", OP);
+        awaitForced();
+        assertThat(publishOnce()).isTrue();
+        assertThat(publish.status().last().failCode()).isEqualTo(PublishFailCode.INVALID_SNAPSHOT);
+        assertThat(publishOnce()).isFalse();
+        jdbc.sql("UPDATE b2b_listing SET slug = 'good' WHERE ref_no = 'VS-2'").update();
+        at(publish.status().last().id(), "updated_at", 6);
+        assertThat(publishOnce()).isTrue();
+        assertThat(publish.status().last().status()).isEqualTo(PublishRunStatus.WAITING_LIVE);
+    }
+
+    /** 等待上线期间封禁：强制发布因内容相同跳过；那条最终没上线，站点上一版里有封禁产品，要再强制一次。 */
+    @Test
+    void forcedSkipWhileWaitingIsRedoneWhenTheWaitingRunNeverGoesLive() {
+        Item a = listing("VS-1", png(1));
+        listing("VS-2", png(2));
+        goLive(publishNow());
+        listings.unpublish(a.id(), listings.get(a.id()).version(), "SEASON_END", OP);
+        PublishRunView waiting = publishNow();
+        catalog.blockProduct(a.productId(), "recall", OP);
+        awaitForced();
+        publishOnce();
+        assertThat(publish.status().last().status()).isEqualTo(PublishRunStatus.SKIPPED);
+        assertThat(dirty()).isZero();
+        expireTwice(waiting.id());
+        assertThat(run(waiting.id()).failCode()).isEqualTo(PublishFailCode.NOT_LIVE);
+        assertThat(publish.status().forced()).isTrue();
+        assertThat(publishOnce()).isTrue();
+        PublishRunView again = publish.status().last();
+        assertThat(again.status()).isEqualTo(PublishRunStatus.WAITING_LIVE);
+        assertThat(object("snapshots/" + again.catalogVersion() + ".json")).doesNotContain("VS-1");
+    }
+
+    /** 钩子失败：同一条记录再试，不从库里重建；回滚切换之后不会被自动撤销。 */
+    @Test
+    void rollbackSurvivesHookFailure() {
+        listing("VS-1", png(1));
+        PublishRunView first = publishNow();
+        goLive(first);
+        editTitle("VS-1", "Second");
+        goLive(publishNow());
+        editTitle("VS-1", "Third");
+        hookStatus = 500;
+        PublishRunView r = rollbackNow(first.catalogVersion());
+        assertThat(r.status()).isEqualTo(PublishRunStatus.BUILDING);
+        assertThat(object("latest.json")).contains(first.catalogVersion());
+        assertThat(dirty()).as("切换了就算数").isZero();
+        assertThat(publishOnce()).as("没到重试时间").isFalse();
+        assertThatThrownBy(() -> publish.request(OP)).satisfies(e -> assertCode(e, B2bError.B2B_PUBLISH_RUNNING));
+        hookStatus = 200;
+        hookDue(r.id());
+        assertThat(publishOnce()).isTrue();
+        assertThat(run(r.id()).status()).isEqualTo(PublishRunStatus.WAITING_LIVE);
+        assertAlerted(0);
+
+        hookStatus = 500;
+        PublishRunView again = exhaustHook(rollbackNow(first.catalogVersion()));
+        assertThat(again.failCode()).isEqualTo(PublishFailCode.HOOK_FAILED);
+        assertAlerted(1);
+        dueForAutoTimesOnly();
+        assertThat(publishOnce()).as("不自动撤销").isFalse();
+        assertThat(object("latest.json")).contains(first.catalogVersion());
+        assertThat(publish.status().rolledBack()).isTrue();
+    }
+
+    /** 普通发布的钩子失败也是同一条记录再试，不重建、不重传。 */
+    @Test
+    void publishRetriesTheHookOfTheSameRun() {
+        listing("VS-1", png(1));
+        hookStatus = 503;
+        PublishRunView r = publishNow();
+        assertThat(r.status()).isEqualTo(PublishRunStatus.BUILDING);
+        editTitle("VS-1", "Later");
+        hookStatus = 200;
+        hookDue(r.id());
+        assertThat(publishOnce()).isTrue();
+        assertThat(run(r.id()).status()).isEqualTo(PublishRunStatus.WAITING_LIVE);
+        assertThat(object("snapshots/" + run(r.id()).catalogVersion() + ".json"))
+                .doesNotContain("Later");
+        assertThat(dirty()).as("期间的修改留着").isEqualTo(1);
+        assertThat(publish.runs(new PageQuery(1, 10)).total()).isEqualTo(1);
+    }
+
+    /** 写完 latest.json 就崩溃：恢复时去桶里核对，接着触发构建；没写成的才算失败。 */
+    @Test
+    void crashAfterLatestIsResumedNotUndone() {
+        listing("VS-1", png(1));
+        PublishRunView first = publishNow();
+        goLive(first);
+        editTitle("VS-1", "Second");
+        goLive(publishNow());
+        editTitle("VS-1", "Third");
+        long id = publish.rollback(first.catalogVersion(), OP);
+        doAnswer(inv -> {
+                    inv.callRealMethod();
+                    throw new AssertionError("crash");
+                })
+                .when(site)
+                .put(eq("latest.json"), any(), any());
+        assertThatThrownBy(this::publishOnce).isInstanceOf(AssertionError.class);
+        org.mockito.Mockito.reset(site);
+        assertThat(run(id).status()).isEqualTo(PublishRunStatus.BUILDING);
+        at(id, "building_at", 11);
+        assertThat(publishOnce()).isTrue();
+        assertThat(run(id).status()).isEqualTo(PublishRunStatus.WAITING_LIVE);
+        assertThat(HOOKS).hasValue(3);
+        assertThat(dirty()).isZero();
+        assertAlerted(0);
+
+        // 没写成就崩溃：算中断
+        goLive(run(id));
+        editTitle("VS-1", "Fourth");
+        long next = publish.request(OP);
+        doThrow(new AssertionError("crash")).when(site).put(eq("latest.json"), any(), any());
+        assertThatThrownBy(this::publishOnce).isInstanceOf(AssertionError.class);
+        org.mockito.Mockito.reset(site);
+        at(next, "building_at", 11);
+        publishOnce();
+        assertThat(run(next).failCode()).isEqualTo(PublishFailCode.INTERRUPTED);
+    }
+
+    /** 写 latest.json 报错不等于没写上：核对后按实际结果走；核对不了就留着等恢复。 */
+    @Test
+    void ambiguousLatestWriteIsVerified() {
+        listing("VS-1", png(1));
+        failLatestPut(true);
+        assertThat(publishNow().status()).isEqualTo(PublishRunStatus.WAITING_LIVE);
+        org.mockito.Mockito.reset(site);
+        editTitle("VS-1", "Second");
+        failLatestPut(false);
+        assertThat(publishNow().failCode()).isEqualTo(PublishFailCode.STORAGE_FAILED);
+        org.mockito.Mockito.reset(site);
+        assertAlerted(1);
+
+        failLatestPut(true);
+        // 第一次读是构建前，之后的核对读不到
+        java.util.concurrent.atomic.AtomicInteger reads = new java.util.concurrent.atomic.AtomicInteger();
+        doAnswer(inv -> {
+                    if (reads.getAndIncrement() == 0) {
+                        return inv.callRealMethod();
+                    }
+                    throw new SiteStorageException("get S3Exception 503");
+                })
+                .when(site)
+                .get("latest.json");
+        PublishRunView unknown = publishNow();
+        assertThat(unknown.status()).isEqualTo(PublishRunStatus.BUILDING);
+        assertAlerted(2);
+        at(unknown.id(), "building_at", 11);
+        assertThat(publishOnce()).as("还是核对不了").isFalse();
+        assertThat(run(unknown.id()).status()).isEqualTo(PublishRunStatus.BUILDING);
+        org.mockito.Mockito.reset(site);
+        assertThat(publishOnce()).isTrue();
+        assertThat(run(unknown.id()).status()).isEqualTo(PublishRunStatus.WAITING_LIVE);
+    }
+
+    /** 站点停在回滚版本期间，不上站的修改（知识库草稿、停用的类目）不会把回滚掉的内容发出去。 */
+    @Test
+    void nonPublicEditsKeepTheRollback() {
+        listing("VS-1", png(1));
+        PublishRunView first = publishNow();
+        goLive(first);
+        editTitle("VS-1", "Second");
+        goLive(publishNow());
+        goLive(rollbackNow(first.catalogVersion()));
+        String latest = object("latest.json");
+
+        kbArticle("draft-only", false);
+        long cat = category("spare");
+        categories.setEnabled(cat, 0, false, OP);
+        dueForAuto();
+        assertThat(publishOnce()).isTrue();
+        assertThat(publish.status().last().status()).isEqualTo(PublishRunStatus.SKIPPED);
+        assertThat(object("latest.json")).isEqualTo(latest);
+        assertThat(dirty()).isZero();
+        assertThat(publish.status().rolledBack()).isTrue();
+        // 手动发布照发（人明确要发）
+        PublishRunView manual = publishNow();
+        assertThat(manual.status()).isEqualTo(PublishRunStatus.WAITING_LIVE);
+        assertThat(object("snapshots/" + manual.catalogVersion() + ".json")).contains("Second");
+    }
+
+    /** 认领时就记下变更计数：中断、存储失败之后又有修改，不受失败退避影响。 */
+    @Test
+    void editsAfterClaimEscapeTheBackoff() {
+        listing("VS-1", png(1));
+        dueForAuto();
+        doThrow(new AssertionError("crash")).when(redirects).list();
+        assertThatThrownBy(this::publishOnce).isInstanceOf(AssertionError.class);
+        org.mockito.Mockito.reset(redirects);
+        long id = publish.status().last().id();
+        editTitle("VS-1", "Edited while down");
+        dueForAuto();
+        at(id, "building_at", 11);
+        assertThat(publishOnce()).isTrue();
+        assertThat(run(id).failCode()).isEqualTo(PublishFailCode.INTERRUPTED);
+        assertThat(publish.status().last().status()).isEqualTo(PublishRunStatus.WAITING_LIVE);
+        // 没有新修改的中断仍隔一段时间
+        editTitle("VS-1", "Again");
+        dueForAuto();
+        doThrow(new AssertionError("crash")).when(redirects).list();
+        assertThatThrownBy(this::publishOnce).isInstanceOf(AssertionError.class);
+        org.mockito.Mockito.reset(redirects);
+        at(publish.status().last().id(), "building_at", 11);
+        assertThat(publishOnce()).isFalse();
+    }
+
+    /** 内容没变的发布不再重新下载图片。 */
+    @Test
+    void unchangedImagesAreNotDownloadedAgain() {
+        listing("VS-1", png(1));
+        publishNow();
+        assertThat(publishNow().status()).isEqualTo(PublishRunStatus.SKIPPED);
+        org.mockito.Mockito.clearInvocations(storage);
+        assertThat(publishNow().status()).isEqualTo(PublishRunStatus.SKIPPED);
+        org.mockito.Mockito.verify(storage, org.mockito.Mockito.never())
+                .get(any(), org.mockito.ArgumentMatchers.anyLong());
+    }
+
+    @Test
+    void rollbackVersionMustLookLikeOne() {
+        for (String v : new String[] {null, "", "latest", "../x", "20261124T000000Z-XYZ00000"}) {
+            assertThatThrownBy(() -> publish.rollback(v, OP))
+                    .satisfies(e -> assertThat(((BizException) e).code()).isEqualTo("COMMON_INVALID_ARGUMENT"));
+        }
+    }
+
     // ---------------------------------------------------------------- 开关与保密
 
     @Test
@@ -775,7 +1173,7 @@ class B2bPublishIntegrationTest {
     void hookUrlAndKeysNeverInDatabaseOrLogs() {
         listing("VS-1", png(1));
         hookStatus = 404;
-        publishNow();
+        exhaustHook(publishNow());
         List<String> rows = jdbc.sql("SELECT CONCAT_WS('|', catalog_version, snapshot_version, reason, fail_reason)"
                         + " FROM b2b_publish_run")
                 .query(String.class)
@@ -802,6 +1200,69 @@ class B2bPublishIntegrationTest {
         long id = publish.request(OP);
         publishOnce();
         return run(id);
+    }
+
+    PublishRunView rollbackNow(String version) {
+        long id = publish.rollback(version, OP);
+        publishOnce();
+        return run(id);
+    }
+
+    void hookDue(long runId) {
+        jdbc.sql("UPDATE b2b_publish_run SET next_hook_at = ? WHERE id = ?")
+                .params(utc().minusSeconds(1), runId)
+                .update();
+    }
+
+    /** 第一次已失败，再推进到放弃。 */
+    PublishRunView exhaustHook(PublishRunView r) {
+        for (int i = 0; i < 2; i++) {
+            assertThat(run(r.id()).status()).isEqualTo(PublishRunStatus.BUILDING);
+            hookDue(r.id());
+            publishOnce();
+        }
+        assertThat(run(r.id()).status()).isEqualTo(PublishRunStatus.FAILED);
+        return run(r.id());
+    }
+
+    /** 第一次到时限补触发构建，第二次才算失败。 */
+    void expireTwice(long runId) {
+        for (int i = 0; i < 2; i++) {
+            expire(runId);
+            B2bTestAccess.liveCheckOnce(ctx);
+        }
+    }
+
+    void awaitForced() {
+        org.awaitility.Awaitility.await()
+                .atMost(java.time.Duration.ofSeconds(20))
+                .until(() -> publish.status().forced());
+    }
+
+    void duringLatestPut(Runnable work) {
+        doAnswer(inv -> {
+                    work.run();
+                    return inv.callRealMethod();
+                })
+                .when(site)
+                .put(eq("latest.json"), any(), any());
+    }
+
+    void failLatestPut(boolean written) {
+        doAnswer(inv -> {
+                    if (written) {
+                        inv.callRealMethod();
+                    }
+                    throw new SiteStorageException("put ApiCallTimeoutException");
+                })
+                .when(site)
+                .put(eq("latest.json"), any(), any());
+    }
+
+    void setStatus(long productId, String status) {
+        jdbc.sql("UPDATE product SET status = ? WHERE id = ?")
+                .params(status, productId)
+                .update();
     }
 
     void goLive(PublishRunView r) {
@@ -861,7 +1322,7 @@ class B2bPublishIntegrationTest {
     }
 
     void expire(long runId) {
-        at(runId, "building_at", 16);
+        at(runId, "waiting_at", 16);
     }
 
     void dueForAuto() {
@@ -884,7 +1345,8 @@ class B2bPublishIntegrationTest {
     }
 
     void clearDirty() {
-        jdbc.sql("UPDATE b2b_publish_request SET dirty = 0, dirty_since = NULL, updated_at = ? WHERE id = 1")
+        jdbc.sql(
+                        "UPDATE b2b_publish_request SET dirty = 0, dirty_since = NULL, force_reason = NULL, updated_at = ? WHERE id = 1")
                 .param(utc())
                 .update();
     }
@@ -951,9 +1413,34 @@ class B2bPublishIntegrationTest {
     }
 
     Item listing(String ref, byte[] image, long category) {
-        long family = catalog.saveFamily(new CatalogAdminApi.SaveFamilyCommand(
+        long family = family();
+        long product = product(family);
+        String key = "product/2026/11/" + uid() + ".png";
+        storage.put(key, "image/png", image);
+        String slug = "l-" + uid();
+        long id = listings.save(new SaveListingCommand(
+                null,
+                null,
+                family,
+                List.of(product),
+                ref,
+                slug,
+                category,
+                1,
+                content("Pin " + ref),
+                List.of(new MediaItem(key, bi("Pin", "徽章"))),
+                OP));
+        listings.publish(id, 0, OP);
+        return new Item(id, product, slug, key);
+    }
+
+    long family() {
+        return catalog.saveFamily(new CatalogAdminApi.SaveFamilyCommand(
                 null, null, leaf, null, "Family " + uid(), null, List.of(), List.of(), OP));
-        long product = catalog.saveProduct(new CatalogAdminApi.SaveProductCommand(
+    }
+
+    long product(long family) {
+        return catalog.saveProduct(new CatalogAdminApi.SaveProductCommand(
                         UUID.randomUUID().toString(),
                         null,
                         null,
@@ -979,23 +1466,14 @@ class B2bPublishIntegrationTest {
                         null,
                         OP))
                 .productId();
-        String key = "product/2026/11/" + uid() + ".png";
-        storage.put(key, "image/png", image);
-        String slug = "l-" + uid();
-        long id = listings.save(new SaveListingCommand(
-                null,
-                null,
-                family,
-                List.of(product),
-                ref,
-                slug,
-                category,
-                1,
-                content("Pin " + ref),
-                List.of(new MediaItem(key, bi("Pin", "徽章"))),
-                OP));
-        listings.publish(id, 0, OP);
-        return new Item(id, product, slug, key);
+    }
+
+    /** 直接改库（关联产品不属于原来的款时，正常的保存会拒绝）。 */
+    void editTitle2(long listingId, String title) {
+        jdbc.sql("UPDATE b2b_listing SET content = JSON_SET(content, '$.title.en', ?) WHERE id = ?")
+                .params(title, listingId)
+                .update();
+        markDirty();
     }
 
     void editTitle(String ref, String title) {

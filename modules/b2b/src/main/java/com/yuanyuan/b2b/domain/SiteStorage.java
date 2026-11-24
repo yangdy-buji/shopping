@@ -9,6 +9,9 @@ import java.util.function.Supplier;
  */
 public interface SiteStorage {
 
+    /** 读回的上限；写之前也要先满足它。 */
+    long MAX_OBJECT_BYTES = 20L * 1024 * 1024;
+
     /** 配好了没有；没配时其余方法都抛异常。 */
     boolean available();
 

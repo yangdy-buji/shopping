@@ -18,6 +18,7 @@ import com.yuanyuan.b2b.api.SpecRow;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
@@ -309,7 +310,9 @@ final class B2bDtos {
     /** 发布或回滚已登记，id 为发布记录。 */
     record B2bPublishRequested(String runId) {}
 
-    record B2bRollbackRequest(@NotBlank @Size(max = 40) String catalogVersion) {}
+    record B2bRollbackRequest(
+            @NotBlank @Pattern(regexp = "[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}")
+            String catalogVersion) {}
 
     record B2bPublishRun(
             String id,
@@ -349,6 +352,7 @@ final class B2bDtos {
             B2bPublishRun current,
             B2bPublishRun last,
             String liveVersion,
+            boolean forced,
             boolean rolledBack) {
         static B2bPublishStatus of(PublishStatusView v) {
             return new B2bPublishStatus(
@@ -359,6 +363,7 @@ final class B2bDtos {
                     B2bPublishRun.of(v.current()),
                     B2bPublishRun.of(v.last()),
                     v.liveVersion(),
+                    v.forced(),
                     v.rolledBack());
         }
     }

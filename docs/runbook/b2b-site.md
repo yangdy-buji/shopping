@@ -36,32 +36,32 @@
 
 ## 发布怎么走
 
-1. 后台点“发布”只登记一条 `b2b_publish_run`（BUILDING、`building_at` 为空）；改了已发布内容会自动排队：最后一次修改后安静 300 秒就发，一直在改时最早一次修改起 600 秒也发。
-2. worker 每 30 秒一轮（任务 `b2b.site-publish`，可在「定时任务」手动执行）：一个只读事务里读完内容 → 生成快照并按站点契约校验 → 内容没变记 SKIPPED → 传图片与 `snapshots/{版本}.json` → 最后更新 `latest.json` → 调 deploy hook → WAITING_LIVE。
-3. 任务 `b2b.site-live-check` 每分钟读站点 `build-info.json`：版本一致 LIVE；构建开始后超过 15 分钟 FAILED（NOT_LIVE）。
-4. 等待上线期间可以再发；新的出去后旧的记 FAILED（SUPERSEDED），不告警。
-5. 回滚只能回到曾经上线过的快照版本：把 `latest.json` 指回旧快照并重新构建，库里的内容不变。回滚成功会清掉回滚前积压的待发布标记，站点停在旧快照；**下一次修改已发布内容（含产品封禁自动下架）或点“发布”会把库里的最新内容全部发出去**，所以回滚后先改好内容再做别的修改。旧快照里有现在已封禁的产品时回滚被拒。回滚后站点上显示、而库里已经下架的商品，其产品再被封禁不会自动触发发布，要手动处理。
+1. 后台点“发布”只登记一条 `b2b_publish_run`（BUILDING、`building_at` 为空）；改了内容会自动排队：最后一次修改后安静 300 秒就发，一直在改时最早一次修改起 600 秒也发。产品封禁（召回）是**强制发布**：不等去抖、不受回滚影响，失败后 5 分钟再试（后台状态 `forced`，库里 `b2b_publish_request.force_reason`）。
+2. worker 每 30 秒一轮（任务 `b2b.site-publish`，可在「定时任务」手动执行）：一个只读事务里读完内容 → 生成快照并按站点契约校验 → 内容没变记 SKIPPED → 传图片与 `snapshots/{版本}.json` → 记下快照涉及的产品 → 更新 `latest.json`（记 `latest_at`）→ 调 deploy hook → WAITING_LIVE。钩子失败由同一条记录再试，共 3 次（隔 1、2 分钟），期间状态仍是 BUILDING，不从库里重建。
+3. 任务 `b2b.site-live-check` 每分钟读站点 `build-info.json`：版本一致 LIVE；进入等待上线 15 分钟后仍不一致，先自动补触发一次构建并重新计时，再过 15 分钟记 FAILED（NOT_LIVE）。记了失败的，只要 `latest.json` 还指着它，24 小时内上线了仍改成 LIVE。
+4. 等待上线期间可以再发；新的写完 `latest.json` 后旧的记 FAILED（SUPERSEDED），不告警。
+5. 回滚只能回到曾经上线过的快照版本：把 `latest.json` 指回旧快照并重新构建，库里的内容不变。旧快照涉及的产品里有封禁的、已查不到的、或不清楚涉及哪些的，回滚被拒（被拒不影响积压的自动发布）。`latest.json` 一切换就算数：清掉回滚执行前积压的待发布标记，钩子失败或进程中断也不会自动撤销。站点停在旧快照，直到：有会影响站点内容的修改（含封禁强制发布），或手动点“发布”——届时发出库里的全部最新内容，所以先改好内容再做别的修改。知识库草稿、停用或不完整的类目等不上站的修改不会撤销回滚（内容与回滚时相同，记 SKIPPED）。
 
 ## 发布失败
 
-告警 `shop-b2b-site-publish-failed`（P2，worker 日志 `B2B_SITE_PUBLISH_FAILED run=… trigger=… reason=…`）。线上仍是上一版，官网不受影响。先看后台「B2B → 站点发布」的发布记录，或查库：
+告警 `shop-b2b-site-publish-failed`（P2，worker 日志 `B2B_SITE_PUBLISH_FAILED run=… trigger=… reason=…`）。线上**可能**仍是上一版（`latest.json` 已切换而没确认上线的，也可能稍后上线），官网不受影响。**先看有没有封禁的产品等着下架**（后台状态 `forced`，或下面第二条查询 `force_reason` 非空）：有就是召回没生效，按本节末尾立即处理。然后看后台「B2B → 站点发布」的发布记录，或查库：
 
 ```sql
-SELECT id, trigger_type, status, snapshot_version, fail_reason, requested_at, building_at FROM b2b_publish_run ORDER BY id DESC LIMIT 10;
-SELECT dirty, dirty_since, generation, updated_at FROM b2b_publish_request;
+SELECT id, trigger_type, status, snapshot_version, fail_reason, latest_at, hook_attempts, requested_at, building_at, waiting_at FROM b2b_publish_run ORDER BY id DESC LIMIT 10;
+SELECT dirty, dirty_since, force_reason, generation, updated_at FROM b2b_publish_request;
 ```
 
 | 分类 | 含义 | 处理 |
 | --- | --- | --- |
-| `EMPTY_CATEGORIES` / `EMPTY_LISTINGS` | 没有启用且完整的类目 / 没有可上站的商品 | 站点拒绝空目录，所以不发；补内容后会自动再发 |
+| `EMPTY_CATEGORIES` / `EMPTY_LISTINGS` | 没有启用且完整的类目 / 没有可上站的商品 | 站点拒绝空目录，所以不发；补内容后会自动再发。唯一的商品被封禁时站点上仍是它，按本节末尾处理 |
 | `MEDIA_UNAVAILABLE` | 图片对象读不到、超过 15 MB 或上传中变了（说明里是对象 key） | 核对对象存储；换图后自动再发 |
 | `MEDIA_INVALID` | 文件真实类型不是 webp / jpg / png | 重新上传正确的图片 |
-| `INVALID_SNAPSHOT` | 不符合站点契约（说明里是字段或规则，如 slug 重复、跳转撞页面） | 改对应内容；契约在站点仓库 `contract/`，`modules/b2b/src/main/resources/b2b/` 是原样拷贝 |
-| `STORAGE_FAILED` | R2 读写失败（说明里是操作、异常类名与状态码） | 403 查令牌是否被轮换或过期；超时查网络。`latest.json` 没更新；15 分钟后自动再试，或手动发布 |
-| `HOOK_FAILED` | `latest.json` 已更新，触发构建失败 | 404 = hook 被删或地址错，到 Pages 项目重建并更新 `SITE_DEPLOY_HOOK_VOYAGESEEK`；手动发布会重发（不会被“内容没变”跳过）；急用时也可在 Pages 控制台手动重新部署该分支 |
-| `NOT_LIVE` | 到时限站点还不是这个版本 | 看 Pages 该分支的部署日志：快照校验失败（站点自己的静态页或 `public/_redirects` 撞上快照里的跳转，平台看不到）、R2 只读令牌、构建超时。修好后手动发布；不想等就回滚到上一版 |
-| `BUILD_TIMEOUT` / `INTERRUPTED` | 构建超过 8 分钟 / 进程中断（开始 10 分钟后判定） | 看 worker 是否重启、到 R2 的带宽；已传的图片不会重传，再发一次即可 |
-| `SNAPSHOT_MISSING` / `ROLLBACK_BLOCKED_PRODUCT` | 回滚目标的快照不在桶里 / 里面有已封禁的产品 | 换一个版本回滚，或直接改内容再发布 |
+| `INVALID_SNAPSHOT` | 不符合站点契约（说明里是字段或规则，如 slug 重复、跳转撞页面）或超过 20 MB | 改对应内容；契约在站点仓库 `contract/`，`modules/b2b/src/main/resources/b2b/` 是原样拷贝 |
+| `STORAGE_FAILED` | R2 读写失败（说明里是操作、异常类名与状态码） | 403 查令牌是否被轮换或过期；超时查网络。15 分钟后自动再试，或手动发布。说明是 `latest.json unknown`：写 `latest.json` 报错又核对不了，记录留在 BUILDING，桶能读之后自动核对并继续（或记中断） |
+| `HOOK_FAILED` | `latest.json` 已更新，触发构建 3 次都失败 | 404 = hook 被删或地址错，到 Pages 项目重建并更新 `SITE_DEPLOY_HOOK_VOYAGESEEK`；手动发布会重发（不会被“内容没变”跳过）。失败的是回滚：修好后再登记一次回滚，或直接到 Pages 控制台重新部署该分支（`latest.json` 已指向回滚版本） |
+| `NOT_LIVE` | 补触发过一次构建，到时限站点还不是这个版本 | 看 Pages 该分支的部署日志：快照校验失败（站点自己的静态页或 `public/_redirects` 撞上快照里的跳转，平台看不到）、R2 只读令牌、构建超时。修好后手动发布；不想等就回滚到上一版 |
+| `BUILD_TIMEOUT` / `INTERRUPTED` | 构建超过 8 分钟 / 进程中断 | 看 worker 是否重启、到 R2 的带宽；已传的图片不会重传。中断的记录要等任务锁到期（最长 15 分钟）且构建开始满 10 分钟，之后的第一轮才判定：已切 `latest.json` 的接着触发构建，没切的记失败；期间后台发布报 `B2B_PUBLISH_RUNNING` |
+| `SNAPSHOT_MISSING` / `ROLLBACK_BLOCKED_PRODUCT` / `ROLLBACK_PRODUCTS_UNKNOWN` | 回滚目标的快照不在桶里 / 里面有已封禁的产品 / 涉及的产品不清楚或已查不到 | 换一个版本回滚，或直接改内容再发布 |
 | `INTERNAL_ERROR` | 其他异常 | 看 worker 日志里同一时间的堆栈 |
 
-自动发布失败后：内容问题（EMPTY、MEDIA_INVALID、INVALID_SNAPSHOT）等下一次修改才会再试；其余隔 15 分钟自动再试。急需下架而发布一直失败时，直接到 Pages 控制台回退到不含该商品的部署。
+自动发布失败后：内容问题（EMPTY、MEDIA_INVALID、INVALID_SNAPSHOT）等下一次修改才会再试；其余隔 15 分钟；强制发布一律隔 5 分钟。**有封禁产品等着下架而发布一直失败**：先按分类修内容；来不及就到 Pages 控制台回退到不含该商品的部署。

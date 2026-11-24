@@ -61,6 +61,7 @@ class SnapshotBuilderTest {
         d.listing(17, "R-17", "retired", 1, "PUBLISHED", List.of(300L));
         SnapshotModel m = build(d).model();
         assertThat(m.categories()).extracting(SnapshotModel.Category::slug).containsExactly("gifts");
+        assertThat(build(d).productIds()).containsExactly(100L, 300L);
         // 停产不下架（设计 §4.1），封禁、查不到产品、没有产品的不上站
         assertThat(m.listings()).extracting(SnapshotModel.Listing::refNo).containsExactly("R-1", "R-17", "R-2");
     }

@@ -1088,5 +1088,5 @@ groups:
         labels:
           severity: P2
         annotations:
-          summary: '10 分钟内 {{ .Values.A.Value }} 次 B2B 站点发布失败，线上仍是上一版'
+          summary: '10 分钟内 {{ .Values.A.Value }} 次 B2B 站点发布失败，线上可能仍是上一版；先看有没有封禁的产品等着下架（召回没生效）'
           runbook_url: docs/runbook/b2b-site.md#发布失败
