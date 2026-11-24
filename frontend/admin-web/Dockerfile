@@ -1,6 +1,6 @@
 # admin-web：编译为静态资源。AWS 阶段放 S3 + CloudFront；Docker 部署阶段用 nginx 承载。
 # 构建上下文为 frontend/：docker build -f admin-web/Dockerfile frontend
-FROM node:24-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /src
 COPY package.json package-lock.json ./
 COPY api-client/package.json api-client/
