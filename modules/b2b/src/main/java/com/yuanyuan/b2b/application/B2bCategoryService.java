@@ -3,6 +3,8 @@ package com.yuanyuan.b2b.application;
 import com.yuanyuan.b2b.api.B2bError;
 import com.yuanyuan.b2b.api.Bilingual;
 import com.yuanyuan.b2b.api.CategoryAdminApi;
+import com.yuanyuan.b2b.domain.CategoryRules;
+import com.yuanyuan.b2b.domain.MediaKeys;
 import com.yuanyuan.b2b.domain.SlugRules;
 import com.yuanyuan.b2b.infrastructure.CategoryRepository;
 import com.yuanyuan.b2b.infrastructure.CategoryRepository.CategoryRow;
@@ -69,8 +71,15 @@ class B2bCategoryService implements CategoryAdminApi {
                 if (cmd.version() == null) {
                     throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
                 }
-                if (repo.find(id).isEmpty()) {
-                    throw new BizException(B2bError.B2B_NOT_FOUND);
+                // 先锁类目行：发布展示内容锁同一行，二者串行
+                CategoryRow cur = repo.findForUpdate(id).orElseThrow(() -> new BizException(B2bError.B2B_NOT_FOUND));
+                if (cur.version() != cmd.version()) {
+                    throw new BizException(B2bError.B2B_CONFLICT);
+                }
+                if (cur.enabled()
+                        && !CategoryRules.complete(cmd.name(), cmd.intro(), coverKey, cmd.coverAlt())
+                        && repo.publishedListingCount(id) > 0) {
+                    throw new BizException(B2bError.B2B_CATEGORY_IN_USE);
                 }
                 int rows = repo.update(
                         id,
@@ -142,8 +151,9 @@ class B2bCategoryService implements CategoryAdminApi {
         if (!SlugRules.isValid(cmd.slug(), 64) || !complete(cmd.name()) || !complete(cmd.intro())) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
         }
-        if (blankToNull(cmd.coverKey()) != null && !complete(cmd.coverAlt())) {
-            // 有封面时双语替代文本必填
+        String coverKey = blankToNull(cmd.coverKey());
+        if (coverKey != null && (!MediaKeys.valid(coverKey) || !complete(cmd.coverAlt()))) {
+            // 有封面时 key 须是公开图片、双语替代文本必填
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
         }
     }

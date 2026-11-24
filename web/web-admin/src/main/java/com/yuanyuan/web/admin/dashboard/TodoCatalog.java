@@ -79,6 +79,13 @@ final class TodoCatalog {
                     "暂停的社媒帖子可重新排期",
                     List.of(Permissions.GROWTH_REVIEW),
                     "/growth/posts"),
+            // B2B 贸易站：已发布的展示内容里有停产产品（步 1 T3；不自动下架，由运营决定）
+            new Entry(
+                    "B2B_LISTING_PRODUCT_RETIRED",
+                    "OPS",
+                    "B2B 展示商品含停产产品",
+                    List.of(Permissions.B2B_LISTING),
+                    "/b2b/listings"),
             // 履约与仓储
             new Entry(
                     "LABEL_FAILED",

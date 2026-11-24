@@ -85,11 +85,15 @@ public class CategoryRepository {
 
     /** SELECT … FOR UPDATE 锁住类目行（须在事务内）；不存在返回 false。 */
     public boolean lockForUpdate(long id) {
-        return jdbc.sql("SELECT id FROM b2b_category WHERE id = ? FOR UPDATE")
+        return findForUpdate(id).isPresent();
+    }
+
+    /** 锁住类目行并读到最新已提交的值（须在事务内；发布、保存展示内容与停用类目串行）。 */
+    public Optional<CategoryRow> findForUpdate(long id) {
+        return jdbc.sql("SELECT " + COLS + " FROM b2b_category WHERE id = ? FOR UPDATE")
                 .param(id)
-                .query(Long.class)
-                .optional()
-                .isPresent();
+                .query(CategoryRow.class)
+                .optional();
     }
 
     public List<CategoryRow> list() {
@@ -123,8 +127,9 @@ public class CategoryRepository {
                 .list();
     }
 
+    /** 当前读（调用方已锁类目行）：不受事务快照影响；正在发布的事务先锁类目行，已与调用方串行。 */
     public long publishedListingCount(long b2bCategoryId) {
-        return jdbc.sql("SELECT COUNT(*) FROM b2b_listing WHERE category_id = ? AND status = 'PUBLISHED'")
+        return jdbc.sql("SELECT COUNT(*) FROM b2b_listing WHERE category_id = ? AND status = 'PUBLISHED' FOR SHARE")
                 .param(b2bCategoryId)
                 .query(Long.class)
                 .single();

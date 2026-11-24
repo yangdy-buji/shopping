@@ -271,6 +271,28 @@ class B2bCategoryKbIntegrationTest {
     }
 
     @Test
+    void coverKeyMustBeAPublicImage() {
+        for (String bad : List.of("aftersale/1/2.jpg", "product/1.gif", "https://x.test/product/1.jpg")) {
+            assertThatThrownBy(() -> categories.save(new SaveB2bCategoryCommand(
+                            null, null, slug(), bi("Pins", "徽章"), bi("x", "甲"), bad, bi("x", "甲"), 1, List.of(), OP)))
+                    .as(bad)
+                    .satisfies(e -> assertThat(((BizException) e).code()).isEqualTo("COMMON_INVALID_ARGUMENT"));
+        }
+        assertThat(categories.save(new SaveB2bCategoryCommand(
+                        null,
+                        null,
+                        slug(),
+                        bi("Pins", "徽章"),
+                        bi("x", "甲"),
+                        "product/1.webp",
+                        bi("x", "甲"),
+                        1,
+                        List.of(),
+                        OP)))
+                .isPositive();
+    }
+
+    @Test
     void categorySlugLongerThanColumnRejected() {
         assertThatThrownBy(() -> categories.save(newCategory("a".repeat(65), List.of())))
                 .satisfies(e -> assertThat(((BizException) e).code()).isEqualTo("COMMON_INVALID_ARGUMENT"));

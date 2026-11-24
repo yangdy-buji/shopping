@@ -227,3 +227,4 @@
 - 审计动作 `agent:inbox:approve|approve-edit|reject`、`agent:run:rollback`、`agent:action:submit`、`agent:policy:set|remove`、`agent:suggest-only:on|off`（7 年）
 - 测试：app `ActionGatewayIntegrationTest#httpPermissionsAndAudit`
 - B2B 贸易站（步 1，模块 `b2b`，包 `web/admin/b2b`，接口前缀 `/api/admin/v1/b2b/`，DTO 以 `B2b` 开头）：随后续任务加入控制器；权限 `b2b:listing`、`b2b:publish`、`b2b:kb`，审计前缀 `b2b:`（1 年）。详见 `modules/b2b/CLAUDE.md`。
+- 工作台待办 `B2B_LISTING_PRODUCT_RETIRED`（OPS 组，b2b:listing，跳转 /b2b/listings；计数来自 b2b `B2bTodoCounts`）。

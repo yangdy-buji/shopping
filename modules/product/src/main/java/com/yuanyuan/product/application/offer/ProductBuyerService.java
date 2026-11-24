@@ -43,6 +43,8 @@ class ProductBuyerService implements ProductBuyerApi {
 
     private static final TypeReference<List<VariantAttr>> VARIANTS = new TypeReference<>() {};
     private static final TypeReference<List<String>> STRINGS = new TypeReference<>() {};
+    private static final TypeReference<Map<String, String>> TAGS = new TypeReference<>() {};
+    private static final String B2B_TAG = "plat.b2b";
     private static final TypeReference<List<Long>> LONGS = new TypeReference<>() {};
 
     private final ProductMapper products;
@@ -103,10 +105,11 @@ class ProductBuyerService implements ProductBuyerApi {
     @Override
     public FamilyDetailView getFamilyDetail(long familyId, Long productId) {
         ProductFamilyRow f = library.family(familyId);
-        List<ProductRow> visible = library.siblings(f.id).stream()
+        List<ProductRow> all = library.siblings(f.id);
+        List<ProductRow> visible = all.stream()
                 .filter(s -> !ProductStatus.DRAFT.name().equals(s.status))
                 .toList();
-        if (visible.isEmpty()) {
+        if (visible.isEmpty() || b2bOnly(all)) {
             throw new BizException(ProductError.PRODUCT_FAMILY_NOT_FOUND);
         }
         Set<Long> onSale = productsOnSale(ids(visible));
@@ -118,6 +121,14 @@ class ProductBuyerService implements ProductBuyerApi {
                         .orElse(null);
         ProductRow chosen = requested != null ? requested : defaultVariant(visible, onSale);
         return new FamilyDetailView(detail(chosen, f, visible, onSale), requested != null);
+    }
+
+    /** 只给 B2B 贸易站用的款：有变体打了 plat.b2b，且款下没有任何 offer（不论状态）。建了 offer 就按零售规则展示（b2b-#4）。 */
+    private boolean b2bOnly(List<ProductRow> variants) {
+        return variants.stream()
+                        .anyMatch(p ->
+                                p.tags != null && support.read(p.tags, TAGS).containsKey(B2B_TAG))
+                && offers.selectCount(new QueryWrapper<OfferRow>().in("product_id", ids(variants))) == 0;
     }
 
     /** 默认变体：有在售 offer 的 ACTIVE → ACTIVE → RETIRED → BLOCKED（同级按 id 升序）。 */
