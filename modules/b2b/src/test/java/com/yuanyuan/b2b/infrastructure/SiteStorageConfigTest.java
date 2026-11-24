@@ -38,6 +38,41 @@ class SiteStorageConfigTest {
         }
     }
 
+    /** 正式前缀只给正式环境：staging 误配会把测试内容写到正式站。 */
+    @Test
+    void prodPrefixOnlyInProduction() {
+        for (String env : new String[] {"staging", "dev", "local", "", null}) {
+            for (String prefix : new String[] {"prod/", "prod", "prod/x/"}) {
+                assertThatThrownBy(() -> B2bStorageConfiguration.create(
+                                props("https://r2.example", prefix, "ak-value", "sk-value"), clock, env))
+                        .as(env + " " + prefix)
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("B2B_SITE_S3_PREFIX")
+                        .hasMessageContaining("SHOP_ENV")
+                        .hasMessageNotContaining("sk-value");
+            }
+            assertThat(B2bStorageConfiguration.create(
+                                    props("http://127.0.0.1:1", "staging/", "ak-value", "sk-value"), clock, env)
+                            .available())
+                    .isTrue();
+        }
+        assertThat(B2bStorageConfiguration.create(
+                                props("http://127.0.0.1:1", "prod/", "ak-value", "sk-value"), clock, "prod")
+                        .fullKey("latest.json"))
+                .isEqualTo("prod/latest.json");
+        // 没配端点 = 不可用，不因前缀拦启动
+        assertThat(B2bStorageConfiguration.create(props("", "prod/", "", ""), clock, "staging")
+                        .available())
+                .isFalse();
+        // 名字以 prod 开头但不是正式前缀的不拦
+        assertThat(B2bStorageConfiguration.create(
+                                props("http://127.0.0.1:1", "production-copy/", "ak-value", "sk-value"),
+                                clock,
+                                "staging")
+                        .available())
+                .isTrue();
+    }
+
     @Test
     void endpointWithoutKeysFailsStartup() {
         assertThatThrownBy(() ->
