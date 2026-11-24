@@ -226,6 +226,109 @@ describe("ListingEditor", () => {
   });
 });
 
+describe("ListingEditor AI 翻译草稿", () => {
+  const zhOnly = {
+    ...listing,
+    content: {
+      ...listing.content,
+      title: bi("", "陶瓷马克杯"),
+      shortText: bi("", "简述"),
+      description: bi("", "长描述"),
+      highlights: list([], ["可进洗碗机"]),
+      specs: [{ name: bi("", "容量"), value: bi("", "350 毫升") }],
+      packaging: list([], ["礼盒"]),
+    },
+  };
+  const draft = (over: Record<string, unknown> = {}) => ({
+    aiCallId: "9",
+    content: {
+      title: bi("Ceramic mug"),
+      shortText: bi("Short"),
+      description: bi("Long description"),
+      badge: bi(),
+      highlights: list(["Dishwasher safe"]),
+      tags: list(),
+      useCases: bi(),
+      specs: [{ name: bi("Capacity"), value: bi("350 ml") }],
+      customization: bi(),
+      customOptions: list(),
+      packaging: list(["Gift box"]),
+      moq: bi(),
+      sample: bi(),
+      leadTime: bi(),
+      documents: bi(),
+      ...over,
+    },
+  });
+  const open = (perms: string[], page: unknown, ...extra: Parameters<typeof serve>) => {
+    serve(
+      session(perms),
+      ...extra,
+      { path: `${B}/listings/5/check`, body: notReady },
+      { path: `${B}/listings/5`, body: page },
+      { path: `${B}/categories`, body: [category] },
+    );
+    renderPage(<ListingEditor listingId="5" onClose={() => {}} />);
+  };
+
+  it("中译英：只填目标语言空着的字段，标“机器翻译，需人工确认”，不保存", async () => {
+    open(SALES, zhOnly, { method: "POST", path: `${B}/listings/translate`, body: draft() });
+    fireEvent.click(await screen.findByRole("button", { name: "AI 翻译草稿：中文 → 英文" }));
+    await waitFor(() => expect((screen.getByLabelText("标题（English）") as HTMLInputElement).value).toBe("Ceramic mug"));
+    expect((screen.getByLabelText("短描述（English）") as HTMLInputElement).value).toBe("Short");
+    expect((screen.getByLabelText("卖点（English，每行一条）") as HTMLTextAreaElement).value).toBe("Dishwasher safe");
+    expect((screen.getByLabelText("规格 1 值（English）") as HTMLInputElement).value).toBe("350 ml");
+    // 中文原文不动
+    expect((screen.getByLabelText("标题（中文）") as HTMLInputElement).value).toBe("陶瓷马克杯");
+    expect(screen.getByText(/机器翻译，需人工确认/)).toBeTruthy();
+    const req = calls.find((c) => c.path.endsWith("/listings/translate"));
+    expect(req?.body).toMatchObject({ from: "zh", to: "en", content: { title: { zh: "陶瓷马克杯" } } });
+    expect(calls.some((c) => c.method === "PUT")).toBe(false);
+  });
+
+  it("英译中：方向相反", async () => {
+    open(SALES, zhOnly, { method: "POST", path: `${B}/listings/translate`, body: draft() });
+    fireEvent.click(await screen.findByRole("button", { name: "AI 翻译草稿：英文 → 中文" }));
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith("/listings/translate"))?.body).toMatchObject({ from: "en", to: "zh" }));
+  });
+
+  it("目标语言已有文字：默认不覆盖，确认后才覆盖", async () => {
+    // listing 里标题已有 Ceramic mug / 陶瓷马克杯
+    open(SALES, listing, { method: "POST", path: `${B}/listings/translate`, body: draft({ title: bi("Mug (AI)") }) });
+    fireEvent.click(await screen.findByRole("button", { name: "AI 翻译草稿：中文 → 英文" }));
+    await screen.findByText("要覆盖已有文字吗？");
+    const dialog = await lastDialog();
+    expect(within(dialog).getByText(/标题/)).toBeTruthy();
+    expect((screen.getByLabelText("标题（English）") as HTMLInputElement).value).toBe("Ceramic mug");
+    fireEvent.click(within(dialog).getByRole("button", { name: /覆盖/ }));
+    await waitFor(() => expect((screen.getByLabelText("标题（English）") as HTMLInputElement).value).toBe("Mug (AI)"));
+  });
+
+  it("目标语言已有文字：选择保留则不改", async () => {
+    open(SALES, listing, { method: "POST", path: `${B}/listings/translate`, body: draft({ title: bi("Mug (AI)") }) });
+    fireEvent.click(await screen.findByRole("button", { name: "AI 翻译草稿：中文 → 英文" }));
+    await screen.findByText("要覆盖已有文字吗？");
+    const dialog = await lastDialog();
+    fireEvent.click(within(dialog).getByRole("button", { name: /保留/ }));
+    expect((screen.getByLabelText("标题（English）") as HTMLInputElement).value).toBe("Ceramic mug");
+  });
+
+  it("翻译失败：提示后端文案，表单原样不变，没有机器翻译标记", async () => {
+    open(SALES, zhOnly, { method: "POST", path: `${B}/listings/translate`, status: 503, body: { code: "B2B_AI_UNAVAILABLE", message: "AI 起草暂不可用。" } });
+    fireEvent.change(await screen.findByLabelText("标题（English）"), { target: { value: "我正在写的" } });
+    fireEvent.click(screen.getByRole("button", { name: "AI 翻译草稿：中文 → 英文" }));
+    expect(await screen.findByText("AI 起草暂不可用。")).toBeTruthy();
+    expect((screen.getByLabelText("标题（English）") as HTMLInputElement).value).toBe("我正在写的");
+    expect(screen.queryByText(/机器翻译，需人工确认/)).toBeNull();
+  });
+
+  it("没有 b2b:listing 权限（只读）时没有翻译按钮", async () => {
+    open([], zhOnly);
+    await screen.findByLabelText("标题（English）");
+    expect(screen.queryByRole("button", { name: /AI 翻译草稿/ })).toBeNull();
+  });
+});
+
 describe("ListingsPage", () => {
   it("列出展示商品并显示状态文字", async () => {
     serve(

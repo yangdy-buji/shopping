@@ -307,5 +307,17 @@
   "网络或服务异常，请重试": "Network or service error. Please try again.",
   "这个类目已不存在，请关闭后刷新列表": "This category no longer exists. Close this and refresh the list.",
   "站点处于回滚状态，有改动未自动上线，确认后手动发布": "The site is in a rolled-back state. Some changes were not published automatically; review them and publish manually.",
-  "站点停在回滚版本，分不清待发布的修改是不是回滚之后的，没有自动发布": "The site is on a rolled-back version and it is unclear whether the pending changes came after the rollback, so nothing was published automatically"
+  "站点停在回滚版本，分不清待发布的修改是不是回滚之后的，没有自动发布": "The site is on a rolled-back version and it is unclear whether the pending changes came after the rollback, so nothing was published automatically",
+  "AI 翻译草稿：中文 → 英文": "AI translation draft: Chinese → English",
+  "AI 翻译草稿：英文 → 中文": "AI translation draft: English → Chinese",
+  "只填目标语言空着的字段；译文需要人工确认，保存前不会生效": "Only empty target-language fields are filled; review the translation, nothing takes effect until you save",
+  "机器翻译，需人工确认": "Machine translation, needs human review",
+  "以下字段含 AI 翻译的草稿：{{fields}}。请逐项核对后再保存。": "These fields contain an AI translation draft: {{fields}}. Please check each one before saving.",
+  "要覆盖已有文字吗？": "Overwrite existing text?",
+  "覆盖已有文字": "Overwrite existing text",
+  "保留已有文字": "Keep existing text",
+  "这些字段的目标语言已经有文字，译文与它不同：{{fields}}": "These fields already have text in the target language and the translation differs: {{fields}}",
+  "覆盖后仍是草稿，保存前可以再改。": "It is still a draft after overwriting; you can edit it before saving.",
+  "没有需要翻译的文字，或译文与现有内容相同": "Nothing to translate, or the translation matches what is already there",
+  "AI 翻译暂时不可用，请手动填写": "AI translation is not available right now; please write it by hand"
 }

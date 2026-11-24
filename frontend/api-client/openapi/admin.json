@@ -2765,6 +2765,47 @@
         ]
       }
     },
+    "/api/admin/v1/b2b/listings/translate": {
+      "post": {
+        "operationId": "b2bTranslateListing",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/B2bListingTranslateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bListingTranslation"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "AI 翻译草稿（中英互译，只回草稿、不写库；AI 关闭、超预算或输出不合规 503 B2B_AI_UNAVAILABLE）",
+        "tags": [
+          "admin-b2b-listing"
+        ]
+      }
+    },
     "/api/admin/v1/b2b/listings/with-product": {
       "post": {
         "operationId": "b2bCreateListingWithProduct",
@@ -26184,6 +26225,40 @@
           "refNo",
           "slug"
         ]
+      },
+      "B2bListingTranslateRequest": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "$ref": "#/components/schemas/B2bListingContent"
+          },
+          "from": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "en|zh"
+          },
+          "to": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "en|zh"
+          }
+        },
+        "required": [
+          "content",
+          "from",
+          "to"
+        ]
+      },
+      "B2bListingTranslation": {
+        "type": "object",
+        "properties": {
+          "aiCallId": {
+            "type": "string"
+          },
+          "content": {
+            "$ref": "#/components/schemas/B2bListingContent"
+          }
+        }
       },
       "B2bListingUnpublishRequest": {
         "type": "object",

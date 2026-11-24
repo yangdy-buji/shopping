@@ -9,6 +9,7 @@ import { BilingualInput, BilingualLines, biMax, linesMax } from "./BilingualInpu
 import { UploadButton } from "./ImageUpload";
 import { LoadError } from "./LoadError";
 import { useCloseGuard } from "./useCloseGuard";
+import { planMerge, type Lang, type Patch } from "./translateDraft";
 import {
   LIMITS,
   LISTING_STATUS,
@@ -133,6 +134,10 @@ export function ListingEditor({ listingId, onClose, onSaved }: { listingId?: str
   const [unpublishing, setUnpublishing] = useState(false);
   const [reason, setReason] = useState("");
   const [previews, setPreviews] = useState<Record<string, string>>({});
+  const [translating, setTranslating] = useState(false);
+  // 机器翻译填进表单的字段（保存或载入最新后清掉）；待确认覆盖的字段
+  const [machine, setMachine] = useState<string[]>([]);
+  const [overwrite, setOverwrite] = useState<Patch[]>([]);
   const [picked, setPicked] = useState<ProductItem[]>([]);
   const [found, setFound] = useState<ProductItem[]>([]);
   const requestId = useRef(newIdempotencyKey());
@@ -221,6 +226,40 @@ export function ListingEditor({ listingId, onClose, onSaved }: { listingId?: str
     if (ok) {
       await refresh();
       setDirty(false);
+      setMachine([]);
+    }
+  };
+
+  /** 把翻译草稿写进表单（只改目标语言一侧）；不保存，保存仍由人点。 */
+  const applyPatches = (patches: Patch[]) => {
+    for (const p of patches) {
+      // 路径是运行时拼出来的，绕开表单字段名的静态类型
+      const path = ["content", ...p.path] as unknown as string[];
+      const cur = ((form as unknown as { getFieldValue: (n: string[]) => unknown }).getFieldValue(path) ?? {}) as { en?: string | string[]; zh?: string | string[] };
+      (form as unknown as { setFieldValue: (n: string[], v: unknown) => void }).setFieldValue(path, { ...cur, [p.lang]: p.value });
+    }
+    if (patches.length) {
+      setMachine((m) => [...m, ...patches.map((p) => p.label).filter((l) => !m.includes(l))]);
+      setDirty(true);
+    }
+  };
+
+  const translate = async (from: Lang, to: Lang) => {
+    const content = form.getFieldValue("content") as NonNullable<B2bListingSave["content"]>;
+    const body = { content: { ...content, moqQty: content.moqQty ?? undefined }, from, to };
+    setTranslating(true);
+    try {
+      const r = await attempt(`translate-${from}-${to}`, body, (key) => b2bApi.translate(body, key));
+      // 翻译期间用户可能又改了表单：以现在的内容为准做对比
+      const plan = planMerge(form.getFieldValue("content"), r.content ?? {}, to);
+      applyPatches(plan.fill);
+      if (plan.overwrite.length) setOverwrite(plan.overwrite);
+      else if (!plan.fill.length) message.info(t("没有需要翻译的文字，或译文与现有内容相同"));
+    } catch (e) {
+      // 失败不动表单
+      message.error(errorMessage(e, t("AI 翻译暂时不可用，请手动填写")));
+    } finally {
+      setTranslating(false);
     }
   };
 
@@ -245,6 +284,7 @@ export function ListingEditor({ listingId, onClose, onSaved }: { listingId?: str
     setConflict(false);
     setPublishReasons([]);
     setDirty(false);
+    setMachine([]);
     setFormKey((k) => k + 1);
   };
 
@@ -405,6 +445,26 @@ export function ListingEditor({ listingId, onClose, onSaved }: { listingId?: str
           )}
 
           <Section>{t("标题与描述")}</Section>
+          {perms.canListing && (
+            <Space wrap style={{ marginBottom: 12 }}>
+              <Button loading={translating} disabled={busy} onClick={() => void translate("zh", "en")}>
+                {t("AI 翻译草稿：中文 → 英文")}
+              </Button>
+              <Button loading={translating} disabled={busy} onClick={() => void translate("en", "zh")}>
+                {t("AI 翻译草稿：英文 → 中文")}
+              </Button>
+              <Typography.Text type="secondary">{t("只填目标语言空着的字段；译文需要人工确认，保存前不会生效")}</Typography.Text>
+            </Space>
+          )}
+          {machine.length > 0 && (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 12 }}
+              message={t("机器翻译，需人工确认")}
+              description={t("以下字段含 AI 翻译的草稿：{{fields}}。请逐项核对后再保存。", { fields: machine.join("、") })}
+            />
+          )}
           {biField(["content", "title"], t("标题"), LIMITS.title)}
           {biField(["content", "shortText"], t("短描述"), LIMITS.shortText)}
           {biField(["content", "description"], t("描述"), LIMITS.description, { multiline: true, rows: 6 })}
@@ -499,6 +559,21 @@ export function ListingEditor({ listingId, onClose, onSaved }: { listingId?: str
           </Form.List>
         </Form>
       )}
+      <Modal
+        title={t("要覆盖已有文字吗？")}
+        open={overwrite.length > 0}
+        okText={t("覆盖已有文字")}
+        cancelText={t("保留已有文字")}
+        onOk={() => {
+          applyPatches(overwrite);
+          setOverwrite([]);
+        }}
+        onCancel={() => setOverwrite([])}
+        destroyOnHidden
+      >
+        <Typography.Paragraph>{t("这些字段的目标语言已经有文字，译文与它不同：{{fields}}", { fields: overwrite.map((p) => p.label).join("、") })}</Typography.Paragraph>
+        <Typography.Text type="secondary">{t("覆盖后仍是草稿，保存前可以再改。")}</Typography.Text>
+      </Modal>
       <Modal
         title={t("下架展示商品")}
         open={unpublishing}
