@@ -966,3 +966,61 @@ describe("非安全上下文（没有 crypto.randomUUID）", () => {
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/listings/5/publish"))).toBe(true));
   });
 });
+
+describe("缩略图、上传控件与系统下架原因", () => {
+  const withUrl = { ...listing, media: [{ objectKey: "product/2026/11/a.jpg", url: "https://cdn.test/product/2026/11/a.jpg", alt: { en: "Front", zh: "正面" } }] };
+
+  it("编辑器：已有展示图显示 64 px 缩略图（地址来自读侧 url，替代文本取内容里的 alt），加载失败有兜底", async () => {
+    serve(session(SALES), { path: `${B}/listings/5/check`, body: notReady }, { path: `${B}/listings/5`, body: withUrl }, { path: `${B}/categories`, body: [category] });
+    renderPage(<ListingEditor listingId="5" onClose={() => {}} />);
+    const img = (await screen.findByAltText("正面")) as HTMLImageElement;
+    expect(img.getAttribute("src")).toBe("https://cdn.test/product/2026/11/a.jpg");
+    expect(img.getAttribute("width")).toBe("64");
+    fireEvent.error(img);
+    await waitFor(() => expect((screen.getByAltText("正面") as HTMLImageElement).getAttribute("src")).toMatch(/^data:/));
+  });
+
+  it("列表：首张展示图缩略图", async () => {
+    serve(session(SALES), { path: `${B}/listings`, body: { items: [withUrl], total: 1, page: 1, size: 20 } }, { path: `${B}/categories`, body: [category] });
+    renderPage(<ListingsPage />);
+    const img = (await screen.findByAltText("正面")) as HTMLImageElement;
+    expect(img.getAttribute("src")).toBe("https://cdn.test/product/2026/11/a.jpg");
+    expect(img.getAttribute("width")).toBe("48");
+  });
+
+  it("类目：表格与抽屉里显示封面", async () => {
+    const cat = { ...category, coverUrl: "https://cdn.test/product/cover.jpg" };
+    serve(session(SALES), { path: `${B}/categories`, body: [cat] });
+    renderPage(<B2bCategoriesPage />);
+    const img = (await screen.findByAltText("封面")) as HTMLImageElement;
+    expect(img.getAttribute("src")).toBe("https://cdn.test/product/cover.jpg");
+    fireEvent.click(screen.getByRole("button", { name: /编辑 drinkware/ }));
+    await screen.findByLabelText("名称（中文）");
+    expect(screen.getAllByAltText("封面").length).toBeGreaterThan(1);
+  });
+
+  it("原生文件选择框只做视觉隐藏（不是可见控件），由按钮触发", async () => {
+    serve(session(SALES), { path: `${B}/listings/5/check`, body: notReady }, { path: `${B}/listings/5`, body: listing }, { path: `${B}/categories`, body: [category] });
+    renderPage(<ListingEditor listingId="5" onClose={() => {}} />);
+    await screen.findByLabelText("标题（中文）");
+    const input = screen.getByTestId("b2b-image-file") as HTMLInputElement;
+    expect(input.style.position).toBe("absolute");
+    expect(input.style.width).toBe("1px");
+    expect(input.getAttribute("tabindex")).toBe("-1");
+    expect(input.parentElement?.tagName).toBe("SPAN");
+    const click = vi.spyOn(input, "click");
+    fireEvent.click(screen.getByRole("button", { name: "上传展示图" }));
+    expect(click).toHaveBeenCalled();
+  });
+
+  it("系统下架原因代码显示为本地化文案，运营填的原因原样显示", async () => {
+    serve(session(SALES), { path: `${B}/listings/5/check`, body: notReady }, { path: `${B}/listings/5`, body: { ...listing, status: "UNPUBLISHED", unpublishReason: "PRODUCT_BLOCKED" } }, { path: `${B}/categories`, body: [category] });
+    renderPage(<ListingEditor listingId="5" onClose={() => {}} />);
+    expect(await screen.findByText(/关联产品已封禁，系统自动下架/)).toBeTruthy();
+    expect(screen.queryByText(/PRODUCT_BLOCKED/)).toBeNull();
+    cleanup();
+    serve(session(SALES), { path: `${B}/listings/5/check`, body: notReady }, { path: `${B}/listings/5`, body: { ...listing, status: "UNPUBLISHED", unpublishReason: "季节性下架" } }, { path: `${B}/categories`, body: [category] });
+    renderPage(<ListingEditor listingId="5" onClose={() => {}} />);
+    expect(await screen.findByText(/季节性下架/)).toBeTruthy();
+  });
+});

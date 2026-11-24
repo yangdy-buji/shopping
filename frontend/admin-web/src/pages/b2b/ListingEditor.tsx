@@ -1,12 +1,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage, newIdempotencyKey } from "@yuanyuan/api-client";
-import { Alert, App, Button, Drawer, Form, Image, Input, InputNumber, Modal, Radio, Select, Space, Tag, Typography } from "antd";
+import { Alert, App, Button, Drawer, Form, Input, InputNumber, Modal, Radio, Select, Space, Tag, Typography } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { catalogApi } from "../../api";
 import { label } from "../../dict";
 import { t } from "../../i18n";
 import { BilingualInput, BilingualLines, biMax, linesMax } from "./BilingualInput";
 import { UploadButton } from "./ImageUpload";
+import { Thumb } from "./Thumb";
 import { LoadError } from "./LoadError";
 import { useCloseGuard } from "./useCloseGuard";
 import { planMerge, stillApplies, warningLabel, type Lang, type Patch } from "./translateDraft";
@@ -28,6 +29,9 @@ import {
   type ProductItem,
 } from "./b2bApi";
 
+const altOf = (a?: { en?: string; zh?: string }) => a?.zh || a?.en || "";
+/** 系统自动下架写的原因代码（运营填的原因原样显示）。 */
+const SYSTEM_REASONS: Record<string, string> = { PRODUCT_BLOCKED: t("关联产品已封禁，系统自动下架") };
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 type Content = NonNullable<B2bListingSave["content"]>;
@@ -90,7 +94,7 @@ function initialValues(l?: B2bListing): FormValues {
       leadTime: bi(c.leadTime),
       documents: bi(c.documents),
     },
-    media: (l.media ?? []).map((m) => ({ objectKey: m.objectKey, alt: bi(m.alt) })),
+    media: (l.media ?? []).map((m) => ({ objectKey: m.objectKey ?? "", alt: bi(m.alt) })),
   };
 }
 
@@ -392,7 +396,7 @@ export function ListingEditor({ listingId, onClose, onSaved }: { listingId?: str
           }
         />
       )}
-      {status === "UNPUBLISHED" && cur?.unpublishReason && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message={t("下架原因：{{reason}}", { reason: cur.unpublishReason })} />}
+      {status === "UNPUBLISHED" && cur?.unpublishReason && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message={t("下架原因：{{reason}}", { reason: SYSTEM_REASONS[cur.unpublishReason] ?? cur.unpublishReason })} />}
       {listing.isError && !cur && <LoadError error={listing.error} onRetry={() => void listing.refetch()} />}
       {check.isError && !isNew && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message={t("发布判定加载失败，暂时不能发布")} action={<Button size="small" onClick={() => void check.refetch()}>{t("重试")}</Button>} />}
       {!loading && (
@@ -563,7 +567,11 @@ export function ListingEditor({ listingId, onClose, onSaved }: { listingId?: str
                     <div key={f.key} style={{ border: "1px solid var(--ant-color-border, #d9d9d9)", borderRadius: 6, padding: 12 }}>
                       <Space align="center" style={{ marginBottom: 8 }}>
                         <Typography.Text strong>{t("展示图 {{n}}", { n: i + 1 })}</Typography.Text>
-                        {key && previews[key] && <Image src={previews[key]} width={48} height={48} alt={t("展示图 {{n}}", { n: i + 1 })} />}
+                        <Thumb
+                          url={key ? (previews[key] ?? cur?.media?.find((m) => m.objectKey === key)?.url) : undefined}
+                          alt={altOf(form.getFieldValue(["media", f.name, "alt"])) || t("展示图 {{n}}", { n: i + 1 })}
+                          size={64}
+                        />
                         <code>{key}</code>
                       </Space>
                       <Form.Item name={[f.name, "objectKey"]} hidden>

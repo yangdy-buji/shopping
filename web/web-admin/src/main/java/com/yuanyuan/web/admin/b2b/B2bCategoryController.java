@@ -50,7 +50,9 @@ class B2bCategoryController {
     @GetMapping
     @RequirePermission(Permissions.B2B_LISTING)
     List<B2bCategory> list() {
-        return categories.list().stream().map(B2bCategory::of).toList();
+        return categories.list().stream()
+                .map(v -> B2bCategory.of(v, support::mediaUrl))
+                .toList();
     }
 
     @Operation(operationId = "b2bCreateCategory", summary = "新建 B2B 展示类目")
@@ -137,7 +139,7 @@ class B2bCategoryController {
     }
 
     private B2bCategory view(long id) {
-        return B2bCategory.of(categories.get(id));
+        return B2bCategory.of(categories.get(id), support::mediaUrl);
     }
 
     private static SaveB2bCategoryCommand command(Long id, B2bCategorySaveRequest req, long operator) {

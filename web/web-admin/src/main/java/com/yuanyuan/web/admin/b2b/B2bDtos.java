@@ -23,6 +23,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 /** B2B 后台接口的请求与响应（id 一律字符串；类名以 B2b 开头，避免与其他模块的 OpenAPI schema 重名）。 */
 final class B2bDtos {
@@ -62,12 +63,14 @@ final class B2bDtos {
             B2bBilingual name,
             B2bBilingual intro,
             String coverKey,
+            String coverUrl,
             B2bBilingual coverAlt,
             int sort,
             boolean enabled,
             List<String> categoryIds,
             Instant updatedAt) {
-        static B2bCategory of(B2bCategoryView v) {
+        /** @param urls 对象 key → 展示用公开地址（私有或空 key 返回 null）；只在读侧用，请求体不收地址 */
+        static B2bCategory of(B2bCategoryView v, UnaryOperator<String> urls) {
             return new B2bCategory(
                     String.valueOf(v.id()),
                     v.version(),
@@ -75,6 +78,7 @@ final class B2bDtos {
                     B2bBilingual.of(v.name()),
                     B2bBilingual.of(v.intro()),
                     v.coverKey(),
+                    urls.apply(v.coverKey()),
                     B2bBilingual.of(v.coverAlt()),
                     v.sort(),
                     v.enabled(),
@@ -203,6 +207,13 @@ final class B2bDtos {
         }
     }
 
+    /** 展示图的读侧：在 {@link B2bMedia} 之外带展示地址（url 只出不进）。 */
+    record B2bMediaView(String objectKey, B2bBilingual alt, String url) {
+        static B2bMediaView of(MediaItem m, UnaryOperator<String> urls) {
+            return new B2bMediaView(m.objectKey(), B2bBilingual.of(m.alt()), urls.apply(m.objectKey()));
+        }
+    }
+
     record B2bListing(
             String id,
             int version,
@@ -213,12 +224,12 @@ final class B2bDtos {
             String categoryId,
             int sort,
             B2bListingContent content,
-            List<B2bMedia> media,
+            List<B2bMediaView> media,
             String status,
             Instant firstPublishedAt,
             String unpublishReason,
             Instant updatedAt) {
-        static B2bListing of(B2bListingView v) {
+        static B2bListing of(B2bListingView v, UnaryOperator<String> urls) {
             return new B2bListing(
                     String.valueOf(v.id()),
                     v.version(),
@@ -229,7 +240,7 @@ final class B2bDtos {
                     String.valueOf(v.categoryId()),
                     v.sort(),
                     B2bListingContent.of(v.content()),
-                    v.media().stream().map(B2bMedia::of).toList(),
+                    v.media().stream().map(m -> B2bMediaView.of(m, urls)).toList(),
                     v.status().name(),
                     v.firstPublishedAt(),
                     v.unpublishReason(),

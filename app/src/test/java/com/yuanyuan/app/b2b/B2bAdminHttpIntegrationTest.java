@@ -387,6 +387,45 @@ class B2bAdminHttpIntegrationTest {
     }
 
     @Test
+    void readDtosCarryDisplayUrlsForImagesAndCoversButRequestsIgnoreThem() throws Exception {
+        // 类目封面：读侧带 coverUrl（公开地址 + key），请求体里的 coverUrl 被忽略
+        Map<String, Object> cat = category("u-" + uid(), "Urls", "地址");
+        cat.put("coverUrl", "https://evil.example/x.png");
+        JsonNode c = body(sales.send("POST", B2B + "/categories", json.writeValueAsString(cat)));
+        assertThat(c.get("coverUrl").asString()).endsWith(COVER).doesNotContain("evil.example");
+        String catId = c.get("id").asString();
+        assertThat(body(sales.get(B2B + "/categories")).findValues("coverUrl")).isNotEmpty();
+
+        long[] p = newProduct();
+        List<Map<String, Object>> media = new ArrayList<>(images(2));
+        media.set(
+                0,
+                Map.of(
+                        "objectKey",
+                        "product/2026/11/1.jpg",
+                        "alt",
+                        bi("Pin 1", "徽章 1"),
+                        "url",
+                        "https://evil.example/y.jpg"));
+        Map<String, Object> draft = listing(p, catId, "U-" + uid(), "u-" + uid(), content("Urls", "地址"), media);
+        JsonNode l = body(sales.send("POST", B2B + "/listings", json.writeValueAsString(draft)));
+        assertThat(l.get("media").get(0).get("url").asString())
+                .endsWith("product/2026/11/1.jpg")
+                .doesNotContain("evil.example");
+        assertThat(l.get("media").get(1).get("url").asString()).endsWith("product/2026/11/2.jpg");
+        String id = l.get("id").asString();
+        assertThat(body(sales.get(B2B + "/listings/" + id))
+                        .get("media")
+                        .get(0)
+                        .get("url")
+                        .asString())
+                .endsWith("product/2026/11/1.jpg");
+        JsonNode page = body(sales.get(B2B + "/listings?categoryId=" + catId));
+        assertThat(page.get("items").get(0).get("media").get(0).get("url").asString())
+                .endsWith("product/2026/11/1.jpg");
+    }
+
+    @Test
     void listingInputLimitsAreRejectedWith400() throws Exception {
         String catId = newCategory();
         long[] p = newProduct();

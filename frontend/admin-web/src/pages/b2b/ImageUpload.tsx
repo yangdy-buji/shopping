@@ -1,9 +1,12 @@
 import { errorMessage } from "@yuanyuan/api-client";
-import { App, Button, Image, Input, Space } from "antd";
+import { App, Button, Input, Space } from "antd";
 import { useRef, useState } from "react";
 import { t } from "../../i18n";
 import { b2bApi, type UploadTicket } from "./b2bApi";
+import { Thumb } from "./Thumb";
 
+/** 原生文件框只做视觉隐藏（不用 display:none / hidden，也不会被紧凑布局样式显出来）；由按钮触发，自身不进 Tab 顺序。 */
+const VISUALLY_HIDDEN = { position: "absolute", width: "1px", height: "1px", margin: "-1px", padding: 0, border: 0, overflow: "hidden", clip: "rect(0, 0, 0, 0)", whiteSpace: "nowrap" } as const;
 const MAX_BYTES = 10 * 1024 * 1024;
 const TYPES = ["image/jpeg", "image/png", "image/webp"];
 
@@ -39,7 +42,7 @@ export function UploadButton({ label, disabled, onUploaded }: { label: string; d
     }
   };
   return (
-    <>
+    <span style={{ position: "relative", display: "inline-block" }}>
       <Button loading={busy} disabled={disabled} onClick={() => ref.current?.click()}>
         {label}
       </Button>
@@ -47,7 +50,8 @@ export function UploadButton({ label, disabled, onUploaded }: { label: string; d
         ref={ref}
         type="file"
         accept="image/jpeg,image/png,image/webp"
-        hidden
+        tabIndex={-1}
+        style={VISUALLY_HIDDEN}
         data-testid="b2b-image-file"
         aria-label={label}
         onChange={(e) => {
@@ -56,13 +60,29 @@ export function UploadButton({ label, disabled, onUploaded }: { label: string; d
           e.target.value = "";
         }}
       />
-    </>
+    </span>
   );
 }
 
 /** 类目封面（Form.Item 受控组件）：值为对象 key，可直接填，也可上传。 */
-export function CoverInput({ value, onChange, label }: { value?: string; onChange?: (v: string) => void; label: string }) {
-  const [preview, setPreview] = useState<string>();
+export function CoverInput({
+  value,
+  onChange,
+  label,
+  alt,
+  savedKey,
+  savedUrl,
+}: {
+  value?: string;
+  onChange?: (v: string) => void;
+  label: string;
+  alt: string;
+  /** 已保存的封面 key 与读侧地址：值没变时显示它 */
+  savedKey?: string;
+  savedUrl?: string;
+}) {
+  const [previews, setPreviews] = useState<Record<string, string>>({});
+  const shown = value ? (previews[value] ?? (value === savedKey ? savedUrl : undefined)) : undefined;
   return (
     <Space.Compact style={{ width: "100%" }}>
       <Input aria-label={label} value={value} placeholder="public/…" onChange={(e) => onChange?.(e.target.value)} />
@@ -70,10 +90,10 @@ export function CoverInput({ value, onChange, label }: { value?: string; onChang
         label={t("上传封面")}
         onUploaded={(tk) => {
           onChange?.(tk.objectKey ?? "");
-          setPreview(tk.publicUrl);
+          if (tk.objectKey && tk.publicUrl) setPreviews((p) => ({ ...p, [tk.objectKey!]: tk.publicUrl! }));
         }}
       />
-      {preview ? <Image src={preview} width={32} height={32} preview={false} alt={t("封面预览")} /> : null}
+      {shown ? <Thumb url={shown} alt={alt} size={64} /> : null}
     </Space.Compact>
   );
 }

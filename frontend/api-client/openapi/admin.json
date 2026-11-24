@@ -25352,6 +25352,9 @@
           "coverKey": {
             "type": "string"
           },
+          "coverUrl": {
+            "type": "string"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -26046,7 +26049,7 @@
           "media": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/B2bMedia"
+              "$ref": "#/components/schemas/B2bMediaView"
             }
           },
           "productIds": {
@@ -26334,6 +26337,20 @@
         "required": [
           "objectKey"
         ]
+      },
+      "B2bMediaView": {
+        "type": "object",
+        "properties": {
+          "alt": {
+            "$ref": "#/components/schemas/B2bBilingual"
+          },
+          "objectKey": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
       },
       "B2bPublishRequested": {
         "type": "object",
