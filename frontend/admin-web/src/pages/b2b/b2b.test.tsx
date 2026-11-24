@@ -586,3 +586,66 @@ describe("评审修复轮 1", () => {
     await waitFor(() => expect(calls.some((c) => c.path.includes("/publish/runs") && c.path.includes("size=40"))).toBe(true));
   });
 });
+
+describe("评审修复轮 2", () => {
+  it("类目新鲜载入失败：不显示空表单，保存置灰，不会变成新建", async () => {
+    let fail = false;
+    stubFetch((m, p) => {
+      if (p === "/api/admin/v1/session") return { body: { staffId: "2", permissions: SALES } };
+      if (p === `${B}/categories` && m === "GET") return fail ? boom500 : { body: [category] };
+      return undefined;
+    });
+    renderPage(<B2bCategoriesPage />);
+    const edit = await screen.findByRole("button", { name: /编辑 drinkware/ });
+    fail = true;
+    fireEvent.click(edit);
+    expect((await screen.findAllByText("加载失败")).length).toBeGreaterThan(0);
+    expect(screen.queryByLabelText("名称（中文）")).toBeNull();
+    const save = screen.getByRole("button", { name: /保\s*存$/ }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.click(save);
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
+  it("类目已不在列表里：提示不存在而不是一直转圈", async () => {
+    let gone = false;
+    stubFetch((m, p) => {
+      if (p === "/api/admin/v1/session") return { body: { staffId: "2", permissions: SALES } };
+      if (p === `${B}/categories` && m === "GET") return { body: gone ? [] : [category] };
+      return undefined;
+    });
+    renderPage(<B2bCategoriesPage />);
+    const edit = await screen.findByRole("button", { name: /编辑 drinkware/ });
+    gone = true;
+    fireEvent.click(edit);
+    expect(await screen.findByText("这个类目已不存在，请关闭后刷新列表")).toBeTruthy();
+    expect(screen.queryByLabelText("名称（中文）")).toBeNull();
+  });
+
+  it("知识库文章载入失败：不显示空表单，保存置灰", async () => {
+    const article = { id: "1", code: "faq-1", category: "FAQ", sort: 0, enabled: true, version: 1, published: null, latest: { id: "2", versionNo: 1, title: { en: "Q", zh: "问" }, body: { en: "A", zh: "答" }, status: "DRAFT" } };
+    stubFetch((_m, p) => {
+      if (p === "/api/admin/v1/session") return { body: { staffId: "2", permissions: LEAD } };
+      if (p === `${B}/kb/1`) return boom500;
+      if (p.startsWith(`${B}/kb`)) return { body: [article] };
+      return undefined;
+    });
+    renderPage(<KbPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /编辑 faq-1/ }));
+    expect((await screen.findAllByText("加载失败")).length).toBeGreaterThan(0);
+    expect(screen.queryByLabelText("标题（中文）")).toBeNull();
+    expect((screen.getByRole("button", { name: /保存草稿/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("发布记录到 100 条（后端上限）后不再显示加载更多", async () => {
+    stubFetch((_m, p) => {
+      if (p === "/api/admin/v1/session") return { body: { staffId: "2", permissions: LEAD } };
+      if (p.startsWith(`${B}/publish/status`)) return { body: publishStatus() };
+      if (p.startsWith(`${B}/publish/runs`)) return { body: { items: Array.from({ length: 100 }, (_, i) => run({ id: String(i), catalogVersion: null, status: "SKIPPED" })), total: 130, page: 1, size: 100 } };
+      return undefined;
+    });
+    renderPage(<PublishPage />);
+    await screen.findAllByText("无改动");
+    expect(screen.queryByRole("button", { name: /加载更多/ })).toBeNull();
+  });
+});

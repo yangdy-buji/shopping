@@ -304,5 +304,6 @@
   "有未保存的修改，先保存才能发布": "You have unsaved changes. Save before publishing.",
   "有未保存的修改，确定放弃？": "You have unsaved changes. Discard them?",
   "继续编辑": "Keep editing",
-  "网络或服务异常，请重试": "Network or service error. Please try again."
+  "网络或服务异常，请重试": "Network or service error. Please try again.",
+  "这个类目已不存在，请关闭后刷新列表": "This category no longer exists. Close this and refresh the list."
 }

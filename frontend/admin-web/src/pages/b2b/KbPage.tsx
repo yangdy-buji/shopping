@@ -35,7 +35,7 @@ function KbDrawer({ id, canWrite, onClose }: { id?: string; canWrite: boolean; o
   // 表单只用新鲜载入的数据做初值（不用缓存）；之后后台刷新不替换表单里的输入
   const q = useQuery({ queryKey: ["b2b-kb-article", articleId], queryFn: () => b2bApi.kbGet(articleId!), enabled: !!articleId, staleTime: 0, gcTime: 0 });
   const a = q.data;
-  const loading = !!articleId && !(a && q.isFetchedAfterMount) && !q.isError;
+  const loading = !!articleId && !(a && q.isFetchedAfterMount);
   const close = useCloseGuard(dirty, onClose);
   const start = a?.latest ?? a?.published;
 

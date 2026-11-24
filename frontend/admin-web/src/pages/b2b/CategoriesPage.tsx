@@ -60,7 +60,8 @@ function CategoryDrawer({ categoryId, onClose }: { categoryId?: string; onClose:
   const found = fresh.data?.find((c) => c.id === categoryId);
   if (!snap && found && fresh.isFetchedAfterMount) setSnap(found);
   const category = snap;
-  const loading = !!categoryId && !snap && !fresh.isError;
+  const loading = !!categoryId && !snap;
+  const missing = !!categoryId && !snap && fresh.isFetchedAfterMount && !fresh.isError && !found;
   const close = useCloseGuard(dirty, onClose);
   const backend = useQuery({ queryKey: ["catalog-categories"], queryFn: catalogApi.categories, enabled: perms.canPickProduct, retry: false });
   const leaves = flatLeaves(backend.data);
@@ -80,8 +81,9 @@ function CategoryDrawer({ categoryId, onClose }: { categoryId?: string; onClose:
     };
     setBusy(true);
     try {
-      await (category
-        ? attempt(`update-${category.id}`, body, (key) => b2bApi.updateCategory(category.id!, body, key))
+      // 新建还是更新只看有没有 categoryId，不看数据是否载入成功
+      await (categoryId
+        ? attempt(`update-${categoryId}`, body, (key) => b2bApi.updateCategory(categoryId, body, key))
         : attempt("create", body, (key) => b2bApi.createCategory(body, key)));
       message.success(t("已保存"));
       await qc.invalidateQueries({ queryKey: ["b2b-categories"] });
@@ -135,6 +137,7 @@ function CategoryDrawer({ categoryId, onClose }: { categoryId?: string; onClose:
           }
         />
       )}
+      {missing && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message={t("这个类目已不存在，请关闭后刷新列表")} />}
       {fresh.isError && !category && <LoadError error={fresh.error} onRetry={() => void fresh.refetch()} />}
       {!loading && (
       <Form<Values>

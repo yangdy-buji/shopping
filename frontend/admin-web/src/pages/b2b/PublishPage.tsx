@@ -10,6 +10,8 @@ import { FAIL_CODE, RUN_TRIGGER, b2bApi, retryable, runStatusText, time, useAtte
 /** 状态与计划每 15 秒刷新一次；react-query 默认在页面隐藏时暂停轮询，离开页面（卸载）即停。 */
 const POLL_MS = 15_000;
 const PAGE = 20;
+/** 后端单页上限 100：到了就不再加载更多（更早的记录在发布记录里查不到，回滚只能选最近的）。 */
+const MAX_RUNS = 100;
 
 const STATE_COLOR: Record<string, string> = { BUILDING: "processing", WAITING_LIVE: "processing", LIVE: "success", FAILED: "error", SKIPPED: "default" };
 
@@ -177,8 +179,8 @@ export function PublishPage() {
               },
             ]}
           />
-          {(runs.data?.total ?? 0) > rows.length && (
-            <Button style={{ marginTop: 8 }} onClick={() => setRunsSize((n) => n + PAGE)}>
+          {(runs.data?.total ?? 0) > rows.length && rows.length < MAX_RUNS && (
+            <Button style={{ marginTop: 8 }} onClick={() => setRunsSize((n) => Math.min(MAX_RUNS, n + PAGE))}>
               {t("加载更多")}
             </Button>
           )}
