@@ -84,6 +84,16 @@ x-backend: &backend
     MAIL_STARTTLS: ${MAIL_STARTTLS:-false}
     MAIL_FROM: ${MAIL_FROM:-VS Mall <no-reply@yuanyuan.local>}
     MAIL_MARKETING_FROM: ${MAIL_MARKETING_FROM:-}
+    # B2B 贸易站发信（b2b-#20）：缺省 smtp-b2b-shared（上面 MAIL_* 的服务器与凭证，发件人 VoyageSeek）；用独立服务器时设 B2B_MAIL_CONNECTION=smtp-b2b，
+    # 主机、用户名、口令只取 B2B_MAIL_*，配不齐或配了主机没选连接时应用启动失败。有缺省的项不能写成空串：空串会盖掉应用里的缺省
+    B2B_MAIL_CONNECTION: ${B2B_MAIL_CONNECTION:-smtp-b2b-shared}
+    B2B_MAIL_HOST: ${B2B_MAIL_HOST:-}
+    B2B_MAIL_PORT: ${B2B_MAIL_PORT:-587}
+    B2B_MAIL_USERNAME: ${B2B_MAIL_USERNAME:-}
+    B2B_MAIL_PASSWORD: ${B2B_MAIL_PASSWORD:-}
+    B2B_MAIL_SMTP_AUTH: ${B2B_MAIL_SMTP_AUTH:-true}
+    B2B_MAIL_STARTTLS: ${B2B_MAIL_STARTTLS:-true}
+    B2B_MAIL_FROM: ${B2B_MAIL_FROM:-VoyageSeek <no-reply@voyageseekllc.com>}
     ADDRESS_VERIFIER: ${ADDRESS_VERIFIER:-stub}
     # 对象存储：后端经内部地址访问 MinIO；预签名用浏览器可达的本机端口（签名包含 host）
     S3_ENDPOINT: http://minio:9000

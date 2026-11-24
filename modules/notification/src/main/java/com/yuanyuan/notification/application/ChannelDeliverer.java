@@ -24,7 +24,8 @@ interface ChannelDeliverer {
      * @param address 收件地址明文（只用于本次投递）；站内信不使用
      * @param category 模板类别（TRANSACTIONAL / MARKETING / OPS），站内信落库
      * @param link 站内跳转路径（模板变量 link），站内信落库
-     * @param headers 附加邮件头（List-Unsubscribe 等），外部渠道使用
+     * @param headers 附加邮件头（List-Unsubscribe、Reply-To 等），外部渠道使用
+     * @param bizIdentity 业务身份（决定发信连接），为空用站点身份；站内信不使用
      */
     record Delivery(
             MessageChannel channel,
@@ -36,7 +37,8 @@ interface ChannelDeliverer {
             String body,
             String category,
             String link,
-            java.util.Map<String, String> headers) {
+            java.util.Map<String, String> headers,
+            String bizIdentity) {
 
         public Delivery(
                 MessageChannel channel,
@@ -58,7 +60,8 @@ interface ChannelDeliverer {
                     body,
                     category,
                     link,
-                    java.util.Map.of());
+                    java.util.Map.of(),
+                    null);
         }
 
         public Delivery(
@@ -79,7 +82,8 @@ interface ChannelDeliverer {
                     body,
                     null,
                     null,
-                    java.util.Map.of());
+                    java.util.Map.of(),
+                    null);
         }
 
         @Override

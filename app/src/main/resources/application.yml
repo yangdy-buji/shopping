@@ -301,6 +301,14 @@ shop:
             settings:
               claude:
                 connection: anthropic-main
+      # B2B 发信（步 2，b2b-#20）：VoyageSeek 的邮件用自己的连接与发件人；2b 树不继承 2c，没有绑定消息能力的身份发信直接失败，不会落到零售的 smtp-main
+      "[self.voyageseek.2b]":
+        capabilities:
+          messaging:
+            providers: [smtp]
+            settings:
+              smtp:
+                connection: ${B2B_MAIL_CONNECTION:smtp-b2b-shared}
       "[vsmall.2c]":
         capabilities:
           # 支付（平台 SPI 计划 M5）：身份允许的提供方与各自的收款连接；provider_route 只在允许的范围内选（M5-2）
@@ -422,6 +430,39 @@ shop:
           write-timeout-ms: ${spring.mail.properties.mail.smtp.writetimeout}
           from: ${shop.messaging.email.from}
           marketing-from: ${shop.messaging.email.marketing-from:}
+      # B2B 贸易站发信的两个连接（b2b-#20），由 B2B_MAIL_CONNECTION 选（缺省 smtp-b2b-shared），启动时校验（channel-messaging 的 B2bMailConnectionCheck）：
+      #   smtp-b2b        独立的服务器与账号：只取 B2B_MAIL_*，绝不回落到 MAIL_*——否则漏配口令时会把零售的 SMTP 凭证发给另一台主机
+      #   smtp-b2b-shared 零售同一台服务器与凭证（dev / staging 的 Mailpit），只有发件人是 VoyageSeek
+      smtp-b2b:
+        provider: smtp
+        environment: ${MAIL_ENVIRONMENT:SANDBOX}
+        credentials:
+          password: env:B2B_MAIL_PASSWORD
+        settings:
+          host: ${B2B_MAIL_HOST:}
+          port: ${B2B_MAIL_PORT:587}
+          username: ${B2B_MAIL_USERNAME:}
+          auth: ${B2B_MAIL_SMTP_AUTH:true}
+          starttls: ${B2B_MAIL_STARTTLS:true}
+          connect-timeout-ms: ${spring.mail.properties.mail.smtp.connectiontimeout}
+          read-timeout-ms: ${spring.mail.properties.mail.smtp.timeout}
+          write-timeout-ms: ${spring.mail.properties.mail.smtp.writetimeout}
+          from: "${B2B_MAIL_FROM:VoyageSeek <no-reply@voyageseekllc.com>}"
+      smtp-b2b-shared:
+        provider: smtp
+        environment: ${MAIL_ENVIRONMENT:SANDBOX}
+        credentials:
+          password: env:spring.mail.password
+        settings:
+          host: ${spring.mail.host}
+          port: ${spring.mail.port}
+          username: ${spring.mail.username:}
+          auth: ${spring.mail.properties.mail.smtp.auth}
+          starttls: ${spring.mail.properties.mail.smtp.starttls.enable}
+          connect-timeout-ms: ${spring.mail.properties.mail.smtp.connectiontimeout}
+          read-timeout-ms: ${spring.mail.properties.mail.smtp.timeout}
+          write-timeout-ms: ${spring.mail.properties.mail.smtp.writetimeout}
+          from: "${B2B_MAIL_FROM:VoyageSeek <no-reply@voyageseekllc.com>}"
       # EasyPost（M3）：与 shop.channel.easypost.* 同源——凭证引用读同一属性（EASYPOST_API_KEY / EASYPOST_WEBHOOK_SECRET），参数用占位符引用；
       # 切换到真实测试 key 时改的仍是 EASYPOST_BASE_URL 与两个密钥（docs/runbook/easypost-test-mode.md）
       easypost-main:

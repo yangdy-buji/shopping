@@ -3,6 +3,7 @@ package com.yuanyuan.notification.application;
 import com.yuanyuan.channel.messaging.api.MessageChannel;
 import com.yuanyuan.common.crypto.SecretCipher;
 import com.yuanyuan.notification.api.NotificationSendApi.SendNowCommand;
+import com.yuanyuan.notification.api.NotificationSendApi.SendOptions;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -10,6 +11,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,6 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <ul>
  *   <li>验证码（{@code AUTH_OTP}）不重投：10 分钟过期，晚到没有意义，保持 FAILED + 503，买家重新获取。弃购提醒有自己的扫表任务。
+ *       B2B 登录链接（{@code B2B_LOGIN_LINK}）同样不重投：令牌 30 分钟有效，采购商重新获取（b2b-#20）。
  *   <li>隐私回执（{@code PRIVACY_*}、{@code ACCOUNT_CLOSED}）优先：先重投、尝试 {@value #PRIORITY_MAX_ATTEMPTS} 次（约 23 小时）、载荷存 26 小时，
  *       权利请求的回执有法定时限，覆盖一整天的渠道故障。其余 {@link NotificationSendService#MAX_ATTEMPTS} 次（约 3 小时），载荷存 6 小时。
  *   <li>存载荷失败（数据密钥未配置等）不影响发送：退回只试一次。
@@ -36,7 +39,7 @@ class SyncRetryPayloads {
     private static final Logger log = LoggerFactory.getLogger(SyncRetryPayloads.class);
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    static final Set<String> NOT_RETRIED = Set.of("AUTH_OTP", AbandonedCartService.TEMPLATE);
+    static final Set<String> NOT_RETRIED = Set.of("AUTH_OTP", "B2B_LOGIN_LINK", AbandonedCartService.TEMPLATE);
     static final int PRIORITY_MAX_ATTEMPTS = 28;
     static final Duration TTL = Duration.ofHours(6);
     static final Duration PRIORITY_TTL = Duration.ofHours(26);
@@ -78,9 +81,15 @@ class SyncRetryPayloads {
      * @return 是否已有载荷可供重投；失败只记日志
      */
     boolean save(SendNowCommand cmd) {
+        return save(cmd, SendOptions.NONE);
+    }
+
+    /** 同 {@link #save(SendNowCommand)}，发送选项（身份、语言、回信地址）一起进密文，重投与首发相同（b2b-#20）。 */
+    boolean save(SendNowCommand cmd, SendOptions options) {
         try {
             LocalDateTime now = now();
-            byte[] cipherText = cipher.encrypt(JSON.writeValueAsBytes(new Plain(cmd.address(), cmd.variables())));
+            byte[] cipherText =
+                    cipher.encrypt(JSON.writeValueAsBytes(new Plain(cmd.address(), cmd.variables(), options)));
             boolean priority = priority(cmd.templateCode());
             jdbc.sql("""
                             INSERT IGNORE INTO notification_retry_payload
@@ -196,10 +205,21 @@ class SyncRetryPayloads {
 
     /** 解密还原发送命令。 */
     SendNowCommand open(Stored s) {
-        Plain p = JSON.readValue(
-                new String(cipher.decrypt(s.payloadCipher()), StandardCharsets.UTF_8), new TypeReference<Plain>() {});
+        Plain p = decrypt(s);
         return new SendNowCommand(
                 s.eventId(), s.templateCode(), s.channel(), s.recipientType(), s.recipientId(), p.address, p.variables);
+    }
+
+    /** 载荷里的发送选项；没有（零售邮件、b2b-#20 之前写入的载荷）为空。 */
+    Optional<SendOptions> options(Stored s) {
+        Plain p = decrypt(s);
+        SendOptions o = new SendOptions(p.bizIdentity, p.locale, p.replyTo);
+        return SendOptions.NONE.equals(o) ? Optional.empty() : Optional.of(o);
+    }
+
+    private Plain decrypt(Stored s) {
+        return JSON.readValue(
+                new String(cipher.decrypt(s.payloadCipher()), StandardCharsets.UTF_8), new TypeReference<Plain>() {});
     }
 
     /** 让这一轮的处理先占一个租约：进程在发送途中退出时，下一轮不会马上重复处理。 */
@@ -251,12 +271,22 @@ class SyncRetryPayloads {
     static final class Plain {
         public String address;
         public Map<String, String> variables;
+        public String bizIdentity;
+        public String locale;
+        public String replyTo;
 
         Plain() {}
 
         Plain(String address, Map<String, String> variables) {
             this.address = address;
             this.variables = variables;
+        }
+
+        Plain(String address, Map<String, String> variables, SendOptions options) {
+            this(address, variables);
+            this.bizIdentity = options.bizIdentity();
+            this.locale = options.locale();
+            this.replyTo = options.replyTo();
         }
     }
 }

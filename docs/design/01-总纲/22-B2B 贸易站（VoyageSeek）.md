@@ -263,7 +263,7 @@ AI **没有任何写工具**：建商机、转人工、改资料都由代码按�
 - 错误码前缀 `B2B_`、`CHAT_`，文案走资源 key，按 `Accept-Language` 出中英文。
 - 事件（shop-events）：`events.b2b.InquirySubmitted`、`OpportunityCreated`、`OpportunityStatusChanged`、`QuoteSent`、`ListingPublished`；`events.chat.ChatSessionClosed`、`ChatHandoffRequested`、`ChatSummaryReady`。事件不带联系方式与正文。
 - 邮件模板（en、zh）：询盘确认、登录链接、报价已发送、坐席回复而买家已离线；内部：新商机、跟进到期、留言待处理。发件域 voyageseekllc.com，回信到 partners@。
-- 发信改造（共用代码）：`SendNowCommand` 追加可选 `bizCode`、`locale`、`replyTo`，收件人类型加 `B2B_CONTACT`（只用直接地址，不按 userId 解析，避免与买家 id 撞号）；`MessagingSpiAdapter` 按 `bizCode` 选身份与连接，缺省仍为 `vsmall.2c`，`self.voyageseek.2b` 绑定单独的发信连接与 from。B2B 与零售同机时互不影响。
+- 发信改造（共用代码，b2b-#20）：`NotificationSendApi.sendNow / sendForEvent` 增加带 `SendOptions(bizIdentity, locale, replyTo)` 的重载（`SendNowCommand` 不变），收件人类型加 `B2B_CONTACT`（只用直接地址，不按 userId 解析，避免与买家 id 撞号）；`MessagingSpiAdapter` 按业务身份选连接，缺省仍为 `vsmall.2c`，`self.voyageseek.2b` 绑定单独的发信连接与 from：`B2B_MAIL_CONNECTION` 选 `smtp-b2b`（独立服务器，只取 `B2B_MAIL_*`）或缺省的 `smtp-b2b-shared`（零售服务器与凭证），半配时启动失败；指定的身份没有自己的消息连接时发信失败，不落到零售连接。B2B 与零售同机时互不影响。
 - 埋点：询盘开始 / 成功、会话、AI 解决率、转人工率、首次响应时长、商机漏斗，进后台报表，不接第三方分析。
 
 ## 9. 站点（voyageseek 仓库）

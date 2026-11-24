@@ -5,12 +5,14 @@ import com.yuanyuan.channel.messaging.api.MessageChannel;
 import com.yuanyuan.channel.messaging.api.MessageDispatcher;
 import com.yuanyuan.spi.runtime.EffectiveConfig;
 import com.yuanyuan.spi.runtime.SpiInvoker;
+import com.yuanyuan.spi.runtime.config.SpiConnections;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
@@ -42,7 +44,9 @@ class MessagingConfiguration {
             ObjectProvider<ChannelProvider> beans,
             Environment env,
             ObjectProvider<MeterRegistry> meters,
-            ObjectProvider<SpiInvoker> spi) {
+            ObjectProvider<SpiInvoker> spi,
+            ObjectProvider<SpiConnections> connections) {
+        B2bMailConnectionCheck.verify(env);
         // 迁移后生产里没有 ChannelProvider bean（只有测试替身），空集合不能直接按 List 注入
         List<ChannelProvider> providers = beans.orderedStream().toList();
         Map<MessageChannel, String> routes = new EnumMap<>(MessageChannel.class);
@@ -66,7 +70,9 @@ class MessagingConfiguration {
                         + " but no ChannelProvider bean has this code and it is not bound under " + BINDING_PATH
                         + " along the identity chain of " + site + " (bound: " + bound + ")");
             }
-            all.add(new MessagingSpiAdapter(invoker, channel, code, site));
+            SpiConnections registered = connections.getIfAvailable();
+            all.add(new MessagingSpiAdapter(
+                    invoker, channel, code, site, id -> registered == null ? Optional.empty() : registered.find(id)));
         });
         return new RoutingMessageDispatcher(all, routes, meters.getIfAvailable());
     }

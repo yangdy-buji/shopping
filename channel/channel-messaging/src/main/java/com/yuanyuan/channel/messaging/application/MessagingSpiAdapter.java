@@ -7,13 +7,21 @@ import com.yuanyuan.channel.messaging.api.MessagingError;
 import com.yuanyuan.channel.messaging.api.OutboundMessage;
 import com.yuanyuan.channel.messaging.api.SendReceipt;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.spi.BizContext;
+import com.yuanyuan.spi.BizIdentity;
 import com.yuanyuan.spi.SpiException;
 import com.yuanyuan.spi.messaging.EmailMessage;
 import com.yuanyuan.spi.messaging.MessagingProvider;
 import com.yuanyuan.spi.messaging.SendOutcome;
 import com.yuanyuan.spi.messaging.SmsMessage;
+import com.yuanyuan.spi.runtime.EffectiveConfig;
 import com.yuanyuan.spi.runtime.SpiInvoker;
+import com.yuanyuan.spi.runtime.config.ConnectionSettings;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -22,9 +30,11 @@ import org.slf4j.LoggerFactory;
  * 调用接入包（契约 {@link MessagingProvider}），负责平台 DTO 与契约模型互转、把结果翻译回迁移前的约定。
  *
  * <ul>
- *   <li>业务身份：{@link OutboundMessage} 不带身份（M1-3；A7 构造器守护不允许给 api 的 record 加 bizCode 又保留旧构造器），一律用站点身份
- *       {@code shop.biz.site-identity}（缺省 {@code vsmall.2c}）；按 code 定向调用（{@code byCode}，code 即路由 {@code shop.messaging.routes.<渠道>}），
- *       连接取身份链上 {@code capabilities.messaging.settings.<code>.connection}（一期 {@code smtp-main}）
+ *   <li>业务身份：{@link OutboundMessage#bizIdentity()} 为空用站点身份 {@code shop.biz.site-identity}（缺省 {@code vsmall.2c}）；按 code 定向调用
+ *       （{@code byCode}，code 即路由 {@code shop.messaging.routes.<渠道>}），连接取身份链上 {@code capabilities.messaging.settings.<code>.connection}
+ *       （零售 {@code smtp-main}，{@code self.voyageseek.2b} 为 {@code smtp-b2b-shared} 或 {@code smtp-b2b}）
+ *   <li>消息指定的身份必须在自己的身份链上绑定了这个提供方与已登记的连接，邮件还要有发件人（{@code from} 为空时接入包会用 VS Mall 的缺省发件人），否则终态失败 {@code CHANNEL_MESSAGING_NO_PROVIDER}（b2b-#20）：{@code byCode}
+ *       不看绑定，没有连接配置时会落到默认连接 {@code smtp-main}，那样 B2B 邮件会用零售的发件人悄悄发出去
  *   <li>{@link SendOutcome.Accepted} → {@link SendReceipt}（provider = code，与迁移前写入发送日志的 provider 相同）
  *   <li>{@link SendOutcome.Rejected} → {@code BizException(CHANNEL_EMAIL_REJECTED)}，不带原因（调用方记 FAILED 终态）
  *   <li>任何 {@link SpiException}（临时故障、限流、鉴权失败、超时、包不可用或被停用、熔断……）→ {@link ChannelTemporaryException}
@@ -43,8 +53,19 @@ final class MessagingSpiAdapter implements ChannelProvider {
     private final MessageChannel channel;
     private final String code;
     private final String siteIdentity;
+    private final Function<String, Optional<ConnectionSettings>> connections;
 
     MessagingSpiAdapter(SpiInvoker invoker, MessageChannel channel, String code, String siteIdentity) {
+        this(invoker, channel, code, siteIdentity, id -> Optional.empty());
+    }
+
+    /** @param connections 按 id 取登记的连接（只用来核对指定身份的连接，凭证不在其中） */
+    MessagingSpiAdapter(
+            SpiInvoker invoker,
+            MessageChannel channel,
+            String code,
+            String siteIdentity,
+            Function<String, Optional<ConnectionSettings>> connections) {
         if (channel == MessageChannel.INBOX) {
             throw new IllegalArgumentException("INBOX is delivered by notification, not by a messaging package");
         }
@@ -52,6 +73,7 @@ final class MessagingSpiAdapter implements ChannelProvider {
         this.channel = channel;
         this.code = code;
         this.siteIdentity = siteIdentity;
+        this.connections = connections;
     }
 
     @Override
@@ -72,9 +94,13 @@ final class MessagingSpiAdapter implements ChannelProvider {
 
     @Override
     public SendReceipt send(OutboundMessage message) {
+        String identity = message.bizIdentity() == null ? siteIdentity : message.bizIdentity();
+        if (message.bizIdentity() != null) {
+            requireBound(identity);
+        }
         SendOutcome outcome;
         try {
-            outcome = invoker.provider(MessagingProvider.class, BizContext.of(siteIdentity))
+            outcome = invoker.provider(MessagingProvider.class, BizContext.of(identity))
                     .byCode(code)
                     .call((p, ctx) -> channel == MessageChannel.EMAIL
                             ? p.email()
@@ -96,6 +122,33 @@ final class MessagingSpiAdapter implements ChannelProvider {
                         MessagingError.CHANNEL_EMAIL_REJECTED, MessagingError.CHANNEL_EMAIL_REJECTED.defaultMessage());
             }
         };
+    }
+
+    /** 指定的身份没有绑定（含编码不合法）：配置或调用方错误，重试无意义，抛业务异常，由调用方记 FAILED。 */
+    private void requireBound(String identity) {
+        if (BizIdentity.isValid(identity) && usable(identity)) {
+            return;
+        }
+        log.error("no messaging connection bound: identity={} provider={}", identity, code);
+        throw new BizException(
+                MessagingError.CHANNEL_MESSAGING_NO_PROVIDER,
+                MessageText.variant(MessagingError.CHANNEL_MESSAGING_NO_PROVIDER, "channel", channel.key()));
+    }
+
+    private boolean usable(String identity) {
+        if (!MessagingConfiguration.boundCodes(invoker, identity).contains(code)) {
+            return false;
+        }
+        String prefix = "capabilities.messaging.settings." + code + ".";
+        Map<String, String> settings = invoker.effectiveConfig(identity).stream()
+                .filter(e -> e.path().startsWith(prefix))
+                .collect(Collectors.toMap(e -> e.path().substring(prefix.length()), EffectiveConfig.Entry::value));
+        // 身份上的参数覆盖连接的（与运行时相同）
+        return Optional.ofNullable(settings.get("connection"))
+                .flatMap(connections)
+                .map(c -> settings.getOrDefault("from", c.settings().getOrDefault("from", "")))
+                .filter(from -> channel != MessageChannel.EMAIL || !from.isBlank())
+                .isPresent();
     }
 
     static EmailMessage toEmail(OutboundMessage m) {
