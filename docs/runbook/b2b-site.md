@@ -124,7 +124,7 @@ scripts/deploy-prod.sh --profile b2b --sha <完整 sha>  # 部署；--rollback �
 - 预检最后核对**渲染后的 compose 配置**：出现任何 `*-mock` 服务、`mailpit`、`-mock` 或 `localhost:121xx` 地址即拒绝部署（`COMPOSE_FILE` 里多叠一个文件、环境变量覆盖都会被发现）。默认档不做这项检查，输出与改动前逐字相同。
 - 密钥写在 `prod.secrets`：`B2B_SITE_S3_ENDPOINT`、`B2B_SITE_S3_ACCESS_KEY`、`B2B_SITE_S3_SECRET_KEY`（正式环境另建令牌，不与 staging 共用）、`SITE_DEPLOY_HOOK_VOYAGESEEK`（Pages 生产分支 hook）。Pages 生产环境变量 `SNAPSHOT_PREFIX=prod/` 与只读令牌同时配。
 - 零售上线：去掉 `--profile b2b`，换回 `prod.env`，补齐 Stripe / EasyPost 密钥，同一主机同一数据库，零售任务无需补跑。**先把 `prod-b2b.env` 里的 `B2B_SITE_S3_PREFIX`、`B2B_SITE_S3_BUCKET`、`B2B_SITE_S3_REGION`、`B2B_SITE_URL` 四行带到 `prod.env`**：`prod.env` 现在没有它们，端点来自 secrets 而前缀为空会启动失败。
-- **网关与冒烟（步骤 2–4 任务 4）**：网关模板仍渲染全部主机名（www / open / hooks / static / go 也会在网关上响应；对外靠 Cloudflare 不建这些记录，B2B 档只建 admin / b2b-api / media）。新增 `b2b-api.{base}` 虚拟主机：只放 `/api/b2b/`（其余 404）、`/healthz`，请求体 12m，聊天事件流关闭缓冲且读超时 900s；`X-Edge-Key` 与 `X-Edge-Client-IP` 只在该主机透传，其他主机与旧端口一律清空。B2B 档的 `wait_healthz` 走 b2b-api 的 `/healthz`，`smoke` 改为只读检查 admin 首页 200、b2b-api 就绪 200、b2b-api 根路径 404、无边缘密钥访问 `/api/b2b/` 为 404（503 表示后端没读到密钥），不用 www。本机网关回归：`scripts/ops/gateway-domain-check.sh`（含 b2b-api 的 22 项检查，2026-11-24 全过）。
+- **网关与冒烟（步骤 2–4 任务 4）**：网关模板仍渲染全部主机名（www / open / hooks / static / go 也会在网关上响应；对外靠 Cloudflare 不建这些记录，B2B 档只建 admin / b2b-api / media）。新增 `b2b-api.{base}` 虚拟主机：只放 `/api/b2b/`（其余 404）、`/healthz`，请求体 12m，聊天事件流关闭缓冲且读超时 900s；`X-Edge-Key` 与 `X-Edge-Client-IP` 只在该主机透传，其他主机与旧端口一律清空。B2B 档的 `wait_healthz` 走 b2b-api 的 `/healthz`，`smoke` 改为只读检查 admin 首页 200、b2b-api 就绪 200、b2b-api 根路径 404、无边缘密钥访问 `/api/b2b/` 为 404（503 表示后端没读到密钥），不用 www。本机网关回归：`scripts/ops/gateway-domain-check.sh`（新增 b2b-api 与边缘头检查，全量 145 项，2026-11-24 全过）。
 
 ## 空密钥启动与空跑任务（2026-11-24 实测，T12）
 
