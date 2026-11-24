@@ -102,6 +102,14 @@ def check_b2b(secrets, env_overrides=""):
     return run_check(B2B_ENV, secrets, ["--profile", "b2b"], env_overrides)
 
 
+def make_cert(directory, hosts):
+    """自签证书，SAN 只含 hosts；LibreSSL 不支持 -addext 时返回 False。"""
+    r = subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "90", "-subj", "/CN=test",
+                        "-addext", "subjectAltName=" + ",".join("DNS:" + h for h in hosts),
+                        "-keyout", f"{directory}/privkey.pem", "-out", f"{directory}/fullchain.pem"], capture_output=True, text=True, check=False)
+    return r.returncode == 0
+
+
 class B2bProfileTest(unittest.TestCase):
     def test_passes_without_stripe_and_easypost(self):
         rc, out, err = check_b2b(B2B_OK)
@@ -149,6 +157,24 @@ class B2bProfileTest(unittest.TestCase):
         self.assertEqual(rc, 3)
         self.assertIn("fake-mock", err)
 
+    def test_certificate_only_needs_admin_and_media(self):
+        with tempfile.TemporaryDirectory(prefix="b2b-cert-") as d:
+            if not make_cert(d, ["admin.vsmall.cc", "media.vsmall.cc"]):
+                self.skipTest("openssl 不支持 -addext")
+            if "-checkhost" not in subprocess.run(["openssl", "x509", "-help"], capture_output=True, text=True).stderr:
+                self.skipTest("openssl 不支持 -checkhost")
+            over = f"GATEWAY_TLS_DIR={d}\nGATEWAY_TLS_OFFLOAD=0\n"
+            rc, out, err = check_b2b(B2B_OK, over)
+            self.assertEqual(rc, 0, out + err)
+            rc, _, err = run_check("deploy/env/prod.env", COMMON + LIVE_RETAIL, [], over)
+            self.assertEqual(rc, 3)  # 默认档仍要求覆盖全部主机名
+            self.assertIn("证书不包含主机名 www.vsmall.cc", err)
+
+    def test_localhost_mock_port_in_rendered_config_fails(self):
+        rc, _, err = check_b2b(B2B_OK, "AYRSHARE_CONNECT_URL=http://localhost:12118/connect\n")
+        self.assertEqual(rc, 3)
+        self.assertIn("localhost:12118", err)
+
     def test_unknown_profile_is_usage_error(self):
         rc, _, err = run_check(B2B_ENV, B2B_OK, ["--profile", "nope"])
         self.assertEqual(rc, 2)
@@ -190,7 +216,7 @@ class B2bEnvFileTest(unittest.TestCase):
     def test_same_stack_as_retail_prod(self):
         """与 prod.env 同项目、同 secrets：零售上线时在同一主机原地切回完整预检。除下面列出的有意差异外键值须一致。"""
         intended = {"ADDRESS_VERIFIER", "STRIPE_API_KEY", "EASYPOST_API_KEY", "B2B_SITE_S3_PREFIX", "B2B_SITE_S3_BUCKET", "B2B_SITE_S3_REGION",
-                    "B2B_SITE_URL", "YOUTUBE_BASE_URL", "YOUTUBE_API_KEY_REF", "AYRSHARE_BASE_URL", "AYRSHARE_API_KEY_REF",
+                    "B2B_SITE_URL", "YOUTUBE_BASE_URL", "YOUTUBE_API_KEY_REF", "AYRSHARE_BASE_URL", "AYRSHARE_CONNECT_URL", "AYRSHARE_API_KEY_REF",
                     "ZERNIO_BASE_URL", "ZERNIO_API_KEY_REF"}
         for k, v in self.b2b.items():
             if k in self.prod and k not in intended:

@@ -162,8 +162,11 @@ check_gateway_tls() {
   fi
   local h
   if openssl x509 -help 2>&1 | grep -q -- '-checkhost'; then
-    for h in "${SHOP_HOST_WWW:-}" "${SHOP_HOST_APEX:-}" "${SHOP_HOST_ADMIN:-}" "${SHOP_HOST_OPEN:-}" "${SHOP_HOST_HOOKS:-}" \
-      "${SHOP_HOST_STATIC:-}" "${SHOP_HOST_MEDIA:-}" "${SHOP_HOST_GO:-}"; do
+    local hosts=("${SHOP_HOST_WWW:-}" "${SHOP_HOST_APEX:-}" "${SHOP_HOST_ADMIN:-}" "${SHOP_HOST_OPEN:-}" "${SHOP_HOST_HOOKS:-}"
+      "${SHOP_HOST_STATIC:-}" "${SHOP_HOST_MEDIA:-}" "${SHOP_HOST_GO:-}")
+    # B2B 部署档只对外开放 admin / media（b2b-api 待步骤 5）：证书不必覆盖零售的 www / open / hooks / static / go 等主机名
+    [ "$PROFILE" != "b2b" ] || hosts=("${SHOP_HOST_ADMIN:-}" "${SHOP_HOST_MEDIA:-}")
+    for h in "${hosts[@]}"; do
       [ -n "$h" ] || continue
       openssl x509 -in "$cert" -noout -checkhost "$h" 2>/dev/null | grep -q 'does match' \
         || MISSING+=("GATEWAY_TLS_DIR：证书不包含主机名 ${h}")
@@ -274,7 +277,7 @@ echo "  [OK]   compose 配置（${COMPOSE_FILE}）"
 if [ "$PROFILE" = "b2b" ]; then
   # B2B 部署档不得带任何模拟服务或模拟地址：看渲染后的 compose 配置（含 COMPOSE_PROFILES 等外部因素），不只看环境文件
   b2b_mocks=$(docker compose --profile app --profile obs config --services | grep -E -- '-mock$|^mailpit$' || true)
-  b2b_mock_urls=$(docker compose --profile app --profile obs config | grep -E -- '://[^[:space:]"]*-mock([:/"[:space:]]|$)' | sed 's/^[[:space:]]*//' || true)
+  b2b_mock_urls=$(docker compose --profile app --profile obs config | grep -E -- '://[^[:space:]"]*-mock([:/"[:space:]]|$)|://localhost:121[0-9][0-9]' | sed 's/^[[:space:]]*//' || true)
   if [ -n "$b2b_mocks" ] || [ -n "$b2b_mock_urls" ]; then
     echo "拒绝部署：B2B 部署档的 compose 配置里有模拟服务或模拟地址（-mock）：" >&2
     [ -z "$b2b_mocks" ] || echo "$b2b_mocks" | sed 's/^/  - 服务 /' >&2
