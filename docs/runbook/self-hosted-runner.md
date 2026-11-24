@@ -12,10 +12,10 @@
 
 | 项 | 值 |
 | --- | --- |
-| 仓库 | github.com/voyageseekllc/shopping（私有） |
+| 仓库 | github.com/yangdy-buji/shopping（私有） |
 | runner 名称 / 标签 | `shopping-dev-mac` / `self-hosted, macOS, ARM64, dev-local` |
 | 安装目录 | `~/actions-runner-shopping`（不在仓库内） |
-| 运行方式 | launchd 用户服务 `actions.runner.voyageseekllc-shopping.shopping-dev-mac`，登录后自动启动 |
+| 运行方式 | launchd 用户服务 `actions.runner.yangdy-buji-shopping.shopping-dev-mac`，登录后自动启动 |
 | 工作目录 | `~/actions-runner-shopping/_work/shopping/shopping`；compose 项目名为 `shop`（compose.yaml 的 `name`），与手动 `docker compose` 共用容器和数据卷 |
 
 ## 日常操作
@@ -25,10 +25,10 @@ cd ~/actions-runner-shopping
 ./svc.sh status          # 查看服务状态
 ./svc.sh stop            # 暂停自动部署（例如本机要长时间做别的事）
 ./svc.sh start
-tail -f ~/Library/Logs/actions.runner.voyageseekllc-shopping.shopping-dev-mac/stdout.log
+tail -f ~/Library/Logs/actions.runner.yangdy-buji-shopping.shopping-dev-mac/stdout.log
 ```
 
-GitHub 上查看：仓库 Settings → Actions → Runners；或 `gh api repos/voyageseekllc/shopping/actions/runners`。
+GitHub 上查看：仓库 Settings → Actions → Runners；或 `gh api repos/yangdy-buji/shopping/actions/runners`。
 
 ## 与本机门禁互斥（门禁锁）
 
@@ -65,12 +65,18 @@ GitHub 上查看：仓库 Settings → Actions → Runners；或 `gh api repos/v
 ```bash
 cd ~/actions-runner-shopping
 ./svc.sh stop && ./svc.sh uninstall
-./config.sh remove --token "$(gh api -X POST repos/voyageseekllc/shopping/actions/runners/remove-token --jq .token)"
+./config.sh remove --token "$(gh api -X POST repos/yangdy-buji/shopping/actions/runners/remove-token --jq .token)"
+# 旧仓库已无权限、拿不到 remove-token 时改用：./config.sh remove --local（远端留一条离线记录）
 # 下载新版本 actions-runner-osx-arm64-<版本>.tar.gz 并校验 sha256 后解压覆盖，再重新注册：
-./config.sh --unattended --url https://github.com/voyageseekllc/shopping \
-  --token "$(gh api -X POST repos/voyageseekllc/shopping/actions/runners/registration-token --jq .token)" \
+./config.sh --unattended --url https://github.com/yangdy-buji/shopping \
+  --token "$(gh api -X POST repos/yangdy-buji/shopping/actions/runners/registration-token --jq .token)" \
   --name shopping-dev-mac --labels dev-local --work _work --replace
 ./svc.sh install && ./svc.sh start
 ```
+
+换仓库时另注意：
+
+- 先看有没有积压的 deploy-dev（`gh run list --repo yangdy-buji/shopping --workflow deploy-dev`），提交比 dev 当前版本（`~/.config/yuanyuan/dev.releases` 末行）旧的先取消，否则 runner 一上线就会先执行它、把 dev 退回旧代码（2026-11-24 遇到一次）。
+- 先备份 `.runner`、`.credentials*`、`.env`、`.path`；`.env` / `.path` 不受重新注册影响。
 
 AWS 就绪后改为 ECS 部署，届时注销本 runner（上面的 remove 步骤）。

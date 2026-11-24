@@ -77,8 +77,8 @@
   - 直发退回发件人：CJ 采购单 PO2125232930236178433 发货后轨迹 refused，没有仓库扫码即建系统售后单并退款 19.55（运费不退）、包裹 RTS_RECEIVED、各仓可售不变、索赔草稿 REFUND 对准原采购单、CLAIM_PENDING 工单 1、自动完成暂停解除。
   - 退货冲回：PO2125233433049341953 实付 10.48（货款 6.20 + 运费 4.28），退 1 件可售：`dropship_item_cost`、RESTORE 流水、`offer_cost` 均为 3.10，凭证 JN2125233679678607361 借 INVENTORY_ASSET 3.10、贷 DROPSHIP_COGS 3.10，没有 SELF_COGS 与盘盈盘亏；全库借贷差额 0，科目余额报表 balanced。
   - 地址原因改址重发（补发由供应商另发、索赔对准原采购单）由 `DropshipFulfillmentIntegrationTest` Order 13 覆盖，未在 dev 走。
-  - **dev 没有自动部署**：本机 runner 仍注册在 `voyageseekllc/shopping`，推送到 `yangdy-buji/shopping` 的 deploy-dev 一直排队、被后来的取消；本次按 runbook 手动执行 `scripts/deploy-dev-local.sh`（工作树 `shopping-wt/DEPLOY`）。**需要你决定**是否把 runner 重新注册到 `yangdy-buji/shopping`（另 `~/.cache/shop-spi/run-gate.sh` 的 MERGE_PR 仍写死旧仓库）。
-  - 观察：部署构建镜像期间 Colima 磁盘冲过高水位，OpenSearch 索引短暂只读（1 条搜索索引写入失败日志，已自动恢复，核对后磁盘 86%）；`TagsRulesSlaIntegrationTest` 第 3 条在门禁里偶发失败一次（标签定义启用后的异步重算落在打标之后，`offer.version` 多 1，连带 3 条；单独跑与第二次门禁均通过），待修测试等待。
+  - **dev 自动部署已恢复**（用户 2026-11-24 决定）：本机 runner 由旧仓库重新注册到 `yangdy-buji/shopping`（在线；先取消了积压的旧提交 `c45b5722` 的 deploy-dev，避免 dev 回退；旧注册备份 `~/actions-runner-shopping-backup-20261124`）。核对时 `908eec85` 是手动部署的。`~/.cache/shop-spi/run-gate.sh` 的 MERGE_PR 仍写死旧仓库（本机脚本，合并时不要用该变量）。
+  - 观察：部署构建镜像期间 Colima 磁盘冲过高水位，OpenSearch 索引短暂只读（1 条搜索索引写入失败日志，已自动恢复，核对后磁盘 86%）；`TagsRulesSlaIntegrationTest` 第 3 条在门禁里偶发失败一次（标签定义启用后的异步重算落在打标之后，`offer.version` 多 1，连带 3 条；单独跑与第二次门禁均通过）；已修：测试在启用定义后等 ExtDefinitionChanged 的监听器处理完，断言未改。（人为延迟复现：修前 4 条失败、修后 19 / 19）。测试临时目录残留也已修：`SmtpProviderPathTest`（每次约 96M）用完即删，`StubSupportProviderTest` 改建在 `target/`。
 - **S9 待 CJ 沙箱账号到位后复演**（PR #153，platform-spi #913）：
   - 索赔创建：`disputes/create` 的字段与 refundType。
   - DISPUTE 推送的状态写法。
