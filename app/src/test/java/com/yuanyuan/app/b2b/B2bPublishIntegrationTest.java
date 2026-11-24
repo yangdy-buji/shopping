@@ -1348,11 +1348,15 @@ class B2bPublishIntegrationTest {
                 .param(a.id())
                 .query(String.class)
                 .single();
-        jdbc.sql("UPDATE b2b_listing SET content = '[1]' WHERE id = ?").param(a.id()).update();
+        jdbc.sql("UPDATE b2b_listing SET content = '[1]' WHERE id = ?")
+                .param(a.id())
+                .update();
         PublishRunView back = rollbackNow(first.catalogVersion());
         assertThat(back.status()).isEqualTo(PublishRunStatus.WAITING_LIVE);
         goLive(back);
-        jdbc.sql("UPDATE b2b_listing SET content = ? WHERE id = ?").params(good, a.id()).update();
+        jdbc.sql("UPDATE b2b_listing SET content = ? WHERE id = ?")
+                .params(good, a.id())
+                .update();
         String latest = object("latest.json");
         kbArticle("draft-only", false);
         dueForAuto();
