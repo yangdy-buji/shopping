@@ -1,5 +1,5 @@
 # buyer-web 镜像（Next.js standalone）。构建上下文为 frontend/：docker build -f buyer-web/Dockerfile frontend
-FROM node:24-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /src
 COPY package.json package-lock.json ./
 COPY api-client/package.json api-client/
@@ -16,7 +16,7 @@ RUN npm run build -w buyer-web
 # public 可能为空（git 不跟踪空目录，robots 等改由路由提供）；运行阶段 COPY 依赖该目录存在
 RUN mkdir -p buyer-web/public
 
-FROM node:24-alpine
+FROM node:26-alpine
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 # 运行期只需要 node：去掉镜像自带的 npm / corepack（其内置依赖 undici、brace-expansion 有 HIGH 漏洞，trivy 镜像扫描，迭代 4 安全自查），并升级系统包
