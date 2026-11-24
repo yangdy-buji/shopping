@@ -4,17 +4,18 @@
 每一步独立可选（--only / --skip），打印 PASS / FAIL / SKIPPED 与实测秒数，写出 JSON 与 markdown 报告；任一步 FAIL 退出码 1。
 每一步都会把自己改动的内容还原（finally），还原失败也算 FAIL。
 
-步骤（名字或序号 1-8）：
+步骤（名字或序号 1-8；顺序固定，回滚必须在封禁之前，否则回滚目标快照里的演示商品已封禁，回滚被拒 ROLLBACK_BLOCKED_PRODUCT）：
   1 preflight    登录、发布开关与存储已配置、站点 build-info 可达、选定演示用的已发布商品
-  2 old_urls     master 站点地图里的旧地址（--old-urls 文件，70 条）映射到预览域名：全部跟随同域跳转后为 200，记录跳转；页面无货源字样
+  2 old_urls     master 站点地图里的旧地址（--old-urls 文件，70 条）映射到预览域名：全部跟随同域跳转后为 200，记录跳转；商品页无货源字样
   3 edit_title   改一个商品的中英文标题（带运行号）→ 自动发布 → 两种语言页面 ≤ 15 分钟更新；还原标题并等上线
   4 unpublish    下架 → 页面消失（404 或跳转）、类目页与站点地图（中英）都没有 → 重新发布 → 页面回来
-  5 block        封禁产品 → 商品自动下架、强制发布、页面消失。封禁不可逆（没有解封接口），所以只对本脚本新建的演示商品做，
+  5 manual_noop  内容没变时手动发布 → SKIPPED
+  6 rollback     回到上一个 LIVE 版本 → 站点显示旧版本；等两轮轮询仍停在旧版；再改一篇知识库草稿（站点不展示，结束后还原）让待发布标记亮起，
+                 等随之而来的自动发布记 SKIPPED 且站点仍是旧版；最后手动发布回到最新。回滚记录 FAILED 时立刻报 failCode，不等超时
+  7 block        封禁产品 → 商品自动下架、强制发布、页面消失。封禁不可逆（没有解封接口），所以只对本脚本新建的演示商品做，
                  且必须加 --allow-block；演示商品最终是“产品已封禁、展示已下架”
-  6 manual_noop  内容没变时手动发布 → SKIPPED
-  7 rollback     回到上一个 LIVE 版本 → 站点显示旧版本；等两轮轮询仍停在旧版 → 手动发布回到最新
-  8 backend_down 加 --backend-down 才跑：脚本不会停任何容器，只等操作员停掉后端（轮询后台地址不可达，最长 --backend-down-wait 秒），
-                 然后核对预览站地图里每个地址 200、抽样 5 页的全部图片能加载
+  8 backend_down 加 --backend-down 才跑：脚本不会停任何容器，只等操作员停掉 staging 后端（轮询 GET /api/admin/v1/session，
+                 连不上或 502/503/504 = 已停，最长 --backend-down-wait 秒），然后核对预览站地图里每个地址 200、抽样 5 页的全部图片能加载
 
 环境变量（地址与凭据只从环境读，不打印、不写报告）：
   B2B_DEMO_ADMIN_URL      管理后台地址（staging 如 http://vs.tail49dd3b.ts.net:9001）
@@ -22,7 +23,7 @@
   DEMO_ADMIN_EMAIL / DEMO_ADMIN_PASSWORD       管理员账号（缺省邮箱 admin@example.test）；密码也可放 --secrets-file 的 BOOTSTRAP_ADMIN_PASSWORD
   DEMO_ADMIN_TOTP_SECRET  TOTP 密钥，或 --totp-file；一次性验证码用 B2B_DEMO_TOTP
   B2B_DEMO_CA_FILE        自签名证书（可选）
-账号需有 b2b:publish、b2b:listing；第 5 步另需 product:review（封禁）。
+账号需有 b2b:publish、b2b:listing、b2b:kb（回滚步改知识库草稿）；封禁步另需 product:review。报告只含站点与后台的主机名，不含凭据。
 
 用法：python3 -u scripts/demo/b2b/catalog_publish.py --old-urls /path/master-sitemap.xml --report /path/report [--allow-block] [--backend-down]
 退出码：0 全部通过（含 SKIPPED）；1 有 FAIL；2 参数、环境变量或生产地址被拒。
@@ -53,8 +54,15 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[3]
 UA = "b2b-catalog-publish-demo/1"
 DEFAULT_SITE = "https://b2b.voyageseek.pages.dev"
-STEPS = ["preflight", "old_urls", "edit_title", "unpublish", "block", "manual_noop", "rollback", "backend_down"]
-FORBIDDEN = re.compile(r"1688|\bsourc(?:e|es|ed|ing)\b|货源")
+STEPS = ["preflight", "old_urls", "edit_title", "unpublish", "manual_noop", "rollback", "block", "backend_down"]
+FORBIDDEN = re.compile(r"(?<![0-9A-Za-z])1688(?![0-9A-Za-z])|\bsourc(?:e|es|ed|ing)\b|货源")
+ATTR_VALUES = re.compile(r"""\b(?:src|srcset|href|data-src|content|data-[a-z-]+)\s*=\s*(?:"[^"]*"|'[^']*')""", re.I)
+
+
+def forbidden_hit(text: str) -> str | None:
+    """页面可见内容里的货源字样；src / srcset / href / content 等属性值（媒体哈希、链接）先去掉，数字只按完整数字匹配。"""
+    hit = FORBIDDEN.search(ATTR_VALUES.sub("", text))
+    return hit.group(0) if hit else None
 FINAL_RUN = {"LIVE", "SKIPPED", "FAILED"}
 sleep = time.sleep
 now = time.monotonic
@@ -198,36 +206,50 @@ class Ctx:
             self._admin = a
         return self._admin
 
-    def login(self, a: Admin) -> None:
+    def credentials(self) -> tuple[str, str, str | None]:
+        """(邮箱, 密码, TOTP 密钥)；缺密码或 TOTP 来源时抛 ConfigError（开跑前就退出，不等到第一个请求）。一次性验证码走 B2B_DEMO_TOTP。"""
         env, args = self.env, self.args
-        email = env.get("DEMO_ADMIN_EMAIL") or "admin@example.test"
         password = env.get("DEMO_ADMIN_PASSWORD")
         if not password and args.secrets_file and Path(args.secrets_file).is_file():
             for line in Path(args.secrets_file).read_text().splitlines():
                 if line.startswith("BOOTSTRAP_ADMIN_PASSWORD="):
                     password = line.split("=", 1)[1].strip().strip("'\"")
         if not password:
-            raise StepFail("缺少管理员密码：设 DEMO_ADMIN_PASSWORD 或 --secrets-file")
-        code = env.get("B2B_DEMO_TOTP")
-        if not code:
-            secret = env.get("DEMO_ADMIN_TOTP_SECRET")
-            if not secret and args.totp_file and Path(args.totp_file).is_file():
-                secret = Path(args.totp_file).read_text().strip()
-            if secret:
-                code = totp(secret)
-        body = {"email": email, "password": password}
-        if code:
-            body["totp"] = code
+            raise ConfigError("缺少管理员密码：设 DEMO_ADMIN_PASSWORD 或 --secrets-file")
+        secret = env.get("DEMO_ADMIN_TOTP_SECRET")
+        if not secret and args.totp_file and Path(args.totp_file).is_file():
+            secret = Path(args.totp_file).read_text().strip()
+        if not secret and not env.get("B2B_DEMO_TOTP"):
+            raise ConfigError("缺少 TOTP：设 DEMO_ADMIN_TOTP_SECRET、B2B_DEMO_TOTP，或用 --totp-file 指向密钥文件")
+        return env.get("DEMO_ADMIN_EMAIL") or "admin@example.test", password, secret
+
+    def login(self, a: Admin) -> None:
+        try:
+            email, password, secret = self.credentials()
+        except ConfigError as e:
+            raise StepFail(str(e)) from e
+        code = self.env.get("B2B_DEMO_TOTP") or totp(secret)
+        body = {"email": email, "password": password, "totp": code}
         st, r = a.request("POST", "/api/admin/v1/auth/login", body, check=False)
         if not 200 <= st < 300 or (r or {}).get("status") == "MFA_ENROLL_REQUIRED":
             raise StepFail(f"管理员登录失败：{st} {(r or {}).get('code') or (r or {}).get('status') or ''}".strip())
 
-    def api(self, method: str, path: str, body=None, ok=(200, 201, 204), write: bool | None = None):
+    def req(self, method: str, path: str, body=None, write: bool | None = None):
+        """后台请求：写请求带新的 Idempotency-Key；401（会话过期）重新登录后重试一次。返回 (状态码, JSON)，不判定状态码。"""
         headers = {"Idempotency-Key": uuid.uuid4().hex} if (write if write is not None else method != "GET") else None
-        try:
-            st, data = self.admin().request(method, path, body, headers=headers, check=False)
-        except ImportFailed as e:
-            raise StepFail(str(e)) from e
+        for attempt in (0, 1):
+            try:
+                st, data = self.admin().request(method, path, body, headers=headers, check=False)
+            except ImportFailed as e:
+                raise StepFail(str(e)) from e
+            if st == 401 and attempt == 0:
+                self._admin = None
+                continue
+            return st, data
+        return st, data
+
+    def api(self, method: str, path: str, body=None, ok=(200, 201, 204), write: bool | None = None):
+        st, data = self.req(method, path, body, write)
         if st not in ok:
             code = data.get("code") if isinstance(data, dict) else None
             reasons = ((data or {}).get("details") or {}).get("reasons") if isinstance(data, dict) else None
@@ -268,11 +290,7 @@ class Ctx:
         """手动发布；已有发布在排队或构建（409 B2B_PUBLISH_RUNNING）就等它结束再试。"""
         t0 = now()
         while True:
-            try:
-                st, data = self.admin().request("POST", "/api/admin/v1/b2b/publish", None,
-                                                headers={"Idempotency-Key": uuid.uuid4().hex}, check=False)
-            except ImportFailed as e:
-                raise StepFail(str(e)) from e
+            st, data = self.req("POST", "/api/admin/v1/b2b/publish")
             if st == 200:
                 return data["runId"]
             code = (data or {}).get("code") if isinstance(data, dict) else None
@@ -317,8 +335,7 @@ class Ctx:
             mutate(content)
             body = {k: l[k] for k in ("categoryId", "familyId", "media", "productIds", "refNo", "slug", "sort", "version") if k in l and l[k] is not None}
             body["content"] = content
-            st, data = self.admin().request("PUT", f"/api/admin/v1/b2b/listings/{lid}", body,
-                                            headers={"Idempotency-Key": uuid.uuid4().hex}, check=False)
+            st, data = self.req("PUT", f"/api/admin/v1/b2b/listings/{lid}", body)
             if st == 200:
                 return data
             if st == 409:
@@ -330,8 +347,7 @@ class Ctx:
         for _ in range(5):
             l = self.listing(lid)
             body = {"version": l["version"], **(extra or {})}
-            st, data = self.admin().request("POST", f"/api/admin/v1/b2b/listings/{lid}/{action}", body,
-                                            headers={"Idempotency-Key": uuid.uuid4().hex}, check=False)
+            st, data = self.req("POST", f"/api/admin/v1/b2b/listings/{lid}/{action}", body)
             if st == 200:
                 return data
             if st == 409:
@@ -365,10 +381,15 @@ class Ctx:
             if not (r.status in (404, 410) or 300 <= r.status < 400):
                 out.append(f"{lang} 页面仍是 {r.status or r.error}")
             cat = self.site.get(("/zh" if lang == "zh" else "") + "/product-catalog")
-            if re.search(rf"/product-{re.escape(slug)}(?![A-Za-z0-9-])", cat.text):
+            if cat.status != 200 or not re.search(r"/(?:zh/)?product-[a-z0-9]", cat.text):
+                out.append(f"{lang} 类目页读不到或没有任何商品链接（{cat.status or cat.error}）")
+            elif re.search(rf"/product-{re.escape(slug)}(?![A-Za-z0-9-])", cat.text):
                 out.append(f"{lang} 类目页仍有链接")
         sm = self.site.get("/sitemap.xml")
-        paths = {urllib.parse.urlparse(u).path for u in re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", sm.text)}
+        locs = re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", sm.text)
+        if sm.status != 200 or not locs:
+            out.append(f"站点地图读不到或没有地址（{sm.status or sm.error}）")
+        paths = {urllib.parse.urlparse(u).path for u in locs}
         for pth in (f"/product-{slug}", f"/zh/product-{slug}"):
             if pth in paths:
                 out.append(f"站点地图仍有 {pth}")
@@ -427,9 +448,9 @@ def step_old_urls(c: Ctx, m: dict) -> str:
             return path, r.chain, f"最终 {r.status or r.error}"
         final = r.chain[-1]
         if re.match(r"^(/zh)?/product-(?!catalog)", final):
-            hit = FORBIDDEN.search(r.text)
+            hit = forbidden_hit(r.text)
             if hit:
-                return path, r.chain, f"页面含 {hit.group(0)!r}"
+                return path, r.chain, f"页面含 {hit!r}"
         return path, r.chain, None
     with concurrent.futures.ThreadPoolExecutor(max_workers=a.workers) as ex:
         results = list(ex.map(check, paths))
@@ -576,36 +597,92 @@ def step_rollback(c: Ctx, m: dict) -> str:
         except ValueError:
             return None
 
+    def run_failed(run_id: str, what: str) -> None:
+        r = next((x for x in c.runs() if x["id"] == run_id), None)
+        if r and r["status"] == "FAILED":
+            raise StepFail(f"{what}记录 {run_id} 失败：{r.get('failCode')} {r.get('failDetail') or ''}".strip())
+
+    kb = {"id": None, "orig": None, "restored": True}
+
+    def kb_restore():
+        if kb["restored"]:
+            return
+        c.api("PUT", f"/api/admin/v1/b2b/kb/{kb['id']}", kb["orig"])
+        kb["restored"] = True
+
     def restore():
-        if c.status().get("rolledBack"):
-            c.wait_run(c.publish_site())
-            c.poll(lambda: site_version() != prev or "站点仍是回滚版本", c.args.live_deadline, "手动发布后站点离开回滚版本")
+        try:
+            kb_restore()
+        finally:
+            if c.status().get("rolledBack"):
+                c.wait_run(c.publish_site())
+                c.poll(lambda: site_version() != prev or "站点仍是回滚版本", c.args.live_deadline, "手动发布后站点离开回滚版本")
     c.cleanups.append(restore)
     t0 = now()
-    c.api("POST", "/api/admin/v1/b2b/publish/rollback", {"catalogVersion": prev})
-    c.poll(lambda: site_version() == prev or f"站点版本 {site_version()}", c.args.live_deadline, "回滚后站点显示旧版本")
+    _, req = c.api("POST", "/api/admin/v1/b2b/publish/rollback", {"catalogVersion": prev})
+    rb_id = req["runId"]
+
+    def rolled():
+        run_failed(rb_id, "回滚")
+        return site_version() == prev or f"站点版本 {site_version()}"
+    c.poll(rolled, c.args.live_deadline, "回滚后站点显示旧版本")
     m["seconds_to_rollback"] = round(now() - t0, 2)
     sleep(c.args.rounds * c.args.round_seconds)
     if site_version() != prev or not c.status().get("rolledBack"):
         raise StepFail(f"等 {c.args.rounds} 轮后站点不再停在回滚版本 {prev}（现在 {site_version()}）")
+
+    # 非站点内容的修改（知识库草稿）让待发布标记亮起：随之而来的自动发布要记 SKIPPED，站点仍停在旧版
+    data = c.api("GET", "/api/admin/v1/b2b/kb")[1]
+    arts = data if isinstance(data, list) else (data or {}).get("items") or []
+    art = next((a for a in arts if a.get("latest")), None)
+    if art is None:
+        raise StepFail("没有知识库文章可用来制造“非站点内容的修改”（先导入知识库）")
+    lat = art["latest"]
+    kb["id"] = art["id"]
+    kb["orig"] = {"category": art["category"], "code": art["code"], "sort": art.get("sort") or 0,
+                  "title": lat["title"], "body": lat["body"]}
+    edited = json.loads(json.dumps(kb["orig"]))
+    edited["body"]["en"] = f"{edited['body'].get('en') or ''} [{c.marker}]"
+    last_id = max((int(r["id"]) for r in c.runs()), default=0)
+    kb["restored"] = False
+    t1 = now()
+    c.api("PUT", f"/api/admin/v1/b2b/kb/{kb['id']}", edited)
+    auto: dict = {}
+
+    def auto_done():
+        for r in c.runs():
+            if int(r["id"]) > last_id and r.get("trigger") == "AUTO" and r["status"] in FINAL_RUN:
+                auto.update(r)
+                return True
+        return "还没有自动发布记录"
+    c.poll(auto_done, c.args.live_deadline, "知识库草稿修改后的自动发布")
+    m["seconds_to_auto_run"] = round(now() - t1, 2)
+    m["autoRunStatus"] = auto["status"]
+    if auto["status"] != "SKIPPED":
+        raise StepFail(f"回滚后的无关修改触发的自动发布期望 SKIPPED，实际 {auto['status']} {auto.get('failCode') or ''}".strip())
+    if site_version() != prev or not c.status().get("rolledBack"):
+        raise StepFail(f"自动发布 SKIPPED 之后站点不再停在回滚版本 {prev}（现在 {site_version()}）")
+    kb_restore()
+
     run_id = c.publish_site()
     c.wait_run(run_id)
     c.poll(lambda: site_version() not in (prev, None) or f"站点版本 {site_version()}", c.args.live_deadline, "手动发布后站点回到最新")
     if c.status().get("rolledBack"):
         raise StepFail("手动发布后后台仍显示停在回滚版本")
     m["newestVersion"] = site_version()
-    return f"{live} → {prev}（{m['seconds_to_rollback']}s），等 {c.args.rounds} 轮仍停留，手动发布后回到 {m['newestVersion']}"
+    return (f"{live} → {prev}（{m['seconds_to_rollback']}s），等 {c.args.rounds} 轮仍停留；知识库草稿修改后自动发布 {auto['status']}"
+            f"（{m['seconds_to_auto_run']}s）站点仍在旧版；手动发布后回到 {m['newestVersion']}")
 
 
 def admin_down(c: Ctx) -> bool:
     try:
-        req = urllib.request.Request(c.admin_url.rstrip("/") + "/", headers={"User-Agent": UA})
+        req = urllib.request.Request(c.admin_url.rstrip("/") + "/api/admin/v1/session", headers={"User-Agent": UA})
         opener = urllib.request.build_opener(NoRedirect, urllib.request.HTTPSHandler(context=c.ssl))
         try:
             with opener.open(req, timeout=3) as r:
-                return r.status >= 500
+                return r.status in (502, 503, 504)
         except urllib.error.HTTPError as e:
-            return e.code >= 500
+            return e.code in (502, 503, 504)
     except (urllib.error.URLError, OSError):
         return True
 
@@ -763,6 +840,8 @@ def main(argv=None, env=None, out=None) -> int:
         if any(s in NEEDS_ADMIN or (s == "backend_down" and args.backend_down) for s in selected) and not ctx.admin_url:
             raise ConfigError("缺少环境变量 B2B_DEMO_ADMIN_URL")
         refuse_production(ctx.admin_url, ctx.site_url)
+        if any(s in NEEDS_ADMIN for s in selected):
+            ctx.credentials()
     except ConfigError as e:
         print(f"配置错误：{e}", file=out)
         return 2

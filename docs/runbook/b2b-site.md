@@ -145,15 +145,16 @@ B2B 部署档不配 Stripe、EasyPost 密钥（`STRIPE_API_KEY=`、`EASYPOST_API
 ```bash
 export B2B_DEMO_ADMIN_URL=http://vs.tail49dd3b.ts.net:9001           # staging 后台
 export B2B_DEMO_SITE_URL=https://b2b.voyageseek.pages.dev            # 缺省即此值
-export DEMO_ADMIN_EMAIL=… DEMO_ADMIN_PASSWORD=…                       # 账号需 b2b:publish、b2b:listing；第 5 步另需 product:review
+export DEMO_ADMIN_EMAIL=… DEMO_ADMIN_PASSWORD=…                       # 账号需 b2b:publish、b2b:listing、b2b:kb；封禁步另需 product:review
 export DEMO_ADMIN_TOTP_SECRET=…    # 或 --totp-file ~/.config/yuanyuan/staging-admin-totp
 git -C ~/works/voyageseek show master:sitemap.xml > "$TMPDIR/master-sitemap.xml"   # 旧地址 70 条
 python3 -u scripts/demo/b2b/catalog_publish.py --old-urls "$TMPDIR/master-sitemap.xml" --allow-block --report docs/demos/b2b-step1/run-1
 python3 -u scripts/demo/b2b/catalog_publish.py --only backend_down --backend-down --report docs/demos/b2b-step1/run-1-backend-down   # 另跑：见下
 ```
 
-- 步骤：`preflight`、`old_urls`、`edit_title`、`unpublish`、`block`、`manual_noop`、`rollback`、`backend_down`（`--only` / `--skip` 取名字或 1–8，逗号分隔）。每步打印 PASS / FAIL / SKIPPED 与秒数，写 `<报告路径>.json` 与 `.md`，任一步 FAIL 退出码 1。每步改动的内容在 finally 里还原，还原失败也记 FAIL。凭据与地址不进输出和报告（报告只有主机名）。
+- 步骤：`preflight`、`old_urls`、`edit_title`、`unpublish`、`manual_noop`、`rollback`、`block`、`backend_down`（序号 1–8，`--only` / `--skip` 取名字或序号，逗号分隔；执行顺序固定）。**回滚必须在封禁之前**：封禁后，之前的快照里含已封禁产品，回滚会被拒（`ROLLBACK_BLOCKED_PRODUCT`）；回滚或发布记录 FAILED 时脚本立刻报 `failCode`，不等超时。重复整套跑时，上一轮留下的已封禁演示商品可能进了“上一个 LIVE 版本”，回滚步会报这个码：此时到后台手动发布一次让新版本成为上一个，再跑。每步打印 PASS / FAIL / SKIPPED 与秒数，写 `<报告路径>.json` 与 `.md`，任一步 FAIL 退出码 1。每步改动的内容在 finally 里还原，还原失败也记 FAIL。凭据与完整地址不进输出和报告（报告只有站点与后台的主机名）。缺密码或 TOTP 来源时开跑前就退出（2）；会话过期（401）自动重新登录一次。
 - 改标题带运行号（`[demo-xxxxxx]`），页面内容断言而不只看状态码；改标题、下架、封禁各有 `--edit-deadline`（缺省 900 秒 = 15 分钟）；发布记录上线、回滚、还原用 `--live-deadline`（1200）；开跑前与各步之间等发布队列空闲（`--idle-timeout`，1500）。遇 `B2B_PUBLISH_RUNNING` 等它结束再发。整套约一小时（去抖 300 秒 × 多轮）；别的人同时改内容会让“手动发布 SKIPPED”那步判失败，请错开。
-- **第 5 步封禁不可逆**：产品库只有封禁与停产接口（`POST /api/admin/v1/product-library/products/{productId}/block`，权限 `product:review`），**没有解封**。所以脚本只对自己新建的演示商品（`POST /b2b/listings/with-product`，slug `demo-<运行号>`）发布 → 封禁，不碰演示用的真实商品；结果是留下一个已封禁的演示产品和已下架的展示。必须加 `--allow-block`，否则 SKIPPED。
-- 第 8 步 `backend_down`：脚本**不会停任何容器**。加 `--backend-down` 运行后它每隔几秒探测后台地址，在 `--backend-down-wait`（缺省 600 秒）内等你手动停掉后端（staging：`scripts/deploy-remote.sh staging exec docker stop shop-staging-web-1`，容器名以 `docker ps` 为准），检测到不可达后核对预览站点地图里每个地址 200、抽样 5 页的全部图片能加载。跑完自己恢复后端；它与其他步骤分开跑（后台停了，别的步骤没法登录）。
-- 旧地址检查：`--old-urls` 接受 master 的 `sitemap.xml` 或每行一个地址的文件，路径映射到预览域名；跟随同域跳转（最多 5 跳），全部要落在 200，跳转链记进报告；到别的域名算失败。商品页（不含 `product-catalog`）出现 `1688`、`source`（单词）、`货源` 记失败。条数不是 70 记失败（`--expect-old-urls`）。
+- **封禁步（第 7 步）不可逆**：产品库只有封禁与停产接口（`POST /api/admin/v1/product-library/products/{productId}/block`，权限 `product:review`），**没有解封**。所以脚本只对自己新建的演示商品（`POST /b2b/listings/with-product`，slug `demo-<运行号>`）发布 → 封禁，不碰演示用的真实商品；结果是留下一个已封禁的演示产品和已下架的展示。必须加 `--allow-block`，否则 SKIPPED。
+- 回滚步在回滚生效、等两轮后，再改一篇知识库草稿（站点不展示，结束后还原）让待发布标记亮起，要求随之而来的自动发布记 SKIPPED 且站点仍停在旧版（自动发布要等去抖，最长 `--live-deadline`）；最后手动发布回到最新。
+- 第 8 步 `backend_down`：脚本**不会停任何容器**。加 `--backend-down` 运行后它每隔几秒探测后台地址，在 `--backend-down-wait`（缺省 600 秒）内等你手动停掉后端（staging 在 vs 上；“整个 staging 停掉”的意图是 web、worker、gateway 都停：`ssh vs-ts docker stop shop-staging-web-1 shop-staging-worker-1 shop-staging-gateway-1`，容器名以 `ssh vs-ts docker ps` 为准；最低限度停 web 与 worker。验完恢复：`ssh vs-ts docker start …` 同一批），检测到不可达后核对预览站点地图里每个地址 200、抽样 5 页的全部图片能加载。跑完自己恢复后端；它与其他步骤分开跑（后台停了，别的步骤没法登录）。
+- 旧地址检查：`--old-urls` 接受 master 的 `sitemap.xml` 或每行一个地址的文件，路径映射到预览域名；跟随同域跳转（最多 5 跳），全部要落在 200，跳转链记进报告；到别的域名算失败。商品页（不含 `product-catalog`）可见内容出现 `1688`（完整数字，不是哈希里的子串）、`source`（单词）、`货源` 记失败；`src` / `srcset` / `href` / `content` 等属性值先剔除。下架 / 封禁判定要求类目页与站点地图读得到（200 且有内容）才算“没有”。条数不是 70 记失败（`--expect-old-urls`）。

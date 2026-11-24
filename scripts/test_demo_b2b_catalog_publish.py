@@ -52,6 +52,14 @@ class World:
         self.fail_puts_after = None         # 第 N 次 PUT listing 之后一律 500
         self.puts = 0
         self.down = False
+        self.rollback_hash = None
+        self.snapshot_products: dict[str, set] = {}
+        self.catalog_broken = False
+        self.expire_next = False
+        self.logins = 0
+        self.kb = {"k1": {"id": "k1", "category": "FAQ", "code": "faq-1", "sort": 1,
+                          "latest": {"title": {"en": "Terms", "zh": "条款"}, "body": {"en": "Body", "zh": "正文"},
+                                     "versionNo": 1, "status": "PUBLISHED"}}}
         self.legacy = {"/legacy": (200, "<html><body><h1>Legacy</h1></body></html>"),
                        "/old-tote": (301, "/product-tote"),
                        "/old-chain": (301, "/old-tote")}
@@ -103,12 +111,22 @@ class World:
         self.pending = None
         self.dirty_at = None
         self.forced = False
-        if h == self.last_hash and not self.rolled_back and run["trigger"] == "MANUAL":
+        if run["trigger"] == "ROLLBACK":
+            ver = run["_target"]
+            if any(self.products[p]["status"] == "BLOCKED" for p in self.snapshot_products[ver]):
+                run.update(status="FAILED", failCode="ROLLBACK_BLOCKED_PRODUCT")
+                return
+            self.live, self.rolled_back, self.rollback_hash = ver, True, h
+            run.update(status="LIVE", catalogVersion=ver)
+            return
+        base = self.rollback_hash if self.rolled_back else self.last_hash
+        if h == base and not (self.rolled_back and run["trigger"] == "MANUAL"):
             run["status"] = "SKIPPED"
             return
         self.n += 1
         ver = f"v{self.n:04d}"
         self.snapshots[ver] = view
+        self.snapshot_products[ver] = {pid for l in self.listings.values() if l["status"] == "PUBLISHED" for pid in l["productIds"]}
         self.live, self.last_hash, self.rolled_back = ver, h, False
         run.update(status="LIVE", catalogVersion=ver)
 
@@ -118,7 +136,7 @@ class World:
             if p and time.monotonic() >= p["_due"]:
                 self.finish(p)
                 return
-            if (not p and self.auto_enabled and not self.rolled_back and self.dirty_at is not None
+            if (not p and self.auto_enabled and self.dirty_at is not None
                     and (self.forced or time.monotonic() - self.dirty_at >= AUTO_DELAY)):
                 self.do_publish("AUTO")
 
@@ -183,6 +201,8 @@ def site_handler(world: World):
                 if p == "/sitemap.xml":
                     return self.send(200, world.sitemap(), "application/xml")
                 if p in ("/product-catalog", "/zh/product-catalog"):
+                    if world.catalog_broken:
+                        return self.send(500, "boom", "text/html")
                     return self.send(200, world.catalog("zh" if p.startswith("/zh") else "en"), "text/html")
                 if p in ("/media/a.webp", "/media/b.webp"):
                     return self.send(200, b"RIFFxxxxWEBP", "image/webp")
@@ -214,10 +234,23 @@ def admin_handler(world: World):
                 return self.send(403, {"code": "CSRF"})
             if p == "/api/admin/v1/auth/login":
                 b = self.body()
+                w0 = world
+                w0.logins += 1
                 ok = b.get("email") == EMAIL and b.get("password") == PASSWORD and re.fullmatch(r"\d{6}", b.get("totp") or "")
                 return self.send(200 if ok else 401, {"status": "OK"} if ok else {"code": "AUTH"})
             w = world
             with w.lock:
+                if w.expire_next:
+                    w.expire_next = False
+                    return self.send(401, {"code": "SESSION_EXPIRED"})
+                if p == "/api/admin/v1/b2b/kb" and method == "GET":
+                    return self.send(200, {"items": list(w.kb.values()), "page": 0, "size": 50, "total": len(w.kb)})
+                m = re.fullmatch(r"/api/admin/v1/b2b/kb/(\w+)", p)
+                if m and method == "PUT":
+                    b = self.body()
+                    w.kb[m.group(1)]["latest"].update(title=b["title"], body=b["body"])
+                    w.mark_dirty()
+                    return self.send(200, w.kb[m.group(1)])
                 if p == "/api/admin/v1/b2b/publish/status":
                     return self.send(200, w.status_json())
                 if p == "/api/admin/v1/b2b/publish/runs":
@@ -232,9 +265,9 @@ def admin_handler(world: World):
                     ver = self.body().get("catalogVersion")
                     if ver not in w.snapshots:
                         return self.send(422, {"code": "B2B_ROLLBACK_UNKNOWN"})
-                    w.live, w.rolled_back, w.dirty_at, w.forced = ver, True, None, False
                     run = w.new_run("ROLLBACK")
-                    run.update(status="LIVE", catalogVersion=ver)
+                    run["_target"], run["_due"] = ver, time.monotonic() + BUILD_TIME
+                    w.pending, w.dirty_at, w.forced = run, None, False
                     return self.send(200, {"runId": run["id"]})
                 if p == "/api/admin/v1/b2b/listings" and method == "GET":
                     st = (q.get("status") or [None])[0]
@@ -515,8 +548,11 @@ class DemoTest(unittest.TestCase):
         while time.monotonic() < deadline and len(w.snapshots) < 2:
             time.sleep(0.02)
         newest = w.live
+        kb_before = json.dumps(w.kb["k1"]["latest"])
         code, out = self.run_cli("--only", "preflight,rollback")
         self.assertEqual(code, 0, out)
+        self.assertEqual(self.results()["rollback"]["metrics"]["autoRunStatus"], "SKIPPED")
+        self.assertEqual(json.dumps(w.kb["k1"]["latest"]), kb_before)
         self.assertFalse(w.rolled_back)
         self.assertNotEqual(w.live, list(w.snapshots)[0])
         self.assertEqual(w.snapshots[w.live], w.published_view())
@@ -526,6 +562,49 @@ class DemoTest(unittest.TestCase):
         code, out = self.run_cli("--only", "preflight,rollback")
         self.assertEqual(code, 1)
         self.assertIn("上一个", self.results()["rollback"]["detail"])
+
+    def test_rollback_reports_fail_code_immediately(self):
+        w = self.fx.world
+        w.listings["101"]["content"]["title"]["en"] = "Tote v2"
+        w.mark_dirty()
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and len(w.snapshots) < 2:
+            time.sleep(0.02)
+        w.products["p1"]["status"] = "BLOCKED"
+        t0 = time.monotonic()
+        code, _ = self.run_cli("--only", "preflight,rollback", "--live-deadline", "30")
+        self.assertEqual(code, 1)
+        self.assertLess(time.monotonic() - t0, 10)
+        d = self.results()["rollback"]["detail"]
+        self.assertIn("ROLLBACK_BLOCKED_PRODUCT", d)
+        self.assertNotIn("没有完成", d)
+
+    def test_rollback_runs_before_block(self):
+        self.assertLess(cp.STEPS.index("rollback"), cp.STEPS.index("block"))
+        code, out = self.run_cli("--allow-block", "--only", "preflight,edit_title,rollback,block")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(list(self.results()), ["preflight", "edit_title", "rollback", "block"])
+
+    def test_gone_requires_readable_catalog_and_sitemap(self):
+        self.fx.world.catalog_broken = True
+        code, _ = self.run_cli("--only", "preflight,unpublish", "--edit-deadline", "0.5")
+        self.assertEqual(code, 1)
+        self.assertIn("类目页读不到", self.results()["unpublish"]["detail"])
+        self.assertTrue(all(l["status"] == "PUBLISHED" for l in self.fx.world.listings.values()))
+
+    def test_missing_totp_exits_before_any_request(self):
+        env = self.fx.env()
+        del env["DEMO_ADMIN_TOTP_SECRET"]
+        code, out = self.run_cli("--only", "preflight", "--totp-file", "/nonexistent/totp", env=env)
+        self.assertEqual(code, 2)
+        self.assertIn("TOTP", out)
+        self.assertEqual(self.fx.world.logins, 0)
+
+    def test_relogin_once_on_401(self):
+        self.fx.world.expire_next = True
+        code, out = self.run_cli("--only", "preflight")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.fx.world.logins, 2)
 
     def test_backend_down_step_passes_when_backend_stops(self):
         threading.Timer(0.3, lambda: (self.fx.admin.shutdown(), self.fx.admin.server_close())).start()
@@ -583,6 +662,14 @@ class DemoTest(unittest.TestCase):
 
 
 class ParseTest(unittest.TestCase):
+    def test_forbidden_ignores_media_hashes_and_attribute_values(self):
+        page = ('<img src="/media/ab16885cd-1000.webp" srcset="/media/x1688y-400.webp 400w"><a href="/p?id=1688">x</a>'
+                '<meta content="1688"><p>Order 168800 units</p>')
+        self.assertIsNone(cp.forbidden_hit(page))
+        self.assertEqual(cp.forbidden_hit("<p>Sourced from 1688</p>"), "1688")
+        self.assertIsNotNone(cp.forbidden_hit("<p>we source this</p>"))
+        self.assertIsNotNone(cp.forbidden_hit("<p>货源链接</p>"))
+
     def test_parse_old_urls_accepts_sitemap_and_lines(self):
         xml = '<urlset><url><loc>https://voyageseekllc.com/a</loc></url><url><loc>https://voyageseekllc.com/zh/b?x=1</loc></url></urlset>'
         self.assertEqual(cp.parse_old_urls(xml), ["/a", "/zh/b?x=1"])
