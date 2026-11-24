@@ -50,6 +50,12 @@ class AuditRetentionPolicyTest {
     }
 
     @Test
+    void b2bActionsAreKeptOneYear() {
+        assertThat(AuditRetentionPolicy.classify("b2b:category:save")).isEqualTo(RetentionClass.ONE_YEAR);
+        assertThat(AuditRetentionPolicy.oneYear("b2b:kb:publish")).isTrue();
+    }
+
+    @Test
     void unknownActionsAreNotDeletedEarly() {
         assertThat(AuditRetentionPolicy.classify("brand-new:thing")).isEqualTo(RetentionClass.UNCLASSIFIED);
         assertThat(AuditRetentionPolicy.oneYear("brand-new:thing")).isFalse();
