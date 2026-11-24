@@ -77,7 +77,7 @@ scripts/deploy-dev-local.sh                                           # 本机�
 
 **staging 切回开发机**：开发机的 `shop-staging-*` 容器已停（`docker update --restart=no`），数据卷 `shop-staging_*` 保留在开发机（迁移时的数据）。临时用：`docker update --restart=unless-stopped $(docker ps -aq --filter name=shop-staging-) && docker start $(docker ps -aq --filter name=shop-staging-)`，地址回到 localhost:9000 / 9001（不含迁移之后在 vs 上产生的数据）。要长期切回须改 `deploy/env/staging.env`（去掉 `DEPLOY_SSH_HOST`、`SHOP_PUBLIC_HOST`）并走 PR。
 
-开发机上留作回退的 `shop-staging_*` 卷与 `shop_paypal-mock-data`：staging 在 vs 上稳定运行两周（2026-12-06）后，由总控确认后删除（`docker volume rm`），删除前确认 vs 上 staging 的数据完好。
+开发机上留作回退的 `shop-staging_*` 卷与 `shop_paypal-mock-data`：staging 在 vs 上稳定运行 3 天（2026-11-26，用户 2026-11-23 定）后，由总控确认后删除（`docker volume rm`），删除前确认 vs 上 staging 的数据完好。
 
 ## 7. 迁移记录（2026-11-22）
 

@@ -30,9 +30,9 @@ case "${1:-install}" in
     launchctl bootstrap "$DOMAIN" "$DST"
     sleep 3
     if lsof -nP -iTCP:12113 -sTCP:LISTEN 2>/dev/null | grep -q '^ssh'; then
-      echo "已安装并启动 $LABEL（127.0.0.1:12111–12119 → $host）"
+      echo "已安装并启动 ${LABEL}（127.0.0.1:12111–12119 → ${host}）"
     else
-      echo "已安装 $LABEL，但 12113 的监听进程不是 ssh：看 ~/Library/Logs/shop-mocks-tunnel.log（本机 mock 容器是否还占着端口）" >&2
+      echo "已安装 ${LABEL}，但 12113 的监听进程不是 ssh：看 ~/Library/Logs/shop-mocks-tunnel.log（本机 mock 容器是否还占着端口）" >&2
       exit 1
     fi
     ;;

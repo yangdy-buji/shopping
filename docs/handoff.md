@@ -13,7 +13,7 @@
 - **staging 地址**：买家站 http://vs.tail49dd3b.ts.net:9000、管理后台 :9001；版本记录在 vs 的 `~/.config/yuanyuan/staging.releases`（开发机上的同名文件停在 4f83eecd）。staging 的运维脚本经 `scripts/deploy-remote.sh staging run|exec …` 在 vs 上执行。
 - **dev 的模拟服务**：后端经 `http://vs.tail49dd3b.ts.net:121xx` 访问；开发机浏览器与脚本经 launchd 端口转发仍用 `localhost:12111–12119`。迁移后 paypal-mock 状态保留（迁移到合并部署之间新产生的 dev PayPal 模拟交易不在 vs 上，对账可能出现 LOCAL_ONLY），其余模拟服务状态重置。
 - **回退**：vs 宕机时 `deploy/launchd/install-mocks-tunnel.sh --remove` 后 `echo MOCKS_HOST=local >> ~/.config/yuanyuan/dev.local.env` 再部署 dev。
-- **留作回退、待删**：开发机的 `shop-staging_*` 五个卷与停用的 `shop-staging-*` 容器、`shop_paypal-mock-data` 卷——staging 在 vs 上稳定两周（2026-12-06）后由总控确认删除。
+- **留作回退、待删**：开发机的 `shop-staging_*` 五个卷与停用的 `shop-staging-*` 容器、`shop_paypal-mock-data` 卷——staging 在 vs 上稳定 3 天（2026-11-26，用户 2026-11-23 定）后由总控确认删除。
 - **需要用户留意**：`~/.ssh/config` 的别名 `vs` 指向局域网 IP（DHCP），自动化一律用 `vs-ts`；建议给 vs 做 DHCP 保留或把 `vs` 也改成 Tailscale 名。staging.secrets 里的 `PASSPORT_REDIRECT_URI` / `PASSPORT_POST_LOGOUT_REDIRECT_URI` 仍是 localhost（当前 LOCAL 模式不用）；staging 切 Passport 时改成 vs 地址并在 Passport 登记。
 
 ## 平台 SPI 计划进度（`docs/plans/platform-spi-master.md`）
