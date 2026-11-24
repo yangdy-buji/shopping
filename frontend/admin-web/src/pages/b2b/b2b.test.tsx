@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { focusManager } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -647,5 +649,28 @@ describe("评审修复轮 2", () => {
     renderPage(<PublishPage />);
     await screen.findAllByText("无改动");
     expect(screen.queryByRole("button", { name: /加载更多/ })).toBeNull();
+  });
+});
+
+describe("T5 终版对接", () => {
+  it("每个 PublishFailCode 都有可读文案（取自生成的接口类型）", async () => {
+    const { FAIL_CODE } = await import("./b2bApi");
+    const src = readFileSync(join(process.cwd(), "..", "api-client", "src", "generated", "admin.ts"), "utf8");
+    const union = src.match(/failCode\?: ("EMPTY_CATEGORIES"[^;]+);/)?.[1] ?? "";
+    const codes = [...union.matchAll(/"([A-Z_]+)"/g)].map((m) => m[1]);
+    expect(codes.length).toBeGreaterThan(10);
+    expect(codes).toContain("ROLLED_BACK_HASH_UNKNOWN");
+    for (const c of codes) expect(FAIL_CODE[c], c).toBeTruthy();
+  });
+
+  it("站点停在回滚版本且分不清新修改：提示手动发布", async () => {
+    serve(
+      session(LEAD),
+      { path: `${B}/publish/status`, body: publishStatus({ rolledBack: true, rolledBackHashUnknown: true, last: run({ status: "SKIPPED", catalogVersion: null, failCode: "ROLLED_BACK_HASH_UNKNOWN" }) }) },
+      { path: `${B}/publish/runs`, body: { items: [], total: 0, page: 1, size: 20 } },
+    );
+    renderPage(<PublishPage />);
+    expect(await screen.findByText("站点处于回滚状态，有改动未自动上线，确认后手动发布")).toBeTruthy();
+    await waitFor(() => expect(screen.getByTestId("publish-state").textContent).not.toContain("内容和线上一样"));
   });
 });

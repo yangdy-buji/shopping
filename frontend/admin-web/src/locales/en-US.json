@@ -305,5 +305,7 @@
   "有未保存的修改，确定放弃？": "You have unsaved changes. Discard them?",
   "继续编辑": "Keep editing",
   "网络或服务异常，请重试": "Network or service error. Please try again.",
-  "这个类目已不存在，请关闭后刷新列表": "This category no longer exists. Close this and refresh the list."
+  "这个类目已不存在，请关闭后刷新列表": "This category no longer exists. Close this and refresh the list.",
+  "站点处于回滚状态，有改动未自动上线，确认后手动发布": "The site is in a rolled-back state. Some changes were not published automatically; review them and publish manually.",
+  "站点停在回滚版本，分不清待发布的修改是不是回滚之后的，没有自动发布": "The site is on a rolled-back version and it is unclear whether the pending changes came after the rollback, so nothing was published automatically"
 }

@@ -178,6 +178,7 @@ export const FAIL_CODE: Record<string, string> = {
   SNAPSHOT_MISSING: t("回滚目标的快照不存在，不能回滚"),
   ROLLBACK_BLOCKED_PRODUCT: t("回滚目标里有已封禁的产品，不能回滚"),
   ROLLBACK_PRODUCTS_UNKNOWN: t("回滚目标涉及哪些产品不清楚或产品已查不到，不能回滚"),
+  ROLLED_BACK_HASH_UNKNOWN: t("站点停在回滚版本，分不清待发布的修改是不是回滚之后的，没有自动发布"),
   SUPERSEDED: t("等待上线期间已有更新的发布"),
   DISABLED: t("排队期间站点发布被关闭或配置被撤"),
   INTERNAL_ERROR: t("内部错误"),

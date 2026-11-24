@@ -101,6 +101,7 @@ export function PublishPage() {
         )}
         {s?.dirty && <Alert type="info" showIcon message={t("有修改等待自动发布（最早一次修改在 {{time}}）；安静一段时间后自动发出，也可以立即发布。", { time: time(s.dirtySince) })} />}
         {s?.forced && <Alert type="warning" showIcon message={t("有产品被封禁，已排队强制发布：不等去抖，尽快把它从站点撤下。")} />}
+        {s?.rolledBackHashUnknown && <Alert type="warning" showIcon message={t("站点处于回滚状态，有改动未自动上线，确认后手动发布")} />}
         {s?.rolledBack && (
           <Alert type="warning" showIcon message={t("站点停在回滚版本 {{v}}。下一次会影响站点的修改、产品封禁或手动发布，才会发出库里的最新内容。", { v: s.liveVersion ?? "" })} />
         )}
@@ -116,7 +117,7 @@ export function PublishPage() {
                 {cur.status === "BUILDING" && t("已登记，worker 约 30 秒一轮，构建完成后站点才更新。")}
                 {cur.status === "WAITING_LIVE" && t("快照已写好，等站点构建上线。")}
                 {cur.status === "LIVE" && t("站点已更新到这一版（{{time}}）。", { time: time(cur.liveAt) })}
-                {cur.status === "SKIPPED" && t("内容和线上一样，没有重新发布。")}
+                {cur.status === "SKIPPED" && (cur.failCode ? failText(cur) : t("内容和线上一样，没有重新发布。"))}
                 {cur.status === "FAILED" &&
                   (retryable(cur)
                     ? t("{{reason}}；修好后可以再次发布，可重试的原因系统也会自动重试。", { reason: failText(cur) ?? t("内部错误") })
