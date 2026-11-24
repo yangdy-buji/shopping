@@ -168,13 +168,15 @@ class StubSupportProviderTest {
 
         private static SpiInvoker runtime(String secret, long toleranceSeconds, Clock clock) {
             try {
-                Path plugins = Files.createTempDirectory("support-stub-plugins");
+                // 上下文到 JVM 退出才关闭，目录建在 target 下（随 clean 与 worktree 清掉），不留在系统临时目录
+                Path target = Path.of("target").toAbsolutePath();
+                Path plugins = Files.createTempDirectory(target, "support-stub-plugins");
                 copy(Path.of("target/payment-plugins/support-stub").toAbsolutePath(), plugins.resolve("support-stub"));
                 Map<String, Object> props = new HashMap<>();
                 props.put("shop.spi.plugins-dir", plugins.toString());
                 props.put(
                         "shop.spi.work-dir",
-                        Files.createTempDirectory("support-stub-work").toString());
+                        Files.createTempDirectory(target, "support-stub-work").toString());
                 props.put("shop.biz.identities[vsmall.2c].capabilities.support.providers[0]", "stub");
                 props.put(
                         "shop.biz.identities[vsmall.2c].capabilities.support.settings.stub.connection", "support-stub");
