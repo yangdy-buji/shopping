@@ -67,6 +67,9 @@ class SitePublisher {
 
     private static final long MAX_IMAGE_BYTES = 15L * 1024 * 1024;
     private static final String JSON_TYPE = "application/json";
+    /** 发布不可用而召回或已切换的发布卡着：告警限频。 */
+    static final Duration UNAVAILABLE_ALERT_EVERY = Duration.ofMinutes(10);
+
     private static final Logger log = LoggerFactory.getLogger(SitePublisher.class);
 
     private final PublishRunRepository runs;
@@ -84,6 +87,9 @@ class SitePublisher {
     private final IdGenerator ids;
     private final Clock clock;
     private final TransactionTemplate tx;
+
+    /** 上次“发布不可用”告警的时间（进程内；任务单实例执行）。 */
+    LocalDateTime unavailableAlertedAt;
 
     SitePublisher(
             PublishRunRepository runs,
@@ -130,6 +136,9 @@ class SitePublisher {
         recoverStale(available);
         RunRow run = claim(available);
         if (run == null) {
+            if (!available) {
+                alertIfStuck();
+            }
             return false;
         }
         Work work = new Work(run, progress);
@@ -152,7 +161,41 @@ class SitePublisher {
                     new PublishFailure(
                             PublishFailCode.INTERNAL_ERROR, e.getClass().getSimpleName()));
         }
+        // 失败先落库、先告警，再做可能很慢的收尾；进程崩溃（Error）不走到这里
+        work.after.run();
         return true;
+    }
+
+    /**
+     * 发布不可用（开关关了 / 配置没了）时召回出不去，也没有失败记录：站点上有过内容而强制发布等着，或有一条已（可能）切换 latest.json
+     * 的记录卡在 BUILDING，就告警（限频）。从没发布过的站点没有可撤的内容，不告警。
+     */
+    private void alertIfStuck() {
+        LocalDateTime now = now();
+        if (unavailableAlertedAt != null
+                && unavailableAlertedAt.plus(UNAVAILABLE_ALERT_EVERY).isAfter(now)) {
+            return;
+        }
+        boolean forced = requests.get().forced() && runs.latestWritten().isPresent();
+        RunRow stuck = runs.current().filter(r -> stuck(r, now)).orElse(null);
+        if (!forced && stuck == null) {
+            return;
+        }
+        unavailableAlertedAt = now;
+        log.error(
+                "B2B_SITE_PUBLISH_UNAVAILABLE reason={}{}{}",
+                availability.enabled() ? "not-configured" : "disabled",
+                forced ? " forced=true" : "",
+                stuck == null ? "" : " run=" + stuck.id());
+    }
+
+    /** latest.json 已切换；或走到写 latest.json 那一步后中断、没法核对（可能已切换）。 */
+    private static boolean stuck(RunRow r, LocalDateTime now) {
+        return r.statusEnum() == PublishRunStatus.BUILDING
+                && (r.latestAt() != null
+                        || (r.contentSha256() != null
+                                && r.buildingAt() != null
+                                && r.buildingAt().plus(STALE_AFTER).isBefore(now)));
     }
 
     // ---------------------------------------------------------------- 认领
@@ -259,12 +302,19 @@ class SitePublisher {
         SnapshotSource data = reader.read();
         w.generation = data.generation();
         Media media = new Media(w);
-        SnapshotBuilder.Built built = SnapshotBuilder.build(data, media::siteKey, clock.instant());
+        SnapshotBuilder.Built built;
+        try {
+            built = SnapshotBuilder.build(data, media::siteKey, clock.instant());
+        } catch (PublishFailure e) {
+            if (e.code().empty() && runs.latestWritten().isEmpty()) {
+                skipEmpty(w, e);
+                return;
+            }
+            throw e;
+        }
         String json = SnapshotJson.write(built.model());
         SnapshotValidator.requireValid(json);
-        if (w.run.trigger() == PublishTrigger.AUTO && !data.forced() && keepsRollback(w, built)) {
-            return;
-        }
+        // 先看与站点停着的快照是不是一样：一样就是没有修改，不必管回滚时记没记下库里的哈希
         RunRow same = before == null || !before.contentSha256().equals(built.contentSha256())
                 ? null
                 : published(before).orElse(null);
@@ -272,10 +322,23 @@ class SitePublisher {
             skip(w, built, same);
             return;
         }
+        if (w.run.trigger() == PublishTrigger.AUTO && !data.forced() && keepsRollback(w, built)) {
+            return;
+        }
         media.upload();
         String version = built.model().catalogVersion();
         site.put(snapshotKey(version), JSON_TYPE, json.getBytes(StandardCharsets.UTF_8));
         goLive(w, version, built.contentSha256(), built.productIds());
+    }
+
+    /** 从没发布过的站点还没有可发的内容（首次导入、只有类目或草稿）：跳过，不算失败、不告警；标记留着，等下一次修改再看。 */
+    private void skipEmpty(Work w, PublishFailure e) {
+        tx.executeWithoutResult(s -> {
+            requests.lock();
+            if (runs.skip(w.run.id(), w.version, null, e.reason(), w.generation, now()) > 0) {
+                log.info("B2B 站点发布 {} 跳过：站点从没发布过，还没有可发的内容（{}）", w.run.id(), e.code());
+            }
+        });
     }
 
     /**
@@ -323,6 +386,10 @@ class SitePublisher {
                 requests.clearDirty(w.generation);
                 if (same != null) {
                     runs.addProducts(same.id(), built.productIds(), now());
+                    if (same.trigger() == PublishTrigger.ROLLBACK) {
+                        // 回滚时没记下哈希的：库里与站点停着的快照一样，就以它为基准（已记下的不改）
+                        runs.setDatabaseHash(same.id(), built.contentSha256());
+                    }
                 }
                 log.info("B2B 站点发布 {} 内容没有变化，跳过", w.run.id());
             }
@@ -348,14 +415,9 @@ class SitePublisher {
         }
         List<Long> productIds = runs.productsOfSnapshot(target);
         requireNoBlockedProduct(productIds);
-        try {
-            goLive(w, target, sha256, productIds);
-        } catch (RuntimeException e) {
-            // 可能已经切换了（如触发构建那一步出错）：哈希照记
-            storeDatabaseHash(w, data);
-            throw e;
-        }
-        storeDatabaseHash(w, data);
+        // 成功与否都记（出错时可能已经切换了）；失败的先落库、先告警
+        w.after = () -> storeDatabaseHash(w, data);
+        goLive(w, target, sha256, productIds);
     }
 
     /** 旧快照自己涉及的产品（不看如今的关联）：有封禁的、查不到的、或不清楚涉及哪些，都不能借回滚重新上站。 */
@@ -416,6 +478,8 @@ class SitePublisher {
         try {
             SnapshotSource data = reader.read();
             if (w.generation != null && data.generation() == w.generation) {
+                // 构建的时限从最初开始算起，恢复时多半早过了；补哈希另给一份
+                w.deadline = now().plus(BUILD_LIMIT);
                 storeDatabaseHash(w, data);
             }
         } catch (RuntimeException e) {
@@ -622,17 +686,21 @@ class SitePublisher {
         final Runnable progress;
         int version;
         Long generation;
+        LocalDateTime deadline;
+        /** 主流程结束（含失败落库与告警）之后的收尾。 */
+        Runnable after = () -> {};
 
         Work(RunRow run, Runnable progress) {
             this.run = run;
             this.progress = progress;
             this.version = run.version();
             this.generation = run.requestGeneration();
+            this.deadline = run.buildingAt().plus(BUILD_LIMIT);
         }
 
         void checkDeadline() {
             progress.run();
-            if (run.buildingAt().plus(BUILD_LIMIT).isBefore(now())) {
+            if (deadline.isBefore(now())) {
                 throw new PublishFailure(PublishFailCode.BUILD_TIMEOUT, "");
             }
         }

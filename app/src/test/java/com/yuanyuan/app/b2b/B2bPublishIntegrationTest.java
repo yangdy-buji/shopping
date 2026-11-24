@@ -264,6 +264,7 @@ class B2bPublishIntegrationTest {
         hookStatus = 200;
         liveVersion = "none";
         flag(true);
+        B2bTestAccess.resetWatch(ctx);
         appender.list.clear();
         appender.start();
         b2bLog.addAppender(appender);
@@ -396,9 +397,10 @@ class B2bPublishIntegrationTest {
     /** 读不到的图、真实类型不对的图、空目录、站点会拒绝的跳转：不上传任何东西。 */
     @Test
     void invalidContentUploadsNothing() {
-        assertFailsWithoutUpload(PublishFailCode.EMPTY_CATEGORIES);
+        // 从没发布过的站点没有内容可发：跳过，不算失败、不告警（终审 M1）
+        assertSkippedWithoutUpload(PublishFailCode.EMPTY_CATEGORIES);
         long cat = category("gifts");
-        assertFailsWithoutUpload(PublishFailCode.EMPTY_LISTINGS);
+        assertSkippedWithoutUpload(PublishFailCode.EMPTY_LISTINGS);
         Item ok = listing("VS-1", png(1), cat);
         jdbc.sql("INSERT INTO b2b_redirect (id, from_path, to_path, created_at) VALUES (1, ?, '/a', UTC_TIMESTAMP(3))")
                 .param("/product-" + ok.slug())
@@ -421,6 +423,42 @@ class B2bPublishIntegrationTest {
                 .update();
         jdbc.sql("UPDATE b2b_listing SET slug = 'Bad Slug'").update();
         assertFailsWithoutUpload(PublishFailCode.INVALID_SNAPSHOT);
+    }
+
+    /** 从没发布过：首次导入、类目与知识库草稿都会触发自动发布，没有可发的内容时安静跳过；有了内容就照常发出。 */
+    @Test
+    void emptySiteThatWasNeverPublishedIsSkippedQuietly() {
+        long cat = category("gifts");
+        dueForAuto();
+        assertThat(publishOnce()).isTrue();
+        PublishRunView r = publish.status().last();
+        assertThat(r.trigger()).isEqualTo(PublishTrigger.AUTO);
+        assertThat(r.status()).isEqualTo(PublishRunStatus.SKIPPED);
+        assertThat(r.failCode()).isEqualTo(PublishFailCode.EMPTY_LISTINGS);
+        assertThat(dirty()).as("没发出去，标记留着").isEqualTo(1);
+        assertThat(publishOnce()).as("同样的内容不反复").isFalse();
+        kbArticle("draft-only", false);
+        dueForAuto();
+        assertThat(publishOnce()).isTrue();
+        assertThat(publish.status().last().status()).isEqualTo(PublishRunStatus.SKIPPED);
+        assertAlerted(0);
+        assertThat(keys()).isEmpty();
+        listing("VS-1", png(1), cat);
+        dueForAuto();
+        assertThat(publishOnce()).isTrue();
+        assertThat(publish.status().last().status()).isEqualTo(PublishRunStatus.WAITING_LIVE);
+    }
+
+    /** 发布过的站点变空：站点仍显示旧内容，照旧算失败并告警。 */
+    @Test
+    void emptyCatalogAfterAPublishStillFailsAndAlerts() {
+        Item a = listing("VS-1", png(1));
+        goLive(publishNow());
+        listings.unpublish(a.id(), listings.get(a.id()).version(), "SEASON_END", OP);
+        PublishRunView r = publishNow();
+        assertThat(r.status()).isEqualTo(PublishRunStatus.FAILED);
+        assertThat(r.failCode()).isEqualTo(PublishFailCode.EMPTY_LISTINGS);
+        assertAlerted(1);
     }
 
     // ---------------------------------------------------------------- 并发与恢复
@@ -1419,6 +1457,90 @@ class B2bPublishIntegrationTest {
         assertAutoPublishes("Third");
     }
 
+    /** 硬崩溃后 11 分钟才恢复、图片缓存也没了（换了进程）：补哈希有自己的时限，不被构建的 8 分钟挡住。 */
+    @Test
+    void hashIsFilledEvenWhenTheBuildLimitHasPassed() {
+        listing("VS-1", png(1));
+        PublishRunView first = publishNow();
+        goLive(first);
+        editTitle("VS-1", "Second");
+        goLive(publishNow());
+        long id = publish.rollback(first.catalogVersion(), OP);
+        doThrow(new AssertionError("crash")).when(deploy).trigger(any());
+        assertThatThrownBy(this::publishOnce).isInstanceOf(AssertionError.class);
+        org.mockito.Mockito.reset(deploy);
+        // 连 latest_at 都没来得及记
+        jdbc.sql("UPDATE b2b_publish_run SET latest_at = NULL, next_hook_at = NULL WHERE id = ?")
+                .param(id)
+                .update();
+        at(id, "building_at", 11);
+        forgetMedia();
+        assertThat(publishOnce()).isTrue();
+        assertThat(dbSha256(id)).isNotNull();
+        goLive(run(id));
+        editTitle("VS-1", "Third");
+        assertAutoPublishes("Third");
+    }
+
+    /** 触发构建那一步抛异常：先记失败并告警，再算哈希（冷缓存要下载全部图片，不能拖着告警）。 */
+    @Test
+    void failureIsAlertedBeforeTheHashIsComputed() {
+        listing("VS-1", png(1));
+        PublishRunView first = publishNow();
+        goLive(first);
+        editTitle("VS-1", "Second");
+        goLive(publishNow());
+        forgetMedia();
+        List<Integer> alertsWhenReadingImages = new ArrayList<>();
+        doAnswer(inv -> {
+                    alertsWhenReadingImages.add(alerts());
+                    return inv.callRealMethod();
+                })
+                .when(storage)
+                .get(any(), org.mockito.ArgumentMatchers.anyLong());
+        doThrow(new IllegalStateException("boom")).when(deploy).trigger(any());
+        PublishRunView r = rollbackNow(first.catalogVersion());
+        org.mockito.Mockito.reset(deploy, storage);
+        assertThat(r.failCode()).isEqualTo(PublishFailCode.INTERNAL_ERROR);
+        assertThat(alertsWhenReadingImages).isNotEmpty().containsOnly(1);
+        assertThat(dbSha256(r.id())).isNotNull();
+    }
+
+    /** 回滚时没记下哈希，但库里现在的内容与站点停着的快照相同：就是没有修改，按“内容没变”跳过，不报“分不清”。 */
+    @Test
+    void contentEqualToTheRolledBackSnapshotIsNotUnknown() {
+        Item a = listing("VS-1", png(1));
+        String original = jdbc.sql("SELECT content FROM b2b_listing WHERE id = ?")
+                .param(a.id())
+                .query(String.class)
+                .single();
+        PublishRunView first = publishNow();
+        goLive(first);
+        editTitle("VS-1", "Second");
+        goLive(publishNow());
+        jdbc.sql("UPDATE b2b_listing SET content = '[1]' WHERE id = ?")
+                .param(a.id())
+                .update();
+        PublishRunView back = rollbackNow(first.catalogVersion());
+        goLive(back);
+        assertThat(dbSha256(back.id())).isNull();
+        jdbc.sql("UPDATE b2b_listing SET content = ? WHERE id = ?")
+                .params(original, a.id())
+                .update();
+        markDirty();
+        dueForAuto();
+        assertThat(publishOnce()).isTrue();
+        PublishRunView skipped = publish.status().last();
+        assertThat(skipped.status()).isEqualTo(PublishRunStatus.SKIPPED);
+        assertThat(skipped.failCode()).isNull();
+        assertThat(dirty()).isZero();
+        assertAlerted(0);
+        // 之后的修改就是修改
+        editTitle("VS-1", "Third");
+        assertAutoPublishes("Third");
+        assertAlerted(0);
+    }
+
     /** 触发构建那一步抛异常：哈希照记，之后的修改照发。 */
     @Test
     void hookExceptionStillStoresTheHash() {
@@ -1520,6 +1642,109 @@ class B2bPublishIntegrationTest {
         assertAlerted(0);
         flag(true);
         assertThat(publishOnce()).as("打开后自动发布继续").isTrue();
+    }
+
+    /** 召回等着强制发布而发布不可用（开关关了 / 配置没了）：站点仍显示封禁的产品，告警（限频 10 分钟），不丢强制标记。 */
+    @Test
+    void forcedPublishWhileUnavailableAlerts() {
+        recallOnLiveSite();
+        flag(false);
+        assertThat(publishOnce()).isFalse();
+        assertThat(unavailableAlerts()).hasSize(1);
+        assertThat(unavailableAlerts().getFirst()).contains("forced").contains("disabled");
+        assertThat(publishOnce()).isFalse();
+        assertThat(unavailableAlerts()).as("10 分钟内不重复").hasSize(1);
+        B2bTestAccess.unavailableAlertedAgo(ctx, 11);
+        assertThat(publishOnce()).isFalse();
+        assertThat(unavailableAlerts()).hasSize(2);
+        assertAlerted(0);
+        assertThat(publish.status().forced()).isTrue();
+        flag(true);
+        assertForcedAndRepublished();
+    }
+
+    @Test
+    void forcedPublishWhileUnconfiguredAlerts() {
+        recallOnLiveSite();
+        org.mockito.Mockito.doReturn(false).when(deploy).configured(any());
+        assertThat(publishOnce()).isFalse();
+        assertThat(unavailableAlerts()).hasSize(1);
+        assertThat(unavailableAlerts().getFirst()).contains("not-configured").doesNotContain("deploy_hooks");
+        org.mockito.Mockito.reset(deploy);
+        assertForcedAndRepublished();
+    }
+
+    /** latest.json 已切换、还没触发构建成功时发布被关：记录卡住、手动发布一直报“在进行中”，告警。 */
+    @Test
+    void switchedRunStuckWhileUnavailableAlerts() {
+        listing("VS-1", png(1));
+        hookStatus = 500;
+        PublishRunView r = publishNow();
+        assertThat(r.status()).isEqualTo(PublishRunStatus.BUILDING);
+        flag(false);
+        hookDue(r.id());
+        assertThat(publishOnce()).isFalse();
+        assertThat(unavailableAlerts()).hasSize(1);
+        assertThat(unavailableAlerts().getFirst()).contains("run=" + r.id());
+    }
+
+    /** 写 latest.json 那一步中断、又没法去桶里核对：可能已经切换，同样告警。 */
+    @Test
+    void possiblySwitchedRunStuckWhileUnavailableAlerts() {
+        listing("VS-1", png(1));
+        long id = publish.request(OP);
+        duringLatestPut(() -> {
+            throw new AssertionError("crash");
+        });
+        assertThatThrownBy(this::publishOnce).isInstanceOf(AssertionError.class);
+        org.mockito.Mockito.reset(site);
+        flag(false);
+        assertThat(publishOnce()).isFalse();
+        assertThat(unavailableAlerts()).as("可能还在构建").isEmpty();
+        at(id, "building_at", 11);
+        assertThat(publishOnce()).isFalse();
+        assertThat(unavailableAlerts()).hasSize(1);
+    }
+
+    /** 从没发布过的站点、没有召回的普通积压：关着就关着，不告警。 */
+    @Test
+    void unavailableWithoutRecallOrNeverPublishedDoesNotAlert() {
+        listing("VS-1", png(1));
+        jdbc.sql("UPDATE b2b_publish_request SET force_reason = 'PRODUCT_BLOCKED' WHERE id = 1")
+                .update();
+        flag(false);
+        assertThat(publishOnce()).isFalse();
+        assertThat(unavailableAlerts()).as("从没发布过").isEmpty();
+        clearDirty();
+        flag(true);
+        goLive(publishNow());
+        editTitle("VS-1", "Changed");
+        dueForAuto();
+        flag(false);
+        assertThat(publishOnce()).isFalse();
+        assertThat(unavailableAlerts()).as("普通积压").isEmpty();
+    }
+
+    /** 站点被回退到别的部署（控制台操作、前缀配错、旧构建晚完成）：告警一次，不改状态、不触发构建。 */
+    @Test
+    void driftIsAlertedOnceWithoutChangingState() {
+        listing("VS-1", png(1));
+        PublishRunView r = publishNow();
+        goLive(r);
+        at(r.id(), "updated_at", 11);
+        B2bTestAccess.driftCheckDue(ctx);
+        B2bTestAccess.liveCheckOnce(ctx);
+        assertThat(drifts()).isEmpty();
+        liveVersion = "20260101T000000Z-00000000";
+        for (int i = 0; i < 2; i++) {
+            B2bTestAccess.driftCheckDue(ctx);
+            B2bTestAccess.liveCheckOnce(ctx);
+        }
+        assertThat(drifts()).hasSize(1);
+        assertThat(drifts().getFirst()).contains(r.catalogVersion());
+        assertThat(run(r.id()).status()).isEqualTo(PublishRunStatus.LIVE);
+        assertThat(HOOKS).hasValue(1);
+        assertAlerted(0);
     }
 
     @Test
@@ -1677,6 +1902,51 @@ class B2bPublishIntegrationTest {
         assertThat(HOOKS).hasValue(0);
         assertThat(alerts()).isEqualTo(alerts + 1);
         return r;
+    }
+
+    PublishRunView assertSkippedWithoutUpload(PublishFailCode code) {
+        int alerts = alerts();
+        PublishRunView r = publishNow();
+        assertThat(r.status()).isEqualTo(PublishRunStatus.SKIPPED);
+        assertThat(r.failCode()).isEqualTo(code);
+        assertThat(keys()).isEmpty();
+        assertThat(HOOKS).hasValue(0);
+        assertThat(alerts()).isEqualTo(alerts);
+        return r;
+    }
+
+    List<String> unavailableAlerts() {
+        return logged("B2B_SITE_PUBLISH_UNAVAILABLE");
+    }
+
+    List<String> drifts() {
+        return logged("B2B_SITE_DRIFT");
+    }
+
+    List<String> logged(String keyword) {
+        return appender.list.stream()
+                .map(ILoggingEvent::getFormattedMessage)
+                .filter(m -> m.startsWith(keyword))
+                .toList();
+    }
+
+    String dbSha256(long runId) {
+        return jdbc.sql("SELECT db_sha256 FROM b2b_publish_run WHERE id = ?")
+                .param(runId)
+                .query((rs, n) -> java.util.Optional.ofNullable(rs.getString(1)))
+                .single()
+                .orElse(null);
+    }
+
+    /** 图片哈希缓存清掉（换了 worker 进程）。 */
+    void forgetMedia() {
+        List<String> keys = new ArrayList<>(jdbc.sql("SELECT object_key FROM b2b_listing_media")
+                .query(String.class)
+                .list());
+        keys.addAll(jdbc.sql("SELECT cover_key FROM b2b_category")
+                .query(String.class)
+                .list());
+        B2bTestAccess.forgetMedia(ctx, keys);
     }
 
     int alerts() {
