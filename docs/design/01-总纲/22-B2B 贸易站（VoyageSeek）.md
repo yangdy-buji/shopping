@@ -66,7 +66,7 @@ voyageseekllc.com 是 VoyageSeek LLC 面向企业买家的询盘站，代码在�
 | `b2b_listing` | family_id（产品库的款，必填）、关联产品 id 列表（该款下的变体，至少 1 个）、ref_no（如 VS-GC-101，唯一）、slug（唯一，发布后不可改，改名走重定向）、category_id、双语：标题、短描述、描述、徽标、亮点、标签、适用场景、规格、定制选项、包装；MOQ / 样品 / 交期 / 文件状态（双语文字，缺省“按询盘确认”，另可填数字）；status DRAFT / PUBLISHED / UNPUBLISHED；request_id（同时建产品的幂等键，b2b-#5）；version |
 | `b2b_listing_media` | 图片对象 key（产品库媒体或本模块上传）、排序、双语 alt；1–8 张，首图必填 |
 | `b2b_redirect` | 旧路径 → 新路径，构建时写进 `_redirects` |
-| `b2b_publish_run` | 快照版本、内容哈希、状态、触发人、构建确认时间、失败原因 |
+| `b2b_publish_run` | 快照版本（`snapshot_version`，回滚与原记录相同）、内容哈希、状态 BUILDING / WAITING_LIVE / LIVE / FAILED / SKIPPED、触发方式与触发人、构建确认时间、失败原因（b2b-#6） |
 
 - 价格不进展示商品（不公开，也不给 AI）。
 - 发布前置条件（`ListingPublishPolicy`，展示与执行共用）：产品库款存在且未封禁、双语标题与描述齐、类目启用且完整（名称、简介、封面与封面替代文本双语齐）、首图存在、规格至少 1 行、不含货源信息与违禁宣称——用 b2b 自己的中、英禁词表（`b2b.listing.blocked-terms`，后台可改，由实现者给初稿、用户可增删），不依赖默认关闭且只有英文规则的 `agent.content-guard`；该开关打开时再叠加 `ContentGuardApi`。
@@ -84,7 +84,9 @@ voyageseekllc.com 是 VoyageSeek LLC 面向企业买家的询盘站，代码在�
 2. worker 生成快照 JSON（schemaVersion、catalogVersion、类目、已发布商品、贸易说明与 FAQ、重定向），与图片原图一起写入 R2 桶 `voyageseek-site`：`snapshots/{version}.json`、`media/{sha256}.{ext}`；全部成功后才更新 `latest.json`。内容哈希没变则跳过。
 3. 经 channel-open 新增的 `SiteDeployApi` 调 Pages deploy hook（地址放密钥，不进库）。
 4. Pages 构建：读 `latest.json`，校验 schemaVersion，下载图片并用 sharp 生成 400 / 1000 宽 webp，生成中英文页面、sitemap、JSON-LD、`_redirects`、`/build-info.json`（catalogVersion、提交号）。读取或校验失败则构建失败，线上保留上一版。
-5. worker 每分钟读 `/build-info.json`，版本一致标 LIVE；15 分钟未一致标 FAILED 并告警。页面状态：等待构建 / 已上线 / 失败（可重试、可回到上一版快照）。
+5. worker 每分钟读 `/build-info.json`，版本一致标 LIVE；15 分钟未一致先补触发一次构建，再过 15 分钟标 FAILED 并告警。页面状态：等待构建 / 已上线 / 失败（可重试、可回到上一版快照）。
+6. 细则（b2b-#6）：快照按站点契约（`contract/snapshot.schema.json`）与站点的语义规则先校验再上传，空类目或空商品不发；任一产品被封禁的商品构建时剔除，即使还是已发布。同时只有一条排队或构建中的发布（再点 `B2B_PUBLISH_RUNNING`）；等待上线时可以再发，旧的记 SUPERSEDED。防抖是最后一次修改后安静 5 分钟，持续修改最多 10 分钟。
+7. 封禁与回滚（b2b-#7）：每次快照涉及的产品随发布记录存库（不进对外 JSON）；产品封禁时它在站点可能显示的快照里（或快照涉及哪些产品不清楚而有展示内容引用它）就强制发布（不等防抖、不受回滚影响）；不在线上的只下架并按普通修改处理，草稿引用不触发。切换 `latest.json` 后、触发构建前再核对一次，切换过的发布最终失败时也再核对。回滚只能回到曾上线过的快照，按它自己的产品核对（封禁、查不到、不清楚都拒绝）；`latest.json` 一切换就算数，钩子失败或进程中断不会自动撤销；库里内容不变，站点停在旧快照直到下一次会影响站点的修改、强制发布或手动发布，不上站的修改（知识库草稿等）不撤销回滚。钩子同一条记录最多试 3 次；上线超时从等待上线算 15 分钟，先自动补触发一次构建。
 
 R2 只存公开内容；构建用只读令牌（Pages 加密环境变量），后端用只写该桶的令牌。仓库内保留一份 `fixtures/snapshot.json` 供本地开发与 PR 检查。
 

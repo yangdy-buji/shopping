@@ -86,6 +86,7 @@ TLS 与域名（[domains.md](domains.md)）：网关只渲染域名虚拟主机�
 | `ALERT_EMAIL_TO` | 否 | 覆盖告警收件人（缺省 `alert@voyageseekllc.com`） |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`、`APPLE_*` | 否 | 第三方登录；未配置时只有邮箱验证码 |
 | `STRIPE_TAX_API_KEY` | 否 | 缺省复用 `STRIPE_API_KEY`；是否调用另受功能开关 `tax.stripe` 控制 |
+| `B2B_SITE_S3_ENDPOINT` / `B2B_SITE_S3_PREFIX`（`prod/`） / `B2B_SITE_S3_ACCESS_KEY` / `B2B_SITE_S3_SECRET_KEY`、`B2B_SITE_URL`、`SITE_DEPLOY_HOOK_VOYAGESEEK` | 否 | B2B 站点发布（`docs/runbook/b2b-site.md`）；端点为空 = 发布不可用；配了端点而前缀或密钥为空启动失败 |
 | `BACKUP_UPLOAD_CMD` | 建议 | 备份上传钩子（含凭证时放这里），见第 6 节 |
 
 **部署脚本首次部署时自动生成（内部随机密钥，只追加不覆盖）**

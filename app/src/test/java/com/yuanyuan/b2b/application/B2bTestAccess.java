@@ -1,0 +1,24 @@
+package com.yuanyuan.b2b.application;
+
+import org.springframework.context.ApplicationContext;
+
+/** 集成测试用：web 角色的测试上下文里没有 worker 的任务，直接推进一轮。 */
+public final class B2bTestAccess {
+
+    private B2bTestAccess() {}
+
+    /** 推进一轮发布；返回这一轮有没有处理发布。 */
+    public static boolean publishOnce(ApplicationContext ctx) {
+        return ctx.getBean(SitePublisher.class).runOnce(() -> {});
+    }
+
+    public static void liveCheckOnce(ApplicationContext ctx) {
+        ctx.getBean(SiteLiveChecker.class).runOnce();
+    }
+
+    /** 快照内容（按契约校验通过才返回规范化哈希）。 */
+    public static String validHash(String snapshotJson) {
+        SnapshotValidator.requireValid(snapshotJson);
+        return SnapshotJson.contentSha256(SnapshotJson.parse(snapshotJson));
+    }
+}

@@ -8,13 +8,14 @@ import com.yuanyuan.events.product.ProductChanged;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
 /**
- * 产品封禁或召回（{@code ProductChanged} BLOCKED）→ 引用它的已发布展示内容自动下架并标记站点待发布（设计 22-B2B 贸易站 §4.1）。
+ * 产品封禁或召回（{@code ProductChanged} BLOCKED）→ 引用它的已发布展示内容自动下架；线上快照里有它就强制发布站点（设计 22-B2B 贸易站 §4.1、§4.3）。
  * 停产（RETIRED）不下架，出工作台待办（{@link B2bTodoCounts}）。
  *
  * <p>与发布并发时不漏：事件在封禁提交之后才处理。发布与“改已发布的内容”先锁展示内容行、写好关联行，再读最新已提交的产品状态——
@@ -32,6 +33,7 @@ class ProductBlockListener {
     private final ConsumedEventGuard guard;
     private final ListingRepository repo;
     private final ListingProducts products;
+    private final SiteBlockGuard siteBlocks;
     private final PublishRequests publishRequests;
     private final Clock clock;
 
@@ -39,11 +41,13 @@ class ProductBlockListener {
             ConsumedEventGuard guard,
             ListingRepository repo,
             ListingProducts products,
+            SiteBlockGuard siteBlocks,
             PublishRequests publishRequests,
             Clock clock) {
         this.guard = guard;
         this.repo = repo;
         this.products = products;
+        this.siteBlocks = siteBlocks;
         this.publishRequests = publishRequests;
         this.clock = clock;
     }
@@ -54,15 +58,20 @@ class ProductBlockListener {
             return;
         }
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+        List<Long> listingIds = products.listingIdsOf(e.productId());
         int unpublished = 0;
-        for (long id : products.listingIdsOf(e.productId())) {
+        for (long id : listingIds) {
             ListingRow row = repo.lock(id).orElse(null);
             if (row != null && repo.unpublish(id, row.version(), REASON, 0L, now) > 0) {
                 unpublished++;
                 log.info("产品 {} 封禁，B2B 展示内容 {} 已下架", e.productId(), id);
             }
         }
-        if (unpublished > 0) {
+        // 站点上有没有它看线上快照，不看库里的上架状态（回滚后两者不一致、关联可能改过）。不在线上的：下架了就是一次普通修改，
+        // 只有草稿或早已下架的引用它则什么都不做（不能因此撤销回滚）
+        if (siteBlocks.onSite(e.productId(), !listingIds.isEmpty())) {
+            publishRequests.markForced(REASON);
+        } else if (unpublished > 0) {
             publishRequests.markDirtyBySystem();
         }
     }

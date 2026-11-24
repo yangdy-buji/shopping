@@ -361,6 +361,7 @@ b2b:
   - b2b_kb_article
   - b2b_kb_version
   - b2b_publish_run
+  - b2b_publish_run_product
   - b2b_publish_request
 selection:
   - sel_source_config

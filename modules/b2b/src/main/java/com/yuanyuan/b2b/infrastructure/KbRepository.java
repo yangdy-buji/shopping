@@ -41,6 +41,17 @@ public class KbRepository {
             Long reviewedBy,
             LocalDateTime publishedAt) {}
 
+    /** 对外的一篇：启用文章当前指向的已发布版本。 */
+    public record PublishedRow(String code, String category, int sort, String title, String body) {}
+
+    public List<PublishedRow> published() {
+        return jdbc.sql("SELECT a.code, a.category, a.sort, v.title, v.body FROM b2b_kb_article a"
+                        + " JOIN b2b_kb_version v ON v.id = a.published_version_id"
+                        + " WHERE a.enabled = 1 AND v.status = 'PUBLISHED' ORDER BY a.sort, a.code")
+                .query(PublishedRow.class)
+                .list();
+    }
+
     /** code 重复由唯一键抛 DuplicateKeyException。 */
     public void insertArticle(long id, String code, String category, int sort, long operatorId, LocalDateTime now) {
         jdbc.sql("INSERT INTO b2b_kb_article (id, code, category, sort, enabled, owner_id, version, created_by,"

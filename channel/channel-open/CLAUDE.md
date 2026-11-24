@@ -55,3 +55,7 @@
 - 不保留旧实现、没有切换开关（总控决定 W5-1）；Turnstile（`HumanVerificationApi`）不迁（M2-2）。
 - 新增外部工具：加一个接入包（实现 `SupportToolProvider`，真访问外部时声明 `EXTERNAL_CALLS`）、在 `SupportToolConfiguration` 加一个 bean、在 `shop.biz` 加绑定与连接；cs、web-hook 不变。
 - 测试：app 的 `channel.open.infrastructure.StubSupportProviderTest`（由本模块搬去，断言不变，经运行时与接入包）、`spi.support.SupportToolIntegrationTest`；ArchUnit「客服工具的桩实现不在平台」。
+
+## B2B 站点构建触发（b2b-#6）
+- `SiteDeployApi`（只被 b2b 调用，ArchUnit `channelOnlyFrom(open)` 追加 b2b，用户已批准）：`infrastructure/PagesDeployHookClient` + `SiteDeployConfiguration`，配置 `shop.channel.site-deploy.hooks.voyageseek`（SITE_DEPLOY_HOOK_VOYAGESEEK），站点只认 `voyageseek`，连接 2 秒、总 5 秒、不重试不跟随重定向。
+- 钩子地址等同密钥：自己建 JDK HttpClient（RestClient 会把地址写进观测指标与异常），日志与返回值只有类别；alloy 采集端另外掩码 `deploy_hooks/`。测试 `PagesDeployHookClientTest.hookUrlNeverLogged`。

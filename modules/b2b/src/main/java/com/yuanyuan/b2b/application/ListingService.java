@@ -11,6 +11,7 @@ import com.yuanyuan.b2b.domain.CategoryRules;
 import com.yuanyuan.b2b.domain.ListingPublishPolicy;
 import com.yuanyuan.b2b.domain.MediaKeys;
 import com.yuanyuan.b2b.domain.SlugRules;
+import com.yuanyuan.b2b.domain.SnapshotRules;
 import com.yuanyuan.b2b.infrastructure.CategoryRepository;
 import com.yuanyuan.b2b.infrastructure.CategoryRepository.CategoryRow;
 import com.yuanyuan.b2b.infrastructure.ListingRepository;
@@ -349,6 +350,7 @@ class ListingService implements ListingAdminApi {
 
     private static void validate(SaveListingCommand cmd) {
         if (!SlugRules.isValid(cmd.slug(), MAX_SLUG)
+                || SnapshotRules.RESERVED_LISTING_SLUGS.contains(cmd.slug())
                 || blank(cmd.refNo())
                 || cmd.refNo().strip().length() > MAX_REF
                 || cmd.content() == null

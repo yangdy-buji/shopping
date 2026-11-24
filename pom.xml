@@ -92,6 +92,8 @@
     <nimbus-jose-jwt.version>10.10</nimbus-jose-jwt.version>
     <!-- 对象存储（S3；本地与 dev 为 MinIO）：只用 s3 与轻量的 url-connection-client -->
     <aws-sdk.version>2.57.4</aws-sdk.version>
+    <!-- B2B 站点快照按站点契约校验（Jackson 3） -->
+    <json-schema-validator.version>3.0.6</json-schema-validator.version>
     <!-- 商品图文 HTML 白名单净化 -->
     <jsoup.version>1.23.2</jsoup.version>
     <!-- 发品协议：Description（Markdown）渲染为 HTML 后再经 jsoup 白名单净化 -->

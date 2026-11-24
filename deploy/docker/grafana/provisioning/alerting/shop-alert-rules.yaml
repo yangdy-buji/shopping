@@ -1063,3 +1063,30 @@ groups:
         annotations:
           summary: '10 分钟内 {{ .Values.A.Value }} 次政策页取不到 CMS 版本、显示迁移时的静态条款（可能是旧条款）'
           runbook_url: docs/runbook/incidents.md#政策页回退静态内容
+      - uid: shop-b2b-site-publish-failed
+        title: B2B 站点发布失败
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: loki
+            model:
+              refId: A
+              instant: true
+              queryType: instant
+              expr: 'sum(count_over_time({service="worker"} |= "B2B_SITE_PUBLISH_FAILED" [10m]))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: '10 分钟内 {{ .Values.A.Value }} 次 B2B 站点发布失败，线上可能仍是上一版；先看有没有封禁的产品等着下架（召回没生效）'
+          runbook_url: docs/runbook/b2b-site.md#发布失败
