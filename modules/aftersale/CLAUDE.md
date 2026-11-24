@@ -147,3 +147,6 @@
 
 ## 平台 SPI 计划 A9（变更 platform-spi #71、#72）
 - 售后把售后单上的原子单身份带给下游命令：`FulfillmentApi.TrackReturnCommand.bizCode`（买家自寄，`ReturnFlow.submitReturn`）、`StockApi.RestoreCommand.bizCode`（退货入仓回补，`RefundFlow`）
+
+## 平台 SPI S11：直发退回发件人（2026-11-24，变更 platform-spi #924）
+- `ReturnToSenderReceived` 的仓是本单分配的供应商虚拟仓时（`ReturnFlow.isSupplierWarehouse`）不设回补仓，退款后不回补库存；退款、7 天改址重发、邮件与自营一致

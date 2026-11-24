@@ -83,3 +83,7 @@ SupplierStockChanged、SupplierCostChanged、SupplierProductDelisted、PurchaseO
 - 定时任务：`supply.claim-sync`（每小时第 23 分）、`supply.claim-deadline`（洛杉矶 05:10）、`supply.wallet-statement`（洛杉矶 04:20）、`supply.wallet-watermark`（每小时第 41 分），均可手动执行
 - 调用方：web-admin `SupplyClaimAdminController`（supply:operate）、`SupplyFinanceAdminController`（supply:finance）
 - 测试：`domain/ClaimProgressTest`、`domain/WalletReconcilerTest`；app `CjSupplierFlowIntegrationTest`（索赔、截止、流水对账、水位）、`DropshipFulfillmentIntegrationTest` Order 10（线下索赔）
+
+## 平台 SPI S11：退回发件人索赔与货款单价（2026-11-24，变更 platform-spi #922、#925）
+- `AftersaleClaimListener`：原因 RETURN_TO_SENDER 不论责任方都建草稿（REFUND；转重发的也是 REFUND）；补发事件排除本次补发自己的采购单，索赔对准之前发的那张
+- `PurchaseOrderWriter.goodsUnitCost`：`SupplierCostIncurred.lines[].goodsUnitCost` = 行货款 ÷ 平台件数（向下取两位，不高于该行实付）

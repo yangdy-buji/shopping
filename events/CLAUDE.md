@@ -64,7 +64,7 @@
 - `events.agent.AiBatchCompleted`（新包，发布模块 agent）：AI 批量批次结束；bizNo = 平台批次 id，带 purpose（调用方的用途标记）、skill、成功 / 失败条数、bizCode（实现 `BizCoded`）；不带提示词与输出，调用方据 purpose 认领后经 `AiCompletionApi.batchResults` 取结果。一期无消费方（N3、AI1 起使用）
 - `events.agent.ActionExecuted` / `ActionRolledBack` / `InboxItemCreated`（发布模块 agent，平台 SPI 计划 N2，platform-spi #529）：AI 动作生效（bizNo = 动作记录 id，带 actionCode、level、auto、target、operatorId，自动执行为 0）、被撤销（bizNo = 动作记录 id）、收件箱新增一条（bizNo = 条目 id，带 runId、type、flags）；均带 bizCode（`BizCoded`），不带动作输入与依据原文。一期无消费方
 ## 平台 SPI 计划 S3（供应链，变更 platform-spi #329）
-- 新包 `events.supply`（发布模块 supply）：SupplierStockChanged、SupplierCostChanged、SupplierProductDelisted、PurchaseOrderAccepted、PurchaseOrderFailed、PurchaseOrderDelayed、PurchaseOrderCancelResolved（lines：itemId、quantity、success）、SupplierShipmentCreated（carrierCode 可空、previousTrackingNo、lines：itemId、quantity）、SupplierShipmentDelivered、SupplierCostIncurred（lines：itemId、offerId、quantity、unitCost；S7 在 bizCode 前加 paymentMode，platform-spi #900）、SupplierClaimSettled（S9 发布；settlementType 常量 REFUND_TO_BALANCE / RECEIVABLE / RESHIP / REJECTED，S7 定，#899）、SupplierWalletToppedUp（S9：预充值到账，结算借 SUPPLIER_PREPAID 贷 PLATFORM_BANK，#909）。全部带 bizCode（紧凑构造器把 null 归一为空串），不含收件人信息；消费方见专题「系统交互」§5
+- 新包 `events.supply`（发布模块 supply）：SupplierStockChanged、SupplierCostChanged、SupplierProductDelisted、PurchaseOrderAccepted、PurchaseOrderFailed、PurchaseOrderDelayed、PurchaseOrderCancelResolved（lines：itemId、quantity、success）、SupplierShipmentCreated（carrierCode 可空、previousTrackingNo、lines：itemId、quantity）、SupplierShipmentDelivered、SupplierCostIncurred（lines：itemId、offerId、quantity、unitCost、goodsUnitCost（S11，旧事件为空）；S7 在 bizCode 前加 paymentMode，platform-spi #900）、SupplierClaimSettled（S9 发布；settlementType 常量 REFUND_TO_BALANCE / RECEIVABLE / RESHIP / REJECTED，S7 定，#899）、SupplierWalletToppedUp（S9：预充值到账，结算借 SUPPLIER_PREPAID 贷 PLATFORM_BANK，#909）。全部带 bizCode（紧凑构造器把 null 归一为空串），不含收件人信息；消费方见专题「系统交互」§5
 
 
 ## 平台 SPI S6（2026-11-19，变更 platform-spi #380）
@@ -90,3 +90,7 @@
 - 恒为空串、发布方传 `com.yuanyuan.common.BizCoded.NONE`（javadoc 写明原因）：与订单无关的 31 个（商品、价格、库存水位与价值、营销活动与预算、券到期、用户、配置、CMS、购物车、渠道回调），以及发布时没有单据身份的 SubmitAborted、ReviewInvitationDue、CouponIssued、ChannelTicketEvent（#74）
 - 旧格式夹具 `app/src/test/resources/events/pre-biz-code/`（41 种），测试 `FulfillmentAftersaleBizCodeIntegrationTest#a9EventsRegisteredBeforeBizCodeStillDeserialize`
 - 新增事件请直接带 `bizCode` 并实现 `BizCoded`（与订单无关传 `BizCoded.NONE`）
+
+## 平台 SPI S11（变更 platform-spi #922、#923）
+- `events.inventory.ReturnRestocked` 在 bizCode 前加 `costSource`（STOCK / SUPPLIER，旧事件 null 归一为 STOCK）；`SupplierCostIncurred` 新增消费方 inventory
+- `events.fulfillment.ReturnToSenderReceived`：直发包裹由轨迹自动登记发出，warehouseId 为供应商虚拟仓

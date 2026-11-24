@@ -101,3 +101,8 @@ warehouse、warehouse_service_area、warehouse_carrier、warehouse_service_capab
 ## 平台 SPI 计划 A9（变更 platform-spi #71、#73）
 - `StockApi.RestoreCommand`、`ReallocateCommand` 末尾加 `bizCode`（子单 / 原子单业务身份，由调用方带入：售后 RefundFlow 传售后单上的 biz_code，web-admin 改派按订单号经交易 `OrderBizCodeQueryApi` 取）；只有规范构造器，null → 空串。库存只依赖 config，不调交易
 - ReturnRestocked、AllocationReallocated 取命令里的 bizCode；StockChanged、StockLow、StockValueChanged 与订单无关，传 `BizCoded.NONE`
+
+## 平台 SPI S11：直发退货计价（2026-11-24，变更 platform-spi #922、#923）
+- `application/DropshipCostListener` 订阅 `SupplierCostIncurred`（库存第二个订阅的事件），按 (delivery_no, item_id) 写 `dropship_item_cost`（V202612229440，货款单价；occurred_at 较新者覆盖），不依赖供应链模块
+- `StockReturns.restore` 退货入仓：先取 `shippedUnitCost`（自有库存出库成本），没有再取 `InventoryMiscMapper.dropshipUnitCost`；`ReturnRestocked.costSource` 标明来源。虚拟仓自身仍不记库存价值、SHIP 流水与 PackageShipped 仍无成本
+- 测试 `application/DropshipCostListenerTest`；app `DropshipFulfillmentIntegrationTest` Order 12
