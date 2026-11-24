@@ -1,0 +1,45 @@
+{
+ "name": "13-to-zh-brand-echo-ok",
+ "from": "en",
+ "to": "zh",
+ "content": {
+  "title": "Canvas tote",
+  "specs": [
+   [
+    "Brand",
+    "VoyageSeek"
+   ],
+   [
+    "Code",
+    "ABS-100"
+   ]
+  ]
+ },
+ "output": {
+  "title": "帆布袋",
+  "shortText": "",
+  "description": "",
+  "badge": "",
+  "highlights": [],
+  "tags": [],
+  "useCases": "",
+  "specs": [
+   {
+    "name": "品牌",
+    "value": "VoyageSeek"
+   },
+   {
+    "name": "型号",
+    "value": "ABS-100"
+   }
+  ],
+  "customization": "",
+  "customOptions": [],
+  "packaging": [],
+  "moq": "",
+  "sample": "",
+  "leadTime": "",
+  "documents": ""
+ },
+ "expect": "ok"
+}

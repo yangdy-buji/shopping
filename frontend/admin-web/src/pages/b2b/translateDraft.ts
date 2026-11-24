@@ -43,6 +43,12 @@ const LIST: [ListKey, () => string][] = [
 
 const blank = (s?: string) => !s || !s.trim();
 
+/** 逐项比较（字符串或字符串数组），不靠拼接成一个字符串。 */
+const same = (a: string | string[] | undefined, b: string | string[] | undefined): boolean => {
+  if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i]);
+  return (a ?? "") === (b ?? "");
+};
+
 /** 后端按“四处文字都为空”去掉空规格行，这里用同样的规则对上行号。 */
 export const keptSpecIndexes = (specs: Content["specs"]): number[] =>
   (specs ?? []).flatMap((r, i) => ([r.name?.en, r.name?.zh, r.value?.en, r.value?.zh].every(blank) ? [] : [i]));
@@ -67,7 +73,7 @@ export function planMerge(current: Content, draft: Content, to: Lang): MergePlan
     const next = draft[k]?.[to] ?? [];
     if (next.length === 0) continue;
     const cur = current[k]?.[to] ?? [];
-    put({ path: [k], lang: to, value: next, label: name() }, cur.length === 0, cur.join("\n") === next.join("\n"));
+    put({ path: [k], lang: to, value: next, label: name() }, cur.length === 0, same(cur, next));
   }
   const kept = keptSpecIndexes(current.specs);
   (draft.specs ?? []).forEach((row, n) => {
@@ -82,4 +88,24 @@ export function planMerge(current: Content, draft: Content, to: Lang): MergePlan
     }
   });
   return plan;
+}
+
+/** 补丁所在字段在某份内容里的某一侧（字符串或列表）。 */
+const side = (c: Content, patch: Patch, lang: Lang): string | string[] | undefined => {
+  const [k, idx, f] = patch.path as [string, number?, ("name" | "value")?];
+  if (k === "specs") return c.specs?.[idx!]?.[f!]?.[lang];
+  return (c as unknown as Record<string, { en?: string | string[]; zh?: string | string[] } | undefined>)[k]?.[lang];
+};
+
+/**
+ * 回复回来时这个补丁还能不能套：点击翻译那一刻的快照与现在的表单比，这一处的原文一侧（规格行是整行的原文）与目标一侧都没变，
+ * 才套用；用户在等待期间改过、删过、挪过的不动，免得译文对不上原文。
+ */
+export function stillApplies(patch: Patch, snapshot: Content, live: Content, from: Lang): boolean {
+  if (!same(side(snapshot, patch, patch.lang), side(live, patch, patch.lang))) return false;
+  if (patch.path[0] === "specs") {
+    const idx = patch.path[1] as number;
+    return (["name", "value"] as const).every((f) => same(snapshot.specs?.[idx]?.[f]?.[from], live.specs?.[idx]?.[f]?.[from]));
+  }
+  return same(side(snapshot, patch, from), side(live, patch, from));
 }

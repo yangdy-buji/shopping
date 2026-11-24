@@ -57,6 +57,9 @@ class ListingService implements ListingAdminApi {
     private static final int MAX_SLUG = 80;
 
     private static final int MAX_REF = 32;
+    /** 内容红线分段时相邻两段重叠的字符数（够放下最长的违规短语）。 */
+    private static final int GUARD_OVERLAP = 200;
+
     private static final int MAX_REASON = 64;
     /** product 域的标题、媒体替代文本列宽。 */
     private static final int MAX_TEXT = 255;
@@ -367,36 +370,32 @@ class ListingService implements ListingAdminApi {
         if (!settings.contentGuardEnabled()) {
             return List.of();
         }
+        String all = ListingPublishPolicy.texts(content, media).stream()
+                .filter(t -> t != null && !t.isBlank())
+                .collect(java.util.stream.Collectors.joining("\n"));
         List<String> codes = new ArrayList<>();
-        StringBuilder chunk = new StringBuilder();
-        for (String t : ListingPublishPolicy.texts(content, media)) {
-            if (t == null || t.isBlank()) {
-                continue;
+        // 超长时分段，相邻两段重叠 GUARD_OVERLAP 个字符，跨界的短语也能命中
+        int step = ContentGuardApi.MAX_TEXT - GUARD_OVERLAP;
+        for (int i = 0; i < all.length(); i += step) {
+            String part = all.substring(i, Math.min(all.length(), i + ContentGuardApi.MAX_TEXT));
+            if (!part.isBlank()) {
+                scan(part, codes);
             }
-            for (int i = 0; i < t.length(); i += ContentGuardApi.MAX_TEXT - 1) {
-                String part = t.substring(i, Math.min(t.length(), i + ContentGuardApi.MAX_TEXT - 1));
-                if (chunk.length() + part.length() + 1 > ContentGuardApi.MAX_TEXT) {
-                    scan(chunk, codes);
-                }
-                chunk.append(part).append('\n');
+            if (i + ContentGuardApi.MAX_TEXT >= all.length()) {
+                break;
             }
         }
-        scan(chunk, codes);
         return codes;
     }
 
-    private void scan(StringBuilder chunk, List<String> codes) {
-        if (chunk.isEmpty()) {
-            return;
-        }
-        guard.check(new ContentGuardApi.ContentCheckRequest(chunk.toString(), null, List.of(), "en"))
+    private void scan(String text, List<String> codes) {
+        guard.check(new ContentGuardApi.ContentCheckRequest(text, null, List.of(), "en"))
                 .violations()
                 .forEach(v -> {
                     if (!codes.contains(v.code())) {
                         codes.add(v.code());
                     }
                 });
-        chunk.setLength(0);
     }
 
     // ---------- 校验与读取 ----------

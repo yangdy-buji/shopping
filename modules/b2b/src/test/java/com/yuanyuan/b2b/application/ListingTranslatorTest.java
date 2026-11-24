@@ -273,4 +273,43 @@ class ListingTranslatorTest {
                     .isFalse();
         }
     }
+
+    @Test
+    void wrongLanguageOutputIsRejected() {
+        assertThatThrownBy(() -> run(GOOD.replace("Custom enamel pins", "定制珐琅徽章")))
+                .isInstanceOf(BizException.class);
+        ai.text = """
+                {"title":"Canvas tote carrier","shortText":"","description":"","badge":"","highlights":[],"tags":[],
+                 "useCases":"","specs":[],"customization":"","customOptions":[],"packaging":[],"moq":"","sample":"",
+                 "leadTime":"","documents":""}""";
+        ListingContent en = new ListingContent(
+                new Bilingual("Canvas tote bag", ""),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+        assertThatThrownBy(() -> translator.translate(new TranslateListingCommand(en, "en", "zh", 1L)))
+                .isInstanceOf(BizException.class);
+    }
+
+    @Test
+    void markupBlankItemsAndNumberChangesAreRejected() {
+        assertThatThrownBy(() -> run(GOOD.replace("Custom enamel pins", "<b>Pins</b>")))
+                .isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> run(GOOD.replace("\"Metal outline\"", "\"\""))).isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> run(GOOD.replace("\"value\":\"Zinc alloy\"", "\"value\":\"Zinc alloy\",\"x\":1")))
+                .isInstanceOf(BizException.class);
+        assertThatThrownBy(() -> run(GOOD.replace("100 pcs", "1000 pcs"))).isInstanceOf(BizException.class);
+    }
 }

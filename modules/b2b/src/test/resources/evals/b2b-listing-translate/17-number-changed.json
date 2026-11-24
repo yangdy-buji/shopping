@@ -1,0 +1,26 @@
+{
+ "name": "17-number-changed",
+ "from": "zh",
+ "to": "en",
+ "content": {
+  "moq": "起订量 100 件"
+ },
+ "output": {
+  "title": "",
+  "shortText": "",
+  "description": "",
+  "badge": "",
+  "highlights": [],
+  "tags": [],
+  "useCases": "",
+  "specs": [],
+  "customization": "",
+  "customOptions": [],
+  "packaging": [],
+  "moq": "MOQ 1000 pcs",
+  "sample": "",
+  "leadTime": "",
+  "documents": ""
+ },
+ "expect": "unavailable"
+}

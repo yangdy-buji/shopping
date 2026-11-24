@@ -180,8 +180,8 @@ class ListingTranslator {
         for (String k : out.propertyNames()) {
             require(SCHEMA_KEYS.contains(k), "unknown field");
         }
-        Function<String, Bilingual> t = key -> target(to, str(out, key, source, limit(key)));
-        Function<String, BilingualList> l = key -> targets(to, strs(out, key, source, ListingTextLimits.LIST_ITEM));
+        Function<String, Bilingual> t = key -> target(to, str(out, key, source, limit(key), to));
+        Function<String, BilingualList> l = key -> targets(to, strs(out, key, source, ListingTextLimits.LIST_ITEM, to));
         List<SpecRow> specs = new ArrayList<>();
         JsonNode rows = out.get("specs");
         JsonNode srcRows = source.get("specs");
@@ -191,8 +191,8 @@ class ListingTranslator {
             JsonNode row = rows.get(i);
             JsonNode srcRow = srcRows.get(i);
             specs.add(new SpecRow(
-                    target(to, cell(row, "name", srcRow.get("name").asString().isBlank())),
-                    target(to, cell(row, "value", srcRow.get("value").asString().isBlank()))));
+                    target(to, cell(row, "name", srcRow.get("name").asString(), to)),
+                    target(to, cell(row, "value", srcRow.get("value").asString(), to))));
         }
         return new ListingContent(
                 t.apply("title"),
@@ -246,38 +246,89 @@ class ListingTranslator {
         };
     }
 
-    private static String str(JsonNode out, String key, ObjectNode source, int max) {
+    private static String str(JsonNode out, String key, ObjectNode source, int max, String to) {
         JsonNode v = out.get(key);
         require(v != null && v.isString(), key + " missing");
         String s = v.asString().strip();
         require(s.length() <= max, key + " too long");
         // 源为空的字段不许凭空出文字
         require(source.has(key) || s.isEmpty(), key + " invented");
+        checkText(s, source.has(key) ? source.get(key).asString() : "", to, key);
         return s;
     }
 
-    private static List<String> strs(JsonNode out, String key, ObjectNode source, int max) {
+    private static List<String> strs(JsonNode out, String key, ObjectNode source, int max, String to) {
         JsonNode v = out.get(key);
         require(v != null && v.isArray(), key + " missing");
         JsonNode src = source.get(key);
         require(v.size() == (src == null ? 0 : src.size()), key + " size");
         List<String> r = new ArrayList<>();
-        for (JsonNode x : v) {
+        for (int i = 0; i < v.size(); i++) {
+            JsonNode x = v.get(i);
             require(x.isString(), key + " item");
             String s = x.asString().strip();
+            // 源里的列表项都不是空的（后端归一时已去掉空项），译文不许给空项
+            require(!s.isEmpty(), key + " blank item");
             require(s.length() <= max, key + " item too long");
+            checkText(s, src.get(i).asString(), to, key);
             r.add(s);
         }
         return r;
     }
 
-    private static String cell(JsonNode row, String key, boolean sourceBlank) {
-        JsonNode v = row == null ? null : row.get(key);
+    private static String cell(JsonNode row, String key, String sourceText, String to) {
+        require(row != null && row.isObject(), "spec row");
+        for (String k : row.propertyNames()) {
+            require(k.equals("name") || k.equals("value"), "spec row key");
+        }
+        JsonNode v = row.get(key);
         require(v != null && v.isString(), "spec " + key);
         String s = v.asString().strip();
         require(s.length() <= ListingTextLimits.LIST_ITEM, "spec " + key + " too long");
-        require(!sourceBlank || s.isEmpty(), "spec " + key + " invented");
+        require(!sourceText.isBlank() || s.isEmpty(), "spec " + key + " invented");
+        checkText(s, sourceText, to, "spec " + key);
         return s;
+    }
+
+    private static final java.util.regex.Pattern MARKUP = java.util.regex.Pattern.compile("<[a-zA-Z/!]");
+    private static final java.util.regex.Pattern THOUSANDS = java.util.regex.Pattern.compile("(?<=\\d),(?=\\d{3})");
+    private static final java.util.regex.Pattern DIGITS = java.util.regex.Pattern.compile("\\d+");
+
+    /**
+     * 单段译文的代码核对：不含标记；语言对（译成英文不能夹大段汉字，译成中文不能还是英文短语——品牌、数字、单位这类没有可译文字的、
+     * 与原文一样的回显放行）；源里出现的数字串译文里都要有（数字、尺寸、数量不能被改）。
+     */
+    private static void checkText(String out, String src, String to, String what) {
+        if (out.isEmpty()) {
+            return;
+        }
+        require(!MARKUP.matcher(out).find(), what + " markup");
+        long cjk = out.codePoints().filter(ListingTranslator::isCjk).count();
+        if ("en".equals(to)) {
+            require(cjk <= 2, what + " not English");
+        } else {
+            long letters = out.chars()
+                    .filter(c -> (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'))
+                    .count();
+            require(cjk > 0 || letters < 4 || out.equals(src.strip()), what + " not Chinese");
+        }
+        // 千分位逗号不算（1,000 与 1000 同一个数）；按整串数字比较，100 不能变成 1000
+        java.util.Set<String> outNumbers = new java.util.HashSet<>();
+        var o = DIGITS.matcher(THOUSANDS.matcher(out).replaceAll(""));
+        while (o.find()) {
+            outNumbers.add(o.group());
+        }
+        var m = DIGITS.matcher(THOUSANDS.matcher(src).replaceAll(""));
+        while (m.find()) {
+            require(outNumbers.contains(m.group()), what + " number changed");
+        }
+    }
+
+    private static boolean isCjk(int c) {
+        Character.UnicodeScript sc = Character.UnicodeScript.of(c);
+        return sc == Character.UnicodeScript.HAN
+                || sc == Character.UnicodeScript.HIRAGANA
+                || sc == Character.UnicodeScript.KATAKANA;
     }
 
     private static Bilingual target(String to, String s) {
