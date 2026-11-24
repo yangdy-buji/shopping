@@ -16,6 +16,7 @@
 | `static.{base}` | 公开商品图与素材库图片 | `GET / HEAD /product/*`、`/assets/*`（G1b，platform-spi #732）→ MinIO `/{桶}/product/*`、`/{桶}/assets/*`（不转发 Cookie / Authorization，缓存 1 天） | 私有前缀（`aftersale/` 等）与其他路径 404，写方法 403 |
 | `media.{base}` | 预签名直传与签名读取 | `/{桶}/*` 且带 SigV4 查询签名（`X-Amz-Signature`）或 CORS 预检 → MinIO，原样透传 Host 与 URI（签名包含 Host） | 无签名 403，桶外路径 404 |
 | `ops.{base}` | Grafana | → lgtm:3000（WebSocket） | 来源不在 `GATEWAY_OPS_ALLOW` 时 403；**不在公网 DNS 发布** |
+| `b2b-api.{base}` | B2B 官网接口（设计 22 §10；Cloudflare 边缘 / Tunnel 回源） | `/api/b2b/*` → 后端 web（只在本主机把 `X-Edge-Key`、`X-Edge-Client-IP` 转给后端，由 `EdgeKeyFilter` 校验；其他主机与旧端口一律清空这两个头）；`/api/b2b/v1/chat/sessions/{id}/events`（聊天事件流 SSE）关闭缓冲、读超时 900s；`/healthz` → 后端就绪探针；请求体上限 12m | 其余 404（含 `/api/buyer`、`/api/admin`、`/webhooks/*`）。后台主机 `/api/admin/v1/chat/sessions/{id}/events` 同样关闭缓冲、900s；其他主机与旧端口 8000 / 8001 的 `/api/b2b/*` 404 |
 | `go.{base}` | 短链与 link-in-bio（平台 SPI C1，设计变更 platform-spi #110） | 根路径下 4–10 位字母数字的短码（如 `/9QxT`，只允许 GET / HEAD）改写为后端 `/go/{短码}`（短链跳转接口，计划任务 K1；K1 合并前后端返回 404），按 IP 限流（`GATEWAY_GO_RATE` / `GATEWAY_GO_BURST`，超限 429），不转发 Cookie、隐藏后端 `Set-Cookie`；`/bio`、`/bio/*` 及其静态资源 `/_next/static/*`、`/_next/image` → buyer-web | 其余 404（含 `/api/*`、`/webhooks/*`、后端路径 `/go/*` 本身） |
 
 未知 Host（含直接用 IP 访问）不回落到任何站点：TLS 时握手拒绝（`ssl_reject_handshake`），明文 80 返回 444（断开）。
@@ -31,7 +32,7 @@
 | `SHOP_DOMAIN_MODE` | `0`（prod.env 为 `1`） | `1` 开启域名方式；`0` 时什么都不推导，dev / staging 与之前完全相同 |
 | `SHOP_BASE_DOMAIN` | `vsmall.cc` | 基础域名（小写；末尾的点会去掉） |
 | `SHOP_ENV_SUBDOMAIN` | 空（staging.env `staging`、dev.env `dev`） | 环境子域 |
-| `SHOP_HOST_WWW` / `APEX` / `ADMIN` / `OPEN` / `HOOKS` / `STATIC` / `MEDIA` / `OPS` / `GO` | `www.{后缀}`、`{后缀}`、`admin.{后缀}`…、`go.{后缀}` | 逐项覆盖主机名（后缀 = `[环境子域.]{base}`） |
+| `SHOP_HOST_WWW` / `APEX` / `ADMIN` / `OPEN` / `HOOKS` / `STATIC` / `MEDIA` / `OPS` / `GO` / `B2B_API` | `www.{后缀}`、`{后缀}`、`admin.{后缀}`…、`go.{后缀}`、`b2b-api.{后缀}` | 逐项覆盖主机名（后缀 = `[环境子域.]{base}`） |
 | `SHOP_PUBLIC_SCHEME` | `https` | 浏览器看到的协议（Cloudflare 或网关 TLS）；本机不配证书试验时 `http` |
 | `SHOP_PUBLIC_PORT` | 空（staging.env `9443`、dev.env `8443`） | 浏览器看到的端口；443 / 80 自动省略 |
 | `GATEWAY_LEGACY_PORTS` | `1`（prod.env `0`，预检强制） | 旧端口方式 8000 / 8001（不看 Host、全部路径都在）。dev / staging 必须保留：部署冒烟、easypost-mock 轨迹回调（`http://gateway:8000/webhooks/…`）与演示脚本依赖它 |
@@ -95,6 +96,7 @@
 | A | `static` | `<origin-ip>` | 开 | 商品图；Cache Rule：`hostname eq static.{base}` → Eligible for cache，Edge TTL 1 天 |
 | A | `media` | `<origin-ip>` | 开 | 直传；Cache Rule：Bypass cache（签名 URL 不可缓存）。免费版单次上传上限 100 MB，图片足够 |
 | A | `go` | `<origin-ip>` | 开 | 短链与 link-in-bio（平台 SPI C1）。迁 AWS 后改 CNAME 到独立的 CDN 部署 |
+| A | `b2b-api` | `<origin-ip>`（或 Cloudflare Tunnel） | 开 | B2B 官网接口。边缘（Cloudflare Worker / Transform Rule）附加 `X-Edge-Key` 与 `X-Edge-Client-IP`；B2B 部署档只建 `admin`、`b2b-api`、`media` 三条记录 |
 | — | `ops` | — | — | **不建公网记录**：运维经 SSH 隧道 / VPN，本机 hosts（SwitchHosts）把 `ops.{base}` 指向隧道端；网关另有来源白名单 |
 | CNAME / MX / TXT | 邮件相关 | 见第 8 节 | 关（灰云） | DKIM CNAME 必须灰云；MX / TXT 不能代理 |
 
@@ -112,7 +114,7 @@ IPv6：**不要加 AAAA 记录**。网关只绑 IPv4（`0.0.0.0:80 / 443`）；�
 1. **Cloudflare Origin CA 证书**（推荐，免续期）：SSL/TLS → Origin Server → Create Certificate，主机名 `{base}, *.{base}`，有效期 15 年，RSA 2048。把证书保存为 `fullchain.pem`、私钥保存为 `privkey.pem`，放到生产主机 `/etc/shop/tls/`（`chmod 600 privkey.pem`，属主为部署用户），即 `GATEWAY_TLS_DIR`。只被 Cloudflare 信任：所有记录必须橙云。
 2. **Let's Encrypt（DNS-01）**：用 Cloudflare API Token（权限 Zone.DNS:Edit，只限本 zone）+ certbot `dns-cloudflare` 插件或 acme.sh 签 `{base}` + `*.{base}`，部署钩子把证书复制到 `GATEWAY_TLS_DIR` 后执行 `docker compose … up -d --no-deps --force-recreate gateway`（证书 90 天，自动续期）。公网信任，灰云记录也可用。
 
-部署预检检查：证书目录可读、证书覆盖全部主机名（`openssl x509 -checkhost`，ops 除外；含 `go.{base}`）、30 天内过期告警。`go.{base}` 是一级子域，`*.{base}` 的 Origin 证书与本机自签证书（`*.{base}`、`*.staging.{base}`、`*.dev.{base}`）都已覆盖，不用重签。
+部署预检检查：证书目录可读、证书覆盖全部主机名（`openssl x509 -checkhost`，ops 除外；含 `go.{base}`、`b2b-api.{base}`；B2B 部署档只核对 admin / b2b-api / media）、30 天内过期告警。`go.{base}` 是一级子域，`*.{base}` 的 Origin 证书与本机自签证书（`*.{base}`、`*.staging.{base}`、`*.dev.{base}`）都已覆盖，不用重签。
 
 ## 6. 外部服务登记的地址（需要用户操作）
 
@@ -140,9 +142,9 @@ IPv6：**不要加 AAAA 记录**。网关只绑 IPv4（`0.0.0.0:80 / 443`）；�
 
    ```text
    # yuanyuan local (vsmall.cc)
-   127.0.0.1 vsmall.cc www.vsmall.cc admin.vsmall.cc open.vsmall.cc hooks.vsmall.cc static.vsmall.cc media.vsmall.cc ops.vsmall.cc go.vsmall.cc
-   127.0.0.1 staging.vsmall.cc www.staging.vsmall.cc admin.staging.vsmall.cc open.staging.vsmall.cc hooks.staging.vsmall.cc static.staging.vsmall.cc media.staging.vsmall.cc ops.staging.vsmall.cc go.staging.vsmall.cc
-   127.0.0.1 dev.vsmall.cc www.dev.vsmall.cc admin.dev.vsmall.cc open.dev.vsmall.cc hooks.dev.vsmall.cc static.dev.vsmall.cc media.dev.vsmall.cc ops.dev.vsmall.cc go.dev.vsmall.cc
+   127.0.0.1 vsmall.cc www.vsmall.cc admin.vsmall.cc open.vsmall.cc hooks.vsmall.cc static.vsmall.cc media.vsmall.cc ops.vsmall.cc go.vsmall.cc b2b-api.vsmall.cc
+   127.0.0.1 staging.vsmall.cc www.staging.vsmall.cc admin.staging.vsmall.cc open.staging.vsmall.cc hooks.staging.vsmall.cc static.staging.vsmall.cc media.staging.vsmall.cc ops.staging.vsmall.cc go.staging.vsmall.cc b2b-api.staging.vsmall.cc
+   127.0.0.1 dev.vsmall.cc www.dev.vsmall.cc admin.dev.vsmall.cc open.dev.vsmall.cc hooks.dev.vsmall.cc static.dev.vsmall.cc media.dev.vsmall.cc ops.dev.vsmall.cc go.dev.vsmall.cc b2b-api.dev.vsmall.cc
    ```
 
    **正式 DNS 上线后停用该方案**，否则本机会一直解析到 127.0.0.1、看不到线上站点。

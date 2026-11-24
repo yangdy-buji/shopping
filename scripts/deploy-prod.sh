@@ -6,7 +6,8 @@
 #   scripts/deploy-prod.sh --sha <完整 git sha>        # 部署：要求当前检出的提交就是该 sha 且工作区干净
 #   scripts/deploy-prod.sh --rollback <N−1 标签>       # 回滚应用到已部署过的版本：只换镜像，不执行迁移、不回滚数据库
 #   加 --profile b2b：B2B 部署档（环境文件缺省 deploy/env/prod-b2b.env）：预检不要求 Stripe / EasyPost / 地址校验，改要 B2B 站点发布的
-#   R2 与 deploy hook，并拒绝任何 *-mock 服务或模拟地址；其余检查与流程不变（docs/runbook/b2b-site.md“B2B 部署档”）
+#   R2 与 deploy hook、官网接口 b2b-api 的边缘密钥 / Turnstile / 独立发信 / 来源白名单，并拒绝任何 *-mock 服务或模拟地址；
+#   证书主机为 admin / b2b-api / media，就绪与冒烟用 admin 与 b2b-api 主机（不用 www）；其余检查与流程不变（docs/runbook/b2b-site.md“B2B 部署档”）
 #
 # 流程（部署）：预检（缺 live 密钥或配置不合规 → 拒绝并列出缺项；Grafana SMTP 未配置 → 醒目警告不阻断）→ 迁移前向兼容检查
 # （相对上次生产部署的提交）→ 构建镜像（标签 = git 短 sha）→ 启动依赖、建报表只读账号 → 迁移 → 可观测性 → 应用 → 网关
@@ -163,9 +164,9 @@ check_gateway_tls() {
   local h
   if openssl x509 -help 2>&1 | grep -q -- '-checkhost'; then
     local hosts=("${SHOP_HOST_WWW:-}" "${SHOP_HOST_APEX:-}" "${SHOP_HOST_ADMIN:-}" "${SHOP_HOST_OPEN:-}" "${SHOP_HOST_HOOKS:-}"
-      "${SHOP_HOST_STATIC:-}" "${SHOP_HOST_MEDIA:-}" "${SHOP_HOST_GO:-}")
-    # B2B 部署档只对外开放 admin / media（b2b-api 待步骤 5）：证书不必覆盖零售的 www / open / hooks / static / go 等主机名
-    [ "$PROFILE" != "b2b" ] || hosts=("${SHOP_HOST_ADMIN:-}" "${SHOP_HOST_MEDIA:-}")
+      "${SHOP_HOST_STATIC:-}" "${SHOP_HOST_MEDIA:-}" "${SHOP_HOST_GO:-}" "${SHOP_HOST_B2B_API:-}")
+    # B2B 部署档只对外开放 admin / b2b-api / media：证书不必覆盖零售的 www / open / hooks / static / go 等主机名
+    [ "$PROFILE" != "b2b" ] || hosts=("${SHOP_HOST_ADMIN:-}" "${SHOP_HOST_B2B_API:-}" "${SHOP_HOST_MEDIA:-}")
     for h in "${hosts[@]}"; do
       [ -n "$h" ] || continue
       openssl x509 -in "$cert" -noout -checkhost "$h" 2>/dev/null | grep -q 'does match' \
@@ -238,6 +239,16 @@ need B2B_SITE_S3_ACCESS_KEY "R2 读写令牌的 access key（只限站点桶）"
 need B2B_SITE_S3_SECRET_KEY "R2 读写令牌的 secret key（只限站点桶）" '.'
 need B2B_SITE_URL "站点地址（https://voyageseekllc.com）" '^https://[^/]+'
 need SITE_DEPLOY_HOOK_VOYAGESEEK "Cloudflare Pages 生产分支的 deploy hook 地址" '^https://[^/]+'
+# 官网接口 b2b-api（设计 22 §10）：边缘密钥（后端为空时 /api/b2b 一律 503）、人机验证、独立发信连接、浏览器来源白名单
+need B2B_EDGE_KEYS "Cloudflare 边缘与后端共享的边缘密钥（逗号分隔最多 2 把，轮换用，每把至少 32 个字符）" '^[^,[:space:]]{32,}(,[^,[:space:]]{32,})?$'
+must_equal TURNSTILE_ENABLED true "官网表单与聊天的人机验证，B2B 正式环境必须开启"
+need TURNSTILE_SITE_KEY "Turnstile site key" '.'
+need TURNSTILE_SECRET_KEY "Turnstile secret key" '.'
+need B2B_MAIL_HOST "官网询盘与聊天邮件的 SMTP 主机（SES：email-smtp.<region>.amazonaws.com）" '^[A-Za-z0-9.-]+$'
+need B2B_MAIL_USERNAME "官网邮件 SMTP 用户名" '.'
+need B2B_MAIL_PASSWORD "官网邮件 SMTP 密码" '.'
+need B2B_MAIL_FROM "官网邮件发件人（SES 已验证的 voyageseekllc.com 地址，如 VoyageSeek <no-reply@voyageseekllc.com>）" '@'
+need B2B_ALLOWED_ORIGINS "官网接口允许的浏览器来源（https://…，逗号分隔）" '^https://[^,[:space:]]+(,https://[^,[:space:]]+)*$'
 fi
 must_equal OPENSEARCH_REPLICAS 0 "单节点 OpenSearch 只能 0 副本"
 [ "${SWAGGER_UI_ENABLED:-false}" = "true" ] && MISSING+=("SWAGGER_UI_ENABLED：生产不得开启")
@@ -353,15 +364,46 @@ local_gateway() {
 
 wait_healthz() {
   local_gateway
+  local HEALTH_HOST=${SHOP_HOST_WWW}
+  [ "$PROFILE" != "b2b" ] || HEALTH_HOST=${SHOP_HOST_B2B_API}
   for _ in $(seq 1 60); do
-    curl -fsk -m 5 --connect-to "::${LOCAL_CONNECT}" "${LOCAL_SCHEME}://${SHOP_HOST_WWW}/healthz" >/dev/null && return 0
+    # B2B 部署档不对外开放 www：就绪探针走 b2b-api 主机（同样转到后端 readiness）
+    curl -fsk -m 5 --connect-to "::${LOCAL_CONNECT}" "${LOCAL_SCHEME}://${HEALTH_HOST}/healthz" >/dev/null && return 0
     sleep 5
   done
   return 1
 }
 
+# B2B 部署档的冒烟：不开放 www / open，buyer-web 不是对外站点（smoke.sh 的买家站检查不适用）。只读，不带边缘密钥：
+# 管理后台首页 200；b2b-api 的 /healthz 200、根路径 404（虚拟主机只放 /api/b2b/）、无边缘密钥访问 /api/b2b/ 为 404（EdgeKeyFilter 生效；503 = 密钥未生效）
+smoke_b2b() {
+  local base=${LOCAL_SCHEME}:// fail=0 code
+  echo "==> 只读冒烟（B2B 部署档；本机网关 ${LOCAL_CONNECT}，按域名 ${SHOP_HOST_ADMIN} / ${SHOP_HOST_B2B_API}）"
+  b2b_probe() { # b2b_probe 名称 期望状态 主机 路径
+    code=$(curl -sk -m 15 -o /dev/null -w '%{http_code}' --connect-to "::${LOCAL_CONNECT}" "${base}$3$4" || true)
+    if [ "$code" = "$2" ]; then echo "  [OK]   $1（$code）"; else echo "  [FAIL] $1：期望 $2，实际 ${code:-无响应}"; fail=1; fi
+  }
+  b2b_probe "管理后台首页" 200 "$SHOP_HOST_ADMIN" /
+  b2b_probe "b2b-api 就绪探针" 200 "$SHOP_HOST_B2B_API" /healthz
+  b2b_probe "b2b-api 根路径不对外" 404 "$SHOP_HOST_B2B_API" /
+  # 无边缘密钥：404（EdgeKeyFilter 生效）；503 = 后端没读到 B2B_EDGE_KEYS（B2B_EDGE_UNAVAILABLE），单独报错
+  code=$(curl -sk -m 15 -o /dev/null -w '%{http_code}' --connect-to "::${LOCAL_CONNECT}" "${base}${SHOP_HOST_B2B_API}/api/b2b/v1/config" || true)
+  case "$code" in
+    404) echo "  [OK]   b2b-api 无边缘密钥被拒绝（404）" ;;
+    503) echo "  [FAIL] B2B_EDGE_KEYS 未生效：后端回 503（B2B_EDGE_UNAVAILABLE），检查 prod.secrets 与容器环境"; fail=1 ;;
+    *) echo "  [FAIL] b2b-api 无边缘密钥：期望 404，实际 ${code:-无响应}"; fail=1 ;;
+  esac
+  # 带正确密钥：200。密钥只取自环境变量（第一把），经进程替换传给 curl，不进命令行参数、不打印
+  code=$(curl -sk -m 15 -o /dev/null -w '%{http_code}' --connect-to "::${LOCAL_CONNECT}" \
+    -H @<(printf 'X-Edge-Key: %s\n' "${B2B_EDGE_KEYS%%,*}") "${base}${SHOP_HOST_B2B_API}/api/b2b/v1/config" || true)
+  if [ "$code" = 200 ]; then echo "  [OK]   b2b-api 带边缘密钥访问 /api/b2b/v1/config（200）"
+  else echo "  [FAIL] b2b-api 带边缘密钥访问 /api/b2b/v1/config：期望 200，实际 ${code:-无响应}"; fail=1; fi
+  [ "$fail" = 0 ]
+}
+
 smoke() {
   local_gateway
+  [ "$PROFILE" != "b2b" ] || { smoke_b2b; return; }
   echo "==> 只读冒烟（本机网关 ${LOCAL_CONNECT}，按域名 ${SHOP_HOST_WWW} / ${SHOP_HOST_ADMIN} / ${SHOP_HOST_OPEN}）"
   scripts/ops/smoke.sh --buyer "${LOCAL_SCHEME}://${SHOP_HOST_WWW}" --admin "${LOCAL_SCHEME}://${SHOP_HOST_ADMIN}" \
     --open "${LOCAL_SCHEME}://${SHOP_HOST_OPEN}" --connect-to "$LOCAL_CONNECT" --insecure --retries 5
@@ -428,7 +470,11 @@ restart_app
 if wait_healthz && smoke; then
   record_release "$TAG"
   cleanup_images
-  echo "部署完成：${PROJECT} ${TAG}。再对公网地址跑一次只读冒烟：scripts/ops/smoke.sh --buyer ${PUBLIC_BUYER_URL} --admin ${PUBLIC_ADMIN_URL} --open ${PUBLIC_OPEN_URL}"
+  if [ "$PROFILE" = "b2b" ]; then
+    echo "部署完成：${PROJECT} ${TAG}。B2B 部署档不对外开放 www：公网只读核对 ${PUBLIC_ADMIN_URL}/ 与 https://${SHOP_HOST_B2B_API}/healthz（docs/runbook/b2b-site.md）"
+  else
+    echo "部署完成：${PROJECT} ${TAG}。再对公网地址跑一次只读冒烟：scripts/ops/smoke.sh --buyer ${PUBLIC_BUYER_URL} --admin ${PUBLIC_ADMIN_URL} --open ${PUBLIC_OPEN_URL}"
+  fi
   echo "观察 30 分钟（Grafana shop / 交易健康），见 docs/runbook/release.md 第 4 节"
   exit 0
 fi

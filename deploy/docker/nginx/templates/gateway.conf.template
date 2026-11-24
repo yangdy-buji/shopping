@@ -24,6 +24,22 @@ map $http_x_forwarded_proto $shop_forwarded_proto {
     default $http_x_forwarded_proto;
     ""      $scheme;
 }
+# B2B 边缘头（设计 22；proxy.inc）：只有 b2b-api 主机把客户端的 X-Edge-Key / X-Edge-Client-IP 转给后端（后端 EdgeKeyFilter 校验密钥），
+# 其余主机与旧端口一律置空。按 $server_name（本 server 块的名字）而不是 $host，客户端不能靠伪造 Host 头越过。
+# 域名方式下渲染脚本加一行「b2b-api 主机名 透传变量;」，旧端口方式下没有这一行
+map $server_name $shop_edge_key {
+    default "";
+    ${GW_EDGE_KEY_LINE}
+}
+map $server_name $shop_edge_client_ip {
+    default "";
+    ${GW_EDGE_IP_LINE}
+}
+# 路径护栏（path-guard.inc）：原始请求路径（? 之前）含 ; %3b .. %2e // 反斜杠（\x5c）%5c（大小写不敏感）时为 1，查询串不参与
+map $request_uri $shop_bad_path {
+    default 0;
+    "~*^[^?]*(;|%3b|\.\.|%2e|//|\x5c|%5c)" 1;
+}
 # Grafana（ops 虚拟主机）实时推送用 WebSocket
 map $http_upgrade $shop_connection_upgrade {
     default upgrade;

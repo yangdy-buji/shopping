@@ -13,7 +13,7 @@ LIB = ROOT / "scripts" / "lib" / "deploy-common.sh"
 OUTPUTS = [
     "GATEWAY_DOMAINS", "GATEWAY_TLS", "COMPOSE_FILE", "SHOP_PUBLIC_PORT_SUFFIX",
     "SHOP_HOST_WWW", "SHOP_HOST_APEX", "SHOP_HOST_ADMIN", "SHOP_HOST_OPEN", "SHOP_HOST_HOOKS",
-    "SHOP_HOST_STATIC", "SHOP_HOST_MEDIA", "SHOP_HOST_OPS", "SHOP_HOST_GO",
+    "SHOP_HOST_STATIC", "SHOP_HOST_MEDIA", "SHOP_HOST_OPS", "SHOP_HOST_GO", "SHOP_HOST_B2B_API",
     "PUBLIC_BUYER_URL", "PUBLIC_ADMIN_URL", "PUBLIC_OPEN_URL", "PUBLIC_HOOKS_URL", "PUBLIC_GO_URL",
     "S3_PUBLIC_BASE_URL", "S3_PUBLIC_ENDPOINT", "GRAFANA_ROOT_URL", "MAIL_FROM", "CSP_IMG_SRC", "CSP_CONNECT_SRC",
 ]
@@ -38,7 +38,7 @@ class DeriveDomainsTest(unittest.TestCase):
         self.assertEqual(v["GATEWAY_DOMAINS"], "0")
         self.assertEqual(v["GATEWAY_TLS"], "0")
         # 什么都不推导：compose 缺省值（localhost 端口）生效
-        for k in ("PUBLIC_BUYER_URL", "S3_PUBLIC_ENDPOINT", "MAIL_FROM", "SHOP_HOST_WWW", "SHOP_HOST_GO", "PUBLIC_GO_URL", "COMPOSE_FILE"):
+        for k in ("PUBLIC_BUYER_URL", "S3_PUBLIC_ENDPOINT", "MAIL_FROM", "SHOP_HOST_WWW", "SHOP_HOST_GO", "PUBLIC_GO_URL", "COMPOSE_FILE", "SHOP_HOST_B2B_API"):
             self.assertEqual(v[k], "<unset>", k)
 
     def test_prod_defaults(self):
@@ -54,6 +54,8 @@ class DeriveDomainsTest(unittest.TestCase):
         # 短链站点（平台 SPI C1）
         self.assertEqual(v["SHOP_HOST_GO"], "go.vsmall.cc")
         self.assertEqual(v["PUBLIC_GO_URL"], "https://go.vsmall.cc")
+        # B2B 官网接口主机（设计 22）
+        self.assertEqual(v["SHOP_HOST_B2B_API"], "b2b-api.vsmall.cc")
         self.assertEqual(v["S3_PUBLIC_BASE_URL"], "https://static.vsmall.cc")
         self.assertEqual(v["S3_PUBLIC_ENDPOINT"], "https://media.vsmall.cc")
         self.assertEqual(v["GRAFANA_ROOT_URL"], "https://ops.vsmall.cc")
@@ -71,6 +73,7 @@ class DeriveDomainsTest(unittest.TestCase):
         self.assertEqual(v["SHOP_HOST_APEX"], "staging.example.com")
         self.assertEqual(v["PUBLIC_BUYER_URL"], "https://www.staging.example.com:9443")
         self.assertEqual(v["SHOP_HOST_GO"], "go.staging.example.com")
+        self.assertEqual(v["SHOP_HOST_B2B_API"], "b2b-api.staging.example.com")
         self.assertEqual(v["PUBLIC_GO_URL"], "https://go.staging.example.com:9443")
         self.assertEqual(v["SHOP_PUBLIC_PORT_SUFFIX"], ":9443")
         # 发信域不带环境子域
@@ -97,6 +100,10 @@ class DeriveDomainsTest(unittest.TestCase):
         self.assertEqual(v["MAIL_FROM"], "Shop <noreply@example.org>")
         self.assertEqual(v["CSP_IMG_SRC"], "https://cdn.example.org")
         self.assertEqual(v["PUBLIC_GO_URL"], "https://l.example.org")
+
+    def test_b2b_api_host_can_be_overridden(self):
+        _, v, _ = derive(SHOP_DOMAIN_MODE="1", SHOP_HOST_B2B_API="api.example.org")
+        self.assertEqual(v["SHOP_HOST_B2B_API"], "api.example.org")
 
     def test_compose_file_not_appended_twice(self):
         _, v, _ = derive(SHOP_DOMAIN_MODE="1", COMPOSE_FILE="compose.yaml:deploy/compose.domains.yaml")

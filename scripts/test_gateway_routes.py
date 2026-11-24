@@ -26,6 +26,7 @@ HOSTS = {
     "SHOP_HOST_MEDIA": "media.a.test",
     "SHOP_HOST_OPS": "ops.a.test",
     "SHOP_HOST_GO": "go.a.test",
+    "SHOP_HOST_B2B_API": "b2b-api.a.test",
 }
 # 没有 gettext 的环境（CI 精简镜像）用这个最小替身：只替换参数里列出的 ${VAR}，与 envsubst 的 SHELL-FORMAT 语义一致
 ENVSUBST_SHIM = """#!/usr/bin/env python3
@@ -203,6 +204,136 @@ class FloodBucketsTest(unittest.TestCase):
                       {"GATEWAY_TRADE_BURST": "1234567"}, {"GATEWAY_BUSY_RETRY_AFTER": "0"}, {"GATEWAY_BUSY_RETRY_AFTER": "3601"}):
             with self.subTest(extra=extra), self.assertRaises(subprocess.CalledProcessError):
                 render(**extra)
+
+
+def location_lines(block, pattern):
+    """块内匹配 pattern 的 location 行（单行写法）。"""
+    return [l.strip() for l in block.splitlines() if re.search(pattern, l)]
+
+
+class B2bApiHostTest(unittest.TestCase):
+    """b2b-api 主机（设计 22 §10）：只放 /api/b2b/，其余 404；聊天事件流关闭缓冲；边缘头只在本主机透传。"""
+
+    SSE = r"location ~ \^/api/b2b/v1/chat/sessions"
+
+    def setUp(self):
+        self.conf = render()
+        self.b2b = block_for(self.conf, r"server_name b2b-api\.a\.test;")
+
+    def test_only_api_b2b_is_forwarded_and_the_rest_is_404(self):
+        self.assertRegex(self.b2b, r"location /api/b2b/ \{ proxy_pass http://\$web; include /etc/nginx/conf.d/proxy.inc; \}")
+        self.assertRegex(self.b2b, r"location /\s+\{ return 404; \}")
+        self.assertRegex(self.b2b, r"location = /healthz \{ include /etc/nginx/conf.d/edge-clean.inc; proxy_pass http://\$web_mgmt/actuator/health/readiness; \}")
+        for forbidden in ("/api/buyer", "/api/admin", "/open/", "/webhooks", "/mcp", "buyer_web", "admin_web"):
+            self.assertNotIn(forbidden, self.b2b)
+
+    def test_body_limit_12m_and_security_headers(self):
+        self.assertIn("client_max_body_size 12m;", self.b2b)
+        self.assertIn("Strict-Transport-Security", self.b2b)
+
+    def test_chat_events_location_is_regex_unbuffered_and_inherits_proxy_inc(self):
+        (line,) = location_lines(self.b2b, self.SSE)
+        self.assertIn(r"^/api/b2b/v1/chat/sessions/[^/]+/events$", line)
+        self.assertIn("proxy_buffering off;", line)
+        self.assertIn("proxy_read_timeout 900s;", line)
+        self.assertIn("include /etc/nginx/conf.d/proxy.inc;", line)
+        # 正则 location 在前缀 location /api/b2b/ 之前出现，且只有这一处 900s
+        self.assertLess(self.b2b.index("chat/sessions"), self.b2b.index("location /api/b2b/ "))
+
+    def test_admin_chat_events_are_unbuffered_on_admin_host_and_legacy_admin_port(self):
+        pattern = r"location ~ \^/api/admin/v1/chat/sessions"
+        for marker in (r"server_name admin\.a\.test;", r"listen 8001;"):
+            (line,) = location_lines(block_for(self.conf, marker), pattern)
+            self.assertIn(r"^/api/admin/v1/chat/sessions/[^/]+/events$", line)
+            self.assertIn("proxy_buffering off;", line)
+            self.assertIn("proxy_read_timeout 900s;", line)
+            self.assertIn("include /etc/nginx/conf.d/proxy.inc;", line)
+
+    def test_read_timeout_is_not_duplicated_inside_one_location(self):
+        # nginx 同一 location 内重复 proxy_read_timeout 会报错：proxy.inc 不能再写这条
+        code = [l for l in (NGINX / "proxy.inc").read_text().splitlines() if not l.lstrip().startswith("#")]
+        self.assertFalse([l for l in code if "proxy_read_timeout" in l], "proxy.inc 不得设置 proxy_read_timeout")
+        for m in re.finditer(r"location [^{]*\{[^}]*\}", self.conf):
+            self.assertLessEqual(m.group(0).count("proxy_read_timeout"), 1, m.group(0))
+
+    def test_other_hosts_and_legacy_ports_do_not_expose_api_b2b(self):
+        for marker in (r"server_name www\.a\.test;", r"server_name admin\.a\.test;", r"server_name open\.a\.test;",
+                       r"server_name hooks\.a\.test;", r"server_name go\.a\.test;", r"server_name static\.a\.test;",
+                       r"server_name media\.a\.test;"):
+            block = block_for(self.conf, marker)
+            self.assertNotRegex(block, r"proxy_pass[^;]*;[^\n]*api/b2b|location[^\n]*api/b2b[^\n]*proxy_pass", marker)
+        # 前缀 /api/ 一律 404（www、admin），其余主机根路径 404
+        for marker in (r"server_name www\.a\.test;", r"server_name admin\.a\.test;"):
+            self.assertRegex(block_for(self.conf, marker), r"location /api/\s+\{ return 404; \}")
+        for marker in (r"listen 8000;", r"listen 8001;"):
+            self.assertRegex(block_for(self.conf, marker), r"location /api/b2b/ \{ return 404; \}")
+
+    def test_edge_headers_are_passed_only_on_b2b_api_host(self):
+        proxy_inc = (NGINX / "proxy.inc").read_text()
+        self.assertIn("proxy_set_header X-Edge-Key $shop_edge_key;", proxy_inc)
+        self.assertIn("proxy_set_header X-Edge-Client-IP $shop_edge_client_ip;", proxy_inc)
+        # 两个 map：默认空，仅 b2b-api 主机取客户端头；按 $server_name，伪造 Host 无效
+        self.assertRegex(self.conf, r'map \$server_name \$shop_edge_key \{\s+default "";\s+b2b-api\.a\.test \$http_x_edge_key;\s+\}')
+        self.assertRegex(self.conf, r'map \$server_name \$shop_edge_client_ip \{\s+default "";\s+b2b-api\.a\.test \$http_x_edge_client_ip;\s+\}')
+
+    def test_legacy_only_has_empty_edge_maps(self):
+        conf = render(domains="0")
+        self.assertNotIn("server_name b2b-api", conf)
+        self.assertNotIn("b2b-api.a.test", conf)
+        self.assertRegex(conf, r'map \$server_name \$shop_edge_key \{\s+default "";\s+\}')
+
+    def test_host_is_required_and_must_be_unique_in_domain_mode(self):
+        for extra in ({"SHOP_HOST_B2B_API": ""}, {"SHOP_HOST_B2B_API": "www.a.test"}, {"SHOP_HOST_B2B_API": "B2B.a.test"}):
+            with self.assertRaises(subprocess.CalledProcessError, msg=str(extra)):
+                render(**extra)
+
+    def test_prod_shape_without_legacy_ports_has_b2b_api(self):
+        conf = render(legacy="0")
+        self.assertNotIn("listen 8000;", conf)
+        block_for(conf, r"server_name b2b-api\.a\.test;")
+
+
+class PathGuardAndEdgeCleanTest(unittest.TestCase):
+    """路径护栏（b2b-api / open / hooks）与不含 proxy.inc 的代理 location 清空边缘头。"""
+
+    GUARD = "include /etc/nginx/conf.d/path-guard.inc;"
+    CLEAN = "include /etc/nginx/conf.d/edge-clean.inc;"
+
+    def setUp(self):
+        self.conf = render()
+
+    def test_guarded_hosts(self):
+        for host in ("b2b-api", "open", "hooks"):
+            self.assertIn(self.GUARD, block_for(self.conf, rf"server_name {host}\.a\.test;"), host)
+        for host in ("www", "admin", "go", "static", "media", "ops"):
+            self.assertNotIn(self.GUARD, block_for(self.conf, rf"server_name {host}\.a\.test;"), host)
+
+    def test_guard_include_only_returns(self):
+        body = [l for l in (NGINX / "path-guard.inc").read_text().splitlines() if not l.startswith("#") and l.strip()]
+        self.assertEqual(body, ["if ($shop_bad_path) { return 404; }"])
+
+    def test_bad_path_map_regex_semantics(self):
+        m = re.search(r'map \$request_uri \$shop_bad_path \{\s+default 0;\s+"~\*(.+)" 1;', self.conf)
+        self.assertIsNotNone(m)
+        rx = re.compile(m.group(1).replace(r"\x5c", r"\\"), re.I)  # nginx 的 \x5c = 反斜杠，Python 里写 \\
+        for bad in ("/api/b2b/..;/admin/x", "/a;b", "/a%3Bb", "/a%3bb", "/a/%2e%2E/b", "/a/%2E/b", "/a//b", "/a\\b", "/a%5cb", "/a%5Cb", "/a/../b",
+                    "/a/b;x?ok=1", "//x"):
+            self.assertTrue(rx.search(bad), bad)
+        for good in ("/api/b2b/v1/config", "/api/b2b/v1/x?next=a//b;c..d", "/open/listing/v1/spec?q=%2e%2e", "/webhooks/stripe?a=b",
+                     "/api/b2b/v1/chat/sessions/abc/events", "/.well-known/agent-skills.json", "/llms.txt", "/skills/listing/v1/SKILL.md", "/"):
+            self.assertIsNone(rx.search(good), good)
+
+    def test_non_proxy_inc_proxy_locations_clear_edge_headers(self):
+        # 凡是 proxy_pass 的 location，要么 include proxy.inc（经 map 处理），要么 include edge-clean.inc，二者不同时出现
+        for m in re.finditer(r"location [^{]*\{([^{}]*proxy_pass[^{}]*)\}", self.conf):
+            body = m.group(1)
+            has_proxy, has_clean = "conf.d/proxy.inc" in body, "edge-clean.inc" in body
+            self.assertTrue(has_proxy != has_clean or "@" in body, body)
+        clean = [l for l in (NGINX / "edge-clean.inc").read_text().splitlines() if not l.startswith("#") and l.strip()]
+        self.assertEqual(clean, ['proxy_set_header X-Edge-Key "";', 'proxy_set_header X-Edge-Client-IP "";'])
+
+    def test_legacy_ports_healthz_cleaned(self):
+        self.assertIn(self.CLEAN, block_for(self.conf, r"listen 8000;"))
 
 
 if __name__ == "__main__":
