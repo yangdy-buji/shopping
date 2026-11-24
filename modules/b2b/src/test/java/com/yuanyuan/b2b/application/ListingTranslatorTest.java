@@ -411,4 +411,55 @@ class ListingTranslatorTest {
         assertThatThrownBy(() -> translator.translate(new TranslateListingCommand(en, "en", "zh", 1L)))
                 .isInstanceOf(BizException.class);
     }
+
+    @Test
+    void longUntranslatedEchoIsWrongLanguageButShortEchoIsFine() {
+        String longText = "Hard enamel pins with glossy colors and gold outlines for events";
+        ListingContent en = new ListingContent(
+                new Bilingual("Canvas tote", ""),
+                new Bilingual("For brand events", ""),
+                new Bilingual(longText, ""),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+        String answer = """
+                {"title":"帆布袋","shortText":"适合品牌活动","description":"%s","badge":"","highlights":[],"tags":[],
+                 "useCases":"","specs":[],"customization":"","customOptions":[],"packaging":[],"moq":"","sample":"",
+                 "leadTime":"","documents":""}""";
+        ai.text = answer.formatted(longText);
+        assertThat(translator
+                        .translate(new TranslateListingCommand(en, "en", "zh", 1L))
+                        .languageWarnings())
+                .containsExactly("description");
+        // 只有这一个有可译文字的字段还是回显：多数不对，整体作废
+        ListingContent only = new ListingContent(
+                null,
+                null,
+                new Bilingual(longText, ""),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+        assertThatThrownBy(() -> translator.translate(new TranslateListingCommand(only, "en", "zh", 1L)))
+                .isInstanceOf(BizException.class);
+    }
 }

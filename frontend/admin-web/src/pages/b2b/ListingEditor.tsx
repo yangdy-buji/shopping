@@ -313,7 +313,7 @@ export function ListingEditor({ listingId, onClose, onSaved }: { listingId?: str
     setPublishReasons([]);
     setDirty(false);
     setMachine([]);
-      setChecks({ numbers: [], languages: [] });
+    setChecks({ numbers: [], languages: [] });
     translateToken.current += 1;
     setTranslating(false);
     setOverwrite(undefined);

@@ -1,0 +1,29 @@
+{
+ "name": "27-short-echo-allowed",
+ "from": "en",
+ "to": "zh",
+ "content": {
+  "title": "Canvas tote",
+  "moq": "Made by VoyageSeek"
+ },
+ "output": {
+  "title": "帆布袋",
+  "shortText": "",
+  "description": "",
+  "badge": "",
+  "highlights": [],
+  "tags": [],
+  "useCases": "",
+  "specs": [],
+  "customization": "",
+  "customOptions": [],
+  "packaging": [],
+  "moq": "Made by VoyageSeek",
+  "sample": "",
+  "leadTime": "",
+  "documents": ""
+ },
+ "expect": "ok",
+ "numberWarnings": [],
+ "languageWarnings": []
+}

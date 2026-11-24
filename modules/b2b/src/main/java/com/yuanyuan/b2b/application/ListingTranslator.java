@@ -367,6 +367,10 @@ class ListingTranslator {
 
         /** 译成中文时：原文只剩品牌、认证、型号这类词（不在译文里的词里没有小写词），或去掉标点后与译文一样，就不算“该翻译而没翻译”。 */
         private static boolean tokensOnly(String out, String src) {
+            // 有 4 个以上的小写英文词（每个 3 个字母以上）就是一句话：原样回显或“原文词都还在”都算没翻译
+            if (lowercaseWords(src) >= 4) {
+                return false;
+            }
             String o = alnum(out);
             if (o.equals(alnum(src))) {
                 return true;
@@ -388,6 +392,18 @@ class ListingTranslator {
                 }
             }
             return true;
+        }
+
+        private static int lowercaseWords(String s) {
+            int n = 0;
+            var m = WORDS.matcher(s);
+            while (m.find()) {
+                String w = m.group();
+                if (w.length() >= 3 && w.chars().allMatch(Character::isLowerCase)) {
+                    n++;
+                }
+            }
+            return n;
         }
 
         private static String alnum(String s) {
