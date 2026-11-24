@@ -27,6 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <ul>
  *   <li>验证码（{@code AUTH_OTP}）不重投：10 分钟过期，晚到没有意义，保持 FAILED + 503，买家重新获取。弃购提醒有自己的扫表任务。
+ *       B2B 登录链接（{@code B2B_LOGIN_LINK}）同样不重投：令牌 30 分钟有效，采购商重新获取（b2b-#20）。
  *   <li>隐私回执（{@code PRIVACY_*}、{@code ACCOUNT_CLOSED}）优先：先重投、尝试 {@value #PRIORITY_MAX_ATTEMPTS} 次（约 23 小时）、载荷存 26 小时，
  *       权利请求的回执有法定时限，覆盖一整天的渠道故障。其余 {@link NotificationSendService#MAX_ATTEMPTS} 次（约 3 小时），载荷存 6 小时。
  *   <li>存载荷失败（数据密钥未配置等）不影响发送：退回只试一次。
@@ -38,7 +39,7 @@ class SyncRetryPayloads {
     private static final Logger log = LoggerFactory.getLogger(SyncRetryPayloads.class);
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    static final Set<String> NOT_RETRIED = Set.of("AUTH_OTP", AbandonedCartService.TEMPLATE);
+    static final Set<String> NOT_RETRIED = Set.of("AUTH_OTP", "B2B_LOGIN_LINK", AbandonedCartService.TEMPLATE);
     static final int PRIORITY_MAX_ATTEMPTS = 28;
     static final Duration TTL = Duration.ofHours(6);
     static final Duration PRIORITY_TTL = Duration.ofHours(26);

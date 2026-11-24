@@ -246,13 +246,20 @@ class MessagingPackageIntegrationTest {
         });
     }
 
-    /** 没有绑定消息能力、绑定了但没写连接、编码不合法的身份：终态失败，不能落到默认连接用零售的发件人发出去。 */
+    /** 没有绑定消息能力、绑定了但没写连接、连接没有发件人、编码不合法的身份：终态失败，不能落到默认连接用零售的发件人发出去。 */
     @Test
     void anIdentityWithoutItsOwnConnectionNeverFallsBackToTheRetailSender() {
-        withB2b("shop.biz.identities[half.2d].capabilities.messaging.providers[0]=smtp")
+        withB2b(
+                        "shop.biz.identities[half.2d].capabilities.messaging.providers[0]=smtp",
+                        "shop.biz.identities[blank.2d].capabilities.messaging.providers[0]=smtp",
+                        "shop.biz.identities[blank.2d].capabilities.messaging.settings.smtp.connection=smtp-blank",
+                        "shop.biz.connections.smtp-blank.provider=smtp",
+                        "shop.biz.connections.smtp-blank.settings.host=127.0.0.1",
+                        "shop.biz.connections.smtp-blank.settings.port=" + smtp.port,
+                        "shop.biz.connections.smtp-blank.settings.from= ")
                 .run(ctx -> {
                     MessageDispatcher d = ctx.getBean(MessageDispatcher.class);
-                    for (String identity : List.of("voyageseek.2b", "half.2d", "nowhere", "Not A Code")) {
+                    for (String identity : List.of("voyageseek.2b", "half.2d", "blank.2d", "nowhere", "Not A Code")) {
                         assertThatThrownBy(() -> d.dispatch(mail(identity, Map.of())))
                                 .as(identity)
                                 .isInstanceOfSatisfying(

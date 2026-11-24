@@ -57,7 +57,7 @@
 - `SmtpFailures`（M1 起在接入包里，逻辑不变）：按 SMTP 返回码分类。5xx、地址错、构造错 → `CHANNEL_EMAIL_REJECTED`（终态）；4xx、连接失败、超时、鉴权失败 → 临时；发送成功后关连接失败 → 算已发。上文“失败抛 CHANNEL_EMAIL_UNAVAILABLE”不再成立（它现在只是同步路径写入发送日志的错误码）
 
 ## B2B 步 2–4 · T2 按业务身份选连接（变更 b2b-#20）
-- `OutboundMessage.bizIdentity`（可空，末位；旧的 5 / 7 参构造器保留，为空即站点身份，零售不变）；`MessagingSpiAdapter` 按它选身份链上的连接：`self.voyageseek.2b` → `smtp-b2b`（`B2B_MAIL_HOST/PORT/USERNAME/PASSWORD/FROM`，缺省落到 `MAIL_*`，发件人缺省 `VoyageSeek <no-reply@voyageseekllc.com>`；鉴权、STARTTLS、超时同 `MAIL_*`）
-- 消息指定的身份没有自己的绑定与连接（含编码不合法）→ `CHANNEL_MESSAGING_NO_PROVIDER` 终态失败：`byCode` 不看绑定，否则会落到默认连接 `smtp-main`，用零售的发件人发出去
+- `OutboundMessage.bizIdentity`（可空，末位；旧的 5 / 7 参构造器保留，为空即站点身份，零售不变）；`MessagingSpiAdapter` 按它选身份链上的连接：`self.voyageseek.2b` 的连接由 `B2B_MAIL_CONNECTION` 选：缺省 `smtp-b2b-shared`（零售的服务器与凭证）；`smtp-b2b` 只取 `B2B_MAIL_HOST/PORT/USERNAME/PASSWORD/SMTP_AUTH/STARTTLS`，**不回落 `MAIL_*`**（漏配时会把零售凭证发给别的主机）。两个的发件人都是 `B2B_MAIL_FROM`（缺省 `VoyageSeek <no-reply@voyageseekllc.com>`）。半配（配了 HOST 没选 smtp-b2b、选了而主机 / 账号 / 口令不齐）由 `B2bMailConnectionCheck` 拒绝启动
+- 消息指定的身份没有自己的绑定与已登记的连接、连接的 from 为空、编码不合法 → `CHANNEL_MESSAGING_NO_PROVIDER` 终态失败：`byCode` 不看绑定，否则会落到默认连接 `smtp-main`，用零售的发件人发出去
 - 路由仍只有一个（`shop.messaging.routes.email`），两个身份用同一个提供方 code；以后某个身份要换提供方再扩
-- 测试：`RoutingMessageDispatcherTest`（去主题 / HTML 时保留身份）、app `MessagingPackageIntegrationTest`（两个身份同进程、没有绑定不落回零售）
+- 测试：`RoutingMessageDispatcherTest`（去主题 / HTML 时保留身份）、app `MessagingPackageIntegrationTest`（两个身份同进程、没有绑定不落回零售）、`B2bMailConnectionTest`（正式 application.yml：半配启动失败、零售凭证不外发）

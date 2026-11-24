@@ -303,6 +303,17 @@ class SendOptionsTest {
         assertThat(store.options(s)).isEmpty();
     }
 
+    /** 登录链接 30 分钟有效，不存令牌、不重投；其他 B2B 邮件照常重投。 */
+    @Test
+    void theLoginLinkIsTriedOnlyOnce() {
+        assertThat(store.eligible(new SendNowCommand(
+                        "L1", "B2B_LOGIN_LINK", "EMAIL", "B2B_CONTACT", 7L, "c@example.test", Map.of())))
+                .isFalse();
+        assertThat(store.eligible(new SendNowCommand(
+                        "L1", "B2B_INQUIRY_CONFIRM", "EMAIL", "B2B_CONTACT", 7L, "c@example.test", Map.of())))
+                .isTrue();
+    }
+
     @Test
     void theRetryJobPassesTheOptionsOn() {
         SyncRetryPayloads due = mock(SyncRetryPayloads.class);

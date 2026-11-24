@@ -26,8 +26,13 @@ final class RecordingSmtp implements AutoCloseable {
     volatile int rcptTo = 250;
     volatile int dataEnd = 250;
     volatile boolean requireAuth;
+    /** 为真时走完 AUTH LOGIN 并接受，账号与口令（base64）记在 {@link #commands}；否则一律 535。 */
+    volatile boolean acceptAuth;
+
     volatile boolean dropAfterData;
     final List<List<String>> accepted = new CopyOnWriteArrayList<>();
+    /** 收到的命令（不含邮件内容）：核对有没有连过来、发了什么凭证。 */
+    final List<String> commands = new CopyOnWriteArrayList<>();
 
     private final ExecutorService pool = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "recording-smtp");
@@ -91,11 +96,22 @@ final class RecordingSmtp implements AutoCloseable {
             reply(out, "220 rec");
             String line;
             while ((line = in.readLine()) != null) {
+                commands.add(line);
                 String cmd = line.toUpperCase(Locale.ROOT);
                 if (cmd.startsWith("EHLO")) {
-                    reply(out, requireAuth ? "250-rec\r\n250 AUTH PLAIN LOGIN" : "250 rec");
+                    reply(
+                            out,
+                            requireAuth ? "250-rec\r\n250 AUTH " + (acceptAuth ? "LOGIN" : "PLAIN LOGIN") : "250 rec");
                 } else if (cmd.startsWith("AUTH")) {
-                    reply(out, "535 authentication failed");
+                    if (!acceptAuth) {
+                        reply(out, "535 authentication failed");
+                        continue;
+                    }
+                    for (String challenge : List.of("VXNlcm5hbWU6", "UGFzc3dvcmQ6")) {
+                        reply(out, "334 " + challenge);
+                        commands.add(String.valueOf(in.readLine()));
+                    }
+                    reply(out, "235 ok");
                 } else if (cmd.startsWith("RCPT")) {
                     reply(out, rcptTo + " rcpt");
                 } else if (cmd.startsWith("DATA")) {

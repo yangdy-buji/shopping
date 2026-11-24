@@ -10,7 +10,7 @@ import java.util.Map;
  * <p>重投（变更 iteration-5 #302、#453）：发送日志不存地址与正文。
  * <ul>
  *   <li>{@link #sendNow}：同步调用方用，不抛渠道临时故障。邮件先把地址与变量加密存为重发载荷，临时故障返回 PENDING，由任务按退避重发，到终态删除载荷；
- *       验证码（AUTH_OTP，过期就没有意义）与弃购提醒只试一次，临时故障记 FAILED（CHANNEL_EMAIL_UNAVAILABLE），调用方按结果处理；
+ *       验证码（AUTH_OTP）与 B2B 登录链接（过期就没有意义）、弃购提醒只试一次，临时故障记 FAILED（CHANNEL_EMAIL_UNAVAILABLE），调用方按结果处理；
  *   <li>{@link #sendForEvent}：事件监听器用。临时故障抛出，事件保持未完成，由补投带退避重试。
  * </ul>
  */

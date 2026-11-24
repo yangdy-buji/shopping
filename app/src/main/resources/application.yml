@@ -308,7 +308,7 @@ shop:
             providers: [smtp]
             settings:
               smtp:
-                connection: smtp-b2b
+                connection: ${B2B_MAIL_CONNECTION:smtp-b2b-shared}
       "[vsmall.2c]":
         capabilities:
           # 支付（平台 SPI 计划 M5）：身份允许的提供方与各自的收款连接；provider_route 只在允许的范围内选（M5-2）
@@ -430,18 +430,33 @@ shop:
           write-timeout-ms: ${spring.mail.properties.mail.smtp.writetimeout}
           from: ${shop.messaging.email.from}
           marketing-from: ${shop.messaging.email.marketing-from:}
-      # B2B 贸易站发信（b2b-#20）：B2B_MAIL_* 没配时落到零售同一台 SMTP（MAIL_*），发件人始终是 VoyageSeek；鉴权与 STARTTLS 同 MAIL_SMTP_AUTH、MAIL_STARTTLS。
-      # 换服务器时 B2B_MAIL_HOST / USERNAME / PASSWORD 要一起配（只配一部分，其余仍取 MAIL_*）。占位符只在变量不存在时取缺省，空串会原样生效，
-      # 所以 compose.yaml 按同样的先后给非空缺省；发件人换域名后要同时配该域的 SPF / DKIM
+      # B2B 贸易站发信的两个连接（b2b-#20），由 B2B_MAIL_CONNECTION 选（缺省 smtp-b2b-shared），启动时校验（channel-messaging 的 B2bMailConnectionCheck）：
+      #   smtp-b2b        独立的服务器与账号：只取 B2B_MAIL_*，绝不回落到 MAIL_*——否则漏配口令时会把零售的 SMTP 凭证发给另一台主机
+      #   smtp-b2b-shared 零售同一台服务器与凭证（dev / staging 的 Mailpit），只有发件人是 VoyageSeek
       smtp-b2b:
         provider: smtp
         environment: ${MAIL_ENVIRONMENT:SANDBOX}
         credentials:
-          password: env:B2B_MAIL_PASSWORD|spring.mail.password
+          password: env:B2B_MAIL_PASSWORD
         settings:
-          host: ${B2B_MAIL_HOST:${spring.mail.host}}
-          port: ${B2B_MAIL_PORT:${spring.mail.port}}
-          username: ${B2B_MAIL_USERNAME:${spring.mail.username:}}
+          host: ${B2B_MAIL_HOST:}
+          port: ${B2B_MAIL_PORT:587}
+          username: ${B2B_MAIL_USERNAME:}
+          auth: ${B2B_MAIL_SMTP_AUTH:true}
+          starttls: ${B2B_MAIL_STARTTLS:true}
+          connect-timeout-ms: ${spring.mail.properties.mail.smtp.connectiontimeout}
+          read-timeout-ms: ${spring.mail.properties.mail.smtp.timeout}
+          write-timeout-ms: ${spring.mail.properties.mail.smtp.writetimeout}
+          from: "${B2B_MAIL_FROM:VoyageSeek <no-reply@voyageseekllc.com>}"
+      smtp-b2b-shared:
+        provider: smtp
+        environment: ${MAIL_ENVIRONMENT:SANDBOX}
+        credentials:
+          password: env:spring.mail.password
+        settings:
+          host: ${spring.mail.host}
+          port: ${spring.mail.port}
+          username: ${spring.mail.username:}
           auth: ${spring.mail.properties.mail.smtp.auth}
           starttls: ${spring.mail.properties.mail.smtp.starttls.enable}
           connect-timeout-ms: ${spring.mail.properties.mail.smtp.connectiontimeout}
