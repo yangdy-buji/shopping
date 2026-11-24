@@ -63,14 +63,15 @@ voyageseekllc.com 是 VoyageSeek LLC 面向企业买家的询盘站，代码在�
 | 表 | 要点 |
 |---|---|
 | `b2b_category` | slug、name_en / name_zh、intro_en / intro_zh、封面、sort、status；`b2b_category_rel` 绑定后台叶子类目（同 `frontend_category_rel` 的做法） |
-| `b2b_listing` | family_id（产品库的款，必填）、ref_no（如 VS-GC-101，唯一）、slug（唯一，发布后不可改，改名走重定向）、category_id、双语：标题、短描述、描述、徽标、亮点、标签、适用场景、规格、定制选项、包装；MOQ / 样品 / 交期 / 文件状态（双语文字，缺省“按询盘确认”，另可填数字）；status DRAFT / PUBLISHED / UNPUBLISHED；version |
+| `b2b_listing` | family_id（产品库的款，必填）、关联产品 id 列表（该款下的变体，至少 1 个）、ref_no（如 VS-GC-101，唯一）、slug（唯一，发布后不可改，改名走重定向）、category_id、双语：标题、短描述、描述、徽标、亮点、标签、适用场景、规格、定制选项、包装；MOQ / 样品 / 交期 / 文件状态（双语文字，缺省“按询盘确认”，另可填数字）；status DRAFT / PUBLISHED / UNPUBLISHED；version |
 | `b2b_listing_media` | 图片对象 key（产品库媒体或本模块上传）、排序、双语 alt；1–8 张，首图必填 |
 | `b2b_redirect` | 旧路径 → 新路径，构建时写进 `_redirects` |
 | `b2b_publish_run` | 快照版本、内容哈希、状态、触发人、构建确认时间、失败原因 |
 
 - 价格不进展示商品（不公开，也不给 AI）。
-- 发布前置条件（`ListingPublishPolicy`，展示与执行共用）：产品库款存在且未封禁、双语标题与描述齐、类目启用、首图存在、规格至少 1 行、过内容红线（agent `ContentGuardApi`）、不含货源信息（1688 / alibaba / 供应商链接与名称的禁词表，可配置）。
-- 产品被封禁或召回（`ProductChanged` BLOCKED）时自动 UNPUBLISHED 并触发发布。
+- 发布前置条件（`ListingPublishPolicy`，展示与执行共用）：产品库款存在且未封禁、双语标题与描述齐、类目启用、首图存在、规格至少 1 行、不含货源信息与违禁宣称——用 b2b 自己的中、英禁词表（`b2b.listing.blocked-terms`，后台可改，由实现者给初稿、用户可增删），不依赖默认关闭且只有英文规则的 `agent.content-guard`；该开关打开时再叠加 `ContentGuardApi`。
+- 关联产品中任一被封禁或召回（`ProductChanged` BLOCKED）→ 自动 UNPUBLISHED 并触发发布；停产（RETIRED）不下架，出待办由运营决定。
+- B2B 商品是产品库里的正式产品（一款至少一个产品），**不建零售 offer**，因此不进零售搜索、sitemap 与 feed；打内部标签 `b2b` 供后台筛选。产品有一天也要零售时，只需另建 offer。后台类目优先复用现有叶子类目，没有合适的由导入新建；类目的合规标记照常生效。
 - 中文 → 英文（或反向）可点“AI 翻译草稿”，人工确认后保存。
 
 ### 4.2 后台
@@ -89,7 +90,7 @@ R2 只存公开内容；构建用只读令牌（Pages 加密环境变量），�
 
 ### 4.4 初始数据
 
-以线上 GitHub `master`（本设计核对时 `7cf0217`，24 个商品、5 个类目）的 `PRODUCT_CATALOG.json` 为准，写一次性导入（可重跑、按 ref_no 幂等）：后台类目与款 → 展示类目与商品 → 图片取 1000 宽原图 → `trade_info` 拆成知识库文章。开工时重新核对 master 的最新提交。
+以线上 GitHub `master`（本设计核对时 `7cf0217`，24 个商品、5 个类目）的 `PRODUCT_CATALOG.json` 为准，写一次性导入（可重跑、按 ref_no 幂等）：后台类目、款与产品（必填属性缺真实值时不编造，导入清单列出待补）→ 展示类目与商品 → 图片取 1000 宽原图 → `trade_info` 拆成知识库文章。开工时重新核对 master 的最新提交。
 
 ## 5. 采购商、询盘与商机
 
@@ -147,10 +148,12 @@ R2 只存公开内容；构建用只读令牌（Pages 加密环境变量），�
   │        │ 60 秒无人接                     │ 坐席结束 / 买家关闭 / 闲置
   │        ▼                                 ▼
   └──→ AI_ACTIVE ──转人工──→ WAITING_HUMAN   CLOSED（7 天内买家可继续，回到路由）
-           │ 没有在线坐席 / AI 不可用
+           │ AI 不可用（开关、预算、故障）且没有坐席
            ▼
-      OFFLINE_PENDING（留言，进待处理队列）
+      MESSAGE_ONLY（只收留言；AI 恢复或坐席上线后，买家下一条消息重新路由）
 ```
+
+“待跟进”是会话上的标记（`needs_followup` 与原因），不是状态：买家提交联系方式或留言时置上，进后台待处理队列，坐席处理后清除；不影响 AI 继续回答。
 
 每次变更写 `chat_event`（前后状态、原因、操作者）。
 
@@ -158,7 +161,7 @@ R2 只存公开内容；构建用只读令牌（Pages 加密环境变量），�
 
 - 有 `chat:agent` 权限的员工在后台手动切换 ONLINE / AWAY / OFFLINE，页面心跳 30 秒，90 秒无心跳按 OFFLINE。接待上限默认 5 个会话。
 - 新会话：队列有在线且未满的坐席 → WAITING_HUMAN（通知坐席，60 秒可配）；否则 AI_ACTIVE。
-- AI 中转人工：买家要求；连续两次表示没解决；问具体报价、合同、付款、索赔；AI 给出 needsHuman；内容命中关键词。没有在线坐席时不假装排队：显示联系方式卡片，提交后建商机与留言。
+- AI 中转人工：买家要求；连续两次表示没解决；问具体报价、合同、付款、索赔；AI 给出 needsHuman；内容命中关键词。没有在线坐席时不假装排队、也不停答：AI 说明价格与条款需书面确认，同时弹一次联系方式卡片，**继续回答其他问题**；卡片未提交则 5 轮内不再弹，提交后建商机并置待跟进。“没解决”计数在 AI 给出有引用的回答或买家换话题时清零；转人工超时回到 AI 后 10 分钟内不再自动转（买家主动要求除外）。
 - 坐席可随时接管 AI 会话；接管后 AI 停止回答。人工会话中坐席离线且买家消息 5 分钟（可配）未回：系统告知买家，AI 恢复接待。
 - 营业时间与节假日在后台配置，只用于展示“下次人工接待时间”，未配置则不展示；是否有人工以实际在线为准。
 
@@ -198,16 +201,23 @@ agent 网关要加的能力（SPI 契约不变，`CompletionRequest.messages` �
 2. 最近 30 条消息（更早的用上一版总结代替），买家消息视为不可信数据。
 3. 末条用户消息附当前商品与语言。
 
-进模型前，邮箱、电话、卡号、街道地址换成占位符（`[EMAIL_1]`），翻译后再还原。自由文本里的姓名识别不了，隐私政策如实说明。
+个人信息两层处理：
+
+- 先替换：`ChatPiiScrubber`（chat 模块）把邮箱、国际与美国电话、卡号换成占位符（`[EMAIL_1]`），翻译后还原。电话按“带国际区号或分隔格式”识别，不把纯数量当电话；不替换街道（零售的街道正则会把 “500 totes to place an order” 当成地址）。
+- 再拦截：现有 `PiiGuard` 对其他技能保持不变。`AiCallCommand` 增加 `piiMode`，默认 `STRICT`；只有登记过的聊天技能可用 `CONVERSATION`（查邮箱、电话、卡号，不查街道），目录与知识库作为已审核公开内容走 `PUBLIC_CONTENT`（不查，发布时已检查）。允许名单写在 `AgentSkill`，ArchUnit 守护。命中即不调用模型并转人工，计指标。
+- 自由文本里的姓名与地址识别不了，隐私政策如实说明。
 
 ### 7.3 输出检查（`ChatReplyRules`，纯代码）
 
+- 中文、英文回答直接检查；其他语言由模型先给英文答案（`answer`），英文检查通过后再用 `chat-translate` 译成买家语言，检查永远只对中、英两套规则做。
 - `citedRefs` 必须是已发布商品；链接只允许本站路径，由代码按 ref 生成，模型自己写的链接去掉。
 - 出现金额、折扣、具体天数、库存、认证结论而知识库没有对应原文 → 换成“需书面确认”文案并提示转人工。
 - 出现货源平台、供应商名称、内部词 → 拦截。
 - 不通过时重试一次，仍不通过用固定文案 + 转人工。
 
 AI **没有任何写工具**：建商机、转人工、改资料都由代码按买家操作执行；总结只写总结表，不改商机状态。
+
+**动作网关豁免**（平台护栏变更，随本设计批准）：现行规则要求 AI 写操作经 `ActionGateway`、读过外部文本最高 L1（人批准）。三个聊天技能登记为“对话输出类”，不产生 `AgentAction`，直接回复买家不经人工批准——这是“客服不在线时 AI 顶上”的前提。豁免只限：输出是聊天消息、译文或内部总结；无写工具；过 `ChatReplyRules`；有预算、轮数上限与审计。打开 `agent.suggest-only` 或关闭 `chat.ai`，任一即停止 AI 回复，转留言。同步改 21 页、agent 的 CLAUDE.md 与 `AgentSkill`（允许没有动作的技能，守护测试按豁免名单放行）。
 
 ### 7.4 知识库
 
@@ -221,7 +231,7 @@ AI **没有任何写工具**：建商机、转人工、改资料都由代码按�
 
 ### 7.6 翻译
 
-买家端默认显示买家语言，坐席端默认中文，原文一键切换。AI 会话不逐条翻译，坐席打开或接管时才翻译已有消息（省钱）；人工会话逐条翻译。失败显示原文并标注。坐席回复发送前可预览译文。页面语言中、英；买家用其他语言输入时 AI 用该语言回答。
+买家端默认显示买家语言，坐席端默认中文，原文一键切换。AI 会话不逐条翻译，坐席打开或接管时才翻译已有消息（省钱）；人工会话逐条翻译。失败显示原文并标注。坐席回复发送前可预览译文。页面语言中、英；买家用其他语言输入时按 §7.3 先英文后翻译，并附英文原文。
 
 ### 7.7 成本与护栏
 
@@ -242,6 +252,7 @@ AI **没有任何写工具**：建商机、转人工、改资料都由代码按�
 - 错误码前缀 `B2B_`、`CHAT_`，文案走资源 key，按 `Accept-Language` 出中英文。
 - 事件（shop-events）：`events.b2b.InquirySubmitted`、`OpportunityCreated`、`OpportunityStatusChanged`、`QuoteSent`、`ListingPublished`；`events.chat.ChatSessionClosed`、`ChatHandoffRequested`、`ChatSummaryReady`。事件不带联系方式与正文。
 - 邮件模板（en、zh）：询盘确认、登录链接、报价已发送、坐席回复而买家已离线；内部：新商机、跟进到期、留言待处理。发件域 voyageseekllc.com，回信到 partners@。
+- 发信改造（共用代码）：`SendNowCommand` 追加可选 `bizCode`、`locale`、`replyTo`，收件人类型加 `B2B_CONTACT`（只用直接地址，不按 userId 解析，避免与买家 id 撞号）；`MessagingSpiAdapter` 按 `bizCode` 选身份与连接，缺省仍为 `vsmall.2c`，`self.voyageseek.2b` 绑定单独的发信连接与 from。B2B 与零售同机时互不影响。
 - 埋点：询盘开始 / 成功、会话、AI 解决率、转人工率、首次响应时长、商机漏斗，进后台报表，不接第三方分析。
 
 ## 9. 站点（voyageseek 仓库）
@@ -251,20 +262,22 @@ AI **没有任何写工具**：建商机、转人工、改资料都由代码按�
 - 修正：`inquiry-list.html` 把 localStorage 内容直接拼进 `innerHTML`，改为文本节点；`?chat_demo=` 参数移除。
 - `functions/api/[[path]].ts`：只转发 `/api/b2b/v1/*`，限制方法与大小，剥离客户端伪造的 `X-Edge-*`，SSE 直通，Set-Cookie 原样返回。
 - CSP、安全头用 `_headers`；Turnstile 域名加白。
-- 验证：构建产物用 wrangler 直传 `voyageseek-preview` 项目（指向 staging），不动线上项目。Pages 的构建命令是整个项目共用的，所以先把线上构建命令改为 `sh build.sh`（脚本内容等于现命令），切换时只改仓库里的脚本，可用一次回退提交恢复。
-- 协作：站点仓库还有另一台机器在改（文档里路径 `/Users/xixi/…`）。切换前约定停改窗口，合并到最新 master；切换后商品内容只在后台改。Gogs 落后 GitHub 8 个提交，切换前同步。
+- 验证：用同一个 Pages 项目的预览分支 `b2b`（固定地址 `b2b.voyageseek.pages.dev`，环境变量与生产分开，指向 staging 的快照与接口），不用 `voyageseek-preview` 直传项目（直传项目不能接 Git 集成，也就没有按发布自动重建）。重建由指定分支的 deploy hook 触发，生产、预览各一个；步 1 第一件事验证这条链路，不通则改用 Pages API 按分支发起部署。
+- 构建命令是整个项目共用的：先在 master 提交 `build.sh`（内容等于现命令 `mkdir -p dist && cp *.html … dist/`），再把构建命令改为 `sh build.sh`，输出目录一直是 `dist`。此后每个分支用自己的脚本，切换与回退都只是一次提交。现命令只拷贝 html、robots、sitemap、assets、zh，`SEASONAL_SOURCES.md` 等内部文件线上为 404（2026-11-24 核实），仓库为私有；新脚本必须保持白名单方式。
+- 协作：站点仓库还有另一台机器在改（文档里路径 `/Users/xixi/…`）。步 1 开工起商品与目录页停改（其他页面可改，走 PR），切换前合并到最新 master；切换后商品内容只在后台改。Gogs 落后 GitHub 8 个提交，切换前同步。
 
 ## 10. 环境与上线
 
 | 环境 | 站点 | 后端 |
 |---|---|---|
 | 本地 | `astro dev` + 快照样例 | 本机 |
-| 验证 | voyageseek-preview.pages.dev（Cloudflare Access 保护） | vs staging，Tunnel 只放 `/api/b2b/**` |
+| 验证 | 预览分支 b2b.voyageseek.pages.dev（不加 Access：预览部署默认不收录，接口仍有 Turnstile 与限流） | vs staging，Tunnel 只放 `/api/b2b/**` |
 | 正式 | voyageseekllc.com | 新服务器 |
 
 正式环境按 `docs/plans/preview-deployment.md` 的 t4g.large（2 vCPU / 8 GB，约 55–60 美元 / 月），差别：
 
-- 新增 `deploy/env/prod-b2b.env` 与 `deploy-prod.sh --profile b2b`：预检只要求 B2B 需要的密钥（不要求 Stripe、EasyPost live 密钥），**不启动任何模拟服务**；零售支付、物流等接入包不配置连接，相关定时任务关闭。零售上线时在同一主机、同一数据库切回完整预检（16 GB 主机与否届时按压测定）。
+- 新增 `deploy/env/prod-b2b.env` 与 `deploy-prod.sh --profile b2b`：预检只要求 B2B 需要的密钥（不要求 Stripe、EasyPost live 密钥），**不启动任何模拟服务**；零售支付、物流等接入包不配置连接。零售定时任务**照常空跑**（库里没有零售单据），不加停用机制；依赖外部渠道的少数任务（对账、余额、回调登记等）按现有功能开关保持关闭，逐个核对后把清单写进 runbook，相应告警在该环境静默。“没有 Stripe / EasyPost 密钥能否健康启动”在步 1 就用空密钥实测，不能启动则把该接入包改为非关键加载。零售上线时在同一主机、同一数据库切回完整预检（16 GB 主机与否届时按压测定），零售任务无需补跑。
+- `{base}` 取 vsmall.cc（该名称买家看不到，只由 Function 调用；与 voyageseekllc.com 在同一 Cloudflare 账号，已核实），证书与推导脚本不变。
 - 网关只开 `admin.{base}`（Cloudflare Access + 现有员工登录与 TOTP）、`b2b-api.{base}`、`media.{base}`；不建 `www`、`open`、`hooks`、`static` 记录，零售不对外。官网 Retail 链接在零售上线前隐藏（站点配置项）。
 - 镜像在本机构建后传到主机（arm64），沿用预演方案第 6 节的待做项。
 - 备份、告警、恢复演练按 `prod-docker.md`，另加告警：询盘接口 5xx、发布失败、AI 连续失败、待处理留言超时。数据库备份到 R2 私有桶（与站点桶分开）。
@@ -283,16 +296,18 @@ AI **没有任何写工具**：建商机、转人工、改资料都由代码按�
 
 第 5 步不必等第 4 步：1、2 验证通过即可买服务器上线，3、4 随后更新。
 
-零售冻结（12 月 18 日）：B2B 在新模块内开发，改到共用代码的（agent 网关历史、`SessionConfiguration`、网关模板、权限点、调用矩阵）尽量在 12 月 11 日前合并并回归；冻结后只允许改 b2b、chat、web-b2b、对应后台页与站点仓库。粗估（1 名总控 + 最多 4 个并行智能体）：步 1、2 各约 4–6 天，步 3、4 各约 4–5 天，可部分并行；不是承诺。
+零售冻结（12 月 18 日）：B2B 在新模块内开发，改到共用代码的（agent 网关历史、`SessionConfiguration`、网关模板、权限点、调用矩阵）尽量在 12 月 11 日前合并并回归；发信改造、`PiiGuard` 模式、`deploy-prod.sh` B2B 预检与网关模板也在此列。冻结后只允许改 b2b、chat、web-b2b、对应后台页、站点仓库与 `deploy/env/prod-b2b.env`。粗估（1 名总控 + 最多 4 个并行智能体）：步 1、2 各约 4–6 天，步 3、4 各约 4–5 天，可部分并行；不是承诺。
 
-测试：单测与 Modulith / ArchUnit 边界；集成测试（Testcontainers）覆盖发布、幂等、状态机、越权、SSE 续传；站点 Playwright（双语、375 / 390 / 430 宽、键盘与读屏）；演示脚本 `scripts/` 新增 `b2b_flows`。门禁沿用 14 道；站点仓库加 GitHub Actions 构建与链接检查。
+测试：单测与 Modulith / ArchUnit 边界；集成测试（Testcontainers）覆盖发布、幂等、状态机、越权、SSE 续传；站点 Playwright（双语、375 / 390 / 430 宽、键盘与读屏）；演示脚本 `scripts/` 新增 `b2b_flows`。门禁沿用 14 道；站点仓库的合并门禁为本地脚本 `npm run check`（类型、构建、链接、双语一致、旧 URL 对照、Playwright），结果写进 PR；不依赖 GitHub Actions 账单。
 
 ## 12. 需要用户提供或确认
 
 | 事项 | 何时需要 | 没有时 |
 |---|---|---|
 | 批准新增 `b2b`、`chat`、`web-b2b` 三个模块与调用矩阵 | 开工前 | 不能开工 |
-| `design/build_catalog.py` 等仍在另一台机器上的站点改动 | 步 1 | 按现有页面重建，不影响 |
+| 另一台机器的站点改动何时停、是否已全部推到 GitHub | 步 0–1 | 有覆盖对方改动的风险，不切换 |
+| 允许向站点仓库 master 推送（步 0 立即影响线上） | 步 0 | 止损不做 |
+| 批准动作网关豁免（§7.3） | 步 4 | AI 只能起草、由人发送 |
 | Cloudflare：R2 桶、只读 / 只写令牌、deploy hook、Turnstile、Tunnel、Access | 步 1–2 | 先用本地 MinIO 与样例 |
 | 发件：voyageseekllc.com 的发信服务（SES 或现邮箱 SMTP）与 SPF / DKIM | 步 2 上线 | Mailpit 验证 |
 | 业务员名单、默认分派、营业时间与时区 | 步 2–3 上线 | 默认全部归主管，不显示营业时间 |
