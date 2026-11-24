@@ -943,6 +943,26 @@ describe("标明哪些内容显示在站点", () => {
   it("类目页：注明首页 5 个内置类目的方块用站点固定文案", async () => {
     serve(session(SALES), { path: `${B}/categories`, body: [category] });
     renderPage(<B2bCategoriesPage />);
-    expect(await screen.findByText("首页的类目方块：内置的 5 个类目（gifts-crafts、party、home、apparel、beauty）用站点固定文案，这里改名称、简介不会改变方块；目录页、商品页与首页精选用这里的内容。新增的类目按这里的名称、简介显示。")).toBeTruthy();
+    expect(await screen.findByText("首页的类目方块：内置的 5 个类目（gifts-crafts、party、home、apparel、beauty）用站点固定文案，这里改名称、简介不会改变方块；首页的场景卡片与“浏览五个产品入口”标题也是固定文案，新增或停用类目不会跟着变。目录页、商品页与首页精选用这里的内容，新增的类目方块按这里的名称、简介显示。")).toBeTruthy();
+  });
+});
+
+// staging 用 http 打开后台（非安全上下文）时浏览器没有 crypto.randomUUID，编辑页曾直接崩溃
+describe("非安全上下文（没有 crypto.randomUUID）", () => {
+  it("商品编辑页能打开并发布", async () => {
+    const real = globalThis.crypto;
+    vi.stubGlobal("crypto", { getRandomValues: (a: Uint8Array) => real.getRandomValues(a) });
+    serve(
+      session(SALES),
+      { method: "POST", path: `${B}/listings/5/publish`, body: { ...listing, status: "PUBLISHED", version: 4 } },
+      { path: `${B}/listings/5/check`, body: { ok: true, reasons: [] } },
+      { path: `${B}/listings/5`, body: listing },
+      { path: `${B}/categories`, body: [category] },
+    );
+    renderPage(<ListingEditor listingId="5" onClose={() => {}} />);
+    const publish = (await screen.findByRole("button", { name: /发\s*布$/ })) as HTMLButtonElement;
+    await waitFor(() => expect(publish.disabled).toBe(false));
+    fireEvent.click(publish);
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/listings/5/publish"))).toBe(true));
   });
 });
