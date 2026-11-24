@@ -6,9 +6,9 @@
 |---|---|---|
 | 0 止损 | —（站点提交 `2db4ac9`） | 完成，2026-11-24 上线并复验 |
 | 1 商品与发布 | `docs/plans/b2b-step1-catalog-publish.md` | 完成，2026-11-24 staging 与预览站验收通过（`docs/demos/b2b-step1/README.md`）；生产未动，`master` 换 Astro 留到步 5 |
-| 2 询盘与商机 | `b2b-step2-*`（步 1 的 T1–T4 合并后写） | 未开始 |
-| 3 人工聊天 | `b2b-step3-*` | 未开始 |
-| 4 AI 接待 | `b2b-step4-*` | 未开始 |
+| 2 询盘与商机 | `docs/plans/b2b-steps2-4.md` T1–T10 | 进行中（2026-11-24 起，用户“继续，全部做完再汇报”） |
+| 3 人工聊天 | `docs/plans/b2b-steps2-4.md` T11–T13 | 未开始 |
+| 4 AI 接待 | `docs/plans/b2b-steps2-4.md` T14–T17 | 未开始 |
 | 5 正式上线 | `b2b-step5-*`（步 1、2 在 staging 演示通过后写） | 未开始 |
 
 ## 跨步约定
