@@ -1,4 +1,5 @@
 import { ApiError, networkError, toApiError } from "./errors";
+import { randomUuid } from "./uuid";
 
 /**
  * 统一 fetch 封装（两个前端共用）：
@@ -105,7 +106,7 @@ function isStaffSessionExpiry(path: string, status: number): boolean {
 }
 
 export function newIdempotencyKey(): string {
-  return crypto.randomUUID();
+  return randomUuid();
 }
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {

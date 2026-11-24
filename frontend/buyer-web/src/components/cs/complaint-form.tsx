@@ -1,6 +1,6 @@
 "use client";
 
-import { errorMessage } from "@yuanyuan/api-client";
+import { errorMessage, randomUuid } from "@yuanyuan/api-client";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -39,7 +39,7 @@ export function ComplaintForm({ orderNo, offerId: initialOffer }: { orderNo: str
   const [files, setFiles] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [requestId] = useState(() => crypto.randomUUID());
+  const [requestId] = useState(() => randomUuid());
 
   const onFiles = async (list: FileList | null) => {
     if (!list) return;

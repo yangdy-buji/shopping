@@ -1,4 +1,4 @@
-import { request, type BuyerComponents } from "@yuanyuan/api-client";
+import { randomUuid, request, type BuyerComponents } from "@yuanyuan/api-client";
 
 /**
  * 厂商中立的 Cookie 同意层（用户决定 #5；隐私与合规（美国）“前端与第三方”；买家端前端架构 §8）。
@@ -88,8 +88,8 @@ export function consentCookieString(s: ConsentState, secure: boolean): string {
 
 export function newVisitorId(): string {
   const uuid =
-    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-      ? crypto.randomUUID()
+    typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function"
+      ? randomUuid()
       : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
   return `v-${uuid}`;
 }
