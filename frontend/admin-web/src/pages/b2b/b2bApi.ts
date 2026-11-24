@@ -87,6 +87,17 @@ export interface ListingPage {
   total?: number;
 }
 
+/** 站点商品页固定取用的四篇文章（站点仓库 ProductView.astro）：编码 → 页面上的区块名。FAQ 分类整组显示，其余分类只供聊天与询盘。 */
+export const SITE_KB_BLOCKS: Record<string, string> = {
+  "site-note": t("商品页说明"),
+  "site-packaging": t("包装与运输"),
+  "site-terms": t("交易条款"),
+  "site-flow": t("下单流程"),
+};
+/** 这篇文章在站点上的区块名；不显示在站点返回 undefined。 */
+export const siteBlock = (a?: { code?: string; category?: string }) =>
+  (a?.code ? SITE_KB_BLOCKS[a.code] : undefined) ?? (a?.category === "FAQ" ? t("常见问题") : undefined);
+
 /** B2B 后台接口（权限：展示内容与类目 b2b:listing，知识库 b2b:kb，站点发布 b2b:publish）。 */
 export const b2bApi = {
   categories: () => request<B2bCategory[]>(`${base}/categories`),

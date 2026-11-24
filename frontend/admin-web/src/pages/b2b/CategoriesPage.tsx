@@ -212,6 +212,9 @@ export function B2bCategoriesPage() {
       }
     >
       {q.isError && <LoadError error={q.error} onRetry={() => void q.refetch()} />}
+      <Typography.Paragraph type="secondary">
+        {t("首页的类目方块：内置的 5 个类目（gifts-crafts、party、home、apparel、beauty）用站点固定文案，这里改名称、简介不会改变方块；目录页、商品页与首页精选用这里的内容。新增的类目按这里的名称、简介显示。")}
+      </Typography.Paragraph>
       <Table<B2bCategory>
         rowKey="id"
         size="small"

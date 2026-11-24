@@ -104,6 +104,8 @@ const linesField = (name: string[], label: string) => (
     <BilingualLines label={label} />
   </Form.Item>
 );
+/** 站点页面不渲染的字段（站点仓库 ProductView.astro）：标明，免得改了发布却看不到变化。 */
+const NOT_ON_SITE = () => t("不显示在站点，供询盘与 AI 使用");
 const Section = ({ children }: { children: string }) => (
   <Typography.Title level={5} style={{ marginTop: 16 }}>
     {children}
@@ -418,7 +420,7 @@ export function ListingEditor({ listingId, onClose, onSaved }: { listingId?: str
               rules={[{ required: true, max: LIMITS.slug, pattern: SLUG, message: t("小写字母、数字与单个连字符，不超过 {{max}} 个字符", { max: LIMITS.slug }) }]}
               extra={cur?.firstPublishedAt ? t("首次发布后不能再改，对外链接固定") : undefined}
             >
-              <Input disabled={!!cur?.firstPublishedAt} placeholder="ceramic-mug" />
+              <Input disabled={!!cur?.firstPublishedAt} placeholder="canvas-pouch" />
             </Form.Item>
             <Form.Item label={t("排序")} name="sort">
               <InputNumber precision={0} />
@@ -536,18 +538,19 @@ export function ListingEditor({ listingId, onClose, onSaved }: { listingId?: str
           </Form.List>
 
           <Section>{t("定制与包装")}</Section>
-          {biField(["content", "customization"], t("定制服务"), LIMITS.customization, { multiline: true })}
+          {biField(["content", "customization"], t("定制服务"), LIMITS.customization, { multiline: true, help: NOT_ON_SITE() })}
           {linesField(["content", "customOptions"], t("可定制项"))}
           {linesField(["content", "packaging"], t("包装"))}
 
           <Section>{t("交易信息")}</Section>
-          <Form.Item label={t("起订量（数字，可空）")} name={["content", "moqQty"]}>
+          <Form.Item label={t("起订量（数字，可空）")} name={["content", "moqQty"]} extra={NOT_ON_SITE()}>
             <InputNumber min={1} precision={0} />
           </Form.Item>
           {biField(["content", "moq"], t("起订量说明"), LIMITS.line, { help: t("留空时站点显示“按询盘确认”") })}
           {biField(["content", "sample"], t("样品"), LIMITS.line)}
           {biField(["content", "leadTime"], t("交期"), LIMITS.line)}
           {biField(["content", "documents"], t("证书与文件"), LIMITS.documents, { multiline: true })}
+          <Typography.Paragraph type="secondary">{t("起订量说明、样品、交期、证书与文件都留空时站点只显示起订量一行；填了任何一项，留空的显示“按询盘确认”")}</Typography.Paragraph>
 
           <Section>{t("展示图")}</Section>
           <Form.List name="media">

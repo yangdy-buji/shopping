@@ -322,5 +322,20 @@
   "AI 翻译暂时不可用，请手动填写": "AI translation is not available right now; please write it by hand",
   "翻译期间你改动过，以下部分未套用：{{fields}}": "Edited while translating; not applied: {{fields}}",
   "请核对数字：{{fields}}": "Please check the numbers: {{fields}}",
-  "请核对译文语言：{{fields}}（可能没有译成目标语言）": "Please check the language of: {{fields}} (may not be in the target language)"
+  "请核对译文语言：{{fields}}（可能没有译成目标语言）": "Please check the language of: {{fields}} (may not be in the target language)",
+  "不显示在站点，供询盘与 AI 使用": "Not shown on the site; used for inquiries and AI",
+  "起订量说明、样品、交期、证书与文件都留空时站点只显示起订量一行；填了任何一项，留空的显示“按询盘确认”": "If MOQ note, samples, lead time and documents are all empty, the site shows only the MOQ line; once any is filled, the empty ones show “Confirmed per inquiry”",
+  "商品页说明": "Product page note",
+  "包装与运输": "Packaging & shipping",
+  "交易条款": "Trade terms",
+  "下单流程": "How ordering works",
+  "停用站点上的内容": "Turn off content shown on the site",
+  "停用后，商品页不再显示“{{block}}”区块（下次站点发布生效）。确定停用？": "Product pages will no longer show the “{{block}}” section (from the next site publish). Turn it off?",
+  "确认停用": "Turn off",
+  "发布后显示在站点：{{block}}": "Shown on the site once published: {{block}}",
+  "不显示在站点，只供聊天与询盘使用": "Not shown on the site; only for chat and inquiries",
+  "站点": "Site",
+  "显示在站点": "Shown on the site",
+  "不显示在站点": "Not shown on the site",
+  "首页的类目方块：内置的 5 个类目（gifts-crafts、party、home、apparel、beauty）用站点固定文案，这里改名称、简介不会改变方块；目录页、商品页与首页精选用这里的内容。新增的类目按这里的名称、简介显示。": "Home page category tiles: the five built-in categories (gifts-crafts, party, home, apparel, beauty) use fixed site copy, so changing the name or intro here does not change the tile; the catalog, product pages and home page picks use the content here. New categories show the name and intro entered here."
 }

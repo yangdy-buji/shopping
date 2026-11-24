@@ -872,3 +872,77 @@ describe("T5 终版对接", () => {
     await waitFor(() => expect(screen.getByTestId("publish-state").textContent).not.toContain("内容和线上一样"));
   });
 });
+
+// 终审 I4：后台能填而站点不显示的内容要标明，免得运营当成发布故障
+describe("标明哪些内容显示在站点", () => {
+  const kbArticle = (over: Record<string, unknown>) => ({ id: "1", code: "sample-policy", category: "SAMPLE", sort: 0, enabled: true, version: 1, published: null, latest: { id: "2", versionNo: 1, title: { en: "T", zh: "题" }, body: { en: "B", zh: "文" }, status: "DRAFT" }, ...over });
+
+  it("商品编辑：定制服务与起订量数字注明不显示在站点；样品、交期、证书说明留空时的显示", async () => {
+    serve(session(SALES), { path: `${B}/listings/5/check`, body: notReady }, { path: `${B}/listings/5`, body: listing }, { path: `${B}/categories`, body: [category] });
+    renderPage(<ListingEditor listingId="5" onClose={() => {}} />);
+    await screen.findByLabelText("定制服务（中文）");
+    expect(screen.getAllByText("不显示在站点，供询盘与 AI 使用")).toHaveLength(2);
+    for (const field of ["定制服务", "起订量（数字，可空）"]) {
+      const item = screen.getByText(field, { selector: "label" }).closest(".ant-form-item")!;
+      expect(within(item as HTMLElement).getByText("不显示在站点，供询盘与 AI 使用")).toBeTruthy();
+    }
+    expect(screen.getAllByText("起订量说明、样品、交期、证书与文件都留空时站点只显示起订量一行；填了任何一项，留空的显示“按询盘确认”")).toHaveLength(1);
+    // 链接名占位不能是站点旧跳转占用的名字
+    expect((screen.getByPlaceholderText("canvas-pouch") as HTMLInputElement).value).toBe("ceramic-mug");
+  });
+
+  it("知识库列表：四个站点占用的编码与 FAQ 标“显示在站点”，其余标“不显示在站点”", async () => {
+    const rows = [
+      ...["site-note", "site-packaging", "site-terms", "site-flow"].map((code, i) => kbArticle({ id: `${10 + i}`, code, category: "COMPANY" })),
+      kbArticle({ id: "20", code: "faq-1", category: "FAQ" }),
+      kbArticle({ id: "21", code: "sample-policy", category: "SAMPLE" }),
+      kbArticle({ id: "22", code: "site-story", category: "COMPANY" }),
+    ];
+    serve(session(LEAD), { path: `${B}/kb`, body: rows });
+    renderPage(<KbPage />);
+    await screen.findByText("sample-policy");
+    expect(screen.getAllByText("显示在站点")).toHaveLength(5);
+    expect(screen.getAllByText("不显示在站点")).toHaveLength(2);
+    for (const code of ["sample-policy", "site-story"]) {
+      expect(within(screen.getByText(code).closest("tr")!).getByText("不显示在站点")).toBeTruthy();
+    }
+  });
+
+  it("停用站点占用的文章要确认，说明哪个区块会消失；确认后才提交；启用不用确认", async () => {
+    const article = kbArticle({ code: "site-terms", category: "TERMS" });
+    serve(session(LEAD), { method: "POST", path: `${B}/kb/1/enabled`, body: { ...article, enabled: false } }, { path: `${B}/kb/1`, body: article }, { path: `${B}/kb`, body: [article] });
+    renderPage(<KbPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /编辑 site-terms/ }));
+    fireEvent.click(await screen.findByRole("switch", { name: "启用文章" }));
+    expect(await screen.findByText("停用后，商品页不再显示“交易条款”区块（下次站点发布生效）。确定停用？")).toBeTruthy();
+    expect(calls.some((c) => c.path.endsWith("/enabled"))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "确认停用" }));
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith("/enabled"))?.body).toEqual({ enabled: false }));
+  });
+
+  it("停用普通文章不弹确认", async () => {
+    const article = kbArticle({});
+    serve(session(LEAD), { method: "POST", path: `${B}/kb/1/enabled`, body: { ...article, enabled: false } }, { path: `${B}/kb/1`, body: article }, { path: `${B}/kb`, body: [article] });
+    renderPage(<KbPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /编辑 sample-policy/ }));
+    fireEvent.click(await screen.findByRole("switch", { name: "启用文章" }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith("/enabled"))).toBe(true));
+    expect(screen.queryByText(/商品页不再显示/)).toBeNull();
+  });
+
+  it("新建文章：按编码与分类提示会不会显示在站点", async () => {
+    serve(session(LEAD), { path: `${B}/kb`, body: [] });
+    renderPage(<KbPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /新建文章/ }));
+    // 缺省分类 FAQ
+    expect(await screen.findByText("发布后显示在站点：常见问题")).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText("sample-policy"), { target: { value: "site-flow" } });
+    expect(await screen.findByText("发布后显示在站点：下单流程")).toBeTruthy();
+  });
+
+  it("类目页：注明首页 5 个内置类目的方块用站点固定文案", async () => {
+    serve(session(SALES), { path: `${B}/categories`, body: [category] });
+    renderPage(<B2bCategoriesPage />);
+    expect(await screen.findByText("首页的类目方块：内置的 5 个类目（gifts-crafts、party、home、apparel、beauty）用站点固定文案，这里改名称、简介不会改变方块；目录页、商品页与首页精选用这里的内容。新增的类目按这里的名称、简介显示。")).toBeTruthy();
+  });
+});
