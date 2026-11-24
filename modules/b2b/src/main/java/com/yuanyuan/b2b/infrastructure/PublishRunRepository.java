@@ -154,11 +154,12 @@ public class PublishRunRepository {
                 .update();
     }
 
-    /** BUILDING → SKIPPED。 */
-    public int skip(long id, int version, String sha256, LocalDateTime now) {
-        return jdbc.sql("UPDATE b2b_publish_run SET status = 'SKIPPED', content_sha256 = ?, version = version + 1,"
-                        + " updated_at = ? WHERE id = ? AND status = 'BUILDING' AND version = ?")
-                .params(sha256, now, id, version)
+    /** BUILDING → SKIPPED；reason 为空 = 内容没变。 */
+    public int skip(long id, int version, String sha256, String reason, long generation, LocalDateTime now) {
+        return jdbc.sql("UPDATE b2b_publish_run SET status = 'SKIPPED', content_sha256 = ?, fail_reason = ?,"
+                        + " request_generation = ?, version = version + 1, updated_at = ?"
+                        + " WHERE id = ? AND status = 'BUILDING' AND version = ?")
+                .params(sha256, reason, generation, now, id, version)
                 .update();
     }
 
@@ -241,6 +242,19 @@ public class PublishRunRepository {
     /** latest.json 现在指着的那条（不论之后钩子、上线成不成功）。 */
     public Optional<RunRow> latestWritten() {
         return one("WHERE latest_at IS NOT NULL ORDER BY latest_at DESC, id DESC LIMIT 1");
+    }
+
+    /** 站点停在的回滚记录；latest.json 指着的不是回滚则为空。 */
+    public Optional<RunRow> currentRollback() {
+        return latestWritten().filter(r -> r.trigger() == PublishTrigger.ROLLBACK);
+    }
+
+    /** 这条回滚之后有过“分不清是不是新修改”的跳过。 */
+    public boolean hashUnknownSince(long rollbackId) {
+        return one(
+                        "WHERE id > ? AND status = 'SKIPPED' AND fail_reason = 'ROLLED_BACK_HASH_UNKNOWN' LIMIT 1",
+                        rollbackId)
+                .isPresent();
     }
 
     public Optional<RunRow> latestLive() {

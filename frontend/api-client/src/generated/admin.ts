@@ -10020,7 +10020,7 @@ export interface components {
             catalogVersion?: string;
             contentSha256?: string;
             /** @enum {string} */
-            failCode?: "EMPTY_CATEGORIES" | "EMPTY_LISTINGS" | "MEDIA_UNAVAILABLE" | "MEDIA_INVALID" | "INVALID_SNAPSHOT" | "STORAGE_FAILED" | "HOOK_FAILED" | "BUILD_TIMEOUT" | "INTERRUPTED" | "NOT_LIVE" | "SNAPSHOT_MISSING" | "ROLLBACK_BLOCKED_PRODUCT" | "ROLLBACK_PRODUCTS_UNKNOWN" | "SUPERSEDED" | "DISABLED" | "INTERNAL_ERROR";
+            failCode?: "EMPTY_CATEGORIES" | "EMPTY_LISTINGS" | "MEDIA_UNAVAILABLE" | "MEDIA_INVALID" | "INVALID_SNAPSHOT" | "STORAGE_FAILED" | "HOOK_FAILED" | "BUILD_TIMEOUT" | "INTERRUPTED" | "NOT_LIVE" | "SNAPSHOT_MISSING" | "ROLLBACK_BLOCKED_PRODUCT" | "ROLLBACK_PRODUCTS_UNKNOWN" | "ROLLED_BACK_HASH_UNKNOWN" | "SUPERSEDED" | "DISABLED" | "INTERNAL_ERROR";
             failDetail?: string;
             id?: string;
             /** Format: date-time */
@@ -10044,6 +10044,7 @@ export interface components {
             last?: components["schemas"]["B2bPublishRun"];
             liveVersion?: string;
             rolledBack?: boolean;
+            rolledBackHashUnknown?: boolean;
         };
         B2bReason: {
             key?: string;

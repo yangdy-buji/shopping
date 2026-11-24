@@ -87,6 +87,7 @@ class SitePublishService implements SitePublishApi {
     @Transactional(readOnly = true)
     public PublishStatusView status() {
         RequestRow req = requests.get();
+        RunRow rollback = runs.currentRollback().orElse(null);
         return new PublishStatusView(
                 availability.enabled(),
                 availability.configured(),
@@ -96,9 +97,8 @@ class SitePublishService implements SitePublishApi {
                 runs.latest().map(SitePublishService::view).orElse(null),
                 runs.latestLive().map(RunRow::snapshotVersion).orElse(null),
                 req.forced(),
-                runs.latestWritten()
-                        .map(r -> r.trigger() == PublishTrigger.ROLLBACK)
-                        .orElse(false));
+                rollback != null,
+                rollback != null && req.dirty() && runs.hashUnknownSince(rollback.id()));
     }
 
     @Override

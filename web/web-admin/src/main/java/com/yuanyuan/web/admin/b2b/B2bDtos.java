@@ -353,7 +353,8 @@ final class B2bDtos {
             B2bPublishRun last,
             String liveVersion,
             boolean forced,
-            boolean rolledBack) {
+            boolean rolledBack,
+            boolean rolledBackHashUnknown) {
         static B2bPublishStatus of(PublishStatusView v) {
             return new B2bPublishStatus(
                     v.enabled(),
@@ -364,7 +365,8 @@ final class B2bDtos {
                     B2bPublishRun.of(v.last()),
                     v.liveVersion(),
                     v.forced(),
-                    v.rolledBack());
+                    v.rolledBack(),
+                    v.rolledBackHashUnknown());
         }
     }
 }

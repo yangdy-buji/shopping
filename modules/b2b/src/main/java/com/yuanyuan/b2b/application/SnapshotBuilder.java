@@ -59,7 +59,7 @@ final class SnapshotBuilder {
             }
         }
         if (included.isEmpty()) {
-            throw new PublishFailure(PublishFailCode.EMPTY_CATEGORIES, "");
+            throw new PublishFailure(PublishFailCode.EMPTY_CATEGORIES, "", true);
         }
         List<ListingRow> listings = s.listings().stream()
                 .filter(l -> ListingStatus.PUBLISHED.name().equals(l.status()))
@@ -68,7 +68,7 @@ final class SnapshotBuilder {
                 .sorted(Comparator.comparingInt(ListingRow::sort).thenComparing(ListingRow::refNo))
                 .toList();
         if (listings.isEmpty()) {
-            throw new PublishFailure(PublishFailCode.EMPTY_LISTINGS, "");
+            throw new PublishFailure(PublishFailCode.EMPTY_LISTINGS, "", true);
         }
         Map<Long, List<MediaRow>> media = new HashMap<>();
         s.media()

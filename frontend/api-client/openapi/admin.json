@@ -25728,6 +25728,7 @@
               "SNAPSHOT_MISSING",
               "ROLLBACK_BLOCKED_PRODUCT",
               "ROLLBACK_PRODUCTS_UNKNOWN",
+              "ROLLED_BACK_HASH_UNKNOWN",
               "SUPERSEDED",
               "DISABLED",
               "INTERNAL_ERROR"
@@ -25799,6 +25800,9 @@
             "type": "string"
           },
           "rolledBack": {
+            "type": "boolean"
+          },
+          "rolledBackHashUnknown": {
             "type": "boolean"
           }
         }

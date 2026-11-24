@@ -28,6 +28,8 @@ public enum PublishFailCode {
     ROLLBACK_BLOCKED_PRODUCT(false),
     /** 回滚目标涉及哪些产品不清楚，或产品已查不到，无法确认没有封禁的。 */
     ROLLBACK_PRODUCTS_UNKNOWN(false),
+    /** 没有失败，是跳过的原因：站点停在回滚版本而回滚时没记下库里的内容，分不清是不是新修改；修改没发出去，等人工决定。 */
+    ROLLED_BACK_HASH_UNKNOWN(false),
     /** 等待上线期间有更新的发布出去了；不告警。 */
     SUPERSEDED(false),
     /** 排队期间开关被关闭或配置被撤；不告警。 */

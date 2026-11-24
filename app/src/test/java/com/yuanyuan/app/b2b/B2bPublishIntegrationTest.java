@@ -210,6 +210,9 @@ class B2bPublishIntegrationTest {
     @MockitoSpyBean
     com.yuanyuan.b2b.infrastructure.PublishRequestRepository requests;
 
+    @MockitoSpyBean
+    com.yuanyuan.b2b.infrastructure.PublishRunRepository runRepo;
+
     S3Client s3;
     long leaf;
     final ListAppender<ILoggingEvent> appender = new ListAppender<>();
@@ -1369,6 +1372,125 @@ class B2bPublishIntegrationTest {
         assertThat(publish.status().last().status()).isEqualTo(PublishRunStatus.WAITING_LIVE);
     }
 
+    /** 回滚时库里的内容发不出去（空目录、缺图、坏图）：之后修好了就是修改，自动发布照发。 */
+    @Test
+    void contentFixedAfterARollbackIsPublished() {
+        Item a = listing("VS-1", png(1));
+        PublishRunView first = publishNow();
+        goLive(first);
+        editTitle("VS-1", "Second");
+        goLive(publishNow());
+
+        listings.unpublish(a.id(), listings.get(a.id()).version(), "MISTAKE", OP);
+        goLive(rollbackNow(first.catalogVersion()));
+        listings.publish(a.id(), listings.get(a.id()).version(), OP);
+        assertAutoPublishes("Second");
+        goLive(publish.status().last());
+
+        String good = a.imageKey();
+        storage.put("product/2026/11/bad-" + a.slug() + ".png", "image/png", "GIF89a not a png at all".getBytes());
+        for (String bad : List.of("product/2026/11/missing-3.png", "product/2026/11/bad-" + a.slug() + ".png")) {
+            jdbc.sql("UPDATE b2b_listing_media SET object_key = ?").param(bad).update();
+            goLive(rollbackNow(first.catalogVersion()));
+            jdbc.sql("UPDATE b2b_listing_media SET object_key = ?").param(good).update();
+            markDirty();
+            assertAutoPublishes("Second");
+            goLive(publish.status().last());
+        }
+    }
+
+    /** 切换之后、记哈希之前崩溃：恢复时补算，之后的修改照发。 */
+    @Test
+    void crashBeforeTheHashIsStoredIsFilledOnResume() {
+        listing("VS-1", png(1));
+        PublishRunView first = publishNow();
+        goLive(first);
+        editTitle("VS-1", "Second");
+        goLive(publishNow());
+        long id = publish.rollback(first.catalogVersion(), OP);
+        doThrow(new AssertionError("crash")).when(deploy).trigger(any());
+        assertThatThrownBy(this::publishOnce).isInstanceOf(AssertionError.class);
+        org.mockito.Mockito.reset(deploy);
+        hookDue(id);
+        assertThat(publishOnce()).isTrue();
+        goLive(run(id));
+        // 第一次修改就要照发（不能先拿一次自动发布去补基准）
+        editTitle("VS-1", "Third");
+        assertAutoPublishes("Third");
+    }
+
+    /** 触发构建那一步抛异常：哈希照记，之后的修改照发。 */
+    @Test
+    void hookExceptionStillStoresTheHash() {
+        listing("VS-1", png(1));
+        PublishRunView first = publishNow();
+        goLive(first);
+        editTitle("VS-1", "Second");
+        goLive(publishNow());
+        doThrow(new IllegalStateException("boom")).when(deploy).trigger(any());
+        assertThat(rollbackNow(first.catalogVersion()).failCode()).isEqualTo(PublishFailCode.INTERNAL_ERROR);
+        org.mockito.Mockito.reset(deploy);
+        editTitle("VS-1", "Third");
+        assertAutoPublishes("Third");
+    }
+
+    /** 哈希一直没有：保持回滚，但不悄悄吞掉修改——待发布标记留着、告警一次、状态里看得见，人工可以发。 */
+    @Test
+    void unknownHashKeepsTheRollbackVisibly() {
+        Item a = listing("VS-1", png(1));
+        PublishRunView first = publishNow();
+        goLive(first);
+        editTitle("VS-1", "Second");
+        goLive(publishNow());
+        jdbc.sql("UPDATE b2b_listing SET content = '[1]' WHERE id = ?")
+                .param(a.id())
+                .update();
+        goLive(rollbackNow(first.catalogVersion()));
+        String good = "{\"title\":{\"en\":\"Edited\",\"zh\":\"改\"},\"specs\":[]}";
+        jdbc.sql("UPDATE b2b_listing SET content = ? WHERE id = ?")
+                .params(good, a.id())
+                .update();
+        markDirty();
+        dueForAuto();
+        assertThat(publishOnce()).isTrue();
+        PublishRunView skipped = publish.status().last();
+        assertThat(skipped.status()).isEqualTo(PublishRunStatus.SKIPPED);
+        assertThat(String.valueOf(skipped.failCode())).isEqualTo("ROLLED_BACK_HASH_UNKNOWN");
+        assertThat(dirty()).as("修改没发出去，标记留着").isEqualTo(1);
+        assertAlerted(1);
+        assertThat(publish.status().toString()).contains("rolledBackHashUnknown=true");
+        assertThat(publishOnce()).as("同样的内容不反复").isFalse();
+        kbArticle("draft-only", false);
+        dueForAuto();
+        assertThat(publishOnce()).isTrue();
+        assertThat(dirty()).isEqualTo(1);
+        assertAlerted(1);
+        // 人工发布
+        PublishRunView manual = publishNow();
+        assertThat(manual.status()).isEqualTo(PublishRunStatus.WAITING_LIVE);
+        assertThat(object("snapshots/" + manual.catalogVersion() + ".json")).contains("Edited");
+        assertThat(dirty()).isZero();
+        assertThat(publish.status().toString()).contains("rolledBackHashUnknown=false");
+    }
+
+    /** 切换后核对产品时数据库一时出错：不触发构建也不算失败，留着下一轮再核对、再触发。 */
+    @Test
+    void transientErrorInRecheckIsRetried() {
+        listing("VS-1", png(1));
+        doThrow(new org.springframework.dao.QueryTimeoutException("slow"))
+                .when(runRepo)
+                .productsOfRun(org.mockito.ArgumentMatchers.anyLong());
+        PublishRunView r = publishNow();
+        assertThat(r.status()).isEqualTo(PublishRunStatus.BUILDING);
+        assertThat(HOOKS).hasValue(0);
+        assertAlerted(0);
+        org.mockito.Mockito.reset(runRepo);
+        hookDue(r.id());
+        assertThat(publishOnce()).isTrue();
+        assertThat(run(r.id()).status()).isEqualTo(PublishRunStatus.WAITING_LIVE);
+        assertThat(HOOKS).hasValue(1);
+    }
+
     @Test
     void rollbackVersionMustLookLikeOne() {
         for (String v : new String[] {null, "", "latest", "../x", "20261124T000000Z-XYZ00000"}) {
@@ -1434,6 +1556,15 @@ class B2bPublishIntegrationTest {
         catalog.blockProduct(a.productId(), "recall", OP);
         awaitForced();
         return new Recall(clean, a);
+    }
+
+    void assertAutoPublishes(String text) {
+        dueForAuto();
+        assertThat(publishOnce()).isTrue();
+        PublishRunView r = publish.status().last();
+        assertThat(r.trigger()).isEqualTo(PublishTrigger.AUTO);
+        assertThat(r.status()).isEqualTo(PublishRunStatus.WAITING_LIVE);
+        assertThat(object("snapshots/" + r.catalogVersion() + ".json")).contains(text);
     }
 
     void assertForcedAndRepublished() {

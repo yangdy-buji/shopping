@@ -29,9 +29,11 @@ import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -59,6 +61,9 @@ class SitePublisher {
     static final int HOOK_TRIES = 3;
 
     static final Duration HOOK_RETRY_AFTER = Duration.ofMinutes(1);
+
+    /** 回滚时库里的内容发不出去。 */
+    private static final String UNBUILDABLE = "0".repeat(64);
 
     private static final long MAX_IMAGE_BYTES = 15L * 1024 * 1024;
     private static final String JSON_TYPE = "application/json";
@@ -130,7 +135,7 @@ class SitePublisher {
         Work work = new Work(run, progress);
         try {
             if (run.latestAt() != null) {
-                hook(work);
+                resume(work);
             } else if (run.trigger() == PublishTrigger.ROLLBACK) {
                 rollback(work);
             } else {
@@ -225,13 +230,20 @@ class SitePublisher {
     /** 上一次（不算回滚）失败后内容没再变：内容本身的问题等下一次修改，其余隔一段时间再试；强制发布一律隔较短时间再试。 */
     private boolean backingOff(RequestRow req, LocalDateTime now) {
         RunRow last = runs.latestNotRollback().orElse(null);
-        if (last == null || last.statusEnum() != PublishRunStatus.FAILED) {
+        if (last == null) {
             return false;
         }
         PublishFailCode code = SitePublishService.failCode(last.failReason());
         if (code == null
                 || !code.alerts()
                 || (last.requestGeneration() != null && last.requestGeneration() != req.generation())) {
+            return false;
+        }
+        if (last.statusEnum() == PublishRunStatus.SKIPPED) {
+            // 分不清是不是新修改的跳过：标记留着等人工，同样的内容不反复；强制发布不受限
+            return !req.forced();
+        }
+        if (last.statusEnum() != PublishRunStatus.FAILED) {
             return false;
         }
         if (req.forced()) {
@@ -250,9 +262,7 @@ class SitePublisher {
         SnapshotBuilder.Built built = SnapshotBuilder.build(data, media::siteKey, clock.instant());
         String json = SnapshotJson.write(built.model());
         SnapshotValidator.requireValid(json);
-        if (w.run.trigger() == PublishTrigger.AUTO && !data.forced() && sameAsRolledBack(built)) {
-            // 站点停在回滚版本，期间只有不上站的修改（知识库草稿、停用的类目等）：不能把回滚掉的内容又发出去
-            skip(w, built, null);
+        if (w.run.trigger() == PublishTrigger.AUTO && !data.forced() && keepsRollback(w, built)) {
             return;
         }
         RunRow same = before == null || !before.contentSha256().equals(built.contentSha256())
@@ -268,19 +278,34 @@ class SitePublisher {
         goLive(w, version, built.contentSha256(), built.productIds());
     }
 
-    /** 站点停在回滚版本，且库里的内容与回滚时一样；回滚时没记上哈希的，这次补记并当作一样。 */
-    private boolean sameAsRolledBack(SnapshotBuilder.Built built) {
-        RunRow rollback = runs.latestWritten()
-                .filter(r -> r.trigger() == PublishTrigger.ROLLBACK)
-                .orElse(null);
+    /**
+     * 站点停在回滚版本时，自动发布要不要跳过：库里的内容与回滚时一样（期间只有知识库草稿、停用的类目这类不上站的修改）就跳过。
+     * 回滚时没记下哈希的分不清：保持回滚，但不悄悄吞掉——待发布标记留着、告警一次、状态里可见，以这次的内容作基准，等人工决定。
+     */
+    private boolean keepsRollback(Work w, SnapshotBuilder.Built built) {
+        RunRow rollback = runs.currentRollback().orElse(null);
         if (rollback == null) {
             return false;
         }
-        if (rollback.dbSha256() == null) {
-            runs.setDatabaseHash(rollback.id(), built.contentSha256());
+        boolean known = rollback.dbSha256() != null;
+        if (known && !rollback.dbSha256().equals(built.contentSha256())) {
+            return false;
+        }
+        boolean flagged = runs.hashUnknownSince(rollback.id());
+        if (known && !flagged) {
+            skip(w, built, null);
             return true;
         }
-        return built.contentSha256().equals(rollback.dbSha256());
+        String reason = PublishFailCode.ROLLED_BACK_HASH_UNKNOWN.name();
+        Integer n = tx.execute(s -> {
+            requests.lock();
+            runs.setDatabaseHash(rollback.id(), built.contentSha256());
+            return runs.skip(w.run.id(), w.version, built.contentSha256(), reason, w.generation, now());
+        });
+        if (n != null && n > 0 && !flagged) {
+            alert(w.run, reason);
+        }
+        return true;
     }
 
     /** latest.json 指着的快照确实发出去了（等待上线或已上线）；发了但没成功的要能原样重发。 */
@@ -294,7 +319,7 @@ class SitePublisher {
     private void skip(Work w, SnapshotBuilder.Built built, RunRow same) {
         tx.executeWithoutResult(s -> {
             requests.lock();
-            if (runs.skip(w.run.id(), w.version, built.contentSha256(), now()) > 0) {
+            if (runs.skip(w.run.id(), w.version, built.contentSha256(), null, w.generation, now()) > 0) {
                 requests.clearDirty(w.generation);
                 if (same != null) {
                     runs.addProducts(same.id(), built.productIds(), now());
@@ -323,7 +348,13 @@ class SitePublisher {
         }
         List<Long> productIds = runs.productsOfSnapshot(target);
         requireNoBlockedProduct(productIds);
-        goLive(w, target, sha256, productIds);
+        try {
+            goLive(w, target, sha256, productIds);
+        } catch (RuntimeException e) {
+            // 可能已经切换了（如触发构建那一步出错）：哈希照记
+            storeDatabaseHash(w, data);
+            throw e;
+        }
         storeDatabaseHash(w, data);
     }
 
@@ -346,17 +377,49 @@ class SitePublisher {
     }
 
     /**
-     * 记下回滚时库里内容的哈希（data 是切换之前读的）。放在切换与触发构建之后、出什么错都不影响回滚；
-     * 没记上的由下一次自动发布补算（{@link #sameAsRolledBack}）。
+     * 记下回滚时库里内容的哈希（data 是切换之前读的）。放在切换与触发构建之后、出什么错都不影响回滚。内容本身发不出去（空目录、缺图、坏图）
+     * 记全零：之后修好的内容一定不同，照常发布；其余算不出的（读取出错等）留空，见 {@link #keepsRollback}。
      */
     private void storeDatabaseHash(Work w, SnapshotSource data) {
         try {
-            runs.setDatabaseHash(
-                    w.run.id(),
-                    SnapshotBuilder.build(data, new Media(w)::siteKey, clock.instant())
-                            .contentSha256());
+            runs.setDatabaseHash(w.run.id(), databaseHash(w, data));
         } catch (RuntimeException e) {
-            log.info("B2B 站点回滚 {}：库里的内容此刻算不出哈希（{}）", w.run.id(), e.getClass().getSimpleName());
+            log.warn("B2B 站点回滚 {}：库里的内容此刻算不出哈希（{}）", w.run.id(), e.getClass().getSimpleName());
+        }
+    }
+
+    private String databaseHash(Work w, SnapshotSource data) {
+        try {
+            return SnapshotBuilder.build(data, new Media(w)::siteKey, clock.instant())
+                    .contentSha256();
+        } catch (PublishFailure e) {
+            if (e.content()) {
+                return UNBUILDABLE;
+            }
+            throw e;
+        }
+    }
+
+    /** 切换之后中断或钩子没成的接着做；回滚没来得及记哈希的，库里没再改过就补记。 */
+    private void resume(Work w) {
+        boolean missing = w.run.trigger() == PublishTrigger.ROLLBACK && w.run.dbSha256() == null;
+        try {
+            hook(w);
+        } finally {
+            if (missing) {
+                fillDatabaseHash(w);
+            }
+        }
+    }
+
+    private void fillDatabaseHash(Work w) {
+        try {
+            SnapshotSource data = reader.read();
+            if (w.generation != null && data.generation() == w.generation) {
+                storeDatabaseHash(w, data);
+            }
+        } catch (RuntimeException e) {
+            log.warn("B2B 站点回滚 {}：补记哈希失败（{}）", w.run.id(), e.getClass().getSimpleName());
         }
     }
 
@@ -420,8 +483,9 @@ class SitePublisher {
 
     /** 触发站点构建；失败的同一条记录稍后再试，共 {@value #HOOK_TRIES} 次（不从库里重建，回滚不会因此被撤销）。 */
     private void hook(Work w) {
-        recheck(w);
-        DeployTriggerResult result = deploy.trigger(SiteDeployApi.VOYAGESEEK);
+        DeployTriggerResult result = rechecked(w)
+                ? deploy.trigger(SiteDeployApi.VOYAGESEEK)
+                : new DeployTriggerResult(false, "recheck-failed");
         int attempts = w.run.hookAttempts() + 1;
         PublishFailure failure = new PublishFailure(PublishFailCode.HOOK_FAILED, result.detail());
         boolean giveUp = !result.accepted() && attempts >= HOOK_TRIES;
@@ -451,6 +515,17 @@ class SitePublisher {
             alert(w.run, failure.reason());
         } else if (result.accepted()) {
             log.info("B2B 站点发布 {} 已发布，等待上线", w.run.id());
+        }
+    }
+
+    /** 核对不了（数据库一时出错）就不触发构建，当作这一次没成，按钩子的次数与间隔再来。 */
+    private boolean rechecked(Work w) {
+        try {
+            recheck(w);
+            return true;
+        } catch (DataAccessException | TransactionException e) {
+            log.warn("B2B 站点发布 {} 切换后核对产品失败：{}", w.run.id(), e.getClass().getSimpleName());
+            return false;
         }
     }
 
@@ -592,7 +667,7 @@ class SitePublisher {
             work.checkDeadline();
             byte[] bytes = load(objectKey);
             SiteImages.Type type = SiteImages.sniff(bytes)
-                    .orElseThrow(() -> new PublishFailure(PublishFailCode.MEDIA_INVALID, objectKey));
+                    .orElseThrow(() -> new PublishFailure(PublishFailCode.MEDIA_INVALID, objectKey, true));
             String sha256 = Hashes.sha256Hex(bytes);
             return new SiteMediaCache.Item(sha256, "media/" + sha256 + "." + type.ext(), type);
         }
@@ -615,7 +690,7 @@ class SitePublisher {
                         PublishFailCode.MEDIA_UNAVAILABLE,
                         objectKey + " " + e.getClass().getSimpleName());
             }
-            return bytes.orElseThrow(() -> new PublishFailure(PublishFailCode.MEDIA_UNAVAILABLE, objectKey));
+            return bytes.orElseThrow(() -> new PublishFailure(PublishFailCode.MEDIA_UNAVAILABLE, objectKey, true));
         }
     }
 }

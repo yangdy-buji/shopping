@@ -30,7 +30,7 @@ public interface SitePublishApi {
 
     /**
      * @param catalogVersion 快照版本；还没产生快照的（排队、内容没变、构建失败）为空
-     * @param failCode 失败分类，没失败为空
+     * @param failCode 失败分类（跳过的可能有 ROLLED_BACK_HASH_UNKNOWN），没有为空
      */
     record PublishRunView(
             long id,
@@ -54,6 +54,7 @@ public interface SitePublishApi {
      * @param liveVersion 最近一次确认上线的快照版本；没有为空
      * @param forced 有产品封禁等待强制发布
      * @param rolledBack 站点停在回滚版本，下一次会影响站点的修改（或产品封禁、手动发布）会发出库里的最新内容
+     * @param rolledBackHashUnknown 站点停在回滚版本，有修改但分不清是不是回滚之后的，没有自动发；要上站需手动发布
      */
     record PublishStatusView(
             boolean enabled,
@@ -64,5 +65,6 @@ public interface SitePublishApi {
             PublishRunView last,
             String liveVersion,
             boolean forced,
-            boolean rolledBack) {}
+            boolean rolledBack,
+            boolean rolledBackHashUnknown) {}
 }

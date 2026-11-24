@@ -11,10 +11,22 @@ public class PublishFailure extends RuntimeException {
     private final PublishFailCode code;
     private final String detail;
 
+    private final boolean content;
+
     public PublishFailure(PublishFailCode code, String detail) {
+        this(code, detail, false);
+    }
+
+    /** @param content 内容本身的问题（空目录、缺图、坏图），不改内容再试也一样 */
+    public PublishFailure(PublishFailCode code, String detail, boolean content) {
         super(code + (detail == null || detail.isEmpty() ? "" : ": " + detail));
         this.code = code;
         this.detail = detail == null ? "" : detail;
+        this.content = content;
+    }
+
+    public boolean content() {
+        return content;
     }
 
     public PublishFailCode code() {
