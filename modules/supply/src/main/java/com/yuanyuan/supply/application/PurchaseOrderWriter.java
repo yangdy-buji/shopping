@@ -200,6 +200,7 @@ public class PurchaseOrderWriter {
         }
         List<LineRow> lines = pos.lines(po.id());
         Map<Long, Money> lineTotals = allocate(lines, cost);
+        Map<Long, Money> goodsTotals = goodsTotals(lines, cost);
         List<SupplierCostIncurred.Line> costLines = new ArrayList<>();
         for (LineRow l : lines) {
             Money lineTotal = lineTotals.get(l.id());
@@ -208,7 +209,12 @@ public class PurchaseOrderWriter {
             Money perPlatformUnit = Money.of(
                     lineTotal.amount().divide(BigDecimal.valueOf(l.orderQty()), 2, RoundingMode.HALF_UP),
                     total.currency());
-            costLines.add(new SupplierCostIncurred.Line(l.itemId(), l.offerId(), l.orderQty(), perPlatformUnit));
+            costLines.add(new SupplierCostIncurred.Line(
+                    l.itemId(),
+                    l.offerId(),
+                    l.orderQty(),
+                    perPlatformUnit,
+                    goodsUnitCost(goodsTotals.get(l.id()), lineTotal, l.orderQty())));
         }
         List<String> extIds =
                 refs.stream().map(SupplierOrderRef::supplierOrderId).toList();
@@ -253,20 +259,11 @@ public class PurchaseOrderWriter {
      * 按行分摊实付：有行成本时取行成本（单价 × 货源件数），没有时取预期成本；运费、税与其他按货款比例分摊，最后一行吃尾差，合计等于实付。
      */
     static Map<Long, Money> allocate(List<LineRow> lines, CostBreakdown cost) {
-        Map<String, LineCost> byLineNo = new HashMap<>();
-        for (LineCost lc : cost.lines()) {
-            byLineNo.putIfAbsent(lc.lineNo(), lc);
-        }
         Money total = cost.total();
-        Map<Long, Money> goods = new HashMap<>();
+        Map<Long, Money> goods = goodsTotals(lines, cost);
         Money goodsSum = Money.zero(total.currency());
         for (LineRow l : lines) {
-            LineCost lc = byLineNo.get(l.lineNo());
-            Money g = lc != null
-                    ? lc.unitCost().times(lc.quantity())
-                    : Money.of(l.expectedUnitCost(), total.currency()).times(l.qty());
-            goods.put(l.id(), g);
-            goodsSum = goodsSum.plus(g);
+            goodsSum = goodsSum.plus(goods.get(l.id()));
         }
         Map<Long, Money> out = new HashMap<>();
         Money allocated = Money.zero(total.currency());
@@ -284,6 +281,35 @@ public class PurchaseOrderWriter {
             allocated = allocated.plus(share);
         }
         return out;
+    }
+
+    /** 各行货款（不含运费、税等）：有行成本取行成本，没有取预期成本。 */
+    static Map<Long, Money> goodsTotals(List<LineRow> lines, CostBreakdown cost) {
+        Map<String, LineCost> byLineNo = new HashMap<>();
+        for (LineCost lc : cost.lines()) {
+            byLineNo.putIfAbsent(lc.lineNo(), lc);
+        }
+        Map<Long, Money> out = new HashMap<>();
+        for (LineRow l : lines) {
+            LineCost lc = byLineNo.get(l.lineNo());
+            out.put(
+                    l.id(),
+                    lc != null
+                            ? lc.unitCost().times(lc.quantity())
+                            : Money.of(l.expectedUnitCost(), cost.total().currency())
+                                    .times(l.qty()));
+        }
+        return out;
+    }
+
+    /**
+     * 平台每件货款（直发退货入平台仓的计价，S11，platform-spi #922）：发给买家的运费不计入存货。不高于该行实付（人工供应商只录总额时货款取预期成本，
+     * 可能高于实付），保证冲回不超过已确认的直发成本。
+     */
+    static Money goodsUnitCost(Money goods, Money lineTotal, int orderQty) {
+        Money capped = goods.greaterThan(lineTotal) ? lineTotal : goods;
+        return Money.of(
+                capped.amount().divide(BigDecimal.valueOf(orderQty), 2, RoundingMode.DOWN), lineTotal.currency());
     }
 
     // ---------------------------------------------------------------- 拒单与换源

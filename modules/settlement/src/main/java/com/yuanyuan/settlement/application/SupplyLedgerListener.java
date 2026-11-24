@@ -312,6 +312,12 @@ class SupplyLedgerListener implements SettlementOpsApi {
         return journalNo == null ? 0 : 1;
     }
 
+    /** 子单的这一行是否已确认过直发成本（有已出凭证的包裹含该行）：直发退货据此决定能不能冲 DROPSHIP_COGS（S11）。 */
+    boolean costBooked(String orderNo, long itemId) {
+        return store.postedPackagesOfOrder(orderNo).stream()
+                .anyMatch(p -> pkg(p).quantities().containsKey(itemId));
+    }
+
     static DropshipCost cost(CostRow c) {
         Currency cur = Currency.getInstance(c.currency);
         List<DropshipCostLine> lines = new ArrayList<>();

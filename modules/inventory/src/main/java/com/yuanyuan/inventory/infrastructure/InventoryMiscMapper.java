@@ -55,6 +55,43 @@ public interface InventoryMiscMapper {
     @Select("SELECT type FROM warehouse WHERE id = #{warehouseId}")
     String warehouseType(@Param("warehouseId") long warehouseId);
 
+    /**
+     * 直发采购货款单价（SupplierCostIncurred，平台 SPI S11）：同一发货单的订单行只留最近一次受理的采购单（换源后覆盖），先到后到按 occurred_at 定。
+     * occurred_at 须最后赋值（前面的列都拿它比较）。
+     */
+    @Insert("""
+            INSERT INTO dropship_item_cost (id, delivery_no, item_id, order_no, offer_id, po_no, quantity, unit_cost, currency,
+              occurred_at, created_at, updated_at)
+            VALUES (#{id}, #{deliveryNo}, #{itemId}, #{orderNo}, #{offerId}, #{poNo}, #{quantity}, #{unitCost}, #{currency},
+              #{at}, #{now}, #{now})
+            ON DUPLICATE KEY UPDATE
+              po_no = IF(VALUES(occurred_at) >= occurred_at, VALUES(po_no), po_no),
+              quantity = IF(VALUES(occurred_at) >= occurred_at, VALUES(quantity), quantity),
+              unit_cost = IF(VALUES(occurred_at) >= occurred_at, VALUES(unit_cost), unit_cost),
+              currency = IF(VALUES(occurred_at) >= occurred_at, VALUES(currency), currency),
+              updated_at = VALUES(updated_at),
+              occurred_at = GREATEST(occurred_at, VALUES(occurred_at))
+            """)
+    int upsertDropshipCost(
+            @Param("id") long id,
+            @Param("deliveryNo") String deliveryNo,
+            @Param("itemId") long itemId,
+            @Param("orderNo") String orderNo,
+            @Param("offerId") long offerId,
+            @Param("poNo") String poNo,
+            @Param("quantity") BigDecimal quantity,
+            @Param("unitCost") BigDecimal unitCost,
+            @Param("currency") String currency,
+            @Param("at") LocalDateTime at,
+            @Param("now") LocalDateTime now);
+
+    /** 订单行的直发采购货款单价（各发货单按件数加权，4 位小数）；不是直发或没有记录为 null。 */
+    @Select("""
+            SELECT ROUND(SUM(quantity * unit_cost) / SUM(quantity), 4) FROM dropship_item_cost
+            WHERE order_no = #{orderNo} AND item_id = #{itemId}
+            """)
+    BigDecimal dropshipUnitCost(@Param("orderNo") String orderNo, @Param("itemId") long itemId);
+
     /** 成本币种（offer_cost.currency）；没有成本记录返回 null（调用方按 USD）。 */
     @Select("SELECT currency FROM offer_cost WHERE offer_id = #{offerId}")
     String costCurrency(@Param("offerId") long offerId);

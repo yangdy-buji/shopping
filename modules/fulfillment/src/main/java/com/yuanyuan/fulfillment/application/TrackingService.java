@@ -362,7 +362,7 @@ class TrackingService {
                         pt.rawCode(),
                         pt.description(),
                         s.bizCodeOfDelivery(d)));
-            case RETURN_TO_SENDER ->
+            case RETURN_TO_SENDER -> {
                 s.publish(new PackageReturnedToSender(
                         DomainEvent.newEventId(),
                         p.packageNo,
@@ -372,6 +372,8 @@ class TrackingService {
                         d.deliveryNo,
                         p.packageNo,
                         s.bizCodeOfDelivery(d)));
+                progress.registerReturnToSupplier(p, d);
+            }
             default -> {}
         }
         if (r.current() == TrackStatus.EXCEPTION && next != TrackStatus.EXCEPTION) {

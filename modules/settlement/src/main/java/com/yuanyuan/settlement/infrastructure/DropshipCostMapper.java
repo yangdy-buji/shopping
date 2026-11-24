@@ -82,6 +82,11 @@ public interface DropshipCostMapper {
             + " ORDER BY p.delivery_no LIMIT #{limit}")
     List<String> pendingDeliveries(@Param("asOf") LocalDateTime asOf, @Param("limit") int limit);
 
+    /** 子单已出直发成本凭证的包裹（S11：退货冲回前判断；索引 idx_order）。 */
+    @Select(
+            "SELECT * FROM ledger_dropship_package WHERE order_no = #{orderNo} AND posted_journal_no IS NOT NULL ORDER BY id")
+    List<PackageRow> postedPackagesOfOrder(@Param("orderNo") String orderNo);
+
     /** 待配对包裹数（只有包裹、没有实付的发货单也计入）。 */
     @Select("SELECT COUNT(*) FROM ledger_dropship_package WHERE posted_at IS NULL")
     long countPendingPackages();

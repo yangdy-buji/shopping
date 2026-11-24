@@ -7,7 +7,7 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * 采购单实际成本（受理时）。消费方：结算（S7，直发订单按采购单实际成本个别计价结转）。bizNo = poNo。
+ * 采购单实际成本（受理时）。消费方：结算（S7，直发订单按采购单实际成本个别计价结转）、库存（S11，直发退货入平台仓的计价）。bizNo = poNo。
  *
  * @param lines 订单行、offer、平台件数与平台每件实际成本（货源单价 × pack_qty）
  * @param paymentMode 供应商的付款方式（{@code supply_supplier.payment_mode}：PREPAID_WALLET / PAY_PER_ORDER / CREDIT_TERMS / OFFLINE）；
@@ -32,5 +32,10 @@ public record SupplierCostIncurred(
         bizCode = bizCode == null ? "" : bizCode;
     }
 
-    public record Line(long itemId, long offerId, int quantity, Money unitCost) {}
+    /**
+     * @param quantity 平台件数
+     * @param unitCost 平台每件实付（货款 + 按货款分摊的运费、税与其他费用）
+     * @param goodsUnitCost 平台每件货款（不含运费等，不高于 unitCost）。S11 追加（platform-spi #922），旧事件为空
+     */
+    public record Line(long itemId, long offerId, int quantity, Money unitCost, Money goodsUnitCost) {}
 }

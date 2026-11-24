@@ -281,7 +281,10 @@ class AftersaleEventListener {
         flow.reships.onReshipShipped(store.lock(e.aftersaleNo()), e.deliveryNo());
     }
 
-    /** 退回发件人到仓：建系统仅退款（商品金额与税，原运费不退），按到仓回补；买家已有进行中的单则并入（跳过已锁定的行）。 */
+    /**
+     * 退回发件人到仓：建系统仅退款（商品金额与税，原运费不退），按到仓回补；买家已有进行中的单则并入（跳过已锁定的行）。直发包裹（仓为供应商虚拟仓）
+     * 的货在供应商处，不回补库存，货款由供应链向供应商索赔（平台 SPI S11，platform-spi #924）。
+     */
     @ApplicationModuleListener
     void on(ReturnToSenderReceived e) {
         if (!guard.firstTime(e.eventId(), "aftersale.returnToSender")) {
@@ -289,6 +292,7 @@ class AftersaleEventListener {
         }
         // 地址原因：7 天内可改地址免费重发一次（#382）；同一订单已重发过的、或拒收 / 无人领取，直接退款
         boolean offerRedelivery = "ADDRESS".equals(e.returnReason()) && !redeliveredBefore(e.orderNo());
+        Long restockAt = flow.returns.isSupplierWarehouse(e.orderNo(), e.warehouseId()) ? null : e.warehouseId();
         systemSafe(
                 "RTS:" + e.packageNo(),
                 () -> systemShipped(
@@ -296,7 +300,7 @@ class AftersaleEventListener {
                         e.lines(),
                         SystemTrigger.RETURN_TO_SENDER,
                         "RETURN_TO_SENDER",
-                        e.warehouseId(),
+                        restockAt,
                         offerRedelivery ? AftersaleActionPolicy.RTS_CHOICE : null));
     }
 

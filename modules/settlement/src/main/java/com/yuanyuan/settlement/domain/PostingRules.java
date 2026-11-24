@@ -484,6 +484,18 @@ public final class PostingRules {
      * 残次退货不冲回（成本留在 COGS 作为损失），无成本或非自营返回 null。凭证 bizType = COGS，bizNo = 售后单号。
      */
     public static Journal forReturnRestocked(ReturnRestocked e) {
+        return forReturnRestocked(e, SELF_COGS);
+    }
+
+    /**
+     * 直发退货（成本来源为供应商采购单，平台 SPI S11，platform-spi #926）：该行的直发成本已出过凭证时冲 DROPSHIP_COGS；还没有出过（开关
+     * settlement.dropship-cost 关闭、待补记，或开关启用前的旧单）时没有可冲的成本，贷 INVENTORY_GAIN_LOSS——库存已按该成本计价，存货科目必须同步。
+     */
+    public static Journal forDropshipReturnRestocked(ReturnRestocked e, boolean cogsBooked) {
+        return forReturnRestocked(e, cogsBooked ? DROPSHIP_COGS : INVENTORY_GAIN_LOSS);
+    }
+
+    private static Journal forReturnRestocked(ReturnRestocked e, String contra) {
         if (e.sellerId() != SELF_SELLER_ID
                 || !e.resellable()
                 || e.cost() == null
@@ -495,7 +507,7 @@ public final class PostingRules {
                 e.aftersaleNo(),
                 e.eventId(),
                 e.occurredAt(),
-                List.of(Posting.debit(INVENTORY_ASSET, e.cost()), Posting.credit(SELF_COGS, e.cost())));
+                List.of(Posting.debit(INVENTORY_ASSET, e.cost()), Posting.credit(contra, e.cost())));
     }
 
     /**
