@@ -154,3 +154,65 @@ test('b2b listing translation answers in the shape of the source', async () => {
   });
   assert.equal(JSON.parse(zh.json().content[0].text).title, '[ZH] Tote');
 });
+
+// ---- b2b 在线对话（b2b-#21）----
+const REPLY_SYSTEM = 'You are the B2B chat assistant for VoyageSeek.\nCatalog:\nPIN-1001 enamel pin\nBAG-2002 tote';
+const REPLY_SCHEMA = {
+  type: 'object',
+  properties: {
+    answer: { type: 'string' }, language: { type: 'string' }, intent: { type: 'string', enum: ['GENERAL', 'PRODUCT', 'SAMPLE', 'CUSTOM', 'LOGISTICS', 'PRICING', 'CONTRACT', 'COMPLAINT', 'OTHER'] },
+    needsHuman: { type: 'boolean' }, handoffReason: { type: 'string', enum: ['NONE', 'REQUESTED', 'UNRESOLVED', 'PRICING', 'CONTRACT', 'PAYMENT', 'CLAIM', 'LOW_CONFIDENCE'] },
+    collected: { type: 'object', properties: { items: { type: 'string' }, quantity: { type: 'string' }, market: { type: 'string' }, timing: { type: 'string' }, customization: { type: 'string' } } },
+    citedRefs: { type: 'array', items: { type: 'string' } }, citedArticles: { type: 'array', items: { type: 'string' } },
+  },
+};
+
+async function chat(system, messages, schema) {
+  const r = await call('POST', '/v1/messages', {
+    model: 'claude-haiku-5-5', max_tokens: 100, system, messages,
+    ...(schema ? { output_config: { format: { type: 'json_schema', schema } } } : {}),
+  });
+  assert.equal(r.status, 200);
+  return JSON.parse(r.json().content[0].text);
+}
+
+test('b2b chat reply follows the last user message', async () => {
+  const history = [{ role: 'user', content: 'Do you have PIN-1001?' }, { role: 'assistant', content: 'Yes.' }];
+  const plain = await chat(REPLY_SYSTEM, [...history, { role: 'user', content: 'Great, how long to ship?' }], REPLY_SCHEMA);
+  assert.equal(plain.intent, 'GENERAL');
+  assert.equal(plain.needsHuman, false);
+  assert.equal(plain.handoffReason, 'NONE');
+  assert.equal(plain.language, 'en');
+  assert.deepEqual(plain.citedRefs, []);
+  assert.equal(typeof plain.collected.quantity, 'string');
+
+  const human = await chat(REPLY_SYSTEM, [...history, { role: 'user', content: '我要人工' }], REPLY_SCHEMA);
+  assert.equal(human.needsHuman, true);
+  assert.equal(human.handoffReason, 'REQUESTED');
+  assert.equal(human.language, 'zh');
+
+  const price = await chat(REPLY_SYSTEM, [...history, { role: 'user', content: 'What is the price for 500?' }], REPLY_SCHEMA);
+  assert.equal(price.intent, 'PRICING');
+  assert.equal(price.needsHuman, true);
+  assert.equal(price.handoffReason, 'PRICING');
+  assert.equal((await chat(REPLY_SYSTEM, [{ role: 'user', content: '报价多少' }], REPLY_SCHEMA)).intent, 'PRICING');
+
+  // 提到目录里的 ref（只有在末条里出现的才算）
+  const cited = await chat(REPLY_SYSTEM, [{ role: 'user', content: 'Can PIN-1001 be customised?' }], REPLY_SCHEMA);
+  assert.deepEqual(cited.citedRefs, ['PIN-1001']);
+  assert.equal(cited.intent, 'PRODUCT');
+  const onlyEarlier = await chat(REPLY_SYSTEM, [...history, { role: 'user', content: 'thanks' }], REPLY_SCHEMA);
+  assert.deepEqual(onlyEarlier.citedRefs, []);
+});
+
+test('b2b chat summary and translation have their output fields', async () => {
+  const sum = await chat('You are the B2B chat summarizer for VoyageSeek.', [{ role: 'user', content: '[1] buyer: hi\n[2] ai: hello\n[3] buyer: 500 pcs' }]);
+  for (const k of ['companyRole', 'items', 'quantity', 'market', 'useCase', 'customization', 'timing', 'budget', 'nextStep']) assert.equal(typeof sum[k], 'string', k);
+  for (const k of ['concerns', 'unresolved', 'aiAnswered']) assert.ok(Array.isArray(sum[k]), k);
+  assert.deepEqual(sum.messageRefs, [1, 2, 3]);
+
+  const en = await chat('You are the B2B chat translator. Translate into English.', [{ role: 'user', content: '你好，要 500 个' }]);
+  assert.deepEqual(en, { translation: '[EN] 你好，要 500 个', sourceLanguage: 'zh' });
+  const zh = await chat('You are the B2B chat translator. Translate into Simplified Chinese.', [{ role: 'user', content: 'Hello' }]);
+  assert.deepEqual(zh, { translation: '[ZH] Hello', sourceLanguage: 'en' });
+});

@@ -9,7 +9,10 @@ import com.yuanyuan.agent.api.AiCitation;
 import com.yuanyuan.agent.api.AiCompletionApi;
 import com.yuanyuan.agent.api.AiOutcome;
 import com.yuanyuan.agent.api.AiServerTool;
+import com.yuanyuan.agent.api.AiTurn;
+import com.yuanyuan.agent.api.PiiMode;
 import com.yuanyuan.agent.domain.AiPricing;
+import com.yuanyuan.agent.domain.ConversationSkill;
 import com.yuanyuan.agent.domain.Hashes;
 import com.yuanyuan.agent.domain.JsonSubsetSchema;
 import com.yuanyuan.agent.domain.PiiGuard;
@@ -47,6 +50,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -119,11 +123,12 @@ class AiModelGateway implements AiCompletionApi {
     @Override
     public AiCallResult complete(AiCallCommand cmd) {
         requireEnabled();
+        requirePiiModeAllowed(cmd);
         PromptTemplate template = prompts.load(cmd.promptCode(), cmd.promptVersion());
         String model = settings.model(cmd.modelTier());
         Audit audit = new Audit(
                 cmd.biz(), cmd.role(), cmd.skill(), cmd.promptCode(), cmd.promptVersion(), cmd.modelTier(), model);
-        Optional<PiiGuard.Finding> pii = PiiGuard.check(cmd.variables());
+        Optional<PiiGuard.Finding> pii = checkPii(cmd);
         if (pii.isPresent()) {
             audit.write(
                     ids.nextId(),
@@ -136,17 +141,24 @@ class AiModelGateway implements AiCompletionApi {
             throw piiBlocked(pii.get());
         }
         PromptTemplate rendered = render(template, cmd.variables());
-        String inputHash = Hashes.sha256(rendered.fullText());
+        String inputText = withHistory(rendered.fullText(), cmd.history());
+        String inputHash = Hashes.sha256(inputText);
         AiPricing price = settings.pricing(model);
-        BigDecimal estimate = price.estimateInput(rendered.fullText().length(), BigDecimal.ONE)
-                .add(serverToolEstimate(cmd.serverTools()));
+        BigDecimal estimate =
+                price.estimateInput(inputText.length(), BigDecimal.ONE).add(serverToolEstimate(cmd.serverTools()));
         Optional<String> exceeded = budget.exceeded(cmd.role(), estimate);
         if (exceeded.isPresent()) {
             audit.write(ids.nextId(), inputHash, null, null, AiOutcome.BUDGET_EXHAUSTED, exceeded.get(), 0);
             throw new BizException(AgentError.AGT_AI_BUDGET_EXHAUSTED);
         }
         CompletionRequest request = request(
-                        cmd.modelTier(), model, rendered, cmd.schema(), cmd.maxOutputTokens(), cmd.effort())
+                        cmd.modelTier(),
+                        model,
+                        rendered,
+                        cmd.history(),
+                        cmd.schema(),
+                        cmd.maxOutputTokens(),
+                        cmd.effort())
                 .withServerTools(serverTools(cmd.serverTools()));
         long start = System.nanoTime();
         ProviderResult<CompletionResult> r;
@@ -232,7 +244,14 @@ class AiModelGateway implements AiCompletionApi {
             estimate = estimate.add(price.estimateInput(rendered.fullText().length(), discount));
             items.add(new BatchItem(
                     item.customId(),
-                    request(cmd.modelTier(), model, rendered, cmd.schema(), cmd.maxOutputTokens(), cmd.effort())));
+                    request(
+                            cmd.modelTier(),
+                            model,
+                            rendered,
+                            List.of(),
+                            cmd.schema(),
+                            cmd.maxOutputTokens(),
+                            cmd.effort())));
         }
         Optional<String> exceeded = budget.exceeded(cmd.role(), estimate);
         if (exceeded.isPresent()) {
@@ -449,14 +468,71 @@ class AiModelGateway implements AiCompletionApi {
         }
     }
 
+    /**
+     * 个人信息模式与公开变量只对 {@link ConversationSkill} 登记的技能 + 角色开放（b2b-#21）；公开变量还要在该技能的名单里。
+     * 批量调用没有这两个入参，一律 STRICT；对话历史同理只有同步调用支持。
+     */
+    private static void requirePiiModeAllowed(AiCallCommand cmd) {
+        if (cmd.piiMode() == PiiMode.STRICT && cmd.publicVariables().isEmpty()) {
+            return;
+        }
+        Optional<ConversationSkill> allowed = ConversationSkill.find(cmd.skill(), cmd.role());
+        if (allowed.isEmpty() || !allowed.get().allowedPublicVariables().containsAll(cmd.publicVariables())) {
+            throw new BizException(
+                    AgentError.AGT_PII_MODE_NOT_ALLOWED,
+                    AgentError.AGT_PII_MODE_NOT_ALLOWED.defaultMessage(),
+                    Map.of("skill", cmd.skill(), "role", cmd.role()));
+        }
+    }
+
+    /** 变量与历史按同一模式检查；历史命中报「history.<序号>」。 */
+    private static Optional<PiiGuard.Finding> checkPii(AiCallCommand cmd) {
+        Optional<PiiGuard.Finding> f = PiiGuard.check(cmd.variables(), cmd.piiMode(), cmd.publicVariables());
+        if (f.isPresent()) {
+            return f;
+        }
+        for (int i = 0; i < cmd.history().size(); i++) {
+            String key = "history." + i;
+            Optional<PiiGuard.Finding> h =
+                    PiiGuard.check(Map.of(key, cmd.history().get(i).text()), cmd.piiMode(), Set.of());
+            if (h.isPresent()) {
+                return h;
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** 输入哈希与预算估算用的全文：无历史时与原来完全一致，有历史时把各轮按顺序接在后面。 */
+    private static String withHistory(String fullText, List<AiTurn> history) {
+        if (history.isEmpty()) {
+            return fullText;
+        }
+        StringBuilder sb = new StringBuilder(fullText).append("\n=== history ===");
+        for (AiTurn t : history) {
+            sb.append('\n').append(t.role()).append(": ").append(t.text());
+        }
+        return sb.toString();
+    }
+
     private static CompletionRequest request(
-            String tier, String model, PromptTemplate rendered, Optional<String> schema, int maxTokens, String effort) {
+            String tier,
+            String model,
+            PromptTemplate rendered,
+            List<AiTurn> history,
+            Optional<String> schema,
+            int maxTokens,
+            String effort) {
+        List<Message> messages = new ArrayList<>();
+        for (AiTurn t : history) {
+            messages.add(new Message(Message.Role.valueOf(t.role().name()), t.text()));
+        }
+        messages.add(Message.user(rendered.user()));
         return new CompletionRequest(
                 ModelTier.valueOf(tier),
                 Optional.of(model),
                 rendered.system(),
                 !rendered.system().isEmpty(),
-                List.of(Message.user(rendered.user())),
+                messages,
                 schema,
                 maxTokens,
                 effort);

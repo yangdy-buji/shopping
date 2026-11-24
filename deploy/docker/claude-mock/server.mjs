@@ -119,6 +119,93 @@ export function translateAnswer(system, messages) {
   return JSON.stringify(out);
 }
 
+/**
+ * B2B 站在线对话（技能 b2b-chat-reply / b2b-chat-summary / chat-translate，b2b-#21）：按系统提示里的标记识别，输出可预测、符合各自输出字段：
+ *   - B2B chat assistant for VoyageSeek：按**末条用户消息**答复。含 human|人工 → needsHuman（REQUESTED）；含 price|价格|报价 → intent=PRICING、needsHuman
+ *     （handoffReason=PRICING）；末条里提到的 ref（系统提示与前面各条消息里形如 ABC-1234 的编号，即目录里的 ref）进 citedRefs；否则是普通回答，语言按中文字符判断。
+ *   - B2B chat summarizer：固定结构，messageRefs 引用转写里出现的消息序号（[n]），没有序号时按消息条数。
+ *   - B2B chat translator：译文加 [EN] / [ZH] 前缀（目标是简体中文给 [ZH]），sourceLanguage 按中文字符判断。
+ * 请求带 schema 时先按 schema 生成合法值，再只覆盖 schema 里有的字段，保证输出合法。
+ */
+export const CHAT_REPLY_MARKER = 'B2B chat assistant for VoyageSeek';
+export const CHAT_SUMMARY_MARKER = 'B2B chat summarizer';
+export const CHAT_TRANSLATE_MARKER = 'B2B chat translator';
+const CJK = /[\u3400-\u9fff]/;
+
+function contentText(m) {
+  return typeof m.content === 'string' ? m.content : (m.content || []).map((b) => b.text || '').join('\n');
+}
+
+function overlay(schema, fields) {
+  const base = schema ? sampleFor(schema) : {};
+  const props = schema?.properties;
+  for (const [k, v] of Object.entries(fields)) {
+    if (!props || k in props) base[k] = v;
+  }
+  return base;
+}
+
+export function chatAnswer(system, messages, schema) {
+  const texts = messages.map(contentText);
+  const last = texts[texts.length - 1] || '';
+  if (system.includes(CHAT_REPLY_MARKER)) {
+    const zh = CJK.test(last);
+    const wantsHuman = /human|人工/i.test(last);
+    const pricing = /price|价格|报价/i.test(last);
+    const context = [system, ...texts.slice(0, -1)].join('\n');
+    const refs = [...new Set(context.match(/\b[A-Z]{2,6}-\d{2,}\b/g) || [])].filter((r) => last.includes(r));
+    const handoff = pricing ? 'PRICING' : wantsHuman ? 'REQUESTED' : 'NONE';
+    const answer = pricing
+      ? zh ? '价格需要由业务员根据数量和规格报价，我已为您转交人工。' : 'Pricing depends on quantity and specs, so a sales rep will follow up with a quote.'
+      : wantsHuman
+        ? zh ? '好的，我为您转接人工同事。' : 'Sure, I will hand this over to a teammate.'
+        : refs.length
+          ? zh ? `这款产品 (${refs.join(', ')}) 可以定制，请告诉我数量和目标市场。` : `Yes, ${refs.join(', ')} is available. Tell me the quantity and target market.`
+          : zh ? '您好，请问需要哪类产品、大概多少数量？' : 'Hello, which products do you need and roughly what quantity?';
+    return JSON.stringify(
+      overlay(schema, {
+        answer,
+        language: zh ? 'zh' : 'en',
+        intent: pricing ? 'PRICING' : refs.length ? 'PRODUCT' : 'GENERAL',
+        needsHuman: pricing || wantsHuman,
+        handoffReason: handoff,
+        collected: { items: refs.join(', '), quantity: '', market: '', timing: '', customization: '' },
+        citedRefs: refs,
+        citedArticles: [],
+      }),
+    );
+  }
+  if (system.includes(CHAT_SUMMARY_MARKER)) {
+    const nums = [...new Set([...texts.join('\n').matchAll(/^\s*\[(\d+)\]/gm)].map((m) => Number(m[1])))];
+    const refs = (nums.length ? nums : texts.map((_, i) => i + 1)).slice(0, 5);
+    return JSON.stringify(
+      overlay(schema, {
+        companyRole: 'importer',
+        items: 'enamel pins',
+        quantity: '500 pcs',
+        market: 'US',
+        useCase: 'retail',
+        customization: 'custom logo',
+        timing: 'Q1',
+        budget: '',
+        concerns: ['lead time'],
+        unresolved: ['final price'],
+        nextStep: 'Send a quote',
+        aiAnswered: ['MOQ'],
+        messageRefs: refs,
+      }),
+    );
+  }
+  if (system.includes(CHAT_TRANSLATE_MARKER)) {
+    const src = (/<source>\s*([\s\S]*?)\s*<\/source>/.exec(last) || [null, last])[1];
+    const toZh = /into (Simplified )?Chinese/i.test(system);
+    return JSON.stringify(
+      overlay(schema, { translation: (toZh ? '[ZH] ' : '[EN] ') + src, sourceLanguage: CJK.test(src) ? 'zh' : 'en' }),
+    );
+  }
+  return null;
+}
+
 function systemText(system) {
   if (!system) return '';
   if (typeof system === 'string') return system;
@@ -169,7 +256,7 @@ export function createMockServer(options = {}) {
     const refusal = params.model === 'mock-refusal';
     const schema = params.output_config?.format?.schema;
     const web = Array.isArray(params.tools) && params.tools.some((t) => typeof t?.type === 'string' && t.type.startsWith('web_search'));
-    const translated = refusal ? null : translateAnswer(sys, params.messages);
+    const translated = refusal ? null : (chatAnswer(sys, params.messages, schema) ?? translateAnswer(sys, params.messages));
     const text = refusal
       ? ''
       : translated !== null

@@ -2,9 +2,11 @@ package com.yuanyuan.agent.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.yuanyuan.agent.api.PiiMode;
 import com.yuanyuan.agent.domain.PiiGuard.Kind;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class PiiGuardTest {
@@ -84,5 +86,33 @@ class PiiGuardTest {
         PiiGuard.Finding f = PiiGuard.check(Map.of("note", "jane@example.com")).orElseThrow();
         assertThat(f.variable()).isEqualTo("note");
         assertThat(f.toString()).doesNotContain("jane");
+    }
+
+    static Optional<Kind> conversation(String key, String value) {
+        return PiiGuard.check(Map.of(key, value), PiiMode.CONVERSATION, Set.of())
+                .map(PiiGuard.Finding::kind);
+    }
+
+    @Test
+    void conversationModeSkipsStreetAndNameRulesButKeepsContactAndCards() {
+        String quantity = "500 totes to place an order";
+        assertThat(kind("note", quantity)).contains(Kind.ADDRESS);
+        assertThat(conversation("note", quantity)).isEmpty();
+        assertThat(conversation("note", "PO Box 123")).isEmpty();
+        assertThat(conversation("buyerName", "Jane Doe")).isEmpty();
+        assertThat(conversation("shippingAddress", "x")).isEmpty();
+        assertThat(conversation("note", "mail jane@example.com")).contains(Kind.EMAIL);
+        assertThat(conversation("email", "x")).contains(Kind.EMAIL);
+        assertThat(conversation("note", "call (415) 555-0123")).contains(Kind.PHONE);
+        assertThat(conversation("note", "card 4242 4242 4242 4242")).contains(Kind.CARD);
+        assertThat(conversation("orderNo", "4155550123")).isEmpty();
+    }
+
+    @Test
+    void publicVariablesAreSkipped() {
+        Map<String, String> vars = Map.of("kb", "mail sales@example.com", "note", "hello");
+        assertThat(PiiGuard.check(vars, PiiMode.CONVERSATION, Set.of("kb"))).isEmpty();
+        assertThat(PiiGuard.check(vars, PiiMode.CONVERSATION, Set.of()).map(PiiGuard.Finding::variable))
+                .contains("kb");
     }
 }

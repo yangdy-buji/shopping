@@ -1,5 +1,6 @@
 package com.yuanyuan.agent.domain;
 
+import com.yuanyuan.agent.api.PiiMode;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -134,8 +135,18 @@ public final class PiiGuard {
 
     /** 第一处命中（按变量名排序检查，结果稳定）；没有命中为空。 */
     public static Optional<Finding> check(Map<String, String> variables) {
+        return check(variables, PiiMode.STRICT, Set.of());
+    }
+
+    /**
+     * 按模式检查（b2b-#21）。{@code CONVERSATION} 只查邮箱、电话、卡号（变量名与值两条路都只认这三类）；{@code publicVariables} 里的变量不查。
+     */
+    public static Optional<Finding> check(Map<String, String> variables, PiiMode mode, Set<String> publicVariables) {
         for (Map.Entry<String, String> e : new TreeMap<>(variables).entrySet()) {
-            Optional<Finding> f = checkOne(e.getKey(), e.getValue());
+            if (publicVariables.contains(e.getKey())) {
+                continue;
+            }
+            Optional<Finding> f = checkOne(e.getKey(), e.getValue(), mode);
             if (f.isPresent()) {
                 return f;
             }
@@ -144,12 +155,21 @@ public final class PiiGuard {
     }
 
     static Optional<Finding> checkOne(String key, String value) {
+        return checkOne(key, value, PiiMode.STRICT);
+    }
+
+    static Optional<Finding> checkOne(String key, String value, PiiMode mode) {
         String k = normalize(key);
-        Optional<Kind> byKey = byKey(k, value);
+        boolean conversation = mode == PiiMode.CONVERSATION;
+        Optional<Kind> byKey = byKey(k, value).filter(kind -> !conversation || isContactOrCard(kind));
         if (byKey.isPresent()) {
             return Optional.of(new Finding(key, byKey.get()));
         }
-        return byValue(k, value).map(kind -> new Finding(key, kind));
+        return byValue(k, value, !conversation).map(kind -> new Finding(key, kind));
+    }
+
+    private static boolean isContactOrCard(Kind kind) {
+        return kind == Kind.EMAIL || kind == Kind.PHONE || kind == Kind.CARD;
     }
 
     private static Optional<Kind> byKey(String k, String value) {
@@ -176,7 +196,7 @@ public final class PiiGuard {
         return Optional.empty();
     }
 
-    private static Optional<Kind> byValue(String k, String value) {
+    private static Optional<Kind> byValue(String k, String value, boolean street) {
         if (value == null || value.isBlank()) {
             return Optional.empty();
         }
@@ -194,7 +214,7 @@ public final class PiiGuard {
                 return Optional.of(Kind.PHONE);
             }
         }
-        if (STREET.matcher(value).find() || PO_BOX.matcher(value).find()) {
+        if (street && (STREET.matcher(value).find() || PO_BOX.matcher(value).find())) {
             return Optional.of(Kind.ADDRESS);
         }
         return Optional.empty();
