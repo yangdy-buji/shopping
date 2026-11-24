@@ -9,6 +9,11 @@ import com.yuanyuan.b2b.api.KbCategory;
 import com.yuanyuan.b2b.api.ListingAdminApi.B2bListingView;
 import com.yuanyuan.b2b.api.ListingContent;
 import com.yuanyuan.b2b.api.MediaItem;
+import com.yuanyuan.b2b.api.PublishFailCode;
+import com.yuanyuan.b2b.api.PublishRunStatus;
+import com.yuanyuan.b2b.api.PublishTrigger;
+import com.yuanyuan.b2b.api.SitePublishApi.PublishRunView;
+import com.yuanyuan.b2b.api.SitePublishApi.PublishStatusView;
 import com.yuanyuan.b2b.api.SpecRow;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -298,4 +303,63 @@ final class B2bDtos {
             @NotBlank @Size(max = 255) String fileName,
             @NotBlank @Size(max = 64) String contentType,
             long sizeBytes) {}
+
+    // ------------------------------------------------------------ 站点发布
+
+    /** 发布或回滚已登记，id 为发布记录。 */
+    record B2bPublishRequested(String runId) {}
+
+    record B2bRollbackRequest(@NotBlank @Size(max = 40) String catalogVersion) {}
+
+    record B2bPublishRun(
+            String id,
+            String catalogVersion,
+            String contentSha256,
+            PublishRunStatus status,
+            PublishTrigger trigger,
+            String triggerBy,
+            Instant requestedAt,
+            Instant buildingAt,
+            Instant liveAt,
+            PublishFailCode failCode,
+            String failDetail) {
+        static B2bPublishRun of(PublishRunView v) {
+            return v == null
+                    ? null
+                    : new B2bPublishRun(
+                            String.valueOf(v.id()),
+                            v.catalogVersion(),
+                            v.contentSha256(),
+                            v.status(),
+                            v.trigger(),
+                            v.triggerBy() == null ? null : String.valueOf(v.triggerBy()),
+                            v.requestedAt(),
+                            v.buildingAt(),
+                            v.liveAt(),
+                            v.failCode(),
+                            v.failDetail());
+        }
+    }
+
+    record B2bPublishStatus(
+            boolean enabled,
+            boolean configured,
+            boolean dirty,
+            Instant dirtySince,
+            B2bPublishRun current,
+            B2bPublishRun last,
+            String liveVersion,
+            boolean rolledBack) {
+        static B2bPublishStatus of(PublishStatusView v) {
+            return new B2bPublishStatus(
+                    v.enabled(),
+                    v.configured(),
+                    v.dirty(),
+                    v.dirtySince(),
+                    B2bPublishRun.of(v.current()),
+                    B2bPublishRun.of(v.last()),
+                    v.liveVersion(),
+                    v.rolledBack());
+        }
+    }
 }

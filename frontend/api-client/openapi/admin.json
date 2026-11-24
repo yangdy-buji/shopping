@@ -2954,6 +2954,143 @@
         ]
       }
     },
+    "/api/admin/v1/b2b/publish": {
+      "post": {
+        "operationId": "b2bPublishSite",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bPublishRequested"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "发布站点快照（已在排队或构建中 409 B2B_PUBLISH_RUNNING；未启用或没配好 503）",
+        "tags": [
+          "admin-b2b-publish"
+        ]
+      }
+    },
+    "/api/admin/v1/b2b/publish/rollback": {
+      "post": {
+        "operationId": "b2bRollbackSite",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/B2bRollbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bPublishRequested"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "回到曾经上线过的快照版本（之后的内容修改会自动发出库里的最新内容）",
+        "tags": [
+          "admin-b2b-publish"
+        ]
+      }
+    },
+    "/api/admin/v1/b2b/publish/runs": {
+      "get": {
+        "operationId": "b2bPublishRuns",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultB2bPublishRun"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "发布记录（新到旧）",
+        "tags": [
+          "admin-b2b-publish"
+        ]
+      }
+    },
+    "/api/admin/v1/b2b/publish/status": {
+      "get": {
+        "operationId": "b2bPublishStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bPublishStatus"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "站点发布状态（开关、配置、待发布、进行中的发布、线上版本、是否停在回滚版本）",
+        "tags": [
+          "admin-b2b-publish"
+        ]
+      }
+    },
     "/api/admin/v1/buyers/search": {
       "post": {
         "operationId": "search",
@@ -25554,6 +25691,114 @@
           "objectKey"
         ]
       },
+      "B2bPublishRequested": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string"
+          }
+        }
+      },
+      "B2bPublishRun": {
+        "type": "object",
+        "properties": {
+          "buildingAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "catalogVersion": {
+            "type": "string"
+          },
+          "contentSha256": {
+            "type": "string"
+          },
+          "failCode": {
+            "type": "string",
+            "enum": [
+              "EMPTY_CATEGORIES",
+              "EMPTY_LISTINGS",
+              "MEDIA_UNAVAILABLE",
+              "MEDIA_INVALID",
+              "INVALID_SNAPSHOT",
+              "STORAGE_FAILED",
+              "HOOK_FAILED",
+              "BUILD_TIMEOUT",
+              "INTERRUPTED",
+              "NOT_LIVE",
+              "SNAPSHOT_MISSING",
+              "ROLLBACK_BLOCKED_PRODUCT",
+              "SUPERSEDED",
+              "DISABLED",
+              "INTERNAL_ERROR"
+            ]
+          },
+          "failDetail": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "liveAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "BUILDING",
+              "WAITING_LIVE",
+              "LIVE",
+              "FAILED",
+              "SKIPPED"
+            ]
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "MANUAL",
+              "AUTO",
+              "ROLLBACK"
+            ]
+          },
+          "triggerBy": {
+            "type": "string"
+          }
+        }
+      },
+      "B2bPublishStatus": {
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "current": {
+            "$ref": "#/components/schemas/B2bPublishRun"
+          },
+          "dirty": {
+            "type": "boolean"
+          },
+          "dirtySince": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "last": {
+            "$ref": "#/components/schemas/B2bPublishRun"
+          },
+          "liveVersion": {
+            "type": "string"
+          },
+          "rolledBack": {
+            "type": "boolean"
+          }
+        }
+      },
       "B2bReason": {
         "type": "object",
         "properties": {
@@ -25564,6 +25809,19 @@
             "type": "string"
           }
         }
+      },
+      "B2bRollbackRequest": {
+        "type": "object",
+        "properties": {
+          "catalogVersion": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "catalogVersion"
+        ]
       },
       "B2bSpecRow": {
         "type": "object",
@@ -32908,6 +33166,29 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/B2bListing"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PageResultB2bPublishRun": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/B2bPublishRun"
             }
           },
           "page": {

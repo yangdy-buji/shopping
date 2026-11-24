@@ -130,7 +130,9 @@ class JobCatalog {
             "agent.patrol", // 平台 SPI AI1：同一规则同一对象 7 天内不重复写收件箱，重跑不重复
             "agent.promotion-plan", // 平台 SPI AI1：方案按 promotion.plan:<业务周一> 幂等，同一周重跑不重复
             "growth.publish-due", // 平台 SPI G3：认领与回写带租约的条件更新，发布按变体 id 幂等（先查后发），重跑不重复发帖
-            "growth.metrics-pull"); // 平台 SPI G3：按变体与业务日覆盖写，同日重跑幂等
+            "growth.metrics-pull", // 平台 SPI G3：按变体与业务日覆盖写，同日重跑幂等
+            "b2b.site-publish", // B2B 站点：只处理已排队或已到期的发布，条件更新认领，内容没变跳过
+            "b2b.site-live-check"); // B2B 站点：只读站点版本，条件更新
 
     /**
      * 不开放手动执行的任务与理由（变更 iteration-5 #329）。新任务必须进 {@link #MANUAL_ALLOWED} 或这里，

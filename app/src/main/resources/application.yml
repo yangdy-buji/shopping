@@ -180,6 +180,18 @@ shop:
     # 内容发布即失效买家站缓存（变更 iteration-5 #526）；任一为空则不调用，买家站靠 60 秒过期
     internal-url: ${BUYER_WEB_INTERNAL_URL:}
     revalidate-secret: ${BUYER_REVALIDATE_SECRET:}
+  b2b:
+    # B2B 站点快照发布（设计 22-B2B 贸易站 §4.3；docs/runbook/b2b-site.md）。endpoint 为空 = 没配，后台发布报 B2B_PUBLISH_DISABLED；
+    # 配了 endpoint 而 prefix（staging/、prod/）或密钥为空则启动失败，防止不同环境写到一起
+    site-storage:
+      endpoint: ${B2B_SITE_S3_ENDPOINT:}
+      region: ${B2B_SITE_S3_REGION:auto}
+      bucket: ${B2B_SITE_S3_BUCKET:voyageseek-site}
+      prefix: ${B2B_SITE_S3_PREFIX:}
+      access-key: ${B2B_SITE_S3_ACCESS_KEY:}
+      secret-key: ${B2B_SITE_S3_SECRET_KEY:}
+    # 站点地址，发布后读 {site-url}/build-info.json 确认上线
+    site-url: ${B2B_SITE_URL:}
   growth:
     # 帖子模板出图（平台 SPI G2）：后端与买家站共享的签名密钥（部署脚本生成）；为空或 buyer-web.internal-url 为空时出图不可用
     render-key: ${GROWTH_RENDER_KEY:}
@@ -608,6 +620,12 @@ shop:
       verify-url: ${TURNSTILE_VERIFY_URL:https://challenges.cloudflare.com/turnstile/v0/siteverify}
       connect-timeout: PT2S
       read-timeout: PT3S
+    site-deploy:
+      # B2B 站点重新构建（Cloudflare Pages deploy hook，channel-open SiteDeployApi；b2b-#6）：地址等同密钥，只来自环境变量，为空即不可用
+      hooks:
+        voyageseek: ${SITE_DEPLOY_HOOK_VOYAGESEEK:}
+      connect-timeout: PT2S
+      timeout: PT5S
   oidc:
     google:
       client-id: ${GOOGLE_CLIENT_ID:}

@@ -1185,6 +1185,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/b2b/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 发布站点快照（已在排队或构建中 409 B2B_PUBLISH_RUNNING；未启用或没配好 503） */
+        post: operations["b2bPublishSite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/publish/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 回到曾经上线过的快照版本（之后的内容修改会自动发出库里的最新内容） */
+        post: operations["b2bRollbackSite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/publish/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 发布记录（新到旧） */
+        get: operations["b2bPublishRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/publish/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 站点发布状态（开关、配置、待发布、进行中的发布、线上版本、是否停在回滚版本） */
+        get: operations["b2bPublishStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/buyers/search": {
         parameters: {
             query?: never;
@@ -9943,9 +10011,45 @@ export interface components {
             alt?: components["schemas"]["B2bBilingual"];
             objectKey: string;
         };
+        B2bPublishRequested: {
+            runId?: string;
+        };
+        B2bPublishRun: {
+            /** Format: date-time */
+            buildingAt?: string;
+            catalogVersion?: string;
+            contentSha256?: string;
+            /** @enum {string} */
+            failCode?: "EMPTY_CATEGORIES" | "EMPTY_LISTINGS" | "MEDIA_UNAVAILABLE" | "MEDIA_INVALID" | "INVALID_SNAPSHOT" | "STORAGE_FAILED" | "HOOK_FAILED" | "BUILD_TIMEOUT" | "INTERRUPTED" | "NOT_LIVE" | "SNAPSHOT_MISSING" | "ROLLBACK_BLOCKED_PRODUCT" | "SUPERSEDED" | "DISABLED" | "INTERNAL_ERROR";
+            failDetail?: string;
+            id?: string;
+            /** Format: date-time */
+            liveAt?: string;
+            /** Format: date-time */
+            requestedAt?: string;
+            /** @enum {string} */
+            status?: "BUILDING" | "WAITING_LIVE" | "LIVE" | "FAILED" | "SKIPPED";
+            /** @enum {string} */
+            trigger?: "MANUAL" | "AUTO" | "ROLLBACK";
+            triggerBy?: string;
+        };
+        B2bPublishStatus: {
+            configured?: boolean;
+            current?: components["schemas"]["B2bPublishRun"];
+            dirty?: boolean;
+            /** Format: date-time */
+            dirtySince?: string;
+            enabled?: boolean;
+            last?: components["schemas"]["B2bPublishRun"];
+            liveVersion?: string;
+            rolledBack?: boolean;
+        };
         B2bReason: {
             key?: string;
             text?: string;
+        };
+        B2bRollbackRequest: {
+            catalogVersion: string;
         };
         B2bSpecRow: {
             name: components["schemas"]["B2bBilingual"];
@@ -12568,6 +12672,15 @@ export interface components {
         };
         PageResultB2bListing: {
             items?: components["schemas"]["B2bListing"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        PageResultB2bPublishRun: {
+            items?: components["schemas"]["B2bPublishRun"][];
             /** Format: int32 */
             page?: number;
             /** Format: int32 */
@@ -18487,6 +18600,98 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["UploadTicket"];
+                };
+            };
+        };
+    };
+    b2bPublishSite: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bPublishRequested"];
+                };
+            };
+        };
+    };
+    b2bRollbackSite: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bRollbackRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bPublishRequested"];
+                };
+            };
+        };
+    };
+    b2bPublishRuns: {
+        parameters: {
+            query?: {
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultB2bPublishRun"];
+                };
+            };
+        };
+    };
+    b2bPublishStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bPublishStatus"];
                 };
             };
         };

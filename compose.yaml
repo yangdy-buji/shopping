@@ -184,6 +184,16 @@ x-backend: &backend
     TURNSTILE_ENABLED: ${TURNSTILE_ENABLED:-false}
     TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
     TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+    # B2B 站点快照发布（docs/runbook/b2b-site.md）：endpoint 为空 = 没配，发布不可用；web 只用来判断可用，上传与触发构建在 worker
+    B2B_SITE_S3_ENDPOINT: ${B2B_SITE_S3_ENDPOINT:-}
+    B2B_SITE_S3_REGION: ${B2B_SITE_S3_REGION:-auto}
+    B2B_SITE_S3_BUCKET: ${B2B_SITE_S3_BUCKET:-voyageseek-site}
+    B2B_SITE_S3_PREFIX: ${B2B_SITE_S3_PREFIX:-}
+    B2B_SITE_S3_ACCESS_KEY: ${B2B_SITE_S3_ACCESS_KEY:-}
+    B2B_SITE_S3_SECRET_KEY: ${B2B_SITE_S3_SECRET_KEY:-}
+    B2B_SITE_URL: ${B2B_SITE_URL:-}
+    # Cloudflare Pages deploy hook 地址，等同密钥
+    SITE_DEPLOY_HOOK_VOYAGESEEK: ${SITE_DEPLOY_HOOK_VOYAGESEEK:-}
     # 运营告警邮箱（拒付、欺诈预警等运营通知）；dev / staging 发到 Mailpit 的占位地址，生产在 env 文件中配置
     OPS_EMAIL: ${OPS_EMAIL:-}
     GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}

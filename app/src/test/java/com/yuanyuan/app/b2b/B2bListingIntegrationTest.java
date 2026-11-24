@@ -200,6 +200,7 @@ class B2bListingIntegrationTest {
         for (SaveListingCommand bad : List.of(
                 draft(p, ref(), "a".repeat(81)),
                 draft(p, ref(), "Bad_Slug"),
+                draft(p, ref(), "catalog"),
                 draft(p, "R".repeat(33), slug()),
                 draft(p, " ", slug()),
                 command(null, null, p, ref(), slug(), b2bCategory, withMoq(0), images(1)),

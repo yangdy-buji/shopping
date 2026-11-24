@@ -76,6 +76,8 @@ otelcol.processor.transform "pii" {
       // 出站请求的完整 URL 去掉查询串（查询参数可能带邮箱、电话、令牌）
       `replace_pattern(attributes["url.full"], "\\?.*$", "")`,
       `keep_matching_keys(attributes, "^(http\\.request\\.method|http\\.response\\.status_code|http\\.route|url\\.scheme|url\\.path|url\\.full|server\\.address|server\\.port|network\\.protocol\\.(name|version)|db\\.(system|system\\.name|namespace|name|operation|operation\\.name|collection\\.name|sql\\.table|query\\.text|statement)|code\\..+|thread\\.(id|name)|error\\.type|job\\.name|biz\\..+)$")`,
+      // Cloudflare Pages deploy hook 的地址等同密钥（channel-open SiteDeployApi）
+      `replace_all_patterns(attributes, "value", "deploy_hooks/[A-Za-z0-9_-]+", "deploy_hooks/***")`,
       // 白名单内仍可能混入个人信息的值（如 url.path 中的邮箱、SQL 中的字面量）统一掩码
       `replace_all_patterns(attributes, "value", "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "***@***")`,
       `replace_all_patterns(attributes, "value", "\\b(?:\\d[ -]?){13,19}\\b", "****")`,
@@ -88,6 +90,7 @@ otelcol.processor.transform "pii" {
     statements = [
       // 异常事件：保留类型与堆栈，消息与堆栈中的个人信息掩码
       `keep_matching_keys(attributes, "^(exception\\.(type|message|stacktrace|escaped))$")`,
+      `replace_all_patterns(attributes, "value", "deploy_hooks/[A-Za-z0-9_-]+", "deploy_hooks/***")`,
       `replace_all_patterns(attributes, "value", "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "***@***")`,
       `replace_all_patterns(attributes, "value", "\\b(?:\\d[ -]?){13,19}\\b", "****")`,
       `replace_all_patterns(attributes, "value", "\\(?\\b\\d{3}\\)?[ .-]?\\d{3}[ .-]?\\d{4}\\b", "***-***-****")`,

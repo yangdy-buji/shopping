@@ -28,9 +28,24 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-events</artifactId>
     </dependency>
+    <!-- channel-open :: api：触发站点重新构建（SiteDeployApi） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>channel-open</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>net.javacrumbs.shedlock</groupId>
+      <artifactId>shedlock-spring</artifactId>
+    </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-jackson</artifactId>
+    </dependency>
+    <!-- 站点快照上传前按站点契约 snapshot.schema.json 校验（draft 2020-12；Jackson 3） -->
+    <dependency>
+      <groupId>com.networknt</groupId>
+      <artifactId>json-schema-validator</artifactId>
+      <version>${json-schema-validator.version}</version>
     </dependency>
   </dependencies>
 </project>

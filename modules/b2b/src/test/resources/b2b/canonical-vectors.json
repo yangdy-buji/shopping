@@ -1,0 +1,55 @@
+[
+  {
+    "name": "non-ascii and key order by code point",
+    "input": {
+      "b": "中文 é",
+      "a": {
+        "😀": 1,
+        "～": 2,
+        "z": null
+      },
+      "é": []
+    },
+    "canonical": "{\"a\":{\"z\":null,\"～\":2,\"😀\":1},\"b\":\"中文 é\",\"é\":[]}",
+    "sha256": "70f0bb3e2c94059912a0b6429754a55c90d891392258512a085928abb7028fc3"
+  },
+  {
+    "name": "quotes and control characters",
+    "input": {
+      "q": "say \"hi\" \\ \n\t\u0001\u001f /",
+      "n": 0,
+      "i": 12345678901
+    },
+    "canonical": "{\"i\":12345678901,\"n\":0,\"q\":\"say \\\"hi\\\" \\\\ \\n\\t\\u0001\\u001f /\"}",
+    "sha256": "f61c274ca812f82fcbab3dbb834c5192ae052f863754590156f4c7a7b34e3726"
+  },
+  {
+    "name": "nested empties and booleans",
+    "input": {
+      "o": {},
+      "a": [],
+      "n": [
+        [],
+        {},
+        {
+          "a": {}
+        }
+      ],
+      "t": true,
+      "f": false,
+      "x": null
+    },
+    "canonical": "{\"a\":[],\"f\":false,\"n\":[[],{},{\"a\":{}}],\"o\":{},\"t\":true,\"x\":null}",
+    "sha256": "7cd3358629ad91b4930fe20f5a02c049e0fc38fe36b009b65f15e27320587d07"
+  },
+  {
+    "name": "control characters: short forms \\b \\f \\n \\r \\t, other \\u00xx lowercase, DEL and U+2028/2029 raw",
+    "input": {
+      "c": "\b\f\r\n\t\u000b\u0000\u001f",
+      "raw": "  ",
+      "q": "\"\\"
+    },
+    "canonical": "{\"c\":\"\\b\\f\\r\\n\\t\\u000b\\u0000\\u001f\",\"q\":\"\\\"\\\\\",\"raw\":\"  \"}",
+    "sha256": "cae2d934a68da1462ba653bedde11f707a56dede012da37343f7095fb1198192"
+  }
+]

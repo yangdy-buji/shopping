@@ -41,7 +41,17 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"spring.flyway.enabled=true", "management.server.port=0"})
+        properties = {
+            "spring.flyway.enabled=true",
+            "management.server.port=0",
+            // 站点发布（T5）：配好但不可达——web 角色只判断可用，不做外部 IO
+            "shop.b2b.site-storage.endpoint=http://127.0.0.1:1",
+            "shop.b2b.site-storage.prefix=it/",
+            "shop.b2b.site-storage.access-key=test-ak",
+            "shop.b2b.site-storage.secret-key=test-sk",
+            "shop.b2b.site-url=http://127.0.0.1:1",
+            "shop.channel.site-deploy.hooks.voyageseek=http://127.0.0.1:1/deploy_hooks/http-test-secret"
+        })
 @ActiveProfiles({"web", "test"})
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class B2bAdminHttpIntegrationTest {
@@ -80,6 +90,9 @@ class B2bAdminHttpIntegrationTest {
 
     @Autowired
     org.springframework.context.MessageSource messages;
+
+    @Autowired
+    com.yuanyuan.config.application.DbFeatureFlags flags;
 
     Browser admin;
     Browser sales;
@@ -139,6 +152,75 @@ class B2bAdminHttpIntegrationTest {
         assertThat(sales.send("POST", B2B + "/media/uploads", "{\"fileName\":\"\",\"contentType\":\"\"}")
                         .statusCode())
                 .isEqualTo(400);
+    }
+
+    // ---------------------------------------------------------------- 站点发布
+
+    @Test
+    void sitePublishRequestRollbackStatusAndRuns() throws Exception {
+        // 业务员没有 b2b:publish
+        for (String path : List.of("/publish/status", "/publish/runs")) {
+            assertThat(sales.get(B2B + path).statusCode()).as(path).isEqualTo(403);
+        }
+        assertThat(sales.send("POST", B2B + "/publish", "").statusCode()).isEqualTo(403);
+        assertThat(sales.send("POST", B2B + "/publish/rollback", "{\"catalogVersion\":\"x\"}")
+                        .statusCode())
+                .isEqualTo(403);
+        // 开关默认关
+        JsonNode off = body(lead.get(B2B + "/publish/status"));
+        assertThat(off.get("enabled").asBoolean()).isFalse();
+        assertThat(off.get("configured").asBoolean()).isTrue();
+        assertError(lead.send("POST", B2B + "/publish", ""), 503, "B2B_PUBLISH_DISABLED");
+        assertThat(audits("b2b:site-publish")).isZero();
+        jdbc.sql("UPDATE feature_flag SET enabled = 1 WHERE flag_key = 'b2b.site-publish'")
+                .update();
+        flags.invalidate();
+
+        String key = UUID.randomUUID().toString();
+        String runId = body(lead.send("POST", B2B + "/publish", "", "Idempotency-Key", key))
+                .get("runId")
+                .asString();
+        assertThat(body(lead.send("POST", B2B + "/publish", "", "Idempotency-Key", key))
+                        .get("runId")
+                        .asString())
+                .isEqualTo(runId);
+        assertThat(audits("b2b:site-publish")).isEqualTo(1);
+        assertError(lead.send("POST", B2B + "/publish", ""), 409, "B2B_PUBLISH_RUNNING");
+        assertError(
+                lead.send("POST", B2B + "/publish/rollback", "{\"catalogVersion\":\"20260101T000000Z-00000000\"}"),
+                409,
+                "B2B_PUBLISH_RUNNING");
+        assertThat(lead.send("POST", B2B + "/publish/rollback", "{\"catalogVersion\":\" \"}")
+                        .statusCode())
+                .isEqualTo(400);
+
+        // 没有 worker：把它当作已上线，再回滚
+        String version = "20261124T000000Z-0a1b2c3d";
+        jdbc.sql("UPDATE b2b_publish_run SET status = 'LIVE', snapshot_version = ?, live_at = UTC_TIMESTAMP(3)"
+                        + " WHERE id = ?")
+                .params(version, Long.parseLong(runId))
+                .update();
+        assertError(
+                lead.send("POST", B2B + "/publish/rollback", "{\"catalogVersion\":\"20260101T000000Z-00000000\"}"),
+                404,
+                "B2B_NOT_FOUND");
+        String rollback = body(lead.send("POST", B2B + "/publish/rollback", "{\"catalogVersion\":\"" + version + "\"}"))
+                .get("runId")
+                .asString();
+        assertThat(audits("b2b:site-rollback")).isEqualTo(1);
+        JsonNode runs = body(lead.get(B2B + "/publish/runs"));
+        assertThat(runs.get("total").asInt()).isEqualTo(2);
+        JsonNode newest = runs.get("items").get(0);
+        assertThat(newest.get("id").asString()).isEqualTo(rollback);
+        assertThat(newest.get("trigger").asString()).isEqualTo("ROLLBACK");
+        assertThat(newest.get("status").asString()).isEqualTo("BUILDING");
+        assertThat(newest.get("catalogVersion").asString()).isEqualTo(version);
+        assertThat(newest.get("triggerBy").asString()).isNotBlank();
+        HttpResponse<String> status = lead.get(B2B + "/publish/status");
+        assertThat(body(status).get("liveVersion").asString()).isEqualTo(version);
+        assertThat(body(status).get("current").get("id").asString()).isEqualTo(rollback);
+        assertThat(body(status).get("rolledBack").asBoolean()).isFalse();
+        assertThat(status.body()).doesNotContain("http-test-secret").doesNotContain("test-sk");
     }
 
     // ---------------------------------------------------------------- 类目
