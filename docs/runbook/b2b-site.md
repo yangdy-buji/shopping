@@ -137,3 +137,23 @@ B2B 部署档不配 Stripe、EasyPost 密钥（`STRIPE_API_KEY=`、`EASYPOST_API
 - 未验证：`/actuator/health/spiPlugins` 在本次运行返回 404（包状态以启动日志 `SPI package … active` 核对）；每日任务没有实跑；没有对 Stripe / EasyPost 真实发过请求。上线后第二天看一眼「定时任务」页与 worker 日志的 ERROR / WARN。
 - 告警：B2B 环境没有零售流量，与零售交易有关的告警（支付失败率、对账等）在该环境预期没有数据；步骤 5 再按 `b2b-api` 主机名补 B2B 专属告警。
 - **未观察的部署流程**：整条 `deploy-prod.sh --profile b2b --sha …` 没有跑过（镜像构建含空 `STRIPE_PUBLISHABLE_KEY` 的 buyer-web、migrate、gateway 启动、冒烟），首次在步骤 5 / 买服务器后执行；之前只跑过 `--check` 与上面的 jar 级启动。
+
+## 步 1 验收演示脚本（T13）
+
+`scripts/demo/b2b/catalog_publish.py`（只用标准库，自测 `python3 -I scripts/test_demo_b2b_catalog_publish.py`，随 script-tests 门禁跑）。只对 staging 与预览站运行：管理后台或站点地址是生产（`voyageseekllc.com` 及子域、`admin.*`、`voyageseek.pages.dev` 本体）时拒绝，退出码 2。
+
+```bash
+export B2B_DEMO_ADMIN_URL=http://vs.tail49dd3b.ts.net:9001           # staging 后台
+export B2B_DEMO_SITE_URL=https://b2b.voyageseek.pages.dev            # 缺省即此值
+export DEMO_ADMIN_EMAIL=… DEMO_ADMIN_PASSWORD=…                       # 账号需 b2b:publish、b2b:listing；第 5 步另需 product:review
+export DEMO_ADMIN_TOTP_SECRET=…    # 或 --totp-file ~/.config/yuanyuan/staging-admin-totp
+git -C ~/works/voyageseek show master:sitemap.xml > "$TMPDIR/master-sitemap.xml"   # 旧地址 70 条
+python3 -u scripts/demo/b2b/catalog_publish.py --old-urls "$TMPDIR/master-sitemap.xml" --allow-block --report docs/demos/b2b-step1/run-1
+python3 -u scripts/demo/b2b/catalog_publish.py --only backend_down --backend-down --report docs/demos/b2b-step1/run-1-backend-down   # 另跑：见下
+```
+
+- 步骤：`preflight`、`old_urls`、`edit_title`、`unpublish`、`block`、`manual_noop`、`rollback`、`backend_down`（`--only` / `--skip` 取名字或 1–8，逗号分隔）。每步打印 PASS / FAIL / SKIPPED 与秒数，写 `<报告路径>.json` 与 `.md`，任一步 FAIL 退出码 1。每步改动的内容在 finally 里还原，还原失败也记 FAIL。凭据与地址不进输出和报告（报告只有主机名）。
+- 改标题带运行号（`[demo-xxxxxx]`），页面内容断言而不只看状态码；改标题、下架、封禁各有 `--edit-deadline`（缺省 900 秒 = 15 分钟）；发布记录上线、回滚、还原用 `--live-deadline`（1200）；开跑前与各步之间等发布队列空闲（`--idle-timeout`，1500）。遇 `B2B_PUBLISH_RUNNING` 等它结束再发。整套约一小时（去抖 300 秒 × 多轮）；别的人同时改内容会让“手动发布 SKIPPED”那步判失败，请错开。
+- **第 5 步封禁不可逆**：产品库只有封禁与停产接口（`POST /api/admin/v1/product-library/products/{productId}/block`，权限 `product:review`），**没有解封**。所以脚本只对自己新建的演示商品（`POST /b2b/listings/with-product`，slug `demo-<运行号>`）发布 → 封禁，不碰演示用的真实商品；结果是留下一个已封禁的演示产品和已下架的展示。必须加 `--allow-block`，否则 SKIPPED。
+- 第 8 步 `backend_down`：脚本**不会停任何容器**。加 `--backend-down` 运行后它每隔几秒探测后台地址，在 `--backend-down-wait`（缺省 600 秒）内等你手动停掉后端（staging：`scripts/deploy-remote.sh staging exec docker stop shop-staging-web-1`，容器名以 `docker ps` 为准），检测到不可达后核对预览站点地图里每个地址 200、抽样 5 页的全部图片能加载。跑完自己恢复后端；它与其他步骤分开跑（后台停了，别的步骤没法登录）。
+- 旧地址检查：`--old-urls` 接受 master 的 `sitemap.xml` 或每行一个地址的文件，路径映射到预览域名；跟随同域跳转（最多 5 跳），全部要落在 200，跳转链记进报告；到别的域名算失败。商品页（不含 `product-catalog`）出现 `1688`、`source`（单词）、`货源` 记失败。条数不是 70 记失败（`--expect-old-urls`）。
