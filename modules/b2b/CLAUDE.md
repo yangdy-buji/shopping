@@ -18,6 +18,8 @@
 - 已发布的内容保存后仍须满足发布条件，否则整个保存拒绝；草稿保存不标记待发布。
 - `createWithProduct` 以 `b2b_listing.request_id` 幂等；建款、产品、标签 `plat.b2b`、展示草稿同一事务，不建 offer。只给 B2B 用的款（带标签、无 offer）零售商品页 404（b2b-#4，判定在 product `getFamilyDetail`）。
 - 展示图只收 `ObjectStorage.PUBLIC_PREFIXES` 下的 jpg / jpeg / png / webp key，1–8 张；slug 最长 80（快照契约）。
+- 类目“完整”= 名称、简介、封面替代文本双语且封面 key 有效（`CategoryRules`、`MediaKeys`，与展示图同一规则）。不完整的类目可以保存，但不能发布进去；启用且有已发布内容的类目不能改成不完整（`B2B_CATEGORY_IN_USE`，类目行锁内判）。T5 快照略过不完整或停用的类目。
+- 连接数：`check` / `publish` / 改已发布的内容在本事务之外另开新事务读产品状态，每次同时占 2 个数据库连接；不要在列表页逐行调用 `check`，也不要在同一外层事务里建产品又发布（新事务看不到未提交的产品）。
 - 待办 `B2B_LISTING_PRODUCT_RETIRED`：已发布内容里有停产产品（不自动下架）。
 - 功能开关 `b2b.site-publish` 默认关；sys_config：`b2b.publish.debounce-seconds`（300）、`b2b.publish.live-timeout-seconds`（900）、`b2b.listing.blocked-terms`（换行分隔的违禁词）。
 - 权限：`b2b:listing`、`b2b:publish`（敏感）、`b2b:kb`；预置角色 32「B2B 业务员」（listing）、33「B2B 主管」（listing、publish、kb）；审计前缀 `b2b:` 留存 1 年。

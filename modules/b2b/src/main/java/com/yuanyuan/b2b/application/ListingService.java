@@ -7,7 +7,9 @@ import com.yuanyuan.b2b.api.ListingPublishCheck;
 import com.yuanyuan.b2b.api.ListingStatus;
 import com.yuanyuan.b2b.api.MediaItem;
 import com.yuanyuan.b2b.domain.BlockedTerms;
+import com.yuanyuan.b2b.domain.CategoryRules;
 import com.yuanyuan.b2b.domain.ListingPublishPolicy;
+import com.yuanyuan.b2b.domain.MediaKeys;
 import com.yuanyuan.b2b.domain.SlugRules;
 import com.yuanyuan.b2b.infrastructure.CategoryRepository;
 import com.yuanyuan.b2b.infrastructure.CategoryRepository.CategoryRow;
@@ -38,7 +40,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.regex.Pattern;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,13 +56,14 @@ class ListingService implements ListingAdminApi {
 
     private static final int MAX_REF = 32;
     private static final int MAX_REASON = 64;
-    private static final int MAX_KEY = 255;
+    /** product 域的标题、媒体替代文本列宽。 */
+    private static final int MAX_TEXT = 255;
+
     /** product 域的请求号最长 64，留出前缀。 */
     private static final int MAX_REQUEST_ID = 60;
 
     private static final String PRODUCT_REQUEST_PREFIX = "b2b:";
     private static final String B2B_TAG = "plat.b2b";
-    private static final Pattern OBJECT_KEY = Pattern.compile("[A-Za-z0-9][A-Za-z0-9/_.-]*");
 
     private final ListingRepository repo;
     private final CategoryRepository categories;
@@ -101,8 +103,8 @@ class ListingService implements ListingAdminApi {
     @Transactional
     public long save(SaveListingCommand cmd) {
         validate(cmd);
-        boolean categoryEnabled = lockCategory(cmd.categoryId());
-        return cmd.id() == null ? insert(cmd, null) : update(cmd, categoryEnabled);
+        boolean categoryReady = lockCategory(cmd.categoryId());
+        return cmd.id() == null ? insert(cmd, null) : update(cmd, categoryReady);
     }
 
     @Override
@@ -112,6 +114,7 @@ class ListingService implements ListingAdminApi {
         if (in == null
                 || in.id() != null
                 || blank(cmd.productTitleEn())
+                || cmd.productTitleEn().strip().length() > MAX_TEXT
                 || blank(cmd.requestId())
                 || cmd.requestId().length() > MAX_REQUEST_ID) {
             throw invalid();
@@ -209,7 +212,7 @@ class ListingService implements ListingAdminApi {
         return id;
     }
 
-    private long update(SaveListingCommand cmd, boolean categoryEnabled) {
+    private long update(SaveListingCommand cmd, boolean categoryReady) {
         if (cmd.version() == null) {
             throw invalid();
         }
@@ -246,7 +249,7 @@ class ListingService implements ListingAdminApi {
         writeMedia(id, media(cmd), now);
         if (ListingStatus.PUBLISHED.name().equals(cur.status())) {
             // 改的是线上内容：判定放在关联行写好之后（封禁联动的前提），不满足则整个保存回滚
-            requirePublishable(cmd.content(), media(cmd), categoryEnabled, productIds);
+            requirePublishable(cmd.content(), media(cmd), categoryReady, productIds);
             publishRequests.markDirty(cmd.operatorId());
         }
         return id;
@@ -256,28 +259,32 @@ class ListingService implements ListingAdminApi {
     @Transactional(readOnly = true)
     public ListingPublishCheck check(long id) {
         ListingRow row = repo.find(id).orElseThrow(() -> new BizException(B2bError.B2B_NOT_FOUND));
-        boolean enabled =
-                categories.find(row.categoryId()).map(CategoryRow::enabled).orElse(false);
-        return evaluate(B2bJson.readContent(row.content()), mediaOf(id), enabled, repo.productIds(id));
+        boolean ready =
+                categories.find(row.categoryId()).map(ListingService::ready).orElse(false);
+        return evaluate(B2bJson.readContent(row.content()), items(repo.media(List.of(id))), ready, repo.productIds(id));
     }
 
     @Override
     @Transactional
     public void publish(long id, int version, long operatorId) {
         ListingRow seen = repo.find(id).orElseThrow(() -> new BizException(B2bError.B2B_NOT_FOUND));
-        boolean categoryEnabled = categories
+        boolean categoryReady = categories
                 .findForUpdate(seen.categoryId())
-                .map(CategoryRow::enabled)
+                .map(ListingService::ready)
                 .orElse(false);
         ListingRow cur = repo.lock(id).orElseThrow(() -> new BizException(B2bError.B2B_NOT_FOUND));
-        // 锁到的类目要正是当前类目；期间被改过的 version 也一定变了
-        if (cur.version() != version || cur.categoryId() != seen.categoryId()) {
+        // 加锁前读的只用来定位类目行：期间被改过（含外层事务快照偏旧）一律冲突；之后用到的都取锁后的当前读
+        if (cur.version() != version || seen.version() != cur.version() || cur.categoryId() != seen.categoryId()) {
             throw new BizException(B2bError.B2B_CONFLICT);
         }
         if (ListingStatus.PUBLISHED.name().equals(cur.status())) {
             return;
         }
-        requirePublishable(B2bJson.readContent(cur.content()), mediaOf(id), categoryEnabled, repo.productIds(id));
+        requirePublishable(
+                B2bJson.readContent(cur.content()),
+                items(repo.mediaCurrent(id)),
+                categoryReady,
+                repo.productIdsCurrent(id));
         if (repo.publish(id, version, operatorId, now()) == 0) {
             throw new BizException(B2bError.B2B_CONFLICT);
         }
@@ -320,8 +327,8 @@ class ListingService implements ListingAdminApi {
     // ---------- 判定 ----------
 
     private void requirePublishable(
-            ListingContent content, List<MediaItem> media, boolean categoryEnabled, Collection<Long> products) {
-        ListingPublishCheck check = evaluate(content, media, categoryEnabled, products);
+            ListingContent content, List<MediaItem> media, boolean categoryReady, Collection<Long> products) {
+        ListingPublishCheck check = evaluate(content, media, categoryReady, products);
         if (!check.ok()) {
             throw new BizException(
                     B2bError.B2B_LISTING_NOT_PUBLISHABLE,
@@ -331,11 +338,11 @@ class ListingService implements ListingAdminApi {
     }
 
     private ListingPublishCheck evaluate(
-            ListingContent content, List<MediaItem> media, boolean categoryEnabled, Collection<Long> productIds) {
+            ListingContent content, List<MediaItem> media, boolean categoryReady, Collection<Long> productIds) {
         List<ProductStatus> statuses = products.currentStatuses(productIds);
         List<String> hits = BlockedTerms.hits(settings.blockedTerms(), ListingPublishPolicy.texts(content, media));
         return ListingPublishPolicy.check(
-                new ListingPublishPolicy.Facts(content, media, categoryEnabled, statuses, hits));
+                new ListingPublishPolicy.Facts(content, media, categoryReady, statuses, hits));
     }
 
     // ---------- 校验与读取 ----------
@@ -347,26 +354,27 @@ class ListingService implements ListingAdminApi {
                 || cmd.content() == null
                 || (cmd.content().moqQty() != null && cmd.content().moqQty() < 1)
                 || media(cmd).size() > ListingPublishPolicy.MAX_IMAGES
-                || media(cmd).stream().anyMatch(m -> m == null || !validKey(m.objectKey()))) {
+                || media(cmd).stream().anyMatch(m -> !validMedia(m))) {
             throw invalid();
         }
     }
 
-    /** 站点会把图片公开：只收公开前缀下的图片 key，私有对象（售后凭证等）与外链都不行。 */
-    private static boolean validKey(String key) {
-        return key != null
-                && key.length() <= MAX_KEY
-                && OBJECT_KEY.matcher(key).matches()
-                && !key.contains("..")
-                && ObjectStorage.PUBLIC_PREFIXES.stream().anyMatch(key::startsWith)
-                && ListingPublishPolicy.supportedImage(key);
+    private static boolean validMedia(MediaItem m) {
+        return m != null
+                && MediaKeys.valid(m.objectKey())
+                && m.alt().en().length() <= MAX_TEXT
+                && m.alt().zh().length() <= MAX_TEXT;
     }
 
+    private static boolean ready(CategoryRow c) {
+        return c.enabled()
+                && CategoryRules.complete(
+                        B2bJson.read(c.name()), B2bJson.read(c.intro()), c.coverKey(), B2bJson.read(c.coverAlt()));
+    }
+
+    /** 锁类目行；返回类目是否启用且完整（能承载已发布内容）。 */
     private boolean lockCategory(long categoryId) {
-        return categories
-                .findForUpdate(categoryId)
-                .orElseThrow(() -> new BizException(B2bError.B2B_NOT_FOUND))
-                .enabled();
+        return ready(categories.findForUpdate(categoryId).orElseThrow(() -> new BizException(B2bError.B2B_NOT_FOUND)));
     }
 
     private Set<Long> productIdsInFamily(SaveListingCommand cmd) {
@@ -390,8 +398,8 @@ class ListingService implements ListingAdminApi {
         }
     }
 
-    private List<MediaItem> mediaOf(long listingId) {
-        return repo.media(List.of(listingId)).stream().map(ListingService::item).toList();
+    private static List<MediaItem> items(List<MediaRow> rows) {
+        return rows.stream().map(ListingService::item).toList();
     }
 
     private List<B2bListingView> views(List<ListingRow> rows) {

@@ -8,12 +8,12 @@ import com.yuanyuan.b2b.api.MediaItem;
 import com.yuanyuan.b2b.api.SpecRow;
 import com.yuanyuan.product.api.ProductStatus;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
-import java.util.regex.Pattern;
 
 /**
  * 展示内容能否发布（设计 22-B2B 贸易站 §4.1 “发布前置条件”）：后台展示与执行共用这一处判定。
- * 不放行站点快照契约（snapshot.schema.json）会拒绝的内容：标题双语、图片 1–8 张且格式受支持、规格名双语非空。
+ * 不放行站点快照契约（snapshot.schema.json）会拒绝的内容：标题双语、类目有封面、图片 1–8 张且 key 有效、规格名双语非空。
  */
 public final class ListingPublishPolicy {
 
@@ -34,25 +34,24 @@ public final class ListingPublishPolicy {
     /** 展示图最多几张（设计 §4.1：1–8 张）。 */
     public static final int MAX_IMAGES = 8;
 
-    private static final Pattern IMAGE_KEY = Pattern.compile(".+\\.(webp|jpg|jpeg|png)");
-
     private ListingPublishPolicy() {}
 
     /**
-     * @param products 关联产品的当前状态
+     * @param categoryReady 类目启用且完整（{@link CategoryRules}）
+     * @param products 关联产品的当前状态；产品库里查不到的为 null
      * @param blockedHits 命中的违禁词（{@link #texts} 的全部文字）
      */
     public record Facts(
             ListingContent content,
             List<MediaItem> media,
-            boolean categoryEnabled,
+            boolean categoryReady,
             List<ProductStatus> products,
             List<String> blockedHits) {
 
         public Facts {
             content = content == null ? ListingContent.empty() : content;
             media = media == null ? List.of() : List.copyOf(media);
-            products = products == null ? List.of() : List.copyOf(products);
+            products = products == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(products));
             blockedHits = blockedHits == null ? List.of() : List.copyOf(blockedHits);
         }
     }
@@ -63,11 +62,11 @@ public final class ListingPublishPolicy {
         add(reasons, !c.title().complete(), TITLE);
         add(reasons, !c.description().complete(), DESCRIPTION);
         add(reasons, !c.shortText().complete(), SHORT);
-        add(reasons, !f.categoryEnabled(), CATEGORY);
+        add(reasons, !f.categoryReady(), CATEGORY);
         add(reasons, !imagesOk(f.media()), IMAGE);
         add(reasons, f.media().stream().anyMatch(m -> !m.alt().complete()), IMAGE_ALT);
         add(reasons, !specsOk(c.specs()), SPECS);
-        add(reasons, f.products().isEmpty(), NO_PRODUCT);
+        add(reasons, f.products().isEmpty() || f.products().contains(null), NO_PRODUCT);
         add(reasons, f.products().contains(ProductStatus.BLOCKED), PRODUCT_BLOCKED);
         add(reasons, !f.products().isEmpty() && !f.products().contains(ProductStatus.ACTIVE), PRODUCT_NOT_ACTIVE);
         add(reasons, !f.blockedHits().isEmpty(), BLOCKED_TERM);
@@ -104,15 +103,10 @@ public final class ListingPublishPolicy {
         return out;
     }
 
-    /** 图片 key 的扩展名是否站点支持。 */
-    public static boolean supportedImage(String objectKey) {
-        return objectKey != null && IMAGE_KEY.matcher(objectKey).matches();
-    }
-
     private static boolean imagesOk(List<MediaItem> media) {
         return !media.isEmpty()
                 && media.size() <= MAX_IMAGES
-                && media.stream().allMatch(m -> supportedImage(m.objectKey()));
+                && media.stream().allMatch(m -> MediaKeys.valid(m.objectKey()));
     }
 
     private static boolean specsOk(List<SpecRow> specs) {

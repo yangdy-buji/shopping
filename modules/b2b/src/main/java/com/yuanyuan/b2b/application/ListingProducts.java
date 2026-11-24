@@ -51,14 +51,16 @@ class ListingProducts {
         return out;
     }
 
-    /** 最新已提交的状态。调用方须已锁住展示内容行、并已写好关联行（封禁联动不漏的前提，见 {@link ProductBlockListener}）。 */
+    /** 最新已提交的状态，逐个对应 productIds；产品库里查不到的为 null。调用方须已锁住展示内容行、并已写好关联行（封禁联动不漏的前提，见 {@link ProductBlockListener}）。 */
     List<ProductStatus> currentStatuses(Collection<Long> productIds) {
         if (productIds.isEmpty()) {
             return List.of();
         }
         Map<Long, Ref> refs = fresh.execute(s -> find(productIds));
         List<ProductStatus> out = new ArrayList<>();
-        refs.values().forEach(r -> out.add(r.status()));
+        for (Long id : productIds) {
+            out.add(refs.containsKey(id) ? refs.get(id).status() : null);
+        }
         return out;
     }
 

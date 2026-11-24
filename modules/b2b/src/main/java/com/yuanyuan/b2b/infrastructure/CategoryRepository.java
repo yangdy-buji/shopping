@@ -127,8 +127,9 @@ public class CategoryRepository {
                 .list();
     }
 
+    /** 当前读（调用方已锁类目行）：不受事务快照影响；正在发布的事务先锁类目行，已与调用方串行。 */
     public long publishedListingCount(long b2bCategoryId) {
-        return jdbc.sql("SELECT COUNT(*) FROM b2b_listing WHERE category_id = ? AND status = 'PUBLISHED'")
+        return jdbc.sql("SELECT COUNT(*) FROM b2b_listing WHERE category_id = ? AND status = 'PUBLISHED' FOR SHARE")
                 .param(b2bCategoryId)
                 .query(Long.class)
                 .single();

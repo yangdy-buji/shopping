@@ -187,6 +187,14 @@ public class ListingRepository {
                 .list();
     }
 
+    /** 锁后的当前读（调用方已锁展示内容行）：不受事务快照影响。 */
+    public List<Long> productIdsCurrent(long listingId) {
+        return jdbc.sql("SELECT product_id FROM b2b_listing_product WHERE listing_id = ? ORDER BY product_id FOR SHARE")
+                .param(listingId)
+                .query(Long.class)
+                .list();
+    }
+
     public List<ProductRel> productRels(Collection<Long> listingIds) {
         return listingIds.isEmpty()
                 ? List.of()
@@ -215,9 +223,9 @@ public class ListingRepository {
                 .list();
     }
 
-    /** 只增删有变化的行；按产品 id 升序写，减少与上面锁定读互相等待的可能。 */
+    /** 调用方已锁展示内容行。只增删有变化的行；按产品 id 升序写，减少与上面锁定读互相等待的可能。 */
     public void replaceProducts(long listingId, Collection<Long> productIds, LocalDateTime now) {
-        Set<Long> current = new HashSet<>(productIds(listingId));
+        Set<Long> current = new HashSet<>(productIdsCurrent(listingId));
         Set<Long> wanted = new HashSet<>(productIds);
         for (Long id :
                 current.stream().filter(x -> !wanted.contains(x)).sorted().toList()) {
@@ -243,6 +251,15 @@ public class ListingRepository {
                         .param("ids", listingIds)
                         .query(MediaRow.class)
                         .list();
+    }
+
+    /** 锁后的当前读（调用方已锁展示内容行）。 */
+    public List<MediaRow> mediaCurrent(long listingId) {
+        return jdbc.sql("SELECT listing_id, sort, object_key, alt FROM b2b_listing_media"
+                        + " WHERE listing_id = ? ORDER BY sort FOR SHARE")
+                .param(listingId)
+                .query(MediaRow.class)
+                .list();
     }
 
     public void deleteMedia(long listingId) {

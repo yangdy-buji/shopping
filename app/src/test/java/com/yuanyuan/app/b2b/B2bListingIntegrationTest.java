@@ -70,6 +70,7 @@ import org.testcontainers.mysql.MySQLContainer;
 class B2bListingIntegrationTest {
 
     static final long OP = 7101L;
+    static final String COVER = "product/2026/11/cover.webp";
     static final Duration WAIT = Duration.ofSeconds(30);
 
     @TestConfiguration(proxyBeanMethods = false)
@@ -320,6 +321,44 @@ class B2bListingIntegrationTest {
         assertThat(terms).hasSize(29);
     }
 
+    /** 迁移只改仍是初稿的值，运营改过的不动（在回滚的事务里重跑迁移语句）。 */
+    @Test
+    void blockedTermsMigrationKeepsOperatorEdits() throws Exception {
+        String sql = migration("V202612229434__config__b2b_blocked_terms.sql");
+        String seed = migration("V202612229431__config__b2b_identity_flags.sql");
+        int from = seed.indexOf("'alibaba") + 1;
+        String seeded = seed.substring(from, seed.indexOf('\'', from));
+        assertThat(afterMigration(sql, seeded)).contains("行业第一").doesNotContain("\n第一\n");
+        String edited = seeded.replace("taobao\n", "");
+        assertThat(afterMigration(sql, edited)).isEqualTo(edited);
+        assertThat(afterMigration(sql, seeded + "\n新词")).isEqualTo(seeded + "\n新词");
+    }
+
+    String afterMigration(String sql, String value) {
+        return new TransactionTemplate(txManager).execute(st -> {
+            st.setRollbackOnly();
+            jdbc.sql("UPDATE sys_config SET config_value = ? WHERE config_key = 'b2b.listing.blocked-terms'")
+                    .param(value)
+                    .update();
+            jdbc.sql(sql).update();
+            return jdbc.sql("SELECT config_value FROM sys_config WHERE config_key = 'b2b.listing.blocked-terms'")
+                    .query(String.class)
+                    .single();
+        });
+    }
+
+    /** 迁移全文（去掉注释行与末尾分号）。 */
+    static String migration(String file) throws Exception {
+        try (java.io.InputStream in = B2bListingIntegrationTest.class.getResourceAsStream("/db/migration/" + file)) {
+            String sql = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)
+                    .lines()
+                    .filter(l -> !l.startsWith("--"))
+                    .collect(java.util.stream.Collectors.joining("\n"))
+                    .strip();
+            return sql.endsWith(";") ? sql.substring(0, sql.length() - 1) : sql;
+        }
+    }
+
     @Test
     void publishUnpublishMarkDirtyButDraftsDoNot() {
         Ref p = newProduct();
@@ -395,6 +434,111 @@ class B2bListingIntegrationTest {
         listings.save(command(id, v, p, ref, slug, b2bCategory, fullContent("Pin, revised"), images(2)));
         assertThat(listings.get(id).status()).isEqualTo(ListingStatus.PUBLISHED);
         assertThat(dirty()).isEqualTo(1);
+    }
+
+    /** 站点快照契约要求类目有封面：类目没有封面时不能发布，补上封面后可以；没有封面的类目本身仍可保存。 */
+    @Test
+    void incompleteCategoryIsNotPublishable() {
+        Ref p = newProduct();
+        long cat = coverlessCategory();
+        long id = listings.save(command(null, null, p, ref(), slug(), cat, fullContent("Pin"), images(1)));
+        assertThat(listings.check(id).reasonKeys()).containsExactly("b2b.listing.reason.category");
+        assertThatThrownBy(() -> listings.publish(id, 0, OP)).satisfies(e -> {
+            assertCode(e, B2bError.B2B_LISTING_NOT_PUBLISHABLE);
+            assertThat(reasons(e)).containsExactly("b2b.listing.reason.category");
+        });
+        // 已发布的内容也不能挪进去
+        long live = published(p);
+        B2bListingView v = listings.get(live);
+        assertThatThrownBy(() ->
+                        listings.save(command(live, v.version(), p, v.refNo(), v.slug(), cat, v.content(), v.media())))
+                .satisfies(e -> assertThat(reasons(e)).containsExactly("b2b.listing.reason.category"));
+
+        categories.save(coverEdit(cat, 0, COVER));
+        listings.publish(id, 0, OP);
+        assertThat(listings.get(id).status()).isEqualTo(ListingStatus.PUBLISHED);
+        // 有已发布内容的启用类目不能改得不完整；完整的改动照常
+        assertThatThrownBy(() -> categories.save(coverEdit(cat, 1, null)))
+                .satisfies(e -> assertCode(e, B2bError.B2B_CATEGORY_IN_USE));
+        categories.save(coverEdit(cat, 1, "product/2026/11/cover2.jpg"));
+        // 下架后可以去掉封面
+        listings.unpublish(id, listings.get(id).version(), "SEASON_END", OP);
+        categories.save(coverEdit(cat, 2, null));
+    }
+
+    /** 去掉封面要等正在进行的发布：发布提交后看到已发布内容，拒绝。 */
+    @Test
+    void removingCoverWaitsForPublish() throws Exception {
+        Ref p = newProduct();
+        long cat = newB2bCategory();
+        long id = listings.save(command(null, null, p, ref(), slug(), cat, fullContent("Pin"), images(1)));
+        CountDownLatch held = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> publisher = pool.submit(() -> new TransactionTemplate(txManager).executeWithoutResult(st -> {
+                listings.publish(id, 0, OP);
+                held.countDown();
+                awaitQuietly(release);
+            }));
+            assertThat(held.await(30, TimeUnit.SECONDS)).isTrue();
+            Future<?> editor = pool.submit(() -> categories.save(coverEdit(cat, 0, null)));
+            Thread.sleep(700);
+            assertThat(editor.isDone()).isFalse();
+            release.countDown();
+            publisher.get(30, TimeUnit.SECONDS);
+            assertThatThrownBy(() -> editor.get(30, TimeUnit.SECONDS))
+                    .isInstanceOf(ExecutionException.class)
+                    .satisfies(e -> assertCode(e.getCause(), B2bError.B2B_CATEGORY_IN_USE));
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    /** 外层事务的快照早于别人的改动（REPEATABLE READ）：不能按旧快照判定后发布。 */
+    @Test
+    void publishDoesNotJudgeOnAStaleSnapshot() {
+        Ref p = newProduct();
+        String ref = ref();
+        String slug = slug();
+        long id = listings.save(draft(p, ref, slug));
+        assertThatThrownBy(() -> inStaleSnapshot(
+                        () -> listings.save(command(id, 0, p, ref, slug, b2bCategory, fullContent("Pin"), List.of())),
+                        () -> listings.publish(id, 1, OP)))
+                .satisfies(e -> assertCode(e, B2bError.B2B_CONFLICT));
+        assertThat(listings.get(id).status()).isEqualTo(ListingStatus.DRAFT);
+    }
+
+    /** 锁后用当前读取关联产品：快照里没有的关联行不会重复插入。 */
+    @Test
+    void saveReadsRelationsAfterTheLock() {
+        Two two = newVariants();
+        Ref a = new Ref(two.familyId(), two.first());
+        String ref = ref();
+        String slug = slug();
+        long id = listings.save(command(null, null, a, ref, slug, b2bCategory, fullContent("Pin"), images(1)));
+        List<Long> both = List.of(two.first(), two.second());
+        inStaleSnapshot(
+                () -> listings.save(new SaveListingCommand(
+                        id, 0, two.familyId(), both, ref, slug, b2bCategory, 1, fullContent("B"), images(1), OP)),
+                () -> listings.save(new SaveListingCommand(
+                        id, 1, two.familyId(), both, ref, slug, b2bCategory, 1, fullContent("C"), images(1), OP)));
+        assertThat(listings.get(id).productIds()).containsExactlyInAnyOrderElementsOf(both);
+        assertThat(listings.get(id).version()).isEqualTo(2);
+    }
+
+    /** 关联的产品在产品库里查不到：不能发布。 */
+    @Test
+    void unknownProductIsNotPublishable() {
+        long id = listings.save(draft(newProduct(), ref(), slug()));
+        jdbc.sql(
+                        "INSERT INTO b2b_listing_product (listing_id, product_id, created_at) VALUES (?, 424242, UTC_TIMESTAMP(3))")
+                .param(id)
+                .update();
+        assertThat(listings.check(id).reasonKeys()).containsExactly("b2b.listing.reason.noProduct");
+        assertThatThrownBy(() -> listings.publish(id, 0, OP))
+                .satisfies(e -> assertCode(e, B2bError.B2B_LISTING_NOT_PUBLISHABLE));
     }
 
     /** 停用类目与发布锁同一行：停用先持锁时，发布等它提交，之后按停用后的类目判定。 */
@@ -530,6 +674,40 @@ class B2bListingIntegrationTest {
         assertThat(listings.get(id).status()).isEqualTo(ListingStatus.PUBLISHED);
     }
 
+    /** 产品库的标题与替代文本列宽 255：超长给参数错误，不落到数据库报错。 */
+    @Test
+    void overlongTitleAndAltRejected() {
+        CreateListingWithProductCommand ok = withProduct(UUID.randomUUID().toString(), ref(), slug());
+        assertInvalid(() -> listings.createWithProduct(new CreateListingWithProductCommand(
+                UUID.randomUUID().toString(), leaf, "T".repeat(256), ok.listing())));
+        Ref p = newProduct();
+        for (Bilingual alt : List.of(bi("a".repeat(256), "甲"), bi("a", "甲".repeat(256)))) {
+            assertInvalid(() -> listings.save(command(
+                    null,
+                    null,
+                    p,
+                    ref(),
+                    slug(),
+                    b2bCategory,
+                    fullContent("Pin"),
+                    List.of(new MediaItem("product/1.jpg", alt)))));
+        }
+        listings.save(command(
+                null,
+                null,
+                p,
+                ref(),
+                slug(),
+                b2bCategory,
+                fullContent("Pin"),
+                List.of(new MediaItem("product/1.jpg", bi("a".repeat(255), "甲".repeat(255))))));
+    }
+
+    static void assertInvalid(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+        assertThatThrownBy(call)
+                .satisfies(e -> assertThat(((BizException) e).code()).isEqualTo("COMMON_INVALID_ARGUMENT"));
+    }
+
     // ---------------------------------------------------------------- 产品封禁与停产
 
     @Test
@@ -544,6 +722,11 @@ class B2bListingIntegrationTest {
                 .untilAsserted(() -> assertThat(listings.get(id).status()).isEqualTo(ListingStatus.UNPUBLISHED));
         assertThat(listings.get(id).unpublishReason()).isEqualTo("PRODUCT_BLOCKED");
         assertThat(dirty()).isEqualTo(1);
+        // 系统触发：没有操作人
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM b2b_publish_request WHERE id = 1 AND requested_by IS NULL")
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1);
         assertThat(listings.get(draft).status()).isEqualTo(ListingStatus.DRAFT);
 
         // 同一事件重投：不再处理（这里产品实际没有封禁，可以重新发布）
@@ -776,12 +959,49 @@ class B2bListingIntegrationTest {
         assertThat(listings.check(id).reasonKeys()).containsExactly("b2b.listing.reason.blockedTerm");
     }
 
+    SaveB2bCategoryCommand coverEdit(long id, int version, String cover) {
+        CategoryAdminApi.B2bCategoryView c =
+                categories.list().stream().filter(x -> x.id() == id).findFirst().orElseThrow();
+        return new SaveB2bCategoryCommand(
+                id, version, c.slug(), c.name(), c.intro(), cover, bi("Pins", "徽章"), 1, List.of(), OP);
+    }
+
+    /** 在 REPEATABLE READ 事务里先取快照，再由另一线程提交 change，然后在原事务里执行 work。 */
+    void inStaleSnapshot(Runnable change, Runnable work) {
+        TransactionTemplate rr = new TransactionTemplate(txManager);
+        rr.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        rr.executeWithoutResult(st -> {
+            count("b2b_listing");
+            Thread t = Thread.ofVirtual().start(change);
+            try {
+                t.join();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            work.run();
+        });
+    }
+
     long backendCategory(long parent, String name) {
         return catalog.saveCategory(new CatalogAdminApi.SaveCategoryCommand(
                 null, parent, name, 1, null, null, null, List.of(), null, null));
     }
 
     long newB2bCategory() {
+        return categories.save(new SaveB2bCategoryCommand(
+                null,
+                null,
+                "c" + uid(),
+                bi("Pins", "徽章"),
+                bi("Pins.", "徽章。"),
+                COVER,
+                bi("Pins", "徽章"),
+                1,
+                List.of(),
+                OP));
+    }
+
+    long coverlessCategory() {
         return categories.save(new SaveB2bCategoryCommand(
                 null, null, "c" + uid(), bi("Pins", "徽章"), bi("Pins.", "徽章。"), null, null, 1, List.of(), OP));
     }

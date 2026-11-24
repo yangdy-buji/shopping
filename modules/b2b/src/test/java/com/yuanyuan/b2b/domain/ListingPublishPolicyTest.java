@@ -111,7 +111,7 @@ class ListingPublishPolicyTest {
     }
 
     @Test
-    void categoryMustBeEnabled() {
+    void categoryMustBeReady() {
         assertThat(check(full(), MEDIA_OK, false, ACTIVE, List.of()).reasonKeys())
                 .containsExactly(CATEGORY);
     }
@@ -128,6 +128,13 @@ class ListingPublishPolicyTest {
                 .containsExactly(PRODUCT_NOT_ACTIVE);
         assertThat(reasonsOfProducts(List.of(ProductStatus.RETIRED, ProductStatus.ACTIVE)))
                 .isEmpty();
+    }
+
+    /** 关联的产品查不到（null）：不能发布。 */
+    @Test
+    void unknownProductIsNotPublishable() {
+        assertThat(reasonsOfProducts(java.util.Arrays.asList(ProductStatus.ACTIVE, null)))
+                .containsExactly(NO_PRODUCT);
     }
 
     @Test
