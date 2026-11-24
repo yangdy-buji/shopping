@@ -1,0 +1,190 @@
+package com.yuanyuan.b2b.application;
+
+import com.yuanyuan.b2b.api.B2bError;
+import com.yuanyuan.b2b.api.Bilingual;
+import com.yuanyuan.b2b.api.CategoryAdminApi;
+import com.yuanyuan.b2b.domain.SlugRules;
+import com.yuanyuan.b2b.infrastructure.CategoryRepository;
+import com.yuanyuan.b2b.infrastructure.CategoryRepository.CategoryRow;
+import com.yuanyuan.b2b.infrastructure.CategoryRepository.RelRow;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.id.IdGenerator;
+import com.yuanyuan.product.api.CatalogAdminApi;
+import com.yuanyuan.product.api.CatalogAdminApi.CategoryNode;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** B2B 展示类目。slug 唯一靠唯一键（并发安全）；绑定的前台类目只能是 product 域的叶子类目。 */
+@Service
+class B2bCategoryService implements CategoryAdminApi {
+
+    private final CategoryRepository repo;
+    private final CatalogAdminApi catalog;
+    private final PublishRequests publishRequests;
+    private final IdGenerator ids;
+    private final Clock clock;
+
+    B2bCategoryService(
+            CategoryRepository repo,
+            CatalogAdminApi catalog,
+            PublishRequests publishRequests,
+            IdGenerator ids,
+            Clock clock) {
+        this.repo = repo;
+        this.catalog = catalog;
+        this.publishRequests = publishRequests;
+        this.ids = ids;
+        this.clock = clock;
+    }
+
+    @Override
+    @Transactional
+    public long save(SaveB2bCategoryCommand cmd) {
+        validate(cmd);
+        List<Long> categoryIds = leafOnly(cmd.categoryIds());
+        String name = B2bJson.write(cmd.name());
+        String intro = B2bJson.write(cmd.intro());
+        String coverKey = blankToNull(cmd.coverKey());
+        String coverAlt = coverKey == null ? null : B2bJson.write(cmd.coverAlt());
+        LocalDateTime now = now();
+        long id;
+        try {
+            if (cmd.id() == null) {
+                id = ids.nextId();
+                repo.insert(id, cmd.slug(), name, intro, coverKey, coverAlt, cmd.sort(), cmd.operatorId(), now);
+            } else {
+                id = cmd.id();
+                if (cmd.version() == null) {
+                    throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
+                }
+                if (repo.find(id).isEmpty()) {
+                    throw new BizException(B2bError.B2B_NOT_FOUND);
+                }
+                int rows = repo.update(
+                        id,
+                        cmd.version(),
+                        cmd.slug(),
+                        name,
+                        intro,
+                        coverKey,
+                        coverAlt,
+                        cmd.sort(),
+                        cmd.operatorId(),
+                        now);
+                if (rows == 0) {
+                    throw new BizException(B2bError.B2B_CONFLICT);
+                }
+            }
+        } catch (DuplicateKeyException e) {
+            throw new BizException(B2bError.B2B_SLUG_TAKEN);
+        }
+        repo.replaceRels(id, categoryIds, now);
+        publishRequests.markDirty(cmd.operatorId());
+        return id;
+    }
+
+    @Override
+    @Transactional
+    public void setEnabled(long id, int version, boolean enabled, long operatorId) {
+        // 先锁类目行再数已发布的展示内容：发布展示内容（T3）锁同一行，二者串行
+        if (!repo.lockForUpdate(id)) {
+            throw new BizException(B2bError.B2B_NOT_FOUND);
+        }
+        if (!enabled && repo.publishedListingCount(id) > 0) {
+            throw new BizException(B2bError.B2B_CATEGORY_IN_USE);
+        }
+        if (repo.setEnabled(id, version, enabled, operatorId, now()) == 0) {
+            throw new BizException(B2bError.B2B_CONFLICT);
+        }
+        publishRequests.markDirty(operatorId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<B2bCategoryView> list() {
+        Map<Long, List<Long>> rels = new HashMap<>();
+        for (RelRow r : repo.allRels()) {
+            rels.computeIfAbsent(r.b2bCategoryId(), k -> new ArrayList<>()).add(r.categoryId());
+        }
+        return repo.list().stream()
+                .map(r -> view(r, rels.getOrDefault(r.id(), List.of())))
+                .toList();
+    }
+
+    private static B2bCategoryView view(CategoryRow r, List<Long> categoryIds) {
+        return new B2bCategoryView(
+                r.id(),
+                r.version(),
+                r.slug(),
+                B2bJson.read(r.name()),
+                B2bJson.read(r.intro()),
+                r.coverKey(),
+                B2bJson.read(r.coverAlt()),
+                r.sort(),
+                r.enabled(),
+                categoryIds,
+                r.updatedAt().toInstant(ZoneOffset.UTC));
+    }
+
+    private static void validate(SaveB2bCategoryCommand cmd) {
+        if (!SlugRules.isValid(cmd.slug(), 64) || !complete(cmd.name()) || !complete(cmd.intro())) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
+        }
+        if (blankToNull(cmd.coverKey()) != null && !complete(cmd.coverAlt())) {
+            // 有封面时双语替代文本必填
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
+        }
+    }
+
+    private static boolean complete(Bilingual b) {
+        return b != null && b.complete();
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.strip();
+    }
+
+    /** 只允许 product 域的叶子类目；其余（含不存在的）按“未找到”。 */
+    private List<Long> leafOnly(List<Long> requested) {
+        if (requested == null || requested.isEmpty()) {
+            return List.of();
+        }
+        Set<Long> leaves = new HashSet<>();
+        collectLeaves(catalog.getCategoryTree(), leaves);
+        Set<Long> distinct = new LinkedHashSet<>(requested);
+        for (Long id : distinct) {
+            if (id == null || !leaves.contains(id)) {
+                throw new BizException(B2bError.B2B_NOT_FOUND);
+            }
+        }
+        return new ArrayList<>(distinct);
+    }
+
+    private static void collectLeaves(List<CategoryNode> nodes, Set<Long> out) {
+        if (nodes == null) {
+            return;
+        }
+        for (CategoryNode n : nodes) {
+            if (n.leaf()) {
+                out.add(n.categoryId());
+            }
+            collectLeaves(n.children(), out);
+        }
+    }
+
+    private LocalDateTime now() {
+        return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+    }
+}

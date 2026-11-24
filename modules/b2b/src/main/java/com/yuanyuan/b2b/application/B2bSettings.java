@@ -1,0 +1,69 @@
+package com.yuanyuan.b2b.application;
+
+import com.yuanyuan.common.config.FeatureFlags;
+import com.yuanyuan.common.config.SysConfig;
+import java.util.ArrayList;
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
+/**
+ * B2B 的开关与参数：feature_flag {@code b2b.site-publish}（默认关）；sys_config {@code b2b.publish.debounce-seconds}（300）、
+ * {@code b2b.publish.live-timeout-seconds}（900）、{@code b2b.listing.blocked-terms}（换行分隔的违禁词）。
+ */
+@Component
+public class B2bSettings {
+
+    private static final Logger log = LoggerFactory.getLogger(B2bSettings.class);
+
+    public static final String PUBLISH_FLAG = "b2b.site-publish";
+    public static final String BLOCKED_TERMS_KEY = "b2b.listing.blocked-terms";
+
+    private final FeatureFlags flags;
+    private final SysConfig config;
+
+    B2bSettings(FeatureFlags flags, SysConfig config) {
+        this.flags = flags;
+        this.config = config;
+    }
+
+    public boolean publishEnabled() {
+        return flags.isOn(PUBLISH_FLAG);
+    }
+
+    /** 去抖秒数（缺省 300，最小 0）。 */
+    public int debounceSeconds() {
+        return Math.max(0, safeInt("b2b.publish.debounce-seconds", 300));
+    }
+
+    /** 等待站点确认上线的最长秒数（缺省 900，最小 1）。 */
+    public int liveTimeoutSeconds() {
+        return Math.max(1, safeInt("b2b.publish.live-timeout-seconds", 900));
+    }
+
+    /** 违禁词表：sys_config 里按换行分隔，去掉空行与首尾空白。 */
+    public List<String> blockedTerms() {
+        String raw = config.getString(BLOCKED_TERMS_KEY, "");
+        List<String> terms = new ArrayList<>();
+        if (raw == null) {
+            return terms;
+        }
+        for (String line : raw.split("\\R")) {
+            String t = line.strip();
+            if (!t.isEmpty()) {
+                terms.add(t);
+            }
+        }
+        return terms;
+    }
+
+    private int safeInt(String key, int def) {
+        try {
+            return config.getInt(key, def);
+        } catch (NumberFormatException e) {
+            log.warn("{} 不是整数，按 {}", key, def);
+            return def;
+        }
+    }
+}

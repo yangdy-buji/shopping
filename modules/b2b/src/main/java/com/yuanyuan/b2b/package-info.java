@@ -7,5 +7,5 @@
 @org.springframework.modulith.ApplicationModule(
         id = "b2b",
         displayName = "B2B 贸易站",
-        allowedDependencies = {"config :: api"})
+        allowedDependencies = {"config :: api", "product :: api"})
 package com.yuanyuan.b2b;
