@@ -226,3 +226,4 @@
 - `agent/ActionPolicyAdminController`（`/api/admin/v1/agent/policies`，agent:policy）：`GET /actions`、`GET ?actionCode=`（身份树、本身配置、生效策略与来源）、`PUT`（新增 / 按 version 修改）、`POST /remove`、`GET /switches`、`POST /suggest-only`（须 `confirm = true`，经 `ConfigAdminApi.updateFlag` 改 `agent.suggest-only`）、`POST /submit`（手动提交一个动作，来源 `USER:<员工 id>`，Idempotency-Key；网关自己管事务，审计在提交之后另记）
 - 审计动作 `agent:inbox:approve|approve-edit|reject`、`agent:run:rollback`、`agent:action:submit`、`agent:policy:set|remove`、`agent:suggest-only:on|off`（7 年）
 - 测试：app `ActionGatewayIntegrationTest#httpPermissionsAndAudit`
+- B2B 贸易站（步 1，模块 `b2b`，包 `web/admin/b2b`，接口前缀 `/api/admin/v1/b2b/`，DTO 以 `B2b` 开头）：随后续任务加入控制器；权限 `b2b:listing`、`b2b:publish`、`b2b:kb`，审计前缀 `b2b:`（1 年）。详见 `modules/b2b/CLAUDE.md`。

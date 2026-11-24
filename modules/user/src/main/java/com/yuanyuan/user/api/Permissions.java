@@ -173,6 +173,15 @@ public final class Permissions {
     /** 社媒账号与授权（G2 维护账号，G3 起含 OAuth 授权，敏感）。 */
     public static final String GROWTH_ACCOUNT = "growth:account";
 
+    /** B2B 贸易站：商品展示内容与类目的维护（B2B 步 1，设计 22-B2B 贸易站 §4）。 */
+    public static final String B2B_LISTING = "b2b:listing";
+
+    /** B2B 贸易站：发布站点快照、回滚（对外公开内容的上线动作）。 */
+    public static final String B2B_PUBLISH = "b2b:publish";
+
+    /** B2B 贸易站：知识库文章的编辑与发布（步 2、3 使用，权限点随步 1 预留）。 */
+    public static final String B2B_KB = "b2b:kb";
+
     /** 「待我处理」：处理 AI 准备好的动作（批准、修改后批准、驳回、撤销已生效的动作）（平台 SPI 计划 N2，变更 platform-spi #520–#539）。 */
     public static final String AGENT_INBOX = "agent:inbox";
 
@@ -247,6 +256,9 @@ public final class Permissions {
             new Definition(GROWTH_EDIT, "社媒帖子编辑", false),
             new Definition(GROWTH_REVIEW, "社媒帖子审核与排期", false),
             new Definition(GROWTH_ACCOUNT, "社媒账号与授权", true),
+            new Definition(B2B_LISTING, "B2B 商品展示内容与类目", false),
+            new Definition(B2B_PUBLISH, "B2B 站点发布与回滚", true),
+            new Definition(B2B_KB, "B2B 知识库", false),
             new Definition(AGENT_INBOX, "AI 待我处理", false),
             new Definition(AGENT_POLICY, "AI 自动化级别与总开关", true),
             new Definition(PAYMENT_DISPUTE, "拒付跟进", true),

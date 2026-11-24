@@ -550,7 +550,7 @@ class AdminGovernanceHttpIntegrationTest {
     }
 
     /**
-     * 业务身份注册表（平台 SPI 计划 A2，变更 platform-spi #4–#8）：迁移预置 6 个身份，后台只读列表走 system:config（管理员有、客服没有）；
+     * 业务身份注册表（平台 SPI 计划 A2，变更 platform-spi #4–#8）：迁移预置 9 个身份（2c 一支 6 个，B2B 站 2b 一支 3 个），后台只读列表走 system:config（管理员有、客服没有）；
      * 解析器读同一张表，未登记的商家回落到 vsmall.2c。
      */
     @Test
@@ -560,15 +560,22 @@ class AdminGovernanceHttpIntegrationTest {
         List<String> codes = new ArrayList<>();
         list.forEach(n -> codes.add(n.get("code").asString()));
         assertThat(codes)
-                .containsExactly(
+                .containsExactlyInAnyOrder(
+                        "2b",
+                        "voyageseek.2b",
+                        "self.voyageseek.2b",
                         "2c",
                         "vsmall.2c",
                         "self.vsmall.2c",
                         "credential.self.vsmall.2c",
                         "dropship.self.vsmall.2c",
                         "voucher.self.vsmall.2c");
-        assertThat(list.get(0).get("parentCode").isNull()).isTrue();
-        assertThat(list.get(2).get("parentCode").asString()).isEqualTo("vsmall.2c");
+        assertThat(find(list, "code", "2c").get("parentCode").isNull()).isTrue();
+        assertThat(find(list, "code", "2b").get("parentCode").isNull()).isTrue();
+        assertThat(find(list, "code", "self.vsmall.2c").get("parentCode").asString())
+                .isEqualTo("vsmall.2c");
+        assertThat(find(list, "code", "self.voyageseek.2b").get("parentCode").asString())
+                .isEqualTo("voyageseek.2b");
         list.forEach(n -> assertThat(n.get("status").asString()).isEqualTo("ACTIVE"));
         assertThat(cs.get("/api/admin/v1/system/biz-identities").statusCode()).isEqualTo(403);
 

@@ -111,6 +111,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>growth</artifactId>
     </dependency>
+    <!-- B2B 贸易站步 1：目录与发布（商品展示内容、站点快照发布） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>b2b</artifactId>
+    </dependency>
     <!-- 平台 SPI S3：供应链核心（供应商与连接、货源与绑定、采购单、收件箱、对账、异常工单） -->
     <dependency>
       <groupId>com.yuanyuan</groupId>

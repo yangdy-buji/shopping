@@ -46,7 +46,9 @@ class PassportCatalogTest {
                             "ops",
                             "legal",
                             "technician",
-                            "risk");
+                            "risk",
+                            "b2b_sales",
+                            "b2b_lead");
             for (PassportCatalog.PresetEntry p : body.presetRoles()) {
                 assertThat(p.permissions()).as(p.key()).isNotEmpty().allSatisfy(code -> {
                     assertThat(declared).contains(code);
@@ -75,7 +77,7 @@ class PassportCatalogTest {
                 PassportCatalog.body(StaffMode.PASSPORT, "v").presetRoles()) {
             assertThat(p.permissions()).isSorted();
         }
-        assertThat(PresetRoles.ALL).hasSize(11);
+        assertThat(PresetRoles.ALL).hasSize(13);
     }
 
     private static Set<String> codes(PassportCatalog.Body body) {

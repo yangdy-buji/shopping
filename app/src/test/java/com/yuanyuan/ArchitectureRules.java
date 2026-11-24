@@ -373,6 +373,7 @@ final class ArchitectureRules {
             "supply",
             "selection",
             "growth",
+            "b2b",
             "channel",
             "web");
 

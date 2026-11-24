@@ -281,6 +281,14 @@ shop:
                 connection: ayrshare-main
               zernio:
                 connection: zernio-main
+      # B2B 贸易站（步 1）：根身份 2b，AI 模型绑定同 2c（接入包 ai-claude、连接 anthropic-main）；平台只经 agent 模块调用，没有 key 时 AI 起草返回不可用，不影响手工编辑与发布
+      "[2b]":
+        capabilities:
+          ai:
+            providers: [claude]
+            settings:
+              claude:
+                connection: anthropic-main
       "[vsmall.2c]":
         capabilities:
           # 支付（平台 SPI 计划 M5）：身份允许的提供方与各自的收款连接；provider_route 只在允许的范围内选（M5-2）

@@ -60,6 +60,7 @@
     <module>modules/supply</module>
     <module>modules/selection</module>
     <module>modules/growth</module>
+    <module>modules/b2b</module>
     <module>channel/channel-payment</module>
     <module>channel/channel-logistics</module>
     <module>channel/channel-open</module>
@@ -301,6 +302,7 @@
       <dependency><groupId>com.yuanyuan</groupId><artifactId>supply</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>selection</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>growth</artifactId><version>${project.version}</version></dependency>
+      <dependency><groupId>com.yuanyuan</groupId><artifactId>b2b</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>channel-payment</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>channel-logistics</artifactId><version>${project.version}</version></dependency>
       <dependency><groupId>com.yuanyuan</groupId><artifactId>channel-open</artifactId><version>${project.version}</version></dependency>
