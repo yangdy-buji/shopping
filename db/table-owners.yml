@@ -350,6 +350,17 @@ growth:
   - grw_post_metrics
   - grw_bio_entry
   - grw_channel_coupon
+b2b:
+  - b2b_category
+  - b2b_category_rel
+  - b2b_listing
+  - b2b_listing_product
+  - b2b_listing_media
+  - b2b_redirect
+  - b2b_kb_article
+  - b2b_kb_version
+  - b2b_publish_run
+  - b2b_publish_request
 selection:
   - sel_source_config
   - sel_signal

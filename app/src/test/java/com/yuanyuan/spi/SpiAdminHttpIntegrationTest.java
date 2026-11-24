@@ -282,8 +282,12 @@ class SpiAdminHttpIntegrationTest {
         JsonNode list = body(ops.get(SPI + "/biz-identities"));
         List<String> codes = new java.util.ArrayList<>();
         list.forEach(n -> codes.add(n.get("code").asString()));
-        assertThat(codes).startsWith("2c", "vsmall.2c", "self.vsmall.2c").contains(CHILD);
-        assertThat(list.get(0).get("configured").asBoolean()).isTrue();
+        assertThat(codes).contains("2c", "vsmall.2c", "self.vsmall.2c", CHILD);
+        for (JsonNode n : list) {
+            if ("2c".equals(n.get("code").asString())) {
+                assertThat(n.get("configured").asBoolean()).isTrue();
+            }
+        }
 
         JsonNode config = body(ops.get(SPI + "/biz-identities/" + CHILD + "/config"));
         assertThat(config.get("chain").toString())

@@ -27,6 +27,7 @@ class ModularityTest {
             "supply",
             "selection",
             "growth",
+            "b2b",
             "user",
             "merchant",
             "product",

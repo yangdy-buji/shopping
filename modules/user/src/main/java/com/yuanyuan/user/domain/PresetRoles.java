@@ -6,11 +6,11 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 预设角色定义（变更 5-#785）：本地 admin_role 预置行（id 1–8、29–31）在全部迁移执行后的最终状态，配上 Passport 预设角色的稳定键。
+ * 预设角色定义（变更 5-#785）：本地 admin_role 预置行（id 1–8、29–33）在全部迁移执行后的最终状态，配上 Passport 预设角色的稳定键。
  * Passport 目录登记（{@code CatalogRegistration}）与迁移导入的 presetIds 都以这里为准。
  *
  * <p>来源：V202611090902（id 1–6）、V202612217503（7 客服主管 = 当时的客服 + 追加码）、V202612222403（8 运维）、
- * V202612223702（29 法务）、V202612228402（30 技师、31 风控）、V202612229306（8 运维追加 spi:read、spi:manage）、V202612229318（2 自营运营追加 analytics:read、analytics:link）、V202612229339（2 自营运营追加 supply:read、supply:manage，5 财务追加 supply:read）、V202612229389（2 自营运营追加 agent:inbox）、V202612229418（5 财务追加 supply:finance），以及其后对预置角色追加授权的各迁移。
+ * V202612223702（29 法务）、V202612228402（30 技师、31 风控）、V202612229306（8 运维追加 spi:read、spi:manage）、V202612229318（2 自营运营追加 analytics:read、analytics:link）、V202612229339（2 自营运营追加 supply:read、supply:manage，5 财务追加 supply:read）、V202612229389（2 自营运营追加 agent:inbox）、V202612229418（5 财务追加 supply:finance）、V202612229432（32 B2B 业务员、33 B2B 主管），以及其后对预置角色追加授权的各迁移。
  * app 的 {@code PresetRolesTest} 在空库跑完全部迁移后逐行比对，改了授权迁移须同步本类。
  */
 public final class PresetRoles {
@@ -168,7 +168,9 @@ public final class PresetRoles {
                     Set.of(NOTIFICATION_LOG, SPI_MANAGE, SPI_READ, SYSTEM_AUDIT, SYSTEM_CONFIG, SYSTEM_JOB)),
             new PresetRole(29, "legal", "法务", Set.of(CS_CASE, CS_COMPLAINT, CS_IP_NOTICE)),
             new PresetRole(30, "technician", "技师", Set.of(FULFILLMENT_SERVICE_TECHNICIAN)),
-            new PresetRole(31, "risk", "风控", Set.of(PAYMENT_READ, RISK_MANAGE, TRADE_ORDER_READ, USER_BAN, USER_READ)));
+            new PresetRole(31, "risk", "风控", Set.of(PAYMENT_READ, RISK_MANAGE, TRADE_ORDER_READ, USER_BAN, USER_READ)),
+            new PresetRole(32, "b2b_sales", "B2B 业务员", Set.of(B2B_LISTING)),
+            new PresetRole(33, "b2b_lead", "B2B 主管", Set.of(B2B_KB, B2B_LISTING, B2B_PUBLISH)));
 
     private PresetRoles() {}
 }

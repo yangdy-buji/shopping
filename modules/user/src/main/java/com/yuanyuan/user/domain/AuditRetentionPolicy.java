@@ -39,7 +39,9 @@ public final class AuditRetentionPolicy {
             "product:submission:",
             "product:warranty:",
             "system:job:",
-            "system:");
+            "system:",
+            // B2B 贸易站步 1：商品展示内容、类目与站点发布（不含价格与资金）
+            "b2b:");
 
     /** 资金、税务、库存计价、裁决与法定记录。比 ONE_YEAR 先判定（前缀可能重叠）。 */
     private static final List<String> SEVEN_YEARS = List.of(

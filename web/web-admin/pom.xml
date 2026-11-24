@@ -100,6 +100,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>growth</artifactId>
     </dependency>
+    <!-- B2B 贸易站步 1：后台目录与发布 -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>b2b</artifactId>
+    </dependency>
     <!-- 平台 SPI 计划 S4：人工采购单录入 -->
     <dependency>
       <groupId>com.yuanyuan</groupId>

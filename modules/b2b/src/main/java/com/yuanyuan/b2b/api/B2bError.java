@@ -1,0 +1,48 @@
+package com.yuanyuan.b2b.api;
+
+import com.yuanyuan.common.ErrorCategory;
+import com.yuanyuan.common.ErrorCode;
+
+/** B2B 贸易站错误码（前缀 B2B_）。中英文提示在 common-core 的 i18n 资源里。 */
+public enum B2bError implements ErrorCode {
+    B2B_NOT_FOUND(ErrorCategory.NOT_FOUND, "The item was not found."),
+    /** 乐观锁冲突：别人先改了。 */
+    B2B_CONFLICT(ErrorCategory.CONFLICT, "This was changed by someone else. Reload and try again."),
+    B2B_SLUG_TAKEN(ErrorCategory.CONFLICT, "This URL name is already used."),
+    B2B_REF_TAKEN(ErrorCategory.CONFLICT, "This reference number is already used."),
+    /** 首次发布后 slug 锁定（对外链接不能变）。 */
+    B2B_SLUG_LOCKED(ErrorCategory.CONFLICT, "The URL name cannot be changed after the first publish."),
+    B2B_LISTING_NOT_PUBLISHABLE(
+            ErrorCategory.BUSINESS_RULE,
+            "This listing is not ready to publish. Complete both English and Chinese content."),
+    B2B_CATEGORY_IN_USE(ErrorCategory.CONFLICT, "This category still has listings."),
+    /** 内容命中违禁词。 */
+    B2B_CONTENT_BLOCKED(ErrorCategory.BUSINESS_RULE, "The content contains words that are not allowed."),
+    /** 开关 b2b.site-publish 关闭。 */
+    B2B_PUBLISH_DISABLED(ErrorCategory.UNAVAILABLE, "Site publishing is turned off."),
+    B2B_PUBLISH_RUNNING(ErrorCategory.CONFLICT, "A publish is already running."),
+    B2B_AI_UNAVAILABLE(ErrorCategory.UNAVAILABLE, "AI drafting is not available right now.");
+
+    private final ErrorCategory category;
+    private final String message;
+
+    B2bError(ErrorCategory category, String message) {
+        this.category = category;
+        this.message = message;
+    }
+
+    @Override
+    public String code() {
+        return name();
+    }
+
+    @Override
+    public ErrorCategory category() {
+        return category;
+    }
+
+    @Override
+    public String defaultMessage() {
+        return message;
+    }
+}

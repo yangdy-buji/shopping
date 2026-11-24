@@ -74,12 +74,14 @@ class PresetRolesTest {
                         Map.entry(8L, "ops"),
                         Map.entry(29L, "legal"),
                         Map.entry(30L, "technician"),
-                        Map.entry(31L, "risk")));
+                        Map.entry(31L, "risk"),
+                        Map.entry(32L, "b2b_sales"),
+                        Map.entry(33L, "b2b_lead")));
     }
 
     @Test
     void presetRolesEqualDatabaseStateAfterAllMigrations() {
-        assertThat(rows.keySet()).containsExactlyInAnyOrder(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 29L, 30L, 31L);
+        assertThat(rows.keySet()).containsExactlyInAnyOrder(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 29L, 30L, 31L, 32L, 33L);
         assertThat(PresetRoles.ALL).extracting(PresetRole::localId).containsExactlyInAnyOrderElementsOf(rows.keySet());
         for (PresetRole role : PresetRoles.ALL) {
             Row row = rows.get(role.localId());
