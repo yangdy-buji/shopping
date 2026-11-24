@@ -1,0 +1,18 @@
+rc=3
+--- stdout
+==> [shop-prod] 预检（不写 secrets、不启动容器）：环境文件 <TMP>/test.env，secrets <TMP>/secrets/prod.secrets
+  [WARN] PAYPAL_CLIENT_ID 未配置：收银台不展示 PayPal（docs/runbook/paypal-test-mode.md“切到生产”）
+  [WARN] GOOGLE_CLIENT_ID 未配置：买家端不显示 Google 登录（只有邮箱验证码）
+  [WARN] ALERT_WEBHOOK_URL 未配置：告警只发邮件 alert@voyageseekllc.com
+--- stderr
+
+  ************************************************************************************************
+  *  警告：Grafana SMTP 未配置（缺 GF_SMTP_HOST GF_SMTP_USER GF_SMTP_PASSWORD GF_SMTP_FROM）
+  *  生产告警邮件无法投递到 alert@voyageseekllc.com（生产不启动 Mailpit）。部署继续，但告警可达不成立。
+  *  在 <TMP>/secrets/prod.secrets 配置 GF_SMTP_HOST=email-smtp.<region>.amazonaws.com:587 等（推荐 AWS SES SMTP，
+  *  过渡可用 Gmail 应用专用密码 smtp.gmail.com:587），见 docs/runbook/alerting.md
+  ************************************************************************************************
+
+拒绝部署：以下 2 项缺失或不合规（密钥写在 <TMP>/secrets/prod.secrets，非密钥配置写在 <TMP>/test.env；清单见 docs/runbook/prod-docker.md）：
+  - STRIPE_API_KEY：Stripe live 密钥（sk_live_… 或受限密钥 rk_live_…）（当前值不符合要求）
+  - EASYPOST_API_KEY：是测试 key（EZTK…），生产须用 Production key

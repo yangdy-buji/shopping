@@ -98,7 +98,7 @@ x-backend: &backend
     # EASYPOST_BASE_URL=https://api.easypost.com 与 EASYPOST_API_KEY / EASYPOST_WEBHOOK_SECRET（存在仓库外的 secrets 文件），
     # 见 docs/runbook/easypost-test-mode.md。模拟阶段的 key 是固定占位值（deploy/env/*.env），不是密钥
     EASYPOST_BASE_URL: ${EASYPOST_BASE_URL:-http://easypost-mock:12112}
-    EASYPOST_API_KEY: ${EASYPOST_API_KEY:-mock_easypost_key}
+    EASYPOST_API_KEY: ${EASYPOST_API_KEY-mock_easypost_key}
     # webhook 签名密钥：模拟阶段由部署脚本首次生成，模拟服务用它给轨迹 webhook 签名；真实测试环境用创建 webhook 时设置的 webhook_secret
     EASYPOST_WEBHOOK_SECRET: ${EASYPOST_WEBHOOK_SECRET:-}
     # 模拟服务只发 mode = test 的事件；切到生产 key 时改为 false
@@ -170,7 +170,8 @@ x-backend: &backend
     # 渠道熔断紧急开关与事件监听并发上限（0 = 连接池的一半），变更 iteration-5 #450、#454
     CHANNEL_BREAKER_ENABLED: ${CHANNEL_BREAKER_ENABLED:-true}
     EVENT_LISTENER_CONCURRENCY: ${EVENT_LISTENER_CONCURRENCY:-0}
-    STRIPE_API_KEY: ${STRIPE_API_KEY:-sk_test_123}
+    # 变量已设置但为空时原样传入（`-` 而不是 `:-`）：B2B 部署档（deploy/env/prod-b2b.env）用空 key 启动，不被换成模拟占位值；未设置时仍是占位值
+    STRIPE_API_KEY: ${STRIPE_API_KEY-sk_test_123}
     # webhook 签名密钥：stripe-mock 阶段由部署脚本首次生成（演示脚本用它自签 webhook）；真实测试环境用 stripe listen / Dashboard 给出的 whsec_…
     STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
     # 外部客服工具桩的共享密钥：由部署脚本首次生成（存在仓库外的 secrets 文件）；未配置时客服 webhook 与工具侧栏一律拒绝

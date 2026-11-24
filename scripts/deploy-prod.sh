@@ -5,6 +5,8 @@
 #   scripts/deploy-prod.sh --check                    # 预检：配置、密钥、迁移兼容、compose 配置，不改任何东西（可在任意机器上跑）
 #   scripts/deploy-prod.sh --sha <完整 git sha>        # 部署：要求当前检出的提交就是该 sha 且工作区干净
 #   scripts/deploy-prod.sh --rollback <N−1 标签>       # 回滚应用到已部署过的版本：只换镜像，不执行迁移、不回滚数据库
+#   加 --profile b2b：B2B 部署档（环境文件缺省 deploy/env/prod-b2b.env）：预检不要求 Stripe / EasyPost / 地址校验，改要 B2B 站点发布的
+#   R2 与 deploy hook，并拒绝任何 *-mock 服务或模拟地址；其余检查与流程不变（docs/runbook/b2b-site.md“B2B 部署档”）
 #
 # 流程（部署）：预检（缺 live 密钥或配置不合规 → 拒绝并列出缺项；Grafana SMTP 未配置 → 醒目警告不阻断）→ 迁移前向兼容检查
 # （相对上次生产部署的提交）→ 构建镜像（标签 = git 短 sha）→ 启动依赖、建报表只读账号 → 迁移 → 可观测性 → 应用 → 网关
@@ -21,14 +23,19 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 MODE=""
+PROFILE=""
 SHA=""
 ROLLBACK_TAG=""
-usage() { sed -n '2,20p' "$0"; exit 2; }
+usage() { sed -n '2,22p' "$0"; exit 2; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --check) MODE=check; shift ;;
     --sha) MODE=deploy; SHA=${2:-}; shift 2 ;;
     --rollback) MODE=rollback; ROLLBACK_TAG=${2:-}; shift 2 ;;
+    --profile)
+      PROFILE=${2:-}
+      case "$PROFILE" in b2b) ;; *) echo "未知部署档：${PROFILE}（只支持 b2b）" >&2; exit 2 ;; esac
+      shift 2 ;;
     -h|--help) usage ;;
     *) echo "未知参数：$1" >&2; usage ;;
   esac
@@ -43,7 +50,8 @@ if [ "$MODE" = "deploy" ]; then
 fi
 [ "$MODE" != "rollback" ] || [ -n "$ROLLBACK_TAG" ] || usage
 
-ENV_FILE=${PROD_ENV_FILE:-deploy/env/prod.env}
+if [ "$PROFILE" = "b2b" ]; then ENV_FILE=${PROD_ENV_FILE:-deploy/env/prod-b2b.env}
+else ENV_FILE=${PROD_ENV_FILE:-deploy/env/prod.env}; fi
 [ -f "$ENV_FILE" ] || { echo "缺少环境文件 ${ENV_FILE}" >&2; exit 2; }
 set -a
 # shellcheck source=/dev/null
@@ -171,6 +179,7 @@ check_gateway_tls() {
 check_gateway_tls
 need BOOTSTRAP_ADMIN_EMAIL "初始管理员邮箱（真实可收信的员工邮箱）" '^[^@[:space:]]+@[^@[:space:]]+\.[a-zA-Z]+$'
 [[ ${BOOTSTRAP_ADMIN_EMAIL:-} == *@example.* ]] && MISSING+=("BOOTSTRAP_ADMIN_EMAIL：不能是 example 域名")
+if [ "$PROFILE" != "b2b" ]; then  # B2B 部署档不接零售支付 / 物流
 need STRIPE_API_KEY "Stripe live 密钥（sk_live_… 或受限密钥 rk_live_…）" '^(sk|rk)_live_[A-Za-z0-9]+'
 need STRIPE_PUBLISHABLE_KEY "Stripe live 可发布密钥（pk_live_…，构建买家站镜像用）" '^pk_live_[A-Za-z0-9]+'
 need STRIPE_WEBHOOK_SECRET "Stripe Dashboard 生产 webhook 端点的签名密钥（whsec_…）" '^whsec_[A-Za-z0-9]+'
@@ -182,6 +191,7 @@ case "${EASYPOST_API_KEY:-}" in
   *) WARNINGS+=("EASYPOST_API_KEY 不是 EZAK 开头：请在 EasyPost Dashboard 确认是 Production key") ;;
 esac
 need EASYPOST_WEBHOOK_SECRET "EasyPost 生产 webhook 的 webhook_secret（创建 webhook 时设置）" '.{16,}'
+fi
 # PayPal（迭代 5 切片 5E）：可选渠道。未配置时收银台不展示 PayPal（只告警）；配置了就必须是生产凭证且三项齐全
 if [ -n "${PAYPAL_CLIENT_ID:-}" ] || [ -n "${PAYPAL_CLIENT_SECRET:-}" ]; then
   need PAYPAL_CLIENT_ID "PayPal Live REST 应用 Client ID" '.'
@@ -210,10 +220,22 @@ for k in "${INTERNAL_KEYS[@]}"; do
 done
 must_equal EASYPOST_ACCEPT_TEST_EVENTS false "测试模式事件进入生产一律丢弃"
 must_equal SECURE_COOKIES true "公网 https，会话 Cookie 加 Secure"
+if [ "$PROFILE" != "b2b" ]; then
 must_equal ADDRESS_VERIFIER easypost "生产用 EasyPost 地址校验"
 must_equal STRIPE_BASE_URL https://api.stripe.com "真实 Stripe"
 must_equal EASYPOST_BASE_URL https://api.easypost.com "真实 EasyPost"
 must_equal PAYPAL_BASE_URL https://api-m.paypal.com "真实 PayPal（不是沙箱或 paypal-mock）"
+else
+# B2B 部署档：没有 EasyPost key，地址校验只能用 stub（LogisticsSpiConfiguration 在 easypost 且 key 为空时启动失败）；
+# 站点发布的 R2 与 deploy hook 必须配齐，且环境前缀须是 prod/（防止与 staging 写到同一前缀）
+must_equal ADDRESS_VERIFIER stub "B2B 部署档没有 EasyPost key"
+must_equal B2B_SITE_S3_PREFIX prod/ "正式环境的 R2 前缀，防止与 staging 混写"
+need B2B_SITE_S3_ENDPOINT "R2 的 S3 端点（https://<账号>.r2.cloudflarestorage.com）" '^https://[^/]+'
+need B2B_SITE_S3_ACCESS_KEY "R2 读写令牌的 access key（只限站点桶）" '.'
+need B2B_SITE_S3_SECRET_KEY "R2 读写令牌的 secret key（只限站点桶）" '.'
+need B2B_SITE_URL "站点地址（https://voyageseekllc.com）" '^https://[^/]+'
+need SITE_DEPLOY_HOOK_VOYAGESEEK "Cloudflare Pages 生产分支的 deploy hook 地址" '^https://[^/]+'
+fi
 must_equal OPENSEARCH_REPLICAS 0 "单节点 OpenSearch 只能 0 副本"
 [ "${SWAGGER_UI_ENABLED:-false}" = "true" ] && MISSING+=("SWAGGER_UI_ENABLED：生产不得开启")
 
@@ -249,6 +271,18 @@ fi
 
 docker compose --profile app --profile obs config -q
 echo "  [OK]   compose 配置（${COMPOSE_FILE}）"
+if [ "$PROFILE" = "b2b" ]; then
+  # B2B 部署档不得带任何模拟服务或模拟地址：看渲染后的 compose 配置（含 COMPOSE_PROFILES 等外部因素），不只看环境文件
+  b2b_mocks=$(docker compose --profile app --profile obs config --services | grep -E -- '-mock$|^mailpit$' || true)
+  b2b_mock_urls=$(docker compose --profile app --profile obs config | grep -E -- '://[^[:space:]"]*-mock([:/"[:space:]]|$)' | sed 's/^[[:space:]]*//' || true)
+  if [ -n "$b2b_mocks" ] || [ -n "$b2b_mock_urls" ]; then
+    echo "拒绝部署：B2B 部署档的 compose 配置里有模拟服务或模拟地址（-mock）：" >&2
+    [ -z "$b2b_mocks" ] || echo "$b2b_mocks" | sed 's/^/  - 服务 /' >&2
+    [ -z "$b2b_mock_urls" ] || echo "$b2b_mock_urls" | sed 's/^/  - 配置 /' >&2
+    exit 3
+  fi
+  echo "  [OK]   B2B 部署档：无模拟服务、无模拟地址"
+fi
 
 # ---------------------------------------------------------------------------------------------------------------------
 # 3. 迁移前向兼容检查：相对上次生产部署的提交（回滚 N−1 不回滚数据库，docs/runbook/release.md 第 2 节）

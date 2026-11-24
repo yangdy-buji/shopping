@@ -1,0 +1,18 @@
+rc=0
+--- stdout
+==> [shop-prod] 预检（不写 secrets、不启动容器）：环境文件 <TMP>/test.env，secrets <TMP>/secrets/prod.secrets
+  [WARN] PAYPAL_CLIENT_ID 未配置：收银台不展示 PayPal（docs/runbook/paypal-test-mode.md“切到生产”）
+  [WARN] GOOGLE_CLIENT_ID 未配置：买家端不显示 Google 登录（只有邮箱验证码）
+  [WARN] ALERT_WEBHOOK_URL 未配置：告警只发邮件 alert@voyageseekllc.com
+  [OK]   compose 配置（compose.yaml:deploy/compose.prod.yaml:deploy/compose.domains.yaml）
+  [SKIP] 迁移前向兼容检查：<TMP>/secrets/prod.releases 没有生产部署记录（首次部署）
+预检通过：shop-prod（未部署任何东西）
+--- stderr
+
+  ************************************************************************************************
+  *  警告：Grafana SMTP 未配置（缺 GF_SMTP_HOST GF_SMTP_USER GF_SMTP_PASSWORD GF_SMTP_FROM）
+  *  生产告警邮件无法投递到 alert@voyageseekllc.com（生产不启动 Mailpit）。部署继续，但告警可达不成立。
+  *  在 <TMP>/secrets/prod.secrets 配置 GF_SMTP_HOST=email-smtp.<region>.amazonaws.com:587 等（推荐 AWS SES SMTP，
+  *  过渡可用 Gmail 应用专用密码 smtp.gmail.com:587），见 docs/runbook/alerting.md
+  ************************************************************************************************
+
