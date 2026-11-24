@@ -942,6 +942,249 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/b2b/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** B2B 展示类目列表 */
+        get: operations["b2bCategories"];
+        put?: never;
+        /** 新建 B2B 展示类目 */
+        post: operations["b2bCreateCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 修改 B2B 展示类目（version 乐观锁） */
+        put: operations["b2bUpdateCategory"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/categories/{id}/enabled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 启用或停用 B2B 展示类目（停用时仍有已发布内容则拒绝） */
+        post: operations["b2bSetCategoryEnabled"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/kb": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 知识库文章列表（category 为空 = 全部） */
+        get: operations["b2bKbArticles"];
+        put?: never;
+        /** 新建知识库文章（v1 草稿） */
+        post: operations["b2bCreateKbArticle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/kb/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 知识库文章详情（含已发布版本与最新版本） */
+        get: operations["b2bKbArticle"];
+        /** 保存知识库草稿（最新版本已发布则新建下一版草稿） */
+        put: operations["b2bUpdateKbArticle"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/kb/{id}/enabled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 启用或停用知识库文章 */
+        post: operations["b2bSetKbArticleEnabled"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/kb/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 发布知识库最新草稿（中英文完整、不含违禁词） */
+        post: operations["b2bPublishKbArticle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/listings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** B2B 商品展示内容列表（类目、状态、关键词；不做发布判定） */
+        get: operations["b2bListings"];
+        put?: never;
+        /** 新建展示草稿（挂在已有的款与产品上） */
+        post: operations["b2bCreateListing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/listings/with-product": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 同时建款与产品（不建 offer）并建展示草稿；requestId 幂等 */
+        post: operations["b2bCreateListingWithProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/listings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** B2B 商品展示内容详情 */
+        get: operations["b2bListing"];
+        /** 修改展示内容（version 乐观锁；已发布的改后仍须满足发布条件） */
+        put: operations["b2bUpdateListing"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/listings/{id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 现在能不能发布，及不能发布的原因（与发布同一判定） */
+        get: operations["b2bListingCheck"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/listings/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 发布（不满足条件 422，details.reasons 为 [{key, text}]） */
+        post: operations["b2bPublishListing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/listings/{id}/unpublish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 下架（只能下架已发布的；原因必填，最长 64） */
+        post: operations["b2bUnpublishListing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/media/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 签发展示图预签名上传地址（浏览器直传，PUT 时带相同 Content-Type） */
+        post: operations["b2bCreateImageUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/buyers/search": {
         parameters: {
             query?: never;
@@ -9549,6 +9792,171 @@ export interface components {
             targetId?: string;
             targetType?: string;
         };
+        B2bBilingual: {
+            en?: string;
+            zh?: string;
+        };
+        B2bBilingualList: {
+            en?: string[];
+            zh?: string[];
+        };
+        B2bCategory: {
+            categoryIds?: string[];
+            coverAlt?: components["schemas"]["B2bBilingual"];
+            coverKey?: string;
+            enabled?: boolean;
+            id?: string;
+            intro?: components["schemas"]["B2bBilingual"];
+            name?: components["schemas"]["B2bBilingual"];
+            slug?: string;
+            /** Format: int32 */
+            sort?: number;
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        B2bCategoryEnabledRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            version: number;
+        };
+        B2bCategorySaveRequest: {
+            categoryIds?: string[];
+            coverAlt?: components["schemas"]["B2bBilingual"];
+            coverKey?: string;
+            intro?: components["schemas"]["B2bBilingual"];
+            name: components["schemas"]["B2bBilingual"];
+            slug: string;
+            /** Format: int32 */
+            sort?: number;
+            /** Format: int32 */
+            version?: number;
+        };
+        B2bKbArticle: {
+            /** @enum {string} */
+            category?: "COMPANY" | "PROCESS" | "SAMPLE" | "PACKAGING" | "TERMS" | "AFTERSALE" | "FAQ";
+            code?: string;
+            enabled?: boolean;
+            id?: string;
+            latest?: components["schemas"]["B2bKbVersion"];
+            published?: components["schemas"]["B2bKbVersion"];
+            /** Format: int32 */
+            sort?: number;
+            /** Format: int32 */
+            version?: number;
+        };
+        B2bKbEnabledRequest: {
+            enabled: boolean;
+        };
+        B2bKbSaveRequest: {
+            body: components["schemas"]["B2bBilingual"];
+            /** @enum {string} */
+            category: "COMPANY" | "PROCESS" | "SAMPLE" | "PACKAGING" | "TERMS" | "AFTERSALE" | "FAQ";
+            code: string;
+            /** Format: int32 */
+            sort?: number;
+            title: components["schemas"]["B2bBilingual"];
+        };
+        B2bKbVersion: {
+            body?: components["schemas"]["B2bBilingual"];
+            id?: string;
+            /** Format: date-time */
+            publishedAt?: string;
+            status?: string;
+            title?: components["schemas"]["B2bBilingual"];
+            /** Format: int32 */
+            versionNo?: number;
+        };
+        B2bListing: {
+            categoryId?: string;
+            content?: components["schemas"]["B2bListingContent"];
+            familyId?: string;
+            /** Format: date-time */
+            firstPublishedAt?: string;
+            id?: string;
+            media?: components["schemas"]["B2bMedia"][];
+            productIds?: string[];
+            refNo?: string;
+            slug?: string;
+            /** Format: int32 */
+            sort?: number;
+            status?: string;
+            unpublishReason?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: int32 */
+            version?: number;
+        };
+        B2bListingCheck: {
+            ok?: boolean;
+            reasons?: components["schemas"]["B2bReason"][];
+        };
+        B2bListingContent: {
+            badge?: components["schemas"]["B2bBilingual"];
+            customOptions?: components["schemas"]["B2bBilingualList"];
+            customization?: components["schemas"]["B2bBilingual"];
+            description?: components["schemas"]["B2bBilingual"];
+            documents?: components["schemas"]["B2bBilingual"];
+            highlights?: components["schemas"]["B2bBilingualList"];
+            leadTime?: components["schemas"]["B2bBilingual"];
+            moq?: components["schemas"]["B2bBilingual"];
+            /** Format: int32 */
+            moqQty?: number;
+            packaging?: components["schemas"]["B2bBilingualList"];
+            sample?: components["schemas"]["B2bBilingual"];
+            shortText?: components["schemas"]["B2bBilingual"];
+            specs?: components["schemas"]["B2bSpecRow"][];
+            tags?: components["schemas"]["B2bBilingualList"];
+            title?: components["schemas"]["B2bBilingual"];
+            useCases?: components["schemas"]["B2bBilingual"];
+        };
+        B2bListingPublishRequest: {
+            /** Format: int32 */
+            version: number;
+        };
+        B2bListingSaveRequest: {
+            categoryId: string;
+            content: components["schemas"]["B2bListingContent"];
+            familyId?: string;
+            media?: components["schemas"]["B2bMedia"][];
+            productIds?: string[];
+            refNo: string;
+            slug: string;
+            /** Format: int32 */
+            sort?: number;
+            /** Format: int32 */
+            version?: number;
+        };
+        B2bListingUnpublishRequest: {
+            reason: string;
+            /** Format: int32 */
+            version: number;
+        };
+        B2bListingWithProductRequest: {
+            backendCategoryId: string;
+            listing: components["schemas"]["B2bListingSaveRequest"];
+            productTitleEn: string;
+            requestId: string;
+        };
+        B2bMedia: {
+            alt?: components["schemas"]["B2bBilingual"];
+            objectKey: string;
+        };
+        B2bReason: {
+            key?: string;
+            text?: string;
+        };
+        B2bSpecRow: {
+            name: components["schemas"]["B2bBilingual"];
+            value: components["schemas"]["B2bBilingual"];
+        };
+        B2bUploadRequest: {
+            contentType: string;
+            fileName: string;
+            /** Format: int64 */
+            sizeBytes?: number;
+        };
         BalanceJson: {
             accountCode?: string;
             balance?: components["schemas"]["MoneyJson"];
@@ -12151,6 +12559,15 @@ export interface components {
         };
         PageResultAuditItem: {
             items?: components["schemas"]["AuditItem"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        PageResultB2bListing: {
+            items?: components["schemas"]["B2bListing"][];
             /** Format: int32 */
             page?: number;
             /** Format: int32 */
@@ -17588,6 +18005,489 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    b2bCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bCategory"][];
+                };
+            };
+        };
+    };
+    b2bCreateCategory: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bCategorySaveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bCategory"];
+                };
+            };
+        };
+    };
+    b2bUpdateCategory: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bCategorySaveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bCategory"];
+                };
+            };
+        };
+    };
+    b2bSetCategoryEnabled: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bCategoryEnabledRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bCategory"];
+                };
+            };
+        };
+    };
+    b2bKbArticles: {
+        parameters: {
+            query?: {
+                category?: "COMPANY" | "PROCESS" | "SAMPLE" | "PACKAGING" | "TERMS" | "AFTERSALE" | "FAQ";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bKbArticle"][];
+                };
+            };
+        };
+    };
+    b2bCreateKbArticle: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bKbSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bKbArticle"];
+                };
+            };
+        };
+    };
+    b2bKbArticle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bKbArticle"];
+                };
+            };
+        };
+    };
+    b2bUpdateKbArticle: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bKbSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bKbArticle"];
+                };
+            };
+        };
+    };
+    b2bSetKbArticleEnabled: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bKbEnabledRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bKbArticle"];
+                };
+            };
+        };
+    };
+    b2bPublishKbArticle: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bKbArticle"];
+                };
+            };
+        };
+    };
+    b2bListings: {
+        parameters: {
+            query?: {
+                categoryId?: string;
+                status?: "DRAFT" | "PUBLISHED" | "UNPUBLISHED";
+                keyword?: string;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultB2bListing"];
+                };
+            };
+        };
+    };
+    b2bCreateListing: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bListingSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bListing"];
+                };
+            };
+        };
+    };
+    b2bCreateListingWithProduct: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bListingWithProductRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bListing"];
+                };
+            };
+        };
+    };
+    b2bListing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bListing"];
+                };
+            };
+        };
+    };
+    b2bUpdateListing: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bListingSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bListing"];
+                };
+            };
+        };
+    };
+    b2bListingCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bListingCheck"];
+                };
+            };
+        };
+    };
+    b2bPublishListing: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bListingPublishRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bListing"];
+                };
+            };
+        };
+    };
+    b2bUnpublishListing: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bListingUnpublishRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bListing"];
+                };
+            };
+        };
+    };
+    b2bCreateImageUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UploadTicket"];
+                };
             };
         };
     };

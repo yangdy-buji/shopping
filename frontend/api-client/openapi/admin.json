@@ -2154,6 +2154,806 @@
         ]
       }
     },
+    "/api/admin/v1/b2b/categories": {
+      "get": {
+        "operationId": "b2bCategories",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/B2bCategory"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "B2B 展示类目列表",
+        "tags": [
+          "admin-b2b-category"
+        ]
+      },
+      "post": {
+        "operationId": "b2bCreateCategory",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/B2bCategorySaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bCategory"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "新建 B2B 展示类目",
+        "tags": [
+          "admin-b2b-category"
+        ]
+      }
+    },
+    "/api/admin/v1/b2b/categories/{id}": {
+      "put": {
+        "operationId": "b2bUpdateCategory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/B2bCategorySaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bCategory"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "修改 B2B 展示类目（version 乐观锁）",
+        "tags": [
+          "admin-b2b-category"
+        ]
+      }
+    },
+    "/api/admin/v1/b2b/categories/{id}/enabled": {
+      "post": {
+        "operationId": "b2bSetCategoryEnabled",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/B2bCategoryEnabledRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bCategory"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "启用或停用 B2B 展示类目（停用时仍有已发布内容则拒绝）",
+        "tags": [
+          "admin-b2b-category"
+        ]
+      }
+    },
+    "/api/admin/v1/b2b/kb": {
+      "get": {
+        "operationId": "b2bKbArticles",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "COMPANY",
+                "PROCESS",
+                "SAMPLE",
+                "PACKAGING",
+                "TERMS",
+                "AFTERSALE",
+                "FAQ"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/B2bKbArticle"
+                  }
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "知识库文章列表（category 为空 = 全部）",
+        "tags": [
+          "admin-b2b-kb"
+        ]
+      },
+      "post": {
+        "operationId": "b2bCreateKbArticle",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/B2bKbSaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bKbArticle"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "新建知识库文章（v1 草稿）",
+        "tags": [
+          "admin-b2b-kb"
+        ]
+      }
+    },
+    "/api/admin/v1/b2b/kb/{id}": {
+      "get": {
+        "operationId": "b2bKbArticle",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bKbArticle"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "知识库文章详情（含已发布版本与最新版本）",
+        "tags": [
+          "admin-b2b-kb"
+        ]
+      },
+      "put": {
+        "operationId": "b2bUpdateKbArticle",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/B2bKbSaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bKbArticle"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "保存知识库草稿（最新版本已发布则新建下一版草稿）",
+        "tags": [
+          "admin-b2b-kb"
+        ]
+      }
+    },
+    "/api/admin/v1/b2b/kb/{id}/enabled": {
+      "post": {
+        "operationId": "b2bSetKbArticleEnabled",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/B2bKbEnabledRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bKbArticle"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "启用或停用知识库文章",
+        "tags": [
+          "admin-b2b-kb"
+        ]
+      }
+    },
+    "/api/admin/v1/b2b/kb/{id}/publish": {
+      "post": {
+        "operationId": "b2bPublishKbArticle",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bKbArticle"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "发布知识库最新草稿（中英文完整、不含违禁词）",
+        "tags": [
+          "admin-b2b-kb"
+        ]
+      }
+    },
+    "/api/admin/v1/b2b/listings": {
+      "get": {
+        "operationId": "b2bListings",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "categoryId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DRAFT",
+                "PUBLISHED",
+                "UNPUBLISHED"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "keyword",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultB2bListing"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "B2B 商品展示内容列表（类目、状态、关键词；不做发布判定）",
+        "tags": [
+          "admin-b2b-listing"
+        ]
+      },
+      "post": {
+        "operationId": "b2bCreateListing",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/B2bListingSaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bListing"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "新建展示草稿（挂在已有的款与产品上）",
+        "tags": [
+          "admin-b2b-listing"
+        ]
+      }
+    },
+    "/api/admin/v1/b2b/listings/with-product": {
+      "post": {
+        "operationId": "b2bCreateListingWithProduct",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/B2bListingWithProductRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bListing"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "同时建款与产品（不建 offer）并建展示草稿；requestId 幂等",
+        "tags": [
+          "admin-b2b-listing"
+        ]
+      }
+    },
+    "/api/admin/v1/b2b/listings/{id}": {
+      "get": {
+        "operationId": "b2bListing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bListing"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "B2B 商品展示内容详情",
+        "tags": [
+          "admin-b2b-listing"
+        ]
+      },
+      "put": {
+        "operationId": "b2bUpdateListing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/B2bListingSaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bListing"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "修改展示内容（version 乐观锁；已发布的改后仍须满足发布条件）",
+        "tags": [
+          "admin-b2b-listing"
+        ]
+      }
+    },
+    "/api/admin/v1/b2b/listings/{id}/check": {
+      "get": {
+        "operationId": "b2bListingCheck",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bListingCheck"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "现在能不能发布，及不能发布的原因（与发布同一判定）",
+        "tags": [
+          "admin-b2b-listing"
+        ]
+      }
+    },
+    "/api/admin/v1/b2b/listings/{id}/publish": {
+      "post": {
+        "operationId": "b2bPublishListing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/B2bListingPublishRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bListing"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "发布（不满足条件 422，details.reasons 为 [{key, text}]）",
+        "tags": [
+          "admin-b2b-listing"
+        ]
+      }
+    },
+    "/api/admin/v1/b2b/listings/{id}/unpublish": {
+      "post": {
+        "operationId": "b2bUnpublishListing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/B2bListingUnpublishRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bListing"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "下架（只能下架已发布的；原因必填，最长 64）",
+        "tags": [
+          "admin-b2b-listing"
+        ]
+      }
+    },
+    "/api/admin/v1/b2b/media/uploads": {
+      "post": {
+        "operationId": "b2bCreateImageUpload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/B2bUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadTicket"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "签发展示图预签名上传地址（浏览器直传，PUT 时带相同 Content-Type）",
+        "tags": [
+          "admin-b2b-media"
+        ]
+      }
+    },
     "/api/admin/v1/buyers/search": {
       "post": {
         "operationId": "search",
@@ -24241,6 +25041,568 @@
           }
         }
       },
+      "B2bBilingual": {
+        "type": "object",
+        "properties": {
+          "en": {
+            "type": "string"
+          },
+          "zh": {
+            "type": "string"
+          }
+        }
+      },
+      "B2bBilingualList": {
+        "type": "object",
+        "properties": {
+          "en": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "zh": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "B2bCategory": {
+        "type": "object",
+        "properties": {
+          "categoryIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "coverAlt": {
+            "$ref": "#/components/schemas/B2bBilingual"
+          },
+          "coverKey": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "intro": {
+            "$ref": "#/components/schemas/B2bBilingual"
+          },
+          "name": {
+            "$ref": "#/components/schemas/B2bBilingual"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "sort": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "B2bCategoryEnabledRequest": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "enabled",
+          "version"
+        ]
+      },
+      "B2bCategorySaveRequest": {
+        "type": "object",
+        "properties": {
+          "categoryIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 20,
+              "minLength": 0
+            },
+            "maxItems": 50,
+            "minItems": 0
+          },
+          "coverAlt": {
+            "$ref": "#/components/schemas/B2bBilingual"
+          },
+          "coverKey": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0
+          },
+          "intro": {
+            "$ref": "#/components/schemas/B2bBilingual"
+          },
+          "name": {
+            "$ref": "#/components/schemas/B2bBilingual"
+          },
+          "slug": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 0
+          },
+          "sort": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "name",
+          "slug"
+        ]
+      },
+      "B2bKbArticle": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": [
+              "COMPANY",
+              "PROCESS",
+              "SAMPLE",
+              "PACKAGING",
+              "TERMS",
+              "AFTERSALE",
+              "FAQ"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "latest": {
+            "$ref": "#/components/schemas/B2bKbVersion"
+          },
+          "published": {
+            "$ref": "#/components/schemas/B2bKbVersion"
+          },
+          "sort": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "B2bKbEnabledRequest": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ]
+      },
+      "B2bKbSaveRequest": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "$ref": "#/components/schemas/B2bBilingual"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "COMPANY",
+              "PROCESS",
+              "SAMPLE",
+              "PACKAGING",
+              "TERMS",
+              "AFTERSALE",
+              "FAQ"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 0
+          },
+          "sort": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "$ref": "#/components/schemas/B2bBilingual"
+          }
+        },
+        "required": [
+          "body",
+          "category",
+          "code",
+          "title"
+        ]
+      },
+      "B2bKbVersion": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "$ref": "#/components/schemas/B2bBilingual"
+          },
+          "id": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "$ref": "#/components/schemas/B2bBilingual"
+          },
+          "versionNo": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "B2bListing": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string"
+          },
+          "content": {
+            "$ref": "#/components/schemas/B2bListingContent"
+          },
+          "familyId": {
+            "type": "string"
+          },
+          "firstPublishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "media": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/B2bMedia"
+            }
+          },
+          "productIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "refNo": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "sort": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string"
+          },
+          "unpublishReason": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "B2bListingCheck": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/B2bReason"
+            }
+          }
+        }
+      },
+      "B2bListingContent": {
+        "type": "object",
+        "properties": {
+          "badge": {
+            "$ref": "#/components/schemas/B2bBilingual"
+          },
+          "customOptions": {
+            "$ref": "#/components/schemas/B2bBilingualList"
+          },
+          "customization": {
+            "$ref": "#/components/schemas/B2bBilingual"
+          },
+          "description": {
+            "$ref": "#/components/schemas/B2bBilingual"
+          },
+          "documents": {
+            "$ref": "#/components/schemas/B2bBilingual"
+          },
+          "highlights": {
+            "$ref": "#/components/schemas/B2bBilingualList"
+          },
+          "leadTime": {
+            "$ref": "#/components/schemas/B2bBilingual"
+          },
+          "moq": {
+            "$ref": "#/components/schemas/B2bBilingual"
+          },
+          "moqQty": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "packaging": {
+            "$ref": "#/components/schemas/B2bBilingualList"
+          },
+          "sample": {
+            "$ref": "#/components/schemas/B2bBilingual"
+          },
+          "shortText": {
+            "$ref": "#/components/schemas/B2bBilingual"
+          },
+          "specs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/B2bSpecRow"
+            },
+            "maxItems": 30,
+            "minItems": 0
+          },
+          "tags": {
+            "$ref": "#/components/schemas/B2bBilingualList"
+          },
+          "title": {
+            "$ref": "#/components/schemas/B2bBilingual"
+          },
+          "useCases": {
+            "$ref": "#/components/schemas/B2bBilingual"
+          }
+        }
+      },
+      "B2bListingPublishRequest": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "version"
+        ]
+      },
+      "B2bListingSaveRequest": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 0
+          },
+          "content": {
+            "$ref": "#/components/schemas/B2bListingContent"
+          },
+          "familyId": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 0
+          },
+          "media": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/B2bMedia"
+            },
+            "maxItems": 8,
+            "minItems": 0
+          },
+          "productIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 20,
+              "minLength": 0
+            },
+            "maxItems": 50,
+            "minItems": 0
+          },
+          "refNo": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 0
+          },
+          "slug": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 0
+          },
+          "sort": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "categoryId",
+          "content",
+          "refNo",
+          "slug"
+        ]
+      },
+      "B2bListingUnpublishRequest": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 0
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "reason",
+          "version"
+        ]
+      },
+      "B2bListingWithProductRequest": {
+        "type": "object",
+        "properties": {
+          "backendCategoryId": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 0
+          },
+          "listing": {
+            "$ref": "#/components/schemas/B2bListingSaveRequest"
+          },
+          "productTitleEn": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "backendCategoryId",
+          "listing",
+          "productTitleEn",
+          "requestId"
+        ]
+      },
+      "B2bMedia": {
+        "type": "object",
+        "properties": {
+          "alt": {
+            "$ref": "#/components/schemas/B2bBilingual"
+          },
+          "objectKey": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "objectKey"
+        ]
+      },
+      "B2bReason": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "B2bSpecRow": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/B2bBilingual"
+          },
+          "value": {
+            "$ref": "#/components/schemas/B2bBilingual"
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ]
+      },
+      "B2bUploadRequest": {
+        "type": "object",
+        "properties": {
+          "contentType": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 0
+          },
+          "fileName": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "contentType",
+          "fileName"
+        ]
+      },
       "BalanceJson": {
         "type": "object",
         "properties": {
@@ -31523,6 +32885,29 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AuditItem"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PageResultB2bListing": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/B2bListing"
             }
           },
           "page": {

@@ -1,0 +1,133 @@
+package com.yuanyuan.web.admin.b2b;
+
+import com.yuanyuan.b2b.api.B2bError;
+import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.i18n.ShopMessages;
+import com.yuanyuan.common.web.auth.Auth;
+import com.yuanyuan.merchant.api.MerchantApi;
+import com.yuanyuan.user.api.AuditApi;
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * B2B 后台接口的公共部分：写操作与审计在同一事务提交（AuditApi 要求与业务同事务）。
+ *
+ * <p>事务内第一件事就是调用 b2b 领域接口，不先做任何读：b2b 的发布与“改已发布的内容”依赖“先锁行再读”，
+ * 外层事务里先有一致性读会拿到旧快照（B2B_CONFLICT）。入口幂等（{@code AdminIdempotency}）在事务之外。
+ */
+@Component
+class B2bAdminSupport {
+
+    private final AuditApi audit;
+    private final TransactionTemplate tx;
+    private final ShopMessages messages;
+
+    B2bAdminSupport(AuditApi audit, TransactionTemplate tx, ShopMessages messages) {
+        this.audit = audit;
+        this.tx = tx;
+        this.messages = messages;
+    }
+
+    long operator(HttpServletRequest http) {
+        return Auth.admin(http).accountId();
+    }
+
+    /** 执行写操作并记审计（审计详情只放编号与版本，不放个人信息）。 */
+    <T> T audited(
+            HttpServletRequest http,
+            String action,
+            String targetType,
+            Function<T, Object> targetId,
+            Map<String, Object> detail,
+            Supplier<T> work) {
+        long operator = operator(http);
+        return tx.execute(status -> {
+            T result = work.get();
+            audit.record(new AuditApi.AuditRecordCommand(
+                    null,
+                    "ADMIN",
+                    operator,
+                    MerchantApi.SELF_SELLER_ID,
+                    action,
+                    targetType,
+                    String.valueOf(targetId.apply(result)),
+                    detail,
+                    null,
+                    http.getRemoteAddr()));
+            return result;
+        });
+    }
+
+    void audited(
+            HttpServletRequest http,
+            String action,
+            String targetType,
+            Object targetId,
+            Map<String, Object> detail,
+            Runnable work) {
+        audited(http, action, targetType, r -> targetId, detail, () -> {
+            work.run();
+            return Boolean.TRUE;
+        });
+    }
+
+    /** 路径里的 id：不是数字按未找到。 */
+    static long id(String id) {
+        try {
+            return Long.parseLong(id == null ? "" : id.strip());
+        } catch (NumberFormatException e) {
+            throw new BizException(CommonError.COMMON_NOT_FOUND);
+        }
+    }
+
+    /** 请求体里的 id：不是数字按参数错误。 */
+    static long bodyId(String id) {
+        try {
+            return Long.parseLong(id == null ? "" : id.strip());
+        } catch (NumberFormatException e) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
+        }
+    }
+
+    static List<Long> bodyIds(List<String> ids) {
+        return ids == null
+                ? List.of()
+                : ids.stream().map(B2bAdminSupport::bodyId).toList();
+    }
+
+    static List<String> strs(List<Long> ids) {
+        return ids.stream().map(String::valueOf).toList();
+    }
+
+    /** 原因 key 转成按请求语言的文案（后台中文，设计变更 iteration-5 #779 的做法）；key 没有资源时文案退回 key。 */
+    List<B2bDtos.B2bReason> reasons(List<String> keys) {
+        Locale locale = ShopMessages.currentLocale();
+        return keys.stream()
+                .map(k -> new B2bDtos.B2bReason(k, messages.text(k, List.of(), k, locale)))
+                .toList();
+    }
+
+    /** 不能发布时，把错误里的原因 key 列表换成 [{key, text}]。 */
+    <T> T localizingReasons(Supplier<T> call) {
+        try {
+            return call.get();
+        } catch (BizException e) {
+            if (B2bError.B2B_LISTING_NOT_PUBLISHABLE.code().equals(e.code())
+                    && e.details().get("reasons") instanceof List<?> keys) {
+                List<String> list = keys.stream().map(String::valueOf).toList();
+                throw new BizException(
+                        B2bError.B2B_LISTING_NOT_PUBLISHABLE,
+                        B2bError.B2B_LISTING_NOT_PUBLISHABLE.defaultMessage(),
+                        Map.of("reasons", reasons(list)));
+            }
+            throw e;
+        }
+    }
+}

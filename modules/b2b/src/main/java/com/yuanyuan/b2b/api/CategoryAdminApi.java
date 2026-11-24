@@ -17,6 +17,9 @@ public interface CategoryAdminApi {
 
     List<B2bCategoryView> list();
 
+    /** 不存在 B2B_NOT_FOUND。 */
+    B2bCategoryView get(long id);
+
     record SaveB2bCategoryCommand(
             Long id,
             Integer version,
