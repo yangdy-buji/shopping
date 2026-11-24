@@ -1,3 +1,4 @@
+import { focusManager } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { calls, lastDialog, renderPage, serve } from "../../test-utils";
@@ -370,5 +371,218 @@ describe("PublishPage", () => {
       await vi.advanceTimersByTimeAsync(60_000);
     });
     expect(statusCalls()).toBe(2);
+  });
+});
+
+// ---------------------------------------------------------------- 评审修复轮 1
+
+type Hit = { status?: number; body?: unknown } | undefined;
+/** 可动态应答、并记录请求头的 fetch 桩。 */
+function stubFetch(handler: (method: string, path: string, body: unknown, headers: Headers) => Hit) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      const path = String(url);
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      calls.push({ method, path, body });
+      const hit = handler(method, path, body, new Headers(init?.headers as HeadersInit));
+      return new Response(JSON.stringify(hit?.body ?? { code: "COMMON_NOT_FOUND", message: "Not found" }), {
+        status: hit?.status ?? (hit ? 200 : 404),
+        headers: { "content-type": "application/json" },
+      });
+    }),
+  );
+}
+const conflict409 = { status: 409, body: { code: "B2B_CONFLICT", message: "changed" } };
+const boom500 = { status: 500, body: { code: "COMMON_INTERNAL", message: "boom" } };
+
+describe("评审修复轮 1", () => {
+  it("编辑器的版本与内容来自同一次载入：后台刷新来了更新的版本也不静默换版本（保存会冲突）", async () => {
+    let gets = 0;
+    stubFetch((m, p) => {
+      if (p === "/api/admin/v1/session") return { body: { staffId: "2", permissions: SALES } };
+      if (p === `${B}/categories`) return { body: [category] };
+      if (p === `${B}/listings/5/check`) return { body: notReady };
+      if (p === `${B}/listings/5` && m === "GET") {
+        gets++;
+        return { body: gets === 1 ? listing : { ...listing, version: 4, content: { ...listing.content, title: { en: "Other", zh: "别人改的" } } } };
+      }
+      if (p === `${B}/listings/5` && m === "PUT") return conflict409;
+      return undefined;
+    });
+    renderPage(<ListingEditor listingId="5" onClose={() => {}} />);
+    fireEvent.change(await screen.findByLabelText("标题（中文）"), { target: { value: "我的标题" } });
+    await act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await waitFor(() => expect(gets).toBeGreaterThanOrEqual(2));
+    fireEvent.click(screen.getByRole("button", { name: /保存草稿/ }));
+    await screen.findByText("内容已被他人修改，刷新后重试");
+    expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({ version: 3 });
+    expect((screen.getByLabelText("标题（中文）") as HTMLInputElement).value).toBe("我的标题");
+  });
+
+  it("编辑器冲突后载入最新：表单换成服务端最新内容", async () => {
+    let conflicted = false;
+    stubFetch((m, p) => {
+      if (p === "/api/admin/v1/session") return { body: { staffId: "2", permissions: SALES } };
+      if (p === `${B}/categories`) return { body: [category] };
+      if (p === `${B}/listings/5/check`) return { body: notReady };
+      if (p === `${B}/listings/5` && m === "GET") return { body: conflicted ? { ...listing, version: 4, content: { ...listing.content, title: { en: "Other", zh: "别人改的" } } } : listing };
+      if (p === `${B}/listings/5` && m === "PUT") {
+        conflicted = true;
+        return conflict409;
+      }
+      return undefined;
+    });
+    renderPage(<ListingEditor listingId="5" onClose={() => {}} />);
+    fireEvent.change(await screen.findByLabelText("标题（中文）"), { target: { value: "我的标题" } });
+    fireEvent.click(screen.getByRole("button", { name: /保存草稿/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /载入最新版本/ }));
+    await waitFor(() => expect((screen.getByLabelText("标题（中文）") as HTMLInputElement).value).toBe("别人改的"));
+  });
+
+  it("有未保存输入时关闭抽屉要确认；没改动直接关", async () => {
+    serve(session(SALES), { path: `${B}/listings/5/check`, body: notReady }, { path: `${B}/listings/5`, body: listing }, { path: `${B}/categories`, body: [category] });
+    const onClose = vi.fn();
+    renderPage(<ListingEditor listingId="5" onClose={onClose} />);
+    await screen.findByLabelText("标题（中文）");
+    fireEvent.click(document.querySelector(".ant-drawer-close")!);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    fireEvent.change(screen.getByLabelText("标题（中文）"), { target: { value: "改了" } });
+    fireEvent.click(document.querySelector(".ant-drawer-close")!);
+    await screen.findAllByText("有未保存的修改，确定放弃？");
+    expect(onClose).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getAllByRole("button", { name: /放弃修改/ }).at(-1)!);
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(2));
+  });
+
+  it("类目与知识库抽屉有未保存输入时关闭同样要确认", async () => {
+    const article = { id: "1", code: "faq-1", category: "FAQ", sort: 0, enabled: true, version: 1, published: null, latest: { id: "2", versionNo: 1, title: { en: "Q", zh: "问" }, body: { en: "A", zh: "答" }, status: "DRAFT" } };
+    serve(session(LEAD), { path: `${B}/kb/1`, body: article }, { path: `${B}/kb`, body: [article] }, { path: `${B}/categories`, body: [category] });
+    renderPage(<KbPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /编辑 faq-1/ }));
+    fireEvent.change(await screen.findByLabelText("标题（中文）"), { target: { value: "改了" } });
+    fireEvent.click(document.querySelector(".ant-drawer-close")!);
+    expect((await screen.findAllByText("有未保存的修改，确定放弃？")).length).toBeGreaterThan(0);
+    cleanup();
+    renderPage(<B2bCategoriesPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /编辑 drinkware/ }));
+    fireEvent.change(await screen.findByLabelText("名称（中文）"), { target: { value: "改了" } });
+    fireEvent.click(document.querySelector(".ant-drawer-close")!);
+    expect((await screen.findAllByText("有未保存的修改，确定放弃？")).length).toBeGreaterThan(0);
+  });
+
+  it("类目保存冲突：刷新表格并在抽屉里提供加载最新", async () => {
+    let updated = false;
+    stubFetch((m, p) => {
+      if (p === "/api/admin/v1/session") return { body: { staffId: "2", permissions: SALES } };
+      if (p === `${B}/categories` && m === "GET") return { body: updated ? [{ ...category, version: 3, name: { en: "Drinkware", zh: "新水杯" } }] : [category] };
+      if (p === `${B}/categories/11` && m === "PUT") {
+        updated = true;
+        return conflict409;
+      }
+      return undefined;
+    });
+    renderPage(<B2bCategoriesPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /编辑 drinkware/ }));
+    fireEvent.change(await screen.findByLabelText("名称（中文）"), { target: { value: "我的名称" } });
+    fireEvent.click(screen.getByRole("button", { name: /保\s*存$/ }));
+    await screen.findAllByText("内容已被他人修改，刷新后重试");
+    expect((screen.getByLabelText("名称（中文）") as HTMLInputElement).value).toBe("我的名称");
+    fireEvent.click(screen.getByRole("button", { name: /加载最新/ }));
+    await waitFor(() => expect((screen.getByLabelText("名称（中文）") as HTMLInputElement).value).toBe("新水杯"));
+    await waitFor(() => expect(screen.getAllByText("新水杯").length).toBeGreaterThan(0));
+  });
+
+  it("幂等键按提交尝试：超时 / 5xx 重试沿用，确定的 4xx 之后换新", async () => {
+    const keys: (string | null)[] = [];
+    const seq = [boom500, { status: 400, body: { code: "COMMON_INVALID_ARGUMENT", message: "bad" } }, { body: category }];
+    stubFetch((m, p, _b, h) => {
+      if (p === "/api/admin/v1/session") return { body: { staffId: "2", permissions: SALES } };
+      if (p === `${B}/categories` && m === "GET") return { body: [category] };
+      if (p === `${B}/categories/11` && m === "PUT") {
+        keys.push(h.get("Idempotency-Key"));
+        return seq[keys.length - 1];
+      }
+      return undefined;
+    });
+    renderPage(<B2bCategoriesPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /编辑 drinkware/ }));
+    await screen.findByLabelText("名称（中文）");
+    const save = async () => {
+      fireEvent.click(await screen.findByRole("button", { name: /保\s*存$/ }));
+    };
+    await save();
+    await waitFor(() => expect(keys).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 50));
+    await save();
+    await waitFor(() => expect(keys).toHaveLength(2));
+    await new Promise((r) => setTimeout(r, 50));
+    await save();
+    await waitFor(() => expect(keys).toHaveLength(3));
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[1]);
+  });
+
+  it("上传前检查图片类型与大小（10 MB），本地化提示且不请求上传地址", async () => {
+    serve(session(SALES), { path: `${B}/listings/5/check`, body: notReady }, { path: `${B}/listings/5`, body: listing }, { path: `${B}/categories`, body: [category] });
+    renderPage(<ListingEditor listingId="5" onClose={() => {}} />);
+    await screen.findByLabelText("标题（中文）");
+    const input = screen.getByTestId("b2b-image-file");
+    const big = new File(["x"], "a.png", { type: "image/png" });
+    Object.defineProperty(big, "size", { value: 11 * 1024 * 1024 });
+    fireEvent.change(input, { target: { files: [big] } });
+    expect(await screen.findByText("图片不能超过 10 MB")).toBeTruthy();
+    fireEvent.change(input, { target: { files: [new File(["x"], "a.gif", { type: "image/gif" })] } });
+    expect(await screen.findByText("图片只能是 jpg、png 或 webp")).toBeTruthy();
+    expect(calls.some((c) => c.path.endsWith("/media/uploads"))).toBe(false);
+  });
+
+  it("加载失败时显示错误和重试，而不是一直转圈或写“还没有发布过”", async () => {
+    stubFetch((_m, p) => (p === "/api/admin/v1/session" ? { body: { staffId: "2", permissions: LEAD } } : p.startsWith(B) ? boom500 : undefined));
+    renderPage(<PublishPage />);
+    expect((await screen.findAllByText("加载失败")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("还没有发布过")).toBeNull();
+    cleanup();
+    renderPage(<ListingsPage />);
+    expect((await screen.findAllByText("加载失败")).length).toBeGreaterThan(0);
+    cleanup();
+    renderPage(<KbPage />);
+    expect((await screen.findAllByText("加载失败")).length).toBeGreaterThan(0);
+    cleanup();
+    renderPage(<B2bCategoriesPage />);
+    expect((await screen.findAllByText("加载失败")).length).toBeGreaterThan(0);
+    cleanup();
+    renderPage(<ListingEditor listingId="5" onClose={() => {}} />);
+    expect((await screen.findAllByText("加载失败")).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: /重\s*试/ }).length).toBeGreaterThan(0);
+  });
+
+  it("知识库有未保存修改时发布草稿置灰并提示", async () => {
+    const article = { id: "1", code: "faq-1", category: "FAQ", sort: 0, enabled: true, version: 1, published: null, latest: { id: "2", versionNo: 1, title: { en: "Q", zh: "问" }, body: { en: "A", zh: "答" }, status: "DRAFT" } };
+    serve(session(LEAD), { path: `${B}/kb/1`, body: article }, { path: `${B}/kb`, body: [article] });
+    renderPage(<KbPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /编辑 faq-1/ }));
+    const publish = await screen.findByRole("button", { name: /发布草稿/ });
+    await waitFor(() => expect((publish as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.change(await screen.findByLabelText("标题（中文）"), { target: { value: "改了" } });
+    expect((screen.getByRole("button", { name: /发布草稿/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("有未保存的修改，先保存才能发布")).toBeTruthy();
+  });
+
+  it("发布记录分页：还有更多时可加载更多（回滚候选随之扩大）", async () => {
+    stubFetch((_m, p) => {
+      if (p === "/api/admin/v1/session") return { body: { staffId: "2", permissions: LEAD } };
+      if (p.startsWith(`${B}/publish/status`)) return { body: publishStatus() };
+      if (p.startsWith(`${B}/publish/runs`)) return { body: { items: [run()], total: 25, page: 1, size: 20 } };
+      return undefined;
+    });
+    renderPage(<PublishPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /加载更多/ }));
+    await waitFor(() => expect(calls.some((c) => c.path.includes("/publish/runs") && c.path.includes("size=40"))).toBe(true));
   });
 });

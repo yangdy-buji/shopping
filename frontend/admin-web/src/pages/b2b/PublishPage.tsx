@@ -1,13 +1,15 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Card, Descriptions, Modal, Space, Table, Tag, Typography } from "antd";
 import { useState } from "react";
 import { codeText, label } from "../../dict";
 import { t } from "../../i18n";
-import { FAIL_CODE, RUN_TRIGGER, b2bApi, retryable, runStatusText, time, type B2bPublishRun, type B2bPublishStatus } from "./b2bApi";
+import { LoadError } from "./LoadError";
+import { FAIL_CODE, RUN_TRIGGER, b2bApi, retryable, runStatusText, time, useAttempt, type B2bPublishRun, type B2bPublishStatus } from "./b2bApi";
 
 /** 状态与计划每 15 秒刷新一次；react-query 默认在页面隐藏时暂停轮询，离开页面（卸载）即停。 */
 const POLL_MS = 15_000;
+const PAGE = 20;
 
 const STATE_COLOR: Record<string, string> = { BUILDING: "processing", WAITING_LIVE: "processing", LIVE: "success", FAILED: "error", SKIPPED: "default" };
 
@@ -30,7 +32,9 @@ export function PublishPage() {
   const [busy, setBusy] = useState(false);
   const [rollbackTo, setRollbackTo] = useState<string>();
   const status = useQuery({ queryKey: ["b2b-publish-status"], queryFn: b2bApi.publishStatus, refetchInterval: POLL_MS });
-  const runs = useQuery({ queryKey: ["b2b-publish-runs"], queryFn: () => b2bApi.publishRuns(1, 20), refetchInterval: POLL_MS });
+  const [runsSize, setRunsSize] = useState(PAGE);
+  const attempt = useAttempt();
+  const runs = useQuery({ queryKey: ["b2b-publish-runs", runsSize], queryFn: () => b2bApi.publishRuns(1, runsSize), refetchInterval: POLL_MS, placeholderData: keepPreviousData });
   const s = status.data;
   const cur = stateOf(s);
   const rows = runs.data?.items ?? [];
@@ -52,7 +56,7 @@ export function PublishPage() {
   const publishNow = async () => {
     setBusy(true);
     try {
-      await b2bApi.publishSite();
+      await attempt("publish", null, (key) => b2bApi.publishSite(key));
       message.success(t("已登记发布，约 30 秒内开始构建"));
       refresh();
     } catch (e) {
@@ -66,7 +70,7 @@ export function PublishPage() {
     if (!rollbackTo) return;
     setBusy(true);
     try {
-      await b2bApi.rollback(rollbackTo);
+      await attempt("rollback", { rollbackTo }, (key) => b2bApi.rollback(rollbackTo, key));
       message.success(t("已登记回滚"));
       setRollbackTo(undefined);
       refresh();
@@ -88,6 +92,7 @@ export function PublishPage() {
       }
     >
       <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
+        {status.isError && <LoadError error={status.error} onRetry={() => void status.refetch()} />}
         {s && !s.enabled && <Alert type="warning" showIcon message={t("站点发布开关（b2b.site-publish）还没打开，现在不会发布。")} />}
         {s?.enabled && !s.configured && (
           <Alert type="warning" showIcon message={t("站点存储或构建钩子还没配好，发布不可用。配置见运行手册 docs/runbook/b2b-site.md。")} />
@@ -117,7 +122,7 @@ export function PublishPage() {
               </Typography.Text>
             </Space>
           ) : (
-            <Typography.Text type="secondary">{status.isPending ? t("加载中") : t("还没有发布过")}</Typography.Text>
+            <Typography.Text type="secondary">{status.isPending ? t("加载中") : status.isError ? "—" : t("还没有发布过")}</Typography.Text>
           )}
         </div>
 
@@ -153,6 +158,7 @@ export function PublishPage() {
 
         <div>
           <Typography.Title level={5}>{t("发布记录")}</Typography.Title>
+          {runs.isError && <LoadError error={runs.error} onRetry={() => void runs.refetch()} />}
           <Table<B2bPublishRun>
             rowKey="id"
             size="small"
@@ -171,6 +177,11 @@ export function PublishPage() {
               },
             ]}
           />
+          {(runs.data?.total ?? 0) > rows.length && (
+            <Button style={{ marginTop: 8 }} onClick={() => setRunsSize((n) => n + PAGE)}>
+              {t("加载更多")}
+            </Button>
+          )}
         </div>
       </Space>
       <Modal

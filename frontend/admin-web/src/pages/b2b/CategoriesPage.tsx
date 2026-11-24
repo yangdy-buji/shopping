@@ -6,7 +6,9 @@ import { catalogApi } from "../../api";
 import { t } from "../../i18n";
 import { BilingualInput, biMax } from "./BilingualInput";
 import { CoverInput } from "./ImageUpload";
-import { LIMITS, b2bApi, bi, isConflict, useB2bPerms, type B2bCategory, type B2bCategorySave } from "./b2bApi";
+import { LoadError } from "./LoadError";
+import { useCloseGuard } from "./useCloseGuard";
+import { CONFLICT_TEXT, LIMITS, b2bApi, bi, isConflict, useAttempt, useB2bPerms, type B2bCategory, type B2bCategorySave } from "./b2bApi";
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -32,13 +34,34 @@ function flatLeaves(nodes: { categoryId?: string; name?: string; leaf?: boolean;
   return out;
 }
 
-function CategoryDrawer({ category, onClose }: { category?: B2bCategory; onClose: () => void }) {
+const valuesOf = (c?: B2bCategory): Values => ({
+  slug: c?.slug ?? "",
+  name: bi(c?.name),
+  intro: bi(c?.intro),
+  coverKey: c?.coverKey ?? "",
+  coverAlt: bi(c?.coverAlt),
+  sort: c?.sort ?? 0,
+  categoryIds: c?.categoryIds ?? [],
+});
+
+function CategoryDrawer({ categoryId, onClose }: { categoryId?: string; onClose: () => void }) {
   const { message } = App.useApp();
   const qc = useQueryClient();
   const perms = useB2bPerms();
   const [form] = Form.useForm<Values>();
   const [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [formKey, setFormKey] = useState(0);
+  const attempt = useAttempt();
+  // 编辑时从服务端新鲜读一次（不用表格行的旧数据），内容与版本来自同一份；冲突后由用户选择“加载最新”
+  const fresh = useQuery({ queryKey: ["b2b-categories-fresh", categoryId], queryFn: b2bApi.categories, enabled: !!categoryId, staleTime: 0, gcTime: 0 });
+  const [snap, setSnap] = useState<B2bCategory>();
+  const found = fresh.data?.find((c) => c.id === categoryId);
+  if (!snap && found && fresh.isFetchedAfterMount) setSnap(found);
+  const category = snap;
+  const loading = !!categoryId && !snap && !fresh.isError;
+  const close = useCloseGuard(dirty, onClose);
   const backend = useQuery({ queryKey: ["catalog-categories"], queryFn: catalogApi.categories, enabled: perms.canPickProduct, retry: false });
   const leaves = flatLeaves(backend.data);
 
@@ -57,16 +80,32 @@ function CategoryDrawer({ category, onClose }: { category?: B2bCategory; onClose
     };
     setBusy(true);
     try {
-      await (category ? b2bApi.updateCategory(category.id!, body) : b2bApi.createCategory(body));
+      await (category
+        ? attempt(`update-${category.id}`, body, (key) => b2bApi.updateCategory(category.id!, body, key))
+        : attempt("create", body, (key) => b2bApi.createCategory(body, key)));
       message.success(t("已保存"));
       await qc.invalidateQueries({ queryKey: ["b2b-categories"] });
       onClose();
     } catch (e) {
-      if (isConflict(e)) setConflict(true);
-      else message.error(errorMessage(e, t("操作失败")));
+      if (isConflict(e)) {
+        setConflict(true);
+        void qc.invalidateQueries({ queryKey: ["b2b-categories"] });
+      } else message.error(errorMessage(e, t("操作失败")));
     } finally {
       setBusy(false);
     }
+  };
+
+  const reload = async () => {
+    const latest = await fresh.refetch();
+    const c = latest.data?.find((x) => x.id === categoryId);
+    if (c) {
+      setSnap(c);
+      form.setFieldsValue(valuesOf(c));
+    }
+    setConflict(false);
+    setDirty(false);
+    setFormKey((k) => k + 1);
   };
 
   return (
@@ -74,27 +113,36 @@ function CategoryDrawer({ category, onClose }: { category?: B2bCategory; onClose
       open
       width={720}
       destroyOnHidden
-      onClose={onClose}
-      title={category ? t("编辑展示类目") : t("新建展示类目")}
+      onClose={close}
+      title={categoryId ? t("编辑展示类目") : t("新建展示类目")}
       footer={
-        <Button type="primary" loading={busy} onClick={save}>
+        <Button type="primary" loading={busy} disabled={loading} onClick={save}>
           {t("保存")}
         </Button>
       }
     >
-      {conflict && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message={t("内容已被他人修改，刷新后重试")} description={t("你的输入还在页面上；关闭抽屉重新打开即载入最新版本。")} />}
+      {conflict && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message={CONFLICT_TEXT()}
+          description={t("你的输入还在页面上，没有丢。可以先把需要的内容复制出来，再载入最新版本。")}
+          action={
+            <Button size="small" onClick={reload}>
+              {t("加载最新（丢弃我的修改）")}
+            </Button>
+          }
+        />
+      )}
+      {fresh.isError && !category && <LoadError error={fresh.error} onRetry={() => void fresh.refetch()} />}
+      {!loading && (
       <Form<Values>
+        key={formKey}
         form={form}
         layout="vertical"
-        initialValues={{
-          slug: category?.slug,
-          name: bi(category?.name),
-          intro: bi(category?.intro),
-          coverKey: category?.coverKey ?? "",
-          coverAlt: bi(category?.coverAlt),
-          sort: category?.sort ?? 0,
-          categoryIds: category?.categoryIds ?? [],
-        }}
+        onValuesChange={() => setDirty(true)}
+        initialValues={valuesOf(category)}
       >
         <Form.Item
           label={t("链接名（slug）")}
@@ -126,6 +174,7 @@ function CategoryDrawer({ category, onClose }: { category?: B2bCategory; onClose
           )}
         </Form.Item>
       </Form>
+      )}
       <Typography.Paragraph type="secondary">{t("类目名称、简介、封面、封面替代文本需中英文齐全，才算完整；不完整的类目可以保存，但不能发布进去，也不会上站。")}</Typography.Paragraph>
     </Drawer>
   );
@@ -136,14 +185,15 @@ export function B2bCategoriesPage() {
   const { message } = App.useApp();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["b2b-categories"], queryFn: b2bApi.categories });
-  const [editing, setEditing] = useState<B2bCategory | "new">();
+  const [editing, setEditing] = useState<string | "new">();
 
+  const attempt = useAttempt();
   const toggle = async (c: B2bCategory, enabled: boolean) => {
     try {
-      await b2bApi.setCategoryEnabled(c.id!, enabled, c.version!);
+      await attempt(`enabled-${c.id}`, { enabled, v: c.version }, (key) => b2bApi.setCategoryEnabled(c.id!, enabled, c.version!, key));
       message.success(enabled ? t("已启用") : t("已停用"));
     } catch (e) {
-      message.error(isConflict(e) ? t("内容已被他人修改，刷新后重试") : errorMessage(e, t("操作失败")));
+      message.error(isConflict(e) ? CONFLICT_TEXT() : errorMessage(e, t("操作失败")));
     } finally {
       void qc.invalidateQueries({ queryKey: ["b2b-categories"] });
     }
@@ -158,6 +208,7 @@ export function B2bCategoriesPage() {
         </Button>
       }
     >
+      {q.isError && <LoadError error={q.error} onRetry={() => void q.refetch()} />}
       <Table<B2bCategory>
         rowKey="id"
         size="small"
@@ -194,14 +245,14 @@ export function B2bCategoriesPage() {
           {
             title: t("操作"),
             render: (_, r) => (
-              <Button size="small" onClick={() => setEditing(r)} aria-label={t("编辑 {{slug}}", { slug: r.slug ?? "" })}>
+              <Button size="small" onClick={() => setEditing(r.id)} aria-label={t("编辑 {{slug}}", { slug: r.slug ?? "" })}>
                 {t("编辑")}
               </Button>
             ),
           },
         ]}
       />
-      {editing && <CategoryDrawer category={editing === "new" ? undefined : editing} onClose={() => setEditing(undefined)} />}
+      {editing && <CategoryDrawer categoryId={editing === "new" ? undefined : editing} onClose={() => setEditing(undefined)} />}
     </Card>
   );
 }

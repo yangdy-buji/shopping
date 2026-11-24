@@ -7,6 +7,8 @@ import { label } from "../../dict";
 import { t } from "../../i18n";
 import { BilingualInput, BilingualLines, biMax, linesMax } from "./BilingualInput";
 import { UploadButton } from "./ImageUpload";
+import { LoadError } from "./LoadError";
+import { useCloseGuard } from "./useCloseGuard";
 import {
   LIMITS,
   LISTING_STATUS,
@@ -15,6 +17,7 @@ import {
   bi,
   biList,
   isConflict,
+  useAttempt,
   productSearch,
   reasonsOf,
   useB2bPerms,
@@ -135,13 +138,18 @@ export function ListingEditor({ listingId, onClose, onSaved }: { listingId?: str
   const requestId = useRef(newIdempotencyKey());
   const [form] = Form.useForm<FormValues>();
 
-  const listing = useQuery({ queryKey: ["b2b-listing", id], queryFn: () => b2bApi.listing(id!), enabled: !!id });
-  const check = useQuery({ queryKey: ["b2b-listing-check", id], queryFn: () => b2bApi.check(id!), enabled: !!id });
+  const attempt = useAttempt();
+  // 编辑器里的内容与版本只来自同一次“新鲜载入”（snap）：不用缓存、后台刷新来了更新的版本也不静默替换（保存时让后端判冲突）
+  const fresh = { staleTime: 0, gcTime: 0 } as const;
+  const [snap, setSnap] = useState<B2bListing>();
+  const listing = useQuery({ queryKey: ["b2b-listing", id], queryFn: () => b2bApi.listing(id!), enabled: !!id, ...fresh });
+  if (!snap && listing.data && listing.isFetchedAfterMount) setSnap(listing.data);
+  const check = useQuery({ queryKey: ["b2b-listing-check", id], queryFn: () => b2bApi.check(id!), enabled: !!id && !!snap, ...fresh });
   const categories = useQuery({ queryKey: ["b2b-categories"], queryFn: b2bApi.categories });
   const backend = useQuery({ queryKey: ["catalog-categories"], queryFn: catalogApi.categories, enabled: perms.canPickProduct, retry: false });
   const names = flattenNames(backend.data);
 
-  const cur = listing.data;
+  const cur = snap;
   const version = cur?.version;
   const status = cur?.status;
   const isNew = !id;
@@ -199,34 +207,40 @@ export function ListingEditor({ listingId, onClose, onSaved }: { listingId?: str
     };
     const ok = await act(async () => {
       if (!isNew) {
-        await b2bApi.updateListing(id!, body);
+        setSnap(await attempt(`update-${id}`, body, (key) => b2bApi.updateListing(id!, body, key)));
       } else {
+        const withProduct = { requestId: requestId.current, backendCategoryId: v.backendCategoryId!, productTitleEn: v.productTitleEn!.trim(), listing: body };
         const created =
           mode === "pick"
-            ? await b2bApi.createListing(body)
-            : await b2bApi.createWithProduct({ requestId: requestId.current, backendCategoryId: v.backendCategoryId!, productTitleEn: v.productTitleEn!.trim(), listing: body });
+            ? await attempt("create", body, (key) => b2bApi.createListing(body, key))
+            : await attempt("create-with-product", withProduct, (key) => b2bApi.createWithProduct(withProduct, key));
+        setSnap(undefined);
         setId(created.id);
       }
     }, isNew ? t("已创建草稿") : t("已保存"));
     if (ok) {
-      setDirty(false);
       await refresh();
+      setDirty(false);
     }
   };
 
   const publish = async () => {
-    if (await act(() => b2bApi.publishListing(id!, version!), t("已发布；站点按发布页的计划更新"))) await refresh();
+    if (await act(async () => setSnap(await attempt(`publish-${id}`, { version }, (key) => b2bApi.publishListing(id!, version!, key))), t("已发布；站点按发布页的计划更新"))) await refresh();
   };
   const unpublish = async () => {
-    if (await act(() => b2bApi.unpublishListing(id!, version!, reason.trim()), t("已下架"))) {
+    const r = reason.trim();
+    if (await act(async () => setSnap(await attempt(`unpublish-${id}`, { version, r }, (key) => b2bApi.unpublishListing(id!, version!, r, key))), t("已下架"))) {
       setUnpublishing(false);
       setReason("");
       await refresh();
     }
   };
   const reload = async () => {
-    await qc.invalidateQueries({ queryKey: ["b2b-listing", id] });
-    await qc.refetchQueries({ queryKey: ["b2b-listing", id] });
+    const latest = await listing.refetch();
+    if (latest.data) {
+      setSnap(latest.data);
+      form.setFieldsValue(initialValues(latest.data));
+    }
     void qc.invalidateQueries({ queryKey: ["b2b-listing-check", id] });
     setConflict(false);
     setPublishReasons([]);
@@ -238,13 +252,14 @@ export function ListingEditor({ listingId, onClose, onSaved }: { listingId?: str
   const reasons = publishReasons.length ? publishReasons : dirty ? [] : (check.data?.reasons ?? []);
   const canPublish = !isNew && status !== "PUBLISHED" && !dirty && !!check.data?.ok;
   const loading = !!id && !cur;
+  const close = useCloseGuard(dirty, onClose);
 
   return (
     <Drawer
       open
       width={980}
       destroyOnHidden
-      onClose={onClose}
+      onClose={close}
       title={
         isNew ? (
           t("新建展示商品")
@@ -304,9 +319,11 @@ export function ListingEditor({ listingId, onClose, onSaved }: { listingId?: str
         />
       )}
       {status === "UNPUBLISHED" && cur?.unpublishReason && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message={t("下架原因：{{reason}}", { reason: cur.unpublishReason })} />}
+      {listing.isError && !cur && <LoadError error={listing.error} onRetry={() => void listing.refetch()} />}
+      {check.isError && !isNew && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message={t("发布判定加载失败，暂时不能发布")} action={<Button size="small" onClick={() => void check.refetch()}>{t("重试")}</Button>} />}
       {!loading && (
         <Form<FormValues>
-          key={`${id ?? "new"}-${formKey}-${cur ? "loaded" : ""}`}
+          key={`${id ?? "new"}-${formKey}`}
           form={form}
           layout="vertical"
           initialValues={initialValues(cur)}

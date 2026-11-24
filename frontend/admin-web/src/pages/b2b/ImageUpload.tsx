@@ -4,11 +4,21 @@ import { useRef, useState } from "react";
 import { t } from "../../i18n";
 import { b2bApi, type UploadTicket } from "./b2bApi";
 
+const MAX_BYTES = 10 * 1024 * 1024;
+const TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+/** 上传失败的本地化文案（可直接展示）。 */
+export class UploadError extends Error {}
+
 /** 浏览器直传：后端签发预签名 PUT 地址，传完返回对象 key（展示图只收公开前缀下的 jpg / png / webp）。 */
 export async function uploadImage(file: File): Promise<UploadTicket> {
+  if (!TYPES.includes(file.type)) throw new UploadError(t("图片只能是 jpg、png 或 webp"));
+  if (file.size > MAX_BYTES) throw new UploadError(t("图片不能超过 10 MB"));
   const ticket = await b2bApi.upload(file);
-  const res = await fetch(ticket.putUrl!, { method: "PUT", headers: { "Content-Type": ticket.contentType! }, body: file });
-  if (!res.ok) throw new Error(`upload failed: ${res.status}`);
+  const res = await fetch(ticket.putUrl!, { method: "PUT", headers: { "Content-Type": ticket.contentType! }, body: file }).catch(() => {
+    throw new UploadError(t("上传到存储失败，请检查网络后重试"));
+  });
+  if (!res.ok) throw new UploadError(t("上传到存储失败（{{status}}），请重试", { status: res.status }));
   return ticket;
 }
 
@@ -23,7 +33,7 @@ export function UploadButton({ label, disabled, onUploaded }: { label: string; d
       onUploaded(await uploadImage(file));
       message.success(t("已上传"));
     } catch (e) {
-      message.error(errorMessage(e, t("上传失败")));
+      message.error(e instanceof UploadError ? e.message : errorMessage(e, t("上传失败")));
     } finally {
       setBusy(false);
     }

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { label } from "../../dict";
 import { t } from "../../i18n";
 import { ListingEditor } from "./ListingEditor";
+import { LoadError } from "./LoadError";
 import { LISTING_STATUS, LISTING_STATUS_COLOR, b2bApi, time, type B2bListing } from "./b2bApi";
 
 const SIZE = 20;
@@ -75,6 +76,7 @@ export function ListingsPage() {
           }}
         />
       </Space>
+      {list.isError && <LoadError error={list.error} onRetry={() => void list.refetch()} />}
       <Table<B2bListing>
         rowKey="id"
         size="small"

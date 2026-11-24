@@ -159,7 +159,6 @@
   "从产品库选款": "Pick from product library",
   "你只有查看权限，编辑知识库需要 b2b:kb": "You have view access only. Editing the knowledge base needs b2b:kb.",
   "你的输入还在页面上，没有丢。可以先把需要的内容复制出来，再载入最新版本。": "Your input is still on the page. Copy what you need first, then load the latest version.",
-  "你的输入还在页面上；关闭抽屉重新打开即载入最新版本。": "Your input is still on the page. Close and reopen the drawer to load the latest version.",
   "保存修改": "Save changes",
   "值需要中英文都填": "The value needs both Chinese and English",
   "停用后站点下次发布撤下这个类目；仍有已发布商品时会被拒绝。": "Disabling removes this category from the site on the next publish; it is refused while published listings remain.",
@@ -292,5 +291,18 @@
   "（已停用）": " (disabled)",
   "，发布于 {{time}}": ", published at {{time}}",
   "失败": "Failed",
-  "{{reason}}；不会自动重试，处理原因或修改内容后再发布。": "{{reason}}. It will not be retried automatically; fix the cause or edit the content, then publish again."
+  "{{reason}}；不会自动重试，处理原因或修改内容后再发布。": "{{reason}}. It will not be retried automatically; fix the cause or edit the content, then publish again.",
+  "上传到存储失败（{{status}}），请重试": "Upload to storage failed ({{status}}). Please try again.",
+  "上传到存储失败，请检查网络后重试": "Upload to storage failed. Check your network and try again.",
+  "关闭后已输入的内容会丢失。": "Closing will discard what you typed.",
+  "加载更多": "Load more",
+  "加载最新（丢弃我的修改）": "Load latest (discard my changes)",
+  "发布判定加载失败，暂时不能发布": "Could not load the publish check, so publishing is unavailable for now",
+  "图片不能超过 10 MB": "The image must be 10 MB or smaller",
+  "图片只能是 jpg、png 或 webp": "Only jpg, png or webp images are accepted",
+  "放弃修改": "Discard changes",
+  "有未保存的修改，先保存才能发布": "You have unsaved changes. Save before publishing.",
+  "有未保存的修改，确定放弃？": "You have unsaved changes. Discard them?",
+  "继续编辑": "Keep editing",
+  "网络或服务异常，请重试": "Network or service error. Please try again."
 }

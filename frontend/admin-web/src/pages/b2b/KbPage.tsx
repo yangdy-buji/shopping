@@ -5,7 +5,9 @@ import { useState } from "react";
 import { label } from "../../dict";
 import { t } from "../../i18n";
 import { BilingualInput, biMax } from "./BilingualInput";
-import { KB_CATEGORY, LIMITS, b2bApi, bi, isConflict, reasonsOf, time, useB2bPerms, type B2bKbArticle, type KbCategory } from "./b2bApi";
+import { LoadError } from "./LoadError";
+import { useCloseGuard } from "./useCloseGuard";
+import { KB_CATEGORY, LIMITS, b2bApi, bi, isConflict, reasonsOf, useAttempt, time, useB2bPerms, type B2bKbArticle, type KbCategory } from "./b2bApi";
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const CATEGORY_OPTIONS = Object.entries(KB_CATEGORY).map(([value, l]) => ({ value, label: l }));
@@ -28,16 +30,20 @@ function KbDrawer({ id, canWrite, onClose }: { id?: string; canWrite: boolean; o
   const [articleId, setArticleId] = useState(id);
   const [busy, setBusy] = useState(false);
   const [reasons, setReasons] = useState<{ key: string; text: string }[]>([]);
-  const q = useQuery({ queryKey: ["b2b-kb-article", articleId], queryFn: () => b2bApi.kbGet(articleId!), enabled: !!articleId });
+  const [dirty, setDirty] = useState(false);
+  const attempt = useAttempt();
+  // 表单只用新鲜载入的数据做初值（不用缓存）；之后后台刷新不替换表单里的输入
+  const q = useQuery({ queryKey: ["b2b-kb-article", articleId], queryFn: () => b2bApi.kbGet(articleId!), enabled: !!articleId, staleTime: 0, gcTime: 0 });
   const a = q.data;
-  const loading = !!articleId && !a;
+  const loading = !!articleId && !(a && q.isFetchedAfterMount) && !q.isError;
+  const close = useCloseGuard(dirty, onClose);
   const start = a?.latest ?? a?.published;
 
-  const run = async (fn: () => Promise<B2bKbArticle | unknown>, ok: string) => {
+  const run = async (scope: string, payload: unknown, fn: (key: string) => Promise<B2bKbArticle | unknown>, ok: string) => {
     setBusy(true);
     setReasons([]);
     try {
-      const r = await fn();
+      const r = await attempt(scope, payload, fn);
       message.success(ok);
       void qc.invalidateQueries({ queryKey: ["b2b-kb"] });
       await qc.invalidateQueries({ queryKey: ["b2b-kb-article"] });
@@ -55,7 +61,13 @@ function KbDrawer({ id, canWrite, onClose }: { id?: string; canWrite: boolean; o
     const v = await form.validateFields().catch(() => undefined);
     if (!v) return;
     const body = { code: v.code.trim(), category: v.category, sort: v.sort ?? 0, title: v.title, body: v.body };
-    const r = (await run(() => (articleId ? b2bApi.kbSave(articleId, body) : b2bApi.kbCreate(body)), t("草稿已保存；发布前站点看不到"))) as B2bKbArticle | undefined;
+    const r = (await run(
+      articleId ? `save-${articleId}` : "create",
+      body,
+      (key) => (articleId ? b2bApi.kbSave(articleId, body, key) : b2bApi.kbCreate(body, key)),
+      t("草稿已保存；发布前站点看不到"),
+    )) as B2bKbArticle | undefined;
+    if (r) setDirty(false);
     if (r?.id && !articleId) setArticleId(r.id);
   };
 
@@ -64,7 +76,7 @@ function KbDrawer({ id, canWrite, onClose }: { id?: string; canWrite: boolean; o
       open
       width={820}
       destroyOnHidden
-      onClose={onClose}
+      onClose={close}
       title={a ? `${a.code}` : t("新建文章")}
       footer={
         canWrite && (
@@ -72,9 +84,10 @@ function KbDrawer({ id, canWrite, onClose }: { id?: string; canWrite: boolean; o
             <Button loading={busy} disabled={loading} onClick={save}>
               {t("保存草稿")}
             </Button>
-            <Button type="primary" loading={busy} disabled={!hasDraft(a)} onClick={() => run(() => b2bApi.kbPublish(articleId!), t("已发布；站点按发布页的计划更新"))}>
+            <Button type="primary" loading={busy} disabled={!hasDraft(a) || dirty} onClick={() => run(`publish-${articleId}`, null, (key) => b2bApi.kbPublish(articleId!, key), t("已发布；站点按发布页的计划更新"))}>
               {t("发布草稿")}
             </Button>
+            {dirty && <Typography.Text type="secondary">{t("有未保存的修改，先保存才能发布")}</Typography.Text>}
             {a && (
               <Space>
                 <Switch
@@ -82,7 +95,7 @@ function KbDrawer({ id, canWrite, onClose }: { id?: string; canWrite: boolean; o
                   aria-label={t("启用文章")}
                   checkedChildren={t("启用")}
                   unCheckedChildren={t("停用")}
-                  onChange={(on) => void run(() => b2bApi.kbEnabled(a.id!, on), on ? t("已启用") : t("已停用"))}
+                  onChange={(on) => void run(`enabled-${a.id}`, { on }, (key) => b2bApi.kbEnabled(a.id!, on, key), on ? t("已启用") : t("已停用"))}
                 />
               </Space>
             )}
@@ -90,6 +103,7 @@ function KbDrawer({ id, canWrite, onClose }: { id?: string; canWrite: boolean; o
         )
       }
     >
+      {q.isError && !a && <LoadError error={q.error} onRetry={() => void q.refetch()} />}
       {!canWrite && <Alert type="info" showIcon style={{ marginBottom: 16 }} message={t("你只有查看权限，编辑知识库需要 b2b:kb")} />}
       {reasons.length > 0 && (
         <Alert
@@ -121,6 +135,7 @@ function KbDrawer({ id, canWrite, onClose }: { id?: string; canWrite: boolean; o
           form={form}
           layout="vertical"
           disabled={!canWrite}
+          onValuesChange={() => setDirty(true)}
           initialValues={{ code: a?.code, category: a?.category ?? "FAQ", sort: a?.sort ?? 0, title: bi(start?.title), body: bi(start?.body) }}
         >
           <Space wrap align="start" size="large">
@@ -172,6 +187,7 @@ export function KbPage() {
       <Space style={{ marginBottom: 12 }}>
         <Select allowClear aria-label={t("分类")} placeholder={t("分类")} style={{ width: 180 }} value={category} options={CATEGORY_OPTIONS} onChange={setCategory} />
       </Space>
+      {q.isError && <LoadError error={q.error} onRetry={() => void q.refetch()} />}
       <Table<B2bKbArticle>
         rowKey="id"
         size="small"

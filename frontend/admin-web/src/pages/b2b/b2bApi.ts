@@ -1,4 +1,5 @@
 import { type AdminComponents, ApiError, newIdempotencyKey, request } from "@yuanyuan/api-client";
+import { useCallback, useRef } from "react";
 import { label } from "../../dict";
 import { t } from "../../i18n";
 import { hasPermission } from "../../menu";
@@ -53,8 +54,32 @@ export const LIMITS = {
 const base = "/api/admin/v1/b2b";
 const qs = (p: Record<string, string | number | undefined>) =>
   new URLSearchParams(Object.entries(p).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)])).toString();
-const post = <T>(path: string, body?: unknown) => request<T>(path, { method: "POST", body, idempotencyKey: newIdempotencyKey() });
-const put = <T>(path: string, body?: unknown) => request<T>(path, { method: "PUT", body, idempotencyKey: newIdempotencyKey() });
+const post = <T>(path: string, body?: unknown, key?: string) => request<T>(path, { method: "POST", body, idempotencyKey: key ?? newIdempotencyKey() });
+const put = <T>(path: string, body?: unknown, key?: string) => request<T>(path, { method: "PUT", body, idempotencyKey: key ?? newIdempotencyKey() });
+
+/**
+ * 幂等键按“提交尝试”管理：同一操作（scope）同一内容重试时沿用同一个键（超时、5xx、断网后用户再点一次，不会重复生效）；
+ * 成功或确定的 4xx 之后下一次提交换新键；内容变了也换新键。
+ */
+export function useAttempt() {
+  const ref = useRef(new Map<string, { sig: string; key: string }>());
+  return useCallback(async <T>(scope: string, payload: unknown, fn: (key: string) => Promise<T>): Promise<T> => {
+    const sig = JSON.stringify(payload ?? null);
+    let cur = ref.current.get(scope);
+    if (!cur || cur.sig !== sig) {
+      cur = { sig, key: newIdempotencyKey() };
+      ref.current.set(scope, cur);
+    }
+    try {
+      const r = await fn(cur.key);
+      ref.current.delete(scope);
+      return r;
+    } catch (e) {
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429) ref.current.delete(scope);
+      throw e;
+    }
+  }, []);
+}
 
 export interface ListingPage {
   items?: B2bListing[];
@@ -64,33 +89,33 @@ export interface ListingPage {
 /** B2B 后台接口（权限：展示内容与类目 b2b:listing，知识库 b2b:kb，站点发布 b2b:publish）。 */
 export const b2bApi = {
   categories: () => request<B2bCategory[]>(`${base}/categories`),
-  createCategory: (body: B2bCategorySave) => post<B2bCategory>(`${base}/categories`, body),
-  updateCategory: (id: string, body: B2bCategorySave) => put<B2bCategory>(`${base}/categories/${id}`, body),
-  setCategoryEnabled: (id: string, enabled: boolean, version: number) => post<B2bCategory>(`${base}/categories/${id}/enabled`, { enabled, version }),
+  createCategory: (body: B2bCategorySave, key?: string) => post<B2bCategory>(`${base}/categories`, body, key),
+  updateCategory: (id: string, body: B2bCategorySave, key?: string) => put<B2bCategory>(`${base}/categories/${id}`, body, key),
+  setCategoryEnabled: (id: string, enabled: boolean, version: number, key?: string) => post<B2bCategory>(`${base}/categories/${id}/enabled`, { enabled, version }, key),
 
   listings: (p: { categoryId?: string; status?: string; keyword?: string; page: number; size: number }) => request<ListingPage>(`${base}/listings?${qs(p)}`),
   listing: (id: string) => request<B2bListing>(`${base}/listings/${id}`),
   check: (id: string) => request<B2bListingCheck>(`${base}/listings/${id}/check`),
-  createListing: (body: B2bListingSave) => post<B2bListing>(`${base}/listings`, body),
-  createWithProduct: (body: { requestId: string; backendCategoryId: string; productTitleEn: string; listing: B2bListingSave }) =>
-    post<B2bListing>(`${base}/listings/with-product`, body),
-  updateListing: (id: string, body: B2bListingSave) => put<B2bListing>(`${base}/listings/${id}`, body),
-  publishListing: (id: string, version: number) => post<B2bListing>(`${base}/listings/${id}/publish`, { version }),
-  unpublishListing: (id: string, version: number, reason: string) => post<B2bListing>(`${base}/listings/${id}/unpublish`, { version, reason }),
+  createListing: (body: B2bListingSave, key?: string) => post<B2bListing>(`${base}/listings`, body, key),
+  createWithProduct: (body: { requestId: string; backendCategoryId: string; productTitleEn: string; listing: B2bListingSave }, key?: string) =>
+    post<B2bListing>(`${base}/listings/with-product`, body, key),
+  updateListing: (id: string, body: B2bListingSave, key?: string) => put<B2bListing>(`${base}/listings/${id}`, body, key),
+  publishListing: (id: string, version: number, key?: string) => post<B2bListing>(`${base}/listings/${id}/publish`, { version }, key),
+  unpublishListing: (id: string, version: number, reason: string, key?: string) => post<B2bListing>(`${base}/listings/${id}/unpublish`, { version, reason }, key),
   upload: (file: { name: string; type: string; size: number }) =>
     request<UploadTicket>(`${base}/media/uploads`, { method: "POST", body: { fileName: file.name, contentType: file.type, sizeBytes: file.size } }),
 
   kbList: (category?: string) => request<B2bKbArticle[]>(`${base}/kb?${qs({ category })}`),
   kbGet: (id: string) => request<B2bKbArticle>(`${base}/kb/${id}`),
-  kbCreate: (body: B2bKbSave) => post<B2bKbArticle>(`${base}/kb`, body),
-  kbSave: (id: string, body: B2bKbSave) => put<B2bKbArticle>(`${base}/kb/${id}`, body),
-  kbPublish: (id: string) => post<B2bKbArticle>(`${base}/kb/${id}/publish`),
-  kbEnabled: (id: string, enabled: boolean) => post<B2bKbArticle>(`${base}/kb/${id}/enabled`, { enabled }),
+  kbCreate: (body: B2bKbSave, key?: string) => post<B2bKbArticle>(`${base}/kb`, body, key),
+  kbSave: (id: string, body: B2bKbSave, key?: string) => put<B2bKbArticle>(`${base}/kb/${id}`, body, key),
+  kbPublish: (id: string, key?: string) => post<B2bKbArticle>(`${base}/kb/${id}/publish`, undefined, key),
+  kbEnabled: (id: string, enabled: boolean, key?: string) => post<B2bKbArticle>(`${base}/kb/${id}/enabled`, { enabled }, key),
 
   publishStatus: () => request<B2bPublishStatus>(`${base}/publish/status`),
   publishRuns: (page = 1, size = 20) => request<{ items?: B2bPublishRun[]; total?: number }>(`${base}/publish/runs?${qs({ page, size })}`),
-  publishSite: () => post<{ runId?: string }>(`${base}/publish`),
-  rollback: (catalogVersion: string) => post<{ runId?: string }>(`${base}/publish/rollback`, { catalogVersion }),
+  publishSite: (key?: string) => post<{ runId?: string }>(`${base}/publish`, undefined, key),
+  rollback: (catalogVersion: string, key?: string) => post<{ runId?: string }>(`${base}/publish/rollback`, { catalogVersion }, key),
 };
 
 /** 产品库（选款）：只有 product:offer / product:review 能搜；没有时前端不显示选款，只能同一表单新建。 */
@@ -159,6 +184,8 @@ export const FAIL_CODE: Record<string, string> = {
 };
 
 export const time = (v?: string | null) => (v ? new Date(v).toLocaleString("zh-CN") : "—");
+
+export const CONFLICT_TEXT = () => t("内容已被他人修改，刷新后重试");
 
 /** 乐观锁冲突（别人先改了）。 */
 export const isConflict = (e: unknown) => e instanceof ApiError && e.code === "B2B_CONFLICT";
