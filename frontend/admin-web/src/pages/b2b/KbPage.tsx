@@ -7,7 +7,7 @@ import { t } from "../../i18n";
 import { BilingualInput, biMax } from "./BilingualInput";
 import { LoadError } from "./LoadError";
 import { useCloseGuard } from "./useCloseGuard";
-import { KB_CATEGORY, LIMITS, b2bApi, bi, isConflict, reasonsOf, useAttempt, time, useB2bPerms, type B2bKbArticle, type KbCategory } from "./b2bApi";
+import { KB_CATEGORY, LIMITS, b2bApi, bi, SITE_KB_BLOCKS, isConflict, reasonsOf, siteBlock, useAttempt, time, useB2bPerms, type B2bKbArticle, type KbCategory } from "./b2bApi";
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const CATEGORY_OPTIONS = Object.entries(KB_CATEGORY).map(([value, l]) => ({ value, label: l }));
@@ -24,7 +24,7 @@ interface Values {
 const hasDraft = (a?: B2bKbArticle) => a?.latest?.status === "DRAFT";
 
 function KbDrawer({ id, canWrite, onClose }: { id?: string; canWrite: boolean; onClose: () => void }) {
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const qc = useQueryClient();
   const [form] = Form.useForm<Values>();
   const [articleId, setArticleId] = useState(id);
@@ -71,6 +71,28 @@ function KbDrawer({ id, canWrite, onClose }: { id?: string; canWrite: boolean; o
     if (r?.id && !articleId) setArticleId(r.id);
   };
 
+  const setEnabled = (on: boolean) => run(`enabled-${articleId}`, { on }, (key) => b2bApi.kbEnabled(articleId!, on, key), on ? t("已启用") : t("已停用"));
+
+  /** 停用站点占用的文章会让商品页少一个区块，先确认。 */
+  const toggle = (on: boolean) => {
+    const block = a?.code ? SITE_KB_BLOCKS[a.code] : undefined;
+    if (on || !block) {
+      void setEnabled(on);
+      return;
+    }
+    modal.confirm({
+      title: t("停用站点上的内容"),
+      content: t("停用后，商品页不再显示“{{block}}”区块（下次站点发布生效）。确定停用？", { block }),
+      okText: t("确认停用"),
+      okButtonProps: { danger: true },
+      cancelText: t("取消"),
+      onOk: () => setEnabled(on),
+    });
+  };
+
+  const watched = Form.useWatch([], form);
+  const block = siteBlock({ code: a?.code ?? watched?.code?.trim(), category: watched?.category ?? a?.category ?? "FAQ" });
+
   return (
     <Drawer
       open
@@ -95,7 +117,7 @@ function KbDrawer({ id, canWrite, onClose }: { id?: string; canWrite: boolean; o
                   aria-label={t("启用文章")}
                   checkedChildren={t("启用")}
                   unCheckedChildren={t("停用")}
-                  onChange={(on) => void run(`enabled-${a.id}`, { on }, (key) => b2bApi.kbEnabled(a.id!, on, key), on ? t("已启用") : t("已停用"))}
+                  onChange={toggle}
                 />
               </Space>
             )}
@@ -154,6 +176,7 @@ function KbDrawer({ id, canWrite, onClose }: { id?: string; canWrite: boolean; o
               <InputNumber precision={0} />
             </Form.Item>
           </Space>
+          <Typography.Paragraph type={block ? undefined : "secondary"}>{block ? t("发布后显示在站点：{{block}}", { block }) : t("不显示在站点，只供聊天与询盘使用")}</Typography.Paragraph>
           <Form.Item label={t("标题")} name="title" rules={[biMax(LIMITS.kbTitle)]}>
             <BilingualInput label={t("标题")} />
           </Form.Item>
@@ -206,6 +229,7 @@ export function KbPage() {
               </div>
             ),
           },
+          { title: t("站点"), render: (_, r) => (siteBlock(r) ? <Tag color="green">{t("显示在站点")}</Tag> : <Tag>{t("不显示在站点")}</Tag>) },
           { title: t("已发布版本"), render: (_, r) => r.published?.versionNo ?? "—" },
           { title: t("草稿"), render: (_, r) => (hasDraft(r) ? <Tag color="blue">{t("版本")} {r.latest?.versionNo}</Tag> : "—") },
           { title: t("启用"), dataIndex: "enabled", render: (e?: boolean) => (e ? t("启用") : t("停用")) },

@@ -255,6 +255,79 @@ class B2bImportIntegrationTest {
         assertThat(listingExists(s.ref(3))).isTrue();
     }
 
+    /** 站点旧跳转占用的链接名：页面打不开，不导入，其余照常；预演也看得到。 */
+    @Test
+    void slugTakenByALegacyRedirectIsATodo() {
+        Sample s = sample(false);
+        ObjectNode bad = s.tree().deepCopy();
+        ((ObjectNode) bad.get("products").get(1)).put("page", "product-ceramic-mug.html");
+        for (ImportOptions o : List.of(new ImportOptions(true, false), real())) {
+            ImportReport r = importer.importCatalog(s.with(bad), o, OP);
+            assertThat(r.created()).isEqualTo(2);
+            assertThat(r.todos()).anySatisfy(t -> {
+                assertThat(t.refNo()).isEqualTo(s.ref(2));
+                assertThat(t.field()).isEqualTo("slug");
+                assertThat(t.code()).isEqualTo("SLUG_RESERVED");
+                assertThat(t.args()).containsExactly("ceramic-mug");
+            });
+        }
+        assertThat(listingExists(s.ref(2))).isFalse();
+    }
+
+    /** 已有的展示类目没绑定叶子类目：不擅自绑定、也不在别处建产品，新商品进待补；绑定后重跑补上。 */
+    @Test
+    void newProductsOfAnUnboundCategoryAreTodos() {
+        Sample s = sample(false);
+        ObjectNode withoutProducts = s.tree().deepCopy();
+        ((ArrayNode) withoutProducts.get("products")).removeAll();
+        ((ArrayNode) withoutProducts.get("categories").get(0).get("items")).removeAll();
+        importer.importCatalog(s.with(withoutProducts), real(), OP);
+        long catId = b2bCategoryId(s.categorySlug(0));
+        List<Long> bound = categories.get(catId).categoryIds();
+        jdbc.sql("DELETE FROM b2b_category_rel WHERE b2b_category_id = ?")
+                .param(catId)
+                .update();
+        long families = count("product_family");
+        int expected = s.tree().get("categories").get(0).get("items").size();
+        for (ImportOptions o : List.of(new ImportOptions(true, false), real())) {
+            ImportReport r = importer.importCatalog(s.request(), o, OP);
+            assertThat(r.todos().stream().filter(t -> t.code().equals("CATEGORY_NOT_BOUND")))
+                    .hasSize(expected)
+                    .allSatisfy(t -> assertThat(t.field()).isEqualTo("backendCategory"));
+            assertThat(r.created()).isEqualTo(3 - expected);
+        }
+        assertThat(count("product_family")).isEqualTo(families + 3 - expected);
+        jdbc.sql(
+                        "INSERT INTO b2b_category_rel (b2b_category_id, category_id, created_at) VALUES (?, ?, UTC_TIMESTAMP(3))")
+                .params(catId, bound.getFirst())
+                .update();
+        assertThat(importer.importCatalog(s.request(), real(), OP).created()).isEqualTo(expected);
+    }
+
+    /** 类目文字命中违禁词：新类目不建（其下商品跳过），已有的不覆盖、商品照常。 */
+    @Test
+    void blockedCategoryTextIsATodo() {
+        Sample s = sample(false);
+        ObjectNode bad = s.tree().deepCopy();
+        ((ObjectNode) bad.get("categories").get(0)).put("intro_en", "From a trusted supplier");
+        ImportReport dry = importer.importCatalog(s.with(bad), new ImportOptions(true, false), OP);
+        ImportReport r = importer.importCatalog(s.with(bad), real(), OP);
+        for (ImportReport x : List.of(dry, r)) {
+            assertThat(x.todos()).anySatisfy(t -> {
+                assertThat(t.refNo()).isEqualTo(s.categorySlug(0));
+                assertThat(t.code()).isEqualTo("CATEGORY_BLOCKED");
+                assertThat(t.args()).containsExactly("supplier");
+            });
+        }
+        assertThat(r.categories().created()).isEqualTo(1);
+        assertThat(dry.categories().created()).isEqualTo(1);
+        importer.importCatalog(s.request(), real(), OP);
+        ImportReport again = importer.importCatalog(s.with(bad), real(), OP);
+        assertThat(again.categories().updated()).isZero();
+        assertThat(again.todos()).extracting(ImportTodo::code).containsExactly("CATEGORY_BLOCKED");
+        assertThat(again.unchanged()).isEqualTo(3);
+    }
+
     @Test
     void imageKeysOutsidePublicPrefixAreRejected() {
         Sample s = sample(false);

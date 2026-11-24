@@ -182,7 +182,7 @@ shop:
     revalidate-secret: ${BUYER_REVALIDATE_SECRET:}
   b2b:
     # B2B 站点快照发布（设计 22-B2B 贸易站 §4.3；docs/runbook/b2b-site.md）。endpoint 为空 = 没配，后台发布报 B2B_PUBLISH_DISABLED；
-    # 配了 endpoint 而 prefix（staging/、prod/）或密钥为空则启动失败，防止不同环境写到一起
+    # 配了 endpoint 而 prefix（staging/、prod/）或密钥为空、或 SHOP_ENV 不是 prod 却用 prod/ 前缀，则启动失败，防止不同环境写到一起
     site-storage:
       endpoint: ${B2B_SITE_S3_ENDPOINT:}
       region: ${B2B_SITE_S3_REGION:auto}

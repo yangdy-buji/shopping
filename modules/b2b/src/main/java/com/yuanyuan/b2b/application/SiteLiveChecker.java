@@ -33,6 +33,9 @@ class SiteLiveChecker {
     /** 记失败之后还留意它有没有上线的时间。 */
     static final Duration LATE_WATCH = Duration.ofHours(24);
 
+    /** 漂移核对的间隔；刚结束的发布也隔这么久再看（站点边缘可能短暂返回旧文件）。 */
+    static final Duration DRIFT_EVERY = Duration.ofMinutes(10);
+
     private static final Logger log = LoggerFactory.getLogger(SiteLiveChecker.class);
 
     private final PublishRunRepository runs;
@@ -44,6 +47,11 @@ class SiteLiveChecker {
     private final B2bSettings settings;
     private final Clock clock;
     private final TransactionTemplate tx;
+
+    /** 上次漂移核对的时间；已告警的那次漂移（应为|实为），恢复一致清空。都在进程内，重启后同一次漂移会再告警一次。 */
+    LocalDateTime driftCheckedAt;
+
+    String driftAlerted;
 
     SiteLiveChecker(
             PublishRunRepository runs,
@@ -70,7 +78,8 @@ class SiteLiveChecker {
     void runOnce() {
         List<RunRow> candidates = new ArrayList<>(runs.waitingLive());
         runs.latestWritten().filter(this::maybeLate).ifPresent(candidates::add);
-        if (candidates.isEmpty()) {
+        boolean driftDue = driftDue();
+        if (candidates.isEmpty() && !driftDue) {
             return;
         }
         Optional<String> live = buildInfo.catalogVersion();
@@ -83,6 +92,48 @@ class SiteLiveChecker {
                 overdue(r);
             }
         }
+        if (driftDue) {
+            driftCheckedAt = now();
+            live.ifPresent(this::drift);
+        }
+    }
+
+    /** 每 10 分钟一次；发布关着、从没发布过、有进行中或刚结束的发布都不核对。 */
+    private boolean driftDue() {
+        return (driftCheckedAt == null || !driftCheckedAt.plus(DRIFT_EVERY).isAfter(now()))
+                && availability.available()
+                && expected().isPresent();
+    }
+
+    /** 没有进行中的发布时，站点应该是的那条。 */
+    private Optional<RunRow> expected() {
+        return runs.latestWritten()
+                .filter(r -> !r.updatedAt().plus(DRIFT_EVERY).isAfter(now()))
+                .filter(r -> runs.current().isEmpty());
+    }
+
+    /** 站点不是 latest.json 指着的快照（控制台回退、前缀配错、旧构建晚完成、额度用完）：告警一次，不改任何状态。 */
+    private void drift(String live) {
+        // 读站点期间可能开始了新的发布：按此刻的再看
+        RunRow r = expected().orElse(null);
+        if (r == null) {
+            return;
+        }
+        if (live.equals(r.snapshotVersion())) {
+            driftAlerted = null;
+            return;
+        }
+        String key = r.snapshotVersion() + "|" + live;
+        if (!key.equals(driftAlerted)) {
+            driftAlerted = key;
+            log.error("B2B_SITE_DRIFT expected={} live={} run={}", r.snapshotVersion(), printable(live), r.id());
+        }
+    }
+
+    /** 线上版本来自站点响应：只留版本号会有的字符与长度再进日志。 */
+    private static String printable(String version) {
+        String s = version.replaceAll("[^A-Za-z0-9-]", "?");
+        return s.length() > 40 ? s.substring(0, 40) : s;
     }
 
     /** latest.json 还指着它、但已记失败的：到时限才上线，或钩子报错其实触发了。 */

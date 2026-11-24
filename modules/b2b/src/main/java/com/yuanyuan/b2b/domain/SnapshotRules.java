@@ -11,7 +11,8 @@ import java.util.stream.Collectors;
 
 /**
  * JSON Schema 管不到的规则：站点构建会因此失败的，在上传前查掉（对应站点 validateSnapshot）。
- * 站点仓库自己的静态页与 public/_redirects 平台看不到，撞上的仍由站点构建拒绝（表现为等待上线超时）。
+ * 站点旧跳转占用的商品链接名见 {@link ReservedSlugs}；站点其余的静态页与 public/_redirects 平台看不到，快照跳转撞上的仍由站点构建拒绝
+ * （表现为等待上线超时）。
  */
 public final class SnapshotRules {
 
@@ -38,6 +39,9 @@ public final class SnapshotRules {
             }
             if (RESERVED_LISTING_SLUGS.contains(l.slug())) {
                 out.add("listing slug " + l.slug() + " is reserved");
+            }
+            if (ReservedSlugs.redirected(l.slug())) {
+                out.add("listing slug " + l.slug() + " is taken by a legacy redirect of the site");
             }
         }
         redirects(out, s);

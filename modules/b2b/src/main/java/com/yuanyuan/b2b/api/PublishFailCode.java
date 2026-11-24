@@ -46,6 +46,11 @@ public enum PublishFailCode {
         return retryable;
     }
 
+    /** 没有可上站的内容。 */
+    public boolean empty() {
+        return this == EMPTY_CATEGORIES || this == EMPTY_LISTINGS;
+    }
+
     public boolean alerts() {
         return this != SUPERSEDED && this != DISABLED;
     }

@@ -14,21 +14,32 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** 站点桶与站点版本探测的装配。没配端点时发布不可用，不影响启动；配了端点而前缀或密钥为空则启动失败。 */
+/** 站点桶与站点版本探测的装配。没配端点时发布不可用，不影响启动；配了端点而前缀或密钥为空、或非正式环境用了正式前缀，则启动失败。 */
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(SiteStorageProperties.class)
 class B2bStorageConfiguration {
 
+    private static final String PROD_ENV = "prod";
+    private static final String PROD_PREFIX = "prod/";
     private static final Pattern PREFIX = Pattern.compile("[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*/");
 
     @Bean
-    SiteStorage b2bSiteStorage(SiteStorageProperties props, Clock clock) {
-        return create(props, clock);
+    SiteStorage b2bSiteStorage(SiteStorageProperties props, Clock clock, @Value("${shop.env:local}") String env) {
+        return create(props, clock, env);
     }
 
     @Bean
     SiteBuildInfoClient siteBuildInfoClient(@Value("${shop.b2b.site-url:}") String siteUrl) {
         return new SiteBuildInfoClient(siteUrl, Duration.ofSeconds(5));
+    }
+
+    /** 正式前缀只给正式环境（SHOP_ENV=prod）：别的环境误配成 prod/ 会把测试内容发到正式站。 */
+    static SiteStorage create(SiteStorageProperties p, Clock clock, String env) {
+        if (!p.endpoint().isEmpty() && !PROD_ENV.equals(env) && (p.prefix() + "/").startsWith(PROD_PREFIX)) {
+            throw new IllegalStateException("shop.b2b.site-storage.prefix (B2B_SITE_S3_PREFIX) must not be "
+                    + PROD_PREFIX + " unless SHOP_ENV is " + PROD_ENV + " (it is " + env + ")");
+        }
+        return create(p, clock);
     }
 
     static SiteStorage create(SiteStorageProperties p, Clock clock) {

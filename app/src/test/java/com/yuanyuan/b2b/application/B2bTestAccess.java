@@ -1,5 +1,8 @@
 package com.yuanyuan.b2b.application;
 
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.Collection;
 import org.springframework.context.ApplicationContext;
 
 /** 集成测试用：web 角色的测试上下文里没有 worker 的任务，直接推进一轮。 */
@@ -14,6 +17,27 @@ public final class B2bTestAccess {
 
     public static void liveCheckOnce(ApplicationContext ctx) {
         ctx.getBean(SiteLiveChecker.class).runOnce();
+    }
+
+    /** 告警限频与漂移核对的进程内状态清零（测试之间不互相影响）。 */
+    public static void resetWatch(ApplicationContext ctx) {
+        ctx.getBean(SitePublisher.class).unavailableAlertedAt = null;
+        ctx.getBean(SiteLiveChecker.class).driftCheckedAt = null;
+        ctx.getBean(SiteLiveChecker.class).driftAlerted = null;
+    }
+
+    public static void unavailableAlertedAgo(ApplicationContext ctx, int minutes) {
+        ctx.getBean(SitePublisher.class).unavailableAlertedAt =
+                LocalDateTime.now(ZoneOffset.UTC).minusMinutes(minutes);
+    }
+
+    public static void driftCheckDue(ApplicationContext ctx) {
+        ctx.getBean(SiteLiveChecker.class).driftCheckedAt = null;
+    }
+
+    public static void forgetMedia(ApplicationContext ctx, Collection<String> objectKeys) {
+        SiteMediaCache cache = ctx.getBean(SiteMediaCache.class);
+        objectKeys.forEach(cache::forget);
     }
 
     /** 快照内容（按契约校验通过才返回规范化哈希）。 */

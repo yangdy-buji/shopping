@@ -20,11 +20,14 @@
 - 发布与“改已发布的内容”：先锁行、写好关联行，再在新事务里读最新已提交的产品状态；封禁监听在封禁提交后反查关联行（FOR SHARE，等未提交的）并锁展示内容行，所以任何先后都会下架。不要把状态读取挪到写关联行之前。
 - 已发布的内容保存后仍须满足发布条件，否则整个保存拒绝；草稿保存不标记待发布。
 - `createWithProduct` 以 `b2b_listing.request_id` 幂等；建款、产品、标签 `plat.b2b`、展示草稿同一事务，不建 offer。只给 B2B 用的款（带标签、无 offer）零售商品页 404（b2b-#4，判定在 product `getFamilyDetail`）。
+- `createWithProduct` 的产品库类目须在所选展示类目绑定的叶子里（锁类目行后 `relsOfCurrent` 当前读，`B2B_CATEGORY_NOT_BOUND`；同一 requestId 的重放先返回）。导入时已有类目没绑定的，新商品进待补，不擅自绑定。
+- 类目没有单独的发布，保存后直接上站：名称、简介、封面替代文本在保存与启用时过违禁词（`CategoryRules.blockedHits`，`B2B_CONTENT_BLOCKED`）。
 - 展示图只收 `ObjectStorage.PUBLIC_PREFIXES` 下的 jpg / jpeg / png / webp key，1–8 张；slug 最长 80（快照契约）。
 - 类目“完整”= 名称、简介、封面替代文本双语且封面 key 有效（`CategoryRules`、`MediaKeys`，与展示图同一规则）。不完整的类目可以保存，但不能发布进去；启用且有已发布内容的类目不能改成不完整（`B2B_CATEGORY_IN_USE`，类目行锁内判）。T5 快照略过不完整或停用的类目。
 - 连接数：`check` / `publish` / 改已发布的内容在本事务之外另开新事务读产品状态，每次同时占 2 个数据库连接；不要在列表页逐行调用 `check`，也不要在同一外层事务里建产品又发布（新事务看不到未提交的产品）。
 - `SitePublishJob` 构建期间反复上报心跳（首次发布传图可能超过三个周期）；`JobRound.take` 本就允许同一轮多次上报，不影响运行结果统计。
 - 站点契约归站点仓库（`~/works/voyageseek/contract/`）：`resources/b2b/snapshot.schema.json` 与测试向量是原样拷贝，改契约先改站点再 `cp` 过来。规范化 JSON 手写，不用 Jackson 输出（键序与控制字符转义都不同）；`SnapshotJsonTest` 用契约向量守。
+- `resources/b2b/reserved-slugs.json` 同样是站点仓库 `contract/` 的原样拷贝（站点旧跳转占用的商品链接名，`domain.ReservedSlugs`；`ReservedSlugsTest` 钉住哈希，更新时 `cp` 并改哈希）。占用的在保存、同时建产品（`B2B_SLUG_RESERVED`）、发布判定（`slugReserved`）、导入（待补 `SLUG_RESERVED`）、`SnapshotRules` 都拒绝。
 - 快照只含：启用且完整的类目、其下已发布且产品都查得到、没有封禁的商品（停产的保留）、启用且有已发布版本的知识库、`b2b_redirect`。空类目或空商品直接失败。先校验后上传，`latest.json` 最后写；图片按字节 sha256 命名、按内容识别类型。
 - 同一时刻最多一条 BUILDING（建记录前锁 `b2b_publish_request` 行）；加锁顺序再往后是发布记录行。等待上线时可以再发，新的写完 `latest.json` 后旧的 WAITING_LIVE 记 FAILED（SUPERSEDED，不告警）。
 - `dirty` 用 `generation` 比较并清除：`markDirty` 同事务加一，构建在同一快照里先读它，成功后计数没变才清，期间的修改不丢；失败不清。
@@ -37,10 +40,12 @@
 - 封禁不漏的四道（都在 `SiteBlockGuard`）：产品集先于 latest 落库；切换后、触发构建前 `recheck`（重试与恢复也先核对；数据库一时出错就不触发构建，当作钩子没成再来）；切换过 latest 的记录以失败告终（钩子放弃、`fail()`、NOT_LIVE）时在**同一事务**里 `forceIfBlockedOnSite`——回滚或“内容相同跳过”可能已清掉强制标记而站点还是旧快照；内容没变跳过时产品并进已发出去的那条。`forceIfBlockedOnSite` 见已有强制标记就不再加计数，否则失败退避失效。开关关闭或没配好时强制发布也不跑。
 - 回滚：只回到曾上线过的快照；按目标快照自己的产品集核对（封禁、查不到、空集都拒绝；V202612229443 之前发布的快照没有产品集，不能回滚到）。执行那一刻之前的修改算积压，`latest` 切换即清；站点停在旧快照，自动发布算出的内容等于回滚时的 `db_sha256` 就跳过（知识库草稿、停用的类目这类不上站的修改）；哈希在切换之后才算、算不出不影响回滚：内容本身发不出去（空目录、缺图、坏图）记全零，之后修好的照发；恢复时库里没再改过就补记；仍为空的，自动发布记 SKIPPED（`ROLLED_BACK_HASH_UNKNOWN`）保持回滚，但待发布标记留着、告警一次、`status.rolledBackHashUnknown` 可见，等人工发布，直到会影响站点的修改、强制发布或手动发布。`status.rolledBack` = latest 指着回滚记录，给页面显示。
 - 上线超时从 `waiting_at` 算，第一次超时补触发一次构建（`rehooked`）；记失败后只要 latest 还指着它，24 小时内上线仍改 LIVE。
+- 回滚补哈希：`Work.after` 在失败落库、告警之后才跑（冷缓存要下载全部图片）；恢复时补哈希另给 8 分钟时限；自动发布先看“与 latest 指着的快照相同”再看 `keepsRollback`，相同时以它为回滚基准。
+- 看护：发布不可用而召回等着或已切换的记录卡着 → `B2B_SITE_PUBLISH_UNAVAILABLE`（进程内限频 10 分钟，从没发布过不告警）；`SiteLiveChecker` 每 10 分钟漂移核对 → `B2B_SITE_DRIFT`（同一次漂移一次，不改状态）。两条各有 Loki 规则，限频窗口与规则窗口一起改。从没写过 latest 的站点 EMPTY_* 记 SKIPPED 带原因、不告警、标记留着。
 - 图片哈希缓存（`SiteMediaCache`，worker 内存、最多 5000）：公开前缀的 key 内容寻址，或上传签名 10 分钟内可被覆盖写；隔 30 分钟第二次看到没变才不再读。新增会覆盖写公开 key 的地方要重新考虑它。
 - R2 写入、部署钩子、站点探测都不在数据库事务里；`SiteStorageException`、失败原因、日志不含端点、密钥、钩子地址。web 角色只判断可用，不做外部 IO。
 - 待办 `B2B_LISTING_PRODUCT_RETIRED`：已发布内容里有停产产品（不自动下架）。
-- 配置 `shop.b2b.site-storage.*`（B2B_SITE_S3_*）、`shop.b2b.site-url`（B2B_SITE_URL）：没配端点发布不可用；配了端点而前缀或密钥为空启动失败。运行手册 `docs/runbook/b2b-site.md`。
+- 配置 `shop.b2b.site-storage.*`（B2B_SITE_S3_*）、`shop.b2b.site-url`（B2B_SITE_URL）：没配端点发布不可用；配了端点而前缀或密钥为空、或 `SHOP_ENV` 不是 prod 而前缀是 `prod/`，启动失败。正式用单独的桶 `voyageseek-site-prod`。运行手册 `docs/runbook/b2b-site.md`。
 - 功能开关 `b2b.site-publish` 默认关；sys_config：`b2b.publish.debounce-seconds`（300）、`b2b.publish.live-timeout-seconds`（900）、`b2b.listing.blocked-terms`（换行分隔的违禁词）。
 - 权限：`b2b:listing`、`b2b:publish`（敏感）、`b2b:kb`；预置角色 32「B2B 业务员」（listing）、33「B2B 主管」（listing、publish、kb）；审计前缀 `b2b:` 留存 1 年。
 - 商品标签 `plat.b2b`（ext_definition，targets PRODUCT，买家不可见）。AI 绑定在 `biz.identities."[2b]"`（provider claude、connection anthropic-main）。

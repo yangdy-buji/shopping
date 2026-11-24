@@ -1090,3 +1090,58 @@ groups:
         annotations:
           summary: '10 分钟内 {{ .Values.A.Value }} 次 B2B 站点发布失败，线上可能仍是上一版；先看有没有封禁的产品等着下架（召回没生效）'
           runbook_url: docs/runbook/b2b-site.md#发布失败
+      # worker 限频 10 分钟打一次：窗口取 15 分钟，持续期间不会反复恢复再触发
+      - uid: shop-b2b-site-publish-unavailable
+        title: B2B 站点发布不可用而召回待下架
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: loki
+            model:
+              refId: A
+              instant: true
+              queryType: instant
+              expr: 'sum(count_over_time({service="worker"} |= "B2B_SITE_PUBLISH_UNAVAILABLE" [15m]))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: 'B2B 站点发布不可用（开关关闭或存储 / 钩子没配好），而有封禁产品等着从站点撤下，或有已切换的发布卡着：召回没有生效'
+          runbook_url: docs/runbook/b2b-site.md#开关关闭时召回不生效
+      - uid: shop-b2b-site-drift
+        title: B2B 站点与最近发布的版本不一致
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: loki
+            model:
+              refId: A
+              instant: true
+              queryType: instant
+              expr: 'sum(count_over_time({service="worker"} |= "B2B_SITE_DRIFT" [10m]))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: 'B2B 站点显示的不是最近发布的快照，且没有进行中的发布（控制台回退、前缀配错、旧构建晚完成或构建额度用完）；先看有没有召回的商品回到线上'
+          runbook_url: docs/runbook/b2b-site.md#站点漂移

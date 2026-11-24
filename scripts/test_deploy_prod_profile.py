@@ -206,6 +206,8 @@ class B2bEnvFileTest(unittest.TestCase):
 
     def test_b2b_values(self):
         self.assertEqual(self.b2b["B2B_SITE_S3_PREFIX"], "prod/")
+        # 正式用单独的桶（R2 令牌是桶级的）：staging 的读写令牌写不到正式内容
+        self.assertEqual(self.b2b["B2B_SITE_S3_BUCKET"], "voyageseek-site-prod")
         self.assertEqual(self.b2b["B2B_SITE_URL"], "https://voyageseekllc.com")
         self.assertEqual(self.b2b["ADDRESS_VERIFIER"], "stub")
         self.assertEqual(self.b2b["STRIPE_API_KEY"], "")

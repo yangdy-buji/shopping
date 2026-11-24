@@ -194,6 +194,35 @@ class B2bListingIntegrationTest {
         assertThat(listings.get(id).slug()).isEqualTo(slug);
     }
 
+    /** 站点旧跳转占用的链接名：建、改名、同时建产品都拒绝，页面永远会被 301 到别处。 */
+    @Test
+    void slugTakenByALegacyRedirectIsRejected() {
+        Ref p = newProduct();
+        assertThatThrownBy(() -> listings.save(draft(p, ref(), "ceramic-mug")))
+                .satisfies(e -> assertCode(e, B2bError.B2B_SLUG_RESERVED));
+        String ref = ref();
+        long id = listings.save(draft(p, ref, slug()));
+        assertThatThrownBy(() -> listings.save(
+                        command(id, 0, p, ref, "soy-wax-candle", b2bCategory, fullContent("Pin"), images(1))))
+                .satisfies(e -> assertCode(e, B2bError.B2B_SLUG_RESERVED));
+        long families = count("product_family");
+        assertThatThrownBy(() -> listings.createWithProduct(
+                        withProduct(UUID.randomUUID().toString(), ref(), "custom-canvas-tote")))
+                .satisfies(e -> assertCode(e, B2bError.B2B_SLUG_RESERVED));
+        assertThat(count("product_family")).isEqualTo(families);
+        // 早先存下的草稿：发布判定拦下（展示与执行同一处），改名后可以发布
+        jdbc.sql("UPDATE b2b_listing SET slug = 'stoneware-mug' WHERE id = ?")
+                .param(id)
+                .update();
+        assertThat(listings.check(id).reasonKeys()).containsExactly("B2B_LISTING_NOT_PUBLISHABLE.slugReserved");
+        assertThatThrownBy(() -> listings.publish(id, 0, OP)).satisfies(e -> {
+            assertCode(e, B2bError.B2B_LISTING_NOT_PUBLISHABLE);
+            assertThat(reasons(e)).containsExactly("B2B_LISTING_NOT_PUBLISHABLE.slugReserved");
+        });
+        listings.save(command(id, 0, p, ref, slug(), b2bCategory, fullContent("Pin"), images(1)));
+        listings.publish(id, 1, OP);
+    }
+
     /** 快照契约拒绝的输入在保存时就拦下（slug 80、参考编号、起订量、图片 key 只能是公开前缀下的图片）。 */
     @Test
     void invalidInputRejected() {
@@ -633,6 +662,42 @@ class B2bListingIntegrationTest {
                 .isPositive();
     }
 
+    /** 产品只能建在所选展示类目绑定的叶子类目下（后台限制之外，服务端再查一次）。 */
+    @Test
+    void createWithProductOnlyUnderABoundLeaf() {
+        long other = backendCategory(0, "B2B unbound leaf " + uid());
+        long families = count("product_family");
+        for (long backend : new long[] {other, 999_999_999L}) {
+            assertThatThrownBy(() -> listings.createWithProduct(
+                            withProduct(UUID.randomUUID().toString(), b2bCategory, backend)))
+                    .satisfies(e -> assertCode(e, B2bError.B2B_CATEGORY_NOT_BOUND));
+        }
+        long unbound = coverlessCategory();
+        assertThatThrownBy(() ->
+                        listings.createWithProduct(withProduct(UUID.randomUUID().toString(), unbound, leaf)))
+                .satisfies(e -> assertCode(e, B2bError.B2B_CATEGORY_NOT_BOUND));
+        assertThat(count("product_family")).isEqualTo(families);
+        // 绑定好就可以；已经成功的请求重放不受后来的绑定影响
+        categories.save(coverEdit(b2bCategory, categoryVersion(b2bCategory), COVER, List.of(leaf, other)));
+        CreateListingWithProductCommand ok = withProduct(UUID.randomUUID().toString(), b2bCategory, other);
+        long id = listings.createWithProduct(ok);
+        assertThat(catalog.getProduct(listings.get(id).productIds().getFirst()).categoryId())
+                .isEqualTo(other);
+        categories.save(coverEdit(b2bCategory, categoryVersion(b2bCategory), COVER, List.of(leaf)));
+        assertThat(listings.createWithProduct(ok)).isEqualTo(id);
+    }
+
+    /** 外层事务的快照早于解绑：按最新的绑定判定。 */
+    @Test
+    void boundLeafIsReadAfterTheLock() {
+        long cat = newB2bCategory();
+        assertThatThrownBy(() -> inStaleSnapshot(
+                        () -> categories.save(coverEdit(cat, 0, COVER, List.of())),
+                        () -> listings.createWithProduct(
+                                withProduct(UUID.randomUUID().toString(), cat, leaf))))
+                .satisfies(e -> assertCode(e, B2bError.B2B_CATEGORY_NOT_BOUND));
+    }
+
     @Test
     void createWithProductTwiceSameRequestCreatesOne() throws Exception {
         String requestId = UUID.randomUUID().toString();
@@ -976,6 +1041,34 @@ class B2bListingIntegrationTest {
                         null, null, 0, null, ref, slug, b2bCategory, 1, fullContent("Pin"), images(1), OP));
     }
 
+    CreateListingWithProductCommand withProduct(String requestId, long displayCategory, long backendCategory) {
+        return new CreateListingWithProductCommand(
+                requestId,
+                backendCategory,
+                "B2B product title",
+                new SaveListingCommand(
+                        null, null, 0, null, ref(), slug(), displayCategory, 1, fullContent("Pin"), images(1), OP));
+    }
+
+    int categoryVersion(long id) {
+        return categories.get(id).version();
+    }
+
+    SaveB2bCategoryCommand coverEdit(long id, int version, String cover, List<Long> rels) {
+        SaveB2bCategoryCommand c = coverEdit(id, version, cover);
+        return new SaveB2bCategoryCommand(
+                c.id(),
+                c.version(),
+                c.slug(),
+                c.name(),
+                c.intro(),
+                c.coverKey(),
+                c.coverAlt(),
+                c.sort(),
+                rels,
+                c.operatorId());
+    }
+
     long published(Ref p) {
         long id = listings.save(draft(p, ref(), slug()));
         listings.publish(id, 0, OP);
@@ -1030,7 +1123,7 @@ class B2bListingIntegrationTest {
                 COVER,
                 bi("Pins", "徽章"),
                 1,
-                List.of(),
+                List.of(leaf),
                 OP));
     }
 

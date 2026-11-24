@@ -34,6 +34,7 @@ class B2bCategoryService implements CategoryAdminApi {
 
     private final CategoryRepository repo;
     private final CatalogAdminApi catalog;
+    private final B2bSettings settings;
     private final PublishRequests publishRequests;
     private final IdGenerator ids;
     private final Clock clock;
@@ -41,11 +42,13 @@ class B2bCategoryService implements CategoryAdminApi {
     B2bCategoryService(
             CategoryRepository repo,
             CatalogAdminApi catalog,
+            B2bSettings settings,
             PublishRequests publishRequests,
             IdGenerator ids,
             Clock clock) {
         this.repo = repo;
         this.catalog = catalog;
+        this.settings = settings;
         this.publishRequests = publishRequests;
         this.ids = ids;
         this.clock = clock;
@@ -55,6 +58,8 @@ class B2bCategoryService implements CategoryAdminApi {
     @Transactional
     public long save(SaveB2bCategoryCommand cmd) {
         validate(cmd);
+        // 启用的类目保存后直接上站（没有单独的发布），所以保存时就查
+        requireClean(cmd.name(), cmd.intro(), blankToNull(cmd.coverKey()) == null ? null : cmd.coverAlt());
         List<Long> categoryIds = leafOnly(cmd.categoryIds());
         String name = B2bJson.write(cmd.name());
         String intro = B2bJson.write(cmd.intro());
@@ -108,8 +113,10 @@ class B2bCategoryService implements CategoryAdminApi {
     @Transactional
     public void setEnabled(long id, int version, boolean enabled, long operatorId) {
         // 先锁类目行再数已发布的展示内容：发布展示内容（T3）锁同一行，二者串行
-        if (!repo.lockForUpdate(id)) {
-            throw new BizException(B2bError.B2B_NOT_FOUND);
+        CategoryRow cur = repo.findForUpdate(id).orElseThrow(() -> new BizException(B2bError.B2B_NOT_FOUND));
+        if (enabled && !cur.enabled()) {
+            // 词表可能在保存之后改过
+            requireClean(B2bJson.read(cur.name()), B2bJson.read(cur.intro()), B2bJson.read(cur.coverAlt()));
         }
         if (!enabled && repo.publishedListingCount(id) > 0) {
             throw new BizException(B2bError.B2B_CATEGORY_IN_USE);
@@ -152,6 +159,13 @@ class B2bCategoryService implements CategoryAdminApi {
                 r.enabled(),
                 categoryIds,
                 r.updatedAt().toInstant(ZoneOffset.UTC));
+    }
+
+    private void requireClean(Bilingual name, Bilingual intro, Bilingual coverAlt) {
+        if (!CategoryRules.blockedHits(settings.blockedTerms(), name, intro, coverAlt)
+                .isEmpty()) {
+            throw new BizException(B2bError.B2B_CONTENT_BLOCKED);
+        }
     }
 
     private static void validate(SaveB2bCategoryCommand cmd) {
