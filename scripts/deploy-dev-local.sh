@@ -134,7 +134,7 @@ elif docker ps --format '{{.Names}}' | grep -qx "${COMPOSE_PROJECT_NAME}-lgtm-1"
   export OTEL_SDK_DISABLED=false
 fi
 
-# record_release、cleanup_images 见 scripts/lib/deploy-common.sh
+# record_release、cleanup_images、reclaim_vm_disk 见 scripts/lib/deploy-common.sh
 
 echo "==> [${DEPLOY_ENV}] 构建镜像（标签 ${TAG}，compose 项目 ${COMPOSE_PROJECT_NAME}）"
 # easypost-mock、paypal-mock、claude-mock、posthog-mock、trend-mock、cj-mock、ayrshare-mock、zernio-mock 是本仓库构建的镜像（不同于拉取的 stripe-mock）：随部署重建，server.mjs 的改动才会生效
@@ -211,6 +211,7 @@ for _ in $(seq 1 30); do
     echo "部署完成：${DEPLOY_ENV} ${TAG}  买家站 http://localhost:${BUYER_PORT}  管理后台 http://localhost:${ADMIN_PORT}"
     record_release "$TAG"
     cleanup_images
+    reclaim_vm_disk
     exit 0
   fi
   sleep 5

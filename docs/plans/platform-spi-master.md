@@ -101,7 +101,7 @@
 
 | 项 | 约定 |
 |---|---|
-| shopping 仓库 | `~/works/shopping`，远端 `github`（voyageseekllc/shopping），基线分支 `github/main` |
+| shopping 仓库 | `~/works/shopping`，远端 `github`（yangdy-buji/shopping），基线分支 `github/main` |
 | bmf 仓库 | `~/works/bmf`，模块 `bmf`、`bmf-plugin-manager`、`bmf-repackage-maven-plugin`、`bmf-sample` |
 | 工作方式 | 每个任务一个分支、一个合并请求；在独立 worktree 里做（`~/works/shopping-wt/<任务编号>`），不在主工作区改 |
 | 分支名 | `feat/<任务编号小写>-<短描述>`，如 `feat/a3-trade-biz-code` |

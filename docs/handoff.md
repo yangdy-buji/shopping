@@ -4,7 +4,7 @@
 
 > 已完成任务的实现细节与 dev 核对记录、历次「最后验证结果」、一期状态、「已完成（原待办）」、已决定或仅告知的确认事项，2026-11-21 起原文移到 [`docs/handoff-archive/2026-11.md`](handoff-archive/2026-11.md)；本文件只留还没完成、需要人推进的事项。下文「（归档：X）」指归档文件里该任务的条目。
 
-> 仓库已从 yangdy-buji/shopping 迁到 **voyageseekllc/shopping**（remote `github`），PR 编号从 #1 重新开始。下文 PR 号都标明仓库：旧仓库写“旧 #135”，新仓库写“新 #1”。
+> 仓库现在是 **yangdy-buji/shopping**（remote `github`）：2026-11-10 迁到 voyageseekllc/shopping，2026-11-24 迁回，voyageseekllc/shopping 已无法访问。PR 编号：yangdy-buji 的 #1–#142 写“旧 #135”；voyageseekllc 的 #1–#160 写“新 #1”或不加前缀，合并记录在 git 历史里；#161 起是 yangdy-buji 的 PR。yangdy-buji 的 #143 是改到新仓库重提的关闭 PR、#144–#160 是 Dependabot 的，不要与 voyageseekllc 的同号 PR 混淆。
 
 ## dev 模拟服务与 staging 迁到 vs（2026-11-22，platform-spi #920）
 
@@ -87,7 +87,7 @@
   - 直发退回发件人：CJ 采购单 PO2125232930236178433 发货后轨迹 refused，没有仓库扫码即建系统售后单并退款 19.55（运费不退）、包裹 RTS_RECEIVED、各仓可售不变、索赔草稿 REFUND 对准原采购单、CLAIM_PENDING 工单 1、自动完成暂停解除。
   - 退货冲回：PO2125233433049341953 实付 10.48（货款 6.20 + 运费 4.28），退 1 件可售：`dropship_item_cost`、RESTORE 流水、`offer_cost` 均为 3.10，凭证 JN2125233679678607361 借 INVENTORY_ASSET 3.10、贷 DROPSHIP_COGS 3.10，没有 SELF_COGS 与盘盈盘亏；全库借贷差额 0，科目余额报表 balanced。
   - 地址原因改址重发（补发由供应商另发、索赔对准原采购单）由 `DropshipFulfillmentIntegrationTest` Order 13 覆盖，未在 dev 走。
-  - **dev 自动部署已恢复**（用户 2026-11-24 决定）：本机 runner 由旧仓库重新注册到 `yangdy-buji/shopping`（在线；先取消了积压的旧提交 `c45b5722` 的 deploy-dev，避免 dev 回退；旧注册备份 `~/actions-runner-shopping-backup-20261124`）。核对时 `908eec85` 是手动部署的。`~/.cache/shop-spi/run-gate.sh` 的 MERGE_PR 仍写死旧仓库（本机脚本，合并时不要用该变量）。
+  - **dev 自动部署已恢复**（用户 2026-11-24 决定）：本机 runner 由旧仓库重新注册到 `yangdy-buji/shopping`（在线；先取消了积压的旧提交 `c45b5722` 的 deploy-dev，避免 dev 回退；旧注册备份 `~/actions-runner-shopping-backup-20261124`）。核对时 `908eec85` 是手动部署的。`~/.cache/shop-spi/run-gate.sh` 的 MERGE_PR 已改到本仓库，并只合并门禁验证过的那个提交。
   - 观察：部署构建镜像期间 Colima 磁盘冲过高水位，OpenSearch 索引短暂只读（1 条搜索索引写入失败日志，已自动恢复，核对后磁盘 86%）；`TagsRulesSlaIntegrationTest` 第 3 条在门禁里偶发失败一次（标签定义启用后的异步重算落在打标之后，`offer.version` 多 1，连带 3 条；单独跑与第二次门禁均通过）；已修：测试在启用定义后等 ExtDefinitionChanged 的监听器处理完，断言未改。（人为延迟复现：修前 4 条失败、修后 19 / 19）。测试临时目录残留也已修：`SmtpProviderPathTest`（每次约 96M）用完即删，`StubSupportProviderTest` 改建在 `target/`。
 - **S9 待 CJ 沙箱账号到位后复演**（PR #153，platform-spi #913）：
   - 索赔创建：`disputes/create` 的字段与 refundType。
@@ -184,7 +184,7 @@
 
 | 优先级 | 事项 | 怎么做 / 解锁什么 |
 | --- | --- | --- |
-| P0 | **GitHub Actions** | 仓库已迁 voyageseekllc。确认公司账号的托管分钟数（见运维待办）后在 main 重跑 CI，首跑 e2e-nightly 与 Lighthouse。旧仓库的 Actions 升级 PR（旧 #2 #5 #8 #9 #11）要在新仓库重新评估。停摆期间一直用本地门禁替代 |
+| P0 | **GitHub Actions** | 仓库现为 yangdy-buji/shopping。确认账号的托管分钟数与账单（见运维待办）后在 main 重跑 CI，首跑 e2e-nightly 与 Lighthouse。Dependabot 的升级 PR（含旧 #2 #5 #8 #9 #11）要重新评估。停摆期间一直用本地门禁替代 |
 | P0 | **Stripe 测试 key** | 真实复演、日对账、3DS 回归、Stripe Tax 核对。步骤 `docs/runbook/stripe-test-mode.md` |
 | P0 | **生产目标与 live 密钥**（Stripe、EasyPost、SES） | 压测、数据初始化、生产冒烟都依赖它。建议首发单台 Docker 主机 + 托管 MySQL / Redis。`docs/runbook/prod-docker.md`、`data-init.md` |
 | P0 | **律师审阅**（含 DMCA 指定代理人登记） | 清单 `docs/legal/review-checklist.md`，事项见附录 A 与 D1。代理人须在美国版权局登记后才有避风港保护，登记后在后台 CMS 改政策页（政策页已进 CMS） |
@@ -211,7 +211,7 @@
 | P1 | **压测环境** | 目标 600 次 / 秒、下单 10 单 / 秒持续 30 分钟。与生产主机同规格临时起一套 |
 | P2 | **SES** 生产额度与退信、投诉回调 | 放量前从当前 SMTP 切过去。`docs/runbook/domains.md` 第 8 节 |
 | P2 | **Turnstile** 生产 site key | 已接好、默认关闭。建议上线即开，风控升级为挑战需要它 |
-| P2 | **旧仓库处理** | yangdy-buji/shopping 保留只读（remote `github-old`），是否归档或删除由你决定 |
+| P2 | **旧仓库处理** | voyageseekllc/shopping 用现账号访问返回 404；如果还在，是否归档或删除由你决定（那里的 PR 讨论没有搬回来，代码与合并记录都在 git 历史里） |
 | P2 | **Spotlight 排除仓库目录** | 系统设置里排除 `/Users/admin/works/shopping`，构建期间索引占 CPU 与磁盘 |
 | P2 | **Colima 容量** | 2026-11-22 起 staging 与 dev 模拟服务迁到 vs（platform-spi #920），开发机只剩 dev 与门禁。16GB 主机给 12GB，再加会挤压宿主。2026-11-14 Colima 意外停机重启后配置变成 8GB（dev 后端重启、门禁超时），2026-11-15 已改回 12GB（重启前协调了同机其他会话，zc-db 需手动启动，Testcontainers 残留不恢复）。跑门禁时先停 staging，或换机器 |
 | P3 | 值班名单与 P1 电话通道、GA4 ID、MinIO 异地备份、银行对账单来源、第三方渗透与无障碍审计、首批类目与运费模板 | 上线前后按需。告警目前只发邮件（可达已实测），建议接 PagerDuty 或 Opsgenie 免费档 |
@@ -230,8 +230,8 @@
 | --- | --- | --- |
 | **Docker 磁盘** | 2026-11-13 复核：Docker 数据盘 40GB 用 27GB（71%）；卷可回收只剩 116MB（原 6.5GB 匿名卷已不在），未用镜像约 9GB 可回收 | 门禁前保持在 85% 以下；需要时 `docker image prune` 清未用镜像（先确认不是 staging 回滚要用的版本） |
 | **web / worker 内存余量偏小** | `81ef18d` 验证期间 web 1.046GiB、worker 1012MiB，上限 1.125GiB；没有 OOM | 压测前用 NativeMemoryTracking 复核，必要时 dev / staging 上调到 1.5GiB |
-| **GitHub 迁移** | 已迁到 voyageseekllc/shopping；旧仓库 yangdy-buji/shopping 保留只读 | 归档或删除由你决定（见三节 P2） |
-| **公司账号 Actions 托管分钟数** | 私有仓库按分钟计费，nightly E2E 与 Lighthouse 用量较大 | 确认套餐额度；不够时 nightly 改为每周，或继续用本机自托管 runner |
+| **GitHub 迁移** | 2026-11-24 迁回 yangdy-buji/shopping，远端与 runner 都已切换 | voyageseekllc/shopping 用现账号访问返回 404（见三节 P2） |
+| **GitHub Actions 托管分钟数** | 私有仓库按分钟计费，nightly E2E 与 Lighthouse 用量较大 | 确认套餐额度；不够时 nightly 改为每周，或继续用本机自托管 runner |
 
 ### 一期明确推后（有理由，不算遗漏）
 
@@ -264,7 +264,7 @@
 - **测试上下文与整套 verify**（platform-spi #891，GATE4）：`app/src/test/resources/application-test.yml` 排除 Spring Modulith 的 actuator 端点自动配置（每个上下文省 3–4 秒，全量门禁 backend-verify 由约 1770 秒降到约 1310 秒）；新测试类在 `@SpringBootTest(properties = …)` 里写 `spring.autoconfigure.exclude` 会覆盖这条排除，要一并写上。整套 `./mvnw verify` 只经 `run-gate.sh` 跑，不要放进相关测试槽（`run-related.sh`）：与门禁重段并发时主机 swap 由 6 GB 涨到 10 GB，两边都超时失败（2026-11-21 实测）。
 - **合并前读 summary**：以 `target/local-ci/summary.md` 为准（全量 14 道全“通过”；简化模式按上条核对，`merge-check.sh` 无报错），不看后台任务退出码。
 - **部署后核对版本**：`tail -n 2 ~/.config/yuanyuan/{env}.releases` 与要发布的提交一致才算部署成功。dev 只经 `scripts/deploy-dev-local.sh`，不手动 compose up。
-- **提交**：仓库 voyageseekllc/shopping，提交邮箱 founder@voyageseekllc.com。
+- **提交**：仓库 yangdy-buji/shopping，提交邮箱 founder@voyageseekllc.com。
 - **CMS 发布即失效**：部署后应看到 `shop_buyer_revalidate_total{outcome="ok"}` 随发布增长；仍有 failed 时查两端 `BUYER_REVALIDATE_SECRET` 是否一致与 `shop.buyer-web.internal-url`（5-#592）。
 - **Flyway 版本号全局领号**：2026-11-18 起用 `~/.cache/shop-spi/claim-migration.sh`（platform-spi #91），主计划「编号段」表的 Flyway 列作废。
 - **部署与门禁互斥**：dev 部署全程取本机门禁锁 `/tmp/shop-spi-gate.lock`（platform-spi #92，`docs/runbook/self-hosted-runner.md`「与本机门禁互斥」）；staging 在 vs 上部署，取 vs 自己的锁（platform-spi #920）。
