@@ -10,6 +10,7 @@ import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -85,7 +86,8 @@ class AccessPathBypassTest {
                 .setControllerAdvice(new Advice())
                 .addInterceptors(
                         new AccessInterceptor(Clock.fixed(Instant.parse("2026-11-09T00:00:00Z"), ZoneOffset.UTC)))
-                .addFilters(new CsrfFilter(true))
+                // B2B 没配来源、非正式环境：只看令牌
+                .addFilters(new CsrfFilter(true, null, null, List.of(), true))
                 .build();
     }
 
@@ -135,5 +137,9 @@ class AccessPathBypassTest {
             })
     void b2bCsrfAppliesToAnonymousWritesWhateverTheSpelling(String uri) throws Exception {
         mvc.perform(post(URI.create(uri))).andExpect(status().isForbidden());
+        mvc.perform(post(URI.create(uri))
+                        .cookie(new jakarta.servlet.http.Cookie(CsrfFilter.COOKIE, "t"))
+                        .header(CsrfFilter.HEADER, "t"))
+                .andExpect(status().isOk());
     }
 }
