@@ -52,11 +52,11 @@ export const LIMITS = {
   unpublishReason: 64,
 } as const;
 
-const base = "/api/admin/v1/b2b";
+export const base = "/api/admin/v1/b2b";
 const qs = (p: Record<string, string | number | undefined>) =>
   new URLSearchParams(Object.entries(p).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)])).toString();
-const post = <T>(path: string, body?: unknown, key?: string) => request<T>(path, { method: "POST", body, idempotencyKey: key ?? newIdempotencyKey() });
-const put = <T>(path: string, body?: unknown, key?: string) => request<T>(path, { method: "PUT", body, idempotencyKey: key ?? newIdempotencyKey() });
+export const post = <T>(path: string, body?: unknown, key?: string) => request<T>(path, { method: "POST", body, idempotencyKey: key ?? newIdempotencyKey() });
+export const put = <T>(path: string, body?: unknown, key?: string) => request<T>(path, { method: "PUT", body, idempotencyKey: key ?? newIdempotencyKey() });
 
 /**
  * 幂等键按“提交尝试”管理：同一操作（scope）同一内容重试时沿用同一个键（超时、5xx、断网后用户再点一次，不会重复生效）；
@@ -147,6 +147,11 @@ export function useB2bPerms() {
     canKb: hasPermission("b2b:kb", perms),
     canPublish: hasPermission("b2b:publish", perms),
     canPickProduct: hasPermission("product:offer|product:review", perms),
+    /** 商机主管：看全部、合并、重开、分派规则、匿名化（后者还须 canContact）。 */
+    isLead: hasPermission("b2b:opportunity-lead", perms),
+    /** 联系方式明文。 */
+    canContact: hasPermission("b2b:contact", perms),
+    staffId: data?.staffId,
   };
 }
 

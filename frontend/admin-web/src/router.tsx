@@ -86,9 +86,12 @@ import { TrendSourcesPage } from "./pages/selection/TrendSourcesPage";
 import { InboxPage } from "./pages/agent/InboxPage";
 import { PoliciesPage } from "./pages/agent/PoliciesPage";
 import { JobsPage } from "./pages/system/JobsPage";
+import { AssignRulesPage as B2bAssignRulesPage } from "./pages/b2b/AssignRulesPage";
 import { B2bCategoriesPage } from "./pages/b2b/CategoriesPage";
 import { KbPage as B2bKbPage } from "./pages/b2b/KbPage";
 import { ListingsPage as B2bListingsPage } from "./pages/b2b/ListingsPage";
+import { OpportunitiesPage as B2bOpportunitiesPage } from "./pages/b2b/OpportunitiesPage";
+import { OpportunityDetailPage as B2bOpportunityDetailPage } from "./pages/b2b/OpportunityDetail";
 import { PublishPage as B2bPublishPage } from "./pages/b2b/PublishPage";
 import { NotificationTemplatesPage } from "./pages/system/NotificationTemplatesPage";
 
@@ -187,6 +190,9 @@ export const router = createBrowserRouter([
       { path: "payment/ops", element: <PaymentOpsPage /> },
       { path: "payment/reconcile", element: <ReconcilePage /> },
       { path: "fulfillment/settings", element: <ShippingSettingsPage /> },
+      { path: "b2b/opportunities", element: <B2bOpportunitiesPage /> },
+      { path: "b2b/opportunities/:no", element: <B2bOpportunityDetailPage /> },
+      { path: "b2b/assign-rules", element: <B2bAssignRulesPage /> },
       { path: "b2b/listings", element: <B2bListingsPage /> },
       { path: "b2b/categories", element: <B2bCategoriesPage /> },
       { path: "b2b/kb", element: <B2bKbPage /> },
