@@ -209,6 +209,52 @@ class ChatStreamHubTest {
         assertThat(sink.events).isEmpty();
     }
 
+    /** 补写的译文：已推过的重推一次，不动进度；还没推到的不重推；读失败不丢。 */
+    @Test
+    void aLaterTranslationIsPushedAgainWithoutMovingTheCursor() throws Exception {
+        AtomicInteger rev = new AtomicInteger();
+        AtomicInteger failUpdates = new AtomicInteger();
+        List<String> asked = new CopyOnWriteArrayList<>();
+        Store store = new Store() {
+            @Override
+            public Optional<Frame<String>> read(int after) {
+                return super.read(after).map(f -> new Frame<>(f.session(), f.messages(), f.more(), rev.get()));
+            }
+
+            @Override
+            public List<ChatMessageView> updated(int since, int uptoSeq) {
+                if (failUpdates.getAndUpdate(n -> Math.max(0, n - 1)) > 0) {
+                    throw new IllegalStateException("database down");
+                }
+                asked.add(since + "/" + uptoSeq);
+                return messages.stream().filter(m -> m.seq() == 1).toList();
+            }
+        };
+        store.add(1);
+        store.add(2);
+        Sink sink = new Sink() {
+            @Override
+            public void onUpdate(ChatMessageView m) {
+                events.add("u" + m.seq());
+            }
+        };
+        hub(Duration.ofMillis(50), LONG, LONG, 5, 10);
+        open(1, "v", 0, store, sink);
+        assertThat(sink.next(3)).containsExactly("s:NEW", "m1", "m2");
+        failUpdates.set(1);
+        rev.set(1);
+        hub.wake(1);
+        assertThat(sink.next()).isEqualTo("u1");
+        store.add(3);
+        hub.wake(1);
+        assertThat(sink.next()).isEqualTo("m3");
+        assertThat(asked).containsExactly("0/2");
+        // 重连带着进度：之前补写的也重推一次
+        Sink again = new Sink();
+        open(1, "w", 3, store, again);
+        assertThat(again.next(2)).containsExactly("s:NEW", "m1");
+    }
+
     @Test
     void withoutAnyWakePollingStillDelivers() throws Exception {
         Store store = new Store();

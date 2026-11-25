@@ -477,7 +477,7 @@ public class ChatStreamHub implements SmartLifecycle {
                 if (closed) {
                     return false;
                 }
-                listener.onMessage(m);
+                listener.onUpdate(m);
             }
             for (ChatMessageView m : frame.messages()) {
                 if (closed) {

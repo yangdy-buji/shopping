@@ -96,9 +96,8 @@ public class ChatMessageRepository {
 
     /** 序号不大于 uptoSeq、在 rev 之后补写过译文（或标注失败）的消息。 */
     public List<MessageRow> translatedAfter(long sessionId, int rev, int uptoSeq, int limit) {
-        return jdbc.sql("SELECT " + COLS
-                        + " FROM chat_message WHERE session_id = ? AND translation_rev > ? AND seq <= ?"
-                        + " ORDER BY seq DESC LIMIT ?")
+        return jdbc.sql("SELECT " + COLS + " FROM (SELECT " + COLS + " FROM chat_message WHERE session_id = ?"
+                        + " AND translation_rev > ? AND seq <= ? ORDER BY seq DESC LIMIT ?) t ORDER BY seq")
                 .params(sessionId, rev, uptoSeq, limit)
                 .query(MessageRow.class)
                 .list();
