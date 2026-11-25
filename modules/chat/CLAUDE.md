@@ -29,12 +29,12 @@
 - AI 接待（§7，b2b-#34）：触发只在 `ChatWriter.save`——AI_ACTIVE 且有没回的买家消息就在提交后起虚拟线程（买家消息、等待超时、坐席离线都覆盖），安静 `chat.ai.quiet-millis` 再认领。认领是条件更新（`ai_claim_seq` / `ai_claim_try`），更新的买家消息可以取代旧认领。写回前锁行复核：仍 AI_ACTIVE、没有更新的买家消息、认领还是自己的、开关仍开，否则作废。触发丢了由 `chat.route` 扫描补，试够两次转不可用。
 - `ai_*`、`summary_*`、`translation_rev` 列不在 `ChatSessionRepository.update` 的整行写回里，只有各自的条件更新；加列照此办。
 - 路由的“AI 可用” = `ChatAiAvailability.available()` 且会话、访客轮数没到上限（`ChatWriter.aiUsable`）；缺后一半会在 AI 与留言之间来回跳。
-- AI 回答只经 `ChatReplyRules`：承诺性断言归一成 `Claim`（中英文同一个值），知识库或**被引用商品**的原文有同一断言才放行；改规则先在 `ChatReplyRulesTest` 加正反例。AI 没有任何工具，固定文案 `CHAT_AI.*` 以 AI 消息落库（不加 `ChatSystemCode`，站点只认已有的）。
+- AI 回答只经 `ChatReplyRules`，**认不出就拦**：归一（`ChatText`）→ 小分句；每个数字要么紧跟允许的单位、要么与知识库或**被引用商品**的肯定原文一致（`ChatClaims`，中英文同一个值，金额带费用种类、时间带是哪一段）；带价格 / 折扣 / 时间 / 库存 / 认证词的小分句只认“取决于、需书面确认、我无法确认”、问买家、名词短语。反例 `src/test/resources/chat-reply-rules/blocked.tsv`、正例 `safe.tsv`：改规则先加例子，放宽白名单要想清楚能拼出什么承诺。占位符还原后整体再查一遍（只还原邮箱）。AI 没有任何工具，固定文案 `CHAT_AI.*` 以 AI 消息落库（不加 `ChatSystemCode`，站点只认已有的）。
 - 其他语言：模型先给英文，过检查后翻译（`chat.translate` 关或译不成给英文），`originalText` 放英文；不放进 `translations.en`（站点会默认显示它）。
 - 给模型的文字先过 `ChatPiiScrubber`（每次调用一个实例，译后还原）；它的范围必须不小于 `PiiGuard` CONVERSATION（`ChatPiiGuardParityTest` 守）。占位符原样送翻译会被当成伪造的改掉，要先还原再交给 `ChatTranslator`。
-- 总结：生成商机、转人工、关闭登记 `summary_due_at`，闲置 30 分钟由扫描补，`chat.summary` 做；有新消息才重做，版本保留；写回锁会话行，与匿名化互斥。`chat.ai` 关或 `agent.suggest-only` 开时不登记、不发，已登记的清掉。
-- 翻译只受 `chat.translate` 控制。坐席的话先译后落库（8 秒），译不成照发并标 `translationFailed`；给坐席的中文异步补，补上后 `translation_rev` 加一，坐席连接重推那一条（`ChatStreamHub.Source.updated`），同一 seq 会出现两次，客户端按 seq 覆盖。
-- 调 AI 一律经 `ChatAiCalls`：不在事务里，超时不打断（打断会丢审计与花费），名额到真正结束才还。
+- 总结：生成商机、转人工、关闭登记 `summary_due_at`，闲置 30 分钟由扫描补，`chat.summary` 做；有新消息才重做，版本保留；写回锁会话行，与匿名化互斥；`summary_req` 防途中新登记被清。chat.ai 最近一次打开（`FeatureFlags.enabledSince`）之前的文字不给模型（总结与回答的历史都是）。`chat.ai` 关或 `agent.suggest-only` 开时不登记、不发，已登记的清掉。
+- 翻译只受 `chat.translate` 控制，连续失败单独熔断；同一会话的坐席发送在本实例内排队，不乱序。坐席的话先译后落库（8 秒），译不成照发并标 `translationFailed`；给坐席的中文异步补，补上后 `translation_rev` 加一，坐席连接重推那一条（`ChatStreamHub.Source.updated`），同一 seq 会出现两次，客户端按 seq 覆盖。
+- 调 AI 一律经 `ChatAiCalls`：不在事务里，超时不打断（打断会丢审计与花费），名额到真正结束才还；拿到名额后、调用前按用途复查开关。
 - 任务：`chat.route`（10 秒）、`chat.summary`（15 秒）、`chat.mail`（20 秒）、`chat.retention`（每日，不开放手动；有商机的会话跳过，由 b2b 调 `ChatPrivacyApi`）。
 - 权限 `chat:agent`（坐席）、`chat:manage`（敏感）；审计前缀 `chat:` 留存 1 年。开关 `chat.enabled`、`chat.ai`、`chat.translate` 默认关；参数 `chat.*` 在 V202612229460、V202612229481、V202612229502；列在 V202612229501，提示词登记在 V202612229500（正文 `src/main/resources/prompts/`，改了要升版本）。指标 `shop.chat.ai.*`，告警 `CHAT_AI_DEGRADED`，运行手册 `docs/runbook/b2b-chat.md`。
 
