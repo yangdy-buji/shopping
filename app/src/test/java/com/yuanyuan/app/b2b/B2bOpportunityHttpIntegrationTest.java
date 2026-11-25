@@ -139,11 +139,8 @@ class B2bOpportunityHttpIntegrationTest {
         JsonNode role = body(admin.send(
                 "POST",
                 "/api/admin/v1/system/roles",
-                json.writeValueAsString(Map.of(
-                        "name",
-                        "contact only " + uid(),
-                        "permissions",
-                        List.of("b2b:contact")))));
+                json.writeValueAsString(
+                        Map.of("name", "contact only " + uid(), "permissions", List.of("b2b:contact")))));
         contactOnly = signIn(created(roleId(role), "contact"));
     }
 
@@ -375,14 +372,14 @@ class B2bOpportunityHttpIntegrationTest {
         assertThat(masked.body())
                 .contains(c.no())
                 .contains("\"'=HYPERLINK(\"\"http://evil\"\")\"")
-                .contains("'+1")
+                .contains("***00")
                 .contains("b***@")
                 .doesNotContain(c.email());
         assertThat(sales.get(OPP + ".csv?includeContact=true&keyword=" + c.no()).statusCode())
                 .isEqualTo(400);
         long before = audits("b2b:contact:export");
         HttpResponse<String> plain = sales.get(OPP + ".csv?includeContact=true&reason=mailing&keyword=" + c.no());
-        assertThat(plain.body()).contains(c.email());
+        assertThat(plain.body()).contains(c.email()).contains("'+1 415 555 0100");
         assertThat(audits("b2b:contact:export")).isEqualTo(before + 1);
         Map<String, Object> a = jdbc.sql("SELECT reason, detail FROM operation_log WHERE action = 'b2b:contact:export'"
                         + " ORDER BY id DESC LIMIT 1")
@@ -394,11 +391,8 @@ class B2bOpportunityHttpIntegrationTest {
         JsonNode role = body(admin.send(
                 "POST",
                 "/api/admin/v1/system/roles",
-                json.writeValueAsString(Map.of(
-                        "name",
-                        "opp only " + uid(),
-                        "permissions",
-                        List.of("b2b:opportunity")))));
+                json.writeValueAsString(
+                        Map.of("name", "opp only " + uid(), "permissions", List.of("b2b:opportunity")))));
         JsonNode account = created(roleId(role), "opponly");
         Browser oppOnly = signIn(account);
         try {

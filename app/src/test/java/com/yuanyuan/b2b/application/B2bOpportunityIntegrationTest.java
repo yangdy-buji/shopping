@@ -46,6 +46,7 @@ import com.yuanyuan.common.Money;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.crypto.SecretCipher;
 import com.yuanyuan.common.todo.TodoScope;
+import com.yuanyuan.events.b2b.ContactAnonymized;
 import com.yuanyuan.user.api.AdminAccountApi;
 import com.yuanyuan.user.api.AdminAccountApi.CreateAccountCommand;
 import java.math.BigDecimal;
@@ -64,6 +65,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Supplier;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -84,6 +86,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.mysql.MySQLContainer;
@@ -133,11 +136,29 @@ class B2bOpportunityIntegrationTest {
         }
 
         @Bean
+        AnonymizedEvents anonymizedEvents() {
+            return new AnonymizedEvents();
+        }
+
+        @Bean
         @Primary
         MemoryStorage memoryStorage() {
             return new MemoryStorage();
         }
     }
+
+    /** ContactAnonymized 在步 3 才有订阅方：提交后收到的。 */
+    static class AnonymizedEvents {
+        final List<Long> ids = new CopyOnWriteArrayList<>();
+
+        @TransactionalEventListener
+        void on(ContactAnonymized e) {
+            ids.add(e.contactId());
+        }
+    }
+
+    @Autowired
+    AnonymizedEvents anonymized;
 
     @Autowired
     InquiryApi inquiries;
@@ -1082,9 +1103,7 @@ class B2bOpportunityIntegrationTest {
         assertThat(tx(() -> privacy.anonymize(c.contactId())).alreadyAnonymized())
                 .isTrue();
         assertThat(privacy.purgeFiles(c.contactId())).isZero();
-        assertThat(publications("\"contactId\":" + c.contactId()).stream()
-                        .filter(e -> e.contains("\"bizNo\":\"" + c.contactId() + "\"")))
-                .isNotEmpty();
+        assertThat(anonymized.ids).filteredOn(id -> id == c.contactId()).hasSize(2);
         // 同一邮箱再来是新联系人
         assertThat(of(inquiries.submit(form(email, b -> {})), email).contactId())
                 .isNotEqualTo(c.contactId());
