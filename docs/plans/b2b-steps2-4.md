@@ -8,7 +8,7 @@
 
 **Tech Stack:** JDK 25、Spring Boot 4、Modulith、`JdbcClient`、MySQL / Flyway、Redis 发布订阅、SseEmitter、PDFBox、React + Ant Design、Astro、Cloudflare Pages Functions。
 
-**状态（2026-11-25）：** 步 2（T1–T10）、步 3（T11–T13）、步 4（T14–T17）代码已合并（PR #182、#184、#185、#186）。步 4 的演示记录（T17b）与真实模型评测待补，状态“进行中”；`chat.ai` 保持关。终审与待办见 `docs/handoff.md` B2B 节与 `docs/runbook/b2b-api.md`。迁移号已到 `V202612229503`，后续新迁移须大于它。
+**状态（2026-11-25）：** 步 2（T1–T10）、步 3（T11–T13）、步 4（T14–T17）代码已合并（PR #182、#184、#185、#186）。步 4 的演示记录（T17b）与真实模型评测待补，状态“进行中”；`chat.ai` 保持关。终审与待办见 `docs/handoff.md` B2B 节与 `docs/runbook/b2b-api.md`。迁移号已到 `V202612229506`，后续新迁移须大于它。
 
 **Spec:** `docs/design/01-总纲/22-B2B 贸易站（VoyageSeek）.md` §5–§11
 
