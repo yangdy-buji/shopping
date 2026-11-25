@@ -50,6 +50,8 @@ class ChatAiCalls {
     /** 为什么调：真正调用前按它复查开关（等名额、等前一次调用期间可能刚关）。 */
     enum Purpose {
         REPLY,
+        /** 回答发出前的复核：与回答同一组名额、同一组开关，没有单独的开关。 */
+        REVIEW,
         SUMMARY,
         TRANSLATE
     }
@@ -72,10 +74,21 @@ class ChatAiCalls {
         private static final long serialVersionUID = 1L;
 
         private final transient Failure failure;
+        private final boolean queued;
 
         AiFailed(Failure failure) {
+            this(failure, false);
+        }
+
+        private AiFailed(Failure failure, boolean queued) {
             super(failure.name(), null, false, false);
             this.failure = failure;
+            this.queued = queued;
+        }
+
+        /** 没排到名额就到时限了：模型没有被调用，不算它的故障（不计熔断）。 */
+        boolean queued() {
+            return queued;
         }
 
         Failure failure() {
@@ -90,6 +103,12 @@ class ChatAiCalls {
             return new Deadline(System.nanoTime() + d.toNanos());
         }
 
+        /** 不晚于 d 之后的时限。 */
+        Deadline atMost(Duration d) {
+            Deadline other = in(d);
+            return other.left() < left() ? other : this;
+        }
+
         long left() {
             return nanos - System.nanoTime();
         }
@@ -102,7 +121,7 @@ class ChatAiCalls {
         Semaphore slots = lane == Lane.REPLY ? replies : background;
         try {
             if (!slots.tryAcquire(Math.max(0, deadline.left()), TimeUnit.NANOSECONDS)) {
-                throw new AiFailed(Failure.TIMEOUT);
+                throw new AiFailed(Failure.TIMEOUT, true);
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

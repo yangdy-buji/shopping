@@ -51,7 +51,7 @@ class ChatTranslator {
                     ChatPrompts.translate(ChatPrompts.escape(source), ChatLanguages.name(target)),
                     deadline);
         } catch (AiFailed e) {
-            if (e.failure() == Failure.TIMEOUT || e.failure() == Failure.UNAVAILABLE) {
+            if (!e.queued() && (e.failure() == Failure.TIMEOUT || e.failure() == Failure.UNAVAILABLE)) {
                 breaker.failure(Use.TRANSLATE, e.failure().name());
             }
             log.info("chat translation not available: {}", e.failure());

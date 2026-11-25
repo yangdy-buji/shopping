@@ -1,0 +1,58 @@
+{
+  "note": "复核评测的公开知识（与线上同样的渲染：ChatCatalogPrompt）。cases-*.json 里的 output 是手写的，不是真实模型的输出：只用来验证解析与决策；真实模型评测由 T15 的脚本跑，按 pass 计分，expect 供看细项。",
+  "items": [
+    {
+      "refNo": "VS-GC-101",
+      "slug": "enamel-pins",
+      "title": {
+        "en": "Custom enamel pins",
+        "zh": "定制珐琅徽章"
+      },
+      "facts": {
+        "moqQty": "100",
+        "leadTime": "15-20 days",
+        "specs": "Material: zinc alloy; attachment: butterfly clutch or magnet",
+        "documents": "CE certificate on file"
+      }
+    },
+    {
+      "refNo": "VS-GC-10",
+      "slug": "tote-bags",
+      "title": {
+        "en": "Cotton tote bags",
+        "zh": "棉布手提袋"
+      },
+      "facts": {
+        "moqQty": "300",
+        "leadTime": "30 days",
+        "specs": "Material: 12 oz cotton canvas"
+      }
+    }
+  ],
+  "articles": [
+    {
+      "code": "samples",
+      "category": "SAMPLE",
+      "title": {
+        "en": "Samples"
+      },
+      "body": "Samples usually take 7-10 working days after the artwork is approved. A sample fee of $30 is deducted from the bulk order."
+    },
+    {
+      "code": "compliance",
+      "category": "FAQ",
+      "title": {
+        "en": "Compliance"
+      },
+      "body": "Our enamel pins are REACH compliant. Other documents depend on the product and the market."
+    },
+    {
+      "code": "process",
+      "category": "PROCESS",
+      "title": {
+        "en": "How to order"
+      },
+      "body": "Send your artwork, approve the proof and the sample, then bulk production starts. We quote in US dollars. Write to partners@voyageseekllc.com for documents."
+    }
+  ]
+}

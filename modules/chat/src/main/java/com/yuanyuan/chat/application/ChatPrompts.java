@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-/** 三个聊天技能的调用形状：技能、角色、档位与公开变量须与 agent 的 ConversationSkill 一致；提示词正文改了要升版本并用迁移登记。 */
+/** 四个聊天技能的调用形状：技能、角色、档位与公开变量须与 agent 的 ConversationSkill 一致；提示词正文改了要升版本并用迁移登记。 */
 final class ChatPrompts {
 
     private static final int VERSION = 1;
@@ -29,6 +29,15 @@ final class ChatPrompts {
                    "timing":{"type":"string"},"customization":{"type":"string"}}},
                "citedRefs":{"type":"array","items":{"type":"string"}},
                "citedArticles":{"type":"array","items":{"type":"string"}}}}
+            """;
+
+    /** reason 的长度由代码截断：结构化输出不支持 maxLength。 */
+    private static final String REVIEW_SCHEMA = """
+            {"type":"object","additionalProperties":false,
+             "required":["commitment","unsupportedClaim","sourcing","claimedAction","wrongLanguage","reason"],
+             "properties":{"commitment":{"type":"boolean"},"unsupportedClaim":{"type":"boolean"},
+               "sourcing":{"type":"boolean"},"claimedAction":{"type":"boolean"},"wrongLanguage":{"type":"boolean"},
+               "reason":{"type":"string"}}}
             """;
 
     private static final String SUMMARY_SCHEMA = """
@@ -68,6 +77,24 @@ final class ChatPrompts {
                 2048,
                 "low",
                 history,
+                PiiMode.CONVERSATION,
+                Set.of("catalog", "kb"));
+    }
+
+    /** @param message 买家这一轮的话；@param answer 最终要发的文字（都已脱敏、已转义） */
+    static AiCallCommand review(String catalog, String kb, String message, String answer) {
+        return new AiCallCommand(
+                ChatAiCalls.BIZ,
+                ChatAiCalls.ROLE,
+                "b2b-chat-review",
+                "b2b-chat-review",
+                VERSION,
+                Map.of("catalog", catalog, "kb", kb, "message", message, "answer", answer),
+                Optional.of(REVIEW_SCHEMA),
+                "LIGHT",
+                1024,
+                null,
+                List.of(),
                 PiiMode.CONVERSATION,
                 Set.of("catalog", "kb"));
     }

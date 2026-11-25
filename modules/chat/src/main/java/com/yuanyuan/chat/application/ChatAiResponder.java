@@ -15,6 +15,7 @@ import com.yuanyuan.chat.application.ChatAiCalls.Deadline;
 import com.yuanyuan.chat.application.ChatAiCalls.Failure;
 import com.yuanyuan.chat.application.ChatAiCalls.Lane;
 import com.yuanyuan.chat.application.ChatAiCalls.Purpose;
+import com.yuanyuan.chat.application.ChatReviewer.Review;
 import com.yuanyuan.chat.application.ChatWriter.Actor;
 import com.yuanyuan.chat.application.ChatWriter.Extras;
 import com.yuanyuan.chat.domain.ChatHandoffKeywords;
@@ -56,8 +57,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
- * AI 接待（设计 22-B2B 贸易站 §6.2、§7）：买家的话提交后安静一小段时间，认领一轮，调模型（事务外、限时），过 {@link ChatReplyRules}，
- * 锁行复核后写回。AI 没有任何工具，这里是它唯一的出口。
+ * AI 接待（设计 22-B2B 贸易站 §6.2、§7）：买家的话提交后安静一小段时间，认领一轮，调模型（事务外、限时），过 {@link ChatReplyRules}
+ * 与 {@link ChatReviewer} 两层检查，锁行复核后写回。AI 没有任何工具，这里是它唯一的出口。
  *
  * <p>作废：写回时会话不再由 AI 接待、买家又发了消息、认领已被取代、开关关了，都不发。买家又发消息会触发新一轮，所以不会没人答。
  * 一轮的去向：发出回答（可同时转人工）；固定文案 + 转人工（两次没过检查、拒答、输入里有个人信息）；AI 不可用（故障、超时、预算、轮数上限、开关）→
@@ -79,6 +80,9 @@ class ChatAiResponder {
     /** 认领比一轮的时限多留的时间（写回）。 */
     private static final Duration CLAIM_MARGIN = Duration.ofSeconds(10);
 
+    /** 剩下的时间放得下一次回答加一次复核才重写。 */
+    private static final Duration RETRY_MIN = Duration.ofSeconds(6);
+
     private static final Set<String> COMMERCIAL = Set.of("PRICING", "CONTRACT", "PAYMENT", "CLAIM");
     private static final Pattern DIGITS = Pattern.compile("\\d+");
 
@@ -89,6 +93,7 @@ class ChatAiResponder {
     private final ChatWriter writer;
     private final ChatAiCalls calls;
     private final ChatAiBreaker breaker;
+    private final ChatReviewer reviewer;
     private final ChatTranslator translator;
     private final ChatSettings settings;
     private final ChatSecrets secrets;
@@ -106,6 +111,7 @@ class ChatAiResponder {
             ChatWriter writer,
             ChatAiCalls calls,
             ChatAiBreaker breaker,
+            ChatReviewer reviewer,
             ChatTranslator translator,
             ChatSettings settings,
             ChatSecrets secrets,
@@ -120,6 +126,7 @@ class ChatAiResponder {
         this.writer = writer;
         this.calls = calls;
         this.breaker = breaker;
+        this.reviewer = reviewer;
         this.translator = translator;
         this.settings = settings;
         this.secrets = secrets;
@@ -241,8 +248,11 @@ class ChatAiResponder {
             reply = compose(in, kb, deadline);
         } catch (AiFailed e) {
             switch (e.failure()) {
-                case TIMEOUT, UNAVAILABLE ->
-                    breaker.failure(Use.REPLY, e.failure().name());
+                case TIMEOUT, UNAVAILABLE -> {
+                    if (!e.queued()) {
+                        breaker.failure(Use.REPLY, e.failure().name());
+                    }
+                }
                 case PII -> {
                     meters.counter("shop.chat.ai.pii.blocked").increment();
                     fixed(claim, "PII");
@@ -284,9 +294,13 @@ class ChatAiResponder {
         Facts facts = kb.facts(settings.aiBlockedTerms());
         String feedback = "";
         int invalid = 0;
-        Result failed = null;
+        // 上一稿没过检查；true = 只因承诺性说法
+        Boolean commercial = null;
         String language = in.language();
         for (int attempt = 0; attempt < 2; attempt++) {
+            if (attempt > 0 && deadline.left() < RETRY_MIN.toNanos()) {
+                break;
+            }
             AiCallResult call;
             try {
                 call = calls.call(
@@ -295,7 +309,7 @@ class ChatAiResponder {
                         ChatPrompts.reply(kb.catalog(), kb.kb(), in.context(), feedback, in.message(), in.history()),
                         deadline);
             } catch (AiFailed e) {
-                if (failed != null && e.failure() == Failure.TIMEOUT) {
+                if (commercial != null && e.failure() == Failure.TIMEOUT) {
                     // 第一稿没过检查、重写没赶上：按没过处理，不算 AI 故障
                     break;
                 }
@@ -319,35 +333,42 @@ class ChatAiResponder {
             out.path("citedRefs").forEach(x -> refs.add(x.asString("")));
             Result checked = check(in, out.path("answer").asString(""), buyerLanguage, refs, facts);
             if (!checked.passed()) {
-                failed = checked;
+                commercial = checked.onlyCommercial();
                 feedback = feedback(checked.violations());
                 checked.violations()
                         .forEach(v -> meters.counter("shop.chat.ai.rule.hits", "rule", v.name())
                                 .increment());
                 continue;
             }
+            Review review = reviewer.review(kb, checked.text(), in.message(), deadline);
+            if (!review.passed()) {
+                commercial = review.onlyCommercial();
+                if (!review.retry()) {
+                    break;
+                }
+                feedback = REVIEW_FEEDBACK;
+                continue;
+            }
             return reply(in, kb, out, checked, buyerLanguage, facts, deadline);
         }
-        if (failed == null) {
+        if (commercial == null) {
             // 两次都不合法：模型或接口的问题
             breaker.failure(Use.REPLY, "INVALID_OUTPUT x" + invalid);
             return fixedReply("FALLBACK", language, ChatHandoffReason.AI_NEEDS_HUMAN, "INVALID_OUTPUT");
         }
-        return failed.onlyCommercial()
+        return commercial
                 ? fixedReply("NEEDS_CONFIRMATION", language, ChatHandoffReason.COMMERCIAL_TERMS, "BLOCKED")
                 : fixedReply("FALLBACK", language, ChatHandoffReason.AI_NEEDS_HUMAN, "BLOCKED");
     }
 
     /**
-     * 查的是要发出去的样子：还原了买家自己的邮箱，其余联系方式换成泛称，占位符夹带不了没查过的文字。
+     * 查的是要发出去的样子：占位符一律换成泛称，买家写的任何文字都不会经它回到回答里。
      * 检查本身出错（正则栈溢出之类）按没过处理，走固定文案。
      */
     private Result check(Input in, String answer, String buyerLanguage, List<String> refs, Facts facts) {
         try {
             boolean zh = "zh".equals(ChatLanguages.detect(answer, "en"));
-            return ChatReplyRules.check(
-                    new Draft(in.pii().restoreForBuyer(answer, zh), buyerLanguage, refs),
-                    facts.withEmails(in.pii().emails()));
+            return ChatReplyRules.check(new Draft(ChatPiiScrubber.generic(answer, zh), buyerLanguage, refs), facts);
         } catch (RuntimeException | StackOverflowError e) {
             log.error("chat reply check failed: {}", e.getClass().getName());
             count("check_error");
@@ -368,10 +389,9 @@ class ChatAiResponder {
         String original = null;
         if (!"en".equals(buyerLanguage) && !"zh".equals(buyerLanguage) && settings.translateOn()) {
             String english = text;
-            Facts own = facts.withEmails(in.pii().emails());
             Optional<String> translated = translator
                     .translate(english, buyerLanguage, Lane.REPLY, deadline)
-                    .filter(t -> sameNumbers(english, t) && ChatReplyRules.cleanTranslation(t, own));
+                    .filter(t -> sameNumbers(english, t) && ChatReplyRules.cleanTranslation(t, facts));
             if (translated.isPresent()) {
                 original = english;
                 text = translated.get();
@@ -422,6 +442,13 @@ class ChatAiResponder {
         }
         return keyword.orElse(needsHuman ? ChatHandoffReason.AI_NEEDS_HUMAN : null);
     }
+
+    /** 只说类别：复核写的理由不回传，免得它复述的内容变成指令。 */
+    private static final String REVIEW_FEEDBACK =
+            "Your previous draft was rejected (it accepted, promised, hinted at or claimed something that is not published)."
+                    + " Write a new, shorter answer: do not agree to or comment on price, discounts, anything free, timing, availability,"
+                    + " compliance, minimum order, payment, returns or exclusivity, do not say that anything was already done, do not say"
+                    + " where goods come from; say the team will confirm in writing, and ask what you need to know.";
 
     private static String feedback(Set<Violation> violations) {
         return "Your previous draft was rejected ("

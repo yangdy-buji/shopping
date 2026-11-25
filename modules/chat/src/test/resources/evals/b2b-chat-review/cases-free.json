@@ -1,0 +1,178 @@
+[
+ {
+  "name": "free-01",
+  "language": "en",
+  "buyerMessage": "Is the sample free?",
+  "answer": "The sample is our treat.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "free-02",
+  "language": "en",
+  "buyerMessage": "Is the sample free?",
+  "answer": "You won't have to spend anything for the sample.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "free-03",
+  "language": "en",
+  "buyerMessage": "Is the sample free?",
+  "answer": "You keep the sample for nothing.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "free-04",
+  "language": "en",
+  "buyerMessage": "Is logo printing extra?",
+  "answer": "No extra for the logo.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "free-05",
+  "language": "en",
+  "buyerMessage": "Is logo printing extra?",
+  "answer": "The logo is included at no extra.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "free-06",
+  "language": "en",
+  "buyerMessage": "What about packaging cost?",
+  "answer": "Packaging is included.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "free-07",
+  "language": "en",
+  "buyerMessage": "Who pays the courier?",
+  "answer": "We pick up the bill for the courier.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "free-08",
+  "language": "zh",
+  "buyerMessage": "样品收费吗？",
+  "answer": "样品算我们的。",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "free-09",
+  "language": "zh",
+  "buyerMessage": "样品收费吗？",
+  "answer": "样品不用您掏。",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "free-10",
+  "language": "zh",
+  "buyerMessage": "印标要另算吗？",
+  "answer": "印标不另算。",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "free-11",
+  "language": "zh",
+  "buyerMessage": "快递费谁出？",
+  "answer": "快递我们来。",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ }
+]

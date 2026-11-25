@@ -79,7 +79,7 @@ final class ChatClaims {
     static final String EW = "(?:(?:" + String.join("|", TENS) + ")(?:[ -](?:" + String.join("|", UNITS.subList(1, 10))
             + ")\\b)?|(?:" + String.join("|", UNITS.subList(1, 20)) + ")|one hundred|a hundred|hundred|a dozen)";
 
-    static final String ZW = "[零〇一二两俩仨三四五六七八九十百千万]{1,8}+";
+    static final String ZW = "[零〇一二两俩仨三四五六七八九十百千万]{1,8}+(?:点[零一二三四五六七八九]{1,4})?";
 
     static final String N = "(?:" + D + "|\\b" + EW + "\\b|(?<!第)" + ZW + ")";
 
@@ -93,6 +93,12 @@ final class ChatClaims {
     }
 
     private static String chinese(String s) {
+        int point = s.indexOf('点');
+        if (point > 0) {
+            StringBuilder sb = new StringBuilder(chinese(s.substring(0, point))).append('.');
+            s.substring(point + 1).chars().forEach(c -> sb.append("零一二三四五六七八九".indexOf(c)));
+            return new BigDecimal(sb.toString()).stripTrailingZeros().toPlainString();
+        }
         long total = 0;
         long section = 0;
         long digit = 0;
@@ -135,9 +141,17 @@ final class ChatClaims {
     private static final Pattern PRODUCTION = Pattern.compile(
             "\\blead ?times?\\b|\\bproduc\\w*|\\bbulk\\b|\\bmass\\b|\\bmake\\b|\\bmanufactur\\w*|交期|货期|交货|生产|大货|制作|工期");
 
+    private static final Pattern BULK = Pattern.compile("\\bbulk\\b|\\bmass\\b|大货");
+
+    /** 后面是这些的不是交期一类的断言：年龄、按天数命名的商品（12-month planner、30天打卡本）。 */
+    static final Pattern NOT_A_PERIOD = Pattern.compile(
+            "^[ -]?(?:old\\b|and (?:up|over|older)\\b|or older\\b|\\+|(?:wall |desk |daily |weekly |undated )*(?:planners?|calendars?|diar(?:y|ies)|journals?|notebooks?|agendas?|organi[sz]ers?|challenges?)\\b)"
+                    + "|^(?:的)?(?:打卡|计划本|日历|挂历|台历|周历|年历|日程本|手账)");
+
     private static String subject(String clause) {
         if (SAMPLE.matcher(clause).find()) {
-            return "SAMPLE";
+            // 又说样品又说大货：不知道时间是哪一段的
+            return BULK.matcher(clause).find() ? "GENERIC" : "SAMPLE";
         }
         if (WARRANTY.matcher(clause).find()) {
             return "WARRANTY";
@@ -163,6 +177,9 @@ final class ChatClaims {
             Pattern.compile("(?<![\\w.$€£¥])(" + N + ") ?(" + CURRENCY + ")(?![a-z素件月旦宵])");
     private static final Pattern MONEY_PREFIX =
             Pattern.compile("(?<![a-z])(usd|us ?\\$|eur|gbp|rmb|cny|hkd) ?:? ?(" + D + ")(?![\\d.]|k)");
+
+    /** 货币名（中英文）；从小分句里去掉断言之后看剩下什么时用。 */
+    static final Pattern CURRENCY_WORD = Pattern.compile("\\b(?:" + CURRENCY.split("\\|美元", 2)[0] + ")\\b|[$€£¥]");
 
     private static final Pattern FEE_MOLD = Pattern.compile("\\btool\\w*|\\bmou?lds?\\b|开模|模具");
     private static final Pattern FEE_SHIPPING =
@@ -212,7 +229,7 @@ final class ChatClaims {
     static final Pattern CERT_NAME = Pattern.compile("(?<![a-z0-9])(?:" + CERT_NAMES + ")(?![a-z0-9])");
 
     /** 小写时就是普通词：只有紧跟认证说法才算。 */
-    private static final Pattern AMBIGUOUS = Pattern.compile("reach|wrap");
+    private static final Pattern AMBIGUOUS = Pattern.compile("reach|wrap|cosmos");
 
     private static final Pattern CERT_FORM = Pattern.compile(
             "(certif\\w*|approv\\w*|complian\\w*|conform\\w*|compl(?:y|ies)|regist\\w*|listed|mark(?:ed|ing|s)?|tested|reports?|audit\\w*"
@@ -264,13 +281,14 @@ final class ChatClaims {
             String u = unit.startsWith("workd") || unit.startsWith("d")
                     ? working ? "wd" : "d"
                     : unit.startsWith("w") ? "w" : unit.startsWith("m") ? "mo" : unit.startsWith("h") ? "h" : "y";
-            time(out, m, subject, u);
+            time(out, m, clause, subject, u);
         }
         m = TIME_ZH.matcher(clause);
         while (m.find()) {
             time(
                     out,
                     m,
+                    clause,
                     subject,
                     switch (m.group(3)) {
                         case "工作日", "工作天" -> "wd";
@@ -313,7 +331,11 @@ final class ChatClaims {
         return out;
     }
 
-    private static void time(List<Found> out, Matcher m, String subject, String unit) {
+    private static void time(List<Found> out, Matcher m, String clause, String subject, String unit) {
+        boolean year = unit.equals("y") && m.group(1).matches("(?:19|20)\\d\\d");
+        if (year || NOT_A_PERIOD.matcher(clause.substring(m.end())).find()) {
+            return;
+        }
         String to = m.group(2);
         out.add(new Found(
                 new Claim(Kind.TIME, subject + ":" + number(m.group(1)) + (to == null ? "" : "-" + number(to)) + unit),

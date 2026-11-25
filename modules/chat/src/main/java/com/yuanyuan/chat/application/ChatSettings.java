@@ -44,9 +44,15 @@ class ChatSettings {
         return flags.isOn(AI_FLAG) && !flags.isOn(SUGGEST_ONLY_FLAG);
     }
 
-    /** 这之前的聊天文字不给 AI（总结、历史）：chat.ai 最近一次打开的时间；取不到按现在，一条都不给。 */
+    /**
+     * 这之前的聊天文字不给 AI（总结、历史）：chat.ai 最近一次打开、agent.suggest-only 最近一次关闭，取晚的。chat.ai 的取不到按现在，
+     * 一条都不给；没有 suggest-only 这一行就是从没开过。
+     */
     LocalDateTime aiSince(LocalDateTime now) {
         return flags.enabledSince(AI_FLAG)
+                .map(on -> flags.changedAt(SUGGEST_ONLY_FLAG)
+                        .filter(off -> off.isAfter(on))
+                        .orElse(on))
                 .map(t -> LocalDateTime.ofInstant(t, ZoneOffset.UTC))
                 .orElse(now);
     }

@@ -24,10 +24,12 @@ import com.yuanyuan.chat.infrastructure.ChatSessionRepository;
 import com.yuanyuan.chat.infrastructure.ChatSessionRow;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.user.api.AdminAccountApi;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.IntStream;
 import org.springframework.stereotype.Service;
@@ -40,6 +42,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ChatAgentService implements ChatAgentApi {
 
     private static final int NAME_MAX = 80;
+
+    /** 排队等前一条发完最多这么久（一次翻译的时限再多一点）。 */
+    private static final Duration TURN_WAIT = Duration.ofSeconds(10);
 
     private final ChatSessionRepository sessions;
     private final ChatMessageRepository messages;
@@ -129,15 +134,25 @@ class ChatAgentService implements ChatAgentApi {
         String given = translation == null ? null : ChatTexts.translation(translation);
         // 先译后落库要几秒：同一会话排队，后发的短消息不会插到先发的前面（本实例；同一坐席的请求通常落在同一会话页面）
         ReentrantLock turn = turns[Math.floorMod(Long.hashCode(sessionId), turns.length)];
-        turn.lock();
+        boolean waited;
         try {
-            return sendInTurn(sessionId, agentId, clientId, body, given);
+            waited = turn.tryLock(TURN_WAIT.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new BizException(ChatError.CHAT_CONFLICT);
+        }
+        try {
+            return sendInTurn(sessionId, agentId, clientId, body, given, waited);
         } finally {
-            turn.unlock();
+            if (waited) {
+                turn.unlock();
+            }
         }
     }
 
-    private ChatMessageView sendInTurn(long sessionId, long agentId, String clientId, String body, String given) {
+    /** @param waited 没等到前面的发完：不再译，照发并标未翻译，请求线程不会越积越多 */
+    private ChatMessageView sendInTurn(
+            long sessionId, long agentId, String clientId, String body, String given, boolean waited) {
         // 先译后落库：下行只推新序号，晚到的译文买家看不到。调模型不在事务里，所以先核对一遍再译，锁行后再核一次
         ChatSessionRow seen = sessions.find(sessionId)
                 .filter(r -> r.anonymizedAt == null)
@@ -146,7 +161,7 @@ class ChatAgentService implements ChatAgentApi {
         if (replay.isPresent()) {
             return views.staffMessage(replay.get());
         }
-        Extras extras = extras(seen, body, given);
+        Extras extras = extras(seen, body, given, waited);
         return tx.execute(s -> {
             ChatSessionRow r = writer.lock(sessionId);
             Optional<MessageRow> again = sent(r, agentId, clientId);
@@ -171,15 +186,14 @@ class ChatAgentService implements ChatAgentApi {
         return Optional.empty();
     }
 
-    private Extras extras(ChatSessionRow r, String body, String given) {
+    private Extras extras(ChatSessionRow r, String body, String given, boolean translate) {
         if (given != null) {
             return new Extras(null, Map.of(r.language, given), null, List.of(), false);
         }
         if (!translations.neededForBuyer(body, r.language)) {
             return Extras.NONE;
         }
-        return translations
-                .forBuyer(body, r.language)
+        return (translate ? translations.forBuyer(body, r.language) : Optional.<String>empty())
                 .map(t -> new Extras(null, Map.of(r.language, t), null, List.of(), false))
                 .orElseGet(() -> new Extras(null, Map.of(), null, List.of(), true));
     }

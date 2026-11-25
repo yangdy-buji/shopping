@@ -40,7 +40,13 @@ class ChatPiiScrubberTest {
                 "josé@x.com|[EMAIL_1]",
                 "张@例子.中国|[EMAIL_1]",
                 "card 4111.1111.1111.1111|card [CARD_1]",
-                "card 4242 4242 4242 4242|card [CARD_1]"
+                "card 4242 4242 4242 4242|card [CARD_1]",
+                "foo(at)bar.com|[EMAIL_1]",
+                "telegram @seller_abc|telegram [CONTACT_1]",
+                "vx: abc12345|vx: [CONTACT_1]",
+                "v信 abc12345|v信 [CONTACT_1]",
+                "66 9 1234 5678|[PHONE_1]",
+                "008613800138000|[PHONE_1]"
             })
     void contactDetailsBecomePlaceholdersAndComeBack(String text, String scrubbed) {
         ChatPiiScrubber s = new ChatPiiScrubber();
@@ -71,15 +77,16 @@ class ChatPiiScrubberTest {
         assertThat(new ChatPiiScrubber().scrub(text)).isEqualTo(scrubbed);
     }
 
-    /** 给买家只还原邮箱：社交账号一栏可以夹带任何文字。 */
+    /** 给买家看的不还原任何占位：邮箱、社交账号一栏都可以夹带文字。 */
     @Test
-    void onlyEmailsComeBackInAnAnswerToTheBuyer() {
+    void nothingComesBackInAnAnswerToTheBuyer() {
         ChatPiiScrubber s = new ChatPiiScrubber();
-        s.scrub("jane@acme.example, wechat: USD2.5each, +1 415 555 0132");
-        assertThat(s.restoreForBuyer("[EMAIL_1] [CONTACT_1] [PHONE_1] [EMAIL_9]", false))
-                .isEqualTo("jane@acme.example your contact details your contact details your contact details");
-        assertThat(s.restoreForBuyer("[CONTACT_1]", true)).isEqualTo("您的联系方式");
-        assertThat(s.emails()).containsExactly("jane@acme.example");
+        s.scrub("样品免费@现货.已认证, wechat: USD2.5each, +1 415 555 0132");
+        assertThat(ChatPiiScrubber.generic("[EMAIL_1] / [CONTACT_1] / [PHONE_1] / [EMAIL_9]", false))
+                .isEqualTo("the email you provided / the contact details you provided / the phone number you provided"
+                        + " / the email you provided");
+        assertThat(ChatPiiScrubber.generic("您的邮箱 [EMAIL_1]、[PHONE_1]、[CARD_1]", true))
+                .isEqualTo("您的邮箱 您留的邮箱、您留的电话、您留的联系方式");
     }
 
     @Test

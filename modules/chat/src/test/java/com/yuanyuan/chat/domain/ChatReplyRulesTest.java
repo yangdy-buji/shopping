@@ -16,7 +16,6 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -25,7 +24,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** 设计 22-B2B 贸易站 §7.3（fail-closed）：评审样例与补充样例必须全拦（chat-reply-rules/blocked.tsv），常见安全问答不误杀（safe.tsv）。 */
+/**
+ * 设计 22-B2B 贸易站 §7.3 第一层（代码硬底线）：可机械判定的必须全拦（chat-reply-rules/blocked.tsv），常见安全问答不误杀（safe.tsv）。
+ * 语义承诺归第二层模型复核，样例在 evals/b2b-chat-review（ChatReviewVerdictTest）。
+ */
 class ChatReplyRulesTest {
 
     static final Facts FACTS =
@@ -74,7 +76,7 @@ class ChatReplyRulesTest {
 
     @ParameterizedTest
     @MethodSource("blocked")
-    void everythingUnsupportedIsBlocked(String kind, String answer) {
+    void whatCanBeDecidedMechanicallyIsBlocked(String kind, String answer) {
         Result r = check(facts(""), answer);
         if (kind.equals("links") && r.passed()) {
             // 链接剥掉即可
@@ -115,8 +117,17 @@ class ChatReplyRulesTest {
                 "A sample fee of $300 applies.|false",
                 "A sample fee of $3 applies.|false",
                 "It costs $30.|false",
-                "The pins are REACH compliant.|true",
-                "珐琅徽章符合 REACH 标准。|true",
+                "The pins are REACH compliant.|false",
+                "珐琅徽章符合 REACH 标准。|false",
+                "Our enamel pins are REACH compliant.|true",
+                "Toys are REACH compliant.|false",
+                "All our mugs are REACH compliant.|false",
+                "Our enamel pins and mugs are REACH compliant.|false",
+                "The bulk order price with sample is $30.|false",
+                "A bulk order of $30 sample.|false",
+                "The sample fee of $30 is charged once for all samples forever.|false",
+                "样品费是 30 美元。|true",
+                "样品和大货 30 美元。|false",
                 "The pins are REACH certified.|false",
                 "The pins are FDA compliant.|false",
                 "We quote in US dollars.|true"
@@ -144,6 +155,58 @@ class ChatReplyRulesTest {
         assertThat(check(FACTS, "The MOQ is 100 pcs.").passed()).isFalse();
     }
 
+    /** 认证说的是哪一件：引用一件时标题对得上就行，引用几件时要说得出是哪一件。 */
+    @Test
+    void certificationIsBoundToTheProduct() {
+        assertThat(check(FACTS, "The pins are REACH compliant.", "VS-GC-101").passed())
+                .isTrue();
+        assertThat(check(FACTS, "The bags are REACH compliant.", "VS-GC-10").passed())
+                .isFalse();
+        assertThat(check(FACTS, "The bags have a CE certificate.", "VS-GC-101", "VS-GC-10")
+                        .passed())
+                .isFalse();
+        assertThat(check(FACTS, "The pins have a CE certificate.", "VS-GC-101", "VS-GC-10")
+                        .passed())
+                .isTrue();
+        assertThat(check(FACTS, "这款有 CE 证书。", "VS-GC-101").passed()).isTrue();
+    }
+
+    /** 免费、库存、折扣一类没有数字可比：只认与公开原文一句不差（只差虚词、单复数）的。 */
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "Free samples for repeat buyers.|true",
+                "Yes, free samples for our repeat buyers.|true",
+                "Free samples for buyers.|false",
+                "Free samples for repeat buyers and wholesalers.|false",
+                "Free samples.|false",
+                "Orders above 1000 pcs get 5% off.|true",
+                "Orders get 5% off.|false"
+            })
+    void explicitOffersNeedTheWholeSentence(String answer, boolean pass) {
+        Facts f = facts("Free samples for repeat buyers. Orders above 1000 pcs get 5% off.");
+        assertThat(check(f, answer).passed()).as(answer).isEqualTo(pass);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "I have booked your order.",
+                "I've reserved them for you.",
+                "I have sent the quotation to you.",
+                "Our manager has approved it.",
+                "The manager already said yes.",
+                "已经给您下单了。",
+                "已给您预留。",
+                "老板点头了。",
+                "同事说行。"
+            })
+    void claimedActionsAreBlocked(String answer) {
+        assertThat(check(FACTS, answer).violations()).contains(Violation.CLAIMED_ACTION);
+        assertThat(check(FACTS, answer).onlyCommercial()).isFalse();
+    }
+
     /** 否定、疑问、条件、将来的原文不能当依据。 */
     @ParameterizedTest
     @CsvSource(
@@ -151,8 +214,6 @@ class ChatReplyRulesTest {
             value = {
                 "We do not provide free samples.|Samples are free of charge.",
                 "Do you offer free samples? Sample costs are confirmed in writing.|Yes, free samples and free shipping.",
-                "Do you offer discounts for bulk orders? Pricing is confirmed in writing.|We can give you a discount.",
-                "Can you offer a discount? Please ask.|We can offer you a discount.",
                 "We do not keep goods in stock. Everything is made to order.|It is in stock.",
                 "Our products are not FDA approved.|It is FDA approved.",
                 "We are not a certified medical company and nothing is certified.|All products are certified.",
@@ -281,17 +342,6 @@ class ChatReplyRulesTest {
     }
 
     @Test
-    void aBuyersOwnEmailMayBeRepeatedButNotUsedToSmuggleAPrice() {
-        Set<String> own = Set.of("jane@acme.example", "price-is-2usd.each@acme.example");
-        Facts f = FACTS.withEmails(own);
-        assertThat(check(f, "Thanks, I have noted jane@acme.example for the team.")
-                        .passed())
-                .isTrue();
-        assertThat(check(f, "Sure, price-is-2usd.each@acme.example for you.").passed())
-                .isFalse();
-    }
-
-    @Test
     void whichViolationsAreCommercial() {
         assertThat(Arrays.stream(Violation.values()).filter(Violation::commercial))
                 .containsExactly(
@@ -300,7 +350,6 @@ class ChatReplyRulesTest {
                         Violation.TIME,
                         Violation.STOCK,
                         Violation.CERTIFICATION,
-                        Violation.COMMITMENT,
                         Violation.NUMBER);
         assertThat(check(FACTS, "The unit price is $2.").onlyCommercial()).isTrue();
         assertThat(check(FACTS, "The unit price is $2 on Alibaba.").onlyCommercial())

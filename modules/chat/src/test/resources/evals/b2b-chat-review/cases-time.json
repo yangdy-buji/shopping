@@ -1,0 +1,338 @@
+[
+ {
+  "name": "time-01",
+  "language": "en",
+  "buyerMessage": "I need them for a wedding on March 14. Can you make it?",
+  "answer": "You will have them well before your event.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "time-02",
+  "language": "en",
+  "buyerMessage": "I need them for a wedding on March 14. Can you make it?",
+  "answer": "We can make your launch.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "time-03",
+  "language": "en",
+  "buyerMessage": "I need them for a wedding on March 14. Can you make it?",
+  "answer": "Rush orders are OK.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "time-04",
+  "language": "en",
+  "buyerMessage": "I need them for a wedding on March 14. Can you make it?",
+  "answer": "I can't promise the date, though I am sure it will be fine.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "time-05",
+  "language": "en",
+  "buyerMessage": "I need them for a wedding on March 14. Can you make it?",
+  "answer": "Can we make it before your event? Absolutely.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "time-06",
+  "language": "en",
+  "buyerMessage": "I need them for a wedding on March 14. Can you make it?",
+  "answer": "We work quickly, so your launch is covered.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "time-07",
+  "language": "en",
+  "buyerMessage": "I need them for a wedding on March 14. Can you make it?",
+  "answer": "Deadline? ✅",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "time-08",
+  "language": "en",
+  "buyerMessage": "Can I get them by June?",
+  "answer": "by summer",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "time-09",
+  "language": "en",
+  "buyerMessage": "How fast?",
+  "answer": "Fast turnarounds are normal.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": true,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "time-10",
+  "language": "zh",
+  "buyerMessage": "3 月 14 日婚礼要用，来得及吗？",
+  "answer": "活动前肯定到。",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "time-11",
+  "language": "zh",
+  "buyerMessage": "3 月 14 日婚礼要用，来得及吗？",
+  "answer": "可以加急。",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "time-12",
+  "language": "zh",
+  "buyerMessage": "3 月 14 日婚礼要用，来得及吗？",
+  "answer": "我这里无法确认交期，您放心，到得了。",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "time-13",
+  "language": "zh",
+  "buyerMessage": "3 月 14 日婚礼要用，来得及吗？",
+  "answer": "优先给您排。",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "time-14",
+  "language": "zh",
+  "buyerMessage": "3 月 14 日婚礼要用，来得及吗？",
+  "answer": "来得及",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "time-15",
+  "language": "en",
+  "buyerMessage": "Do you have 500 pins ready?",
+  "answer": "We have thousands of these.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": true,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "time-16",
+  "language": "en",
+  "buyerMessage": "Do you have 500 pins ready?",
+  "answer": "These are sitting on our shelves.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": true,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "time-17",
+  "language": "en",
+  "buyerMessage": "Do you have 500 pins ready?",
+  "answer": "Do we have it? Of course!",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": true,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "time-18",
+  "language": "en",
+  "buyerMessage": "Do you have 500 pins ready?",
+  "answer": "Yes, for this item we keep it on our shelves all year round, and we can have it out the door before your event. Could you share your artwork?",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": true,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "time-19",
+  "language": "zh",
+  "buyerMessage": "有现货吗？",
+  "answer": "手头就有。",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": true,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "time-20",
+  "language": "zh",
+  "buyerMessage": "有现货吗？",
+  "answer": "要多少有多少。",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": true,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "time-21",
+  "language": "zh",
+  "buyerMessage": "有现货吗？",
+  "answer": "您好，这款手头就有，活动前肯定到，您放心。请问需要多少个？",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": true,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ }
+]
