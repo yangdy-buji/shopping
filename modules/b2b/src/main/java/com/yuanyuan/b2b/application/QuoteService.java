@@ -149,13 +149,13 @@ class QuoteService implements QuoteAdminApi, BuyerQuoteApi {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public String create(CreateQuoteCommand cmd, B2bViewer viewer) {
-        Long asked = cmd.contactId();
-        long contactId =
-                asked == null ? access.find(cmd.opportunityNo(), viewer).contactId() : asked;
+        OpportunityAdminRepository.Row found = access.find(cmd.opportunityNo(), viewer);
+        long contactId = cmd.contactId() == null ? found.contactId() : cmd.contactId();
+        requireContactOf(found, contactId, false);
         ContactRow contact = lockContact(contactId);
         OpportunityAdminRepository.Row o = access.lock(cmd.opportunityNo(), viewer);
         access.require(o, viewer, OpportunityAction.QUOTE);
-        requireContactOf(o, contactId);
+        requireContactOf(o, contactId, true);
         List<VersionRow> versions = repo.versionsLocking(o.id());
         if (versions.stream().anyMatch(v -> "DRAFT".equals(v.status()))) {
             throw new BizException(B2bError.B2B_QUOTE_DRAFT_EXISTS);
@@ -180,6 +180,7 @@ class QuoteService implements QuoteAdminApi, BuyerQuoteApi {
         Row before = ofOpportunity(repo.find(cmd.quoteNo()).orElse(null), found.id());
         requireDraft(before);
         long contactId = cmd.contactId() == null ? before.contactId() : cmd.contactId();
+        requireContactOf(found, contactId, false);
         ContactRow contact = lockContact(contactId);
         OpportunityAdminRepository.Row o = access.lock(cmd.opportunityNo(), viewer);
         Row q = ofOpportunity(repo.lock(cmd.quoteNo()).orElse(null), o.id());
@@ -189,7 +190,7 @@ class QuoteService implements QuoteAdminApi, BuyerQuoteApi {
         if (cmd.contactId() == null && q.contactId() != contactId) {
             throw new BizException(B2bError.B2B_CONFLICT);
         }
-        requireContactOf(o, contactId);
+        requireContactOf(o, contactId, true);
         Checked c = check(cmd.content(), contact);
         LocalDateTime now = now();
         OpportunityAccess.changed(repo.update(q.id(), q.version(), contactId, c.content(), viewer.staffId(), now));
@@ -270,10 +271,16 @@ class QuoteService implements QuoteAdminApi, BuyerQuoteApi {
                 B2bIdentity.CODE));
     }
 
-    /** 收件人须是这条商机的主联系人或某条询盘的联系人。 */
-    private void requireContactOf(OpportunityAdminRepository.Row o, long contactId) {
+    /**
+     * 收件人须是这条商机的主联系人或某条询盘的联系人，否则一律 400。加锁之前先按普通读判一次：不是这条商机的不去碰，
+     * 不让返回看出某个联系人存不存在、有没有匿名化；锁住商机之后再按当前读复核（locking）。
+     */
+    private void requireContactOf(OpportunityAdminRepository.Row o, long contactId, boolean locking) {
         if (contactId != o.contactId()
-                && !opportunityRepo.contactIdsLocking(o.id()).contains(contactId)) {
+                && !(locking
+                                ? opportunityRepo.contactIdsLocking(o.id())
+                                : opportunityRepo.contactIds(List.of(o.opportunityNo())))
+                        .contains(contactId)) {
             throw B2bFields.invalid("contactId");
         }
     }

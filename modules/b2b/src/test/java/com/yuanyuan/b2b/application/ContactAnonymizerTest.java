@@ -75,6 +75,13 @@ class ContactAnonymizerTest {
         AttachmentPurgeJob job = new AttachmentPurgeJob(attachments, anonymizer, heartbeat);
         assertThatThrownBy(job::run).hasMessage("db down");
         verify(anonymizer).purgePending();
+        // 两步都错：先出的是主因，后出的不丢
+        doThrow(new IllegalStateException("s3 down")).when(anonymizer).purgePending();
+        assertThatThrownBy(job::run)
+                .hasMessage("db down")
+                .satisfies(e -> assertThat(e.getSuppressed())
+                        .singleElement()
+                        .satisfies(x -> assertThat(x).hasMessage("s3 down")));
         verify(heartbeat, never()).success(anyString());
     }
 
