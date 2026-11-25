@@ -6,7 +6,9 @@
 // 收集控制台错误 / 警告、页面错误、请求失败、4xx / 5xx、CSP 违规；断网窗口里的预期项单独记，不算问题。
 // 脚本自己打开 chat.enabled / b2b.inquiry / b2b.account（结束恢复），建一个临时演示坐席（结束停用）；不动风控配置。
 //
-// 用法：node scripts/b2b/chat_walk.mjs --out docs/demos/b2b-step3/shots [--only en-d,zh-m]
+// --ai：步 4 走查（AI 气泡、正在输入、引用链接、免责声明、转人工、后台总结与译文、报表页、知识库水位、商机时间线总结），
+//        额外打开 agent.ai、chat.ai、chat.translate（agent.suggest-only 若开着先关），结束全部恢复原值。
+// 用法：node scripts/b2b/chat_walk.mjs --out docs/demos/b2b-step3/shots [--only en-d,zh-m] [--ai]
 // 环境：B2B_SITE / B2B_ADMIN / B2B_MAILPIT（缺省同 b2b_flows.py），PLAYWRIGHT_CORE（playwright-core 的 index.mjs 路径）
 import { createHmac, randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -23,6 +25,7 @@ const FWD_SCRIPT = path.resolve(path.dirname(new URL(import.meta.url).pathname),
 const PW = process.env.PLAYWRIGHT_CORE || path.join(os.homedir(), 'works/voyageseek-wt/demo/node_modules/playwright-core/index.mjs');
 const { chromium } = await import(PW);
 const RUN = randomBytes(3).toString('hex');
+const AI = process.argv.includes('--ai'); // 步 4：AI 接待（dev 走 claude-mock）
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.mkdirSync(OUT, { recursive: true });
 if (/voyageseek(llc)?\.com|pages\.dev/.test(SITE + ADMIN)) { console.error('拒绝运行：只对本机 dev'); process.exit(2); }
@@ -71,7 +74,7 @@ function watch(page, label) {
 }
 // 截图用 JPEG（总量要小）；买家桌面窗口只截聊天面板，手机宽度整屏
 async function shot(page, name, clip) { await page.screenshot({ path: path.join(OUT, `${name}.jpg`), type: 'jpeg', quality: 55, ...(clip ? { clip } : {}) }); }
-const KEY_SHOTS = new Set(['2-open-no-agent', '4-contact-card', '7-human', '8-agent-reply', '9-unread', '11-offline', '14-closed', '17-handoff']);
+const KEY_SHOTS = new Set(['1-ai-open', '2-typing', '3-answer', '4-pricing-card', '5-handoff', '2-open-no-agent', '4-contact-card', '7-human', '8-agent-reply', '9-unread', '11-offline', '14-closed', '17-handoff']);
 async function bshot(page, tag, name, first, wide = false) {
   if (!first && !KEY_SHOTS.has(name)) return;
   let clip;
@@ -367,26 +370,177 @@ async function chatFlow(browser, admin, adminPage, agent2, lang, vp, first, stat
   await ctx.close();
 }
 
+// ---------------------------------------------------------------- 步 4：AI 接待
+
+async function aiFlow(browser, admin, adminPage, lang, vp, first, state) {
+  const tag = `ai-${lang}-${vp}`;
+  const ip = nextIp();
+  const ctx = await browser.newContext({ viewport: VIEWPORTS[vp], locale: lang === 'zh' ? 'zh-CN' : 'en-US', baseURL: SITE });
+  await ctx.route('**/api/b2b/v1/**', (route) => route.continue({ headers: { ...route.request().headers(), 'cf-connecting-ip': ip } }));
+  const page = await ctx.newPage();
+  watch(page, `buyer-${tag}`);
+  failShot = page;
+  const who = { company: `Walk AI ${RUN} ${lang}${vp}`, name: `Walk AI ${lang}${vp}`, email: `demo-b2b-${RUN}-ai${lang}${vp}@example.test` };
+  const sid = {};
+  await admin.call('PUT', '/api/admin/v1/chat/presence', { status: 'OFFLINE' });
+
+  await guard(`${tag}/open`, async () => {
+    await page.goto(P(lang, '/product-enamel-pin-set'));
+    await page.waitForSelector('body.has-chat-launcher', { timeout: 20000 });
+    state.ref = await page.evaluate(() => document.querySelector('.product-info [data-inquiry-add]')?.dataset.ref || 'VS-GC-101');
+    await openPanel(page);
+    await page.waitForFunction(() => /AI/.test(document.querySelector('.convo-status')?.textContent || ''), null, { timeout: 15000 }).catch(() => note(`${tag}/open`, '面板状态栏没有显示 AI 助手（无坐席且 chat.ai 开时应是 AI 接待）'));
+    await sleep(400);
+    await bshot(page, tag, '1-ai-open', first);
+    ok(`${tag}: AI 接待的面板（状态栏：${(await page.locator('.convo-status').innerText()).trim()}）`);
+  });
+  const q1 = lang === 'zh' ? `${state.ref ?? 'VS-GC-101'} 可以印我们公司的 Logo 吗？${RUN}` : `Can you customize ${state.ref ?? 'VS-GC-101'} with our logo? ${RUN}`;
+  await guard(`${tag}/answer`, async () => {
+    await say(page, q1);
+    // 正在输入：AI 回答前一两秒（安静期 + 模型）；mock 很快，抓不到就记下
+    const typing = await page.locator('.convo-typing:visible').first().waitFor({ timeout: 5000 }).then(() => true).catch(() => false);
+    if (typing) await bshot(page, tag, '2-typing', first); else note(`${tag}/typing`, '没有抓到“正在输入”（回答太快或 aiPending 没推到页面）');
+    await page.locator('.convo-msg.is-ai').first().waitFor({ timeout: 45000 });
+    await page.locator('.convo-refs a').first().waitFor({ timeout: 10000 }).catch(() => note(`${tag}/answer`, 'AI 回答里没有引用商品链接'));
+    await sleep(500);
+    const href = await page.locator('.convo-refs a').first().getAttribute('href').catch(() => null);
+    if (href && !/product-/.test(href)) note(`${tag}/answer`, `引用链接不是商品页：${href}`);
+    if (!(await page.locator('.convo-disclaimer:visible').count())) note(`${tag}/answer`, '看不到“AI 回答仅供参考”免责声明');
+    await bshot(page, tag, '3-answer', first);
+    const s0 = await newestSession(admin);
+    sid.id = s0?.id; state.sessions.push(s0?.id);
+    if (s0?.status !== 'AI_ACTIVE') note(`${tag}/answer`, `无坐席时应是 AI_ACTIVE：${s0?.status}`);
+    ok(`${tag}: AI 回答（正在输入${typing ? '' : '没抓到'}、引用链接 ${href}、免责声明）`);
+  });
+  await guard(`${tag}/pricing`, async () => {
+    const q2 = lang === 'zh' ? `${state.ref ?? 'VS-GC-101'} 价格多少？` : `What is the price of ${state.ref ?? 'VS-GC-101'}?`;
+    const n = await page.locator('.convo-msg.is-ai').count();
+    await say(page, q2);
+    await page.waitForFunction((k) => document.querySelectorAll('.convo-msg.is-ai').length > k, n, { timeout: 45000 });
+    await page.waitForSelector('.convo-card', { timeout: 15000 });
+    await sleep(400);
+    await bshot(page, tag, '4-pricing-card', first);
+    await page.fill('.convo-card [name=company]', who.company);
+    await page.fill('.convo-card [name=contact_name]', who.name);
+    await page.fill('.convo-card [name=email]', who.email);
+    await page.fill('.convo-card [name=target_market]', 'United States');
+    await page.check('.convo-card [name=consent]');
+    const resp = page.waitForResponse((r) => /\/chat\/sessions\/.+\/contact/.test(r.url()) && r.request().method() === 'POST', { timeout: 30000 });
+    await page.locator('.convo-card [type=submit]').click();
+    const r = await resp;
+    if (r.status() !== 201) note(`${tag}/pricing`, `联系卡提交 ${r.status()}`);
+    if (first) state.oppCompany = who.company;
+    state.aiSessions = state.aiSessions || [];
+    state.aiSessions.push({ tag, id: sid.id });
+    ok(`${tag}: 问价 → AI 回答 + 联系卡 → 提交 ${r.status()}`);
+  });
+  // 转人工（没有坐席）：新会话里点“转人工”，AI 回应、仍是 AI 接待
+  await guard(`${tag}/handoff`, async () => {
+    await page.locator('.convo-minimize[aria-controls=convo-menu]').click();
+    await page.locator('.convo-item').nth(1).click();
+    await sleep(300);
+    await page.locator('.convo-item').nth(1).click();
+    await sleep(800);
+    await page.reload();
+    await page.waitForSelector('.convo-launcher, .mobile-product-bar .convo-entry', { state: 'attached', timeout: 20000 });
+    await openPanel(page);
+    const person = page.locator('.convo-chip:visible, .convo-person:visible').filter({ hasText: /转人工|Talk to a person/i });
+    await person.first().waitFor({ timeout: 15000 });
+    await person.first().click();
+    await page.locator('.convo-msg.is-ai').first().waitFor({ timeout: 45000 });
+    await sleep(600);
+    const s1 = await newestSession(admin);
+    state.sessions.push(s1?.id);
+    if (s1?.status !== 'AI_ACTIVE') note(`${tag}/handoff`, `没有坐席时转人工不该排队：${s1?.status}`);
+    await bshot(page, tag, '5-handoff', first);
+    ok(`${tag}: 没有坐席点“转人工”：AI 回应，会话仍是 ${s1?.status}`);
+  });
+  await ctx.close();
+}
+
+async function aiAdminPages(browser, admin, adminPage, state) {
+  // 坐席台：第一个会话的总结（任务每 15 秒一轮）与默认译文视图
+  await guard('admin/ai-summary', async () => {
+    const id = state.aiSessions?.[0]?.id;
+    if (!id) throw new Error('没有 AI 会话可看');
+    await adminPage.goto(`/chat/desk?session=${id}`);
+    let seen = false;
+    for (let i = 0; i < 9 && !seen; i++) {
+      await adminPage.waitForSelector('[role=log]', { timeout: 20000 });
+      seen = (await adminPage.getByText(/AI 生成，以原文为准/).count()) > 0;
+      if (!seen) { await sleep(15000); await adminPage.reload(); }
+    }
+    if (!seen) throw new Error('2 分钟内坐席台没有出现总结卡');
+    await sleep(800);
+    await shot(adminPage, 'ai-admin-1-summary');
+    const seg = adminPage.locator('.ant-segmented-item', { hasText: '原文' }).first();
+    if (await seg.count()) { await seg.click(); await sleep(500); await shot(adminPage, 'ai-admin-2-original'); }
+    ok('坐席台：总结卡（AI 生成，以原文为准）与译文 / 原文视图');
+  });
+  await guard('admin/ai-opportunity', async () => {
+    const items = (await admin.call('GET', `/api/admin/v1/b2b/opportunities?keyword=${encodeURIComponent(state.oppCompany || `Walk AI ${RUN}`)}`)).json?.items;
+    const no = items?.[0]?.opportunityNo;
+    if (!no) throw new Error('找不到联系卡建出的商机');
+    await adminPage.goto(`/b2b/opportunities/${no}`);
+    await adminPage.getByText(/AI 生成，以原文为准|聊天总结|总结/).first().waitFor({ timeout: 20000 });
+    await adminPage.getByText(/总结/).first().scrollIntoViewIfNeeded().catch(() => {});
+    await sleep(800);
+    await shot(adminPage, 'ai-admin-3-opportunity-timeline');
+    ok(`商机 ${no}：时间线里的聊天总结`);
+  });
+  await guard('admin/ai-reports', async () => {
+    await adminPage.goto('/b2b/reports');
+    await adminPage.waitForSelector('.ant-card, .ant-statistic', { timeout: 20000 });
+    await sleep(1500);
+    await shot(adminPage, 'ai-admin-4-reports');
+    ok('后台 B2B 报表页');
+  });
+  await guard('admin/ai-kb', async () => {
+    await adminPage.goto('/b2b/kb');
+    await adminPage.waitForSelector('.ant-table, .ant-alert', { timeout: 20000 });
+    await sleep(1500);
+    await shot(adminPage, 'ai-admin-5-kb-watermark');
+    ok('知识库页（水位提示）');
+  });
+  await guard('admin/ai-mobile', async () => {
+    const c = await browser.newContext({ viewport: VIEWPORTS.m, baseURL: ADMIN, locale: 'zh-CN', storageState: await admin.ctx.storageState() });
+    const p = await c.newPage();
+    watch(p, 'admin-ai-mobile');
+    for (const [url, name] of [['/b2b/reports', 'ai-admin-6-reports-390'], [`/chat/desk?session=${state.aiSessions?.[0]?.id ?? ''}`, 'ai-admin-7-desk-390']]) {
+      await p.goto(url);
+      await sleep(2500);
+      await shot(p, name);
+    }
+    await c.close();
+  });
+}
+
 // ---------------------------------------------------------------- 主流程
 
 const s = secrets();
 const browser = await chromium.launch();
 const state = { sessions: [], oppCompany: null };
-let admin = null; let agent2 = null; let flagsRestore = []; let heart = null;
+let admin = null; let agent2 = null; let flagsRestore = {}; let heart = null;
 try {
   admin = await apiLogin(browser, s.email, s.password, s.totp);
-  // 开关
+  // 开关：先记原值，结束恢复原值
   const flags = (await admin.call('GET', '/api/admin/v1/system/feature-flags')).json;
-  for (const k of ['chat.enabled', 'b2b.inquiry', 'b2b.account']) {
-    const f = flags.find((x) => x.key === k);
-    if (f && !f.enabled) {
-      flagsRestore.push(k);
-      const r = await admin.call('PUT', `/api/admin/v1/system/feature-flags/${k}`, { enabled: true, rules: f.rules, version: f.version, reason: `chat_walk ${RUN}` });
-      if (r.status >= 300) throw new Error(`打开 ${k} 失败 ${r.status}`);
-    }
+  const setFlag = async (k, enabled) => {
+    const f = (await admin.call('GET', '/api/admin/v1/system/feature-flags')).json.find((x) => x.key === k);
+    if (!f) throw new Error(`开关 ${k} 不存在`);
+    if (!(k in flagsRestore)) flagsRestore[k] = !!f.enabled;
+    if (!!f.enabled === enabled) return;
+    const r = await admin.call('PUT', `/api/admin/v1/system/feature-flags/${k}`, { enabled, rules: f.rules, version: f.version, reason: `chat_walk ${RUN}` });
+    if (r.status >= 300) throw new Error(`设置 ${k} 失败 ${r.status}`);
+  };
+  if (AI) {
+    await setFlag('agent.suggest-only', false);
+    for (const k of ['agent.ai', 'chat.enabled', 'chat.ai', 'chat.translate', 'b2b.inquiry', 'b2b.account']) await setFlag(k, true);
+  } else {
+    for (const k of ['chat.enabled', 'b2b.inquiry', 'b2b.account']) await setFlag(k, true);
+    if (flags.find((x) => x.key === 'chat.ai')?.enabled) throw new Error('chat.ai 开着：步 3 走查只验人工');
   }
-  if (flags.find((x) => x.key === 'chat.ai')?.enabled) throw new Error('chat.ai 开着：步 3 走查只验人工');
-  for (let i = 0; i < 20; i++) { const c = await (await fetch(`${SITE}/api/b2b/v1/config`)).json(); if (c.chatEnabled && c.inquiryEnabled) break; await sleep(2000); }
+  for (let i = 0; i < 20; i++) { const c = await (await fetch(`${SITE}/api/b2b/v1/config`)).json(); if (c.chatEnabled && c.inquiryEnabled && (!AI || c.aiEnabled)) break; await sleep(2000); }
   // 此刻不能有别人在线：留言模式要在“没有坐席”下才看得到（上一次走查的演示坐席心跳要最多 90 秒才过期）
   for (let i = 0; i < 40; i++) {
     const online = (await admin.call('GET', '/api/admin/v1/chat/agents')).json || [];
@@ -394,7 +548,8 @@ try {
     if (i === 39) throw new Error(`有别人在线：${online.map((a) => a.name).join(', ')}`);
     await sleep(5000);
   }
-  // 演示坐席（转交目标）：临时账号，结束停用
+  // 演示坐席（转交目标）：临时账号，结束停用（AI 走查不需要）
+  if (!AI) {
   const pwd = `Walk-${randomBytes(12).toString('base64url')}`;
   const email = `demo-b2b-walk-${RUN}@example.test`;
   const made = await admin.call('POST', '/api/admin/v1/system/accounts', { loginEmail: email, name: `Walk Agent ${RUN}`, roleIds: ['32'] }, true);
@@ -408,6 +563,7 @@ try {
     if (on.status >= 300) throw new Error(`演示坐席上线 ${on.status}`);
     heart = setInterval(() => { agent2.call('POST', '/api/admin/v1/chat/presence/heartbeat').catch(() => {}); }, 30000);
   };
+  }
 
   // 后台浏览器页面（主管理员，桌面 1280）
   const adminCtx = admin.ctx;
@@ -422,9 +578,12 @@ try {
   let first = true;
   for (const key of only) {
     const [lang, vp] = key.split('-');
-    await chatFlow(browser, admin, adminPage, agent2, lang, vp, first, state);
+    if (AI) await aiFlow(browser, admin, adminPage, lang, vp, first, state);
+    else await chatFlow(browser, admin, adminPage, agent2, lang, vp, first, state);
     first = false;
   }
+  if (AI) await aiAdminPages(browser, admin, adminPage, state);
+  else {
   // 后台：历史、设置、商机详情里的原始对话
   await guard('admin/history', async () => {
     await admin.call('PUT', '/api/admin/v1/chat/presence', { status: 'OFFLINE' });
@@ -462,6 +621,7 @@ try {
     await shot(p, 'chat-admin-10-desk-390');
     await c.close();
   });
+  }
 } catch (e) {
   note('walk', String(e.message || e).split('\n')[0]);
 } finally {
@@ -474,9 +634,9 @@ try {
       for (const id of state.sessions.filter(Boolean)) await admin.call('POST', `/api/admin/v1/chat/sessions/${id}/followup/clear`, undefined, true);
       if (agent2?.id) await admin.call('POST', `/api/admin/v1/system/accounts/${agent2.id}/disable`, undefined, true);
       const flags = (await admin.call('GET', '/api/admin/v1/system/feature-flags')).json || [];
-      for (const k of flagsRestore) {
+      for (const [k, orig] of Object.entries(flagsRestore)) {
         const f = flags.find((x) => x.key === k);
-        await admin.call('PUT', `/api/admin/v1/system/feature-flags/${k}`, { enabled: false, rules: f.rules, version: f.version, reason: `chat_walk ${RUN} 恢复` });
+        if (f && !!f.enabled !== orig) await admin.call('PUT', `/api/admin/v1/system/feature-flags/${k}`, { enabled: orig, rules: f.rules, version: f.version, reason: `chat_walk ${RUN} 恢复` });
       }
     }
   } catch (e) { note('cleanup', String(e.message || e)); }
