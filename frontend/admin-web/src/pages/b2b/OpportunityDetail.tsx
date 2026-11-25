@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Card, Col, Descriptions, Divider, Empty, List, Row, Select, Space, Spin, Table, Tag, Tooltip, Typography } from "antd";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { label } from "../../dict";
 import { t } from "../../i18n";
@@ -11,6 +11,7 @@ import { LoadError } from "./LoadError";
 import { QuoteEditor } from "./QuoteEditor";
 import { CONFLICT_TEXT, isConflict, time, useAttempt, useB2bPerms } from "./b2bApi";
 import { downloadFile } from "./download";
+import { usePdf } from "./usePdf";
 import { formatQuoteTotal, latestDraft, prefillLines } from "./quoteLines";
 import {
   DIFF_FIELD,
@@ -37,6 +38,33 @@ export const LIST_PATH = "/b2b/opportunities";
 
 /** 状态 → 迁移动作（与后端 OpportunityActionPolicy.actionOf 一致）：只列 actions 里有对应动作的目标状态。 */
 const moveAction = (to: OpportunityStatus): OpportunityAction => (to === "LOST" ? "LOSE" : to === "INVALID" ? "INVALIDATE" : "ADVANCE");
+
+/** 页面隐藏（切走标签页、锁屏）多久后收起明文联系方式。 */
+const HIDE_PLAIN_AFTER_MS = 10 * 60_000;
+
+/** 页面连续隐藏满 ms 后调一次 fn；后台标签页的定时器会被浏览器推迟，回到前台时再按经过时间补判。 */
+function useHiddenTimeout(ms: number, fn: () => void) {
+  const run = useEffectEvent(fn);
+  useEffect(() => {
+    let since: number | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onChange = () => {
+      clearTimeout(timer);
+      if (document.hidden) {
+        since = Date.now();
+        timer = setTimeout(() => run(), ms);
+      } else if (since !== undefined) {
+        if (Date.now() - since >= ms) run();
+        since = undefined;
+      }
+    };
+    document.addEventListener("visibilitychange", onChange);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onChange);
+    };
+  }, [ms]);
+}
 
 type Dialog =
   | { kind: "status"; to: OpportunityStatus }
@@ -81,6 +109,9 @@ export function OpportunityDetail({ no }: { no: string }) {
     void qc.invalidateQueries({ queryKey: ["b2b-opportunities"] });
     navigate(LIST_PATH, { replace: true });
   }, [lost, open, message, navigate, qc]);
+
+  const hidePlain = (contactId: string) => setPlain((p) => Object.fromEntries(Object.entries(p).filter(([id]) => id !== contactId)));
+  useHiddenTimeout(HIDE_PLAIN_AFTER_MS, () => setPlain({}));
 
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: key });
@@ -213,10 +244,10 @@ export function OpportunityDetail({ no }: { no: string }) {
               key={c.contactId}
               contact={c}
               plain={c.anonymized ? undefined : plain[c.contactId!]}
-              canReveal={perms.canContact}
+              canReveal={perms.canContact && !d.mergedInto}
               canAnonymize={perms.canContact && perms.isLead}
               onReveal={() => setDialog({ kind: "reveal", contact: c })}
-              onHide={() => setPlain((p) => Object.fromEntries(Object.entries(p).filter(([id]) => id !== c.contactId)))}
+              onHide={() => hidePlain(c.contactId!)}
               onAnonymize={() => setDialog({ kind: "anonymize", contact: c })}
             />
           ))}
@@ -269,7 +300,7 @@ export function OpportunityDetail({ no }: { no: string }) {
       {dialog?.kind === "reveal" && (
         <RevealModal no={no} contact={dialog.contact} onClose={closeDialog} onGone={() => gone()} onRevealed={(r) => setPlain((p) => ({ ...p, [r.contactId!]: r }))} />
       )}
-      {dialog?.kind === "anonymize" && <AnonymizeModal no={no} contact={dialog.contact} onClose={closeDialog} onGone={() => gone()} onDone={actionProps.onDone} />}
+      {dialog?.kind === "anonymize" && <AnonymizeModal no={no} contact={dialog.contact} onClose={closeDialog} onGone={() => gone()} onDone={() => { hidePlain(dialog.contact.contactId!); actionProps.onDone(); }} />}
       {editing && (
         <QuoteEditor
           key={`${editing.quote?.quoteNo ?? "new"}-${editing.from?.quoteNo ?? ""}`}
@@ -283,6 +314,7 @@ export function OpportunityDetail({ no }: { no: string }) {
           onClose={() => setEditing(undefined)}
           onChanged={refresh}
           onGone={() => gone()}
+          reload={reload}
           onNewVersion={(from) => setEditing({ from })}
         />
       )}
@@ -406,6 +438,7 @@ function ContactBlock({ contact: c, plain, canReveal, canAnonymize, onReveal, on
 }
 
 function QuoteTable({ no, quotes, onOpen }: { no: string; quotes: Quote[]; onOpen: (q: Quote) => void }) {
+  const openPdf = usePdf(no);
   return (
     <Table<Quote>
       rowKey="quoteNo"
@@ -436,7 +469,7 @@ function QuoteTable({ no, quotes, onOpen }: { no: string; quotes: Quote[]; onOpe
               <Button size="small" aria-label={t("{{action}} {{no}}", { action: q.editable ? t("编辑") : t("查看"), no: q.quoteNo ?? "" })} onClick={() => onOpen(q)}>
                 {q.editable ? t("编辑") : t("查看")}
               </Button>
-              <Button size="small" aria-label={t("预览 PDF {{no}}", { no: q.quoteNo ?? "" })} onClick={() => window.open(oppApi.quotePdfUrl(no, q.quoteNo!), "_blank", "noopener")}>
+              <Button size="small" aria-label={t("预览 PDF {{no}}", { no: q.quoteNo ?? "" })} onClick={() => void openPdf(q.quoteNo!)}>
                 PDF
               </Button>
             </Space>

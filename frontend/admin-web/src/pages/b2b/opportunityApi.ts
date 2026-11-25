@@ -19,6 +19,8 @@ export type OpportunityCreate = S["B2bOpportunityCreateRequest"];
 export type AssignRule = S["B2bAssignRule"];
 export type AssignableStaff = S["B2bAssignableStaff"];
 export type Anonymized = S["B2bAnonymized"];
+/** 明文导出（POST /opportunities/export）：筛选条件 + 理由，都不进地址。 */
+export type ContactExportRequest = S["B2bOpportunityExportRequest"];
 
 /** 字段长度上限，与后端 B2bOpportunityDtos 的校验一致。 */
 export const OPP_LIMITS = {
@@ -89,21 +91,21 @@ export const isClosed = (s?: string) => s === "WON" || s === "LOST" || s === "IN
 // ---------------------------------------------------------------- 列表筛选（地址栏为唯一来源）
 
 export interface OpportunityFilter {
-  statuses: string[];
-  queue?: string;
+  statuses: OpportunityStatus[];
+  queue?: ContactExportRequest["queue"];
   /** mine | unassigned | 员工 id */
   owner?: string;
   categoryId?: string;
   market?: string;
-  source?: string;
-  type?: string;
+  source?: ContactExportRequest["source"];
+  type?: ContactExportRequest["type"];
   followDue: boolean;
   keyword?: string;
   includeMerged: boolean;
   page: number;
 }
 
-const known = (dict: Record<string, string>, v: string | null) => (v && v in dict ? v : undefined);
+const known = <T extends string>(dict: Record<string, string>, v: string | null) => (v && v in dict ? (v as T) : undefined);
 const numeric = (v: string | null) => (v && /^\d{1,19}$/.test(v) ? v : undefined);
 const flag = (v: string | null) => v === "1" || v === "true";
 
@@ -111,7 +113,7 @@ const flag = (v: string | null) => v === "1" || v === "true";
 export function filterOf(p: URLSearchParams): OpportunityFilter {
   const page = Number(p.get("page"));
   return {
-    statuses: [...new Set(p.getAll("statuses").flatMap((s) => s.split(",")))].filter((s) => s in OPP_STATUS),
+    statuses: [...new Set(p.getAll("statuses").flatMap((s) => s.split(",")))].filter((s): s is OpportunityStatus => s in OPP_STATUS),
     queue: known(OPP_QUEUE, p.get("queue")),
     owner: flag(p.get("mine")) ? "mine" : flag(p.get("unassigned")) ? "unassigned" : numeric(p.get("ownerId")),
     categoryId: numeric(p.get("categoryId")),
@@ -123,23 +125,6 @@ export function filterOf(p: URLSearchParams): OpportunityFilter {
     includeMerged: flag(p.get("includeMerged")),
     page: Number.isInteger(page) && page > 0 ? page : 1,
   };
-}
-
-/** 明文导出（POST /opportunities/export）的请求体：筛选条件 + 理由。理由与筛选都不进地址。 */
-export interface ContactExportRequest {
-  statuses: string[];
-  queue?: string;
-  ownerId?: string;
-  mine: boolean;
-  unassigned: boolean;
-  categoryId?: string;
-  market?: string;
-  source?: string;
-  type?: string;
-  followDue: boolean;
-  keyword?: string;
-  includeMerged: boolean;
-  reason: string;
 }
 
 /** 筛选 → 参数。地址栏里布尔用 1，接口用 true。 */
@@ -232,8 +217,8 @@ export const oppApi = {
 
 // ---------------------------------------------------------------- 错误分流（按 code）
 
-/** 看不到了：不存在、被领走或转走（越权一律 404）。 */
-export const isGone = (e: unknown) => e instanceof ApiError && e.status === 404;
+/** 看不到了：不存在、被领走或转走（越权一律 404 B2B_NOT_FOUND）。按 code 判，别的 404（如接口不存在）照常显示文案。 */
+export const isGone = (e: unknown) => e instanceof ApiError && e.code === "B2B_NOT_FOUND";
 export const hasCode = (e: unknown, code: string) => e instanceof ApiError && e.code === code;
 /** 字段错误里的字段名（COMMON_INVALID_ARGUMENT details.field）。 */
 export const errorField = (e: unknown) => (e instanceof ApiError && typeof e.details?.field === "string" ? e.details.field : undefined);

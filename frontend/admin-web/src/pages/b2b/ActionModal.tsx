@@ -4,7 +4,7 @@ import { type ReactNode, useState } from "react";
 import { t } from "../../i18n";
 import { CONFLICT_TEXT, isConflict } from "./b2bApi";
 import { isGone } from "./opportunityApi";
-import { useCloseGuard } from "./useCloseGuard";
+import { useCloseGuard, useUnloadGuard } from "./useCloseGuard";
 
 type Failure = { kind: "conflict" | "gone" | "other"; text: string };
 
@@ -26,7 +26,7 @@ export interface ActionModalProps {
   onGone: () => void;
   /** 取最新详情，返回新版本号（取不到抛错）；不给则冲突时显示后端文案，可直接再提交。 */
   reload?: () => Promise<number | undefined>;
-  /** 404 不代表商机没了时（如合并填错商机号）的提示。 */
+  /** 404 可能不是当前商机没了（如合并填错商机号）：先重新取当前商机，仍在就显示这句。 */
   notFoundText?: string;
   children: ReactNode;
 }
@@ -46,9 +46,21 @@ export function ActionModal(p: ActionModalProps) {
     p.onClose();
   });
 
+  useUnloadGuard(!!p.dirty);
+
   const gone = () => {
     if (p.dirty) setFailure({ kind: "gone", text: t("这条商机已不可见（可能被领取或转走），需要的内容请先复制。") });
     else p.onGone();
+  };
+
+  /** 404 可能是填的对象不存在，也可能是当前商机已看不到：重新取一次当前商机来分辨。 */
+  const currentGone = async () => {
+    try {
+      await p.reload?.();
+      return false;
+    } catch (e) {
+      return isGone(e);
+    }
   };
 
   const submit = async () => {
@@ -59,6 +71,7 @@ export function ActionModal(p: ActionModalProps) {
     } catch (e) {
       if (isConflict(e) && p.reload) setFailure({ kind: "conflict", text: CONFLICT_TEXT() });
       else if (isGone(e) && !p.notFoundText) gone();
+      else if (isGone(e) && (await currentGone())) gone();
       else setFailure({ kind: "other", text: isGone(e) ? p.notFoundText! : errorMessage(e, t("操作失败")) });
       return;
     } finally {

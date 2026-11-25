@@ -245,7 +245,7 @@ CREATE TABLE b2b_quote_line (
   title       VARCHAR(300)   NOT NULL,
   quantity    BIGINT         NOT NULL COMMENT '正整数',
   unit        VARCHAR(20)    NULL,
-  unit_price  DECIMAL(18,2)  NOT NULL,
+  unit_price  DECIMAL(18,4)  NOT NULL,
   line_total  DECIMAL(18,2)  NOT NULL,
   created_at  DATETIME(3)    NOT NULL,
   PRIMARY KEY (id),

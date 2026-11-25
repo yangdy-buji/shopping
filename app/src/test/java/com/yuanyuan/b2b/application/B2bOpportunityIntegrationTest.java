@@ -913,6 +913,19 @@ class B2bOpportunityIntegrationTest {
                 CommonError.COMMON_INVALID_ARGUMENT,
                 () -> tx(() ->
                         quotes.update(new UpdateQuoteCommand(no, quoteNo, 0, stranger.contactId(), content()), me)));
+        // 不存在的、别的商机上已匿名化的，返回一样
+        tx(() -> privacy.anonymize(stranger.contactId()));
+        Case fresh = inquiry();
+        for (long foreign : new long[] {1L, stranger.contactId()}) {
+            failsWith(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    () -> tx(() -> quotes.update(new UpdateQuoteCommand(no, quoteNo, 0, foreign, content()), me)));
+            failsWith(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    () -> tx(() -> {
+                        quotes.create(new CreateQuoteCommand(fresh.no(), foreign, content()), me);
+                    }));
+        }
         tx(() -> quotes.update(new UpdateQuoteCommand(no, quoteNo, 0, b.contactId(), content()), me));
         assertThat(quotes.get(no, quoteNo, me).contactId()).isEqualTo(b.contactId());
         tx(() -> quotes.update(new UpdateQuoteCommand(no, quoteNo, 1, null, content()), me));

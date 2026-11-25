@@ -1,9 +1,10 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { calls, lastDialog, pick, renderPage } from "../../test-utils";
 import { AssignRulesPage } from "./AssignRulesPage";
 import { OpportunitiesPage } from "./OpportunitiesPage";
 import { OpportunityDetail } from "./OpportunityDetail";
+import { fingerprint } from "./b2bApi";
 import { fileNameOf } from "./download";
 import { filterOf, oppApi, urlParams } from "./opportunityApi";
 import { lineCents, totalCents, formatCents } from "./quoteMath";
@@ -65,6 +66,8 @@ const detail = (over: Record<string, unknown> = {}) => ({
   inquiries: [inquiry()],
   timeline: [
     { id: "9", type: "WEIRD_NEW_TYPE", actorType: "SYSTEM", createdAt: "2026-11-24T12:00:00Z" },
+    { id: "11", type: "QUEUE", actorType: "STAFF", meta: { from: "OTHER", to: "SALES", by: "MERGE" }, createdAt: "2026-11-24T12:20:00Z" },
+    { id: "10", type: "QUOTE", actorType: "STAFF", meta: { quoteNo: "QT-0003", version: "3", action: "DELETED" }, createdAt: "2026-11-24T12:10:00Z" },
     { id: "8", type: "STATUS", actorType: "SYSTEM", fromStatus: "FOLLOWING", toStatus: "QUOTED", meta: { by: "QUOTE" }, createdAt: "2026-11-24T11:30:00Z" },
     { id: "7", type: "NOTE", actorType: "STAFF", actor: { id: "2", name: "Stella" }, note: "已发邮件问图稿", originOpportunityNo: "OP-OLD00001", createdAt: "2026-11-24T11:20:00Z" },
     { id: "6", type: "INQUIRY", actorType: "BUYER", meta: { inquiryNo: "IQ-0001", source: "FORM" }, createdAt: "2026-11-24T10:05:00Z" },
@@ -205,6 +208,17 @@ describe("商机列表", () => {
     await waitFor(() => expect(calls.filter((c) => isList(c.method, c.path)).length).toBeGreaterThan(before));
   });
 
+  it("只有页码时不显示“清空筛选”；清空后去掉全部参数", async () => {
+    stub(["b2b:opportunity"], (m, p) => (isList(m, p) ? page([row()]) : undefined));
+    renderPage(<OpportunitiesPage />, "/b2b/opportunities?page=2");
+    await screen.findByText(NO);
+    expect(screen.queryByRole("button", { name: "清空筛选" })).toBeNull();
+    cleanup();
+    renderPage(<OpportunitiesPage />, "/b2b/opportunities?queue=SALES");
+    fireEvent.click(await screen.findByRole("button", { name: "清空筛选" }));
+    await waitFor(() => expect(calls.at(-1)!.path).toBe(`${B}/opportunities?page=1&size=20`));
+  });
+
   it("已分派、已关闭、已合并的不给领取", async () => {
     stub(SALES, (m, p) => (isList(m, p) ? page([row({ opportunityNo: "A", owner: { id: "2", name: "Stella" } }), row({ opportunityNo: "B", status: "LOST" }), row({ opportunityNo: "C", mergedInto: NO })]) : p === `${B}/categories` ? { body: [] } : undefined));
     renderPage(<OpportunitiesPage />, "/b2b/opportunities");
@@ -299,6 +313,8 @@ describe("商机详情", () => {
     expect(screen.getByText(/附件未做病毒扫描/)).toBeTruthy();
     expect(screen.getByText(/VS-GC-101/)).toBeTruthy();
     expect(screen.getByText("WEIRD_NEW_TYPE")).toBeTruthy();
+    expect(screen.getByText("供应商与其他 → 销售（合并时更新）")).toBeTruthy();
+    expect(screen.getByText("QT-0003 第 3 版：删除草稿")).toBeTruthy();
     expect(screen.getByText("已发邮件问图稿")).toBeTruthy();
     expect(screen.getByText("来自 OP-OLD00001")).toBeTruthy();
     expect(screen.getByText(/跟进中 → 已报价（发送报价后自动更新）/)).toBeTruthy();
@@ -495,10 +511,13 @@ describe("商机详情", () => {
     hit = GONE;
     fireEvent.click(screen.getByRole("button", { name: "下载 logo.pdf" }));
     expect(await screen.findByText("附件不存在或已删除")).toBeTruthy();
+    hit = err(429, "COMMON_RATE_LIMITED", "操作太频繁，请稍后再试。");
+    fireEvent.click(screen.getByRole("button", { name: "下载 logo.pdf" }));
+    expect(await screen.findByText("操作太频繁，请稍后再试。")).toBeTruthy();
   });
 
   it("已关闭：主管可重开（走 /reopen），没有状态下拉；显示关闭原因", async () => {
-    withDetail(LEAD, { status: "LOST", closeReason: "预算取消", actions: ["NOTE", "REOPEN"], targets: ["FOLLOWING"] }, (m, p) => (m === "POST" && p.endsWith("/reopen") ? { body: { opportunityNo: NO } } : undefined));
+    withDetail(LEAD, { status: "LOST", closeReason: "预算取消", actions: ["NOTE", "REOPEN"], targets: [] }, (m, p) => (m === "POST" && p.endsWith("/reopen") ? { body: { opportunityNo: NO } } : undefined));
     openDetail();
     expect(await screen.findByText("关闭原因：预算取消")).toBeTruthy();
     expect(screen.queryByLabelText("状态")).toBeNull();
@@ -537,11 +556,28 @@ describe("商机详情", () => {
     expect(posts("/merge").at(-1)!.body).toEqual({ version: 4, sourceNo: "OP-DUP00001" });
   });
 
+  it("合并提交 404 且当前商机也看不到了：回列表", async () => {
+    let lost = false;
+    withDetail(LEAD, { actions: ["MERGE"], duplicates: [{ opportunityNo: "OP-DUP00001", status: "NEW", sameContact: true, createdAt: "2026-11-20T00:00:00Z" }] }, (m, p) => {
+      if (m === "POST" && p.endsWith("/merge")) {
+        lost = true;
+        return GONE;
+      }
+      return isDetail(m, p) && lost ? GONE : undefined;
+    });
+    openDetail();
+    fireEvent.click(await screen.findByRole("button", { name: "合并 OP-DUP00001 到本条" }));
+    fireEvent.click(within(await lastDialog()).getByRole("button", { name: /确认合并$/ }));
+    expect(await screen.findByText("列表页")).toBeTruthy();
+  });
+
   it("已被合并：横幅链到保留的一条，没有任何动作", async () => {
     withDetail(LEAD, { status: "INVALID", mergedInto: "OP-KEEP0001", actions: [], targets: [] });
     openDetail();
     const link = (await screen.findByText("OP-KEEP0001")) as HTMLAnchorElement;
     expect(link.getAttribute("href")).toBe("/b2b/opportunities/OP-KEEP0001");
+    // 看明文去保留的一条（后端对被合并的一律 404）
+    expect(screen.queryByRole("button", { name: "查看联系方式" })).toBeNull();
     for (const name of [/转\s*交/, /记备注/, /写报价/, /领\s*取/]) expect(screen.queryByRole("button", { name })).toBeNull();
   });
 
@@ -576,6 +612,112 @@ describe("商机详情", () => {
   });
 });
 
+describe("明文与未保存提醒", () => {
+  const reveal: typeof handler = (m, p) =>
+    m === "POST" && p.endsWith("/contact/reveal")
+      ? { body: { contactId: "61", name: "Jane Doe", email: "jane@acme.test", diffs: {} } }
+      : m === "POST" && p.endsWith("/anonymize")
+        ? { body: { contactId: "61", alreadyAnonymized: false, opportunities: 1, inquiries: 1, attachments: 0, filesPending: 0 } }
+        : undefined;
+  const show = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "查看联系方式" }));
+    const dialog = await lastDialog();
+    fireEvent.change(within(dialog).getByLabelText("查看理由"), { target: { value: "回访" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /确认查看$/ }));
+    await screen.findByText("jane@acme.test");
+  };
+  const hidden = (v: boolean) => {
+    Object.defineProperty(document, "hidden", { value: v, configurable: true });
+    fireEvent(document, new Event("visibilitychange"));
+  };
+  afterEach(() => {
+    vi.useRealTimers();
+    Object.defineProperty(document, "hidden", { value: false, configurable: true });
+  });
+
+  it("匿名化成功后立刻收起明文（不等详情刷新）", async () => {
+    let first = true;
+    withDetail(LEAD, {}, (m, p, b, h) => {
+      if (isDetail(m, p) && !first) return err(500, "COMMON_INTERNAL", "boom");
+      if (isDetail(m, p)) first = false;
+      return reveal(m, p, b, h);
+    });
+    openDetail();
+    await show();
+    fireEvent.click(screen.getByRole("button", { name: /^匿名化$/ }));
+    const dialog = await lastDialog();
+    fireEvent.change(within(dialog).getByLabelText("匿名化理由"), { target: { value: "删除请求" } });
+    fireEvent.change(within(dialog).getByLabelText("输入商机号确认"), { target: { value: NO } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /永久匿名化$/ }));
+    await waitFor(() => expect(screen.queryByText("jane@acme.test")).toBeNull());
+  });
+
+  it("页面隐藏满 10 分钟收起明文；不到 10 分钟回来不收", async () => {
+    withDetail(SALES, {}, reveal);
+    openDetail();
+    await show();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    act(() => hidden(true));
+    act(() => void vi.advanceTimersByTime(9 * 60_000));
+    act(() => hidden(false));
+    act(() => void vi.advanceTimersByTime(5 * 60_000));
+    expect(screen.getByText("jane@acme.test")).toBeTruthy();
+    act(() => hidden(true));
+    act(() => void vi.advanceTimersByTime(10 * 60_000));
+    expect(screen.queryByText("jane@acme.test")).toBeNull();
+  });
+
+  it("后台标签页定时器没跑：回到前台按经过时间补判", async () => {
+    withDetail(SALES, {}, reveal);
+    openDetail();
+    await show();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    act(() => hidden(true));
+    vi.setSystemTime(Date.now() + 11 * 60_000);
+    expect(screen.getByText("jane@acme.test")).toBeTruthy();
+    act(() => hidden(false));
+    expect(screen.queryByText("jane@acme.test")).toBeNull();
+  });
+
+  it("填了查看理由，关闭要确认", async () => {
+    withDetail(SALES, {}, reveal);
+    openDetail();
+    fireEvent.click(await screen.findByRole("button", { name: "查看联系方式" }));
+    fireEvent.change(within(await lastDialog()).getByLabelText("查看理由"), { target: { value: "x" } });
+    fireEvent.click(document.querySelector(".ant-modal-close")!);
+    expect((await screen.findAllByText("有未保存的修改，确定放弃？")).length).toBeGreaterThan(0);
+  });
+
+  it("手工建、备注有输入时刷新页面由浏览器提醒，没输入不提醒", async () => {
+    const leaving = () => {
+      const e = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    withDetail(SALES);
+    openDetail();
+    fireEvent.click(await screen.findByRole("button", { name: /记备注/ }));
+    const box = within(await lastDialog()).getByLabelText("备注内容");
+    expect(leaving()).toBe(false);
+    fireEvent.change(box, { target: { value: "x" } });
+    expect(leaving()).toBe(true);
+    cleanup();
+    expect(leaving()).toBe(false);
+    stub(["b2b:opportunity"], (m, p) => (isList(m, p) ? page([]) : undefined));
+    renderPage(<OpportunitiesPage />, "/b2b/opportunities");
+    await clickReady(/手工建商机/);
+    fireEvent.change(await screen.findByLabelText("公司", { selector: "input" }), { target: { value: "A" } });
+    expect(leaving()).toBe(true);
+  });
+
+  it("幂等签名只留指纹，不含内容原文；内容变了指纹就变", () => {
+    const a = fingerprint(JSON.stringify({ email: "jane@acme.test" }));
+    expect(a).not.toContain("jane");
+    expect(a).toBe(fingerprint(JSON.stringify({ email: "jane@acme.test" })));
+    expect(a).not.toBe(fingerprint(JSON.stringify({ email: "jane@acme.tesu" })));
+  });
+});
+
 describe("报价", () => {
   const draft = (over: Record<string, unknown> = {}) => ({
     quoteNo: "QT-0001",
@@ -593,6 +735,13 @@ describe("报价", () => {
     ...over,
   });
   const locked = (over: Record<string, unknown> = {}) => draft({ sent: true, editable: false, version: 8, sentAt: "2026-11-24T12:00:00Z", ...over });
+  function stubWindow() {
+    const replace = vi.fn();
+    const close = vi.fn();
+    const open = vi.fn(() => ({ opener: window, location: { replace }, close }));
+    vi.stubGlobal("open", open);
+    return { open, replace, close };
+  }
   const button = (name: RegExp | string) => screen.getByRole("button", { name }) as HTMLButtonElement;
 
   it("预估金额按定点整数算：0.085 × 3 = 0.26（HALF_UP），不合规给 —", () => {
@@ -630,14 +779,14 @@ describe("报价", () => {
   });
 
   it("草稿：有未保存修改时预览、发送置灰；预览直接打开接口地址（新窗口）", async () => {
-    const open = vi.fn();
-    vi.stubGlobal("open", open);
-    withDetail(SALES, { quotes: [draft()] });
+    const { open, replace } = stubWindow();
+    withDetail(SALES, { quotes: [draft()] }, (m, p) => (m === "GET" && p.endsWith("/pdf") ? { raw: "%PDF" } : undefined));
     openDetail();
     fireEvent.click(await screen.findByRole("button", { name: "继续写报价" }));
     await screen.findByLabelText("第 1 行品名");
     fireEvent.click(button("预览 PDF"));
-    expect(open).toHaveBeenCalledWith(`${B}/opportunities/${NO}/quotes/QT-0001/pdf`, "_blank", "noopener");
+    expect(open).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(`${B}/opportunities/${NO}/quotes/QT-0001/pdf`));
     fireEvent.change(screen.getByLabelText("第 1 行品名"), { target: { value: "Badge 2" } });
     await waitFor(() => expect(button("预览 PDF").disabled).toBe(true));
     expect(button(/发送给买家$/).disabled).toBe(true);
@@ -747,7 +896,7 @@ describe("报价", () => {
 
   it("字段错误（400 details.field）落到对应单元格；商机被转走时保留输入并给返回按钮", async () => {
     let hit: Hit = err(400, "COMMON_INVALID_ARGUMENT", "字段不合规：lines[0].unitPrice", { field: "lines[0].unitPrice" });
-    withDetail(SALES, { quotes: [draft()] }, (m) => (m === "PUT" ? hit : undefined));
+    withDetail(SALES, { quotes: [draft()] }, (m, p) => (m === "PUT" ? hit : isDetail(m, p) && hit === GONE ? GONE : undefined));
     openDetail();
     fireEvent.click(await screen.findByRole("button", { name: "继续写报价" }));
     fireEvent.change(await screen.findByLabelText("第 1 行品名"), { target: { value: "X" } });
@@ -776,6 +925,59 @@ describe("报价", () => {
     await pick("收件联系人", "K*** k***@acme.test");
     fireEvent.click(button(/保存草稿$/));
     await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({ contactId: "62", version: 7 }));
+  });
+
+  it("PDF 限流（429）：关掉新窗口并提示；窗口被拦也提示", async () => {
+    const { close, replace } = stubWindow();
+    withDetail(SALES, { quotes: [locked()] }, (_m, p) => (p.endsWith("/pdf") ? err(429, "COMMON_RATE_LIMITED", "操作太频繁，请稍后再试。") : undefined));
+    openDetail();
+    fireEvent.click(await screen.findByRole("button", { name: "预览 PDF QT-0001" }));
+    expect(await screen.findByText("操作太频繁，请稍后再试。")).toBeTruthy();
+    expect(close).toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+    vi.stubGlobal("open", vi.fn(() => null));
+    fireEvent.click(screen.getByRole("button", { name: "预览 PDF QT-0001" }));
+    expect(await screen.findByText(/新窗口被浏览器拦截/)).toBeTruthy();
+  });
+
+  it("保存时报价 404 但商机还在：提示报价已不存在，保留输入，可另存为新草稿", async () => {
+    withDetail(SALES, { quotes: [draft()] }, (m, p) => (m === "PUT" ? GONE : m === "POST" && p.endsWith("/quotes") ? { body: draft({ quoteNo: "QT-0009" }) } : undefined));
+    openDetail();
+    fireEvent.click(await screen.findByRole("button", { name: "继续写报价" }));
+    fireEvent.change(await screen.findByLabelText("第 1 行品名"), { target: { value: "我的改动" } });
+    fireEvent.click(button(/保存草稿$/));
+    expect(await screen.findByText(/这份报价已不存在/)).toBeTruthy();
+    expect(screen.queryByText("列表页")).toBeNull();
+    fireEvent.click(button("另存为新草稿"));
+    expect((screen.getByLabelText("第 1 行品名") as HTMLInputElement).value).toBe("我的改动");
+    fireEvent.click(button(/保存草稿$/));
+    await waitFor(() => expect(posts("/quotes")).toHaveLength(1));
+    const body = posts("/quotes")[0]!.body as { version?: number };
+    expect(body).toMatchObject({ contactId: "61", lines: [{ title: "我的改动" }] });
+    expect(body.version).toBeUndefined();
+  });
+
+  it("别的 404（接口不存在）不当成商机没了：显示文案", async () => {
+    withDetail(SALES, { quotes: [draft()] }, (m) => (m === "PUT" ? err(404, "COMMON_NOT_FOUND", "没有这个接口") : undefined));
+    openDetail();
+    fireEvent.click(await screen.findByRole("button", { name: "继续写报价" }));
+    fireEvent.change(await screen.findByLabelText("第 1 行品名"), { target: { value: "X" } });
+    fireEvent.click(button(/保存草稿$/));
+    expect(await screen.findByText("没有这个接口")).toBeTruthy();
+    expect(screen.queryByText(/已不可见/)).toBeNull();
+  });
+
+  it("保存时收件人刚被匿名化（422）：清掉收件人并标在字段上，重新取详情", async () => {
+    withDetail(SALES, { quotes: [draft()] }, (m) => (m === "PUT" ? err(422, "B2B_CONTACT_ANONYMIZED", "该联系人已匿名化。") : undefined));
+    openDetail();
+    fireEvent.click(await screen.findByRole("button", { name: "继续写报价" }));
+    fireEvent.change(await screen.findByLabelText("第 1 行品名"), { target: { value: "X" } });
+    fireEvent.click(button(/保存草稿$/));
+    await waitFor(() => expect(screen.getAllByText("该联系人已匿名化。")).toHaveLength(2));
+    await waitFor(() => expect(calls.filter((c) => isDetail(c.method, c.path)).length).toBe(2));
+    fireEvent.click(button(/保存草稿$/));
+    expect(await screen.findByText("请选择收件联系人")).toBeTruthy();
+    expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1);
   });
 
   it("删除草稿：确认后带版本号删除并关闭；已锁定的没有删除", async () => {
