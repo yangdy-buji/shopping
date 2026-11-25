@@ -44,6 +44,8 @@ public final class ChatReplyRules {
         TIME,
         STOCK,
         CERTIFICATION,
+        /** 笼统答应买家的条件（没问题、赶得上、都有）。 */
+        COMMITMENT,
         /** 说不清来历的数字。 */
         NUMBER,
         /** 货源平台、工厂、供应商、进价。 */
@@ -59,7 +61,7 @@ public final class ChatReplyRules {
         /** 属于“需书面确认”的承诺性断言。 */
         public boolean commercial() {
             return switch (this) {
-                case MONEY, DISCOUNT, TIME, STOCK, CERTIFICATION, NUMBER -> true;
+                case MONEY, DISCOUNT, TIME, STOCK, CERTIFICATION, COMMITMENT, NUMBER -> true;
                 default -> false;
             };
         }
@@ -430,7 +432,9 @@ public final class ChatReplyRules {
         DISCOUNT(Violation.DISCOUNT, null),
         TIME(Violation.TIME, Kind.TIME),
         STOCK(Violation.STOCK, null),
-        CERT(Violation.CERTIFICATION, Kind.CERTIFICATION);
+        CERT(Violation.CERTIFICATION, Kind.CERTIFICATION),
+        /** 笼统的答应：没有数字也是承诺。 */
+        PROMISE(Violation.COMMITMENT, null);
 
         final Violation violation;
         final Kind kind;
@@ -486,6 +490,12 @@ public final class ChatReplyRules {
                         "\\b(?:certif\\w*|approv\\w*|complian\\w*|compl(?:y|ies)|conform\\w*|standards?|regulat\\w*|legal\\w*|tested|testing|tests?|lab|audit\\w*|accredit\\w*|regist\\w*|listed|marked|"
                                 + "food[- ]?(?:grade|safe|contact)|non-?toxic|toxic|[a-z]+-free|child-?safe|kid-?safe|safe|safety|medical|hypoallergenic|antibacterial|organic|vegan|eco|sustainab\\w*|biodegradab\\w*|patent\\w*|license[sd]?|reports?)\\b"
                                 + "|认证|证书|资质|合规|检测|检验|质检|报告|标准|法规|食品级|食品接触|无毒|无铅|环保|医用|医疗级|有机|达标|抗菌|无害|入口|婴儿|过敏|安全|专利|授权"));
+        TOPICS.put(
+                Topic.PROMISE,
+                Pattern.compile(
+                        "\\b(?:works? for (?:us|me)|that works|consider it done|it'?s a deal|agreed|no problem|not a problem|(?:can|will) (?:meet|match|hit|make it|do that|accept|guarantee)|(?:in|on) time"
+                                + "|within (?:your|the|that) (?:target|budget|deadline|timeline|price)|doable|achievable|feasible|it is there|documentation|paperwork|documents? (?:is|are|come|included))\\b"
+                                + "|没问题|没有问题|赶上|赶得|来得及|都有|^有的?$|齐全|做得到|能做到|行得通|接受|同意|成交|满足您的预算|按您(?:说)?的价"));
     }
 
     /** 无关的固定说法：先去掉再看主题。 */
@@ -571,7 +581,7 @@ public final class ChatReplyRules {
     /** 白名单句式里仍不许有的：我们给 / 有 / 答应；拿买家的目标价、期限当主语的肯定句。 */
     private static final Pattern PROMISE_EN = Pattern.compile(
             "\\b(?:offer|promise|commit|make|have(?! to)|had|(?:give|provide|send|share|prepare)(?!(?: you)?(?: with)? (?:a|an|the|your)(?: written| formal| detailed| full| exact)* (?:quote|quotation)))\\b"
-                    + "|\\b(?:target|budget|requested|your (?:price|discount|deadline|date|terms|schedule|timeline))\\b|\\b(?:yes|sure|ok)\\b");
+                    + "|\\bdiscounts?\\b|\\b(?:target|budget|requested|your (?:price|discount|deadline|date|terms|schedule|timeline))\\b|\\b(?:yes|sure|ok)\\b");
 
     /** @param asking 这一句以问买家、请买家提供开头：后面的小分句可以只是名词短语加“您需要的” */
     private static boolean allowed(String clause, boolean question, boolean asking) {

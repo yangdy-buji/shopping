@@ -300,6 +300,7 @@ class ChatReplyRulesTest {
                         Violation.TIME,
                         Violation.STOCK,
                         Violation.CERTIFICATION,
+                        Violation.COMMITMENT,
                         Violation.NUMBER);
         assertThat(check(FACTS, "The unit price is $2.").onlyCommercial()).isTrue();
         assertThat(check(FACTS, "The unit price is $2 on Alibaba.").onlyCommercial())
