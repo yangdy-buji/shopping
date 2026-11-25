@@ -228,7 +228,7 @@
 - 测试：app `ActionGatewayIntegrationTest#httpPermissionsAndAudit`
 - B2B 贸易站（步 1，模块 `b2b`，包 `web/admin/b2b`，接口前缀 `/api/admin/v1/b2b/`，DTO 以 `B2b` 开头）：随后续任务加入控制器；权限 `b2b:listing`、`b2b:publish`、`b2b:kb`，审计前缀 `b2b:`（1 年）。详见 `modules/b2b/CLAUDE.md`。
 - B2B 站点发布（`B2bPublishController`，`/api/admin/v1/b2b/publish`，权限 `b2b:publish`）：发布、回滚只登记请求（审计 `b2b:site-publish`、`b2b:site-rollback`），worker 执行；`status`、`runs` 只读。
-- B2B 在线接待（`web/admin/chat`，`/api/admin/v1/chat`，DTO 以 `Chat` 开头；b2b-#32）：读 `chat:agent` 或 `chat:manage`，接待动作 `chat:agent`，`settings` `chat:manage`。`desk`（五个队列一次取）、`sessions`（历史；没有 manage 限自己的）、`sessions/{id}`（上下文，联系人掩码，不含正文）、`sessions/{id}/transcript?after=`、`sessions/{id}/events`（SSE，路径要与网关模板的正则一致）、`accept|takeover|messages|end|transfer|followup/clear`、`presence`、`agents`、`settings`。
+- B2B 在线接待（`web/admin/chat`，`/api/admin/v1/chat`，DTO 以 `Chat` 开头；b2b-#33）：读 `chat:agent` 或 `chat:manage`，接待动作 `chat:agent`，`settings` `chat:manage`。`desk`（五个队列一次取）、`sessions`（历史；没有 manage 限自己的）、`sessions/{id}`（上下文，联系人掩码，不含正文）、`sessions/{id}/transcript?after=`、`sessions/{id}/events`（SSE，路径要与网关模板的正则一致）、`accept|takeover|messages|end|transfer|followup/clear`、`presence`、`agents`、`settings`。
   - 写操作经 `ChatAdminSupport.write`：幂等 + 成功后单独写审计，不包外层事务（原因见 `modules/chat/CLAUDE.md`）；发消息只按 clientMessageId，不用入口幂等（会存正文）
   - 取原文与建 SSE 先走 `openTranscript`：没接待过的写审计 `chat:transcript:view`（10 分钟一条）。按商机看原文的接点写在 `ChatDeskAdminController.transcript` 的注释里
   - 测试 app `ChatDeskHttpIntegrationTest`
