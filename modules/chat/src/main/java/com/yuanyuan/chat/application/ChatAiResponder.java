@@ -339,18 +339,14 @@ class ChatAiResponder {
     }
 
     /**
-     * 先查草稿，再把要发出去的样子（还原了买家自己的邮箱，其余联系方式换成泛称）整体再查一遍：占位符可能把原文夹带进来。
+     * 查的是要发出去的样子：还原了买家自己的邮箱，其余联系方式换成泛称，占位符夹带不了没查过的文字。
      * 检查本身出错（正则栈溢出之类）按没过处理，走固定文案。
      */
     private Result check(Input in, String answer, String buyerLanguage, List<String> refs, Facts facts) {
         try {
-            Result draft = ChatReplyRules.check(new Draft(answer, buyerLanguage, refs), facts);
-            if (!draft.passed()) {
-                return draft;
-            }
-            String restored = in.pii().restoreForBuyer(draft.text(), "zh".equals(draft.language()));
+            boolean zh = "zh".equals(ChatLanguages.detect(answer, "en"));
             return ChatReplyRules.check(
-                    new Draft(restored, buyerLanguage, refs),
+                    new Draft(in.pii().restoreForBuyer(answer, zh), buyerLanguage, refs),
                     facts.withEmails(in.pii().emails()));
         } catch (RuntimeException | StackOverflowError e) {
             log.error("chat reply check failed: {}", e.getClass().getName());
