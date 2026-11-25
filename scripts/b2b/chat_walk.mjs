@@ -372,6 +372,18 @@ async function chatFlow(browser, admin, adminPage, agent2, lang, vp, first, stat
 
 // ---------------------------------------------------------------- 步 4：AI 接待
 
+// dev 的 claude-mock 在另一台机器上经 Tailscale 访问，偶发连接失败时这一轮 AI 转成留言：没回答就再发一次（最多 2 次，次数记入 state.aiRetries 写进报告）
+async function askAi(page, text, state, k = null) {
+  const n = k ?? await page.locator('.convo-msg.is-ai').count();
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await say(page, text);
+    const ok1 = await page.waitForFunction((c) => document.querySelectorAll('.convo-msg.is-ai').length > c, n, { timeout: attempt === 2 ? 45000 : 20000 }).then(() => true).catch(() => false);
+    if (ok1) return attempt;
+    state.aiRetries = (state.aiRetries || 0) + 1;
+  }
+  throw new Error('AI 三次都没有回答');
+}
+
 async function aiFlow(browser, admin, adminPage, lang, vp, first, state) {
   const tag = `ai-${lang}-${vp}`;
   const ip = nextIp();
@@ -400,7 +412,10 @@ async function aiFlow(browser, admin, adminPage, lang, vp, first, state) {
     // 正在输入：AI 回答前一两秒（安静期 + 模型）；mock 很快，抓不到就记下
     const typing = await page.locator('.convo-typing:visible').first().waitFor({ timeout: 5000 }).then(() => true).catch(() => false);
     if (typing) await bshot(page, tag, '2-typing', first); else note(`${tag}/typing`, '没有抓到“正在输入”（回答太快或 aiPending 没推到页面）');
-    await page.locator('.convo-msg.is-ai').first().waitFor({ timeout: 45000 });
+    if (!(await page.locator('.convo-msg.is-ai').count())) {
+      const got = await page.locator('.convo-msg.is-ai').first().waitFor({ timeout: 20000 }).then(() => true).catch(() => false);
+      if (!got) { state.aiRetries = (state.aiRetries || 0) + 1; await askAi(page, q1, state, 0); }
+    }
     await page.locator('.convo-refs a').first().waitFor({ timeout: 10000 }).catch(() => note(`${tag}/answer`, 'AI 回答里没有引用商品链接'));
     await sleep(500);
     const href = await page.locator('.convo-refs a').first().getAttribute('href').catch(() => null);
@@ -414,9 +429,7 @@ async function aiFlow(browser, admin, adminPage, lang, vp, first, state) {
   });
   await guard(`${tag}/pricing`, async () => {
     const q2 = lang === 'zh' ? `${state.ref ?? 'VS-GC-101'} 价格多少？` : `What is the price of ${state.ref ?? 'VS-GC-101'}?`;
-    const n = await page.locator('.convo-msg.is-ai').count();
-    await say(page, q2);
-    await page.waitForFunction((k) => document.querySelectorAll('.convo-msg.is-ai').length > k, n, { timeout: 45000 });
+    await askAi(page, q2, state);
     await page.waitForSelector('.convo-card', { timeout: 15000 });
     await sleep(400);
     await bshot(page, tag, '4-pricing-card', first);
@@ -447,13 +460,14 @@ async function aiFlow(browser, admin, adminPage, lang, vp, first, state) {
     const person = page.locator('.convo-chip:visible, .convo-person:visible').filter({ hasText: /转人工|Talk to a person/i });
     await person.first().waitFor({ timeout: 15000 });
     await person.first().click();
-    await page.locator('.convo-msg.is-ai').first().waitFor({ timeout: 45000 });
-    await sleep(600);
+    // 没有坐席时“转人工”不排队也不一定有 AI 回答：看会话状态与面板上多出来的提示
+    await sleep(3500);
     const s1 = await newestSession(admin);
+    state.handoffNote = (await page.locator('.convo-log').innerText().catch(() => '')).split('\n').filter(Boolean).slice(-2).join(' | ');
     state.sessions.push(s1?.id);
     if (s1?.status !== 'AI_ACTIVE') note(`${tag}/handoff`, `没有坐席时转人工不该排队：${s1?.status}`);
     await bshot(page, tag, '5-handoff', first);
-    ok(`${tag}: 没有坐席点“转人工”：AI 回应，会话仍是 ${s1?.status}`);
+    ok(`${tag}: 没有坐席点“转人工”：会话仍是 ${s1?.status}；面板末尾：${state.handoffNote}`);
   });
   await ctx.close();
 }
@@ -540,6 +554,7 @@ try {
     for (const k of ['chat.enabled', 'b2b.inquiry', 'b2b.account']) await setFlag(k, true);
     if (flags.find((x) => x.key === 'chat.ai')?.enabled) throw new Error('chat.ai 开着：步 3 走查只验人工');
   }
+  if (AI) await sleep(30000); // 刚打开 chat.ai 时第一条消息偶尔被转成留言（步 4 走查第 1 轮 en-d 的现象），给开关生效留一点时间
   for (let i = 0; i < 20; i++) { const c = await (await fetch(`${SITE}/api/b2b/v1/config`)).json(); if (c.chatEnabled && c.inquiryEnabled && (!AI || c.aiEnabled)) break; await sleep(2000); }
   // 此刻不能有别人在线：留言模式要在“没有坐席”下才看得到（上一次走查的演示坐席心跳要最多 90 秒才过期）
   for (let i = 0; i < 40; i++) {
@@ -642,7 +657,7 @@ try {
   } catch (e) { note('cleanup', String(e.message || e)); }
   await browser.close();
 }
-fs.writeFileSync(REPORT, JSON.stringify({ run: RUN, findings, issues, expectedDuringOffline: expected }, null, 2));
+fs.writeFileSync(REPORT, JSON.stringify({ run: RUN, aiRetries: state.aiRetries || 0, findings, issues, expectedDuringOffline: expected }, null, 2));
 console.log(`\n问题 ${findings.length} 条；控制台 / 页面 / 请求问题 ${issues.length} 条；预期项（断网窗口内的、事件流被浏览器中止） ${expected.length} 条（${REPORT}）`);
 for (const c of issues) console.log(`  ${c.label} ${c.kind} ${c.text}`);
 process.exit(findings.length || issues.length ? 1 : 0);

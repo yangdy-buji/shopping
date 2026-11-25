@@ -741,7 +741,8 @@ class Ctx:
 
     # ---- 站点
     def buyer(self, language: str = "en-US") -> Buyer:
-        return Buyer(self.site, language)
+        # 每个模拟买家一个文档保留网段的来源 IP（站点 Function 转成 X-Edge-Client-IP）：dev 同 IP 的询盘额度当天可能已用完
+        return Buyer(self.site, language, ip=None if self.args.no_fake_ip else fresh_ip(self))
 
     def config(self, b: Buyer | None = None) -> dict:
         r = (b or self.buyer()).get(f"{API}/config")
@@ -2367,16 +2368,33 @@ def ai_watch(c: Ctx, b: Buyer, sid: str, label: str) -> SseReader:
     return track(c, "sse", b.sse(f"{CHAT}/sessions/{sid}/events?after=0", label).wait_open())
 
 
-def ai_ask(c: Ctx, b: Buyer, rb: SseReader, sid: str, text: str, timeout: float = 45) -> dict:
-    """买家说一句，等 AI 回答（SSE 上 sender=AI 且 seq 在这句之后）。pending：发出后读到过 aiPending（立即读一次 + 会话事件）。"""
+def ai_ask(c: Ctx, b: Buyer, rb: SseReader, sid: str, text: str, timeout: float = 45, retries: int = 2) -> dict:
+    """买家说一句，等 AI 回答（SSE 上 sender=AI 且 seq 在这句之后）。pending：发出后读到过 aiPending（立即读一次 + 会话事件）。
+    dev 的 claude-mock 在 vs 机上经 Tailscale 访问，偶发连接失败（网关记 AGT_AI_UNAVAILABLE），这一轮会转 MESSAGE_ONLY；
+    遇到这种情况（会话转 MESSAGE_ONLY 且没有 AI 回答）重发最多 retries 次，次数记在 c.state['ai_retries'] 里写进报告。"""
     c.state.setdefault("sent_texts", []).append(text)
-    n0 = len(rb.snapshot())
-    t0 = now()
-    m = c_send(b, sid, text)
-    first = c_page(b, sid, m["seq"])["session"]
-    e = rb.wait_message(lambda x: x.get("sender") == "AI" and x["seq"] > m["seq"], timeout)
-    evs = [x["json"] for x in rb.snapshot()[n0:] if x["event"] == "session" and isinstance(x["json"], dict)]
-    return {"sent": m, "ai": e["json"], "seconds": e["at"] - t0, "pending": bool(first.get("aiPending")) or any(x.get("aiPending") for x in evs)}
+    for attempt in range(retries + 1):
+        n0 = len(rb.snapshot())
+        t0 = now()
+        m = c_send(b, sid, text, statuses=(201,))
+        first = c_page(b, sid, m["seq"])["session"]
+        deadline = t0 + timeout
+        while True:
+            hit = next((x for x in rb.snapshot()[n0:] if x["event"] == "message" and isinstance(x["json"], dict)
+                        and x["json"].get("sender") == "AI" and x["json"]["seq"] > m["seq"]), None)
+            if hit:
+                evs = [x["json"] for x in rb.snapshot()[n0:] if x["event"] == "session" and isinstance(x["json"], dict)]
+                return {"sent": m, "ai": hit["json"], "seconds": hit["at"] - t0, "retries": attempt,
+                        "pending": bool(first.get("aiPending")) or any(x.get("aiPending") for x in evs)}
+            dropped = any(x["event"] == "session" and isinstance(x["json"], dict) and x["json"].get("status") == "MESSAGE_ONLY" for x in rb.snapshot()[n0:])
+            if dropped and attempt < retries:
+                c.state["ai_retries"] = c.state.get("ai_retries", 0) + 1
+                sleep(2)
+                break
+            if now() >= deadline or dropped:
+                raise StepFail(f"{timeout:g}s 内没有等到 AI 回答（会话{'转了 MESSAGE_ONLY' if dropped else '没有变化'}，已重发 {attempt} 次）")
+            sleep(0.2)
+    raise StepFail("AI 没有回答")
 
 
 def no_ai(rb: SseReader, after_seq: int, seconds: float) -> list:
@@ -2574,12 +2592,13 @@ def s4_summary(c: Ctx) -> str:
     expect_status(r, 201, "联系卡")
     c.state["inq_no"] = r.json["inquiryNo"]
     opp = c.find_opp(who["company"], who=lead, expect_count=1)[0]["opportunityNo"]
+    c.state["summary"] = {"sid": sid, "opp": opp, "versions": 0}  # 总结没出来时 translate_view 仍可用这个会话验译文
 
     def summaries():
         x = lead.req("GET", f"{ADM_CHAT}/sessions/{sid}/summaries")
         expect_status(x, 200, "坐席台读总结")
         return x.json["items"] or None
-    v1 = poll(summaries, 120, "第一版总结（任务每 15 秒一轮）", interval=3)
+    v1 = poll(summaries, 420, "第一版总结（任务每 15 秒一轮；调用失败 5 分钟后重试）", interval=3)
     s1 = v1[0]
     tr = d_transcript(lead, sid)
     seqs = {m["seq"] for m in tr["items"]}
@@ -2593,7 +2612,7 @@ def s4_summary(c: Ctx) -> str:
     m = c_send(b, sid, f"One more thing, do you do samples? {c.run}")
     ai_after = rb.wait_message(lambda x: x.get("sender") == "AI" and x["seq"] > m["seq"], 45)
     expect_status(b.post(f"{CHAT}/sessions/{sid}/close"), 204, "买家关闭")
-    v2 = poll(lambda: (lambda xs: xs if xs and len(xs) >= 2 else None)(summaries()), 150, "关闭后的第二版总结", interval=3)
+    v2 = poll(lambda: (lambda xs: xs if xs and len(xs) >= 2 else None)(summaries()), 420, "关闭后的第二版总结（调用失败 5 分钟后重试）", interval=3)
     expect([x["versionNo"] for x in v2][:2] == [2, 1], f"版本应新的在前：{[x['versionNo'] for x in v2]}")
     expect(v2[0]["uptoSeq"] > v2[1]["uptoSeq"], "第二版应覆盖到更后面的消息")
     c.state["summary"] = {"sid": sid, "opp": opp, "versions": len(v2)}
@@ -2632,13 +2651,15 @@ def s4_handoff_agent(c: Ctx) -> str:
     last = max(m["seq"] for m in rb.messages())
     c_send(b, sid, f"I want to talk to a human please {c.run}")
     rb.wait_event("session", lambda x: x and x.get("status") == "WAITING_HUMAN", timeout=30)
-    no_ai(rb, last, 6)
+    # AI 对“要人工”这句会先回一句交接的话（mock：Sure, I will hand this over…），再转 WAITING；转出之后才不该再有 AI 回答
+    ack = [m for m in rb.messages() if m.get("sender") == "AI" and m["seq"] > last]
+    no_ai(rb, max([m["seq"] for m in rb.messages()] or [last]), 6)
     # 新会话：有坐席在线 → 直接排队
     b2, sid2, rb2 = ai_open(c)
     m = c_send(b2, sid2, f"Hi, I am looking for gift boxes {c.run}")
     rb2.wait_event("session", lambda x: x and x.get("status") == "WAITING_HUMAN", timeout=30)
     no_ai(rb2, m["seq"], 6)
-    return "有坐席在线：AI 会话里要人工 → WAITING_HUMAN，之后 AI 不再回答；新会话首条消息直接 WAITING_HUMAN，AI 不回答"
+    return (f"有坐席在线：AI 会话里要人工 → AI 先回一句交接的话（{len(ack)} 条）再 WAITING_HUMAN，之后 AI 不再回答；新会话首条消息直接 WAITING_HUMAN，AI 不回答")
 
 
 def s4_takeover(c: Ctx) -> str:
@@ -2664,8 +2685,13 @@ def s4_takeover(c: Ctx) -> str:
     expect(got, "买家的英文消息应有中文译文")
     # 发送前预览（坐席中文 → 买家英文）
     zh_text = "您好，样品包 20 美元起，请告诉我们数量。"
-    pv = s1.req("POST", f"{ADM_CHAT}/sessions/{sid}/messages/preview", {"text": zh_text}, idem=False)
-    expect_status(pv, 200, "发送前预览")
+    for attempt in range(3):  # 翻译走同一个 mock，偶发连接失败时预览是 FAILED：重试最多 2 次并记数
+        pv = s1.req("POST", f"{ADM_CHAT}/sessions/{sid}/messages/preview", {"text": zh_text}, idem=False)
+        expect_status(pv, 200, "发送前预览")
+        if pv.json["status"] != "FAILED":
+            break
+        c.state["ai_retries"] = c.state.get("ai_retries", 0) + 1
+        sleep(2)
     expect(pv.json["status"] == "OK" and pv.json["targetLanguage"] == "en" and (pv.json["translation"] or "").startswith("[EN]"), f"预览应给英文译文：{pv.json}")
     cm = uuid.uuid4().hex
     sent = s1.req("POST", f"{ADM_CHAT}/sessions/{sid}/messages", {"clientMessageId": cm, "text": zh_text, "translation": pv.json["translation"]}, idem=False)
@@ -2774,7 +2800,7 @@ def s4_audit(c: Ctx) -> str:
             dump = json.dumps(item, ensure_ascii=False)
             hit = next((t for t in sent if t in dump), None)
             expect(not hit, f"审计 {action} 里出现了买家原文：{hit!r}")
-    return f"核对 {seen} 条聊天审计（看原文、接管、结束、接起、清待跟进）：没有出现本次 {len(sent)} 句买家原文；AI 调用审计在网关表，没有后台接口，未查"
+    return f"（本次运行为应对 mock 的偶发连接失败重试 AI 调用 {c.state.get('ai_retries', 0)} 次）核对 {seen} 条聊天审计（看原文、接管、结束、接起、清待跟进）：没有出现本次 {len(sent)} 句买家原文；AI 调用审计在网关表，没有后台接口，未查"
 
 
 STEP4 = [
@@ -2848,6 +2874,7 @@ def add_common(p: argparse.ArgumentParser) -> None:
     p.add_argument("--flag-wait", type=float, default=60.0, help="等开关在站点 /config 生效的最长秒数")
     p.add_argument("--cooldown-check", type=float, default=6.0, help="核对“不发信”前等待的秒数")
     p.add_argument("--fwd-url", default="http://127.0.0.1:18080", help="转发容器地址（step3 的 ip_probe 判定站点不转发来源 IP 时直连用）")
+    p.add_argument("--no-fake-ip", action="store_true", help="step2：不给模拟买家换来源 IP（缺省每个买家一个 203.0.113.x）")
     p.add_argument("--no-backend-down", action="store_true", help="跳过断后端一步")
     p.add_argument("--local-site-script", default=str(REPO / "scripts" / "b2b" / "run_local_site.sh"),
                    help="断后端后用它的 fwd-start 恢复转发容器")
