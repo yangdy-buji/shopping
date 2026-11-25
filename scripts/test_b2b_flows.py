@@ -46,6 +46,13 @@ class PdfText(unittest.TestCase):
         content = b"BT (Hello \\(demo\\) \\101) Tj [(Q-) 10 (2026)] TJ ET"
         self.assertEqual(bf.pdf_text(fake_pdf(content, None)).split("\n"), ["Hello (demo) A", "Q-2026"])
 
+    def test_real_renderer_sample(self):
+        # 后端 QuotePdfRenderer 在 dev 渲染的真实报价单（嵌入字体 + 圆括号两字节字形号 + ToUnicode）
+        text = bf.pdf_text((ROOT / "testdata" / "b2b-quote-sample.pdf").read_bytes())
+        flat = bf.squash(text).replace(",", "")
+        for want in ("QTG5C36FYYVZLV", "Demo Trading d28657 A", "Enamel pin set", "FOB Ningbo", "1033.30"):
+            self.assertIn(bf.squash(want), flat)
+
     def test_no_text(self):
         self.assertEqual(bf.pdf_text(b"%PDF-1.4\nnothing\n%%EOF"), "")
 

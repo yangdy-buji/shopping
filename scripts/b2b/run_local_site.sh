@@ -36,7 +36,7 @@ fwd_start() {
   svc="${svc:-web}"
   docker run -d --rm --name "$FWD_NAME" --network "$net" -p "127.0.0.1:${FWD_PORT}:18080" \
     alpine/socat "tcp-listen:18080,fork,reuseaddr" "tcp-connect:${svc}:8080" >/dev/null
-  echo "转发容器 $FWD_NAME：127.0.0.1:${FWD_PORT} → ${svc}:8080（网络 $net）"
+  echo "转发容器 ${FWD_NAME}：127.0.0.1:${FWD_PORT} → ${svc}:8080（网络 ${net}）"
 }
 
 fwd_stop() { if docker stop "$FWD_NAME" >/dev/null 2>&1; then echo "转发容器已停"; else echo "没有转发容器"; fi; }
@@ -52,7 +52,7 @@ edge_key() {
 }
 
 start() {
-  [ -d "$SITE_DIR" ] || { echo "站点仓库不存在：$SITE_DIR（SITE_DIR 可改）" >&2; exit 1; }
+  [ -d "$SITE_DIR" ] || { echo "站点仓库不存在：${SITE_DIR}（SITE_DIR 可改）" >&2; exit 1; }
   local ver key proj
   ver="$(wrangler_version)"
   [ -n "$ver" ] || { echo "package.json 里找不到固定的 wrangler 版本" >&2; exit 1; }
@@ -117,7 +117,7 @@ stop() {
   fi
   # 只收自己启动的进程树；端口上还有别的进程就只提示，不杀（同机可能有别的会话）
   p="$(lsof -ti "tcp:${SITE_PORT}" -sTCP:LISTEN 2>/dev/null || true)"
-  if [ -n "$p" ]; then echo "提示：端口 ${SITE_PORT} 上仍有进程 $p（不是本脚本记录的进程树，未处理）" >&2; fi
+  if [ -n "$p" ]; then echo "提示：端口 ${SITE_PORT} 上仍有进程 ${p}（不是本脚本记录的进程树，未处理）" >&2; fi
   rm -rf "$STATE_DIR/project"
   fwd_stop
   echo "已停止（.dev.vars 已删）"

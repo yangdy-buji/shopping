@@ -440,7 +440,7 @@ def _pdf_unescape(lit: bytes) -> str:
 
 def _streams(data: bytes) -> list[bytes]:
     out = []
-    for m in re.finditer(rb"stream\r?\n", data):
+    for m in re.finditer(rb"(?<!end)stream\r?\n", data):
         start = m.end()
         end = data.find(b"endstream", start)
         if end < 0:
@@ -470,7 +470,11 @@ def pdf_text(data: bytes) -> str:
         return "".join(cmap.get(t[i:i + width].upper(), "") for i in range(0, len(t) - width + 1, width))
 
     def tokens(blob: bytes) -> str:
-        return "".join(hexs(m.group(1)) if m.group(1) is not None else _pdf_unescape(m.group(2))
+        def lit(raw: bytes) -> str:
+            t = _pdf_unescape(raw)
+            # 嵌入字体（Identity-H）的圆括号字符串也是两字节字形号：按 ToUnicode 还原
+            return hexs(t.encode("latin-1").hex().encode()) if cmap else t
+        return "".join(hexs(m.group(1)) if m.group(1) is not None else lit(m.group(2))
                        for m in re.finditer(rb"<([0-9A-Fa-f\s]*)>|\(((?:[^()\\]|\\.)*)\)", blob, re.S))
 
     lines = []
@@ -584,7 +588,17 @@ class Ctx:
     def submit(self, b: Buyer, body: dict, key: str | None = None, headers: dict | None = None) -> Resp:
         h = {"Idempotency-Key": key or uuid.uuid4().hex}
         h.update(headers or {})
-        return b.post(f"{API}/inquiries", body, headers=h)
+        r = b.post(f"{API}/inquiries", body, headers=h)
+        if r.status == 429 and r.code == "COMMON_RATE_LIMITED":
+            # 同 IP 10 分钟 20 次的窗口：连着跑两轮会撞上，按 Retry-After 等一次（上限 11 分钟）
+            wait = float((r.json or {}).get("details", {}).get("retryAfterSeconds") or r.header("Retry-After") or 60) + 2
+            if wait > 660:
+                raise StepFail(f"询盘被限频 {wait:.0f}s（风控 velocity.B2B_INQUIRY 缺省 IP 10 分钟 5 条、24 小时 20 条）："
+                               "演示前在后台「风控」把该键的阈值调高，演示后改回")
+            self.say(f"  （询盘限频 429，等 {wait:.0f}s 后重试）")
+            sleep(wait)
+            r = b.post(f"{API}/inquiries", body, headers=h)
+        return r
 
     def submit_ok(self, b: Buyer, body: dict, key: str | None = None) -> str:
         r = self.submit(b, body, key)
@@ -1046,7 +1060,7 @@ def s_quote(c: Ctx) -> str:
         for banned in (a["email"], a["name"]):
             expect(squash(banned) not in flat, "PDF 里不该有联系人邮箱或姓名")
     else:
-        note = "（文本提取没有得到可用文字，只核对了 %PDF 头与 %%EOF，请人工打开 PDF）"
+        raise StepFail(f"PDF 文本提取没有得到报价号等内容（提取器已对真实样张验证过，说明 PDF 内容不对）：{text[:200]!r}")
     adm_pdf = sess.raw("GET", f"{PREPARE}/opportunities/{no}/quotes/{qno}/pdf")
     expect(adm_pdf.status == 200 and adm_pdf.body.startswith(b"%PDF"), "后台下载已发送报价 PDF 失败")
     same = squash(pdf_text(adm_pdf.body)).replace(",", "") == flat
