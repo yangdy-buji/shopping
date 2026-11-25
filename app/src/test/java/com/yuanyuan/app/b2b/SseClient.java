@@ -46,7 +46,8 @@ final class SseClient implements AutoCloseable {
                     fields.merge(line.substring(0, i), line.substring(i + 1).strip(), (a, b) -> a + "\n" + b);
                 }
             });
-            events.add(END);
+            // 最后一个事件没有以空行结束：流里混进了别的内容（例如错误体）
+            events.add(fields.isEmpty() ? END : BROKEN);
         } catch (UncheckedIOException e) {
             events.add(BROKEN);
         }

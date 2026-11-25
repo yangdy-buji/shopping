@@ -231,6 +231,8 @@ class ChatIntegrationTest {
     void nobodyOnline() {
         ai.on = false;
         jdbc.sql("DELETE FROM chat_agent_presence").update();
+        // 前面用例留下的待发邮件不混进来
+        jdbc.sql("UPDATE chat_session SET followup_mail_due = NULL").update();
         jdbc.sql("UPDATE admin_account SET status = 'DISABLED' WHERE login_email LIKE 'chat.%@staff.example.test'")
                 .update();
     }

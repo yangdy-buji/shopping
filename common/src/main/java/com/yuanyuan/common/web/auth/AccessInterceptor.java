@@ -3,6 +3,7 @@ package com.yuanyuan.common.web.auth;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.web.RequestPaths;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -39,6 +40,10 @@ public class AccessInterceptor implements HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         if (!(handler instanceof HandlerMethod hm)) {
+            return true;
+        }
+        // 异步分发（SSE 结束时）是同一个已放行的请求收尾：期间登出或会话到期也不再判一次，否则会往已提交的响应里写错误体
+        if (request.getDispatcherType() == DispatcherType.ASYNC) {
             return true;
         }
         // 用规范化路径判断区域：原始 URI 可用分号参数或百分号编码绕过前缀比较（见 RequestPaths）

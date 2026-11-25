@@ -464,7 +464,7 @@ class B2bChatHttpIntegrationTest {
     }
 
     @Test
-    void severalTabsGetTheSameMessagesAndAtMostFiveStreamsAreOpen() throws Exception {
+    void severalTabsGetTheSameMessagesAndAtMostFiveStreamsAreOpen(CapturedOutput output) throws Exception {
         Browser b = new Browser();
         String id = open(b);
         List<SseClient> tabs = new ArrayList<>();
@@ -488,6 +488,8 @@ class B2bChatHttpIntegrationTest {
                     SseClient s = stream(b, id, 0);
                     return s.response.statusCode() == 200;
                 });
+        // 买家断开不是故障，不打 ERROR
+        assertThat(output.getAll()).doesNotContain("unexpected error").doesNotContain("Failure in @ExceptionHandler");
     }
 
     @Test
@@ -565,7 +567,7 @@ class B2bChatHttpIntegrationTest {
                     .isEqualTo(401);
             assertThat(get(b, CHAT + "/" + id + "/messages").statusCode()).isEqualTo(200);
         }
-        assertThat(output.getAll()).doesNotContain("Unhandled").doesNotContain("unhandled exception");
+        assertThat(output.getAll()).doesNotContain("unexpected error").doesNotContain("Failure in @ExceptionHandler");
         assertThat(output.getAll().lines().filter(l -> l.contains("\"ERROR\"") || l.contains(" ERROR ")))
                 .isEmpty();
     }

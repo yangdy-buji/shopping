@@ -6,6 +6,8 @@ import com.yuanyuan.common.ErrorCategory;
 import com.yuanyuan.common.i18n.ShopMessages;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.SpanContext;
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -14,6 +16,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -24,6 +27,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+import org.springframework.web.util.DisconnectedClientHelper;
 
 /**
  * 全部 web 模块共用的异常处理：BizException → 错误体 + HTTP 状态码（“API 与鉴权规范”§3），其余异常 → 500 只返回 traceId。
@@ -52,7 +56,7 @@ public class GlobalExceptionHandler {
         } else {
             log.info("biz error code={} key={} category={}", e.code(), e.messageKey(), e.category());
         }
-        ResponseEntity.BodyBuilder builder = ResponseEntity.status(e.category().httpStatus());
+        ResponseEntity.BodyBuilder builder = json(e.category().httpStatus());
         if (e.category() == ErrorCategory.RATE_LIMITED && e.details().get("retryAfterSeconds") != null) {
             builder.header(HttpHeaders.RETRY_AFTER, String.valueOf(e.details().get("retryAfterSeconds")));
         }
@@ -102,7 +106,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<ErrorBody> handleMethod(HttpRequestMethodNotSupportedException e, Locale locale) {
-        return ResponseEntity.status(405)
+        return json(405)
                 .body(new ErrorBody(
                         METHOD_NOT_ALLOWED,
                         messages.text(METHOD_NOT_ALLOWED, List.of(), "Method not allowed.", locale),
@@ -111,9 +115,22 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorBody> handleUnexpected(Exception e, Locale locale) {
+    public ResponseEntity<ErrorBody> handleUnexpected(Exception e, Locale locale, HttpServletRequest request) {
+        // 长连接（SSE）的对端断开：容器把写失败作为异步分发的异常送回来，响应早已提交，没有可写的，也不是故障
+        if (request.getDispatcherType() == DispatcherType.ASYNC
+                && DisconnectedClientHelper.isClientDisconnectedException(e)) {
+            log.debug(
+                    "client disconnected from an async response: {}",
+                    e.getClass().getSimpleName());
+            return null;
+        }
         log.error("unexpected error", e);
         return error(CommonError.COMMON_INTERNAL, null, null, locale);
+    }
+
+    /** 错误体一律 JSON，不按 Accept 协商：SSE 客户端带 Accept: text/event-stream，协商不出来会把 404 变成 500。 */
+    private static ResponseEntity.BodyBuilder json(int status) {
+        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON);
     }
 
     /** 文案 key = 错误码，variant 非空时 {@code CODE.variant}；缺 key 回退错误码默认文案。 */
@@ -121,8 +138,7 @@ public class GlobalExceptionHandler {
             CommonError code, String variant, Map<String, Object> details, Locale locale) {
         String key = variant == null ? code.code() : code.code() + "." + variant;
         String message = messages.text(key, List.of(), code.defaultMessage(), locale);
-        return ResponseEntity.status(code.category().httpStatus())
-                .body(new ErrorBody(code.code(), message, details, traceId()));
+        return json(code.category().httpStatus()).body(new ErrorBody(code.code(), message, details, traceId()));
     }
 
     /**
