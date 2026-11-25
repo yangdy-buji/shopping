@@ -12,10 +12,10 @@ class ChatSettings {
     static final String ENABLED_FLAG = "chat.enabled";
 
     /** 有商机或已登录的会话随商机的留存月数（归 b2b 的参数）。 */
-    private static final String RETENTION_MONTHS_KEY = "b2b.retention-months";
+    private static final String RETENTION_MONTHS_PARAM = "b2b.retention-months";
 
     /** 发给采购商的邮件的回信地址（归 b2b 的参数，V202612229465）。 */
-    private static final String REPLY_TO_KEY = "b2b.reply-to";
+    private static final String REPLY_TO_PARAM = "b2b.reply-to";
 
     static final String REPLY_TO_DEFAULT = "partners@voyageseekllc.com";
 
@@ -80,11 +80,11 @@ class ChatSettings {
     }
 
     int retentionMonths() {
-        return Math.max(1, config.getInt(RETENTION_MONTHS_KEY, 24));
+        return Math.max(1, config.getInt(RETENTION_MONTHS_PARAM, 24));
     }
 
     String replyTo() {
-        return config.getString(REPLY_TO_KEY, REPLY_TO_DEFAULT);
+        return config.getString(REPLY_TO_PARAM, REPLY_TO_DEFAULT);
     }
 
     private static Duration seconds(int n) {
