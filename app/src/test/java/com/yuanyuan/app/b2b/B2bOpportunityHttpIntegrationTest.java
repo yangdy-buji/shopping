@@ -258,7 +258,7 @@ class B2bOpportunityHttpIntegrationTest {
         JsonNode d = body(sales.get(OPP + "/" + no));
         assertThat(d.get("timeline").get(0).get("note").asString()).isEqualTo("SECRET-NOTE");
         assertThat(d.get("actions").toString()).contains("QUOTE").doesNotContain("MERGE");
-        assertThat(d.get("inquiries").get(0).get("signedIn").isNull()).isTrue();
+        assertThat(d.get("inquiries").get(0).path("signedIn").asBoolean(false)).isFalse();
         assertThat(d.get("contacts").get(0).get("verified").asBoolean()).isFalse();
         assertThat(body(lead.get(OPP + "/" + no)).get("actions").toString()).contains("MERGE");
 

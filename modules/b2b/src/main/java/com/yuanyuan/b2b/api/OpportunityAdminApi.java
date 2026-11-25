@@ -260,6 +260,7 @@ public interface OpportunityAdminApi {
         }
     }
 
+    /** @param closeReason 员工写的自由文本，可能带联系方式，只随明文导出 */
     record ExportRow(
             OpportunityRow row, String contactName, String email, String phone, String closeReason, int inquiryCount) {
 

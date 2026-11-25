@@ -158,7 +158,8 @@ class OpportunityService implements OpportunityAdminApi {
                     plainContact ? name : PiiMasker.mask(name, PiiType.NAME),
                     plainContact ? email : PiiMasker.mask(email, PiiType.EMAIL),
                     plainContact ? phone : PiiMasker.mask(phone, PiiType.PHONE),
-                    v.closeReason(),
+                    // 员工写的自由文本，可能带联系方式：只随明文导出
+                    plainContact ? v.closeReason() : null,
                     counts.getOrDefault(v.id(), 0)));
         }
         return out;
