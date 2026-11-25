@@ -29,6 +29,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.ref || 'main' }}
+          fetch-depth: 0 # 远端部署仓库要完整历史（platform-spi #929）
       - name: 部署到 staging（vs）
         run: scripts/deploy-remote.sh staging deploy
       - name: 失败时输出日志

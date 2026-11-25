@@ -37,6 +37,8 @@ jobs:
       SYNTHETIC_STATE_FILE: ${{ vars.SYNTHETIC_STATE_FILE }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0 # deploy-remote.sh run 会同步提交，远端部署仓库要完整历史（platform-spi #929）
       - name: 检查 staging 在运行（vs）
         run: |
           scripts/deploy-remote.sh staging exec docker inspect shop-staging-web-1 --format '{{.State.Status}} {{.Config.Image}}'
