@@ -306,4 +306,223 @@ class AttachmentSnifferTest {
         }
         assertThat(AttachmentSniffer.sniff(out.toByteArray())).contains(AttachmentType.XLSX);
     }
+
+    // ---------- 第二份目录 / 名字藏在注释、扩展字段、zip64 里 ----------
+
+    record Part(byte[] name, byte[] data, byte[] localExtra, byte[] centralExtra, byte[] comment) {
+        static Part of(String name, byte[] data) {
+            return new Part(name.getBytes(StandardCharsets.UTF_8), data, new byte[0], new byte[0], new byte[0]);
+        }
+
+        Part extras(byte[] local, byte[] central) {
+            return new Part(name, data, local, central, comment);
+        }
+
+        Part comment(byte[] c) {
+            return new Part(name, data, localExtra, centralExtra, c);
+        }
+    }
+
+    static java.nio.ByteBuffer le(int size) {
+        return java.nio.ByteBuffer.allocate(size).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+    }
+
+    static int crc(byte[] d) {
+        java.util.zip.CRC32 c = new java.util.zip.CRC32();
+        c.update(d);
+        return (int) c.getValue();
+    }
+
+    static byte[] local(Part p, int flags) {
+        return le(30 + p.name().length + p.localExtra().length + p.data().length)
+                .putInt(0x04034b50)
+                .putShort((short) 20)
+                .putShort((short) flags)
+                .putShort((short) 0)
+                .putInt(0x21_0000)
+                .putInt(crc(p.data()))
+                .putInt(p.data().length)
+                .putInt(p.data().length)
+                .putShort((short) p.name().length)
+                .putShort((short) p.localExtra().length)
+                .put(p.name())
+                .put(p.localExtra())
+                .put(p.data())
+                .array();
+    }
+
+    static byte[] central(Part p, int flags, int offset) {
+        return le(46 + p.name().length + p.centralExtra().length + p.comment().length)
+                .putInt(0x02014b50)
+                .putShort((short) 20)
+                .putShort((short) 20)
+                .putShort((short) flags)
+                .putShort((short) 0)
+                .putInt(0x21_0000)
+                .putInt(crc(p.data()))
+                .putInt(p.data().length)
+                .putInt(p.data().length)
+                .putShort((short) p.name().length)
+                .putShort((short) p.centralExtra().length)
+                .putShort((short) p.comment().length)
+                .putShort((short) 0)
+                .putShort((short) 0)
+                .putInt(0)
+                .putInt(offset)
+                .put(p.name())
+                .put(p.centralExtra())
+                .put(p.comment())
+                .array();
+    }
+
+    static byte[] end(int count, int size, int offset) {
+        return le(22).putInt(0x06054b50)
+                .putInt(0)
+                .putShort((short) count)
+                .putShort((short) count)
+                .putInt(size)
+                .putInt(offset)
+                .putShort((short) 0)
+                .array();
+    }
+
+    static byte[] raw(Part... parts) {
+        byte[] body = new byte[0];
+        byte[] dir = new byte[0];
+        for (Part p : parts) {
+            dir = concat(dir, central(p, 0, body.length));
+            body = concat(body, local(p, 0));
+        }
+        return concat(body, dir, end(parts.length, dir.length, body.length));
+    }
+
+    static Part types(String mainType) {
+        return Part.of(
+                "[Content_Types].xml",
+                ("<Types><Override ContentType=\"" + mainType + "\"/></Types>").getBytes(StandardCharsets.UTF_8));
+    }
+
+    static Part docxTypes() {
+        return types(AttachmentType.DOCX.contentType() + MAIN);
+    }
+
+    static byte[] extra(int id, byte[] value) {
+        return le(4 + value.length)
+                .putShort((short) id)
+                .putShort((short) value.length)
+                .put(value)
+                .array();
+    }
+
+    /**
+     * 样例 z64_comment / z64_extra：干净的 docx，第二份（带宏的）目录、zip64 EOCD 与定位记录藏在最后一条中央目录的注释或扩展字段里，
+     * 定位记录正好在 EOCD 前 20 字节——认 zip64 的软件读到的是带宏的那份。
+     */
+    static byte[] hiddenZip64(boolean inComment, boolean withLocator) {
+        Part types = docxTypes();
+        byte[] first = local(types, 0);
+        String carrier = "word/media/a.bin";
+        Part[] evil = {
+            types("application/vnd.ms-word.document.macroEnabled" + MAIN),
+            Part.of("word/vbaProject.bin", "MACRO".getBytes(StandardCharsets.UTF_8))
+        };
+        int at = first.length + 30 + carrier.length();
+        byte[] blob = new byte[0];
+        byte[] alt = new byte[0];
+        for (Part e : evil) {
+            alt = concat(alt, central(e, 0, at + blob.length));
+            blob = concat(blob, local(e, 0));
+        }
+        Part holder = Part.of(carrier, blob);
+        byte[] body = concat(first, local(holder, 0));
+        byte[] c1 = central(types, 0, 0);
+        int altPos = body.length + c1.length + 46 + carrier.length() + (inComment ? 0 : 4);
+        byte[] end64 = le(56).putInt(0x06064b50)
+                .putLong(44)
+                .putShort((short) 45)
+                .putShort((short) 45)
+                .putInt(0)
+                .putInt(0)
+                .putLong(2)
+                .putLong(2)
+                .putLong(alt.length)
+                .putLong(altPos)
+                .array();
+        byte[] locator = withLocator
+                ? le(20).putInt(0x07064b50)
+                        .putInt(0)
+                        .putLong(altPos + alt.length)
+                        .putInt(1)
+                        .array()
+                : new byte[0];
+        byte[] payload = concat(alt, end64, locator);
+        Part hiding = inComment ? holder.comment(payload) : holder.extras(new byte[0], extra(0xCAFE, payload));
+        byte[] dir = concat(c1, central(hiding, 0, first.length));
+        return concat(body, dir, end(2, dir.length, body.length));
+    }
+
+    @Test
+    void aSecondDirectoryHiddenBehindZip64IsRejected() {
+        assertThat(AttachmentSniffer.sniff(hiddenZip64(true, true))).isEmpty();
+        assertThat(AttachmentSniffer.sniff(hiddenZip64(false, true))).isEmpty();
+        // 条目注释本身就不收
+        assertThat(AttachmentSniffer.sniff(hiddenZip64(true, false))).isEmpty();
+        assertThat(AttachmentSniffer.sniff(
+                        raw(docxTypes(), Part.of("a.xml", new byte[3]).comment(new byte[] {1}))))
+                .isEmpty();
+    }
+
+    /** 样例 upath：名字是无害的图片，Unicode 名字扩展字段写着 vbaProject.bin。 */
+    @Test
+    void extraFieldsThatReplaceTheNameOrSizesAreRejected() {
+        byte[] name = "word/media/a.bin".getBytes(StandardCharsets.UTF_8);
+        byte[] other = "word/vbaProject.bin".getBytes(StandardCharsets.UTF_8);
+        byte[] upath = extra(
+                0x7075,
+                le(5 + other.length).put((byte) 1).putInt(crc(name)).put(other).array());
+        Part p = Part.of("word/media/a.bin", new byte[] {1, 2, 3});
+        for (byte[] bad : new byte[][] {upath, extra(0x0001, new byte[16]), extra(0x6375, new byte[5])}) {
+            assertThat(AttachmentSniffer.sniff(raw(docxTypes(), p.extras(bad, bad))))
+                    .isEmpty();
+            assertThat(AttachmentSniffer.sniff(raw(docxTypes(), p.extras(bad, new byte[0]))))
+                    .isEmpty();
+            assertThat(AttachmentSniffer.sniff(raw(docxTypes(), p.extras(new byte[0], bad))))
+                    .isEmpty();
+            // 藏在一个无害的后面也一样
+            byte[] after = concat(extra(0xA220, new byte[8]), bad);
+            assertThat(AttachmentSniffer.sniff(raw(docxTypes(), p.extras(after, after))))
+                    .isEmpty();
+        }
+    }
+
+    @Test
+    void extraFieldsMustBeWellFormedAndOfficePaddingIsAllowed() {
+        Part p = Part.of("a.xml", new byte[] {1, 2, 3});
+        byte[] padding = extra(0xA220, new byte[500]);
+        assertThat(AttachmentSniffer.sniff(raw(docxTypes().extras(padding, new byte[0]), p)))
+                .contains(AttachmentType.DOCX);
+        for (byte[] bad : new byte[][] {{1}, {1, 2, 3}, {(byte) 0xFE, (byte) 0xCA, 9, 0, 1}}) {
+            assertThat(AttachmentSniffer.sniff(raw(docxTypes(), p.extras(bad, new byte[0]))))
+                    .isEmpty();
+            assertThat(AttachmentSniffer.sniff(raw(docxTypes(), p.extras(new byte[0], bad))))
+                    .isEmpty();
+        }
+    }
+
+    @Test
+    void nulInANameAndStoredEntriesWithADescriptorAreRejected() {
+        assertThat(AttachmentSniffer.sniff(raw(docxTypes(), Part.of("word/vbaProject.bin\0.png", new byte[] {1}))))
+                .isEmpty();
+        Part p = docxTypes();
+        byte[] descriptor = le(16).putInt(0x08074b50)
+                .putInt(crc(p.data()))
+                .putInt(p.data().length)
+                .putInt(p.data().length)
+                .array();
+        byte[] body = concat(local(p, 8), descriptor);
+        byte[] dir = central(p, 8, 0);
+        assertThat(AttachmentSniffer.sniff(concat(body, dir, end(1, dir.length, body.length))))
+                .isEmpty();
+        assertThat(AttachmentSniffer.sniff(raw(p))).contains(AttachmentType.DOCX);
+    }
 }

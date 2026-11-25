@@ -222,7 +222,10 @@ class InquiryService implements InquiryApi {
     private InquiryReceipt create(Form f, Roster roster) {
         LocalDateTime now = now();
         ContactRow existing = existingContact(f).orElse(null);
-        boolean signedIn = existing != null && Long.valueOf(existing.id()).equals(f.contactId()) && existing.active();
+        boolean signedIn = f.source() != InquirySource.MANUAL
+                && existing != null
+                && Long.valueOf(existing.id()).equals(f.contactId())
+                && existing.active();
         long contactId;
         long companyId;
         if (existing == null) {
@@ -627,7 +630,8 @@ class InquiryService implements InquiryApi {
     /** 只留以 / 开头的路径（其余丢弃）：查询串与片段里可能有令牌或个人信息，UTM 另有字段。 */
     private static String sourcePage(String raw) {
         String path = raw == null ? "" : raw.strip().replaceFirst("(?s)[?#].*", "");
-        return path.startsWith("/") ? B2bFields.line("sourcePage", path, B2bFields.SOURCE_PAGE, false) : null;
+        boolean local = path.startsWith("/") && !path.startsWith("//") && !path.startsWith("/\\");
+        return local ? B2bFields.line("sourcePage", path, B2bFields.SOURCE_PAGE, false) : null;
     }
 
     private static Map<String, String> utm(Map<String, String> raw) {

@@ -36,9 +36,11 @@ class OpportunityMailListener {
     /** 同一联系人 24 小时内逐条发信的上限。 */
     static final int MAILS_PER_CONTACT_A_DAY = 10;
 
-    private static final Pattern LINK = Pattern.compile("(?iu)\\b(?:[a-z][a-z0-9+.-]*://|www\\.)\\S*"
-            + "|\\b(?:[\\p{L}\\p{N}-]+\\.)+(?:com|net|org|io|co|cn|cc|xyz|top|info|biz|me|app|dev|shop|site|online|ru|link|click"
-            + "|live|vip|club|store|tk|ly)\\b(?:[/:?#]\\S*)?");
+    /** 带协议或 www 的；IPv4；任何「标签.标签」且末标签是 2 个以上字母（或 punycode）。都连同端口、路径。宁可多去。 */
+    private static final Pattern LINK =
+            Pattern.compile("(?iu)(?<![\\p{L}\\p{N}-])(?:(?:[a-z][a-z0-9+.-]*://|www[.．｡])\\S*"
+                    + "|(?:\\d{1,3}[.．｡]){3}\\d{1,3}(?![\\p{L}\\p{N}])(?:[:/?#]\\S*)?"
+                    + "|(?:[\\p{L}\\p{N}_-]+[.．｡])+(?:xn--[a-z0-9-]+|\\p{L}{2,})(?![\\p{L}\\p{N}])(?:[:/?#]\\S*)?)");
 
     private final OpportunityRepository opportunities;
     private final InquiryRepository inquiries;
@@ -72,25 +74,36 @@ class OpportunityMailListener {
             return;
         }
         // 同一联系人一天内反复提交：商机照建，前 10 条之后不再逐条发信（后台列表看得到）
-        long rank = opportunities.rankOfContactWithin(
-                o.contactId(), o.id(), o.createdAt(), o.createdAt().minusHours(24));
-        if (rank > MAILS_PER_CONTACT_A_DAY) {
-            opportunities.insertEventOnce(
-                    ids.nextId(),
-                    o.id(),
-                    "EMAIL",
-                    o.id(),
-                    "{\"mail\":\"STAFF_NEW_OPPORTUNITY\",\"skipped\":\"DAILY_LIMIT\"}",
-                    LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
-            return;
+        if (mayMail(o, o.createdAt())) {
+            send(o, "b2b-opp:" + o.id());
         }
-        send(o, "b2b-opp:" + o.id());
     }
 
-    /** 同一条商机升队列后再发一次，幂等键不同。 */
+    /** 同一条商机升队列后再发一次，幂等键不同；与新商机信合计计数。 */
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     void on(OpportunityMovedToSales e) {
-        opportunities.findByNo(e.bizNo()).ifPresent(o -> send(o, "b2b-opp-sales:" + o.id()));
+        OpportunityRow o = opportunities.findByNo(e.bizNo()).orElse(null);
+        // 时间线那一笔与事件在同一事务、比 occurredAt 略早；列按毫秒舍入，放宽 1 毫秒把自己算进去
+        if (o != null
+                && mayMail(
+                        o,
+                        LocalDateTime.ofInstant(e.occurredAt(), ZoneOffset.UTC).plusNanos(1_000_000))) {
+            send(o, "b2b-opp-sales:" + o.id());
+        }
+    }
+
+    private boolean mayMail(OpportunityRow o, LocalDateTime at) {
+        if (opportunities.mailsOfContact(o.contactId(), at.minusHours(24), at) <= MAILS_PER_CONTACT_A_DAY) {
+            return true;
+        }
+        opportunities.insertEventOnce(
+                ids.nextId(),
+                o.id(),
+                "EMAIL",
+                o.id(),
+                "{\"mail\":\"STAFF_NEW_OPPORTUNITY\",\"skipped\":\"DAILY_LIMIT\"}",
+                LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
+        return false;
     }
 
     private void send(OpportunityRow o, String requestId) {

@@ -575,7 +575,11 @@ class B2bInquiryIntegrationTest {
         Map<String, Object> q = row("SELECT * FROM b2b_inquiry WHERE inquiry_no = ?", r.inquiryNo());
         assertThat(q.get("source_page")).isEqualTo("/zh/products/pins");
         for (String[] c : new String[][] {
-            {"/a?x=1\nemail=jane@acme.com", "/a"}, {"https://site.example.test/a", null}, {"javascript:alert(1)", null}
+            {"/a?x=1\nemail=jane@acme.com", "/a"},
+            {"https://site.example.test/a", null},
+            {"//evil.example/a", null},
+            {"/\\evil.example", null},
+            {"javascript:alert(1)", null}
         }) {
             InquiryReceipt s = inquiries.submit(form(email("acme-" + uid() + ".com"), b -> b.sourcePage = c[0]));
             assertThat(row("SELECT source_page FROM b2b_inquiry WHERE inquiry_no = ?", s.inquiryNo())
@@ -763,6 +767,49 @@ class B2bInquiryIntegrationTest {
 
     // ---------------------------------------------------------------- 发信上限
 
+    /** 升队列的信与新商机信合计：反复用“其他 → 批发”刷不出更多邮件。 */
+    @Test
+    void movingToSalesCountsTowardsTheSameLimit() throws Exception {
+        Staff lead = staff(LEAD_ROLE);
+        String email = email("acme-" + uid() + ".com");
+        List<InquiryReceipt> all = new ArrayList<>();
+        for (int i = 0; i < 7; i++) {
+            long chat = System.nanoTime();
+            all.add(inquiries.submit(new Draft(email)
+                    .with(d -> {
+                        d.source = InquirySource.CHAT;
+                        d.message = null;
+                        d.type = InquiryType.OTHER;
+                        d.chatSessionId = chat;
+                    })
+                    .command()));
+            inquiries.submit(form(email, b -> b.chatSessionId = chat));
+        }
+        long contactId = contactIdOf(all.getFirst().inquiryNo());
+        // 7 条新商机 + 7 次升队列 = 14，前 10 封发出，其余 4 次落在最后两条商机上、每条只记一笔
+        await().atMost(WAIT).untilAsserted(() -> {
+            assertThat(mails(lead.email())).hasSize(OpportunityMailListener.MAILS_PER_CONTACT_A_DAY);
+            assertThat(count(
+                            "SELECT COUNT(*) FROM b2b_opportunity_event e JOIN b2b_opportunity o ON o.id = e.opportunity_id"
+                                    + " WHERE o.contact_id = " + contactId
+                                    + " AND e.type = 'EMAIL' AND e.ref_id = o.id"))
+                    .isEqualTo(2);
+        });
+    }
+
+    /** 后台手工建的不算本人登录提交，哪怕带了联系人 id。 */
+    @Test
+    void manualInquiriesAreNeverMarkedAsSignedIn() throws Exception {
+        String email = email("acme-" + uid() + ".com");
+        long me = verified(email);
+        InquiryReceipt r = inquiries.submit(form(email, b -> {
+            b.source = InquirySource.MANUAL;
+            b.contactId = me;
+        }));
+        assertThat(contactIdOf(r.inquiryNo())).isEqualTo(me);
+        assertThat(inquiries.myInquiry(me, r.inquiryNo()).submittedSignedIn()).isFalse();
+    }
+
     @Test
     void repeatedInquiriesOfOneAddressSendAFewMailsButAreAllKept() throws Exception {
         Staff sales = staff(SALES_ROLE);
@@ -798,16 +845,51 @@ class B2bInquiryIntegrationTest {
         long inquiryId = ((Number) row("SELECT id FROM b2b_inquiry WHERE inquiry_no = ?", r.inquiryNo())
                         .get("id"))
                 .longValue();
-        String first = tokens.issueConfirm(contactId, inquiryId).orElseThrow().token();
+        String first = tokens.issueConfirm(contactId, inquiryId, tokens.now())
+                .orElseThrow()
+                .token();
         for (int i = 0; i < 10; i++) {
-            assertThat(tokens.issueConfirm(contactId, inquiryId).orElseThrow().token())
+            assertThat(tokens.issueConfirm(contactId, inquiryId, tokens.now())
+                            .orElseThrow()
+                            .token())
                     .isEqualTo(first);
         }
         assertThat(jdbcCount("b2b_contact_token", "contact_id = " + contactId)).isEqualTo(1);
         // 用过的不会因为补投又能用
         auth.consume(first);
-        tokens.issueConfirm(contactId, inquiryId);
+        tokens.issueConfirm(contactId, inquiryId, tokens.now());
         failsWith(B2bError.B2B_LINK_INVALID, () -> auth.consume(first));
+
+        // 没用过的：首次签发 24 小时内补投才延长；询盘超过 7 天、令牌行已清理的不再重插
+        String email2 = email("acme-" + uid() + ".com");
+        InquiryReceipt r2 = inquiries.submit(form(email2, b -> {}));
+        long contact2 = contactIdOf(r2.inquiryNo());
+        long inquiry2 = ((Number) row("SELECT id FROM b2b_inquiry WHERE inquiry_no = ?", r2.inquiryNo())
+                        .get("id"))
+                .longValue();
+        String token2 = tokens.issueConfirm(contact2, inquiry2, tokens.now())
+                .orElseThrow()
+                .token();
+        jdbc.sql("UPDATE b2b_contact_token SET expires_at = UTC_TIMESTAMP(3) - INTERVAL 1 MINUTE,"
+                        + " created_at = UTC_TIMESTAMP(3) - INTERVAL 23 HOUR WHERE contact_id = ?")
+                .param(contact2)
+                .update();
+        tokens.issueConfirm(contact2, inquiry2, tokens.now());
+        assertThat(jdbcCount("b2b_contact_token", "contact_id = " + contact2 + " AND expires_at > UTC_TIMESTAMP(3)"))
+                .isEqualTo(1);
+        jdbc.sql("UPDATE b2b_contact_token SET expires_at = UTC_TIMESTAMP(3) - INTERVAL 1 MINUTE,"
+                        + " created_at = UTC_TIMESTAMP(3) - INTERVAL 25 HOUR WHERE contact_id = ?")
+                .param(contact2)
+                .update();
+        tokens.issueConfirm(contact2, inquiry2, tokens.now());
+        failsWith(B2bError.B2B_LINK_INVALID, () -> auth.consume(token2));
+        jdbc.sql("DELETE FROM b2b_contact_token WHERE contact_id = ?")
+                .param(contact2)
+                .update();
+        assertThat(tokens.issueConfirm(contact2, inquiry2, tokens.now().minusDays(8)))
+                .isEmpty();
+        assertThat(jdbcCount("b2b_contact_token", "contact_id = " + contact2)).isZero();
+        failsWith(B2bError.B2B_LINK_INVALID, () -> auth.consume(token2));
     }
 
     // ---------------------------------------------------------------- 并发：加锁顺序
@@ -822,11 +904,12 @@ class B2bInquiryIntegrationTest {
             long inquiryId = ((Number) row("SELECT id FROM b2b_inquiry WHERE inquiry_no = ?", r.inquiryNo())
                             .get("id"))
                     .longValue();
-            String token =
-                    tokens.issueConfirm(contactId, inquiryId).orElseThrow().token();
+            String token = tokens.issueConfirm(contactId, inquiryId, tokens.now())
+                    .orElseThrow()
+                    .token();
             concurrently(8, i -> switch (i % 4) {
                 case 0 -> i == 0 ? auth.consume(token) : tokens.issueLogin(contactId);
-                case 1 -> tokens.issueConfirm(contactId, inquiryId);
+                case 1 -> tokens.issueConfirm(contactId, inquiryId, tokens.now());
                 case 2 -> inquiries.submit(form(email, b -> {}));
                 default -> tokens.issueLogin(contactId);
             });

@@ -68,10 +68,10 @@ class InquiryMailListener {
             skipped(inquiry, "NO_SITE_URL");
             return;
         }
-        ContactTokens.Issued issued =
-                tokens.issueConfirm(contact.id(), inquiry.id()).orElse(null);
+        ContactTokens.Issued issued = tokens.issueConfirm(contact.id(), inquiry.id(), inquiry.createdAt())
+                .orElse(null);
         if (issued == null) {
-            skipped(inquiry, "DAILY_LIMIT");
+            skipped(inquiry, tokens.tooOld(inquiry.createdAt()) ? "TOO_OLD" : "DAILY_LIMIT");
             return;
         }
         mails.inquiryConfirm(

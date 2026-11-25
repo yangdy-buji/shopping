@@ -54,7 +54,7 @@
 - 联系方式与访客写的文字只以 `SecretCipher` 密文落库；索引用 `B2bSecrets` 的 HMAC（按用途加前缀）。事件、日志、时间线 meta、内部邮件都不带；发信地址只在发信的监听器 / 后台线程里解密。
 - `InquiryService.submit` 自己开新事务，并发靠唯一键（request_id、email_hash、dedup_key、chat_session_id）：`DuplicateKeyException` 整个事务回滚重来，不要在外层事务里调。加锁顺序（全模块）：公司（按 id 升序）→ 联系人 → 令牌 / 同会话的商机 → 附件 → 轮转锁行（`b2b_sales_rotation` 的 staff_id = 0，最后）。员工名单在事务外先读。
 - 已有联系人（含未验证）的资料不被表单覆盖，差异密文记在 `b2b_inquiry.contact_diff_cipher`；确认信只发到登记的邮箱，正文只有询盘号、目录标题与链接，不放提交者写的文字。
-- 发信上限：确认信同一联系人 24 小时 5 封（`ContactTokens.CONFIRMS_PER_DAY`，按令牌数；令牌由询盘号推出，补投不多签）、内部新商机信 10 条，超过只在时间线记 EMAIL skipped。
+- 发信上限：确认信同一联系人 24 小时 5 封（`ContactTokens.CONFIRMS_PER_DAY`，按令牌数；令牌由询盘号推出，补投不多签）、内部新商机信与升 SALES 通知合计 10 封，超过只在时间线记 EMAIL skipped。
 - `requestLink` 同步部分不查库（防枚举），后台是自己的有界线程池，满了丢弃；令牌原文只在邮件里，不进事件、日志。登录链接用 `sendNow`，确认信与员工信用 `sendForEvent`，都带业务身份；采购商的带 `b2b.reply-to`。
 - 附件：先写对象再落库、落库失败删对象；清理先认领（`purge_at`，认领后不能再引用）再删对象再删行。对象键前缀 `b2b/attachment/` 不在 `ObjectStorage.PUBLIC_PREFIXES`，只能经 `AttachmentApi.read` 取。
 - 报价按 `b2b_quote.contact_id` 可见：同一会话并入的商机可能有两个邮箱的询盘。合并商机时要把询盘的 `opportunity_id` 一起改指保留的一条。

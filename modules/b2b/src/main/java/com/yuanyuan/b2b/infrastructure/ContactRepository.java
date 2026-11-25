@@ -198,10 +198,11 @@ public class ContactRepository {
                 .single();
     }
 
-    /** 已签过的同一个令牌没用掉就延长；返回它在不在（用掉的也算在）。 */
-    public boolean extendToken(String tokenHash, LocalDateTime expiresAt) {
-        jdbc.sql("UPDATE b2b_contact_token SET expires_at = ? WHERE token_hash = ? AND used_at IS NULL")
-                .params(expiresAt, tokenHash)
+    /** 已签过的同一个令牌：没用掉且首次签发在 issuedAfter 之后的延长；返回它在不在（用掉的、太早的也算在）。 */
+    public boolean extendToken(String tokenHash, LocalDateTime expiresAt, LocalDateTime issuedAfter) {
+        jdbc.sql("UPDATE b2b_contact_token SET expires_at = ? WHERE token_hash = ? AND used_at IS NULL"
+                        + " AND created_at >= ?")
+                .params(expiresAt, tokenHash, issuedAfter)
                 .update();
         return contactOfToken(tokenHash).isPresent();
     }

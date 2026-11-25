@@ -121,13 +121,20 @@ public class OpportunityRepository {
                 .update();
     }
 
-    /** 该联系人在这条（含）之前 24 小时内生成的商机数。 */
-    public long rankOfContactWithin(long contactId, long opportunityId, LocalDateTime createdAt, LocalDateTime since) {
-        return jdbc.sql("SELECT COUNT(*) FROM b2b_opportunity WHERE contact_id = ? AND created_at >= ?"
-                        + " AND (created_at < ? OR (created_at = ? AND id <= ?))")
-                .params(contactId, since, createdAt, createdAt, opportunityId)
+    /** 该联系人在这段时间（含两端）该发的内部信数：新商机与升队列各算一封。 */
+    public long mailsOfContact(long contactId, LocalDateTime from, LocalDateTime to) {
+        long created = jdbc.sql(
+                        "SELECT COUNT(*) FROM b2b_opportunity WHERE contact_id = ? AND created_at BETWEEN ? AND ?")
+                .params(contactId, from, to)
                 .query(Long.class)
                 .single();
+        long moved = jdbc.sql(
+                        "SELECT COUNT(*) FROM b2b_opportunity_event e JOIN b2b_opportunity o ON o.id = e.opportunity_id"
+                                + " WHERE o.contact_id = ? AND e.type = 'QUEUE' AND e.created_at BETWEEN ? AND ?")
+                .params(contactId, from, to)
+                .query(Long.class)
+                .single();
+        return created + moved;
     }
 
     /** 同一类、同一对象只记一次（监听器补投时不重复）。 */
