@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.yuanyuan.b2b.infrastructure.AttachmentRepository;
+import com.yuanyuan.b2b.infrastructure.AttachmentRepository.BoundRow;
 import com.yuanyuan.b2b.infrastructure.AttachmentRepository.PurgeRow;
 import com.yuanyuan.b2b.infrastructure.ContactRepository;
 import com.yuanyuan.common.BizException;
@@ -23,6 +24,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -104,5 +110,30 @@ class AttachmentServiceTest {
         assertThatThrownBy(() -> none.upload("a.pdf", PDF, null))
                 .isInstanceOfSatisfying(
                         BizException.class, e -> assertThat(e.errorCode()).isEqualTo(CommonError.COMMON_UNAVAILABLE));
+    }
+
+    @Test
+    void atMostFourAttachmentsAreReadAtTheSameTime() throws Exception {
+        when(repo.findBound(1L))
+                .thenReturn(Optional.of(new BoundRow(1L, "k", null, "application/pdf", 3, "IQ1", "OP1")));
+        CountDownLatch inside = new CountDownLatch(4);
+        CountDownLatch go = new CountDownLatch(1);
+        when(storage.get(anyString(), anyLong())).thenAnswer(x -> {
+            inside.countDown();
+            go.await();
+            return Optional.of(PDF);
+        });
+        try (ExecutorService pool = Executors.newFixedThreadPool(4)) {
+            for (int i = 0; i < 4; i++) {
+                pool.submit(() -> service.read(1L, 7L));
+            }
+            assertThat(inside.await(10, TimeUnit.SECONDS)).isTrue();
+            assertThatThrownBy(() -> service.read(1L, 7L))
+                    .isInstanceOfSatisfying(
+                            BizException.class,
+                            e -> assertThat(e.errorCode()).isEqualTo(CommonError.COMMON_RATE_LIMITED));
+            go.countDown();
+        }
+        assertThat(service.read(1L, 7L).bytes()).isEqualTo(PDF);
     }
 }

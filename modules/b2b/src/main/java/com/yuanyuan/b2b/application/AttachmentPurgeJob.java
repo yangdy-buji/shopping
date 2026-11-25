@@ -26,8 +26,12 @@ class AttachmentPurgeJob {
     @Scheduled(cron = "0 17 * * * *")
     @SchedulerLock(name = NAME, lockAtMostFor = "PT15M")
     public void run() {
-        service.purge();
-        anonymizer.purgePending();
+        try {
+            service.purge();
+        } finally {
+            // 前一步出错也要做，各管各的
+            anonymizer.purgePending();
+        }
         heartbeat.success(NAME);
     }
 }

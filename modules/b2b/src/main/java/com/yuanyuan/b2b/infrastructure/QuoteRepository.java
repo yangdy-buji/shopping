@@ -160,12 +160,13 @@ public class QuoteRepository {
     }
 
     /** 只改草稿。 */
-    public int update(long id, int version, Content c, long operatorId, LocalDateTime now) {
+    public int update(long id, int version, long contactId, Content c, long operatorId, LocalDateTime now) {
         return jdbc.sql(
-                        "UPDATE b2b_quote SET buyer_company = ?, currency = ?, total = ?, trade_terms = ?, valid_until = ?,"
+                        "UPDATE b2b_quote SET contact_id = ?, buyer_company = ?, currency = ?, total = ?, trade_terms = ?, valid_until = ?,"
                                 + " lead_time = ?, payment_terms = ?, remark = ?, language = ?, updated_by = ?, version = version + 1,"
                                 + " updated_at = ? WHERE id = ? AND version = ? AND status = 'DRAFT'")
                 .params(
+                        contactId,
                         c.buyerCompany(),
                         c.currency(),
                         c.total(),
@@ -180,6 +181,17 @@ public class QuoteRepository {
                         id,
                         version)
                 .update();
+    }
+
+    /** 只删草稿。 */
+    public int deleteDraft(long id, int version) {
+        int n = jdbc.sql("DELETE FROM b2b_quote WHERE id = ? AND version = ? AND status = 'DRAFT'")
+                .params(id, version)
+                .update();
+        if (n > 0) {
+            jdbc.sql("DELETE FROM b2b_quote_line WHERE quote_id = ?").param(id).update();
+        }
+        return n;
     }
 
     /** 发送即锁定。 */

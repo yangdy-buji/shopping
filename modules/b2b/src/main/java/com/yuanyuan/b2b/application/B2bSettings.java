@@ -28,6 +28,8 @@ public class B2bSettings {
 
     public static final String BLOCKED_TERMS_KEY = "b2b.listing.blocked-terms";
 
+    private static final int RETENTION_MONTHS = 24;
+
     private final FeatureFlags flags;
     private final SysConfig config;
 
@@ -96,9 +98,14 @@ public class B2bSettings {
         return Math.max(1, safeInt("b2b.first-follow-hours", 4));
     }
 
-    /** 联系方式与询盘内容的留存月数（缺省 24，最小 1）。 */
+    /** 联系方式与询盘内容的留存月数；匿名化不可逆，小于 12 或大于 120 当作误配，按 24。 */
     public int retentionMonths() {
-        return Math.max(1, safeInt("b2b.retention-months", 24));
+        int months = safeInt("b2b.retention-months", RETENTION_MONTHS);
+        if (months < 12 || months > 120) {
+            log.warn("b2b.retention-months={} 超出 12–120，按 {}", months, RETENTION_MONTHS);
+            return RETENTION_MONTHS;
+        }
+        return months;
     }
 
     private int safeInt(String key, int def) {

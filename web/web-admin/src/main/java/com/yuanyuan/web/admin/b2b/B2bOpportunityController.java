@@ -32,6 +32,7 @@ import com.yuanyuan.web.admin.b2b.B2bOpportunityDtos.B2bOpportunityAck;
 import com.yuanyuan.web.admin.b2b.B2bOpportunityDtos.B2bOpportunityCreateRequest;
 import com.yuanyuan.web.admin.b2b.B2bOpportunityDtos.B2bOpportunityCreated;
 import com.yuanyuan.web.admin.b2b.B2bOpportunityDtos.B2bOpportunityDetail;
+import com.yuanyuan.web.admin.b2b.B2bOpportunityDtos.B2bOpportunityExportRequest;
 import com.yuanyuan.web.admin.b2b.B2bOpportunityDtos.B2bOpportunityItem;
 import com.yuanyuan.web.admin.b2b.B2bOpportunityDtos.B2bReopenRequest;
 import com.yuanyuan.web.admin.b2b.B2bOpportunityDtos.B2bRevealRequest;
@@ -144,11 +145,11 @@ class B2bOpportunityController {
 
     @Operation(
             operationId = "b2bOpportunitiesCsv",
-            summary = "导出商机 CSV（筛选与范围同列表，最多 10000 行；联系方式默认掩码，includeContact 须有 b2b:contact 并填理由，审计 b2b:contact:export）")
+            summary = "导出商机 CSV（筛选与范围同列表，最多 10000 行；联系方式掩码，要明文用 POST /opportunities/export）")
     @ApiResponse(responseCode = "200", content = @Content(mediaType = "text/csv", schema = @Schema(type = "string")))
     @GetMapping("/opportunities.csv")
     @RequirePermission({Permissions.B2B_OPPORTUNITY, Permissions.B2B_OPPORTUNITY_LEAD})
-    ResponseEntity<byte[]> export(
+    ResponseEntity<byte[]> csv(
             @RequestParam(required = false) Set<OpportunityStatus> statuses,
             @RequestParam(required = false) OpportunityQueue queue,
             @RequestParam(required = false) String ownerId,
@@ -161,15 +162,8 @@ class B2bOpportunityController {
             @RequestParam(defaultValue = "false") boolean followDue,
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "false") boolean includeMerged,
-            @RequestParam(defaultValue = "false") boolean includeContact,
-            @RequestParam(required = false) String reason,
             HttpServletRequest http) {
         B2bViewer viewer = support.viewer(http);
-        String why = null;
-        if (includeContact) {
-            B2bAdminSupport.requirePermission(http, Permissions.B2B_CONTACT);
-            why = B2bAdminSupport.reason(reason);
-        }
         OpportunityQuery q = query(
                 viewer,
                 statuses,
@@ -184,18 +178,49 @@ class B2bOpportunityController {
                 followDue,
                 keyword,
                 includeMerged);
+        return export(http, viewer, q, false, null);
+    }
+
+    @Operation(
+            operationId = "b2bExportOpportunities",
+            summary = "导出商机 CSV，含联系方式明文（须有 b2b:contact；理由必填，审计 b2b:contact:export；最多 10000 行）")
+    @ApiResponse(responseCode = "200", content = @Content(mediaType = "text/csv", schema = @Schema(type = "string")))
+    @PostMapping("/opportunities/export")
+    @RequirePermission(Permissions.B2B_CONTACT)
+    ResponseEntity<byte[]> export(@Valid @RequestBody B2bOpportunityExportRequest req, HttpServletRequest http) {
+        B2bViewer viewer = support.viewer(http);
+        OpportunityQuery q = query(
+                viewer,
+                req.statuses(),
+                req.queue(),
+                req.ownerId(),
+                Boolean.TRUE.equals(req.mine()),
+                Boolean.TRUE.equals(req.unassigned()),
+                req.categoryId(),
+                req.market(),
+                req.source(),
+                req.type(),
+                Boolean.TRUE.equals(req.followDue()),
+                req.keyword(),
+                Boolean.TRUE.equals(req.includeMerged()));
+        return export(http, viewer, q, true, B2bAdminSupport.reason(req.reason()));
+    }
+
+    /** 读与审计同一事务：审计写不进就不给。 */
+    private ResponseEntity<byte[]> export(
+            HttpServletRequest http, B2bViewer viewer, OpportunityQuery q, boolean plainContact, String reason) {
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("statuses", q.statuses().stream().map(Enum::name).sorted().toList());
-        detail.put("includeContact", includeContact);
+        detail.put("plainContact", plainContact);
         String content = support.audited(
                 http,
-                includeContact ? "b2b:contact:export" : "b2b:opportunity:export",
+                plainContact ? "b2b:contact:export" : "b2b:opportunity:export",
                 TARGET,
                 r -> "EXPORT",
                 detail,
-                why,
+                reason,
                 () -> {
-                    List<ExportRow> rows = opportunities.export(q, viewer, EXPORT_MAX_ROWS, includeContact);
+                    List<ExportRow> rows = opportunities.export(q, viewer, EXPORT_MAX_ROWS, plainContact);
                     String csv = csv(rows);
                     detail.put("rows", rows.size());
                     detail.put("sha256", Csv.sha256(csv));
@@ -432,7 +457,7 @@ class B2bOpportunityController {
                 idempotencyKey,
                 req,
                 Map.of("version", req.version()),
-                () -> opportunities.changeStatus(no, req.version(), OpportunityStatus.FOLLOWING, req.reason(), viewer));
+                () -> opportunities.reopen(no, req.version(), req.reason(), viewer));
     }
 
     @Operation(operationId = "b2bClaimOpportunity", summary = "领取未分派的商机")

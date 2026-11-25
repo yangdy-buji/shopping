@@ -30,6 +30,7 @@ import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -37,6 +38,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** B2B 报价（商机详情页）。权限与可见范围同商机；写操作走 Idempotency-Key 与同事务审计，金额由后端算。 */
@@ -96,7 +98,9 @@ class B2bQuoteController {
         return B2bQuote.of(quotes.get(no, key.quoteNo(), viewer));
     }
 
-    @Operation(operationId = "b2bUpdateQuote", summary = "改报价草稿（整体替换；version 乐观锁；已发送 409 B2B_QUOTE_LOCKED）")
+    @Operation(
+            operationId = "b2bUpdateQuote",
+            summary = "改报价草稿（整体替换，可换 contactId；version 乐观锁；已发送 409 B2B_QUOTE_LOCKED）")
     @PutMapping("/{quoteNo}")
     @RequirePermission({Permissions.B2B_OPPORTUNITY, Permissions.B2B_OPPORTUNITY_LEAD})
     B2bQuote update(
@@ -109,7 +113,12 @@ class B2bQuoteController {
         if (req.version() == null) {
             throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
         }
-        UpdateQuoteCommand cmd = new UpdateQuoteCommand(no, quoteNo, req.version(), req.toApi());
+        UpdateQuoteCommand cmd = new UpdateQuoteCommand(
+                no,
+                quoteNo,
+                req.version(),
+                req.contactId() == null || req.contactId().isBlank() ? null : (Long) bodyId(req.contactId()),
+                req.toApi());
         idempotency.run(
                 "admin:" + viewer.staffId(),
                 "b2b.admin.quote.update",
@@ -127,6 +136,21 @@ class B2bQuoteController {
                     return new B2bQuoteKey(quoteNo);
                 });
         return B2bQuote.of(quotes.get(no, quoteNo, viewer));
+    }
+
+    @Operation(operationId = "b2bDeleteQuote", summary = "删报价草稿（只删草稿；version 乐观锁；已发送 409 B2B_QUOTE_LOCKED）")
+    @DeleteMapping("/{quoteNo}")
+    @RequirePermission({Permissions.B2B_OPPORTUNITY, Permissions.B2B_OPPORTUNITY_LEAD})
+    void delete(
+            @PathVariable String no, @PathVariable String quoteNo, @RequestParam int version, HttpServletRequest http) {
+        B2bViewer viewer = support.viewer(http);
+        support.audited(
+                http,
+                "b2b:quote:delete",
+                TARGET,
+                quoteNo,
+                Map.of("opportunityNo", no, "version", version),
+                () -> quotes.deleteDraft(no, quoteNo, version, viewer));
     }
 
     @Operation(

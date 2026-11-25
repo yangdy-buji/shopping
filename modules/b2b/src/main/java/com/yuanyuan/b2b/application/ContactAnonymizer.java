@@ -19,6 +19,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -31,7 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 匿名化联系人（设计 22-B2B 贸易站 §6.4）。加锁顺序：公司（按 id）→ 联系人 → 商机（按 id）。与提交询盘靠联系人行锁串行：
+ * 匿名化联系人（设计 22-B2B 贸易站 §6.4）。加锁顺序：公司（按 id）→ 联系人 → 商机。与提交询盘靠联系人行锁串行：
  * 提交先 touch 联系人，所以锁到之后看得到已提交的询盘，之后的提交会看到 ANONYMIZED。
  *
  * <p>零售的法律保留（user LegalHoldApi）按买家 id / 订单 / 工单登记，B2B 联系人的 id 与买家 id 不是同一套，对应不上，这里不查。
@@ -41,6 +42,7 @@ class ContactAnonymizer implements ContactPrivacyApi {
 
     private static final Logger log = LoggerFactory.getLogger(ContactAnonymizer.class);
     private static final int PURGE_BATCH = 200;
+    private static final int LOCK_ROUNDS = 5;
     private static final int RETENTION_BATCH = 100;
 
     private final ContactPrivacyRepository repo;
@@ -86,6 +88,7 @@ class ContactAnonymizer implements ContactPrivacyApi {
         }
         companies.forEach(repo::lockCompany);
         ContactRow c = contacts.lock(contactId).orElseThrow(() -> new BizException(B2bError.B2B_NOT_FOUND));
+        Set<Long> opportunities = lockOpportunities(contactId);
         if (!companies.containsAll(repo.companyIdsLocking(contactId))) {
             // 锁到之前又换了公司或提交了询盘：重来
             throw new BizException(B2bError.B2B_CONFLICT);
@@ -94,7 +97,6 @@ class ContactAnonymizer implements ContactPrivacyApi {
             return null;
         }
         LocalDateTime now = now();
-        List<Long> opportunities = repo.lockOpportunities(contactId);
         repo.clearContact(contactId, now);
         repo.deleteTokens(contactId);
         int inquiries = repo.clearInquiries(contactId, now);
@@ -124,42 +126,69 @@ class ContactAnonymizer implements ContactPrivacyApi {
         return new AnonymizeResult(OpportunityService.anonymized(c), opportunities.size(), inquiries, attachments);
     }
 
+    /** 锁住所涉商机，锁到之后再按当前读看一遍，又多了（合并、并入）就补锁；几轮还不稳定让调用方重来。 */
+    private Set<Long> lockOpportunities(long contactId) {
+        Set<Long> locked = repo.lockOpportunities(contactId);
+        for (int i = 0; i < LOCK_ROUNDS; i++) {
+            Set<Long> again = repo.lockOpportunities(contactId);
+            if (locked.containsAll(again)) {
+                return locked;
+            }
+            locked.addAll(again);
+        }
+        throw new BizException(B2bError.B2B_CONFLICT);
+    }
+
     @Override
     @Transactional(propagation = Propagation.NEVER)
     public int purgeFiles(long contactId) {
-        return purge(repo.filesToPurge(contactId, Integer.MAX_VALUE), false);
+        return purge(contactId, false);
     }
 
-    /** 每小时：匿名化时没删成的附件对象。 */
+    /** 每小时：匿名化时没删成的附件对象。按 id 走完全部，长期删不掉的不会堵住后面的。 */
     void purgePending() {
-        purge(repo.filesToPurge(null, PURGE_BATCH), true);
+        purge(null, true);
     }
 
-    private int purge(List<FileRow> files, boolean job) {
+    private int purge(Long contactId, boolean job) {
         int failed = 0;
-        for (FileRow f : files) {
-            if (job) {
-                JobRound.item();
-            }
-            try {
-                ObjectStorage st = storage.getIfAvailable();
-                if (st == null) {
-                    throw new BizException(CommonError.COMMON_UNAVAILABLE);
-                }
-                st.delete(f.objectKey());
-                repo.markFileDeleted(f.id(), now());
-            } catch (RuntimeException e) {
-                failed++;
+        long after = 0;
+        while (true) {
+            List<FileRow> files = repo.filesToPurge(contactId, after, PURGE_BATCH);
+            for (FileRow f : files) {
+                after = f.id();
                 if (job) {
-                    JobRound.itemFailed();
+                    JobRound.item();
                 }
-                log.warn(
-                        "b2b anonymized attachment not deleted yet, will retry: id={}, cause={}",
-                        f.id(),
-                        e.getClass().getSimpleName());
+                if (!purge(f)) {
+                    failed++;
+                    if (job) {
+                        JobRound.itemFailed();
+                    }
+                }
+            }
+            if (files.size() < PURGE_BATCH) {
+                return failed;
             }
         }
-        return failed;
+    }
+
+    private boolean purge(FileRow f) {
+        try {
+            ObjectStorage st = storage.getIfAvailable();
+            if (st == null) {
+                throw new BizException(CommonError.COMMON_UNAVAILABLE);
+            }
+            st.delete(f.objectKey());
+            repo.markFileDeleted(f.id(), now());
+            return true;
+        } catch (RuntimeException e) {
+            log.warn(
+                    "b2b anonymized attachment not deleted yet, will retry: id={}, cause={}",
+                    f.id(),
+                    e.getClass().getSimpleName());
+            return false;
+        }
     }
 
     /** 留存到期（{@code b2b.retention-months} 个月没有往来）的联系人，各自一个事务。返回匿名化个数。 */

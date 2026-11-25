@@ -317,6 +317,22 @@ final class B2bOpportunityDtos {
 
     record B2bOpportunityCreated(String opportunityNo, String inquiryNo) {}
 
+    /** 含联系方式明文的导出：筛选同列表，理由必填。 */
+    record B2bOpportunityExportRequest(
+            Set<OpportunityStatus> statuses,
+            OpportunityQueue queue,
+            String ownerId,
+            Boolean mine,
+            Boolean unassigned,
+            String categoryId,
+            String market,
+            InquirySource source,
+            InquiryType type,
+            Boolean followDue,
+            String keyword,
+            Boolean includeMerged,
+            @NotBlank @Size(max = 255) String reason) {}
+
     /** @param contactId 空 = 主联系人 */
     record B2bRevealRequest(
             String contactId, @NotBlank @Size(max = 255) String reason) {}
@@ -361,7 +377,10 @@ final class B2bOpportunityDtos {
             @Size(max = 20) String unit,
             @NotBlank @Size(max = 24) String unitPrice) {}
 
-    /** @param version 改草稿时必填；@param contactId 建草稿时可选，空 = 主联系人 */
+    /**
+     * @param version 改草稿时必填
+     * @param contactId 发给谁：建草稿时空 = 主联系人；改草稿时空 = 不换
+     */
     record B2bQuoteSaveRequest(
             Integer version,
             String contactId,

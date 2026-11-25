@@ -21,8 +21,11 @@ public interface QuoteAdminApi {
     /** 建草稿，返回报价号。已有草稿 B2B_QUOTE_DRAFT_EXISTS；联系人须是这条商机的、没匿名化。 */
     String create(CreateQuoteCommand cmd, B2bViewer viewer);
 
-    /** 改草稿（整体替换）。已发送 B2B_QUOTE_LOCKED；版本不符 B2B_CONFLICT。 */
+    /** 改草稿（整体替换，可换收件联系人）。已发送 B2B_QUOTE_LOCKED；版本不符 B2B_CONFLICT。 */
     void update(UpdateQuoteCommand cmd, B2bViewer viewer);
+
+    /** 删草稿。已发送 B2B_QUOTE_LOCKED；版本不符 B2B_CONFLICT。 */
+    void deleteDraft(String opportunityNo, String quoteNo, int version, B2bViewer viewer);
 
     /**
      * 发给买家并锁定：须有明细、贸易术语与未过的有效期（B2B_QUOTE_INCOMPLETE，details.fields）。商机在 QUOTED 之前的置 QUOTED；邮件由事件发。
@@ -61,7 +64,9 @@ public interface QuoteAdminApi {
     /** @param contactId 发给谁；null = 商机的主联系人 */
     record CreateQuoteCommand(String opportunityNo, Long contactId, QuoteContent content) {}
 
-    record UpdateQuoteCommand(String opportunityNo, String quoteNo, int version, QuoteContent content) {}
+    /** @param contactId 换成发给谁（须是这条商机的联系人、没匿名化）；null = 不换 */
+    record UpdateQuoteCommand(
+            String opportunityNo, String quoteNo, int version, Long contactId, QuoteContent content) {}
 
     record QuoteLineView(
             Long listingId,

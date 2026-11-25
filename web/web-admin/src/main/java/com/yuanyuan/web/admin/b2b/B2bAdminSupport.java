@@ -6,6 +6,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.i18n.ShopMessages;
+import com.yuanyuan.common.pii.PiiMasker;
 import com.yuanyuan.common.storage.ObjectStorage;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.SessionPrincipal;
@@ -73,7 +74,7 @@ class B2bAdminSupport {
         }
     }
 
-    /** 必填理由（≤ 255）。 */
+    /** 必填理由（≤ 255），邮箱、电话、卡号掩码。 */
     static String reason(String raw) {
         String r = raw == null ? "" : raw.strip();
         if (r.isEmpty() || r.length() > 255) {
@@ -82,7 +83,9 @@ class B2bAdminSupport {
                     MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "b2b.field", "reason"),
                     Map.of("field", "reason"));
         }
-        return r;
+        // 理由留 7 年：里面写了邮箱、电话的掩掉
+        String scrubbed = PiiMasker.scrub(r);
+        return scrubbed.length() > 255 ? scrubbed.substring(0, 255) : scrubbed;
     }
 
     /** 执行写操作并记审计（审计详情只放编号与版本，不放个人信息）。 */

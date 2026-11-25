@@ -27,8 +27,11 @@ public interface OpportunityAdminApi {
     /** 按查看人可见范围的待办数（键见 {@code B2bTodoCounts} 的三个商机类型）。 */
     Map<String, Long> todoCounts(B2bViewer viewer);
 
-    /** LOST / INVALID 必填原因（≤ 500）；WON / LOST / INVALID 清掉下次跟进时间。关闭后主管可改到 FOLLOWING（重开）。 */
+    /** LOST / INVALID 必填原因（≤ 500）；WON / LOST / INVALID 清掉下次跟进时间。已关闭的走 {@link #reopen}，这里一律 B2B_ACTION_NOT_ALLOWED。 */
     void changeStatus(String opportunityNo, int version, OpportunityStatus to, String reason, B2bViewer viewer);
+
+    /** 主管把已关闭的重开到 FOLLOWING；没关闭的 B2B_ACTION_NOT_ALLOWED。reason 可空。 */
+    void reopen(String opportunityNo, int version, String reason, B2bViewer viewer);
 
     /** 领取未分派的。已有人领走 B2B_ACTION_NOT_ALLOWED 或 B2B_CONFLICT；业务员看不到别人的，返回 B2B_NOT_FOUND。 */
     void claim(String opportunityNo, int version, B2bViewer viewer);
@@ -43,7 +46,8 @@ public interface OpportunityAdminApi {
     void scheduleFollowUp(String opportunityNo, int version, Instant at, B2bViewer viewer);
 
     /**
-     * 主管把 sourceNo 合并到 keepNo：事件与询盘改指保留的一条（事件记原归属），被并的置 INVALID 并写 merged_into；报价留在原商机（号与版本已发出去），
+     * 主管把 sourceNo 合并到 keepNo：事件与询盘改指保留的一条（事件记原归属），被并的置 INVALID 并写 merged_into；保留的一条没有负责人的继承被并的，
+     * 销售类并进 OTHER 队列的升 SALES，整组有已发送报价的至少推进到 QUOTED；报价留在原商机（号与版本已发出去），
      * 查询按合并后的整组看。被并的有草稿报价时改到保留的一条；两边都有草稿 B2B_QUOTE_DRAFT_EXISTS。
      */
     void merge(String keepNo, int keepVersion, String sourceNo, B2bViewer viewer);
@@ -54,7 +58,7 @@ public interface OpportunityAdminApi {
      */
     InquiryReceipt createManual(ManualInquiryCommand cmd, B2bViewer viewer);
 
-    /** 联系方式明文。contactId 为空 = 商机的主联系人；不属于这条商机 B2B_NOT_FOUND。调用方同事务写审计。 */
+    /** 联系方式明文。contactId 为空 = 商机的主联系人；不属于这条商机、商机已被合并（去保留的一条看）B2B_NOT_FOUND。调用方同事务写审计。 */
     ContactReveal reveal(String opportunityNo, Long contactId, B2bViewer viewer);
 
     /** 附件属于这条看得到的商机，否则 B2B_NOT_FOUND。只核对，取内容用 AttachmentApi.read（事务外）。 */
@@ -111,7 +115,7 @@ public interface OpportunityAdminApi {
     /**
      * 详情。联系方式一律掩码，明文走 {@link #reveal}。
      *
-     * @param actions 可用动作；targets 可迁到的状态（ADVANCE / LOSE / INVALIDATE / REOPEN 用）
+     * @param actions 可用动作；targets 可迁到的状态（ADVANCE / LOSE / INVALIDATE 用；已关闭的为空，重开走 reopen）
      * @param mergedInto 已被并到哪条
      * @param duplicates 可能重复的（同联系人或同公司、没被合并过），只给主管
      */

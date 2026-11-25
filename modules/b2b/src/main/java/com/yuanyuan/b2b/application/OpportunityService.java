@@ -52,6 +52,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
@@ -138,9 +139,12 @@ class OpportunityService implements OpportunityAdminApi {
         Filter f = filter(query, viewer);
         List<ViewRow> all = new ArrayList<>();
         while (all.size() < limit) {
-            List<ViewRow> batch = repo.search(f, Math.min(EXPORT_BATCH, limit - all.size()), all.size());
+            ViewRow last = all.isEmpty() ? null : all.getLast();
+            int size = Math.min(EXPORT_BATCH, limit - all.size());
+            List<ViewRow> batch =
+                    repo.scan(f, last == null ? null : last.createdAt(), last == null ? 0 : last.id(), size);
             all.addAll(batch);
-            if (batch.size() < EXPORT_BATCH) {
+            if (batch.size() < size) {
                 break;
             }
         }
@@ -187,7 +191,7 @@ class OpportunityService implements OpportunityAdminApi {
         Map<Long, String> names = staff.names();
         OpportunityStatus status = OpportunityAccess.status(o);
         Set<OpportunityAction> actions = access.actions(o, viewer);
-        boolean canMove = actions.contains(OpportunityAction.ADVANCE) || actions.contains(OpportunityAction.REOPEN);
+        boolean canMove = actions.contains(OpportunityAction.ADVANCE);
         List<InquiryRow> rows = repo.inquiries(o.id());
         return new OpportunityDetail(
                 o.opportunityNo(),
@@ -312,6 +316,22 @@ class OpportunityService implements OpportunityAdminApi {
         }
         Row o = access.lock(opportunityNo, viewer);
         OpportunityStatus from = OpportunityAccess.status(o);
+        if (from.closed()) {
+            throw new BizException(B2bError.B2B_ACTION_NOT_ALLOWED);
+        }
+        move(o, version, from, to, reason, viewer);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void reopen(String opportunityNo, int version, String reason, B2bViewer viewer) {
+        Row o = access.lock(opportunityNo, viewer);
+        access.require(o, viewer, OpportunityAction.REOPEN);
+        move(o, version, OpportunityAccess.status(o), OpportunityStatus.FOLLOWING, reason, viewer);
+    }
+
+    private void move(
+            Row o, int version, OpportunityStatus from, OpportunityStatus to, String reason, B2bViewer viewer) {
         access.require(o, viewer, OpportunityActionPolicy.actionOf(from, to));
         if (!OpportunityActionPolicy.canMove(from, to, viewer.lead())) {
             throw new BizException(B2bError.B2B_ACTION_NOT_ALLOWED);
@@ -470,7 +490,9 @@ class OpportunityService implements OpportunityAdminApi {
     }
 
     private void doMerge(String keepNo, int keepVersion, String sourceNo, B2bViewer viewer) {
-        // 先原商机后保留商机（与询盘并入同一顺序）
+        // 联系人 → 原商机 → 保留商机（与提交询盘、匿名化同一顺序）：锁住联系人就与匿名化、提交串行
+        List<Long> contactIds = repo.contactIds(List.of(sourceNo, keepNo));
+        contactIds.forEach(contacts::lock);
         Row source = access.lock(sourceNo, viewer);
         Row keep = access.lock(keepNo, viewer);
         access.require(keep, viewer, OpportunityAction.MERGE);
@@ -479,6 +501,12 @@ class OpportunityService implements OpportunityAdminApi {
             throw new BizException(B2bError.B2B_ACTION_NOT_ALLOWED);
         }
         OpportunityAccess.requireVersion(keep.version(), keepVersion);
+        for (Row o : List.of(source, keep)) {
+            if (!contactIds.contains(o.contactId()) || !contactIds.containsAll(repo.contactIdsLocking(o.id()))) {
+                // 锁到之前又并进了别人的询盘：重来
+                throw new BizException(B2bError.B2B_CONFLICT);
+            }
+        }
         LocalDateTime now = now();
         List<VersionRow> sourceQuotes = quotes.versionsLocking(source.id());
         List<VersionRow> keepQuotes = quotes.versionsLocking(keep.id());
@@ -500,7 +528,51 @@ class OpportunityService implements OpportunityAdminApi {
         repo.moveInquiries(source.id(), keep.id(), now);
         repo.repointMerged(source.id(), keep.id(), now);
         OpportunityAccess.changed(repo.markMerged(source.id(), source.version(), keep.id(), now));
-        OpportunityAccess.changed(repo.absorb(keep.id(), keep.version(), source, now));
+        boolean toSales = OpportunityQueue.SALES.name().equals(source.queue())
+                && OpportunityQueue.OTHER.name().equals(keep.queue());
+        OpportunityStatus keepStatus = OpportunityAccess.status(keep);
+        boolean quoted =
+                Stream.concat(sourceQuotes.stream(), keepQuotes.stream()).anyMatch(q -> "SENT".equals(q.status()));
+        OpportunityStatus merged = quoted ? OpportunityActionPolicy.afterQuoteSent(keepStatus) : keepStatus;
+        OpportunityAccess.changed(repo.absorb(
+                keep.id(),
+                keep.version(),
+                source,
+                toSales ? source.queue() : keep.queue(),
+                toSales ? source.type() : keep.type(),
+                merged.name(),
+                now));
+        if (toSales) {
+            opportunities.insertEvent(
+                    ids.nextId(),
+                    keep.id(),
+                    "QUEUE",
+                    "STAFF",
+                    viewer.staffId(),
+                    null,
+                    null,
+                    null,
+                    meta(Map.of("from", keep.queue(), "to", source.queue(), "by", "MERGE")),
+                    null,
+                    now);
+        }
+        if (keep.ownerId() == null && source.ownerId() != null) {
+            opportunities.insertEvent(
+                    ids.nextId(),
+                    keep.id(),
+                    "ASSIGNED",
+                    "STAFF",
+                    viewer.staffId(),
+                    source.ownerId(),
+                    null,
+                    null,
+                    meta(Map.of("by", "MERGE")),
+                    null,
+                    now);
+        }
+        if (merged != keepStatus) {
+            statusEvent(keep, keepStatus, merged, viewer.staffId(), null, now);
+        }
         opportunities.insertEvent(
                 ids.nextId(),
                 keep.id(),
@@ -573,6 +645,10 @@ class OpportunityService implements OpportunityAdminApi {
     @Transactional
     public ContactReveal reveal(String opportunityNo, Long contactId, B2bViewer viewer) {
         Row o = access.find(opportunityNo, viewer);
+        if (o.mergedInto() != null) {
+            // 询盘与联系人都在保留的一条上
+            throw new BizException(B2bError.B2B_NOT_FOUND);
+        }
         long id = contactId == null ? o.contactId() : contactId;
         List<InquiryRow> rows = repo.inquiries(o.id());
         if (id != o.contactId() && rows.stream().noneMatch(r -> r.contactId() == id)) {

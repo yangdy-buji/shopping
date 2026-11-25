@@ -166,6 +166,7 @@ class B2bOpportunityHttpIntegrationTest {
                 new String[] {"POST", OPP + "/" + no + "/quotes", quoteJson(null)},
                 new String[] {"PUT", OPP + "/" + no + "/quotes/" + quote, quoteJson(0)},
                 new String[] {"POST", OPP + "/" + no + "/quotes/" + quote + "/send", "{\"version\":0}"},
+                new String[] {"DELETE", OPP + "/" + no + "/quotes/" + quote + "?version=0", ""},
                 new String[] {"GET", OPP + "/" + no + "/quotes/" + quote + "/pdf", null});
         for (String[] x : calls) {
             assertThat(call(cs, x).statusCode()).as("cs " + x[1]).isEqualTo(403);
@@ -173,6 +174,9 @@ class B2bOpportunityHttpIntegrationTest {
             // 只有 b2b:contact 的什么都进不来（含查看联系方式）
             assertThat(call(contactOnly, x).statusCode()).as("contact " + x[1]).isEqualTo(403);
         }
+        assertThat(call(contactOnly, new String[] {"POST", OPP + "/export", "{\"reason\":\"x\"}"})
+                        .statusCode())
+                .isEqualTo(403);
         // 列表与导出里也没有
         assertThat(body(other.get(OPP + "?keyword=" + no)).get("total").asInt()).isZero();
         assertThat(other.get(OPP + ".csv?keyword=" + no).body()).doesNotContain(no);
@@ -258,7 +262,7 @@ class B2bOpportunityHttpIntegrationTest {
         JsonNode d = body(sales.get(OPP + "/" + no));
         assertThat(d.get("timeline").get(0).get("note").asString()).isEqualTo("SECRET-NOTE");
         assertThat(d.get("actions").toString()).contains("QUOTE").doesNotContain("MERGE");
-        assertThat(d.get("inquiries").get(0).path("signedIn").asBoolean(false)).isFalse();
+        assertThat(d.get("inquiries").get(0).get("signedIn").asBoolean()).isFalse();
         assertThat(d.get("contacts").get(0).get("verified").asBoolean()).isFalse();
         assertThat(body(lead.get(OPP + "/" + no)).get("actions").toString()).contains("MERGE");
 
@@ -289,6 +293,12 @@ class B2bOpportunityHttpIntegrationTest {
                 422,
                 "B2B_ACTION_NOT_ALLOWED");
         assertOk(lead.send("POST", OPP + "/" + no + "/reopen", "{\"version\":" + v + "}"));
+        assertThat(auditsOf("b2b:opportunity:reopen", no)).isEqualTo(1);
+        // 没关闭的不能重开，也不记审计
+        assertError(
+                lead.send("POST", OPP + "/" + no + "/reopen", "{\"version\":" + (v + 1) + "}"),
+                422,
+                "B2B_ACTION_NOT_ALLOWED");
         assertThat(auditsOf("b2b:opportunity:reopen", no)).isEqualTo(1);
 
         // 合并
@@ -358,6 +368,15 @@ class B2bOpportunityHttpIntegrationTest {
         assertThat(auditsOf("b2b:quote:send", quoteNo)).isEqualTo(1);
         assertThat(body(sales.get(OPP + "/" + c.no())).get("status").asString()).isEqualTo("QUOTED");
         assertThat(body(sales.get(base))).hasSize(1);
+        // 删草稿：只删草稿，留审计
+        assertError(sales.send("DELETE", base + "/" + quoteNo + "?version=2", ""), 409, "B2B_QUOTE_LOCKED");
+        String draft =
+                body(sales.send("POST", base, quoteJson(null))).get("quoteNo").asString();
+        assertThat(sales.send("DELETE", base + "/" + draft, "").statusCode()).isEqualTo(400);
+        assertError(sales.send("DELETE", base + "/" + draft + "?version=9", ""), 409, "B2B_CONFLICT");
+        assertOk(sales.send("DELETE", base + "/" + draft + "?version=0", ""));
+        assertThat(auditsOf("b2b:quote:delete", draft)).isEqualTo(1);
+        assertThat(body(sales.get(base))).hasSize(1);
     }
 
     @Test
@@ -375,17 +394,29 @@ class B2bOpportunityHttpIntegrationTest {
                 .contains("***00")
                 .contains("b***@")
                 .doesNotContain(c.email());
-        assertThat(sales.get(OPP + ".csv?includeContact=true&keyword=" + c.no()).statusCode())
+        // 明文只走 POST；GET 带什么参数都是掩码
+        assertThat(sales.get(OPP + ".csv?includeContact=true&reason=x&keyword=" + c.no())
+                        .body())
+                .doesNotContain(c.email());
+        String export = OPP + "/export";
+        assertThat(sales.send("POST", export, "{\"keyword\":\"" + c.no() + "\"}")
+                        .statusCode())
                 .isEqualTo(400);
         long before = audits("b2b:contact:export");
-        HttpResponse<String> plain = sales.get(OPP + ".csv?includeContact=true&reason=mailing&keyword=" + c.no());
+        HttpResponse<String> plain = sales.send(
+                "POST", export, "{\"keyword\":\"" + c.no() + "\",\"reason\":\"mailing to " + c.email() + "\"}");
+        assertThat(plain.headers().firstValue("Content-Type").orElse("")).startsWith("text/csv");
+        assertThat(plain.headers().firstValue("Content-Disposition").orElse("")).startsWith("attachment");
         assertThat(plain.body()).contains(c.email()).contains("'+1 415 555 0100");
         assertThat(audits("b2b:contact:export")).isEqualTo(before + 1);
         Map<String, Object> a = jdbc.sql("SELECT reason, detail FROM operation_log WHERE action = 'b2b:contact:export'"
                         + " ORDER BY id DESC LIMIT 1")
                 .query()
                 .singleRow();
-        assertThat(a.get("reason")).isEqualTo("mailing");
+        // 理由里的邮箱掩掉再记
+        assertThat(String.valueOf(a.get("reason")))
+                .startsWith("mailing to b***@")
+                .doesNotContain(c.email());
         assertThat(String.valueOf(a.get("detail"))).contains("rows").doesNotContain(c.email());
         // 没有 b2b:contact 的业务员不能导明文
         JsonNode role = body(admin.send(
@@ -396,7 +427,8 @@ class B2bOpportunityHttpIntegrationTest {
         JsonNode account = created(roleId(role), "opponly");
         Browser oppOnly = signIn(account);
         try {
-            assertThat(oppOnly.get(OPP + ".csv?includeContact=true&reason=x").statusCode())
+            assertThat(oppOnly.send("POST", OPP + "/export", "{\"reason\":\"x\"}")
+                            .statusCode())
                     .isEqualTo(403);
             assertThat(oppOnly.get(OPP + ".csv").statusCode()).isEqualTo(200);
             assertThat(oppOnly.send("POST", OPP + "/" + c.no() + "/contact/reveal", "{\"reason\":\"x\"}")
@@ -445,6 +477,12 @@ class B2bOpportunityHttpIntegrationTest {
                 .isEqualTo(1);
         assertThat(lead.get(OPP + "/" + c.no() + "/attachments/" + file).statusCode())
                 .isEqualTo(404);
+        // 审计日志里也没有邮箱、电话（理由写了也掩掉）
+        lead.send("POST", url, "{\"reason\":\"request from " + c.email() + " +1 415 555 0100\"}");
+        assertThat(jdbc.sql("SELECT CONCAT_WS(' ', reason, CAST(detail AS CHAR)) FROM operation_log")
+                        .query(String.class)
+                        .list())
+                .noneMatch(x -> x.contains(c.email()) || x.contains("415 555 0100"));
         assertError(
                 lead.send("POST", OPP + "/" + c.no() + "/contact/reveal", "{\"reason\":\"x\"}"),
                 422,

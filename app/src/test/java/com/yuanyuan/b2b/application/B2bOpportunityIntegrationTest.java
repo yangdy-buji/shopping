@@ -40,6 +40,7 @@ import com.yuanyuan.b2b.api.QuoteAdminApi.QuoteLineInput;
 import com.yuanyuan.b2b.api.QuoteAdminApi.QuoteView;
 import com.yuanyuan.b2b.api.QuoteAdminApi.UpdateQuoteCommand;
 import com.yuanyuan.b2b.application.B2bInquiryIntegrationTest.MemoryStorage;
+import com.yuanyuan.b2b.infrastructure.OpportunityAdminRepository;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
@@ -190,6 +191,9 @@ class B2bOpportunityIntegrationTest {
     FollowReminder reminder;
 
     @Autowired
+    OpportunityAdminRepository adminRepository;
+
+    @Autowired
     ContactApi contacts;
 
     @Autowired
@@ -276,7 +280,7 @@ class B2bOpportunityIntegrationTest {
                 () -> tx(() -> {
                     quotes.create(new CreateQuoteCommand(no, null, content()), colleague);
                 }),
-                () -> tx(() -> quotes.update(new UpdateQuoteCommand(no, quoteNo, 0, content()), colleague)),
+                () -> tx(() -> quotes.update(new UpdateQuoteCommand(no, quoteNo, 0, null, content()), colleague)),
                 () -> tx(() -> quotes.send(no, quoteNo, 0, colleague)),
                 () -> opportunities.get("OPNOSUCH", lead));
         for (Runnable r : forbidden) {
@@ -388,7 +392,7 @@ class B2bOpportunityIntegrationTest {
         failsWith(
                 B2bError.B2B_ACTION_NOT_ALLOWED,
                 () -> tx(() -> opportunities.changeStatus(no, v(no), OpportunityStatus.WON, null, lead)));
-        tx(() -> opportunities.changeStatus(no, v(no), OpportunityStatus.FOLLOWING, "客户又来了", lead));
+        tx(() -> opportunities.reopen(no, v(no), "客户又来了", lead));
         OpportunityDetail reopened = opportunities.get(no, me);
         assertThat(reopened.status()).isEqualTo(OpportunityStatus.FOLLOWING);
         assertThat(reopened.closeReason()).isNull();
@@ -400,6 +404,9 @@ class B2bOpportunityIntegrationTest {
                 .containsExactly(OpportunityStatus.FOLLOWING, OpportunityStatus.LOST, OpportunityStatus.SAMPLING);
         assertThat(moves.get(1).note()).isEqualTo("价格谈不拢");
         assertThat(moves.get(1).actor().staffId()).isEqualTo(sales.id());
+        // 没关闭的不能“重开”
+        failsWith(B2bError.B2B_ACTION_NOT_ALLOWED, () -> tx(() -> opportunities.reopen(no, v(no), null, lead)));
+        assertThat(opportunities.get(no, lead).status()).isEqualTo(OpportunityStatus.FOLLOWING);
         // 事件不带原因
         assertThat(publications(no)).isNotEmpty().allSatisfy(e -> assertThat(e).doesNotContain("谈不拢"));
     }
@@ -535,7 +542,8 @@ class B2bOpportunityIntegrationTest {
         assertThat(opportunities.get(no, me).status()).isEqualTo(OpportunityStatus.QUOTED);
         failsWith(
                 B2bError.B2B_QUOTE_LOCKED,
-                () -> tx(() -> quotes.update(new UpdateQuoteCommand(no, quoteNo, sent.version(), content()), me)));
+                () -> tx(
+                        () -> quotes.update(new UpdateQuoteCommand(no, quoteNo, sent.version(), null, content()), me)));
         failsWith(B2bError.B2B_QUOTE_LOCKED, () -> tx(() -> quotes.send(no, quoteNo, sent.version(), me)));
 
         // 新改动出新版本；买家看到全部已发送的，新的在前
@@ -601,6 +609,16 @@ class B2bOpportunityIntegrationTest {
                     assertThat(e.code()).isEqualTo("B2B_QUOTE_INCOMPLETE");
                     assertThat(e.details()).containsEntry("fields", List.of("lines", "tradeTerms", "validUntil"));
                 });
+        failsWith(
+                CommonError.COMMON_INVALID_ARGUMENT,
+                () -> tx(() -> quotes.update(
+                        new UpdateQuoteCommand(
+                                no,
+                                quoteNo,
+                                0,
+                                null,
+                                new QuoteContent("USD", "FOB", VALID.plusYears(2), null, null, null, List.of())),
+                        me)));
         // 关闭的商机不能再报价
         tx(() -> opportunities.changeStatus(no, v(no), OpportunityStatus.LOST, "x", me));
         failsWith(B2bError.B2B_ACTION_NOT_ALLOWED, () -> tx(() -> quotes.send(no, quoteNo, 0, me)));
@@ -618,7 +636,8 @@ class B2bOpportunityIntegrationTest {
                     return "sent";
                 }
                 tx(() -> quotes.update(
-                        new UpdateQuoteCommand(no, quoteNo, 0, content("USD", line("Edited " + i, 1, "9.99"))), me));
+                        new UpdateQuoteCommand(no, quoteNo, 0, null, content("USD", line("Edited " + i, 1, "9.99"))),
+                        me));
                 return "edited";
             } catch (BizException e) {
                 return e.code();
@@ -794,6 +813,121 @@ class B2bOpportunityIntegrationTest {
         failsWith(
                 B2bError.B2B_ACTION_NOT_ALLOWED,
                 () -> tx(() -> opportunities.merge(won.no(), v(won.no()), b.no(), lead)));
+    }
+
+    @Test
+    void mergedOpportunitiesAreVisibleOnlyThroughTheOwnerOfTheKeptOne() {
+        // 未分派的并入同事的；自己的并入同事的；保留单转交给同事
+        withColleague();
+        Case unassigned = inquiry();
+        Case mine = inquiry();
+        Case keep = inquiry();
+        Case moved = inquiry();
+        Case keep2 = inquiry();
+        own(unassigned, null);
+        own(mine, sales.id());
+        own(keep, other.id());
+        own(moved, sales.id());
+        own(keep2, sales.id());
+        Map<Case, String> quoteOf = new java.util.LinkedHashMap<>();
+        for (Case c : List.of(unassigned, mine, moved)) {
+            String q = quote(c.no(), lead);
+            tx(() -> quotes.send(c.no(), q, 0, lead));
+            quoteOf.put(c, q);
+        }
+        tx(() -> opportunities.merge(keep.no(), v(keep.no()), unassigned.no(), lead));
+        tx(() -> opportunities.merge(keep.no(), v(keep.no()), mine.no(), lead));
+        tx(() -> opportunities.merge(keep2.no(), v(keep2.no()), moved.no(), lead));
+        // 转交前自己还看得到
+        assertThat(opportunities.get(moved.no(), me).mergedInto()).isEqualTo(keep2.no());
+        assertThat(quotes.get(moved.no(), quoteOf.get(moved), me).sent()).isTrue();
+        tx(() -> opportunities.transfer(keep2.no(), v(keep2.no()), other.id(), null, lead));
+
+        quoteOf.forEach((c, q) -> {
+            for (Runnable x : List.<Runnable>of(
+                    () -> opportunities.get(c.no(), me),
+                    () -> opportunities.reveal(c.no(), null, me),
+                    () -> quotes.list(c.no(), me),
+                    () -> quotes.get(c.no(), q, me),
+                    () -> quotes.pdf(c.no(), q, me),
+                    () -> tx(() -> opportunities.addNote(c.no(), "x", me)))) {
+                failsWith(B2bError.B2B_NOT_FOUND, x::run);
+            }
+            OpportunityQuery all =
+                    new OpportunityQuery(Set.of(), null, null, false, null, null, null, null, false, c.no(), true);
+            assertThat(nos(me, all)).isEmpty();
+            assertThat(opportunities.export(all, me, 10, false)).isEmpty();
+            // 保留单的负责人看得到被并的，能下 PDF；列表与导出一致
+            assertThat(opportunities.get(c.no(), colleague).actions()).isEmpty();
+            assertThat(quotes.pdf(c.no(), q, colleague).bytes()).isNotEmpty();
+            assertThat(nos(colleague, all)).containsExactly(c.no());
+            assertThat(opportunities.export(all, colleague, 10, false)).hasSize(1);
+            // 被合并的不给看联系方式，去保留的一条看
+            failsWith(B2bError.B2B_NOT_FOUND, () -> opportunities.reveal(c.no(), null, colleague));
+            failsWith(B2bError.B2B_NOT_FOUND, () -> opportunities.reveal(c.no(), null, lead));
+        });
+        assertThat(opportunities.reveal(keep.no(), mine.contactId(), colleague).email())
+                .isEqualTo(mine.email());
+    }
+
+    @Test
+    void theKeptOneInheritsOwnerQueueAndQuotedStatus() {
+        Case source = inquiry();
+        String q = quote(source.no(), me);
+        tx(() -> quotes.send(source.no(), q, 0, me));
+        Case keep = inquiry("en", b -> b.type = InquiryType.OTHER);
+        assertThat(opportunities.get(keep.no(), lead).queue()).isEqualTo(OpportunityQueue.OTHER);
+        assertThat(opportunities.get(keep.no(), lead).owner()).isNull();
+        tx(() -> opportunities.merge(keep.no(), v(keep.no()), source.no(), lead));
+        OpportunityDetail d = opportunities.get(keep.no(), me);
+        assertThat(d.queue()).isEqualTo(OpportunityQueue.SALES);
+        assertThat(d.type()).isEqualTo(InquiryType.WHOLESALE);
+        assertThat(d.owner().staffId()).isEqualTo(sales.id());
+        assertThat(d.status()).isEqualTo(OpportunityStatus.QUOTED);
+        assertThat(d.timeline().stream()
+                        .filter(t -> "MERGE".equals(t.meta().get("by")))
+                        .map(TimelineItem::type))
+                .containsExactlyInAnyOrder("QUEUE", "ASSIGNED");
+        assertThat(d.timeline().stream()
+                        .filter(t -> t.type().equals("STATUS") && t.originOpportunityNo() == null)
+                        .map(TimelineItem::toStatus))
+                .containsExactly(OpportunityStatus.QUOTED);
+        // 状态在 QUOTED 之后的不动，队列不降
+        Case other2 = inquiry("en", b -> b.type = InquiryType.OTHER);
+        tx(() -> opportunities.changeStatus(keep.no(), v(keep.no()), OpportunityStatus.NEGOTIATING, null, me));
+        tx(() -> opportunities.merge(keep.no(), v(keep.no()), other2.no(), lead));
+        assertThat(opportunities.get(keep.no(), me).status()).isEqualTo(OpportunityStatus.NEGOTIATING);
+        assertThat(opportunities.get(keep.no(), me).queue()).isEqualTo(OpportunityQueue.SALES);
+    }
+
+    @Test
+    void draftsCanBeDeletedAndReaddressed() {
+        Case a = inquiry();
+        Case b = inquiry();
+        tx(() -> opportunities.merge(a.no(), v(a.no()), b.no(), lead));
+        String no = a.no();
+        String quoteNo = quote(no, me);
+        // 换收件人：同一商机的另一个联系人可以，别人的不行
+        Case stranger = inquiry();
+        failsWith(
+                CommonError.COMMON_INVALID_ARGUMENT,
+                () -> tx(() ->
+                        quotes.update(new UpdateQuoteCommand(no, quoteNo, 0, stranger.contactId(), content()), me)));
+        tx(() -> quotes.update(new UpdateQuoteCommand(no, quoteNo, 0, b.contactId(), content()), me));
+        assertThat(quotes.get(no, quoteNo, me).contactId()).isEqualTo(b.contactId());
+        tx(() -> quotes.update(new UpdateQuoteCommand(no, quoteNo, 1, null, content()), me));
+        assertThat(quotes.get(no, quoteNo, me).contactId()).isEqualTo(b.contactId());
+        // 删草稿
+        withColleague();
+        failsWith(B2bError.B2B_NOT_FOUND, () -> tx(() -> quotes.deleteDraft(no, quoteNo, 2, colleague)));
+        failsWith(B2bError.B2B_CONFLICT, () -> tx(() -> quotes.deleteDraft(no, quoteNo, 0, me)));
+        tx(() -> quotes.deleteDraft(no, quoteNo, 2, me));
+        failsWith(B2bError.B2B_NOT_FOUND, () -> quotes.get(no, quoteNo, me));
+        assertThat(opportunities.get(no, me).timeline().getFirst().meta()).containsEntry("action", "DELETED");
+        String next = quote(no, me);
+        assertThat(quotes.get(no, next, me).versionNo()).isEqualTo(1);
+        tx(() -> quotes.send(no, next, 0, me));
+        failsWith(B2bError.B2B_QUOTE_LOCKED, () -> tx(() -> quotes.deleteDraft(no, next, 1, me)));
     }
 
     // ---------------------------------------------------------------- 列表、待办、导出
@@ -1101,8 +1235,21 @@ class B2bOpportunityIntegrationTest {
         assertThat(buyerQuotes.pdf(c.contactId(), quoteNo)).isEmpty();
         assertThat(buyerQuotes.listForInquiry(c.contactId(), c.inquiryNo())).isEmpty();
         failsWith(B2bError.B2B_CONTACT_ANONYMIZED, () -> opportunities.reveal(c.no(), null, lead));
-        tx(() -> opportunities.changeStatus(c.no(), v(c.no()), OpportunityStatus.FOLLOWING, null, lead));
-        failsWith(B2bError.B2B_CONTACT_ANONYMIZED, () -> tx(() -> quotes.send(c.no(), draft, 0, lead)));
+        // 草稿一并删了；还要给他建报价不行
+        tx(() -> opportunities.reopen(c.no(), v(c.no()), null, lead));
+        failsWith(B2bError.B2B_NOT_FOUND, () -> quotes.get(c.no(), draft, lead));
+        failsWith(
+                B2bError.B2B_CONTACT_ANONYMIZED,
+                () -> tx(() -> {
+                    quotes.create(new CreateQuoteCommand(c.no(), null, content()), lead);
+                }));
+        QuoteView kept = quotes.get(c.no(), quoteNo, lead);
+        assertThat(kept.tradeTerms()).isNull();
+        assertThat(kept.leadTime()).isNull();
+        assertThat(kept.paymentTerms()).isNull();
+        assertThat(kept.remark()).isNull();
+        assertThat(kept.lines().getFirst().title()).isEmpty();
+        assertThat(kept.lines().getFirst().quantity()).isEqualTo(1);
 
         // 可重跑；事件发布过
         assertThat(tx(() -> privacy.anonymize(c.contactId())).alreadyAnonymized())
@@ -1156,6 +1303,81 @@ class B2bOpportunityIntegrationTest {
         assertThat(count("SELECT COUNT(*) FROM b2b_inquiry WHERE contact_id = " + c.contactId()
                         + " AND message_cipher IS NOT NULL"))
                 .isZero();
+    }
+
+    @Test
+    void anonymizingWhileMergingClearsTheNotesOfBothSides() throws Exception {
+        for (int round = 0; round < 5; round++) {
+            Case a = inquiry();
+            Case b = inquiry();
+            tx(() -> opportunities.addNote(a.no(), "note of A", me));
+            tx(() -> opportunities.addNote(b.no(), "note of B", me));
+            concurrently(2, i -> {
+                for (int n = 0; n < 10; n++) {
+                    try {
+                        if (i == 0) {
+                            tx(() -> privacy.anonymize(a.contactId()));
+                        } else {
+                            tx(() -> opportunities.merge(b.no(), v(b.no()), a.no(), lead));
+                        }
+                        return null;
+                    } catch (BizException e) {
+                        assertThat(e.code()).isEqualTo("B2B_CONFLICT");
+                    }
+                }
+                throw new AssertionError("did not settle: " + i);
+            });
+            assertThat(opportunities.get(a.no(), lead).mergedInto()).isEqualTo(b.no());
+            assertThat(status(a)).isEqualTo("ANONYMIZED");
+            // A 的备注无论挂在哪一条上都没了；先合并后匿名化的，B 的也一并清（分不清写的是谁）
+            assertThat(count("SELECT COUNT(*) FROM b2b_opportunity_event WHERE note_cipher IS NOT NULL AND"
+                            + " (opportunity_id = " + a.id() + " OR origin_opportunity_id = " + a.id() + ")"))
+                    .isZero();
+            assertThat(count("SELECT COUNT(*) FROM b2b_inquiry WHERE contact_id = " + a.contactId()
+                            + " AND message_cipher IS NOT NULL"))
+                    .isZero();
+        }
+    }
+
+    @Test
+    void exportsPageByCursorWithoutGapsOrDuplicates() {
+        String market = "Scan-" + uid();
+        Set<String> expected = new java.util.HashSet<>();
+        for (int i = 0; i < 7; i++) {
+            expected.add(inquiry("en", b -> b.market = market).no());
+        }
+        // 同一毫秒建的也不漏
+        jdbc.sql("UPDATE b2b_opportunity SET created_at = '2026-11-01 00:00:00.000' WHERE market = ?")
+                .param(market)
+                .update();
+        List<String> seen = new ArrayList<>();
+        OpportunityAdminRepository.Filter f = new OpportunityAdminRepository.Filter(
+                List.of(),
+                null,
+                null,
+                false,
+                null,
+                market,
+                null,
+                null,
+                false,
+                null,
+                false,
+                true,
+                0L,
+                java.time.LocalDateTime.now());
+        OpportunityAdminRepository.ViewRow last = null;
+        while (true) {
+            List<OpportunityAdminRepository.ViewRow> page =
+                    adminRepository.scan(f, last == null ? null : last.createdAt(), last == null ? 0 : last.id(), 2);
+            page.forEach(x -> seen.add(x.opportunityNo()));
+            if (page.size() < 2) {
+                break;
+            }
+            last = page.getLast();
+        }
+        assertThat(seen).hasSize(7).containsExactlyInAnyOrderElementsOf(expected);
+        assertThat(opportunities.export(q(market), lead, 3, false)).hasSize(3);
     }
 
     @Test
@@ -1213,6 +1435,12 @@ class B2bOpportunityIntegrationTest {
                 r.inquiryNo(),
                 ((Number) q.get("contact_id")).longValue(),
                 email);
+    }
+
+    void own(Case c, Long ownerId) {
+        jdbc.sql("UPDATE b2b_opportunity SET owner_id = ? WHERE id = ?")
+                .params(ownerId, c.id())
+                .update();
     }
 
     long attach(Case c) {
@@ -1359,11 +1587,12 @@ class B2bOpportunityIntegrationTest {
         List<String> tables = jdbc.sql(
                         "SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()"
                                 + " AND table_name IN ('b2b_company', 'b2b_contact', 'b2b_contact_token', 'b2b_inquiry', 'b2b_inquiry_item',"
-                                + " 'b2b_attachment', 'b2b_opportunity', 'b2b_opportunity_event', 'b2b_quote', 'b2b_quote_line',"
+                                + " 'b2b_attachment', 'b2b_opportunity', 'b2b_opportunity_event', 'b2b_quote', 'b2b_quote_line', 'operation_log',"
+                                + " 'notification_retry_payload',"
                                 + " 'event_publication', 'EVENT_PUBLICATION', 'notification_send_log')")
                 .query(String.class)
                 .list();
-        assertThat(tables.size()).isGreaterThanOrEqualTo(11);
+        assertThat(tables.size()).isGreaterThanOrEqualTo(13);
         for (String t : tables) {
             for (Map<String, Object> r : jdbc.sql("SELECT * FROM " + t).query().listOfRows()) {
                 r.forEach((k, v) -> {

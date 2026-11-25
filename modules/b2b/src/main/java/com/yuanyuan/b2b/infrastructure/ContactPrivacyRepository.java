@@ -4,6 +4,8 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -47,21 +49,28 @@ public class ContactPrivacyRepository {
                 .optional();
     }
 
-    /** 联系人涉及的商机：本人是主联系人的、有本人询盘的，及并进它们的。按 id 锁住。 */
-    public List<Long> lockOpportunities(long contactId) {
-        List<Long> roots = jdbc.sql("SELECT id FROM b2b_opportunity WHERE contact_id = :c"
-                        + " UNION SELECT opportunity_id FROM b2b_inquiry WHERE contact_id = :c")
-                .param("c", contactId)
-                .query(Long.class)
-                .list();
-        if (roots.isEmpty()) {
-            return List.of();
+    /**
+     * 锁住联系人涉及的商机并返回它们：本人是主联系人的、有本人询盘的，及并进它们的。调用方已锁联系人。
+     * 直接取排他锁：先共享再升级会与正在改同一条的人互相等。
+     */
+    public Set<Long> lockOpportunities(long contactId) {
+        Set<Long> out = new TreeSet<>(
+                longs("SELECT id FROM b2b_opportunity WHERE contact_id = ? ORDER BY id FOR UPDATE", contactId));
+        List<Long> ofInquiries =
+                longs("SELECT opportunity_id FROM b2b_inquiry WHERE contact_id = ? FOR SHARE", contactId);
+        if (!ofInquiries.isEmpty()) {
+            out.addAll(jdbc.sql("SELECT id FROM b2b_opportunity WHERE id IN (:ids) ORDER BY id FOR UPDATE")
+                    .param("ids", new TreeSet<>(ofInquiries))
+                    .query(Long.class)
+                    .list());
         }
-        return jdbc.sql(
-                        "SELECT id FROM b2b_opportunity WHERE id IN (:ids) OR merged_into IN (:ids) ORDER BY id FOR UPDATE")
-                .param("ids", roots)
-                .query(Long.class)
-                .list();
+        if (!out.isEmpty()) {
+            out.addAll(jdbc.sql("SELECT id FROM b2b_opportunity WHERE merged_into IN (:ids) ORDER BY id FOR UPDATE")
+                    .param("ids", new TreeSet<>(out))
+                    .query(Long.class)
+                    .list());
+        }
+        return out;
     }
 
     public int clearContact(long id, LocalDateTime now) {
@@ -117,9 +126,22 @@ public class ContactPrivacyRepository {
                 .update();
     }
 
+    /** 草稿删掉；已发送的留编号、版本、金额与数量，自由文字（条款、备注、抬头、明细的名称与编号、单位）清掉。 */
     public void clearQuotes(long contactId, LocalDateTime now) {
-        jdbc.sql("UPDATE b2b_quote SET remark = NULL, buyer_company = NULL, updated_at = ? WHERE contact_id = ?")
+        jdbc.sql("DELETE l FROM b2b_quote_line l JOIN b2b_quote q ON q.id = l.quote_id"
+                        + " WHERE q.contact_id = ? AND q.status = 'DRAFT'")
+                .param(contactId)
+                .update();
+        jdbc.sql("DELETE FROM b2b_quote WHERE contact_id = ? AND status = 'DRAFT'")
+                .param(contactId)
+                .update();
+        jdbc.sql("UPDATE b2b_quote SET remark = NULL, buyer_company = NULL, trade_terms = NULL, lead_time = NULL,"
+                        + " payment_terms = NULL, updated_at = ? WHERE contact_id = ?")
                 .params(now, contactId)
+                .update();
+        jdbc.sql("UPDATE b2b_quote_line l JOIN b2b_quote q ON q.id = l.quote_id SET l.title = '', l.ref_no = NULL,"
+                        + " l.unit = NULL WHERE q.contact_id = ?")
+                .param(contactId)
                 .update();
     }
 
@@ -174,12 +196,13 @@ public class ContactPrivacyRepository {
 
     // ---------- 对象删除 ----------
 
-    /** 某个联系人待删的附件对象；contactId 为 null 取全部。 */
-    public List<FileRow> filesToPurge(Long contactId, int limit) {
+    /** 某个联系人待删的附件对象，按 id 分批；contactId 为 null 取全部。 */
+    public List<FileRow> filesToPurge(Long contactId, long afterId, int limit) {
         return jdbc.sql("SELECT a.id, a.object_key FROM b2b_attachment a JOIN b2b_inquiry i ON i.id = a.inquiry_id"
                         + " WHERE a.purge_at IS NOT NULL AND a.deleted_at IS NULL AND (:c IS NULL OR i.contact_id = :c)"
-                        + " ORDER BY a.purge_at, a.id LIMIT :limit")
+                        + " AND a.id > :after ORDER BY a.id LIMIT :limit")
                 .param("c", contactId)
+                .param("after", afterId)
                 .param("limit", limit)
                 .query(FileRow.class)
                 .list();

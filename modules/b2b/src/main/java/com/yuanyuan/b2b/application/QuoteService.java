@@ -23,6 +23,7 @@ import com.yuanyuan.b2b.infrastructure.QuoteRepository.LineRow;
 import com.yuanyuan.b2b.infrastructure.QuoteRepository.Row;
 import com.yuanyuan.b2b.infrastructure.QuoteRepository.VersionRow;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.Money;
 import com.yuanyuan.common.i18n.MessageText;
@@ -46,6 +47,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.concurrent.Semaphore;
 import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -60,6 +62,10 @@ import org.springframework.transaction.annotation.Transactional;
 class QuoteService implements QuoteAdminApi, BuyerQuoteApi {
 
     static final int MAX_LINES = 100;
+    private static final int MAX_VALID_YEARS = 2;
+    /** 同时渲染的 PDF 个数（后台与买家合计）。 */
+    private static final int MAX_RENDERING = 4;
+
     private static final int TITLE = 300;
     private static final int REF = 32;
     private static final int UNIT = 20;
@@ -70,6 +76,7 @@ class QuoteService implements QuoteAdminApi, BuyerQuoteApi {
     private static final String SELLER = "VoyageSeek LLC";
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Los_Angeles");
 
+    private final Semaphore rendering = new Semaphore(MAX_RENDERING);
     private final QuoteRepository repo;
     private final OpportunityAccess access;
     private final OpportunityAdminRepository opportunityRepo;
@@ -148,10 +155,7 @@ class QuoteService implements QuoteAdminApi, BuyerQuoteApi {
         ContactRow contact = lockContact(contactId);
         OpportunityAdminRepository.Row o = access.lock(cmd.opportunityNo(), viewer);
         access.require(o, viewer, OpportunityAction.QUOTE);
-        if (contactId != o.contactId()
-                && !opportunityRepo.contactIdsLocking(o.id()).contains(contactId)) {
-            throw B2bFields.invalid("contactId");
-        }
+        requireContactOf(o, contactId);
         List<VersionRow> versions = repo.versionsLocking(o.id());
         if (versions.stream().anyMatch(v -> "DRAFT".equals(v.status()))) {
             throw new BizException(B2bError.B2B_QUOTE_DRAFT_EXISTS);
@@ -171,21 +175,38 @@ class QuoteService implements QuoteAdminApi, BuyerQuoteApi {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void update(UpdateQuoteCommand cmd, B2bViewer viewer) {
+        // 先按普通读找到收件人，按“联系人 → 商机 → 报价”锁；锁住之后全部按当前读重判
+        OpportunityAdminRepository.Row found = access.find(cmd.opportunityNo(), viewer);
+        Row before = ofOpportunity(repo.find(cmd.quoteNo()).orElse(null), found.id());
+        requireDraft(before);
+        long contactId = cmd.contactId() == null ? before.contactId() : cmd.contactId();
+        ContactRow contact = lockContact(contactId);
         OpportunityAdminRepository.Row o = access.lock(cmd.opportunityNo(), viewer);
         Row q = ofOpportunity(repo.lock(cmd.quoteNo()).orElse(null), o.id());
         requireDraft(q);
         access.require(o, viewer, OpportunityAction.QUOTE);
         OpportunityAccess.requireVersion(q.version(), cmd.version());
-        ContactRow contact =
-                contacts.find(q.contactId()).orElseThrow(() -> new BizException(B2bError.B2B_CONTACT_ANONYMIZED));
-        if (OpportunityService.anonymized(contact)) {
-            throw new BizException(B2bError.B2B_CONTACT_ANONYMIZED);
+        if (cmd.contactId() == null && q.contactId() != contactId) {
+            throw new BizException(B2bError.B2B_CONFLICT);
         }
+        requireContactOf(o, contactId);
         Checked c = check(cmd.content(), contact);
         LocalDateTime now = now();
-        OpportunityAccess.changed(repo.update(q.id(), q.version(), c.content(), viewer.staffId(), now));
+        OpportunityAccess.changed(repo.update(q.id(), q.version(), contactId, c.content(), viewer.staffId(), now));
         replaceLines(q.id(), c.lines(), now);
         opportunityRepo.followed(o.id(), now);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void deleteDraft(String opportunityNo, String quoteNo, int version, B2bViewer viewer) {
+        OpportunityAdminRepository.Row o = access.lock(opportunityNo, viewer);
+        Row q = ofOpportunity(repo.lock(quoteNo).orElse(null), o.id());
+        requireDraft(q);
+        access.require(o, viewer, OpportunityAction.QUOTE);
+        OpportunityAccess.requireVersion(q.version(), version);
+        OpportunityAccess.changed(repo.deleteDraft(q.id(), version));
+        event(o.id(), viewer.staffId(), q.id(), q.quoteNo(), q.versionNo(), "DELETED", now());
     }
 
     @Override
@@ -249,6 +270,14 @@ class QuoteService implements QuoteAdminApi, BuyerQuoteApi {
                 B2bIdentity.CODE));
     }
 
+    /** 收件人须是这条商机的主联系人或某条询盘的联系人。 */
+    private void requireContactOf(OpportunityAdminRepository.Row o, long contactId) {
+        if (contactId != o.contactId()
+                && !opportunityRepo.contactIdsLocking(o.id()).contains(contactId)) {
+            throw B2bFields.invalid("contactId");
+        }
+    }
+
     private ContactRow lockContact(long contactId) {
         ContactRow c = contacts.lock(contactId).orElseThrow(() -> new BizException(B2bError.B2B_NOT_FOUND));
         if (OpportunityService.anonymized(c)) {
@@ -303,6 +332,12 @@ class QuoteService implements QuoteAdminApi, BuyerQuoteApi {
         Currency currency = Money.USD;
         if (in.lines().size() > MAX_LINES) {
             throw B2bFields.invalid("lines");
+        }
+        if (in.validUntil() != null
+                && in.validUntil()
+                        .isAfter(LocalDate.ofInstant(clock.instant(), BUSINESS_ZONE)
+                                .plusYears(MAX_VALID_YEARS))) {
+            throw B2bFields.invalid("validUntil");
         }
         List<LineRow> lines = new ArrayList<>();
         List<Money> amounts = new ArrayList<>();
@@ -491,7 +526,14 @@ class QuoteService implements QuoteAdminApi, BuyerQuoteApi {
                 r.sent() ? null : text("draft", locale),
                 // 页码由排版时填
                 text("page", locale, "{0}", "{1}"));
-        return new QuotePdf(r.quoteNo() + ".pdf", renderer.render(doc));
+        if (!rendering.tryAcquire()) {
+            throw new BizException(CommonError.COMMON_RATE_LIMITED);
+        }
+        try {
+            return new QuotePdf(r.quoteNo() + ".pdf", renderer.render(doc));
+        } finally {
+            rendering.release();
+        }
     }
 
     private String text(String key, Locale locale, String... args) {

@@ -19,6 +19,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.concurrent.Semaphore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -36,9 +37,12 @@ class AttachmentService implements AttachmentApi {
 
     static final Duration TOKEN_RETENTION = Duration.ofDays(7);
     private static final int PURGE_BATCH = 200;
+    /** 同时从对象存储读的附件个数。 */
+    private static final int MAX_READING = 4;
 
     private static final Logger log = LoggerFactory.getLogger(AttachmentService.class);
 
+    private final Semaphore reading = new Semaphore(MAX_READING);
     private final AttachmentRepository repo;
     private final ContactRepository contacts;
     private final ObjectProvider<ObjectStorage> storage;
@@ -113,9 +117,18 @@ class AttachmentService implements AttachmentApi {
     @Override
     public AttachmentContent read(long attachmentId, long operatorId) {
         BoundRow a = repo.findBound(attachmentId).orElseThrow(() -> new BizException(B2bError.B2B_NOT_FOUND));
-        byte[] bytes = requireStorage()
-                .get(a.objectKey(), a.sizeBytes())
-                .orElseThrow(() -> new BizException(B2bError.B2B_NOT_FOUND));
+        byte[] bytes;
+        // 整个文件进内存（单个最大 10 MB）：限制同时读的个数
+        if (!reading.tryAcquire()) {
+            throw new BizException(CommonError.COMMON_RATE_LIMITED);
+        }
+        try {
+            bytes = requireStorage()
+                    .get(a.objectKey(), a.sizeBytes())
+                    .orElseThrow(() -> new BizException(B2bError.B2B_NOT_FOUND));
+        } finally {
+            reading.release();
+        }
         log.info("b2b attachment read: id={}, operator={}", attachmentId, operatorId);
         return new AttachmentContent(
                 a.id(), a.opportunityNo(), a.inquiryNo(), secrets.decrypt(a.fileNameCipher()), a.contentType(), bytes);

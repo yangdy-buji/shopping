@@ -15,16 +15,23 @@ public class OpportunityAdminRepository {
 
     private static final String CLOSED = "('WON', 'LOST', 'INVALID')";
 
+    /** 归属一律按保留的一条算：被合并的看 merged_into 那条现在的负责人。 */
+    private static final String OWNER = "IF(o.merged_into IS NULL, o.owner_id, m.owner_id)";
+
+    private static final String ROOT = " LEFT JOIN b2b_opportunity m ON m.id = o.merged_into";
+
     private static final String COLS =
-            "o.id, o.opportunity_no, o.contact_id, o.company_id, o.status, o.queue, o.type, o.owner_id, o.source,"
+            "o.id, o.opportunity_no, o.contact_id, o.company_id, o.status, o.queue, o.type, " + OWNER
+                    + " AS owner_id, o.source,"
                     + " o.market, o.category_id, o.next_follow_at, o.first_followed_at, o.chat_session_id, o.merged_into,"
                     + " o.close_reason, o.closed_at, o.last_activity_at, o.version, o.created_at";
 
     private static final String VIEW = "SELECT " + COLS
             + ", k.name AS company_name, c.name_cipher, c.email_cipher, c.phone_cipher, m.opportunity_no AS merged_no"
             + " FROM b2b_opportunity o LEFT JOIN b2b_company k ON k.id = o.company_id"
-            + " LEFT JOIN b2b_contact c ON c.id = o.contact_id LEFT JOIN b2b_opportunity m ON m.id = o.merged_into";
+            + " LEFT JOIN b2b_contact c ON c.id = o.contact_id" + ROOT;
 
+    /** @param ownerId 负责人；被合并的是保留的一条的负责人 */
     public record Row(
             long id,
             String opportunityNo,
@@ -86,7 +93,7 @@ public class OpportunityAdminRepository {
         }
     }
 
-    /** 筛选条件（空为不限）；可见范围 = lead 或 owner_id 为空或为 staffId。 */
+    /** 筛选条件（空为不限）；可见范围 = lead，或负责人（被合并的按保留的一条）为空或为 staffId。 */
     public record Filter(
             Collection<String> statuses,
             String queue,
@@ -174,10 +181,27 @@ public class OpportunityAdminRepository {
                 .list();
     }
 
+    /** 导出用：按建立时间倒序的游标分页（期间有新增、改动也不重不漏）。游标为空取第一批。 */
+    public List<ViewRow> scan(Filter f, LocalDateTime beforeCreatedAt, long beforeId, int limit) {
+        Map<String, Object> p = new HashMap<>();
+        String where = where(f, p);
+        if (beforeCreatedAt != null) {
+            where += " AND (o.created_at < :cursorAt OR (o.created_at = :cursorAt AND o.id < :cursorId))";
+            p.put("cursorAt", beforeCreatedAt);
+            p.put("cursorId", beforeId);
+        }
+        p.put("limit", limit);
+        return jdbc.sql(VIEW + where + " ORDER BY o.created_at DESC, o.id DESC LIMIT :limit")
+                .params(p)
+                .query(ViewRow.class)
+                .list();
+    }
+
     public long count(Filter f) {
         Map<String, Object> p = new HashMap<>();
         String where = where(f, p);
-        return jdbc.sql("SELECT COUNT(*) FROM b2b_opportunity o LEFT JOIN b2b_company k ON k.id = o.company_id" + where)
+        return jdbc.sql("SELECT COUNT(*) FROM b2b_opportunity o LEFT JOIN b2b_company k ON k.id = o.company_id" + ROOT
+                        + where)
                 .params(p)
                 .query(Long.class)
                 .single();
@@ -186,7 +210,7 @@ public class OpportunityAdminRepository {
     private static String where(Filter f, Map<String, Object> p) {
         StringBuilder w = new StringBuilder(" WHERE 1 = 1");
         if (!f.lead()) {
-            w.append(" AND (o.owner_id IS NULL OR o.owner_id = :staff)");
+            w.append(" AND (" + OWNER + " IS NULL OR " + OWNER + " = :staff)");
             p.put("staff", f.staffId());
         }
         if (!f.includeMerged()) {
@@ -201,9 +225,9 @@ public class OpportunityAdminRepository {
             p.put("queue", f.queue());
         }
         if (f.unassigned()) {
-            w.append(" AND o.owner_id IS NULL");
+            w.append(" AND " + OWNER + " IS NULL");
         } else if (f.ownerId() != null) {
-            w.append(" AND o.owner_id = :owner");
+            w.append(" AND " + OWNER + " = :owner");
             p.put("owner", f.ownerId());
         }
         if (f.categoryId() != null) {
@@ -249,14 +273,15 @@ public class OpportunityAdminRepository {
     }
 
     public Optional<Row> find(String opportunityNo) {
-        return jdbc.sql("SELECT " + COLS + " FROM b2b_opportunity o WHERE o.opportunity_no = ?")
+        return jdbc.sql("SELECT " + COLS + " FROM b2b_opportunity o" + ROOT + " WHERE o.opportunity_no = ?")
                 .param(opportunityNo)
                 .query(Row.class)
                 .optional();
     }
 
     public Optional<Row> lock(String opportunityNo) {
-        return jdbc.sql("SELECT " + COLS + " FROM b2b_opportunity o WHERE o.opportunity_no = ? FOR UPDATE")
+        return jdbc.sql("SELECT " + COLS + " FROM b2b_opportunity o" + ROOT
+                        + " WHERE o.opportunity_no = ? FOR UPDATE OF o")
                 .param(opportunityNo)
                 .query(Row.class)
                 .optional();
@@ -325,7 +350,7 @@ public class OpportunityAdminRepository {
                 .list();
     }
 
-    /** 商机涉及的联系人：主联系人与各询盘的联系人（锁定读，写路径用）。 */
+    /** 商机各询盘的联系人（锁定读，写路径用，调用方已锁商机行）。 */
     public List<Long> contactIdsLocking(long opportunityId) {
         return jdbc.sql("SELECT contact_id FROM b2b_inquiry WHERE opportunity_id = ? FOR SHARE")
                 .param(opportunityId)
@@ -333,9 +358,12 @@ public class OpportunityAdminRepository {
                 .list();
     }
 
-    public List<Long> contactIds(long opportunityId) {
-        return jdbc.sql("SELECT contact_id FROM b2b_inquiry WHERE opportunity_id = ? ORDER BY created_at, id")
-                .param(opportunityId)
+    /** 几条商机涉及的联系人（主联系人与各询盘的），升序。普通读：合并前先据此锁联系人，锁住商机后再按当前读复核。 */
+    public List<Long> contactIds(Collection<String> opportunityNos) {
+        return jdbc.sql("SELECT contact_id FROM b2b_opportunity WHERE opportunity_no IN (:nos)"
+                        + " UNION SELECT i.contact_id FROM b2b_inquiry i JOIN b2b_opportunity o ON o.id = i.opportunity_id"
+                        + " WHERE o.opportunity_no IN (:nos) ORDER BY 1")
+                .param("nos", opportunityNos)
                 .query(Long.class)
                 .list();
     }
@@ -431,15 +459,18 @@ public class OpportunityAdminRepository {
                 .update();
     }
 
-    /** 保留的一条补上缺的：负责人、类目；跟进时间取早的；往来取晚的。 */
-    public int absorb(long id, int version, Row source, LocalDateTime now) {
-        return jdbc.sql(
-                        "UPDATE b2b_opportunity SET owner_id = COALESCE(owner_id, ?), category_id = COALESCE(category_id, ?),"
-                                + " next_follow_at = LEAST(COALESCE(next_follow_at, ?), COALESCE(?, next_follow_at)),"
-                                + " first_followed_at = COALESCE(first_followed_at, ?),"
-                                + " last_activity_at = GREATEST(last_activity_at, ?), version = version + 1, updated_at = ?"
-                                + " WHERE id = ? AND version = ? AND merged_into IS NULL")
+    /** 保留的一条补上缺的：负责人、类目；跟进时间取早的；往来取晚的；队列、类型与状态由调用方算好。 */
+    public int absorb(long id, int version, Row source, String queue, String type, String status, LocalDateTime now) {
+        return jdbc.sql("UPDATE b2b_opportunity SET queue = ?, type = ?, status = ?, owner_id = COALESCE(owner_id, ?),"
+                        + " category_id = COALESCE(category_id, ?),"
+                        + " next_follow_at = LEAST(COALESCE(next_follow_at, ?), COALESCE(?, next_follow_at)),"
+                        + " first_followed_at = COALESCE(first_followed_at, ?),"
+                        + " last_activity_at = GREATEST(last_activity_at, ?), version = version + 1, updated_at = ?"
+                        + " WHERE id = ? AND version = ? AND merged_into IS NULL")
                 .params(
+                        queue,
+                        type,
+                        status,
                         source.ownerId(),
                         source.categoryId(),
                         source.nextFollowAt(),
