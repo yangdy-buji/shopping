@@ -1155,7 +1155,13 @@ class B2bOpportunityIntegrationTest {
                         c.no(),
                         null,
                         new QuoteContent(
-                                "USD", "FOB", VALID, null, null, marker + " remark", List.of(line("Pin", 1, "1.00")))),
+                                "USD",
+                                marker + " terms",
+                                VALID,
+                                marker + " lead",
+                                marker + " pay",
+                                marker + " remark",
+                                List.of(line(marker + " pin", 1, "1.00")))),
                 me));
         tx(() -> quotes.send(c.no(), quoteNo, 0, me));
         String draft = quote(c.no(), me);
