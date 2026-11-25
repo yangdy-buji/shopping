@@ -91,6 +91,11 @@ class ContactTokens {
         return publicUrl + ("zh".equals(language) ? "/zh" : "") + "/account#t=" + token;
     }
 
+    /** 账户页（不带令牌，买家自己登录）：{@code {站点}/account}、{@code {站点}/zh/account}。 */
+    String accountUrl(String language) {
+        return publicUrl + ("zh".equals(language) ? "/zh" : "") + "/account";
+    }
+
     LocalDateTime now() {
         return LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
     }

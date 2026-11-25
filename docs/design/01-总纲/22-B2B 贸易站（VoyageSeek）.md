@@ -125,17 +125,17 @@ R2 只存公开内容；构建用只读令牌（Pages 加密环境变量），�
 
 ### 5.3 商机
 
-状态：`NEW → FOLLOWING → QUOTED → SAMPLING → NEGOTIATING → WON / LOST`；另有 `INVALID`（垃圾、重复）。前进可跳级，`LOST` 与 `INVALID` 必填原因，关闭后主管可重开。迁移与可用动作由 `OpportunityActionPolicy` 统一判定，条件更新 + version。
+状态：`NEW → FOLLOWING → QUOTED → SAMPLING → NEGOTIATING → WON / LOST`；另有 `INVALID`（垃圾、重复）。前进可跳级，`LOST` 与 `INVALID` 必填原因，关闭后主管可重开（到 `FOLLOWING`）。迁移与可用动作由 `OpportunityActionPolicy` 统一判定（状态 + 主管与否 + 归属 + 是否被合并），条件更新 + version。业务员看自己负责的与未分派的，别人的一律 404；未分派的先“领取”才能做别的。
 
 | 能力 | 说明 |
 |---|---|
 | 生成 | 每次表单询盘一条商机。聊天：买家提交联系方式卡片时生成，一个会话最多一条；同一会话 24 小时内又提交表单，并入该商机并追加询盘，不重复建。被合并过的跟到保留的一条，已关闭的另建；并入的询盘可以是另一个邮箱，所以报价按收件的联系人可见，不按商机 |
-| 分派 | 默认负责人规则（SALES 队列）：首个商品的展示类目配置 → 没有，或那人已停用、没有商机权限，则轮转业务员（有 `b2b:opportunity`、没有 `b2b:opportunity-lead`）→ 没有业务员则轮转主管 → 都没有则空。停用与应急账号不算；有 `*` 的超级管理员只能由类目配置指定。轮转在一行锁上串行，并发的两条不会给同一人；可转交 |
+| 分派 | 默认负责人规则（SALES 队列）：首个商品的展示类目配置 → 没有，或那人已停用、没有商机权限，则轮转业务员（有 `b2b:opportunity`、没有 `b2b:opportunity-lead`）→ 没有业务员则轮转主管 → 都没有则空。停用与应急账号不算；有 `*` 的超级管理员只能由类目配置指定。轮转在一行锁上串行，并发的两条不会给同一人；可转交给在职且有商机权限的员工，新负责人收邮件。后台手工建：业务员建的归自己，主管可指定 |
 | 时间线 | `b2b_opportunity_event`：询盘、聊天总结、状态、备注、报价、邮件、附件；备注只内部可见 |
-| 跟进 | 下次跟进时间与到期提醒（站内待办 + 邮件）；新商机 4 小时（可配）未首次跟进提醒主管。对外不承诺时效 |
-| 报价 | `b2b_quote` / `b2b_quote_line`：版本、币种、单价、数量、贸易术语、有效期、交期、付款条款、备注，金额用 Money；生成 PDF；“发送给买家”后版本锁定，新改动出新版本。平台只存档与发送，不算税费、不收款 |
-| 合并 | 主管可合并重复商机，事件迁移到保留的一条，可追溯 |
-| 列表 | 按状态、负责人、类目、市场、来源、跟进到期筛选；导出 CSV（不含联系方式明文，除非有 `b2b:contact`，写审计） |
+| 跟进 | 下次跟进时间与到期提醒（站内待办 + 邮件，`b2b.follow-remind` 每 10 分钟，每次到期只提醒一次；发负责人，没有或已停用发主管）；新商机 4 小时（可配）未首次跟进提醒主管（首次跟进 = 改状态、记备注、定跟进时间、建或发报价）。待办 `B2B_OPPORTUNITY_NEW`、`B2B_FOLLOW_DUE` 按查看人可见范围计数，`B2B_OTHER_INQUIRY` 只给主管。对外不承诺时效 |
+| 报价 | `b2b_quote` / `b2b_quote_line`：版本、币种、单价、数量、贸易术语、有效期、交期、付款条款、备注，单价 ≤ 4 位小数、行小计 HALF_UP 到 2 位、总计为小计之和（Money，只收 USD），同一商机最多一份草稿；PDF（中文或英文，跟联系人语言，内嵌 Noto Sans SC 子集，字体里没有的字显示 □）按库里数据当场生成，不另存文件；发送须有明细、贸易术语、未过的有效期；“发送给买家”后版本锁定（公司抬头一并锁定），新改动出新版本。平台只存档与发送，不算税费、不收款 |
+| 合并 | 主管可合并重复商机：事件与询盘改指保留的一条（事件记原归属），被并的置 INVALID、写 `merged_into`（多次合并都直接指向最后保留的一条）；已成交的不能被并。报价留在原商机（号与版本已发出去），后台与买家按整组看；被并的草稿改到保留的一条，两边都有草稿先处理 |
+| 列表 | 按状态、负责人、类目、市场、来源、跟进到期筛选；导出 CSV（联系方式掩码；要明文须有 `b2b:contact` 并填理由，审计 `b2b:contact:export`；最多 10000 行；防公式注入） |
 
 详情页：
 
@@ -190,7 +190,7 @@ R2 只存公开内容；构建用只读令牌（Pages 加密环境变量），�
 - `chat_session`、`chat_message`（原文密文、掩码文、语言、发送者 BUYER / AI / AGENT / SYSTEM、译文 JSON 密文、seq）、`chat_event`、`chat_summary`、`chat_agent_presence`、`chat_setting`。
 - 原文用 `SecretCipher` 加密；搜索与日志只用掩码文；查看他人会话原文写审计。
 - 保留：有商机的随商机，最后往来后 24 个月匿名化；没有商机的匿名会话 90 天删除；附件同商机。均为 sys_config，可调。
-- 联系人删除 / 更正请求：后台“匿名化联系人”一键处理（清联系方式、消息原文、附件，保留统计），写审计；CCPA 覆盖企业联系人，隐私页给出申请方式。
+- 联系人删除 / 更正请求：后台“匿名化联系人”一键处理（须同时有 `b2b:opportunity-lead` 与 `b2b:contact`，理由必填；清联系方式、公司名（没有其他未匿名联系人时）、询盘文字、所涉商机的备注与关闭原因、报价备注与抬头、附件，作废邮件链接，发 `ContactAnonymized` 由聊天清消息原文；库里先清干净，附件对象随后删、没删成每小时重试；可重跑；保留统计），写审计（`b2b:contact:` 留存 7 年）；零售的法律保留按买家 / 订单 / 工单登记，对应不上 B2B 联系人，不查；留存任务 `b2b.retention` 每天按 `b2b.retention-months` 执行；CCPA 覆盖企业联系人，隐私页给出申请方式。
 - 隐私政策同步改（法律页先上线后 review）：新增 AI 处理与服务商（Anthropic）、必要 Cookie 与浏览器存储、对话保留期、Turnstile；聊天首屏标明“AI 助手，可要求人工”和隐私链接。
 
 ## 7. AI 接待
@@ -262,8 +262,8 @@ AI **没有任何写工具**：建商机、转人工、改资料都由代码按�
 - 只接受带正确 `X-Edge-Key` 的请求（两把密钥轮换），客户端 IP 取 `X-Edge-Client-IP`，只在密钥正确时信任。网关 `b2b-api.{base}` 只放行 `/api/b2b/**`。
 - Cookie 鉴权的写请求校验 Origin + CSRF 令牌，沿用现有 `CsrfFilter` 机制。
 - 错误码前缀 `B2B_`、`CHAT_`，文案走资源 key，按 `Accept-Language` 出中英文。
-- 事件（shop-events）：`events.b2b.InquirySubmitted`、`OpportunityCreated`、`OpportunityStatusChanged`、`QuoteSent`、`ListingPublished`；`events.chat.ChatSessionClosed`、`ChatHandoffRequested`、`ChatSummaryReady`。事件不带联系方式与正文。
-- 邮件模板（en、zh）：询盘确认、登录链接、报价已发送、坐席回复而买家已离线；内部：新商机、跟进到期、留言待处理。发件域 voyageseekllc.com，回信到 partners@。
+- 事件（shop-events）：`events.b2b.InquirySubmitted`、`OpportunityCreated`、`OpportunityAssigned`、`OpportunityStatusChanged`、`QuoteSent`、`ContactAnonymized`；`events.chat.ChatSessionClosed`、`ChatHandoffRequested`、`ChatSummaryReady`。事件不带联系方式与正文。
+- 邮件模板（en、zh）：询盘确认、登录链接、报价已发送、坐席回复而买家已离线；内部：新商机、转交、跟进到期、留言待处理。发件域 voyageseekllc.com，回信到 partners@。
 - 发信改造（共用代码，b2b-#20）：`NotificationSendApi.sendNow / sendForEvent` 增加带 `SendOptions(bizIdentity, locale, replyTo)` 的重载（`SendNowCommand` 不变），收件人类型加 `B2B_CONTACT`（只用直接地址，不按 userId 解析，避免与买家 id 撞号）；`MessagingSpiAdapter` 按业务身份选连接，缺省仍为 `vsmall.2c`，`self.voyageseek.2b` 绑定单独的发信连接与 from：`B2B_MAIL_CONNECTION` 选 `smtp-b2b`（独立服务器，只取 `B2B_MAIL_*`）或缺省的 `smtp-b2b-shared`（零售服务器与凭证），半配时启动失败；指定的身份没有自己的消息连接时发信失败，不落到零售连接。B2B 与零售同机时互不影响。
 - 埋点：询盘开始 / 成功、会话、AI 解决率、转人工率、首次响应时长、商机漏斗，进后台报表，不接第三方分析。
 

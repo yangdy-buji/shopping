@@ -174,14 +174,18 @@ public class InquiryRepository {
                 .single();
     }
 
-    /** 发给该联系人的报价（只有 SENT）：报价归商机，同一商机可能有别的联系人的询盘，所以按联系人过滤。 */
+    /**
+     * 发给该联系人的报价（只有 SENT）：报价归商机，同一商机可能有别的联系人的询盘，所以按联系人过滤。商机合并后报价留在原商机，
+     * 这里按保留的一条归组（opportunity_id 返回保留的一条）。
+     */
     public List<QuoteRow> sentQuotes(long contactId, Collection<Long> opportunityIds) {
         return opportunityIds.isEmpty()
                 ? List.of()
                 : jdbc.sql(
-                                "SELECT opportunity_id, quote_no, version_no, currency, total, sent_at, valid_until FROM b2b_quote"
-                                        + " WHERE contact_id = :contact AND opportunity_id IN (:ids) AND status = 'SENT'"
-                                        + " ORDER BY opportunity_id, version_no DESC")
+                                "SELECT COALESCE(o.merged_into, o.id) AS opportunity_id, q.quote_no, q.version_no, q.currency, q.total,"
+                                        + " q.sent_at, q.valid_until FROM b2b_quote q JOIN b2b_opportunity o ON o.id = q.opportunity_id"
+                                        + " WHERE q.contact_id = :contact AND COALESCE(o.merged_into, o.id) IN (:ids)"
+                                        + " AND q.status = 'SENT' ORDER BY 1, q.version_no DESC, q.sent_at DESC")
                         .param("contact", contactId)
                         .param("ids", opportunityIds)
                         .query(QuoteRow.class)

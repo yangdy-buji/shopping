@@ -1,13 +1,17 @@
 package com.yuanyuan.web.admin.b2b;
 
 import com.yuanyuan.b2b.api.B2bError;
+import com.yuanyuan.b2b.api.B2bViewer;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.i18n.ShopMessages;
 import com.yuanyuan.common.storage.ObjectStorage;
 import com.yuanyuan.common.web.auth.Auth;
+import com.yuanyuan.common.web.auth.SessionPrincipal;
 import com.yuanyuan.merchant.api.MerchantApi;
 import com.yuanyuan.user.api.AuditApi;
+import com.yuanyuan.user.api.Permissions;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Locale;
@@ -52,6 +56,35 @@ class B2bAdminSupport {
         return Auth.admin(http).accountId();
     }
 
+    /** 商机的查看人：主管看全部，其余看自己负责的与未分派的。没有商机权限的 403（只有 b2b:contact 的进不来）。 */
+    B2bViewer viewer(HttpServletRequest http) {
+        SessionPrincipal me = Auth.admin(http);
+        boolean lead = me.hasPermission(Permissions.B2B_OPPORTUNITY_LEAD);
+        if (!lead && !me.hasPermission(Permissions.B2B_OPPORTUNITY)) {
+            throw new BizException(CommonError.COMMON_FORBIDDEN);
+        }
+        return new B2bViewer(me.accountId(), lead);
+    }
+
+    /** 除声明的权限点之外还须有这一个（RequirePermission 是任一）。 */
+    static void requirePermission(HttpServletRequest http, String permission) {
+        if (!Auth.admin(http).hasPermission(permission)) {
+            throw new BizException(CommonError.COMMON_FORBIDDEN);
+        }
+    }
+
+    /** 必填理由（≤ 255）。 */
+    static String reason(String raw) {
+        String r = raw == null ? "" : raw.strip();
+        if (r.isEmpty() || r.length() > 255) {
+            throw new BizException(
+                    CommonError.COMMON_INVALID_ARGUMENT,
+                    MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "b2b.field", "reason"),
+                    Map.of("field", "reason"));
+        }
+        return r;
+    }
+
     /** 执行写操作并记审计（审计详情只放编号与版本，不放个人信息）。 */
     <T> T audited(
             HttpServletRequest http,
@@ -59,6 +92,18 @@ class B2bAdminSupport {
             String targetType,
             Function<T, Object> targetId,
             Map<String, Object> detail,
+            Supplier<T> work) {
+        return audited(http, action, targetType, targetId, detail, null, work);
+    }
+
+    /** @param reason 查看联系方式、导出明文、匿名化等必填理由的操作，记在审计的 reason；其他为 null */
+    <T> T audited(
+            HttpServletRequest http,
+            String action,
+            String targetType,
+            Function<T, Object> targetId,
+            Map<String, Object> detail,
+            String reason,
             Supplier<T> work) {
         long operator = operator(http);
         return tx.execute(status -> {
@@ -72,7 +117,7 @@ class B2bAdminSupport {
                     targetType,
                     String.valueOf(targetId.apply(result)),
                     detail,
-                    null,
+                    reason,
                     http.getRemoteAddr()));
             return result;
         });

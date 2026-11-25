@@ -155,8 +155,20 @@ class InquiryService implements InquiryApi {
             Long chatSessionId,
             String fingerprint) {}
 
+    /**
+     * 后台手工建（来源 MANUAL）。
+     *
+     * @param ownerId 指定的负责人；null = 按分派规则
+     */
+    record Manual(long operatorId, Long ownerId) {}
+
     @Override
     public InquiryReceipt submit(SubmitInquiryCommand cmd) {
+        return submit(cmd, null);
+    }
+
+    /** @param manual 后台手工建才有 */
+    InquiryReceipt submit(SubmitInquiryCommand cmd, Manual manual) {
         Form f = check(cmd);
         Optional<InquiryReceipt> replay = replay(f);
         if (replay.isPresent()) {
@@ -165,7 +177,7 @@ class InquiryService implements InquiryApi {
         Roster roster = f.type().queue() == OpportunityQueue.SALES ? staff.roster() : null;
         for (int i = 1; ; i++) {
             try {
-                return tx.execute(st -> replay(f).orElseGet(() -> create(f, roster)));
+                return tx.execute(st -> replay(f).orElseGet(() -> create(f, roster, manual)));
             } catch (DuplicateKeyException | TransientDataAccessException | ContactGoneException e) {
                 if (i >= ATTEMPTS) {
                     throw e instanceof ContactGoneException ? new BizException(CommonError.COMMON_CONFLICT) : e;
@@ -188,7 +200,7 @@ class InquiryService implements InquiryApi {
         return Optional.of(new InquiryReceipt(r.inquiryNo(), r.opportunityNo()));
     }
 
-    private InquiryReceipt create(Form f, Roster roster) {
+    private InquiryReceipt create(Form f, Roster roster, Manual manual) {
         LocalDateTime now = now();
         ContactRow existing = existingContact(f).orElse(null);
         long contactId;
@@ -271,7 +283,7 @@ class InquiryService implements InquiryApi {
         }
 
         if (current == null) {
-            createOpportunity(f, opportunityId, opportunityNo, contactId, companyId, chosen, roster, now);
+            createOpportunity(f, opportunityId, opportunityNo, contactId, companyId, chosen, roster, manual, now);
         } else {
             opportunities.touch(opportunityId, now);
         }
@@ -279,8 +291,8 @@ class InquiryService implements InquiryApi {
                 ids.nextId(),
                 opportunityId,
                 "INQUIRY",
-                f.source() == InquirySource.MANUAL ? "SYSTEM" : "BUYER",
-                f.source() == InquirySource.MANUAL ? null : contactId,
+                manual != null ? "STAFF" : f.source() == InquirySource.MANUAL ? "SYSTEM" : "BUYER",
+                manual != null ? (Long) manual.operatorId() : f.source() == InquirySource.MANUAL ? null : contactId,
                 inquiryId,
                 null,
                 null,
@@ -308,9 +320,12 @@ class InquiryService implements InquiryApi {
             long companyId,
             List<ListingRow> chosen,
             Roster roster,
+            Manual manual,
             LocalDateTime now) {
         Long categoryId = chosen.isEmpty() ? null : chosen.getFirst().categoryId();
-        Assignment owner = roster == null ? null : assigner.assign(categoryId, roster, now);
+        Assignment owner = manual != null && manual.ownerId() != null
+                ? new Assignment(manual.ownerId(), OpportunityAssigner.By.MANUAL)
+                : roster == null ? null : assigner.assign(categoryId, roster, now);
         // 会话号唯一（一个会话最多一条商机）：这个会话已有的那条关闭了或超过 24 小时，新的一条就不再占用它
         Long chat = f.chatSessionId() != null
                         && opportunities.findIdByChatSession(f.chatSessionId()).isEmpty()

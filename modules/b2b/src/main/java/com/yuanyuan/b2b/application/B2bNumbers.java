@@ -22,6 +22,10 @@ class B2bNumbers {
         return no("OP");
     }
 
+    String quoteNo() {
+        return no("QT");
+    }
+
     private String no(String prefix) {
         return prefix + Long.toString(ids.nextId(), 36).toUpperCase(Locale.ROOT);
     }

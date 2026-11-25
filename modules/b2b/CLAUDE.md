@@ -57,6 +57,12 @@
 - `requestLink` 同步部分不查库（防枚举）；令牌原文只在邮件里，不进事件、日志。登录链接用 `sendNow`，确认信与员工信用 `sendForEvent`，都带业务身份；采购商的带 `b2b.reply-to`。
 - 附件：先写对象再落库、落库失败删对象；清理先认领（`purge_at`，认领后不能再引用）再删对象再删行。对象键前缀 `b2b/attachment/` 不在 `ObjectStorage.PUBLIC_PREFIXES`，只能经 `AttachmentApi.read` 取。
 - 报价按 `b2b_quote.contact_id` 可见：同一会话并入的商机可能有两个邮箱的询盘。合并商机时要把询盘的 `opportunity_id` 一起改指保留的一条。
+- 后台商机（步 2 T7，b2b-#30）：`api.OpportunityAdminApi`、`QuoteAdminApi`、`BuyerQuoteApi`、`AssignRuleApi`、`ContactPrivacyApi`，查看人 `B2bViewer`。可见范围与动作只在 `OpportunityAccess` + `OpportunityActionPolicy`（归属 `Ownership`）判，列表 SQL 条件与它一致；写方法 `MANDATORY` 事务、先锁商机行再判版本；`createManual` 自己开新事务。
+- 加锁顺序：公司 → 联系人 → 原商机 → 保留商机 → 报价。死锁在合并与匿名化里转成 `B2B_CONFLICT`。
+- `merged_into` 永远直接指向最后保留的一条（再合并时改指）；报价不跟着改 `opportunity_id`（草稿除外），查报价按“整组”（`COALESCE(merged_into, id)`）。
+- 报价金额只在 `QuoteMath` 算；发送后锁定；PDF 由 `QuotePdfRenderer` 当场生成，字体 `resources/fonts/`（`scripts/b2b/make_quote_font.py` 再生成），字体对象不能跨文档复用，渲染不占数据库连接。
+- 匿名化 `ContactAnonymizer`：库里清干净（事务）→ 删附件对象（事务外）。新增存联系人或访客文字的列要在 `ContactPrivacyRepository` 里清，`B2bOpportunityIntegrationTest#anonymizingLeavesNoPersonalDataAnywhere` 扫全表守着。已引用附件 `purge_at` 非空 = 已匿名化、读不到。
+- 任务 `b2b.follow-remind`（每 10 分钟，先发后记，requestId 按“商机 + 这次到期”）、`b2b.retention`（每天）。
 - 员工按本地角色判定（PASSPORT 模式下本地角色表冻结，同 agent 经营日报）。
 - 商品标签 `plat.b2b`（ext_definition，targets PRODUCT，买家不可见）。AI 绑定在 `biz.identities."[2b]"`（provider claude、connection anthropic-main）。
 
@@ -68,4 +74,4 @@
 
 ## 归属的表
 `db/table-owners.yml`（module: b2b）：b2b_category、b2b_category_rel、b2b_listing、b2b_listing_product、b2b_listing_media、b2b_redirect、b2b_kb_article、b2b_kb_version、b2b_publish_run、b2b_publish_run_product、b2b_import_item（V202612229445，导入记录）、b2b_publish_request（V202612229430；`b2b_listing.request_id` 在 V202612229435；发布记录的 `snapshot_version`、`request_generation` 与 `b2b_publish_request.generation` 在 V202612229442；复审的列与 b2b_publish_run_product 在 V202612229443，参数说明在 config 的 V202612229444）。身份、开关、参数与标签在 config 的 V202612229431；角色在 user 的 V202612229432。
-步 2（V202612229463）：b2b_company、b2b_contact、b2b_contact_token、b2b_inquiry、b2b_inquiry_item、b2b_attachment、b2b_opportunity、b2b_opportunity_event、b2b_assign_rule、b2b_sales_rotation、b2b_quote、b2b_quote_line（报价两张表的写入在 T7）。个人数据清单在 user 的 V202612229464，`b2b.reply-to` 在 config 的 V202612229465。
+步 2（V202612229463）：b2b_company、b2b_contact、b2b_contact_token、b2b_inquiry、b2b_inquiry_item、b2b_attachment、b2b_opportunity、b2b_opportunity_event、b2b_assign_rule、b2b_sales_rotation、b2b_quote、b2b_quote_line。T7 的 V202612229466 放宽单价到 4 位小数、加 `buyer_company`；模板 B2B_STAFF_ASSIGNED 在 notification 的 V202612229468。个人数据清单在 user 的 V202612229464，`b2b.reply-to` 在 config 的 V202612229465。

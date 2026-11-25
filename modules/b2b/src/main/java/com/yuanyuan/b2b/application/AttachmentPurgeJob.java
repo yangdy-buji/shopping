@@ -6,7 +6,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** 每小时清理没被询盘引用的附件（设计 22-B2B 贸易站 §5.2）。 */
+/** 每小时清理没被询盘引用的附件（设计 22-B2B 贸易站 §5.2），并重试匿名化后没删成的附件对象。 */
 @Component("b2bAttachmentPurgeJob")
 @Profile("worker")
 class AttachmentPurgeJob {
@@ -14,10 +14,12 @@ class AttachmentPurgeJob {
     static final String NAME = "b2b.attachment-purge";
 
     private final AttachmentService service;
+    private final ContactAnonymizer anonymizer;
     private final JobHeartbeat heartbeat;
 
-    AttachmentPurgeJob(AttachmentService service, JobHeartbeat heartbeat) {
+    AttachmentPurgeJob(AttachmentService service, ContactAnonymizer anonymizer, JobHeartbeat heartbeat) {
         this.service = service;
+        this.anonymizer = anonymizer;
         this.heartbeat = heartbeat;
     }
 
@@ -25,6 +27,7 @@ class AttachmentPurgeJob {
     @SchedulerLock(name = NAME, lockAtMostFor = "PT15M")
     public void run() {
         service.purge();
+        anonymizer.purgePending();
         heartbeat.success(NAME);
     }
 }

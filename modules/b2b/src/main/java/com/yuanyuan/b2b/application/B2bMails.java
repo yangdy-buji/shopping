@@ -79,6 +79,35 @@ class B2bMails {
                 SendOptions.of(B2bIdentity.CODE, "en-US"));
     }
 
+    /** 转交给新负责人；assignId 是事件 id，补投不重复发。 */
+    void assigned(long staffId, String email, String assignId, Map<String, String> variables) {
+        sender.sendForEvent(
+                new SendNowCommand(
+                        "b2b-assign:" + assignId, "B2B_STAFF_ASSIGNED", EMAIL, ADMIN, staffId, email, variables),
+                SendOptions.of(B2bIdentity.CODE, "en-US"));
+    }
+
+    /** 报价已发送；每个报价号一封。信里只有报价号与账户链接。 */
+    void quoteSent(long contactId, String email, String language, String quoteNo, String accountUrl) {
+        sender.sendForEvent(
+                new SendNowCommand(
+                        "b2b-quote:" + quoteNo,
+                        "B2B_QUOTE_SENT",
+                        EMAIL,
+                        CONTACT,
+                        contactId,
+                        email,
+                        Map.of("quoteNo", quoteNo, "accountUrl", accountUrl)),
+                buyer(language));
+    }
+
+    /** 跟进提醒：定时任务用，临时故障由发送记录重投。requestId 按这次到期，同一次只发一封。 */
+    void followDue(long staffId, String email, String requestId, Map<String, String> variables) {
+        sender.sendNow(
+                new SendNowCommand(requestId, "B2B_STAFF_FOLLOW_DUE", EMAIL, ADMIN, staffId, email, variables),
+                SendOptions.of(B2bIdentity.CODE, "en-US"));
+    }
+
     String opportunityUrl(String opportunityNo) {
         return adminBaseUrl + "/b2b/opportunities/" + opportunityNo;
     }

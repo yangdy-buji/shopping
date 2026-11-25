@@ -42,7 +42,21 @@ public enum B2bError implements ErrorCode {
             ErrorCategory.INVALID_ARGUMENT,
             "This file type is not accepted. Upload a PDF, PNG, JPEG, WebP, XLSX or DOCX file."),
     /** 上传令牌过期、用过或不存在。 */
-    B2B_UPLOAD_INVALID(ErrorCategory.INVALID_ARGUMENT, "An attached file has expired. Please upload it again.");
+    B2B_UPLOAD_INVALID(ErrorCategory.INVALID_ARGUMENT, "An attached file has expired. Please upload it again."),
+    /** 当前状态或归属下不能做这个动作（OpportunityActionPolicy）。 */
+    B2B_ACTION_NOT_ALLOWED(ErrorCategory.BUSINESS_RULE, "This action is not available for this opportunity right now."),
+    /** 转交或分派的人已停用，或没有商机权限。 */
+    B2B_STAFF_NOT_ASSIGNABLE(
+            ErrorCategory.BUSINESS_RULE, "This staff member is disabled or does not have access to opportunities."),
+    /** 联系人已匿名化：不能再发报价、看联系方式。 */
+    B2B_CONTACT_ANONYMIZED(ErrorCategory.BUSINESS_RULE, "This contact has been anonymized."),
+    /** 同一商机最多一份草稿报价。 */
+    B2B_QUOTE_DRAFT_EXISTS(ErrorCategory.CONFLICT, "There is already a draft quotation for this opportunity."),
+    /** 报价已发送，锁定。 */
+    B2B_QUOTE_LOCKED(
+            ErrorCategory.CONFLICT, "This quotation has been sent and can no longer be changed. Create a new version."),
+    /** 发送前缺内容，details.fields 为缺的字段。 */
+    B2B_QUOTE_INCOMPLETE(ErrorCategory.BUSINESS_RULE, "Complete the quotation before sending it.");
 
     private final ErrorCategory category;
     private final String message;

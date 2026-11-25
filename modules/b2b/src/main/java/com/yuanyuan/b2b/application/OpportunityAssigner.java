@@ -26,7 +26,9 @@ class OpportunityAssigner {
     enum By {
         RULE,
         ROTATION,
-        LEAD
+        LEAD,
+        /** 后台手工建时指定。 */
+        MANUAL
     }
 
     record Assignment(long staffId, By by) {}

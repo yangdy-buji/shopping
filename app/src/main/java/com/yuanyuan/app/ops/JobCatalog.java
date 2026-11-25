@@ -169,7 +169,9 @@ class JobCatalog {
             Map.entry("user.privacy-due-reminder", "法定时限提醒，重跑会重复发信"),
             Map.entry("user.audit-retention", "审计日志到期删除，不可逆"),
             Map.entry("agent.ai-call-purge", "AI 调用审计到期删除，不可逆"),
-            Map.entry("b2b.attachment-purge", "未引用附件与过期令牌清理，不可逆"));
+            Map.entry("b2b.attachment-purge", "未引用附件与过期令牌清理，不可逆"),
+            Map.entry("b2b.follow-remind", "每 10 分钟自动跑，手动触发会提前发提醒信"),
+            Map.entry("b2b.retention", "留存到期匿名化，不可逆"));
 
     private final ConfigurableListableBeanFactory beans;
     private final Environment env;

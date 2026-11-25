@@ -80,6 +80,16 @@ public class B2bSettings {
         return config.getString("b2b.reply-to", "partners@voyageseekllc.com").strip();
     }
 
+    /** 新商机首次跟进的内部时限（小时，缺省 4，最小 1）。 */
+    public int firstFollowHours() {
+        return Math.max(1, safeInt("b2b.first-follow-hours", 4));
+    }
+
+    /** 联系方式与询盘内容的留存月数（缺省 24，最小 1）。 */
+    public int retentionMonths() {
+        return Math.max(1, safeInt("b2b.retention-months", 24));
+    }
+
     private int safeInt(String key, int def) {
         try {
             return config.getInt(key, def);

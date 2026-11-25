@@ -84,4 +84,59 @@ public final class OpportunityActionPolicy {
         }
         return out;
     }
+
+    /** 查看人与商机的归属关系。 */
+    public enum Ownership {
+        MINE,
+        UNASSIGNED,
+        OTHERS
+    }
+
+    /** @param ownerId 负责人，未分派为 null */
+    public static Ownership ownership(Long ownerId, long staffId) {
+        if (ownerId == null) {
+            return Ownership.UNASSIGNED;
+        }
+        return ownerId == staffId ? Ownership.MINE : Ownership.OTHERS;
+    }
+
+    /** 员工可见范围：主管看全部；业务员看自己负责的与未分派的。列表的 SQL 条件与它一致。 */
+    public static boolean visible(Ownership ownership, boolean lead) {
+        return lead || ownership != Ownership.OTHERS;
+    }
+
+    /**
+     * 后台详情与执行用的判定：在 {@link #actions(OpportunityStatus, boolean, boolean)} 之上再看归属。未分派的未关闭商机可领取；
+     * 业务员对未分派的先领取，领取前不能做别的；看不到的没有任何动作。
+     */
+    public static Set<OpportunityAction> actions(
+            OpportunityStatus status, boolean lead, boolean merged, Ownership ownership) {
+        if (merged || !visible(ownership, lead)) {
+            return EnumSet.noneOf(OpportunityAction.class);
+        }
+        Set<OpportunityAction> out = lead || ownership == Ownership.MINE
+                ? actions(status, lead, false)
+                : EnumSet.noneOf(OpportunityAction.class);
+        if (ownership == Ownership.UNASSIGNED && !status.closed()) {
+            out.add(OpportunityAction.CLAIM);
+        }
+        return out;
+    }
+
+    /** 迁移对应的动作（执行时按它查 {@link #actions}）。 */
+    public static OpportunityAction actionOf(OpportunityStatus from, OpportunityStatus to) {
+        if (from.closed()) {
+            return OpportunityAction.REOPEN;
+        }
+        return switch (to) {
+            case LOST -> OpportunityAction.LOSE;
+            case INVALID -> OpportunityAction.INVALIDATE;
+            default -> OpportunityAction.ADVANCE;
+        };
+    }
+
+    /** 能不能被并到另一条：没被合并过、也不是成交的（成交记录不能变成“重复”）。 */
+    public static boolean canBeMergedAway(OpportunityStatus status, boolean merged) {
+        return !merged && status != OpportunityStatus.WON;
+    }
 }

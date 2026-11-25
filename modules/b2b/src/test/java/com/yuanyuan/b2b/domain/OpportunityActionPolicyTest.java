@@ -13,6 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.yuanyuan.b2b.api.OpportunityAction;
 import com.yuanyuan.b2b.api.OpportunityStatus;
 import com.yuanyuan.b2b.api.OpportunityStatus.BuyerStatus;
+import com.yuanyuan.b2b.domain.OpportunityActionPolicy.Ownership;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Set;
@@ -99,6 +100,55 @@ class OpportunityActionPolicyTest {
         assertThat(NEW.buyerStatus(true)).isEqualTo(BuyerStatus.QUOTED);
         for (OpportunityStatus s : Set.of(WON, LOST, INVALID)) {
             assertThat(s.buyerStatus(true)).isEqualTo(BuyerStatus.CLOSED);
+        }
+    }
+
+    @Test
+    void ownershipDecidesWhatAnAccountCanDo() {
+        for (OpportunityStatus s : OpportunityStatus.values()) {
+            // 业务员看不到别人的；未分派的只能领取（关闭的什么都不能做）；自己的同基本规则
+            assertThat(OpportunityActionPolicy.actions(s, false, false, Ownership.OTHERS))
+                    .isEmpty();
+            assertThat(OpportunityActionPolicy.actions(s, false, false, Ownership.UNASSIGNED))
+                    .isEqualTo(s.closed() ? Set.of() : Set.of(OpportunityAction.CLAIM));
+            assertThat(OpportunityActionPolicy.actions(s, false, false, Ownership.MINE))
+                    .isEqualTo(OpportunityActionPolicy.actions(s, false));
+            // 主管对谁的都一样，未分派的多一个领取
+            assertThat(OpportunityActionPolicy.actions(s, true, false, Ownership.OTHERS))
+                    .isEqualTo(OpportunityActionPolicy.actions(s, true))
+                    .isEqualTo(OpportunityActionPolicy.actions(s, true, false, Ownership.MINE));
+            assertThat(OpportunityActionPolicy.actions(s, true, false, Ownership.UNASSIGNED)
+                            .contains(OpportunityAction.CLAIM))
+                    .isEqualTo(!s.closed());
+            for (Ownership o : Ownership.values()) {
+                assertThat(OpportunityActionPolicy.actions(s, true, true, o)).isEmpty();
+            }
+        }
+        assertThat(OpportunityActionPolicy.ownership(null, 7L)).isEqualTo(Ownership.UNASSIGNED);
+        assertThat(OpportunityActionPolicy.ownership(7L, 7L)).isEqualTo(Ownership.MINE);
+        assertThat(OpportunityActionPolicy.ownership(8L, 7L)).isEqualTo(Ownership.OTHERS);
+        assertThat(OpportunityActionPolicy.visible(Ownership.OTHERS, false)).isFalse();
+        assertThat(OpportunityActionPolicy.visible(Ownership.OTHERS, true)).isTrue();
+    }
+
+    @Test
+    void everyMoveHasAnActionThatIsOffered() {
+        for (OpportunityStatus from : OpportunityStatus.values()) {
+            for (boolean lead : new boolean[] {false, true}) {
+                for (OpportunityStatus to : OpportunityActionPolicy.targets(from, lead)) {
+                    assertThat(OpportunityActionPolicy.actions(from, lead))
+                            .as("%s -> %s lead=%s", from, to, lead)
+                            .contains(OpportunityActionPolicy.actionOf(from, to));
+                }
+            }
+        }
+    }
+
+    @Test
+    void wonOrAlreadyMergedOpportunitiesCannotBeMergedAway() {
+        for (OpportunityStatus s : OpportunityStatus.values()) {
+            assertThat(OpportunityActionPolicy.canBeMergedAway(s, false)).isEqualTo(s != WON);
+            assertThat(OpportunityActionPolicy.canBeMergedAway(s, true)).isFalse();
         }
     }
 }

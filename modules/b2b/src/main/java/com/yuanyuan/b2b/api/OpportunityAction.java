@@ -18,5 +18,7 @@ public enum OpportunityAction {
     /** 建、改、发送报价。 */
     QUOTE,
     /** 主管合并重复商机。 */
-    MERGE
+    MERGE,
+    /** 领取未分派的。 */
+    CLAIM
 }

@@ -75,17 +75,19 @@ public class AttachmentRepository {
     }
 
     public List<AttachmentRow> ofInquiry(long inquiryId) {
-        return jdbc.sql("SELECT " + COLS
-                        + " FROM b2b_attachment WHERE inquiry_id = ? AND deleted_at IS NULL ORDER BY id")
+        return jdbc.sql(
+                        "SELECT " + COLS
+                                + " FROM b2b_attachment WHERE inquiry_id = ? AND deleted_at IS NULL AND purge_at IS NULL ORDER BY id")
                 .param(inquiryId)
                 .query(AttachmentRow.class)
                 .list();
     }
 
     public Optional<BoundRow> findBound(long id) {
-        return jdbc.sql("SELECT a.id, a.object_key, a.file_name_cipher, a.content_type, a.size_bytes, i.inquiry_no,"
-                        + " o.opportunity_no FROM b2b_attachment a JOIN b2b_inquiry i ON i.id = a.inquiry_id"
-                        + " JOIN b2b_opportunity o ON o.id = i.opportunity_id WHERE a.id = ? AND a.deleted_at IS NULL")
+        return jdbc.sql(
+                        "SELECT a.id, a.object_key, a.file_name_cipher, a.content_type, a.size_bytes, i.inquiry_no,"
+                                + " o.opportunity_no FROM b2b_attachment a JOIN b2b_inquiry i ON i.id = a.inquiry_id"
+                                + " JOIN b2b_opportunity o ON o.id = i.opportunity_id WHERE a.id = ? AND a.deleted_at IS NULL AND a.purge_at IS NULL")
                 .param(id)
                 .query(BoundRow.class)
                 .optional();

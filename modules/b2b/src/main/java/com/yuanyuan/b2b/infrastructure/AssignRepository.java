@@ -28,6 +28,30 @@ public class AssignRepository {
                 .optional();
     }
 
+    /** 全部规则：类目 → 员工。 */
+    public Map<Long, Long> rules() {
+        Map<Long, Long> out = new HashMap<>();
+        jdbc.sql("SELECT category_id, staff_id FROM b2b_assign_rule")
+                .query((rs, n) -> Map.entry(rs.getLong(1), rs.getLong(2)))
+                .list()
+                .forEach(e -> out.put(e.getKey(), e.getValue()));
+        return out;
+    }
+
+    public void saveRule(long categoryId, long staffId, long operatorId, LocalDateTime now) {
+        jdbc.sql("INSERT INTO b2b_assign_rule (category_id, staff_id, updated_by, created_at, updated_at)"
+                        + " VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE staff_id = VALUES(staff_id),"
+                        + " updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)")
+                .params(categoryId, staffId, operatorId, now, now)
+                .update();
+    }
+
+    public void removeRule(long categoryId) {
+        jdbc.sql("DELETE FROM b2b_assign_rule WHERE category_id = ?")
+                .param(categoryId)
+                .update();
+    }
+
     /** 串行化轮转：锁住锁行直到调用方事务结束。锁行不存在即数据损坏。 */
     public void lockRotation() {
         jdbc.sql("SELECT staff_id FROM b2b_sales_rotation WHERE staff_id = ? FOR UPDATE")

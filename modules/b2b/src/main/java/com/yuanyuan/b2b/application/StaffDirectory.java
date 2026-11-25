@@ -6,8 +6,10 @@ import com.yuanyuan.user.api.AdminAccountApi;
 import com.yuanyuan.user.api.Permissions;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -78,24 +80,38 @@ class StaffDirectory {
         Set<Long> breakGlass = new HashSet<>();
         accounts.listBreakGlassAccounts().forEach(a -> breakGlass.add(a.accountId()));
         List<Staff> out = new ArrayList<>();
-        for (int page = 1; ; page++) {
-            PageResult<AdminAccountApi.AccountView> p = accounts.listAccounts(new PageQuery(page, PageQuery.MAX_SIZE));
-            for (AdminAccountApi.AccountView a : p.items()) {
-                if ("ACTIVE".equals(a.status()) && !breakGlass.contains(a.accountId())) {
-                    Set<String> permissions = new HashSet<>();
-                    if (a.roles() != null) {
-                        a.roles().stream()
-                                .filter(r -> r.permissions() != null)
-                                .forEach(r -> permissions.addAll(r.permissions()));
-                    }
-                    out.add(new Staff(a.accountId(), a.loginEmail(), Set.copyOf(permissions)));
+        for (AdminAccountApi.AccountView a : all()) {
+            if ("ACTIVE".equals(a.status()) && !breakGlass.contains(a.accountId())) {
+                Set<String> permissions = new HashSet<>();
+                if (a.roles() != null) {
+                    a.roles().stream()
+                            .filter(r -> r.permissions() != null)
+                            .forEach(r -> permissions.addAll(r.permissions()));
                 }
-            }
-            if (p.items().size() < PageQuery.MAX_SIZE || (long) page * PageQuery.MAX_SIZE >= p.total()) {
-                break;
+                out.add(new Staff(a.accountId(), a.loginEmail(), Set.copyOf(permissions)));
             }
         }
         out.sort(Comparator.comparingLong(Staff::id));
         return new Roster(List.copyOf(out));
+    }
+
+    /** 员工显示名（含已停用的）：没有姓名用登录邮箱。 */
+    Map<Long, String> names() {
+        Map<Long, String> out = new HashMap<>();
+        for (AdminAccountApi.AccountView a : all()) {
+            out.put(a.accountId(), a.name() == null || a.name().isBlank() ? a.loginEmail() : a.name());
+        }
+        return out;
+    }
+
+    private List<AdminAccountApi.AccountView> all() {
+        List<AdminAccountApi.AccountView> out = new ArrayList<>();
+        for (int page = 1; ; page++) {
+            PageResult<AdminAccountApi.AccountView> p = accounts.listAccounts(new PageQuery(page, PageQuery.MAX_SIZE));
+            out.addAll(p.items());
+            if (p.items().size() < PageQuery.MAX_SIZE || (long) page * PageQuery.MAX_SIZE >= p.total()) {
+                return out;
+            }
+        }
     }
 }

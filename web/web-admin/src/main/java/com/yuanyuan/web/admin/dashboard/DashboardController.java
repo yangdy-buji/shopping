@@ -1,5 +1,7 @@
 package com.yuanyuan.web.admin.dashboard;
 
+import com.yuanyuan.b2b.api.B2bViewer;
+import com.yuanyuan.b2b.api.OpportunityAdminApi;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.Money;
@@ -19,6 +21,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -50,12 +53,20 @@ class DashboardController {
     private final TodoAggregator todos;
     private final OpsDashboardApi metrics;
     private final BizIdentityApi identities;
+    private final OpportunityAdminApi opportunities;
     /** 按业务身份分键缓存（"" = 不筛选）；键只来自已登记的身份，个数有限（平台 SPI A7，platform-spi #64）。 */
     private final Map<String, CachedMetrics> cached = new ConcurrentHashMap<>();
 
     private record CachedMetrics(DashMetrics value, java.time.Instant expiresAt) {}
 
-    DashboardController(TodoAggregator todos, OpsDashboardApi metrics, BizIdentityApi identities) {
+    private static final Set<String> B2B_TODOS = Set.of("B2B_OPPORTUNITY_NEW", "B2B_FOLLOW_DUE", "B2B_OTHER_INQUIRY");
+
+    DashboardController(
+            TodoAggregator todos,
+            OpsDashboardApi metrics,
+            BizIdentityApi identities,
+            OpportunityAdminApi opportunities) {
+        this.opportunities = opportunities;
         this.todos = todos;
         this.metrics = metrics;
         this.identities = identities;
@@ -138,6 +149,7 @@ class DashboardController {
         Set<String> wanted = new LinkedHashSet<>();
         visible.forEach(e -> wanted.add(e.type()));
         Map<String, Long> counts = wanted.isEmpty() ? Map.of() : todos.counts(TodoScope.OPS, SELLER, wanted);
+        counts = b2bScoped(counts, me);
         List<DashTodo> out = new ArrayList<>();
         for (TodoCatalog.Entry e : visible) {
             if (counts.containsKey(e.type())) {
@@ -159,6 +171,27 @@ class DashboardController {
             }
         }
         return new DashboardView(out, m, options);
+    }
+
+    /** B2B 商机待办：不是主管的按自己的可见范围（自己负责的与未分派的）重数；聚合里的是全局数。取不到只降级这几张卡片。 */
+    private Map<String, Long> b2bScoped(Map<String, Long> counts, SessionPrincipal me) {
+        if (me.hasPermission(Permissions.B2B_OPPORTUNITY_LEAD)
+                || counts.keySet().stream().noneMatch(B2B_TODOS::contains)) {
+            return counts;
+        }
+        Map<String, Long> out = new HashMap<>(counts);
+        Map<String, Long> own = Map.of();
+        try {
+            own = opportunities.todoCounts(new B2bViewer(me.accountId(), false));
+        } catch (RuntimeException ex) {
+            log.warn("b2b todo counts unavailable: {}", ex.toString());
+        }
+        for (String type : B2B_TODOS) {
+            if (out.containsKey(type)) {
+                out.put(type, own.get(type));
+            }
+        }
+        return out;
     }
 
     private DashMetrics cachedMetrics(String biz) {
