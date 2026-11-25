@@ -9,10 +9,15 @@
 - `EdgeKeyFilter`（注册在 `B2bWebConfiguration`，order +20：TrustedProxyFilter、安全头之后，会话与 CSRF 之前）：`X-Edge-Key` 与 `shop.b2b.edge-keys`（`B2B_EDGE_KEYS`，逗号分隔最多 2 把，每把至少 32 字符）常量时间比较；没配或不合规（启动打 ERROR `B2B_EDGE_KEYS_INVALID`，整组作废，不影响零售启动）503 `B2B_EDGE_UNAVAILABLE`，不匹配 404
 - `EdgeClient.ip`：本模块取来源 IP 的唯一入口；只有密钥正确时才信 `X-Edge-Client-IP`，且必须恰好一个合法 IP
 - `B2bRateLimiter`（Redis 固定窗口，Redis 不可用放行）、`B2bIdempotency`（`caller(request)`：联系人 `b2b:{id}`，匿名 `v:{IP 的 HMAC}`；限频键同样用 `SecurityKeys.hmacKey`）
-- `B2bConfigController`：`GET /api/b2b/v1/config`，no-store；`signedIn`、`turnstileSiteKey`（`B2bGuardApi.siteKey`）
-- `B2bAccess`（MVC 拦截器，顺序 -100，早于 common 的 AccessInterceptor）：`@B2bFeature` 的开关关着 → 404（先于 401）；带采购商会话的请求核对联系人 ACTIVE，不是就作废会话、按未登录继续；响应 no-store
+- `B2bConfigController`：`GET /api/b2b/v1/config`，no-store；`signedIn`、`turnstileSiteKey`（`B2bGuardApi.siteKey`）；`humanOnline`、`businessHours` 取自 `ChatPresenceApi`（聊天没开放时为 false / null）
+- `B2bAccess`（MVC 拦截器，顺序 -100，早于 common 的 AccessInterceptor）：`@B2bFeature` 的开关关着 → 404（先于 401）；带采购商会话的请求核对联系人 ACTIVE，不是就作废会话、按未登录继续；响应 no-store；异步分发（SSE 收尾）直接放行
 - `B2bVisitor.contactId(request)`：允许匿名的接口判断是否已登录（账户开关关着一律匿名）；`B2bArguments`：入参错误（details.field）与邮箱计频键
 - `B2bInquiryController`（询盘）、`B2bUploadController`（附件）、`B2bAuthController`（邮件链接登录）、`B2bMeController`（资料、询盘、报价 PDF）
+- `B2bChatController`：`/api/b2b/v1/chat/sessions/**`（步 3，`@B2bFeature(chat.enabled)`）；SSE 用 `SseEmitter` 接 `ChatBuyerApi.stream`，`X-Accel-Buffering: no`，`SseListener.allowed` 核对开关与联系人有效；`POST …/contact` 与 `POST /inquiries` 同口径（另受 `b2b.inquiry`）
+- `B2bChatForgetController`：`POST /chat/forget`，作废访客凭证并清 Cookie（不走 identify，不绑定、不登出）
+- `B2bChatCaller`：聊天调用方（访客 Cookie + `B2bVisitor.contactId`），登录后首次带来的凭证在这里绑定并换发；`POST /inquiries` 用它取最近的会话
+  - 每个聊天接口：开关（`B2bAccess`）→ 按 IP 限频 → `identify`（可能换发 Cookie）→ 核归属 → 按会话限频（解析后的号）
+- `B2bVisitorCookie`（`SHOP_B2B_VID`，HttpOnly、Lax、90 天，Secure 跟随 `shop.security.secure-cookies`；`clear()` 给登出用）
 
 ## 规则
 - 会话 Cookie `SHOP_B2B_SID`，主体 `SessionPrincipal.B2B_CONTACT`；须登录的接口标 `@B2bContactOnly`，取联系人用 `Auth.b2bContact` / `b2bContactOptional`。买家与员工会话在这里等于没登录，越权一律 404。
@@ -31,7 +36,7 @@
 - OpenAPI 分组 `b2b`，快照 `frontend/api-client/openapi/b2b.json`（只做契约比对，不生成前端类型）。
 
 ## 依赖的模块
-`allowedDependencies = {"config :: api", "b2b :: api", "chat :: api", "user :: api"}`；pom 只列当前用到的（b2b、user（只用 `RiskScene`））。
+`allowedDependencies = {"config :: api", "b2b :: api", "chat :: api", "user :: api"}`；pom 只列当前用到的（b2b、chat、user（只用 `RiskScene`））。
 
 ## 归属的表
 无。

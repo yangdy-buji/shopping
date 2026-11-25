@@ -148,7 +148,7 @@ class B2bOpportunityIntegrationTest {
         }
     }
 
-    /** ContactAnonymized 在步 3 才有订阅方：提交后收到的。 */
+    /** 提交后收到的 ContactAnonymized（订阅方 chat）。 */
     static class AnonymizedEvents {
         final List<Long> ids = new CopyOnWriteArrayList<>();
 

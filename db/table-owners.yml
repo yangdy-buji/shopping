@@ -376,6 +376,15 @@ b2b:
   - b2b_sales_rotation
   - b2b_quote
   - b2b_quote_line
+chat:
+  - chat_visitor
+  - chat_contact_lock
+  - chat_session
+  - chat_message
+  - chat_event
+  - chat_summary
+  - chat_agent_presence
+  - chat_setting
 selection:
   - sel_source_config
   - sel_signal

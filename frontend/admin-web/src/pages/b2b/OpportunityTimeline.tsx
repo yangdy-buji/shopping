@@ -1,4 +1,4 @@
-import { Empty, Tag, Timeline, Typography } from "antd";
+import { Button, Empty, Tag, Timeline, Typography } from "antd";
 import type { ReactNode } from "react";
 import { label } from "../../dict";
 import { t } from "../../i18n";
@@ -14,6 +14,7 @@ const EVENT: Record<string, string> = {
   FOLLOW_UP: t("跟进时间"),
   QUOTE: t("报价"),
   MERGED: t("合并"),
+  CHAT: t("聊天"),
   CHAT_SUMMARY: t("会话总结"),
   EMAIL: t("邮件"),
   ATTACHMENT: t("附件"),
@@ -29,6 +30,7 @@ const ASSIGNED_BY: Record<string, string> = {
   TRANSFER: t("转交"),
   MERGE: t("合并时继承"),
 };
+const CHAT_ACTION: Record<string, string> = { HANDOFF: t("需要人工接待"), CLOSED: t("会话已关闭") };
 const QUOTE_ACTION: Record<string, string> = { CREATED: t("建草稿"), SENT: t("已发送给买家"), DELETED: t("删除草稿") };
 
 function summary(e: TimelineItem): ReactNode {
@@ -48,13 +50,15 @@ function summary(e: TimelineItem): ReactNode {
       return t("{{no}} 第 {{n}} 版：{{action}}", { no: m.quoteNo ?? "", n: m.version ?? "", action: label(QUOTE_ACTION, m.action) });
     case "MERGED":
       return m.into ? t("已合并到 {{no}}", { no: m.into }) : t("并入 {{no}}", { no: m.from ?? "" });
+    case "CHAT":
+      return label(CHAT_ACTION, m.action);
     default:
       return null;
   }
 }
 
 /** 商机时间线，新的在前；不认识的类型按原样显示。文字一律按纯文本显示。 */
-export function OpportunityTimeline({ items }: { items: TimelineItem[] }) {
+export function OpportunityTimeline({ items, onOpenChat }: { items: TimelineItem[]; onOpenChat?: (sessionId: string) => void }) {
   if (items.length === 0) return <Empty description={t("还没有记录")} />;
   return (
     <Timeline
@@ -67,7 +71,14 @@ export function OpportunityTimeline({ items }: { items: TimelineItem[] }) {
               <b>{label(EVENT, e.type)}</b> · {e.actor?.name ?? label(ACTOR, e.actorType)} · <Typography.Text type="secondary">{time(e.createdAt)}</Typography.Text>
               {e.originOpportunityNo && <Tag style={{ marginInlineStart: 8 }}>{t("来自 {{no}}", { no: e.originOpportunityNo })}</Tag>}
             </div>
-            <div>{summary(e)}</div>
+            <div>
+              {summary(e)}
+              {e.type === "CHAT" && e.refId && onOpenChat ? (
+                <Button type="link" size="small" onClick={() => onOpenChat(e.refId!)}>
+                  {t("查看对话")}
+                </Button>
+              ) : null}
+            </div>
             {e.note && <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{e.note}</div>}
           </div>
         ),

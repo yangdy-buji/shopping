@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 错误体一律 JSON，不受 Accept 影响；媒体类型不合 415 / 406，不打 ERROR。 */
@@ -41,6 +42,11 @@ class GlobalExceptionHandlerTest {
         @PostMapping("/data")
         Map<String, String> write(@RequestBody Map<String, String> body) {
             return body;
+        }
+
+        @GetMapping("/gone")
+        Map<String, String> gone() throws Exception {
+            throw new AsyncRequestNotUsableException("Response not usable after response errors.");
         }
 
         @GetMapping("/missing")
@@ -121,5 +127,12 @@ class GlobalExceptionHandlerTest {
         assertThat(r.getContentAsString())
                 .contains("\"traceId\":\"trace-1\"")
                 .contains("\"message\":\"The request is too large.\"");
+    }
+
+    /** SSE 对端断开与收尾同时发生：分发类型不是 ASYNC 也一样，不写响应、不打 ERROR。 */
+    @Test
+    void aGoneSseClientIsNotAnError() throws Exception {
+        assertThat(get("/gone", "text/event-stream").getContentAsString()).isEmpty();
+        assertThat(logs.list).noneMatch(e -> e.getLevel() == Level.ERROR);
     }
 }

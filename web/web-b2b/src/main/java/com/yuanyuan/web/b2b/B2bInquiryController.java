@@ -6,6 +6,7 @@ import com.yuanyuan.b2b.api.InquiryApi.InquiryReceipt;
 import com.yuanyuan.b2b.api.InquirySource;
 import com.yuanyuan.b2b.api.InquiryType;
 import com.yuanyuan.b2b.api.SubmitInquiryCommand;
+import com.yuanyuan.chat.api.ChatBuyerApi;
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.user.api.RiskApi.RiskScene;
 import io.micrometer.core.instrument.Counter;
@@ -14,6 +15,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
@@ -68,6 +70,8 @@ class B2bInquiryController {
     private final B2bRateLimiter limiter;
     private final B2bVisitor visitor;
     private final FeatureFlags flags;
+    private final ChatBuyerApi chat;
+    private final B2bChatCaller chatCaller;
     private final Counter honeypot;
 
     B2bInquiryController(
@@ -77,6 +81,8 @@ class B2bInquiryController {
             B2bRateLimiter limiter,
             B2bVisitor visitor,
             FeatureFlags flags,
+            ChatBuyerApi chat,
+            B2bChatCaller chatCaller,
             MeterRegistry meters) {
         this.inquiries = inquiries;
         this.guard = guard;
@@ -84,6 +90,8 @@ class B2bInquiryController {
         this.limiter = limiter;
         this.visitor = visitor;
         this.flags = flags;
+        this.chat = chat;
+        this.chatCaller = chatCaller;
         this.honeypot = meters.counter(HONEYPOT_METRIC);
     }
 
@@ -153,7 +161,8 @@ class B2bInquiryController {
     SubmittedInquiry submit(
             @RequestHeader("Idempotency-Key") String key,
             @RequestBody SubmitInquiryRequest req,
-            HttpServletRequest http) {
+            HttpServletRequest http,
+            HttpServletResponse res) {
         B2bIdempotency.requireValid(key);
         String ip = EdgeClient.ip(http);
         Long contactId = visitor.contactId(http);
@@ -166,7 +175,7 @@ class B2bInquiryController {
         }
         return idempotency.run(CALLER, ENDPOINT, key, fingerprint(req), SubmittedInquiry.class, () -> {
             limit(ip, contactId);
-            SubmitInquiryCommand cmd = command(key, req, contactId, ip);
+            SubmitInquiryCommand cmd = command(key, req, contactId, chatSession(http, res), ip);
             // 入口的记录不在了（过期、Redis 不可用）也先按请求号认出重试，再谈人机验证
             InquiryReceipt done = inquiries.findReplay(cmd).orElse(null);
             if (done != null) {
@@ -181,6 +190,21 @@ class B2bInquiryController {
         });
     }
 
+    /** 这位访客 / 联系人名下最近的、说过话的会话（归属按凭证认定）；聊天没开或出错不影响询盘。 */
+    private Long chatSession(HttpServletRequest http, HttpServletResponse res) {
+        if (!flags.isOn(B2bConfigController.CHAT_FLAG)) {
+            return null;
+        }
+        try {
+            return chat.recentConversation(chatCaller.of(http, res)).orElse(null);
+        } catch (RuntimeException e) {
+            log.warn(
+                    "b2b inquiry not linked to a chat session: cause={}",
+                    e.getClass().getSimpleName());
+            return null;
+        }
+    }
+
     /** 已登录按联系人计（同一办公室出口不互相挤占，换网络也绕不开），匿名按 IP。 */
     private void limit(String ip, Long contactId) {
         if (contactId == null) {
@@ -190,7 +214,8 @@ class B2bInquiryController {
         }
     }
 
-    private static SubmitInquiryCommand command(String key, SubmitInquiryRequest req, Long contactId, String ip) {
+    private static SubmitInquiryCommand command(
+            String key, SubmitInquiryRequest req, Long contactId, Long chatSessionId, String ip) {
         if (!Boolean.TRUE.equals(req.consent())) {
             throw B2bArguments.invalid("consent");
         }
@@ -213,8 +238,7 @@ class B2bInquiryController {
                 req.utm() == null ? Map.of() : req.utm().toMap(),
                 req.consentVersion(),
                 contactId,
-                // 聊天会话：T11 合入后在这里先核对会话属于这位访客，再传会话号
-                null,
+                chatSessionId,
                 ip);
     }
 

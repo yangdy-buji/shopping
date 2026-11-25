@@ -53,6 +53,11 @@
       <groupId>org.apache.pdfbox</groupId>
       <artifactId>pdfbox</artifactId>
     </dependency>
+    <!-- chat :: api：实现联系人目录端口 -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>chat</artifactId>
+    </dependency>
     <dependency>
       <groupId>net.javacrumbs.shedlock</groupId>
       <artifactId>shedlock-spring</artifactId>

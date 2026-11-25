@@ -428,6 +428,15 @@ class B2bWebHttpIntegrationTest {
                         java.util.Map.entry("chat.route.wait-seconds", "60"),
                         java.util.Map.entry("chat.route.agent-idle-seconds", "300"),
                         java.util.Map.entry("chat.agent.capacity", "5"),
+                        // 步 3（V202612229481）
+                        java.util.Map.entry("chat.agent.heartbeat-seconds", "90"),
+                        java.util.Map.entry("chat.session.idle-minutes", "30"),
+                        java.util.Map.entry("chat.session.reopen-days", "7"),
+                        java.util.Map.entry("chat.route.auto-hold-minutes", "10"),
+                        java.util.Map.entry("chat.contact-card.rounds", "5"),
+                        java.util.Map.entry("chat.mail.pending-minutes", "10"),
+                        java.util.Map.entry("chat.mail.offline-minutes", "5"),
+                        java.util.Map.entry("chat.mail.offline-dedup-minutes", "30"),
                         java.util.Map.entry("chat.ai.session-turns", "40"),
                         java.util.Map.entry("chat.ai.visitor-daily", "100"),
                         java.util.Map.entry("agent.ai.role-budget.b2b-chat", "50")));

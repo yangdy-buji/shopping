@@ -9,12 +9,14 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -56,12 +58,15 @@ class B2bAuthController {
     private final ContactAuthApi auth;
     private final B2bGuardApi guard;
     private final B2bRateLimiter limiter;
+    private final B2bVisitorCookie cookies;
     private final Clock clock;
 
-    B2bAuthController(ContactAuthApi auth, B2bGuardApi guard, B2bRateLimiter limiter, Clock clock) {
+    B2bAuthController(
+            ContactAuthApi auth, B2bGuardApi guard, B2bRateLimiter limiter, B2bVisitorCookie cookies, Clock clock) {
         this.auth = auth;
         this.guard = guard;
         this.limiter = limiter;
+        this.cookies = cookies;
         this.clock = clock;
     }
 
@@ -134,7 +139,9 @@ class B2bAuthController {
     @Operation(summary = "退出登录（没有会话也返回 204）")
     @PostMapping("/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void logout(HttpServletRequest http) {
+    void logout(HttpServletRequest http, HttpServletResponse res) {
         SessionLogin.logout(http);
+        // 共用电脑：聊天的访客凭证一起清掉
+        res.addHeader(HttpHeaders.SET_COOKIE, cookies.clear().toString());
     }
 }

@@ -24,6 +24,7 @@
             "selection :: api",
             "agent :: api",
             "growth :: api",
-            "b2b :: api"
+            "b2b :: api",
+            "chat :: api"
         })
 package com.yuanyuan.web.admin;

@@ -14,6 +14,7 @@
             "agent :: api",
             "channel-open :: api",
             "user :: api",
-            "notification :: api"
+            "notification :: api",
+            "chat :: api"
         })
 package com.yuanyuan.b2b;

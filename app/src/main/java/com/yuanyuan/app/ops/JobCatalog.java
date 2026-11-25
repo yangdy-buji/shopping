@@ -132,7 +132,9 @@ class JobCatalog {
             "growth.publish-due", // 平台 SPI G3：认领与回写带租约的条件更新，发布按变体 id 幂等（先查后发），重跑不重复发帖
             "growth.metrics-pull", // 平台 SPI G3：按变体与业务日覆盖写，同日重跑幂等
             "b2b.site-publish", // B2B 站点：只处理已排队或已到期的发布，条件更新认领，内容没变跳过
-            "b2b.site-live-check"); // B2B 站点：只读站点版本，条件更新
+            "b2b.site-live-check", // B2B 站点：只读站点版本，条件更新
+            "chat.route", // 聊天路由：锁行后复核截止时间，重跑安全
+            "chat.mail"); // 聊天邮件：条件更新认领后发，去重间隔内不重复
 
     /**
      * 不开放手动执行的任务与理由（变更 iteration-5 #329）。新任务必须进 {@link #MANUAL_ALLOWED} 或这里，
@@ -146,6 +148,7 @@ class JobCatalog {
             Map.entry("search.cluster-probe", "只探测集群健康，手动跑没有意义"),
             Map.entry("events.resubmit-incomplete", "补投，运维按 runbook 处理，手动触发可能放大故障"),
             Map.entry("search.index-bootstrap", "部署引导，只在首次运行有意义"),
+            Map.entry("chat.retention", "聊天留存删除与匿名化，不可逆，只按日历执行"),
             Map.entry("cs.retention-anonymize", "留存匿名化，不可逆"),
             Map.entry("fulfillment.label-batch-purge", "清理，不可逆"),
             Map.entry("fulfillment.service-proof-retention", "留存删除，不可逆"),

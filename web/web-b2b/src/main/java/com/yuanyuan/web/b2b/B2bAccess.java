@@ -8,6 +8,7 @@ import com.yuanyuan.common.web.RequestPaths;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.SessionLogin;
 import com.yuanyuan.common.web.auth.SessionPrincipal;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Optional;
@@ -53,6 +54,10 @@ class B2bAccess implements WebMvcConfigurer {
         return new HandlerInterceptor() {
             @Override
             public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+                // 异步分发（SSE 收尾）是已放行请求的后半段：开关、会话变了也不再判，否则会往已提交的响应里写错误体
+                if (request.getDispatcherType() == DispatcherType.ASYNC) {
+                    return true;
+                }
                 // 区域按规范化路径判断，同 EdgeKeyFilter
                 if (handler instanceof HandlerMethod hm
                         && RequestPaths.of(request).startsWith(EdgeKeyFilter.PREFIX)) {

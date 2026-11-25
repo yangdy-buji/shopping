@@ -97,3 +97,6 @@
 
 ## B2B 步 2（设计 22-B2B 贸易站 §8）
 - `events.b2b`：InquirySubmitted、OpportunityCreated、OpportunityMovedToSales、OpportunityAssigned、OpportunityStatusChanged、QuoteSent、ContactAnonymized（bizCode 在末位，self.voyageseek.2b）；不带联系方式、公司名、留言、原因与金额
+
+## B2B 步 3（聊天，b2b-#31）
+- 新包 `events.chat`（发布模块 chat）：`ChatSessionClosed`、`ChatHandoffRequested`、`ChatActivity`（每会话每日最多一次）、`ChatSummaryReady`（步 4 发布）；`events.b2b.ContactAnonymized` 加 `chatSessionIds`、`InquirySubmitted` 加 `chatSessionId`（都在 bizCode 前，旧事件为空）。bizNo = 会话 id，带 bizCode（`self.voyageseek.2b`），不带消息内容与联系方式

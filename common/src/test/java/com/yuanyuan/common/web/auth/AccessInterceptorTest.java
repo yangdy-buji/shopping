@@ -73,6 +73,19 @@ class AccessInterceptorTest {
                 .isEqualTo("COMMON_UNAUTHENTICATED");
     }
 
+    /** 异步分发（SSE 收尾）是已放行请求的后半段：期间登出不再判一次；首次分发照常判。 */
+    @Test
+    void asyncDispatchOfAnAdmittedRequestIsNotCheckedAgain() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/admin/v1/session");
+        HandlerMethod handler = new HandlerMethod(new Handlers(), "session");
+        assertThatThrownBy(() -> interceptor.preHandle(request, new MockHttpServletResponse(), handler))
+                .extracting("code")
+                .isEqualTo("COMMON_UNAUTHENTICATED");
+        request.setDispatcherType(jakarta.servlet.DispatcherType.ASYNC);
+        assertThat(interceptor.preHandle(request, new MockHttpServletResponse(), handler))
+                .isTrue();
+    }
+
     @Test
     void absoluteExpiryInvalidatesSession() {
         SessionPrincipal expired =

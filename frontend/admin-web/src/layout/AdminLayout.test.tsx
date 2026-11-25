@@ -117,6 +117,35 @@ describe("AdminLayout", () => {
     expect(await screen.findByText("change password")).toBeTruthy();
   });
 
+  it("在线的坐席退出登录前先置离线；离线的不多发请求", async () => {
+    const order: string[] = [];
+    for (const [status, expected] of [
+      ["ONLINE", ["PUT /api/admin/v1/chat/presence", "POST /api/admin/v1/auth/logout"]],
+      ["OFFLINE", ["POST /api/admin/v1/auth/logout"]],
+    ] as const) {
+      order.length = 0;
+      const fn = routes({
+        "GET /api/admin/v1/auth/config": [200, { mode: "LOCAL" }],
+        "GET /api/admin/v1/session": [200, { staffId: "1", displayName: "Li Lei", roles: [], permissions: ["chat:agent"], authMode: "LOCAL" }],
+        "POST /api/admin/v1/chat/presence/heartbeat": [200, { enabled: true, status, serving: 0, capacity: 5 }],
+        "GET /api/admin/v1/chat/desk": [200, { enabled: true }],
+        "PUT /api/admin/v1/chat/presence": [200, { enabled: true, status: "OFFLINE", serving: 0, capacity: 5 }],
+        "POST /api/admin/v1/auth/logout": [200, {}],
+      });
+      document.cookie = "XSRF-TOKEN=t";
+      renderAt("/");
+      expect(await screen.findByLabelText("接待状态")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: /退\s?出/ }));
+      expect(await screen.findByText("login page")).toBeTruthy();
+      for (const [url, init] of fn.mock.calls) {
+        const key = `${init?.method ?? "GET"} ${String(url)}`;
+        if (/^(PUT|POST) .*(chat\/presence|auth\/logout)$/.test(key)) order.push(key);
+      }
+      expect(order).toEqual(expected);
+      cleanup();
+    }
+  });
+
   it("退出登录回到登录页", async () => {
     vi.stubGlobal(
       "fetch",

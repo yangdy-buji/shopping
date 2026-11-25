@@ -13,9 +13,12 @@ import com.yuanyuan.b2b.api.InquiryApi.MyInquiry;
 import com.yuanyuan.b2b.api.InquiryApi.MyInquiryRow;
 import com.yuanyuan.b2b.api.InquiryType;
 import com.yuanyuan.b2b.api.OpportunityStatus.BuyerStatus;
+import com.yuanyuan.chat.api.ChatBuyerApi;
+import com.yuanyuan.chat.api.ChatCaller;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
+import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.B2bContactOnly;
 import io.swagger.v3.oas.annotations.Operation;
@@ -74,13 +77,22 @@ class B2bMeController {
     private final InquiryApi inquiries;
     private final ObjectProvider<BuyerQuoteApi> quotes;
     private final B2bRateLimiter limiter;
+    private final ChatBuyerApi chat;
+    private final FeatureFlags flags;
 
     B2bMeController(
-            ContactApi contacts, InquiryApi inquiries, ObjectProvider<BuyerQuoteApi> quotes, B2bRateLimiter limiter) {
+            ContactApi contacts,
+            InquiryApi inquiries,
+            ObjectProvider<BuyerQuoteApi> quotes,
+            B2bRateLimiter limiter,
+            ChatBuyerApi chat,
+            FeatureFlags flags) {
         this.contacts = contacts;
         this.inquiries = inquiries;
         this.quotes = quotes;
         this.limiter = limiter;
+        this.chat = chat;
+        this.flags = flags;
     }
 
     record MyProfile(
@@ -238,7 +250,20 @@ class B2bMeController {
                         : api.listForInquiry(id, q.inquiryNo()).stream()
                                 .map(B2bMeController::view)
                                 .toList(),
-                q.chatSessionId() == null ? null : String.valueOf(q.chatSessionId()));
+                ownChat(id, q.chatSessionId()));
+    }
+
+    /** 聊天开着、会话还在、且归本人才给：提交时的会话可能属于没登录的别人，也可能已匿名化。 */
+    private String ownChat(long contactId, Long sessionId) {
+        if (sessionId == null || !flags.isOn(B2bConfigController.CHAT_FLAG)) {
+            return null;
+        }
+        try {
+            chat.session(new ChatCaller(null, contactId), sessionId);
+            return String.valueOf(sessionId);
+        } catch (BizException e) {
+            return null;
+        }
     }
 
     /** 不声明 produces：出错时的错误体是 JSON，不能被内容协商挡掉。 */

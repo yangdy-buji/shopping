@@ -185,6 +185,13 @@ final class TodoCatalog {
                     "/cs/complaints"),
             new Entry(
                     "NOTICE_RESTORE_DUE", "CS", "反通知等待期届满（恢复或维持）", List.of(Permissions.CS_IP_NOTICE), "/cs/complaints"),
+            // B2B 在线聊天：买家留言、没回完就关闭、提交了联系方式的会话；进坐席台处理
+            new Entry(
+                    "CHAT_PENDING",
+                    "CS",
+                    "B2B 聊天待跟进",
+                    List.of(Permissions.CHAT_AGENT, Permissions.CHAT_MANAGE),
+                    "/chat/desk"),
             new Entry("WAIT_SELLER_AUDIT", "CS", "售后待审核", List.of(Permissions.AFTERSALE_HANDLE), "/aftersales"),
             new Entry("WAIT_SELLER_RECEIVE", "CS", "退货在途与待验收", List.of(Permissions.AFTERSALE_HANDLE), "/aftersales"),
             new Entry(

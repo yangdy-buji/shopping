@@ -1391,6 +1391,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/b2b/opportunities/{no}/chats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 这条商机的原始对话（含并进来的、询盘关联的），新的在前；不含正文 */
+        get: operations["b2bOpportunityChats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/opportunities/{no}/chats/{sessionId}/transcript": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 这条商机的一个对话的原文（序号大于 after，最多 200 条） */
+        get: operations["b2bOpportunityChatTranscript"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/b2b/opportunities/{no}/claim": {
         parameters: {
             query?: never;
@@ -1918,6 +1952,279 @@ export interface paths {
         get?: never;
         /** 绑定后台叶子类目（整体替换） */
         put: operations["bind"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/chat/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 此刻在线或暂离的坐席（转交用） */
+        get: operations["chatAgents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/chat/desk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 坐席台各队列（排队、我接待的、待跟进、AI 接待、留言）与总数；页面每 5 秒取一次 */
+        get: operations["chatDesk"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/chat/presence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 切换在线状态（ONLINE / AWAY / OFFLINE） */
+        put: operations["setChatPresence"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/chat/presence/heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 坐席心跳（不改状态），返回自己的状态与接待数 */
+        post: operations["chatPresenceHeartbeat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/chat/presence/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 后台页面关闭：约 35 秒后按离线；期间有心跳（刷新、别的标签页）即恢复 */
+        post: operations["chatPresenceLeave"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/chat/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 历史会话（新到旧；关键词只搜掩码文）。没有 chat:manage 的只看自己接待过的；from / to 按最后活动时间 */
+        get: operations["chatSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/chat/sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 会话与买家上下文（商品、选品清单、联系人掩码、处理留痕）；不含正文 */
+        get: operations["chatSession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/chat/sessions/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 接起排队中的会话（须在线且未满） */
+        post: operations["chatAccept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/chat/sessions/{id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 结束自己接待的会话 */
+        post: operations["chatEnd"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/chat/sessions/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 下行 SSE：event message（id 为 seq）、session、ping；10 分钟正常结束，客户端带 after 或 Last-Event-ID 重连 */
+        get: operations["chatSessionEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/chat/sessions/{id}/followup/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 清除待跟进 */
+        post: operations["chatClearFollowup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/chat/sessions/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 发消息（只能是自己正在接待的会话）；同一 clientMessageId 重放回同一条 */
+        post: operations["chatSend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/chat/sessions/{id}/takeover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 接管会话（须在线或暂离，不受接待上限约束；已关闭而仍可继续的会重开） */
+        post: operations["chatTakeOver"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/chat/sessions/{id}/transcript": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 会话原文（序号大于 after，最多 200 条）与会话 */
+        get: operations["chatTranscript"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/chat/sessions/{id}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 转交给另一名在线且未满的坐席 */
+        post: operations["chatTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/chat/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 聊天设置（接待时间、节假日、版本） */
+        get: operations["chatSettings"];
+        /** 保存接待时间与节假日；hours 为空表示不展示 */
+        put: operations["saveChatSettings"];
         post?: never;
         delete?: never;
         options?: never;
@@ -11085,6 +11392,172 @@ export interface components {
             sessions?: number;
             source?: string;
         };
+        ChatBusinessHoursItem: {
+            days?: components["schemas"]["ChatDayHours"][];
+            holidays?: string[];
+            timezone?: string;
+        };
+        ChatDayHours: {
+            close?: string;
+            day?: string;
+            open?: string;
+        };
+        ChatDeskCitation: {
+            refNo?: string;
+            slug?: string;
+            title?: {
+                [key: string]: string;
+            };
+        };
+        ChatDeskContact: {
+            email?: string;
+            name?: string;
+            verified?: boolean;
+        };
+        ChatDeskDetail: {
+            contact?: components["schemas"]["ChatDeskContact"];
+            events?: components["schemas"]["ChatDeskEvent"][];
+            listings?: components["schemas"]["ChatDeskListing"][];
+            session?: components["schemas"]["ChatDeskSession"];
+        };
+        ChatDeskEvent: {
+            /** @enum {string} */
+            actor?: "BUYER" | "AI" | "AGENT" | "SYSTEM";
+            actorName?: string | null;
+            /** Format: date-time */
+            at?: string;
+            /** @enum {string|null} */
+            from?: "NEW" | "WAITING_HUMAN" | "HUMAN_ACTIVE" | "AI_ACTIVE" | "MESSAGE_ONLY" | "CLOSED" | null;
+            reason?: string | null;
+            /** @enum {string|null} */
+            to?: "NEW" | "WAITING_HUMAN" | "HUMAN_ACTIVE" | "AI_ACTIVE" | "MESSAGE_ONLY" | "CLOSED" | null;
+            type?: string;
+        };
+        ChatDeskListing: {
+            refNo?: string | null;
+            slug?: string;
+            titleEn?: string | null;
+            titleZh?: string | null;
+        };
+        ChatDeskMessage: {
+            agentId?: string | null;
+            agentName?: string | null;
+            citations?: components["schemas"]["ChatDeskCitation"][];
+            clientMessageId?: string | null;
+            /** Format: date-time */
+            createdAt?: string;
+            language?: string;
+            originalText?: string | null;
+            /** @enum {string} */
+            sender?: "BUYER" | "AI" | "AGENT" | "SYSTEM";
+            /** Format: int32 */
+            seq?: number;
+            /** @enum {string|null} */
+            systemCode?: "WAITING" | "AGENT_JOINED" | "AGENT_LEFT" | "AI_TAKEOVER" | "NO_AGENT" | "MESSAGE_SAVED" | "CLOSED" | "REOPENED" | "AI_UNAVAILABLE" | null;
+            text?: string;
+            translations?: {
+                [key: string]: string;
+            };
+        };
+        ChatDeskOverview: {
+            ai?: components["schemas"]["ChatDeskQueue"];
+            enabled?: boolean;
+            followup?: components["schemas"]["ChatDeskQueue"];
+            message?: components["schemas"]["ChatDeskQueue"];
+            mine?: components["schemas"]["ChatDeskQueue"];
+            waiting?: components["schemas"]["ChatDeskQueue"];
+        };
+        ChatDeskQueue: {
+            items?: components["schemas"]["ChatDeskSession"][];
+            /** Format: int64 */
+            total?: number;
+        };
+        ChatDeskSendRequest: {
+            clientMessageId?: string;
+            text?: string;
+        };
+        ChatDeskSession: {
+            actions?: ("ACCEPT" | "TAKE_OVER" | "SEND" | "TRANSFER" | "END" | "CLEAR_FOLLOWUP")[];
+            agentId?: string | null;
+            agentName?: string | null;
+            buyerOnline?: boolean;
+            /** Format: date-time */
+            closedAt?: string | null;
+            contactSubmitted?: boolean;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            followupAt?: string | null;
+            /** @enum {string|null} */
+            followupReason?: "MESSAGE_LEFT" | "UNANSWERED" | "CONTACT_SUBMITTED" | null;
+            id?: string;
+            language?: string;
+            /** Format: date-time */
+            lastActivityAt?: string;
+            /** Format: int32 */
+            lastSeq?: number;
+            listSlugs?: string[];
+            listingSlug?: string | null;
+            needsFollowup?: boolean;
+            opportunityNo?: string | null;
+            page?: string | null;
+            sessionNo?: string;
+            signedIn?: boolean;
+            /** @enum {string} */
+            status?: "NEW" | "WAITING_HUMAN" | "HUMAN_ACTIVE" | "AI_ACTIVE" | "MESSAGE_ONLY" | "CLOSED";
+            /** Format: date-time */
+            unansweredSince?: string | null;
+            /** Format: int32 */
+            version?: number;
+            /** Format: date-time */
+            waitDeadlineAt?: string | null;
+        };
+        ChatDeskTranscript: {
+            items?: components["schemas"]["ChatDeskMessage"][];
+            session?: components["schemas"]["ChatDeskSession"];
+        };
+        ChatDeskTransferRequest: {
+            agentId: string;
+        };
+        ChatMyPresence: {
+            /** Format: int32 */
+            capacity?: number;
+            enabled?: boolean;
+            /** Format: int32 */
+            serving?: number;
+            /** @enum {string} */
+            status?: "ONLINE" | "AWAY" | "OFFLINE";
+        };
+        ChatOpportunityChat: {
+            /** Format: int32 */
+            messageCount?: number;
+            session?: components["schemas"]["ChatDeskSession"];
+        };
+        ChatPresenceItem: {
+            agentId?: string;
+            available?: boolean;
+            /** Format: int32 */
+            capacity?: number;
+            name?: string | null;
+            /** Format: int32 */
+            serving?: number;
+            /** @enum {string} */
+            status?: "ONLINE" | "AWAY" | "OFFLINE";
+        };
+        ChatPresenceRequest: {
+            /** @enum {string} */
+            status: "ONLINE" | "AWAY" | "OFFLINE";
+        };
+        ChatSettingsItem: {
+            hours?: components["schemas"]["ChatBusinessHoursItem"];
+            /** Format: int32 */
+            version?: number;
+        };
+        ChatSettingsRequest: {
+            hours?: components["schemas"]["ChatBusinessHoursItem"];
+            /** Format: int32 */
+            version: number;
+        };
         Children: {
             childrenProduct?: boolean;
             cpsiaCertNo?: string;
@@ -13562,6 +14035,15 @@ export interface components {
         };
         PageResultBuyerItem: {
             items?: components["schemas"]["BuyerItem"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        PageResultChatDeskSession: {
+            items?: components["schemas"]["ChatDeskSession"][];
             /** Format: int32 */
             page?: number;
             /** Format: int32 */
@@ -19824,6 +20306,53 @@ export interface operations {
             };
         };
     };
+    b2bOpportunityChats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                no: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatOpportunityChat"][];
+                };
+            };
+        };
+    };
+    b2bOpportunityChatTranscript: {
+        parameters: {
+            query?: {
+                after?: number;
+            };
+            header?: never;
+            path: {
+                no: string;
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatDeskTranscript"];
+                };
+            };
+        };
+    };
     b2bClaimOpportunity: {
         parameters: {
             query?: never;
@@ -20753,6 +21282,407 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    chatAgents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatPresenceItem"][];
+                };
+            };
+        };
+    };
+    chatDesk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatDeskOverview"];
+                };
+            };
+        };
+    };
+    setChatPresence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatPresenceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatMyPresence"];
+                };
+            };
+        };
+    };
+    chatPresenceHeartbeat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatMyPresence"];
+                };
+            };
+        };
+    };
+    chatPresenceLeave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    chatSessions: {
+        parameters: {
+            query?: {
+                status?: "NEW" | "WAITING_HUMAN" | "HUMAN_ACTIVE" | "AI_ACTIVE" | "MESSAGE_ONLY" | "CLOSED";
+                needsFollowup?: boolean;
+                keyword?: string;
+                from?: string;
+                to?: string;
+                mine?: boolean;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultChatDeskSession"];
+                };
+            };
+        };
+    };
+    chatSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatDeskDetail"];
+                };
+            };
+        };
+    };
+    chatAccept: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatDeskSession"];
+                };
+            };
+        };
+    };
+    chatEnd: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatDeskSession"];
+                };
+            };
+        };
+    };
+    chatSessionEvents: {
+        parameters: {
+            query?: {
+                after?: number;
+            };
+            header?: {
+                "Last-Event-ID"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+        };
+    };
+    chatClearFollowup: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatDeskSession"];
+                };
+            };
+        };
+    };
+    chatSend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatDeskSendRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatDeskMessage"];
+                };
+            };
+        };
+    };
+    chatTakeOver: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatDeskSession"];
+                };
+            };
+        };
+    };
+    chatTranscript: {
+        parameters: {
+            query?: {
+                after?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatDeskTranscript"];
+                };
+            };
+        };
+    };
+    chatTransfer: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatDeskTransferRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatDeskSession"];
+                };
+            };
+        };
+    };
+    chatSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatSettingsItem"];
+                };
+            };
+        };
+    };
+    saveChatSettings: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatSettingsItem"];
+                };
             };
         };
     };

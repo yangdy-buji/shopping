@@ -9,6 +9,14 @@ public enum ChatError implements ErrorCode {
     CHAT_NOT_FOUND(ErrorCategory.NOT_FOUND, "The conversation was not found."),
     /** 会话已被别处改变（接管、关闭），乐观锁冲突。 */
     CHAT_CONFLICT(ErrorCategory.CONFLICT, "This conversation was changed elsewhere. Reload and try again."),
+    /** 坐席没有切到在线，不能接起或接管。 */
+    CHAT_AGENT_OFFLINE(ErrorCategory.CONFLICT, "Set yourself online before taking a conversation."),
+    /** 坐席接待数已到上限。 */
+    CHAT_AGENT_FULL(ErrorCategory.CONFLICT, "You have reached the maximum number of conversations."),
+    /** 转交的目标坐席不在线。 */
+    CHAT_TARGET_OFFLINE(ErrorCategory.CONFLICT, "That colleague is not online."),
+    /** 转交的目标坐席接待数已到上限。 */
+    CHAT_TARGET_FULL(ErrorCategory.CONFLICT, "That colleague has reached the maximum number of conversations."),
     /** 开关 chat.enabled 关闭。 */
     CHAT_DISABLED(ErrorCategory.UNAVAILABLE, "Chat is not available right now.");
 
