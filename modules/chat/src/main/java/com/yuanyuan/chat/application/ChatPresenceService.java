@@ -27,6 +27,9 @@ class ChatPresenceService implements ChatPresenceApi {
     /** 断开这么久后再有心跳，要坐席重新手动切到在线（前一天没下线，第二天打开页面不能自动变在线）。 */
     private static final Duration RESUME_WINDOW = Duration.ofMinutes(30);
 
+    /** 页面关闭后还算在线的时间：比一次心跳间隔（30 秒）略长，刷新与多标签页不会闪成离线。 */
+    private static final Duration LEAVE_GRACE = Duration.ofSeconds(35);
+
     private final ChatPresenceRepository repo;
     private final ChatSettings settings;
     private final ChatTime time;
@@ -61,6 +64,14 @@ class ChatPresenceService implements ChatPresenceApi {
             }
         });
         return presence(agentId);
+    }
+
+    @Override
+    @Transactional
+    public void leave(long agentId) {
+        LocalDateTime now = time.now();
+        LocalDateTime nearlyDead = now.minus(settings.heartbeatTimeout()).plus(LEAVE_GRACE);
+        repo.expire(agentId, nearlyDead.isAfter(now) ? now : nearlyDead, now);
     }
 
     @Override

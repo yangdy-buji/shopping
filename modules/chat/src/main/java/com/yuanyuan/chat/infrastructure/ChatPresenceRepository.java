@@ -68,6 +68,14 @@ public class ChatPresenceRepository {
                 .update();
     }
 
+    /** 只往前拨，不会把已经更早的心跳拨晚。 */
+    public void expire(long agentId, LocalDateTime heartbeatAt, LocalDateTime now) {
+        jdbc.sql(
+                        "UPDATE chat_agent_presence SET heartbeat_at = LEAST(heartbeat_at, ?), updated_at = ? WHERE agent_id = ?")
+                .params(heartbeatAt, now, agentId)
+                .update();
+    }
+
     public SettingRow setting() {
         return jdbc.sql("SELECT business_hours, version FROM chat_setting WHERE id = 1")
                 .query(SettingRow.class)

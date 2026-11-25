@@ -21,6 +21,10 @@ class ChatTime {
         return LocalDateTime.ofInstant(clock.instant().truncatedTo(ChronoUnit.MILLIS), ZoneOffset.UTC);
     }
 
+    static LocalDateTime utc(Instant t) {
+        return LocalDateTime.ofInstant(t, ZoneOffset.UTC);
+    }
+
     static Instant instant(LocalDateTime t) {
         return t == null ? null : t.toInstant(ZoneOffset.UTC);
     }

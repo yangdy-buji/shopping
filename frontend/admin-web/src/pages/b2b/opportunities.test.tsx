@@ -1052,3 +1052,72 @@ describe("下载文件名", () => {
     expect(fileNameOf(null, "a")).toBe("a");
   });
 });
+
+describe("商机的原始对话（步 3 T12）", () => {
+  const chat = (id: string, sessionNo: string, messageCount: number) => ({
+    session: { id, sessionNo, status: "CLOSED", language: "en", createdAt: "2026-11-24T10:00:00Z", lastActivityAt: "2026-11-24T11:00:00Z", actions: [] },
+    messageCount,
+  });
+  const say = (seq: number, text: string, sender = "BUYER") => ({ seq, sender, text, language: "en", translations: {}, createdAt: "2026-11-24T10:00:00Z" });
+  const CHATS = `${B}/opportunities/${NO}/chats`;
+  const CHAT_EVENT = { id: "20", type: "CHAT", actorType: "SYSTEM", refId: "8", meta: { action: "HANDOFF" }, createdAt: "2026-11-24T12:30:00Z" };
+  const open = (permissions: string[], chats: Hit) => {
+    stub(permissions, (m, p) => {
+      if (isDetail(m, p)) return { body: detail({ timeline: [CHAT_EVENT] }) };
+      if (p === CHATS) return chats;
+      const id = p.match(/chats\/(\d+)\/transcript\?after=(\d+)$/);
+      if (!id) return undefined;
+      // 7 有 201 条，分两页取完
+      const all = id[1] === "7" ? Array.from({ length: 201 }, (_, i) => say(i + 1, `seven ${i + 1}`)) : [say(1, "<b>eight</b>"), say(2, "系统", "SYSTEM")];
+      return { body: { items: all.filter((x) => x.seq > Number(id[2])).slice(0, 200), session: chat(id[1], "x", 0).session } };
+    });
+    renderPage(<OpportunityDetail no={NO} />, `/b2b/opportunities/${NO}`, LIST_ROUTE);
+  };
+
+  it("按钮显示条数合计，打开最近的对话并取完各页；可换另一个对话；原文按纯文本显示", async () => {
+    open(SALES, { body: [chat("7", "CS-7", 201), chat("8", "CS-8", 1)] });
+    fireEvent.click(await screen.findByRole("button", { name: "查看原始对话 202 条" }));
+    const drawer = await lastDialog();
+    expect(await within(drawer).findByText("seven 201")).toBeTruthy();
+    expect(within(drawer).getByText("seven 1")).toBeTruthy();
+    const option = within(drawer).getByLabelText("选择对话");
+    fireEvent.mouseDown(option.closest(".ant-select")!.querySelector(".ant-select-selector, .ant-select-content") ?? option);
+    const items = await waitFor(() => {
+      const found = Array.from(document.querySelectorAll(".ant-select-item-option")).filter((n) => n.textContent?.startsWith("CS-8"));
+      if (!found.length) throw new Error("no option");
+      return found;
+    });
+    fireEvent.click(items[items.length - 1]);
+    expect(await within(drawer).findByText("<b>eight</b>")).toBeTruthy();
+  });
+
+  it("业务员没有聊天权限：能看原文，没有“接入聊天”", async () => {
+    open(SALES, { body: [chat("7", "CS-7", 2)] });
+    expect(await screen.findByRole("button", { name: "查看原始对话 2 条" })).toBeTruthy();
+    expect(screen.queryByText("接入聊天")).toBeNull();
+  });
+
+  it("有聊天权限：接入聊天链到坐席台的最近会话", async () => {
+    open([...SALES, "chat:agent"], { body: [chat("7", "CS-7", 2), chat("8", "CS-8", 1)] });
+    const link = (await screen.findByRole("button", { name: "接入聊天" })).closest("a")!;
+    await waitFor(() => expect(link.getAttribute("href")).toBe("/chat/desk?session=7"));
+  });
+
+  it("时间线的聊天事件点开就是那个对话", async () => {
+    open(SALES, { body: [chat("7", "CS-7", 201), chat("8", "CS-8", 1)] });
+    fireEvent.click(await screen.findByRole("button", { name: "查看对话" }));
+    const drawer = await lastDialog();
+    expect(await within(drawer).findByText("<b>eight</b>")).toBeTruthy();
+    expect(within(drawer).queryByText("seven 1")).toBeNull();
+  });
+
+  it("没有关联对话不显示入口；取列表失败给重试", async () => {
+    open(SALES, { body: [] });
+    expect(await screen.findByText("时间线")).toBeTruthy();
+    await waitFor(() => expect(calls.some((c) => c.path === CHATS)).toBe(true));
+    expect(screen.queryByText(/查看原始对话/)).toBeNull();
+    cleanup();
+    open(SALES, err(500, "COMMON_INTERNAL", "系统异常"));
+    expect(await screen.findByText("系统异常")).toBeTruthy();
+  });
+});

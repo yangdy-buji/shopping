@@ -1,4 +1,4 @@
-import { Empty, Tag, Timeline, Typography } from "antd";
+import { Button, Empty, Tag, Timeline, Typography } from "antd";
 import type { ReactNode } from "react";
 import { label } from "../../dict";
 import { t } from "../../i18n";
@@ -58,7 +58,7 @@ function summary(e: TimelineItem): ReactNode {
 }
 
 /** 商机时间线，新的在前；不认识的类型按原样显示。文字一律按纯文本显示。 */
-export function OpportunityTimeline({ items }: { items: TimelineItem[] }) {
+export function OpportunityTimeline({ items, onOpenChat }: { items: TimelineItem[]; onOpenChat?: (sessionId: string) => void }) {
   if (items.length === 0) return <Empty description={t("还没有记录")} />;
   return (
     <Timeline
@@ -71,7 +71,14 @@ export function OpportunityTimeline({ items }: { items: TimelineItem[] }) {
               <b>{label(EVENT, e.type)}</b> · {e.actor?.name ?? label(ACTOR, e.actorType)} · <Typography.Text type="secondary">{time(e.createdAt)}</Typography.Text>
               {e.originOpportunityNo && <Tag style={{ marginInlineStart: 8 }}>{t("来自 {{no}}", { no: e.originOpportunityNo })}</Tag>}
             </div>
-            <div>{summary(e)}</div>
+            <div>
+              {summary(e)}
+              {e.type === "CHAT" && e.refId && onOpenChat ? (
+                <Button type="link" size="small" onClick={() => onOpenChat(e.refId!)}>
+                  {t("查看对话")}
+                </Button>
+              ) : null}
+            </div>
             {e.note && <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{e.note}</div>}
           </div>
         ),

@@ -660,7 +660,7 @@ class ChatIntegrationTest {
         failsWith(ChatError.CHAT_CONFLICT, () -> agents.transfer(v.session(), b.id(), a.id()));
         agents.transfer(v.session(), a.id(), b.id());
         failsWith(ChatError.CHAT_CONFLICT, () -> agents.send(v.session(), a.id(), "client-0002", "x"));
-        assertThat(queries.served(v.session(), a.id())).isTrue();
+        assertThat(queries.served(v.session(), a.id())).as("已转走").isFalse();
         assertThat(queries.served(v.session(), b.id())).isTrue();
         assertThat(queries.served(v.session(), 999L)).isFalse();
         failsWith(ChatError.CHAT_CONFLICT, () -> agents.end(v.session(), a.id()));

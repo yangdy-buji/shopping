@@ -14,6 +14,11 @@ public interface ChatPresenceApi {
 
     Presence presence(long agentId);
 
+    /**
+     * 页面关闭：不改手动状态，只把心跳提前到快过期（约 35 秒后按离线）。刷新页面或还开着别的标签页时，下一次心跳（30 秒一次）随即恢复。
+     */
+    void leave(long agentId);
+
     /** 此刻在线或暂离的坐席。 */
     List<Presence> active();
 

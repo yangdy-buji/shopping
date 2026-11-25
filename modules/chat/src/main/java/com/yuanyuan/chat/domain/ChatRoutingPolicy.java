@@ -1,10 +1,13 @@
 package com.yuanyuan.chat.domain;
 
+import com.yuanyuan.chat.api.ChatAgentAction;
 import com.yuanyuan.chat.api.ChatHandoffReason;
 import com.yuanyuan.chat.api.ChatSessionStatus;
 import com.yuanyuan.chat.api.ChatSystemCode;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 会话路由（设计 22-B2B 贸易站 §6.1、§6.2）。纯函数：输入当前状态、发生的事与此刻的可用情况，输出去向与要做的事；不读库、不看时间。
@@ -266,6 +269,40 @@ public final class ChatRoutingPolicy {
                     false);
         }
         return messageOnly(in, List.of(ChatSystemCode.AGENT_LEFT), in.unanswered(), true);
+    }
+
+    /**
+     * 一名坐席对会话能做的事（展示用；执行时经 {@link #decide} 与 ChatAgentService 再判一次）。
+     *
+     * @param mine 正由这名坐席人工接待
+     */
+    public static Set<ChatAgentAction> agentActions(
+            ChatSessionStatus status, boolean mine, boolean reopenable, boolean needsFollowup) {
+        Set<ChatAgentAction> out = EnumSet.noneOf(ChatAgentAction.class);
+        if (allows(status, Event.AGENT_ACCEPT, reopenable)) {
+            out.add(ChatAgentAction.ACCEPT);
+        }
+        if (allows(status, Event.AGENT_TAKEOVER, reopenable)) {
+            out.add(ChatAgentAction.TAKE_OVER);
+        }
+        if (mine) {
+            out.add(ChatAgentAction.SEND);
+            out.add(ChatAgentAction.TRANSFER);
+            if (allows(status, Event.AGENT_END, reopenable)) {
+                out.add(ChatAgentAction.END);
+            }
+        }
+        if (needsFollowup) {
+            out.add(ChatAgentAction.CLEAR_FOLLOWUP);
+        }
+        return out;
+    }
+
+    /** 坐席的动作只看状态与能不能重开，其余条件不影响是否允许。 */
+    private static boolean allows(ChatSessionStatus status, Event event, boolean reopenable) {
+        return decide(new Input(
+                        status, event, null, false, false, false, reopenable, false, false, false, false, null, 0, 1))
+                .allowed();
     }
 
     // ---------------------------------------------------------------- AI 与关闭

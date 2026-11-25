@@ -13,7 +13,9 @@ import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 
@@ -72,8 +74,8 @@ class ChatQueryService implements ChatSessionQueryApi {
             params.add(f.needsFollowup() ? 1 : 0);
         }
         if (f.agentId() != null) {
-            where.add("(agent_id = ? OR EXISTS (SELECT 1 FROM chat_message m WHERE m.session_id = chat_session.id"
-                    + " AND m.sender = 'AGENT' AND m.agent_id = ?))");
+            where.add(ChatSessionRepository.SERVED_BY);
+            params.add(f.agentId());
             params.add(f.agentId());
             params.add(f.agentId());
         }
@@ -86,6 +88,14 @@ class ChatQueryService implements ChatSessionQueryApi {
                     .replace("%", "\\%")
                     .replace("_", "\\_");
             params.add("%" + k + "%");
+        }
+        if (f.from() != null) {
+            where.add("last_activity_at >= ?");
+            params.add(ChatTime.utc(f.from()));
+        }
+        if (f.to() != null) {
+            where.add("last_activity_at < ?");
+            params.add(ChatTime.utc(f.to()));
         }
         return page(String.join(" AND ", where), params, "last_activity_at DESC, id DESC", page);
     }
@@ -120,9 +130,17 @@ class ChatQueryService implements ChatSessionQueryApi {
     public boolean served(long sessionId, long agentId) {
         Optional<ChatSessionRow> r = sessions.find(sessionId);
         return r.isPresent()
-                && ((r.get().agentId != null && r.get().agentId == agentId)
-                        || messages.sentBy(sessionId, agentId)
-                        || messages.handledBy(sessionId, agentId));
+                && switch (ChatSessionStatus.valueOf(r.get().status)) {
+                    case HUMAN_ACTIVE -> r.get().agentId != null && r.get().agentId == agentId;
+                    case CLOSED ->
+                        messages.lastAgent(sessionId).filter(a -> a == agentId).isPresent();
+                    default -> false;
+                };
+    }
+
+    @Override
+    public Map<Long, Integer> messageCounts(Collection<Long> sessionIds) {
+        return messages.spokenCounts(sessionIds);
     }
 
     @Override

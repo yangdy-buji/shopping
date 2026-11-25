@@ -1,7 +1,11 @@
 package com.yuanyuan.chat.infrastructure;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -13,6 +17,11 @@ public class ChatMessageRepository {
     private static final String COLS =
             "id, session_id, seq, sender, system_code, agent_id, client_message_id, language,"
                     + " text_cipher, masked_text, translations_cipher, original_cipher, citations, translation_failed, created_at";
+
+    /** 最后接待某会话的员工；%s 换成会话 id 的表达式。 */
+    static final String LAST_AGENT = "SELECT e.actor_id FROM chat_event e WHERE e.session_id = %s"
+            + " AND e.actor_type = 'AGENT' AND ((e.type = 'STATUS' AND e.to_status = 'HUMAN_ACTIVE')"
+            + " OR (e.type = 'TRANSFER' AND e.reason = 'IN')) ORDER BY e.created_at DESC, e.id DESC LIMIT 1";
 
     private final JdbcClient jdbc;
 
@@ -112,12 +121,19 @@ public class ChatMessageRepository {
                 == 1;
     }
 
-    public boolean sentBy(long sessionId, long agentId) {
-        return jdbc.sql("SELECT COUNT(*) FROM chat_message WHERE session_id = ? AND sender = 'AGENT' AND agent_id = ?")
-                        .params(sessionId, agentId)
-                        .query(Long.class)
-                        .single()
-                > 0;
+    /** 各会话里人说的与 AI 说的话的条数（不含系统消息）；一条都没有的不在结果里。 */
+    public Map<Long, Integer> spokenCounts(Collection<Long> sessionIds) {
+        Map<Long, Integer> out = new HashMap<>();
+        if (!sessionIds.isEmpty()) {
+            String marks = String.join(",", Collections.nCopies(sessionIds.size(), "?"));
+            jdbc.sql("SELECT session_id, COUNT(*) FROM chat_message WHERE session_id IN (" + marks
+                            + ") AND sender <> 'SYSTEM' GROUP BY session_id")
+                    .params(List.copyOf(sessionIds))
+                    .query((rs, n) -> Map.entry(rs.getLong(1), rs.getInt(2)))
+                    .list()
+                    .forEach(e -> out.put(e.getKey(), e.getValue()));
+        }
+        return out;
     }
 
     /** 清正文、译文、掩码文与引用，保留发送者、序号与时间。 */
@@ -165,14 +181,12 @@ public class ChatMessageRepository {
                 .list();
     }
 
-    /** 该员工改变过会话状态或转交过。 */
-    public boolean handledBy(long sessionId, long agentId) {
-        return jdbc.sql("SELECT COUNT(*) FROM chat_event WHERE session_id = ? AND actor_type = 'AGENT' AND actor_id = ?"
-                                + " AND type IN ('STATUS', 'TRANSFER')")
-                        .params(sessionId, agentId)
-                        .query(Long.class)
-                        .single()
-                > 0;
+    /** 最后接待这个会话的员工（最近一次接起、接管或转入）；没有人工接待过为空。 */
+    public Optional<Long> lastAgent(long sessionId) {
+        return jdbc.sql(LAST_AGENT.formatted("?"))
+                .param(sessionId)
+                .query(Long.class)
+                .optional();
     }
 
     public void insertSummary(long id, long sessionId, int versionNo, int uptoSeq, byte[] content, LocalDateTime now) {

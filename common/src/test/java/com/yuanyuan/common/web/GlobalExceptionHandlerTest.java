@@ -47,6 +47,11 @@ class GlobalExceptionHandlerTest {
             return body;
         }
 
+        @GetMapping("/gone")
+        Map<String, String> gone() throws Exception {
+            throw new AsyncRequestNotUsableException("Response not usable after response errors.");
+        }
+
         @GetMapping("/missing")
         Map<String, String> missing() {
             throw new BizException(CommonError.COMMON_NOT_FOUND);
@@ -145,5 +150,12 @@ class GlobalExceptionHandlerTest {
         assertThat(handler.handleUnexpected(new IOException("Broken pipe"), Locale.US, new MockHttpServletRequest()))
                 .isNotNull();
         assertThat(logs.list).anyMatch(e -> e.getLevel() == Level.ERROR);
+    }
+
+    /** SSE 对端断开与收尾同时发生：分发类型不是 ASYNC 也一样，不写响应、不打 ERROR。 */
+    @Test
+    void aGoneSseClientIsNotAnError() throws Exception {
+        assertThat(get("/gone", "text/event-stream").getContentAsString()).isEmpty();
+        assertThat(logs.list).noneMatch(e -> e.getLevel() == Level.ERROR);
     }
 }

@@ -6,6 +6,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { label } from "../../dict";
 import { t } from "../../i18n";
 import { FollowUpModal, AnonymizeModal, MergeModal, NoteModal, ReopenModal, RevealModal, StatusModal, TransferModal, type ActionProps } from "./OpportunityActions";
+import { OpportunityChatDrawer, OpportunityChatEntry } from "../chat/OpportunityChats";
 import { OpportunityTimeline } from "./OpportunityTimeline";
 import { LoadError } from "./LoadError";
 import { QuoteEditor } from "./QuoteEditor";
@@ -88,6 +89,7 @@ export function OpportunityDetail({ no }: { no: string }) {
   const attempt = useAttempt();
   const [dialog, setDialog] = useState<Dialog>();
   const [editing, setEditing] = useState<Editing>();
+  const [chat, setChat] = useState<string>();
   const [claiming, setClaiming] = useState(false);
   // 明文只放这里：不进查询缓存，离开页面即丢
   const [plain, setPlain] = useState<Record<string, ContactReveal>>({});
@@ -217,6 +219,7 @@ export function OpportunityDetail({ no }: { no: string }) {
         {can("SCHEDULE_FOLLOW_UP") && <Button onClick={() => setDialog({ kind: "follow" })}>{t("定跟进时间")}</Button>}
         {can("TRANSFER") && <Button onClick={() => setDialog({ kind: "transfer" })}>{t("转交")}</Button>}
         {can("REOPEN") && <Button onClick={() => setDialog({ kind: "reopen" })}>{t("重开")}</Button>}
+        <OpportunityChatEntry no={no} onOpen={setChat} />
       </Space>
       {d.closeReason && <Alert type="info" style={{ marginBottom: 12 }} message={t("关闭原因：{{reason}}", { reason: d.closeReason })} />}
       {can("CLAIM") && !can("NOTE") && <Alert type="info" showIcon style={{ marginBottom: 12 }} message={t("还没有负责人，领取后才能跟进。")} />}
@@ -276,7 +279,7 @@ export function OpportunityDetail({ no }: { no: string }) {
         </Col>
         <Col xs={24} lg={11}>
           <Typography.Title level={5}>{t("时间线")}</Typography.Title>
-          <OpportunityTimeline items={d.timeline ?? []} />
+          <OpportunityTimeline items={d.timeline ?? []} onOpenChat={setChat} />
         </Col>
       </Row>
 
@@ -301,6 +304,7 @@ export function OpportunityDetail({ no }: { no: string }) {
         <RevealModal no={no} contact={dialog.contact} onClose={closeDialog} onGone={() => gone()} onRevealed={(r) => setPlain((p) => ({ ...p, [r.contactId!]: r }))} />
       )}
       {dialog?.kind === "anonymize" && <AnonymizeModal no={no} contact={dialog.contact} onClose={closeDialog} onGone={() => gone()} onDone={() => { hidePlain(dialog.contact.contactId!); actionProps.onDone(); }} />}
+      {chat && <OpportunityChatDrawer key={chat} no={no} sessionId={chat} onClose={() => setChat(undefined)} />}
       {editing && (
         <QuoteEditor
           key={`${editing.quote?.quoteNo ?? "new"}-${editing.from?.quoteNo ?? ""}`}

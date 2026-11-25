@@ -16,6 +16,7 @@
 - `AdminAccountApi`：员工账号、角色、权限点目录（`Permissions`，随代码发布、启动时同步）；停用与改角色立即清除其会话
 - `StaffDirectoryApi`（变更 5-#785）：Passport 主体与本地影子账号的目录——`resolveForLogin(sub, email, name)`、`applyMember`、`findBySubject`；邮箱冲突抛 `USER_STAFF_SUBJECT_CONFLICT`，应急账号永不关联
 - `PassportApi`：调用 Passport 服务接口（client_credentials 令牌缓存；目录登记、成员读取与单成员读取、外部 ID 回写、导入与激活）；失败抛 `PassportCallException`，日志不含令牌与密钥
+- `StaffSessionQuery`：按会话号复核员工会话（只读、不续期），供请求线程之外的长连接用（B2B 坐席台 SSE）
 - `StaffSessionRevoker`：先写删会话标记再删员工全部会话，供安全事件、对账、停用调用
 - `StaffAuthProperties`（`shop.auth.staff.mode` = `LOCAL` / `PASSPORT`、`shop.auth.break-glass.*`）与 `PassportProperties`（`shop.passport.*`）：均在 api 包，user 与 web-admin 共读。切换步骤见 `docs/runbook/passport-staff-login.md`
 - `AuditApi`：敏感操作审计（operation_log，只追加，按 requestId 幂等）

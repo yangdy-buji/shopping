@@ -6,6 +6,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { MENU, filterMenu, hasPermission, requiredPermission, withPassportConsole, type MenuNode } from "../menu";
 import { adminApi } from "../api";
+import { chatApi, PRESENCE_KEY, type ChatPresence } from "../pages/chat/chatApi";
+import { ChatPresenceControl } from "../pages/chat/ChatPresenceControl";
 import { PresenceControl } from "../pages/cs/PresenceControl";
 import { ForbiddenPage } from "../pages/ResultPages";
 import { isPassportMode, useAuthConfig, useStaffSession } from "../session";
@@ -58,6 +60,7 @@ export function AdminLayout() {
 
   const permissions = session.data?.permissions ?? [];
   const canHandleCases = permissions.includes("cs:case") || permissions.includes("*");
+  const canChat = permissions.includes("chat:agent") || permissions.includes("*");
   // 直接输入地址或从书签进入无权页面时显示 403，不渲染页面（否则接口 403 只表现为空表，变更 iteration-5 #770）
   const allowed = hasPermission(requiredPermission(location.pathname, menu), new Set(permissions));
 
@@ -80,6 +83,12 @@ export function AdminLayout() {
   }
 
   const logout = async () => {
+    // 正在接待的先置离线：不让买家对着已登出的坐席等心跳超时（尽力而为，失败照常登出）
+    const presence = queryClient.getQueryData<ChatPresence>(PRESENCE_KEY);
+    if (presence?.status === "ONLINE" || presence?.status === "AWAY") {
+      await chatApi.setPresence("OFFLINE").catch(() => undefined);
+    }
+    queryClient.removeQueries({ queryKey: PRESENCE_KEY });
     // 经 Passport 登录的会话：删本地会话后跳 Passport 结束会话（退出 Passport 登录态），再回到登录页
     if (session.data?.authMode === "PASSPORT") {
       const r = await adminApi.passportLogout().catch(() => undefined);
@@ -111,6 +120,7 @@ export function AdminLayout() {
       <Layout>
         <Layout.Header style={{ background: "#fff", paddingInline: 24 }}>
           <Space style={{ float: "right" }}>
+            {canChat && <ChatPresenceControl />}
             {canHandleCases && <PresenceControl />}
             <span>{session.data?.displayName}</span>
             <Button size="small" onClick={() => navigate("/account/password")}>

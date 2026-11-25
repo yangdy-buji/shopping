@@ -1,5 +1,6 @@
 package com.yuanyuan.chat.application;
 
+import com.yuanyuan.chat.api.ChatAgentAction;
 import com.yuanyuan.chat.api.ChatAgentApi;
 import com.yuanyuan.chat.api.ChatAgentSessionView;
 import com.yuanyuan.chat.api.ChatError;
@@ -15,6 +16,7 @@ import com.yuanyuan.chat.application.ChatStreamHub.Lane;
 import com.yuanyuan.chat.application.ChatStreamHub.Source;
 import com.yuanyuan.chat.application.ChatWriter.Actor;
 import com.yuanyuan.chat.application.ChatWriter.Extras;
+import com.yuanyuan.chat.domain.ChatRoutingPolicy;
 import com.yuanyuan.chat.domain.ChatRoutingPolicy.Event;
 import com.yuanyuan.chat.infrastructure.ChatMessageRepository;
 import com.yuanyuan.chat.infrastructure.ChatMessageRepository.MessageRow;
@@ -25,6 +27,7 @@ import com.yuanyuan.user.api.AdminAccountApi;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.IntStream;
 import org.springframework.stereotype.Service;
@@ -75,6 +78,13 @@ class ChatAgentService implements ChatAgentApi {
         this.time = time;
         this.accounts = accounts;
         this.tx = new TransactionTemplate(txManager);
+    }
+
+    @Override
+    public Set<ChatAgentAction> actions(ChatAgentSessionView s, long agentId) {
+        boolean mine = s.status() == ChatSessionStatus.HUMAN_ACTIVE && s.agentId() != null && s.agentId() == agentId;
+        boolean reopenable = s.reopenUntil() != null && s.reopenUntil().isAfter(ChatTime.instant(time.now()));
+        return ChatRoutingPolicy.agentActions(s.status(), mine, reopenable, s.needsFollowup());
     }
 
     @Override

@@ -1,10 +1,15 @@
 package com.yuanyuan.chat.api;
 
+import java.util.Set;
+
 /**
  * 坐席处理会话（调用方 web-admin，权限 chat:agent；设计 22-B2B 贸易站 §6.2）。会话不存在或已匿名化抛 CHAT_NOT_FOUND，
  * 状态已被别处改变抛 CHAT_CONFLICT。操作者由接口层从员工会话取，不来自请求体。
  */
 public interface ChatAgentApi {
+
+    /** 这名员工现在能做的事（与执行同一套判定）；不含在线与接待上限，那两项以执行时为准。 */
+    Set<ChatAgentAction> actions(ChatAgentSessionView session, long agentId);
 
     /** 接起排队中的会话：须在线且未满；已由自己接起时直接返回。 */
     ChatAgentSessionView accept(long sessionId, long agentId);
