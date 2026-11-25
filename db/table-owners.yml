@@ -364,6 +364,14 @@ b2b:
   - b2b_publish_run_product
   - b2b_publish_request
   - b2b_import_item
+chat:
+  - chat_visitor
+  - chat_session
+  - chat_message
+  - chat_event
+  - chat_summary
+  - chat_agent_presence
+  - chat_setting
 selection:
   - sel_source_config
   - sel_signal

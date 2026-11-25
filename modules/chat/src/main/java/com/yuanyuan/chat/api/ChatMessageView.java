@@ -1,0 +1,43 @@
+package com.yuanyuan.chat.api;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 一条消息（原文）。
+ *
+ * @param systemCode SYSTEM 消息的代码；其他为 null
+ * @param text 正文；SYSTEM 按会话语言渲染；匿名化后为空串
+ * @param translations 译文 {en?, zh?}（步 4；没有为空）
+ * @param originalText AI 以其他语言回答时的英文原文（步 4）；没有为 null
+ * @param citations AI 引用（步 4；没有为空）
+ * @param agentId 坐席消息的员工 id（只给后台用）；其他为 null
+ */
+public record ChatMessageView(
+        int seq,
+        ChatSender sender,
+        ChatSystemCode systemCode,
+        String text,
+        String language,
+        Map<String, String> translations,
+        String originalText,
+        List<Citation> citations,
+        Instant createdAt,
+        String clientMessageId,
+        Long agentId) {
+
+    public ChatMessageView {
+        translations = translations == null ? Map.of() : Map.copyOf(translations);
+        citations = citations == null ? List.of() : List.copyOf(citations);
+    }
+
+    /** @param title 双语标题 {en, zh} */
+    public record Citation(String refNo, String slug, Map<String, String> title) {}
+
+    /** 不输出正文与译文。 */
+    @Override
+    public String toString() {
+        return "ChatMessageView[seq=" + seq + ", sender=" + sender + ", systemCode=" + systemCode + "]";
+    }
+}

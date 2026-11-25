@@ -18,5 +18,29 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>shop-common</artifactId>
     </dependency>
+    <!-- 聊天事件 events.chat.* -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>shop-events</artifactId>
+    </dependency>
+    <!-- 留言待处理、离线回复邮件（notification :: api） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>notification</artifactId>
+    </dependency>
+    <!-- 坐席姓名与有坐席权限的员工（user :: api） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>user</artifactId>
+    </dependency>
+    <!-- 定时任务：会话路由、邮件、留存 -->
+    <dependency>
+      <groupId>net.javacrumbs.shedlock</groupId>
+      <artifactId>shedlock-spring</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-jackson</artifactId>
+    </dependency>
   </dependencies>
 </project>
