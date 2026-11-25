@@ -8,9 +8,9 @@ import java.util.regex.Pattern;
 /** 买家文字里直接看得出要转人工的：要求真人、合同 / 付款 / 索赔、投诉与法律（设计 22-B2B 贸易站 §6.2）。模型没认出来也算。 */
 public final class ChatHandoffKeywords {
 
-    private static final Pattern PERSON =
-            Pattern.compile("\\b(?:talk|speak|chat|connect|transfer|switch)\\w*\\b[^.!?]{0,24}"
-                    + "\\b(?:human|person|agent|representative|rep|sales|someone|colleague|manager)\\b|\\b(?:real|live) (?:person|human|agent)\\b"
+    private static final Pattern PERSON = Pattern.compile(
+            "\\b(?:talk|speak|chat|connect|transfer|switch)\\w*\\s+(?:me\\s+|us\\s+)?(?:to|with)\\b[^.!?]{0,16}"
+                    + "\\b(?:human|person|agent|representative|rep|sales|someone|colleague|manager)\\b(?!-)|\\b(?:real|live) (?:person|human|agent)\\b"
                     + "|\\bhuman (?:agent|support|help|please)\\b|转人工|人工客服|人工服务|找人工|要人工|真人|找个人");
 
     private static final Pattern COMMERCIAL = Pattern.compile(
