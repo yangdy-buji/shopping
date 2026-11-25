@@ -243,6 +243,7 @@ export function RevealModal({ no, contact, onRevealed, onClose, onGone }: { no: 
       title={t("查看联系方式")}
       okText={t("确认查看")}
       disabled={!reason.trim()}
+      dirty={!!reason.trim()}
       onClose={onClose}
       onDone={onClose}
       onGone={onGone}

@@ -3,11 +3,12 @@ import type { ReactNode } from "react";
 import { label } from "../../dict";
 import { t } from "../../i18n";
 import { time } from "./b2bApi";
-import { OPP_SOURCE, OPP_STATUS, type TimelineItem } from "./opportunityApi";
+import { OPP_QUEUE, OPP_SOURCE, OPP_STATUS, type TimelineItem } from "./opportunityApi";
 
 const EVENT: Record<string, string> = {
   INQUIRY: t("询盘"),
   ASSIGNED: t("分派"),
+  QUEUE: t("队列"),
   STATUS: t("状态"),
   NOTE: t("备注"),
   FOLLOW_UP: t("跟进时间"),
@@ -26,8 +27,9 @@ const ASSIGNED_BY: Record<string, string> = {
   MANUAL: t("手工建时指定"),
   CLAIM: t("领取"),
   TRANSFER: t("转交"),
+  MERGE: t("合并时继承"),
 };
-const QUOTE_ACTION: Record<string, string> = { CREATED: t("建草稿"), SENT: t("已发送给买家") };
+const QUOTE_ACTION: Record<string, string> = { CREATED: t("建草稿"), SENT: t("已发送给买家"), DELETED: t("删除草稿") };
 
 function summary(e: TimelineItem): ReactNode {
   const m = e.meta ?? {};
@@ -38,6 +40,8 @@ function summary(e: TimelineItem): ReactNode {
       return t("负责人：{{name}}（{{by}}）", { name: e.target?.name ?? "—", by: label(ASSIGNED_BY, m.by) });
     case "STATUS":
       return `${label(OPP_STATUS, e.fromStatus)} → ${label(OPP_STATUS, e.toStatus)}${m.by === "QUOTE" ? t("（发送报价后自动更新）") : ""}`;
+    case "QUEUE":
+      return `${label(OPP_QUEUE, m.from)} → ${label(OPP_QUEUE, m.to)}${m.by === "MERGE" ? t("（合并时更新）") : ""}`;
     case "FOLLOW_UP":
       return m.nextFollowAt ? t("下次跟进 {{time}}", { time: time(m.nextFollowAt) }) : t("已清除下次跟进时间");
     case "QUOTE":

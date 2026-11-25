@@ -6,7 +6,7 @@ import { t } from "../../i18n";
 import { ListingPicker } from "./ListingPicker";
 import { useAttempt, useB2bPerms } from "./b2bApi";
 import { LANGUAGE, OPP_LIMITS, OPP_TYPE, errorField, hasCode, oppApi, type OpportunityCreate } from "./opportunityApi";
-import { useCloseGuard } from "./useCloseGuard";
+import { useCloseGuard, useUnloadGuard } from "./useCloseGuard";
 
 interface Values {
   type: NonNullable<OpportunityCreate["type"]>;
@@ -37,6 +37,7 @@ export function CreateOpportunityDrawer({ onClose, onCreated }: { onClose: () =>
   const [error, setError] = useState<string>();
   const staff = useQuery({ queryKey: ["b2b-assignable-staff"], queryFn: oppApi.assignableStaff, enabled: perms.isLead });
   const close = useCloseGuard(dirty, onClose);
+  useUnloadGuard(dirty);
 
   const submit = async () => {
     const v = await form.validateFields().catch(() => undefined);

@@ -53,3 +53,33 @@ export async function downloadFile(path: string, fallbackName: string, body?: un
   // 有的浏览器点击后才开始读：延后释放
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
+
+/**
+ * 新窗口打开 PDF：先同步开空窗口（之后再开会被拦），取一次确认能打开，再让窗口直接打开接口地址
+ * （不用 blob 地址：会带上后台页面的 CSP，浏览器的 PDF 查看器打不开）。失败（429 限流、404）关掉窗口并抛错，由页面提示。
+ * 返回 false 表示窗口被浏览器拦了。
+ */
+export async function openPdf(path: string): Promise<boolean> {
+  const w = window.open("about:blank", "_blank");
+  if (!w) return false;
+  w.opener = null;
+  const lang = pageLanguage();
+  try {
+    let res: Response;
+    try {
+      res = await fetch(path, { credentials: "include", headers: { Accept: "*/*", ...(lang ? { "Accept-Language": lang } : {}) } });
+    } catch {
+      throw networkError(lang);
+    }
+    if (!res.ok) {
+      if (res.status === 401 && currentStaffAuthMode() === "PASSPORT") redirectToPassportSignIn();
+      throw await toApiError(res, lang);
+    }
+    void res.body?.cancel();
+  } catch (e) {
+    w.close();
+    throw e;
+  }
+  w.location.replace(path);
+  return true;
+}

@@ -1,6 +1,6 @@
 import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, AutoComplete, Button, Descriptions, Drawer, Form, Input, InputNumber, Select, Space, Table, Tag, Typography } from "antd";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { label } from "../../dict";
 import { t } from "../../i18n";
 import { ListingPicker } from "./ListingPicker";
@@ -8,7 +8,8 @@ import { CONFLICT_TEXT, isConflict, time, useAttempt, useB2bPerms } from "./b2bA
 import { MAX_QUANTITY, formatCents, lineCents, totalCents, validPrice } from "./quoteMath";
 import { formatQuoteTotal, latestDraft, type LineValues } from "./quoteLines";
 import { LANGUAGE, OPP_LIMITS, QUOTE_FIELD, businessToday, errorField, hasCode, isGone, missingFields, oppApi, type ContactCardData, type Quote, type QuoteSave } from "./opportunityApi";
-import { useCloseGuard } from "./useCloseGuard";
+import { useCloseGuard, useUnloadGuard } from "./useCloseGuard";
+import { usePdf } from "./usePdf";
 
 interface FormValues {
   contactId?: string;
@@ -20,7 +21,7 @@ interface FormValues {
   lines: LineValues[];
 }
 
-type Failure = { kind: "conflict" | "draft" | "gone" | "other"; text: string };
+type Failure = { kind: "conflict" | "draft" | "gone" | "deleted" | "other"; text: string };
 
 const TRADE_TERMS = ["EXW", "FOB", "CIF", "DAP", "DDP"].map((value) => ({ value }));
 
@@ -52,7 +53,7 @@ function fieldPath(field: string): (string | number)[] {
  * 报价编辑：草稿可改、可预览、可发送；发送后锁定只读，可“基于此新建版本”。
  * 页面上的小计、总计只是预估，以系统计算为准；预览与发送都用已保存的内容，有未保存修改时置灰。
  */
-export function QuoteEditor({ no, contacts, quote, from, inquiryLines, canQuote, hasDraft, onClose, onChanged, onGone, onNewVersion }: {
+export function QuoteEditor({ no, contacts, quote, from, inquiryLines, canQuote, hasDraft, onClose, onChanged, onGone, reload: reloadDetail, onNewVersion }: {
   no: string;
   contacts: ContactCardData[];
   /** 打开已有的；不给为新建。 */
@@ -66,6 +67,8 @@ export function QuoteEditor({ no, contacts, quote, from, inquiryLines, canQuote,
   onClose: () => void;
   onChanged: () => void;
   onGone: () => void;
+  /** 重新取商机详情；看不到了抛 404。 */
+  reload: () => Promise<unknown>;
   onNewVersion: (from: Quote) => void;
 }) {
   const { message, modal } = App.useApp();
@@ -95,12 +98,8 @@ export function QuoteEditor({ no, contacts, quote, from, inquiryLines, canQuote,
   const recipientId = readOnly ? snap?.contactId : (chosenId ?? initial.contactId);
   const recipient = contacts.find((c) => c.contactId === recipientId);
 
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  useUnloadGuard(dirty);
+  const openPdf = usePdf(no);
 
   const load = (q: Quote) => {
     setSnap(q);
@@ -110,8 +109,30 @@ export function QuoteEditor({ no, contacts, quote, from, inquiryLines, canQuote,
     setMissing([]);
   };
 
-  const fail = (e: unknown) => {
-    if (isGone(e)) setFailure({ kind: "gone", text: t("这条商机已不可见（可能被领取或转走），需要的内容请先复制。") });
+  /** 404：商机看不到了，还是只有这份报价没了（草稿被删、随匿名化清除）——两者同一个码，重新取商机分辨。 */
+  const failMissing = async () => {
+    try {
+      await reloadDetail();
+      setFailure(
+        snap
+          ? { kind: "deleted", text: t("这份报价已不存在（可能被其他人删除）。你的输入还在页面上，可以另存为新草稿。") }
+          : { kind: "other", text: t("没有找到这份报价，请关闭后刷新页面") },
+      );
+    } catch (e) {
+      if (isGone(e)) setFailure({ kind: "gone", text: t("这条商机已不可见（可能被领取或转走），需要的内容请先复制。") });
+      else setFailure({ kind: "other", text: errorMessage(e, t("操作失败")) });
+    }
+  };
+
+  const fail = async (e: unknown) => {
+    if (isGone(e)) await failMissing();
+    else if (hasCode(e, "B2B_CONTACT_ANONYMIZED")) {
+      const m = errorMessage(e, t("操作失败"));
+      setFailure({ kind: "other", text: m });
+      form.setFieldsValue({ contactId: undefined });
+      form.setFields([{ name: "contactId", errors: [m] }]);
+      onChanged();
+    }
     else if (isConflict(e)) setFailure({ kind: "conflict", text: CONFLICT_TEXT() });
     else if (hasCode(e, "B2B_QUOTE_LOCKED")) setFailure({ kind: "conflict", text: errorMessage(e, t("操作失败")) });
     else if (hasCode(e, "B2B_QUOTE_DRAFT_EXISTS")) setFailure({ kind: "draft", text: errorMessage(e, t("操作失败")) });
@@ -153,7 +174,7 @@ export function QuoteEditor({ no, contacts, quote, from, inquiryLines, canQuote,
       message.success(t("草稿已保存"));
       onChanged();
     } catch (e) {
-      fail(e);
+      await fail(e);
     } finally {
       setBusy(false);
     }
@@ -173,7 +194,7 @@ export function QuoteEditor({ no, contacts, quote, from, inquiryLines, canQuote,
         form.setFields(
           fields.filter((f) => f !== "lines").map((f) => ({ name: f as keyof FormValues, errors: [t("发送前须填写：{{field}}", { field: label(QUOTE_FIELD, f) })] })),
         );
-      } else fail(e);
+      } else await fail(e);
     } finally {
       setBusy(false);
     }
@@ -217,7 +238,7 @@ export function QuoteEditor({ no, contacts, quote, from, inquiryLines, canQuote,
         try {
           await oppApi.deleteQuote(no, q.quoteNo!, q.version!);
         } catch (e) {
-          fail(e);
+          await fail(e);
           return;
         } finally {
           setBusy(false);
@@ -236,10 +257,10 @@ export function QuoteEditor({ no, contacts, quote, from, inquiryLines, canQuote,
       const all = await oppApi.quotes(no);
       const hit = failure?.kind === "draft" ? latestDraft(all) : all.find((q) => q.quoteNo === snap?.quoteNo);
       if (hit) load(hit);
-      else setFailure({ kind: "other", text: t("没有找到这份报价，请关闭后刷新页面") });
+      else await failMissing();
       onChanged();
     } catch (e) {
-      fail(e);
+      await fail(e);
     } finally {
       setBusy(false);
     }
@@ -255,8 +276,14 @@ export function QuoteEditor({ no, contacts, quote, from, inquiryLines, canQuote,
     setDirty(true);
   };
 
-  const preview = () => window.open(oppApi.quotePdfUrl(no, snap!.quoteNo!), "_blank", "noopener");
-  const blocked = failure?.kind === "conflict" || failure?.kind === "draft" || failure?.kind === "gone";
+  /** 原来那份没了：保留输入，下次保存建新草稿。 */
+  const saveAsNew = () => {
+    setSnap(undefined);
+    setFailure(undefined);
+    setMissing([]);
+    setDirty(true);
+  };
+  const blocked = failure?.kind === "conflict" || failure?.kind === "draft" || failure?.kind === "gone" || failure?.kind === "deleted";
 
   return (
     <Drawer
@@ -279,7 +306,7 @@ export function QuoteEditor({ no, contacts, quote, from, inquiryLines, canQuote,
             </Button>
           )}
           {snap && (
-            <Button disabled={dirty || busy} onClick={preview}>
+            <Button disabled={dirty || busy || failure?.kind === "deleted"} onClick={() => void openPdf(snap.quoteNo!)}>
               {t("预览 PDF")}
             </Button>
           )}
@@ -324,6 +351,10 @@ export function QuoteEditor({ no, contacts, quote, from, inquiryLines, canQuote,
             ) : failure.kind === "draft" ? (
               <Button size="small" onClick={reload}>
                 {t("打开已有草稿（丢弃我的修改）")}
+              </Button>
+            ) : failure.kind === "deleted" && !readOnly ? (
+              <Button size="small" onClick={saveAsNew}>
+                {t("另存为新草稿")}
               </Button>
             ) : failure.kind === "gone" ? (
               <Button size="small" onClick={onGone}>

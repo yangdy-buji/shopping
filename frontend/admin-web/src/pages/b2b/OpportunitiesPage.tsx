@@ -118,10 +118,10 @@ export function OpportunitiesPage() {
           style={{ minWidth: 160 }}
           value={filter.statuses}
           options={options(OPP_STATUS)}
-          onChange={(v: string[]) => change({ statuses: v })}
+          onChange={(v: OpportunityFilter["statuses"]) => change({ statuses: v })}
         />
         <Select allowClear showSearch optionFilterProp="label" aria-label={t("负责人")} placeholder={t("负责人")} style={{ width: 150 }} value={filter.owner} options={ownerOptions} onChange={(v?: string) => change({ owner: v })} />
-        <Select allowClear aria-label={t("队列")} placeholder={t("队列")} style={{ width: 150 }} value={filter.queue} options={options(OPP_QUEUE)} onChange={(v?: string) => change({ queue: v })} />
+        <Select allowClear aria-label={t("队列")} placeholder={t("队列")} style={{ width: 150 }} value={filter.queue} options={options(OPP_QUEUE)} onChange={(v?: OpportunityFilter["queue"]) => change({ queue: v })} />
         {perms.canListing && (
           <Select
             allowClear
@@ -143,15 +143,15 @@ export function OpportunitiesPage() {
           style={{ width: 160 }}
           maxLength={OPP_LIMITS.market}
         />
-        <Select allowClear aria-label={t("来源")} placeholder={t("来源")} style={{ width: 130 }} value={filter.source} options={options(OPP_SOURCE)} onChange={(v?: string) => change({ source: v })} />
-        <Select allowClear aria-label={t("类型")} placeholder={t("类型")} style={{ width: 160 }} value={filter.type} options={options(OPP_TYPE)} onChange={(v?: string) => change({ type: v })} />
+        <Select allowClear aria-label={t("来源")} placeholder={t("来源")} style={{ width: 130 }} value={filter.source} options={options(OPP_SOURCE)} onChange={(v?: OpportunityFilter["source"]) => change({ source: v })} />
+        <Select allowClear aria-label={t("类型")} placeholder={t("类型")} style={{ width: 160 }} value={filter.type} options={options(OPP_TYPE)} onChange={(v?: OpportunityFilter["type"]) => change({ type: v })} />
         <Checkbox checked={filter.followDue} onChange={(e) => change({ followDue: e.target.checked })}>
           {t("只看跟进到期")}
         </Checkbox>
         <Checkbox checked={filter.includeMerged} onChange={(e) => change({ includeMerged: e.target.checked })}>
           {t("包含已合并的")}
         </Checkbox>
-        {params.size > 0 && <Button onClick={() => setParams(new URLSearchParams())}>{t("清空筛选")}</Button>}
+        {urlParams({ ...filter, page: 1 }).size > 0 && <Button onClick={() => setParams(new URLSearchParams())}>{t("清空筛选")}</Button>}
       </Space>
       {list.isError && <LoadError error={list.error} onRetry={() => void list.refetch()} />}
       <Table<OpportunityItem>
