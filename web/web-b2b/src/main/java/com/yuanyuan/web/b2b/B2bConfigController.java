@@ -25,6 +25,7 @@ class B2bConfigController {
     static final String CHAT_AI_FLAG = "chat.ai";
     static final String CONSENT_VERSION_CONFIG = "b2b.consent-version";
     static final String UPLOAD_MAX_BYTES_CONFIG = "b2b.upload.max-bytes";
+    static final long UPLOAD_MAX_BYTES_DEFAULT = 10_485_760L;
     static final String UPLOAD_MAX_FILES_CONFIG = "b2b.upload.max-files";
 
     private final FeatureFlags flags;
@@ -76,7 +77,7 @@ class B2bConfigController {
                         null,
                         guard.siteKey(),
                         config.getString(CONSENT_VERSION_CONFIG, "2026-11"),
-                        config.getLong(UPLOAD_MAX_BYTES_CONFIG, 10_485_760L),
+                        config.getLong(UPLOAD_MAX_BYTES_CONFIG, UPLOAD_MAX_BYTES_DEFAULT),
                         config.getInt(UPLOAD_MAX_FILES_CONFIG, 5),
                         visitor.contactId(http) != null));
     }

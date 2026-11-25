@@ -5,6 +5,8 @@ import com.yuanyuan.b2b.api.AttachmentApi.UploadReceipt;
 import com.yuanyuan.b2b.api.B2bError;
 import com.yuanyuan.b2b.api.B2bGuardApi;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.config.SysConfig;
 import com.yuanyuan.common.i18n.ShopMessages;
 import com.yuanyuan.common.web.ErrorBody;
 import com.yuanyuan.common.web.GlobalExceptionHandler;
@@ -18,6 +20,12 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -45,10 +53,18 @@ class B2bUploadController {
     static final B2bRateLimiter.Scene UPLOAD = new B2bRateLimiter.Scene(
             "upload", Duration.ofMinutes(10), "web.rate.b2b-upload.per-ip", 30, "web.rate.b2b-upload.per-subject", 30);
 
+    static final int MAX_IN_MEMORY = 4;
+    static final Duration MAX_WAIT = Duration.ofSeconds(3);
+    static final long BUSY_RETRY_SECONDS = 5;
+
+    private static final Logger log = LoggerFactory.getLogger(B2bUploadController.class);
+
+    private final Semaphore inMemory = new Semaphore(MAX_IN_MEMORY, true);
     private final AttachmentApi attachments;
     private final B2bGuardApi guard;
     private final B2bRateLimiter limiter;
     private final B2bVisitor visitor;
+    private final SysConfig config;
     private final ShopMessages messages;
 
     B2bUploadController(
@@ -56,11 +72,13 @@ class B2bUploadController {
             B2bGuardApi guard,
             B2bRateLimiter limiter,
             B2bVisitor visitor,
+            SysConfig config,
             ShopMessages messages) {
         this.attachments = attachments;
         this.guard = guard;
         this.limiter = limiter;
         this.visitor = visitor;
+        this.config = config;
         this.messages = messages;
     }
 
@@ -94,25 +112,58 @@ class B2bUploadController {
     UploadedFile upload(HttpServletRequest http) throws IOException {
         String ip = EdgeClient.ip(http);
         Long contactId = visitor.contactId(http);
-        limiter.check(UPLOAD, ip, contactId == null ? null : String.valueOf(contactId));
+        // 已登录按联系人计，匿名按 IP（同询盘）
+        if (contactId == null) {
+            limiter.check(UPLOAD, ip, null);
+        } else {
+            limiter.check(UPLOAD, null, B2bArguments.contactSubject(contactId));
+        }
         MultipartHttpServletRequest form = WebUtils.getNativeRequest(http, MultipartHttpServletRequest.class);
         if (form == null) {
             throw B2bArguments.invalid("file");
         }
         MultipartFile file = single(form);
+        if (file.getSize()
+                > config.getLong(
+                        B2bConfigController.UPLOAD_MAX_BYTES_CONFIG, B2bConfigController.UPLOAD_MAX_BYTES_DEFAULT)) {
+            // 读进内存之前先挡
+            throw new MaxUploadSizeExceededException(file.getSize());
+        }
         if (contactId == null) {
             guard.requireHuman(form.getParameter("turnstileToken"), ip);
         }
-        UploadReceipt r;
+        UploadReceipt r = store(file, ip);
+        return new UploadedFile(r.uploadToken(), r.fileName(), r.size());
+    }
+
+    /** 整个文件要放进内存（按内容判类型、写对象存储），同时处理的个数有上限，免得几十个大文件把堆占满。 */
+    private UploadReceipt store(MultipartFile file, String ip) throws IOException {
+        if (!acquire()) {
+            log.warn("b2b upload refused: {} uploads already in progress", MAX_IN_MEMORY);
+            throw new BizException(
+                    CommonError.COMMON_RATE_LIMITED,
+                    CommonError.COMMON_RATE_LIMITED.defaultMessage(),
+                    Map.of("retryAfterSeconds", BUSY_RETRY_SECONDS));
+        }
         try {
-            r = attachments.upload(file.getOriginalFilename(), file.getBytes(), ip);
+            return attachments.upload(file.getOriginalFilename(), file.getBytes(), ip);
         } catch (BizException e) {
             if (B2bError.B2B_UPLOAD_TOO_LARGE.code().equals(e.code())) {
                 throw new MaxUploadSizeExceededException(file.getSize(), e);
             }
             throw e;
+        } finally {
+            inMemory.release();
         }
-        return new UploadedFile(r.uploadToken(), r.fileName(), r.size());
+    }
+
+    private boolean acquire() {
+        try {
+            return inMemory.tryAcquire(MAX_WAIT.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new BizException(CommonError.COMMON_UNAVAILABLE);
+        }
     }
 
     private static MultipartFile single(MultipartHttpServletRequest form) {
@@ -136,6 +187,7 @@ class B2bUploadController {
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     ResponseEntity<ErrorBody> tooLarge(Locale locale) {
         return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
+                .cacheControl(CacheControl.noStore())
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(new ErrorBody(
                         B2bError.B2B_UPLOAD_TOO_LARGE.code(),

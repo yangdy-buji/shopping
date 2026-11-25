@@ -3,6 +3,7 @@ package com.yuanyuan.app;
 import com.yuanyuan.common.web.RequestPaths;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.time.Duration;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -26,11 +27,14 @@ public class SessionConfiguration {
     /** B2B 贸易站采购商（设计 22-B2B 贸易站 §5.1）。 */
     static final String B2B_COOKIE = "SHOP_B2B_SID";
 
+    /** 关掉浏览器再开仍是登录状态（邮件链接登录，没有密码可再输）；登出与会话失效时照常清除。买家、员工仍是会话 Cookie。 */
+    static final Duration B2B_COOKIE_AGE = Duration.ofDays(30);
+
     @Bean
     HttpSessionIdResolver httpSessionIdResolver(@Value("${shop.security.secure-cookies:true}") boolean secure) {
-        CookieHttpSessionIdResolver buyer = resolver(BUYER_COOKIE, secure);
-        CookieHttpSessionIdResolver admin = resolver(ADMIN_COOKIE, secure);
-        CookieHttpSessionIdResolver b2b = resolver(B2B_COOKIE, secure);
+        CookieHttpSessionIdResolver buyer = resolver(BUYER_COOKIE, secure, null);
+        CookieHttpSessionIdResolver admin = resolver(ADMIN_COOKIE, secure, null);
+        CookieHttpSessionIdResolver b2b = resolver(B2B_COOKIE, secure, B2B_COOKIE_AGE);
         return new HttpSessionIdResolver() {
             private HttpSessionIdResolver pick(HttpServletRequest request) {
                 return switch (cookieFor(request)) {
@@ -69,7 +73,7 @@ public class SessionConfiguration {
         return path.startsWith("/api/b2b/") ? B2B_COOKIE : BUYER_COOKIE;
     }
 
-    private static CookieHttpSessionIdResolver resolver(String name, boolean secure) {
+    private static CookieHttpSessionIdResolver resolver(String name, boolean secure, Duration maxAge) {
         DefaultCookieSerializer s = new DefaultCookieSerializer();
         s.setCookieName(name);
         // 三个 Cookie 的 Path 都是 /，隔离靠“按请求路径选名字”与会话里的身份类型（AccessInterceptor、Auth），不靠 Path
@@ -77,6 +81,9 @@ public class SessionConfiguration {
         s.setUseHttpOnlyCookie(true);
         s.setSameSite("Lax");
         s.setUseSecureCookie(secure);
+        if (maxAge != null) {
+            s.setCookieMaxAge((int) maxAge.toSeconds());
+        }
         CookieHttpSessionIdResolver r = new CookieHttpSessionIdResolver();
         r.setCookieSerializer(s);
         return r;

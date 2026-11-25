@@ -119,7 +119,7 @@ R2 只存公开内容；构建用只读令牌（Pages 加密环境变量），�
 - `b2b_inquiry`（询盘号 `IQ` + 36 进制）、类型（批发采购 / 定制 OEM / 零售渠道合作 / 分销代理 / 供应商或品牌合作 / 其他，用稳定编码，不存展示文字）、数量说明、目标市场、留言密文、来源（FORM / CHAT / MANUAL）、来源页、语言、UTM、会话号、同意版本；`b2b_inquiry_item`（展示商品、ref_no、标题快照、数量说明）；`b2b_attachment`。
 - 选品清单仍存浏览器，提交时带商品 id 列表（≤ 30），后端按 id 重新取标题，不信任前端文字。
 - 附件：PDF、PNG、JPEG、WebP、XLSX、DOCX，单个 ≤ 10 MB、最多 5 个；经同源接口上传到私有对象存储，按文件头校验，未被询盘引用的 24 小时后清理（任务 `b2b.attachment-purge`），过期的上传令牌提交时报 `B2B_UPLOAD_INVALID`；扩展名与内容不符、带宏的 Office 文件、zip 条目数或解压量超限、中央目录与本地头不一致、带条目注释或 zip64 / Unicode 名字扩展字段、前后有多余字节一律不收；后台只能以“附件下载”方式取，不在线预览。一期不做病毒扫描（主机内存不够），页面提示业务员注意，列入后续。
-- 防刷：Turnstile、honeypot、IP 与邮箱限频（`RiskApi` 新场景 `B2B_INQUIRY`）、Idempotency-Key。同一邮箱 24 小时最多 20 条询盘、20 次登录链接（`b2b.limit.inquiry-email-daily`、`b2b.limit.login-link-email-daily`，按邮箱 HMAC，过了人机验证才计数），超过 429。同一 Idempotency-Key 重放先返回首次的询盘号，换网络、登录后重试也一样，不再过人机验证；honeypot 命中回 201 形状的假号、不落库，计指标。
+- 防刷：Turnstile、honeypot、IP 与邮箱限频（`RiskApi` 新场景 `B2B_INQUIRY`）、Idempotency-Key。同一邮箱（已登录按联系人）每个 UTC 日最多 20 条询盘、20 次登录链接（`b2b.limit.inquiry-email-daily`、`b2b.limit.login-link-email-daily`，按邮箱 HMAC，过了人机验证才计数），超过 429。同一 Idempotency-Key 重放先返回首次的询盘号，换网络、登录后重试也一样，不再过人机验证；honeypot 命中回 201 形状的假号、不落库，计指标。
 - “供应商或品牌合作”“其他”同样建商机，但进单独队列（OTHER），不计入销售漏斗，也不自动分派（负责人为空，通知全部主管）；之后有销售类询盘并进同一商机时升为 SALES、分派并通知。确认信同一联系人 24 小时最多 5 封、内部新商机信（含升 SALES 的通知）合计最多 10 封，超过的照常落库、时间线记一笔。询盘记是否本人登录后提交（`submitted_signed_in`）。
 - 后端不可达或返回 5xx 时，前端保留已填内容，给出“用邮件发送”（修正现有 `\n` 换行缺陷）与重试；只有拿到询盘号才显示成功。
 
@@ -261,7 +261,7 @@ AI **没有任何写工具**：建商机、转人工、改资料都由代码按�
 
 - 只接受带正确 `X-Edge-Key` 的请求（两把密钥轮换），客户端 IP 取 `X-Edge-Client-IP`，只在密钥正确时信任。网关 `b2b-api.{base}` 只放行 `/api/b2b/**`。
 - Cookie 鉴权的写请求校验 Origin + CSRF 令牌，沿用现有 `CsrfFilter` 机制。
-- 开关关着的接口 404，先于登录校验；错误体一律 application/json；上传超限 413 `B2B_UPLOAD_TOO_LARGE`，multipart 12 MB 上限只给 `/uploads`。会话空闲 30 天、绝对 90 天，每次请求核对联系人状态。
+- 开关关着的接口 404，先于登录校验；错误体一律 application/json；上传超限 413 `B2B_UPLOAD_TOO_LARGE`，multipart 12 MB 上限只给 `/uploads`，其余请求体上限 256 KB（413）；同时处理的上传最多 4 个，占满 429。会话空闲 30 天、绝对 90 天，Cookie 持久 30 天，每次请求核对联系人状态。
 - 错误码前缀 `B2B_`、`CHAT_`，文案走资源 key，按 `Accept-Language` 出中英文。
 - 事件（shop-events）：`events.b2b.InquirySubmitted`、`OpportunityCreated`、`OpportunityStatusChanged`、`QuoteSent`、`ListingPublished`；`events.chat.ChatSessionClosed`、`ChatHandoffRequested`、`ChatSummaryReady`。事件不带联系方式与正文。
 - 邮件模板（en、zh）：询盘确认、登录链接、报价已发送、坐席回复而买家已离线；内部：新商机、跟进到期、留言待处理。发件域 voyageseekllc.com，回信到 partners@。

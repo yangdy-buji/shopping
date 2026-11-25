@@ -177,7 +177,7 @@ class B2bMeController {
     @PutMapping
     MyProfile update(@RequestBody UpdateMyProfileRequest req, HttpServletRequest http) {
         long id = contactId(http);
-        limiter.check(PROFILE, EdgeClient.ip(http), String.valueOf(id));
+        limiter.check(PROFILE, null, B2bArguments.contactSubject(id));
         return view(contacts.update(new UpdateContactCommand(
                 id, req.displayName(), req.phone(), req.company(), req.market(), req.language())));
     }
@@ -254,7 +254,7 @@ class B2bMeController {
     @GetMapping("/quotes/{quoteNo}/pdf")
     ResponseEntity<byte[]> pdf(@PathVariable String quoteNo, HttpServletRequest http) {
         long id = contactId(http);
-        limiter.check(PDF, EdgeClient.ip(http), String.valueOf(id));
+        limiter.check(PDF, null, B2bArguments.contactSubject(id));
         BuyerQuoteApi api = quotes.getIfAvailable();
         QuotePdf pdf = (api == null ? Optional.<QuotePdf>empty() : api.pdf(id, quoteNo))
                 .orElseThrow(() -> new BizException(B2bError.B2B_NOT_FOUND));

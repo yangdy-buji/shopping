@@ -97,6 +97,48 @@ class B2bIdempotencyTest {
         assertThat(run("v:1", KEY, "a")).isEqualTo(new Out("IQ1"));
     }
 
+    /** 记录存取不了（Redis 不可用）：照常执行，业务错误原样抛出。 */
+    @Test
+    void anUnavailableStoreDoesNotRefuseTheRequest() {
+        for (String broken : new String[] {"begin", "complete", "release"}) {
+            IdempotencyStore failing = new MemoryStore() {
+                void fail(String step) {
+                    if (step.equals(broken)) {
+                        throw new IllegalStateException("redis down");
+                    }
+                }
+
+                @Override
+                public Begin begin(IdempotencyKey key, String fingerprint) {
+                    fail("begin");
+                    return super.begin(key, fingerprint);
+                }
+
+                @Override
+                public void complete(IdempotencyKey key, String fingerprint, String response) {
+                    fail("complete");
+                    super.complete(key, fingerprint, response);
+                }
+
+                @Override
+                public void release(IdempotencyKey key) {
+                    fail("release");
+                    super.release(key);
+                }
+            };
+            B2bIdempotency i = new B2bIdempotency(failing, JsonMapper.builder().build(), KEYS);
+            assertThat(i.run("v:1", "POST /x", KEY, "a", Out.class, () -> new Out("IQ1")))
+                    .as(broken)
+                    .isEqualTo(new Out("IQ1"));
+            assertThatThrownBy(() -> i.run("v:1", "POST /x", KEY + "b", "a", Out.class, () -> {
+                        throw new BizException(CommonError.COMMON_INTERNAL);
+                    }))
+                    .as(broken)
+                    .extracting("code")
+                    .isEqualTo("COMMON_INTERNAL");
+        }
+    }
+
     @Test
     void callerIsTheContactOrAHashedIp() {
         MockHttpServletRequest req = new MockHttpServletRequest();

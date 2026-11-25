@@ -34,7 +34,7 @@ class B2bAuthController {
 
     static final B2bRateLimiter.Scene LINK = new B2bRateLimiter.Scene(
             "auth-link", Duration.ofMinutes(10), "web.rate.b2b-link.per-ip", 10, "web.rate.b2b-link.per-subject", 10);
-    /** 同一邮箱的硬上限；登记与否都一样计数。 */
+    /** 同一邮箱每个 UTC 日的硬上限；登记与否都一样计数。 */
     static final B2bRateLimiter.Scene LINK_EMAIL = new B2bRateLimiter.Scene(
             "auth-link-email",
             Duration.ofHours(24),

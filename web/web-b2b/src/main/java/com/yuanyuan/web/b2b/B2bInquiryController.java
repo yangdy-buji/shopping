@@ -2,6 +2,7 @@ package com.yuanyuan.web.b2b;
 
 import com.yuanyuan.b2b.api.B2bGuardApi;
 import com.yuanyuan.b2b.api.InquiryApi;
+import com.yuanyuan.b2b.api.InquiryApi.InquiryReceipt;
 import com.yuanyuan.b2b.api.InquirySource;
 import com.yuanyuan.b2b.api.InquiryType;
 import com.yuanyuan.b2b.api.SubmitInquiryCommand;
@@ -42,7 +43,7 @@ class B2bInquiryController {
             20,
             "web.rate.b2b-inquiry.per-subject",
             20);
-    /** 同一邮箱的硬上限：超过即拒，不看是否通过人机验证（确认信发到这个邮箱，防止拿别人的邮箱刷信）。 */
+    /** 同一邮箱（已登录按联系人）每个 UTC 日的硬上限：超过即拒（确认信发到这个邮箱，防止拿别人的邮箱刷信）。 */
     static final B2bRateLimiter.Scene INQUIRY_EMAIL = new B2bRateLimiter.Scene(
             "inquiry-email",
             Duration.ofHours(24),
@@ -106,7 +107,7 @@ class B2bInquiryController {
 
             @Schema(allowableValues = {"en", "zh"}) String language,
             @Schema(nullable = true, maxLength = 500) String sourcePage,
-            @Schema(nullable = true) InquiryUtm utm,
+            InquiryUtm utm,
             String consentVersion,
             @Schema(description = "Must be true") Boolean consent,
             @Schema(nullable = true) String turnstileToken,
@@ -155,52 +156,66 @@ class B2bInquiryController {
             HttpServletRequest http) {
         B2bIdempotency.requireValid(key);
         String ip = EdgeClient.ip(http);
+        Long contactId = visitor.contactId(http);
         if (req.website() != null && !req.website().isBlank()) {
-            // 机器人：回成功的形状，不落库、不发信
+            // 机器人：回成功的形状，不落库、不发信；限频照常，看不出差别
+            limit(ip, contactId);
             honeypot.increment();
             log.warn("b2b inquiry dropped: honeypot filled");
             return submitted(inquiries.decoyInquiryNo());
         }
-        Long contactId = visitor.contactId(http);
         return idempotency.run(CALLER, ENDPOINT, key, fingerprint(req), SubmittedInquiry.class, () -> {
-            limiter.check(INQUIRY, ip, null);
-            if (!Boolean.TRUE.equals(req.consent())) {
-                throw B2bArguments.invalid("consent");
+            limit(ip, contactId);
+            SubmitInquiryCommand cmd = command(key, req, contactId, ip);
+            // 入口的记录不在了（过期、Redis 不可用）也先按请求号认出重试，再谈人机验证
+            InquiryReceipt done = inquiries.findReplay(cmd).orElse(null);
+            if (done != null) {
+                return submitted(done.inquiryNo());
             }
-            InquiryType type = type(req.type());
-            String email = B2bArguments.emailSubject(req.email());
-            if (email == null) {
-                throw B2bArguments.invalid("email");
-            }
-            // 结论是 ALLOW 或 CHALLENGE：询盘平时就要人机验证，两种都往下走同一次验证（令牌一次性）
-            guard.assess(RiskScene.B2B_INQUIRY, email, ip);
             guard.requireHuman(req.turnstileToken(), ip);
-            limiter.check(INQUIRY_EMAIL, null, email);
-            return submitted(inquiries
-                    .submit(new SubmitInquiryCommand(
-                            key,
-                            InquirySource.FORM,
-                            type,
-                            req.company(),
-                            req.contactName(),
-                            req.email(),
-                            req.phone(),
-                            req.market(),
-                            req.quantityNote(),
-                            req.message(),
-                            req.productNote(),
-                            req.listingSlugs(),
-                            req.uploadTokens(),
-                            req.language(),
-                            req.sourcePage(),
-                            req.utm() == null ? Map.of() : req.utm().toMap(),
-                            req.consentVersion(),
-                            contactId,
-                            // 聊天会话：T11 合入后在这里先核对会话属于这位访客，再传会话号
-                            null,
-                            ip))
-                    .inquiryNo());
+            // 已经验证过真人，CHALLENGE 到这里等于通过，只有黑名单（BLOCK）会拒绝；人机验证没启用时 CHALLENGE 由它按 429 拒绝
+            String email = B2bArguments.emailSubject(req.email());
+            guard.assess(RiskScene.B2B_INQUIRY, email, ip);
+            limiter.check(INQUIRY_EMAIL, null, contactId == null ? email : B2bArguments.contactSubject(contactId));
+            return submitted(inquiries.submit(cmd).inquiryNo());
         });
+    }
+
+    /** 已登录按联系人计（同一办公室出口不互相挤占，换网络也绕不开），匿名按 IP。 */
+    private void limit(String ip, Long contactId) {
+        if (contactId == null) {
+            limiter.check(INQUIRY, ip, null);
+        } else {
+            limiter.check(INQUIRY, null, B2bArguments.contactSubject(contactId));
+        }
+    }
+
+    private static SubmitInquiryCommand command(String key, SubmitInquiryRequest req, Long contactId, String ip) {
+        if (!Boolean.TRUE.equals(req.consent())) {
+            throw B2bArguments.invalid("consent");
+        }
+        return new SubmitInquiryCommand(
+                key,
+                InquirySource.FORM,
+                type(req.type()),
+                req.company(),
+                req.contactName(),
+                req.email(),
+                req.phone(),
+                req.market(),
+                req.quantityNote(),
+                req.message(),
+                req.productNote(),
+                req.listingSlugs(),
+                req.uploadTokens(),
+                req.language(),
+                req.sourcePage(),
+                req.utm() == null ? Map.of() : req.utm().toMap(),
+                req.consentVersion(),
+                contactId,
+                // 聊天会话：T11 合入后在这里先核对会话属于这位访客，再传会话号
+                null,
+                ip);
     }
 
     private SubmittedInquiry submitted(String inquiryNo) {

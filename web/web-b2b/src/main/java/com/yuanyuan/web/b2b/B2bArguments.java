@@ -18,6 +18,11 @@ final class B2bArguments {
                 Map.of("field", field));
     }
 
+    /** 按联系人计频的键；与邮箱不会相同（没有 @）。 */
+    static String contactSubject(long contactId) {
+        return "contact:" + contactId;
+    }
+
     /** 按邮箱计频的键（与领域的规范化一致）；空白为 null。 */
     static String emailSubject(String email) {
         return email == null || email.isBlank() ? null : email.strip().toLowerCase(Locale.ROOT);

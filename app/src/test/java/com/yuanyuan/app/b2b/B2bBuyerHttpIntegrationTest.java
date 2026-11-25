@@ -17,6 +17,7 @@ import com.yuanyuan.user.api.RiskAdminApi;
 import com.yuanyuan.user.api.RiskAdminApi.AddBlockCommand;
 import com.yuanyuan.user.api.RiskApi.BlockType;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -24,6 +25,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.Statement;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -40,9 +43,16 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -114,7 +124,7 @@ class B2bBuyerHttpIntegrationTest {
 
         @Bean
         @Primary
-        ObjectStorage memoryStorage() {
+        MemoryStorage memoryStorage() {
             return new MemoryStorage();
         }
 
@@ -131,8 +141,21 @@ class B2bBuyerHttpIntegrationTest {
         }
     }
 
+    static void hold(CountDownLatch gate) {
+        try {
+            if (!gate.await(30, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("gate not opened");
+            }
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     static class MemoryStorage implements ObjectStorage {
         final Map<String, byte[]> objects = new ConcurrentHashMap<>();
+        final AtomicInteger waiting = new AtomicInteger();
+        /** 非空时写入卡住，直到打开。 */
+        volatile CountDownLatch gate;
 
         @Override
         public PresignedPut presignPut(String key, String contentType, long contentLength, Duration ttl) {
@@ -141,6 +164,11 @@ class B2bBuyerHttpIntegrationTest {
 
         @Override
         public void put(String key, String contentType, byte[] content) {
+            CountDownLatch g = gate;
+            if (g != null) {
+                waiting.incrementAndGet();
+                hold(g);
+            }
             objects.put(key, content);
         }
 
@@ -163,6 +191,9 @@ class B2bBuyerHttpIntegrationTest {
     /** 人机验证：{@code ok-} 开头的令牌第一次通过，再用就失败（同 Turnstile）。 */
     static class OneTimeHuman implements HumanVerificationApi {
         final Set<String> used = ConcurrentHashMap.newKeySet();
+        final AtomicInteger waiting = new AtomicInteger();
+        /** {@code ok-slow-} 开头的令牌卡住，直到打开。 */
+        volatile CountDownLatch gate = new CountDownLatch(0);
 
         @Override
         public boolean enabled() {
@@ -181,6 +212,10 @@ class B2bBuyerHttpIntegrationTest {
 
         @Override
         public Verification verify(String token, String remoteIp) {
+            if (token != null && token.startsWith("ok-slow-")) {
+                waiting.incrementAndGet();
+                hold(gate);
+            }
             return token != null && token.startsWith("ok-") && used.add(token)
                     ? new Verification(true, List.of())
                     : Verification.failed("invalid-input-response");
@@ -223,6 +258,15 @@ class B2bBuyerHttpIntegrationTest {
 
     @Autowired
     RiskAdminApi riskAdmin;
+
+    @Autowired
+    MemoryStorage storage;
+
+    @Autowired
+    OneTimeHuman human;
+
+    @Autowired
+    DataSource dataSource;
 
     @Autowired
     StringRedisTemplate redis;
@@ -283,6 +327,7 @@ class B2bBuyerHttpIntegrationTest {
         assertThat(in.setCookie("SHOP_B2B_SID"))
                 .contains("HttpOnly")
                 .contains("SameSite=Lax")
+                .contains("Max-Age=2592000")
                 .doesNotContain("Domain");
         assertThat(b.get("/config").json().get("signedIn").asBoolean()).isTrue();
 
@@ -340,6 +385,7 @@ class B2bBuyerHttpIntegrationTest {
 
         Reply out = b.post("/auth/logout", null);
         assertThat(out.status()).isEqualTo(204);
+        assertThat(out.setCookie("SHOP_B2B_SID")).contains("Max-Age=0");
         assertThat(b.get("/me").status()).isEqualTo(401);
         assertThat(b.get("/config").json().get("signedIn").asBoolean()).isFalse();
         assertThat(b.post("/auth/logout", null).status()).as("重复退出").isEqualTo(204);
@@ -485,20 +531,26 @@ class B2bBuyerHttpIntegrationTest {
         mailTo(known.email(), known.no());
         String unknown = email();
         List<Reply> replies = new ArrayList<>();
-        for (String e : List.of(known.email(), unknown)) {
-            Browser b = new Browser();
-            b.get("/config");
-            long start = System.nanoTime();
-            Reply r = b.post("/auth/link", Map.of("email", e, "language", "en", "turnstileToken", human()));
-            // 宽松上限：不等查库发信；数量级由领域用例（请求线程不查库）守
-            assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(5));
-            replies.add(r);
+        // 联系人表被别的连接独占着：两种邮箱都有结果，说明同步部分不查它，耗时也就看不出是否登记
+        try (Connection c = dataSource.getConnection();
+                Statement lock = c.createStatement()) {
+            lock.execute("LOCK TABLES b2b_contact WRITE, b2b_contact_token WRITE");
+            try {
+                for (String e : List.of(known.email(), unknown)) {
+                    Browser b = new Browser();
+                    b.get("/config");
+                    replies.add(b.post("/auth/link", Map.of("email", e, "language", "en", "turnstileToken", human())));
+                }
+            } finally {
+                lock.execute("UNLOCK TABLES");
+            }
         }
         assertThat(replies.get(0).status()).isEqualTo(202);
         assertThat(replies.get(1).status()).isEqualTo(202);
         assertThat(replies.get(0).text()).isEqualTo(replies.get(1).text());
         assertThat(replies.get(0).json().get("cooldownSeconds").asInt()).isEqualTo(60);
         assertThat(headerNames(replies.get(0))).isEqualTo(headerNames(replies.get(1)));
+        mailTo(known.email(), "sign-in");
         assertThat(mails(unknown)).isEmpty();
         // 询盘提交同样不透露：登记过与没登记过的邮箱，返回字段一样
         Reply again = new Browser().submit(key(), form(known.email()));
@@ -567,11 +619,10 @@ class B2bBuyerHttpIntegrationTest {
         Buyer buyer = signedIn();
         assertThat(buyer.browser().submit(key, retry).json().get("inquiryNo").asString())
                 .isEqualTo(no);
-        // Redis 里的记录没了：领域按请求号兜底，仍是同一个号
+        // Redis 里的记录没了：领域按请求号认出来，仍是同一个号，也不用再过人机验证
         Set<String> stored = redis.keys("idem:*" + key);
         assertThat(stored).isNotEmpty();
         redis.delete(stored);
-        retry.put("turnstileToken", human());
         Reply later = new Browser().submit(key, retry);
         assertThat(later.status()).as(later.text()).isEqualTo(201);
         assertThat(later.json().get("inquiryNo").asString()).isEqualTo(no);
@@ -587,6 +638,10 @@ class B2bBuyerHttpIntegrationTest {
         changed.put("message", "Something else");
         Reply reused = new Browser().zh().submit(key, changed);
         assertThat(reused.status()).isEqualTo(422);
+        redis.delete(redis.keys("idem:*" + key));
+        assertThat(new Browser().submit(key, changed).json().get("code").asString())
+                .as("领域的判定也在人机验证之前")
+                .isEqualTo("COMMON_IDEMPOTENCY_KEY_REUSED");
         assertThat(reused.json().get("code").asString()).isEqualTo("COMMON_IDEMPOTENCY_KEY_REUSED");
         assertThat(reused.json().get("message").asString()).isEqualTo("该请求键已用于另一个不同的请求。");
     }
@@ -664,12 +719,16 @@ class B2bBuyerHttpIntegrationTest {
         assertThat(count("SELECT COUNT(*) FROM b2b_inquiry WHERE language = 'fr'"))
                 .isZero();
 
-        // 不是 JSON、不是 application/json：都是 JSON 的 400
+        Reply notAcceptable = new Browser().get("/config", "Accept", "application/pdf");
+        assertThat(notAcceptable.status()).isEqualTo(406);
+        assertThat(notAcceptable.header("Content-Type")).startsWith("application/json");
+        // 不是 JSON、不是 application/json：都是 JSON 的错误体
         Browser b = new Browser();
         for (String type : List.of("application/json", "text/plain")) {
             Reply bad =
                     b.send("POST", "/inquiries", "{oops".getBytes(), "Content-Type", type, "Idempotency-Key", key());
-            assertThat(bad.status()).as(type).isEqualTo(400);
+            assertThat(bad.status()).as(type).isEqualTo(type.startsWith("text") ? 415 : 400);
+            assertThat(bad.json().get("code").asString()).isEqualTo("COMMON_INVALID_ARGUMENT");
             assertThat(bad.header("Content-Type")).startsWith("application/json");
         }
     }
@@ -779,7 +838,7 @@ class B2bBuyerHttpIntegrationTest {
                             .post("/auth/link", Map.of("email", e, "language", "en", "turnstileToken", human()));
                     refused += r.status() == 429 ? 1 : 0;
                 }
-                assertThat(refused).as("上限 2，4 次里至少 2 次被拒（跨 UTC 零点时可能少）").isGreaterThanOrEqualTo(1);
+                assertThat(refused).as("每个 UTC 日 2 次（跨零点时可能多放）").isGreaterThanOrEqualTo(1);
             }
         } finally {
             config("b2b.limit.inquiry-email-daily", "20");
@@ -819,18 +878,107 @@ class B2bBuyerHttpIntegrationTest {
         Browser consume = new Browser();
         until429(() -> consume.post("/auth/consume", Map.of("token", "guess-" + uid())), 42);
         Browser inquiry = new Browser();
-        until429(
-                () -> {
-                    Map<String, Object> bad = form(email());
-                    bad.put("consent", false);
-                    return inquiry.submit(key(), bad);
-                },
-                42);
+        until429(() -> inquiry.submit(key(), refused()), 42);
         // 上传在读请求体之前就限频：大文件也拿到完整的 429
         Browser upload = new Browser();
         until429(() -> upload.upload("a.txt", "x".getBytes(StandardCharsets.UTF_8), human()), 62);
         assertThat(upload.upload("a.pdf", big(11 * 1024 * 1024), human()).status())
                 .isEqualTo(429);
+    }
+
+    /** 已登录按联系人计：换网络绕不开，同一出口的匿名流量也不挤占。 */
+    @Test
+    void signedInBuyersAreCountedByContact() throws Exception {
+        Buyer buyer = signedIn();
+        Browser anonymous = new Browser();
+        Browser sameNetwork = new Browser(buyer.browser().cookies, anonymous.ip, "en-US");
+        until429(() -> anonymous.submit(key(), refused()), 42);
+        assertThat(sameNetwork.submit(key(), refused()).status()).isEqualTo(400);
+        until429(() -> new Browser(buyer.browser().cookies, randomIp(), "en-US").submit(key(), refused()), 42);
+
+        Buyer other = signedIn();
+        config("b2b.limit.inquiry-email-daily", "1");
+        try {
+            // 表单里换邮箱也绕不开每日上限
+            until429(() -> other.browser().submit(key(), form(email())), 4);
+            // 被人匿名占满自己邮箱的次数，不影响登录后提交
+            Buyer third = signedIn();
+            until429(() -> new Browser().submit(key(), form(third.email())), 4);
+            assertThat(third.browser().submit(key(), form(third.email())).status())
+                    .isEqualTo(201);
+        } finally {
+            config("b2b.limit.inquiry-email-daily", "20");
+        }
+    }
+
+    @Test
+    void honeypotSubmissionsAreLimitedLikeAnyOther() throws Exception {
+        Browser b = new Browser();
+        Map<String, Object> form = form(email());
+        form.put("website", "x");
+        assertThat(b.submit(key(), form).status()).isEqualTo(201);
+        until429(() -> b.submit(key(), form), 42);
+    }
+
+    /** 双击：并发的同一个键只落一条，其余要么同号要么“处理中”。 */
+    @Test
+    void doubleClicksCreateOneInquiry() throws Exception {
+        String key = key();
+        Map<String, Object> form = form(email());
+        Browser b = new Browser();
+        b.get("/config");
+        Set<String> numbers = new HashSet<>();
+        try (ExecutorService pool = Executors.newFixedThreadPool(6)) {
+            CountDownLatch go = new CountDownLatch(1);
+            List<Future<Reply>> all = new ArrayList<>();
+            for (int i = 0; i < 6; i++) {
+                Browser one = new Browser(new HashMap<>(b.cookies), randomIp(), "en-US");
+                all.add(pool.submit(() -> {
+                    go.await();
+                    return one.submit(key, form);
+                }));
+            }
+            go.countDown();
+            for (Future<Reply> f : all) {
+                Reply r = f.get(60, TimeUnit.SECONDS);
+                assertThat(r.status()).as(r.text()).isIn(201, 409);
+                if (r.status() == 201) {
+                    numbers.add(r.json().get("inquiryNo").asString());
+                } else {
+                    assertThat(r.json().get("code").asString()).isEqualTo("COMMON_IDEMPOTENCY_IN_PROGRESS");
+                }
+            }
+        }
+        assertThat(numbers).hasSize(1);
+        assertThat(b.submit(key, form).json().get("inquiryNo").asString()).isIn(numbers);
+        assertThat(count("SELECT COUNT(*) FROM b2b_inquiry WHERE request_id = ?", key))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void aRepeatWhileTheFirstIsStillRunningIsToldToWait() throws Exception {
+        String key = key();
+        Map<String, Object> form = form(email());
+        form.put("turnstileToken", "ok-slow-" + uid());
+        Browser b = new Browser();
+        b.get("/config");
+        human.waiting.set(0);
+        human.gate = new CountDownLatch(1);
+        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            Future<Reply> first = pool.submit(() -> b.submit(key, form));
+            try {
+                await().atMost(WAIT).until(() -> human.waiting.get() == 1);
+                Reply busy = new Browser().zh().submit(key, form);
+                assertThat(busy.status()).isEqualTo(409);
+                assertThat(busy.json().get("code").asString()).isEqualTo("COMMON_IDEMPOTENCY_IN_PROGRESS");
+                assertThat(busy.json().get("message").asString()).isEqualTo("请求正在处理中，请稍候。");
+            } finally {
+                human.gate.countDown();
+            }
+            Reply done = first.get(60, TimeUnit.SECONDS);
+            assertThat(done.status()).as(done.text()).isEqualTo(201);
+            assertThat(new Browser().submit(key, form).text()).isEqualTo(done.text());
+        }
     }
 
     // ---------------------------------------------------------------- 开关
@@ -910,6 +1058,84 @@ class B2bBuyerHttpIntegrationTest {
         }
     }
 
+    /** 同时在内存里处理的上传有上限：占满后等一会儿就 429，放开后照常。 */
+    @Test
+    void uploadsInProgressAreCapped() throws Exception {
+        storage.waiting.set(0);
+        CountDownLatch gate = new CountDownLatch(1);
+        storage.gate = gate;
+        try (ExecutorService pool = Executors.newFixedThreadPool(4)) {
+            List<Future<Reply>> running = new ArrayList<>();
+            try {
+                for (int i = 0; i < 4; i++) {
+                    Browser b = new Browser();
+                    b.get("/config");
+                    running.add(pool.submit(() -> b.upload("a.pdf", pdf(), human())));
+                }
+                await().atMost(WAIT).until(() -> storage.waiting.get() == 4);
+                Reply busy = new Browser().zh().upload("a.pdf", pdf(), human());
+                assertThat(busy.status()).as(busy.text()).isEqualTo(429);
+                assertThat(busy.json().get("code").asString()).isEqualTo("COMMON_RATE_LIMITED");
+                assertThat(busy.json().get("message").asString()).isEqualTo("操作太频繁，请稍后再试。");
+                assertThat(busy.header("Retry-After")).isEqualTo("5");
+                // 太大的不等名额
+                assertThat(new Browser()
+                                .upload("a.pdf", big(10 * 1024 * 1024 + 1), human())
+                                .status())
+                        .isEqualTo(413);
+            } finally {
+                storage.gate = null;
+                gate.countDown();
+            }
+            for (Future<Reply> f : running) {
+                assertThat(f.get(60, TimeUnit.SECONDS).status()).isEqualTo(201);
+            }
+        }
+        // 名额都还回来了（失败的也还）
+        for (int i = 0; i < 6; i++) {
+            assertThat(new Browser()
+                            .upload("a.txt", "x".getBytes(StandardCharsets.UTF_8), human())
+                            .status())
+                    .isEqualTo(400);
+        }
+        assertThat(new Browser().upload("a.pdf", pdf(), human()).status()).isEqualTo(201);
+    }
+
+    /** 上传以外的请求体上限 256KB：声明了长度的、没声明的（分块）、写法变体都挡。 */
+    @Test
+    void otherBodiesAreLimited() throws Exception {
+        Browser b = new Browser();
+        Map<String, Object> form = form(email());
+        form.put("message", "x".repeat(300 * 1024));
+        byte[] large = json.writeValueAsBytes(form);
+        for (String path : List.of(API + "/inquiries", "/api/b2b;x/v1/inquiries", API + "/auth/consume")) {
+            for (boolean chunked : List.of(false, true)) {
+                Reply r = b.zh(chunked)
+                        .raw("POST", path, large, "Content-Type", "application/json", "Idempotency-Key", key());
+                assertThat(r.status()).as(path + " " + chunked).isEqualTo(413);
+                assertThat(r.header("Content-Type")).startsWith("application/json");
+                assertThat(r.header("Cache-Control")).contains("no-store");
+                assertThat(r.json().get("code").asString()).isEqualTo("COMMON_INVALID_ARGUMENT");
+                assertThat(r.json().get("message").asString()).isEqualTo("请求内容太大。");
+            }
+        }
+        // 没超的照常读到（分块的也是）
+        for (boolean chunked : List.of(false, true)) {
+            Reply r = b.zh(chunked).submit(key(), form(email()));
+            assertThat(r.status()).as(r.text()).isEqualTo(201);
+        }
+        Map<String, Object> edge = form(email());
+        edge.put("message", "");
+        int room = 256 * 1024 - json.writeValueAsBytes(edge).length;
+        edge.put("message", "x".repeat(room));
+        assertThat(json.writeValueAsBytes(edge)).hasSize(256 * 1024);
+        assertThat(b.submit(key(), edge).json().get("details").get("field").asString())
+                .as("正好 256KB：读到了，按字段长度拒")
+                .isEqualTo("message");
+        edge.put("message", "x".repeat(room + 1));
+        assertThat(b.submit(key(), edge).status()).isEqualTo(413);
+    }
+
     /** 大上限只给上传接口：别的路径（含零售）超过 1MB 的 multipart 一律 413，小的照旧。 */
     @Test
     void theLargeMultipartLimitIsForUploadsOnly() throws Exception {
@@ -923,6 +1149,8 @@ class B2bBuyerHttpIntegrationTest {
                 API + "/uploads/x")) {
             Reply r = b.raw("POST", path, large, "Content-Type", b.multipartType());
             assertThat(r.status()).as(path).isEqualTo(413);
+            assertThat(r.header("Cache-Control")).contains("no-store");
+            assertThat(r.header("Cache-Control")).contains("no-store");
             assertThat(r.json().get("code").asString()).isEqualTo("COMMON_INVALID_ARGUMENT");
         }
         Reply small = b.multipart("/inquiries", part("file", "a.pdf", pdf()));
@@ -995,6 +1223,7 @@ class B2bBuyerHttpIntegrationTest {
         final String ip;
         final String language;
         boolean sendsToken = true;
+        boolean chunked;
 
         Browser() {
             this(new HashMap<>(), randomIp(), "en-US");
@@ -1004,6 +1233,12 @@ class B2bBuyerHttpIntegrationTest {
             this.cookies = cookies;
             this.ip = ip;
             this.language = language;
+        }
+
+        Browser zh(boolean chunkedBody) {
+            Browser b = zh();
+            b.chunked = chunkedBody;
+            return b;
         }
 
         Browser zh() {
@@ -1082,7 +1317,10 @@ class B2bBuyerHttpIntegrationTest {
                             method,
                             body == null
                                     ? HttpRequest.BodyPublishers.noBody()
-                                    : HttpRequest.BodyPublishers.ofByteArray(body))
+                                    : chunked
+                                            ? HttpRequest.BodyPublishers.ofInputStream(
+                                                    () -> new ByteArrayInputStream(body))
+                                            : HttpRequest.BodyPublishers.ofByteArray(body))
                     .header("X-Edge-Key", EDGE)
                     .header("X-Edge-Client-IP", ip)
                     .header("Accept-Language", language);
@@ -1181,6 +1419,13 @@ class B2bBuyerHttpIntegrationTest {
         f.put("consent", true);
         f.put("turnstileToken", human());
         f.put("website", "");
+        return f;
+    }
+
+    /** 过了限频就因 consent 被拒的提交，只用来数次数。 */
+    static Map<String, Object> refused() {
+        Map<String, Object> f = form(email());
+        f.put("consent", false);
         return f;
     }
 

@@ -163,6 +163,11 @@ class InquiryService implements InquiryApi {
             String fingerprint) {}
 
     @Override
+    public Optional<InquiryReceipt> findReplay(SubmitInquiryCommand cmd) {
+        return replay(check(cmd));
+    }
+
+    @Override
     public InquiryReceipt submit(SubmitInquiryCommand cmd) {
         Form f = check(cmd);
         Optional<InquiryReceipt> replay = replay(f);

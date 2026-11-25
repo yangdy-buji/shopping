@@ -17,6 +17,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeException;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -82,7 +84,6 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({
         HttpMessageNotReadableException.class,
-        HttpMediaTypeNotSupportedException.class,
         MissingServletRequestParameterException.class,
         MissingRequestHeaderException.class,
         MethodArgumentTypeMismatchException.class
@@ -113,6 +114,20 @@ public class GlobalExceptionHandler {
                 .body(new ErrorBody(
                         METHOD_NOT_ALLOWED,
                         messages.text(METHOD_NOT_ALLOWED, List.of(), "Method not allowed.", locale),
+                        null,
+                        traceId()));
+    }
+
+    /** 请求体类型不支持 415，要的响应类型给不了 406：都是调用方的问题，不算服务端错误。 */
+    @ExceptionHandler({HttpMediaTypeNotSupportedException.class, HttpMediaTypeNotAcceptableException.class})
+    public ResponseEntity<ErrorBody> handleMediaType(HttpMediaTypeException e, Locale locale) {
+        log.info("media type rejected: {}", e.getClass().getSimpleName());
+        CommonError code = CommonError.COMMON_INVALID_ARGUMENT;
+        return ResponseEntity.status(e instanceof HttpMediaTypeNotAcceptableException ? 406 : 415)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new ErrorBody(
+                        code.code(),
+                        messages.text(code.code() + ".malformed", List.of(), code.defaultMessage(), locale),
                         null,
                         traceId()));
     }
