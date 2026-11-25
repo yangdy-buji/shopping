@@ -40,15 +40,20 @@ public class B2bIdempotency {
                                 .substring(0, 32));
     }
 
-    public <T> T run(String caller, String endpoint, String clientKey, Object body, Class<T> type, Supplier<T> action) {
-        if (clientKey == null || clientKey.isBlank()) {
-            return action.get();
-        }
+    /** 必须带 Key 的接口先调：空或格式不对 400。 */
+    public static void requireValid(String clientKey) {
         if (!IdempotencyKey.isValidClientKey(clientKey)) {
             throw new BizException(
                     CommonError.COMMON_INVALID_ARGUMENT,
                     MessageText.variant(CommonError.COMMON_INVALID_ARGUMENT, "webB2b.idempotencyKeyFormat"));
         }
+    }
+
+    public <T> T run(String caller, String endpoint, String clientKey, Object body, Class<T> type, Supplier<T> action) {
+        if (clientKey == null || clientKey.isBlank()) {
+            return action.get();
+        }
+        requireValid(clientKey);
         IdempotencyKey key = new IdempotencyKey(caller, endpoint, clientKey);
         String fingerprint = Hashes.sha256Hex(json.writeValueAsString(body));
         IdempotencyStore.Begin begin = store.begin(key, fingerprint);

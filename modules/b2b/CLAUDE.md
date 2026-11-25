@@ -56,6 +56,7 @@
 - 已有联系人（含未验证）的资料不被表单覆盖，差异密文记在 `b2b_inquiry.contact_diff_cipher`；确认信只发到登记的邮箱，正文只有询盘号、目录标题与链接，不放提交者写的文字。
 - `requestLink` 同步部分不查库（防枚举）；令牌原文只在邮件里，不进事件、日志。登录链接用 `sendNow`，确认信与员工信用 `sendForEvent`，都带业务身份；采购商的带 `b2b.reply-to`。
 - 附件：先写对象再落库、落库失败删对象；清理先认领（`purge_at`，认领后不能再引用）再删对象再删行。对象键前缀 `b2b/attachment/` 不在 `ObjectStorage.PUBLIC_PREFIXES`，只能经 `AttachmentApi.read` 取。
+- 买家看报价经 `api.BuyerQuoteApi`（T6 定义，T7 实现；web-b2b 可选注入）：只有 SENT、发给本人的。
 - 报价按 `b2b_quote.contact_id` 可见：同一会话并入的商机可能有两个邮箱的询盘。合并商机时要把询盘的 `opportunity_id` 一起改指保留的一条。
 - 员工按本地角色判定（PASSPORT 模式下本地角色表冻结，同 agent 经营日报）。
 - 商品标签 `plat.b2b`（ext_definition，targets PRODUCT，买家不可见）。AI 绑定在 `biz.identities."[2b]"`（provider claude、connection anthropic-main）。
