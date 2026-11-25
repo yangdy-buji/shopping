@@ -37,6 +37,7 @@ public interface InquiryApi {
             List<Bilingual> itemTitles,
             boolean hasQuote) {}
 
+    /** @param submittedSignedIn 本人登录后提交；false = 没登录、用这个邮箱提交的，可能不是本人 */
     record MyInquiry(
             String inquiryNo,
             InquiryType type,
@@ -49,7 +50,8 @@ public interface InquiryApi {
             List<InquiryItem> items,
             List<InquiryAttachment> attachments,
             List<MyQuote> quotes,
-            Long chatSessionId) {
+            Long chatSessionId,
+            boolean submittedSignedIn) {
 
         @Override
         public String toString() {

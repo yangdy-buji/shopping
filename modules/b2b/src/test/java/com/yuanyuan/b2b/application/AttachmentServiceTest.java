@@ -85,7 +85,7 @@ class AttachmentServiceTest {
 
     @Test
     void purgeSkipsWhatWasBoundMeanwhileAndGoesOnAfterAFailure() {
-        when(repo.purgeable(any(), org.mockito.ArgumentMatchers.anyInt()))
+        when(repo.purgeable(any(), any(), org.mockito.ArgumentMatchers.anyInt()))
                 .thenReturn(List.of(new PurgeRow(1, "k1"), new PurgeRow(2, "k2"), new PurgeRow(3, "k3")));
         when(repo.claimPurge(org.mockito.ArgumentMatchers.eq(1L), any())).thenReturn(0);
         when(repo.claimPurge(org.mockito.ArgumentMatchers.eq(2L), any())).thenReturn(1);

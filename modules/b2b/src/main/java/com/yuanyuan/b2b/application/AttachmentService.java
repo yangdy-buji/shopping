@@ -125,7 +125,7 @@ class AttachmentService implements AttachmentApi {
     int purge() {
         LocalDateTime now = now();
         int deleted = 0;
-        for (PurgeRow r : repo.purgeable(now.minus(UNBOUND_TTL), PURGE_BATCH)) {
+        for (PurgeRow r : repo.purgeable(now.minus(UNBOUND_TTL), now, PURGE_BATCH)) {
             JobRound.item();
             try {
                 // 认领到删行之间不能再被引用；上一轮删对象失败的重新认领

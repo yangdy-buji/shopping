@@ -4,6 +4,8 @@ import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.common.crypto.SecretCipher;
 import com.yuanyuan.common.crypto.SecurityKeys;
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.HexFormat;
 import java.util.Locale;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
@@ -37,6 +39,13 @@ class B2bSecrets {
 
     String contactTokenHash(String token) {
         return hmac("contact-token", token);
+    }
+
+    /** 询盘确认链接的令牌由询盘号推出（密钥不出服务端）：监听器补投时是同一个，不会越签越多。 */
+    String confirmToken(long inquiryId) {
+        return Base64.getUrlEncoder()
+                .withoutPadding()
+                .encodeToString(HexFormat.of().parseHex(hmac("confirm-link", String.valueOf(inquiryId))));
     }
 
     String uploadTokenHash(String token) {

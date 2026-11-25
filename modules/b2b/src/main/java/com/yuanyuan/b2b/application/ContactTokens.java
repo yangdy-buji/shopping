@@ -9,8 +9,6 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Optional;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,10 +19,11 @@ class ContactTokens {
 
     static final Duration TTL = Duration.ofMinutes(30);
     static final Duration COOLDOWN = Duration.ofSeconds(60);
+    /** 同一联系人 24 小时内的确认信上限。 */
+    static final int CONFIRMS_PER_DAY = 5;
+
     static final String LOGIN = "LOGIN";
     static final String INQUIRY_CONFIRM = "INQUIRY_CONFIRM";
-
-    private static final Logger log = LoggerFactory.getLogger(ContactTokens.class);
 
     private final ContactRepository repo;
     private final B2bSecrets secrets;
@@ -47,7 +46,7 @@ class ContactTokens {
         this.publicUrl = base == null ? "" : base.strip().replaceAll("/+$", "");
     }
 
-    /** @param id 令牌行 id（发信幂等用） */
+    /** @param id 发信幂等用：登录链接是令牌行 id，确认链接是询盘 id */
     record Issued(long id, String token) {
 
         @Override
@@ -71,9 +70,31 @@ class ContactTokens {
         return Optional.of(insert(contactId, LOGIN, now));
     }
 
+    /**
+     * 询盘确认链接：锁联系人行；同一询盘补投时还是那一个（没用过就延长）。同一联系人 24 小时内最多 {@value #CONFIRMS_PER_DAY} 个，
+     * 超过返回空（拿别人的邮箱反复提交不能变成轰炸）。
+     */
     @Transactional
-    public Issued issueConfirm(long contactId) {
-        return insert(contactId, INQUIRY_CONFIRM, now());
+    public Optional<Issued> issueConfirm(long contactId, long inquiryId) {
+        ContactRow c = repo.lock(contactId).orElse(null);
+        if (c == null || c.emailCipher() == null) {
+            return Optional.empty();
+        }
+        LocalDateTime now = now();
+        String token = secrets.confirmToken(inquiryId);
+        String hash = secrets.contactTokenHash(token);
+        if (!repo.extendToken(hash, now.plus(TTL))) {
+            if (repo.countIssuedSince(contactId, INQUIRY_CONFIRM, now.minusHours(24)) >= CONFIRMS_PER_DAY) {
+                return Optional.empty();
+            }
+            repo.insertToken(ids.nextId(), contactId, INQUIRY_CONFIRM, hash, now.plus(TTL), now);
+        }
+        return Optional.of(new Issued(inquiryId, token));
+    }
+
+    /** 站点地址配了没有：没配的链接打不开，不签也不发。 */
+    boolean linkable() {
+        return !publicUrl.isEmpty();
     }
 
     private Issued insert(long contactId, String purpose, LocalDateTime now) {
@@ -85,9 +106,6 @@ class ContactTokens {
 
     /** {@code {站点}/account#t={token}}、{@code {站点}/zh/account#t={token}}。 */
     String link(String token, String language) {
-        if (publicUrl.isEmpty()) {
-            log.warn("shop.b2b.public-url (B2B_PUBLIC_URL) and shop.b2b.site-url are empty: mail links will not open");
-        }
         return publicUrl + ("zh".equals(language) ? "/zh" : "") + "/account#t=" + token;
     }
 

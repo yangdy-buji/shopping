@@ -164,4 +164,146 @@ class AttachmentSnifferTest {
                 .hasSize(AttachmentNames.MAX_LENGTH)
                 .endsWith(".pdf");
     }
+
+    // ---------- 结构：一个字节都不许在「本地条目 + 中央目录 + EOCD」之外 ----------
+
+    static byte[] docx() throws IOException {
+        return office(AttachmentType.DOCX.contentType() + MAIN, Map.of("word/document.xml", new byte[2000]));
+    }
+
+    static byte[] concat(byte[]... parts) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        for (byte[] p : parts) {
+            out.writeBytes(p);
+        }
+        return out.toByteArray();
+    }
+
+    static int eocd(byte[] b) {
+        for (int p = b.length - 22; p >= 0; p--) {
+            if (u32(b, p) == 0x06054b50L) {
+                return p;
+            }
+        }
+        throw new AssertionError("no eocd");
+    }
+
+    static long u32(byte[] b, int p) {
+        return (b[p] & 0xFFL) | (b[p + 1] & 0xFFL) << 8 | (b[p + 2] & 0xFFL) << 16 | (b[p + 3] & 0xFFL) << 24;
+    }
+
+    static void put32(byte[] b, int p, long v) {
+        for (int i = 0; i < 4; i++) {
+            b[p + i] = (byte) (v >>> (8 * i));
+        }
+    }
+
+    /** 像 zip -A 那样把偏移改到拼接后的位置。 */
+    static byte[] shifted(byte[] zip, int by) {
+        byte[] b = zip.clone();
+        int e = eocd(b);
+        int at = (int) u32(b, e + 16);
+        put32(b, e + 16, at + (long) by);
+        while (u32(b, at) == 0x02014b50L) {
+            put32(b, at + 42, u32(b, at + 42) + by);
+            at += 46 + (b[at + 28] & 0xFF) + (b[at + 30] & 0xFF) + (b[at + 32] & 0xFF);
+        }
+        return b;
+    }
+
+    @Test
+    void aCleanDocumentFollowedByAnotherZipIsRejected() throws IOException {
+        byte[] exe = zip(Map.of("setup.exe", "MZ payload".getBytes(StandardCharsets.UTF_8)));
+        byte[] macro = office(
+                "application/vnd.ms-word.document.macroEnabled" + MAIN, Map.of("word/vbaProject.bin", new byte[64]));
+        for (byte[] other : new byte[][] {exe, macro, docx()}) {
+            assertThat(AttachmentSniffer.sniff(concat(docx(), other))).isEmpty();
+            assertThat(AttachmentSniffer.sniff(concat(other, docx()))).isEmpty();
+            assertThat(AttachmentSniffer.sniff(concat(docx(), shifted(other, docx().length))))
+                    .isEmpty();
+            assertThat(AttachmentSniffer.sniff(concat(other, shifted(docx(), other.length))))
+                    .isEmpty();
+        }
+        assertThat(AttachmentSniffer.sniff(docx())).contains(AttachmentType.DOCX);
+    }
+
+    @Test
+    void bytesBeforeBetweenOrAfterAreRejected() throws IOException {
+        byte[] ok = docx();
+        assertThat(AttachmentSniffer.sniff(concat(ok, new byte[] {0}))).isEmpty();
+        assertThat(AttachmentSniffer.sniff(concat("PK\u0003\u0004junk".getBytes(StandardCharsets.ISO_8859_1), ok)))
+                .isEmpty();
+        // 中央目录之前塞一段：偏移照实改，仍然不收
+        int e = eocd(ok);
+        int dir = (int) u32(ok, e + 16);
+        byte[] tail = java.util.Arrays.copyOfRange(ok, dir, ok.length);
+        put32(tail, e - dir + 16, dir + 8L);
+        assertThat(AttachmentSniffer.sniff(concat(java.util.Arrays.copyOf(ok, dir), new byte[8], tail)))
+                .isEmpty();
+    }
+
+    @Test
+    void aDeclaredZipCommentIsAccepted() throws IOException {
+        byte[] withComment = concat(docx(), "hello".getBytes(StandardCharsets.UTF_8));
+        withComment[eocd(docx()) + 20] = 5;
+        assertThat(AttachmentSniffer.sniff(withComment)).contains(AttachmentType.DOCX);
+    }
+
+    @Test
+    void localHeadersMustMatchTheDirectory() throws IOException {
+        // 本地头里的名字与目录不同：流式读的软件看到的是另一个文件
+        byte[] renamed = docx();
+        renamed[30] = 'X';
+        assertThat(AttachmentSniffer.sniff(renamed)).isEmpty();
+        // 目录少列一条：多出来的本地条目没人管
+        byte[] ok = docx();
+        int e = eocd(ok);
+        int dir = (int) u32(ok, e + 16);
+        int last = dir;
+        for (int at = dir; u32(ok, at) == 0x02014b50L; ) {
+            last = at;
+            at += 46 + (ok[at + 28] & 0xFF) + (ok[at + 30] & 0xFF) + (ok[at + 32] & 0xFF);
+        }
+        byte[] hidden = concat(java.util.Arrays.copyOf(ok, last), java.util.Arrays.copyOfRange(ok, e, ok.length));
+        int he = eocd(hidden);
+        hidden[he + 8]--;
+        hidden[he + 10]--;
+        put32(hidden, he + 12, last - (long) dir);
+        assertThat(AttachmentSniffer.sniff(hidden)).isEmpty();
+        // 目录里声明的大小与实际不符
+        byte[] lied = docx();
+        put32(lied, dir + 24, 1);
+        assertThat(AttachmentSniffer.sniff(lied)).isEmpty();
+        // 加密标记
+        byte[] encrypted = docx();
+        encrypted[dir + 8] |= 1;
+        assertThat(AttachmentSniffer.sniff(encrypted)).isEmpty();
+    }
+
+    @Test
+    void namesThatDifferOnlyByCaseAreRejected() throws IOException {
+        assertThat(AttachmentSniffer.sniff(
+                        office(AttachmentType.DOCX.contentType() + MAIN, Map.of("[content_types].xml", new byte[10]))))
+                .isEmpty();
+    }
+
+    /** 不带数据描述符、不压缩的条目（大小写在本地头里）也是常见写法。 */
+    @Test
+    void storedEntriesWithoutDescriptorsAreAccepted() throws IOException {
+        byte[] types = ("<Types><Override ContentType=\"" + AttachmentType.XLSX.contentType() + MAIN + "\"/></Types>")
+                .getBytes(StandardCharsets.UTF_8);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (ZipOutputStream z = new ZipOutputStream(out)) {
+            ZipEntry e = new ZipEntry("[Content_Types].xml");
+            e.setMethod(ZipEntry.STORED);
+            e.setSize(types.length);
+            java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+            crc.update(types);
+            e.setCrc(crc.getValue());
+            z.putNextEntry(e);
+            z.write(types);
+            z.closeEntry();
+        }
+        assertThat(AttachmentSniffer.sniff(out.toByteArray())).contains(AttachmentType.XLSX);
+    }
 }

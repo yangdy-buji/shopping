@@ -1,20 +1,15 @@
 package com.yuanyuan.b2b.domain;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 /**
  * 附件类型只按内容判定（文件头；Office 文件看 zip 里的 {@code [Content_Types].xml}），不看扩展名与上传者给的类型。
- * 解压逐条计数，不信条目头里声明的大小；条目数或累计解压字节超限即拒绝（zip 炸弹）。带宏的 Office 文件不收。
+ * zip 按中央目录枚举、与本地头逐条核对、前后不许有多余字节（{@link OfficeZip}）；条目数或累计解压字节超限即拒绝（zip 炸弹）。带宏的 Office 文件不收。
  * 不做病毒扫描（设计 22-B2B 贸易站 §5.2），后台只能以附件下载。
  */
 public final class AttachmentSniffer {
@@ -54,43 +49,15 @@ public final class AttachmentSniffer {
     }
 
     private static Optional<AttachmentType> office(byte[] b) {
-        byte[] contentTypes = null;
-        int entries = 0;
-        long inflated = 0;
-        byte[] buf = new byte[16 * 1024];
-        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(b))) {
-            for (ZipEntry e = zip.getNextEntry(); e != null; e = zip.getNextEntry()) {
-                if (++entries > MAX_ENTRIES
-                        || e.getName().toLowerCase(Locale.ROOT).endsWith("vbaproject.bin")) {
-                    return Optional.empty();
-                }
-                boolean wanted = CONTENT_TYPES.equals(e.getName());
-                if (wanted && contentTypes != null) {
-                    // 同名两份：不同的软件读到的不是同一份
-                    return Optional.empty();
-                }
-                ByteArrayOutputStream out = wanted ? new ByteArrayOutputStream() : null;
-                for (int n = zip.read(buf); n >= 0; n = zip.read(buf)) {
-                    inflated += n;
-                    if (inflated > MAX_INFLATED) {
-                        return Optional.empty();
-                    }
-                    if (out != null) {
-                        if (out.size() + n > MAX_CONTENT_TYPES) {
-                            return Optional.empty();
-                        }
-                        out.write(buf, 0, n);
-                    }
-                }
-                if (out != null) {
-                    contentTypes = out.toByteArray();
-                }
-            }
-        } catch (IOException | IllegalArgumentException ex) {
-            // 损坏的 zip；条目名不是合法编码时 ZipInputStream 抛 IllegalArgumentException
+        OfficeZip.Content zip;
+        try {
+            zip = OfficeZip.read(b, CONTENT_TYPES, MAX_CONTENT_TYPES, MAX_ENTRIES, MAX_INFLATED);
+        } catch (OfficeZip.InvalidZipException e) {
             return Optional.empty();
         }
-        return contentTypes == null ? Optional.empty() : mainType(contentTypes);
+        boolean macro =
+                zip.names().stream().anyMatch(n -> n.toLowerCase(Locale.ROOT).endsWith("vbaproject.bin"));
+        return macro || zip.wanted() == null ? Optional.empty() : mainType(zip.wanted());
     }
 
     /** 不解析 XML（没有外部实体问题），只取 ContentType 属性值。 */

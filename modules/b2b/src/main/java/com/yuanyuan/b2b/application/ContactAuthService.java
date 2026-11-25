@@ -44,10 +44,12 @@ class ContactAuthService implements ContactAuthApi {
         }
         String hash = secrets.contactTokenHash(raw);
         LocalDateTime now = tokens.now();
+        // 加锁顺序：联系人 → 令牌（与签发、匿名化一致）
+        long contactId = repo.contactOfToken(hash).orElseThrow(() -> new BizException(B2bError.B2B_LINK_INVALID));
+        repo.lock(contactId).orElseThrow(() -> new BizException(B2bError.B2B_LINK_INVALID));
         if (repo.consumeToken(hash, now) == 0) {
             throw new BizException(B2bError.B2B_LINK_INVALID);
         }
-        long contactId = repo.contactOfToken(hash).orElseThrow(() -> new BizException(B2bError.B2B_LINK_INVALID));
         // 已匿名化的 0 行：抛出，令牌的消费随之回滚，链接照样不能用
         if (repo.verify(contactId, now) == 0) {
             throw new BizException(B2bError.B2B_LINK_INVALID);
