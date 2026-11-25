@@ -10,7 +10,7 @@
 # 环境变量：
 #   SITE_DIR       站点仓库，缺省 ~/works/voyageseek-wt/step2
 #   SITE_PORT      缺省 8788（后端的 B2B_ALLOWED_ORIGINS 要含 http://localhost:8788）
-#   FWD_PORT       转发端口，缺省 18080（只绑 127.0.0.1）
+#   FWD_PORT       转发端口，缺省 18181（只绑 127.0.0.1）；起之前若宿主机该端口已有进程监听就报错退出（别的应用占了端口时，请求会打到它）
 #   SHOP_WEB       dev 后端容器，缺省 shop-web-1（只读 docker inspect，不动它）
 #   SECRETS_FILE   缺省 ~/.config/yuanyuan/dev.secrets（读 B2B_EDGE_KEYS，取第一把；不打印）
 #   STATE_DIR      缺省 ~/.cache/shop-b2b/local-site（pid、日志、临时项目目录）
@@ -18,7 +18,7 @@ set -euo pipefail
 
 SITE_DIR="${SITE_DIR:-$HOME/works/voyageseek-wt/step2}"
 SITE_PORT="${SITE_PORT:-8788}"
-FWD_PORT="${FWD_PORT:-18080}"
+FWD_PORT="${FWD_PORT:-18181}"
 SHOP_WEB="${SHOP_WEB:-shop-web-1}"
 SECRETS_FILE="${SECRETS_FILE:-$HOME/.config/yuanyuan/dev.secrets}"
 STATE_DIR="${STATE_DIR:-$HOME/.cache/shop-b2b/local-site}"
@@ -29,7 +29,11 @@ fwd_running() { docker ps --format '{{.Names}}' | grep -qx "$FWD_NAME"; }
 
 fwd_start() {
   if fwd_running; then echo "转发容器 $FWD_NAME 已在运行"; return 0; fi
-  local net svc
+  local net svc holder
+  holder="$(lsof -nP -iTCP:"${FWD_PORT}" -sTCP:LISTEN -t 2>/dev/null | head -n1 || true)"
+  if [ -n "$holder" ]; then
+    echo "宿主机端口 ${FWD_PORT} 已有进程 ${holder} 在监听（不是本脚本的转发容器）：换一个 FWD_PORT 再试" >&2; exit 1
+  fi
   net="$(docker inspect "$SHOP_WEB" --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' | awk '{print $1}')"
   [ -n "$net" ] || { echo "查不到 $SHOP_WEB 的 compose 网络（dev 在跑吗？）" >&2; exit 1; }
   svc="$(docker inspect "$SHOP_WEB" --format '{{index .Config.Labels "com.docker.compose.service"}}')"

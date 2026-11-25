@@ -75,3 +75,33 @@ wrangler 与转发容器已停（`run_local_site.sh stop`）；`chat.enabled`、
 
 - 步 3：[`../b2b-step3/run-2.md`](../b2b-step3/run-2.md)，20 / 20（运行号 3f94db）。
 - 步 2：[`../b2b-step2/run-2.md`](../b2b-step2/run-2.md)，16 / 16（运行号 29b19c）；这是步 2 的第二轮：上次因 dev 询盘限额没跑成，这次给模拟买家换了来源 IP 才跑通（`Ctx.buyer()` 的改动，见上）。
+
+---
+
+## 波 E 后复跑（2026-11-25，dev `5e0729f`，站点 `eed7915`）
+
+本轮脚本：`step2` 16 / 16（[`../b2b-step2/run-3.md`](../b2b-step2/run-3.md)）、`step3` 20 / 20（[`../b2b-step3/run-3.md`](../b2b-step3/run-3.md)）、`step4` 21 / 21（20 通过 + `ai_review` SKIPPED，[`run-2.md`](run-2.md)）、新增 `companies` 12 / 12（[`companies-run-1.md`](companies-run-1.md)）；走查（`--ai`，[`chat-walk-2.json`](chat-walk-2.json)）4 种组合 + 后台全过，问题 0 条、控制台 / 页面 / 请求问题 0 条（预期项 8 条，同上两类）。
+
+**`companies`（后台采购商，`b2b_flows.py companies`）**：买家 A（邮箱已验证）、买家 B，A 再匿名交一条姓名 / 电话不同的询盘；商机分给 sales1、sales2。
+- 列表：主管按公司名查到 1 家（联系人 1、商机 2），无明文；sales1 看得到、sales2 看不到别人的公司；`mine=true` 正常。
+- 详情：联系人已验证，姓名邮箱掩码，两条询盘，差异 `contactName`、`phone`；sales2 看详情 404；sales1 可编辑、可采纳。
+- 改公司：名称 / 市场 / 网站 / 规模备注成功，旧版本再存冲突，ftp 与带账号网址被拒，sales2 改 404。
+- 更正联系人：姓名、电话、语言（要 `b2b:contact` 与理由；明文姓名已是新的），不填理由 400，sales2 404。
+- 采纳差异：姓名采纳后明文变成询盘里的、从差异里去掉（电话差异还在）；别人采纳被拒、不填理由 400。
+- 更正邮箱：无 lead 权限和别的业务员被拒、不填理由 400、改成别人的邮箱 409 `B2B_EMAIL_TAKEN`；成功后旧会话立即 401（新邮箱验证后仍 401），旧邮箱收到通知（不含新地址），新邮箱收到验证信，验证后能登录并看到历史询盘，联系人先回未验证；旧邮箱再要登录链接不发信。**邮件按联系人语言发**：脚本先把语言更正成 zh，所以两封信是中文标题（脚本已同时接受中英文标题）。
+- 审计：`b2b:company:update`、`b2b:contact:update` / `email` / `adopt` 都有，没有姓名、邮箱、公司名明文。
+
+**走查新增**：AI 状态下的“留下联系方式”链接（站点 `eed7915`）——回答之后链接出现，点开联系卡，截图 `chat-ai-*-4a-leave-contact.jpg`；随后“暂不填写 → 清除此设备上的对话 → 再问价”，四个组合（含两个 390）问价后联系卡都弹出并提交成功，补齐了 `chat-ai-{en,zh}-m-4-pricing-card.jpg`。**上一轮“390 问价没弹联系卡”的现象这样做就不再出现**，印证是重发 / 同一会话里的状态把卡片顶掉了（站点那边的细节我没查）。后台采购商页：列表与详情 1280（`ai-admin-8-companies.jpg`、`ai-admin-9-company-detail.jpg`）与 390（`ai-admin-10-…`、`ai-admin-11-…`）。报表页、坐席台（总结卡、译文视图）、知识库页水位、商机时间线总结与上一轮一致，没有回归；坐席台在 390 宽度打开会话这次没有再出现 SSE 500（波 E 修了 SSE，本轮没复现，没有再单独验）。
+
+**记录（只记录）**
+1. 采购商页在 390 宽度版式拥挤：详情页公司名被截成“W…”、联系人 / 商机 / 询盘三张表被截断（`ai-admin-11-company-detail-390.jpg`），与后台其它页的 390 问题同源。
+2. 采购商详情里联系人“姓名”和“邮箱”是掩码，明文要到商机里“查看联系方式”（页面有说明）；公司页没有直接入口，设计如此。
+3. 站点 `/config` 反映开关会晚几秒：前一个脚本刚把 `chat.ai` 关回去，下一个脚本 3 秒内读到 `aiEnabled` 仍是 true（`step3` 的 `config` 用例因此失败过一次，现在等它变成 false 再断言）。
+4. mock 偶发失败这一轮 `step4` 重试 1 次，走查重试 3 次（`aiRetries`），其余同上一轮；总结 22 秒出第一版。
+
+**环境与脚本改动**
+- 本机 127.0.0.1:18080 被另一个 Spring 应用占着，转发容器的映射读到的是它（这是上一次一度全部 404 的原因，不是边缘密钥也不是产品）。`run_local_site.sh` 的转发端口改为缺省 18181（`FWD_PORT`），起转发前宿主机该端口已有进程监听就报错退出；`.dev.vars` 的 `API_ORIGIN` 跟 `FWD_PORT`；`b2b_flows.py` 的 `--fwd-url` 缺省也跟 `FWD_PORT`。
+- 管理员会话在脚本之间共用（`~/.cache/shop-b2b/admin-session.json`，权限 600，只存 Cookie，失效才重新登录；`b2b_flows.py` 与 `chat_walk.mjs` 共用）：同邮箱登录 15 分钟 10 次，多轮不共用会撞限流（这次的多轮运行只登录一次）。
+- 其余：`step3` 的 `config` 用例等 `aiEnabled` 变 false；`companies` 的邮件标题兼容中英文。
+
+**收尾**：wrangler 与转发容器已停；`chat.enabled`、`b2b.inquiry`、`b2b.account`、`chat.ai`、`chat.translate` 为关，`agent.ai` 保持开，`agent.suggest-only` 保持关，`chat.ai.session-turns` 为 40；`demo-b2b-*` 演示员工全部停用；坐席台五个队列全为 0；shop 容器与风控配置未动。截图目录约 1.2 MB。

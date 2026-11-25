@@ -27,7 +27,7 @@ step2（询盘、账户、商机、报价）：
 
 step3（人工聊天；chat.ai 保持关，AI 在步 4）：
    同样经站点同源接口。模拟访客用文档保留网段 203.0.113.x 作来源 IP（带 CF-Connecting-IP 经站点 Function；ip_probe 判定站点没转时改走
-   转发容器 127.0.0.1:18080，带边缘密钥与 X-Edge-Client-IP，密钥只在进程内）。坐席是临时演示员工（后台线程每 30 秒心跳），结束时下线并停用。
+   转发容器 127.0.0.1:18181（FWD_PORT），带边缘密钥与 X-Edge-Client-IP，密钥只在进程内）。坐席是临时演示员工（后台线程每 30 秒心跳），结束时下线并停用。
    preflight / flags（chat.enabled、b2b.inquiry、b2b.account 打开，结束恢复；chat.ai 必须是关的）/ config / ip_probe / staff / hours（接待时间）/
    message_only（无坐席 → MESSAGE_ONLY，员工待办与邮件）/ contact_card（卡片 → 商机，待跟进清除）/ login_bind（登录绑定、登出、旧凭证）/
    inquiry_join（表单询盘并入同会话商机、商机详情看原始对话、CHAT 时间线、非负责人 404）/ agents_online / live（排队 → 接起 → 双向 SSE 收发与延迟、
@@ -442,6 +442,34 @@ API = "/api/b2b/v1"
 
 # ------------------------------------------------------------------ 后台
 
+ADMIN_SESSION_FILE = Path(os.environ.get("B2B_ADMIN_SESSION") or Path.home() / ".cache" / "shop-b2b" / "admin-session.json")
+
+
+def save_admin_cookies(s: "AdminSession") -> None:
+    try:
+        ADMIN_SESSION_FILE.parent.mkdir(parents=True, exist_ok=True)
+        data = json.dumps({"base": s.base, "cookies": [{"name": c.name, "value": c.value} for c in s.a.jar]})
+        fd = os.open(ADMIN_SESSION_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(data)
+    except OSError:
+        pass
+
+
+def load_admin_cookies(s: "AdminSession", base: str) -> bool:
+    import http.cookiejar
+    try:
+        data = json.loads(ADMIN_SESSION_FILE.read_text())
+    except (OSError, ValueError):
+        return False
+    if data.get("base") != base.rstrip("/") or not data.get("cookies"):
+        return False
+    host = http.cookiejar.eff_request_host(urllib.request.Request(base))[1]
+    for c in data["cookies"]:
+        s.a.jar.set_cookie(http.cookiejar.Cookie(0, c["name"], c["value"], None, False, host, False, False, "/", True, False, None, True, None, None, {}))
+    return True
+
+
 class AdminSession:
     """一个后台登录（复用步 1 的 Admin：Cookie、XSRF）；JSON 与二进制两种取法。"""
 
@@ -725,12 +753,21 @@ class Ctx:
         return email, password, secret
 
     def admin(self) -> AdminSession:
+        """管理员会话：多个脚本 / 多轮之间共用（~/.cache/shop-b2b/admin-session.json，权限 600，只存 Cookie）；失效才重新登录。
+        管理员登录同邮箱 15 分钟 10 次，一口气跑多轮时不共用会撞限流。"""
         if self._admin is None:
-            email, password, secret = self.credentials()
             s = AdminSession(self.admin_url)
+            if load_admin_cookies(s, self.admin_url):
+                st, _ = s.a.request("GET", "/api/admin/v1/session", check=False)
+                if st == 200:
+                    self._admin = s
+                    return s
+                s = AdminSession(self.admin_url)
+            email, password, secret = self.credentials()
             st, r = _imp.post_login(s.a, email, password, self.env.get("B2B_DEMO_TOTP"), secret)
             if not 200 <= st < 300 or (r or {}).get("status") == "MFA_ENROLL_REQUIRED":
                 raise StepFail(f"管理员登录失败：{st} {(r or {}).get('code') or (r or {}).get('status') or ''}".strip())
+            save_admin_cookies(s)
             self._admin = s
         return self._admin
 
@@ -1688,7 +1725,8 @@ def s3_flags(c: Ctx) -> str:
 
 def s3_config(c: Ctx) -> str:
     b = c.buyer()
-    cfg = c.config(b)
+    # 站点 /config 会晚几秒反映开关（前一个脚本刚把 chat.ai 关回去时尤其明显）：等 aiEnabled 变 false，最多 40 秒
+    cfg = poll(lambda: (lambda x: x if x.get("aiEnabled") is False else None)(c.config(b)), 40, "/config 的 aiEnabled 变 false（chat.ai 关着）", interval=2) if c.config(b).get("aiEnabled") else c.config(b)
     expect(cfg["chatEnabled"] is True, "chatEnabled 应为 true")
     expect(cfg["aiEnabled"] is False, "chat.ai 关着，aiEnabled 应为 false")
     expect(cfg["humanOnline"] is False, "没有坐席在线，humanOnline 应为 false")
@@ -2843,6 +2881,18 @@ def co_reveal(c: Ctx, who: AdminSession, opp: str, reason: str) -> dict:
     return r.json
 
 
+def mail_any(c: Ctx, to: str, parts: tuple[str, ...]) -> dict:
+    """等收件人收到主题含 parts 任一个的邮件（邮件语言随联系人语言）。"""
+    t0 = now()
+    while True:
+        for m in mp_messages(c.mailpit, to):
+            if any(p.lower() in (m.get("Subject") or "").lower() for p in parts):
+                return mp_json(c.mailpit, f"/api/v1/message/{m['ID']}")
+        if now() - t0 >= c.args.mail_timeout:
+            raise StepFail(f"{c.args.mail_timeout:g}s 内 {to} 没有收到主题含 {parts} 的邮件")
+        sleep(2)
+
+
 def cs_setup(c: Ctx) -> str:
     """两个买家（公司 A、B）；A 点了确认链接（邮箱已验证）；A 再匿名交一条姓名与电话不同的询盘（产生差异）；A 的商机给 sales1，B 的给 sales2。"""
     st = c.need("staff")
@@ -2999,9 +3049,10 @@ def cs_email_correct(c: Ctx) -> str:
     # 旧会话失效
     expect_status(ba.get(f"{API}/me"), 401, "更正后旧会话")
     # 旧邮箱收到通知（不含新地址），新邮箱收到验证信
-    old_mail = c.mail(a["email"], "was changed")
+    # 联系人语言已更正成 zh，邮件按联系人语言发：中文标题“已更正”“请验证”（英文是 was changed / verify your email）
+    old_mail = mail_any(c, a["email"], ("已更正", "was changed"))
     expect(new_email not in (old_mail.get("Text") or ""), "给旧地址的通知不该含新地址")
-    new_mail = c.mail(new_email, "verify your email")
+    new_mail = mail_any(c, new_email, ("请验证", "verify your email"))
     token = link_token(new_mail["Text"])
     d2 = co_detail(c, lead, co["company_id"])
     expect(next(x for x in d2["contacts"] if x["contactId"] == ct["contactId"])["verified"] is False, "更正后联系人应回到未验证")
@@ -3110,7 +3161,7 @@ def add_common(p: argparse.ArgumentParser) -> None:
     p.add_argument("--mail-timeout", type=float, default=90.0, help="等邮件的最长秒数")
     p.add_argument("--flag-wait", type=float, default=60.0, help="等开关在站点 /config 生效的最长秒数")
     p.add_argument("--cooldown-check", type=float, default=6.0, help="核对“不发信”前等待的秒数")
-    p.add_argument("--fwd-url", default="http://127.0.0.1:18080", help="转发容器地址（step3 的 ip_probe 判定站点不转发来源 IP 时直连用）")
+    p.add_argument("--fwd-url", default=f"http://127.0.0.1:{os.environ.get('FWD_PORT') or 18181}", help="转发容器地址（step3 的 ip_probe 判定站点不转发来源 IP 时直连用）")
     p.add_argument("--no-fake-ip", action="store_true", help="step2：不给模拟买家换来源 IP（缺省每个买家一个 203.0.113.x）")
     p.add_argument("--no-backend-down", action="store_true", help="跳过断后端一步")
     p.add_argument("--local-site-script", default=str(REPO / "scripts" / "b2b" / "run_local_site.sh"),

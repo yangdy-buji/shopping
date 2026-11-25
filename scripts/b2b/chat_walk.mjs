@@ -97,11 +97,28 @@ async function apiLogin(browser, email, password, totpSecret, { enroll = false }
     let json = null; try { json = await r.json(); } catch { /* 没有正文 */ }
     return { status: r.status(), json };
   };
+  // 主管理员会话与 b2b_flows.py 共用（~/.cache/shop-b2b/admin-session.json）：同邮箱登录 15 分钟 10 次，多轮不共用会撞限流
+  const sessionFile = process.env.B2B_ADMIN_SESSION || path.join(os.homedir(), '.cache/shop-b2b/admin-session.json');
+  if (!enroll) {
+    try {
+      const saved = JSON.parse(fs.readFileSync(sessionFile, 'utf8'));
+      if (saved.base === ADMIN && saved.cookies?.length) {
+        await ctx.addCookies(saved.cookies.map((c) => ({ name: c.name, value: c.value, url: ADMIN })));
+        const chk = await ctx.request.get(`${ADMIN}/api/admin/v1/session`, { failOnStatusCode: false });
+        if (chk.status() === 200) return { ctx, call };
+        await ctx.clearCookies();
+      }
+    } catch { /* 没有或坏了：重新登录 */ }
+  }
   await ctx.request.get(`${ADMIN}/api/admin/v1/session`);
   if (!enroll) {
     let r = await call('POST', '/api/admin/v1/auth/login', { email, password, totp: totp(totpSecret) });
     if (r.status === 401) { await sleep(31000); r = await call('POST', '/api/admin/v1/auth/login', { email, password, totp: totp(totpSecret) }); }
     if (r.status >= 300) throw new Error(`后台登录 ${r.status} ${r.json?.code || ''}`);
+    try {
+      fs.mkdirSync(path.dirname(sessionFile), { recursive: true });
+      fs.writeFileSync(sessionFile, JSON.stringify({ base: ADMIN, cookies: (await ctx.cookies(ADMIN)).map((c) => ({ name: c.name, value: c.value })) }), { mode: 0o600 });
+    } catch { /* 存不了就算了 */ }
   } else {
     const first = await call('POST', '/api/admin/v1/auth/login', { email, password });
     if (first.json?.status !== 'MFA_ENROLL_REQUIRED') throw new Error(`演示坐席首次登录：${first.status} ${first.json?.code || first.json?.status}`);
