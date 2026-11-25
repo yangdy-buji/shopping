@@ -100,7 +100,7 @@ export const MENU: MenuNode[] = [
     children: [
       { key: "b2b-opportunities", label: t("商机"), path: "/b2b/opportunities", permission: "b2b:opportunity|b2b:opportunity-lead" },
       // 采购商（波 E）：与商机同口径，业务员只看自己可见商机涉及的公司
-      { key: "b2b-companies", label: t("采购商"), path: "/b2b/companies", permission: "b2b:opportunity|b2b:opportunity-lead" },
+      { key: "b2b-company", label: t("采购商"), path: "/b2b/companies", permission: "b2b:opportunity|b2b:opportunity-lead" },
       { key: "b2b-listings", label: t("展示商品"), path: "/b2b/listings", permission: "b2b:listing" },
       { key: "b2b-category", label: t("展示类目"), path: "/b2b/categories", permission: "b2b:listing" },
       { key: "b2b-kb", label: t("知识库"), path: "/b2b/kb", permission: "b2b:listing|b2b:kb" },
