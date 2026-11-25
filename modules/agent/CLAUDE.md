@@ -117,3 +117,11 @@ N1：单测 `PiiGuardTest`、`PromptTemplateTest`、`JsonSubsetSchemaTest`、`Ai
 - **收件人**：sys_config `agent.daily-digest.recipients`（员工 id，逗号分隔）优先；为空时取本地角色权限含 `agent:inbox` 或 `*` 的 ACTIVE 员工（应急账号除外，经 user `AdminAccountApi`）。**PASSPORT 模式下本地角色表冻结，必须配置名单。**
 - 迁移：V202612229393（`agt_prompt` 登记 daily-digest v1）、V202612229394（notification 模板 8920）、V202612229395（开关与参数，均默认关）。
 - 测试：单测 `ToolOutputRedactorTest`、`DigestNumbersTest`；app `AgentReadToolsIntegrationTest`、`DailyDigestIntegrationTest`（Mailpit）、`AgentReadToolArchitectureTest`；测试入口 `AgentTestAccess.runDailyDigest`。
+
+## 对话历史与个人信息模式（B2B 贸易站，b2b-#21）
+规格：`docs/design/01-总纲/22-B2B 贸易站（VoyageSeek）.md`；计划 `docs/plans/b2b-steps2-4.md` Task 3。
+- `AiCallCommand` 增加 `history: List<AiTurn>`（`AiTurn(Role USER|ASSISTANT, text)`，缺省空，首条必须 USER，构造即校验）、`piiMode: PiiMode`（缺省 `STRICT`）、`publicVariables: Set<String>`（缺省空）；旧构造器全部保留，旧调用行为不变。
+- 历史放在变量渲染出的末条 user 消息**之前**，不回放 thinking。输入哈希与预算预检都算进历史：无历史时哈希与原来逐字相同；有历史时哈希文本 = 原全文 + `\n=== history ===` + 每轮一行 `USER:<字数>:<正文>` / `ASSISTANT:<字数>:<正文>`（长度前缀防轮次边界混淆）。`submitBatch` 的 `AiBatchCommand` 没有这三个入参，批量一律 STRICT、不带历史（结构上拒绝，不做忽略）。
+- `PiiMode.CONVERSATION`：只查邮箱、电话、卡号（变量名与值两条路都只认这三类）；电话只认带国际区号（+ 开头，8–15 位数字）或带分隔格式的美国号码，连续纯数字（HS 编码 4202921500、数量）不算，不查街道 / PO Box 与变量名姓名、地址规则（「500 totes to place an order」会被街道规则误拦）。历史每轮按同一模式查，命中报 `AGT_PII_IN_PROMPT`，details.variable 为 `history.<序号>`。`publicVariables` 里的变量不查。
+- 登记名单 `domain.ConversationSkill`：`B2B_CHAT_REPLY(b2b-chat-reply, 角色 b2b-chat, STANDARD, 公开变量 catalog / kb)`、`B2B_CHAT_SUMMARY`、`CHAT_TRANSLATE(LIGHT)`（后两者无公开变量）。网关 `complete` 运行时核对：`piiMode != STRICT` 或 `publicVariables` 非空而技能 + 角色不在名单、或声明了名单外的公开变量 → `AGT_PII_MODE_NOT_ALLOWED`（不调模型、不记审计，是编码错误）。登记的聊天技能 `modelTier` 必须等于枚举的 tier，不符抛 IllegalArgumentException（编码错误，不借用 PII 错误码）。`AiTurn` 拒空白文本。不进 `AgentSkill`（那个枚举每个技能要对应动作；偏离设计写法，护栏等价）。
+- 新技能的提示词、输出校验与评测样例在站点任务里加（`b2b-chat-reply` 等的提示词文件不在本任务）。claude-mock（`deploy/docker/claude-mock`）按系统提示标记 `B2B chat assistant for VoyageSeek` / `B2B chat summarizer` / `B2B chat translator` 给可预测的合法输出（提示词须含对应标记）。

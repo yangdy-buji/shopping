@@ -116,6 +116,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>b2b</artifactId>
     </dependency>
+    <!-- B2B 步 3：在线聊天（步 2 只有骨架） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>chat</artifactId>
+    </dependency>
     <!-- 平台 SPI S3：供应链核心（供应商与连接、货源与绑定、采购单、收件箱、对账、异常工单） -->
     <dependency>
       <groupId>com.yuanyuan</groupId>
@@ -156,6 +161,11 @@
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>web-hook</artifactId>
+    </dependency>
+    <!-- B2B 贸易站买家接口 /api/b2b/v1（设计 22-B2B 贸易站 §8） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>web-b2b</artifactId>
     </dependency>
 
     <!-- 框架 -->

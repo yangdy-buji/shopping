@@ -13,6 +13,8 @@ import java.util.Objects;
  * @param htmlBody HTML 正文，可为空；供应商不支持 HTML 时只发纯文本
  * @param headers 附加邮件头（如 List-Unsubscribe，RFC 8058）；不支持的渠道忽略
  * @param promotional 营销类（通知与统计 §3：事务类与营销类分开发送，邮件供应商可用单独的发件人 / 子域）
+ * @param bizIdentity 业务身份编码（如 {@code self.voyageseek.2b}，b2b-#20）：决定用哪个连接（SMTP 账号与发件人）；为空用站点身份
+ *     {@code shop.biz.site-identity}。不叫 bizCode：带 bizCode 的 api record 只能有规范构造器（BizCodeConstructorGuardTest），这里要保留旧构造器
  */
 public record OutboundMessage(
         MessageChannel channel,
@@ -21,13 +23,27 @@ public record OutboundMessage(
         String textBody,
         String htmlBody,
         Map<String, String> headers,
-        boolean promotional) {
+        boolean promotional,
+        String bizIdentity) {
 
     public OutboundMessage {
         Objects.requireNonNull(channel, "channel");
         Objects.requireNonNull(to, "to");
         Objects.requireNonNull(textBody, "textBody");
         headers = headers == null ? Map.of() : Map.copyOf(headers);
+        bizIdentity = bizIdentity == null || bizIdentity.isBlank() ? null : bizIdentity.trim();
+    }
+
+    /** 站点身份（零售）。 */
+    public OutboundMessage(
+            MessageChannel channel,
+            String to,
+            String subject,
+            String textBody,
+            String htmlBody,
+            Map<String, String> headers,
+            boolean promotional) {
+        this(channel, to, subject, textBody, htmlBody, headers, promotional, null);
     }
 
     public OutboundMessage(MessageChannel channel, String to, String subject, String textBody, String htmlBody) {

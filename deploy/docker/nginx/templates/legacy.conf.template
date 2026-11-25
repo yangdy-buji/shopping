@@ -7,6 +7,7 @@
 server {
     listen 8000;
     client_max_body_size 10m;
+    proxy_read_timeout 30s;
     set $web       web:8080;
     set $web_mgmt  web:8081;
     set $buyer_web buyer-web:${BUYER_WEB_PORT};
@@ -15,6 +16,8 @@ server {
     add_header Referrer-Policy strict-origin-when-cross-origin always;
 
     location /api/internal/ { return 404; }
+    # B2B 官网接口只在 b2b-api 主机（domains.conf.template）；旧端口不放，也不转发边缘头（proxy.inc 清空）
+    location /api/b2b/ { return 404; }
     location /api/buyer/ { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
     # 防洪两个桶（平台 SPI C2；gateway.conf.template）：超限返回 JSON 429 / 稍后重试页，带 Retry-After
     location ~ ^/api/buyer/v1/(catalog|product-families|offers|site|promotions)(/|$) { ${GW_BROWSE_LIMIT} error_page 429 = @shop_busy_json; proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
@@ -24,7 +27,7 @@ server {
     location ~ ^/(cart|checkout|pay|orders)(/|$) { ${GW_TRADE_LIMIT} error_page 429 = @shop_busy_page; proxy_pass http://$buyer_web; include /etc/nginx/conf.d/proxy.inc; }
 ${GW_BUSY_LOCATIONS}
     # 部署冒烟与外部拨测：后端就绪探针（只暴露 readiness，不暴露其他 actuator 端点）
-    location = /healthz  { proxy_pass http://$web_mgmt/actuator/health/readiness; }
+    location = /healthz  { include /etc/nginx/conf.d/edge-clean.inc; proxy_pass http://$web_mgmt/actuator/health/readiness; }
     location /open/      { ${GW_OPEN_LIMIT} proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
     location /webhooks/  { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
     # 短链跳转（平台 SPI C1）：域名方式下是 go.{base}/{短码}，网关改写为后端 /go/{短码}；旧端口直接暴露后端路径 /go/，供 dev / staging 验证。
@@ -44,12 +47,15 @@ ${GW_BUSY_LOCATIONS}
 server {
     listen 8001;
     client_max_body_size 10m;
+    proxy_read_timeout 30s;
     set $web       web:8080;
     set $admin_web admin-web:${ADMIN_WEB_PORT};
     add_header Strict-Transport-Security "max-age=31536000" always;
     add_header X-Content-Type-Options nosniff always;
     add_header X-Frame-Options DENY always;
 
+    location /api/b2b/ { return 404; }
     location /api/admin/ { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; }
+    location ~ ^/api/admin/v1/chat/sessions/[^/]+/events$ { proxy_pass http://$web; include /etc/nginx/conf.d/proxy.inc; proxy_buffering off; proxy_cache off; proxy_read_timeout 900s; }
     location /           { proxy_pass http://$admin_web; include /etc/nginx/conf.d/proxy.inc; }
 }

@@ -74,3 +74,9 @@
 - `log.BizCodeMdcInterceptor` + `CommonConfiguration.moduleListenerBizCodeMdcAdvisor`：所有 `@ApplicationModuleListener` 按参数里第一个带非空身份的 `BizCoded` 事件写 MDC（order +50，在锁重试之外）
 - 测试 `log/BizCodeMdcInterceptorTest`；`pii/PiiLogValueMaskerTest#bizCodeInMdcIsWrittenUnmasked`
 - `CsrfFilter.TOUCHPOINTS`（/api/buyer/v1/analytics/touchpoints 不校验 CSRF：买家站服务端转发、不带会话；平台 SPI K1，变更 platform-spi #405）
+
+## B2B 步 2（设计 22-B2B 贸易站 §5.1、§8）
+- `SessionPrincipal.B2B_CONTACT` / `isB2bContact()`、`Auth.b2bContact` / `b2bContactOptional`、注解 `@B2bContactOnly`（AccessInterceptor 在 /api/b2b/ 校验）；会话 Cookie `SHOP_B2B_SID` 在 app 的 SessionConfiguration
+- `CsrfFilter` 覆盖 `/api/b2b/`，没有豁免；写请求另校验 Origin 在 `shop.b2b.allowed-origins`（空列表只在 `shop.env` 为 local / test / dev 时跳过，其余拒绝写并启动 WARN；测试 `B2bOriginWiringTest`）
+- `I18nConfiguration`：`/api/b2b/**` 按 `shop.i18n.b2b-locales`（默认 en-US、zh-CN，`languageResolver` 按语言匹配）；区域判断改用 `RequestPaths`
+- `web.IpLiterals.canonical`：只认 IP 字面量、不触发 DNS，返回规范写法（web-b2b 取来源 IP 用）

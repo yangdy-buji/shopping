@@ -14,8 +14,8 @@ import org.springframework.session.web.http.HttpSessionIdResolver;
 
 /**
  * 服务端会话（Spring Session + Redis，indexed 仓库按主体名建索引；API 与鉴权规范 §7、§8）。
- * 买家与员工用不同的 Cookie：/api/admin 读写 SHOP_ADMIN_SID，其余读写 SHOP_SID。两者都是 HttpOnly、SameSite=Lax，
- * 生产 Secure；生产中两站在不同域名，Cookie 本就隔离，名称区分保证同机本地开发时互不覆盖。
+ * 买家、员工与 B2B 采购商用不同的 Cookie：/api/admin 读写 SHOP_ADMIN_SID，/api/b2b 读写 SHOP_B2B_SID，其余读写 SHOP_SID。都是 host-only、HttpOnly、SameSite=Lax，
+ * 生产 Secure；生产中各站在不同域名，Cookie 本就隔离，名称区分保证同机本地开发时互不覆盖。
  */
 @Configuration(proxyBeanMethods = false)
 @Profile("web")
@@ -23,14 +23,21 @@ public class SessionConfiguration {
 
     static final String BUYER_COOKIE = "SHOP_SID";
     static final String ADMIN_COOKIE = "SHOP_ADMIN_SID";
+    /** B2B 贸易站采购商（设计 22-B2B 贸易站 §5.1）。 */
+    static final String B2B_COOKIE = "SHOP_B2B_SID";
 
     @Bean
     HttpSessionIdResolver httpSessionIdResolver(@Value("${shop.security.secure-cookies:true}") boolean secure) {
         CookieHttpSessionIdResolver buyer = resolver(BUYER_COOKIE, secure);
         CookieHttpSessionIdResolver admin = resolver(ADMIN_COOKIE, secure);
+        CookieHttpSessionIdResolver b2b = resolver(B2B_COOKIE, secure);
         return new HttpSessionIdResolver() {
             private HttpSessionIdResolver pick(HttpServletRequest request) {
-                return cookieFor(request).equals(ADMIN_COOKIE) ? admin : buyer;
+                return switch (cookieFor(request)) {
+                    case ADMIN_COOKIE -> admin;
+                    case B2B_COOKIE -> b2b;
+                    default -> buyer;
+                };
             }
 
             @Override
@@ -55,12 +62,17 @@ public class SessionConfiguration {
      * {@code /api;x/admin/…}、{@code /api/%61dmin/…} 会被 Spring MVC 路由到管理后台控制器，却读写买家 Cookie（与 AccessInterceptor 区域判断不一致）。
      */
     static String cookieFor(HttpServletRequest request) {
-        return RequestPaths.of(request).startsWith("/api/admin/") ? ADMIN_COOKIE : BUYER_COOKIE;
+        String path = RequestPaths.of(request);
+        if (path.startsWith("/api/admin/")) {
+            return ADMIN_COOKIE;
+        }
+        return path.startsWith("/api/b2b/") ? B2B_COOKIE : BUYER_COOKIE;
     }
 
     private static CookieHttpSessionIdResolver resolver(String name, boolean secure) {
         DefaultCookieSerializer s = new DefaultCookieSerializer();
         s.setCookieName(name);
+        // 三个 Cookie 的 Path 都是 /，隔离靠“按请求路径选名字”与会话里的身份类型（AccessInterceptor、Auth），不靠 Path
         s.setCookiePath("/");
         s.setUseHttpOnlyCookie(true);
         s.setSameSite("Lax");

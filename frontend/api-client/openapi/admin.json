@@ -16668,7 +16668,8 @@
                 "CONFIRM_PAYMENT",
                 "ORDER_ADDRESS_CHANGE",
                 "CLAIM_COUPON",
-                "REDEEM_CODE"
+                "REDEEM_CODE",
+                "B2B_INQUIRY"
               ]
             }
           },
@@ -38248,7 +38249,8 @@
               "CONFIRM_PAYMENT",
               "ORDER_ADDRESS_CHANGE",
               "CLAIM_COUPON",
-              "REDEEM_CODE"
+              "REDEEM_CODE",
+              "B2B_INQUIRY"
             ]
           },
           "score": {

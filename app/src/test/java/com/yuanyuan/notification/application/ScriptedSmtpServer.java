@@ -8,7 +8,10 @@ import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -24,6 +27,8 @@ final class ScriptedSmtpServer {
     volatile int dataEnd = 250;
     /** 服务器接受的邮件数。 */
     final AtomicInteger accepted = new AtomicInteger();
+    /** 被接受邮件的原始内容（头与正文，逐行）。 */
+    final List<List<String>> messages = new CopyOnWriteArrayList<>();
 
     private volatile ServerSocket server;
 
@@ -78,10 +83,12 @@ final class ScriptedSmtpServer {
                     reply(out, rcptTo);
                 } else if (cmd.startsWith("DATA")) {
                     reply(out, 354);
+                    List<String> data = new ArrayList<>();
                     while ((line = in.readLine()) != null && !".".equals(line)) {
-                        // 丢弃正文
+                        data.add(line);
                     }
                     if (dataEnd < 300) {
+                        messages.add(data);
                         accepted.incrementAndGet();
                     }
                     reply(out, dataEnd);

@@ -8,8 +8,8 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 
 const base = process.env.OPENAPI_URL ?? "http://localhost:8080/v3/api-docs";
 const groups = ["buyer", "admin"];
-// open（开放接口）是对外契约：只提交 JSON 供契约比对，前端不生成类型
-const contractOnly = ["open"];
+// open（开放接口）与 b2b（B2B 贸易站，站点在另一个仓库）是对外契约：只提交 JSON 供契约比对，前端不生成类型
+const contractOnly = ["open", "b2b"];
 mkdirSync("openapi", { recursive: true });
 const fromFiles = process.argv.includes("--from-files");
 for (const group of groups) {

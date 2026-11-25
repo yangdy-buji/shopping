@@ -6,6 +6,7 @@ import com.yuanyuan.channel.messaging.api.ChannelTemporaryException;
 import com.yuanyuan.channel.messaging.api.MessageChannel;
 import com.yuanyuan.channel.messaging.api.SendReceipt;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.crypto.Hashes;
 import com.yuanyuan.notification.api.NotificationError;
 import com.yuanyuan.notification.api.NotificationSendApi;
@@ -23,11 +24,13 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -86,6 +89,15 @@ class NotificationSendService implements NotificationSendApi {
     static final String RETRY_EXPIRED = "NOTIFY_RETRY_EXPIRED";
     static final String CONDITION_NOT_MET = "NOTIFY_CONDITION_NOT_MET";
     static final String DEFAULT_LOCALE = "en-US";
+    /** 收件人类型：B2B 采购商联系人（不是用户，id 与买家 id 可能相同）。 */
+    static final String B2B_CONTACT = "B2B_CONTACT";
+
+    static final String HEADER_REPLY_TO = "Reply-To";
+    /** 回信地址：单个裸邮箱。整串匹配且不允许空白与控制字符，换行、多个地址、显示名都不过。 */
+    private static final Pattern BARE_EMAIL = Pattern.compile(
+            "[A-Za-z0-9._%+\\-]{1,64}@(?:[A-Za-z0-9](?:[A-Za-z0-9\\-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z]{2,63}");
+
+    private static final int MAX_EMAIL = 254;
 
     /** 发送路径。 */
     enum Mode {
@@ -154,7 +166,13 @@ class NotificationSendService implements NotificationSendApi {
 
     @Override
     public SendResult sendNow(SendNowCommand cmd) {
+        return sendNow(cmd, SendOptions.NONE);
+    }
+
+    @Override
+    public SendResult sendNow(SendNowCommand cmd, SendOptions opts) {
         channelOf(cmd.channel());
+        SendOptions options = checked(opts);
         if (TransactionSynchronizationManager.isActualTransactionActive()
                 && TransactionSynchronizationManager.isSynchronizationActive()) {
             SendLogRow existing = findExisting(cmd);
@@ -162,25 +180,29 @@ class NotificationSendService implements NotificationSendApi {
                 return new SendResult(existing.messageNo, existing.status);
             }
             // 载荷随调用方事务提交：回滚则没有；提交后进程退出，任务还能发出去
-            boolean durable = payloads.eligible(cmd) && payloads.save(cmd);
-            deferUntilCommitted(cmd, durable);
+            boolean durable = payloads.eligible(cmd) && payloads.save(cmd, options);
+            deferUntilCommitted(cmd, options, durable);
             return new SendResult(existing == null ? null : existing.messageNo, PENDING);
         }
         if (!payloads.eligible(cmd)) {
-            return deliver(cmd, Mode.ONCE);
+            return deliver(cmd, options, Mode.ONCE);
         }
         SendLogRow existing = findExisting(cmd);
         if (existing != null && !PENDING.equals(existing.status)) {
             return new SendResult(existing.messageNo, existing.status);
         }
-        return payloads.save(cmd) ? deliverDurable(cmd) : deliver(cmd, Mode.ONCE);
+        return payloads.save(cmd, options) ? deliverDurable(cmd, options) : deliver(cmd, options, Mode.ONCE);
     }
 
     /** 带重发载荷的发送：到终态删除载荷，否则留给 {@link SyncSendRetryJob}。 */
     SendResult deliverDurable(SendNowCommand cmd) {
+        return deliverDurable(cmd, SendOptions.NONE);
+    }
+
+    SendResult deliverDurable(SendNowCommand cmd, SendOptions options) {
         SendResult r;
         try {
-            r = deliver(cmd, Mode.DURABLE);
+            r = deliver(cmd, options, Mode.DURABLE);
         } catch (BizException e) {
             // 模板不存在之类，重发也不会好；数据库等其他异常留着载荷，由任务再试
             payloads.clear(cmd);
@@ -214,16 +236,22 @@ class NotificationSendService implements NotificationSendApi {
 
     @Override
     public SendResult sendForEvent(SendNowCommand cmd) {
+        return sendForEvent(cmd, SendOptions.NONE);
+    }
+
+    @Override
+    public SendResult sendForEvent(SendNowCommand cmd, SendOptions opts) {
         channelOf(cmd.channel());
+        SendOptions options = checked(opts);
         if (TransactionSynchronizationManager.isActualTransactionActive()
                 && TransactionSynchronizationManager.isSynchronizationActive()) {
             // 事件监听器都不开事务（NOT_SUPPORTED）；万一在事务里，提交后才能发，这次的结果带不回事件发布登记
-            return sendNow(cmd);
+            return sendNow(cmd, options);
         }
         if (!conditionAllows(cmd)) {
-            return suppressByCondition(cmd);
+            return suppressByCondition(cmd, options);
         }
-        return deliver(cmd, Mode.EVENT);
+        return deliver(cmd, options, Mode.EVENT);
     }
 
     /**
@@ -253,12 +281,12 @@ class NotificationSendService implements NotificationSendApi {
     }
 
     /** 条件不满足：留一行 SUPPRESSED，客诉时查得到“为什么没收到”；幂等键相同，重投不再判定。 */
-    private SendResult suppressByCondition(SendNowCommand cmd) {
+    private SendResult suppressByCondition(SendNowCommand cmd, SendOptions options) {
         SendLogRow existing = findExisting(cmd);
         if (existing != null) {
             return new SendResult(existing.messageNo, existing.status);
         }
-        SendLogRow row = newRow(cmd);
+        SendLogRow row = newRow(cmd, options);
         row.status = SUPPRESSED;
         row.errorCode = CONDITION_NOT_MET;
         if (!insertClaim(row)) {
@@ -274,7 +302,7 @@ class NotificationSendService implements NotificationSendApi {
      * 登记到调用方事务提交后发送。afterCommit 阶段之内再登记的同步回调收不到 afterCommit（Spring 只遍历快照），
      * 但仍会收到 afterCompletion，所以两处都接、只执行一次。回调里发送失败只记日志（调用方事务已提交，不能再回滚）。
      */
-    private void deferUntilCommitted(SendNowCommand cmd, boolean durable) {
+    private void deferUntilCommitted(SendNowCommand cmd, SendOptions options, boolean durable) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             private boolean done;
 
@@ -297,9 +325,9 @@ class NotificationSendService implements NotificationSendApi {
                 done = true;
                 try {
                     if (durable) {
-                        deliverDurable(cmd);
+                        deliverDurable(cmd, options);
                     } else {
-                        deliver(cmd, Mode.ONCE);
+                        deliver(cmd, options, Mode.ONCE);
                     }
                 } catch (RuntimeException e) {
                     log.warn(
@@ -317,6 +345,10 @@ class NotificationSendService implements NotificationSendApi {
      * @param mode 临时故障时怎么办，见 {@link Mode}
      */
     SendResult deliver(SendNowCommand cmd, Mode mode) {
+        return deliver(cmd, SendOptions.NONE, mode);
+    }
+
+    SendResult deliver(SendNowCommand cmd, SendOptions options, Mode mode) {
         SendLogRow row = findExisting(cmd);
         if (row != null) {
             if (!PENDING.equals(row.status)) {
@@ -331,7 +363,7 @@ class NotificationSendService implements NotificationSendApi {
                 return new SendResult(row.messageNo, row.status);
             }
         } else {
-            row = newRow(cmd);
+            row = newRow(cmd, options);
             if (!insertClaim(row)) {
                 // 并发的同一请求：另一方已占位（读不到时按处理中返回，不重复发送）
                 SendLogRow first = findExisting(cmd);
@@ -372,7 +404,8 @@ class NotificationSendService implements NotificationSendApi {
                     body,
                     tpl.category,
                     cmd.variables() == null ? null : cmd.variables().get("link"),
-                    verdict.headers()));
+                    headers(channel, verdict.headers(), options),
+                    options.bizIdentity()));
             finish(row, SENT, r.provider(), r.providerMessageId(), "");
         } catch (BizException e) {
             // 渠道明确拒绝（地址无效、未配置等）：终态 FAILED，不再重试
@@ -434,8 +467,8 @@ class NotificationSendService implements NotificationSendApi {
         throw new NotificationRetryLaterException(row.messageNo);
     }
 
-    private SendLogRow newRow(SendNowCommand cmd) {
-        String locale = localeFor(cmd);
+    private SendLogRow newRow(SendNowCommand cmd, SendOptions options) {
+        String locale = localeFor(cmd, options);
         NotificationTemplateRow tpl = template(cmd.templateCode(), cmd.channel(), locale, null);
         MessageChannel ch = channelOf(cmd.channel());
         // 站内信没有地址：按收件人身份（类型:id）取哈希（变更 iteration-4 #311）
@@ -543,8 +576,9 @@ class NotificationSendService implements NotificationSendApi {
     /**
      * 选语言（变更 iteration-5 #529）：只有这个模板发布过其他语言才查收件人，收件人语言没有 ACTIVE 版本时回退 en-US。
      * 一期账号语言固定 en-US（UserRecipientResolver），其他语言版本要等账号有语言偏好才会被选中。
+     * 调用方指定了语言就直接用它，不查收件人；B2B_CONTACT 的 id 不是用户 id，任何时候都不拿去解析（b2b-#20）。
      */
-    private String localeFor(SendNowCommand cmd) {
+    private String localeFor(SendNowCommand cmd, SendOptions options) {
         List<NotificationTemplateRow> active = templates.selectList(new QueryWrapper<NotificationTemplateRow>()
                 .select("locale")
                 .eq("template_code", cmd.templateCode())
@@ -553,7 +587,13 @@ class NotificationSendService implements NotificationSendApi {
         Set<String> locales = active == null
                 ? Set.of()
                 : active.stream().map(r -> r.locale).filter(Objects::nonNull).collect(Collectors.toSet());
-        if (locales.isEmpty() || locales.equals(Set.of(DEFAULT_LOCALE)) || recipients == null) {
+        if (options.locale() != null) {
+            return locales.contains(options.locale()) ? options.locale() : DEFAULT_LOCALE;
+        }
+        if (locales.isEmpty()
+                || locales.equals(Set.of(DEFAULT_LOCALE))
+                || recipients == null
+                || B2B_CONTACT.equals(cmd.recipientType())) {
             return DEFAULT_LOCALE;
         }
         RecipientResolver resolver = recipients.getIfAvailable();
@@ -579,6 +619,30 @@ class NotificationSendService implements NotificationSendApi {
         return templates.selectList(q.orderByDesc("version").last("LIMIT 1")).stream()
                 .findFirst()
                 .orElseThrow(() -> new BizException(NotificationError.NOTIFY_TEMPLATE_NOT_FOUND));
+    }
+
+    /** 发送选项在写发送日志之前校验：不合法的回信地址直接拒绝（不发出没法回信、或被注入邮件头的信）。 */
+    private static SendOptions checked(SendOptions options) {
+        if (options == null) {
+            return SendOptions.NONE;
+        }
+        String replyTo = options.replyTo();
+        if (replyTo != null
+                && (replyTo.length() > MAX_EMAIL || !BARE_EMAIL.matcher(replyTo).matches())) {
+            throw new BizException(CommonError.COMMON_INVALID_ARGUMENT);
+        }
+        return options;
+    }
+
+    /** 邮件附加头：合规关口给的（退订）加上回信地址。 */
+    private static Map<String, String> headers(
+            MessageChannel channel, Map<String, String> policyHeaders, SendOptions options) {
+        if (channel != MessageChannel.EMAIL || options.replyTo() == null) {
+            return policyHeaders;
+        }
+        Map<String, String> all = new LinkedHashMap<>(policyHeaders);
+        all.put(HEADER_REPLY_TO, options.replyTo());
+        return all;
     }
 
     /** 渠道名 → 枚举；不是已知渠道直接拒绝（调用方参数错误）。 */

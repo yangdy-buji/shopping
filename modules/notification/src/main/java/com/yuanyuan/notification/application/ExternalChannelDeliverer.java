@@ -29,6 +29,13 @@ class ExternalChannelDeliverer implements ChannelDeliverer {
     @Override
     public SendReceipt deliver(Delivery d) {
         return dispatcher.dispatch(new OutboundMessage(
-                d.channel(), d.address(), d.subject(), d.body(), null, d.headers(), "MARKETING".equals(d.category())));
+                d.channel(),
+                d.address(),
+                d.subject(),
+                d.body(),
+                null,
+                d.headers(),
+                "MARKETING".equals(d.category()),
+                d.bizIdentity()));
     }
 }

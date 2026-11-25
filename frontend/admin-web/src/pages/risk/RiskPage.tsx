@@ -32,6 +32,7 @@ const SCENES: { value: RiskScene; label: string }[] = [
   { value: "ORDER_ADDRESS_CHANGE", label: tr("付款后改地址") },
   { value: "CLAIM_COUPON", label: tr("领券") },
   { value: "REDEEM_CODE", label: tr("兑换码") },
+  { value: "B2B_INQUIRY", label: tr("B2B 询盘") },
 ];
 const sceneLabel = (s?: string) => SCENES.find((x) => x.value === s)?.label ?? s;
 
@@ -44,6 +45,7 @@ const VERDICT: Record<RiskVerdict, { label: string; color: string }> = {
 const DIMS = ["IP", "DEVICE", "ACCOUNT", "ADDRESS", "CARD"].map((d) => ({ value: d, label: d }));
 const WINDOWS = [
   { value: "1m", label: tr("1 分钟") },
+  { value: "10m", label: tr("10 分钟") },
   { value: "1h", label: tr("1 小时") },
   { value: "24h", label: tr("24 小时") },
 ];

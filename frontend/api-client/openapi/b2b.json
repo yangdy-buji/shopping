@@ -1,0 +1,77 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "OpenAPI definition",
+    "version": "v0"
+  },
+  "paths": {
+    "/api/b2b/v1/config": {
+      "get": {
+        "operationId": "config",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bConfigView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "站点运行时配置（不缓存；没开的入口为 false）",
+        "tags": [
+          "b2b-config"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "B2bConfigView": {
+        "type": "object",
+        "properties": {
+          "accountEnabled": {
+            "type": "boolean"
+          },
+          "aiEnabled": {
+            "type": "boolean"
+          },
+          "businessHours": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "chatEnabled": {
+            "type": "boolean"
+          },
+          "consentVersion": {
+            "type": "string"
+          },
+          "humanOnline": {
+            "type": "boolean"
+          },
+          "inquiryEnabled": {
+            "type": "boolean"
+          },
+          "turnstileSiteKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "uploadMaxBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "uploadMaxFiles": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      }
+    }
+  }
+}

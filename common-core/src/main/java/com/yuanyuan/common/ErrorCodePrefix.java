@@ -31,6 +31,8 @@ public enum ErrorCodePrefix {
     NOTIFY("NOTIFY_", "notification"),
     REPORT("REPORT_", "report"),
     CS("CS_", "cs"),
+    B2B("B2B_", "b2b"),
+    CHAT("CHAT_", "chat"),
     OPEN("OPEN_", "web-open"),
     CHANNEL("CHANNEL_", "channel"),
     CONFIG("CONFIG_", "config"),

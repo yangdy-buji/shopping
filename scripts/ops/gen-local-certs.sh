@@ -67,7 +67,7 @@ echo "已签发叶证书：$OUT/fullchain.pem、$OUT/privkey.pem（$(openssl x50
 
 hosts_for() { # hosts_for 后缀
   local s=$1
-  echo "127.0.0.1 $s www.$s admin.$s open.$s hooks.$s static.$s media.$s ops.$s go.$s"
+  echo "127.0.0.1 $s www.$s admin.$s open.$s hooks.$s static.$s media.$s ops.$s go.$s b2b-api.$s"
 }
 cat <<EOF
 

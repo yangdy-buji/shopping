@@ -8,7 +8,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * OpenAPI 文档按接口模块分组（API 与鉴权规范 §2）：/v3/api-docs/{buyer|admin|open}。
+ * OpenAPI 文档按接口模块分组（API 与鉴权规范 §2）：/v3/api-docs/{buyer|admin|open|b2b}。
  * 前端由 buyer、admin 两组生成 TypeScript 客户端（frontend/api-client），CI 与上一版比对破坏性变更。
  */
 @Configuration(proxyBeanMethods = false)
@@ -38,6 +38,16 @@ public class OpenApiConfiguration {
                 .group("open")
                 .pathsToMatch("/open/**")
                 .addOpenApiCustomizer(pageSizeDescription(PageQuery.MAX_SIZE))
+                .build();
+    }
+
+    /** B2B 贸易站买家接口（设计 22-B2B 贸易站 §8）；站点仓库按这份契约手写类型。 */
+    @Bean
+    GroupedOpenApi b2bApi() {
+        return GroupedOpenApi.builder()
+                .group("b2b")
+                .pathsToMatch("/api/b2b/v1/**")
+                .addOpenApiCustomizer(pageSizeDescription(BUYER_LIST_MAX_SIZE))
                 .build();
     }
 

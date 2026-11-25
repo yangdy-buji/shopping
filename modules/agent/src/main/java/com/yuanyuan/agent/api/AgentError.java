@@ -11,6 +11,9 @@ public enum AgentError implements ErrorCode {
     AGT_AI_BUDGET_EXHAUSTED(ErrorCategory.UNAVAILABLE, "The AI budget for this month has been used up."),
     /** 提示变量里有个人信息（姓名、邮箱、电话、街道地址、卡号）：拒绝调用。 */
     AGT_PII_IN_PROMPT(ErrorCategory.INVALID_ARGUMENT, "Personal information can't be sent to the AI model."),
+    /** 个人信息模式 CONVERSATION 或公开变量只对对话技能名单开放（b2b-#21）；调用方是编码错误，不是用户可处理的。 */
+    AGT_PII_MODE_NOT_ALLOWED(
+            ErrorCategory.INVALID_ARGUMENT, "This AI skill is not allowed to use the conversation privacy mode."),
     /** 提示词版本未登记、文件缺失或正文与登记的哈希不一致。 */
     AGT_PROMPT_NOT_FOUND(ErrorCategory.INTERNAL, "The prompt version is not registered."),
     /** 提示词引用的变量没有给出。 */

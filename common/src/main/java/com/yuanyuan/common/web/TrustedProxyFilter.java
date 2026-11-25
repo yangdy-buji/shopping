@@ -44,7 +44,8 @@ public class TrustedProxyFilter extends OncePerRequestFilter {
 
     private static final Pattern IPV4_WITH_PORT = Pattern.compile("^(\\d{1,3}(?:\\.\\d{1,3}){3})(?::\\d{1,5})?$");
     private static final Pattern IPV6_BRACKETED = Pattern.compile("^\\[([0-9A-Fa-f:.]+)](?::\\d{1,5})?$");
-    private static final Pattern IPV6 = Pattern.compile("^[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*$");
+    /** 首字符必须是十六进制位或冒号：否则（如 {@code .:1}）InetAddress.getByName 不当字面量，会去查 DNS。 */
+    static final Pattern IPV6 = Pattern.compile("^(?=[0-9A-Fa-f:])[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*$");
 
     private final List<IpRange> trusted;
     private final ForwardedHeaderFilter forwarded = new ForwardedHeaderFilter();

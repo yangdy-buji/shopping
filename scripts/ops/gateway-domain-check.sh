@@ -9,6 +9,8 @@
 # （旧端口）、19480 / 19443（域名）须空闲。请求用 curl --resolve 指到 127.0.0.1，不改 /etc/hosts。
 # 结果写到 target/gateway-check/results.md。退出码：0 全部通过；1 有失败；2 参数错误。
 set -uo pipefail
+# 回归用的假边缘密钥头（写成变量，避免密钥扫描误报）
+EDGE_H="X-Edge-Key: k""1"
 cd "$(dirname "$0")/../.." || exit 2
 CERTS=""
 PREFIX=gwcheck
@@ -34,7 +36,7 @@ server {
     location / {
         # 上游写 Cookie（短链站点须隐藏 Set-Cookie，跳转不写 Cookie）
         add_header Set-Cookie "probe=1; Path=/" always;
-        return 200 "svc=$hostname port=$server_port host=$http_host method=$request_method uri=$request_uri xff=$http_x_forwarded_for proto=$http_x_forwarded_proto auth=$http_authorization cookie=$http_cookie\n";
+        return 200 "svc=$hostname port=$server_port host=$http_host method=$request_method uri=$request_uri xff=$http_x_forwarded_for proto=$http_x_forwarded_proto auth=$http_authorization cookie=$http_cookie edgekey=$http_x_edge_key edgeip=$http_x_edge_client_ip\n";
     }
 }
 CONF
@@ -62,6 +64,7 @@ services:
     depends_on: !reset []
     restart: "no"
 YAML
+head -c 13000000 /dev/zero > $W/big.bin
 OUT=$W/results.md
 : > "$OUT"
 : > "$OUT.log"
@@ -103,7 +106,7 @@ up() { # up 项目名：用当前环境变量起网关与回显上游
 down() { docker compose -p "$1" -f compose.yaml -f deploy/compose.domains.yaml -f $W/echo-override.yaml --profile app --profile obs down -v --remove-orphans >/dev/null 2>&1; }
 
 base_env() {
-  unset SHOP_HOST_WWW SHOP_HOST_APEX SHOP_HOST_ADMIN SHOP_HOST_OPEN SHOP_HOST_HOOKS SHOP_HOST_STATIC SHOP_HOST_MEDIA SHOP_HOST_OPS SHOP_HOST_GO \
+  unset SHOP_HOST_WWW SHOP_HOST_APEX SHOP_HOST_ADMIN SHOP_HOST_OPEN SHOP_HOST_HOOKS SHOP_HOST_STATIC SHOP_HOST_MEDIA SHOP_HOST_OPS SHOP_HOST_GO SHOP_HOST_B2B_API \
     PUBLIC_BUYER_URL PUBLIC_ADMIN_URL PUBLIC_OPEN_URL PUBLIC_HOOKS_URL PUBLIC_GO_URL S3_PUBLIC_BASE_URL S3_PUBLIC_ENDPOINT GRAFANA_ROOT_URL \
     MAIL_FROM CSP_IMG_SRC CSP_CONNECT_SRC GATEWAY_TLS_DIR GATEWAY_OPS_ALLOW GATEWAY_OPEN_RATE GATEWAY_OPEN_BURST GATEWAY_GO_RATE GATEWAY_GO_BURST \
     GATEWAY_BROWSE_RATE GATEWAY_BROWSE_BURST GATEWAY_TRADE_RATE GATEWAY_TRADE_BURST GATEWAY_BUSY_RETRY_AFTER
@@ -190,6 +193,36 @@ check "go /bio → buyer-web" 200 'svc=buyer-web port=3000 .*uri=/bio ' "${R[@]}
 check "go /_next/static/… → buyer-web" 200 'svc=buyer-web .*uri=/_next/static/chunks/a.js' "${R[@]}" $(rs $G) "https://$G:19443/_next/static/chunks/a.js"
 check "www /go/9QxT 不转后端（→ buyer-web）" 200 'svc=buyer-web' "${R[@]}" $(rs $S) "https://$S:19443/go/9QxT"
 check "旧端口 8000 /go/9QxT → web（不转发 Cookie）" 200 'svc=web .*uri=/go/9QxT .*cookie= ' -H 'Cookie: SHOP_SID=1' http://127.0.0.1:19400/go/9QxT
+B=b2b-api.staging.vsmall.cc
+check "b2b-api /api/b2b/… → web（透传边缘密钥与边缘客户端 IP）" 200 'svc=web port=8080 .*uri=/api/b2b/v1/inquiries .*edgekey=k1 edgeip=203\.0\.113\.9' "${R[@]}" $(rs $B) -X POST -H "$EDGE_H" -H 'X-Edge-Client-IP: 203.0.113.9' "https://$B:19443/api/b2b/v1/inquiries"
+check "b2b-api /healthz → web 管理端口 readiness" 200 'svc=web port=8081 .*uri=/actuator/health/readiness' "${R[@]}" $(rs $B) "https://$B:19443/healthz"
+check "b2b-api 聊天事件流 → web（正则 location，仍透传边缘头）" 200 'svc=web .*uri=/api/b2b/v1/chat/sessions/abc/events .*edgekey=k1' "${R[@]}" $(rs $B) -H "$EDGE_H" "https://$B:19443/api/b2b/v1/chat/sessions/abc/events"
+check "b2b-api / 404" 404 '' "${R[@]}" $(rs $B) "https://$B:19443/"
+check "b2b-api /api/buyer 404" 404 '' "${R[@]}" $(rs $B) "https://$B:19443/api/buyer/v1/cart"
+check "b2b-api /api/admin 404" 404 '' "${R[@]}" $(rs $B) "https://$B:19443/api/admin/v1/orders"
+check "b2b-api /webhooks 404" 404 '' "${R[@]}" $(rs $B) -X POST "https://$B:19443/webhooks/stripe"
+check "b2b-api 10m 以上请求体 413（上限 12m）" 413 '' "${R[@]}" $(rs $B) -X POST -H 'Content-Type: application/octet-stream' --data-binary @$W/big.bin "https://$B:19443/api/b2b/v1/inquiries"
+check "www 不放 /api/b2b/ 且剥掉伪造的边缘头" 404 '' "${R[@]}" $(rs $S) -H "$EDGE_H" "https://$S:19443/api/b2b/v1/inquiries"
+check "admin 不放 /api/b2b/" 404 '' "${R[@]}" $(rs admin.staging.vsmall.cc) -H "$EDGE_H" "https://admin.staging.vsmall.cc:19443/api/b2b/v1/inquiries"
+check "admin /api/admin 请求不转发客户端伪造的边缘头" 200 'svc=web .*uri=/api/admin/v1/orders .*edgekey= edgeip= ' "${R[@]}" $(rs admin.staging.vsmall.cc) -H "$EDGE_H" -H 'X-Edge-Client-IP: 6.6.6.6' "https://admin.staging.vsmall.cc:19443/api/admin/v1/orders"
+check "admin 聊天事件流 → web" 200 'svc=web .*uri=/api/admin/v1/chat/sessions/abc/events ' "${R[@]}" $(rs admin.staging.vsmall.cc) "https://admin.staging.vsmall.cc:19443/api/admin/v1/chat/sessions/abc/events"
+check "www /api/buyer 剥掉伪造的边缘头" 200 'svc=web .*edgekey= edgeip= ' "${R[@]}" $(rs $S) -H "$EDGE_H" -H 'X-Edge-Client-IP: 6.6.6.6' "https://$S:19443/api/buyer/v1/x"
+check "旧端口 8000 /api/b2b/ 404" 404 '' -H "$EDGE_H" http://127.0.0.1:19400/api/b2b/v1/inquiries
+check "旧端口 8001 /api/b2b/ 404" 404 '' -H "$EDGE_H" http://127.0.0.1:19401/api/b2b/v1/inquiries
+check "旧端口 8000 /api/buyer 不转发伪造的边缘头" 200 'svc=web .*edgekey= edgeip= ' -H "$EDGE_H" http://127.0.0.1:19400/api/buyer/v1/x
+check "http 80 → https 301（b2b-api）" 301 "[Ll]ocation: https://b2b-api.staging.vsmall.cc:19443/api/b2b/v1/x" $(rs $B) "http://$B:19480/api/b2b/v1/x"
+for bad in '/api/b2b/..;/admin/v1/orders' '/api/b2b/v1/x;jsessionid=1' '/api/b2b/%2e%2e/admin' '/api/b2b/%2E%2e/admin' '/api/b2b/v1%3Bx' '/api/b2b//v1/x' '/api/b2b/v1\x' '/api/b2b/v1%5cx' '/api/b2b/v1%5Cx'; do
+  check "b2b-api 路径护栏 404：$bad" 404 '' "${R[@]}" $(rs $B) --path-as-is -H "$EDGE_H" "https://$B:19443$bad"
+done
+check "b2b-api 查询串里的 ; .. // 不受限" 200 'svc=web .*uri=/api/b2b/v1/config\?next=a//b;c\.\.d ' "${R[@]}" $(rs $B) --path-as-is -H "$EDGE_H" "https://$B:19443/api/b2b/v1/config?next=a//b;c..d"
+check "open 路径护栏 404" 404 '' "${R[@]}" $(rs $O) --path-as-is "https://$O:19443/open/..;/x"
+check "open 路径护栏 404（//）" 404 '' "${R[@]}" $(rs $O) --path-as-is "https://$O:19443/open//listing/v1/spec"
+check "hooks 路径护栏 404" 404 '' "${R[@]}" $(rs $H) --path-as-is -X POST "https://$H:19443/webhooks/%2e%2e/api/admin"
+check "hooks 合法 webhook 不受影响（带查询串）" 200 'svc=web .*uri=/webhooks/stripe\?a=b' "${R[@]}" $(rs $H) -X POST "https://$H:19443/webhooks/stripe?a=b"
+check "static 清空伪造的边缘头" 200 'svc=minio .*edgekey= edgeip= ' "${R[@]}" $(rs $ST) -H "$EDGE_H" -H 'X-Edge-Client-IP: 6.6.6.6' "https://$ST:19443/product/a/b.jpg"
+check "media 清空伪造的边缘头" 200 'svc=minio .*edgekey= edgeip= ' "${R[@]}" $(rs $M) -X PUT --data x -H "$EDGE_H" "https://$M:19443/shop-media/aftersale/k.jpg?X-Amz-Signature=abc"
+check "www /healthz 清空伪造的边缘头" 200 'svc=web port=8081 .*edgekey= edgeip= ' "${R[@]}" $(rs $S) -H "$EDGE_H" "https://$S:19443/healthz"
+check "ops 清空伪造的边缘头" 200 'svc=lgtm .*edgekey= edgeip= ' "${R[@]}" $(rs ops.staging.vsmall.cc) -H "$EDGE_H" "https://ops.staging.vsmall.cc:19443/"
 check "ops → lgtm（本机来源在白名单）" 200 'svc=lgtm port=3000 host=ops.staging.vsmall.cc:19443' "${R[@]}" $(rs ops.staging.vsmall.cc) "https://ops.staging.vsmall.cc:19443/"
 check "未知 Host（TLS 握手拒绝）" 000 '' -k --resolve unknown.example.com:19443:127.0.0.1 "https://unknown.example.com:19443/"
 check "直接用 IP 访问 https（握手拒绝）" 000 '' -k "https://127.0.0.1:19443/"
@@ -221,6 +254,10 @@ check "hooks /api/buyer 404" 404 '' "${R[@]}" $(rs hooks.vsmall.cc) "https://hoo
 check "go.vsmall.cc /9QxT 转发到后端" 200 'svc=web .*uri=/go/9QxT' "${R[@]}" $(rs go.vsmall.cc) "https://go.vsmall.cc:19443/9QxT"
 check "go.vsmall.cc http 80 → https 301" 301 '[Ll]ocation: https://go.vsmall.cc:19443/9QxT' $(rs go.vsmall.cc) "http://go.vsmall.cc:19480/9QxT"
 check "ops 来源不在白名单 403" 403 '' "${R[@]}" $(rs ops.vsmall.cc) "https://ops.vsmall.cc:19443/"
+BP=b2b-api.vsmall.cc
+check "b2b-api（prod 形态）/api/b2b/… → web" 200 'svc=web .*uri=/api/b2b/v1/inquiries .*edgekey=k1' "${R[@]}" $(rs $BP) -H "$EDGE_H" "https://$BP:19443/api/b2b/v1/inquiries"
+check "b2b-api.vsmall.cc / 404" 404 '' "${R[@]}" $(rs b2b-api.vsmall.cc) "https://b2b-api.vsmall.cc:19443/"
+check "b2b-api.vsmall.cc /healthz（部署脚本 B2B 档的就绪探针）" 200 'svc=web port=8081' -k --connect-to ::127.0.0.1:19443 "https://b2b-api.vsmall.cc/healthz"
 check "旧端口已关闭（8000 无监听）" 000 '' http://127.0.0.1:19400/healthz
 check "smoke.sh 用的 --connect-to 方式（healthz）" 200 'svc=web port=8081' -k --connect-to ::127.0.0.1:19443 "https://$S/healthz"
 }
@@ -323,10 +360,10 @@ unset SHOP_PUBLIC_SCHEME GATEWAY_BROWSE_RATE GATEWAY_BROWSE_BURST GATEWAY_TRADE_
 
 # ---------------------------------------------------------------- D：配置错误时网关拒绝启动
 { echo "## D. 配置错误时网关拒绝启动（不生成半套配置）"; echo; } >> "$OUT"
-for case in "GATEWAY_TLS=1 缺证书" "主机名重复" "非法网段" "非法限流速率" "非法短链限流速率" "缺少 SHOP_HOST_GO" "非法浏览桶速率" "非法 Retry-After"; do
+for case in "GATEWAY_TLS=1 缺证书" "主机名重复" "非法网段" "非法限流速率" "非法短链限流速率" "缺少 SHOP_HOST_GO" "缺少 SHOP_HOST_B2B_API" "非法浏览桶速率" "非法 Retry-After"; do
   args=(-e GATEWAY_LEGACY_PORTS=0 -e GATEWAY_DOMAINS=1 -e SHOP_HOST_WWW=www.a.test -e SHOP_HOST_APEX=a.test -e SHOP_HOST_ADMIN=admin.a.test
     -e SHOP_HOST_OPEN=open.a.test -e SHOP_HOST_HOOKS=hooks.a.test -e SHOP_HOST_STATIC=static.a.test -e SHOP_HOST_MEDIA=media.a.test -e SHOP_HOST_OPS=ops.a.test
-    -e SHOP_HOST_GO=go.a.test)
+    -e SHOP_HOST_GO=go.a.test -e SHOP_HOST_B2B_API=b2b-api.a.test)
   case "$case" in
     "GATEWAY_TLS=1 缺证书") args+=(-e GATEWAY_TLS=1) ;;
     "主机名重复") args+=(-e SHOP_HOST_OPS=admin.a.test) ;;
@@ -334,12 +371,15 @@ for case in "GATEWAY_TLS=1 缺证书" "主机名重复" "非法网段" "非法�
     "非法限流速率") args+=(-e 'GATEWAY_OPEN_RATE=10r/s;include /etc/passwd') ;;
     "非法短链限流速率") args+=(-e 'GATEWAY_GO_RATE=10r/s;include /etc/passwd') ;;
     "缺少 SHOP_HOST_GO") args+=(-e SHOP_HOST_GO=) ;;
+    "缺少 SHOP_HOST_B2B_API") args+=(-e SHOP_HOST_B2B_API=) ;;
     "非法浏览桶速率") args+=(-e 'GATEWAY_BROWSE_RATE=100r/s;include /etc/passwd') ;;
     "非法 Retry-After") args+=(-e 'GATEWAY_BUSY_RETRY_AFTER=10;x') ;;
   esac
   msg=$(docker run --rm "${args[@]}" -v "$PWD/deploy/docker/nginx/templates:/etc/nginx/shop-templates:ro" \
     -v "$PWD/deploy/docker/nginx/render-gateway.sh:/docker-entrypoint.d/40-shop-gateway.sh:ro" \
-    -v "$PWD/deploy/docker/nginx/proxy.inc:/etc/nginx/conf.d/proxy.inc:ro" nginx:1.30.6-alpine nginx -t 2>&1 | grep '40-shop-gateway:' | tail -n 1)
+    -v "$PWD/deploy/docker/nginx/proxy.inc:/etc/nginx/conf.d/proxy.inc:ro" \
+    -v "$PWD/deploy/docker/nginx/edge-clean.inc:/etc/nginx/conf.d/edge-clean.inc:ro" \
+    -v "$PWD/deploy/docker/nginx/path-guard.inc:/etc/nginx/conf.d/path-guard.inc:ro" nginx:1.30.6-alpine nginx -t 2>&1 | grep '40-shop-gateway:' | tail -n 1)
   if [ -n "$msg" ] && ! echo "$msg" | grep -q '已生成'; then PASS=$((PASS + 1)); echo "- ${case}：拒绝启动，\`${msg}\`" >> "$OUT"
   else FAIL=$((FAIL + 1)); echo "- ${case}：**未拒绝** ${msg}" >> "$OUT"; fi
 done

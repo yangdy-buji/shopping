@@ -193,7 +193,7 @@ jobs:
         run: |
           # 放在工作区内：oasdiff action 在容器中运行，只挂载工作区
           mkdir -p .ci-base
-          for g in buyer admin open; do
+          for g in buyer admin open b2b; do
             git show "origin/${BASE_REF}":frontend/api-client/openapi/$g.json > .ci-base/$g.json 2>/dev/null || cp frontend/api-client/openapi/$g.json .ci-base/$g.json
           done
       - uses: oasdiff/oasdiff-action/breaking@1c611ffb1253a72924624aa4fb662e302b3565d3 # v0.0.21
@@ -213,6 +213,12 @@ jobs:
         with:
           base: .ci-base/open.json
           revision: frontend/api-client/openapi/open.json
+          fail-on: ERR
+      - uses: oasdiff/oasdiff-action/breaking@1c611ffb1253a72924624aa4fb662e302b3565d3 # v0.0.21
+        if: ${{ !contains(github.event.pull_request.labels.*.name, 'api-breaking-approved') }}
+        with:
+          base: .ci-base/b2b.json
+          revision: frontend/api-client/openapi/b2b.json
           fail-on: ERR
 
   # 本地模拟服务（deploy/docker/easypost-mock、paypal-mock、claude-mock、posthog-mock、trend-mock、cj-mock、ayrshare-mock、zernio-mock，Node 标准库、无依赖）的接口与签名测试；镜像基础为 node:22

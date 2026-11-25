@@ -7,6 +7,7 @@ import com.yuanyuan.common.BizException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -34,6 +35,9 @@ class AccessInterceptorTest {
         public void addresses() {}
 
         public void browse() {}
+
+        @B2bContactOnly
+        public void mine() {}
     }
 
     @Test
@@ -93,5 +97,49 @@ class AccessInterceptorTest {
 
     private static SessionPrincipal buyer() {
         return new SessionPrincipal("BUYER", 9, null, "Ann", Set.of(), NOW, NOW.plusSeconds(3600), 1);
+    }
+
+    /** B2B 与买家、员工会话互不相通：拿别人的会话访问等于没登录。 */
+    @Test
+    void b2bContactEndpoints() throws Exception {
+        assertThat(call("/api/b2b/v1/config", "browse", null)).isTrue();
+        for (String uri : List.of(
+                "/api/b2b/v1/me", "/api/b2b;x/v1/me", "/api;x=1/b2b/v1/me", "/api/%622b/v1/me", "//api/b2b/v1/me")) {
+            assertThat(call(uri, "mine", contact())).as(uri).isTrue();
+            for (SessionPrincipal other : new SessionPrincipal[] {null, buyer(), admin(Set.of("*"))}) {
+                assertThatThrownBy(() -> call(uri, "mine", other))
+                        .as(uri)
+                        .extracting("code")
+                        .isEqualTo("COMMON_UNAUTHENTICATED");
+            }
+        }
+        assertThatThrownBy(() -> call("/api/buyer/v1/addresses", "addresses", contact()))
+                .extracting("code")
+                .isEqualTo("COMMON_UNAUTHENTICATED");
+        assertThatThrownBy(() -> call("/api/admin/v1/session", "session", contact()))
+                .extracting("code")
+                .isEqualTo("COMMON_UNAUTHENTICATED");
+        assertThatThrownBy(() -> call("/api/admin/v1/offers", "offers", contact()))
+                .extracting("code")
+                .isEqualTo("COMMON_UNAUTHENTICATED");
+    }
+
+    @Test
+    void authReadsOnlyItsOwnPrincipalType() {
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/b2b/v1/me");
+        assertThat(Auth.b2bContactOptional(req)).isEmpty();
+        req.getSession(true).setAttribute(Auth.PRINCIPAL_ATTR, buyer());
+        assertThat(Auth.b2bContactOptional(req)).isEmpty();
+        assertThatThrownBy(() -> Auth.b2bContact(req)).extracting("code").isEqualTo("COMMON_UNAUTHENTICATED");
+        req.getSession(true).setAttribute(Auth.PRINCIPAL_ATTR, contact());
+        assertThat(Auth.b2bContact(req).accountId()).isEqualTo(5);
+        assertThat(Auth.b2bContact(req).principalName()).isEqualTo("B2B_CONTACT:5");
+        assertThatThrownBy(() -> Auth.buyer(req)).extracting("code").isEqualTo("COMMON_UNAUTHENTICATED");
+        assertThatThrownBy(() -> Auth.admin(req)).extracting("code").isEqualTo("COMMON_UNAUTHENTICATED");
+    }
+
+    private static SessionPrincipal contact() {
+        return new SessionPrincipal(
+                SessionPrincipal.B2B_CONTACT, 5, null, "Lee", Set.of(), NOW, NOW.plusSeconds(3600), 1);
     }
 }

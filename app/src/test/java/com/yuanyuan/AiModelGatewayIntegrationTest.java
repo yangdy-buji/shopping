@@ -9,6 +9,8 @@ import com.yuanyuan.agent.api.AiCallCommand;
 import com.yuanyuan.agent.api.AiCallResult;
 import com.yuanyuan.agent.api.AiCompletionApi;
 import com.yuanyuan.agent.api.AiOutcome;
+import com.yuanyuan.agent.api.AiTurn;
+import com.yuanyuan.agent.api.PiiMode;
 import com.yuanyuan.agent.application.AgentTestAccess;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.config.application.DbFeatureFlags;
@@ -26,6 +28,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -47,6 +50,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.mysql.MySQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * AI 模型网关（平台 SPI 计划 N1，设计变更 platform-spi #504–#509），MySQL + Redis，Claude 接入包从正式产物 zip 加载（target/payment-plugins），
@@ -422,6 +427,176 @@ class AiModelGatewayIntegrationTest {
         } finally {
             config("agent.ai.monthly-budget-usd", "200");
         }
+    }
+
+    // ---- b2b-#21：对话历史与个人信息模式 ----
+
+    static final List<AiTurn> HISTORY = List.of(
+            new AiTurn(AiTurn.Role.USER, "Hi, do you make enamel pins?"),
+            new AiTurn(AiTurn.Role.ASSISTANT, "Yes, we do. What quantity do you need?"));
+
+    static AiCallCommand chat(
+            String skill, String role, Map<String, String> vars, List<AiTurn> history, PiiMode mode, Set<String> pub) {
+        return new AiCallCommand(
+                BIZ, role, skill, "n1-test", 1, vars, Optional.of(SCHEMA), "STANDARD", 0, null, history, mode, pub);
+    }
+
+    static AiCallCommand reply(Map<String, String> vars, List<AiTurn> history) {
+        return chat("b2b-chat-reply", "b2b-chat", vars, history, PiiMode.CONVERSATION, Set.of());
+    }
+
+    @Test
+    @Order(9)
+    void historyGoesBeforeTheRenderedUserMessageAndIntoTheHash() throws Exception {
+        Map<String, String> vars = variables("About 500 pcs");
+        ai.complete(call("STANDARD", vars));
+        String plainHash = (String) lastCall().get("input_hash");
+
+        ai.complete(reply(vars, HISTORY));
+        JsonNode messages = JsonMapper.builder()
+                .build()
+                .readTree(STUB.messageRequests().getLast().body())
+                .get("messages");
+        assertThat(messages).hasSize(3);
+        assertThat(messages.get(0).get("role").asString()).isEqualTo("user");
+        assertThat(messages.get(0).toString()).contains("do you make enamel pins");
+        assertThat(messages.get(1).get("role").asString()).isEqualTo("assistant");
+        assertThat(messages.get(1).toString()).contains("What quantity do you need");
+        assertThat(messages.get(2).get("role").asString()).isEqualTo("user");
+        assertThat(messages.get(2).toString()).contains("About 500 pcs");
+        String rendered = "You are the order desk assistant for VS Mall. Classify the request and answer briefly.\n"
+                + "=== user ===\nOrder 202611180001 is SHIPPED (ship-to state CA). Request: About 500 pcs";
+        String expected = rendered + "\n=== history ===\nUSER:"
+                + HISTORY.get(0).text().length() + ":" + HISTORY.get(0).text() + "\nASSISTANT:"
+                + HISTORY.get(1).text().length() + ":" + HISTORY.get(1).text();
+        Map<String, Object> row = lastCall();
+        assertThat(row.get("input_hash"))
+                .isEqualTo(sha256(expected.getBytes(StandardCharsets.UTF_8)))
+                .isNotEqualTo(plainHash);
+        assertThat(plainHash).isEqualTo(sha256(rendered.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    @Order(10)
+    void emailInHistoryIsBlockedInBothModes() {
+        List<AiTurn> dirty = List.of(
+                new AiTurn(AiTurn.Role.USER, "mail me at buyer@example.com"), new AiTurn(AiTurn.Role.ASSISTANT, "ok"));
+        int sent = STUB.requests().size();
+        BizException e = bizError(() -> ai.complete(reply(variables("hello"), dirty)));
+        assertThat(e.code()).isEqualTo("AGT_PII_IN_PROMPT");
+        assertThat(e.details()).containsEntry("variable", "history.0").containsEntry("kind", "EMAIL");
+        assertThat(lastCall().get("outcome")).isEqualTo("PII_BLOCKED");
+        assertThat(STUB.requests()).hasSize(sent);
+    }
+
+    @Test
+    @Order(11)
+    void conversationModeLetsQuantitiesThroughButStrictStillBlocksThem() {
+        String text = "We would like 500 totes to place an order";
+        AiCallResult ok = ai.complete(reply(variables(text), List.of()));
+        assertThat(ok.outcome()).isEqualTo(AiOutcome.OK);
+        // 历史里同样放行
+        assertThat(ai.complete(reply(variables("hello"), List.of(new AiTurn(AiTurn.Role.USER, text))))
+                        .outcome())
+                .isEqualTo(AiOutcome.OK);
+        // 电话仍拦
+        BizException phone = bizError(() -> ai.complete(reply(variables("call (415) 555-0123"), List.of())));
+        assertThat(phone.details()).containsEntry("kind", "PHONE");
+        // STRICT（含历史）仍把它当街道地址
+        BizException strict = bizError(() -> ai.complete(call("STANDARD", variables(text))));
+        assertThat(strict.code()).isEqualTo("AGT_PII_IN_PROMPT");
+        assertThat(strict.details()).containsEntry("kind", "ADDRESS");
+        BizException strictHistory = bizError(() -> ai.complete(chat(
+                "b2b-chat-reply",
+                "b2b-chat",
+                variables("hello"),
+                List.of(new AiTurn(AiTurn.Role.USER, text)),
+                PiiMode.STRICT,
+                Set.of())));
+        assertThat(strictHistory.details()).containsEntry("kind", "ADDRESS");
+    }
+
+    @Test
+    @Order(12)
+    void conversationModeAndPublicVariablesOnlyForRegisteredSkills() {
+        int sent = STUB.requests().size();
+        // 未登记的技能与角色
+        BizException other = bizError(() -> ai.complete(
+                chat("ticket-triage", "cs", variables("hello"), List.of(), PiiMode.CONVERSATION, Set.of())));
+        assertThat(other.code()).isEqualTo("AGT_PII_MODE_NOT_ALLOWED");
+        BizException wrongRole = bizError(() -> ai.complete(
+                chat("b2b-chat-reply", "cs", variables("hello"), List.of(), PiiMode.CONVERSATION, Set.of())));
+        assertThat(wrongRole.code()).isEqualTo("AGT_PII_MODE_NOT_ALLOWED");
+        // STRICT 下声明公开变量也要登记
+        BizException pubStrict = bizError(() -> ai.complete(
+                chat("ticket-triage", "cs", variables("hello"), List.of(), PiiMode.STRICT, Set.of("note"))));
+        assertThat(pubStrict.code()).isEqualTo("AGT_PII_MODE_NOT_ALLOWED");
+        // 登记的技能越权：总结技能没有公开变量，回复技能只有 catalog / kb
+        BizException summaryPublic = bizError(() -> ai.complete(chat(
+                "b2b-chat-summary", "b2b-chat", variables("hello"), List.of(), PiiMode.CONVERSATION, Set.of("kb"))));
+        assertThat(summaryPublic.code()).isEqualTo("AGT_PII_MODE_NOT_ALLOWED");
+        BizException replyPublic = bizError(() -> ai.complete(chat(
+                "b2b-chat-reply", "b2b-chat", variables("hello"), List.of(), PiiMode.CONVERSATION, Set.of("note"))));
+        assertThat(replyPublic.code()).isEqualTo("AGT_PII_MODE_NOT_ALLOWED");
+        assertThat(STUB.requests()).hasSize(sent);
+    }
+
+    @Test
+    @Order(13)
+    void publicVariablesAreNotChecked() {
+        // kb 是公开文本（带邮箱、电话、街道也放行）；模板不引用它，只验证守卫
+        Map<String, String> vars = new java.util.HashMap<>(variables("hello"));
+        vars.put("kb", "Contact sales@example.com or call (415) 555-0123; we ship from 12 Harbor Road.");
+        assertThat(ai.complete(chat("b2b-chat-reply", "b2b-chat", vars, List.of(), PiiMode.CONVERSATION, Set.of("kb")))
+                        .outcome())
+                .isEqualTo(AiOutcome.OK);
+        // 没声明公开就查
+        BizException e = bizError(
+                () -> ai.complete(chat("b2b-chat-reply", "b2b-chat", vars, List.of(), PiiMode.CONVERSATION, Set.of())));
+        assertThat(e.details()).containsEntry("variable", "kb").containsEntry("kind", "EMAIL");
+    }
+
+    @Test
+    @Order(14)
+    void longHistoryCountsTowardsTheBudgetEstimate() {
+        jdbc.sql("DELETE FROM agt_ai_budget_month").update();
+        config("agent.ai.monthly-budget-usd", "0.01");
+        try {
+            List<AiTurn> longHistory = List.of(
+                    new AiTurn(AiTurn.Role.USER, "word ".repeat(8000)),
+                    new AiTurn(AiTurn.Role.ASSISTANT, "reply ".repeat(100)));
+            int sent = STUB.requests().size();
+            // 没有历史时预估远低于 0.01；历史约 10000 token × $4 / 百万 = 0.04 超额
+            BizException e = bizError(() -> ai.complete(reply(variables("hello"), longHistory)));
+            assertThat(e.code()).isEqualTo("AGT_AI_BUDGET_EXHAUSTED");
+            assertThat(STUB.requests()).hasSize(sent);
+            assertThat(lastCall().get("outcome")).isEqualTo("BUDGET_EXHAUSTED");
+            assertThat(ai.complete(reply(variables("hello"), HISTORY)).outcome())
+                    .isEqualTo(AiOutcome.OK);
+        } finally {
+            config("agent.ai.monthly-budget-usd", "200");
+        }
+    }
+
+    @Test
+    @Order(15)
+    void registeredChatSkillMustUseItsTier() {
+        // 回复技能固定 STANDARD；用 LIGHT 是编码错误
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ai.complete(new AiCallCommand(
+                        BIZ,
+                        "b2b-chat",
+                        "b2b-chat-reply",
+                        "n1-test",
+                        1,
+                        variables("hello"),
+                        Optional.of(SCHEMA),
+                        "LIGHT",
+                        0,
+                        null,
+                        List.of(),
+                        PiiMode.CONVERSATION,
+                        Set.of())))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     static String sha256(byte[] bytes) {

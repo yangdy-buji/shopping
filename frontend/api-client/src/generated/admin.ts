@@ -14423,7 +14423,7 @@ export interface components {
             ipMasked?: string;
             reasons?: string[];
             /** @enum {string} */
-            scene?: "SEND_OTP" | "SIGN_UP" | "SUBMIT_ORDER" | "CONFIRM_PAYMENT" | "ORDER_ADDRESS_CHANGE" | "CLAIM_COUPON" | "REDEEM_CODE";
+            scene?: "SEND_OTP" | "SIGN_UP" | "SUBMIT_ORDER" | "CONFIRM_PAYMENT" | "ORDER_ADDRESS_CHANGE" | "CLAIM_COUPON" | "REDEEM_CODE" | "B2B_INQUIRY";
             /** Format: int32 */
             score?: number;
             /** @enum {string} */
@@ -27363,7 +27363,7 @@ export interface operations {
     decisions: {
         parameters: {
             query?: {
-                scene?: "SEND_OTP" | "SIGN_UP" | "SUBMIT_ORDER" | "CONFIRM_PAYMENT" | "ORDER_ADDRESS_CHANGE" | "CLAIM_COUPON" | "REDEEM_CODE";
+                scene?: "SEND_OTP" | "SIGN_UP" | "SUBMIT_ORDER" | "CONFIRM_PAYMENT" | "ORDER_ADDRESS_CHANGE" | "CLAIM_COUPON" | "REDEEM_CODE" | "B2B_INQUIRY";
                 verdict?: "ALLOW" | "CHALLENGE" | "BLOCK";
                 actorId?: string;
                 from?: string;

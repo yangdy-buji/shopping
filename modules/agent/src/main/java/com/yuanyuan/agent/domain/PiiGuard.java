@@ -1,5 +1,6 @@
 package com.yuanyuan.agent.domain;
 
+import com.yuanyuan.agent.api.PiiMode;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -123,6 +124,11 @@ public final class PiiGuard {
     private static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}");
     private static final Pattern US_PHONE =
             Pattern.compile("(?<![\\w])(?:\\+?1[ .-]?)?(?:\\(\\d{3}\\)|\\d{3})[ .-]?\\d{3}[ .-]?\\d{4}(?![\\w])");
+    /** 对话模式的电话：带国际区号（+ 开头）或带分隔格式的美国号码；连续纯数字（HS 编码、数量）不算。 */
+    private static final Pattern INTL_PHONE = Pattern.compile("(?<![\\w])\\+\\d[\\d ().-]{6,22}\\d(?![\\w])");
+
+    private static final Pattern FORMATTED_US_PHONE = Pattern.compile(
+            "(?<![\\w])(?:\\+?1[ .-]?)?(?:\\(\\d{3}\\)[ .-]?\\d{3}[ .-]?\\d{4}|\\d{3}[ .-]\\d{3}[ .-]\\d{4})(?![\\w])");
     private static final Pattern CARD_CANDIDATE = Pattern.compile("(?<![\\d-])(?:\\d[ -]?){12,18}\\d(?![\\d-])");
     private static final Pattern STREET = Pattern.compile(
             "(?i)\\b\\d{1,6}\\s+(?:[A-Za-z0-9.'#-]+\\s+){0,5}(?:st|street|ave|avenue|rd|road|blvd|boulevard|dr|drive|ln|lane"
@@ -134,8 +140,18 @@ public final class PiiGuard {
 
     /** 第一处命中（按变量名排序检查，结果稳定）；没有命中为空。 */
     public static Optional<Finding> check(Map<String, String> variables) {
+        return check(variables, PiiMode.STRICT, Set.of());
+    }
+
+    /**
+     * 按模式检查（b2b-#21）。{@code CONVERSATION} 只查邮箱、电话、卡号（变量名与值两条路都只认这三类）；{@code publicVariables} 里的变量不查。
+     */
+    public static Optional<Finding> check(Map<String, String> variables, PiiMode mode, Set<String> publicVariables) {
         for (Map.Entry<String, String> e : new TreeMap<>(variables).entrySet()) {
-            Optional<Finding> f = checkOne(e.getKey(), e.getValue());
+            if (publicVariables.contains(e.getKey())) {
+                continue;
+            }
+            Optional<Finding> f = checkOne(e.getKey(), e.getValue(), mode);
             if (f.isPresent()) {
                 return f;
             }
@@ -144,12 +160,21 @@ public final class PiiGuard {
     }
 
     static Optional<Finding> checkOne(String key, String value) {
+        return checkOne(key, value, PiiMode.STRICT);
+    }
+
+    static Optional<Finding> checkOne(String key, String value, PiiMode mode) {
         String k = normalize(key);
-        Optional<Kind> byKey = byKey(k, value);
+        boolean conversation = mode == PiiMode.CONVERSATION;
+        Optional<Kind> byKey = byKey(k, value).filter(kind -> !conversation || isContactOrCard(kind));
         if (byKey.isPresent()) {
             return Optional.of(new Finding(key, byKey.get()));
         }
-        return byValue(k, value).map(kind -> new Finding(key, kind));
+        return byValue(k, value, !conversation, conversation).map(kind -> new Finding(key, kind));
+    }
+
+    private static boolean isContactOrCard(Kind kind) {
+        return kind == Kind.EMAIL || kind == Kind.PHONE || kind == Kind.CARD;
     }
 
     private static Optional<Kind> byKey(String k, String value) {
@@ -176,7 +201,7 @@ public final class PiiGuard {
         return Optional.empty();
     }
 
-    private static Optional<Kind> byValue(String k, String value) {
+    private static Optional<Kind> byValue(String k, String value, boolean street, boolean conversation) {
         if (value == null || value.isBlank()) {
             return Optional.empty();
         }
@@ -190,14 +215,30 @@ public final class PiiGuard {
             if (containsCard(value)) {
                 return Optional.of(Kind.CARD);
             }
-            if (US_PHONE.matcher(value).find()) {
+            if (conversation
+                    ? conversationPhone(value)
+                    : US_PHONE.matcher(value).find()) {
                 return Optional.of(Kind.PHONE);
             }
         }
-        if (STREET.matcher(value).find() || PO_BOX.matcher(value).find()) {
+        if (street && (STREET.matcher(value).find() || PO_BOX.matcher(value).find())) {
             return Optional.of(Kind.ADDRESS);
         }
         return Optional.empty();
+    }
+
+    private static boolean conversationPhone(String value) {
+        if (FORMATTED_US_PHONE.matcher(value).find()) {
+            return true;
+        }
+        var m = INTL_PHONE.matcher(value);
+        while (m.find()) {
+            int digits = m.group().replaceAll("\\D", "").length();
+            if (digits >= 8 && digits <= 15) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean containsCard(String value) {
