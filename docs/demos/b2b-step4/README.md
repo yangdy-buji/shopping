@@ -1,6 +1,6 @@
 # B2B 步 4（AI 接待）演示记录
 
-**结论（2026-11-25，dev `27f1ccc3`，AI 走 claude-mock，没有切真实接口、没有读任何 key）：脚本 `step4` 21 步，20 通过 + 1 个 SKIPPED（`ai_review`，见下），最后一轮 21 / 21 无失败；浏览器走查（买家站点 1280 / 390 × 中英文 + 后台）控制台、页面错误、请求失败为 0，但有 2 条走查问题（390 宽度的问价联系卡没弹出）和一个反复出现的现象（mock 偶发连接失败），都在下面如实写出。步 2、步 3 各回归一轮：16 / 16、20 / 20。**
+**结论（2026-11-25，dev `27f1ccc3`，AI 走 claude-mock，没有切真实接口、没有读任何 key）：脚本 `step4` 21 步，20 通过 + 1 个 SKIPPED（`ai_review`，见下）、0 失败；浏览器走查（买家站点 1280 / 390 × 中英文 + 后台）控制台、页面错误、请求失败为 0，但有 2 条走查问题（390 宽度的问价联系卡没弹出）和一个反复出现的现象（mock 偶发连接失败），都在下面如实写出。步 2、步 3 各回归一轮：16 / 16、20 / 20。**
 
 | 项 | 值 |
 | --- | --- |
@@ -80,7 +80,7 @@ wrangler 与转发容器已停（`run_local_site.sh stop`）；`chat.enabled`、
 
 ## 波 E 后复跑（2026-11-25，dev `5e0729f`，站点 `eed7915`）
 
-本轮脚本：`step2` 16 / 16（[`../b2b-step2/run-3.md`](../b2b-step2/run-3.md)）、`step3` 20 / 20（[`../b2b-step3/run-3.md`](../b2b-step3/run-3.md)）、`step4` 21 / 21（20 通过 + `ai_review` SKIPPED，[`run-2.md`](run-2.md)）、新增 `companies` 12 / 12（[`companies-run-1.md`](companies-run-1.md)）；走查（`--ai`，[`chat-walk-2.json`](chat-walk-2.json)）4 种组合 + 后台全过，问题 0 条、控制台 / 页面 / 请求问题 0 条（预期项 8 条，同上两类）。
+本轮脚本：`step2` 16 / 16（[`../b2b-step2/run-3.md`](../b2b-step2/run-3.md)）、`step3` 20 / 20（[`../b2b-step3/run-3.md`](../b2b-step3/run-3.md)）、`step4` 20 通过 + 1 跳过、0 失败（`ai_review` SKIPPED，[`run-2.md`](run-2.md)）、新增 `companies` 12 / 12（[`companies-run-1.md`](companies-run-1.md)）；走查（`--ai`，[`chat-walk-2.json`](chat-walk-2.json)）4 种组合 + 后台全过，问题 0 条、控制台 / 页面 / 请求问题 0 条（预期项 8 条，同上两类）。
 
 **`companies`（后台采购商，`b2b_flows.py companies`）**：买家 A（邮箱已验证）、买家 B，A 再匿名交一条姓名 / 电话不同的询盘；商机分给 sales1、sales2。
 - 列表：主管按公司名查到 1 家（联系人 1、商机 2），无明文；sales1 看得到、sales2 看不到别人的公司；`mine=true` 正常。
