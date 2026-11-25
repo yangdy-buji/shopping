@@ -44,6 +44,7 @@ tail -f ~/Library/Logs/shop-mocks-tunnel.log
 
 - **dev**（合并到 main 后 runner 自动执行，或手动 `scripts/deploy-dev-local.sh`）：本机构建应用镜像；模拟服务经 `MOCKS_DOCKER_HOST=ssh://vs-ts` 在 vs 上构建、`up -d`（项目 `shop-mocks`，只用 `compose.yaml`，模拟服务没有绑定挂载，build context 从本机发送）。vs 不可达时部署在这一步失败并提示回退命令。
 - **staging**（每周四 `deploy-staging` 工作流，或手动 `DEPLOY_ENV=staging scripts/deploy-dev-local.sh`）：自动转到 `scripts/deploy-remote.sh staging deploy`——把当前提交 `git push` 到 vs 的 `~/shop-deploy/staging`（普通 git 仓库，推到 `refs/deploy/head` 后 `checkout -f`），再经 ssh 在 vs 上执行 `DEPLOY_ENV=staging SHOP_REMOTE_DEPLOY=1 scripts/deploy-dev-local.sh`：用 vs 自己的门禁锁（`/tmp/shop-spi-gate.lock`，vs 上没有门禁，立即取到）、secrets、镜像与数据卷，结束时在 vs 上冒烟 `localhost:9000 / 9001`。远端构建不占开发机内存，所以不取开发机的门禁锁。透传 `OBS`、`SHOP_DOMAIN_MODE`。
+  只推完整历史：本机是浅克隆时拒绝部署（工作流检出用 `fetch-depth: 0`）；vs 上的部署仓库若是浅仓库，脚本会在这次推送时补全（platform-spi #929）。
 - 在 vs 上手动部署（已登录 vs）：`cd ~/shop-deploy/staging && DEPLOY_ENV=staging SHOP_REMOTE_DEPLOY=1 bash scripts/deploy-dev-local.sh`（不带 `SHOP_REMOTE_DEPLOY=1` 会再转去 ssh vs-ts）。
 - staging 的运维脚本：`scripts/deploy-remote.sh staging run <命令…>`（先同步当前提交）或 `… exec <命令…>`（不同步），例如
   `scripts/deploy-remote.sh staging run scripts/ops/smoke.sh --buyer http://localhost:9000 --admin http://localhost:9001`、
