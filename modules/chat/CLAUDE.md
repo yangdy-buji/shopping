@@ -22,6 +22,7 @@
 - 已登录建会话先锁 `chat_contact_lock`，再锁访客行。
 - 不依赖 b2b（询盘、商机由 b2b 依赖 chat 的事件与接口），也不依赖 channel-open：建会话的人机验证由 web-b2b 先调 `b2b.api`。开关 `chat.enabled` 由接口层判（关着 404）。
 - 正文、译文、总结一律 `SecretCipher` 密文；`masked_text` 是掩码文，只用它搜索。日志、事件、指标不出现明文；看没接待过的会话原文由接口层写审计 `chat:transcript:view`（`ChatSessionQueryApi.served`）。
+- 坐席能做的事由 `ChatAgentApi.actions` 给（`ChatRoutingPolicy.agentActions`，与执行同一套 `decide`），页面不自己判。`ChatAgentApi` 的调用不要包进外层事务：接起先单独提交读时判定，接待上限要在锁到坐席行之后才读（外层先有一致性读就是旧快照）。
 - 邮件不在请求与事务里发：库列登记，`chat.mail` 条件更新认领后发。
 - 任务：`chat.route`（10 秒）、`chat.mail`（20 秒）、`chat.retention`（每日，不开放手动；有商机的会话跳过，由 b2b 调 `ChatPrivacyApi`）。
 - 权限 `chat:agent`（坐席）、`chat:manage`（敏感）；审计前缀 `chat:` 留存 1 年。开关 `chat.enabled`、`chat.ai`、`chat.translate` 默认关；参数 `chat.*` 在 V202612229460、V202612229481。
@@ -33,4 +34,4 @@ notification、user 的 api 包（步 4 加 agent）；开关与参数经 common
 `chat_visitor`、`chat_contact_lock`、`chat_session`、`chat_message`、`chat_event`、`chat_summary`、`chat_agent_presence`、`chat_setting`。
 
 ## 测试
-单测 `ChatRoutingPolicyTest`（路由全表与不变式）、`ChatStreamHubTest`、`ChatBusinessHoursTest`；app `ChatIntegrationTest`（真实 MySQL 与 Mailpit）、`B2bChatHttpIntegrationTest`（真实 HTTP 与 SSE）、`B2bChatRedisDownIntegrationTest`（Redis 停掉）。
+单测 `ChatRoutingPolicyTest`（路由全表与不变式）、`ChatStreamHubTest`、`ChatBusinessHoursTest`；app `ChatIntegrationTest`（真实 MySQL 与 Mailpit）、`B2bChatHttpIntegrationTest`（真实 HTTP 与 SSE）、`B2bChatRedisDownIntegrationTest`（Redis 停掉）、`ChatDeskHttpIntegrationTest`（坐席台：权限、审计、接起并发、上限、SSE 复核）。
