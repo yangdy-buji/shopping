@@ -43,6 +43,7 @@ GitHub 上查看：仓库 Settings → Actions → Runners；或 `gh api repos/y
 - 部署卡在等锁且确认没有门禁在跑：`cat /tmp/shop-spi-gate.lock/pid` 看持锁进程，确认它已不存在或不是门禁后 `rm -rf /tmp/shop-spi-gate.lock`。
 - 没有门禁的机器（如生产主机）上锁目录不存在，部署立即取到锁；`scripts/deploy-prod.sh` 不取此锁。
 - 构建期暂停 staging（platform-spi #387）：部署 dev 时，镜像构建前暂停正在运行的 `shop-staging-*` 容器，构建结束（含失败退出）立即 `docker start` 恢复，staging 只在构建的几分钟内不可用。原因：构建峰值内存大，staging 全套（约 3.6G）在跑时即使持有门禁锁也会 OOM（2026-11-19 两次 exit 137）。`PAUSE_STAGING_DURING_BUILD=0` 关闭；部署 staging 时不暂停 dev。2026-11-22 staging 迁到 vs 后开发机上没有运行中的 staging，这一步（与门禁包装脚本的停 / 启 staging）是空操作。
+- 部署成功后归还磁盘空间（platform-spi #927）：虚拟机磁盘是稀疏文件，镜像构建会撑大、删镜像后宿主机不会自动收回，所以脚本末尾在 Colima 虚拟机里执行 `fstrim -a`（`reclaim_vm_disk`；vs 上的 staging 部署同样执行，生产主机不执行）。失败只告警；门禁之后要手动归还：`colima ssh -- sudo fstrim -a`。
 - staging 部署在 vs 上取 vs 自己的门禁锁（vs 上没有门禁，立即取到），不取开发机的锁：远端构建不占开发机内存。
 
 ## 前提
