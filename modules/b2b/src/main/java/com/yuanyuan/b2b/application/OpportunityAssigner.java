@@ -3,6 +3,7 @@ package com.yuanyuan.b2b.application;
 import com.yuanyuan.b2b.application.StaffDirectory.Roster;
 import com.yuanyuan.b2b.infrastructure.AssignRepository;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Component;
@@ -63,8 +64,9 @@ class OpportunityAssigner {
                 latest = at;
             }
         }
-        // 严格递增：同一毫秒内的两次也分得出先后
-        LocalDateTime at = latest != null && !now.isAfter(latest) ? latest.plusNanos(1_000_000) : now;
+        // 严格递增：列只到毫秒，先截断再比，否则不到 1 毫秒的差距落库后并列，下一单会又派给同一人
+        LocalDateTime ms = now.truncatedTo(ChronoUnit.MILLIS);
+        LocalDateTime at = latest != null && !ms.isAfter(latest) ? latest.plus(1, ChronoUnit.MILLIS) : ms;
         repo.assigned(chosen, at);
         return chosen;
     }

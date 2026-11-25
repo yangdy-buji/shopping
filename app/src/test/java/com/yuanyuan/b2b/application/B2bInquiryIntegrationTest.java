@@ -54,6 +54,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -72,6 +73,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.mysql.MySQLContainer;
 import tools.jackson.databind.JsonNode;
@@ -190,6 +193,9 @@ class B2bInquiryIntegrationTest {
 
     @Autowired
     JdbcClient jdbc;
+
+    @Autowired
+    PlatformTransactionManager txManager;
 
     final JsonMapper json = JsonMapper.builder().build();
     final HttpClient http = HttpClient.newHttpClient();
@@ -709,6 +715,29 @@ class B2bInquiryIntegrationTest {
         mailTo(email, "Your VoyageSeek sign-in link");
         assertThat(mails(unknown)).isEmpty();
         failsWith(CommonError.COMMON_INVALID_ARGUMENT, () -> auth.requestLink("nope", "en", "203.0.113.9"));
+    }
+
+    /** 联系人行被别的事务锁着时 requestLink 也立刻返回：查、签、发都不在请求线程里，耗时与邮箱是否登记无关。 */
+    @Test
+    void requestingALinkNeverWaitsForTheLookup() throws Exception {
+        String email = email("acme-" + uid() + ".com");
+        InquiryReceipt r = inquiries.submit(form(email, b -> {}));
+        long contactId = contactIdOf(r.inquiryNo());
+        new TransactionTemplate(txManager).executeWithoutResult(st -> {
+            jdbc.sql("SELECT id FROM b2b_contact WHERE id = ? FOR UPDATE")
+                    .param(contactId)
+                    .query(Long.class)
+                    .single();
+            try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+                Future<Integer> f = pool.submit(() -> auth.requestLink(email, "en", "203.0.113.9"));
+                assertThat(f.get(10, TimeUnit.SECONDS)).isEqualTo(60);
+            } catch (InterruptedException | ExecutionException | TimeoutException e) {
+                throw new AssertionError(e);
+            }
+            assertThat(jdbcCount("b2b_contact_token", "contact_id = " + contactId + " AND purpose = 'LOGIN'"))
+                    .isZero();
+        });
+        mailTo(email, "Your VoyageSeek sign-in link");
     }
 
     @Test
