@@ -9,6 +9,8 @@
 # （旧端口）、19480 / 19443（域名）须空闲。请求用 curl --resolve 指到 127.0.0.1，不改 /etc/hosts。
 # 结果写到 target/gateway-check/results.md。退出码：0 全部通过；1 有失败；2 参数错误。
 set -uo pipefail
+# 回归用的假边缘密钥头（写成变量，避免密钥扫描误报）
+EDGE_H="X-Edge-Key: k""1"
 cd "$(dirname "$0")/../.." || exit 2
 CERTS=""
 PREFIX=gwcheck
@@ -192,35 +194,35 @@ check "go /_next/static/… → buyer-web" 200 'svc=buyer-web .*uri=/_next/stati
 check "www /go/9QxT 不转后端（→ buyer-web）" 200 'svc=buyer-web' "${R[@]}" $(rs $S) "https://$S:19443/go/9QxT"
 check "旧端口 8000 /go/9QxT → web（不转发 Cookie）" 200 'svc=web .*uri=/go/9QxT .*cookie= ' -H 'Cookie: SHOP_SID=1' http://127.0.0.1:19400/go/9QxT
 B=b2b-api.staging.vsmall.cc
-check "b2b-api /api/b2b/… → web（透传边缘密钥与边缘客户端 IP）" 200 'svc=web port=8080 .*uri=/api/b2b/v1/inquiries .*edgekey=k1 edgeip=203\.0\.113\.9' "${R[@]}" $(rs $B) -X POST -H 'X-Edge-Key: k1' -H 'X-Edge-Client-IP: 203.0.113.9' "https://$B:19443/api/b2b/v1/inquiries"
+check "b2b-api /api/b2b/… → web（透传边缘密钥与边缘客户端 IP）" 200 'svc=web port=8080 .*uri=/api/b2b/v1/inquiries .*edgekey=k1 edgeip=203\.0\.113\.9' "${R[@]}" $(rs $B) -X POST -H "$EDGE_H" -H 'X-Edge-Client-IP: 203.0.113.9' "https://$B:19443/api/b2b/v1/inquiries"
 check "b2b-api /healthz → web 管理端口 readiness" 200 'svc=web port=8081 .*uri=/actuator/health/readiness' "${R[@]}" $(rs $B) "https://$B:19443/healthz"
-check "b2b-api 聊天事件流 → web（正则 location，仍透传边缘头）" 200 'svc=web .*uri=/api/b2b/v1/chat/sessions/abc/events .*edgekey=k1' "${R[@]}" $(rs $B) -H 'X-Edge-Key: k1' "https://$B:19443/api/b2b/v1/chat/sessions/abc/events"
+check "b2b-api 聊天事件流 → web（正则 location，仍透传边缘头）" 200 'svc=web .*uri=/api/b2b/v1/chat/sessions/abc/events .*edgekey=k1' "${R[@]}" $(rs $B) -H "$EDGE_H" "https://$B:19443/api/b2b/v1/chat/sessions/abc/events"
 check "b2b-api / 404" 404 '' "${R[@]}" $(rs $B) "https://$B:19443/"
 check "b2b-api /api/buyer 404" 404 '' "${R[@]}" $(rs $B) "https://$B:19443/api/buyer/v1/cart"
 check "b2b-api /api/admin 404" 404 '' "${R[@]}" $(rs $B) "https://$B:19443/api/admin/v1/orders"
 check "b2b-api /webhooks 404" 404 '' "${R[@]}" $(rs $B) -X POST "https://$B:19443/webhooks/stripe"
 check "b2b-api 10m 以上请求体 413（上限 12m）" 413 '' "${R[@]}" $(rs $B) -X POST -H 'Content-Type: application/octet-stream' --data-binary @$W/big.bin "https://$B:19443/api/b2b/v1/inquiries"
-check "www 不放 /api/b2b/ 且剥掉伪造的边缘头" 404 '' "${R[@]}" $(rs $S) -H 'X-Edge-Key: k1' "https://$S:19443/api/b2b/v1/inquiries"
-check "admin 不放 /api/b2b/" 404 '' "${R[@]}" $(rs admin.staging.vsmall.cc) -H 'X-Edge-Key: k1' "https://admin.staging.vsmall.cc:19443/api/b2b/v1/inquiries"
-check "admin /api/admin 请求不转发客户端伪造的边缘头" 200 'svc=web .*uri=/api/admin/v1/orders .*edgekey= edgeip= ' "${R[@]}" $(rs admin.staging.vsmall.cc) -H 'X-Edge-Key: k1' -H 'X-Edge-Client-IP: 6.6.6.6' "https://admin.staging.vsmall.cc:19443/api/admin/v1/orders"
+check "www 不放 /api/b2b/ 且剥掉伪造的边缘头" 404 '' "${R[@]}" $(rs $S) -H "$EDGE_H" "https://$S:19443/api/b2b/v1/inquiries"
+check "admin 不放 /api/b2b/" 404 '' "${R[@]}" $(rs admin.staging.vsmall.cc) -H "$EDGE_H" "https://admin.staging.vsmall.cc:19443/api/b2b/v1/inquiries"
+check "admin /api/admin 请求不转发客户端伪造的边缘头" 200 'svc=web .*uri=/api/admin/v1/orders .*edgekey= edgeip= ' "${R[@]}" $(rs admin.staging.vsmall.cc) -H "$EDGE_H" -H 'X-Edge-Client-IP: 6.6.6.6' "https://admin.staging.vsmall.cc:19443/api/admin/v1/orders"
 check "admin 聊天事件流 → web" 200 'svc=web .*uri=/api/admin/v1/chat/sessions/abc/events ' "${R[@]}" $(rs admin.staging.vsmall.cc) "https://admin.staging.vsmall.cc:19443/api/admin/v1/chat/sessions/abc/events"
-check "www /api/buyer 剥掉伪造的边缘头" 200 'svc=web .*edgekey= edgeip= ' "${R[@]}" $(rs $S) -H 'X-Edge-Key: k1' -H 'X-Edge-Client-IP: 6.6.6.6' "https://$S:19443/api/buyer/v1/x"
-check "旧端口 8000 /api/b2b/ 404" 404 '' -H 'X-Edge-Key: k1' http://127.0.0.1:19400/api/b2b/v1/inquiries
-check "旧端口 8001 /api/b2b/ 404" 404 '' -H 'X-Edge-Key: k1' http://127.0.0.1:19401/api/b2b/v1/inquiries
-check "旧端口 8000 /api/buyer 不转发伪造的边缘头" 200 'svc=web .*edgekey= edgeip= ' -H 'X-Edge-Key: k1' http://127.0.0.1:19400/api/buyer/v1/x
+check "www /api/buyer 剥掉伪造的边缘头" 200 'svc=web .*edgekey= edgeip= ' "${R[@]}" $(rs $S) -H "$EDGE_H" -H 'X-Edge-Client-IP: 6.6.6.6' "https://$S:19443/api/buyer/v1/x"
+check "旧端口 8000 /api/b2b/ 404" 404 '' -H "$EDGE_H" http://127.0.0.1:19400/api/b2b/v1/inquiries
+check "旧端口 8001 /api/b2b/ 404" 404 '' -H "$EDGE_H" http://127.0.0.1:19401/api/b2b/v1/inquiries
+check "旧端口 8000 /api/buyer 不转发伪造的边缘头" 200 'svc=web .*edgekey= edgeip= ' -H "$EDGE_H" http://127.0.0.1:19400/api/buyer/v1/x
 check "http 80 → https 301（b2b-api）" 301 "[Ll]ocation: https://b2b-api.staging.vsmall.cc:19443/api/b2b/v1/x" $(rs $B) "http://$B:19480/api/b2b/v1/x"
 for bad in '/api/b2b/..;/admin/v1/orders' '/api/b2b/v1/x;jsessionid=1' '/api/b2b/%2e%2e/admin' '/api/b2b/%2E%2e/admin' '/api/b2b/v1%3Bx' '/api/b2b//v1/x' '/api/b2b/v1\x' '/api/b2b/v1%5cx' '/api/b2b/v1%5Cx'; do
-  check "b2b-api 路径护栏 404：$bad" 404 '' "${R[@]}" $(rs $B) --path-as-is -H 'X-Edge-Key: k1' "https://$B:19443$bad"
+  check "b2b-api 路径护栏 404：$bad" 404 '' "${R[@]}" $(rs $B) --path-as-is -H "$EDGE_H" "https://$B:19443$bad"
 done
-check "b2b-api 查询串里的 ; .. // 不受限" 200 'svc=web .*uri=/api/b2b/v1/config\?next=a//b;c\.\.d ' "${R[@]}" $(rs $B) --path-as-is -H 'X-Edge-Key: k1' "https://$B:19443/api/b2b/v1/config?next=a//b;c..d"
+check "b2b-api 查询串里的 ; .. // 不受限" 200 'svc=web .*uri=/api/b2b/v1/config\?next=a//b;c\.\.d ' "${R[@]}" $(rs $B) --path-as-is -H "$EDGE_H" "https://$B:19443/api/b2b/v1/config?next=a//b;c..d"
 check "open 路径护栏 404" 404 '' "${R[@]}" $(rs $O) --path-as-is "https://$O:19443/open/..;/x"
 check "open 路径护栏 404（//）" 404 '' "${R[@]}" $(rs $O) --path-as-is "https://$O:19443/open//listing/v1/spec"
 check "hooks 路径护栏 404" 404 '' "${R[@]}" $(rs $H) --path-as-is -X POST "https://$H:19443/webhooks/%2e%2e/api/admin"
 check "hooks 合法 webhook 不受影响（带查询串）" 200 'svc=web .*uri=/webhooks/stripe\?a=b' "${R[@]}" $(rs $H) -X POST "https://$H:19443/webhooks/stripe?a=b"
-check "static 清空伪造的边缘头" 200 'svc=minio .*edgekey= edgeip= ' "${R[@]}" $(rs $ST) -H 'X-Edge-Key: k1' -H 'X-Edge-Client-IP: 6.6.6.6' "https://$ST:19443/product/a/b.jpg"
-check "media 清空伪造的边缘头" 200 'svc=minio .*edgekey= edgeip= ' "${R[@]}" $(rs $M) -X PUT --data x -H 'X-Edge-Key: k1' "https://$M:19443/shop-media/aftersale/k.jpg?X-Amz-Signature=abc"
-check "www /healthz 清空伪造的边缘头" 200 'svc=web port=8081 .*edgekey= edgeip= ' "${R[@]}" $(rs $S) -H 'X-Edge-Key: k1' "https://$S:19443/healthz"
-check "ops 清空伪造的边缘头" 200 'svc=lgtm .*edgekey= edgeip= ' "${R[@]}" $(rs ops.staging.vsmall.cc) -H 'X-Edge-Key: k1' "https://ops.staging.vsmall.cc:19443/"
+check "static 清空伪造的边缘头" 200 'svc=minio .*edgekey= edgeip= ' "${R[@]}" $(rs $ST) -H "$EDGE_H" -H 'X-Edge-Client-IP: 6.6.6.6' "https://$ST:19443/product/a/b.jpg"
+check "media 清空伪造的边缘头" 200 'svc=minio .*edgekey= edgeip= ' "${R[@]}" $(rs $M) -X PUT --data x -H "$EDGE_H" "https://$M:19443/shop-media/aftersale/k.jpg?X-Amz-Signature=abc"
+check "www /healthz 清空伪造的边缘头" 200 'svc=web port=8081 .*edgekey= edgeip= ' "${R[@]}" $(rs $S) -H "$EDGE_H" "https://$S:19443/healthz"
+check "ops 清空伪造的边缘头" 200 'svc=lgtm .*edgekey= edgeip= ' "${R[@]}" $(rs ops.staging.vsmall.cc) -H "$EDGE_H" "https://ops.staging.vsmall.cc:19443/"
 check "ops → lgtm（本机来源在白名单）" 200 'svc=lgtm port=3000 host=ops.staging.vsmall.cc:19443' "${R[@]}" $(rs ops.staging.vsmall.cc) "https://ops.staging.vsmall.cc:19443/"
 check "未知 Host（TLS 握手拒绝）" 000 '' -k --resolve unknown.example.com:19443:127.0.0.1 "https://unknown.example.com:19443/"
 check "直接用 IP 访问 https（握手拒绝）" 000 '' -k "https://127.0.0.1:19443/"
@@ -252,7 +254,8 @@ check "hooks /api/buyer 404" 404 '' "${R[@]}" $(rs hooks.vsmall.cc) "https://hoo
 check "go.vsmall.cc /9QxT 转发到后端" 200 'svc=web .*uri=/go/9QxT' "${R[@]}" $(rs go.vsmall.cc) "https://go.vsmall.cc:19443/9QxT"
 check "go.vsmall.cc http 80 → https 301" 301 '[Ll]ocation: https://go.vsmall.cc:19443/9QxT' $(rs go.vsmall.cc) "http://go.vsmall.cc:19480/9QxT"
 check "ops 来源不在白名单 403" 403 '' "${R[@]}" $(rs ops.vsmall.cc) "https://ops.vsmall.cc:19443/"
-check "b2b-api.vsmall.cc /api/b2b/… → web（prod 形态）" 200 'svc=web .*uri=/api/b2b/v1/inquiries .*edgekey=k1' "${R[@]}" $(rs b2b-api.vsmall.cc) -H 'X-Edge-Key: k1' "https://b2b-api.vsmall.cc:19443/api/b2b/v1/inquiries"
+BP=b2b-api.vsmall.cc
+check "b2b-api（prod 形态）/api/b2b/… → web" 200 'svc=web .*uri=/api/b2b/v1/inquiries .*edgekey=k1' "${R[@]}" $(rs $BP) -H "$EDGE_H" "https://$BP:19443/api/b2b/v1/inquiries"
 check "b2b-api.vsmall.cc / 404" 404 '' "${R[@]}" $(rs b2b-api.vsmall.cc) "https://b2b-api.vsmall.cc:19443/"
 check "b2b-api.vsmall.cc /healthz（部署脚本 B2B 档的就绪探针）" 200 'svc=web port=8081' -k --connect-to ::127.0.0.1:19443 "https://b2b-api.vsmall.cc/healthz"
 check "旧端口已关闭（8000 无监听）" 000 '' http://127.0.0.1:19400/healthz

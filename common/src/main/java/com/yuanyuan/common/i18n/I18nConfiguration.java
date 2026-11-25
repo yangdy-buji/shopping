@@ -23,7 +23,7 @@ import org.springframework.web.servlet.i18n.AcceptHeaderLocaleResolver;
  *       一律按 MessageFormat 处理，撇号写 {@code ''}，与 {@link DefaultMessages} 一致）</li>
  *   <li>{@code localeResolver}：按 Accept-Language 在 {@code shop.i18n.supported-locales}（默认只有 en-US）中选，
  *       不支持的语言或没有请求头时为第一个（en-US）；/api/admin/** 改用 {@code shop.i18n.admin-locales}（默认 en-US、zh-CN），
- *       /api/b2b/**（B2B 贸易站，中英双语）改用 {@code shop.i18n.b2b-locales}（默认 en-US、zh-CN）</li>
+ *       /api/b2b/**（B2B 贸易站，中英双语）改用 {@code shop.i18n.b2b-locales}（默认 en-US、zh-CN），按语言匹配（zh-HK 等归到 zh-CN）</li>
  * </ul>
  * 加语言：加 {@code i18n/messages_{locale}.properties} 并把 Locale 加进 shop.i18n.supported-locales。
  */
@@ -61,7 +61,7 @@ public class I18nConfiguration {
                 @Value("${shop.i18n.admin-locales:en-US,zh-CN}") List<String> admin,
                 @Value("${shop.i18n.b2b-locales:en-US,zh-CN}") List<String> b2b) {
             return new AdminAwareLocaleResolver(
-                    acceptHeaderResolver(supported), acceptHeaderResolver(admin), acceptHeaderResolver(b2b));
+                    acceptHeaderResolver(supported), acceptHeaderResolver(admin), languageResolver(b2b));
         }
     }
 
@@ -100,19 +100,54 @@ public class I18nConfiguration {
         }
     }
 
+    /**
+     * 按语言匹配（忽略地区与文字）：zh、zh-HK、zh-TW、zh-SG、zh-Hans-CN 都归到支持列表里的 zh-CN，en-GB 归到 en-US；
+     * 按浏览器的偏好顺序取第一个有的，都没有（或没有请求头）为列表第一个。B2B 站点的买家遍布各地，中文不限大陆。
+     */
+    static LocaleResolver languageResolver(List<String> supported) {
+        List<Locale> locales = parse(supported);
+        return new LocaleResolver() {
+            @Override
+            public Locale resolveLocale(jakarta.servlet.http.HttpServletRequest request) {
+                // 没有请求头时 getLocales() 返回服务器语言，不能用
+                if (request.getHeader("Accept-Language") != null) {
+                    for (Locale wanted : java.util.Collections.list(request.getLocales())) {
+                        for (Locale l : locales) {
+                            if (!wanted.getLanguage().isEmpty()
+                                    && l.getLanguage().equals(wanted.getLanguage())) {
+                                return l;
+                            }
+                        }
+                    }
+                }
+                return locales.getFirst();
+            }
+
+            @Override
+            public void setLocale(
+                    jakarta.servlet.http.HttpServletRequest request,
+                    jakarta.servlet.http.HttpServletResponse response,
+                    Locale locale) {
+                throw new UnsupportedOperationException("Locale follows the Accept-Language header");
+            }
+        };
+    }
+
     /** 支持列表中的第一个为默认 Locale。 */
     static AcceptHeaderLocaleResolver acceptHeaderResolver(List<String> supported) {
+        List<Locale> locales = parse(supported);
+        AcceptHeaderLocaleResolver resolver = new AcceptHeaderLocaleResolver();
+        resolver.setSupportedLocales(locales);
+        resolver.setDefaultLocale(locales.getFirst());
+        return resolver;
+    }
+
+    private static List<Locale> parse(List<String> supported) {
         List<Locale> locales = supported.stream()
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
                 .map(Locale::forLanguageTag)
                 .toList();
-        if (locales.isEmpty()) {
-            locales = List.of(Locale.US);
-        }
-        AcceptHeaderLocaleResolver resolver = new AcceptHeaderLocaleResolver();
-        resolver.setSupportedLocales(locales);
-        resolver.setDefaultLocale(locales.getFirst());
-        return resolver;
+        return locales.isEmpty() ? List.of(Locale.US) : locales;
     }
 }

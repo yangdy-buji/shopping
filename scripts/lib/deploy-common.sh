@@ -113,6 +113,23 @@ cleanup_images() {
   docker image prune -f >/dev/null 2>&1 || true
 }
 
+# 把 Colima 虚拟机里已删除数据占的磁盘还给宿主机（platform-spi #927）：虚拟机磁盘是稀疏文件，镜像构建会把它撑大，删镜像后宿主机不会
+# 自动收回（一次部署约 10–20G），要在虚拟机里 fstrim。只在 docker 由 Colima 提供时执行（开发机与 vs；Linux 主机没有这个问题）。
+# 失败或超时（VM_TRIM_TIMEOUT 秒，缺省 120）只告警，不影响部署结果；标准输入接 /dev/null，避免 colima ssh 吞掉调用方的输入
+reclaim_vm_disk() {
+  local out
+  command -v colima >/dev/null 2>&1 || return 0
+  [ "$(docker info --format '{{.Name}}' 2>/dev/null)" = "colima" ] || return 0
+  # macOS 没有 timeout 命令，用 perl 的 alarm
+  if out=$(perl -e 'alarm shift; exec @ARGV or exit 127' "${VM_TRIM_TIMEOUT:-120}" colima ssh -- sudo -n fstrim -a -v </dev/null 2>&1); then
+    echo "==> 归还虚拟机磁盘空间"
+    echo "$out"
+  else
+    echo "警告：归还虚拟机磁盘空间失败（不影响部署），可手动执行 colima ssh -- sudo fstrim -a：${out}" >&2
+  fi
+  return 0
+}
+
 # ---------------------------------------------------------------------------------------------------------------------
 # 域名（docs/runbook/domains.md；迭代 4 上线前收尾 E）。推导只在这里实现一处：部署、回滚与演练脚本在读取 env 与 secrets 之后调用。
 #   SHOP_DOMAIN_MODE=1   开启域名方式（prod 必须；staging 可选；dev 缺省 0 = 保持 localhost 端口方式，不推导任何值）

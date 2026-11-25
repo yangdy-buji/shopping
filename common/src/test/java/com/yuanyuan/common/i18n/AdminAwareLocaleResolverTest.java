@@ -14,7 +14,7 @@ class AdminAwareLocaleResolverTest {
     private final LocaleResolver resolver = new I18nConfiguration.AdminAwareLocaleResolver(
             I18nConfiguration.acceptHeaderResolver(List.of("en-US")),
             I18nConfiguration.acceptHeaderResolver(List.of("en-US", "zh-CN")),
-            I18nConfiguration.acceptHeaderResolver(List.of("en-US", "zh-CN")));
+            I18nConfiguration.languageResolver(List.of("en-US", "zh-CN")));
 
     private static MockHttpServletRequest request(String uri, String acceptLanguage) {
         MockHttpServletRequest r = new MockHttpServletRequest("GET", uri);
@@ -56,12 +56,36 @@ class AdminAwareLocaleResolverTest {
         assertThat(resolver.resolveLocale(request("/api/b2bx/v1", "zh-CN"))).isEqualTo(Locale.US);
     }
 
+    /** 中文不分地区与文字都归到 zh-CN，其余（含没有请求头、认不出的）为 en-US；按偏好顺序取第一个有的。 */
+    @Test
+    void b2bMatchesByLanguage() {
+        for (String tag :
+                List.of("zh", "zh-CN", "zh-HK", "zh-TW", "zh-SG", "zh-Hans-CN", "zh-Hant-TW", "fr,zh-HK;q=0.8")) {
+            assertThat(resolver.resolveLocale(request("/api/b2b/v1/config", tag)))
+                    .as(tag)
+                    .isEqualTo(Locale.forLanguageTag("zh-CN"));
+        }
+        for (String tag : List.of("en", "en-GB", "en-US", "fr-FR", "ja", "es-MX,es;q=0.9", "en-GB,zh-CN;q=0.5")) {
+            assertThat(resolver.resolveLocale(request("/api/b2b/v1/config", tag)))
+                    .as(tag)
+                    .isEqualTo(Locale.US);
+        }
+        // 没有请求头不取服务器语言（容器此时的 getLocales() 是服务器默认语言）
+        MockHttpServletRequest none = new MockHttpServletRequest("GET", "/api/b2b/v1/config") {
+            @Override
+            public java.util.Enumeration<Locale> getLocales() {
+                return java.util.Collections.enumeration(List.of(Locale.CHINA));
+            }
+        };
+        assertThat(resolver.resolveLocale(none)).isEqualTo(Locale.US);
+    }
+
     @Test
     void b2bHasItsOwnSupportedList() {
         LocaleResolver englishOnlyB2b = new I18nConfiguration.AdminAwareLocaleResolver(
                 I18nConfiguration.acceptHeaderResolver(List.of("en-US", "zh-CN")),
                 I18nConfiguration.acceptHeaderResolver(List.of("en-US", "zh-CN")),
-                I18nConfiguration.acceptHeaderResolver(List.of("en-US")));
+                I18nConfiguration.languageResolver(List.of("en-US")));
         assertThat(englishOnlyB2b.resolveLocale(request("/api/b2b/v1/config", "zh-CN")))
                 .isEqualTo(Locale.US);
     }

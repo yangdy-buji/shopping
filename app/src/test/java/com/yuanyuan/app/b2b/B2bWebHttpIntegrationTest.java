@@ -340,6 +340,17 @@ class B2bWebHttpIntegrationTest {
                     .isEqualTo("Please sign in to continue.");
             assertThat(body(get(path)).get("message").asString()).isEqualTo("Please sign in to continue.");
         }
+        for (String tag : List.of("zh", "zh-HK", "zh-TW", "zh-SG", "zh-Hans-CN")) {
+            assertThat(body(get(B2B + "/it-probe/mine", "Accept-Language", tag))
+                            .get("message")
+                            .asString())
+                    .as(tag)
+                    .isEqualTo("请先登录。");
+        }
+        assertThat(body(get(B2B + "/it-probe/mine", "Accept-Language", "fr-FR"))
+                        .get("message")
+                        .asString())
+                .isEqualTo("Please sign in to continue.");
         // 过滤器里的拒绝同样本地化；买家接口仍只有英文
         assertThat(body(send("GET", B2B + "/config", "Accept-Language", "zh-CN"))
                         .get("message")
