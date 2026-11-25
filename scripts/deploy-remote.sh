@@ -38,9 +38,15 @@ sync_head() {
   if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
     echo "警告：本机工作区有未提交的改动，远端只部署已提交的 ${sha:0:8}" >&2
   fi
-  # 首次：建仓库；允许接收浅克隆（runner 的 actions/checkout 缺省 fetch-depth 1）
-  "${SSH[@]}" "mkdir -p ~/$DIR && cd ~/$DIR && { [ -d .git ] || git init -q; } && git config receive.shallowUpdate true"
+  # 只推完整历史：浅克隆推过去会把远端变成只有一个提交的浅仓库，之后从更早处分叉的提交都推不上去（缺父提交，platform-spi #929）
+  if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+    echo "本地是浅克隆，不能部署：先 git fetch --unshallow（工作流用 actions/checkout 的 fetch-depth: 0）" >&2
+    exit 2
+  fi
+  # 首次：建仓库。远端已经是浅仓库的：去掉部署引用，让这次推送带上全部历史（不动 HEAD 与工作区），推送成功后再去掉浅标记
+  "${SSH[@]}" "mkdir -p ~/$DIR && cd ~/$DIR && { [ -d .git ] || git init -q; } && if [ -f .git/shallow ]; then git for-each-ref --format='delete %(refname)' | git update-ref --stdin; fi"
   git push -q --force "$HOST:$DIR" "$sha:refs/deploy/head"
+  "${SSH[@]}" "cd ~/$DIR && rm -f .git/shallow && git config --unset receive.shallowUpdate || true"
   "${SSH[@]}" "cd ~/$DIR && git checkout -q -f --detach $sha && git clean -q -fd"
   echo "==> 已同步 ${sha:0:8} 到 ${HOST}:~/${DIR}"
 }
