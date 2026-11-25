@@ -15,13 +15,16 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.LocaleResolver;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 边缘密钥（设计 22-B2B 贸易站 §8）：/api/b2b/** 只接受站点 Pages Function 转发来的请求（请求头 {@code X-Edge-Key}）。
- * 没配密钥一律 503 B2B_EDGE_UNAVAILABLE；缺失或不匹配一律 404，不暴露接口存在。两把密钥用于轮换，逐把常量时间比较、不提前返回。
+ * 没配密钥、或配得不合规（超过 2 把、任一把短于 32 字符）一律 503 B2B_EDGE_UNAVAILABLE：
+ * 配置错只停 B2B，不拖垮同机的零售，所以打 ERROR 而不是启动失败；缺失或不匹配一律 404，不暴露接口存在。两把密钥用于轮换，逐把常量时间比较、不提前返回。
  * 排在来源 IP 解析与安全头之后、会话与 CSRF 之前：被拒的请求不读会话。
  */
 class EdgeKeyFilter extends OncePerRequestFilter {
@@ -30,6 +33,8 @@ class EdgeKeyFilter extends OncePerRequestFilter {
     static final String PREFIX = "/api/b2b/";
     static final int MAX_KEYS = 2;
     static final int MIN_LENGTH = 32;
+
+    private static final Logger log = LoggerFactory.getLogger(EdgeKeyFilter.class);
 
     private final List<String> keys;
     private final JsonMapper json;
@@ -43,17 +48,24 @@ class EdgeKeyFilter extends OncePerRequestFilter {
         this.localeResolver = localeResolver;
     }
 
-    /** 密钥不合规启动失败；提示里不带密钥值。 */
+    /** 不合规按没配处理（整组都不用，免得以为轮换已生效）；日志里不带密钥值。 */
     private static List<String> validated(List<String> configured) {
         List<String> keys =
                 configured.stream().map(String::strip).filter(k -> !k.isEmpty()).toList();
         if (keys.size() > MAX_KEYS) {
-            throw new IllegalStateException(
-                    "shop.b2b.edge-keys (B2B_EDGE_KEYS) accepts at most " + MAX_KEYS + " keys, got " + keys.size());
+            log.error(
+                    "B2B_EDGE_KEYS_INVALID: shop.b2b.edge-keys (B2B_EDGE_KEYS) accepts at most {} keys, got {};"
+                            + " /api/b2b is unavailable",
+                    MAX_KEYS,
+                    keys.size());
+            return List.of();
         }
         if (keys.stream().anyMatch(k -> k.length() < MIN_LENGTH)) {
-            throw new IllegalStateException(
-                    "shop.b2b.edge-keys (B2B_EDGE_KEYS): every key must have at least " + MIN_LENGTH + " characters");
+            log.error(
+                    "B2B_EDGE_KEYS_INVALID: every key in shop.b2b.edge-keys (B2B_EDGE_KEYS) must have at least {}"
+                            + " characters; /api/b2b is unavailable",
+                    MIN_LENGTH);
+            return List.of();
         }
         return keys;
     }

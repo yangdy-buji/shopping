@@ -31,7 +31,7 @@ import org.springframework.web.servlet.LocaleResolver;
  * CSP 违规上报（/api/buyer/v1/csp-reports）不校验：浏览器按 report-uri 自动 POST，不带令牌头；接口只计数与写掩码日志，不读会话、不改数据。
  * 落地触点（/api/buyer/v1/analytics/touchpoints，平台 SPI K1）不校验：买家站 Next 服务端到后端的转发，不带 Cookie 会话；接口不读会话，按访客限频。
  * B2B 贸易站（/api/b2b/，设计 22-B2B 贸易站 §8）没有任何豁免：匿名写（询盘、聊天）也要令牌；写请求另校验 Origin 在允许列表内
- * （缺 Origin 或 Origin: null 一律拒绝），列表为空时只在非正式环境（SHOP_ENV 不是 prod）跳过 Origin 校验，正式环境拒绝全部写请求。
+ * （缺 Origin 或 Origin: null 一律拒绝），列表为空时只有 SHOP_ENV 是 local / test / dev 才跳过 Origin 校验，其余环境（staging、prod、没见过的值）拒绝全部写请求。
  * 校验失败时同样下发令牌 Cookie，前端重试一次即可（api-client 自动处理）。
  * 可被 CDN 缓存的公开导购接口（/api/buyer/v1/catalog/ 下的安全方法）与买家站运行时设置（/api/buyer/v1/site/，迭代 4 切片 4）
  * 不下发令牌：缓存的响应不能带 Set-Cookie（买家端前端架构 §2“CDN 缓存键不含 Cookie”）。
@@ -79,6 +79,8 @@ public class CsrfFilter extends OncePerRequestFilter {
     /** 资源缺失或未装配 ShopMessages 时的英文兜底（与资源逐字一致）。 */
     static final String REJECTED_MESSAGE = "Your session has expired. Please refresh the page and try again.";
 
+    private static final Set<String> B2B_ORIGIN_OPTIONAL_ENVS = Set.of("local", "test", "dev");
+
     /** Origin 不被允许时的文案 key（错误码本身）。 */
     static final String ORIGIN_REJECTED_KEY = "COMMON_FORBIDDEN";
 
@@ -104,7 +106,7 @@ public class CsrfFilter extends OncePerRequestFilter {
 
     /**
      * @param b2bOrigins 允许写 /api/b2b/ 的站点来源（scheme://host[:port]，是买家浏览器所在的站点，不是后端域名）
-     * @param skipB2bOriginWhenEmpty 列表为空时跳过 Origin 校验；只有非正式环境可以为 true
+     * @param skipB2bOriginWhenEmpty 列表为空时跳过 Origin 校验；只有 {@link #b2bOriginOptional} 的环境可以为 true
      */
     public CsrfFilter(
             boolean secureCookie,
@@ -162,6 +164,16 @@ public class CsrfFilter extends OncePerRequestFilter {
             issue(response);
         }
         chain.doFilter(request, response);
+    }
+
+    /** 没配来源也放行写请求的环境；其余（含 staging、prod、空与没见过的值）一律要配。 */
+    public static boolean b2bOriginOptional(String env) {
+        return env != null && B2B_ORIGIN_OPTIONAL_ENVS.contains(env.strip().toLowerCase(Locale.ROOT));
+    }
+
+    /** 没有可用的来源而又必须校验：/api/b2b/ 的写请求会全部被拒（启动时据此告警）。 */
+    public boolean rejectsAllB2bWrites() {
+        return b2bOrigins.isEmpty() && !skipB2bOriginWhenEmpty;
     }
 
     /** 只管 /api/b2b/ 的写请求；其余区域一律 true。 */

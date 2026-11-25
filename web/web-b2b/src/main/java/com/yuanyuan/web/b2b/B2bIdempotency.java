@@ -3,6 +3,7 @@ package com.yuanyuan.web.b2b;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.crypto.SecurityKeys;
 import com.yuanyuan.common.i18n.MessageText;
 import com.yuanyuan.common.idempotency.IdempotencyKey;
 import com.yuanyuan.common.idempotency.IdempotencyStore;
@@ -22,17 +23,21 @@ public class B2bIdempotency {
 
     private final IdempotencyStore store;
     private final JsonMapper json;
+    private final SecurityKeys keys;
 
-    B2bIdempotency(IdempotencyStore store, JsonMapper json) {
+    B2bIdempotency(IdempotencyStore store, JsonMapper json, SecurityKeys keys) {
         this.store = store;
         this.json = json;
+        this.keys = keys;
     }
 
-    /** 调用方：已登录为 {@code b2b:联系人 id}，匿名为 {@code v:} + 来源 IP 哈希。 */
-    public static String caller(HttpServletRequest request) {
+    /** 调用方：已登录为 {@code b2b:联系人 id}，匿名为 {@code v:} + 来源 IP 的 HMAC（IP 空间小，裸哈希可枚举还原）。 */
+    public String caller(HttpServletRequest request) {
         return Auth.b2bContactOptional(request)
                 .map(p -> "b2b:" + p.accountId())
-                .orElseGet(() -> "v:" + Hashes.sha256Hex(EdgeClient.ip(request)).substring(0, 32));
+                .orElseGet(() -> "v:"
+                        + Hashes.hmacSha256Hex(keys.hmacKey(), "b2b-caller:" + EdgeClient.ip(request))
+                                .substring(0, 32));
     }
 
     public <T> T run(String caller, String endpoint, String clientKey, Object body, Class<T> type, Supplier<T> action) {

@@ -10,6 +10,9 @@ import static org.mockito.Mockito.when;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.crypto.SecurityKeys;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -26,13 +29,16 @@ class B2bRateLimiterTest {
     static final B2bRateLimiter.Scene SCENE =
             new B2bRateLimiter.Scene("probe", Duration.ofMinutes(10), "t.per-ip", 2, "t.per-subject", 1);
 
+    static final SecurityKeys KEYS =
+            new SecurityKeys(new byte[32], "k".repeat(32).getBytes(StandardCharsets.UTF_8));
+
     final Map<String, Long> counts = new HashMap<>();
     final Map<String, Duration> ttls = new HashMap<>();
     final Map<String, String> params = new HashMap<>();
     final StringRedisTemplate redis = mock(StringRedisTemplate.class);
     final SysConfig config = key -> Optional.ofNullable(params.get(key));
     final B2bRateLimiter limiter =
-            new B2bRateLimiter(redis, config, Clock.fixed(Instant.ofEpochSecond(600 * 5 + 100), ZoneOffset.UTC));
+            new B2bRateLimiter(redis, config, Clock.fixed(Instant.ofEpochSecond(600 * 5 + 100), ZoneOffset.UTC), KEYS);
 
     @SuppressWarnings("unchecked")
     void counting() {
@@ -67,7 +73,9 @@ class B2bRateLimiterTest {
         assertThat(counts.keySet())
                 .hasSize(2)
                 .allMatch(k -> k.startsWith("b2b:rl:probe:") && k.endsWith(":5"))
-                .noneMatch(k -> k.contains("203.0.113.7") || k.contains("example"));
+                .noneMatch(k -> k.contains("203.0.113.7") || k.contains("example"))
+                // 不是裸哈希：没有密钥不能枚举 IP 还原
+                .noneMatch(k -> k.contains(Hashes.sha256Hex("203.0.113.7").substring(0, 32)));
         assertThat(ttls.values()).containsOnly(Duration.ofSeconds(660));
         assertThatThrownBy(() -> limiter.check(SCENE, "203.0.113.7", "b@example.test"))
                 .isInstanceOf(BizException.class);

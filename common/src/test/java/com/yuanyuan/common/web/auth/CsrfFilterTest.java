@@ -263,7 +263,7 @@ class CsrfFilterTest {
                 .isEqualTo(200);
     }
 
-    /** 没配来源：非正式环境跳过 Origin（令牌照查），正式环境拒绝全部 B2B 写请求。 */
+    /** 没配来源：开发环境跳过 Origin（令牌照查），其余环境拒绝全部 B2B 写请求（环境判定见 B2bOriginWiringTest）。 */
     @Test
     void emptyB2bOriginsSkipOnlyOutsideProduction() throws Exception {
         CsrfFilter dev = b2bFilter(List.of(), true);

@@ -72,6 +72,7 @@ public class SessionConfiguration {
     private static CookieHttpSessionIdResolver resolver(String name, boolean secure) {
         DefaultCookieSerializer s = new DefaultCookieSerializer();
         s.setCookieName(name);
+        // 三个 Cookie 的 Path 都是 /，隔离靠“按请求路径选名字”与会话里的身份类型（AccessInterceptor、Auth），不靠 Path
         s.setCookiePath("/");
         s.setUseHttpOnlyCookie(true);
         s.setSameSite("Lax");

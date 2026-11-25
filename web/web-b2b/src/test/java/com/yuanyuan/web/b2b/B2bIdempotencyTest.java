@@ -5,10 +5,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
+import com.yuanyuan.common.crypto.Hashes;
+import com.yuanyuan.common.crypto.SecurityKeys;
 import com.yuanyuan.common.idempotency.IdempotencyKey;
 import com.yuanyuan.common.idempotency.IdempotencyStore;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.SessionPrincipal;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
@@ -50,11 +53,14 @@ class B2bIdempotencyTest {
         }
     }
 
+    static final SecurityKeys KEYS =
+            new SecurityKeys(new byte[32], "k".repeat(32).getBytes(StandardCharsets.UTF_8));
+
     record Out(String no) {}
 
     final MemoryStore store = new MemoryStore();
     final B2bIdempotency idempotency =
-            new B2bIdempotency(store, JsonMapper.builder().build());
+            new B2bIdempotency(store, JsonMapper.builder().build(), KEYS);
     final AtomicInteger calls = new AtomicInteger();
 
     Out run(String caller, String key, Object body) {
@@ -95,17 +101,24 @@ class B2bIdempotencyTest {
     void callerIsTheContactOrAHashedIp() {
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.setRemoteAddr("203.0.113.7");
-        assertThat(B2bIdempotency.caller(req)).startsWith("v:").hasSize(34).doesNotContain("203.0.113.7");
+        String anonymous = idempotency.caller(req);
+        // 同一 IP 稳定；换密钥就变，也不是裸哈希
+        assertThat(idempotency.caller(req)).isEqualTo(anonymous);
+        assertThat(anonymous).doesNotContain(Hashes.sha256Hex("203.0.113.7").substring(0, 32));
+        SecurityKeys other = new SecurityKeys(new byte[32], "z".repeat(32).getBytes(StandardCharsets.UTF_8));
+        assertThat(new B2bIdempotency(store, JsonMapper.builder().build(), other).caller(req))
+                .isNotEqualTo(anonymous);
+        assertThat(idempotency.caller(req)).startsWith("v:").hasSize(34).doesNotContain("203.0.113.7");
         Instant now = Instant.parse("2026-11-24T00:00:00Z");
         req.getSession(true)
                 .setAttribute(
                         Auth.PRINCIPAL_ATTR,
                         new SessionPrincipal(SessionPrincipal.BUYER, 9, null, "x", Set.of(), now, now, 1));
-        assertThat(B2bIdempotency.caller(req)).startsWith("v:");
+        assertThat(idempotency.caller(req)).startsWith("v:");
         req.getSession(true)
                 .setAttribute(
                         Auth.PRINCIPAL_ATTR,
                         new SessionPrincipal(SessionPrincipal.B2B_CONTACT, 5, null, "x", Set.of(), now, now, 1));
-        assertThat(B2bIdempotency.caller(req)).isEqualTo("b2b:5");
+        assertThat(idempotency.caller(req)).isEqualTo("b2b:5");
     }
 }

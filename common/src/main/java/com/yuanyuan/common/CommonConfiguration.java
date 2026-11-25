@@ -27,6 +27,8 @@ import jakarta.servlet.DispatcherType;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.aop.support.DefaultPointcutAdvisor;
 import org.springframework.aop.support.annotation.AnnotationMatchingPointcut;
 import org.springframework.beans.factory.ObjectProvider;
@@ -229,6 +231,8 @@ public class CommonConfiguration {
     @ConditionalOnClass(WebMvcConfigurer.class)
     static class WebAuthConfiguration implements WebMvcConfigurer {
 
+        private static final Logger log = LoggerFactory.getLogger(WebAuthConfiguration.class);
+
         private final Clock clock;
 
         WebAuthConfiguration(Clock clock) {
@@ -248,13 +252,18 @@ public class CommonConfiguration {
                 @Value("${shop.b2b.allowed-origins:}") List<String> b2bOrigins,
                 @Value("${shop.env:local}") String env) {
             // 拒绝文案按 Accept-Language 本地化（提示文案 I18N 第二阶段 Y 组，变更 iteration-4 #274）
-            FilterRegistrationBean<CsrfFilter> bean = new FilterRegistrationBean<>(new CsrfFilter(
+            CsrfFilter filter = new CsrfFilter(
                     secure,
                     messages.getIfAvailable(),
                     localeResolver.getIfAvailable(),
                     b2bOrigins,
-                    // 没配来源：本地与测试环境放行，正式环境拒绝 B2B 全部写请求
-                    !"prod".equals(env)));
+                    // 没配来源：只有 local / test / dev 放行，其余环境拒绝 B2B 全部写请求
+                    CsrfFilter.b2bOriginOptional(env));
+            if (filter.rejectsAllB2bWrites()) {
+                log.warn(
+                        "shop.b2b.allowed-origins (B2B_ALLOWED_ORIGINS) is empty: all writes to /api/b2b are rejected");
+            }
+            FilterRegistrationBean<CsrfFilter> bean = new FilterRegistrationBean<>(filter);
             bean.addUrlPatterns("/api/*");
             // 在会话过滤器之后、业务之前；不依赖会话
             bean.setOrder(Ordered.HIGHEST_PRECEDENCE + 100);
