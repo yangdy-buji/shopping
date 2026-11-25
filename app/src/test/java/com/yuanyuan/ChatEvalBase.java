@@ -331,6 +331,8 @@ abstract class ChatEvalBase {
                 new ChatCaller(null, null),
                 new OpenCommand(c.json().path("page").asString("en"), "/eval", null, List.of()));
         long id = o.session().id();
+        // 别的组（转人工、关闭）登记的总结清掉：一轮只做 10 条、按 id 排队，不清会先做别人的，多花钱且轮不到本条
+        jdbc.sql("UPDATE chat_session SET summary_due_at = NULL WHERE id <> ?").param(id).update();
         ChatTestAccess.seed(ctx, id, said(c.json().path("messages")), true);
         ChatTestAccess.summaries(ctx);
         return queries.latestSummary(id).map(Summary::content).map(JSON::readTree);
