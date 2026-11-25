@@ -9443,7 +9443,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 导出商机 CSV（筛选与范围同列表，最多 10000 行；联系方式默认掩码，includeContact 须有 b2b:contact 并填理由，审计 b2b:contact:export） */
+        /** 导出商机 CSV（筛选与范围同列表，最多 10000 行；联系方式掩码，要明文用 POST /opportunities/export） */
         get: operations["b2bOpportunitiesCsv"];
         put?: never;
         post?: never;
@@ -9598,10 +9598,11 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** 改报价草稿（整体替换；version 乐观锁；已发送 409 B2B_QUOTE_LOCKED） */
+        /** 改报价草稿（整体替换，可换 contactId；version 乐观锁；已发送 409 B2B_QUOTE_LOCKED） */
         put: operations["b2bUpdateQuote"];
         post?: never;
-        delete?: never;
+        /** 删报价草稿（只删草稿；version 乐观锁；已发送 409 B2B_QUOTE_LOCKED） */
+        delete: operations["b2bDeleteQuote"];
         options?: never;
         head?: never;
         patch?: never;
@@ -9686,6 +9687,23 @@ export interface paths {
         put?: never;
         /** 转交给在职且有商机权限的员工（新负责人收邮件） */
         post: operations["b2bTransferOpportunity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/opportunities/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 导出商机 CSV，含联系方式明文（须有 b2b:contact；理由必填，审计 b2b:contact:export；最多 10000 行） */
+        post: operations["b2bExportOpportunities"];
         delete?: never;
         options?: never;
         head?: never;
@@ -17564,6 +17582,24 @@ export interface components {
             size?: number;
             /** Format: int64 */
             total?: number;
+        };
+        B2bOpportunityExportRequest: {
+            categoryId?: string;
+            followDue?: boolean;
+            includeMerged?: boolean;
+            keyword?: string;
+            market?: string;
+            mine?: boolean;
+            ownerId?: string;
+            /** @enum {string} */
+            queue?: "SALES" | "OTHER";
+            reason: string;
+            /** @enum {string} */
+            source?: "FORM" | "CHAT" | "MANUAL";
+            statuses?: ("NEW" | "FOLLOWING" | "QUOTED" | "SAMPLING" | "NEGOTIATING" | "WON" | "LOST" | "INVALID")[];
+            /** @enum {string} */
+            type?: "WHOLESALE" | "CUSTOM_OEM" | "RETAIL_CHANNEL" | "DISTRIBUTION" | "SUPPLIER_BRAND" | "OTHER";
+            unassigned?: boolean;
         };
     };
     responses: never;
@@ -32681,8 +32717,6 @@ export interface operations {
                 followDue?: boolean;
                 keyword?: string;
                 includeMerged?: boolean;
-                includeContact?: boolean;
-                reason?: string;
             };
             header?: never;
             path?: never;
@@ -32963,6 +32997,29 @@ export interface operations {
             };
         };
     };
+    b2bDeleteQuote: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                no: string;
+                quoteNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     b2bQuotePdf: {
         parameters: {
             query?: never;
@@ -33095,6 +33152,30 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["B2bOpportunityAck"];
+                };
+            };
+        };
+    };
+    b2bExportOpportunities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bOpportunityExportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
                 };
             };
         };

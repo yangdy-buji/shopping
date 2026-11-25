@@ -24170,23 +24170,6 @@
               "type": "boolean",
               "default": false
             }
-          },
-          {
-            "in": "query",
-            "name": "includeContact",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": false
-            }
-          },
-          {
-            "in": "query",
-            "name": "reason",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -24201,7 +24184,7 @@
             "description": "OK"
           }
         },
-        "summary": "导出商机 CSV（筛选与范围同列表，最多 10000 行；联系方式默认掩码，includeContact 须有 b2b:contact 并填理由，审计 b2b:contact:export）",
+        "summary": "导出商机 CSV（筛选与范围同列表，最多 10000 行；联系方式掩码，要明文用 POST /opportunities/export）",
         "tags": [
           "admin-b2b-opportunity"
         ]
@@ -24647,7 +24630,46 @@
             "description": "OK"
           }
         },
-        "summary": "改报价草稿（整体替换；version 乐观锁；已发送 409 B2B_QUOTE_LOCKED）",
+        "summary": "改报价草稿（整体替换，可换 contactId；version 乐观锁；已发送 409 B2B_QUOTE_LOCKED）",
+        "tags": [
+          "admin-b2b-quote"
+        ]
+      },
+      "delete": {
+        "operationId": "b2bDeleteQuote",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "no",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "quoteNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "删报价草稿（只删草稿；version 乐观锁；已发送 409 B2B_QUOTE_LOCKED）",
         "tags": [
           "admin-b2b-quote"
         ]
@@ -24892,6 +24914,37 @@
           }
         },
         "summary": "转交给在职且有商机权限的员工（新负责人收邮件）",
+        "tags": [
+          "admin-b2b-opportunity"
+        ]
+      }
+    },
+    "/api/admin/v1/b2b/opportunities/export": {
+      "post": {
+        "operationId": "b2bExportOpportunities",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/B2bOpportunityExportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "导出商机 CSV，含联系方式明文（须有 b2b:contact；理由必填，审计 b2b:contact:export；最多 10000 行）",
         "tags": [
           "admin-b2b-opportunity"
         ]
@@ -47694,6 +47747,86 @@
             "format": "int64"
           }
         }
+      },
+      "B2bOpportunityExportRequest": {
+        "type": "object",
+        "properties": {
+          "categoryId": {
+            "type": "string"
+          },
+          "followDue": {
+            "type": "boolean"
+          },
+          "includeMerged": {
+            "type": "boolean"
+          },
+          "keyword": {
+            "type": "string"
+          },
+          "market": {
+            "type": "string"
+          },
+          "mine": {
+            "type": "boolean"
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "queue": {
+            "type": "string",
+            "enum": [
+              "SALES",
+              "OTHER"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "FORM",
+              "CHAT",
+              "MANUAL"
+            ]
+          },
+          "statuses": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "NEW",
+                "FOLLOWING",
+                "QUOTED",
+                "SAMPLING",
+                "NEGOTIATING",
+                "WON",
+                "LOST",
+                "INVALID"
+              ]
+            },
+            "uniqueItems": true
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "WHOLESALE",
+              "CUSTOM_OEM",
+              "RETAIL_CHANNEL",
+              "DISTRIBUTION",
+              "SUPPLIER_BRAND",
+              "OTHER"
+            ]
+          },
+          "unassigned": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reason"
+        ]
       }
     }
   }
