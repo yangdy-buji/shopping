@@ -34,6 +34,7 @@ import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.ErrorCode;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.crypto.SecretCipher;
+import com.yuanyuan.events.chat.ChatActivity;
 import com.yuanyuan.events.chat.ChatHandoffRequested;
 import com.yuanyuan.events.chat.ChatSessionClosed;
 import com.yuanyuan.user.api.AdminAccountApi;
@@ -123,6 +124,7 @@ class ChatIntegrationTest {
         }
 
         @Bean
+        @Primary
         Contacts testContacts() {
             return new Contacts();
         }
@@ -144,10 +146,14 @@ class ChatIntegrationTest {
 
     static class Contacts implements ChatContactDirectory {
         final Map<Long, ContactAddress> addresses = new ConcurrentHashMap<>();
+        final Set<Long> gone = ConcurrentHashMap.newKeySet();
 
         @Override
         public Optional<ContactAddress> find(long contactId) {
-            return Optional.ofNullable(addresses.get(contactId));
+            if (gone.contains(contactId)) {
+                return Optional.empty();
+            }
+            return Optional.of(addresses.getOrDefault(contactId, new ContactAddress(null, "en-US", null, false)));
         }
     }
 
@@ -156,6 +162,11 @@ class ChatIntegrationTest {
 
         @EventListener
         void on(ChatSessionClosed e) {
+            events.add(e);
+        }
+
+        @EventListener
+        void on(ChatActivity e) {
             events.add(e);
         }
 
@@ -891,6 +902,74 @@ class ChatIntegrationTest {
                     parallel(6, () -> buyers.open(c, open("en")).session().id());
             assertThat(Set.copyOf(ids)).hasSize(1);
         }
+    }
+
+    /** 已失效（匿名化）的联系人：不再绑定、不再建会话。 */
+    @Test
+    void anInvalidContactCannotBindOrOpen() {
+        Visitor v = visitor();
+        long contact = System.nanoTime();
+        contacts.gone.add(contact);
+        assertThat(buyers.identify(v.as(contact)).newVisitorToken()).isNull();
+        assertThat(row(v).get("contact_id")).isNull();
+        failsWith(ChatError.CHAT_NOT_FOUND, () -> buyers.open(new ChatCaller(null, contact), open("en")));
+    }
+
+    /** 匿名化与建会话、绑定同时发生：最后没有留下绑定着它的会话。 */
+    @Test
+    void openingWhileTheContactIsBeingAnonymizedLeavesNothingBehind() throws Exception {
+        for (int round = 0; round < 10; round++) {
+            long contact = System.nanoTime();
+            Visitor v = visitor();
+            var work = new java.util.concurrent.ConcurrentLinkedQueue<Runnable>(List.of(
+                    () -> buyers.open(new ChatCaller(null, contact), open("en")),
+                    () -> buyers.identify(v.as(contact)),
+                    () -> {
+                        contacts.gone.add(contact);
+                        privacyApi.anonymizeContact(contact);
+                    }));
+            parallel(3, () -> {
+                try {
+                    work.poll().run();
+                } catch (BizException e) {
+                    assertThat(e.code()).isEqualTo("CHAT_NOT_FOUND");
+                }
+                return null;
+            });
+            assertThat(jdbc.sql("SELECT COUNT(*) FROM chat_session WHERE contact_id = ?")
+                            .param(contact)
+                            .query(Long.class)
+                            .single())
+                    .isZero();
+            assertThat(jdbc.sql("SELECT COUNT(*) FROM chat_visitor WHERE contact_id = ?")
+                            .param(contact)
+                            .query(Long.class)
+                            .single())
+                    .isZero();
+        }
+    }
+
+    /** 往来事件：有联系人或商机的会话每日一次；匿名会话没有。 */
+    @Test
+    void activityIsPublishedOncePerDayForKnownBuyersOnly() {
+        Visitor anonymous = visitor();
+        say(anonymous, "a");
+        assertThat(published.of(ChatActivity.class, anonymous.session())).isEmpty();
+        long contact = System.nanoTime();
+        Visitor v = signIn(visitor(), contact);
+        say(v, "a");
+        say(v, "b");
+        assertThat(published.of(ChatActivity.class, v.session()))
+                .singleElement()
+                .satisfies(e -> {
+                    assertThat(e.contactId()).isEqualTo(contact);
+                    assertThat(e.opportunityNo()).isNull();
+                });
+        jdbc.sql("UPDATE chat_session SET activity_on = activity_on - INTERVAL 1 DAY WHERE id = ?")
+                .param(v.session())
+                .update();
+        say(v, "c");
+        assertThat(published.of(ChatActivity.class, v.session())).hasSize(2);
     }
 
     /** 并发首个登录请求：只换发一次。 */

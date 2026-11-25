@@ -19,6 +19,9 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeException;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
@@ -31,6 +34,8 @@ import org.springframework.web.util.DisconnectedClientHelper;
 
 /**
  * 全部 web 模块共用的异常处理：BizException → 错误体 + HTTP 状态码（“API 与鉴权规范”§3），其余异常 → 500 只返回 traceId。
+ *
+ * <p>错误体一律 application/json，不参与内容协商：只接受 PDF 或事件流的请求出错时同样拿到错误体（B2B 站点只放行 JSON，步 2 T6）。
  *
  * <p>提示文案 I18N（设计变更 iteration-4 #230–#232）：错误体 message 按请求 Locale（Accept-Language，支持列表外回退 en-US）从资源文件解析，
  * 回退链见 {@link ShopMessages#text(BizException, Locale)}；日志只记 code 与 key，不记本地化后的文本。
@@ -114,6 +119,20 @@ public class GlobalExceptionHandler {
                         traceId()));
     }
 
+    /** 请求体类型不支持 415，要的响应类型给不了 406：都是调用方的问题，不算服务端错误。 */
+    @ExceptionHandler({HttpMediaTypeNotSupportedException.class, HttpMediaTypeNotAcceptableException.class})
+    public ResponseEntity<ErrorBody> handleMediaType(HttpMediaTypeException e, Locale locale) {
+        log.info("media type rejected: {}", e.getClass().getSimpleName());
+        CommonError code = CommonError.COMMON_INVALID_ARGUMENT;
+        return ResponseEntity.status(e instanceof HttpMediaTypeNotAcceptableException ? 406 : 415)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new ErrorBody(
+                        code.code(),
+                        messages.text(code.code() + ".malformed", List.of(), code.defaultMessage(), locale),
+                        null,
+                        traceId()));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorBody> handleUnexpected(Exception e, Locale locale, HttpServletRequest request) {
         // 长连接（SSE）的对端断开：容器把写失败作为异步分发的异常送回来，响应早已提交，没有可写的，也不是故障
@@ -145,7 +164,7 @@ public class GlobalExceptionHandler {
      * 当前请求的 traceId：优先取 OpenTelemetry 当前 Span（Java Agent 桥接 API）；
      * agent 只把 trace_id 写进日志事件的 MDC 而非线程 MDC，故 MDC 仅作兜底。
      */
-    static String traceId() {
+    public static String traceId() {
         SpanContext ctx = Span.current().getSpanContext();
         if (ctx.isValid()) {
             return ctx.getTraceId();

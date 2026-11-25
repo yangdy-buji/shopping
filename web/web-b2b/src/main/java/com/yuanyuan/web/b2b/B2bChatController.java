@@ -1,7 +1,13 @@
 package com.yuanyuan.web.b2b;
 
+import com.yuanyuan.b2b.api.B2bGuardApi;
+import com.yuanyuan.b2b.api.ContactApi;
+import com.yuanyuan.b2b.api.InquiryApi;
+import com.yuanyuan.b2b.api.InquiryApi.InquiryReceipt;
+import com.yuanyuan.b2b.api.InquirySource;
+import com.yuanyuan.b2b.api.InquiryType;
+import com.yuanyuan.b2b.api.SubmitInquiryCommand;
 import com.yuanyuan.chat.api.ChatBuyerApi;
-import com.yuanyuan.chat.api.ChatBuyerApi.Identity;
 import com.yuanyuan.chat.api.ChatBuyerApi.MessagePage;
 import com.yuanyuan.chat.api.ChatBuyerApi.OpenCommand;
 import com.yuanyuan.chat.api.ChatBuyerApi.Opened;
@@ -18,7 +24,7 @@ import com.yuanyuan.chat.api.ChatSystemCode;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.config.FeatureFlags;
-import com.yuanyuan.common.web.auth.Auth;
+import com.yuanyuan.user.api.RiskApi.RiskScene;
 import com.yuanyuan.web.b2b.B2bRateLimiter.Scene;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -30,10 +36,13 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -46,6 +55,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import tools.jackson.databind.json.JsonMapper;
@@ -57,6 +67,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Tag(name = "b2b-chat")
 @RestController
 @RequestMapping("/api/b2b/v1/chat/sessions")
+@B2bFeature(B2bConfigController.CHAT_FLAG)
 class B2bChatController {
 
     /** 建会话：同一 IP 10 分钟 20 次。 */
@@ -82,24 +93,43 @@ class B2bChatController {
     /** 比服务端单连接时长（10 分钟）略长，正常情况下由服务端先结束。 */
     private static final long EMITTER_TIMEOUT_MS = Duration.ofMinutes(11).toMillis();
 
+    /** 幂等的调用方是固定值，同提交询盘：换网络、登录之后重试先拿到首次结果。 */
+    private static final String CONTACT_CALLER = "b2b-chat-contact";
+
+    private static final String CONTACT_ENDPOINT = "POST /api/b2b/v1/chat/sessions/{id}/contact";
+
+    private static final Logger log = LoggerFactory.getLogger(B2bChatController.class);
+
     private final ChatBuyerApi chat;
+    private final InquiryApi inquiries;
+    private final ContactApi contacts;
+    private final B2bGuardApi guard;
+    private final B2bIdempotency idempotency;
     private final FeatureFlags flags;
     private final B2bRateLimiter limiter;
-    private final HumanChecks human;
+    private final B2bChatCaller callers;
     private final B2bVisitorCookie cookies;
     private final JsonMapper json;
 
     B2bChatController(
             ChatBuyerApi chat,
+            InquiryApi inquiries,
+            ContactApi contacts,
+            B2bGuardApi guard,
+            B2bIdempotency idempotency,
             FeatureFlags flags,
             B2bRateLimiter limiter,
-            HumanChecks human,
+            B2bChatCaller callers,
             B2bVisitorCookie cookies,
             JsonMapper json) {
         this.chat = chat;
+        this.inquiries = inquiries;
+        this.contacts = contacts;
+        this.guard = guard;
+        this.idempotency = idempotency;
         this.flags = flags;
         this.limiter = limiter;
-        this.human = human;
+        this.callers = callers;
         this.cookies = cookies;
         this.json = json;
     }
@@ -183,6 +213,24 @@ class B2bChatController {
         }
     }
 
+    /** 联系方式卡片；不进消息流，不给模型。 */
+    record B2bChatContactRequest(
+            @Schema(maxLength = 160) String company,
+            @Schema(maxLength = 80) String contactName,
+            @Schema(maxLength = 254) String email,
+            @Schema(maxLength = 120) String market,
+            @Schema(description = "Must be true") Boolean consent,
+            String consentVersion,
+            @Schema(nullable = true) String turnstileToken) {
+
+        @Override
+        public String toString() {
+            return "B2bChatContactRequest[]";
+        }
+    }
+
+    record B2bChatContactReceipt(String inquiryNo) {}
+
     record B2bChatMessagePage(List<B2bChatMessage> items, B2bChatSession session) {}
 
     // ---------------------------------------------------------------- 会话
@@ -199,7 +247,7 @@ class B2bChatController {
         if (existing.isPresent()) {
             opened = new Opened(existing.get(), false, null);
         } else {
-            human.require(req.turnstileToken(), EdgeClient.ip(http));
+            guard.requireHuman(req.turnstileToken(), EdgeClient.ip(http));
             opened = chat.open(caller, new OpenCommand(req.language(), req.page(), req.listingSlug(), req.listSlugs()));
         }
         String token = opened.newVisitorToken();
@@ -299,7 +347,7 @@ class B2bChatController {
                 sessionId,
                 Math.max(after, seq(lastEventId)),
                 EdgeClient.ip(http),
-                new SseListener(emitter, json)));
+                new SseListener(emitter, json, caller.contactId())));
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 // 反向代理不要攒着不发
@@ -320,6 +368,97 @@ class B2bChatController {
                 .body(B2bChatSession.of(chat.handoff(caller, sessionId)));
     }
 
+    @Operation(summary = "提交联系方式（Idempotency-Key 必填；同一 Key 重放返回首次的询盘号）：生成来源为聊天的询盘并挂到会话")
+    @PostMapping("/{id}/contact")
+    @ResponseStatus(HttpStatus.CREATED)
+    B2bChatContactReceipt contact(
+            @PathVariable String id,
+            @RequestHeader("Idempotency-Key") String key,
+            @RequestBody B2bChatContactRequest req,
+            HttpServletRequest http,
+            HttpServletResponse res) {
+        if (!flags.isOn(B2bConfigController.INQUIRY_FLAG)) {
+            throw new BizException(CommonError.COMMON_NOT_FOUND);
+        }
+        B2bIdempotency.requireValid(key);
+        ChatCaller caller = enter(ACT, http, res);
+        long sessionId = own(ACT, caller, id);
+        String ip = EdgeClient.ip(http);
+        return idempotency.run(
+                CONTACT_CALLER,
+                CONTACT_ENDPOINT,
+                key,
+                // 同 POST /inquiries：不含人机令牌与同意版本
+                Arrays.asList(sessionId, req.company(), req.contactName(), req.email(), req.market()),
+                B2bChatContactReceipt.class,
+                () -> {
+                    SubmitInquiryCommand cmd = contactCommand(key, req, caller, sessionId, ip);
+                    InquiryReceipt done = inquiries.findReplay(cmd).orElse(null);
+                    if (done == null) {
+                        limitContact(caller.contactId(), ip);
+                        guard.requireHuman(req.turnstileToken(), ip);
+                        String email = B2bArguments.emailSubject(req.email());
+                        guard.assess(RiskScene.B2B_INQUIRY, email, ip);
+                        limiter.check(
+                                B2bInquiryController.INQUIRY_EMAIL,
+                                null,
+                                caller.contactId() == null ? email : B2bArguments.contactSubject(caller.contactId()));
+                        done = inquiries.submit(cmd);
+                    }
+                    attach(sessionId, done);
+                    return new B2bChatContactReceipt(done.inquiryNo());
+                });
+    }
+
+    /** 询盘已落库；这一步没成由 InquirySubmitted 事件补挂，不让买家重交。 */
+    private void attach(long sessionId, InquiryReceipt receipt) {
+        try {
+            chat.attachOpportunity(sessionId, receipt.opportunityNo());
+        } catch (RuntimeException e) {
+            log.warn(
+                    "chat session not linked to its opportunity yet, the event will: session={} cause={}",
+                    sessionId,
+                    e.getClass().getSimpleName());
+        }
+    }
+
+    private void limitContact(Long contactId, String ip) {
+        if (contactId == null) {
+            limiter.check(B2bInquiryController.INQUIRY, ip, null);
+        } else {
+            limiter.check(B2bInquiryController.INQUIRY, null, B2bArguments.contactSubject(contactId));
+        }
+    }
+
+    private SubmitInquiryCommand contactCommand(
+            String key, B2bChatContactRequest req, ChatCaller caller, long sessionId, String ip) {
+        if (!Boolean.TRUE.equals(req.consent())) {
+            throw B2bArguments.invalid("consent");
+        }
+        ChatSessionView session = chat.session(caller, sessionId);
+        return new SubmitInquiryCommand(
+                key,
+                InquirySource.CHAT,
+                InquiryType.WHOLESALE,
+                req.company(),
+                req.contactName(),
+                req.email(),
+                null,
+                req.market(),
+                null,
+                null,
+                null,
+                chat.interest(caller, sessionId),
+                List.of(),
+                session.language(),
+                null,
+                Map.of(),
+                req.consentVersion(),
+                caller.contactId(),
+                sessionId,
+                ip);
+    }
+
     @Operation(summary = "关闭会话；7 天内再发消息即继续")
     @ApiResponse(responseCode = "204", content = @Content)
     @PostMapping("/{id}/close")
@@ -332,20 +471,10 @@ class B2bChatController {
 
     // ----------------------------------------------------------------
 
-    /** 开关 → 按 IP 限频 → 认人（登录后首次带来的访客凭证在这里绑定并换发）。 */
+    /** 按 IP 限频 → 认人（登录后首次带来的访客凭证在这里绑定并换发）。开关由 {@link B2bAccess} 判。 */
     private ChatCaller enter(Scene scene, HttpServletRequest http, HttpServletResponse res) {
-        if (!flags.isOn(B2bConfigController.CHAT_FLAG)) {
-            throw new BizException(CommonError.COMMON_NOT_FOUND);
-        }
         limiter.check(scene, EdgeClient.ip(http), null);
-        Identity me = chat.identify(new ChatCaller(
-                B2bVisitorCookie.read(http),
-                Auth.b2bContactOptional(http).map(p -> p.accountId()).orElse(null)));
-        if (me.newVisitorToken() != null) {
-            res.addHeader(
-                    HttpHeaders.SET_COOKIE, cookies.of(me.newVisitorToken()).toString());
-        }
-        return me.caller();
+        return callers.of(http, res);
     }
 
     /** 先核归属再计会话桶：别人拿会话号刷不掉本人的额度；按解析后的号计，前导零等写法算同一个。 */
@@ -376,14 +505,24 @@ class B2bChatController {
     }
 
     /** 写到 SSE；同一个虚拟线程按序调用。 */
-    private static final class SseListener implements ChatStreamListener<ChatSessionView> {
+    private final class SseListener implements ChatStreamListener<ChatSessionView> {
 
         private final SseEmitter emitter;
         private final JsonMapper json;
+        private final Long contactId;
 
-        SseListener(SseEmitter emitter, JsonMapper json) {
+        SseListener(SseEmitter emitter, JsonMapper json, Long contactId) {
             this.emitter = emitter;
             this.json = json;
+            this.contactId = contactId;
+        }
+
+        /** 已登录的：账户开关关了、联系人不再有效就结束，由客户端重连后按未登录处理。 */
+        @Override
+        public boolean allowed() {
+            return flags.isOn(B2bConfigController.CHAT_FLAG)
+                    && (contactId == null
+                            || (flags.isOn(B2bConfigController.ACCOUNT_FLAG) && contacts.isActive(contactId)));
         }
 
         @Override

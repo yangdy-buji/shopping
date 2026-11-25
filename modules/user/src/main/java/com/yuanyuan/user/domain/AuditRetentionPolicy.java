@@ -78,7 +78,9 @@ public final class AuditRetentionPolicy {
             // 平台 SPI 计划 G1（变更 platform-spi #700–#719）：素材授权范围与撤销是版权依据；N2 起 AI 动作的批准、撤销与级别调整同属此前缀
             "agent:",
             // 平台 SPI 计划 G2（变更 platform-spi #710–#729）：帖子审核、排期与社媒账号是对外广告内容的审批依据（广告宣称的证明材料）
-            "growth:");
+            "growth:",
+            // B2B 贸易站步 2 T7：采购商联系方式明文的查看、导出与匿名化（其余 b2b: 仍 1 年）
+            "b2b:contact:");
 
     private AuditRetentionPolicy() {}
 

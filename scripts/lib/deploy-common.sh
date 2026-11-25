@@ -120,8 +120,14 @@ reclaim_vm_disk() {
   local out
   command -v colima >/dev/null 2>&1 || return 0
   [ "$(docker info --format '{{.Name}}' 2>/dev/null)" = "colima" ] || return 0
-  # macOS 没有 timeout 命令，用 perl 的 alarm
-  if out=$(perl -e 'alarm shift; exec @ARGV or exit 127' "${VM_TRIM_TIMEOUT:-120}" colima ssh -- sudo -n fstrim -a -v </dev/null 2>&1); then
+  # macOS 没有 timeout 命令，用 perl。须放进独立进程组、超时结束整组：占着输出管道的是 colima 的子进程（limactl、ssh），只结束 colima 的话
+  # $(…) 会一直等下去，部署挂住并占着门禁锁（2026-11-24 vs 上虚拟机访问主目录卡住时遇到）
+  if out=$(perl -e '
+      my $limit = shift; my $pid = fork // exit 127;
+      if (!$pid) { setpgrp(0, 0); exec @ARGV or exit 127 }
+      $SIG{ALRM} = sub { kill "KILL", -$pid; print "超过 ${limit} 秒，已中止\n"; exit 124 };
+      alarm $limit; waitpid $pid, 0; exit($? ? 1 : 0)' \
+      "${VM_TRIM_TIMEOUT:-120}" colima ssh -- sudo -n fstrim -a -v </dev/null 2>&1); then
     echo "==> 归还虚拟机磁盘空间"
     echo "$out"
   else

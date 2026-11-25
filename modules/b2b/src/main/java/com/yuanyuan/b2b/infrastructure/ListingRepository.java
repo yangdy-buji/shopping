@@ -168,6 +168,16 @@ public class ListingRepository {
                 .list();
     }
 
+    /** 按 slug 取已发布的（询盘按库里的标题与编号落，不信前端文字）。 */
+    public List<ListingRow> publishedBySlugs(Collection<String> slugs) {
+        return slugs.isEmpty()
+                ? List.of()
+                : jdbc.sql("SELECT " + COLS + " FROM b2b_listing WHERE status = 'PUBLISHED' AND slug IN (:slugs)")
+                        .param("slugs", slugs)
+                        .query(ListingRow.class)
+                        .list();
+    }
+
     /** 曾经发布过的展示内容引用的产品（线上快照涉及哪些产品不清楚时用）。 */
     public List<Long> everPublishedProductIds() {
         return jdbc.sql("SELECT DISTINCT r.product_id FROM b2b_listing_product r"

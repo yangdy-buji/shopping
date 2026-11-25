@@ -2,9 +2,10 @@ package com.yuanyuan.chat.api;
 
 import java.util.Optional;
 
-/** 采购商联系人的收件地址（端口，b2b 实现；没有实现时不发离线邮件）。 */
+/** 采购商联系人（端口，b2b 实现；没有实现时不发离线邮件）。 */
 public interface ChatContactDirectory {
 
+    /** 不存在或已匿名化返回空：不再绑定、不再建会话。 */
     Optional<ContactAddress> find(long contactId);
 
     /**

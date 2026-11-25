@@ -14,7 +14,7 @@ public class ChatSessionRepository {
     private static final String COLS =
             "id, biz_code, visitor_id, contact_id, status, language, page, listing_slug, list_slugs, agent_id, agent_name,"
                     + " last_seq, buyer_msg_count, last_buyer_seq, last_agent_seq, last_reply_seq, last_buyer_at, last_agent_at,"
-                    + " last_activity_at, unanswered_since, wait_deadline_at, auto_hold_until, unresolved_count, handoff_round, card_round,"
+                    + " last_activity_at, activity_on, unanswered_since, wait_deadline_at, auto_hold_until, unresolved_count, handoff_round, card_round,"
                     + " contact_submitted, opportunity_no, needs_followup, followup_reason, followup_at, followup_mail_due,"
                     + " followup_mailed_at, buyer_seen_at, buyer_seen_seq, offline_mail_seq, offline_mailed_at, closed_at,"
                     + " close_reason, reopen_until, anonymized_at, version, created_at, updated_at";
@@ -66,7 +66,7 @@ public class ChatSessionRepository {
                         "UPDATE chat_session SET visitor_id = ?, contact_id = ?, status = ?, page = ?, listing_slug = ?,"
                                 + " list_slugs = ?, agent_id = ?, agent_name = ?, last_seq = ?, buyer_msg_count = ?,"
                                 + " last_buyer_seq = ?, last_agent_seq = ?, last_reply_seq = ?, last_buyer_at = ?,"
-                                + " last_agent_at = ?, last_activity_at = ?, unanswered_since = ?, wait_deadline_at = ?,"
+                                + " last_agent_at = ?, last_activity_at = ?, activity_on = ?, unanswered_since = ?, wait_deadline_at = ?,"
                                 + " auto_hold_until = ?, unresolved_count = ?, handoff_round = ?, card_round = ?, contact_submitted = ?,"
                                 + " opportunity_no = ?, needs_followup = ?, followup_reason = ?, followup_at = ?,"
                                 + " followup_mail_due = ?, closed_at = ?, close_reason = ?, reopen_until = ?, anonymized_at = ?,"
@@ -88,6 +88,7 @@ public class ChatSessionRepository {
                         r.lastBuyerAt,
                         r.lastAgentAt,
                         r.lastActivityAt,
+                        r.activityOn,
                         r.unansweredSince,
                         r.waitDeadlineAt,
                         r.autoHoldUntil,

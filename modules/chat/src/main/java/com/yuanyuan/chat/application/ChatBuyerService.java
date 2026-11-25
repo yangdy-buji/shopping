@@ -2,6 +2,7 @@ package com.yuanyuan.chat.application;
 
 import com.yuanyuan.chat.api.ChatBuyerApi;
 import com.yuanyuan.chat.api.ChatCaller;
+import com.yuanyuan.chat.api.ChatContactDirectory;
 import com.yuanyuan.chat.api.ChatError;
 import com.yuanyuan.chat.api.ChatFollowupReason;
 import com.yuanyuan.chat.api.ChatHandoffReason;
@@ -27,8 +28,10 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.id.IdGenerator;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,6 +48,7 @@ class ChatBuyerService implements ChatBuyerApi {
     private final ChatSessionRepository sessions;
     private final ChatMessageRepository messages;
     private final ChatVisitorRepository visitors;
+    private final ObjectProvider<ChatContactDirectory> contacts;
     private final ChatWriter writer;
     private final ChatRoute route;
     private final ChatViews views;
@@ -58,6 +62,7 @@ class ChatBuyerService implements ChatBuyerApi {
             ChatSessionRepository sessions,
             ChatMessageRepository messages,
             ChatVisitorRepository visitors,
+            ObjectProvider<ChatContactDirectory> contacts,
             ChatWriter writer,
             ChatRoute route,
             ChatViews views,
@@ -69,6 +74,7 @@ class ChatBuyerService implements ChatBuyerApi {
         this.sessions = sessions;
         this.messages = messages;
         this.visitors = visitors;
+        this.contacts = contacts;
         this.writer = writer;
         this.route = route;
         this.views = views;
@@ -91,12 +97,17 @@ class ChatBuyerService implements ChatBuyerApi {
         if (seen == null || seen.contactId() != null) {
             return new Identity(caller, null);
         }
+        LocalDateTime now = time.now();
+        // 与匿名化串行；匿名化已完成的联系人不再绑定
+        sessions.lockContact(caller.contactId(), now);
+        if (!contactValid(caller.contactId())) {
+            return new Identity(caller, null);
+        }
         // 锁住再看一次：并发请求里只有一个换发；晚到的带旧凭证，按联系人照样能读
         VisitorRow v = visitor(caller, true);
         if (v == null || v.contactId() != null) {
             return new Identity(caller, null);
         }
-        LocalDateTime now = time.now();
         String token = secrets.newVisitorToken();
         visitors.bind(v.id(), caller.contactId(), secrets.visitorHash(token), now.plus(VISITOR_TTL), now);
         sessions.bindVisitorSessions(v.id(), caller.contactId(), now);
@@ -128,6 +139,10 @@ class ChatBuyerService implements ChatBuyerApi {
         // 串行：已登录按联系人（可能没有访客凭证），再锁访客行；同一浏览器或同一联系人同时打开只建一条
         if (caller.contactId() != null) {
             sessions.lockContact(caller.contactId(), now);
+            // 锁到之后再核：匿名化先作废联系人、再拿这把锁清会话，所以要么它看得到这条会话，要么这里看得到联系人已失效
+            if (!contactValid(caller.contactId())) {
+                throw new BizException(ChatError.CHAT_NOT_FOUND);
+            }
         }
         VisitorRow v = visitor(caller, true);
         Optional<ChatSessionRow> existing = sessions.latest(v == null ? null : v.id(), caller.contactId(), true, now);
@@ -291,7 +306,16 @@ class ChatBuyerService implements ChatBuyerApi {
     @Override
     @Transactional
     public void attachOpportunity(long sessionId, String opportunityNo) {
-        ChatSessionRow r = writer.lock(sessionId);
+        attach(writer.lock(sessionId), opportunityNo);
+    }
+
+    /** 询盘提交事件的补挂：会话已不在或已匿名化就不管。 */
+    @Transactional
+    void attachIfPresent(long sessionId, String opportunityNo) {
+        sessions.lock(sessionId).filter(r -> r.anonymizedAt == null).ifPresent(r -> attach(r, opportunityNo));
+    }
+
+    private void attach(ChatSessionRow r, String opportunityNo) {
         if (r.contactSubmitted && opportunityNo.equals(r.opportunityNo)) {
             return;
         }
@@ -304,7 +328,24 @@ class ChatBuyerService implements ChatBuyerApi {
         writer.save(r);
     }
 
+    @Override
+    public List<String> interest(ChatCaller caller, long sessionId) {
+        ChatSessionRow r = owned(caller, sessionId);
+        LinkedHashSet<String> out = new LinkedHashSet<>();
+        if (r.listingSlug != null) {
+            out.add(r.listingSlug);
+        }
+        out.addAll(ChatViews.slugs(r.listSlugs));
+        return out.stream().limit(ChatTexts.LIST_MAX).toList();
+    }
+
     // ---------------------------------------------------------------- 归属
+
+    /** 没有联系人目录的实现（只有聊天的装配）时不判。 */
+    private boolean contactValid(long contactId) {
+        ChatContactDirectory d = contacts.getIfAvailable();
+        return d == null || d.find(contactId).isPresent();
+    }
 
     /** 已绑定联系人的凭证只有同一联系人登录时才认；匿名按没有凭证处理。 */
     private VisitorRow visitor(ChatCaller caller, boolean lock) {

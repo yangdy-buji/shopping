@@ -86,6 +86,25 @@ final class TodoCatalog {
                     "B2B 展示商品含停产产品",
                     List.of(Permissions.B2B_LISTING),
                     "/b2b/listings"),
+            // B2B 商机（步 2 T7）：业务员的数按可见范围另算（DashboardController），主管看全部
+            new Entry(
+                    "B2B_OPPORTUNITY_NEW",
+                    "OPS",
+                    "B2B 新商机待跟进",
+                    List.of(Permissions.B2B_OPPORTUNITY, Permissions.B2B_OPPORTUNITY_LEAD),
+                    "/b2b/opportunities?statuses=NEW&queue=SALES"),
+            new Entry(
+                    "B2B_FOLLOW_DUE",
+                    "OPS",
+                    "B2B 商机跟进到期",
+                    List.of(Permissions.B2B_OPPORTUNITY, Permissions.B2B_OPPORTUNITY_LEAD),
+                    "/b2b/opportunities?followDue=1"),
+            new Entry(
+                    "B2B_OTHER_INQUIRY",
+                    "OPS",
+                    "B2B 供应商与其他来询",
+                    List.of(Permissions.B2B_OPPORTUNITY_LEAD),
+                    "/b2b/opportunities?statuses=NEW&queue=OTHER"),
             // 履约与仓储
             new Entry(
                     "LABEL_FAILED",

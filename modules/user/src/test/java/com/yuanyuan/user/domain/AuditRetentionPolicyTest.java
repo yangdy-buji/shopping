@@ -56,6 +56,14 @@ class AuditRetentionPolicyTest {
     }
 
     @Test
+    void b2bContactActionsAreKeptSevenYears() {
+        for (String action : new String[] {"b2b:contact:view", "b2b:contact:export", "b2b:contact:anonymize"}) {
+            assertThat(AuditRetentionPolicy.classify(action)).isEqualTo(RetentionClass.SEVEN_YEARS);
+            assertThat(AuditRetentionPolicy.oneYear(action)).isFalse();
+        }
+    }
+
+    @Test
     void chatActionsAreKeptOneYear() {
         assertThat(AuditRetentionPolicy.classify("chat:session:takeover")).isEqualTo(RetentionClass.ONE_YEAR);
     }

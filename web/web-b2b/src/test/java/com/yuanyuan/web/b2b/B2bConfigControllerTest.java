@@ -4,11 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.yuanyuan.b2b.api.B2bGuardApi;
 import com.yuanyuan.chat.api.ChatPresenceApi;
 import com.yuanyuan.chat.api.ChatPresenceApi.BusinessHoursView;
 import com.yuanyuan.chat.api.ChatPresenceApi.DayHours;
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.config.SysConfig;
+import com.yuanyuan.common.web.auth.Auth;
+import com.yuanyuan.common.web.auth.SessionPrincipal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +19,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 class B2bConfigControllerTest {
 
@@ -30,7 +34,8 @@ class B2bConfigControllerTest {
         ChatPresenceApi presence = mock(ChatPresenceApi.class);
         when(presence.humanOnline()).thenReturn(online);
         when(presence.businessHours()).thenReturn(hours);
-        return new B2bConfigController(flags, config, presence).config();
+        return new B2bConfigController(flags, config, mock(B2bGuardApi.class), new B2bVisitor(flags), presence)
+                .config(new MockHttpServletRequest());
     }
 
     @Test
@@ -39,7 +44,7 @@ class B2bConfigControllerTest {
         assertThat(r.getHeaders().getCacheControl()).isEqualTo("no-store");
         assertThat(r.getBody())
                 .isEqualTo(new B2bConfigController.B2bConfigView(
-                        false, false, false, false, false, null, null, "2026-11", 10_485_760L, 5));
+                        false, false, false, false, false, null, null, "2026-11", 10_485_760L, 5, false));
     }
 
     @Test
@@ -83,5 +88,58 @@ class B2bConfigControllerTest {
     @Test
     void aiNeedsChat() {
         assertThat(call(Set.of("chat.ai"), Map.of()).getBody().aiEnabled()).isFalse();
+    }
+
+    @Test
+    void siteKeyAndSignedInComeFromTheGuardAndTheSession() {
+        B2bGuardApi guard = mock(B2bGuardApi.class);
+        when(guard.siteKey()).thenReturn("site-key");
+        MockHttpServletRequest http = new MockHttpServletRequest();
+        http.getSession(true)
+                .setAttribute(
+                        Auth.PRINCIPAL_ATTR,
+                        new SessionPrincipal(
+                                SessionPrincipal.B2B_CONTACT,
+                                7,
+                                null,
+                                null,
+                                Set.of(),
+                                Instant.now(),
+                                Instant.now().plusSeconds(60),
+                                0));
+        FeatureFlags on = (key, ctx) -> true;
+        var v = new B2bConfigController(
+                        on, key -> Optional.empty(), guard, new B2bVisitor(on), mock(ChatPresenceApi.class))
+                .config(http)
+                .getBody();
+        assertThat(v.turnstileSiteKey()).isEqualTo("site-key");
+        assertThat(v.signedIn()).isTrue();
+        // 账户开关关着：有会话也按匿名
+        FeatureFlags off = (key, ctx) -> !"b2b.account".equals(key);
+        assertThat(new B2bConfigController(
+                                off, key -> Optional.empty(), guard, new B2bVisitor(off), mock(ChatPresenceApi.class))
+                        .config(http)
+                        .getBody()
+                        .signedIn())
+                .isFalse();
+        // 员工、买家会话不算
+        http.getSession()
+                .setAttribute(
+                        Auth.PRINCIPAL_ATTR,
+                        new SessionPrincipal(
+                                SessionPrincipal.BUYER,
+                                7,
+                                null,
+                                null,
+                                Set.of(),
+                                Instant.now(),
+                                Instant.now().plusSeconds(60),
+                                0));
+        assertThat(new B2bConfigController(
+                                on, key -> Optional.empty(), guard, new B2bVisitor(on), mock(ChatPresenceApi.class))
+                        .config(http)
+                        .getBody()
+                        .signedIn())
+                .isFalse();
     }
 }

@@ -43,6 +43,7 @@ CREATE TABLE chat_session (
   last_buyer_at       DATETIME(3)  NULL,
   last_agent_at       DATETIME(3)  NULL,
   last_activity_at    DATETIME(3)  NOT NULL COMMENT '最后一次往来；闲置与留存按它算',
+  activity_on         DATE         NULL COMMENT '最近一次发“会话有往来”事件的 UTC 日（每日最多一次）',
   unanswered_since    DATETIME(3)  NULL COMMENT '人工会话里最早一条还没回复的买家消息时间',
   wait_deadline_at    DATETIME(3)  NULL COMMENT '等待坐席的截止时间',
   auto_hold_until     DATETIME(3)  NULL COMMENT '转人工超时后，这之前不再自动转人工',

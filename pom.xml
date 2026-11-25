@@ -106,7 +106,7 @@
     <stripe-java.version>34.0.0</stripe-java.version>
     <!-- 商业能力 SPI 运行时底座（平台 SPI 计划 B6、R1）：bmf 与插件管理运行时不带第三方库（platform-spi #101、#108） -->
     <bmf.version>1.2.0</bmf.version>
-    <!-- 履约合并打印面单：Apache PDFBox（只在 fulfillment 使用；固定版本，发布满 2 周） -->
+    <!-- 履约合并打印面单、B2B 报价单：Apache PDFBox（只在 fulfillment、b2b 使用；固定版本，发布满 2 周） -->
     <pdfbox.version>3.0.8</pdfbox.version>
   </properties>
 

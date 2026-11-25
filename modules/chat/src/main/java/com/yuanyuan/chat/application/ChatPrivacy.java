@@ -17,6 +17,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 class ChatPrivacy implements ChatPrivacyApi {
 
+    private static final int ROUNDS = 3;
+
     private final ChatSessionRepository sessions;
     private final ChatMessageRepository messages;
     private final ChatVisitorRepository visitors;
@@ -41,17 +43,25 @@ class ChatPrivacy implements ChatPrivacyApi {
 
     @Override
     public int anonymizeContact(long contactId) {
-        // 先作废凭证：之后没人能再往这些会话里写或建新会话
+        // 先拿联系人锁并作废凭证：进行中的建会话 / 绑定要么已提交（下面看得到），要么拿到锁后发现联系人已失效而放弃
         tx.executeWithoutResult(s -> {
+            sessions.lockContact(contactId, time.now());
             visitors.deleteOfContact(contactId);
-            sessions.deleteContactLock(contactId);
         });
         int n = 0;
-        for (Long id : sessions.idsOfContact(contactId)) {
-            if (anonymizeSession(id)) {
-                n++;
+        for (int round = 0; round < ROUNDS; round++) {
+            // 匿名化期间又冒出来的再补一轮
+            List<Long> ids = sessions.idsOfContact(contactId);
+            if (ids.isEmpty()) {
+                break;
+            }
+            for (Long id : ids) {
+                if (anonymizeSession(id)) {
+                    n++;
+                }
             }
         }
+        tx.executeWithoutResult(s -> sessions.deleteContactLock(contactId));
         return n;
     }
 

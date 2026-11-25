@@ -1,6 +1,7 @@
 package com.yuanyuan.web.b2b;
 
 import com.yuanyuan.common.i18n.ShopMessages;
+import com.yuanyuan.common.web.FilterErrors;
 import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -12,7 +13,7 @@ import org.springframework.core.Ordered;
 import org.springframework.web.servlet.LocaleResolver;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 注册 /api/b2b/** 的边缘密钥过滤器。 */
+/** 注册 /api/b2b/** 的边缘密钥与请求体上限过滤器。 */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 class B2bWebConfiguration {
@@ -29,6 +30,17 @@ class B2bWebConfiguration {
         bean.addUrlPatterns("/*");
         // TrustedProxyFilter（最先）、SecurityHeadersFilter（+10）之后，Spring Session（+50）与 CsrfFilter（+100）之前
         bean.setOrder(Ordered.HIGHEST_PRECEDENCE + 20);
+        return bean;
+    }
+
+    @Bean
+    FilterRegistrationBean<BodyLimitFilter> b2bBodyLimitFilter(
+            JsonMapper json, ObjectProvider<ShopMessages> messages, ObjectProvider<LocaleResolver> localeResolver) {
+        FilterRegistrationBean<BodyLimitFilter> bean = new FilterRegistrationBean<>(new BodyLimitFilter(
+                new FilterErrors(json, messages.getIfAvailable(), localeResolver.getIfAvailable())));
+        bean.addUrlPatterns("/*");
+        // 边缘密钥（+20）、MultipartScopeFilter（+30）之后，会话（+50）之前
+        bean.setOrder(Ordered.HIGHEST_PRECEDENCE + 40);
         return bean;
     }
 }

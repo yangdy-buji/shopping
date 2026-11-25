@@ -45,6 +45,9 @@ public interface ChatBuyerApi {
             String clientIp,
             ChatStreamListener<ChatSessionView> listener);
 
+    /** 会话带入的商品链接名（当前商品在前，其次选品清单，最多 30 个）：联系方式卡片生成询盘时用。 */
+    List<String> interest(ChatCaller caller, long sessionId);
+
     ChatSessionView handoff(ChatCaller caller, long sessionId);
 
     /** 买家关闭；已关闭时不做任何事。 */

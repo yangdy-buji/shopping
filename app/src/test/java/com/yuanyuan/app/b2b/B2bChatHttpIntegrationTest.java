@@ -169,6 +169,9 @@ class B2bChatHttpIntegrationTest {
     @BeforeEach
     void on() {
         flag(true);
+        jdbc.sql("UPDATE feature_flag SET enabled = 1 WHERE flag_key = 'b2b.account'")
+                .update();
+        flags.invalidate();
         jdbc.sql("DELETE FROM chat_agent_presence").update();
         // 限频计数从头来
         redis.delete(redis.keys("b2b:rl:*"));
@@ -606,6 +609,12 @@ class B2bChatHttpIntegrationTest {
     }
 
     void login(Browser b, long contactId, long seconds) throws Exception {
+        // 每个带会话的请求都核对联系人 ACTIVE
+        jdbc.sql(
+                        "INSERT IGNORE INTO b2b_contact (id, company_id, status, language, last_activity_at, version, created_at,"
+                                + " updated_at) VALUES (?, 1, 'ACTIVE', 'en', UTC_TIMESTAMP(3), 0, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))")
+                .param(contactId)
+                .update();
         assertThat(post(b, "/api/b2b/v1/it-chat-probe/login?contactId=" + contactId + "&seconds=" + seconds, null)
                         .statusCode())
                 .isEqualTo(200);
@@ -643,6 +652,17 @@ class B2bChatHttpIntegrationTest {
         assertThat(output.getAll()).doesNotContain("unexpected error").doesNotContain("Failure in @ExceptionHandler");
         assertThat(output.getAll().lines().filter(l -> l.contains("\"ERROR\"") || l.contains(" ERROR ")))
                 .isEmpty();
+    }
+
+    /** 只接受 JSON 的客户端要不到事件流：406，错误体仍是 JSON。 */
+    @Test
+    void askingForJsonFromTheStreamIs406() throws Exception {
+        Browser b = new Browser();
+        String id = open(b);
+        HttpResponse<String> r = get(b, CHAT + "/" + id + "/events", "Accept", "application/json");
+        assertThat(r.statusCode()).isEqualTo(406);
+        assertThat(r.headers().firstValue("Content-Type").orElse("")).startsWith("application/json");
+        assertThat(body(r).get("code").asString()).isEqualTo("COMMON_INVALID_ARGUMENT");
     }
 
     @Test

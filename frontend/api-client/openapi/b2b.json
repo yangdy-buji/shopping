@@ -5,14 +5,14 @@
     "version": "v0"
   },
   "paths": {
-    "/api/b2b/v1/chat/sessions": {
+    "/api/b2b/v1/auth/consume": {
       "post": {
-        "operationId": "open",
+        "operationId": "consume",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/B2bChatOpenRequest"
+                "$ref": "#/components/schemas/ConsumeLinkRequest"
               }
             }
           },
@@ -23,244 +23,61 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/B2bChatSession"
+                  "$ref": "#/components/schemas/SignedInResponse"
                 }
               }
             },
             "description": "OK"
-          },
-          "201": {
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/B2bChatSession"
-                }
-              }
-            },
-            "description": "Created"
           }
         },
-        "summary": "建会话（201）；已有未关闭的会话直接返回那一条（200，不再做人机验证）",
+        "summary": "用邮件链接里的令牌登录，建立新会话",
         "tags": [
-          "b2b-chat"
+          "b2b-auth"
         ]
       }
     },
-    "/api/b2b/v1/chat/sessions/current": {
-      "get": {
-        "operationId": "current",
-        "responses": {
-          "200": {
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/B2bChatSession"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "204": {
-            "description": "No Content"
-          }
-        },
-        "summary": "当前会话；没有未关闭的、也没有仍可继续的会话时 204",
-        "tags": [
-          "b2b-chat"
-        ]
-      }
-    },
-    "/api/b2b/v1/chat/sessions/{id}/close": {
+    "/api/b2b/v1/auth/link": {
       "post": {
-        "operationId": "close",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          }
-        },
-        "summary": "关闭会话；7 天内再发消息即继续",
-        "tags": [
-          "b2b-chat"
-        ]
-      }
-    },
-    "/api/b2b/v1/chat/sessions/{id}/events": {
-      "get": {
-        "operationId": "events",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "after",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 0
-            }
-          },
-          {
-            "in": "header",
-            "name": "Last-Event-ID",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "text/event-stream": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "summary": "下行 SSE：event message（id 为 seq）、session、ping；10 分钟正常结束，客户端带 after 或 Last-Event-ID 重连",
-        "tags": [
-          "b2b-chat"
-        ]
-      }
-    },
-    "/api/b2b/v1/chat/sessions/{id}/handoff": {
-      "post": {
-        "operationId": "handoff",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/B2bChatSession"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "summary": "要求人工",
-        "tags": [
-          "b2b-chat"
-        ]
-      }
-    },
-    "/api/b2b/v1/chat/sessions/{id}/messages": {
-      "get": {
-        "operationId": "messages",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "after",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 0
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "default": 100
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/B2bChatMessagePage"
-                }
-              }
-            },
-            "description": "OK"
-          }
-        },
-        "summary": "序号大于 after 的消息（升序，最多 100 条）与会话；SSE 不可用时轮询用",
-        "tags": [
-          "b2b-chat"
-        ]
-      },
-      "post": {
-        "operationId": "send",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "operationId": "link",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/B2bChatSendRequest"
+                "$ref": "#/components/schemas/LoginLinkRequest"
               }
             }
           },
           "required": true
         },
         "responses": {
-          "201": {
+          "202": {
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/B2bChatMessage"
+                  "$ref": "#/components/schemas/LoginLinkResponse"
                 }
               }
             },
-            "description": "Created"
+            "description": "Accepted"
           }
         },
-        "summary": "发消息；同一 clientMessageId 重放回同一条",
+        "summary": "发一次性登录链接（邮箱是否登记，返回都一样）",
         "tags": [
-          "b2b-chat"
+          "b2b-auth"
+        ]
+      }
+    },
+    "/api/b2b/v1/auth/logout": {
+      "post": {
+        "operationId": "logout",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "summary": "退出登录（没有会话也返回 204）",
+        "tags": [
+          "b2b-auth"
         ]
       }
     },
@@ -284,241 +101,239 @@
           "b2b-config"
         ]
       }
+    },
+    "/api/b2b/v1/inquiries": {
+      "post": {
+        "operationId": "submit",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitInquiryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmittedInquiry"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        },
+        "summary": "提交询盘（Idempotency-Key 必填；同一 Key 重放返回首次的询盘号）",
+        "tags": [
+          "b2b-inquiries"
+        ]
+      }
+    },
+    "/api/b2b/v1/me": {
+      "get": {
+        "operationId": "me",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyProfile"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "本人资料",
+        "tags": [
+          "b2b-account"
+        ]
+      },
+      "put": {
+        "operationId": "update",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMyProfileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyProfile"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "修改本人资料（邮箱不可改）",
+        "tags": [
+          "b2b-account"
+        ]
+      }
+    },
+    "/api/b2b/v1/me/inquiries": {
+      "get": {
+        "operationId": "inquiries",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "description": "Page size, at most 50; larger values are truncated to 50.",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyInquiryPage"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "我的询盘，新的在前",
+        "tags": [
+          "b2b-account"
+        ]
+      }
+    },
+    "/api/b2b/v1/me/inquiries/{inquiryNo}": {
+      "get": {
+        "operationId": "inquiry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "inquiryNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyInquiryDetail"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "询盘详情与发给本人的报价",
+        "tags": [
+          "b2b-account"
+        ]
+      }
+    },
+    "/api/b2b/v1/me/quotes/{quoteNo}/pdf": {
+      "get": {
+        "operationId": "pdf",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quoteNo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "下载发给本人的报价 PDF",
+        "tags": [
+          "b2b-account"
+        ]
+      }
+    },
+    "/api/b2b/v1/uploads": {
+      "post": {
+        "operationId": "upload",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadedFile"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        },
+        "summary": "上传一个附件（PDF、PNG、JPEG、WebP、XLSX、DOCX），返回提交询盘时带回的令牌",
+        "tags": [
+          "b2b-inquiries"
+        ]
+      }
     }
   },
   "components": {
     "schemas": {
-      "B2bBusinessDay": {
-        "type": "object",
-        "properties": {
-          "close": {
-            "type": "string"
-          },
-          "day": {
-            "type": "string"
-          },
-          "open": {
-            "type": "string"
-          }
-        }
-      },
-      "B2bBusinessHours": {
-        "type": "object",
-        "properties": {
-          "days": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/B2bBusinessDay"
-            }
-          },
-          "nextOpenAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "timezone": {
-            "type": "string"
-          }
-        }
-      },
-      "B2bChatCitation": {
-        "type": "object",
-        "properties": {
-          "refNo": {
-            "type": "string"
-          },
-          "slug": {
-            "type": "string"
-          },
-          "title": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            }
-          }
-        }
-      },
-      "B2bChatContext": {
-        "type": "object",
-        "properties": {
-          "listingSlug": {
-            "type": "string"
-          },
-          "page": {
-            "type": "string"
-          }
-        }
-      },
-      "B2bChatMessage": {
-        "type": "object",
-        "properties": {
-          "citations": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/B2bChatCitation"
-            }
-          },
-          "clientMessageId": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "language": {
-            "type": "string"
-          },
-          "originalText": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "sender": {
-            "type": "string",
-            "enum": [
-              "BUYER",
-              "AI",
-              "AGENT",
-              "SYSTEM"
-            ]
-          },
-          "seq": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "systemCode": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "enum": [
-              "WAITING",
-              "AGENT_JOINED",
-              "AGENT_LEFT",
-              "AI_TAKEOVER",
-              "NO_AGENT",
-              "MESSAGE_SAVED",
-              "CLOSED",
-              "REOPENED",
-              "AI_UNAVAILABLE"
-            ]
-          },
-          "text": {
-            "type": "string"
-          },
-          "translations": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            }
-          }
-        }
-      },
-      "B2bChatMessagePage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/B2bChatMessage"
-            }
-          },
-          "session": {
-            "$ref": "#/components/schemas/B2bChatSession"
-          }
-        }
-      },
-      "B2bChatOpenRequest": {
-        "type": "object",
-        "properties": {
-          "language": {
-            "type": "string"
-          },
-          "listSlugs": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "listingSlug": {
-            "type": "string"
-          },
-          "page": {
-            "type": "string"
-          },
-          "turnstileToken": {
-            "type": "string"
-          }
-        }
-      },
-      "B2bChatSendRequest": {
-        "type": "object",
-        "properties": {
-          "clientMessageId": {
-            "type": "string"
-          },
-          "context": {
-            "$ref": "#/components/schemas/B2bChatContext"
-          },
-          "text": {
-            "type": "string"
-          }
-        }
-      },
-      "B2bChatSession": {
-        "type": "object",
-        "properties": {
-          "agentName": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "aiPending": {
-            "type": "boolean"
-          },
-          "contactSubmitted": {
-            "type": "boolean"
-          },
-          "id": {
-            "type": "string"
-          },
-          "language": {
-            "type": "string"
-          },
-          "lastSeq": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "reopenUntil": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "showContactCard": {
-            "type": "boolean"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "NEW",
-              "WAITING_HUMAN",
-              "HUMAN_ACTIVE",
-              "AI_ACTIVE",
-              "MESSAGE_ONLY",
-              "CLOSED"
-            ]
-          }
-        }
-      },
       "B2bConfigView": {
         "type": "object",
         "properties": {
@@ -529,8 +344,10 @@
             "type": "boolean"
           },
           "businessHours": {
-            "type": "null",
-            "$ref": "#/components/schemas/B2bBusinessHours"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "chatEnabled": {
             "type": "boolean"
@@ -542,6 +359,9 @@
             "type": "boolean"
           },
           "inquiryEnabled": {
+            "type": "boolean"
+          },
+          "signedIn": {
             "type": "boolean"
           },
           "turnstileSiteKey": {
@@ -557,6 +377,521 @@
           "uploadMaxFiles": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "ConsumeLinkRequest": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "InquiryUtm": {
+        "type": "object",
+        "properties": {
+          "campaign": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120
+          },
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120
+          },
+          "medium": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120
+          },
+          "term": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120
+          }
+        }
+      },
+      "LocalizedText": {
+        "type": "object",
+        "properties": {
+          "en": {
+            "type": "string"
+          },
+          "zh": {
+            "type": "string"
+          }
+        }
+      },
+      "LoginLinkRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "zh"
+            ]
+          },
+          "turnstileToken": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "LoginLinkResponse": {
+        "type": "object",
+        "properties": {
+          "cooldownSeconds": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "MyInquiryAttachment": {
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "MyInquiryDetail": {
+        "type": "object",
+        "properties": {
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyInquiryAttachment"
+            }
+          },
+          "chatSessionId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "inquiryNo": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyInquiryItem"
+            }
+          },
+          "market": {
+            "type": "string"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "productNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quantityNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quotes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyQuoteView"
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "RECEIVED",
+              "IN_PROGRESS",
+              "QUOTED",
+              "CLOSED"
+            ]
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "WHOLESALE",
+              "CUSTOM_OEM",
+              "RETAIL_CHANNEL",
+              "DISTRIBUTION",
+              "SUPPLIER_BRAND",
+              "OTHER"
+            ]
+          }
+        }
+      },
+      "MyInquiryItem": {
+        "type": "object",
+        "properties": {
+          "refNo": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "$ref": "#/components/schemas/LocalizedText"
+          }
+        }
+      },
+      "MyInquiryPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyInquirySummary"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "MyInquirySummary": {
+        "type": "object",
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "hasQuote": {
+            "type": "boolean"
+          },
+          "inquiryNo": {
+            "type": "string"
+          },
+          "itemTitles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "RECEIVED",
+              "IN_PROGRESS",
+              "QUOTED",
+              "CLOSED"
+            ]
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "WHOLESALE",
+              "CUSTOM_OEM",
+              "RETAIL_CHANNEL",
+              "DISTRIBUTION",
+              "SUPPLIER_BRAND",
+              "OTHER"
+            ]
+          }
+        }
+      },
+      "MyProfile": {
+        "type": "object",
+        "properties": {
+          "company": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "zh"
+            ]
+          },
+          "market": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "MyQuoteView": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "pdfUrl": {
+            "type": "string"
+          },
+          "quoteNo": {
+            "type": "string"
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "total": {
+            "type": "string"
+          },
+          "validUntil": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SignedInResponse": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string"
+          }
+        }
+      },
+      "SubmitInquiryRequest": {
+        "type": "object",
+        "properties": {
+          "company": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "consent": {
+            "type": "boolean",
+            "description": "Must be true"
+          },
+          "consentVersion": {
+            "type": "string"
+          },
+          "contactName": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 254
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "zh"
+            ]
+          },
+          "listingSlugs": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "At most 30 published listing slugs",
+            "items": {
+              "type": "string"
+            }
+          },
+          "market": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 40
+          },
+          "productNote": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 300
+          },
+          "quantityNote": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "sourcePage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 500
+          },
+          "turnstileToken": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "WHOLESALE",
+              "CUSTOM_OEM",
+              "RETAIL_CHANNEL",
+              "DISTRIBUTION",
+              "SUPPLIER_BRAND",
+              "OTHER"
+            ]
+          },
+          "uploadTokens": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "At most 5",
+            "items": {
+              "type": "string"
+            }
+          },
+          "utm": {
+            "$ref": "#/components/schemas/InquiryUtm"
+          },
+          "website": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Leave empty"
+          }
+        }
+      },
+      "SubmittedInquiry": {
+        "type": "object",
+        "properties": {
+          "accountEnabled": {
+            "type": "boolean"
+          },
+          "inquiryNo": {
+            "type": "string"
+          }
+        }
+      },
+      "UpdateMyProfileRequest": {
+        "type": "object",
+        "properties": {
+          "company": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "displayName": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "zh"
+            ]
+          },
+          "market": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 40
+          }
+        }
+      },
+      "UploadForm": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary"
+          },
+          "turnstileToken": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required unless signed in"
+          }
+        },
+        "required": [
+          "file"
+        ]
+      },
+      "UploadedFile": {
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "uploadToken": {
+            "type": "string"
           }
         }
       }
