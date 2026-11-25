@@ -462,6 +462,11 @@ public final class ChatReplyRules {
                     + "|(?:单价|价格|售价|报价|费用|运费|样品费|打样费|开模费|模具费|成本)\\s*(?:(?:是|为|约|大约|大概|在|:|=|从|仅|只要|只需)\\s*)*(" + D
                     + ")(?![\\d%])(?=\\s*(?:/|每|一个|一件|左右|起(?!订)|[.,;!?)，]|$))");
 
+    /** 没写币种的单价：2.5 each、1.2/pc、2.5 一个。只认带小数的，整数多半是数量。 */
+    private static final Pattern MONEY_EACH =
+            Pattern.compile("(?<![\\d.])(\\d{1,6}\\.\\d{1,4})\\s*(?:each\\b|apiece\\b|per (?:piece|unit|pc|item)\\b"
+                    + "|/\\s?(?:pc|pcs|piece|unit)\\b|(?:每|一|/)\\s?(?:个|件|只|套))");
+
     private static final Pattern MONEY_FREE =
             Pattern.compile("\\bfree (?:of charge|samples?|sampling|shipping|delivery|freight)\\b"
                     + "|\\b(?:samples?|sampling|shipping|delivery|setup|moulds?|molds?) (?:is|are) free\\b"
@@ -494,6 +499,10 @@ public final class ChatReplyRules {
         m = MONEY_STATED.matcher(s);
         while (m.find()) {
             add(out, Violation.MONEY, "?:" + number(m.group(1) == null ? m.group(2) : m.group(1)));
+        }
+        m = MONEY_EACH.matcher(s);
+        while (m.find()) {
+            add(out, Violation.MONEY, "?:" + number(m.group(1)));
         }
         if (MONEY_FREE.matcher(s).find()) {
             add(out, Violation.MONEY, "free");
