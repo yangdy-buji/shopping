@@ -1,0 +1,202 @@
+package com.yuanyuan.b2b.domain;
+
+import java.util.Locale;
+import java.util.Set;
+
+/** 免费 / 个人邮箱的域名：不能代表公司，不参与公司去重。 */
+public final class FreeMailDomains {
+
+    private static final Set<String> DOMAINS = Set.of(
+            // 全球
+            "gmail.com",
+            "googlemail.com",
+            "outlook.com",
+            "hotmail.com",
+            "live.com",
+            "msn.com",
+            "icloud.com",
+            "me.com",
+            "mac.com",
+            "aol.com",
+            "aim.com",
+            "proton.me",
+            "protonmail.com",
+            "pm.me",
+            "gmx.com",
+            "gmx.net",
+            "gmx.de",
+            "web.de",
+            "mail.com",
+            "email.com",
+            "zoho.com",
+            "zohomail.com",
+            "yandex.com",
+            "yandex.ru",
+            "mail.ru",
+            "inbox.com",
+            "fastmail.com",
+            "tutanota.com",
+            "tuta.com",
+            "hey.com",
+            "ymail.com",
+            "rocketmail.com",
+            // 美加运营商
+            "comcast.net",
+            "verizon.net",
+            "att.net",
+            "sbcglobal.net",
+            "bellsouth.net",
+            "cox.net",
+            "charter.net",
+            "earthlink.net",
+            "optonline.net",
+            "shaw.ca",
+            "rogers.com",
+            "sympatico.ca",
+            // 欧洲与其他
+            "orange.fr",
+            "wanadoo.fr",
+            "free.fr",
+            "laposte.net",
+            "libero.it",
+            "t-online.de",
+            "btinternet.com",
+            "virginmedia.com",
+            "naver.com",
+            "daum.net",
+            "hanmail.net",
+            "rediffmail.com",
+            "uol.com.br",
+            "bol.com.br",
+            "terra.com.br",
+            // 中文
+            "qq.com",
+            "vip.qq.com",
+            "foxmail.com",
+            "163.com",
+            "vip.163.com",
+            "126.com",
+            "yeah.net",
+            "139.com",
+            "189.cn",
+            "wo.cn",
+            "sina.com",
+            "sina.cn",
+            "sohu.com",
+            "aliyun.com",
+            "21cn.com",
+            "tom.com",
+            // 其他常见
+            "vip.sina.com",
+            "188.com",
+            "263.net",
+            "2980.com",
+            "sogou.com",
+            "msn.cn",
+            "tuta.io",
+            "tutanota.de",
+            "keemail.me",
+            "duck.com",
+            "mailbox.org",
+            "posteo.de",
+            "hushmail.com",
+            "runbox.com",
+            "mail.de",
+            "freenet.de",
+            "arcor.de",
+            "online.de",
+            "email.de",
+            "sfr.fr",
+            "bbox.fr",
+            "neuf.fr",
+            "skynet.be",
+            "telenet.be",
+            "ziggo.nl",
+            "planet.nl",
+            "home.nl",
+            "hetnet.nl",
+            "xs4all.nl",
+            "kpnmail.nl",
+            "bluewin.ch",
+            "tiscali.it",
+            "virgilio.it",
+            "alice.it",
+            "tin.it",
+            "sky.com",
+            "talktalk.net",
+            "ntlworld.com",
+            "blueyonder.co.uk",
+            "btopenworld.com",
+            "o2.pl",
+            "wp.pl",
+            "onet.pl",
+            "interia.pl",
+            "seznam.cz",
+            "centrum.cz",
+            "abv.bg",
+            "ukr.net",
+            "rambler.ru",
+            "bk.ru",
+            "list.ru",
+            "inbox.ru",
+            "ya.ru",
+            "bigpond.com",
+            "bigpond.net.au",
+            "optusnet.com.au",
+            "iinet.net.au",
+            "xtra.co.nz",
+            "telus.net",
+            "bell.net",
+            "videotron.ca",
+            "cogeco.ca",
+            "windstream.net",
+            "frontier.com",
+            "frontiernet.net",
+            "centurylink.net",
+            "q.com",
+            "juno.com",
+            "netzero.net",
+            "roadrunner.com",
+            "rr.com",
+            "twc.com",
+            "mindspring.com",
+            "pacbell.net",
+            "ameritech.net",
+            "swbell.net",
+            "prodigy.net",
+            "nate.com",
+            "kakao.com",
+            "docomo.ne.jp",
+            "softbank.ne.jp",
+            "ezweb.ne.jp",
+            "ig.com.br",
+            "globo.com",
+            "indiatimes.com",
+            "walla.co.il",
+            "sapo.pt",
+            "telefonica.net",
+            "terra.es");
+
+    /** 有各国后缀的同一家：yahoo.co.uk、hotmail.fr、live.ca、outlook.jp、gmx.at 等。 */
+    private static final Set<String> FAMILIES = Set.of("yahoo", "hotmail", "live", "outlook", "gmx", "yandex");
+
+    private static final Set<String> SECOND_LEVEL = Set.of("co", "com", "net", "org");
+
+    private FreeMailDomains() {}
+
+    public static boolean isFree(String domain) {
+        if (domain == null || domain.isBlank()) {
+            return true;
+        }
+        String d = domain.strip().toLowerCase(Locale.ROOT);
+        if (DOMAINS.contains(d)) {
+            return true;
+        }
+        String[] parts = d.split("\\.");
+        if (!FAMILIES.contains(parts[0])) {
+            return false;
+        }
+        // yahoo.com / yahoo.de；yahoo.co.uk / yahoo.com.br。yahoo.acme.com 不算
+        return parts.length == 2 || (parts.length == 3 && SECOND_LEVEL.contains(parts[1]) && parts[2].length() == 2);
+    }
+}

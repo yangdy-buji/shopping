@@ -208,6 +208,7 @@ x-backend: &backend
     B2B_SITE_S3_ACCESS_KEY: ${B2B_SITE_S3_ACCESS_KEY:-}
     B2B_SITE_S3_SECRET_KEY: ${B2B_SITE_S3_SECRET_KEY:-}
     B2B_SITE_URL: ${B2B_SITE_URL:-}
+    B2B_PUBLIC_URL: ${B2B_PUBLIC_URL:-}
     # Cloudflare Pages deploy hook 地址，等同密钥
     SITE_DEPLOY_HOOK_VOYAGESEEK: ${SITE_DEPLOY_HOOK_VOYAGESEEK:-}
     # 运营告警邮箱（拒付、欺诈预警等运营通知）；dev / staging 发到 Mailpit 的占位地址，生产在 env 文件中配置

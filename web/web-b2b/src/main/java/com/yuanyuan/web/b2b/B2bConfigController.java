@@ -1,10 +1,12 @@
 package com.yuanyuan.web.b2b;
 
+import com.yuanyuan.b2b.api.B2bGuardApi;
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.config.SysConfig;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,14 +25,19 @@ class B2bConfigController {
     static final String CHAT_AI_FLAG = "chat.ai";
     static final String CONSENT_VERSION_CONFIG = "b2b.consent-version";
     static final String UPLOAD_MAX_BYTES_CONFIG = "b2b.upload.max-bytes";
+    static final long UPLOAD_MAX_BYTES_DEFAULT = 10_485_760L;
     static final String UPLOAD_MAX_FILES_CONFIG = "b2b.upload.max-files";
 
     private final FeatureFlags flags;
     private final SysConfig config;
+    private final B2bGuardApi guard;
+    private final B2bVisitor visitor;
 
-    B2bConfigController(FeatureFlags flags, SysConfig config) {
+    B2bConfigController(FeatureFlags flags, SysConfig config, B2bGuardApi guard, B2bVisitor visitor) {
         this.flags = flags;
         this.config = config;
+        this.guard = guard;
+        this.visitor = visitor;
     }
 
     /**
@@ -39,6 +46,7 @@ class B2bConfigController {
      * @param humanOnline 有真实在线坐席；聊天接入前恒为 false
      * @param businessHours 人工接待时间；没配置为 null
      * @param turnstileSiteKey 人机验证公开站点 key；没启用为 null
+     * @param signedIn 当前浏览器有有效的采购商会话（账户开关关着时恒为 false）
      * @param consentVersion 提交时带回的同意文案版本
      */
     record B2bConfigView(
@@ -51,11 +59,12 @@ class B2bConfigController {
             @Schema(nullable = true) String turnstileSiteKey,
             String consentVersion,
             long uploadMaxBytes,
-            int uploadMaxFiles) {}
+            int uploadMaxFiles,
+            boolean signedIn) {}
 
     @Operation(summary = "站点运行时配置（不缓存；没开的入口为 false）")
     @GetMapping("/config")
-    ResponseEntity<B2bConfigView> config() {
+    ResponseEntity<B2bConfigView> config(HttpServletRequest http) {
         boolean chat = flags.isOn(CHAT_FLAG);
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
@@ -66,9 +75,10 @@ class B2bConfigController {
                         chat && flags.isOn(CHAT_AI_FLAG),
                         false,
                         null,
-                        null,
+                        guard.siteKey(),
                         config.getString(CONSENT_VERSION_CONFIG, "2026-11"),
-                        config.getLong(UPLOAD_MAX_BYTES_CONFIG, 10_485_760L),
-                        config.getInt(UPLOAD_MAX_FILES_CONFIG, 5)));
+                        config.getLong(UPLOAD_MAX_BYTES_CONFIG, UPLOAD_MAX_BYTES_DEFAULT),
+                        config.getInt(UPLOAD_MAX_FILES_CONFIG, 5),
+                        visitor.contactId(http) != null));
     }
 }
