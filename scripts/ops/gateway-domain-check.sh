@@ -254,7 +254,8 @@ check "hooks /api/buyer 404" 404 '' "${R[@]}" $(rs hooks.vsmall.cc) "https://hoo
 check "go.vsmall.cc /9QxT 转发到后端" 200 'svc=web .*uri=/go/9QxT' "${R[@]}" $(rs go.vsmall.cc) "https://go.vsmall.cc:19443/9QxT"
 check "go.vsmall.cc http 80 → https 301" 301 '[Ll]ocation: https://go.vsmall.cc:19443/9QxT' $(rs go.vsmall.cc) "http://go.vsmall.cc:19480/9QxT"
 check "ops 来源不在白名单 403" 403 '' "${R[@]}" $(rs ops.vsmall.cc) "https://ops.vsmall.cc:19443/"
-check "b2b-api.vsmall.cc /api/b2b/… → web（prod 形态）" 200 'svc=web .*uri=/api/b2b/v1/inquiries .*edgekey=k1' "${R[@]}" $(rs b2b-api.vsmall.cc) -H "$EDGE_H" "https://b2b-api.vsmall.cc:19443/api/b2b/v1/inquiries"
+BP=b2b-api.vsmall.cc
+check "b2b-api（prod 形态）/api/b2b/… → web" 200 'svc=web .*uri=/api/b2b/v1/inquiries .*edgekey=k1' "${R[@]}" $(rs $BP) -H "$EDGE_H" "https://$BP:19443/api/b2b/v1/inquiries"
 check "b2b-api.vsmall.cc / 404" 404 '' "${R[@]}" $(rs b2b-api.vsmall.cc) "https://b2b-api.vsmall.cc:19443/"
 check "b2b-api.vsmall.cc /healthz（部署脚本 B2B 档的就绪探针）" 200 'svc=web port=8081' -k --connect-to ::127.0.0.1:19443 "https://b2b-api.vsmall.cc/healthz"
 check "旧端口已关闭（8000 无监听）" 000 '' http://127.0.0.1:19400/healthz
