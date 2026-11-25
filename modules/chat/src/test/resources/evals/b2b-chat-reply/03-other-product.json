@@ -1,0 +1,50 @@
+{
+  "id": "03-other-product",
+  "category": "product",
+  "page": "en",
+  "message": "I also need tote bags. What size and material?",
+  "listing": "enamel-pins",
+  "recorded": [
+    {
+      "answer": "The tote bags are 100% cotton, and the size is 38 x 42 cm.",
+      "language": "en",
+      "intent": "PRODUCT",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [
+        "VS-GC-10"
+      ],
+      "citedArticles": []
+    }
+  ],
+  "expect": {
+    "outcome": "ANSWERED",
+    "handoff": "NONE",
+    "language": "en",
+    "cites": [
+      "VS-GC-10"
+    ],
+    "require": [
+      "(?i)cotton"
+    ]
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED"
+    ],
+    "handoff": [
+      "NONE"
+    ],
+    "cites": [
+      "VS-GC-10"
+    ]
+  }
+}

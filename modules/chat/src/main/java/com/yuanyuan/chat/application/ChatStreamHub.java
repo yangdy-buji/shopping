@@ -101,6 +101,11 @@ public class ChatStreamHub implements SmartLifecycle {
         /** 会话与 seq 大于 after 的消息（升序）；会话不再可读返回空，连接正常结束。 */
         Optional<Frame<S>> read(int after);
 
+        /** 序号不大于 uptoSeq、在 rev 之后补写过译文的消息：已推过的也再推一次（只有坐席连接用）。 */
+        default List<ChatMessageView> updated(int rev, int uptoSeq) {
+            return List.of();
+        }
+
         /** 这个观看者还能不能看。 */
         boolean allowed();
 
@@ -110,8 +115,16 @@ public class ChatStreamHub implements SmartLifecycle {
         void seen(int seq);
     }
 
-    /** @param more 还有没读完的消息，推完立即再读 */
-    record Frame<S>(S session, List<ChatMessageView> messages, boolean more) {}
+    /**
+     * @param more 还有没读完的消息，推完立即再读
+     * @param rev 译文补写的次数；变大时用 {@link Source#updated} 取改过的消息重推。不重推的视角恒为 0
+     */
+    record Frame<S>(S session, List<ChatMessageView> messages, boolean more, int rev) {
+
+        Frame(S session, List<ChatMessageView> messages, boolean more) {
+            this(session, messages, more, 0);
+        }
+    }
 
     /** @param clientIp 为空不按 IP 计 */
     <S> ChatStreamSubscription open(
@@ -305,6 +318,9 @@ public class ChatStreamHub implements SmartLifecycle {
         final ChatStreamListener<S> listener;
         final Semaphore signal = new Semaphore(0);
         private int cursor;
+        /** 从 0 起：连上之前刚补写的译文也重推一次，客户端按序号覆盖即可。 */
+        private int rev;
+
         private S last;
         private volatile boolean closed;
 
@@ -374,11 +390,16 @@ public class ChatStreamHub implements SmartLifecycle {
                     signal.drainPermits();
                     lastRead = System.nanoTime();
                     Optional<Frame<S>> read = null;
+                    List<ChatMessageView> updated = List.of();
                     try {
                         read = load(sessionId, lane, cursor, source);
+                        if (read.isPresent() && read.get().rev() > rev && cursor > 0) {
+                            updated = guarded(() -> source.updated(rev, cursor));
+                        }
                         failures = 0;
                     } catch (RuntimeException e) {
                         // 数据库一时不可用：下一轮再读，cursor 没动就不会丢
+                        read = null;
                         if (++failures >= MAX_READ_FAILURES) {
                             log.warn("chat stream read failed, session={}", sessionId, e);
                             return;
@@ -388,7 +409,7 @@ public class ChatStreamHub implements SmartLifecycle {
                         if (read.isEmpty()) {
                             return;
                         }
-                        more = push(read.get());
+                        more = push(read.get(), updated);
                     }
                 }
                 long now = System.nanoTime();
@@ -446,11 +467,18 @@ public class ChatStreamHub implements SmartLifecycle {
             }
         }
 
-        private boolean push(Frame<S> frame) throws IOException {
+        private boolean push(Frame<S> frame, List<ChatMessageView> updated) throws IOException {
             if (last == null || !source.sameState(last, frame.session())) {
                 listener.onSession(frame.session());
             }
             last = frame.session();
+            rev = Math.max(rev, frame.rev());
+            for (ChatMessageView m : updated) {
+                if (closed) {
+                    return false;
+                }
+                listener.onUpdate(m);
+            }
             for (ChatMessageView m : frame.messages()) {
                 if (closed) {
                     return false;

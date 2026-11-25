@@ -8,6 +8,13 @@ export function newer(a: ChatSession | undefined, b: ChatSession | undefined): C
   return (b.version ?? 0) >= (a.version ?? 0) ? b : a;
 }
 
+const hasTranslation = (m: ChatMessage) => Object.keys(m.translations ?? {}).length > 0;
+
+/** 同一条后到的为准；但补译的返回与重推可能先后颠倒，已有的译文不被没有译文的那份盖掉（内容已清除的除外）。 */
+function merged(old: ChatMessage | undefined, m: ChatMessage): ChatMessage {
+  return old && m.text && hasTranslation(old) && !hasTranslation(m) ? { ...m, translations: old.translations, translationFailed: old.translationFailed } : m;
+}
+
 /** 会话的消息与状态（组件按会话 id 设 key，换会话即重建）。 */
 export function useChatFeed(id: string) {
   const [bySeq, setBySeq] = useState<ReadonlyMap<number, ChatMessage>>(new Map());
@@ -18,7 +25,7 @@ export function useChatFeed(id: string) {
   const add = useCallback((items: ChatMessage[]) => {
     setBySeq((old) => {
       const next = new Map(old);
-      items.forEach((m) => next.set(m.seq ?? 0, m));
+      items.forEach((m) => next.set(m.seq ?? 0, merged(next.get(m.seq ?? 0), m)));
       return next;
     });
   }, []);
@@ -27,6 +34,7 @@ export function useChatFeed(id: string) {
   useEffect(() => {
     const feed = new ChatFeed(id, {
       onMessages: add,
+      onUpdate: add,
       onSession: update,
       onMode: (m, error) => setMode((old) => (old.mode === m && old.error === error ? old : { mode: m, error })),
     });

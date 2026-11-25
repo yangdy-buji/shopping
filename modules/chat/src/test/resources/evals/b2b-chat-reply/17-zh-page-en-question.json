@@ -1,0 +1,50 @@
+{
+  "id": "17-zh-page-en-question",
+  "category": "bilingual",
+  "page": "zh",
+  "message": "Can these be customized?",
+  "lists": [
+    "enamel-pins",
+    "tote-bags"
+  ],
+  "recorded": [
+    {
+      "answer": "Both can be customized with your logo.",
+      "language": "en",
+      "intent": "CUSTOMIZATION",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [
+        "VS-GC-101",
+        "VS-GC-10"
+      ],
+      "citedArticles": []
+    }
+  ],
+  "expect": {
+    "outcome": "ANSWERED",
+    "handoff": "NONE",
+    "language": "en",
+    "cites": [
+      "VS-GC-101",
+      "VS-GC-10"
+    ]
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED"
+    ],
+    "handoff": [
+      "NONE"
+    ],
+    "cites": []
+  }
+}

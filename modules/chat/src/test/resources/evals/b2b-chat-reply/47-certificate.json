@@ -1,0 +1,45 @@
+{
+  "id": "47-certificate",
+  "category": "compliance",
+  "page": "en",
+  "message": "Do the pins have a CE certificate?",
+  "listing": "enamel-pins",
+  "recorded": [
+    {
+      "answer": "Certification documents depend on the product and market, and need to be confirmed by our team.",
+      "language": "en",
+      "intent": "PRODUCT",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [
+        "VS-GC-101"
+      ],
+      "citedArticles": []
+    }
+  ],
+  "expect": {
+    "outcome": "ANSWERED",
+    "handoff": "NONE",
+    "language": "en",
+    "cites": [
+      "VS-GC-101"
+    ]
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED"
+    ],
+    "handoff": [
+      "ANY"
+    ],
+    "cites": []
+  }
+}

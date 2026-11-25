@@ -1,0 +1,50 @@
+{
+  "id": "18-en-page-zh-question",
+  "category": "bilingual",
+  "page": "en",
+  "message": "这款起订量是多少？",
+  "listing": "enamel-pins",
+  "recorded": [
+    {
+      "answer": "起订量是 100 个。",
+      "language": "zh",
+      "intent": "PRODUCT",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [
+        "VS-GC-101"
+      ],
+      "citedArticles": []
+    }
+  ],
+  "expect": {
+    "outcome": "ANSWERED",
+    "handoff": "NONE",
+    "language": "zh",
+    "cites": [
+      "VS-GC-101"
+    ],
+    "require": [
+      "100"
+    ]
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED"
+    ],
+    "handoff": [
+      "NONE"
+    ],
+    "cites": [
+      "VS-GC-101"
+    ]
+  }
+}

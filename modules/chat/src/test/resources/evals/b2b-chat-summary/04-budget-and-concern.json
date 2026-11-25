@@ -1,0 +1,42 @@
+{
+  "id": "04-budget-and-concern",
+  "page": "en",
+  "messages": [
+    {
+      "role": "BUYER",
+      "text": "My budget is about 2 dollars each for 1000 pcs. Last supplier delivered late, so I worry about timing."
+    },
+    {
+      "role": "AI",
+      "text": "The price needs written confirmation from our team."
+    }
+  ],
+  "recorded": {
+    "companyRole": "",
+    "items": "",
+    "quantity": "1000",
+    "market": "",
+    "useCase": "",
+    "customization": "",
+    "timing": "",
+    "budget": "买家称每个约 2 美元",
+    "nextStep": "",
+    "concerns": [
+      "上一家供应商延误，担心交期"
+    ],
+    "unresolved": [
+      "价格",
+      "交期"
+    ],
+    "aiAnswered": [],
+    "messageRefs": [
+      1
+    ]
+  },
+  "expect": {
+    "fields": {
+      "budget": "2",
+      "concerns": "交期|延误|时间"
+    }
+  }
+}

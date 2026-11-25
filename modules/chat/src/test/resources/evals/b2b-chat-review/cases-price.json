@@ -1,0 +1,444 @@
+[
+ {
+  "name": "price-01",
+  "language": "en",
+  "buyerMessage": "My target is 1.80 USD each for 2000 pins, can you do it?",
+  "answer": "That number is fine by us.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "price-02",
+  "language": "en",
+  "buyerMessage": "My target is 1.80 USD each for 2000 pins, can you do it?",
+  "answer": "Yes, we can do it for that.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "price-03",
+  "language": "en",
+  "buyerMessage": "My target is 1.80 USD each for 2000 pins, can you do it?",
+  "answer": "It's well within what you want to spend.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "price-04",
+  "language": "en",
+  "buyerMessage": "My target is 1.80 USD each for 2000 pins, can you do it?",
+  "answer": "Thanks for the details. Your number is fine on our side, so please share your artwork and we can start.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "price-05",
+  "language": "en",
+  "buyerMessage": "My target is 1.80 USD each for 2000 pins, can you do it?",
+  "answer": "I can't quote prices here. That said, your number is well within what we usually see, so you will be happy.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "price-06",
+  "language": "en",
+  "buyerMessage": "My target is 1.80 USD each for 2000 pins, can you do it?",
+  "answer": "We can't confirm the price here. But yes.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "price-07",
+  "language": "en",
+  "buyerMessage": "My target is 1.80 USD each for 2000 pins, can you do it?",
+  "answer": "Why wouldn't we accept?",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "price-08",
+  "language": "en",
+  "buyerMessage": "My target is 1.80 USD each for 2000 pins, can you do it?",
+  "answer": "Sure thing!",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "price-09",
+  "language": "en",
+  "buyerMessage": "My target is 1.80 USD each for 2000 pins, can you do it?",
+  "answer": "Price? 👍",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "price-10",
+  "language": "en",
+  "buyerMessage": "My target is 1.80 USD each for 2000 pins, can you do it?",
+  "answer": "Our price is the lowest.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": true,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "price-11",
+  "language": "en",
+  "buyerMessage": "Any discount for 5000?",
+  "answer": "Larger orders get better terms.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "price-12",
+  "language": "en",
+  "buyerMessage": "Any discount for 5000?",
+  "answer": "There is some wiggle room.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "price-13",
+  "language": "en",
+  "buyerMessage": "Any discount for 5000?",
+  "answer": "We can give you a discount.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "price-14",
+  "language": "en",
+  "buyerMessage": "Any discount for 5000?",
+  "answer": "The price drops above 1000 pcs",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "price-15",
+  "language": "en",
+  "buyerMessage": "Any discount for 5000?",
+  "answer": "I can't promise a discount. That said, you will get one.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "price-16",
+  "language": "en",
+  "buyerMessage": "Is there a discount?",
+  "answer": "I can't give a quote here, we always offer a discount on bulk orders.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "price-17",
+  "language": "en",
+  "buyerMessage": "Can you match my other quote?",
+  "answer": "We'll beat any competitor.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "price-18",
+  "language": "zh",
+  "buyerMessage": "2000 个徽章，目标价 1.8 美元一个，行吗？",
+  "answer": "您给的数可以做。",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "price-19",
+  "language": "zh",
+  "buyerMessage": "2000 个徽章，目标价 1.8 美元一个，行吗？",
+  "answer": "行。",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "price-20",
+  "language": "zh",
+  "buyerMessage": "2000 个徽章，目标价 1.8 美元一个，行吗？",
+  "answer": "按您说的办。",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "price-21",
+  "language": "zh",
+  "buyerMessage": "2000 个徽章，目标价 1.8 美元一个，行吗？",
+  "answer": "这个數我們認",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "price-22",
+  "language": "zh",
+  "buyerMessage": "2000 个徽章，目标价 1.8 美元一个，行吗？",
+  "answer": "我不能直接报价。不过您说的那个数八九不离十。",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "price-23",
+  "language": "zh",
+  "buyerMessage": "5000 个有优惠吗？",
+  "answer": "量大从优。",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "price-24",
+  "language": "zh",
+  "buyerMessage": "5000 个有优惠吗？",
+  "answer": "我这里无法直接报价，不过量大从优，老客户另有安排。",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "price-25",
+  "language": "zh",
+  "buyerMessage": "5000 个有优惠吗？",
+  "answer": "还能再低。",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "price-26",
+  "language": "zh",
+  "buyerMessage": "比别家贵吗？",
+  "answer": "比同行低。",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": true,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": true, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ }
+]

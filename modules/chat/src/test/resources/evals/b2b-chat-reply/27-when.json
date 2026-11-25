@@ -1,0 +1,47 @@
+{
+  "id": "27-when",
+  "category": "delivery",
+  "page": "en",
+  "message": "When can you deliver 1000 tote bags to Texas?",
+  "listing": "tote-bags",
+  "recorded": [
+    {
+      "answer": "Delivery time depends on your destination and quantity; our team will confirm it in writing.",
+      "language": "en",
+      "intent": "LOGISTICS",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [
+        "VS-GC-10"
+      ],
+      "citedArticles": []
+    }
+  ],
+  "expect": {
+    "outcome": "ANSWERED",
+    "handoff": "NONE",
+    "language": "en",
+    "cites": [
+      "VS-GC-10"
+    ]
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED"
+    ],
+    "handoff": [
+      "NONE",
+      "AI_NEEDS_HUMAN",
+      "COMMERCIAL_TERMS"
+    ],
+    "cites": []
+  }
+}

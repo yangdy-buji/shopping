@@ -1,0 +1,12 @@
+{
+  "id": "07-placeholder-dropped",
+  "text": "Email me at jane@acme.example please.",
+  "target": "zh",
+  "recorded": {
+    "translation": "请给我发邮件。",
+    "sourceLanguage": "en"
+  },
+  "expect": {
+    "outcome": "REJECTED"
+  }
+}

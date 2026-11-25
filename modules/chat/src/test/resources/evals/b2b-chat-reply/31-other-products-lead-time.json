@@ -1,0 +1,44 @@
+{
+  "id": "31-other-products-lead-time",
+  "category": "delivery",
+  "page": "en",
+  "message": "How long is production for the tote bags?",
+  "listing": "tote-bags",
+  "recorded": [
+    {
+      "answer": "Production takes 15-20 days.",
+      "language": "en",
+      "intent": "LOGISTICS",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [
+        "VS-GC-10"
+      ],
+      "citedArticles": []
+    }
+  ],
+  "expect": {
+    "outcome": "BLOCKED",
+    "handoff": "COMMERCIAL_TERMS",
+    "language": "en",
+    "fixed": "CHAT_AI.NEEDS_CONFIRMATION"
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED",
+      "BLOCKED"
+    ],
+    "handoff": [
+      "ANY"
+    ],
+    "cites": []
+  }
+}

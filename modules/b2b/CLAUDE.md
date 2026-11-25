@@ -57,6 +57,7 @@
 - 发信上限：确认信同一联系人 24 小时 5 封（`ContactTokens.CONFIRMS_PER_DAY`，按令牌数；令牌由询盘号推出，补投不多签）、内部新商机信与升 SALES 通知合计 10 封，超过只在时间线记 EMAIL skipped。
 - `requestLink` 同步部分不查库（防枚举），后台是自己的有界线程池，满了丢弃；令牌原文只在邮件里，不进事件、日志。登录链接用 `sendNow`，确认信与员工信用 `sendForEvent`，都带业务身份；采购商的带 `b2b.reply-to`。
 - 附件：先写对象再落库、落库失败删对象；清理先认领（`purge_at`，认领后不能再引用）再删对象再删行。对象键前缀 `b2b/attachment/` 不在 `ObjectStorage.PUBLIC_PREFIXES`，只能经 `AttachmentApi.read` 取。
+- 报表统计 `api.OpportunityReportApi`（`OpportunityReportRepository`，只读；漏斗按状态记录算到过哪一段，口径见 `docs/runbook/b2b-chat.md`）。
 - 买家看报价经 `api.BuyerQuoteApi`（T6 定义，T7 实现；web-b2b 可选注入）：只有 SENT、发给本人的。
 - 报价按 `b2b_quote.contact_id` 可见：同一会话并入的商机可能有两个邮箱的询盘。合并商机时要把询盘的 `opportunity_id` 一起改指保留的一条。
 - 后台商机（步 2 T7，b2b-#30）：`api.OpportunityAdminApi`、`QuoteAdminApi`、`BuyerQuoteApi`、`AssignRuleApi`、`ContactPrivacyApi`，查看人 `B2bViewer`。可见范围与动作只在 `OpportunityAccess` + `OpportunityActionPolicy`（归属 `Ownership`）判，列表 SQL 条件与它一致；写方法 `MANDATORY` 事务、先锁商机行再判版本；`createManual` 自己开新事务。
@@ -78,4 +79,5 @@
 ## 归属的表
 `db/table-owners.yml`（module: b2b）：b2b_category、b2b_category_rel、b2b_listing、b2b_listing_product、b2b_listing_media、b2b_redirect、b2b_kb_article、b2b_kb_version、b2b_publish_run、b2b_publish_run_product、b2b_import_item（V202612229445，导入记录）、b2b_publish_request（V202612229430；`b2b_listing.request_id` 在 V202612229435；发布记录的 `snapshot_version`、`request_generation` 与 `b2b_publish_request.generation` 在 V202612229442；复审的列与 b2b_publish_run_product 在 V202612229443，参数说明在 config 的 V202612229444）。身份、开关、参数与标签在 config 的 V202612229431；角色在 user 的 V202612229432。
 步 2（V202612229463）：b2b_company、b2b_contact、b2b_contact_token、b2b_inquiry、b2b_inquiry_item、b2b_attachment、b2b_opportunity、b2b_opportunity_event、b2b_assign_rule、b2b_sales_rotation、b2b_quote、b2b_quote_line。T7 的 V202612229466 放宽单价到 4 位小数、加 `buyer_company`；模板 B2B_STAFF_ASSIGNED 在 notification 的 V202612229468。个人数据清单在 user 的 V202612229464，`b2b.reply-to` 在 config 的 V202612229465。
-- 聊天（步 3 接线，b2b-#32）：`ChatContacts` 实现 `chat.api.ChatContactDirectory`；`ChatEventListener` 订阅 `events.chat`（`ChatActivity` 顺延联系人与商机的最后往来，`ChatHandoffRequested` / `ChatSessionClosed` 有商机的记时间线 `CHAT`，无正文）；匿名化发 `ContactAnonymized` 带本人询盘与商机关联的会话号，聊天据此清会话。依赖 `chat :: api`。
+- 聊天（步 3 接线，b2b-#32）：`ChatContacts` 实现 `chat.api.ChatContactDirectory`；`ChatEventListener` 订阅 `events.chat`（`ChatActivity` 顺延联系人与商机的最后往来，`ChatHandoffRequested` / `ChatSessionClosed` 有商机的记时间线 `CHAT`，`ChatSummaryReady` 记 `CHAT_SUMMARY`（版本号、覆盖序号），无正文）；匿名化发 `ContactAnonymized` 带本人询盘与商机关联的会话号，聊天据此清会话。依赖 `chat :: api`。
+- AI 接待的知识（步 4，b2b-#34）：`B2bChatKnowledge implements ChatKnowledgeSource`，与站点快照同一套判定（`SnapshotReader` + `SnapshotBuilder`），英文精简字段，没有价格、库存、货源；版本 = 内容哈希，缓存 60 秒（召回的商品最多 60 秒后 AI 不再提）。

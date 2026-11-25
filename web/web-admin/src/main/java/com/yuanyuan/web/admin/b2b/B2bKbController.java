@@ -5,6 +5,8 @@ import static com.yuanyuan.web.admin.b2b.B2bAdminSupport.id;
 import com.yuanyuan.b2b.api.KbAdminApi;
 import com.yuanyuan.b2b.api.KbAdminApi.SaveKbDraftCommand;
 import com.yuanyuan.b2b.api.KbCategory;
+import com.yuanyuan.chat.api.ChatAiAdminApi;
+import com.yuanyuan.chat.api.ChatAiAdminApi.PromptSize;
 import com.yuanyuan.common.web.auth.RequirePermission;
 import com.yuanyuan.user.api.Permissions;
 import com.yuanyuan.web.admin.b2b.B2bDtos.B2bKbArticle;
@@ -34,11 +36,13 @@ import org.springframework.web.bind.annotation.RestController;
 class B2bKbController {
 
     private final KbAdminApi kb;
+    private final ChatAiAdminApi ai;
     private final AdminIdempotency idempotency;
     private final B2bAdminSupport support;
 
-    B2bKbController(KbAdminApi kb, AdminIdempotency idempotency, B2bAdminSupport support) {
+    B2bKbController(KbAdminApi kb, ChatAiAdminApi ai, AdminIdempotency idempotency, B2bAdminSupport support) {
         this.kb = kb;
+        this.ai = ai;
         this.idempotency = idempotency;
         this.support = support;
     }
@@ -49,6 +53,33 @@ class B2bKbController {
     List<B2bKbArticle> list(@RequestParam(required = false) KbCategory category) {
         return kb.list(category).stream().map(B2bKbArticle::of).toList();
     }
+
+    /** 估算口径见 {@link ChatAiAdminApi.PromptSize}：只算已发布的英文内容，目录或知识库变了最多 60 秒后反映。 */
+    @Operation(operationId = "b2bKbPromptSize", summary = "AI 接待的系统提示大小（估算 token）：固定说明、已发布目录、知识库")
+    @GetMapping("/prompt-size")
+    @RequirePermission({Permissions.B2B_LISTING, Permissions.B2B_KB})
+    B2bPromptSize promptSize() {
+        PromptSize s = ai.promptSize();
+        return new B2bPromptSize(
+                s.instructions(),
+                s.catalog(),
+                s.articles(),
+                s.total(),
+                s.limit(),
+                s.over(),
+                s.itemCount(),
+                s.articleCount());
+    }
+
+    record B2bPromptSize(
+            int instructions,
+            int catalog,
+            int articles,
+            int total,
+            int limit,
+            boolean over,
+            int itemCount,
+            int articleCount) {}
 
     @Operation(operationId = "b2bKbArticle", summary = "知识库文章详情（含已发布版本与最新版本）")
     @GetMapping("/{id}")

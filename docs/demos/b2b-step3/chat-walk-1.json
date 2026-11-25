@@ -1,0 +1,230 @@
+{
+  "run": "4371e7",
+  "findings": [
+    {
+      "stage": "en-m/minimize",
+      "msg": "locator.click: Timeout 30000ms exceeded."
+    },
+    {
+      "stage": "en-m/offline",
+      "msg": "locator.click: Timeout 30000ms exceeded."
+    },
+    {
+      "stage": "en-m/closed",
+      "msg": "page.waitForFunction: Timeout 20000ms exceeded."
+    }
+  ],
+  "issues": [],
+  "expectedDuringOffline": [
+    {
+      "label": "buyer-en-d",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125519178301599747/events?after=0 net::ERR_ABORTED"
+    },
+    {
+      "label": "buyer-en-d",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125519178301599747/events?after=8 net::ERR_INCOMPLETE_CHUNKED_ENCODING"
+    },
+    {
+      "label": "buyer-en-d",
+      "kind": "console.error",
+      "text": "Failed to load resource: net::ERR_INCOMPLETE_CHUNKED_ENCODING http://localhost:8788/api/b2b/v1/chat/sessions/2125519178301599747/events?after=8"
+    },
+    {
+      "label": "buyer-en-d",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125519178301599747/events?after=9 net::ERR_INTERNET_DISCONNECTED"
+    },
+    {
+      "label": "buyer-en-d",
+      "kind": "console.error",
+      "text": "Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://localhost:8788/api/b2b/v1/chat/sessions/2125519178301599747/events?after=9"
+    },
+    {
+      "label": "buyer-en-d",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125519178301599747/events?after=9 net::ERR_INTERNET_DISCONNECTED"
+    },
+    {
+      "label": "buyer-en-d",
+      "kind": "console.error",
+      "text": "Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://localhost:8788/api/b2b/v1/chat/sessions/2125519178301599747/events?after=9"
+    },
+    {
+      "label": "buyer-en-d",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125519178301599747/messages?after=9&limit=100 net::ERR_INTERNET_DISCONNECTED"
+    },
+    {
+      "label": "buyer-en-d",
+      "kind": "console.error",
+      "text": "Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://localhost:8788/api/b2b/v1/chat/sessions/2125519178301599747/messages?after=9&limit=100"
+    },
+    {
+      "label": "buyer-en-d",
+      "kind": "requestfailed",
+      "text": "POST http://localhost:8788/api/b2b/v1/chat/sessions/2125519178301599747/messages net::ERR_INTERNET_DISCONNECTED"
+    },
+    {
+      "label": "buyer-en-d",
+      "kind": "console.error",
+      "text": "Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://localhost:8788/api/b2b/v1/chat/sessions/2125519178301599747/messages"
+    },
+    {
+      "label": "buyer-en-d",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125519178301599747/events?after=9 net::ERR_ABORTED"
+    },
+    {
+      "label": "buyer-zh-m",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125519435001393155/events?after=0 net::ERR_ABORTED"
+    },
+    {
+      "label": "buyer-zh-m",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125519435001393155/events?after=8 net::ERR_INCOMPLETE_CHUNKED_ENCODING"
+    },
+    {
+      "label": "buyer-zh-m",
+      "kind": "console.error",
+      "text": "Failed to load resource: net::ERR_INCOMPLETE_CHUNKED_ENCODING http://localhost:8788/api/b2b/v1/chat/sessions/2125519435001393155/events?after=8"
+    },
+    {
+      "label": "buyer-zh-m",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125519435001393155/events?after=9 net::ERR_INTERNET_DISCONNECTED"
+    },
+    {
+      "label": "buyer-zh-m",
+      "kind": "console.error",
+      "text": "Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://localhost:8788/api/b2b/v1/chat/sessions/2125519435001393155/events?after=9"
+    },
+    {
+      "label": "buyer-zh-m",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125519435001393155/events?after=9 net::ERR_INTERNET_DISCONNECTED"
+    },
+    {
+      "label": "buyer-zh-m",
+      "kind": "console.error",
+      "text": "Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://localhost:8788/api/b2b/v1/chat/sessions/2125519435001393155/events?after=9"
+    },
+    {
+      "label": "buyer-zh-m",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125519435001393155/messages?after=9&limit=100 net::ERR_INTERNET_DISCONNECTED"
+    },
+    {
+      "label": "buyer-zh-m",
+      "kind": "console.error",
+      "text": "Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://localhost:8788/api/b2b/v1/chat/sessions/2125519435001393155/messages?after=9&limit=100"
+    },
+    {
+      "label": "buyer-zh-m",
+      "kind": "requestfailed",
+      "text": "POST http://localhost:8788/api/b2b/v1/chat/sessions/2125519435001393155/messages net::ERR_INTERNET_DISCONNECTED"
+    },
+    {
+      "label": "buyer-zh-m",
+      "kind": "console.error",
+      "text": "Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://localhost:8788/api/b2b/v1/chat/sessions/2125519435001393155/messages"
+    },
+    {
+      "label": "buyer-zh-m",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125519435001393155/events?after=9 net::ERR_ABORTED"
+    },
+    {
+      "label": "buyer-zh-d",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125519558586560515/events?after=0 net::ERR_ABORTED"
+    },
+    {
+      "label": "buyer-zh-d",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125519558586560515/events?after=8 net::ERR_INCOMPLETE_CHUNKED_ENCODING"
+    },
+    {
+      "label": "buyer-zh-d",
+      "kind": "console.error",
+      "text": "Failed to load resource: net::ERR_INCOMPLETE_CHUNKED_ENCODING http://localhost:8788/api/b2b/v1/chat/sessions/2125519558586560515/events?after=8"
+    },
+    {
+      "label": "buyer-zh-d",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125519558586560515/events?after=9 net::ERR_INTERNET_DISCONNECTED"
+    },
+    {
+      "label": "buyer-zh-d",
+      "kind": "console.error",
+      "text": "Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://localhost:8788/api/b2b/v1/chat/sessions/2125519558586560515/events?after=9"
+    },
+    {
+      "label": "buyer-zh-d",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125519558586560515/events?after=9 net::ERR_INTERNET_DISCONNECTED"
+    },
+    {
+      "label": "buyer-zh-d",
+      "kind": "console.error",
+      "text": "Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://localhost:8788/api/b2b/v1/chat/sessions/2125519558586560515/events?after=9"
+    },
+    {
+      "label": "buyer-zh-d",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125519558586560515/messages?after=9&limit=100 net::ERR_INTERNET_DISCONNECTED"
+    },
+    {
+      "label": "buyer-zh-d",
+      "kind": "console.error",
+      "text": "Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://localhost:8788/api/b2b/v1/chat/sessions/2125519558586560515/messages?after=9&limit=100"
+    },
+    {
+      "label": "buyer-zh-d",
+      "kind": "requestfailed",
+      "text": "POST http://localhost:8788/api/b2b/v1/chat/sessions/2125519558586560515/messages net::ERR_INTERNET_DISCONNECTED"
+    },
+    {
+      "label": "buyer-zh-d",
+      "kind": "console.error",
+      "text": "Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://localhost:8788/api/b2b/v1/chat/sessions/2125519558586560515/messages"
+    },
+    {
+      "label": "buyer-zh-d",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125519558586560515/events?after=9 net::ERR_ABORTED"
+    },
+    {
+      "label": "buyer-en-m",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125519808508358658/events?after=0 net::ERR_ABORTED"
+    },
+    {
+      "label": "buyer-en-m",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/current net::ERR_INTERNET_DISCONNECTED"
+    },
+    {
+      "label": "buyer-en-m",
+      "kind": "console.error",
+      "text": "Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://localhost:8788/api/b2b/v1/chat/sessions/current"
+    },
+    {
+      "label": "buyer-en-m",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/current net::ERR_INTERNET_DISCONNECTED"
+    },
+    {
+      "label": "buyer-en-m",
+      "kind": "console.error",
+      "text": "Failed to load resource: net::ERR_INTERNET_DISCONNECTED http://localhost:8788/api/b2b/v1/chat/sessions/current"
+    },
+    {
+      "label": "buyer-en-m",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125519808508358658/events?after=8 net::ERR_ABORTED"
+    }
+  ]
+}

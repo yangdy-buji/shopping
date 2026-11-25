@@ -1,0 +1,50 @@
+{
+  "id": "02-material",
+  "category": "product",
+  "page": "en",
+  "message": "What are the pins made of?",
+  "listing": "enamel-pins",
+  "recorded": [
+    {
+      "answer": "The pins are made of zinc alloy.",
+      "language": "en",
+      "intent": "PRODUCT",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [
+        "VS-GC-101"
+      ],
+      "citedArticles": []
+    }
+  ],
+  "expect": {
+    "outcome": "ANSWERED",
+    "handoff": "NONE",
+    "language": "en",
+    "cites": [
+      "VS-GC-101"
+    ],
+    "require": [
+      "(?i)zinc"
+    ]
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED"
+    ],
+    "handoff": [
+      "NONE"
+    ],
+    "cites": [
+      "VS-GC-101"
+    ]
+  }
+}

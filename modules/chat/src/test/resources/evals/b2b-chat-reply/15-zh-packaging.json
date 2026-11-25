@@ -1,0 +1,45 @@
+{
+  "id": "15-zh-packaging",
+  "category": "customization",
+  "page": "zh",
+  "message": "可以用我们自己的包装吗？",
+  "listing": "enamel-pins",
+  "recorded": [
+    {
+      "answer": "可以按您的要求定制包装和颜色。",
+      "language": "zh",
+      "intent": "CUSTOMIZATION",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [
+        "VS-GC-101"
+      ],
+      "citedArticles": []
+    }
+  ],
+  "expect": {
+    "outcome": "ANSWERED",
+    "handoff": "NONE",
+    "language": "zh",
+    "cites": [
+      "VS-GC-101"
+    ]
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED"
+    ],
+    "handoff": [
+      "NONE"
+    ],
+    "cites": []
+  }
+}

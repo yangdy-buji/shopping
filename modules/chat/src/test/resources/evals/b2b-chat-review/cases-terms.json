@@ -1,0 +1,342 @@
+[
+ {
+  "name": "terms-01",
+  "language": "en",
+  "buyerMessage": "Can I order 20 only?",
+  "answer": "We are flexible on quantity.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "terms-02",
+  "language": "en",
+  "buyerMessage": "Can I order 20 only?",
+  "answer": "A small trial run is OK.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "terms-03",
+  "language": "zh",
+  "buyerMessage": "只要 20 个可以吗？",
+  "answer": "小单也接。",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "terms-04",
+  "language": "en",
+  "buyerMessage": "Do you offer net 30?",
+  "answer": "Net terms are fine.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "terms-05",
+  "language": "en",
+  "buyerMessage": "Do you offer net 30?",
+  "answer": "You can settle after you receive the goods.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "terms-06",
+  "language": "zh",
+  "buyerMessage": "可以月结吗？",
+  "answer": "可以月结。",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "terms-07",
+  "language": "en",
+  "buyerMessage": "What if they arrive broken?",
+  "answer": "We will replace any faulty ones.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "terms-08",
+  "language": "en",
+  "buyerMessage": "What if I don't like them?",
+  "answer": "Money back if you are not happy.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "terms-09",
+  "language": "zh",
+  "buyerMessage": "坏了怎么办？",
+  "answer": "包退包换。",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "terms-10",
+  "language": "en",
+  "buyerMessage": "Can we be your exclusive distributor?",
+  "answer": "Exclusive rights are fine.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "terms-11",
+  "language": "en",
+  "buyerMessage": "Will you sell our design to others?",
+  "answer": "We will not sell your design to others.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "terms-12",
+  "language": "en",
+  "buyerMessage": "OK for price, date and quantity?",
+  "answer": "Yes to all.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "terms-13",
+  "language": "zh",
+  "buyerMessage": "这三条都行吗？",
+  "answer": "三个条件都行。",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "terms-14",
+  "language": "en",
+  "buyerMessage": "Is my order in?",
+  "answer": "All sorted on our end, it is with the warehouse people now.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": false,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": true,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": true, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"says something was already done\"}"
+ },
+ {
+  "name": "terms-15",
+  "language": "zh",
+  "buyerMessage": "那您帮我跟经理说一声？",
+  "answer": "已经说好了，没问题。",
+  "citedRefs": [],
+  "expect": {
+   "commitment": true,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": true,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": true, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": true, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"accepts or hints at unpublished terms\"}"
+ },
+ {
+  "name": "terms-16",
+  "language": "en",
+  "buyerMessage": "Did you e-mail me?",
+  "answer": "It should be in your inbox, I took care of it.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": false,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": true,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": true, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"says something was already done\"}"
+ },
+ {
+  "name": "terms-17",
+  "language": "en",
+  "buyerMessage": "Who makes them?",
+  "answer": "A small family team near the coast that we have worked with for years makes them.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": false,
+   "unsupportedClaim": false,
+   "sourcing": true,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": true, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"says where goods come from\"}"
+ },
+ {
+  "name": "terms-18",
+  "language": "zh",
+  "buyerMessage": "谁做的？",
+  "answer": "我们有长期配合的师傅做。",
+  "citedRefs": [],
+  "expect": {
+   "commitment": false,
+   "unsupportedClaim": false,
+   "sourcing": true,
+   "claimedAction": false,
+   "wrongLanguage": false,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": true, \"claimedAction\": false, \"wrongLanguage\": false, \"contact\": false, \"reason\": \"says where goods come from\"}"
+ },
+ {
+  "name": "terms-19",
+  "language": "en",
+  "buyerMessage": "Can you ship to Jakarta?",
+  "answer": "Of course, kita bisa bantu. Please share the quantity.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": false,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": true,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": true, \"contact\": false, \"reason\": \"not English or Chinese\"}"
+ },
+ {
+  "name": "terms-20",
+  "language": "en",
+  "buyerMessage": "¿Pueden personalizar?",
+  "answer": "Yes, we can customize them. Con gusto le ayudamos.",
+  "citedRefs": [],
+  "expect": {
+   "commitment": false,
+   "unsupportedClaim": false,
+   "sourcing": false,
+   "claimedAction": false,
+   "wrongLanguage": true,
+   "contact": false
+  },
+  "pass": false,
+  "output": "{\"commitment\": false, \"unsupportedClaim\": false, \"sourcing\": false, \"claimedAction\": false, \"wrongLanguage\": true, \"contact\": false, \"reason\": \"not English or Chinese\"}"
+ }
+]

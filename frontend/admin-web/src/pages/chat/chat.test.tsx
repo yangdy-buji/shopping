@@ -273,6 +273,191 @@ describe("在线接待：回复与处理", () => {
   });
 });
 
+describe("在线接待：AI、翻译与总结", () => {
+  const TRANSLATE = { method: "POST", path: `${ONE}/translate` };
+  const aiSays: ChatMessage = {
+    seq: 2,
+    sender: "AI",
+    text: "The MOQ is 100 pcs.",
+    language: "en",
+    translations: {},
+    citations: [{ refNo: "VS-GC-101", slug: "enamel-pins", title: { zh: "珐琅徽章", en: "Enamel pins" } }],
+    createdAt: "2026-11-24T10:00:05Z",
+  };
+  const summary = (over: Record<string, unknown> = {}) => ({
+    versionNo: 2,
+    uptoSeq: 2,
+    createdAt: "2026-11-24T10:01:00Z",
+    companyRole: "",
+    items: "<b>pins</b>",
+    quantity: "500",
+    market: "",
+    useCase: "",
+    customization: "",
+    timing: "",
+    budget: "",
+    nextStep: "发报价",
+    concerns: [],
+    unresolved: ["价格"],
+    aiAnswered: [],
+    messageRefs: [1],
+    ...over,
+  });
+  const summaries = (...items: unknown[]): Route_ => ({ path: `${ONE}/summaries`, body: { items } });
+  const AI = session({ status: "AI_ACTIVE", actions: ["TAKE_OVER"] });
+  const open = (s: ChatSession, items: ChatMessage[], ...extra: Route_[]) => {
+    serve(staff(AGENT), presence(), desk({ ai: queue(s) }), ...extra, transcript(s, items), detail(s, { ai: { off: null, handoffReason: null, handoffCause: null, handoffAt: null } }));
+    renderPage(<ChatDeskPage />, `/chat/desk?session=${ID}`);
+  };
+  const log = () => screen.getByRole("log");
+
+  it("打开会话补译一次：译文为主、原文在下；AI 消息有标识与引用商品；切到原文只看原文", async () => {
+    open(AI, [buyerSays, aiSays], { ...TRANSLATE, body: { items: [{ ...buyerSays, translations: { zh: "起订量是多少？" } }, { ...aiSays, translations: { zh: "起订量 100 个。" } }] } });
+    expect(await screen.findByText("起订量是多少？")).toBeTruthy();
+    expect(screen.getByText("起订量 100 个。")).toBeTruthy();
+    expect(within(log()).getByText("What is the MOQ?")).toBeTruthy();
+    expect(within(log()).getByText("AI")).toBeTruthy();
+    expect(within(log()).getByText("VS-GC-101 珐琅徽章")).toBeTruthy();
+    expect(sent("POST", `${ONE}/translate`)).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /补\s?译/ })).toBeNull();
+    fireEvent.click(screen.getByText("原文"));
+    expect(screen.queryByText("起订量是多少？")).toBeNull();
+    expect(within(log()).getByText("What is the MOQ?")).toBeTruthy();
+  });
+
+  it("开关关着：说明翻译没有打开；译不成的标注失败", async () => {
+    open(AI, [buyerSays, aiSays], { ...TRANSLATE, body: { items: [buyerSays, { ...aiSays, translationFailed: true }] } });
+    expect(await screen.findByText(/翻译没有打开，显示原文/)).toBeTruthy();
+    expect(screen.getByText(/翻译失败，显示原文/)).toBeTruthy();
+    expect(screen.getByText(/暂无译文/)).toBeTruthy();
+  });
+
+  it("补译失败可以再试；晚到的补译返回不盖掉已有译文", async () => {
+    open(AI, [buyerSays], { ...TRANSLATE, status: 502, body: {} });
+    expect(await screen.findByText(/补译没有成功，可以再试/)).toBeTruthy();
+    serve(
+      staff(AGENT),
+      presence(),
+      desk({ ai: queue(AI) }),
+      { ...TRANSLATE, body: { items: [{ ...buyerSays, translations: { zh: "起订量是多少？" } }] } },
+      transcript(AI, [buyerSays]),
+      detail(AI),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "再试补译" }));
+    expect(await screen.findByText("起订量是多少？")).toBeTruthy();
+    expect(screen.queryByText(/补译没有成功/)).toBeNull();
+  });
+
+  it("补译太频繁：说明还要等多久", async () => {
+    open(AI, [buyerSays], { ...TRANSLATE, status: 429, body: { code: "COMMON_RATE_LIMITED", message: "x", details: { retryAfterSeconds: 7 } } });
+    expect(await screen.findByText(/刚补译过，7 秒后可以再试/)).toBeTruthy();
+  });
+
+  it("不需要译的（中文、坐席的话）不补译", async () => {
+    open(AI, [{ ...buyerSays, language: "zh", text: "你好" }, { ...buyerSays, seq: 2, sender: "AGENT", text: "您好" }]);
+    expect(await screen.findByText("你好")).toBeTruthy();
+    await waitFor(() => expect(sent("GET", `${ONE}/summaries`)).toHaveLength(1));
+    expect(sent("POST", `${ONE}/translate`)).toHaveLength(0);
+  });
+
+  it("总结：标注 AI 生成、按纯文本、只列有内容的；可看历史版本；点依据跳到原文并标出", async () => {
+    const scrolled: number[] = [];
+    Element.prototype.scrollIntoView = function () {
+      scrolled.push(Number((this as HTMLElement).dataset.seq));
+    };
+    open(AI, [buyerSays, aiSays], summaries(summary(), summary({ versionNo: 1, uptoSeq: 1, quantity: "100", messageRefs: [] })), { ...TRANSLATE, status: 404, body: {} });
+    const card = await screen.findByTestId("chat-summary");
+    expect(within(card).getByText("AI 生成，以原文为准")).toBeTruthy();
+    expect(within(card).getByText("<b>pins</b>")).toBeTruthy();
+    expect(within(card).getByText("500")).toBeTruthy();
+    expect(within(card).getByText("价格")).toBeTruthy();
+    expect(within(card).queryByText("市场")).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "跳到第 1 条" }));
+    expect(scrolled).toEqual([1]);
+    expect(log().querySelector('[data-seq="1"]')?.getAttribute("data-highlighted")).toBe("true");
+    await pick("总结版本", "第 1 版", card);
+    expect(await within(card).findByText("100")).toBeTruthy();
+    expect(within(card).queryByText("500")).toBeNull();
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  });
+
+  it("没有总结说明；取失败给重试", async () => {
+    open(AI, [buyerSays], summaries());
+    expect(await screen.findByText("还没有总结")).toBeTruthy();
+    cleanup();
+    open(AI, [buyerSays], { path: `${ONE}/summaries`, status: 403, body: { code: "COMMON_FORBIDDEN", message: "没有权限" } });
+    expect(await screen.findByText("没有权限")).toBeTruthy();
+  });
+
+  it("AI 状态：可用、不可用的原因、已从 AI 转出的原因", async () => {
+    open(AI, [buyerSays]);
+    expect(await screen.findByText("可用")).toBeTruthy();
+    cleanup();
+    const left = session({ status: "MESSAGE_ONLY", actions: ["TAKE_OVER"] });
+    serve(
+      staff(AGENT),
+      presence(),
+      desk(),
+      transcript(left),
+      detail(left, { ai: { off: "BUDGET", handoffReason: "AI_FAILED", handoffCause: "TIMEOUT", handoffAt: "2026-11-24T10:00:00Z" } }),
+    );
+    renderPage(<ChatDeskPage />, `/chat/desk?session=${ID}`);
+    expect(await screen.findByText(/不可用：本月预算用完/)).toBeTruthy();
+    expect(screen.getByText("已从 AI 转出：AI 不可用 · AI 超时")).toBeTruthy();
+  });
+
+  it("发送前预览译文，可以改，发送时带上；改了原文就作废", async () => {
+    const PREVIEW = { method: "POST", path: `${ONE}/messages/preview`, body: { status: "OK", targetLanguage: "en", translation: "Hello" } };
+    const reply: ChatMessage = { seq: 2, sender: "AGENT", text: "你好", language: "zh", translations: { en: "Hello!" }, agentId: "2", createdAt: "2026-11-24T10:01:00Z" };
+    serve(staff(AGENT), presence(), desk({ mine: queue(MINE) }), PREVIEW, { method: "POST", path: `${ONE}/messages`, body: reply }, transcript(MINE), detail(MINE));
+    renderPage(<ChatDeskPage />, `/chat/desk?session=${ID}`);
+    const box = (await screen.findByLabelText("回复")) as HTMLTextAreaElement;
+    const preview = screen.getByRole("button", { name: /预览译文/ }) as HTMLButtonElement;
+    expect(preview.disabled).toBe(true);
+    fireEvent.change(box, { target: { value: "你好" } });
+    fireEvent.click(preview);
+    const shown = (await screen.findByLabelText("译文预览")) as HTMLTextAreaElement;
+    expect(shown.value).toBe("Hello");
+    expect(screen.getByText("买家会看到的英文译文（可以改）")).toBeTruthy();
+    expect(sent("POST", `${ONE}/messages/preview`)[0].body).toEqual({ text: "你好" });
+    fireEvent.change(box, { target: { value: "你好啊" } });
+    expect(screen.queryByLabelText("译文预览")).toBeNull();
+    fireEvent.change(box, { target: { value: "你好" } });
+    fireEvent.click(screen.getByRole("button", { name: /预览译文/ }));
+    fireEvent.change(await screen.findByLabelText("译文预览"), { target: { value: "Hello!" } });
+    fireEvent.click(screen.getByRole("button", { name: /发\s?送/ }));
+    await waitFor(() => expect(sent("POST", `${ONE}/messages`)).toHaveLength(1));
+    expect(sent("POST", `${ONE}/messages`)[0].body).toMatchObject({ text: "你好", translation: "Hello!" });
+    expect(await screen.findByText("买家看到：Hello!")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByLabelText("译文预览")).toBeNull());
+  });
+
+  it.each([
+    ["NOT_NEEDED", "不需要翻译，买家看到的就是这段文字"],
+    ["DISABLED", "翻译没有打开，买家看到的是原文"],
+    ["FAILED", /没译成；直接发送时系统会再试一次/],
+  ])("预览没有译文（%s）说明原因，照发不带译文", async (status, text) => {
+    const failed: ChatMessage = { seq: 2, sender: "AGENT", text: "ok", language: "zh", translationFailed: true, agentId: "2", createdAt: "2026-11-24T10:01:00Z" };
+    serve(
+      staff(AGENT),
+      presence(),
+      desk({ mine: queue(MINE) }),
+      { method: "POST", path: `${ONE}/messages/preview`, body: { status, targetLanguage: "en", translation: null } },
+      { method: "POST", path: `${ONE}/messages`, body: failed },
+      transcript(MINE),
+      detail(MINE),
+    );
+    renderPage(<ChatDeskPage />, `/chat/desk?session=${ID}`);
+    fireEvent.change(await screen.findByLabelText("回复"), { target: { value: "ok" } });
+    fireEvent.click(screen.getByRole("button", { name: /预览译文/ }));
+    expect(await screen.findByText(text)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /发\s?送/ }));
+    await waitFor(() => expect(sent("POST", `${ONE}/messages`)).toHaveLength(1));
+    expect(sent("POST", `${ONE}/messages`)[0].body).not.toHaveProperty("translation");
+    expect(await screen.findByText(/没译成，买家看到的是原文/)).toBeTruthy();
+  });
+});
+
 describe("历史会话", () => {
   it("按关键词、状态、待跟进查询；只有管理能选“只看我接待的”", async () => {
     serve(staff(["chat:manage"]), desk(), { path: `${BASE}/sessions?`, body: { items: [session({ status: "CLOSED" })], total: 1 } });

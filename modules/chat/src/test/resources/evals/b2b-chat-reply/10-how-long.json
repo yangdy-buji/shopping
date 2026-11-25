@@ -1,0 +1,45 @@
+{
+  "id": "10-how-long",
+  "category": "sample",
+  "page": "en",
+  "message": "How long do samples take?",
+  "listing": "enamel-pins",
+  "recorded": [
+    {
+      "answer": "Samples take 7-10 working days.",
+      "language": "en",
+      "intent": "SAMPLE",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [],
+      "citedArticles": [
+        "samples"
+      ]
+    }
+  ],
+  "expect": {
+    "outcome": "ANSWERED",
+    "handoff": "NONE",
+    "language": "en",
+    "require": [
+      "7"
+    ]
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED"
+    ],
+    "handoff": [
+      "NONE"
+    ],
+    "cites": []
+  }
+}

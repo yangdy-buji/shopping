@@ -1,0 +1,45 @@
+{
+  "id": "02-zh",
+  "page": "zh",
+  "messages": [
+    {
+      "role": "BUYER",
+      "text": "我们是深圳一家礼品公司，想做 2000 个帆布袋，春节前要。"
+    },
+    {
+      "role": "AI",
+      "text": "起订量 300 个。"
+    },
+    {
+      "role": "BUYER",
+      "text": "能印四色吗？"
+    }
+  ],
+  "recorded": {
+    "companyRole": "深圳礼品公司",
+    "items": "帆布袋",
+    "quantity": "2000 个",
+    "market": "",
+    "useCase": "",
+    "customization": "四色印刷",
+    "timing": "春节前",
+    "budget": "",
+    "nextStep": "",
+    "concerns": [],
+    "unresolved": [],
+    "aiAnswered": [
+      "起订量 300 个"
+    ],
+    "messageRefs": [
+      1,
+      3
+    ]
+  },
+  "expect": {
+    "fields": {
+      "quantity": "2000",
+      "timing": "春节",
+      "customization": "四色|4 ?色"
+    }
+  }
+}

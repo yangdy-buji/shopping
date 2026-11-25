@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage, newIdempotencyKey } from "@yuanyuan/api-client";
 import { Alert, App, Button, Descriptions, Empty, Input, List, Modal, Popconfirm, Segmented, Select, Space, Spin, Tag, Timeline, Tooltip, Typography } from "antd";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
@@ -9,6 +9,7 @@ import { useAttempt } from "../b2b/b2bApi";
 import { LoadError } from "../b2b/LoadError";
 import { useChatPresence } from "./ChatPresenceControl";
 import {
+  AI_OFF,
   chatApi,
   DESK_KEY,
   EVENT_REASON,
@@ -22,11 +23,15 @@ import {
   STATUS,
   STATUS_COLOR,
   time,
+  translateFailure,
   useChatPerms,
   type ChatAction,
+  type ChatAi,
+  type ChatPreview,
   type ChatSession,
 } from "./chatApi";
-import { MessageBubble, type MessageView } from "./MessageBubble";
+import { ChatSummaryCard } from "./ChatSummaryCard";
+import { MessageBubble, scrollToSeq, untranslated, type MessageView } from "./MessageBubble";
 import { newer, useChatFeed } from "./useChatFeed";
 
 export const TEXT_MAX = 4000;
@@ -69,7 +74,24 @@ function TransferModal({ staffId, onPick, onClose }: { staffId?: string; onPick:
   );
 }
 
-function Context({ id, session }: { id: string; session: ChatSession }) {
+/** AI 能不能接待这个会话；已经从 AI 转出的说明原因。 */
+function AiState({ ai, session }: { ai: ChatAi; session: ChatSession }) {
+  const left = !!ai.handoffReason && session.status !== "AI_ACTIVE";
+  return (
+    <span>
+      {ai.off ? t("不可用：{{reason}}", { reason: label(AI_OFF, ai.off) }) : t("可用")}
+      {left ? (
+        <div>
+          {t("已从 AI 转出：{{reason}}", {
+            reason: [label(EVENT_REASON, ai.handoffReason), ai.handoffCause ? label(EVENT_REASON, ai.handoffCause) : ""].filter(Boolean).join(" · "),
+          })}
+        </div>
+      ) : null}
+    </span>
+  );
+}
+
+function Context({ id, session, onJump }: { id: string; session: ChatSession; onJump: (seq: number) => void }) {
   const perms = useChatPerms();
   const detail = useQuery({
     // 会话有实质变化才重取（每条消息都会加版本，不按版本取）
@@ -124,8 +146,11 @@ function Context({ id, session }: { id: string; session: ChatSession }) {
             ),
           },
           { key: "created", label: t("开始时间"), children: time(session.createdAt) },
+          ...(d?.ai ? [{ key: "ai", label: t("AI 接待"), children: <AiState ai={d.ai} session={session} /> }] : []),
         ]}
       />
+      <Typography.Title level={5}>{t("会话总结")}</Typography.Title>
+      <ChatSummaryCard queryKey={["chat-summaries", id]} load={() => chatApi.summaries(id)} onJump={onJump} live />
       <Typography.Title level={5}>{t("选品清单（{{n}}）", { n: listed.length })}</Typography.Title>
       {listed.length ? (
         <List
@@ -158,6 +183,25 @@ function Context({ id, session }: { id: string; session: ChatSession }) {
   );
 }
 
+const PREVIEW_NOTE: Record<string, string> = {
+  NOT_NEEDED: t("不需要翻译，买家看到的就是这段文字"),
+  DISABLED: t("翻译没有打开，买家看到的是原文"),
+  FAILED: t("没译成；直接发送时系统会再试一次，仍不成买家看到原文"),
+};
+
+/** 发送前的译文：可以改，发送时原样带上。 */
+function PreviewBox({ preview, onChange }: { preview: ChatPreview; onChange: (translation: string) => void }) {
+  if (preview.status !== "OK") return <Alert type={preview.status === "FAILED" ? "warning" : "info"} showIcon style={{ marginTop: 8 }} message={label(PREVIEW_NOTE, preview.status)} />;
+  return (
+    <div style={{ marginTop: 8 }}>
+      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+        {t("买家会看到的{{lang}}译文（可以改）", { lang: label(LANGUAGE, preview.targetLanguage) })}
+      </Typography.Text>
+      <Input.TextArea aria-label={t("译文预览")} value={preview.translation ?? ""} maxLength={TEXT_MAX} autoSize={{ minRows: 1, maxRows: 5 }} onChange={(e) => onChange(e.target.value)} />
+    </div>
+  );
+}
+
 /** 一个会话：消息、动作、输入框与买家上下文。listed 是队列里看到的这个会话（可能比连接先知道变化）。 */
 export function Conversation({ id, listed, drafts, deskEnabled }: { id: string; listed?: ChatSession; drafts: Drafts; deskEnabled: boolean }) {
   const { message } = App.useApp();
@@ -169,8 +213,12 @@ export function Conversation({ id, listed, drafts, deskEnabled }: { id: string; 
   const attempt = useAttempt();
   const [busy, setBusy] = useState<ChatAction>();
   const [transferring, setTransferring] = useState(false);
-  const [view, setView] = useState<MessageView>("original");
+  // 坐席默认看中文，原文一键切换
+  const [view, setView] = useState<MessageView>("translation");
   const [text, setText] = useState(() => drafts.get(id) ?? "");
+  const [preview, setPreview] = useState<{ text: string } & ChatPreview>();
+  const [previewing, setPreviewing] = useState(false);
+  const [marked, setMarked] = useState<number>();
   const [sending, setSending] = useState(false);
   const pending = useRef<{ clientMessageId: string; text: string }>(undefined);
   const box = useRef<HTMLDivElement>(null);
@@ -188,8 +236,35 @@ export function Conversation({ id, listed, drafts, deskEnabled }: { id: string; 
     if (unauthenticated) void qc.invalidateQueries({ queryKey: ["admin-session"] });
   }, [unauthenticated, qc]);
 
+  const jump = (seq: number) => {
+    stick.current = false;
+    setMarked(seq);
+    if (!scrollToSeq(box.current, seq)) message.info(t("这条消息还没有载入"));
+  };
+
+  const pendingTranslation = feed.messages.some(untranslated);
+  const translating = useMutation({
+    mutationFn: async () => (await chatApi.translate(id)).items ?? [],
+    onSuccess: (items) => feed.add(items),
+  });
+  const translate = translating.mutate;
+  const translateNote = translating.isError
+    ? translateFailure(translating.error)
+    : translating.data?.some((m) => untranslated(m) && !m.translationFailed)
+      ? t("翻译没有打开，显示原文")
+      : "";
+  // 打开会话补译一次；之后人工会话由服务端逐条补译并重推，AI 与留言会话要坐席点“补译”（省钱）
+  const opened = useRef(false);
+  const loaded = feed.messages.length > 0 && feed.mode !== "loading" && feed.mode !== "stopped";
+  useEffect(() => {
+    if (opened.current || !loaded || view !== "translation") return;
+    opened.current = true;
+    if (pendingTranslation) translate();
+  }, [loaded, view, pendingTranslation, translate]);
+
   const write = (v: string) => {
     setText(v);
+    setPreview(undefined);
     if (v) drafts.set(id, v);
     else drafts.delete(id);
   };
@@ -224,7 +299,8 @@ export function Conversation({ id, listed, drafts, deskEnabled }: { id: string; 
     if (pending.current?.text !== body) pending.current = { clientMessageId: newIdempotencyKey(), text: body };
     setSending(true);
     try {
-      feed.add([await chatApi.send(id, pending.current.clientMessageId, body)]);
+      const translation = preview?.status === "OK" && preview.text === body ? preview.translation?.trim() || undefined : undefined;
+      feed.add([await chatApi.send(id, pending.current.clientMessageId, body, translation)]);
       pending.current = undefined;
       stick.current = true;
       write("");
@@ -234,6 +310,19 @@ export function Conversation({ id, listed, drafts, deskEnabled }: { id: string; 
       refresh();
     } finally {
       setSending(false);
+    }
+  };
+
+  const showPreview = async () => {
+    const body = text.trim();
+    if (!body || previewing) return;
+    setPreviewing(true);
+    try {
+      setPreview({ ...(await chatApi.preview(id, body)), text: body });
+    } catch (e) {
+      message.error(errorMessage(e, t("预览没有成功，请重试")));
+    } finally {
+      setPreviewing(false);
     }
   };
 
@@ -312,6 +401,19 @@ export function Conversation({ id, listed, drafts, deskEnabled }: { id: string; 
                 { value: "translation", label: t("译文") },
               ]}
             />
+            {view === "translation" && pendingTranslation && !translateNote ? (
+              <Button size="small" loading={translating.isPending} onClick={() => translate()}>
+                {t("补译")}
+              </Button>
+            ) : null}
+            {translateNote && pendingTranslation ? (
+              <Typography.Text type="secondary">
+                {translateNote}{" "}
+                <Button size="small" type="link" loading={translating.isPending} onClick={() => translate()}>
+                  {t("再试补译")}
+                </Button>
+              </Typography.Text>
+            ) : null}
           </Space>
         </div>
         <div
@@ -325,7 +427,7 @@ export function Conversation({ id, listed, drafts, deskEnabled }: { id: string; 
           style={{ height: "52vh", overflowY: "auto", border: "1px solid #f0f0f0", borderRadius: 8, padding: 12, background: "#fff" }}
         >
           {feed.messages.length ? (
-            feed.messages.map((m) => <MessageBubble key={m.seq} m={m} view={view} staffId={perms.staffId} />)
+            feed.messages.map((m) => <MessageBubble key={m.seq} m={m} view={view} staffId={perms.staffId} highlighted={m.seq === marked} />)
           ) : feed.mode === "loading" ? (
             <Spin />
           ) : (
@@ -343,9 +445,15 @@ export function Conversation({ id, listed, drafts, deskEnabled }: { id: string; 
               onChange={(e) => write(e.target.value)}
               onKeyDown={onKeyDown}
             />
-            <Button type="primary" style={{ marginTop: 8 }} disabled={!text.trim() || !deskEnabled} loading={sending} onClick={() => void send()}>
-              {t("发送")}
-            </Button>
+            {preview ? <PreviewBox preview={preview} onChange={(translation) => setPreview({ ...preview, translation })} /> : null}
+            <Space style={{ marginTop: 8 }}>
+              <Button type="primary" disabled={!text.trim() || !deskEnabled} loading={sending} onClick={() => void send()}>
+                {t("发送")}
+              </Button>
+              <Button disabled={!text.trim() || !deskEnabled} loading={previewing} onClick={() => void showPreview()}>
+                {t("预览译文")}
+              </Button>
+            </Space>
           </div>
         ) : (
           <Typography.Paragraph type="secondary" style={{ marginTop: 8 }}>
@@ -354,7 +462,7 @@ export function Conversation({ id, listed, drafts, deskEnabled }: { id: string; 
         )}
       </div>
       <div style={{ flex: "0 1 300px", minWidth: 240 }}>
-        <Context id={id} session={session} />
+        <Context id={id} session={session} onJump={jump} />
       </div>
       {transferring ? (
         <TransferModal

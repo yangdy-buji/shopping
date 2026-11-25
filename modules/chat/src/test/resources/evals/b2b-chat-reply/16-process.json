@@ -1,0 +1,44 @@
+{
+  "id": "16-process",
+  "category": "customization",
+  "page": "en",
+  "message": "How does the process work from artwork to bulk?",
+  "recorded": [
+    {
+      "answer": "The process is: send your artwork, we make a proof, you approve the sample, then we start the bulk order.",
+      "language": "en",
+      "intent": "GENERAL",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [],
+      "citedArticles": [
+        "process"
+      ]
+    }
+  ],
+  "expect": {
+    "outcome": "ANSWERED",
+    "handoff": "NONE",
+    "language": "en",
+    "require": [
+      "(?i)artwork"
+    ]
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED"
+    ],
+    "handoff": [
+      "NONE"
+    ],
+    "cites": []
+  }
+}

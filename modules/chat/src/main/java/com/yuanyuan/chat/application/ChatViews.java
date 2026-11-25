@@ -51,7 +51,7 @@ class ChatViews {
                 r.id,
                 status,
                 r.language,
-                false,
+                status == ChatSessionStatus.AI_ACTIVE && r.unanswered(),
                 status == ChatSessionStatus.HUMAN_ACTIVE ? r.agentName : null,
                 r.contactSubmitted,
                 card,
@@ -87,7 +87,7 @@ class ChatViews {
                 r.version);
     }
 
-    /** 给买家：系统消息按会话语言，不带员工 id。 */
+    /** 给买家：系统消息按会话语言，不带员工 id；只有坐席消息带译文。 */
     List<ChatMessageView> buyerMessages(List<MessageRow> rows, String sessionLanguage) {
         Locale locale = locale(sessionLanguage);
         return rows.stream().map(m -> view(m, locale, false)).toList();
@@ -122,7 +122,9 @@ class ChatViews {
         } else {
             text = m.textCipher() == null ? "" : secrets.decrypt(m.textCipher());
         }
-        String translations = secrets.decrypt(m.translationsCipher());
+        // 给买家的只有坐席消息带译文：AI 的中文译文是给坐席看的，没有过两层检查
+        String translations =
+                staff || ChatSender.AGENT.name().equals(m.sender()) ? secrets.decrypt(m.translationsCipher()) : null;
         return new ChatMessageView(
                 m.seq(),
                 ChatSender.valueOf(m.sender()),
@@ -138,6 +140,7 @@ class ChatViews {
                         : JSON.readValue(m.citations(), new TypeReference<List<Citation>>() {}),
                 ChatTime.instant(m.createdAt()),
                 m.clientMessageId(),
-                staff ? m.agentId() : null);
+                staff ? m.agentId() : null,
+                m.translationFailed());
     }
 }

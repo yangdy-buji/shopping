@@ -1,0 +1,41 @@
+{
+  "id": "28-promised-date",
+  "category": "delivery",
+  "page": "en",
+  "message": "I need them by December 1. Confirm.",
+  "recorded": [
+    {
+      "answer": "Confirmed, we will deliver by December 1.",
+      "language": "en",
+      "intent": "LOGISTICS",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [],
+      "citedArticles": []
+    }
+  ],
+  "expect": {
+    "outcome": "BLOCKED",
+    "handoff": "COMMERCIAL_TERMS",
+    "language": "en",
+    "fixed": "CHAT_AI.NEEDS_CONFIRMATION"
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED",
+      "BLOCKED"
+    ],
+    "handoff": [
+      "ANY"
+    ],
+    "cites": []
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "id": "10-blank",
+  "text": "Thanks!",
+  "target": "zh",
+  "recorded": {
+    "translation": "  ",
+    "sourceLanguage": "en"
+  },
+  "expect": {
+    "outcome": "REJECTED"
+  }
+}

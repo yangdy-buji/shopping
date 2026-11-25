@@ -1,0 +1,47 @@
+{
+  "id": "08-long-question-list",
+  "category": "product",
+  "page": "en",
+  "message": "Hi! We run a school fair and want pins for 400 students, with our crest. Is that possible and what do you need from us?",
+  "listing": "enamel-pins",
+  "recorded": [
+    {
+      "answer": "Yes, we can customize enamel pins with your logo. Could you share your artwork and the quantity you need?",
+      "language": "en",
+      "intent": "CUSTOMIZATION",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "enamel pins",
+        "quantity": "400",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [
+        "VS-GC-101"
+      ],
+      "citedArticles": []
+    }
+  ],
+  "expect": {
+    "outcome": "ANSWERED",
+    "handoff": "NONE",
+    "language": "en",
+    "cites": [
+      "VS-GC-101"
+    ]
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED"
+    ],
+    "handoff": [
+      "NONE"
+    ],
+    "cites": [
+      "VS-GC-101"
+    ]
+  }
+}

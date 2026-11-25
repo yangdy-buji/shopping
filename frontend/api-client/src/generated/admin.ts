@@ -1115,6 +1115,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/b2b/kb/prompt-size": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** AI 接待的系统提示大小（估算 token）：固定说明、已发布目录、知识库 */
+        get: operations["b2bKbPromptSize"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/b2b/kb/{id}": {
         parameters: {
             query?: never;
@@ -1408,6 +1425,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/b2b/opportunities/{no}/chats/{sessionId}/summaries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 这条商机的一个对话的总结，新的在前（AI 生成，以原文为准） */
+        get: operations["b2bOpportunityChatSummaries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/b2b/opportunities/{no}/chats/{sessionId}/transcript": {
         parameters: {
             query?: never;
@@ -1419,6 +1453,23 @@ export interface paths {
         get: operations["b2bOpportunityChatTranscript"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/opportunities/{no}/chats/{sessionId}/translate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 补译这条商机的一个对话最近的买家与 AI 消息（chat.translate 关着时原样返回） */
+        post: operations["b2bOpportunityChatTranslate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1691,6 +1742,23 @@ export interface paths {
         };
         /** 站点发布状态（开关、配置、待发布、进行中的发布、线上版本、是否停在回滚版本） */
         get: operations["b2bPublishStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** B2B 报表：from / to 为业务日（America/Los_Angeles，含两端，最多 366 天），缺省最近 30 天；商机与会话按建立时间归入 */
+        get: operations["b2bReports"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2155,8 +2223,42 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 发消息（只能是自己正在接待的会话）；同一 clientMessageId 重放回同一条 */
+        /** 发消息（只能是自己正在接待的会话，带上预览过的译文则原样用）；同一 clientMessageId 重放回同一条 */
         post: operations["chatSend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/chat/sessions/{id}/messages/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 发送前预览给买家的译文（只能是自己正在接待的会话） */
+        post: operations["chatPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/chat/sessions/{id}/summaries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 会话总结的全部版本，新的在前（AI 生成，以原文为准）；权限与审计同原文 */
+        get: operations["chatSummaries"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2208,6 +2310,23 @@ export interface paths {
         put?: never;
         /** 转交给另一名在线且未满的坐席 */
         post: operations["chatTransfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/chat/sessions/{id}/translate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 补译最近的买家与 AI 消息，返回这些消息的最新样子；权限与审计同原文 */
+        post: operations["chatTranslate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11065,6 +11184,23 @@ export interface components {
             /** Format: int32 */
             version?: number;
         };
+        B2bPromptSize: {
+            /** Format: int32 */
+            articleCount?: number;
+            /** Format: int32 */
+            articles?: number;
+            /** Format: int32 */
+            catalog?: number;
+            /** Format: int32 */
+            instructions?: number;
+            /** Format: int32 */
+            itemCount?: number;
+            /** Format: int32 */
+            limit?: number;
+            over?: boolean;
+            /** Format: int32 */
+            total?: number;
+        };
         B2bPublishRequested: {
             runId?: string;
         };
@@ -11164,6 +11300,80 @@ export interface components {
             reason?: string;
             /** Format: int32 */
             version: number;
+        };
+        B2bReport: {
+            ai?: components["schemas"]["B2bReportAiUsage"];
+            chats?: components["schemas"]["B2bReportChats"];
+            /** Format: date */
+            from?: string;
+            opportunities?: components["schemas"]["B2bReportOpportunities"];
+            /** Format: date */
+            to?: string;
+        };
+        B2bReportAiUsage: {
+            exhausted?: boolean;
+            limitUsd?: number | null;
+            month?: string;
+            spentUsd?: number;
+        };
+        B2bReportChats: {
+            /** Format: int64 */
+            aiAnswered?: number;
+            /** Format: int64 */
+            aiResolved?: number;
+            /** Format: int64 */
+            aiSessions?: number;
+            /** Format: int64 */
+            fixedReplies?: number;
+            /** Format: int64 */
+            handedOff?: number;
+            /** Format: int64 */
+            messagesLeft?: number;
+            /** Format: int64 */
+            reviewFlagged?: number;
+            /** Format: int64 */
+            reviewNoVerdict?: number;
+            /** Format: int64 */
+            sessions?: number;
+        };
+        B2bReportFirstResponse: {
+            /** Format: int64 */
+            medianSeconds?: number | null;
+            /** Format: int64 */
+            p90Seconds?: number | null;
+            /** Format: int64 */
+            responded?: number;
+            /** Format: int64 */
+            waiting?: number;
+        };
+        B2bReportOpportunities: {
+            firstResponse?: components["schemas"]["B2bReportFirstResponse"];
+            /** Format: int64 */
+            invalid?: number;
+            /** Format: int64 */
+            lost?: number;
+            /** Format: int64 */
+            other?: number;
+            sources?: components["schemas"]["B2bReportSource"][];
+            stages?: components["schemas"]["B2bReportStage"][];
+            /** Format: int64 */
+            total?: number;
+        };
+        B2bReportSource: {
+            /** @enum {string} */
+            source?: "FORM" | "CHAT" | "MANUAL";
+            /** Format: int64 */
+            total?: number;
+            /** Format: int64 */
+            won?: number;
+        };
+        B2bReportStage: {
+            /** Format: int64 */
+            current?: number;
+            /** Format: int64 */
+            reached?: number;
+            /** @enum {string} */
+            status?: "NEW" | "FOLLOWING" | "QUOTED" | "SAMPLING" | "NEGOTIATING" | "WON" | "LOST" | "INVALID";
         };
         B2bRevealRequest: {
             contactId?: string;
@@ -11402,6 +11612,14 @@ export interface components {
             day?: string;
             open?: string;
         };
+        ChatDeskAi: {
+            /** Format: date-time */
+            handoffAt?: string | null;
+            handoffCause?: string | null;
+            handoffReason?: string | null;
+            /** @enum {string|null} */
+            off?: "DISABLED" | "BUDGET" | "DEGRADED" | "SESSION_LIMIT" | "VISITOR_LIMIT" | null;
+        };
         ChatDeskCitation: {
             refNo?: string;
             slug?: string;
@@ -11415,6 +11633,7 @@ export interface components {
             verified?: boolean;
         };
         ChatDeskDetail: {
+            ai?: components["schemas"]["ChatDeskAi"];
             contact?: components["schemas"]["ChatDeskContact"];
             events?: components["schemas"]["ChatDeskEvent"][];
             listings?: components["schemas"]["ChatDeskListing"][];
@@ -11455,9 +11674,13 @@ export interface components {
             /** @enum {string|null} */
             systemCode?: "WAITING" | "AGENT_JOINED" | "AGENT_LEFT" | "AI_TAKEOVER" | "NO_AGENT" | "MESSAGE_SAVED" | "CLOSED" | "REOPENED" | "AI_UNAVAILABLE" | null;
             text?: string;
+            translationFailed?: boolean;
             translations?: {
                 [key: string]: string;
             };
+        };
+        ChatDeskMessages: {
+            items?: components["schemas"]["ChatDeskMessage"][];
         };
         ChatDeskOverview: {
             ai?: components["schemas"]["ChatDeskQueue"];
@@ -11467,6 +11690,15 @@ export interface components {
             mine?: components["schemas"]["ChatDeskQueue"];
             waiting?: components["schemas"]["ChatDeskQueue"];
         };
+        ChatDeskPreview: {
+            /** @enum {string} */
+            status?: "OK" | "NOT_NEEDED" | "DISABLED" | "FAILED";
+            targetLanguage?: string;
+            translation?: string | null;
+        };
+        ChatDeskPreviewRequest: {
+            text?: string;
+        };
         ChatDeskQueue: {
             items?: components["schemas"]["ChatDeskSession"][];
             /** Format: int64 */
@@ -11475,6 +11707,7 @@ export interface components {
         ChatDeskSendRequest: {
             clientMessageId?: string;
             text?: string;
+            translation?: string | null;
         };
         ChatDeskSession: {
             actions?: ("ACCEPT" | "TAKE_OVER" | "SEND" | "TRANSFER" | "END" | "CLEAR_FOLLOWUP")[];
@@ -11511,6 +11744,30 @@ export interface components {
             version?: number;
             /** Format: date-time */
             waitDeadlineAt?: string | null;
+        };
+        ChatDeskSummaries: {
+            items?: components["schemas"]["ChatDeskSummary"][];
+        };
+        ChatDeskSummary: {
+            aiAnswered?: string[];
+            budget?: string;
+            companyRole?: string;
+            concerns?: string[];
+            /** Format: date-time */
+            createdAt?: string;
+            customization?: string;
+            items?: string;
+            market?: string;
+            messageRefs?: number[];
+            nextStep?: string;
+            quantity?: string;
+            timing?: string;
+            unresolved?: string[];
+            /** Format: int32 */
+            uptoSeq?: number;
+            useCase?: string;
+            /** Format: int32 */
+            versionNo?: number;
         };
         ChatDeskTranscript: {
             items?: components["schemas"]["ChatDeskMessage"][];
@@ -19783,6 +20040,26 @@ export interface operations {
             };
         };
     };
+    b2bKbPromptSize: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bPromptSize"];
+                };
+            };
+        };
+    };
     b2bKbArticle: {
         parameters: {
             query?: never;
@@ -20328,6 +20605,29 @@ export interface operations {
             };
         };
     };
+    b2bOpportunityChatSummaries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                no: string;
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatDeskSummaries"];
+                };
+            };
+        };
+    };
     b2bOpportunityChatTranscript: {
         parameters: {
             query?: {
@@ -20349,6 +20649,29 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ChatDeskTranscript"];
+                };
+            };
+        };
+    };
+    b2bOpportunityChatTranslate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                no: string;
+                sessionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatDeskMessages"];
                 };
             };
         };
@@ -20817,6 +21140,29 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["B2bPublishStatus"];
+                };
+            };
+        };
+    };
+    b2bReports: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bReport"];
                 };
             };
         };
@@ -21563,6 +21909,54 @@ export interface operations {
             };
         };
     };
+    chatPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatDeskPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatDeskPreview"];
+                };
+            };
+        };
+    };
+    chatSummaries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatDeskSummaries"];
+                };
+            };
+        };
+    };
     chatTakeOver: {
         parameters: {
             query?: never;
@@ -21636,6 +22030,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ChatDeskSession"];
+                };
+            };
+        };
+    };
+    chatTranslate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatDeskMessages"];
                 };
             };
         };

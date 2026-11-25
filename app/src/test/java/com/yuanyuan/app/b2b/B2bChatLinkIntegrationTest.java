@@ -13,9 +13,11 @@ import com.yuanyuan.b2b.api.InquiryType;
 import com.yuanyuan.b2b.api.SubmitInquiryCommand;
 import com.yuanyuan.channel.open.api.HumanVerificationApi;
 import com.yuanyuan.chat.api.ChatContactDirectory;
+import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.web.auth.SessionLogin;
 import com.yuanyuan.common.web.auth.SessionPrincipal;
 import com.yuanyuan.config.application.DbFeatureFlags;
+import com.yuanyuan.events.chat.ChatSummaryReady;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -40,6 +42,7 @@ import org.springframework.boot.test.context.TestComponent;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -181,6 +184,9 @@ class B2bChatLinkIntegrationTest {
 
     @Autowired
     PlatformTransactionManager txManager;
+
+    @Autowired
+    ApplicationEventPublisher events;
 
     final HttpClient http = HttpClient.newHttpClient();
     final List<SseClient> streams = new ArrayList<>();
@@ -753,6 +759,38 @@ class B2bChatLinkIntegrationTest {
                         .query(Long.class)
                         .single())
                 .isZero();
+    }
+
+    /** 总结新版本进时间线：只有版本号与序号，没有正文；同一事件只记一次。 */
+    @Test
+    void aSummaryVersionIsRecordedOnTheTimeline() throws Exception {
+        Browser b = new Browser();
+        String id = b.talk("hello");
+        String no = submitted(b.contact(id, key(), card(email())));
+        Object opportunity = inquiry(no).get("opportunity_id");
+        String opportunityNo = jdbc.sql("SELECT opportunity_no FROM b2b_opportunity WHERE id = ?")
+                .param(opportunity)
+                .query(String.class)
+                .single();
+        ChatSummaryReady e = new ChatSummaryReady(
+                DomainEvent.newEventId(), id, Instant.now(), 3, 17, opportunityNo, "self.voyageseek.2b");
+        for (int i = 0; i < 2; i++) {
+            new TransactionTemplate(txManager).executeWithoutResult(s -> events.publishEvent(e));
+        }
+        await().atMost(WAIT).until(() -> summaryEvents(opportunity).size() == 1);
+        await().during(Duration.ofSeconds(1))
+                .atMost(WAIT)
+                .until(() -> summaryEvents(opportunity).size() == 1);
+        assertThat(json.readTree(summaryEvents(opportunity).getFirst()).propertyNames())
+                .containsExactlyInAnyOrder("versionNo", "uptoSeq");
+    }
+
+    List<String> summaryEvents(Object opportunity) {
+        return jdbc.sql("SELECT CAST(meta AS CHAR) FROM b2b_opportunity_event WHERE opportunity_id = ?"
+                        + " AND type = 'CHAT_SUMMARY'")
+                .param(opportunity)
+                .query(String.class)
+                .list();
     }
 
     void back(long contact, Object opportunity) {

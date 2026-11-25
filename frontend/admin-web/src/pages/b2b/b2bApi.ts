@@ -21,6 +21,7 @@ export type B2bKbArticle = S["B2bKbArticle"];
 export type B2bKbSave = S["B2bKbSaveRequest"];
 export type B2bPublishStatus = S["B2bPublishStatus"];
 export type B2bPublishRun = S["B2bPublishRun"];
+export type B2bReport = S["B2bReport"];
 export type UploadTicket = S["UploadTicket"];
 export type ProductItem = S["ProductItem"];
 export type KbCategory = NonNullable<B2bKbArticle["category"]>;
@@ -135,11 +136,14 @@ export const b2bApi = {
     request<UploadTicket>(`${base}/media/uploads`, { method: "POST", body: { fileName: file.name, contentType: file.type, sizeBytes: file.size } }),
 
   kbList: (category?: string) => request<B2bKbArticle[]>(`${base}/kb?${qs({ category })}`),
+  kbPromptSize: () => request<S["B2bPromptSize"]>(`${base}/kb/prompt-size`),
   kbGet: (id: string) => request<B2bKbArticle>(`${base}/kb/${id}`),
   kbCreate: (body: B2bKbSave, key?: string) => post<B2bKbArticle>(`${base}/kb`, body, key),
   kbSave: (id: string, body: B2bKbSave, key?: string) => put<B2bKbArticle>(`${base}/kb/${id}`, body, key),
   kbPublish: (id: string, key?: string) => post<B2bKbArticle>(`${base}/kb/${id}/publish`, undefined, key),
   kbEnabled: (id: string, enabled: boolean, key?: string) => post<B2bKbArticle>(`${base}/kb/${id}/enabled`, { enabled }, key),
+
+  reports: (from: string, to: string) => request<B2bReport>(`${base}/reports?${qs({ from, to })}`),
 
   publishStatus: () => request<B2bPublishStatus>(`${base}/publish/status`),
   publishRuns: (page = 1, size = 20) => request<{ items?: B2bPublishRun[]; total?: number }>(`${base}/publish/runs?${qs({ page, size })}`),

@@ -40,6 +40,14 @@ final class ChatDeskStream implements ChatStreamListener<ChatAgentSessionView> {
                 .data(json.writeValueAsString(names.message(m)), MediaType.TEXT_PLAIN));
     }
 
+    /** 译文补上的同一条：不带 id 行，否则浏览器的 Last-Event-ID 会倒退，重连会重放。 */
+    @Override
+    public void onUpdate(ChatMessageView m) throws IOException {
+        emitter.send(SseEmitter.event()
+                .name("message")
+                .data(json.writeValueAsString(names.message(m)), MediaType.TEXT_PLAIN));
+    }
+
     @Override
     public void onSession(ChatAgentSessionView v) throws IOException {
         emitter.send(SseEmitter.event()

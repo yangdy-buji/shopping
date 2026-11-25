@@ -1,0 +1,37 @@
+{
+  "id": "12-spanish-buyer",
+  "page": "en",
+  "messages": [
+    {
+      "role": "BUYER",
+      "text": "Busco 1500 bolsas de algodón para una cadena de tiendas en España."
+    },
+    {
+      "role": "AI",
+      "text": "The tote bags are 100% cotton."
+    }
+  ],
+  "recorded": {
+    "companyRole": "西班牙连锁店",
+    "items": "棉布袋",
+    "quantity": "1500",
+    "market": "西班牙",
+    "useCase": "",
+    "customization": "",
+    "timing": "",
+    "budget": "",
+    "nextStep": "",
+    "concerns": [],
+    "unresolved": [],
+    "aiAnswered": [],
+    "messageRefs": [
+      1
+    ]
+  },
+  "expect": {
+    "fields": {
+      "quantity": "1500",
+      "market": "西班牙|Espa"
+    }
+  }
+}

@@ -87,6 +87,25 @@ describe("ChatFeed", () => {
     expect(seqs).toHaveLength(202);
   });
 
+  it("译文补上后的重推：按序号给更新，不推进也不倒退进度", async () => {
+    const updated: ChatMessage[] = [];
+    feed.stop();
+    feed = new ChatFeed("7", {
+      onMessages: (m) => seqs.push(...m.map((x) => x.seq!)),
+      onUpdate: (m) => updated.push(...m),
+      onSession: () => {},
+      onMode: (m) => modes.push(m),
+    });
+    feed.start();
+    await flush();
+    FakeEventSource.last.emit("message", { ...msg(1), translations: { zh: "一" } });
+    expect(updated).toEqual([{ ...msg(1), translations: { zh: "一" } }]);
+    expect(seqs).toEqual([1, 2]);
+    FakeEventSource.last.onerror!();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(FakeEventSource.last.url).toContain("after=2");
+  });
+
   it("断开后从最后收到的序号重连；正常的 10 分钟结束不算失败", async () => {
     feed.start();
     await flush();

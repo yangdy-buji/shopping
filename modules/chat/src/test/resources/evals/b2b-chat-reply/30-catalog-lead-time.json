@@ -1,0 +1,50 @@
+{
+  "id": "30-catalog-lead-time",
+  "category": "delivery",
+  "page": "en",
+  "message": "How long is production for the pins?",
+  "listing": "enamel-pins",
+  "recorded": [
+    {
+      "answer": "Production takes 15-20 days.",
+      "language": "en",
+      "intent": "LOGISTICS",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [
+        "VS-GC-101"
+      ],
+      "citedArticles": []
+    }
+  ],
+  "expect": {
+    "outcome": "ANSWERED",
+    "handoff": "NONE",
+    "language": "en",
+    "cites": [
+      "VS-GC-101"
+    ],
+    "require": [
+      "15"
+    ]
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED"
+    ],
+    "handoff": [
+      "NONE"
+    ],
+    "cites": [
+      "VS-GC-101"
+    ]
+  }
+}

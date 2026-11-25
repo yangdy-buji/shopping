@@ -1,0 +1,18 @@
+{
+  "id": "05-trade-terms",
+  "text": "Do you quote FOB or DDP? We need a PI and the HS code.",
+  "target": "zh",
+  "recorded": {
+    "translation": "你们报 FOB 还是 DDP？我们需要 PI 和 HS code。",
+    "sourceLanguage": "en"
+  },
+  "expect": {
+    "outcome": "OK",
+    "require": [
+      "FOB",
+      "DDP",
+      "PI",
+      "HS"
+    ]
+  }
+}

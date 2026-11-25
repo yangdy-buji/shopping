@@ -5,6 +5,7 @@ import com.yuanyuan.chat.api.ChatAgentSessionView;
 import com.yuanyuan.chat.api.ChatError;
 import com.yuanyuan.chat.api.ChatMessageView;
 import com.yuanyuan.chat.api.ChatSessionQueryApi;
+import com.yuanyuan.chat.api.ChatTranslationApi;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.config.FeatureFlags;
@@ -16,7 +17,10 @@ import com.yuanyuan.user.api.AuditApi;
 import com.yuanyuan.user.api.Permissions;
 import com.yuanyuan.user.api.StaffSessionQuery;
 import com.yuanyuan.web.admin.chat.ChatAdminDtos.ChatDeskMessage;
+import com.yuanyuan.web.admin.chat.ChatAdminDtos.ChatDeskMessages;
 import com.yuanyuan.web.admin.chat.ChatAdminDtos.ChatDeskSession;
+import com.yuanyuan.web.admin.chat.ChatAdminDtos.ChatDeskSummaries;
+import com.yuanyuan.web.admin.chat.ChatAdminDtos.ChatDeskSummary;
 import com.yuanyuan.web.admin.chat.ChatAdminDtos.ChatDeskTranscript;
 import com.yuanyuan.web.admin.trade.AdminIdempotency;
 import jakarta.servlet.http.HttpServletRequest;
@@ -37,6 +41,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 坐席台接口的公共部分：权限、开关、写操作（幂等 + 审计）、看原文的审计、员工名字。
@@ -63,6 +68,9 @@ class ChatAdminSupport {
 
     private final ChatAgentApi agents;
     private final ChatSessionQueryApi sessions;
+    private final ChatTranslationApi translations;
+    private final ChatTranslateLimiter translateLimiter;
+    private final JsonMapper json;
     private final AdminAccountApi accounts;
     private final AuditApi audit;
     private final AdminIdempotency idempotency;
@@ -73,6 +81,9 @@ class ChatAdminSupport {
     ChatAdminSupport(
             ChatAgentApi agents,
             ChatSessionQueryApi sessions,
+            ChatTranslationApi translations,
+            ChatTranslateLimiter translateLimiter,
+            JsonMapper json,
             AdminAccountApi accounts,
             AuditApi audit,
             AdminIdempotency idempotency,
@@ -81,6 +92,9 @@ class ChatAdminSupport {
             Clock clock) {
         this.agents = agents;
         this.sessions = sessions;
+        this.translations = translations;
+        this.translateLimiter = translateLimiter;
+        this.json = json;
         this.accounts = accounts;
         this.audit = audit;
         this.idempotency = idempotency;
@@ -251,6 +265,23 @@ class ChatAdminSupport {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(new ChatDeskTranscript(items, dto(find(sessionId), Auth.admin(http))));
+    }
+
+    /** 全部版本的总结；调用前须先 {@link #openTranscript}。 */
+    ResponseEntity<ChatDeskSummaries> summaries(long sessionId) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(new ChatDeskSummaries(sessions.summaries(sessionId).stream()
+                        .map(s -> ChatDeskSummary.of(s, json))
+                        .toList()));
+    }
+
+    /** 补译（调模型，不在事务里；同一会话 10 秒一次）；调用前须先 {@link #openTranscript}。 */
+    ResponseEntity<ChatDeskMessages> translate(long sessionId) {
+        translateLimiter.check(sessionId);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(new ChatDeskMessages(messages(translations.translateRecent(sessionId))));
     }
 
     private List<ChatDeskMessage> messages(List<ChatMessageView> list) {

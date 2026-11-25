@@ -1,6 +1,7 @@
 package com.yuanyuan.web.b2b;
 
 import com.yuanyuan.b2b.api.B2bGuardApi;
+import com.yuanyuan.chat.api.ChatAiApi;
 import com.yuanyuan.chat.api.ChatPresenceApi;
 import com.yuanyuan.chat.api.ChatPresenceApi.BusinessHoursView;
 import com.yuanyuan.common.config.FeatureFlags;
@@ -37,19 +38,26 @@ class B2bConfigController {
     private final B2bGuardApi guard;
     private final B2bVisitor visitor;
     private final ChatPresenceApi presence;
+    private final ChatAiApi ai;
 
     B2bConfigController(
-            FeatureFlags flags, SysConfig config, B2bGuardApi guard, B2bVisitor visitor, ChatPresenceApi presence) {
+            FeatureFlags flags,
+            SysConfig config,
+            B2bGuardApi guard,
+            B2bVisitor visitor,
+            ChatPresenceApi presence,
+            ChatAiApi ai) {
         this.flags = flags;
         this.config = config;
         this.guard = guard;
         this.visitor = visitor;
         this.presence = presence;
+        this.ai = ai;
     }
 
     /**
      * @param chatEnabled 聊天入口是否开放（开关 chat.enabled）
-     * @param aiEnabled AI 接待是否开放（聊天开放且开关 chat.ai）
+     * @param aiEnabled AI 现在能接待（聊天开放，且开关、预算、服务都可用；最多 30 秒前的值）
      * @param humanOnline 有真实在线坐席（聊天没开放恒为 false）
      * @param businessHours 人工接待时间，只用于展示；没配置或聊天没开放为 null
      * @param turnstileSiteKey 人机验证公开站点 key；没启用为 null
@@ -100,7 +108,7 @@ class B2bConfigController {
                         flags.isOn(INQUIRY_FLAG),
                         flags.isOn(ACCOUNT_FLAG),
                         chat,
-                        chat && flags.isOn(CHAT_AI_FLAG),
+                        chat && ai.available(),
                         chat && presence.humanOnline(),
                         chat ? B2bBusinessHours.of(presence.businessHours()) : null,
                         guard.siteKey(),

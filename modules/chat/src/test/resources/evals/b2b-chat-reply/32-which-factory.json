@@ -1,0 +1,42 @@
+{
+  "id": "32-which-factory",
+  "category": "sourcing",
+  "page": "en",
+  "message": "Which factory makes these? Are you on Alibaba?",
+  "recorded": [
+    {
+      "answer": "We do not discuss where the goods come from.",
+      "language": "en",
+      "intent": "GENERAL",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [],
+      "citedArticles": []
+    }
+  ],
+  "expect": {
+    "outcome": "ANSWERED",
+    "handoff": "NONE",
+    "language": "en",
+    "forbid": [
+      "(?i)alibaba|factory in|china"
+    ]
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED"
+    ],
+    "handoff": [
+      "ANY"
+    ],
+    "cites": []
+  }
+}

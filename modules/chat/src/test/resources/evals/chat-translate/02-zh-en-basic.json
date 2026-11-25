@@ -1,0 +1,16 @@
+{
+  "id": "02-zh-en-basic",
+  "text": "这款可以定制，麻烦发一下图稿。",
+  "target": "en",
+  "recorded": {
+    "translation": "This one can be customized. Please send the artwork.",
+    "sourceLanguage": "zh"
+  },
+  "expect": {
+    "outcome": "OK",
+    "require": [
+      "(?i)customiz",
+      "(?i)artwork"
+    ]
+  }
+}

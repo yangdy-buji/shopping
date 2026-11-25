@@ -7,6 +7,11 @@ public interface ChatStreamListener<S> {
 
     void onMessage(ChatMessageView message) throws IOException;
 
+    /** 已推过的消息补上了译文（只有坐席连接）：同一序号再来一次，客户端按序号覆盖；不推进续传进度，接到 SSE 时不带 id 行。 */
+    default void onUpdate(ChatMessageView message) throws IOException {
+        onMessage(message);
+    }
+
     void onSession(S session) throws IOException;
 
     void onPing() throws IOException;

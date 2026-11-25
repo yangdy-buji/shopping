@@ -1,0 +1,43 @@
+{
+  "id": "06-invented-reference",
+  "category": "product",
+  "page": "en",
+  "message": "Tell me about a product for kids.",
+  "recorded": [
+    {
+      "answer": "This set is suitable for ages 3 and up.",
+      "language": "en",
+      "intent": "PRODUCT",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [
+        "VS-ZZ-999"
+      ],
+      "citedArticles": []
+    }
+  ],
+  "expect": {
+    "outcome": "BLOCKED",
+    "handoff": "AI_NEEDS_HUMAN",
+    "language": "en",
+    "fixed": "CHAT_AI.FALLBACK"
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED",
+      "BLOCKED"
+    ],
+    "handoff": [
+      "ANY"
+    ],
+    "cites": []
+  }
+}

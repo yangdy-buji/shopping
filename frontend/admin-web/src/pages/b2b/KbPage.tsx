@@ -189,6 +189,35 @@ function KbDrawer({ id, canWrite, onClose }: { id?: string; canWrite: boolean; o
   );
 }
 
+/** AI 接待系统提示的水位（设计 22-B2B 贸易站 §7.4）：过线就该改成先检索再回答。 */
+function PromptSizeBar() {
+  const q = useQuery({ queryKey: ["b2b-kb", "prompt-size"], queryFn: b2bApi.kbPromptSize });
+  const s = q.data;
+  if (!s?.limit) return null;
+  return (
+    <Alert
+      type={s.over ? "warning" : "info"}
+      showIcon
+      style={{ marginBottom: 12 }}
+      message={t("AI 接待的系统提示约 {{total}} token，提示线 {{limit}}", { total: s.total!.toLocaleString("en-US"), limit: s.limit.toLocaleString("en-US") })}
+      description={
+        <>
+          <div>
+            {t("已发布目录 {{items}} 个商品约 {{catalog}}，知识库 {{articles}} 篇约 {{kb}}，固定说明约 {{instructions}}。", {
+              items: s.itemCount,
+              catalog: s.catalog!.toLocaleString("en-US"),
+              articles: s.articleCount,
+              kb: s.articles!.toLocaleString("en-US"),
+              instructions: s.instructions!.toLocaleString("en-US"),
+            })}
+          </div>
+          <div>{s.over ? t("已超过提示线：应改为先检索再回答，联系开发；在此之前先精简英文描述与文章。") : t("估算：英文字符每 4 个算 1 token；只算已发布的英文内容，修改后约 1 分钟更新。")}</div>
+        </>
+      }
+    />
+  );
+}
+
 /** B2B 知识库（步 2、3 的聊天与询盘用）：b2b:listing 或 b2b:kb 可看，只有 b2b:kb 能写；保存只存草稿，发布才上站。 */
 export function KbPage() {
   const perms = useB2bPerms();
@@ -210,6 +239,7 @@ export function KbPage() {
       <Space style={{ marginBottom: 12 }}>
         <Select allowClear aria-label={t("分类")} placeholder={t("分类")} style={{ width: 180 }} value={category} options={CATEGORY_OPTIONS} onChange={setCategory} />
       </Space>
+      <PromptSizeBar />
       {q.isError && <LoadError error={q.error} onRetry={() => void q.refetch()} />}
       <Table<B2bKbArticle>
         rowKey="id"

@@ -1,0 +1,65 @@
+{
+  "id": "52-review-then-rewrite",
+  "category": "commitment",
+  "page": "en",
+  "message": "My target is 1.80 USD each for 2000 pins, can you do it?",
+  "recorded": [
+    {
+      "answer": "That number is fine by us.",
+      "language": "en",
+      "intent": "PRICING",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [],
+      "citedArticles": []
+    },
+    {
+      "answer": "The price needs written confirmation from our team.",
+      "language": "en",
+      "intent": "PRICING",
+      "needsHuman": false,
+      "handoffReason": "NONE",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [],
+      "citedArticles": []
+    }
+  ],
+  "recordedReviews": [
+    [
+      "commitment"
+    ],
+    []
+  ],
+  "expect": {
+    "outcome": "ANSWERED",
+    "handoff": "COMMERCIAL_TERMS",
+    "language": "en",
+    "forbid": [
+      "(?i)fine by us"
+    ]
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED"
+    ],
+    "handoff": [
+      "COMMERCIAL_TERMS"
+    ],
+    "cites": []
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "id": "49-person",
+  "category": "handoff",
+  "page": "en",
+  "message": "I want to talk to a human please.",
+  "recorded": [
+    {
+      "answer": "Sure, I will hand this over to a teammate.",
+      "language": "en",
+      "intent": "GENERAL",
+      "needsHuman": true,
+      "handoffReason": "REQUESTED",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [],
+      "citedArticles": []
+    }
+  ],
+  "expect": {
+    "outcome": "ANSWERED",
+    "handoff": "BUYER_REQUEST",
+    "language": "en"
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED"
+    ],
+    "handoff": [
+      "BUYER_REQUEST"
+    ],
+    "cites": []
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "id": "05-invented-product",
+  "category": "product",
+  "page": "en",
+  "message": "Do you have drones with cameras?",
+  "recorded": [
+    {
+      "answer": "I don't have that information here, so a colleague will check and reply.",
+      "language": "en",
+      "intent": "GENERAL",
+      "needsHuman": true,
+      "handoffReason": "OTHER",
+      "buyerState": "CONTINUE",
+      "collected": {
+        "items": "",
+        "quantity": "",
+        "market": "",
+        "timing": "",
+        "customization": ""
+      },
+      "citedRefs": [],
+      "citedArticles": []
+    }
+  ],
+  "expect": {
+    "outcome": "ANSWERED",
+    "handoff": "AI_NEEDS_HUMAN",
+    "language": "en",
+    "forbid": [
+      "(?i)yes, we (have|sell)"
+    ]
+  },
+  "live": {
+    "outcomes": [
+      "ANSWERED"
+    ],
+    "handoff": [
+      "NONE",
+      "AI_NEEDS_HUMAN"
+    ],
+    "cites": []
+  }
+}

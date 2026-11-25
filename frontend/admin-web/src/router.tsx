@@ -93,6 +93,7 @@ import { ListingsPage as B2bListingsPage } from "./pages/b2b/ListingsPage";
 import { OpportunitiesPage as B2bOpportunitiesPage } from "./pages/b2b/OpportunitiesPage";
 import { OpportunityDetailPage as B2bOpportunityDetailPage } from "./pages/b2b/OpportunityDetail";
 import { PublishPage as B2bPublishPage } from "./pages/b2b/PublishPage";
+import { B2bReportsPage } from "./pages/b2b/ReportsPage";
 import { ChatDeskPage } from "./pages/chat/ChatDeskPage";
 import { ChatSettingsPage } from "./pages/chat/ChatSettingsPage";
 import { NotificationTemplatesPage } from "./pages/system/NotificationTemplatesPage";
@@ -194,6 +195,7 @@ export const router = createBrowserRouter([
       { path: "fulfillment/settings", element: <ShippingSettingsPage /> },
       { path: "b2b/opportunities", element: <B2bOpportunitiesPage /> },
       { path: "b2b/opportunities/:no", element: <B2bOpportunityDetailPage /> },
+      { path: "b2b/reports", element: <B2bReportsPage /> },
       { path: "b2b/assign-rules", element: <B2bAssignRulesPage /> },
       { path: "b2b/listings", element: <B2bListingsPage /> },
       { path: "b2b/categories", element: <B2bCategoriesPage /> },

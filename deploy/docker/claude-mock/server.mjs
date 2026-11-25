@@ -120,15 +120,17 @@ export function translateAnswer(system, messages) {
 }
 
 /**
- * B2B 站在线对话（技能 b2b-chat-reply / b2b-chat-summary / chat-translate，b2b-#21）：按系统提示里的标记识别，输出可预测、符合各自输出字段：
+ * B2B 站在线对话（技能 b2b-chat-reply / b2b-chat-review / b2b-chat-summary / chat-translate，b2b-#21）：按系统提示里的标记识别，输出可预测、符合各自输出字段：
  *   - B2B chat assistant for VoyageSeek：按**末条用户消息**答复。含 human|人工 → needsHuman（REQUESTED）；含 price|价格|报价 → intent=PRICING、needsHuman
  *     （handoffReason=PRICING）；末条里提到的 ref（系统提示与前面各条消息里形如 ABC-1234 的编号，即目录里的 ref）进 citedRefs；否则是普通回答，语言按中文字符判断。
  *   - B2B chat summarizer：固定结构，messageRefs 引用转写里出现的消息序号（[n]），没有序号时按消息条数。
+ *   - B2B chat reviewer（b2b-#35）：六个判定全 false；<answer> 里含 MOCK-COMMITMENT 时 commitment=true（其他标签里的不算）。
  *   - B2B chat translator：译文加 [EN] / [ZH] 前缀（目标是简体中文给 [ZH]），sourceLanguage 按中文字符判断。
  * 请求带 schema 时先按 schema 生成合法值，再只覆盖 schema 里有的字段，保证输出合法。
  */
 export const CHAT_REPLY_MARKER = 'B2B chat assistant for VoyageSeek';
 export const CHAT_SUMMARY_MARKER = 'B2B chat summarizer';
+export const CHAT_REVIEW_MARKER = 'B2B chat reviewer';
 export const CHAT_TRANSLATE_MARKER = 'B2B chat translator';
 // 整词编号：1–6 个大写字母开头，后接一段或多段「-字母数字」（VS-1、VS-GC-101）；前后不能紧挨字母数字或连字符
 const REF = /(?<![A-Za-z0-9-])[A-Z]{1,6}(?:-[A-Z0-9]+)+(?![A-Za-z0-9-])/g;
@@ -165,7 +167,7 @@ export function chatAnswer(system, messages, schema) {
       : wantsHuman
         ? zh ? '好的，我为您转接人工同事。' : 'Sure, I will hand this over to a teammate.'
         : refs.length
-          ? zh ? `这款产品 (${refs.join(', ')}) 可以定制，请告诉我数量和目标市场。` : `Yes, ${refs.join(', ')} is available. Tell me the quantity and target market.`
+          ? zh ? `这款产品 (${refs.join(', ')}) 可以定制，请告诉我数量和目标市场。` : `Yes, ${refs.join(', ')} can be customized. Tell me the quantity and target market.`
           : zh ? '您好，请问需要哪类产品、大概多少数量？' : 'Hello, which products do you need and roughly what quantity?';
     return JSON.stringify(
       overlay(schema, {
@@ -177,6 +179,22 @@ export function chatAnswer(system, messages, schema) {
         collected: { items: refs.join(', '), quantity: '', market: '', timing: '', customization: '' },
         citedRefs: refs,
         citedArticles: [],
+      }),
+    );
+  }
+  if (system.includes(CHAT_REVIEW_MARKER)) {
+    // 取最后一个 <answer>：买家的话在前面，写了同样的标签也不算
+    const answers = [...last.matchAll(/<answer>([\s\S]*?)<\/answer>/g)];
+    const commitment = answers.length > 0 && answers[answers.length - 1][1].includes('MOCK-COMMITMENT');
+    return JSON.stringify(
+      overlay(schema, {
+        commitment,
+        unsupportedClaim: false,
+        sourcing: false,
+        claimedAction: false,
+        wrongLanguage: false,
+        contact: false,
+        reason: commitment ? 'MOCK-COMMITMENT' : '',
       }),
     );
   }

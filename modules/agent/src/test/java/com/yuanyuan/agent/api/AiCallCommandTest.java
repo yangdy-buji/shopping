@@ -60,6 +60,11 @@ class AiCallCommandTest {
                 .isEmpty();
         assertThat(ConversationSkill.find("chat-translate", "b2b-chat").get().tier())
                 .isEqualTo("LIGHT");
+        assertThat(ConversationSkill.find("b2b-chat-review", "b2b-chat")).get().satisfies(s -> {
+            assertThat(s.tier()).isEqualTo("LIGHT");
+            assertThat(s.allowedPublicVariables()).containsExactlyInAnyOrder("catalog", "kb");
+        });
+        assertThat(ConversationSkill.find("b2b-chat-review", "cs")).isEmpty();
         assertThat(ConversationSkill.find("b2b-chat-reply", "cs")).isEmpty();
         assertThat(ConversationSkill.find("cs-classify", "b2b-chat")).isEmpty();
     }

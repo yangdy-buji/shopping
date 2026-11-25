@@ -137,7 +137,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorBody> handleUnexpected(Exception e, Locale locale, HttpServletRequest request) {
         // 长连接（SSE）的对端断开：容器把写失败作为异步分发的异常送回来，响应早已提交，没有可写的，也不是故障。
-        // AsyncRequestNotUsableException 只会是这种情况（断开与收尾同时发生时，分发类型不一定是 ASYNC）
+        // AsyncRequestNotUsableException 就是“异步响应已不可用”，断开的时机不同时不一定以 ASYNC 分发送回来
         if (e instanceof AsyncRequestNotUsableException
                 || (request.getDispatcherType() == DispatcherType.ASYNC
                         && DisconnectedClientHelper.isClientDisconnectedException(e))) {

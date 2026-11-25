@@ -48,6 +48,16 @@ public class ChatSessionRow {
     public String closeReason;
     public LocalDateTime reopenUntil;
     public LocalDateTime anonymizedAt;
+    public int aiClaimSeq;
+    public int aiClaimTry;
+    public LocalDateTime aiClaimUntil;
+    public int aiTurns;
+    public LocalDateTime aiBlockedUntil;
+    public int summarySeq;
+    public LocalDateTime summaryDueAt;
+    public int summaryReq;
+    public int summaryTries;
+    public int translationRev;
     public int version;
     public LocalDateTime createdAt;
     public LocalDateTime updatedAt;
@@ -59,5 +69,10 @@ public class ChatSessionRow {
     /** 有买家消息还没有任何坐席或 AI 的回复。 */
     public boolean unanswered() {
         return lastBuyerSeq > lastReplySeq;
+    }
+
+    /** 最后一条有内容的消息（不含系统消息）。 */
+    public int contentSeq() {
+        return Math.max(lastBuyerSeq, lastReplySeq);
     }
 }

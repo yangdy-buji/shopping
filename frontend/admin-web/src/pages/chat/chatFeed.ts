@@ -16,6 +16,8 @@ export type FeedMode = "loading" | "live" | "reconnecting" | "polling" | "stoppe
 
 export interface FeedHandlers {
   onMessages(items: ChatMessage[]): void;
+  /** 已经给过的序号又来了（译文补上后的重推）：内容可能变了，按 seq 覆盖。 */
+  onUpdate?(items: ChatMessage[]): void;
   onSession(session: ChatSession): void;
   onMode(mode: FeedMode, error?: unknown): void;
 }
@@ -86,6 +88,9 @@ export class ChatFeed {
 
   private take(items: ChatMessage[]): void {
     const fresh = items.filter((m) => (m.seq ?? 0) > this.cursor);
+    const again = items.filter((m) => (m.seq ?? 0) <= this.cursor);
+    // 重推不推进进度
+    if (again.length) this.handlers.onUpdate?.(again);
     if (!fresh.length) return;
     this.cursor = Math.max(...fresh.map((m) => m.seq ?? 0));
     this.handlers.onMessages(fresh);

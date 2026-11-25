@@ -16,7 +16,7 @@ public class ChatMessageRepository {
 
     private static final String COLS =
             "id, session_id, seq, sender, system_code, agent_id, client_message_id, language,"
-                    + " text_cipher, masked_text, translations_cipher, original_cipher, citations, created_at";
+                    + " text_cipher, masked_text, translations_cipher, original_cipher, citations, translation_failed, created_at";
 
     /** 最后接待某会话的员工；%s 换成会话 id 的表达式。 */
     static final String LAST_AGENT = "SELECT e.actor_id FROM chat_event e WHERE e.session_id = %s"
@@ -43,6 +43,7 @@ public class ChatMessageRepository {
             byte[] translationsCipher,
             byte[] originalCipher,
             String citations,
+            boolean translationFailed,
             LocalDateTime createdAt) {}
 
     public record EventRow(
@@ -57,7 +58,7 @@ public class ChatMessageRepository {
     public record SummaryRow(int versionNo, int uptoSeq, byte[] contentCipher, LocalDateTime createdAt) {}
 
     public void insert(MessageRow m) {
-        jdbc.sql("INSERT INTO chat_message (" + COLS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        jdbc.sql("INSERT INTO chat_message (" + COLS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
                 .params(
                         m.id(),
                         m.sessionId(),
@@ -72,6 +73,7 @@ public class ChatMessageRepository {
                         m.translationsCipher(),
                         m.originalCipher(),
                         m.citations(),
+                        m.translationFailed(),
                         m.createdAt())
                 .update();
     }
@@ -89,6 +91,34 @@ public class ChatMessageRepository {
                 .params(sessionId, seq, limit)
                 .query(MessageRow.class)
                 .list();
+    }
+
+    /** 最近的若干条（不含系统消息与已清空的），按序号升序。 */
+    public List<MessageRow> recent(long sessionId, int limit) {
+        return jdbc.sql(
+                        "SELECT " + COLS + " FROM (SELECT " + COLS + " FROM chat_message WHERE session_id = ?"
+                                + " AND sender <> 'SYSTEM' AND text_cipher IS NOT NULL ORDER BY seq DESC LIMIT ?) t ORDER BY seq")
+                .params(sessionId, limit)
+                .query(MessageRow.class)
+                .list();
+    }
+
+    /** 序号不大于 uptoSeq、在 rev 之后补写过译文（或标注失败）的消息。 */
+    public List<MessageRow> translatedAfter(long sessionId, int rev, int uptoSeq, int limit) {
+        return jdbc.sql("SELECT " + COLS + " FROM (SELECT " + COLS + " FROM chat_message WHERE session_id = ?"
+                        + " AND translation_rev > ? AND seq <= ? ORDER BY seq DESC LIMIT ?) t ORDER BY seq")
+                .params(sessionId, rev, uptoSeq, limit)
+                .query(MessageRow.class)
+                .list();
+    }
+
+    /** 补写译文；已有译文或已匿名化的不动。cipher 为 null 表示标注失败。 */
+    public boolean saveTranslation(long id, byte[] cipher, int rev) {
+        return jdbc.sql("UPDATE chat_message SET translations_cipher = ?, translation_failed = ?, translation_rev = ?"
+                                + " WHERE id = ? AND text_cipher IS NOT NULL AND translations_cipher IS NULL")
+                        .params(cipher, cipher == null ? 1 : 0, rev, id)
+                        .update()
+                == 1;
     }
 
     /** 各会话里人说的与 AI 说的话的条数（不含系统消息）；一条都没有的不在结果里。 */
@@ -157,6 +187,29 @@ public class ChatMessageRepository {
                 .param(sessionId)
                 .query(Long.class)
                 .optional();
+    }
+
+    public void insertSummary(long id, long sessionId, int versionNo, int uptoSeq, byte[] content, LocalDateTime now) {
+        jdbc.sql("INSERT INTO chat_summary (id, session_id, version_no, upto_seq, content_cipher, created_at)"
+                        + " VALUES (?, ?, ?, ?, ?, ?)")
+                .params(id, sessionId, versionNo, uptoSeq, content, now)
+                .update();
+    }
+
+    public List<SummaryRow> summaries(long sessionId) {
+        return jdbc.sql("SELECT version_no, upto_seq, content_cipher, created_at FROM chat_summary WHERE session_id = ?"
+                        + " AND content_cipher IS NOT NULL ORDER BY version_no DESC")
+                .param(sessionId)
+                .query(SummaryRow.class)
+                .list();
+    }
+
+    /** 已有的最大版本号（含已匿名化的）。 */
+    public int maxSummaryVersion(long sessionId) {
+        return jdbc.sql("SELECT COALESCE(MAX(version_no), 0) FROM chat_summary WHERE session_id = ?")
+                .param(sessionId)
+                .query(Integer.class)
+                .single();
     }
 
     public Optional<SummaryRow> latestSummary(long sessionId) {

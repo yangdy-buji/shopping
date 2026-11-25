@@ -3,7 +3,9 @@ package com.yuanyuan.app.b2b;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.atMost;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 
@@ -21,6 +23,10 @@ import com.yuanyuan.chat.api.ChatBuyerApi.Opened;
 import com.yuanyuan.chat.api.ChatBuyerApi.SendCommand;
 import com.yuanyuan.chat.api.ChatCaller;
 import com.yuanyuan.chat.api.ChatContactDirectory;
+import com.yuanyuan.chat.api.ChatTranslationApi;
+import com.yuanyuan.chat.api.ChatTranslationApi.Preview;
+import com.yuanyuan.chat.api.ChatTranslationApi.PreviewStatus;
+import com.yuanyuan.chat.application.ChatTestAccess;
 import com.yuanyuan.common.web.auth.Auth;
 import com.yuanyuan.common.web.auth.PublicEndpoint;
 import com.yuanyuan.common.web.auth.SessionLogin;
@@ -59,6 +65,7 @@ import org.springframework.boot.test.context.TestComponent;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -199,8 +206,14 @@ class ChatDeskHttpIntegrationTest {
     @Autowired
     TransactionTemplate tx;
 
+    @Autowired
+    ApplicationContext ctx;
+
     @MockitoSpyBean
     AuditApi audit;
+
+    @MockitoSpyBean
+    ChatTranslationApi translations;
 
     final HttpClient http = HttpClient.newHttpClient();
     final List<SseClient> streams = new ArrayList<>();
@@ -384,6 +397,7 @@ class ChatDeskHttpIntegrationTest {
                 one,
                 one + "/transcript",
                 one + "/events",
+                one + "/summaries",
                 CHAT + "/agents",
                 CHAT + "/settings")) {
             error(sales.get(path), 403, "COMMON_FORBIDDEN");
@@ -393,6 +407,9 @@ class ChatDeskHttpIntegrationTest {
         }
         error(sales.post(one + "/transfer", Map.of("agentId", "1")), 403, "COMMON_FORBIDDEN");
         error(sales.say(v.session(), "client-0001", "x"), 403, "COMMON_FORBIDDEN");
+        error(sales.post(one + "/translate", null), 403, "COMMON_FORBIDDEN");
+        error(sales.post(one + "/messages/preview", Map.of("text", "x")), 403, "COMMON_FORBIDDEN");
+        error(sales.get("/api/admin/v1/b2b/reports"), 403, "COMMON_FORBIDDEN");
         error(sales.post(CHAT + "/presence/heartbeat", null), 403, "COMMON_FORBIDDEN");
         error(sales.presence("ONLINE"), 403, "COMMON_FORBIDDEN");
         error(sales.send("PUT", CHAT + "/settings", Map.of("version", 0)), 403, "COMMON_FORBIDDEN");
@@ -801,6 +818,202 @@ class ChatDeskHttpIntegrationTest {
                         .asString())
                 .isEqualTo("from b");
         assertThat(audits("chat:transcript:view", b.session(), owner.id)).isBetween(1L, 2L);
+    }
+
+    // ---------------------------------------------------------------- 总结与翻译
+
+    static final String SUMMARY_V1 =
+            "{\"companyRole\":\"\",\"items\":\"badges\",\"quantity\":\"\",\"market\":\"\",\"useCase\":\"\",\"customization\":\"\","
+                    + "\"timing\":\"\",\"budget\":\"\",\"nextStep\":\"\",\"concerns\":[],\"unresolved\":[],\"aiAnswered\":[],\"messageRefs\":[1]}";
+
+    @Test
+    void summariesComeNewestFirstWithTheSameRightsAndAuditAsTheTranscript() throws Exception {
+        Staff agent = agent("Agent").online();
+        Staff other = agent("Other");
+        Visitor v = visitor();
+        say(v, "I need badges");
+        ok(agent.act(v.session(), "accept"));
+        String path = SESSIONS + "/" + v.session() + "/summaries";
+        assertThat(ok(agent.get(path)).get("items")).isEmpty();
+        ChatTestAccess.summary(ctx, v.session(), 1, 1, SUMMARY_V1);
+        ChatTestAccess.summary(
+                ctx,
+                v.session(),
+                2,
+                3,
+                SUMMARY_V1
+                        .replace("\"quantity\":\"\"", "\"quantity\":\"5000\"")
+                        .replace("\"unresolved\":[]", "\"unresolved\":[\"价格\"]"));
+        HttpResponse<String> r = other.get(path);
+        JsonNode items = ok(r).get("items");
+        assertThat(r.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(items.size()).isEqualTo(2);
+        assertThat(items.get(0).get("versionNo").asInt()).isEqualTo(2);
+        assertThat(items.get(0).get("uptoSeq").asInt()).isEqualTo(3);
+        assertThat(items.get(0).get("quantity").asString()).isEqualTo("5000");
+        assertThat(texts(items.get(0).get("unresolved"))).containsExactly("价格");
+        assertThat(items.get(0).get("messageRefs").get(0).asInt()).isEqualTo(1);
+        assertThat(items.get(1).get("items").asString()).isEqualTo("badges");
+        assertThat(audits("chat:transcript:view", v.session(), other.id)).isBetween(1L, 2L);
+        assertThat(audits("chat:transcript:view", v.session(), agent.id)).isZero();
+        error(other.get(SESSIONS + "/42/summaries"), 404, "CHAT_NOT_FOUND");
+    }
+
+    @Test
+    void aLateTranslationIsPushedAgainWithoutMovingTheCursor() throws Exception {
+        Staff agent = agent("Agent").online();
+        Visitor v = visitor();
+        int seq = say(v, "What is the MOQ?");
+        ok(agent.act(v.session(), "accept"));
+        SseClient live = agent.stream(v.session(), 0);
+        SseClient.Event first = live.next("message");
+        assertThat(first.id()).isEqualTo(Integer.toString(seq));
+        assertThat(json.readTree(first.data()).get("translations")).isEmpty();
+        ChatTestAccess.translated(ctx, v.session(), seq, "起订量是多少？");
+        SseClient.Event again = live.next("message");
+        while (again != null && again.id() != null) {
+            again = live.next("message");
+        }
+        assertThat(again).isNotNull();
+        JsonNode m = json.readTree(again.data());
+        assertThat(m.get("seq").asInt()).isEqualTo(seq);
+        assertThat(m.get("translations").get("zh").asString()).isEqualTo("起订量是多少？");
+        assertThat(m.get("translationFailed").asBoolean()).isFalse();
+    }
+
+    @Test
+    void previewAndTranslateGoThroughTheDomainAndTheConfirmedTranslationIsStored() throws Exception {
+        Staff agent = agent("Agent").online();
+        Staff other = agent("Other").online();
+        Staff manager = manager();
+        Visitor v = visitor();
+        say(v, "hello");
+        String one = SESSIONS + "/" + v.session();
+        // 没接待：不能预览
+        error(agent.post(one + "/messages/preview", Map.of("text", "你好")), 409, "CHAT_CONFLICT");
+        ok(agent.act(v.session(), "accept"));
+        error(other.post(one + "/messages/preview", Map.of("text", "你好")), 409, "CHAT_CONFLICT");
+        error(manager.post(one + "/messages/preview", Map.of("text", "你好")), 403, "COMMON_FORBIDDEN");
+        // 开关默认关
+        JsonNode off = ok(agent.post(one + "/messages/preview", Map.of("text", "你好")));
+        assertThat(off.get("status").asString()).isEqualTo("DISABLED");
+        assertThat(off.get("translation").isNull()).isTrue();
+        doReturn(new Preview(PreviewStatus.OK, "en", "Hello there"))
+                .when(translations)
+                .preview(v.session(), agent.id, "你好");
+        HttpResponse<String> r = agent.post(one + "/messages/preview", Map.of("text", "你好"));
+        assertThat(r.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(ok(r).get("translation").asString()).isEqualTo("Hello there");
+        JsonNode sent = ok(agent.post(
+                one + "/messages",
+                Map.of("clientMessageId", "client-0001", "text", "你好", "translation", "Hello there!")));
+        assertThat(sent.get("translations").get("en").asString()).isEqualTo("Hello there!");
+        assertThat(buyers.messages(v.caller(), v.session(), 0, 100)
+                        .items()
+                        .getLast()
+                        .translations())
+                .containsEntry("en", "Hello there!");
+
+        // 补译：权限与审计同原文；开关关着原样返回；看不到的会话不调
+        assertThat(ok(manager.post(one + "/translate", null)).get("items").size())
+                .isEqualTo(2);
+        assertThat(audits("chat:transcript:view", v.session(), manager.id)).isBetween(1L, 2L);
+        error(manager.post(SESSIONS + "/42/translate", null), 404, "CHAT_NOT_FOUND");
+        // 同一会话 10 秒一次，换人也一样
+        HttpResponse<String> again = agent.post(one + "/translate", null);
+        error(again, 429, "COMMON_RATE_LIMITED");
+        assertThat(Long.parseLong(again.headers().firstValue("Retry-After").orElseThrow()))
+                .isBetween(1L, 10L);
+        verify(translations, atMost(1)).translateRecent(v.session());
+        verify(translations, never()).translateRecent(42L);
+        // 正文不进审计
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM operation_log WHERE action LIKE 'chat:%' AND detail LIKE '%Hello%'")
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        // 聊天开关关着：不能预览
+        flag(false);
+        error(agent.post(one + "/messages/preview", Map.of("text", "你好")), 503, "CHAT_DISABLED");
+    }
+
+    @Test
+    void opportunityStaffReadSummariesAndTranslateOnlyTheChatsTheyMayRead() throws Exception {
+        Staff owner = new Staff("Owner", "b2b:opportunity");
+        Staff other = new Staff("Other", "b2b:opportunity");
+        Visitor v = visitor();
+        say(v, "I need badges");
+        String no = opportunity(owner, v.session());
+        Visitor stranger = visitor();
+        say(stranger, "unrelated");
+        ChatTestAccess.summary(ctx, v.session(), 1, 1, SUMMARY_V1);
+        String chat = "/api/admin/v1/b2b/opportunities/" + no + "/chats/" + v.session();
+        assertThat(ok(owner.get(chat + "/summaries"))
+                        .get("items")
+                        .get(0)
+                        .get("items")
+                        .asString())
+                .isEqualTo("badges");
+        assertThat(audits("chat:transcript:view", v.session(), owner.id)).isBetween(1L, 2L);
+        assertThat(ok(owner.post(chat + "/translate", null))
+                        .get("items")
+                        .get(0)
+                        .get("text")
+                        .asString())
+                .isEqualTo("I need badges");
+        error(other.get(chat + "/summaries"), 404, "B2B_NOT_FOUND");
+        error(other.post(chat + "/translate", null), 404, "B2B_NOT_FOUND");
+        String strange = "/api/admin/v1/b2b/opportunities/" + no + "/chats/" + stranger.session();
+        error(owner.get(strange + "/summaries"), 404, "B2B_NOT_FOUND");
+        error(owner.post(strange + "/translate", null), 404, "B2B_NOT_FOUND");
+        assertThat(audits("chat:transcript:view", stranger.session(), owner.id)).isZero();
+        verify(translations, never()).translateRecent(stranger.session());
+    }
+
+    @Test
+    void theDetailSaysWhetherAiCanServeThisSession() throws Exception {
+        Staff agent = agent("Agent").online();
+        Visitor v = visitor();
+        say(v, "hello");
+        JsonNode ai = ok(agent.get(SESSIONS + "/" + v.session())).get("ai");
+        assertThat(ai.get("off").asString()).isEqualTo("DISABLED");
+        assertThat(ai.get("handoffReason").isNull()).isTrue();
+    }
+
+    // ---------------------------------------------------------------- 报表与水位
+
+    @Test
+    void reportsAreForLeadsAndTheRangeIsValidated() throws Exception {
+        Staff lead = new Staff("Lead", "b2b:opportunity-lead");
+        String base = "/api/admin/v1/b2b/reports";
+        JsonNode r = ok(lead.get(base));
+        assertThat(r.get("opportunities").get("stages").size()).isEqualTo(6);
+        assertThat(r.get("chats").get("sessions").asLong()).isNotNegative();
+        assertThat(r.get("ai").get("limitUsd").decimalValue()).isPositive();
+        assertThat(java.time.LocalDate.parse(r.get("to").asString()).toEpochDay()
+                        - java.time.LocalDate.parse(r.get("from").asString()).toEpochDay())
+                .isEqualTo(29);
+        assertThat(ok(lead.get(base + "?from=2020-01-01&to=2020-12-31"))
+                        .get("from")
+                        .asString())
+                .isEqualTo("2020-01-01");
+        for (String q : List.of("?from=2026-02-02&to=2026-02-01", "?from=2024-01-01&to=2026-02-01", "?from=x")) {
+            assertThat(lead.get(base + q).statusCode()).as(q).isEqualTo(400);
+        }
+        error(new Staff("Sales", "b2b:opportunity", "chat:manage").get(base), 403, "COMMON_FORBIDDEN");
+    }
+
+    @Test
+    void theKnowledgePageShowsHowBigTheSystemPromptIs() throws Exception {
+        Staff editor = new Staff("Editor", "b2b:kb");
+        JsonNode s = ok(editor.get("/api/admin/v1/b2b/kb/prompt-size"));
+        assertThat(s.get("limit").asInt()).isEqualTo(60_000);
+        assertThat(s.get("instructions").asInt()).isBetween(500, 5000);
+        assertThat(s.get("total").asInt())
+                .isEqualTo(s.get("instructions").asInt()
+                        + s.get("catalog").asInt()
+                        + s.get("articles").asInt());
+        assertThat(s.get("over").asBoolean()).isFalse();
+        error(new Staff("Agent", "chat:agent").get("/api/admin/v1/b2b/kb/prompt-size"), 403, "COMMON_FORBIDDEN");
     }
 
     // ---------------------------------------------------------------- 离开页面

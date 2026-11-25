@@ -1,0 +1,16 @@
+{
+  "id": "04-reference-number",
+  "text": "Please quote VS-GC-101 and VS-PT-205.",
+  "target": "zh",
+  "recorded": {
+    "translation": "请报价 VS-GC-101 和 VS-PT-205。",
+    "sourceLanguage": "en"
+  },
+  "expect": {
+    "outcome": "OK",
+    "require": [
+      "VS-GC-101",
+      "VS-PT-205"
+    ]
+  }
+}
