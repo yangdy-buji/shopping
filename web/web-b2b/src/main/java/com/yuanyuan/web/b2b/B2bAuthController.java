@@ -132,6 +132,7 @@ class B2bAuthController {
                         now.plus(ABSOLUTE),
                         // 采购商没有设备登录记录
                         0));
+        B2bSessions.bindEpoch(http, s.sessionEpoch());
         log.info("b2b contact signed in: contactId={}", s.contactId());
         return new SignedInResponse(s.displayName());
     }

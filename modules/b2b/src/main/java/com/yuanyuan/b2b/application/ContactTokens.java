@@ -49,8 +49,11 @@ class ContactTokens {
         this.publicUrl = base == null ? "" : base.strip().replaceAll("/+$", "");
     }
 
-    /** @param id 发信幂等用：登录链接是令牌行 id，确认链接是询盘 id */
-    record Issued(long id, String token) {
+    /**
+     * @param id 发信幂等用：登录链接是令牌行 id，确认链接是询盘 id
+     * @param emailCipher 签发时（持联系人行锁）登记的邮箱；发信只用它，不用之前读到的
+     */
+    record Issued(long id, String token, byte[] emailCipher) {
 
         @Override
         public String toString() {
@@ -70,7 +73,7 @@ class ContactTokens {
         if (last != null && last.plus(COOLDOWN).isAfter(now)) {
             return Optional.empty();
         }
-        return Optional.of(insert(contactId, LOGIN, now));
+        return Optional.of(insert(c, LOGIN, now));
     }
 
     /**
@@ -96,7 +99,7 @@ class ContactTokens {
             }
             repo.insertToken(ids.nextId(), contactId, INQUIRY_CONFIRM, hash, now.plus(TTL), now);
         }
-        return Optional.of(new Issued(inquiryId, token));
+        return Optional.of(new Issued(inquiryId, token, c.emailCipher()));
     }
 
     boolean tooOld(LocalDateTime inquiryCreatedAt) {
@@ -108,11 +111,21 @@ class ContactTokens {
         return !publicUrl.isEmpty();
     }
 
-    private Issued insert(long contactId, String purpose, LocalDateTime now) {
+    /** 更正邮箱后的验证链接：只给还没验证的；不看冷却（事件补投时再签一个，发信按事件去重）。 */
+    @Transactional
+    public Optional<Issued> issueVerification(long contactId) {
+        ContactRow c = repo.lock(contactId).orElse(null);
+        if (c == null || c.emailCipher() == null || !"UNVERIFIED".equals(c.status())) {
+            return Optional.empty();
+        }
+        return Optional.of(insert(c, LOGIN, now()));
+    }
+
+    private Issued insert(ContactRow c, String purpose, LocalDateTime now) {
         String token = Hashes.randomToken();
         long id = ids.nextId();
-        repo.insertToken(id, contactId, purpose, secrets.contactTokenHash(token), now.plus(TTL), now);
-        return new Issued(id, token);
+        repo.insertToken(id, c.id(), purpose, secrets.contactTokenHash(token), now.plus(TTL), now);
+        return new Issued(id, token, c.emailCipher());
     }
 
     /** {@code {站点}/account#t={token}}、{@code {站点}/zh/account#t={token}}。 */

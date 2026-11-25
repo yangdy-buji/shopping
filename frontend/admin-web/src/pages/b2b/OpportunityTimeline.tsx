@@ -5,7 +5,7 @@ import { t } from "../../i18n";
 import { chatApi } from "../chat/chatApi";
 import { ChatSummaryCard } from "../chat/ChatSummaryCard";
 import { time } from "./b2bApi";
-import { OPP_QUEUE, OPP_SOURCE, OPP_STATUS, type TimelineItem } from "./opportunityApi";
+import { DIFF_FIELD, OPP_QUEUE, OPP_SOURCE, OPP_STATUS, type TimelineItem } from "./opportunityApi";
 
 const EVENT: Record<string, string> = {
   INQUIRY: t("询盘"),
@@ -18,6 +18,7 @@ const EVENT: Record<string, string> = {
   MERGED: t("合并"),
   CHAT: t("聊天"),
   CHAT_SUMMARY: t("会话总结"),
+  CONTACT: t("联系人资料"),
   EMAIL: t("邮件"),
   ATTACHMENT: t("附件"),
 };
@@ -34,6 +35,9 @@ const ASSIGNED_BY: Record<string, string> = {
 };
 const CHAT_ACTION: Record<string, string> = { HANDOFF: t("需要人工接待"), CLOSED: t("会话已关闭") };
 const QUOTE_ACTION: Record<string, string> = { CREATED: t("建草稿"), SENT: t("已发送给买家"), DELETED: t("删除草稿") };
+
+const CONTACT_ACTION: Record<string, string> = { PROFILE: t("更正"), EMAIL: t("更正邮箱，等新邮箱验证"), ADOPT: t("采纳询盘里填写的内容") };
+const CONTACT_FIELD: Record<string, string> = { ...DIFF_FIELD, name: t("姓名"), language: t("语言") };
 
 function summary(e: TimelineItem): ReactNode {
   const m = e.meta ?? {};
@@ -52,6 +56,8 @@ function summary(e: TimelineItem): ReactNode {
       return t("{{no}} 第 {{n}} 版：{{action}}", { no: m.quoteNo ?? "", n: m.version ?? "", action: label(QUOTE_ACTION, m.action) });
     case "MERGED":
       return m.into ? t("已合并到 {{no}}", { no: m.into }) : t("并入 {{no}}", { no: m.from ?? "" });
+    case "CONTACT":
+      return m.action === "EMAIL" ? label(CONTACT_ACTION, m.action) : `${label(CONTACT_ACTION, m.action)}：${(m.fields ?? "").split(",").map((f) => label(CONTACT_FIELD, f)).join("、")}`;
     case "CHAT":
       return label(CHAT_ACTION, m.action);
     case "CHAT_SUMMARY":

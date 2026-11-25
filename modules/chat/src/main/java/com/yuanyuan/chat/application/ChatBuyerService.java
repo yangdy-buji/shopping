@@ -59,6 +59,7 @@ class ChatBuyerService implements ChatBuyerApi {
     private final ChatSettings settings;
     private final ChatStreamHub hub;
     private final ChatTranslations translations;
+    private final ChatAiIpQuota ipQuota;
     private final ChatTime time;
     private final IdGenerator ids;
     private final TransactionTemplate tx;
@@ -75,6 +76,7 @@ class ChatBuyerService implements ChatBuyerApi {
             ChatSettings settings,
             ChatStreamHub hub,
             ChatTranslations translations,
+            ChatAiIpQuota ipQuota,
             ChatTime time,
             IdGenerator ids,
             PlatformTransactionManager txManager) {
@@ -89,6 +91,7 @@ class ChatBuyerService implements ChatBuyerApi {
         this.settings = settings;
         this.hub = hub;
         this.translations = translations;
+        this.ipQuota = ipQuota;
         this.time = time;
         this.ids = ids;
         this.tx = new TransactionTemplate(txManager);
@@ -236,10 +239,18 @@ class ChatBuyerService implements ChatBuyerApi {
     // ---------------------------------------------------------------- 消息
 
     @Override
-    @Transactional
     public ChatMessageView send(ChatCaller caller, long sessionId, SendCommand cmd) {
         String clientId = ChatTexts.clientMessageId(cmd.clientMessageId());
         String text = ChatTexts.text(cmd.text());
+        if (cmd.clientIp() != null && settings.aiOn() && settings.aiIpDaily() > 0) {
+            // 先核归属；在事务之前记：提交后起的那一轮就要用，而 Redis 不放进事务
+            owned(caller, sessionId);
+            ipQuota.seen(sessionId, cmd.clientIp());
+        }
+        return tx.execute(s -> send(caller, sessionId, cmd, clientId, text));
+    }
+
+    private ChatMessageView send(ChatCaller caller, long sessionId, SendCommand cmd, String clientId, String text) {
         ChatSessionRow r = lockOwned(caller, sessionId);
         Optional<MessageRow> sent = messages.findByClientId(sessionId, ChatSender.BUYER.name(), clientId);
         if (sent.isPresent()) {

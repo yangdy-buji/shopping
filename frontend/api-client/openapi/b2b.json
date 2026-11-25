@@ -754,7 +754,10 @@
         "type": "object",
         "properties": {
           "listingSlug": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "page": {
             "type": "string"
@@ -857,13 +860,19 @@
             }
           },
           "listingSlug": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "page": {
             "type": "string"
           },
           "turnstileToken": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

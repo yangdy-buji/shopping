@@ -439,6 +439,7 @@ class B2bWebHttpIntegrationTest {
                         java.util.Map.entry("chat.mail.offline-dedup-minutes", "30"),
                         java.util.Map.entry("chat.ai.session-turns", "40"),
                         java.util.Map.entry("chat.ai.visitor-daily", "100"),
+                        java.util.Map.entry("chat.ai.ip-daily", "200"),
                         // 步 4（V202612229502）
                         java.util.Map.entry("chat.ai.quiet-millis", "800"),
                         java.util.Map.entry("chat.ai.timeout-seconds", "20"),

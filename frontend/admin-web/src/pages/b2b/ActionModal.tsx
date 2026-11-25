@@ -26,6 +26,8 @@ export interface ActionModalProps {
   onGone: () => void;
   /** 取最新详情，返回新版本号（取不到抛错）；不给则冲突时显示后端文案，可直接再提交。 */
   reload?: () => Promise<number | undefined>;
+  /** 有未保存输入时看不到了的提示；缺省说的是商机。 */
+  goneText?: string;
   /** 404 可能不是当前商机没了（如合并填错商机号）：先重新取当前商机，仍在就显示这句。 */
   notFoundText?: string;
   children: ReactNode;
@@ -49,7 +51,7 @@ export function ActionModal(p: ActionModalProps) {
   useUnloadGuard(!!p.dirty);
 
   const gone = () => {
-    if (p.dirty) setFailure({ kind: "gone", text: t("这条商机已不可见（可能被领取或转走），需要的内容请先复制。") });
+    if (p.dirty) setFailure({ kind: "gone", text: p.goneText ?? t("这条商机已不可见（可能被领取或转走），需要的内容请先复制。") });
     else p.onGone();
   };
 

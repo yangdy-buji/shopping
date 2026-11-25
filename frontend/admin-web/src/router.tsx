@@ -88,6 +88,8 @@ import { PoliciesPage } from "./pages/agent/PoliciesPage";
 import { JobsPage } from "./pages/system/JobsPage";
 import { AssignRulesPage as B2bAssignRulesPage } from "./pages/b2b/AssignRulesPage";
 import { B2bCategoriesPage } from "./pages/b2b/CategoriesPage";
+import { CompaniesPage as B2bCompaniesPage } from "./pages/b2b/CompaniesPage";
+import { CompanyDetailPage as B2bCompanyDetailPage } from "./pages/b2b/CompanyDetail";
 import { KbPage as B2bKbPage } from "./pages/b2b/KbPage";
 import { ListingsPage as B2bListingsPage } from "./pages/b2b/ListingsPage";
 import { OpportunitiesPage as B2bOpportunitiesPage } from "./pages/b2b/OpportunitiesPage";
@@ -195,6 +197,8 @@ export const router = createBrowserRouter([
       { path: "fulfillment/settings", element: <ShippingSettingsPage /> },
       { path: "b2b/opportunities", element: <B2bOpportunitiesPage /> },
       { path: "b2b/opportunities/:no", element: <B2bOpportunityDetailPage /> },
+      { path: "b2b/companies", element: <B2bCompaniesPage /> },
+      { path: "b2b/companies/:id", element: <B2bCompanyDetailPage /> },
       { path: "b2b/reports", element: <B2bReportsPage /> },
       { path: "b2b/assign-rules", element: <B2bAssignRulesPage /> },
       { path: "b2b/listings", element: <B2bListingsPage /> },

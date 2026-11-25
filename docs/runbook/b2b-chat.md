@@ -32,6 +32,9 @@
 
 1. 看是哪个：日志里的 `ROLE:b2b-chat` 或 `TOTAL`；后台「B2B 报表」的 AI 花费、`agt_ai_budget_month`。
 2. 看是不是正常用量：`agt_ai_call` 按 skill（`b2b-chat-reply`、`b2b-chat-review`、`b2b-chat-summary`、`chat-translate`）与小时汇总；异常集中先看是不是有人刷（`chat.ai.visitor-daily`、黑名单）。
+   - **按 IP 看**：当日各来源的轮数在 Redis `shop:chat:ai-ip:{UTC 日}:{HMAC}`（`redis-cli --scan --pattern 'shop:chat:ai-ip:2026-11-25:*'` 逐个 `GET`，取最大的几个），键里只有 HMAC，还原不出 IP；某个会话的来源是 `shop:chat:ai-ip:session:{会话号}` 的值，可据此看哪些会话同源。要找到真实 IP 看网关 / Cloudflare 日志里同一时段 `POST /chat/sessions/*/messages` 最多的来源。
+   - 会话事件 `AI` 原因 `IP_LIMIT` 就是按来源到了上限。一个来源占大头：调小 `chat.ai.ip-daily`（后台「参数与功能开关」，立即生效；0 = 不限）并在 Cloudflare 封该来源；来源分散但量大：先关 `chat.ai`。公司出口 IP 共用的正常买家被误限（当日转留言）：调大，已限的会话到 UTC 零点恢复。
+   - Redis 不可用时不限（日志 `chat ai ip quota unavailable`），此时只剩会话与访客上限、建会话限频。
 3. 要继续用：后台「参数与功能开关」调 `agent.ai.role-budget.b2b-chat` 或 `agent.ai.monthly-budget-usd`，立即生效；不用就关 `chat.ai`，告警随之停。
 
 ## CHAT_FOLLOWUP_OVERDUE
@@ -63,7 +66,7 @@ AI 的每个回答先过代码规则（数字、日期、免费、库存、认�
 
 ## 会话一直显示“正在输入”
 
-`chat.route` 每 10 秒扫描没人在答的会话：认领过期就重试一次，仍不行转人工或留言。持续出现看 worker 的 `chat.route` 心跳与 `chat ai round failed` 日志；会话事件（后台会话详情）里 `AI` 类的原因：TIMEOUT、UNAVAILABLE、BUDGET、SESSION_LIMIT、VISITOR_LIMIT、OFF、STUCK、BLOCKED、REFUSED、PII、INVALID_OUTPUT。
+`chat.route` 每 10 秒扫描没人在答的会话：认领过期就重试一次，仍不行转人工或留言。持续出现看 worker 的 `chat.route` 心跳与 `chat ai round failed` 日志；会话事件（后台会话详情）里 `AI` 类的原因：TIMEOUT、UNAVAILABLE、BUDGET、SESSION_LIMIT、VISITOR_LIMIT、IP_LIMIT、OFF、STUCK、BLOCKED、REFUSED、PII、INVALID_OUTPUT。
 
 ## 补译
 

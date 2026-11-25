@@ -55,6 +55,6 @@ class ContactAuthService implements ContactAuthApi {
             throw new BizException(B2bError.B2B_LINK_INVALID);
         }
         ContactRow c = repo.find(contactId).orElseThrow(() -> new BizException(B2bError.B2B_LINK_INVALID));
-        return new ContactSession(contactId, secrets.decrypt(c.nameCipher()), c.language());
+        return new ContactSession(contactId, secrets.decrypt(c.nameCipher()), c.language(), c.sessionEpoch());
     }
 }

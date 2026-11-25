@@ -26,7 +26,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  * /api/b2b/** 的统一前置，须排在 common 的 AccessInterceptor（顺序 0）之前：
  * <ul>
  *   <li>{@link B2bFeature} 的开关关着 → 404（先于 401，不暴露接口）；
- *   <li>带采购商会话的每个请求核对联系人还是 ACTIVE（被匿名化即刻失效）：不是就作废会话，本请求按未登录继续；
+ *   <li>带采购商会话的每个请求核对联系人还是 ACTIVE（被匿名化即刻失效）、登录后没有更正过邮箱：不是就作废会话，本请求按未登录继续；
  *   <li>响应不缓存。
  * </ul>
  */
@@ -82,9 +82,9 @@ class B2bAccess implements WebMvcConfigurer {
 
     private void dropStaleSession(HttpServletRequest request) {
         Optional<SessionPrincipal> p = Auth.b2bContactOptional(request);
-        if (p.isPresent() && !contacts.isActive(p.get().accountId())) {
+        if (p.isPresent() && !contacts.sessionValid(p.get().accountId(), B2bSessions.epoch(request))) {
             log.info(
-                    "b2b session dropped: contact no longer active, contactId={}",
+                    "b2b session dropped: contact no longer active or email corrected, contactId={}",
                     p.get().accountId());
             SessionLogin.logout(request);
         }

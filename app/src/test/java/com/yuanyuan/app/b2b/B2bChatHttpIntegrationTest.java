@@ -68,7 +68,9 @@ import tools.jackson.databind.json.JsonMapper;
             "shop.chat.stream.poll=PT1M",
             "shop.chat.stream.ping=PT0.3S",
             "shop.chat.stream.check-every=PT0.5S",
-            "shop.chat.stream.max-life=PT4S"
+            "shop.chat.stream.max-life=PT4S",
+            // 配置里的人工状态不缓存
+            "shop.b2b.config-cache=PT0S"
         })
 @ActiveProfiles({"web", "test"})
 @ExtendWith(OutputCaptureExtension.class)

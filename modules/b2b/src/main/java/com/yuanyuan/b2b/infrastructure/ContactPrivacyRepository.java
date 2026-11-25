@@ -197,6 +197,14 @@ public class ContactPrivacyRepository {
                 .update();
     }
 
+    /** 规模备注是员工写的自由文字，分不清写的是谁：公司还有别人在用也清。 */
+    public void clearScaleNote(long id, LocalDateTime now) {
+        jdbc.sql("UPDATE b2b_company SET scale_note = NULL, version = version + 1, updated_at = ?"
+                        + " WHERE id = ? AND scale_note IS NOT NULL")
+                .params(now, id)
+                .update();
+    }
+
     public List<MarketRow> inquiryMarkets(long contactId) {
         return jdbc.sql("SELECT id, market FROM b2b_inquiry WHERE contact_id = ?")
                 .param(contactId)

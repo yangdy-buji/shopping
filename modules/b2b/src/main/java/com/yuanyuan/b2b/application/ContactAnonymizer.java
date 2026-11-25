@@ -119,6 +119,8 @@ class ContactAnonymizer implements ContactPrivacyApi {
         for (long company : companies) {
             if (repo.companyUnused(company)) {
                 repo.clearCompany(company, now);
+            } else {
+                repo.clearScaleNote(company, now);
             }
         }
         events.publishEvent(new ContactAnonymized(
