@@ -47,6 +47,12 @@ public class ChatVisitorRepository {
                 .update();
     }
 
+    public void deleteByHash(String tokenHash) {
+        jdbc.sql("DELETE FROM chat_visitor WHERE token_hash = ?")
+                .param(tokenHash)
+                .update();
+    }
+
     /** 作废该联系人的访客凭证。 */
     public void deleteOfContact(long contactId) {
         jdbc.sql("DELETE FROM chat_visitor WHERE contact_id = ?")

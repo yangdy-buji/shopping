@@ -33,6 +33,7 @@ public class ChatSessionRow {
     public Integer handoffRound;
     public Integer cardRound;
     public boolean contactSubmitted;
+    public Long linkedContactId;
     public String opportunityNo;
     public boolean needsFollowup;
     public String followupReason;

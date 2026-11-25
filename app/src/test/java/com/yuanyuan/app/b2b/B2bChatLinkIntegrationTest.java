@@ -44,6 +44,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.modulith.events.IncompleteEventPublications;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -168,6 +169,9 @@ class B2bChatLinkIntegrationTest {
 
     @Autowired
     ChatContactDirectory directory;
+
+    @Autowired
+    IncompleteEventPublications incomplete;
 
     @Autowired
     Human human;
@@ -458,6 +462,133 @@ class B2bChatLinkIntegrationTest {
                 "198.51.100.7");
     }
 
+    /** 商品是会话带入的、随页面变：重放不因它变了而 422（M1）；换一条会话用同一个 Key 是 422。 */
+    @Test
+    void aReplayIsNotAffectedByThePageTheBuyerIsOnNow() throws Exception {
+        Browser b = new Browser();
+        String id = b.talk("hello");
+        Map<String, Object> f = card(email());
+        String key = key();
+        String no = submitted(b.contact(id, key, f));
+        b.post(
+                CHAT + "/" + id + "/messages",
+                Map.of(
+                        "clientMessageId",
+                        UUID.randomUUID().toString(),
+                        "text",
+                        "this one",
+                        "context",
+                        Map.of("page", "/products/tote", "listingSlug", "tote-bag")));
+        redis.delete(redis.keys("*idem*"));
+        assertThat(submitted(b.contact(id, key, f))).isEqualTo(no);
+        Browser other = new Browser();
+        String second = other.talk("x");
+        redis.delete(redis.keys("*idem*"));
+        assertThat(other.contact(second, key, f).statusCode()).isEqualTo(422);
+    }
+
+    /** 超过 24 小时的表单询盘另建商机：会话仍挂原来那条；原商机关闭后再交卡片才换到新的。旧事件补投不回退，处理过的待跟进不再冒。 */
+    @Test
+    void theSessionFollowsOnlyTheCardAndNeverAnOlderEvent() throws Exception {
+        Browser b = new Browser();
+        String id = b.talk("hello");
+        String first = submitted(b.contact(id, key(), card(email())));
+        Object a = inquiry(first).get("opportunity_no");
+        settled(first);
+        jdbc.sql("UPDATE b2b_opportunity SET created_at = created_at - INTERVAL 25 HOUR WHERE opportunity_no = ?")
+                .param(a)
+                .update();
+        jdbc.sql("UPDATE chat_session SET needs_followup = 0, followup_reason = NULL WHERE id = ?")
+                .param(Long.parseLong(id))
+                .update();
+        String form = submitted(b.post("/inquiries", form(email()), "Idempotency-Key", key()));
+        assertThat(inquiry(form).get("opportunity_no")).isNotEqualTo(a);
+        assertThat(inquiry(form).get("chat_session_id")).isEqualTo(Long.parseLong(id));
+        settled(form);
+        assertThat(chat(id).get("opportunity_no")).isEqualTo(a);
+        assertThat(chat(id).get("needs_followup")).isEqualTo(0);
+
+        jdbc.sql("UPDATE b2b_opportunity SET status = 'LOST' WHERE id IN (SELECT opportunity_id FROM b2b_inquiry"
+                        + " WHERE chat_session_id = ?)")
+                .param(Long.parseLong(id))
+                .update();
+        String second = submitted(b.contact(id, key(), card(email())));
+        Object n = inquiry(second).get("opportunity_no");
+        assertThat(n).isNotEqualTo(a);
+        assertThat(chat(id).get("opportunity_no")).isEqualTo(n);
+        settled(second);
+        jdbc.sql("UPDATE chat_session SET needs_followup = 0, followup_reason = NULL WHERE id = ?")
+                .param(Long.parseLong(id))
+                .update();
+        // 最早那条的事件补投
+        jdbc.sql("UPDATE EVENT_PUBLICATION SET completion_date = NULL WHERE listener_id LIKE '%chat%'"
+                        + " AND serialized_event LIKE ?")
+                .param("%" + first + "%")
+                .update();
+        await().atMost(WAIT).pollInterval(Duration.ofSeconds(1)).until(() -> {
+            incomplete.resubmitIncompletePublicationsOlderThan(Duration.ZERO);
+            return pending(first) == 0;
+        });
+        assertThat(chat(id).get("opportunity_no")).isEqualTo(n);
+        assertThat(chat(id).get("needs_followup")).isEqualTo(0);
+    }
+
+    long pending(String inquiryNo) {
+        return jdbc.sql("SELECT COUNT(*) FROM EVENT_PUBLICATION WHERE completion_date IS NULL"
+                        + " AND listener_id LIKE '%chat%' AND serialized_event LIKE ?")
+                .param("%" + inquiryNo + "%")
+                .query(Long.class)
+                .single();
+    }
+
+    /** 聊天已处理完这条询盘的事件。 */
+    void settled(String inquiryNo) {
+        await().atMost(WAIT).until(() -> pending(inquiryNo) == 0);
+    }
+
+    // ---------------------------------------------------------------- 忘记这个浏览器
+
+    @Test
+    void forgettingClearsTheCookieAndRevokesTheCredential() throws Exception {
+        Browser b = new Browser();
+        String id = b.talk("hello");
+        String vid = b.vid;
+        HttpResponse<String> r = b.post("/chat/forget", null);
+        assertThat(r.statusCode()).as(r.body()).isEqualTo(204);
+        assertThat(r.headers().allValues("Set-Cookie"))
+                .anySatisfy(c -> assertThat(c)
+                        .startsWith("SHOP_B2B_VID=;")
+                        .contains("Max-Age=0")
+                        .contains("Path=/")
+                        .contains("HttpOnly"));
+        assertThat(b.vid).isNull();
+        assertThat(b.post("/chat/forget", null).statusCode()).isEqualTo(204);
+        b.vid = vid;
+        assertThat(b.get(CHAT + "/" + id + "/messages").statusCode()).isEqualTo(404);
+        assertThat(b.get(CHAT + "/current").statusCode()).isEqualTo(204);
+        assertThat(withText(id)).as("会话留给后台").isPositive();
+
+        // 已登录：只清凭证，不绑定、不登出
+        Browser in = new Browser();
+        String other = in.talk("hello");
+        long contact = contactOf(submitted(new Browser().post("/inquiries", form(email()), "Idempotency-Key", key())));
+        in.login(contact);
+        assertThat(in.post("/chat/forget", null).statusCode()).isEqualTo(204);
+        assertThat(chat(other).get("contact_id")).isNull();
+        assertThat(in.get("/me").statusCode()).isEqualTo(200);
+
+        // CSRF 与开关照常
+        HttpRequest noToken = HttpRequest.newBuilder(URI.create("http://localhost:" + port + API + "/chat/forget"))
+                .header("X-Edge-Key", EDGE)
+                .header("Origin", SITE)
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .build();
+        assertThat(http.send(noToken, HttpResponse.BodyHandlers.ofString()).statusCode())
+                .isEqualTo(403);
+        flag("chat.enabled", false);
+        assertThat(b.post("/chat/forget", null).statusCode()).isEqualTo(404);
+    }
+
     // ---------------------------------------------------------------- 表单询盘带会话
 
     @Test
@@ -473,6 +604,13 @@ class B2bChatLinkIntegrationTest {
         redis.delete(redis.keys("*idem*"));
         assertThat(submitted(new Browser().post("/inquiries", f, "Idempotency-Key", key)))
                 .isEqualTo(no);
+
+        // 现在这条没说过话 → 回落到之前说过话的
+        assertThat(b.post(CHAT + "/" + id + "/close", null).statusCode()).isEqualTo(204);
+        String blank = body(b.post(CHAT, Map.of("language", "en"))).get("id").asString();
+        assertThat(blank).isNotEqualTo(id);
+        String fallback = submitted(b.post("/inquiries", form(email()), "Idempotency-Key", key()));
+        assertThat(inquiry(fallback).get("chat_session_id")).isEqualTo(Long.parseLong(id));
 
         // 没说过话的会话、别人的会话、聊天关着：不带
         Browser silent = new Browser();
@@ -589,6 +727,22 @@ class B2bChatLinkIntegrationTest {
         assertThat(timeline(opportunity).get(0)).contains("HANDOFF").contains("BUYER_REQUEST");
         assertThat(timeline(opportunity).get(1)).contains("CLOSED").contains("BUYER");
         assertThat(String.join("", timeline(opportunity))).doesNotContain("interested");
+
+        // 同一动作一小时内合并
+        b.say(id, "back");
+        b.post(CHAT + "/" + id + "/handoff", null);
+        b.post(CHAT + "/" + id + "/close", null);
+        await().atMost(WAIT)
+                .until(() -> jdbc.sql("SELECT COUNT(*) FROM EVENT_PUBLICATION WHERE completion_date IS NULL"
+                                        + " AND serialized_event LIKE ?")
+                                .param("%\"bizNo\":\"" + id + "\"%")
+                                .query(Long.class)
+                                .single()
+                        == 0);
+        assertThat(timeline(opportunity))
+                .hasSizeBetween(2, 4)
+                .filteredOn(m -> m.contains("CLOSED"))
+                .hasSizeLessThan(3);
 
         // 没有商机的会话不进任何时间线
         Browser anonymous = new Browser();

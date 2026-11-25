@@ -81,6 +81,20 @@
         ]
       }
     },
+    "/api/b2b/v1/chat/forget": {
+      "post": {
+        "operationId": "forget",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "summary": "忘记这个浏览器的聊天：作废访客凭证、清 Cookie；重复调用也是 204",
+        "tags": [
+          "b2b-chat"
+        ]
+      }
+    },
     "/api/b2b/v1/chat/sessions": {
       "post": {
         "operationId": "open",

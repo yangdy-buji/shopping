@@ -119,8 +119,40 @@ class ChatBuyerService implements ChatBuyerApi {
         }
         String token = secrets.newVisitorToken();
         visitors.bind(v.id(), caller.contactId(), secrets.visitorHash(token), now.plus(VISITOR_TTL), now);
-        sessions.bindVisitorSessions(v.id(), caller.contactId(), now);
+        // 逐个按主键锁，不按访客范围更新：与写消息的锁序一致，不会互相等
+        for (Long id : sessions.unboundOfVisitor(v.id())) {
+            sessions.lock(id)
+                    .filter(r -> bindable(r, v.id(), caller.contactId()))
+                    .ifPresent(r -> {
+                        r.contactId = caller.contactId();
+                        writer.save(r);
+                    });
+        }
         return new Identity(new ChatCaller(token, caller.contactId()), token);
+    }
+
+    @Override
+    public void forget(String visitorToken) {
+        String hash = secrets.visitorHash(visitorToken);
+        if (hash != null) {
+            visitors.deleteByHash(hash);
+        }
+    }
+
+    /** 已由别的联系人在这条会话里提交过询盘的不绑：多半是共用的浏览器。 */
+    private static boolean bindable(ChatSessionRow r, long visitorId, long contactId) {
+        return r.anonymizedAt == null
+                && r.contactId == null
+                && r.visitorId != null
+                && r.visitorId == visitorId
+                && (r.linkedContactId == null || r.linkedContactId == contactId);
+    }
+
+    @Override
+    public Optional<Long> recentConversation(ChatCaller caller) {
+        VisitorRow v = caller.contactId() == null ? visitor(caller, false) : null;
+        return sessions.latestSpoken(v == null ? null : v.id(), caller.contactId(), time.now())
+                .map(r -> r.id);
     }
 
     @Override
@@ -187,7 +219,6 @@ class ChatBuyerService implements ChatBuyerApi {
         r.listingSlug = ChatTexts.slug(cmd.listingSlug());
         r.listSlugs = slugs.isEmpty() ? null : ChatViews.JSON.writeValueAsString(slugs);
         r.lastActivityAt = now;
-        r.buyerSeenAt = now;
         r.createdAt = now;
         sessions.insert(r);
         return new Opened(views.buyer(r), true, token);
@@ -219,7 +250,6 @@ class ChatBuyerService implements ChatBuyerApi {
         MessageRow m = writer.append(r, ChatSender.BUYER, null, clientId, text);
         writer.route(r, Event.BUYER_MESSAGE, null, Actor.BUYER);
         writer.save(r);
-        sessions.touchSeen(sessionId, 0, time.now());
         return views.buyerMessage(m, r.language);
     }
 
@@ -324,10 +354,28 @@ class ChatBuyerService implements ChatBuyerApi {
         attach(writer.lock(sessionId), opportunityNo);
     }
 
-    /** 询盘提交事件的补挂：会话已不在或已匿名化就不管。 */
+    @Override
     @Transactional
-    void attachIfPresent(long sessionId, String opportunityNo) {
-        sessions.lock(sessionId).filter(r -> r.anonymizedAt == null).ifPresent(r -> attach(r, opportunityNo));
+    public void attachOpportunityIfAbsent(long sessionId, String opportunityNo) {
+        sessions.lock(sessionId)
+                .filter(r -> r.anonymizedAt == null && r.opportunityNo == null)
+                .ifPresent(r -> attach(r, opportunityNo));
+    }
+
+    /** 询盘已提交（事件）：记下提交的联系人，会话还没有商机就补挂。会话已不在或已匿名化就不管。 */
+    @Transactional
+    void inquirySubmitted(long sessionId, long contactId, String opportunityNo) {
+        sessions.lock(sessionId).filter(r -> r.anonymizedAt == null).ifPresent(r -> {
+            boolean changed = r.linkedContactId == null || (r.linkedContactId != contactId && r.linkedContactId != 0);
+            if (changed) {
+                r.linkedContactId = r.linkedContactId == null ? contactId : 0L;
+            }
+            if (r.opportunityNo == null) {
+                attach(r, opportunityNo);
+            } else if (changed) {
+                writer.save(r);
+            }
+        });
     }
 
     private void attach(ChatSessionRow r, String opportunityNo) {
@@ -359,7 +407,7 @@ class ChatBuyerService implements ChatBuyerApi {
     /** 没有联系人目录的实现（只有聊天的装配）时不判。 */
     private boolean contactValid(long contactId) {
         ChatContactDirectory d = contacts.getIfAvailable();
-        return d == null || d.find(contactId).isPresent();
+        return d == null || d.valid(contactId);
     }
 
     /** 已绑定联系人的凭证只有同一联系人登录时才认；匿名按没有凭证处理。 */

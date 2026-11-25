@@ -15,6 +15,9 @@ public interface ChatBuyerApi {
      */
     Identity identify(ChatCaller caller);
 
+    /** 忘记这个浏览器：作废访客凭证（不论是否绑定联系人），会话留给后台处理。不动登录，不绑定。幂等。 */
+    void forget(String visitorToken);
+
     /** 调用方未关闭的会话。 */
     Optional<ChatSessionView> openSession(ChatCaller caller);
 
@@ -53,8 +56,14 @@ public interface ChatBuyerApi {
     /** 买家关闭；已关闭时不做任何事。 */
     void close(ChatCaller caller, long sessionId);
 
-    /** 联系方式已提交并生成（或并入）商机：记商机号、置待跟进、不再弹卡片。幂等。调用方先用 {@link #session} 核对归属。 */
+    /** 联系方式已提交并生成（或并入）商机：记商机号、置待跟进、不再弹卡片；已有别的商机（原来那条已关闭）换成新的。幂等。调用方先核对归属。 */
     void attachOpportunity(long sessionId, String opportunityNo);
+
+    /** 同 {@link #attachOpportunity}，但只在会话还没有商机时写（重放、事件补挂）：不换掉后来的，也不让处理过的待跟进再冒出来。 */
+    void attachOpportunityIfAbsent(long sessionId, String opportunityNo);
+
+    /** 调用方最近一次说过话的会话（未关闭或仍可继续）；没有为空。 */
+    Optional<Long> recentConversation(ChatCaller caller);
 
     /**
      * @param language en / zh

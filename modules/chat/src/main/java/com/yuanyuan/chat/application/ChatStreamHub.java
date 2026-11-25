@@ -439,7 +439,7 @@ public class ChatStreamHub implements SmartLifecycle {
         /** 复核本身出错（库或 Redis 一时不可用）不算不能看，下一次再核。 */
         private boolean allowed() throws InterruptedException {
             try {
-                return guarded(source::allowed) && listener.allowed();
+                return guarded(() -> source.allowed() && listener.allowed());
             } catch (RuntimeException e) {
                 log.warn("chat stream check failed: {}", e.getClass().getSimpleName());
                 return true;

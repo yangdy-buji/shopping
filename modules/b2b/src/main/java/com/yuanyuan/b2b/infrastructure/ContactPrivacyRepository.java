@@ -84,6 +84,24 @@ public class ContactPrivacyRepository {
         return List.copyOf(out);
     }
 
+    /** 同 {@link #chatSessionIds}，去掉还有其他未匿名联系人的询盘或商机的会话。 */
+    public List<Long> chatSessionIdsWithoutOthers(long contactId) {
+        return chatSessionIds(contactId).stream()
+                .filter(id ->
+                        jdbc.sql("SELECT (SELECT COUNT(*) FROM b2b_inquiry i JOIN b2b_contact c ON c.id = i.contact_id"
+                                                + " WHERE i.chat_session_id = :s AND i.contact_id <> :c"
+                                                + " AND c.status <> 'ANONYMIZED')"
+                                                + " + (SELECT COUNT(*) FROM b2b_opportunity o JOIN b2b_contact c"
+                                                + " ON c.id = o.contact_id WHERE o.chat_session_id = :s"
+                                                + " AND o.contact_id <> :c AND c.status <> 'ANONYMIZED')")
+                                        .param("s", id)
+                                        .param("c", contactId)
+                                        .query(Long.class)
+                                        .single()
+                                == 0)
+                .toList();
+    }
+
     public int clearContact(long id, LocalDateTime now) {
         return jdbc.sql(
                         "UPDATE b2b_contact SET email_hash = NULL, email_cipher = NULL, name_cipher = NULL,"

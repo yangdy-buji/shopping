@@ -14,6 +14,7 @@
 - `B2bVisitor.contactId(request)`：允许匿名的接口判断是否已登录（账户开关关着一律匿名）；`B2bArguments`：入参错误（details.field）与邮箱计频键
 - `B2bInquiryController`（询盘）、`B2bUploadController`（附件）、`B2bAuthController`（邮件链接登录）、`B2bMeController`（资料、询盘、报价 PDF）
 - `B2bChatController`：`/api/b2b/v1/chat/sessions/**`（步 3，`@B2bFeature(chat.enabled)`）；SSE 用 `SseEmitter` 接 `ChatBuyerApi.stream`，`X-Accel-Buffering: no`，`SseListener.allowed` 核对开关与联系人有效；`POST …/contact` 与 `POST /inquiries` 同口径（另受 `b2b.inquiry`）
+- `B2bChatForgetController`：`POST /chat/forget`，作废访客凭证并清 Cookie（不走 identify，不绑定、不登出）
 - `B2bChatCaller`：聊天调用方（访客 Cookie + `B2bVisitor.contactId`），登录后首次带来的凭证在这里绑定并换发；`POST /inquiries` 用它取最近的会话
   - 每个聊天接口：开关（`B2bAccess`）→ 按 IP 限频 → `identify`（可能换发 Cookie）→ 核归属 → 按会话限频（解析后的号）
 - `B2bVisitorCookie`（`SHOP_B2B_VID`，HttpOnly、Lax、90 天，Secure 跟随 `shop.security.secure-cookies`；`clear()` 给登出用）

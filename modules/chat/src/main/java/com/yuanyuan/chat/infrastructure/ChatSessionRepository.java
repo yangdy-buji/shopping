@@ -15,7 +15,7 @@ public class ChatSessionRepository {
             "id, biz_code, visitor_id, contact_id, status, language, page, listing_slug, list_slugs, agent_id, agent_name,"
                     + " last_seq, buyer_msg_count, last_buyer_seq, last_agent_seq, last_reply_seq, last_buyer_at, last_agent_at,"
                     + " last_activity_at, activity_on, unanswered_since, wait_deadline_at, auto_hold_until, unresolved_count, handoff_round, card_round,"
-                    + " contact_submitted, opportunity_no, needs_followup, followup_reason, followup_at, followup_mail_due,"
+                    + " contact_submitted, linked_contact_id, opportunity_no, needs_followup, followup_reason, followup_at, followup_mail_due,"
                     + " followup_mailed_at, buyer_seen_at, buyer_seen_seq, offline_mail_seq, offline_mailed_at, closed_at,"
                     + " close_reason, reopen_until, anonymized_at, version, created_at, updated_at";
 
@@ -49,8 +49,8 @@ public class ChatSessionRepository {
 
     public void insert(ChatSessionRow r) {
         jdbc.sql("INSERT INTO chat_session (id, biz_code, visitor_id, contact_id, status, language, page, listing_slug,"
-                        + " list_slugs, last_activity_at, buyer_seen_at, created_at, updated_at)"
-                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                        + " list_slugs, last_activity_at, created_at, updated_at)"
+                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
                 .params(
                         r.id,
                         r.bizCode,
@@ -62,7 +62,6 @@ public class ChatSessionRepository {
                         r.listingSlug,
                         r.listSlugs,
                         r.lastActivityAt,
-                        r.buyerSeenAt,
                         r.createdAt,
                         r.createdAt)
                 .update();
@@ -76,7 +75,7 @@ public class ChatSessionRepository {
                                 + " last_buyer_seq = ?, last_agent_seq = ?, last_reply_seq = ?, last_buyer_at = ?,"
                                 + " last_agent_at = ?, last_activity_at = ?, activity_on = ?, unanswered_since = ?, wait_deadline_at = ?,"
                                 + " auto_hold_until = ?, unresolved_count = ?, handoff_round = ?, card_round = ?, contact_submitted = ?,"
-                                + " opportunity_no = ?, needs_followup = ?, followup_reason = ?, followup_at = ?,"
+                                + " linked_contact_id = ?, opportunity_no = ?, needs_followup = ?, followup_reason = ?, followup_at = ?,"
                                 + " followup_mail_due = ?, closed_at = ?, close_reason = ?, reopen_until = ?, anonymized_at = ?,"
                                 + " version = version + 1, updated_at = ? WHERE id = ? AND version = ?")
                 .params(
@@ -104,6 +103,7 @@ public class ChatSessionRepository {
                         r.handoffRound,
                         r.cardRound,
                         r.contactSubmitted,
+                        r.linkedContactId,
                         r.opportunityNo,
                         r.needsFollowup,
                         r.followupReason,
@@ -125,6 +125,21 @@ public class ChatSessionRepository {
 
     /** 调用方最近的会话：已登录只按联系人，匿名只取该访客还没绑定联系人的。open 为 false 取已关闭而仍可继续的。 */
     public Optional<ChatSessionRow> latest(Long visitorId, Long contactId, boolean open, LocalDateTime now) {
+        return latest(
+                visitorId,
+                contactId,
+                open ? "status <> 'CLOSED'" : "status = 'CLOSED' AND reopen_until > ?",
+                open ? List.of() : List.of(now));
+    }
+
+    /** 最近一次说过话的（未关闭或仍可继续）。 */
+    public Optional<ChatSessionRow> latestSpoken(Long visitorId, Long contactId, LocalDateTime now) {
+        return latest(
+                visitorId, contactId, "buyer_msg_count > 0 AND (status <> 'CLOSED' OR reopen_until > ?)", List.of(now));
+    }
+
+    private Optional<ChatSessionRow> latest(
+            Long visitorId, Long contactId, String state, List<LocalDateTime> stateParams) {
         List<Object> params = new ArrayList<>();
         String owner;
         if (contactId != null) {
@@ -136,11 +151,7 @@ public class ChatSessionRepository {
         } else {
             return Optional.empty();
         }
-        String state = "status <> 'CLOSED'";
-        if (!open) {
-            state = "status = 'CLOSED' AND reopen_until > ?";
-            params.add(now);
-        }
+        params.addAll(stateParams);
         return jdbc.sql("SELECT " + COLS + " FROM chat_session WHERE " + owner + " AND " + state
                         + " AND anonymized_at IS NULL ORDER BY last_activity_at DESC, id DESC LIMIT 1")
                 .params(params)
@@ -152,16 +163,20 @@ public class ChatSessionRepository {
      * 备好联系人的锁行（事务外、单独提交）。不在锁它的事务里插入：并发首插遇到回滚或删除会互相死锁。锁行建了就不删，只有内部联系人 id。
      */
     public void ensureContactLock(long contactId, LocalDateTime now) {
-        boolean exists = jdbc.sql("SELECT contact_id FROM chat_contact_lock WHERE contact_id = ?")
-                .param(contactId)
-                .query(Long.class)
-                .optional()
-                .isPresent();
-        if (!exists) {
+        if (!hasContactLock(contactId)) {
             jdbc.sql("INSERT IGNORE INTO chat_contact_lock (contact_id, created_at) VALUES (?, ?)")
                     .params(contactId, now)
                     .update();
         }
+    }
+
+    /** 有没有锁行：绑定与建会话之前一定先建，没有就是从没聊过天。 */
+    public boolean hasContactLock(long contactId) {
+        return jdbc.sql("SELECT contact_id FROM chat_contact_lock WHERE contact_id = ?")
+                .param(contactId)
+                .query(Long.class)
+                .optional()
+                .isPresent();
     }
 
     /** 同一联系人的建会话、绑定与匿名化串行（持有到事务结束）；先 {@link #ensureContactLock}。 */
@@ -172,11 +187,13 @@ public class ChatSessionRepository {
                 .single();
     }
 
-    public int bindVisitorSessions(long visitorId, long contactId, LocalDateTime now) {
-        return jdbc.sql("UPDATE chat_session SET contact_id = ?, version = version + 1, updated_at = ?"
-                        + " WHERE visitor_id = ? AND contact_id IS NULL AND anonymized_at IS NULL")
-                .params(contactId, now, visitorId)
-                .update();
+    /** 访客还没绑定联系人的会话（普通读，绑定时逐个按主键锁住再核）。 */
+    public List<Long> unboundOfVisitor(long visitorId) {
+        return jdbc.sql("SELECT id FROM chat_session WHERE visitor_id = ? AND contact_id IS NULL"
+                        + " AND anonymized_at IS NULL ORDER BY id")
+                .param(visitorId)
+                .query(Long.class)
+                .list();
     }
 
     public List<Long> idsOfContact(long contactId) {
@@ -188,7 +205,7 @@ public class ChatSessionRepository {
 
     // ---------------------------------------------------------------- 买家在线
 
-    /** 不动 version：在线不是会话状态变化。 */
+    /** 买家在线与已送达：只由 SSE 连接与 GET messages 记（收起面板时低频查的 current 不算）。不动 version：在线不是会话状态变化。 */
     public void touchSeen(long id, int seq, LocalDateTime now) {
         jdbc.sql(
                         "UPDATE chat_session SET buyer_seen_at = ?, buyer_seen_seq = GREATEST(buyer_seen_seq, LEAST(?, last_seq))"
