@@ -89,7 +89,8 @@
 
 1. 协调人发布 staging 到 ≥ `8133168b`：只读账号 shop_report 随此次部署生效（#389）；之后观察“每日对账”的连续零差异天数是否重新计算。
 2. 按 `docs/uat/` 组织 UAT；UAT 中发现的 P0 / P1 修完后，回到本表更新第 1 项与 E1。
-3. 外部条件逐项到位后在本表改状态，写上日期与证据（PR、记录路径），不删历史行。
+3. 零售上线切回完整预检时，把 B2B 项并进 `deploy/env/prod.env` 与 `scripts/deploy-prod.sh` 的完整预检（`B2B_EDGE_KEYS`、`B2B_ALLOWED_ORIGINS`、`B2B_PUBLIC_URL`、`TURNSTILE_*`、`B2B_MAIL_*`、`B2B_SITE_*` 四行）；并确认 www.voyageseekllc.com 301 到根域或已进来源白名单（B2B 终审 M12、M13，`docs/runbook/b2b-api.md` 第 6、7 节）。
+4. 外部条件逐项到位后在本表改状态，写上日期与证据（PR、记录路径），不删历史行。
 
 ## 更新记录
 

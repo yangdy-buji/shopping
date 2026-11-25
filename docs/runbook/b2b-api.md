@@ -1,0 +1,57 @@
+# B2B 官网接口（/api/b2b）运行手册
+
+规格：22 页 §8、§10；协议与防护见《API 与鉴权规范》§11、《非功能与安全基线》§11。站点与发布见 `b2b-site.md`，聊天见 `b2b-chat.md`。本文来自步 2–4 终审（`I2`、`M10`–`M13`）。
+
+**状态（2026-11-25）：staging 与 Pages 预览链路没有验证过**（没有连 vs 与 Cloudflare 核对）。下面是按代码与配置推出来的接通办法，第一次接通按它走并把结果记回这里。
+
+## 1. 不接通时的表现
+
+- staging 部署本身不需要新密钥：不配 `B2B_EDGE_KEYS` 也能部署，零售不受影响，启动只多一条 WARN。
+- `B2B_EDGE_KEYS` 为空 → `/api/b2b/**` 一律 503；`B2B_ALLOWED_ORIGINS` 为空且 `SHOP_ENV=staging`（或 prod）→ B2B 写请求一律 403（只有 local / test / dev 放行）。
+- 站点（静态页）照常打开；`/api/b2b/v1/config` 读不到按“全关”处理，站点隐藏询盘、账户、聊天入口。Function 遇到非 JSON / PDF / SSE 的上游页面换成 503 JSON。
+- 开关（`b2b.inquiry`、`b2b.account`、`chat.enabled`、`chat.ai`）缺省全关，接口 404。
+
+## 2. staging 与预览站接通
+
+链路：Pages 预览站（`https://b2b.voyageseek.pages.dev`）→ Pages Function（带 `X-Edge-Key`）→ Cloudflare Tunnel → vs 上网关的 `b2b-api.staging.{base}` → 后端。
+
+1. **staging 要用域名方式部署**：`SHOP_DOMAIN_MODE=1 DEPLOY_ENV=staging scripts/deploy-dev-local.sh`（`docs/runbook/domains.md`）。旧端口方式（9000 / 9001）的网关对 `/api/b2b/` 直接 404，Tunnel 不能回源到旧端口。`deploy/env/staging.env` 里 `SHOP_ENV_SUBDOMAIN=staging` 已有，证书目录 `GATEWAY_TLS_DIR` 在 `staging.secrets`。
+2. **`~/.config/yuanyuan/staging.secrets` 加**（同机路径，不入仓库）：
+   - `B2B_EDGE_KEYS=<k1>[,<k2>]`：每把至少 32 字符、最多两把（轮换用）。
+   - `B2B_ALLOWED_ORIGINS=https://b2b.voyageseek.pages.dev`：逗号分隔的 https 来源。
+   - `B2B_PUBLIC_URL=https://b2b.voyageseek.pages.dev`：邮件里登录链接与询盘链接的站点地址；不配则回落 `B2B_SITE_URL`。
+   - 可选 `TURNSTILE_ENABLED=true`、`TURNSTILE_SITE_KEY`、`TURNSTILE_SECRET_KEY`（见第 4 节）。
+   - 官网邮件缺省走零售的 SMTP 连接（`smtp-b2b-shared`，staging 是 Mailpit）；要独立服务器才配 `B2B_MAIL_*` 并设 `B2B_MAIL_CONNECTION=smtp-b2b`（配一半启动失败）。
+3. **Cloudflare Pages 预览环境变量**（站点项目的 Preview 环境，加密）：`API_ORIGIN=https://b2b-api.staging.{base}`（Tunnel 的公开主机名，不带路径）、`EDGE_KEY=<k1>`（与 `B2B_EDGE_KEYS` 中的一把相同）。
+4. **Tunnel**：新建一条回源到 vs 网关 `https://b2b-api.staging.{base}` 的 Tunnel 路由，**只放 `/api/b2b/**`**（其他路径在 Tunnel 或 Access 层拒绝；网关本身也只放 `/api/b2b/` 与 `/healthz`），Host 头为 b2b-api 主机（网关按主机名分流）。Tunnel 与 DNS 记录的建立先列清单给用户确认（Cloudflare 改动约定）。
+5. **边缘密钥轮换**：后端先加第二把（`B2B_EDGE_KEYS=<旧>,<新>`，重新部署）→ Pages 的 `EDGE_KEY` 换成新的并重新部署站点 → 确认请求都带新密钥后，后端去掉旧的。顺序反了会出现短暂 404。
+6. 验证：`curl -si https://b2b-api.staging.{base}/api/b2b/v1/config -H "X-Edge-Key: <k1>"` 应 200，不带密钥 404；预览站的询盘表单能提交，Mailpit 收到确认信。
+
+### 开关打开顺序
+
+后台“系统开关”（`feature_flag`）：
+
+1. `b2b.inquiry` 与 `b2b.account` **一起开**（单开 inquiry 时确认信里的账户链接打不开）。
+2. `chat.enabled`：聊天；“留联系方式”卡片依赖 `b2b.inquiry`，站点按 `/config` 的 `inquiryEnabled` 自动隐藏。
+3. `chat.translate`。
+4. `chat.ai` 最后，且须满足 `b2b-chat.md` 的前置：真实模型评测通过、按 IP 的 AI 轮数上限已加、用户确认。
+
+## 3. 本机演示
+
+`scripts/b2b/run_local_site.sh start`：起一个转发容器（连 dev 后端的 compose 网络）、用 fixtures 快照构建站点、`wrangler pages dev`，等站点可访问（`stop` 清理；变量与路径见脚本头部注释）。边缘密钥取 `~/.config/yuanyuan/dev.secrets` 的 `B2B_EDGE_KEYS` 第一把，dev 的 `B2B_ALLOWED_ORIGINS` 要含 `http://localhost:8788`。
+
+## 4. Turnstile
+
+站点与后端用同一对 Cloudflare Turnstile 密钥（站点 Key 给页面，Secret 给后端）。没配或 `TURNSTILE_ENABLED=false`：风控要求人机时后端按“稍后再试”拒绝，匿名上传与登录链接也受影响，所以接通 staging 联调时要么开 Turnstile，要么用 Cloudflare 提供的测试 Key。生产预检要求 `TURNSTILE_ENABLED=true`（`b2b-site.md` 的“B2B 部署档”）。
+
+## 5. 回滚
+
+回滚到 B2B 波 A 之前的版本、或滚动发布期间旧 worker 取到新的重发载荷（载荷里多了 `bizIdentity`、`locale`、`replyTo`）会按零售连接与发件人把 B2B 邮件发出去。所以：**回滚前先关 `b2b.inquiry`、`b2b.account`、`chat.enabled`，等 6 小时**（重发载荷过期），或清 `notification_retry_payload` 里 B2B 的行。
+
+## 6. 域名与来源白名单
+
+生产 `B2B_ALLOWED_ORIGINS` 只有 `https://voyageseekllc.com`（`deploy/env/prod-b2b.env`）。**www 必须 301 到根域**；如果 `www.voyageseekllc.com` 直接出站点，那边的写请求会全部 403。二选一：Cloudflare 规则把 www 301 到根域（步 5 检查表），或把 www 加进白名单。
+
+## 7. 零售上线时并入
+
+零售上线切回完整预检（去掉 `--profile b2b`、换 `prod.env`）时，把 B2B 项并进 `prod.env` 与完整预检，否则预检不会报错，但 B2B 写请求全部拒绝、邮件落到共享连接：`B2B_EDGE_KEYS`、`B2B_ALLOWED_ORIGINS`、`B2B_PUBLIC_URL`、`TURNSTILE_*`、`B2B_MAIL_*`，以及 `b2b-site.md` 里已列的 `B2B_SITE_*` 四行。该项也写在 `docs/launch/checklist-record.md` 第五节。
