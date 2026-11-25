@@ -83,6 +83,7 @@ class ChatViews {
                 ChatTime.instant(r.lastActivityAt),
                 ChatTime.instant(r.createdAt),
                 ChatTime.instant(r.closedAt),
+                ChatTime.instant(r.reopenUntil),
                 r.version);
     }
 

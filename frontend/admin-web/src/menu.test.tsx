@@ -136,6 +136,13 @@ describe("filterMenu", () => {
     expect(kbOnly.find((m) => m.key === "b2b")?.children?.map((c) => c.path)).toEqual(["/b2b/kb"]);
     const lead = filterMenu(MENU, new Set(["b2b:listing", "b2b:kb", "b2b:publish"]));
     expect(lead.find((m) => m.key === "b2b")?.children?.map((c) => c.path)).toEqual(["/b2b/listings", "/b2b/categories", "/b2b/kb", "/b2b/publish"]);
+    // 在线聊天（步 3 T12）：坐席与管理看在线接待，聊天设置只给管理；排在组内末尾
+    const agent = filterMenu(MENU, new Set(["b2b:listing", "chat:agent"]));
+    expect(agent.find((m) => m.key === "b2b")?.children?.map((c) => c.path).at(-1)).toBe("/chat/desk");
+    const chatLead = filterMenu(MENU, new Set(["b2b:publish", "chat:agent", "chat:manage"]));
+    expect(chatLead.find((m) => m.key === "b2b")?.children?.map((c) => c.path).slice(-2)).toEqual(["/chat/desk", "/chat/settings"]);
+    expect(requiredPermission("/chat/desk")).toBe("chat:agent|chat:manage");
+    expect(requiredPermission("/chat/settings")).toBe("chat:manage");
     const none = filterMenu(MENU, new Set(["cs:case"]));
     expect(none.map((m) => m.key)).not.toContain("b2b");
     expect(requiredPermission("/b2b/publish")).toBe("b2b:publish");

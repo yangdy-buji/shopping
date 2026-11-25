@@ -11,6 +11,7 @@ import java.util.List;
  * @param opportunityNo 由该会话生成的商机号；没有为 null
  * @param unansweredSince 人工会话里最早一条还没回复的买家消息时间；没有为 null
  * @param buyerOnline 买家此刻有连接
+ * @param reopenUntil 已关闭会话可以继续的截止时间；其他为 null
  * @param version 会话版本，变化即需要刷新
  */
 public record ChatAgentSessionView(
@@ -36,6 +37,7 @@ public record ChatAgentSessionView(
         Instant lastActivityAt,
         Instant createdAt,
         Instant closedAt,
+        Instant reopenUntil,
         int version) {
 
     public ChatAgentSessionView {
@@ -71,6 +73,7 @@ public record ChatAgentSessionView(
                 Instant.EPOCH,
                 createdAt,
                 closedAt,
+                reopenUntil,
                 0);
     }
 }

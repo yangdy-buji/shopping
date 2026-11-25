@@ -101,6 +101,9 @@ export const MENU: MenuNode[] = [
       { key: "b2b-category", label: t("展示类目"), path: "/b2b/categories", permission: "b2b:listing" },
       { key: "b2b-kb", label: t("知识库"), path: "/b2b/kb", permission: "b2b:listing|b2b:kb" },
       { key: "b2b-publish", label: t("站点发布"), path: "/b2b/publish", permission: "b2b:publish" },
+      // 步 3 在线聊天（B2B T12）
+      { key: "chat-desk", label: t("在线接待"), path: "/chat/desk", permission: "chat:agent|chat:manage" },
+      { key: "chat-settings", label: t("聊天设置"), path: "/chat/settings", permission: "chat:manage" },
     ],
   },
   {

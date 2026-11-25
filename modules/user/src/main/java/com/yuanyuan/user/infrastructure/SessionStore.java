@@ -1,6 +1,9 @@
 package com.yuanyuan.user.infrastructure;
 
+import com.yuanyuan.common.web.auth.Auth;
+import com.yuanyuan.common.web.auth.SessionPrincipal;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.session.FindByIndexNameSessionRepository;
@@ -27,6 +30,13 @@ public class SessionStore {
         }
         Map<String, ? extends Session> sessions = repo.findByPrincipalName(principalName);
         return sessions.keySet();
+    }
+
+    /** 会话里的身份；会话不存在、已过期或没有登录为空。只读，不续期。 */
+    public Optional<SessionPrincipal> principal(String sessionId) {
+        FindByIndexNameSessionRepository<? extends Session> repo = repository.getIfAvailable();
+        Session s = repo == null ? null : repo.findById(sessionId);
+        return s == null ? Optional.empty() : Optional.ofNullable(s.getAttribute(Auth.PRINCIPAL_ATTR));
     }
 
     public void delete(String sessionId) {

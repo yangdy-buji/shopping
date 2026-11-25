@@ -105,6 +105,11 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>b2b</artifactId>
     </dependency>
+    <!-- B2B 贸易站步 3：坐席台与聊天设置 -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>chat</artifactId>
+    </dependency>
     <!-- 平台 SPI 计划 S4：人工采购单录入 -->
     <dependency>
       <groupId>com.yuanyuan</groupId>

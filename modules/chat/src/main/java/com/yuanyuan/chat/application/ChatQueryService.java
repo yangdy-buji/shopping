@@ -86,6 +86,14 @@ class ChatQueryService implements ChatSessionQueryApi {
                     .replace("_", "\\_");
             params.add("%" + k + "%");
         }
+        if (f.from() != null) {
+            where.add("last_activity_at >= ?");
+            params.add(ChatTime.utc(f.from()));
+        }
+        if (f.to() != null) {
+            where.add("last_activity_at < ?");
+            params.add(ChatTime.utc(f.to()));
+        }
         return page(String.join(" AND ", where), params, "last_activity_at DESC, id DESC", page);
     }
 

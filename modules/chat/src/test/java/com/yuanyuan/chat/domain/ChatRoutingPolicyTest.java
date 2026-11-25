@@ -8,6 +8,7 @@ import static com.yuanyuan.chat.api.ChatSessionStatus.NEW;
 import static com.yuanyuan.chat.api.ChatSessionStatus.WAITING_HUMAN;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.yuanyuan.chat.api.ChatAgentAction;
 import com.yuanyuan.chat.api.ChatHandoffReason;
 import com.yuanyuan.chat.api.ChatSessionStatus;
 import com.yuanyuan.chat.domain.ChatRoutingPolicy.Decision;
@@ -360,5 +361,29 @@ class ChatRoutingPolicyTest {
         assertThat(ChatRoutingPolicy.unresolvedCount(1, true, false, true)).isEqualTo(1);
         assertThat(ChatRoutingPolicy.unresolvedHandoff(1)).isFalse();
         assertThat(ChatRoutingPolicy.unresolvedHandoff(2)).isTrue();
+    }
+
+    // ---------------------------------------------------------------- 坐席能做的事
+
+    @ParameterizedTest
+    @CsvSource({
+        "NEW, false, false, TAKE_OVER",
+        "WAITING_HUMAN, false, false, ACCEPT TAKE_OVER",
+        "AI_ACTIVE, false, false, TAKE_OVER",
+        "MESSAGE_ONLY, false, false, TAKE_OVER",
+        "HUMAN_ACTIVE, false, false, ''",
+        "HUMAN_ACTIVE, true, false, SEND TRANSFER END",
+        "CLOSED, false, true, TAKE_OVER",
+        "CLOSED, false, false, ''"
+    })
+    void agentActionsFollowTheSameDecisions(
+            ChatSessionStatus status, boolean mine, boolean reopenable, String expected) {
+        List<String> want = expected.isEmpty() ? List.of() : List.of(expected.split(" "));
+        assertThat(ChatRoutingPolicy.agentActions(status, mine, reopenable, false).stream()
+                        .map(Enum::name))
+                .containsExactlyElementsOf(want);
+        assertThat(ChatRoutingPolicy.agentActions(status, mine, reopenable, true))
+                .contains(ChatAgentAction.CLEAR_FOLLOWUP)
+                .hasSize(want.size() + 1);
     }
 }

@@ -44,7 +44,18 @@ public interface ChatSessionQueryApi {
         MESSAGE
     }
 
-    record SessionFilter(ChatSessionStatus status, Boolean needsFollowup, Long agentId, String keyword) {}
+    /**
+     * @param agentId 正在接待，或发过消息的员工
+     * @param from 最后活动时间不早于；null 不限
+     * @param to 最后活动时间早于；null 不限
+     */
+    record SessionFilter(
+            ChatSessionStatus status, Boolean needsFollowup, Long agentId, String keyword, Instant from, Instant to) {
+
+        public SessionFilter(ChatSessionStatus status, Boolean needsFollowup, Long agentId, String keyword) {
+            this(status, needsFollowup, agentId, keyword, null, null);
+        }
+    }
 
     record SessionEvent(
             String type,
