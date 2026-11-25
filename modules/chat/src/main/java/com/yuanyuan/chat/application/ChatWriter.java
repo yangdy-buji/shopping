@@ -160,7 +160,7 @@ class ChatWriter {
                 r.autoHoldUntil != null && r.autoHoldUntil.isAfter(now),
                 r.reopenUntil != null && r.reopenUntil.isAfter(now),
                 r.unanswered(),
-                r.needsFollowup && ChatFollowupReason.MESSAGE_LEFT.name().equals(r.followupReason),
+                r.needsFollowup,
                 r.contactSubmitted,
                 r.cardRound,
                 r.buyerMsgCount,

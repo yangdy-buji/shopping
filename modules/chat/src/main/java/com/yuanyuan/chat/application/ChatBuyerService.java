@@ -230,9 +230,12 @@ class ChatBuyerService implements ChatBuyerApi {
     public ChatSessionView handoff(ChatCaller caller, long sessionId) {
         owned(caller, sessionId);
         ChatSessionRow r = writer.lock(sessionId);
-        route.settleOverdue(r);
+        boolean settled = route.settleOverdue(r);
         ChatSessionStatus before = ChatSessionStatus.valueOf(r.status);
         if (before == ChatSessionStatus.WAITING_HUMAN || before == ChatSessionStatus.HUMAN_ACTIVE) {
+            if (settled) {
+                writer.save(r);
+            }
             return views.buyer(r);
         }
         writer.route(r, Event.HANDOFF, ChatHandoffReason.BUYER_REQUEST, Actor.BUYER);

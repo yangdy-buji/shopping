@@ -191,40 +191,44 @@ public class ChatStreamHub implements SmartLifecycle {
             int seenCursor = cursor;
             int failures = 0;
             boolean end = false;
+            boolean due = true;
+            long lastRead = started;
             try {
                 while (!closed) {
-                    // 先清信号再读：读之后到达的唤醒不会丢
-                    signal.drainPermits();
                     boolean more = false;
-                    Optional<Frame<S>> read = null;
-                    try {
-                        read = source.read(cursor);
-                        failures = 0;
-                    } catch (RuntimeException e) {
-                        // 数据库一时不可用：下一轮再读，cursor 没动就不会丢
-                        if (++failures >= MAX_READ_FAILURES) {
-                            log.warn(
-                                    "chat stream read failed, session={} cause={}",
-                                    sessionId,
-                                    e.getClass().getSimpleName());
-                            end = true;
-                            break;
+                    if (due) {
+                        // 先清信号再读：读之后到达的唤醒不会丢
+                        signal.drainPermits();
+                        lastRead = System.nanoTime();
+                        Optional<Frame<S>> read = null;
+                        try {
+                            read = source.read(cursor);
+                            failures = 0;
+                        } catch (RuntimeException e) {
+                            // 数据库一时不可用：下一轮再读，cursor 没动就不会丢
+                            if (++failures >= MAX_READ_FAILURES) {
+                                log.warn(
+                                        "chat stream read failed, session={} cause={}",
+                                        sessionId,
+                                        e.getClass().getSimpleName());
+                                end = true;
+                                break;
+                            }
                         }
-                    }
-                    if (read != null) {
-                        if (read.isEmpty()) {
-                            end = true;
-                            break;
-                        }
-                        more = push(read.get());
-                        long at = System.nanoTime();
-                        if (cursor != seenCursor || at - lastSeen >= seenEvery.toNanos()) {
-                            lastSeen = at;
-                            seenCursor = cursor;
-                            seen();
+                        if (read != null) {
+                            if (read.isEmpty()) {
+                                end = true;
+                                break;
+                            }
+                            more = push(read.get());
                         }
                     }
                     long now = System.nanoTime();
+                    if (failures == 0 && (cursor != seenCursor || now - lastSeen >= seenEvery.toNanos())) {
+                        lastSeen = now;
+                        seenCursor = cursor;
+                        seen();
+                    }
                     if (draining || now - started >= maxLife.toNanos()) {
                         end = true;
                         break;
@@ -233,12 +237,15 @@ public class ChatStreamHub implements SmartLifecycle {
                         listener.onPing();
                         lastPing = now;
                     }
-                    if (!more) {
-                        long wait = Math.min(
-                                poll.toNanos(),
-                                Math.min(ping.toNanos() - (now - lastPing), maxLife.toNanos() - (now - started)));
-                        signal.tryAcquire(Math.max(1, wait), TimeUnit.NANOSECONDS);
+                    if (more) {
+                        due = true;
+                        continue;
                     }
+                    long wait = Math.min(
+                            poll.toNanos() - (now - lastRead),
+                            Math.min(ping.toNanos() - (now - lastPing), maxLife.toNanos() - (now - started)));
+                    boolean signalled = signal.tryAcquire(Math.max(1, wait), TimeUnit.NANOSECONDS);
+                    due = signalled || System.nanoTime() - lastRead >= poll.toNanos();
                 }
             } catch (IOException | IllegalStateException e) {
                 // 客户端已断开（写失败，或容器已结束这个响应）：正常情况，只释放

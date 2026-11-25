@@ -94,3 +94,6 @@
 ## 平台 SPI S11（变更 platform-spi #922、#923）
 - `events.inventory.ReturnRestocked` 在 bizCode 前加 `costSource`（STOCK / SUPPLIER，旧事件 null 归一为 STOCK）；`SupplierCostIncurred` 新增消费方 inventory
 - `events.fulfillment.ReturnToSenderReceived`：直发包裹由轨迹自动登记发出，warehouseId 为供应商虚拟仓
+
+## B2B 步 3（聊天，b2b-#31）
+- 新包 `events.chat`（发布模块 chat）：`ChatSessionClosed`、`ChatHandoffRequested`、`ChatSummaryReady`（步 4 发布）。bizNo = 会话 id，带 bizCode（`self.voyageseek.2b`），不带消息内容与联系方式
