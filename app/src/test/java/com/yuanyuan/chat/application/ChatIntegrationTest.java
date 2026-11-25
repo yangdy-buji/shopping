@@ -1029,6 +1029,17 @@ class ChatIntegrationTest {
                         + " (SELECT visitor_id FROM chat_session WHERE id = ?)")
                 .param(old.session())
                 .update();
+        // 匿名化后没有联系人与商机，不能被当成匿名会话删掉：留作统计
+        long contact = System.nanoTime();
+        Visitor signedIn = visitor();
+        buyers.current(signedIn.as(contact));
+        say(signedIn, "text");
+        back(signedIn, "last_activity_at", 735L * 86_400);
+        Visitor erased = visitor();
+        buyers.current(erased.as(contact + 1));
+        say(erased, "text");
+        privacyApi.anonymizeContact(contact + 1);
+        back(erased, "last_activity_at", 91L * 86_400);
         long visitors =
                 jdbc.sql("SELECT COUNT(*) FROM chat_visitor").query(Long.class).single();
 
@@ -1046,6 +1057,12 @@ class ChatIntegrationTest {
                 .isZero();
         assertThat(row(withOpportunity).get("anonymized_at")).isNull();
         assertThat(row(ancient).get("anonymized_at")).isNotNull();
+        for (Visitor v : List.of(signedIn, erased)) {
+            assertThat(row(v).get("anonymized_at")).isNotNull();
+            assertThat(row(v).get("contact_id")).isNull();
+            assertThat(count("chat_message", v.session())).isPositive();
+            assertThat(count("chat_event", v.session())).isPositive();
+        }
         assertThat(jdbc.sql("SELECT COUNT(*) FROM chat_visitor")
                         .query(Long.class)
                         .single())

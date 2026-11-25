@@ -183,6 +183,8 @@ class B2bChatController {
     // ---------------------------------------------------------------- 会话
 
     @Operation(summary = "建会话（201）；已有未关闭的会话直接返回那一条（200，不再做人机验证）")
+    @ApiResponse(responseCode = "201")
+    @ApiResponse(responseCode = "200")
     @PostMapping
     ResponseEntity<B2bChatSession> open(@RequestBody B2bChatOpenRequest req, HttpServletRequest http) {
         ChatCaller caller = enter(http);
@@ -226,6 +228,7 @@ class B2bChatController {
     // ---------------------------------------------------------------- 消息
 
     @Operation(summary = "发消息；同一 clientMessageId 重放回同一条")
+    @ApiResponse(responseCode = "201")
     @PostMapping("/{id}/messages")
     ResponseEntity<B2bChatMessage> send(
             @PathVariable String id, @RequestBody B2bChatSendRequest req, HttpServletRequest http) {

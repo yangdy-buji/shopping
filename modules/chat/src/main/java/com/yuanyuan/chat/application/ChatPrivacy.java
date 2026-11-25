@@ -97,7 +97,10 @@ class ChatPrivacy implements ChatPrivacyApi {
     /** 到期的匿名会话整条删除；锁行后复核（刚有新消息、刚登录或刚提交联系方式的不删）。 */
     boolean deleteAnonymous(long sessionId, LocalDateTime cutoff) {
         return Boolean.TRUE.equals(tx.execute(s -> sessions.lock(sessionId)
-                .filter(r -> r.opportunityNo == null && r.contactId == null && r.lastActivityAt.isBefore(cutoff))
+                .filter(r -> r.anonymizedAt == null
+                        && r.opportunityNo == null
+                        && r.contactId == null
+                        && r.lastActivityAt.isBefore(cutoff))
                 .map(r -> {
                     messages.deleteAll(r.id);
                     sessions.delete(r.id);

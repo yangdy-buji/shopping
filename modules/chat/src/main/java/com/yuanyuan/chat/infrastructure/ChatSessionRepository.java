@@ -251,10 +251,10 @@ public class ChatSessionRepository {
 
     // ---------------------------------------------------------------- 留存
 
-    /** 没有商机、没有联系人的会话。 */
+    /** 没有商机、没有联系人的会话；匿名化过的（联系人已清空）留作统计，不在内。 */
     public List<Long> anonymousBefore(LocalDateTime cutoff, int limit) {
-        return jdbc.sql("SELECT id FROM chat_session WHERE opportunity_no IS NULL AND contact_id IS NULL"
-                        + " AND last_activity_at < ? ORDER BY last_activity_at LIMIT ?")
+        return jdbc.sql("SELECT id FROM chat_session WHERE anonymized_at IS NULL AND opportunity_no IS NULL"
+                        + " AND contact_id IS NULL AND last_activity_at < ? ORDER BY last_activity_at LIMIT ?")
                 .params(cutoff, limit)
                 .query(Long.class)
                 .list();

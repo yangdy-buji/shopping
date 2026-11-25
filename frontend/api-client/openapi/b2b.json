@@ -28,6 +28,16 @@
               }
             },
             "description": "OK"
+          },
+          "201": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bChatSession"
+                }
+              }
+            },
+            "description": "Created"
           }
         },
         "summary": "建会话（201）；已有未关闭的会话直接返回那一条（200，不再做人机验证）",
@@ -237,7 +247,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "*/*": {
                 "schema": {
@@ -245,7 +255,7 @@
                 }
               }
             },
-            "description": "OK"
+            "description": "Created"
           }
         },
         "summary": "发消息；同一 clientMessageId 重放回同一条",
