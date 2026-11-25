@@ -74,7 +74,7 @@ function watch(page, label) {
 }
 // 截图用 JPEG（总量要小）；买家桌面窗口只截聊天面板，手机宽度整屏
 async function shot(page, name, clip) { await page.screenshot({ path: path.join(OUT, `${name}.jpg`), type: 'jpeg', quality: 55, ...(clip ? { clip } : {}) }); }
-const KEY_SHOTS = new Set(['1-ai-open', '2-typing', '3-answer', '4-pricing-card', '5-handoff', '2-open-no-agent', '4-contact-card', '7-human', '8-agent-reply', '9-unread', '11-offline', '14-closed', '17-handoff']);
+const KEY_SHOTS = new Set(['1-ai-open', '2-typing', '3-answer', '4a-leave-contact', '4-pricing-card', '5-handoff', '2-open-no-agent', '4-contact-card', '7-human', '8-agent-reply', '9-unread', '11-offline', '14-closed', '17-handoff']);
 async function bshot(page, tag, name, first, wide = false) {
   if (!first && !KEY_SHOTS.has(name)) return;
   let clip;
@@ -427,6 +427,23 @@ async function aiFlow(browser, admin, adminPage, lang, vp, first, state) {
     if (s0?.status !== 'AI_ACTIVE') note(`${tag}/answer`, `无坐席时应是 AI_ACTIVE：${s0?.status}`);
     ok(`${tag}: AI 回答（正在输入${typing ? '' : '没抓到'}、引用链接 ${href}、免责声明）`);
   });
+  // AI 接待状态下的“留下联系方式”链接（eed7915）：点开卡片 → 暂不填写 → 先清除此设备上的对话（避免后面问价的会话被重发顶掉）
+  await guard(`${tag}/leave`, async () => {
+    const leave = page.locator('.convo-leave:visible');
+    await leave.first().waitFor({ timeout: 15000 });
+    await leave.first().click();
+    await page.waitForSelector('.convo-card', { timeout: 10000 });
+    await sleep(500);
+    await bshot(page, tag, '4a-leave-contact', first);
+    await page.locator('.convo-card-actions .text-button').click();
+    await page.locator('.convo-minimize[aria-controls=convo-menu]').click();
+    await page.locator('.convo-item').nth(1).click();
+    await sleep(300);
+    await page.locator('.convo-item').nth(1).click();
+    await page.waitForFunction(() => !document.querySelector('.convo-log .convo-text'), null, { timeout: 15000 }).catch(() => {});
+    await sleep(800);
+    ok(`${tag}: AI 状态下点“留下联系方式”→ 联系卡打开；暂不填写，清除此设备上的对话`);
+  });
   await guard(`${tag}/pricing`, async () => {
     const q2 = lang === 'zh' ? `${state.ref ?? 'VS-GC-101'} 价格多少？` : `What is the price of ${state.ref ?? 'VS-GC-101'}?`;
     await askAi(page, q2, state);
@@ -444,6 +461,8 @@ async function aiFlow(browser, admin, adminPage, lang, vp, first, state) {
     if (r.status() !== 201) note(`${tag}/pricing`, `联系卡提交 ${r.status()}`);
     if (first) state.oppCompany = who.company;
     state.aiSessions = state.aiSessions || [];
+    const sp = await newestSession(admin);
+    sid.id = sp?.id; state.sessions.push(sp?.id);
     state.aiSessions.push({ tag, id: sid.id });
     ok(`${tag}: 问价 → AI 回答 + 联系卡 → 提交 ${r.status()}`);
   });
@@ -516,11 +535,28 @@ async function aiAdminPages(browser, admin, adminPage, state) {
     await shot(adminPage, 'ai-admin-5-kb-watermark');
     ok('知识库页（水位提示）');
   });
+  // 后台采购商页（1280 与 390）：列表、详情
+  await guard('admin/companies', async () => {
+    const q = encodeURIComponent(state.oppCompany || `Walk AI ${RUN}`);
+    const items = (await admin.call('GET', `/api/admin/v1/b2b/companies?keyword=${q}`)).json?.items;
+    const id = items?.[0]?.companyId;
+    if (!id) throw new Error('采购商列表里找不到走查联系卡建出的公司');
+    state.companyId = id;
+    await adminPage.goto('/b2b/companies');
+    await adminPage.waitForSelector('.ant-table', { timeout: 20000 });
+    await sleep(1200);
+    await shot(adminPage, 'ai-admin-8-companies');
+    await adminPage.goto(`/b2b/companies/${id}`);
+    await adminPage.waitForSelector('.ant-descriptions, .ant-card', { timeout: 20000 });
+    await sleep(1500);
+    await shot(adminPage, 'ai-admin-9-company-detail');
+    ok(`采购商页：列表与详情（公司 ${id}）`);
+  });
   await guard('admin/ai-mobile', async () => {
     const c = await browser.newContext({ viewport: VIEWPORTS.m, baseURL: ADMIN, locale: 'zh-CN', storageState: await admin.ctx.storageState() });
     const p = await c.newPage();
     watch(p, 'admin-ai-mobile');
-    for (const [url, name] of [['/b2b/reports', 'ai-admin-6-reports-390'], [`/chat/desk?session=${state.aiSessions?.[0]?.id ?? ''}`, 'ai-admin-7-desk-390']]) {
+    for (const [url, name] of [['/b2b/companies', 'ai-admin-10-companies-390'], [`/b2b/companies/${state.companyId ?? ''}`, 'ai-admin-11-company-detail-390'], ['/b2b/reports', 'ai-admin-6-reports-390'], [`/chat/desk?session=${state.aiSessions?.[0]?.id ?? ''}`, 'ai-admin-7-desk-390']]) {
       await p.goto(url);
       await sleep(2500);
       await shot(p, name);
