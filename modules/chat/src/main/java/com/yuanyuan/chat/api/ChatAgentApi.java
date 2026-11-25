@@ -12,8 +12,13 @@ public interface ChatAgentApi {
     /** 接管会话（AI 接待、留言、没接起的；已关闭但还能继续的会重开）：须在线或暂离，不限接待数。别人正在人工接待的要先转交。 */
     ChatAgentSessionView takeOver(long sessionId, long agentId);
 
-    /** 坐席发消息：只能是自己正在接待的会话；clientMessageId 幂等。 */
-    ChatMessageView send(long sessionId, long agentId, String clientMessageId, String text);
+    /** 坐席发消息：只能是自己正在接待的会话；clientMessageId 幂等。需要译文时先译后发（最多等 8 秒），译不成照发并标注；不要在事务里调。 */
+    default ChatMessageView send(long sessionId, long agentId, String clientMessageId, String text) {
+        return send(sessionId, agentId, clientMessageId, text, null);
+    }
+
+    /** @param translation 坐席预览并确认过的译文（{@link ChatTranslationApi#preview}）；null 由系统翻译 */
+    ChatMessageView send(long sessionId, long agentId, String clientMessageId, String text, String translation);
 
     /** 结束自己接待的会话。 */
     void end(long sessionId, long agentId);

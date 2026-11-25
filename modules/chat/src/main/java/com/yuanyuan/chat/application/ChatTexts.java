@@ -42,6 +42,17 @@ final class ChatTexts {
         return t;
     }
 
+    /** 坐席确认过的译文：比原文可以长一些。 */
+    static String translation(String v) {
+        String t = CONTROL.matcher(v.replace("\r\n", "\n").replace('\r', '\n'))
+                .replaceAll("")
+                .strip();
+        if (t.isEmpty() || t.length() > 2 * TEXT_MAX) {
+            throw invalid("translation");
+        }
+        return t;
+    }
+
     static String language(String v) {
         if (!"en".equals(v) && !"zh".equals(v)) {
             throw invalid("language");

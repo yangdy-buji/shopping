@@ -5,7 +5,7 @@ import java.time.Instant;
 /**
  * 买家看到的会话。
  *
- * @param aiPending AI 正在准备回答（步 4；没有 AI 恒为 false）
+ * @param aiPending AI 正在准备回答（由 AI 接待，且买家最新的话还没回）
  * @param agentName 接待员工的名字；没有人工接待为 null
  * @param showContactCard 现在应弹联系方式卡片：从触发那一轮起，到买家再发一条消息或提交为止
  * @param reopenUntil 已关闭会话可以继续的截止时间；其他为 null

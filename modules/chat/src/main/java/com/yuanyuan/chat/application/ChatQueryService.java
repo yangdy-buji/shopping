@@ -6,6 +6,7 @@ import com.yuanyuan.chat.api.ChatSender;
 import com.yuanyuan.chat.api.ChatSessionQueryApi;
 import com.yuanyuan.chat.api.ChatSessionStatus;
 import com.yuanyuan.chat.infrastructure.ChatMessageRepository;
+import com.yuanyuan.chat.infrastructure.ChatMessageRepository.SummaryRow;
 import com.yuanyuan.chat.infrastructure.ChatSessionRepository;
 import com.yuanyuan.chat.infrastructure.ChatSessionRow;
 import com.yuanyuan.common.PageQuery;
@@ -140,12 +141,17 @@ class ChatQueryService implements ChatSessionQueryApi {
 
     @Override
     public Optional<Summary> latestSummary(long sessionId) {
-        return messages.latestSummary(sessionId)
-                .map(s -> new Summary(
-                        s.versionNo(),
-                        s.uptoSeq(),
-                        secrets.decrypt(s.contentCipher()),
-                        ChatTime.instant(s.createdAt())));
+        return messages.latestSummary(sessionId).map(this::summary);
+    }
+
+    @Override
+    public List<Summary> summaries(long sessionId) {
+        return messages.summaries(sessionId).stream().map(this::summary).toList();
+    }
+
+    private Summary summary(SummaryRow s) {
+        return new Summary(
+                s.versionNo(), s.uptoSeq(), secrets.decrypt(s.contentCipher()), ChatTime.instant(s.createdAt()));
     }
 
     private PageResult<ChatAgentSessionView> page(String where, List<Object> params, String order, PageQuery page) {

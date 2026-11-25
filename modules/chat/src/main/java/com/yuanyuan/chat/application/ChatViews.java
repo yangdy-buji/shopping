@@ -51,7 +51,7 @@ class ChatViews {
                 r.id,
                 status,
                 r.language,
-                false,
+                status == ChatSessionStatus.AI_ACTIVE && r.unanswered(),
                 status == ChatSessionStatus.HUMAN_ACTIVE ? r.agentName : null,
                 r.contactSubmitted,
                 card,
@@ -137,6 +137,7 @@ class ChatViews {
                         : JSON.readValue(m.citations(), new TypeReference<List<Citation>>() {}),
                 ChatTime.instant(m.createdAt()),
                 m.clientMessageId(),
-                staff ? m.agentId() : null);
+                staff ? m.agentId() : null,
+                m.translationFailed());
     }
 }

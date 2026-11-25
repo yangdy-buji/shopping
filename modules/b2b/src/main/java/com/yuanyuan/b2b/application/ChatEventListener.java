@@ -8,6 +8,7 @@ import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.events.chat.ChatActivity;
 import com.yuanyuan.events.chat.ChatHandoffRequested;
 import com.yuanyuan.events.chat.ChatSessionClosed;
+import com.yuanyuan.events.chat.ChatSummaryReady;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -17,11 +18,12 @@ import java.util.TreeMap;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
-/** 聊天往来：顺延联系人与商机的最后往来；有商机的会话把转人工、关闭记进时间线（不带正文）。 */
+/** 聊天往来：顺延联系人与商机的最后往来；有商机的会话把转人工、关闭、总结新版本记进时间线（不带正文，正文经 chat.api 取）。 */
 @Component("b2bChatEventListener")
 class ChatEventListener {
 
     static final String TYPE = "CHAT";
+    static final String SUMMARY_TYPE = "CHAT_SUMMARY";
     private static final String CONSUMER = "b2b.chat-timeline";
     private static final int MAX_MERGE_HOPS = 10;
 
@@ -54,6 +56,7 @@ class ChatEventListener {
     @ApplicationModuleListener
     void on(ChatHandoffRequested e) {
         timeline(
+                TYPE,
                 e.eventId(),
                 e.bizNo(),
                 e.occurredAt(),
@@ -64,6 +67,7 @@ class ChatEventListener {
     @ApplicationModuleListener
     void on(ChatSessionClosed e) {
         timeline(
+                TYPE,
                 e.eventId(),
                 e.bizNo(),
                 e.occurredAt(),
@@ -71,8 +75,19 @@ class ChatEventListener {
                 Map.of("action", "CLOSED", "reason", e.reason(), "lastSeq", String.valueOf(e.lastSeq())));
     }
 
+    @ApplicationModuleListener
+    void on(ChatSummaryReady e) {
+        timeline(
+                SUMMARY_TYPE,
+                e.eventId(),
+                e.bizNo(),
+                e.occurredAt(),
+                e.opportunityNo(),
+                Map.of("versionNo", String.valueOf(e.versionNo()), "uptoSeq", String.valueOf(e.uptoSeq())));
+    }
+
     private void timeline(
-            String eventId, String sessionId, Instant at, String opportunityNo, Map<String, String> meta) {
+            String type, String eventId, String sessionId, Instant at, String opportunityNo, Map<String, String> meta) {
         if (opportunityNo == null || !guard.firstTime(eventId, CONSUMER)) {
             return;
         }
@@ -80,7 +95,7 @@ class ChatEventListener {
                 .ifPresent(o -> opportunities.insertEvent(
                         ids.nextId(),
                         o.id(),
-                        TYPE,
+                        type,
                         "SYSTEM",
                         null,
                         Long.parseLong(sessionId),

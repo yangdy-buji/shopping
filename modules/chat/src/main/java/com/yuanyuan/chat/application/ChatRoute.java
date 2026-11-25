@@ -7,6 +7,7 @@ import com.yuanyuan.chat.domain.ChatRoutingPolicy.Event;
 import com.yuanyuan.chat.infrastructure.ChatSessionRepository;
 import com.yuanyuan.chat.infrastructure.ChatSessionRow;
 import com.yuanyuan.common.job.JobRound;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.function.Predicate;
@@ -18,17 +19,20 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** 到期处理：等待坐席超时、坐席离线未回、闲置关闭。扫表逐条处理，锁行后再判一次；写消息时也先判一次。 */
+/** 到期处理：等待坐席超时、坐席离线未回、AI 认领卡死、闲置关闭。扫表逐条处理，锁行后再判一次；写消息时也先判一次。 */
 @Component
 class ChatRoute {
 
     private static final Logger log = LoggerFactory.getLogger(ChatRoute.class);
     private static final int BATCH = 200;
+    /** 买家的话等了这么久还没有 AI 在答，视为触发丢了。 */
+    private static final Duration AI_STUCK = Duration.ofSeconds(10);
 
     private final ChatSessionRepository sessions;
     private final ChatWriter writer;
     private final ChatPresenceService presence;
     private final ChatSettings settings;
+    private final ChatAiResponder responder;
     private final ChatTime time;
     private final TransactionTemplate tx;
 
@@ -37,12 +41,14 @@ class ChatRoute {
             ChatWriter writer,
             ChatPresenceService presence,
             ChatSettings settings,
+            ChatAiResponder responder,
             ChatTime time,
             PlatformTransactionManager txManager) {
         this.sessions = sessions;
         this.writer = writer;
         this.presence = presence;
         this.settings = settings;
+        this.responder = responder;
         this.time = time;
         this.tx = new TransactionTemplate(txManager);
     }
@@ -82,6 +88,7 @@ class ChatRoute {
         boolean nobody = !presence.humanOnline();
         each(sessions.waiting(now, nobody, BATCH), this::settleOverdue);
         each(sessions.unansweredHuman(now.minus(settings.agentIdle()), BATCH), this::settleOverdue);
+        each(sessions.aiStuck(now.minus(AI_STUCK), now, BATCH), responder::settleStuck);
         each(sessions.idle(now.minus(settings.idleClose()), BATCH), this::closeIdle);
     }
 

@@ -1,5 +1,6 @@
 package com.yuanyuan.chat.infrastructure;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -45,6 +46,28 @@ public class ChatVisitorRepository {
         jdbc.sql("UPDATE chat_visitor SET expires_at = ?, updated_at = ? WHERE id = ?")
                 .params(expiresAt, now, id)
                 .update();
+    }
+
+    /** 当日 AI 轮数加一；到上限返回 false。行已不在（过期清理、匿名化）不限。 */
+    public boolean countAiTurn(long id, LocalDate today, int max) {
+        int n = jdbc.sql("UPDATE chat_visitor SET ai_turns = IF(ai_on <=> ?, ai_turns + 1, 1), ai_on = ?"
+                        + " WHERE id = ? AND (NOT (ai_on <=> ?) OR ai_turns < ?)")
+                .params(today, today, id, today, max)
+                .update();
+        return n == 1
+                || jdbc.sql("SELECT COUNT(*) FROM chat_visitor WHERE id = ?")
+                                .param(id)
+                                .query(Long.class)
+                                .single()
+                        == 0;
+    }
+
+    /** 同一联系人名下各访客凭证当日的 AI 轮数合计。 */
+    public int aiTurnsOfContact(long contactId, LocalDate today) {
+        return jdbc.sql("SELECT COALESCE(SUM(ai_turns), 0) FROM chat_visitor WHERE contact_id = ? AND ai_on = ?")
+                .params(contactId, today)
+                .query(Integer.class)
+                .single();
     }
 
     /** 作废该联系人的访客凭证。 */

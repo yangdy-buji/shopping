@@ -3,6 +3,7 @@ package com.yuanyuan.chat.application;
 import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.config.SysConfig;
 import java.time.Duration;
+import java.util.List;
 import org.springframework.stereotype.Component;
 
 /** 聊天的开关与参数（feature_flag {@code chat.*}，sys_config {@code chat.*}；V202612229460、V202612229481）。 */
@@ -10,6 +11,11 @@ import org.springframework.stereotype.Component;
 class ChatSettings {
 
     static final String ENABLED_FLAG = "chat.enabled";
+    static final String AI_FLAG = "chat.ai";
+    static final String TRANSLATE_FLAG = "chat.translate";
+
+    /** agent 的总开关：打开后 AI 一律只建议，聊天的 AI 回答与总结也停。 */
+    static final String SUGGEST_ONLY_FLAG = "agent.suggest-only";
 
     /** 登录过而没有商机的会话的留存月数（归 b2b 的参数，与商机同值）。 */
     private static final String RETENTION_MONTHS_PARAM = "b2b.retention-months";
@@ -29,6 +35,48 @@ class ChatSettings {
 
     boolean enabled() {
         return flags.isOn(ENABLED_FLAG);
+    }
+
+    /** AI 接待与总结的开关：chat.ai 开着，且没有打开 agent.suggest-only。 */
+    boolean aiOn() {
+        return flags.isOn(AI_FLAG) && !flags.isOn(SUGGEST_ONLY_FLAG);
+    }
+
+    boolean translateOn() {
+        return flags.isOn(TRANSLATE_FLAG);
+    }
+
+    Duration aiQuiet() {
+        return Duration.ofMillis(Math.clamp(config.getInt("chat.ai.quiet-millis", 800), 0, 10_000));
+    }
+
+    Duration aiTimeout() {
+        return Duration.ofSeconds(Math.clamp(config.getInt("chat.ai.timeout-seconds", 20), 1, 120));
+    }
+
+    int aiSessionTurns() {
+        return Math.max(0, config.getInt("chat.ai.session-turns", 40));
+    }
+
+    int aiVisitorDaily() {
+        return Math.max(0, config.getInt("chat.ai.visitor-daily", 100));
+    }
+
+    /** AI 回答里不得出现的词（内置词表之外），换行分隔。 */
+    List<String> aiBlockedTerms() {
+        return config.getString("chat.ai.blocked-terms", "")
+                .lines()
+                .map(String::strip)
+                .filter(t -> !t.isEmpty())
+                .toList();
+    }
+
+    int translateRecent() {
+        return Math.clamp(config.getInt("chat.translate.recent", 30), 1, 100);
+    }
+
+    Duration translateTimeout() {
+        return Duration.ofSeconds(Math.clamp(config.getInt("chat.translate.timeout-seconds", 8), 1, 60));
     }
 
     Duration waitForAgent() {

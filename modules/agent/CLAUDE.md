@@ -8,6 +8,7 @@ N1：平台唯一的 AI 调用入口 `AiModelGateway`（开关、提示词版本
 ## 对外（`com.yuanyuan.agent.api`）
 - `AiCompletionApi`：`complete(AiCallCommand) → AiCallResult`；`submitBatch(AiBatchCommand) → 平台批次 id`；`batchResults(批次 id) → List<AiBatchItemResult>`（按 customId 对应）。不要在事务里调用。
 - `AiCallCommand(biz, role, skill, promptCode, promptVersion, variables, schema, modelTier[, maxOutputTokens, effort])`；`AiBatchCommand(…, purpose, …, items)`；`AiOutcome { OK, REFUSED, INVALID_OUTPUT, BUDGET_EXHAUSTED, PII_BLOCKED, FAILED, PENDING }`：只有 OK 的正文可用。
+- `AiAvailabilityApi.available(role)`（b2b-#34）：开关开着且总预算、角色预算没用完，只读不调模型，给路由与展示用；真正调用仍以 `complete` 为准。
 - 服务端工具（X1-1，platform-spi #603）：`AiCallCommand.serverTools`（`AiServerTool(WEB_SEARCH / WEB_FETCH, maxUses, allowedDomains)`），`AiCallResult.citations`（`AiCitation`）与 `webSearchRequests`；N1 的构造器保留。提供方没声明 SERVER_TOOLS 时 `AGT_AI_UNAVAILABLE`。预检加「次数上限 × 单价」，花费加「搜索次数 × `agent.ai.price.web-search`（美元 / 千次，缺省 10）」，并入 `cost_usd`。
 - 错误 `AgentError`（前缀 AGT_，资源 key 中英文）：`AGT_AI_DISABLED`、`AGT_AI_BUDGET_EXHAUSTED`（「AI 本月额度已用完」）、`AGT_PII_IN_PROMPT`（details：variable、kind）、`AGT_PROMPT_NOT_FOUND`、`AGT_PROMPT_VARIABLE_MISSING`、`AGT_AI_UNAVAILABLE`、`AGT_AI_BATCH_NOT_FOUND`、`AGT_AI_BATCH_NOT_ENDED`。调用方据此降级。
 - 事件 `events.agent.AiBatchCompleted`（bizNo = 批次 id，带 purpose、skill、成功 / 失败条数、bizCode；不带提示词与输出）。

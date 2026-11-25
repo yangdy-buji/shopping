@@ -134,7 +134,8 @@ class JobCatalog {
             "b2b.site-publish", // B2B 站点：只处理已排队或已到期的发布，条件更新认领，内容没变跳过
             "b2b.site-live-check", // B2B 站点：只读站点版本，条件更新
             "chat.route", // 聊天路由：锁行后复核截止时间，重跑安全
-            "chat.mail"); // 聊天邮件：条件更新认领后发，去重间隔内不重复
+            "chat.mail", // 聊天邮件：条件更新认领后发，去重间隔内不重复
+            "chat.summary"); // 聊天总结：条件更新认领，有新消息才重做
 
     /**
      * 不开放手动执行的任务与理由（变更 iteration-5 #329）。新任务必须进 {@link #MANUAL_ALLOWED} 或这里，

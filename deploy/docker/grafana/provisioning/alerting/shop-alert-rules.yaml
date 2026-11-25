@@ -1145,3 +1145,30 @@ groups:
         annotations:
           summary: 'B2B 站点显示的不是最近发布的快照，且没有进行中的发布（控制台回退、前缀配错、旧构建晚完成或构建额度用完）；先看有没有召回的商品回到线上'
           runbook_url: docs/runbook/b2b-site.md#站点漂移
+      - uid: shop-chat-ai-degraded
+        title: 在线聊天 AI 接待连续失败
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: loki
+            model:
+              refId: A
+              instant: true
+              queryType: instant
+              expr: 'sum(count_over_time({service="web"} |= "CHAT_AI_DEGRADED" [10m])) or sum(count_over_time({service="worker"} |= "CHAT_AI_DEGRADED" [10m]))'
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels:
+          severity: P2
+        annotations:
+          summary: 'AI 接待连续失败 5 次，停 2 分钟（转人工或留言）；反复出现时看服务商状态、key 与余额，必要时关 chat.ai'
+          runbook_url: docs/runbook/b2b-chat.md#chat_ai_degraded

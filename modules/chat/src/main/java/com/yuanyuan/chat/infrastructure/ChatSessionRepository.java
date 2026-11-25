@@ -7,7 +7,7 @@ import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** chat_session 的读写。买家在线与邮件去重列不在整行更新里（各有条件更新）。 */
+/** chat_session 的读写。买家在线、邮件去重、AI 认领、总结与译文标记的列不在整行更新里（各有条件更新）。 */
 @Repository
 public class ChatSessionRepository {
 
@@ -17,7 +17,8 @@ public class ChatSessionRepository {
                     + " last_activity_at, activity_on, unanswered_since, wait_deadline_at, auto_hold_until, unresolved_count, handoff_round, card_round,"
                     + " contact_submitted, opportunity_no, needs_followup, followup_reason, followup_at, followup_mail_due,"
                     + " followup_mailed_at, buyer_seen_at, buyer_seen_seq, offline_mail_seq, offline_mailed_at, closed_at,"
-                    + " close_reason, reopen_until, anonymized_at, version, created_at, updated_at";
+                    + " close_reason, reopen_until, anonymized_at, ai_claim_seq, ai_claim_try, ai_claim_until, ai_turns, ai_blocked_until,"
+                    + " summary_seq, summary_due_at, summary_tries, translation_rev, version, created_at, updated_at";
 
     private final JdbcClient jdbc;
 
@@ -214,6 +215,110 @@ public class ChatSessionRepository {
                 .params(since, limit)
                 .query(Long.class)
                 .list();
+    }
+
+    // ---------------------------------------------------------------- AI 接待
+
+    /**
+     * 认领一轮回答：会话仍由 AI 接待、这条买家消息是最新的且没人回、没有别的有效认领（更早消息的认领可以取代）。同时计一轮；轮数到上限不认领。
+     */
+    public boolean claimAi(
+            long id, int buyerSeq, int expectSeq, int expectTry, int turns, LocalDateTime now, LocalDateTime until) {
+        return jdbc.sql(
+                                "UPDATE chat_session SET ai_claim_try = IF(ai_claim_seq = ?, ai_claim_try + 1, 1), ai_claim_seq = ?,"
+                                        + " ai_claim_until = ?, ai_turns = ai_turns + 1 WHERE id = ? AND status = 'AI_ACTIVE'"
+                                        + " AND anonymized_at IS NULL AND last_buyer_seq = ? AND last_reply_seq < ?"
+                                        + " AND ai_claim_seq = ? AND ai_claim_try = ? AND ai_turns < ?"
+                                        + " AND (ai_claim_seq < ? OR ai_claim_until IS NULL OR ai_claim_until <= ?)")
+                        .params(
+                                buyerSeq, buyerSeq, until, id, buyerSeq, buyerSeq, expectSeq, expectTry, turns,
+                                buyerSeq, now)
+                        .update()
+                == 1;
+    }
+
+    /** 访客当日轮数用完：这之前路由不再给 AI。 */
+    public void blockAi(long id, LocalDateTime until) {
+        jdbc.sql("UPDATE chat_session SET ai_blocked_until = ? WHERE id = ?")
+                .params(until, id)
+                .update();
+    }
+
+    /** AI 该答而没人在答：触发丢了、实例退出或超时没写回。 */
+    public List<Long> aiStuck(LocalDateTime buyerBefore, LocalDateTime now, int limit) {
+        return jdbc.sql("SELECT id FROM chat_session WHERE status = 'AI_ACTIVE' AND last_buyer_seq > last_reply_seq"
+                        + " AND last_buyer_at <= ? AND (ai_claim_until IS NULL OR ai_claim_until <= ?"
+                        + " OR ai_claim_seq < last_buyer_seq) ORDER BY last_buyer_at LIMIT ?")
+                .params(buyerBefore, now, limit)
+                .query(Long.class)
+                .list();
+    }
+
+    // ---------------------------------------------------------------- 总结
+
+    public void requestSummary(long id, LocalDateTime due) {
+        jdbc.sql("UPDATE chat_session SET summary_due_at = COALESCE(summary_due_at, ?), summary_tries = 0 WHERE id = ?")
+                .params(due, id)
+                .update();
+    }
+
+    /** 到期的，以及闲置而还没总结过新消息的（失败放弃后等新消息或新的触发）。 */
+    public List<Long> summaryDue(
+            LocalDateTime now, LocalDateTime idleSince, LocalDateTime idleAfter, int tries, int limit) {
+        return jdbc.sql("SELECT id FROM chat_session WHERE summary_due_at <= ? AND anonymized_at IS NULL"
+                        + " UNION SELECT id FROM chat_session WHERE status IN ('WAITING_HUMAN','HUMAN_ACTIVE','AI_ACTIVE','MESSAGE_ONLY')"
+                        + " AND last_activity_at <= ? AND last_activity_at > ? AND summary_due_at IS NULL AND summary_tries < ?"
+                        + " AND GREATEST(last_buyer_seq, last_reply_seq) > summary_seq AND buyer_msg_count > 0"
+                        + " AND anonymized_at IS NULL ORDER BY id LIMIT ?")
+                .params(now, idleSince, idleAfter, tries, limit)
+                .query(Long.class)
+                .list();
+    }
+
+    /** 认领：把到期时间挪到处理时限之后，同一条不会被两边同时做；处理完另行清除。 */
+    public boolean claimSummary(long id, LocalDateTime expectedDue, LocalDateTime until) {
+        return jdbc.sql("UPDATE chat_session SET summary_due_at = ? WHERE id = ? AND summary_due_at <=> ?")
+                        .params(until, id, expectedDue)
+                        .update()
+                == 1;
+    }
+
+    public void finishSummary(long id, int uptoSeq) {
+        jdbc.sql(
+                        "UPDATE chat_session SET summary_seq = GREATEST(summary_seq, ?), summary_due_at = NULL, summary_tries = 0 WHERE id = ?")
+                .params(uptoSeq, id)
+                .update();
+    }
+
+    /** 失败：retryAt 为 null 表示放弃，等新的触发。 */
+    public void failSummary(long id, LocalDateTime retryAt) {
+        jdbc.sql("UPDATE chat_session SET summary_tries = summary_tries + 1, summary_due_at = ? WHERE id = ?")
+                .params(retryAt, id)
+                .update();
+    }
+
+    /** 没有要做的（没有新消息、没说过话、开关关着）。 */
+    public void dropSummary(long id) {
+        jdbc.sql("UPDATE chat_session SET summary_due_at = NULL WHERE id = ?")
+                .param(id)
+                .update();
+    }
+
+    public int dropDueSummaries(LocalDateTime now) {
+        return jdbc.sql("UPDATE chat_session SET summary_due_at = NULL WHERE summary_due_at <= ?")
+                .param(now)
+                .update();
+    }
+
+    // ---------------------------------------------------------------- 译文
+
+    /** 须已持有行锁；返回新的 rev。 */
+    public int nextTranslationRev(ChatSessionRow r) {
+        r.translationRev++;
+        jdbc.sql("UPDATE chat_session SET translation_rev = ? WHERE id = ?")
+                .params(r.translationRev, r.id)
+                .update();
+        return r.translationRev;
     }
 
     // ---------------------------------------------------------------- 邮件

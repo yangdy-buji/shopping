@@ -439,6 +439,12 @@ class B2bWebHttpIntegrationTest {
                         java.util.Map.entry("chat.mail.offline-dedup-minutes", "30"),
                         java.util.Map.entry("chat.ai.session-turns", "40"),
                         java.util.Map.entry("chat.ai.visitor-daily", "100"),
+                        // 步 4（V202612229502）
+                        java.util.Map.entry("chat.ai.quiet-millis", "800"),
+                        java.util.Map.entry("chat.ai.timeout-seconds", "20"),
+                        java.util.Map.entry("chat.ai.blocked-terms", ""),
+                        java.util.Map.entry("chat.translate.recent", "30"),
+                        java.util.Map.entry("chat.translate.timeout-seconds", "8"),
                         java.util.Map.entry("agent.ai.role-budget.b2b-chat", "50")));
     }
 }

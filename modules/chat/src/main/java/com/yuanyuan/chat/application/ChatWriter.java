@@ -3,11 +3,13 @@ package com.yuanyuan.chat.application;
 import com.yuanyuan.chat.api.ChatError;
 import com.yuanyuan.chat.api.ChatFollowupReason;
 import com.yuanyuan.chat.api.ChatHandoffReason;
+import com.yuanyuan.chat.api.ChatMessageView.Citation;
 import com.yuanyuan.chat.api.ChatSender;
 import com.yuanyuan.chat.api.ChatSessionStatus;
 import com.yuanyuan.chat.api.ChatSystemCode;
 import com.yuanyuan.chat.domain.ChatAiAvailability;
 import com.yuanyuan.chat.domain.ChatIdentity;
+import com.yuanyuan.chat.domain.ChatLanguages;
 import com.yuanyuan.chat.domain.ChatRoutingPolicy;
 import com.yuanyuan.chat.domain.ChatRoutingPolicy.Decision;
 import com.yuanyuan.chat.domain.ChatRoutingPolicy.Event;
@@ -22,11 +24,17 @@ import com.yuanyuan.common.pii.PiiMasker;
 import com.yuanyuan.events.chat.ChatActivity;
 import com.yuanyuan.events.chat.ChatHandoffRequested;
 import com.yuanyuan.events.chat.ChatSessionClosed;
+import com.yuanyuan.events.chat.ChatSummaryReady;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 会话的唯一写入口：全部在调用方的事务里、持有会话行锁时调用（{@link #lock}）。所有消息（含系统消息）都经 {@link #append} 取
@@ -45,6 +53,7 @@ class ChatWriter {
     private final ChatTime time;
     private final IdGenerator ids;
     private final ApplicationEventPublisher events;
+    private final ObjectProvider<ChatAiResponder> responder;
 
     ChatWriter(
             ChatSessionRepository sessions,
@@ -56,7 +65,8 @@ class ChatWriter {
             ChatChanges changes,
             ChatTime time,
             IdGenerator ids,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events,
+            ObjectProvider<ChatAiResponder> responder) {
         this.sessions = sessions;
         this.messages = messages;
         this.presence = presence;
@@ -67,6 +77,7 @@ class ChatWriter {
         this.time = time;
         this.ids = ids;
         this.events = events;
+        this.responder = responder;
     }
 
     /** 操作者；id 只有坐席有。 */
@@ -74,10 +85,29 @@ class ChatWriter {
 
         static final Actor BUYER = new Actor(ChatSender.BUYER, null);
         static final Actor SYSTEM = new Actor(ChatSender.SYSTEM, null);
+        static final Actor AI = new Actor(ChatSender.AI, null);
 
         static Actor agent(long id) {
             return new Actor(ChatSender.AGENT, id);
         }
+    }
+
+    /**
+     * 消息正文之外的内容。
+     *
+     * @param language 消息语言；null 按文字判断
+     * @param translations 译文 {en?, zh?}
+     * @param original AI 以其他语言回答时的英文原文
+     * @param translationFailed 需要译文而没翻成
+     */
+    record Extras(
+            String language,
+            Map<String, String> translations,
+            String original,
+            List<Citation> citations,
+            boolean translationFailed) {
+
+        static final Extras NONE = new Extras(null, Map.of(), null, List.of(), false);
     }
 
     /** 锁会话行；不存在或已匿名化抛 CHAT_NOT_FOUND。 */
@@ -90,12 +120,18 @@ class ChatWriter {
 
     @Transactional(propagation = Propagation.MANDATORY)
     MessageRow append(ChatSessionRow r, ChatSender sender, Long agentId, String clientMessageId, String text) {
-        return append(r, sender, null, agentId, clientMessageId, text);
+        return append(r, sender, null, agentId, clientMessageId, text, Extras.NONE);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    MessageRow append(
+            ChatSessionRow r, ChatSender sender, Long agentId, String clientMessageId, String text, Extras extras) {
+        return append(r, sender, null, agentId, clientMessageId, text, extras);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     void system(ChatSessionRow r, ChatSystemCode code) {
-        append(r, ChatSender.SYSTEM, code, null, null, null);
+        append(r, ChatSender.SYSTEM, code, null, null, null, Extras.NONE);
     }
 
     private MessageRow append(
@@ -104,8 +140,12 @@ class ChatWriter {
             ChatSystemCode code,
             Long agentId,
             String clientMessageId,
-            String text) {
+            String text,
+            Extras extras) {
         LocalDateTime now = time.now();
+        String language = text == null
+                ? r.language
+                : extras.language() == null ? ChatLanguages.detect(text, r.language) : extras.language();
         MessageRow m = new MessageRow(
                 ids.nextId(),
                 r.id,
@@ -114,12 +154,15 @@ class ChatWriter {
                 code == null ? null : code.name(),
                 agentId,
                 clientMessageId,
-                r.language,
+                language,
                 secrets.encrypt(text),
                 PiiMasker.scrub(text),
-                null,
-                null,
-                null,
+                extras.translations().isEmpty()
+                        ? null
+                        : secrets.encrypt(ChatViews.JSON.writeValueAsString(extras.translations())),
+                secrets.encrypt(extras.original()),
+                extras.citations().isEmpty() ? null : ChatViews.JSON.writeValueAsString(extras.citations()),
+                extras.translationFailed(),
                 now);
         messages.insert(m);
         switch (sender) {
@@ -175,7 +218,7 @@ class ChatWriter {
                 ChatSessionStatus.valueOf(r.status),
                 event,
                 reason,
-                ai.available(),
+                aiUsable(r, now),
                 presence.anyAvailable(),
                 r.autoHoldUntil != null && r.autoHoldUntil.isAfter(now),
                 r.reopenUntil != null && r.reopenUntil.isAfter(now),
@@ -226,6 +269,11 @@ class ChatWriter {
                     true,
                     actor);
         }
+        // 新会话直接进队列的不算“转人工”，还没有什么可总结
+        if ((d.handoffRequested() && event != Event.BUYER_MESSAGE)
+                || (d.to() == ChatSessionStatus.CLOSED && !wasClosed)) {
+            requestSummary(r);
+        }
         if (d.handoffRequested()) {
             events.publishEvent(new ChatHandoffRequested(
                     DomainEvent.newEventId(),
@@ -247,6 +295,34 @@ class ChatWriter {
                     ChatIdentity.CODE));
         }
         return d;
+    }
+
+    /** 本会话现在能不能由 AI 接待：全局可用，且会话与访客的轮数都没到上限。 */
+    boolean aiUsable(ChatSessionRow r, LocalDateTime now) {
+        return r.aiTurns < settings.aiSessionTurns()
+                && (r.aiBlockedUntil == null || !r.aiBlockedUntil.isAfter(now))
+                && ai.available();
+    }
+
+    /** 登记要做总结（生成商机、转人工、关闭）；没说过话的不登记，由 chat.summary 任务做。 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    void requestSummary(ChatSessionRow r) {
+        if (r.buyerMsgCount > 0 && settings.aiOn()) {
+            sessions.requestSummary(r.id, time.now());
+        }
+    }
+
+    /** 总结生成了新版本（或已有版本刚关联上商机）。 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    void summaryReady(ChatSessionRow r, int versionNo, int uptoSeq) {
+        events.publishEvent(new ChatSummaryReady(
+                DomainEvent.newEventId(),
+                Long.toString(r.id),
+                ChatTime.instant(time.now()),
+                versionNo,
+                uptoSeq,
+                r.opportunityNo,
+                ChatIdentity.CODE));
     }
 
     /** 置待跟进；mail 为 true 时登记员工邮件（由任务发，10 分钟去重）。已有原因不被留言覆盖。 */
@@ -289,6 +365,19 @@ class ChatWriter {
             throw new BizException(ChatError.CHAT_CONFLICT);
         }
         changes.changed(r.id);
+        if (ChatSessionStatus.AI_ACTIVE.name().equals(r.status) && r.unanswered()) {
+            answerAfterCommit(r.id, r.lastBuyerSeq);
+        }
+    }
+
+    /** AI 该回答：提交后触发一轮（买家消息、等待超时、坐席离线转给 AI 都走这里）；丢了由 chat.route 扫描补。 */
+    private void answerAfterCommit(long sessionId, int buyerSeq) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                responder.getObject().due(sessionId, buyerSeq);
+            }
+        });
     }
 
     private void move(ChatSessionRow r, ChatSessionStatus from, ChatSessionStatus to, Event event, LocalDateTime now) {

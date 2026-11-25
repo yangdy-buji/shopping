@@ -28,8 +28,11 @@ public interface ChatSessionQueryApi {
 
     List<SessionEvent> events(long sessionId);
 
-    /** 最新的总结（步 4）；没有为空。 */
+    /** 最新的总结；没有为空。 */
     Optional<Summary> latestSummary(long sessionId);
+
+    /** 全部版本的总结，新的在前。 */
+    List<Summary> summaries(long sessionId);
 
     enum DeskQueue {
         /** 等待接起。 */
@@ -55,7 +58,13 @@ public interface ChatSessionQueryApi {
             Long actorId,
             Instant at) {}
 
-    /** @param content 结构化总结 JSON */
+    /**
+     * AI 生成的总结，页面须标注“AI 生成，以原文为准”。
+     *
+     * @param uptoSeq 覆盖到的消息序号
+     * @param content 结构化总结 JSON：companyRole、items、quantity、market、useCase、customization、timing、budget、nextStep（字符串，没提到为空）、
+     *     concerns、unresolved、aiAnswered（字符串数组）、messageRefs（原文消息序号数组）
+     */
     record Summary(int versionNo, int uptoSeq, String content, Instant createdAt) {
 
         @Override

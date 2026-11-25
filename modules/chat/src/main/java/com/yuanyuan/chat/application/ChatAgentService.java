@@ -14,6 +14,7 @@ import com.yuanyuan.chat.application.ChatStreamHub.Frame;
 import com.yuanyuan.chat.application.ChatStreamHub.Lane;
 import com.yuanyuan.chat.application.ChatStreamHub.Source;
 import com.yuanyuan.chat.application.ChatWriter.Actor;
+import com.yuanyuan.chat.application.ChatWriter.Extras;
 import com.yuanyuan.chat.domain.ChatRoutingPolicy.Event;
 import com.yuanyuan.chat.infrastructure.ChatMessageRepository;
 import com.yuanyuan.chat.infrastructure.ChatMessageRepository.MessageRow;
@@ -22,6 +23,7 @@ import com.yuanyuan.chat.infrastructure.ChatSessionRow;
 import com.yuanyuan.common.BizException;
 import com.yuanyuan.user.api.AdminAccountApi;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -41,6 +43,7 @@ class ChatAgentService implements ChatAgentApi {
     private final ChatPresenceService presence;
     private final ChatViews views;
     private final ChatStreamHub hub;
+    private final ChatTranslations translations;
     private final ChatTime time;
     private final AdminAccountApi accounts;
     private final TransactionTemplate tx;
@@ -53,6 +56,7 @@ class ChatAgentService implements ChatAgentApi {
             ChatPresenceService presence,
             ChatViews views,
             ChatStreamHub hub,
+            ChatTranslations translations,
             ChatTime time,
             AdminAccountApi accounts,
             PlatformTransactionManager txManager) {
@@ -63,6 +67,7 @@ class ChatAgentService implements ChatAgentApi {
         this.presence = presence;
         this.views = views;
         this.hub = hub;
+        this.translations = translations;
         this.time = time;
         this.accounts = accounts;
         this.tx = new TransactionTemplate(txManager);
@@ -81,6 +86,7 @@ class ChatAgentService implements ChatAgentApi {
             writer.route(r, Event.AGENT_ACCEPT, null, Actor.agent(agentId));
             assign(r, agentId);
             writer.save(r);
+            translations.dueAfterCommit(sessionId);
             return view(r);
         });
     }
@@ -98,25 +104,59 @@ class ChatAgentService implements ChatAgentApi {
         writer.route(r, Event.AGENT_TAKEOVER, null, Actor.agent(agentId));
         assign(r, agentId);
         writer.save(r);
+        translations.dueAfterCommit(sessionId);
         return view(r);
     }
 
     @Override
-    @Transactional
-    public ChatMessageView send(long sessionId, long agentId, String clientMessageId, String text) {
+    public ChatMessageView send(long sessionId, long agentId, String clientMessageId, String text, String translation) {
         String clientId = ChatTexts.clientMessageId(clientMessageId);
         String body = ChatTexts.text(text);
-        ChatSessionRow r = writer.lock(sessionId);
-        Optional<MessageRow> sent = messages.findByClientId(sessionId, ChatSender.AGENT.name(), clientId);
-        if (sent.isPresent() && sent.get().agentId() == agentId) {
-            return views.staffMessage(sent.get());
+        String given = translation == null ? null : ChatTexts.translation(translation);
+        // 先译后落库：下行只推新序号，晚到的译文买家看不到。调模型不在事务里，所以先核对一遍再译，锁行后再核一次
+        ChatSessionRow seen = sessions.find(sessionId)
+                .filter(r -> r.anonymizedAt == null)
+                .orElseThrow(() -> new BizException(ChatError.CHAT_NOT_FOUND));
+        Optional<MessageRow> replay = sent(seen, agentId, clientId);
+        if (replay.isPresent()) {
+            return views.staffMessage(replay.get());
         }
-        if (sent.isPresent() || !mine(r, agentId)) {
+        Extras extras = extras(seen, body, given);
+        return tx.execute(s -> {
+            ChatSessionRow r = writer.lock(sessionId);
+            Optional<MessageRow> again = sent(r, agentId, clientId);
+            if (again.isPresent()) {
+                return views.staffMessage(again.get());
+            }
+            MessageRow m = writer.append(r, ChatSender.AGENT, agentId, clientId, body, extras);
+            writer.save(r);
+            return views.staffMessage(m);
+        });
+    }
+
+    /** 已发过的返回那一条；号被别人用了、或不是自己正在接待的抛 CHAT_CONFLICT。 */
+    private Optional<MessageRow> sent(ChatSessionRow r, long agentId, String clientId) {
+        Optional<MessageRow> m = messages.findByClientId(r.id, ChatSender.AGENT.name(), clientId);
+        if (m.isPresent() && m.get().agentId() == agentId) {
+            return m;
+        }
+        if (m.isPresent() || !mine(r, agentId)) {
             throw new BizException(ChatError.CHAT_CONFLICT);
         }
-        MessageRow m = writer.append(r, ChatSender.AGENT, agentId, clientId, body);
-        writer.save(r);
-        return views.staffMessage(m);
+        return Optional.empty();
+    }
+
+    private Extras extras(ChatSessionRow r, String body, String given) {
+        if (given != null) {
+            return new Extras(null, Map.of(r.language, given), null, List.of(), false);
+        }
+        if (!translations.neededForBuyer(body, r.language)) {
+            return Extras.NONE;
+        }
+        return translations
+                .forBuyer(body, r.language)
+                .map(t -> new Extras(null, Map.of(r.language, t), null, List.of(), false))
+                .orElseGet(() -> new Extras(null, Map.of(), null, List.of(), true));
     }
 
     @Override
@@ -188,8 +228,15 @@ class ChatAgentService implements ChatAgentApi {
                                     return new Frame<>(
                                             view(s),
                                             views.staffMessages(rows),
-                                            rows.size() == ChatBuyerService.PAGE_LIMIT);
+                                            rows.size() == ChatBuyerService.PAGE_LIMIT,
+                                            s.translationRev);
                                 });
+                    }
+
+                    @Override
+                    public List<ChatMessageView> updated(int rev, int uptoSeq) {
+                        return views.staffMessages(
+                                messages.translatedAfter(sessionId, rev, uptoSeq, ChatBuyerService.PAGE_LIMIT));
                     }
 
                     @Override

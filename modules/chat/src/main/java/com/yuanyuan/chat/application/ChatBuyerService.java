@@ -20,6 +20,7 @@ import com.yuanyuan.chat.domain.ChatIdentity;
 import com.yuanyuan.chat.domain.ChatRoutingPolicy.Event;
 import com.yuanyuan.chat.infrastructure.ChatMessageRepository;
 import com.yuanyuan.chat.infrastructure.ChatMessageRepository.MessageRow;
+import com.yuanyuan.chat.infrastructure.ChatMessageRepository.SummaryRow;
 import com.yuanyuan.chat.infrastructure.ChatSessionRepository;
 import com.yuanyuan.chat.infrastructure.ChatSessionRow;
 import com.yuanyuan.chat.infrastructure.ChatVisitorRepository;
@@ -57,6 +58,7 @@ class ChatBuyerService implements ChatBuyerApi {
     private final ChatSecrets secrets;
     private final ChatSettings settings;
     private final ChatStreamHub hub;
+    private final ChatTranslations translations;
     private final ChatTime time;
     private final IdGenerator ids;
     private final TransactionTemplate tx;
@@ -72,6 +74,7 @@ class ChatBuyerService implements ChatBuyerApi {
             ChatSecrets secrets,
             ChatSettings settings,
             ChatStreamHub hub,
+            ChatTranslations translations,
             ChatTime time,
             IdGenerator ids,
             PlatformTransactionManager txManager) {
@@ -85,6 +88,7 @@ class ChatBuyerService implements ChatBuyerApi {
         this.secrets = secrets;
         this.settings = settings;
         this.hub = hub;
+        this.translations = translations;
         this.time = time;
         this.ids = ids;
         this.tx = new TransactionTemplate(txManager);
@@ -220,6 +224,9 @@ class ChatBuyerService implements ChatBuyerApi {
         writer.route(r, Event.BUYER_MESSAGE, null, Actor.BUYER);
         writer.save(r);
         sessions.touchSeen(sessionId, 0, time.now());
+        if (ChatSessionStatus.HUMAN_ACTIVE.name().equals(r.status)) {
+            translations.dueAfterCommit(sessionId);
+        }
         return views.buyerMessage(m, r.language);
     }
 
@@ -340,6 +347,13 @@ class ChatBuyerService implements ChatBuyerApi {
         writer.event(r, "CONTACT", "SUBMITTED", Actor.BUYER);
         // 新商机另有邮件（b2b），这里只进待办
         writer.followup(r, ChatFollowupReason.CONTACT_SUBMITTED, false, Actor.BUYER);
+        Optional<SummaryRow> summary = messages.latestSummary(r.id);
+        if (summary.isPresent() && r.contentSeq() <= r.summarySeq) {
+            // 没有新消息不重做：已有的这一版告诉商机
+            writer.summaryReady(r, summary.get().versionNo(), summary.get().uptoSeq());
+        } else {
+            writer.requestSummary(r);
+        }
         writer.save(r);
     }
 
