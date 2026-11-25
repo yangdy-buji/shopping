@@ -33,6 +33,7 @@ step3（人工聊天；chat.ai 保持关，AI 在步 4）：
    inquiry_join（表单询盘并入同会话商机、商机详情看原始对话、CHAT 时间线、非负责人 404）/ agents_online / live（排队 → 接起 → 双向 SSE 收发与延迟、
    clientMessageId 重放）/ resume（after、Last-Event-ID、轮询三种续传，两侧）/ transfer_end_reopen / wait_timeout（等 chat.route.wait-seconds）/
    takeover / authz（别的访客与无凭证 404、别的坐席看原文写审计）/ anonymize（原文清空）/ forget。
+   inquiry_after_card：会话已有联系卡建出的商机，同一访客再交表单询盘并入该商机（不另建）。
    此刻若有别人在线（真实坐席），无坐席与排队路由的用例记 SKIPPED。用法：python3 -u scripts/b2b/b2b_flows.py step3 --report docs/demos/b2b-step3/run-1
 
 环境（也可用同名选项）：
@@ -1944,6 +1945,34 @@ def s3_inquiry_join(c: Ctx) -> str:
             f"别的业务员 404")
 
 
+def s3_inquiry_after_card(c: Ctx) -> str:
+    """会话已经有联系卡建出的商机 O1，同一访客再提交表单询盘：并入 O1（InquiryService 按会话并入，表单只在商机生成后 24 小时内）。"""
+    lead = c.need("staff")["lead"]["session"]
+    who = c.new_buyer_identity("ac")
+    b = cbuyer(c)
+    sid = c_open(b, statuses=(201,))["id"]
+    track_buyer(c, b, sid)
+    c_send(b, sid, f"Chat, then card, then the form {c.run}")
+    card = {"company": who["company"], "contactName": who["name"], "email": who["email"], "market": "United States",
+            "consent": True, "consentVersion": c.need("config")["consentVersion"]}
+    r = b.post(f"{CHAT}/sessions/{sid}/contact", card, headers={"Idempotency-Key": uuid.uuid4().hex})
+    expect_status(r, 201, "联系卡")
+    card_no = r.json["inquiryNo"]
+    first = c.find_opp(who["company"], who=lead, expect_count=1)
+    expect(len(first) == 1, f"联系卡应建一条商机，实际 {len(first)}")
+    o1 = first[0]["opportunityNo"]
+    form_company = f"{who['company']} Forms"
+    no2 = c.submit_ok(b, c.inquiry_body(who, company=form_company, listingSlugs=[c.need("listings")[1]["slug"]], message=f"Form after the card {c.run}"))
+    expect(no2 != card_no, "表单询盘应是另一个询盘号")
+    d = poll(lambda: (lambda x: x if any(i["inquiryNo"] == no2 for i in x["inquiries"]) else None)(c.opp(o1, lead)), 30, f"表单询盘 {no2} 并入商机 {o1}")
+    expect({i["inquiryNo"] for i in d["inquiries"]} >= {card_no, no2}, f"商机 {o1} 下应同时有两条询盘：{[i['inquiryNo'] for i in d['inquiries']]}")
+    others = {x["opportunityNo"] for kw in (who["company"], form_company) for x in c.find_opp(kw, timeout=0, who=lead)}
+    expect(others <= {o1}, f"不该另建商机：{sorted(others)}")
+    ds = d_session(lead, sid)
+    expect(ds["opportunityNo"] == o1, f"会话仍挂在 {o1}：{ds['opportunityNo']}")
+    return f"联系卡 {card_no} → 商机 {o1}；同一访客再交表单询盘 {no2} → 并入 {o1}（该商机下 {len(d['inquiries'])} 条询盘），没有另建商机，会话仍挂 {o1}"
+
+
 def s3_agents_online(c: Ctx) -> str:
     if c.state.get("foreign_agents"):
         raise Skip(f"别人在线：{c.state['foreign_agents']}")
@@ -2254,13 +2283,21 @@ def s3_forget(c: Ctx) -> str:
     det = d_session(lead, sid)
     expect(det["id"] == sid, "会话应留给后台")
     expect(text in texts(d_transcript(lead, sid)["items"]), "后台仍能读到原文（forget 只作废买家凭证）")
-    return "forget → 204、Cookie 清掉、current 204；旧凭证 current 204、读消息 404；再 forget 仍 204；后台会话与原文保留"
+    # 买家凭证已作废，没人能再关这个会话：坐席接管并结束，不在“留言”队列留下演示会话
+    tidy = ""
+    if c.state.get("hearts", {}).get("sales1"):
+        s1 = c.need("staff")["sales1"]["session"]
+        d_do(s1, sid, "takeover")
+        expect(d_do(s1, sid, "end")["status"] == "CLOSED", "坐席结束 forget 后的演示会话")
+        tidy = "；演示会话由 sales1 接管并结束，不留在“留言”队列"
+    return "forget → 204、Cookie 清掉、current 204；旧凭证 current 204、读消息 404；再 forget 仍 204；后台会话与原文保留" + tidy
 
 
 STEP3 = [
     ("preflight", s3_preflight), ("flags", s3_flags), ("config", s3_config), ("ip_probe", s3_ip_probe),
     ("staff", s3_staff), ("hours", s3_hours), ("message_only", s3_message_only), ("contact_card", s3_contact_card),
-    ("login_bind", s3_login_bind), ("inquiry_join", s3_inquiry_join), ("agents_online", s3_agents_online),
+    ("login_bind", s3_login_bind), ("inquiry_join", s3_inquiry_join), ("inquiry_after_card", s3_inquiry_after_card),
+    ("agents_online", s3_agents_online),
     ("live", s3_live), ("resume", s3_resume), ("transfer_end_reopen", s3_transfer_end_reopen),
     ("wait_timeout", s3_wait_timeout), ("takeover", s3_takeover), ("authz", s3_authz),
     ("anonymize", s3_anonymize), ("forget", s3_forget),

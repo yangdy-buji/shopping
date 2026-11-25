@@ -71,7 +71,7 @@ function watch(page, label) {
 }
 // 截图用 JPEG（总量要小）；买家桌面窗口只截聊天面板，手机宽度整屏
 async function shot(page, name, clip) { await page.screenshot({ path: path.join(OUT, `${name}.jpg`), type: 'jpeg', quality: 55, ...(clip ? { clip } : {}) }); }
-const KEY_SHOTS = new Set(['2-open-no-agent', '4-contact-card', '7-human', '8-agent-reply', '9-unread', '11-offline', '14-closed']);
+const KEY_SHOTS = new Set(['2-open-no-agent', '4-contact-card', '7-human', '8-agent-reply', '9-unread', '11-offline', '14-closed', '17-handoff']);
 async function bshot(page, tag, name, first, wide = false) {
   if (!first && !KEY_SHOTS.has(name)) return;
   let clip;
@@ -344,6 +344,25 @@ async function chatFlow(browser, admin, adminPage, agent2, lang, vp, first, stat
     const cur = await page.evaluate(async () => (await fetch('/api/b2b/v1/chat/sessions/current')).status);
     if (cur !== 204) note(`${tag}/clear`, `清除后 current 应 204：${cur}`);
     else ok(`${tag}: 清除此设备上的对话 → current 204`);
+  });
+  // “转人工”：坐席在线时新会话的快捷问题旁有这个按钮（留言模式不显示）。点它 → 会话排队 → 买家自己结束对话
+  await guard(`${tag}/handoff`, async () => {
+    await page.reload();
+    await page.waitForSelector('.convo-launcher, .mobile-product-bar .convo-entry', { state: 'attached', timeout: 20000 });
+    await openPanel(page);
+    const person = page.locator('.convo-chip:visible, .convo-person:visible').filter({ hasText: /转人工|Talk to a person/i });
+    await person.first().waitFor({ timeout: 15000 });
+    await person.first().click();
+    await page.waitForFunction(() => /Waiting for our team|正在等待业务团队/.test(document.querySelector('.convo-status')?.textContent || ''), null, { timeout: 15000 });
+    await sleep(800);
+    const s = await newestSession(admin);
+    state.sessions.push(s?.id);
+    if (s?.status !== 'WAITING_HUMAN') note(`${tag}/handoff`, `点“转人工”后会话应排队：${s?.status}`);
+    await bshot(page, tag, '17-handoff', first);
+    await page.locator('.convo-minimize[aria-controls=convo-menu]').click();
+    await page.locator('.convo-item').first().click(); // 结束对话
+    await page.waitForFunction(() => /Conversation ended|对话已结束/.test(document.querySelector('.convo-status')?.textContent || ''), null, { timeout: 15000 });
+    ok(`${tag}: 点“转人工” → 会话排队（${s?.status}）→ 买家结束对话`);
   });
   await ctx.close();
 }
