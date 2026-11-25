@@ -27,7 +27,7 @@ step2（询盘、账户、商机、报价）：
 
 step3（人工聊天；chat.ai 保持关，AI 在步 4）：
    同样经站点同源接口。模拟访客用文档保留网段 203.0.113.x 作来源 IP（带 CF-Connecting-IP 经站点 Function；ip_probe 判定站点没转时改走
-   转发容器 127.0.0.1:18080，带边缘密钥与 X-Edge-Client-IP，密钥只在进程内）。坐席是临时演示员工（后台线程每 30 秒心跳），结束时下线并停用。
+   转发容器 127.0.0.1:18181（FWD_PORT），带边缘密钥与 X-Edge-Client-IP，密钥只在进程内）。坐席是临时演示员工（后台线程每 30 秒心跳），结束时下线并停用。
    preflight / flags（chat.enabled、b2b.inquiry、b2b.account 打开，结束恢复；chat.ai 必须是关的）/ config / ip_probe / staff / hours（接待时间）/
    message_only（无坐席 → MESSAGE_ONLY，员工待办与邮件）/ contact_card（卡片 → 商机，待跟进清除）/ login_bind（登录绑定、登出、旧凭证）/
    inquiry_join（表单询盘并入同会话商机、商机详情看原始对话、CHAT 时间线、非负责人 404）/ agents_online / live（排队 → 接起 → 双向 SSE 收发与延迟、
@@ -44,6 +44,12 @@ step4（AI 接待；dev 的 AI 走 claude-mock，不切真实接口，不读任�
    agents_online / handoff_agent（有坐席 → WAITING，AI 不答）/ takeover（接管后 AI 停答、译文、发送前预览、先译后发）/ agents_offline /
    chat_ai_off（关 chat.ai → 转留言，打开后重新路由）/ suggest_only / turn_limit（sys_config 临时调到 2，被权限拦就跳过）/ report（报表与知识库水位有数）/ audit（审计无正文）。
    用法：python3 -u scripts/b2b/b2b_flows.py step4 --report docs/demos/b2b-step4/run-1
+
+companies（后台采购商页的接口，波 E）：
+   preflight / flags / config / staff / setup（买家 A 已验证、买家 B、A 再交一条姓名电话不同的询盘；商机分给 sales1 与 sales2）/ list（主管、业务员范围、mine）/
+   detail（掩码、差异、sales2 404）/ company_edit（版本冲突、网址校验、sales2 404）/ contact_correct（要理由、明文核对、sales2 404）/ adopt（采纳差异）/
+   email_correct（权限、409 B2B_EMAIL_TAKEN、旧会话失效、旧邮箱通知、新邮箱验证后登录看到历史）/ audit（审计无明文）。
+   用法：python3 -u scripts/b2b/b2b_flows.py companies --report docs/demos/b2b-step4/companies-run-1
 
 环境（也可用同名选项）：
   B2B_SITE     站点，缺省 http://localhost:8788
@@ -436,6 +442,34 @@ API = "/api/b2b/v1"
 
 # ------------------------------------------------------------------ 后台
 
+ADMIN_SESSION_FILE = Path(os.environ.get("B2B_ADMIN_SESSION") or Path.home() / ".cache" / "shop-b2b" / "admin-session.json")
+
+
+def save_admin_cookies(s: "AdminSession") -> None:
+    try:
+        ADMIN_SESSION_FILE.parent.mkdir(parents=True, exist_ok=True)
+        data = json.dumps({"base": s.base, "cookies": [{"name": c.name, "value": c.value} for c in s.a.jar]})
+        fd = os.open(ADMIN_SESSION_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(data)
+    except OSError:
+        pass
+
+
+def load_admin_cookies(s: "AdminSession", base: str) -> bool:
+    import http.cookiejar
+    try:
+        data = json.loads(ADMIN_SESSION_FILE.read_text())
+    except (OSError, ValueError):
+        return False
+    if data.get("base") != base.rstrip("/") or not data.get("cookies"):
+        return False
+    host = http.cookiejar.eff_request_host(urllib.request.Request(base))[1]
+    for c in data["cookies"]:
+        s.a.jar.set_cookie(http.cookiejar.Cookie(0, c["name"], c["value"], None, False, host, False, False, "/", True, False, None, True, None, None, {}))
+    return True
+
+
 class AdminSession:
     """一个后台登录（复用步 1 的 Admin：Cookie、XSRF）；JSON 与二进制两种取法。"""
 
@@ -719,12 +753,21 @@ class Ctx:
         return email, password, secret
 
     def admin(self) -> AdminSession:
+        """管理员会话：多个脚本 / 多轮之间共用（~/.cache/shop-b2b/admin-session.json，权限 600，只存 Cookie）；失效才重新登录。
+        管理员登录同邮箱 15 分钟 10 次，一口气跑多轮时不共用会撞限流。"""
         if self._admin is None:
-            email, password, secret = self.credentials()
             s = AdminSession(self.admin_url)
+            if load_admin_cookies(s, self.admin_url):
+                st, _ = s.a.request("GET", "/api/admin/v1/session", check=False)
+                if st == 200:
+                    self._admin = s
+                    return s
+                s = AdminSession(self.admin_url)
+            email, password, secret = self.credentials()
             st, r = _imp.post_login(s.a, email, password, self.env.get("B2B_DEMO_TOTP"), secret)
             if not 200 <= st < 300 or (r or {}).get("status") == "MFA_ENROLL_REQUIRED":
                 raise StepFail(f"管理员登录失败：{st} {(r or {}).get('code') or (r or {}).get('status') or ''}".strip())
+            save_admin_cookies(s)
             self._admin = s
         return self._admin
 
@@ -1682,7 +1725,8 @@ def s3_flags(c: Ctx) -> str:
 
 def s3_config(c: Ctx) -> str:
     b = c.buyer()
-    cfg = c.config(b)
+    # 站点 /config 会晚几秒反映开关（前一个脚本刚把 chat.ai 关回去时尤其明显）：等 aiEnabled 变 false，最多 40 秒
+    cfg = poll(lambda: (lambda x: x if x.get("aiEnabled") is False else None)(c.config(b)), 40, "/config 的 aiEnabled 变 false（chat.ai 关着）", interval=2) if c.config(b).get("aiEnabled") else c.config(b)
     expect(cfg["chatEnabled"] is True, "chatEnabled 应为 true")
     expect(cfg["aiEnabled"] is False, "chat.ai 关着，aiEnabled 应为 false")
     expect(cfg["humanOnline"] is False, "没有坐席在线，humanOnline 应为 false")
@@ -2813,6 +2857,249 @@ STEP4 = [
 ]
 
 
+# ------------------------------------------------------------------ companies（后台采购商：公司、联系人更正、邮箱更正、采纳差异）
+
+CO = "/api/admin/v1/b2b/companies"
+CT = "/api/admin/v1/b2b/contacts"
+
+
+def co_detail(c: Ctx, who: AdminSession, cid: str) -> dict:
+    r = who.req("GET", f"{CO}/{cid}")
+    expect_status(r, 200, f"采购商详情 {cid}")
+    return r.json
+
+
+def co_find(c: Ctx, who: AdminSession, keyword: str) -> list[dict]:
+    r = who.req("GET", f"{CO}?keyword={urllib.parse.quote(keyword)}&size=50")
+    expect_status(r, 200, "采购商列表")
+    return (r.json or {}).get("items") or []
+
+
+def co_reveal(c: Ctx, who: AdminSession, opp: str, reason: str) -> dict:
+    r = who.req("POST", f"{PREPARE}/opportunities/{opp}/contact/reveal", {"reason": reason}, idem=False)
+    expect_status(r, 200, "查看联系方式")
+    return r.json
+
+
+def mail_any(c: Ctx, to: str, parts: tuple[str, ...]) -> dict:
+    """等收件人收到主题含 parts 任一个的邮件（邮件语言随联系人语言）。"""
+    t0 = now()
+    while True:
+        for m in mp_messages(c.mailpit, to):
+            if any(p.lower() in (m.get("Subject") or "").lower() for p in parts):
+                return mp_json(c.mailpit, f"/api/v1/message/{m['ID']}")
+        if now() - t0 >= c.args.mail_timeout:
+            raise StepFail(f"{c.args.mail_timeout:g}s 内 {to} 没有收到主题含 {parts} 的邮件")
+        sleep(2)
+
+
+def cs_setup(c: Ctx) -> str:
+    """两个买家（公司 A、B）；A 点了确认链接（邮箱已验证）；A 再匿名交一条姓名与电话不同的询盘（产生差异）；A 的商机给 sales1，B 的给 sales2。"""
+    st = c.need("staff")
+    lead, s1, s2 = st["lead"]["session"], st["sales1"], st["sales2"]
+    lst = c.need("listings")
+    a, bb = c.new_buyer_identity("ca"), c.new_buyer_identity("cb")
+    ba, bbuy = c.buyer(), c.buyer()
+    c.config(ba)
+    c.config(bbuy)
+    no_a = c.submit_ok(ba, c.inquiry_body(a, listingSlugs=[lst[0]["slug"]]))
+    no_b = c.submit_ok(bbuy, c.inquiry_body(bb, listingSlugs=[lst[1]["slug"]]))
+    token = link_token(c.mail(a["email"], no_a)["Text"])
+    expect_status(ba.post(f"{API}/auth/consume", {"token": token}), 200, "买家 A 确认邮箱登录")
+    diff_name, diff_phone = f"Diff Person {c.run}", "+1 555 0199"
+    d = c.buyer()
+    c.config(d)
+    no_diff = c.submit_ok(d, c.inquiry_body(a, contactName=diff_name, phone=diff_phone, message=f"Second inquiry other person {c.run}",
+                                           listingSlugs=[lst[1]["slug"]]))
+    opp_a = c.find_opp(a["company"], who=lead, expect_count=1)[0]["opportunityNo"]
+    opp_b = c.find_opp(bb["company"], who=lead, expect_count=1)[0]["opportunityNo"]
+    for opp, staff in ((opp_a, s1), (opp_b, s2)):
+        dd = c.opp(opp, lead)
+        if (dd.get("owner") or {}).get("id") != staff["id"]:
+            c.adm("POST", f"{PREPARE}/opportunities/{opp}/transfer", {"version": dd["version"], "staffId": staff["id"], "note": "b2b_flows 采购商"})
+    c.state["co"] = {"a": a, "b": bb, "buyer_a": ba, "no_a": no_a, "no_b": no_b, "no_diff": no_diff, "diff_name": diff_name,
+                     "opp_a": opp_a, "opp_b": opp_b, "sentinels": [a["name"], bb["name"], diff_name, a["email"], bb["email"]]}
+    return f"买家 A（{no_a}，已验证）、买家 B（{no_b}）；A 再匿名交一条姓名 / 电话不同的询盘 {no_diff}；商机 {opp_a} → sales1，{opp_b} → sales2"
+
+
+def cs_list(c: Ctx) -> str:
+    st, co = c.need("staff"), c.need("co")
+    lead, s1, s2 = st["lead"]["session"], st["sales1"]["session"], st["sales2"]["session"]
+    items = co_find(c, lead, co["a"]["company"])
+    expect(len(items) == 1, f"主管按公司名应只查到 1 家，实际 {len(items)}")
+    it = items[0]
+    expect(it["contactCount"] >= 1 and it["opportunityCount"] >= 1, f"计数不对：{it}")
+    expect(co["a"]["email"] not in json.dumps(items) and co["a"]["name"] not in json.dumps(items), "列表里不该有联系人明文")
+    co["company_id"] = it["companyId"]
+    expect(len(co_find(c, s1, co["a"]["company"])) == 1, "sales1 应看到自己负责商机的公司")
+    expect(not co_find(c, s2, co["a"]["company"]), "sales2 不该在列表里看到别人的公司")
+    expect(len(co_find(c, s2, co["b"]["company"])) == 1, "sales2 应看到自己的公司")
+    mine = s1.req("GET", f"{CO}?mine=true&size=50")
+    expect_status(mine, 200, "只看我的")
+    expect(any(x["companyId"] == it["companyId"] for x in mine.json["items"]), "“我的”里应有公司 A")
+    return f"主管按公司名查到 1 家（联系人 {it['contactCount']}、商机 {it['opportunityCount']}），无明文；sales1 看得到、sales2 看不到别人的公司但看得到自己的；mine=true 正常"
+
+
+def cs_detail(c: Ctx) -> str:
+    st, co = c.need("staff"), c.need("co")
+    lead, s1, s2 = st["lead"]["session"], st["sales1"]["session"], st["sales2"]["session"]
+    d = co_detail(c, lead, co["company_id"])
+    expect(d["name"] == co["a"]["company"] and d["anonymized"] is False and d["editable"] is True, f"详情字段不对：{d['name']} {d['editable']}")
+    ct = d["contacts"][0]
+    expect(ct["verified"] is True, "买家 A 点过确认链接，联系人应已验证")
+    dump = json.dumps(d, ensure_ascii=False)
+    expect(co["a"]["email"] not in dump and co["a"]["name"] not in dump and co["diff_name"] not in dump, "详情里联系人姓名与邮箱应是掩码")
+    nos = {i["inquiryNo"] for i in d["inquiries"]}
+    expect({co["no_a"], co["no_diff"]} <= nos, f"详情应有 A 的两条询盘：{nos}")
+    diff = next(i for i in d["inquiries"] if i["inquiryNo"] == co["no_diff"])
+    expect("contactName" in diff["diffFields"] and "phone" in diff["diffFields"], f"差异里应有 contactName、phone：{diff['diffFields']}")
+    r = s2.req("GET", f"{CO}/{co['company_id']}")
+    expect_status(r, 404, "别的业务员看公司详情")
+    d1 = co_detail(c, s1, co["company_id"])
+    expect(d1["editable"] is True, "sales1 负责该公司的商机，应可编辑")
+    expect(next(i for i in d1["inquiries"] if i["inquiryNo"] == co["no_diff"])["adoptable"] is True, "sales1 应能采纳差异")
+    co["contact_id"] = ct["contactId"]
+    return f"详情：联系人已验证、姓名邮箱掩码、两条询盘，差异 {diff['diffFields']}；sales2 看详情 404；sales1 可编辑、可采纳"
+
+
+def cs_company_edit(c: Ctx) -> str:
+    st, co = c.need("staff"), c.need("co")
+    s1, s2, lead = st["sales1"]["session"], st["sales2"]["session"], st["lead"]["session"]
+    d = co_detail(c, s1, co["company_id"])
+    body = {"version": d["version"], "name": f"{co['a']['company']} Ltd", "market": "Canada", "website": f"https://corp-{c.run}.example.test",
+            "scaleNote": f"about 40 staff {c.run}"}
+    r = s1.req("PUT", f"{CO}/{co['company_id']}", body)
+    expect_status(r, 200, "改公司资料")
+    expect({"name", "market"} <= set(r.json["changed"]) or r.json["changed"], f"changed 不对：{r.json}")
+    after = co_detail(c, s1, co["company_id"])
+    expect(after["name"] == body["name"] and after["market"] == "Canada" and after["website"] == body["website"] and after["version"] > d["version"], f"改后详情不对：{after['name']} {after['version']}")
+    r = s1.req("PUT", f"{CO}/{co['company_id']}", body)
+    expect(r.status in (409, 412), f"旧版本再存应冲突：{r.status}")
+    for bad in ("ftp://x.example.test", "https://user:pw@x.example.test"):
+        r = s1.req("PUT", f"{CO}/{co['company_id']}", dict(body, version=after["version"], website=bad))
+        expect(r.status in (400, 422), f"网站 {bad.split(':')[0]}… 应被拒：{r.status}")
+    r = s2.req("PUT", f"{CO}/{co['company_id']}", dict(body, version=after["version"]))
+    expect_status(r, 404, "别的业务员改公司")
+    co["company_name"] = body["name"]
+    return f"sales1 改名 / 市场 / 网站 / 规模备注成功（版本 {d['version']}→{after['version']}），旧版本再存冲突，ftp 与带账号网址被拒，sales2 改 404"
+
+
+def cs_contact_correct(c: Ctx) -> str:
+    st, co = c.need("staff"), c.need("co")
+    s1, s2, lead = st["sales1"]["session"], st["sales2"]["session"], st["lead"]["session"]
+    d = co_detail(c, s1, co["company_id"])
+    ct = next(x for x in d["contacts"] if x["contactId"] == co["contact_id"])
+    new_name = f"Corrected Person {c.run}"
+    r = s1.req("PUT", f"{CT}/{ct['contactId']}", {"version": ct["version"], "name": new_name, "phone": "+1 555 0123", "language": "zh", "reason": "b2b_flows 更正姓名与电话"})
+    expect_status(r, 200, "更正联系人")
+    expect(r.json["changed"], f"changed 为空：{r.json}")
+    shown = co_reveal(c, s1, co["opp_a"], "b2b_flows 核对更正结果")
+    expect(shown["name"] == new_name, f"更正后明文姓名应是新的：{shown['name']!r}")
+    after = next(x for x in co_detail(c, s1, co["company_id"])["contacts"] if x["contactId"] == ct["contactId"])
+    expect(after["language"] == "zh" and after["version"] > ct["version"], f"语言应改为 zh、版本增加：{after['language']} {after['version']}")
+    r = s1.req("PUT", f"{CT}/{ct['contactId']}", {"version": after["version"], "name": "No Reason"})
+    expect(r.status == 400, f"改姓名不填理由应 400：{r.status}")
+    r = s2.req("PUT", f"{CT}/{ct['contactId']}", {"version": after["version"], "language": "en"})
+    expect_status(r, 404, "别的业务员更正联系人")
+    co["corrected_name"] = new_name
+    return f"sales1 更正姓名、电话、语言（要理由；明文姓名已是新的，语言 zh，版本 {ct['version']}→{after['version']}）；不填理由 400；sales2 更正 404"
+
+
+def cs_adopt(c: Ctx) -> str:
+    st, co = c.need("staff"), c.need("co")
+    s1, s2 = st["sales1"]["session"], st["sales2"]["session"]
+    d = co_detail(c, s1, co["company_id"])
+    ct = next(x for x in d["contacts"] if x["contactId"] == co["contact_id"])
+    inq = next(i for i in d["inquiries"] if i["inquiryNo"] == co["no_diff"])
+    expect("contactName" in inq["diffFields"] and inq["adoptable"], f"采纳前应有姓名差异且可采纳：{inq}")
+    body = {"version": ct["version"], "inquiryNo": co["no_diff"], "fields": ["contactName"], "reason": "b2b_flows 采纳询盘里的姓名"}
+    r = s2.req("POST", f"{CT}/{ct['contactId']}/adopt-diff", body)
+    expect(r.status in (403, 404), f"别的业务员采纳应被拒：{r.status}")
+    r = s1.req("POST", f"{CT}/{ct['contactId']}/adopt-diff", dict(body, reason=""))
+    expect(r.status == 400, f"采纳不填理由应 400：{r.status}")
+    r = s1.req("POST", f"{CT}/{ct['contactId']}/adopt-diff", body)
+    expect_status(r, 200, "采纳差异")
+    shown = co_reveal(c, s1, co["opp_a"], "b2b_flows 核对采纳结果")
+    expect(shown["name"] == co["diff_name"], f"采纳后明文姓名应是询盘里的：{shown['name']!r}")
+    after = next(i for i in co_detail(c, s1, co["company_id"])["inquiries"] if i["inquiryNo"] == co["no_diff"])
+    expect("contactName" not in after["diffFields"], f"采纳后姓名不该再算差异：{after['diffFields']}")
+    return f"sales1 采纳询盘 {co['no_diff']} 的姓名：明文姓名变成询盘里的，姓名从差异里去掉（还剩 {after['diffFields']}）；别人采纳被拒、不填理由 400"
+
+
+def cs_email_correct(c: Ctx) -> str:
+    st, co = c.need("staff"), c.need("co")
+    lead, s1, s2 = st["lead"]["session"], st["sales1"]["session"], st["sales2"]["session"]
+    a, ba = co["a"], co["buyer_a"]
+    expect_status(ba.get(f"{API}/me"), 200, "更正前买家 A 的会话有效")
+    d = co_detail(c, lead, co["company_id"])
+    ct = next(x for x in d["contacts"] if x["contactId"] == co["contact_id"])
+    new_email = f"demo-b2b-{c.run}-ca-new@example.test"
+    body = {"version": ct["version"], "email": new_email, "reason": "b2b_flows 买家来信更正邮箱"}
+    r = s1.req("POST", f"{CT}/{ct['contactId']}/email", body)
+    expect(r.status in (403, 404), f"没有 lead 权限更正邮箱应被拒：{r.status}")
+    r = s2.req("POST", f"{CT}/{ct['contactId']}/email", body)
+    expect(r.status in (403, 404), f"别的业务员更正邮箱应被拒：{r.status}")
+    r = lead.req("POST", f"{CT}/{ct['contactId']}/email", dict(body, reason=""))
+    expect(r.status == 400, f"不填理由应 400：{r.status}")
+    r = lead.req("POST", f"{CT}/{ct['contactId']}/email", dict(body, email=co["b"]["email"]))
+    expect_status(r, 409, "改成别的联系人的邮箱", "B2B_EMAIL_TAKEN")
+    r = lead.req("POST", f"{CT}/{ct['contactId']}/email", body)
+    expect_status(r, 200, "更正邮箱")
+    expect(r.json["changed"] == ["email"], f"changed 应是 email：{r.json}")
+    # 旧会话失效
+    expect_status(ba.get(f"{API}/me"), 401, "更正后旧会话")
+    # 旧邮箱收到通知（不含新地址），新邮箱收到验证信
+    # 联系人语言已更正成 zh，邮件按联系人语言发：中文标题“已更正”“请验证”（英文是 was changed / verify your email）
+    old_mail = mail_any(c, a["email"], ("已更正", "was changed"))
+    expect(new_email not in (old_mail.get("Text") or ""), "给旧地址的通知不该含新地址")
+    new_mail = mail_any(c, new_email, ("请验证", "verify your email"))
+    token = link_token(new_mail["Text"])
+    d2 = co_detail(c, lead, co["company_id"])
+    expect(next(x for x in d2["contacts"] if x["contactId"] == ct["contactId"])["verified"] is False, "更正后联系人应回到未验证")
+    # 新邮箱验证后能登录并看到历史
+    nb = c.buyer()
+    c.config(nb)
+    expect_status(nb.post(f"{API}/auth/consume", {"token": token}), 200, "新邮箱验证链接登录")
+    me = nb.get(f"{API}/me")
+    expect_status(me, 200, "登录后 /me")
+    expect(me.json["email"].lower() == new_email, f"/me 的邮箱应是新邮箱：{me.json['email']}")
+    nos = {x["inquiryNo"] for x in nb.get(f"{API}/me/inquiries").json["items"]}
+    expect({co["no_a"], co["no_diff"]} <= nos, f"新邮箱登录后应看到历史询盘：{nos}")
+    # 旧会话在新邮箱验证后也不复活
+    expect_status(ba.get(f"{API}/me"), 401, "新邮箱验证后旧会话仍应失效")
+    # 旧邮箱再要登录链接：202 但不发信
+    before = count_mails(c.mailpit, a["email"], "sign-in link")
+    expect_status(c.buyer().post(f"{API}/auth/link", link_body(c, a["email"])), 202, "旧邮箱要登录链接")
+    sleep(c.args.cooldown_check)
+    expect(count_mails(c.mailpit, a["email"], "sign-in link") == before, "旧邮箱不该再收到登录链接")
+    co["new_email"] = new_email
+    co["old_email"] = a["email"]
+    return ("更正邮箱：无 lead 权限 / 别的业务员被拒、不填理由 400、改成别人的邮箱 409 B2B_EMAIL_TAKEN；成功后旧会话立即 401（新邮箱验证后仍 401），"
+            "旧邮箱收到通知（不含新地址），新邮箱收到验证信，验证后能登录、看到历史询盘，联系人先回未验证；旧邮箱再要登录链接不发信")
+
+
+def cs_audit(c: Ctx) -> str:
+    co = c.need("co")
+    plain = [s for s in co["sentinels"] + [co.get("new_email"), co.get("corrected_name"), co.get("company_name")] if s]
+    seen = 0
+    for action in ("b2b:company:update", "b2b:contact:update", "b2b:contact:email", "b2b:contact:adopt"):
+        items = audit(c, action)
+        expect(items, f"审计里没有 {action}")
+        for it in items:
+            seen += 1
+            dump = json.dumps(it, ensure_ascii=False)
+            hit = next((p for p in plain if p in dump), None)
+            expect(not hit, f"审计 {action} 里出现了明文 {hit!r}")
+    return f"审计 b2b:company:update、b2b:contact:update / email / adopt 共 {seen} 条都有，且没有出现姓名、邮箱、公司名明文（只有字段名与理由）"
+
+
+COMPANIES = [
+    ("preflight", s_preflight), ("flags", s_flags), ("config", s_config), ("staff", s_staff), ("setup", cs_setup),
+    ("list", cs_list), ("detail", cs_detail), ("company_edit", cs_company_edit), ("contact_correct", cs_contact_correct),
+    ("adopt", cs_adopt), ("email_correct", cs_email_correct), ("audit", cs_audit),
+]
+
+
 STEP2 = [
     ("preflight", s_preflight), ("flags", s_flags), ("config", s_config), ("uploads", s_uploads),
     ("inquiry", s_inquiry), ("double_click", s_double_click), ("confirm_login", s_confirm_login),
@@ -2826,6 +3113,7 @@ COMMANDS = {
     "step2": ("B2B 步 2 演示（询盘、账户、商机、报价）", STEP2),
     "step3": ("B2B 步 3 演示（人工聊天）", STEP3),
     "step4": ("B2B 步 4 演示（AI 接待，dev 走 claude-mock）", STEP4),
+    "companies": ("B2B 后台采购商（公司、联系人更正、邮箱更正、采纳差异）", COMPANIES),
 }
 
 
@@ -2873,7 +3161,7 @@ def add_common(p: argparse.ArgumentParser) -> None:
     p.add_argument("--mail-timeout", type=float, default=90.0, help="等邮件的最长秒数")
     p.add_argument("--flag-wait", type=float, default=60.0, help="等开关在站点 /config 生效的最长秒数")
     p.add_argument("--cooldown-check", type=float, default=6.0, help="核对“不发信”前等待的秒数")
-    p.add_argument("--fwd-url", default="http://127.0.0.1:18080", help="转发容器地址（step3 的 ip_probe 判定站点不转发来源 IP 时直连用）")
+    p.add_argument("--fwd-url", default=f"http://127.0.0.1:{os.environ.get('FWD_PORT') or 18181}", help="转发容器地址（step3 的 ip_probe 判定站点不转发来源 IP 时直连用）")
     p.add_argument("--no-fake-ip", action="store_true", help="step2：不给模拟买家换来源 IP（缺省每个买家一个 203.0.113.x）")
     p.add_argument("--no-backend-down", action="store_true", help="跳过断后端一步")
     p.add_argument("--local-site-script", default=str(REPO / "scripts" / "b2b" / "run_local_site.sh"),

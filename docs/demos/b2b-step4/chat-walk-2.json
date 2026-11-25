@@ -1,0 +1,48 @@
+{
+  "run": "c8535a",
+  "aiRetries": 3,
+  "findings": [],
+  "issues": [],
+  "expectedDuringOffline": [
+    {
+      "label": "buyer-ai-en-d",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125583848890871811/events?after=0 net::ERR_ABORTED"
+    },
+    {
+      "label": "buyer-ai-en-d",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125583865114439682/events?after=0 net::ERR_ABORTED"
+    },
+    {
+      "label": "buyer-ai-zh-m",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125583894885609473/events?after=0 net::ERR_ABORTED"
+    },
+    {
+      "label": "buyer-ai-zh-m",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125583993418199042/events?after=0 net::ERR_ABORTED"
+    },
+    {
+      "label": "buyer-ai-zh-d",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125584022853824515/events?after=0 net::ERR_ABORTED"
+    },
+    {
+      "label": "buyer-ai-zh-d",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125584121822621697/events?after=0 net::ERR_ABORTED"
+    },
+    {
+      "label": "buyer-ai-en-m",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125584151484739585/events?after=0 net::ERR_ABORTED"
+    },
+    {
+      "label": "buyer-ai-en-m",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125584249832779777/events?after=0 net::ERR_ABORTED"
+    }
+  ]
+}

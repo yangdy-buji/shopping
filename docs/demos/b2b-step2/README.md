@@ -45,3 +45,5 @@ python3 -u scripts/b2b/b2b_flows.py step2 --report docs/demos/b2b-step2/run-2
 node scripts/b2b/browser_walk.mjs --quoted-run <运行号> --out docs/demos/b2b-step2/shots
 scripts/b2b/run_local_site.sh stop
 ```
+
+**波 E 后回归（2026-11-25，dev `5e0729f`，站点 `eed7915`）：16 / 16 通过**（[`run-3.md`](run-3.md)；模拟买家改用 203.0.113.x 来源 IP；详见 [`../b2b-step4/README.md`](../b2b-step4/README.md) 末尾）。

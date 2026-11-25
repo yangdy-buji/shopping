@@ -88,3 +88,5 @@ wrangler 与转发容器已停（`run_local_site.sh stop`，`.dev.vars` 已删�
 ## 脚本问题（已修）
 
 `poll` 把 0 当成失败（待办从 1 降到 0 时误报）；断网用例最初用 Playwright 的离线模拟，掐不断事件流；演示坐席在转交前就上线会让后面各轮新会话排队，留言模式看不到；antd 会在两个汉字的按钮文字中间补空格（“接 起”）；`.convo-badge` 有两处（启动按钮与底栏），要取可见的那个；管理员登录被限流时走查脚本无法收尾——收尾放在 `finally`，并在开头等别的坐席过期。
+
+**波 E 后回归（2026-11-25，dev `5e0729f`，站点 `eed7915`）：20 / 20 通过**（[`run-3.md`](run-3.md)；`config` 用例等 `/config` 的 `aiEnabled` 变 false 再断言；详见 [`../b2b-step4/README.md`](../b2b-step4/README.md) 末尾）。
