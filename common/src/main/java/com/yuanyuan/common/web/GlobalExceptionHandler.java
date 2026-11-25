@@ -8,6 +8,7 @@ import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.SpanContext;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -56,7 +57,11 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(BizException.class)
-    public ResponseEntity<ErrorBody> handleBiz(BizException e, Locale locale) {
+    public ResponseEntity<ErrorBody> handleBiz(BizException e, Locale locale, HttpServletResponse response) {
+        if (streamStarted(response)) {
+            log.warn("biz error after the stream started code={} key={}", e.code(), e.messageKey());
+            return null;
+        }
         if (e.category() == ErrorCategory.INTERNAL || e.category() == ErrorCategory.UNAVAILABLE) {
             log.warn("biz error code={} key={} category={}", e.code(), e.messageKey(), e.category(), e);
         } else {
@@ -135,7 +140,8 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorBody> handleUnexpected(Exception e, Locale locale, HttpServletRequest request) {
+    public ResponseEntity<ErrorBody> handleUnexpected(
+            Exception e, Locale locale, HttpServletRequest request, HttpServletResponse response) {
         // 长连接（SSE）的对端断开：容器把写失败作为异步分发的异常送回来，响应早已提交，没有可写的，也不是故障。
         // AsyncRequestNotUsableException 就是“异步响应已不可用”，断开的时机不同时不一定以 ASYNC 分发送回来
         if (e instanceof AsyncRequestNotUsableException
@@ -147,7 +153,18 @@ public class GlobalExceptionHandler {
             return null;
         }
         log.error("unexpected error", e);
+        if (streamStarted(response)) {
+            // 响应已是事件流（或已提交）：JSON 错误体写不进去，再写只会二次异常；直接结束，客户端靠重连补齐
+            return null;
+        }
         return error(CommonError.COMMON_INTERNAL, null, null, locale);
+    }
+
+    /** 响应已提交，或已声明为事件流：不能再写 JSON 错误体。 */
+    static boolean streamStarted(HttpServletResponse response) {
+        String type = response.getContentType();
+        return response.isCommitted()
+                || (type != null && type.regionMatches(true, 0, MediaType.TEXT_EVENT_STREAM_VALUE, 0, 17));
     }
 
     /** 错误体一律 JSON，不按 Accept 协商：SSE 客户端带 Accept: text/event-stream，协商不出来会把 404 变成 500。 */
