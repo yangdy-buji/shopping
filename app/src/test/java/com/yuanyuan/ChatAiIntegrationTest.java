@@ -1159,7 +1159,18 @@ class ChatAiIntegrationTest {
                 .hasSize(64)
                 .doesNotContain(":");
         assertThat(redis.getExpire("shop:chat:ai-ip:session:" + third.session()))
-                .isPositive();
+                .isBetween(1L, 172_800L);
+        // 计数键：真 Redis 跑 Lua，值与过期都对；之后的计数不把过期往后推
+        String counter = "shop:chat:ai-ip:" + java.time.LocalDate.now(java.time.ZoneOffset.UTC) + ":"
+                + redis.opsForValue().get("shop:chat:ai-ip:session:" + third.session());
+        assertThat(redis.opsForValue().get(counter)).isEqualTo("3");
+        assertThat(redis.getExpire(counter)).isBetween(1L, 172_800L);
+        redis.expire(counter, Duration.ofMinutes(5));
+        Visitor more = visitor();
+        say(more, "hello 5", net + "::5");
+        awaitStatus(more, ChatSessionStatus.MESSAGE_ONLY);
+        assertThat(redis.opsForValue().get(counter)).isEqualTo("4");
+        assertThat(redis.getExpire(counter)).isBetween(1L, 300L);
 
         config("chat.ai.ip-daily", "0");
         Visitor unlimited = visitor();

@@ -1089,7 +1089,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** 更正联系人的姓名、电话、语言（不给的不改；改姓名、电话须有 b2b:contact 并填理由；主管，或有自己负责的、没有别人负责的未关闭商机；审计 b2b:contact:update） */
+        /** 更正联系人的姓名、电话、语言（不给的不改；改姓名、电话须有 b2b:contact 并填理由；主管，或有自己负责的未关闭商机、没有别人负责的未关闭或已成交商机；审计 b2b:contact:update） */
         put: operations["b2bCorrectContact"];
         post?: never;
         delete?: never;
@@ -1141,25 +1141,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 更正联系人邮箱（须同时有 b2b:opportunity-lead 与 b2b:contact；理由必填，审计 b2b:contact:email）：旧邮箱登录的会话与发过的链接立即失效，状态回未验证，给新邮箱发验证链接、给验证过的旧邮箱发通知；新邮箱是别的联系人的 409 B2B_EMAIL_TAKEN */
+        /** 更正联系人邮箱（须同时有 b2b:opportunity-lead 与 b2b:contact；理由必填，审计 b2b:contact:email）：旧邮箱登录的会话与发过的链接立即失效，状态回未验证，给新邮箱发验证链接、给验证过的旧邮箱发通知；新邮箱是别的联系人的 409 B2B_EMAIL_TAKEN；同一联系人每个 UTC 日最多 3 次（429） */
         post: operations["b2bCorrectContactEmail"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/v1/b2b/contacts/{contactId}/email/revert": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 撤销 7 天内最近一次邮箱更正（须同时有 b2b:opportunity-lead 与 b2b:contact；理由必填，审计 b2b:contact:email-revert）：恢复旧邮箱与更正前的状态，新邮箱登录的会话与链接立即失效 */
-        post: operations["b2bRevertContactEmail"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10882,8 +10865,6 @@ export interface components {
             contactId?: string;
             editable?: boolean;
             email?: string;
-            /** Format: date-time */
-            emailRevertableUntil?: string;
             language?: string;
             /** Format: date-time */
             lastActivityAt?: string;
@@ -10999,11 +10980,6 @@ export interface components {
         };
         B2bContactEmailRequest: {
             email: string;
-            reason: string;
-            /** Format: int32 */
-            version: number;
-        };
-        B2bContactEmailRevertRequest: {
             reason: string;
             /** Format: int32 */
             version: number;
@@ -11130,6 +11106,7 @@ export interface components {
             termsZh?: string[];
         };
         B2bInquiryCard: {
+            adoptable?: boolean;
             attachments?: components["schemas"]["B2bInquiryFile"][];
             chatSessionId?: string;
             contactId?: string;
@@ -20323,34 +20300,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["B2bContactEmailRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["B2bContactAck"];
-                };
-            };
-        };
-    };
-    b2bRevertContactEmail: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Idempotency-Key"?: string;
-            };
-            path: {
-                contactId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["B2bContactEmailRevertRequest"];
             };
         };
         responses: {

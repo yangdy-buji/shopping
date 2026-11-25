@@ -12,7 +12,7 @@ public class ContactRepository {
 
     private static final String CONTACT =
             "SELECT c.id, c.company_id, c.email_cipher, c.name_cipher, c.phone_cipher, c.market,"
-                    + " c.language, c.status, c.version, c.session_epoch, c.verified_at, k.name AS company_name FROM b2b_contact c"
+                    + " c.language, c.status, c.version, c.session_epoch, k.name AS company_name FROM b2b_contact c"
                     + " LEFT JOIN b2b_company k ON k.id = c.company_id";
 
     public record ContactRow(
@@ -26,7 +26,6 @@ public class ContactRepository {
             String status,
             int version,
             int sessionEpoch,
-            LocalDateTime verifiedAt,
             String companyName) {
 
         public boolean active() {
@@ -204,19 +203,12 @@ public class ContactRepository {
                 .update();
     }
 
-    /** 换邮箱（更正、撤销更正）：会话代次加一。新邮箱重复由唯一键抛 DuplicateKeyException。 */
-    public int changeEmail(
-            long id,
-            int version,
-            String emailHash,
-            byte[] email,
-            String status,
-            LocalDateTime verifiedAt,
-            LocalDateTime now) {
-        return jdbc.sql("UPDATE b2b_contact SET email_hash = ?, email_cipher = ?, status = ?, verified_at = ?,"
-                        + " session_epoch = session_epoch + 1, version = version + 1, updated_at = ?"
+    /** 换邮箱：回到未验证，会话代次加一。新邮箱重复由唯一键抛 DuplicateKeyException。 */
+    public int correctEmail(long id, int version, String emailHash, byte[] email, LocalDateTime now) {
+        return jdbc.sql("UPDATE b2b_contact SET email_hash = ?, email_cipher = ?, status = 'UNVERIFIED',"
+                        + " verified_at = NULL, session_epoch = session_epoch + 1, version = version + 1, updated_at = ?"
                         + " WHERE id = ? AND version = ? AND status <> 'ANONYMIZED'")
-                .params(emailHash, email, status, verifiedAt, now, id, version)
+                .params(emailHash, email, now, id, version)
                 .update();
     }
 

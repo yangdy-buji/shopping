@@ -407,25 +407,6 @@ class B2bOpportunityHttpIntegrationTest {
         assertThat(done.body()).doesNotContain(fresh);
         assertOk(lead.send("POST", emailUrl, right, "Idempotency-Key", emailKey));
         assertThat(auditsOf("b2b:contact:email", contact)).isEqualTo(1);
-        // 撤销：同样的权限与理由，审计不带邮箱与哈希
-        String revertUrl = emailUrl + "/revert";
-        String revert = "{\"version\":" + (now + 1) + ",\"reason\":\"改错了\"}";
-        for (Browser b : List.of(cs, contactOnly, other, sales, noContact)) {
-            assertThat(b.send("POST", revertUrl, revert).statusCode()).isEqualTo(403);
-        }
-        assertThat(lead.send("POST", revertUrl, "{\"version\":" + (now + 1) + "}")
-                        .statusCode())
-                .isEqualTo(400);
-        JsonNode shown =
-                body(lead.get(B2B + "/companies/" + company)).get("contacts").get(0);
-        assertThat(shown.get("emailRevertableUntil").isNull()).isFalse();
-        assertOk(lead.send("POST", revertUrl, revert));
-        assertThat(auditsOf("b2b:contact:email-revert", contact)).isEqualTo(1);
-        assertError(
-                lead.send("POST", revertUrl, "{\"version\":" + (now + 2) + ",\"reason\":\"再来\"}"),
-                422,
-                "B2B_ACTION_NOT_ALLOWED");
-        now += 1;
         Case taken = inquiry();
         assertError(
                 lead.send(

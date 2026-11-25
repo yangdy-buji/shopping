@@ -209,6 +209,7 @@ final class B2bOpportunityDtos {
             Map<String, String> utm,
             String chatSessionId,
             List<String> diffFields,
+            boolean adoptable,
             List<B2bInquiryItem> items,
             List<B2bInquiryFile> attachments,
             Instant createdAt) {
@@ -228,6 +229,7 @@ final class B2bOpportunityDtos {
                     c.utm(),
                     str(c.chatSessionId()),
                     c.diffFields(),
+                    c.adoptable(),
                     c.items().stream().map(B2bInquiryItem::of).toList(),
                     c.attachments().stream().map(B2bInquiryFile::of).toList(),
                     c.createdAt());

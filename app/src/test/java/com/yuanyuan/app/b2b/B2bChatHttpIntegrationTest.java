@@ -743,9 +743,9 @@ class B2bChatHttpIntegrationTest {
                 .isEqualTo(404);
     }
 
-    /** 按来源计 AI 轮数只认边缘转来的 IP；没有就不计（直连 IP 很多买家共用），打限频告警。 */
+    /** 按来源计 AI 轮数只认边缘转来的 IP；没有就不计（直连 IP 很多买家共用；告警见 B2bAiSourceTest）。 */
     @Test
-    void onlyATrustedClientAddressIsCounted(CapturedOutput output) throws Exception {
+    void onlyATrustedClientAddressIsCounted() throws Exception {
         jdbc.sql("UPDATE feature_flag SET enabled = 1 WHERE flag_key = 'chat.ai'")
                 .update();
         flags.invalidate();
@@ -756,9 +756,6 @@ class B2bChatHttpIntegrationTest {
                 assertThat(say(none, anonymous, "hello").statusCode()).isEqualTo(201);
             }
             assertThat(redis.hasKey("shop:chat:ai-ip:session:" + anonymous)).isFalse();
-            // 整个实例 10 分钟一条；前面的用例可能已打过
-            assertThat(output.getAll().lines().filter(l -> l.contains("CHAT_AI_SOURCE_UNKNOWN")))
-                    .hasSizeLessThanOrEqualTo(1);
             Browser known = new Browser();
             String id = open(known);
             HttpRequest send = request(known, CHAT + "/" + id + "/messages")

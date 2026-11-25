@@ -196,6 +196,7 @@ class OpportunityService implements OpportunityAdminApi {
         Set<OpportunityAction> actions = access.actions(o, viewer);
         boolean canMove = actions.contains(OpportunityAction.ADVANCE);
         List<InquiryRow> rows = repo.inquiries(o.id());
+        List<ContactCard> contactCards = contactCards(o, rows, viewer);
         return new OpportunityDetail(
                 o.opportunityNo(),
                 o.version(),
@@ -220,8 +221,8 @@ class OpportunityService implements OpportunityAdminApi {
                 instant(o.createdAt()),
                 actions,
                 canMove ? OpportunityActionPolicy.targets(status, viewer.lead()) : List.of(),
-                contactCards(o, rows, viewer),
-                inquiryCards(rows),
+                contactCards,
+                inquiryCards(o, rows, contactCards, viewer),
                 timeline(o.id(), names),
                 quoteService.views(o, actions.contains(OpportunityAction.QUOTE)),
                 viewer.lead()
@@ -260,7 +261,12 @@ class OpportunityService implements OpportunityAdminApi {
         return out;
     }
 
-    private List<InquiryCard> inquiryCards(List<InquiryRow> rows) {
+    private List<InquiryCard> inquiryCards(
+            Row o, List<InquiryRow> rows, List<ContactCard> contactCards, B2bViewer viewer) {
+        Set<Long> editable = contactCards.stream()
+                .filter(ContactCard::editable)
+                .map(ContactCard::contactId)
+                .collect(Collectors.toSet());
         Map<Long, List<ItemRow>> items = inquiries
                 .items(rows.stream().map(InquiryRow::id).toList())
                 .stream()
@@ -281,6 +287,9 @@ class OpportunityService implements OpportunityAdminApi {
                         strings(r.utm()),
                         r.chatSessionId(),
                         List.copyOf(diff(r).keySet()),
+                        r.contactDiffCipher() != null
+                                && o.mergedInto() == null
+                                && ContactAccess.adoptable(o.ownerId(), editable.contains(r.contactId()), viewer),
                         items.getOrDefault(r.id(), List.of()).stream()
                                 .map(i -> new InquiryItem(i.slug(), i.refNo(), B2bJson.read(i.title())))
                                 .toList(),

@@ -158,7 +158,7 @@ public interface OpportunityAdminApi {
     /**
      * @param primary 商机的主联系人（报价默认发给他）
      * @param verified 打开过邮件链接（ACTIVE）；false 时页面提示“邮箱未验证”
-     * @param editable 查看人能改这位联系人的资料（主管，或有自己负责的、没有别人负责的未关闭商机）
+     * @param editable 查看人能改这位联系人的资料（主管，或有自己负责的未关闭商机、没有别人负责的未关闭或已成交商机）
      */
     record ContactCard(
             long contactId,
@@ -177,6 +177,7 @@ public interface OpportunityAdminApi {
     /**
      * @param signedIn 提交时是否已登录；false = 未验证来源。null = 还没有这个信息
      * @param diffFields 表单与联系人资料不同的字段名（contactName / email / phone / company），值走 reveal
+     * @param adoptable 查看人能处理这条询盘的差异
      */
     record InquiryCard(
             String inquiryNo,
@@ -193,6 +194,7 @@ public interface OpportunityAdminApi {
             Map<String, String> utm,
             Long chatSessionId,
             List<String> diffFields,
+            boolean adoptable,
             List<InquiryItem> items,
             List<InquiryAttachment> attachments,
             Instant createdAt) {

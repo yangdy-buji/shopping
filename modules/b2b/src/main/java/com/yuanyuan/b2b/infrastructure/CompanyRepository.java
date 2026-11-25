@@ -42,6 +42,9 @@ public class CompanyRepository {
             + " UNION SELECT p.id FROM b2b_contact c JOIN b2b_opportunity p ON p.contact_id = c.id"
             + " WHERE c.company_id = :company";
 
+    private static final String OF_CONTACT = "SELECT opportunity_id FROM b2b_inquiry WHERE contact_id = :contact"
+            + " UNION SELECT id FROM b2b_opportunity WHERE contact_id = :contact";
+
     /** 联系人 c 有没有涉及看得到的商机。 */
     private static final String CONTACT_VISIBLE = "(EXISTS (SELECT 1 FROM b2b_inquiry i JOIN b2b_opportunity o"
             + " ON o.id = i.opportunity_id WHERE i.contact_id = c.id AND " + VISIBLE + ")"
@@ -250,54 +253,86 @@ public class CompanyRepository {
                 .list();
     }
 
+    /** 公司涉及的、没被合并的商机的负责人与状态。 */
+    public List<OwnerRow> ownersOfCompany(long companyId) {
+        return jdbc.sql("SELECT o.owner_id, o.status FROM b2b_opportunity o WHERE o.id IN (" + OF_COMPANY
+                        + ") AND o.merged_into IS NULL")
+                .param("company", companyId)
+                .query(OwnerRow.class)
+                .list();
+    }
+
     /**
-     * 公司涉及的、没被合并的商机的负责人与状态。
-     *
-     * @param locking 当前读：先询盘后商机，与提交询盘的写入顺序一致
+     * 锁住与公司有关的联系人（现在属于它的、有它的询盘或商机的），按 id。调用方已锁公司。锁住之后提交询盘、合并、匿名化都进不来，
+     * 公司涉及哪些商机就定下来了。
      */
-    public List<OwnerRow> ownersOfCompany(long companyId, boolean locking) {
-        if (!locking) {
-            return jdbc.sql("SELECT o.owner_id, o.status FROM b2b_opportunity o WHERE o.id IN (" + OF_COMPANY
-                            + ") AND o.merged_into IS NULL")
-                    .param("company", companyId)
-                    .query(OwnerRow.class)
-                    .list();
-        }
-        Set<Long> ids = new TreeSet<>();
-        ids.addAll(longs("SELECT opportunity_id FROM b2b_inquiry WHERE company_id = ? FOR SHARE", companyId));
-        ids.addAll(longs(
+    public Set<Long> lockContactsOfCompany(long companyId) {
+        List<Long> ids = jdbc.sql("SELECT id FROM b2b_contact WHERE company_id = :company"
+                        + " UNION SELECT contact_id FROM b2b_inquiry WHERE company_id = :company"
+                        + " UNION SELECT contact_id FROM b2b_opportunity WHERE company_id = :company")
+                .param("company", companyId)
+                .query(Long.class)
+                .list();
+        return ids.isEmpty()
+                ? Set.of()
+                : new TreeSet<>(jdbc.sql("SELECT id FROM b2b_contact WHERE id IN (:ids) ORDER BY id FOR UPDATE")
+                        .param("ids", ids)
+                        .query(Long.class)
+                        .list());
+    }
+
+    /** 同 {@link #ownersOfCompany}，当前读：先锁商机再复核询盘。锁到之前又多了联系人、商机的为空（调用方让用户重试）。 */
+    public Optional<List<OwnerRow>> ownersOfCompanyLocking(long companyId, Set<Long> lockedContacts) {
+        Set<Long> ids = new TreeSet<>(jdbc.sql(OF_COMPANY)
+                .param("company", companyId)
+                .query(Long.class)
+                .list());
+        List<OwnerRow> owners = ownersLocking(ids);
+        List<Long> contacts = longs("SELECT contact_id FROM b2b_inquiry WHERE company_id = ? FOR SHARE", companyId);
+        Set<Long> now = new TreeSet<>(
+                longs("SELECT opportunity_id FROM b2b_inquiry WHERE company_id = ? FOR SHARE", companyId));
+        now.addAll(longs(
                 "SELECT i.opportunity_id FROM b2b_contact c JOIN b2b_inquiry i ON i.contact_id = c.id"
-                        + " WHERE c.company_id = ? FOR SHARE OF i",
+                        + " WHERE c.company_id = ? FOR SHARE",
                 companyId));
-        ids.addAll(longs("SELECT id FROM b2b_opportunity WHERE company_id = ? FOR SHARE", companyId));
-        return ownersLocking(ids);
+        return lockedContacts.containsAll(contacts) && ids.containsAll(now) ? Optional.of(owners) : Optional.empty();
     }
 
     /** 联系人涉及的、没被合并的商机的负责人与状态。 */
-    public List<OwnerRow> ownersOfContact(long contactId, boolean locking) {
-        if (!locking) {
-            return jdbc.sql(
-                            "SELECT o.owner_id, o.status FROM b2b_opportunity o WHERE o.merged_into IS NULL AND o.id IN ("
-                                    + "SELECT opportunity_id FROM b2b_inquiry WHERE contact_id = :contact"
-                                    + " UNION SELECT id FROM b2b_opportunity WHERE contact_id = :contact)")
-                    .param("contact", contactId)
-                    .query(OwnerRow.class)
-                    .list();
-        }
-        Set<Long> ids = new TreeSet<>();
-        ids.addAll(longs("SELECT opportunity_id FROM b2b_inquiry WHERE contact_id = ? FOR SHARE", contactId));
-        ids.addAll(longs("SELECT id FROM b2b_opportunity WHERE contact_id = ? FOR SHARE", contactId));
-        return ownersLocking(ids);
+    public List<OwnerRow> ownersOfContact(long contactId) {
+        return jdbc.sql("SELECT o.owner_id, o.status FROM b2b_opportunity o WHERE o.merged_into IS NULL AND o.id IN ("
+                        + OF_CONTACT + ")")
+                .param("contact", contactId)
+                .query(OwnerRow.class)
+                .list();
+    }
+
+    /** 同 {@link #ownersOfContact}，当前读：先锁商机再复核询盘。调用方已锁联系人；锁到之前又多了商机的为空。 */
+    public Optional<List<OwnerRow>> ownersOfContactLocking(long contactId) {
+        Set<Long> ids = new TreeSet<>(jdbc.sql(OF_CONTACT)
+                .param("contact", contactId)
+                .query(Long.class)
+                .list());
+        List<OwnerRow> owners = ownersLocking(ids);
+        List<Long> now = longs("SELECT opportunity_id FROM b2b_inquiry WHERE contact_id = ? FOR SHARE", contactId);
+        return ids.containsAll(now) ? Optional.of(owners) : Optional.empty();
     }
 
     private List<OwnerRow> ownersLocking(Set<Long> ids) {
+        // 被合并的也锁：锁住之后再看还是不是保留的一条
         return ids.isEmpty()
                 ? List.of()
-                : jdbc.sql("SELECT owner_id, status FROM b2b_opportunity WHERE id IN (:ids) AND merged_into IS NULL"
+                : jdbc
+                        .sql("SELECT owner_id, status, merged_into FROM b2b_opportunity WHERE id IN (:ids)"
                                 + " ORDER BY id FOR SHARE")
                         .param("ids", ids)
-                        .query(OwnerRow.class)
-                        .list();
+                        .query((rs, n) -> rs.getObject("merged_into") != null
+                                ? Optional.<OwnerRow>empty()
+                                : Optional.of(new OwnerRow((Long) rs.getObject("owner_id"), rs.getString("status"))))
+                        .list()
+                        .stream()
+                        .flatMap(Optional::stream)
+                        .toList();
     }
 
     private List<Long> longs(String sql, long id) {
@@ -367,10 +402,10 @@ public class CompanyRepository {
                 .list();
     }
 
-    /** 负责人（这条询盘所在、没被合并的商机的；当前读），未分派为 0；没有这条商机为空。 */
-    public Optional<Long> ownerOf(long opportunityId) {
-        return jdbc.sql(
-                        "SELECT COALESCE(owner_id, 0) FROM b2b_opportunity WHERE id = ? AND merged_into IS NULL FOR SHARE")
+    /** 负责人（这条询盘所在、没被合并的商机的），未分派为 0；没有这条商机为空。locking：当前读，调用方已按顺序锁过它。 */
+    public Optional<Long> ownerOf(long opportunityId, boolean locking) {
+        return jdbc.sql("SELECT COALESCE(owner_id, 0) FROM b2b_opportunity WHERE id = ? AND merged_into IS NULL"
+                        + (locking ? " FOR SHARE" : ""))
                 .param(opportunityId)
                 .query(Long.class)
                 .optional();

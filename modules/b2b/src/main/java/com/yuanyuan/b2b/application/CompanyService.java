@@ -22,9 +22,9 @@ import com.yuanyuan.b2b.infrastructure.CompanyRepository.OpportunityRow;
 import com.yuanyuan.b2b.infrastructure.ContactRepository;
 import com.yuanyuan.b2b.infrastructure.ContactRepository.ContactRow;
 import com.yuanyuan.b2b.infrastructure.EmailChangeRepository;
-import com.yuanyuan.b2b.infrastructure.EmailChangeRepository.Change;
 import com.yuanyuan.b2b.infrastructure.OpportunityRepository;
 import com.yuanyuan.common.BizException;
+import com.yuanyuan.common.CommonError;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.PageQuery;
 import com.yuanyuan.common.PageResult;
@@ -33,6 +33,7 @@ import com.yuanyuan.common.pii.PiiMasker;
 import com.yuanyuan.common.pii.PiiType;
 import com.yuanyuan.events.b2b.ContactEmailChanged;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -185,22 +186,18 @@ class CompanyService implements CompanyAdminApi {
                                 i.submittedSignedIn(),
                                 List.copyOf(ContactDiff.read(secrets.decrypt(i.contactDiffCipher()))
                                         .keySet()),
-                                editable.contains(i.contactId())
-                                        && (viewer.lead() || (i.ownerId() != null && i.ownerId() == viewer.staffId())),
+                                i.contactDiffCipher() != null
+                                        && ContactAccess.adoptable(
+                                                i.ownerId(), editable.contains(i.contactId()), viewer),
                                 instant(i.createdAt())))
                         .toList());
     }
 
     private List<ContactItem> contactItems(long companyId, B2bViewer viewer) {
         List<ContactItemRow> rows = repo.contacts(companyId, viewer.lead(), viewer.staffId());
-        Map<Long, LocalDateTime> revertable = viewer.lead()
-                ? emailChanges.revertable(
-                        rows.stream().map(ContactItemRow::id).toList(), now().minus(EmailChanges.REVERT_WINDOW))
-                : Map.of();
         return rows.stream()
                 .map(c -> {
                     boolean anonymized = "ANONYMIZED".equals(c.status());
-                    LocalDateTime changedAt = revertable.get(c.id());
                     return new ContactItem(
                             c.id(),
                             c.version(),
@@ -213,8 +210,7 @@ class CompanyService implements CompanyAdminApi {
                             c.language(),
                             instant(c.lastActivityAt()),
                             c.opportunityNo(),
-                            !anonymized && access.contactEditable(c.id(), viewer),
-                            changedAt == null ? null : instant(changedAt.plus(EmailChanges.REVERT_WINDOW)));
+                            !anonymized && access.contactEditable(c.id(), viewer));
                 })
                 .toList();
     }
@@ -224,14 +220,14 @@ class CompanyService implements CompanyAdminApi {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public Set<String> updateCompany(long companyId, CompanyEdit edit, B2bViewer viewer) {
-        access.requireCompany(companyId, viewer, false);
+        access.requireCompany(companyId, viewer);
         String name = B2bFields.line("name", edit.name(), B2bFields.COMPANY, true);
         String market = B2bFields.line("market", edit.market(), B2bFields.MARKET, false);
         String website = website(edit.website());
         String scaleNote = B2bFields.text("scaleNote", edit.scaleNote(), SCALE_NOTE, false);
         return conflicting(() -> {
             Company k = repo.lock(companyId).orElseThrow(CompanyService::notFound);
-            access.requireCompany(companyId, viewer, true);
+            access.requireCompanyLocked(companyId, repo.lockContactsOfCompany(companyId), viewer);
             if (k.anonymized()) {
                 throw new BizException(B2bError.B2B_CONTACT_ANONYMIZED);
             }
@@ -302,7 +298,7 @@ class CompanyService implements CompanyAdminApi {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public Set<String> correctContact(long contactId, ContactEdit edit, B2bViewer viewer) {
-        access.requireContact(contactId, viewer, false);
+        access.requireContact(contactId, viewer);
         String name = edit.name() == null ? null : B2bFields.line("name", edit.name(), B2bFields.NAME, true);
         String phone = B2bFields.line("phone", edit.phone(), B2bFields.PHONE, false);
         String language = edit.language() == null ? null : B2bFields.language(edit.language());
@@ -353,6 +349,17 @@ class CompanyService implements CompanyAdminApi {
             }
             // 锁到之后才取时间：作废的、代次加一的都在此前签发、登录
             LocalDateTime now = now();
+            LocalDateTime today = now.toLocalDate().atStartOfDay();
+            if (emailChanges.countSince(c.id(), today) >= EmailChanges.PER_DAY) {
+                throw new BizException(
+                        CommonError.COMMON_RATE_LIMITED,
+                        CommonError.COMMON_RATE_LIMITED.defaultMessage(),
+                        Map.of(
+                                "retryAfterSeconds",
+                                Math.max(
+                                        1,
+                                        Duration.between(now, today.plusDays(1)).toSeconds())));
+            }
             long changeId = ids.nextId();
             emailChanges.insert(
                     changeId,
@@ -361,10 +368,24 @@ class CompanyService implements CompanyAdminApi {
                     secrets.emailHash(old),
                     secrets.emailHash(normalized),
                     c.status(),
-                    c.verifiedAt(),
                     viewer.staffId(),
                     now);
-            changeEmail(c, normalized, secrets.encrypt(normalized), "UNVERIFIED", null, now);
+            try {
+                OpportunityAccess.changed(contacts.correctEmail(
+                        c.id(), c.version(), secrets.emailHash(normalized), secrets.encrypt(normalized), now));
+            } catch (DuplicateKeyException e) {
+                throw new BizException(B2bError.B2B_EMAIL_TAKEN);
+            }
+            contacts.voidTokens(c.id(), now);
+            rekeyCompany(c, normalized, now);
+            diffs.prune(
+                    c.id(),
+                    new ContactDiff.Profile(
+                            secrets.decrypt(c.nameCipher()),
+                            normalized,
+                            secrets.decrypt(c.phoneCipher()),
+                            c.companyName()),
+                    now);
             recorded(c.id(), "EMAIL", Set.of("email"), viewer, now);
             events.publishEvent(new ContactEmailChanged(
                     DomainEvent.newEventId(),
@@ -378,31 +399,6 @@ class CompanyService implements CompanyAdminApi {
         });
     }
 
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void revertEmail(long contactId, int version, B2bViewer viewer) {
-        if (!viewer.lead()) {
-            throw new BizException(B2bError.B2B_ACTION_NOT_ALLOWED);
-        }
-        conflicting(() -> {
-            ContactRow c = lockWithCompany(contactId, version, viewer);
-            LocalDateTime now = now();
-            Change change = emailChanges
-                    .lockRevertable(c.id(), now.minus(EmailChanges.REVERT_WINDOW))
-                    .orElseThrow(() -> new BizException(B2bError.B2B_ACTION_NOT_ALLOWED));
-            OpportunityAccess.changed(emailChanges.markReverted(change.id(), viewer.staffId(), now));
-            changeEmail(
-                    c,
-                    secrets.decrypt(change.oldEmailCipher()),
-                    change.oldEmailCipher(),
-                    change.oldStatus(),
-                    change.oldVerifiedAt(),
-                    now);
-            recorded(c.id(), "EMAIL_REVERT", Set.of("email"), viewer, now);
-            return null;
-        });
-    }
-
     /** 先锁公司再锁联系人；锁到之前又换了公司的让调用方重试。 */
     private ContactRow lockWithCompany(long contactId, int version, B2bViewer viewer) {
         ContactRow seen = contacts.find(contactId).orElseThrow(CompanyService::notFound);
@@ -412,24 +408,6 @@ class CompanyService implements CompanyAdminApi {
             throw new BizException(B2bError.B2B_CONFLICT);
         }
         return c;
-    }
-
-    /** 换邮箱：踢会话、作废链接、公司去重键与差异跟着走。调用方已锁公司与联系人。 */
-    private void changeEmail(
-            ContactRow c, String email, byte[] cipher, String status, LocalDateTime verifiedAt, LocalDateTime now) {
-        try {
-            OpportunityAccess.changed(contacts.changeEmail(
-                    c.id(), c.version(), secrets.emailHash(email), cipher, status, verifiedAt, now));
-        } catch (DuplicateKeyException e) {
-            throw new BizException(B2bError.B2B_EMAIL_TAKEN);
-        }
-        contacts.voidTokens(c.id(), now);
-        rekeyCompany(c, email, now);
-        diffs.prune(
-                c.id(),
-                new ContactDiff.Profile(
-                        secrets.decrypt(c.nameCipher()), email, secrets.decrypt(c.phoneCipher()), c.companyName()),
-                now);
     }
 
     /** 公司只有本人：去重键跟着新邮箱的域名走。与另一家撞了就不参与去重（不自动并公司）。调用方已锁公司。 */
@@ -455,22 +433,27 @@ class CompanyService implements CompanyAdminApi {
     @Transactional(propagation = Propagation.MANDATORY)
     public Set<String> adoptDiff(
             long contactId, int version, String inquiryNo, Set<ContactDiffField> fields, B2bViewer viewer) {
-        access.requireContact(contactId, viewer, false);
+        access.requireContact(contactId, viewer);
         if (fields.isEmpty()) {
             throw B2bFields.invalid("fields");
         }
         return conflicting(() -> {
             ContactRow seen = contacts.find(contactId).orElseThrow(CompanyService::notFound);
-            DiffRow peek = diff(repo.diffs(contactId), inquiryNo, viewer);
+            DiffRow peek = diff(repo.diffs(contactId), inquiryNo, viewer, false);
             ContactCompanies.Change change = null;
             if (fields.contains(ContactDiffField.COMPANY)) {
                 change = companies.lock(seen, value(diffs.read(peek), ContactDiffField.COMPANY));
+                // 只有本人一个联系人会直接改公司名：公司也得能改。顺序：公司 → 联系人（含本人，按 id）→ 商机 → 询盘
+                Set<Long> related = repo.lockContactsOfCompany(seen.companyId());
+                if (contacts.countContacts(seen.companyId()) <= 1) {
+                    access.requireCompanyLocked(seen.companyId(), related, viewer);
+                }
             }
             ContactRow c = lockContact(contactId, version, viewer);
             if (c.companyId() != seen.companyId() || c.sessionEpoch() != seen.sessionEpoch()) {
                 throw new BizException(B2bError.B2B_CONFLICT);
             }
-            Map<String, String> diff = diffs.read(diff(repo.diffsLocking(contactId), inquiryNo, viewer));
+            Map<String, String> diff = diffs.read(diff(repo.diffsLocking(contactId), inquiryNo, viewer, true));
             Set<String> adopted = new LinkedHashSet<>();
             for (ContactDiffField f : ContactDiffField.values()) {
                 if (fields.contains(f)) {
@@ -488,10 +471,6 @@ class CompanyService implements CompanyAdminApi {
                 throw new BizException(B2bError.B2B_CONFLICT);
             }
             LocalDateTime now = now();
-            if (change != null && contacts.countContacts(c.companyId()) <= 1) {
-                // 只有本人一个联系人会直接改公司名：公司也得能改
-                access.requireCompany(c.companyId(), viewer, true);
-            }
             long companyId = change == null ? c.companyId() : companies.apply(c, change, c.market(), now);
             OpportunityAccess.changed(contacts.correctProfile(
                     c.id(), c.version(), companyId, secrets.encrypt(name), secrets.encrypt(phone), c.language(), now));
@@ -511,14 +490,15 @@ class CompanyService implements CompanyAdminApi {
         });
     }
 
-    /** 这条询盘的差异；不是本人的、没有差异的、商机看不到的一律未找到；只有未分派的不能采纳。 */
-    private DiffRow diff(List<DiffRow> rows, String inquiryNo, B2bViewer viewer) {
+    /** 这条询盘的差异；不是本人的、没有差异的、商机看不到的一律未找到；只有未分派的不能采纳。locking：商机已按顺序锁过，当前读。 */
+    private DiffRow diff(List<DiffRow> rows, String inquiryNo, B2bViewer viewer, boolean locking) {
         DiffRow r = rows.stream()
                 .filter(x -> x.inquiryNo().equals(inquiryNo))
                 .findFirst()
                 .orElseThrow(CompanyService::notFound);
-        long owner = repo.ownerOf(r.opportunityId()).orElseThrow(CompanyService::notFound);
-        if (!viewer.lead() && owner != viewer.staffId()) {
+        // 主管不看归属，也没锁过商机：只核对它在，不在询盘之后再去锁商机
+        long owner = repo.ownerOf(r.opportunityId(), locking && !viewer.lead()).orElseThrow(CompanyService::notFound);
+        if (!ContactAccess.adoptable(owner == 0 ? null : owner, true, viewer)) {
             throw owner == 0 ? new BizException(B2bError.B2B_ACTION_NOT_ALLOWED) : notFound();
         }
         return r;
@@ -545,7 +525,7 @@ class CompanyService implements CompanyAdminApi {
     /** 锁住联系人，再按当前读判一次归属（之前的普通读可能是旧快照）。 */
     private ContactRow lockContact(long contactId, int version, B2bViewer viewer) {
         ContactRow c = contacts.lock(contactId).orElseThrow(CompanyService::notFound);
-        access.requireContact(contactId, viewer, true);
+        access.requireContactLocked(contactId, viewer);
         if (c.anonymized()) {
             throw new BizException(B2bError.B2B_CONTACT_ANONYMIZED);
         }

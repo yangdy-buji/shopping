@@ -86,8 +86,7 @@ final class B2bCompanyDtos {
             String language,
             Instant lastActivityAt,
             String opportunityNo,
-            boolean editable,
-            Instant emailRevertableUntil) {
+            boolean editable) {
         static B2bCompanyContact of(CompanyAdminApi.ContactItem c) {
             return new B2bCompanyContact(
                     String.valueOf(c.contactId()),
@@ -101,8 +100,7 @@ final class B2bCompanyDtos {
                     c.language(),
                     c.lastActivityAt(),
                     c.opportunityNo(),
-                    c.editable(),
-                    c.emailRevertableUntil());
+                    c.editable());
         }
     }
 
@@ -190,10 +188,6 @@ final class B2bCompanyDtos {
             return "B2bContactEmailRequest[version=" + version + "]";
         }
     }
-
-    record B2bContactEmailRevertRequest(
-            @NotNull Integer version,
-            @NotBlank @Size(max = 255) String reason) {}
 
     /** @param fields contactName / phone / company；邮箱走更正邮箱 */
     record B2bContactAdoptRequest(

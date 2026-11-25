@@ -111,12 +111,28 @@ public class ContactPrivacyRepository {
                 .update();
     }
 
-    public void deleteTokens(long contactId) {
-        jdbc.sql("DELETE FROM b2b_contact_token WHERE contact_id = ?")
+    /**
+     * 更正邮箱的短留存记录：本人的，以及旧地址是本人现在或以前邮箱的（同一地址先后登记在别的联系人名下）。
+     * 须在清联系人之前调：要用本人现在的邮箱索引。
+     */
+    public void deleteEmailChanges(long contactId) {
+        List<String> hashes = jdbc.sql("SELECT email_hash FROM b2b_contact WHERE id = :c AND email_hash IS NOT NULL"
+                        + " UNION SELECT old_email_hash FROM b2b_contact_email_change WHERE contact_id = :c")
+                .param("c", contactId)
+                .query(String.class)
+                .list();
+        jdbc.sql("DELETE FROM b2b_contact_email_change WHERE contact_id = ?")
                 .param(contactId)
                 .update();
-        // 更正邮箱的短留存记录里有旧邮箱
-        jdbc.sql("DELETE FROM b2b_contact_email_change WHERE contact_id = ?")
+        if (!hashes.isEmpty()) {
+            jdbc.sql("DELETE FROM b2b_contact_email_change WHERE old_email_hash IN (:hashes)")
+                    .param("hashes", hashes)
+                    .update();
+        }
+    }
+
+    public void deleteTokens(long contactId) {
+        jdbc.sql("DELETE FROM b2b_contact_token WHERE contact_id = ?")
                 .param(contactId)
                 .update();
     }

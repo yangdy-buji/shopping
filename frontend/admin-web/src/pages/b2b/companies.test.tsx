@@ -146,7 +146,7 @@ describe("采购商详情", () => {
   it("只能查看：提示原因；没有 b2b:contact 的不能处理差异", async () => {
     stub(["b2b:opportunity"], (m, p) => (isDetail(m, p) ? { body: detail({ editable: false, contacts: [contact({ editable: false, verified: false })] }) } : undefined));
     openDetail();
-    expect(await screen.findByText("只能查看：还没有自己负责的商机（先领取），或同事有进行中的商机（由主管改）。")).toBeTruthy();
+    expect(await screen.findByText("只能查看：还没有自己负责的商机（先领取），或同事有进行中、已成交的商机（由主管改）。")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "改公司资料" })).toBeNull();
     expect(screen.queryByRole("button", { name: /更正联系人|处理差异/ })).toBeNull();
     expect(screen.getByText("邮箱未验证")).toBeTruthy();
@@ -243,23 +243,6 @@ describe("采购商详情", () => {
     openDetail();
     await screen.findByRole("button", { name: "处理差异 IQ-0002" });
     expect(screen.queryByRole("button", { name: "处理差异 IQ-0001" })).toBeNull();
-  });
-
-  it("撤销邮箱更正：只有主管、在期限内才有；理由必填", async () => {
-    stub(LEAD, (m, p) => (isDetail(m, p) ? { body: detail({ contacts: [contact({ emailRevertableUntil: "2026-12-01T00:00:00Z" })] }) } : m === "POST" && p.endsWith("/email/revert") ? { body: { contactId: "61", changed: ["email"] } } : undefined));
-    openDetail();
-    fireEvent.click(await screen.findByRole("button", { name: "撤销邮箱更正 J***" }));
-    const dialog = await lastDialog();
-    expect((within(dialog).getByRole("button", { name: "确认撤销" }) as HTMLButtonElement).disabled).toBe(true);
-    type(dialog, "撤销理由", "改错人了");
-    ok(dialog, /确认撤销/);
-    await waitFor(() => expect(sent("POST", `${B}/contacts/61/email/revert`)).toHaveLength(1));
-    expect(sent("POST", `${B}/contacts/61/email/revert`)[0].body).toEqual({ version: 3, reason: "改错人了" });
-    cleanup();
-    stub(LEAD, (m, p) => (isDetail(m, p) ? { body: detail() } : undefined));
-    openDetail();
-    await screen.findByRole("button", { name: "更正邮箱 J***" });
-    expect(screen.queryByRole("button", { name: /撤销邮箱更正/ })).toBeNull();
   });
 
   it("页面隐藏满 10 分钟：更正邮箱里的明文收起", async () => {
@@ -363,8 +346,8 @@ describe("商机详情里的采购商", () => {
     expect(screen.getByText("采纳询盘里填写的内容：联系人、电话")).toBeTruthy();
   });
 
-  it("未分派的、没有 b2b:contact 的没有处理差异", async () => {
-    open(SALES, { owner: null });
+  it("后端说不能处理的、没有 b2b:contact 的没有处理差异", async () => {
+    open(SALES, { inquiries: [{ ...inquiry({ adoptable: false }), items: [], attachments: [] }] });
     await screen.findByRole("link", { name: "Acme Gifts" });
     await waitFor(() => expect(calls.some((c) => c.path === "/api/admin/v1/session")).toBe(true));
     expect(screen.queryByRole("button", { name: /处理差异/ })).toBeNull();

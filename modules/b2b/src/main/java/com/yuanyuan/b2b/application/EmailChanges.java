@@ -8,12 +8,12 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import org.springframework.stereotype.Component;
 
-/** 更正邮箱记录的期限。 */
+/** 更正邮箱记录的期限与次数。 */
 @Component("b2bEmailChanges")
 class EmailChanges {
 
-    /** 主管能撤销的期限。 */
-    static final Duration REVERT_WINDOW = Duration.ofDays(7);
+    /** 同一联系人每个 UTC 日最多更正几次：每次都会给新旧两个地址发信。 */
+    static final int PER_DAY = 3;
 
     static final Duration RETENTION = Duration.ofDays(30);
     private static final int BATCH = 500;

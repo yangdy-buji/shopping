@@ -65,18 +65,20 @@ class B2bMails {
                 buyer(language));
     }
 
-    /** 更正邮箱后给旧邮箱的通知（不含新邮箱）；事件监听器用，每次更正一封。 */
-    void emailChanged(long contactId, String oldEmail, String language, long changeId) {
-        sender.sendForEvent(
-                new SendNowCommand(
-                        "b2b-email-changed:" + changeId,
-                        "B2B_EMAIL_CHANGED",
-                        EMAIL,
-                        CONTACT,
-                        contactId,
-                        oldEmail,
-                        Map.of()),
-                buyer(language));
+    /** 更正邮箱后给旧邮箱的通知（不含新邮箱）；事件监听器用，每次更正一封。返回渠道有没有收下。 */
+    boolean emailChanged(long contactId, String oldEmail, String language, long changeId) {
+        return "SENT"
+                .equals(sender.sendForEvent(
+                                new SendNowCommand(
+                                        "b2b-email-changed:" + changeId,
+                                        "B2B_EMAIL_CHANGED",
+                                        EMAIL,
+                                        CONTACT,
+                                        contactId,
+                                        oldEmail,
+                                        Map.of()),
+                                buyer(language))
+                        .status());
     }
 
     /** 事件监听器用：没发成抛出，由补投重试。items 只来自目录标题。 */

@@ -126,11 +126,8 @@ export function OpportunityDetail({ no }: { no: string }) {
     hidePlain(contactId!);
     actionProps.onDone();
   };
-  // 能不能改这位联系人由后端给（editable）；这条询盘所在商机还须自己负责（或主管），明文要 b2b:contact
-  const adoptTarget = (i: InquiryCardData) =>
-    perms.canContact && !d.mergedInto && (perms.isLead || (!!d.owner && d.owner.id === perms.staffId))
-      ? (d.contacts ?? []).find((c) => c.contactId === i.contactId && c.editable)
-      : undefined;
+  // 能不能处理由后端给（与执行同一判定）；明文要 b2b:contact
+  const adoptTarget = (i: InquiryCardData) => (perms.canContact && i.adoptable ? (d.contacts ?? []).find((c) => c.contactId === i.contactId) : undefined);
   const targets = (d.targets ?? []).filter((s) => can(moveAction(s)));
   const draft = latestDraft(d.quotes);
 

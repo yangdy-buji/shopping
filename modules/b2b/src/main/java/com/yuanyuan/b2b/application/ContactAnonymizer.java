@@ -97,6 +97,7 @@ class ContactAnonymizer implements ContactPrivacyApi {
             return null;
         }
         LocalDateTime now = now();
+        repo.deleteEmailChanges(contactId);
         repo.clearContact(contactId, now);
         repo.deleteTokens(contactId);
         int inquiries = repo.clearInquiries(contactId, now);

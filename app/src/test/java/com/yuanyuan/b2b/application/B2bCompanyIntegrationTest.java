@@ -138,6 +138,9 @@ class B2bCompanyIntegrationTest {
     EmailChanges emailChanges;
 
     @Autowired
+    com.yuanyuan.b2b.api.QuoteAdminApi quotes;
+
+    @Autowired
     AdminAccountApi accounts;
 
     @Autowired
@@ -761,71 +764,50 @@ class B2bCompanyIntegrationTest {
         assertThat(((Number) row.get("operator_id")).longValue()).isEqualTo(lead.staffId());
     }
 
+    /** 改回去就再更正一次：同样通知那时的地址（验证过的）、同样要重新验证。 */
     @Test
-    void aLeadCanUndoACorrectionWithinSevenDays() {
+    void changingItBackIsJustAnotherCorrection() {
         Case c = inquiry();
         ContactSession old = auth.consume(token(mail(c.email(), c.inquiryNo())));
-        assertThat(contact(c).emailRevertableUntil()).isNull();
         String wrong = "wrong." + uid() + "@wrong-" + uid() + ".com";
         tx(() -> companies.correctEmail(c.contact(), contactVersion(c), wrong, lead));
         ContactSession taken = auth.consume(token(mail(wrong, "verify your email")));
-        String login = login(wrong);
-        assertThat(contact(c).emailRevertableUntil()).isNotNull();
-        assertThat(companies.get(c.company(), me).contacts().getFirst().emailRevertableUntil())
-                .isNull();
-        failsWith(
-                B2bError.B2B_ACTION_NOT_ALLOWED,
-                () -> tx(() -> companies.revertEmail(c.contact(), contactVersion(c), me)));
-        failsWith(
-                B2bError.B2B_CONFLICT, () -> tx(() -> companies.revertEmail(c.contact(), contactVersion(c) + 1, lead)));
-
-        tx(() -> companies.revertEmail(c.contact(), contactVersion(c), lead));
-        assertThat(tx(() -> opportunities.reveal(c.no(), null, lead)).email()).isEqualTo(c.email());
-        // 恢复更正前的验证状态；两边的会话与链接都不能用
-        assertThat(contacts.isActive(c.contact())).isTrue();
+        tx(() -> companies.correctEmail(c.contact(), contactVersion(c), c.email(), lead));
+        // 换掉的是验证过的地址：通知它；改回来的也要验证
+        assertThat(mail(wrong, "was changed")).doesNotContain(c.email());
+        assertThat(contacts.isActive(c.contact())).isFalse();
         assertThat(contacts.sessionValid(c.contact(), taken.sessionEpoch())).isFalse();
-        assertThat(contacts.sessionValid(c.contact(), old.sessionEpoch())).isFalse();
-        failsWith(B2bError.B2B_LINK_INVALID, () -> auth.consume(login));
-        ContactSession again = auth.consume(login(c.email()));
+        ContactSession again = auth.consume(token(mail(c.email(), "verify your email")));
         assertThat(contacts.sessionValid(c.contact(), again.sessionEpoch())).isTrue();
-        assertThat(opportunities.get(c.no(), lead).timeline())
-                .filteredOn(t -> t.type().equals("CONTACT"))
-                .extracting(t -> t.meta().get("action"))
-                .containsExactly("EMAIL_REVERT", "EMAIL");
-        // 撤销过的不能再撤
-        assertThat(contact(c).emailRevertableUntil()).isNull();
-        failsWith(
-                B2bError.B2B_ACTION_NOT_ALLOWED,
-                () -> tx(() -> companies.revertEmail(c.contact(), contactVersion(c), lead)));
+        assertThat(contacts.sessionValid(c.contact(), old.sessionEpoch())).isFalse();
     }
 
     @Test
-    void undoingIsRefusedAfterTheWindowOrWhenTheOldAddressIsUsedAgain() {
+    void atMostThreeCorrectionsPerContactPerDay() throws Exception {
         Case c = inquiry();
-        String next = "next." + uid() + "@example.com";
-        tx(() -> companies.correctEmail(c.contact(), contactVersion(c), next, lead));
-        jdbc.sql("UPDATE b2b_contact_email_change SET created_at = created_at - INTERVAL 8 DAY WHERE contact_id = ?")
+        for (int i = 0; i < 2; i++) {
+            tx(() -> companies.correctEmail(c.contact(), contactVersion(c), "n." + uid() + "@example.com", lead));
+        }
+        // 失败的不占次数
+        Case taken = inquiry();
+        failsWith(
+                B2bError.B2B_EMAIL_TAKEN,
+                () -> tx(() -> companies.correctEmail(c.contact(), contactVersion(c), taken.email(), lead)));
+        tx(() -> companies.correctEmail(c.contact(), contactVersion(c), "n." + uid() + "@example.com", lead));
+        int v = contactVersion(c);
+        assertThatThrownBy(() -> tx(() -> companies.correctEmail(c.contact(), v, "n." + uid() + "@example.com", lead)))
+                .isInstanceOfSatisfying(BizException.class, e -> {
+                    assertThat(e.code()).isEqualTo(CommonError.COMMON_RATE_LIMITED.code());
+                    assertThat((Long) e.details().get("retryAfterSeconds")).isBetween(1L, 86_400L);
+                });
+        assertThat(changes(c)).isEqualTo(3);
+        assertThat(contactVersion(c)).isEqualTo(v);
+        // 别的联系人不受影响；隔天重新计
+        tx(() -> companies.correctEmail(taken.contact(), contactVersion(taken), "t." + uid() + "@example.com", lead));
+        jdbc.sql("UPDATE b2b_contact_email_change SET created_at = created_at - INTERVAL 1 DAY WHERE contact_id = ?")
                 .param(c.contact())
                 .update();
-        assertThat(contact(c).emailRevertableUntil()).isNull();
-        failsWith(
-                B2bError.B2B_ACTION_NOT_ALLOWED,
-                () -> tx(() -> companies.revertEmail(c.contact(), contactVersion(c), lead)));
-
-        Case d = inquiry();
-        tx(() -> companies.correctEmail(d.contact(), contactVersion(d), "d." + uid() + "@example.com", lead));
-        Case stranger = inquiry(d.email(), b -> {});
-        assertThat(stranger.contact()).isNotEqualTo(d.contact());
-        failsWith(
-                B2bError.B2B_EMAIL_TAKEN, () -> tx(() -> companies.revertEmail(d.contact(), contactVersion(d), lead)));
-        assertThat(change(d).get("reverted_at")).isNull();
-        // 又更正过一次：撤的是最近一次
-        tx(() -> companies.correctEmail(d.contact(), contactVersion(d), "e." + uid() + "@example.com", lead));
-        String middle = tx(() -> opportunities.reveal(d.no(), null, lead)).email();
-        tx(() -> companies.revertEmail(d.contact(), contactVersion(d), lead));
-        assertThat(tx(() -> opportunities.reveal(d.no(), null, lead)).email())
-                .startsWith("d.")
-                .isNotEqualTo(middle);
+        tx(() -> companies.correctEmail(c.contact(), v, "n." + uid() + "@example.com", lead));
     }
 
     @Test
@@ -843,26 +825,37 @@ class B2bCompanyIntegrationTest {
         emailChanges.purge();
         assertThat(changes(stale)).isZero();
         assertThat(changes(recent)).isEqualTo(1);
-        tx(() -> privacy.anonymize(gone.contact()));
+        // 同一旧地址后来登记在另一位联系人名下：匿名化那一位，先前联系人留下的旧地址记录一并删
+        Case reused = inquiry(gone.email(), b -> {});
+        assertThat(reused.contact()).isNotEqualTo(gone.contact());
+        tx(() -> privacy.anonymize(reused.contact()));
         assertThat(changes(gone)).isZero();
         assertThat(everywhere(gone.email())).isEmpty();
+        assertThat(changes(recent)).isEqualTo(1);
+        tx(() -> privacy.anonymize(recent.contact()));
+        assertThat(changes(recent)).isZero();
+        assertThat(everywhere(recent.email())).isEmpty();
+        // 本人以前的地址在别人名下留过记录的也删
+        Case first = inquiry();
+        String shared = "shared." + uid() + "@example.com";
+        String original = first.email();
+        tx(() -> companies.correctEmail(first.contact(), contactVersion(first), shared, lead));
+        Case second = inquiry(original, b -> {});
+        tx(() -> companies.correctEmail(second.contact(), contactVersion(second), "s." + uid() + "@example.com", lead));
+        tx(() -> privacy.anonymize(first.contact()));
+        assertThat(changes(second)).isZero();
+        assertThat(everywhere(original)).isEmpty();
     }
 
     @Test
-    void correctingAndUndoingAtTheSameTimeLeavesOneConsistentResult() throws Exception {
+    void twoCorrectionsAtTheSameTimeLeaveOneResult() throws Exception {
         for (int round = 0; round < 4; round++) {
             Case c = inquiry();
-            String first = "first." + uid() + "@example.com";
-            String second = "second." + uid() + "@example.com";
-            tx(() -> companies.correctEmail(c.contact(), contactVersion(c), first, lead));
             int v = contactVersion(c);
+            List<String> targets = List.of("one." + uid() + "@example.com", "two." + uid() + "@example.com");
             List<String> results = concurrently(2, i -> {
                 try {
-                    if (i == 0) {
-                        tx(() -> companies.revertEmail(c.contact(), v, lead));
-                    } else {
-                        tx(() -> companies.correctEmail(c.contact(), v, second, lead));
-                    }
+                    tx(() -> companies.correctEmail(c.contact(), v, targets.get(i), lead));
                     return "ok";
                 } catch (BizException e) {
                     return e.code();
@@ -870,7 +863,8 @@ class B2bCompanyIntegrationTest {
             });
             assertThat(results).containsExactlyInAnyOrder("ok", B2bError.B2B_CONFLICT.code());
             assertThat(tx(() -> opportunities.reveal(c.no(), null, lead)).email())
-                    .isEqualTo(results.getFirst().equals("ok") ? c.email() : second);
+                    .isEqualTo(targets.get(results.indexOf("ok")));
+            assertThat(changes(c)).isEqualTo(1);
         }
     }
 
@@ -925,7 +919,14 @@ class B2bCompanyIntegrationTest {
                 B2bError.B2B_ACTION_NOT_ALLOWED,
                 () -> tx(() -> companies.correctContact(c.contact(), new ContactEdit(v, "Mine", null, null), me)));
         tx(() -> companies.correctContact(c.contact(), new ContactEdit(v, "By Lead", null, null), lead));
-        // 同事那条关了，我就能改；我的还开着，他仍不能
+        // 同事那条成交了：仍是他的客户，我不能改
+        tx(() -> opportunities.changeStatus(
+                made.opportunityNo(), v(made.opportunityNo()), com.yuanyuan.b2b.api.OpportunityStatus.WON, null, lead));
+        failsWith(
+                B2bError.B2B_ACTION_NOT_ALLOWED,
+                () -> tx(() -> companies.correctContact(c.contact(), new ContactEdit(v + 1, "X", null, null), me)));
+        tx(() -> opportunities.reopen(made.opportunityNo(), v(made.opportunityNo()), null, lead));
+        // 同事那条关了（无效），我就能改；我的还开着，他仍不能
         tx(() -> opportunities.changeStatus(
                 made.opportunityNo(),
                 v(made.opportunityNo()),
@@ -936,6 +937,87 @@ class B2bCompanyIntegrationTest {
         failsWith(
                 B2bError.B2B_ACTION_NOT_ALLOWED,
                 () -> tx(() -> companies.correctContact(c.contact(), new ContactEdit(v + 2, "X", null, null), other)));
+    }
+
+    /** 自己的商机都关了就不再算在跟：只看不改。 */
+    @Test
+    void aClosedOpportunityDoesNotGiveEditRights() {
+        Case c = inquiry();
+        Case again = inquiry(c.email(), b -> b.name = "Later Name");
+        for (Case x : List.of(c, again)) {
+            tx(() -> opportunities.changeStatus(
+                    x.no(), v(x.no()), com.yuanyuan.b2b.api.OpportunityStatus.LOST, "no budget", me));
+        }
+        CompanyDetail d = companies.get(c.company(), me);
+        assertThat(d.editable()).isFalse();
+        assertThat(d.contacts()).extracting(ContactItem::editable).containsExactly(false);
+        assertThat(d.inquiries())
+                .extracting(CompanyAdminApi.InquiryItem::adoptable)
+                .containsOnly(false);
+        failsWith(
+                B2bError.B2B_ACTION_NOT_ALLOWED,
+                () -> tx(() -> companies.correctContact(
+                        c.contact(), new ContactEdit(contactVersion(c), "X", null, null), me)));
+        failsWith(B2bError.B2B_ACTION_NOT_ALLOWED, () -> tx(() -> companies.updateCompany(c.company(), edit("X"), me)));
+        // 主管能处理，没有差异的那条没有
+        Map<String, Boolean> byLead = new java.util.HashMap<>();
+        companies.get(c.company(), lead).inquiries().forEach(i -> byLead.put(i.inquiryNo(), i.adoptable()));
+        assertThat(byLead).containsEntry(again.inquiryNo(), true).containsEntry(c.inquiryNo(), false);
+        assertThat(opportunities.get(again.no(), lead).inquiries())
+                .extracting(OpportunityAdminApi.InquiryCard::adoptable)
+                .containsExactly(true);
+    }
+
+    /** 公司改名、更正联系人、报价、合并混着来：不留下死锁错误，只有成功或业务错误。 */
+    @Test
+    void mixedWritesOnOneCompanyNeverEndInADeadlockError() throws Exception {
+        for (int round = 0; round < 4; round++) {
+            String domain = "mix-" + uid() + ".com";
+            Case a = inquiry("a." + uid() + "@" + domain, b -> b.company = "Mix Co");
+            Case b = inquiry("b." + uid() + "@" + domain, x -> x.company = "Mix Co");
+            Case d = inquiry(a.email(), x -> {
+                x.name = "Mixed Name";
+                x.company = "Mix Holdings";
+            });
+            List<String> results = concurrently(6, i -> {
+                try {
+                    switch (i) {
+                        case 0 -> tx(() -> companies.updateCompany(a.company(), edit(version(a), "Mix New"), me));
+                        case 1 ->
+                            tx(() -> companies.adoptDiff(
+                                    a.contact(),
+                                    contactVersion(a),
+                                    d.inquiryNo(),
+                                    EnumSet.of(ContactDiffField.COMPANY),
+                                    me));
+                        case 2 ->
+                            tx(() -> companies.correctEmail(
+                                    b.contact(), contactVersion(b), "m." + uid() + "@example.com", lead));
+                        case 3 -> tx(() -> opportunities.merge(a.no(), v(a.no()), b.no(), lead));
+                        case 4 ->
+                            tx(() -> quotes.create(
+                                    new com.yuanyuan.b2b.api.QuoteAdminApi.CreateQuoteCommand(
+                                            a.no(),
+                                            null,
+                                            new com.yuanyuan.b2b.api.QuoteAdminApi.QuoteContent(
+                                                    "USD",
+                                                    "FOB",
+                                                    java.time.LocalDate.now().plusDays(30),
+                                                    null,
+                                                    null,
+                                                    null,
+                                                    List.of(new com.yuanyuan.b2b.api.QuoteAdminApi.QuoteLineInput(
+                                                            null, "VS-1", "Pin", 1, "pcs", java.math.BigDecimal.ONE)))),
+                                    me));
+                        default -> inquiries.submit(form(b.email(), x -> x.company = "Mix Co"));
+                    }
+                    return "ok";
+                } catch (BizException e) {
+                    return e.code();
+                }
+            });
+            assertThat(results).contains("ok").allMatch(x -> x.equals("ok") || x.startsWith("B2B_"));
+        }
     }
 
     /** 判归属用当前读：等锁期间商机转走了，改不成。 */
@@ -1157,13 +1239,6 @@ class B2bCompanyIntegrationTest {
                 .update();
     }
 
-    ContactItem contact(Case c) {
-        return companies.get(c.company(), lead).contacts().stream()
-                .filter(x -> x.contactId() == c.contact())
-                .findFirst()
-                .orElseThrow();
-    }
-
     Map<String, Object> change(Case c) {
         return one("SELECT * FROM b2b_contact_email_change WHERE contact_id = ? ORDER BY id DESC LIMIT 1", c.contact());
     }
@@ -1179,15 +1254,6 @@ class B2bCompanyIntegrationTest {
                                 + " AND COMPLETION_DATE IS NULL")
                         .get("n"))
                 .longValue();
-    }
-
-    /** 要一个登录链接并取出令牌。 */
-    String login(String email) {
-        // 不受 60 秒签发冷却影响（刚发过验证链接）
-        jdbc.sql("UPDATE b2b_contact_token SET created_at = created_at - INTERVAL 2 MINUTE")
-                .update();
-        auth.requestLink(email, "en", "203.0.113.7");
-        return token(mail(email, "sign-in"));
     }
 
     List<String> subjects(String address) throws Exception {
