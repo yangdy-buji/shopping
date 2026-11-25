@@ -10,6 +10,7 @@
 | /api/admin/v1/… | web-admin | 管理后台 admin-web | 员工会话 + MFA + RBAC |
 | /open/listing/v1/…、/mcp | web-open | 商家的 Agent、脚本 | 商家 API Key（规范与技能包公开只读） |
 | /webhooks/{渠道}/… | web-hook | Stripe、EasyPost、外部客服工具 | 各渠道签名（接入包按连接验签：支付 `/webhooks/payment/{code}/{连接 id}`、客服工具 `/webhooks/support/{code}/{连接 id}`，旧路径为默认连接的别名，平台 SPI 计划 M5、M2） |
+| /api/b2b/v1/… | web-b2b | B2B 官网（Cloudflare Pages Function 同源转发，浏览器不直连） | 边缘密钥 `X-Edge-Key`；匿名或采购商会话 Cookie `SHOP_B2B_SID`（见 §11） |
 
 二期拆分应用时，各模块 api 包中的接口改为远程调用（Feign 或 Spring HTTP Interface），服务间鉴权采用内部令牌或 mTLS，届时在本页补充。
 
@@ -105,6 +106,20 @@ BizException 到 HTTP 状态码的映射（由 web 模块的全局异常处理�
 
 - webhook 先验签、再落收件箱表（唯一约束去重）、立即返回 2xx，业务处理由异步事件完成；验签失败返回 400 并告警。
 - webhook 路径不走会话与 CSRF，在 WAF 中单独设置规则（允许渠道的请求体大小与频率）。
+
+## 11. B2B 官网接口（/api/b2b/v1，变更 b2b-#22、#29、#32）
+
+规格见 22 页 §8。接口只给站点的 Pages Function 调用，浏览器访问站点同源 `/api/b2b/*`，不开 CORS。
+
+- 入口：生产经 `b2b-api.{base}`（网关只放 `/api/b2b/` 与 `/healthz`，其余 404），staging 经 Cloudflare Tunnel 回源到域名方式的同一主机。旧端口方式没有这条路径（404）。
+- 边缘密钥：所有请求先过 `EdgeKeyFilter`。`B2B_EDGE_KEYS`（最多 2 把轮换，每把至少 32 字符）未配或不合规 → 503（零售不受影响，启动只记 WARN）；请求头 `X-Edge-Key` 缺失或不对 → 404。`X-Edge-Client-IP` 只在密钥正确、恰有一个且是合法 IP 时采用；网关只在 b2b-api 主机透传这两个头，其余主机与旧端口清空。
+- 会话与 Cookie（`SessionConfiguration` 按路径选 Cookie）：采购商登录用 `SHOP_B2B_SID`，聊天访客用 `SHOP_B2B_VID`（`B2bVisitorCookie`，库里只存哈希）；两者都 host-only、HttpOnly、SameSite=Lax、持久 90 天，与买家 `SHOP_SID`、员工 `SHOP_ADMIN_SID` 互不相通。会话空闲 30 天、绝对 90 天，登录先作废旧会话再建，会话里不放姓名，每次请求核对联系人 ACTIVE（被匿名化立即失效）。
+- CSRF 与来源：写请求校验双提交令牌（`XSRF-TOKEN` 与 `X-XSRF-TOKEN`）并校验 `Origin` 在 `B2B_ALLOWED_ORIGINS`（https 白名单）；白名单为空只在 local / test / dev 放行，其余环境写请求全部 403。Origin 校验只管 `/api/b2b/`，买家与员工路径不变。
+- 请求体：`/api/b2b/**` 一律 256 KB（声明更大 → 413）；multipart 12 MB 只给 `/api/b2b/v1/uploads`，其他路径的 multipart 超过 1 MB 或没有 Content-Length → 413。
+- 错误体与协商：错误体一律 `application/json`，不参与内容协商；请求体类型不支持 415、响应类型给不了 406（原为 500，共用 `GlobalExceptionHandler`，零售同样受益）；开关关着的接口 404，先于登录校验（401）。错误码前缀 `B2B_`、`CHAT_`，文案走资源 key，按 `Accept-Language` 出中英文，站点转发页面语言。
+- 幂等：写接口（询盘、联系方式卡片）必须带 `Idempotency-Key`，Key 全局唯一，同键换内容 → `COMMON_IDEMPOTENCY_KEY_REUSED`；入口幂等会把响应存 24 小时，所以写接口只回编号，不回买家写的文字。
+- 限频与人机：见《非功能与安全基线》§11。
+- 客户端：站点 `src/lib` 的类型取自 `frontend/api-client/openapi/b2b.json`，接口变更先改它（以它为准，M5）。
 
 ## 迭代 4 实现细化（2026-11，以代码与迁移脚本为准）
 

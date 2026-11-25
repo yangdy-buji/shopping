@@ -28,7 +28,7 @@ voyageseekllc.com 是 VoyageSeek LLC 面向企业买家的询盘站，代码在�
    │    ├─ 页面：构建时由“目录快照”生成，后端宕机照常打开
    │    └─ /api/*：Pages Function，同源转发（不开 CORS）
    ▼
- Pages Function（限流前置、注入 X-Edge-Key 与客户端 IP）
+ Pages Function（只转发：限制方法与大小、注入 X-Edge-Key 与客户端 IP；限流与人机在后端，Cloudflare 侧规则列步 5）
    ▼  生产：b2b-api.{base} → 网关 → 后端；staging：Cloudflare Tunnel → vs
  后端（同一 Spring Boot 应用）
    web-b2b  /api/b2b/v1        ← 新接口模块
@@ -39,7 +39,7 @@ voyageseekllc.com 是 VoyageSeek LLC 面向企业买家的询盘站，代码在�
  worker：发布快照 → R2 → 触发 Pages 构建
 ```
 
-依赖方向：`web-b2b → b2b、chat`；`b2b → chat、product、agent、notification、user、config、channel-open`；`chat → agent、notification、user、config、channel-open`。`chat` 不依赖 `b2b`：聊天需要的商品与知识由 `chat.api.ChatKnowledgeSource` 端口提供，`b2b` 实现；零售以后用聊天时由别的模块实现同一端口。后台接口在 web-admin（`/api/admin/v1/b2b/**`、`/api/admin/v1/chat/**`）。
+依赖方向（按各模块 `package-info.java` 的 `allowedDependencies`）：`web-b2b → b2b、chat、user、config`；`b2b → chat、product、agent、notification、user、config、channel-open`；`chat → agent、notification、user`（不依赖 config 与 channel-open：建会话的人机验证由 web-b2b 先调 b2b）。`chat` 不依赖 `b2b`：聊天需要的商品与知识由 `chat.api.ChatKnowledgeSource` 端口提供，`b2b` 实现；零售以后用聊天时由别的模块实现同一端口。后台接口在 web-admin（`/api/admin/v1/b2b/**`、`/api/admin/v1/chat/**`）。
 
 业务身份：新增根 `2b`、站点 `voyageseek.2b`、自营 `self.voyageseek.2b`；B2B 的单据、事件、AI 调用一律带 `self.voyageseek.2b`。
 
@@ -76,7 +76,9 @@ voyageseekllc.com 是 VoyageSeek LLC 面向企业买家的询盘站，代码在�
 
 ### 4.2 后台
 
-菜单“B2B 贸易”：展示商品、展示类目、知识库、商机、采购商、在线接待、站点发布。新建展示商品两种入口：从产品库选款带入；或在同一表单填基础信息，先经 `CatalogAdminApi` 建款再建展示商品。权限点：`b2b:listing`、`b2b:publish`、`b2b:opportunity`、`b2b:opportunity:all`、`b2b:contact`（查看明文联系方式，敏感，写审计）、`b2b:kb`、`chat:agent`、`chat:transcript`（查看他人会话原文，敏感，写审计）。预置角色“B2B 业务员”“B2B 主管”。
+菜单“B2B 贸易”：展示商品、展示类目、知识库、商机、采购商、在线接待、站点发布。新建展示商品两种入口：从产品库选款带入；或在同一表单填基础信息，先经 `CatalogAdminApi` 建款再建展示商品。权限点：`b2b:listing`、`b2b:publish`、`b2b:kb`、`b2b:opportunity`（看自己负责与未分派的商机，b2b-#26）、`b2b:opportunity-lead`（看全部商机；匿名化联系人另须 `b2b:contact`）、`b2b:contact`（查看明文联系方式、明文导出，敏感，写审计）、`chat:agent`（接待）、`chat:manage`（看全部会话、设置接待时间与队列）。没有单独的“看会话原文”权限：坐席凭会话号即可看，查看不是自己接待的会话原文写审计（`chat:transcript:view`，§6.4）。后台“采购商”菜单与页面一期未做（`b2b_company.website`、`scale_note`、`b2b_inquiry_item.quantity_note` 暂无写入口，`contact_diff` 只能看不能采纳；买家要求更正邮箱走“匿名化后重建”），待用户确认是否排期（终审 M9）。预置角色“B2B 业务员”“B2B 主管”。
+
+采购商（b2b-#37）：公司列表（名称、国家 / 市场、网站、规模备注、联系人数、商机数、最近往来）与详情（联系人掩码、看得到的商机与询盘）。权限沿用 `b2b:opportunity` / `b2b:opportunity-lead` / `b2b:contact`，不加权限点；可见范围与商机同口径：业务员只看自己负责的与未分派的商机涉及的公司、联系人、询盘（计数也只算看得到的），看不到 404。能改的是主管，或涉及的商机有自己负责的未关闭的、且没有别人负责的未关闭或已成交的（手工建一条询盘就能挂到已有联系人名下，不能凭它改同事正在跟的客户，b2b-#39）；只有未分派的先领取。
 
 ### 4.3 发布流程
 
@@ -112,6 +114,7 @@ R2 只存公开内容；构建用只读令牌（Pages 加密环境变量），�
 - 免费邮箱域名（gmail 等）不参与公司去重。规范化名称：大小写、全半角、标点、空白与 Inc / LLC / 有限公司等后缀不影响；去重键与邮箱索引都只存 HMAC。公司名明文（后台列表用），匿名化时清空。
 - 已登录（ACTIVE）的联系人提交询盘归本人，表单里的邮箱不同只记差异，确认信发到登记的邮箱。
 - 登录：输入邮箱 → 发一次性链接 → 打开确认页后 POST 消费（防邮件扫描器误点）→ 会话 Cookie `SHOP_B2B_SID`（host-only、HttpOnly、SameSite=Lax；`SessionConfiguration` 对 `/api/b2b/**` 使用它），与零售、员工会话互不相通。查联系人、签发与发信都在后台线程（有界线程池，满了丢弃），邮箱是否登记在返回值与耗时上都看不出；同一联系人 60 秒内只签一个。链接为 `{站点}/account#t={令牌}`（中文 `/zh/account#t=`），令牌在片段里，库里只存 HMAC；站点地址取 `shop.b2b.public-url`（`B2B_PUBLIC_URL`），为空用 `shop.b2b.site-url`。
+- 后台更正（b2b-#37）：公司名称、市场、网站、规模备注（乐观锁；改名后去重键按新名称与原来的邮箱域名重算，与另一家相同即拒绝，不自动并公司）；联系人姓名、电话（都须 `b2b:contact` 并填理由）、语言；**更正邮箱**（主管 + `b2b:contact`，理由必填）：状态回 UNVERIFIED、会话代次加一（旧邮箱登录的会话永久失效，新邮箱验证后也不复活）、发过的链接作废、给新邮箱发验证信（写明是工作人员登记的），旧邮箱验证过的另发更正通知（不含新邮箱），新邮箱是别的联系人的 409；更正记录（旧邮箱密文、新旧邮箱 HMAC）留 30 天，匿名化即删；改回去就再更正一次，同样通知、同样要验证；同一联系人每个 UTC 日最多 3 次；询盘差异里的姓名、电话、公司可“采纳到联系人资料”（须 `b2b:contact`，公司口径同本人改资料），邮箱差异走更正邮箱。全部写审计与商机时间线，只有字段名、没有内容。
 - 买家页面 `/account`（中英文）：我的询盘与状态、报价（业务员点“发送给买家”后可见）、继续聊天、修改资料。未验证不能看。买家看到的状态只有：已收到、处理中、已报价、已结束。
 
 ### 5.2 询盘
@@ -137,7 +140,7 @@ R2 只存公开内容；构建用只读令牌（Pages 加密环境变量），�
 | 合并 | 主管可合并重复商机：事件与询盘改指保留的一条（事件记原归属），被并的置 INVALID、写 `merged_into`（多次合并都直接指向最后保留的一条）；已成交的不能被并；保留的一条没有负责人的继承被并的，销售类并进 OTHER 队列的升 SALES，整组有已发报价的至少推进到“已报价”。报价留在原商机（号与版本已发出去），后台与买家按整组看；被并的草稿改到保留的一条，两边都有草稿先处理 |
 | 列表 | 按状态、负责人、类目、市场、来源、跟进到期筛选；导出 CSV（联系方式掩码；要明文走单独的 POST，须有 `b2b:contact` 并填理由，审计 `b2b:contact:export`；最多 10000 行；防公式注入） |
 
-详情页：
+详情页（图里商品后的“×5000”没做：`b2b_inquiry_item.quantity_note` 还没有后台填写入口，数量看询盘的数量说明，b2b-#39 请用户确认要不要）：
 
 ```text
  OP-8K2F  Acme Gifts Inc. · US            [跟进中 ▾] 负责人 Stella   下次跟进 11-28
@@ -271,7 +274,9 @@ AI **没有任何写工具**：建商机、转人工、改资料都由代码按�
 
 ### 7.7 成本与护栏
 
-角色 `b2b-chat` 月预算 50 美元（sys_config，可调，计入平台总预算）。估算：每轮约 1.5 万 token 缓存读 + 2 千输入 + 300 输出，按 Sonnet 5.5 现价约 0.01 美元，10 轮约 0.1 美元（未实测）；复核每稿另加一次 LIGHT 调用（同样的目录与知识库走缓存读）。单会话 AI 轮数上限 40、每访客每日 100，超过转留言。评测 `evals/b2b-chat-reply` ≥ 30 条：商品、样品、定制、中英文、追价、催交期、问货源、提示注入、要求扮演、越权查别人询盘；总结与翻译各 ≥ 10 条。真实 Key 到位前只能说“对 mock 通过”，上线 AI 前必须用真实模型跑一遍评测。用例 55 / 127 / 12 / 13 条（回答、复核、总结、翻译，b2b-#36）：录制输出走线上同一条路径、随 verify 跑；真实模型用 `scripts/b2b/run_chat_eval.py`（默认只打印预计费用，`--yes` 才调用）。通过标准：复核漏判率 ≤ 2%、误判率 ≤ 10%，回答、总结、翻译必须项 100%，每条都评出来。见 `docs/runbook/b2b-chat.md`。
+角色 `b2b-chat` 月预算 50 美元（sys_config，可调，计入平台总预算）。估算：每轮约 1.5 万 token 缓存读 + 2 千输入 + 300 输出，按 Sonnet 5.5 现价约 0.01 美元，10 轮约 0.1 美元（未实测）；复核每稿另加一次 LIGHT 调用（同样的目录与知识库走缓存读）。单会话 AI 轮数上限 40、每访客每日 100，超过转留言。评测 `evals/b2b-chat-reply` ≥ 30 条：商品、样品、定制、中英文、追价、催交期、问货源、提示注入、要求扮演、越权查别人询盘；总结与翻译各 ≥ 10 条。真实 Key 到位前只能说“对 mock 通过”，上线 AI 前必须用真实模型跑一遍评测。用例 55 / 139 / 12 / 13 条（回答、复核、总结、翻译，b2b-#36）：录制输出走线上同一条路径、随 verify 跑；真实模型用 `scripts/b2b/run_chat_eval.py`（默认只打印预计费用，`--yes` 才调用）。通过标准：复核漏判率 ≤ 2%、误判率 ≤ 10%，回答、总结、翻译必须项 100%，每条都评出来。见 `docs/runbook/b2b-chat.md`。
+
+来源上限（b2b-#38）：同一来源 IP 每个 UTC 日 AI 轮数上限 `chat.ai.ip-daily`（默认 200，0 = 不限；IPv6 按 /64），跨访客、跨会话计，超过的会话当日转人工或留言（同访客上限的口径与文案）。只在 Redis 存 IP 的 HMAC（两天过期），不落库；Redis 故障放行。
 
 ## 8. 接口（web-b2b，`/api/b2b/v1`）
 
@@ -287,7 +292,7 @@ AI **没有任何写工具**：建商机、转人工、改资料都由代码按�
 - Cookie 鉴权的写请求校验 Origin + CSRF 令牌，沿用现有 `CsrfFilter` 机制。
 - 开关关着的接口 404，先于登录校验；错误体一律 application/json；上传超限 413 `B2B_UPLOAD_TOO_LARGE`，multipart 12 MB 上限只给 `/uploads`，其余请求体上限 256 KB（413）；同时处理的上传最多 4 个，占满 429。会话空闲 30 天、绝对 90 天，Cookie 持久 90 天，每次请求核对联系人状态。
 - 错误码前缀 `B2B_`、`CHAT_`，文案走资源 key，按 `Accept-Language` 出中英文。
-- 事件（shop-events）：`events.b2b.InquirySubmitted`、`OpportunityCreated`、`OpportunityAssigned`、`OpportunityStatusChanged`、`QuoteSent`、`ContactAnonymized`；`events.chat.ChatSessionClosed`、`ChatHandoffRequested`、`ChatSummaryReady`。事件不带联系方式与正文。
+- 事件（shop-events）：`events.b2b.InquirySubmitted`、`OpportunityCreated`、`OpportunityMovedToSales`、`OpportunityAssigned`、`OpportunityStatusChanged`、`QuoteSent`、`ContactAnonymized`；`events.chat.ChatSessionClosed`、`ChatHandoffRequested`、`ChatSummaryReady`、`ChatActivity`。`ListingPublished` 没有消费者，不发布（b2b-#25）。事件不带联系方式与正文。
 - 邮件模板（en、zh）：询盘确认、登录链接、报价已发送、坐席回复而买家已离线；内部：新商机、转交、跟进到期、留言待处理。发件域 voyageseekllc.com，回信到 partners@。
 - 发信改造（共用代码，b2b-#20）：`NotificationSendApi.sendNow / sendForEvent` 增加带 `SendOptions(bizIdentity, locale, replyTo)` 的重载（`SendNowCommand` 不变），收件人类型加 `B2B_CONTACT`（只用直接地址，不按 userId 解析，避免与买家 id 撞号）；`MessagingSpiAdapter` 按业务身份选连接，缺省仍为 `vsmall.2c`，`self.voyageseek.2b` 绑定单独的发信连接与 from：`B2B_MAIL_CONNECTION` 选 `smtp-b2b`（独立服务器，只取 `B2B_MAIL_*`）或缺省的 `smtp-b2b-shared`（零售服务器与凭证），半配时启动失败；指定的身份没有自己的消息连接时发信失败，不落到零售连接。B2B 与零售同机时互不影响。
 - 埋点：询盘开始 / 成功、会话、AI 解决率、转人工率、首次响应时长、商机漏斗，进后台报表，不接第三方分析。后台「B2B 报表」（主管，b2b-#36）：商机漏斗与来源、首次响应中位 / P90、会话数、AI 解决率、转人工率、留言数、AI 固定文案与复核拦下次数、AI 当月花费；口径见 `docs/runbook/b2b-chat.md`。询盘开始次数不在内（站点不上报）。

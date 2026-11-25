@@ -81,6 +81,7 @@ class OpportunityService implements OpportunityAdminApi {
     private final InquiryRepository inquiries;
     private final InquiryService inquiryService;
     private final ContactRepository contacts;
+    private final ContactAccess contactAccess;
     private final AttachmentRepository attachments;
     private final QuoteRepository quotes;
     private final QuoteService quoteService;
@@ -98,6 +99,7 @@ class OpportunityService implements OpportunityAdminApi {
             InquiryRepository inquiries,
             InquiryService inquiryService,
             ContactRepository contacts,
+            ContactAccess contactAccess,
             AttachmentRepository attachments,
             QuoteRepository quotes,
             QuoteService quoteService,
@@ -113,6 +115,7 @@ class OpportunityService implements OpportunityAdminApi {
         this.inquiries = inquiries;
         this.inquiryService = inquiryService;
         this.contacts = contacts;
+        this.contactAccess = contactAccess;
         this.attachments = attachments;
         this.quotes = quotes;
         this.quoteService = quoteService;
@@ -193,6 +196,7 @@ class OpportunityService implements OpportunityAdminApi {
         Set<OpportunityAction> actions = access.actions(o, viewer);
         boolean canMove = actions.contains(OpportunityAction.ADVANCE);
         List<InquiryRow> rows = repo.inquiries(o.id());
+        List<ContactCard> contactCards = contactCards(o, rows, viewer);
         return new OpportunityDetail(
                 o.opportunityNo(),
                 o.version(),
@@ -200,6 +204,7 @@ class OpportunityService implements OpportunityAdminApi {
                 OpportunityQueue.valueOf(o.queue()),
                 InquiryType.valueOf(o.type()),
                 InquirySource.valueOf(o.source()),
+                o.companyId(),
                 blankToNull(v.companyName()),
                 o.market(),
                 o.categoryId(),
@@ -216,8 +221,8 @@ class OpportunityService implements OpportunityAdminApi {
                 instant(o.createdAt()),
                 actions,
                 canMove ? OpportunityActionPolicy.targets(status, viewer.lead()) : List.of(),
-                contactCards(o, rows),
-                inquiryCards(rows),
+                contactCards,
+                inquiryCards(o, rows, contactCards, viewer),
                 timeline(o.id(), names),
                 quoteService.views(o, actions.contains(OpportunityAction.QUOTE)),
                 viewer.lead()
@@ -232,7 +237,7 @@ class OpportunityService implements OpportunityAdminApi {
                         : List.of());
     }
 
-    private List<ContactCard> contactCards(Row o, List<InquiryRow> rows) {
+    private List<ContactCard> contactCards(Row o, List<InquiryRow> rows, B2bViewer viewer) {
         Set<Long> contactIds = new LinkedHashSet<>();
         contactIds.add(o.contactId());
         rows.forEach(r -> contactIds.add(r.contactId()));
@@ -241,9 +246,11 @@ class OpportunityService implements OpportunityAdminApi {
             contacts.find(id)
                     .ifPresent(c -> out.add(new ContactCard(
                             id,
+                            c.version(),
                             id == o.contactId(),
                             c.active(),
                             anonymized(c),
+                            !anonymized(c) && contactAccess.contactEditable(id, viewer),
                             PiiMasker.mask(secrets.decrypt(c.nameCipher()), PiiType.NAME),
                             PiiMasker.mask(secrets.decrypt(c.emailCipher()), PiiType.EMAIL),
                             PiiMasker.mask(secrets.decrypt(c.phoneCipher()), PiiType.PHONE),
@@ -254,7 +261,12 @@ class OpportunityService implements OpportunityAdminApi {
         return out;
     }
 
-    private List<InquiryCard> inquiryCards(List<InquiryRow> rows) {
+    private List<InquiryCard> inquiryCards(
+            Row o, List<InquiryRow> rows, List<ContactCard> contactCards, B2bViewer viewer) {
+        Set<Long> editable = contactCards.stream()
+                .filter(ContactCard::editable)
+                .map(ContactCard::contactId)
+                .collect(Collectors.toSet());
         Map<Long, List<ItemRow>> items = inquiries
                 .items(rows.stream().map(InquiryRow::id).toList())
                 .stream()
@@ -275,6 +287,9 @@ class OpportunityService implements OpportunityAdminApi {
                         strings(r.utm()),
                         r.chatSessionId(),
                         List.copyOf(diff(r).keySet()),
+                        r.contactDiffCipher() != null
+                                && o.mergedInto() == null
+                                && ContactAccess.adoptable(o.ownerId(), editable.contains(r.contactId()), viewer),
                         items.getOrDefault(r.id(), List.of()).stream()
                                 .map(i -> new InquiryItem(i.slug(), i.refNo(), B2bJson.read(i.title())))
                                 .toList(),
@@ -747,8 +762,7 @@ class OpportunityService implements OpportunityAdminApi {
     }
 
     private Map<String, String> diff(InquiryRow r) {
-        String json = secrets.decrypt(r.contactDiffCipher());
-        return json == null ? Map.of() : B2bJson.JSON.readValue(json, STRINGS);
+        return ContactDiff.read(secrets.decrypt(r.contactDiffCipher()));
     }
 
     private static Map<String, String> strings(String json) {

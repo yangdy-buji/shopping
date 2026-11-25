@@ -108,6 +108,7 @@ class B2bChatController {
     private final FeatureFlags flags;
     private final B2bRateLimiter limiter;
     private final B2bChatCaller callers;
+    private final B2bAiSource aiSource;
     private final B2bVisitorCookie cookies;
     private final JsonMapper json;
 
@@ -120,6 +121,7 @@ class B2bChatController {
             FeatureFlags flags,
             B2bRateLimiter limiter,
             B2bChatCaller callers,
+            B2bAiSource aiSource,
             B2bVisitorCookie cookies,
             JsonMapper json) {
         this.chat = chat;
@@ -130,15 +132,20 @@ class B2bChatController {
         this.flags = flags;
         this.limiter = limiter;
         this.callers = callers;
+        this.aiSource = aiSource;
         this.cookies = cookies;
         this.json = json;
     }
 
-    // ---------------------------------------------------------------- 形状（api-contract.md）
+    // ---------------------------------------------------------------- 形状（web/web-b2b/api-contract.md）
 
     /** @param listSlugs 选品清单，最多 30 个 */
     record B2bChatOpenRequest(
-            String language, String page, String listingSlug, List<String> listSlugs, String turnstileToken) {
+            String language,
+            String page,
+            @Schema(nullable = true) String listingSlug,
+            List<String> listSlugs,
+            @Schema(nullable = true) String turnstileToken) {
 
         @Override
         public String toString() {
@@ -146,7 +153,8 @@ class B2bChatController {
         }
     }
 
-    record B2bChatContext(String page, String listingSlug) {}
+    record B2bChatContext(
+            String page, @Schema(nullable = true) String listingSlug) {}
 
     record B2bChatSendRequest(String clientMessageId, String text, B2bChatContext context) {
 
@@ -298,7 +306,8 @@ class B2bChatController {
                         req.clientMessageId(),
                         req.text(),
                         ctx == null ? null : ctx.page(),
-                        ctx == null ? null : ctx.listingSlug()));
+                        ctx == null ? null : ctx.listingSlug(),
+                        aiSource.ip(http)));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .cacheControl(CacheControl.noStore())
                 .body(B2bChatMessage.of(m));
@@ -347,7 +356,7 @@ class B2bChatController {
                 sessionId,
                 Math.max(after, seq(lastEventId)),
                 EdgeClient.ip(http),
-                new SseListener(emitter, json, caller.contactId())));
+                new SseListener(emitter, json, caller.contactId(), B2bSessions.epoch(http))));
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 // 反向代理不要攒着不发
@@ -513,19 +522,22 @@ class B2bChatController {
         private final SseEmitter emitter;
         private final JsonMapper json;
         private final Long contactId;
+        private final int sessionEpoch;
 
-        SseListener(SseEmitter emitter, JsonMapper json, Long contactId) {
+        SseListener(SseEmitter emitter, JsonMapper json, Long contactId, int sessionEpoch) {
             this.emitter = emitter;
             this.json = json;
             this.contactId = contactId;
+            this.sessionEpoch = sessionEpoch;
         }
 
-        /** 已登录的：账户开关关了、联系人不再有效就结束，由客户端重连后按未登录处理。 */
+        /** 已登录的：账户开关关了、会话不再有效（匿名化、更正邮箱）就结束，由客户端重连后按未登录处理。 */
         @Override
         public boolean allowed() {
             return flags.isOn(B2bConfigController.CHAT_FLAG)
                     && (contactId == null
-                            || (flags.isOn(B2bConfigController.ACCOUNT_FLAG) && contacts.isActive(contactId)));
+                            || (flags.isOn(B2bConfigController.ACCOUNT_FLAG)
+                                    && contacts.sessionValid(contactId, sessionEpoch)));
         }
 
         @Override

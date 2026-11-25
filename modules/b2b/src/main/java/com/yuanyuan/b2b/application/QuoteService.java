@@ -48,8 +48,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.concurrent.Semaphore;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -149,6 +151,10 @@ class QuoteService implements QuoteAdminApi, BuyerQuoteApi {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public String create(CreateQuoteCommand cmd, B2bViewer viewer) {
+        return guarded(() -> doCreate(cmd, viewer));
+    }
+
+    private String doCreate(CreateQuoteCommand cmd, B2bViewer viewer) {
         OpportunityAdminRepository.Row found = access.find(cmd.opportunityNo(), viewer);
         long contactId = cmd.contactId() == null ? found.contactId() : cmd.contactId();
         requireContactOf(found, contactId, false);
@@ -175,6 +181,13 @@ class QuoteService implements QuoteAdminApi, BuyerQuoteApi {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void update(UpdateQuoteCommand cmd, B2bViewer viewer) {
+        guarded(() -> {
+            doUpdate(cmd, viewer);
+            return null;
+        });
+    }
+
+    private void doUpdate(UpdateQuoteCommand cmd, B2bViewer viewer) {
         // 先按普通读找到收件人，按“联系人 → 商机 → 报价”锁；锁住之后全部按当前读重判
         OpportunityAdminRepository.Row found = access.find(cmd.opportunityNo(), viewer);
         Row before = ofOpportunity(repo.find(cmd.quoteNo()).orElse(null), found.id());
@@ -201,6 +214,13 @@ class QuoteService implements QuoteAdminApi, BuyerQuoteApi {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void deleteDraft(String opportunityNo, String quoteNo, int version, B2bViewer viewer) {
+        guarded(() -> {
+            doDeleteDraft(opportunityNo, quoteNo, version, viewer);
+            return null;
+        });
+    }
+
+    private void doDeleteDraft(String opportunityNo, String quoteNo, int version, B2bViewer viewer) {
         OpportunityAdminRepository.Row o = access.lock(opportunityNo, viewer);
         Row q = ofOpportunity(repo.lock(quoteNo).orElse(null), o.id());
         requireDraft(q);
@@ -213,6 +233,13 @@ class QuoteService implements QuoteAdminApi, BuyerQuoteApi {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void send(String opportunityNo, String quoteNo, int version, B2bViewer viewer) {
+        guarded(() -> {
+            doSend(opportunityNo, quoteNo, version, viewer);
+            return null;
+        });
+    }
+
+    private void doSend(String opportunityNo, String quoteNo, int version, B2bViewer viewer) {
         // 先按普通读找到收件人，按“联系人 → 商机 → 报价”锁；锁住之后全部按当前读重判
         OpportunityAdminRepository.Row found = access.find(opportunityNo, viewer);
         long contactId =
@@ -282,6 +309,15 @@ class QuoteService implements QuoteAdminApi, BuyerQuoteApi {
                                 : opportunityRepo.contactIds(List.of(o.opportunityNo())))
                         .contains(contactId)) {
             throw B2bFields.invalid("contactId");
+        }
+    }
+
+    /** 与采购商更正、合并互相等锁（死锁、等锁超时）：让页面刷新重试。 */
+    private static <T> T guarded(Supplier<T> work) {
+        try {
+            return work.get();
+        } catch (PessimisticLockingFailureException e) {
+            throw new BizException(B2bError.B2B_CONFLICT);
         }
     }
 

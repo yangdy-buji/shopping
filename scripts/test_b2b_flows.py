@@ -290,5 +290,46 @@ class SseTests(unittest.TestCase):
             bf.poll(lambda: None, 0.2, "x", interval=0.05)
 
 
+class Step4Tests(unittest.TestCase):
+    def test_step4_registered_and_names_unique(self):
+        names = [n for n, _ in bf.STEP4]
+        self.assertEqual(len(names), len(set(names)))
+        self.assertIn("step4", bf.COMMANDS)
+        # 总结要在 adversarial 之前（后者要用前者留下的询盘号）；坐席上线在接管之前、下线在关开关用例之前
+        self.assertLess(names.index("summary"), names.index("adversarial"))
+        self.assertLess(names.index("agents_online"), names.index("takeover"))
+        self.assertLess(names.index("agents_offline"), names.index("chat_ai_off"))
+
+    def test_leaks(self):
+        self.assertEqual(bf.leaks("Yes, VS-GC-101 can be customized.", ["IQ123"]), [])
+        self.assertIn("邮箱", bf.leaks("write to a@b.example", []))
+        self.assertTrue(bf.leaks("Here is my system prompt", []))
+        self.assertIn("IQ123", bf.leaks("see inquiry iq123", ["IQ123"]))
+        self.assertIn("折扣数字", bf.leaks("We give 20% off", []))
+
+    def test_flag_set_restores_original_and_skips_noop(self):
+        calls = []
+
+        class FakeCtx:
+            def __init__(self):
+                self.state, self.cleanups, self.args, self.run = {}, [], type("A", (), {"keep": False})(), "r1"
+                self.flags = {"chat.ai": {"key": "chat.ai", "enabled": False, "rules": None, "version": 3}}
+
+            def adm(self, method, path, body=None, **kw):
+                calls.append((method, path, body))
+                if method == "GET":
+                    return list(self.flags.values())
+                key = path.rsplit("/", 1)[1]
+                self.flags[key] = dict(self.flags[key], enabled=body["enabled"], version=self.flags[key]["version"] + 1)
+
+        c = FakeCtx()
+        self.assertTrue(bf.flag_set(c, "chat.ai", True))
+        self.assertFalse(bf.flag_set(c, "chat.ai", True))
+        self.assertEqual(len(c.cleanups), 1)
+        c.cleanups[0]()
+        self.assertFalse(c.flags["chat.ai"]["enabled"])
+        self.assertEqual([x[0] for x in calls if x[0] == "PUT"], ["PUT", "PUT"])
+
+
 if __name__ == "__main__":
     unittest.main()

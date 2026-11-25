@@ -74,12 +74,12 @@ class LoginLinkSender implements DisposableBean {
             if (issued == null) {
                 return;
             }
-            mails.loginLink(
-                    c.id(),
-                    secrets.decrypt(c.emailCipher()),
-                    language,
-                    issued.id(),
-                    tokens.link(issued.token(), language));
+            String email = secrets.decrypt(issued.emailCipher());
+            if (!secrets.emailHash(email).equals(emailHash)) {
+                // 查到之后邮箱被更正了：要链接的是旧邮箱，不发
+                return;
+            }
+            mails.loginLink(c.id(), email, language, issued.id(), tokens.link(issued.token(), language));
         } catch (RuntimeException e) {
             log.warn("b2b login link not sent: cause={}", e.getClass().getSimpleName());
         }

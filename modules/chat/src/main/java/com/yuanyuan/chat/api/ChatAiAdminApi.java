@@ -20,7 +20,7 @@ public interface ChatAiAdminApi {
         DEGRADED,
         /** 本会话的 AI 轮数到上限。 */
         SESSION_LIMIT,
-        /** 访客当日的 AI 轮数到上限。 */
+        /** 访客或来源 IP 当日的 AI 轮数到上限。 */
         VISITOR_LIMIT
     }
 

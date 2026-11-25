@@ -68,7 +68,9 @@ import tools.jackson.databind.json.JsonMapper;
             "shop.chat.stream.poll=PT1M",
             "shop.chat.stream.ping=PT0.3S",
             "shop.chat.stream.check-every=PT0.5S",
-            "shop.chat.stream.max-life=PT4S"
+            "shop.chat.stream.max-life=PT4S",
+            // 配置里的人工状态不缓存
+            "shop.b2b.config-cache=PT0S"
         })
 @ActiveProfiles({"web", "test"})
 @ExtendWith(OutputCaptureExtension.class)
@@ -722,6 +724,56 @@ class B2bChatHttpIntegrationTest {
     }
 
     /** 只接受 JSON 的客户端要不到事件流：406，错误体仍是 JSON。 */
+    /** 后台更正邮箱：联系人即使又是 ACTIVE，之前登录的连接在下一次复核（线上每 30 秒）也结束，之后按匿名。 */
+    @Test
+    void streamsOfSessionsFromBeforeAnEmailCorrectionEnd() throws Exception {
+        Browser b = new Browser();
+        String id = open(b);
+        login(b, 4242300L, 3600);
+        SseClient chat = stream(b, id, 0);
+        assertThat(chat.next().name()).isEqualTo("session");
+        // 状态不变，只有会话代次变了
+        jdbc.sql("UPDATE b2b_contact SET session_epoch = session_epoch + 1 WHERE id = ?")
+                .param(4242300L)
+                .update();
+        assertThat(chat.next("(end)")).isEqualTo(SseClient.END);
+        assertThat(get(b, CHAT + "/" + id + "/messages").statusCode()).isEqualTo(404);
+        assertThat(get(b, CHAT + "/" + id + "/events", "Accept", "text/event-stream")
+                        .statusCode())
+                .isEqualTo(404);
+    }
+
+    /** 按来源计 AI 轮数只认边缘转来的 IP；没有就不计（直连 IP 很多买家共用；告警见 B2bAiSourceTest）。 */
+    @Test
+    void onlyATrustedClientAddressIsCounted() throws Exception {
+        jdbc.sql("UPDATE feature_flag SET enabled = 1 WHERE flag_key = 'chat.ai'")
+                .update();
+        flags.invalidate();
+        try {
+            Browser none = new Browser();
+            String anonymous = open(none);
+            for (int i = 0; i < 3; i++) {
+                assertThat(say(none, anonymous, "hello").statusCode()).isEqualTo(201);
+            }
+            assertThat(redis.hasKey("shop:chat:ai-ip:session:" + anonymous)).isFalse();
+            Browser known = new Browser();
+            String id = open(known);
+            HttpRequest send = request(known, CHAT + "/" + id + "/messages")
+                    .header("Content-Type", "application/json")
+                    .header("X-Edge-Client-IP", "203.0.113.50")
+                    .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(
+                            new SendBody(UUID.randomUUID().toString(), "hello"))))
+                    .build();
+            assertThat(http.send(send, HttpResponse.BodyHandlers.ofString()).statusCode())
+                    .isEqualTo(201);
+            assertThat(redis.opsForValue().get("shop:chat:ai-ip:session:" + id)).hasSize(64);
+        } finally {
+            jdbc.sql("UPDATE feature_flag SET enabled = 0 WHERE flag_key = 'chat.ai'")
+                    .update();
+            flags.invalidate();
+        }
+    }
+
     @Test
     void askingForJsonFromTheStreamIs406() throws Exception {
         Browser b = new Browser();

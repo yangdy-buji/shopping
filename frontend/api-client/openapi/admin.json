@@ -2434,6 +2434,260 @@
         ]
       }
     },
+    "/api/admin/v1/b2b/companies": {
+      "get": {
+        "operationId": "b2bCompanies",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "keyword",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "market",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "openOnly",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "in": "query",
+            "name": "mine",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "description": "Page size, at most 100; larger values are truncated to 100.",
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResultB2bCompanyItem"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "采购商公司列表（业务员只看自己可见商机涉及的公司，主管全部；不含已匿名化的）",
+        "tags": [
+          "admin-b2b-company"
+        ]
+      }
+    },
+    "/api/admin/v1/b2b/companies/{companyId}": {
+      "get": {
+        "operationId": "b2bCompany",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "companyId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bCompanyDetail"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "采购商公司详情：联系人（掩码）、看得到的商机与询盘",
+        "tags": [
+          "admin-b2b-company"
+        ]
+      },
+      "put": {
+        "operationId": "b2bUpdateCompany",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "companyId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/B2bCompanySaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bCompanyAck"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "改公司资料（名称、市场、网站、规模备注；主管，或涉及的商机由自己负责）",
+        "tags": [
+          "admin-b2b-company"
+        ]
+      }
+    },
+    "/api/admin/v1/b2b/contacts/{contactId}": {
+      "put": {
+        "operationId": "b2bCorrectContact",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contactId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/B2bContactCorrectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bContactAck"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "更正联系人的姓名、电话、语言（不给的不改；改姓名、电话须有 b2b:contact 并填理由；主管，或有自己负责的未关闭商机、没有别人负责的未关闭或已成交商机；审计 b2b:contact:update）",
+        "tags": [
+          "admin-b2b-contact"
+        ]
+      }
+    },
+    "/api/admin/v1/b2b/contacts/{contactId}/adopt-diff": {
+      "post": {
+        "operationId": "b2bAdoptContactDiff",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contactId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/B2bContactAdoptRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bContactAck"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "把询盘里填的姓名、电话、公司采纳到联系人资料（须有 b2b:contact 与商机权限，理由必填；审计 b2b:contact:adopt）",
+        "tags": [
+          "admin-b2b-contact"
+        ]
+      }
+    },
     "/api/admin/v1/b2b/contacts/{contactId}/anonymize": {
       "post": {
         "operationId": "b2bAnonymizeContact",
@@ -2470,6 +2724,55 @@
           }
         },
         "summary": "匿名化联系人（不可逆；须同时有 b2b:opportunity-lead 与 b2b:contact；理由必填，审计 b2b:contact:anonymize；可重跑）",
+        "tags": [
+          "admin-b2b-contact"
+        ]
+      }
+    },
+    "/api/admin/v1/b2b/contacts/{contactId}/email": {
+      "post": {
+        "operationId": "b2bCorrectContactEmail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "contactId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/B2bContactEmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bContactAck"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "更正联系人邮箱（须同时有 b2b:opportunity-lead 与 b2b:contact；理由必填，审计 b2b:contact:email）：旧邮箱登录的会话与发过的链接立即失效，状态回未验证，给新邮箱发验证链接、给验证过的旧邮箱发通知；新邮箱是别的联系人的 409 B2B_EMAIL_TAKEN；同一联系人每个 UTC 日最多 3 次（429）",
         "tags": [
           "admin-b2b-contact"
         ]
@@ -27798,6 +28101,331 @@
           "slug"
         ]
       },
+      "B2bCompanyAck": {
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "companyId": {
+            "type": "string"
+          }
+        }
+      },
+      "B2bCompanyContact": {
+        "type": "object",
+        "properties": {
+          "anonymized": {
+            "type": "boolean"
+          },
+          "contactId": {
+            "type": "string"
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "email": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "lastActivityAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "market": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "opportunityNo": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "B2bCompanyDetail": {
+        "type": "object",
+        "properties": {
+          "anonymized": {
+            "type": "boolean"
+          },
+          "companyId": {
+            "type": "string"
+          },
+          "contacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/B2bCompanyContact"
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "inquiries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/B2bCompanyInquiry"
+            }
+          },
+          "market": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "opportunities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/B2bCompanyOpportunity"
+            }
+          },
+          "scaleNote": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "website": {
+            "type": "string"
+          }
+        }
+      },
+      "B2bCompanyInquiry": {
+        "type": "object",
+        "properties": {
+          "adoptable": {
+            "type": "boolean"
+          },
+          "contactId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "diffFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "inquiryNo": {
+            "type": "string"
+          },
+          "opportunityNo": {
+            "type": "string"
+          },
+          "signedIn": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "FORM",
+              "CHAT",
+              "MANUAL"
+            ]
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "WHOLESALE",
+              "CUSTOM_OEM",
+              "RETAIL_CHANNEL",
+              "DISTRIBUTION",
+              "SUPPLIER_BRAND",
+              "OTHER"
+            ]
+          }
+        }
+      },
+      "B2bCompanyItem": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "string"
+          },
+          "contactCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lastActivityAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "market": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "opportunityCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "scaleNote": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "website": {
+            "type": "string"
+          }
+        }
+      },
+      "B2bCompanyOpportunity": {
+        "type": "object",
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastActivityAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "market": {
+            "type": "string"
+          },
+          "opportunityNo": {
+            "type": "string"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/B2bStaff"
+          },
+          "queue": {
+            "type": "string",
+            "enum": [
+              "SALES",
+              "OTHER"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "NEW",
+              "FOLLOWING",
+              "QUOTED",
+              "SAMPLING",
+              "NEGOTIATING",
+              "WON",
+              "LOST",
+              "INVALID"
+            ]
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "WHOLESALE",
+              "CUSTOM_OEM",
+              "RETAIL_CHANNEL",
+              "DISTRIBUTION",
+              "SUPPLIER_BRAND",
+              "OTHER"
+            ]
+          }
+        }
+      },
+      "B2bCompanySaveRequest": {
+        "type": "object",
+        "properties": {
+          "market": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 0
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 0
+          },
+          "scaleNote": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 0
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "website": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "name",
+          "version"
+        ]
+      },
+      "B2bContactAck": {
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "contactId": {
+            "type": "string"
+          }
+        }
+      },
+      "B2bContactAdoptRequest": {
+        "type": "object",
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "inquiryNo": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "fields",
+          "inquiryNo",
+          "reason",
+          "version"
+        ]
+      },
       "B2bContactCard": {
         "type": "object",
         "properties": {
@@ -27809,6 +28437,9 @@
           },
           "contactId": {
             "type": "string"
+          },
+          "editable": {
+            "type": "boolean"
           },
           "email": {
             "type": "string"
@@ -27830,8 +28461,66 @@
           },
           "verified": {
             "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
+      },
+      "B2bContactCorrectRequest": {
+        "type": "object",
+        "properties": {
+          "language": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 0
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 0
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "version"
+        ]
+      },
+      "B2bContactEmailRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "minLength": 0
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 0
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "email",
+          "reason",
+          "version"
+        ]
       },
       "B2bContactReveal": {
         "type": "object",
@@ -28379,6 +29068,9 @@
       "B2bInquiryCard": {
         "type": "object",
         "properties": {
+          "adoptable": {
+            "type": "boolean"
+          },
           "attachments": {
             "type": "array",
             "items": {
@@ -29104,6 +29796,9 @@
             "format": "date-time"
           },
           "company": {
+            "type": "string"
+          },
+          "companyId": {
             "type": "string"
           },
           "contacts": {
@@ -38209,6 +38904,29 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AuditItem"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PageResultB2bCompanyItem": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/B2bCompanyItem"
             }
           },
           "page": {

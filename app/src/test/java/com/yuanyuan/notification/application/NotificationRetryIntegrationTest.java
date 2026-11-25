@@ -52,7 +52,8 @@ import org.testcontainers.mysql.MySQLContainer;
             "management.server.port=0",
             "shop.notification.ops-email=ops@example.test",
             "spring.mail.properties.mail.smtp.connectiontimeout=1000",
-            "spring.mail.properties.mail.smtp.timeout=2000"
+            "spring.mail.properties.mail.smtp.timeout=2000",
+            "shop.b2b.site-url=https://site.example.test"
         })
 @ActiveProfiles({"web", "test"})
 @Import(NotificationRetryIntegrationTest.Infra.class)
@@ -95,6 +96,12 @@ class NotificationRetryIntegrationTest {
 
     @Autowired
     ApplicationEventPublisher publisher;
+
+    @Autowired
+    com.yuanyuan.b2b.api.InquiryApi inquiries;
+
+    @Autowired
+    com.yuanyuan.b2b.api.CompanyAdminApi companies;
 
     @Autowired
     TransactionTemplate tx;
@@ -711,7 +718,144 @@ class NotificationRetryIntegrationTest {
         assertThat(body(lastMail())).contains("我们已收到您的询盘 IQ7");
     }
 
-    /** 预置模板：采购商四种各中英文、员工三种；变量与约定一致，每种都真的发得出去。 */
+    /** 更正邮箱的两封信（b2b-#39）：渠道临时故障时都不算发出，事件补投后各发一封；通知时间只在发出后才记。 */
+    @Test
+    void emailChangeMailsAreRetriedAfterATemporaryFailure() {
+        String old = "old." + UUID.randomUUID().toString().substring(0, 8) + "@buyer.example.test";
+        String fresh = "new." + UUID.randomUUID().toString().substring(0, 8) + "@buyer.example.test";
+        String no = inquiries
+                .submit(new com.yuanyuan.b2b.api.SubmitInquiryCommand(
+                        UUID.randomUUID().toString(),
+                        com.yuanyuan.b2b.api.InquirySource.MANUAL,
+                        com.yuanyuan.b2b.api.InquiryType.WHOLESALE,
+                        "Retry Co",
+                        "Jane",
+                        old,
+                        null,
+                        "US",
+                        null,
+                        null,
+                        null,
+                        List.of(),
+                        List.of(),
+                        "en",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null))
+                .inquiryNo();
+        long contact = jdbc.sql("SELECT contact_id FROM b2b_inquiry WHERE inquiry_no = ?")
+                .param(no)
+                .query(Long.class)
+                .single();
+        jdbc.sql("UPDATE b2b_contact SET status = 'ACTIVE', verified_at = UTC_TIMESTAMP(3) WHERE id = ?")
+                .param(contact)
+                .update();
+        SMTP.dataEnd = 454;
+        tx.executeWithoutResult(
+                st -> companies.correctEmail(contact, 0, fresh, new com.yuanyuan.b2b.api.B2bViewer(1L, true)));
+        long change = jdbc.sql("SELECT id FROM b2b_contact_email_change WHERE contact_id = ?")
+                .param(contact)
+                .query(Long.class)
+                .single();
+        List<String> requests = List.of("b2b-email-verify:" + change, "b2b-email-changed:" + change);
+        for (String r : requests) {
+            await().atMost(Duration.ofSeconds(30)).until(() -> exists(r));
+            await().atMost(Duration.ofSeconds(30))
+                    .untilAsserted(() -> assertThat(row(r).get("status")).isEqualTo("PENDING"));
+        }
+        assertThat(notified(change)).isFalse();
+
+        SMTP.respondNormally();
+        requests.forEach(this::makeDue);
+        resubmit();
+        for (String r : requests) {
+            await().atMost(Duration.ofSeconds(30))
+                    .untilAsserted(() -> assertThat(row(r).get("status")).isEqualTo("SENT"));
+        }
+        await().atMost(Duration.ofSeconds(30)).until(() -> notified(change));
+        await().atMost(Duration.ofSeconds(30))
+                .until(() -> jdbc.sql("SELECT COUNT(*) FROM EVENT_PUBLICATION WHERE completion_date IS NULL"
+                                        + " AND serialized_event LIKE ? AND listener_id LIKE '%EmailChanged%'")
+                                .param("%" + change + "%")
+                                .query(Long.class)
+                                .single()
+                        == 0);
+        // 每种一封，不因补投多发
+        for (String r : requests) {
+            assertThat(jdbc.sql("SELECT COUNT(*) FROM notification_send_log WHERE event_id = ?")
+                            .param(r)
+                            .query(Long.class)
+                            .single())
+                    .isEqualTo(1);
+        }
+    }
+
+    /** 地址被永久拒绝：监听器正常结束，但没有通知到，不记通知时间。 */
+    @Test
+    void aRejectedNoticeIsNotCountedAsDelivered() {
+        String old = "gone." + UUID.randomUUID().toString().substring(0, 8) + "@buyer.example.test";
+        String no = inquiries
+                .submit(new com.yuanyuan.b2b.api.SubmitInquiryCommand(
+                        UUID.randomUUID().toString(),
+                        com.yuanyuan.b2b.api.InquirySource.MANUAL,
+                        com.yuanyuan.b2b.api.InquiryType.WHOLESALE,
+                        "Gone Co",
+                        "Jane",
+                        old,
+                        null,
+                        "US",
+                        null,
+                        null,
+                        null,
+                        List.of(),
+                        List.of(),
+                        "en",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null))
+                .inquiryNo();
+        long contact = jdbc.sql("SELECT contact_id FROM b2b_inquiry WHERE inquiry_no = ?")
+                .param(no)
+                .query(Long.class)
+                .single();
+        jdbc.sql("UPDATE b2b_contact SET status = 'ACTIVE' WHERE id = ?")
+                .param(contact)
+                .update();
+        SMTP.dataEnd = 554;
+        tx.executeWithoutResult(
+                st -> companies.correctEmail(contact, 0, "n" + old, new com.yuanyuan.b2b.api.B2bViewer(1L, true)));
+        long change = jdbc.sql("SELECT id FROM b2b_contact_email_change WHERE contact_id = ?")
+                .param(contact)
+                .query(Long.class)
+                .single();
+        String r = "b2b-email-changed:" + change;
+        await().atMost(Duration.ofSeconds(30)).until(() -> exists(r));
+        await().atMost(Duration.ofSeconds(30))
+                .untilAsserted(() -> assertThat(row(r).get("status")).isEqualTo("FAILED"));
+        await().atMost(Duration.ofSeconds(30))
+                .until(() -> jdbc.sql("SELECT COUNT(*) FROM EVENT_PUBLICATION WHERE completion_date IS NULL"
+                                        + " AND serialized_event LIKE ? AND listener_id LIKE '%noticeOld%'")
+                                .param("%" + change + "%")
+                                .query(Long.class)
+                                .single()
+                        == 0);
+        assertThat(notified(change)).isFalse();
+    }
+
+    boolean notified(long change) {
+        return jdbc.sql("SELECT notified_at IS NOT NULL FROM b2b_contact_email_change WHERE id = ?")
+                .param(change)
+                .query(Boolean.class)
+                .single();
+    }
+
+    /** 预置模板：采购商六种各中英文、员工三种；变量与约定一致，每种都真的发得出去。 */
     @Test
     void everyB2bTemplateHasTheAgreedVariablesAndCanBeSent() {
         Map<String, List<String>> variables = Map.of(
@@ -723,6 +867,10 @@ class NotificationRetryIntegrationTest {
                 List.of("quoteNo", "accountUrl"),
                 "B2B_CHAT_REPLY_OFFLINE",
                 List.of("accountUrl"),
+                "B2B_EMAIL_CHANGED",
+                List.of(),
+                "B2B_EMAIL_VERIFY",
+                List.of("verifyUrl"),
                 "B2B_STAFF_NEW_OPPORTUNITY",
                 List.of("opportunityNo", "inquiryType", "source", "market", "items", "opportunityUrl"),
                 "B2B_STAFF_FOLLOW_DUE",
@@ -765,6 +913,6 @@ class NotificationRetryIntegrationTest {
                         .forEach(n -> assertThat(body(lastMail())).contains("v-" + n));
             }
         });
-        assertThat(SMTP.accepted.get()).isEqualTo(11);
+        assertThat(SMTP.accepted.get()).isEqualTo(15);
     }
 }

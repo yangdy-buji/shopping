@@ -142,12 +142,17 @@ class GlobalExceptionHandlerTest {
             assertThat(handler.handleUnexpected(
                             new AsyncRequestNotUsableException("Response not usable after response errors."),
                             Locale.US,
-                            request))
+                            request,
+                            new MockHttpServletResponse()))
                     .isNull();
         }
         assertThat(logs.list).noneMatch(e -> e.getLevel() == Level.ERROR);
         // 普通请求里的写失败仍按故障处理
-        assertThat(handler.handleUnexpected(new IOException("Broken pipe"), Locale.US, new MockHttpServletRequest()))
+        assertThat(handler.handleUnexpected(
+                        new IOException("Broken pipe"),
+                        Locale.US,
+                        new MockHttpServletRequest(),
+                        new MockHttpServletResponse()))
                 .isNotNull();
         assertThat(logs.list).anyMatch(e -> e.getLevel() == Level.ERROR);
     }
@@ -157,5 +162,32 @@ class GlobalExceptionHandlerTest {
     void aGoneSseClientIsNotAnError() throws Exception {
         assertThat(get("/gone", "text/event-stream").getContentAsString()).isEmpty();
         assertThat(logs.list).noneMatch(e -> e.getLevel() == Level.ERROR);
+    }
+
+    /** 响应已是事件流或已提交：不写 JSON 错误体（写不进去只会二次异常），按级别记日志后直接结束。 */
+    @Test
+    void noJsonBodyOnceTheStreamHasStartedOrTheResponseIsCommitted() throws Exception {
+        GlobalExceptionHandler handler = new GlobalExceptionHandler(messages());
+        MockHttpServletResponse stream = new MockHttpServletResponse();
+        stream.setContentType("text/event-stream;charset=UTF-8");
+        MockHttpServletResponse committed = new MockHttpServletResponse();
+        committed.getWriter().flush();
+        committed.setCommitted(true);
+        for (MockHttpServletResponse r : new MockHttpServletResponse[] {stream, committed}) {
+            assertThat(handler.handleUnexpected(
+                            new IllegalStateException("redis timeout"), Locale.US, new MockHttpServletRequest(), r))
+                    .isNull();
+            assertThat(handler.handleBiz(new BizException(CommonError.COMMON_NOT_FOUND), Locale.US, r))
+                    .isNull();
+        }
+        assertThat(logs.list).anyMatch(e -> e.getLevel() == Level.ERROR);
+        assertThat(logs.list).anyMatch(e -> e.getLevel() == Level.WARN);
+        // 还没开始写时仍是 JSON 错误体
+        assertThat(handler.handleUnexpected(
+                        new IllegalStateException("x"),
+                        Locale.US,
+                        new MockHttpServletRequest(),
+                        new MockHttpServletResponse()))
+                .isNotNull();
     }
 }

@@ -111,6 +111,26 @@ public class ContactPrivacyRepository {
                 .update();
     }
 
+    /**
+     * 更正邮箱的短留存记录：本人的，以及旧地址是本人现在或以前邮箱的（同一地址先后登记在别的联系人名下）。
+     * 须在清联系人之前调：要用本人现在的邮箱索引。
+     */
+    public void deleteEmailChanges(long contactId) {
+        List<String> hashes = jdbc.sql("SELECT email_hash FROM b2b_contact WHERE id = :c AND email_hash IS NOT NULL"
+                        + " UNION SELECT old_email_hash FROM b2b_contact_email_change WHERE contact_id = :c")
+                .param("c", contactId)
+                .query(String.class)
+                .list();
+        jdbc.sql("DELETE FROM b2b_contact_email_change WHERE contact_id = ?")
+                .param(contactId)
+                .update();
+        if (!hashes.isEmpty()) {
+            jdbc.sql("DELETE FROM b2b_contact_email_change WHERE old_email_hash IN (:hashes)")
+                    .param("hashes", hashes)
+                    .update();
+        }
+    }
+
     public void deleteTokens(long contactId) {
         jdbc.sql("DELETE FROM b2b_contact_token WHERE contact_id = ?")
                 .param(contactId)
@@ -176,11 +196,7 @@ public class ContactPrivacyRepository {
 
     /** 没有其他未匿名的联系人在用这家公司（本人的公司或询盘上记的）。调用方已锁公司行。 */
     public boolean companyUnused(long companyId) {
-        long contacts = jdbc.sql(
-                        "SELECT COUNT(*) FROM b2b_contact WHERE company_id = ? AND status <> 'ANONYMIZED' FOR SHARE")
-                .param(companyId)
-                .query(Long.class)
-                .single();
+        long contacts = companyContacts(companyId);
         long inquiries = jdbc.sql("SELECT COUNT(*) FROM b2b_inquiry i JOIN b2b_contact c ON c.id = i.contact_id"
                         + " WHERE i.company_id = ? AND c.status <> 'ANONYMIZED' FOR SHARE")
                 .param(companyId)
@@ -189,11 +205,27 @@ public class ContactPrivacyRepository {
         return contacts == 0 && inquiries == 0;
     }
 
+    /** 公司现在的、未匿名化的联系人数（当前读）。 */
+    public long companyContacts(long companyId) {
+        return jdbc.sql("SELECT COUNT(*) FROM b2b_contact WHERE company_id = ? AND status <> 'ANONYMIZED' FOR SHARE")
+                .param(companyId)
+                .query(Long.class)
+                .single();
+    }
+
     public int clearCompany(long id, LocalDateTime now) {
         return jdbc.sql("UPDATE b2b_company SET name = '', website = NULL, scale_note = NULL, dedup_key = NULL,"
                         + " market = NULL, anonymized_at = COALESCE(anonymized_at, ?), version = version + 1, updated_at = ?"
                         + " WHERE id = ?")
                 .params(now, now, id)
+                .update();
+    }
+
+    /** 规模备注是员工写的自由文字，分不清写的是谁：公司还有别人在用也清。 */
+    public void clearScaleNote(long id, LocalDateTime now) {
+        jdbc.sql("UPDATE b2b_company SET scale_note = NULL, version = version + 1, updated_at = ?"
+                        + " WHERE id = ? AND scale_note IS NOT NULL")
+                .params(now, id)
                 .update();
     }
 

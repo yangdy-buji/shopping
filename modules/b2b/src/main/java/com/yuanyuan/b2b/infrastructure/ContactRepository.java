@@ -1,6 +1,7 @@
 package com.yuanyuan.b2b.infrastructure;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -11,7 +12,7 @@ public class ContactRepository {
 
     private static final String CONTACT =
             "SELECT c.id, c.company_id, c.email_cipher, c.name_cipher, c.phone_cipher, c.market,"
-                    + " c.language, c.status, c.version, k.name AS company_name FROM b2b_contact c"
+                    + " c.language, c.status, c.version, c.session_epoch, k.name AS company_name FROM b2b_contact c"
                     + " LEFT JOIN b2b_company k ON k.id = c.company_id";
 
     public record ContactRow(
@@ -24,10 +25,15 @@ public class ContactRepository {
             String language,
             String status,
             int version,
+            int sessionEpoch,
             String companyName) {
 
         public boolean active() {
             return "ACTIVE".equals(status);
+        }
+
+        public boolean anonymized() {
+            return "ANONYMIZED".equals(status);
         }
 
         @Override
@@ -143,11 +149,27 @@ public class ContactRepository {
                 .update();
     }
 
+    /** ACTIVE 联系人现在的会话代次。 */
+    public Optional<Integer> activeSessionEpoch(long id) {
+        return jdbc.sql("SELECT session_epoch FROM b2b_contact WHERE id = ? AND status = 'ACTIVE'")
+                .param(id)
+                .query(Integer.class)
+                .optional();
+    }
+
     /** 记一次往来并锁住联系人行；已匿名化返回 0。 */
     public int touch(long id, LocalDateTime now) {
         return jdbc.sql("UPDATE b2b_contact SET last_activity_at = GREATEST(last_activity_at, ?), updated_at = ?"
                         + " WHERE id = ? AND status <> 'ANONYMIZED'")
                 .params(now, now, id)
+                .update();
+    }
+
+    /** 同 {@link #touch(long, LocalDateTime)}，邮箱在读到之后被更正过的也返回 0（密文每次加密都不同，可以比较）。 */
+    public int touch(long id, byte[] emailCipher, LocalDateTime now) {
+        return jdbc.sql("UPDATE b2b_contact SET last_activity_at = GREATEST(last_activity_at, ?), updated_at = ?"
+                        + " WHERE id = ? AND status <> 'ANONYMIZED' AND email_cipher = ?")
+                .params(now, now, id, emailCipher)
                 .update();
     }
 
@@ -167,6 +189,48 @@ public class ContactRepository {
                         + " updated_at = ? WHERE id = ? AND status = 'ACTIVE'")
                 .params(companyId, name, phone, market, language, now, now, id)
                 .update();
+    }
+
+    // ---------- 后台更正 ----------
+
+    /** 不算往来（不顺延留存）。 */
+    public int correctProfile(
+            long id, int version, long companyId, byte[] name, byte[] phone, String language, LocalDateTime now) {
+        return jdbc.sql("UPDATE b2b_contact SET company_id = ?, name_cipher = ?, phone_cipher = ?, language = ?,"
+                        + " version = version + 1, updated_at = ?"
+                        + " WHERE id = ? AND version = ? AND status <> 'ANONYMIZED'")
+                .params(companyId, name, phone, language, now, id, version)
+                .update();
+    }
+
+    /** 换邮箱：回到未验证，会话代次加一。新邮箱重复由唯一键抛 DuplicateKeyException。 */
+    public int correctEmail(long id, int version, String emailHash, byte[] email, LocalDateTime now) {
+        return jdbc.sql("UPDATE b2b_contact SET email_hash = ?, email_cipher = ?, status = 'UNVERIFIED',"
+                        + " verified_at = NULL, session_epoch = session_epoch + 1, version = version + 1, updated_at = ?"
+                        + " WHERE id = ? AND version = ? AND status <> 'ANONYMIZED'")
+                .params(emailHash, email, now, id, version)
+                .update();
+    }
+
+    /**
+     * 作废发给旧邮箱的链接。登录链接的令牌随机，直接删（顺带清掉签发冷却）；询盘确认链接的令牌由询盘号推出，删了行补投时会重插、
+     * 旧信里的又能用，所以标成用过。调用方已锁联系人行。
+     */
+    public void voidTokens(long contactId, LocalDateTime now) {
+        jdbc.sql("DELETE FROM b2b_contact_token WHERE contact_id = ? AND purpose = 'LOGIN'")
+                .param(contactId)
+                .update();
+        jdbc.sql("UPDATE b2b_contact_token SET used_at = ? WHERE contact_id = ? AND used_at IS NULL")
+                .params(now, contactId)
+                .update();
+    }
+
+    /** 公司现在的、未匿名化的联系人，按 id（先来的在前）。 */
+    public List<ContactRow> ofCompany(long companyId) {
+        return jdbc.sql(CONTACT + " WHERE c.company_id = ? AND c.status <> 'ANONYMIZED' ORDER BY c.id FOR SHARE OF c")
+                .param(companyId)
+                .query(ContactRow.class)
+                .list();
     }
 
     // ---------- 令牌 ----------

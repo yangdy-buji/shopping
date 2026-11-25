@@ -76,7 +76,7 @@ class InquiryMailListener {
         }
         mails.inquiryConfirm(
                 contact.id(),
-                secrets.decrypt(contact.emailCipher()),
+                secrets.decrypt(issued.emailCipher()),
                 language,
                 inquiry.id(),
                 inquiry.inquiryNo(),

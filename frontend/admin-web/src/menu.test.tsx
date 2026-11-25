@@ -152,10 +152,11 @@ describe("filterMenu", () => {
 
   it("shows 商机 first for opportunity staff and 分派规则 last only for leads (B2B 步 2 T8)", () => {
     const b2b = (...p: string[]) => filterMenu(MENU, new Set(p)).find((m) => m.key === "b2b")?.children?.map((c) => c.path);
-    expect(b2b("b2b:listing", "b2b:opportunity", "b2b:contact")).toEqual(["/b2b/opportunities", "/b2b/listings", "/b2b/categories", "/b2b/kb"]);
-    expect(b2b("b2b:opportunity-lead")).toEqual(["/b2b/opportunities", "/b2b/assign-rules", "/b2b/reports"]);
+    expect(b2b("b2b:listing", "b2b:opportunity", "b2b:contact")).toEqual(["/b2b/opportunities", "/b2b/companies", "/b2b/listings", "/b2b/categories", "/b2b/kb"]);
+    expect(b2b("b2b:opportunity-lead")).toEqual(["/b2b/opportunities", "/b2b/companies", "/b2b/assign-rules", "/b2b/reports"]);
     expect(b2b("b2b:listing", "b2b:kb", "b2b:publish", "b2b:opportunity", "b2b:opportunity-lead")).toEqual([
       "/b2b/opportunities",
+      "/b2b/companies",
       "/b2b/listings",
       "/b2b/categories",
       "/b2b/kb",
@@ -164,6 +165,7 @@ describe("filterMenu", () => {
       "/b2b/reports",
     ]);
     expect(requiredPermission("/b2b/opportunities/OP-8K2F0001")).toBe("b2b:opportunity|b2b:opportunity-lead");
+    expect(requiredPermission("/b2b/companies/901")).toBe("b2b:opportunity|b2b:opportunity-lead");
     expect(requiredPermission("/b2b/assign-rules")).toBe("b2b:opportunity-lead");
     expect(requiredPermission("/b2b/reports")).toBe("b2b:opportunity-lead");
   });

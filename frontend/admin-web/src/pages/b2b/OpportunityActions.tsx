@@ -28,7 +28,7 @@ export interface ActionProps {
   reload: () => Promise<number | undefined>;
 }
 
-function TextField({ label: name, value, onChange, max, rows = 3, required, hint }: { label: string; value: string; onChange: (v: string) => void; max: number; rows?: number; required?: boolean; hint?: string }) {
+export function TextField({ label: name, value, onChange, max, rows = 3, required, hint }: { label: string; value: string; onChange: (v: string) => void; max: number; rows?: number; required?: boolean; hint?: string }) {
   return (
     <Form layout="vertical" component="div">
       <Form.Item label={name} required={required} extra={hint}>

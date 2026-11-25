@@ -96,6 +96,7 @@ final class B2bOpportunityDtos {
             OpportunityQueue queue,
             InquiryType type,
             InquirySource source,
+            String companyId,
             String company,
             String market,
             String categoryId,
@@ -125,6 +126,7 @@ final class B2bOpportunityDtos {
                     d.queue(),
                     d.type(),
                     d.source(),
+                    String.valueOf(d.companyId()),
                     d.company(),
                     d.market(),
                     str(d.categoryId()),
@@ -152,9 +154,11 @@ final class B2bOpportunityDtos {
     /** 姓名、邮箱、电话都是掩码；明文走 contact/reveal。 */
     record B2bContactCard(
             String contactId,
+            int version,
             boolean primary,
             boolean verified,
             boolean anonymized,
+            boolean editable,
             String name,
             String email,
             String phone,
@@ -164,9 +168,11 @@ final class B2bOpportunityDtos {
         static B2bContactCard of(OpportunityAdminApi.ContactCard c) {
             return new B2bContactCard(
                     String.valueOf(c.contactId()),
+                    c.version(),
                     c.primary(),
                     c.verified(),
                     c.anonymized(),
+                    c.editable(),
                     c.name(),
                     c.email(),
                     c.phone(),
@@ -203,6 +209,7 @@ final class B2bOpportunityDtos {
             Map<String, String> utm,
             String chatSessionId,
             List<String> diffFields,
+            boolean adoptable,
             List<B2bInquiryItem> items,
             List<B2bInquiryFile> attachments,
             Instant createdAt) {
@@ -222,6 +229,7 @@ final class B2bOpportunityDtos {
                     c.utm(),
                     str(c.chatSessionId()),
                     c.diffFields(),
+                    c.adoptable(),
                     c.items().stream().map(B2bInquiryItem::of).toList(),
                     c.attachments().stream().map(B2bInquiryFile::of).toList(),
                     c.createdAt());

@@ -6,9 +6,9 @@
 |---|---|---|
 | 0 止损 | —（站点提交 `2db4ac9`） | 完成，2026-11-24 上线并复验 |
 | 1 商品与发布 | `docs/plans/b2b-step1-catalog-publish.md` | 完成，2026-11-24 staging 与预览站验收通过（`docs/demos/b2b-step1/README.md`）；生产未动，`master` 换 Astro 留到步 5 |
-| 2 询盘与商机 | `docs/plans/b2b-steps2-4.md` T1–T10 | 进行中（2026-11-24 起，用户“继续，全部做完再汇报”） |
-| 3 人工聊天 | `docs/plans/b2b-steps2-4.md` T11–T13 | 未开始 |
-| 4 AI 接待 | `docs/plans/b2b-steps2-4.md` T14–T17 | 未开始 |
+| 2 询盘与商机 | `docs/plans/b2b-steps2-4.md` T1–T10 | 完成，2026-11-25 合并（PR #182、#184–#186 含步 2–4；dev 演示第 1 轮 16/16，记录 `docs/demos/b2b-step2/`；staging / 预览链路未验证，接通办法 `docs/runbook/b2b-api.md`） |
+| 3 人工聊天 | `docs/plans/b2b-steps2-4.md` T11–T13 | 完成，2026-11-25 合并（dev 演示 20/20，记录 `docs/demos/b2b-step3/`；停 Redis、Safari / iOS 真机未验） |
+| 4 AI 接待 | `docs/plans/b2b-steps2-4.md` T14–T17 | 代码与 dev 演示完成（2026-11-25，`docs/demos/b2b-step4/`）；真实模型评测复核漏判 0 / 103、误判 0 / 35、回答 55 / 55，剩 5 条（脚手架已修、字面期望与一次超时）重跑后才算达标，`chat.ai` 保持关 |
 | 5 正式上线 | `b2b-step5-*`（步 1、2 在 staging 演示通过后写） | 未开始 |
 
 ## 跨步约定

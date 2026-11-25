@@ -10,8 +10,11 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.locks.ReentrantLock;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -39,6 +42,9 @@ class B2bConfigController {
     private final B2bVisitor visitor;
     private final ChatPresenceApi presence;
     private final ChatAiApi ai;
+    private final long reachableTtlNanos;
+    private final ReentrantLock refreshing = new ReentrantLock();
+    private volatile Reachable reachable;
 
     B2bConfigController(
             FeatureFlags flags,
@@ -46,19 +52,50 @@ class B2bConfigController {
             B2bGuardApi guard,
             B2bVisitor visitor,
             ChatPresenceApi presence,
-            ChatAiApi ai) {
+            ChatAiApi ai,
+            @Value("${shop.b2b.config-cache:PT5S}") Duration reachableTtl) {
         this.flags = flags;
         this.config = config;
         this.guard = guard;
         this.visitor = visitor;
         this.presence = presence;
         this.ai = ai;
+        this.reachableTtlNanos = reachableTtl.toNanos();
+    }
+
+    /** 人工状态与接待时间：站点每个页面都问，读库的结果本进程留 5 秒。 */
+    private record Reachable(boolean humanOnline, B2bBusinessHours hours, long readAt) {}
+
+    private Reachable reachable() {
+        Reachable r = reachable;
+        if (fresh(r)) {
+            return r;
+        }
+        if (r == null) {
+            refreshing.lock();
+        } else if (!refreshing.tryLock()) {
+            // 有人在刷新：库慢的时候不排队，先给上一次的
+            return r;
+        }
+        try {
+            if (!fresh(reachable)) {
+                reachable = new Reachable(
+                        presence.humanOnline(), B2bBusinessHours.of(presence.businessHours()), System.nanoTime());
+            }
+            return reachable;
+        } finally {
+            refreshing.unlock();
+        }
+    }
+
+    private boolean fresh(Reachable r) {
+        return r != null && System.nanoTime() - r.readAt() < reachableTtlNanos;
     }
 
     /**
      * @param chatEnabled 聊天入口是否开放（开关 chat.enabled）
      * @param aiEnabled AI 现在能接待（聊天开放，且开关、预算、服务都可用；最多 30 秒前的值）
-     * @param humanOnline 有真实在线坐席（聊天没开放恒为 false）
+     * @param humanOnline 有真实在线坐席（聊天没开放恒为 false；最多 5 秒前的值）
      * @param businessHours 人工接待时间，只用于展示；没配置或聊天没开放为 null
      * @param turnstileSiteKey 人机验证公开站点 key；没启用为 null
      * @param signedIn 当前浏览器有有效的采购商会话（账户开关关着时恒为 false）
@@ -102,6 +139,8 @@ class B2bConfigController {
     @GetMapping("/config")
     ResponseEntity<B2bConfigView> config(HttpServletRequest http) {
         boolean chat = flags.isOn(CHAT_FLAG);
+        // 开关不缓存：关了立即是 false
+        Reachable human = chat ? reachable() : null;
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(new B2bConfigView(
@@ -109,8 +148,8 @@ class B2bConfigController {
                         flags.isOn(ACCOUNT_FLAG),
                         chat,
                         chat && ai.available(),
-                        chat && presence.humanOnline(),
-                        chat ? B2bBusinessHours.of(presence.businessHours()) : null,
+                        chat && human.humanOnline(),
+                        chat ? human.hours() : null,
                         guard.siteKey(),
                         config.getString(CONSENT_VERSION_CONFIG, "2026-11"),
                         config.getLong(UPLOAD_MAX_BYTES_CONFIG, UPLOAD_MAX_BYTES_DEFAULT),

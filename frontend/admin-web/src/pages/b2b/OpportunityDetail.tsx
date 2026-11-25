@@ -1,17 +1,19 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@yuanyuan/api-client";
 import { Alert, App, Button, Card, Col, Descriptions, Divider, Empty, List, Row, Select, Space, Spin, Table, Tag, Tooltip, Typography } from "antd";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { label } from "../../dict";
 import { t } from "../../i18n";
 import { FollowUpModal, AnonymizeModal, MergeModal, NoteModal, ReopenModal, RevealModal, StatusModal, TransferModal, type ActionProps } from "./OpportunityActions";
 import { OpportunityChatDrawer, OpportunityChatEntry } from "../chat/OpportunityChats";
 import { OpportunityTimeline } from "./OpportunityTimeline";
+import { AdoptDiffModal, CorrectEmailModal } from "./CompanyActions";
 import { LoadError } from "./LoadError";
 import { QuoteEditor } from "./QuoteEditor";
 import { CONFLICT_TEXT, isConflict, time, useAttempt, useB2bPerms } from "./b2bApi";
 import { downloadFile } from "./download";
+import { HIDE_PLAIN_AFTER_MS, useHiddenTimeout } from "./useHiddenTimeout";
 import { usePdf } from "./usePdf";
 import { formatQuoteTotal, latestDraft, prefillLines } from "./quoteLines";
 import {
@@ -40,38 +42,13 @@ export const LIST_PATH = "/b2b/opportunities";
 /** 状态 → 迁移动作（与后端 OpportunityActionPolicy.actionOf 一致）：只列 actions 里有对应动作的目标状态。 */
 const moveAction = (to: OpportunityStatus): OpportunityAction => (to === "LOST" ? "LOSE" : to === "INVALID" ? "INVALIDATE" : "ADVANCE");
 
-/** 页面隐藏（切走标签页、锁屏）多久后收起明文联系方式。 */
-const HIDE_PLAIN_AFTER_MS = 10 * 60_000;
-
-/** 页面连续隐藏满 ms 后调一次 fn；后台标签页的定时器会被浏览器推迟，回到前台时再按经过时间补判。 */
-function useHiddenTimeout(ms: number, fn: () => void) {
-  const run = useEffectEvent(fn);
-  useEffect(() => {
-    let since: number | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const onChange = () => {
-      clearTimeout(timer);
-      if (document.hidden) {
-        since = Date.now();
-        timer = setTimeout(() => run(), ms);
-      } else if (since !== undefined) {
-        if (Date.now() - since >= ms) run();
-        since = undefined;
-      }
-    };
-    document.addEventListener("visibilitychange", onChange);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", onChange);
-    };
-  }, [ms]);
-}
-
 type Dialog =
   | { kind: "status"; to: OpportunityStatus }
   | { kind: "reopen" | "note" | "follow" | "transfer" }
   | { kind: "merge"; source?: string }
-  | { kind: "reveal" | "anonymize"; contact: ContactCardData };
+  | { kind: "reveal" | "anonymize"; contact: ContactCardData }
+  | { kind: "adopt"; contact: ContactCardData; inquiry: InquiryCardData }
+  | { kind: "email"; contact: ContactCardData; email: string };
 type Editing = { quote?: Quote; from?: Quote };
 
 /** 路由壳：换商机整页重建（上一条的明文联系方式、弹窗不带过来）。 */
@@ -143,6 +120,14 @@ export function OpportunityDetail({ no }: { no: string }) {
     onGone: () => gone(),
     reload,
   };
+  const reloadContact = (contactId?: string) => async () => (await q.refetch({ throwOnError: true })).data?.contacts?.find((c) => c.contactId === contactId)?.version;
+  // 资料变了：之前看的明文是旧的，收起
+  const contactChanged = (contactId?: string) => () => {
+    hidePlain(contactId!);
+    actionProps.onDone();
+  };
+  // 能不能处理由后端给（与执行同一判定）；明文要 b2b:contact
+  const adoptTarget = (i: InquiryCardData) => (perms.canContact && i.adoptable ? (d.contacts ?? []).find((c) => c.contactId === i.contactId) : undefined);
   const targets = (d.targets ?? []).filter((s) => can(moveAction(s)));
   const draft = latestDraft(d.quotes);
 
@@ -176,7 +161,11 @@ export function OpportunityDetail({ no }: { no: string }) {
       title={
         <Space wrap>
           <span>{d.opportunityNo}</span>
-          <span>{[d.company, d.market].filter(Boolean).join(" · ") || "—"}</span>
+          <span>
+            {d.company && d.companyId ? <Link to={`/b2b/companies/${d.companyId}`}>{d.company}</Link> : (d.company ?? null)}
+            {d.company && d.market ? " · " : null}
+            {d.market || (d.company ? null : "—")}
+          </span>
           {d.queue === "OTHER" && <Tag color="orange">{label(OPP_QUEUE, d.queue)}</Tag>}
         </Space>
       }
@@ -237,7 +226,14 @@ export function OpportunityDetail({ no }: { no: string }) {
           </Descriptions>
           {(d.inquiries ?? []).length === 0 && <Empty description={t("没有询盘内容")} />}
           {(d.inquiries ?? []).map((i) => (
-            <InquiryBlock key={i.inquiryNo} inquiry={i} onDownload={download} />
+            <InquiryBlock
+              key={i.inquiryNo}
+              inquiry={i}
+              onDownload={download}
+              onAdopt={
+                adoptTarget(i) ? () => setDialog({ kind: "adopt", contact: adoptTarget(i)!, inquiry: i }) : undefined
+              }
+            />
           ))}
 
           <Divider />
@@ -304,6 +300,30 @@ export function OpportunityDetail({ no }: { no: string }) {
         <RevealModal no={no} contact={dialog.contact} onClose={closeDialog} onGone={() => gone()} onRevealed={(r) => setPlain((p) => ({ ...p, [r.contactId!]: r }))} />
       )}
       {dialog?.kind === "anonymize" && <AnonymizeModal no={no} contact={dialog.contact} onClose={closeDialog} onGone={() => gone()} onDone={() => { hidePlain(dialog.contact.contactId!); actionProps.onDone(); }} />}
+      {dialog?.kind === "adopt" && (
+        <AdoptDiffModal
+          contact={dialog.contact}
+          inquiryNo={dialog.inquiry.inquiryNo!}
+          opportunityNo={no}
+          diffFields={dialog.inquiry.diffFields ?? []}
+          canCorrectEmail={perms.canContact && perms.isLead}
+          reload={reloadContact(dialog.contact.contactId)}
+          onCorrectEmail={(email) => setDialog({ kind: "email", contact: dialog.contact, email })}
+          onClose={closeDialog}
+          onDone={contactChanged(dialog.contact.contactId)}
+          onGone={() => gone()}
+        />
+      )}
+      {dialog?.kind === "email" && (
+        <CorrectEmailModal
+          contact={dialog.contact}
+          email={dialog.email}
+          reload={reloadContact(dialog.contact.contactId)}
+          onClose={closeDialog}
+          onDone={contactChanged(dialog.contact.contactId)}
+          onGone={() => gone()}
+        />
+      )}
       {chat && <OpportunityChatDrawer key={`${chat.id}-${chat.seq ?? ""}`} no={no} sessionId={chat.id} seq={chat.seq} onClose={() => setChat(undefined)} />}
       {editing && (
         <QuoteEditor
@@ -326,7 +346,7 @@ export function OpportunityDetail({ no }: { no: string }) {
   );
 }
 
-function InquiryBlock({ inquiry: i, onDownload }: { inquiry: InquiryCardData; onDownload: (f: InquiryFile) => Promise<void> }) {
+function InquiryBlock({ inquiry: i, onDownload, onAdopt }: { inquiry: InquiryCardData; onDownload: (f: InquiryFile) => Promise<void>; onAdopt?: () => void }) {
   const utm = Object.entries(i.utm ?? {});
   return (
     <Card
@@ -368,6 +388,11 @@ function InquiryBlock({ inquiry: i, onDownload }: { inquiry: InquiryCardData; on
             <Typography.Text type="warning">
               {t("{{fields}}（填写内容在“查看联系方式”里）", { fields: i.diffFields!.map((f) => label(DIFF_FIELD, f)).join("、") })}
             </Typography.Text>
+            {onAdopt && (
+              <Button size="small" style={{ marginInlineStart: 8 }} aria-label={t("处理差异 {{no}}", { no: i.inquiryNo ?? "" })} onClick={onAdopt}>
+                {t("处理差异")}
+              </Button>
+            )}
           </Descriptions.Item>
         )}
       </Descriptions>

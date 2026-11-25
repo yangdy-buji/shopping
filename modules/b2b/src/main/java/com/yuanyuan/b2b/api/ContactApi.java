@@ -3,8 +3,11 @@ package com.yuanyuan.b2b.api;
 /** 采购商本人的资料。 */
 public interface ContactApi {
 
-    /** 会话还能不能用：联系人是 ACTIVE（匿名化后即失效）。每次带会话的请求核对。 */
+    /** 联系人是 ACTIVE（打开过邮件链接、没匿名化）。核对会话用 {@link #sessionValid}。 */
     boolean isActive(long contactId);
+
+    /** 会话还能不能用：联系人是 ACTIVE，且登录之后没有更正过邮箱（代次一致）。每次带会话的请求核对。 */
+    boolean sessionValid(long contactId, int sessionEpoch);
 
     /** 不是 ACTIVE 的 B2B_NOT_FOUND。 */
     ContactProfile profile(long contactId);

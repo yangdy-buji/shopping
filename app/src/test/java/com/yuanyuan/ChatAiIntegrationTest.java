@@ -75,6 +75,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.context.event.EventListener;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -196,6 +197,9 @@ class ChatAiIntegrationTest {
     Published published;
 
     @Autowired
+    StringRedisTemplate redis;
+
+    @Autowired
     JdbcClient jdbc;
 
     @Autowired
@@ -236,6 +240,7 @@ class ChatAiIntegrationTest {
         config("chat.ai.timeout-seconds", "20");
         config("chat.ai.session-turns", "40");
         config("chat.ai.visitor-daily", "100");
+        config("chat.ai.ip-daily", "200");
         config("agent.ai.role-budget.b2b-chat", "1000");
         config("agent.ai.monthly-budget-usd", "2000");
         jdbc.sql("DELETE FROM chat_agent_presence").update();
@@ -419,6 +424,11 @@ class ChatAiIntegrationTest {
     ChatMessageView say(Visitor v, String text) {
         return buyers.send(
                 v.caller(), v.session(), new SendCommand(UUID.randomUUID().toString(), text, null, null));
+    }
+
+    ChatMessageView say(Visitor v, String text, String ip) {
+        return buyers.send(
+                v.caller(), v.session(), new SendCommand(UUID.randomUUID().toString(), text, null, null, ip));
     }
 
     ChatSessionView session(Visitor v) {
@@ -1115,6 +1125,57 @@ class ChatAiIntegrationTest {
                 .update();
         say(again, "four");
         awaitAi(again, 1);
+    }
+
+    /** 清 Cookie 换访客绕不过按来源的上限；IPv6 按 /64；0 不限；Redis 里只有 HMAC。 */
+    @Test
+    void theDailyLimitPerAddressCountsAcrossVisitors() {
+        config("chat.ai.ip-daily", "2");
+        String net = "2001:db8:" + Integer.toHexString((int) (System.nanoTime() & 0xffff)) + ":77";
+        for (int i = 1; i <= 2; i++) {
+            Visitor v = visitor();
+            say(v, "hello " + i, net + "::" + i);
+            awaitAi(v, 1);
+        }
+        Visitor third = visitor();
+        say(third, "hello 3", net + "::3");
+        awaitStatus(third, ChatSessionStatus.MESSAGE_ONLY);
+        assertThat(aiEvents(third)).containsExactly("IP_LIMIT");
+        assertThat(replies).hasSize(2);
+        // 当天这条会话不再给 AI，不来回跳
+        say(third, "again", net + "::3");
+        assertThat(session(third).status()).isEqualTo(ChatSessionStatus.MESSAGE_ONLY);
+        assertThat(system(third))
+                .filteredOn(ChatSystemCode.AI_UNAVAILABLE::equals)
+                .hasSize(1);
+        // 别的来源、没有来源的不受影响
+        Visitor elsewhere = visitor();
+        say(elsewhere, "hello", net + "ff::1");
+        awaitAi(elsewhere, 1);
+        assertThat(redis.keys("shop:chat:ai-ip:*"))
+                .isNotEmpty()
+                .noneMatch(k -> k.contains("2001") || k.contains("db8"));
+        assertThat(redis.opsForValue().get("shop:chat:ai-ip:session:" + third.session()))
+                .hasSize(64)
+                .doesNotContain(":");
+        assertThat(redis.getExpire("shop:chat:ai-ip:session:" + third.session()))
+                .isBetween(1L, 172_800L);
+        // 计数键：真 Redis 跑 Lua，值与过期都对；之后的计数不把过期往后推
+        String counter = "shop:chat:ai-ip:" + java.time.LocalDate.now(java.time.ZoneOffset.UTC) + ":"
+                + redis.opsForValue().get("shop:chat:ai-ip:session:" + third.session());
+        assertThat(redis.opsForValue().get(counter)).isEqualTo("3");
+        assertThat(redis.getExpire(counter)).isBetween(1L, 172_800L);
+        redis.expire(counter, Duration.ofMinutes(5));
+        Visitor more = visitor();
+        say(more, "hello 5", net + "::5");
+        awaitStatus(more, ChatSessionStatus.MESSAGE_ONLY);
+        assertThat(redis.opsForValue().get(counter)).isEqualTo("4");
+        assertThat(redis.getExpire(counter)).isBetween(1L, 300L);
+
+        config("chat.ai.ip-daily", "0");
+        Visitor unlimited = visitor();
+        say(unlimited, "hello 4", net + "::4");
+        awaitAi(unlimited, 1);
     }
 
     @Test

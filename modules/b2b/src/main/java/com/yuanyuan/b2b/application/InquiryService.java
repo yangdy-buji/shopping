@@ -46,7 +46,6 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Currency;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -204,7 +203,7 @@ class InquiryService implements InquiryApi {
         }
     }
 
-    /** 读到之后、锁住之前变了（联系人被匿名化、公司改名）：整体重来。 */
+    /** 读到之后、锁住之前变了（联系人被匿名化、邮箱被更正、公司改名）：整体重来。 */
     private static final class ChangedMeanwhileException extends RuntimeException {}
 
     private static boolean lockWaitTimeout(Throwable e) {
@@ -262,7 +261,8 @@ class InquiryService implements InquiryApi {
         } else {
             contactId = existing.id();
             companyId = existing.companyId();
-            if (contacts.touch(contactId, now) == 0) {
+            // 读到之后邮箱被更正的重来：按旧邮箱找到的已经不是这位提交者
+            if (contacts.touch(contactId, existing.emailCipher(), now) == 0) {
                 throw new ChangedMeanwhileException();
             }
         }
@@ -526,23 +526,18 @@ class InquiryService implements InquiryApi {
 
     /** 表单与联系人资料不同的字段；新建的联系人没有差异。 */
     private String diff(Form f, ContactRow c) {
-        if (c == null) {
-            return null;
-        }
-        Map<String, String> d = new LinkedHashMap<>();
-        if (!f.contactName().equalsIgnoreCase(orEmpty(secrets.decrypt(c.nameCipher())))) {
-            d.put("contactName", f.contactName());
-        }
-        if (!f.email().equalsIgnoreCase(orEmpty(secrets.decrypt(c.emailCipher())))) {
-            d.put("email", f.email());
-        }
-        if (f.phone() != null && !digits(f.phone()).equals(digits(orEmpty(secrets.decrypt(c.phoneCipher()))))) {
-            d.put("phone", f.phone());
-        }
-        if (!CompanyDedup.normalize(f.company()).equals(CompanyDedup.normalize(orEmpty(c.companyName())))) {
-            d.put("company", f.company());
-        }
-        return d.isEmpty() ? null : B2bJson.JSON.writeValueAsString(d);
+        return c == null
+                ? null
+                : ContactDiff.write(ContactDiff.of(
+                        f.contactName(),
+                        f.email(),
+                        f.phone(),
+                        f.company(),
+                        new ContactDiff.Profile(
+                                secrets.decrypt(c.nameCipher()),
+                                secrets.decrypt(c.emailCipher()),
+                                secrets.decrypt(c.phoneCipher()),
+                                c.companyName())));
     }
 
     // ---------- 校验 ----------
@@ -673,14 +668,6 @@ class InquiryService implements InquiryApi {
             });
         }
         return out;
-    }
-
-    private static String digits(String s) {
-        return s.replaceAll("\\D", "");
-    }
-
-    private static String orEmpty(String s) {
-        return s == null ? "" : s;
     }
 
     private static String meta(Map<String, String> m) {

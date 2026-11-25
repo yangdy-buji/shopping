@@ -1,0 +1,37 @@
+{
+  "run": "132840",
+  "aiRetries": 2,
+  "findings": [
+    {
+      "stage": "ai-zh-m/pricing",
+      "msg": "page.waitForSelector: Timeout 15000ms exceeded."
+    },
+    {
+      "stage": "ai-en-m/pricing",
+      "msg": "page.waitForSelector: Timeout 15000ms exceeded."
+    }
+  ],
+  "issues": [],
+  "expectedDuringOffline": [
+    {
+      "label": "buyer-ai-en-d",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125545272027287553/events?after=0 net::ERR_ABORTED"
+    },
+    {
+      "label": "buyer-ai-zh-m",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125545310187065346/events?after=0 net::ERR_ABORTED"
+    },
+    {
+      "label": "buyer-ai-zh-d",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125545491263557633/events?after=0 net::ERR_ABORTED"
+    },
+    {
+      "label": "buyer-ai-en-m",
+      "kind": "requestfailed",
+      "text": "GET http://localhost:8788/api/b2b/v1/chat/sessions/2125545528680943618/events?after=0 net::ERR_ABORTED"
+    }
+  ]
+}

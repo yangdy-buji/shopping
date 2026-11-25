@@ -15,7 +15,8 @@ public interface ContactAuthApi {
     /** 消费邮件里的令牌（登录链接与询盘确认链接通用），联系人置为 ACTIVE。不存在、用过、过期、已匿名化一律 B2B_LINK_INVALID。 */
     ContactSession consume(String token);
 
-    record ContactSession(long contactId, String displayName, String language) {
+    /** @param sessionEpoch 登录时的会话代次，会话里记下，之后用 {@link ContactApi#sessionValid} 核对 */
+    record ContactSession(long contactId, String displayName, String language, int sessionEpoch) {
 
         @Override
         public String toString() {

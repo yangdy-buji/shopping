@@ -17,11 +17,16 @@
 - **留作回退、待删**：开发机的 `shop-staging_*` 五个卷与停用的 `shop-staging-*` 容器、`shop_paypal-mock-data` 卷——staging 在 vs 上稳定 3 天（2026-11-26，用户 2026-11-23 定）后由总控确认删除。
 - **需要用户留意**：`~/.ssh/config` 的别名 `vs` 指向局域网 IP（DHCP），自动化一律用 `vs-ts`；建议给 vs 做 DHCP 保留或把 `vs` 也改成 Tailscale 名。staging.secrets 里的 `PASSPORT_REDIRECT_URI` / `PASSPORT_POST_LOGOUT_REDIRECT_URI` 仍是 localhost（当前 LOCAL 模式不用）；staging 切 Passport 时改成 vs 地址并在 Passport 登记。
 
-## B2B 贸易站（VoyageSeek）（2026-11-24）
+## B2B 贸易站（VoyageSeek）（2026-11-25）
 
 进度入口 [`docs/plans/b2b-voyageseek.md`](plans/b2b-voyageseek.md)，设计 22 页，变更 [`docs/design-changes/b2b.md`](design-changes/b2b.md)。
 
 - **步 1（商品与发布）完成**：PR #165–#169、#173–#179；staging 与预览站验收通过，后台页面在 dev `e79a0f61` 复验通过，记录 [`docs/demos/b2b-step1/README.md`](demos/b2b-step1/README.md)。dev 的开关 `b2b.site-publish` 关着（dev 没配 R2）；staging 打开。
+- **步 2–4（询盘与商机、人工聊天、AI 接待）完成**：PR #182（共用代码）、#184（步 2）、#185（步 3）、#186（步 4）、波 E（采购商页、按 IP 的 AI 上限、终审收尾）。dev 演示：步 2 16 / 16、步 3 20 / 20、步 4 20 通过 + 1 项跳过（复核拦下在 mock 下触发不了，由自动化用例覆盖），记录 `docs/demos/b2b-step2|3|4/`。站点分支 `b2b`（预览站已更新，未接后端时自动退回邮件流程）；站点 `master` 未动。开关 `b2b.inquiry`、`b2b.account`、`chat.enabled`、`chat.ai`、`chat.translate` 在 dev、staging 都关着。真实模型评测（27f1ccc3，用户同意花费，$0.32）：复核漏判 0 / 103、误判 0 / 35、回答 55 / 55；剩 5 条是评测脚手架（已修）、字面期望（等用户定）与一次超时，重跑后才算达标。
+- **没有验证的**：预览站 → Function → staging 后端整条链路（要 Tunnel、Pages 预览变量，办法见 `docs/runbook/b2b-api.md`，用本机 `wrangler pages dev` + dev 后端代替验过）；真实发信（SPF / DKIM）；真实 Turnstile 的后端校验（站点侧用公开测试 key 验过）；`deploy-prod.sh --profile b2b` 真实部署；Safari / Firefox / iOS 真机；Word / Excel 原生附件。
+- **步 2–4 请用户确认**：b2b-#26 业务员只看自己负责的与未分派的；b2b-#27 隐私请求流水不接 B2B，用后台一键匿名化；b2b-#35 AI 回答检查由“纯代码”改为“代码硬底线 + 模型复核”（只更严，多一次小模型调用）；买家看到的接待人名字是员工账号显示名；登录过而没有商机的会话按 24 个月保留；后台心跳断 30 分钟要手动重新上线；`contact_diff` 里别人写进来的他人邮箱匿名化时扫不到（没有索引）；开了 AI 才会把聊天文本发给 Anthropic（隐私页已写）。
+- **步 2–4 需要用户提供**：业务员与主管账号（没有主管时新询盘通知走运营邮箱）、营业时间与时区、发信服务与域名验证、Turnstile 站点、Cloudflare Tunnel 与 Pages 变量、知识库文章审核发布（现在 0 篇已发布，AI 只有商品目录可答）、`chat.ai.blocked-terms` 里的供应商名称。
+- **迁移号**：B2B 已用到 `V202612229509`，新迁移须更大（Flyway 没开乱序）。
 - **请用户确认**：①b2b-#10 翻译草稿不走 `PUBLIC_CONTENT`；②b2b-#14 Cloudflare 套餐（查不到，按 Free 每月 500 次构建设防）；③b2b-#15 后台能填而站点不显示的内容（定制说明、起订量数字、首页方块与场景卡文案写死）；④b2b-#16 正式用单独的桶 `voyageseek-site-prod`；⑤b2b-#18 业务员发布商品后 5 分钟自动上站，`b2b:publish` 不把关；⑥b2b-#19 改名走重定向步 1 没有写入入口。
 - **上线前要做（步 5）**：建生产桶、令牌、Pages 生产变量与 `master` hook；推站点 `master`（先问用户）；`prod.secrets` 配 `B2B_SITE_*` 与 hook；部署 `--profile b2b`；真实模型跑翻译评测。
 - **vs 上镜像构建解析不到 `repo.yangdy.com`（已修，2026-11-24，platform-spi #928）**：不是网络断了，是虚拟机的 dnsmasq 把 IPv6 的 NXDOMAIN 缓存成整个名字不存在。用户同意后在 vs 的 Colima 虚拟机加了 dnsmasq 记录，staging 已部署 `ee43397b`（2026-11-24，冒烟通过、三个应用容器启动后无 ERROR）；虚拟机重建后要重加，办法见 [`docs/runbook/vs-server.md`](runbook/vs-server.md) 第 2 节。

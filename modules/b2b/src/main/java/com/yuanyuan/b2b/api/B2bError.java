@@ -56,7 +56,11 @@ public enum B2bError implements ErrorCode {
     B2B_QUOTE_LOCKED(
             ErrorCategory.CONFLICT, "This quotation has been sent and can no longer be changed. Create a new version."),
     /** 发送前缺内容，details.fields 为缺的字段。 */
-    B2B_QUOTE_INCOMPLETE(ErrorCategory.BUSINESS_RULE, "Complete the quotation before sending it.");
+    B2B_QUOTE_INCOMPLETE(ErrorCategory.BUSINESS_RULE, "Complete the quotation before sending it."),
+    /** 更正邮箱：新邮箱已是别的联系人的。 */
+    B2B_EMAIL_TAKEN(ErrorCategory.CONFLICT, "This email address already belongs to another contact."),
+    /** 改公司名：改后与另一家公司同名同邮箱域名（去重键相同）。 */
+    B2B_COMPANY_EXISTS(ErrorCategory.CONFLICT, "Another company with the same name and email domain already exists.");
 
     private final ErrorCategory category;
     private final String message;
