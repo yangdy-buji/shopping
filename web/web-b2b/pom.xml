@@ -22,7 +22,7 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-webmvc</artifactId>
     </dependency>
-    <!-- b2b :: api：错误码（后续任务：询盘、账户、人机验证） -->
+    <!-- b2b :: api：询盘、附件、登录、账户、报价、人机验证 -->
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>b2b</artifactId>
@@ -31,6 +31,11 @@
     <dependency>
       <groupId>com.yuanyuan</groupId>
       <artifactId>chat</artifactId>
+    </dependency>
+    <!-- user :: api：风控场景 RiskScene -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>user</artifactId>
     </dependency>
     <dependency>
       <groupId>io.swagger.core.v3</groupId>

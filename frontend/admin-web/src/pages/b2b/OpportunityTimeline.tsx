@@ -1,0 +1,81 @@
+import { Empty, Tag, Timeline, Typography } from "antd";
+import type { ReactNode } from "react";
+import { label } from "../../dict";
+import { t } from "../../i18n";
+import { time } from "./b2bApi";
+import { OPP_QUEUE, OPP_SOURCE, OPP_STATUS, type TimelineItem } from "./opportunityApi";
+
+const EVENT: Record<string, string> = {
+  INQUIRY: t("询盘"),
+  ASSIGNED: t("分派"),
+  QUEUE: t("队列"),
+  STATUS: t("状态"),
+  NOTE: t("备注"),
+  FOLLOW_UP: t("跟进时间"),
+  QUOTE: t("报价"),
+  MERGED: t("合并"),
+  CHAT: t("聊天"),
+  CHAT_SUMMARY: t("会话总结"),
+  EMAIL: t("邮件"),
+  ATTACHMENT: t("附件"),
+};
+const COLOR: Record<string, string> = { INQUIRY: "blue", STATUS: "green", QUOTE: "cyan", NOTE: "gray", MERGED: "orange" };
+const ACTOR: Record<string, string> = { BUYER: t("买家"), SYSTEM: t("系统"), AI: "AI", STAFF: t("员工") };
+const ASSIGNED_BY: Record<string, string> = {
+  RULE: t("按类目规则"),
+  ROTATION: t("轮转"),
+  LEAD: t("轮转到主管"),
+  MANUAL: t("手工建时指定"),
+  CLAIM: t("领取"),
+  TRANSFER: t("转交"),
+  MERGE: t("合并时继承"),
+};
+const CHAT_ACTION: Record<string, string> = { HANDOFF: t("需要人工接待"), CLOSED: t("会话已关闭") };
+const QUOTE_ACTION: Record<string, string> = { CREATED: t("建草稿"), SENT: t("已发送给买家"), DELETED: t("删除草稿") };
+
+function summary(e: TimelineItem): ReactNode {
+  const m = e.meta ?? {};
+  switch (e.type) {
+    case "INQUIRY":
+      return t("{{no}}（来自{{source}}）", { no: m.inquiryNo ?? "", source: label(OPP_SOURCE, m.source) });
+    case "ASSIGNED":
+      return t("负责人：{{name}}（{{by}}）", { name: e.target?.name ?? "—", by: label(ASSIGNED_BY, m.by) });
+    case "STATUS":
+      return `${label(OPP_STATUS, e.fromStatus)} → ${label(OPP_STATUS, e.toStatus)}${m.by === "QUOTE" ? t("（发送报价后自动更新）") : ""}`;
+    case "QUEUE":
+      return `${label(OPP_QUEUE, m.from)} → ${label(OPP_QUEUE, m.to)}${m.by === "MERGE" ? t("（合并时更新）") : ""}`;
+    case "FOLLOW_UP":
+      return m.nextFollowAt ? t("下次跟进 {{time}}", { time: time(m.nextFollowAt) }) : t("已清除下次跟进时间");
+    case "QUOTE":
+      return t("{{no}} 第 {{n}} 版：{{action}}", { no: m.quoteNo ?? "", n: m.version ?? "", action: label(QUOTE_ACTION, m.action) });
+    case "MERGED":
+      return m.into ? t("已合并到 {{no}}", { no: m.into }) : t("并入 {{no}}", { no: m.from ?? "" });
+    case "CHAT":
+      return label(CHAT_ACTION, m.action);
+    default:
+      return null;
+  }
+}
+
+/** 商机时间线，新的在前；不认识的类型按原样显示。文字一律按纯文本显示。 */
+export function OpportunityTimeline({ items }: { items: TimelineItem[] }) {
+  if (items.length === 0) return <Empty description={t("还没有记录")} />;
+  return (
+    <Timeline
+      items={items.map((e) => ({
+        key: e.id,
+        color: COLOR[e.type ?? ""] ?? "blue",
+        children: (
+          <div data-testid="b2b-timeline-item">
+            <div>
+              <b>{label(EVENT, e.type)}</b> · {e.actor?.name ?? label(ACTOR, e.actorType)} · <Typography.Text type="secondary">{time(e.createdAt)}</Typography.Text>
+              {e.originOpportunityNo && <Tag style={{ marginInlineStart: 8 }}>{t("来自 {{no}}", { no: e.originOpportunityNo })}</Tag>}
+            </div>
+            <div>{summary(e)}</div>
+            {e.note && <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{e.note}</div>}
+          </div>
+        ),
+      }))}
+    />
+  );
+}

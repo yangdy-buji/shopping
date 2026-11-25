@@ -29,7 +29,34 @@ public enum B2bError implements ErrorCode {
     B2B_PUBLISH_RUNNING(ErrorCategory.CONFLICT, "A publish is already running."),
     B2B_AI_UNAVAILABLE(ErrorCategory.UNAVAILABLE, "AI drafting is not available right now."),
     /** 站点接口没配边缘密钥（shop.b2b.edge-keys），web-b2b 的 EdgeKeyFilter 返回。 */
-    B2B_EDGE_UNAVAILABLE(ErrorCategory.UNAVAILABLE, "This service is not available right now. Please try again later.");
+    B2B_EDGE_UNAVAILABLE(ErrorCategory.UNAVAILABLE, "This service is not available right now. Please try again later."),
+    /** 人机验证没通过（缺令牌、无效、验证服务不可用）。 */
+    B2B_HUMAN_CHECK_FAILED(ErrorCategory.BUSINESS_RULE, "Please complete the verification and try again."),
+    /** 风控拒绝，不透露原因。 */
+    B2B_SUBMIT_BLOCKED(ErrorCategory.FORBIDDEN, "We could not accept this request. Please contact us by email."),
+    /** 邮件链接不存在、用过或过期。 */
+    B2B_LINK_INVALID(ErrorCategory.INVALID_ARGUMENT, "This link is no longer valid. Request a new one."),
+    /** 接口层按 413 返回（ErrorCategory 没有 413）。 */
+    B2B_UPLOAD_TOO_LARGE(ErrorCategory.INVALID_ARGUMENT, "The file is too large."),
+    B2B_UPLOAD_TYPE(
+            ErrorCategory.INVALID_ARGUMENT,
+            "This file type is not accepted. Upload a PDF, PNG, JPEG, WebP, XLSX or DOCX file."),
+    /** 上传令牌过期、用过或不存在。 */
+    B2B_UPLOAD_INVALID(ErrorCategory.INVALID_ARGUMENT, "An attached file has expired. Please upload it again."),
+    /** 当前状态或归属下不能做这个动作（OpportunityActionPolicy）。 */
+    B2B_ACTION_NOT_ALLOWED(ErrorCategory.BUSINESS_RULE, "This action is not available for this opportunity right now."),
+    /** 转交或分派的人已停用，或没有商机权限。 */
+    B2B_STAFF_NOT_ASSIGNABLE(
+            ErrorCategory.BUSINESS_RULE, "This staff member is disabled or does not have access to opportunities."),
+    /** 联系人已匿名化：不能再发报价、看联系方式。 */
+    B2B_CONTACT_ANONYMIZED(ErrorCategory.BUSINESS_RULE, "This contact has been anonymized."),
+    /** 同一商机最多一份草稿报价。 */
+    B2B_QUOTE_DRAFT_EXISTS(ErrorCategory.CONFLICT, "There is already a draft quotation for this opportunity."),
+    /** 报价已发送，锁定。 */
+    B2B_QUOTE_LOCKED(
+            ErrorCategory.CONFLICT, "This quotation has been sent and can no longer be changed. Create a new version."),
+    /** 发送前缺内容，details.fields 为缺的字段。 */
+    B2B_QUOTE_INCOMPLETE(ErrorCategory.BUSINESS_RULE, "Complete the quotation before sending it.");
 
     private final ErrorCategory category;
     private final String message;

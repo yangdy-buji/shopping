@@ -1,5 +1,6 @@
 package com.yuanyuan.chat.infrastructure;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /** chat_session 的一行；写路径先 {@link ChatSessionRepository#lock} 取得，改完整行写回。 */
@@ -24,6 +25,7 @@ public class ChatSessionRow {
     public LocalDateTime lastBuyerAt;
     public LocalDateTime lastAgentAt;
     public LocalDateTime lastActivityAt;
+    public LocalDate activityOn;
     public LocalDateTime unansweredSince;
     public LocalDateTime waitDeadlineAt;
     public LocalDateTime autoHoldUntil;

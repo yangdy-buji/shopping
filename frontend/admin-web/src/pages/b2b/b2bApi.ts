@@ -52,11 +52,25 @@ export const LIMITS = {
   unpublishReason: 64,
 } as const;
 
-const base = "/api/admin/v1/b2b";
+export const base = "/api/admin/v1/b2b";
 const qs = (p: Record<string, string | number | undefined>) =>
   new URLSearchParams(Object.entries(p).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)])).toString();
-const post = <T>(path: string, body?: unknown, key?: string) => request<T>(path, { method: "POST", body, idempotencyKey: key ?? newIdempotencyKey() });
-const put = <T>(path: string, body?: unknown, key?: string) => request<T>(path, { method: "PUT", body, idempotencyKey: key ?? newIdempotencyKey() });
+export const post = <T>(path: string, body?: unknown, key?: string) => request<T>(path, { method: "POST", body, idempotencyKey: key ?? newIdempotencyKey() });
+export const put = <T>(path: string, body?: unknown, key?: string) => request<T>(path, { method: "PUT", body, idempotencyKey: key ?? newIdempotencyKey() });
+
+/** 内容指纹（cyrb53 + 长度）：只用来判断“内容变没变”，内存里不留提交内容原文（可能有客户联系方式）。 */
+export function fingerprint(s: string): string {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return `${s.length}-${(h2 >>> 0).toString(16)}${(h1 >>> 0).toString(16).padStart(8, "0")}`;
+}
 
 /**
  * 幂等键按“提交尝试”管理：同一操作（scope）同一内容重试时沿用同一个键（超时、5xx、断网后用户再点一次，不会重复生效）；
@@ -65,7 +79,7 @@ const put = <T>(path: string, body?: unknown, key?: string) => request<T>(path, 
 export function useAttempt() {
   const ref = useRef(new Map<string, { sig: string; key: string }>());
   return useCallback(async <T>(scope: string, payload: unknown, fn: (key: string) => Promise<T>): Promise<T> => {
-    const sig = JSON.stringify(payload ?? null);
+    const sig = fingerprint(JSON.stringify(payload ?? null));
     let cur = ref.current.get(scope);
     if (!cur || cur.sig !== sig) {
       cur = { sig, key: newIdempotencyKey() };
@@ -147,6 +161,11 @@ export function useB2bPerms() {
     canKb: hasPermission("b2b:kb", perms),
     canPublish: hasPermission("b2b:publish", perms),
     canPickProduct: hasPermission("product:offer|product:review", perms),
+    /** 商机主管：看全部、合并、重开、分派规则、匿名化（后者还须 canContact）。 */
+    isLead: hasPermission("b2b:opportunity-lead", perms),
+    /** 联系方式明文。 */
+    canContact: hasPermission("b2b:contact", perms),
+    staffId: data?.staffId,
   };
 }
 

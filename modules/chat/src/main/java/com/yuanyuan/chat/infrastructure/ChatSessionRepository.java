@@ -14,7 +14,7 @@ public class ChatSessionRepository {
     private static final String COLS =
             "id, biz_code, visitor_id, contact_id, status, language, page, listing_slug, list_slugs, agent_id, agent_name,"
                     + " last_seq, buyer_msg_count, last_buyer_seq, last_agent_seq, last_reply_seq, last_buyer_at, last_agent_at,"
-                    + " last_activity_at, unanswered_since, wait_deadline_at, auto_hold_until, unresolved_count, handoff_round, card_round,"
+                    + " last_activity_at, activity_on, unanswered_since, wait_deadline_at, auto_hold_until, unresolved_count, handoff_round, card_round,"
                     + " contact_submitted, opportunity_no, needs_followup, followup_reason, followup_at, followup_mail_due,"
                     + " followup_mailed_at, buyer_seen_at, buyer_seen_seq, offline_mail_seq, offline_mailed_at, closed_at,"
                     + " close_reason, reopen_until, anonymized_at, version, created_at, updated_at";
@@ -66,7 +66,7 @@ public class ChatSessionRepository {
                         "UPDATE chat_session SET visitor_id = ?, contact_id = ?, status = ?, page = ?, listing_slug = ?,"
                                 + " list_slugs = ?, agent_id = ?, agent_name = ?, last_seq = ?, buyer_msg_count = ?,"
                                 + " last_buyer_seq = ?, last_agent_seq = ?, last_reply_seq = ?, last_buyer_at = ?,"
-                                + " last_agent_at = ?, last_activity_at = ?, unanswered_since = ?, wait_deadline_at = ?,"
+                                + " last_agent_at = ?, last_activity_at = ?, activity_on = ?, unanswered_since = ?, wait_deadline_at = ?,"
                                 + " auto_hold_until = ?, unresolved_count = ?, handoff_round = ?, card_round = ?, contact_submitted = ?,"
                                 + " opportunity_no = ?, needs_followup = ?, followup_reason = ?, followup_at = ?,"
                                 + " followup_mail_due = ?, closed_at = ?, close_reason = ?, reopen_until = ?, anonymized_at = ?,"
@@ -88,6 +88,7 @@ public class ChatSessionRepository {
                         r.lastBuyerAt,
                         r.lastAgentAt,
                         r.lastActivityAt,
+                        r.activityOn,
                         r.unansweredSince,
                         r.waitDeadlineAt,
                         r.autoHoldUntil,
@@ -139,18 +140,28 @@ public class ChatSessionRepository {
                 .optional();
     }
 
-    /** 同一联系人的建会话串行（持有到事务结束）；行已存在时同样拿到行锁。 */
-    public void lockContact(long contactId, LocalDateTime now) {
-        jdbc.sql("INSERT INTO chat_contact_lock (contact_id, created_at) VALUES (?, ?)"
-                        + " ON DUPLICATE KEY UPDATE contact_id = contact_id")
-                .params(contactId, now)
-                .update();
+    /**
+     * 备好联系人的锁行（事务外、单独提交）。不在锁它的事务里插入：并发首插遇到回滚或删除会互相死锁。锁行建了就不删，只有内部联系人 id。
+     */
+    public void ensureContactLock(long contactId, LocalDateTime now) {
+        boolean exists = jdbc.sql("SELECT contact_id FROM chat_contact_lock WHERE contact_id = ?")
+                .param(contactId)
+                .query(Long.class)
+                .optional()
+                .isPresent();
+        if (!exists) {
+            jdbc.sql("INSERT IGNORE INTO chat_contact_lock (contact_id, created_at) VALUES (?, ?)")
+                    .params(contactId, now)
+                    .update();
+        }
     }
 
-    public void deleteContactLock(long contactId) {
-        jdbc.sql("DELETE FROM chat_contact_lock WHERE contact_id = ?")
+    /** 同一联系人的建会话、绑定与匿名化串行（持有到事务结束）；先 {@link #ensureContactLock}。 */
+    public void lockContact(long contactId) {
+        jdbc.sql("SELECT contact_id FROM chat_contact_lock WHERE contact_id = ? FOR UPDATE")
                 .param(contactId)
-                .update();
+                .query(Long.class)
+                .single();
     }
 
     public int bindVisitorSessions(long visitorId, long contactId, LocalDateTime now) {

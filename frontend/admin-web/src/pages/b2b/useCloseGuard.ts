@@ -1,5 +1,16 @@
 import { App } from "antd";
+import { useEffect } from "react";
 import { t } from "../../i18n";
+
+/** 有未保存输入时，刷新、关标签页由浏览器提醒。 */
+export function useUnloadGuard(dirty: boolean) {
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+}
 
 /** 抽屉关闭（右上角、遮罩、Esc 都走它）：有未保存输入时先确认，避免误关丢内容。 */
 export function useCloseGuard(dirty: boolean, onClose: () => void) {

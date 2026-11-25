@@ -19,6 +19,7 @@ import com.yuanyuan.common.BizException;
 import com.yuanyuan.common.DomainEvent;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.common.pii.PiiMasker;
+import com.yuanyuan.events.chat.ChatActivity;
 import com.yuanyuan.events.chat.ChatHandoffRequested;
 import com.yuanyuan.events.chat.ChatSessionClosed;
 import java.time.LocalDateTime;
@@ -144,7 +145,26 @@ class ChatWriter {
             }
             case SYSTEM -> {}
         }
+        if (sender != ChatSender.SYSTEM) {
+            activity(r, now);
+        }
         return m;
+    }
+
+    /** 已登录或已有商机的会话：每个 UTC 日的首次往来发一次事件（b2b 据此顺延留存）。 */
+    private void activity(ChatSessionRow r, LocalDateTime now) {
+        if ((r.contactId == null && r.opportunityNo == null)
+                || now.toLocalDate().equals(r.activityOn)) {
+            return;
+        }
+        r.activityOn = now.toLocalDate();
+        events.publishEvent(new ChatActivity(
+                DomainEvent.newEventId(),
+                Long.toString(r.id),
+                ChatTime.instant(now),
+                r.contactId,
+                r.opportunityNo,
+                ChatIdentity.CODE));
     }
 
     /** 按路由策略处理一件事；当前状态不允许抛 CHAT_CONFLICT。 */

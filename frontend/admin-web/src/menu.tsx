@@ -92,15 +92,18 @@ export const MENU: MenuNode[] = [
     ],
   },
   {
-    // B2B 贸易站步 1（目录与发布，B2B T7）：展示内容与类目 b2b:listing，知识库 b2b:listing 只读 / b2b:kb 可写，站点发布与回滚 b2b:publish
+    // B2B 贸易站步 2（商机）：业务员看自己负责的与未分派的，主管看全部；分派规则只给主管。
+    // 步 1（目录与发布，B2B T7）：展示内容与类目 b2b:listing，知识库 b2b:listing 只读 / b2b:kb 可写，站点发布与回滚 b2b:publish
     key: "b2b",
     label: t("B2B 贸易"),
     icon: <GlobalOutlined />,
     children: [
+      { key: "b2b-opportunities", label: t("商机"), path: "/b2b/opportunities", permission: "b2b:opportunity|b2b:opportunity-lead" },
       { key: "b2b-listings", label: t("展示商品"), path: "/b2b/listings", permission: "b2b:listing" },
       { key: "b2b-category", label: t("展示类目"), path: "/b2b/categories", permission: "b2b:listing" },
       { key: "b2b-kb", label: t("知识库"), path: "/b2b/kb", permission: "b2b:listing|b2b:kb" },
       { key: "b2b-publish", label: t("站点发布"), path: "/b2b/publish", permission: "b2b:publish" },
+      { key: "b2b-assign-rules", label: t("分派规则"), path: "/b2b/assign-rules", permission: "b2b:opportunity-lead" },
       // 步 3 在线聊天（B2B T12）
       { key: "chat-desk", label: t("在线接待"), path: "/chat/desk", permission: "chat:agent|chat:manage" },
       { key: "chat-settings", label: t("聊天设置"), path: "/chat/settings", permission: "chat:manage" },

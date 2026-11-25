@@ -942,6 +942,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/b2b/assign-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 分派规则（列出全部展示类目） */
+        get: operations["b2bAssignRules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/assign-rules/{categoryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 指定类目的负责人 */
+        put: operations["b2bSaveAssignRule"];
+        post?: never;
+        /** 删除类目的分派规则（回到轮转） */
+        delete: operations["b2bRemoveAssignRule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/assignable-staff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 可以当负责人的在职员工 */
+        get: operations["b2bAssignableStaff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/b2b/categories": {
         parameters: {
             query?: never;
@@ -988,6 +1040,23 @@ export interface paths {
         put?: never;
         /** 启用或停用 B2B 展示类目（停用时仍有已发布内容则拒绝） */
         post: operations["b2bSetCategoryEnabled"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/contacts/{contactId}/anonymize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 匿名化联系人（不可逆；须同时有 b2b:opportunity-lead 与 b2b:contact；理由必填，审计 b2b:contact:anonymize；可重跑） */
+        post: operations["b2bAnonymizeContact"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1230,6 +1299,298 @@ export interface paths {
         put?: never;
         /** 签发展示图预签名上传地址（浏览器直传，PUT 时带相同 Content-Type） */
         post: operations["b2bCreateImageUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/opportunities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 商机列表（业务员看自己负责的与未分派的，主管看全部；默认不含已被合并的） */
+        get: operations["b2bOpportunities"];
+        put?: never;
+        /** 手工建商机（来源 MANUAL，不发确认信；业务员建的归自己，主管可指定负责人；requestId 幂等） */
+        post: operations["b2bCreateOpportunity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/opportunities.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 导出商机 CSV（筛选与范围同列表，最多 10000 行；联系方式掩码，要明文用 POST /opportunities/export） */
+        get: operations["b2bOpportunitiesCsv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/opportunities/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 导出商机 CSV，含联系方式明文（须有 b2b:contact；理由必填，审计 b2b:contact:export；最多 10000 行） */
+        post: operations["b2bExportOpportunities"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/opportunities/{no}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 商机详情：需求、联系人（掩码）、时间线、报价、可用动作 */
+        get: operations["b2bOpportunity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/opportunities/{no}/attachments/{attachmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 下载询盘附件（先写审计再取；一律 attachment，不预览；内容未做病毒扫描） */
+        get: operations["b2bDownloadAttachment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/opportunities/{no}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 领取未分派的商机 */
+        post: operations["b2bClaimOpportunity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/opportunities/{no}/contact/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 查看联系方式明文（b2b:contact；理由必填，审计 b2b:contact:view） */
+        post: operations["b2bRevealContact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/opportunities/{no}/follow-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 设置或清除下次跟进时间 */
+        post: operations["b2bFollowUpOpportunity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/opportunities/{no}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 把 sourceNo 合并到这一条（主管） */
+        post: operations["b2bMergeOpportunity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/opportunities/{no}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 记备注（只内部可见） */
+        post: operations["b2bNoteOpportunity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/opportunities/{no}/quotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 这条商机（含并进来的）的报价，新版本在前 */
+        get: operations["b2bQuotes"];
+        put?: never;
+        /** 建报价草稿（同一商机最多一份草稿；新版本号自动加一） */
+        post: operations["b2bCreateQuote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/opportunities/{no}/quotes/{quoteNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 改报价草稿（整体替换，可换 contactId；version 乐观锁；已发送 409 B2B_QUOTE_LOCKED） */
+        put: operations["b2bUpdateQuote"];
+        post?: never;
+        /** 删报价草稿（只删草稿；version 乐观锁；已发送 409 B2B_QUOTE_LOCKED） */
+        delete: operations["b2bDeleteQuote"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/opportunities/{no}/quotes/{quoteNo}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 报价单 PDF（草稿带“草稿”字样，发送后即买家看到的那份） */
+        get: operations["b2bQuotePdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/opportunities/{no}/quotes/{quoteNo}/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 发送给买家并锁定（商机在“已报价”之前的置“已报价”；缺内容 422 B2B_QUOTE_INCOMPLETE，details.fields） */
+        post: operations["b2bSendQuote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/opportunities/{no}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 重开已关闭的商机到跟进中（主管） */
+        post: operations["b2bReopenOpportunity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/opportunities/{no}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 改状态（可跳级；LOST / INVALID 必填原因） */
+        post: operations["b2bOpportunityStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/b2b/opportunities/{no}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 转交给在职且有商机权限的员工（新负责人收邮件） */
+        post: operations["b2bTransferOpportunity"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10167,6 +10528,36 @@ export interface components {
             targetId?: string;
             targetType?: string;
         };
+        B2bAnonymizeRequest: {
+            reason: string;
+        };
+        B2bAnonymized: {
+            alreadyAnonymized?: boolean;
+            /** Format: int32 */
+            attachments?: number;
+            contactId?: string;
+            /** Format: int32 */
+            filesPending?: number;
+            /** Format: int32 */
+            inquiries?: number;
+            /** Format: int32 */
+            opportunities?: number;
+        };
+        B2bAssignRule: {
+            categoryEnabled?: boolean;
+            categoryId?: string;
+            categoryName?: components["schemas"]["B2bBilingual"];
+            staff?: components["schemas"]["B2bStaff"];
+            staffActive?: boolean;
+        };
+        B2bAssignRuleSaveRequest: {
+            staffId: string;
+        };
+        B2bAssignableStaff: {
+            id?: string;
+            lead?: boolean;
+            name?: string;
+        };
         B2bBilingual: {
             en?: string;
             zh?: string;
@@ -10208,6 +10599,45 @@ export interface components {
             sort?: number;
             /** Format: int32 */
             version?: number;
+        };
+        B2bContactCard: {
+            anonymized?: boolean;
+            company?: string;
+            contactId?: string;
+            email?: string;
+            language?: string;
+            market?: string;
+            name?: string;
+            phone?: string;
+            primary?: boolean;
+            verified?: boolean;
+        };
+        B2bContactReveal: {
+            company?: string;
+            contactId?: string;
+            diffs?: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
+            email?: string;
+            name?: string;
+            phone?: string;
+        };
+        B2bDuplicate: {
+            company?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            opportunityNo?: string;
+            sameContact?: boolean;
+            /** @enum {string} */
+            status?: "NEW" | "FOLLOWING" | "QUOTED" | "SAMPLING" | "NEGOTIATING" | "WON" | "LOST" | "INVALID";
+        };
+        B2bFollowUpRequest: {
+            /** Format: date-time */
+            nextFollowAt?: string;
+            /** Format: int32 */
+            version: number;
         };
         B2bImportCategory: {
             cover?: components["schemas"]["B2bImportImage"];
@@ -10302,6 +10732,41 @@ export interface components {
             packZh?: string[];
             termsEn?: string[];
             termsZh?: string[];
+        };
+        B2bInquiryCard: {
+            attachments?: components["schemas"]["B2bInquiryFile"][];
+            chatSessionId?: string;
+            contactId?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            diffFields?: string[];
+            inquiryNo?: string;
+            items?: components["schemas"]["B2bInquiryItem"][];
+            language?: string;
+            market?: string;
+            message?: string;
+            productNote?: string;
+            quantityNote?: string;
+            signedIn?: boolean;
+            /** @enum {string} */
+            source?: "FORM" | "CHAT" | "MANUAL";
+            sourcePage?: string;
+            /** @enum {string} */
+            type?: "WHOLESALE" | "CUSTOM_OEM" | "RETAIL_CHANNEL" | "DISTRIBUTION" | "SUPPLIER_BRAND" | "OTHER";
+            utm?: {
+                [key: string]: string;
+            };
+        };
+        B2bInquiryFile: {
+            attachmentId?: string;
+            fileName?: string;
+            /** Format: int64 */
+            size?: number;
+        };
+        B2bInquiryItem: {
+            refNo?: string;
+            slug?: string;
+            title?: components["schemas"]["B2bBilingual"];
         };
         B2bKbArticle: {
             /** @enum {string} */
@@ -10429,6 +10894,126 @@ export interface components {
             objectKey?: string;
             url?: string;
         };
+        B2bMergeRequest: {
+            sourceNo: string;
+            /** Format: int32 */
+            version: number;
+        };
+        B2bMoney: {
+            amount?: string;
+            currency?: string;
+        };
+        B2bNoteRequest: {
+            text: string;
+        };
+        B2bOpportunityAck: {
+            opportunityNo?: string;
+        };
+        B2bOpportunityCreateRequest: {
+            company: string;
+            contactName: string;
+            email: string;
+            language: string;
+            listingSlugs?: string[];
+            market: string;
+            message?: string;
+            ownerId?: string;
+            phone?: string;
+            productNote?: string;
+            quantityNote?: string;
+            requestId: string;
+            /** @enum {string} */
+            type: "WHOLESALE" | "CUSTOM_OEM" | "RETAIL_CHANNEL" | "DISTRIBUTION" | "SUPPLIER_BRAND" | "OTHER";
+        };
+        B2bOpportunityCreated: {
+            inquiryNo?: string;
+            opportunityNo?: string;
+        };
+        B2bOpportunityDetail: {
+            actions?: ("ADVANCE" | "LOSE" | "INVALIDATE" | "REOPEN" | "NOTE" | "SCHEDULE_FOLLOW_UP" | "TRANSFER" | "QUOTE" | "MERGE" | "CLAIM")[];
+            categoryId?: string;
+            chatSessionId?: string;
+            closeReason?: string;
+            /** Format: date-time */
+            closedAt?: string;
+            company?: string;
+            contacts?: components["schemas"]["B2bContactCard"][];
+            /** Format: date-time */
+            createdAt?: string;
+            duplicates?: components["schemas"]["B2bDuplicate"][];
+            /** Format: date-time */
+            firstFollowedAt?: string;
+            followDue?: boolean;
+            inquiries?: components["schemas"]["B2bInquiryCard"][];
+            /** Format: date-time */
+            lastActivityAt?: string;
+            market?: string;
+            mergedFrom?: string[];
+            mergedInto?: string;
+            /** Format: date-time */
+            nextFollowAt?: string;
+            opportunityNo?: string;
+            owner?: components["schemas"]["B2bStaff"];
+            /** @enum {string} */
+            queue?: "SALES" | "OTHER";
+            quotes?: components["schemas"]["B2bQuote"][];
+            /** @enum {string} */
+            source?: "FORM" | "CHAT" | "MANUAL";
+            /** @enum {string} */
+            status?: "NEW" | "FOLLOWING" | "QUOTED" | "SAMPLING" | "NEGOTIATING" | "WON" | "LOST" | "INVALID";
+            targets?: ("NEW" | "FOLLOWING" | "QUOTED" | "SAMPLING" | "NEGOTIATING" | "WON" | "LOST" | "INVALID")[];
+            timeline?: components["schemas"]["B2bTimelineItem"][];
+            /** @enum {string} */
+            type?: "WHOLESALE" | "CUSTOM_OEM" | "RETAIL_CHANNEL" | "DISTRIBUTION" | "SUPPLIER_BRAND" | "OTHER";
+            /** Format: int32 */
+            version?: number;
+        };
+        B2bOpportunityExportRequest: {
+            categoryId?: string;
+            followDue?: boolean;
+            includeMerged?: boolean;
+            keyword?: string;
+            market?: string;
+            mine?: boolean;
+            ownerId?: string;
+            /** @enum {string} */
+            queue?: "SALES" | "OTHER";
+            reason: string;
+            /** @enum {string} */
+            source?: "FORM" | "CHAT" | "MANUAL";
+            statuses?: ("NEW" | "FOLLOWING" | "QUOTED" | "SAMPLING" | "NEGOTIATING" | "WON" | "LOST" | "INVALID")[];
+            /** @enum {string} */
+            type?: "WHOLESALE" | "CUSTOM_OEM" | "RETAIL_CHANNEL" | "DISTRIBUTION" | "SUPPLIER_BRAND" | "OTHER";
+            unassigned?: boolean;
+        };
+        B2bOpportunityItem: {
+            categoryId?: string;
+            company?: string;
+            contactName?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            firstFollowOverdue?: boolean;
+            followDue?: boolean;
+            itemTitles?: components["schemas"]["B2bBilingual"][];
+            /** Format: date-time */
+            lastActivityAt?: string;
+            market?: string;
+            mergedInto?: string;
+            /** Format: date-time */
+            nextFollowAt?: string;
+            opportunityNo?: string;
+            owner?: components["schemas"]["B2bStaff"];
+            /** @enum {string} */
+            queue?: "SALES" | "OTHER";
+            /** @enum {string} */
+            source?: "FORM" | "CHAT" | "MANUAL";
+            /** @enum {string} */
+            status?: "NEW" | "FOLLOWING" | "QUOTED" | "SAMPLING" | "NEGOTIATING" | "WON" | "LOST" | "INVALID";
+            /** @enum {string} */
+            type?: "WHOLESALE" | "CUSTOM_OEM" | "RETAIL_CHANNEL" | "DISTRIBUTION" | "SUPPLIER_BRAND" | "OTHER";
+            /** Format: int32 */
+            version?: number;
+        };
         B2bPublishRequested: {
             runId?: string;
         };
@@ -10464,9 +11049,74 @@ export interface components {
             rolledBack?: boolean;
             rolledBackHashUnknown?: boolean;
         };
+        B2bQuote: {
+            contactId?: string;
+            editable?: boolean;
+            language?: string;
+            leadTime?: string;
+            lines?: components["schemas"]["B2bQuoteLine"][];
+            opportunityNo?: string;
+            paymentTerms?: string;
+            quoteNo?: string;
+            remark?: string;
+            sent?: boolean;
+            /** Format: date-time */
+            sentAt?: string;
+            total?: components["schemas"]["B2bMoney"];
+            tradeTerms?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+            /** Format: date */
+            validUntil?: string;
+            /** Format: int32 */
+            version?: number;
+            /** Format: int32 */
+            versionNo?: number;
+        };
+        B2bQuoteLine: {
+            lineTotal?: components["schemas"]["B2bMoney"];
+            listingId?: string;
+            /** Format: int64 */
+            quantity?: number;
+            refNo?: string;
+            title?: string;
+            unit?: string;
+            unitPrice?: string;
+        };
+        B2bQuoteLineInput: {
+            listingId?: string;
+            /** Format: int64 */
+            quantity: number;
+            refNo?: string;
+            title: string;
+            unit?: string;
+            unitPrice: string;
+        };
+        B2bQuoteSaveRequest: {
+            contactId?: string;
+            currency: string;
+            leadTime?: string;
+            lines: components["schemas"]["B2bQuoteLineInput"][];
+            paymentTerms?: string;
+            remark?: string;
+            tradeTerms?: string;
+            /** Format: date */
+            validUntil?: string;
+            /** Format: int32 */
+            version?: number;
+        };
         B2bReason: {
             key?: string;
             text?: string;
+        };
+        B2bReopenRequest: {
+            reason?: string;
+            /** Format: int32 */
+            version: number;
+        };
+        B2bRevealRequest: {
+            contactId?: string;
+            reason: string;
         };
         B2bRollbackRequest: {
             catalogVersion: string;
@@ -10475,11 +11125,51 @@ export interface components {
             name: components["schemas"]["B2bBilingual"];
             value: components["schemas"]["B2bBilingual"];
         };
+        B2bStaff: {
+            id?: string;
+            name?: string;
+        };
+        B2bStatusRequest: {
+            reason?: string;
+            /** @enum {string} */
+            status: "NEW" | "FOLLOWING" | "QUOTED" | "SAMPLING" | "NEGOTIATING" | "WON" | "LOST" | "INVALID";
+            /** Format: int32 */
+            version: number;
+        };
+        B2bTimelineItem: {
+            actor?: components["schemas"]["B2bStaff"];
+            actorType?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** @enum {string} */
+            fromStatus?: "NEW" | "FOLLOWING" | "QUOTED" | "SAMPLING" | "NEGOTIATING" | "WON" | "LOST" | "INVALID";
+            id?: string;
+            meta?: {
+                [key: string]: string;
+            };
+            note?: string;
+            originOpportunityNo?: string;
+            refId?: string;
+            target?: components["schemas"]["B2bStaff"];
+            /** @enum {string} */
+            toStatus?: "NEW" | "FOLLOWING" | "QUOTED" | "SAMPLING" | "NEGOTIATING" | "WON" | "LOST" | "INVALID";
+            type?: string;
+        };
+        B2bTransferRequest: {
+            note?: string;
+            staffId: string;
+            /** Format: int32 */
+            version: number;
+        };
         B2bUploadRequest: {
             contentType: string;
             fileName: string;
             /** Format: int64 */
             sizeBytes?: number;
+        };
+        B2bVersionRequest: {
+            /** Format: int32 */
+            version: number;
         };
         BalanceJson: {
             accountCode?: string;
@@ -13253,6 +13943,15 @@ export interface components {
         };
         PageResultB2bListing: {
             items?: components["schemas"]["B2bListing"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        PageResultB2bOpportunityItem: {
+            items?: components["schemas"]["B2bOpportunityItem"][];
             /** Format: int32 */
             page?: number;
             /** Format: int32 */
@@ -18711,6 +19410,94 @@ export interface operations {
             };
         };
     };
+    b2bAssignRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bAssignRule"][];
+                };
+            };
+        };
+    };
+    b2bSaveAssignRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bAssignRuleSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bAssignRule"];
+                };
+            };
+        };
+    };
+    b2bRemoveAssignRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    b2bAssignableStaff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bAssignableStaff"][];
+                };
+            };
+        };
+    };
     b2bCategories: {
         parameters: {
             query?: never;
@@ -18809,6 +19596,32 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["B2bCategory"];
+                };
+            };
+        };
+    };
+    b2bAnonymizeContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contactId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bAnonymizeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bAnonymized"];
                 };
             };
         };
@@ -19269,6 +20082,546 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["UploadTicket"];
+                };
+            };
+        };
+    };
+    b2bOpportunities: {
+        parameters: {
+            query?: {
+                statuses?: ("NEW" | "FOLLOWING" | "QUOTED" | "SAMPLING" | "NEGOTIATING" | "WON" | "LOST" | "INVALID")[];
+                queue?: "SALES" | "OTHER";
+                ownerId?: string;
+                mine?: boolean;
+                unassigned?: boolean;
+                categoryId?: string;
+                market?: string;
+                source?: "FORM" | "CHAT" | "MANUAL";
+                type?: "WHOLESALE" | "CUSTOM_OEM" | "RETAIL_CHANNEL" | "DISTRIBUTION" | "SUPPLIER_BRAND" | "OTHER";
+                followDue?: boolean;
+                keyword?: string;
+                includeMerged?: boolean;
+                page?: number;
+                /** @description Page size, at most 100; larger values are truncated to 100. */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResultB2bOpportunityItem"];
+                };
+            };
+        };
+    };
+    b2bCreateOpportunity: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bOpportunityCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bOpportunityCreated"];
+                };
+            };
+        };
+    };
+    b2bOpportunitiesCsv: {
+        parameters: {
+            query?: {
+                statuses?: ("NEW" | "FOLLOWING" | "QUOTED" | "SAMPLING" | "NEGOTIATING" | "WON" | "LOST" | "INVALID")[];
+                queue?: "SALES" | "OTHER";
+                ownerId?: string;
+                mine?: boolean;
+                unassigned?: boolean;
+                categoryId?: string;
+                market?: string;
+                source?: "FORM" | "CHAT" | "MANUAL";
+                type?: "WHOLESALE" | "CUSTOM_OEM" | "RETAIL_CHANNEL" | "DISTRIBUTION" | "SUPPLIER_BRAND" | "OTHER";
+                followDue?: boolean;
+                keyword?: string;
+                includeMerged?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+        };
+    };
+    b2bExportOpportunities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bOpportunityExportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+        };
+    };
+    b2bOpportunity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                no: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bOpportunityDetail"];
+                };
+            };
+        };
+    };
+    b2bDownloadAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                no: string;
+                attachmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+        };
+    };
+    b2bClaimOpportunity: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                no: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bOpportunityAck"];
+                };
+            };
+        };
+    };
+    b2bRevealContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                no: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bRevealRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bContactReveal"];
+                };
+            };
+        };
+    };
+    b2bFollowUpOpportunity: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                no: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bFollowUpRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bOpportunityAck"];
+                };
+            };
+        };
+    };
+    b2bMergeOpportunity: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                no: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bMergeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bOpportunityAck"];
+                };
+            };
+        };
+    };
+    b2bNoteOpportunity: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                no: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bNoteRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bOpportunityAck"];
+                };
+            };
+        };
+    };
+    b2bQuotes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                no: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bQuote"][];
+                };
+            };
+        };
+    };
+    b2bCreateQuote: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                no: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bQuoteSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bQuote"];
+                };
+            };
+        };
+    };
+    b2bUpdateQuote: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                no: string;
+                quoteNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bQuoteSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bQuote"];
+                };
+            };
+        };
+    };
+    b2bDeleteQuote: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                no: string;
+                quoteNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    b2bQuotePdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                no: string;
+                quoteNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+        };
+    };
+    b2bSendQuote: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                no: string;
+                quoteNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bQuote"];
+                };
+            };
+        };
+    };
+    b2bReopenOpportunity: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                no: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bReopenRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bOpportunityAck"];
+                };
+            };
+        };
+    };
+    b2bOpportunityStatus: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                no: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bOpportunityAck"];
+                };
+            };
+        };
+    };
+    b2bTransferOpportunity: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                no: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["B2bTransferRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["B2bOpportunityAck"];
                 };
             };
         };

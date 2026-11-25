@@ -3,7 +3,7 @@
 > B2B 步 1（目录与发布）新建。规格以设计文档为准：`docs/design/01-总纲/22-B2B 贸易站（VoyageSeek）.md` §4.1–4.2；实施计划见 `docs/plans/` 下的 B2B 步 1 计划。
 
 ## 职责
-展示类目、商品展示内容（款级双语内容、展示图、旧路径跳转）、知识库（步 2、3）、站点快照发布（去抖、构建、上线确认、回滚）。业务身份固定 `self.voyageseek.2b`，不调用 `BizIdentityApi.resolve`（它只会返回 2c）。
+展示类目、商品展示内容（款级双语内容、展示图、旧路径跳转）、知识库（步 2、3）、站点快照发布（去抖、构建、上线确认、回滚）；采购商、询盘、附件、商机（步 2，§5）。业务身份固定 `self.voyageseek.2b`，不调用 `BizIdentityApi.resolve`（它只会返回 2c）。
 
 ## 包结构
 - `api`：`B2bError`（B2B_ 前缀，中英文提示在 common-core i18n 资源）、`Bilingual`（`{en, zh}`，`complete()` 两边非空）
@@ -12,6 +12,8 @@
 
 - 站点发布：`api.SitePublishApi`（请求、回滚、状态、记录）；`domain`：`SnapshotModel`（字段顺序即 JSON 顺序）、`SnapshotRules`（schema 管不到的规则）、`SiteImages`、`SiteStorage`（站点桶端口）、`PublishFailure`；`application`：`SnapshotReader`（一个 REPEATABLE READ 只读事务读完）、`SnapshotBuilder`（纯计算）、`SnapshotJson`（规范化 JSON 与哈希）、`SnapshotValidator`、`SitePublisher`（worker 一轮）、`SiteLiveChecker`、`SitePublishService`、两个任务；`infrastructure`：`R2SiteStorage`、`SiteBuildInfoClient`、`PublishRunRepository`
 - 初始导入（b2b-#8、#9）：`api.ListingImportApi`（`importCatalog`、`knownImages`）、`application.CatalogImporter`（每个商品 / 类目 / 文章各自一个事务，预演只读）、`infrastructure.ImportItemRepository`（表 `b2b_import_item`）；入口 web-admin `B2bImportController`（`/api/admin/v1/b2b/import`），脚本 `scripts/b2b/import_site_catalog.py`，运行说明 `docs/runbook/b2b-import.md`。重跑与“后台人工改过”用内容哈希判定，不用版本号（发布也会升版本）；内容没变不写库、不升版本、不标待发布；slug 更新时沿用库里的；只写草稿；输入里的价格、库存、供应商、货源链接不读取。
+
+- 采购商与询盘（步 2 T5，b2b-#28）：`api.B2bGuardApi`（人机验证与风控）、`InquiryApi`（提交 = 公司 + 联系人 + 询盘 + 附件引用 + 商机一个事务；采购商查自己的）、`ContactAuthApi`（邮件链接）、`ContactApi`（本人资料、会话是否还有效）、`AttachmentApi`；`domain`：`OpportunityActionPolicy`（状态迁移与可用动作的唯一判定，展示与执行共用）、`CompanyDedup`、`FreeMailDomains`、`AttachmentSniffer` + `OfficeZip`、`AttachmentNames`、`B2bIdentity`；`application`：`InquiryService`、`OpportunityAssigner`、`StaffDirectory`、`ContactTokens`、`LoginLinkSender`、`InquiryMailListener` / `OpportunityMailListener`、`AttachmentService` + `AttachmentPurgeJob`、`B2bSecrets`（加解密与 HMAC）、`B2bFields`（清洗与长度）
 
 ## 关键规则
 - 价格、库存、供应商、货源链接不得出现在 `b2b_listing`、快照与站点仓库的任何内容里。
@@ -49,13 +51,31 @@
 - 功能开关 `b2b.site-publish` 默认关；sys_config：`b2b.publish.debounce-seconds`（300）、`b2b.publish.live-timeout-seconds`（900）、`b2b.listing.blocked-terms`（换行分隔的违禁词）。
 - 权限：`b2b:listing`、`b2b:publish`（敏感）、`b2b:kb`；预置角色 32「B2B 业务员」（listing）、33「B2B 主管」（listing、publish、kb）；审计前缀 `b2b:` 留存 1 年。
 - 步 2 起：`b2b:opportunity`、`b2b:opportunity-lead`（敏感）、`b2b:contact`（敏感）；角色 32 追加 opportunity、contact、`chat:agent`，33 追加全部（V202612229461）。开关 `b2b.inquiry`、`b2b.account` 默认关，参数在 V202612229460。站点接口在 web-b2b。
+- 联系方式与访客写的文字只以 `SecretCipher` 密文落库；索引用 `B2bSecrets` 的 HMAC（按用途加前缀）。事件、日志、时间线 meta、内部邮件都不带；发信地址只在发信的监听器 / 后台线程里解密。
+- `InquiryService.submit` 自己开新事务，并发靠唯一键（request_id、email_hash、dedup_key、chat_session_id）：`DuplicateKeyException` 整个事务回滚重来，不要在外层事务里调。加锁顺序（全模块）：公司（按 id 升序）→ 联系人 → 令牌 / 同会话的商机 → 附件 → 轮转锁行（`b2b_sales_rotation` 的 staff_id = 0，最后）。员工名单在事务外先读。
+- 已有联系人（含未验证）的资料不被表单覆盖，差异密文记在 `b2b_inquiry.contact_diff_cipher`；确认信只发到登记的邮箱，正文只有询盘号、目录标题与链接，不放提交者写的文字。
+- 发信上限：确认信同一联系人 24 小时 5 封（`ContactTokens.CONFIRMS_PER_DAY`，按令牌数；令牌由询盘号推出，补投不多签）、内部新商机信与升 SALES 通知合计 10 封，超过只在时间线记 EMAIL skipped。
+- `requestLink` 同步部分不查库（防枚举），后台是自己的有界线程池，满了丢弃；令牌原文只在邮件里，不进事件、日志。登录链接用 `sendNow`，确认信与员工信用 `sendForEvent`，都带业务身份；采购商的带 `b2b.reply-to`。
+- 附件：先写对象再落库、落库失败删对象；清理先认领（`purge_at`，认领后不能再引用）再删对象再删行。对象键前缀 `b2b/attachment/` 不在 `ObjectStorage.PUBLIC_PREFIXES`，只能经 `AttachmentApi.read` 取。
+- 买家看报价经 `api.BuyerQuoteApi`（T6 定义，T7 实现；web-b2b 可选注入）：只有 SENT、发给本人的。
+- 报价按 `b2b_quote.contact_id` 可见：同一会话并入的商机可能有两个邮箱的询盘。合并商机时要把询盘的 `opportunity_id` 一起改指保留的一条。
+- 后台商机（步 2 T7，b2b-#30）：`api.OpportunityAdminApi`、`QuoteAdminApi`、`BuyerQuoteApi`、`AssignRuleApi`、`ContactPrivacyApi`，查看人 `B2bViewer`。可见范围与动作只在 `OpportunityAccess` + `OpportunityActionPolicy`（归属 `Ownership`）判，列表 SQL 条件与它一致；写方法 `MANDATORY` 事务、先锁商机行再判版本；`createManual` 自己开新事务。
+- 加锁顺序：公司 → 联系人 → 原商机 → 保留商机 → 报价。合并先锁两条涉及的全部联系人，与匿名化、提交询盘串行。死锁在合并与匿名化里转成 `B2B_CONFLICT`。
+- 负责人（可见范围、列表、导出）一律按保留的一条算（`OpportunityAdminRepository.OWNER`），不要直接用被合并那条的 `owner_id`。
+- `merged_into` 永远直接指向最后保留的一条（再合并时改指）；报价不跟着改 `opportunity_id`（草稿除外），查报价按“整组”（`COALESCE(merged_into, id)`）。
+- 报价金额只在 `QuoteMath` 算；发送后锁定；PDF 由 `QuotePdfRenderer` 当场生成，字体 `resources/fonts/`（`scripts/b2b/make_quote_font.py` 再生成），字体对象不能跨文档复用，渲染不占数据库连接。
+- 匿名化 `ContactAnonymizer`：库里清干净（事务）→ 删附件对象（事务外）。新增存联系人或访客文字的列要在 `ContactPrivacyRepository` 里清，`B2bOpportunityIntegrationTest#anonymizingLeavesNoPersonalDataAnywhere` 扫全表守着。已引用附件 `purge_at` 非空 = 已匿名化、读不到。
+- 任务 `b2b.follow-remind`（每 10 分钟，先发后记，requestId 按“商机 + 这次到期”）、`b2b.retention`（每天）。
+- 员工按本地角色判定（PASSPORT 模式下本地角色表冻结，同 agent 经营日报）。
 - 商品标签 `plat.b2b`（ext_definition，targets PRODUCT，买家不可见）。AI 绑定在 `biz.identities."[2b]"`（provider claude、connection anthropic-main）。
 
 - AI 翻译草稿（T8）：`ListingAdminApi.translate` → `application.ListingTranslator`（角色 editor、技能 b2b.listing.translate、LIGHT、提示词 `prompts/b2b-listing-translate/v1.md`，迁移 V202612229446 登记哈希；改正文要升版本并新迁移）。不开事务、不写库，只回草稿；输出由代码核对（字段、列表与规格行数同源、长度同保存校验 `api.ListingTextLimits`、无标记、多数字段不是目标语言即作废）；数字对不上与个别字段语言可疑不作废草稿，记进 `TranslateDraft.numberWarnings` / `languageWarnings`（字段键如 `title`、`specs.0.value`），页面提示“请核对数字 / 译文语言”。不合规或 AI 关闭 / 超预算 / 出错 → `B2B_AI_UNAVAILABLE`。变量只有源文字（`<source>`，尖括号转义）与语言名。评测样例 `src/test/resources/evals/b2b-listing-translate/`（`ListingTranslatorEvalTest`）。claude-mock 对该提示词有可预测应答。
 - 发布判定的内容红线：开关 `agent.content-guard`（默认关）打开时 `ListingService.guardHits` 另调 `ContentGuardApi`（纯规则），原因 key `B2B_LISTING_NOT_PUBLISHABLE.contentGuard`。
 
 ## 依赖的模块
-`allowedDependencies = {"config :: api", "product :: api", "agent :: api", "channel-open :: api"}`（agent：AI 翻译与内容红线；叶子类目判断、建款与产品、打标签、产品状态；`SiteDeployApi` 触发站点构建；当前只列代码实际用到的，后续任务加入 user、agent）。订阅 `events.product.ProductChanged`（消费者 `b2b.product-block`，只处理 BLOCKED）。调用方：web-b2b `/api/b2b/v1/**`（现只用 `B2bError`）、web-admin `/api/admin/v1/b2b/**`（随后续任务加入）。
+`allowedDependencies = {"config :: api", "product :: api", "agent :: api", "channel-open :: api", "user :: api", "notification :: api"}`（user：员工与风控；notification：发信；agent：AI 翻译与内容红线；叶子类目判断、建款与产品、打标签、产品状态；`SiteDeployApi` 触发站点构建；当前只列代码实际用到的）。订阅 `events.product.ProductChanged`（消费者 `b2b.product-block`，只处理 BLOCKED）。调用方：web-b2b `/api/b2b/v1/**`（现只用 `B2bError`）、web-admin `/api/admin/v1/b2b/**`（随后续任务加入）。
 
 ## 归属的表
 `db/table-owners.yml`（module: b2b）：b2b_category、b2b_category_rel、b2b_listing、b2b_listing_product、b2b_listing_media、b2b_redirect、b2b_kb_article、b2b_kb_version、b2b_publish_run、b2b_publish_run_product、b2b_import_item（V202612229445，导入记录）、b2b_publish_request（V202612229430；`b2b_listing.request_id` 在 V202612229435；发布记录的 `snapshot_version`、`request_generation` 与 `b2b_publish_request.generation` 在 V202612229442；复审的列与 b2b_publish_run_product 在 V202612229443，参数说明在 config 的 V202612229444）。身份、开关、参数与标签在 config 的 V202612229431；角色在 user 的 V202612229432。
+步 2（V202612229463）：b2b_company、b2b_contact、b2b_contact_token、b2b_inquiry、b2b_inquiry_item、b2b_attachment、b2b_opportunity、b2b_opportunity_event、b2b_assign_rule、b2b_sales_rotation、b2b_quote、b2b_quote_line。T7 的 V202612229466 放宽单价到 4 位小数、加 `buyer_company`；模板 B2B_STAFF_ASSIGNED 在 notification 的 V202612229468。个人数据清单在 user 的 V202612229464，`b2b.reply-to` 在 config 的 V202612229465。
+- 聊天（步 3 接线，b2b-#32）：`ChatContacts` 实现 `chat.api.ChatContactDirectory`；`ChatEventListener` 订阅 `events.chat`（`ChatActivity` 顺延联系人与商机的最后往来，`ChatHandoffRequested` / `ChatSessionClosed` 有商机的记时间线 `CHAT`，无正文）；匿名化发 `ContactAnonymized` 带本人询盘与商机关联的会话号，聊天据此清会话。依赖 `chat :: api`。

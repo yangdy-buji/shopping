@@ -38,6 +38,26 @@
       <groupId>com.yuanyuan</groupId>
       <artifactId>agent</artifactId>
     </dependency>
+    <!-- user :: api：员工（分派、收件人）与风控（人机验证、频率） -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>user</artifactId>
+    </dependency>
+    <!-- notification :: api：询盘确认、登录链接、新商机邮件 -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>notification</artifactId>
+    </dependency>
+    <!-- 报价单 PDF（嵌入 fonts/ 下的 Noto Sans SC 子集） -->
+    <dependency>
+      <groupId>org.apache.pdfbox</groupId>
+      <artifactId>pdfbox</artifactId>
+    </dependency>
+    <!-- chat :: api：实现联系人目录端口 -->
+    <dependency>
+      <groupId>com.yuanyuan</groupId>
+      <artifactId>chat</artifactId>
+    </dependency>
     <dependency>
       <groupId>net.javacrumbs.shedlock</groupId>
       <artifactId>shedlock-spring</artifactId>
