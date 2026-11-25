@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""B2B 贸易站演示与验收脚本（子命令：step2；步 3、步 4 以后各加一个子命令，见文件末尾的 COMMANDS）。只用标准库。
+"""B2B 贸易站演示与验收脚本（子命令：step2、step3；步 4 以后加一个子命令，见文件末尾的 COMMANDS）。只用标准库。
 
 step2（询盘、账户、商机、报价）：
   脚本像浏览器一样走站点同源接口（SITE，wrangler pages dev 起的站点，经 Function 转发到 dev 后端）：带 Cookie 与 XSRF，
@@ -24,6 +24,16 @@ step2（询盘、账户、商机、报价）：
   14 csv_export    CSV 导出只有掩码；明文导出须理由并留痕
   15 anonymize     主管匿名化联系人：买家会话立即失效、后台查不到明文、再次匿名化幂等、业务员无权
   16 backend_down  停转发容器（不是 shop 容器）→ 站点 /api 回 502 / 503 / 504 JSON；恢复后正常（邮件兜底在浏览器走查看）
+
+step3（人工聊天；chat.ai 保持关，AI 在步 4）：
+   同样经站点同源接口。模拟访客用文档保留网段 203.0.113.x 作来源 IP（带 CF-Connecting-IP 经站点 Function；ip_probe 判定站点没转时改走
+   转发容器 127.0.0.1:18080，带边缘密钥与 X-Edge-Client-IP，密钥只在进程内）。坐席是临时演示员工（后台线程每 30 秒心跳），结束时下线并停用。
+   preflight / flags（chat.enabled、b2b.inquiry、b2b.account 打开，结束恢复；chat.ai 必须是关的）/ config / ip_probe / staff / hours（接待时间）/
+   message_only（无坐席 → MESSAGE_ONLY，员工待办与邮件）/ contact_card（卡片 → 商机，待跟进清除）/ login_bind（登录绑定、登出、旧凭证）/
+   inquiry_join（表单询盘并入同会话商机、商机详情看原始对话、CHAT 时间线、非负责人 404）/ agents_online / live（排队 → 接起 → 双向 SSE 收发与延迟、
+   clientMessageId 重放）/ resume（after、Last-Event-ID、轮询三种续传，两侧）/ transfer_end_reopen / wait_timeout（等 chat.route.wait-seconds）/
+   takeover / authz（别的访客与无凭证 404、别的坐席看原文写审计）/ anonymize（原文清空）/ forget。
+   此刻若有别人在线（真实坐席），无坐席与排队路由的用例记 SKIPPED。用法：python3 -u scripts/b2b/b2b_flows.py step3 --report docs/demos/b2b-step3/run-1
 
 环境（也可用同名选项）：
   B2B_SITE     站点，缺省 http://localhost:8788
@@ -200,14 +210,170 @@ def multipart(fields: dict, files: list) -> tuple[str, bytes]:
     return f"multipart/form-data; boundary={boundary}", out.getvalue()
 
 
+class SseParser:
+    """按 SSE 文本协议逐行喂入，凑齐一个事件（空行结束）就返回 dict：{id, event, data}。注释行（: 开头）忽略。"""
+
+    def __init__(self):
+        self._reset()
+
+    def _reset(self):
+        self.id, self.event, self.data = None, "message", []
+
+    def feed(self, line: str) -> dict | None:
+        line = line.rstrip("\r\n")
+        if line == "":
+            if not self.data and self.id is None and self.event == "message":
+                return None
+            ev = {"id": self.id, "event": self.event, "data": "\n".join(self.data)}
+            self._reset()
+            return ev
+        if line.startswith(":"):
+            return None
+        name, _, value = line.partition(":")
+        value = value[1:] if value.startswith(" ") else value
+        if name == "id":
+            self.id = value
+        elif name == "event":
+            self.event = value
+        elif name == "data":
+            self.data.append(value)
+        return None
+
+
+class SseReader:
+    """后台线程读一条 SSE 连接，记下每个事件和到达时刻。close() 必须调用（服务端每 IP 最多 20 条连接）。"""
+
+    def __init__(self, url: str, headers: dict, label: str):
+        self.url, self.headers, self.label = url, {"User-Agent": UA, **headers}, label
+        self.events: list[dict] = []
+        self.status: int | None = None
+        self.body = b""
+        self.error: str | None = None
+        self.ended = threading.Event()
+        self.opened = threading.Event()
+        self._conn = None
+        self._lock = threading.Lock()
+        self._stop = False
+
+    def start(self) -> "SseReader":
+        threading.Thread(target=self._run, daemon=True, name=f"sse-{self.label}").start()
+        return self
+
+    def _run(self) -> None:
+        import http.client
+        u = urllib.parse.urlparse(self.url)
+        try:
+            conn = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=45)
+            self._conn = conn
+            conn.request("GET", u.path + (("?" + u.query) if u.query else ""), headers=self.headers)
+            resp = conn.getresponse()
+            self.status = resp.status
+            self.content_type = resp.getheader("Content-Type") or ""
+            self.opened.set()
+            if resp.status != 200:
+                self.body = resp.read()
+                return
+            parser = SseParser()
+            while not self._stop:
+                raw = resp.readline()
+                if not raw:
+                    break
+                ev = parser.feed(raw.decode("utf-8", "replace"))
+                if ev is not None:
+                    ev["at"] = now()
+                    try:
+                        ev["json"] = json.loads(ev["data"]) if ev["data"] else None
+                    except ValueError:
+                        ev["json"] = None
+                    with self._lock:
+                        self.events.append(ev)
+        except Exception as e:  # 主动关闭时的异常不算
+            if not self._stop:
+                self.error = e.__class__.__name__
+        finally:
+            self.opened.set()
+            self.ended.set()
+
+    def wait_open(self, timeout: float = 15) -> "SseReader":
+        if not self.opened.wait(timeout):
+            raise StepFail(f"{self.label}：{timeout:g}s 内 SSE 没有建立")
+        if self.status != 200:
+            raise StepFail(f"{self.label}：SSE 建立失败 {self.status} {self.body[:80]!r}")
+        return self
+
+    def snapshot(self) -> list[dict]:
+        with self._lock:
+            return list(self.events)
+
+    def messages(self) -> list[dict]:
+        return [e["json"] for e in self.snapshot() if e["event"] == "message" and isinstance(e["json"], dict)]
+
+    def wait_message(self, pred, timeout: float = 20) -> dict:
+        """等到一条满足 pred 的 message 事件，返回事件（含到达时刻 at）。"""
+        t0 = now()
+        while True:
+            for e in self.snapshot():
+                if e["event"] == "message" and isinstance(e["json"], dict) and pred(e["json"]):
+                    return e
+            if self.ended.is_set() and self.status != 200:
+                raise StepFail(f"{self.label}：SSE 已结束（{self.status or self.error}）")
+            if now() - t0 >= timeout:
+                got = [(m.get("seq"), m.get("sender")) for m in self.messages()]
+                raise StepFail(f"{self.label}：{timeout:g}s 内没有等到期望的消息，已收到 {got}")
+            sleep(0.05)
+
+    def wait_event(self, name: str, pred=None, timeout: float = 20) -> dict:
+        t0 = now()
+        while True:
+            for e in self.snapshot():
+                if e["event"] == name and (pred is None or pred(e["json"])):
+                    return e
+            if now() - t0 >= timeout:
+                raise StepFail(f"{self.label}：{timeout:g}s 内没有 {name} 事件")
+            sleep(0.05)
+
+    def close(self) -> None:
+        self._stop = True
+        c = self._conn
+        if c is not None:
+            try:
+                if c.sock is not None:
+                    import socket
+                    c.sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            try:
+                c.close()
+            except OSError:
+                pass
+        self.ended.wait(3)
+
+
 class Buyer:
     """一个浏览器：站点同源、自己的 Cookie；写请求带 X-XSRF-TOKEN（Cookie XSRF-TOKEN，没有就先 GET /config）与 Origin。"""
 
-    def __init__(self, site: str, language: str = "en-US"):
+    def __init__(self, site: str, language: str = "en-US", ip: str | None = None, direct: tuple[str, str] | None = None):
         self.site = site.rstrip("/")
         self.language = language
         self.cookies: dict[str, str] = {}
         self.lock = threading.Lock()
+        # ip：模拟访客来源（站点的 Function 把 CF-Connecting-IP 转成 X-Edge-Client-IP；本机 wrangler 不会自己带）。
+        # direct=(转发容器地址, 边缘密钥)：不经站点，直接带边缘密钥与 X-Edge-Client-IP 打后端；密钥只在进程内，不进异常与报告。
+        self.ip = ip
+        self.direct = direct
+        self.base = direct[0].rstrip("/") if direct else self.site
+
+    def route_headers(self) -> dict:
+        if self.direct:
+            h = {"X-Edge-Key": self.direct[1]}
+            if self.ip:
+                h["X-Edge-Client-IP"] = self.ip
+            return h
+        return {"CF-Connecting-IP": self.ip} if self.ip else {}
+
+    def cookie_header(self) -> str:
+        with self.lock:
+            return "; ".join(f"{k}={v}" for k, v in self.cookies.items())
 
     def _absorb(self, headers) -> None:
         with self.lock:
@@ -234,10 +400,19 @@ class Buyer:
             h["Content-Type"] = "application/json"
         elif ctype:
             h["Content-Type"] = ctype
+        h.update(self.route_headers())
         h.update(headers or {})
-        r = http_call(method, self.site + path, h, payload, timeout)
+        r = http_call(method, self.base + path, h, payload, timeout)
         self._absorb(r.headers)
         return r
+
+    def sse(self, path: str, label: str, last_event_id: int | None = None) -> "SseReader":
+        h = {"Accept": "text/event-stream", "Accept-Language": self.language, "Cache-Control": "no-cache", **self.route_headers()}
+        if self.cookies:
+            h["Cookie"] = self.cookie_header()
+        if last_event_id is not None:
+            h["Last-Event-ID"] = str(last_event_id)
+        return SseReader(self.base + path, h, label).start()
 
     def get(self, path: str, **kw) -> Resp:
         return self.request("GET", path, **kw)
@@ -269,6 +444,10 @@ class AdminSession:
         r = Resp(st, None, b"")
         r._json, r._parsed = data, True
         return r
+
+    def sse(self, path: str, label: str) -> "SseReader":
+        cookie = "; ".join(f"{c.name}={c.value}" for c in self.a.jar)
+        return SseReader(self.base + path, {"Accept": "text/event-stream", "Cache-Control": "no-cache", "Cookie": cookie}, label).start()
 
     def raw(self, method: str, path: str, body=None) -> Resp:
         h = {"User-Agent": UA}
@@ -1262,6 +1441,832 @@ def s_backend_down(c: Ctx) -> str:
     raise StepFail("转发容器恢复后 60 秒内 /config 仍不是 200")
 
 
+# ------------------------------------------------------------------ step3 各步（人工聊天）
+
+CHAT = f"{API}/chat"
+ADM_CHAT = "/api/admin/v1/chat"
+FLAG_KEYS3 = ["chat.enabled", "b2b.inquiry", "b2b.account"]
+TERMINAL = ("CLOSED",)
+
+
+def fresh_ip(c: Ctx) -> str:
+    """文档保留网段 203.0.113.0/24：每个模拟访客一个来源 IP（询盘与聊天的限频、风控都按 IP 记）。
+    计数落在本机状态文件里跨运行递增（10 分钟窗口内连跑两次也不撞同一个 IP）。"""
+    path = Path(os.environ.get("B2B_IP_COUNTER") or Path.home() / ".cache" / "shop-b2b" / "ip-counter")
+    try:
+        n = int(path.read_text().strip())
+    except (OSError, ValueError):
+        n = 10 + int(c.run, 16) % 200
+    n = 10 + (n - 10 + 1) % 240
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(str(n))
+    except OSError:
+        pass
+    return f"203.0.113.{n}"
+
+
+def edge_key(c: Ctx) -> str:
+    """边缘密钥（B2B_EDGE_KEYS 第一把）：只在进程内用，不打印、不进报告。"""
+    sf = c.secrets_dir / "dev.secrets"
+    for line in sf.read_text().splitlines():
+        k, _, v = line.partition("=")
+        if k.strip() == "B2B_EDGE_KEYS":
+            return v.strip().strip("'\"").split(",")[0].strip()
+    raise StepFail("dev.secrets 里没有 B2B_EDGE_KEYS")
+
+
+def cbuyer(c: Ctx, language: str = "en-US") -> Buyer:
+    """一个新访客：自己的 Cookie 与来源 IP；若站点没有把 CF-Connecting-IP 转过去（ip_probe 判定），改走转发容器直连。"""
+    direct = None
+    if c.state.get("ip_mode") == "direct":
+        direct = (c.args.fwd_url, edge_key(c))
+    b = Buyer(c.site, language, ip=fresh_ip(c), direct=direct)
+    c.config(b)
+    return b
+
+
+def poll(fn, timeout: float, what: str, interval: float = 0.5):
+    """每 interval 秒试一次 fn，只要不是 None / False（0 也算成功）就返回；到截止时间仍不成功就 FAIL。"""
+    t0 = now()
+    last = None
+    while True:
+        last = fn()
+        if last is not None and last is not False:
+            return last
+        if now() - t0 >= timeout:
+            raise StepFail(f"{timeout:g}s 内没有等到：{what}（最后一次取到 {last!r}）")
+        sleep(interval)
+
+
+def c_open(b: Buyer, language: str = "en", page: str = "/contact", slug: str | None = None, statuses=(200, 201)) -> dict:
+    body = {"language": language, "page": page, "listSlugs": []}
+    if slug:
+        body["listingSlug"] = slug
+    r = b.post(f"{CHAT}/sessions", body)
+    expect_status(r, statuses, "建会话")
+    return r.json
+
+
+def c_send(b: Buyer, sid: str, text: str, cmid: str | None = None, statuses=(201,)) -> dict:
+    r = b.post(f"{CHAT}/sessions/{sid}/messages", {"clientMessageId": cmid or uuid.uuid4().hex, "text": text, "context": {"page": "/contact"}})
+    expect_status(r, statuses, "买家发消息")
+    return r.json
+
+
+def c_page(b: Buyer, sid: str, after: int = 0) -> dict:
+    r = b.get(f"{CHAT}/sessions/{sid}/messages?after={after}&limit=100")
+    expect_status(r, 200, "买家读消息")
+    return r.json
+
+
+def c_session(b: Buyer, sid: str) -> dict:
+    return c_page(b, sid)["session"]
+
+
+def d_detail(s: AdminSession, sid: str) -> dict:
+    r = s.req("GET", f"{ADM_CHAT}/sessions/{sid}")
+    expect_status(r, 200, f"坐席台会话 {sid}")
+    return r.json
+
+
+def d_session(s: AdminSession, sid: str) -> dict:
+    return d_detail(s, sid)["session"]
+
+
+def d_transcript(s: AdminSession, sid: str, after: int = 0) -> dict:
+    r = s.req("GET", f"{ADM_CHAT}/sessions/{sid}/transcript?after={after}&limit=200")
+    expect_status(r, 200, f"坐席读原文 {sid}")
+    return r.json
+
+
+def d_do(s: AdminSession, sid: str, verb: str, body=None, statuses=(200, 201)) -> dict:
+    r = s.req("POST", f"{ADM_CHAT}/sessions/{sid}/{verb}", body)
+    expect_status(r, statuses, f"坐席 {verb}")
+    return r.json
+
+
+def d_send(s: AdminSession, sid: str, text: str, cmid: str | None = None, statuses=(200, 201)) -> dict:
+    r = s.req("POST", f"{ADM_CHAT}/sessions/{sid}/messages", {"clientMessageId": cmid or uuid.uuid4().hex, "text": text}, idem=False)
+    expect_status(r, statuses, "坐席发消息")
+    return r.json
+
+
+def texts(page_items: list) -> list[str]:
+    return [m.get("text") or "" for m in page_items]
+
+
+def sys_codes(items: list) -> list[str]:
+    return [m.get("systemCode") for m in items if m.get("sender") == "SYSTEM"]
+
+
+def desk_ids(c: Ctx, queue: str, who: AdminSession | None = None) -> set[str]:
+    r = (who or c.admin()).req("GET", f"{ADM_CHAT}/desk")
+    expect_status(r, 200, "坐席台队列")
+    return {x["id"] for x in (r.json or {}).get(queue, {}).get("items", [])}
+
+
+def todo_count(c: Ctx, who: AdminSession, typ: str = "CHAT_PENDING") -> int:
+    r = who.req("GET", "/api/admin/v1/dashboard")
+    expect_status(r, 200, "工作台待办")
+    for t in (r.json or {}).get("todos") or []:
+        if t["type"] == typ:
+            return int(t["count"] or 0)
+    return 0
+
+
+def track(c: Ctx, key: str, item):
+    c.state.setdefault(key, []).append(item)
+    return item
+
+
+def track_buyer(c: Ctx, b: Buyer, sid: str) -> None:
+    track(c, "chat_buyers", (b, sid))
+
+
+class Heart(threading.Thread):
+    """坐席心跳：设计要求 30 秒一次，90 秒没有就按离线；脚本跑得久，必须有后台线程。"""
+
+    def __init__(self, s: AdminSession):
+        super().__init__(daemon=True)
+        self.s, self.stop = s, threading.Event()
+
+    def run(self):
+        while not self.stop.wait(30):
+            try:
+                self.s.req("POST", f"{ADM_CHAT}/presence/heartbeat", idem=False)
+            except Exception:
+                pass
+
+
+def go_online(c: Ctx, label: str) -> dict:
+    st = c.need("staff")[label]
+    r = st["session"].req("PUT", f"{ADM_CHAT}/presence", {"status": "ONLINE"}, idem=False)
+    expect_status(r, 200, f"{label} 上线")
+    expect(r.json["status"] == "ONLINE" and r.json["enabled"] is True, f"{label} 上线回应不对：{r.json}")
+    if label not in c.state.setdefault("hearts", {}):
+        h = Heart(st["session"])
+        h.start()
+        c.state["hearts"][label] = h
+    return r.json
+
+
+def go_offline(c: Ctx, label: str) -> None:
+    st = c.need("staff")[label]
+    h = c.state.get("hearts", {}).pop(label, None)
+    if h:
+        h.stop.set()
+    r = st["session"].req("PUT", f"{ADM_CHAT}/presence", {"status": "OFFLINE"}, idem=False)
+    expect_status(r, 200, f"{label} 下线")
+
+
+def ms(x: float) -> int:
+    return int(round(x * 1000))
+
+
+def s3_preflight(c: Ctx) -> str:
+    base = s_preflight(c)
+    flags = {f["key"]: f for f in c.adm("GET", "/api/admin/v1/system/feature-flags")}
+    missing = [k for k in FLAG_KEYS3 + ["chat.ai"] if k not in flags]
+    expect(not missing, f"开关不存在：{missing}")
+    expect(not flags["chat.ai"]["enabled"], "chat.ai 开着：步 3 只验人工，请先关闭（AI 在步 4）")
+    cfgs = {x["key"]: x["value"] for x in (c.adm("GET", "/api/admin/v1/system/configs?keyword=chat.route") or [])}
+    c.state["wait_seconds"] = int(cfgs.get("chat.route.wait-seconds") or 60)
+    agents = c.adm("GET", f"{ADM_CHAT}/agents") or []
+    c.state["foreign_agents"] = [a["name"] for a in agents]
+    note = f"，此刻有 {len(agents)} 个坐席在线（路由用例将跳过）" if agents else "，没有坐席在线"
+    return f"{base}；chat.ai 关；等待转留言 {c.state['wait_seconds']}s{note}"
+
+
+def s3_flags(c: Ctx) -> str:
+    flags = {f["key"]: f for f in c.adm("GET", "/api/admin/v1/system/feature-flags")}
+    changed = []
+
+    def restore():
+        if c.args.keep or not changed:
+            return
+        cur = {f["key"]: f for f in c.adm("GET", "/api/admin/v1/system/feature-flags")}
+        for k, orig in changed:
+            c.adm("PUT", f"/api/admin/v1/system/feature-flags/{k}",
+                  {"enabled": False, "rules": orig.get("rules"), "version": cur[k]["version"], "reason": f"b2b_flows {c.run} 恢复"})
+    c.cleanups.append(restore)
+    notes = []
+    for k in FLAG_KEYS3:
+        f = flags[k]
+        if f["enabled"]:
+            continue
+        changed.append((k, f))
+        c.adm("PUT", f"/api/admin/v1/system/feature-flags/{k}",
+              {"enabled": True, "rules": f.get("rules"), "version": f["version"], "reason": f"b2b_flows {c.run}"})
+        notes.append(f"{k} 已打开")
+    t0 = now()
+    while True:
+        cfg = c.config()
+        if cfg.get("chatEnabled") and cfg.get("inquiryEnabled") and cfg.get("accountEnabled"):
+            break
+        expect(now() - t0 < c.args.flag_wait, f"{c.args.flag_wait:g}s 内站点 /config 没反映开关（chatEnabled={cfg.get('chatEnabled')}）")
+        sleep(3)
+    return "；".join(notes or ["三个开关本来就开着"]) + f"，站点 /config 已反映（{now() - t0:.0f}s）；chat.ai 保持关"
+
+
+def s3_config(c: Ctx) -> str:
+    b = c.buyer()
+    cfg = c.config(b)
+    expect(cfg["chatEnabled"] is True, "chatEnabled 应为 true")
+    expect(cfg["aiEnabled"] is False, "chat.ai 关着，aiEnabled 应为 false")
+    expect(cfg["humanOnline"] is False, "没有坐席在线，humanOnline 应为 false")
+    expect(cfg["signedIn"] is False, "新访客 signedIn 应为 false")
+    expect("businessHours" in cfg, "/config 缺 businessHours 字段")
+    c.state["config"] = cfg
+    c.state.setdefault("hours_before", cfg.get("businessHours"))
+    return (f"chatEnabled=true，aiEnabled=false，humanOnline=false，businessHours={'无' if cfg['businessHours'] is None else '有'}，"
+            f"turnstileSiteKey={'有' if cfg.get('turnstileSiteKey') else '无'}")
+
+
+def s3_hours(c: Ctx) -> str:
+    """接待时间：后台设置 → 站点 /config 展示；恢复为不展示。"""
+    lead = c.need("staff")["lead"]["session"]
+    cur = lead.req("GET", f"{ADM_CHAT}/settings")
+    expect_status(cur, 200, "读聊天设置")
+    version = cur.json["version"]
+    original = cur.json["hours"]
+
+    def restore():
+        if c.args.keep:
+            return
+        v = lead.req("GET", f"{ADM_CHAT}/settings").json["version"]
+        lead.req("PUT", f"{ADM_CHAT}/settings", {"hours": original, "version": v}, idem=False)
+    c.cleanups.append(restore)
+    hours = {"timezone": "America/Los_Angeles",
+             "days": [{"day": d, "open": "09:00", "close": "18:00"} for d in ("MON", "TUE", "WED", "THU", "FRI")],
+             "holidays": ["2026-12-25"]}
+    r = lead.req("PUT", f"{ADM_CHAT}/settings", {"hours": hours, "version": version}, idem=False)
+    expect_status(r, 200, "保存接待时间")
+    r2 = lead.req("PUT", f"{ADM_CHAT}/settings", {"hours": hours, "version": version}, idem=False)
+    expect(r2.status in (409, 412), f"旧版本再保存应冲突（409），实际 {r2.status}")
+    cfg = poll(lambda: (c.config().get("businessHours") or None), 20, "站点 /config 出现 businessHours")
+    expect(cfg["timezone"] == "America/Los_Angeles" and len(cfg["days"]) == 5, f"businessHours 不对：{cfg}")
+    expect(any(a.get("action") == "chat:settings-save" for a in audit(c, "chat:settings-save")), "审计里没有 chat:settings-save")
+    v = lead.req("GET", f"{ADM_CHAT}/settings").json["version"]
+    r = lead.req("PUT", f"{ADM_CHAT}/settings", {"hours": original, "version": v}, idem=False)
+    expect_status(r, 200, "恢复接待时间")
+    poll(lambda: c.config().get("businessHours") is None, 20, "恢复后站点 /config 不再展示接待时间")
+    return f"保存周一到周五 09:00–18:00（洛杉矶）→ /config 展示，旧版本再存 {r2.status}，审计有记录；恢复后不展示"
+
+
+def s3_ip_probe(c: Ctx) -> str:
+    """站点的 Function 会不会把 CF-Connecting-IP 转成 X-Edge-Client-IP：同一来源建 21 次会话（限频 20 次 / 10 分钟）→ 第 21 次 429；
+    换一个来源仍可建。若换来源也 429，说明站点没转，改走转发容器直连（带边缘密钥）。"""
+    x = Buyer(c.site, "en-US", ip=fresh_ip(c))
+    c.config(x)
+    codes = []
+    for _ in range(21):
+        r = x.post(f"{CHAT}/sessions", {"language": "en", "page": "/contact", "listSlugs": []})
+        codes.append(r.status)
+        if r.status == 429:
+            break
+    expect(codes[0] == 201 and codes.count(429) == 1 and codes[-1] == 429, f"同一来源建会话 21 次应在第 21 次 429：{codes[:3]}…{codes[-3:]}")
+    cur = x.get(f"{CHAT}/sessions/current")
+    track_buyer(c, x, cur.json["id"] if cur.status == 200 else "")
+    y = Buyer(c.site, "en-US", ip=fresh_ip(c))
+    c.config(y)
+    r = y.post(f"{CHAT}/sessions", {"language": "en", "page": "/contact", "listSlugs": []})
+    if r.status == 201:
+        track_buyer(c, y, r.json["id"])
+        c.state["ip_mode"] = "site"
+        return "站点转发了 CF-Connecting-IP：来源 A 第 21 次建会话 429，来源 B 仍 201（模拟访客经站点 Function 走）"
+    expect(r.status == 429, f"换来源后的建会话应 201 或（共用来源时）429，实际 {r.status}")
+    c.state["ip_mode"] = "direct"
+    d = Buyer(c.site, "en-US", ip=fresh_ip(c), direct=(c.args.fwd_url, edge_key(c)))
+    c.config(d)
+    r = d.post(f"{CHAT}/sessions", {"language": "en", "page": "/contact", "listSlugs": []})
+    expect_status(r, 201, "直连转发容器建会话")
+    track_buyer(c, d, r.json["id"])
+    return "站点没有转发 CF-Connecting-IP（换来源也 429）：模拟访客改走转发容器，带边缘密钥与 X-Edge-Client-IP（203.0.113.x）；实时收发另经站点各测一次"
+
+
+def s3_staff(c: Ctx) -> str:
+    out = s_staff(c)
+
+    def shutdown():
+        for h in list(c.state.get("hearts", {}).values()):
+            h.stop.set()
+        for r in c.state.get("sse", []):
+            r.close()
+        for b, sid in c.state.get("chat_buyers", []):
+            if sid:
+                try:
+                    b.post(f"{CHAT}/sessions/{sid}/close")
+                except Exception:
+                    pass
+        lead = (c.state.get("staff") or {}).get("lead")
+        for b, sid in c.state.get("chat_buyers", []):
+            # 关闭会把“买家的话没人回”置成待跟进：演示数据不留在真实坐席的待办里
+            if sid and lead:
+                try:
+                    lead["session"].req("POST", f"{ADM_CHAT}/sessions/{sid}/followup/clear")
+                except Exception:
+                    pass
+        for label, st in (c.state.get("staff") or {}).items():
+            try:
+                st["session"].req("PUT", f"{ADM_CHAT}/presence", {"status": "OFFLINE"}, idem=False)
+            except Exception:
+                pass
+    c.cleanups.append(shutdown)  # 在停用员工之前执行（cleanups 倒序）
+    return out
+
+
+def s3_message_only(c: Ctx) -> str:
+    """没有坐席、AI 关着：只收留言；员工待办与邮件。"""
+    if c.state.get("foreign_agents"):
+        raise Skip(f"此刻有别人在线（{c.state['foreign_agents']}），无坐席路由无法验证")
+    st = c.need("staff")
+    lead, sales1 = st["lead"]["session"], st["sales1"]
+    expect(not (c.adm("GET", f"{ADM_CHAT}/agents") or []), "没有坐席在线时 /agents 应为空")
+    b = cbuyer(c)
+    s = c_open(b, statuses=(201,))
+    sid = s["id"]
+    track_buyer(c, b, sid)
+    expect(s["status"] == "NEW" and s["lastSeq"] == 0 and s["agentName"] is None and s["aiPending"] is False, f"新会话不对：{s}")
+    cur = b.get(f"{CHAT}/sessions/current")
+    expect(cur.status == 200 and cur.json["id"] == sid, f"current 应回刚建的会话：{cur.status}")
+    again = c_open(b, statuses=(200,))
+    expect(again["id"] == sid, "已有未关闭的会话时再建应回同一条（200）")
+    expect(sid not in desk_ids(c, "waiting") | desk_ids(c, "message"), "没有消息的会话不该进坐席队列")
+    before = todo_count(c, lead)
+    text = f"Need pricing for enamel pin sets, run {c.run}"
+    cmid = uuid.uuid4().hex
+    m = c_send(b, sid, text, cmid)
+    expect(m["sender"] == "BUYER" and m["text"] == text and m["clientMessageId"] == cmid and m["seq"] >= 1, f"发出的消息回执不对：{m}")
+    expect(c_send(b, sid, text, cmid)["seq"] == m["seq"], "同一 clientMessageId 重放应回同一条（同一 seq）")
+    pg = poll(lambda: (lambda p: p if p["session"]["status"] != "NEW" else None)(c_page(b, sid)), 15, "会话离开 NEW")
+    expect(pg["session"]["status"] == "MESSAGE_ONLY", f"没有坐席、AI 关着应是 MESSAGE_ONLY：{pg['session']['status']}")
+    mine = [x for x in pg["items"] if x["sender"] == "BUYER"]
+    expect(len(mine) == 1, f"重放不应产生第二条：{len(mine)} 条")
+    codes = sys_codes(pg["items"])
+    expect(codes and set(codes) <= {"NO_AGENT", "MESSAGE_SAVED"}, f"系统消息应是 NO_AGENT / MESSAGE_SAVED：{codes}")
+    expect(all(x["text"] for x in pg["items"] if x["sender"] == "SYSTEM"), "系统消息应有按会话语言渲染的文案")
+    d = d_detail(lead, sid)["session"]
+    no = d["sessionNo"]
+    expect(d["needsFollowup"] is True and d["followupReason"], f"留言应置待跟进：{d['needsFollowup']} {d['followupReason']}")
+    expect(sid in desk_ids(c, "message", lead) and sid in desk_ids(c, "followup", lead), "留言应同时在“留言”与“待跟进”队列")
+    after = poll(lambda: (lambda n: n if n > before else None)(todo_count(c, lead)), 40, "工作台 CHAT_PENDING 增加")
+    todo = next(t for t in lead.req("GET", "/api/admin/v1/dashboard").json["todos"] if t["type"] == "CHAT_PENDING")
+    expect(todo["link"] == "/chat/desk", f"待办链接应是 /chat/desk：{todo['link']}")
+    mail = c.mail(sales1["email"], no, timeout=max(c.args.mail_timeout, 150))
+    expect(no in (mail.get("Subject") or "") or no in (mail.get("Text") or ""), "留言待处理邮件里没有会话号")
+    expect("/chat/desk?session=" in (mail.get("Text") or ""), "留言待处理邮件应带坐席台链接")
+    c.state["chat_a"] = {"buyer": b, "sid": sid, "no": no, "text": text, "todo_after": after}
+    return (f"会话 {no}：NEW → 首条消息后 MESSAGE_ONLY（系统消息 {sorted(set(codes))}），重放同 seq；"
+            f"进“留言”“待跟进”队列，待办 CHAT_PENDING {before}→{after} 链 /chat/desk，员工邮件到（含坐席台链接）")
+
+
+def s3_contact_card(c: Ctx) -> str:
+    """联系方式卡片 → 商机 + 时间线 + 待跟进清除。"""
+    a = c.need("chat_a")
+    st = c.need("staff")
+    lead = st["lead"]["session"]
+    b, sid = a["buyer"], a["sid"]
+    who = c.new_buyer_identity("cc")
+    key = uuid.uuid4().hex
+    body = {"company": who["company"], "contactName": who["name"], "email": who["email"], "market": "United States",
+            "consent": True, "consentVersion": c.need("config")["consentVersion"]}
+    if c.state["config"].get("turnstileSiteKey"):
+        body["turnstileToken"] = c.env.get("B2B_DEMO_TURNSTILE_TOKEN") or TURNSTILE_TEST_TOKEN
+    r = b.post(f"{CHAT}/sessions/{sid}/contact", body, headers={"Idempotency-Key": key})
+    expect_status(r, 201, "提交联系方式卡片")
+    no = (r.json or {}).get("inquiryNo")
+    expect(no, "回应里没有 inquiryNo")
+    r = b.post(f"{CHAT}/sessions/{sid}/contact", body, headers={"Idempotency-Key": key})
+    expect_status(r, 201, "同键重放")
+    expect(r.json["inquiryNo"] == no, "同一 Idempotency-Key 重放应回同一个询盘号")
+    sess = c_session(b, sid)
+    expect(sess["contactSubmitted"] is True and sess["showContactCard"] is False, f"提交后不应再弹卡片：{sess}")
+    items = c.find_opp(who["company"], who=lead, expect_count=1)
+    expect(len(items) == 1, f"联系方式应建一条商机，实际 {len(items)}")
+    opp = items[0]["opportunityNo"]
+    d = c.opp(opp, lead)
+    expect(any(i["inquiryNo"] == no for i in d["inquiries"]), "商机里没有这条询盘")
+    ds = d_session(lead, sid)
+    expect(ds["opportunityNo"] == opp, f"会话应挂到商机 {opp}：{ds['opportunityNo']}")
+    expect(ds["contactSubmitted"] is True and ds["needsFollowup"] is True, f"提交联系方式后应是待跟进：{ds['needsFollowup']}")
+    chats = lead.req("GET", f"/api/admin/v1/b2b/opportunities/{opp}/chats")
+    expect_status(chats, 200, "商机的原始对话列表")
+    row = next((x for x in chats.json if x["session"]["id"] == sid), None)
+    expect(row is not None and row["messageCount"] >= 1, f"商机的对话里应有这个会话（含买家消息）：{chats.json}")
+    types = sorted({t["type"] for t in d["timeline"]})
+    # 清待跟进
+    before = todo_count(c, lead)
+    cleared = d_do(lead, sid, "followup/clear")
+    expect(cleared["needsFollowup"] is False, "清除待跟进后应为 false")
+    expect(sid not in desk_ids(c, "followup", lead), "清除后不应再在待跟进队列")
+    after = poll(lambda: (lambda n: n if n < before else None)(todo_count(c, lead)), 40, f"清除后待办减少（清除前 {before}）")
+    a.update({"who": who, "opp": opp, "inquiryNo": no, "contact_id": d["contacts"][0]["contactId"], "sentinel": a["text"]})
+    return (f"卡片提交 → 询盘 {no}（同键重放同号）→ 商机 {opp}，会话挂到商机，会话状态 contactSubmitted；商机时间线类型 {types}；"
+            f"商机“原始对话”列表有该会话（{row['messageCount']} 条）；待跟进清除后待办 {before}→{after}")
+
+
+def s3_login_bind(c: Ctx) -> str:
+    """匿名会话登录后绑定联系人；登出后 current 204；旧访客凭证等于没有凭证。"""
+    a = c.need("chat_a")
+    b, sid, who = a["buyer"], a["sid"], a["who"]
+    old_vid = b.cookies.get("SHOP_B2B_VID")
+    expect(old_vid, "匿名访客应有 SHOP_B2B_VID Cookie")
+    token = link_token(c.mail(who["email"], a["inquiryNo"])["Text"])
+    r = b.post(f"{API}/auth/consume", {"token": token})
+    expect_status(r, 200, "确认链接登录")
+    cur = b.get(f"{CHAT}/sessions/current")
+    expect(cur.status == 200 and cur.json["id"] == sid, f"登录后 current 应是同一个会话（已绑定）：{cur.status}")
+    new_vid = b.cookies.get("SHOP_B2B_VID")
+    expect(new_vid and new_vid != old_vid, "登录绑定应换发访客凭证")
+    expect(c.config(b)["signedIn"] is True, "登录后 /config 的 signedIn 应为 true")
+    # 旧凭证：等于没有凭证
+    ghost = Buyer(c.site, "en-US", ip=b.ip, direct=b.direct)
+    ghost.cookies.update({"SHOP_B2B_VID": old_vid})
+    c.config(ghost)
+    ghost.cookies["SHOP_B2B_VID"] = old_vid
+    expect_status(ghost.get(f"{CHAT}/sessions/current"), 204, "旧访客凭证读 current")
+    expect_status(ghost.get(f"{CHAT}/sessions/{sid}/messages"), 404, "旧访客凭证读消息")
+    # 登出
+    expect_status(b.post(f"{API}/auth/logout"), 204, "登出")
+    expect(not b.cookies.get("SHOP_B2B_VID"), "登出应清掉访客 Cookie")
+    expect_status(b.get(f"{CHAT}/sessions/current"), 204, "登出后 current")
+    # 匿名带着绑定后换发的凭证也读不到
+    ghost2 = Buyer(c.site, "en-US", ip=b.ip, direct=b.direct)
+    c.config(ghost2)
+    ghost2.cookies["SHOP_B2B_VID"] = new_vid
+    expect_status(ghost2.get(f"{CHAT}/sessions/current"), 204, "登出后拿绑定过的凭证")
+    expect_status(ghost2.get(f"{CHAT}/sessions/{sid}/messages"), 404, "登出后拿绑定过的凭证读消息")
+    return "确认链接登录 → current 回同一会话、访客凭证换发；旧凭证 204 / 404；登出后 current 204，绑定过的凭证匿名使用同样读不到"
+
+
+def s3_inquiry_join(c: Ctx) -> str:
+    """表单询盘带上这位访客说过话的会话；商机详情看原始对话（写审计）；非负责人 404。"""
+    st = c.need("staff")
+    lead, s1, s2 = st["lead"]["session"], st["sales1"], st["sales2"]
+    who = c.new_buyer_identity("ij")
+    b = cbuyer(c)
+    sid = c_open(b, statuses=(201,))["id"]
+    track_buyer(c, b, sid)
+    text = f"Chat before the inquiry form {c.run}"
+    c_send(b, sid, text)
+    body = c.inquiry_body(who, listingSlugs=[c.need("listings")[0]["slug"]], message=f"Form inquiry after chat {c.run}")
+    no = c.submit_ok(b, body)
+    items = c.find_opp(who["company"], who=lead, expect_count=1)
+    expect(len(items) == 1, f"应有一条商机，实际 {len(items)}")
+    opp = items[0]["opportunityNo"]
+    ds = poll(lambda: (lambda x: x if x["opportunityNo"] == opp else None)(d_session(lead, sid)), 20, f"会话挂到商机 {opp}")
+    chats = lead.req("GET", f"/api/admin/v1/b2b/opportunities/{opp}/chats")
+    expect_status(chats, 200, "商机的原始对话")
+    expect(any(x["session"]["id"] == sid for x in chats.json), "商机的对话列表里没有该会话")
+    tr = lead.req("GET", f"/api/admin/v1/b2b/opportunities/{opp}/chats/{sid}/transcript")
+    expect_status(tr, 200, "商机下的会话原文")
+    expect(text in texts(tr.json["items"]), "原文里应有买家那句话")
+    aud = [x for x in audit(c, "chat:transcript:view", "chat_session", sid) if x["accountId"] == st["lead"]["id"]]
+    expect(aud, "看原文应写审计 chat:transcript:view")
+    expect(opp in json.dumps(aud[0], ensure_ascii=False), "商机下看原文的审计应带商机号")
+    # 有商机的会话转人工 / 关闭，记商机时间线 CHAT（无正文）
+    expect_status(b.post(f"{CHAT}/sessions/{sid}/handoff"), 200, "买家要求人工")
+    d = c.opp(opp, lead)
+    chat_ev = poll(lambda: [t for t in c.opp(opp, lead)["timeline"] if t["type"] == "CHAT"] or None, 20, "商机时间线出现 CHAT 事件")
+    expect(text not in json.dumps(chat_ev, ensure_ascii=False), "时间线的 CHAT 事件不该带正文")
+    # 转给 sales1：sales2 看不到这条商机的对话（404），sales1 可以
+    d = c.opp(opp, lead)
+    if (d.get("owner") or {}).get("id") != s1["id"]:
+        c.adm("POST", f"{PREPARE}/opportunities/{opp}/transfer", {"version": d["version"], "staffId": s1["id"], "note": "b2b_flows 聊天"})
+    expect_status(s1["session"].req("GET", f"/api/admin/v1/b2b/opportunities/{opp}/chats"), 200, "负责人看商机对话")
+    r = s2["session"].req("GET", f"/api/admin/v1/b2b/opportunities/{opp}/chats")
+    expect_status(r, 404, "别的业务员看商机对话", "B2B_NOT_FOUND")
+    r = s2["session"].req("GET", f"/api/admin/v1/b2b/opportunities/{opp}/chats/{sid}/transcript")
+    expect_status(r, 404, "别的业务员读商机下的原文", "B2B_NOT_FOUND")
+    c.state["chat_join"] = {"sid": sid, "opp": opp, "buyer": b}
+    return (f"聊天后提交表单询盘 {no} → 商机 {opp}，会话挂到该商机；商机“原始对话”能读原文（{len(tr.json['items'])} 条）并写审计（带商机号）；"
+            f"别的业务员 404")
+
+
+def s3_agents_online(c: Ctx) -> str:
+    if c.state.get("foreign_agents"):
+        raise Skip(f"别人在线：{c.state['foreign_agents']}")
+    for label in ("sales1", "sales2"):
+        go_online(c, label)
+    agents = poll(lambda: (lambda a: a if len(a) >= 2 else None)(c.adm("GET", f"{ADM_CHAT}/agents")), 15, "/agents 里有两个在线坐席")
+    expect(all(x["status"] == "ONLINE" and x["capacity"] >= 1 for x in agents), f"在线坐席字段不对：{agents}")
+    cfg = poll(lambda: (lambda x: x if x.get("humanOnline") else None)(c.config()), 30, "站点 /config 的 humanOnline 变 true")
+    return f"sales1、sales2 上线（后台线程每 30 秒心跳）：/agents {len(agents)} 个，容量 {agents[0]['capacity']}；站点 humanOnline=true"
+
+
+def s3_live(c: Ctx) -> str:
+    """坐席在线：新会话排队 → 接起 → 双向实时收发（两侧 SSE 真收到），测延迟。"""
+    if c.state.get("foreign_agents"):
+        raise Skip("别人在线")
+    st = c.need("staff")
+    s1 = st["sales1"]["session"]
+    b = cbuyer(c)
+    s = c_open(b, statuses=(201,))
+    sid = s["id"]
+    track_buyer(c, b, sid)
+    rb = track(c, "sse", b.sse(f"{CHAT}/sessions/{sid}/events?after=0", "买家SSE").wait_open())
+    expect("event-stream" in rb.content_type, f"买家 SSE 的 Content-Type 不对：{rb.content_type}")
+    first = f"Hi, is anyone there? {c.run}"
+    m = c_send(b, sid, first)
+    ev = rb.wait_event("session", lambda x: x and x.get("status") == "WAITING_HUMAN", timeout=15)
+    poll(lambda: sid in desk_ids(c, "waiting", s1), 15, "会话进“排队”队列")
+    det = d_detail(s1, sid)
+    expect("ACCEPT" in det["session"]["actions"], f"在线坐席应能接起：{det['session']['actions']}")
+    expect("SEND" not in det["session"]["actions"], "还没接起不该能发消息")
+    r = s1.req("POST", f"{ADM_CHAT}/sessions/{sid}/messages", {"clientMessageId": uuid.uuid4().hex, "text": "x"}, idem=False)
+    expect(r.status in (403, 409, 422), f"没接起就发消息应被拒：{r.status}")
+    ra = track(c, "sse", s1.sse(f"{ADM_CHAT}/sessions/{sid}/events?after=0", "坐席SSE"))
+    ra.wait_open()
+    acc = d_do(s1, sid, "accept")
+    expect(acc["status"] == "HUMAN_ACTIVE" and acc["agentName"] == st["sales1"]["name"], f"接起后应是 HUMAN_ACTIVE 且接待人是 sales1：{acc['status']} {acc['agentName']}")
+    rb.wait_event("session", lambda x: x and x.get("status") == "HUMAN_ACTIVE" and x.get("agentName"), timeout=15)
+    joined = rb.wait_message(lambda x: x.get("sender") == "SYSTEM" and x.get("systemCode") == "AGENT_JOINED", timeout=15)
+    ra.wait_message(lambda x: x.get("sender") == "BUYER" and x.get("text") == first, timeout=15)
+    online = poll(lambda: d_session(s1, sid)["buyerOnline"], 20, "坐席台显示买家在线（SSE 在连）")
+    # 5 个往返：坐席 → 买家、买家 → 坐席
+    a2b, b2a = [], []
+    for i in range(5):
+        t = f"agent line {i} {uuid.uuid4().hex[:6]}"
+        t0 = now()
+        d_send(s1, sid, t)
+        t1 = now()
+        e = rb.wait_message(lambda x, t=t: x.get("sender") == "AGENT" and x.get("text") == t, timeout=15)
+        a2b.append(e["at"] - t0)
+        t = f"buyer line {i} {uuid.uuid4().hex[:6]}"
+        t0 = now()
+        c_send(b, sid, t)
+        e = ra.wait_message(lambda x, t=t: x.get("sender") == "BUYER" and x.get("text") == t, timeout=15)
+        b2a.append(e["at"] - t0)
+    # clientMessageId 重放：坐席、买家各一次，两侧都只出现一条
+    cm = uuid.uuid4().hex
+    t = f"agent once {cm[:6]}"
+    s_a = d_send(s1, sid, t, cm)
+    expect(d_send(s1, sid, t, cm)["seq"] == s_a["seq"], "坐席同一 clientMessageId 重放应同 seq")
+    cm2 = uuid.uuid4().hex
+    t2 = f"buyer once {cm2[:6]}"
+    s_b = c_send(b, sid, t2, cm2)
+    expect(c_send(b, sid, t2, cm2)["seq"] == s_b["seq"], "买家同一 clientMessageId 重放应同 seq")
+    rb.wait_message(lambda x: x.get("text") == t, timeout=15)
+    ra.wait_message(lambda x: x.get("text") == t2, timeout=15)
+    sleep(1.0)  # 若有重复推送，让它有时间出现
+    expect(sum(1 for x in rb.messages() if x.get("text") == t) == 1, "买家 SSE 上坐席重放的那条出现了不止一次")
+    expect(sum(1 for x in ra.messages() if x.get("text") == t2) == 1, "坐席 SSE 上买家重放的那条出现了不止一次")
+    seqs = [x["seq"] for x in rb.messages()]
+    expect(seqs == sorted(set(seqs)), f"买家 SSE 的 seq 应严格递增无重复：{seqs}")
+    tr = d_transcript(s1, sid)
+    expect(sum(1 for x in tr["items"] if x["text"] in (t, t2)) == 2, "原文里重放的消息只能各一条")
+    c.state["chat_live"] = {"sid": sid, "buyer": b, "rb": rb, "ra": ra, "a2b": a2b, "b2a": b2a}
+    p50 = lambda xs: sorted(xs)[len(xs) // 2]
+    c.state["latency"] = {"a2b_p50": ms(p50(a2b)), "a2b_max": ms(max(a2b)), "b2a_p50": ms(p50(b2a)), "b2a_max": ms(max(b2a))}
+    expect(max(a2b + b2a) < 5.0, f"单条延迟超过 5 秒：{c.state['latency']}")
+    return (f"排队 → sales1 接起（买家 SSE 收到 session 与 AGENT_JOINED）；5 个往返：坐席→买家 中位 {c.state['latency']['a2b_p50']}ms 最大 {c.state['latency']['a2b_max']}ms，"
+            f"买家→坐席 中位 {c.state['latency']['b2a_p50']}ms 最大 {c.state['latency']['b2a_max']}ms（含发送请求往返，买家侧经站点 Function）；"
+            f"未接起不能发；两侧 clientMessageId 重放各只出现一条；坐席台 buyerOnline=true")
+
+
+def s3_resume(c: Ctx) -> str:
+    """断线续传：after 与 Last-Event-ID 都不丢不重；坐席侧同样。"""
+    L = c.need("chat_live")
+    sid, b, rb, ra = L["sid"], L["buyer"], L["rb"], L["ra"]
+    s1 = c.need("staff")["sales1"]["session"]
+    k = max(m["seq"] for m in rb.messages())
+    rb.close()
+    sent = [d_send(s1, sid, f"while offline {i} {c.run}") for i in range(3)]
+    want = [m["seq"] for m in sent]
+    expect(want == list(range(k + 1, k + 4)), f"断线期间坐席发的三条应是 k+1..k+3：k={k} {want}")
+
+    def collect(reader, n):
+        reader.wait_message(lambda x: x["seq"] == want[-1], timeout=15)
+        sleep(0.8)
+        return [m["seq"] for m in reader.messages()]
+    r1 = track(c, "sse", b.sse(f"{CHAT}/sessions/{sid}/events?after={k}", "买家SSE(after)").wait_open())
+    got1 = collect(r1, 3)
+    expect(got1 == want, f"after={k} 重连应只收到 {want}，实际 {got1}")
+    r1.close()
+    r2 = track(c, "sse", b.sse(f"{CHAT}/sessions/{sid}/events", "买家SSE(Last-Event-ID)", last_event_id=k).wait_open())
+    got2 = collect(r2, 3)
+    expect(got2 == want, f"Last-Event-ID={k} 重连应只收到 {want}，实际 {got2}")
+    r2.close()
+    polled = [m["seq"] for m in c_page(b, sid, k)["items"] if m["sender"] != "SYSTEM"]
+    expect(polled == want, f"轮询 after={k} 应是 {want}：{polled}")
+    # 重连后继续实时：新消息只来一次
+    r3 = track(c, "sse", b.sse(f"{CHAT}/sessions/{sid}/events?after={want[-1]}", "买家SSE(续)").wait_open())
+    nxt = d_send(s1, sid, f"after reconnect {c.run}")
+    r3.wait_message(lambda x: x["seq"] == nxt["seq"], timeout=15)
+    sleep(0.5)
+    expect([m["seq"] for m in r3.messages()] == [nxt["seq"]], f"重连后只应收到新的一条：{[m['seq'] for m in r3.messages()]}")
+    # 坐席侧：断开后买家发两条，用 Last-Event-ID 重连
+    j = max(m["seq"] for m in ra.messages())
+    ra.close()
+    bs = [c_send(b, sid, f"buyer while agent offline {i} {c.run}") for i in range(2)]
+    ra2 = track(c, "sse", s1.sse(f"{ADM_CHAT}/sessions/{sid}/events?after={j}", "坐席SSE(续)"))
+    ra2.wait_open()
+    ra2.wait_message(lambda x: x["seq"] == bs[-1]["seq"], timeout=15)
+    sleep(0.5)
+    ga = [m["seq"] for m in ra2.messages() if m["sender"] != "SYSTEM"]
+    expect(ga[:2] == [x["seq"] for x in bs] and len(set(ga)) == len(ga), f"坐席侧重连应收到 {[x['seq'] for x in bs]}，实际 {ga}")
+    L.update({"rb": r3, "ra": ra2})
+    return (f"买家读到 seq {k} 后断开，坐席发 3 条（{want}）：after={k}、Last-Event-ID={k}、轮询 after={k} 都恰好收到这 3 条，不缺不重；"
+            f"重连后新消息只来一次；坐席侧断开期间买家 2 条，重连后补齐 {[x['seq'] for x in bs]}")
+
+
+def s3_transfer_end_reopen(c: Ctx) -> str:
+    st = c.need("staff")
+    s1, s2 = st["sales1"]["session"], st["sales2"]["session"]
+    L = c.need("chat_live")
+    sid, b, rb = L["sid"], L["buyer"], L["rb"]
+    r = s1.req("POST", f"{ADM_CHAT}/sessions/{sid}/transfer", {"agentId": "999999999"})
+    expect(r.status in (400, 404, 409, 422), f"转交给不存在 / 不在线的人应被拒：{r.status}")
+    tr = d_do(s1, sid, "transfer", {"agentId": st["sales2"]["id"]})
+    expect(tr["agentName"] == st["sales2"]["name"], f"转交后接待人应是 sales2：{tr['agentName']}")
+    expect("SEND" not in d_session(s1, sid)["actions"], "转走后 sales1 不该再能发消息")
+    r = s1.req("POST", f"{ADM_CHAT}/sessions/{sid}/messages", {"clientMessageId": uuid.uuid4().hex, "text": "still me"}, idem=False)
+    expect(r.status in (403, 409, 422), f"转走后 sales1 发消息应被拒：{r.status}")
+    rb.wait_event("session", lambda x: x and x.get("agentName") and st["sales2"]["name"] in x["agentName"], timeout=15)
+    t = f"sales2 here {c.run}"
+    d_send(s2, sid, t)
+    e = rb.wait_message(lambda x: x.get("text") == t, timeout=15)
+    expect(e["json"]["sender"] == "AGENT", "转交后的消息应是 AGENT")
+    # 结束
+    end = d_do(s2, sid, "end")
+    expect(end["status"] == "CLOSED", f"坐席结束后应是 CLOSED：{end['status']}")
+    rb.wait_message(lambda x: x.get("sender") == "SYSTEM" and x.get("systemCode") == "CLOSED", timeout=15)
+    cur = b.get(f"{CHAT}/sessions/current")
+    expect(cur.status == 200 and cur.json["status"] == "CLOSED" and cur.json["reopenUntil"], f"关闭后 7 天内 current 应带 reopenUntil：{cur.status} {cur.text[:120]}")
+    until = datetime.datetime.fromisoformat(cur.json["reopenUntil"].replace("Z", "+00:00"))
+    days = (until - datetime.datetime.now(datetime.timezone.utc)).total_seconds() / 86400
+    expect(6.9 < days <= 7.01, f"reopenUntil 应在 7 天后：{days:.2f} 天")
+    # 7 天内买家再发消息：重开并重新路由（坐席在线 → 排队）
+    m = c_send(b, sid, f"I am back {c.run}")
+    pg = poll(lambda: (lambda p: p if p["session"]["status"] == "WAITING_HUMAN" else None)(c_page(b, sid)), 15, "重开后重新排队（WAITING_HUMAN）")
+    expect("REOPENED" in sys_codes(pg["items"]), f"重开应有系统消息 REOPENED：{sys_codes(pg['items'])}")
+    acc = d_do(s1, sid, "accept")
+    expect(acc["status"] == "HUMAN_ACTIVE", "重开后坐席应能再接起")
+    d_send(s1, sid, f"welcome back {c.run}")
+    rb.wait_message(lambda x: x.get("text") == f"welcome back {c.run}", timeout=15)
+    closed = b.post(f"{CHAT}/sessions/{sid}/close")
+    expect_status(closed, 204, "买家关闭")
+    expect(d_session(s1, sid)["status"] == "CLOSED", "买家关闭后应是 CLOSED")
+    codes = sys_codes(c_page(b, sid)["items"])
+    return (f"买家看到的系统消息依次为 {codes}；sales1 → sales2 转交（不在线 / 不存在的目标被拒，转走后 sales1 不能发）；sales2 结束 → CLOSED，current 带 reopenUntil（{days:.2f} 天）；"
+            f"7 天内买家再发消息 → REOPENED、重新排队，sales1 接起，买家再关闭 204")
+
+
+def s3_wait_timeout(c: Ctx) -> str:
+    """等待超时：坐席在线但不接起 → 等待秒数后转留言（AI 关）。"""
+    if c.state.get("foreign_agents"):
+        raise Skip("别人在线")
+    wait = c.state["wait_seconds"]
+    b = cbuyer(c)
+    sid = c_open(b, statuses=(201,))["id"]
+    track_buyer(c, b, sid)
+    rb = track(c, "sse", b.sse(f"{CHAT}/sessions/{sid}/events?after=0", "买家SSE(等待)").wait_open())
+    t0 = now()
+    c_send(b, sid, f"Waiting for a human {c.run}")
+    rb.wait_event("session", lambda x: x and x.get("status") == "WAITING_HUMAN", timeout=15)
+    t_wait = now()
+    ev = rb.wait_event("session", lambda x: x and x.get("status") not in ("WAITING_HUMAN", "NEW"), timeout=wait + 10 + 45)
+    elapsed = ev["at"] - t_wait
+    expect(elapsed >= wait - 8, f"等待只过了 {elapsed:.0f}s 就变了（配置 {wait}s），坐席明明在线")
+    expect(ev["json"]["status"] == "MESSAGE_ONLY", f"等待超时且 AI 关着应转 MESSAGE_ONLY：{ev['json']['status']}")
+    pg = c_page(b, sid)
+    expect("NO_AGENT" in sys_codes(pg["items"]) or "MESSAGE_SAVED" in sys_codes(pg["items"]), f"应有系统提示：{sys_codes(pg['items'])}")
+    d = d_session(c.need("staff")["lead"]["session"], sid)
+    expect(d["needsFollowup"] is True, "超时转留言应置待跟进")
+    expect(sid not in desk_ids(c, "waiting"), "转留言后不该再在排队队列")
+    c.state["chat_timeout"] = {"sid": sid, "buyer": b, "rb": rb, "seconds": elapsed}
+    return f"坐席在线不接起：WAITING_HUMAN 后 {elapsed:.0f}s（配置 {wait}s，路由任务 10s 一轮）转 MESSAGE_ONLY，系统消息 {sorted(set(sys_codes(pg['items'])))}，置待跟进"
+
+
+def s3_takeover(c: Ctx) -> str:
+    """坐席接管：留言状态的会话；已关闭而仍在 7 天内的会话。AI 接管（AI_TAKEOVER）要等步 4。"""
+    if not c.state.get("chat_timeout"):
+        raise Skip("没有超时转留言的会话（前一步没跑）")
+    st = c.need("staff")
+    s1, s2 = st["sales1"]["session"], st["sales2"]["session"]
+    T = c.state["chat_timeout"]
+    sid, b, rb = T["sid"], T["buyer"], T["rb"]
+    det = d_session(s2, sid)
+    expect("TAKE_OVER" in det["actions"], f"留言状态应能接管：{det['actions']}")
+    tk = d_do(s2, sid, "takeover")
+    expect(tk["status"] == "HUMAN_ACTIVE" and tk["agentName"] == st["sales2"]["name"], f"接管后应是 HUMAN_ACTIVE / sales2：{tk['status']} {tk['agentName']}")
+    t = f"taking over {c.run}"
+    d_send(s2, sid, t)
+    e = rb.wait_message(lambda x: x.get("text") == t, timeout=15)
+    expect(e["json"]["sender"] == "AGENT", "接管后的消息应是 AGENT")
+    d_do(s2, sid, "end")
+    # 已关闭、仍在 7 天内：接管会重开
+    tk2 = d_do(s1, sid, "takeover")
+    expect(tk2["status"] == "HUMAN_ACTIVE" and tk2["closedAt"] is None, f"接管已关闭的会话应重开：{tk2['status']} {tk2['closedAt']}")
+    t2 = f"reopened by agent {c.run}"
+    d_send(s1, sid, t2)
+    rb.wait_message(lambda x: x.get("text") == t2, timeout=15)
+    d_do(s1, sid, "end")
+    return "MESSAGE_ONLY 的会话 sales2 接管 → HUMAN_ACTIVE，买家 SSE 收到；结束后（CLOSED，7 天内）sales1 再接管 → 重开并发言；AI 接管等步 4"
+
+
+def s3_authz(c: Ctx) -> str:
+    """越权：别的访客（含没有凭证的）对别人的会话一律 404；别的坐席看原文写审计，看不到别人的历史。"""
+    a = c.need("chat_a")
+    sid = a["sid"]
+    st = c.need("staff")
+    lead, s1, s2 = st["lead"]["session"], st["sales1"], st["sales2"]
+    probes = [("别的访客", cbuyer(c)), ("没有访客凭证", Buyer(c.site, "en-US", ip=fresh_ip(c), direct=(c.args.fwd_url, edge_key(c)) if c.state.get("ip_mode") == "direct" else None))]
+    mine = c_open(probes[0][1], statuses=(201,))
+    track_buyer(c, probes[0][1], mine["id"])
+    c.config(probes[1][1])
+    for label, v in probes:
+        expect_status(v.get(f"{CHAT}/sessions/{sid}/messages"), 404, f"{label} 读消息")
+        rs = v.sse(f"{CHAT}/sessions/{sid}/events?after=0", f"{label}的SSE")
+        rs.opened.wait(10)
+        rs.close()
+        expect(rs.status == 404, f"{label} 建 SSE 应 404，实际 {rs.status}")
+        expect_status(v.post(f"{CHAT}/sessions/{sid}/messages", {"clientMessageId": uuid.uuid4().hex, "text": "hi"}), 404, f"{label} 发消息")
+        expect_status(v.post(f"{CHAT}/sessions/{sid}/handoff"), 404, f"{label} 转人工")
+        expect_status(v.post(f"{CHAT}/sessions/{sid}/close"), 404, f"{label} 关闭")
+        expect_status(v.post(f"{CHAT}/sessions/{sid}/contact", {"company": "X", "contactName": "Y", "email": "x@example.test", "market": "US", "consent": True, "consentVersion": "2026-11"},
+                             headers={"Idempotency-Key": uuid.uuid4().hex}), 404, f"{label} 提交联系方式")
+        r = v.get(f"{CHAT}/sessions/{sid}/messages")
+        expect(a["text"] not in r.text, f"{label} 的 404 里不该带出正文")
+    # 访客读不到别人的，自己的照常
+    expect(c_session(probes[0][1], mine["id"])["id"] == mine["id"], "访客读自己的会话应正常")
+    # 坐席：sales2 没接待过 A，读原文 200 并写审计
+    tr = d_transcript(s2["session"], sid)
+    expect(a["text"] in texts(tr["items"]), "坐席应能读到买家原文")
+    aud = [x for x in audit(c, "chat:transcript:view", "chat_session", sid) if x["accountId"] == s2["id"]]
+    expect(aud, "别的坐席看原文应写审计 chat:transcript:view（targetType=chat_session）")
+    # 历史：没有 chat:manage 的坐席看不到别人接待的会话；主管看得到
+    hist2 = s2["session"].req("GET", f"{ADM_CHAT}/sessions?size=50&keyword=")
+    expect_status(hist2, 200, "sales2 的历史")
+    expect(sid not in {x["id"] for x in hist2.json["items"]}, "sales2 的历史里不该有没接待过的会话")
+    histl = lead.req("GET", f"{ADM_CHAT}/sessions?size=100&status=MESSAGE_ONLY")
+    expect_status(histl, 200, "主管的历史")
+    expect(sid in {x["id"] for x in histl.json["items"]}, "主管的历史里应能查到该会话")
+    # 没有聊天权限的员工（b2b 以外的预置角色没有 chat 权限）：此处只核对未登录
+    r = http_call("GET", c.admin_url + f"{ADM_CHAT}/sessions/{sid}/transcript", {}, None, 20)
+    expect(r.status in (401, 403), f"未登录读原文应 401 / 403：{r.status}")
+    return ("别的访客与没有访客凭证的访客：读消息、建 SSE、发消息、转人工、关闭、提交联系方式一律 404（404 里无正文）；"
+            "sales2 读没接待过的会话原文 200 且写审计 chat:transcript:view，历史里看不到它，主管看得到；未登录读原文 401 / 403")
+
+
+def s3_anonymize(c: Ctx) -> str:
+    """匿名化联系人：会话原文清空（事件异步，轮询）。"""
+    a = c.need("chat_a")
+    lead = c.need("staff")["lead"]["session"]
+    sid, cid, sentinel = a["sid"], a["contact_id"], a["sentinel"]
+    before = d_transcript(lead, sid)
+    expect(sentinel in texts(before["items"]), "匿名化前应能读到原文")
+    r = lead.req("POST", f"{PREPARE}/contacts/{cid}/anonymize", {"reason": "b2b_flows 聊天演示：买家要求删除"}, idem=False)
+    expect_status(r, (200, 201), "匿名化")
+
+    def cleared():
+        t = d_transcript(lead, sid)
+        dump = json.dumps(t, ensure_ascii=False)
+        return t if sentinel not in dump and a["who"]["email"] not in dump else None
+    t0 = now()
+    after = poll(cleared, 90, "匿名化后会话原文清空", interval=2)
+    took = now() - t0
+    ids = [x["seq"] for x in after["items"]]
+    expect(ids, "清空后消息行还在（只清正文），不该整条消失")
+    return f"匿名化联系人 {cid}：{took:.0f}s 内会话原文不再含买家原话与邮箱（{len(ids)} 条消息行保留）"
+
+
+def s3_forget(c: Ctx) -> str:
+    """POST /chat/forget：清 Cookie、作废凭证；会话留给后台。"""
+    lead = c.need("staff")["lead"]["session"]
+    b = cbuyer(c)
+    sid = c_open(b, statuses=(201,))["id"]
+    track_buyer(c, b, sid)
+    text = f"Please forget me {c.run}"
+    c_send(b, sid, text)
+    old = b.cookies.get("SHOP_B2B_VID")
+    expect(old, "应有访客 Cookie")
+    expect_status(b.post(f"{CHAT}/forget"), 204, "忘记")
+    expect(not b.cookies.get("SHOP_B2B_VID"), "forget 应清掉访客 Cookie")
+    expect_status(b.get(f"{CHAT}/sessions/current"), 204, "forget 后 current")
+    g = Buyer(c.site, "en-US", ip=b.ip, direct=b.direct)
+    c.config(g)
+    g.cookies["SHOP_B2B_VID"] = old
+    expect_status(g.get(f"{CHAT}/sessions/current"), 204, "旧凭证 current")
+    expect_status(g.get(f"{CHAT}/sessions/{sid}/messages"), 404, "旧凭证读消息")
+    expect_status(b.post(f"{CHAT}/forget"), 204, "再次忘记（幂等）")
+    det = d_session(lead, sid)
+    expect(det["id"] == sid, "会话应留给后台")
+    expect(text in texts(d_transcript(lead, sid)["items"]), "后台仍能读到原文（forget 只作废买家凭证）")
+    return "forget → 204、Cookie 清掉、current 204；旧凭证 current 204、读消息 404；再 forget 仍 204；后台会话与原文保留"
+
+
+STEP3 = [
+    ("preflight", s3_preflight), ("flags", s3_flags), ("config", s3_config), ("ip_probe", s3_ip_probe),
+    ("staff", s3_staff), ("hours", s3_hours), ("message_only", s3_message_only), ("contact_card", s3_contact_card),
+    ("login_bind", s3_login_bind), ("inquiry_join", s3_inquiry_join), ("agents_online", s3_agents_online),
+    ("live", s3_live), ("resume", s3_resume), ("transfer_end_reopen", s3_transfer_end_reopen),
+    ("wait_timeout", s3_wait_timeout), ("takeover", s3_takeover), ("authz", s3_authz),
+    ("anonymize", s3_anonymize), ("forget", s3_forget),
+]
+
+
 STEP2 = [
     ("preflight", s_preflight), ("flags", s_flags), ("config", s_config), ("uploads", s_uploads),
     ("inquiry", s_inquiry), ("double_click", s_double_click), ("confirm_login", s_confirm_login),
@@ -1273,6 +2278,7 @@ STEP2 = [
 # 子命令表：步 3、步 4 加进来即可（名字 → (标题, 步骤表)）。
 COMMANDS = {
     "step2": ("B2B 步 2 演示（询盘、账户、商机、报价）", STEP2),
+    "step3": ("B2B 步 3 演示（人工聊天）", STEP3),
 }
 
 
@@ -1320,6 +2326,7 @@ def add_common(p: argparse.ArgumentParser) -> None:
     p.add_argument("--mail-timeout", type=float, default=90.0, help="等邮件的最长秒数")
     p.add_argument("--flag-wait", type=float, default=60.0, help="等开关在站点 /config 生效的最长秒数")
     p.add_argument("--cooldown-check", type=float, default=6.0, help="核对“不发信”前等待的秒数")
+    p.add_argument("--fwd-url", default="http://127.0.0.1:18080", help="转发容器地址（step3 的 ip_probe 判定站点不转发来源 IP 时直连用）")
     p.add_argument("--no-backend-down", action="store_true", help="跳过断后端一步")
     p.add_argument("--local-site-script", default=str(REPO / "scripts" / "b2b" / "run_local_site.sh"),
                    help="断后端后用它的 fwd-start 恢复转发容器")

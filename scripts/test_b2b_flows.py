@@ -218,5 +218,77 @@ class FakeSite(unittest.TestCase):
         self.assertIn("XSRF-TOKEN", b.cookies)
 
 
+class SseTests(unittest.TestCase):
+    def test_parser_events_comments_and_multiline(self):
+        p = bf.SseParser()
+        lines = [": ping\n", "id: 7\n", "event: message\n", 'data: {"seq":7,\n', 'data: "text":"hi"}\n', "\n",
+                 "event: ping\n", "data: \n", "\n", "\n"]
+        got = [e for e in (p.feed(l) for l in lines) if e]
+        self.assertEqual(got[0], {"id": "7", "event": "message", "data": '{"seq":7,\n"text":"hi"}'})
+        self.assertEqual(got[1]["event"], "ping")
+        self.assertEqual(len(got), 2)  # 末尾空行不产生空事件
+
+    def test_reader_against_local_stream_and_resume_headers(self):
+        import http.server
+        import threading
+        seen = []
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                seen.append((self.path, self.headers.get("Last-Event-ID"), self.headers.get("Cookie"), self.headers.get("CF-Connecting-IP")))
+                if "bad" in self.path:
+                    self.send_response(404)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                for i in (1, 2):
+                    self.wfile.write(f'id: {i}\nevent: message\ndata: {{"seq":{i},"text":"m{i}"}}\n\n'.encode())
+                    self.wfile.flush()
+                self.wfile.write(b'event: session\ndata: {"status":"HUMAN_ACTIVE"}\n\n')
+                self.wfile.flush()
+                self.server.release.wait(5)
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        srv.release = threading.Event()
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        try:
+            b = bf.Buyer(base, ip="203.0.113.9")
+            b.cookies["SHOP_B2B_VID"] = "v"
+            r = b.sse("/events?after=0", "t", last_event_id=5).wait_open()
+            ev = r.wait_message(lambda m: m["seq"] == 2, timeout=5)
+            self.assertEqual(ev["id"], "2")
+            self.assertEqual([m["seq"] for m in r.messages()], [1, 2])
+            self.assertEqual(r.wait_event("session", timeout=5)["json"]["status"], "HUMAN_ACTIVE")
+            self.assertEqual(seen[0][1:], ("5", "SHOP_B2B_VID=v", "203.0.113.9"))
+            srv.release.set()
+            r.close()
+            bad = b.sse("/bad", "bad")
+            bad.opened.wait(5)
+            self.assertEqual(bad.status, 404)
+            with self.assertRaises(bf.StepFail):
+                bad.wait_open()
+        finally:
+            srv.release.set()
+            srv.shutdown()
+
+    def test_direct_mode_headers_and_ip(self):
+        b = bf.Buyer("http://localhost:8788", ip="203.0.113.7", direct=("http://127.0.0.1:18080", "k" * 32))
+        self.assertEqual(b.base, "http://127.0.0.1:18080")
+        self.assertEqual(b.route_headers(), {"X-Edge-Key": "k" * 32, "X-Edge-Client-IP": "203.0.113.7"})
+        self.assertEqual(bf.Buyer("http://localhost:8788", ip="203.0.113.7").route_headers(), {"CF-Connecting-IP": "203.0.113.7"})
+
+    def test_poll_zero_is_success(self):
+        self.assertEqual(bf.poll(lambda: 0, 1, "x"), 0)
+        with self.assertRaises(bf.StepFail):
+            bf.poll(lambda: None, 0.2, "x", interval=0.05)
+
+
 if __name__ == "__main__":
     unittest.main()
