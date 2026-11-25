@@ -45,7 +45,11 @@ class CompanyDedupTest {
                 "a@hotmail.fr",
                 "a@163.com",
                 "a@proton.me",
-                "a@outlook.jp"
+                "a@outlook.jp",
+                "a@wp.pl",
+                "a@bigpond.com",
+                "a@comcast.net",
+                "a@vip.sina.com"
             })
     void freeMailNeverDeduplicates(String email) {
         assertThat(CompanyDedup.key("Acme Gifts", email)).isEmpty();

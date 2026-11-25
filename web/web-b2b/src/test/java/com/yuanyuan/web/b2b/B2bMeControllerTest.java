@@ -53,7 +53,8 @@ class B2bMeControllerTest {
                         List.of(),
                         List.of(),
                         List.of(),
-                        9007199254740993L));
+                        9007199254740993L,
+                        false));
         var d = me.inquiry("IQ1", http);
         assertThat(d.quotes()).isEmpty();
         assertThat(d.chatSessionId()).isEqualTo("9007199254740993");

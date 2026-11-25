@@ -37,6 +37,8 @@ import com.yuanyuan.common.i18n.ShopMessages;
 import com.yuanyuan.common.id.IdGenerator;
 import com.yuanyuan.events.b2b.InquirySubmitted;
 import com.yuanyuan.events.b2b.OpportunityCreated;
+import com.yuanyuan.events.b2b.OpportunityMovedToSales;
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -52,12 +54,15 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.dao.TransientDataAccessException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -70,7 +75,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>并发靠唯一键：幂等键、联系人邮箱、公司去重键、商机的会话号。先普通读、没有就插入；被别人抢先（DuplicateKeyException）时整个事务回滚重来，
  * 重来时就能读到赢家提交的行，输的一方不留下公司或联系人。
  *
- * <p>加锁顺序：公司、联系人（新建）→ 联系人行 → 同会话的商机行 → 附件 → 轮转锁行（最后，持有最短）。员工名单在事务外先读。
+ * <p>加锁顺序：公司 → 联系人 → 同会话的商机 → 附件 → 轮转锁行（最后，持有最短）。员工名单在事务外先读。
  */
 @Service
 class InquiryService implements InquiryApi {
@@ -78,6 +83,8 @@ class InquiryService implements InquiryApi {
     static final int MAX_SLUGS = 30;
     static final Duration CHAT_MERGE_WINDOW = Duration.ofHours(24);
     private static final int ATTEMPTS = 5;
+    private static final int MYSQL_LOCK_WAIT_TIMEOUT = 1205;
+    private static final Logger log = LoggerFactory.getLogger(InquiryService.class);
     private static final int MAX_MERGE_HOPS = 10;
     private static final Pattern REQUEST_ID = Pattern.compile("[A-Za-z0-9_-]{8,64}");
     private static final Set<String> UTM_KEYS = Set.of("source", "medium", "campaign", "term", "content");
@@ -166,16 +173,40 @@ class InquiryService implements InquiryApi {
         for (int i = 1; ; i++) {
             try {
                 return tx.execute(st -> replay(f).orElseGet(() -> create(f, roster)));
-            } catch (DuplicateKeyException | TransientDataAccessException | ContactGoneException e) {
-                if (i >= ATTEMPTS) {
-                    throw e instanceof ContactGoneException ? new BizException(CommonError.COMMON_CONFLICT) : e;
+            } catch (DuplicateKeyException | PessimisticLockingFailureException | ChangedMeanwhileException e) {
+                // 锁等待超时不重试（已经等了很久）；死锁与唯一键冲突退避一下再来
+                if (i >= ATTEMPTS || lockWaitTimeout(e)) {
+                    log.warn(
+                            "b2b inquiry not saved after {} attempts: cause={}",
+                            i,
+                            e.getClass().getSimpleName());
+                    throw new BizException(CommonError.COMMON_UNAVAILABLE);
                 }
+                backoff(i);
             }
         }
     }
 
-    /** 读到联系人之后、锁住它之前被匿名化：整体重来，按新联系人处理。 */
-    private static final class ContactGoneException extends RuntimeException {}
+    /** 读到之后、锁住之前变了（联系人被匿名化、公司改名）：整体重来。 */
+    private static final class ChangedMeanwhileException extends RuntimeException {}
+
+    private static boolean lockWaitTimeout(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof SQLException s && s.getErrorCode() == MYSQL_LOCK_WAIT_TIMEOUT) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void backoff(int attempt) {
+        try {
+            Thread.sleep(ThreadLocalRandom.current().nextLong(10, 40L * attempt));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new BizException(CommonError.COMMON_UNAVAILABLE);
+        }
+    }
 
     private Optional<InquiryReceipt> replay(Form f) {
         ReceiptRow r = inquiries.findByRequestId(f.requestId()).orElse(null);
@@ -191,6 +222,10 @@ class InquiryService implements InquiryApi {
     private InquiryReceipt create(Form f, Roster roster) {
         LocalDateTime now = now();
         ContactRow existing = existingContact(f).orElse(null);
+        boolean signedIn = f.source() != InquirySource.MANUAL
+                && existing != null
+                && Long.valueOf(existing.id()).equals(f.contactId())
+                && existing.active();
         long contactId;
         long companyId;
         if (existing == null) {
@@ -211,7 +246,7 @@ class InquiryService implements InquiryApi {
             contactId = existing.id();
             companyId = existing.companyId();
             if (contacts.touch(contactId, now) == 0) {
-                throw new ContactGoneException();
+                throw new ChangedMeanwhileException();
             }
         }
 
@@ -245,6 +280,7 @@ class InquiryService implements InquiryApi {
                         f.sourcePage(),
                         f.utm().isEmpty() ? null : B2bJson.JSON.writeValueAsString(f.utm()),
                         f.chatSessionId(),
+                        signedIn,
                         f.consentVersion()),
                 now);
         for (int i = 0; i < chosen.size(); i++) {
@@ -274,6 +310,10 @@ class InquiryService implements InquiryApi {
             createOpportunity(f, opportunityId, opportunityNo, contactId, companyId, chosen, roster, now);
         } else {
             opportunities.touch(opportunityId, now);
+            if (f.type().queue() == OpportunityQueue.SALES
+                    && OpportunityQueue.OTHER.name().equals(current.queue())) {
+                moveToSales(f, current, chosen, roster, now);
+            }
         }
         opportunities.insertEvent(
                 ids.nextId(),
@@ -284,7 +324,7 @@ class InquiryService implements InquiryApi {
                 inquiryId,
                 null,
                 null,
-                meta(Map.of("inquiryNo", inquiryNo, "source", f.source().name())),
+                meta(Map.of("inquiryNo", inquiryNo, "source", f.source().name(), "signedIn", String.valueOf(signedIn))),
                 null,
                 now);
         events.publishEvent(new InquirySubmitted(
@@ -330,20 +370,7 @@ class InquiryService implements InquiryApi {
                         categoryId,
                         chat),
                 now);
-        if (owner != null) {
-            opportunities.insertEvent(
-                    ids.nextId(),
-                    opportunityId,
-                    "ASSIGNED",
-                    "SYSTEM",
-                    null,
-                    owner.staffId(),
-                    null,
-                    null,
-                    meta(Map.of("by", owner.by().name())),
-                    null,
-                    now);
-        }
+        assignedEvent(opportunityId, owner, now);
         events.publishEvent(new OpportunityCreated(
                 DomainEvent.newEventId(),
                 opportunityNo,
@@ -371,6 +398,10 @@ class InquiryService implements InquiryApi {
         if (key != null) {
             Optional<Long> found = contacts.findCompanyByDedupKey(key);
             if (found.isPresent()) {
+                // 锁住再加入：与“只有本人时改公司名”串行，改了名（去重键变了）就重来
+                if (!contacts.lockCompany(found.get()).equals(Optional.of(key))) {
+                    throw new ChangedMeanwhileException();
+                }
                 return found.get();
             }
         }
@@ -380,7 +411,8 @@ class InquiryService implements InquiryApi {
     }
 
     /**
-     * 并入哪条商机：同一会话已有的（被合并过就跟到保留的一条），没关闭的。聊天一个会话最多一条、不限时间；表单只在那条生成后 24 小时内并入。
+     * 并入哪条商机：先看会话原来的那条（被合并过就跟到保留的一条），不能并入再看同会话后来另建的，都不行才新建。没关闭的才并入；
+     * 聊天不限时间，表单只在那条生成后 24 小时内并入。会话原来的那条一直锁着，所以同一会话的并发提交在这里串行。
      */
     private Optional<OpportunityRow> openOpportunityOfChat(Form f, LocalDateTime now) {
         if (f.chatSessionId() == null) {
@@ -395,10 +427,66 @@ class InquiryService implements InquiryApi {
         for (int i = 0; i < MAX_MERGE_HOPS && row.isPresent() && row.get().mergedInto() != null; i++) {
             row = opportunities.lock(row.get().mergedInto());
         }
-        return row.filter(o -> o.mergedInto() == null
+        Optional<OpportunityRow> original = row.filter(o -> joinable(f, o, createdAt, now));
+        return original.isPresent()
+                ? original
+                : opportunities.lockByInquiryChat(f.chatSessionId()).stream()
+                        .filter(o -> joinable(f, o, o.createdAt(), now))
+                        .findFirst();
+    }
+
+    private static boolean joinable(Form f, OpportunityRow o, LocalDateTime createdAt, LocalDateTime now) {
+        return o.mergedInto() == null
                 && !OpportunityStatus.valueOf(o.status()).closed()
                 && (f.source() == InquirySource.CHAT
-                        || createdAt.plus(CHAT_MERGE_WINDOW).isAfter(now)));
+                        || createdAt.plus(CHAT_MERGE_WINDOW).isAfter(now));
+    }
+
+    /** 销售类询盘并进 OTHER 队列的商机：升为 SALES、分派（已有负责人的不换）、通知。 */
+    private void moveToSales(Form f, OpportunityRow o, List<ListingRow> chosen, Roster roster, LocalDateTime now) {
+        Long categoryId = o.categoryId() != null
+                ? o.categoryId()
+                : chosen.isEmpty() ? null : chosen.getFirst().categoryId();
+        Assignment owner = o.ownerId() != null ? null : assigner.assign(categoryId, roster, now);
+        Long ownerId = o.ownerId() != null ? o.ownerId() : owner == null ? null : Long.valueOf(owner.staffId());
+        opportunities.moveToSales(o.id(), f.type().name(), ownerId, categoryId, now);
+        opportunities.insertEvent(
+                ids.nextId(),
+                o.id(),
+                "QUEUE",
+                "SYSTEM",
+                null,
+                null,
+                null,
+                null,
+                meta(Map.of("from", o.queue(), "to", OpportunityQueue.SALES.name())),
+                null,
+                now);
+        assignedEvent(o.id(), owner, now);
+        events.publishEvent(new OpportunityMovedToSales(
+                DomainEvent.newEventId(),
+                o.opportunityNo(),
+                clock.instant(),
+                f.type().name(),
+                ownerId,
+                B2bIdentity.CODE));
+    }
+
+    private void assignedEvent(long opportunityId, Assignment owner, LocalDateTime now) {
+        if (owner != null) {
+            opportunities.insertEvent(
+                    ids.nextId(),
+                    opportunityId,
+                    "ASSIGNED",
+                    "SYSTEM",
+                    null,
+                    owner.staffId(),
+                    null,
+                    null,
+                    meta(Map.of("by", owner.by().name())),
+                    null,
+                    now);
+        }
     }
 
     private String productNote(Form f, Set<String> published) {
@@ -539,10 +627,11 @@ class InquiryService implements InquiryApi {
         return List.copyOf(out);
     }
 
-    /** 只留路径：查询串与片段里可能有令牌或个人信息，UTM 另有字段。 */
+    /** 只留以 / 开头的路径（其余丢弃）：查询串与片段里可能有令牌或个人信息，UTM 另有字段。 */
     private static String sourcePage(String raw) {
-        return B2bFields.line(
-                "sourcePage", raw == null ? null : raw.replaceFirst("[?#].*", ""), B2bFields.SOURCE_PAGE, false);
+        String path = raw == null ? "" : raw.strip().replaceFirst("(?s)[?#].*", "");
+        boolean local = path.startsWith("/") && !path.startsWith("//") && !path.startsWith("/\\");
+        return local ? B2bFields.line("sourcePage", path, B2bFields.SOURCE_PAGE, false) : null;
     }
 
     private static Map<String, String> utm(Map<String, String> raw) {
@@ -640,7 +729,8 @@ class InquiryService implements InquiryApi {
                                 q.sentAt() == null ? null : q.sentAt().toInstant(ZoneOffset.UTC),
                                 q.validUntil()))
                         .toList(),
-                r.chatSessionId());
+                r.chatSessionId(),
+                r.submittedSignedIn());
     }
 
     private Map<Long, List<QuoteRow>> quotes(long contactId, Collection<Long> opportunityIds) {

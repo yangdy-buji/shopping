@@ -4,6 +4,7 @@ import com.yuanyuan.common.config.FeatureFlags;
 import com.yuanyuan.common.config.SysConfig;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -20,6 +21,10 @@ public class B2bSettings {
     public static final String PUBLISH_FLAG = "b2b.site-publish";
     /** agent 的内容红线开关（默认关）；打开后发布判定在违禁词之外再过 ContentGuardApi。 */
     public static final String CONTENT_GUARD_FLAG = "agent.content-guard";
+
+    private static final String DEFAULT_REPLY_TO = "partners@voyageseekllc.com";
+    private static final Pattern BARE_EMAIL = Pattern.compile(
+            "(?=.{1,254}$)[A-Za-z0-9._%+\\-]{1,64}@(?:[A-Za-z0-9](?:[A-Za-z0-9\\-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z]{2,63}");
 
     public static final String BLOCKED_TERMS_KEY = "b2b.listing.blocked-terms";
 
@@ -75,9 +80,15 @@ public class B2bSettings {
         return Math.max(0, safeInt("b2b.upload.max-files", 5));
     }
 
-    /** 发给采购商的邮件的回信地址。 */
+    /** 发给采购商的邮件的回信地址；配得不合法用默认值（发信侧会拒绝，令牌就白签了）。 */
     public String replyTo() {
-        return config.getString("b2b.reply-to", "partners@voyageseekllc.com").strip();
+        String v =
+                config.getString("b2b.reply-to", "partners@voyageseekllc.com").strip();
+        if (!BARE_EMAIL.matcher(v).matches()) {
+            log.warn("b2b.reply-to 不是单个邮箱，用默认值");
+            return DEFAULT_REPLY_TO;
+        }
+        return v;
     }
 
     private int safeInt(String key, int def) {
