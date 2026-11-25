@@ -81,6 +81,314 @@
         ]
       }
     },
+    "/api/b2b/v1/chat/sessions": {
+      "post": {
+        "operationId": "open",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/B2bChatOpenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bChatSession"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "201": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bChatSession"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        },
+        "summary": "建会话（201）；已有未关闭的会话直接返回那一条（200，不再做人机验证）",
+        "tags": [
+          "b2b-chat"
+        ]
+      }
+    },
+    "/api/b2b/v1/chat/sessions/current": {
+      "get": {
+        "operationId": "current",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bChatSession"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "summary": "当前会话；没有未关闭的、也没有仍可继续的会话时 204",
+        "tags": [
+          "b2b-chat"
+        ]
+      }
+    },
+    "/api/b2b/v1/chat/sessions/{id}/close": {
+      "post": {
+        "operationId": "close",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "summary": "关闭会话；7 天内再发消息即继续",
+        "tags": [
+          "b2b-chat"
+        ]
+      }
+    },
+    "/api/b2b/v1/chat/sessions/{id}/contact": {
+      "post": {
+        "operationId": "contact",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/B2bChatContactRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bChatContactReceipt"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        },
+        "summary": "提交联系方式（Idempotency-Key 必填；同一 Key 重放返回首次的询盘号）：生成来源为聊天的询盘并挂到会话",
+        "tags": [
+          "b2b-chat"
+        ]
+      }
+    },
+    "/api/b2b/v1/chat/sessions/{id}/events": {
+      "get": {
+        "operationId": "events",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "in": "header",
+            "name": "Last-Event-ID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "下行 SSE：event message（id 为 seq）、session、ping；10 分钟正常结束，客户端带 after 或 Last-Event-ID 重连",
+        "tags": [
+          "b2b-chat"
+        ]
+      }
+    },
+    "/api/b2b/v1/chat/sessions/{id}/handoff": {
+      "post": {
+        "operationId": "handoff",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bChatSession"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "要求人工",
+        "tags": [
+          "b2b-chat"
+        ]
+      }
+    },
+    "/api/b2b/v1/chat/sessions/{id}/messages": {
+      "get": {
+        "operationId": "messages",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bChatMessagePage"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "序号大于 after 的消息（升序，最多 100 条）与会话；SSE 不可用时轮询用",
+        "tags": [
+          "b2b-chat"
+        ]
+      },
+      "post": {
+        "operationId": "send",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/B2bChatSendRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/B2bChatMessage"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        },
+        "summary": "发消息；同一 clientMessageId 重放回同一条",
+        "tags": [
+          "b2b-chat"
+        ]
+      }
+    },
     "/api/b2b/v1/config": {
       "get": {
         "operationId": "config",
@@ -334,6 +642,279 @@
   },
   "components": {
     "schemas": {
+      "B2bBusinessDay": {
+        "type": "object",
+        "properties": {
+          "close": {
+            "type": "string"
+          },
+          "day": {
+            "type": "string"
+          },
+          "open": {
+            "type": "string"
+          }
+        }
+      },
+      "B2bBusinessHours": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/B2bBusinessDay"
+            }
+          },
+          "nextOpenAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "timezone": {
+            "type": "string"
+          }
+        }
+      },
+      "B2bChatCitation": {
+        "type": "object",
+        "properties": {
+          "refNo": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "B2bChatContactReceipt": {
+        "type": "object",
+        "properties": {
+          "inquiryNo": {
+            "type": "string"
+          }
+        }
+      },
+      "B2bChatContactRequest": {
+        "type": "object",
+        "properties": {
+          "company": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "consent": {
+            "type": "boolean",
+            "description": "Must be true"
+          },
+          "consentVersion": {
+            "type": "string"
+          },
+          "contactName": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 254
+          },
+          "market": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "turnstileToken": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "B2bChatContext": {
+        "type": "object",
+        "properties": {
+          "listingSlug": {
+            "type": "string"
+          },
+          "page": {
+            "type": "string"
+          }
+        }
+      },
+      "B2bChatMessage": {
+        "type": "object",
+        "properties": {
+          "citations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/B2bChatCitation"
+            }
+          },
+          "clientMessageId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "language": {
+            "type": "string"
+          },
+          "originalText": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sender": {
+            "type": "string",
+            "enum": [
+              "BUYER",
+              "AI",
+              "AGENT",
+              "SYSTEM"
+            ]
+          },
+          "seq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "systemCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "WAITING",
+              "AGENT_JOINED",
+              "AGENT_LEFT",
+              "AI_TAKEOVER",
+              "NO_AGENT",
+              "MESSAGE_SAVED",
+              "CLOSED",
+              "REOPENED",
+              "AI_UNAVAILABLE"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "translations": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "B2bChatMessagePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/B2bChatMessage"
+            }
+          },
+          "session": {
+            "$ref": "#/components/schemas/B2bChatSession"
+          }
+        }
+      },
+      "B2bChatOpenRequest": {
+        "type": "object",
+        "properties": {
+          "language": {
+            "type": "string"
+          },
+          "listSlugs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "listingSlug": {
+            "type": "string"
+          },
+          "page": {
+            "type": "string"
+          },
+          "turnstileToken": {
+            "type": "string"
+          }
+        }
+      },
+      "B2bChatSendRequest": {
+        "type": "object",
+        "properties": {
+          "clientMessageId": {
+            "type": "string"
+          },
+          "context": {
+            "$ref": "#/components/schemas/B2bChatContext"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "B2bChatSession": {
+        "type": "object",
+        "properties": {
+          "agentName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "aiPending": {
+            "type": "boolean"
+          },
+          "contactSubmitted": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "lastSeq": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reopenUntil": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "showContactCard": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "NEW",
+              "WAITING_HUMAN",
+              "HUMAN_ACTIVE",
+              "AI_ACTIVE",
+              "MESSAGE_ONLY",
+              "CLOSED"
+            ]
+          }
+        }
+      },
       "B2bConfigView": {
         "type": "object",
         "properties": {
@@ -344,10 +925,8 @@
             "type": "boolean"
           },
           "businessHours": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "null",
+            "$ref": "#/components/schemas/B2bBusinessHours"
           },
           "chatEnabled": {
             "type": "boolean"

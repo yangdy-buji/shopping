@@ -33,7 +33,9 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 买家侧聊天。归属见 {@link ChatCaller}：会话绑定了联系人就只认同一联系人的登录，访客凭证只对没绑定的会话有效；
@@ -57,6 +59,7 @@ class ChatBuyerService implements ChatBuyerApi {
     private final ChatStreamHub hub;
     private final ChatTime time;
     private final IdGenerator ids;
+    private final TransactionTemplate tx;
 
     ChatBuyerService(
             ChatSessionRepository sessions,
@@ -70,7 +73,8 @@ class ChatBuyerService implements ChatBuyerApi {
             ChatSettings settings,
             ChatStreamHub hub,
             ChatTime time,
-            IdGenerator ids) {
+            IdGenerator ids,
+            PlatformTransactionManager txManager) {
         this.sessions = sessions;
         this.messages = messages;
         this.visitors = visitors;
@@ -83,12 +87,12 @@ class ChatBuyerService implements ChatBuyerApi {
         this.hub = hub;
         this.time = time;
         this.ids = ids;
+        this.tx = new TransactionTemplate(txManager);
     }
 
     // ---------------------------------------------------------------- 会话
 
     @Override
-    @Transactional
     public Identity identify(ChatCaller caller) {
         if (caller.contactId() == null) {
             return new Identity(caller, null);
@@ -97,9 +101,14 @@ class ChatBuyerService implements ChatBuyerApi {
         if (seen == null || seen.contactId() != null) {
             return new Identity(caller, null);
         }
+        sessions.ensureContactLock(caller.contactId(), time.now());
+        return tx.execute(s -> bind(caller));
+    }
+
+    private Identity bind(ChatCaller caller) {
         LocalDateTime now = time.now();
         // 与匿名化串行；匿名化已完成的联系人不再绑定
-        sessions.lockContact(caller.contactId(), now);
+        sessions.lockContact(caller.contactId());
         if (!contactValid(caller.contactId())) {
             return new Identity(caller, null);
         }
@@ -131,14 +140,20 @@ class ChatBuyerService implements ChatBuyerApi {
     }
 
     @Override
-    @Transactional
     public Opened open(ChatCaller caller, OpenCommand cmd) {
         String language = ChatTexts.language(cmd.language());
         List<String> slugs = ChatTexts.slugs(cmd.listSlugs());
+        if (caller.contactId() != null) {
+            sessions.ensureContactLock(caller.contactId(), time.now());
+        }
+        return tx.execute(s -> create(caller, cmd, language, slugs));
+    }
+
+    private Opened create(ChatCaller caller, OpenCommand cmd, String language, List<String> slugs) {
         LocalDateTime now = time.now();
         // 串行：已登录按联系人（可能没有访客凭证），再锁访客行；同一浏览器或同一联系人同时打开只建一条
         if (caller.contactId() != null) {
-            sessions.lockContact(caller.contactId(), now);
+            sessions.lockContact(caller.contactId());
             // 锁到之后再核：匿名化先作废联系人、再拿这把锁清会话，所以要么它看得到这条会话，要么这里看得到联系人已失效
             if (!contactValid(caller.contactId())) {
                 throw new BizException(ChatError.CHAT_NOT_FOUND);

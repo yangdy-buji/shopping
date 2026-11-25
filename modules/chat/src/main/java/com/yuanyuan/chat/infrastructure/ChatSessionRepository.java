@@ -140,18 +140,28 @@ public class ChatSessionRepository {
                 .optional();
     }
 
-    /** 同一联系人的建会话串行（持有到事务结束）；行已存在时同样拿到行锁。 */
-    public void lockContact(long contactId, LocalDateTime now) {
-        jdbc.sql("INSERT INTO chat_contact_lock (contact_id, created_at) VALUES (?, ?)"
-                        + " ON DUPLICATE KEY UPDATE contact_id = contact_id")
-                .params(contactId, now)
-                .update();
+    /**
+     * 备好联系人的锁行（事务外、单独提交）。不在锁它的事务里插入：并发首插遇到回滚或删除会互相死锁。锁行建了就不删，只有内部联系人 id。
+     */
+    public void ensureContactLock(long contactId, LocalDateTime now) {
+        boolean exists = jdbc.sql("SELECT contact_id FROM chat_contact_lock WHERE contact_id = ?")
+                .param(contactId)
+                .query(Long.class)
+                .optional()
+                .isPresent();
+        if (!exists) {
+            jdbc.sql("INSERT IGNORE INTO chat_contact_lock (contact_id, created_at) VALUES (?, ?)")
+                    .params(contactId, now)
+                    .update();
+        }
     }
 
-    public void deleteContactLock(long contactId) {
-        jdbc.sql("DELETE FROM chat_contact_lock WHERE contact_id = ?")
+    /** 同一联系人的建会话、绑定与匿名化串行（持有到事务结束）；先 {@link #ensureContactLock}。 */
+    public void lockContact(long contactId) {
+        jdbc.sql("SELECT contact_id FROM chat_contact_lock WHERE contact_id = ? FOR UPDATE")
                 .param(contactId)
-                .update();
+                .query(Long.class)
+                .single();
     }
 
     public int bindVisitorSessions(long visitorId, long contactId, LocalDateTime now) {

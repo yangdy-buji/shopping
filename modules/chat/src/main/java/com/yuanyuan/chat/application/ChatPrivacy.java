@@ -44,8 +44,9 @@ class ChatPrivacy implements ChatPrivacyApi {
     @Override
     public int anonymizeContact(long contactId) {
         // 先拿联系人锁并作废凭证：进行中的建会话 / 绑定要么已提交（下面看得到），要么拿到锁后发现联系人已失效而放弃
+        sessions.ensureContactLock(contactId, time.now());
         tx.executeWithoutResult(s -> {
-            sessions.lockContact(contactId, time.now());
+            sessions.lockContact(contactId);
             visitors.deleteOfContact(contactId);
         });
         int n = 0;
@@ -61,7 +62,6 @@ class ChatPrivacy implements ChatPrivacyApi {
                 }
             }
         }
-        tx.executeWithoutResult(s -> sessions.deleteContactLock(contactId));
         return n;
     }
 
