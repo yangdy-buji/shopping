@@ -245,7 +245,11 @@ class ChatAiResponder {
                 count("void");
                 return;
             }
-            reply = compose(in, kb, deadline);
+            reply = compose(claim, in, kb, deadline);
+            if (reply == null) {
+                count("void");
+                return;
+            }
         } catch (AiFailed e) {
             switch (e.failure()) {
                 case TIMEOUT, UNAVAILABLE -> {
@@ -290,7 +294,8 @@ class ChatAiResponder {
         return p;
     }
 
-    private Reply compose(Input in, ChatCatalogPrompt kb, Deadline deadline) throws AiFailed {
+    /** 途中已经作废（又有新消息、被接管、关闭）的返回 null，不再花钱复核与重写。 */
+    private Reply compose(Claim claim, Input in, ChatCatalogPrompt kb, Deadline deadline) throws AiFailed {
         Facts facts = kb.facts(settings.aiBlockedTerms());
         String feedback = "";
         int invalid = 0;
@@ -340,11 +345,17 @@ class ChatAiResponder {
                                 .increment());
                 continue;
             }
+            if (!stillCurrent(claim)) {
+                return null;
+            }
             Review review = reviewer.review(kb, checked.text(), in.message(), deadline);
             if (!review.passed()) {
                 commercial = review.onlyCommercial();
                 if (!review.retry()) {
                     break;
+                }
+                if (!stillCurrent(claim)) {
+                    return null;
                 }
                 feedback = REVIEW_FEEDBACK;
                 continue;
@@ -571,6 +582,10 @@ class ChatAiResponder {
 
     private static boolean current(ChatSessionRow r, Claim c) {
         return waiting(r) && r.lastBuyerSeq == c.seq() && r.aiClaimSeq == c.seq() && r.aiClaimTry == c.tryNo();
+    }
+
+    private boolean stillCurrent(Claim claim) {
+        return sessions.find(claim.sessionId()).filter(r -> current(r, claim)).isPresent();
     }
 
     private void write(Claim claim, Reply reply) {

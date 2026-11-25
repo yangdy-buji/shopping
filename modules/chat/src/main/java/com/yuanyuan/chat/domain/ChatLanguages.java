@@ -29,10 +29,10 @@ public final class ChatLanguages {
                             + "kami semua siap kirim untuk anda yang dan ito agad iyo mga kunnen snel leveren klar tak takk claro esta estan listo listos listas vi har alt pa som jag ich nein ja nao muito bom molto anche siamo")
                     .split(" ")));
 
-    /** 整段至少这么大比例的词认得是英文。 */
-    private static final double TEXT_RATIO = 0.75;
+    /** 整段至少百分之这么多的词认得是英文。 */
+    private static final int TEXT_PERCENT = 75;
 
-    private static final double SENTENCE_RATIO = 0.5;
+    private static final int SENTENCE_PERCENT = 50;
     private static final int SHORT = 5;
 
     private static Set<String> words() {
@@ -152,7 +152,7 @@ public final class ChatLanguages {
                     ok++;
                 }
             }
-            if (n >= SHORT - 1 && ok < n * SENTENCE_RATIO) {
+            if (n >= SHORT - 1 && ok * 100 < n * SENTENCE_PERCENT) {
                 return false;
             }
             all += n;
@@ -161,7 +161,7 @@ public final class ChatLanguages {
         if (foreign >= 2 || (foreign > 0 && all <= SHORT)) {
             return false;
         }
-        return good >= all * (all <= SHORT ? SENTENCE_RATIO : TEXT_RATIO);
+        return good * 100 >= all * (all <= SHORT ? SENTENCE_PERCENT : TEXT_PERCENT);
     }
 
     private static boolean isEnglish(String w) {

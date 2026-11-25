@@ -127,7 +127,10 @@ class ChatAiIntegrationTest {
                                     Map.of("en", "Cotton tote bags"),
                                     Map.of("moqQty", "300"))),
                     List.of(new ChatKnowledgeSource.Article(
-                            "samples", "SAMPLE", Map.of("en", "Samples"), "Samples take 7-10 working days. Write to partners@voyageseekllc.com for documents.")));
+                            "samples",
+                            "SAMPLE",
+                            Map.of("en", "Samples"),
+                            "Samples take 7-10 working days. Write to partners@voyageseekllc.com for documents.")));
         }
 
         @Bean
@@ -508,7 +511,8 @@ class ChatAiIntegrationTest {
         Visitor v = visitor();
         onReply = b -> answer("Thanks, I have noted [EMAIL_1] for the team.");
         say(v, "I am jane@acme.example");
-        assertThat(awaitAi(v, 1).getFirst().text()).isEqualTo("Thanks, I have noted the email you provided for the team.");
+        assertThat(awaitAi(v, 1).getFirst().text())
+                .isEqualTo("Thanks, I have noted the email you provided for the team.");
         say(v, "and bob@acme.example");
         awaitAi(v, 2);
         JsonNode msgs = replies.getLast().path("messages");
@@ -596,6 +600,8 @@ class ChatAiIntegrationTest {
                 case "anonymize" -> {}
                 default -> assertThat(session(v).status()).isNotEqualTo(ChatSessionStatus.AI_ACTIVE);
             }
+            // 作废的不再复核
+            assertThat(reviews).isEmpty();
             await().during(Duration.ofMillis(700))
                     .atMost(WAIT)
                     .until(() -> jdbc.sql("SELECT COUNT(*) FROM chat_message WHERE session_id = ? AND sender = 'AI'")
@@ -883,7 +889,8 @@ class ChatAiIntegrationTest {
         long start = System.nanoTime();
         say(v, "hello");
         assertThat(awaitAi(v, 1).getFirst().text()).isEqualTo("Second draft for you.");
-        assertThat(Duration.ofNanos(System.nanoTime() - start)).isBetween(Duration.ofSeconds(7), Duration.ofSeconds(14));
+        assertThat(Duration.ofNanos(System.nanoTime() - start))
+                .isBetween(Duration.ofSeconds(7), Duration.ofSeconds(14));
         assertThat(reviews).hasSize(2);
     }
 
