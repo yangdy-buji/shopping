@@ -24,7 +24,7 @@
 - **步 1（商品与发布）完成**：PR #165–#169、#173–#179；staging 与预览站验收通过，后台页面在 dev `e79a0f61` 复验通过，记录 [`docs/demos/b2b-step1/README.md`](demos/b2b-step1/README.md)。dev 的开关 `b2b.site-publish` 关着（dev 没配 R2）；staging 打开。
 - **请用户确认**：①b2b-#10 翻译草稿不走 `PUBLIC_CONTENT`；②b2b-#14 Cloudflare 套餐（查不到，按 Free 每月 500 次构建设防）；③b2b-#15 后台能填而站点不显示的内容（定制说明、起订量数字、首页方块与场景卡文案写死）；④b2b-#16 正式用单独的桶 `voyageseek-site-prod`；⑤b2b-#18 业务员发布商品后 5 分钟自动上站，`b2b:publish` 不把关；⑥b2b-#19 改名走重定向步 1 没有写入入口。
 - **上线前要做（步 5）**：建生产桶、令牌、Pages 生产变量与 `master` hook；推站点 `master`（先问用户）；`prod.secrets` 配 `B2B_SITE_*` 与 hook；部署 `--profile b2b`；真实模型跑翻译评测。
-- **vs 上的 staging 暂时不能部署新版本**（停在 `1811fda8`）：vs 默认路由 2026-11-24 下午换到 192.168.12.x（en1），能解析 `repo.yangdy.com` 的路由器 DNS 192.168.1.253 不通，镜像构建报 Name or service not known；周四的 deploy-staging 也会失败。**需要用户**恢复网络，或同意把 vs 的 Colima VM `/etc/resolv.conf` 改成 `nameserver 192.168.5.2`（Lima 自带的解析器，读 macOS `/etc/hosts`，实测能解析；Colima 重启后要再改）。
+- **vs 上镜像构建解析不到 `repo.yangdy.com`（已修，2026-11-24，platform-spi #928）**：不是网络断了，是虚拟机的 dnsmasq 把 IPv6 的 NXDOMAIN 缓存成整个名字不存在。用户同意后在 vs 的 Colima 虚拟机加了 dnsmasq 记录，staging 已部署 `ee43397b`（2026-11-24，冒烟通过、三个应用容器启动后无 ERROR）；虚拟机重建后要重加，办法见 [`docs/runbook/vs-server.md`](runbook/vs-server.md) 第 2 节。
 - **遗留**：站点仓库公开前要清 Git 历史里的 1688 链接（`SEASONAL_SOURCES.md`，现在私有、不上线）；Gogs 上的站点仓库落后；staging 后台新建的 5 个 B2B 叶子类目零售前要补合规标记与税码。
 
 ## 平台 SPI 计划进度（`docs/plans/platform-spi-master.md`）

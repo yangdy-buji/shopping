@@ -6,6 +6,7 @@
 import os
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -62,6 +63,19 @@ class ReclaimVmDiskTest(unittest.TestCase):
         rc, out, err, _ = self.run_reclaim(colima="exec sleep 20", timeout=1)
         self.assertEqual((rc, out), (0, "after\n"))
         self.assertIn("警告", err)
+
+    def test_hang_in_child_process_holding_output_is_cut_off(self):
+        """真实的 colima ssh 卡住时，占着输出的是它的子进程 limactl / ssh：只结束 colima 不够，要结束整个进程组。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            pidfile = Path(tmp) / "child"
+            start = time.monotonic()
+            rc, out, err, _ = self.run_reclaim(colima=f'sleep 20 & echo $! > "{pidfile}"; wait', timeout=1)
+            self.assertLess(time.monotonic() - start, 10)
+            self.assertEqual((rc, out), (0, "after\n"))
+            self.assertIn("警告", err)
+            time.sleep(0.2)
+            with self.assertRaises(ProcessLookupError):
+                os.kill(int(pidfile.read_text(encoding="utf-8")), 0)
 
     def test_dev_deploy_calls_it_after_image_cleanup_and_prod_does_not(self):
         dev = (ROOT / "scripts" / "deploy-dev-local.sh").read_text(encoding="utf-8")
